@@ -44,12 +44,9 @@ export interface OwnerBriefArgs {
   asOf?: string;
 }
 
-/** Countries whose tax calendar is built (#235 r1); the rest wait. */
-const TAX_CALENDAR_BUILT = new Set(['vn']);
-const TAX_CALENDAR_NEXT: Record<string, string> = {
-  sg: '#235 round 2, Singapore',
-  us: '#235 round 2, United States',
-};
+/** Countries whose tax calendar is built (#235 r1, r2); the rest have none. */
+const TAX_CALENDAR_BUILT = new Set(['vn', 'us', 'sg']);
+const TAX_CALENDAR_NEXT: Record<string, string> = {};
 
 /** A list call's cap: a full list means "at least" (spec 7.17). */
 const LIST_LIMIT = 1000;
@@ -795,6 +792,26 @@ const KIND_WORDS: Record<string, Words> = {
   'PIT withheld': w('personal income tax withheld', 'thuế TNCN đã khấu trừ'),
   insurance: w('social, health and unemployment insurance', 'BHXH, BHYT, BHTN'),
   'trade-union fee': w('trade-union fee', 'kinh phí công đoàn'),
+  // #235 r2: the US and Singapore. Sales tax and state payroll keep their
+  // labels, which name the account or the state.
+  'Form 941 deposit': w(
+    'Form 941 payroll tax deposit',
+    'khoản nộp thuế lương Form 941'
+  ),
+  FUTA: w(
+    'federal unemployment tax (FUTA)',
+    'thuế thất nghiệp liên bang (FUTA)'
+  ),
+  'corporate estimated tax': w(
+    'corporate estimated tax',
+    'thuế TNDN tạm nộp (Mỹ)'
+  ),
+  'corporate balance due': w(
+    'corporate income tax balance due',
+    'thuế TNDN còn phải nộp theo tờ khai (Mỹ)'
+  ),
+  GST: w('GST', 'thuế GST'),
+  CPF: w('CPF contributions', 'đóng góp CPF'),
 };
 
 function periodWords(p: unknown, lang: 'en' | 'vi'): string {

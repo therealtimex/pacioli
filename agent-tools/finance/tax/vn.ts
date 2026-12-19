@@ -58,7 +58,13 @@ import {
   allocate,
   Correction,
   creditBalance,
+  CashSets,
+  creditMovement,
   DateUsed,
+  payPartWith,
+  refusalCode,
+  heldByDocument,
+  heldTaxPairs,
   dayBefore,
   isWeekend,
   money,
@@ -106,6 +112,8 @@ export interface CountryAnswer {
   choices: Record<string, unknown>;
   lateCharges: Record<string, unknown>[];
   citLine: Record<string, unknown> | null;
+  /** Held tax (§4.5, §8.4): what settlements will release, by account. */
+  held: Record<string, unknown>[];
   coveredAccounts: string[];
   assumptions: string[];
   cannotKnow: string[];
@@ -129,20 +137,9 @@ const VAT_UNSAVED =
   'the owner has not saved the VAT filing frequency (monthly or quarterly)';
 
 /** A refusal of a sub-tool, as an unknown item's code. */
-function refusalCode(e: unknown): string | null {
-  if (!(e instanceof AgentToolError)) return null;
-  const d = e.details ?? {};
-  return String(d.reason ?? d.sourceCode ?? e.code);
-}
 
 async function codeOf(fyo: Fyo, code: string): Promise<string | null> {
   return (await getAccountByCode(fyo, code))?.name ?? null;
-}
-
-/** The forecast's cash accounts, and the chart's Bank/Cash accounts. */
-export interface CashSets {
-  cash: Set<string>;
-  bankOrCash: Set<string>;
 }
 
 /**
@@ -201,6 +198,7 @@ export async function vietnam(
       },
     ],
     citLine: null,
+    held: [],
     coveredAccounts: [],
     assumptions: [],
     cannotKnow: [],
@@ -222,6 +220,20 @@ export async function vietnam(
   const cit = await codeOf(fyo, '3334');
   const pit = await codeOf(fyo, payrollCodes.pit);
   const payable = await codeOf(fyo, payrollCodes.payable);
+  // Held VAT (§8.4): an invoice's VAT on a holding account until it is
+  // settled. [40] and [24] count it on the invoice's own date, so the
+  // ledger reads count the holding accounts with 33311 and 1331.
+  const pairs = await heldTaxPairs(fyo);
+  const holdOut = pairs
+    .filter((p) => p.releasedTo === out)
+    .map((p) => p.holding);
+  const holdIn = pairs
+    .filter((p) => p.releasedTo === inp)
+    .map((p) => p.holding);
+  const heldSum = async (
+    f: (a: string) => Promise<Units>,
+    accounts: string[]
+  ) => sum(await Promise.all(accounts.map(f)));
 
   // Foreign contractors: the owner's saved list in force (VAT return page)
   // and every party marked as one (get_vat_return's rule).
@@ -284,47 +296,7 @@ export async function vietnam(
    * forecast's set), capped at the debit; with `input`, the same return's
    * input credit is the offset. The rest of the debit is a correction.
    */
-  function payPart(
-    doc: LedgerDoc,
-    accounts: string[],
-    input: string | null
-  ): { pay: Units; offset: Units; correction: Units; mixed: string[] } {
-    const debit = -sum(accounts.map((a) => netCredit(doc, a)));
-    let cashCr = ZERO;
-    let offset = ZERO;
-    const mixed: string[] = [];
-    for (const r of doc.rows) {
-      if (accounts.includes(r.account)) continue;
-      if (cash.cash.has(r.account)) cashCr += r.credit - r.debit;
-      else if (input && r.account === input) offset += r.credit - r.debit;
-      else if (r.debit !== r.credit) mixed.push(r.account);
-      if (cash.cash.has(r.account) !== cash.bankOrCash.has(r.account))
-        ans.issues.push({
-          code: 'TAX_CASH_SET_DIFFERS',
-          entry: doc.name,
-          account: r.account,
-          message: `${doc.name} uses ${r.account}, which the cash forecast ${
-            cash.cash.has(r.account)
-              ? 'counts as cash although its account type is not Bank or Cash'
-              : 'does not count as cash although its account type is Bank or Cash'
-          }: it is read as the forecast reads it.`,
-        });
-    }
-    // §4.4: a payment's other lines are all money (VAT: or the same
-    // return's input). Anything else and nothing of it is a payment.
-    if (mixed.length)
-      return { pay: ZERO, offset: ZERO, correction: debit, mixed };
-    if (offset < ZERO) offset = ZERO;
-    if (cashCr < ZERO) cashCr = ZERO;
-    const pay =
-      cashCr < debit - offset
-        ? cashCr
-        : debit - offset > ZERO
-        ? debit - offset
-        : ZERO;
-    const rest = debit - pay - offset;
-    return { pay, offset, correction: rest > ZERO ? rest : ZERO, mixed };
-  }
+  const payPart = payPartWith(cash, ans.issues);
 
   // ---------------------------------------------------------------- VAT
   const vatFreq = facts.vatFrequency ?? null;
@@ -532,9 +504,22 @@ export async function vietnam(
           );
           const carried =
             (await balanceBefore(fyo, inp, p.from)) +
-            (await balanceBefore(fyo, out, p.from));
+            (await balanceBefore(fyo, out, p.from)) +
+            (await heldSum(
+              (a) => balanceBefore(fyo, a, p.from),
+              [...holdOut, ...holdIn]
+            ));
           const v22 = carried > ZERO ? carried : ZERO;
-          const amount = u(tie.outputVat.ledger) - u(tie.inputVat.ledger) - v22;
+          // Held VAT: the holding accounts' movement (an invoice's VAT on
+          // its date; a release moves it to 33311, netting to nothing).
+          const heldNet =
+            (await heldSum(
+              (a) => creditMovement(fyo, a, p.from, to),
+              holdOut
+            )) +
+            (await heldSum((a) => creditMovement(fyo, a, p.from, to), holdIn));
+          const amount =
+            u(tie.outputVat.ledger) - u(tie.inputVat.ledger) + heldNet - v22;
           if (amount === ZERO) continue;
           items.push(
             obligation({
@@ -611,6 +596,10 @@ export async function vietnam(
       const openingNet =
         -(await balanceBefore(fyo, out, start)) -
         (await balanceBefore(fyo, inp, start)) -
+        (await heldSum(
+          (a) => balanceBefore(fyo, a, start),
+          [...holdOut, ...holdIn]
+        )) -
         fctOpening;
       const opening =
         openingNet > ZERO
@@ -653,7 +642,11 @@ export async function vietnam(
         accounts: [out, inp],
         balance:
           (await creditBalance(fyo, out, asOf)) +
-          (await creditBalance(fyo, inp, asOf)) -
+          (await creditBalance(fyo, inp, asOf)) +
+          (await heldSum(
+            (a) => creditBalance(fyo, a, asOf),
+            [...holdOut, ...holdIn]
+          )) -
           fctVatBalance(),
         unpaid:
           sum(
@@ -664,6 +657,30 @@ export async function vietnam(
           (last && last.amount !== null && last.amount < ZERO
             ? last.amount
             : ZERO),
+      });
+    }
+    // §8.4: held VAT is listed, already in the return.
+    for (const p of pairs.filter(
+      (x) => x.releasedTo === out || x.releasedTo === inp
+    )) {
+      ans.coveredAccounts.push(p.holding);
+      const docs = await heldByDocument(fyo, p.holding, asOf);
+      const balance = await creditBalance(fyo, p.holding, asOf);
+      if (balance === ZERO && !docs.length) continue;
+      const output = p.releasedTo === out;
+      ans.held.push({
+        account: p.holding,
+        releasedTo: p.releasedTo,
+        side: output ? 'output' : 'input',
+        held: output ? balance : -balance,
+        documents: docs.map((d) => ({
+          ...d,
+          held: output ? d.held : -d.held,
+        })),
+        inReturn: true,
+        note: output
+          ? 'held VAT, already in [40]: the VAT return counts it on the invoice’s date, and its payment changes nothing there'
+          : 'held input VAT, already in [24]: the VAT return counts it on the invoice’s date',
       });
     }
 
@@ -698,8 +715,8 @@ export async function vietnam(
       ? { value: money(facts.annualFinalised), from: 'argument' }
       : { value: null, from: 'none' };
   const fctCitPayments = new Set<string>();
-  // S3-1: the expense accounts, read once (employerShare).
-  let expenseNames: Set<string> | null = null;
+  // The bank and cash accounts, read once (employerShare).
+  let moneyNames: Set<string> | null = null;
   if (cit) {
     ans.coveredAccounts.push(cit);
     if (!(await fiscalYearStartsJanuary(ctx))) {
@@ -1483,23 +1500,21 @@ export async function vietnam(
     });
   }
 
-  // S3-1 (#235 r1): an employer's insurance share posted in an entry of its
-  // own (Dr an expense or 3341, no 3341 credit) is owed like the payroll's;
-  // a credit whose debit is cash (a benefit the insurer reimburses) is not.
+  // An employer's insurance share posted in an entry of its own is owed
+  // unless the entry debits bank or cash (lead, #235 r2): a credit against
+  // the bank is a benefit the insurer reimburses, not owed. It covers an
+  // expense, 3341, 154, 627, 641 and the like.
   async function employerShare(doc: TaxDoc) {
-    expenseNames ??= new Set(
+    moneyNames ??= new Set(
       (
         (await fyo.db.getAllRaw('Account', {
           fields: ['name'],
-          filters: { rootType: 'Expense', isGroup: false },
+          filters: { accountType: ['in', ['Bank', 'Cash']], isGroup: false },
         })) as { name: string }[]
       ).map((a) => a.name)
     );
     const debited = [...doc.other.entries()].filter(([, v]) => v > ZERO);
-    return (
-      debited.length > 0 &&
-      debited.every(([a]) => expenseNames!.has(a) || a === payable)
-    );
+    return debited.length > 0 && debited.every(([a]) => !moneyNames!.has(a));
   }
 
   async function payrollQueue(q: {

@@ -245,12 +245,87 @@ const taxCalendarInput = s.object({
       }
     )
   ),
+  depositSchedule: s.optional(
+    s.enum(
+      ['monthly', 'semiweekly'] as const,
+      "United States: the Form 941 deposit schedule, for a year whose lookback the books don't cover (get_deposit_schedule's stated). Without it those deposits are unknown."
+    )
+  ),
+  salesTax: s.optional(
+    s.array(
+      s.object({
+        account: s.string({
+          max: 140,
+          description: 'The sales tax liability account (name or code).',
+        }),
+        frequency: s.enum(
+          ['monthly', 'quarterly', 'annual'] as const,
+          'How the state has the company file it (calendar periods).'
+        ),
+        dueDay: s.string({
+          max: 4,
+          pattern: /^([1-9]|[12][0-9]|3[01]|last)$/,
+          patternHint: 'must be a day 1 to 31, or "last"',
+          description:
+            'The day of the month after the period it is due (a shorter month: its last day), or "last".',
+        }),
+      }),
+      {
+        max: 50,
+        description:
+          'United States: each sales tax account’s filing frequency and due day, for this answer only. Without it the account is owed, undated.',
+      }
+    )
+  ),
+  corporateTax: s.optional(
+    s.object({
+      annualEstimate: s.optional(
+        s.string({
+          max: 30,
+          description:
+            "United States, a C corporation: the tax year's estimated income tax; a quarter is due on the 15th of the 4th, 6th, 9th and 12th months (Publication 542).",
+        })
+      ),
+      balanceDue: s.optional(
+        s.object({
+          amount: s.string({ max: 30, description: 'The amount.' }),
+          dueDate: s.date('The day it is due.'),
+        })
+      ),
+    })
+  ),
+  gstPeriodMonths: s.optional(
+    s.int({
+      min: 1,
+      max: 6,
+      description:
+        "Singapore: the GST accounting period's length in months (1, 3 or 6), aligned to the financial year's end. Without it GST is unknown.",
+    })
+  ),
+  sgCit: s.optional(
+    s.object({
+      noticeDate: s.optional(
+        s.date(
+          "Singapore: the date of IRAS's notice of assessment (tax due one month after it)."
+        )
+      ),
+      giro: s.optional(
+        s.array(
+          s.object({
+            date: s.date('The instalment’s deduction date.'),
+            amount: s.string({ max: 30, description: 'The instalment.' }),
+          }),
+          { max: 12, description: 'Singapore: the GIRO instalment plan.' }
+        )
+      ),
+    })
+  ),
 });
 
 export const getTaxCalendarTool: ReadTool = {
   name: 'get_tax_calendar',
   kind: 'read',
-  description: `Issue 235 (preview): the company's tax and contribution payments as at asOf, read-only (nothing is posted, drafted, saved, filed or paid). Each obligation: \`kind\`, \`period\`, \`accounts\`, \`amount\` (company currency) with \`basis\` (owed: the period has ended; accruing: still running, "so far"; estimated; stated) and \`method\` (returnTool, ledgerMovement or stated), \`source\`, \`date\` {used: the last day it can be paid without a charge, basis rule/stated/none, source, lawDay, onWeekend, note, reason}, \`paid\` and \`payments\` (oldest amount first; VAT may show an \`offset\` of 1331 set off in the same entry), \`corrections\`, \`unpaid\`, \`status\` (paid, partlyPaid, unpaid, overdue with overdueSince) and \`inHorizon\`. \`credits\` (a VAT carried forward), \`unknown\` (with \`reason\` and the \`fact\` that would size or date it: ask the owner for it, never guess), \`ties\` per queue (the accounts' balance against Σ unpaid, \`difference\`), \`lateCharges\` (rates and sources; amounts are never computed), \`choices\` (where each fact came from), \`issues\`, \`assumptions\` and \`cannotKnow\`: say them. Each queue lists the periods ending in the 12 months before asOf's month and the running one (\`listedFrom\`); older balances are an "owed before" item. Vietnam: VAT (get_vat_return [40]; running period from the ledger; needs vatFrequency until the owner saves it), FCT withheld (due as get_fct_return dates it; a 33311 payment counts as the contractor's VAT when its entry is on the contractor's payable or links the voucher that withheld it, else the company's own: FCT_VAT_PAYMENT_UNNAMED), CIT provisional (get_cit_quarters as at asOf), the CIT final remainder (get_cit_return's I1 with the provisional tax paid by asOf, less the unpaid quarters) and \`citEightyPercent\` (target 80% of annualFinalised, else E1 after the year, else annualEstimate; \`toReach\` is advice), PIT withheld (3335 by quarter, as get_pit_return's tie), insurance (BHXH, BHYT, BHTN by payroll month, due the last day of the next month; a weekend move is not confirmed) and the trade-union fee (3382, undated). A sub-tool's refusal is an unknown item naming its code, never a refusal of the answer. Another country: its liability tax accounts' balances, undated. Refused: NO_FISCAL_YEAR; an asOf that isn't a date; a stated obligation on an account the calendar reads (STATED_ACCOUNT_COVERED).`,
+  description: `Issue 235 (preview): the company's tax and contribution payments as at asOf, read-only (nothing is posted, drafted, saved, filed or paid). Each obligation: \`kind\`, \`period\`, \`accounts\`, \`amount\` (company currency) with \`basis\` (owed: the period has ended; accruing: still running, "so far"; estimated; stated) and \`method\` (returnTool, ledgerMovement or stated), \`source\`, \`date\` {used: the last day it can be paid without a charge, basis rule/stated/none, source, lawDay, onWeekend, note, reason}, \`paid\` and \`payments\` (oldest amount first; VAT may show an \`offset\` of 1331 set off in the same entry), \`corrections\`, \`unpaid\`, \`status\` (paid, partlyPaid, unpaid, overdue with overdueSince) and \`inHorizon\`. \`credits\` (a VAT carried forward), \`unknown\` (with \`reason\` and the \`fact\` that would size or date it: ask the owner for it, never guess), \`ties\` per queue (the accounts' balance against Σ unpaid, \`difference\`), \`lateCharges\` (rates and sources; amounts are never computed), \`choices\` (where each fact came from), \`issues\`, \`assumptions\` and \`cannotKnow\`: say them. Each queue lists the periods ending in the 12 months before asOf's month and the running one (\`listedFrom\`); older balances are an "owed before" item. Vietnam: VAT (get_vat_return [40]; running period from the ledger; needs vatFrequency until the owner saves it), FCT withheld (due as get_fct_return dates it; a 33311 payment counts as the contractor's VAT when its entry is on the contractor's payable or links the voucher that withheld it, else the company's own: FCT_VAT_PAYMENT_UNNAMED), CIT provisional (get_cit_quarters as at asOf), the CIT final remainder (get_cit_return's I1 with the provisional tax paid by asOf, less the unpaid quarters) and \`citEightyPercent\` (target 80% of annualFinalised, else E1 after the year, else annualEstimate; \`toReach\` is advice), PIT withheld (3335 by quarter, as get_pit_return's tie), insurance (BHXH, BHYT, BHTN by payroll month, due the last day of the next month; a weekend move is not confirmed) and the trade-union fee (3382, undated). A sub-tool's refusal is an unknown item naming its code, never a refusal of the answer. United States: Form 941 deposits (get_deposit_schedule's dues, each with its own status; \`depositSchedule\` per call where the books lack the lookback; a year Pacioli has no payroll rates for: accruing, undated), FUTA (get_form_940's quarters; a carried quarter is the issue FUTA_CARRIED), sales tax per liability account (get_sales_tax_liability, with \`byJurisdiction\`; dated by \`salesTax\` [{account, frequency, dueDay}] per call, else owed and undated), state and local payroll (undated), and for a C corporation \`corporateTax\` {annualEstimate: a quarter on the 15th of the 4th, 6th, 9th and 12th months; balanceDue}. Singapore (the SG chart's accounts by name; a missing one is unknown, ACCOUNT_NOT_IN_CHART): GST by \`gstPeriodMonths\` (1, 3 or 6, aligned to the year end; get_gst_f5_return's Box 8, due a month after the period), CPF (the month's Accr-CPF credits, pay-by the 14th of the next month moved past a weekend; the legal day in the note), CIT (Income Tax Payable's balance, all YAs, estimated; dated by \`sgCit\` {noticeDate} or its GIRO plan) and \`filingDates\` (ECI, Form C-S/C). \`held\`: tax a template holds until payment, per holding account with its documents: Vietnam's is already in the VAT return ([40]/[24], \`inReturn\`); the United States' and Singapore's become payable when the customer pays and are then that period's sales tax or GST (\`heldReleased\`); a release is never a tax payment. Another country: its liability tax accounts' balances, undated. Refused: NO_FISCAL_YEAR; an asOf that isn't a date; a stated obligation on an account the calendar reads (STATED_ACCOUNT_COVERED).`,
   input: taxCalendarInput,
   async run(ctx, args: InferShape<typeof taxCalendarInput.shape>) {
     return taxCalendar(ctx, args as never);

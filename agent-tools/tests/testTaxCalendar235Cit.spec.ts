@@ -5,8 +5,9 @@
  *   in due-date order (Q4 by 30 January, the remainder by 31 March, then the
  *   next year's quarters), a linked payment first; a remainder booked in
  *   the next year's Q1 against 821 is read as the remainder, never twice.
- * - S3-1: an employer's insurance share posted on its own is owed; a
- *   reimbursement received from the insurer is not.
+ * - S3-1: an employer's insurance share posted on its own is owed unless
+ *   its entry debits bank or cash (round 2: 154 too); a reimbursement
+ *   received from the insurer is not.
  * - S4-1: the 12-month window's edge.
  * Each case on its own synthetic company (Circular 133, VND), posted
  * directly; rule 9: every name and amount made up.
@@ -379,6 +380,23 @@ test('S3-1: insurance posted in three entries; a reimbursement', async (t) => {
     ],
     [undefined, M(32)],
     'a credit against the bank is not owed'
+  );
+  // Lead, round 2: owed unless the entry debits bank or cash, so a share
+  // charged to work in progress (154, Circular 133) is owed.
+  await je(fyo, '2026-11-30', [
+    ['154', 2e6, 0],
+    ['3383', 0, 2e6],
+  ]);
+  const wip = await cal(fyo, '2026-12-02');
+  t.equal(
+    byId(wip)['vn-insurance-2026-11']?.amount,
+    M(2),
+    'November: 2m against 154 is owed'
+  );
+  t.equal(
+    wip.ties.find((x: Any) => x.queue === 'vn-insurance').difference,
+    '4000000.00',
+    'the tie differs only by the 4m reimbursement (on 3383, not owed)'
   );
   t.end();
 });

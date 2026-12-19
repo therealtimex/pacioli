@@ -6,6 +6,7 @@
  */
 import type { Fyo } from 'fyo';
 import { formatUnits, parseUnits, Units, ZERO } from '../../decimal';
+import { AgentToolError } from '../../errors';
 import { ledgerDateToISO } from '../../money';
 
 export const money = (x: Units) => formatUnits(x, 2);
@@ -362,5 +363,188 @@ export function obligationOut(o: Obligation, asOf: string) {
         typeof v === 'bigint' ? money(v) : v,
       ])
     ),
+  };
+}
+
+/**
+ * Held tax (issues 191, 229; spec 02 §4.5, §8.4): a tax template row with
+ * a payment account posts the invoice's tax on its own account (held), and
+ * each settlement moves its part to the payment account. The pairs, by
+ * the account the tax is released to.
+ */
+export async function heldTaxPairs(
+  fyo: Fyo
+): Promise<{ holding: string; releasedTo: string }[]> {
+  const rows = (await fyo.db.getAllRaw('TaxDetail', {
+    fields: ['account', 'payment_account'],
+  })) as { account?: string | null; payment_account?: string | null }[];
+  const seen = new Map<string, string>();
+  for (const r of rows)
+    if (r.account && r.payment_account && r.account !== r.payment_account)
+      seen.set(r.account, r.payment_account);
+  return [...seen.entries()]
+    .map(([holding, releasedTo]) => ({ holding, releasedTo }))
+    .sort((a, b) => a.holding.localeCompare(b.holding));
+}
+
+/** Credit − debit on `account` from `from` to `to`, both inclusive. */
+export async function creditMovement(
+  fyo: Fyo,
+  account: string,
+  from: string,
+  to: string
+): Promise<Units> {
+  let b = ZERO;
+  for (const r of (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['debit', 'credit', 'date'],
+    filters: { account, reverted: false },
+  })) as unknown as RawRow[]) {
+    const d = ledgerDateToISO(r.date) ?? '';
+    if (d < from || d > to) continue;
+    b += u(r.credit) - u(r.debit);
+  }
+  return b;
+}
+
+/**
+ * A holding account's tax still held at `asOf`, by the document that
+ * posted it (credit − debit; a settlement's release names its invoice in
+ * `heldTaxOf` on a Payment's tax row or a journal line, so it is matched
+ * to it). Documents with nothing left are left out.
+ */
+export async function heldByDocument(
+  fyo: Fyo,
+  holding: string,
+  asOf: string
+): Promise<{ schemaName: string; name: string; held: Units }[]> {
+  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['debit', 'credit', 'date', 'referenceType', 'referenceName'],
+    filters: { account: holding, reverted: false },
+  })) as unknown as (RawRow & {
+    referenceType: string;
+    referenceName: string;
+  })[];
+  const byDoc = new Map<string, Units>();
+  const key = (t: string, n: string) => `${t}\u0000${n}`;
+  const releasedFor = async (t: string, n: string) => {
+    if (t === 'Payment') {
+      const tax = (await fyo.db
+        .getAllRaw('TaxSummary', {
+          fields: ['heldTaxOf'],
+          filters: { parent: n },
+        })
+        .catch(() => [])) as { heldTaxOf?: string | null }[];
+      const of = tax.map((x) => x.heldTaxOf).filter((x): x is string => !!x);
+      return of.length === 1 ? of[0] : null;
+    }
+    if (t === 'JournalEntry') {
+      const lines = (await fyo.db.getAllRaw('JournalEntryAccount', {
+        fields: ['account', 'heldTaxOf'],
+        filters: { parent: n },
+      })) as { account: string; heldTaxOf?: string | null }[];
+      const of = [
+        ...new Set(
+          lines
+            .filter((l) => l.account === holding && l.heldTaxOf)
+            .map((l) => l.heldTaxOf as string)
+        ),
+      ];
+      return of.length === 1 ? of[0] : null;
+    }
+    return null;
+  };
+  const invoiceType = new Map<string, string>();
+  for (const r of rows) {
+    if ((ledgerDateToISO(r.date) ?? '') > asOf) continue;
+    const amt = u(r.credit) - u(r.debit);
+    if (
+      r.referenceType === 'SalesInvoice' ||
+      r.referenceType === 'PurchaseInvoice'
+    )
+      invoiceType.set(r.referenceName, r.referenceType);
+    const of =
+      r.referenceType === 'SalesInvoice' ||
+      r.referenceType === 'PurchaseInvoice'
+        ? null
+        : await releasedFor(r.referenceType, r.referenceName);
+    const k = of ? key('?', of) : key(r.referenceType, r.referenceName);
+    byDoc.set(k, (byDoc.get(k) ?? ZERO) + amt);
+  }
+  const out = new Map<
+    string,
+    { schemaName: string; name: string; held: Units }
+  >();
+  for (const [k, held] of byDoc) {
+    const [t, n] = k.split('\u0000');
+    const schemaName = t === '?' ? invoiceType.get(n) ?? 'SalesInvoice' : t;
+    const k2 = key(schemaName, n);
+    const prev = out.get(k2);
+    out.set(k2, { schemaName, name: n, held: (prev?.held ?? ZERO) + held });
+  }
+  return [...out.values()]
+    .filter((d) => d.held !== ZERO)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The forecast's cash accounts, and the chart's Bank/Cash accounts. */
+export interface CashSets {
+  cash: Set<string>;
+  bankOrCash: Set<string>;
+}
+
+/** A sub-tool's refusal code (details.reason, else sourceCode, else the code). */
+export function refusalCode(e: unknown): string | null {
+  if (!(e instanceof AgentToolError)) return null;
+  const d = e.details ?? {};
+  return String(d.reason ?? d.sourceCode ?? e.code);
+}
+
+/**
+ * §4.4: a document's part that pays `accounts`: its cash credit (the
+ * forecast's cash set), less the same return's `input` set off in it
+ * (`offset`); any other line and nothing of it is a payment (a correction).
+ */
+export function payPartWith(cash: CashSets, issues: Record<string, unknown>[]) {
+  const ans = { issues };
+  return function payPart(
+    doc: LedgerDoc,
+    accounts: string[],
+    input: string | null
+  ): { pay: Units; offset: Units; correction: Units; mixed: string[] } {
+    const debit = -sum(accounts.map((a) => netCredit(doc, a)));
+    let cashCr = ZERO;
+    let offset = ZERO;
+    const mixed: string[] = [];
+    for (const r of doc.rows) {
+      if (accounts.includes(r.account)) continue;
+      if (cash.cash.has(r.account)) cashCr += r.credit - r.debit;
+      else if (input && r.account === input) offset += r.credit - r.debit;
+      else if (r.debit !== r.credit) mixed.push(r.account);
+      if (cash.cash.has(r.account) !== cash.bankOrCash.has(r.account))
+        ans.issues.push({
+          code: 'TAX_CASH_SET_DIFFERS',
+          entry: doc.name,
+          account: r.account,
+          message: `${doc.name} uses ${r.account}, which the cash forecast ${
+            cash.cash.has(r.account)
+              ? 'counts as cash although its account type is not Bank or Cash'
+              : 'does not count as cash although its account type is Bank or Cash'
+          }: it is read as the forecast reads it.`,
+        });
+    }
+    // §4.4: a payment's other lines are all money (VAT: or the same
+    // return's input). Anything else and nothing of it is a payment.
+    if (mixed.length)
+      return { pay: ZERO, offset: ZERO, correction: debit, mixed };
+    if (offset < ZERO) offset = ZERO;
+    if (cashCr < ZERO) cashCr = ZERO;
+    const pay =
+      cashCr < debit - offset
+        ? cashCr
+        : debit - offset > ZERO
+        ? debit - offset
+        : ZERO;
+    const rest = debit - pay - offset;
+    return { pay, offset, correction: rest > ZERO ? rest : ZERO, mixed };
   };
 }

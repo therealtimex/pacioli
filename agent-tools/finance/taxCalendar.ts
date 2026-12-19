@@ -29,6 +29,13 @@ import {
   unpaidOf,
 } from './tax/common';
 import { CountryAnswer, vietnam, VatFrequency, windowStart } from './tax/vn';
+import {
+  SalesTaxFrequency,
+  SalesTaxStatement,
+  unitedStates,
+  UsFacts,
+} from './tax/us';
+import { SgFacts, singapore } from './tax/sg';
 import type { Horizon } from './forecast';
 import { rowsOf } from './forecast';
 
@@ -48,6 +55,24 @@ export interface TaxCalendarArgs {
   annualFinalised?: string;
   insuranceAccounts?: { bhxh?: string; bhyt?: string; bhtn?: string };
   stated?: StatedObligation[];
+  /** US (§5.2): the 941 deposit schedule where the books lack the lookback. */
+  depositSchedule?: 'monthly' | 'semiweekly';
+  /** US (§5.2): each sales tax account's filing frequency and due day. */
+  salesTax?: {
+    account: string;
+    frequency: SalesTaxFrequency;
+    /** "1"–"31" or "last". */
+    dueDay: string;
+  }[];
+  /** US (§5.2): a C corporation's estimated tax and balance due. */
+  corporateTax?: {
+    annualEstimate?: string;
+    balanceDue?: { amount: string; dueDate: string };
+  };
+  /** Singapore (§5.3): the GST period in months, aligned to the year's end. */
+  gstPeriodMonths?: number;
+  /** Singapore (§5.3): a Notice of Assessment date or a GIRO plan. */
+  sgCit?: { noticeDate?: string; giro?: { date: string; amount: string }[] };
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -113,7 +138,13 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
       },
       cashSets
     );
-  else ans = await noRules(ctx, asOf, country);
+  else if (country === 'us') {
+    ans = emptyAnswer();
+    await unitedStates(ctx, asOf, await usFacts(ctx, args), cashSets, ans);
+  } else if (country === 'sg') {
+    ans = emptyAnswer();
+    await singapore(ctx, asOf, sgFacts(args), cashSets, ans);
+  } else ans = await noRules(ctx, asOf, country);
 
   // Stated obligations (§6): never on an account the calendar covers.
   for (const [i, st] of (args.stated ?? []).entries()) {
@@ -192,6 +223,15 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
       note: 'paid beyond every amount owed: a credit on the account, never cash',
     })),
     filingDates: ans.filingDates,
+    // §4.5, §8.4: held tax by holding account; its amounts as money.
+    held: ans.held.map((h) => ({
+      ...h,
+      held: money(h.held as Units),
+      documents: ((h.documents ?? []) as { held: Units }[]).map((d) => ({
+        ...d,
+        held: money(d.held),
+      })),
+    })),
     citEightyPercent: ans.citLine,
     ties: ans.ties.map((t) => {
       // §8.6: what was paid beyond every amount is a credit on the account.
@@ -233,6 +273,102 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
       'late charges as amounts: only the rates and their sources are given',
       ...ans.cannotKnow,
     ],
+  };
+}
+
+/** An empty country answer, for an engine to fill. */
+function emptyAnswer(): CountryAnswer {
+  return {
+    obligations: [],
+    filingDates: [],
+    ties: [],
+    overpaid: [],
+    issues: [],
+    choices: {},
+    lateCharges: [],
+    citLine: null,
+    held: [],
+    coveredAccounts: [],
+    assumptions: [],
+    cannotKnow: [],
+  };
+}
+
+/** The US facts, checked (§5.2). */
+async function usFacts(
+  ctx: ToolContext,
+  args: TaxCalendarArgs
+): Promise<UsFacts> {
+  const salesTax: SalesTaxStatement[] = [];
+  for (const [i, st] of (args.salesTax ?? []).entries()) {
+    const account = await resolveAccount(ctx, st.account);
+    if (!account)
+      throw fieldError(`salesTax[${i}].account`, `no account "${st.account}"`);
+    if (salesTax.some((x) => x.account === account))
+      throw fieldError(`salesTax[${i}].account`, `${account} is stated twice`);
+    const day = st.dueDay === 'last' ? 'last' : Number(st.dueDay);
+    if (day !== 'last' && !(Number.isInteger(day) && day >= 1 && day <= 31))
+      throw fieldError(
+        `salesTax[${i}].dueDay`,
+        `"${String(st.dueDay)}" is not a day of the month (1 to 31, or "last")`
+      );
+    salesTax.push({ account, frequency: st.frequency, dueDay: day });
+  }
+  const ct = args.corporateTax;
+  if (ct?.balanceDue && !isDate(ct.balanceDue.dueDate))
+    throw fieldError(
+      'corporateTax.balanceDue.dueDate',
+      `"${ct.balanceDue.dueDate}" is not a date`
+    );
+  return {
+    depositSchedule: args.depositSchedule,
+    salesTax,
+    corporateTax: ct
+      ? {
+          annualEstimate: amountOf(
+            'corporateTax.annualEstimate',
+            ct.annualEstimate
+          ),
+          ...(ct.balanceDue
+            ? {
+                balanceDue: {
+                  amount: amountOf(
+                    'corporateTax.balanceDue.amount',
+                    ct.balanceDue.amount
+                  ) as Units,
+                  dueDate: ct.balanceDue.dueDate,
+                },
+              }
+            : {}),
+        }
+      : undefined,
+  };
+}
+
+/** The Singapore facts, checked (§5.3). */
+function sgFacts(args: TaxCalendarArgs): SgFacts {
+  const k = args.gstPeriodMonths;
+  if (k !== undefined && ![1, 3, 6].includes(k))
+    throw fieldError(
+      'gstPeriodMonths',
+      `${k} is not a GST period: 1, 3 or 6 months`
+    );
+  const c = args.sgCit;
+  if (c?.noticeDate !== undefined && !isDate(c.noticeDate))
+    throw fieldError('sgCit.noticeDate', `"${c.noticeDate}" is not a date`);
+  const giro = (c?.giro ?? []).map((g, i) => {
+    if (!isDate(g.date))
+      throw fieldError(`sgCit.giro[${i}].date`, `"${g.date}" is not a date`);
+    return {
+      date: g.date,
+      amount: amountOf(`sgCit.giro[${i}].amount`, g.amount) as Units,
+    };
+  });
+  return {
+    gstPeriodMonths: k as 1 | 3 | 6 | undefined,
+    cit: c
+      ? { noticeDate: c.noticeDate, ...(c.giro ? { giro } : {}) }
+      : undefined,
   };
 }
 
@@ -297,6 +433,7 @@ async function noRules(
     choices: {},
     lateCharges: [],
     citLine: null,
+    held: [],
     coveredAccounts: accounts.map((a) => a.name),
     assumptions: [],
     cannotKnow: [

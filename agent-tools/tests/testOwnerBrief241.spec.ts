@@ -765,17 +765,11 @@ test("check 2: L's brief at 2026-12-31, the lines of 6.2 built on master", async
   );
 });
 
-test("check 9: on master, Singapore's tax, spendable and covenants are NOT_BUILT; nothing stands in", async (t) => {
+test("check 9: spendable and covenants are NOT_BUILT; nothing stands in (Singapore's tax: #235 round 2)", async (t) => {
   const nb = (id: string) => {
     const x = line(lBrief, id);
     return [x.status, x.reason, x.issue, 'value' in x];
   };
-  t.deepEqual(nb('tax.obligations'), [
-    'unavailable',
-    'NOT_BUILT',
-    '#235 round 2, Singapore',
-    false,
-  ]);
   t.deepEqual(nb('cash.spendable'), [
     'unavailable',
     'NOT_BUILT',
@@ -789,31 +783,31 @@ test("check 9: on master, Singapore's tax, spendable and covenants are NOT_BUILT
     false,
   ]);
   t.deepEqual(
-    ['tax.obligations', 'covenants.status'].map(
-      (id) => line(lBrief, id).sentence
-    ),
-    [
-      {
-        en: 'Tax due in the next 30 days: not built yet (#235 round 2, Singapore)',
-        vi: 'Thuế đến hạn trong 30 ngày tới: chưa xây dựng (#235 round 2, Singapore)',
-      },
-      {
-        en: 'Covenants: not built yet (#241 round 2)',
-        vi: 'Cam kết với ngân hàng: chưa xây dựng (#241 round 2)',
-      },
-    ],
-    'each says what it is and which issue builds it'
+    line(lBrief, 'covenants.status').sentence,
+    {
+      en: 'Covenants: not built yet (#241 round 2)',
+      vi: 'Cam kết với ngân hàng: chưa xây dựng (#241 round 2)',
+    },
+    'it says what it is and which issue builds it'
   );
   t.notOk(
-    lBrief.lines.some((x: Any) => x.id.startsWith('tax.due')),
-    'no tax figure stands in'
+    lBrief.lines.some((x: Any) => x.id === 'tax.obligations'),
+    "Singapore's tax: read from get_tax_calendar (#235 round 2), not NOT_BUILT"
+  );
+  t.ok(
+    lBrief.unknowns.some(
+      (u: Any) =>
+        u.source?.tool === 'get_tax_calendar' &&
+        /^GST: not known \(the GST accounting period/.test(u.sentence.en)
+    ),
+    "the calendar's unknown GST period is in what we don't know"
   );
   t.deepEqual(
     lBrief.unknowns
       .filter((u: Any) => u.from === 'line')
       .map((u: Any) => u.line),
-    ['cash.spendable', 'tax.obligations', 'covenants.status'],
-    "each is in what we don't know"
+    ['cash.spendable', 'covenants.status'],
+    "each unavailable line is in what we don't know"
   );
   t.deepEqual(
     lBrief.sections.map((s: Any) => s.id),
