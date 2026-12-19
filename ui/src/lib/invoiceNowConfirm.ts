@@ -135,7 +135,12 @@ export function summaryWords(
   count: number,
   /** gstn: the GST number sent (gstToSend), and how many ticked are sales. */
   gst: string | null = null,
-  sales = 0
+  sales = 0,
+  /**
+   * Sweep 12-19 (gstn FU 10, Product/UX S4-1): the GST number as typed. With
+   * no sale ticked it isn't stored this time, and the line says so.
+   */
+  typedGst = ''
 ): string | null {
   if (!count) return null;
   if (choice === 'individual')
@@ -146,12 +151,16 @@ export function summaryWords(
       { count }
     );
   const n = number.trim();
-  if (choice === 'business' && n)
-    return t(businessKey('summary', count, gst, sales), {
+  if (choice === 'business' && n) {
+    const words = t(businessKey('summary', count, gst, sales), {
       number: shownNumber(n),
       count,
       ...(gst ? { gst: shownNumber(gst), sales } : {}),
     });
+    return !gst && typedGst.trim() && !sales
+      ? `${words} ${t('invoiceNowConfirm.summary.gstNoSales')}`
+      : words;
+  }
   return null;
 }
 

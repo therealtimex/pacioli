@@ -2514,6 +2514,8 @@ export default language({
       'Potwierdza UEN lub numer rejestracyjny {number} i nr rejestracji GST klienta {gst} dla 1 dokumentu. Potem nie można tego zmienić.',
     'invoiceNowConfirm.summary.businessGstSome':
       'Potwierdza UEN lub numer rejestracyjny {number} dla dokumentów: {count}, a nr rejestracji GST klienta {gst} dla faktur sprzedaży wśród nich ({sales}). Potem nie można tego zmienić.',
+    'invoiceNowConfirm.summary.gstNoSales':
+      'Tym razem numer rejestracji GST nie zostanie zapisany: żaden z zaznaczonych dokumentów nie jest sprzedażą.',
     'invoiceNowConfirm.summary.individual':
       'Potwierdza, że dokumenty ({count}) dotyczą osoby fizycznej (bez numeru). Potem nie można tego zmienić.',
     'invoiceNowConfirm.summary.individualOne':

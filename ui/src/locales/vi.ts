@@ -2312,6 +2312,8 @@ export default language({
       'Xác nhận UEN hoặc số đăng ký {number} và số đăng ký GST của khách hàng {gst} cho 1 chứng từ. Sau khi xác nhận, bạn không thể sửa lại.',
     'invoiceNowConfirm.summary.businessGstSome':
       'Xác nhận UEN hoặc số đăng ký {number} cho {count} chứng từ, và số đăng ký GST của khách hàng {gst} cho các hóa đơn bán hàng trong số đó ({sales}). Sau khi xác nhận, bạn không thể sửa lại.',
+    'invoiceNowConfirm.summary.gstNoSales':
+      'Lần này số đăng ký GST không được lưu: không có chứng từ nào được chọn là hóa đơn bán hàng.',
     'invoiceNowConfirm.summary.individual':
       'Xác nhận {count} chứng từ là của cá nhân (không có số). Sau khi xác nhận, bạn không thể sửa lại.',
     'invoiceNowConfirm.summary.individualOne':

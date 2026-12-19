@@ -1145,11 +1145,12 @@ test('gstn 3: only sales ticked: the GST number on all; only purchases: not sent
       if (d.side === 'sales') await change(byId(p, `inc-doc-${i}`), false);
     t.equal(
       p.text('inc-summary'),
-      fill(en()['invoiceNowConfirm.summary.business'], {
+      `${fill(en()['invoiceNowConfirm.summary.business'], {
         number: '202612345A',
         count: 4,
-      }),
-      'four purchases: the UEN only'
+      })} ${en()['invoiceNowConfirm.summary.gstNoSales']}`,
+      // Sweep 12-19 (gstn FU 10): and that the typed GST number isn't stored.
+      'four purchases: the UEN only, and the GST number not stored this time'
     );
     await submit(p);
     t.equal(posts.length, 1, 'one call');
@@ -1240,6 +1241,28 @@ test('gstn 6 (PUX S3-1): a hyphenated number reads whole where shown, and is sen
   }
 });
 
+test('sweep 12-19 (inf0 FU 7): the number takes no more than the server does (100)', (t) => {
+  const form = fs.readFileSync(
+    path.join(__dirname, '../src/components/InvoiceNowConfirmForm.vue'),
+    'utf8'
+  );
+  const server = fs.readFileSync(
+    path.join(__dirname, '../../agent-tools/approverHttp.ts'),
+    'utf8'
+  );
+  t.match(
+    server,
+    /legalRegistrationNumber: s\.nullable\(s\.string\(\{ min: 1, max: 100 \}\)\)/,
+    'the settings route takes up to 100'
+  );
+  t.match(
+    form,
+    /id="inc-number"\s+v-model="entries\.number"\s+autocomplete="off"\s+maxlength="100"/,
+    'and the field up to 100, so the server never refuses its length'
+  );
+  t.end();
+});
+
 test('gstn 5: the words: what is sent, each variant, in en, vi and pl', (t) => {
   const sale = { side: 'sales' as const };
   const buy = { side: 'purchase' as const };
@@ -1259,6 +1282,21 @@ test('gstn 5: the words: what is sent, each variant, in en, vi and pl', (t) => {
         gst: 'G1',
       }),
       `${lang}: one sale`
+    );
+    // Sweep 12-19 (gstn FU 10, Product/UX S4-1): a typed GST number with
+    // only purchases ticked: the line says it isn't stored this time.
+    t.equal(
+      summaryWords(tr, 'business', 'U1', 2, null, 0, 'G1'),
+      `${fill(w['invoiceNowConfirm.summary.business'], {
+        number: 'U1',
+        count: 2,
+      })} ${w['invoiceNowConfirm.summary.gstNoSales']}`,
+      `${lang}: purchases only, a GST number typed`
+    );
+    t.equal(
+      summaryWords(tr, 'business', 'U1', 2, null, 0, ''),
+      fill(w['invoiceNowConfirm.summary.business'], { number: 'U1', count: 2 }),
+      `${lang}: purchases only, none typed: no clause`
     );
     t.equal(
       doneWords(tr, id, 3, 'G1', 3),

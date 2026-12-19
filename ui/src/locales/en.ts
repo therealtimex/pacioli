@@ -3148,6 +3148,8 @@ export default language({
       'Confirms UEN or registration number {number} and customer GST registration number {gst} for 1 document. You can’t change it afterwards.',
     'invoiceNowConfirm.summary.businessGstSome':
       'Confirms UEN or registration number {number} for {count} documents, and customer GST registration number {gst} for the sales among them ({sales}). You can’t change it afterwards.',
+    'invoiceNowConfirm.summary.gstNoSales':
+      'The GST registration number isn’t stored this time: none of the ticked documents is a sale.',
     'invoiceNowConfirm.summary.individual':
       'Confirms {count} documents as an individual’s (no number). You can’t change it afterwards.',
     'invoiceNowConfirm.summary.individualOne':

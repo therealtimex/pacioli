@@ -208,7 +208,8 @@ const summary = computed(() =>
     entries.number,
     ticked.value.length,
     gstSent.value,
-    tickedSales.value
+    tickedSales.value,
+    entries.gst
   )
 );
 
@@ -651,6 +652,7 @@ void view.load();
                 id="inc-number"
                 v-model="entries.number"
                 autocomplete="off"
+                maxlength="100"
                 :aria-invalid="missingNumber || !!numberError"
                 :aria-describedby="
                   missingNumber || numberError
