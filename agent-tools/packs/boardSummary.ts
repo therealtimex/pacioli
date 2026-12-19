@@ -45,6 +45,7 @@ import {
   Words,
 } from './lines';
 import { notMetWords, quoteList, taxLines, weekLines } from './ownerBrief';
+import { stepWords } from './stepWords';
 
 export interface BoardSummaryArgs {
   month: string;
@@ -391,18 +392,20 @@ export async function boardSummary(ctx: ToolContext, args: BoardSummaryArgs) {
     );
     bridgeIds.push('bridge.start');
     const steps = (atPath(br.answer, 'steps') as unknown[]) ?? [];
-    steps.forEach((_, i) => {
+    steps.forEach((step, i) => {
       const id = `bridge.step[${i}]`;
       bridgeIds.push(id);
+      // The step's own words, Vietnamese too (#241 follow-up).
+      const st = step as { line?: unknown; label?: unknown };
+      const label = stepWords(String(st.line ?? ''), String(st.label ?? ''));
       b.source(
         id,
-        w(`Step ${i + 1}`, `Bước ${i + 1}`),
+        label,
         getCashBridgeTool,
         brIn,
         br,
         `steps[${i}].amount`,
-        (v, d) =>
-          w(`${String(d?.label)}: ${en(v)}`, `${String(d?.label)}: ${vi(v)}`),
+        (v) => w(`${label.en}: ${en(v)}`, `${label.vi}: ${vi(v)}`),
         { path: `steps[${i}]`, fields: ['kind', 'line', 'label'] }
       );
     });

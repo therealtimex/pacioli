@@ -55,6 +55,7 @@ import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { AgentToolError } from '../errors';
 import { setCovenants } from '../covenants';
+import { PackBuilder } from '../packs/lines';
 import {
   AS_OF,
   companyL,
@@ -325,6 +326,26 @@ test("check 2: L's brief at 2026-12-31, the lines of 6.2 built on master", async
     [],
     "round 3 (Product/UX): in the owner's words, en and vi, no internal names"
   );
+  // #241 follow-up: the tax calendar's notes too (a vi pack quoted English).
+  const fromTax = lBrief.unknowns.filter(
+    (u: Any) =>
+      u.source?.tool === 'get_tax_calendar' &&
+      String(u.source.path).startsWith('cannotKnow')
+  );
+  const tc = await read(l, 'get_tax_calendar', fromTax[0].source.input);
+  t.deepEqual(
+    [
+      fromTax.map((u: Any) => u.quote ?? u.sentence.en),
+      fromTax
+        .filter(
+          (u: Any) =>
+            u.sentence.en === u.sentence.vi || /asOf/.test(u.sentence.en)
+        )
+        .map((u: Any) => u.sentence.en),
+    ],
+    [tc.cannotKnow, []],
+    "Singapore's tax calendar notes: the source's text kept as quote, said in the owner's words, en and vi"
+  );
 });
 
 test("check 9: spendable is read (#235 round 3); Singapore's tax is read (#235 round 2); with no saved set, no covenant line; nothing stands in", async (t) => {
@@ -557,6 +578,18 @@ test('T (Vietnam): the tax lines come from #235 r1, D3 within 7 days; a refused 
     r.unknowns.some((u: Any) => u.source?.tool === 'get_tax_calendar'),
     "with the tax calendar's own cannotKnow quoted"
   );
+  t.deepEqual(
+    r.unknowns
+      .filter(
+        (u: Any) =>
+          u.source?.tool === 'get_tax_calendar' &&
+          String(u.source.path).startsWith('cannotKnow') &&
+          (u.sentence.en === u.sentence.vi || !u.quote)
+      )
+      .map((u: Any) => u.sentence.en),
+    [],
+    "Vietnam's tax calendar notes in the owner's words, en and vi (#241 follow-up)"
+  );
   await checkEquality(t, tv, r, 'T');
 
   // Verifier r1 S3: past its due date the obligation is late, not due "by".
@@ -717,6 +750,54 @@ test("6.2 D1: below Bank D's saved minimum cash of 100,000 (round 2a)", async (t
   t.notOk(
     r2.decisions.some((d: Any) => d.rule === 'D1'),
     'equal to the minimum is not below it'
+  );
+  t.end();
+});
+
+test('S4-2: a source that fails is said to have failed, not to have refused', async (t) => {
+  const b = new PackBuilder({ fyo: l } as Any);
+  const broken = {
+    kind: 'read',
+    name: 'broken_source',
+    input: { parse: (x: unknown) => x },
+    run: () => Promise.reject(new Error('disk on fire')),
+  } as Any;
+  const refusing = {
+    ...broken,
+    name: 'refusing_source',
+    run: () =>
+      Promise.reject(
+        new AgentToolError('BUSINESS_RULE_VIOLATION', 'no', {
+          sourceCode: 'NO_FISCAL_YEAR',
+        })
+      ),
+  };
+  const label = { en: 'Cash now', vi: 'Tiền hiện có' };
+  const said = async (tool: Any) => {
+    const a = await b.read(tool, {});
+    return b.source(
+      `x.${String(tool.name)}`,
+      label,
+      tool,
+      {},
+      a,
+      'v',
+      () => label
+    ).sentence;
+  };
+  t.deepEqual(
+    [await said(broken), await said(refusing)],
+    [
+      {
+        en: 'Cash now: not available, the source failed (EXECUTION_ERROR)',
+        vi: 'Tiền hiện có: không có số liệu, nguồn bị lỗi (EXECUTION_ERROR)',
+      },
+      {
+        en: 'Cash now: not available, the source refused (NO_FISCAL_YEAR)',
+        vi: 'Tiền hiện có: không có số liệu, nguồn từ chối (NO_FISCAL_YEAR)',
+      },
+    ],
+    'a fault (EXECUTION_ERROR) failed; a refusal refused'
   );
   t.end();
 });
