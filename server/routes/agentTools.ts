@@ -146,6 +146,12 @@ export function register(router: Router) {
     (ctx) => respond(ctx, 'get_tax_calendar'),
     { agentSurface: true }
   );
+  // Issue 239: from profit to the change in cash under the same path.
+  router.post(
+    '/api/agent-tools/finance/cash-bridge',
+    (ctx) => respond(ctx, 'get_cash_bridge'),
+    { agentSurface: true }
+  );
   // Issue 233: budget against actual under the same path.
   router.post(
     '/api/agent-tools/finance/budget-variance',

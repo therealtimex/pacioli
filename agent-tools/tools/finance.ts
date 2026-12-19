@@ -3,7 +3,8 @@
  * forecast. The engine is agent-tools/finance/; these are the tools. Also
  * at POST /api/agent-tools/finance/kpis and /finance/cash-forecast; issue
  * 236's get_payment_behaviour and get_chase_list at /finance/payment-behaviour
- * and /finance/chase-list; issue 235's tax calendar at /finance/tax-calendar.
+ * and /finance/chase-list; issue 235's tax calendar at /finance/tax-calendar;
+ * issue 239's get_cash_bridge at /finance/cash-bridge.
  */
 import {
   behaviourOut,
@@ -22,6 +23,7 @@ import {
   LIMIT_MAX,
   LIMIT_MIN,
 } from '../finance/chase';
+import { cashBridge } from '../finance/bridge';
 import { cashForecast } from '../finance/forecast';
 import { taxCalendar } from '../finance/taxCalendar';
 import { DEFAULT_MONTHS, financeKpis, MAX_MONTHS } from '../finance/kpis';
@@ -252,5 +254,29 @@ export const getTaxCalendarTool: ReadTool = {
   input: taxCalendarInput,
   async run(ctx, args: InferShape<typeof taxCalendarInput.shape>) {
     return taxCalendar(ctx, args as never);
+  },
+};
+
+/* Issue 239 round 1: from profit to the change in cash. */
+
+const bridgeInput = s.object({
+  fromDate: s.date('First day of the range (inclusive).'),
+  toDate: s.date('Last day of the range (inclusive).'),
+  view: s.optional(
+    s.enum(
+      ['statement', 'b03'] as const,
+      "statement (default): the cash flow statement's lines. b03 (Vietnam): add the filed B03 form's own lines (VN-B03-DNN on Circular 133, VN-B03-DN on Circular 99), each with its trace."
+    )
+  ),
+});
+
+export const getCashBridgeTool: ReadTool = {
+  name: 'get_cash_bridge',
+  kind: 'read',
+  description:
+    'Issue 239: why profit and cash differ over fromDate..toDate, step by step. Read-only: nothing is written. Every figure is get_cash_flow_statement\'s for the same dates (periodicity "none"), under the company\'s own classification, never recomputed: `start` (operating.netProfit), then `steps` in the statement\'s order: each adjustment line, each working capital line, the operating subtotal (kind "subtotal"), each investing line, each financing line, `unclassified` (the movement of accounts no rule classifies, never folded into another step) and `exchangeEffect` (each only when not 0); `end` (netChange). Each step has the statement\'s `line` key, label, `amount` and `accounts`, as cash effects (credit − debit: positive adds cash; receivables up 110 is −110). `cash`: opening, openingBalances (cash brought in by an opening entry inside the range; null when 0), closing. `ties`: start + every step but the subtotal = end (`steps`), opening + openingBalances + end = closing (`cash`, with the `difference`); `reconciles` and `tiesOut` are the statement\'s, never forced. `startDiffers` (else null): when the books start inside the range with an opening entry that brings in income or expense, the start leaves it out (as the statement does) while get_profit_and_loss counts it: the entries, both figures and the words. `sentence`: en and vi, for the owner: the start and the end, the 4 largest steps (no subtotal; ties by order) in fixed words per line key and sign ("customers owe X more", "equipment bought X"; a line a company setting or reporting pack labels its own way is said as "label: −X") and the other steps together, so it adds up; when the statement does not tie out, it says so first; `parts` gives each figure and word key. view "b03" (Vietnam) adds `b03`: the form\'s lines 01 to 70 (check lines left out) from get_statutory_form for the same dates, each with its code, labels, amount and `trace` (accounts in cashFlowTerms[].parts; entries moved between lines in `moved`), its `checks`, the ties 50 = netCashFromActivities, 50 + 61 = netChange, 60 = openingCash + openingBalances, 70 = 50 + 60 + 61, the form\'s `status` (preview) and `statusNote` (say it is a preview, not the filed form), and `differences` (B03 starts from profit before tax and puts CIT paid on its own line). Refused: view "b03" for a company not in Vietnam, BUSINESS_RULE_VIOLATION reason NOT_VN; for an organization type with no B03 form (household, micro), reason NO_B03_FORM with formReason FORM_NOT_FOR_ORGANIZATION_TYPE; dates as get_cash_flow_statement.',
+  input: bridgeInput,
+  async run(ctx, args: InferShape<typeof bridgeInput.shape>) {
+    return cashBridge(ctx, args);
   },
 };

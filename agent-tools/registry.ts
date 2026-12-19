@@ -90,6 +90,7 @@ import {
   setStatementClassificationTool,
 } from './tools/cashFlowEquity';
 import {
+  getCashBridgeTool,
   getCashForecastTool,
   getChaseListTool,
   getFinanceKpisTool,
@@ -643,6 +644,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getChaseListTool,
     // Issue 235: the tax calendar, read-only.
     getTaxCalendarTool,
+    // Issue 239: from profit to the change in cash, read-only.
+    getCashBridgeTool,
     setStatementClassificationTool,
     // Issue 170: a sole proprietor's Owner's Capital and Owner's Draws.
     setUpOwnerAccountsTool,

@@ -185,6 +185,82 @@ async function approveAndPost(c: Co, schemaName: string, name: string) {
 /** An amount as views and prints write it, with thousands separators. */
 const grouped = (amount: string, sep: string) =>
   amount.replace(/\B(?=(\d{3})+(?!\d))/g, sep);
+/**
+ * Issue 239 (lead: words for people may group figures; data fields never
+ * do): an owner sentence is a `sentence` object holding the words `en` and
+ * `vi` (strings) and their `parts`. Only those words may group a figure.
+ */
+const isSentence = (key: string, value: unknown): boolean => {
+  if (key !== 'sentence' || !value || typeof value !== 'object') return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.en === 'string' &&
+    typeof v.vi === 'string' &&
+    Array.isArray(v.parts)
+  );
+};
+
+/** An answer's text without its owner sentences. */
+const withoutSentences = (text: string): string => {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  return JSON.stringify(json, (key, value) =>
+    isSentence(key, value) ? undefined : value
+  );
+};
+
+/**
+ * Each figure an owner sentence says (en grouped with commas, vi with
+ * dots and a decimal comma) and whether the same answer gives it, without
+ * its sign, as a typed amount: in a data field or the sentence's `parts`,
+ * never its words (null: no sentence).
+ */
+function sentenceFigures(
+  text: string
+): { figure: string; typed: boolean }[] | null {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const sentences: { en: string; vi: string }[] = [];
+  const typed = new Set<string>();
+  const norm = (v: string) => {
+    const [int, frac = ''] = v.replace(/^[-+−]/, '').split('.');
+    const f = frac.replace(/0+$/, '');
+    return `${int.replace(/^0+(?=\d)/, '')}${f ? `.${f}` : ''}`;
+  };
+  const walk = (key: string, value: unknown) => {
+    if (isSentence(key, value)) {
+      // Its words are said; its parts are typed data like any other.
+      sentences.push(value as { en: string; vi: string });
+      walk('parts', (value as { parts: unknown }).parts);
+      return;
+    }
+    if (typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value))
+      typed.add(norm(value));
+    else if (value && typeof value === 'object')
+      for (const [k, v] of Object.entries(value)) walk(k, v);
+  };
+  walk('', json);
+  if (!sentences.length) return null;
+  const out: { figure: string; typed: boolean }[] = [];
+  for (const { en, vi } of sentences) {
+    for (const m of en.match(/\d{1,3}(,\d{3})*(\.\d+)?/g) ?? [])
+      out.push({ figure: m, typed: typed.has(norm(m.replace(/,/g, ''))) });
+    for (const m of vi.match(/\d{1,3}(\.\d{3})*(,\d+)?/g) ?? [])
+      out.push({
+        figure: m,
+        typed: typed.has(norm(m.replace(/\./g, '').replace(',', '.'))),
+      });
+  }
+  return out;
+}
 // verifier-2 r50 note 2: the amount as typed and as formatted (1.111.000,
 // 1,111,000), so a formatted total alone would be caught too.
 const secrets = (c: Co) => [
@@ -395,6 +471,7 @@ const unreached: string[] = [];
 const before: Record<string, unknown> = {};
 
 test('isolation: every read tool, with each company agent token', async (t) => {
+  const said: string[] = [];
   before.main = await fileState(cos.main);
   before.acme = await fileState(cos.acme);
   const reads = Object.values(AGENT_TOOLS).filter((x) => x.kind === 'read');
@@ -431,14 +508,27 @@ test('isolation: every read tool, with each company agent token', async (t) => {
         ok: !!r.json.success,
         own: secrets(c).some((s) => r.text.includes(s)),
         formatted: [grouped(c.rate, '.'), grouped(c.rate, ',')].some((s) =>
-          r.text.includes(s)
+          withoutSentences(r.text).includes(s)
         ),
         raw: r.text.includes(c.rate),
         pdf: r.pdf,
         leaked: leaks(r.text, other(c)),
       });
+      const figures = sentenceFigures(r.text);
+      if (figures) {
+        said.push(tool.name);
+        t.deepEqual(
+          figures.filter((x) => !x.typed).map((x) => x.figure),
+          [],
+          `${key}: ${tool.name}: each figure its sentence says (${figures.length}) is an amount the answer gives as typed`
+        );
+      }
     }
   }
+  t.ok(
+    said.includes('get_cash_bridge'),
+    'an owner sentence was read (get_cash_bridge)'
+  );
   for (const key of ['main', 'acme'] as const) {
     const leaked = results[key].filter((r) => r.leaked.length);
     t.deepEqual(
@@ -584,7 +674,7 @@ test('isolation: every /api/view route, with each company approver token', async
         status: r.status,
         own: secrets(c).some((s) => r.text.includes(s)),
         formatted: [grouped(c.rate, '.'), grouped(c.rate, ',')].some((s) =>
-          r.text.includes(s)
+          withoutSentences(r.text).includes(s)
         ),
         raw: r.text.includes(c.rate),
         pdf: r.pdf,
