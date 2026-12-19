@@ -304,12 +304,26 @@ test("check 2: L's brief at 2026-12-31, the lines of 6.2 built on master", async
     asOf: AS_OF,
     horizon: '13weeks',
   });
+  const fromForecast = lBrief.unknowns.filter(
+    (u: Any) => u.source?.tool === 'get_cash_forecast'
+  );
   t.deepEqual(
-    lBrief.unknowns
-      .filter((u: Any) => u.source?.tool === 'get_cash_forecast')
-      .map((u: Any) => u.sentence.en),
+    fromForecast.map((u: Any) => u.quote ?? u.sentence.en),
     f.cannotKnow,
-    "the unknowns quote the forecast's cannotKnow, whole"
+    "the unknowns quote the forecast's cannotKnow, whole (its text beside the words)"
+  );
+  t.deepEqual(
+    fromForecast
+      .filter(
+        (u: Any) =>
+          u.sentence.en === u.sentence.vi ||
+          /asOf|onAccount|in no row|the ties/.test(
+            u.sentence.en + u.sentence.vi
+          )
+      )
+      .map((u: Any) => u.sentence.en),
+    [],
+    "round 3 (Product/UX): in the owner's words, en and vi, no internal names"
   );
 });
 
