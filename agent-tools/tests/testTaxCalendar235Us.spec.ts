@@ -435,6 +435,129 @@ test('a 2027 payroll: no 2027 rates, accruing and undated (§7.2)', async (t) =>
   t.end();
 });
 
+test('verifier r2 S2-1: a period that began before the window keeps its due date', async (t) => {
+  const annual = [
+    { account: X, frequency: 'quarterly', dueDay: 'last' },
+    { account: Y, frequency: 'annual', dueDay: '20' },
+  ];
+  const ys = (r: Any) =>
+    r.obligations
+      .filter((o: Any) => o.accounts.includes(Y))
+      .map((o: Any) => [o.id, ...row(o)]);
+  t.deepEqual(
+    ys(await cal('2027-01-12', { salesTax: annual })),
+    [
+      [
+        `us-sales-${Y}-2026`,
+        '1120.00',
+        'owed',
+        '2027-01-20',
+        'stated',
+        'unpaid',
+        1,
+      ],
+    ],
+    'an annual statement: the 2026 year, due 20 January 2027'
+  );
+  t.deepEqual(
+    ys(await cal('2027-03-15', { salesTax: annual })),
+    [
+      [
+        `us-sales-${Y}-2026`,
+        '1120.00',
+        'owed',
+        '2027-01-20',
+        'stated',
+        'overdue',
+        1,
+      ],
+    ],
+    'read after its due day (the window from March 2026): still dated, overdue, no opening item'
+  );
+  const q = await cal('2027-08-15');
+  t.deepEqual(
+    q.obligations
+      .filter((o: Any) => o.accounts.includes(X))
+      .map((o: Any) => [o.id, ...row(o)]),
+    [
+      [
+        `us-sales-${X}-2026-Q3`,
+        '1000.00',
+        'owed',
+        '2026-10-31',
+        'stated',
+        'paid',
+        1,
+      ],
+      [
+        `us-sales-${X}-2026-Q4`,
+        '6350.00',
+        'owed',
+        '2027-01-31',
+        'stated',
+        'overdue',
+        1,
+      ],
+      [
+        `us-sales-${X}-2027-Q1`,
+        '50.00',
+        'owed',
+        '2027-04-30',
+        'stated',
+        'overdue',
+        1,
+      ],
+    ],
+    'quarterly: the July–September quarter straddling the window’s start (August 2026) is its own period'
+  );
+  t.end();
+});
+
+test('an instalment due on asOf is listed', async (t) => {
+  const r = await cal('2027-04-15');
+  t.deepEqual(
+    r.obligations
+      .filter((o: Any) => o.id.startsWith('us-estimated'))
+      .map((o: Any) => [o.id, o.amount, o.status]),
+    [
+      ['us-estimated-2027-04-15', '12000.00', 'unpaid'],
+      ['us-estimated-2027-06-15', '12000.00', 'unpaid'],
+      ['us-estimated-2027-09-15', '12000.00', 'unpaid'],
+      ['us-estimated-2027-12-15', '12000.00', 'unpaid'],
+    ],
+    '15 April on 15 April'
+  );
+  t.end();
+});
+
+test('a July to June tax year: instalments on 15 March and 15 June (Pub 542)', async (t) => {
+  const s = await fyo.doc.getDoc('AccountingSettings');
+  const was = [s.fiscalYearStart, s.fiscalYearEnd];
+  await s.setAndSync({
+    fiscalYearStart: '2026-07-01',
+    fiscalYearEnd: '2027-06-30',
+  } as Any);
+  try {
+    const r = await cal('2027-01-12');
+    t.deepEqual(
+      r.obligations
+        .filter((o: Any) => o.id.startsWith('us-estimated'))
+        .map((o: Any) => [o.id, o.amount]),
+      [
+        ['us-estimated-2027-03-15', '12000.00'],
+        ['us-estimated-2027-06-15', '12000.00'],
+      ],
+      'the 9th and 12th months of the year from July; October and December are past'
+    );
+  } finally {
+    await s.setAndSync({
+      fiscalYearStart: was[0],
+      fiscalYearEnd: was[1],
+    } as Any);
+  }
+  t.end();
+});
+
 test('teardown', async () => {
   await closeTestFyo(fyo, __filename);
 });

@@ -488,8 +488,12 @@ export async function unitedStates(
         : 12;
     // Periods aligned to the calendar (quarters from January, the year
     // from January), as a state's filing periods are.
+    // The first is the period running at the window's start, when it began
+    // before it: it ends inside the window (verifier r2 S2-1).
     const periods: { from: string; to: string; key: string }[] = [];
-    for (let m = monthOf(win); m <= monthOf(asOf); m = addMonths(m, 1)) {
+    let start = monthOf(win);
+    while ((+start.slice(5, 7) - 1) % step !== 0) start = addMonths(start, -1);
+    for (let m = start; m <= monthOf(asOf); m = addMonths(m, 1)) {
       const mm = +m.slice(5, 7) - 1;
       if (mm % step !== 0) continue;
       const end = monthEnd(addMonths(m, step - 1));
@@ -504,7 +508,7 @@ export async function unitedStates(
             : m.slice(0, 4),
       });
     }
-    // The period running at the window's start, when it began before it.
+    // Before the first period: the opening item.
     const first = periods[0]?.from ?? `${monthOf(win)}-01`;
     const items: Obligation[] = [];
     for (const p of periods) {

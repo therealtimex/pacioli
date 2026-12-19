@@ -243,6 +243,7 @@ test('stated facts: a Notice of Assessment dates CIT; no GST period: unknown', a
     sgCit: {
       giro: [
         { date: '2027-01-06', amount: '2000' },
+        { date: '2027-01-12', amount: '2000' },
         { date: '2027-02-06', amount: '2000' },
       ],
     },
@@ -251,8 +252,11 @@ test('stated facts: a Notice of Assessment dates CIT; no GST period: unknown', a
     g.obligations
       .filter((o: Any) => o.kind === 'CIT')
       .map((o: Any) => [o.amount, o.date.used]),
-    [['2000.00', '2027-02-06']],
-    'GIRO: the instalments from asOf on'
+    [
+      ['2000.00', '2027-01-12'],
+      ['2000.00', '2027-02-06'],
+    ],
+    'GIRO: the instalments from asOf on, one on asOf included'
   );
   t.end();
 });
@@ -313,6 +317,76 @@ test('held GST: in no obligation until paid, then the payment quarter’s (check
   );
   t.deepEqual(r.held, [], 'nothing held');
   t.ok(tie(r, 'sg-gst').ties, 'GST ties');
+  t.end();
+});
+
+test('a September to August year: GST quarters on its year, ECI past (verifier r2 V3, V6)', async (t) => {
+  const s = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  const was = [s.fiscalYearStart, s.fiscalYearEnd];
+  await s.setAndSync({
+    fiscalYearStart: '2025-09-01',
+    fiscalYearEnd: '2026-08-31',
+  } as DocValueMap);
+  try {
+    const r = await cal('2027-01-12');
+    t.deepEqual(
+      r.obligations
+        .filter((o: Any) => o.kind === 'GST')
+        .map((o: Any) => [o.id, ...row(o)]),
+      [
+        ['sg-gst-2026-06', '900.00', 'owed', '2026-09-30', 'rule', 'paid', 1],
+        [
+          'sg-gst-2026-09',
+          '17500.00',
+          'owed',
+          '2026-12-31',
+          'rule',
+          'overdue',
+          1,
+        ],
+        [
+          'sg-gst-2026-12',
+          '1850.00',
+          'accruing',
+          '2027-03-31',
+          'rule',
+          'unpaid',
+          1,
+        ],
+      ],
+      'quarters ending with the year (August): Jun–Aug, Sep–Nov, Dec–Feb'
+    );
+    t.deepEqual(
+      r.filingDates.map((f: Any) => [f.form, f.due]),
+      [['Form C-S/C', '2027-11-30']],
+      'the year ended 31 August 2026: ECI was due 30 November, past, not listed'
+    );
+  } finally {
+    await s.setAndSync({
+      fiscalYearStart: was[0],
+      fiscalYearEnd: was[1],
+    } as DocValueMap);
+  }
+  t.end();
+});
+
+test('CPF due on a Saturday moves to Monday (verifier r2 V4)', async (t) => {
+  // October 2026: 14 November is a Saturday; paid Monday 16 November.
+  await journal('2026-10-31', [
+    [expense, 3_400, 0],
+    ['Payroll Payable', 4_000, 0],
+    ['Accr-CPF', 0, 7_400],
+  ]);
+  await journal('2026-11-16', [
+    ['Accr-CPF', 7_400, 0],
+    [BANK, 0, 7_400],
+  ]);
+  const oct = find(await cal('2027-01-12'), 'sg-cpf-2026-10');
+  t.deepEqual(
+    [oct?.date.used, oct?.date.lawDay, oct?.date.onWeekend, oct?.status],
+    ['2026-11-16', '2026-10-31', false, 'paid'],
+    'pay-by Monday 16 November (moved past Saturday and Sunday: the day used is no weekend), paid on it'
+  );
   t.end();
 });
 
