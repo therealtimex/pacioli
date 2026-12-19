@@ -20,6 +20,9 @@ import { renderToString } from '@vue/server-renderer';
 import {
   controlFindingLine,
   controlFindingParts,
+  isShownType,
+  shownFindings,
+  shownUnavailable,
 } from '../src/lib/controlFindings';
 import { translate, translateCount } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
@@ -143,6 +146,50 @@ test('the note: attention, its title, a line per finding, a warning only', async
       !inBatch.includes('reject the draft'),
     'S3-3: in a batch it says Reject sends the whole batch back'
   );
+  // 237 r1 S4-2 (the lead): the check could not run.
+  const off = await render({
+    unavailable: 'control findings unavailable: TEST_FAULT',
+  });
+  t.ok(
+    /data-test="control-findings-unavailable"/.test(off) &&
+      /data-level="note"/.test(off) &&
+      !/data-level="attention"/.test(off),
+    'unavailable, with no finding: one quiet note, no warning'
+  );
+  t.ok(
+    off.includes(
+      'This document couldn’t be checked for duplicates, so no warning here doesn’t mean all is well.'
+    ) && !off.includes('TEST_FAULT'),
+    'it says the checks did not run, without the code (Product/UX r2 Q3)'
+  );
+  t.notOk(
+    off.includes('control-findings-statement'),
+    'no statement link unless the page gives one'
+  );
+  const hand = await render({
+    unavailable: 'control findings unavailable: TEST_FAULT',
+    statement: { party: 'Oak Flour Co', date: '2026-03-20' },
+  });
+  t.ok(
+    hand.includes(
+      'href="/statement?party=Oak+Flour+Co&amp;from=2026-02-18&amp;to=2026-04-19"'
+    ) && hand.includes('See Oak Flour Co’s statement around this date'),
+    'S4-3: a link to the supplier’s statement, 30 days either side'
+  );
+  const both = await render({
+    findings: [exact],
+    unavailable: 'control findings unavailable: X',
+  });
+  t.ok(
+    both.includes('data-test="control-findings"') &&
+      !both.includes('control-findings-unavailable'),
+    'findings win: the warning, not the note'
+  );
+  t.equal(
+    (await render({})).replace(/<!--[^>]*-->/g, ''),
+    '',
+    'neither: nothing'
+  );
   t.end();
 });
 
@@ -168,32 +215,50 @@ test('the pages show it only when there is one; the batch counts them', (t) => {
     fs.readFileSync(path.resolve(__dirname, '../src/pages', f), 'utf8');
   const single = page('ApprovalDetail.vue');
   t.ok(
-    /<ControlFindingsNote\s+v-if="approval\.controlFindings\?\.length"\s+:findings="approval\.controlFindings"/.test(
+    /<ControlFindingsNote\s+v-if="\s*shownFindings\(approval\.controlFindings\)\.length \|\|\s+unavailableHere\s*"\s+:findings="shownFindings\(approval\.controlFindings\)"\s+:unavailable="unavailableHere"\s+:statement="statementLink"/.test(
+      single
+    ) &&
+      /const unavailableHere = computed\(\(\) =>\s+shownUnavailable\(\s*approval\.value\?\.schemaName,\s*approval\.value\?\.controlFindingsUnavailable\s*\)/.test(
+        single
+      ),
+    'the approval page: beside the document, when it has findings or the check could not run'
+  );
+  t.ok(
+    /const statementLink = computed\(\(\) =>\s+unavailableHere\.value &&\s+facts\.value\?\.party &&\s+facts\.value\.date &&\s+!redirectFor\(session\.role, isNamedApprover\(\), 'party-statement'\)/.test(
       single
     ),
-    'the approval page: beside the document, when it has findings'
+    'S4-3: the statement link only when the checks could not run and this sign-in may open it'
   );
   const batch = page('BatchDetail.vue');
   t.ok(
-    /<ControlFindingsNote\s+v-if="item\.controlFindings\?\.length"\s+:findings="item\.controlFindings"\s+in-batch/.test(
+    /<ControlFindingsNote\s+v-if="\s*shownFindings\(item\.controlFindings\)\.length \|\|\s+shownUnavailable\(\s*item\.schemaName,\s*item\.controlFindingsUnavailable\s*\)\s*"\s+:findings="shownFindings\(item\.controlFindings\)"\s+:unavailable="\s*allUnchecked\s+\? undefined\s+: shownUnavailable\(\s*item\.schemaName,\s*item\.controlFindingsUnavailable\s*\)\s*"\s+in-batch/.test(
       batch
     ),
-    'the batch page: beside each item with findings, with the batch’s Reject words'
+    'the batch page: beside each item with findings (or not checked), with the batch’s Reject words'
   );
   t.ok(
-    /v-if="batch\.controlFindings"[\s\S]{0,120}data-test="batch-control-findings"[\s\S]{0,200}t\('controlFindings\.batch', \{\s*count: batch\.controlFindings\.documents/.test(
+    /v-if="uncheckedItems\.length"\s+level="note"\s+data-test="batch-control-findings-unavailable"\s*>\s*<template v-if="allUnchecked">\{\{\s*t\('controlFindings\.unavailableBatchAll'\)[\s\S]{0,120}t\('controlFindings\.unavailableBatchSome'\)[\s\S]{0,120}v-for="\(name, i\) in uncheckedItems"[\s\S]{0,200}data-test="batch-control-findings-unchecked-jump"\s+@click="jumpToItem\(name\)"/.test(
       batch
     ),
-    'and the count above, when there is one'
+    'on the batch, a quiet note: every checked document (the line alone, per-item lines hidden) or some, named as jumps (Product/UX r2 Q2, S4-2)'
   );
   t.ok(
-    /v-for="\(name, i\) in duplicateItems"[\s\S]{0,200}data-test="batch-control-findings-jump"\s+@click="jumpToItem\(name\)"/.test(
+    /v-if="duplicateItems\.length"[\s\S]{0,120}data-test="batch-control-findings"[\s\S]{0,200}t\('controlFindings\.batch', \{\s*count: duplicateItems\.length/.test(
       batch
     ),
+    'and the count above, when there is one (the documents the page shows a duplicate on)'
+  );
+  t.ok(
+    /const duplicateItems = computed\(\(\) =>\s+\(batch\.value\?\.items \?\? \[\]\)\s+\.filter\(\(i\) => shownFindings\(i\.controlFindings\)\.length\)/.test(
+      batch
+    ) &&
+      /v-for="\(name, i\) in duplicateItems"[\s\S]{0,200}data-test="batch-control-findings-jump"\s+@click="jumpToItem\(name\)"/.test(
+        batch
+      ),
     'S4: each document named, a jump to its item'
   );
   t.ok(
-    /v-if="batch\.controlFindings"\s+class="block text-status-warn-fg"\s+data-test="batch-control-findings-summary"[\s\S]{0,120}tn\(\s*'controlFindings\.batchSummary',\s*batch\.controlFindings\.documents/.test(
+    /v-if="duplicateItems\.length"\s+class="block text-status-warn-fg"\s+data-test="batch-control-findings-summary"[\s\S]{0,120}tn\(\s*'controlFindings\.batchSummary',\s*duplicateItems\.length/.test(
       batch
     ),
     'S3-2: the count in the summary above the decision'
@@ -225,6 +290,56 @@ test('the pages show it only when there is one; the batch counts them', (t) => {
   t.end();
 });
 
+test('verifier 237 r2 S3-3: "couldn’t be checked" names duplicates only, and only where the page reads duplicates', (t) => {
+  t.deepEqual(
+    [
+      'PurchaseInvoice',
+      'Payment',
+      'JournalEntry',
+      'SalesInvoice',
+      undefined,
+    ].map((s) => [
+      s,
+      isShownType(s),
+      shownUnavailable(s, 'control findings unavailable: X'),
+    ]),
+    [
+      ['PurchaseInvoice', true, 'control findings unavailable: X'],
+      ['Payment', true, 'control findings unavailable: X'],
+      ['JournalEntry', false, undefined],
+      ['SalesInvoice', false, undefined],
+      [undefined, false, undefined],
+    ],
+    'bills and payments only: a journal entry’s page promises no check'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as Lang[])
+    for (const key of [
+      'controlFindings.unavailable',
+      'controlFindings.unavailableBatchAll',
+      'controlFindings.unavailableBatchSome',
+    ]) {
+      const words = translate(lang, key, {});
+      t.notOk(
+        /unusual|price|bất thường|giá|nietypow|cen\b/i.test(words),
+        `${lang} ${key}: no rule the page doesn’t show (${words})`
+      );
+    }
+  const batch = fs.readFileSync(
+    path.resolve(__dirname, '../src/pages/BatchDetail.vue'),
+    'utf8'
+  );
+  t.ok(
+    /const uncheckedItems = computed\(\(\) =>\s+\(batch\.value\?\.items \?\? \[\]\)\s+\.filter\(\(i\) =>\s*shownUnavailable\(i\.schemaName, i\.controlFindingsUnavailable\)\s*\)/.test(
+      batch
+    ) &&
+      /const allUnchecked = computed\(\(\) => \{\s+const read = \(batch\.value\?\.items \?\? \[\]\)\.filter\(\(i\) =>\s+isShownType\(i\.schemaName\)\s+\);\s+return read\.length > 0 && uncheckedItems\.value\.length === read\.length;/.test(
+        batch
+      ),
+    'the batch: unchecked bills and payments named; "all" when every one of them is'
+  );
+  t.end();
+});
+
 test('its words exist in en, vi and pl, with the same placeholders', (t) => {
   const keys = [
     'title',
@@ -239,6 +354,10 @@ test('its words exist in en, vi and pl, with the same placeholders', (t) => {
     'suppliers',
     'after',
     'batch',
+    'unavailable',
+    'unavailableBatchAll',
+    'unavailableBatchSome',
+    'checkByHand',
   ].map((k) => `controlFindings.${k}`);
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
   for (const key of keys)
@@ -251,5 +370,28 @@ test('its words exist in en, vi and pl, with the same placeholders', (t) => {
         `${lang} ${key}: placeholders`
       );
     }
+  t.end();
+});
+
+test('round 2: the pages show the duplicate rules only (the others reach the agent)', (t) => {
+  const f = (rule: string) =>
+    ({
+      rule,
+      fingerprint: rule,
+      others: [],
+      reason: { en: '', vi: '' },
+    } as never);
+  t.deepEqual(
+    shownFindings([
+      f('PRICE_CREEP'),
+      f('DUPLICATE_BILL'),
+      f('UNSUPPORTED_MANUAL_JE'),
+      f('UNUSUAL_PAIR'),
+      f('DUPLICATE_PAYMENT'),
+    ]).map((x) => x.rule),
+    ['DUPLICATE_BILL', 'DUPLICATE_PAYMENT'],
+    'a price rise or a manual entry is not shown as "This may be a duplicate"'
+  );
+  t.deepEqual(shownFindings(undefined), [], 'none: none');
   t.end();
 });

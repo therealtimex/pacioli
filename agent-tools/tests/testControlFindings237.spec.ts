@@ -694,13 +694,50 @@ test('the log: rule set, population, cannotCheck, filters; refusals', async (t) 
     [
       ['DUPLICATE_BILL', 1, { likelyDays: 7 }],
       ['DUPLICATE_PAYMENT', 1, { days: 3 }],
+      [
+        'UNSUPPORTED_MANUAL_JE',
+        1,
+        {
+          periodEndDays: 3,
+          postedLateDays: 10,
+          roundUnit: { VND: 1000000, other: 1000 },
+          minDescription: 10,
+          seldomUsedMax: 2,
+          lookbackDays: 365,
+        },
+      ],
+      ['UNUSUAL_PAIR', 1, { lookbackDays: 365, minHistoryDays: 90 }],
+      [
+        'PRICE_CREEP',
+        1,
+        {
+          jumpPercent: 10,
+          jumpOf: 3,
+          driftPercent: 15,
+          driftMinDays: 180,
+          lookbackDays: 365,
+        },
+      ],
     ],
-    'versions and settings'
+    'versions and settings (round 2 adds three rules)'
   );
   t.deepEqual(
     out.population,
-    { purchaseInvoices: { examined: 2, drafts: 1 }, payments: { examined: 0 } },
-    "March's bills: A posted, B a draft"
+    {
+      purchaseInvoices: { examined: 2, drafts: 1 },
+      payments: { examined: 0 },
+      journalEntries: {
+        total: 0,
+        classes: [
+          { class: 'manual', by: 'agent', count: 0 },
+          { class: 'manual', by: 'person', count: 0 },
+          { class: 'unknown', count: 0 },
+        ],
+        manualOrUnknown: { examined: 0, supported: 0, openingEntries: 0 },
+      },
+      purchaseInvoiceLines: { examined: 1 },
+    },
+    "March's bills: A posted, B a draft; no journal entry; A's one line"
   );
   t.deepEqual(out.cannotCheck, {}, 'both have a bill number');
   const april = await log('2026-04-01', '2026-04-30');
@@ -735,9 +772,9 @@ test('the log: rule set, population, cannotCheck, filters; refusals', async (t) 
   const rule = await fails('get_control_findings', {
     fromDate: '2026-03-01',
     toDate: '2026-03-31',
-    rules: ['UNUSUAL_PAIR'],
+    rules: ['SPLIT_PURCHASE'],
   });
-  t.equal(rule.code, 'VALIDATION_ERROR', 'a rule round 1 does not have');
+  t.equal(rule.code, 'VALIDATION_ERROR', 'a rule that does not exist');
   t.end();
 });
 
@@ -782,9 +819,10 @@ test('the close check reminds; ready is unchanged', async (t) => {
     fromDate: '2026-06-01',
     toDate: '2026-06-30',
   });
-  t.notOk(
-    'openControlFindings' in june,
-    'June: its only finding is resolved, so no key'
+  t.deepEqual(
+    june.openControlFindings,
+    { count: 1, rules: { UNSUPPORTED_MANUAL_JE: 1 } },
+    'June: the duplicate bill is resolved, so not counted; the manual entry of 2 June (nothing attached) is'
   );
   t.end();
 });
@@ -888,6 +926,21 @@ test('S2-1: payments out to a customer on the payable account are no supplier pa
   t.end();
 });
 
+test('verifier 237 r1 S4-1: a supplier with role Both paid twice on account is one', async (t) => {
+  await write('create_party', { name: 'CC Both', role: 'Both' });
+  const p1 = await onAccount('CC Both', '2026-10-05', '75.00');
+  const p2 = await onAccount('CC Both', '2026-10-07', '75.00');
+  const out = await log('2026-10-01', '2026-10-31', {
+    rules: ['DUPLICATE_PAYMENT'],
+  });
+  t.deepEqual(
+    out.findings.map((f: Any) => [f.rule, names(f)]),
+    [['DUPLICATE_PAYMENT', [p1, p2]]],
+    'one finding, both payments (role Both counts as a supplier)'
+  );
+  t.end();
+});
+
 test('the findings code failing never fails its host: each answers as without findings, plus the unavailable line', async (t) => {
   const LINE = 'control findings unavailable: TEST_FAULT';
   // A duplicate of B, so each host would otherwise show a finding.
@@ -898,6 +951,16 @@ test('the findings code failing never fails its host: each answers as without fi
   const req = await write('request_approval', {
     schemaName: PI,
     name: dup.name,
+  });
+  // A sales invoice: no check reads it (Product/UX 237 r2 S4-1).
+  const sale = await write('create_draft_sales_invoice', {
+    party: 'CC Cust',
+    date: '2026-03-04',
+    items: [{ item: 'CC Service', quantity: 1, rate: '15.00', tax: null }],
+  });
+  const askSale = await write('request_approval', {
+    schemaName: 'SalesInvoice',
+    name: sale.name,
   });
   setControlFindingsFaultForTests(
     Object.assign(new Error('forced (test)'), { code: 'TEST_FAULT' })
@@ -933,6 +996,10 @@ test('the findings code failing never fails its host: each answers as without fi
       [req.approval.contentHash, undefined, LINE],
       'the approval view: as without findings, plus the line'
     );
+    t.notOk(
+      'controlFindingsUnavailable' in (await approvalView(askSale.approval.id)),
+      'a sales invoice’s approval: no line (no check reads its type)'
+    );
     const batch = await write('request_batch_approval', {
       documents: [{ schemaName: PI, name: drafted.name }],
     });
@@ -945,10 +1012,11 @@ test('the findings code failing never fails its host: each answers as without fi
       [
         bview.controlFindings,
         bview.controlFindingsUnavailable,
+        bview.controlFindingsNotChecked,
         bview.items[0].controlFindingsUnavailable,
       ],
-      [undefined, LINE, LINE],
-      'a batch: on the batch and on its item'
+      [undefined, LINE, { documents: 1, all: true }, LINE],
+      'a batch: on the batch (every checked document) and on its item'
     );
     await decideBatch(
       fyo,

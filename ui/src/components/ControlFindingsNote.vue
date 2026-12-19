@@ -5,18 +5,38 @@
  * approve button stays, and none of it is signed. Each other document is a
  * link, to compare (Product/UX 237 S3-1). In a batch, the last line says
  * what Reject does there: the whole batch goes back (S3-3).
+ *
+ * With no finding but `unavailable` set, the checks could not run: one quiet
+ * line says so, so no warning never means the check didn't run (the lead,
+ * 237 r1 S4-2). No code on the page (the agent has it; Product/UX r2 Q3);
+ * with `statement`, a link to the supplier's statement to check by hand
+ * (S4-3).
  */
 import { RouterLink } from 'vue-router';
-import { controlFindingParts } from '../lib/controlFindings';
+import { controlFindingParts, statementAround } from '../lib/controlFindings';
 import { t } from '../lib/session';
 import type { ControlFinding } from '../lib/view';
 import Notice from './ui/Notice.vue';
 
-defineProps<{ findings: ControlFinding[]; inBatch?: boolean }>();
+withDefaults(
+  defineProps<{
+    findings?: ControlFinding[];
+    inBatch?: boolean;
+    unavailable?: string;
+    /** The party and date for the statement link; absent: no link. */
+    statement?: { party: string; date: string } | null;
+  }>(),
+  {
+    findings: () => [],
+    inBatch: false,
+    unavailable: undefined,
+    statement: null,
+  }
+);
 </script>
 
 <template>
-  <div data-test="control-findings">
+  <div v-if="findings.length" data-test="control-findings">
     <Notice level="attention" :title="t('controlFindings.title')">
       <p
         v-for="f in findings"
@@ -45,5 +65,19 @@ defineProps<{ findings: ControlFinding[]; inBatch?: boolean }>();
         }}
       </p>
     </Notice>
+  </div>
+  <div v-else-if="unavailable" data-test="control-findings-unavailable">
+    <Notice level="note"
+      >{{ t('controlFindings.unavailable') }}
+      <RouterLink
+        v-if="statement"
+        class="link"
+        :to="statementAround(statement.party, statement.date)"
+        data-test="control-findings-statement"
+        >{{
+          t('controlFindings.checkByHand', { party: statement.party })
+        }}</RouterLink
+      ></Notice
+    >
   </div>
 </template>

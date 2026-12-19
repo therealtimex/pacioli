@@ -73,8 +73,17 @@ export interface Imbalance {
 
 /** Issue 237: one open control finding beside a document. */
 export interface ControlFinding {
-  rule: 'DUPLICATE_BILL' | 'DUPLICATE_PAYMENT';
+  /** Round 2 adds the journal-entry and price rules (pages show the
+   * duplicate rules only until round 3). */
+  rule:
+    | 'DUPLICATE_BILL'
+    | 'DUPLICATE_PAYMENT'
+    | 'UNSUPPORTED_MANUAL_JE'
+    | 'UNUSUAL_PAIR'
+    | 'PRICE_CREEP';
   strength?: 'exact' | 'likely';
+  /** A journal entry's markers (round 2). */
+  markers?: string[];
   fingerprint: string;
   others: string[];
   matchedBy?: string[];
@@ -385,6 +394,8 @@ export interface Batch {
   /** Issue 237: how many items have open control findings. */
   controlFindings?: { documents: number };
   controlFindingsUnavailable?: string;
+  /** Issue 237: the checked documents not checked; `all` when every one. */
+  controlFindingsNotChecked?: { documents: number; all: boolean };
   /**
    * r29 (master 87daa889): a later batch replaced this one (a till session
    * asked for again); this one can no longer be decided.

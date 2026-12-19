@@ -7,6 +7,7 @@
  * here. Posts nothing: request_approval (or request_batch_approval), then
  * submit_document.
  */
+import { withControlFindings } from '../controls/findings';
 import { checkLineDimension, dimensionInputs } from '../lineDimensions';
 import {
   Units,
@@ -424,7 +425,7 @@ export const createDraftJournalEntryTool: WriteTool = {
   name: 'create_draft_journal_entry',
   kind: 'write',
   description:
-    "Create a DRAFT journal entry from explicit lines (account by TT133 code or name; debit or credit per line; debits must equal credits; amounts in the company currency, at most its decimals: whole đồng for VND). For bookings with no invoice or payment: payroll, insurance, PIT, prepaid allocation, depreciation, owner funding; see agent-tools/JOURNAL_RECIPES.md. An Opening Entry while another one exists is refused (CONFLICT, details.reason OPENING_EXISTS, with `openings`) unless `besideOpening` names every one: the same balances entered twice double the books. A receivable or payable line may name its party (it counts in the party's outstanding), and so may an untyped asset or liability line such as an employee advance 141 or 3388 (#44: any role, read per party in the ledger, in no outstanding, ageing or statement), and so may a line on a contribution account (#91: a gift with no invoice is Dr Bank, Cr the contribution account with the donor as party); the core refuses it elsewhere: JOURNAL_PARTY_NOT_ALLOWED, PARTY_NOT_FOUND, PARTY_ROLE_MISMATCH, in details.coreCode. Posts nothing: request_approval or request_batch_approval, then submit_document / submit_batch.",
+    "Create a DRAFT journal entry from explicit lines (account by TT133 code or name; debit or credit per line; debits must equal credits; amounts in the company currency, at most its decimals: whole đồng for VND). For bookings with no invoice or payment: payroll, insurance, PIT, prepaid allocation, depreciation, owner funding; see agent-tools/JOURNAL_RECIPES.md. An Opening Entry while another one exists is refused (CONFLICT, details.reason OPENING_EXISTS, with `openings`) unless `besideOpening` names every one: the same balances entered twice double the books. A receivable or payable line may name its party (it counts in the party's outstanding), and so may an untyped asset or liability line such as an employee advance 141 or 3388 (#44: any role, read per party in the ledger, in no outstanding, ageing or statement), and so may a line on a contribution account (#91: a gift with no invoice is Dr Bank, Cr the contribution account with the donor as party); the core refuses it elsewhere: JOURNAL_PARTY_NOT_ALLOWED, PARTY_NOT_FOUND, PARTY_ROLE_MISMATCH, in details.coreCode. Posts nothing: request_approval or request_batch_approval, then submit_document / submit_batch. Issue 237: the answer may carry `controlFindings` (UNSUPPORTED_MANUAL_JE with its `markers`, UNUSUAL_PAIR), the entry read as if posted on its date: a warning, never a refusal; attach its source (attach_source) or link the record it comes from before asking. Absent when there is none.",
   input,
   /**
    * Task en1: `remarkEn` is Pacioli's English copy of a remark it wrote,
@@ -571,6 +572,13 @@ export const createDraftJournalEntryTool: WriteTool = {
       result: {
         ...(await serializeJournalEntry(fyo, doc)),
         ...(warnings.length ? { warnings } : {}),
+        // Issue 237 round 2: read as if posted (a manual entry with nothing
+        // attached yet); a warning, never a refusal; absent with none.
+        ...(await withControlFindings(
+          fyo,
+          { schemaName: JOURNAL_ENTRY, name },
+          { agentId: args.agentId }
+        )),
       },
       reference: { schemaName: JOURNAL_ENTRY, name },
     };

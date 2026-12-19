@@ -1160,7 +1160,8 @@ async function getItemRateFromPricingRule(
   return pricingRuleDoc.discountRate;
 }
 
-function getDiscountedTotalBeforeTaxation(
+// Issue 237 round 2: PRICE_CREEP's net unit price is pinned to it.
+export function getDiscountedTotalBeforeTaxation(
   rate: Money,
   quantity: number,
   itemDiscountAmount: Money,

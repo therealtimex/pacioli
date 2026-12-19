@@ -471,7 +471,7 @@ export async function ownerBrief(ctx: ToolContext, args: OwnerBriefArgs) {
             path: `cannotCheck.${rule}[${i}].reason`,
           },
           code: x.reason,
-          sentence: cannotCheckWords(x.count, x.reason),
+          sentence: cannotCheckWords(x.count, x.reason, rule),
         })
       );
   } else {
@@ -1131,6 +1131,28 @@ function approvalWords(name: string, d: Record<string, unknown>): Words {
 const RULE_WORDS: Record<string, Words> = {
   DUPLICATE_BILL: w('duplicate bills', 'hoá đơn mua vào trùng'),
   DUPLICATE_PAYMENT: w('duplicate payments', 'thanh toán trùng'),
+  UNSUPPORTED_MANUAL_JE: w(
+    'manual entries with nothing attached',
+    'bút toán thủ công không có chứng từ kèm theo'
+  ),
+  UNUSUAL_PAIR: w(
+    'entries with an unusual account pair',
+    'bút toán có cặp tài khoản bất thường'
+  ),
+  PRICE_CREEP: w('supplier price rises', 'giá nhà cung cấp tăng'),
+};
+
+/** Issue 237 round 2: a finding on one document, in the owner's words. */
+const ONE_DOCUMENT_WORDS: Record<string, Words> = {
+  UNSUPPORTED_MANUAL_JE: w(
+    'Manual entry with nothing attached:',
+    'Bút toán thủ công không có chứng từ kèm theo:'
+  ),
+  UNUSUAL_PAIR: w(
+    'Entry with an account pair not used in the past year:',
+    'Bút toán có cặp tài khoản chưa dùng trong một năm qua:'
+  ),
+  PRICE_CREEP: w('Supplier price rise:', 'Giá nhà cung cấp tăng:'),
 };
 
 /** The documents a finding names, in the owner's words. */
@@ -1145,6 +1167,18 @@ function findingWords(d: Record<string, unknown>): Words {
   const names = subject.map((x) => x.name);
   const parties = [...new Set(subject.map((x) => x.party))];
   const amounts = [...new Set(subject.map((x) => x.amount))];
+  const one = ONE_DOCUMENT_WORDS[String(d.rule)];
+  if (one) {
+    const party = parties.filter(Boolean);
+    return w(
+      `${one.en} ${listWords(names, 'en')}${
+        party.length ? ` from ${listWords(party, 'en')}` : ''
+      }, ${en(amounts[0] ?? '0')}`,
+      `${one.vi} ${listWords(names, 'vi')}${
+        party.length ? ` của ${listWords(party, 'vi')}` : ''
+      }, ${vi(amounts[0] ?? '0')}`
+    );
+  }
   const noun =
     FINDING_NOUN[String(d.rule)] ?? w(String(d.rule), String(d.rule));
   const likely = d.strength === 'likely';
@@ -1180,7 +1214,38 @@ const CANNOT_CHECK_WORDS: Record<string, Words> = {
   ),
 };
 
-function cannotCheckWords(count: number, reason: string): Words {
+/** Issue 237 round 2: the other rules' reasons, each a whole sentence. */
+const CANNOT_CHECK_SENTENCES: Record<string, (count: number) => Words> = {
+  tooLittleHistory: (n) =>
+    w(
+      `${n} journal entr${
+        n === 1 ? 'y' : 'ies'
+      } could not be checked for an unusual account pair: the books hold less than 90 days before ${
+        n === 1 ? 'it' : 'them'
+      }`,
+      `${n} bút toán không kiểm tra được cặp tài khoản bất thường: sổ sách trước đó chưa đủ 90 ngày`
+    ),
+  noPostingTime: (n) =>
+    w(
+      `${n} manual entr${
+        n === 1 ? 'y' : 'ies'
+      } could not be checked for late posting: when ${
+        n === 1 ? 'it was' : 'they were'
+      } posted is not recorded`,
+      `${n} bút toán thủ công không kiểm tra được ghi sổ muộn: không có thời điểm ghi sổ`
+    ),
+  genericItem: (n) =>
+    w(
+      `${n} bill line${
+        n === 1 ? '' : 's'
+      } could not be checked for price rises: on the generic item of imported e-invoices`,
+      `${n} dòng hoá đơn mua vào không kiểm tra được tăng giá: dùng mặt hàng chung của hoá đơn điện tử nhập vào`
+    ),
+};
+
+function cannotCheckWords(count: number, reason: string, rule = ''): Words {
+  const sentence = CANNOT_CHECK_SENTENCES[reason];
+  if (sentence && rule !== 'DUPLICATE_BILL') return sentence(count);
   // A reason with no words of its own yet is said as the source gives it.
   const why = CANNOT_CHECK_WORDS[reason] ?? w(reason, reason);
   return w(

@@ -8,6 +8,67 @@ import type { ControlFinding } from './view';
 type T = (key: string, params?: Record<string, string | number>) => string;
 
 /**
+ * Issue 237 round 2: the rules these pages have words for. The journal-entry
+ * and price rules reach the agent (its draft answers, the approval view's
+ * data) but are shown here with round 3's screens, Product/UX first.
+ */
+const SHOWN_RULES: ReadonlySet<string> = new Set([
+  'DUPLICATE_BILL',
+  'DUPLICATE_PAYMENT',
+]);
+
+/** The findings a page shows: the duplicate rules only (round 2). */
+export function shownFindings(
+  findings: ControlFinding[] | undefined
+): ControlFinding[] {
+  return (findings ?? []).filter((f) => SHOWN_RULES.has(f.rule));
+}
+
+/**
+ * The documents the shown rules read (bills and payments). "Couldn't be
+ * checked" names duplicates only, so it is said only for these: a journal
+ * entry's page promises no check it doesn't show (verifier 237 r2 S3-3;
+ * the lead's R2 (1)).
+ */
+const SHOWN_TYPES: ReadonlySet<string> = new Set([
+  'PurchaseInvoice',
+  'Payment',
+]);
+
+/** Whether the page's rules read this type. */
+export const isShownType = (schemaName: string | undefined) =>
+  !!schemaName && SHOWN_TYPES.has(schemaName);
+
+/** `unavailable` when the page's rules read this type, else undefined. */
+export function shownUnavailable(
+  schemaName: string | undefined,
+  unavailable: string | undefined
+): string | undefined {
+  return isShownType(schemaName) ? unavailable : undefined;
+}
+
+/**
+ * Product/UX 237 r2 S4-3: the supplier's statement for the weeks around a
+ * document's date, to check by hand when the checks could not run.
+ */
+export function statementAround(
+  party: string,
+  date: string
+): { name: string; query: { party: string; from: string; to: string } } {
+  const t = Date.UTC(
+    +date.slice(0, 4),
+    +date.slice(5, 7) - 1,
+    +date.slice(8, 10)
+  );
+  const at = (days: number) =>
+    new Date(t + days * 86_400_000).toISOString().slice(0, 10);
+  return {
+    name: 'party-statement',
+    query: { party, from: at(-30), to: at(30) },
+  };
+}
+
+/**
  * One finding's sentence, naming the other documents, and the supplier
  * records when it spans more than one with the same tax ID.
  */

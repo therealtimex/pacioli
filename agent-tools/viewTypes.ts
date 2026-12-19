@@ -860,8 +860,17 @@ export interface BatchItemView extends DocumentFacts {
 
 /** Issue 237: one open control finding beside a document. */
 export interface ControlFindingView {
-  rule: 'DUPLICATE_BILL' | 'DUPLICATE_PAYMENT';
+  /** Round 2 adds the journal-entry and price rules (pages show the
+   * duplicate rules only until round 3). */
+  rule:
+    | 'DUPLICATE_BILL'
+    | 'DUPLICATE_PAYMENT'
+    | 'UNSUPPORTED_MANUAL_JE'
+    | 'UNUSUAL_PAIR'
+    | 'PRICE_CREEP';
   strength?: 'exact' | 'likely';
+  /** A journal entry's markers (round 2). */
+  markers?: string[];
   fingerprint: string;
   /** The finding's other documents. */
   others: string[];
@@ -974,6 +983,8 @@ export interface BatchView {
   /** Issue 237: how many items have open control findings. Display only. */
   controlFindings?: { documents: number };
   controlFindingsUnavailable?: string;
+  /** Issue 237: the checked documents not checked; `all` when every one. */
+  controlFindingsNotChecked?: { documents: number; all: boolean };
   staleBecause?: string;
   /** With `?items=1` (or `?snapshots=1`). */
   items?: BatchItemView[];

@@ -70,7 +70,10 @@ export interface DocRef {
 }
 
 export interface Finding {
-  rule: DuplicateRule;
+  /** A rule code: the duplicate rules here, the others in journal.ts and prices.ts. */
+  rule: string;
+  /** For journal entries: the characteristics found (§4.6). */
+  markers?: string[];
   strength?: Strength;
   fingerprint: string;
   status: FindingStatus;
