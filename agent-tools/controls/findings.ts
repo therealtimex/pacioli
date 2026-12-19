@@ -453,6 +453,68 @@ export interface DocumentFinding {
   /** The supplier records the finding spans, when more than one. */
   suppliers?: string[];
   reason: Reason;
+  /**
+   * Issue 237 round 3b (Product/UX 237 r3b S2-1): present on a document
+   * not yet posted, for the rules the period page lists only once posted
+   * (a manual entry, a new pair, a price rise), so the note beside the
+   * draft can't point at the page's line. It carries a new pair's or a
+   * price rise's figures for the note to say (empty for a manual entry).
+   * Absent on a posted document and for the duplicates.
+   */
+  draft?: DraftFigures;
+}
+
+/** The figures a draft's note gives (`draft` above). */
+export interface DraftFigures {
+  /** A new pair: the accounts, debit and credit. */
+  pairs?: { debit: string; credit: string }[];
+  /** A price rise: the price, the earlier price it is compared with, and the rise. */
+  price?: {
+    item: string;
+    party: string;
+    currency: string;
+    price: string;
+    baseline: string;
+    risePercent: string;
+    /** JUMP (its recent price) or DRIFT (its price earlier in the year). */
+    reason: string;
+  };
+}
+
+const draftOf = (f: Finding, name: string) => {
+  const draft = draftFigures(f, name);
+  return draft ? { draft } : {};
+};
+
+/** `draft` for a document not yet posted (above), or undefined. */
+function draftFigures(f: Finding, name: string): DraftFigures | undefined {
+  const own = f.subject.find((s) => s.name === name);
+  if (own?.state !== 'draft') return undefined;
+  if (f.rule === UNSUPPORTED_MANUAL_JE) return {};
+  if (f.rule === UNUSUAL_PAIR) {
+    const pairs = f.facts.pairs as { debit: string; credit: string }[];
+    return { pairs: pairs.map((p) => ({ debit: p.debit, credit: p.credit })) };
+  }
+  if (f.rule === PRICE_CREEP) {
+    const r = (
+      f.facts.reasons as
+        | { reason: string; baseline: string; risePercent: string }[]
+        | undefined
+    )?.[0];
+    if (!r) return undefined;
+    return {
+      price: {
+        item: String(f.facts.item),
+        party: String(f.facts.party),
+        currency: String(f.facts.currency),
+        price: String(f.facts.price),
+        baseline: r.baseline,
+        risePercent: r.risePercent,
+        reason: r.reason,
+      },
+    };
+  }
+  return undefined;
 }
 
 /**
@@ -521,6 +583,7 @@ async function documentFindings(
     ...(f.facts.matchedBy ? { matchedBy: f.facts.matchedBy as string[] } : {}),
     ...(f.suppliers ? { suppliers: f.suppliers } : {}),
     reason: reasonOf(f),
+    ...draftOf(f, name),
   });
   return {
     open: answered.filter((f) => f.status === 'open').map(line),

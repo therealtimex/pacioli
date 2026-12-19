@@ -1,0 +1,3 @@
+### Added
+
+- **A Control findings page under Month end** (Refs #237, round 3). It lists a period's findings by kind (possible duplicate bills, manual entries with nothing attached, accounts used together for the first time, price rises), each open, dismissed or resolved, and lets the owner or a named approver dismiss a finding, take a dismissal back and sign off the review; a viewer reads it without forms. Every approval, batch and Month end page now gives one note per kind of finding, with the figures for a document not yet posted, and links to the page; Month end shows the open findings as a reminder that never stops the close.

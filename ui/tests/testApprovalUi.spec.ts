@@ -6536,10 +6536,10 @@ test('ui r20: the fixed asset register and the schedules (#37 #38), without a se
     ],
     [
       true,
-      ['/month-end', '/assets', '/schedules'],
+      ['/month-end', '/control-findings', '/assets', '/schedules'],
       translate('en', 'nav.monthEnd'),
       'fixed-assets',
-      ['/month-end', '/assets', '/schedules'],
+      ['/month-end', '/control-findings', '/assets', '/schedules'],
       'schedules',
       ['/schedules'],
     ],

@@ -655,6 +655,11 @@ export interface SavedCitReturnChoices {
   interestIncomeAccounts: SavedChoice<string[]> | null;
   rate: SavedChoice<string> | null;
   priorYearInQ1: SavedChoice<string> | null;
+  /**
+   * issue 235 round 4: the owner's 31 December true-up for the year; its
+   * own block on the page, never sent to the return's view.
+   */
+  yearEndTrueUp?: SavedChoice<string> | null;
 }
 
 /** The choices the address names (a list may be named empty). */

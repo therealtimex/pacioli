@@ -86,9 +86,25 @@ const handleError = (e: unknown) =>
 
 /** The view, mocked: what each read asked for, and what it answers. */
 let reads: { name: string; query: Record<string, unknown> }[] = [];
+let filingReads = 0;
+/** issue 235 round 4: the saved frequency the page reads; none by default. */
+let filing: () => unknown = () => ({
+  choice: 'vatFrequency',
+  stretches: [],
+  savedOn: null,
+  actionId: null,
+  fyEndMonth: null,
+  today: '2026-12-02',
+});
 function mocks(answer: (query: Record<string, unknown>) => unknown) {
   const api = {
     view: async (_token: string, name: string, query: Any = {}) => {
+      // issue 235 round 4: how often the tax is filed, read on opening
+      // (its own list: the return's reads are pinned below).
+      if (name === 'tax-filing') {
+        filingReads++;
+        return { taxFiling: filing() };
+      }
       reads.push({ name, query });
       const out = answer(query);
       if (out instanceof Error) throw out;
@@ -598,6 +614,45 @@ test('ui r141 4: the page: the view, the preview always on top, the refusal in w
     'no period: the month just ended'
   );
   plain.unmount();
+
+  // issue 235 round 4 (Product/UX r4 S3-1): a saved quarterly frequency:
+  // the last quarter that has ended, read after the frequency, once.
+  const tf = await import('../src/lib/taxFiling');
+  const stretches = [{ from: '2026-01', months: 3 as const }];
+  filing = () => ({
+    choice: 'vatFrequency',
+    stretches,
+    savedOn: '2026-01-05',
+    actionId: 'APA-1',
+    fyEndMonth: null,
+    today: fmt.today(),
+  });
+  reads = [];
+  filingReads = 0;
+  const saved = await mountPage(PAGE, {
+    route: '/vat-return',
+    mocks: mocks(answer),
+  });
+  const want = tf.lastEndedPeriod(stretches, fmt.today());
+  t.deepEqual(
+    [reads.map((r) => r.query.period), filingReads],
+    [[want ? tf.vatPeriodKey(want) : v.lastPeriod(fmt.today(), 'monthly')], 1],
+    'issue 235 r4: a saved frequency: its last ended period, one read of the return'
+  );
+  t.ok(saved.one('tax-filing'), 'the card under the return');
+  t.ok(
+    saved.before('vat-return-period', 'tax-filing'),
+    'under the period, after the return'
+  );
+  saved.unmount();
+  filing = () => ({
+    choice: 'vatFrequency',
+    stretches: [],
+    savedOn: null,
+    actionId: null,
+    fyEndMonth: null,
+    today: '2026-12-02',
+  });
 });
 
 test('ui r141 5: Print is the browser’s, of the form only', async (t) => {

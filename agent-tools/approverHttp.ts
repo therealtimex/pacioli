@@ -172,6 +172,7 @@ import {
 } from './covenants';
 import { setFctChoices } from './fctChoices';
 import { setFctDeclareByMonth } from './fctDeclareByMonth';
+import { setTaxFilingFrequency } from './taxFilingFrequency';
 import { setFctTaxForPayment } from './fctTaxForPayment';
 import { setFctTermsByOwner } from './fctTermsOwner';
 import { setRelatedPartyByOwner } from './relatedPartyOwner';
@@ -1145,6 +1146,8 @@ const settingsSpec = s.object({
       ),
       rate: s.optional(s.nullable(s.string({ max: 6 }))),
       priorYearInQ1: s.optional(s.nullable(s.string({ max: 40 }))),
+      // #235 round 4: the year's 31 December true-up (get_tax_calendar).
+      yearEndTrueUp: s.optional(s.nullable(s.string({ max: 40 }))),
     })
   ),
   // #128 (task fc1): Vietnam's foreign contractor choices, saved by the
@@ -1169,6 +1172,28 @@ const settingsSpec = s.object({
   // #109 (task vn11): whether the foreign contractor tax is declared by
   // month, saved by the owner on its return's page
   // (agent-tools/fctDeclareByMonth.ts). The whole answer each time.
+  // #235 round 4: how often VAT (Vietnam) or GST (Singapore) is filed, on
+  // the return's page (agent-tools/taxFilingFrequency.ts). The whole answer
+  // each time; [] clears it.
+  taxFilingFrequency: s.optional(
+    s.object({
+      stretches: s.array(
+        s.object({
+          from: s.string({
+            max: 7,
+            description: 'The first month of the stretch, YYYY-MM.',
+          }),
+          months: s.int({
+            min: 1,
+            max: 6,
+            description:
+              'The period length in months: Vietnam 1 or 3, Singapore 1, 3 or 6.',
+          }),
+        }),
+        { max: 24 }
+      ),
+    })
+  ),
   fctDeclareByMonth: s.optional(
     s.object({
       periods: s.array(
@@ -2265,6 +2290,8 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'gstr-1',
   // #120 SG7: Singapore's GST F5 return, read like the other tax pages.
   'gst-f5',
+  // #235 round 4: how often VAT or GST is filed, read with its return.
+  'tax-filing',
   // task 99 v2 (lead's decision, 2026-12-09): the US tax previews read
   // like the other tax pages.
   'form-990-summary',
@@ -3054,6 +3081,7 @@ async function handleDrafting(
     input.citReturnChoices === undefined &&
     input.fctChoices === undefined &&
     input.fctDeclareByMonth === undefined &&
+    input.taxFilingFrequency === undefined &&
     input.fctTaxForPayment === undefined &&
     input.foreignContractorTerms === undefined &&
     input.relatedParty === undefined &&
@@ -3068,7 +3096,7 @@ async function handleDrafting(
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, microBusinessKinds, householdTaxStatus, householdTaxSetup, householdVatCut, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, fctDeclareByMonth, fctTaxForPayment, foreignContractorTerms, relatedParty, vndRates, vndStatementRates, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, covenants, companyTaxCode or companyContact',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, microBusinessKinds, householdTaxStatus, householdTaxSetup, householdVatCut, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, fctDeclareByMonth, taxFilingFrequency, fctTaxForPayment, foreignContractorTerms, relatedParty, vndRates, vndStatementRates, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, covenants, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -3291,6 +3319,11 @@ async function handleDrafting(
       input.fctDeclareByMonth === undefined
         ? null
         : await setFctDeclareByMonth(fyo, input.fctDeclareByMonth, who);
+    // #235 round 4: how often VAT or GST is filed.
+    const filingFrequency =
+      input.taxFilingFrequency === undefined
+        ? null
+        : await setTaxFilingFrequency(fyo, input.taxFilingFrequency, who);
     // #109/#111 (task vn11): which payment a contractor's tax entry is for.
     const fctTaxLink =
       input.fctTaxForPayment === undefined
@@ -3502,6 +3535,7 @@ async function handleDrafting(
       ...(citChoices ? { citReturnChoicesRequest: citChoices } : {}),
       ...(fctChoices ? { fctChoicesRequest: fctChoices } : {}),
       ...(fctByMonth ? { fctDeclareByMonthRequest: fctByMonth } : {}),
+      ...(filingFrequency ? { taxFilingFrequencyRequest: filingFrequency } : {}),
       ...(fctTaxLink ? { fctTaxForPaymentRequest: fctTaxLink } : {}),
       ...(fctTerms ? { foreignContractorTermsRequest: fctTerms } : {}),
       ...(related ? { relatedPartyRequest: related } : {}),
@@ -3554,6 +3588,7 @@ async function handleDrafting(
           citChoices?.changed ||
           fctChoices?.changed ||
           fctByMonth?.changed ||
+          filingFrequency?.changed ||
           fctTaxLink?.changed ||
           fctTerms?.changed ||
           related?.changed ||
@@ -3606,6 +3641,7 @@ async function handleDrafting(
         citChoices?.actionId ??
         fctChoices?.actionId ??
         fctByMonth?.actionId ??
+        filingFrequency?.actionId ??
         fctTerms?.actionId ??
         related?.actionId ??
         statementRates?.actionId ??
@@ -3654,6 +3690,7 @@ async function handleDrafting(
         citChoices?.actionId,
         fctChoices?.actionId,
         fctByMonth?.actionId,
+        filingFrequency?.actionId,
         fctTerms?.actionId,
         related?.actionId,
         statementRates?.actionId,
