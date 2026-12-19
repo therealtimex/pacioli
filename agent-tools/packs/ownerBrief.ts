@@ -46,6 +46,7 @@ import {
   dateWords,
   DerivedLine,
   PackBuilder,
+  quotedNote,
   SourceLine,
   Words,
 } from './lines';
@@ -74,6 +75,8 @@ export interface Unknown {
   source?: { tool: string; input: Record<string, unknown>; path: string };
   /** The source's code at `path`, when the sentence says it in words. */
   code?: string;
+  /** The source's own text at `path`, when the sentence says it in the owner's words. */
+  quote?: string;
   sentence: Words;
 }
 
@@ -112,18 +115,7 @@ export async function ownerBrief(ctx: ToolContext, args: OwnerBriefArgs) {
     input: Record<string, unknown>,
     answer: Answer,
     list: string
-  ) => {
-    if (!answer.ok) return;
-    const xs = atPath(answer.answer, list);
-    if (!Array.isArray(xs)) return;
-    xs.forEach((text, i) =>
-      quoted.push({
-        from: 'source',
-        source: { tool, input, path: `${list}[${i}]` },
-        sentence: w(String(text), String(text)),
-      })
-    );
-  };
+  ) => quoteList(quoted, tool, input, answer, list);
 
   /* 1. Cash ---------------------------------------------------------- */
   const forecastIn = { asOf, horizon: '13weeks', timing: 'dueDate' };
@@ -181,53 +173,7 @@ export async function ownerBrief(ctx: ToolContext, args: OwnerBriefArgs) {
     b.unavailable('cash.spendable', 'NOT_BUILT', spendLabel, {
       issue: '#235, no tax calendar for this country',
     });
-  const lowestLabel = w('Lowest week ahead', 'Tuần thấp nhất sắp tới');
-  if (forecast.ok) {
-    const rows = (atPath(forecast.answer, 'rows') as unknown[]) ?? [];
-    const weeks = rows.map((_, i) => {
-      const id = `cash.week[${i}]`;
-      b.source(
-        id,
-        w(`Week ${i + 1}`, `Tuần ${i + 1}`),
-        getCashForecastTool,
-        forecastIn,
-        forecast,
-        `rows[${i}].closingCash`,
-        (v, d) =>
-          w(
-            `Week ${weekWords(d, 'en')}: closing cash ${en(v)}`,
-            `Tuần ${weekWords(d, 'vi')}: tiền cuối tuần ${vi(v)}`
-          ),
-        { path: `rows[${i}]`, fields: ['fromDate', 'toDate'] }
-      );
-      return id;
-    });
-    b.derived(
-      'cash.lowestWeek',
-      lowestLabel,
-      'minEarliest',
-      weeks,
-      w(
-        'the forecast week with the smallest closing cash (the earliest on a tie), as the forecast gives it',
-        'tuần dự báo có tiền cuối tuần thấp nhất (tuần sớm nhất nếu bằng nhau), đúng như bảng dự báo'
-      ),
-      (v, d) =>
-        w(
-          `Lowest week ahead: ${weekWords(d, 'en')}, closing cash ${en(
-            v
-          )} (tax payments are not included)`,
-          `Tuần thấp nhất sắp tới: ${weekWords(d, 'vi')}, tiền cuối tuần ${vi(
-            v
-          )} (chưa gồm các khoản nộp thuế)`
-        )
-    );
-  } else {
-    b.unavailable('cash.lowestWeek', 'REFUSED', lowestLabel, {
-      code: forecast.code,
-      kind: 'derived',
-      source: { tool: getCashForecastTool.name, input: forecastIn },
-    });
-  }
+  weekLines(b, forecast, forecastIn);
   quote(getCashForecastTool.name, forecastIn, forecast, 'cannotKnow');
 
   const kpiIn = { asOf, months: 3 };
@@ -327,89 +273,7 @@ export async function ownerBrief(ctx: ToolContext, args: OwnerBriefArgs) {
   }
 
   /* 3. Tax ----------------------------------------------------------- */
-  const taxLabel = w(
-    'Tax due in the next 30 days',
-    'Thuế đến hạn trong 30 ngày tới'
-  );
-  const taxIds: string[] = [];
-  const laterIds: string[] = [];
-  const in30 = addDays(asOf, 30);
-  if (TAX_CALENDAR_BUILT.has(country)) {
-    const taxIn = { asOf, horizon: '13weeks' };
-    const tax = await b.read(getTaxCalendarTool, taxIn);
-    if (tax.ok) {
-      const obligations =
-        (atPath(tax.answer, 'obligations') as Record<string, unknown>[]) ?? [];
-      obligations.forEach((o, k) => {
-        if (o.status === 'paid') return;
-        const due = (o.date as { used?: string | null } | undefined)?.used;
-        const soon = !!due && due <= in30;
-        const id = soon
-          ? `tax.due[${taxIds.length}]`
-          : `tax.later[${laterIds.length}]`;
-        (soon ? taxIds : laterIds).push(id);
-        b.source(
-          id,
-          obligationName(o),
-          getTaxCalendarTool,
-          taxIn,
-          tax,
-          `obligations[${k}].unpaid`,
-          (v, d) => taxWords(String(v), d ?? {}),
-          {
-            path: `obligations[${k}]`,
-            fields: ['id', 'kind', 'label', 'period', 'date', 'status'],
-          }
-        );
-      });
-      b.derived(
-        'tax.laterCount',
-        w('Tax due later', 'Thuế đến hạn sau'),
-        'count',
-        laterIds,
-        w(
-          'how many unpaid obligations are due after 30 days, or have no date',
-          'số nghĩa vụ chưa nộp đến hạn sau 30 ngày hoặc chưa có hạn'
-        ),
-        (v) =>
-          w(
-            `${v} more due later or with no date`,
-            `${v} khoản khác đến hạn sau hoặc chưa có hạn`
-          )
-      );
-      quote(getTaxCalendarTool.name, taxIn, tax, 'cannotKnow');
-      const unknownItems =
-        (atPath(tax.answer, 'unknown') as Record<string, unknown>[]) ?? [];
-      unknownItems.forEach((u, i) =>
-        quoted.push({
-          from: 'source',
-          source: {
-            tool: getTaxCalendarTool.name,
-            input: taxIn,
-            path: `unknown[${i}].label`,
-          },
-          sentence: w(
-            `${String(u.label)}: not known (${String(
-              u.fact ?? u.reason ?? ''
-            )})`,
-            `${String(u.label)}: chưa biết (${String(
-              u.fact ?? u.reason ?? ''
-            )})`
-          ),
-        })
-      );
-    } else {
-      b.unavailable('tax.obligations', 'REFUSED', taxLabel, {
-        code: tax.code,
-        source: { tool: getTaxCalendarTool.name, input: taxIn },
-      });
-    }
-  } else {
-    b.unavailable('tax.obligations', 'NOT_BUILT', taxLabel, {
-      issue:
-        TAX_CALENDAR_NEXT[country] ?? '#235, no tax calendar for this country',
-    });
-  }
+  const { taxIds } = await taxLines(b, asOf, country, quoted);
 
   /* 4. Findings ------------------------------------------------------ */
   // The open findings of the 365 days ending asOf, as #236 reads payment
@@ -843,20 +707,7 @@ export async function ownerBrief(ctx: ToolContext, args: OwnerBriefArgs) {
       ),
     });
 
-  for (const c of breached) {
-    const name = MEASURE_WORDS[c.measure];
-    const cash = c.measure === 'minimumCash';
-    const limit = String((b.get(c.threshold) as SourceLine).value);
-    const said = (v: string, lang: 'en' | 'vi') =>
-      cash ? amountWords(v, lang) : lang === 'vi' ? v.replace('.', ',') : v;
-    const side = (lang: 'en' | 'vi') =>
-      c.comparator === '>='
-        ? lang === 'en'
-          ? 'at least'
-          : 'ít nhất'
-        : lang === 'en'
-        ? 'at most'
-        : 'tối đa';
+  for (const c of breached)
     decisions.push({
       rule: 'D6',
       lines: [
@@ -866,22 +717,8 @@ export async function ownerBrief(ctx: ToolContext, args: OwnerBriefArgs) {
           ...(c.value ? [c.value] : []),
         ]),
       ],
-      sentence: w(
-        `${c.lender}: ${name.en} is not met at ${dateWords(
-          c.lastTest,
-          'en'
-        )} (actual ${said(String(c.shown), 'en')}, required ${side(
-          'en'
-        )} ${said(limit, 'en')}).`,
-        `${c.lender}: ${name.vi} không đạt tại ngày ${dateWords(
-          c.lastTest,
-          'vi'
-        )} (thực tế ${said(String(c.shown), 'vi')}, yêu cầu ${side(
-          'vi'
-        )} ${said(limit, 'vi')}).`
-      ),
+      sentence: notMetWords(b, c, c.lender, c.lastTest),
     });
-  }
 
   /* What we don't know (4.7) ------------------------------------------ */
   const unknowns: Unknown[] = [
@@ -985,7 +822,237 @@ export async function ownerBrief(ctx: ToolContext, args: OwnerBriefArgs) {
   };
 }
 
+/**
+ * A covenant not met, in D6's words (the brief's, and the board summary's
+ * headline): "Bank D: Minimum cash is not met at 31 Dec 2026 (actual
+ * 70,000, required at least 100,000)."
+ */
+export function notMetWords(
+  b: PackBuilder,
+  c: CovenantTest,
+  lender: string,
+  at: string
+): Words {
+  const name = MEASURE_WORDS[c.measure];
+  const cash = c.measure === 'minimumCash';
+  const limit = String((b.get(c.threshold) as SourceLine).value);
+  const said = (v: string, lang: 'en' | 'vi') =>
+    cash ? amountWords(v, lang) : lang === 'vi' ? v.replace('.', ',') : v;
+  const side = (lang: 'en' | 'vi') =>
+    c.comparator === '>='
+      ? lang === 'en'
+        ? 'at least'
+        : 'ít nhất'
+      : lang === 'en'
+      ? 'at most'
+      : 'tối đa';
+  return w(
+    `${lender}: ${name.en} is not met at ${dateWords(at, 'en')} (actual ${said(
+      String(c.shown),
+      'en'
+    )}, required ${side('en')} ${said(limit, 'en')}).`,
+    `${lender}: ${name.vi} không đạt tại ngày ${dateWords(
+      at,
+      'vi'
+    )} (thực tế ${said(String(c.shown), 'vi')}, yêu cầu ${side('vi')} ${said(
+      limit,
+      'vi'
+    )}).`
+  );
+}
+
+/** A source's own list of sentences, quoted as unknowns. */
+export function quoteList(
+  quoted: Unknown[],
+  tool: string,
+  input: Record<string, unknown>,
+  answer: Answer,
+  list: string
+) {
+  if (!answer.ok) return;
+  const xs = atPath(answer.answer, list);
+  if (!Array.isArray(xs)) return;
+  xs.forEach((text, i) =>
+    quoted.push({
+      from: 'source',
+      source: { tool, input, path: `${list}[${i}]` },
+      ...quotedNote(String(text)),
+    })
+  );
+}
+
+/**
+ * The 13 forecast weeks (cash.week[i]) and the lowest (cash.lowestWeek),
+ * as the forecast gives them: the brief's and the board summary's.
+ */
+export function weekLines(
+  b: PackBuilder,
+  forecast: Answer,
+  forecastIn: Record<string, unknown>
+) {
+  const lowestLabel = w('Lowest week ahead', 'Tuần thấp nhất sắp tới');
+  if (forecast.ok) {
+    const rows = (atPath(forecast.answer, 'rows') as unknown[]) ?? [];
+    const weeks = rows.map((_, i) => {
+      const id = `cash.week[${i}]`;
+      b.source(
+        id,
+        w(`Week ${i + 1}`, `Tuần ${i + 1}`),
+        getCashForecastTool,
+        forecastIn,
+        forecast,
+        `rows[${i}].closingCash`,
+        (v, d) =>
+          w(
+            `Week ${weekWords(d, 'en')}: closing cash ${en(v)}`,
+            `Tuần ${weekWords(d, 'vi')}: tiền cuối tuần ${vi(v)}`
+          ),
+        { path: `rows[${i}]`, fields: ['fromDate', 'toDate'] }
+      );
+      return id;
+    });
+    b.derived(
+      'cash.lowestWeek',
+      lowestLabel,
+      'minEarliest',
+      weeks,
+      w(
+        'the forecast week with the smallest closing cash (the earliest on a tie), as the forecast gives it',
+        'tuần dự báo có tiền cuối tuần thấp nhất (tuần sớm nhất nếu bằng nhau), đúng như bảng dự báo'
+      ),
+      (v, d) =>
+        w(
+          `Lowest week ahead: ${weekWords(d, 'en')}, closing cash ${en(
+            v
+          )} (tax payments are not included)`,
+          `Tuần thấp nhất sắp tới: ${weekWords(d, 'vi')}, tiền cuối tuần ${vi(
+            v
+          )} (chưa gồm các khoản nộp thuế)`
+        )
+    );
+  } else {
+    b.unavailable('cash.lowestWeek', 'REFUSED', lowestLabel, {
+      code: forecast.code,
+      kind: 'derived',
+      source: { tool: getCashForecastTool.name, input: forecastIn },
+    });
+  }
+}
+
+/**
+ * Tax due in the next 30 days from asOf (tax.due[i]), the rest later
+ * (tax.later[i], tax.laterCount), from the tax calendar where it is built
+ * (#235 r1, Vietnam); elsewhere one NOT_BUILT line naming its round.
+ */
+export async function taxLines(
+  b: PackBuilder,
+  asOf: string,
+  country: string,
+  quoted: Unknown[]
+) {
+  const quote = (
+    tool: string,
+    input: Record<string, unknown>,
+    answer: Answer,
+    list: string
+  ) => quoteList(quoted, tool, input, answer, list);
+  const taxLabel = w(
+    'Tax due in the next 30 days',
+    'Thuế đến hạn trong 30 ngày tới'
+  );
+  const taxIds: string[] = [];
+  const laterIds: string[] = [];
+  const in30 = addDays(asOf, 30);
+  if (TAX_CALENDAR_BUILT.has(country)) {
+    const taxIn = { asOf, horizon: '13weeks' };
+    const tax = await b.read(getTaxCalendarTool, taxIn);
+    if (tax.ok) {
+      const obligations =
+        (atPath(tax.answer, 'obligations') as Record<string, unknown>[]) ?? [];
+      obligations.forEach((o, k) => {
+        if (o.status === 'paid') return;
+        const due = (o.date as { used?: string | null } | undefined)?.used;
+        const soon = !!due && due <= in30;
+        const id = soon
+          ? `tax.due[${taxIds.length}]`
+          : `tax.later[${laterIds.length}]`;
+        (soon ? taxIds : laterIds).push(id);
+        b.source(
+          id,
+          obligationName(o),
+          getTaxCalendarTool,
+          taxIn,
+          tax,
+          `obligations[${k}].unpaid`,
+          (v, d) => taxWords(String(v), d ?? {}),
+          {
+            path: `obligations[${k}]`,
+            fields: ['id', 'kind', 'label', 'period', 'date', 'status'],
+          }
+        );
+      });
+      b.derived(
+        'tax.laterCount',
+        w('Tax due later', 'Thuế đến hạn sau'),
+        'count',
+        laterIds,
+        w(
+          'how many unpaid obligations are due after 30 days, or have no date',
+          'số nghĩa vụ chưa nộp đến hạn sau 30 ngày hoặc chưa có hạn'
+        ),
+        (v) =>
+          w(
+            `${v} more due later or with no date`,
+            `${v} khoản khác đến hạn sau hoặc chưa có hạn`
+          )
+      );
+      quote(getTaxCalendarTool.name, taxIn, tax, 'cannotKnow');
+      const unknownItems =
+        (atPath(tax.answer, 'unknown') as Record<string, unknown>[]) ?? [];
+      unknownItems.forEach((u, i) =>
+        quoted.push({
+          from: 'source',
+          source: {
+            tool: getTaxCalendarTool.name,
+            input: taxIn,
+            path: `unknown[${i}].label`,
+          },
+          sentence: w(
+            `${String(u.label)}: not known (${String(
+              u.fact ?? u.reason ?? ''
+            )})`,
+            `${String(u.label)}: chưa biết (${String(
+              u.fact ?? u.reason ?? ''
+            )})`
+          ),
+        })
+      );
+    } else {
+      b.unavailable('tax.obligations', 'REFUSED', taxLabel, {
+        code: tax.code,
+        source: { tool: getTaxCalendarTool.name, input: taxIn },
+      });
+    }
+  } else {
+    b.unavailable('tax.obligations', 'NOT_BUILT', taxLabel, {
+      issue:
+        TAX_CALENDAR_NEXT[country] ?? '#235, no tax calendar for this country',
+    });
+  }
+
+  return { taxIds, laterIds };
+}
+
 function chaseWords(v: string, d: Record<string, unknown>): Words {
+  const note = chaseNote(d);
+  return w(
+    `${String(d.party)} ${en(v)} (${note.en})`,
+    `${String(d.party)} ${vi(v)} (${note.vi})`
+  );
+}
+
+/** A chased invoice in words, without its amount: the print's table. */
+export function chaseNote(d: Record<string, unknown>): Words {
   const days = Number(d.daysOverdue);
   const due = String(d.dueDate);
   const why = (lang: 'en' | 'vi') => {
@@ -1008,12 +1075,8 @@ function chaseWords(v: string, d: Record<string, unknown>): Words {
         })}, thường trả trễ`;
   };
   return w(
-    `${String(d.party)} ${en(v)} (${String(d.invoice)}, group ${String(
-      d.group
-    )}, ${why('en')})`,
-    `${String(d.party)} ${vi(v)} (${String(d.invoice)}, nhóm ${String(
-      d.group
-    )}, ${why('vi')})`
+    `${String(d.invoice)}, group ${String(d.group)}, ${why('en')}`,
+    `${String(d.invoice)}, nhóm ${String(d.group)}, ${why('vi')}`
   );
 }
 

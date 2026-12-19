@@ -1,0 +1,3 @@
+### Added
+
+- **The month-end board summary, and the packs as PDFs** (Refs #241, round 3). For any month the agent gives a short summary (`get_board_summary`): a headline of at most five sentences, the results against your budget, why cash moved, the few changes worth explaining with what drove them, the key figures, the balance sheet, your covenants and whether the month is closed. Every figure shows where it comes from. The weekly brief, the board summary and the lender pack also print as A4 PDFs (`print_pack`), with your company, tax id and period on every page; a Vietnamese lender pack prints in Vietnamese with English beneath.

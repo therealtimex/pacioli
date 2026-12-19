@@ -420,6 +420,8 @@ function valueFor(
     asOfDate: '2026-12-31',
     // Issue 241 round 2: get_lender_pack (a month end).
     testDate: '2026-12-31',
+    // Issue 241 round 3: get_board_summary (a month).
+    month: '2026-12',
     year: 2026,
     // #94: get_form_990_summary (these companies have no nonprofit pack,
     // so it answers with its refusal, swept like any answer).
@@ -818,9 +820,10 @@ test("isolation: PDF answers too: their text is read, shows the company's own, a
       [
         '/api/view/party-statement.pdf',
         'print_document',
+        'print_pack',
         'print_party_statement',
       ],
-      `${key}: the PDF answers read: the party statement (view and tool) and print_document`
+      `${key}: the PDF answers read: the party statement (view and tool), print_document and print_pack (issue 241)`
     );
     t.deepEqual(
       pdfs.filter((p) => !p.own).map((p) => p.at),
