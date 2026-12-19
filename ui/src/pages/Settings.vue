@@ -88,6 +88,8 @@ import EInvoiceRow from '../components/EInvoiceRow.vue';
 import type { EInvoiceSettings } from '../lib/einvoiceSettings';
 import CompanyGroup from '../components/CompanyGroup.vue';
 import TaxGroup from '../components/TaxGroup.vue';
+import CovenantsGroup from '../components/CovenantsGroup.vue';
+import type { CovenantSet } from '../lib/covenants';
 import DraftsForRow from '../components/DraftsForRow.vue';
 import SettingsAgentGroups from '../components/SettingsAgentGroups.vue';
 import SettingsGroup from '../components/ui/SettingsGroup.vue';
@@ -268,6 +270,8 @@ const sgCit = ref<{
   lists: NonNullable<ApprovalSettings['sgCitChoices']>;
   savedOn: ApprovalSettings['sgCitChoicesSavedOn'] | null;
 } | null>(null);
+/** Issue 241: every lender's covenants (an empty list: none saved). */
+const covenantSets = ref<CovenantSet[]>([]);
 const taxGroup = ref<{ openStatus(): void; openGroup(): void } | null>(null);
 const draftsRow = ref<{ start(): void } | null>(null);
 const cardRow = ref<{ start(): void } | null>(null);
@@ -678,6 +682,7 @@ async function load(): Promise<boolean> {
           savedOn: s.settings.sgCitChoicesSavedOn ?? null,
         }
       : null;
+    covenantSets.value = s.settings.covenants ?? [];
     current.value = s.settings.requireSecondApprover;
     threshold.value = s.settings.purchaseOrderApprovalAbove ?? null;
     tz.value = s.settings.timeZone
@@ -2308,6 +2313,15 @@ function zoneChange(a: ApproverAction): string {
             data-row="books-closed"
           />
         </SettingsGroup>
+
+        <!-- Issue 241: Lenders (CovenantsGroup): each lender's covenants,
+         after Approvals: the owner's own decisions together. -->
+        <CovenantsGroup
+          v-if="current !== null"
+          :sets="covenantSets"
+          :owner="isOwnerSignIn()"
+          :reload="reloadSettings"
+        />
 
         <!-- task set3: Selling, Stock, Accounts Pacioli posts to, Your agent
          and people (SettingsAgentGroups, from GET /api/view/settings). -->

@@ -25,7 +25,7 @@ import setupInstance from 'setup/setupInstance';
 import { getTestFyo } from 'tests/helpers';
 import { handleApprovalsRequest } from '../approverHttp';
 import { runInCompany } from '../companyContext';
-import { COVENANT_SET } from '../covenants';
+import { COVENANT_SET, setCovenants } from '../covenants';
 import { invokeAgentTool } from '../invoke';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -319,7 +319,8 @@ test('append-only: nothing changed records nothing; a later save wins, the histo
 
 test('refusals: each names its field and saves nothing', async (t) => {
   const before = await counts();
-  const cases: [string, Any, string, RegExp][] = [
+  // The page says a refusal in the reader's words by its code (refusal).
+  const cases: [string, Any, string, RegExp, string?][] = [
     [
       'no lender',
       { ...bankD(), lender: '  ' },
@@ -331,18 +332,50 @@ test('refusals: each names its field and saves nothing', async (t) => {
       { ...bankD(), interestAccounts: ['Interest Paid'] },
       'covenants.interestAccounts[0]',
       /"Interest Paid" isn't in this company's chart of accounts/,
+      'notInChart',
+    ],
+    [
+      // Verifier r2a S4-1: a repeat dropped, the bad name keeps its own index.
+      'a repeated name, then one not in the chart: its own index',
+      {
+        ...bankD(),
+        loanAccounts: ['Term Loan D', 'Term Loan D', 'No Such Account'],
+      },
+      'covenants.loanAccounts[2]',
+      /"No Such Account" isn't in this company's chart of accounts/,
+      'notInChart',
+    ],
+    [
+      // Verifier r2a S4-4: minimum cash is a floor.
+      'minimum cash at most',
+      {
+        ...bankD(),
+        covenants: [
+          {
+            measure: 'minimumCash',
+            comparator: '<=',
+            threshold: '100000',
+            testFrequency: 'monthly',
+          },
+        ],
+      },
+      'covenants.covenants[0].comparator',
+      /minimum cash is a floor/,
+      'minimumAtLeast',
     ],
     [
       'a loan account that is not a liability',
       { ...bankD(), loanAccounts: ['Interest on Loan'] },
       'covenants.loanAccounts[0]',
       /"Interest on Loan" is an expense account, and loan accounts are liability accounts/,
+      'rootType',
     ],
     [
       'an interest account that is not an expense',
       { ...bankD(), interestAccounts: ['Secured Loans'] },
       'covenants.interestAccounts[0]',
       /"Secured Loans" is a liability account, and interest accounts are expense accounts/,
+      'rootType',
     ],
     [
       'a threshold of 0',
@@ -381,6 +414,7 @@ test('refusals: each names its field and saves nothing', async (t) => {
       },
       'covenants.covenants[1].measure',
       /quick ratio is already in this set: each measure appears once/,
+      'measureTwice',
     ],
     [
       'a basis on another measure',
@@ -398,12 +432,14 @@ test('refusals: each names its field and saves nothing', async (t) => {
       },
       'covenants.covenants[0].basis',
       /for debt to equity only/,
+      'basisOnlyDebt',
     ],
     [
       'DSCR with no loan accounts',
       { ...bankD(), loanAccounts: [] },
       'covenants.loanAccounts',
       /name the loan accounts/,
+      'needsAccounts',
     ],
     [
       'debt to equity on borrowings with no loan accounts',
@@ -421,14 +457,15 @@ test('refusals: each names its field and saves nothing', async (t) => {
       },
       'covenants.loanAccounts',
       /debt to equity on borrowings reads the loan accounts: name the loan accounts/,
+      'needsAccounts',
     ],
   ];
-  for (const [what, body, field, words] of cases) {
+  for (const [what, body, field, words, refusal] of cases) {
     const e = errOf(await save(body));
     t.deepEqual(
-      [e?.code, e?.details?.field],
-      ['VALIDATION_ERROR', field],
-      `${what}: ${field}`
+      [e?.code, e?.details?.field, e?.details?.refusal],
+      ['VALIDATION_ERROR', field, refusal],
+      `${what}: ${field}${refusal ? `, ${refusal}` : ''}`
     );
     t.ok(words.test(String(e?.message)), `${what}: ${String(e?.message)}`);
   }
@@ -487,6 +524,20 @@ test('the owner only: a named approver, a viewer, the agent key and a Delegate a
     settingsBefore,
     'the time zone given in the same body was not saved either'
   );
+  // Verifier r2a S4-2: setCovenants refuses a Delegate itself, without the
+  // route (each layer pinned on its own).
+  const direct = (await setCovenants(C, {
+    ...(bankD() as Any),
+    lender: 'Lender H',
+    approverId: owner.approverId,
+    approverKind: 'delegate',
+    reason: owner.reason,
+  }).catch((e) => e)) as Any;
+  t.deepEqual(
+    [direct.code, direct.details?.field],
+    ['OWNER_ONLY', 'approverKind'],
+    'setCovenants called directly with a Delegate: OWNER_ONLY'
+  );
   const agent = (await invokeAgentTool(C, 'set_covenants', {}).catch(
     (e) => e
   )) as Any;
@@ -506,6 +557,31 @@ test('no internal names in the words returned', async (t) => {
   const r = await save({ ...bankD(), lender: 'Lender G' });
   const words = String(r.payload.covenantsRequest.words);
   t.notOk(/#\d|\bround\b|CovenantSet|\bB4\b|issue/i.test(words), words);
+  t.end();
+});
+
+test('a latest row that cannot be read: the lender stays, nothing tested, never the older set', async (t) => {
+  // Verifier r2a S4-4. Written past the model (the db), as a damaged file
+  // would hold it.
+  const latest = (await rows()).filter((r) => r.lender === 'Bank D').pop();
+  await C.db.update(COVENANT_SET, { name: latest.name, value: '{not json' });
+  const set = (await read()).sets.find((x: Any) => x.lender === 'Bank D');
+  t.deepEqual(
+    [set?.unreadable, set?.covenants],
+    [true, []],
+    'unreadable, with no covenants: the older set does not come back'
+  );
+  const before = await counts();
+  const r = await save({ lender: 'Bank D', covenants: [] });
+  t.deepEqual(
+    [r.payload.covenantsRequest?.changed, await counts()],
+    [true, [before[0] + 1, before[1] + 1]],
+    'saving again records, even a set with no covenants'
+  );
+  t.notOk(
+    (await read()).sets.find((x: Any) => x.lender === 'Bank D')?.unreadable,
+    'and the new row reads'
+  );
   t.end();
 });
 

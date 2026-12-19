@@ -32,15 +32,17 @@ import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
-import { parseUnits } from '../decimal';
+import { formatUnits, parseUnits } from '../decimal';
 import { openingExplains } from '../finance/bridge';
 import {
   flagOf,
   Key,
+  pvWords,
   rankKeys,
   thresholdFrom,
   worthTests,
 } from '../finance/drivers';
+import { priceVolume, PV_CONVENTION, quantityUnits } from '../finance/items';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 
@@ -473,6 +475,285 @@ test('v49 S3: a party filter is said with the subject, on both ranges (B)', asyn
   );
 });
 
+test('check 6: revenue by item, price and volume; cost of sales and stock by item (B)', async (t) => {
+  const b = await explain({ subject: 'totalIncome', dimension: 'item' });
+  t.deepEqual(
+    [b.current, b.base, b.change],
+    ['35100.00', '29000.00', '6100.00'],
+    'the subject as by any other dimension'
+  );
+  const pv = (c: number, volume: string, price: string, fresh: string) => ({
+    case: c,
+    volume,
+    price,
+    new: fresh,
+    gone: '0.00',
+    reason: null,
+  });
+  t.deepEqual(
+    b.drivers.map((d: Any) => [
+      d.key,
+      d.flag,
+      d.current,
+      d.base,
+      d.change,
+      d.quantity,
+      d.priceVolume,
+    ]),
+    [
+      [
+        'Gift box',
+        'new',
+        '4500.00',
+        '0.00',
+        '4500.00',
+        { current: '100', base: '0' },
+        pv(2, '0.00', '0.00', '4500.00'),
+      ],
+      [
+        'Beans bag',
+        null,
+        '23100.00',
+        '20000.00',
+        '3100.00',
+        { current: '1100', base: '1000' },
+        pv(4, '2000.00', '1100.00', '0.00'),
+      ],
+      [
+        'Cold brew case',
+        null,
+        '7500.00',
+        '9000.00',
+        '-1500.00',
+        { current: '250', base: '300' },
+        pv(4, '-1500.00', '0.00', '0.00'),
+      ],
+    ],
+    'by item from the posted invoice lines: Gift box new (case 2); Beans volume (1,100 − 1,000) × 20,000 ÷ 1,000 = 2,000, price 1,100; Cold brew volume −1,500, price 0'
+  );
+  t.deepEqual(
+    b.items,
+    {
+      sources: { invoiceLines: true, stockMoves: false, shipments: false },
+      notFromItemLines: '0.00',
+      notFromStockMoves: null,
+      priceVolume: {
+        volume: '500.00',
+        price: '1100.00',
+        new: '4500.00',
+        gone: '0.00',
+        notFromItemLines: '0.00',
+        convention: PV_CONVENTION,
+      },
+    },
+    'totals: volume 500 + price 1,100 + new 4,500 + notFromItemLines 0 = 6,100, the convention named'
+  );
+  t.deepEqual(b.ties, { drivers: true, upsAndDowns: true }, 'the keys tie');
+  t.equal(
+    b.sentence.en,
+    'Revenue rose 6,100 (21.0%, favourable) on October: Gift box (new) 4,500; Beans bag +3,100 (2,000 from more sold, 1,100 from a higher price); Cold brew case −1,500 (1,500 from fewer sold).',
+    "4.7: each item's volume and price in words"
+  );
+  t.equal(
+    b.sentence.vi,
+    'Doanh thu tăng 6.100 (21,0%, thuận lợi) so với tháng trước: Gift box (mới) 4.500; Beans bag +3.100 (2.000 do bán nhiều hơn, 1.100 do giá cao hơn); Cold brew case −1.500 (1.500 do bán ít hơn).',
+    'and in Vietnamese'
+  );
+  t.deepEqual(untypedFigures(b), [], 'each figure said is typed');
+
+  const { costOfGoodsSold, stockInHand } = fyo.singles.InventorySettings as Any;
+  const cogs = await explain({ subject: costOfGoodsSold, dimension: 'item' });
+  t.deepEqual(
+    cogs.drivers.map((d: Any) => [
+      d.key,
+      d.flag,
+      d.change,
+      d.percent,
+      d.quantity,
+    ]),
+    [
+      ['Gift box', 'new', '2700.00', null, { current: '100', base: '0' }],
+      ['Beans bag', null, '1200.00', '10.0', { current: '1100', base: '1000' }],
+      [
+        'Cold brew case',
+        null,
+        '-900.00',
+        '-16.7',
+        { current: '250', base: '300' },
+      ],
+    ],
+    'cost of sales by item, from the Shipment stock moves: +2,700, +1,200 (10.0%), −900 (−16.7%)'
+  );
+  t.deepEqual(
+    [
+      cogs.change,
+      cogs.items.notFromStockMoves,
+      cogs.items.notFromItemLines,
+      cogs.items.priceVolume,
+      cogs.drivers[0].priceVolume,
+    ],
+    ['3000.00', '0.00', null, null, undefined],
+    'total +3,000, notFromStockMoves 0; no price and volume (not income)'
+  );
+
+  const stock = await explain({ subject: stockInHand, dimension: 'item' });
+  t.deepEqual(
+    stock.drivers.map((d: Any) => [
+      d.key,
+      d.flag,
+      d.current,
+      d.base,
+      d.change,
+      d.quantity,
+    ]),
+    [
+      [
+        'Beans bag',
+        null,
+        '120.00',
+        '13320.00',
+        '-13200.00',
+        { current: '10', base: '1110' },
+      ],
+      [
+        'Cold brew case',
+        'gone',
+        '0.00',
+        '4500.00',
+        '-4500.00',
+        { current: '0', base: '250' },
+      ],
+      [
+        'Gift box',
+        'gone',
+        '0.00',
+        '2700.00',
+        '-2700.00',
+        { current: '0', base: '100' },
+      ],
+    ],
+    'the stock account by item: the stock ledger value at each end'
+  );
+  t.deepEqual(
+    [stock.change, stock.items.sources, stock.items.notFromStockMoves],
+    [
+      '-20400.00',
+      { invoiceLines: false, stockMoves: true, shipments: false },
+      '0.00',
+    ],
+    'its change −20,400, all from stock moves'
+  );
+  const withParty = await refusal('explain_change', {
+    ...NOV,
+    subject: stockInHand,
+    dimension: 'item',
+    party: 'Q',
+  });
+  t.deepEqual(
+    [withParty?.code, withParty?.details?.field],
+    ['VALIDATION_ERROR', 'party'],
+    'the stock account by item with a party: refused on party (a stock move carries none)'
+  );
+
+  const exp = await explain({ subject: 'totalExpense', dimension: 'item' });
+  t.deepEqual(
+    exp.drivers.map((d: Any) => [d.key, d.change]),
+    [
+      ['Gift box', '2700.00'],
+      ['Beans bag', '1200.00'],
+      ['Cold brew case', '-900.00'],
+      ['Running costs', '450.00'],
+    ],
+    'all expenses by item: shipments on cost of sales, bill lines on operating expenses'
+  );
+  t.deepEqual(
+    [
+      exp.change,
+      exp.items.sources,
+      exp.items.notFromItemLines,
+      exp.items.notFromStockMoves,
+    ],
+    [
+      '3450.00',
+      { invoiceLines: true, stockMoves: false, shipments: true },
+      '0.00',
+      '0.00',
+    ],
+    'both remainders 0; 3,000 + 450'
+  );
+
+  const q = await explain({
+    subject: 'totalIncome',
+    dimension: 'item',
+    party: 'Q',
+  });
+  t.deepEqual(
+    q.drivers.map((d: Any) => [
+      d.key,
+      d.current,
+      d.base,
+      d.quantity,
+      d.priceVolume.case,
+    ]),
+    [
+      ['Beans bag', '4200.00', '6000.00', { current: '200', base: '300' }, 4],
+      [
+        'Cold brew case',
+        '1500.00',
+        '3000.00',
+        { current: '50', base: '100' },
+        4,
+      ],
+    ],
+    "with party Q: Q's invoice lines only"
+  );
+  t.equal(q.items.notFromItemLines, '0.00', 'its remainder 0');
+
+  const qCost = await explain({
+    subject: costOfGoodsSold,
+    dimension: 'item',
+    party: 'Q',
+  });
+  t.deepEqual(
+    qCost.drivers.map((d: Any) => [d.key, d.current, d.base, d.quantity]),
+    [
+      ['Beans bag', '2400.00', '3600.00', { current: '200', base: '300' }],
+      ['Cold brew case', '900.00', '1800.00', { current: '50', base: '100' }],
+    ],
+    "cost of sales with party Q: Q's shipments only"
+  );
+  t.equal(qCost.items.notFromStockMoves, '0.00', 'its remainder 0');
+
+  const net = await explain({ subject: 'netProfit', dimension: 'item' });
+  t.deepEqual(
+    net.drivers.map((d: Any) => [d.key, d.change, d.priceVolume]),
+    [
+      ['Beans bag', '1900.00', undefined],
+      ['Gift box', '1800.00', undefined],
+      ['Cold brew case', '-600.00', undefined],
+      ['Running costs', '-450.00', undefined],
+    ],
+    "net profit by item: each item's sales less its cost; no price and volume (not income alone)"
+  );
+  // v52 S4-2: a quantity takes its side's sign too: sold and shipped
+  // cancel; the running costs bill (3 on an expense account) counts −3.
+  t.deepEqual(
+    net.drivers.map((d: Any) => [d.key, d.quantity]),
+    [
+      ['Beans bag', { current: '0', base: '0' }],
+      ['Gift box', { current: '0', base: '0' }],
+      ['Cold brew case', { current: '0', base: '0' }],
+      ['Running costs', { current: '-3', base: '-3' }],
+    ],
+    'net profit by item: quantities signed by side (an expense line negative)'
+  );
+  t.deepEqual(
+    [net.change, net.items.priceVolume, net.ties.drivers],
+    ['2650.00', null, true],
+    '6,100 − 3,450 = 2,650'
+  );
+});
+
 test('check 7: worth explaining (B, November against October)', async (t) => {
   const revenue = await explain({ subject: 'totalIncome' });
   t.deepEqual(
@@ -760,6 +1041,30 @@ test('check 12: the other refusals, in 4.5 order (B)', async (t) => {
     'NO_ITEM_SOURCE',
     `item on ${capital.name}`
   );
+  t.equal(
+    await reason({ subject: 'step:receivables', dimension: 'item' }),
+    'NO_ITEM_SOURCE',
+    'item on a bridge step'
+  );
+  const lineless = (
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { isGroup: false, rootType: 'Expense' },
+      orderBy: 'name',
+      order: 'asc',
+    })) as Any[]
+  )
+    .map((a) => a.name as string)
+    .find(
+      (n) =>
+        n !== OPEX &&
+        n !== (fyo.singles.InventorySettings as Any).costOfGoodsSold
+    )!;
+  t.equal(
+    await reason({ subject: lineless, dimension: 'item' }),
+    'NO_ITEM_SOURCE',
+    `item on ${lineless}, an expense no invoice line ever posts to`
+  );
   const partial = await refusal('explain_change', {
     subject: OPEX,
     fromDate: '2026-11-05',
@@ -971,6 +1276,60 @@ test('check 10 in B2: journal-entry income has no party', async (t) => {
     'the sentence sums the rest'
   );
   t.deepEqual(untypedFigures(all), [], 'each figure said is typed');
+
+  const items = await explain({
+    subject: 'totalIncome',
+    dimension: 'item',
+    top: 20,
+  });
+  t.deepEqual(
+    items.drivers.map((d: Any) => [
+      d.key,
+      d.label,
+      d.flag,
+      d.current,
+      d.base,
+      d.change,
+    ]),
+    [
+      ['Gift box', 'Gift box', 'new', '4500.00', '0.00', '4500.00'],
+      ['Beans bag', 'Beans bag', null, '23100.00', '20000.00', '3100.00'],
+      [
+        'Cold brew case',
+        'Cold brew case',
+        null,
+        '7500.00',
+        '9000.00',
+        '-1500.00',
+      ],
+      [
+        'notFromItemLines',
+        'not from item lines',
+        null,
+        '400.00',
+        '0.00',
+        '400.00',
+      ],
+    ],
+    'check 10, by item: the journal entry is the remainder key, notFromItemLines +400'
+  );
+  t.deepEqual(
+    [
+      items.change,
+      items.items.notFromItemLines,
+      items.items.priceVolume.notFromItemLines,
+      items.ties.drivers,
+    ],
+    ['6500.00', '400.00', '400.00', true],
+    'items 6,100 + notFromItemLines 400 = 6,500'
+  );
+  const vi = (
+    await explain({ subject: 'totalIncome', dimension: 'item', top: 3 })
+  ).sentence.vi;
+  t.ok(
+    vi.endsWith('phần còn lại +400.'),
+    'the remainder in the rest when not shown'
+  );
 });
 
 test('§10 item 3: a till sale ships by Shipment, its cost of sales on the Shipment (December)', async (t) => {
@@ -1031,6 +1390,45 @@ test('§10 item 3: a till sale ships by Shipment, its cost of sales on the Shipm
     '0.00',
     'up to the day before the sale: nothing (toDate is the last day counted)'
   );
+
+  // Round 3: a stock move that is no Shipment, inside the range.
+  const receipt = await write('create_draft_purchase_receipt', {
+    party: 'Roaster Supply B',
+    date: '2026-12-06',
+    items: [{ item: 'Gift box', quantity: 10, location: STORE, rate: '27.00' }],
+  });
+  await post('PurchaseReceipt', receipt.name);
+  const DEC = { fromDate: '2026-12-01', toDate: '2026-12-31' };
+  const byItem = await read('explain_change', {
+    subject: 'Cost of Goods Sold',
+    ...DEC,
+    dimension: 'item',
+  });
+  t.deepEqual(
+    byItem.drivers.map((d: Any) => [d.key, d.current, d.base, d.flag]),
+    [
+      ['Beans bag', '120.00', '13200.00', null],
+      ['Cold brew case', '0.00', '4500.00', 'gone'],
+      ['Gift box', '0.00', '2700.00', 'gone'],
+    ],
+    "cost of sales by item reads Shipments only: December's receipt of 10 gift boxes is no cost"
+  );
+  t.equal(byItem.items.notFromStockMoves, '0.00', 'nothing left over');
+  const { stockInHand } = fyo.singles.InventorySettings as Any;
+  const stock = await read('explain_change', {
+    subject: stockInHand,
+    ...DEC,
+    dimension: 'item',
+  });
+  t.deepEqual(
+    stock.drivers.map((d: Any) => [d.key, d.current, d.base, d.change, d.flag]),
+    [
+      ['Gift box', '270.00', '0.00', '270.00', 'new'],
+      ['Beans bag', '0.00', '120.00', '-120.00', 'gone'],
+    ],
+    'the stock account reads every move: the receipt in, the till sale out'
+  );
+  t.equal(stock.items.notFromStockMoves, '0.00', 'nothing left over');
 });
 
 /* ---------------------------------------------- the parts, on their own */
@@ -1205,6 +1603,95 @@ test('v49 S4-3: a closing entry counts in neither the subject nor the threshold 
     ['210.00', '210.00', '120.00'],
     "December's revenue is the till sale's 210, the year's closing entry (64,710 out of Sales on 12-31) left out, in the subject and the threshold alike"
   );
+});
+
+test('4.6 on its own: the four cases, exact quantities, one rounding', (t) => {
+  const u = (v: string) => parseUnits(v)!;
+  const at = (q: string, a: string) => ({ quantity: u(q), amount: u(a) });
+  const said = (p: ReturnType<typeof priceVolume>) => ({
+    ...p,
+    volume: formatUnits(p.volume),
+    price: formatUnits(p.price),
+    new: formatUnits(p.new),
+    gone: formatUnits(p.gone),
+  });
+  t.deepEqual(
+    said(priceVolume(at('3', '60'), at('0', '-50'), 2)),
+    {
+      case: 1,
+      volume: '0.00',
+      price: '110.00',
+      new: '0.00',
+      gone: '0.00',
+      reason: 'NO_BASE_QUANTITY',
+    },
+    'case 1: a base with only a price-only credit note (Q 0, A −50): all price, NO_BASE_QUANTITY'
+  );
+  t.deepEqual(
+    [
+      priceVolume(at('3', '60'), at('0', '0'), 2).case,
+      priceVolume(at('0', '0'), at('3', '60'), 2).case,
+    ],
+    [2, 3],
+    'case 2 new, case 3 gone'
+  );
+  t.deepEqual(
+    said(priceVolume(at('0', '5'), at('3', '60'), 2)),
+    {
+      case: 4,
+      volume: '-60.00',
+      price: '5.00',
+      new: '0.00',
+      gone: '0.00',
+      reason: null,
+    },
+    'no quantity now but an amount (a price-only note): case 4, not gone; volume −60, price 5'
+  );
+  t.deepEqual(
+    said(priceVolume(at('1', '4'), at('3', '10'), 2)),
+    {
+      case: 4,
+      volume: '-6.67',
+      price: '0.67',
+      new: '0.00',
+      gone: '0.00',
+      reason: null,
+    },
+    'case 4: volume (1 − 3) × 10 ÷ 3 = −6.666… → −6.67, one division at the minor unit; price = −6 + 6.67'
+  );
+  t.deepEqual(
+    [
+      formatUnits(priceVolume(at('3', '1'), at('2', '0.01'), 2).volume),
+      formatUnits(priceVolume(at('1', '1'), at('2', '0.01'), 2).volume),
+      formatUnits(priceVolume(at('3', '1'), at('2', '0.01'), 0).volume),
+    ],
+    ['0.01', '-0.01', '0.00'],
+    'a half rounds away from zero, both ways; at 0 decimals (VND) whole'
+  );
+  t.equal(
+    quantityUnits(0.1) + quantityUnits(0.2),
+    u('0.3'),
+    'stored floats 0.1 and 0.2 add to exactly 0.3'
+  );
+  t.equal(
+    quantityUnits(0.1 + 0.2),
+    u('0.30000000000000004'),
+    'a float read through its shortest round-trip string, exactly'
+  );
+  t.deepEqual(
+    [
+      pvWords(priceVolume(at('3', '60'), at('0', '-50'), 2), 'en'),
+      pvWords(priceVolume(at('1', '4'), at('3', '10'), 2), 'vi'),
+      pvWords(priceVolume(at('3', '60'), at('0', '0'), 2), 'en'),
+    ],
+    [
+      ' (110 from price, with no quantity before)',
+      ' (6,67 do bán ít hơn, 0,67 do giá cao hơn)',
+      '',
+    ],
+    'the words: case 1, case 4 both ways, nothing for new'
+  );
+  t.end();
 });
 
 test('cleanup', async () => {
