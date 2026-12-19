@@ -174,6 +174,18 @@ function invoiceFields(side: 'sales' | 'purchase'): Record<string, FieldDef> {
       level: 'header',
       description: 'Price list a line without a rate takes its rate from.',
     },
+    // Issue 238: the supplier's own bill number (purchases only).
+    ...(side === 'purchase'
+      ? {
+          supplierReference: {
+            type: 'string',
+            required: false,
+            level: 'header',
+            description:
+              "The number printed on the supplier's own bill, as written (Supplier's bill number).",
+          } as FieldDef,
+        }
+      : {}),
     item: {
       type: 'string',
       required: true,

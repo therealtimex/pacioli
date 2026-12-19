@@ -18,6 +18,7 @@
 import { dimensionRefusalKey } from './dimensions';
 import { sgGstRefusalWords } from './sgGst';
 import { toUnits, unitsToString } from './money';
+import { isVietnam } from './vatReturn';
 
 export interface JournalLineForm {
   account: string;
@@ -317,6 +318,11 @@ export interface InvoiceForm {
    */
   account: string;
   terms: string;
+  /**
+   * Issue 238: a purchase bill's supplier's bill number, as typed; '' or
+   * missing for none (sent only when set; never on a sale).
+   */
+  supplierReference?: string;
   items: InvoiceLineForm[];
 }
 
@@ -339,12 +345,25 @@ export function emptyInvoiceLine(): InvoiceLineForm {
   };
 }
 
+/**
+ * Issue 238: the purchase form shows the supplier's bill number for a
+ * company whose country is known, outside Vietnam, where the e-invoice's
+ * series and number name the bill (lead, Q3). Never on a sale.
+ */
+export function supplierReferenceShown(
+  side: InvoiceSide,
+  country: string | null | undefined
+): boolean {
+  return side === 'purchase' && Boolean(country) && !isVietnam(country);
+}
+
 export function newInvoiceForm(today: string): InvoiceForm {
   return {
     party: '',
     date: today,
     account: '',
     terms: '',
+    supplierReference: '',
     items: [emptyInvoiceLine()],
   };
 }
@@ -450,6 +469,10 @@ export function invoiceBody(
       ? { [accountField(side)]: form.account.trim() }
       : {}),
     ...(form.terms.trim() ? { terms: form.terms.trim() } : {}),
+    // Issue 238: a bill's supplier's bill number, only when given.
+    ...(side === 'purchase' && form.supplierReference?.trim()
+      ? { supplierReference: form.supplierReference.trim() }
+      : {}),
   };
 }
 

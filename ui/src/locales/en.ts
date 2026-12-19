@@ -16,6 +16,7 @@ export default language({
     'field.legalRegistrationNumber': 'UEN or registration number',
     'field.receivedByPeppol': 'Received through Peppol',
     'field.supplierDocumentUuid': 'Supplier document UUID',
+    'field.supplierReference': 'Supplier’s bill number',
     'field.documentUuid': 'Document UUID',
     'invoiceNow.identityIndividual': 'Individual (NA in the file)',
     'invoiceNow.identityMissing': 'Not recorded',
@@ -4615,6 +4616,9 @@ export default language({
     'draft.taxByCore':
       'Tax and the totals are worked out when you save; you see them before you approve.',
     'draft.terms': 'Terms (optional)',
+    'draft.supplierReference': 'Supplier’s bill number (optional)',
+    'draft.supplierReferenceHelp':
+      'The number as printed on the supplier’s bill; the coming duplicate-bill check will flag a repeat.',
     'draft.issue.party': 'Give the name.',
     'draft.issue.oneItem': 'An invoice needs at least one item.',
     'draft.issue.item': 'Give the item.',

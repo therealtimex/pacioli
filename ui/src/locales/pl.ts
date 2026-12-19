@@ -23,6 +23,7 @@ export default language({
     'field.legalRegistrationNumber': 'UEN lub numer rejestrowy',
     'field.receivedByPeppol': 'Otrzymano przez Peppol',
     'field.supplierDocumentUuid': 'UUID dokumentu dostawcy',
+    'field.supplierReference': 'Numer faktury dostawcy',
     'field.documentUuid': 'UUID dokumentu',
     'invoiceNow.identityIndividual': 'Osoba fizyczna (NA w pliku)',
     'invoiceNow.identityMissing': 'Nie zapisano',
@@ -4881,6 +4882,9 @@ export default language({
     'draft.taxByCore':
       'Podatek i sumy są wyliczane przy zapisie; zobaczysz je przed zatwierdzeniem.',
     'draft.terms': 'Warunki (opcjonalnie)',
+    'draft.supplierReference': 'Numer faktury dostawcy (opcjonalnie)',
+    'draft.supplierReferenceHelp':
+      'Numer w brzmieniu z faktury dostawcy; planowane sprawdzanie duplikatów oznaczy powtórzony numer.',
     'draft.issue.party': 'Podaj nazwę.',
     'draft.issue.oneItem': 'Faktura wymaga co najmniej jednej pozycji.',
     'draft.issue.item': 'Podaj towar lub usługę.',

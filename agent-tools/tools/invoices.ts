@@ -285,8 +285,17 @@ const peppolFields = {
     )
   ),
 };
+// Issue 238: the supplier's own bill number, every country.
+const SUPPLIER_REFERENCE_HELP =
+  "Purchase invoices: the number printed on the supplier's own bill (e.g. \"INV-00457\"), stored as typed; null or \"\" clears it. Signed with the approval only when set, so changing it after the request makes the approval stale. Never refused for repeating: the same supplier with the same number (compared as letter and digit runs, leading zeros dropped, so \"INV-00457\", \"inv 457\" and \"A01\"/\"A-1\" meet) is what the coming duplicate-bill check (issue 237) will report as a finding, never an error; nothing flags a repeat yet. Not for sales invoices (VALIDATION_ERROR).";
+const billFields = {
+  supplierReference: s.optional(
+    s.nullable(s.string({ min: 0, max: 140, description: SUPPLIER_REFERENCE_HELP }))
+  ),
+};
 const purchaseFields = {
   ...peppolFields,
+  ...billFields,
   party: s.string({ max: 200, description: 'Supplier name (role Supplier or Both).' }),
   date: s.date('Bill date, YYYY-MM-DD. Required; there is no "today" default.'),
   items: s.array(lineSpec('purchase', true), { min: 1, max: 200 }),
@@ -330,6 +339,8 @@ const salesInput = s.object({ ...writeFields, ...salesFields });
 const purchaseInput = s.object({ ...writeFields, ...purchaseFields });
 
 export interface InvoiceContent {
+  /** Issue 238: the supplier's bill number (purchase only); null clears. */
+  supplierReference?: string | null;
   receivedByPeppol?: boolean;
   supplierDocumentUuid?: string | null;
   party: string;
@@ -399,6 +410,7 @@ export interface LineRate {
 function contentFrom(schemaName: InvoiceSchema, input: Record<string, unknown>): InvoiceContent {
   const accountField = SIDES[schemaName].accountField;
   return {
+    supplierReference: input.supplierReference as string | null | undefined,
     receivedByPeppol: input.receivedByPeppol as boolean | undefined,
     supplierDocumentUuid: input.supplierDocumentUuid as string | null | undefined,
     party: input.party as string,
@@ -1017,6 +1029,18 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
       );
     await doc.set(field, input[field] ?? null);
   }
+  // Issue 238: as typed (trimmed); null or empty clears it.
+  if (input.supplierReference !== undefined) {
+    if (doc.schemaName !== 'PurchaseInvoice' || !doc.fieldMap.supplierReference)
+      throw fieldError(
+        'supplierReference',
+        "The supplier's bill number is for purchase invoices."
+      );
+    await doc.set(
+      'supplierReference',
+      input.supplierReference?.trim() || null
+    );
+  }
   await doc.set('party', input.party);
   // #104 P3a: the unit billed; its owner is checked at save (the core's).
   if (doc.fieldMap.propertyUnit && input.propertyUnit !== undefined) {
@@ -1289,6 +1313,7 @@ export const createDraftPurchaseInvoice = createDraftTool(PURCHASE_INVOICE);
 
 const updateInput = s.object({
   ...peppolFields,
+  ...billFields,
   ...writeFields,
   schemaName: s.enum([SALES_INVOICE, PURCHASE_INVOICE] as const, 'Type of the draft invoice to change.'),
   name: s.string({ max: 200, description: 'Draft invoice name, e.g. "SINV-1001".' }),

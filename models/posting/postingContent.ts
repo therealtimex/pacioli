@@ -237,6 +237,13 @@ function invoiceContent(doc: Doc): PostingContent {
     ...(doc.memberTransaction
       ? { memberTransaction: str(doc.memberTransaction) }
       : {}),
+    // Pacioli (issue 238): the supplier's own bill number, as typed, only
+    // when set, as gstExport: a bill without one (and every approval stored
+    // before) hashes exactly as before; setting, changing or clearing it
+    // after approval makes the approval stale. Not a shaped field.
+    ...(doc.supplierReference
+      ? { supplierReference: str(doc.supplierReference) }
+      : {}),
     makeAutoPayment: bool(doc.makeAutoPayment),
     makeAutoStockTransfer: bool(doc.makeAutoStockTransfer),
     discountAmount: money(doc.discountAmount),

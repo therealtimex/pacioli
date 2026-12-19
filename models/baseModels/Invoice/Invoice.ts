@@ -4114,6 +4114,9 @@ export abstract class Invoice extends Transactional {
     delete docData.invoiceNumber;
     // Pacioli (#45): a return has no due date.
     delete docData.dueDate;
+    // Pacioli (issue 238): nor the supplier's bill number (the supplier's
+    // credit note is a document of its own).
+    delete docData.supplierReference;
     for (const tax of (docData.taxes ?? []) as DocValueMap[]) {
       delete tax.statedAmount;
       delete tax.foreignNet;

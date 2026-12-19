@@ -100,6 +100,7 @@ Success is `{ "success": true, "result": ... }`. Failure is `{ "success": false,
    - **Number series** (how documents are named, e.g. `SINV-1001`): `get_number_series`, `set_number_series`.
    - These are recorded configuration changes, not postings, so they need no approval. Each still needs `idempotencyKey`, `agentId` and `reason`. Change the chart or a series only when the Human asked for it, or when a document can't be drafted without the change; say what you changed.
 2. **Draft**: `create_draft_sales_invoice`, `create_draft_purchase_invoice`, `create_draft_payment`, `create_draft_journal_entry`, `create_draft_settlement`, or drafts from a bank statement (`import_bank_statement`, `suggest_matches`, `create_draft_from_bank_line`), or from a payroll sheet (`import_payroll_run`, after `set_payroll_mapping` once; anonymous payroll codes such as NV001 only, never names (not even without spaces), IDs or bank details; drop every other column before importing).
+   - On a supplier's bill, pass `supplierReference`: the bill's own number as printed ("INV-00457"), whenever the bill shows one (outside Vietnam, where the e-invoice's series and number do this). A repeated number is not refused; say if a bill looks entered twice.
 3. **Ask for approval**:
    - one document: `request_approval { schemaName, name }`;
    - many at once: `request_batch_approval { documents: [...] }`. The Human sees a summary per account and decides once.

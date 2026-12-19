@@ -15,6 +15,7 @@ export default language({
     'field.legalRegistrationNumber': 'UEN hoặc số đăng ký',
     'field.receivedByPeppol': 'Nhận qua Peppol',
     'field.supplierDocumentUuid': 'UUID chứng từ nhà cung cấp',
+    'field.supplierReference': 'Số hóa đơn của nhà cung cấp',
     'field.documentUuid': 'UUID chứng từ',
     'invoiceNow.identityIndividual': 'Cá nhân (NA trong tệp)',
     'invoiceNow.identityMissing': 'Chưa lưu',
@@ -4511,6 +4512,9 @@ export default language({
     'draft.taxByCore':
       'Thuế và tổng tiền được tính khi lưu; bạn xem lại trước khi duyệt.',
     'draft.terms': 'Điều khoản (không bắt buộc)',
+    'draft.supplierReference': 'Số hóa đơn của nhà cung cấp (không bắt buộc)',
+    'draft.supplierReferenceHelp':
+      'Số in trên hóa đơn của nhà cung cấp; bước kiểm tra hóa đơn trùng sắp có sẽ đánh dấu số bị lặp lại.',
     'draft.issue.party': 'Hãy nhập tên.',
     'draft.issue.oneItem': 'Hóa đơn cần ít nhất một mặt hàng.',
     'draft.issue.item': 'Hãy nhập mặt hàng.',

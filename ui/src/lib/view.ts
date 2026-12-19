@@ -1589,6 +1589,10 @@ export function documentView(
       }
     }
     field('field.documentUuid', c.documentUuid);
+    // Issue 238: the supplier's own bill number, as signed (in the content
+    // only when set).
+    if (schemaName === 'PurchaseInvoice')
+      field('field.supplierReference', c.supplierReference);
 
     if (c.isReturn) field('field.returnAgainst', c.returnAgainst ?? '—');
     // task rsn: a note's reason, as signed (in the content only when set;

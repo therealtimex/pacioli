@@ -41,6 +41,13 @@
       "description": "The order this was made from (#47). Its lines name the order lines they fulfil (orderItem)."
     },
     {
+      "fieldname": "supplierReference",
+      "label": "Supplier's bill number",
+      "fieldtype": "Data",
+      "section": "References",
+      "description": "Issue 238: the number printed on the supplier's own bill, stored as typed. Signed with the approval only when set. Compared normalised (letter and digit runs, leading zeros dropped) to find the same bill entered twice; never a refusal."
+    },
+    {
       "fieldname": "makeAutoStockTransfer",
       "label": "Make Purchase Receipt On Submit",
       "fieldtype": "Check",

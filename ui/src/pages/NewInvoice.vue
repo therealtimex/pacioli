@@ -28,6 +28,7 @@ import {
   saveKey,
   sentItems,
   serverIssues,
+  supplierReferenceShown,
   type FormIssue,
   type InvoiceSide,
 } from '../lib/draftForm';
@@ -110,6 +111,11 @@ const taxes = computed(() =>
 const taxLabel = (name: string) =>
   isSingapore(session.companyView?.country) ? sgGstLabel(name, t) : name;
 const subtotal = computed(() => invoiceSubtotal(form.value));
+// Issue 238 (lead Q3): the supplier's bill number on a bill, not in Vietnam
+// (shown once the company's country is known).
+const billNumberShown = computed(() =>
+  supplierReferenceShown(props.side, session.companyView?.country)
+);
 /** Receivable (sales) or payable (purchase) leaf accounts, to suggest. */
 const accountChoices = computed(() => {
   const type = props.side === 'sales' ? 'Receivable' : 'Payable';
@@ -392,6 +398,29 @@ const { back } = useBackLink(() => ({
               :error="issueAt('date') ? issueText(issueAt('date')) : null"
               data-test="inv-date"
             />
+          </div>
+          <!-- Issue 238 (lead Q3): a bill's own number, outside Vietnam
+               (there the e-invoice's series and number name the bill). -->
+          <div
+            v-if="billNumberShown"
+            class="space-y-2"
+            data-field="supplierReference"
+          >
+            <Label for="inv-bill-number">{{
+              t('draft.supplierReference')
+            }}</Label>
+            <Input
+              id="inv-bill-number"
+              :model-value="form.supplierReference ?? ''"
+              @update:model-value="form.supplierReference = String($event)"
+              maxlength="140"
+              autocomplete="off"
+              aria-describedby="inv-bill-number-help"
+              data-test="inv-bill-number"
+            />
+            <HelpText id="inv-bill-number-help">{{
+              t('draft.supplierReferenceHelp')
+            }}</HelpText>
           </div>
         </div>
 
