@@ -73,6 +73,32 @@ export function formatRate(rate: string): string {
   return f ? `${grouped}.${f}` : grouped;
 }
 
+/** #111 C2 (Product/UX 18 S3-7): 25450.5 → "25.450,5", as Vietnamese writes it. */
+export function formatRateVi(rate: string): string {
+  return formatRate(rate).replace(/[.,]/g, (m) => (m === ',' ? '.' : ','));
+}
+/** #111 C2: 2026-12-31 → "31/12/2026". */
+export const dayVi = (iso: string) =>
+  `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+/** #111 C2: the header in Vietnamese, beside the English one. */
+const headerVi = (from: string) =>
+  `Trình bày bằng VND, chuyển đổi từ sổ sách ghi bằng ${from}.`;
+
+/** A translated form's header and rates line, as the server words them. */
+export interface TranslationWords {
+  header: string;
+  rates: string;
+  local?: { header: string; rates: string };
+}
+/**
+ * #111 C2 (Product/UX 18 S3-7): the lines a CSV or PDF prints for a form
+ * in VND: the Vietnamese first, as the form's own lines, then the English.
+ */
+export const translationLines = (t: TranslationWords | undefined) =>
+  t
+    ? [...(t.local ? [t.local.header, t.local.rates] : []), t.header, t.rates]
+    : [];
+
 export interface TranslationInput {
   closingRate?: string;
   openingRate?: string;
@@ -508,6 +534,35 @@ export async function makeTranslator(
             )}, its average.`
           : ''
       }`;
+  // #111 C2 (S3-7): the same rates line in Vietnamese, for the CSV and PDF.
+  const v = formatRateVi;
+  const ratesWordsVi = position
+    ? `Tỷ giá (VND/${from}): tài sản và nợ phải trả ${v(
+        input.closingRate!
+      )}, tại ngày ${dayVi(asOf)}; doanh thu và chi phí ${v(
+        input.averageRate!
+      )}, tỷ giá bình quân năm; vốn góp theo tỷ giá ngày góp vốn.${
+        prior && input.openingRate
+          ? ` Đầu năm: tài sản và nợ phải trả ${v(
+              input.openingRate
+            )}, tại ngày ${dayVi(priorTo)}${
+              input.comparativeAverageRate
+                ? `; doanh thu và chi phí chưa kết chuyển ${v(
+                    input.comparativeAverageRate
+                  )}, tỷ giá bình quân năm trước`
+                : ''
+            }.`
+          : ''
+      }`
+    : `Tỷ giá (VND/${from}): doanh thu và chi phí ${v(
+        input.averageRate!
+      )}, tỷ giá bình quân kỳ.${
+        prior && input.comparativeAverageRate
+          ? ` Năm trước: doanh thu và chi phí ${v(
+              input.comparativeAverageRate
+            )}, tỷ giá bình quân năm đó.`
+          : ''
+      }`;
   return {
     differences,
     summary: () => ({
@@ -515,6 +570,7 @@ export async function makeTranslator(
       to: 'VND',
       header: `Presented in VND, translated from the books in ${from}.`,
       rates: ratesWords,
+      local: { header: headerVi(from), rates: ratesWordsVi },
       input: rates,
       basis: 'Circular 99/2025/TT-BTC, Art. 6.3',
     }),
@@ -703,6 +759,28 @@ async function cashFlowTranslator(
             )}, at ${priorStart}.`
           : ''
       }`,
+      local: {
+        header: headerVi(from),
+        rates: `Tỷ giá (VND/${from}): lưu chuyển tiền ${formatRateVi(
+          input.averageRate!
+        )}, tỷ giá bình quân năm; ${
+          input.openingRate
+            ? `tiền đầu năm ${formatRateVi(
+                input.openingRate
+              )}, tại ngày ${dayVi(dayBefore)}; `
+            : ''
+        }tiền cuối năm ${formatRateVi(input.closingRate!)}, tại ngày ${dayVi(
+          toDate
+        )}.${
+          prior && input.comparativeAverageRate && input.comparativeOpeningRate
+            ? ` Năm trước: lưu chuyển tiền ${formatRateVi(
+                input.comparativeAverageRate
+              )}, tỷ giá bình quân năm đó; tiền đầu năm ${formatRateVi(
+                input.comparativeOpeningRate
+              )}, tại ngày ${dayVi(priorStart)}.`
+            : ''
+        }`,
+      },
       input: rates,
       basis: 'Circular 99/2025/TT-BTC, Art. 6.3',
     }),

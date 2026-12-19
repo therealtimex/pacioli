@@ -332,6 +332,35 @@ test('complete: the statements in VND at the saved rates, the same figures as gi
   t.end();
 });
 
+test('C2 (S3-7): at saved rates, the CSV and PDF say it in Vietnamese too, with the day they were saved', async (t) => {
+  const csv = await read('get_statutory_form', {
+    form: 'VN-B01-DN',
+    asOf: '2026-12-31',
+    format: 'csv',
+    translation: { saved: true },
+  });
+  const rows = csv.csv.split(/\r?\n/);
+  t.ok(rows[2].includes('Trình bày bằng VND'), rows[2]);
+  t.ok(
+    /Tỷ giá do chủ doanh nghiệp lưu ngày \d\d\/\d\d\/\d{4}\./.test(rows[3]),
+    rows[3]
+  );
+  t.ok(/Rates saved by the owner on \d{4}-\d\d-\d\d/.test(rows[5]), rows[5]);
+  const pdf = await read('print_statutory_form', {
+    form: 'VN-B03-DN',
+    fromDate: '2026-01-01',
+    toDate: '2026-12-31',
+    translation: { saved: true },
+  });
+  t.ok(
+    /^Tỷ giá \(VND\/USD\): lưu chuyển tiền .*, tỷ giá bình quân năm; .*tiền cuối năm .*, tại ngày 31\/12\/2026\. Tỷ giá do chủ doanh nghiệp lưu ngày/.test(
+      pdf.model.notes[1]
+    ),
+    pdf.model.notes[1]
+  );
+  t.end();
+});
+
 test('S2-2: a later movement needs a rate saved for its own day, not an earlier day’s', async (t) => {
   await post([
     await je('2026-08-10', 'VON-2', [
@@ -477,6 +506,21 @@ test('verifier v35 S4: an equity entry on the year’s first day is a movement o
     'its start leaves the first day out'
   );
   t.equal(m?.usd, '12500.00', "C2: the books' figure at the start");
+  // Verifier v36 S4: the save cuts the books at the same day: what it
+  // records for the start leaves the first day's entry out, so the read
+  // asks nothing more of 41111.
+  const saved = await save({
+    fiscalYear: '2027-01-01',
+    equityAtStart: [{ account: '41111', amount: '325000000' }],
+  });
+  t.equal(saved.status, 200);
+  const after = await read('get_vnd_statement_rates', {
+    fiscalYear: '2027-01-01',
+  });
+  t.notOk(
+    after.missing.some((x: Any) => x.input === 'equityAtStart'),
+    JSON.stringify(needs(after))
+  );
   t.end();
 });
 

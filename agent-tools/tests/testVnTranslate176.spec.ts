@@ -299,11 +299,22 @@ test('B01-DN as CSV: the header and the rates under the date, and the "of which"
     translation: RATES,
   });
   const rows = out.csv.split(/\r?\n/);
+  // #111 C2 (Product/UX 18 S3-7): the Vietnamese first, then the English.
   t.ok(
-    rows[2].includes('Presented in VND, translated from the books in USD.'),
+    rows[2].includes('Trình bày bằng VND, chuyển đổi từ sổ sách ghi bằng USD.'),
     rows[2]
   );
-  t.ok(rows[3].includes('Rates (VND per USD)'), rows[3]);
+  t.ok(
+    rows[3].includes(
+      'Tỷ giá (VND/USD): tài sản và nợ phải trả 26.000, tại ngày 31/12/2026; doanh thu và chi phí 25.500, tỷ giá bình quân năm'
+    ),
+    rows[3]
+  );
+  t.ok(
+    rows[4].includes('Presented in VND, translated from the books in USD.'),
+    rows[4]
+  );
+  t.ok(rows[5].includes('Rates (VND per USD)'), rows[5]);
   const memo = rows.find((r: string) =>
     r.includes('Trong đó: chênh lệch tỷ giá do chuyển đổi báo cáo tài chính')
   );
@@ -549,6 +560,9 @@ test('print_statutory_form in VND: the figures, the header and the rates under t
     Buffer.from(pdf.pdfBase64, 'base64').subarray(0, 5).toString() === '%PDF-'
   );
   t.deepEqual(pdf.model.notes, [
+    // #111 C2 (S3-7): the Vietnamese first, as the form's own lines.
+    'Trình bày bằng VND, chuyển đổi từ sổ sách ghi bằng USD.',
+    'Tỷ giá (VND/USD): tài sản và nợ phải trả 26.000, tại ngày 31/12/2026; doanh thu và chi phí 25.500, tỷ giá bình quân năm; vốn góp theo tỷ giá ngày góp vốn.',
     'Presented in VND, translated from the books in USD.',
     "Rates (VND per USD): assets and liabilities 26,000, at 2026-12-31; income and expenses 25,500, the year's average; capital at the rate on each contribution's date.",
   ]);

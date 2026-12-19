@@ -25,6 +25,8 @@ import { getCountryInfo } from 'utils/misc';
 import { AgentToolError } from '../errors';
 import type { EvaluatedAccountTable } from '../forms/accountTable';
 import { TOTAL_CODE } from '../forms/accountTable';
+import { translationLines } from '../forms/translate';
+import type { TranslationWords } from '../forms/translate';
 import {
   formWhen,
   cashNoticeWords,
@@ -234,8 +236,9 @@ export async function formPrintModel(
     };
   }
   // core2 r177 (#111 P1): a form in VND from other books says so.
-  const t = (out as { translation?: { header: string; rates: string } })
-    .translation;
+  const t = translationLines(
+    (out as { translation?: TranslationWords }).translation
+  );
   // v121 (#121): why a column's figures print as a dash.
   const unknown = (out.interim?.indeterminate ?? []).map(
     (u) => `— ${u.words.local}`
@@ -245,9 +248,7 @@ export async function formPrintModel(
     title: def.name.local,
     banner,
     when,
-    ...(t || unknown.length
-      ? { notes: [...(t ? [t.header, t.rates] : []), ...unknown] }
-      : {}),
+    ...(t.length || unknown.length ? { notes: [...t, ...unknown] } : {}),
     landscape: out.columns.length > 3,
     columns: [
       { text: def.csvHeaders.label, amount: false, weight: 5 },
