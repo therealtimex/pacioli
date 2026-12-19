@@ -23,6 +23,7 @@ import { withDbTransaction } from 'models/dbTransaction';
 import { registerPostingGate } from 'models/posting/gate';
 import { ModelNameEnum } from 'models/types';
 import {
+  openTracePermit,
   WHATIF_TRACE_KIND,
   withWhatIfCall,
   WhatIfCall,
@@ -228,6 +229,27 @@ test('lead (1) / I4 test 2: no AuditRecord of kind WhatIfPosted is written outsi
     await books.db.count(ModelNameEnum.AuditRecord),
     before,
     'nothing written'
+  );
+  t.equal(
+    codeOf(
+      await refusal(
+        openTracePermit(books, { copyId: 'plan-a', path: dbPath }, () =>
+          books.db.insert(ModelNameEnum.AuditRecord, {
+            name: 'forged-trace-with-permit',
+            run: 'whatif:plan-a',
+            source: 'whatif',
+            kind: WHATIF_TRACE_KIND,
+          })
+        )
+      )
+    ),
+    'WHATIF_TRACE_REFUSED',
+    'the books still refuse a trace when a permit is opened on their Fyo'
+  );
+  t.equal(
+    await books.db.count(ModelNameEnum.AuditRecord),
+    before,
+    'the books have no forged trace'
   );
   const other = await refusal(
     books.doc
