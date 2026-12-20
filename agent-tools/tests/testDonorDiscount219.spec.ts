@@ -725,12 +725,12 @@ test('issue 220: one payment can classify its two gift allocations separately', 
   const current = (await list(2026, 'Split donor')).contributions;
   const byName = new Map<string, Any>(current.map((c: Any) => [c.name, c]));
   t.deepEqual(
-    [byName.get(first.name)?.amount, byName.get(second.name)?.amount],
+    [byName.get(String(first.name))?.amount, byName.get(String(second.name))?.amount],
     ['540.00', '360.00'],
     'both allocations start unknown, with 60 and 40 held apart'
   );
   const mark = async (inv: Invoice, purpose: 'processor_fee' | 'forgiven') => {
-    const review = byName.get(inv.name)?.settlementReviews[0];
+    const review = byName.get(String(inv.name))?.settlementReviews[0];
     return setDonorSettlementPurpose(fyo, {
       invoice: String(inv.name),
       sourceType: review.sourceType,
@@ -767,6 +767,7 @@ test('issue 220: a separate processor payout fee leaves the gross card gift alon
     invoiceType: 'SalesInvoice', invoice: inv.name, date: '2026-07-02',
     amount: '1000.00', cashAccount: card.clearing.name,
     paymentMethod: card.method.name,
+    referenceId: 'SYNTHETIC-CARD-1000', clearanceDate: '2026-07-02',
   });
   await (await fyo.doc.getDoc('Payment', payment.payment.name)).submit();
   const payout = await write('create_draft_journal_entry', {
