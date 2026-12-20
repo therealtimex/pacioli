@@ -22,7 +22,13 @@ import path from 'path';
 import test from 'tape';
 import { ApiError } from '../src/lib/api';
 import * as build from '../src/lib/build';
-import { formOf, requestOf, setLines, typedFigure } from '../src/lib/covenants';
+import {
+  formOf,
+  requestOf,
+  savedPlaces,
+  setLines,
+  typedFigure,
+} from '../src/lib/covenants';
 import type { CovenantSet } from '../src/lib/covenants';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
@@ -554,6 +560,35 @@ test('7: a limit is read the page’s way, read back, and never saved silently w
     ],
     'each figure read back the vi way, before Save'
   );
+  // Sweep 12-19 item 29 (Product/UX S4): each "Read as" sits under its own
+  // field (the limit's wrapper, not the whole terms row), and the field
+  // names it.
+  const reads = inRow(p, D, 'covenants-read');
+  const limitReads = reads.filter(
+    (n) => n.parent?.props['data-test'] === 'covenants-limit'
+  );
+  t.equal(limitReads.length, 4, 'four limits, each read under its own field');
+  t.deepEqual(
+    limitReads.map((n) => {
+      const input = allNodes(n.parent!).find(
+        (x) => x.props['data-test'] === 'covenants-threshold'
+      );
+      return (
+        Boolean(n.props.id) && input?.props['aria-describedby'] === n.props.id
+      );
+    }),
+    [true, true, true, true],
+    'the limit field is described by its own "Read as"'
+  );
+  const debtRead = reads.find((n) => !limitReads.includes(n))!;
+  const debtInput = allNodes(debtRead.parent!).find(
+    (x) => x.props['data-test'] === 'covenants-debt-amount'
+  );
+  t.equal(
+    debtInput?.props['aria-describedby'],
+    debtRead.props.id,
+    'the debt service amount likewise, in its own column'
+  );
   fillRowReason(p, D, 'synthetic');
   await saveRow(p, D);
   t.deepEqual(
@@ -702,6 +737,34 @@ test('9: the verifier’s page notes: Vietnam’s own defaults, a saved 1.250, l
     )?.threshold,
     '1.125',
     'and goes back as saved'
+  );
+  // Sweep 12-19 item 29 (Product/UX S4): nothing is typed back on the
+  // closed line, so it keeps the saved places.
+  const dscrLine = (set: CovenantSet, lang: Lang) =>
+    setLines(set, (k, v) => w(k, v, lang), lang).find((x) =>
+      x.includes(w('settings.covenants.measure.dscr', {}, lang))
+    ) ?? '';
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as Lang[]).map((lang) => {
+      const line = dscrLine(three, lang);
+      return [
+        line.includes(lang === 'en' ? '1.125' : '1,125'),
+        /1[.,]1250/.test(line),
+      ];
+    }),
+    [
+      [true, false],
+      [true, false],
+      [true, false],
+    ],
+    'the closed line shows a saved 1.125 as 1.125 (1,125 on vi and pl), not 1.1250'
+  );
+  t.deepEqual(
+    ['1.125', '1.250', '1.25', '1.5', '100000', '1.1000', '1.12500'].map(
+      savedPlaces
+    ),
+    ['1.125', '1.25', '1.25', '1.5', '100000', '1.10', '1.125'],
+    'savedPlaces: zeros past two places dropped, a third kept'
   );
 
   // S4-2: a list's name in a sentence is quoted, as a name.

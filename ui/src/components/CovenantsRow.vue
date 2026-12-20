@@ -330,11 +330,16 @@ const readAs = (text: string) => {
           <span>{{ t(`settings.covenants.measure.${m}`) }}</span>
         </label>
         <div v-if="measureOn(m)" class="space-y-1 pl-6">
-          <div class="flex flex-wrap items-center gap-2">
+          <!-- Sweep 12-19 item 29: tops aligned, so "Read as" can sit under
+               the limit's own field and the row's controls stay in line. -->
+          <div class="flex flex-wrap items-start gap-2">
             <!-- Minimum cash is a floor (the server refuses "at most"). -->
-            <span v-if="m === 'minimumCash'" data-test="covenants-floor">{{
-              t('settings.covenants.atLeast')
-            }}</span>
+            <span
+              v-if="m === 'minimumCash'"
+              class="h-9 flex items-center"
+              data-test="covenants-floor"
+              >{{ t('settings.covenants.atLeast') }}</span
+            >
             <Select
               v-else
               v-model="form.rows[m].comparator"
@@ -347,21 +352,38 @@ const readAs = (text: string) => {
               <option value=">=">{{ t('settings.covenants.atLeast') }}</option>
               <option value="<=">{{ t('settings.covenants.atMost') }}</option>
             </Select>
-            <div :class="m === 'minimumCash' ? 'w-40' : 'w-28'">
-              <Input
-                :id="fieldId(`threshold.${m}`)"
-                v-model="form.rows[m].threshold"
-                size="sm"
-                type="text"
-                inputmode="decimal"
-                :aria-label="
-                  t('settings.covenants.thresholdOf', {
-                    measure: t(`settings.covenants.measure.${m}`),
-                  })
-                "
-                :aria-invalid="!!problems[`threshold.${m}`] || undefined"
-                data-test="covenants-threshold"
-              />
+            <div class="space-y-1" data-test="covenants-limit">
+              <div :class="m === 'minimumCash' ? 'w-40' : 'w-28'">
+                <Input
+                  :id="fieldId(`threshold.${m}`)"
+                  v-model="form.rows[m].threshold"
+                  size="sm"
+                  type="text"
+                  inputmode="decimal"
+                  :aria-label="
+                    t('settings.covenants.thresholdOf', {
+                      measure: t(`settings.covenants.measure.${m}`),
+                    })
+                  "
+                  :aria-invalid="!!problems[`threshold.${m}`] || undefined"
+                  :aria-describedby="
+                    readAs(form.rows[m].threshold)
+                      ? fieldId(`read.${m}`)
+                      : undefined
+                  "
+                  data-test="covenants-threshold"
+                />
+              </div>
+              <!-- Product/UX ask 1 S2-1: the figure read back the page's way;
+                   sweep 12-19 item 29: under the limit's own field. -->
+              <p
+                v-if="readAs(form.rows[m].threshold)"
+                :id="fieldId(`read.${m}`)"
+                class="text-xs text-text-muted whitespace-nowrap"
+                data-test="covenants-read"
+              >
+                {{ readAs(form.rows[m].threshold) }}
+              </p>
             </div>
             <Select
               v-model="form.rows[m].testFrequency"
@@ -389,14 +411,6 @@ const readAs = (text: string) => {
               </option>
             </Select>
           </div>
-          <!-- Product/UX ask 1 S2-1: the figure read back the page's way. -->
-          <p
-            v-if="readAs(form.rows[m].threshold)"
-            class="text-xs text-text-muted"
-            data-test="covenants-read"
-          >
-            {{ readAs(form.rows[m].threshold) }}
-          </p>
           <FieldError
             v-if="problems[`threshold.${m}`]"
             :field="`threshold.${m}`"
@@ -522,8 +536,21 @@ const readAs = (text: string) => {
             type="text"
             inputmode="decimal"
             :aria-invalid="!!problems.debtService || undefined"
+            :aria-describedby="
+              readAs(form.debtServiceAmount)
+                ? fieldId('read.debtService')
+                : undefined
+            "
             data-test="covenants-debt-amount"
           />
+          <p
+            v-if="readAs(form.debtServiceAmount)"
+            :id="fieldId('read.debtService')"
+            class="text-xs text-text-muted"
+            data-test="covenants-read"
+          >
+            {{ readAs(form.debtServiceAmount) }}
+          </p>
         </div>
         <div class="w-44 space-y-1">
           <label :for="fieldId('debtServiceOn')">{{
@@ -540,13 +567,6 @@ const readAs = (text: string) => {
           />
         </div>
       </div>
-      <p
-        v-if="readAs(form.debtServiceAmount)"
-        class="text-xs text-text-muted"
-        data-test="covenants-read"
-      >
-        {{ readAs(form.debtServiceAmount) }}
-      </p>
       <FieldError v-if="problems.debtService" field="debtService">{{
         problems.debtService
       }}</FieldError>

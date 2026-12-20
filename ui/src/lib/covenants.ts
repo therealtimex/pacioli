@@ -113,10 +113,20 @@ export interface CovenantForm {
  * The value sent back untouched is the saved one (sentFigure).
  */
 export function trimSaved(v: string): string {
+  const kept = savedPlaces(v);
+  return /\.\d{3}$/.test(kept) ? `${kept}0` : kept;
+}
+
+/**
+ * Sweep 12-19 item 29 (Product/UX S4): a saved figure with its own places,
+ * for the closed line, where nothing is typed back: zeros past two places
+ * dropped ("1.250" → 1.25), a third place kept as saved ("1.125", as the
+ * facility letter has it), not given trimSaved's fourth.
+ */
+export function savedPlaces(v: string): string {
   const [whole, frac] = v.split('.');
   if (frac === undefined || frac.length <= 2) return v;
-  const kept = frac.replace(/0+$/, '').padEnd(2, '0');
-  return `${whole}.${kept.length === 3 ? `${kept}0` : kept}`;
+  return `${whole}.${frac.replace(/0+$/, '').padEnd(2, '0')}`;
 }
 
 /** A saved figure, shown in the page's format, and kept beside it. */
@@ -320,7 +330,7 @@ export function covenantWords(c: Covenant, t: Translate, lang: string) {
           ? 'settings.covenants.atLeast'
           : 'settings.covenants.atMost'
       ),
-      threshold: shownDecimal(trimSaved(c.threshold), lang),
+      threshold: shownDecimal(savedPlaces(c.threshold), lang),
       frequency: t(`settings.covenants.frequency.${c.testFrequency}`),
     }
   );
