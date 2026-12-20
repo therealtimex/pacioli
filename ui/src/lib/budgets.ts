@@ -295,18 +295,6 @@ export function budgetRequestWords(
 }
 
 /**
- * The one line above the table naming the version shown (Product/UX
- * round 2): official since, by whom; set before; a draft (revising what);
- * superseded by what, when. `date` is the caller's (the session's format).
- */
-/**
- * A budget approval's "Revises …" line (verifier 233b S3-2): what its base
- * was, not only what it is now. Superseded (by this revision's approve, or
- * another's since), an official base still says when it was official and
- * who approved it; a set-before one says it was set before and when it was
- * replaced.
- */
-/**
  * A budget's fiscal year in a sentence (verifier 233b S4-3): "2026" when it
  * is a calendar year, "2026–27" when it runs April 2026 to March 2027.
  */
@@ -319,6 +307,13 @@ export function budgetYearLabel(
   return !z || z === a ? a : `${a}\u2013${z.slice(2)}`;
 }
 
+/**
+ * A budget approval's "Revises …" line (verifier 233b S3-2): what its base
+ * was, not only what it is now. Superseded (by this revision's approve, or
+ * another's since), an official base still says when it was official and
+ * who approved it; a set-before one says it was set before and when it was
+ * replaced.
+ */
 export function budgetRevisesLine(
   r: {
     name: string;
@@ -353,6 +348,11 @@ export function budgetRevisesLine(
   return { key: 'budgetApproval.revisesSetBefore', params: { name } };
 }
 
+/**
+ * The one line above the table naming the version shown (Product/UX
+ * round 2): official since, by whom; set before; a draft (revising what);
+ * superseded by what, when. `date` is the caller's (the session's format).
+ */
 export function budgetVersionLine(
   b: BudgetStandingFields & { name: string },
   date: (iso: string | null | undefined) => string

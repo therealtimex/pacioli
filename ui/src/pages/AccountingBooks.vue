@@ -158,7 +158,7 @@ watch(
     earlierFollowed = false;
     void nextTick(() =>
       (
-        document.querySelector('[data-test=book-open]') as HTMLElement | null
+        document.querySelector<HTMLElement>('[data-test=book-open]')
       )?.focus()
     );
   }
