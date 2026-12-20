@@ -1746,6 +1746,8 @@ export default language({
     'ownFiles.openDraft': 'Mở bản nháp',
     'ownFiles.attachedBy': 'Đính kèm bởi {who}',
     'ownFiles.attachedAtBy': 'Đính kèm lúc {at} bởi {who}',
+    'ownFiles.putBackBy': 'Khôi phục bởi {who}',
+    'ownFiles.putBackAtBy': 'Khôi phục lúc {at} bởi {who}',
     'settles.label': 'Cấn trừ',
     'settles.party': 'Tất cả cho {party}',
     // #69 D1 (ui r124): an invoice's payments and credits, its history.

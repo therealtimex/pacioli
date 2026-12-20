@@ -1935,6 +1935,8 @@ export default language({
     'ownFiles.openDraft': 'Otwórz szkic',
     'ownFiles.attachedBy': 'Załączył(a): {who}',
     'ownFiles.attachedAtBy': 'Załączono {at}, przez: {who}',
+    'ownFiles.putBackBy': 'Przywrócono, przez: {who}',
+    'ownFiles.putBackAtBy': 'Przywrócono {at}, przez: {who}',
     'settles.label': 'Rozlicza',
     'settles.party': 'Wszystkie dla {party}',
     // #69 D1 (ui r124): an invoice's payments and credits, its history.

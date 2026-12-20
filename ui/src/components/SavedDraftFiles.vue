@@ -64,6 +64,9 @@ onMounted(async () => {
       count: list.length,
       file: c.fileName,
     });
+    // Sweep 12-19 item 28 (Product/UX 231 p2 S4-2): Save is gone while
+    // the files go, so the status line takes focus, not the page's start.
+    if (i === 0) await focusOn(`[data-test=${props.prefix}-files-status]`);
     try {
       const contentBase64 = toBase64(
         new Uint8Array(await c.file.arrayBuffer())
@@ -90,16 +93,19 @@ onMounted(async () => {
   status.value = attached ? t('ownFiles.attached', { count: attached }) : '';
   settled.value = true;
   emit('settled', true);
+  await focusOn(
+    refused.value.length
+      ? `[data-test=${props.prefix}-files-refused]`
+      : `[data-test=${props.prefix}-files-status]`
+  );
+});
+
+/** Focus there after the render, unless the form has gone. */
+async function focusOn(selector: string) {
   await nextTick();
   if (gone || typeof document === 'undefined') return;
-  document
-    .querySelector<HTMLElement>(
-      refused.value.length
-        ? `[data-test=${props.prefix}-files-refused]`
-        : `[data-test=${props.prefix}-files-status]`
-    )
-    ?.focus();
-});
+  document.querySelector<HTMLElement>(selector)?.focus();
+}
 </script>
 
 <template>

@@ -38,6 +38,29 @@ const card =
       ]);
     });
 
+/** Sweep 12-19 item 28: a posted record's file, put back, as SourceFiles says it. */
+const putBackCard = (lang?: 'vi' | 'pl') => (): VNodeChild =>
+  as({ ...SIGNED_IN.vnOwner, lang }, () => {
+    const p = sizeParts(PDF_FILE.bytes);
+    return h('div', { class: 'max-w-xl' }, [
+      h(SourceFileCard, {
+        file: PDF_FILE,
+        size: `${num(p.value)} ${t(p.unit)}`,
+        who: t('sources.attachedAtBy', {
+          ...attachNote(ATTACHED_NOTE)!,
+          at: when(ATTACHED_AT),
+        }),
+        putBackBy: t('ownFiles.putBackAtBy', {
+          who: 'Hoa Pham',
+          at: when(ATTACHED_AT),
+        }),
+        putBack: true,
+        busy: false,
+        error: null,
+      }),
+    ]);
+  });
+
 export default defineEntry({
   id: 'source-file-card',
   title: 'Document: a source file',
@@ -113,6 +136,18 @@ export default defineEntry({
       label: 'In Vietnamese',
       alone: true,
       render: card(PDF_FILE, {}, 'vi'),
+    },
+    {
+      id: 'put-back',
+      kind: 'other',
+      label: 'Put back on a posted record: who and when (issue 231)',
+      render: putBackCard(),
+    },
+    {
+      id: 'put-back-pl',
+      kind: 'other',
+      label: 'Put back, in Polish',
+      render: putBackCard('pl'),
     },
   ],
   notApplicable: {

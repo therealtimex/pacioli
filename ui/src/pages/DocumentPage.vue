@@ -222,6 +222,16 @@ const requests = computed(() =>
 const waitingLine = computed(
   () => (ownFiles.value || mine.value) && requests.value === 'waiting'
 );
+/**
+ * Sweep 12-19 item 28 (Product/UX 231 p2 S4-2): asked from here, the draft
+ * is read again and its card goes; the waiting line takes focus, not the
+ * page's start.
+ */
+async function askedHere() {
+  await doc.load();
+  await nextTick();
+  document.querySelector<HTMLElement>('[data-test=own-waiting]')?.focus();
+}
 /** S2-1: no request that can still post it: ask (again) from here. */
 const askHere = computed(() => {
   const schemaName = d.value?.schemaName;
@@ -528,9 +538,13 @@ const printing = printState();
           :schema-name="d.schemaName"
         />
 
-        <Alert v-if="waitingLine" tone="info" data-test="own-waiting">{{
-          t('ownFiles.waiting')
-        }}</Alert>
+        <Alert
+          v-if="waitingLine"
+          tone="info"
+          tabindex="-1"
+          data-test="own-waiting"
+          >{{ t('ownFiles.waiting') }}</Alert
+        >
         <SourceFiles
           v-if="SOURCE_DOCUMENTS.includes(d.schemaName)"
           :schema-name="d.schemaName"
@@ -607,7 +621,7 @@ const printing = printState();
             :name="d.name"
             :summary="askSummary"
             @posted="doc.load()"
-            @asked="doc.load()"
+            @asked="askedHere"
           />
         </Card>
         <Card

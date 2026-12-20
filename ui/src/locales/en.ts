@@ -1803,6 +1803,8 @@ export default language({
     'ownFiles.openDraft': 'Open the draft',
     'ownFiles.attachedBy': 'Attached by {who}',
     'ownFiles.attachedAtBy': 'Attached {at} by {who}',
+    'ownFiles.putBackBy': 'Put back by {who}',
+    'ownFiles.putBackAtBy': 'Put back {at} by {who}',
     'settles.label': 'Settles',
     'settles.party': 'All for {party}',
     // #69 D1 (ui r124): an invoice's payments and credits, its history.

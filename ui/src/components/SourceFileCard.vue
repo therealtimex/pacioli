@@ -11,7 +11,7 @@
  * draft: Remove, and, for a missing one, Put the file back.
  */
 import type { SourceFile } from '../lib/sources';
-import { viewable } from '../lib/sources';
+import { typeName, viewable } from '../lib/sources';
 import { t } from '../lib/session';
 import Alert from './ui/Alert.vue';
 import Badge from './ui/Badge.vue';
@@ -35,6 +35,8 @@ defineProps<{
   missing?: boolean;
   /** Removing or putting back now. */
   working?: boolean;
+  /** Sweep 12-19 item 28 (verifier v38 S4-2): who put it back, and when. */
+  putBackBy?: string;
 }>();
 defineEmits<{
   (e: 'open', f: SourceFile): void;
@@ -101,7 +103,10 @@ defineEmits<{
         </Button>
       </div>
     </div>
-    <p class="text-sm text-text-muted">{{ file.mediaType }} · {{ size }}</p>
+    <!-- Sweep 12-19 item 28 (Product/UX 231 p3 S4-1): PDF, not application/pdf. -->
+    <p class="text-sm text-text-muted" data-test="source-type">
+      {{ typeName(file.mediaType) }} · {{ size }}
+    </p>
     <p class="text-xs">
       <span class="text-text-muted">SHA-256:</span>{{ ' '
       }}<span class="mono break-all" data-test="source-hash">{{
@@ -109,6 +114,13 @@ defineEmits<{
       }}</span>
     </p>
     <p v-if="who" class="text-sm text-text-muted break-words">{{ who }}</p>
+    <p
+      v-if="putBackBy"
+      class="text-sm text-text-muted break-words"
+      data-test="source-put-back-by"
+    >
+      {{ putBackBy }}
+    </p>
     <p
       v-if="missing"
       class="text-sm text-status-warn-fg break-words"

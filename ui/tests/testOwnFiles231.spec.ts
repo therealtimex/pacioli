@@ -20,7 +20,14 @@ import {
 } from '../src/lib/sources';
 import { requestState } from '../src/lib/ownDraft';
 import { session } from '../src/lib/session';
-import { allNodes, mountPage, settle, textOf, waitFor } from './sfc';
+import {
+  allNodes,
+  mountedNodes,
+  mountPage,
+  settle,
+  textOf,
+  waitFor,
+} from './sfc';
 import type { TestNode } from './sfc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1248,10 +1255,12 @@ test('part 3 (Product/UX S3-1 of part 2): the confirmation lists the files the r
     const rows = two.byTest('own-confirm-file').map((n) => textOf(n));
     t.ok(
       rows[0].includes('hoa-don.pdf') &&
-        rows[0].includes('application/pdf') &&
+        rows[0].includes('PDF ·') &&
+        !rows.join(' ').includes('application/') &&
         rows[0].includes(hex('a')) &&
-        rows[1].includes('bang-ke.xml'),
-      'each: its name, type and size, and its hash'
+        rows[1].includes('bang-ke.xml') &&
+        rows[1].includes('XML ·'),
+      'each: its name, type (sweep 12-19 item 28: PDF, XML, not the media type) and size, and its hash'
     );
     t.ok(
       two.before('own-confirm-files', 'own-confirm-reason'),
@@ -1374,6 +1383,400 @@ test('part 3: a posted record’s missing file: the owner or an approver puts it
       'said'
     );
     card.unmount();
+  } finally {
+    Object.assign(session, before);
+  }
+});
+
+/* ---- sweep 12-19 item 28: the #231 screens' focus, words and layout ---- */
+
+/** document.querySelector's focus calls, while `fn` runs. */
+async function focusCalls(fn: (focused: string[]) => Promise<void>) {
+  const d = (globalThis as Any).document;
+  const was = d.querySelector;
+  const focused: string[] = [];
+  d.querySelector = (sel: string) =>
+    sel.startsWith('[data-test=')
+      ? { focus: () => focused.push(sel) }
+      : was.call(d, sel);
+  try {
+    await fn(focused);
+  } finally {
+    d.querySelector = was;
+  }
+}
+
+test('sweep 12-19 item 28: short type names, put-back notes, file names compared trimmed', async (t) => {
+  const { typeName, putBackPerson, putBackOf } = await import(
+    '../src/lib/sources'
+  );
+  t.deepEqual(
+    [
+      'application/pdf',
+      'image/png',
+      'image/jpeg',
+      'image/webp',
+      'application/xml',
+      'text/csv',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/vnd.ms-excel',
+      'application/zip',
+    ].map(typeName),
+    [
+      'PDF',
+      'PNG',
+      'JPEG',
+      'WebP',
+      'XML',
+      'CSV',
+      'Excel',
+      'Excel',
+      'application/zip',
+    ],
+    'the types line’s names; any other type as it is'
+  );
+  const note =
+    'put_back_source by human:Hoa Pham (approver): Put back on the posted record from a copy with the same SHA-256';
+  t.deepEqual(
+    [
+      putBackPerson(note),
+      putBackPerson('attach_source by books-agent: the supplier’s invoice'),
+      putBackPerson(null),
+    ],
+    ['Hoa Pham (approver)', null, null],
+    'a put-back’s person, nothing else'
+  );
+  const f = row('hoa-don.pdf', hex('c'));
+  const back = (after: Any, at: string) => ({
+    auditRecord: `put-back:${at}`,
+    tool: 'put_back_source',
+    kind: 'SourcePutBack',
+    before: after,
+    after,
+    note,
+    at,
+  });
+  const history = [
+    back(f, '2026-07-01T01:00:00.000Z'),
+    back(f, '2026-07-02T01:00:00.000Z'),
+    back(row('other.pdf', hex('c')), '2026-07-03T01:00:00.000Z'),
+    back(row('hoa-don.pdf', hex('d')), '2026-07-04T01:00:00.000Z'),
+    {
+      auditRecord: 'AUD-9',
+      tool: 'attach_source',
+      kind: 'SourceAttached',
+      before: null,
+      after: f,
+      note,
+      at: '2026-07-05T01:00:00.000Z',
+    },
+  ];
+  t.equal(
+    putBackOf(f, history)?.at,
+    '2026-07-02T01:00:00.000Z',
+    'the latest put-back of this very file: same name and hash, that kind only'
+  );
+  t.deepEqual(
+    [
+      freeFileName(' scan.pdf ', new Set(['scan.pdf'])),
+      freeFileName('scan.pdf', new Set([' scan.pdf'])),
+      freeFileName(' new.pdf', new Set(['scan.pdf'])),
+    ],
+    ['scan (2).pdf', 'scan (2).pdf', 'new.pdf'],
+    'verifier v36 S4: names compared trimmed, as the server stores them'
+  );
+  const chips = addChips(addChips([], [file('scan.pdf', PDF, 1)]).chips, [
+    file(' scan.pdf ', PDF, 2),
+    file(' other.pdf', PDF, 3),
+  ]);
+  t.deepEqual(
+    chips.chips.map((c) => [c.fileName, c.renamedFrom ?? null]),
+    [
+      ['scan.pdf', null],
+      ['scan (2).pdf', ' scan.pdf '],
+      ['other.pdf', null],
+    ],
+    'a chip: the trimmed name; only a clash is said as renamed'
+  );
+});
+
+test('sweep 12-19 item 28 (verifier v38 S4-2, Product/UX p3 S4-1): the card says a put-back, and the short type, in each language', async (t) => {
+  const { when } = await import('../src/lib/format');
+  const before = { name: session.name, role: session.role, lang: session.lang };
+  session.name = 'Hoa Pham';
+  session.role = 'approver' as typeof session.role;
+  const at = '2026-07-02T01:00:00.000Z';
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const card = await mountPage(path.join(components, 'SourceFiles.vue'), {
+        props: {
+          schemaName: 'PurchaseInvoice',
+          name: 'PINV-1100',
+          posted: true,
+          boxed: true,
+        },
+        mocks: {
+          'lib/useApi': {
+            api: {
+              view: async () => ({
+                sources: [
+                  row('hoa-don.pdf', hex('c')),
+                  row('bang-ke.xlsx', hex('d'), {
+                    mediaType:
+                      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                  }),
+                ],
+                history: [
+                  {
+                    auditRecord: 'put-back:1',
+                    tool: 'put_back_source',
+                    kind: 'SourcePutBack',
+                    before: row('hoa-don.pdf', hex('c')),
+                    after: row('hoa-don.pdf', hex('c')),
+                    note: 'put_back_source by human:Hoa Pham: Put back on the posted record from a copy with the same SHA-256',
+                    at,
+                  },
+                ],
+              }),
+            },
+            token: () => 'tk',
+            handleError: String,
+          },
+        },
+      });
+      await waitFor(() => card.byTest('source-hash').length === 2);
+      t.deepEqual(
+        card.byTest('source-put-back-by').map((n) => textOf(n).trim()),
+        [
+          translate(lang, 'ownFiles.putBackAtBy', {
+            who: 'Hoa Pham',
+            at: when(at),
+          }),
+        ],
+        `${lang}: one line, on the file put back, with who and when`
+      );
+      const types = card.byTest('source-type').map((n) => textOf(n).trim());
+      t.ok(
+        types[0].startsWith('PDF ·') &&
+          types[1].startsWith('Excel ·') &&
+          !types.join(' ').includes('application/'),
+        `${lang}: PDF and Excel, not the media type`
+      );
+      t.notOk(card.text('sources').includes('human:'), `${lang}: no prefix`);
+      card.unmount();
+    }
+  } finally {
+    Object.assign(session, before);
+  }
+});
+
+test('sweep 12-19 item 28 (Product/UX p2 S4-2): focus goes to the asked line, the waiting line, and the status line while files go', async (t) => {
+  const before = { name: session.name, role: session.role };
+  session.name = 'Lan Nguyen';
+  session.role = 'owner' as typeof session.role;
+  try {
+    // The draft's page: History says the name, not "human:".
+    let view: Any = draftView('human:Lan Nguyen');
+    const page = await mountPage(path.join(pages, 'DocumentPage.vue'), {
+      route: '/doc/JournalEntry/JV-1001',
+      props: { schemaName: 'JournalEntry', name: 'JV-1001' },
+      mocks: {
+        'lib/useApi': {
+          api: {
+            view: async (_tk: string, route: string) =>
+              route.startsWith('document/')
+                ? view
+                : route.startsWith('sources/')
+                ? { sources: [], history: [] }
+                : { records: [] },
+            approvalSettings: async () => ({
+              settings: { requireSecondApprover: false },
+            }),
+            requestApproval: async (_tk: string, body: Any) => {
+              view = draftView('human:Lan Nguyen', [approvalRow({})]);
+              return {
+                approval: {
+                  id: 'APR-0001',
+                  status: 'pending',
+                  schemaName: 'JournalEntry',
+                  name: body.name,
+                  contentHash: 'c'.repeat(64),
+                },
+              };
+            },
+          },
+          token: () => 'tk',
+          handleError: String,
+        },
+      },
+    });
+    await waitFor(() => page.byTest('own-ask').length > 0);
+    const history = page.text('doc-history');
+    t.ok(
+      history.includes(tr('history.by', { by: 'Lan Nguyen' })) &&
+        !history.includes('human:'),
+      'History: "by Lan Nguyen", no prefix'
+    );
+    await focusCalls(async (focused) => {
+      await page.click('own-ask');
+      await waitFor(() => page.byTest('own-waiting').length > 0);
+      await settle(6);
+      t.equal(
+        focused.at(-1),
+        '[data-test=own-waiting]',
+        'asked from the draft’s page: the waiting line, once the draft is read again'
+      );
+    });
+    t.equal(page.one('own-waiting')!.props.tabindex, '-1', 'it can take focus');
+    page.unmount();
+
+    // The form's actions: the asked line.
+    const actions = await mountPage(
+      path.join(components, 'OwnDraftActions.vue'),
+      {
+        props: { schemaName: 'JournalEntry', name: 'JV-1002', summary: 'x' },
+        mocks: {
+          'lib/useApi': {
+            api: {
+              approvalSettings: async () => ({
+                settings: { requireSecondApprover: false },
+              }),
+              requestApproval: async () => ({
+                approval: {
+                  id: 'APR-0003',
+                  status: 'pending',
+                  schemaName: 'JournalEntry',
+                  name: 'JV-1002',
+                  contentHash: 'c'.repeat(64),
+                },
+              }),
+            },
+            token: () => 'tk',
+            handleError: String,
+          },
+        },
+      }
+    );
+    await waitFor(() => actions.byTest('own-ask').length > 0);
+    await focusCalls(async (focused) => {
+      await actions.click('own-ask');
+      await waitFor(() => actions.byTest('own-asked').length > 0);
+      await settle(4);
+      t.equal(
+        focused.at(-1),
+        '[data-test=own-asked]',
+        'the form: the asked line'
+      );
+    });
+    t.equal(
+      actions.one('own-asked')!.props.tabindex,
+      '-1',
+      'it can take focus'
+    );
+    actions.unmount();
+
+    // Files after Save: the status line while they go, before any result.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((r) => (release = r));
+    await focusCalls(async (focused) => {
+      const part = await mountPage(
+        path.join(components, 'SavedDraftFiles.vue'),
+        {
+          props: {
+            schemaName: 'JournalEntry',
+            name: 'JV-1003',
+            files: [
+              {
+                file: file('a.pdf', PDF),
+                fileName: 'a.pdf',
+                mediaType: 'application/pdf',
+              },
+            ],
+            requested: false,
+            posted: false,
+            prefix: 'je',
+          },
+          mocks: {
+            'lib/useApi': {
+              api: {
+                view: async () => ({ sources: [], history: [] }),
+                attachOwnSource: async () => {
+                  await held;
+                  return { draftedBy: 'Lan Nguyen', result: { changed: true } };
+                },
+              },
+              token: () => 'tk',
+              handleError: String,
+            },
+          },
+        }
+      );
+      await waitFor(() => focused.length > 0);
+      t.deepEqual(
+        [focused, part.text('je-files-status')],
+        [
+          ['[data-test=je-files-status]'],
+          tr('ownFiles.sending', { n: 1, count: 1, file: 'a.pdf' }),
+        ],
+        'while the file goes: the status line has focus'
+      );
+      release();
+      await waitFor(() => focused.length > 1);
+      t.equal(
+        focused.at(-1),
+        '[data-test=je-files-status]',
+        'and when it has gone, as before'
+      );
+      part.unmount();
+    });
+  } finally {
+    Object.assign(session, before);
+  }
+});
+
+test('sweep 12-19 item 28 (Product/UX p3 S4-2): the confirmation keeps the draft number whole', async (t) => {
+  const before = { name: session.name, role: session.role };
+  session.name = 'Lan Nguyen';
+  session.role = 'owner' as typeof session.role;
+  try {
+    const actions = await mountPage(
+      path.join(components, 'OwnDraftActions.vue'),
+      {
+        props: { schemaName: 'JournalEntry', name: 'JV-0318', summary: 'x' },
+        mocks: {
+          'lib/useApi': {
+            api: {
+              approvalSettings: async () => ({
+                settings: { requireSecondApprover: false },
+              }),
+              requestApproval: async () => ({
+                approval: {
+                  id: 'APR-0004',
+                  status: 'pending',
+                  schemaName: 'JournalEntry',
+                  name: 'JV-0318',
+                  contentHash: 'c'.repeat(64),
+                  snapshot: { schemaName: 'JournalEntry', name: 'JV-0318' },
+                },
+              }),
+            },
+            token: () => 'tk',
+            handleError: String,
+          },
+        },
+      }
+    );
+    await waitFor(() => actions.byTest('own-approve-post').length > 0);
+    await actions.click('own-approve-post');
+    await waitFor(() => actions.byTest('own-confirm-files').length > 0);
+    const whole = mountedNodes()
+      .flatMap((n) => allNodes(n))
+      .filter(
+        (n) => n.props.class === 'whitespace-nowrap' && textOf(n) === 'JV-0318'
+      );
+    t.ok(whole.length >= 1, 'JV-0318 in one unbroken piece in the title');
+    actions.unmount();
   } finally {
     Object.assign(session, before);
   }

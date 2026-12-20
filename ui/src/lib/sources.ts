@@ -122,6 +122,33 @@ export function attachedPerson(note: string | null | undefined): string | null {
   return m?.[1].trim() || null;
 }
 
+/**
+ * Sweep 12-19 item 28 (verifier v38 S4-2): who put a file back on a posted
+ * record, from the SourcePutBack note "put_back_source by human:<name>: …".
+ * Null for any other note.
+ */
+export function putBackPerson(note: string | null | undefined): string | null {
+  const m = /^\S+ by human:(.+?): /s.exec(note ?? '');
+  return m?.[1].trim() || null;
+}
+
+/** The latest put-back of this very file (same name and hash), if any. */
+export function putBackOf(
+  file: SourceFile,
+  history: SourceHistory[]
+): SourceHistory | null {
+  for (let i = history.length - 1; i >= 0; i--) {
+    const h = history[i];
+    if (
+      h.kind === 'SourcePutBack' &&
+      h.after?.fileName === file.fileName &&
+      h.after?.sha256 === file.sha256
+    )
+      return h;
+  }
+  return null;
+}
+
 /** The record that attached this very file (same name and hash), latest first. */
 export function attachedBy(
   file: SourceFile,
@@ -259,6 +286,26 @@ export const ATTACH_TYPES: Record<string, string> = {
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   xls: 'application/vnd.ms-excel',
 };
+/**
+ * Sweep 12-19 item 28 (Product/UX 231 p3 S4-1): a file's type as the types
+ * line under Attach names it (PDF, PNG, JPEG, WebP, XML, CSV, Excel), not
+ * the raw media type; one not in the list is shown as it is.
+ */
+const TYPE_NAMES: Record<string, string> = {
+  'application/pdf': 'PDF',
+  'image/png': 'PNG',
+  'image/jpeg': 'JPEG',
+  'image/webp': 'WebP',
+  'application/xml': 'XML',
+  'text/xml': 'XML',
+  'text/csv': 'CSV',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'Excel',
+  'application/vnd.ms-excel': 'Excel',
+};
+export function typeName(mediaType: string): string {
+  return TYPE_NAMES[mediaType.trim().toLowerCase()] ?? mediaType;
+}
+
 /** Product/UX S3-2: the dialog offers only these (a phone: its photos and camera). */
 export const ATTACH_ACCEPT = [
   ...Object.keys(ATTACH_TYPES).map((e) => `.${e}`),
@@ -280,7 +327,8 @@ export function pickCheck(f: {
   name: string;
   size: number;
 }): { mediaType: string } | { refused: PickRefusal } {
-  const ext = /\.([a-z0-9]+)$/i.exec(f.name)?.[1]?.toLowerCase() ?? '';
+  // Sweep 12-19 item 28: the name as the server stores it, trimmed.
+  const ext = /\.([a-z0-9]+)$/i.exec(f.name.trim())?.[1]?.toLowerCase() ?? '';
   const mediaType = ATTACH_TYPES[ext];
   if (!mediaType) return { refused: 'type' };
   if (f.size === 0) return { refused: 'empty' };
@@ -288,15 +336,21 @@ export function pickCheck(f: {
   return { mediaType };
 }
 
-/** "scan.pdf" → "scan (2).pdf": the first name not taken (the server's rule). */
-export function freeFileName(fileName: string, taken: Set<string>): string {
-  if (!taken.has(fileName)) return fileName;
+/**
+ * "scan.pdf" → "scan (2).pdf": the first name not taken (the server's rule).
+ * Sweep 12-19 item 28 (verifier v36 S4): names compared trimmed, as
+ * attach_source stores them, so " scan.pdf" beside "scan.pdf" is taken.
+ */
+export function freeFileName(name: string, taken: Set<string>): string {
+  const fileName = name.trim();
+  const names = new Set([...taken].map((n) => n.trim()));
+  if (!names.has(fileName)) return fileName;
   const dot = fileName.lastIndexOf('.');
   const stem = dot > 0 ? fileName.slice(0, dot) : fileName;
   const ext = dot > 0 ? fileName.slice(dot) : '';
   for (let n = 2; ; n++) {
     const c = `${stem} (${n})${ext}`;
-    if (!taken.has(c)) return c;
+    if (!names.has(c)) return c;
   }
 }
 
@@ -348,7 +402,8 @@ export function addChips<
       file: f,
       fileName,
       mediaType: check.mediaType,
-      ...(fileName !== f.name ? { renamedFrom: f.name } : {}),
+      // Only a name changed for a clash is said, not one only trimmed.
+      ...(fileName !== f.name.trim() ? { renamedFrom: f.name } : {}),
     });
   }
   return { chips: out, refused, again };

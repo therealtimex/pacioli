@@ -45,6 +45,23 @@ export default defineEntry({
         }),
     },
     {
+      id: 'drafted-person',
+      kind: 'other',
+      label:
+        'Drafted and asked by a person on the screens: the name, no prefix',
+      render: () =>
+        history({
+          history: [
+            {
+              at: '2026-06-30T01:00:00.000Z',
+              event: 'drafted',
+              by: 'human:Lan Nguyen',
+              ref: null,
+            },
+          ],
+        }),
+    },
+    {
       id: 'long',
       kind: 'long',
       label: 'Long text',

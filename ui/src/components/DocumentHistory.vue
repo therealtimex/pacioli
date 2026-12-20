@@ -35,8 +35,15 @@ const props = defineProps<{
    */
   nameOf?: (who: string) => string;
 }>();
-const byText = (who: string) =>
-  props.nameOf ? props.nameOf(who) : who.replace(/^till:/, '');
+/**
+ * Sweep 12-19 item 28 (Product/UX 231 p2 S3-2): a person who drafted or
+ * asked from the screens is recorded `human:<name>`; the row says the name
+ * only, as related.ts drafterOf reads it. The event's own words are kept.
+ */
+const byText = (who: string) => {
+  const plain = who.replace(/^human:/, '').trim();
+  return props.nameOf ? props.nameOf(plain) : plain.replace(/^till:/, '');
+};
 
 const eventWords = (r: HistoryRow) => {
   const k = historyEventKey(r.event, r.again === true);

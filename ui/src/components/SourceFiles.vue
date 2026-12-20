@@ -41,6 +41,8 @@ import {
   attachNote,
   attachedPerson,
   attachedBy,
+  putBackOf,
+  putBackPerson,
   ATTACH_ACCEPT,
   fileChanged,
   ownFileRefusal,
@@ -423,6 +425,15 @@ const size = (bytes: number) => {
 };
 const errorOf = (f: SourceFile) =>
   fileError.value && fileError.value.sha === f.sha256 ? fileError.value : null;
+/** Sweep 12-19 item 28 (verifier v38 S4-2): a put-back, said on its card. */
+const putBackBy = (f: SourceFile) => {
+  const h = putBackOf(f, history.value);
+  const person = h ? putBackPerson(h.note) : null;
+  if (!h || !person) return '';
+  return h.at
+    ? t('ownFiles.putBackAtBy', { who: person, at: when(h.at) })
+    : t('ownFiles.putBackBy', { who: person });
+};
 const who = (f: SourceFile) => {
   const h = attachedBy(f, history.value);
   if (!h) return '';
@@ -497,6 +508,7 @@ const who = (f: SourceFile) => {
           :file="f"
           :size="size(f.bytes)"
           :who="who(f)"
+          :put-back-by="putBackBy(f)"
           :busy="busy === f.sha256"
           :error="errorOf(f)"
           :own="editable"

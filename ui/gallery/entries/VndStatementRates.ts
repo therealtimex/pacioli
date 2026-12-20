@@ -188,6 +188,11 @@ const CHAIN_STOPS: StatementRatesView = {
       : n
   ),
   chainStops: { fromDate: '2025-01-01', toDate: '2025-12-31' },
+  // Sweep 12-19 item 30: the page offers 2025, so the line opens it.
+  years: [
+    ...NOTHING_SAVED.years,
+    { fromDate: '2025-01-01', toDate: '2025-12-31' },
+  ],
 };
 
 const section =
@@ -299,8 +304,15 @@ export default defineEntry({
     {
       id: 'chain-stops',
       kind: 'other',
-      label: 'Not worked out: last year’s rates aren’t complete',
+      label:
+        'Not worked out: last year’s rates aren’t complete, with a link that opens that year',
       render: section(CHAIN_STOPS, {}, SIGNED_IN.vnOwner, 'en'),
+    },
+    {
+      id: 'chain-stops-vi',
+      kind: 'other',
+      label: 'Not worked out, with the link to that year (Vietnamese)',
+      render: section(CHAIN_STOPS, {}, SIGNED_IN.vnOwner, 'vi'),
     },
     {
       id: 'viewer',

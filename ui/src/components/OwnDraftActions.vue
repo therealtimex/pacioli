@@ -21,7 +21,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { ApiError, isTokenRefusal } from '../lib/api';
 import { refusalText, requestReason } from '../lib/ownDraft';
-import { signedSources, sizeParts } from '../lib/sources';
+import { signedSources, sizeParts, typeName } from '../lib/sources';
 import { num } from '../lib/format';
 import { session, t } from '../lib/session';
 import {
@@ -36,6 +36,7 @@ import Dialog from './ui/Dialog.vue';
 import Label from './ui/Label.vue';
 import Textarea from './ui/Textarea.vue';
 import DocumentContent from './DocumentContent.vue';
+import WholeText from './WholeText.vue';
 
 const props = defineProps<{
   schemaName: 'JournalEntry' | 'SalesInvoice' | 'PurchaseInvoice';
@@ -123,6 +124,7 @@ async function askOnly() {
   try {
     asked.value = await request();
     emit('asked', asked.value);
+    await focusAsked();
   } catch (err) {
     error.value = explain(err, 'own.requestFailed');
   } finally {
@@ -174,7 +176,19 @@ function cancel() {
   if (approval.value) {
     asked.value = approval.value;
     emit('asked', approval.value);
+    void focusAsked();
   }
+}
+
+/**
+ * Sweep 12-19 item 28 (Product/UX 231 p2 S4-2): the buttons go once a
+ * request exists, so focus goes to the line that says it was asked, not to
+ * the page's start. A page that reads the draft again moves it on itself.
+ */
+async function focusAsked() {
+  await nextTick();
+  if (typeof document === 'undefined') return;
+  document.querySelector<HTMLElement>('[data-test=own-asked]')?.focus();
 }
 </script>
 
@@ -196,7 +210,7 @@ function cancel() {
       <Alert v-if="secondRequired" tone="info" data-test="own-second-on">
         {{ t('own.secondOn') }}
       </Alert>
-      <Alert v-if="asked" tone="info" data-test="own-asked">
+      <Alert v-if="asked" tone="info" tabindex="-1" data-test="own-asked">
         {{ t('own.asked', { id: asked.id }) }}
         <router-link
           :to="{ name: 'detail', params: { id: asked.id } }"
@@ -239,7 +253,8 @@ function cancel() {
       data-test="own-confirm"
     >
       <template #title>
-        {{ t('draft.confirm.title', { name }) }}
+        <!-- Product/UX 231 p3 S4-2: the draft's number stays whole at 390. -->
+        <WholeText :text="t('draft.confirm.title', { name })" />
       </template>
       <template #description>
         <p class="font-semibold" data-test="own-confirm-own">
@@ -252,7 +267,9 @@ function cancel() {
           }}<span class="id">{{ approval.id }}</span>
         </p>
         <p class="text-sm flex gap-2 min-w-0">
-          <span class="text-text-muted flex-shrink-0">{{ t('single.hash') }}:</span>
+          <span class="text-text-muted flex-shrink-0"
+            >{{ t('single.hash') }}:</span
+          >
           <span class="mono min-w-0 break-all" data-test="own-confirm-hash">{{
             approval.contentHash
           }}</span>
@@ -275,7 +292,7 @@ function cancel() {
               <span class="font-semibold break-all">{{ f.fileName }}</span
               >{{ ' '
               }}<span class="text-text-muted"
-                >{{ f.mediaType }} · {{ size(f.bytes) }}</span
+                >{{ typeName(f.mediaType) }} · {{ size(f.bytes) }}</span
               >
               <span class="block mono text-xs text-text-muted break-all">{{
                 f.sha256
