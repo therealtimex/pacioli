@@ -1884,8 +1884,12 @@ test('design (lead r114, r117): no file in docs/, ui/ or plugin/ names the outsi
  * actions. The pages below still write their own `<h1>`; each moves onto
  * PageHeader with its area's migration. The list only shrinks: a new page
  * uses PageHeader, and a page that moves leaves this list in that change.
+ * Task ga9 (issue 169): GST F5, the last, moved; the list is empty and
+ * stays so. The scan still runs over every page and component, and is
+ * itself pinned below (it finds an h1 written in a page, in any form), so
+ * an empty list never passes by scanning nothing.
  */
-const OWN_H1 = ['GstF5Return.vue'];
+const OWN_H1: string[] = [];
 
 test('design G3 S0: a page’s title is PageHeader’s h1; the pages that still write their own are listed, and the list only shrinks', (t) => {
   const H1 = /<h1[\s>]/;
@@ -1910,6 +1914,25 @@ test('design G3 S0: a page’s title is PageHeader’s h1; the pages that still 
     'the list names only pages that still write their own <h1> (drop a page once it uses PageHeader)'
   );
   t.equal(new Set(OWN_H1).size, OWN_H1.length, 'each page is listed once');
+  // Task ga9 (lead's control 6): the scan is not vacuous.
+  t.ok(vue(src).length > 150, `it reads every .vue (${vue(src).length})`);
+  t.ok(
+    vue(src).includes('pages/GstF5Return.vue') &&
+      vue(src).includes('pages/Landlord.vue'),
+    'the pages moved last among them'
+  );
+  t.deepEqual(
+    [
+      '<h1 class="text-2xl font-semibold">GST F5</h1>',
+      '<h1>Title</h1>',
+      '<h1\n  class="x"\n>',
+      '<PageHeader :title="t(\'x\')" />',
+      '<h2 class="text-lg">x</h2>',
+      '<header-h1-free />',
+    ].map((x) => H1.test(x)),
+    [true, true, true, false, false, false],
+    'an h1 written in a page is caught, in any form; PageHeader and h2 are not'
+  );
   t.ok(
     H1.test(
       fs.readFileSync(path.join(components, 'ui/PageHeader.vue'), 'utf8')

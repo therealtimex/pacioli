@@ -20,6 +20,19 @@
  *
  * Issue 120, InvoiceNow slice 1 (its screen): the view's `invoiceNow`, the
  * readiness for the same period, goes to the sheet with the return.
+ *
+ * Task ga9 (issue 169; Product/UX ga9 answer 1 §1–§3): on the Report
+ * template. PageHeader: the title with the period's dates as its second
+ * line (each date whole, a break only between them), Back to Reports, and
+ * Print then Download CSV as its actions, only when a registered return is
+ * there to give. The year, period and other dates stay one controls row
+ * under it, then the preview, an attention Notice. The read in StateBlock:
+ * loading, failed in words with Try again, ready with the sheet; the
+ * return's two refusals (before 2024, not Singapore) its empty state, in
+ * their own words, without Try again (the controls above are the way out
+ * of the first). The sheet shows only the period the dates say: an answer
+ * for another period is never drawn under them. TaxFilingCard stays out of
+ * StateBlock: the saved GST period doesn't hang on the return's read.
  */
 import {
   computed,
@@ -33,9 +46,11 @@ import {
 } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
-import { dateRange, today } from '../lib/format';
+import { dateRange, dateRangeDays, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
+import { reportsBack } from '../lib/reportPage';
+import { errorWords } from '../lib/pageState';
 import { steady } from '../lib/period';
 import { usePageTitle } from '../lib/usePageTitle';
 import { pack } from '../locales';
@@ -69,10 +84,12 @@ import {
   type GstF5Period,
   type GstF5Return,
 } from '../lib/gstF5';
-import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Label from '../components/ui/Label.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import CsvButton from '../components/CsvButton.vue';
 import PeriodPicker from '../components/PeriodPicker.vue';
 import GstF5Sheet from '../components/GstF5Sheet.vue';
@@ -116,7 +133,10 @@ const period = steady<GstF5Period>(
     savedPeriod.value ??
     lastEndedQuarter(today(), monthDay.value)
 );
-const shownDates = computed(() => dateRange(period.value.from, period.value.to));
+/** The title's second line: the period's one or two days, each kept whole. */
+const shownDays = computed(() =>
+  dateRangeDays(period.value.from, period.value.to)
+);
 usePageTitle(() =>
   t('gstF5.tabTitle', { from: period.value.from, to: period.value.to })
 );
@@ -178,10 +198,12 @@ function setYear(from: string) {
   else go(fiscalQuarters(target)[Math.max(q, 0)]);
 }
 
-type Answer =
+type Answer = { key: string } & (
   | { ret: GstF5Return; invoiceNow: GstF5InvoiceNow | null }
-  | { refused: string };
+  | { refused: string }
+);
 const view = useLoad<Answer>(async () => {
+  const key = periodKey(period.value);
   try {
     const out = await api.view<{
       gstF5Return: GstF5Return;
@@ -190,27 +212,41 @@ const view = useLoad<Answer>(async () => {
       fromDate: period.value.from,
       toDate: period.value.to,
     });
-    return { ret: out.gstF5Return, invoiceNow: out.invoiceNow ?? null };
+    return {
+      key,
+      ret: out.gstF5Return,
+      invoiceNow: out.invoiceNow ?? null,
+    };
   } catch (err) {
     // The return's own refusals are said in words, not as an error.
     const refused = gstF5RefusalKey(err);
-    if (refused) return { refused };
+    if (refused) return { key, refused };
     throw err;
   }
 });
+/** The answer, when it is for the period the title's dates say. */
+const answer = computed(() => {
+  const a = view.data.value;
+  return a && a.key === periodKey(period.value) ? a : null;
+});
 const ret = computed(() =>
-  view.data.value && 'ret' in view.data.value ? view.data.value.ret : null
+  answer.value && 'ret' in answer.value ? answer.value.ret : null
 );
 const invoiceNow = computed(() =>
-  view.data.value && 'ret' in view.data.value
-    ? view.data.value.invoiceNow
-    : null
+  answer.value && 'ret' in answer.value ? answer.value.invoiceNow : null
 );
 const refused = computed(() =>
-  view.data.value && 'refused' in view.data.value
-    ? view.data.value.refused
-    : null
+  answer.value && 'refused' in answer.value ? answer.value.refused : null
 );
+/**
+ * StateBlock's state: a refusal is empty (no Try again); a failed read is
+ * an error; an answer for another period isn't ready.
+ */
+const pageState = computed<'loading' | 'empty' | 'error' | 'ready'>(() => {
+  if (refused.value) return 'empty';
+  if (ret.value) return 'ready';
+  return view.error.value ? 'error' : 'loading';
+});
 /** Print and CSV: a return to give, which a company without a GST number has not. */
 const printable = computed(() => !!ret.value && ret.value.registered);
 
@@ -316,19 +352,35 @@ watch(period, () => void view.load());
 </script>
 
 <template>
-  <main
-    class="gst-f5-return mx-auto max-w-5xl p-3 sm:p-6 space-y-4"
-    data-test="gst-f5-return"
-  >
-    <h1 class="text-2xl font-semibold">
-      <span class="block">{{ t('gstF5.title') }}</span>
-      <span class="block text-base font-normal" data-test="gst-f5-dates">{{
-        shownDates
-      }}</span>
-    </h1>
-    <Alert tone="warn" data-test="gst-f5-preview">{{
-      t('gstF5.preview')
-    }}</Alert>
+  <main class="gst-f5-return p-3 sm:p-6 space-y-4" data-test="gst-f5-return">
+    <PageHeader :back="reportsBack()">
+      <template #title>
+        <span class="block">{{ t('gstF5.title') }}</span>
+        <!-- Product/UX ga9 answer 1 §2: each date whole; on a narrow phone
+             the line breaks between them, never inside one. -->
+        <span class="block text-base font-normal" data-test="gst-f5-dates"
+          ><template v-for="(d, i) in shownDays" :key="i"
+            ><template v-if="i">{{ ' ' }}</template
+            ><span class="whitespace-nowrap"
+              ><template v-if="i">–{{ ' ' }}</template
+              >{{ d }}</span
+            ></template
+          ></span
+        >
+      </template>
+      <!-- Product/UX ga9 answer 1 §1: Print, then Download CSV, only when
+           a registered return is there to give. -->
+      <template v-if="printable && ret" #actions>
+        <Button
+          variant="outline"
+          size="sm"
+          data-test="gst-f5-print"
+          @click="print"
+          >{{ t('gstF5.print') }}</Button
+        >
+        <CsvButton :fetch-csv="csv" :file-name="gstF5FileName(ret)" />
+      </template>
+    </PageHeader>
 
     <div class="flex flex-wrap items-end gap-4" data-test="gst-f5-controls">
       <div v-if="choice !== OTHER" class="space-y-1">
@@ -388,27 +440,29 @@ watch(period, () => void view.load());
         :to="period.to"
         id-base="gst-f5"
       />
-      <span v-if="printable && ret" class="inline-flex flex-wrap gap-2">
-        <CsvButton :fetch-csv="csv" :file-name="gstF5FileName(ret)" />
-        <Button
-          variant="outline"
-          size="sm"
-          data-test="gst-f5-print"
-          @click="print"
-          >{{ t('gstF5.print') }}</Button
-        >
-      </span>
     </div>
+    <Notice level="attention" data-test="gst-f5-preview">{{
+      t('gstF5.preview')
+    }}</Notice>
 
-    <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
-    <Alert v-if="refused" tone="info" data-test="gst-f5-refused">{{
-      t(refused)
-    }}</Alert>
-
-    <GstF5Sheet v-if="ret" :ret="ret" :invoice-now="invoiceNow" />
+    <StateBlock
+      :state="pageState"
+      :rows="6"
+      :error="errorWords(view.error.value)"
+      data-test="gst-f5-state"
+      @retry="view.load"
+    >
+      <template #empty
+        ><span v-if="refused" data-test="gst-f5-refused">{{
+          t(refused)
+        }}</span></template
+      >
+      <GstF5Sheet v-if="ret" :ret="ret" :invoice-now="invoiceNow" />
+    </StateBlock>
 
     <!-- issue 235 round 4: the GST accounting period, under the return
-         (Product/UX r4 A). -->
+         (Product/UX r4 A); task ga9: outside StateBlock, so a failed or
+         refused read of the return never hides it. -->
     <TaxFilingCard
       v-if="filing.data.value?.choice === 'gstPeriod'"
       :value="filing.data.value"

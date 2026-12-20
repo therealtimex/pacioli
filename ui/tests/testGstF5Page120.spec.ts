@@ -61,7 +61,7 @@ import {
   GST_F5_SG9B,
   GST_F5_UNREGISTERED,
 } from '../gallery/sample/gstF5';
-import { amt } from '../src/lib/format';
+import { amt, dateRange, day } from '../src/lib/format';
 import { formatAmount } from '../src/lib/money';
 import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
@@ -1283,7 +1283,9 @@ test('issue 120 SG7 6: the page: the default period, the picker by dates, the ad
     ),
   });
   t.ok(
-    flat(failing.root).includes('INTERNAL: synthetic failure') &&
+    // Task ga9: StateBlock's error, in words, without the server's code.
+    flat(failing.root).includes('synthetic failure') &&
+      !flat(failing.root).includes('INTERNAL') &&
       !failing.one('gst-f5-refused'),
     'another error shows as one'
   );
@@ -2632,6 +2634,218 @@ test('issue 120 sweep-3a2 (the verifier’s S3-3): an own TXCA of another shape:
     ],
     'the words as given'
   );
+  t.end();
+});
+
+/*
+ * Task ga9 (issue 169; Product/UX ga9 answer 1 §1–§3; lead's controls 5
+ * and 6): GST F5 on the Report template.
+ */
+const Q = '/gst-f5-return?from=2026-08-01&to=2026-10-31';
+const stateOf = (root: TestNode) =>
+  allNodes(root)
+    .filter((n) => n.props.class === 'ui-state')
+    .map((n) => String(n.props['data-state']));
+const nowrap = (n: TestNode | null | undefined) =>
+  n
+    ? allNodes(n)
+        .filter((x) => /\bwhitespace-nowrap\b/.test(String(x.props.class)))
+        .map(flat)
+    : [];
+const drainGa9 = async () => {
+  for (let i = 0; i < 8; i++) await settle(2);
+};
+
+test('task ga9 GST F5: PageHeader (the title, its dates the second line, Back), the controls, the preview, StateBlock, the filing card after it', async (t) => {
+  asOwner('en');
+  reads = [];
+  const page = await mountPage(PAGE, { route: Q, mocks: mocks(answerWith()) });
+  try {
+    await drainGa9();
+    const h1s = allNodes(page.root).filter((n) => n.tag === 'h1');
+    t.equal(h1s.length, 1, 'one h1');
+    t.ok(
+      allNodes(page.root).some(
+        (n) =>
+          n.props.class === 'ui-page-header' && allNodes(n).includes(h1s[0])
+      ),
+      'PageHeader’s'
+    );
+    t.equal(
+      parts(h1s[0]),
+      `${en()['gstF5.title']} ${dateRange('2026-08-01', '2026-10-31')}`,
+      'the title, then the period’s dates'
+    );
+    t.ok(
+      allNodes(h1s[0]).includes(page.one('gst-f5-dates')!),
+      'the dates in the h1: heard on arrival'
+    );
+    t.deepEqual(
+      nowrap(page.one('gst-f5-dates')),
+      [day('2026-08-01'), `– ${day('2026-10-31')}`],
+      'each date whole: a break only between them'
+    );
+    t.equal(page.one('page-back')?.props.href, '/reports', 'Back to Reports');
+    t.ok(page.before('page-back', 'gst-f5-controls'), 'the header first');
+    t.ok(
+      page.before('gst-f5-controls', 'gst-f5-preview') &&
+        page.before('gst-f5-preview', 'gst-f5-state'),
+      'the controls, the preview, then StateBlock'
+    );
+    t.equal(
+      page.one('gst-f5-preview')?.props['data-level'],
+      'attention',
+      'the preview an attention Notice'
+    );
+    t.deepEqual(stateOf(page.root), ['ready'], 'ready');
+    t.ok(
+      allNodes(page.one('gst-f5-state')!).includes(page.one('gst-f5-sheet')!),
+      'the sheet in StateBlock'
+    );
+    t.ok(page.one('tax-filing'), 'the filing card');
+    t.notOk(
+      allNodes(page.one('gst-f5-state')!).includes(page.one('tax-filing')!),
+      'outside StateBlock, after it'
+    );
+    t.ok(page.before('gst-f5-state', 'tax-filing'), 'under the return');
+    t.notOk(
+      /\bmax-w-5xl\b/.test(String(page.one('gst-f5-return')?.props.class)),
+      'its width the shell’s (full)'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('task ga9 GST F5 (§1): Print, then Download CSV, in the header’s actions, only for a registered return', async (t) => {
+  asOwner('en');
+  const page = await mountPage(PAGE, { route: Q, mocks: mocks(answerWith()) });
+  try {
+    await drainGa9();
+    const actions = allNodes(page.root).find(
+      (n) => n.props.class === 'ui-page-header-actions'
+    );
+    const inActions = (id: string) =>
+      !!actions && allNodes(actions).some((n) => n.props['data-test'] === id);
+    t.ok(inActions('gst-f5-print') && inActions('csv'), 'both in the actions');
+    t.ok(page.before('gst-f5-print', 'csv'), 'Print first, then the CSV');
+    t.notOk(
+      allNodes(page.one('gst-f5-controls')!).some((n) =>
+        ['gst-f5-print', 'csv'].includes(String(n.props['data-test']))
+      ),
+      'not in the controls row'
+    );
+  } finally {
+    page.unmount();
+  }
+  for (const [what, answer] of [
+    ['not registered', answerWith(GST_F5_UNREGISTERED)],
+    ['before 2024', () => refusal()],
+    ['a failed read', () => new ApiError(500, 'INTERNAL', 'synthetic', null)],
+  ] as [string, (q: Record<string, unknown>) => unknown][]) {
+    const p = await mountPage(PAGE, { route: Q, mocks: mocks(answer) });
+    try {
+      await drainGa9();
+      t.notOk(
+        p.one('gst-f5-print') || p.one('csv'),
+        `${what}: no Print or CSV`
+      );
+      t.notOk(
+        allNodes(p.root).some(
+          (n) => n.props.class === 'ui-page-header-actions'
+        ),
+        `${what}: no empty actions`
+      );
+    } finally {
+      p.unmount();
+    }
+  }
+  t.end();
+});
+
+test('task ga9 GST F5 (§3): the refusals are StateBlock’s empty state without Try again; a failed read its error with Try again', async (t) => {
+  asOwner('en');
+  for (const [key, err] of [
+    ['gstF5.refused.before2024', refusal()],
+    [
+      'gstF5.refused.notSingapore',
+      new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'x', {
+        reason: 'GST_F5_NOT_SINGAPORE',
+      }),
+    ],
+  ] as [string, ApiError][]) {
+    const p = await mountPage(PAGE, { route: Q, mocks: mocks(() => err) });
+    try {
+      await drainGa9();
+      t.deepEqual(stateOf(p.root), ['empty'], `${key}: empty`);
+      t.equal(p.text('gst-f5-refused'), en()[key], `${key}: its sentence`);
+      t.notOk(p.one('state-retry'), `${key}: no Try again`);
+      t.ok(p.one('gst-f5-controls'), `${key}: the controls stay above`);
+      t.ok(p.one('tax-filing'), `${key}: the filing card stays`);
+    } finally {
+      p.unmount();
+    }
+  }
+  let fail = true;
+  reads = [];
+  const p = await mountPage(PAGE, {
+    route: Q,
+    mocks: mocks((q) =>
+      fail
+        ? new ApiError(500, 'INTERNAL', 'synthetic failure', null)
+        : answerWith()(q)
+    ),
+  });
+  try {
+    await drainGa9();
+    t.deepEqual(stateOf(p.root), ['error'], 'a failed read: the error');
+    t.ok(p.one('tax-filing'), 'the filing card stays: not the return’s');
+    fail = false;
+    await p.click('state-retry');
+    await drainGa9();
+    t.equal(reads.length, 2, 'Try again reads again');
+    t.deepEqual(stateOf(p.root), ['ready'], 'and the return is there');
+  } finally {
+    p.unmount();
+  }
+  t.end();
+});
+
+test('task ga9 GST F5 (§2): a new period: its dates and the sheet change together; an old answer is never drawn under new dates', async (t) => {
+  asOwner('en');
+  reads = [];
+  let hold: ((v: unknown) => void) | null = null;
+  const page = await mountPage(PAGE, {
+    route: Q,
+    mocks: mocks((q) =>
+      String(q.fromDate) === '2026-08-01'
+        ? answerWith()(q)
+        : new Promise((r) => {
+            hold = () => r(answerWith()(q));
+          })
+    ),
+  });
+  try {
+    await drainGa9();
+    t.deepEqual(stateOf(page.root), ['ready'], 'Aug–Oct shown');
+    await page.push('/gst-f5-return?from=2026-11-01&to=2027-01-31');
+    await drainGa9();
+    t.equal(
+      flat(page.one('gst-f5-dates')),
+      dateRange('2026-11-01', '2027-01-31'),
+      'the new dates'
+    );
+    t.notOk(page.one('gst-f5-sheet'), 'no sheet under them while it reads');
+    t.deepEqual(stateOf(page.root), ['loading'], 'loading');
+    t.notOk(page.one('gst-f5-print'), 'nothing to print meanwhile');
+    (hold as unknown as () => void)();
+    await drainGa9();
+    t.deepEqual(stateOf(page.root), ['ready'], 'read: ready');
+    t.ok(page.one('gst-f5-sheet'), 'the new period’s sheet');
+  } finally {
+    page.unmount();
+  }
   t.end();
 });
 
