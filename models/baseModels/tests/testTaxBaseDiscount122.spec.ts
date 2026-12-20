@@ -51,6 +51,7 @@ const PROGRAM = 'Sample Points';
 type Row = Record<string, unknown>;
 type Line = {
   rate: number;
+  quantity?: number;
   tax?: string;
   itemDiscountPercent?: number;
 };
@@ -63,7 +64,7 @@ function draft(lines: Line[], extra: Row = {}) {
     items: lines.map((l) => ({
       item: ITEM,
       rate: fyo.pesa(l.rate),
-      quantity: 1,
+      quantity: l.quantity ?? 1,
       tax: l.tax ?? 'SR',
       itemDiscountPercent: l.itemDiscountPercent ?? 0,
     })),
@@ -365,6 +366,31 @@ test('largest remainder: 3 × 100.00 less 10.00 → 3.34 / 3.33 / 3.33; an exemp
   await mixed.submit();
   balances(t, await ledger(mixed.name!), 'mixed');
   await ties(t, mixed, 0, 'mixed');
+  t.end();
+});
+
+test('an invoice discount splits over a positive line and a negative line', async (t) => {
+  const doc = draft(
+    [{ rate: 600 }, { rate: 100, quantity: -1 }],
+    { setDiscountAmount: true, discountAmount: fyo.pesa(50) }
+  );
+  await doc.runFormulas();
+  const state = await doc.loadTaxBase();
+  t.deepEqual(
+    state.lines.map((l) => l.beforeTaxShare.float.toFixed(2)),
+    ['60.00', '-10.00'],
+    'the negative line takes a negative share; the shares total 50'
+  );
+  t.deepEqual(
+    (await doc.getTaxItems()).map((i) => i.fullAmount.float.toFixed(2)),
+    ['540.00', '-90.00'],
+    'the taxable bases retain both signs and total 450'
+  );
+  t.equal(tax(doc), '40.50', 'GST is 9% of the signed 450 base');
+  await doc.sync();
+  await doc.submit();
+  balances(t, await ledger(doc.name!), 'mixed-sign invoice');
+  await ties(t, doc, 0, 'mixed-sign invoice');
   t.end();
 });
 

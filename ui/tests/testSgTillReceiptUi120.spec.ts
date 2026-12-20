@@ -258,6 +258,20 @@ const mixedCoded: Receipt = {
 async function mounted(receipt: Receipt, lang: Lang) {
   return mountPage(RECEIPT, { props: { receipt }, mocks: mocks(lang) });
 }
+test('a Vietnamese on-screen receipt groups 1,000 redeemed points', async (t) => {
+  const page = await mounted(
+    {
+      ...base,
+      currency: 'VND',
+      loyaltyRedeemed: { points: '1000', amount: '100000', worth: '100000' },
+    },
+    'vi'
+  );
+  const shown = textOf(page.one('till-receipt'));
+  t.ok(shown.includes('1.000'), `the redeemed row groups its points: ${shown}`);
+  t.notOk(shown.includes('1000 điểm'), 'not bare 1000 points');
+  page.unmount();
+});
 /** The rows of the totals (the dl's children): label, amount, data-test. */
 function rows(page: Awaited<ReturnType<typeof mounted>>) {
   const total = page.one('till-receipt-total');

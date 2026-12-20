@@ -185,6 +185,19 @@ test('nothing saved: the year’s needs for the three forms, all missing', async
   // Verifier v39 S3-1: the books start in 2026, so nothing is worked out
   // and no year is named.
   t.equal(r.chainStops, null, 'no year named before the books');
+  const next = await read('get_vnd_statement_rates', {
+    fiscalYear: '2027-01-01',
+  });
+  const equity = next.missing.find(
+    (m: Any) => m.input === 'equityAtStart' && m.account === '41111'
+  );
+  t.ok(equity, 'next year asks for equity while the prior year has no rates');
+  t.deepEqual(equity.chainStops, Y26_SPAN, 'the unsaved prior year stops the chain');
+  t.deepEqual(next.chainStops, Y26_SPAN, 'the read names that year');
+  t.notOk(
+    next.saved.used.some((u: Any) => u.input === 'equityAtStart'),
+    'equity was not worked out or saved'
+  );
   t.end();
 });
 

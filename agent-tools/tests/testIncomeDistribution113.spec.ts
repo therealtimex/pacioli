@@ -344,6 +344,12 @@ test('C4: the draft, stale at posting, then posted once', async (t) => {
   });
   const je = await fyo.doc.getDoc('JournalEntry', draft.name);
   t.equal(je.referenceNumber, 'Income distribution 2026');
+  t.ok(
+    typeof je.remarkEn === 'string' &&
+      je.remarkEn.includes('100,000,000') &&
+      !je.remarkEn.includes('100.000.000'),
+    `the English copy has the income in English number form: ${je.remarkEn}`
+  );
   const funds = (await charterChanges(fyo))[0].funds;
   const fundAcc = (n: string) => funds.find((f) => f.name === n)!.account;
   const rows = (je.accounts as Any[]).map((r) => [

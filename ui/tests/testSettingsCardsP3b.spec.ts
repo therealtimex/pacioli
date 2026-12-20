@@ -23,6 +23,17 @@ import { formatDay, translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 
 const components = path.resolve(__dirname, '../src/components');
+test('the card clearing method select keeps the shown method while a new read is pending', (t) => {
+  const page = fs.readFileSync(
+    path.resolve(__dirname, '../src/pages/CardClearing.vue'),
+    'utf8'
+  );
+  t.ok(
+    /:model-value="shown \|\| method"/.test(page),
+    'the Select shows the last read method until the route method is ready'
+  );
+  t.end();
+});
 const LANGS: Lang[] = ['en', 'vi', 'pl'];
 const T =
   (lang: Lang) =>

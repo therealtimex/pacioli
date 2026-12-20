@@ -539,11 +539,11 @@ test('Product/UX (d): its drafter puts a missing file back, only the same bytes'
     'a name the draft has not'
   );
 
-  const back = await putBack(mine, 'Lan Nguyen', 'phan-bo.pdf', pdf);
+  const back = await putBack(mine, 'Lan Nguyen', ' phan-bo.pdf ', pdf);
   t.deepEqual(
     [back.status, back.body.result?.putBack, back.body.result?.changed],
     [200, true, false],
-    'the same bytes: put back, nothing signed changed'
+    'a spaced file name finds the same bytes: put back, nothing signed changed'
   );
   t.ok(fs.existsSync(stored), 'stored again');
   t.equal(
