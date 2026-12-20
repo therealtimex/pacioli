@@ -503,6 +503,47 @@ The register (`models/fixedAssets/fixedAssets.ts`, schema `FixedAsset`) never po
 - **In the cash flow** a disposal is presented per IAS 7: the proceeds in investing, the gain or loss out of operating (see [Cash flow](#cash-flow-and-changes-in-equity-28-29)).
 - **Not yet:** declining-balance methods.
 
+### Hand-booked or imported depreciation (#246)
+
+The register counts only the journal lines that name an asset (`fixedAsset`), and an asset's opening. An entry booked by hand or imported without naming one is in the ledger, but not in the register. Pacioli never decides by amount, date or account which asset such an entry belongs to.
+
+- **Name the asset on a hand-booked line:** `create_draft_journal_entry` with `lines[].fixedAsset`. Depreciation is Dr its expense account / Cr its accumulated account, the same amount, both lines naming it (the other way round to reverse it). A purchase is a debit on its asset account. The link is signed with the entry.
+  - **Refused, by `details.assetCode`:**
+    - `NOT_FOUND`;
+    - `FIXED_ASSET_ACCOUNT` (another account);
+    - `FIXED_ASSET_DISPOSAL_LINE` (a credit to its asset account: use `create_draft_asset_disposal`);
+    - `ASSET_DISPOSED`;
+    - `FIXED_ASSET_BEFORE_OPENING` (dated on or before its opening date, a purchase too: that history is in the opening);
+    - `FIXED_ASSET_BEFORE_IN_SERVICE` (depreciation before it was put in use);
+    - `FIXED_ASSET_UNPAIRED` (its expense and accumulated lines differ);
+    - `FIXED_ASSET_OVER_DEPRECIATED` (its booked depreciation with this entry above cost − residual value, or below 0).
+  - **Recurring templates:** a template keeps the link, and each draft it makes is checked the same way.
+- **Why the register doesn't tie:** each account in `get_fixed_asset_register`'s `ledger` (and each in the reconciliation of S09-DNN's and S4b-DNSN's check, `get_accounting_book`) has:
+  - `state`;
+  - `difference` (ledger − register);
+  - `unlinked`: posted entries on an accumulated depreciation account, after every opening on it, that name no asset, with what each holds unnamed, and `unlinkedTotal`;
+  - `mixed`: entries an opening covers while another asset on the account could already have depreciation of its own;
+  - `words` (en and vi), for the owner.
+- **The states:**
+
+  | State | When | `ties` |
+  |---|---|---|
+  | `reconciled` | The amounts agree and nothing names no asset. | true |
+  | `unreconciled` | The difference is exactly the unlinked entries. | false |
+  | `contradicted` | The unlinked entries don't explain the difference: check the openings and the entries naming the assets. | false |
+  | `indeterminate` | The amounts agree, but unlinked or mixed entries exist, so whose they are is unknown. | false |
+
+  - Each asset line carries its accumulated account's `state` and words. The words never say an entry is that asset's.
+  - S09's `differences` lines are as before. An `indeterminate` account adds one line, "<account>: register X, ledger X; N entries name no asset".
+- **The draft's warning:** `create_draft_depreciation`, and `create_draft_journal_entry` for a line naming an asset on its expense or accumulated account, add `fixedAssetWarnings`: `UNLINKED_DEPRECIATION`, with the asset, the account, the entries and their amount. It is added when the asset's accumulated account has posted entries after the asset's start that name no asset: if any of them is its depreciation, the draft books it a second time.
+  - The amounts drafted don't change. It is a warning, never a refusal.
+  - Tell the owner before asking for approval.
+- **What the owner can do about posted entries:**
+  - name the asset on future lines;
+  - if an entry's period is still open and nothing filed relies on it, have an accountant cancel it and book it again naming the asset;
+  - otherwise leave the account unreconciled until a review can match the entries to assets.
+  - Entries of an asset that isn't registered: register it, with an opening if its depreciation so far is already booked.
+
 ## Prepaid expenses and deferred revenue (#38)
 
 A schedule (`models/allocations/allocations.ts`, schema `AllocationSchedule`) spreads an amount over the months it covers. It never posts: it drafts what is due, for approval.
@@ -696,6 +737,7 @@ A company that booked depreciation or allocations by hand before it registered t
   2. Register each asset and schedule as at that month end.
   3. Read `get_fixed_asset_register` / `get_allocation_schedules` as at that date (`ties`).
   4. From the next month, draft with `create_draft_depreciation` / `create_draft_allocations` and stop booking by hand.
+  5. If depreciation keeps arriving by import or by hand, each such entry shows in the register as `unlinked` (#246, [above](#hand-booked-or-imported-depreciation-246)): name the asset on its lines (`fixedAsset`), or leave the account unreconciled until a review matches it. Don't also draft it with `create_draft_depreciation`.
 
 ## What an invoice approval signs (#50, #51, #15, #16)
 

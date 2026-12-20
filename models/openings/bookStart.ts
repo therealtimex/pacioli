@@ -28,13 +28,13 @@ function dayAfter(day: string): string {
 }
 
 /**
- * The Opening Entries that start the books the day after `asOf` (no live
- * row is dated before them); none when the books start on another day.
+ * The books' first day (the earliest live ledger row) and the Opening
+ * Entries dated it; null and none when nothing is posted. Task fa1 (#246):
+ * the fixed asset register reads those entries as at the day before.
  */
-async function openingEntriesAfter(
-  fyo: Fyo,
-  asOf: string
-): Promise<Set<string>> {
+export async function bookStartOpenings(
+  fyo: Fyo
+): Promise<{ start: string | null; names: Set<string> }> {
   const first = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: ['date'],
     filters: { reverted: false },
@@ -43,16 +43,32 @@ async function openingEntriesAfter(
     limit: 1,
   })) as { date: string }[];
   const start = first.length ? storedCalendarDate(first[0].date) : null;
-  if (!start || start !== dayAfter(asOf)) return new Set();
+  if (!start) return { start: null, names: new Set() };
   const entries = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
     fields: ['name', 'date'],
     filters: { entryType: OPENING_ENTRY },
   })) as { name: string; date: string }[];
-  return new Set(
-    entries
-      .filter((e) => storedCalendarDate(e.date) === start)
-      .map((e) => e.name)
-  );
+  return {
+    start,
+    names: new Set(
+      entries
+        .filter((e) => storedCalendarDate(e.date) === start)
+        .map((e) => e.name)
+    ),
+  };
+}
+
+/**
+ * The Opening Entries that start the books the day after `asOf` (no live
+ * row is dated before them); none when the books start on another day.
+ */
+async function openingEntriesAfter(
+  fyo: Fyo,
+  asOf: string
+): Promise<Set<string>> {
+  const { start, names } = await bookStartOpenings(fyo);
+  if (!start || start !== dayAfter(asOf)) return new Set();
+  return names;
 }
 
 /**
