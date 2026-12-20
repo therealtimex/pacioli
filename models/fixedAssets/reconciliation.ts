@@ -362,14 +362,14 @@ function accountWords(
             fyo,
             r.mixed.entries,
             language
-          )}): they may be the history of an asset brought in at a later opening, or depreciation of an asset already in the register then. Pacioli can't tell which.`
+          )}): they may be the history of an asset brought in at a later opening, or depreciation of an asset already in use then. Pacioli can't tell which.`
         : ` Các bút toán từ ngày ${d(r.mixed.from)} đến ngày ${d(
             r.mixed.to
           )} không ghi tên tài sản nào (${entryList(
             fyo,
             r.mixed.entries,
             language
-          )}): có thể là số đã khấu hao trước khi đưa vào sổ của một tài sản có số dư đầu kỳ muộn hơn, hoặc khấu hao của một tài sản đã có trong sổ lúc đó. Pacioli không xác định được.`
+          )}): có thể là số đã khấu hao trước khi đưa vào sổ của một tài sản có số dư đầu kỳ muộn hơn, hoặc khấu hao của một tài sản đã đưa vào sử dụng lúc đó. Pacioli không xác định được.`
       : '';
     const list = entryList(fyo, r.unlinked, language);
     const forward = en
@@ -402,7 +402,7 @@ function accountWords(
             )} (${list}), không giải thích được chênh lệch: còn ${a(left)}.`
         : en
         ? ` There are no ${unnamed} to explain it.`
-        : ` Không có bút toán đã ghi sổ nào${after} không ghi tên tài sản để giải thích chênh lệch này.`;
+        : ` Không có bút toán đã ghi sổ nào${after} thiếu tên tài sản để giải thích chênh lệch này.`;
       return en
         ? `${figures} (difference ${a(
             r.difference
@@ -426,12 +426,12 @@ function accountWords(
           r.ledger
         )}) as at ${d(
           asOf
-        )}${held}${mixedWords} Which asset holds what can't be relied on: check the entries on this account and leave it unreconciled until that is settled.`
+        )}${held}${mixedWords} Which asset holds what can't be relied on: check the entries on this account; until that is settled, don't treat it as reconciled.`
       : `${r.account}: sổ cái và sổ tài sản cố định khớp nhau (${a(
           r.ledger
         )}) tại ngày ${d(
           asOf
-        )}${held}${mixedWords} Không thể dựa vào sổ để biết tài sản nào giữ bao nhiêu: hãy kiểm tra các bút toán trên tài khoản này và để ở trạng thái chưa đối chiếu cho đến khi làm rõ.`;
+        )}${held}${mixedWords} Không thể dựa vào sổ để biết tài sản nào giữ bao nhiêu: hãy kiểm tra các bút toán trên tài khoản này; trước khi làm rõ, đừng coi tài khoản này là đã đối chiếu khớp.`;
   };
   return { en: w('en'), vi: w('vi') };
 }

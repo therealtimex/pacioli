@@ -535,7 +535,7 @@ The register counts only the journal lines that name an asset (`fixedAsset`), an
 
   - Each asset line carries its accumulated account's `state` and words. The words never say an entry is that asset's.
   - S09's `differences` lines are as before. An `indeterminate` account adds one line, "<account>: register X, ledger X; N entries name no asset".
-- **The draft's warning:** `create_draft_depreciation`, and `create_draft_journal_entry` for a line naming an asset on its expense or accumulated account, add `fixedAssetWarnings`: `UNLINKED_DEPRECIATION`, with the asset, the account, the entries and their amount. It is added when the asset's accumulated account has posted entries after the asset's start that name no asset: if any of them is its depreciation, the draft books it a second time.
+- **The draft's warning:** `create_draft_depreciation`, and `create_draft_journal_entry` for lines that book depreciation for an asset (its expense lines net a debit), add `fixedAssetWarnings`: `UNLINKED_DEPRECIATION`, with the asset, the account, the entries and their amount. It is added when the asset's accumulated account has posted entries naming no asset from the asset's start (its in-service date, or the day after its opening date): if any of them is its depreciation, the draft books it a second time. A reversal (expense lines netting a credit) gets no warning: it un-books depreciation, so it can't book those entries twice.
   - The amounts drafted don't change. It is a warning, never a refusal.
   - Tell the owner before asking for approval.
 - **What the owner can do about posted entries:**

@@ -284,7 +284,9 @@ async function checkAssetLines(
  * Task fa1 (lead's control 3): for each asset whose depreciation the entry
  * books, the posted entries on its accumulated account after its start that
  * name no asset: the same UNLINKED_DEPRECIATION warning as
- * create_draft_depreciation's. Never a refusal.
+ * create_draft_depreciation's. Never a refusal. Only when the entry books
+ * depreciation for it (its expense lines net a debit): a reversal un-books,
+ * so it can't book those entries a second time (verifier v1 S2).
  */
 async function linkedDepreciationWarnings(
   fyo: Fyo,
@@ -298,13 +300,13 @@ async function linkedDepreciationWarnings(
   const assets = (await fixedAssets(fyo)).filter((a) => names.includes(a.name));
   const out = [];
   for (const a of assets) {
-    const books = lines.some(
-      (l) =>
-        l.fixedAsset === a.name &&
-        (l.account === a.accumulatedDepreciationAccount ||
-          l.account === a.depreciationExpenseAccount)
-    );
-    if (books) {
+    const expense = lines
+      .filter(
+        (l) =>
+          l.fixedAsset === a.name && l.account === a.depreciationExpenseAccount
+      )
+      .reduce((s, l) => s + l.amount, ZERO);
+    if (expense > ZERO) {
       const w = await unlinkedDepreciationWarning(fyo, a, date);
       if (w) out.push(w);
     }

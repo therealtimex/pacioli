@@ -170,16 +170,15 @@ export function elapsedMonths(
 
 /**
  * Task fa1 (#246): whether the asset can have depreciation of its own dated
- * `t`: after its opening date when brought in part-way, else once its
- * schedule has begun (elapsedMonths > 0 by its first-month rule).
+ * `t`: after its opening date when brought in part-way, else on or after its
+ * in-service date. Conservative, and the same start the journal rules use: a
+ * line naming it is accepted from that date, even inside a `Next Month`
+ * first month (verifier v1 S1).
  */
 export function assetLiveAt(
-  a: Pick<FixedAssetRow, 'firstMonthRule' | 'inServiceDate' | 'openingDate'>
+  a: Pick<FixedAssetRow, 'inServiceDate' | 'openingDate'>
 ): (t: string) => boolean {
-  return (t) =>
-    a.openingDate
-      ? t > a.openingDate
-      : elapsedMonths(a.firstMonthRule, a.inServiceDate, t) > 0;
+  return (t) => (a.openingDate ? t > a.openingDate : t >= a.inServiceDate);
 }
 
 /** The day after a YYYY-MM-DD date. */
@@ -846,7 +845,6 @@ export async function fixedAssetRegister(
                   inServiceDate: l.inServiceDate,
                   openingDate: l.opening?.date ?? null,
                   liveAt: assetLiveAt({
-                    firstMonthRule: l.firstMonthRule,
                     inServiceDate: l.inServiceDate,
                     openingDate: l.opening?.date ?? null,
                   }),

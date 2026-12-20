@@ -17,6 +17,9 @@
  * - D: two assets on 2141 with different openings, the later absorbing an
  *   unlinked month of the earlier: never `reconciled` (`indeterminate`,
  *   ties false), and the draft warns only the asset in the register then.
+ * - E (verifier v1 S1): a `Next Month` asset in service mid-March and an
+ *   unlinked entry inside its first month (15 April): the April draft
+ *   warns; a later opening of another asset covering it gives no green tie.
  */
 import { Fyo } from 'fyo';
 import { createSubAccount } from 'models/baseModels/Account/accountCode';
@@ -398,6 +401,14 @@ const asset = (code: string, more: Any = {}) => ({
       ['UNLINKED_DEPRECIATION', [march]],
       "a manual linked pair: the same warning (lead's control 3)"
     );
+    // Verifier v1 S2: a reversal un-books, so it can't book the March entry
+    // a second time: no warning, and no "books it a second time" words.
+    const reversal = await c.write('create_draft_journal_entry', pair('2000000', 'TS-B', '2026-04-30', true));
+    t.deepEqual(
+      [typeof reversal.name, reversal.fixedAssetWarnings],
+      ["string", undefined],
+      'a linked reversal (Cr 6422 / Dr 2141, both naming TS-B): no UNLINKED_DEPRECIATION'
+    );
   });
 
   test('cleanup: B', async () => {
@@ -528,7 +539,7 @@ const asset = (code: string, more: Any = {}) => ({
       'the four entries from the first opening to the last, listed'
     );
     t.ok(
-      r.words.en.includes("Pacioli can't tell which") && r.words.en.includes('leave it unreconciled'),
+      r.words.en.includes("Pacioli can't tell which") && r.words.en.includes("until that is settled, don't treat it as reconciled"),
       `words: ${r.words.en}`
     );
     const e = reg.assets.find((a: Any) => a.asset === 'TS-E');
@@ -560,6 +571,67 @@ const asset = (code: string, more: Any = {}) => ({
   });
 
   test('cleanup: D', async () => {
+    await fyo.close();
+    delete process.env.PACIOLI_APPROVER_TOKEN;
+  });
+}
+
+/* ================================================================== */
+/* E: an entry inside a Next Month asset's first month (verifier v1 S1) */
+/* ================================================================== */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof company>>;
+  let mid = '';
+
+  test('E: setup; TS-NM (Next Month) in service 15 March; 2,000,000 by hand on 15 April naming no asset', async () => {
+    c = await company(fyo, 'fa1e');
+    await c.je('2026-01-02', [{ account: '1121-07', debit: '500000000' }, { account: '4111', credit: '500000000' }]);
+    await c.je('2026-03-15', [{ account: '2111', debit: '240000000' }, { account: '1121-07', credit: '240000000' }]);
+    await c.write('create_fixed_asset', asset('TS-NM', { inServiceDate: '2026-03-15', firstMonthRule: 'Next Month' }));
+    mid = await c.je('2026-04-15', pair('2000000', null, '2026-04-15').lines);
+  });
+
+  test("E: the entry inside TS-NM's first month is unlinked, and the April draft warns", async (t) => {
+    const reg = await c.read('get_fixed_asset_register', { asOf: '2026-04-30' });
+    const r = c.accRow(reg, '2141');
+    t.deepEqual(
+      [r.state, r.unlinked.map((e: Any) => [e.name, e.date, e.amount]), reg.ledger.ties],
+      ['unreconciled', [[mid, '2026-04-15', '2000000.00']], false],
+      '15 April is on or after the in-service date: it may be TS-NM\'s'
+    );
+    const dep = await c.write('create_draft_depreciation', { month: '2026-04' });
+    t.deepEqual(
+      [dep.lines.map((l: Any) => [l.asset, l.amount]), dep.fixedAssetWarnings?.map((w: Any) => [w.asset, w.entries.map((e: Any) => e.name)])],
+      [[['TS-NM', '2000000.00']], [['TS-NM', [mid]]]],
+      'April drafted as today, with UNLINKED_DEPRECIATION naming the 15 April entry'
+    );
+    await c.write('discard_draft', { schemaName: 'JournalEntry', name: dep.journalEntry.name });
+  });
+
+  test('E: a later opening of TS-OPEN covering 15 April: no green tie', async (t) => {
+    await c.write(
+      'create_fixed_asset',
+      asset('TS-OPEN', {
+        inServiceDate: '2026-04-01',
+        firstMonthRule: 'Next Month',
+        openingDate: '2026-04-30',
+        openingAccumulatedDepreciation: '2000000',
+        remainingLifeMonths: 59,
+      })
+    );
+    const reg = await c.read('get_fixed_asset_register', { asOf: '2026-04-30' });
+    const r = c.accRow(reg, '2141');
+    t.deepEqual(
+      [r.ledger, r.register, r.state, reg.ledger.ties, r.unlinked, r.mixed?.entries.map((e: Any) => e.name)],
+      ['2000000.00', '2000000.00', 'indeterminate', false, [], [mid]],
+      "equal totals, but 15 April may be TS-OPEN's history or TS-NM's first month: indeterminate (lead's controls 1 and 5)"
+    );
+    const nm = reg.assets.find((a: Any) => a.asset === 'TS-NM');
+    t.ok(nm.state === 'indeterminate' && nm.words.en.includes("whether any of them is TS-NM's, Pacioli can't tell"), `TS-NM's line: ${nm.words.en}`);
+  });
+
+  test('cleanup: E', async () => {
     await fyo.close();
     delete process.env.PACIOLI_APPROVER_TOKEN;
   });

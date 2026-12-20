@@ -538,7 +538,7 @@ const cfLine = (o: Any, line: string): Any => {
     t.equal(e2.details?.allocationCode, 'OPENING_NOT_IN_LEDGER', 'and beyond the 900 deferred at 31 March');
   });
 
-  test('United States 2: by 30 June both machines tie', async (t) => {
+  test('United States 2: by 30 June the amounts agree; 31 March can\'t be attributed (#246)', async (t) => {
     const june = await write('create_draft_depreciation', { month: '2026-06' });
     t.deepEqual(
       (june.lines as Any[]).map((l) => [l.asset, l.amount]),
@@ -549,8 +549,18 @@ const cfLine = (o: Any, line: string): Any => {
     const reg = await read('get_fixed_asset_register', { asOf: '2026-06-30' });
     t.deepEqual(
       [reg.ledger.assetAccounts[0].ledger, reg.ledger.assetAccounts[0].register, reg.ledger.accumulatedDepreciationAccounts[0].ledger, reg.ledger.ties],
-      ['21200.00', '21200.00', '3300.00', true],
-      'Plants and Machineries 21,200 = P1 + P2 + P4; accumulated 3,300 = 1,500 by hand + 1,500 + 300; ties'
+      ['21200.00', '21200.00', '3300.00', false],
+      'Plants and Machineries 21,200 = P1 + P2 + P4; accumulated 3,300 = 1,500 by hand + 1,500 + 300'
+    );
+    // Task fa1 (#246, verifier v1 S1): P4 is in service on 31 March, the
+    // day P1's opening covers, and a line naming P4 dated 31 March would be
+    // accepted; so the 500 booked by hand that day may be P1's history or
+    // P4's. The totals agree, but the account is indeterminate, not tied.
+    const acc = reg.ledger.accumulatedDepreciationAccounts[0];
+    t.deepEqual(
+      [acc.register, acc.state, acc.unlinked, acc.mixed?.entries.map((e: Any) => [e.date, e.amount])],
+      ['3300.00', 'indeterminate', [], [['2026-03-31', '500.00']]],
+      "accumulated: register 3,300 = ledger, but 31 March's 500 may be P1's or P4's: indeterminate"
     );
   });
 
