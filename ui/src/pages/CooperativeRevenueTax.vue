@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** #216: cooperative CIT on revenue, read-only figures and owner-only choices. */
+/** Issue 216: cooperative CIT on revenue, read-only figures and owner-only choices. */
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { isOwnerSignIn, session, t } from '../lib/session';
@@ -9,6 +9,7 @@ import { ownerAct } from '../lib/companies';
 import { amt, day, nonZero } from '../lib/format';
 import { quarterName } from '../lib/householdTax';
 import { errorWords } from '../lib/pageState';
+import { documentTypeName } from '../lib/docTypes';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
 import FieldError from '../components/ui/FieldError.vue';
@@ -536,14 +537,14 @@ function onQuarter(quarter: string) {
               </div>
               <div class="space-y-2 min-w-0">
                 <Label :for="`coop-kind-${i}`">{{
-                  t('coopRevenue.kind')
+                  t('coopRevenue.kindHeading')
                 }}</Label>
                 <Select
                   :id="`coop-kind-${i}`"
                   v-model="form.kind[line.businessLine]"
                   ><option value="">{{ t('coopRevenue.toSort') }}</option>
                   <option v-for="kind in KINDS" :key="kind" :value="kind">
-                    {{ t(`coopRevenue.kind.${kind}`) }} ·
+                    {{ t(`coopRevenue.kind.${kind === 'other' ? 'otherActivity' : kind}`) }} ·
                     {{
                       t('coopRevenue.rate', {
                         percent:
@@ -624,7 +625,7 @@ function onQuarter(quarter: string) {
                   :checked="form.interest.has(interestKey(x))"
                   @change="($event) => ($event.target as HTMLInputElement).checked ? form!.interest.add(interestKey(x)) : form!.interest.delete(interestKey(x))"
                 /><span
-                  >{{ day(x.date) }} · {{ x.referenceType }}
+                  >{{ day(x.date) }} · {{ documentTypeName(t, x.referenceType) }}
                   {{ x.referenceName }} · {{ money(x.revenue) }} —
                   {{ t('coopRevenue.isInterest') }}</span
                 ></label
@@ -643,7 +644,7 @@ function onQuarter(quarter: string) {
                 >{{ t('coopRevenue.reasonRequired') }}</FieldError
               >
             </div>
-            <p v-if="formError" role="alert" class="text-sm text-red-700">
+            <p v-if="formError" role="alert" class="text-sm text-status-danger-fg">
               {{ formError }}
             </p>
             <div class="flex flex-wrap gap-2">
@@ -666,7 +667,7 @@ function onQuarter(quarter: string) {
           <table class="tbl tbl-cards tbl-cards-wide" role="table">
             <thead role="rowgroup">
               <tr role="row">
-                <th role="columnheader">{{ t('coopRevenue.kind') }}</th>
+                <th role="columnheader">{{ t('coopRevenue.kindHeading') }}</th>
                 <th role="columnheader" class="num">
                   {{ t('coopRevenue.revenue') }}
                 </th>
@@ -678,7 +679,7 @@ function onQuarter(quarter: string) {
             <tbody role="rowgroup">
               <tr v-for="row in activeRows" :key="row.kind" role="row">
                 <td role="cell" class="break-words">
-                  {{ t(`coopRevenue.kind.${row.kind}`) }} ·
+                  {{ t(`coopRevenue.kind.${row.kind === 'other' ? 'otherActivity' : row.kind}`) }} ·
                   {{ t('coopRevenue.rate', { percent: row.percent })
                   }}<small class="block text-text-muted">{{
                     row.businessLines.join('; ')
@@ -753,7 +754,7 @@ function onQuarter(quarter: string) {
               {{ t(`coopRevenue.returnReason.${x.reasonCode}`) }}
             </li>
             <li v-for="x in tax.financialUnsorted" :key="`financial-${x.referenceType}-${x.referenceName}`" data-test="coop-financial-unsorted">
-              {{ money(x.revenue) }} · {{ day(x.date) }} · {{ x.referenceType }} {{ x.referenceName }}.
+              {{ money(x.revenue) }} · {{ day(x.date) }} · {{ documentTypeName(t, x.referenceType) }} {{ x.referenceName }}.
               {{ t('coopRevenue.financialUnsorted') }}
               <Button
                 v-if="owner"

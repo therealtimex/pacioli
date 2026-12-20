@@ -169,6 +169,11 @@ function mocks(
         return (
           CHART_READ ?? { chart: { count: 0, accounts: [] }, history: null }
         );
+      if (name === 'cit-return-choices')
+        return {
+          citReturnChoices: null,
+          cooperativeRevenueMethodAttested: false,
+        };
       if (name === 'cit-return' || name === 'cit-quarters')
         years.push(String(query.year)), queries.push({ ...query });
       if (refuse && (onlyYear === null || query.year === onlyYear))

@@ -146,7 +146,10 @@ function server(
       calls.push([name, { ...q }]);
       if (name === 'accounts') return CHART;
       if (name === 'cit-return-choices')
-        return { citReturnChoices: JSON.parse(JSON.stringify(saved)) };
+        return {
+          citReturnChoices: JSON.parse(JSON.stringify(saved)),
+          cooperativeRevenueMethodAttested: false,
+        };
       const e = refuse(q);
       if (e) throw e;
       const s = await import('../gallery/sample/citReturn');

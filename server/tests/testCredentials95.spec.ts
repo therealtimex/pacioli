@@ -370,6 +370,7 @@ const VIEWER_ALLOWED = new Set([
     'pit-return',
     'cit-quarters',
     'cit-return',
+    'cooperative-revenue-tax', // issue 216: the read-only preview
     // #130 (task set2): its saved choices, for the form.
     'cit-return-choices',
     // #109 part 4 (task 109q).

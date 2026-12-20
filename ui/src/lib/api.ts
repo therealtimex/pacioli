@@ -1205,7 +1205,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           year: number;
           lines: { businessLine: string; kind: string }[];
         };
-        /** #216: owner-attested cooperative CIT on revenue. */
+        /** Issue 216: owner-attested cooperative CIT on revenue. */
         cooperativeRevenueChoice?: {
           year: number;
           eligible: boolean | null;

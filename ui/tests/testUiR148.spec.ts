@@ -120,6 +120,8 @@ function mocks(reads: string[]) {
       if (name === 'vat-return') return { vatReturn: TT99.vatReturn };
       if (name === 'cit-quarters') return { citQuarters: TT99.citQuarters };
       if (name === 'cit-return') return { citReturn: TT99.citReturn };
+      if (name === 'cit-return-choices')
+        return { citReturnChoices: null, cooperativeRevenueMethodAttested: false };
       if (name === 'accounts')
         return {
           chart: {
