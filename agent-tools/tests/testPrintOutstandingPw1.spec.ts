@@ -90,7 +90,7 @@ test('a stored Vietnamese USD invoice prints its outstanding in the books curren
     });
     await setupInstance(':memory:', options, fyo);
     const partyDoc = fyo.doc.getNewDoc('Party', {
-      name: 'Sample Buyer (synthetic)', role: 'Customer',
+      name: 'Sample Buyer (synthetic)', role: 'Customer', currency: 'USD',
     });
     await partyDoc.sync();
     await partyDoc.setAndSync({
