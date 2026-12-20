@@ -5,6 +5,7 @@
  */
 import { Invoice as InvoiceModel } from 'models/baseModels/Invoice/Invoice';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { ensureCardClearingAccounts } from 'models/cardClearing/accounts';
 import { acknowledgmentsOf } from 'models/regionalModels/us/donorAcknowledgment';
 import { recordedLetter, setDonorSettlementPurpose } from '../tools/donors';
 import { resolveSetupWizardOptions } from 'server/core';
@@ -722,7 +723,7 @@ test('issue 220: one payment can classify its two gift allocations separately', 
   await p.sync();
   await p.submit();
   const current = (await list(2026, 'Split donor')).contributions;
-  const byName = new Map(current.map((c: Any) => [c.name, c]));
+  const byName = new Map<string, Any>(current.map((c: Any) => [c.name, c]));
   t.deepEqual(
     [byName.get(first.name)?.amount, byName.get(second.name)?.amount],
     ['540.00', '360.00'],
@@ -750,6 +751,38 @@ test('issue 220: one payment can classify its two gift allocations separately', 
     [amounts.get(first.name), amounts.get(second.name)],
     ['600.00', '360.00'],
     'the confirmed fee keeps gross while forgiveness stays excluded'
+  );
+  t.end();
+});
+
+test('issue 220: a separate processor payout fee leaves the gross card gift alone', async (t) => {
+  const card = await ensureCardClearingAccounts(fyo);
+  const bank = ((await fyo.db.getAllRaw('Account', {
+    fields: ['name'], filters: { accountType: 'Bank', isGroup: false },
+  })) as { name: string }[]).find((a) => a.name !== card.clearing.name)!;
+  const inv = await sell('Card payout donor', '2026-07-01', [
+    { item: GIFT, rate: 1000 },
+  ]);
+  const payment = await write('create_draft_payment', {
+    invoiceType: 'SalesInvoice', invoice: inv.name, date: '2026-07-02',
+    amount: '1000.00', cashAccount: card.clearing.name,
+    paymentMethod: card.method.name,
+  });
+  await (await fyo.doc.getDoc('Payment', payment.payment.name)).submit();
+  const payout = await write('create_draft_journal_entry', {
+    date: '2026-07-03', userRemark: 'Synthetic card processor payout',
+    lines: [
+      { account: bank.name, debit: '970.00' },
+      { account: card.fees.name, debit: '30.00' },
+      { account: card.clearing.name, credit: '1000.00' },
+    ],
+  });
+  await (await fyo.doc.getDoc('JournalEntry', payout.name)).submit();
+  const c = (await list(2026, 'Card payout donor')).contributions[0];
+  t.deepEqual(
+    [c.amount, c.unresolved, c.settlementReviews.length],
+    ['1000.00', '0.00', 0],
+    'the separate fee does not reduce or hold the donor letter'
   );
   t.end();
 });
