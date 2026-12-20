@@ -22,8 +22,8 @@ import { RouterLink, useRoute, useRouter } from 'vue-router';
 import Button from '../../src/components/ui/Button.vue';
 import Card from '../../src/components/ui/Card.vue';
 import FilterBar from '../../src/components/ui/FilterBar.vue';
-import Input from '../../src/components/ui/Input.vue';
 import Label from '../../src/components/ui/Label.vue';
+import ListSearchBox from '../../src/components/ListSearchBox.vue';
 import PageHeader from '../../src/components/ui/PageHeader.vue';
 import Pager from '../../src/components/ui/Pager.vue';
 import Select from '../../src/components/ui/Select.vue';
@@ -159,16 +159,11 @@ function load() {
       class="space-y-3"
     >
       <FilterBar :active="active" id-base="s-apr-filters" @clear="clear">
-        <div class="space-y-1">
-          <Label for="s-apr-search">Document, party or request</Label>
-          <Input
-            id="s-apr-search"
-            v-model="search"
-            type="search"
-            size="sm"
-            data-test="filter-search"
-          />
-        </div>
+        <ListSearchBox
+          id="s-apr-search"
+          v-model="search"
+          label="Document, party or request"
+        />
         <div v-if="!isWaiting" class="space-y-1">
           <Label for="s-apr-show">{{ t('inbox.filter.label') }}</Label>
           <Select id="s-apr-show" v-model="show" size="sm">
