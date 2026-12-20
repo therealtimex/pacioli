@@ -744,6 +744,13 @@ test('issue 220: one payment can classify its two gift allocations separately', 
     });
   };
   await mark(first, 'processor_fee');
+  let held: Any;
+  try {
+    await write('print_donor_letter', { party: 'Split donor', year: 2026 });
+  } catch (e) {
+    held = e;
+  }
+  t.ok(held, 'one unknown gift holds the donor\'s whole letter');
   await mark(second, 'forgiven');
   const after = (await list(2026, 'Split donor')).contributions;
   const amounts = new Map(after.map((c: Any) => [c.name, c.amount]));
