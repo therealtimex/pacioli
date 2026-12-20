@@ -13,6 +13,7 @@
  * All names and figures are made up (shared rule 9).
  */
 import type { Fyo } from 'fyo';
+import { companyTodaySync } from 'models/companyTimeZone';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -137,7 +138,7 @@ test('India set up before: told what the owner can add; the owner adds it, nothi
     );
     t.equal(
       m.accounts.find((a: Any) => a.account === 'Shareholders Funds').sentence,
-      'Shareholders Funds is equity by its name but kept under Liabilities, so its balance counts as debt, not equity. The chart has no Equity group to move it to yet: the owner can add one in Settings (Equity, with Equity Share Capital, Other Equity), which moves nothing.'
+      'Shareholders Funds is equity by its name but kept under Liabilities, so its balance counts as debt, not equity. The chart has no Equity group to move it to yet: the owner can add one on the Balance Sheet (Equity, with Equity Share Capital, Other Equity), which moves nothing.'
     );
     const before = await scheduleIII(fyo);
     t.deepEqual(
@@ -367,6 +368,33 @@ test('the Balance Sheet view: equityOutside on its date, the balance as the shee
   } finally {
     await india.close();
     await gt.close();
+  }
+});
+
+test('the Balance Sheet does not say a future-dated transfer has already moved the balance', async (t) => {
+  const india = await indiaBefore();
+  try {
+    const today = companyTodaySync(india);
+    const later = new Date(Date.parse(`${today}T00:00:00Z`) + 7 * 86400000)
+      .toISOString()
+      .slice(0, 10);
+    await je(india, today, [
+      [BANK, '1000', 0],
+      ['Shareholders Funds', 0, '1000'],
+    ]);
+    await settings(india, { addEquityGroup: true });
+    await je(india, later, [
+      ['Shareholders Funds', '1000', 0],
+      ['Equity Share Capital', 0, '1000'],
+    ]);
+    const shown = (await bsView(india, today)).equityOutside.accounts[0];
+    t.deepEqual(
+      [shown.balance, shown.balanceToday, shown.movedSince],
+      ['1000.00', '1000.00', false],
+      'the balance remains today until the future entry date'
+    );
+  } finally {
+    await india.close();
   }
 });
 

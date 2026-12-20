@@ -216,11 +216,11 @@ test('India set up before: no Equity group to move to, and the words say so and 
     );
     t.equal(
       m.accounts[1].sentence,
-      'Shareholders Funds is equity by its name but kept under Liabilities, so its balance counts as debt, not equity. The chart has no Equity group to move it to yet: the owner can add one in Settings (Equity, with Equity Share Capital, Other Equity), which moves nothing.'
+      'Shareholders Funds is equity by its name but kept under Liabilities, so its balance counts as debt, not equity. The chart has no Equity group to move it to yet: the owner can add one on the Balance Sheet (Equity, with Equity Share Capital, Other Equity), which moves nothing.'
     );
     t.ok(
       m.accounts[0].sentence.endsWith(
-        'The chart has no Equity group to move it to yet: the owner can add one in Settings (Equity, with Equity Share Capital, Other Equity), which moves nothing.'
+        'The chart has no Equity group to move it to yet: the owner can add one on the Balance Sheet (Equity, with Equity Share Capital, Other Equity), which moves nothing.'
       ),
       'and at 0'
     );

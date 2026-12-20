@@ -843,8 +843,9 @@ function plDrillDown(
 async function equityOutsideOn(fyo: Fyo, date: string) {
   const on = await equityOutsideEquity(fyo, { asOf: date, withBalance: true });
   if (!on.accounts.length) return null;
+  const currentDate = today(fyo);
   const now = new Map(
-    (await equityOutsideEquity(fyo)).accounts.map((a) => [a.account, a])
+    (await equityOutsideEquity(fyo, { asOf: currentDate })).accounts.map((a) => [a.account, a])
   );
   const flip = (v: string) =>
     v.startsWith('-') ? v.slice(1) : /^[0.]+$/.test(v) ? v : `-${v}`;
@@ -861,7 +862,8 @@ async function equityOutsideOn(fyo: Fyo, date: string) {
         balance: side(a.balance),
         balanceToday: today ? side(today.balance) : side('0.00'),
         movedSince:
-          !today || today.disabled || /^-?[0.]+$/.test(today.balance),
+          date < currentDate &&
+          (!today || today.disabled || /^-?[0.]+$/.test(today.balance)),
       };
     }),
   };

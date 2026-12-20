@@ -152,7 +152,7 @@ export async function equityOutsideEquity(
     const move = equityGroup
       ? 'A journal entry from it to an equity account moves it; then it can be disabled.'
       : plan
-      ? `The chart has no Equity group to move it to yet: the owner can add one in Settings (${
+      ? `The chart has no Equity group to move it to yet: the owner can add one on the Balance Sheet (${
           plan.root
         }, with ${plan.accounts.join(', ')}), which moves nothing.`
       : 'The chart has no Equity group to move it to yet.';
