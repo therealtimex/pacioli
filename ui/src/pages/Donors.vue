@@ -114,7 +114,12 @@ const block = computed<'loading' | 'empty' | 'error' | 'ready'>(() => {
 
 const check = computed(() => data.data.value?.check ?? null);
 // 91b (Product/UX S4 1): one line per contribution.
-const missing = computed(() => checkRows(check.value));
+const missing = computed(() => {
+  const heldParties = new Set(
+    (check.value?.unresolvedSettlements ?? []).map((row) => row.party)
+  );
+  return checkRows(check.value).filter((row) => !heldParties.has(row.party));
+});
 /**
  * Task vp1 (issue 154, Product/UX ga4 ask 4 S4-1): what a letter lacks
  * (the address, the EIN) is said only when a letter is due: the check lists
@@ -128,8 +133,14 @@ const checkText = (m: {
   what: string;
   valueInReturn: string;
   letterAmount?: string;
+  letter?: string;
+  amount: string;
 }) =>
-  m.what === 'correct'
+  m.what === 'manual'
+    ? t('donors.check.manual', {
+        letter: m.letter ?? '', prior: amt(m.letterAmount ?? '0'), current: amt(m.amount),
+      })
+    : m.what === 'correct'
     ? t('donors.check.toCorrect', { amount: amt(m.letterAmount ?? '0') })
     : m.what === 'ack'
     ? t('donors.check.needsAck')
@@ -161,6 +172,10 @@ const reviewRowsOf = (d: Donor) =>
 const heldRowsOf = (d: Donor) =>
   reviewRowsOf(d).filter(({ review }) => review.purpose === 'unknown');
 const held = (d: Donor) => heldRowsOf(d).length > 0;
+const manualOf = (party: string) =>
+  check.value?.lettersToCorrect?.find((row) => row.party === party && row.manualCorrection);
+const hasPositiveGift = (d: Donor) =>
+  d.contributions.some((c) => Number(c.amount) > 0);
 const settlementChoices = ['processor_fee', 'forgiven'] as const;
 const forgivenOf = (c: DonorContribution) =>
   (c.settlementReviews ?? [])
@@ -547,6 +562,12 @@ async function saveValue(c: DonorContribution, row: string) {
                 >{{ t('donors.status.held') }}</Badge
               >
               <Badge
+                v-else-if="manualOf(d.party)"
+                variant="warning"
+                data-test="donor-status"
+                >{{ t('donors.status.manual') }}</Badge
+              >
+              <Badge
                 v-else-if="needsLetter(check, d.party)"
                 variant="warning"
                 data-test="donor-status"
@@ -587,7 +608,7 @@ async function saveValue(c: DonorContribution, row: string) {
                 v-if="d.contributions.length"
                 size="sm"
                 variant="outline"
-                :disabled="held(d)"
+                :disabled="held(d) || !hasPositiveGift(d)"
                 :aria-describedby="held(d) ? holdId(d.party) : undefined"
                 :loading="busy === `letter:${d.party}`"
                 data-test="donor-letter"
@@ -603,6 +624,14 @@ async function saveValue(c: DonorContribution, row: string) {
             class="text-sm"
             data-test="donor-letter-held"
           >{{ t('donors.settlement.heldLetter') }}</p>
+          <p v-if="manualOf(d.party)" class="text-sm" data-test="donor-manual-correction">
+            {{ t('donors.settlement.manualCorrection', {
+              gift: manualOf(d.party)?.name ?? '',
+              letter: manualOf(d.party)?.letter ?? '',
+              prior: amt(manualOf(d.party)?.letterAmount ?? '0'),
+            }) }}
+            {{ hasPositiveGift(d) ? t('donors.settlement.otherGifts') : '' }}
+          </p>
           <!-- #220: one row per gift/settlement pair, outside the wide table. -->
           <section
             v-if="reviewRowsOf(d).length"
@@ -785,7 +814,7 @@ async function saveValue(c: DonorContribution, row: string) {
           </div>
           <!-- Issue 219: a letter sent keeps its figures; how to correct it. -->
           <p
-            v-if="d.contributions.some((c) => c.madeFor)"
+            v-if="d.contributions.some((c) => c.madeFor && Number(c.amount) > 0)"
             class="text-sm"
             data-test="donor-changed-how"
           >

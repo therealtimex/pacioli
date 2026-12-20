@@ -692,6 +692,53 @@ test('issue 219: a gift with a part written off is named, with the amount', asyn
     party: 'In euros',
   });
   t.notOk('writtenOff' in none, 'nothing said where there is none');
+  const entryReview = (await list(2026, 'By entry')).contributions[0].settlementReviews[0];
+  await setDonorSettlementPurpose(fyo, {
+    invoice: String(entry.name), sourceType: entryReview.sourceType,
+    sourceName: entryReview.sourceName, sourceRow: entryReview.sourceRow,
+    purpose: 'forgiven', evidence: 'Synthetic owner record confirms this part was forgiven',
+  }, { by: 'test-owner', reason: 'reviewed journal settlement', key: `test-220-${++seq}`, tool: 'test' });
+  const stillVisible = (await list(2026, 'By entry')).contributions[0];
+  t.equal(stillVisible.amount, '600.00', 'forgiven part does not count');
+  t.equal(stillVisible.settlementReviews[0].purpose, 'forgiven', 'the reviewed row remains visible');
+  const allForgiven = await sell('All forgiven', '2026-08-01', [{ item: GIFT, rate: 1000 }]);
+  const fullEntry = await write('create_draft_journal_entry', {
+    date: '2026-08-02', userRemark: 'synthetic full forgiveness',
+    lines: [
+      { account: expense.name, debit: '1000.00' },
+      { account: allForgiven.account, credit: '1000.00', party: 'All forgiven',
+        against: { schemaName: 'SalesInvoice', name: allForgiven.name } },
+    ],
+  });
+  await (await fyo.doc.getDoc('JournalEntry', fullEntry.name)).submit();
+  const fullReview = (await list(2026, 'All forgiven')).contributions[0].settlementReviews[0];
+  await setDonorSettlementPurpose(fyo, {
+    invoice: String(allForgiven.name), sourceType: fullReview.sourceType,
+    sourceName: fullReview.sourceName, sourceRow: fullReview.sourceRow,
+    purpose: 'processor_fee', evidence: 'Synthetic initial record showed a gross donor charge',
+  }, { by: 'test-owner', reason: 'initial classification', key: `test-220-${++seq}`, tool: 'test' });
+  const oldFullLetter = await write('print_donor_letter', { party: 'All forgiven', year: 2026 });
+  t.equal(oldFullLetter.covered[0].amount, '1000.00', 'the old letter recorded the initial amount');
+  await setDonorSettlementPurpose(fyo, {
+    invoice: String(allForgiven.name), sourceType: fullReview.sourceType,
+    sourceName: fullReview.sourceName, sourceRow: fullReview.sourceRow,
+    purpose: 'forgiven', evidence: 'Synthetic owner record confirms no payment was received',
+  }, { by: 'test-owner', reason: 'reviewed full forgiveness', key: `test-220-${++seq}`, tool: 'test' });
+  const zeroGift = (await list(2026, 'All forgiven')).contributions[0];
+  t.equal(zeroGift.amount, '0.00', 'no part is counted after full forgiveness');
+  t.equal(zeroGift.settlementReviews[0].purpose, 'forgiven', 'the zero-amount reviewed row remains discoverable');
+  const zeroCheck = await read('get_donor_acknowledgment_check', { year: 2026 });
+  const manual = zeroCheck.lettersToCorrect.find((row: Any) => row.party === 'All forgiven');
+  t.ok(manual?.manualCorrection, 'the prior letter stays in a manual-correction state');
+  t.deepEqual([manual?.letter, manual?.letterAmount, manual?.amount],
+    [oldFullLetter.acknowledgment, '1000.00', '0.00'], 'prior and current amounts are named');
+  let zeroRefusal: Any;
+  try { await write('print_donor_letter', { party: 'All forgiven', year: 2026 }); }
+  catch (e) { zeroRefusal = e; }
+  t.equal(zeroRefusal?.details?.code, 'DONOR_MANUAL_CORRECTION_REQUIRED',
+    'a distinct refusal, not a zero-dollar letter');
+  t.equal((await recordedLetter(fyo, oldFullLetter.acknowledgment)).covered[0].amount,
+    '1000.00', 'the earlier letter snapshot remains immutable');
   t.end();
 });
 

@@ -271,6 +271,10 @@ export default language({
     'donors.status.due': 'Cần gửi thư',
     // #220: review the exact gift settlement before making a letter.
     'donors.status.held': 'Tạm giữ thư',
+    'donors.status.manual': 'Thư cũ cần sửa thủ công',
+    'donors.check.manual': 'Thư cũ {letter} ghi {prior}; khoản tặng này hiện tính {current} vì đã được xóa nợ. Hãy sửa hoặc thu hồi thư với nhà tài trợ bên ngoài Pacioli; nhờ chuyên viên thuế tổ chức phi lợi nhuận Hoa Kỳ xem lại câu chữ.',
+    'donors.settlement.manualCorrection': 'Khoản tặng {gift} đã được xóa nợ toàn bộ. Thư cũ {letter} tính {prior}; số hiện tại là 0,00. Hãy sửa hoặc thu hồi thư với nhà tài trợ bên ngoài Pacioli, với sự xem xét của chuyên viên thuế tổ chức phi lợi nhuận Hoa Kỳ.',
+    'donors.settlement.otherGifts': 'Thư mới có thể gồm các khoản tặng còn nhận được, nhưng việc bỏ khoản đã xóa nợ không sửa được thư cũ.',
     'donors.settlement.heldTitle': 'Thư đang tạm giữ',
     'donors.settlement.heldCheck': 'Xem xét từng khoản tất toán trước khi lập thư cho nhà tài trợ liên quan.',
     'donors.settlement.review': 'Xem xét tất toán',

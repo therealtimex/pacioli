@@ -295,6 +295,10 @@ export default language({
     'donors.status.due': 'Do wysłania',
     // #220: review the exact gift settlement before making a letter.
     'donors.status.held': 'List wstrzymany',
+    'donors.status.manual': 'Wcześniejszy list wymaga ręcznej korekty',
+    'donors.check.manual': 'Wcześniejszy list {letter} podawał {prior}; ta darowizna wynosi teraz {current}, bo rozliczenie umorzono. Popraw lub wycofaj list u darczyńcy poza Pacioli; poproś doradcę organizacji non-profit w USA o sprawdzenie treści.',
+    'donors.settlement.manualCorrection': 'Darowiznę {gift} umorzono w całości. Wcześniejszy list {letter} uwzględniał {prior}; obecna kwota to 0,00. Popraw lub wycofaj list u darczyńcy poza Pacioli, po sprawdzeniu treści przez doradcę organizacji non-profit w USA.',
+    'donors.settlement.otherGifts': 'Nowy list może objąć inne otrzymane darowizny, lecz pominięcie tej umorzonej darowizny nie koryguje wcześniejszego listu.',
     'donors.settlement.heldTitle': 'Listy wstrzymane',
     'donors.settlement.heldCheck': 'Sprawdź każde rozliczenie przed utworzeniem listu dla danego darczyńcy.',
     'donors.settlement.review': 'Sprawdź rozliczenie',

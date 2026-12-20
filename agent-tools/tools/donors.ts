@@ -452,15 +452,21 @@ export async function donorCheck(fyo: Fyo, year: number) {
     const made = coveringAcknowledgment(c, acks, true)
       ? null
       : madeFor(c, acks);
+    const manualCorrection =
+      c.amount === 0n &&
+      (c.settlementReviews ?? []).some((r) => r.purpose === 'forgiven');
     if (made)
       lettersToCorrect.push({
         ...item(
           c,
-          `letter ${made.acknowledgment} says ${made.amount} received and ${made.valueInReturn} given in return; it no longer matches`
+          manualCorrection
+            ? `letter ${made.acknowledgment} said ${made.amount} received; the current amount is 0.00 after the settlement was forgiven; correct or withdraw the earlier letter manually`
+            : `letter ${made.acknowledgment} says ${made.amount} received and ${made.valueInReturn} given in return; it no longer matches`
         ),
         letter: made.acknowledgment,
         letterAmount: made.amount,
         letterValueInReturn: made.valueInReturn,
+        manualCorrection,
       });
     // v2 addendum (lead): the 250 test is on the contribution, the payment
     // less the value given in return; the 75 test on the gross payment.
@@ -1004,7 +1010,9 @@ export async function produceDonorLetter(
     );
   }
   const read = await contributionsOfYear(fyo, input.year, input.party);
-  const cash = read.contributions.filter((c) => c.kind === 'Cash' && (c.amount > 0n || (c.unresolved ?? 0n) > 0n));
+  const cash = read.contributions.filter(
+    (c) => c.kind === 'Cash' && (c.amount > 0n || (c.unresolved ?? 0n) > 0n)
+  );
   const unresolved = cash.flatMap((c) =>
     (c.settlementReviews ?? [])
       .filter((r) => r.purpose === 'unknown')
@@ -1024,6 +1032,20 @@ export async function produceDonorLetter(
     );
   }
   if (!cash.length) {
+    const acks = await acknowledgmentsOf(fyo, input.year, input.party);
+    const manual = read.contributions
+      .filter((c) => c.kind === 'Cash' && c.amount === 0n &&
+        (c.settlementReviews ?? []).some((r) => r.purpose === 'forgiven'))
+      .map((c) => ({ gift: c.name, prior: madeFor(c, acks) }))
+      .filter((c) => c.prior);
+    if (manual.length) {
+      throw fieldError(
+        'party',
+        'The earlier donor acknowledgment needs manual correction or withdrawal with the donor. Have a US nonprofit preparer review the wording.',
+        'BUSINESS_RULE_VIOLATION',
+        { code: 'DONOR_MANUAL_CORRECTION_REQUIRED', manual }
+      );
+    }
     throw fieldError(
       'party',
       `${input.party} has no cash contribution in ${input.year} (in-kind ones are a follow-up)`,

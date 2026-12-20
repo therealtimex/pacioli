@@ -149,6 +149,8 @@ export interface DonorCheck {
     letter: string;
     letterAmount: string;
     letterValueInReturn: string;
+    /** Fully forgiven after an earlier letter: correction is manual. */
+    manualCorrection?: boolean;
   })[];
   unresolvedSettlements?: {
     party: string;
@@ -182,8 +184,9 @@ export const isUs = (country: string | null | undefined) =>
  * a disclosure, or a letter with a disclosure.
  */
 export function checkRows(check: DonorCheck | null): (DonorCheckItem & {
-  what: 'ack' | 'disclosure' | 'ack-disclosure' | 'correct';
+  what: 'ack' | 'disclosure' | 'ack-disclosure' | 'correct' | 'manual';
   letterAmount?: string;
+  letter?: string;
 })[] {
   if (!check) return [];
   const key = (x: DonorCheckItem) => `${x.schemaName}\u0000${x.name}`;
@@ -194,8 +197,9 @@ export function checkRows(check: DonorCheck | null): (DonorCheckItem & {
     (check.lettersToCorrect ?? []).map((x) => [key(x), x])
   );
   const out: (DonorCheckItem & {
-    what: 'ack' | 'disclosure' | 'ack-disclosure' | 'correct';
+    what: 'ack' | 'disclosure' | 'ack-disclosure' | 'correct' | 'manual';
     letterAmount?: string;
+    letter?: string;
   })[] = check.missingAcknowledgments
     .filter((x) => !correct.has(key(x)))
     .map((x) => ({
@@ -207,7 +211,7 @@ export function checkRows(check: DonorCheck | null): (DonorCheckItem & {
     if (!acks.has(key(x)) && !correct.has(key(x)))
       out.push({ ...x, what: 'disclosure' });
   for (const x of correct.values())
-    out.push({ ...x, what: 'correct', letterAmount: x.letterAmount });
+    out.push({ ...x, what: x.manualCorrection ? 'manual' : 'correct', letterAmount: x.letterAmount });
   // Product/UX (issue 219, S4): by donor, as the cards are; a donor's own
   // rows keep their order. The same order as the cards (code points).
   return out

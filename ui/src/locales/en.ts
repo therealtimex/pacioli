@@ -273,6 +273,10 @@ export default language({
     'donors.status.due': 'Letter due',
     // #220: review the exact gift settlement before making a letter.
     'donors.status.held': 'Letter on hold',
+    'donors.status.manual': 'Earlier letter needs manual correction',
+    'donors.check.manual': 'Earlier letter {letter} said {prior}; this gift now counts as {current} because its settlement was forgiven. Correct or withdraw that letter with the donor outside Pacioli; have a US nonprofit preparer review the wording.',
+    'donors.settlement.manualCorrection': 'Gift {gift} is now fully forgiven. Earlier letter {letter} counted {prior}; the current amount is 0.00. Correct or withdraw it with the donor outside Pacioli, with a US nonprofit preparer’s review.',
+    'donors.settlement.otherGifts': 'A new letter may cover the other positive gifts, but it does not correct this forgiven gift by leaving it out.',
     'donors.settlement.heldTitle': 'Letters on hold',
     'donors.settlement.heldCheck': 'Review each settlement before making a letter for the affected donor.',
     'donors.settlement.review': 'Review settlement',

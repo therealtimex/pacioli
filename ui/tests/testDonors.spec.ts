@@ -1004,7 +1004,7 @@ test('#220: an unknown gift settlement holds the donor letter and names the exac
     ];
     return v;
   };
-  checkAs = (c) => ({ ...c, missingAcknowledgments: [], missingDisclosures: [],
+  checkAs = (c) => ({ ...c,
     unresolvedSettlements: [{ party: 'Festival Sponsor', gift: 'SINV-1001', date: '2026-06-14',
       sourceType: 'Payment', settlement: 'PAY-1017', sourceRow: 'alloc-1', amount: '30.00' }], ok: false });
   try {
@@ -1014,6 +1014,7 @@ test('#220: an unknown gift settlement holds the donor letter and names the exac
     t.equal(page.byTest('donors-check-ok').length, 0, 'no empty check');
     t.equal(page.byTest('donors-check-held').length, 1, 'top check shows hold');
     t.equal(page.byTest('donors-check-hold-row').length, 1, 'top check links the exact row');
+    t.equal(page.byTest('donors-check-list').length, 0, 'held donor is separate from letters due');
     const sponsor = page.where('data-party', 'Festival Sponsor')[0];
     t.ok(textOf(sponsor).includes(en()['donors.status.held']), 'header shows hold');
     t.equal(allNodes(sponsor).filter((n) => n.props['data-test'] === 'donor-settlement-row').length, 2, 'separate rows for two settlements');
@@ -1022,6 +1023,37 @@ test('#220: an unknown gift settlement holds the donor letter and names the exac
     t.ok(textOf(sponsor).includes(en()['donors.settlement.forgivenLine'].replace('{amount}', '10.00')), 'forgiven amount separate');
     const letter = allNodes(sponsor).find((n) => n.props['data-test'] === 'donor-letter');
     t.equal(letter?.props.disabled, true, 'PDF action unavailable');
+    page.unmount();
+  } finally { checkAs = null; }
+});
+
+test('#220: a fully forgiven gift keeps its earlier letter in manual correction', async (t) => {
+  const view = () => {
+    const v = donors();
+    const gift = v.donors[1].contributions[0];
+    gift.amount = '0.00';
+    gift.madeFor = { acknowledgment: 'DACK-2026-0001', amount: '1000.00' };
+    gift.settlementReviews = [{ sourceType: 'JournalEntry', sourceName: 'JV-1019',
+      sourceRow: 'alloc-zero', invoice: gift.name, date: '2026-06-15', amount: '1000.00',
+      purpose: 'forgiven', evidence: 'owner record', setBy: 'Sample owner', setAt: '2026-12-19T00:00:00.000Z' }];
+    return v;
+  };
+  checkAs = (c) => ({ ...c, missingAcknowledgments: [], missingDisclosures: [],
+    lettersToCorrect: [{ ...item('manual correction'), party: 'Festival Sponsor', amount: '0.00',
+      letter: 'DACK-2026-0001', letterAmount: '1000.00', letterValueInReturn: '120.00',
+      manualCorrection: true }], ok: false });
+  try {
+    const page = await mountPage(path.join(pages, 'Donors.vue'), {
+      route: '/donors?year=2026', mocks: mocks('en', false, undefined, view),
+    });
+    t.equal(page.byTest('donors-check-ok').length, 0, 'check remains unresolved');
+    t.ok(textOf(page.one('donors-check-list')).includes('DACK-2026-0001'), 'top check names prior letter');
+    const sponsor = page.where('data-party', 'Festival Sponsor')[0];
+    t.ok(textOf(sponsor).includes(en()['donors.status.manual']), 'distinct header state');
+    t.equal(allNodes(sponsor).filter((n) => n.props['data-test'] === 'donor-manual-correction').length, 1,
+      'manual way out shown in donor card');
+    const letter = allNodes(sponsor).find((n) => n.props['data-test'] === 'donor-letter');
+    t.equal(letter?.props.disabled, true, 'no zero-dollar letter action');
     page.unmount();
   } finally { checkAs = null; }
 });
