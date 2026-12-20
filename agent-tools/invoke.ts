@@ -140,8 +140,13 @@ function invokeKnownTool(
             field: 'copyId',
           }
         );
-      return withWhatIfFyo(fyo, currentCompanyId(), copyId, async (copy) =>
-        invokeParsed(copy.fyo, tool, input)
+      return withWhatIfFyo(
+        fyo,
+        currentCompanyId(),
+        copyId,
+        async (copy) => invokeParsed(copy.fyo, tool, input),
+        // Issue 234 round 3: a held copy takes no write (WHATIF_HELD).
+        { write: tool.kind === 'write' }
       );
     }
     return invokeParsed(fyo, tool, input);

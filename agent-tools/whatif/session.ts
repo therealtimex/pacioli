@@ -16,7 +16,9 @@ import type { Fyo } from 'fyo';
 import { AgentToolError } from '../errors';
 import type { CopyMarker } from './builder';
 import { sqlite, WHATIF_MARKER_TABLE } from './check';
+import { copyHolds, heldError } from './holds';
 import { copyEntry, now } from './registry';
+import { isSnapshotFile, withCopySnapshot } from './snapshot';
 
 export type WhatIfOpener = (file: string) => Promise<Fyo>;
 
@@ -40,31 +42,56 @@ export function whatIfOpener(): WhatIfOpener {
 export interface OpenCopy {
   fyo: Fyo;
   marker: CopyMarker;
+  /** The copy's own file (whatif/<id>/whatif.db), not a snapshot's. */
   file: string;
+  /**
+   * Issue 234 round 3: the draft budgets holding the copy (holds.ts). When
+   * any, `fyo` is a snapshot's, the copy's file is never opened, and the
+   * caller must not touch it.
+   */
+  heldBy: string[];
 }
 
 /**
  * Opens the company's copy `copyId`, runs `fn`, and closes the copy. The
  * caller holds the company's write queue.
+ *
+ * Issue 234 round 3 (lead's L-3 and A4 option A): a copy a draft budget
+ * holds is never opened in place. A write (`write: true`) is refused
+ * (WHATIF_HELD); a read runs on a snapshot (snapshot.ts), and the copy's
+ * file stays byte-identical. A copy not held opens as in round 2.
  */
 export async function withWhatIfFyo<T>(
   books: Fyo,
   companyId: string,
   copyId: string,
-  fn: (copy: OpenCopy) => Promise<T>
+  fn: (copy: OpenCopy) => Promise<T>,
+  opts: { write?: boolean } = {}
 ): Promise<T> {
   const { marker, file } = copyEntry(books, companyId, copyId);
   const open = whatIfOpener();
+  const heldBy = await copyHolds(books, copyId);
+  if (heldBy.length) {
+    if (opts.write) throw heldError(copyId, heldBy, 'changed');
+    const read = await withCopySnapshot(books, companyId, copyId, open, (s) =>
+      fn({ fyo: s.fyo, marker: s.marker, file: s.file, heldBy })
+    );
+    return read.value;
+  }
   const fyo = await open(file);
   try {
-    return await fn({ fyo, marker, file });
+    return await fn({ fyo, marker, file, heldBy });
   } finally {
     await fyo.close();
   }
 }
 
-/** A post, cancel or read keeps a copy from expiring (raw, as the builder). */
-export function touchCopy(file: string): string {
+/**
+ * A post, cancel or read keeps a copy from expiring (raw, as the builder).
+ * Issue 234 round 3: never a snapshot (a held copy's read): null then.
+ */
+export function touchCopy(file: string): string | null {
+  if (isSnapshotFile(file)) return null;
   const at = now().toISOString();
   const db = new (sqlite())(file, { fileMustExist: true });
   try {

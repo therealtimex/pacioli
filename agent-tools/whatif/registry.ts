@@ -23,6 +23,7 @@ import { ModelNameEnum } from 'models/types';
 import path from 'path';
 import { AgentToolError, fieldError } from '../errors';
 import { sqlite, WHATIF_MARKER_TABLE } from './check';
+import { heldCopies } from './holds';
 import {
   buildCopyFile,
   COPY_FILE,
@@ -33,6 +34,13 @@ import {
 } from './builder';
 
 export const WHATIF_FOLDER = 'whatif';
+/**
+ * Issue 234 round 3: snapshots for reads that never open a copy in place
+ * (snapshot.ts). Not a copy id, so never listed or counted.
+ */
+export const READ_FOLDER = '.read';
+const SNAPSHOT_NAME = /^([a-z0-9][a-z0-9-]{0,39})-[0-9a-f]{16}\.db$/;
+const SNAPSHOT_SIDE_FILES = ['-journal', '-wal', '-shm'];
 export const COPY_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const WHATIF_TARGET_TYPE = 'WhatIfCopy';
 const DEFAULT_MAX = 5;
@@ -269,10 +277,9 @@ export function listCopies(fyo: Fyo, companyId: string) {
   };
 }
 
-function assertDisk(fyo: Fyo, dir: string) {
-  const books = fs.statSync(booksFileOf(fyo)).size;
-  const need = 2 * books + DISK_MARGIN_BYTES;
-  const free =
+/** Free bytes on the disk holding `dir` (registryHooks.freeBytes in tests). */
+export function freeBytesOf(dir: string): number {
+  return (
     registryHooks.freeBytes?.(dir) ??
     (() => {
       // Node >= 18.15; not in the repo's @types/node@17.
@@ -282,7 +289,14 @@ function assertDisk(fyo: Fyo, dir: string) {
         }
       ).statfsSync(dir);
       return Number(s.bavail) * Number(s.bsize);
-    })();
+    })()
+  );
+}
+
+function assertDisk(fyo: Fyo, dir: string) {
+  const books = fs.statSync(booksFileOf(fyo)).size;
+  const need = 2 * books + DISK_MARGIN_BYTES;
+  const free = freeBytesOf(dir);
   if (free < need)
     throw new AgentToolError(
       'SERVICE_UNAVAILABLE',
@@ -295,7 +309,7 @@ function assertDisk(fyo: Fyo, dir: string) {
     );
 }
 
-const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+export const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 function makeFolder(dir: string) {
   fs.mkdirSync(dir, { mode: 0o700 });
@@ -366,13 +380,26 @@ export async function createCopy(
     );
   }
   const max = whatIfMax();
-  const held = copyIds(root).length;
-  if (held >= max)
+  const ids = copyIds(root);
+  if (ids.length >= max) {
+    // Issue 234 round 3: copies held by a draft budget can't be deleted;
+    // the refusal names them.
+    const holds = await heldCopies(fyo);
+    const held = ids.filter((id) => holds.has(id));
     throw new AgentToolError(
       'CONFLICT',
-      `This company has ${held} what-if copies, the most it may keep (WHATIF_LIMIT, PACIOLI_WHATIF_MAX=${max}). Delete one first (delete_whatif).`,
-      { reason: 'WHATIF_LIMIT', max }
+      `This company has ${
+        ids.length
+      } what-if copies, the most it may keep (WHATIF_LIMIT, PACIOLI_WHATIF_MAX=${max}). Delete one first (delete_whatif).${
+        held.length
+          ? ` ${held.map((id) => `"${id}"`).join(', ')} ${
+              held.length > 1 ? 'are' : 'is'
+            } kept as a draft budget's evidence (WHATIF_HELD) until that budget is approved or discarded.`
+          : ''
+      }`,
+      { reason: 'WHATIF_LIMIT', max, held }
     );
+  }
   ensureRoot(root);
   assertDisk(fyo, root);
   makeFolder(folder);
@@ -588,12 +615,16 @@ export async function expireCopies(
     )
       fs.rmSync(dir, { recursive: true, force: true });
   }
+  sweepSnapshots(fyo, companyId);
   const at = now();
   const ttlDays = whatIfTtlDays();
   const removed: string[] = [];
+  // Issue 234 round 3: a copy a draft budget names is its evidence: kept.
+  const held = await heldCopies(fyo);
   for (const id of copyIds(root)) {
     const e = readEntry(root, id, companyId);
     if (!e.ok) continue;
+    if (held.has(id)) continue;
     const last = Date.parse(e.marker.lastUsedAt);
     if (!(at.getTime() - last > ttlDays * DAY_MS)) continue;
     const before = copyView(e.marker, e.file, ttlDays);
@@ -614,6 +645,40 @@ export async function expireCopies(
         .sync();
     fs.rmSync(path.join(root, id), { recursive: true, force: true });
     removed.push(id);
+  }
+  return removed;
+}
+
+/** A snapshot file and its SQLite side files. */
+export function removeSnapshotFiles(file: string): void {
+  for (const f of [file, ...SNAPSHOT_SIDE_FILES.map((x) => file + x)])
+    fs.rmSync(f, { force: true });
+}
+
+/**
+ * Issue 234 round 3 (lead's A control 3): expiry's sweep of `.read` files a
+ * crash left (boot, create_whatif; the caller holds the queue, so no read is
+ * running). Only a file named as a snapshot whose marker is this company's
+ * copy of that id goes, with its side files; anything else is left.
+ */
+export function sweepSnapshots(fyo: Fyo, companyId: string): string[] {
+  const dir = path.join(whatIfRootOf(fyo), READ_FOLDER);
+  if (!fs.existsSync(dir)) return [];
+  const removed: string[] = [];
+  for (const name of fs.readdirSync(dir).sort()) {
+    const m = SNAPSHOT_NAME.exec(name);
+    if (!m) continue;
+    const file = path.join(dir, name);
+    let marker: CopyMarker | null = null;
+    try {
+      marker = fs.statSync(file).isFile() ? readMarker(file) : null;
+    } catch {
+      marker = null;
+    }
+    if (!marker || marker.companyId !== companyId || marker.copyId !== m[1])
+      continue;
+    removeSnapshotFiles(file);
+    removed.push(name);
   }
   return removed;
 }
