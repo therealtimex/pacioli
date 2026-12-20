@@ -653,6 +653,8 @@ function returnMocks(calls: Any[], answer: (q: Any) => Any = () => null) {
     view: async (_tk: string, name: string, q: Any) => {
       calls.push([name, q]);
       if (name === 'accounts') return CHART;
+      if (name === 'cit-return-choices')
+        return { citReturnChoices: null, cooperativeRevenueMethodAttested: false };
       const out = answer(q);
       if (out instanceof Error) throw out;
       const s = await import('../gallery/sample/citReturn');
@@ -1275,6 +1277,8 @@ test('ui r144 3a: [B4] leaves out 821, the CIT expense, and its sub-accounts (Pr
       view: async (_tk: string, name: string, q: Any) => {
         calls.push([name, q]);
         if (name === 'accounts') return CHART_821;
+        if (name === 'cit-return-choices')
+          return { citReturnChoices: null, cooperativeRevenueMethodAttested: false };
         const s = await import('../gallery/sample/citReturn');
         return { citReturn: s.CIT_RETURN_PAYABLE };
       },

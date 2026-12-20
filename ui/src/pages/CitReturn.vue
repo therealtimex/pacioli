@@ -184,13 +184,17 @@ const asked = computed(() => {
  * view still reads them itself.
  */
 const savedByYear = ref<Record<string, SavedCitReturnChoices | null>>({});
-const revenueMethodByYear = ref<Record<string, boolean>>({});
+const revenueMethodByYear = ref<Record<string, boolean | null>>({});
+const choiceReadFailedByYear = ref<Record<string, boolean>>({});
+const comparisonStatus = computed(() => revenueMethodByYear.value[fromAddress().year] ?? null);
+const choiceReadFailed = computed(() => !!choiceReadFailedByYear.value[fromAddress().year]);
 const readableYear = (y: string) =>
   /^\d{4}$/.test(y) && Number(y) >= CIT_RETURN_FIRST_YEAR;
 async function loadSaved(year: string, again = false) {
   if (!again && year in savedByYear.value) return;
   let got: SavedCitReturnChoices | null = null;
-  let revenueMethod = false;
+  let revenueMethod: boolean | null = null;
+  let choiceReadFailed = false;
   if (
     readableYear(year) &&
     !citReturnHiddenType(session.companyView?.organizationType)
@@ -201,12 +205,19 @@ async function loadSaved(year: string, again = false) {
         cooperativeRevenueMethodAttested: boolean;
       }>(token(), 'cit-return-choices', { year });
       got = data.citReturnChoices;
+      if (typeof data.cooperativeRevenueMethodAttested !== 'boolean')
+        throw new Error('The annual tax method could not be read.');
       revenueMethod = data.cooperativeRevenueMethodAttested;
     } catch {
       got = null;
+      choiceReadFailed = true;
     }
   savedByYear.value = { ...savedByYear.value, [year]: got };
   revenueMethodByYear.value = { ...revenueMethodByYear.value, [year]: revenueMethod };
+  choiceReadFailedByYear.value = { ...choiceReadFailedByYear.value, [year]: choiceReadFailed };
+}
+function retryChoiceRead() {
+  void loadSaved(fromAddress().year, true);
 }
 const savedOf = (year: string) => savedByYear.value[year] ?? null;
 /** The form as the address's view uses it: saved, the link laid over. */
@@ -633,7 +644,7 @@ onBeforeUnmount(donePrinting);
 <template>
   <main class="cit-return p-3 sm:p-6 space-y-4" data-test="cit-return">
     <PageHeader :title="t('citReturn.title')" :back="reportsBack()">
-      <template v-if="ret && !notAsked && !hidden && !revenueMethodByYear[fromAddress().year]" #actions>
+      <template v-if="ret && !notAsked && !hidden && comparisonStatus === false" #actions>
         <CsvButton :fetch-csv="csv" :file-name="citReturnFileName(ret)" />
         <Button
           variant="outline"
@@ -649,10 +660,20 @@ onBeforeUnmount(donePrinting);
     }}</Notice>
 
     <Notice
-      v-if="revenueMethodByYear[fromAddress().year]"
+      v-if="comparisonStatus === true"
       level="attention"
       data-test="cit-return-profit-method-comparison"
     >{{ t('coopRevenue.profitDestination') }}</Notice>
+
+    <Notice
+      v-if="!hidden && readableYear(fromAddress().year) && comparisonStatus === null"
+      level="attention"
+      data-test="cit-return-method-unknown"
+    >{{ t(choiceReadFailed ? 'coopRevenue.profitStatusFailed' : 'coopRevenue.profitStatusChecking') }}
+      <template v-if="choiceReadFailed" #action>
+        <Button type="button" variant="outline" size="sm" data-test="cit-return-method-retry" @click="retryChoiceRead">{{ t('coopRevenue.profitStatusRetry') }}</Button>
+      </template>
+    </Notice>
 
     <!-- ui r148a: a type this return isn't read for: words, no form. -->
     <Notice v-if="hidden" level="note" data-test="cit-return-hidden-chart">
@@ -695,7 +716,7 @@ onBeforeUnmount(donePrinting);
     </Notice>
 
     <form
-      v-if="!hidden"
+      v-if="!hidden && (comparisonStatus !== null || !readableYear(fromAddress().year))"
       class="grid gap-4 sm:grid-cols-2"
       data-test="cit-return-form"
       novalidate
@@ -1075,7 +1096,7 @@ onBeforeUnmount(donePrinting);
          amount booked in the next year's first quarter; its own block, so
          the return's view never reads it. -->
     <CitTrueUp
-      v-if="!hidden && !wholeYear && readableYear(fromAddress().year)"
+      v-if="!hidden && comparisonStatus !== null && !wholeYear && readableYear(fromAddress().year)"
       :year="fromAddress().year"
       :saved="savedOf(fromAddress().year)?.yearEndTrueUp ?? null"
       :owner="owner"
@@ -1115,7 +1136,11 @@ onBeforeUnmount(donePrinting);
           >
         </template>
       </Notice>
-      <CitReturnSheet v-if="ret && !notAsked" :ret="ret" />
+      <CitReturnSheet
+        v-if="ret && !notAsked && comparisonStatus !== null"
+        :ret="ret"
+        :comparison="comparisonStatus === true"
+      />
     </StateBlock>
   </main>
 </template>

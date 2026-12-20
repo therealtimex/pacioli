@@ -370,6 +370,8 @@ function pageMocks(
       calls.push([name, q]);
       if (name === 'accounts')
         return chartOf(q.rootType === 'Income' ? income : expenses);
+      if (name === 'cit-return-choices')
+        return { citReturnChoices: null, cooperativeRevenueMethodAttested: false };
       const out = answer(q);
       if (out instanceof Error) throw out;
       return { citReturn: out };

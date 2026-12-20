@@ -40,7 +40,7 @@ import TaxDueLine from './TaxDueLine.vue';
 import { accountCode } from '../lib/vatReturn';
 
 const focusSection = (id: string) => document.getElementById(id)?.focus();
-const props = defineProps<{ ret: CitReturn }>();
+const props = defineProps<{ ret: CitReturn; comparison?: boolean }>();
 
 const money = (v: string | null | undefined) =>
   amt(v ?? '0', props.ret.currency);
@@ -111,7 +111,10 @@ function provisionalWords(i: CitReturnIssue) {
  * the result (not again here).
  */
 const issues = computed(() =>
-  props.ret.issues.filter((i) => !['CIT_LOSS_YEAR', 'CIT_EXCHANGE_LEFT_OUT', 'VND_RATE_CHANGED'].includes(i.code))
+  props.ret.issues.filter((i) =>
+    !['CIT_LOSS_YEAR', 'CIT_EXCHANGE_LEFT_OUT', 'VND_RATE_CHANGED'].includes(i.code) &&
+    (!props.comparison || !['CIT_PROVISIONAL_SHORT', 'CIT_PAID_AFTER_FILING_DEADLINE'].includes(i.code))
+  )
 );
 function issueWords(i: CitReturnIssue) {
   if (i.code === 'FCT_SAVED_PAYMENT_GONE')
@@ -177,7 +180,15 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
 </script>
 
 <template>
-  <div class="cit-return-sheet space-y-4" data-test="cit-return-sheet">
+  <div
+    class="cit-return-sheet space-y-4"
+    :class="comparison ? 'rounded-lg border-2 border-border p-4' : ''"
+    :data-test="comparison ? 'cit-return-comparison-frame' : 'cit-return-sheet'"
+  >
+    <div v-if="comparison" class="space-y-1" data-test="cit-return-comparison-heading">
+      <h2 class="text-lg font-semibold">{{ t('coopRevenue.profitSheetTitle') }}</h2>
+      <p class="text-sm">{{ t('coopRevenue.profitSheetHelp') }}</p>
+    </div>
     <header class="space-y-1">
       <p class="font-semibold" data-test="cit-return-form">
         <span lang="vi">{{ ret.form }} · {{ ret.year }}</span>
@@ -211,7 +222,7 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
         >
       </p>
       <TaxDueLine
-        v-if="ret.deadline"
+        v-if="ret.deadline && !comparison"
         :deadline="ret.deadline"
         :today="today()"
       />
@@ -222,6 +233,7 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
     </header>
 
     <p
+      v-if="!comparison"
       class="text-lg font-semibold"
       :data-kind="ret.result.kind"
       data-test="cit-return-result"
@@ -506,7 +518,7 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
       >
     </p>
 
-    <section class="space-y-1" data-test="cit-return-provisional">
+    <section v-if="!comparison" class="space-y-1" data-test="cit-return-provisional">
       <h2 class="text-lg font-semibold">
         {{ t('citReturn.provisionalTitle') }}
       </h2>

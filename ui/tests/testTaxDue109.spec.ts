@@ -159,6 +159,20 @@ test('issue 109 F: each return shows when it is due, and none without a date', a
   }
 });
 
+test('#216: an attested revenue-method cooperative sees only a framed profit comparison', async (t) => {
+  const page = await mountSheet('CitReturnSheet', {
+    ret: CIT_RETURN_PAYABLE,
+    comparison: true,
+  });
+  t.equal(page.byTest('tax-due').length, 0, 'no filing or payment deadline');
+  t.equal(page.byTest('cit-return-result').length, 0, 'no standalone payable result');
+  t.equal(page.byTest('cit-return-provisional').length, 0, 'no provisional payment instruction');
+  t.equal(page.byTest('cit-return-comparison-frame').length, 1, 'formal rows sit in a comparison frame');
+  t.equal(page.byTest('cit-return-lines').length, 1, 'formal rows remain available to compare');
+  page.unmount();
+  t.end();
+});
+
 test('issue 109 F (verifier S4-1): no weekend note where the day is said in words', async (t) => {
   for (const [onHoliday, n] of [
     [false, 1],

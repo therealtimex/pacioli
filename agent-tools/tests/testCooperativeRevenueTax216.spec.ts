@@ -241,6 +241,53 @@ test('a return follows the sale year and eligibility must be attested', async (t
   t.end();
 });
 
+test('a credit note from a year outside the revenue method is withheld', async (t) => {
+  const fyo = await company();
+  await fyo.doc.getNewDoc(ModelNameEnum.Party, {
+    name: 'KH Mẫu', role: 'Customer', defaultAccount: await leaf(fyo, '131'),
+  }).sync();
+  await item(fyo, 'S216', 'Dịch vụ');
+  t.equal((await save(fyo, choice(2027, null, [{ businessLine: 'Dịch vụ', kind: 'services' }]))).status, 200);
+  t.equal((await save(fyo, choice(2028, true, [{ businessLine: 'Dịch vụ', kind: 'services' }]))).status, 200);
+  const original = await sale(fyo, '2027-12-20', [['S216', 10_000_000]]);
+  await sale(fyo, '2028-01-09', [['S216', 10_000_000]], original);
+  let r = await cooperativeRevenueTax(fyo, '2028-01-01', '2028-03-31');
+  t.equal(r.rows[0].revenue, '0.00', 'missing original-year method cannot reduce taxable services');
+  t.equal(r.totals.citSubtotal, '0.00', 'no negative CIT');
+  t.equal(r.withheldReturns[0].originalSale, original, 'original sale named');
+  t.equal(r.withheldReturns[0].reasonCode, 'methodMissing');
+  t.equal(r.totals.complete, false, 'method mismatch blocks completeness');
+  t.equal((await save(fyo, choice(2027, false, [{ businessLine: 'Dịch vụ', kind: 'services' }]))).status, 200);
+  r = await cooperativeRevenueTax(fyo, '2028-01-01', '2028-03-31');
+  t.equal(r.rows[0].revenue, '0.00', 'declined original-year method also cannot reduce taxable services');
+  t.equal(r.withheldReturns[0].reasonCode, 'profitMethod', 'reason distinguishes a declined method');
+  t.equal(r.totals.complete, false);
+  t.end();
+});
+
+test('offsetting unidentified 515 vouchers remain separate incomplete gaps', async (t) => {
+  const fyo = await company();
+  const cash = await leaf(fyo, '1111');
+  const financial = await leaf(fyo, '515');
+  for (const [date, debit515] of [['2027-11-30', false], ['2027-12-01', true]] as const) {
+    const doc = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+      entryType: 'Journal Entry', date, userRemark: '515 offset synthetic',
+      accounts: debit515
+        ? [{ account: financial, debit: fyo.pesa(100) }, { account: cash, credit: fyo.pesa(100) }]
+        : [{ account: cash, debit: fyo.pesa(100) }, { account: financial, credit: fyo.pesa(100) }],
+    });
+    await doc.sync();
+    await doc.submit();
+  }
+  t.equal((await save(fyo, choice(2027, true, []))).status, 200);
+  const r = await cooperativeRevenueTax(fyo, '2027-10-01', '2027-12-31');
+  t.equal(r.financialIncomeToSort, '0.00', 'the net happens to be zero');
+  t.equal(r.financialUnsorted.length, 2, 'both references remain visible');
+  t.deepEqual(r.financialUnsorted.map((x) => x.revenue).sort(), ['-100.00', '100.00']);
+  t.equal(r.totals.complete, false, 'unidentified vouchers, not their sum, determine completeness');
+  t.end();
+});
+
 test('515 stays unsorted until the owner identifies its voucher as interest', async (t) => {
   const fyo = await company();
   const journal = async (date: string, amount: number) => {

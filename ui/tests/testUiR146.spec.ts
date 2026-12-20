@@ -1203,6 +1203,8 @@ function returnMocks(calls: Any[], answer: (q: Any) => Any = () => null) {
     view: async (_tk: string, name: string, q: Any) => {
       calls.push([name, q]);
       if (name === 'accounts') return CHART;
+      if (name === 'cit-return-choices')
+        return { citReturnChoices: null, cooperativeRevenueMethodAttested: false };
       const out = answer(q);
       if (out instanceof Error) throw out;
       const s = await import('../gallery/sample/citReturn');

@@ -297,6 +297,14 @@ export async function cooperativeRevenueTax(
     reason: string;
     basis: string;
   }[] = [];
+  const withheldReturns: {
+    originalSale: string;
+    originalYear: number | null;
+    line: string | null;
+    revenue: string;
+    reasonCode: 'saleMissing' | 'beforeMethod' | 'methodMissing' | 'profitMethod';
+    reason: string;
+  }[] = [];
   const yearsUsed = new Set<number>([year]);
   let revenue = zero();
   for (const v of vouchers) {
@@ -311,6 +319,30 @@ export async function cooperativeRevenueTax(
     );
     for (const s of shares.get(v) ?? []) {
       revenue = revenue.add(s.net);
+      if (original && (y === null || y < 2025 || choices?.eligible !== true)) {
+        const reasonCode = y === null
+          ? 'saleMissing'
+          : y < 2025
+          ? 'beforeMethod'
+          : choices?.eligible === false
+          ? 'profitMethod'
+          : 'methodMissing';
+        const reason = {
+          saleMissing: 'The original sale is not in the books.',
+          beforeMethod: 'The original sale year is before this revenue method applies.',
+          methodMissing: 'The original sale year has no eligible revenue-method attestation.',
+          profitMethod: 'The original sale year was not attested for the revenue method.',
+        }[reasonCode];
+        withheldReturns.push({
+          originalSale: original,
+          originalYear: y,
+          line: s.line === NO_BUSINESS_LINE ? null : s.line,
+          revenue: moneyToString(s.net),
+          reasonCode,
+          reason,
+        });
+        continue;
+      }
       const choice = kinds.get(s.line);
       if (!choice || y === null || s.line === NO_BUSINESS_LINE) {
         toSort.push({
@@ -343,6 +375,12 @@ export async function cooperativeRevenueTax(
     }
   }
   let financialIncomeToSort = zero();
+  const financialUnsorted: {
+    date: string;
+    referenceType: string;
+    referenceName: string;
+    revenue: string;
+  }[] = [];
   const interestIn = new Set(
     (saved?.interest ?? [])
       .filter((v) => v.date >= fromDate && v.date <= toDate)
@@ -354,7 +392,15 @@ export async function cooperativeRevenueTax(
       seenInterest.add(keyOf(v));
       revenue = revenue.add(v.net);
       amounts.set('services', (amounts.get('services') ?? zero()).add(v.net));
-    } else financialIncomeToSort = financialIncomeToSort.add(v.net);
+    } else if (!v.net.isZero()) {
+      financialIncomeToSort = financialIncomeToSort.add(v.net);
+      financialUnsorted.push({
+        date: v.date,
+        referenceType: v.referenceType,
+        referenceName: v.referenceName,
+        revenue: moneyToString(v.net),
+      });
+    }
   }
   const missingInterest = [...interestIn].filter((k) => !seenInterest.has(k));
   const rows = COOP_REVENUE_KINDS.map((kind) => {
@@ -389,7 +435,11 @@ export async function cooperativeRevenueTax(
     incomplete.push(
       'Some 511 revenue has no owner classification, business line or original sale.'
     );
-  if (!financialIncomeToSort.isZero())
+  if (withheldReturns.length)
+    incomplete.push(
+      'A return from a sale year without an eligible revenue-method attestation was withheld from the CIT subtotal.'
+    );
+  if (financialUnsorted.length)
     incomplete.push(
       'Some 515 financial income has not been identified as interest or otherwise resolved.'
     );
@@ -417,7 +467,9 @@ export async function cooperativeRevenueTax(
     toSortRevenue: moneyToString(toSortRevenue),
     exempt,
     exemptRevenue: moneyToString(exemptRevenue),
+    withheldReturns,
     financialIncomeToSort: moneyToString(financialIncomeToSort),
+    financialUnsorted,
     missingInterest,
     totals: {
       revenue: moneyToString(revenue),

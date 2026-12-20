@@ -1090,6 +1090,8 @@ function returnMocks(calls: Any[]) {
     view: async (_tk: string, name: string, q: Any) => {
       calls.push([name, q]);
       if (name === 'accounts') return CHART;
+      if (name === 'cit-return-choices')
+        return { citReturnChoices: null, cooperativeRevenueMethodAttested: false };
       const s = await import('../gallery/sample/citReturn');
       return { citReturn: s.CIT_RETURN_PAYABLE };
     },

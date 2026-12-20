@@ -85,7 +85,15 @@ interface Tax {
     basis: string;
   }[];
   exemptRevenue: string;
+  withheldReturns: {
+    originalSale: string;
+    originalYear: number | null;
+    line: string | null;
+    revenue: string;
+    reasonCode: 'saleMissing' | 'beforeMethod' | 'methodMissing' | 'profitMethod';
+  }[];
   financialIncomeToSort: string;
+  financialUnsorted: (Interest & { revenue: string })[];
   missingInterest: string[];
   totals: {
     revenue: string;
@@ -163,7 +171,23 @@ const statusEl = ref<HTMLElement | null>(null);
 const setup = computed(
   () => v.value?.choices.find((x) => x.year === form.value?.year) ?? null
 );
-const years = computed(() => v.value?.choices.map((x) => x.year) ?? []);
+const years = computed(() =>
+  (v.value?.choices.map((x) => x.year) ?? []).sort((a, b) =>
+    a === tax.value?.year ? -1 : b === tax.value?.year ? 1 : a - b
+  )
+);
+const resultYears = computed(() => {
+  const needed = new Set(
+    tax.value?.toSort
+      .filter((r) => nonZero(r.revenue) && r.year !== null)
+      .map((r) => r.year as number) ?? []
+  );
+  for (const r of tax.value?.withheldReturns ?? [])
+    if (r.reasonCode === 'methodMissing' && r.originalYear !== null)
+      needed.add(r.originalYear);
+  if (tax.value?.missingInterest.length) needed.add(tax.value.year);
+  return years.value.filter((year) => needed.has(year));
+});
 watch(
   asked,
   () => {
@@ -175,7 +199,7 @@ watch(
 function focus(id: string) {
   void nextTick(() => document?.getElementById(id)?.focus());
 }
-function open(year: number) {
+function open(year: number, target: 'method' | 'interest' = 'method') {
   const s = v.value?.choices.find((x) => x.year === year);
   if (!s || !owner.value) return;
   form.value = {
@@ -208,7 +232,7 @@ function open(year: number) {
   tried.value = false;
   formError.value = '';
   saved.value = '';
-  focus('coop-eligible');
+  focus(target === 'interest' ? 'coop-interest-first' : 'coop-eligible');
 }
 function cancel() {
   const year = form.value?.year;
@@ -275,7 +299,8 @@ async function save() {
     await read.load({ keep: true });
     const gaps =
       (v.value?.tax.toSort.length ?? 0) +
-      (nonZero(v.value?.tax.financialIncomeToSort) ? 1 : 0);
+      (v.value?.tax.financialUnsorted.length ?? 0) +
+      (v.value?.tax.withheldReturns.length ?? 0);
     saved.value = gaps
       ? t('coopRevenue.savedRemaining', { count: String(gaps) })
       : t('coopRevenue.saved');
@@ -405,7 +430,8 @@ function onQuarter(quarter: string) {
               <p
                 v-if="
                   !nonZero(tax.totals.revenue) &&
-                  !nonZero(tax.financialIncomeToSort)
+                  !tax.financialUnsorted.length &&
+                  !tax.withheldReturns.length
                 "
               >
                 {{ t('coopRevenue.noRevenue') }}
@@ -429,20 +455,39 @@ function onQuarter(quarter: string) {
                   })
                 }}
               </p>
+              <p
+                v-if="tax.financialUnsorted.length || tax.withheldReturns.length"
+                class="text-sm text-text-muted"
+                data-test="coop-unresolved-counts"
+              >{{ t('coopRevenue.unresolvedCounts', {
+                financial: String(tax.financialUnsorted.length),
+                returns: String(tax.withheldReturns.length),
+              }) }}</p>
               <div
                 v-if="!tax.totals.complete && owner"
                 class="flex flex-wrap gap-2"
               >
                 <Button
-                  v-for="year in years"
+                  v-for="year in resultYears"
                   :key="year"
                   type="button"
                   variant="outline"
                   class="whitespace-normal text-left"
+                  data-test="coop-result-year"
+                  :data-year="year"
                   @click="open(year)"
                   >{{
                     t('coopRevenue.reviewYear', { year: String(year) })
                   }}</Button
+                >
+                <Button
+                  v-if="tax.financialUnsorted.length"
+                  type="button"
+                  variant="outline"
+                  class="whitespace-normal text-left"
+                  data-test="coop-result-interest"
+                  @click="open(tax.year, 'interest')"
+                  >{{ t('coopRevenue.identifyInterest') }}</Button
                 >
               </div>
             </template>
@@ -569,10 +614,11 @@ function onQuarter(quarter: string) {
                 {{ t('coopRevenue.financialIntro') }}
               </p>
               <label
-                v-for="x in setup.financialIncomeVouchers"
+                v-for="(x, i) in setup.financialIncomeVouchers"
                 :key="interestKey(x)"
                 class="flex gap-2 items-start break-words"
                 ><input
+                  :id="i === 0 ? 'coop-interest-first' : undefined"
                   type="checkbox"
                   class="mt-1"
                   :checked="form.interest.has(interestKey(x))"
@@ -662,7 +708,8 @@ function onQuarter(quarter: string) {
             v-if="
               !tax.toSort.length &&
               !tax.exempt.length &&
-              !nonZero(tax.financialIncomeToSort)
+              !tax.withheldReturns.length &&
+              !tax.financialUnsorted.length
             "
           >
             {{ t('coopRevenue.noneLeftOut') }}
@@ -700,14 +747,19 @@ function onQuarter(quarter: string) {
                 })
               }}
             </li>
-            <li v-if="nonZero(tax.financialIncomeToSort)">
-              {{ money(tax.financialIncomeToSort) }} ·
+            <li v-for="x in tax.withheldReturns" :key="`withheld-${x.originalSale}-${x.line}`" data-test="coop-withheld-return">
+              {{ money(x.revenue) }} · {{ x.line ?? t('coopRevenue.noLine') }} ·
+              {{ t(x.originalYear === null ? 'coopRevenue.returnWithheldUnknownYear' : 'coopRevenue.returnWithheld', { sale: x.originalSale, year: String(x.originalYear ?? '') }) }}
+              {{ t(`coopRevenue.returnReason.${x.reasonCode}`) }}
+            </li>
+            <li v-for="x in tax.financialUnsorted" :key="`financial-${x.referenceType}-${x.referenceName}`" data-test="coop-financial-unsorted">
+              {{ money(x.revenue) }} · {{ day(x.date) }} · {{ x.referenceType }} {{ x.referenceName }}.
               {{ t('coopRevenue.financialUnsorted') }}
               <Button
                 v-if="owner"
                 type="button"
                 variant="link"
-                @click="open(tax.year)"
+                @click="open(tax.year, 'interest')"
                 >{{ t('coopRevenue.identifyInterest') }}</Button
               >
             </li>
