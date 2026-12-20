@@ -22,6 +22,7 @@
  * A synthetic VND company; all names and figures are made up (rule 9).
  */
 import { TILL_RETURN_REASON } from '../till/tillWrites';
+import { paidFor } from '../till/heldPointsReturn';
 import { printLanguage } from '../print/language';
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
@@ -259,6 +260,27 @@ test('setup: tea (stocked, 10 in at 12,000), cake (not stocked); a sale of 4 tea
     [6, 48000],
     '6 teas left; cost of sales 4 × 12,000'
   );
+});
+
+test('a cancelled till refund is not counted while its return draft is open', async (t) => {
+  const session = await open();
+  const ret = await giveBack(session, 1);
+  const before = await paidFor(fyo, session, ret.note);
+  t.ok(!before.isZero(), 'the open return has a drafted refund');
+  const payments = (await fyo.db.getAllRaw('Payment', {
+    fields: ['name'], filters: { tillSession: session, cancelled: false },
+  })) as { name: string }[];
+  t.equal(payments.length, 1, 'one till payment for the return');
+  await fyo.db.update('Payment', { name: payments[0].name, cancelled: true });
+  t.ok(
+    (await paidFor(fyo, session, ret.note)).isZero(),
+    'after cancellation, the open return has no paid amount'
+  );
+  t.notOk(
+    (await fyo.doc.getDoc('SalesInvoice', ret.note)).submitted,
+    'the return is still a draft'
+  );
+  t.end();
 });
 
 test('A: two returns of the sale in one session, one discarded: only the other goods post, against its own credit note', async (t) => {

@@ -193,6 +193,12 @@ test('TT133 setup: 2025, a profit of 600,000', async (t) => {
 let closeA25: Any;
 test('pin 1: the close drafts the year start last, dated the next fiscal year’s first day', async (t) => {
   closeA25 = await closeTool(A, '2025-12-31');
+  const closeRemark = await a.doc.getDoc('JournalEntry', closeA25.entries[0].journalEntry.name);
+  t.ok(
+    String(closeRemark.remarkEn).startsWith('Closing the income and expense accounts') &&
+      closeRemark.userRemark !== closeRemark.remarkEn,
+    `Vietnamese year-end draft keeps its English copy: ${closeRemark.userRemark} / ${closeRemark.remarkEn}`
+  );
   t.deepEqual(
     (closeA25.entries as Any[]).map((e) => e.purpose),
     ['income', 'expense', 'result', 'yearStart'],

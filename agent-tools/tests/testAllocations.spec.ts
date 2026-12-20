@@ -158,7 +158,33 @@ const find = (o: Any, line: string): Any => {
 
     const amounts: Record<string, string[]> = {};
     for (const month of ['2026-03', '2026-04', '2026-05', '2026-06']) {
-      const out = await write('create_draft_allocations', { month });
+      const settings = fyo.singles.AccountingSettings as Any;
+      const country = settings.country;
+      if (month === '2026-04') settings.country = 'Poland';
+      let out: Any;
+      try {
+        out = await write('create_draft_allocations', { month });
+      } finally {
+        settings.country = country;
+      }
+      if (month === '2026-04') {
+        const polish = await fyo.doc.getDoc('JournalEntry', out.journalEntry.name);
+        t.ok(
+          String(polish.userRemark).includes('2026') &&
+            String(polish.remarkEn).startsWith('Allocations for 2026-04') &&
+            polish.userRemark !== polish.remarkEn,
+          `Polish allocation draft keeps its English copy: ${polish.userRemark} / ${polish.remarkEn}`
+        );
+      }
+      if (month === '2026-03') {
+        const remark = await fyo.doc.getDoc('JournalEntry', out.journalEntry.name);
+        t.ok(
+          String(remark.userRemark).includes('03') &&
+            String(remark.remarkEn).startsWith('Allocations for 2026-03') &&
+            remark.userRemark !== remark.remarkEn,
+          `Vietnamese allocation draft keeps its English copy: ${remark.userRemark} / ${remark.remarkEn}`
+        );
+      }
       amounts[month] = (out.lines as Any[]).map((l) => `${l.schedule} ${l.amount}`);
       if (month === '2026-03') {
         t.equal((await write('create_draft_allocations', { month })).journalEntry, null, 'March again, the draft not posted yet: nothing new');

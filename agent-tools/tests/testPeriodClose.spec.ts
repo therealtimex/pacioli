@@ -636,11 +636,21 @@ test('the pre-close check for the second half', async (t) => {
   const lines = await V.read('list_unreconciled_bank_lines', {
     account: '1121-02',
   });
+  await vn.db.update('BankStatementLine', {
+    name: lines.lines[0].name,
+    description: null,
+  });
   const fee = await V.write('create_draft_from_bank_line', {
     line: lines.lines[0].name,
     type: 'JournalEntry',
     account: '64227',
   });
+  const bankRemark = await vn.doc.getDoc('JournalEntry', fee.draft.name);
+  t.ok(
+    String(bankRemark.remarkEn).startsWith('Bank line ') &&
+      bankRemark.userRemark !== bankRemark.remarkEn,
+    `a VN bank line with no description drafts a local remark and English copy: ${bankRemark.userRemark} / ${bankRemark.remarkEn}`
+  );
   await V.post([fee.draft.name]);
   await V.write('discard_draft', {
     schemaName: 'JournalEntry',
@@ -886,6 +896,34 @@ test('a closing entry is held to its rule', async (t) => {
     }
     t.equal(code, 'CLOSING_ENTRY_INVALID', `${label}: refused`);
   }
+});
+
+test('a Polish bank line without a description drafts a Polish remark and English copy', async (t) => {
+  await V.write('import_bank_statement', {
+    account: '1121-02',
+    content: 'date,amount,description\n2027-02-01,-1000,\n',
+    mapping: { date: 'date', amount: 'amount', description: 'description' },
+  });
+  const lines = await V.read('list_unreconciled_bank_lines', { account: '1121-02' });
+  const line = lines.lines.find((l: Any) => l.date === '2027-02-01');
+  t.ok(line, 'the blank-description line was imported');
+  const settings = vn.singles.AccountingSettings as Any;
+  const country = settings.country;
+  settings.country = 'Poland';
+  let draft: Any;
+  try {
+    draft = await V.write('create_draft_from_bank_line', {
+      line: line.name, type: 'JournalEntry', account: '64227',
+    });
+  } finally {
+    settings.country = country;
+  }
+  const remark = await vn.doc.getDoc('JournalEntry', draft.draft.name);
+  t.ok(
+    String(remark.remarkEn).startsWith('Bank line ') &&
+      remark.userRemark !== remark.remarkEn,
+    `Polish bank-line fallback has its English copy: ${remark.userRemark} / ${remark.remarkEn}`
+  );
 });
 
 closeTestFyo(vn, __filename);

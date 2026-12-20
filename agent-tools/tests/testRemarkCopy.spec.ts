@@ -18,6 +18,7 @@ import {
   remarkNumber,
   remarkPair,
 } from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
@@ -48,6 +49,24 @@ test('remarkLanguages and remarkPair: a copy only beside another language', (t) 
     remarkPair(company('Vietnam'), () => 'same'),
     { userRemark: 'same' },
     'a copy that says the same is not stored'
+  );
+  t.end();
+});
+
+test('a Polish general year-end close has local words beside the English copy', (t) => {
+  const pair = remarkPair(company('Poland'), (language) =>
+    language === 'en'
+      ? 'Closing the income and expense accounts for 2026-01-01..2026-12-31 to Retained Earnings'
+      : REMARK_WORDS.yearEndClose[language](
+          remarkDate(language, '2026-01-01'),
+          remarkDate(language, '2026-12-31'),
+          'Retained Earnings'
+        )
+  );
+  t.ok(pair.userRemark.includes('2026') && pair.userRemark !== pair.remarkEn);
+  t.equal(
+    pair.remarkEn,
+    'Closing the income and expense accounts for 2026-01-01..2026-12-31 to Retained Earnings'
   );
   t.end();
 });

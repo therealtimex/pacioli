@@ -91,8 +91,17 @@ test('a stored Vietnamese USD invoice prints its outstanding in the books curren
     await fyo.doc.getNewDoc('Party', {
       name: 'Sample Buyer (synthetic)', role: 'Customer',
     }).sync();
+    const leaf = async (rootType: string) => {
+      const [account] = await fyo.db.getAllRaw('Account', {
+        fields: ['name'], filters: { rootType, isGroup: false },
+        orderBy: 'name', order: 'asc',
+      });
+      return String(account.name);
+    };
     await fyo.doc.getNewDoc('Item', {
       name: 'Sample Service (synthetic)', itemType: 'Service', for: 'Sales',
+      incomeAccount: await leaf('Income'),
+      expenseAccount: await leaf('Expense'),
     }).sync();
     const doc = fyo.doc.getNewDoc('SalesInvoice', {
       party: 'Sample Buyer (synthetic)',

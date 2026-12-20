@@ -954,6 +954,19 @@ test('issue 231 part 3: Put the file back on a posted record: the same hash only
     [['hoa-don.pdf', row.sha256]],
     'the posted record names the same file'
   );
+  // A cancelled document has submitted=false in storage. The record's file
+  // remains signed and can still be restored from its matching bytes.
+  await fyo.db.update('JournalEntry', {
+    name, submitted: false, cancelled: true,
+  });
+  fs.renameSync(stored, path.join(tmpDir, 'cancelled-aside.pdf'));
+  const cancelledBack = await put(APPROVER_TOKEN, { putBackBy: 'Lan Nguyen' });
+  t.deepEqual(
+    [cancelledBack.status, cancelledBack.body.result?.putBack, cancelledBack.body.result?.changed],
+    [200, true, false],
+    'a cancelled record is eligible for the same file restore'
+  );
+  t.ok(fs.existsSync(stored), 'the cancelled record has its source bytes again');
 });
 
 test('teardown', async (t) => {

@@ -165,6 +165,13 @@ const vnd = (x: number) =>
 
   test('Vietnam: March by the day, April a full month; a second run drafts nothing', async (t) => {
     const march = await write('create_draft_depreciation', { month: '2026-03' });
+    const remark = await fyo.doc.getDoc('JournalEntry', march.journalEntry.name);
+    t.ok(
+      String(remark.userRemark).includes('03') &&
+        String(remark.remarkEn).startsWith('Depreciation for 2026-03') &&
+        remark.userRemark !== remark.remarkEn,
+      `Vietnamese depreciation draft keeps its English copy: ${remark.userRemark} / ${remark.remarkEn}`
+    );
     const marchAmount = cumTo(16 / 31);
     t.deepEqual(
       [march.date, march.lines[0].amount, march.journalEntry.entryType],
@@ -181,7 +188,22 @@ const vnd = (x: number) =>
     );
     t.equal((await write('create_draft_depreciation', { month: '2026-03' })).journalEntry, null, 'March again, posted: nothing new');
 
-    const april = await write('create_draft_depreciation', { month: '2026-04' });
+    const settings = fyo.singles.AccountingSettings as Any;
+    const country = settings.country;
+    settings.country = 'Poland';
+    let april: Any;
+    try {
+      april = await write('create_draft_depreciation', { month: '2026-04' });
+    } finally {
+      settings.country = country;
+    }
+    const polish = await fyo.doc.getDoc('JournalEntry', april.journalEntry.name);
+    t.ok(
+      String(polish.userRemark).includes('2026') &&
+        String(polish.remarkEn).startsWith('Depreciation for 2026-04') &&
+        polish.userRemark !== polish.remarkEn,
+      `Polish depreciation draft keeps its English copy: ${polish.userRemark} / ${polish.remarkEn}`
+    );
     const n = (v: string) => Number(v.replace('.00', ''));
     const aprilAmount = vnd(n(cumTo(1 + 16 / 31)) - n(marchAmount));
     t.equal(april.lines[0].amount, aprilAmount, `April: ${aprilAmount} (to-date ${cumTo(1 + 16 / 31)} less ${marchAmount})`);

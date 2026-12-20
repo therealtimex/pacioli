@@ -197,11 +197,32 @@ test('one draft per bank, the invoices on one: each at its own rate, and neither
     invoices: true,
     rates: [{ currency: 'USD', rate: '25600' }],
   });
-  const other = await write('create_draft_revaluation', {
-    date: DAY,
-    accounts: ['1122-02'],
-    rates: [{ currency: 'USD', rate: '25400' }],
-  });
+  const remark = await fyo.doc.getDoc('JournalEntry', usual.journalEntry.name);
+  t.ok(
+    String(remark.remarkEn).startsWith('Revaluation of foreign-currency balances and open invoices') &&
+      remark.userRemark !== remark.remarkEn,
+    `Vietnamese revaluation draft keeps its English copy: ${remark.userRemark} / ${remark.remarkEn}`
+  );
+  const settings = fyo.singles.AccountingSettings as Any;
+  const country = settings.country;
+  settings.country = 'Poland';
+  let other: Any;
+  try {
+    other = await write('create_draft_revaluation', {
+      date: DAY,
+      accounts: ['1122-02'],
+      rates: [{ currency: 'USD', rate: '25400' }],
+    });
+  } finally {
+    settings.country = country;
+  }
+  const polish = await fyo.doc.getDoc('JournalEntry', other.journalEntry.name);
+  t.ok(
+    String(polish.userRemark).includes('USD') &&
+      String(polish.remarkEn).startsWith('Revaluation of foreign-currency balances') &&
+      polish.userRemark !== polish.remarkEn,
+    `Polish revaluation draft keeps its English copy: ${polish.userRemark} / ${polish.remarkEn}`
+  );
   const seen = (out: Any) =>
     (out.lines as Any[]).map((l) => [
       l.invoice?.name ?? l.account,
