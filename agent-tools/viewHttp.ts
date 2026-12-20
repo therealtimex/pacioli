@@ -200,6 +200,7 @@ import {
 } from './household';
 import { householdTaxCard } from './householdTax';
 import { microRevenueTaxPage } from './microRevenueTaxPage';
+import { cooperativeRevenueTaxPage } from './cooperativeRevenueTaxPage';
 import { landlordView } from './landlordTax';
 import { householdTaxMethodsView } from './householdTaxMethods';
 import { microSize } from './microSize';
@@ -488,6 +489,7 @@ export const VIEW_ROUTES = [
   'vnd-statement-rates',
   // #116 (task vn12): its VAT and CIT as a % of revenue.
   'micro-revenue-tax',
+  'cooperative-revenue-tax',
   // #139 (task hh5): a Vietnamese landlord's page.
   'landlord',
   'cash-flow',
@@ -2781,6 +2783,11 @@ const ROUTES: Record<
         q.quarter
       ),
     };
+  },
+
+  async 'cooperative-revenue-tax'(fyo, query) {
+    const q = parse<InferShape<typeof microRevenueTaxQuery.shape>>(microRevenueTaxQuery, query);
+    return { cooperativeRevenueTax: await cooperativeRevenueTaxPage(fyo, await companyToday(fyo), q.quarter) };
   },
 
   async 'household-methods'(fyo, query) {

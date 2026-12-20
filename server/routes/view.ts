@@ -69,6 +69,7 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   // #111 C2 (task vn11): a fiscal year's rates for its statements in VND.
   'vnd-statement-rates': '/api/view/vnd-statement-rates',
   'micro-revenue-tax': '/api/view/micro-revenue-tax',
+  'cooperative-revenue-tax': '/api/view/cooperative-revenue-tax',
   // #139 (task hh5): a Vietnamese landlord's page.
   landlord: '/api/view/landlord',
   'cash-flow': '/api/view/cash-flow',

@@ -134,6 +134,7 @@ import {
   microBusinessKindsSettings,
   setMicroBusinessKinds,
 } from './microRevenueTax';
+import { cooperativeRevenueChoiceSettings, setCoopRevenueChoice } from './cooperativeRevenueChoiceSettings';
 import {
   setShareholding,
   shareholdingSettings,
@@ -990,6 +991,22 @@ const settingsSpec = s.object({
       ),
     })
   ),
+  // #216: owner-attested cooperative CIT on revenue, for a calendar year.
+  cooperativeRevenueChoice: s.optional(s.object({
+    year: s.int({ min: 2025, max: 2999 }),
+    eligible: s.nullable(s.boolean('Can record revenue but cannot determine costs and income.')),
+    lines: s.array(s.object({
+      businessLine: s.string({ max: 140 }), kind: s.string({ max: 40 }),
+      exempt: s.boolean('The whole business line is claimed exempt for this year.'),
+      exemptReason: s.optional(s.nullable(s.string({ max: 500 }))),
+      exemptBasis: s.optional(s.nullable(s.string({ max: 500 }))),
+    }), { max: 200 }),
+    interest: s.array(s.object({
+      date: s.date('Date of 515 voucher.'),
+      referenceType: s.string({ max: 100 }),
+      referenceName: s.string({ max: 200 }),
+    }), { max: 500 }),
+  })),
   // #134 (task hh2): a household business's sector groups and allowance
   // spread for a year (agent-tools/householdTax.ts); the owner's only.
   householdTaxSetup: s.optional(
@@ -2281,6 +2298,7 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'cit-return',
   // #130 (task set2): the CIT return's saved choices, for its form.
   'cit-return-choices',
+  'cooperative-revenue-tax',
   // #109 part 4 (task 109q): read with a body, as pit-return.
   'pit-finalisation',
   'fct-return',
@@ -2990,6 +3008,7 @@ async function handleDrafting(
           ...(await organizationTypeSettings(fyo)),
           ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
           ...(await microBusinessKindsSettings(fyo, await companyToday(fyo))),
+          ...(await cooperativeRevenueChoiceSettings(fyo, await companyToday(fyo))),
           ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
           ...(await householdTaxSetupSettings(fyo, await companyToday(fyo))),
           ...(await landlordYearSettingsBlock(fyo, await companyToday(fyo))),
@@ -3051,6 +3070,7 @@ async function handleDrafting(
     input.organizationType === undefined &&
     input.microTaxGroup === undefined &&
     input.microBusinessKinds === undefined &&
+    input.cooperativeRevenueChoice === undefined &&
     input.householdTaxStatus === undefined &&
     input.householdTaxSetup === undefined &&
     input.householdVatCut === undefined &&
@@ -3096,7 +3116,7 @@ async function handleDrafting(
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, microBusinessKinds, householdTaxStatus, householdTaxSetup, householdVatCut, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, fctDeclareByMonth, taxFilingFrequency, fctTaxForPayment, foreignContractorTerms, relatedParty, vndRates, vndStatementRates, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, covenants, companyTaxCode or companyContact',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, microBusinessKinds, cooperativeRevenueChoice, householdTaxStatus, householdTaxSetup, householdVatCut, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, fctDeclareByMonth, taxFilingFrequency, fctTaxForPayment, foreignContractorTerms, relatedParty, vndRates, vndStatementRates, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, covenants, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -3181,6 +3201,8 @@ async function handleDrafting(
             ...input.microBusinessKinds,
             ...who,
           });
+    const cooperativeRevenueChoice = input.cooperativeRevenueChoice === undefined
+      ? null : await setCoopRevenueChoice(fyo, { ...input.cooperativeRevenueChoice, ...who });
     // After the type: a company made a household in the same request may
     // set its status with it.
     const taxStatus =
@@ -3453,6 +3475,7 @@ async function handleDrafting(
         ...(await organizationTypeSettings(fyo)),
         ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
         ...(await microBusinessKindsSettings(fyo, await companyToday(fyo))),
+        ...(await cooperativeRevenueChoiceSettings(fyo, await companyToday(fyo))),
         ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
         ...(await householdTaxSetupSettings(fyo, await companyToday(fyo))),
         ...(await landlordYearSettingsBlock(fyo, await companyToday(fyo))),
@@ -3494,6 +3517,7 @@ async function handleDrafting(
         : {}),
       // r152b: what the shareholding request did, in words.
       ...(businessKinds ? { microBusinessKindsRequest: businessKinds } : {}),
+      ...(cooperativeRevenueChoice ? { cooperativeRevenueChoiceRequest: cooperativeRevenueChoice } : {}),
       ...(taxSetup ? { householdTaxSetupRequest: taxSetup } : {}),
       ...(vatCut ? { householdVatCutRequest: vatCut } : {}),
       ...(landlordYear ? { landlordYearRequest: landlordYear } : {}),

@@ -2,6 +2,7 @@ import { SchemaStub } from '../../types';
 import AccountingSettings from './AccountingSettings.json';
 import AnnualFiling from './AnnualFiling.json';
 import CitReturnChoice from './CitReturnChoice.json';
+import CooperativeRevenueChoice from './CooperativeRevenueChoice.json';
 import FctReturnChoice from './FctReturnChoice.json';
 import FixedAsset from './FixedAsset.json';
 import HouseholdOwnerAnswer from './HouseholdOwnerAnswer.json';
@@ -46,6 +47,7 @@ export default [
   JournalEntry,
   AnnualFiling,
   CitReturnChoice,
+  CooperativeRevenueChoice,
   FctReturnChoice,
   HouseholdOwnerAnswer,
   FixedAsset,

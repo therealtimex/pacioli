@@ -132,6 +132,7 @@ import {
 import { getOrganizationTypesInForceTool } from './tools/typesInForce';
 import { getMicroUntakenEntriesTool } from './tools/microCoverage';
 import { getMicroRevenueTaxTool } from './tools/microRevenueTax';
+import { getCooperativeRevenueTaxTool } from './tools/cooperativeRevenueTax';
 import { getMicroStatusTool } from './tools/microStatus';
 import {
   createDraftOpeningFromTt132Tool,
@@ -692,6 +693,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getMicroUntakenEntriesTool,
     // Task vn12 (piece 4): its VAT and CIT as a % of revenue, read-only.
     getMicroRevenueTaxTool,
+    getCooperativeRevenueTaxTool,
     createDraftOpeningFromTt132Tool,
     // Task vn12: opening stock received by item counts once.
     createDraftOpeningStockOffsetTool,
