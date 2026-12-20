@@ -739,6 +739,14 @@ test('issue 219: a gift with a part written off is named, with the amount', asyn
     'a distinct refusal, not a zero-dollar letter');
   t.equal((await recordedLetter(fyo, oldFullLetter.acknowledgment)).covered[0].amount,
     '1000.00', 'the earlier letter snapshot remains immutable');
+  const otherGift = await sell('All forgiven', '2026-09-01', [{ item: GIFT, rate: 200 }]);
+  await pay(String(otherGift.name), '2026-09-02', '200.00');
+  const replacement = await write('print_donor_letter', { party: 'All forgiven', year: 2026 });
+  t.deepEqual(replacement.covered.map((row: Any) => [row.name, row.amount]),
+    [[otherGift.name, '200.00']], 'new letter covers only the other positive gift');
+  const afterReplacement = await read('get_donor_acknowledgment_check', { year: 2026 });
+  t.ok(afterReplacement.lettersToCorrect.some((row: Any) => row.party === 'All forgiven' && row.manualCorrection),
+    'omitting the zero gift does not claim to correct its earlier letter');
   t.end();
 });
 
