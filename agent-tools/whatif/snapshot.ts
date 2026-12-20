@@ -124,7 +124,7 @@ export async function withCopySnapshot<T>(
     fs.chmodSync(snap, 0o600);
     snapshotHooks.afterBackup?.(file);
     if (sha256Of(file) !== copySha256)
-      throw changedError(copyId, 'while it was being read');
+      throw changedError(copyId, 'while its snapshot was being made');
     const fyo = await open(snap);
     let value: T;
     try {

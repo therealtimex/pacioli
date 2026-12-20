@@ -740,11 +740,31 @@ test('a copy that changes while it is read: refused, nothing written (WHATIF_COP
     const e = await refusal(hidden('promote_whatif', input()));
     restore();
     const diff = tableDiff(before, tables(dbPath));
-    return { reason: reasonOf(e), tables: Object.keys(diff), left: readLeft() };
+    return {
+      reason: reasonOf(e),
+      message: String(e?.message),
+      tables: Object.keys(diff),
+      left: readLeft(),
+    };
   };
+  let opened = 0;
   const afterBackup = await changedBetween(
-    () => (snapshotHooks.afterBackup = bump),
-    () => (snapshotHooks.afterBackup = undefined)
+    () => {
+      snapshotHooks.afterBackup = bump;
+      setWhatIfOpener(async (file) => {
+        opened++;
+        return openWhatIfFyo(file);
+      });
+    },
+    () => {
+      snapshotHooks.afterBackup = undefined;
+      setWhatIfOpener(openWhatIfFyo);
+    }
+  );
+  t.equal(opened, 0, 'changed during the backup: the snapshot is never opened');
+  t.ok(
+    afterBackup.message.includes('while its snapshot was being made'),
+    'and the refusal says when'
   );
   t.equal(
     afterBackup.reason,
@@ -765,6 +785,10 @@ test('a copy that changes while it is read: refused, nothing written (WHATIF_COP
         return fyo;
       }),
     () => setWhatIfOpener(openWhatIfFyo)
+  );
+  t.ok(
+    afterRead.message.includes('after it was read'),
+    'changed during the read: the refusal says when'
   );
   t.equal(
     afterRead.reason,
