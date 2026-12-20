@@ -513,6 +513,8 @@ const LINE_WORDS: Record<string, [string, string[]]> = {
     'draft.lineRefusal.otherUnit',
     ['rule', 'unit', 'stockUnit'],
   ],
+  // Sweep 12-19 (PUX SG9b S4-3): not the agent's "pass tax: …".
+  ITEM_DEFAULT_TAX: ['draft.lineRefusal.itemDefaultTax', ['item', 'tax']],
 };
 export function lineRefusalWords(
   issue: Pick<FormIssue, 'code' | 'facts'>

@@ -240,19 +240,19 @@ const leadsState = computed(() => {
               <p class="text-sm text-text-muted">{{ c!.sub }}</p>
               <dl class="text-sm space-y-1">
                 <div class="flex gap-2">
-                  <dt class="text-text-muted shrink-0">
+                  <dt class="text-text-muted flex-shrink-0">
                     {{ t('contacts.email') }}:
                   </dt>
                   <dd class="break-all">{{ c!.v.email ?? '—' }}</dd>
                 </div>
                 <div class="flex gap-2">
-                  <dt class="text-text-muted shrink-0">
+                  <dt class="text-text-muted flex-shrink-0">
                     {{ t('contacts.phone') }}:
                   </dt>
                   <dd class="tnum">{{ c!.v.phone ?? '—' }}</dd>
                 </div>
                 <div class="flex gap-2">
-                  <dt class="text-text-muted shrink-0">
+                  <dt class="text-text-muted flex-shrink-0">
                     {{ t('contacts.address') }}:
                   </dt>
                   <dd class="min-w-0">

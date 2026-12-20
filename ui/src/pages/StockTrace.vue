@@ -302,7 +302,7 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
             </h2>
             <dl class="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
               <div v-if="found.data.value.batch.item" class="flex gap-2">
-                <dt class="text-text-muted shrink-0">
+                <dt class="text-text-muted flex-shrink-0">
                   {{ t('doc.col.item') }}:
                 </dt>
                 <dd class="break-words">{{ found.data.value.batch.item }}</dd>
@@ -311,7 +311,7 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
                 v-if="found.data.value.batch.manufactureDate"
                 class="flex gap-2"
               >
-                <dt class="text-text-muted shrink-0">
+                <dt class="text-text-muted flex-shrink-0">
                   {{ t('stock.trace.made') }}:
                 </dt>
                 <dd class="tnum">
@@ -319,7 +319,7 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
                 </dd>
               </div>
               <div v-if="found.data.value.batch.expiryDate" class="flex gap-2">
-                <dt class="text-text-muted shrink-0">
+                <dt class="text-text-muted flex-shrink-0">
                   {{ t('stock.trace.expires') }}:
                 </dt>
                 <dd class="tnum" data-test="trace-expiry">
@@ -428,13 +428,13 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
             </h2>
             <dl class="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
               <div v-if="found.data.value.serial.item" class="flex gap-2">
-                <dt class="text-text-muted shrink-0">
+                <dt class="text-text-muted flex-shrink-0">
                   {{ t('doc.col.item') }}:
                 </dt>
                 <dd class="break-words">{{ found.data.value.serial.item }}</dd>
               </div>
               <div class="flex gap-2">
-                <dt class="text-text-muted shrink-0">
+                <dt class="text-text-muted flex-shrink-0">
                   {{ t('stock.trace.status') }}:
                 </dt>
                 <dd data-test="trace-serial-status">
@@ -442,7 +442,7 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
                 </dd>
               </div>
               <div class="flex gap-2">
-                <dt class="text-text-muted shrink-0">
+                <dt class="text-text-muted flex-shrink-0">
                   <WholeText
                     :text="
                       t('stock.trace.where', {

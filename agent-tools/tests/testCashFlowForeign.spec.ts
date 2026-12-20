@@ -549,6 +549,18 @@ import { Any, APPROVER_TOKEN, harness, line, rows } from './cashFlowHarness';
       'an account with no classification is moved too (mutation A); a revaluation on non-cash accounts only is in basis (mutation B)'
     );
     await tieOut(t, cf, 'GBP 2026 Q1 monthly');
+    const step = await read('explain_change', {
+      subject: 'step:unclassified',
+      fromDate: '2026-01-01',
+      toDate: '2026-03-31',
+      dimension: 'document',
+    });
+    t.notOk(
+      step.drivers.some((d: Any) => d.key === reval || d.referenceName === reval),
+      'the in-range FX revaluation is not a driver of the cash bridge step'
+    );
+    t.equal(step.change, '1250.00', 'the step keeps the actual cash movement');
+    t.equal(step.ties.drivers, true, 'drivers and the rest still add to the step');
   });
 
   test('cleanup: GBP', async () => {

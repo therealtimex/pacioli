@@ -98,7 +98,8 @@ const perRate = (taxes: Any[]) =>
   taxes.flatMap((x) =>
     (x.rates as Any[])
       .filter(
-        (p, _, all) => all.length === 1 || p.rate !== 0 || Number(p.amount) !== 0
+        (p, _, all) =>
+          all.length === 1 || p.rate !== 0 || Number(p.amount) !== 0
       )
       .map((p) => ({ account: x.account, rate: p.rate, amount: p.amount }))
   );
@@ -259,7 +260,7 @@ test('a draft prints with a DRAFT watermark and its own values', async (t) => {
       ['SGST', 2.5],
       ['SGST', 9],
     ],
-    'each rate of the lines, not the first line\'s alone'
+    "each rate of the lines, not the first line's alone"
   );
   t.deepEqual(
     d.taxes.map((x: Any) => [x.account, x.rate]),
@@ -955,6 +956,25 @@ test('refusals', async (t) => {
   t.ok(
     AGENT_TOOLS.get_print_data && AGENT_TOOLS.print_document,
     'in the manifest'
+  );
+  t.end();
+});
+
+test('sweep 12-19 (pw1 FU 4): the header’s exchange rate in the company’s number style', async (t) => {
+  const model = await printModel(fyo, 'SalesInvoice' as Any, invoice);
+  const out = await getPdfEngine().render(
+    { ...model, currency: 'USD', exchangeRate: 25410.5 },
+    { fontDirs: [] }
+  );
+  t.ok(
+    out.texts.includes('Currency: USD (rate 25,410.5)'),
+    `en-IN groups it: ${out.texts
+      .filter((x) => /410|USD|rate/.test(x))
+      .join(' | ')}`
+  );
+  t.notOk(
+    out.texts.some((x) => x.includes('25410.5')),
+    'never ungrouped'
   );
   t.end();
 });

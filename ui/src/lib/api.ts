@@ -1174,6 +1174,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     setApprovalSettings: (
       token: string,
       body: {
+        /** Issue 243 piece 3: add an Equity group (the owner, adds only). */
+        addEquityGroup?: boolean;
         requireSecondApprover?: boolean;
         /** #53: the sign-off threshold; null clears it. */
         purchaseOrderApprovalAbove?: string | null;
@@ -1663,6 +1665,14 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           actionId: string | null;
           words: string;
         };
+        /** Issue 243 piece 3: what adding the Equity group did. */
+        addEquityGroupRequest?: {
+          changed: boolean;
+          actionId: string;
+          root: string;
+          accounts: string[];
+          words: string;
+        };
         /** issue 143 (task set4): what saving the tax depreciation did. */
         taxDepreciationRequest?: {
           taxYear: string;
@@ -1732,6 +1742,28 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         token,
         'POST',
         'api/approvals/contribution-value',
+        body
+      ),
+
+    /** issue 220: the owner's evidence-backed choice for one gift settlement. */
+    setDonorSettlementPurpose: (
+      token: string,
+      body: {
+        invoice: string;
+        sourceType: 'Payment' | 'JournalEntry';
+        sourceName: string;
+        sourceRow: string;
+        purpose: 'processor_fee' | 'forgiven' | 'unknown';
+        evidence: string;
+        approverId: string;
+        approverKind: 'human' | 'delegate';
+        reason: string;
+      }
+    ) =>
+      call<{ settlementPurpose: { changed: boolean; auditRecord: string | null } }>(
+        token,
+        'POST',
+        'api/approvals/donor-settlement-purpose',
         body
       ),
 

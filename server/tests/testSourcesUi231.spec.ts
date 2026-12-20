@@ -539,11 +539,11 @@ test('Product/UX (d): its drafter puts a missing file back, only the same bytes'
     'a name the draft has not'
   );
 
-  const back = await putBack(mine, 'Lan Nguyen', 'phan-bo.pdf', pdf);
+  const back = await putBack(mine, 'Lan Nguyen', ' phan-bo.pdf ', pdf);
   t.deepEqual(
     [back.status, back.body.result?.putBack, back.body.result?.changed],
     [200, true, false],
-    'the same bytes: put back, nothing signed changed'
+    'a spaced file name finds the same bytes: put back, nothing signed changed'
   );
   t.ok(fs.existsSync(stored), 'stored again');
   t.equal(
@@ -954,6 +954,22 @@ test('issue 231 part 3: Put the file back on a posted record: the same hash only
     [['hoa-don.pdf', row.sha256]],
     'the posted record names the same file'
   );
+  // A cancelled document has submitted=false in storage. The record's file
+  // remains signed and can still be restored from its matching bytes.
+  await fyo.db.update('JournalEntry', {
+    name, submitted: false, cancelled: true,
+  });
+  fs.renameSync(stored, path.join(tmpDir, 'cancelled-aside.pdf'));
+  const cancelledBack = await put(APPROVER_TOKEN, { putBackBy: 'Lan Nguyen' });
+  t.deepEqual(
+    [cancelledBack.status, cancelledBack.body.result?.putBack, cancelledBack.body.result?.changed],
+    [200, true, false],
+    'a cancelled record is eligible for the same file restore'
+  );
+  t.ok(fs.existsSync(stored), 'the cancelled record has its source bytes again');
+  await fyo.db.update('JournalEntry', {
+    name, submitted: true, cancelled: false,
+  });
 });
 
 test('teardown', async (t) => {

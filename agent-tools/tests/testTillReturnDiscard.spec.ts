@@ -22,6 +22,7 @@
  * A synthetic VND company; all names and figures are made up (rule 9).
  */
 import { TILL_RETURN_REASON } from '../till/tillWrites';
+import { paidFor } from '../till/heldPointsReturn';
 import { printLanguage } from '../print/language';
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
@@ -264,6 +265,18 @@ test('setup: tea (stocked, 10 in at 12,000), cake (not stocked); a sale of 4 tea
 test('A: two returns of the sale in one session, one discarded: only the other goods post, against its own credit note', async (t) => {
   const s = await open();
   const one = await giveBack(s, 1);
+  const paid = await paidFor(fyo, s, one.note);
+  t.ok(!paid.isZero(), 'the open return has a drafted refund');
+  const [payment] = (await fyo.db.getAllRaw('Payment', {
+    fields: ['name'], filters: { tillSession: s, cancelled: false },
+  })) as { name: string }[];
+  await fyo.db.update('Payment', { name: payment.name, cancelled: true });
+  t.ok(
+    (await paidFor(fyo, s, one.note)).isZero(),
+    'a cancelled till refund is not counted while its return draft is open'
+  );
+  t.notOk((await fyo.doc.getDoc('SalesInvoice', one.note)).submitted);
+  await fyo.db.update('Payment', { name: payment.name, cancelled: false });
   const two = await giveBack(s, 2);
   const stored = await shipmentsOf(s);
   t.deepEqual(

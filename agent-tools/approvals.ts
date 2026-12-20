@@ -27,11 +27,22 @@ import { assertRemittanceRequestable, remittanceMarks } from './remittance';
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { Fyo } from 'fyo';
 import { assertNotClearedByBankLine } from 'models/bank/errors';
-import { assertAdjustableEInvoice, assertCancellableEInvoice } from 'models/einvoice/einvoiceBlock';
-import { adjustingSummary, einvoiceChanges, einvoiceMovedWords, einvoiceStatusOf } from './einvoiceApproval';
+import {
+  assertAdjustableEInvoice,
+  assertCancellableEInvoice,
+} from 'models/einvoice/einvoiceBlock';
+import {
+  adjustingSummary,
+  einvoiceChanges,
+  einvoiceMovedWords,
+  einvoiceStatusOf,
+} from './einvoiceApproval';
 import { assertEInvoiceSymbol } from './einvoice/noSymbol';
 import { getPeriodLock } from 'models/closing/periodLock';
-import { PARTNERS_YEAR_CLOSED, partnersYearClosedFor } from 'models/closing/partnersYearClosed';
+import {
+  PARTNERS_YEAR_CLOSED,
+  partnersYearClosedFor,
+} from 'models/closing/partnersYearClosed';
 import {
   disabledAccountsMessage,
   disabledPostingAccounts,
@@ -78,7 +89,13 @@ import {
 } from './companyContext';
 import { AgentToolError, EXPORT_FIELDS } from './errors';
 import { companyTimeZone, wallClockIn } from 'models/companyTimeZone';
-import { assertCancelKeepsStockWorth, assertDraftPostable, notPostable, outflowRefusal, quantityRefusal } from './outflowsPostable';
+import {
+  assertCancelKeepsStockWorth,
+  assertDraftPostable,
+  notPostable,
+  outflowRefusal,
+  quantityRefusal,
+} from './outflowsPostable';
 import { assertDimensionsPostable } from './lineDimensions';
 import {
   VatWrongSideMark,
@@ -87,7 +104,10 @@ import {
   vatWrongSideOf,
 } from './vatSide';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
-import { ExportError, assertExportPostable } from 'models/regionalModels/in/exports';
+import {
+  ExportError,
+  assertExportPostable,
+} from 'models/regionalModels/in/exports';
 import {
   PostingDifference,
   PostingLine,
@@ -198,7 +218,8 @@ export function newestFirst<T extends { name: string; created: unknown }>(
 
 /** A stored `created` (Date, ISO text or ms) in ms; 0 when unknown. */
 function createdMs(v: unknown): number {
-  const ms = v instanceof Date ? v.getTime() : new Date(String(v ?? '')).getTime();
+  const ms =
+    v instanceof Date ? v.getTime() : new Date(String(v ?? '')).getTime();
   return Number.isFinite(ms) ? ms : 0;
 }
 
@@ -243,7 +264,9 @@ export function distributionStaleAtDecision(
     stale.kind !== 'changed'
       ? `the agent discards ${entry}.`
       : r
-      ? `the agent discards ${entry}; draft ${r.entry} already matches the books and takes its place${
+      ? `the agent discards ${entry}; draft ${
+          r.entry
+        } already matches the books and takes its place${
           r.approvalId ? ` (approval ${r.approvalId})` : ''
         }.`
       : `the agent discards ${entry} and drafts it again.`;
@@ -286,7 +309,7 @@ export const POSTABLE_SCHEMAS = [
   'PurchaseReceipt',
   'StockMovement',
 ] as const;
-export type PostableSchema = (typeof POSTABLE_SCHEMAS)[number];
+export type PostableSchema = typeof POSTABLE_SCHEMAS[number];
 
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'superseded';
 /**
@@ -295,7 +318,7 @@ export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'superseded';
  * ledger reversals, so it needs its own approval).
  */
 export const APPROVAL_ACTIONS = ['submit', 'cancel', 'confirm'] as const;
-export type ApprovalAction = (typeof APPROVAL_ACTIONS)[number];
+export type ApprovalAction = typeof APPROVAL_ACTIONS[number];
 export type ApproverKind = 'human' | 'delegate';
 export type Decision = 'approve' | 'reject';
 
@@ -415,7 +438,10 @@ export function tokensEqual(a: string, b: string): boolean {
 }
 
 export function keyIdFor(token: string): string {
-  return createHash('sha256').update(`pacioli-approver:${token}`).digest('hex').slice(0, 16);
+  return createHash('sha256')
+    .update(`pacioli-approver:${token}`)
+    .digest('hex')
+    .slice(0, 16);
 }
 
 /* ------------------------------------------------------------------ */
@@ -453,21 +479,32 @@ export function documentHash(doc: Doc): string {
  *   approval can never match a cancel and vice versa, and the decision
  *   signature (which covers contentHash) binds the action too.
  */
-export function approvalContent(doc: Doc, action: ApprovalAction): Record<string, unknown> {
+export function approvalContent(
+  doc: Doc,
+  action: ApprovalAction
+): Record<string, unknown> {
   // Issue 233 round 2: a budget's confirm signs its content (budgetContent).
-  if (doc.schemaName === BUDGET) return approvalContentOf(budgetContent(doc), 'confirm');
+  if (doc.schemaName === BUDGET)
+    return approvalContentOf(budgetContent(doc), 'confirm');
   // #53: a purchase order's confirm signs its order content (it posts nothing).
-  return approvalContentOf(action === 'confirm' ? orderContent(doc) : postingContent(doc), action);
+  return approvalContentOf(
+    action === 'confirm' ? orderContent(doc) : postingContent(doc),
+    action
+  );
 }
 
 /**
  * The document content inside approval content: a cancel's and (#53) a
  * confirm's are wrapped `{ action, document }`, a submit's is the content.
  */
-export function documentContentOf(content: Record<string, unknown>): Record<string, unknown> {
-  return (content.action === 'cancel' || content.action === 'confirm'
-    ? content.document
-    : content) as Record<string, unknown>;
+export function documentContentOf(
+  content: Record<string, unknown>
+): Record<string, unknown> {
+  return (
+    content.action === 'cancel' || content.action === 'confirm'
+      ? content.document
+      : content
+  ) as Record<string, unknown>;
 }
 
 /** approvalContent from posting content already read (e.g. the gate's request). */
@@ -497,27 +534,50 @@ export function contentMatches(
   if (current.action === 'confirm') return false;
   const unwrap = documentContentOf;
   if (!stored.snapshot) return false;
-  const inShape = postingContentInShapeOf(unwrap(current), unwrap(stored.snapshot));
+  const inShape = postingContentInShapeOf(
+    unwrap(current),
+    unwrap(stored.snapshot)
+  );
   if (!inShape) return false;
-  const shaped = current.action === 'cancel' ? { action: 'cancel', document: inShape } : inShape;
+  const shaped =
+    current.action === 'cancel'
+      ? { action: 'cancel', document: inShape }
+      : inShape;
   return contentHashOf(shaped) === stored.contentHash;
 }
 
 /** Issue 215: a return's `returnAgainst`, from its signed content, for its name. */
-export function returnOf(snapshot: Record<string, unknown> | null | undefined): { returnAgainst?: string } {
+export function returnOf(
+  snapshot: Record<string, unknown> | null | undefined
+): { returnAgainst?: string } {
   const against = documentContentOf(snapshot ?? {})?.returnAgainst;
-  return typeof against === 'string' && against ? { returnAgainst: against } : {};
+  return typeof against === 'string' && against
+    ? { returnAgainst: against }
+    : {};
 }
 
 /**
  * Issue 215: what deciding answers for a draft posting would refuse now,
  * in the page's words (cantPost), as for one whose cost can't be read.
  */
-export function cantPostAtDecision(doc: Doc, refusal: string, what: string): AgentToolError {
+export function cantPostAtDecision(
+  doc: Doc,
+  refusal: string,
+  what: string
+): AgentToolError {
   return new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
-    `${what} can't be approved: ${notPostable(doc, refusal)} Nothing was approved.`,
-    { field: 'id', reason: 'CANT_POST', schemaName: doc.schemaName, name: doc.name as string, coreError: 'ValidationError' }
+    `${what} can't be approved: ${notPostable(
+      doc,
+      refusal
+    )} Nothing was approved.`,
+    {
+      field: 'id',
+      reason: 'CANT_POST',
+      schemaName: doc.schemaName,
+      name: doc.name as string,
+      coreError: 'ValidationError',
+    }
   );
 }
 
@@ -530,8 +590,13 @@ export function onlyCostMoved(
   stored: { snapshot: Record<string, unknown> },
   current: Record<string, unknown>
 ): boolean {
-  const rest = (c: Record<string, unknown>) => contentHashOf({ ...c, posting: null });
-  return Array.isArray(current.posting) && !!stored.snapshot && rest(current) === rest(stored.snapshot);
+  const rest = (c: Record<string, unknown>) =>
+    contentHashOf({ ...c, posting: null });
+  return (
+    Array.isArray(current.posting) &&
+    !!stored.snapshot &&
+    rest(current) === rest(stored.snapshot)
+  );
 }
 
 /**
@@ -552,8 +617,18 @@ export async function assertPeriodOpenFor(
   const verb = content.action === 'cancel' ? 'cancelled' : 'posted';
   throw new AgentToolError(
     'PERIOD_LOCKED',
-    `${fyo.schemaMap[String(doc.schemaName)]?.label ?? String(doc.schemaName)} ${String(doc.name)} is dated ${date}, and the books are closed up to ${lockDate}: it cannot be ${verb}. An approver can reopen the period, with a reason.`,
-    { field, schemaName: doc.schemaName, documentName: doc.name, date, lockDate }
+    `${
+      fyo.schemaMap[String(doc.schemaName)]?.label ?? String(doc.schemaName)
+    } ${String(
+      doc.name
+    )} is dated ${date}, and the books are closed up to ${lockDate}: it cannot be ${verb}. An approver can reopen the period, with a reason.`,
+    {
+      field,
+      schemaName: doc.schemaName,
+      documentName: doc.name,
+      date,
+      lockDate,
+    }
   );
 }
 
@@ -578,7 +653,12 @@ export async function assertPartnersYearOpenFor(
   const date = typeof snapshot?.date === 'string' ? snapshot.date : null;
   const closed = await partnersYearClosedFor(doc, action, date);
   if (!closed) return;
-  const nothing = stage === 'request' ? 'requested' : action === 'submit' ? 'posted' : 'cancelled';
+  const nothing =
+    stage === 'request'
+      ? 'requested'
+      : action === 'submit'
+      ? 'posted'
+      : 'cancelled';
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
     `${closed.words} Nothing was ${nothing}.`,
@@ -624,10 +704,13 @@ export function approvalHash(doc: Doc, action: ApprovalAction): string {
 function actionMismatch(doc: Doc, action: ApprovalAction): string | null {
   // Issue 233 round 2: only a draft budget is made official, by confirm.
   if (doc.schemaName === BUDGET)
-    return action === 'confirm' ? budgetMismatch(doc) : 'a budget (made official with action "confirm")';
+    return action === 'confirm'
+      ? budgetMismatch(doc)
+      : 'a budget (made official with action "confirm")';
   // #53: only a draft purchase order is confirmed with an approval.
   if (action === 'confirm') {
-    if (doc.schemaName !== ModelNameEnum.PurchaseOrder) return `a ${doc.schemaName}, not a purchase order`;
+    if (doc.schemaName !== ModelNameEnum.PurchaseOrder)
+      return `a ${doc.schemaName}, not a purchase order`;
     const status = (doc.status as string | undefined) ?? 'draft';
     return status === 'draft' ? null : status;
   }
@@ -667,7 +750,12 @@ export async function projectForPosting(doc: Doc): Promise<Doc> {
 }
 
 /** Load a fresh instance and project it (see projectForPosting). */
-export async function loadProjected(fyo: Fyo, schemaName: string, name: string, field = 'name') {
+export async function loadProjected(
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  field = 'name'
+) {
   return projectForPosting(await loadPostable(fyo, schemaName, name, field));
 }
 
@@ -766,7 +854,10 @@ function rowToApproval(row: Record<string, unknown>): ApprovalRecord {
     schemaName: row.referenceType as string,
     name: row.referenceName as string,
     // Rows written before Spike 03 have no action: submit.
-    action: row.action === 'cancel' || row.action === 'confirm' ? row.action : 'submit',
+    action:
+      row.action === 'cancel' || row.action === 'confirm'
+        ? row.action
+        : 'submit',
     status: row.status as ApprovalStatus,
     contentHash: row.contentHash as string,
     snapshot,
@@ -788,8 +879,7 @@ function rowToApproval(row: Record<string, unknown>): ApprovalRecord {
     // Only a UI request can be self-approved: a v2 row's flag is not signed.
     // #95 P2: or an agent's request drafted for someone (signed with it).
     selfApproved:
-      checked(row.selfApproved) &&
-      Boolean(row.draftedBy || row.draftedFor),
+      checked(row.selfApproved) && Boolean(row.draftedBy || row.draftedFor),
     consumedAt: toISO(row.consumedAt),
     consumedBy: (row.consumedBy as string) || null,
     consumedByKey: (row.consumedByKey as string) || null,
@@ -808,7 +898,9 @@ function parseDistributionChecks(v: unknown): DistributionCheckView[] | null {
   }
 }
 
-function parseReplacement(v: unknown): { schemaName: string; name: string } | null {
+function parseReplacement(
+  v: unknown
+): { schemaName: string; name: string } | null {
   if (typeof v !== 'string' || !v) return null;
   try {
     const r = JSON.parse(v) as Record<string, unknown>;
@@ -833,24 +925,40 @@ async function assertReplacement(
   replacement: { schemaName: string; name: string }
 ): Promise<void> {
   const refuse = (message: string) =>
-    new AgentToolError('VALIDATION_ERROR', `replacement: ${message} Nothing was requested.`, {
-      field: 'replacement',
-    });
+    new AgentToolError(
+      'VALIDATION_ERROR',
+      `replacement: ${message} Nothing was requested.`,
+      {
+        field: 'replacement',
+      }
+    );
   const label = `${replacement.schemaName} ${replacement.name}`;
   if (action !== 'cancel') throw refuse('only a cancel names a replacement.');
   if (replacement.schemaName !== cancelled.schemaName)
-    throw refuse(`${label} is not a ${cancelled.schemaName}, as ${cancelled.name} is.`);
+    throw refuse(
+      `${label} is not a ${String(cancelled.schemaName)}, as ${String(
+        cancelled.name
+      )} is.`
+    );
   if (replacement.name === cancelled.name)
     throw refuse(`${label} is the document being cancelled.`);
   const [row] = (await fyo.db.getAllRaw(replacement.schemaName, {
-    fields: ['name', 'cancelled', ...(fyo.getField(replacement.schemaName, 'party') ? ['party'] : [])],
+    fields: [
+      'name',
+      'cancelled',
+      ...(fyo.getField(replacement.schemaName, 'party') ? ['party'] : []),
+    ],
     filters: { name: replacement.name },
   })) as Record<string, unknown>[];
   if (!row) throw refuse(`${label} does not exist.`);
   if (row.cancelled) throw refuse(`${label} is cancelled.`);
   const party = (cancelled.party as string | undefined) || null;
   if (((row.party as string | undefined) || null) !== party)
-    throw refuse(`${label} is for ${String(row.party || 'no party')}, not ${party ?? 'no party'} as ${cancelled.name} is.`);
+    throw refuse(
+      `${label} is for ${String(row.party || 'no party')}, not ${
+        party ?? 'no party'
+      } as ${String(cancelled.name)} is.`
+    );
 }
 
 /**
@@ -1025,16 +1133,23 @@ export function uncheckableWords(check: SignatureCheck): string {
 /* ------------------------------------------------------------------ */
 
 async function update(fyo: Fyo, id: string, values: Record<string, unknown>) {
-  const doc = await fyo.doc.getDoc(AGENT_APPROVAL, id, { skipDocumentCache: true });
+  const doc = await fyo.doc.getDoc(AGENT_APPROVAL, id, {
+    skipDocumentCache: true,
+  });
   await doc.setAndSync(values as DocValueMap);
 }
 
-export async function getApproval(fyo: Fyo, id: string): Promise<ApprovalRecord | null> {
+export async function getApproval(
+  fyo: Fyo,
+  id: string
+): Promise<ApprovalRecord | null> {
   if (!(await fyo.db.exists(AGENT_APPROVAL, id))) {
     return null;
   }
 
-  return rowToApproval((await fyo.db.get(AGENT_APPROVAL, id)) as Record<string, unknown>);
+  return rowToApproval(
+    (await fyo.db.get(AGENT_APPROVAL, id)) as Record<string, unknown>
+  );
 }
 
 export async function listApprovalRecords(
@@ -1066,7 +1181,8 @@ export async function listApprovalRecords(
   else if (filters.statuses) where.status = ['in', filters.statuses];
   // Rows written before Spike 03 have no action; they are submit approvals,
   // so only `cancel` and (#53) `confirm` are filtered in SQL, `submit` below.
-  if (filters.action === 'cancel' || filters.action === 'confirm') where.action = filters.action;
+  if (filters.action === 'cancel' || filters.action === 'confirm')
+    where.action = filters.action;
 
   const names = (await fyo.db.getAllRaw(AGENT_APPROVAL, {
     fields: ['name'],
@@ -1094,12 +1210,18 @@ export async function listApprovalRecords(
 
   // created has millisecond resolution; break ties by sequence number.
   const seq = (id: string) => Number(/^APR-(\d+)$/.exec(id)?.[1] ?? 0);
-  out.sort((a, b) => (b.requestedAt ?? '').localeCompare(a.requestedAt ?? '') || seq(b.id) - seq(a.id));
+  out.sort(
+    (a, b) =>
+      (b.requestedAt ?? '').localeCompare(a.requestedAt ?? '') ||
+      seq(b.id) - seq(a.id)
+  );
   return out;
 }
 
 async function nextApprovalId(fyo: Fyo): Promise<string> {
-  const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL, { fields: ['name'] })) as {
+  const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL, {
+    fields: ['name'],
+  })) as {
     name: string;
   }[];
   let max = 0;
@@ -1110,12 +1232,21 @@ async function nextApprovalId(fyo: Fyo): Promise<string> {
   return `APR-${String(max + 1).padStart(4, '0')}`;
 }
 
-export async function loadPostable(fyo: Fyo, schemaName: string, name: string, field = 'name') {
+export async function loadPostable(
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  field = 'name'
+) {
   if (!(await fyo.db.exists(schemaName, name))) {
-    throw new AgentToolError('NOT_FOUND', `${field}: ${schemaName} "${name}" does not exist`, {
-      field,
-      issues: [{ field, message: `${schemaName} "${name}" does not exist` }],
-    });
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `${field}: ${schemaName} "${name}" does not exist`,
+      {
+        field,
+        issues: [{ field, message: `${schemaName} "${name}" does not exist` }],
+      }
+    );
   }
   return fyo.doc.getDoc(schemaName, name, { skipDocumentCache: true });
 }
@@ -1128,10 +1259,19 @@ export async function loadPostable(fyo: Fyo, schemaName: string, name: string, f
  * another approval posts. Null otherwise.
  */
 /** When `schemaName name` was created (ms), or null. */
-async function createdAt(fyo: Fyo, schemaName: string, name: string): Promise<number | null> {
-  const row = ((await fyo.db.getAllRaw(schemaName, { fields: ['created'], filters: { name } })) as {
-    created?: unknown;
-  }[])[0];
+async function createdAt(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<number | null> {
+  const row = (
+    (await fyo.db.getAllRaw(schemaName, {
+      fields: ['created'],
+      filters: { name },
+    })) as {
+      created?: unknown;
+    }[]
+  )[0];
   const at = row?.created ? Date.parse(String(row.created)) : NaN;
   return Number.isNaN(at) ? null : at;
 }
@@ -1139,7 +1279,10 @@ async function createdAt(fyo: Fyo, schemaName: string, name: string): Promise<nu
 /** A document's status for approvals: Draft, Submitted or Cancelled; an order's own (#53). */
 function documentStatusOf(doc: Doc): string {
   if (doc.schemaName === BUDGET) return budgetDocumentStatus(doc);
-  if (doc.schemaName === ModelNameEnum.PurchaseOrder || doc.schemaName === ModelNameEnum.SalesOrder) {
+  if (
+    doc.schemaName === ModelNameEnum.PurchaseOrder ||
+    doc.schemaName === ModelNameEnum.SalesOrder
+  ) {
     const status = String(doc.status ?? 'draft');
     return status.charAt(0).toUpperCase() + status.slice(1);
   }
@@ -1151,13 +1294,24 @@ async function unusedOf(
   a: ApprovalRecord,
   documentStatus: string | null,
   siblings?: ApprovalRecord[]
-): Promise<{ because: 'posted' | 'cancelled' | 'discarded'; by: string | null; message: string } | null> {
+): Promise<{
+  because: 'posted' | 'cancelled' | 'discarded';
+  by: string | null;
+  message: string;
+} | null> {
   if (a.status !== 'approved' || a.consumedAt) return null;
   const label = `${a.schemaName} ${a.name}`;
   if (documentStatus === null) {
-    return { because: 'discarded', by: null, message: `Not used: ${label} was discarded.` };
+    return {
+      because: 'discarded',
+      by: null,
+      message: `Not used: ${label} was discarded.`,
+    };
   }
-  const done = a.action === 'cancel' ? documentStatus === 'Cancelled' : documentStatus !== 'Draft';
+  const done =
+    a.action === 'cancel'
+      ? documentStatus === 'Cancelled'
+      : documentStatus !== 'Draft';
   if (!done) return null;
   // The approval it went through instead, when it was a single one.
   // Verifier r124 note 1: from the list's siblings when it has them.
@@ -1182,16 +1336,24 @@ async function unusedOf(
     return {
       because: 'posted',
       by,
-      message: `Not used: ${label} is ${String(documentStatus).toLowerCase()}${by ? ` (confirmed ${how})` : ''}.`,
+      message: `Not used: ${label} is ${String(documentStatus).toLowerCase()}${
+        by ? ` (confirmed ${how})` : ''
+      }.`,
     };
   }
   return a.action === 'submit'
     ? {
         because: 'posted',
         by,
-        message: `Not used: ${label} was posted ${how}${documentStatus === 'Cancelled' ? ', and has since been cancelled' : ''}.`,
+        message: `Not used: ${label} was posted ${how}${
+          documentStatus === 'Cancelled' ? ', and has since been cancelled' : ''
+        }.`,
       }
-    : { because: 'cancelled', by, message: `Not used: ${label} was cancelled ${how}.` };
+    : {
+        because: 'cancelled',
+        by,
+        message: `Not used: ${label} was cancelled ${how}.`,
+      };
 }
 
 /**
@@ -1388,7 +1550,8 @@ export async function describeApproval(
   // for the page's attention (display only: neither hashed nor signed).
   let customerAccounting: { value: string } | null = null;
   // #114 round 2 (D): the signed e-invoice block, and what moved since.
-  const signedEInvoice = (documentContentOf(a.snapshot ?? {})?.einvoice ?? null) as Record<string, unknown> | null;
+  const signedEInvoice = (documentContentOf(a.snapshot ?? {})?.einvoice ??
+    null) as Record<string, unknown> | null;
   let einvoiceMoved: string[] = [];
   let liveEInvoice: unknown = null;
   if (await fyo.db.exists(a.schemaName, a.name)) {
@@ -1401,7 +1564,13 @@ export async function describeApproval(
     currentContentHash = contentHashOf(content);
     current = contentMatches(a, content);
     documentStatus = documentStatusOf(doc);
-    if (checkPosting && current && a.posting && !a.consumedAt && documentStatus === 'Draft') {
+    if (
+      checkPosting &&
+      current &&
+      a.posting &&
+      !a.consumedAt &&
+      documentStatus === 'Draft'
+    ) {
       const now = await orRefusal(() => postingOf(doc));
       if (now.value)
         postsDifferently = postingDifference(a.posting, now.value, (x) =>
@@ -1420,11 +1589,16 @@ export async function describeApproval(
     // Goods that are gone also move the cost, so it reads as changed too.
     if (!undone) refusedNow = null;
     else if (checkPosting && (current || onlyCostMoved(a, content)))
-      refusedNow ??= (await outflowRefusal(doc)) ?? (await quantityRefusal(doc));
+      refusedNow ??=
+        (await outflowRefusal(doc)) ?? (await quantityRefusal(doc));
     if (checkPosting && open) {
       const accounts = await disabledPostingAccounts(doc);
       if (accounts.length)
-        postsToDisabled.push({ schemaName: a.schemaName, name: a.name, accounts });
+        postsToDisabled.push({
+          schemaName: a.schemaName,
+          name: a.name,
+          accounts,
+        });
     }
     if (
       checkPricing &&
@@ -1567,7 +1741,16 @@ export async function describeApproval(
     ...(restrictionRelease ? { restrictionRelease } : {}),
     ...(fundTransfer ? { fundTransfer } : {}),
     ...(refusedNow && !events.lapsed
-      ? { cantPost: [{ schemaName: a.schemaName, name: a.name, message: refusedNow, ...returnOf(a.snapshot) }] }
+      ? {
+          cantPost: [
+            {
+              schemaName: a.schemaName,
+              name: a.name,
+              message: refusedNow,
+              ...returnOf(a.snapshot),
+            },
+          ],
+        }
       : {}),
     ...(vatWrongSide ? { vatWrongSide } : {}),
     ...(remittance.remittancePaidEarly
@@ -1607,16 +1790,21 @@ export async function describeApproval(
       : {}),
     postingChecked: checkPosting && Boolean(a.posting),
     // What the approver would approve does not balance: warn, never hide it.
-    imbalance: a.action === 'confirm' ? null : journalImbalance(documentContentOf(a.snapshot) ?? {}),
+    imbalance:
+      a.action === 'confirm'
+        ? null
+        : journalImbalance(documentContentOf(a.snapshot) ?? {}),
     // #101 part 3 (agent r203b2): a shareholder distribution's checks as
     // at the request (display only; absent on any other approval).
-    ...(a.distributionChecks ? { distributionChecks: a.distributionChecks } : {}),
+    ...(a.distributionChecks
+      ? { distributionChecks: a.distributionChecks }
+      : {}),
     // #53 (lead r109): a confirm approval's order, as signed, with its
     // status now; only on a confirm, so the other approvals read as before.
     ...(a.action === 'confirm' && a.schemaName === BUDGET
       ? { budget: await budgetApprovalFacts(fyo, a) }
       : a.action === 'confirm'
-      ? { order: await confirmedOrderOf(fyo, a, documentStatus) }
+      ? { order: confirmedOrderOf(a, documentStatus) }
       : {}),
     // #70 B (lead r128, S2-5): a cancel's document as signed, and the
     // replacement the agent names (read live; unsigned, apart from what is
@@ -1626,7 +1814,11 @@ export async function describeApproval(
           cancels: {
             schemaName: a.schemaName,
             name: a.name,
-            ...documentFacts(a.schemaName, documentContentOf(a.snapshot ?? {}) ?? {}, companyCurrencyOf(fyo)),
+            ...documentFacts(
+              a.schemaName,
+              documentContentOf(a.snapshot ?? {}) ?? {},
+              companyCurrencyOf(fyo)
+            ),
           },
           replacement: await replacementFacts(fyo, a.replacement),
         }
@@ -1653,7 +1845,7 @@ export async function describeApproval(
 
 /** The company's currency (SystemSettings). */
 export function companyCurrencyOf(fyo: Fyo): string {
-  return (fyo.singles.SystemSettings?.currency as string | undefined) ?? '';
+  return fyo.singles.SystemSettings?.currency ?? '';
 }
 
 /**
@@ -1662,7 +1854,7 @@ export function companyCurrencyOf(fyo: Fyo): string {
  * companyTotal; with the order's status now (draft, confirmed, ...; null
  * when it was deleted).
  */
-async function confirmedOrderOf(fyo: Fyo, a: ApprovalRecord, documentStatus: string | null) {
+function confirmedOrderOf(a: ApprovalRecord, documentStatus: string | null) {
   const signed = documentContentOf(a.snapshot ?? {}) ?? {};
   const text = (v: unknown) => (typeof v === 'string' ? v : null);
   return {
@@ -1686,18 +1878,27 @@ async function confirmedOrderOf(fyo: Fyo, a: ApprovalRecord, documentStatus: str
  * does not accept: each payment needs its own cancel approval first.
  */
 export async function livePaymentsOf(fyo: Fyo, doc: Doc): Promise<string[]> {
-  if (doc.schemaName !== 'SalesInvoice' && doc.schemaName !== 'PurchaseInvoice') {
+  if (
+    doc.schemaName !== 'SalesInvoice' &&
+    doc.schemaName !== 'PurchaseInvoice'
+  ) {
     return [];
   }
 
   const rows = (await fyo.db.getAll('PaymentFor', {
     fields: ['parent'],
-    filters: { referenceType: doc.schemaName, referenceName: doc.name as string },
+    filters: {
+      referenceType: doc.schemaName,
+      referenceName: doc.name as string,
+    },
   })) as { parent: string }[];
 
   const live: string[] = [];
   for (const parent of [...new Set(rows.map((r) => r.parent))].sort()) {
-    const payment = (await fyo.db.get('Payment', parent, ['submitted', 'cancelled'])) as {
+    const payment = (await fyo.db.get('Payment', parent, [
+      'submitted',
+      'cancelled',
+    ])) as {
       submitted?: unknown;
       cancelled?: unknown;
     };
@@ -1706,10 +1907,16 @@ export async function livePaymentsOf(fyo: Fyo, doc: Doc): Promise<string[]> {
   return live;
 }
 
-export function livePaymentsError(schemaName: string, name: string, payments: string[]) {
+export function livePaymentsError(
+  schemaName: string,
+  name: string,
+  payments: string[]
+) {
   return new AgentToolError(
     'CONFLICT',
-    `${schemaName} ${name} has posted payments (${payments.join(', ')}). Cancel each payment first, each with its own cancel approval (request_approval { schemaName: "Payment", name, action: "cancel" }, then cancel_document); the invoice can be cancelled after that. Nothing was cancelled.`,
+    `${schemaName} ${name} has posted payments (${payments.join(
+      ', '
+    )}). Cancel each payment first, each with its own cancel approval (request_approval { schemaName: "Payment", name, action: "cancel" }, then cancel_document); the invoice can be cancelled after that. Nothing was cancelled.`,
     { field: 'name', payments }
   );
 }
@@ -1757,7 +1964,6 @@ export function journalImbalance(
       : null,
   };
 }
-
 
 /**
  * Pacioli (#47, lead r16 item 5): documents made from an order, posted in
@@ -1870,11 +2076,21 @@ export function assertPostsBalanced(
  * session's batch, requested at closing from the approval UI and decided by
  * a Human; never a single approval, nor another batch.
  */
-export function tillSessionDocumentError(schemaName: string, name: string, session: string): AgentToolError {
+export function tillSessionDocumentError(
+  schemaName: string,
+  name: string,
+  session: string
+): AgentToolError {
   return new AgentToolError(
     'VALIDATION_ERROR',
     `name: ${schemaName} ${name} belongs to till session ${session}; it is approved and posted with that session's batch, requested at closing from the approval UI (the cashier closes the session). It has no approval of its own. Nothing was requested or posted.`,
-    { field: 'name', reason: 'TILL_SESSION_DOCUMENTS', schemaName, documentName: name, tillSession: session }
+    {
+      field: 'name',
+      reason: 'TILL_SESSION_DOCUMENTS',
+      schemaName,
+      documentName: name,
+      tillSession: session,
+    }
   );
 }
 
@@ -1941,7 +2157,12 @@ export async function requestApproval(
   const doc = await loadProjected(fyo, args.schemaName, args.name);
   // #21 (lead r11 C1): a till session's document is approved and posted
   // with its session's batch only (Human only, the till header signed).
-  if (doc.tillSession) throw tillSessionDocumentError(args.schemaName, args.name, String(doc.tillSession));
+  if (doc.tillSession)
+    throw tillSessionDocumentError(
+      args.schemaName,
+      args.name,
+      String(doc.tillSession)
+    );
   const mismatch = actionMismatch(doc, action);
   if (mismatch) {
     throw new AgentToolError(
@@ -1961,13 +2182,16 @@ export async function requestApproval(
   // #53: what a confirm of this purchase order needs, before anyone decides.
   // Issue 233 round 2: a budget's own (lines; its base still in force).
   if (action === 'confirm')
-    await (doc.schemaName === BUDGET ? assertBudgetRequestable(fyo, doc) : assertConfirmRequestable(doc));
+    await (doc.schemaName === BUDGET
+      ? assertBudgetRequestable(fyo, doc)
+      : assertConfirmRequestable(doc));
   const replacement = args.replacement ?? null;
   if (replacement) await assertReplacement(fyo, doc, action, replacement);
 
   if (action === 'cancel') {
     const payments = await livePaymentsOf(fyo, doc);
-    if (payments.length) throw livePaymentsError(args.schemaName, args.name, payments);
+    if (payments.length)
+      throw livePaymentsError(args.schemaName, args.name, payments);
     // A document a reconciled bank line clears cannot be cancelled (the
     // core's beforeCancel refuses it, BANK_DOCUMENT_RECONCILED): say so now
     // rather than ask an approver for a cancel that cannot happen.
@@ -2043,7 +2267,8 @@ export async function requestApproval(
   // #114 (agent r207b): an invoice whose e-invoice block, as it would be
   // signed now, makes no symbol can't be issued (the sweep holds it,
   // no-symbol): refused here, before an approval is spent on it.
-  if (action === 'submit' && args.schemaName === 'SalesInvoice') await assertEInvoiceSymbol(fyo, doc);
+  if (action === 'submit' && args.schemaName === 'SalesInvoice')
+    await assertEInvoiceSymbol(fyo, doc);
   const contentHash = contentHashOf(content);
   // Lead r13 item 1: what it posts, signed with the decision and checked at
   // posting (a cancel reverses what was posted, so it stores none).
@@ -2055,7 +2280,9 @@ export async function requestApproval(
   // an indivisible asset's disposal), in the same display-only column.
   const distributionChecks =
     action === 'submit' && args.schemaName === 'JournalEntry'
-      ? (await (await import('./tools/shareholderDistribution')).distributionChecksOfEntry(fyo, doc)) ??
+      ? (await (
+          await import('./tools/shareholderDistribution')
+        ).distributionChecksOfEntry(fyo, doc)) ??
         (await (await import('./coopChecks')).coopChecksOfEntry(fyo, doc))
       : null;
   // An approval stored before has no posting and stands as before; one
@@ -2114,7 +2341,11 @@ export async function requestApproval(
       JSON.stringify(open.replacement) !== JSON.stringify(replacement)
     ) {
       await update(fyo, open.id, { replacement: JSON.stringify(replacement) });
-      return { record: (await getApproval(fyo, open.id))!, created: false, superseded: [] };
+      return {
+        record: (await getApproval(fyo, open.id))!,
+        created: false,
+        superseded: [],
+      };
     }
     return { record: open, created: false, superseded: [] };
   }
@@ -2123,7 +2354,13 @@ export async function requestApproval(
   if (rejected) {
     throw new AgentToolError(
       'APPROVAL_REJECTED',
-      `name: ${args.schemaName} ${args.name} with this exact content was rejected in ${rejected.id} by ${rejected.approverId ?? 'the approver'} (${rejected.decisionReason ?? 'no reason given'}). Change the draft before asking again.`,
+      `name: ${args.schemaName} ${
+        args.name
+      } with this exact content was rejected in ${rejected.id} by ${
+        rejected.approverId ?? 'the approver'
+      } (${
+        rejected.decisionReason ?? 'no reason given'
+      }). Change the draft before asking again.`,
       { field: 'name', approvalId: rejected.id, contentHash }
     );
   }
@@ -2161,7 +2398,9 @@ export async function requestApproval(
         // #101 part 3 (agent r203b2, Product/UX S3-2): a shareholder
         // distribution's checks, for the owner's card: display only, read
         // after contentHash and the posting, and outside the signature.
-        ...(distributionChecks ? { distributionChecks: JSON.stringify(distributionChecks) } : {}),
+        ...(distributionChecks
+          ? { distributionChecks: JSON.stringify(distributionChecks) }
+          : {}),
       },
       false
     )
@@ -2232,17 +2471,25 @@ async function assertConfirmRequestable(doc: Doc): Promise<void> {
   const order = doc as Order;
   const label = `${doc.schemaName} ${String(doc.name)}`;
   if (!order.items?.length) {
-    throw new AgentToolError('VALIDATION_ERROR', `name: ${label} has no lines to confirm.`, {
-      field: 'name',
-    });
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `name: ${label} has no lines to confirm.`,
+      {
+        field: 'name',
+      }
+    );
   }
   // Issue 190: confirm_order refuses a line at 0, so nobody is asked first.
   try {
     order.assertLineQuantities();
   } catch (err) {
-    throw new AgentToolError('BUSINESS_RULE_VIOLATION', `name: ${(err as Error).message} No approval was requested.`, {
-      field: 'name',
-    });
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `name: ${(err as Error).message} No approval was requested.`,
+      {
+        field: 'name',
+      }
+    );
   }
   let requirement: Awaited<ReturnType<typeof signOffRequirement>>;
   try {
@@ -2250,11 +2497,15 @@ async function assertConfirmRequestable(doc: Doc): Promise<void> {
     requirement = await signOffRequirement(order);
   } catch (err) {
     if (!(err instanceof OrderError)) throw err;
-    throw new AgentToolError('BUSINESS_RULE_VIOLATION', `name: ${err.message} No approval was requested.`, {
-      field: 'name',
-      coreCode: err.code,
-      ...(err.code === 'RATE_REQUIRED' ? { fix: 'exchangeRate' } : {}),
-    });
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `name: ${err.message} No approval was requested.`,
+      {
+        field: 'name',
+        coreCode: err.code,
+        ...(err.code === 'RATE_REQUIRED' ? { fix: 'exchangeRate' } : {}),
+      }
+    );
   }
   // Lead r58 (agent-dev's note 1): no sign-off asked for "just in case". One
   // that isn't needed would still be used at the confirm (D4) and then lock
@@ -2263,8 +2514,12 @@ async function assertConfirmRequestable(doc: Doc): Promise<void> {
   if (!requirement.required) {
     throw new AgentToolError(
       'CONFLICT',
-      `name: ${label} needs no sign-off: its total is ${requirement.companyTotal ?? 'unknown'} ${String(order.companyCurrency)}, ${
-        requirement.threshold === null ? 'and no threshold is set' : `not above the threshold ${requirement.threshold}`
+      `name: ${label} needs no sign-off: its total is ${
+        requirement.companyTotal ?? 'unknown'
+      } ${String(order.companyCurrency)}, ${
+        requirement.threshold === null
+          ? 'and no threshold is set'
+          : `not above the threshold ${requirement.threshold}`
       }. Confirm it with confirm_order; no approval was requested.`,
       {
         field: 'name',
@@ -2393,7 +2648,9 @@ export async function decideApproval(
   await assertCredentialLive(fyo, credential);
   const approval = await getApproval(fyo, id);
   if (!approval) {
-    throw new AgentToolError('NOT_FOUND', `Approval "${id}" does not exist`, { field: 'id' });
+    throw new AgentToolError('NOT_FOUND', `Approval "${id}" does not exist`, {
+      field: 'id',
+    });
   }
 
   const target = input.decision === 'approve' ? 'approved' : 'rejected';
@@ -2441,7 +2698,12 @@ export async function decideApproval(
       );
   }
 
-  const doc = await loadProjected(fyo, approval.schemaName, approval.name, 'id');
+  const doc = await loadProjected(
+    fyo,
+    approval.schemaName,
+    approval.name,
+    'id'
+  );
   const mismatch = actionMismatch(doc, approval.action);
   if (mismatch) {
     throw new AgentToolError(
@@ -2457,7 +2719,8 @@ export async function decideApproval(
 
   // Task lp1 (#179): nor a return of a sale that redeemed points, asked for
   // before its request was refused.
-  if (input.decision === 'approve' && approval.action === 'submit') assertRedeemedReturnNotApproved(doc, `Approval ${id}`, false);
+  if (input.decision === 'approve' && approval.action === 'submit')
+    assertRedeemedReturnNotApproved(doc, `Approval ${id}`, false);
   // Issue 201: nor the cancel of one whose points have been used since.
   if (input.decision === 'approve' && approval.action === 'cancel')
     await assertReturnedPointsUnspent(doc, 'id', `Approval ${id}`);
@@ -2465,21 +2728,43 @@ export async function decideApproval(
   if (input.decision === 'approve' && approval.action === 'cancel')
     await assertCancelKeepsStockWorth(doc, 'id', `Approval ${id}`);
   // Issue 192: nor a return that gives back more than was paid.
-  if (input.decision === 'approve' && approval.action === 'submit') await assertOverReturnNotApproved(doc, `Approval ${id}`, false);
+  if (input.decision === 'approve' && approval.action === 'submit')
+    await assertOverReturnNotApproved(doc, `Approval ${id}`, false);
 
   const currentContent = approvalContent(doc, approval.action);
-  if (input.decision === 'approve') await assertPeriodOpenFor(fyo, currentContent, 'id');
-  if (input.decision === 'approve') await assertPartnersYearOpenFor(doc, currentContent, approval.action, 'id', 'approve');
+  if (input.decision === 'approve')
+    await assertPeriodOpenFor(fyo, currentContent, 'id');
+  if (input.decision === 'approve')
+    await assertPartnersYearOpenFor(
+      doc,
+      currentContent,
+      approval.action,
+      'id',
+      'approve'
+    );
   if (input.decision === 'approve' && approval.action === 'submit') {
     await assertAccountsEnabledFor(doc, 'id');
   }
   const currentHash = contentHashOf(currentContent);
-  if (input.decision === 'approve' && !contentMatches(approval, currentContent)) {
+  if (
+    input.decision === 'approve' &&
+    !contentMatches(approval, currentContent)
+  ) {
     // #114 round 2 (D): name the e-invoice field that moved, when one did.
-    const moved = signedEInvoiceChanges(approval.snapshot, documentContentOf(currentContent)?.einvoice);
+    const moved = signedEInvoiceChanges(
+      approval.snapshot,
+      documentContentOf(currentContent)?.einvoice
+    );
     throw new AgentToolError(
       'APPROVAL_STALE',
-      `${approval.schemaName} ${approval.name} changed after approval ${id} was requested (requested content ${approval.contentHash.slice(0, 12)}…, now ${currentHash.slice(0, 12)}…).${einvoiceMovedSentence(moved)} Nothing was approved; the agent must request a new approval for the current content.`,
+      `${approval.schemaName} ${
+        approval.name
+      } changed after approval ${id} was requested (requested content ${approval.contentHash.slice(
+        0,
+        12
+      )}…, now ${currentHash.slice(0, 12)}…).${einvoiceMovedSentence(
+        moved
+      )} Nothing was approved; the agent must request a new approval for the current content.`,
       {
         field: 'id',
         approvalContentHash: approval.contentHash,
@@ -2488,7 +2773,6 @@ export async function decideApproval(
       }
     );
   }
-
 
   // Lead r13 item 1: and it still posts what was requested, so the
   // approver approves what posts.
@@ -2614,9 +2898,7 @@ export async function decideApproval(
           name: approval.name,
           decision: input.decision,
           replacement: approval.replacement,
-          ...(storedCredential
-            ? { approverCredential: storedCredential }
-            : {}),
+          ...(storedCredential ? { approverCredential: storedCredential } : {}),
         },
       });
   });
@@ -2625,13 +2907,18 @@ export async function decideApproval(
 }
 
 /** #114 round 2 (D): the signed block against `now` (paths that moved). */
-export function signedEInvoiceChanges(snapshot: Record<string, unknown> | null | undefined, now: unknown): string[] {
+export function signedEInvoiceChanges(
+  snapshot: Record<string, unknown> | null | undefined,
+  now: unknown
+): string[] {
   return einvoiceChanges(documentContentOf(snapshot ?? {})?.einvoice, now);
 }
 
 /** " The e-invoice block moved: …" ('' when nothing did: words as before). */
 export function einvoiceMovedSentence(moved: string[]): string {
-  return moved.length ? ` What its e-invoice prints moved: ${einvoiceMovedWords(moved)}.` : '';
+  return moved.length
+    ? ` What its e-invoice prints moved: ${einvoiceMovedWords(moved)}.`
+    : '';
 }
 
 /**
@@ -2752,9 +3039,13 @@ function postsDifferentlyAtDecision(
 ): AgentToolError {
   return new AgentToolError(
     'APPROVAL_STALE',
-    `${approval.schemaName} ${approval.name} posts differently than when approval ${approval.id} was requested: ${d.account}${
-      d.party ? ` (${d.party})` : ''
-    } ${d.approved} requested, ${d.now} now. Something it depends on changed after the request (master data such as the write-off account). Nothing was approved; request approval again: a new request takes a fresh preview.`,
+    `${approval.schemaName} ${
+      approval.name
+    } posts differently than when approval ${approval.id} was requested: ${
+      d.account
+    }${d.party ? ` (${d.party})` : ''} ${d.approved} requested, ${
+      d.now
+    } now. Something it depends on changed after the request (master data such as the write-off account). Nothing was approved; request approval again: a new request takes a fresh preview.`,
     { field: 'id', approvalId: approval.id, difference: d }
   );
 }
@@ -2799,9 +3090,16 @@ export async function findCurrentApproval(
     action,
     currentContentHash: currentHash,
   };
-  const verb = action === 'cancel' ? 'cancel' : action === 'confirm' ? 'confirm' : 'post';
-  const tool = action === 'cancel' ? 'cancel_document' : action === 'confirm' ? 'confirm_order' : 'submit_document';
-  const nothing = action === 'confirm' ? 'Nothing was confirmed.' : 'Nothing was posted.';
+  const verb =
+    action === 'cancel' ? 'cancel' : action === 'confirm' ? 'confirm' : 'post';
+  const tool =
+    action === 'cancel'
+      ? 'cancel_document'
+      : action === 'confirm'
+      ? 'confirm_order'
+      : 'submit_document';
+  const nothing =
+    action === 'confirm' ? 'Nothing was confirmed.' : 'Nothing was posted.';
 
   if (!approvals.length && all.length) {
     throw new AgentToolError(
@@ -2828,7 +3126,9 @@ export async function findCurrentApproval(
       // person in the approval UI, not advice for an agent.
       origin === 'approver'
         ? `${schemaName} ${name} has no ${action} approval requested from the approval UI. The approval UI posts only drafts a person made and requested there; a draft an agent asked approval for, alone or in a batch, is posted by the agent. ${nothing}`
-        : `${schemaName} ${name} has no ${action} approval. Call request_approval { schemaName: "${schemaName}", name: "${name}"${action === 'submit' ? '' : `, action: "${action}"`} }; an approver must approve it before ${tool} can ${verb} it. ${nothing}`,
+        : `${schemaName} ${name} has no ${action} approval. Call request_approval { schemaName: "${schemaName}", name: "${name}"${
+            action === 'submit' ? '' : `, action: "${action}"`
+          } }; an approver must approve it before ${tool} can ${verb} it. ${nothing}`,
       base
     );
   }
@@ -2838,7 +3138,8 @@ export async function findCurrentApproval(
   const lapsed = new Set<string>();
   // #53: an order made after the approval was requested is another order
   // of the same name (the first was deleted): its approvals lapsed.
-  const orderCreated = action === 'confirm' ? await createdAt(fyo, schemaName, name) : null;
+  const orderCreated =
+    action === 'confirm' ? await createdAt(fyo, schemaName, name) : null;
   // #95: which lapses were a named approver's revocation (the words differ).
   const revokedLapses = new Set<string>();
   for (const a of matching) {
@@ -2853,8 +3154,12 @@ export async function findCurrentApproval(
       // path): it posts nothing, as a revoke lapse.
       lapsed.add(a.id);
       revokedLapses.add(a.id);
-    }
-    else if (orderCreated && a.requestedAt && Date.parse(a.requestedAt) < orderCreated) lapsed.add(a.id);
+    } else if (
+      orderCreated &&
+      a.requestedAt &&
+      Date.parse(a.requestedAt) < orderCreated
+    )
+      lapsed.add(a.id);
   }
   const approvedAll = matching.filter(
     (a) => a.status === 'approved' && !lapsed.has(a.id)
@@ -2864,7 +3169,9 @@ export async function findCurrentApproval(
     throw new AgentToolError(
       'APPROVAL_REQUIRED',
       action === 'confirm'
-        ? `${schemaName} ${name}: approval ${[...lapsed].join(', ')} lapsed (its order was cancelled or deleted, or it was for an earlier order of this name); it confirms nothing. Request a new approval. Nothing was confirmed.`
+        ? `${schemaName} ${name}: approval ${[...lapsed].join(
+            ', '
+          )} lapsed (its order was cancelled or deleted, or it was for an earlier order of this name); it confirms nothing. Request a new approval. Nothing was confirmed.`
         : revokedLapses.size === lapsed.size
         ? `${schemaName} ${name}: approval ${[...lapsed].join(
             ', '
@@ -2882,9 +3189,7 @@ export async function findCurrentApproval(
         ...base,
         approvalIds: [...lapsed],
         lapsed: true,
-        ...(revokedLapses.size
-          ? { approverRevoked: [...revokedLapses] }
-          : {}),
+        ...(revokedLapses.size ? { approverRevoked: [...revokedLapses] } : {}),
       }
     );
   }
@@ -2910,7 +3215,11 @@ export async function findCurrentApproval(
     if (check !== 'valid' || !snapshotValid(candidate)) {
       throw new AgentToolError(
         'APPROVAL_INVALID',
-        `Approval ${candidate.id} for ${schemaName} ${name} is marked approved but its decision signature or stored snapshot does not verify under the key it names (written outside the approver surface, or changed since). Nothing was ${action === 'confirm' ? 'confirmed' : 'posted'}; request a new approval.`,
+        `Approval ${
+          candidate.id
+        } for ${schemaName} ${name} is marked approved but its decision signature or stored snapshot does not verify under the key it names (written outside the approver surface, or changed since). Nothing was ${
+          action === 'confirm' ? 'confirmed' : 'posted'
+        }; request a new approval.`,
         { ...base, approvalId: candidate.id }
       );
     }
@@ -2940,8 +3249,15 @@ export async function findCurrentApproval(
   if (latest?.status === 'rejected') {
     throw new AgentToolError(
       'APPROVAL_REJECTED',
-      `Approval ${latest.id} for ${schemaName} ${name} was rejected by ${latest.approverId ?? 'the approver'}: ${latest.decisionReason ?? 'no reason given'}. ${nothing}`,
-      { ...base, approvalId: latest.id, approverId: latest.approverId, decisionReason: latest.decisionReason }
+      `Approval ${latest.id} for ${schemaName} ${name} was rejected by ${
+        latest.approverId ?? 'the approver'
+      }: ${latest.decisionReason ?? 'no reason given'}. ${nothing}`,
+      {
+        ...base,
+        approvalId: latest.id,
+        approverId: latest.approverId,
+        decisionReason: latest.decisionReason,
+      }
     );
   }
 
@@ -2960,7 +3276,9 @@ export async function findCurrentApproval(
     // `signature` say it's a replaced key, and how to go on.
     throw new AgentToolError(
       'APPROVAL_INVALID',
-      `Approval ${uncheckableApproval.id} for ${schemaName} ${name} ${uncheckableWords(
+      `Approval ${
+        uncheckableApproval.id
+      } for ${schemaName} ${name} ${uncheckableWords(
         uncheckableApproval.check
       )}. ${nothing} It needs approving again: ${
         origin === 'approver'
@@ -2977,12 +3295,27 @@ export async function findCurrentApproval(
     );
   }
 
-  const stale = approvals.find((a) => a.status === 'approved' || a.status === 'pending') ?? approvals[0];
+  const stale =
+    approvals.find((a) => a.status === 'approved' || a.status === 'pending') ??
+    approvals[0];
   // #114 round 2 (D): name the e-invoice field that moved, when one did.
-  const einvoiceMoved = signedEInvoiceChanges(stale.snapshot, documentContentOf(currentContent)?.einvoice);
+  const einvoiceMoved = signedEInvoiceChanges(
+    stale.snapshot,
+    documentContentOf(currentContent)?.einvoice
+  );
   throw new AgentToolError(
     'APPROVAL_STALE',
-    `${schemaName} ${name} would not ${verb} what approval ${stale.id} (${stale.status}) covers: the approval is for content ${stale.contentHash.slice(0, 12)}…, the document as it would post now is ${currentHash.slice(0, 12)}… (the draft was edited, or master data such as a Tax template changed).${einvoiceMovedSentence(einvoiceMoved)} Call request_approval again for the current content. ${nothing}`,
+    `${schemaName} ${name} would not ${verb} what approval ${stale.id} (${
+      stale.status
+    }) covers: the approval is for content ${stale.contentHash.slice(
+      0,
+      12
+    )}…, the document as it would post now is ${currentHash.slice(
+      0,
+      12
+    )}… (the draft was edited, or master data such as a Tax template changed).${einvoiceMovedSentence(
+      einvoiceMoved
+    )} Call request_approval again for the current content. ${nothing}`,
     {
       ...base,
       approvalId: stale.id,

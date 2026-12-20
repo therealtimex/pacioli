@@ -73,14 +73,18 @@ import HouseholdReturnsCard from '../components/HouseholdReturnsCard.vue';
 const period = usePeriod();
 const route = useRoute();
 const router = useRouter();
+/**
+ * An address value the server takes, or '' (the default). Sweep 12-19
+ * (hh3 FU 15): one longer than the server's limit (7 for a quarter, 40 for
+ * a return) is junk in the address, so the card opens its default instead
+ * of the page failing with "return: must be at most 40 characters".
+ */
+const fromAddress = (v: unknown, max: number) =>
+  typeof v === 'string' && v.length <= max ? v : '';
 /** The tax card's quarter, from the address ("2026-Q3"); none: the next due. */
-const quarter = computed(() =>
-  typeof route.query.quarter === 'string' ? route.query.quarter : ''
-);
+const quarter = computed(() => fromAddress(route.query.quarter, 7));
 /** The returns card's opened return ("2026-Q4"); none: the next due. */
-const returnKey = computed(() =>
-  typeof route.query.return === 'string' ? route.query.return : ''
-);
+const returnKey = computed(() => fromAddress(route.query.return, 40));
 
 /** ui r153: the server's NOT_HOUSEHOLD in words; else as handleError says. */
 const refusal = (err: unknown) =>

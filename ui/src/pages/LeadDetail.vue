@@ -74,17 +74,17 @@ watch(
       <Card v-if="lead.data.value" class="p-4 box-hug">
         <dl class="text-sm space-y-2">
           <div class="flex gap-2">
-            <dt class="text-text-muted shrink-0">{{ t('contacts.email') }}:</dt>
+            <dt class="text-text-muted flex-shrink-0">{{ t('contacts.email') }}:</dt>
             <dd class="break-all">{{ lead.data.value.email ?? '—' }}</dd>
           </div>
           <div class="flex gap-2">
-            <dt class="text-text-muted shrink-0">
+            <dt class="text-text-muted flex-shrink-0">
               {{ t('contacts.mobile') }}:
             </dt>
             <dd class="tnum">{{ lead.data.value.mobile ?? '—' }}</dd>
           </div>
           <div class="flex gap-2">
-            <dt class="text-text-muted shrink-0">
+            <dt class="text-text-muted flex-shrink-0">
               {{ t('contacts.address') }}:
             </dt>
             <dd class="break-words min-w-0">
@@ -92,7 +92,7 @@ watch(
             </dd>
           </div>
           <div class="flex gap-2">
-            <dt class="text-text-muted shrink-0">{{ t('lead.customer') }}:</dt>
+            <dt class="text-text-muted flex-shrink-0">{{ t('lead.customer') }}:</dt>
             <dd class="break-words min-w-0" data-test="lead-customer">
               <router-link
                 v-if="lead.data.value.customer"

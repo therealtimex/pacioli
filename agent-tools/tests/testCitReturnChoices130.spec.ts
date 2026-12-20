@@ -716,4 +716,34 @@ test('a Vietnamese file made before the table: opening makes it, nothing else mo
   }
 });
 
+test('sweep 12-19 (Q439 FU 7, Q617 FU 2): a POST with no setting names every one, landlordYear and invoiceNowLegacyIdentity too', async (t) => {
+  const e = errOf(await call('POST', { ...owner }));
+  t.equal(e?.code, 'VALIDATION_ERROR', 'refused as before');
+  const named = String(e?.message)
+    .replace(/^Give /, '')
+    .split(/, | or /);
+  t.ok(
+    named.includes('landlordYear') &&
+      named.includes('invoiceNowLegacyIdentity') &&
+      named.includes('citReturnChoices') &&
+      named.includes('cooperativeRevenueChoice') &&
+      named.includes('covenants') &&
+      named.includes('requireSecondApprover') &&
+      named.includes('addEquityGroup') &&
+      named.includes('taxFilingFrequency') &&
+      named.includes('companyTaxCode') &&
+      named.includes('companyContact'),
+    'every setting named'
+  );
+  t.notOk(
+    named.some((f) =>
+      ['approverId', 'approverKind', 'reason', 'organizationTypeFrom'].includes(
+        f
+      )
+    ),
+    'not who, why, or a type change’s day'
+  );
+  t.equal(named.length, 52, 'the 52 settings, including the cooperative annual choice');
+});
+
 closeTestFyo(fyo, __filename);

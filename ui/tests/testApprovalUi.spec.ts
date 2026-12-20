@@ -1017,6 +1017,8 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
       '/api/approvals/credentials/:id/revoke',
       '/api/approvals/donor-letter',
       '/api/approvals/donor-restrictions',
+      // Issue 220: owner-only donor settlement classification; posts nothing.
+      '/api/approvals/donor-settlement-purpose',
       // issue 138 (task vn9): the owner's or a named approver's answer.
       '/api/approvals/household-owner-answer',
       '/api/approvals/period-lock',
@@ -12951,9 +12953,24 @@ test('ui r28: refusal codes in words, pinned to the server’s list; accounts on
         /<details[\s\S]*data-test="refusal-message"[^>]*>JournalEntry JV-9001 is dated/.test(
           html
         ) &&
-        text.includes(translate(lang, 'lapsed.serverWords')) &&
-        text.includes('SOMETHING_NEW: new words'),
-      `${lang}: a known code in words (the code and the server’s text kept, folded); an unknown one as given`
+        text.includes(translate(lang, 'lapsed.serverWords')),
+      `${lang}: a known code in words (the code and the server’s text kept, folded)`
+    );
+    // Sweep 12-19 (os1 FU 3): an unknown code is said in the page's
+    // language too; its code beside it, the server's English folded.
+    t.ok(
+      text.includes(
+        translate(lang, 'lapsed.refusedOther', {
+          at: '',
+          document: '',
+        }).replace(/^, : /, '')
+      ) &&
+        /data-test="refusal-code"[^>]*>SOMETHING_NEW</.test(html) &&
+        /<details[\s\S]*data-test="refusal-message"[^>]*>new words</.test(
+          html
+        ) &&
+        !text.includes('SOMETHING_NEW: new words'),
+      `${lang}: an unknown code in the page's words, its code and English folded`
     );
   }
   session.lang = 'en';

@@ -575,20 +575,27 @@ test('ui r152 3: Books over a Circular 132 year with no group: the forms’ reas
   }
   // S4-1: a long label wraps beside its radio, not under it (probed live
   // at vi 390 in team/ui-dev/r152/radio-*.json).
-  for (const f of ['HouseholdTaxStatusForm', 'MicroTaxGroupForm']) {
-    const code = fs.readFileSync(
-      path.join(src, 'components', `${f}.vue`),
-      'utf8'
-    );
-    const label =
-      /<label[^>]*class="radio break-words"[^>]*>([\s\S]*?)<\/label>/.exec(
-        code
-      )?.[1] ?? '';
+  // Sweep 12-19 (set3 FU 1): the two forms went (unused since Settings'
+  // TaxGroup took them over); TaxGroup's own radios are read instead.
+  const code = fs.readFileSync(
+    path.join(src, 'components', 'TaxGroup.vue'),
+    'utf8'
+  );
+  const labels = [
+    ...code.matchAll(
+      /<label[^>]*class="radio break-words"[^>]*>([\s\S]*?)<\/label>/g
+    ),
+  ];
+  t.ok(
+    labels.some((l) => l[0].includes('micro-tax-group-choice')) &&
+      labels.some((l) => l[0].includes('household-tax-status-choice')),
+    'TaxGroup: the tax group’s and the tax status’s radios'
+  );
+  for (const l of labels)
     t.ok(
-      /<span class="min-w-0 flex-1" data-test="radio-words">/.test(label),
-      `${f}: the words in their own shrinking box beside the radio`
+      /<span class="min-w-0 flex-1" data-test="radio-words">/.test(l[1]),
+      'TaxGroup: the words in their own shrinking box beside the radio'
     );
-  }
   t.end();
 });
 

@@ -1,0 +1,20 @@
+{
+  "name": "DonorSettlementPurpose",
+  "label": "Donor Settlement Purpose",
+  "naming": "manual",
+  "isSingle": false,
+  "description": "Owner's evidence-backed classification of the non-cash part of one settlement allocation on a US nonprofit gift. Does not post.",
+  "fields": [
+    { "fieldname": "name", "label": "Name", "fieldtype": "Data", "required": true, "readOnly": true },
+    { "fieldname": "sourceType", "label": "Settlement Type", "fieldtype": "Data", "required": true, "readOnly": true },
+    { "fieldname": "sourceName", "label": "Settlement", "fieldtype": "Data", "required": true, "readOnly": true },
+    { "fieldname": "sourceRow", "label": "Allocation Row", "fieldtype": "Data", "required": true, "readOnly": true },
+    { "fieldname": "invoice", "label": "Gift Invoice", "fieldtype": "Link", "target": "SalesInvoice", "required": true, "readOnly": true },
+    { "fieldname": "amount", "label": "Amount Classified", "fieldtype": "Currency", "required": true },
+    { "fieldname": "purpose", "label": "Purpose", "fieldtype": "Data", "required": true },
+    { "fieldname": "evidence", "label": "Evidence", "fieldtype": "Text", "required": true },
+    { "fieldname": "setBy", "label": "Set By", "fieldtype": "Data", "required": true },
+    { "fieldname": "setAt", "label": "Set At", "fieldtype": "Datetime", "required": true }
+  ],
+  "keywordFields": ["invoice", "sourceName"]
+}

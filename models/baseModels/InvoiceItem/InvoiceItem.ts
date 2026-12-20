@@ -719,7 +719,7 @@ export abstract class InvoiceItem extends Doc {
         this.fyo.t`Rate (${this.fyo.format(
           value,
           'Currency'
-        )}) cannot be less zero.`
+        )}) cannot be less than zero.`
       );
     },
     itemDiscountAmount: (value: DocValue) => {

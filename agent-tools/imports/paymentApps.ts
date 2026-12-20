@@ -311,7 +311,7 @@ class Builder {
    * cell. A Venmo balance row split that way read $1,100.00 as $1.
    */
   isWide(cells: string[], line: number): boolean {
-    if (cells.length <= this.width) return false;
+    if (cells.length === this.width) return false;
     this.wide.push({ cells, line });
     return true;
   }
@@ -401,7 +401,7 @@ function refusal(b: Builder): AppParseError | null {
     ? csvWidthProblem(
         [Array<string>(b.width).fill(''), ...b.wide.map((w) => w.cells)],
         b.wide.map((w) => w.line),
-        { countEmptyCells: true }
+        { countEmptyCells: true, countMissingCells: true }
       )
     : null;
   if (widthProblem) return { error: `${b.layout}: ${widthProblem}` };
@@ -1045,7 +1045,13 @@ export function parseEventbrite(
     const currency = (cell('currency') || options.currency).toUpperCase();
     const isOrder = !!cell('gross') && !!cell('orderId');
     const isPayout = !isOrder && !!cell('payoutId') && !!cell('payoutAmount');
-    if (!isOrder && !isPayout) continue; // totals, notes
+    if (!isOrder && !isPayout) {
+      // A missing cell can shift the order ID or amount out of its mapped
+      // column. A dated row is still an export row, not a totals note.
+      if (r.length < b.width && r.some((value) => !!parseAppDate(value, fmt)))
+        b.isWide(r, row);
+      continue; // totals, notes
+    }
     if (b.isWide(r, row)) continue;
     if (currency !== options.currency) {
       b.foreign.push(row);

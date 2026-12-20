@@ -204,6 +204,17 @@ const refuse = (code: string, message: string, extra = {}) =>
     ...extra,
   });
 
+/** Check after sync, when beforeSync has added a pricing rule's free item. */
+export function refuseTillFreeItems(inv: Doc): void {
+  const row = ((inv.items as Doc[]) ?? []).find((item) => item.isFreeItem);
+  if (!row) return;
+  throw refuse(
+    'PRICING_RULE_FREE_ITEMS',
+    `A product-discount rule added the free item ${String(row.item)}. Till sales do not take free-item rules. Disable the rule, then price the sale again. Nothing was recorded.`,
+    { field: 'lines', item: String(row.item) }
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* The idempotent write                                                 */
 /* ------------------------------------------------------------------ */
@@ -577,7 +588,7 @@ const quotedList = (names: string[]) => {
   const q = names.map((x) => `"${x}"`);
   return q.length < 2
     ? q.join('')
-    : `${q.slice(0, -1).join(', ')} and ${q.at(-1)}`;
+    : `${q.slice(0, -1).join(', ')} and ${String(q.at(-1))}`;
 };
 
 /**
@@ -717,6 +728,7 @@ export async function priceSale(
       // before taking payment (the sale's own check stays).
       refuseCustomerAccounting(fyo, inv, { sale: true });
       await inv.sync();
+      refuseTillFreeItems(inv);
       return await pricedOf(fyo, inv, body.coupon);
     });
     return { priced };
@@ -883,6 +895,7 @@ export async function recordSale(
         // Not caught: a pricing rule's free item, added at save (beforeSync).
         refuseCustomerAccounting(fyo, inv, { sale: true });
         await inv.sync();
+        refuseTillFreeItems(inv);
         const total = inv.grandTotal as Money;
         if (
           body.expectedGrandTotal !== undefined &&

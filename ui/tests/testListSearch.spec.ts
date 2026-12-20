@@ -413,13 +413,21 @@ test('each page: 400 ms after the last key, the search goes in; the box keeps wh
       // when "ngu y" arrives, the box keeps "ngu yen" (not written back).
       await type(m, p.box, 'ngu y');
       await enter(m);
-      await type(m, p.box, 'ngu yen');
-      await settle();
+      // Sweep 12-19 (vn12 follow-ups): "ngu yen"'s own 400 ms timer held
+      // too. Run for real, it could go off inside settle() on a loaded
+      // runner, so the address already said "ngu yen" (dtf 2ba287).
+      const typed = await heldTimers(() => type(m, p.box, 'ngu yen'));
       t.deepEqual(
         [m.route().query.search, input(m, p.box)?.props.value],
         ['ngu y', 'ngu yen'],
         `${p.file}: its own search arriving leaves what was typed since`
       );
+      t.deepEqual(
+        typed.map((d) => d.ms),
+        [SEARCH_DELAY],
+        `${p.file}: "ngu yen" waits for its own timer`
+      );
+      typed[0]?.run();
       await waitFor(() => m.route().query.search === 'ngu yen');
       await type(m, p.box, 'nguyen');
       await settle();

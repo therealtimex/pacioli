@@ -13,6 +13,7 @@ import { ApiError } from '../src/lib/api';
 import { translate } from '../src/lib/i18n';
 import * as realSession from '../src/lib/session';
 import { setupFieldRefusal, withdrawnSince } from '../src/lib/setup';
+import { withdrawnCurrencyWords } from '../src/lib/withdrawnCurrency';
 import type { SetupCountry } from '../src/lib/setup';
 import { allNodes, mountSfc, textOf } from './sfc';
 
@@ -85,6 +86,50 @@ test('issue 168: a withdrawn currency in the page’s words, en, vi and pl', (t)
     say('en', ZWD),
     'ZWD was withdrawn in August 2008, and Zimbabwe now uses ZWG. Choose ZWG.',
     'ZWD: true though ZWG came years later'
+  );
+  t.end();
+});
+
+test('sweep 12-19 (cur2 FU 5): with its code, the country in the page’s language; without, as sent', (t) => {
+  const bg = { ...BGN, countryCode: 'bg' };
+  const mr = { ...MRO, countryCode: 'mr' };
+  const refusal = (w: unknown, lang: string) =>
+    setupFieldRefusal('currency', 'x', { withdrawn: w }, lang, tr(lang));
+  t.ok(refusal(bg, 'pl').includes('Bułgaria'), refusal(bg, 'pl'));
+  t.ok(refusal(mr, 'pl').includes('Mauretania'), refusal(mr, 'pl'));
+  t.ok(refusal(bg, 'en').includes('Bulgaria'), 'English keeps the name');
+  t.ok(refusal(BGN, 'pl').includes('Bulgaria'), 'no code: as sent');
+  const note = withdrawnCurrencyWords(mr as never, 'pl', tr('pl'));
+  t.ok(note.includes('Mauretania') && !note.includes('Mauritania'), note);
+  t.end();
+});
+
+test('sweep 12-19 (cur2 FU 2): an unknown code and a missing one in the page’s words', (t) => {
+  const say = (lang: string, details: unknown) =>
+    setupFieldRefusal(
+      'currency',
+      'currency: server words',
+      details,
+      lang,
+      tr(lang)
+    );
+  t.deepEqual(
+    ['en', 'vi', 'pl'].map((l) => say(l, { unknown: { code: 'XYZ' } })),
+    [
+      'XYZ isn’t a currency this setup knows. Give the three-letter code of one of the countries offered, such as VND or USD.',
+      'XYZ không phải là loại tiền mà phần thiết lập biết. Hãy nhập mã ba chữ cái của một quốc gia trong danh sách, ví dụ VND hoặc USD.',
+      'XYZ to waluta, której ta konfiguracja nie zna. Podaj trzyliterowy kod jednego z oferowanych krajów, np. VND lub USD.',
+    ]
+  );
+  t.deepEqual(
+    ['en', 'vi', 'pl'].map((l) =>
+      say(l, { required: { country: 'Antarctica' } })
+    ),
+    [
+      'Antarctica has no currency of its own. Give a three-letter code.',
+      'Antarctica không có đồng tiền riêng. Hãy nhập mã ba chữ cái.',
+      'Antarctica nie ma własnej waluty. Podaj trzyliterowy kod.',
+    ]
   );
   t.end();
 });

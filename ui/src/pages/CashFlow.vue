@@ -388,7 +388,7 @@ watch(
                 >
                   <Icon
                     :name="x.ties ? 'check-circle' : 'warning-circle'"
-                    class="shrink-0 mt-0.5"
+                    class="flex-shrink-0 mt-0.5"
                     :class="
                       x.ties
                         ? 'text-status-success-fg'

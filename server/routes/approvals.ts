@@ -71,6 +71,9 @@ export function register(router: Router) {
   router.post('/api/approvals/donor-letter', (ctx) =>
     respond(ctx, 'donor-letter')
   );
+  router.post('/api/approvals/donor-settlement-purpose', (ctx) =>
+    respond(ctx, 'donor-settlement-purpose')
+  );
   // Issue 138 (task vn9): is an entry the household owner's own money?
   router.post('/api/approvals/household-owner-answer', (ctx) =>
     respond(ctx, 'household-owner-answer')

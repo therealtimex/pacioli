@@ -182,6 +182,24 @@ test('issue 168: the link and the form’s fill round-trip; anything else fills 
   t.end();
 });
 
+test('sweep: a new-company link keeps this company’s chosen chart', (t) => {
+  const link = newCompanyLink(
+    {
+      companyName: 'Sample Sofia Co',
+      country: 'Bulgaria',
+      chartOfAccounts: 'Bulgaria - owner-chosen chart',
+    },
+    BGN
+  ) as { query: Record<string, string> };
+  t.equal(link.query.chart, 'Bulgaria - owner-chosen chart');
+  t.equal(
+    newCompanyFill(link.query)?.chartOfAccounts,
+    'Bulgaria - owner-chosen chart',
+    'the form receives this company’s chart instead of the country default'
+  );
+  t.end();
+});
+
 test('issue 168: dismissed per company, person and code', (t) => {
   const kept = new Map<string, string>();
   const store = {

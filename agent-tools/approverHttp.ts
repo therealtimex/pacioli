@@ -71,6 +71,11 @@ import { correctPartyGstRegistrationNumber } from './partyGstCorrection';
  *                                         lender's covenant set, whole;
  *                                         the owner as a Human only; GET
  *                                         gives every set in force),
+ *                                         addEquityGroup? (issue 243:
+ *                                         true adds an Equity group to an
+ *                                         Indian or Guatemalan chart set
+ *                                         up without one; adds only; the
+ *                                         owner as a Human only),
  *                                         approverId, approverKind, reason }
  *                                         (recorded)
  *   GET  /api/approvals/actions         the approver actions (audit log)
@@ -172,6 +177,7 @@ import {
   setCovenants,
 } from './covenants';
 import { setFctChoices } from './fctChoices';
+import { addEquityGroup } from './equityGroup';
 import { setFctDeclareByMonth } from './fctDeclareByMonth';
 import { setTaxFilingFrequency } from './taxFilingFrequency';
 import { setFctTaxForPayment } from './fctTaxForPayment';
@@ -309,6 +315,7 @@ import {
   approverKey,
   produceDonorLetter,
   setContributionValue,
+  setDonorSettlementPurpose,
 } from './tools/donors';
 import { OWNER_ANSWERS } from './householdOwnerAnswers';
 import {
@@ -506,6 +513,7 @@ async function handleControlFindingWrite(
  * agent's set_contribution_value and print_donor_letter. */
 export const CONTRIBUTION_VALUE_ID = 'contribution-value';
 export const DONOR_LETTER_ID = 'donor-letter';
+export const DONOR_SETTLEMENT_PURPOSE_ID = 'donor-settlement-purpose';
 
 const approverWho = {
   approverId: s.string({
@@ -531,6 +539,16 @@ const contributionValueSpec = s.object({
 const donorLetterSpec = s.object({
   party: s.string({ max: 200 }),
   year: s.int({ min: 1900, max: 2999 }),
+  ...approverWho,
+});
+
+const donorSettlementPurposeSpec = s.object({
+  invoice: s.string({ max: 200 }),
+  sourceType: s.enum(['Payment', 'JournalEntry'] as const),
+  sourceName: s.string({ max: 200 }),
+  sourceRow: s.string({ max: 200 }),
+  purpose: s.enum(['processor_fee', 'forgiven', 'unknown'] as const),
+  evidence: s.string({ max: 2000 }),
   ...approverWho,
 });
 
@@ -806,6 +824,21 @@ async function handleDonorWrite(
       })
     );
     return { status: 200, payload: { success: true, contributionValue: out } };
+  }
+  if (request.id === DONOR_SETTLEMENT_PURPOSE_ID) {
+    const input = parse<InferShape<typeof donorSettlementPurposeSpec.shape>>(
+      donorSettlementPurposeSpec,
+      request.body
+    );
+    const out = await serialized(() =>
+      setDonorSettlementPurpose(fyo, input, {
+        by: input.approverId,
+        reason: input.reason,
+        key: approverKey('donor-settlement-purpose'),
+        tool: 'approver:donor-settlement-purpose',
+      })
+    );
+    return { status: 200, payload: { success: true, settlementPurpose: out } };
   }
   const input = parse<InferShape<typeof donorLetterSpec.shape>>(
     donorLetterSpec,
@@ -1429,6 +1462,14 @@ const settingsSpec = s.object({
       ),
     })
   ),
+  // Issue 243 piece 3: add an Equity group to an Indian or Guatemalan chart
+  // set up without one (agent-tools/equityGroup.ts); adds only; the owner's
+  // only, never a Delegate's.
+  addEquityGroup: s.optional(
+    s.boolean(
+      'true: add an Equity group to an Indian or Guatemalan chart set up without one (adds only; the owner as a Human).'
+    )
+  ),
   // Issue 241 round 2: one lender's covenant set, whole
   // (agent-tools/covenants.ts); the owner's only, never a Delegate's.
   covenants: s.optional(
@@ -1869,6 +1910,13 @@ const settingsSpec = s.object({
   approverKind: s.enum(['human', 'delegate'] as const),
   reason: s.string({ max: 2000 }),
 });
+/** The settings a POST can change: the spec's fields but who and why. */
+const SETTINGS_FIELDS = Object.keys(settingsSpec.shape).filter(
+  (f) =>
+    !['organizationTypeFrom', 'approverId', 'approverKind', 'reason'].includes(
+      f
+    )
+) as (keyof InferShape<typeof settingsSpec.shape>)[];
 
 const flagOf = (v: string | undefined) =>
   v === undefined
@@ -2688,6 +2736,7 @@ export async function handleApprovalsRequest(
         request.id === PERIOD_LOCK_ID ||
         request.id === CARD_CLEARING_ID ||
         request.id === DONOR_RESTRICTIONS_ID ||
+        request.id === DONOR_SETTLEMENT_PURPOSE_ID ||
         request.id === PROPERTY_UNITS_ID)
     ) {
       authorizeOwner(request.headers, route);
@@ -2746,6 +2795,7 @@ export async function handleApprovalsRequest(
 
     if (
       request.id === CONTRIBUTION_VALUE_ID ||
+      request.id === DONOR_SETTLEMENT_PURPOSE_ID ||
       request.id === DONOR_LETTER_ID
     ) {
       return await handleDonorWrite(fyo, request);
@@ -3061,62 +3111,18 @@ async function handleDrafting(
     settingsSpec,
     request.body
   );
-  if (
-    input.requireSecondApprover === undefined &&
-    input.purchaseOrderApprovalAbove === undefined &&
-    input.timeZone === undefined &&
-    input.ownerApproverName === undefined &&
-    input.agentDraftsFor === undefined &&
-    input.organizationType === undefined &&
-    input.microTaxGroup === undefined &&
-    input.microBusinessKinds === undefined &&
-    input.cooperativeRevenueChoice === undefined &&
-    input.householdTaxStatus === undefined &&
-    input.householdTaxSetup === undefined &&
-    input.householdVatCut === undefined &&
-    input.landlordYear === undefined &&
-    input.shareholding === undefined &&
-    input.withdrawShareholding === undefined &&
-    input.partnerShares === undefined &&
-    input.withdrawPartnerShares === undefined &&
-    input.partnershipAllocation === undefined &&
-    input.cooperativeCharter === undefined &&
-    input.withdrawCooperativeCharter === undefined &&
-    input.cooperativeMember === undefined &&
-    input.withdrawCooperativeMember === undefined &&
-    input.sCorpOpeningAAA === undefined &&
-    input.shareholderPayrollCode === undefined &&
-    input.einvoice === undefined &&
-    input.investmentValuation === undefined &&
-    input.associationKind === undefined &&
-    input.lateFeeRule === undefined &&
-    input.form1120hCount === undefined &&
-    input.form990pfFigure === undefined &&
-    input.invoiceNowLegacyIdentity === undefined &&
-    input.partyGstRegistrationCorrection === undefined &&
-    input.sgIdentifiers === undefined &&
-    input.annualFiling === undefined &&
-    input.companyTaxCode === undefined &&
-    input.companyContact === undefined &&
-    input.citReturnChoices === undefined &&
-    input.fctChoices === undefined &&
-    input.fctDeclareByMonth === undefined &&
-    input.taxFilingFrequency === undefined &&
-    input.fctTaxForPayment === undefined &&
-    input.foreignContractorTerms === undefined &&
-    input.relatedParty === undefined &&
-    input.vndRates === undefined &&
-    input.vndStatementRates === undefined &&
-    input.taxDepreciation === undefined &&
-    input.scheduleCChoices === undefined &&
-    input.payee1099 === undefined &&
-    input.received1099 === undefined &&
-    input.sgCitChoices === undefined &&
-    input.covenants === undefined
-  ) {
+  // Sweep 12-19 (Q439 FU 7, Q617 FU 2): the settings are the spec's own
+  // fields, so the refusal names every one (it left out landlordYear and
+  // invoiceNowLegacyIdentity) and a new one can't be missed.
+  const hasSetting = SETTINGS_FIELDS.some((f) =>
+    f === 'addEquityGroup' ? input[f] === true : input[f] !== undefined
+  );
+  if (!hasSetting) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, microBusinessKinds, cooperativeRevenueChoice, householdTaxStatus, householdTaxSetup, householdVatCut, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, fctDeclareByMonth, taxFilingFrequency, fctTaxForPayment, foreignContractorTerms, relatedParty, vndRates, vndStatementRates, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, covenants, companyTaxCode or companyContact',
+      `Give ${SETTINGS_FIELDS.slice(0, -1).join(', ')} or ${
+        SETTINGS_FIELDS[SETTINGS_FIELDS.length - 1]
+      }`,
       { field: 'requireSecondApprover' }
     );
   }
@@ -3137,6 +3143,13 @@ async function handleDrafting(
   // accepts a Delegate, so this key refuses one before anything is written.
   if (input.covenants !== undefined && input.approverKind === 'delegate')
     throw delegateRefused();
+  // Issue 243 piece 3: a change to the chart is the owner's, as a Human.
+  if (input.addEquityGroup === true && input.approverKind === 'delegate')
+    throw new AgentToolError(
+      'OWNER_ONLY',
+      "addEquityGroup: only the owner adds an Equity group to the chart, with the owner's approver key as a Human; a Delegate can't. Nothing was changed.",
+      { field: 'approverKind', route: 'settings' }
+    );
   const who = {
     approverId: input.approverId,
     approverKind: input.approverKind,
@@ -3407,6 +3420,9 @@ async function handleDrafting(
       input.covenants === undefined
         ? null
         : await setCovenants(fyo, { ...input.covenants, ...who });
+    // Issue 243 piece 3: the owner adds an Equity group (adds only).
+    const equityGroup =
+      input.addEquityGroup !== true ? null : await addEquityGroup(fyo, who);
     // core r138 (#104 P6): the owner's association kind.
     const kind =
       input.associationKind === undefined
@@ -3573,6 +3589,7 @@ async function handleDrafting(
       ...(received ? { received1099Request: received } : {}),
       ...(sgCit ? { sgCitChoicesRequest: sgCit } : {}),
       ...(covenantSet ? { covenantsRequest: covenantSet } : {}),
+      ...(equityGroup ? { addEquityGroupRequest: equityGroup } : {}),
       changed: Boolean(
         second?.changed ||
           threshold?.changed ||
@@ -3623,7 +3640,8 @@ async function handleDrafting(
           payee1099?.changed ||
           received?.changed ||
           sgCit?.changed ||
-          covenantSet?.changed
+          covenantSet?.changed ||
+          equityGroup?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
@@ -3675,6 +3693,7 @@ async function handleDrafting(
         received?.actionId ??
         sgCit?.actionId ??
         covenantSet?.actionId ??
+        equityGroup?.actionId ??
         null,
       actionIds: [
         second?.actionId,
@@ -3724,6 +3743,7 @@ async function handleDrafting(
         received?.actionId,
         sgCit?.actionId,
         covenantSet?.actionId,
+        equityGroup?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));

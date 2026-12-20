@@ -31,6 +31,12 @@ export type { WithdrawnCurrency };
 export interface CurrencyRefusal {
   message: string;
   withdrawn?: WithdrawnCurrency;
+  /**
+   * Sweep 12-19 (cur2 FU 2): an unknown code, or a country with no currency
+   * of its own given none, so the setup page says it in its own words.
+   */
+  unknown?: { code: string };
+  required?: { country: string };
 }
 
 const MONTHS = [
@@ -101,6 +107,7 @@ export function setupCurrencyRefusal(
     if (!knownCurrencies().has(code)) {
       return {
         message: `"${code}" is not a currency setup knows (a 3-letter ISO code of one of the countries offered, e.g. VND, USD)`,
+        unknown: { code },
       };
     }
     return null;
@@ -115,5 +122,6 @@ export function setupCurrencyRefusal(
     message: `is required: ${String(
       country
     )} has no currency of its own. Give a three-letter code.`,
+    required: { country: String(country) },
   };
 }

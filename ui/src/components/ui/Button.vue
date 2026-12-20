@@ -2,14 +2,14 @@
 /**
  * RealTimeX's Button: variants primary (the default), destructive, outline,
  * secondary, ghost and link; sizes default (40 px), sm (36), lg (44) and
- * icon. Disabled looks the same in every variant. `loading` disables the
- * button and shows a spinner (RealTimeX's data-loading). With `to` it is a
+ * icon. Disabled looks the same in every variant. `loading` keeps focus on
+ * the button while blocking activation and showing a spinner. With `to` it is a
  * router link that looks like a button.
  */
 import type { RouteLocationRaw } from 'vue-router';
 import Icon from './Icon.vue';
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     variant?:
       | 'primary'
@@ -33,6 +33,12 @@ withDefaults(
     to: undefined,
   }
 );
+
+function onClick(event: MouseEvent) {
+  if (!props.loading) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}
 </script>
 
 <template>
@@ -50,9 +56,11 @@ withDefaults(
     class="ui-btn"
     :data-variant="variant"
     :data-size="size"
-    :disabled="disabled || loading"
+    :disabled="disabled"
+    :aria-disabled="loading || undefined"
     :aria-busy="loading || undefined"
     :data-loading="loading || undefined"
+    v-on="loading ? { click: onClick } : {}"
   >
     <Icon v-if="loading" name="spinner" />
     <slot />
@@ -156,7 +164,9 @@ withDefaults(
   text-decoration: underline;
 }
 .ui-btn:disabled,
-.ui-btn:disabled:hover {
+.ui-btn:disabled:hover,
+.ui-btn[aria-disabled='true'],
+.ui-btn[aria-disabled='true']:hover {
   cursor: not-allowed;
   border-color: var(--color-border);
   background: var(--color-bg);

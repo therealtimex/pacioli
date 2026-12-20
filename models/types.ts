@@ -62,6 +62,7 @@ export enum ModelNameEnum {
   JournalEntryLink = 'JournalEntryLink',
   ContributionBenefit = 'ContributionBenefit',
   DonorAcknowledgment = 'DonorAcknowledgment',
+  DonorSettlementPurpose = 'DonorSettlementPurpose',
   EInvoiceIssue = 'EInvoiceIssue',
   PayrollRun = 'PayrollRun',
   FixedAsset = 'FixedAsset',

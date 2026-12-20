@@ -785,6 +785,9 @@ export async function validateContent(
       issues.push({
         field: `${path}.tax`,
         message: `Item "${line.item}" carries default tax template "${defaultTax}", which the core applies to every line of this item; pass tax: "${defaultTax}" (or another template) explicitly`,
+        // Sweep 12-19 (PUX SG9b S4-3): the page words it from the code.
+        code: 'ITEM_DEFAULT_TAX',
+        params: { item: line.item, tax: defaultTax },
       });
     } else if (line.tax && !(await fyo.db.exists('Tax', line.tax))) {
       issues.push({ field: `${path}.tax`, message: `Tax template "${line.tax}" does not exist; see get_company_context.taxTemplates` });

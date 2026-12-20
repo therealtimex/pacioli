@@ -15,6 +15,7 @@ import { getTestFyo } from 'tests/helpers';
 import { setCovenants } from '../covenants';
 import { taxIdLabel } from '../print/language';
 import {
+  CODE_WORDS,
   PackKind,
   packPrintModel,
   paperText,
@@ -96,10 +97,11 @@ async function direct(
   fyo: Fyo,
   kind: PackKind,
   tool: string,
-  input: Record<string, unknown>
+  input: Record<string, unknown>,
+  lang?: 'en' | 'vi'
 ) {
   const answer = await read(fyo, tool, input);
-  const language = answer.country === 'vn' ? 'vi' : 'en';
+  const language = lang ?? (answer.country === 'vn' ? 'vi' : 'en');
   const model = packPrintModel(kind, answer as Any, {
     language,
     taxIdLabel: taxIdLabel(answer.country, language),
@@ -388,9 +390,36 @@ test('check 6: V’s lender pack in Vietnamese, en beneath, with the preview ban
     pack: 'lender',
     testDate: AS_OF,
   });
-  const { out } = await direct(v, 'lender', 'get_lender_pack', {
+  const { model, out } = await direct(v, 'lender', 'get_lender_pack', {
     testDate: AS_OF,
   });
+  // Product/UX r3 S4 (#241 follow-up): a "label: figure" line gives its
+  // English label beneath, not the figure again in English format.
+  const figureLines = model.blocks.filter(
+    (b) => b.kind === 'text' && /: [−-]?[\d.,]+%?$/.test(b.text) && b.en
+  ) as { text: string; en?: string }[];
+  t.deepEqual(
+    [
+      figureLines.length > 3,
+      figureLines
+        .filter((b) => /: [−-]?[\d.,]+%?$/.test(String(b.en)))
+        .map((b) => b.en),
+      figureLines.map((b) => b.en),
+    ],
+    [
+      true,
+      [],
+      [
+        'Total assets',
+        'Total liabilities',
+        'Total equity',
+        'Income',
+        'Expense',
+        'Net profit, 1 Oct 2026–31 Dec 2026',
+      ],
+    ],
+    `V's statements: ${figureLines.length} figure lines, each with its English label beneath, no figure`
+  );
   t.deepEqual(
     [pdf.language, pdf.sha256],
     ['vi', sha(out.bytes)],
@@ -451,6 +480,52 @@ test('S3-7: a heading is never left alone at a page foot', async (t) => {
     moved,
     [],
     'Section B and its lines on one page, wherever it falls'
+  );
+  t.end();
+});
+
+test('follow-up: a Vietnamese board print says the cash steps in Vietnamese', async (t) => {
+  const { model } = await direct(
+    l,
+    'board',
+    'get_board_summary',
+    { month: '2026-12' },
+    'vi'
+  );
+  const bridge = model.blocks.find(
+    (b) =>
+      b.kind === 'table' &&
+      b.columns.some((c) => c.text === 'Ảnh hưởng đến tiền')
+  ) as Extract<typeof model.blocks[number], { kind: 'table' }>;
+  const labels = bridge.rows.map((r) => r.cells[0]);
+  t.deepEqual(
+    [
+      labels.includes('Phải thu khách hàng'),
+      labels.includes('Khấu hao TSCĐ'),
+      labels.filter((x) =>
+        /receivables|payables|Depreciation|Net cash/.test(x)
+      ),
+    ],
+    [true, true, []],
+    `the bridge table's rows in Vietnamese: ${labels.join(' | ')}`
+  );
+  t.end();
+});
+
+test('follow-up: the code words say what was checked', (t) => {
+  t.deepEqual(
+    [CODE_WORDS.NO_CURRENT_GROUPS, CODE_WORDS.EXECUTION_ERROR],
+    [
+      {
+        en: 'the chart of accounts has no "Current Assets" or "Current Liabilities" group',
+        vi: 'hệ thống tài khoản không có nhóm "Current Assets" hoặc "Current Liabilities"',
+      },
+      {
+        en: 'the report could not be read: an error in Pacioli',
+        vi: 'không đọc được báo cáo: lỗi trong Pacioli',
+      },
+    ],
+    'get_finance_kpis refuses when either group is missing: "or" (verifier r3 v2 S4); a fault is no refusal (S4-2)'
   );
   t.end();
 });

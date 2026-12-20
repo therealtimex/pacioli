@@ -223,7 +223,6 @@ for (const c of COUNTRIES) {
     );
   };
 
-  /** What every reader of the posted sales gives. */
   /** The invoice page's loyalty settlement, and what it says is owed. */
   const pagePoints = async (name: string) => {
     const before = process.env.PACIOLI_APPROVER_TOKEN;
@@ -249,6 +248,7 @@ for (const c of COUNTRIES) {
       owedTies,
     };
   };
+  /** What every reader of the posted sales gives. */
   const reads = async () => {
     const out: Record<string, unknown> = {};
     for (const [key, name] of Object.entries(names)) {

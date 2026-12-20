@@ -92,38 +92,32 @@ const doc = (d: { schemaName: string; name: string }) =>
           data-test="submit-refusal"
         >
           <!-- r28: a known code in words; the server's text kept, folded. -->
-          <template v-if="refusalKey(r.code)">
-            <WholeText
-              :text="
-                t('lapsed.refusedKnown', {
-                  at: when(r.at),
-                  document: doc(r),
-                  reason: t(refusalKey(r.code) ?? ''),
-                })
-              "
-            />{{ ' '
-            }}<span class="mono text-xs" data-test="refusal-code">{{
-              r.code
-            }}</span>
-            <details v-if="r.message" class="text-xs">
-              <summary class="cursor-pointer">
-                {{ t('lapsed.serverWords') }}
-              </summary>
-              <span lang="en" data-test="refusal-message">{{ r.message }}</span>
-            </details>
-          </template>
-          <template v-else>
-            <WholeText
-              :text="
-                t('lapsed.refused', {
-                  at: when(r.at),
-                  document: doc(r),
-                  code: r.code ?? '',
-                  message: r.message ?? '',
-                })
-              "
-            />
-          </template>
+          <!-- Sweep 12-19 (os1 FU 3): a code the page has no words for
+               is said in the page's language too, its code and the
+               server's English folded as a known one's are. -->
+          <WholeText
+            :text="
+              refusalKey(r.code)
+                ? t('lapsed.refusedKnown', {
+                    at: when(r.at),
+                    document: doc(r),
+                    reason: t(refusalKey(r.code) ?? ''),
+                  })
+                : t('lapsed.refusedOther', {
+                    at: when(r.at),
+                    document: doc(r),
+                  })
+            "
+          />{{ ' '
+          }}<span v-if="r.code" class="mono text-xs" data-test="refusal-code">{{
+            r.code
+          }}</span>
+          <details v-if="r.message" class="text-xs">
+            <summary class="cursor-pointer">
+              {{ t('lapsed.serverWords') }}
+            </summary>
+            <span lang="en" data-test="refusal-message">{{ r.message }}</span>
+          </details>
         </li>
       </ul>
     </template>

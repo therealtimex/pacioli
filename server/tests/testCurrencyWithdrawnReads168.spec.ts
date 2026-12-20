@@ -146,6 +146,7 @@ const CASES = [
     want: {
       code: 'BGN',
       country: 'Bulgaria',
+      countryCode: 'bg',
       replacedBy: 'EUR',
       since: '2026-01',
       euro: true,
@@ -159,6 +160,7 @@ const CASES = [
     want: {
       code: 'MRO',
       country: 'Mauritania',
+      countryCode: 'mr',
       replacedBy: 'MRU',
       since: '2017-12',
       euro: false,

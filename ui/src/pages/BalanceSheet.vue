@@ -63,6 +63,7 @@ import StateBlock from '../components/ui/StateBlock.vue';
 import CsvButton from '../components/CsvButton.vue';
 import StatementBar from '../components/StatementBar.vue';
 import FundStatement from '../components/FundStatement.vue';
+import EquityOutsideNotice from '../components/EquityOutsideNotice.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -237,6 +238,15 @@ watch(
       @set="setBar"
     />
     <template v-if="bsData">
+      <!-- Issue 243 piece 3 (Product/UX PRODUCTUX-243): first in the sheet,
+           under the date it follows. -->
+      <EquityOutsideNotice
+        v-if="bsData.equityOutside"
+        :outside="bsData.equityOutside"
+        :ledger="bsData.ledger"
+        :back="route.query"
+        @added="bs.load({ keep: true })"
+      />
       <Notice v-if="bsData.balanced" level="note" data-test="bs-balanced">{{
         t('bs.balanced', {
           assets: amt(bsData.totalAsset),

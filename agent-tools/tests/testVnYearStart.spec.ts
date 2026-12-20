@@ -806,6 +806,40 @@ test('other countries: the close, its drafts and its batch byte for byte as befo
   );
 });
 
+test('a Polish general year-end draft keeps the English copy of its remark', async (t) => {
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  try {
+    await setupInstance(
+      ':memory:',
+      await resolveSetupWizardOptions(fyo, {
+        companyName: 'Polish Remark Sample (synthetic)',
+        country: 'United States',
+        fiscalYearStart: '2026-01-01',
+        fiscalYearEnd: '2026-12-31',
+      } as Any),
+      fyo
+    );
+    // Use the generic chart's short account names; select Polish as the
+    // company's print language before drafting the closing entry.
+    (fyo.singles.AccountingSettings as Any).country = 'Poland';
+    const P = helpers(fyo, 'pl-close-copy');
+    await P.year('PL26', ['2026-03-10', '2026-04-10'], '1000', '400', {
+      income: 'Sales', expense: 'Cost of Goods Sold', cash: 'Cash',
+    });
+    const close = await closeTool(P, '2026-12-31');
+    const name = close.entries[0].journalEntry.name;
+    const doc = await fyo.doc.getDoc('JournalEntry', name);
+    t.ok(
+      String(doc.userRemark).includes('2026') &&
+        String(doc.remarkEn).startsWith('Closing the income and expense accounts') &&
+        doc.userRemark !== doc.remarkEn,
+      `Polish year-end draft keeps its English copy: ${doc.userRemark} / ${doc.remarkEn}`
+    );
+  } finally {
+    closeTestFyo(fyo, `${__filename}-pl`);
+  }
+});
+
 test('cleanup', async () => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   await closeTestFyo(a, __filename);

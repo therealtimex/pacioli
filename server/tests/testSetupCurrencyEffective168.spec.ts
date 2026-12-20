@@ -158,6 +158,32 @@ test('the one check: every withdrawn code, every offered code, the three without
     ),
     'an unknown code: refused'
   );
+  // Sweep 12-19 (cur2 FU 5): the country's code, for its name on a page.
+  t.deepEqual(
+    [
+      setupCurrencyRefusal('Bulgaria', 'BGN')?.withdrawn?.countryCode,
+      setupCurrencyRefusal('Mauritania', 'MRO')?.withdrawn?.countryCode,
+    ],
+    ['bg', 'mr'],
+    'a withdrawn code carries its country’s code'
+  );
+  // Sweep 12-19 (cur2 FU 2): the facts the setup page words them from.
+  t.deepEqual(
+    [
+      setupCurrencyRefusal('Vietnam', 'XYZ')?.unknown,
+      setupCurrencyRefusal(NO_CURRENCY[0], undefined)?.required,
+    ],
+    [{ code: 'XYZ' }, { country: NO_CURRENCY[0] }],
+    'an unknown code and a missing one carry their facts'
+  );
+  t.throws(
+    () => assertSetupCurrency('Vietnam', 'XYZ'),
+    (e: unknown) =>
+      e instanceof SetupInputError &&
+      JSON.stringify((e as { details?: unknown }).details) ===
+        JSON.stringify({ unknown: { code: 'XYZ' } }),
+    'and the setup refusal passes them on'
+  );
   t.equal(
     setupCurrencyRefusal('Bulgaria', ' bgn ')?.withdrawn?.code,
     'BGN',
@@ -261,6 +287,7 @@ test('page: a variable’s withdrawn code filling an empty POST is refused on cu
     {
       code: 'BGN',
       country: 'Bulgaria',
+      countryCode: 'bg',
       replacedBy: 'EUR',
       since: '2026-01',
       euro: true,

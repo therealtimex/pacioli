@@ -128,6 +128,15 @@ export interface PeriodCloseCheck {
    */
   statementCompleteness?: StatementCompleteness;
   /**
+   * Issue 243: equity kept under Liabilities or Assets with a balance at
+   * toDate, a reminder (ready is unchanged); absent when none.
+   */
+  equityOutsideEquity?: {
+    count: number;
+    equityGroup: boolean;
+    accounts: { account: string; rootType: string; balance: string }[];
+  };
+  /**
    * Task vn12 (issue 116): opening stock counted twice, until the entry that
    * takes it out (`entries`, its drafts) posts. Apart from ready.
    */

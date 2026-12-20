@@ -288,6 +288,11 @@ test('POST creates the company once, with the stated fiscal year', async (t) => 
     'the company file exists'
   );
   t.equal(
+    await getFyo().getValue('AccountingSettings', 'chartOfAccounts'),
+    'Vietnam - Hệ thống tài khoản TT133',
+    'a new company keeps the chart chosen at setup for later new-company links'
+  );
+  t.equal(
     (
       await getFyo().db.getSingleValues({
         fieldname: 'keyId',

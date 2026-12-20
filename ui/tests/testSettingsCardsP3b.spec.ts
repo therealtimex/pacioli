@@ -23,6 +23,17 @@ import { formatDay, translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 
 const components = path.resolve(__dirname, '../src/components');
+test('the card clearing method select keeps the shown method while a new read is pending', (t) => {
+  const page = fs.readFileSync(
+    path.resolve(__dirname, '../src/pages/CardClearing.vue'),
+    'utf8'
+  );
+  t.ok(
+    /:model-value="shown \|\| method"/.test(page),
+    'the Select shows the last read method until the route method is ready'
+  );
+  t.end();
+});
 const LANGS: Lang[] = ['en', 'vi', 'pl'];
 const T =
   (lang: Lang) =>
@@ -164,7 +175,8 @@ test('set3 P3b 1-2 (G3 S10e items 1-2): the tables that may scroll do it in a na
   );
   const values = src('FoundationValuesForm.vue');
   t.ok(
-    /grid-cols-\[minmax\(0,1fr\)\]/.test(values) &&
+    /class="foundation-values-grid grid gap-2 sm:items-start"/.test(values) &&
+      /\.foundation-values-grid\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\)/.test(values) &&
       /min-w-0 wrap-anywhere sm:pt-2">\{\{ r\.account \}\}/.test(values),
     'FoundationValuesForm: the one column below 640 px can narrow; the account wraps'
   );

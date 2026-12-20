@@ -40,7 +40,7 @@ test('invoice quantities and prices accept only one sign before inversion', (t) 
 });
 
 test('space groups in mapped amounts and automatic bank layouts', (t) => {
-  for (const space of [' ', '\u00a0', '\u202f']) {
+  for (const space of [' ', '\t', '\u00a0', '\u2009', '\u202f']) {
     for (const bad of [
       '4 2',
       '1234 567',

@@ -1142,15 +1142,38 @@ test('task ga3: a general ledger period with nothing posted says so; with filter
         m.one('gl-balance-hint'),
       ],
       [
-        en('report.emptyPeriod', { from: '2026-01-01', to: '2026-06-30' }),
+        // Sweep 12-19 (ga3 FU 8): nothing matches the party, not "nothing
+        // posted".
+        en('gl.emptyFiltered', { from: '2026-01-01', to: '2026-06-30' }),
         true,
         null,
       ]
+    );
+    t.ok(
+      flat(
+        allNodes(m.root).find((n) => n.props['data-state'] === 'empty')
+      ).includes(en('gl.emptyFilteredHelp')),
+      'Clear the filters, or pick another period'
     );
     await m.click('gl-empty-clear');
     t.deepEqual(m.route().query, {}, 'Clear: the year and no filter');
   } finally {
     m.unmount();
+  }
+  // A period and Group by leave no row out: still "nothing posted".
+  const grouped = await mountPage(path.join(pages, 'GeneralLedger.vue'), {
+    route: '/gl?from=2026-01-01&to=2026-06-30&groupBy=party',
+    mocks: mocks(s.api),
+  });
+  try {
+    await waitFor(() => stateOf(grouped.root).includes('empty'));
+    t.equal(
+      flat(grouped.one('report-empty')),
+      en('report.emptyPeriod', { from: '2026-01-01', to: '2026-06-30' }),
+      'a period and Group by only: nothing posted'
+    );
+  } finally {
+    grouped.unmount();
   }
 });
 

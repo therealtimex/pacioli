@@ -470,6 +470,31 @@ const owner = computed(hasOwnerMenu);
                   :documents="openingStockEntries"
                 />
               </Notice>
+              <!-- Issue 243 (Product/UX PRODUCTUX-243): a reminder, apart
+                   from ready, to the Balance Sheet's notice at the day. -->
+              <Notice
+                v-if="check.data.value.equityOutsideEquity"
+                level="attention"
+                data-test="check-equity-outside"
+              >
+                {{
+                  t('close.equityOut', {
+                    count: String(check.data.value.equityOutsideEquity.count),
+                  })
+                }}
+                <template #action>
+                  <router-link
+                    class="link"
+                    :to="{
+                      path: '/bs',
+                      query: { date: check.data.value.toDate },
+                      hash: '#equity-outside',
+                    }"
+                    data-test="check-equity-outside-link"
+                    >{{ t('close.equityOutLink') }}</router-link
+                  >
+                </template>
+              </Notice>
               <!-- Issue 186: apart from ready, and it stops nothing. -->
               <Notice
                 v-if="ratesCount"
@@ -1023,7 +1048,7 @@ const owner = computed(hasOwnerMenu);
         >
           <p>{{ t('close.confirm.stillOpen', { count: openCount }) }}</p>
           <p class="mt-2">{{ t('close.confirm.openList') }}</p>
-          <ul class="list-disc ps-5">
+          <ul class="list-disc pl-5">
             <li
               v-for="i in openItems"
               :key="i.key"

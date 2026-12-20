@@ -243,7 +243,9 @@ async function digest(
 ): Promise<string> {
   const tables = Object.values(fyo.schemaMap)
     .filter((s) => s && !s.isSingle && !s.isAbstract)
-    .filter((s) => !without.includes(s!.name))
+    // Issue 220 adds an empty provenance table. Keep historical row digests
+    // comparable; its presence and emptiness are asserted in the gate below.
+    .filter((s) => !without.includes(s!.name) && s!.name !== 'DonorSettlementPurpose')
     .map((s) => s!.name)
     .sort();
   const hash = createHash('sha256');
@@ -267,9 +269,12 @@ async function digest(
     // Project only those additions for the historical fingerprints below;
     // their actual presence/defaults are asserted separately for every case.
     const kept = all.filter((r) => {
+      // Sweep 12-19: a new company records its chosen chart in a SingleValue.
+      // Keep the historical gates over the rows they originally covered;
+      // testCompanySetup separately asserts the new chart value.
       if (
         table === 'SingleValue' &&
-        ['instanceId', 'deviceId'].includes(String(r.fieldname))
+        ['instanceId', 'deviceId', 'chartOfAccounts'].includes(String(r.fieldname))
       ) return false;
       // Issue 184 adds one patch record too, and nothing else.
       return !(
@@ -873,6 +878,9 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       ...extra,
     } as NewCompanyOptions);
     await setupInstance(':memory:', options, fyo);
+    t.ok(fyo.schemaMap.DonorSettlementPurpose, `${id}: settlement purpose table exists`);
+    t.deepEqual(await fyo.db.getAllRaw('DonorSettlementPurpose', { fields: ['name'] }), [],
+      `${id}: no classification is inferred during setup`);
     t.ok(
       fyo.getField('SalesInvoice', 'documentUuid'),
       `${id}: sales UUID schema exists`

@@ -455,6 +455,7 @@ The answer gives `changed`, `actionId` (the first action recorded, or `null`) an
 | `sgIdentifiers` | Singapore: the company's UEN and GST registration number (#120) | `set_sg_identifiers` |
 | `sgCitChoices` | Singapore: Form C-S's account lists (#120) | `set_sg_cit_choices` |
 | `covenants` | One lender's covenant set, whole; the owner as a Human only, a Delegate gets `OWNER_ONLY` (#241) | `set_covenants` |
+| `addEquityGroup` | `true` adds an Equity group to an Indian or Guatemalan chart set up without one (adds only, moves nothing); the owner as a Human only, a Delegate gets `OWNER_ONLY`; refused with `NOTHING_TO_ADD` or `UNKNOWN_CHART` (issue 243) | `add_equity_group` |
 | `partyGstRegistrationCorrection` | Singapore: a party's GST number corrected after posting (#120) | `correct_party_gst_registration_number` |
 | `invoiceNowLegacyIdentity` | Singapore: the company's identity on older sales, confirmed (#120) | `confirm_invoicenow_legacy_identity` |
 
@@ -707,9 +708,10 @@ Balances, totals and differences are shown as the API returns them. The only ari
 
 ## Donor values and letters (#91)
 
-Two approver-token POSTs for the Donors page. Neither posts nor changes an approval; both leave an `AuditRecord`.
+Three approver-token POSTs for the Donors page. None posts or changes an approval; each change leaves an `AuditRecord`.
 
 - `POST /api/approvals/contribution-value` `{ schemaName, name, row?, value, description?, approverId, approverKind, reason }`: a contribution line's value in return, as `set_contribution_value`. Answers `{ contributionValue }`.
+- `POST /api/approvals/donor-settlement-purpose` `{ invoice, sourceType, sourceName, sourceRow, purpose, evidence, approverId, approverKind, reason }` (#220): the **owner** classifies one posted settlement allocation's non-cash part as `processor_fee`, `forgiven`, or `unknown`, with an evidence note. A named approver gets `OWNER_ONLY`; a viewer or the agent key is refused. The decision is dated, audited, and correctable, and changes no posting. An unclassified legacy amount holds a letter containing that gift. Answers `{ settlementPurpose }`.
 - `POST /api/approvals/donor-restrictions` `{ action: "create" | "update", name, purpose, kind?, availableFrom?, donor?, longLivedAssets?, disabled?, approverId, approverKind, reason }` (core2 r169, #90): the restriction form. The **owner** only (a named approver: 403 `OWNER_ONLY`; a viewer: 403 `VIEWER_NOT_ALLOWED`; the agent key: 403). It is `create_donor_restriction` / `update_donor_restriction`, audited, and posts nothing; `disabled` retires one or brings it back. Answers `{ restriction, changed?, auditRecord }`.
 - `POST /api/approvals/donor-letter` `{ party, year, approverId, approverKind, reason }`: the donor's letter for the year, as `print_donor_letter`, recorded as produced. Answers `{ letter }` (`pdfBase64`, `fileName`, `sha256`, `acknowledgment`, `covered`).
 

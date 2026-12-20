@@ -16,6 +16,7 @@ export const COMPANY: CompanyView = {
   currencyWithdrawn: null,
   fiscalYearStart: '2026-01-01',
   fiscalYearEnd: '2026-12-31',
+  chartOfAccounts: 'Standard Chart of Accounts',
   lockDate: null,
   booksStart: '2026-01-02',
   reportingPack: null,
@@ -92,6 +93,7 @@ export const VN_COMPANY: CompanyView = {
   currencyDecimals: 0,
   currencyFractionUnits: null,
   organizationType: 'tt133',
+  chartOfAccounts: 'Vietnam - Hệ thống tài khoản TT133',
   taxTemplates: [
     {
       name: 'VAT 10% (sample)',

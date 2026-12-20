@@ -161,6 +161,7 @@ import DonorRestriction from './app/DonorRestriction.json';
 import Project from './app/Project.json';
 import ContributionBenefit from './app/ContributionBenefit.json';
 import DonorAcknowledgment from './app/DonorAcknowledgment.json';
+import DonorSettlementPurpose from './app/DonorSettlementPurpose.json';
 import EInvoiceIssue from './app/EInvoiceIssue.json';
 import PayrollRun from './app/PayrollRun.json';
 
@@ -389,6 +390,7 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   Project as Schema,
   ContributionBenefit as Schema,
   DonorAcknowledgment as Schema,
+  DonorSettlementPurpose as Schema,
   // #114: an e-invoice issued, or to be issued, for a posted sales invoice.
   EInvoiceIssue as Schema,
   // #103: an imported payroll run's totals, pay date and headcount.

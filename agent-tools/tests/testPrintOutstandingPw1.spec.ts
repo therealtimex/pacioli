@@ -11,7 +11,13 @@
  * don't move) are pinned in testSgTaxInvoice120.spec.ts.
  */
 import test from 'tape';
+import setupInstance from 'setup/setupInstance';
+import { resolveSetupWizardOptions } from 'server/core';
+import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { parseCalendarDate } from 'utils/dates';
+import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { getPdfEngine } from '../print/pdfEngine';
+import { printModel } from '../print/printModel';
 import type { PrintModel, PrintParty } from '../print/printModel';
 
 const party: PrintParty = {
@@ -72,6 +78,57 @@ function invoice(more: Partial<PrintModel> = {}): PrintModel {
 async function texts(m: PrintModel) {
   return (await getPdfEngine().render(m, { fontDirs: [] })).texts;
 }
+
+test('a stored Vietnamese USD invoice prints its outstanding in the books currency', async (t) => {
+  const fyo = getTestFyo();
+  try {
+    const options = await resolveSetupWizardOptions(fyo, {
+      country: 'Vietnam',
+      companyName: 'Sample VND Books (synthetic)',
+      currency: 'VND',
+      fiscalYearStart: '2026-01-01',
+    });
+    await setupInstance(':memory:', options, fyo);
+    const partyDoc = fyo.doc.getNewDoc('Party', {
+      name: 'Sample Buyer (synthetic)', role: 'Customer', currency: 'USD',
+    });
+    await partyDoc.sync();
+    await partyDoc.setAndSync({
+      defaultAccount: (await getAccountByCode(fyo, '131'))!.name,
+    });
+    const leaf = async (rootType: string) => {
+      const [account] = await fyo.db.getAllRaw('Account', {
+        fields: ['name'], filters: { rootType, isGroup: false },
+        orderBy: 'name', order: 'asc',
+      });
+      return String(account.name);
+    };
+    await fyo.doc.getNewDoc('Item', {
+      name: 'Sample Service (synthetic)', itemType: 'Service', for: 'Sales',
+      incomeAccount: await leaf('Income'),
+      expenseAccount: await leaf('Expense'),
+    }).sync();
+    const doc = fyo.doc.getNewDoc('SalesInvoice', {
+      party: 'Sample Buyer (synthetic)',
+      date: parseCalendarDate('2026-03-04'),
+      currency: 'USD',
+      exchangeRate: 25000,
+      items: [{ item: 'Sample Service (synthetic)', quantity: 1, rate: fyo.pesa(100) }],
+    });
+    await doc.runFormulas();
+    await doc.sync();
+    await doc.submit();
+    const model = await printModel(fyo, 'SalesInvoice', doc.name!);
+    t.deepEqual(
+      [model.currency, model.totals?.outstandingCurrency],
+      ['USD', 'VND'],
+      'the stored document supplies the outstanding currency, independent of the hand-built model'
+    );
+  } finally {
+    closeTestFyo(fyo, __filename);
+  }
+  t.end();
+});
 
 test('pw1 1: a foreign-currency invoice: Outstanding in the company currency, last', async (t) => {
   for (const [language, grand, label] of [

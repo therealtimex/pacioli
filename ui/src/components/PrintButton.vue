@@ -34,6 +34,7 @@ import {
   type PrintResult,
   type SgTaxInvoiceLack,
 } from '../lib/print';
+import { errorWords } from '../lib/pageState';
 import { printState } from '../lib/printState';
 import type { Paper, PrintState } from '../lib/printState';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
@@ -183,7 +184,8 @@ async function print(paper: Paper, event?: Event) {
     error.value = font
       ? t('print.fontMissing', font)
       : err instanceof ApiError && !isTokenRefusal(err)
-      ? t('print.failed', { message: `${err.code}: ${err.message}` })
+      ? // Sweep 12-19 (ga1 FU 6): the failure's words, not its code.
+        t('print.failed', { message: errorWords(err.message) })
       : handleError(err);
   } finally {
     busy.value = null;

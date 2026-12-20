@@ -1038,19 +1038,18 @@ export class Doc extends Observable<DocValue | Doc[]> {
   async sync(): Promise<Doc> {
     await this._assertParentNotPosted('saved');
     this._syncing = true;
-    await this.trigger('beforeSync');
-    let doc;
-    if (this.notInserted) {
-      doc = await this._insert();
-    } else {
-      doc = await this._update();
+    try {
+      await this.trigger('beforeSync');
+      const doc = this.notInserted
+        ? await this._insert()
+        : await this._update();
+      this._notInserted = false;
+      await this.trigger('afterSync');
+      this.fyo.doc.observer.trigger(`sync:${this.schemaName}`, this.name);
+      return doc;
+    } finally {
+      this._syncing = false;
     }
-    this._notInserted = false;
-    await this.trigger('afterSync');
-    this.fyo.doc.observer.trigger(`sync:${this.schemaName}`, this.name);
-
-    this._syncing = false;
-    return doc;
   }
 
   async delete() {
@@ -1077,7 +1076,12 @@ export class Doc extends Observable<DocValue | Doc[]> {
     }
 
     await this.trigger('beforeSubmit');
-    await this.setAndSync('submitted', true);
+    try {
+      await this.setAndSync('submitted', true);
+    } catch (error) {
+      this.submitted = false;
+      throw error;
+    }
     await this.trigger('afterSubmit');
 
     this.fyo.telemetry.log(Verb.Submitted, this.schemaName);

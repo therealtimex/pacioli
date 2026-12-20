@@ -167,10 +167,11 @@ const compare = computed(() =>
           class="flex justify-between gap-4"
           data-test="confirm-tax"
         >
+          <!-- Sweep 12-19 (pr1 FU 3): a row without a rate says "Tax" too. -->
           <dt class="text-text-muted">
             {{
               x.rate === null
-                ? str(x.account)
+                ? t('confirm.taxRowNoRate', { account: str(x.account) })
                 : t('confirm.taxRow', {
                     account: str(x.account),
                     rate: num(x.rate),

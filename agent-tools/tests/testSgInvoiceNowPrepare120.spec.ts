@@ -3511,6 +3511,23 @@ test('P2 (issue 120, Q4 sweep): the same sale with its discounts after tax is pr
   t.end();
 });
 
+test('#181: a posted sale whose 0.05 discount does not move rounded GST prepares an InvoiceNow file', async (t) => {
+  const name = await post(BUYER, '2026-07-25', [{ rate: 200, tax: 'SR' }], {
+    setDiscountAmount: true,
+    discountAmount: fyo.pesa(0.05),
+    discountAfterTax: false,
+  });
+  const manifest = await prepare(named(name));
+  const file = fileOf(manifest, name);
+  t.deepEqual(
+    manifest.refused.map((r) => r.code),
+    [],
+    'no old-discount refusal'
+  );
+  t.equal(file?.checks.f5Tie, 'passed', 'file ties to the F5');
+  t.end();
+});
+
 test('close the Singapore company', async (t) => {
   await fyo.close();
   t.end();

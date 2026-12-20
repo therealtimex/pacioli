@@ -214,7 +214,7 @@ const b03 = computed(() => {
                         block
                         h-1.5
                         mt-1
-                        sm:mt-0 sm:w-32 sm:shrink-0
+                        sm:mt-0 sm:w-32 sm:flex-shrink-0
                         rounded
                         bg-surface-subtle
                       "

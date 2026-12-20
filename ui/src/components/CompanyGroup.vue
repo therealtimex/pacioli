@@ -114,6 +114,7 @@ const withdrawnLink = computed(() => {
       country: c.country ?? '',
       fiscalYearStart: c.fiscalYear?.start,
       fiscalYearEnd: c.fiscalYear?.end,
+      chartOfAccounts: c.chart,
     },
     w
   );

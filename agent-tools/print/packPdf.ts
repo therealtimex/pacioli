@@ -183,10 +183,15 @@ const w = (en: string, vi: string): Words => ({ en, vi });
  * type Cost of Goods Sold moved in its window, whatever the accounts are
  * called: a chart whose cost of sales account has no type gets it too.
  */
-const CODE_WORDS: Record<string, Words> = {
+export const CODE_WORDS: Record<string, Words> = {
   NO_COST_OF_SALES: w(
     'no account of type Cost of Goods Sold moved in the period; set that type on the cost of sales account',
     'không có tài khoản loại Giá vốn hàng bán (Cost of Goods Sold) phát sinh trong kỳ; hãy đặt loại này cho tài khoản giá vốn'
+  ),
+  // A fault, not a refusal (#241 S4-2): the source broke.
+  EXECUTION_ERROR: w(
+    'the report could not be read: an error in Pacioli',
+    'không đọc được báo cáo: lỗi trong Pacioli'
   ),
   NO_SALES: w(
     'no sales were invoiced in the period',
@@ -206,8 +211,8 @@ const CODE_WORDS: Record<string, Words> = {
     'ngày này sau bút toán cuối cùng trong sổ'
   ),
   NO_CURRENT_GROUPS: w(
-    'the chart of accounts has no "Current Assets" and "Current Liabilities" groups',
-    'hệ thống tài khoản không có nhóm "Current Assets" và "Current Liabilities"'
+    'the chart of accounts has no "Current Assets" or "Current Liabilities" group',
+    'hệ thống tài khoản không có nhóm "Current Assets" hoặc "Current Liabilities"'
   ),
 };
 
@@ -351,7 +356,20 @@ export function packPrintModel(
     (byId.get(id) as { value?: unknown } | undefined)?.value;
   const lineText = (id: string, strong = false) => {
     const l = byId.get(id);
-    if (l) add('text', paperLine(l, byId), strong);
+    if (!l) return;
+    const x = paperLine(l, byId);
+    // Product/UX r3 S4: a bilingual "words: figure" line gives its English
+    // words beneath, not the figure again in English format.
+    const tail = /: [−-]?[\d.,]+%?$/;
+    const enHead = x.en.replace(tail, '');
+    if (bilingual && tail.test(x.vi) && tail.test(x.en) && enHead !== x.vi)
+      blocks.push({
+        kind: 'text',
+        text: x.vi,
+        en: enHead,
+        ...(strong ? { strong } : {}),
+      });
+    else add('text', x, strong);
   };
 
   /* Figures, as the page shows them ---------------------------------- */
@@ -697,8 +715,7 @@ export function packPrintModel(
                 const d =
                   (byId.get(id) as { detail?: Record<string, unknown> })
                     .detail ?? {};
-                const label = String(d.label ?? '');
-                return row(w(label, label), [cell(id)], {
+                return row(byId.get(id)!.label, [cell(id)], {
                   strong: d.kind === 'subtotal',
                 });
               }),

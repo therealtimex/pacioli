@@ -425,13 +425,13 @@ function parseDate(value: string, format: DateFormat): string | null {
     : null;
 }
 
-// Only remove spaces between complete groups of three in the integer
+// Only remove group marks between complete groups of three in the integer
 // part. A space inside a fraction or a short group can change the value.
 export function ungroupSpaces(digits: string): string | null {
   if (!/\s/.test(digits)) return digits;
-  if (!/^\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?$/.test(digits))
+  if (!/^\d{1,3}(?:[\t \u00a0\u2009\u202f]\d{3})+(?:[.,]\d+)?$/.test(digits))
     return null;
-  return digits.replace(/[ \u00a0\u202f]/g, '');
+  return digits.replace(/[\t \u00a0\u2009\u202f]/g, '');
 }
 
 /**

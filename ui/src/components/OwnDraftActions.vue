@@ -252,7 +252,7 @@ function cancel() {
           }}<span class="id">{{ approval.id }}</span>
         </p>
         <p class="text-sm flex gap-2 min-w-0">
-          <span class="text-text-muted shrink-0">{{ t('single.hash') }}:</span>
+          <span class="text-text-muted flex-shrink-0">{{ t('single.hash') }}:</span>
           <span class="mono min-w-0 break-all" data-test="own-confirm-hash">{{
             approval.contentHash
           }}</span>

@@ -46,7 +46,6 @@ import {
   HOUSEHOLD_TAX_CHECKED,
   HOUSEHOLD_SECTOR_GROUPS,
   householdAmountWords,
-  HouseholdSectorGroup,
   HouseholdWords,
 } from 'regional/vnHouseholdTax';
 import { revenueVouchers } from './books/revenue';
@@ -165,7 +164,7 @@ export async function filingKind(fyo: Fyo, year: number) {
   for (const v of vouchers) last = last.add(v.net);
   const monthly = last.gt(fyo.pesa(HOUSEHOLD_MONTHLY_ABOVE));
   return {
-    kind: (monthly ? 'month' : 'quarter') as 'quarter' | 'month',
+    kind: monthly ? ('month' as const) : ('quarter' as const),
     lastYearRevenue: moneyToString(last),
     basis: HOUSEHOLD_RETURN_DUE.period,
   };
@@ -577,7 +576,7 @@ function cnkdSection(
   const byRow = new Map<number, Grp[]>();
   let agents: Grp | null = null;
   for (const g of tax.groups) {
-    const n = RETURN_ROW_OF_GROUP[g.group as HouseholdSectorGroup];
+    const n = RETURN_ROW_OF_GROUP[g.group];
     if (n === null) agents = g;
     else byRow.set(n, [...(byRow.get(n) ?? []), g]);
   }
@@ -699,7 +698,7 @@ function cnkdSection(
           .div(100);
         if (want.sub(P(r.cells.pit)!).abs().gt(fyo.pesa(1))) {
           pitCheck.push(
-            `${r.row}: PIT ${r.cells.pit}, ([15] − [16]) × ${
+            `${r.row}: PIT ${String(r.cells.pit)}, ([15] − [16]) × ${
               r.rates[0].pitPercent
             }% = ${moneyToString(want)}`
           );
@@ -802,7 +801,7 @@ async function tknSection(
   const byRow = new Map<number, Money>();
   let agents = zero;
   for (const g of yearTax.groups) {
-    const n = RETURN_ROW_OF_GROUP[g.group as HouseholdSectorGroup];
+    const n = RETURN_ROW_OF_GROUP[g.group];
     if (n === null) agents = agents.add(P(g.revenueYearToDate));
     else byRow.set(n, (byRow.get(n) ?? zero).add(P(g.revenueYearToDate)));
   }
@@ -873,10 +872,13 @@ async function tknSection(
   if (first) {
     const kind = (await filingKind(fyo, Number(period.key))).kind;
     let p = periodOfDay(first, kind);
+    // Sweep 12-19 (hh3 FU 14): PIT is always a figure here (since #136 the
+    // income method's is the provisional PIT), so the note never reads
+    // "— đồng PIT"; the view keeps `pit: string | null` for its readers.
     let last: {
       through: string;
       vat: string;
-      pit: string | null;
+      pit: string;
       cut: string | null;
     } | null = null;
     while (p.to <= period.to && p.from <= yearTax.toDate) {
@@ -905,11 +907,7 @@ async function tknSection(
         : addQuarter(last.through));
     if (last && by && by.from <= period.to) {
       const F = HOUSEHOLD_SETTLEMENT_FORM;
-      const taxes = smallTaxes(
-        P(last.vat),
-        last.pit === null ? null : P(last.pit),
-        F.offsetUpTo
-      );
+      const taxes = smallTaxes(P(last.vat), P(last.pit), F.offsetUpTo);
       givenBack = {
         declaredThrough: last.through,
         by: by.key,
@@ -930,7 +928,7 @@ async function tknSection(
           ),
           by: periodWords(by),
           vat: householdAmountWords(last.vat),
-          pit: last.pit === null ? '—' : householdAmountWords(last.pit),
+          pit: householdAmountWords(last.pit),
           // Task vn12 (#188): what comes back is at the full rate too.
           cut:
             period.from <= HOUSEHOLD_VAT_CUT.through && !P(last.vat).isZero()
@@ -1232,7 +1230,7 @@ async function paymentAccountRows(fyo: Fyo): Promise<PaymentAccountRow[]> {
     .map((r) => ({
       name: String(r.name),
       account: String(r.account),
-      kind: (r.kind === 'eWallet' ? 'eWallet' : 'bank') as 'bank' | 'eWallet',
+      kind: r.kind === 'eWallet' ? ('eWallet' as const) : ('bank' as const),
       number: String(r.number ?? ''),
       holder: String(r.holder ?? ''),
       institution: String(r.institution ?? ''),
@@ -1445,7 +1443,9 @@ export async function setHouseholdPaymentAccount(
     if (input[f] && input[f]! > today)
       throw fieldError(
         f,
-        `${f} ${input[f]} is after today (${today}). Nothing was recorded.`
+        `${f} ${String(
+          input[f]
+        )} is after today (${today}). Nothing was recorded.`
       );
   const doc = fyo.doc.getNewDoc(HOUSEHOLD_PAYMENT_ACCOUNT, {
     account: String(acc.name),

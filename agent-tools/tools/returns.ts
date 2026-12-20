@@ -33,10 +33,8 @@
  * Refused, with the reason:
  * - a line with a discount amount below zero (a surcharge, posted before
  *   task rd2): the note would credit more than was charged;
- * - an invoice-level discount given as an amount (not a percentage): a
- *   partial return has no defined share of a fixed amount. (A line's amount
- *   is per unit, so a partial return takes its share: allowed since task
- *   rd2, the lead's decision 12-14.)
+ * - A line's discount amount is per unit, so a partial return takes its
+ *   share (task rd2). The core also shares an invoice discount amount.
  * - discount after tax (core-dev: lead to decide whether it is allowed);
  * - loyalty points, pricing rules. (Stock-tracked items were refused until
  *   #61 part 2: the note moves no stock; draft_stock_return_for_note drafts
@@ -147,9 +145,6 @@ function refusalFor(invoice: Doc): string | null {
   if (invoice.returnAgainst) return `${name} is itself a credit note`;
   if (invoice.discountAfterTax) {
     return `${name} applies its discount after tax; credit notes for such invoices are refused until lead decides whether agent tools allow discount after tax (team/core-dev/notes.md, finding 3)`;
-  }
-  if (invoice.setDiscountAmount && nonZero(invoice.discountAmount)) {
-    return `${name} has an invoice discount given as an amount; a credit note has no defined share of a fixed amount, so only percentage discounts can be returned`;
   }
   // Task rd2 (#133, the lead's call (a)): a line posted with a negative
   // discount amount (a surcharge, possible before rd2); the core refuses the
@@ -284,7 +279,6 @@ function checkMatches(
   if (doc.makeAutoPayment) problems.push('makeAutoPayment is enabled');
   if (doc.makeAutoStockTransfer) problems.push('makeAutoStockTransfer is enabled');
   if (!exact && Number(doc.discountPercent ?? 0) !== Number(invoice.discountPercent ?? 0)) problems.push(`discountPercent is ${String(doc.discountPercent)}`);
-  if (!exact && doc.setDiscountAmount) problems.push('the credit note has a discount amount');
   if (doc.discountAfterTax) problems.push('the credit note applies its discount after tax');
   if (((doc.pricingRuleDetail as Doc[]) ?? []).length) problems.push('a pricing rule was applied');
   // Issue 201: a sale paid wholly in points pays back no money.
@@ -511,7 +505,7 @@ async function build(fyo: Fyo, invoice: Doc, date: string, lines: PlannedLine[])
     else extra.push({ k: indexes.indexOf(l.index), line: l });
   }
   const copies = extra.map(({ k, line }) => {
-    const data = rows[k].getValidDict(true, true) as DocValueMap;
+    const data = rows[k].getValidDict(true, true);
     for (const f of ['name', 'idx', 'parent', 'parentSchemaName', 'parentFieldname']) delete data[f];
     return { data, line };
   });
@@ -568,7 +562,7 @@ export const createDraftCreditNote: WriteTool = {
   name: 'create_draft_credit_note',
   kind: 'write',
   description:
-    'Create a DRAFT credit note (posts nothing) against a submitted invoice: invoiceType SalesInvoice for a customer credit note, PurchaseInvoice for a supplier debit note. Omit `lines` to return everything still returnable on every line, or list items and quantities to return part. Give `returnReason`, why the note is given (required; it prints on the note and is approved with it; `reason` stays the audit reason of the write). Each line repeats the invoice line (rate, tax, account, and its discount: a percentage, or an amount off each unit, taken for each unit returned), and an invoice discount % is repeated too. When posted, it reverses those amounts and reduces the invoice outstanding. A note that returns everything that is left takes the invoice\'s remaining amounts exactly (`creditNote.exact`), so the invoice and its notes net to zero. A return of a sale partly paid with loyalty points gives its share of them back: `grandTotal` is the money, and `loyaltyReturned` says the points, what they were worth on the sale, their last day (`lastDay`, null: they don\'t expire) and whether the customer can use them now (`today.use`: ok, expired, none, off, ended or usedUp; `today.worth` when a point is worth something else now). `points` can be 0 though points paid for part of it: they go back whole, so tell the customer, and return the goods together where you can. Refused for a till sale, in Singapore, and where what the points were worth isn\'t known. To post it: request_approval, wait for the approver, then submit_document. An invoice-level discount given as an amount, and discount after tax, are refused.',
+    'Create a DRAFT credit note (posts nothing) against a submitted invoice: invoiceType SalesInvoice for a customer credit note, PurchaseInvoice for a supplier debit note. Omit `lines` to return everything still returnable on every line, or list items and quantities to return part. Give `returnReason`, why the note is given (required; it prints on the note and is approved with it; `reason` stays the audit reason of the write). Each line repeats the invoice line (rate, tax, account, and its discount: a percentage, or an amount off each unit, taken for each unit returned), and an invoice discount % is repeated too. When posted, it reverses those amounts and reduces the invoice outstanding. A note that returns everything that is left takes the invoice\'s remaining amounts exactly (`creditNote.exact`), so the invoice and its notes net to zero. A return of a sale partly paid with loyalty points gives its share of them back: `grandTotal` is the money, and `loyaltyReturned` says the points, what they were worth on the sale, their last day (`lastDay`, null: they don\'t expire) and whether the customer can use them now (`today.use`: ok, expired, none, off, ended or usedUp; `today.worth` when a point is worth something else now). `points` can be 0 though points paid for part of it: they go back whole, so tell the customer, and return the goods together where you can. Refused for a till sale, in Singapore, and where what the points were worth isn\'t known. To post it: request_approval, wait for the approver, then submit_document. The core shares an invoice discount given as an amount among returned lines. Discount after tax remains refused.',
   input: creditNoteInput,
   async run(ctx, input: CreditNoteInput, call) {
     const { fyo } = ctx;

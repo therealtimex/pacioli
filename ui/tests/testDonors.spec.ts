@@ -229,6 +229,10 @@ function mocks(
           posts.push({ what: 'value', body });
           return { contributionValue: { changed: true, value: body.value } };
         },
+        setDonorSettlementPurpose: async (_tk: string, body: Any) => {
+          posts.push({ what: 'settlement', body });
+          return { settlementPurpose: { changed: true } };
+        },
       },
       token: () => 'synthetic-token',
       handleError: (e: unknown) =>
@@ -791,8 +795,14 @@ test('91b item 5: the S4s on the page', async (t) => {
       acknowledgment: 'DACK-2026-0001',
       amount: '300.00',
     };
-    // Issue 219: a part written off when it was settled.
+    // #220: an unresolved settlement is separate from the known cash.
     s.contributions[0].writtenOff = '400.00';
+    s.contributions[0].unresolved = '400.00';
+    s.contributions[0].settlementReviews = [{
+      sourceType: 'Payment', sourceName: 'PAY-1001', sourceRow: 'pay-row-1',
+      invoice: 'SINV-1001', date: '2026-06-15', amount: '400.00',
+      purpose: 'unknown', evidence: null, setBy: null, setAt: null,
+    }];
     // Product/UX S3: not once a letter covers it.
     v.donors[0].contributions[0].writtenOff = '10.00';
     v.donors[0].contributions[0].acknowledged = true;
@@ -849,17 +859,12 @@ test('91b item 5: the S4s on the page', async (t) => {
     ),
     'Made for 300.00, changed since'
   );
-  // Issue 219: named with its amount, over the totals the letter takes.
-  const off = page.byTest('donor-written-off');
-  t.deepEqual(
-    off.map((n) => textOf(n).trim()),
-    [
-      m['donors.writtenOff']
-        .replace('{document}', 'SINV-1001')
-        .replace('{amount}', '400.00'),
-    ],
-    'the one gift with a part written off and no letter, and no other'
-  );
+  // #220: the exact gift/settlement pair is reviewed before totals.
+  const off = page.byTest('donor-settlement-review');
+  t.equal(off.length, 1, 'one donor needs settlement review');
+  t.ok(textOf(off[0]).includes('SINV-1001') && textOf(off[0]).includes('PAY-1001') && textOf(off[0]).includes('400.00'), 'exact pair and gift share');
+  t.equal(page.byTest('donor-letter-held').length, 1, 'letter hold explained');
+  t.ok(textOf(sponsor).includes(m['donors.settlement.unresolvedTotal'].replace('{amount}', '400.00')), 'unresolved is separate from counted total');
   t.ok(
     textOf(sponsor).indexOf(textOf(off[0]).trim()) <
       textOf(sponsor).indexOf(m['donors.inLetter']),
@@ -983,6 +988,93 @@ test('issue 219 (Product/UX S2): a letter that no longer matches is to send, wha
     checkAs = null;
   }
   t.end();
+});
+
+test('#220: an unknown gift settlement holds the donor letter and names the exact pair', async (t) => {
+  const view = () => {
+    const v = donors();
+    const gift = v.donors[1].contributions[0];
+    gift.amount = '970.00';
+    gift.unresolved = '30.00';
+    gift.settlementReviews = [
+      { sourceType: 'Payment', sourceName: 'PAY-1017', sourceRow: 'alloc-1', invoice: gift.name,
+        date: '2026-06-15', amount: '30.00', purpose: 'unknown', evidence: null, setBy: null, setAt: null },
+      { sourceType: 'JournalEntry', sourceName: 'JV-1018', sourceRow: 'alloc-2', invoice: gift.name,
+        date: '2026-06-16', amount: '10.00', purpose: 'forgiven', evidence: 'owner message', setBy: 'Sample owner', setAt: '2026-12-19T00:00:00.000Z' },
+    ];
+    return v;
+  };
+  checkAs = (c) => ({ ...c,
+    unresolvedSettlements: [{ party: 'Festival Sponsor', gift: 'SINV-1001', date: '2026-06-14',
+      sourceType: 'Payment', settlement: 'PAY-1017', sourceRow: 'alloc-1', amount: '30.00' }], ok: false });
+  try {
+    const page = await mountPage(path.join(pages, 'Donors.vue'), {
+      route: '/donors?year=2026', mocks: mocks('en', false, undefined, view),
+    });
+    t.equal(page.byTest('donors-check-ok').length, 0, 'no empty check');
+    t.equal(page.byTest('donors-check-held').length, 1, 'top check shows hold');
+    t.equal(page.byTest('donors-check-hold-row').length, 1, 'top check links the exact row');
+    t.equal(page.byTest('donors-check-list').length, 0, 'held donor is separate from letters due');
+    const sponsor = page.where('data-party', 'Festival Sponsor')[0];
+    t.ok(textOf(sponsor).includes(en()['donors.status.held']), 'header shows hold');
+    t.equal(allNodes(sponsor).filter((n) => n.props['data-test'] === 'donor-settlement-row').length, 2, 'separate rows for two settlements');
+    t.ok(textOf(sponsor).includes('PAY-1017') && textOf(sponsor).includes('JV-1018'), 'both sources named');
+    t.ok(textOf(sponsor).includes(en()['donors.settlement.unresolvedLine'].replace('{amount}', '30.00')), 'unresolved amount separate');
+    t.ok(textOf(sponsor).includes(en()['donors.settlement.forgivenLine'].replace('{amount}', '10.00')), 'forgiven amount separate');
+    const letter = allNodes(sponsor).find((n) => n.props['data-test'] === 'donor-letter');
+    t.equal(letter?.props.disabled, true, 'PDF action unavailable');
+    page.unmount();
+  } finally { checkAs = null; }
+});
+
+test('#220: a fully forgiven gift keeps its earlier letter in manual correction', async (t) => {
+  const view = () => {
+    const v = donors();
+    const gift = v.donors[1].contributions[0];
+    gift.amount = '0.00';
+    gift.madeFor = { acknowledgment: 'DACK-2026-0001', amount: '1000.00' };
+    gift.settlementReviews = [{ sourceType: 'JournalEntry', sourceName: 'JV-1019',
+      sourceRow: 'alloc-zero', invoice: gift.name, date: '2026-06-15', amount: '1000.00',
+      purpose: 'forgiven', evidence: 'owner record', setBy: 'Sample owner', setAt: '2026-12-19T00:00:00.000Z' }];
+    return v;
+  };
+  checkAs = (c) => ({ ...c, missingAcknowledgments: [], missingDisclosures: [],
+    lettersToCorrect: [{ ...item('manual correction'), party: 'Festival Sponsor', amount: '0.00',
+      letter: 'DACK-2026-0001', letterAmount: '1000.00', letterValueInReturn: '120.00',
+      manualCorrection: true }], ok: false });
+  try {
+    const page = await mountPage(path.join(pages, 'Donors.vue'), {
+      route: '/donors?year=2026', mocks: mocks('en', false, undefined, view),
+    });
+    t.equal(page.byTest('donors-check-ok').length, 0, 'check remains unresolved');
+    t.equal(page.byTest('donors-check-list').length, 0, 'manual correction is separate from letters to send');
+    t.ok(textOf(page.one('donors-check-manual')).includes('DACK-2026-0001'), 'manual group names prior letter');
+    const sponsor = page.where('data-party', 'Festival Sponsor')[0];
+    t.ok(textOf(sponsor).includes(en()['donors.status.manual']), 'distinct header state');
+    t.equal(allNodes(sponsor).filter((n) => n.props['data-test'] === 'donor-manual-correction').length, 1,
+      'manual way out shown in donor card');
+    const letter = allNodes(sponsor).find((n) => n.props['data-test'] === 'donor-letter');
+    t.equal(letter?.props.disabled, true, 'no zero-dollar letter action');
+    page.unmount();
+  } finally { checkAs = null; }
+});
+
+test('#220: evidence stays visible after a decision is corrected to unresolved', async (t) => {
+  const page = await mountDonors(() => {
+    const v = donors();
+    v.donors[1].contributions[0].settlementReviews = [{
+      sourceType: 'Payment', sourceName: 'PAY-1020', sourceRow: 'alloc-corrected',
+      invoice: 'SINV-1001', date: '2026-06-15', amount: '30.00',
+      purpose: 'unknown', evidence: 'New owner record conflicts with the first decision',
+      setBy: 'Sample owner', setAt: '2026-12-19T00:00:00.000Z',
+    }];
+    return v;
+  });
+  const evidence = page.byTest('donor-settlement-evidence');
+  t.equal(evidence.length, 1, 'corrected unknown row shows its saved evidence');
+  t.ok(textOf(evidence[0]).includes('Sample owner'), 'actor remains visible');
+  t.ok(textOf(evidence[0]).includes('New owner record'), 'evidence remains visible');
+  page.unmount();
 });
 
 test('issue 219 (Product/UX S4): Letters to send by donor, as the cards are', (t) => {

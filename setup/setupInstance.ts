@@ -141,6 +141,7 @@ async function updateAccountingSettings(
   {
     companyName,
     country,
+    chartOfAccounts,
     fullname,
     email,
     bankName,
@@ -155,6 +156,7 @@ async function updateAccountingSettings(
   await accountingSettings.setAndSync({
     companyName,
     country,
+    chartOfAccounts,
     fullname,
     email,
     bankName,
