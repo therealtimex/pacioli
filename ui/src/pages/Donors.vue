@@ -163,7 +163,7 @@ const busy = ref('');
 const failed = (err: unknown) =>
   err instanceof ApiError && !isTokenRefusal(err) ? err.message : handleError(err);
 
-// #220: a single settlement row is one choice for one gift. The same
+// issue 220: a single settlement row is one choice for one gift. The same
 // payment can appear on another gift with a different purpose.
 const reviewRowsOf = (d: Donor) =>
   d.contributions.flatMap((c) =>
@@ -632,7 +632,7 @@ async function saveValue(c: DonorContribution, row: string) {
             }) }}
             {{ hasPositiveGift(d) ? t('donors.settlement.otherGifts') : '' }}
           </p>
-          <!-- #220: one row per gift/settlement pair, outside the wide table. -->
+          <!-- issue 220: one row per gift/settlement pair, outside the wide table. -->
           <section
             v-if="reviewRowsOf(d).length"
             class="space-y-2"

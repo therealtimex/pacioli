@@ -1017,6 +1017,8 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
       '/api/approvals/credentials/:id/revoke',
       '/api/approvals/donor-letter',
       '/api/approvals/donor-restrictions',
+      // Issue 220: owner-only donor settlement classification; posts nothing.
+      '/api/approvals/donor-settlement-purpose',
       // issue 138 (task vn9): the owner's or a named approver's answer.
       '/api/approvals/household-owner-answer',
       '/api/approvals/period-lock',

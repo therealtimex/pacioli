@@ -269,7 +269,7 @@ export default language({
     'donors.none':
       'Không có khoản đóng góp nào trong năm {year}. Hãy nhờ agent của bạn đánh dấu các tài khoản thu nhập nhận tài trợ là tài khoản đóng góp.',
     'donors.status.due': 'Cần gửi thư',
-    // #220: review the exact gift settlement before making a letter.
+    // issue 220: review the exact gift settlement before making a letter.
     'donors.status.held': 'Tạm giữ thư',
     'donors.status.manual': 'Thư cũ cần sửa thủ công',
     'donors.check.manual': 'Thư cũ {letter} ghi {prior}; khoản tặng này hiện tính {current} vì đã được xóa nợ. Hãy sửa hoặc thu hồi thư với nhà tài trợ bên ngoài Pacioli; nhờ chuyên viên thuế tổ chức phi lợi nhuận Hoa Kỳ xem lại câu chữ.',

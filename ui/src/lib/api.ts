@@ -1727,7 +1727,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         body
       ),
 
-    /** #220: the owner's evidence-backed choice for one gift settlement. */
+    /** issue 220: the owner's evidence-backed choice for one gift settlement. */
     setDonorSettlementPurpose: (
       token: string,
       body: {

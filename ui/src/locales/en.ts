@@ -271,7 +271,7 @@ export default language({
     'donors.none':
       'No contributions in {year}. Ask your agent to mark the income accounts that hold donations as contribution accounts.',
     'donors.status.due': 'Letter due',
-    // #220: review the exact gift settlement before making a letter.
+    // issue 220: review the exact gift settlement before making a letter.
     'donors.status.held': 'Letter on hold',
     'donors.status.manual': 'Earlier letter needs manual correction',
     'donors.check.manual': 'Earlier letter {letter} said {prior}; this gift now counts as {current} because its settlement was forgiven. Correct or withdraw that letter with the donor outside Pacioli; have a US nonprofit preparer review the wording.',

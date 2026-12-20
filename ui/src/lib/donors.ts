@@ -35,7 +35,7 @@ export interface DonorContribution {
   pledged?: string;
   /** Issue 219: how much of `amount` was written off, not paid in. */
   writtenOff?: string;
-  /** #220: known amount excludes unknown and forgiven settlements. */
+  /** issue 220: known amount excludes unknown and forgiven settlements. */
   unresolved?: string;
   settlementReviews?: DonorSettlementReview[];
   /** v3: the whole value in return, across the years it is paid in. */

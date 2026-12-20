@@ -293,7 +293,7 @@ export default language({
     'donors.none':
       'Brak darowizn w {year}. Poproś agenta, aby oznaczył konta przychodów z darowizn jako konta darowizn.',
     'donors.status.due': 'Do wysłania',
-    // #220: review the exact gift settlement before making a letter.
+    // issue 220: review the exact gift settlement before making a letter.
     'donors.status.held': 'List wstrzymany',
     'donors.status.manual': 'Wcześniejszy list wymaga ręcznej korekty',
     'donors.check.manual': 'Wcześniejszy list {letter} podawał {prior}; ta darowizna wynosi teraz {current}, bo rozliczenie umorzono. Popraw lub wycofaj list u darczyńcy poza Pacioli; poproś doradcę organizacji non-profit w USA o sprawdzenie treści.',
