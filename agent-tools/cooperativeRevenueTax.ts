@@ -130,7 +130,10 @@ export async function setCoopRevenueChoice(
   }
 ) {
   if (input.year < 2025)
-    throw fieldError('cooperativeRevenueChoice.year', 'Decree 320/2025 applies from tax year 2025. Nothing was saved.');
+    throw fieldError(
+      'cooperativeRevenueChoice.year',
+      'Decree 320/2025 applies from tax year 2025. Nothing was saved.'
+    );
   await requireCooperativeOn(fyo, `${input.year}-12-31`);
   const seen = new Set<string>();
   const lines: CoopLineChoice[] = input.lines.map((l, i) => {
@@ -294,12 +297,14 @@ export async function cooperativeRevenueTax(
     reason: string;
     basis: string;
   }[] = [];
+  const yearsUsed = new Set<number>([year]);
   let revenue = zero();
   for (const v of vouchers) {
     const original = against.get(v.referenceName);
     const y = original
       ? saleYear.get(original) ?? null
       : Number(v.date.slice(0, 4));
+    if (y !== null && y >= 2025) yearsUsed.add(y);
     const choices = y === null ? null : await choiceFor(y);
     const kinds = new Map(
       (choices?.lines ?? []).map((l) => [l.businessLine, l])
@@ -368,7 +373,8 @@ export async function cooperativeRevenueTax(
     };
   });
   const subtotal = rows.reduce(
-    (sum, r) => sum.add(fyo.pesa(r.amount ?? 0)), zero()
+    (sum, r) => sum.add(fyo.pesa(r.amount ?? 0)),
+    zero()
   );
   const incomplete: string[] = [];
   if (!saved || saved.eligible === null)
@@ -389,17 +395,28 @@ export async function cooperativeRevenueTax(
     );
   if (missingInterest.length)
     incomplete.push('A saved interest voucher was not found in this period.');
+  const toSortRevenue = toSort.reduce(
+    (sum, r) => sum.add(fyo.pesa(r.revenue)),
+    zero()
+  );
+  const exemptRevenue = exempt.reduce(
+    (sum, r) => sum.add(fyo.pesa(r.revenue)),
+    zero()
+  );
   return {
     fromDate,
     toDate,
     year,
+    yearsUsed: [...yearsUsed].sort(),
     preview: true,
     method: 'cooperativeRevenue',
     law: 'Decree 320/2025 Art. 12(5), consolidated text 19/VBHN-BTC',
     choice: saved,
     rows,
     toSort,
+    toSortRevenue: moneyToString(toSortRevenue),
     exempt,
+    exemptRevenue: moneyToString(exemptRevenue),
     financialIncomeToSort: moneyToString(financialIncomeToSort),
     missingInterest,
     totals: {

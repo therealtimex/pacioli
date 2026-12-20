@@ -184,27 +184,29 @@ const asked = computed(() => {
  * view still reads them itself.
  */
 const savedByYear = ref<Record<string, SavedCitReturnChoices | null>>({});
+const revenueMethodByYear = ref<Record<string, boolean>>({});
 const readableYear = (y: string) =>
   /^\d{4}$/.test(y) && Number(y) >= CIT_RETURN_FIRST_YEAR;
 async function loadSaved(year: string, again = false) {
   if (!again && year in savedByYear.value) return;
   let got: SavedCitReturnChoices | null = null;
+  let revenueMethod = false;
   if (
     readableYear(year) &&
     !citReturnHiddenType(session.companyView?.organizationType)
   )
     try {
-      got = (
-        await api.view<{ citReturnChoices: SavedCitReturnChoices }>(
-          token(),
-          'cit-return-choices',
-          { year }
-        )
-      ).citReturnChoices;
+      const data = await api.view<{
+        citReturnChoices: SavedCitReturnChoices;
+        cooperativeRevenueMethodAttested: boolean;
+      }>(token(), 'cit-return-choices', { year });
+      got = data.citReturnChoices;
+      revenueMethod = data.cooperativeRevenueMethodAttested;
     } catch {
       got = null;
     }
   savedByYear.value = { ...savedByYear.value, [year]: got };
+  revenueMethodByYear.value = { ...revenueMethodByYear.value, [year]: revenueMethod };
 }
 const savedOf = (year: string) => savedByYear.value[year] ?? null;
 /** The form as the address's view uses it: saved, the link laid over. */
@@ -631,7 +633,7 @@ onBeforeUnmount(donePrinting);
 <template>
   <main class="cit-return p-3 sm:p-6 space-y-4" data-test="cit-return">
     <PageHeader :title="t('citReturn.title')" :back="reportsBack()">
-      <template v-if="ret && !notAsked && !hidden" #actions>
+      <template v-if="ret && !notAsked && !hidden && !revenueMethodByYear[fromAddress().year]" #actions>
         <CsvButton :fetch-csv="csv" :file-name="citReturnFileName(ret)" />
         <Button
           variant="outline"
@@ -645,6 +647,12 @@ onBeforeUnmount(donePrinting);
     <Notice v-if="!hidden" level="attention" data-test="cit-return-preview">{{
       t('vatReturn.preview')
     }}</Notice>
+
+    <Notice
+      v-if="revenueMethodByYear[fromAddress().year]"
+      level="attention"
+      data-test="cit-return-profit-method-comparison"
+    >{{ t('coopRevenue.profitDestination') }}</Notice>
 
     <!-- ui r148a: a type this return isn't read for: words, no form. -->
     <Notice v-if="hidden" level="note" data-test="cit-return-hidden-chart">

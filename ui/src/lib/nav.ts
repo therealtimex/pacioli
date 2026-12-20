@@ -199,6 +199,13 @@ const REPORTS: Link[] = [
     part: 'tax',
     about: 'nav.about.revenueTax',
   },
+  {
+    to: '/cooperative-revenue-tax',
+    key: 'nav.cooperativeRevenueTax',
+    cooperative: true,
+    part: 'tax',
+    about: 'nav.about.cooperativeRevenueTax',
+  },
   // issue 109 (ui r141): the VAT return 01/GTGT, for a Vietnamese company only.
   {
     to: '/vat-return',
@@ -678,6 +685,7 @@ const COLLECTIONS = LISTS.find((l) => l.to === '/collections')!;
  */
 function ownerGroups(): Group[] {
   const micro = session.companyView?.organizationType === 'micro';
+  const cooperative = isCooperative(session.companyView);
   const report = (to: string) => REPORTS.find((l) => l.to === to)!;
   const books = micro ? ['/books', '/forms'].map(report) : [];
   // A household's books (S2c-HKD and the rest) and its staff's PIT return
@@ -695,6 +703,8 @@ function ownerGroups(): Group[] {
         '/cit-return',
         '/pit-return',
       ].map(report)
+    : cooperative
+    ? ['/cooperative-revenue-tax', '/cit-return'].map(report)
     : [];
   const own = REPORTS.filter((l) => l.household || l.landlord);
   const placed = new Set([
@@ -1072,6 +1082,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   household: 'household.title',
   'household-methods': 'methods.title',
   'revenue-tax': 'revenueTax.title',
+  'cooperative-revenue-tax': 'coopRevenue.title',
   landlord: 'landlord.title',
   'member-business': 'mb.title',
   'income-distribution': 'dist.title',
@@ -1240,6 +1251,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   household: '72',
   'household-methods': '72',
   'revenue-tax': '72',
+  'cooperative-revenue-tax': '72',
   landlord: '72',
   prices: '72',
   pricing: '72',

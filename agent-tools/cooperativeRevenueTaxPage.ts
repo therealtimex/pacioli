@@ -38,12 +38,7 @@ export async function cooperativeRevenueTaxPage(
   const range = parseQuarter(quarter)!;
   const to = range.to < today ? range.to : today;
   const tax = await cooperativeRevenueTax(fyo, range.from, to);
-  const years = new Set([
-    Number(quarter.slice(0, 4)),
-    ...tax.toSort
-      .map((r) => r.year)
-      .filter((y): y is number => y !== null && y >= 2025),
-  ]);
+  const years = new Set(tax.yearsUsed);
   const choices = [];
   for (const year of years) {
     const end = year === Number(today.slice(0, 4)) ? today : `${year}-12-31`;

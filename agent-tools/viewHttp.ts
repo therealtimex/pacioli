@@ -201,6 +201,7 @@ import {
 import { householdTaxCard } from './householdTax';
 import { microRevenueTaxPage } from './microRevenueTaxPage';
 import { cooperativeRevenueTaxPage } from './cooperativeRevenueTaxPage';
+import { savedCoopRevenueChoice } from './cooperativeRevenueTax';
 import { landlordView } from './landlordTax';
 import { householdTaxMethodsView } from './householdTaxMethods';
 import { microSize } from './microSize';
@@ -3596,7 +3597,13 @@ const ROUTES: Record<
     );
     if (!/^\d{4}$/.test(q.year))
       throw validationError([{ field: 'year', message: 'must be YYYY' }]);
-    return { citReturnChoices: await savedCitReturnChoices(fyo, q.year) };
+    const cooperativeRevenueMethodAttested =
+      (await organizationTypeOn(fyo, `${q.year}-12-31`)) === 'cooperative' &&
+      (await savedCoopRevenueChoice(fyo, Number(q.year)))?.eligible === true;
+    return {
+      citReturnChoices: await savedCitReturnChoices(fyo, q.year),
+      cooperativeRevenueMethodAttested,
+    };
   },
 
   async 'gst-register'(fyo, query) {

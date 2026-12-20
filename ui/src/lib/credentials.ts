@@ -124,6 +124,7 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'pit-return',
   'cit-quarters',
   'cit-return',
+  'cooperative-revenue-tax',
   // task 103p (lead's acceptance of PLAN): nothing per person on it.
   'payroll-taxes',
   'einvoices',

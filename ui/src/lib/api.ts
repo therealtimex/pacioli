@@ -1205,6 +1205,13 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           year: number;
           lines: { businessLine: string; kind: string }[];
         };
+        /** #216: owner-attested cooperative CIT on revenue. */
+        cooperativeRevenueChoice?: {
+          year: number;
+          eligible: boolean | null;
+          lines: { businessLine: string; kind: string; exempt: boolean; exemptReason: string | null; exemptBasis: string | null }[];
+          interest: { date: string; referenceType: string; referenceName: string }[];
+        };
         /** issue 134: the year's sector groups and allowance spread. */
         householdTaxSetup?: {
           year: number;
@@ -1547,6 +1554,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           changed: boolean;
           actionId: string | null;
         };
+        cooperativeRevenueChoiceRequest?: { year: number; changed: boolean; actionId: string | null };
         /** issue 134: what saving the sector groups did. */
         householdTaxSetupRequest?: {
           year: number;

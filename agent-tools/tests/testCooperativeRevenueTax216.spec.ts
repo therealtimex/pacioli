@@ -236,6 +236,7 @@ test('a return follows the sale year and eligibility must be attested', async (t
     'return uses original year'
   );
   t.equal(r.rows.find((x) => x.kind === 'services')!.amount, null, 'no row tax before annual attestation');
+  t.deepEqual(r.yearsUsed, [2027, 2028], 'the original sale year stays available for audited corrections');
   t.equal(r.totals.complete, false, 'year eligibility missing');
   t.end();
 });
