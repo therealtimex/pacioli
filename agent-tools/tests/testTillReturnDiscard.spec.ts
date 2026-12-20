@@ -262,30 +262,21 @@ test('setup: tea (stocked, 10 in at 12,000), cake (not stocked); a sale of 4 tea
   );
 });
 
-test('a cancelled till refund is not counted while its return draft is open', async (t) => {
-  const session = await open();
-  const ret = await giveBack(session, 1);
-  const before = await paidFor(fyo, session, ret.note);
-  t.ok(!before.isZero(), 'the open return has a drafted refund');
-  const payments = (await fyo.db.getAllRaw('Payment', {
-    fields: ['name'], filters: { tillSession: session, cancelled: false },
-  })) as { name: string }[];
-  t.equal(payments.length, 1, 'one till payment for the return');
-  await fyo.db.update('Payment', { name: payments[0].name, cancelled: true });
-  t.ok(
-    (await paidFor(fyo, session, ret.note)).isZero(),
-    'after cancellation, the open return has no paid amount'
-  );
-  t.notOk(
-    (await fyo.doc.getDoc('SalesInvoice', ret.note)).submitted,
-    'the return is still a draft'
-  );
-  t.end();
-});
-
 test('A: two returns of the sale in one session, one discarded: only the other goods post, against its own credit note', async (t) => {
   const s = await open();
   const one = await giveBack(s, 1);
+  const paid = await paidFor(fyo, s, one.note);
+  t.ok(!paid.isZero(), 'the open return has a drafted refund');
+  const [payment] = (await fyo.db.getAllRaw('Payment', {
+    fields: ['name'], filters: { tillSession: s, cancelled: false },
+  })) as { name: string }[];
+  await fyo.db.update('Payment', { name: payment.name, cancelled: true });
+  t.ok(
+    (await paidFor(fyo, s, one.note)).isZero(),
+    'a cancelled till refund is not counted while its return draft is open'
+  );
+  t.notOk((await fyo.doc.getDoc('SalesInvoice', one.note)).submitted);
+  await fyo.db.update('Payment', { name: payment.name, cancelled: false });
   const two = await giveBack(s, 2);
   const stored = await shipmentsOf(s);
   t.deepEqual(

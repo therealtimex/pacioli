@@ -15,6 +15,7 @@ import setupInstance from 'setup/setupInstance';
 import { resolveSetupWizardOptions } from 'server/core';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
+import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { getPdfEngine } from '../print/pdfEngine';
 import { printModel } from '../print/printModel';
 import type { PrintModel, PrintParty } from '../print/printModel';
@@ -88,9 +89,13 @@ test('a stored Vietnamese USD invoice prints its outstanding in the books curren
       fiscalYearStart: '2026-01-01',
     });
     await setupInstance(':memory:', options, fyo);
-    await fyo.doc.getNewDoc('Party', {
+    const partyDoc = fyo.doc.getNewDoc('Party', {
       name: 'Sample Buyer (synthetic)', role: 'Customer',
-    }).sync();
+    });
+    await partyDoc.sync();
+    await partyDoc.setAndSync({
+      defaultAccount: (await getAccountByCode(fyo, '131'))!.name,
+    });
     const leaf = async (rootType: string) => {
       const [account] = await fyo.db.getAllRaw('Account', {
         fields: ['name'], filters: { rootType, isGroup: false },

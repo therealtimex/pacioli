@@ -967,6 +967,9 @@ test('issue 231 part 3: Put the file back on a posted record: the same hash only
     'a cancelled record is eligible for the same file restore'
   );
   t.ok(fs.existsSync(stored), 'the cancelled record has its source bytes again');
+  await fyo.db.update('JournalEntry', {
+    name, submitted: true, cancelled: false,
+  });
 });
 
 test('teardown', async (t) => {

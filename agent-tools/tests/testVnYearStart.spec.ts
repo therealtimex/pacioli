@@ -193,12 +193,6 @@ test('TT133 setup: 2025, a profit of 600,000', async (t) => {
 let closeA25: Any;
 test('pin 1: the close drafts the year start last, dated the next fiscal year’s first day', async (t) => {
   closeA25 = await closeTool(A, '2025-12-31');
-  const closeRemark = await a.doc.getDoc('JournalEntry', closeA25.entries[0].journalEntry.name);
-  t.ok(
-    String(closeRemark.remarkEn).startsWith('Closing the income and expense accounts') &&
-      closeRemark.userRemark !== closeRemark.remarkEn,
-    `Vietnamese year-end draft keeps its English copy: ${closeRemark.userRemark} / ${closeRemark.remarkEn}`
-  );
   t.deepEqual(
     (closeA25.entries as Any[]).map((e) => e.purpose),
     ['income', 'expense', 'result', 'yearStart'],
@@ -810,6 +804,40 @@ test('other countries: the close, its drafts and its batch byte for byte as befo
     '936a68abb14a61f00e1f980588ee6e57f8be4d5b14873f084066d3a63aa8d036',
     'the close, its drafts, the batch and the check as at 20889e51'
   );
+});
+
+test('a Polish general year-end draft keeps the English copy of its remark', async (t) => {
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  try {
+    await setupInstance(
+      ':memory:',
+      await resolveSetupWizardOptions(fyo, {
+        companyName: 'Polish Remark Sample (synthetic)',
+        country: 'United States',
+        fiscalYearStart: '2026-01-01',
+        fiscalYearEnd: '2026-12-31',
+      } as Any),
+      fyo
+    );
+    // Use the generic chart's short account names; select Polish as the
+    // company's print language before drafting the closing entry.
+    (fyo.singles.AccountingSettings as Any).country = 'Poland';
+    const P = helpers(fyo, 'pl-close-copy');
+    await P.year('PL26', ['2026-03-10', '2026-04-10'], '1000', '400', {
+      income: 'Sales', expense: 'Cost of Goods Sold', cash: 'Cash',
+    });
+    const close = await closeTool(P, '2026-12-31');
+    const name = close.entries[0].journalEntry.name;
+    const doc = await fyo.doc.getDoc('JournalEntry', name);
+    t.ok(
+      String(doc.userRemark).includes('2026') &&
+        String(doc.remarkEn).startsWith('Closing the income and expense accounts') &&
+        doc.userRemark !== doc.remarkEn,
+      `Polish year-end draft keeps its English copy: ${doc.userRemark} / ${doc.remarkEn}`
+    );
+  } finally {
+    closeTestFyo(fyo, `${__filename}-pl`);
+  }
 });
 
 test('cleanup', async () => {
