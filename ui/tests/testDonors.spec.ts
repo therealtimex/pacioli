@@ -1047,7 +1047,8 @@ test('#220: a fully forgiven gift keeps its earlier letter in manual correction'
       route: '/donors?year=2026', mocks: mocks('en', false, undefined, view),
     });
     t.equal(page.byTest('donors-check-ok').length, 0, 'check remains unresolved');
-    t.ok(textOf(page.one('donors-check-list')).includes('DACK-2026-0001'), 'top check names prior letter');
+    t.equal(page.byTest('donors-check-list').length, 0, 'manual correction is separate from letters to send');
+    t.ok(textOf(page.one('donors-check-manual')).includes('DACK-2026-0001'), 'manual group names prior letter');
     const sponsor = page.where('data-party', 'Festival Sponsor')[0];
     t.ok(textOf(sponsor).includes(en()['donors.status.manual']), 'distinct header state');
     t.equal(allNodes(sponsor).filter((n) => n.props['data-test'] === 'donor-manual-correction').length, 1,

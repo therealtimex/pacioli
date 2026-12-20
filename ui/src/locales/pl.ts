@@ -283,7 +283,7 @@ export default language({
     'donors.preview':
       'Wersja wstępna: do przejrzenia przez amerykańskiego doradcę podatkowego',
     'donors.year': 'Rok',
-    'donors.check.title': 'Listy do wysłania',
+    'donors.check.title': 'Sprawdzenie listów',
     'donors.check.help':
       'Darowizna 250 lub więcej wymaga potwierdzenia, a darowizna powyżej 75, za którą darczyńca coś otrzymał, także ujawnienia.',
     'donors.check.ok': 'Nic do wysłania za {year}.',
@@ -296,6 +296,7 @@ export default language({
     // issue 220: review the exact gift settlement before making a letter.
     'donors.status.held': 'List wstrzymany',
     'donors.status.manual': 'Wcześniejszy list wymaga ręcznej korekty',
+    'donors.check.manualTitle': 'Listy wymagające ręcznej korekty',
     'donors.check.manual': 'Wcześniejszy list {letter} podawał {prior}; ta darowizna wynosi teraz {current}, bo rozliczenie umorzono. Popraw lub wycofaj list u darczyńcy poza Pacioli; poproś doradcę organizacji non-profit w USA o sprawdzenie treści.',
     'donors.settlement.manualCorrection': 'Darowiznę {gift} umorzono w całości. Wcześniejszy list {letter} uwzględniał {prior}; obecna kwota to 0,00. Popraw lub wycofaj list u darczyńcy poza Pacioli, po sprawdzeniu treści przez doradcę organizacji non-profit w USA.',
     'donors.settlement.otherGifts': 'Nowy list może objąć inne otrzymane darowizny, lecz pominięcie tej umorzonej darowizny nie koryguje wcześniejszego listu.',

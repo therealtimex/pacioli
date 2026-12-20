@@ -260,7 +260,7 @@ export default language({
       'Khoản đóng góp theo nhà tài trợ trong một năm dương lịch, giá trị hàng hóa hoặc dịch vụ trao lại, và thư xác nhận mà nhà tài trợ ở Mỹ cần (IRS Publication 1771). Trang này không ghi sổ và không sửa chứng từ nào.',
     'donors.preview': 'Bản xem trước: cần chuyên viên thuế Mỹ xem lại',
     'donors.year': 'Năm',
-    'donors.check.title': 'Thư cần gửi',
+    'donors.check.title': 'Kiểm tra thư',
     'donors.check.help':
       'Khoản đóng góp từ 250 trở lên cần thư xác nhận; khoản trên 75 mà nhà tài trợ nhận lại gì đó cần thêm phần công bố.',
     'donors.check.ok': 'Không có thư nào cần gửi cho năm {year}.',
@@ -272,6 +272,7 @@ export default language({
     // issue 220: review the exact gift settlement before making a letter.
     'donors.status.held': 'Tạm giữ thư',
     'donors.status.manual': 'Thư cũ cần sửa thủ công',
+    'donors.check.manualTitle': 'Thư cần sửa thủ công',
     'donors.check.manual': 'Thư cũ {letter} ghi {prior}; khoản tặng này hiện tính {current} vì đã được xóa nợ. Hãy sửa hoặc thu hồi thư với nhà tài trợ bên ngoài Pacioli; nhờ chuyên viên thuế tổ chức phi lợi nhuận Hoa Kỳ xem lại câu chữ.',
     'donors.settlement.manualCorrection': 'Khoản tặng {gift} đã được xóa nợ toàn bộ. Thư cũ {letter} tính {prior}; số hiện tại là 0,00. Hãy sửa hoặc thu hồi thư với nhà tài trợ bên ngoài Pacioli, với sự xem xét của chuyên viên thuế tổ chức phi lợi nhuận Hoa Kỳ.',
     'donors.settlement.otherGifts': 'Thư mới có thể gồm các khoản tặng còn nhận được, nhưng việc bỏ khoản đã xóa nợ không sửa được thư cũ.',

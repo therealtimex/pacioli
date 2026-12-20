@@ -261,7 +261,7 @@ export default language({
       'Contributions by donor for a calendar year, the value of goods or services given in return, and the acknowledgment letters US donors need (IRS Publication 1771). Nothing here posts or changes a document.',
     'donors.preview': 'Preview: review with a US tax preparer',
     'donors.year': 'Year',
-    'donors.check.title': 'Letters to send',
+    'donors.check.title': 'Letters check',
     'donors.check.help':
       'A letter is needed for a contribution of 250 or more, and a disclosure for a contribution over 75 when the donor got something in return.',
     'donors.check.ok': 'Nothing to send for {year}.',
@@ -274,6 +274,7 @@ export default language({
     // issue 220: review the exact gift settlement before making a letter.
     'donors.status.held': 'Letter on hold',
     'donors.status.manual': 'Earlier letter needs manual correction',
+    'donors.check.manualTitle': 'Letters needing manual correction',
     'donors.check.manual': 'Earlier letter {letter} said {prior}; this gift now counts as {current} because its settlement was forgiven. Correct or withdraw that letter with the donor outside Pacioli; have a US nonprofit preparer review the wording.',
     'donors.settlement.manualCorrection': 'Gift {gift} is now fully forgiven. Earlier letter {letter} counted {prior}; the current amount is 0.00. Correct or withdraw it with the donor outside Pacioli, with a US nonprofit preparer’s review.',
     'donors.settlement.otherGifts': 'A new letter may cover the other positive gifts, but it does not correct this forgiven gift by leaving it out.',

@@ -114,11 +114,16 @@ const block = computed<'loading' | 'empty' | 'error' | 'ready'>(() => {
 
 const check = computed(() => data.data.value?.check ?? null);
 // 91b (Product/UX S4 1): one line per contribution.
+const manualRows = computed(() =>
+  checkRows(check.value).filter((row) => row.what === 'manual')
+);
 const missing = computed(() => {
   const heldParties = new Set(
     (check.value?.unresolvedSettlements ?? []).map((row) => row.party)
   );
-  return checkRows(check.value).filter((row) => !heldParties.has(row.party));
+  return checkRows(check.value).filter(
+    (row) => row.what !== 'manual' && !heldParties.has(row.party)
+  );
 });
 /**
  * Task vp1 (issue 154, Product/UX ga4 ask 4 S4-1): what a letter lacks
@@ -488,6 +493,16 @@ async function saveValue(c: DonorContribution, row: string) {
               {{ checkText(m) }}
             </li>
           </ul>
+          <div v-if="manualRows.length" class="space-y-1" data-test="donors-check-manual">
+            <h3 class="font-medium">{{ t('donors.check.manualTitle') }}</h3>
+            <ul class="space-y-1">
+              <li v-for="m in manualRows" :key="m.schemaName + m.name" data-test="donors-check-manual-row">
+                <span class="font-medium">{{ m.party }}</span> ·
+                <router-link :to="docTo(m.schemaName, m.name)" class="link id">{{ m.name }}</router-link>
+                — {{ checkText(m) }}
+              </li>
+            </ul>
+          </div>
           <div
             v-if="check?.unresolvedSettlements?.length"
             class="space-y-1"
