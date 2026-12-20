@@ -46,6 +46,9 @@ import {
   whatIfRootOf,
 } from './registry';
 
+/** For tests: a step between the backup and the hash that checks it. */
+export const snapshotHooks: { afterBackup?: (copyFile: string) => void } = {};
+
 /** The snapshots open right now: touchCopy never writes one. */
 const live = new Set<string>();
 export const isSnapshotFile = (file: string) => live.has(file);
@@ -119,6 +122,7 @@ export async function withCopySnapshot<T>(
       source.close();
     }
     fs.chmodSync(snap, 0o600);
+    snapshotHooks.afterBackup?.(file);
     if (sha256Of(file) !== copySha256)
       throw changedError(copyId, 'while it was being read');
     const fyo = await open(snap);

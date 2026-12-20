@@ -287,7 +287,7 @@ export const listWhatIfTool: ReadTool = {
   name: 'list_whatif',
   kind: 'read',
   description:
-    "Issue 234: the company's what-if copies (id, name, when the books were read, last used, when it expires, size, the books' sha256 it was made from; each simulated: true), the folders under whatif/ that aren't a readable copy (broken, with why), the most copies kept (max) and the days an unused copy is kept (ttlDays). A copy a draft budget was promoted from shows heldBy (the drafts) and expiresAt null: it is kept, unchanged, as their evidence until each is approved or discarded.",
+    "Issue 234: the company's what-if copies (id, name, when the books were read, last used, when it expires, size, the books' sha256 it was made from; each simulated: true), the folders under whatif/ that aren't a readable copy (broken, with why), the most copies kept (max) and the days an unused copy is kept (ttlDays).",
   input: s.object({}),
   async run(ctx) {
     const listed = listCopies(ctx.fyo, currentCompanyId());

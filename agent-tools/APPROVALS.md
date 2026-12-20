@@ -554,6 +554,8 @@ A person makes a draft budget official. The second approval that isn't for a pos
 
 A marked what-if copy opens as its own Fyo with the `whatif` posting gate. Only a journal entry made in that copy by a copy-scoped call can post or cancel there. The gate reads the marker on the connection being written, checks the file's real path, and writes a `WhatIfPosted` trace in the same transaction. The copy needs no human approval because it is a simulation; the company's Fyo retains the approval gate and cannot register a second gate. Refresh rebuilds from the books and replays the traced assumptions in the new copy before swapping it in. The copy post, cancel and read tools are not in the agent registry or HTTP route while VN-Q15 is pending.
 
+**The only route from a copy to the books (issue 234 round 3).** `promote_whatif` makes a **draft** budget from a copy's figures, through `set_budget`'s own rules; it posts nothing and writes no approval. The draft records where it came from (`fromWhatIf`: the copy, the books' and the copy's sha256, when), signed in its confirm content only when set, so other budgets sign as before. It becomes official only by a person's `confirm` (`request_approval { schemaName: "Budget", action: "confirm" }`); a Delegate's approve is refused, as for every budget. The copy is kept unchanged as the draft's evidence until the draft is approved or discarded. `compare_whatif` only reads. Neither is in the agent registry or HTTP route while VN-Q15 is pending.
+
 ## Credentials
 
 | Surface | Path | Credential |

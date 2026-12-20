@@ -50,7 +50,10 @@ import {
   sweepSnapshots,
 } from '../../agent-tools/whatif/registry';
 import { setWhatIfOpener } from '../../agent-tools/whatif/session';
-import { withCopySnapshot } from '../../agent-tools/whatif/snapshot';
+import {
+  snapshotHooks,
+  withCopySnapshot,
+} from '../../agent-tools/whatif/snapshot';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -267,6 +270,7 @@ const cell = (answer: Any, account: string, period: string) =>
 
 test('compare with actuals: exact figures, and the copy is never the actual', async (t) => {
   const booksBefore = tables(dbPath);
+  const copyCalls = tables(planFile).get('AgentToolCall');
   const a = await hidden('compare_whatif', {
     copyId: 'plan',
     against: 'actuals',
@@ -353,6 +357,11 @@ test('compare with actuals: exact figures, and the copy is never the actual', as
     tableDiff(booksBefore, tables(dbPath)),
     {},
     'the books: not one row added or changed'
+  );
+  t.deepEqual(
+    tables(planFile).get('AgentToolCall'),
+    copyCalls,
+    "the copy's call log: unchanged (nothing ran as a call in the copy)"
   );
   t.end();
 });
@@ -707,6 +716,70 @@ test('promote replays its answer for the same key, writing nothing more', async 
   t.end();
 });
 
+test('a copy that changes while it is read: refused, nothing written (WHATIF_COPY_CHANGED)', async (t) => {
+  const bump = (file: string) => {
+    const db = new BetterSqlite3(file, { fileMustExist: true });
+    try {
+      db.prepare('UPDATE "__pacioli_whatif" SET "lastUsedAt" = ?').run(
+        new Date().toISOString()
+      );
+    } finally {
+      db.close();
+    }
+  };
+  const input = () => ({
+    ...who(),
+    copyId: 'base',
+    name: 'Base changed',
+    fromDate: '2026-01-01',
+    toDate: '2026-12-31',
+  });
+  const changedBetween = async (arrange: () => void, restore: () => void) => {
+    const before = tables(dbPath);
+    arrange();
+    const e = await refusal(hidden('promote_whatif', input()));
+    restore();
+    const diff = tableDiff(before, tables(dbPath));
+    return { reason: reasonOf(e), tables: Object.keys(diff), left: readLeft() };
+  };
+  const afterBackup = await changedBetween(
+    () => (snapshotHooks.afterBackup = bump),
+    () => (snapshotHooks.afterBackup = undefined)
+  );
+  t.equal(
+    afterBackup.reason,
+    'WHATIF_COPY_CHANGED',
+    'changed during the backup: refused before reading'
+  );
+  t.deepEqual(
+    afterBackup.tables,
+    ['AgentToolCall'],
+    'only the failed call is logged'
+  );
+  t.deepEqual(afterBackup.left, [], 'the snapshot is gone');
+  const afterRead = await changedBetween(
+    () =>
+      setWhatIfOpener(async (file) => {
+        const fyo = await openWhatIfFyo(file);
+        bump(baseFile);
+        return fyo;
+      }),
+    () => setWhatIfOpener(openWhatIfFyo)
+  );
+  t.equal(
+    afterRead.reason,
+    'WHATIF_COPY_CHANGED',
+    'changed during the read: refused before any write'
+  );
+  t.deepEqual(
+    afterRead.tables,
+    ['AgentToolCall'],
+    'no Budget, BudgetLine or AuditRecord row'
+  );
+  t.deepEqual(afterRead.left, [], 'the snapshot is gone');
+  t.end();
+});
+
 /* ------------------------------------------------------------------ */
 /* The hold                                                            */
 /* ------------------------------------------------------------------ */
@@ -768,6 +841,17 @@ test('a held copy: no delete, refresh, post or cancel; reads never touch it', as
     listed.copies.find((c: Any) => c.id === 'base').heldBy,
     undefined,
     'a copy not held: no heldBy'
+  );
+  const oldMax = process.env.PACIOLI_WHATIF_MAX;
+  process.env.PACIOLI_WHATIF_MAX = '2';
+  const full = await refusal(write('create_whatif', { name: 'One more' }));
+  if (oldMax === undefined) delete process.env.PACIOLI_WHATIF_MAX;
+  else process.env.PACIOLI_WHATIF_MAX = oldMax;
+  t.equal(reasonOf(full), 'WHATIF_LIMIT', 'at the limit: WHATIF_LIMIT');
+  t.deepEqual(full?.details?.held, ['plan'], 'naming the held copy');
+  t.ok(
+    /"plan" is kept as a draft budget's evidence/.test(full?.message),
+    'in words'
   );
   t.equal(sha(planFile), before, 'still byte-identical');
   t.end();
