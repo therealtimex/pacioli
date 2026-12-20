@@ -25,7 +25,6 @@ export async function heldCopies(books: Fyo): Promise<Map<string, string[]>> {
   })) as { name: string; status: string; fromWhatIf: unknown }[];
   const out = new Map<string, string[]>();
   for (const r of rows) {
-    if (r.status !== 'draft') continue;
     const from = readFromWhatIf(r.fromWhatIf);
     if (!from || typeof from === 'string') continue;
     out.set(from.copyId, [...(out.get(from.copyId) ?? []), r.name]);

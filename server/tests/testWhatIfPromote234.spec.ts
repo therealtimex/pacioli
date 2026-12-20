@@ -926,8 +926,9 @@ test('the snapshot sweep removes only snapshots of this company’s copies', asy
   fs.copyFileSync(planFile, leftover);
   const stranger = path.join(readDir, 'notes.txt');
   fs.writeFileSync(stranger, 'not a snapshot');
+  // Named for "base" but holding plan's marker: not base's snapshot.
   const otherCo = path.join(readDir, 'base-fedcba9876543210.db');
-  fs.writeFileSync(otherCo, 'not sqlite');
+  fs.copyFileSync(planFile, otherCo);
   t.deepEqual(
     sweepSnapshots(books, 'main'),
     ['plan-0123456789abcdef.db'],
@@ -1059,6 +1060,16 @@ test('person-only: a Delegate approve is refused; a person approves and releases
   const official = (await read('get_budgets', { name })).budgets[0];
   t.equal(official.status, 'official', 'a person approves: official');
   t.deepEqual(await copyHolds(books, 'plan'), [], 'the copy is released');
+  const released = await hidden('compare_whatif', {
+    copyId: 'plan',
+    against: 'budget',
+    budget: name,
+  });
+  t.equal(
+    released.against.evidence,
+    'changed',
+    'released, it is read in place again: no longer the file promoted'
+  );
   registryHooks.now = () => new Date(Date.now() + 40 * 24 * 3600 * 1000);
   t.deepEqual(
     await expireCopies(books, 'main'),
