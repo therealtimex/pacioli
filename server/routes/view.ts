@@ -64,6 +64,8 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'household-methods': '/api/view/household-methods',
   'micro-untaken': '/api/view/micro-untaken',
   'micro-size': '/api/view/micro-size',
+  // Issue 237 round 3: the findings page.
+  'control-findings': '/api/view/control-findings',
   // #111 C2 (task vn11): a fiscal year's rates for its statements in VND.
   'vnd-statement-rates': '/api/view/vnd-statement-rates',
   'micro-revenue-tax': '/api/view/micro-revenue-tax',
@@ -132,6 +134,8 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'gstr-1': '/api/view/gstr-1',
   // #120 SG7: Singapore's GST F5 return (preview).
   'gst-f5': '/api/view/gst-f5',
+  // #235 round 4: how often VAT or GST is filed.
+  'tax-filing': '/api/view/tax-filing',
   'invoicenow-older-identity': '/api/view/invoicenow-older-identity',
   // task gn1 (#120): the owner's correction of a party's GST number.
   'party-gst-correction': '/api/view/party-gst-correction',

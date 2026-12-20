@@ -215,7 +215,7 @@ test('the pages show it only when there is one; the batch counts them', (t) => {
     fs.readFileSync(path.resolve(__dirname, '../src/pages', f), 'utf8');
   const single = page('ApprovalDetail.vue');
   t.ok(
-    /<ControlFindingsNote\s+v-if="\s*shownFindings\(approval\.controlFindings\)\.length \|\|\s+unavailableHere\s*"\s+:findings="shownFindings\(approval\.controlFindings\)"\s+:unavailable="unavailableHere"\s+:statement="statementLink"/.test(
+    /<ControlFindingsNote\s+v-if="\s*\(approval\.controlFindings \?\? \[\]\)\.length \|\|\s+\(approval\.controlFindingsDismissed \?\? \[\]\)\.length \|\|\s+unavailableHere\s*"\s+:findings="shownFindings\(approval\.controlFindings\)"\s+:others="otherFindings\(approval\.controlFindings\)"\s+:dismissed="approval\.controlFindingsDismissed \?\? \[\]"\s+:findings-link="findingsLink"\s+:unavailable="unavailableHere"\s+:statement="statementLink"/.test(
       single
     ) &&
       /const unavailableHere = computed\(\(\) =>\s+shownUnavailable\(\s*approval\.value\?\.schemaName,\s*approval\.value\?\.controlFindingsUnavailable\s*\)/.test(
@@ -231,7 +231,7 @@ test('the pages show it only when there is one; the batch counts them', (t) => {
   );
   const batch = page('BatchDetail.vue');
   t.ok(
-    /<ControlFindingsNote\s+v-if="\s*shownFindings\(item\.controlFindings\)\.length \|\|\s+shownUnavailable\(\s*item\.schemaName,\s*item\.controlFindingsUnavailable\s*\)\s*"\s+:findings="shownFindings\(item\.controlFindings\)"\s+:unavailable="\s*allUnchecked\s+\? undefined\s+: shownUnavailable\(\s*item\.schemaName,\s*item\.controlFindingsUnavailable\s*\)\s*"\s+in-batch/.test(
+    /<ControlFindingsNote\s+v-if="\s*\(item\.controlFindings \?\? \[\]\)\.length \|\|\s+\(item\.controlFindingsDismissed \?\? \[\]\)\.length \|\|\s+shownUnavailable\(\s*item\.schemaName,\s*item\.controlFindingsUnavailable\s*\)\s*"\s+:findings="shownFindings\(item\.controlFindings\)"\s+:others="otherFindings\(item\.controlFindings\)"\s+:dismissed="item\.controlFindingsDismissed \?\? \[\]"\s+:findings-link="\s*findingsLinkFor\(item\.date, session\.lang, mayOpenFindings\)\s*"\s+:unavailable="\s*allUnchecked\s+\? undefined\s+: shownUnavailable\(\s*item\.schemaName,\s*item\.controlFindingsUnavailable\s*\)\s*"\s+in-batch/.test(
       batch
     ),
     'the batch page: beside each item with findings (or not checked), with the batch’s Reject words'

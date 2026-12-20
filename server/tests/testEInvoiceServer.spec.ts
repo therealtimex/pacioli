@@ -38,8 +38,10 @@ import {
   uninstallProvider,
 } from 'agent-tools/einvoice/registry';
 import { RunningServer, startServer } from 'server/app';
-import { companyFyo } from 'server/companies';
+import { companies, companyFyo } from 'server/companies';
 import { wakeAll } from 'server/einvoice';
+import { invokeWhatIfForTest } from 'agent-tools/invoke';
+import { openWhatIfFyo } from 'server/whatif/open';
 import { VN_CHART } from 'tests/vietnam';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -208,6 +210,31 @@ test('setup: a Vietnamese company, e-invoicing on, the fake installed', async (t
     t.equal(r.status, 201, `${kind} sign-in made`);
     people[kind] = r.json.token;
   }
+});
+
+test('issue 234 I5: a copy posting is outside the e-invoice sweep', async (t) => {
+  const fyo = companyFyo()!;
+  const before = companies().length;
+  await tool('create_whatif', { id: 'einv-plan', name: 'Try a synthetic expense' });
+  const expense = (await getAccountByCode(fyo, '6422'))!.name;
+  const cash = (await getAccountByCode(fyo, '1121'))!.name;
+  await invokeWhatIfForTest(fyo, 'post_whatif_entry', {
+    copyId: 'einv-plan', idempotencyKey: 'einv-plan-post-1',
+    agentId: 'einv-agent', reason: 'Try a synthetic expense',
+    date: '2026-05-03',
+    lines: [{ account: expense, debit: '200000' }, { account: cash, credit: '200000' }],
+  });
+  t.equal(companies().length, before, 'the copy is not a registered company');
+  await wakeAll();
+  t.equal(fake.sends.length, 0, 'the provider was never called for the copy');
+  const copy = await openWhatIfFyo(path.join(dir, 'whatif', 'einv-plan', 'whatif.db'));
+  try {
+    t.equal(await copy.db.count('EInvoiceIssue'), 0, 'the copy has no e-invoice issue');
+  } finally {
+    await copy.close();
+  }
+  t.equal(await fyo.db.count('EInvoiceIssue'), 0, 'the books have no e-invoice issue from the copy');
+  t.end();
 });
 
 test('1. a draft is not sent; posted on approval, it is: the reply lost, unknown', async (t) => {

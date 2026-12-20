@@ -24,6 +24,7 @@ import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { taxCalendar } from '../finance/taxCalendar';
+import { setTaxFilingFrequency } from '../taxFilingFrequency';
 import { money, sum, u } from '../finance/tax/common';
 import {
   closeCore,
@@ -526,6 +527,87 @@ test('check 10: no VAT frequency → VAT unknown with the fact', async (t) => {
   t.ok(vat, 'VAT is unknown');
   t.match(String(vat?.reason), /has not saved the VAT filing frequency/);
   t.deepEqual(r.choices.vatFrequency, { value: null, from: 'none' });
+  t.end();
+});
+
+test('check 10 (round 4): the owner’s saved frequency; the argument wins', async (t) => {
+  const who = {
+    approverId: 'Owner (synthetic)',
+    approverKind: 'human' as const,
+    reason: 'synthetic: how the company files',
+  };
+  const bare = async (): Promise<Any> =>
+    taxCalendar(
+      { fyo } as Any,
+      { asOf: '2027-01-12', horizon: '13weeks' } as Any
+    );
+  const vat = (r: Any) =>
+    r.obligations
+      .filter((o: Any) => o.kind === 'VAT' && o.queue === 'vn-vat')
+      .map((o: Any) => [o.id, o.amount, o.date.used]);
+  const saved = await setTaxFilingFrequency(
+    fyo,
+    { stretches: [{ from: '2026-07', months: 1 }] },
+    who
+  );
+  t.match(
+    saved.words,
+    /^Saved: VAT is filed monthly from 2026-07 \(it was not saved\)/
+  );
+  const r = await bare();
+  t.deepEqual(
+    [
+      r.choices.vatFrequency.from,
+      r.choices.vatFrequency.words,
+      r.choices.vatFrequency.actionId,
+    ],
+    ['saved', 'monthly from 2026-07', saved.actionId],
+    'saved: from the VAT return page'
+  );
+  const passed = await calendar('2027-01-12');
+  t.deepEqual(
+    vat(r).filter((x: Any) => x[0] >= 'vn-vat-2026-07'),
+    vat(passed).filter((x: Any) => x[0] >= 'vn-vat-2026-07'),
+    'the months it covers: as monthly passed in the call'
+  );
+  t.ok(
+    r.assumptions.some((a: string) =>
+      /saved from 2026-07: VAT before it is in the opening item/.test(a)
+    ),
+    'earlier months: the opening item, said'
+  );
+  t.ok(r.ties.find((x: Any) => x.queue === 'vn-vat').ties, 'the VAT tie holds');
+  t.equal(
+    (await calendar('2027-01-12', { vatFrequency: 'quarterly' })).choices
+      .vatFrequency.from,
+    'argument',
+    'a frequency passed in the call wins'
+  );
+  await setTaxFilingFrequency(
+    fyo,
+    {
+      stretches: [
+        { from: '2026-07', months: 3 },
+        { from: '2027-01', months: 1 },
+      ],
+    },
+    who
+  );
+  const q = await bare();
+  t.deepEqual(
+    vat(q),
+    [
+      ['vn-vat-2026-Q4', M('60'), '2027-02-01'],
+      ['vn-vat-2027-01', M('18'), '2027-02-22'],
+    ],
+    'quarterly to December, then monthly: Q4 (Q3 had no VAT) due 31 January, a Sunday, moved; January due 20 February, a Saturday, moved'
+  );
+  t.ok(q.ties.find((x: Any) => x.queue === 'vn-vat').ties, 'the tie holds');
+  await setTaxFilingFrequency(fyo, { stretches: [] }, who);
+  t.ok(
+    (await bare()).unknown.some((x: Any) => x.id === 'vn-vat'),
+    'cleared: unknown again'
+  );
   t.end();
 });
 

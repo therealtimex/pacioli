@@ -355,6 +355,7 @@ const VIEWER_ALLOWED = new Set([
     'statutory-form',
     'vnd-statement-rates', // #111 C2: what the statements in VND need
     'period-close',
+    'control-findings', // issue 237 r3: the findings page, read only
     'accounts',
     'dimensions',
     'budgets',
@@ -380,6 +381,8 @@ const VIEWER_ALLOWED = new Set([
     'gstr-1',
     // #120 SG7.
     'gst-f5',
+    // #235 round 4: how often VAT or GST is filed.
+    'tax-filing',
     'bank',
     'bank/lines',
     // #74 (agent r203c, the lead's decision): read as bank-lines is.

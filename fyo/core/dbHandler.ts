@@ -307,6 +307,14 @@ export class DatabaseHandler extends DatabaseBase {
     await this.#demux.callBespoke('rollbackToSavepoint', name);
   }
 
+  /** Issue 234 round 2: the what-if marker's rows, on this connection. */
+  async readWhatIfMarker(): Promise<Record<string, unknown>[]> {
+    return (await this.#demux.callBespoke('readWhatIfMarker')) as Record<
+      string,
+      unknown
+    >[];
+  }
+
   async getLastInserted(schemaName: string): Promise<number> {
     if (this.schemaMap[schemaName]?.naming !== 'autoincrement') {
       throw new ValueError(

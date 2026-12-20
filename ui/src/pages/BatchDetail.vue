@@ -29,9 +29,13 @@ import {
   postsBefore,
   disabledWarning,
 } from '../lib/view';
-import { session, t, tn } from '../lib/session';
+import { isNamedApprover, session, t, tn } from '../lib/session';
+import { redirectFor } from '../lib/credentials';
 import {
+  findingsLinkFor,
   isShownType,
+  itemsWithOtherFindings,
+  otherFindings,
   shownFindings,
   shownUnavailable,
 } from '../lib/controlFindings';
@@ -269,6 +273,17 @@ const duplicateItems = computed(() =>
   (batch.value?.items ?? [])
     .filter((i) => shownFindings(i.controlFindings).length)
     .map((i) => i.name)
+);
+/**
+ * Issue 237 round 3 (Product/UX 237 r3 Q1): the items with findings that
+ * aren't duplicates, counted quietly; the attention count stays duplicates.
+ */
+const otherItems = computed(() =>
+  itemsWithOtherFindings(batch.value?.items ?? [])
+);
+/** Where this sign-in may open the findings page (S3-4). */
+const mayOpenFindings = computed(
+  () => !redirectFor(session.role, isNamedApprover(), 'control-findings')
 );
 /** Product/UX 237 r2 S4-2: the documents the checks could not read. */
 const uncheckedItems = computed(() =>
@@ -966,6 +981,15 @@ const typeName = (
                       tn('controlFindings.batchSummary', duplicateItems.length)
                     }}</span
                   >
+                  <!-- Issue 237 round 3: other findings, a quiet count. -->
+                  <span
+                    v-if="otherItems"
+                    class="block text-text-muted"
+                    data-test="batch-control-findings-other"
+                    >{{
+                      t('controlFindings.otherSummary', { count: otherItems })
+                    }}</span
+                  >
                 </dd>
               </div>
               <div class="flex gap-2">
@@ -1208,13 +1232,19 @@ const typeName = (
                 <!-- Issue 237: a possible duplicate; a warning only. -->
                 <ControlFindingsNote
                   v-if="
-                    shownFindings(item.controlFindings).length ||
+                    (item.controlFindings ?? []).length ||
+                    (item.controlFindingsDismissed ?? []).length ||
                     shownUnavailable(
                       item.schemaName,
                       item.controlFindingsUnavailable
                     )
                   "
                   :findings="shownFindings(item.controlFindings)"
+                  :others="otherFindings(item.controlFindings)"
+                  :dismissed="item.controlFindingsDismissed ?? []"
+                  :findings-link="
+                    findingsLinkFor(item.date, session.lang, mayOpenFindings)
+                  "
                   :unavailable="
                     allUnchecked
                       ? undefined

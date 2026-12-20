@@ -156,8 +156,8 @@ test('check 10: an invoice, a recurring accrual posted alone, the TT133 close in
   t.deepEqual(
     [dec.counts.UNSUPPORTED_MANUAL_JE, dec.counts.UNUSUAL_PAIR],
     [
-      { open: 0, resolved: 0 },
-      { open: 0, resolved: 0 },
+      { open: 0, dismissed: 0, resolved: 0 },
+      { open: 0, dismissed: 0, resolved: 0 },
     ],
     'no manual-entry finding'
   );

@@ -584,6 +584,26 @@ export class ObjectSpec<S extends Shape> extends BaseSpec<InferShape<S>> {
   }
 }
 
+/** A nested tool input; the chosen tool validates its own fields next. */
+class JsonObjectSpec extends BaseSpec<Record<string, unknown>> {
+  constructor(description?: string) {
+    super();
+    this.description = description;
+  }
+
+  parse(value: unknown, path: string, issues: FieldIssue[]) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+      issues.push(issue(path || '(body)', `must be a JSON object, got ${describeType(value)}`, 'type', { expected: 'object' }));
+      return;
+    }
+    return value as Record<string, unknown>;
+  }
+
+  schema() {
+    return this.withDescription({ type: 'object', additionalProperties: true });
+  }
+}
+
 function optional<T>(spec: Spec<T>): Spec<T> & { optional: true } {
   const wrapped = Object.create(spec) as Spec<T> & { optional: true };
   Object.defineProperty(wrapped, 'optional', { value: true });
@@ -591,6 +611,7 @@ function optional<T>(spec: Spec<T>): Spec<T> & { optional: true } {
 }
 
 export const s = {
+  jsonObject: (description?: string) => new JsonObjectSpec(description),
   string: (opts?: ConstructorParameters<typeof StringSpec>[0]) => new StringSpec(opts),
   money: (opts?: ConstructorParameters<typeof MoneySpec>[0]) => new MoneySpec(opts),
   date: (description?: string) => new DateSpec(description),

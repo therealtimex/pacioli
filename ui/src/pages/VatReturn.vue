@@ -55,13 +55,41 @@ import MissingVndRates from '../components/MissingVndRates.vue';
 import VatReturnSheet from '../components/VatReturnSheet.vue';
 import FctContractorsSection from '../components/FctContractorsSection.vue';
 import { vatFctShown } from '../lib/fctChoices';
+import TaxFilingCard from '../components/TaxFilingCard.vue';
+import {
+  lastEndedPeriod,
+  vatPeriodKey,
+  type TaxFiling,
+} from '../lib/taxFiling';
 
 const route = useRoute();
 const router = useRouter();
 
-/** The address's period, else the month just ended. */
+/**
+ * issue 235 round 4 (task vn12): how often VAT is filed, as the owner
+ * saved it (the card under the return). Read before the return, so the
+ * page opens on the saved frequency's last ended period (Product/UX r4
+ * S3-1).
+ */
+const filing = useLoad<TaxFiling>(async () => {
+  const out = await api.view<{ taxFiling: TaxFiling }>(
+    token(),
+    'tax-filing',
+    {}
+  );
+  return out.taxFiling;
+});
+const savedPeriod = computed(() => {
+  const f = filing.data.value;
+  const p = f ? lastEndedPeriod(f.stretches, today()) : null;
+  return p ? vatPeriodKey(p) : null;
+});
+/** The address's period, else the saved frequency's, else the month just ended. */
 const period = computed(
-  () => vatPeriodOf(route.query.period) ?? lastPeriod(today(), 'monthly')
+  () =>
+    vatPeriodOf(route.query.period) ??
+    savedPeriod.value ??
+    lastPeriod(today(), 'monthly')
 );
 const declares = computed<Declares>(() => declaresOf(period.value));
 const parts = computed(() => periodParts(period.value));
@@ -207,8 +235,14 @@ const revenueQuarter = computed(() => {
   const to = vatPeriodTo(period.value) || today();
   return `${to.slice(0, 4)}-Q${Math.ceil(Number(to.slice(5, 7)) / 3)}`;
 });
-onMounted(() => {
-  void view.load();
+onMounted(async () => {
+  // The saved frequency first, when the address names no period: it says
+  // which period to open on. A failed read opens on the month just ended.
+  const before = period.value;
+  if (!vatPeriodOf(route.query.period)) await filing.load().catch(() => undefined);
+  else void filing.load();
+  // A saved frequency that moved the period: the period's watch loads it.
+  if (period.value === before) void view.load();
   if (hidden.value === 'micro') void microGroup.load();
 });
 watch(period, () => {
@@ -389,5 +423,14 @@ watch(period, () => {
         @choose-contractor="(party) => fctSection?.focusParty(party)"
       />
     </StateBlock>
+
+    <!-- issue 235 round 4: how often VAT is filed, under the return
+         (Product/UX r4 A). -->
+    <TaxFilingCard
+      v-if="filing.data.value?.choice === 'vatFrequency'"
+      :value="filing.data.value"
+      :owner="isOwnerSignIn()"
+      @saved="filing.load({ keep: true })"
+    />
   </main>
 </template>

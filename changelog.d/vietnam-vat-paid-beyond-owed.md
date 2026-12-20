@@ -1,0 +1,3 @@
+### Fixed
+
+- **Vietnam's tax calendar no longer counts VAT paid beyond what was owed twice** (Refs #235, a correction to round 1, a preview). For a VAT period read from the ledger (one still running, or one before the July 2026 return form), the calendar took a payment beyond what the period before owed as VAT carried forward ([22]) and also as a payment, so the period showed less VAT, and less still unpaid, than the books hold: in a quarter owing 47 million with 25 million paid, it showed 27 million owed and 2 million unpaid where 22 million is. VAT carried forward is now the period before's own credit, and the payment pays the period once. A tie between the books and the calendar flagged it. Nothing is filed or paid.

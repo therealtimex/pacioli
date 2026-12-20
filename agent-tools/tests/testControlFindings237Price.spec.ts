@@ -165,7 +165,29 @@ test('check 6: the draft of 2026-12-02 warns: JUMP and DRIFT; nothing is refused
     ['PRICE_CREEP'],
     'and the approval view'
   );
+  // Product/UX 237 r3b S2-1: a draft's line carries its figures (the page
+  // lists the bill only once posted).
+  t.deepEqual(
+    view.controlFindings?.[0]?.draft,
+    {
+      price: {
+        item: PAPER,
+        party: 'Supplier M',
+        currency: 'USD',
+        price: '47.50',
+        baseline: '42.00',
+        risePercent: '13.1',
+        reason: 'JUMP',
+      },
+    },
+    'r3b: the draft’s price, the recent price and the rise'
+  );
   await write('submit_document', { schemaName: PI, name: draft.name });
+  t.equal(
+    (await approvalView(req.id)).controlFindings?.[0]?.draft,
+    undefined,
+    'r3b: posted, no figures (the page has its line)'
+  );
   const dec = await log('2026-12-01', '2026-12-31', { rules: ['PRICE_CREEP'] });
   t.equal(dec.findings.length, 1, 'one finding');
   const f = dec.findings[0];
@@ -317,7 +339,7 @@ test('a cancel resolves it', async (t) => {
   );
   t.deepEqual(
     after.counts.PRICE_CREEP,
-    { open: 0, resolved: 1 },
+    { open: 0, dismissed: 0, resolved: 1 },
     'counted resolved'
   );
   t.end();

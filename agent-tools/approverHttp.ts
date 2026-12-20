@@ -172,6 +172,7 @@ import {
 } from './covenants';
 import { setFctChoices } from './fctChoices';
 import { setFctDeclareByMonth } from './fctDeclareByMonth';
+import { setTaxFilingFrequency } from './taxFilingFrequency';
 import { setFctTaxForPayment } from './fctTaxForPayment';
 import { setFctTermsByOwner } from './fctTermsOwner';
 import { setRelatedPartyByOwner } from './relatedPartyOwner';
@@ -270,7 +271,7 @@ import { withLoyaltyPoints, withPointsBack } from './approvalPointsBack';
 import { batchPointsSpentByName } from './pointsSpent';
 import { withCostsNothing } from './costsNothing';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
-import { withControlFindings } from './controls/findings';
+import { findingRead, withControlFindings } from './controls/findings';
 import { withTaxRates } from './approvalTaxRates';
 import { bearerOf } from './http';
 import {
@@ -309,6 +310,12 @@ import {
   setContributionValue,
 } from './tools/donors';
 import { OWNER_ANSWERS } from './householdOwnerAnswers';
+import {
+  ANSWERS,
+  CATEGORIES,
+  answerFinding,
+  signOffPeriod,
+} from './controls/answers';
 import {
   answerHouseholdOwnerMoney,
   OWNER_ANSWER_SCHEMAS,
@@ -415,6 +422,81 @@ async function handleHouseholdOwnerAnswer(
     answerHouseholdOwnerMoney(fyo, input)
   );
   return { status: 200, payload: { success: true, ownerAnswer } };
+}
+
+/**
+ * Issue 237 round 3 (spec 04 §4.9, §4.11): a person's answer on a control
+ * finding, and a period's sign-off. The owner's key or a named approver;
+ * the agent's key is refused (FORBIDDEN, as everywhere here) and so is a
+ * Delegate. Each is one ApproverAction plus one row, in one transaction.
+ */
+export const CONTROL_FINDING_ANSWER_ID = 'control-finding-answer';
+export const CONTROL_SIGNOFF_ID = 'control-signoff';
+const periodShape = {
+  fromDate: s.date(),
+  toDate: s.date(),
+};
+const controlFindingAnswerSpec = s.object({
+  ...periodShape,
+  fingerprint: s.string({ max: 64 }),
+  answer: s.enum(
+    ANSWERS,
+    'dismissed: the finding was checked; undone: take the dismissal back.'
+  ),
+  category: s.optional(s.nullable(s.enum(CATEGORIES))),
+  note: s.string({ max: 2000, description: 'Why; at least 10 characters.' }),
+  approverId: s.string({ max: 200, description: 'Who answers.' }),
+  approverKind: s.enum(['human', 'delegate'] as const),
+});
+const controlSignOffSpec = s.object({
+  ...periodShape,
+  note: s.string({ max: 2000, description: 'What was reviewed.' }),
+  digest: s.string({
+    max: 64,
+    description: "The period's digest, as get_control_findings gave it.",
+  }),
+  approverId: s.string({ max: 200, description: 'Who signs off.' }),
+  approverKind: s.enum(['human', 'delegate'] as const),
+});
+
+async function handleControlFindingWrite(
+  fyo: Fyo,
+  request: ApprovalsRequest,
+  credential: string
+): Promise<{ status: number; payload: unknown }> {
+  const id = String(request.id);
+  if (request.action)
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `/api/approvals/${id}/${request.action} does not exist; POST /api/approvals/${id}`
+    );
+  if (request.method !== 'POST')
+    throw new AgentToolError(
+      'METHOD_NOT_ALLOWED',
+      `Use POST /api/approvals/${id}`
+    );
+  if (request.id === CONTROL_FINDING_ANSWER_ID) {
+    const input = parse<InferShape<typeof controlFindingAnswerSpec.shape>>(
+      controlFindingAnswerSpec,
+      request.body
+    );
+    const answer = await serialized(() =>
+      answerFinding(fyo, { ...input, credential }, () =>
+        findingRead(fyo, input.fromDate, input.toDate)
+      )
+    );
+    return { status: 200, payload: { success: true, ...answer } };
+  }
+  const input = parse<InferShape<typeof controlSignOffSpec.shape>>(
+    controlSignOffSpec,
+    request.body
+  );
+  const signed = await serialized(() =>
+    signOffPeriod(fyo, { ...input, credential }, () =>
+      findingRead(fyo, input.fromDate, input.toDate)
+    )
+  );
+  return { status: 200, payload: { success: true, ...signed } };
 }
 
 /* #91: the Donors page's two writes. Neither posts nor touches an
@@ -1064,6 +1146,8 @@ const settingsSpec = s.object({
       ),
       rate: s.optional(s.nullable(s.string({ max: 6 }))),
       priorYearInQ1: s.optional(s.nullable(s.string({ max: 40 }))),
+      // #235 round 4: the year's 31 December true-up (get_tax_calendar).
+      yearEndTrueUp: s.optional(s.nullable(s.string({ max: 40 }))),
     })
   ),
   // #128 (task fc1): Vietnam's foreign contractor choices, saved by the
@@ -1088,6 +1172,28 @@ const settingsSpec = s.object({
   // #109 (task vn11): whether the foreign contractor tax is declared by
   // month, saved by the owner on its return's page
   // (agent-tools/fctDeclareByMonth.ts). The whole answer each time.
+  // #235 round 4: how often VAT (Vietnam) or GST (Singapore) is filed, on
+  // the return's page (agent-tools/taxFilingFrequency.ts). The whole answer
+  // each time; [] clears it.
+  taxFilingFrequency: s.optional(
+    s.object({
+      stretches: s.array(
+        s.object({
+          from: s.string({
+            max: 7,
+            description: 'The first month of the stretch, YYYY-MM.',
+          }),
+          months: s.int({
+            min: 1,
+            max: 6,
+            description:
+              'The period length in months: Vietnam 1 or 3, Singapore 1, 3 or 6.',
+          }),
+        }),
+        { max: 24 }
+      ),
+    })
+  ),
   fctDeclareByMonth: s.optional(
     s.object({
       periods: s.array(
@@ -2155,6 +2261,9 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   // #139 (task hh5): a landlord's page, read-only, no owner's form.
   'landlord',
   'period-close',
+  // Issue 237 round 3 (Product/UX 237 r3 S3-4): the findings page, read only;
+  // dismissing and signing off stay the owner's and named approvers'.
+  'control-findings',
   // Supporting
   'accounts',
   'dimensions',
@@ -2181,6 +2290,8 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'gstr-1',
   // #120 SG7: Singapore's GST F5 return, read like the other tax pages.
   'gst-f5',
+  // #235 round 4: how often VAT or GST is filed, read with its return.
+  'tax-filing',
   // task 99 v2 (lead's decision, 2026-12-09): the US tax previews read
   // like the other tax pages.
   'form-990-summary',
@@ -2505,7 +2616,10 @@ function withOwnName(
       );
     }
   }
-  const ownerAnswer = request.id === HOUSEHOLD_OWNER_ANSWER_ID;
+  const ownerAnswer =
+    request.id === HOUSEHOLD_OWNER_ANSWER_ID ||
+    request.id === CONTROL_FINDING_ANSWER_ID ||
+    request.id === CONTROL_SIGNOFF_ID;
   if (request.action === 'decide' || ownerAnswer) {
     if (body.approverKind !== undefined && body.approverKind !== 'human') {
       throw new AgentToolError(
@@ -2603,6 +2717,13 @@ export async function handleApprovalsRequest(
 
     if (request.id === HOUSEHOLD_OWNER_ANSWER_ID) {
       return await handleHouseholdOwnerAnswer(fyo, request);
+    }
+
+    if (
+      request.id === CONTROL_FINDING_ANSWER_ID ||
+      request.id === CONTROL_SIGNOFF_ID
+    ) {
+      return await handleControlFindingWrite(fyo, request, credentialOf(who));
     }
 
     if (
@@ -2960,6 +3081,7 @@ async function handleDrafting(
     input.citReturnChoices === undefined &&
     input.fctChoices === undefined &&
     input.fctDeclareByMonth === undefined &&
+    input.taxFilingFrequency === undefined &&
     input.fctTaxForPayment === undefined &&
     input.foreignContractorTerms === undefined &&
     input.relatedParty === undefined &&
@@ -2974,7 +3096,7 @@ async function handleDrafting(
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, microBusinessKinds, householdTaxStatus, householdTaxSetup, householdVatCut, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, fctDeclareByMonth, fctTaxForPayment, foreignContractorTerms, relatedParty, vndRates, vndStatementRates, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, covenants, companyTaxCode or companyContact',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, microBusinessKinds, householdTaxStatus, householdTaxSetup, householdVatCut, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, fctDeclareByMonth, taxFilingFrequency, fctTaxForPayment, foreignContractorTerms, relatedParty, vndRates, vndStatementRates, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, covenants, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -3197,6 +3319,11 @@ async function handleDrafting(
       input.fctDeclareByMonth === undefined
         ? null
         : await setFctDeclareByMonth(fyo, input.fctDeclareByMonth, who);
+    // #235 round 4: how often VAT or GST is filed.
+    const filingFrequency =
+      input.taxFilingFrequency === undefined
+        ? null
+        : await setTaxFilingFrequency(fyo, input.taxFilingFrequency, who);
     // #109/#111 (task vn11): which payment a contractor's tax entry is for.
     const fctTaxLink =
       input.fctTaxForPayment === undefined
@@ -3408,6 +3535,7 @@ async function handleDrafting(
       ...(citChoices ? { citReturnChoicesRequest: citChoices } : {}),
       ...(fctChoices ? { fctChoicesRequest: fctChoices } : {}),
       ...(fctByMonth ? { fctDeclareByMonthRequest: fctByMonth } : {}),
+      ...(filingFrequency ? { taxFilingFrequencyRequest: filingFrequency } : {}),
       ...(fctTaxLink ? { fctTaxForPaymentRequest: fctTaxLink } : {}),
       ...(fctTerms ? { foreignContractorTermsRequest: fctTerms } : {}),
       ...(related ? { relatedPartyRequest: related } : {}),
@@ -3460,6 +3588,7 @@ async function handleDrafting(
           citChoices?.changed ||
           fctChoices?.changed ||
           fctByMonth?.changed ||
+          filingFrequency?.changed ||
           fctTaxLink?.changed ||
           fctTerms?.changed ||
           related?.changed ||
@@ -3512,6 +3641,7 @@ async function handleDrafting(
         citChoices?.actionId ??
         fctChoices?.actionId ??
         fctByMonth?.actionId ??
+        filingFrequency?.actionId ??
         fctTerms?.actionId ??
         related?.actionId ??
         statementRates?.actionId ??
@@ -3560,6 +3690,7 @@ async function handleDrafting(
         citChoices?.actionId,
         fctChoices?.actionId,
         fctByMonth?.actionId,
+        filingFrequency?.actionId,
         fctTerms?.actionId,
         related?.actionId,
         statementRates?.actionId,

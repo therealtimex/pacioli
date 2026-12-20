@@ -110,6 +110,15 @@ interface ChoiceArgs {
   priorYearInQ1?: string;
 }
 
+/**
+ * The choices get_cit_return reads: all but the 31 December true-up (#235
+ * round 4), which only get_tax_calendar reads.
+ */
+const RETURN_CHOICES = CIT_CHOICES.filter(
+  (c): c is Exclude<CitChoice, 'yearEndTrueUp'> => c !== 'yearEndTrueUp'
+);
+type ReturnChoice = typeof RETURN_CHOICES[number];
+
 export const CHOICES_NOTE =
   'Choices passed in the call win; the others are the owner’s saved choices from the CIT page (the accounts for the company, the rate and the Q1 amount for the year). Nothing saved and nothing passed: none (the general 20% rate).';
 
@@ -123,15 +132,18 @@ export async function citReturnChoicesFor(
   args: ChoiceArgs
 ): Promise<
   ChoiceArgs & {
-    report: Record<CitChoice, ChoiceReport> & { note: string };
+    report: Record<ReturnChoice, ChoiceReport> & { note: string };
   }
 > {
   const saved = await savedCitReturnChoices(fyo, year);
   const out: ChoiceArgs = {};
-  const report = { note: CHOICES_NOTE } as Record<CitChoice, ChoiceReport> & {
+  const report = { note: CHOICES_NOTE } as Record<
+    ReturnChoice,
+    ChoiceReport
+  > & {
     note: string;
   };
-  for (const c of CIT_CHOICES) {
+  for (const c of RETURN_CHOICES) {
     const given = args[c];
     const kept = saved[c];
     if (given !== undefined) {
@@ -183,6 +195,7 @@ export interface CitReturnChoicesInput {
   interestIncomeAccounts?: string[] | null;
   rate?: string | null;
   priorYearInQ1?: string | null;
+  yearEndTrueUp?: string | null;
 }
 
 /** A list as saved: trimmed, each code once, in the order given. */
@@ -214,6 +227,10 @@ function changeWords(
     return `the rate for ${year} is ${
       after ? `${after}%` : 'the general 20%'
     } (it was ${before ? `${before}%` : 'the general 20%'})`;
+  if (c === 'yearEndTrueUp')
+    return `${year}'s tax set aside on 31 December and due with the return is ${
+      after ? `${after} đồng` : 'none'
+    } (it was ${before ? `${before} đồng` : 'none'})`;
   return `an earlier year’s tax booked in Q1 ${year} is ${
     after ? `${after} đồng` : 'none'
   } (it was ${before ? `${before} đồng` : 'none'})`;
@@ -268,8 +285,8 @@ export async function setCitReturnChoices(
       const text = String(v ?? '').trim();
       try {
         if (text && c === 'rate') citRateOf(text, `${prefix}rate`);
-        if (text && c === 'priorYearInQ1')
-          amountArg(`${prefix}priorYearInQ1`, text);
+        if (text && (c === 'priorYearInQ1' || c === 'yearEndTrueUp'))
+          amountArg(`${prefix}${c}`, text);
       } catch (e) {
         throw withNothingSaved(e);
       }
@@ -371,6 +388,7 @@ export async function citReturnChoiceSettings(
     byYear[y] = {
       rate: s.rate?.value ?? null,
       priorYearInQ1: s.priorYearInQ1?.value ?? null,
+      yearEndTrueUp: s.yearEndTrueUp?.value ?? null,
     };
   }
   return {

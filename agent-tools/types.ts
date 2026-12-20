@@ -16,6 +16,8 @@ export interface WriteOutcome<R = unknown> {
 interface BaseTool {
   name: string;
   description: string;
+  /** Issue 234: run against the named copy and keep its call log there. */
+  scope?: 'whatif';
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   input: ObjectSpec<any>;
 }
