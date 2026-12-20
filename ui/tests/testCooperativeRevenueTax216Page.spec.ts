@@ -108,6 +108,8 @@ test('#216: a failed cooperative choice read hides the profit return until a suc
   t.notOk(page.one('cit-return-method-unknown'), 'unknown state clears');
   t.ok(page.one('cit-return-profit-method-comparison'), 'attested notice appears');
   t.ok(page.one('cit-return-comparison-frame'), 'formal rows are comparison-only');
+  t.ok(page.one('cit-return-comparison-form-title'), 'inputs stay labelled as comparison while scrolling');
+  t.notOk(page.one('cit-true-up'), 'the profit-method true-up action is absent');
   t.notOk(page.one('cit-return-print'), 'attested return still cannot be exported');
   page.unmount();
   t.end();
@@ -135,6 +137,7 @@ test('#216: the year-specific server method wins over the current organization t
     t.equal(!!page.one('cit-return-comparison-frame'), attested, `historical method ${attested}: comparison frame`);
     t.equal(!!page.one('cit-return-sheet'), !attested, `historical method ${attested}: normal preview only after false`);
     t.equal(!!page.one('cit-return-print'), !attested, `historical method ${attested}: export follows server status`);
+    if (attested) t.notOk(page.one('cit-true-up'), 'attested comparison cannot set a profit-method true-up');
     page.unmount();
   }
   t.end();

@@ -718,10 +718,12 @@ onBeforeUnmount(donePrinting);
     <form
       v-if="!hidden && (comparisonStatus !== null || !readableYear(fromAddress().year))"
       class="grid gap-4 sm:grid-cols-2"
+      :class="comparisonStatus === true ? 'rounded-lg border border-border p-4' : ''"
       data-test="cit-return-form"
       novalidate
       @submit.prevent="show"
     >
+      <h2 v-if="comparisonStatus === true" class="text-lg font-semibold sm:col-span-2" data-test="cit-return-comparison-form-title">{{ t('coopRevenue.profitFormTitle') }}</h2>
       <div class="space-y-1">
         <Label for="cit-return-year">{{ t('vatReturn.year') }}</Label>
         <Select
@@ -1061,7 +1063,9 @@ onBeforeUnmount(donePrinting);
           data-test="cit-return-show"
           @click="show"
           >{{
-            t(owner && !wholeYear ? 'citReturn.saveAndShow' : 'citReturn.show')
+            comparisonStatus === true
+              ? t(owner && !wholeYear ? 'coopRevenue.profitSaveShow' : 'coopRevenue.profitShow')
+              : t(owner && !wholeYear ? 'citReturn.saveAndShow' : 'citReturn.show')
           }}</Button
         >
       </div>
@@ -1096,7 +1100,7 @@ onBeforeUnmount(donePrinting);
          amount booked in the next year's first quarter; its own block, so
          the return's view never reads it. -->
     <CitTrueUp
-      v-if="!hidden && comparisonStatus !== null && !wholeYear && readableYear(fromAddress().year)"
+      v-if="!hidden && comparisonStatus === false && !wholeYear && readableYear(fromAddress().year)"
       :year="fromAddress().year"
       :saved="savedOf(fromAddress().year)?.yearEndTrueUp ?? null"
       :owner="owner"
