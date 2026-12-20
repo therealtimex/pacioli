@@ -86,6 +86,12 @@
       "readOnly": true
     },
     {
+      "fieldname": "fromWhatIf",
+      "label": "From What-if Copy",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
       "fieldname": "lines",
       "label": "Lines",
       "fieldtype": "Table",
