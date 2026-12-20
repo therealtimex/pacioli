@@ -24,6 +24,65 @@ export const BUDGET = 'Budget';
 export const BUDGET_LINE = 'BudgetLine';
 export const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 
+/**
+ * Issue 234 round 3: where a draft budget promoted from a what-if copy came
+ * from (promote_whatif). Stored on the Budget as canonical JSON in this key
+ * order; set only by promote_whatif, never by an agent's input.
+ */
+export interface FromWhatIf {
+  copyId: string;
+  sourceSha256: string;
+  copySha256: string;
+  runAt: string;
+}
+
+const FROM_WHATIF_KEYS = [
+  'copyId',
+  'sourceSha256',
+  'copySha256',
+  'runAt',
+] as const;
+
+/** The stored form: JSON with exactly the four keys, in their fixed order. */
+export function fromWhatIfJson(v: FromWhatIf): string {
+  return JSON.stringify({
+    copyId: v.copyId,
+    sourceSha256: v.sourceSha256,
+    copySha256: v.copySha256,
+    runAt: v.runAt,
+  });
+}
+
+/**
+ * The stored value read back: null when unset (every budget before round 3,
+ * and any other); the four keys when it is exactly that shape; otherwise the
+ * text as stored (a row changed outside Pacioli), so it is shown and signed
+ * as it is, never dropped.
+ */
+export function readFromWhatIf(raw: unknown): FromWhatIf | string | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const text = String(raw);
+  try {
+    const o = JSON.parse(text) as Record<string, unknown>;
+    if (
+      o &&
+      typeof o === 'object' &&
+      !Array.isArray(o) &&
+      Object.keys(o).length === FROM_WHATIF_KEYS.length &&
+      FROM_WHATIF_KEYS.every((k) => typeof o[k] === 'string')
+    )
+      return {
+        copyId: o.copyId as string,
+        sourceSha256: o.sourceSha256 as string,
+        copySha256: o.copySha256 as string,
+        runAt: o.runAt as string,
+      };
+  } catch {
+    // not JSON: kept as text
+  }
+  return text;
+}
+
 /** A budget's name as stored: trimmed and composed (NFC), lead r17. */
 export const budgetName = (name: string) => name.normalize('NFC').trim();
 
@@ -121,18 +180,32 @@ export function direction(rootType: string): 1n | -1n {
 }
 
 /** #93: which rows (and budget lines) count, by cost centre and project. */
-export type RowTest = (row: { costCenter?: unknown; project?: unknown }) => boolean;
+export type RowTest = (row: {
+  costCenter?: unknown;
+  project?: unknown;
+}) => boolean;
+
+/** A ledger row as the movement rule reads it (#234 R3: the key's input). */
+export interface MovementRow {
+  account: string;
+  costCenter: string | null;
+  project: string | null;
+}
 
 /**
- * Actuals per account and month for the months given, from live ledger
- * rows, in each account's direction; closing entries left out for income
- * and expense. `keep` (#93) narrows the rows by cost centre and project.
+ * Issue 234 round 3: the one movement rule. Net movement per key and month
+ * for the months given, from live ledger rows (`reverted = false`), in each
+ * account's direction; closing entries left out for income and expense
+ * (closingEntryNamesForStatements). `keep` (#93) narrows the rows by cost
+ * centre and project; `keyOf` groups them (default: the account, which is
+ * actualsOf). Rows on an account the map lacks are skipped.
  */
-export async function actualsOf(
+export async function movementsOf(
   fyo: Fyo,
   accounts: Map<string, AccountInfo>,
   months: string[],
-  keep?: RowTest
+  keep?: RowTest,
+  keyOf: (row: MovementRow) => string = (row) => row.account
 ): Promise<Map<string, Map<string, Units>>> {
   const from = `${months[0]}-01`;
   const to = monthEnd(months[months.length - 1]);
@@ -165,14 +238,33 @@ export async function actualsOf(
       (parseUnits(String(r.debit ?? '0')) ?? ZERO) -
       (parseUnits(String(r.credit ?? '0')) ?? ZERO);
     const period = day.slice(0, 7);
-    const byMonth = out.get(acc.name) ?? new Map<string, Units>();
+    const key = keyOf({
+      account: acc.name,
+      costCenter: (r.costCenter as string) || null,
+      project: (r.project as string) || null,
+    });
+    const byMonth = out.get(key) ?? new Map<string, Units>();
     byMonth.set(
       period,
       (byMonth.get(period) ?? ZERO) + net * direction(acc.rootType)
     );
-    out.set(acc.name, byMonth);
+    out.set(key, byMonth);
   }
   return out;
+}
+
+/**
+ * Actuals per account and month for the months given, from live ledger
+ * rows, in each account's direction; closing entries left out for income
+ * and expense. `keep` (#93) narrows the rows by cost centre and project.
+ */
+export function actualsOf(
+  fyo: Fyo,
+  accounts: Map<string, AccountInfo>,
+  months: string[],
+  keep?: RowTest
+): Promise<Map<string, Map<string, Units>>> {
+  return movementsOf(fyo, accounts, months, keep);
 }
 
 export interface VarianceCell {

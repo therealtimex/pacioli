@@ -237,6 +237,25 @@ test('issue 234 I5: a copy posting is outside the e-invoice sweep', async (t) =>
   t.end();
 });
 
+test('issue 234 round 3: comparing and promoting a copy reach no e-invoice sender', async (t) => {
+  const fyo = companyFyo()!;
+  await invokeWhatIfForTest(fyo, 'compare_whatif', {
+    copyId: 'einv-plan', against: 'actuals',
+    fromPeriod: '2026-01', toPeriod: '2026-12',
+  });
+  const promoted = (await invokeWhatIfForTest(fyo, 'promote_whatif', {
+    copyId: 'einv-plan', idempotencyKey: 'einv-plan-promote-1',
+    agentId: 'einv-agent', reason: 'Promote a synthetic plan',
+    name: 'Synthetic plan 2026', fromDate: '2026-01-01', toDate: '2026-12-31',
+  })).result as { status: string };
+  t.equal(promoted.status, 'draft', 'a draft budget');
+  await wakeAll();
+  t.equal(fake.sends.length, 0, 'the provider was never called');
+  t.equal(await fyo.db.count('EInvoiceIssue'), 0, 'the books have no e-invoice issue');
+  await tool('discard_budget_draft', { budget: 'Synthetic plan 2026' });
+  t.end();
+});
+
 test('1. a draft is not sent; posted on approval, it is: the reply lost, unknown', async (t) => {
   const fyo = companyFyo()!;
   const d = await tool('create_draft_sales_invoice', {

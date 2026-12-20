@@ -16,9 +16,12 @@ import {
   BUDGET,
   BUDGET_LINE,
   budgetName,
+  FromWhatIf,
+  fromWhatIfJson,
   loadAccounts,
   monthsOf,
   PERIOD,
+  readFromWhatIf,
   show,
   spread,
   varianceRows,
@@ -43,7 +46,8 @@ import { companyCurrency } from '../helpers';
 import { dateFromISO, dateToISO } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { principalKey } from '../selfApproval';
-import { ReadTool, WriteTool } from '../types';
+import type { CallHandle } from '../store';
+import { ReadTool, ToolContext, WriteOutcome, WriteTool } from '../types';
 import { dimensionTest } from 'models/baseModels/CostCenter/dimensions';
 import { findChartAccount } from './chart';
 import {
@@ -70,6 +74,8 @@ export interface BudgetOut {
   toDate: string;
   description: string | null;
   lines: BudgetLineOut[];
+  /** Issue 234 round 3: only when set (promote_whatif). */
+  fromWhatIf?: FromWhatIf | string;
 }
 
 /** #93: a line's cost centre and project, null when none. */
@@ -96,7 +102,7 @@ export async function getBudget(
   name: string
 ): Promise<BudgetOut | null> {
   const [row] = (await fyo.db.getAllRaw(BUDGET, {
-    fields: ['name', 'fromDate', 'toDate', 'description'],
+    fields: ['name', 'fromDate', 'toDate', 'description', 'fromWhatIf'],
     filters: { name },
   })) as Record<string, unknown>[];
   if (!row) return null;
@@ -115,12 +121,15 @@ export async function getBudget(
       amount: show(parseUnits(String(l.amount ?? '0')) ?? ZERO, decimals),
     }))
     .sort(lineOrder);
+  const fromWhatIf = readFromWhatIf(row.fromWhatIf);
   return {
     name: row.name as string,
     fromDate: dateToISO(row.fromDate) ?? String(row.fromDate),
     toDate: dateToISO(row.toDate) ?? String(row.toDate),
     description: (row.description as string) || null,
     lines,
+    // Issue 234 round 3: only when set, so every other budget reads as before.
+    ...(fromWhatIf === null ? {} : { fromWhatIf }),
   };
 }
 
@@ -309,7 +318,32 @@ export const setBudgetTool: WriteTool = {
   description:
     "Draft a budget, or change a draft (#43; issue 233: set_budget only drafts). One fiscal year (fromDate..toDate) in months, by name. Give `name` to create a draft (a name that exists is refused, CONFLICT) or `budget` to change a draft (NOT_FOUND if there is none): its dates, description and lines are replaced. A draft becomes official only when a person approves it: request_approval { schemaName: \"Budget\", name, action: \"confirm\" }; a change after the request makes the request stale. An official, superseded or set-before budget (`status` official, superseded, setBefore: stored before budget approvals) is never changed: CONFLICT (BUDGET_NOT_DRAFT); draft a revision instead, `name` with `revises` (the budget in force it replaces, same fiscal year; approving the revision supersedes it). A draft without `revises` is a budget of its own: it may be official beside others for the year (a company plan and an events budget). discard_budget_draft deletes a draft. Names are trimmed and composed (NFC), stored as typed, and compared ignoring letter case and extra spaces: a name differing from an existing one only so is refused (CONFLICT, naming it), and `budget` finds a budget whatever the case. `lines`: an amount per leaf account and month (YYYY-MM); `annual`: a year's amount per account, spread evenly over the months (the remainder on the last); at least one line in all. #93: a line may name a `costCenter` (a leaf) and a `project` (e.g. an event), on an income or expense account only; get_project_comparison counts a project's lines whatever the budget or month. Amounts are in the company currency at its minor unit, in the account's own direction (an expense's spending, an income's earnings, a balance sheet account's net movement). A recorded configuration change (AuditRecord BudgetAdded / BudgetChanged, with the lines before and after). The result gives `status` (draft) and `revises`. The same budget again is changed false. Refused, each naming its line: a group account (budget its leaves; the report sums them), a disabled account or one in another currency, a month outside the year, an account, month, cost centre and project twice, an unknown or group cost centre, an unknown project, a centre or project on a balance sheet account, an amount finer than the minor unit; and dates that are not one fiscal year.",
   input: setInput,
-  async run(ctx, input: SetArgs, call) {
+  run(ctx, input: SetArgs, call) {
+    return writeBudget(ctx, input, call);
+  },
+};
+
+/** Issue 234 round 3: what promote_whatif adds to set_budget's write. */
+export interface WriteBudgetOptions {
+  /** The tool named on the AuditRecord (default set_budget). */
+  tool?: string;
+  /** Where a new draft came from; only when creating. */
+  fromWhatIf?: FromWhatIf;
+}
+
+/**
+ * set_budget's write, its rules exactly (issue 234 round 3: promote_whatif
+ * writes through it too). A change to a draft that carries fromWhatIf
+ * clears it, unless nothing changes (lead's L-2): the AuditRecord's before
+ * keeps it.
+ */
+export async function writeBudget(
+  ctx: ToolContext,
+  input: SetArgs,
+  call: CallHandle,
+  opts: WriteBudgetOptions = {}
+): Promise<WriteOutcome> {
+  {
     const { fyo } = ctx;
     if ((input.name === undefined) === (input.budget === undefined))
       throw fieldError(
@@ -317,6 +351,8 @@ export const setBudgetTool: WriteTool = {
         'give `name` to create a budget or `budget` to change an existing one (one of the two)'
       );
     const creating = input.name !== undefined;
+    if (opts.fromWhatIf && !creating)
+      throw new Error('fromWhatIf is set only on a new draft');
     const field = creating ? 'name' : 'budget';
     const typed = budgetName((creating ? input.name : input.budget) ?? '');
     if (!typed) throw fieldError(field, 'is empty');
@@ -591,10 +627,15 @@ export const setBudgetTool: WriteTool = {
       toDate: input.toDate,
       description: input.description ?? null,
       lines,
+      ...(opts.fromWhatIf ? { fromWhatIf: opts.fromWhatIf } : {}),
     };
+    // Issue 234 round 3 (L-2): the same content again changes nothing and
+    // keeps a promoted draft's fromWhatIf; any change clears it.
+    const content = (b: BudgetOut) =>
+      JSON.stringify({ ...b, fromWhatIf: undefined });
     if (
       before &&
-      JSON.stringify(before) === JSON.stringify(after) &&
+      content(before) === content(after) &&
       revises === (standing?.revises ?? null)
     )
       return {
@@ -614,6 +655,7 @@ export const setBudgetTool: WriteTool = {
       description: input.description ?? null,
       status: 'draft',
       revises,
+      fromWhatIf: opts.fromWhatIf ? fromWhatIfJson(opts.fromWhatIf) : null,
     };
     const rows = lines.map((l) => ({ ...l, amount: fyo.pesa(l.amount) }));
     const auditRecord = await withDbTransaction(fyo, async () => {
@@ -632,7 +674,7 @@ export const setBudgetTool: WriteTool = {
           .sync();
       }
       const record = await recordConfigAudit(fyo, {
-        tool: 'set_budget',
+        tool: opts.tool ?? 'set_budget',
         kind: before ? 'BudgetChanged' : 'BudgetAdded',
         key: call.key,
         agentId: input.agentId,
@@ -655,8 +697,8 @@ export const setBudgetTool: WriteTool = {
       },
       reference: { schemaName: BUDGET, name },
     };
-  },
-};
+  }
+}
 
 /** Issue 233 round 2: a budget that isn't a draft is never changed. */
 function notDraftError(b: BudgetStanding, field: string): AgentToolError {
@@ -952,7 +994,10 @@ export type VarianceArgs = InferShape<typeof varianceInput.shape>;
  * set before budget approvals). None: NOT_FOUND; several (a budget has no
  * scope of its own, so a year may have more than one): CONFLICT naming each.
  */
-async function budgetInForceFor(fyo: Fyo, period: string): Promise<string> {
+export async function budgetInForceFor(
+  fyo: Fyo,
+  period: string
+): Promise<string> {
   const covering = [...(await standings(fyo)).values()].filter(
     (b) =>
       inForce(b) &&
