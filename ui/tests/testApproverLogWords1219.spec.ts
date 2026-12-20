@@ -78,7 +78,8 @@ test('every logged action has words in en, vi and pl', (t) => {
     actions.includes('set_cit_return_choices') &&
       actions.includes('set_party_1099') &&
       actions.includes('workspace_bound') &&
-      actions.includes('set_shareholder_payroll_code'),
+      actions.includes('set_shareholder_payroll_code') &&
+      actions.includes('set_cooperative_revenue_choice'),
     'literal, constant, wrapper and ternary actions all read'
   );
   const missing = actions.filter(

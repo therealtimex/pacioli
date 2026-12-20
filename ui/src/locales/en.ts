@@ -8917,6 +8917,7 @@ export default language({
     'settings.log.action.answer_control_finding': 'Control finding answered',
     'settings.log.action.sign_off_control_findings': 'Control findings signed off',
     'settings.log.action.set_tax_filing_frequency': 'Tax filing frequency set',
+    'settings.log.action.set_cooperative_revenue_choice': 'Cooperative revenue tax choices saved',
     'settings.log.action.cashier_create': 'Cashier added: {name}',
     'settings.log.action.cashier_revoke': 'Cashier revoked: {name}',
     'settings.log.action.agent_refusals_dismissed':

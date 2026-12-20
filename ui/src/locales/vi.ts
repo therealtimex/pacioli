@@ -8702,6 +8702,7 @@ export default language({
     'settings.log.action.answer_control_finding': 'Đã trả lời phát hiện kiểm soát',
     'settings.log.action.sign_off_control_findings': 'Đã ký xác nhận các phát hiện kiểm soát',
     'settings.log.action.set_tax_filing_frequency': 'Đã đặt tần suất kê khai thuế',
+    'settings.log.action.set_cooperative_revenue_choice': 'Đã lưu lựa chọn thuế TNDN trên doanh thu của hợp tác xã',
     'settings.log.action.cashier_create': 'Thêm thu ngân: {name}',
     'settings.log.action.cashier_revoke': 'Thu hồi thu ngân: {name}',
     'settings.log.action.agent_refusals_dismissed':
