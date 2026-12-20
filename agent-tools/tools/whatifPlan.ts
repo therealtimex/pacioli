@@ -274,7 +274,9 @@ export async function compareWhatIf(books: Fyo, input: CompareArgs) {
       ...(from && typeof from !== 'string' && from.copyId === input.copyId
         ? {
             evidence:
-              sha256Of(copy.file) === from.copySha256 ? 'unchanged' : 'changed',
+              (await sha256Of(copy.file)) === from.copySha256
+                ? 'unchanged'
+                : 'changed',
           }
         : {}),
     };
@@ -421,28 +423,36 @@ export const promoteWhatIfTool: WriteTool = {
   name: 'promote_whatif',
   kind: 'write',
   description:
-    "Issue 234: make a new draft budget in the books from a what-if copy, for one fiscal year (fromDate..toDate): one line per account and month (byDimension: per cost centre and project too) from the copy's net movements, in the account's own direction, closing entries left out for income and expense, as get_budget_variance counts. accounts: profitAndLoss (default) or all. Written through set_budget's own rules and record (AuditRecord BudgetAdded, tool promote_whatif). The draft carries fromWhatIf { copyId, sourceSha256, copySha256, runAt }: copySha256 is the copy file's sha256, read from a snapshot so the file never changes. Figures a budget line can't take in the books (a group, disabled or other-currency account, an account, cost centre or project the books don't have) are set aside in left, with the reason and figures; months that net to exactly 0 are listed in zeroMonths; totals add up copy = promoted + left (+ rounding). Nothing posts. The copy is kept unchanged as the draft's evidence until the draft is approved or discarded (WHATIF_HELD). Only a person makes it official: request_approval { schemaName: \"Budget\", action: \"confirm\" }; a Delegate's approve is refused.",
+    "Issue 234: make a new draft budget in the books from a what-if copy, for one fiscal year (fromDate..toDate): one line per account and month (byDimension: per cost centre and project too) from the copy's net movements, in the account's own direction, closing entries left out for income and expense, as get_budget_variance counts. accounts: profitAndLoss (default) or all. Written through set_budget's own rules and record (AuditRecord BudgetAdded, tool promote_whatif). The draft carries fromWhatIf { copyId, sourceSha256, copySha256, runAt }: copySha256 is the copy file's sha256, read from a snapshot so the file never changes. Figures a budget line can't take in the books (a group, disabled or other-currency account, an account, cost centre or project the books don't have) are set aside in left, with the reason and figures; months that net to exactly 0 are listed in zeroMonths; totals add up copy + rounding = promoted + left (rounding: what rounding each month to the minor unit added). Nothing posts. The copy is kept unchanged as the draft's evidence until the draft is approved or discarded (WHATIF_HELD). Only a person makes it official: request_approval { schemaName: \"Budget\", action: \"confirm\" }; a Delegate's approve is refused.",
   input: promoteInput,
   async run(ctx, input: PromoteArgs, call) {
     const books = ctx.fyo;
-    // A call resumed after its budget was written: set_budget's answer.
+    // A call resumed after its budget was committed (a crash before the
+    // call row completed): set_budget's answer for that draft, read from
+    // the books. The copy is not read again (it may have changed or gone),
+    // so left, totals and the rest aren't recomputed: resumed says so.
     if (
       call.reference?.schemaName === BUDGET &&
       (await books.db.exists(
         ModelNameEnum.AuditRecord,
         configAuditName(call.key, call.reference.name)
       ))
-    )
-      return writeBudget(
+    ) {
+      const done = await writeBudget(
         ctx,
-        {
-          ...input,
-          name: call.reference.name,
-          lines: [],
-        },
+        { ...input, name: call.reference.name, lines: [] },
         call,
         { tool: 'promote_whatif' }
       );
+      return {
+        ...done,
+        result: {
+          ...(done.result as Record<string, unknown>),
+          resumed: true,
+          next: PROMOTE_NEXT,
+        },
+      };
+    }
     const months = monthsOf(input.fromDate, input.toDate);
     const target = await promoteBooks(books);
     const byDimension = input.byDimension ?? false;
