@@ -39,7 +39,11 @@ import {
 import { handleAgentToolsRequest } from '../../agent-tools/http';
 import { invokeAgentTool, invokeWhatIfForTest } from '../../agent-tools/invoke';
 import { AGENT_TOOLS } from '../../agent-tools/registry';
-import { WHATIF_PLAN_TOOLS } from '../../agent-tools/tools/whatifPlan';
+import { AgentCallStore } from '../../agent-tools/store';
+import {
+  promoteWhatIfTool,
+  WHATIF_PLAN_TOOLS,
+} from '../../agent-tools/tools/whatifPlan';
 import { COPY_FILE } from '../../agent-tools/whatif/builder';
 import { copyHolds } from '../../agent-tools/whatif/holds';
 import {
@@ -619,6 +623,52 @@ test('the promoted draft compared with its copy: zero on every promoted line; ev
     },
     'the set-aside account shows as the difference'
   );
+  t.end();
+});
+
+test('a promote resumed after its budget was committed: that draft, the copy not read, nothing written', async (t) => {
+  const audit = (await books.db.getAllRaw('AuditRecord', {
+    fields: ['name'],
+    filters: { name: ['like', 'agent-tool:%#Plan 2026 what-if'] },
+  })) as { name: string }[];
+  t.equal(audit.length, 1, "the first promote's BudgetAdded record");
+  const key = audit[0].name.slice(
+    'agent-tool:'.length,
+    -'#Plan 2026 what-if'.length
+  );
+  const before = tables(dbPath);
+  let opened = 0;
+  setWhatIfOpener(async (file) => {
+    opened++;
+    return openWhatIfFyo(file);
+  });
+  const resumed = (await promoteWhatIfTool.run(
+    { fyo: books, store: new AgentCallStore(books) } as Any,
+    {
+      ...who(),
+      copyId: 'plan',
+      name: 'Plan 2026 what-if',
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+    } as Any,
+    {
+      key,
+      reference: { schemaName: 'Budget', name: 'Plan 2026 what-if' },
+      attach: async () => undefined,
+    } as Any
+  )) as Any;
+  setWhatIfOpener(openWhatIfFyo);
+  t.equal(opened, 0, 'the copy is not opened');
+  t.deepEqual(readLeft(), [], 'no snapshot made');
+  t.equal(resumed.result.resumed, true, 'resumed: true');
+  t.deepEqual(
+    resumed.result.budget,
+    draftA.budget,
+    'the same draft, fromWhatIf and lines as first written'
+  );
+  t.equal(resumed.result.auditRecord, audit[0].name, 'its record');
+  t.ok(/Delegate can't approve/.test(resumed.result.next), 'next: a person');
+  t.deepEqual(tableDiff(before, tables(dbPath)), {}, 'nothing written');
   t.end();
 });
 
