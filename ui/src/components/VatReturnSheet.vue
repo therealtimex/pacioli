@@ -417,7 +417,7 @@ onBeforeUnmount(() => {
                   v-for="party in withheldParties(d)"
                   :key="party"
                   href="#fct-contractors"
-                  class="link vat-return-no-print ms-1"
+                  class="link vat-return-no-print ml-1"
                   data-test="vat-return-choose-contractor"
                   @click.prevent="emit('choose-contractor', party)"
                   >{{ t('fct.chooseAbove', { party }) }}</a

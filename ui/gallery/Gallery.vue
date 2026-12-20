@@ -70,7 +70,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', fromAddress));
        the frame shrinking further. -->
   <div class="g-page bg-bg text-text">
     <header
-      class="shrink-0 bg-chrome border-b border-border px-4 py-3 space-y-3"
+      class="flex-shrink-0 bg-chrome border-b border-border px-4 py-3 space-y-3"
       data-test="review-bar"
     >
       <h1 class="text-lg font-bold">Pacioli design gallery</h1>

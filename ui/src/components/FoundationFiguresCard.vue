@@ -242,7 +242,7 @@ async function record(k: FigureKind) {
     data-test="foundation-figures"
   >
     <h2 class="text-lg font-semibold">{{ t('foundation.figures.title') }}</h2>
-    <p class="text-sm text-[var(--color-text-muted)]">
+    <p class="text-sm text-text-muted">
       {{ t('foundation.figures.lead', { year }) }}
     </p>
     <p v-if="!owner" class="text-sm" data-test="foundation-figures-owner">
@@ -272,7 +272,7 @@ async function record(k: FigureKind) {
         :data-test="`foundation-figure-${k}`"
       >
         <p class="font-medium">{{ labelOf(k) }}</p>
-        <p v-if="hintOf(k)" class="text-sm text-[var(--color-text-muted)]">
+        <p v-if="hintOf(k)" class="text-sm text-text-muted">
           {{ hintOf(k) }}
         </p>
         <p
@@ -289,7 +289,7 @@ async function record(k: FigureKind) {
         </p>
         <ul
           v-if="statedOf(k)?.excess.length"
-          class="text-sm tabular-nums text-[var(--color-text-muted)]"
+          class="text-sm tabular-nums text-text-muted"
         >
           <li v-for="e in statedOf(k)!.excess" :key="e.year">
             {{ t('foundation.figures.excessYear', { year: e.year }) }}:

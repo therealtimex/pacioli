@@ -28,6 +28,36 @@ const ui = path.resolve(__dirname, '..');
 const src = path.join(ui, 'src');
 const THEME = path.join(src, 'theme.css');
 const gallery = path.join(ui, 'gallery');
+
+test('sweep 12-19: templates use built Tailwind 2 classes or named grid CSS', (t) => {
+  const dead =
+    /(?:^|\s)(?:sm:)?(?:shrink-0|ps-\d+|ms-\d+|grid-cols-\[[^\s]+|text-\[var\(--color-text-muted\)\])/;
+  const misses: string[] = [];
+  for (const file of [...files(src), ...files(gallery)].filter((f) =>
+    f.endsWith('.vue')
+  )) {
+    const source = fs.readFileSync(file, 'utf8');
+    for (const match of source.matchAll(/\bclass="([^"]*)"/g)) {
+      if (dead.test(match[1]))
+        misses.push(`${path.relative(ui, file)}: ${match[1].trim()}`);
+    }
+  }
+  t.deepEqual(misses, [], 'no known unbuilt Tailwind 2 class in a template');
+  t.match(
+    fs.readFileSync(
+      path.join(src, 'components/FoundationValuesForm.vue'),
+      'utf8'
+    ),
+    /\.foundation-values-grid\s*\{\s*grid-template-columns:/,
+    'the foundation grid has its own columns'
+  );
+  t.match(
+    fs.readFileSync(path.join(src, 'components/Form1065Sheet.vue'), 'utf8'),
+    /\.f1065-item-l\s*\{\s*grid-template-columns:/,
+    'the Form 1065 grid has its own columns'
+  );
+  t.end();
+});
 /** The gallery's own sources (its build output aside). */
 const galleryFiles = () =>
   files(gallery).filter((f) => !f.startsWith(path.join(gallery, 'dist')));

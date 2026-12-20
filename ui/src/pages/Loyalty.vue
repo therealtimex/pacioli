@@ -122,7 +122,7 @@ const block = computed(() => {
           </div>
           <dl class="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
             <div class="flex gap-2">
-              <dt class="text-text-muted shrink-0">
+              <dt class="text-text-muted flex-shrink-0">
                 {{ t('loyalty.dates') }}:
               </dt>
               <dd class="tnum">
@@ -135,7 +135,7 @@ const block = computed(() => {
               </dd>
             </div>
             <div class="flex gap-2">
-              <dt class="text-text-muted shrink-0">
+              <dt class="text-text-muted flex-shrink-0">
                 {{ t('loyalty.pointValue') }}:
               </dt>
               <dd class="tnum" data-test="loyalty-point-value">
@@ -143,7 +143,7 @@ const block = computed(() => {
               </dd>
             </div>
             <div class="flex gap-2">
-              <dt class="text-text-muted shrink-0">
+              <dt class="text-text-muted flex-shrink-0">
                 {{ t('loyalty.expiry') }}:
               </dt>
               <dd data-test="loyalty-expiry">
@@ -155,7 +155,7 @@ const block = computed(() => {
               </dd>
             </div>
             <div class="flex gap-2">
-              <dt class="text-text-muted shrink-0">
+              <dt class="text-text-muted flex-shrink-0">
                 {{ t('loyalty.customers') }}:
               </dt>
               <dd class="tnum" data-test="loyalty-customers">
@@ -163,7 +163,7 @@ const block = computed(() => {
               </dd>
             </div>
             <div class="flex gap-2">
-              <dt class="text-text-muted shrink-0">{{ t('loyalty.uses') }}:</dt>
+              <dt class="text-text-muted flex-shrink-0">{{ t('loyalty.uses') }}:</dt>
               <dd class="tnum">
                 {{
                   p.maximumUse
@@ -173,7 +173,7 @@ const block = computed(() => {
               </dd>
             </div>
             <div class="flex gap-2 min-w-0">
-              <dt class="text-text-muted shrink-0">
+              <dt class="text-text-muted flex-shrink-0">
                 {{ t('loyalty.expenseAccount') }}:
               </dt>
               <dd class="break-words min-w-0">{{ p.expenseAccount }}</dd>

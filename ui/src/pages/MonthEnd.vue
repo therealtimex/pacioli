@@ -991,7 +991,7 @@ const owner = computed(hasOwnerMenu);
         >
           <p>{{ t('close.confirm.stillOpen', { count: openCount }) }}</p>
           <p class="mt-2">{{ t('close.confirm.openList') }}</p>
-          <ul class="list-disc ps-5">
+          <ul class="list-disc pl-5">
             <li
               v-for="i in openItems"
               :key="i.key"

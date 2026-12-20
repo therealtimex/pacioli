@@ -262,7 +262,7 @@ async function save() {
         />
         <span>{{ t('fct.contractors.on') }}</span>
       </label>
-      <div class="space-y-3 ps-6">
+      <div class="space-y-3 pl-6">
         <p class="text-sm">{{ t('fct.contractors.help') }}</p>
         <p class="text-sm text-text-muted" data-test="fct-contractors-from">
           {{ fromWords }}

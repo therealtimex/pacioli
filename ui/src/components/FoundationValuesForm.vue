@@ -130,11 +130,7 @@ async function save() {
     <div
       v-for="(r, i) in rows"
       :key="r.account"
-      class="
-        grid grid-cols-[minmax(0,1fr)]
-        gap-2
-        sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:items-start
-      "
+      class="foundation-values-grid grid gap-2 sm:items-start"
     >
       <!-- task set3 P3b (G3 S10e item 1): an unbroken word wraps in its
            column, not past it, at 390. -->
@@ -198,3 +194,14 @@ async function save() {
     </div>
   </Card>
 </template>
+
+<style scoped>
+.foundation-values-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 640px) {
+  .foundation-values-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+}
+</style>

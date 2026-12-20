@@ -95,7 +95,7 @@ defineExpose({ focusMenu });
               ></template
             >
           </button>
-          <span class="font-bold text-lg shrink-0">{{ t('app.title') }}</span>
+          <span class="font-bold text-lg flex-shrink-0">{{ t('app.title') }}</span>
           <span
             v-if="session.token && session.company"
             class="bar-company text-text-muted truncate min-w-0"

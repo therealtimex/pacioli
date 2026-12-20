@@ -121,7 +121,7 @@ const entriesId = (i: number) => `foundation-grant-entries-${i}`;
         </p>
         <p
           v-if="dist.reason"
-          class="text-sm text-[var(--color-text-muted)]"
+          class="text-sm text-text-muted"
           data-test="foundation-dist-reason"
         >
           {{ dist.reason }}
@@ -129,7 +129,7 @@ const entriesId = (i: number) => `foundation-grant-entries-${i}`;
         <p
           v-for="(n, i) in dist.notes"
           :key="i"
-          class="text-sm text-[var(--color-text-muted)]"
+          class="text-sm text-text-muted"
           data-test="foundation-dist-note"
         >
           {{ n }}
@@ -154,7 +154,7 @@ const entriesId = (i: number) => `foundation-grant-entries-${i}`;
       data-test="foundation-values"
     >
       <h2 class="text-lg font-semibold">{{ t('foundation.values.title') }}</h2>
-      <p class="text-sm text-[var(--color-text-muted)]">
+      <p class="text-sm text-text-muted">
         {{ t('foundation.values.lead') }}
       </p>
       <Alert v-if="valuesError" tone="error">{{ valuesError }}</Alert>
@@ -189,7 +189,7 @@ const entriesId = (i: number) => `foundation-grant-entries-${i}`;
               <p class="text-sm" data-test="foundation-month-words">
                 {{ monthWords(m, w) }}
               </p>
-              <ul class="text-sm text-[var(--color-text-muted)] space-y-0.5">
+              <ul class="text-sm text-text-muted space-y-0.5">
                 <template v-for="a in m.accounts" :key="a.account">
                   <li v-if="a.fairValue !== null">
                     <span class="tabular-nums"
@@ -205,7 +205,7 @@ const entriesId = (i: number) => `foundation-grant-entries-${i}`;
               :id="`foundation-record-${m.asOf}`"
               variant="outline"
               size="sm"
-              class="w-full sm:w-auto shrink-0"
+              class="w-full sm:w-auto flex-shrink-0"
               :data-test="`foundation-record-${m.asOf}`"
               @click="emit('record', m.asOf, m.missing.length === 0)"
               >{{
@@ -223,7 +223,7 @@ const entriesId = (i: number) => `foundation-grant-entries-${i}`;
     <!-- The grants (105-2c, B1) -->
     <Card class="p-4 sm:p-6 space-y-3" data-test="foundation-grants">
       <h2 class="text-lg font-semibold">{{ t('foundation.grants.title') }}</h2>
-      <p class="text-sm text-[var(--color-text-muted)]">
+      <p class="text-sm text-text-muted">
         {{ t('foundation.grants.lead') }}
       </p>
       <Alert v-if="grantsError" tone="error">{{ grantsError }}</Alert>

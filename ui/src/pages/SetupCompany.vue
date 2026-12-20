@@ -753,7 +753,7 @@ const zoneShown = computed(() => {
       </template>
       <dl v-if="form" class="text-sm space-y-1" data-test="setup-summary">
         <div class="flex gap-2">
-          <dt class="text-text-muted shrink-0">
+          <dt class="text-text-muted flex-shrink-0">
             {{ t('setup.companyName') }}:
           </dt>
           <dd class="break-words min-w-0">{{ form.companyName.trim() }}</dd>

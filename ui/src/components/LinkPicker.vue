@@ -199,7 +199,7 @@ watch(
     <!-- Product/UX S4 (screens round): side by side from 640 px; the
          arbitrary grid class built nothing (Tailwind 2, no JIT). -->
     <div class="flex flex-col gap-2 sm:flex-row">
-      <div class="space-y-1 shrink-0">
+      <div class="space-y-1 flex-shrink-0">
         <Label :for="`${idPrefix}-type`">{{
           t('linkedRecords.pick.type')
         }}</Label>

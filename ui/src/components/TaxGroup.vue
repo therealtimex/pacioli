@@ -572,7 +572,7 @@ defineExpose({
             id="household-tax-status-correction"
             v-model="correction"
             type="checkbox"
-            class="mt-0.5 h-4 w-4 shrink-0"
+            class="mt-0.5 h-4 w-4 flex-shrink-0"
             aria-describedby="household-tax-status-correction-help"
             data-test="household-tax-status-correction-box"
           />
@@ -588,7 +588,7 @@ defineExpose({
             )
           }}</Label>
         </div>
-        <HelpText id="household-tax-status-correction-help" class="ps-6">{{
+        <HelpText id="household-tax-status-correction-help" class="pl-6">{{
           correctable.until
             ? t('household.taxStatusTakeBackHelp', { until: correctable.until })
             : t('household.taxStatusCorrectionHelp')

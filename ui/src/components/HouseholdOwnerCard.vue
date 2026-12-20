@@ -407,7 +407,7 @@ async function showAll(g: { side: OwnerMoneySide; rows: OwnerMoneyRow[] }) {
               </p>
               <div
                 v-if="canAnswer && !r.correction && !r.answer"
-                class="flex shrink-0 flex-wrap gap-2"
+                class="flex flex-shrink-0 flex-wrap gap-2"
                 data-test="household-owner-answers"
               >
                 <Button

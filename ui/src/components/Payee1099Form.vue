@@ -336,7 +336,7 @@ onMounted(() =>
           <Button
             type="button"
             variant="outline"
-            class="p1099-show shrink-0"
+            class="p1099-show flex-shrink-0"
             :aria-label="
               t(
                 tinShown ? 'form1099.f.tinHideLabel' : 'form1099.f.tinShowLabel'

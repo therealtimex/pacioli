@@ -772,7 +772,7 @@ function onPlace(place: string, amount: string) {
         </p>
         <div class="space-y-1" data-test="item-l">
           <h4 class="font-semibold text-sm">{{ t('f1065.k1.itemL') }}</h4>
-          <dl class="grid grid-cols-[1fr_auto] gap-x-4 text-sm tabular-nums">
+          <dl class="f1065-item-l grid gap-x-4 text-sm tabular-nums">
             <template v-for="row in ITEM_L" :key="row">
               <dt :data-row="row">{{ t(itemLKey(row)) }}</dt>
               <dd class="text-right">{{ money(k.itemL[row]) }}</dd>
@@ -828,6 +828,9 @@ function onPlace(place: string, amount: string) {
 </template>
 
 <style>
+.f1065-item-l {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
 /* The form's line numbers as printed (4a, not 4A). */
 .form-1065-sheet th.form-1065-id {
   text-transform: none;
