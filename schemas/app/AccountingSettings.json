@@ -38,6 +38,13 @@
       "section": "Default"
     },
     {
+      "label": "Chart of Accounts at Setup",
+      "fieldname": "chartOfAccounts",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "section": "Default"
+    },
+    {
       "fieldname": "email",
       "label": "Email",
       "fieldtype": "Data",

@@ -694,6 +694,7 @@ const withdrawnFrom = computed<FromCompany>(() => ({
   fiscalYearStart: company.data.value?.fiscalYearStart,
   fiscalYearEnd: company.data.value?.fiscalYearEnd,
   organizationType: company.data.value?.organizationType ?? null,
+  chartOfAccounts: company.data.value?.chartOfAccounts ?? null,
 }));
 const seenBy = (code: string): SeenBy => ({
   company: session.company?.id,

@@ -153,6 +153,7 @@ export const getCompanyContext: ReadTool = {
       currencyWithdrawn: withdrawnCurrency(currency),
       fiscalYearStart: dateToISO(acc.fiscalYearStart),
       fiscalYearEnd: dateToISO(acc.fiscalYearEnd),
+      chartOfAccounts: (acc.chartOfAccounts as string | undefined) || null,
       // Spike 08 r3 (#35): nothing dated on or before it posts.
       lockDate: (await getPeriodLock(fyo)).lockDate,
       // Task hm6: the first posted day (the earliest live ledger line),

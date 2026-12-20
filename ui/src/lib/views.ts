@@ -22,6 +22,7 @@ export interface CompanyView {
   currencyWithdrawn?: WithdrawnCurrency | null;
   fiscalYearStart?: string;
   fiscalYearEnd?: string;
+  chartOfAccounts?: string | null;
   /** Nothing dated on or before it posts (#35); null when open. */
   lockDate?: string | null;
   /**

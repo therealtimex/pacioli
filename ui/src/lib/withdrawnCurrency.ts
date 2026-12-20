@@ -67,13 +67,14 @@ export interface FromCompany {
   fiscalYearStart?: string;
   fiscalYearEnd?: string;
   organizationType?: string | null;
+  chartOfAccounts?: string | null;
 }
 
 /**
  * Companies' New company form, filled in from this company: the same name
  * with the new code after it, the same country, fiscal year and type
- * (the type brings its chart; a country with none takes its default
- * chart, as setup gave this one), in the replacement. The owner checks it
+ * (the type brings its chart; otherwise the chart this company chose at
+ * setup, falling back to the country's default for older companies), in the replacement. The owner checks it
  * and presses Create: a link, never a company made from here.
  */
 export function newCompanyLink(
@@ -89,6 +90,7 @@ export function newCompanyLink(
   if (c.fiscalYearStart) query.fyStart = c.fiscalYearStart;
   if (c.fiscalYearEnd) query.fyEnd = c.fiscalYearEnd;
   if (c.organizationType) query.type = c.organizationType;
+  if (c.chartOfAccounts) query.chart = c.chartOfAccounts;
   return { name: 'companies', query };
 }
 
@@ -124,6 +126,8 @@ export function newCompanyFill(
   }
   const type = one(query.type);
   if (type) out.organizationType = type;
+  const chart = one(query.chart);
+  if (chart) out.chartOfAccounts = chart;
   return out;
 }
 

@@ -281,7 +281,7 @@ export interface CompanyProfile {
   currencyWithdrawn: WithdrawnCurrency | null;
   /** The fiscal year today is in (the company's day). */
   fiscalYear: { start: string; end: string } | null;
-  /** The chart, when the organization type decides it; else null. */
+  /** The chart chosen at setup (older companies without a saved name: null). */
   chart: string | null;
   taxCode: TaxCodeView | null;
   contact: ContactOut;
@@ -313,7 +313,9 @@ export async function companyProfile(fyo: Fyo): Promise<CompanyProfile> {
       (fyo.singles.SystemSettings?.currency as string) || ''
     ),
     fiscalYear,
-    chart: def ? chartOfType(def) : null,
+    chart: def
+      ? chartOfType(def)
+      : (fyo.singles.AccountingSettings?.chartOfAccounts as string) || null,
     taxCode: await taxCodeOf(fyo),
     contact: {
       email: contact.email,
