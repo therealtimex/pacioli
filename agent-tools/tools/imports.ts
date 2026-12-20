@@ -67,6 +67,8 @@ export interface DraftLine {
   project?: string | null;
   /** #90: the line's donor restriction, when given (core: restrictions.ts). */
   donorRestriction?: string | null;
+  /** Task fa1 (#246): the fixed asset the line names, when given. */
+  fixedAsset?: string | null;
 }
 
 /** The lines as assertNoIndivisibleAccountToMember reads them. */
@@ -174,6 +176,7 @@ export async function createDraftJournalEntry(
         ...(l.costCenter ? { costCenter: l.costCenter } : {}),
         ...(l.project ? { project: l.project } : {}),
         ...(l.donorRestriction ? { donorRestriction: l.donorRestriction } : {}),
+        ...(l.fixedAsset ? { fixedAsset: l.fixedAsset } : {}),
       };
     }),
   });

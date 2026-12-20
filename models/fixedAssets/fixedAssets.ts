@@ -73,6 +73,14 @@ import {
 } from 'utils/dates';
 import { RemarkLanguage, remarkMonth, remarkPair } from 'utils/remarks';
 import { REMARK_WORDS } from 'utils/remarkWords';
+import {
+  AccountReconciliation,
+  ReconciliationState,
+  Words,
+  accumulatedReconciliation,
+  assetLineWords,
+  assetReconciliation,
+} from './reconciliation';
 
 export class FixedAssetError extends ValidationError {
   code: string;
@@ -158,6 +166,19 @@ export function elapsedMonths(
   const startIdx = sd === 1 ? sIdx : sIdx + 1;
   const lastCounted = isMonthEnd(date) ? tIdx : tIdx - 1;
   return Math.max(0, lastCounted - startIdx + 1);
+}
+
+/**
+ * Task fa1 (#246): whether the asset can have depreciation of its own dated
+ * `t`: after its opening date when brought in part-way, else on or after its
+ * in-service date. Conservative, and the same start the journal rules use: a
+ * line naming it is accepted from that date, even inside a `Next Month`
+ * first month (verifier v1 S1).
+ */
+export function assetLiveAt(
+  a: Pick<FixedAssetRow, 'inServiceDate' | 'openingDate'>
+): (t: string) => boolean {
+  return (t) => (a.openingDate ? t > a.openingDate : t >= a.inServiceDate);
 }
 
 /** The day after a YYYY-MM-DD date. */
@@ -695,6 +716,20 @@ export interface RegisterLine {
   accounts: { asset: string; accumulated: string; expense: string };
   /** #113 C3: set only for an indivisible asset. */
   indivisible?: { fundingSource: string | null };
+  /**
+   * Task fa1 (#246): its accumulated depreciation account's state, and
+   * words when that isn't reconciled (never that an entry is this asset's).
+   */
+  state: ReconciliationState;
+  words: Words | null;
+}
+
+/** One account the register uses, next to the ledger (task fa1: why). */
+export interface RegisterLedgerRow {
+  account: string;
+  balance: Money;
+  register: Money;
+  reconciliation: AccountReconciliation;
 }
 
 export interface Register {
@@ -703,8 +738,12 @@ export interface Register {
   totals: { cost: Money; accumulated: Money; netBookValue: Money };
   /** The ledger's balances of the accounts the register uses, as at asOf. */
   ledger: {
-    assetAccounts: { account: string; balance: Money; register: Money }[];
-    accumulatedAccounts: { account: string; balance: Money; register: Money }[];
+    assetAccounts: RegisterLedgerRow[];
+    accumulatedAccounts: RegisterLedgerRow[];
+    /**
+     * Every account reconciled: equal amounts, and (task fa1, lead L-3) no
+     * entry on an accumulated account that names no asset after an opening.
+     */
     ties: boolean;
   };
 }
@@ -764,6 +803,8 @@ export async function fixedAssetRegister(
       ...(a.indivisible
         ? { indivisible: { fundingSource: a.fundingSource ?? null } }
         : {}),
+      state: 'reconciled',
+      words: null,
     });
   }
   const sum = (f: (l: RegisterLine) => Money, ls = lines) =>
@@ -775,7 +816,7 @@ export async function fixedAssetRegister(
     sign: 1 | -1
   ) => {
     const accounts = [...new Set(lines.map((l) => l.accounts[key]))].sort();
-    const out = [];
+    const out: RegisterLedgerRow[] = [];
     for (const account of accounts) {
       const balance = (await balanceWithBookStart(fyo, account, asOf)).mul(
         sign
@@ -784,7 +825,32 @@ export async function fixedAssetRegister(
         value,
         live.filter((l) => l.accounts[key] === account)
       );
-      out.push({ account, balance, register });
+      const reconciliation =
+        key === 'asset'
+          ? assetReconciliation(fyo, {
+              account,
+              asOf,
+              ledger: balance,
+              register,
+            })
+          : await accumulatedReconciliation(fyo, {
+              account,
+              asOf,
+              ledger: balance,
+              register,
+              assets: lines
+                .filter((l) => l.accounts.accumulated === account)
+                .map((l) => ({
+                  name: l.asset,
+                  inServiceDate: l.inServiceDate,
+                  openingDate: l.opening?.date ?? null,
+                  liveAt: assetLiveAt({
+                    inServiceDate: l.inServiceDate,
+                    openingDate: l.opening?.date ?? null,
+                  }),
+                })),
+            });
+      out.push({ account, balance, register, reconciliation });
     }
     return out;
   };
@@ -794,6 +860,13 @@ export async function fixedAssetRegister(
     (l) => l.accumulated,
     -1
   );
+  for (const l of lines) {
+    const r = accumulatedAccounts.find(
+      (x) => x.account === l.accounts.accumulated
+    )!.reconciliation;
+    l.state = r.state;
+    l.words = assetLineWords(l.asset, r);
+  }
   return {
     asOf,
     lines,
@@ -805,8 +878,8 @@ export async function fixedAssetRegister(
     ledger: {
       assetAccounts,
       accumulatedAccounts,
-      ties: [...assetAccounts, ...accumulatedAccounts].every((r) =>
-        r.balance.eq(r.register)
+      ties: [...assetAccounts, ...accumulatedAccounts].every(
+        (r) => r.reconciliation.state === 'reconciled'
       ),
     },
   };
@@ -1038,4 +1111,137 @@ export async function postedDisposals(
     });
   }
   return out;
+}
+
+/** A journal line naming an asset, as a draft tool gives it (task fa1). */
+export interface AssetJournalLine {
+  account: string;
+  /** Debit positive, credit negative. */
+  amount: Money;
+  fixedAsset: string;
+}
+
+/**
+ * Task fa1 (#246): the rules for a hand-booked journal entry's lines that
+ * name a fixed asset (create_draft_journal_entry `lines[].fixedAsset`).
+ * Throws a FixedAssetError whose `line` is the index in `lines` (in
+ * order: the first line wrong, then each asset's totals):
+ * - NOT_FOUND: no such asset;
+ * - FIXED_ASSET_ACCOUNT: not on its asset, accumulated or expense account;
+ * - FIXED_ASSET_DISPOSAL_LINE: a credit on its asset account (a disposal:
+ *   create_draft_asset_disposal);
+ * - ASSET_DISPOSED: it has a posted disposal;
+ * - FIXED_ASSET_BEFORE_OPENING: dated on or before its opening date (the
+ *   opening holds that history; lead's control 2: acquisitions too);
+ * - FIXED_ASSET_BEFORE_IN_SERVICE: depreciation dated before it was put
+ *   in use (an acquisition may be dated before, without an opening);
+ * - FIXED_ASSET_UNPAIRED: its expense lines (debit − credit) differ from
+ *   its accumulated lines (credit − debit) in the entry;
+ * - FIXED_ASSET_OVER_DEPRECIATED: what is booked for it (its opening,
+ *   posted and drafts) with this entry above cost − residual, or below 0.
+ * Not in JournalEntry.validate: the disposal draft has such lines.
+ */
+export async function checkJournalAssetLines(
+  fyo: Fyo,
+  date: string,
+  lines: AssetJournalLine[]
+): Promise<void> {
+  if (!lines.length) return;
+  const fail = (line: number, code: string, message: string) => {
+    const e = new FixedAssetError(code, message);
+    (e as FixedAssetError & { line: number }).line = line;
+    throw e;
+  };
+  const assets = new Map((await fixedAssets(fyo)).map((a) => [a.name, a]));
+  const states = new Map<string, AssetState>();
+  const zero = fyo.pesa(0);
+  const totals = new Map<
+    string,
+    { first: number; expense: Money; accumulated: Money }
+  >();
+  for (const [i, l] of lines.entries()) {
+    const asset = assets.get(l.fixedAsset);
+    if (!asset) {
+      fail(i, 'NOT_FOUND', `fixed asset "${l.fixedAsset}" does not exist`);
+      return;
+    }
+    const kind =
+      l.account === asset.assetAccount
+        ? 'asset'
+        : l.account === asset.accumulatedDepreciationAccount
+        ? 'accumulated'
+        : l.account === asset.depreciationExpenseAccount
+        ? 'expense'
+        : null;
+    if (!kind)
+      fail(
+        i,
+        'FIXED_ASSET_ACCOUNT',
+        `a line naming ${asset.name} is on ${l.account}; it must be on its asset, accumulated depreciation or depreciation expense account (${asset.assetAccount}, ${asset.accumulatedDepreciationAccount}, ${asset.depreciationExpenseAccount})`
+      );
+    if (kind === 'asset' && l.amount.isNegative())
+      fail(
+        i,
+        'FIXED_ASSET_DISPOSAL_LINE',
+        `a credit to ${asset.name}'s asset account takes it out of the register: that is a disposal, drafted with create_draft_asset_disposal (it adds the depreciation still due and the gain or loss). Nothing was drafted.`
+      );
+    if (!states.has(asset.name))
+      states.set(asset.name, await assetState(fyo, asset));
+    const state = states.get(asset.name)!;
+    if (state.disposal)
+      fail(
+        i,
+        'ASSET_DISPOSED',
+        `${asset.name} was disposed of on ${state.disposal.date} (${state.disposal.entry}); cancel that disposal first if it was wrong. Nothing was drafted.`
+      );
+    if (asset.openingDate && date <= asset.openingDate)
+      fail(
+        i,
+        'FIXED_ASSET_BEFORE_OPENING',
+        `${asset.name} was brought in as at ${asset.openingDate}: what was booked for it up to then is in its opening already, so a line naming it dated ${date} would count it twice. Leave the asset off this line. Nothing was drafted.`
+      );
+    if (kind !== 'asset' && date < asset.inServiceDate)
+      fail(
+        i,
+        'FIXED_ASSET_BEFORE_IN_SERVICE',
+        `${asset.name} was put in use on ${asset.inServiceDate}; it has no depreciation on ${date}. Nothing was drafted.`
+      );
+    const t = totals.get(asset.name) ?? {
+      first: i,
+      expense: zero,
+      accumulated: zero,
+    };
+    if (kind === 'expense') t.expense = t.expense.add(l.amount);
+    if (kind === 'accumulated') t.accumulated = t.accumulated.sub(l.amount);
+    totals.set(asset.name, t);
+  }
+  for (const [name, t] of totals) {
+    const asset = assets.get(name)!;
+    if (!t.expense.eq(t.accumulated))
+      fail(
+        t.first,
+        'FIXED_ASSET_UNPAIRED',
+        `the lines naming ${name} book ${t.expense.round(
+          companyDecimals(fyo)
+        )} of depreciation expense and ${t.accumulated.round(
+          companyDecimals(fyo)
+        )} of accumulated depreciation; they must be equal (debit its expense account and credit its accumulated account by the same amount, or the other way to reverse); otherwise the register's depreciation and its accumulated depreciation would drift apart. Nothing was drafted.`
+      );
+    const depreciable = asset.cost.sub(asset.residualValue);
+    const after = states.get(name)!.booked.add(t.expense);
+    if (after.gt(depreciable) || after.isNegative())
+      fail(
+        t.first,
+        'FIXED_ASSET_OVER_DEPRECIATED',
+        `${name} has ${states
+          .get(name)!
+          .booked.round(
+            companyDecimals(fyo)
+          )} of depreciation booked (its opening, posted entries and drafts); with this entry it would be ${after.round(
+          companyDecimals(fyo)
+        )}, outside 0 to its cost less residual value, ${depreciable.round(
+          companyDecimals(fyo)
+        )}. Nothing was drafted.`
+      );
+  }
 }

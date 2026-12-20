@@ -6,7 +6,9 @@
  */
 import { Fyo } from 'fyo';
 import {
+  FirstMonthRule,
   FixedAssetError,
+  assetLiveAt,
   assertOpeningInLedger,
   defaultFirstMonthRule,
   draftDisposal,
@@ -16,6 +18,12 @@ import {
   isMonthEnd,
 } from 'models/fixedAssets/fixedAssets';
 import { ModelNameEnum } from 'models/types';
+import {
+  AccountReconciliation,
+  UnnamedEntry,
+  unlinkedDepreciationWords,
+  unnamedAfterStart,
+} from 'models/fixedAssets/reconciliation';
 import { COOPERATIVE } from 'models/cooperative/cooperative';
 import { FUNDING_SOURCES, INDIVISIBLE } from 'models/cooperative/indivisible';
 import { organizationTypeOn } from 'models/organizationType';
@@ -317,6 +325,72 @@ export const createFixedAssetTool: WriteTool = {
 
 /* ------------------------------------------------------------------ */
 
+const entryOut = (e: UnnamedEntry) => ({
+  schemaName: e.schemaName,
+  name: e.name,
+  date: e.date,
+  amount: moneyToString(e.amount),
+});
+
+/** Task fa1 (#246): an account's state, as the tools give it. */
+export function reconciliationOut(r: AccountReconciliation) {
+  return {
+    state: r.state,
+    difference: moneyToString(r.difference),
+    unlinked: r.unlinked.map(entryOut),
+    unlinkedTotal: moneyToString(r.unlinkedTotal),
+    mixed: r.mixed
+      ? {
+          from: r.mixed.from,
+          to: r.mixed.to,
+          entries: r.mixed.entries.map(entryOut),
+          total: moneyToString(r.mixed.total),
+        }
+      : null,
+    words: r.words,
+  };
+}
+
+/**
+ * Task fa1 (#246): UNLINKED_DEPRECIATION, when the asset's accumulated
+ * account has posted entries after its start, to `date`, that name no
+ * asset: a depreciation booked for it now may book them a second time.
+ * A warning, never a refusal (lead's L-2); null when there are none.
+ */
+export async function unlinkedDepreciationWarning(
+  fyo: Fyo,
+  asset: {
+    name: string;
+    inServiceDate: string;
+    openingDate: string | null;
+    firstMonthRule: FirstMonthRule;
+    accumulatedDepreciationAccount: string;
+  },
+  date: string
+) {
+  const entries = await unnamedAfterStart(
+    fyo,
+    { ...asset, liveAt: assetLiveAt(asset) },
+    date
+  );
+  if (!entries.length) return null;
+  return {
+    code: 'UNLINKED_DEPRECIATION' as const,
+    asset: asset.name,
+    account: asset.accumulatedDepreciationAccount,
+    entries: entries.map(entryOut),
+    amount: moneyToString(
+      entries.reduce((s, e) => s.add(e.amount), fyo.pesa(0))
+    ),
+    words: unlinkedDepreciationWords(
+      fyo,
+      asset,
+      asset.accumulatedDepreciationAccount,
+      entries
+    ),
+  };
+}
+
 function registerLine(
   l: Awaited<ReturnType<typeof fixedAssetRegister>>['lines'][number]
 ) {
@@ -344,6 +418,9 @@ function registerLine(
     ...(l.indivisible
       ? { indivisible: true, fundingSource: l.indivisible.fundingSource }
       : {}),
+    // Task fa1 (#246): its accumulated depreciation account's state.
+    state: l.state,
+    words: l.words,
   };
 }
 
@@ -357,10 +434,13 @@ export async function registerView(fyo: Fyo, asOf: string) {
     account: string;
     balance: import('pesa').Money;
     register: import('pesa').Money;
+    reconciliation: AccountReconciliation;
   }) => ({
     account: x.account,
     ledger: moneyToString(x.balance),
     register: moneyToString(x.register),
+    // Task fa1 (#246): why it ties or not.
+    ...reconciliationOut(x.reconciliation),
   });
   return {
     asOf,
@@ -475,6 +555,21 @@ export const createDraftDepreciationTool: WriteTool = {
       scheduledToDate: moneyToString(l.toDate),
       bookedBefore: moneyToString(l.booked),
     }));
+    // Task fa1 (#246, lead's L-2): the amounts stay; a warning per asset
+    // whose accumulated account holds entries naming no asset.
+    const registered = new Map(
+      (await fixedAssets(fyo)).map((a) => [a.name, a])
+    );
+    const fixedAssetWarnings = [];
+    for (const l of out.lines) {
+      const w = await unlinkedDepreciationWarning(
+        fyo,
+        registered.get(l.asset)!,
+        out.date
+      );
+      if (w) fixedAssetWarnings.push(w);
+    }
+    const warned = fixedAssetWarnings.length ? { fixedAssetWarnings } : {};
     if (!out.journalEntry) {
       return {
         result: {
@@ -500,6 +595,7 @@ export const createDraftDepreciationTool: WriteTool = {
         date: out.date,
         journalEntry: await serializeJournalEntry(fyo, doc),
         lines,
+        ...warned,
         drafts: [{ schemaName: JOURNAL_ENTRY, name: out.journalEntry }],
       },
       reference: { schemaName: JOURNAL_ENTRY, name: out.journalEntry },

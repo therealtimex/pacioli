@@ -50,6 +50,12 @@ import {
 } from 'models/baseModels/JournalEntry/journalLinks';
 import { configAuditName, recordConfigAudit } from '../auditLog';
 import { withDbTransaction } from 'models/dbTransaction';
+import {
+  FixedAssetError,
+  checkJournalAssetLines,
+  fixedAssets,
+} from 'models/fixedAssets/fixedAssets';
+import { unlinkedDepreciationWarning } from './fixedAssets';
 
 const ENTRY_TYPES = [
   'Journal Entry',
@@ -180,6 +186,14 @@ export const journalDraftInput = s.object({
             "#90, a US nonprofit pack company only: the donor restriction this line belongs to (list_donor_restrictions). On an Income line it makes the line *with donor restrictions* (a restricted gift: Dr Bank, Cr 4110 naming it; a refund the other way); a line on net assets with donor restrictions (32xx) must name one. Refused anywhere else (expenses, assets, liabilities, 3100), adding to a retired one (a retired one's releases and refunds still post, core2 r169d), and when the entry would take the restriction below zero at its date or later (BUSINESS_RULE_VIOLATION, details.reason RESTRICTION_EXCEEDED). To release one, use create_draft_restriction_release.",
         })
       ),
+      // Task fa1 (#246): the fixed asset the line depreciates or buys.
+      fixedAsset: s.optional(
+        s.string({
+          max: 140,
+          description:
+            "Task fa1 (#246): the fixed asset this line is for (its code, get_fixed_asset_register), so the register counts it: on the asset's depreciation expense and accumulated depreciation accounts, a hand-booked depreciation (Dr expense / Cr accumulated, the same amount, both lines naming it; the other way to reverse), or on its asset account a debit for its purchase. Signed with the entry. Refused (details.assetCode): NOT_FOUND; FIXED_ASSET_ACCOUNT (another account); FIXED_ASSET_DISPOSAL_LINE (a credit to its asset account: use create_draft_asset_disposal); ASSET_DISPOSED; FIXED_ASSET_BEFORE_OPENING (dated on or before its opening date: that history is in its opening); FIXED_ASSET_BEFORE_IN_SERVICE (depreciation before it was put in use); FIXED_ASSET_UNPAIRED (its expense and accumulated lines differ); FIXED_ASSET_OVER_DEPRECIATED (its booked depreciation with this entry above cost − residual value, or below 0).",
+        })
+      ),
       against: s.optional(
         s.object({
           schemaName: s.enum(
@@ -228,6 +242,77 @@ export async function resolveParty(
 }
 
 const num = (v?: string) => (v ? parseUnits(v) ?? ZERO : ZERO);
+
+/**
+ * Task fa1 (#246): the lines naming a fixed asset, by the core's rules
+ * (checkJournalAssetLines); a refusal names the line (`lines[i].fixedAsset`)
+ * and `details.assetCode`.
+ */
+async function checkAssetLines(
+  fyo: Fyo,
+  date: string,
+  lines: DraftLine[]
+): Promise<void> {
+  const named = lines.map((l, i) => ({ l, i })).filter(({ l }) => l.fixedAsset);
+  try {
+    await checkJournalAssetLines(
+      fyo,
+      date,
+      named.map(({ l }) => ({
+        account: l.account,
+        amount: fyo.pesa(formatUnits(l.amount)),
+        fixedAsset: l.fixedAsset!,
+      }))
+    );
+  } catch (e) {
+    if (!(e instanceof FixedAssetError)) throw e;
+    const index = named[(e as FixedAssetError & { line: number }).line].i;
+    const field = `lines[${index}].fixedAsset`;
+    throw new AgentToolError(
+      e.code === 'NOT_FOUND'
+        ? 'NOT_FOUND'
+        : e.code === 'FIXED_ASSET_ACCOUNT'
+        ? 'VALIDATION_ERROR'
+        : 'BUSINESS_RULE_VIOLATION',
+      `${field}: ${e.message}`,
+      { field, assetCode: e.code }
+    );
+  }
+}
+
+/**
+ * Task fa1 (lead's control 3): for each asset whose depreciation the entry
+ * books, the posted entries on its accumulated account after its start that
+ * name no asset: the same UNLINKED_DEPRECIATION warning as
+ * create_draft_depreciation's. Never a refusal. Only when the entry books
+ * depreciation for it (its expense lines net a debit): a reversal un-books,
+ * so it can't book those entries a second time (verifier v1 S2).
+ */
+async function linkedDepreciationWarnings(
+  fyo: Fyo,
+  date: string,
+  lines: DraftLine[]
+) {
+  const names = [
+    ...new Set(lines.filter((l) => l.fixedAsset).map((l) => l.fixedAsset!)),
+  ];
+  if (!names.length) return [];
+  const assets = (await fixedAssets(fyo)).filter((a) => names.includes(a.name));
+  const out = [];
+  for (const a of assets) {
+    const expense = lines
+      .filter(
+        (l) =>
+          l.fixedAsset === a.name && l.account === a.depreciationExpenseAccount
+      )
+      .reduce((s, l) => s + l.amount, ZERO);
+    if (expense > ZERO) {
+      const w = await unlinkedDepreciationWarning(fyo, a, date);
+      if (w) out.push(w);
+    }
+  }
+  return out;
+}
 
 /**
  * The company-currency amount of one line (debit positive) and its foreign
@@ -503,6 +588,9 @@ export const createDraftJournalEntryTool: WriteTool = {
         ...(line.donorRestriction?.trim()
           ? { donorRestriction: line.donorRestriction.trim() }
           : {}),
+        ...(line.fixedAsset?.trim()
+          ? { fixedAsset: line.fixedAsset.trim() }
+          : {}),
         ...(line.against
           ? {
               against: {
@@ -522,6 +610,8 @@ export const createDraftJournalEntryTool: WriteTool = {
       });
     }
     if (issues.length) throw validationError(issues);
+    // Task fa1 (#246): lines naming a fixed asset.
+    await checkAssetLines(fyo, args.date, lines);
     await assertBesideOpening(
       fyo,
       args.entryType,
@@ -573,10 +663,18 @@ export const createDraftJournalEntryTool: WriteTool = {
     const doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
     // Issue 138 (task vn9): a household owner's own money booked as a cost.
     const warnings = await ownerMoneyDraftWarnings(fyo, doc);
+    // Task fa1 (lead's control 3): a linked depreciation on an account
+    // holding entries that name no asset.
+    const fixedAssetWarnings = await linkedDepreciationWarnings(
+      fyo,
+      args.date,
+      lines
+    );
     return {
       result: {
         ...(await serializeJournalEntry(fyo, doc)),
         ...(warnings.length ? { warnings } : {}),
+        ...(fixedAssetWarnings.length ? { fixedAssetWarnings } : {}),
         // Issue 237 round 2: read as if posted (a manual entry with nothing
         // attached yet); a warning, never a refusal; absent with none.
         ...(await withControlFindings(
