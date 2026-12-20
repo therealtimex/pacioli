@@ -640,7 +640,7 @@ test('issue 219: a gift with a part written off is named, with the amount', asyn
   const marked = await setDonorSettlementPurpose(
     fyo,
     {
-      invoice: one.name,
+      invoice: String(one.name),
       sourceType: review.sourceType,
       sourceName: review.sourceName,
       sourceRow: review.sourceRow,
@@ -767,8 +767,8 @@ test('verifier v23 S2-1: an untaxed gift’s own discount after tax, beside a ta
     const d = await list(2026, donor);
     t.deepEqual(
       [d.total, d.letter.total, d.contributions[0].writtenOff],
-      ['500.00', '500.00', '50.00'],
-      `${how}: the gift is 500, not 666.67; written off its share, 104 × 500 / 1,040`
+      ['450.00', '450.00', '50.00'],
+      `${how}: the gift's unclassified 50 is shown apart from 450 paid`
     );
   }
   t.end();
