@@ -26,6 +26,7 @@ import {
 } from '../lib/vndStatements';
 import type {
   FieldRead,
+  Span,
   StatementField,
   StatementRatesView,
   UsedStatementRate,
@@ -48,6 +49,8 @@ const emit = defineEmits<{
   (e: 'type', key: string, text: string): void;
   (e: 'saved', actionId: string | null): void;
   (e: 'cancel'): void;
+  /** Sweep 12-19 item 30: open this year's choice on the page. */
+  (e: 'openYear', fromDate: string): void;
 }>();
 
 const owner = computed(() => isOwnerSignIn());
@@ -76,6 +79,12 @@ const asked = computed(() =>
 const firstStop = computed(
   () => asked.value.find((f) => f.chainStops)?.key ?? null
 );
+/**
+ * Sweep 12-19 item 30 (Product/UX 20 S4): the year the chain stops at, when
+ * the page's year choice offers it, so the line can open it.
+ */
+const openable = (span: Span | undefined) =>
+  !!span && props.view.years.some((y) => y.fromDate === span.fromDate);
 const savedList = computed(() =>
   props.changing
     ? []
@@ -478,6 +487,24 @@ defineExpose({ focusFirst: () => asked.value[0] && focus(id(asked.value[0])) });
                 : extraOf(f)
             "
           />
+          <template
+            v-if="f.chainStops && f.key === firstStop && openable(f.chainStops)"
+            >{{ ' '
+            }}<button
+              type="button"
+              class="link"
+              data-test="vnd-chain-open"
+              @click="emit('openYear', f.chainStops.fromDate)"
+            >
+              <WholeText
+                :text="
+                  t('forms.vnd.openYear', {
+                    start: day(f.chainStops.fromDate),
+                    end: day(f.chainStops.toDate),
+                  })
+                "
+              /></button
+          ></template>
         </p>
         <p
           v-if="f.input === 'spotRates' && f.usd"

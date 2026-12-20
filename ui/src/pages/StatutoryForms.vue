@@ -440,7 +440,17 @@ function setCurrency(vnd: boolean) {
 }
 function setYear(fromDate: string) {
   vndChanging.value = false;
-  void router.replace({ query: { ...route.query, year: fromDate } });
+  return router.replace({ query: { ...route.query, year: fromDate } });
+}
+/**
+ * Sweep 12-19 item 30 (Product/UX 20 S4): the rates' chain-stops line opens
+ * the year it names, by the page's own year choice (same form, still in
+ * VND), and the year control takes focus.
+ */
+async function openVndYear(fromDate: string) {
+  await setYear(fromDate);
+  await nextTick();
+  document.getElementById('form-vnd-year')?.focus();
 }
 // The year shown isn't the one read (none asked, or not ended): ask for it.
 watch(
@@ -1513,6 +1523,7 @@ watch(
           @type="vndType"
           @saved="vndSaved"
           @cancel="vndCancel"
+          @open-year="openVndYear"
         />
         <StateBlock
           v-if="formAsked"

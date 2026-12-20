@@ -846,13 +846,49 @@ test('issue 111 C3 (LEAD-OK-C3): a saved figure that differs from last year’s 
     p = await open(B01_VND);
     t.equal(
       p.text('vnd-chain-equityAtStart|41111'),
-      'Not worked out from last year’s statement: the rates for 2024-01-01 – 2024-12-31 aren’t complete.'
+      // Sweep 12-19 item 30: with the link to that year after it.
+      'Not worked out from last year’s statement: the rates for 2024-01-01 – 2024-12-31 aren’t complete. Open 2024-01-01 – 2024-12-31'
     );
     t.ok(p.one('vnd-input-equityAtStart|4212'), 'two equity fields');
     t.notOk(
       p.one('vnd-chain-equityAtStart|4212'),
       'Product/UX 20 S4: said once, at the first'
     );
+    // Sweep 12-19 item 30 (Product/UX 20 S4): the line opens the year it
+    // names, by the page's own year choice: same form, still in VND, and
+    // the year control focused.
+    t.equal(p.byTest('vnd-chain-open').length, 1, 'one link, on the one line');
+    t.equal(
+      p.text('vnd-chain-open'),
+      'Open 2024-01-01 – 2024-12-31',
+      'it names the year'
+    );
+    t.equal(
+      p.one('form-vnd-year')?.props.value,
+      '2025-01-01',
+      'the year shown before: 2025'
+    );
+    await fire(p, 'vnd-chain-open', 'onClick');
+    const q = p.router.currentRoute.value.query;
+    t.deepEqual(
+      [q.year, q.form, q.currency],
+      ['2024-01-01', 'VN-B01-DN', 'VND'],
+      'the route asks for 2024, the same form, in VND'
+    );
+    t.equal(
+      p.one('form-vnd-year')?.props.value,
+      '2024-01-01',
+      'the year choice shows 2024'
+    );
+    t.equal(focused.at(-1), 'form-vnd-year', 'and the year control has focus');
+    p.unmount();
+    stops = { fromDate: '2023-01-01', toDate: '2023-12-31' };
+    p = await open(B01_VND);
+    t.ok(
+      p.one('vnd-chain-equityAtStart|41111'),
+      'a year the page doesn’t offer'
+    );
+    t.notOk(p.one('vnd-chain-open'), 'is said, with no link');
   } finally {
     if (NEEDS.at(-1)?.account === '4212') NEEDS.pop();
     p.unmount();

@@ -5681,6 +5681,7 @@ export default language({
     'forms.vnd.workedOutBelow': 'Báo cáo năm trước cho kết quả {worked}, ít hơn số đã lưu {gap}.',
     'forms.vnd.workedOutField': 'Tính từ báo cáo năm {start} – {end}: {dong}. Chỉ nhập số nếu muốn dùng số khác.',
     'forms.vnd.chainStops': 'Chưa tính được từ báo cáo năm trước: tỷ giá năm {start} – {end} chưa đủ.',
+    'forms.vnd.openYear': 'Mở năm {start} – {end}',
     'forms.vnd.line.workedOutAbove': '{account} đầu năm: dùng {used}; báo cáo năm trước cho kết quả {worked}, nhiều hơn {gap}.',
     'forms.vnd.line.workedOutBelow': '{account} đầu năm: dùng {used}; báo cáo năm trước cho kết quả {worked}, ít hơn {gap}.',
     'forms.vnd.line.fromStatement': 'Vốn chủ sở hữu đầu năm được tính từ báo cáo năm {start} – {end}.',

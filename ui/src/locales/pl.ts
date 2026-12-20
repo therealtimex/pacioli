@@ -6180,6 +6180,7 @@ export default language({
     'forms.vnd.workedOutBelow': 'Zeszłoroczny bilans daje {worked}: o {gap} mniej niż zapisana kwota.',
     'forms.vnd.workedOutField': 'Wyliczone z bilansu za {start} – {end}: {dong}. Wpisz kwotę tylko, aby użyć innej.',
     'forms.vnd.chainStops': 'Nie wyliczono z zeszłorocznego bilansu: kursy za {start} – {end} są niepełne.',
+    'forms.vnd.openYear': 'Otwórz {start} – {end}',
     'forms.vnd.line.workedOutAbove': '{account} na początek roku: użyto {used}; zeszłoroczny bilans daje {worked}, o {gap} więcej.',
     'forms.vnd.line.workedOutBelow': '{account} na początek roku: użyto {used}; zeszłoroczny bilans daje {worked}, o {gap} mniej.',
     'forms.vnd.line.fromStatement': 'Kapitał na początek roku wyliczono z bilansu za {start} – {end}.',

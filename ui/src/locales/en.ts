@@ -5821,6 +5821,7 @@ export default language({
     'forms.vnd.workedOutBelow': 'Last year’s statement gives {worked}: {gap} less than the figure saved.',
     'forms.vnd.workedOutField': 'Worked out from the statement for {start} – {end}: {dong}. Type a figure only to use another.',
     'forms.vnd.chainStops': 'Not worked out from last year’s statement: the rates for {start} – {end} aren’t complete.',
+    'forms.vnd.openYear': 'Open {start} – {end}',
     'forms.vnd.line.workedOutAbove': '{account} at the start: {used} used; last year’s statement gives {worked}, {gap} more.',
     'forms.vnd.line.workedOutBelow': '{account} at the start: {used} used; last year’s statement gives {worked}, {gap} less.',
     'forms.vnd.line.fromStatement': 'Equity at the start is worked out from the statement for {start} – {end}.',
