@@ -390,11 +390,11 @@ test('A, S2-1: the card: relation words, the total said, a badge, links unless a
 /* ---- 3. the picker ---- */
 
 test('S3-1, S3-2: the picker searches posted records, adds a chip; a chip names its remove button and shows its refusal', async (t) => {
-  const asked: { route: string; q?: string }[] = [];
+  const asked: { route: string; q?: string; lang?: string }[] = [];
   let picked: RelatedRecord[] | null = null;
   const api = {
     view: async (_tk: string, route: string, q?: Record<string, string>) => {
-      asked.push({ route, q: q?.q });
+      asked.push({ route, q: q?.q, lang: q?.lang });
       return {
         records: [
           {
@@ -420,9 +420,22 @@ test('S3-1, S3-2: the picker searches posted records, adds a chip; a chip names 
   });
   // The search field's focus asks once.
   const search = picker.byTest('link-search')[0];
-  await (search.props.onFocus as () => unknown)();
-  await waitFor(() => picker.byTest('link-result').length > 0);
+  const langBefore = session.lang;
+  session.lang = 'vi';
+  try {
+    await (search.props.onFocus as () => unknown)();
+    await waitFor(() => picker.byTest('link-result').length > 0);
+  } finally {
+    session.lang = langBefore;
+  }
+  await waitFor(() => picker.text('link-result').includes('SINV-1001'));
+  await new Promise((r) => setTimeout(r, 0));
   t.equal(asked[0]?.route, 'link-candidates/SalesInvoice', 'the chosen type');
+  t.equal(
+    asked[0]?.lang,
+    'vi',
+    'sweep 12-19 item 39: with the page language, so "1.000" reads as it writes numbers'
+  );
   t.ok(
     picker.text('link-result').includes('Khách Hàng A'),
     'with its party, date and amount'

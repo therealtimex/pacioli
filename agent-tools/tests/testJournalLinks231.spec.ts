@@ -25,6 +25,7 @@ import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { handleViewRequest } from '../viewHttp';
 import {
   amountOf,
   describeRecord,
@@ -790,6 +791,104 @@ test("part 2 (lead): an amount read either way: '1,000,000.50' and Vietnamese '1
     (await linkCandidates(fyo, SI, '1.000')).some((r) => r.name === posted),
     'the sale of 1,000 by "1.000"'
   );
+});
+
+test("sweep 12-19 item 39 (lead D8): with the page's language, one mark before three digits reads as that language writes numbers", async (t) => {
+  const cases: [string, string | null, string | null, string | null][] = [
+    // typed, en, vi, pl
+    ['1.000', '1.000', '1000', '1000'],
+    ['1,000', '1000', '1.000', '1.000'],
+    ['-1.000', '-1.000', '-1000', '-1000'],
+    ['123,456', '123456', '123.456', '123.456'],
+    ['1.000.000', '1000000', '1000000', '1000000'],
+    ['1,000,000', '1000000', '1000000', '1000000'],
+    ['1.000,5', '1000.5', '1000.5', '1000.5'],
+    ['1,000.5', '1000.5', '1000.5', '1000.5'],
+    ['12,5', '12.5', '12.5', '12.5'],
+    ['1.5', '1.5', '1.5', '1.5'],
+    ['1000.000', '1000.000', '1000.000', '1000.000'],
+    [' 1 000 ', '1000', '1000', '1000'],
+    ['1.00.0', null, null, null],
+  ];
+  for (const [i, lang] of (['en', 'vi', 'pl'] as const).entries())
+    t.deepEqual(
+      cases.map(([q]) => amountOf(q, lang)),
+      cases.map((c) => c[i + 1]),
+      `${lang}: ${cases.map((c) => `${c[0]} → ${c[i + 1]}`).join('; ')}`
+    );
+  t.deepEqual(
+    ['1.000', '1,000', '123,456'].map((q) => amountOf(q)),
+    ['1000', '1000', '123456'],
+    'without a language (an agent): as before'
+  );
+
+  // Through the route the picker reads.
+  const one = fyo.doc.getNewDoc(SI, { party: CUSTOMER, date: DATE }) as Any;
+  await one.append('items', { item: ITEM, quantity: 1, rate: fyo.pesa(1) });
+  await one.sync();
+  await post(SI, one.name);
+  const million = fyo.doc.getNewDoc(SI, { party: CUSTOMER, date: DATE }) as Any;
+  await million.append('items', {
+    item: ITEM,
+    quantity: 1,
+    rate: fyo.pesa(1_000_000),
+  });
+  await million.sync();
+  await post(SI, million.name);
+  const found = async (q: string, lang?: string) => {
+    const r = (await handleViewRequest(
+      {
+        method: 'GET',
+        route: 'link-candidates' as Any,
+        params: { schemaName: SI },
+        query: { q, ...(lang ? { lang } : {}) },
+        headers: { authorization: `Bearer ${TOKEN}` },
+      },
+      { getFyo: () => fyo }
+    )) as { status: number; payload: Any };
+    if (r.status !== 200) throw new Error(JSON.stringify(r.payload));
+    return (r.payload.records as { name: string }[]).map((x) => x.name);
+  };
+  // Which of the two sales (1,000 and 1.00) each search finds.
+  const which = async (q: string, lang?: string) => {
+    const names = await found(q, lang);
+    return [names.includes(posted), names.includes(one.name)];
+  };
+  t.deepEqual(
+    {
+      viDot: await which('1.000', 'vi'),
+      plDot: await which('1.000', 'pl'),
+      enDot: await which('1.000', 'en'),
+      viComma: await which('1,000', 'vi'),
+      enComma: await which('1,000', 'en'),
+      agentDot: await which('1.000'),
+    },
+    {
+      viDot: [true, false],
+      plDot: [true, false],
+      enDot: [false, true],
+      viComma: [false, true],
+      enComma: [true, false],
+      agentDot: [true, false],
+    },
+    '[1,000 sale, 1.00 sale]: vi and pl "1.000" find the 1,000 one, en the 1.00 one; "1,000" the other way round; no lang as before'
+  );
+  t.deepEqual(
+    await found('1.000.000', 'vi'),
+    [million.name],
+    'vi "1.000.000" finds the 1,000,000 sale'
+  );
+  const bad = (await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'link-candidates' as Any,
+      params: { schemaName: SI },
+      query: { q: '1.000', lang: 'de' },
+      headers: { authorization: `Bearer ${TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  )) as { status: number };
+  t.equal(bad.status, 400, 'a language the pages don’t have is refused');
 });
 
 test('verdict v35 S4: the limit holds when one record is found by number and another by its remark', async (t) => {

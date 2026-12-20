@@ -21,7 +21,7 @@ import {
   readRelated,
   type RelatedRecord,
 } from '../lib/related';
-import { t } from '../lib/session';
+import { session, t } from '../lib/session';
 import { amt, day } from '../lib/format';
 import { documentTypeName } from '../lib/docTypes';
 import { api, handleError, token } from '../lib/useApi';
@@ -85,7 +85,8 @@ async function search() {
     const out = await api.view<{ records?: unknown }>(
       token(),
       `link-candidates/${encodeURIComponent(type.value)}`,
-      { q: q.value.trim() }
+      // Sweep 12-19 item 39: "1.000" read as this page writes numbers.
+      { q: q.value.trim(), lang: session.lang }
     );
     if (mine === asked) results.value = readRelated(out.records);
   } catch (err) {

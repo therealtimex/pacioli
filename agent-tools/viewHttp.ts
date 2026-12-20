@@ -149,7 +149,11 @@
  * details }) and money as decimal strings in the company currency (foreign
  * amounts in the account's currency where named so).
  */
-import { linkCandidates, relatedRecordsOf } from './relatedRecords';
+import {
+  linkCandidates,
+  relatedRecordsOf,
+  SEARCH_LANGUAGES,
+} from './relatedRecords';
 import { LINKED_TYPES } from 'models/baseModels/JournalEntry/journalLinks';
 import { foreignContractorsView } from './fctTermsOwner';
 import { relatedPartiesView } from './relatedPartyOwner';
@@ -1953,6 +1957,9 @@ const linesQuery = s.object({
 const linkCandidatesQuery = s.object({
   q: s.optional(s.string({ max: 100 })),
   limit: s.optional(s.int({ min: 1, max: 50, description: 'Default 20.' })),
+  // Sweep 12-19 item 39: the page's language, so "1.000" is read as it
+  // writes numbers. Without it, a figure is read as before.
+  lang: s.optional(s.enum(SEARCH_LANGUAGES)),
 });
 const cardClearingQuery = s.object({
   method: s.optional(s.string({ max: 140 })),
@@ -2157,7 +2164,13 @@ const ROUTES: Record<
       );
     return {
       schemaName,
-      records: await linkCandidates(fyo, schemaName, q.q ?? '', q.limit ?? 20),
+      records: await linkCandidates(
+        fyo,
+        schemaName,
+        q.q ?? '',
+        q.limit ?? 20,
+        q.lang
+      ),
     };
   },
 

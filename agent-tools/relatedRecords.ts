@@ -303,7 +303,6 @@ export async function relatedRecordsOf(
   return out;
 }
 
-/** The numeric field a type's records are searched by, and their party's. */
 /**
  * Issue 231 part 2 (lead): the figure a person types, as a plain number, or
  * null when it isn't one. Grouping is read either way: "1,000,000.50", and
@@ -311,11 +310,26 @@ export async function relatedRecordsOf(
  * exactly three digits groups ("1.000" is 1000); any other dot is a decimal
  * point ("1.5"). A lone comma before other than three digits is a decimal
  * comma ("12,5"). Spaces group too ("1 000 000").
+ *
+ * Sweep 12-19 item 39 (lead D8): with the page's language, one mark used
+ * once before exactly three digits ("1.000", "1,000") is read the way that
+ * language writes numbers: its decimal mark is a decimal ("1.000" is 1 on
+ * en, "1,000" is 1 on vi and pl), any other mark groups. Every other form
+ * reads the same in every language, and without a language (an agent's
+ * call) nothing changes.
  */
-export function amountOf(text: string): string | null {
+export function amountOf(text: string, lang?: SearchLanguage): string | null {
   const t = text.replace(/\s/g, '');
   const sign = t.startsWith('-') ? '-' : '';
   const body = sign ? t.slice(1) : t;
+  const once = /^\d{1,3}([.,])\d{3}$/.exec(body);
+  if (lang && once)
+    return (
+      sign +
+      (once[1] === DECIMAL_MARK[lang]
+        ? body.replace(once[1], '.')
+        : body.replace(once[1], ''))
+    );
   let plain: string | null = null;
   if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(body))
     plain = body.replace(/\./g, '').replace(',', '.');
@@ -326,6 +340,16 @@ export function amountOf(text: string): string | null {
   return plain === null ? null : sign + plain;
 }
 
+/** The languages the pages write numbers in, and each one's decimal mark. */
+export const SEARCH_LANGUAGES = ['en', 'vi', 'pl'] as const;
+export type SearchLanguage = typeof SEARCH_LANGUAGES[number];
+const DECIMAL_MARK: Record<SearchLanguage, string> = {
+  en: '.',
+  vi: ',',
+  pl: ',',
+};
+
+/** The numeric field a type's records are searched by, and their party's. */
 const SEARCH_FIELDS: Record<string, { amount: string | null; party: string }> =
   {
     [ModelNameEnum.SalesInvoice]: { amount: 'grandTotal', party: 'party' },
@@ -345,7 +369,8 @@ export async function linkCandidates(
   fyo: Fyo,
   schemaName: string,
   q: string,
-  limit = 20
+  limit = 20,
+  lang?: SearchLanguage
 ): Promise<RelatedRecord[]> {
   const fields = SEARCH_FIELDS[schemaName];
   if (!fields) return [];
@@ -360,7 +385,7 @@ export async function linkCandidates(
     // Verdict v34 S2: a Currency is stored as text, the way fyo writes it
     // (pesa's `store`), so the figure given is written the same way; a
     // bank line's either way round.
-    const figure = amountOf(text);
+    const figure = amountOf(text, lang);
     if (fields.amount && figure !== null) {
       const stored = (v: string) => fyo.pesa(v).store;
       const abs = figure.replace(/^-/, '');
