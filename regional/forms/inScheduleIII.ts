@@ -138,8 +138,13 @@ export const IN_SCHEDULE_III_BS: FormDefinition = {
   },
   lines: [
     // I. EQUITY AND LIABILITIES
+    // Issue 243 piece 3: the Equity group the owner adds to a company set
+    // up before names its share capital in Schedule III's words.
     acc('I.1.a', 'Share capital', [
-      balance({ accounts: ['Shareholders Funds'], sign: -1 }),
+      balance({
+        accounts: ['Shareholders Funds', 'Equity Share Capital'],
+        sign: -1,
+      }),
     ]),
     acc(
       'I.1.b',
@@ -155,7 +160,7 @@ export const IN_SCHEDULE_III_BS: FormDefinition = {
         // counts once, by the group above.
         balance({
           rootTypes: ['Equity'],
-          excludeAccounts: ['Capital Account'],
+          excludeAccounts: ['Capital Account', 'Equity Share Capital'],
           sign: -1,
         }),
         // The profit not yet closed (until the year's closing entries).

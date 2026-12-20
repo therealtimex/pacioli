@@ -71,6 +71,11 @@ import { correctPartyGstRegistrationNumber } from './partyGstCorrection';
  *                                         lender's covenant set, whole;
  *                                         the owner as a Human only; GET
  *                                         gives every set in force),
+ *                                         addEquityGroup? (issue 243:
+ *                                         true adds an Equity group to an
+ *                                         Indian or Guatemalan chart set
+ *                                         up without one; adds only; the
+ *                                         owner as a Human only),
  *                                         approverId, approverKind, reason }
  *                                         (recorded)
  *   GET  /api/approvals/actions         the approver actions (audit log)
@@ -171,6 +176,7 @@ import {
   setCovenants,
 } from './covenants';
 import { setFctChoices } from './fctChoices';
+import { addEquityGroup } from './equityGroup';
 import { setFctDeclareByMonth } from './fctDeclareByMonth';
 import { setTaxFilingFrequency } from './taxFilingFrequency';
 import { setFctTaxForPayment } from './fctTaxForPayment';
@@ -1411,6 +1417,14 @@ const settingsSpec = s.object({
         s.nullable(s.array(s.string({ max: 200 }), { max: 50 }))
       ),
     })
+  ),
+  // Issue 243 piece 3: add an Equity group to an Indian or Guatemalan chart
+  // set up without one (agent-tools/equityGroup.ts); adds only; the owner's
+  // only, never a Delegate's.
+  addEquityGroup: s.optional(
+    s.boolean(
+      'true: add an Equity group to an Indian or Guatemalan chart set up without one (adds only; the owner as a Human).'
+    )
   ),
   // Issue 241 round 2: one lender's covenant set, whole
   // (agent-tools/covenants.ts); the owner's only, never a Delegate's.
@@ -3092,11 +3106,12 @@ async function handleDrafting(
     input.payee1099 === undefined &&
     input.received1099 === undefined &&
     input.sgCitChoices === undefined &&
-    input.covenants === undefined
+    input.covenants === undefined &&
+    input.addEquityGroup !== true
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, microBusinessKinds, householdTaxStatus, householdTaxSetup, householdVatCut, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, fctDeclareByMonth, taxFilingFrequency, fctTaxForPayment, foreignContractorTerms, relatedParty, vndRates, vndStatementRates, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, covenants, companyTaxCode or companyContact',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, microBusinessKinds, householdTaxStatus, householdTaxSetup, householdVatCut, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, partyGstRegistrationCorrection, sgIdentifiers, annualFiling, citReturnChoices, fctChoices, fctDeclareByMonth, taxFilingFrequency, fctTaxForPayment, foreignContractorTerms, relatedParty, vndRates, vndStatementRates, taxDepreciation, scheduleCChoices, payee1099, received1099, sgCitChoices, covenants, addEquityGroup, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -3117,6 +3132,13 @@ async function handleDrafting(
   // accepts a Delegate, so this key refuses one before anything is written.
   if (input.covenants !== undefined && input.approverKind === 'delegate')
     throw delegateRefused();
+  // Issue 243 piece 3: a change to the chart is the owner's, as a Human.
+  if (input.addEquityGroup === true && input.approverKind === 'delegate')
+    throw new AgentToolError(
+      'OWNER_ONLY',
+      "addEquityGroup: only the owner adds an Equity group to the chart, with the owner's approver key as a Human; a Delegate can't. Nothing was changed.",
+      { field: 'approverKind', route: 'settings' }
+    );
   const who = {
     approverId: input.approverId,
     approverKind: input.approverKind,
@@ -3385,6 +3407,9 @@ async function handleDrafting(
       input.covenants === undefined
         ? null
         : await setCovenants(fyo, { ...input.covenants, ...who });
+    // Issue 243 piece 3: the owner adds an Equity group (adds only).
+    const equityGroup =
+      input.addEquityGroup !== true ? null : await addEquityGroup(fyo, who);
     // core r138 (#104 P6): the owner's association kind.
     const kind =
       input.associationKind === undefined
@@ -3549,6 +3574,7 @@ async function handleDrafting(
       ...(received ? { received1099Request: received } : {}),
       ...(sgCit ? { sgCitChoicesRequest: sgCit } : {}),
       ...(covenantSet ? { covenantsRequest: covenantSet } : {}),
+      ...(equityGroup ? { addEquityGroupRequest: equityGroup } : {}),
       changed: Boolean(
         second?.changed ||
           threshold?.changed ||
@@ -3599,7 +3625,8 @@ async function handleDrafting(
           payee1099?.changed ||
           received?.changed ||
           sgCit?.changed ||
-          covenantSet?.changed
+          covenantSet?.changed ||
+          equityGroup?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
@@ -3651,6 +3678,7 @@ async function handleDrafting(
         received?.actionId ??
         sgCit?.actionId ??
         covenantSet?.actionId ??
+        equityGroup?.actionId ??
         null,
       actionIds: [
         second?.actionId,
@@ -3700,6 +3728,7 @@ async function handleDrafting(
         received?.actionId,
         sgCit?.actionId,
         covenantSet?.actionId,
+        equityGroup?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));

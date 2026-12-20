@@ -1578,6 +1578,8 @@ function keyChange(a: ApproverAction): string {
  * decided. One the page doesn't know keeps its name.
  */
 const ACTION_WORDS = new Set([
+  // Issue 243 piece 3 (Product/UX PRODUCTUX-243): the group it added.
+  'add_equity_group',
   'cashier_create',
   'cashier_revoke',
   'agent_refusals_dismissed',

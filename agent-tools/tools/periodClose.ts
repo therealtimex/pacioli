@@ -439,6 +439,9 @@ export async function periodCloseCheck(
           equityOutsideEquity: {
             count: equity.accounts.length,
             equityGroup: equity.equityGroup,
+            ...(equity.addEquityGroup
+              ? { addEquityGroup: equity.addEquityGroup }
+              : {}),
             accounts: equity.accounts.slice(0, LIST_LIMIT),
           },
         }
