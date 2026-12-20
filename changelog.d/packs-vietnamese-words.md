@@ -1,0 +1,3 @@
+### Changed
+
+- **The packs in Vietnamese say more in Vietnamese** (Refs #241). On a Vietnamese print of the board summary, the steps from profit to cash use the cash flow page's Vietnamese words. The tax calendar's notes under "what we don't know" are said in plain words in English and Vietnamese, as the cash forecast's already were. A Vietnamese lender pack gives each statement figure's English label beneath it, not the figure again in English format. A figure Pacioli couldn't read because of an error now says the source failed, not that it refused. Working capital's printed reason now says a chart lacking either the "Current Assets" or the "Current Liabilities" group gets none.

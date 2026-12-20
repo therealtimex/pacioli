@@ -1201,6 +1201,25 @@ export default language({
     'bs.compare.sameDateLastYear': 'Same date last year',
     'bs.compare.date': 'A date…',
     'bs.compareDate': 'Comparison date',
+    'bs.equityOut.title': 'Capital counted outside equity on this date: {count}',
+    'bs.equityOut.underLiabilities': 'under Liabilities',
+    'bs.equityOut.underAssets': 'under Assets',
+    'bs.equityOut.countDebt': 'as debt',
+    'bs.equityOut.countAssets': 'against assets',
+    'bs.equityOut.countBoth': 'as debt or against assets',
+    'bs.equityOut.way': 'These are equity by their names, but this sheet counts them {counting}. Nothing posted is wrong. Your accountant moves each balance with a journal entry to an equity account; the agent can draft it for approval. Then the old account can be disabled.',
+    'bs.equityOut.wayNoGroupOwner': 'These are equity by their names, but this sheet counts them {counting}. Your chart has no Equity group to move them to yet: add one first, then your accountant moves each balance with a journal entry.',
+    'bs.equityOut.wayNoGroupApprover': 'These are equity by their names, but this sheet counts them {counting}. The chart has no Equity group to move them to yet: the owner adds one first, then the accountant moves each balance with a journal entry.',
+    'bs.equityOut.addButton': 'Add an Equity group…',
+    'bs.equityOut.reason': 'Equity group added from the Balance Sheet',
+    'bs.equityOut.added': 'Equity group {group} added. Nothing was moved.',
+    'bs.equityOut.alreadyThere': 'The Equity group was already there.',
+    'bs.equityOut.movedSince': '{account} counted outside equity on this date ({balance}); its balance has been moved since.',
+    'bs.equityOut.dialogTitle': 'Add an Equity group',
+    'bs.equityOut.dialogWhat': 'This adds to the chart of accounts, for good:',
+    'bs.equityOut.dialogNothingMoves': 'Nothing is moved or posted. Your existing accounts stay where they are.',
+    'bs.equityOut.dialogNext': 'Next, your accountant moves each balance with a journal entry to one of these accounts.',
+    'bs.equityOut.addSend': 'Add the Equity group',
     'bs.balanced': 'Balanced: assets {assets} = liabilities and equity {both}.',
     'bs.unbalanced':
       'Not balanced: assets {assets}, liabilities and equity {both}.',
@@ -5269,6 +5288,8 @@ export default language({
     'close.tbSplit': 'Debit balances at the start {opening}, debits in the period {period}, debit balances at the end {closing}.',
     'close.tbOpeningIncludes': 'As on the trial balance, the start includes the opening entry the books start with:',
     // Issue 186: balances in another currency at no revaluation's rate.
+    'close.equityOut': "Capital counted outside equity at the period's end: {count}",
+    'close.equityOutLink': 'See it on the Balance Sheet',
     'close.rates.title': 'Balances in another currency to check: {count}',
     'close.rates.see': 'See them',
     'close.rates.help': 'No revaluation dated {date} was found for these, or they changed after it. If an exchange rate hasn’t changed, there’s nothing to do. Otherwise, ask your agent to revalue them.',
@@ -8749,6 +8770,7 @@ export default language({
     'home.zone.fallbackNone':
       'Times on these pages are in UTC until you pick this company’s time zone: {country} has no single time zone.',
     // ui r135 (S4 7): the log's other actions, in words.
+    'settings.log.action.add_equity_group': 'Equity group added: {name}',
     'settings.log.action.cashier_create': 'Cashier added: {name}',
     'settings.log.action.cashier_revoke': 'Cashier revoked: {name}',
     'settings.log.action.agent_refusals_dismissed':

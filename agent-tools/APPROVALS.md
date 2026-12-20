@@ -454,6 +454,7 @@ The answer gives `changed`, `actionId` (the first action recorded, or `null`) an
 | `sgIdentifiers` | Singapore: the company's UEN and GST registration number (#120) | `set_sg_identifiers` |
 | `sgCitChoices` | Singapore: Form C-S's account lists (#120) | `set_sg_cit_choices` |
 | `covenants` | One lender's covenant set, whole; the owner as a Human only, a Delegate gets `OWNER_ONLY` (#241) | `set_covenants` |
+| `addEquityGroup` | `true` adds an Equity group to an Indian or Guatemalan chart set up without one (adds only, moves nothing); the owner as a Human only, a Delegate gets `OWNER_ONLY`; refused with `NOTHING_TO_ADD` or `UNKNOWN_CHART` (issue 243) | `add_equity_group` |
 | `partyGstRegistrationCorrection` | Singapore: a party's GST number corrected after posting (#120) | `correct_party_gst_registration_number` |
 | `invoiceNowLegacyIdentity` | Singapore: the company's identity on older sales, confirmed (#120) | `confirm_invoicenow_legacy_identity` |
 

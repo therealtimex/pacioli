@@ -98,6 +98,26 @@ export interface NetAssets {
   withDonorRestrictions: string;
 }
 
+/**
+ * Issue 243 piece 3: equity kept under Liabilities or Assets with a balance
+ * on the sheet's date (the view's `equityOutside`, absent when none).
+ */
+export interface EquityOutside {
+  equityGroup: boolean;
+  /** Without an Equity group: what the owner's step adds. */
+  addEquityGroup?: { root: string; accounts: string[] };
+  accounts: {
+    account: string;
+    rootType: string;
+    parentAccount: string | null;
+    /** On the sheet's date, as the sheet shows it. */
+    balance: string;
+    balanceToday: string;
+    /** 0 today, or disabled: moved since this sheet's date (S3-1). */
+    movedSince: boolean;
+  }[];
+}
+
 export interface BalanceSheet {
   date: string;
   periodStart: string;
@@ -128,6 +148,8 @@ export interface BalanceSheet {
   balanced: boolean;
   /** #72: periodStart to the date: a row's ledger closes at its balance. */
   ledger?: LedgerQuery;
+  /** Issue 243 piece 3. */
+  equityOutside?: EquityOutside;
   comparative: {
     compare: string;
     date: string;
