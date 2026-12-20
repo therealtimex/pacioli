@@ -87,6 +87,9 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'list',
   'detail',
   'document',
+  // Issue 237 round 3 (Product/UX 237 r3 S3-4): a period's control findings,
+  // their answers and sign-offs, read only (no forms for a viewer).
+  'control-findings',
   // G3 S6: Reports' and Lists' own pages, which list only what a viewer
   // opens (they read no view of their own).
   'reports',
@@ -362,6 +365,8 @@ const VIEW_WORDS: Record<string, string> = {
   'vat-invoices': 'nav.vat',
   'vat-return': 'nav.vatReturn',
   'gst-f5': 'nav.gstF5',
+  // issue 235 round 4: read with the VAT return or GST F5 page.
+  'tax-filing': 'taxFiling.title',
   'foreign-contractors': 'nav.contractorTax',
   'fct-return': 'nav.contractorReturn',
   'related-parties': 'nav.relatedParties',

@@ -144,7 +144,8 @@ test('vn12 piece 7: the sections of each owner’s menu, their own page in it, a
     landlord: ['nav.landlord', 'nav.monthEnd', 'nav.accountant'],
     micro: ['nav.books', 'nav.tax', 'nav.monthEnd', 'nav.accountant'],
   });
-  const month = ['/month-end', '/assets'];
+  // Issue 237 round 3: the control findings page beside Closing.
+  const month = ['/month-end', '/control-findings', '/assets'];
   // Product/UX: no Tax section for a household; its taxes are on its page.
   const house = ['/household', '/books', '/pit-return'];
   const tax = [

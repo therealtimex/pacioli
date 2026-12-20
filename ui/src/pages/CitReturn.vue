@@ -77,6 +77,7 @@ import StateBlock from '../components/ui/StateBlock.vue';
 import Button from '../components/ui/Button.vue';
 import FieldError from '../components/ui/FieldError.vue';
 import HelpText from '../components/ui/HelpText.vue';
+import CitTrueUp from '../components/CitTrueUp.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
@@ -1061,6 +1062,17 @@ onBeforeUnmount(donePrinting);
         >{{ t('citReturn.choices.saveFailed', { why: saveFailed }) }}</Alert
       >
     </form>
+
+    <!-- issue 235 round 4: the owner's 31 December true-up, beside the
+         amount booked in the next year's first quarter; its own block, so
+         the return's view never reads it. -->
+    <CitTrueUp
+      v-if="!hidden && !wholeYear && readableYear(fromAddress().year)"
+      :year="fromAddress().year"
+      :saved="savedOf(fromAddress().year)?.yearEndTrueUp ?? null"
+      :owner="owner"
+      @saved="loadSaved(fromAddress().year, true)"
+    />
 
     <StateBlock
       v-if="!hidden"

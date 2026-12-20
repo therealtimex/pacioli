@@ -25,6 +25,9 @@ import {
   opened,
   read,
 } from './companyL241';
+import { readFileSync } from 'fs';
+import { CASH_FLOW_LINES } from 'models/statements/classification';
+import { STEP_WORDS_VI, stepWords } from '../packs/stepWords';
 import { checkEquality } from './packEquality';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -437,6 +440,64 @@ test('section 4 shows the largest 5 changes; the rest are counted in one line (t
     'the headline takes the largest'
   );
   await checkEquality(t, fyo, s, 'busy board');
+  t.end();
+});
+
+test('follow-up: each bridge step in Vietnamese, the cash flow page’s words', async (t) => {
+  const steps = section(r, 'bridge')
+    .filter((id) => id.startsWith('bridge.step'))
+    .map((id) => line(r, id));
+  t.ok(steps.length > 3, `L's December has ${steps.length} steps`);
+  t.deepEqual(
+    steps
+      .filter(
+        (s: Any) =>
+          s.label.vi !== STEP_WORDS_VI[s.detail.line] ||
+          !s.sentence.vi.startsWith(`${s.label.vi}: `) ||
+          !s.sentence.en.startsWith(`${s.detail.label}: `)
+      )
+      .map((s: Any) => s.detail.line),
+    [],
+    "every step's label and sentence: the line's Vietnamese words, its own English label"
+  );
+  // The words are the page's: ui/src/locales/vi.ts, read as text.
+  const page = readFileSync('ui/src/locales/vi.ts', 'utf8');
+  const pageWord = (key: string) =>
+    new RegExp(`'${key.replace(/\./g, '\\.')}':\\s*'([^']*)'`).exec(page)?.[1];
+  const keyOf = (k: string) =>
+    k === 'operating'
+      ? 'cf.operatingTotal'
+      : k === 'unclassified' || k === 'exchangeEffect'
+      ? `cf.${k}`
+      : `cf.line.${k}`;
+  t.deepEqual(
+    Object.entries(STEP_WORDS_VI)
+      .filter(([k, vi]) => pageWord(keyOf(k)) !== vi)
+      .map(([k]) => k),
+    [],
+    "each Vietnamese word is the cash flow page's"
+  );
+  t.deepEqual(
+    CASH_FLOW_LINES.map((x) => x.key).filter((k) => !STEP_WORDS_VI[k]),
+    [],
+    'every cash flow line has its word'
+  );
+  t.deepEqual(
+    [
+      stepWords('receivables', 'Trade receivables'),
+      stepWords('receivables', 'Customers (our pack)'),
+      stepWords('operating', 'Net cash from operating activities'),
+    ],
+    [
+      { en: 'Trade receivables', vi: 'Phải thu khách hàng' },
+      { en: 'Customers (our pack)', vi: 'Customers (our pack)' },
+      {
+        en: 'Net cash from operating activities',
+        vi: 'Lưu chuyển tiền thuần từ hoạt động kinh doanh',
+      },
+    ],
+    'a label a setting gives its line is that label in both languages'
+  );
   t.end();
 });
 

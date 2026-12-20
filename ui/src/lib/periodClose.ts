@@ -33,6 +33,11 @@ export interface PeriodCloseCheck {
   currency: string;
   /** Nothing open, and the trial balance balances. */
   ready: boolean;
+  /**
+   * Issue 237: the period's open control findings, per rule, when there are
+   * any; a reminder that never changes `ready`.
+   */
+  openControlFindings?: { count: number; rules: Record<string, number> };
   drafts: {
     count: number;
     documents: {

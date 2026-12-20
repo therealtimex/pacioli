@@ -90,6 +90,37 @@ export interface ControlFinding {
   /** The supplier records it spans, when more than one (one tax id). */
   suppliers?: string[];
   reason: { en: string; vi: string };
+  /**
+   * Issue 237 round 3b: on a document not yet posted, for a manual entry, a
+   * new pair or a price rise (the page lists them once posted): the note
+   * says its own figures and its link doesn't point at a line.
+   */
+  draft?: {
+    pairs?: { debit: string; credit: string }[];
+    price?: {
+      item: string;
+      party: string;
+      currency: string;
+      price: string;
+      baseline: string;
+      risePercent: string;
+      reason: string;
+    };
+  };
+}
+
+/**
+ * Issue 237 round 3: a dismissed finding naming the document, with its
+ * dismissal (the quiet line in the note's place, Product/UX 237 r3 S3-3).
+ */
+export interface DismissedControlFinding extends ControlFinding {
+  dismissal: {
+    answer: string;
+    category: string | null;
+    note: string;
+    by: string;
+    at: string | null;
+  };
 }
 
 export interface BatchSummary {
@@ -242,6 +273,8 @@ export interface BatchItem {
   receiptDiscount?: ReceiptDiscount;
   /** Issue 237: open control findings naming it, read live; information. */
   controlFindings?: ControlFinding[];
+  /** Issue 237 round 3: the dismissed ones, each with its dismissal. */
+  controlFindingsDismissed?: DismissedControlFinding[];
   /** Issue 237: "control findings unavailable: <code>", when unread. */
   controlFindingsUnavailable?: string;
   /**
@@ -599,6 +632,8 @@ export interface Approval {
   receiptDiscount?: ReceiptDiscount;
   /** Issue 237: open control findings naming it, read live; information. */
   controlFindings?: ControlFinding[];
+  /** Issue 237 round 3: the dismissed ones, each with its dismissal. */
+  controlFindingsDismissed?: DismissedControlFinding[];
   /** Issue 237: "control findings unavailable: <code>", when unread. */
   controlFindingsUnavailable?: string;
   /** #70 (agent r128): kind, total, parties, dates, from what is signed. */

@@ -20,6 +20,12 @@
  * - Filing dates: ECI within 3 months of the financial year's end; Form
  *   C-S/C on 30 November of the year of assessment.
  */
+import {
+  FilingStretch,
+  filingPeriods,
+  savedFiling,
+} from 'models/taxFilingChoices';
+import { filingWords } from '../../taxFilingFrequency';
 import { statedFiscalYear } from 'models/fiscalYear';
 import { ZERO, Units } from '../../decimal';
 import { dueDateOf as sgCitDueDateOf } from '../../sgCit';
@@ -106,8 +112,20 @@ export async function singapore(
   const missing = (key: keyof typeof NAMES) =>
     `${NAMES[key]} is not in the chart (ACCOUNT_NOT_IN_CHART): Pacioli reads the SG chart’s accounts by name`;
 
+  // #235 round 4: a period passed in the call wins; else the owner's saved
+  // stretches (the GST F5 page); else none.
+  const savedGst = facts.gstPeriodMonths ? null : await savedFiling(fyo);
+  const gstStretches = savedGst?.stretches ?? [];
   ans.choices.gstPeriodMonths = facts.gstPeriodMonths
     ? { value: facts.gstPeriodMonths, from: 'argument' }
+    : gstStretches.length
+    ? {
+        value: gstStretches,
+        from: 'saved',
+        words: filingWords('gstPeriod', gstStretches),
+        savedOn: savedGst?.savedOn ?? null,
+        actionId: savedGst?.actionId ?? null,
+      }
     : { value: null, from: 'none' };
   ans.choices.sgCit = facts.cit
     ? {
@@ -142,7 +160,7 @@ export async function singapore(
         `the GST accounts ${NAMES.out} and ${NAMES.inp}`
       )
     );
-  else if (!facts.gstPeriodMonths || !fy)
+  else if ((!facts.gstPeriodMonths && !gstStretches.length) || !fy)
     ans.obligations.push(
       unknown(
         'sg-gst',
@@ -160,20 +178,29 @@ export async function singapore(
   else {
     const gstAccounts = [NAMES.out, NAMES.inp];
     ans.coveredAccounts.push(...gstAccounts);
-    const k = facts.gstPeriodMonths;
-    const fyEndMonth = +fy.end.slice(5, 7);
-    // A period ends in a month m with (m − the year's end month) mod k = 0.
-    const startsIn = (m: string) =>
-      (((+m.slice(5, 7) - 1 - fyEndMonth) % k) + k) % k === 0;
-    let first = monthOf(win);
-    while (!startsIn(first)) first = addMonths(first, -1);
+    let stretches: FilingStretch[] = gstStretches;
+    if (facts.gstPeriodMonths) {
+      const k = facts.gstPeriodMonths;
+      const fyEndMonth = +fy.end.slice(5, 7);
+      // A period ends in a month m with (m − the year's end month) mod k = 0.
+      const startsIn = (m: string) =>
+        (((+m.slice(5, 7) - 1 - fyEndMonth) % k) + k) % k === 0;
+      let first = monthOf(win);
+      while (!startsIn(first)) first = addMonths(first, -1);
+      stretches = [{ from: first, months: k }];
+    } else if (stretches[0].from > monthOf(win))
+      ans.assumptions.push(
+        `The GST accounting period is saved from ${stretches[0].from}: GST before it is in the opening item, undated.`
+      );
+    const gstPeriods = filingPeriods(stretches, monthOf(win), monthOf(asOf));
     const items: Obligation[] = [];
     const releasing = pairs
       .filter((p) => p.releasedTo === NAMES.out)
       .map((p) => p.holding);
-    for (let m = first; `${m}-01` <= asOf; m = addMonths(m, k)) {
+    for (const per of gstPeriods) {
+      const m = per.from;
       const from = `${m}-01`;
-      const end = monthEnd(addMonths(m, k - 1));
+      const end = monthEnd(per.to);
       const to = end <= asOf ? end : asOf;
       const ended = end <= asOf;
       let box8: Units | null = null;
@@ -189,7 +216,7 @@ export async function singapore(
         code = refusalCode(e);
         if (!code) throw e;
       }
-      const key = k === 1 ? m : `${from} to ${end}`;
+      const key = per.months === 1 ? m : `${from} to ${end}`;
       if (box8 === null) {
         items.push(
           unknown(
@@ -247,7 +274,11 @@ export async function singapore(
         })
       );
     }
-    const firstDay = `${first}-01`;
+    // The first listed period's first day (none: a saved stretch starting
+    // after asOf, so everything to asOf is before it).
+    const firstDay = gstPeriods.length
+      ? `${gstPeriods[0].from}-01`
+      : dayAfter(asOf);
     const openingAmount = sum(
       await Promise.all(
         gstAccounts.map((a) => creditBalance(fyo, a, dayBefore(firstDay)))

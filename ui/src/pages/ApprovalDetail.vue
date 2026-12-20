@@ -32,7 +32,12 @@ import {
 } from '../lib/related';
 import { documentState } from '../lib/views';
 import { isNamedApprover, session, t, tn } from '../lib/session';
-import { shownFindings, shownUnavailable } from '../lib/controlFindings';
+import {
+  findingsLinkFor,
+  otherFindings,
+  shownFindings,
+  shownUnavailable,
+} from '../lib/controlFindings';
 import { redirectFor } from '../lib/credentials';
 import { documentTypeName } from '../lib/docTypes';
 import { usePageTitle } from '../lib/usePageTitle';
@@ -258,6 +263,17 @@ const statementLink = computed(() =>
   !redirectFor(session.role, isNamedApprover(), 'party-statement')
     ? { party: facts.value.party, date: facts.value.date }
     : null
+);
+/**
+ * Issue 237 round 3 (Product/UX 237 r3 Q2, S3-4): the findings page for the
+ * document's month, where this sign-in may open it.
+ */
+const findingsLink = computed(() =>
+  findingsLinkFor(
+    facts.value?.date,
+    session.lang,
+    !redirectFor(session.role, isNamedApprover(), 'control-findings')
+  )
 );
 /** Task 70b: the document's lines (open at first: one document). */
 const linesOpen = ref(true);
@@ -947,10 +963,14 @@ usePageTitle(() =>
             <!-- Issue 237: a possible duplicate; a warning, approve stays. -->
             <ControlFindingsNote
               v-if="
-                shownFindings(approval.controlFindings).length ||
+                (approval.controlFindings ?? []).length ||
+                (approval.controlFindingsDismissed ?? []).length ||
                 unavailableHere
               "
               :findings="shownFindings(approval.controlFindings)"
+              :others="otherFindings(approval.controlFindings)"
+              :dismissed="approval.controlFindingsDismissed ?? []"
+              :findings-link="findingsLink"
               :unavailable="unavailableHere"
               :statement="statementLink"
             />

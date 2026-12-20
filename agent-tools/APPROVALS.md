@@ -422,9 +422,10 @@ The answer gives `changed`, `actionId` (the first action recorded, or `null`) an
 | `householdVatCut` | Vietnam, a household business: revenue invoiced with the temporary VAT cut, for one return period (#188) | `set_household_vat_cut` |
 | `landlordYear` | Vietnam, a landlord: the year's filing and allowances (#139) | `set_landlord_year` |
 | `annualFiling` | Vietnam: the year's CIT finalization and audited statements, as filed (#111) | `set_annual_filing` |
-| `citReturnChoices` | Vietnam: the CIT return's choices (#130) | `set_cit_return_choices` |
+| `citReturnChoices` | Vietnam: the CIT return's choices (#130), and the year's 31 December true-up (#235 round 4) | `set_cit_return_choices` |
 | `fctChoices` | Vietnam: the foreign contractor choices (#128) | `set_fct_choices` |
 | `fctDeclareByMonth` | Vietnam: foreign contractor tax declared by month, and in which months (#109) | `set_fct_declare_by_month` |
+| `taxFilingFrequency` | Vietnam and Singapore: how often VAT or GST is filed, each stretch and the month it starts (#235 round 4) | `set_tax_filing_frequency` |
 | `fctTaxForPayment` | Vietnam: which payment a posted foreign contractor tax entry is for; posts nothing (#109) | `set_fct_tax_for_payment` |
 | `foreignContractorTerms` | Vietnam: a foreign contractor's tax terms: withheld or not, VAT group, CIT line (and, for the line that covers both, securities transfer or reinsurance), price, treaty relief and the account for tax the company bears (#111). The agent's `set_party_foreign_contractor` sets the same | `set_party_foreign_contractor` |
 | `relatedParty` | Vietnam: a related party, with its relationship and dates (#111); `addParty` adds one that was never a customer or supplier. No agent tool writes it | `set_related_party` |
@@ -546,6 +547,10 @@ A person makes a draft budget official. The second approval that isn't for a pos
 **Lapsed.** `discard_budget_draft` deletes a draft and lapses its pending or approved-not-used approvals (approval event `lapsed`, code `BUDGET_DISCARDED`).
 
 **Budgets set before this round** have no status (`setBefore`): in force, never changed, never superseded except by an approved revision of them.
+
+## What-if copy posting (issue 234)
+
+A marked what-if copy opens as its own Fyo with the `whatif` posting gate. Only a journal entry made in that copy by a copy-scoped call can post or cancel there. The gate reads the marker on the connection being written, checks the file's real path, and writes a `WhatIfPosted` trace in the same transaction. The copy needs no human approval because it is a simulation; the company's Fyo retains the approval gate and cannot register a second gate. Refresh rebuilds from the books and replays the traced assumptions in the new copy before swapping it in. The copy post, cancel and read tools are not in the agent registry or HTTP route while VN-Q15 is pending.
 
 ## Credentials
 

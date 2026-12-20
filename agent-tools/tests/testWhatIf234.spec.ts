@@ -983,7 +983,7 @@ test('verifier 234 S2-1 (P1, lead): a WHATIF- number series and a draft named by
   t.end();
 });
 
-test('lead (S2): nothing in the books writes an AuditRecord of kind WhatIfPosted (no tool, route, import, model or page)', (t) => {
+test('lead (S2) / R2: only the copy gate writes a WhatIfPosted trace', (t) => {
   const repo = path.resolve(__dirname, '..', '..');
   const hits: string[] = [];
   const walk = (dir: string) => {
@@ -1022,11 +1022,15 @@ test('lead (S2): nothing in the books writes an AuditRecord of kind WhatIfPosted
   t.deepEqual(
     hits.sort(),
     [
+      'agent-tools/tools/whatif.ts',
       'agent-tools/whatif/check.ts',
       'local-app/whatifCheck.js',
+      'models/baseModels/AuditRecord/AuditRecord.ts',
+      'models/whatif/trace.ts',
       'schemas/app/AuditRecord.json',
+      'server/whatif/gate.ts',
     ],
-    'the kind is named only by the check that reads it, the refusal’s words and the schema that lists it (round 2’s gate adds the one writer, in server/whatif/)'
+    'the copy gate is the sole writer; the model guards it; the other hits read or declare the kind'
   );
   const audit = fs.readFileSync(
     path.join(repo, 'agent-tools/auditLog.ts'),

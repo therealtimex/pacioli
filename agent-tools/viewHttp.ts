@@ -206,6 +206,8 @@ import { microSize } from './microSize';
 import { householdOwnerCard } from './householdOwnerCard';
 import { householdReturnsCard } from './householdReturns';
 import { companyToday, companyTodaySync } from 'models/companyTimeZone';
+import { statedFiscalYear } from 'models/fiscalYear';
+import { filingChoiceOf, savedFiling } from 'models/taxFilingChoices';
 import { olderIdentityOf } from './invoiceNowOlderIdentity';
 import { partyGstCorrectionOf } from './partyGstCorrection';
 import {
@@ -521,6 +523,8 @@ export const VIEW_ROUTES = [
   'gstr-1',
   // #120 SG7: Singapore's GST F5 return (preview).
   'gst-f5',
+  // #235 round 4: how often VAT (VN) or GST (SG) is filed, as saved.
+  'tax-filing',
   // #120 task inf0 (lic): one party's older invoices whose UEN the owner
   // confirms (agent-tools/invoiceNowOlderIdentity.ts).
   'invoicenow-older-identity',
@@ -3412,6 +3416,24 @@ const ROUTES: Record<
     const gstF5Return = await read(fyo, 'get_gst_f5_return', defined(q));
     const invoiceNow = await gstF5InvoiceNow(fyo, gstF5Return);
     return { gstF5Return, ...(invoiceNow ? { invoiceNow } : {}) };
+  },
+
+  // #235 round 4 (task vn12): how often the company files VAT (Vietnam) or
+  // GST (Singapore), as the owner saved it, for the card under the return
+  // and the period the page opens on (Product/UX r4 S3-1); a viewer reads
+  // it too. `fyEndMonth`: the year end GST periods line up with.
+  async 'tax-filing'(fyo) {
+    const choice = filingChoiceOf(fyo);
+    const saved = await savedFiling(fyo);
+    const fy = choice === 'gstPeriod' ? await statedFiscalYear(fyo) : null;
+    return {
+      taxFiling: {
+        choice,
+        ...saved,
+        fyEndMonth: fy ? Number(fy.end.slice(5, 7)) : null,
+        today: await companyToday(fyo),
+      },
+    };
   },
 
   // #120 task inf0 (lic): the owner's page to confirm older invoices' UEN,

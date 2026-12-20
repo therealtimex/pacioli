@@ -65,6 +65,7 @@ import Form1120 from './pages/Form1120.vue';
 import Form1120S from './pages/Form1120S.vue';
 import Form1065 from './pages/Form1065.vue';
 import MonthEnd from './pages/MonthEnd.vue';
+import ControlFindings from './pages/ControlFindings.vue';
 import FixedAssets from './pages/FixedAssets.vue';
 import Schedules from './pages/Schedules.vue';
 import Loyalty from './pages/Loyalty.vue';
@@ -322,6 +323,13 @@ export const router = createRouter({
     },
     // #35: the pre-close check, closing and reopening the books.
     { path: '/month-end', name: 'month-end', component: MonthEnd },
+    // Issue 237 round 3: a period's control findings, its answers and
+    // sign-offs (under Month end in the menu, Product/UX 237 r3 Q2).
+    {
+      path: '/control-findings',
+      name: 'control-findings',
+      component: ControlFindings,
+    },
     // r20: #37 and #38.
     { path: '/assets', name: 'fixed-assets', component: FixedAssets },
     { path: '/schedules', name: 'schedules', component: Schedules },

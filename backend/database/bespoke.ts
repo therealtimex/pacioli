@@ -50,6 +50,23 @@ export class BespokeQueries {
     await db.knex!.raw(`RELEASE SAVEPOINT ${n}`);
   }
 
+  /**
+   * Issue 234 round 2: the what-if copy marker's rows (agent-tools/whatif/
+   * builder.ts), read on this connection, so inside the posting's
+   * savepoint; [] when the table isn't there. The what-if gate reads it.
+   */
+  static async readWhatIfMarker(
+    db: DatabaseCore
+  ): Promise<Record<string, unknown>[]> {
+    const table = (await db.knex!.raw(
+      "SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = '__pacioli_whatif'"
+    )) as unknown[];
+    if (!table.length) return [];
+    return (await db.knex!.raw(
+      'SELECT * FROM "__pacioli_whatif"'
+    )) as Record<string, unknown>[];
+  }
+
   static async getLastInserted(
     db: DatabaseCore,
     schemaName: string

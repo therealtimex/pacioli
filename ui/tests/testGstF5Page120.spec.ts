@@ -162,11 +162,27 @@ const fill = (s: string, p: Record<string, string | number>) =>
 
 /** The view, mocked: what each read asked for, and what it answers. */
 let reads: { name: string; query: Record<string, unknown> }[] = [];
+let filingReads = 0;
+/** issue 235 round 4: the saved frequency the page reads; none by default. */
+let filing: () => unknown = () => ({
+  choice: 'gstPeriod',
+  stretches: [],
+  savedOn: null,
+  actionId: null,
+  fyEndMonth: null,
+  today: '2026-12-02',
+});
 /** The files the page saved (its CSV), as it gave them. */
 let saved: { text: string; fileName: string }[] = [];
 function mocks(answer: (query: Record<string, unknown>) => unknown) {
   const api = {
     view: async (_token: string, name: string, query: Any = {}) => {
+      // issue 235 round 4: how often the tax is filed, read on opening
+      // (its own list: the return's reads are pinned below).
+      if (name === 'tax-filing') {
+        filingReads++;
+        return { taxFiling: filing() };
+      }
       reads.push({ name, query });
       const out = answer(query);
       if (out instanceof Error) throw out;
@@ -1287,6 +1303,48 @@ test('issue 120 SG7 6: the page: the default period, the picker by dates, the ad
     'a calendar year: the last calendar quarter ended'
   );
   cal.unmount();
+  asOwner();
+
+  // issue 235 round 4 (Product/UX r4 S3-1): a saved six-month period (a
+  // February year end): its last ended period, and the six-month choices.
+  asOwner('en', 'Singapore', '2026-03-01');
+  const tf = await import('../src/lib/taxFiling');
+  const stretches = [{ from: '2025-03', months: 6 as const }];
+  filing = () => ({
+    choice: 'gstPeriod',
+    stretches,
+    savedOn: '2026-01-05',
+    actionId: 'APA-1',
+    fyEndMonth: 2,
+    today: fmt.today(),
+  });
+  reads = [];
+  const six = await mountPage(PAGE, {
+    route: '/gst-f5-return',
+    mocks: mocks(answerWith()),
+  });
+  const half = tf.periodDays(tf.lastEndedPeriod(stretches, fmt.today())!);
+  t.deepEqual(
+    reads.map((r) => r.query),
+    [{ fromDate: half.from, toDate: half.to }],
+    'issue 235 r4: the saved six months’ last ended period, one read'
+  );
+  t.ok(six.one('tax-filing'), 'the card under the return');
+  t.ok(
+    allNodes(six.root).some(
+      (n) => n.tag === 'optgroup' && n.props.label === 'Six-month periods'
+    ),
+    'six-month periods offered'
+  );
+  six.unmount();
+  filing = () => ({
+    choice: 'gstPeriod',
+    stretches: [],
+    savedOn: null,
+    actionId: null,
+    fyEndMonth: null,
+    today: '2026-12-02',
+  });
   asOwner();
 
   // pl: the dates the language's way.
