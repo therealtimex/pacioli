@@ -333,7 +333,7 @@ test('rd2: a supplier debit note for a bill with 100 off each unit', async (t) =
   t.ok(texts.includes('Discount 100.00 per unit'), 'printed per unit');
 });
 
-test('rd2: an invoice-level discount amount is still refused', async (t) => {
+test('sweep: a partial credit note takes an invoice-level discount amount', async (t) => {
   const draft = fyo.doc.getNewDoc('SalesInvoice', {
     party: 'RD Party',
     account: 'Debtors',
@@ -345,24 +345,45 @@ test('rd2: an invoice-level discount amount is still refused', async (t) => {
   await draft.runFormulas();
   await draft.sync();
   await post('SalesInvoice', draft.name!);
-  const out = await call('create_draft_credit_note', {
-    idempotencyKey: `rd2-refused-${++seq}`,
+  const note = await write('create_draft_credit_note', {
+    returnReason: 'Returned (test)',
+    invoiceType: 'SalesInvoice',
+    invoice: draft.name,
+    date: '2026-03-20',
+    lines: [{ item: 'RD Extra', quantity: 1 }],
+  });
+  t.ok(note.name, 'a draft note was made');
+  t.notOk(note.creditNote.exact, 'one of two units is a partial return');
+  const saved = await fyo.doc.getDoc('SalesInvoice', note.name);
+  t.equal(saved.setDiscountAmount, true, 'the core kept an amount discount');
+  t.ok(Number(saved.discountAmount) > 0, 'the core gave this unit a share');
+  t.end();
+});
+
+test('sweep: discount after tax remains refused by the credit-note tool', async (t) => {
+  const draft = fyo.doc.getNewDoc('SalesInvoice', {
+    party: 'RD Party',
+    account: 'Debtors',
+    date: parseCalendarDate('2026-03-10'),
+    discountAfterTax: true,
+    discountPercent: 5,
+    items: [{ item: 'RD Extra', quantity: 1, rate: fyo.pesa(500), tax: 'RD9' }],
+  });
+  await draft.runFormulas();
+  await draft.sync();
+  await post('SalesInvoice', draft.name!);
+  const refused = await call('create_draft_credit_note', {
+    idempotencyKey: `rd2-after-tax-${++seq}`,
     agentId: 'rd2-agent',
     reason: 'rd2 test',
     returnReason: 'Returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: draft.name,
     date: '2026-03-20',
-  }).then(
-    () => null,
-    (e: Any) => e
-  );
-  t.ok(out, 'refused');
-  t.match(
-    String(out?.message),
-    /has an invoice discount given as an amount; a credit note has no defined share of a fixed amount/,
-    'with the reason'
-  );
+  }).then(() => null, (error: Any) => error);
+  t.ok(refused, 'the tool refused the note');
+  t.match(String(refused?.message), /discount after tax/, 'the reason is clear');
+  t.end();
 });
 
 closeTestFyo(fyo, __filename);
