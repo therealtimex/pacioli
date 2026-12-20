@@ -425,6 +425,19 @@ export async function donorCheck(fyo: Fyo, year: number) {
   // gift, whatever its amount now: it is to be made again and sent.
   const lettersToCorrect = [];
   const inKindNotChecked = [];
+  const unresolvedSettlements = read.contributions
+    .filter((c) => c.kind === 'Cash')
+    .flatMap((c) =>
+      (c.settlementReviews ?? [])
+        .filter((r) => r.purpose === 'unknown')
+        .map((r) => ({
+          party: c.party,
+          gift: c.name,
+          settlement: r.sourceName,
+          sourceRow: r.sourceRow,
+          amount: money(r.amount),
+        }))
+    );
   for (const c of read.contributions) {
     if (c.kind !== 'Cash') {
       inKindNotChecked.push(
@@ -485,12 +498,14 @@ export async function donorCheck(fyo: Fyo, year: number) {
     missingAcknowledgments,
     missingDisclosures,
     lettersToCorrect,
+    unresolvedSettlements,
     inKindNotChecked,
     ...writtenOffJson(read.contributions.filter((c) => c.kind === 'Cash')),
     ok:
       !missingAcknowledgments.length &&
       !missingDisclosures.length &&
-      !lettersToCorrect.length,
+      !lettersToCorrect.length &&
+      !unresolvedSettlements.length,
     note: 'IRS Publication 1771: a written acknowledgment for a single contribution of 250 or more; a disclosure for a quid pro quo contribution of more than 75. Adjustments (credit notes, refunds) are in no check. Preview: review with a US tax preparer.',
   };
 }

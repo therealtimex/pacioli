@@ -6,7 +6,7 @@
 import { Invoice as InvoiceModel } from 'models/baseModels/Invoice/Invoice';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { acknowledgmentsOf } from 'models/regionalModels/us/donorAcknowledgment';
-import { setDonorSettlementPurpose } from '../tools/donors';
+import { recordedLetter, setDonorSettlementPurpose } from '../tools/donors';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -659,6 +659,30 @@ test('issue 219: a gift with a part written off is named, with the amount', asyn
     letter.writtenOff.map((w: Any) => w.writtenOff),
     ['29.00'],
     'and the letter’s answer'
+  );
+  t.equal(letter.covered[0].amount, '1000.00', 'confirmed gross card charge in the letter');
+  await setDonorSettlementPurpose(
+    fyo,
+    {
+      invoice: String(one.name),
+      sourceType: review.sourceType,
+      sourceName: review.sourceName,
+      sourceRow: review.sourceRow,
+      purpose: 'forgiven',
+      evidence: 'Synthetic correction: bank record proves only 971 paid',
+    },
+    { by: 'test-owner', reason: 'corrected evidence', key: `test-220-${++seq}`, tool: 'test' }
+  );
+  t.deepEqual(await gift(2026, 'Fee'), ['971.00', '29.00', '0.00'], 'forgiven part excluded');
+  const corrected = await read('get_donor_acknowledgment_check', { year: 2026 });
+  t.ok(
+    corrected.lettersToCorrect.some((c: Any) => c.party === 'Fee'),
+    'old letter is marked for correction'
+  );
+  t.equal(
+    (await recordedLetter(fyo, letter.acknowledgment)).covered[0].amount,
+    '1000.00',
+    'the earlier letter keeps its original snapshot'
   );
   const none = await read('get_donor_contributions', {
     year: 2026,
