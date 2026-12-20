@@ -685,7 +685,7 @@ async function saveValue(c: DonorContribution, row: string) {
                   <dd class="tnum">{{ amt(review.amount) }}</dd>
                 </div>
               </dl>
-              <p v-if="review.purpose !== 'unknown'" class="text-sm" data-test="donor-settlement-evidence">
+              <p v-if="review.evidence" class="text-sm" data-test="donor-settlement-evidence">
                 {{ t('donors.settlement.evidenceShown', { evidence: review.evidence ?? '' }) }}
                 <span class="text-text-muted"> · {{ review.setBy }} · {{ day(review.setAt?.slice(0, 10) ?? '') }}</span>
               </p>

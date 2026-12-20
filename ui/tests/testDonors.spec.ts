@@ -1059,6 +1059,24 @@ test('#220: a fully forgiven gift keeps its earlier letter in manual correction'
   } finally { checkAs = null; }
 });
 
+test('#220: evidence stays visible after a decision is corrected to unresolved', async (t) => {
+  const page = await mountDonors(() => {
+    const v = donors();
+    v.donors[1].contributions[0].settlementReviews = [{
+      sourceType: 'Payment', sourceName: 'PAY-1020', sourceRow: 'alloc-corrected',
+      invoice: 'SINV-1001', date: '2026-06-15', amount: '30.00',
+      purpose: 'unknown', evidence: 'New owner record conflicts with the first decision',
+      setBy: 'Sample owner', setAt: '2026-12-19T00:00:00.000Z',
+    }];
+    return v;
+  });
+  const evidence = page.byTest('donor-settlement-evidence');
+  t.equal(evidence.length, 1, 'corrected unknown row shows its saved evidence');
+  t.ok(textOf(evidence[0]).includes('Sample owner'), 'actor remains visible');
+  t.ok(textOf(evidence[0]).includes('New owner record'), 'evidence remains visible');
+  page.unmount();
+});
+
 test('issue 219 (Product/UX S4): Letters to send by donor, as the cards are', (t) => {
   const base = check(false);
   const at = (party: string, name: string) => ({ ...item('x'), party, name });
