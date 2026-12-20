@@ -567,7 +567,11 @@ test('issue 219: a gift with a part written off is named, with the amount', asyn
 
   const one = await sell('Fee', '2026-05-05', [{ item: GIFT, rate: 1000 }]);
   await settle(one, '2026-05-06', '1000.00', 29);
-  t.deepEqual(await gift(2026, 'Fee'), ['1000.00', '29.00'], 'a payment');
+  t.deepEqual(
+    await gift(2026, 'Fee'),
+    ['971.00', '29.00'],
+    'an unclassified write-off is not presented as given'
+  );
 
   // Half off, beside goods of 500: half of what was paid is the gift's.
   const mixed = await sell('Mixed off', '2026-05-05', [
