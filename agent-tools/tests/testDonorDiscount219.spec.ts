@@ -626,6 +626,8 @@ test('issue 219: a gift with a part written off is named, with the amount', asyn
     ],
     'the check before a letter names each'
   );
+  t.equal(check.ok, false, 'unknown settlements keep the check open');
+  t.equal(check.unresolvedSettlements.length, 3, 'each unknown gift is listed');
   t.ok(/owner-confirmed/.test(check.writtenOffNote), 'requires an explicit choice');
   const all = await read('get_donor_contributions', { year: 2026 });
   t.equal(all.writtenOff.length, 3, 'the list too');
@@ -689,6 +691,66 @@ test('issue 219: a gift with a part written off is named, with the amount', asyn
     party: 'In euros',
   });
   t.notOk('writtenOff' in none, 'nothing said where there is none');
+  t.end();
+});
+
+test('issue 220: one payment can classify its two gift allocations separately', async (t) => {
+  const first = await sell('Split donor', '2026-06-01', [
+    { item: GIFT, rate: 600 },
+  ]);
+  const second = await sell('Split donor', '2026-06-01', [
+    { item: SECOND, rate: 400 },
+  ]);
+  const p = fyo.doc.getNewDoc('Payment', {
+    party: 'Split donor',
+    date: '2026-06-02',
+    paymentType: 'Receive',
+    account: first.account,
+    paymentAccount: 'Cash',
+    paymentMethod: 'Cash',
+    amount: fyo.pesa('1000'),
+    writeoff: fyo.pesa('100'),
+  });
+  await p.append('for', {
+    referenceType: 'SalesInvoice', referenceName: first.name,
+    amount: fyo.pesa('600'),
+  });
+  await p.append('for', {
+    referenceType: 'SalesInvoice', referenceName: second.name,
+    amount: fyo.pesa('400'),
+  });
+  await p.sync();
+  await p.submit();
+  const current = (await list(2026, 'Split donor')).contributions;
+  const byName = new Map(current.map((c: Any) => [c.name, c]));
+  t.deepEqual(
+    [byName.get(first.name)?.amount, byName.get(second.name)?.amount],
+    ['540.00', '360.00'],
+    'both allocations start unknown, with 60 and 40 held apart'
+  );
+  const mark = async (inv: Invoice, purpose: 'processor_fee' | 'forgiven') => {
+    const review = byName.get(inv.name)?.settlementReviews[0];
+    return setDonorSettlementPurpose(fyo, {
+      invoice: String(inv.name),
+      sourceType: review.sourceType,
+      sourceName: review.sourceName,
+      sourceRow: review.sourceRow,
+      purpose,
+      evidence: `Synthetic record for ${String(inv.name)} shows ${purpose}`,
+    }, {
+      by: 'test-owner', reason: 'reviewed two allocations',
+      key: `test-220-${++seq}`, tool: 'test',
+    });
+  };
+  await mark(first, 'processor_fee');
+  await mark(second, 'forgiven');
+  const after = (await list(2026, 'Split donor')).contributions;
+  const amounts = new Map(after.map((c: Any) => [c.name, c.amount]));
+  t.deepEqual(
+    [amounts.get(first.name), amounts.get(second.name)],
+    ['600.00', '360.00'],
+    'the confirmed fee keeps gross while forgiveness stays excluded'
+  );
   t.end();
 });
 
