@@ -156,6 +156,14 @@ test('each kind at its own rate, worked out by hand; agents have no VAT figure; 
   });
   t.equal(saved.status, 200, 'the owner sorted seven lines');
   t.equal(saved.payload.microBusinessKindsRequest.changed, true);
+  // Sweep 12-19 item 40: a kinds-only save is counted in the answer itself.
+  const savedAction = saved.payload.microBusinessKindsRequest.actionId;
+  t.ok(savedAction, 'the save recorded an action');
+  t.deepEqual(
+    [saved.payload.changed, saved.payload.actionId, saved.payload.actionIds],
+    [true, savedAction, [savedAction]],
+    'the answer says changed, with that action'
+  );
 
   await sale(A, '2027-10-05', [
     ['Rau', 100_000_000],
@@ -436,6 +444,11 @@ test('the agent’s read: cut where the group changes, only the taxes on revenue
 test('the owner’s choice: saved once, refused where it can’t be kept', async (t) => {
   const same = await kinds(A, 2028, { 'Làm đẹp': 'other', 'Rau củ': 'goods' });
   t.equal(same.payload.microBusinessKindsRequest.changed, false, 'no new row');
+  t.deepEqual(
+    [same.payload.changed, same.payload.actionId, same.payload.actionIds],
+    [false, null, []],
+    'the same kinds again: the answer says nothing changed (item 40)'
+  );
   const before = figures(await microRevenueTax(A, '2028-01-01', '2028-03-31'));
   for (const [body, words, name] of [
     [

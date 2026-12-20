@@ -3598,6 +3598,8 @@ async function handleDrafting(
           draftsFor?.changed ||
           orgType?.changed ||
           taxGroup?.changed ||
+          // Sweep 12-19 item 40: a kinds-only save said false.
+          businessKinds?.changed ||
           cooperativeRevenueChoice?.changed ||
           taxStatus?.changed ||
           taxSetup?.changed ||
@@ -3653,6 +3655,7 @@ async function handleDrafting(
         draftsFor?.actionId ??
         orgType?.actionId ??
         taxGroup?.actionId ??
+        businessKinds?.actionId ??
         cooperativeRevenueChoice?.actionId ??
         taxStatus?.actionId ??
         taxSetup?.actionId ??
@@ -3705,6 +3708,7 @@ async function handleDrafting(
         draftsFor?.actionId,
         orgType?.actionId,
         taxGroup?.actionId,
+        businessKinds?.actionId,
         cooperativeRevenueChoice?.actionId,
         taxStatus?.actionId,
         taxSetup?.actionId,
