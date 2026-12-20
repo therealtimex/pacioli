@@ -356,7 +356,17 @@ test('sweep: a partial credit note takes an invoice-level discount amount', asyn
   t.notOk(note.creditNote.exact, 'one of two units is a partial return');
   const saved = await fyo.doc.getDoc('SalesInvoice', note.name);
   t.equal(saved.setDiscountAmount, true, 'the core kept an amount discount');
-  t.ok(Number(saved.discountAmount) > 0, 'the core gave this unit a share');
+  t.equal(
+    (saved.discountAmount as { float: number }).float,
+    25,
+    'the note takes half of the 50 discount'
+  );
+  await post('SalesInvoice', note.name);
+  t.deepEqual(
+    await ledger(note.name),
+    { Debtors: -517.75, Discounts: -25, Sales: 500, 'RD Tax': 42.75 },
+    'the posted note reverses one unit and its 25 discount share'
+  );
   t.end();
 });
 
@@ -380,9 +390,16 @@ test('sweep: discount after tax remains refused by the credit-note tool', async 
     invoiceType: 'SalesInvoice',
     invoice: draft.name,
     date: '2026-03-20',
-  }).then(() => null, (error: Any) => error);
+  }).then(
+    () => null,
+    (error: Any) => error
+  );
   t.ok(refused, 'the tool refused the note');
-  t.match(String(refused?.message), /discount after tax/, 'the reason is clear');
+  t.match(
+    String(refused?.message),
+    /discount after tax/,
+    'the reason is clear'
+  );
   t.end();
 });
 
