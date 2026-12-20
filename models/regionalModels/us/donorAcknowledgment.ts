@@ -785,7 +785,7 @@ export async function settlementsOf(
         toCents(saved.amount) !== row.writtenOff
       ) continue;
       const purpose = String(saved.purpose);
-      if (purpose !== 'processor_fee' && purpose !== 'forgiven') continue;
+      if (purpose !== 'processor_fee' && purpose !== 'forgiven' && purpose !== 'unknown') continue;
       row.purpose = purpose;
       row.evidence = String(saved.evidence ?? '');
       row.setBy = String(saved.setBy ?? '');

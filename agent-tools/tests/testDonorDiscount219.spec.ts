@@ -687,6 +687,17 @@ test('issue 219: a gift with a part written off is named, with the amount', asyn
     '1000.00',
     'the earlier letter keeps its original snapshot'
   );
+  await setDonorSettlementPurpose(fyo, {
+    invoice: String(one.name), sourceType: review.sourceType,
+    sourceName: review.sourceName, sourceRow: review.sourceRow,
+    purpose: 'unknown', evidence: 'Synthetic correction back to unresolved pending the donor record',
+  }, { by: 'test-owner', reason: 'corrected to unresolved', key: `test-220-${++seq}`, tool: 'test' });
+  const correctedUnknown = (await list(2026, 'Fee')).contributions[0].settlementReviews[0];
+  t.equal(correctedUnknown.purpose, 'unknown', 'corrected purpose remains unresolved');
+  t.equal(correctedUnknown.evidence, 'Synthetic correction back to unresolved pending the donor record',
+    'the live donors read keeps saved evidence on an unknown correction');
+  t.equal(correctedUnknown.setBy, 'test-owner', 'the live read keeps the correcting actor');
+  t.ok(correctedUnknown.setAt, 'the live read keeps the correction date');
   const none = await read('get_donor_contributions', {
     year: 2026,
     party: 'In euros',
