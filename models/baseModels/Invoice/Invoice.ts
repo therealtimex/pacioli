@@ -62,7 +62,11 @@ import { StockTransfer } from 'models/inventory/StockTransfer';
 import { validateBatch } from 'models/inventory/helpers';
 import { derivePosting } from 'models/posting/gate';
 import { ModelNameEnum } from 'models/types';
-import { receiptLineDiscounts } from 'models/inventory/receiptDiscount';
+import {
+  receiptLineDiscounts,
+  receivedNotBilledAccount,
+  receiptOf,
+} from 'models/inventory/receiptDiscount';
 import { Money } from 'pesa';
 import { FieldTypeEnum, Schema } from 'schemas/types';
 import { getIsNullOrUndef, joinMapLists, safeParseFloat } from 'utils';
@@ -2223,6 +2227,18 @@ export abstract class Invoice extends Transactional {
     spread: TaxBaseState
   ): Promise<TaxBaseState['way'] | undefined> {
     if (!this.name || !this.netsInvoiceDiscount(spread)) return undefined;
+    // #221: billing a posted receipt deliberately debits 3389 at its full
+    // price and credits the discount to stock/cost. That full 3389 row does
+    // not mean the invoice used the old tax-base reading.
+    if (
+      this.schemaName === ModelNameEnum.PurchaseInvoice &&
+      this.backReference &&
+      (this.items ?? []).some(
+        (item) => item.account === receivedNotBilledAccount(this.fyo)
+      ) &&
+      (await receiptOf(this))
+    )
+      return undefined;
     const settings = this.fyo.singles.AccountingSettings;
     const cacheKey = this.readsAsStored
       ? [
