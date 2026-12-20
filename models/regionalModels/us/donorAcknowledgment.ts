@@ -172,6 +172,7 @@ export type SettlementPurpose = 'processor_fee' | 'forgiven' | 'unknown';
 export interface SettlementReview {
   sourceType: 'Payment' | 'JournalEntry';
   sourceName: string;
+  date: string;
   sourceRow: string;
   invoice: string;
   amount: bigint;
@@ -369,6 +370,7 @@ export async function contributionsOfYear(
     if (
       c.amount !== 0n ||
       (c.unresolved ?? 0n) > 0n ||
+      (c.settlementReviews ?? []).length > 0 ||
       (c.invoiced ?? 0n) <= 0n
     ) {
       docs.set(`${c.schemaName}\u0000${c.name}\u0000${c.party}\u0000Cash`, c);
@@ -449,10 +451,10 @@ export async function contributionsOfYear(
   );
   return {
     contributions: all.filter(
-      (c) => c.amount > 0n || (c.unresolved ?? 0n) > 0n
+      (c) => c.amount > 0n || (c.unresolved ?? 0n) > 0n || (c.settlementReviews ?? []).length > 0
     ),
     adjustments: all.filter(
-      (c) => c.amount <= 0n && (c.unresolved ?? 0n) === 0n
+      (c) => c.amount <= 0n && (c.unresolved ?? 0n) === 0n && !(c.settlementReviews ?? []).length
     ),
     unattributed: { count: anon.size, total: anonTotal, entries },
     pledges: pledges.sort((a, b) =>
@@ -613,6 +615,7 @@ async function receivedByPayment(
       .map((x) => ({
         sourceType: x.sourceType,
         sourceName: x.sourceName,
+        date: x.date,
         sourceRow: x.sourceRow,
         invoice: x.invoice,
         amount: shareOf(x.writtenOff, contribution, g.grand),

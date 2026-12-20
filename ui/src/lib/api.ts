@@ -1727,6 +1727,28 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         body
       ),
 
+    /** #220: the owner's evidence-backed choice for one gift settlement. */
+    setDonorSettlementPurpose: (
+      token: string,
+      body: {
+        invoice: string;
+        sourceType: 'Payment' | 'JournalEntry';
+        sourceName: string;
+        sourceRow: string;
+        purpose: 'processor_fee' | 'forgiven' | 'unknown';
+        evidence: string;
+        approverId: string;
+        approverKind: 'human' | 'delegate';
+        reason: string;
+      }
+    ) =>
+      call<{ settlementPurpose: { changed: boolean; auditRecord: string | null } }>(
+        token,
+        'POST',
+        'api/approvals/donor-settlement-purpose',
+        body
+      ),
+
     /**
      * issue 138 (task vn9): whether an entry is the household owner's own
      * money; the owner's or a named approver's. Posts and approves nothing.

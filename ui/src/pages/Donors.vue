@@ -28,8 +28,10 @@ import {
   needsLetter,
   overGift,
   validValue,
+  type Donor,
   type DonorCheck,
   type DonorContribution,
+  type DonorSettlementReview,
   type DonorsView,
 } from '../lib/donors';
 import { ApiError, isTokenRefusal } from '../lib/api';
@@ -37,7 +39,7 @@ import { downloadBytes } from '../lib/download';
 import { focusAfter } from '../lib/focusHeading';
 import { amt, day, today } from '../lib/format';
 import { pdfBytes } from '../lib/print';
-import { session, t, tn } from '../lib/session';
+import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import { refusalFocus, viewFieldIssues } from '../lib/fieldRefusal';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -55,6 +57,7 @@ import Label from '../components/ui/Label.vue';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
+import Textarea from '../components/ui/Textarea.vue';
 
 usePageTitle(() => t('donors.title'));
 const route = useRoute();
@@ -149,7 +152,140 @@ const busy = ref('');
 const failed = (err: unknown) =>
   err instanceof ApiError && !isTokenRefusal(err) ? err.message : handleError(err);
 
+// #220: a single settlement row is one choice for one gift. The same
+// payment can appear on another gift with a different purpose.
+const reviewRowsOf = (d: Donor) =>
+  d.contributions.flatMap((c) =>
+    (c.settlementReviews ?? []).map((review) => ({ gift: c, review }))
+  );
+const heldRowsOf = (d: Donor) =>
+  reviewRowsOf(d).filter(({ review }) => review.purpose === 'unknown');
+const held = (d: Donor) => heldRowsOf(d).length > 0;
+const settlementChoices = ['processor_fee', 'forgiven'] as const;
+const forgivenOf = (c: DonorContribution) =>
+  (c.settlementReviews ?? [])
+    .filter((r) => r.purpose === 'forgiven')
+    .reduce((sum, r) => sum + Number(r.amount), 0)
+    .toFixed(2);
+const unresolvedOf = (d: Donor) =>
+  d.contributions.reduce((sum, c) => sum + Number(c.unresolved ?? '0'), 0).toFixed(2);
+const forgivenTotalOf = (d: Donor) =>
+  d.contributions.reduce((sum, c) => sum + Number(forgivenOf(c)), 0).toFixed(2);
+const reviewId = (gift: string, sourceType: string, row: string) =>
+  `donor-review-${gift}-${sourceType}-${row}`;
+const statusId = (gift: string, sourceType: string, row: string) =>
+  `donor-review-status-${gift}-${sourceType}-${row}`;
+const reviewButtonId = (gift: string, sourceType: string, row: string) =>
+  `donor-review-button-${gift}-${sourceType}-${row}`;
+const holdId = (party: string) => `donor-hold-${party}`;
+function focusId(id: string) {
+  void nextTick(() => {
+    const target = document.getElementById(id);
+    target?.scrollIntoView({ block: 'nearest' });
+    target?.focus();
+  });
+}
+function focusReview(gift: string, sourceType: string, row: string) {
+  focusId(reviewId(gift, sourceType, row));
+}
+function focusFirstReview(d: Donor) {
+  const first = heldRowsOf(d)[0];
+  if (first)
+    focusReview(first.gift.name, first.review.sourceType, first.review.sourceRow);
+}
+
+const settlementEditing = ref<{
+  key: string;
+  purpose: 'processor_fee' | 'forgiven' | null;
+  evidence: string;
+} | null>(null);
+const settlementError = ref('');
+const settlementField = ref<'purpose' | 'evidence' | 'sourceRow'>('purpose');
+function openSettlement(c: DonorContribution, r: DonorSettlementReview) {
+  const key = reviewId(c.name, r.sourceType, r.sourceRow);
+  settlementError.value = '';
+  settlementEditing.value = {
+    key,
+    purpose: r.purpose === 'unknown' ? null : r.purpose,
+    evidence: r.evidence ?? '',
+  };
+  focusId(`${key}-processor_fee`);
+}
+function closeSettlement(c: DonorContribution, r: DonorSettlementReview) {
+  settlementEditing.value = null;
+  settlementError.value = '';
+  focusId(reviewButtonId(c.name, r.sourceType, r.sourceRow));
+}
+function refuseSettlement(
+  c: DonorContribution,
+  r: DonorSettlementReview,
+  field: 'purpose' | 'evidence' | 'sourceRow',
+  message: string
+) {
+  settlementField.value = field;
+  settlementError.value = message;
+  focusId(
+    field === 'sourceRow'
+      ? reviewId(c.name, r.sourceType, r.sourceRow)
+      : `${reviewId(c.name, r.sourceType, r.sourceRow)}-${field === 'purpose' ? 'processor_fee' : 'evidence'}`
+  );
+}
+async function saveSettlement(
+  c: DonorContribution,
+  r: DonorSettlementReview,
+  correction: 'unknown' | null = null
+) {
+  const edit = settlementEditing.value;
+  if (!edit) return;
+  const purpose = correction ?? edit.purpose;
+  if (!purpose) {
+    refuseSettlement(c, r, 'purpose', t('donors.settlement.choose'));
+    return;
+  }
+  if (edit.evidence.trim().length < 3) {
+    refuseSettlement(c, r, 'evidence', t('donors.settlement.needsEvidence'));
+    return;
+  }
+  busy.value = `settlement:${edit.key}`;
+  settlementError.value = '';
+  try {
+    await api.setDonorSettlementPurpose(token(), {
+      invoice: r.invoice,
+      sourceType: r.sourceType,
+      sourceName: r.sourceName,
+      sourceRow: r.sourceRow,
+      purpose,
+      evidence: edit.evidence.trim(),
+      approverId: session.name,
+      approverKind: 'human',
+      reason: t('donors.settlement.reason'),
+    });
+    settlementEditing.value = null;
+    await data.load();
+    notice.value = t('donors.settlement.saved');
+    focusId(statusId(c.name, r.sourceType, r.sourceRow));
+  } catch (err) {
+    const field =
+      err instanceof ApiError
+        ? (err.details as { field?: string } | undefined)?.field
+        : undefined;
+    refuseSettlement(
+      c,
+      r,
+      field === 'evidence' ? 'evidence' : field === 'sourceRow' || field === 'invoice' ? 'sourceRow' : 'purpose',
+      failed(err)
+    );
+  } finally {
+    busy.value = '';
+  }
+}
+
 async function letter(party: string) {
+  const donor = data.data.value?.donors.donors.find((d) => d.party === party);
+  if (donor && held(donor)) {
+    focusId(holdId(party));
+    return;
+  }
   busy.value = `letter:${party}`;
   notice.value = '';
   sendError.value = '';
@@ -319,7 +455,7 @@ async function saveValue(c: DonorContribution, row: string) {
           <p v-if="check?.ok" data-test="donors-check-ok">
             {{ t('donors.check.ok', { year }) }}
           </p>
-          <ul v-else class="space-y-1" data-test="donors-check-list">
+          <ul v-if="!check?.ok && missing.length" class="space-y-1" data-test="donors-check-list">
             <li
               v-for="m in missing"
               :key="m.what + m.schemaName + m.name"
@@ -337,6 +473,28 @@ async function saveValue(c: DonorContribution, row: string) {
               {{ checkText(m) }}
             </li>
           </ul>
+          <div
+            v-if="check?.unresolvedSettlements?.length"
+            class="space-y-1"
+            data-test="donors-check-held"
+          >
+            <h3 class="font-medium">{{ t('donors.settlement.heldTitle') }}</h3>
+            <p class="text-sm text-text-muted">{{ t('donors.settlement.heldCheck') }}</p>
+            <ul class="space-y-1">
+              <li
+                v-for="m in check.unresolvedSettlements"
+                :key="`${m.gift}:${m.sourceType}:${m.sourceRow}`"
+                data-test="donors-check-hold-row"
+              >
+                <a
+                  class="link"
+                  :href="`#${reviewId(m.gift, m.sourceType, m.sourceRow)}`"
+                  @click.prevent="focusReview(m.gift, m.sourceType, m.sourceRow)"
+                >{{ m.party }} · {{ m.gift }} · {{ m.settlement }} ·
+                  {{ amt(m.amount) }} — {{ t('donors.settlement.review') }}</a>
+              </li>
+            </ul>
+          </div>
           <p
             v-if="check?.inKindNotChecked.length"
             class="text-sm text-text-muted"
@@ -383,7 +541,13 @@ async function saveValue(c: DonorContribution, row: string) {
             <h2 class="font-semibold break-words">{{ d.party }}</h2>
             <div class="flex flex-wrap items-center gap-2">
               <Badge
-                v-if="needsLetter(check, d.party)"
+                v-if="held(d)"
+                variant="warning"
+                data-test="donor-status"
+                >{{ t('donors.status.held') }}</Badge
+              >
+              <Badge
+                v-else-if="needsLetter(check, d.party)"
                 variant="warning"
                 data-test="donor-status"
                 >{{
@@ -412,9 +576,19 @@ async function saveValue(c: DonorContribution, row: string) {
                 }}</Badge
               >
               <Button
+                v-if="held(d)"
+                size="sm"
+                variant="outline"
+                data-test="donor-review-first"
+                @click="focusFirstReview(d)"
+                >{{ t('donors.settlement.review') }}</Button
+              >
+              <Button
                 v-if="d.contributions.length"
                 size="sm"
                 variant="outline"
+                :disabled="held(d)"
+                :aria-describedby="held(d) ? holdId(d.party) : undefined"
                 :loading="busy === `letter:${d.party}`"
                 data-test="donor-letter"
                 @click="letter(d.party)"
@@ -422,22 +596,115 @@ async function saveValue(c: DonorContribution, row: string) {
               >
             </div>
           </div>
-          <!-- Issue 219: named before the letter is made; once a letter
-               covers the gift, no more (Product/UX S3). -->
-          <Notice
-            v-for="c in d.contributions.filter(
-              (x) => Number(x.writtenOff) > 0 && !x.acknowledged
-            )"
-            :key="`off-${c.name}`"
-            level="attention"
-            data-test="donor-written-off"
-            >{{
-              t('donors.writtenOff', {
-                document: c.name,
-                amount: amt(c.writtenOff!),
-              })
-            }}</Notice
+          <p
+            v-if="held(d)"
+            :id="holdId(d.party)"
+            tabindex="-1"
+            class="text-sm"
+            data-test="donor-letter-held"
+          >{{ t('donors.settlement.heldLetter') }}</p>
+          <!-- #220: one row per gift/settlement pair, outside the wide table. -->
+          <section
+            v-if="reviewRowsOf(d).length"
+            class="space-y-2"
+            data-test="donor-settlement-review"
           >
+            <h3 class="font-semibold">{{ t('donors.settlement.title') }}</h3>
+            <div
+              v-for="{ gift, review } in reviewRowsOf(d)"
+              :id="reviewId(gift.name, review.sourceType, review.sourceRow)"
+              :key="`${gift.name}:${review.sourceType}:${review.sourceRow}`"
+              tabindex="-1"
+              class="rounded-md border p-3 space-y-2"
+              data-test="donor-settlement-row"
+              :data-gift="gift.name"
+              :data-settlement="review.sourceName"
+            >
+              <p
+                :id="statusId(gift.name, review.sourceType, review.sourceRow)"
+                tabindex="-1"
+                class="font-medium"
+                data-test="donor-settlement-status"
+              >{{ t(`donors.settlement.status.${review.purpose}`) }}</p>
+              <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                <div>
+                  <dt class="text-text-muted">{{ t('donors.settlement.gift') }}</dt>
+                  <dd><router-link :to="docTo(gift.schemaName, gift.name)" class="link id break-all">{{ gift.name }}</router-link>
+                    · {{ day(gift.date) }}</dd>
+                </div>
+                <div>
+                  <dt class="text-text-muted">{{ t('donors.settlement.source') }}</dt>
+                  <dd><router-link :to="docTo(review.sourceType, review.sourceName)" class="link id break-all">{{ review.sourceName }}</router-link> · {{ day(review.date) }}</dd>
+                </div>
+                <div>
+                  <dt class="text-text-muted">{{ t('donors.settlement.amount') }}</dt>
+                  <dd class="tnum">{{ amt(review.amount) }}</dd>
+                </div>
+              </dl>
+              <p v-if="review.purpose !== 'unknown'" class="text-sm" data-test="donor-settlement-evidence">
+                {{ t('donors.settlement.evidenceShown', { evidence: review.evidence ?? '' }) }}
+                <span class="text-text-muted"> · {{ review.setBy }} · {{ day(review.setAt?.slice(0, 10) ?? '') }}</span>
+              </p>
+              <Button
+                v-if="isOwnerSignIn()"
+                :id="reviewButtonId(gift.name, review.sourceType, review.sourceRow)"
+                size="sm"
+                variant="outline"
+                data-test="donor-settlement-button"
+                @click="openSettlement(gift, review)"
+                >{{ t(review.purpose === 'unknown' ? 'donors.settlement.review' : 'donors.settlement.change') }}</Button
+              >
+              <p v-else class="text-sm text-text-muted">{{ t('donors.settlement.ownerOnly') }}</p>
+              <form
+                v-if="settlementEditing?.key === reviewId(gift.name, review.sourceType, review.sourceRow)"
+                class="space-y-3 max-w-xl"
+                novalidate
+                data-test="donor-settlement-form"
+                @submit.prevent="saveSettlement(gift, review)"
+                @keydown.esc.prevent="closeSettlement(gift, review)"
+              >
+                <fieldset class="space-y-2" :aria-invalid="settlementField === 'purpose' && !!settlementError">
+                  <legend class="text-sm font-medium">{{ t('donors.settlement.question', { amount: amt(review.amount) }) }}</legend>
+                  <label v-for="purpose in settlementChoices" :key="purpose" class="flex items-start gap-2 text-sm">
+                    <input
+                      :id="`${reviewId(gift.name, review.sourceType, review.sourceRow)}-${purpose}`"
+                      v-model="settlementEditing.purpose"
+                      type="radio"
+                      :name="`${reviewId(gift.name, review.sourceType, review.sourceRow)}-purpose`"
+                      :value="purpose"
+                    />
+                    <span>{{ t(`donors.settlement.choice.${purpose}`) }}</span>
+                  </label>
+                  <FieldError v-if="settlementField === 'purpose' && settlementError" field="purpose">{{ settlementError }}</FieldError>
+                </fieldset>
+                <div class="space-y-1" data-field="evidence">
+                  <Label :for="`${reviewId(gift.name, review.sourceType, review.sourceRow)}-evidence`">{{ t('donors.settlement.evidence') }}</Label>
+                  <Textarea
+                    :id="`${reviewId(gift.name, review.sourceType, review.sourceRow)}-evidence`"
+                    v-model="settlementEditing.evidence"
+                    class="w-full"
+                    :aria-invalid="settlementField === 'evidence' && !!settlementError"
+                  />
+                  <p class="text-xs text-text-muted">{{ t('donors.settlement.evidenceHelp') }}</p>
+                  <FieldError v-if="settlementField === 'evidence' && settlementError" field="evidence">{{ settlementError }}</FieldError>
+                </div>
+                <FieldError v-if="settlementField === 'sourceRow' && settlementError" field="sourceRow">{{ settlementError }}</FieldError>
+                <div class="flex flex-wrap gap-2">
+                  <Button type="submit" size="sm" :loading="busy === `settlement:${settlementEditing.key}`">{{ t('donors.value.save') }}</Button>
+                  <Button type="button" size="sm" variant="outline" @click="closeSettlement(gift, review)">{{ t('donors.value.cancel') }}</Button>
+                </div>
+                <Button
+                  v-if="review.purpose !== 'unknown'"
+                  type="button"
+                  size="sm"
+                  variant="link"
+                  data-test="donor-settlement-unknown"
+                  @click="saveSettlement(gift, review, 'unknown')"
+                  >{{ t('donors.settlement.markUnknown') }}</Button
+                >
+              </form>
+            </div>
+          </section>
           <!-- 91b (Product/UX S4 7): an in-kind-only donor has no cash totals.
              v3 (Product/UX, v0.4.6 check): the headline is the letter's. -->
           <div
@@ -474,6 +741,12 @@ async function saveValue(c: DonorContribution, row: string) {
                 </div>
               </dl>
             </div>
+            <p v-if="Number(unresolvedOf(d)) > 0" class="text-sm" data-test="donor-unresolved-total">
+              {{ t('donors.settlement.unresolvedTotal', { amount: amt(unresolvedOf(d)) }) }}
+            </p>
+            <p v-if="Number(forgivenTotalOf(d)) > 0" class="text-sm text-text-muted" data-test="donor-forgiven-total">
+              {{ t('donors.settlement.forgivenTotal', { amount: amt(forgivenTotalOf(d)) }) }}
+            </p>
             <p
               v-if="d.letter && d.letter.total !== d.total"
               class="text-sm"
@@ -566,6 +839,8 @@ async function saveValue(c: DonorContribution, row: string) {
                       :data-label="t('donors.col.amount')"
                     >
                       {{ amt(c.amount) }}
+                      <span v-if="Number(c.unresolved ?? '0') > 0" class="block text-xs" data-test="donor-contribution-unresolved">{{ t('donors.settlement.unresolvedLine', { amount: amt(c.unresolved ?? '0') }) }}</span>
+                      <span v-if="Number(forgivenOf(c)) > 0" class="block text-xs text-text-muted" data-test="donor-contribution-forgiven">{{ t('donors.settlement.forgivenLine', { amount: amt(forgivenOf(c)) }) }}</span>
                       <!-- v2: credit notes against this gift, taken off it. -->
                       <span
                         v-for="r in c.returns ?? []"

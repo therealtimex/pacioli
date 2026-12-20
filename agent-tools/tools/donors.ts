@@ -143,6 +143,7 @@ function invoiceJson(c: Contribution) {
         settlementReviews: (c.settlementReviews ?? []).map((r) => ({
           sourceType: r.sourceType,
           sourceName: r.sourceName,
+          date: r.date,
           sourceRow: r.sourceRow,
           invoice: r.invoice,
           amount: money(r.amount),
@@ -173,6 +174,7 @@ const writtenOffJson = (cs: Contribution[]) => {
       settlementReviews: (c.settlementReviews ?? []).map((r) => ({
         sourceType: r.sourceType,
         sourceName: r.sourceName,
+          date: r.date,
         sourceRow: r.sourceRow,
         invoice: r.invoice,
         amount: money(r.amount),
@@ -433,6 +435,8 @@ export async function donorCheck(fyo: Fyo, year: number) {
         .map((r) => ({
           party: c.party,
           gift: c.name,
+          date: c.date,
+          sourceType: r.sourceType,
           settlement: r.sourceName,
           sourceRow: r.sourceRow,
           amount: money(r.amount),
@@ -1000,7 +1004,7 @@ export async function produceDonorLetter(
     );
   }
   const read = await contributionsOfYear(fyo, input.year, input.party);
-  const cash = read.contributions.filter((c) => c.kind === 'Cash');
+  const cash = read.contributions.filter((c) => c.kind === 'Cash' && (c.amount > 0n || (c.unresolved ?? 0n) > 0n));
   const unresolved = cash.flatMap((c) =>
     (c.settlementReviews ?? [])
       .filter((r) => r.purpose === 'unknown')

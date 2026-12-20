@@ -35,6 +35,9 @@ export interface DonorContribution {
   pledged?: string;
   /** Issue 219: how much of `amount` was written off, not paid in. */
   writtenOff?: string;
+  /** #220: known amount excludes unknown and forgiven settlements. */
+  unresolved?: string;
+  settlementReviews?: DonorSettlementReview[];
   /** v3: the whole value in return, across the years it is paid in. */
   valueInReturnTotal?: string;
   /**
@@ -42,6 +45,20 @@ export interface DonorContribution {
    * another amount or value, when none covers it as it is now.
    */
   madeFor?: { acknowledgment: string; amount: string } | null;
+}
+
+export interface DonorSettlementReview {
+  sourceType: 'Payment' | 'JournalEntry';
+  sourceName: string;
+  date: string;
+  sourceRow: string;
+  invoice: string;
+  /** The allocated amount for this gift, not the whole settlement. */
+  amount: string;
+  purpose: 'processor_fee' | 'forgiven' | 'unknown';
+  evidence: string | null;
+  setBy: string | null;
+  setAt: string | null;
 }
 
 export interface DonorReturn {
@@ -133,6 +150,15 @@ export interface DonorCheck {
     letterAmount: string;
     letterValueInReturn: string;
   })[];
+  unresolvedSettlements?: {
+    party: string;
+    gift: string;
+    date: string;
+    sourceType: 'Payment' | 'JournalEntry';
+    settlement: string;
+    sourceRow: string;
+    amount: string;
+  }[];
   inKindNotChecked: DonorCheckItem[];
   ok: boolean;
 }
