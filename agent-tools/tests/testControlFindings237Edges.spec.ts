@@ -503,6 +503,19 @@ test('a batch’s shared journal read gives each item what its own read gives (v
     [['UNSUPPORTED_MANUAL_JE', 'UNUSUAL_PAIR'], ['UNSUPPORTED_MANUAL_JE']],
     'and the comparison says something: 3 August’s pair is new, 25 August’s was seen on 10 August'
   );
+  // Product/UX 237 r3b S2-1: the drafts' lines say they aren't posted, and
+  // the new pair gives its accounts.
+  t.deepEqual(
+    alone[0]?.map((x: Any) => [x.rule, x.draft]),
+    [
+      ['UNSUPPORTED_MANUAL_JE', {}],
+      [
+        'UNUSUAL_PAIR',
+        { pairs: [{ debit: 'Office Rent', credit: 'Travel Expenses' }] },
+      ],
+    ],
+    'r3b: draft figures on each line'
+  );
   t.end();
 });
 

@@ -71,9 +71,20 @@ export function register(router: Router) {
   router.post('/api/approvals/donor-letter', (ctx) =>
     respond(ctx, 'donor-letter')
   );
+  router.post('/api/approvals/donor-settlement-purpose', (ctx) =>
+    respond(ctx, 'donor-settlement-purpose')
+  );
   // Issue 138 (task vn9): is an entry the household owner's own money?
   router.post('/api/approvals/household-owner-answer', (ctx) =>
     respond(ctx, 'household-owner-answer')
+  );
+  // Issue 237 round 3: a person's answer on a control finding, and the
+  // period's sign-off (agent-tools/controls/answers.ts).
+  router.post('/api/approvals/control-finding-answer', (ctx) =>
+    respond(ctx, 'control-finding-answer')
+  );
+  router.post('/api/approvals/control-signoff', (ctx) =>
+    respond(ctx, 'control-signoff')
   );
   router.post('/api/approvals/:id/decide', (ctx) =>
     respond(ctx, ctx.params.id, 'decide')

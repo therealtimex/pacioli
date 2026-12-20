@@ -43,6 +43,7 @@ import { isNamedApprover, session, t, tn } from '../lib/session';
 import { hasOwnerMenu } from '../lib/nav';
 import { plain } from '../lib/ownerWords';
 import { focusAfter } from '../lib/focusHeading';
+import { findingsPage, openKindsWords } from '../lib/controlFindings';
 import { documentTypeName } from '../lib/docTypes';
 import {
   amt,
@@ -176,6 +177,19 @@ const LIST_OF: Record<string, string> = {
   trialBalance: 'check-tb',
 };
 const toList = (key: string) => void focusAfter(`#${LIST_OF[key]}`);
+/**
+ * Issue 237 round 3 (Product/UX 237 r3 Q2): the period's open control
+ * findings, per kind, as a reminder row with the findings page's link for
+ * the same period. It doesn't change ready.
+ */
+const controlFindingsText = computed(() => {
+  const open = check.data.value?.openControlFindings;
+  if (!open) return '';
+  return t('close.controlFindings', {
+    count: open.count,
+    kinds: openKindsWords(open.rules, t),
+  });
+});
 const reviewOpen = () => {
   const first = openItems.value.find((i) => LIST_OF[i.key]);
   if (first) toList(first.key);
@@ -456,6 +470,31 @@ const owner = computed(hasOwnerMenu);
                   :documents="openingStockEntries"
                 />
               </Notice>
+              <!-- Issue 243 (Product/UX PRODUCTUX-243): a reminder, apart
+                   from ready, to the Balance Sheet's notice at the day. -->
+              <Notice
+                v-if="check.data.value.equityOutsideEquity"
+                level="attention"
+                data-test="check-equity-outside"
+              >
+                {{
+                  t('close.equityOut', {
+                    count: String(check.data.value.equityOutsideEquity.count),
+                  })
+                }}
+                <template #action>
+                  <router-link
+                    class="link"
+                    :to="{
+                      path: '/bs',
+                      query: { date: check.data.value.toDate },
+                      hash: '#equity-outside',
+                    }"
+                    data-test="check-equity-outside-link"
+                    >{{ t('close.equityOutLink') }}</router-link
+                  >
+                </template>
+              </Notice>
               <!-- Issue 186: apart from ready, and it stops nothing. -->
               <Notice
                 v-if="ratesCount"
@@ -519,6 +558,24 @@ const owner = computed(hasOwnerMenu);
                   >
                     {{ t(plain(`close.item.${i.key}`), { count: i.count }) }}
                   </button>
+                </li>
+                <!-- Issue 237 round 3: a reminder; ready doesn't change. -->
+                <li
+                  v-if="controlFindingsText && period"
+                  class="flex gap-2"
+                  data-check="controlFindings"
+                  data-test="check-control-findings"
+                >
+                  <span aria-hidden="true">•</span>
+                  <span
+                    >{{ controlFindingsText }}
+                    <router-link
+                      class="link font-semibold"
+                      :to="findingsPage(period)"
+                      data-test="check-control-findings-link"
+                      >{{ t('close.controlFindingsLink') }}</router-link
+                    ></span
+                  >
                 </li>
               </ul>
 

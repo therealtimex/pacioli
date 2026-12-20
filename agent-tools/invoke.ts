@@ -9,7 +9,9 @@ import {
 import { AGENT_TOOLS, OWNER_ONLY_ACTIONS, RETIRED_TOOLS } from './registry';
 import { ensureRedactionKey, hashedInput, loggedRequest } from './secretInputs';
 import { AgentCallStore, hashRequest } from './store';
-import { ToolContext } from './types';
+import { AgentTool, ToolContext } from './types';
+import { withWhatIfFyo } from './whatif/session';
+import { WHATIF_SESSION_TOOLS } from './tools/whatifSession';
 
 export interface InvokeResult {
   tool: string;
@@ -98,6 +100,27 @@ export async function invokeAgentTool(
     });
   }
 
+  return invokeKnownTool(fyo, tool, rawInput);
+}
+
+/** Test seam: the R2 tools are implemented but absent from the agent manifest. */
+export function invokeWhatIfForTest(
+  fyo: Fyo,
+  toolName: string,
+  rawInput: unknown
+): Promise<InvokeResult> {
+  const tool = WHATIF_SESSION_TOOLS.find(
+    (candidate) => candidate.name === toolName
+  );
+  if (!tool) throw new Error(`no R2 what-if tool ${toolName}`);
+  return invokeKnownTool(fyo, tool, rawInput);
+}
+
+function invokeKnownTool(
+  fyo: Fyo,
+  tool: AgentTool,
+  rawInput: unknown
+): Promise<InvokeResult> {
   const issues: FieldIssue[] = [];
   const input = tool.input.parse(rawInput ?? {}, '', issues) as
     | Record<string, unknown>
@@ -106,72 +129,95 @@ export async function invokeAgentTool(
     throw validationError(issues);
   }
 
-  const ctx = contextFor(fyo);
   return serialized(async () => {
-    if (tool.kind === 'read') {
-      try {
-        return { tool: tool.name, result: await tool.run(ctx, input) };
-      } catch (err) {
-        throw toAgentToolError(err);
-      }
+    if (tool.scope === 'whatif') {
+      const copyId = input.copyId;
+      if (typeof copyId !== 'string')
+        throw new AgentToolError(
+          'VALIDATION_ERROR',
+          'A what-if call needs a copyId.',
+          {
+            field: 'copyId',
+          }
+        );
+      return withWhatIfFyo(fyo, currentCompanyId(), copyId, async (copy) =>
+        invokeParsed(copy.fyo, tool, input)
+      );
     }
-
-    const key = input.idempotencyKey as string;
-    // #31 (core-dev-2's note 2): a tool with secret inputs needs the
-    // company's redaction key; it is made and committed here, in a step of
-    // its own, before the call is recorded or runs.
-    // The gate is the tool, not this input: a call without the secret
-    // still makes the key, which is needed sooner or later (agent-dev's
-    // r74 note 2).
-    const redactionKey = tool.secretInputs?.length
-      ? await ensureRedactionKey(fyo)
-      : undefined;
-    const begun = await ctx.store.begin({
-      key,
-      tool: tool.name,
-      agentId: input.agentId as string,
-      reason: input.reason as string,
-      // #31: a tool's secretInputs are masked in the stored request and
-      // keyed-hashed in requestHash (agent-tools/secretInputs.ts).
-      requestHash: hashRequest(
-        tool.name,
-        await hashedInput(fyo, tool, input, redactionKey)
-      ),
-      request: loggedRequest(
-        tool,
-        tool.logRequest ? tool.logRequest(input) : input
-      ),
-    });
-
-    if (begun.kind === 'replay') {
-      return {
-        tool: tool.name,
-        result: begun.record.response,
-        idempotency: {
-          key,
-          replayed: true,
-          resumed: false,
-          completedAt: begun.record.completedAt,
-        },
-      };
-    }
-
-    try {
-      const outcome = await tool.run(ctx, input, begun.handle);
-      await ctx.store.complete(key, outcome.result, outcome.reference);
-      return {
-        tool: tool.name,
-        result: outcome.result,
-        idempotency: { key, replayed: false, resumed: begun.resumed },
-      };
-    } catch (err) {
-      const agentError = toAgentToolError(err);
-      try {
-        await ctx.store.fail(key, agentError);
-      } catch {
-        // keep the original error; the row stays pending and is resumable
-      }
-      throw agentError;
-    }
+    return invokeParsed(fyo, tool, input);
   });
+}
+
+/** The call log, replay and resume all belong to the Fyo being acted on. */
+async function invokeParsed(
+  fyo: Fyo,
+  tool: AgentTool,
+  input: Record<string, unknown>
+): Promise<InvokeResult> {
+  const ctx = contextFor(fyo);
+  if (tool.kind === 'read') {
+    try {
+      return { tool: tool.name, result: await tool.run(ctx, input) };
+    } catch (err) {
+      throw toAgentToolError(err);
+    }
+  }
+
+  const key = input.idempotencyKey as string;
+  // #31 (core-dev-2's note 2): a tool with secret inputs needs the
+  // company's redaction key; it is made and committed here, in a step of
+  // its own, before the call is recorded or runs.
+  // The gate is the tool, not this input: a call without the secret
+  // still makes the key, which is needed sooner or later (agent-dev's
+  // r74 note 2).
+  const redactionKey = tool.secretInputs?.length
+    ? await ensureRedactionKey(fyo)
+    : undefined;
+  const begun = await ctx.store.begin({
+    key,
+    tool: tool.name,
+    agentId: input.agentId as string,
+    reason: input.reason as string,
+    // #31: a tool's secretInputs are masked in the stored request and
+    // keyed-hashed in requestHash (agent-tools/secretInputs.ts).
+    requestHash: hashRequest(
+      tool.name,
+      await hashedInput(fyo, tool, input, redactionKey)
+    ),
+    request: loggedRequest(
+      tool,
+      tool.logRequest ? tool.logRequest(input) : input
+    ),
+  });
+
+  if (begun.kind === 'replay') {
+    return {
+      tool: tool.name,
+      result: begun.record.response,
+      idempotency: {
+        key,
+        replayed: true,
+        resumed: false,
+        completedAt: begun.record.completedAt,
+      },
+    };
+  }
+
+  try {
+    const outcome = await tool.run(ctx, input, begun.handle);
+    await ctx.store.complete(key, outcome.result, outcome.reference);
+    return {
+      tool: tool.name,
+      result: outcome.result,
+      idempotency: { key, replayed: false, resumed: begun.resumed },
+    };
+  } catch (err) {
+    const agentError = toAgentToolError(err);
+    try {
+      await ctx.store.fail(key, agentError);
+    } catch {
+      // keep the original error; the row stays pending and is resumable
+    }
+    throw agentError;
+  }
 }

@@ -1174,6 +1174,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     setApprovalSettings: (
       token: string,
       body: {
+        /** Issue 243 piece 3: add an Equity group (the owner, adds only). */
+        addEquityGroup?: boolean;
         requireSecondApprover?: boolean;
         /** #53: the sign-off threshold; null clears it. */
         purchaseOrderApprovalAbove?: string | null;
@@ -1344,6 +1346,10 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
          * terms. Only the keys given change; null: not decided yet.
          */
         foreignContractorTerms?: FctTermsBody;
+        /** issue 235 round 4: how often VAT/GST is filed, every stretch. */
+        taxFilingFrequency?: {
+          stretches: { from: string; months: 1 | 3 | 6 }[];
+        };
         /** issue 109 (task vn11): the months declared by month, all of them. */
         fctDeclareByMonth?: {
           periods: { from: string; stop: string | null }[];
@@ -1611,6 +1617,12 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           changed: boolean;
           actionId: string | null;
         };
+        /** issue 235 round 4: what saving how often VAT/GST is filed did. */
+        taxFilingFrequencyRequest?: {
+          changed: boolean;
+          actionId: string | null;
+          words: string;
+        };
         /** issue 109 (task vn11): what saving a tax entry's payment did. */
         fctTaxForPaymentRequest?: {
           before: { schemaName: string; name: string } | null;
@@ -1643,6 +1655,14 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           changed: boolean;
           entries: string[];
           actionId: string | null;
+          words: string;
+        };
+        /** Issue 243 piece 3: what adding the Equity group did. */
+        addEquityGroupRequest?: {
+          changed: boolean;
+          actionId: string;
+          root: string;
+          accounts: string[];
           words: string;
         };
         /** issue 143 (task set4): what saving the tax depreciation did. */
@@ -1717,6 +1737,28 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         body
       ),
 
+    /** issue 220: the owner's evidence-backed choice for one gift settlement. */
+    setDonorSettlementPurpose: (
+      token: string,
+      body: {
+        invoice: string;
+        sourceType: 'Payment' | 'JournalEntry';
+        sourceName: string;
+        sourceRow: string;
+        purpose: 'processor_fee' | 'forgiven' | 'unknown';
+        evidence: string;
+        approverId: string;
+        approverKind: 'human' | 'delegate';
+        reason: string;
+      }
+    ) =>
+      call<{ settlementPurpose: { changed: boolean; auditRecord: string | null } }>(
+        token,
+        'POST',
+        'api/approvals/donor-settlement-purpose',
+        body
+      ),
+
     /**
      * issue 138 (task vn9): whether an entry is the household owner's own
      * money; the owner's or a named approver's. Posts and approves nothing.
@@ -1736,6 +1778,52 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         token,
         'POST',
         'api/approvals/household-owner-answer',
+        body
+      ),
+
+    /**
+     * Issue 237 round 3: dismiss a control finding of a period, or take the
+     * dismissal back; the owner or a named approver (in their sign-in's
+     * name). Recorded once, never changed; posts nothing.
+     */
+    controlFindingAnswer: (
+      token: string,
+      body: {
+        fromDate: string;
+        toDate: string;
+        fingerprint: string;
+        answer: 'dismissed' | 'undone';
+        category?: string | null;
+        note: string;
+        approverId: string;
+        approverKind: 'human';
+      }
+    ) =>
+      call<{
+        fingerprint: string;
+        status: string;
+        answer: { id: string; samePerson: boolean };
+      }>(token, 'POST', 'api/approvals/control-finding-answer', body),
+
+    /**
+     * Issue 237 round 3: sign off a period's findings as read (`digest`);
+     * CONFLICT (FINDINGS_CHANGED, details.digest) when they changed since.
+     */
+    controlSignOff: (
+      token: string,
+      body: {
+        fromDate: string;
+        toDate: string;
+        note: string;
+        digest: string;
+        approverId: string;
+        approverKind: 'human';
+      }
+    ) =>
+      call<{ signOff: { id: string } }>(
+        token,
+        'POST',
+        'api/approvals/control-signoff',
         body
       ),
 
@@ -2217,7 +2305,12 @@ export interface ApprovalSettings {
     interestIncomeAccounts: string[];
     years: Record<
       string,
-      { rate: string | null; priorYearInQ1: string | null }
+      {
+        rate: string | null;
+        priorYearInQ1: string | null;
+        /** issue 235 round 4: the 31 December true-up the owner states. */
+        yearEndTrueUp?: string | null;
+      }
     >;
   };
   /**

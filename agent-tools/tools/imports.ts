@@ -86,6 +86,8 @@ export async function createDraftJournalEntry(
     referenceNumber: string | null;
     referenceDate: string | null;
     userRemark: string | null;
+    /** A copy's own series, passed by post_whatif_entry only. */
+    numberSeries?: string;
     /** Task en1: Pacioli's English copy of its remark, when it wrote one. */
     remarkEn?: string | null;
     lines: DraftLine[];
@@ -123,6 +125,7 @@ export async function createDraftJournalEntry(
   const zero = fyo.pesa(0);
   const doc = fyo.doc.getNewDoc(JOURNAL_ENTRY, {
     entryType: args.entryType ?? 'Journal Entry',
+    ...(args.numberSeries ? { numberSeries: args.numberSeries } : {}),
     date: dateFromISO(args.date),
     referenceNumber: args.referenceNumber,
     referenceDate: args.referenceDate ? dateFromISO(args.referenceDate) : null,

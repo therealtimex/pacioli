@@ -6,8 +6,10 @@
  * the earlier rows stay as the history. An empty value is a cleared choice.
  *
  * Per company: the non-deductible accounts (B4), the interest accounts (635)
- * and the interest-income accounts (515). Per year: the rate and an earlier
- * year's tax booked in Q1. Nothing here is signed, posted or read by the
+ * and the interest-income accounts (515). Per year: the rate, an earlier
+ * year's tax booked in Q1, and (#235 round 4) the year's 31 December
+ * true-up: how much of Q4's set-aside is the year's tax due with the
+ * return, read by get_tax_calendar only. Nothing here is signed, posted or read by the
  * approval gate.
  */
 import type { Fyo } from 'fyo';
@@ -20,7 +22,11 @@ export const CIT_ACCOUNT_CHOICES = [
   'interestAccounts',
   'interestIncomeAccounts',
 ] as const;
-export const CIT_YEAR_CHOICES = ['rate', 'priorYearInQ1'] as const;
+export const CIT_YEAR_CHOICES = [
+  'rate',
+  'priorYearInQ1',
+  'yearEndTrueUp',
+] as const;
 export type CitAccountChoice = typeof CIT_ACCOUNT_CHOICES[number];
 export type CitYearChoice = typeof CIT_YEAR_CHOICES[number];
 export type CitChoice = CitAccountChoice | CitYearChoice;
@@ -46,6 +52,7 @@ export interface SavedCitReturnChoices {
   interestIncomeAccounts: SavedCitChoice<string[]> | null;
   rate: SavedCitChoice<string> | null;
   priorYearInQ1: SavedCitChoice<string> | null;
+  yearEndTrueUp: SavedCitChoice<string> | null;
 }
 
 /** "8111, 8112" → ["8111", "8112"]; empty → []. */
@@ -68,6 +75,7 @@ const NONE: SavedCitReturnChoices = {
   interestIncomeAccounts: null,
   rate: null,
   priorYearInQ1: null,
+  yearEndTrueUp: null,
 };
 
 /**

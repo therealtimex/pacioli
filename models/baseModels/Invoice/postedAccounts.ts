@@ -17,8 +17,11 @@
  * account. An invoice posted before this change has neither stored; its
  * posting reads the master data, as before.
  *
- * Not kept: the round-off account (AccountingSettings.roundOffAccount),
- * which LedgerPosting.makeRoundOffEntry posts any imbalance to. An invoice
+ * Not kept for a new invoice: the round-off account
+ * (AccountingSettings.roundOffAccount), which LedgerPosting.makeRoundOffEntry
+ * posts any imbalance to. A return of a legacy invoice that put its discount
+ * there uses that account when the original's scoped ledger rows prove it.
+ * An invoice
  * posting is balanced by construction (each row rounded on its own, #5; a
  * discount needs a discount account), and run-month's invariant 6 checks
  * that no submitted document has a Round Off row. A posting that can be
@@ -30,6 +33,7 @@ import type { Money } from 'pesa';
 import { isStoredSubmitted } from './addressSnapshot';
 
 interface InvoiceLike extends Doc {
+  discountAccount?: string | null;
   getPostedLineAmounts(): { lines: Money[]; discount: Money };
   loadTaxBase(): Promise<unknown>;
 }
@@ -47,6 +51,45 @@ export async function discountAccountFormula(
   await doc.loadTaxBase();
   if (doc.getPostedLineAmounts().discount.isZero()) {
     return null;
+  }
+  // #181: an older invoice with no saved discount account could have put its
+  // discount on Round Off. A full note must reverse that actual account even
+  // if the owner has since selected a different discount account.
+  if (doc.isReturn && doc.returnAgainst) {
+    const original = (await doc.fyo.doc.getDoc(
+      doc.schemaName,
+      doc.returnAgainst as string
+    )) as InvoiceLike;
+    if (
+      typeof original.discountAccount === 'string' &&
+      original.discountAccount
+    )
+      return original.discountAccount;
+    const roundOff = doc.fyo.singles.AccountingSettings?.roundOffAccount;
+    if (!original.discountAccount && typeof roundOff === 'string') {
+      await original.loadTaxBase();
+      const discount = original.getPostedLineAmounts().discount.abs();
+      if (!discount.isZero()) {
+        const rows = await doc.fyo.db.getAllRaw(
+          ModelNameEnum.AccountingLedgerEntry,
+          {
+            fields: ['debit', 'credit', 'reverts'],
+            filters: {
+              referenceType: doc.schemaName,
+              referenceName: doc.returnAgainst as string,
+              account: roundOff,
+            },
+          }
+        );
+        const posted = rows.reduce((sum, row) => {
+          if (row.reverts) return sum;
+          return sum
+            .add(doc.fyo.pesa(String(row.debit ?? 0)))
+            .sub(doc.fyo.pesa(String(row.credit ?? 0)));
+        }, doc.fyo.pesa(0));
+        if (posted.abs().eq(discount)) return roundOff;
+      }
+    }
   }
   const account = doc.fyo.singles.AccountingSettings?.discountAccount;
   return typeof account === 'string' && account ? account : null;

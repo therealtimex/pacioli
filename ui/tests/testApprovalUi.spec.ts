@@ -1009,10 +1009,16 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
       '/api/approvals/:id/post',
       '/api/approvals/card-clearing',
       '/api/approvals/contribution-value',
+      // Issue 237 round 3: a person's answer on a control finding and a
+      // period's sign-off (testControlFindingRoutes237).
+      '/api/approvals/control-finding-answer',
+      '/api/approvals/control-signoff',
       '/api/approvals/credentials',
       '/api/approvals/credentials/:id/revoke',
       '/api/approvals/donor-letter',
       '/api/approvals/donor-restrictions',
+      // Issue 220: owner-only donor settlement classification; posts nothing.
+      '/api/approvals/donor-settlement-purpose',
       // issue 138 (task vn9): the owner's or a named approver's answer.
       '/api/approvals/household-owner-answer',
       '/api/approvals/period-lock',
@@ -6532,10 +6538,10 @@ test('ui r20: the fixed asset register and the schedules (#37 #38), without a se
     ],
     [
       true,
-      ['/month-end', '/assets', '/schedules'],
+      ['/month-end', '/control-findings', '/assets', '/schedules'],
       translate('en', 'nav.monthEnd'),
       'fixed-assets',
-      ['/month-end', '/assets', '/schedules'],
+      ['/month-end', '/control-findings', '/assets', '/schedules'],
       'schedules',
       ['/schedules'],
     ],

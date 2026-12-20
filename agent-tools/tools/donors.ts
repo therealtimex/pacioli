@@ -35,6 +35,8 @@ import {
   coveringAcknowledgment,
   deductibleOf,
   DISCLOSURE_THRESHOLD,
+  settlementsOf,
+  settlementPurposeName,
   toCents,
 } from 'models/regionalModels/us/donorAcknowledgment';
 import { ModelNameEnum } from 'models/types';
@@ -137,12 +139,25 @@ function invoiceJson(c: Contribution) {
         invoiced: money(c.invoiced),
         pledged: money(c.pledged ?? 0n),
         writtenOff: money(c.writtenOff ?? 0n),
+        unresolved: money(c.unresolved ?? 0n),
+        settlementReviews: (c.settlementReviews ?? []).map((r) => ({
+          sourceType: r.sourceType,
+          sourceName: r.sourceName,
+          date: r.date,
+          sourceRow: r.sourceRow,
+          invoice: r.invoice,
+          amount: money(r.amount),
+          purpose: r.purpose,
+          evidence: r.evidence,
+          setBy: r.setBy,
+          setAt: r.setAt,
+        })),
         valueInReturnTotal: money(c.valueInReturnTotal ?? c.valueInReturn),
       };
 }
 
 const WRITTEN_OFF_NOTE =
-  'writtenOff is the part of amount that was written off when the invoice was settled, not paid in. It counts as received, in the letter too: right when it is a card company’s fee, too high when it was forgiven. Ask the owner which it was before a letter is made or sent.';
+  'A settlement used an amount other than money paid in. Only an owner-confirmed processor fee counts as given; a forgiven amount does not. An unknown amount holds any letter containing that gift until the owner reviews the settlement evidence.';
 
 /** Issue 219: each gift with an amount written off, by name; {} with none. */
 const writtenOffJson = (cs: Contribution[]) => {
@@ -155,6 +170,19 @@ const writtenOffJson = (cs: Contribution[]) => {
       date: c.date,
       amount: money(c.amount),
       writtenOff: money(c.writtenOff!),
+      unresolved: money(c.unresolved ?? 0n),
+      settlementReviews: (c.settlementReviews ?? []).map((r) => ({
+        sourceType: r.sourceType,
+        sourceName: r.sourceName,
+          date: r.date,
+        sourceRow: r.sourceRow,
+        invoice: r.invoice,
+        amount: money(r.amount),
+        purpose: r.purpose,
+        evidence: r.evidence,
+        setBy: r.setBy,
+        setAt: r.setAt,
+      })),
     }));
   return writtenOff.length
     ? { writtenOff, writtenOffNote: WRITTEN_OFF_NOTE }
@@ -399,6 +427,21 @@ export async function donorCheck(fyo: Fyo, year: number) {
   // gift, whatever its amount now: it is to be made again and sent.
   const lettersToCorrect = [];
   const inKindNotChecked = [];
+  const unresolvedSettlements = read.contributions
+    .filter((c) => c.kind === 'Cash')
+    .flatMap((c) =>
+      (c.settlementReviews ?? [])
+        .filter((r) => r.purpose === 'unknown')
+        .map((r) => ({
+          party: c.party,
+          gift: c.name,
+          date: c.date,
+          sourceType: r.sourceType,
+          settlement: r.sourceName,
+          sourceRow: r.sourceRow,
+          amount: money(r.amount),
+        }))
+    );
   for (const c of read.contributions) {
     if (c.kind !== 'Cash') {
       inKindNotChecked.push(
@@ -409,15 +452,21 @@ export async function donorCheck(fyo: Fyo, year: number) {
     const made = coveringAcknowledgment(c, acks, true)
       ? null
       : madeFor(c, acks);
+    const manualCorrection =
+      c.amount === 0n &&
+      (c.settlementReviews ?? []).some((r) => r.purpose === 'forgiven');
     if (made)
       lettersToCorrect.push({
         ...item(
           c,
-          `letter ${made.acknowledgment} says ${made.amount} received and ${made.valueInReturn} given in return; it no longer matches`
+          manualCorrection
+            ? `letter ${made.acknowledgment} said ${made.amount} received; the current amount is 0.00 after the settlement was forgiven; correct or withdraw the earlier letter manually`
+            : `letter ${made.acknowledgment} says ${made.amount} received and ${made.valueInReturn} given in return; it no longer matches`
         ),
         letter: made.acknowledgment,
         letterAmount: made.amount,
         letterValueInReturn: made.valueInReturn,
+        manualCorrection,
       });
     // v2 addendum (lead): the 250 test is on the contribution, the payment
     // less the value given in return; the 75 test on the gross payment.
@@ -459,12 +508,14 @@ export async function donorCheck(fyo: Fyo, year: number) {
     missingAcknowledgments,
     missingDisclosures,
     lettersToCorrect,
+    unresolvedSettlements,
     inKindNotChecked,
     ...writtenOffJson(read.contributions.filter((c) => c.kind === 'Cash')),
     ok:
       !missingAcknowledgments.length &&
       !missingDisclosures.length &&
-      !lettersToCorrect.length,
+      !lettersToCorrect.length &&
+      !unresolvedSettlements.length,
     note: 'IRS Publication 1771: a written acknowledgment for a single contribution of 250 or more; a disclosure for a quid pro quo contribution of more than 75. Adjustments (credit notes, refunds) are in no check. Preview: review with a US tax preparer.',
   };
 }
@@ -480,6 +531,135 @@ export interface Actor {
   /** The tool call's key; an approver POST gets one of its own. */
   key: string;
   tool: string;
+}
+
+/** Owner-only decision about one settlement allocation; no ledger mutation. */
+export async function setDonorSettlementPurpose(
+  fyo: Fyo,
+  input: {
+    invoice: string;
+    sourceType: 'Payment' | 'JournalEntry';
+    sourceName: string;
+    sourceRow: string;
+    purpose: 'processor_fee' | 'forgiven' | 'unknown';
+    evidence: string;
+  },
+  actor: Actor
+) {
+  const evidence = input.evidence.trim();
+  if (evidence.length < 3)
+    throw fieldError('evidence', 'Say what record shows who paid this amount.');
+  const [invoice] = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: ['name', 'party', 'submitted', 'cancelled'],
+    filters: { name: input.invoice },
+  })) as Record<string, unknown>[];
+  if (!invoice || !invoice.submitted || invoice.cancelled)
+    throw fieldError('invoice', 'Choose a posted, live gift invoice.');
+  const giftLines = await contributionLines(
+    fyo,
+    ModelNameEnum.SalesInvoice,
+    input.invoice,
+    String(invoice.party),
+    await contributionAccounts(fyo),
+    'Cash'
+  );
+  if (!giftLines.length)
+    throw fieldError('invoice', 'This invoice has no cash gift for its donor.');
+  const source = (await settlementsOf(fyo, [input.invoice])).find(
+    (x) =>
+      x.sourceType === input.sourceType &&
+      x.sourceName === input.sourceName &&
+      x.sourceRow === input.sourceRow &&
+      x.invoice === input.invoice &&
+      x.writtenOff > 0n
+  );
+  if (!source)
+    throw fieldError(
+      'sourceRow',
+      'This settlement allocation is no longer posted with an amount to review. Refresh Donors and choose its current row.'
+    );
+  const name = settlementPurposeName(input.sourceType, input.sourceRow);
+  const [saved] = (await fyo.db.getAllRaw(ModelNameEnum.DonorSettlementPurpose, {
+    fields: [
+      'name', 'sourceType', 'sourceName', 'sourceRow', 'invoice', 'amount',
+      'purpose', 'evidence', 'setBy', 'setAt',
+    ],
+    filters: { name },
+  })) as Record<string, unknown>[];
+  if (
+    saved &&
+    (saved.sourceType !== input.sourceType ||
+      saved.sourceName !== input.sourceName ||
+      saved.invoice !== input.invoice)
+  ) throw fieldError('sourceRow', 'This settlement row belongs to another gift.');
+  const before = saved
+    ? {
+        amount: money(toCents(saved.amount)),
+        purpose: String(saved.purpose),
+        evidence: String(saved.evidence ?? ''),
+      }
+    : { amount: money(source.writtenOff), purpose: 'unknown', evidence: '' };
+  const after = {
+    amount: money(source.writtenOff),
+    purpose: input.purpose,
+    evidence,
+  };
+  const changed =
+    before.amount !== after.amount ||
+    before.purpose !== after.purpose ||
+    before.evidence !== after.evidence;
+  let auditRecord: string | null = null;
+  if (changed) {
+    auditRecord = await withDbTransaction(fyo, async () => {
+      const setAt = new Date();
+      if (saved) {
+        const doc = await fyo.doc.getDoc(ModelNameEnum.DonorSettlementPurpose, name, {
+          skipDocumentCache: true,
+        });
+        await doc.set({
+          amount: fyo.pesa(after.amount),
+          purpose: after.purpose,
+          evidence,
+          setBy: actor.by,
+          setAt,
+        });
+        await doc.sync();
+      } else {
+        await fyo.doc.getNewDoc(ModelNameEnum.DonorSettlementPurpose, {
+          name,
+          sourceType: input.sourceType,
+          sourceName: input.sourceName,
+          sourceRow: input.sourceRow,
+          invoice: input.invoice,
+          amount: fyo.pesa(after.amount),
+          purpose: after.purpose,
+          evidence,
+          setBy: actor.by,
+          setAt,
+        }).sync();
+      }
+      return recordConfigAudit(fyo, {
+        tool: actor.tool,
+        kind: 'DonorSettlementPurposeChanged',
+        key: actor.key,
+        agentId: actor.by,
+        reason: actor.reason,
+        targetType: ModelNameEnum.SalesInvoice,
+        targetName: input.invoice,
+        before: { source: input, ...before },
+        after: { source: input, ...after },
+      });
+    });
+  }
+  return {
+    invoice: input.invoice,
+    sourceType: input.sourceType,
+    sourceName: input.sourceName,
+    sourceRow: input.sourceRow,
+    ...after,
+    changed,
+    auditRecord,
+  };
 }
 
 export async function setContributionValue(
@@ -830,8 +1010,42 @@ export async function produceDonorLetter(
     );
   }
   const read = await contributionsOfYear(fyo, input.year, input.party);
-  const cash = read.contributions.filter((c) => c.kind === 'Cash');
+  const cash = read.contributions.filter(
+    (c) => c.kind === 'Cash' && (c.amount > 0n || (c.unresolved ?? 0n) > 0n)
+  );
+  const unresolved = cash.flatMap((c) =>
+    (c.settlementReviews ?? [])
+      .filter((r) => r.purpose === 'unknown')
+      .map((r) => ({
+        gift: c.name,
+        settlement: r.sourceName,
+        sourceRow: r.sourceRow,
+        amount: money(r.amount),
+      }))
+  );
+  if (unresolved.length) {
+    throw fieldError(
+      'party',
+      `This letter is on hold: review ${unresolved.length} unclassified settlement amount(s) before making it.`,
+      'BUSINESS_RULE_VIOLATION',
+      { code: 'DONOR_SETTLEMENT_UNKNOWN', unresolved }
+    );
+  }
   if (!cash.length) {
+    const acks = await acknowledgmentsOf(fyo, input.year, input.party);
+    const manual = read.contributions
+      .filter((c) => c.kind === 'Cash' && c.amount === 0n &&
+        (c.settlementReviews ?? []).some((r) => r.purpose === 'forgiven'))
+      .map((c) => ({ gift: c.name, prior: madeFor(c, acks) }))
+      .filter((c) => c.prior);
+    if (manual.length) {
+      throw fieldError(
+        'party',
+        'The earlier donor acknowledgment needs manual correction or withdrawal with the donor. Have a US nonprofit preparer review the wording.',
+        'BUSINESS_RULE_VIOLATION',
+        { code: 'DONOR_MANUAL_CORRECTION_REQUIRED', manual }
+      );
+    }
     throw fieldError(
       'party',
       `${input.party} has no cash contribution in ${input.year} (in-kind ones are a follow-up)`,
@@ -924,7 +1138,7 @@ const contributionsInput = s.object({
 export const getDonorContributionsTool: ReadTool = {
   name: 'get_donor_contributions',
   kind: 'read',
-  description: `#91 (US nonprofits, preview: review with a US tax preparer): per donor (party), the contributions of a calendar year. A contribution is a posted document's net credit to contribution accounts (set_account_contribution) for its party: a sales invoice line, or a journal entry line naming the donor. ${JE_GIFT} A discounted invoice counts what it charged for the gift, after the discounts. Each has date, amount, valueInReturn (set_contribution_value; never changes the posting), description, deductible (amount − value, never below 0), quidProQuo, its lines, and acknowledged (a recorded letter covers it as it is now). In-kind contributions are listed under inKind (described, not valued: a follow-up). A credit note made against a gift's invoice is netted into that gift (its returns), in the letter too. A refund the books can't tie to one gift (a journal entry) is under adjustments (inLetter false), as is a gift returned in full: netted into the donor's three totals, in no letter or check. A credit note dated in a later year than the gift's payment is an adjustment of that later year (a negative amount, inLetter false), with laterYear: the gift, giftYear and the creditNotes of that year (the earlier year's letter isn't changed). letter: the letter's total, valueInReturn and deductible (its contributions; total, valueInReturn and deductible net the adjustments too). lastAcknowledgment: the latest letter's name, date and total received. madeFor: when no letter covers a contribution as it is now, the latest letter that listed it, and its amount then: that letter stays as it was sent; to correct it, print_donor_letter again and send the new one, saying it replaces the earlier one. pledges: unpaid and part-paid invoices, each named. writtenOff: the gifts with a part written off when the invoice was settled, each with that amount: it counts as received (right for a card company's fee, too high when it was forgiven), so ask the owner which it was before a letter. unattributed: contribution-account lines with no party, with their entries (reverse one and enter it again with the donor). letterMissing: what the letter needs and the company lacks, "address" (set_company_contact) and "ein" (update_accounting_settings ein). Read-only.`,
+  description: `#91 (US nonprofits, preview: review with a US tax preparer): per donor (party), the contributions of a calendar year. A contribution is a posted document's net credit to contribution accounts (set_account_contribution) for its party: a sales invoice line, or a journal entry line naming the donor. ${JE_GIFT} A discounted invoice counts what it charged for the gift, after the discounts. Each has date, amount, valueInReturn (set_contribution_value; never changes the posting), description, deductible (amount − value, never below 0), quidProQuo, its lines, and acknowledged (a recorded letter covers it as it is now). In-kind contributions are listed under inKind (described, not valued: a follow-up). A credit note made against a gift's invoice is netted into that gift (its returns), in the letter too. A refund the books can't tie to one gift (a journal entry) is under adjustments (inLetter false), as is a gift returned in full: netted into the donor's three totals, in no letter or check. A credit note dated in a later year than the gift's payment is an adjustment of that later year (a negative amount, inLetter false), with laterYear: the gift, giftYear and the creditNotes of that year (the earlier year's letter isn't changed). letter: the letter's total, valueInReturn and deductible (its contributions; total, valueInReturn and deductible net the adjustments too). lastAcknowledgment: the latest letter's name, date and total received. madeFor: when no letter covers a contribution as it is now, the latest letter that listed it, and its amount then: that letter stays as it was sent; to correct it, print_donor_letter again and send the new one, saying it replaces the earlier one. pledges: unpaid and part-paid invoices, each named. writtenOff: gifts settled partly without money paid in; each settlementReviews row names the payment or journal row and its owner-confirmed purpose. Unknown amounts are shown apart from the known amount and hold a letter until the owner classifies them with evidence. Forgiven amounts are excluded; confirmed processor fees keep the gross donor charge. unattributed: contribution-account lines with no party, with their entries (reverse one and enter it again with the donor). letterMissing: what the letter needs and the company lacks, "address" (set_company_contact) and "ein" (update_accounting_settings ein). Read-only.`,
   input: contributionsInput,
   async run(ctx, i: InferShape<typeof contributionsInput.shape>) {
     const out = await donorContributions(ctx.fyo, {
@@ -940,7 +1154,7 @@ const checkInput = s.object({ year: yearSpec });
 export const getDonorAcknowledgmentCheckTool: ReadTool = {
   name: 'get_donor_acknowledgment_check',
   kind: 'read',
-  description: `#91 (US nonprofits, preview): IRS Publication 1771 checks for a calendar year. missingAcknowledgments: contributions (received less the value given in return) of ${ACKNOWLEDGMENT_THRESHOLD} or more that no recorded letter (print_donor_letter) covers at their current amount. missingDisclosures: quid pro quo payments (a value in return) of more than ${DISCLOSURE_THRESHOLD} received that no recorded letter discloses at their current value. A contribution posted, or a value changed, after the letter shows again. inKindNotChecked: in-kind ones (a follow-up). writtenOff: as in get_donor_contributions; ask the owner before print_donor_letter. lettersToCorrect: contributions a recorded letter lists at another amount or value, whatever the amount now (issue 219): that letter stays as sent; make a new one (print_donor_letter) and send it, saying it replaces the earlier one. ok: all three lists empty. Read-only.`,
+  description: `#91 (US nonprofits, preview): IRS Publication 1771 checks for a calendar year. missingAcknowledgments: contributions (received less the value given in return) of ${ACKNOWLEDGMENT_THRESHOLD} or more that no recorded letter (print_donor_letter) covers at their current amount. missingDisclosures: quid pro quo payments (a value in return) of more than ${DISCLOSURE_THRESHOLD} received that no recorded letter discloses at their current value. A contribution posted, or a value changed, after the letter shows again. inKindNotChecked: in-kind ones (a follow-up). writtenOff: as in get_donor_contributions; unresolvedSettlements names every unknown allocation and ok remains false until the owner classifies it. lettersToCorrect: contributions a recorded letter lists at another amount or value, whatever the amount now (issue 219): that letter stays as sent; a positive current gift can be included in a replacement letter; a fully forgiven zero gift needs manual correction or withdrawal of the earlier letter. ok: all three lists empty. Read-only.`,
   input: checkInput,
   async run(ctx, i: InferShape<typeof checkInput.shape>) {
     return donorCheck(ctx.fyo, i.year);
@@ -1014,7 +1228,7 @@ export const printDonorLetterTool: WriteTool = {
   name: 'print_donor_letter',
   kind: 'write',
   description:
-    '#91 (US nonprofits, preview): a donor\'s acknowledgment letter for a calendar year as a US Letter PDF (IRS Publication 1771), and the record that it was produced. The letter: the organization\'s name, address and EIN (company details), the date, the donor, each cash contribution of the year with date, amount received, value of goods or services and deductible part, then "No goods or services were provided in exchange for this contribution" or, per quid pro quo contribution, the disclosure with the good-faith estimate and the deductible part. Marked "Preview: review with a US tax preparer". Producing it records a DonorAcknowledgment of what it covered (so the check clears) and an AuditRecord (DonorLetterRecorded); it posts nothing and needs no approval. Returns pdfBase64, fileName, bytes, pages, sha256, the letter model, acknowledgment and covered, and writtenOff when a gift in it has a part written off that counts as received: read get_donor_acknowledgment_check first and ask the owner whether it was a card fee (right) or forgiven (the letter would be too high). A donor with no cash contribution that year: VALIDATION_ERROR (details.code NO_CONTRIBUTIONS).',
+    '#91 (US nonprofits, preview): a donor\'s acknowledgment letter for a calendar year as a US Letter PDF (IRS Publication 1771), and the record that it was produced. The letter: the organization\'s name, address and EIN (company details), the date, the donor, each cash contribution of the year with date, amount received, value of goods or services and deductible part, then "No goods or services were provided in exchange for this contribution" or, per quid pro quo contribution, the disclosure with the good-faith estimate and the deductible part. Marked "Preview: review with a US tax preparer". Producing it records a DonorAcknowledgment of what it covered (so the check clears) and an AuditRecord (DonorLetterRecorded); it posts nothing and needs no approval. Returns pdfBase64, fileName, bytes, pages, sha256, the letter model, acknowledgment and covered, and writtenOff for reviewed settlements. An unknown settlement on a gift in the letter refuses before PDF or acknowledgment creation (DONOR_SETTLEMENT_UNKNOWN); the owner must classify it with evidence on the Donors page. A donor with no cash contribution that year: VALIDATION_ERROR (details.code NO_CONTRIBUTIONS).',
   input: letterInput,
   async run(
     ctx,

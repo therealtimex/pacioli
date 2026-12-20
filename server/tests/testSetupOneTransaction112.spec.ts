@@ -243,7 +243,9 @@ async function digest(
 ): Promise<string> {
   const tables = Object.values(fyo.schemaMap)
     .filter((s) => s && !s.isSingle && !s.isAbstract)
-    .filter((s) => !without.includes(s!.name))
+    // Issue 220 adds an empty provenance table. Keep historical row digests
+    // comparable; its presence and emptiness are asserted in the gate below.
+    .filter((s) => !without.includes(s!.name) && s!.name !== 'DonorSettlementPurpose')
     .map((s) => s!.name)
     .sort();
   const hash = createHash('sha256');
@@ -793,6 +795,35 @@ const GATE_243: Record<string, string> = {
   india: '399d3ccf7eef22ad',
 };
 
+/**
+ * task tz1 (issue 237 round 3) adds the ControlFindingAnswer and
+ * ControlSignOff tables (every country), empty at setup: every gate above,
+ * issue 241 round 2's and issue 243's too, holds with them left out (checked below), and
+ * these are the digests with them.
+ */
+const R237_TABLES = ['ControlFindingAnswer', 'ControlSignOff'];
+const GATE_R237: Record<string, string> = {
+  'us-standard': 'ab0091fdf93e4c13',
+  'us-nonprofit': 'fef4316059bee9af',
+  'vn-tt133': 'd21034e0ee6b34ab',
+  'vn-tt99': '61ce7ce11be536b1',
+  india: 'f7f9278eff52d094',
+};
+
+/**
+ * task vn12 (issue 235 round 4) adds the TaxFilingChoice table (Vietnam and
+ * Singapore), how often VAT or GST is filed, empty at setup: every gate
+ * above, issue 237 round 3's too, holds with it left out (checked below), and these
+ * are the digests with it: the table is Vietnam's and Singapore's, so the
+ * other three companies are GATE_R237's.
+ */
+const VN12R4_TABLES = ['TaxFilingChoice'];
+const GATE_VN12R4: Record<string, string> = {
+  ...GATE_R237,
+  'vn-tt133': 'cac48814f786f9eb',
+  'vn-tt99': '50b9014576e49e11',
+};
+
 test('the gate: five companies, byte for byte as before the change', async (t) => {
   const got: Record<string, string> = {};
   const before: Record<string, string> = {};
@@ -824,6 +855,8 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
   const rVn11c: Record<string, string> = {};
   const rL241: Record<string, string> = {};
   const r243: Record<string, string> = {};
+  const rR237: Record<string, string> = {};
+  const rVn12r4: Record<string, string> = {};
   const currencyCodes: string[] = [];
   const funded: string[] = [];
   for (const [id, extra] of CASES) {
@@ -836,6 +869,9 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       ...extra,
     } as NewCompanyOptions);
     await setupInstance(':memory:', options, fyo);
+    t.ok(fyo.schemaMap.DonorSettlementPurpose, `${id}: settlement purpose table exists`);
+    t.deepEqual(await fyo.db.getAllRaw('DonorSettlementPurpose', { fields: ['name'] }), [],
+      `${id}: no classification is inferred during setup`);
     t.ok(
       fyo.getField('SalesInvoice', 'documentUuid'),
       `${id}: sales UUID schema exists`
@@ -863,16 +899,18 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
     })) as { name: string; failed: unknown }[];
     t.equal(invoiceNowPatch.length, 1, `${id}: the new patch ran once`);
     t.notOk(invoiceNowPatch[0]?.failed, `${id}: the patch succeeded`);
-    got[id] = await digest(fyo, [...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES]);
-    rCur1[id] = await digest(fyo, [...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES], [], true);
-    rUs2[id] = await digest(fyo, [...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES], [], true);
-    rUs6[id] = await digest(fyo, [...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES], [], true);
-    rVn9[id] = await digest(fyo, [...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES], [], true);
-    rVn12[id] = await digest(fyo, [...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES], [], true);
-    rL231[id] = await digest(fyo, [...VN11C_TABLES, ...L241_TABLES], [], true);
-    rVn11c[id] = await digest(fyo, L241_TABLES, [], true);
-    rL241[id] = await digest(fyo, [], [], true);
-    r243[id] = await digest(fyo, [], [], true, true);
+    got[id] = await digest(fyo, [...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES]);
+    rCur1[id] = await digest(fyo, [...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES], [], true);
+    rUs2[id] = await digest(fyo, [...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES], [], true);
+    rUs6[id] = await digest(fyo, [...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES], [], true);
+    rVn9[id] = await digest(fyo, [...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES], [], true);
+    rVn12[id] = await digest(fyo, [...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES], [], true);
+    rL231[id] = await digest(fyo, [...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES], [], true);
+    rVn11c[id] = await digest(fyo, [...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES], [], true);
+    rL241[id] = await digest(fyo, [...R237_TABLES, ...VN12R4_TABLES], [], true);
+    r243[id] = await digest(fyo, [...R237_TABLES, ...VN12R4_TABLES], [], true, true);
+    rR237[id] = await digest(fyo, VN12R4_TABLES, [], true, true);
+    rVn12r4[id] = await digest(fyo, [], [], true, true);
     const codes = (
       (await fyo.db.getAllRaw('Currency', { fields: ['name'] })) as {
         name: string;
@@ -894,7 +932,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       ...HH3_TABLES,
       ...HH5_TABLES,
       ...FC1_TABLES,
-      ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES,
+      ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES,
     ]);
     rP123[id] = await digest(fyo, [
       ...V128_TABLES,
@@ -905,7 +943,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       ...HH3_TABLES,
       ...HH5_TABLES,
       ...FC1_TABLES,
-      ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES,
+      ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES,
     ]);
     rV128[id] = await digest(fyo, [
       ...SET2_TABLES,
@@ -915,7 +953,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       ...HH3_TABLES,
       ...HH5_TABLES,
       ...FC1_TABLES,
-      ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES,
+      ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES,
     ]);
     rSet2[id] = await digest(fyo, [
       ...INF0_TABLES,
@@ -924,7 +962,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       ...HH3_TABLES,
       ...HH5_TABLES,
       ...FC1_TABLES,
-      ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES,
+      ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES,
     ]);
     rInf0[id] = await digest(fyo, [
       ...HH2_TABLES,
@@ -932,23 +970,23 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       ...HH3_TABLES,
       ...HH5_TABLES,
       ...FC1_TABLES,
-      ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES,
+      ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES,
     ]);
     rHh2[id] = await digest(fyo, [
       ...SET4_TABLES,
       ...HH3_TABLES,
       ...HH5_TABLES,
       ...FC1_TABLES,
-      ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES,
+      ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES,
     ]);
     rSet4[id] = await digest(fyo, [
       ...HH3_TABLES,
       ...HH5_TABLES,
       ...FC1_TABLES,
-      ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES,
+      ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES,
     ]);
-    rHh3[id] = await digest(fyo, [...HH5_TABLES, ...FC1_TABLES, ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES]);
-    rHh5[id] = await digest(fyo, [...FC1_TABLES, ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES]);
+    rHh3[id] = await digest(fyo, [...HH5_TABLES, ...FC1_TABLES, ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES]);
+    rHh5[id] = await digest(fyo, [...FC1_TABLES, ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES]);
     rR185[id] = await digest(fyo, [
       ...P3B_TABLES,
       ...P123_TABLES,
@@ -960,7 +998,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       ...HH3_TABLES,
       ...HH5_TABLES,
       ...FC1_TABLES,
-      ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES,
+      ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES,
     ]);
     r105_2a[id] = await digest(
       fyo,
@@ -976,7 +1014,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...HH3_TABLES,
         ...HH5_TABLES,
         ...FC1_TABLES,
-        ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES,
+        ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -996,7 +1034,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...HH3_TABLES,
         ...HH5_TABLES,
         ...FC1_TABLES,
-        ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES,
+        ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -1015,7 +1053,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...HH3_TABLES,
         ...HH5_TABLES,
         ...FC1_TABLES,
-        ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES,
+        ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -1039,7 +1077,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...HH3_TABLES,
         ...HH5_TABLES,
         ...FC1_TABLES,
-        ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES,
+        ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -1060,7 +1098,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...HH3_TABLES,
         ...HH5_TABLES,
         ...FC1_TABLES,
-        ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES,
+        ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -1083,7 +1121,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...HH3_TABLES,
         ...HH5_TABLES,
         ...FC1_TABLES,
-        ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES,
+        ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -1107,7 +1145,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...HH3_TABLES,
         ...HH5_TABLES,
         ...FC1_TABLES,
-        ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES,
+        ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -1132,7 +1170,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...HH3_TABLES,
         ...HH5_TABLES,
         ...FC1_TABLES,
-        ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES,
+        ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES,
       ],
       [...P1A_COLUMNS, ...NEW_COLUMNS_R185]
     );
@@ -1158,7 +1196,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...HH3_TABLES,
         ...HH5_TABLES,
         ...FC1_TABLES,
-        ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES,
+        ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES,
       ],
       [...NEW_COLUMNS_105_4, ...P1A_COLUMNS, ...NEW_COLUMNS_R185]
     );
@@ -1183,7 +1221,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...HH3_TABLES,
         ...HH5_TABLES,
         ...FC1_TABLES,
-        ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES,
+        ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES,
       ],
       [...NEW_COLUMNS_105_4, ...P1A_COLUMNS, ...NEW_COLUMNS_R185]
     );
@@ -1210,7 +1248,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       ...HH3_TABLES,
       ...HH5_TABLES,
       ...FC1_TABLES,
-      ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES,
+      ...US2_TABLES, ...US6_TABLES, ...VN9_TABLES, ...VN12_TABLES, ...L231_TABLES, ...VN11C_TABLES, ...L241_TABLES, ...R237_TABLES, ...VN12R4_TABLES,
     ])
       if (
         // set2: CitReturnChoice is Vietnam's only; elsewhere there's no table.
@@ -1353,8 +1391,10 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
   t.deepEqual(rVn12, GATE_VN12, `as recorded at vn12, issue 231's table left out (${JSON.stringify(rVn12)})`);
   t.deepEqual(rL231, GATE_L231, `as recorded at issue 231, vn11 C1's table left out (${JSON.stringify(rL231)})`);
   t.deepEqual(rVn11c, GATE_VN11C, `as recorded at vn11 C1, issue 241's table left out (${JSON.stringify(rVn11c)})`);
-  t.deepEqual(rL241, GATE_L241, `as recorded at issue 241, India's capital rows as before issue 243 (${JSON.stringify(rL241)})`);
-  t.deepEqual(r243, GATE_243, `as recorded (${JSON.stringify(r243)})`);
+  t.deepEqual(rL241, GATE_L241, `as recorded at issue 241 round 2, issue 237 round 3's tables left out (${JSON.stringify(rL241)})`);
+  t.deepEqual(r243, GATE_243, `as recorded at issue 243, issue 237 round 3's tables left out (${JSON.stringify(r243)})`);
+  t.deepEqual(rR237, GATE_R237, `as recorded at issue 237 round 3, vn12 r4's table left out (${JSON.stringify(rR237)})`);
+  t.deepEqual(rVn12r4, GATE_VN12R4, `as recorded (${JSON.stringify(rVn12r4)})`);
   t.end();
 });
 

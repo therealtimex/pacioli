@@ -127,6 +127,8 @@ import ApproverCredential from './app/ApproverCredential.json';
 import CredentialRead from './app/CredentialRead.json';
 import AgentApprovalEvent from './app/AgentApprovalEvent.json';
 import AuditRecord from './app/AuditRecord.json';
+import ControlFindingAnswer from './app/ControlFindingAnswer.json';
+import ControlSignOff from './app/ControlSignOff.json';
 import InvoiceNowFile from './app/InvoiceNowFile.json';
 import BankStatement from './app/BankStatement.json';
 import BankStatementLine from './app/BankStatementLine.json';
@@ -159,6 +161,7 @@ import DonorRestriction from './app/DonorRestriction.json';
 import Project from './app/Project.json';
 import ContributionBenefit from './app/ContributionBenefit.json';
 import DonorAcknowledgment from './app/DonorAcknowledgment.json';
+import DonorSettlementPurpose from './app/DonorSettlementPurpose.json';
 import EInvoiceIssue from './app/EInvoiceIssue.json';
 import PayrollRun from './app/PayrollRun.json';
 
@@ -346,6 +349,10 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   AgentApprovalEvent as Schema,
 
   AuditRecord as Schema,
+  // Issue 237 round 3: a person's answers on control findings and the
+  // period sign-offs; insert-only (their models' guards).
+  ControlFindingAnswer as Schema,
+  ControlSignOff as Schema,
   // #120 (task inf0): one row per prepared InvoiceNow file; insert-only,
   // written by server code (models/baseModels/InvoiceNowFile).
   InvoiceNowFile as Schema,
@@ -383,6 +390,7 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   Project as Schema,
   ContributionBenefit as Schema,
   DonorAcknowledgment as Schema,
+  DonorSettlementPurpose as Schema,
   // #114: an e-invoice issued, or to be issued, for a posted sales invoice.
   EInvoiceIssue as Schema,
   // #103: an imported payroll run's totals, pay date and headcount.

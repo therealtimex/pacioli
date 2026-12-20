@@ -61,6 +61,8 @@ export type Op =
 
 interface Base {
   id: string;
+  /** What the line is, without its figure (en, vi): a table's row label. */
+  label: Words;
   /** The owner's sentence (en, vi): words may group figures, data never. */
   sentence: Words;
 }
@@ -276,6 +278,7 @@ export class PackBuilder {
     }
     return this.add<SourceLine>({
       id,
+      label,
       kind: 'source',
       status: 'available',
       value,
@@ -363,6 +366,7 @@ export class PackBuilder {
     const detail = (chosen as SourceLine | undefined)?.detail;
     return this.add<DerivedLine>({
       id,
+      label,
       kind: 'derived',
       status: 'available',
       value,
@@ -392,13 +396,24 @@ export class PackBuilder {
     } = {}
   ): UnavailableLine {
     const { kind, ...rest } = extra;
+    // "input X is unavailable" is for machines (`fact`); the sentence says
+    // why X is missing in X's own words, in each language.
+    const input = /^input (\S+) is unavailable/.exec(extra.fact ?? '')?.[1];
+    const missing = input ? this.lines.find((l) => l.id === input) : undefined;
     return this.add<UnavailableLine>({
       id,
+      label,
       kind: kind ?? 'source',
       status: 'unavailable',
       reason,
       ...rest,
-      sentence: unavailableWords(label, reason, extra),
+      sentence:
+        reason === 'UNKNOWN' && missing
+          ? {
+              en: `${label.en}: not known (${missing.sentence.en})`,
+              vi: `${label.vi}: chưa biết (${missing.sentence.vi})`,
+            }
+          : unavailableWords(label, reason, extra),
     });
   }
 }
@@ -419,6 +434,13 @@ function unavailableWords(
         vi: `${label.vi}: chưa xây dựng (${String(x.issue)})`,
       };
     case 'REFUSED':
+      // A fault (EXECUTION_ERROR: the source broke, e.g. a database
+      // error) is no refusal: the source failed (#241 S4-2).
+      if (x.code === 'EXECUTION_ERROR')
+        return {
+          en: `${label.en}: not available, the source failed (EXECUTION_ERROR)`,
+          vi: `${label.vi}: không có số liệu, nguồn bị lỗi (EXECUTION_ERROR)`,
+        };
       return {
         en: `${label.en}: not available, the source refused (${String(
           x.code
@@ -504,4 +526,111 @@ export function daysBetween(a: string, b: string): number {
 export function addDays(iso: string, days: number): string {
   const t = Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000;
   return new Date(t).toISOString().slice(0, 10);
+}
+
+/* ------------------------------------------------------------------ */
+/* Quoted notes, in the owner's words                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * get_cash_forecast's and get_tax_calendar's `cannotKnow` notes are written
+ * for the agent, in English, with their own names (asOf, onAccount, rows,
+ * ties). A pack says each in the owner's words, in both languages, and
+ * keeps the source's text beside it as `quote` (equal to the source's,
+ * check 1). A note not here (the tax calendar's for a country it has no
+ * calendar for, which names the country) is quoted as it is, in both
+ * languages. The tax calendar's are a #241 follow-up: a Vietnamese pack
+ * quoted them in English.
+ */
+const QUOTED_WORDS: Record<string, Words> = {
+  'sales and purchases not yet invoiced or set up as a recurring template': {
+    en: 'Sales and purchases not yet invoiced or set up to repeat',
+    vi: 'Doanh thu và mua hàng chưa lập hóa đơn hoặc chưa đặt lặp lại',
+  },
+  'payroll, tax payments and loan repayments with no recurring template': {
+    en: 'Payroll, tax payments and loan repayments not set up to repeat',
+    vi: 'Lương, nộp thuế và trả nợ vay chưa đặt lặp lại',
+  },
+  'when an overdue customer actually pays, or an overdue supplier is paid': {
+    en: 'When an overdue customer will actually pay, or an overdue supplier will be paid',
+    vi: 'Khi nào khách hàng quá hạn thực sự trả, hoặc nhà cung cấp quá hạn được trả',
+  },
+  'exchange rates after asOf: foreign items are at their booked rate': {
+    en: 'Exchange rates after the forecast date: foreign-currency items stay at their booked rate',
+    vi: 'Tỷ giá sau ngày dự báo: các khoản ngoại tệ giữ tỷ giá đã ghi sổ',
+  },
+  'capital spending not yet invoiced': {
+    en: 'Capital spending not yet invoiced',
+    vi: 'Chi đầu tư chưa có hóa đơn',
+  },
+  'documents drafted but not posted (listed under drafts, in no row)': {
+    en: 'Documents drafted but not posted: not in the weeks',
+    vi: 'Chứng từ nháp chưa ghi sổ: không tính vào các tuần',
+  },
+  'payments on account and advances: in the ties, in no row (no due date)': {
+    en: 'Payments on account and advances: no due date, so not in the weeks',
+    vi: 'Khoản trả trước và tạm ứng: không có hạn, nên không tính vào các tuần',
+  },
+  'the rest of a credit or debit note with no open invoice to net it against: in the ties (onAccount), in no row (no due date)':
+    {
+      en: 'What is left of a credit or debit note with no open invoice to set it against: no due date, so not in the weeks',
+      vi: 'Phần còn lại của giấy báo có hoặc nợ chưa có hóa đơn để cấn trừ: không có hạn, nên không tính vào các tuần',
+    },
+  // get_tax_calendar: every country's (taxCalendar.ts).
+  'tax on sales, purchases and payroll after asOf': {
+    en: 'Tax on sales, purchases and payroll after the date',
+    vi: 'Thuế trên doanh thu, mua hàng và tiền lương sau ngày này',
+  },
+  'late charges as amounts: only the rates and their sources are given': {
+    en: 'Late charges as amounts: only the rates and where they come from are given',
+    vi: 'Số tiền phạt nộp chậm: chỉ có mức phạt và căn cứ của mức phạt',
+  },
+  // Vietnam's (tax/vn.ts).
+  'public holidays (Tết, 30 April, 1 May, compensated days): each moves a due day later; the day given is never too late':
+    {
+      en: 'Public holidays (Tết, 30 April, 1 May and days off in lieu) move a due day later; the day given is never too late',
+      vi: 'Ngày lễ (Tết, 30/4, 1/5 và ngày nghỉ bù) lùi hạn nộp; ngày ghi ở đây không bao giờ trễ hạn',
+    },
+  'payroll not run through Pacioli: PIT and insurance hold only what the accounts show':
+    {
+      en: 'Payroll not run in Pacioli: PIT and insurance are only what the accounts show',
+      vi: 'Tiền lương không tính trong Pacioli: thuế TNCN và bảo hiểm chỉ theo số trên tài khoản',
+    },
+  // Singapore's (tax/sg.ts).
+  'CIT by year of assessment: Income Tax Payable is read as one balance unless the owner splits it.':
+    {
+      en: 'Income tax by year of assessment: Income Tax Payable is read as one balance unless the owner splits it.',
+      vi: 'Thuế thu nhập theo từng năm tính thuế: tài khoản Income Tax Payable được đọc là một số dư, trừ khi chủ doanh nghiệp tách ra.',
+    },
+  'Singapore public holidays: Pacioli moves a CPF pay-by day past weekends only.':
+    {
+      en: 'Singapore public holidays: a CPF pay-by day moves past weekends only.',
+      vi: 'Ngày lễ ở Singapore: hạn đóng CPF chỉ lùi qua ngày cuối tuần.',
+    },
+  // The United States' (tax/us.ts).
+  'Owners’ personal estimated tax (1040-ES) for sole proprietors, S corporations and partnerships: a personal return, outside Pacioli.':
+    {
+      en: 'Owners’ personal estimated tax (1040-ES) for sole proprietors, S corporations and partnerships: a personal return, outside Pacioli.',
+      vi: 'Thuế ước tính cá nhân của chủ sở hữu (1040-ES) với doanh nghiệp tư nhân, S corporation và công ty hợp danh: tờ khai cá nhân, ngoài Pacioli.',
+    },
+  'State sales tax filing frequencies and due days: each state sets its own; Pacioli reads only what is stated.':
+    {
+      en: 'State sales tax: each state sets how often it is filed and when; only what you state is read.',
+      vi: 'Thuế bán hàng của bang: mỗi bang tự quy định kỳ khai và hạn nộp; chỉ đọc theo thông tin bạn cung cấp.',
+    },
+  'Payroll run outside Pacioli: only what the payroll accounts show.': {
+    en: 'Payroll run outside Pacioli: only what the payroll accounts show.',
+    vi: 'Tiền lương tính ngoài Pacioli: chỉ theo số trên các tài khoản tiền lương.',
+  },
+};
+
+/** The source texts said in owner words (testOwnerBrief241 pins each). */
+export const QUOTED_SOURCES = Object.keys(QUOTED_WORDS);
+
+/** A quoted note: its sentence, and the source's text when they differ. */
+export function quotedNote(text: string): { sentence: Words; quote?: string } {
+  const words = QUOTED_WORDS[text];
+  return words
+    ? { sentence: words, quote: text }
+    : { sentence: { en: text, vi: text } };
 }

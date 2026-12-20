@@ -295,7 +295,10 @@ test('the owner saves: one action, its rows carry it; read back', async (t) => {
       nonDeductibleAccounts: ['811'],
       interestAccounts: ['635-07'],
       interestIncomeAccounts: ['515-07'],
-      years: { '2026': { rate: '17', priorYearInQ1: '5000000' } },
+      // issue 235 round 4: the 31 December true-up, none stated.
+      years: {
+        '2026': { rate: '17', priorYearInQ1: '5000000', yearEndTrueUp: null },
+      },
     },
     'Settings reads them (for set3’s row)'
   );
@@ -687,6 +690,7 @@ test('a Vietnamese file made before the table: opening makes it, nothing else mo
         interestIncomeAccounts: null,
         rate: null,
         priorYearInQ1: null,
+        yearEndTrueUp: null,
       },
       'read without the table: nothing saved'
     );

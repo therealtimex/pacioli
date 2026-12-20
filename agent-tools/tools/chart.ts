@@ -25,6 +25,8 @@
  *   rename and a delete.
  * The read-only view is `/api/view/accounts` (viewHttp.ts).
  */
+import { costOfSalesTypes } from '../costOfSalesType';
+import { equityOutsideEquity } from '../equityOutsideEquity';
 import { accountNameProblem } from 'models/baseModels/Account/accountLabel';
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
@@ -1524,10 +1526,25 @@ export const listAccountTypeMismatchesTool: ReadTool = {
   name: 'list_account_type_mismatches',
   kind: 'read',
   description:
-    'Typed accounts whose root type does not fit their account type (e.g. a Stock account under Income), with the roots the type belongs under, and the table used (`rules`). Read-only: nothing is changed. The charts Pacioli ships for Vietnam (TT133), the standard chart (US, Japan, …) and India list none.',
+    'Typed accounts whose root type does not fit their account type (e.g. a Stock account under Income), with the roots the type belongs under, and the table used (`rules`). Read-only: nothing is changed. The charts Pacioli ships for Vietnam (TT133), the standard chart (US, Japan, …) and India list none. `equityOutsideEquity` (issue 243): accounts that are equity by name (share capital, shareholders funds, reserves and surplus, retained earnings, capital account, patrimonio, …, or under a group so named) but kept under another root, so their balance counts as debt or as an asset; a company set up before the Singapore, India and Guatemala charts were fixed keeps them so. Each has its `balance` (credit − debit, all dates) and a `sentence` with the way out: a journal entry, made by the accountant, from it to an equity account, then disabling it (`equityGroup` false: the chart has no Equity group to move it to yet). One at 0 that is disabled is left out. Also `costOfSalesType`: cost of sales in a verified chart left without the type Cost of Goods Sold (Cost of Sales in Singapore, and others; `kind` untyped), or a loss on selling fixed assets typed so (Nicaragua; `kind` notCostOfSales), as companies set up before issue 243 keep them, so stock days and gross margin leave out (or count) its amount; each with `hasEntries`, `amount` (debit − credit, all dates) and a `sentence` with the way out (change_account_type while it has no entries; otherwise a journal entry to a correctly typed account, then disabling it). Nothing is moved or changed by this tool.',
   input: s.object({}),
   async run(ctx) {
     const accounts = await accountTypeMismatches(ctx.fyo);
-    return { count: accounts.length, accounts, rules: ACCOUNT_TYPE_ROOTS };
+    const equity = await equityOutsideEquity(ctx.fyo);
+    const cost = await costOfSalesTypes(ctx.fyo);
+    return {
+      count: accounts.length,
+      accounts,
+      rules: ACCOUNT_TYPE_ROOTS,
+      equityOutsideEquity: {
+        count: equity.accounts.length,
+        equityGroup: equity.equityGroup,
+        ...(equity.addEquityGroup
+          ? { addEquityGroup: equity.addEquityGroup }
+          : {}),
+        accounts: equity.accounts,
+      },
+      costOfSalesType: { count: cost.length, accounts: cost },
+    };
   },
 };

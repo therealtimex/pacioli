@@ -206,6 +206,8 @@ import { microSize } from './microSize';
 import { householdOwnerCard } from './householdOwnerCard';
 import { householdReturnsCard } from './householdReturns';
 import { companyToday, companyTodaySync } from 'models/companyTimeZone';
+import { statedFiscalYear } from 'models/fiscalYear';
+import { filingChoiceOf, savedFiling } from 'models/taxFilingChoices';
 import { olderIdentityOf } from './invoiceNowOlderIdentity';
 import { partyGstCorrectionOf } from './partyGstCorrection';
 import {
@@ -339,6 +341,7 @@ import type * as Mt from 'models/cooperative/memberTransaction';
 import type * as Ha from './tools/hoaAssessments';
 import type * as Hd from './tools/hoaDelinquency';
 import type { ClosingEntry } from 'models/statements/closingEntries';
+import { equityOutsideEquity } from './equityOutsideEquity';
 
 /**
  * #77 (lead r141): viewTypes declares the statement answers again, import
@@ -478,6 +481,10 @@ export const VIEW_ROUTES = [
   // and its size against Decree 80's limits.
   'micro-untaken',
   'micro-size',
+  // Issue 237 round 3: the period's control findings, their answers and
+  // sign-offs, for the findings page (Product/UX 237 r3 S3-4: a viewer reads
+  // it too, with no forms).
+  'control-findings',
   // #111 C2 (task vn11): a fiscal year's rates for its statements in VND.
   'vnd-statement-rates',
   // #116 (task vn12): its VAT and CIT as a % of revenue.
@@ -516,6 +523,8 @@ export const VIEW_ROUTES = [
   'gstr-1',
   // #120 SG7: Singapore's GST F5 return (preview).
   'gst-f5',
+  // #235 round 4: how often VAT (VN) or GST (SG) is filed, as saved.
+  'tax-filing',
   // #120 task inf0 (lic): one party's older invoices whose UEN the owner
   // confirms (agent-tools/invoiceNowOlderIdentity.ts).
   'invoicenow-older-identity',
@@ -827,6 +836,43 @@ function plDrillDown(
  * instead (`equity.profitAndLoss`: closing entries counted, as the balance
  * sheet counts them). `totalAccount` on assets and liabilities.
  */
+/**
+ * Issue 243 piece 3 (Product/UX PRODUCTUX-243): equity kept under
+ * Liabilities or Assets with a balance on the sheet's date, for the
+ * Balance Sheet's notice. Each with its balance as the sheet shows it
+ * (under Assets, a debit is positive) and today's, so an older sheet can
+ * say the balance was moved since (S3-1); `equityGroup` and, without one,
+ * what the owner's step adds. Absent when there is nothing to say.
+ */
+async function equityOutsideOn(fyo: Fyo, date: string) {
+  const on = await equityOutsideEquity(fyo, { asOf: date, withBalance: true });
+  if (!on.accounts.length) return null;
+  const currentDate = today(fyo);
+  const now = new Map(
+    (await equityOutsideEquity(fyo, { asOf: currentDate })).accounts.map((a) => [a.account, a])
+  );
+  const flip = (v: string) =>
+    v.startsWith('-') ? v.slice(1) : /^[0.]+$/.test(v) ? v : `-${v}`;
+  return {
+    equityGroup: on.equityGroup,
+    ...(on.addEquityGroup ? { addEquityGroup: on.addEquityGroup } : {}),
+    accounts: on.accounts.map((a) => {
+      const today = now.get(a.account);
+      const side = (v: string) => (a.rootType === 'Asset' ? flip(v) : v);
+      return {
+        account: a.account,
+        rootType: a.rootType,
+        parentAccount: a.parentAccount,
+        balance: side(a.balance),
+        balanceToday: today ? side(today.balance) : side('0.00'),
+        movedSince:
+          date < currentDate &&
+          (!today || today.disabled || /^-?[0.]+$/.test(today.balance)),
+      };
+    }),
+  };
+}
+
 function bsDrillDown(bs: Payload): Payload {
   const ledger = (c: Payload): StatementLedgerQuery => ({
     from: c.periodStart as string,
@@ -2606,7 +2652,14 @@ const ROUTES: Record<
     // core r138 (#104 P6): by fund, the tool's answer as it is
     // (V.FundBalanceSheetViewAnswer).
     if (q.groupBy === 'fund') return { balanceSheet: bs };
-    return { balanceSheet: q.format === 'csv' ? bs : bsDrillDown(bs) };
+    if (q.format === 'csv') return { balanceSheet: bs };
+    const outside = await equityOutsideOn(fyo, date);
+    return {
+      balanceSheet: {
+        ...bsDrillDown(bs),
+        ...(outside ? { equityOutside: outside } : {}),
+      },
+    };
   },
 
   async 'general-ledger'(fyo, query) {
@@ -2889,6 +2942,18 @@ const ROUTES: Record<
         // Issue 138 (task vn9): the owner's money, over the returns' year.
         ownerMoney: await householdOwnerCard(fyo, now, returns.year),
       },
+    };
+  },
+
+  async 'control-findings'(fyo, query) {
+    const q = parse<InferShape<typeof closeQuery.shape>>(closeQuery, query);
+    period(q.from, q.to);
+    return {
+      controlFindings: await read(fyo, 'get_control_findings', {
+        fromDate: q.from,
+        toDate: q.to,
+        status: 'all',
+      }),
     };
   },
 
@@ -3351,6 +3416,24 @@ const ROUTES: Record<
     const gstF5Return = await read(fyo, 'get_gst_f5_return', defined(q));
     const invoiceNow = await gstF5InvoiceNow(fyo, gstF5Return);
     return { gstF5Return, ...(invoiceNow ? { invoiceNow } : {}) };
+  },
+
+  // #235 round 4 (task vn12): how often the company files VAT (Vietnam) or
+  // GST (Singapore), as the owner saved it, for the card under the return
+  // and the period the page opens on (Product/UX r4 S3-1); a viewer reads
+  // it too. `fyEndMonth`: the year end GST periods line up with.
+  async 'tax-filing'(fyo) {
+    const choice = filingChoiceOf(fyo);
+    const saved = await savedFiling(fyo);
+    const fy = choice === 'gstPeriod' ? await statedFiscalYear(fyo) : null;
+    return {
+      taxFiling: {
+        choice,
+        ...saved,
+        fyEndMonth: fy ? Number(fy.end.slice(5, 7)) : null,
+        today: await companyToday(fyo),
+      },
+    };
   },
 
   // #120 task inf0 (lic): the owner's page to confirm older invoices' UEN,

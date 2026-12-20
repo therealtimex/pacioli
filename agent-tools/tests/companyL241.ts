@@ -9,6 +9,7 @@ import type { DocValueMap } from 'fyo/core/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import { getTestFyo } from 'tests/helpers';
+import { decideApproval } from '../approvals';
 import { invokeAgentTool } from '../invoke';
 import { dateFromISO } from '../money';
 
@@ -188,6 +189,11 @@ export async function companyL(
     fiscalYearStart: '2026-01-01',
   } as Parameters<typeof resolveSetupWizardOptions>[1]);
   await setupInstance(':memory:', options, fyo);
+  // Issue 243 piece 2: L was set up before Singapore's Cost of Sales had
+  // the type Cost of Goods Sold, as the pack tests' figures (DIO and the
+  // cycle refused, NO_COST_OF_SALES) were recorded with; a company set up
+  // now has it typed (testCostOfSales243).
+  await fyo.db.update('Account', { name: 'Cost of Sales', accountType: null });
   await fyo.doc
     .getNewDoc('Account', {
       name: 'Income Tax',
@@ -471,6 +477,37 @@ export async function companyL(
     },
     '2027-01-01'
   );
+  // The 2026 budget (6.1), approved by the owner and in force: revenue
+  // 2,100,000, spread evenly over the months (round 3's board summary).
+  await write(fyo, 'set_budget', {
+    name: 'Plan 2026',
+    fromDate: '2026-01-01',
+    toDate: '2026-12-31',
+    annual: [{ account: 'Sales Income', amount: '2100000' }],
+  });
+  const asked = (await write(fyo, 'request_approval', {
+    schemaName: 'Budget',
+    name: 'Plan 2026',
+  })) as { approval: { id: string | number } };
+  const token = 'lantern-241-approver-token-0123456789';
+  const before = process.env.PACIOLI_APPROVER_TOKEN;
+  process.env.PACIOLI_APPROVER_TOKEN = token;
+  try {
+    await decideApproval(
+      fyo,
+      String(asked.approval.id),
+      {
+        decision: 'approve',
+        approverId: 'Owner (synthetic)',
+        approverKind: 'human',
+        reason: 'the 2026 plan (synthetic)',
+      },
+      token
+    );
+  } finally {
+    if (before === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+    else process.env.PACIOLI_APPROVER_TOKEN = before;
+  }
   if (opts.dividend)
     await je(fyo, '2026-12-31', [
       ['Retained Earnings', 110000, 0],

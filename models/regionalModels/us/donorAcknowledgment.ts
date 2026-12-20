@@ -153,6 +153,9 @@ export interface Contribution {
    * received: right for a card company's fee, too high if it was forgiven.
    */
   writtenOff?: bigint;
+  /** Settlement amounts still needing the owner's evidence-backed choice. */
+  unresolved?: bigint;
+  settlementReviews?: SettlementReview[];
   invoiceDate?: string;
   /**
    * v3 (lead, verifier v2 must 1): of an invoice gift, the contribution
@@ -164,6 +167,23 @@ export interface Contribution {
   /** The whole value in return of an invoice gift, across its years. */
   valueInReturnTotal?: bigint;
 }
+
+export type SettlementPurpose = 'processor_fee' | 'forgiven' | 'unknown';
+export interface SettlementReview {
+  sourceType: 'Payment' | 'JournalEntry';
+  sourceName: string;
+  date: string;
+  sourceRow: string;
+  invoice: string;
+  amount: bigint;
+  purpose: SettlementPurpose;
+  evidence: string | null;
+  setBy: string | null;
+  setAt: string | null;
+}
+
+export const settlementPurposeName = (sourceType: string, sourceRow: string) =>
+  `donor-settlement:${sourceType}:${sourceRow}`;
 
 export interface CoveredItem {
   schemaName: string;
@@ -347,7 +367,12 @@ export async function contributionsOfYear(
   }
   const pledges: Contribution[] = [];
   for (const c of await receivedByPayment(fyo, invoiced, from, to)) {
-    if (c.amount !== 0n || (c.invoiced ?? 0n) <= 0n) {
+    if (
+      c.amount !== 0n ||
+      (c.unresolved ?? 0n) > 0n ||
+      (c.settlementReviews ?? []).length > 0 ||
+      (c.invoiced ?? 0n) <= 0n
+    ) {
       docs.set(`${c.schemaName}\u0000${c.name}\u0000${c.party}\u0000Cash`, c);
     } else if ((c.pledged ?? 0n) > 0n) {
       pledges.push(c);
@@ -425,8 +450,12 @@ export async function contributionsOfYear(
     a.date !== b.date ? (a.date < b.date ? -1 : 1) : a.name < b.name ? -1 : 1
   );
   return {
-    contributions: all.filter((c) => c.amount > 0n),
-    adjustments: all.filter((c) => c.amount <= 0n),
+    contributions: all.filter(
+      (c) => c.amount > 0n || (c.unresolved ?? 0n) > 0n || (c.settlementReviews ?? []).length > 0
+    ),
+    adjustments: all.filter(
+      (c) => c.amount <= 0n && (c.unresolved ?? 0n) === 0n && !(c.settlementReviews ?? []).length
+    ),
     unattributed: { count: anon.size, total: anonTotal, entries },
     pledges: pledges.sort((a, b) =>
       a.party !== b.party
@@ -536,47 +565,75 @@ async function receivedByPayment(
   }
   for (const g of gifts.values()) {
     const settled = await settlementsOf(fyo, g.docs);
-    const paidBy = (end: string, before = false, withWrittenOff = true) =>
+    const paidBy = (
+      end: string,
+      before = false,
+      omit: (x: Settlement) => bigint = () => 0n
+    ) =>
       settled
         .filter((x) => (before ? x.date < end : x.date <= end))
-        .reduce(
-          (s, x) => s + x.amount - (withWrittenOff ? 0n : x.writtenOff),
-          0n
-        );
+        .reduce((s, x) => s + x.amount - omit(x), 0n);
     const contribution = g.amount;
     const shareOf = (paid: bigint, whole: bigint, grand: bigint) => {
       if (whole <= 0n || grand <= 0n || paid <= 0n) return 0n;
       const v = (paid * whole + grand / 2n) / grand;
       return v > whole ? whole : v;
     };
-    const toEnd = shareOf(paidBy(to), contribution, g.grand);
+    const eligibleOff = (x: Settlement) =>
+      x.writtenOff > 0n && x.purpose !== 'processor_fee'
+        ? x.writtenOff
+        : 0n;
+    const toEnd = shareOf(paidBy(to, false, eligibleOff), contribution, g.grand);
+    const settledToEnd = shareOf(paidBy(to), contribution, g.grand);
     // 91b (lead): received before the year is read on the gift as it stood
     // then, without the year's own credit notes. A credit note in a later
     // year than the payment then reads as its negative amount in its year
     // (an adjustment), not 0.
     const before = shareOf(
-      paidBy(from, true),
+      paidBy(from, true, eligibleOff),
       contribution - g.laterAmount,
       g.grand - g.laterGrand
     );
     const amount = toEnd - before;
-    // The year's amount without what was written off, the same way.
-    const paidIn =
-      shareOf(paidBy(to, false, false), contribution, g.grand) -
+    const withoutUnknown = (x: Settlement) =>
+      x.writtenOff > 0n && x.purpose === 'forgiven'
+        ? x.writtenOff
+        : 0n;
+    const unresolved =
+      shareOf(paidBy(to, false, withoutUnknown), contribution, g.grand) -
       shareOf(
-        paidBy(from, true, false),
+        paidBy(from, true, withoutUnknown),
         contribution - g.laterAmount,
         g.grand - g.laterGrand
-      );
+      ) - amount;
+    const reviews = settled
+      .filter(
+        (x) =>
+          x.writtenOff > 0n && x.date >= from && x.date <= to &&
+          (x.invoice === g.name || g.docs.includes(x.invoice))
+      )
+      .map((x) => ({
+        sourceType: x.sourceType,
+        sourceName: x.sourceName,
+        date: x.date,
+        sourceRow: x.sourceRow,
+        invoice: x.invoice,
+        amount: shareOf(x.writtenOff, contribution, g.grand),
+        purpose: x.purpose,
+        evidence: x.evidence,
+        setBy: x.setBy,
+        setAt: x.setAt,
+      }));
     const firstPaid = settled.find(
       (x) => x.date >= from && x.date <= to && x.amount > 0n
     );
     const firstReturn = g.returns.find((r) => r.date >= from && r.date <= to);
     const activeInYear =
       amount !== 0n ||
+      reviews.length > 0 ||
       g.invoiceDate! >= from ||
       g.returns.some((r) => r.date >= from);
-    if (!activeInYear && toEnd >= contribution) continue;
+    if (!activeInYear && settledToEnd >= contribution) continue;
     const { grand: _g, docs: _d, laterAmount: _a, laterGrand: _lg, ...c } = g;
     out.push({
       ...c,
@@ -586,10 +643,12 @@ async function receivedByPayment(
           : firstPaid?.date ?? g.invoiceDate!,
       amount,
       invoiced: contribution,
-      pledged: contribution > toEnd ? contribution - toEnd : 0n,
+      pledged: contribution > settledToEnd ? contribution - settledToEnd : 0n,
       receivedToEnd: toEnd,
       receivedBefore: before,
-      writtenOff: amount > paidIn ? amount - paidIn : 0n,
+      writtenOff: reviews.reduce((s, r) => s + r.amount, 0n),
+      unresolved: unresolved > 0n ? unresolved : 0n,
+      settlementReviews: reviews,
     });
   }
   return out;
@@ -602,15 +661,29 @@ async function receivedByPayment(
  * settles several invoices), or a journal entry's debits to expenses. Exported
  * for its pin.
  */
+export interface Settlement {
+  date: string;
+  amount: bigint;
+  writtenOff: bigint;
+  sourceType: 'Payment' | 'JournalEntry';
+  sourceName: string;
+  sourceRow: string;
+  invoice: string;
+  purpose: SettlementPurpose;
+  evidence: string | null;
+  setBy: string | null;
+  setAt: string | null;
+}
+
 export async function settlementsOf(
   fyo: Fyo,
   names: string[]
-): Promise<{ date: string; amount: bigint; writtenOff: bigint }[]> {
-  const out: { date: string; amount: bigint; writtenOff: bigint }[] = [];
+): Promise<Settlement[]> {
+  const out: Settlement[] = [];
   const part = (amount: bigint, of: bigint, whole: bigint) =>
     whole > 0n && of > 0n ? (amount * of) / whole : 0n;
   const pays = (await fyo.db.getAllRaw(ModelNameEnum.PaymentFor, {
-    fields: ['parent', 'amount'],
+    fields: ['name', 'parent', 'referenceName', 'amount'],
     filters: {
       referenceType: ModelNameEnum.SalesInvoice,
       referenceName: ['in', names],
@@ -635,10 +708,18 @@ export async function settlementsOf(
       date: isoDay(h.date),
       amount: h.paymentType === 'Pay' ? -a : a,
       writtenOff: h.paymentType === 'Pay' ? -off : off,
+      sourceType: 'Payment',
+      sourceName: String(p.parent),
+      sourceRow: String(p.name),
+      invoice: String(p.referenceName),
+      purpose: 'unknown',
+      evidence: null,
+      setBy: null,
+      setAt: null,
     });
   }
   const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
-    fields: ['parent', 'debit', 'credit'],
+    fields: ['name', 'parent', 'referenceName', 'debit', 'credit'],
     filters: {
       referenceType: ModelNameEnum.SalesInvoice,
       referenceName: ['in', names],
@@ -673,7 +754,43 @@ export async function settlementsOf(
       date: isoDay(h.date),
       amount,
       writtenOff: amount > 0n ? part(amount, expenses, debits) : 0n,
+      sourceType: 'JournalEntry',
+      sourceName: String(l.parent),
+      sourceRow: String(l.name),
+      invoice: String(l.referenceName),
+      purpose: 'unknown',
+      evidence: null,
+      setBy: null,
+      setAt: null,
     });
+  }
+  const rows = out.filter((x) => x.writtenOff > 0n);
+  if (rows.length) {
+    const saved = (await fyo.db.getAllRaw(ModelNameEnum.DonorSettlementPurpose, {
+      fields: [
+        'name', 'sourceType', 'sourceName', 'sourceRow', 'invoice', 'amount',
+        'purpose', 'evidence', 'setBy', 'setAt',
+      ],
+      filters: {
+        name: ['in', rows.map((x) => settlementPurposeName(x.sourceType, x.sourceRow))],
+      },
+    })) as Record<string, unknown>[];
+    const byName = new Map(saved.map((x) => [String(x.name), x]));
+    for (const row of rows) {
+      const saved = byName.get(settlementPurposeName(row.sourceType, row.sourceRow));
+      if (
+        !saved ||
+        saved.sourceName !== row.sourceName ||
+        saved.invoice !== row.invoice ||
+        toCents(saved.amount) !== row.writtenOff
+      ) continue;
+      const purpose = String(saved.purpose);
+      if (purpose !== 'processor_fee' && purpose !== 'forgiven' && purpose !== 'unknown') continue;
+      row.purpose = purpose;
+      row.evidence = String(saved.evidence ?? '');
+      row.setBy = String(saved.setBy ?? '');
+      row.setAt = String(saved.setAt ?? '');
+    }
   }
   return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }

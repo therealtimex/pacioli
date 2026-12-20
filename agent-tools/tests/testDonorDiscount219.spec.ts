@@ -5,7 +5,9 @@
  */
 import { Invoice as InvoiceModel } from 'models/baseModels/Invoice/Invoice';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { ensureCardClearingAccounts } from 'models/cardClearing/accounts';
 import { acknowledgmentsOf } from 'models/regionalModels/us/donorAcknowledgment';
+import { recordedLetter, setDonorSettlementPurpose } from '../tools/donors';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -562,12 +564,16 @@ test('issue 219: a gift with a part written off is named, with the amount', asyn
   };
   const gift = async (year: number, party: string) => {
     const c = (await list(year, party)).contributions[0];
-    return [c.amount, c.writtenOff];
+    return [c.amount, c.writtenOff, c.unresolved];
   };
 
   const one = await sell('Fee', '2026-05-05', [{ item: GIFT, rate: 1000 }]);
   await settle(one, '2026-05-06', '1000.00', 29);
-  t.deepEqual(await gift(2026, 'Fee'), ['1000.00', '29.00'], 'a payment');
+  t.deepEqual(
+    await gift(2026, 'Fee'),
+    ['971.00', '29.00', '29.00'],
+    'an unclassified write-off is not presented as given'
+  );
 
   // Half off, beside goods of 500: half of what was paid is the gift's.
   const mixed = await sell('Mixed off', '2026-05-05', [
@@ -578,12 +584,12 @@ test('issue 219: a gift with a part written off is named, with the amount', asyn
   await settle(mixed, '2027-01-06', '600.00', 0);
   t.deepEqual(
     await gift(2026, 'Mixed off'),
-    ['200.00', '50.00'],
-    'the gift’s share, in its year'
+    ['150.00', '50.00', '50.00'],
+    'an unclassified part of a mixed gift is held apart'
   );
   t.deepEqual(
     await gift(2027, 'Mixed off'),
-    ['300.00', '0.00'],
+    ['300.00', '0.00', '0.00'],
     'and none the year after'
   );
 
@@ -607,8 +613,8 @@ test('issue 219: a gift with a part written off is named, with the amount', asyn
   await (await fyo.doc.getDoc('JournalEntry', j.name)).submit();
   t.deepEqual(
     await gift(2026, 'By entry'),
-    ['1000.00', '400.00'],
-    'a journal entry'
+    ['600.00', '400.00', '400.00'],
+    'a journal entry expense is unknown too'
   );
 
   const check = await read('get_donor_acknowledgment_check', { year: 2026 });
@@ -621,9 +627,33 @@ test('issue 219: a gift with a part written off is named, with the amount', asyn
     ],
     'the check before a letter names each'
   );
-  t.ok(/card company/.test(check.writtenOffNote), 'and says when it is right');
+  t.equal(check.ok, false, 'unknown settlements keep the check open');
+  t.equal(check.unresolvedSettlements.length, 3, 'each unknown gift is listed');
+  t.ok(/owner-confirmed/.test(check.writtenOffNote), 'requires an explicit choice');
   const all = await read('get_donor_contributions', { year: 2026 });
   t.equal(all.writtenOff.length, 3, 'the list too');
+  let held: Any;
+  try {
+    await write('print_donor_letter', { party: 'Fee', year: 2026 });
+  } catch (e) {
+    held = e;
+  }
+  t.ok(held, 'unknown write-off holds the entire letter');
+  const review = (await list(2026, 'Fee')).contributions[0].settlementReviews[0];
+  const marked = await setDonorSettlementPurpose(
+    fyo,
+    {
+      invoice: String(one.name),
+      sourceType: review.sourceType,
+      sourceName: review.sourceName,
+      sourceRow: review.sourceRow,
+      purpose: 'processor_fee',
+      evidence: 'Synthetic processor record shows gross 1000 and fee 29',
+    },
+    { by: 'test-owner', reason: 'reviewed processor record', key: `test-220-${++seq}`, tool: 'test' }
+  );
+  t.ok(marked.auditRecord, 'owner choice leaves an audit record');
+  t.deepEqual(await gift(2026, 'Fee'), ['1000.00', '29.00', '0.00'], 'confirmed fee keeps gross');
   const letter = await write('print_donor_letter', {
     party: 'Fee',
     year: 2026,
@@ -633,11 +663,201 @@ test('issue 219: a gift with a part written off is named, with the amount', asyn
     ['29.00'],
     'and the letter’s answer'
   );
+  t.equal(letter.covered[0].amount, '1000.00', 'confirmed gross card charge in the letter');
+  await setDonorSettlementPurpose(
+    fyo,
+    {
+      invoice: String(one.name),
+      sourceType: review.sourceType,
+      sourceName: review.sourceName,
+      sourceRow: review.sourceRow,
+      purpose: 'forgiven',
+      evidence: 'Synthetic correction: bank record proves only 971 paid',
+    },
+    { by: 'test-owner', reason: 'corrected evidence', key: `test-220-${++seq}`, tool: 'test' }
+  );
+  t.deepEqual(await gift(2026, 'Fee'), ['971.00', '29.00', '0.00'], 'forgiven part excluded');
+  const corrected = await read('get_donor_acknowledgment_check', { year: 2026 });
+  t.ok(
+    corrected.lettersToCorrect.some((c: Any) => c.party === 'Fee'),
+    'old letter is marked for correction'
+  );
+  t.equal(
+    (await recordedLetter(fyo, letter.acknowledgment)).covered[0].amount,
+    '1000.00',
+    'the earlier letter keeps its original snapshot'
+  );
+  await setDonorSettlementPurpose(fyo, {
+    invoice: String(one.name), sourceType: review.sourceType,
+    sourceName: review.sourceName, sourceRow: review.sourceRow,
+    purpose: 'unknown', evidence: 'Synthetic correction back to unresolved pending the donor record',
+  }, { by: 'test-owner', reason: 'corrected to unresolved', key: `test-220-${++seq}`, tool: 'test' });
+  const correctedUnknown = (await list(2026, 'Fee')).contributions[0].settlementReviews[0];
+  t.equal(correctedUnknown.purpose, 'unknown', 'corrected purpose remains unresolved');
+  t.equal(correctedUnknown.evidence, 'Synthetic correction back to unresolved pending the donor record',
+    'the live donors read keeps saved evidence on an unknown correction');
+  t.equal(correctedUnknown.setBy, 'test-owner', 'the live read keeps the correcting actor');
+  t.ok(correctedUnknown.setAt, 'the live read keeps the correction date');
   const none = await read('get_donor_contributions', {
     year: 2026,
     party: 'In euros',
   });
   t.notOk('writtenOff' in none, 'nothing said where there is none');
+  const entryReview = (await list(2026, 'By entry')).contributions[0].settlementReviews[0];
+  await setDonorSettlementPurpose(fyo, {
+    invoice: String(entry.name), sourceType: entryReview.sourceType,
+    sourceName: entryReview.sourceName, sourceRow: entryReview.sourceRow,
+    purpose: 'forgiven', evidence: 'Synthetic owner record confirms this part was forgiven',
+  }, { by: 'test-owner', reason: 'reviewed journal settlement', key: `test-220-${++seq}`, tool: 'test' });
+  const stillVisible = (await list(2026, 'By entry')).contributions[0];
+  t.equal(stillVisible.amount, '600.00', 'forgiven part does not count');
+  t.equal(stillVisible.settlementReviews[0].purpose, 'forgiven', 'the reviewed row remains visible');
+  const allForgiven = await sell('All forgiven', '2026-08-01', [{ item: GIFT, rate: 1000 }]);
+  const fullEntry = await write('create_draft_journal_entry', {
+    date: '2026-08-02', userRemark: 'synthetic full forgiveness',
+    lines: [
+      { account: expense.name, debit: '1000.00' },
+      { account: allForgiven.account, credit: '1000.00', party: 'All forgiven',
+        against: { schemaName: 'SalesInvoice', name: allForgiven.name } },
+    ],
+  });
+  await (await fyo.doc.getDoc('JournalEntry', fullEntry.name)).submit();
+  const fullReview = (await list(2026, 'All forgiven')).contributions[0].settlementReviews[0];
+  await setDonorSettlementPurpose(fyo, {
+    invoice: String(allForgiven.name), sourceType: fullReview.sourceType,
+    sourceName: fullReview.sourceName, sourceRow: fullReview.sourceRow,
+    purpose: 'processor_fee', evidence: 'Synthetic initial record showed a gross donor charge',
+  }, { by: 'test-owner', reason: 'initial classification', key: `test-220-${++seq}`, tool: 'test' });
+  const oldFullLetter = await write('print_donor_letter', { party: 'All forgiven', year: 2026 });
+  t.equal(oldFullLetter.covered[0].amount, '1000.00', 'the old letter recorded the initial amount');
+  await setDonorSettlementPurpose(fyo, {
+    invoice: String(allForgiven.name), sourceType: fullReview.sourceType,
+    sourceName: fullReview.sourceName, sourceRow: fullReview.sourceRow,
+    purpose: 'forgiven', evidence: 'Synthetic owner record confirms no payment was received',
+  }, { by: 'test-owner', reason: 'reviewed full forgiveness', key: `test-220-${++seq}`, tool: 'test' });
+  const zeroGift = (await list(2026, 'All forgiven')).contributions[0];
+  t.equal(zeroGift.amount, '0.00', 'no part is counted after full forgiveness');
+  t.equal(zeroGift.settlementReviews[0].purpose, 'forgiven', 'the zero-amount reviewed row remains discoverable');
+  const zeroCheck = await read('get_donor_acknowledgment_check', { year: 2026 });
+  const manual = zeroCheck.lettersToCorrect.find((row: Any) => row.party === 'All forgiven');
+  t.ok(manual?.manualCorrection, 'the prior letter stays in a manual-correction state');
+  t.deepEqual([manual?.letter, manual?.letterAmount, manual?.amount],
+    [oldFullLetter.acknowledgment, '1000.00', '0.00'], 'prior and current amounts are named');
+  let zeroRefusal: Any;
+  try { await write('print_donor_letter', { party: 'All forgiven', year: 2026 }); }
+  catch (e) { zeroRefusal = e; }
+  t.equal(zeroRefusal?.details?.code, 'DONOR_MANUAL_CORRECTION_REQUIRED',
+    'a distinct refusal, not a zero-dollar letter');
+  t.equal((await recordedLetter(fyo, oldFullLetter.acknowledgment)).covered[0].amount,
+    '1000.00', 'the earlier letter snapshot remains immutable');
+  const otherGift = await sell('All forgiven', '2026-09-01', [{ item: GIFT, rate: 200 }]);
+  await pay(String(otherGift.name), '2026-09-02', '200.00');
+  const replacement = await write('print_donor_letter', { party: 'All forgiven', year: 2026 });
+  t.deepEqual(replacement.covered.map((row: Any) => [row.name, row.amount]),
+    [[otherGift.name, '200.00']], 'new letter covers only the other positive gift');
+  const afterReplacement = await read('get_donor_acknowledgment_check', { year: 2026 });
+  t.ok(afterReplacement.lettersToCorrect.some((row: Any) => row.party === 'All forgiven' && row.manualCorrection),
+    'omitting the zero gift does not claim to correct its earlier letter');
+  t.end();
+});
+
+test('issue 220: one payment can classify its two gift allocations separately', async (t) => {
+  const first = await sell('Split donor', '2026-06-01', [
+    { item: GIFT, rate: 600 },
+  ]);
+  const second = await sell('Split donor', '2026-06-01', [
+    { item: SECOND, rate: 400 },
+  ]);
+  const p = fyo.doc.getNewDoc('Payment', {
+    party: 'Split donor',
+    date: '2026-06-02',
+    paymentType: 'Receive',
+    account: first.account,
+    paymentAccount: 'Cash',
+    paymentMethod: 'Cash',
+    amount: fyo.pesa('1000'),
+    writeoff: fyo.pesa('100'),
+  });
+  await p.append('for', {
+    referenceType: 'SalesInvoice', referenceName: first.name,
+    amount: fyo.pesa('600'),
+  });
+  await p.append('for', {
+    referenceType: 'SalesInvoice', referenceName: second.name,
+    amount: fyo.pesa('400'),
+  });
+  await p.sync();
+  await p.submit();
+  const current = (await list(2026, 'Split donor')).contributions;
+  const byName = new Map<string, Any>(current.map((c: Any) => [c.name, c]));
+  t.deepEqual(
+    [byName.get(String(first.name))?.amount, byName.get(String(second.name))?.amount],
+    ['540.00', '360.00'],
+    'both allocations start unknown, with 60 and 40 held apart'
+  );
+  const mark = async (inv: Invoice, purpose: 'processor_fee' | 'forgiven') => {
+    const review = byName.get(String(inv.name))?.settlementReviews[0];
+    return setDonorSettlementPurpose(fyo, {
+      invoice: String(inv.name),
+      sourceType: review.sourceType,
+      sourceName: review.sourceName,
+      sourceRow: review.sourceRow,
+      purpose,
+      evidence: `Synthetic record for ${String(inv.name)} shows ${purpose}`,
+    }, {
+      by: 'test-owner', reason: 'reviewed two allocations',
+      key: `test-220-${++seq}`, tool: 'test',
+    });
+  };
+  await mark(first, 'processor_fee');
+  let held: Any;
+  try {
+    await write('print_donor_letter', { party: 'Split donor', year: 2026 });
+  } catch (e) {
+    held = e;
+  }
+  t.ok(held, 'one unknown gift holds the donor\'s whole letter');
+  await mark(second, 'forgiven');
+  const after = (await list(2026, 'Split donor')).contributions;
+  const amounts = new Map(after.map((c: Any) => [c.name, c.amount]));
+  t.deepEqual(
+    [amounts.get(first.name), amounts.get(second.name)],
+    ['600.00', '360.00'],
+    'the confirmed fee keeps gross while forgiveness stays excluded'
+  );
+  t.end();
+});
+
+test('issue 220: a separate processor payout fee leaves the gross card gift alone', async (t) => {
+  const card = await ensureCardClearingAccounts(fyo);
+  const bank = ((await fyo.db.getAllRaw('Account', {
+    fields: ['name'], filters: { accountType: 'Bank', isGroup: false },
+  })) as { name: string }[]).find((a) => a.name !== card.clearing.name)!;
+  const inv = await sell('Card payout donor', '2026-07-01', [
+    { item: GIFT, rate: 1000 },
+  ]);
+  const payment = await write('create_draft_payment', {
+    invoiceType: 'SalesInvoice', invoice: inv.name, date: '2026-07-02',
+    amount: '1000.00', cashAccount: card.clearing.name,
+    paymentMethod: card.method.name,
+    referenceId: 'SYNTHETIC-CARD-1000', clearanceDate: '2026-07-02',
+  });
+  await (await fyo.doc.getDoc('Payment', payment.payment.name)).submit();
+  const payout = await write('create_draft_journal_entry', {
+    date: '2026-07-03', userRemark: 'Synthetic card processor payout',
+    lines: [
+      { account: bank.name, debit: '970.00' },
+      { account: card.fees.name, debit: '30.00' },
+      { account: card.clearing.name, credit: '1000.00' },
+    ],
+  });
+  await (await fyo.doc.getDoc('JournalEntry', payout.name)).submit();
+  const c = (await list(2026, 'Card payout donor')).contributions[0];
+  t.deepEqual(
+    [c.amount, c.unresolved, c.settlementReviews.length],
+    ['1000.00', '0.00', 0],
+    'the separate fee does not reduce or hold the donor letter'
+  );
   t.end();
 });
 
@@ -740,8 +960,8 @@ test('verifier v23 S2-1: an untaxed gift’s own discount after tax, beside a ta
     const d = await list(2026, donor);
     t.deepEqual(
       [d.total, d.letter.total, d.contributions[0].writtenOff],
-      ['500.00', '500.00', '50.00'],
-      `${how}: the gift is 500, not 666.67; written off its share, 104 × 500 / 1,040`
+      ['450.00', '450.00', '50.00'],
+      `${how}: the gift's unclassified 50 is shown apart from 450 paid`
     );
   }
   t.end();

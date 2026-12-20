@@ -422,9 +422,10 @@ The answer gives `changed`, `actionId` (the first action recorded, or `null`) an
 | `householdVatCut` | Vietnam, a household business: revenue invoiced with the temporary VAT cut, for one return period (#188) | `set_household_vat_cut` |
 | `landlordYear` | Vietnam, a landlord: the year's filing and allowances (#139) | `set_landlord_year` |
 | `annualFiling` | Vietnam: the year's CIT finalization and audited statements, as filed (#111) | `set_annual_filing` |
-| `citReturnChoices` | Vietnam: the CIT return's choices (#130) | `set_cit_return_choices` |
+| `citReturnChoices` | Vietnam: the CIT return's choices (#130), and the year's 31 December true-up (#235 round 4) | `set_cit_return_choices` |
 | `fctChoices` | Vietnam: the foreign contractor choices (#128) | `set_fct_choices` |
 | `fctDeclareByMonth` | Vietnam: foreign contractor tax declared by month, and in which months (#109) | `set_fct_declare_by_month` |
+| `taxFilingFrequency` | Vietnam and Singapore: how often VAT or GST is filed, each stretch and the month it starts (#235 round 4) | `set_tax_filing_frequency` |
 | `fctTaxForPayment` | Vietnam: which payment a posted foreign contractor tax entry is for; posts nothing (#109) | `set_fct_tax_for_payment` |
 | `foreignContractorTerms` | Vietnam: a foreign contractor's tax terms: withheld or not, VAT group, CIT line (and, for the line that covers both, securities transfer or reinsurance), price, treaty relief and the account for tax the company bears (#111). The agent's `set_party_foreign_contractor` sets the same | `set_party_foreign_contractor` |
 | `relatedParty` | Vietnam: a related party, with its relationship and dates (#111); `addParty` adds one that was never a customer or supplier. No agent tool writes it | `set_related_party` |
@@ -453,6 +454,7 @@ The answer gives `changed`, `actionId` (the first action recorded, or `null`) an
 | `sgIdentifiers` | Singapore: the company's UEN and GST registration number (#120) | `set_sg_identifiers` |
 | `sgCitChoices` | Singapore: Form C-S's account lists (#120) | `set_sg_cit_choices` |
 | `covenants` | One lender's covenant set, whole; the owner as a Human only, a Delegate gets `OWNER_ONLY` (#241) | `set_covenants` |
+| `addEquityGroup` | `true` adds an Equity group to an Indian or Guatemalan chart set up without one (adds only, moves nothing); the owner as a Human only, a Delegate gets `OWNER_ONLY`; refused with `NOTHING_TO_ADD` or `UNKNOWN_CHART` (issue 243) | `add_equity_group` |
 | `partyGstRegistrationCorrection` | Singapore: a party's GST number corrected after posting (#120) | `correct_party_gst_registration_number` |
 | `invoiceNowLegacyIdentity` | Singapore: the company's identity on older sales, confirmed (#120) | `confirm_invoicenow_legacy_identity` |
 
@@ -545,6 +547,10 @@ A person makes a draft budget official. The second approval that isn't for a pos
 **Lapsed.** `discard_budget_draft` deletes a draft and lapses its pending or approved-not-used approvals (approval event `lapsed`, code `BUDGET_DISCARDED`).
 
 **Budgets set before this round** have no status (`setBefore`): in force, never changed, never superseded except by an approved revision of them.
+
+## What-if copy posting (issue 234)
+
+A marked what-if copy opens as its own Fyo with the `whatif` posting gate. Only a journal entry made in that copy by a copy-scoped call can post or cancel there. The gate reads the marker on the connection being written, checks the file's real path, and writes a `WhatIfPosted` trace in the same transaction. The copy needs no human approval because it is a simulation; the company's Fyo retains the approval gate and cannot register a second gate. Refresh rebuilds from the books and replays the traced assumptions in the new copy before swapping it in. The copy post, cancel and read tools are not in the agent registry or HTTP route while VN-Q15 is pending.
 
 ## Credentials
 
@@ -693,11 +699,17 @@ Balances, totals and differences are shown as the API returns them. The only ari
 
 - `POST /api/approvals/household-owner-answer` `{ schemaName, name, answer, approverId, approverKind, reason }` (#138): whether an entry of a household is the owner's own money (`owner`), the business's (`business`), or the answer taken back (`undone`). The owner's or a named approver's; no agent tool sets one. `approverKind` is recorded as given (`human`, or `delegate` for a Delegate with the owner's key); a named approver's is always `human`. Recorded as `answer_household_owner_money`. Posts, approves and cancels nothing. Refused for an entry Pacioli doesn't ask about (`NOT_ASKED`), and for one whose cancel is waiting or approved (`CORRECTION_WAITING`). Answers `{ ownerAnswer: { schemaName, name, answer, changed, actionId } }`.
 
+## Control finding answers and sign-offs (issue 237 round 3)
+
+- `POST /api/approvals/control-finding-answer` `{ fromDate, toDate, fingerprint, answer: dismissed | undone, category?, note, approverId, approverKind }`: a person dismisses a control finding of that period, or takes the dismissal back. The owner's key or a named approver (in their sign-in's name); never the agent's key, never a Delegate (`NEEDS_PERSON`). One ApproverAction plus one ControlFindingAnswer row. See README, Control findings.
+- `POST /api/approvals/control-signoff` `{ fromDate, toDate, note, digest, approverId, approverKind }`: a person signs off the period's review. The list is computed again in the write's transaction; another digest is `CONFLICT`. One ApproverAction plus one ControlSignOff row holding the list. Both tables are insert-only.
+
 ## Donor values and letters (#91)
 
-Two approver-token POSTs for the Donors page. Neither posts nor changes an approval; both leave an `AuditRecord`.
+Three approver-token POSTs for the Donors page. None posts or changes an approval; each change leaves an `AuditRecord`.
 
 - `POST /api/approvals/contribution-value` `{ schemaName, name, row?, value, description?, approverId, approverKind, reason }`: a contribution line's value in return, as `set_contribution_value`. Answers `{ contributionValue }`.
+- `POST /api/approvals/donor-settlement-purpose` `{ invoice, sourceType, sourceName, sourceRow, purpose, evidence, approverId, approverKind, reason }` (#220): the **owner** classifies one posted settlement allocation's non-cash part as `processor_fee`, `forgiven`, or `unknown`, with an evidence note. A named approver gets `OWNER_ONLY`; a viewer or the agent key is refused. The decision is dated, audited, and correctable, and changes no posting. An unclassified legacy amount holds a letter containing that gift. Answers `{ settlementPurpose }`.
 - `POST /api/approvals/donor-restrictions` `{ action: "create" | "update", name, purpose, kind?, availableFrom?, donor?, longLivedAssets?, disabled?, approverId, approverKind, reason }` (core2 r169, #90): the restriction form. The **owner** only (a named approver: 403 `OWNER_ONLY`; a viewer: 403 `VIEWER_NOT_ALLOWED`; the agent key: 403). It is `create_donor_restriction` / `update_donor_restriction`, audited, and posts nothing; `disabled` retires one or brings it back. Answers `{ restriction, changed?, auditRecord }`.
 - `POST /api/approvals/donor-letter` `{ party, year, approverId, approverKind, reason }`: the donor's letter for the year, as `print_donor_letter`, recorded as produced. Answers `{ letter }` (`pdfBase64`, `fileName`, `sha256`, `acknowledgment`, `covered`).
 

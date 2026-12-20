@@ -33,6 +33,11 @@ export interface PeriodCloseCheck {
   currency: string;
   /** Nothing open, and the trial balance balances. */
   ready: boolean;
+  /**
+   * Issue 237: the period's open control findings, per rule, when there are
+   * any; a reminder that never changes `ready`.
+   */
+  openControlFindings?: { count: number; rules: Record<string, number> };
   drafts: {
     count: number;
     documents: {
@@ -122,6 +127,15 @@ export interface PeriodCloseCheck {
    * leave out (B02 over the period, B01 at its end). Apart from `ready`.
    */
   statementCompleteness?: StatementCompleteness;
+  /**
+   * Issue 243: equity kept under Liabilities or Assets with a balance at
+   * toDate, a reminder (ready is unchanged); absent when none.
+   */
+  equityOutsideEquity?: {
+    count: number;
+    equityGroup: boolean;
+    accounts: { account: string; rootType: string; balance: string }[];
+  };
   /**
    * Task vn12 (issue 116): opening stock counted twice, until the entry that
    * takes it out (`entries`, its drafts) posts. Apart from ready.
