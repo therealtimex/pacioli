@@ -164,7 +164,8 @@ test('set3 P3b 1-2 (G3 S10e items 1-2): the tables that may scroll do it in a na
   );
   const values = src('FoundationValuesForm.vue');
   t.ok(
-    /grid-cols-\[minmax\(0,1fr\)\]/.test(values) &&
+    /class="foundation-values-grid grid gap-2 sm:items-start"/.test(values) &&
+      /\.foundation-values-grid\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\)/.test(values) &&
       /min-w-0 wrap-anywhere sm:pt-2">\{\{ r\.account \}\}/.test(values),
     'FoundationValuesForm: the one column below 640 px can narrow; the account wraps'
   );

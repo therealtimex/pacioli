@@ -489,7 +489,7 @@ test('task hm6: while Try again runs, the line stays, loading; never "Nothing ne
       h.page.text('home-unchecked').includes(EN('home.unchecked.overdue')),
       !!button,
       button?.props['aria-busy'],
-      button?.props.disabled,
+      button?.props['aria-disabled'],
     ],
     [false, true, true, true, true],
     'in flight: the line names it, its button loading (busy, disabled), no "Nothing needs you"'
