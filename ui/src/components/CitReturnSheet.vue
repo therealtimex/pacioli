@@ -253,6 +253,7 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
     <Card
       as="div"
       class="overflow-x-auto"
+      :class="comparison ? '-mx-4 sm:mx-0' : ''"
       tabindex="0"
       role="region"
       :aria-label="t('statement.frame', { title: ret.form })"
