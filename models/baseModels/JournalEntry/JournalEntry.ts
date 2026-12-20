@@ -22,6 +22,7 @@ import {
   validateClosingEntry,
 } from 'models/closing/yearEnd';
 import { Doc } from 'fyo/model/doc';
+import type { DocValueMap } from 'fyo/core/types';
 import {
   Action,
   ChangeArg,
@@ -88,6 +89,21 @@ export class JournalEntry extends Transactional {
     if (ch.changed === 'userRemark' && this.remarkEn) {
       this.remarkEn = null;
     }
+  }
+
+  /** Keep an edited remark's English copy when both arrive in one set. */
+  async setMultiple(values: DocValueMap): Promise<boolean> {
+    if (!('userRemark' in values) || !('remarkEn' in values)) {
+      return super.setMultiple(values);
+    }
+    const rest = { ...values };
+    delete rest.userRemark;
+    delete rest.remarkEn;
+    return super.setMultiple({
+      userRemark: values.userRemark,
+      ...rest,
+      remarkEn: values.remarkEn,
+    });
   }
 
   /**
