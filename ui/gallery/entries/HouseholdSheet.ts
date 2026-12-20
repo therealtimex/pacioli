@@ -2,6 +2,7 @@ import { h } from 'vue';
 import HouseholdSheet from '../../src/components/HouseholdSheet.vue';
 import type { HouseholdView } from '../../src/lib/household';
 import { LONG_WORD } from '../demo';
+import { as, SIGNED_IN } from '../as';
 import { defineEntry } from '../types';
 import {
   HOUSEHOLD_CROSSED,
@@ -37,6 +38,34 @@ const LONG: HouseholdView = {
   },
 };
 
+/**
+ * Task ga9 (Product/UX ga9 answer 1 §6): S2a with invoice numbers and
+ * amounts in the billions, the widest a household's book row gets: cards
+ * below 480 px, a table from 480 px, nothing split or scrolled sideways.
+ */
+let invoice = 1000;
+const INVOICED: HouseholdView = {
+  ...HOUSEHOLD_S2A,
+  book: {
+    ...HOUSEHOLD_S2A.book,
+    sections: HOUSEHOLD_S2A.book.sections.map((s) => ({
+      ...s,
+      rows: s.rows.map((r) =>
+        r.kind === 'entry'
+          ? {
+              ...r,
+              cells: {
+                ...r.cells,
+                voucherNo: `SINV-${++invoice}`,
+                amount: '1234567890.00',
+              },
+            }
+          : r
+      ),
+    })),
+  },
+};
+
 export default defineEntry({
   id: 'household-sheet',
   title: 'Household business page',
@@ -64,6 +93,20 @@ export default defineEntry({
       label:
         '% of revenue from 15 November: S2a-HKD by business line, no sector group chosen yet, the change said',
       render: () => sheet(HOUSEHOLD_S2A),
+    },
+    {
+      id: 'invoiced',
+      kind: 'other',
+      label:
+        'S2a with invoice numbers and amounts in the billions: cards below 480 px, a table from 480 px (task ga9)',
+      render: () => sheet(INVOICED),
+    },
+    {
+      id: 'invoiced-vi',
+      kind: 'other',
+      label: 'The same in Vietnamese',
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () => sheet(INVOICED)),
     },
     {
       id: 'empty',

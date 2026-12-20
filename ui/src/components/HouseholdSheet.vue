@@ -28,7 +28,7 @@
  * issue 134 (task hh2): the `tax-card` slot, between the tax status and
  * the books, holds the quarter's VAT and PIT (HouseholdTaxCard).
  */
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { session, t } from '../lib/session';
 import { amt, day, num, today } from '../lib/format';
 import { bookAmount } from '../lib/accountingBooks';
@@ -100,6 +100,61 @@ const ownerNote = (p: HouseholdPart) => {
 };
 const revenueTo = computed(() =>
   th.value ? revenueDay(th.value.asOf, today()) : null
+);
+/**
+ * Task ga9 (Product/UX ga9 answer 1 §6): from 480 px the book is a table,
+ * unless this book's own rows need more than its frame (a long invoice
+ * number, an amount in the tens of billions): then cards there too, never
+ * a sideways scroll. Read as AccountingBookSheet reads its books: the card
+ * class off for one synchronous read, back before a paint; again on a
+ * resize or once the fonts arrive. Below 480 px the cards are CSS's.
+ */
+const tables = new Map<string, HTMLElement>();
+const tooWide = ref<Record<string, boolean>>({});
+function tableRef(key: string) {
+  return (el: unknown) => {
+    if (el) tables.set(key, el as HTMLElement);
+    else tables.delete(key);
+  };
+}
+function measure() {
+  const wide: Record<string, boolean> = {};
+  for (const [key, el] of tables) {
+    const frame = el.parentElement?.clientWidth ?? 0;
+    if (frame <= 0) continue;
+    const on = el.classList.contains('hh-book-cards');
+    if (on) el.classList.remove('hh-book-cards');
+    const needed = el.scrollWidth;
+    if (on) el.classList.add('hh-book-cards');
+    wide[key] = needed > frame + 1;
+  }
+  if (JSON.stringify(wide) !== JSON.stringify(tooWide.value))
+    tooWide.value = wide;
+}
+let observer: ResizeObserver | null = null;
+function observe() {
+  observer?.disconnect();
+  if (typeof ResizeObserver === 'undefined') return;
+  observer = new ResizeObserver(() => measure());
+  for (const el of tables.values()) {
+    if (el.parentElement) observer.observe(el.parentElement);
+    observer.observe(el);
+  }
+}
+onMounted(() => {
+  measure();
+  observe();
+  if (typeof document !== 'undefined' && document.fonts?.ready)
+    void document.fonts.ready.then(() => measure());
+});
+onBeforeUnmount(() => observer?.disconnect());
+watch(
+  () => [props.h, session.lang],
+  () => {
+    measure();
+    observe();
+  },
+  { flush: 'post' }
 );
 const taxWords = computed(() => {
   const w = props.h.taxStatus.words;
@@ -346,12 +401,26 @@ const taxWords = computed(() => {
         "
         data-test="household-book-frame"
       >
-        <table class="w-full text-sm" data-test="household-book-table">
-          <thead>
-            <tr>
+        <!-- Task ga9 (issue 169; Product/UX ga8 ask 5 S4-2, ga9 answer 1
+          §6): below 480 px one card per row (the shared tbl-cards), each
+          value named by its column, an empty one left out; from 480 px the
+          table, numbers and dates kept whole by spans and the description
+          never under 9 rem. The roles keep it a table for screen readers
+          when the cards change its display; print keeps the table. -->
+        <table
+          :ref="tableRef(p.from)"
+          class="w-full text-sm tbl-cards hh-book"
+          :class="{ 'hh-book-cards': tooWide[p.from] }"
+          role="table"
+          data-test="household-book-table"
+          :data-cards="tooWide[p.from] ? 'yes' : undefined"
+        >
+          <thead role="rowgroup">
+            <tr role="row">
               <th
                 v-for="c in p.read.columns"
                 :key="c.key"
+                role="columnheader"
                 scope="col"
                 class="text-left px-1 py-2 sm:px-2"
                 :class="{ 'text-right': c.amount }"
@@ -360,12 +429,14 @@ const taxWords = computed(() => {
               </th>
             </tr>
           </thead>
-          <tbody v-for="s in p.read.sections" :key="s.key">
-            <tr v-if="s.heading" data-kind="heading">
+          <tbody v-for="s in p.read.sections" :key="s.key" role="rowgroup">
+            <tr v-if="s.heading" role="row" data-kind="heading">
               <th
+                role="rowheader"
                 scope="rowgroup"
                 :colspan="p.read.columns.length"
                 class="
+                  hh-book-heading
                   text-left
                   px-1
                   py-2
@@ -380,21 +451,34 @@ const taxWords = computed(() => {
             <tr
               v-for="(r, i) in s.rows"
               :key="i"
+              role="row"
               :class="{ 'font-semibold': r.kind !== 'entry' }"
               :data-kind="r.kind"
             >
               <td
                 v-for="c in p.read.columns"
                 :key="c.key"
+                role="cell"
+                :data-label="`${localText(c.label)} (${c.code})`"
                 class="px-1 py-2 sm:px-2 border-t border-border"
-                :class="{ 'text-right tabular-nums': c.amount }"
+                :class="{
+                  'text-right tabular-nums': c.amount,
+                  'cell-none': !r.cells[c.key],
+                  'hh-book-text': c.key === 'description',
+                }"
               >
-                {{
-                  /Date$/.test(c.key) && r.cells[c.key]
-                    ? day(r.cells[c.key])
-                    : cell(r.cells[c.key] ?? '', c.amount)
-                }}
-                <span
+                <template v-if="c.amount || c.key === 'description'">{{
+                  cell(r.cells[c.key] ?? '', c.amount)
+                }}</template>
+                <WholeText
+                  v-else
+                  :text="
+                    /Date$/.test(c.key) && r.cells[c.key]
+                      ? day(r.cells[c.key])
+                      : r.cells[c.key] ?? ''
+                  "
+                />{{ ' '
+                }}<span
                   v-if="r.cells[c.key] && rowWords(p, r.kind, c.key)"
                   class="
                     block
@@ -458,3 +542,85 @@ const taxWords = computed(() => {
     </Card>
   </div>
 </template>
+
+<style>
+/* Task ga9 (Product/UX ga9 answer 1 §6): the household book from 480 px is
+   a table whose description never shrinks under 9 rem (it wraps, a long
+   word too), as AccountingBookSheet's .book-text; below 480 px it is
+   cards (tbl-cards, styles.css), where a fixed row (a total, VAT, PIT)
+   stays bold on its own tint and a section heading spans the card. */
+@media (min-width: 480px) {
+  .hh-book .hh-book-text {
+    min-width: 9rem;
+    overflow-wrap: anywhere;
+  }
+}
+/* A book too wide for its frame from 480 px: the cards of styles.css's
+   tbl-cards, word for word, by this class (as AccountingBookSheet's
+   book-cards). */
+.hh-book-cards thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.hh-book-cards,
+.hh-book-cards tbody,
+.hh-book-cards tfoot,
+.hh-book-cards tr,
+.hh-book-cards td {
+  display: block;
+}
+.hh-book-cards tr {
+  border-bottom: 1px solid var(--color-border-subtle);
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+.hh-book.hh-book-cards td {
+  border: 0;
+  padding-top: 0.125rem;
+  padding-bottom: 0.125rem;
+  text-align: left;
+  min-width: 0;
+  max-width: none;
+  overflow-wrap: anywhere;
+}
+.hh-book-cards td.cell-none {
+  display: none;
+}
+.hh-book-cards td[data-label]::before {
+  content: attr(data-label) ': ';
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+  color: var(--color-text-muted);
+}
+.hh-book-cards tr[data-kind='heading'],
+.hh-book-cards .hh-book-heading {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.hh-book-cards tr[data-kind]:not([data-kind='entry']):not([data-kind='heading']) {
+  background: var(--color-surface-subtle);
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+@media (max-width: 479px) {
+  .hh-book tr[data-kind='heading'],
+  .hh-book .hh-book-heading {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+  .hh-book tr[data-kind]:not([data-kind='entry']):not([data-kind='heading']) {
+    background: var(--color-surface-subtle);
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+  .hh-book td {
+    overflow-wrap: anywhere;
+  }
+}
+</style>
