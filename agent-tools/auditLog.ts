@@ -60,6 +60,7 @@ export type ConfigAuditKind =
   | 'AccountForm1120LineChanged'
   | 'AccountForm1120SLineChanged'
   | 'ContributionValueChanged'
+  | 'DonorSettlementPurposeChanged'
   | 'DonorLetterRecorded'
   // #90: donor restrictions.
   | 'DonorRestrictionAdded'

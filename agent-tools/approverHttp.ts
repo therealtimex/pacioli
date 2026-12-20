@@ -308,6 +308,7 @@ import {
   approverKey,
   produceDonorLetter,
   setContributionValue,
+  setDonorSettlementPurpose,
 } from './tools/donors';
 import { OWNER_ANSWERS } from './householdOwnerAnswers';
 import {
@@ -505,6 +506,7 @@ async function handleControlFindingWrite(
  * agent's set_contribution_value and print_donor_letter. */
 export const CONTRIBUTION_VALUE_ID = 'contribution-value';
 export const DONOR_LETTER_ID = 'donor-letter';
+export const DONOR_SETTLEMENT_PURPOSE_ID = 'donor-settlement-purpose';
 
 const approverWho = {
   approverId: s.string({
@@ -530,6 +532,16 @@ const contributionValueSpec = s.object({
 const donorLetterSpec = s.object({
   party: s.string({ max: 200 }),
   year: s.int({ min: 1900, max: 2999 }),
+  ...approverWho,
+});
+
+const donorSettlementPurposeSpec = s.object({
+  invoice: s.string({ max: 200 }),
+  sourceType: s.enum(['Payment', 'JournalEntry'] as const),
+  sourceName: s.string({ max: 200 }),
+  sourceRow: s.string({ max: 200 }),
+  purpose: s.enum(['processor_fee', 'forgiven', 'unknown'] as const),
+  evidence: s.string({ max: 2000 }),
   ...approverWho,
 });
 
@@ -805,6 +817,21 @@ async function handleDonorWrite(
       })
     );
     return { status: 200, payload: { success: true, contributionValue: out } };
+  }
+  if (request.id === DONOR_SETTLEMENT_PURPOSE_ID) {
+    const input = parse<InferShape<typeof donorSettlementPurposeSpec.shape>>(
+      donorSettlementPurposeSpec,
+      request.body
+    );
+    const out = await serialized(() =>
+      setDonorSettlementPurpose(fyo, input, {
+        by: input.approverId,
+        reason: input.reason,
+        key: approverKey('donor-settlement-purpose'),
+        tool: 'approver:donor-settlement-purpose',
+      })
+    );
+    return { status: 200, payload: { success: true, settlementPurpose: out } };
   }
   const input = parse<InferShape<typeof donorLetterSpec.shape>>(
     donorLetterSpec,
@@ -2670,6 +2697,7 @@ export async function handleApprovalsRequest(
         request.id === PERIOD_LOCK_ID ||
         request.id === CARD_CLEARING_ID ||
         request.id === DONOR_RESTRICTIONS_ID ||
+        request.id === DONOR_SETTLEMENT_PURPOSE_ID ||
         request.id === PROPERTY_UNITS_ID)
     ) {
       authorizeOwner(request.headers, route);
@@ -2728,6 +2756,7 @@ export async function handleApprovalsRequest(
 
     if (
       request.id === CONTRIBUTION_VALUE_ID ||
+      request.id === DONOR_SETTLEMENT_PURPOSE_ID ||
       request.id === DONOR_LETTER_ID
     ) {
       return await handleDonorWrite(fyo, request);

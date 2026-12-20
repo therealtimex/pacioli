@@ -6,6 +6,7 @@
 import { Invoice as InvoiceModel } from 'models/baseModels/Invoice/Invoice';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { acknowledgmentsOf } from 'models/regionalModels/us/donorAcknowledgment';
+import { setDonorSettlementPurpose } from '../tools/donors';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -562,14 +563,14 @@ test('issue 219: a gift with a part written off is named, with the amount', asyn
   };
   const gift = async (year: number, party: string) => {
     const c = (await list(year, party)).contributions[0];
-    return [c.amount, c.writtenOff];
+    return [c.amount, c.writtenOff, c.unresolved];
   };
 
   const one = await sell('Fee', '2026-05-05', [{ item: GIFT, rate: 1000 }]);
   await settle(one, '2026-05-06', '1000.00', 29);
   t.deepEqual(
     await gift(2026, 'Fee'),
-    ['971.00', '29.00'],
+    ['971.00', '29.00', '29.00'],
     'an unclassified write-off is not presented as given'
   );
 
@@ -582,12 +583,12 @@ test('issue 219: a gift with a part written off is named, with the amount', asyn
   await settle(mixed, '2027-01-06', '600.00', 0);
   t.deepEqual(
     await gift(2026, 'Mixed off'),
-    ['200.00', '50.00'],
-    'the gift’s share, in its year'
+    ['150.00', '50.00', '50.00'],
+    'an unclassified part of a mixed gift is held apart'
   );
   t.deepEqual(
     await gift(2027, 'Mixed off'),
-    ['300.00', '0.00'],
+    ['300.00', '0.00', '0.00'],
     'and none the year after'
   );
 
@@ -611,8 +612,8 @@ test('issue 219: a gift with a part written off is named, with the amount', asyn
   await (await fyo.doc.getDoc('JournalEntry', j.name)).submit();
   t.deepEqual(
     await gift(2026, 'By entry'),
-    ['1000.00', '400.00'],
-    'a journal entry'
+    ['600.00', '400.00', '400.00'],
+    'a journal entry expense is unknown too'
   );
 
   const check = await read('get_donor_acknowledgment_check', { year: 2026 });
@@ -625,9 +626,31 @@ test('issue 219: a gift with a part written off is named, with the amount', asyn
     ],
     'the check before a letter names each'
   );
-  t.ok(/card company/.test(check.writtenOffNote), 'and says when it is right');
+  t.ok(/owner-confirmed/.test(check.writtenOffNote), 'requires an explicit choice');
   const all = await read('get_donor_contributions', { year: 2026 });
   t.equal(all.writtenOff.length, 3, 'the list too');
+  let held: Any;
+  try {
+    await write('print_donor_letter', { party: 'Fee', year: 2026 });
+  } catch (e) {
+    held = e;
+  }
+  t.ok(held, 'unknown write-off holds the entire letter');
+  const review = (await list(2026, 'Fee')).contributions[0].settlementReviews[0];
+  const marked = await setDonorSettlementPurpose(
+    fyo,
+    {
+      invoice: one.name,
+      sourceType: review.sourceType,
+      sourceName: review.sourceName,
+      sourceRow: review.sourceRow,
+      purpose: 'processor_fee',
+      evidence: 'Synthetic processor record shows gross 1000 and fee 29',
+    },
+    { by: 'test-owner', reason: 'reviewed processor record', key: `test-220-${++seq}`, tool: 'test' }
+  );
+  t.ok(marked.auditRecord, 'owner choice leaves an audit record');
+  t.deepEqual(await gift(2026, 'Fee'), ['1000.00', '29.00', '0.00'], 'confirmed fee keeps gross');
   const letter = await write('print_donor_letter', {
     party: 'Fee',
     year: 2026,

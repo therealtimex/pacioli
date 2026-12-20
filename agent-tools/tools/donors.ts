@@ -35,6 +35,8 @@ import {
   coveringAcknowledgment,
   deductibleOf,
   DISCLOSURE_THRESHOLD,
+  settlementsOf,
+  settlementPurposeName,
   toCents,
 } from 'models/regionalModels/us/donorAcknowledgment';
 import { ModelNameEnum } from 'models/types';
@@ -137,12 +139,24 @@ function invoiceJson(c: Contribution) {
         invoiced: money(c.invoiced),
         pledged: money(c.pledged ?? 0n),
         writtenOff: money(c.writtenOff ?? 0n),
+        unresolved: money(c.unresolved ?? 0n),
+        settlementReviews: (c.settlementReviews ?? []).map((r) => ({
+          sourceType: r.sourceType,
+          sourceName: r.sourceName,
+          sourceRow: r.sourceRow,
+          invoice: r.invoice,
+          amount: money(r.amount),
+          purpose: r.purpose,
+          evidence: r.evidence,
+          setBy: r.setBy,
+          setAt: r.setAt,
+        })),
         valueInReturnTotal: money(c.valueInReturnTotal ?? c.valueInReturn),
       };
 }
 
 const WRITTEN_OFF_NOTE =
-  'writtenOff is the part of amount that was written off when the invoice was settled, not paid in. It counts as received, in the letter too: right when it is a card company’s fee, too high when it was forgiven. Ask the owner which it was before a letter is made or sent.';
+  'A settlement used an amount other than money paid in. Only an owner-confirmed processor fee counts as given; a forgiven amount does not. An unknown amount holds any letter containing that gift until the owner reviews the settlement evidence.';
 
 /** Issue 219: each gift with an amount written off, by name; {} with none. */
 const writtenOffJson = (cs: Contribution[]) => {
@@ -155,6 +169,18 @@ const writtenOffJson = (cs: Contribution[]) => {
       date: c.date,
       amount: money(c.amount),
       writtenOff: money(c.writtenOff!),
+      unresolved: money(c.unresolved ?? 0n),
+      settlementReviews: (c.settlementReviews ?? []).map((r) => ({
+        sourceType: r.sourceType,
+        sourceName: r.sourceName,
+        sourceRow: r.sourceRow,
+        invoice: r.invoice,
+        amount: money(r.amount),
+        purpose: r.purpose,
+        evidence: r.evidence,
+        setBy: r.setBy,
+        setAt: r.setAt,
+      })),
     }));
   return writtenOff.length
     ? { writtenOff, writtenOffNote: WRITTEN_OFF_NOTE }
@@ -480,6 +506,135 @@ export interface Actor {
   /** The tool call's key; an approver POST gets one of its own. */
   key: string;
   tool: string;
+}
+
+/** Owner-only decision about one settlement allocation; no ledger mutation. */
+export async function setDonorSettlementPurpose(
+  fyo: Fyo,
+  input: {
+    invoice: string;
+    sourceType: 'Payment' | 'JournalEntry';
+    sourceName: string;
+    sourceRow: string;
+    purpose: 'processor_fee' | 'forgiven' | 'unknown';
+    evidence: string;
+  },
+  actor: Actor
+) {
+  const evidence = input.evidence.trim();
+  if (evidence.length < 3)
+    throw fieldError('evidence', 'Say what record shows who paid this amount.');
+  const [invoice] = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: ['name', 'party', 'submitted', 'cancelled'],
+    filters: { name: input.invoice },
+  })) as Record<string, unknown>[];
+  if (!invoice || !invoice.submitted || invoice.cancelled)
+    throw fieldError('invoice', 'Choose a posted, live gift invoice.');
+  const giftLines = await contributionLines(
+    fyo,
+    ModelNameEnum.SalesInvoice,
+    input.invoice,
+    String(invoice.party),
+    await contributionAccounts(fyo),
+    'Cash'
+  );
+  if (!giftLines.length)
+    throw fieldError('invoice', 'This invoice has no cash gift for its donor.');
+  const source = (await settlementsOf(fyo, [input.invoice])).find(
+    (x) =>
+      x.sourceType === input.sourceType &&
+      x.sourceName === input.sourceName &&
+      x.sourceRow === input.sourceRow &&
+      x.invoice === input.invoice &&
+      x.writtenOff > 0n
+  );
+  if (!source)
+    throw fieldError(
+      'sourceRow',
+      'This settlement allocation is no longer posted with an amount to review. Refresh Donors and choose its current row.'
+    );
+  const name = settlementPurposeName(input.sourceType, input.sourceRow);
+  const [saved] = (await fyo.db.getAllRaw(ModelNameEnum.DonorSettlementPurpose, {
+    fields: [
+      'name', 'sourceType', 'sourceName', 'sourceRow', 'invoice', 'amount',
+      'purpose', 'evidence', 'setBy', 'setAt',
+    ],
+    filters: { name },
+  })) as Record<string, unknown>[];
+  if (
+    saved &&
+    (saved.sourceType !== input.sourceType ||
+      saved.sourceName !== input.sourceName ||
+      saved.invoice !== input.invoice)
+  ) throw fieldError('sourceRow', 'This settlement row belongs to another gift.');
+  const before = saved
+    ? {
+        amount: money(toCents(saved.amount)),
+        purpose: String(saved.purpose),
+        evidence: String(saved.evidence ?? ''),
+      }
+    : { amount: money(source.writtenOff), purpose: 'unknown', evidence: '' };
+  const after = {
+    amount: money(source.writtenOff),
+    purpose: input.purpose,
+    evidence,
+  };
+  const changed =
+    before.amount !== after.amount ||
+    before.purpose !== after.purpose ||
+    before.evidence !== after.evidence;
+  let auditRecord: string | null = null;
+  if (changed) {
+    auditRecord = await withDbTransaction(fyo, async () => {
+      const setAt = new Date();
+      if (saved) {
+        const doc = await fyo.doc.getDoc(ModelNameEnum.DonorSettlementPurpose, name, {
+          skipDocumentCache: true,
+        });
+        await doc.set({
+          amount: fyo.pesa(after.amount),
+          purpose: after.purpose,
+          evidence,
+          setBy: actor.by,
+          setAt,
+        });
+        await doc.sync();
+      } else {
+        await fyo.doc.getNewDoc(ModelNameEnum.DonorSettlementPurpose, {
+          name,
+          sourceType: input.sourceType,
+          sourceName: input.sourceName,
+          sourceRow: input.sourceRow,
+          invoice: input.invoice,
+          amount: fyo.pesa(after.amount),
+          purpose: after.purpose,
+          evidence,
+          setBy: actor.by,
+          setAt,
+        }).sync();
+      }
+      return recordConfigAudit(fyo, {
+        tool: actor.tool,
+        kind: 'DonorSettlementPurposeChanged',
+        key: actor.key,
+        agentId: actor.by,
+        reason: actor.reason,
+        targetType: ModelNameEnum.SalesInvoice,
+        targetName: input.invoice,
+        before: { source: input, ...before },
+        after: { source: input, ...after },
+      });
+    });
+  }
+  return {
+    invoice: input.invoice,
+    sourceType: input.sourceType,
+    sourceName: input.sourceName,
+    sourceRow: input.sourceRow,
+    ...after,
+    changed,
+    auditRecord,
+  };
 }
 
 export async function setContributionValue(
@@ -831,6 +986,24 @@ export async function produceDonorLetter(
   }
   const read = await contributionsOfYear(fyo, input.year, input.party);
   const cash = read.contributions.filter((c) => c.kind === 'Cash');
+  const unresolved = cash.flatMap((c) =>
+    (c.settlementReviews ?? [])
+      .filter((r) => r.purpose === 'unknown')
+      .map((r) => ({
+        gift: c.name,
+        settlement: r.sourceName,
+        sourceRow: r.sourceRow,
+        amount: money(r.amount),
+      }))
+  );
+  if (unresolved.length) {
+    throw fieldError(
+      'party',
+      `This letter is on hold: review ${unresolved.length} unclassified settlement amount(s) before making it.`,
+      'BUSINESS_RULE_VIOLATION',
+      { code: 'DONOR_SETTLEMENT_UNKNOWN', unresolved }
+    );
+  }
   if (!cash.length) {
     throw fieldError(
       'party',
