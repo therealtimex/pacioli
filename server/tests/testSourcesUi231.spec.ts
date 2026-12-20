@@ -18,6 +18,7 @@ import path from 'path';
 import { PDFDocument } from 'pdf-lib';
 import { RunningServer, startServer } from 'server/app';
 import { getFyo } from 'server/core';
+import { configAuditsFor } from '../../agent-tools/auditLog';
 import { sourcesDir } from '../../agent-tools/sources/store';
 import { makeCredential } from 'server/credentials';
 import test from 'tape';
@@ -798,7 +799,7 @@ test('issue 231 part 3: Put the file back on a posted record: the same hash only
     });
   const audits = async () =>
     (await fyo.db.getAllRaw('AuditRecord', {
-      fields: ['kind', 'source', 'note', 'targetName'],
+      fields: ['kind', 'source', 'note', 'targetName', 'created'],
       filters: { kind: 'SourcePutBack', targetName: name },
     })) as Any[];
 
@@ -934,6 +935,30 @@ test('issue 231 part 3: Put the file back on a posted record: the same hash only
   t.ok(
     ((await listed()).history as Any[]).some((h) => h.kind === 'SourcePutBack'),
     "in the record's file history"
+  );
+  // Sweep 12-19 item 28, verifier v1 S2: the history says when, so the
+  // card can say "Put back <time> by <name>".
+  const history = (await listed()).history as Any[];
+  const putBackRow = history.find((h) => h.kind === 'SourcePutBack');
+  t.deepEqual(
+    [typeof recorded[0].created, putBackRow?.at],
+    ['string', recorded[0].created],
+    'the put-back in the history says when: the time it was recorded'
+  );
+  t.ok(
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(putBackRow?.at),
+    `as an ISO time the page puts in the company's zone (${putBackRow?.at})`
+  );
+  t.ok(
+    history.length > 1 &&
+      history.every(
+        (h) => typeof h.at === 'string' && !Number.isNaN(Date.parse(h.at))
+      ),
+    `every row of the history says when (${history.length} rows)`
+  );
+  t.notOk(
+    (await configAuditsFor(fyo, 'JournalEntry', name)).some((h) => 'at' in h),
+    "the agent tools' audit reads don't change: no time added there"
   );
   const again = await put(APPROVER_TOKEN, { putBackBy: 'Lan Nguyen' });
   t.deepEqual(

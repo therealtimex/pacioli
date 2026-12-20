@@ -2189,9 +2189,12 @@ const ROUTES: Record<
     const listed = await read(fyo, 'list_sources', { schemaName, name });
     return {
       sources: listed.sources,
-      // attach_source, detach_source and put-backs on this document, oldest first.
+      // attach_source, detach_source and put-backs on this document, oldest
+      // first, each with when (`at`: sweep 12-19 item 28, verifier v1 S2).
       history: (
-        await serialized(() => configAuditsFor(fyo, schemaName, name))
+        await serialized(() =>
+          configAuditsFor(fyo, schemaName, name, { withTime: true })
+        )
       ).filter(
         (h) =>
           h.kind === 'SourceAttached' ||

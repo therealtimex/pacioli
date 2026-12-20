@@ -129,11 +129,17 @@ export async function recordConfigAudit(
   return name;
 }
 
-/** The audit records of a target, oldest first (for the read tools). */
+/**
+ * The audit records of a target, oldest first (for the read tools). With
+ * `withTime`, each also says when it was recorded (`at`, ISO): sweep 12-19
+ * item 28, verifier v1 S2, so a file's card can say when it was put back.
+ * The agent tools' reads leave it out and don't change.
+ */
 export async function configAuditsFor(
   fyo: Fyo,
   targetType: string,
-  targetName: string
+  targetName: string,
+  options: { withTime?: boolean } = {}
 ) {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
     fields: ['name', 'source', 'kind', 'before', 'after', 'note', 'created'],
@@ -148,7 +154,13 @@ export async function configAuditsFor(
     before: parseJSON(r.before),
     after: parseJSON(r.after),
     note: (r.note as string) ?? null,
+    ...(options.withTime ? { at: auditTime(r.created) } : {}),
   }));
+}
+
+function auditTime(value: unknown): string | null {
+  if (value instanceof Date) return value.toISOString();
+  return typeof value === 'string' && value ? value : null;
 }
 
 function parseJSON(value: unknown) {
