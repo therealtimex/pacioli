@@ -32,7 +32,6 @@ import {
   REFUSALS,
   refusalAt,
   related,
-  unbroken,
 } from '../src/lib/sgCitLists';
 import { LANGUAGES } from '../src/locales';
 import {
@@ -108,6 +107,16 @@ const w = (key: string, vars: Record<string, string> = {}, lang: Lang = 'en') =>
   words(lang)[key].replace(/\{(\w+)\}/g, (_m, k: string) => String(vars[k]));
 const flat = (n: TestNode | null | undefined) =>
   n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+/**
+ * Task ga9 (issue 169): what a node keeps whole, as WholeText's nowrap
+ * spans (never word joiners, which a copy would carry).
+ */
+const nowrapIn = (n: TestNode | null | undefined) =>
+  n
+    ? allNodes(n)
+        .filter((x) => /\bwhitespace-nowrap\b/.test(String(x.props.class ?? '')))
+        .map(flat)
+    : [];
 const handleError = (e: unknown) =>
   e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
 const day = async (d: string) => (await import('../src/lib/format')).day(d);
@@ -215,21 +224,26 @@ async function tick(p: Page, list: string, account: string, on: boolean) {
 
 test('1: closed, a line per list with its names and day; outside Singapore no row', async (t) => {
   const p = await mount(SG_CIT_SAVED);
-  t.ok(
-    lines(p)[0].includes('2026\u2060-\u206012\u2060-\u206003'),
-    'Product/UX ask 2 S3-1: the day never splits at its hyphens'
+  t.deepEqual(
+    nowrapIn(p.byTest('sg-cit-line')[0]),
+    ['2026-12-03'],
+    'Product/UX ask 2 S3-1: the day never splits at its hyphens (a span)'
+  );
+  t.notOk(
+    lines(p).join('').includes('\u2060'),
+    'task ga9: no word joiner in the lines'
   );
   t.ok(rowHasChange(p, ROW), 'the owner: Change');
   t.deepEqual(lines(p), [
     `${w('settings.sgCit.line.nonDeductible', {
       list: 'Fines and Penalties, S-Plate Car Expenses',
     })} ${w('settings.sgCit.savedOn', {
-      date: unbroken(await day('2026-12-03')),
+      date: await day('2026-12-03'),
     })}`,
     w('settings.sgCit.line.nonTaxable', { list: w('settings.sgCit.none') }),
     `${w('settings.sgCit.line.separateSource', { list: 'Other Income' })} ${w(
       'settings.sgCit.savedOn',
-      { date: unbroken(await day('2026-11-20')) }
+      { date: await day('2026-11-20') }
     )}`,
   ]);
   t.ok(
@@ -365,9 +379,18 @@ test('3: one list only: another list’s account disabled, “In <list>” in it
   t.equal(
     label(p, 'nonTaxableAccounts', 'Other Income'),
     `Other Income (${w('settings.sgCit.inOther', {
-      list: unbroken(w('settings.sgCit.listIn.separateSource')),
+      list: w('settings.sgCit.listIn.separateSource'),
     })})`,
     'the list that holds it, read with its name'
+  );
+  t.deepEqual(
+    nowrapIn(
+      accountsIn(p, 'nonTaxableAccounts').find(
+        (n) => n.props['data-account'] === 'Other Income'
+      )
+    ),
+    ['separate-source'],
+    'task w1215 S4-1, ga9: “separate-” / “source” never splits (a span)'
   );
   t.deepEqual(
     state(p, 'nonTaxableAccounts', 'Indirect Income'),
@@ -523,8 +546,7 @@ test('6: a refusal at a list: said at its fieldset, focused; another error: the 
         { otherList: 'separateSourceAccounts' },
         w('settings.sgCit.refused.twoLists', {
           name: 'Old Rent',
-          // Task w1215 (cs1 FU 9): joined at its hyphen, as the bracket.
-          other: unbroken(w('settings.sgCit.listIn.separateSource')),
+          other: w('settings.sgCit.listIn.separateSource'),
         }),
       ],
     ] as const) {
@@ -553,6 +575,14 @@ test('6: a refusal at a list: said at its fieldset, focused; another error: the 
         ),
         want,
         `${refusal}: at ${list}`
+      );
+      // Task w1215 (cs1 FU 9), ga9: kept whole by a span, as the bracket.
+      t.deepEqual(
+        nowrapIn(
+          allNodes(at).find((n) => n.props['data-test'] === 'sg-cit-problem')
+        ),
+        refusal === 'twoLists' ? ['separate-source'] : [],
+        `${refusal}: its hyphenated list name whole`
       );
       t.equal(at.props['aria-invalid'], true, 'the fieldset says so');
       const id = `sg-cit-lists-${list.replace('Accounts', '')}`;
@@ -691,6 +721,7 @@ test('9: the words: en, vi and pl alike; each refusal in words; vi and pl lines'
     );
     t.equal(out?.list, 'nonTaxableAccounts', refusal);
     t.ok(out?.words.includes('Sample Account'), `${refusal}: names it`);
+    t.notOk(out?.words.includes('\u2060'), `${refusal}: no word joiner`);
   }
   t.equal(
     refusalAt(

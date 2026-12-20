@@ -206,11 +206,12 @@ test('task ga8 (lead’s OK): the shared Input drops invisible format characters
   t.end();
 });
 
-test('task ga8: no page or component puts word joiners into what it shows, but a card label (a ::before, no span) and the sg lane copy left to its owner', (t) => {
+test('task ga8: no page or component puts word joiners into what it shows, but a card label (a ::before, no span)', (t) => {
   // Piece 3: translate()'s book-code joiners and the household copies
   // retired. lib/householdTax's cardLabel writes them into tbl-cards'
   // `data-label` only, which CSS shows in a ::before (no span, no copy).
-  const left = new Set(['lib/householdTax.ts', 'lib/sgCitLists.ts']);
+  // Task ga9: the sg lane's copy (lib/sgCitLists `unbroken`) is spans too.
+  const left = new Set(['lib/householdTax.ts']);
   const found: string[] = [];
   const walk = (dir: string) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

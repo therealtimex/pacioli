@@ -166,7 +166,7 @@ export function dateRange(from: string | null, to: string | null) {
  * a range's spaced dash ("2026-04 – 2027-03") and the space before a time
  * stay break points.
  */
-const WHOLE = new RegExp(
+export const WHOLE = new RegExp(
   [
     String.raw`\d+(?:\/\d+)*\/\p{Lu}+(?:-\p{Lu}+)+`,
     String.raw`\d+(?:\([\p{L}\d]+\)){2,}`,
@@ -177,7 +177,43 @@ const WHOLE = new RegExp(
   ].join('|'),
   'gu'
 );
-export function wholeParts(text: string): { text: string; whole: boolean }[] {
+/**
+ * Task ga9 (issue 169, sg lane's `unbroken`): `keep` names more words kept
+ * whole as they are, before the rule above runs on the rest: an ordinary
+ * hyphenated word the caller knows must not split ("separate-source" in
+ * "the separate-source list", as a list's name). Matched exactly (case and
+ * every character), leftmost first and, at one place, the longest; never
+ * overlapping, whatever the order given. Empty strings are ignored. The
+ * parts join back to the text unchanged, so a copy is the text itself.
+ * Without `keep`, the parts are the rule's alone, as before ga9.
+ */
+export function wholeParts(
+  text: string,
+  keep: readonly string[] = []
+): { text: string; whole: boolean }[] {
+  const words = [...new Set(keep.filter(Boolean))].sort(
+    (a, b) => b.length - a.length
+  );
+  if (!words.length) return wholeByRule(text);
+  const parts: { text: string; whole: boolean }[] = [];
+  let rest = text;
+  while (rest) {
+    let first = -1;
+    let word = '';
+    for (const w of words) {
+      const i = rest.indexOf(w);
+      if (i >= 0 && (first < 0 || i < first)) [first, word] = [i, w];
+    }
+    if (first < 0) break;
+    parts.push(...wholeByRule(rest.slice(0, first)));
+    parts.push({ text: word, whole: true });
+    rest = rest.slice(first + word.length);
+  }
+  parts.push(...wholeByRule(rest));
+  return parts;
+}
+
+function wholeByRule(text: string): { text: string; whole: boolean }[] {
   const parts: { text: string; whole: boolean }[] = [];
   let at = 0;
   for (const m of text.matchAll(WHOLE)) {

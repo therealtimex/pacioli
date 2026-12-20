@@ -24,13 +24,13 @@ import {
   accountWords,
   ancestorsOf,
   heldElsewhere,
+  hyphenWords,
   listLine,
   notShown,
   pickable,
   refusalAt,
   SG_CIT_LISTS,
   SG_CIT_SHORT,
-  unbroken,
 } from '../lib/sgCitLists';
 import type { SgChartAccount, SgCitList, SgCitLists } from '../lib/sgCitLists';
 import { session, t } from '../lib/session';
@@ -39,6 +39,7 @@ import Button from './ui/Button.vue';
 import FieldError from './ui/FieldError.vue';
 import HelpText from './ui/HelpText.vue';
 import SettingsRow from './ui/SettingsRow.vue';
+import WholeText from './WholeText.vue';
 
 const props = defineProps<{
   lists: NonNullable<ApprovalSettings['sgCitChoices']>;
@@ -61,8 +62,9 @@ const lines = computed(() =>
       (k, p) => t(k, p),
       l,
       props.lists[l] ?? [],
-      // Product/UX ask 2 S3-1: the day never splits at its hyphens.
-      props.savedOn?.[l] ? unbroken(day(props.savedOn[l])) : null
+      // Product/UX ask 2 S3-1: the day never splits at its hyphens (the
+      // line is drawn by WholeText, which keeps an ISO date whole).
+      props.savedOn?.[l] ? day(props.savedOn[l]) : null
     ),
   }))
 );
@@ -92,6 +94,8 @@ async function loadChart() {
 /* ------------------------------------------------------------- the form */
 const form = ref<SgCitLists>(saved());
 const problems = ref<Partial<Record<SgCitList, string>>>({});
+/** Task ga9: a refusal's words kept whole ("separate-source"), per list. */
+const problemKeep = ref<Partial<Record<SgCitList, string[]>>>({});
 const saving = ref(false);
 const error = ref('');
 const savedWords = ref('');
@@ -121,6 +125,8 @@ interface BoxRow {
   disabled: boolean;
   /** The other list that holds it (said inside its label). */
   inOther: string;
+  /** Task ga9: its hyphenated words, kept whole ("non-taxable"). */
+  inOtherKeep: string[];
   indent: number;
 }
 const boxes = computed(() => {
@@ -146,12 +152,13 @@ const boxes = computed(() => {
           disabled: !!group || !!other,
           inOther: other
             ? t('settings.sgCit.inOther', {
-                // S4-1: "non-" / "taxable" never splits.
-                list: unbroken(
-                  t(`settings.sgCit.listIn.${SG_CIT_SHORT[other]}`)
-                ),
+                list: t(`settings.sgCit.listIn.${SG_CIT_SHORT[other]}`),
               })
             : '',
+          // S4-1: "non-" / "taxable" never splits.
+          inOtherKeep: other
+            ? hyphenWords(t(`settings.sgCit.listIn.${SG_CIT_SHORT[other]}`))
+            : [],
           indent: a.level - top,
         };
       });
@@ -253,6 +260,7 @@ async function save(reason: string) {
     const at = refusalAt(err, (k, p) => t(k, p));
     if (at) {
       problems.value = { [at.list]: at.words };
+      problemKeep.value = { [at.list]: at.keep };
       await nextTick();
       focusList(at.list);
     } else error.value = handleError(err);
@@ -285,7 +293,7 @@ async function save(reason: string) {
         class="block break-words"
         :data-list="l.list"
         data-test="sg-cit-line"
-        >{{ l.words }}</span
+        ><WholeText :text="l.words" /></span
       ></template
     >
     <p
@@ -366,7 +374,10 @@ async function save(reason: string) {
               }}<template v-if="r.inOther"
                 >{{ ' '
                 }}<span data-test="sg-cit-in-other"
-                  >({{ r.inOther }})</span
+                  >(<WholeText
+                    :text="r.inOther"
+                    :keep="r.inOtherKeep"
+                  />)</span
                 ></template
               ></span
             >
@@ -395,9 +406,9 @@ async function save(reason: string) {
             }}</Button
           >
         </p>
-        <FieldError v-if="problems[l]" :field="l" data-test="sg-cit-problem">{{
-          problems[l]
-        }}</FieldError>
+        <FieldError v-if="problems[l]" :field="l" data-test="sg-cit-problem"
+          ><WholeText :text="problems[l] ?? ''" :keep="problemKeep[l] ?? []"
+        /></FieldError>
       </fieldset>
     </template>
   </SettingsRow>

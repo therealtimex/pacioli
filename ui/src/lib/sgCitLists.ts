@@ -122,10 +122,14 @@ export function accountWords(a: SgChartAccount): string {
 
 /**
  * Product/UX cs1 ask 2 (S3-1, S4-1): words that never break at their
- * hyphens ("2026-11-" / "20)", "non-" / "taxable"): word joiners (U+2060)
- * around each, as lib/householdTax's wholeDates does for dates.
+ * hyphens ("non-" / "taxable"). Task ga9 (issue 169): kept whole by spans
+ * (WholeText's `keep`), never word joiners, which a copy would carry into
+ * a spreadsheet or a tax portal. A saved day needs nothing: WholeText's
+ * own rule keeps an ISO date whole, and the other languages' dates never
+ * break. These are the hyphenated words of a list's name, to keep.
  */
-export const unbroken = (s: string) => s.replace(/-/g, '\u2060-\u2060');
+export const hyphenWords = (s: string) =>
+  s.split(/\s+/).filter((w) => /\p{L}-\p{L}/u.test(w));
 
 export type Translate = (
   key: string,
@@ -165,7 +169,7 @@ export type SgCitRefusal = typeof REFUSALS[number];
 export function refusalAt(
   err: unknown,
   t: Translate
-): { list: SgCitList; words: string } | null {
+): { list: SgCitList; words: string; keep: string[] } | null {
   if (!(err instanceof ApiError)) return null;
   const d = (err.details ?? {}) as {
     field?: string;
@@ -180,14 +184,16 @@ export function refusalAt(
   if (!list || !SG_CIT_LISTS.includes(list)) return null;
   if (!refusal || !REFUSALS.includes(refusal)) return null;
   const other = SG_CIT_LISTS.find((l) => l === d.otherList);
+  const otherWords = other
+    ? t(`settings.sgCit.listIn.${SG_CIT_SHORT[other]}`)
+    : '';
   return {
     list,
     words: t(`settings.sgCit.refused.${refusal}`, {
       name: d.account ?? '',
-      // Task w1215 (cs1 FU 9): "non-" / "taxable" never splits, as the bracket.
-      other: other
-        ? unbroken(t(`settings.sgCit.listIn.${SG_CIT_SHORT[other]}`))
-        : '',
+      other: otherWords,
     }),
+    // Task w1215 (cs1 FU 9): "non-" / "taxable" never splits, as the bracket.
+    keep: hyphenWords(otherWords),
   };
 }
