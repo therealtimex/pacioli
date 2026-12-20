@@ -12,6 +12,7 @@ import { AgentCallStore, hashRequest } from './store';
 import { AgentTool, ToolContext } from './types';
 import { withWhatIfFyo } from './whatif/session';
 import { WHATIF_SESSION_TOOLS } from './tools/whatifSession';
+import { WHATIF_PLAN_TOOLS } from './tools/whatifPlan';
 
 export interface InvokeResult {
   tool: string;
@@ -103,16 +104,16 @@ export async function invokeAgentTool(
   return invokeKnownTool(fyo, tool, rawInput);
 }
 
-/** Test seam: the R2 tools are implemented but absent from the agent manifest. */
+/** Test seam: the R2 and R3 what-if tools are implemented but absent from the agent manifest. */
 export function invokeWhatIfForTest(
   fyo: Fyo,
   toolName: string,
   rawInput: unknown
 ): Promise<InvokeResult> {
-  const tool = WHATIF_SESSION_TOOLS.find(
+  const tool = [...WHATIF_SESSION_TOOLS, ...WHATIF_PLAN_TOOLS].find(
     (candidate) => candidate.name === toolName
   );
-  if (!tool) throw new Error(`no R2 what-if tool ${toolName}`);
+  if (!tool) throw new Error(`no hidden what-if tool ${toolName}`);
   return invokeKnownTool(fyo, tool, rawInput);
 }
 

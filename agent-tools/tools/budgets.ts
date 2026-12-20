@@ -631,10 +631,8 @@ export async function writeBudget(
     };
     // Issue 234 round 3 (L-2): the same content again changes nothing and
     // keeps a promoted draft's fromWhatIf; any change clears it.
-    const content = (b: BudgetOut) => {
-      const { fromWhatIf: _from, ...rest } = b;
-      return JSON.stringify(rest);
-    };
+    const content = (b: BudgetOut) =>
+      JSON.stringify({ ...b, fromWhatIf: undefined });
     if (
       before &&
       content(before) === content(after) &&
@@ -996,7 +994,10 @@ export type VarianceArgs = InferShape<typeof varianceInput.shape>;
  * set before budget approvals). None: NOT_FOUND; several (a budget has no
  * scope of its own, so a year may have more than one): CONFLICT naming each.
  */
-async function budgetInForceFor(fyo: Fyo, period: string): Promise<string> {
+export async function budgetInForceFor(
+  fyo: Fyo,
+  period: string
+): Promise<string> {
   const covering = [...(await standings(fyo)).values()].filter(
     (b) =>
       inForce(b) &&
