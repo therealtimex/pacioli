@@ -12,6 +12,7 @@
  */
 import { createHash } from 'crypto';
 import { sqlite } from '../whatif/check';
+import { assertNotHeld, heldCopies } from '../whatif/holds';
 import { whatIfOpener } from '../whatif/session';
 import { replayWhatIfCall } from './whatifSession';
 import {
@@ -288,9 +289,17 @@ export const listWhatIfTool: ReadTool = {
   description:
     "Issue 234: the company's what-if copies (id, name, when the books were read, last used, when it expires, size, the books' sha256 it was made from; each simulated: true), the folders under whatif/ that aren't a readable copy (broken, with why), the most copies kept (max) and the days an unused copy is kept (ttlDays).",
   input: s.object({}),
-  // eslint-disable-next-line @typescript-eslint/require-await
   async run(ctx) {
-    return { ...listCopies(ctx.fyo, currentCompanyId()), note: ROUND_NOTE };
+    const listed = listCopies(ctx.fyo, currentCompanyId());
+    // Issue 234 round 3: a copy a draft budget holds never expires.
+    const held = await heldCopies(ctx.fyo);
+    return {
+      ...listed,
+      copies: listed.copies.map((c) =>
+        held.has(c.id) ? { ...c, expiresAt: null, heldBy: held.get(c.id) } : c
+      ),
+      note: ROUND_NOTE,
+    };
   },
 };
 
@@ -307,6 +316,8 @@ export const refreshWhatIfTool: WriteTool = {
   async run(ctx, input: InferShape<typeof refreshInput.shape> & Who, call) {
     const { fyo } = ctx;
     const beforeFile = copyEntry(fyo, currentCompanyId(), input.copyId).file;
+    // Issue 234 round 3: a copy a draft budget holds is its evidence.
+    await assertNotHeld(fyo, input.copyId, 'refreshed');
     const assumptions = savedAssumptions(beforeFile);
     const done = await refreshCopy(
       fyo,
@@ -376,6 +387,8 @@ export const deleteWhatIfTool: WriteTool = {
     }
     // Lead (RFC 10, after verify v1): a folder goes only when its file's
     // marker is this copy's.
+    // Issue 234 round 3: a copy a draft budget holds is its evidence.
+    await assertNotHeld(fyo, input.copyId, 'deleted');
     if (!('simulated' in before))
       throw new AgentToolError(
         'CONFLICT',

@@ -27,7 +27,13 @@ import { getCurrencyMinorUnit } from 'utils/currency';
 import { parseUnits, Units, ZERO } from '../decimal';
 import { AgentToolError } from '../errors';
 import { dateToISO } from '../money';
-import { BUDGET, BUDGET_LINE, loadAccounts, show } from './budgets';
+import {
+  BUDGET,
+  BUDGET_LINE,
+  loadAccounts,
+  readFromWhatIf,
+  show,
+} from './budgets';
 import type {
   BudgetApprovalFacts,
   BudgetChange,
@@ -173,7 +179,8 @@ function sortLines(lines: SignedLine[]): SignedLine[] {
 /**
  * What a budget's approval signs: its name, dates, description, the budget
  * it revises and its lines (account, cost centre, project, month, amount at
- * the company currency's minor unit), in a fixed order. Never its status.
+ * the company currency's minor unit), in a fixed order; and (issue 234
+ * round 3) fromWhatIf, only when set. Never its status.
  */
 export function budgetContent(doc: Doc): Record<string, unknown> {
   const decimals = decimalsOf(doc.fyo);
@@ -184,6 +191,7 @@ export function budgetContent(doc: Doc): Record<string, unknown> {
     period: String(l.period ?? ''),
     amount: show(unitsOf(l.amount), decimals),
   }));
+  const fromWhatIf = readFromWhatIf(doc.fromWhatIf);
   return {
     schemaName: BUDGET,
     name: String(doc.name),
@@ -192,6 +200,9 @@ export function budgetContent(doc: Doc): Record<string, unknown> {
     description: (doc.description as string) || null,
     revises: (doc.revises as string) || null,
     lines: sortLines(lines),
+    // Issue 234 round 3: a promoted draft's provenance, signed only when
+    // set, so every other budget's content (and hash) is as before.
+    ...(fromWhatIf === null ? {} : { fromWhatIf }),
   };
 }
 
