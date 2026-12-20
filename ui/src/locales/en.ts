@@ -10677,6 +10677,7 @@ export default language({
     "landlord.empty": "No leases yet",
     "landlord.emptyHelp": "Ask your agent to record your properties and leases. The year’s rent and tax appear here once there is one.",
     "landlord.saved": "Saved: the figures now follow your choice.",
+    "landlord.withheld": "Shown again once your figures are read: they follow the choice you just saved.",
     "landlord.unchanged": "Nothing changed: that is already your choice.",
     "landlord.taxTitle": "{period}: 01/BĐS (preview)",
     "landlord.yearRent": "Rent for {year} from all your leases: {amount}",

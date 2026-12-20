@@ -56,6 +56,18 @@ export default defineEntry({
           periodName: 'First half of 2026',
         }),
     },
+    {
+      id: 'withheld',
+      kind: 'other',
+      label:
+        'Saved, but the figures couldn’t be read again: the heading stays, the figures held back (task ga9)',
+      render: () =>
+        h(LandlordAppendixCard, {
+          tax: LANDLORD_DEFAULT.figures!.year,
+          periodName: 'Year 2026',
+          withheld: true,
+        }),
+    },
   ],
   notApplicable: {
     focus: 'Read-only: nothing in it takes focus.',

@@ -14,7 +14,16 @@ import type { LandlordTax } from '../lib/landlord';
 import Card from './ui/Card.vue';
 import Notice from './ui/Notice.vue';
 
-const props = defineProps<{ tax: LandlordTax; periodName: string }>();
+const props = defineProps<{
+  tax: LandlordTax;
+  periodName: string;
+  /**
+   * Task ga9 (Product/UX ga9 answer 1 §5): the page's reread after a saved
+   * choice failed, so these figures (they follow that choice) are held
+   * back: the heading stays, with one line saying why, until it reads.
+   */
+  withheld?: boolean;
+}>();
 const money = (v: string) => amt(v, 'VND');
 const note = computed(
   () => props.tax.notes.find((n) => n.key === 'tenantFiles') ?? null
@@ -32,46 +41,55 @@ const COLS = [
     <h2 class="text-lg font-semibold">
       {{ t('landlord.tenantTitle', { period: periodName }) }}
     </h2>
-    <Notice v-if="note" level="note" data-test="landlord-tenant-note">{{
-      wordsIn(note.words, session.lang)
-    }}</Notice>
-    <table class="tbl tbl-cards tbl-cards-wide" role="table">
-      <thead role="rowgroup">
-        <tr role="row">
-          <th role="columnheader">{{ t('landlord.tenant.lease') }}</th>
-          <th
-            v-for="[k, key] in COLS"
-            :key="k"
-            role="columnheader"
-            class="num th-wrap"
+    <p
+      v-if="withheld"
+      class="text-sm text-text-muted"
+      data-test="landlord-withheld"
+    >
+      {{ t('landlord.withheld') }}
+    </p>
+    <template v-else>
+      <Notice v-if="note" level="note" data-test="landlord-tenant-note">{{
+        wordsIn(note.words, session.lang)
+      }}</Notice>
+      <table class="tbl tbl-cards tbl-cards-wide" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader">{{ t('landlord.tenant.lease') }}</th>
+            <th
+              v-for="[k, key] in COLS"
+              :key="k"
+              role="columnheader"
+              class="num th-wrap"
+            >
+              {{ t(key) }}
+            </th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          <tr
+            v-for="x in tax.tenantFiled"
+            :key="x.lease"
+            role="row"
+            data-test="landlord-tenant-row"
+            :data-lease="x.lease"
           >
-            {{ t(key) }}
-          </th>
-        </tr>
-      </thead>
-      <tbody role="rowgroup">
-        <tr
-          v-for="x in tax.tenantFiled"
-          :key="x.lease"
-          role="row"
-          data-test="landlord-tenant-row"
-          :data-lease="x.lease"
-        >
-          <td role="cell" class="ll-bk-lead">
-            <span class="block font-medium">{{ x.address }}</span>
-            <span class="block text-sm text-text-muted">{{ x.tenant }}</span>
-          </td>
-          <td
-            v-for="[k, key] in COLS"
-            :key="k"
-            role="cell"
-            class="num ll-fig"
-            :data-label="t(key)"
-          >
-            {{ money(x[k]) }}
-          </td>
-        </tr>
-      </tbody>
-    </table>
+            <td role="cell" class="ll-bk-lead">
+              <span class="block font-medium">{{ x.address }}</span>
+              <span class="block text-sm text-text-muted">{{ x.tenant }}</span>
+            </td>
+            <td
+              v-for="[k, key] in COLS"
+              :key="k"
+              role="cell"
+              class="num ll-fig"
+              :data-label="t(key)"
+            >
+              {{ money(x[k]) }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </template>
   </Card>
 </template>

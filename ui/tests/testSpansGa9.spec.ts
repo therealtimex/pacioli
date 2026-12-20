@@ -36,7 +36,9 @@ function before(text: string): Part[] {
 }
 /** Every message in en, vi and pl, and the values the pages pass in. */
 const CORPUS = [
-  ...LANGUAGES.flatMap((l) => Object.values(l.messages as Record<string, string>)),
+  ...LANGUAGES.flatMap((l) =>
+    Object.values(l.messages as Record<string, string>)
+  ),
   'Closed to 2026-12-15 by the owner',
   'From 2026-04 – 2027-03',
   'SINV-1003, JV-SAMPLE-2001 and HTX-PB-0001 wait',
@@ -122,7 +124,11 @@ test('task ga9: hyphenWords takes only the hyphenated words of a list’s name',
   t.deepEqual(hyphenWords('lista dochodów nie-opodatkowanych'), [
     'nie-opodatkowanych',
   ]);
-  t.deepEqual(hyphenWords('2026-12-03 and - alone'), [], 'not a date, not a dash');
+  t.deepEqual(
+    hyphenWords('2026-12-03 and - alone'),
+    [],
+    'not a date, not a dash'
+  );
   t.notOk('unbroken' in sg, 'unbroken (word joiners) is retired');
   t.end();
 });
@@ -149,7 +155,8 @@ test('task ga9 (lead control 2): WholeText without keep renders byte for byte as
     // fragment is matched by stripping those marks on both sides only.
     const plain = (x: string) => x.replace(/<!--\[-->|<!--\]-->/g, '');
     if (plain(a) !== plain(b)) differ.push(text);
-    if ((await html(now, { text, keep: [] })) !== a) differ.push(`keep=[]: ${text}`);
+    if ((await html(now, { text, keep: [] })) !== a)
+      differ.push(`keep=[]: ${text}`);
   }
   t.deepEqual(differ, [], 'the same HTML');
   t.end();
@@ -170,12 +177,19 @@ test('task ga9 (lead control 2): with keep, the parts join back to the text exac
       const parts = wholeParts(s, k);
       if (parts.map((p) => p.text).join('') !== s) joined.push(`${k}: ${s}`);
       const back = wholeParts(s, [...k].reverse());
-      if (JSON.stringify(parts) !== JSON.stringify(back)) order.push(`${k}: ${s}`);
+      if (JSON.stringify(parts) !== JSON.stringify(back))
+        order.push(`${k}: ${s}`);
     }
-  t.deepEqual(joined, [], 'nothing added, dropped or moved: a copy is the text');
+  t.deepEqual(
+    joined,
+    [],
+    'nothing added, dropped or moved: a copy is the text'
+  );
   t.deepEqual(order, [], 'the same parts whatever the order of keep');
   t.deepEqual(
-    wholeParts('Non-taxable, non-taxable', ['non-taxable']).filter((p) => p.whole),
+    wholeParts('Non-taxable, non-taxable', ['non-taxable']).filter(
+      (p) => p.whole
+    ),
     [{ text: 'non-taxable', whole: true }],
     'exact: another case is another word'
   );

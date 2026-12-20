@@ -55,7 +55,11 @@ function asOwner(lang: Lang = 'en') {
   s.signIn('synthetic-owner-key', 'Sample Owner', 'approver', null, 'owner');
   Object.assign(s.session, {
     lang,
-    company: { id: 'sample-hkd', name: 'Tạp Hóa Mẫu (sample)', currency: 'VND' },
+    company: {
+      id: 'sample-hkd',
+      name: 'Tạp Hóa Mẫu (sample)',
+      currency: 'VND',
+    },
     companyView: {
       companyName: 'Tạp Hóa Mẫu',
       currency: 'VND',
@@ -95,31 +99,53 @@ test('task ga9: the book is the shared cards below 480 px and stays a table for 
     const s = await sheet(INVOICED, lang);
     try {
       const table = s.one('household-book-table')!;
-      t.ok(/\btbl-cards\b/.test(cls(table)), `${lang}: tbl-cards (cards below 480 px)`);
+      t.ok(
+        /\btbl-cards\b/.test(cls(table)),
+        `${lang}: tbl-cards (cards below 480 px)`
+      );
       t.ok(/\bhh-book\b/.test(cls(table)), `${lang}: hh-book (its own rules)`);
-      t.notOk(/\bhh-book-cards\b/.test(cls(table)), `${lang}: no forced cards before a measure`);
+      t.notOk(
+        /\bhh-book-cards\b/.test(cls(table)),
+        `${lang}: no forced cards before a measure`
+      );
       t.equal(table.props.role, 'table', `${lang}: role table`);
       const nodes = allNodes(table);
-      t.ok(nodes.some((n) => n.tag === 'thead' && n.props.role === 'rowgroup'), `${lang}: the header kept, a rowgroup`);
       t.ok(
-        nodes.filter((n) => n.tag === 'th' && n.props.scope === 'col').every((n) => n.props.role === 'columnheader'),
+        nodes.some((n) => n.tag === 'thead' && n.props.role === 'rowgroup'),
+        `${lang}: the header kept, a rowgroup`
+      );
+      t.ok(
+        nodes
+          .filter((n) => n.tag === 'th' && n.props.scope === 'col')
+          .every((n) => n.props.role === 'columnheader'),
         `${lang}: column headers`
       );
       t.ok(
-        nodes.filter((n) => n.tag === 'tr').every((n) => n.props.role === 'row'),
+        nodes
+          .filter((n) => n.tag === 'tr')
+          .every((n) => n.props.role === 'row'),
         `${lang}: rows`
       );
       t.ok(
-        nodes.filter((n) => n.tag === 'th' && n.props.scope === 'rowgroup').every((n) => n.props.role === 'rowheader'),
+        nodes
+          .filter((n) => n.tag === 'th' && n.props.scope === 'rowgroup')
+          .every((n) => n.props.role === 'rowheader'),
         `${lang}: section headings, row headers`
       );
       const cells = nodes.filter((n) => n.tag === 'td');
-      t.ok(cells.length > 20 && cells.every((n) => n.props.role === 'cell'), `${lang}: cells (${cells.length})`);
+      t.ok(
+        cells.length > 20 && cells.every((n) => n.props.role === 'cell'),
+        `${lang}: cells (${cells.length})`
+      );
       const heads = nodes
         .filter((n) => n.tag === 'th' && n.props.scope === 'col')
         .map(flat);
       const labels = [...new Set(cells.map((n) => n.props['data-label']))];
-      t.deepEqual(labels, heads, `${lang}: each cell named by its column’s heading, the code with it`);
+      t.deepEqual(
+        labels,
+        heads,
+        `${lang}: each cell named by its column’s heading, the code with it`
+      );
       t.ok(
         cells.every((n) => /\bcell-none\b/.test(cls(n)) === (flat(n) === '')),
         `${lang}: exactly the empty cells left out of a card`
@@ -136,24 +162,42 @@ test('task ga9: numbers and dates are kept whole by spans; the description has t
   const s = await sheet(INVOICED);
   try {
     const table = s.one('household-book-table')!;
-    const rows = allNodes(table).filter((n) => n.tag === 'tr' && n.props['data-kind'] === 'entry');
+    const rows = allNodes(table).filter(
+      (n) => n.tag === 'tr' && n.props['data-kind'] === 'entry'
+    );
     t.ok(rows.length >= 6, 'the entries');
     for (const r of rows) {
       const [no, date, desc] = allNodes(r).filter((n) => n.tag === 'td');
       const whole = (n: TestNode) =>
-        allNodes(n).filter((x) => /\bwhitespace-nowrap\b/.test(cls(x))).map(flat);
+        allNodes(n)
+          .filter((x) => /\bwhitespace-nowrap\b/.test(cls(x)))
+          .map(flat);
       t.deepEqual(whole(no), [flat(no)], `${flat(no)}: whole`);
       t.deepEqual(whole(date), [flat(date)], `${flat(date)}: whole`);
-      t.ok(/\bhh-book-text\b/.test(cls(desc)), 'the description: its floor and wrap');
+      t.ok(
+        /\bhh-book-text\b/.test(cls(desc)),
+        'the description: its floor and wrap'
+      );
     }
     const kinds = allNodes(table)
-      .filter((n) => n.tag === 'tr' && n.props['data-kind'] && n.props['data-kind'] !== 'entry')
+      .filter(
+        (n) =>
+          n.tag === 'tr' &&
+          n.props['data-kind'] &&
+          n.props['data-kind'] !== 'entry'
+      )
       .map((n) => n.props['data-kind']);
     t.ok(
-      ['heading', 'groupTotal', 'groupVat', 'groupPit'].every((k) => kinds.includes(k)),
-      `fixed rows and headings keep their kind: ${[...new Set(kinds)].join(', ')}`
+      ['heading', 'groupTotal', 'groupVat', 'groupPit'].every((k) =>
+        kinds.includes(k)
+      ),
+      `fixed rows and headings keep their kind: ${[...new Set(kinds)].join(
+        ', '
+      )}`
     );
-    const total = allNodes(table).find((n) => n.tag === 'tr' && n.props['data-kind'] === 'groupTotal')!;
+    const total = allNodes(table).find(
+      (n) => n.tag === 'tr' && n.props['data-kind'] === 'groupTotal'
+    )!;
     t.ok(/\bfont-semibold\b/.test(cls(total)), 'a fixed row stays bold');
   } finally {
     s.unmount();
@@ -169,7 +213,10 @@ test('task ga9: a value and the reader’s words under it keep their space (“T
       (n) => n.tag === 'tr' && n.props['data-kind'] === 'total'
     )!;
     t.ok(
-      allNodes(total).filter((n) => n.tag === 'td').map(flat).includes('Tổng cộng Total'),
+      allNodes(total)
+        .filter((n) => n.tag === 'td')
+        .map(flat)
+        .includes('Tổng cộng Total'),
       'a real space between them'
     );
   } finally {
@@ -183,10 +230,17 @@ test('task ga9: the rules: the floor only from 480 px, the forced cards as the s
   const sfc = fs.readFileSync(SHEET, 'utf8');
   const css = sfc.slice(sfc.indexOf('<style>'));
   t.ok(
-    /@media \(min-width: 480px\) \{\s*\.hh-book \.hh-book-text \{\s*min-width: 9rem;\s*overflow-wrap: anywhere;/.test(css),
+    /@media \(min-width: 480px\) \{\s*\.hh-book \.hh-book-text \{\s*min-width: 9rem;\s*overflow-wrap: anywhere;/.test(
+      css
+    ),
     'from 480 px the description is never under 9 rem and wraps a long word'
   );
-  t.notOk(/\.hh-book-text[^{]*\{[^}]*min-width: 9rem/.test(css.replace(/@media \(min-width: 480px\) \{[^]*?\n\}/, '')), 'nowhere else (a card is free)');
+  t.notOk(
+    /\.hh-book-text[^{]*\{[^}]*min-width: 9rem/.test(
+      css.replace(/@media \(min-width: 480px\) \{[^]*?\n\}/, '')
+    ),
+    'nowhere else (a card is free)'
+  );
   for (const rule of [
     /\.hh-book-cards thead \{[^}]*position: absolute;[^}]*clip: rect\(0 0 0 0\);/,
     /\.hh-book-cards,\s*\.hh-book-cards tbody,\s*\.hh-book-cards tfoot,\s*\.hh-book-cards tr,\s*\.hh-book-cards td \{\s*display: block;/,
@@ -196,9 +250,14 @@ test('task ga9: the rules: the floor only from 480 px, the forced cards as the s
   ])
     t.ok(rule.test(css), `forced cards: ${rule.source.slice(0, 40)}…`);
   t.ok(
-    /@media \(max-width: 479px\) \{[^]*\.hh-book tr\[data-kind\]:not\(\[data-kind='entry'\]\):not\(\[data-kind='heading'\]\) \{\s*background: var\(--color-surface-subtle\);/.test(css),
+    /@media \(max-width: 479px\) \{[^]*\.hh-book tr\[data-kind\]:not\(\[data-kind='entry'\]\):not\(\[data-kind='heading'\]\) \{\s*background: var\(--color-surface-subtle\);/.test(
+      css
+    ),
     'below 480 px a fixed row is its own tinted card'
   );
-  t.ok(/tableRef\(p\.from\)/.test(sfc) && /needed > frame \+ 1/.test(sfc), 'from 480 px, a book wider than its frame is measured into cards');
+  t.ok(
+    /tableRef\(p\.from\)/.test(sfc) && /needed > frame \+ 1/.test(sfc),
+    'from 480 px, a book wider than its frame is measured into cards'
+  );
   t.end();
 });

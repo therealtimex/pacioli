@@ -405,9 +405,11 @@ test('issue 139 6: no leases: the empty state only; not a landlord: the way out'
     organizationType: 'household',
   });
   const n = await page(refused);
+  // Task ga9 (Product/UX ga9 answer 1 §4): StateBlock's empty state, not
+  // an error (testReportPagesGa9 pins the rest).
   t.ok(
     n
-      .text('landlord-error')
+      .text('landlord-not-landlord')
       .includes('This page is for an individual landlord'),
     'the words, not the server’s'
   );

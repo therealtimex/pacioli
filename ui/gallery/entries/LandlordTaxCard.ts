@@ -21,6 +21,7 @@ const card = (
     open?: boolean;
     busy?: boolean;
     saved?: string;
+    failed?: string;
   } = {}
 ) =>
   h(LandlordTaxCard, {
@@ -31,6 +32,7 @@ const card = (
     open: more.open ?? false,
     busy: more.busy ?? false,
     saved: more.saved ?? '',
+    failed: more.failed ?? '',
   });
 
 /** A long ward and province, and one unbroken word. */
@@ -104,6 +106,17 @@ export default defineEntry({
       focus: '#landlord-allowance-0',
     },
     {
+      id: 'error',
+      kind: 'error',
+      label:
+        'Saved, but the figures couldn’t be read again: said in their place with Try again (a read only); the saved line stays (task ga9)',
+      render: () =>
+        card(LANDLORD_CHOSEN, 'year', {
+          saved: 'Saved: the figures now follow your choice.',
+          failed: 'Pacioli could not be reached. Check that it is running.',
+        }),
+    },
+    {
       id: 'under',
       kind: 'other',
       label: 'At or under 1 billion: revenue only, the notice’s due date',
@@ -113,7 +126,5 @@ export default defineEntry({
   notApplicable: {
     disabled:
       'Nothing is disabled: a sign-in that may not choose reads who does (the viewer state).',
-    error:
-      'The card has no error of its own: a year outside the table is said by the page above the register (the page’s state).',
   },
 });

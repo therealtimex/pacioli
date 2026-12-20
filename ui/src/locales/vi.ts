@@ -10431,6 +10431,7 @@ export default language({
     "landlord.empty": "Chưa có hợp đồng cho thuê",
     "landlord.emptyHelp": "Hãy nhờ trợ lý ghi lại bất động sản và hợp đồng cho thuê. Tiền thuê và thuế trong năm sẽ hiện ở đây khi có hợp đồng.",
     "landlord.saved": "Đã lưu: số liệu đã theo lựa chọn của bạn.",
+    "landlord.withheld": "Sẽ hiện lại khi đọc được số liệu, vì phần này theo lựa chọn bạn vừa lưu.",
     "landlord.unchanged": "Không có gì thay đổi: đó đã là lựa chọn của bạn.",
     "landlord.taxTitle": "{period}: tờ khai 01/BĐS (xem trước)",
     "landlord.yearRent": "Tiền thuê năm {year} của mọi hợp đồng: {amount}",

@@ -11243,6 +11243,7 @@ export default language({
     "landlord.empty": "Brak umów najmu",
     "landlord.emptyHelp": "Poproś agenta o zapisanie nieruchomości i umów. Roczny czynsz i podatek pojawią się tu po dodaniu pierwszej umowy.",
     "landlord.saved": "Zapisano: wyliczenia uwzględniają twój wybór.",
+    "landlord.withheld": "Pojawi się ponownie po odczytaniu danych: zależy od właśnie zapisanego wyboru.",
     "landlord.unchanged": "Nic się nie zmieniło: to już twój wybór.",
     "landlord.taxTitle": "{period}: 01/BĐS (podgląd)",
     "landlord.yearRent": "Czynsz za {year} ze wszystkich umów: {amount}",

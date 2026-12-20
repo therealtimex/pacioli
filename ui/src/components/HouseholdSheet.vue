@@ -603,7 +603,8 @@ const taxWords = computed(() => {
   display: block;
   overflow-wrap: anywhere;
 }
-.hh-book-cards tr[data-kind]:not([data-kind='entry']):not([data-kind='heading']) {
+.hh-book-cards
+  tr[data-kind]:not([data-kind='entry']):not([data-kind='heading']) {
   background: var(--color-surface-subtle);
   padding-left: 0.5rem;
   padding-right: 0.5rem;

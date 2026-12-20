@@ -19,13 +19,28 @@
  * - Not a landlord, by address: the words with the way out, for the owner
  *   where the organization type is changed (S4-5).
  * - A viewer reads it (VIEWER_PAGES); the owner's form is the owner's.
+ *
+ * Task ga9 (issue 169; Product/UX ga9 answer 1 §4, §5): on the Report
+ * template. PageHeader; the period select once the view gives periods;
+ * the preview an attention Notice under it; the read in StateBlock:
+ * loading, failed in words with Try again, or ready. Two empty states,
+ * neither with Try again: no leases yet, and not a landlord (the reason;
+ * the owner's way out to Settings as its action; the preview hidden, as
+ * this company gets no rent tax here). The year's refusal an attention at
+ * the cards it stops. A failed reread after the owner saves the year's
+ * choice is said at the tax card, with Try again (a read, never a second
+ * save); the saved line stays, since the save worked; the appendix and
+ * tenant cards hold their figures back (they follow that choice) until
+ * the figures are read.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { isOwnerSignIn, session, t } from '../lib/session';
-import { api, handleError, token } from '../lib/useApi';
+import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { reportsBack } from '../lib/reportPage';
+import { errorWords } from '../lib/pageState';
+import { focusAfterIfStill } from '../lib/focusHeading';
 import { day } from '../lib/format';
 import { wordsIn } from '../lib/household';
 import { typeWords } from '../lib/organizationType';
@@ -37,12 +52,12 @@ import {
   type LandlordPeriod,
   type LandlordView,
 } from '../lib/landlord';
-import Alert from '../components/ui/Alert.vue';
-import EmptyState from '../components/ui/EmptyState.vue';
+import Button from '../components/ui/Button.vue';
 import Label from '../components/ui/Label.vue';
+import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import LandlordTaxCard from '../components/LandlordTaxCard.vue';
 import LandlordAppendixCard from '../components/LandlordAppendixCard.vue';
 import LandlordTenantCard from '../components/LandlordTenantCard.vue';
@@ -51,10 +66,15 @@ import LandlordRegisterCard from '../components/LandlordRegisterCard.vue';
 const route = useRoute();
 const router = useRouter();
 
-/** Not a landlord: the type the server named ('' for none), else false. */
-const notLandlord = ref<string | false>(false);
+/**
+ * Not a landlord, by the latest read: its sentence, else ''. An earlier
+ * read answering late never sets it (useLoad drops its answer too).
+ */
+const notLandlord = ref('');
+let started = 0;
 const view = useLoad<LandlordView>(async () => {
-  notLandlord.value = false;
+  const n = ++started;
+  notLandlord.value = '';
   try {
     const out = await api.view<{ landlord: LandlordView }>(
       token(),
@@ -65,19 +85,28 @@ const view = useLoad<LandlordView>(async () => {
   } catch (err) {
     const type = notLandlordType(err);
     if (type !== false) {
-      notLandlord.value = type;
-      throw new Error(
-        t('landlord.notLandlord', {
-          type: type ? typeWords(type, t) : t('forms.otherType.noType'),
-        })
-      );
+      const words = t('landlord.notLandlord', {
+        type: type ? typeWords(type, t) : t('forms.otherType.noType'),
+      });
+      if (n === started) notLandlord.value = words;
+      throw new Error(words);
     }
-    throw new Error(handleError(err));
+    throw err;
   }
 });
 void view.load();
 
 const v = computed(() => view.data.value);
+/**
+ * StateBlock's state: no leases and not a landlord are empty (no Try
+ * again); a failed reread that kept the page is said at the tax card.
+ */
+const pageState = computed<'loading' | 'empty' | 'error' | 'ready'>(() => {
+  if (v.value) return v.value.leases.length ? 'ready' : 'empty';
+  if (!view.error.value) return 'loading';
+  return notLandlord.value ? 'empty' : 'error';
+});
+const pageError = computed(() => errorWords(view.error.value));
 const periods = computed(() => (v.value ? periodsFiled(v.value) : []));
 const asked = computed(() =>
   typeof route.query.period === 'string' ? route.query.period : ''
@@ -91,6 +120,13 @@ const period = computed<LandlordPeriod | null>(() => {
 });
 function onPeriod(p: string) {
   saved.value = '';
+  // Product/UX ga9 answer 1 §5: a later period clears the old period's
+  // error and saved line; the figures are read again, as they may still
+  // follow the old choice.
+  if (unresolved.value) {
+    cardFailed.value = '';
+    void reread();
+  }
   void router.replace({ query: { ...route.query, period: p } });
 }
 // Product/UX hh5 ask 2 S4-1: a period the owner no longer files (H1 after
@@ -120,19 +156,64 @@ function openForm() {
   formOpen.value = true;
   saved.value = '';
 }
+/**
+ * Task ga9: the reread after a save failed, in words ('' none). It stays
+ * through Try again until an answer replaces it, so focus on its Try again
+ * isn't lost. `unresolved`: from a post-save reread's start until one
+ * reads; the appendix and tenant figures wait for it.
+ */
+const cardFailed = ref('');
+const unresolved = ref(false);
+let rereads = 0;
+async function reread() {
+  const n = ++rereads;
+  unresolved.value = true;
+  await view.load({ keep: true });
+  if (n !== rereads) return;
+  const e = view.error.value;
+  cardFailed.value = e && view.data.value ? errorWords(e) : '';
+  unresolved.value = !!cardFailed.value;
+}
+const TAX_CARD = '[data-test="landlord-tax-card"]';
 async function onSaved(changed: boolean) {
   formOpen.value = false;
-  await view.load({ keep: true });
+  await reread();
+  // The save itself worked, whatever the reread did.
   saved.value = t(changed ? 'landlord.saved' : 'landlord.unchanged');
+  if (cardFailed.value) {
+    // On a phone the error can sit below the screen: brought in, the
+    // least needed; focus stays where the save left it.
+    await nextTick();
+    if (typeof document === 'undefined') return;
+    const el = document.querySelector(
+      `${TAX_CARD} [data-test="landlord-card-failed"]`
+    ) as { scrollIntoView?(o: { block: 'nearest' }): void } | null;
+    el?.scrollIntoView?.({ block: 'nearest' });
+  }
+}
+/**
+ * Try again at the tax card: a read only, never the save again. Failed
+ * again: focus stays on Try again; read: on the saved line, else the
+ * card's heading, once the new figures are drawn.
+ */
+async function retryCard() {
+  await reread();
+  await nextTick();
+  if (cardFailed.value)
+    void focusAfterIfStill(`${TAX_CARD} [data-test="landlord-card-retry"]`, TAX_CARD);
+  else
+    void focusAfterIfStill(
+      saved.value
+        ? `${TAX_CARD} [data-test="landlord-saved"]`
+        : `${TAX_CARD} [data-test="landlord-tax-heading"]`,
+      TAX_CARD
+    );
 }
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="landlord">
+  <main class="p-3 sm:p-6 space-y-4" data-test="landlord">
     <PageHeader :title="t('landlord.title')" :back="reportsBack()" />
-    <Alert tone="warn" data-test="landlord-preview">{{
-      t('landlord.preview')
-    }}</Alert>
 
     <div
       v-if="v && v.leases.length && periods.length && period"
@@ -150,40 +231,52 @@ async function onSaved(changed: boolean) {
         </option>
       </Select>
     </div>
+    <!-- Product/UX ga8 ask 4 §2: the preview under the period; ga9 answer
+         1 §4: not for a company this page isn't for. -->
+    <Notice
+      v-if="!notLandlord"
+      level="attention"
+      data-test="landlord-preview"
+      >{{ t('landlord.preview') }}</Notice
+    >
 
-    <template v-if="view.error.value">
-      <Alert tone="error" data-test="landlord-error">{{
-        view.error.value
-      }}</Alert>
-      <p
-        v-if="notLandlord !== false && canEdit"
-        class="text-sm"
-        data-test="landlord-not-landlord-way"
+    <StateBlock
+      :state="pageState"
+      :rows="4"
+      :error="pageError"
+      data-test="landlord-state"
+      @retry="view.load"
+    >
+      <template #empty
+        ><span v-if="notLandlord" data-test="landlord-not-landlord">{{
+          notLandlord
+        }}</span
+        ><span v-else data-test="landlord-empty">{{
+          t('landlord.empty')
+        }}</span></template
       >
-        {{ t('landlord.notLandlordOwner') }}
-        <router-link
-          class="link"
+      <template v-if="!notLandlord || canEdit" #empty-description
+        ><span v-if="notLandlord" data-test="landlord-not-landlord-way">{{
+          t('landlord.notLandlordOwner')
+        }}</span
+        ><template v-else>{{ t('landlord.emptyHelp') }}</template></template
+      >
+      <template v-if="notLandlord && canEdit" #empty-action>
+        <Button
+          variant="outline"
+          size="sm"
           :to="{ name: 'settings', query: { focus: 'org-type' } }"
           data-test="landlord-to-settings"
-          >{{ t('landlord.toSettings') }}</router-link
+          >{{ t('landlord.toSettings') }}</Button
         >
-      </p>
-    </template>
-    <Skeleton
-      v-if="view.loading.value && !v"
-      :lines="4"
-      :label="t('app.loading')"
-    />
-
-    <template v-if="v">
-      <EmptyState v-if="!v.leases.length" data-test="landlord-empty">
-        {{ t('landlord.empty') }}
-        <template #description>{{ t('landlord.emptyHelp') }}</template>
-      </EmptyState>
-      <template v-else>
-        <Alert v-if="v.refusal" tone="warn" data-test="landlord-year-refused">{{
-          wordsIn(v.refusal.words, session.lang)
-        }}</Alert>
+      </template>
+      <div v-if="v" class="space-y-4">
+        <Notice
+          v-if="v.refusal"
+          level="attention"
+          data-test="landlord-year-refused"
+          >{{ wordsIn(v.refusal.words, session.lang) }}</Notice
+        >
         <template v-if="tax && period">
           <LandlordTaxCard
             :view="v"
@@ -193,23 +286,27 @@ async function onSaved(changed: boolean) {
             :open="formOpen"
             :saved="saved"
             :busy="view.loading.value"
+            :failed="cardFailed"
             @open="openForm"
             @close="formOpen = false"
             @saved="onSaved"
+            @retry="retryCard"
           />
           <LandlordAppendixCard
             :tax="tax"
             :period-name="periodName(period, v.year)"
+            :withheld="unresolved"
           />
           <LandlordTenantCard
             v-if="tax.tenantFiled.length"
             :tax="tax"
             :period-name="periodName(period, v.year)"
+            :withheld="unresolved"
           />
         </template>
         <LandlordRegisterCard :leases="v.leases" :properties="v.properties" />
-      </template>
-    </template>
+      </div>
+    </StateBlock>
   </main>
 </template>
 

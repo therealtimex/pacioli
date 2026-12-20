@@ -20,7 +20,16 @@ import { amt, day } from '../lib/format';
 import type { LandlordTax } from '../lib/landlord';
 import Card from './ui/Card.vue';
 
-const props = defineProps<{ tax: LandlordTax; periodName: string }>();
+const props = defineProps<{
+  tax: LandlordTax;
+  periodName: string;
+  /**
+   * Task ga9 (Product/UX ga9 answer 1 §5): the page's reread after a saved
+   * choice failed, so these figures (they follow that choice) are held
+   * back: the heading stays, with one line saying why, until it reads.
+   */
+  withheld?: boolean;
+}>();
 const money = (v: string) => amt(v, 'VND');
 const FIG = ['09', '10', '11', '12', '13'] as const;
 const head = (code: string) => `[${code}] ${t(`landlord.bk.${code}`)}`;
@@ -44,120 +53,131 @@ const TAIL = [
       {{ t('landlord.bkTitle', { period: periodName }) }}
     </h2>
     <p
-      v-if="!tax.appendix.rows.length"
+      v-if="withheld"
       class="text-sm text-text-muted"
-      data-test="landlord-appendix-none"
+      data-test="landlord-withheld"
     >
-      {{ t('landlord.bkNone') }}
+      {{ t('landlord.withheld') }}
     </p>
-    <table
-      v-else
-      class="tbl tbl-cards tbl-cards-md"
-      role="table"
-      data-test="landlord-appendix-table"
-    >
-      <thead role="rowgroup">
-        <tr role="row">
-          <th role="columnheader" class="th-wrap">
-            {{ t('landlord.bk.lease') }}
-          </th>
-          <th
-            v-for="c in FIG"
-            :key="c"
-            role="columnheader"
-            class="num th-wrap"
-            :data-code="c"
-          >
-            {{ head(c) }}
-          </th>
-        </tr>
-      </thead>
-      <tbody role="rowgroup">
-        <tr
-          v-for="r in tax.appendix.rows"
-          :key="r.lease"
-          role="row"
-          data-test="landlord-appendix-row"
-          :data-lease="r.lease"
-        >
-          <td role="cell" class="ll-bk-lead">
-            <span
-              class="block font-medium"
-              data-test="landlord-appendix-address"
-              >[{{ String(r.no).padStart(2, '0') }}] {{ r['04'] }}</span
+    <template v-else>
+      <p
+        v-if="!tax.appendix.rows.length"
+        class="text-sm text-text-muted"
+        data-test="landlord-appendix-none"
+      >
+        {{ t('landlord.bkNone') }}
+      </p>
+      <table
+        v-else
+        class="tbl tbl-cards tbl-cards-md"
+        role="table"
+        data-test="landlord-appendix-table"
+      >
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" class="th-wrap">
+              {{ t('landlord.bk.lease') }}
+            </th>
+            <th
+              v-for="c in FIG"
+              :key="c"
+              role="columnheader"
+              class="num th-wrap"
+              :data-code="c"
             >
-            <span class="block text-sm text-text-muted">{{
-              r['05'] ? `${r['05']} · ${r['06']}` : r['06']
-            }}</span>
-            <span
-              class="block text-sm text-text-muted"
-              data-test="landlord-appendix-term"
-              ><span class="whitespace-nowrap">{{ day(r['08'].from) }}</span>
-              –
-              <span class="whitespace-nowrap">{{ day(r['08'].to) }}</span> ·
-              {{
-                t('landlord.bk.contractValue', { amount: money(r['07']) })
-              }}</span
+              {{ head(c) }}
+            </th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          <tr
+            v-for="r in tax.appendix.rows"
+            :key="r.lease"
+            role="row"
+            data-test="landlord-appendix-row"
+            :data-lease="r.lease"
+          >
+            <td role="cell" class="ll-bk-lead">
+              <span
+                class="block font-medium"
+                data-test="landlord-appendix-address"
+                >[{{ String(r.no).padStart(2, '0') }}] {{ r['04'] }}</span
+              >
+              <span class="block text-sm text-text-muted">{{
+                r['05'] ? `${r['05']} · ${r['06']}` : r['06']
+              }}</span>
+              <span
+                class="block text-sm text-text-muted"
+                data-test="landlord-appendix-term"
+                ><span class="whitespace-nowrap">{{ day(r['08'].from) }}</span>
+                –
+                <span class="whitespace-nowrap">{{ day(r['08'].to) }}</span> ·
+                {{
+                  t('landlord.bk.contractValue', { amount: money(r['07']) })
+                }}</span
+              >
+            </td>
+            <td
+              v-for="c in FIG"
+              :key="c"
+              role="cell"
+              class="num ll-fig"
+              :data-label="head(c)"
+              :data-code="c"
             >
-          </td>
-          <td
-            v-for="c in FIG"
-            :key="c"
-            role="cell"
-            class="num ll-fig"
-            :data-label="head(c)"
-            :data-code="c"
+              {{ money(r[c]) }}
+            </td>
+          </tr>
+        </tbody>
+        <tfoot role="rowgroup">
+          <tr
+            role="row"
+            class="font-semibold"
+            data-test="landlord-appendix-total"
           >
-            {{ money(r[c]) }}
-          </td>
-        </tr>
-      </tbody>
-      <tfoot role="rowgroup">
-        <tr
-          role="row"
-          class="font-semibold"
-          data-test="landlord-appendix-total"
-        >
-          <td role="cell" class="ll-bk-lead">
-            <span class="block">{{ t('landlord.bk.total') }}</span>
-            <span class="block text-sm font-normal text-text-muted"
-              >[14]
-              {{
-                t('landlord.bk.contractValue', { amount: money(totals['14']) })
-              }}</span
+            <td role="cell" class="ll-bk-lead">
+              <span class="block">{{ t('landlord.bk.total') }}</span>
+              <span class="block text-sm font-normal text-text-muted"
+                >[14]
+                {{
+                  t('landlord.bk.contractValue', {
+                    amount: money(totals['14']),
+                  })
+                }}</span
+              >
+            </td>
+            <td
+              v-for="c in FIG"
+              :key="c"
+              role="cell"
+              class="num ll-fig"
+              :data-label="`[${TOTAL_UNDER[c]}] ${t(`landlord.bk.${c}`)}`"
             >
-          </td>
-          <td
-            v-for="c in FIG"
-            :key="c"
-            role="cell"
-            class="num ll-fig"
-            :data-label="`[${TOTAL_UNDER[c]}] ${t(`landlord.bk.${c}`)}`"
+              {{ money(totals[TOTAL_UNDER[c]]) }}
+            </td>
+          </tr>
+          <tr
+            v-for="x in TAIL"
+            :key="x.code"
+            role="row"
+            data-test="landlord-appendix-tail"
+            :data-code="x.code"
           >
-            {{ money(totals[TOTAL_UNDER[c]]) }}
-          </td>
-        </tr>
-        <tr
-          v-for="x in TAIL"
-          :key="x.code"
-          role="row"
-          data-test="landlord-appendix-tail"
-          :data-code="x.code"
-        >
-          <td role="cell" class="ll-bk-lead">
-            [{{ x.code }}] {{ t(`landlord.bk.${x.code}`) }}
-          </td>
-          <td
-            v-for="c in FIG"
-            :key="c"
-            role="cell"
-            :class="c === x.under ? 'num ll-fig' : 'cell-none'"
-          >
-            {{ c === x.under ? money(totals[x.code]) : '' }}
-          </td>
-        </tr>
-      </tfoot>
-    </table>
+            <td role="cell" class="ll-bk-lead">
+              [{{ x.code }}] {{ t(`landlord.bk.${x.code}`) }}
+            </td>
+            <td
+              v-for="c in FIG"
+              :key="c"
+              role="cell"
+              :class="c === x.under ? 'num ll-fig' : 'cell-none'"
+            >
+              {{ c === x.under ? money(totals[x.code]) : '' }}
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+    </template>
   </Card>
 </template>
 
