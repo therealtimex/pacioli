@@ -9325,6 +9325,9 @@ export default language({
     'settings.log.action.set_s_corp_opening_aaa': "Ustawiono AAA na początek roku",
     'settings.log.action.set_shareholder_payroll_code': "Ustawiono kod płacowy: {name}",
     'settings.log.action.add_equity_group': 'Dodano grupę Kapitał własny: {name}',
+    'settings.log.action.answer_control_finding': 'Odpowiedziano na ustalenie kontroli',
+    'settings.log.action.sign_off_control_findings': 'Zatwierdzono ustalenia kontroli',
+    'settings.log.action.set_tax_filing_frequency': 'Ustawiono częstotliwość składania deklaracji podatkowych',
     'settings.log.action.cashier_create': 'Dodano kasjera: {name}',
     'settings.log.action.cashier_revoke': 'Odwołano kasjera: {name}',
     'settings.log.action.agent_refusals_dismissed':

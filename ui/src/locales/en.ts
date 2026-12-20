@@ -8826,6 +8826,9 @@ export default language({
     'settings.log.action.set_s_corp_opening_aaa': "Opening AAA set",
     'settings.log.action.set_shareholder_payroll_code': "Payroll code set: {name}",
     'settings.log.action.add_equity_group': 'Equity group added: {name}',
+    'settings.log.action.answer_control_finding': 'Control finding answered',
+    'settings.log.action.sign_off_control_findings': 'Control findings signed off',
+    'settings.log.action.set_tax_filing_frequency': 'Tax filing frequency set',
     'settings.log.action.cashier_create': 'Cashier added: {name}',
     'settings.log.action.cashier_revoke': 'Cashier revoked: {name}',
     'settings.log.action.agent_refusals_dismissed':
