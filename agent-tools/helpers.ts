@@ -1,4 +1,5 @@
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { discountView } from './invoiceDiscount';
 import { journalLinksOf } from 'models/baseModels/JournalEntry/journalLinks';
 import { invoiceNowContent } from 'models/baseModels/Invoice/invoiceNow';
 import { returnReasonOf } from 'models/baseModels/Invoice/returnReason';
@@ -358,6 +359,8 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     // #16: the loyalty points this invoice redeems, their value and account.
     ...(await loyaltyRedemption(fyo, doc)),
     ...(await loyaltySpent(fyo, doc)),
+    // Issue 245: its discount off the whole invoice, only when it has one.
+    ...discountView(doc),
     items,
     netTotal: moneyToString(doc.netTotal),
     taxes,
