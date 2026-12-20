@@ -920,8 +920,8 @@ test('WP2.1 credit notes: full and by line, sales and purchase, through the gate
   t.ok(dnRows.every((r) => !fyo.pesa(r.debit).isNegative() && !fyo.pesa(r.credit).isNegative()), 'no negative amounts on the purchase side');
   t.equal(netByAccount(dnRows).Creditors, '472.00', 'the debit note debits the payable');
 
-  // Percentage discounts are repeated on the credit note (WP1.3 landed);
-  // amounts and discount after tax are refused.
+  // Percentage and fixed-amount discounts are repeated on the credit note;
+  // a discount after tax remains refused.
   const settings = await fyo.doc.getDoc('AccountingSettings');
   await settings.setAndSync('enableDiscounting', true);
   const disc = await run('create_draft_sales_invoice', draftInput(k('draft'), { date: '2026-10-23' }));
@@ -939,16 +939,21 @@ test('WP2.1 credit notes: full and by line, sales and purchase, through the gate
   t.ok(!discRows.some((r) => r.account === 'Round Off'), 'nothing to Round Off');
   t.ok(Object.values(netByAccount(discRows)).every((v) => v === '0.00'), 'discounted invoice + credit note net to zero');
 
-  for (const [label, values] of [
-    ['an invoice discount amount', { setDiscountAmount: true, discountAmount: fyo.pesa('10.00') }],
-    ['discount after tax', { discountAfterTax: true, discountPercent: 10 }],
-  ] as const) {
+  {
     const d = await run('create_draft_sales_invoice', draftInput(k('draft'), { date: '2026-10-23' }));
     const dd = await fyo.doc.getDoc('SalesInvoice', d.name, { skipDocumentCache: true });
-    await dd.setAndSync(values as never);
+    await dd.setAndSync({ setDiscountAmount: true, discountAmount: fyo.pesa('10.00') });
+    await post('SalesInvoice', d.name);
+    const note = await run('create_draft_credit_note', cn({ invoice: d.name }));
+    t.ok(note.name, 'an invoice discount amount can be returned');
+  }
+  {
+    const d = await run('create_draft_sales_invoice', draftInput(k('draft'), { date: '2026-10-23' }));
+    const dd = await fyo.doc.getDoc('SalesInvoice', d.name, { skipDocumentCache: true });
+    await dd.setAndSync({ discountAfterTax: true, discountPercent: 10 });
     await post('SalesInvoice', d.name);
     const refused = await fails('create_draft_credit_note', cn({ invoice: d.name }));
-    t.equal(refused.code, 'BUSINESS_RULE_VIOLATION', `${label} is refused`);
+    t.equal(refused.code, 'BUSINESS_RULE_VIOLATION', 'discount after tax is refused');
   }
   await settings.setAndSync('enableDiscounting', false);
 });
