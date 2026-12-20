@@ -101,6 +101,31 @@ async function save(fyo: Fyo, value: ReturnType<typeof choice>) {
   ) as Promise<{ status: number; payload: any }>;
 }
 
+test('cooperative-choice-only settings response reports the saved action and an unchanged repeat', async (t) => {
+  const fyo = await company();
+  const input = choice(2027, true, []);
+  const first = await save(fyo, input);
+  const firstId = first.payload.cooperativeRevenueChoiceRequest?.actionId;
+  t.equal(first.status, 200, 'first choice accepted');
+  t.equal(first.payload.changed, true, 'aggregate says the choice changed');
+  t.ok(firstId, 'choice records an action');
+  t.equal(first.payload.actionId, firstId, 'aggregate first action is the choice action');
+  t.deepEqual(first.payload.actionIds, [firstId], 'aggregate action list includes the choice action once');
+
+  const repeated = await save(fyo, input);
+  t.equal(repeated.status, 200, 'same choice accepted');
+  t.deepEqual(
+    [repeated.payload.cooperativeRevenueChoiceRequest?.changed, repeated.payload.changed, repeated.payload.actionId, repeated.payload.actionIds],
+    [false, false, null, []],
+    'unchanged choice reports no new action at both levels'
+  );
+  const rows = await fyo.db.getAllRaw('CooperativeRevenueChoice', {
+    fields: ['name'], filters: { year: '2027' },
+  });
+  t.equal(rows.length, 1, 'unchanged repeat appends no choice row');
+  t.end();
+});
+
 test('four cooperative rates, exemption, missing line and owner eligibility', async (t) => {
   const fyo = await company();
   await fyo.doc

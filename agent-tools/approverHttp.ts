@@ -3598,6 +3598,7 @@ async function handleDrafting(
           draftsFor?.changed ||
           orgType?.changed ||
           taxGroup?.changed ||
+          cooperativeRevenueChoice?.changed ||
           taxStatus?.changed ||
           taxSetup?.changed ||
           vatCut?.changed ||
@@ -3652,6 +3653,7 @@ async function handleDrafting(
         draftsFor?.actionId ??
         orgType?.actionId ??
         taxGroup?.actionId ??
+        cooperativeRevenueChoice?.actionId ??
         taxStatus?.actionId ??
         taxSetup?.actionId ??
         vatCut?.actionId ??
@@ -3703,6 +3705,7 @@ async function handleDrafting(
         draftsFor?.actionId,
         orgType?.actionId,
         taxGroup?.actionId,
+        cooperativeRevenueChoice?.actionId,
         taxStatus?.actionId,
         taxSetup?.actionId,
         vatCut?.actionId,
