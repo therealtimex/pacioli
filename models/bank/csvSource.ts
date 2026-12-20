@@ -19,24 +19,31 @@ export function csvLineIndex(cells: string[], recordIndex: number): number {
 export function csvWidthProblem(
   rows: string[][],
   originalLines?: readonly number[],
-  { countEmptyCells = false }: { countEmptyCells?: boolean } = {}
+  {
+    countEmptyCells = false,
+    countMissingCells = false,
+  }: { countEmptyCells?: boolean; countMissingCells?: boolean } = {}
 ): string | null {
   const width = rows[0]?.length ?? 0;
   const problems: string[] = [];
   for (let i = 1; i < rows.length; i++) {
     const row = rows[i];
     if (
-      row.length <= width ||
+      (countMissingCells ? row.length === width : row.length <= width) ||
       (!countEmptyCells && !row.slice(width).some((cell) => cell.trim()))
     )
       continue;
     const line = originalLines?.[i - 1] ?? csvLineIndex(row, i) + 1;
     problems.push(
-      `row ${line}: expected ${width} cells, found ${row.length} (dòng ${line}: cần ${width} ô, có ${row.length} ô)`
+      row.length < width
+        ? `row ${line}, column ${width} or earlier: expected ${width} cells, found ${row.length} (dòng ${line}, cột ${width} hoặc cột trước đó: cần ${width} ô, có ${row.length} ô)`
+        : `row ${line}: expected ${width} cells, found ${row.length} (dòng ${line}: cần ${width} ô, có ${row.length} ô)`
     );
   }
   if (!problems.length) return null;
-  return `CSV ${problems.join(
-    '; '
-  )}. Nothing was imported. If the header lacks columns, check the delimiter. Quote fields containing the delimiter with double quotes. Chưa nhập dữ liệu. Hãy kiểm tra dấu phân cách và đặt các ô chứa dấu này trong dấu ngoặc kép.`;
+  const wayOut =
+    countMissingCells && rows.some((row, i) => i > 0 && row.length < width)
+      ? 'Compare each cell with its header, check the delimiter, and quote fields containing it with double quotes. Chưa nhập dữ liệu. Hãy đối chiếu từng ô với tiêu đề cột, kiểm tra dấu phân cách và đặt các ô chứa dấu này trong dấu ngoặc kép.'
+      : 'If the header lacks columns, check the delimiter. Quote fields containing the delimiter with double quotes. Chưa nhập dữ liệu. Hãy kiểm tra dấu phân cách và đặt các ô chứa dấu này trong dấu ngoặc kép.';
+  return `CSV ${problems.join('; ')}. Nothing was imported. ${wayOut}`;
 }
