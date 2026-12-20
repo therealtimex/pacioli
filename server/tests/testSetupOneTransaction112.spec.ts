@@ -267,9 +267,12 @@ async function digest(
     // Project only those additions for the historical fingerprints below;
     // their actual presence/defaults are asserted separately for every case.
     const kept = all.filter((r) => {
+      // Sweep 12-19: a new company records its chosen chart in a SingleValue.
+      // Keep the historical gates over the rows they originally covered;
+      // testCompanySetup separately asserts the new chart value.
       if (
         table === 'SingleValue' &&
-        ['instanceId', 'deviceId'].includes(String(r.fieldname))
+        ['instanceId', 'deviceId', 'chartOfAccounts'].includes(String(r.fieldname))
       ) return false;
       // Issue 184 adds one patch record too, and nothing else.
       return !(

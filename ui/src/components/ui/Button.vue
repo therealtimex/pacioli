@@ -60,7 +60,7 @@ function onClick(event: MouseEvent) {
     :aria-disabled="loading || undefined"
     :aria-busy="loading || undefined"
     :data-loading="loading || undefined"
-    @click="onClick"
+    v-on="loading ? { click: onClick } : {}"
   >
     <Icon v-if="loading" name="spinner" />
     <slot />
