@@ -727,7 +727,11 @@ test('sweep 12-19 (Q439 FU 7, Q617 FU 2): a POST with no setting names every one
       named.includes('invoiceNowLegacyIdentity') &&
       named.includes('citReturnChoices') &&
       named.includes('covenants') &&
-      named.includes('requireSecondApprover'),
+      named.includes('requireSecondApprover') &&
+      named.includes('addEquityGroup') &&
+      named.includes('taxFilingFrequency') &&
+      named.includes('companyTaxCode') &&
+      named.includes('companyContact'),
     'every setting named'
   );
   t.notOk(
@@ -738,7 +742,7 @@ test('sweep 12-19 (Q439 FU 7, Q617 FU 2): a POST with no setting names every one
     ),
     'not who, why, or a type change’s day'
   );
-  t.equal(named.length, 49, 'the 49 settings');
+  t.equal(named.length, 51, 'the 51 settings');
 });
 
 closeTestFyo(fyo, __filename);
