@@ -344,6 +344,19 @@ const assetKeys = (o: Any) =>
   });
 }
 
+/** Agent-dev fa3 R1: what settles posted entries and a batch's own drafts. */
+const IN_BATCH_EN =
+  "have each draft of this batch that names no asset corrected to name the asset, or taken out of the batch (posted on its own, then matched on the Fixed asset register page), since a draft can't be matched";
+const IN_BATCH_VI =
+  'cho sửa từng bản nháp trong lô này không ghi tên tài sản để ghi tên tài sản, hoặc đưa bản nháp đó ra khỏi lô (ghi sổ riêng, rồi đối chiếu trên trang Sổ tài sản cố định), vì bản nháp không thể đối chiếu';
+const POSTED_EN =
+  'have the owner or a named approver match what is the asset’s on the Fixed asset register page, or an accountant cancel such an entry and book it again naming the asset if its period is still open and nothing filed relies on it';
+const POSTED_VI =
+  'chủ doanh nghiệp hoặc người duyệt được chỉ định đối chiếu phần thuộc tài sản trên trang Sổ tài sản cố định, hoặc kế toán hủy bút toán đó và ghi lại có tên tài sản nếu kỳ của nó chưa khóa và chưa có báo cáo đã nộp nào dựa trên nó';
+const tail = (words: string, from: string) =>
+  words.includes(from)
+    ? words.slice(words.indexOf(from))
+    : `(no "${from}") ${words}`;
 /* ================================================================== */
 /* B: a batch's own drafts naming no asset                             */
 /* ================================================================== */
@@ -416,6 +429,27 @@ const assetKeys = (o: Any) =>
       [basis?.drafted, basis?.bookedOrDrafted, basis?.due, un.secondTime],
       ['4000000.00', '300000.00', '3700000.00', false],
       'the manual draft naming TS-W counts as drafted: April’s basis changed'
+    );
+    t.deepEqual(
+      [tail(un.words.en, 'To settle it:'), tail(un.words.vi, 'Cách xử lý:')],
+      [
+        `To settle it: reject the request; have this draft discarded (while it is open, it blocks matching); then for the posted entries, ${POSTED_EN}; and ${IN_BATCH_EN}; then draft the month again, and request the batch again.`,
+        `Cách xử lý: từ chối yêu cầu; cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu); sau đó với các bút toán đã ghi sổ, ${POSTED_VI}; và ${IN_BATCH_VI}; rồi lập lại khấu hao tháng, và yêu cầu duyệt lại lô.`,
+      ],
+      'mixed: the posted entries matched or cancelled, the batch drafts corrected or taken out, each named (agent-dev fa3 R1), en and vi word for word'
+    );
+    t.deepEqual(
+      [
+        basis.unnamedAlso,
+        tail(basis.words.en, "Don't approve it as it is"),
+        tail(basis.words.vi, 'Đừng duyệt bản nháp như hiện tại'),
+      ],
+      [
+        true,
+        `Don't approve it as it is: reject the request, have this draft discarded, settle the entries naming no asset on ${basis.account} as the UNLINKED_DEPRECIATION warning says, then draft the month again; the new draft is checked again.`,
+        `Đừng duyệt bản nháp như hiện tại: hãy từ chối yêu cầu, cho hủy bản nháp này, xử lý các bút toán không ghi tên tài sản trên ${basis.account} như cảnh báo UNLINKED_DEPRECIATION hướng dẫn, rồi lập lại khấu hao tháng; bản nháp mới sẽ được kiểm tra lại.`,
+      ],
+      'the basis words settle the unnamed entries as that warning says (agent-dev fa3 S4-2), en and vi word for word'
     );
   });
 
@@ -798,21 +832,41 @@ const assetKeys = (o: Any) =>
 const fullDraftsWayOut = (t: Any, w: Any, what: string) => {
   const en = w.words.en as string;
   const vi = w.words.vi as string;
+  // A basis warning settles nothing itself: it points to its
+  // UNLINKED_DEPRECIATION companion when there is one (agent-dev fa3 S4-2).
+  const basis = w.code === 'DEPRECIATION_BASIS_CHANGED';
   const needEn = [
     "reject the request (rejecting doesn't discard the draft)",
     'have this draft discarded (while it is open, it blocks matching), and those later drafts too',
-    'match what is the asset’s on the Fixed asset register page',
-    'or an accountant cancel such an entry and book it again naming the asset',
+    ...(basis
+      ? w.unnamedAlso
+        ? [
+            `then settle the entries naming no asset on ${w.account} as the UNLINKED_DEPRECIATION warning says; then draft the months again`,
+          ]
+        : ['and those later drafts too; then draft the months again']
+      : [
+          'match what is the asset’s on the Fixed asset register page',
+          'or an accountant cancel such an entry and book it again naming the asset',
+        ]),
     'then draft the months again in date order, this one first',
     'Discarding only this draft is not enough',
   ];
   const needVi = [
     'từ chối yêu cầu (từ chối không hủy bản nháp)',
     'cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu) và cả các bản nháp ghi ngày sau đó',
-    'trên trang Sổ tài sản cố định',
+    basis
+      ? w.unnamedAlso
+        ? 'như cảnh báo UNLINKED_DEPRECIATION hướng dẫn'
+        : 'các bản nháp ghi ngày sau đó; rồi lập lại'
+      : 'trên trang Sổ tài sản cố định',
     'lập lại khấu hao từng tháng theo thứ tự ngày, bắt đầu từ tháng này',
     'Chỉ hủy bản nháp này là chưa đủ',
   ];
+  if (basis && !w.unnamedAlso)
+    t.notOk(
+      en.includes('such an entry') || vi.includes('bút toán đó'),
+      `${what}: no "such an entry" with nothing to refer to (en, vi)`
+    );
   t.deepEqual(
     [
       needEn.filter((x) => !en.includes(x)),
@@ -1508,6 +1562,164 @@ const laterWithMatch = (w: Any) =>
   });
 
   test('X3: close', async () => {
+    await fyo.close();
+  });
+}
+
+/* ================================================================== */
+/* W: a batch's own drafts are corrected or taken out, never matched    */
+/* (agent-dev fa3 reading v2, R1; lead LEAD-ANSWER-v3)                  */
+/* ================================================================== */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof fa3Company>>;
+  let april = '';
+  let x = '';
+  let may = '';
+  let batch: Any;
+  const unlinkedOfItem = async () => {
+    const b = await c.batchPage(batch.batch.id);
+    const item = b.items.find((i: Any) => i.name === april);
+    return {
+      codes: (item.fixedAssetWarnings ?? []).map((w: Any) => w.code),
+      un: (item.fixedAssetWarnings ?? []).find(
+        (w: Any) => w.code === 'UNLINKED_DEPRECIATION'
+      ),
+    };
+  };
+
+  test('W: setup; April drafted, and a draft naming no asset, requested together', async () => {
+    c = await fa3Company(fyo, 'fa3w');
+    april = (await c.depreciation('2026-04')).journalEntry.name;
+    x = await c.draft('2026-04-10', byHand('1000000'));
+    batch = await c.write('request_batch_approval', {
+      documents: [april, x].map((name) => ({
+        schemaName: 'JournalEntry',
+        name,
+      })),
+    });
+  });
+
+  test('W: in-batch only, nothing later: corrected or taken out, the batch requested again; no match step', async (t) => {
+    const { codes: cs, un } = await unlinkedOfItem();
+    t.deepEqual(cs, ['UNLINKED_DEPRECIATION'], 'only the unlinked warning');
+    t.deepEqual(
+      un.entries.map((e: Any) => [e.name, e.posted, e.inBatch]),
+      [[x, false, true]],
+      'one draft of the batch, nothing posted'
+    );
+    t.deepEqual(
+      [tail(un.words.en, 'To settle it:'), tail(un.words.vi, 'Cách xử lý:')],
+      [
+        `To settle it: reject the request; have this draft discarded (while it is open, it blocks matching); then ${IN_BATCH_EN}; then draft the month again, and request the batch again.`,
+        `Cách xử lý: từ chối yêu cầu; cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu); sau đó ${IN_BATCH_VI}; rồi lập lại khấu hao tháng, và yêu cầu duyệt lại lô.`,
+      ],
+      'en and vi, word for word'
+    );
+    t.notOk(
+      un.words.en.includes(POSTED_EN) || un.words.vi.includes(POSTED_VI),
+      'no match or accountant-cancel step for a draft'
+    );
+  });
+
+  test('W: in-batch with a later draft: the same, in date order', async (t) => {
+    may = (await c.depreciation('2026-05')).journalEntry.name;
+    const { un } = await unlinkedOfItem();
+    t.deepEqual(
+      laterOf(un)[0].map((e: Any) => e[1]),
+      [may],
+      'May is a later draft'
+    );
+    t.deepEqual(
+      [tail(un.words.en, 'To settle it:'), tail(un.words.vi, 'Cách xử lý:')],
+      [
+        `To settle it: reject the request (rejecting doesn't discard the draft); have this draft discarded (while it is open, it blocks matching), and those later drafts too; then ${IN_BATCH_EN}; then draft the months again in date order, this one first, and request the batch again. Discarding only this draft is not enough.`,
+        `Cách xử lý: từ chối yêu cầu (từ chối không hủy bản nháp); cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu) và cả các bản nháp ghi ngày sau đó; sau đó ${IN_BATCH_VI}; rồi lập lại khấu hao từng tháng theo thứ tự ngày, bắt đầu từ tháng này, và yêu cầu duyệt lại lô. Chỉ hủy bản nháp này là chưa đủ.`,
+      ],
+      'en and vi, word for word'
+    );
+  });
+
+  test('W: in-batch with later posted: the accountant first, and the batch drafts corrected or taken out', async (t) => {
+    await c.post(may);
+    const { un } = await unlinkedOfItem();
+    t.deepEqual(
+      laterOf(un)[1].map((e: Any) => e[1]),
+      [may],
+      'May is later posted'
+    );
+    t.deepEqual(
+      [
+        tail(un.words.en, 'before this draft is dealt with'),
+        tail(un.words.vi, 'trước khi xử lý bản nháp này'),
+      ],
+      [
+        "before this draft is dealt with and any month is drafted again. The drafts of this batch that name no asset can't be matched while they are drafts: have each corrected to name the asset, or taken out of the batch (posted on its own, then matched), before the batch is requested again.",
+        'trước khi xử lý bản nháp này và lập lại bất kỳ tháng nào. Các bản nháp trong lô này không ghi tên tài sản thì không đối chiếu được khi còn là bản nháp: cho sửa từng bản nháp để ghi tên tài sản, hoặc đưa bản nháp ra khỏi lô (ghi sổ riêng, rồi đối chiếu), trước khi yêu cầu duyệt lại lô.',
+      ],
+      'en and vi, word for word'
+    );
+    postedWayOut(t, un, 'W in-batch, May posted');
+    t.notOk(un.words.en.includes(POSTED_EN), 'no match step for a draft');
+  });
+
+  test('W: close', async () => {
+    await fyo.close();
+  });
+}
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof fa3Company>>;
+  let april = '';
+  let may = '';
+
+  test('W2: setup; April drafted, then a draft naming TS-W on 15 April', async () => {
+    c = await fa3Company(fyo, 'fa3w2');
+    april = (await c.depreciation('2026-04')).journalEntry.name;
+    await c.draft('2026-04-15', byHand('300000', 'TS-W'));
+  });
+
+  test('W2: basis only, nothing later: reject, discard, draft again; nothing to settle', async (t) => {
+    const ws = await warningsOf(fyo, april);
+    t.deepEqual(
+      ws.map((w) => [w.code, w.unnamedAlso]),
+      [['DEPRECIATION_BASIS_CHANGED', false]],
+      'the basis warning alone'
+    );
+    t.deepEqual(
+      [
+        tail(ws[0].words.en, "Don't approve it as it is"),
+        tail(ws[0].words.vi, 'Đừng duyệt bản nháp như hiện tại'),
+      ],
+      [
+        "Don't approve it as it is: reject the request, have this draft discarded, then draft the month again; the new draft is checked again.",
+        'Đừng duyệt bản nháp như hiện tại: hãy từ chối yêu cầu, cho hủy bản nháp này, rồi lập lại khấu hao tháng; bản nháp mới sẽ được kiểm tra lại.',
+      ],
+      'en and vi, word for word'
+    );
+  });
+
+  test('W2: basis only with a later draft: no "such an entry" to refer to (agent-dev fa3 S4-2)', async (t) => {
+    may = (await c.depreciation('2026-05')).journalEntry.name;
+    const ws = await warningsOf(fyo, april);
+    const b = ws.find((w) => w.code === 'DEPRECIATION_BASIS_CHANGED');
+    t.deepEqual(
+      [b?.unnamedAlso, laterOf(b)[0].map((e: Any) => e[1])],
+      [false, [may]],
+      'no entries naming no asset; May later'
+    );
+    t.deepEqual(
+      [tail(b.words.en, 'To settle it:'), tail(b.words.vi, 'Cách xử lý:')],
+      [
+        "To settle it: reject the request (rejecting doesn't discard the draft); have this draft discarded (while it is open, it blocks matching), and those later drafts too; then draft the months again in date order, this one first. Discarding only this draft is not enough.",
+        'Cách xử lý: từ chối yêu cầu (từ chối không hủy bản nháp); cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu) và cả các bản nháp ghi ngày sau đó; rồi lập lại khấu hao từng tháng theo thứ tự ngày, bắt đầu từ tháng này. Chỉ hủy bản nháp này là chưa đủ.',
+      ],
+      'en and vi, word for word'
+    );
+    fullDraftsWayOut(t, b, 'W2 basis only, later draft');
+  });
+
+  test('W2: close', async () => {
     await fyo.close();
   });
 }

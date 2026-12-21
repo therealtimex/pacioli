@@ -372,40 +372,58 @@ async function renderNote(props: Record<string, unknown>, lang: Lang = 'en') {
  * The way out's steps (Product/UX fa3 answer 2): one sentence per step,
  * in the case's order, as the locale says them.
  */
+/**
+ * Which entries naming no asset the note lists (agent-dev fa3 R1; verifier
+ * fa3 interim 3, I1): only posted ones are matched, this batch's drafts are
+ * corrected or taken out of the batch, a basis-only note lists neither.
+ */
+type Listed = { posted: boolean; inBatch: boolean };
+const POSTED: Listed = { posted: true, inBatch: false };
+const IN_BATCH: Listed = { posted: false, inBatch: true };
+const MIXED: Listed = { posted: true, inBatch: true };
+const NEITHER: Listed = { posted: false, inBatch: false };
+const settleSteps = (l: Listed) => [
+  ...(l.posted ? [l.inBatch ? 'matchPosted' : 'match'] : []),
+  ...(l.inBatch ? ['batchDrafts'] : []),
+];
 const STEPS = {
-  none: (c: string) => [
+  none: (c: string, _also: boolean, l: Listed) => [
     `reject.${c}`,
     c === 'draft' ? 'discardSelf' : 'discardAsk',
-    'match',
+    ...settleSteps(l),
     'again',
   ],
-  drafts: (c: string) => [
+  drafts: (c: string, _also: boolean, l: Listed) => [
     c === 'draft' ? 'rejectLater.draft' : `reject.${c}`,
     c === 'draft' ? 'discardLaterSelf' : 'discardLaterAsk',
-    'match',
+    ...settleSteps(l),
     'againInOrder',
   ],
-  posted: (c: string, alsoDrafts = false) => [
+  posted: (c: string, alsoDrafts: boolean, l: Listed) => [
     `notAsIs.${c}`,
     'accountant',
     ...(alsoDrafts ? ['alsoDrafts'] : []),
+    ...(l.inBatch ? ['batchDrafts'] : []),
   ],
 };
 const stepWords = (
   lang: Lang,
   kase: 'none' | 'drafts' | 'posted',
   c: string,
-  alsoDrafts = false
+  alsoDrafts = false,
+  listed: Listed = POSTED
 ) =>
-  STEPS[kase](c, alsoDrafts).map((k) =>
+  STEPS[kase](c, alsoDrafts, listed).map((k) =>
     plain(words(lang)[`fixedAssetWarning.wayOut.${k}`])
   );
 const hasSteps = (
   text: string,
   lang: Lang,
   kase: 'none' | 'drafts' | 'posted',
-  c: string
-) => stepWords(lang, kase, c).every((x) => plain(text).includes(x));
+  c: string,
+  listed: Listed = POSTED
+) =>
+  stepWords(lang, kase, c, false, listed).every((x) => plain(text).includes(x));
 const textOfHtml = (html: string) =>
   plain(
     html
@@ -470,7 +488,7 @@ test('fa3 note: the words, the entries, the disclosure, the way out', async (t) 
     ),
     'said not posted yet'
   );
-  t.ok(hasSteps(text, 'en', 'none', 'approval'), 'the way out');
+  t.ok(hasSteps(text, 'en', 'none', 'approval', MIXED), 'the way out');
   t.ok(
     text.includes(w['fixedAssetWarning.checked'].split('{time}')[0].trim()),
     'when it was last checked'
@@ -782,6 +800,74 @@ test('fa3 note: the way out is a label and one step per line, in each case, cont
       }
     }
   }
+  t.end();
+});
+
+test("fa3 note: only listed posted entries are matched; this batch's drafts are corrected or taken out (agent-dev fa3 R1, verifier fa3 interim 3 I1)", async (t) => {
+  const w = words('en');
+  t.deepEqual(
+    [
+      w['fixedAssetWarning.wayOut.match'],
+      w['fixedAssetWarning.wayOut.matchPosted'],
+      w['fixedAssetWarning.wayOut.batchDrafts'],
+    ],
+    [
+      'Match the entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset.',
+      'Match the posted entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset.',
+      "The drafts of this batch that name no asset can't be matched while they are drafts: have each corrected to name the asset, or taken out of the batch (posted on its own, then matched), before the batch is requested again.",
+    ],
+    'en, word for word'
+  );
+  const posted = entry('JV-1001', '2000000.00');
+  const mine = entry('JV-4601', '500000.00', { posted: false, inBatch: true });
+  const listedAs: [
+    string,
+    Listed,
+    (o?: Record<string, unknown>) => FixedAssetWarning[]
+  ][] = [
+    ['posted only', POSTED, (o = {}) => [unlinked([posted], o)]],
+    ['in batch only', IN_BATCH, (o = {}) => [unlinked([mine], o)]],
+    ['mixed', MIXED, (o = {}) => [unlinked([posted, mine], o)]],
+    ['basis only', NEITHER, (o = {}) => [basis(o as Partial<BasisWarning>)]],
+  ];
+  const laters: ['none' | 'drafts' | 'posted', Record<string, unknown>][] = [
+    ['none', {}],
+    ['drafts', { laterDrafts: [MAY] }],
+    ['posted', { laterPosted: [APRIL] }],
+  ];
+  for (const lang of LANGS)
+    for (const context of ['approval', 'batch', 'draft'])
+      for (const [what, listed, make] of listedAs)
+        for (const [c, o] of laters) {
+          const html = await renderNote(
+            { warnings: make(o), currency: 'VND', context, idBase: 'fa-8' },
+            lang
+          );
+          const steps = textsByTest(html, 'fa-way-out-step');
+          const want = stepWords(lang, c, context, false, listed);
+          t.deepEqual(
+            steps,
+            want,
+            `${lang} ${context} ${what}, later ${c}: ${want.length} steps, in order`
+          );
+        }
+  const count = (l: Listed, c: 'none' | 'drafts' | 'posted') =>
+    STEPS[c]('batch', false, l).join(' ');
+  t.deepEqual(
+    [
+      count(NEITHER, 'none'),
+      count(IN_BATCH, 'none'),
+      count(MIXED, 'drafts'),
+      count(IN_BATCH, 'posted'),
+    ],
+    [
+      'reject.batch discardAsk again',
+      'reject.batch discardAsk batchDrafts again',
+      'reject.batch discardLaterAsk matchPosted batchDrafts againInOrder',
+      'notAsIs.batch accountant batchDrafts',
+    ],
+    'no match step without a listed posted entry; one more step for the batch drafts'
+  );
   t.end();
 });
 
@@ -1635,7 +1721,8 @@ test('fa3 batch page: the summary apart, each item’s note, and Approve’s re-
           flat(m.where('data-state', 'warned')[0]),
           lang,
           'none',
-          'batch'
+          'batch',
+          IN_BATCH
         ),
         `${lang}: the batch way out`
       );
