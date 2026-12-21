@@ -72,6 +72,11 @@ const READS: Record<string, [number, string]> = {
     2,
     `${DATE_FIELD} (inServiceDate, openingDate)`,
   ],
+  // #246 round 2 (task fa2).
+  'models/fixedAssets/matches.ts': [
+    4,
+    `${DATE_FIELD} (a journal entry's date and referenceDate, a disposal entry's date, a match's entryDate)`,
+  ],
   'models/helpers.ts': [
     3,
     `${DATE_FIELD} (a loyalty program's fromDate); ${IN_MEMORY}; the last day of a return's points, worked out from parseCalendarDate`,
