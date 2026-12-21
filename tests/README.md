@@ -65,3 +65,13 @@ tf run --team pacioli --role <role> --rev $SHA --wait 240 --node 24.22.2 -- 'TZ=
 At 23:30 Los Angeles, local midnight comes 30 minutes after the test process starts. On the farm the suite takes 7 to 15 minutes, so it finishes on 31 Dec. A longer run would see the day turn, as a real one would.
 
 Quote the run id, host and counts, as for the matrix (rule 10).
+
+## Time budgets: opt-in only (#248)
+
+The shared suite runs in parallel shards on loaded CI machines, so a spec asserts what it reads or computes, never how many milliseconds it took: a clock there fails on load, not on the code. A spec may print its time and check a budget only when `PACIOLI_PERF=1` is set (today: the 300-credit-note batch in `agent-tools/tests/testPointsSpent197.spec.ts`; its gate is a read count). Run it alone, on an idle machine:
+
+```
+PACIOLI_PERF=1 ./scripts/test.sh agent-tools/tests/testPointsSpent197.spec.ts
+```
+
+It's a diagnostic, not part of CI or the release checks. A performance lane, if one is wanted, gets its own dedicated machine.
