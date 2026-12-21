@@ -7162,6 +7162,10 @@ export default language({
       'Usuń ten szkic i te późniejsze szkice: póki ten jest otwarty, nie da się zapisać dopasowania. Usunięcie tylko tego szkicu nie wystarczy.',
     'fixedAssetWarning.wayOut.match':
       'Dopasuj zapisy do środków w Ewidencji środków trwałych albo poproś księgowego o ich anulowanie i ponowne zaksięgowanie ze wskazaniem środka.',
+    'fixedAssetWarning.wayOut.matchPosted':
+      'Dopasuj zaksięgowane zapisy do środków w Ewidencji środków trwałych albo poproś księgowego o ich anulowanie i ponowne zaksięgowanie ze wskazaniem środka.',
+    'fixedAssetWarning.wayOut.batchDrafts':
+      'Szkiców z tego pakietu, które nie wskazują środka, nie da się dopasować, dopóki są szkicami: poproś o poprawienie każdego z nich tak, by wskazywał środek, albo o wyjęcie go z pakietu (osobne zaksięgowanie, a potem dopasowanie), zanim pakiet zostanie ponownie przesłany do zatwierdzenia.',
     'fixedAssetWarning.wayOut.again':
       'Potem sporządź amortyzację za miesiąc ponownie.',
     'fixedAssetWarning.wayOut.againInOrder':

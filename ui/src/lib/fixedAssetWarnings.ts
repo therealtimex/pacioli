@@ -266,6 +266,25 @@ export function laterCase(
   return 'none';
 }
 
+/**
+ * Which kinds of entries naming no asset the warnings list (agent-dev fa3
+ * reading v2, R1; verifier fa3 interim 3, I1). Only a posted entry can be
+ * matched or cancelled; a draft of the same batch is corrected or taken out
+ * of the batch. A basis-only note lists neither.
+ */
+export function listedKinds(warnings: FixedAssetWarning[]): {
+  posted: boolean;
+  inBatch: boolean;
+} {
+  const es = warnings.flatMap((w) =>
+    w.code === 'UNLINKED_DEPRECIATION' ? w.entries : []
+  );
+  return {
+    posted: es.some((e) => !e.inBatch),
+    inBatch: es.some((e) => e.inBatch),
+  };
+}
+
 /** Whether a warning carries later-dated depreciation (lead addendum 1). */
 export function hasLater(w: FixedAssetWarning): boolean {
   return Boolean((w.laterDrafts ?? []).length || (w.laterPosted ?? []).length);

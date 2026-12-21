@@ -6609,6 +6609,10 @@ export default language({
       'Hủy bản nháp này và cả các bản nháp ghi ngày sau đó: khi bản nháp này còn mở thì không ghi được đối chiếu. Chỉ hủy bản nháp này là chưa đủ.',
     'fixedAssetWarning.wayOut.match':
       'Đối chiếu các bút toán với tài sản trong Sổ tài sản cố định, hoặc nhờ kế toán hủy và ghi lại có gắn tài sản.',
+    'fixedAssetWarning.wayOut.matchPosted':
+      'Đối chiếu các bút toán đã ghi sổ với tài sản trong Sổ tài sản cố định, hoặc nhờ kế toán hủy và ghi lại có gắn tài sản.',
+    'fixedAssetWarning.wayOut.batchDrafts':
+      'Các bản nháp trong lô này không ghi tên tài sản thì không đối chiếu được khi còn là bản nháp: nhờ sửa từng bản nháp để ghi tên tài sản, hoặc đưa bản nháp ra khỏi lô (ghi sổ riêng, rồi đối chiếu), trước khi yêu cầu duyệt lại lô.',
     'fixedAssetWarning.wayOut.again': 'Rồi lập lại khấu hao của tháng.',
     'fixedAssetWarning.wayOut.againInOrder':
       'Rồi lập lại khấu hao từng tháng theo thứ tự ngày, bắt đầu từ tháng này.',

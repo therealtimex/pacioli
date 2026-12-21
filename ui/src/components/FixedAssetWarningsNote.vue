@@ -33,6 +33,7 @@ import {
   hasLater,
   laterAssets,
   laterCase,
+  listedKinds,
   laterEntries,
   type BasisWarning,
 } from '../lib/fixedAssetWarnings';
@@ -140,6 +141,13 @@ const wayOut = computed((): { facts: string[]; steps: string[] } => {
       entries: laterList(laterEntries(props.warnings, kind)),
     });
   const hasDrafts = laterEntries(props.warnings, 'laterDrafts').length > 0;
+  // Only listed posted entries are matched; this batch's own drafts are
+  // corrected or taken out of the batch (agent-dev fa3 R1; verifier I1).
+  const listed = listedKinds(props.warnings);
+  const settle = [
+    ...(listed.posted ? [k(listed.inBatch ? 'matchPosted' : 'match')] : []),
+    ...(listed.inBatch ? [k('batchDrafts')] : []),
+  ];
   if (later.value === 'posted')
     return {
       facts: [
@@ -150,6 +158,7 @@ const wayOut = computed((): { facts: string[]; steps: string[] } => {
         k(`notAsIs.${c}`),
         k('accountant'),
         ...(hasDrafts ? [k('alsoDrafts')] : []),
+        ...(listed.inBatch ? [k('batchDrafts')] : []),
       ],
     };
   const self = c === 'draft';
@@ -159,7 +168,7 @@ const wayOut = computed((): { facts: string[]; steps: string[] } => {
       steps: [
         k(self ? 'rejectLater.draft' : `reject.${c}`),
         k(self ? 'discardLaterSelf' : 'discardLaterAsk'),
-        k('match'),
+        ...settle,
         k('againInOrder'),
       ],
     };
@@ -168,7 +177,7 @@ const wayOut = computed((): { facts: string[]; steps: string[] } => {
     steps: [
       k(`reject.${c}`),
       k(self ? 'discardSelf' : 'discardAsk'),
-      k('match'),
+      ...settle,
       k('again'),
     ],
   };

@@ -757,10 +757,71 @@ const list = (fyo: Fyo, es: UnnamedEntryOut[], l: 'en' | 'vi') =>
     })
     .join('; ');
 
-const WAY_OUT: Words = {
-  en: 'To settle it: reject the request; have this draft discarded (while it is open, it blocks matching); then have the owner or a named approver match what is the asset’s on the Fixed asset register page, or an accountant cancel such an entry and book it again naming the asset if its period is still open and nothing filed relies on it; then draft the month again.',
-  vi: 'Cách xử lý: từ chối yêu cầu; cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu); sau đó chủ doanh nghiệp hoặc người duyệt được chỉ định đối chiếu phần thuộc tài sản trên trang Sổ tài sản cố định, hoặc kế toán hủy bút toán đó và ghi lại có tên tài sản nếu kỳ của nó chưa khóa và chưa có báo cáo đã nộp nào dựa trên nó; rồi lập lại khấu hao tháng.',
+/**
+ * What settles the listed entries naming no asset (agent-dev fa3 reading
+ * v2, R1): only a posted entry can be matched or cancelled; a draft of this
+ * batch is corrected to name the asset, or taken out of the batch. A basis
+ * warning points to its UNLINKED_DEPRECIATION companion, or has nothing to
+ * settle.
+ */
+type Settle = { settle: Words | null; inBatch: boolean };
+
+const SETTLE_POSTED: Words = {
+  en: 'have the owner or a named approver match what is the asset’s on the Fixed asset register page, or an accountant cancel such an entry and book it again naming the asset if its period is still open and nothing filed relies on it',
+  vi: 'chủ doanh nghiệp hoặc người duyệt được chỉ định đối chiếu phần thuộc tài sản trên trang Sổ tài sản cố định, hoặc kế toán hủy bút toán đó và ghi lại có tên tài sản nếu kỳ của nó chưa khóa và chưa có báo cáo đã nộp nào dựa trên nó',
 };
+
+const SETTLE_IN_BATCH: Words = {
+  en: "have each draft of this batch that names no asset corrected to name the asset, or taken out of the batch (posted on its own, then matched on the Fixed asset register page), since a draft can't be matched",
+  vi: 'cho sửa từng bản nháp trong lô này không ghi tên tài sản để ghi tên tài sản, hoặc đưa bản nháp đó ra khỏi lô (ghi sổ riêng, rồi đối chiếu trên trang Sổ tài sản cố định), vì bản nháp không thể đối chiếu',
+};
+
+function settleListed(posted: boolean, inBatch: boolean): Settle {
+  if (posted && inBatch)
+    return {
+      settle: {
+        en: `for the posted entries, ${SETTLE_POSTED.en}; and ${SETTLE_IN_BATCH.en}`,
+        vi: `với các bút toán đã ghi sổ, ${SETTLE_POSTED.vi}; và ${SETTLE_IN_BATCH.vi}`,
+      },
+      inBatch,
+    };
+  return {
+    settle: posted ? SETTLE_POSTED : inBatch ? SETTLE_IN_BATCH : null,
+    inBatch,
+  };
+}
+
+function settleElsewhere(account: string, unnamedAlso: boolean): Settle {
+  return {
+    settle: unnamedAlso
+      ? {
+          en: `settle the entries naming no asset on ${account} as the UNLINKED_DEPRECIATION warning says`,
+          vi: `xử lý các bút toán không ghi tên tài sản trên ${account} như cảnh báo UNLINKED_DEPRECIATION hướng dẫn`,
+        }
+      : null,
+    inBatch: false,
+  };
+}
+
+const settleThen = (s: Settle) =>
+  s.settle
+    ? { en: `; then ${s.settle.en}`, vi: `; sau đó ${s.settle.vi}` }
+    : { en: '', vi: '' };
+
+const batchAgain = (s: Settle) =>
+  s.inBatch
+    ? { en: ', and request the batch again', vi: ', và yêu cầu duyệt lại lô' }
+    : { en: '', vi: '' };
+
+/** Neither later drafts nor later posted depreciation. */
+function wayOutWords(s: Settle): Words {
+  const then = settleThen(s);
+  const again = batchAgain(s);
+  return {
+    en: `To settle it: reject the request; have this draft discarded (while it is open, it blocks matching)${then.en}; then draft the month again${again.en}.`,
+    vi: `Cách xử lý: từ chối yêu cầu; cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu)${then.vi}; rồi lập lại khấu hao tháng${again.vi}.`,
+  };
+}
 
 const hasLater = (l: LaterFacts) =>
   l.laterDrafts.length > 0 || l.laterPosted.length > 0;
@@ -788,9 +849,16 @@ function laterList(fyo: Fyo, es: LaterEntry[], l: 'en' | 'vi'): string {
 function laterWords(
   fyo: Fyo,
   asset: FixedAssetRow,
-  later: LaterFacts
+  later: LaterFacts,
+  s: Settle
 ): Words | null {
   const { laterDrafts: drafts, laterPosted: posted } = later;
+  const batchDrafts = s.inBatch
+    ? {
+        en: " The drafts of this batch that name no asset can't be matched while they are drafts: have each corrected to name the asset, or taken out of the batch (posted on its own, then matched), before the batch is requested again.",
+        vi: ' Các bản nháp trong lô này không ghi tên tài sản thì không đối chiếu được khi còn là bản nháp: cho sửa từng bản nháp để ghi tên tài sản, hoặc đưa bản nháp ra khỏi lô (ghi sổ riêng, rồi đối chiếu), trước khi yêu cầu duyệt lại lô.',
+      }
+    : { en: '', vi: '' };
   if (posted.length) {
     const also = drafts.length
       ? {
@@ -815,7 +883,9 @@ function laterWords(
         'en'
       )}).${
         also.en
-      } It may already include a catch-up or limit what can be drafted again, so drafting this month again may not be enough. Don't approve this draft as it is: reject the request (rejecting doesn't discard the draft; it stays open, and blocks matching, until it is discarded), and have the owner or a named approver get an accountant to decide whether those later entries must first be corrected or cancelled, before this draft is dealt with and any month is drafted again.`,
+      } It may already include a catch-up or limit what can be drafted again, so drafting this month again may not be enough. Don't approve this draft as it is: reject the request (rejecting doesn't discard the draft; it stays open, and blocks matching, until it is discarded), and have the owner or a named approver get an accountant to decide whether those later entries must first be corrected or cancelled, before this draft is dealt with and any month is drafted again.${
+        batchDrafts.en
+      }`,
       vi: `Khấu hao của ${
         asset.name
       } ghi ngày sau bản nháp này đã được ghi sổ (${laterList(
@@ -824,9 +894,13 @@ function laterWords(
         'vi'
       )}).${
         also.vi
-      } Các bút toán đó có thể đã gồm phần khấu hao bù hoặc giới hạn số có thể lập lại, nên chỉ lập lại khấu hao tháng này có thể không đủ. Đừng duyệt bản nháp như hiện tại: hãy từ chối yêu cầu (từ chối không hủy bản nháp; bản nháp vẫn mở, và chặn việc đối chiếu, cho đến khi bị hủy), và chủ doanh nghiệp hoặc người duyệt được chỉ định nhờ kế toán quyết định các bút toán ghi ngày sau đó có cần sửa hoặc hủy trước hay không, trước khi xử lý bản nháp này và lập lại bất kỳ tháng nào.`,
+      } Các bút toán đó có thể đã gồm phần khấu hao bù hoặc giới hạn số có thể lập lại, nên chỉ lập lại khấu hao tháng này có thể không đủ. Đừng duyệt bản nháp như hiện tại: hãy từ chối yêu cầu (từ chối không hủy bản nháp; bản nháp vẫn mở, và chặn việc đối chiếu, cho đến khi bị hủy), và chủ doanh nghiệp hoặc người duyệt được chỉ định nhờ kế toán quyết định các bút toán ghi ngày sau đó có cần sửa hoặc hủy trước hay không, trước khi xử lý bản nháp này và lập lại bất kỳ tháng nào.${
+        batchDrafts.vi
+      }`,
     };
   }
+  const then = settleThen(s);
+  const again = batchAgain(s);
   if (drafts.length)
     return {
       en: `Depreciation drafts dated after this one name ${
@@ -835,14 +909,22 @@ function laterWords(
         fyo,
         drafts,
         'en'
-      )}), and drafting counts them for this month too. To settle it: reject the request (rejecting doesn't discard the draft); have this draft discarded (while it is open, it blocks matching), and those later drafts too; then have the owner or a named approver match what is the asset’s on the Fixed asset register page, or an accountant cancel such an entry and book it again naming the asset if its period is still open and nothing filed relies on it; then draft the months again in date order, this one first. Discarding only this draft is not enough.`,
+      )}), and drafting counts them for this month too. To settle it: reject the request (rejecting doesn't discard the draft); have this draft discarded (while it is open, it blocks matching), and those later drafts too${
+        then.en
+      }; then draft the months again in date order, this one first${
+        again.en
+      }. Discarding only this draft is not enough.`,
       vi: `Các bản nháp khấu hao ghi ngày sau bản nháp này có gắn ${
         asset.name
       } (${laterList(
         fyo,
         drafts,
         'vi'
-      )}), và khi lập khấu hao chúng cũng được tính cho tháng này. Cách xử lý: từ chối yêu cầu (từ chối không hủy bản nháp); cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu) và cả các bản nháp ghi ngày sau đó; sau đó chủ doanh nghiệp hoặc người duyệt được chỉ định đối chiếu phần thuộc tài sản trên trang Sổ tài sản cố định, hoặc kế toán hủy bút toán đó và ghi lại có tên tài sản nếu kỳ của nó chưa khóa và chưa có báo cáo đã nộp nào dựa trên nó; rồi lập lại khấu hao từng tháng theo thứ tự ngày, bắt đầu từ tháng này. Chỉ hủy bản nháp này là chưa đủ.`,
+      )}), và khi lập khấu hao chúng cũng được tính cho tháng này. Cách xử lý: từ chối yêu cầu (từ chối không hủy bản nháp); cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu) và cả các bản nháp ghi ngày sau đó${
+        then.vi
+      }; rồi lập lại khấu hao từng tháng theo thứ tự ngày, bắt đầu từ tháng này${
+        again.vi
+      }. Chỉ hủy bản nháp này là chưa đủ.`,
     };
   return null;
 }
@@ -920,7 +1002,9 @@ function unlinkedWords(
           en: `What is booked or drafted for ${asset.name} to the draft's date changed since this draft was worked out (DEPRECIATION_BASIS_CHANGED), so whether this draft already counts any of these entries, Pacioli can't tell; the month drafted again is checked against them.`,
           vi: `Số đã ghi sổ hoặc lập nháp cho ${asset.name} đến ngày của bản nháp đã thay đổi từ lúc lập bản nháp này (DEPRECIATION_BASIS_CHANGED), nên Pacioli không biết bản nháp này đã tính các bút toán trên hay chưa; khi lập lại khấu hao tháng, bản nháp mới sẽ được kiểm tra với chúng.`,
         },
-    laterWords(fyo, asset, later) ?? WAY_OUT
+    ((s) => laterWords(fyo, asset, later, s) ?? wayOutWords(s))(
+      settleListed(posted.length > 0, drafts.length > 0)
+    )
   );
   return {
     en: parts.map((p) => p.en).join(' '),
@@ -1064,9 +1148,13 @@ function basisWords(
         vi: ` ${b.account} cũng có các bút toán không ghi tên tài sản (UNLINKED_DEPRECIATION, liệt kê cùng bản nháp này); khi lập lại khấu hao tháng, bản nháp mới sẽ được kiểm tra với chúng.`,
       }
     : { en: '', vi: '' };
-  const out = laterWords(fyo, asset, later) ?? {
-    en: "Don't approve it as it is: reject the request, have this draft discarded, then draft the month again; the new draft is checked again.",
-    vi: 'Đừng duyệt bản nháp như hiện tại: hãy từ chối yêu cầu, cho hủy bản nháp này, rồi lập lại khấu hao tháng; bản nháp mới sẽ được kiểm tra lại.',
+  const settle = settleElsewhere(b.account, unnamedAlso);
+  const first = settle.settle
+    ? { en: ` ${settle.settle.en},`, vi: ` ${settle.settle.vi},` }
+    : { en: '', vi: '' };
+  const out = laterWords(fyo, asset, later, settle) ?? {
+    en: `Don't approve it as it is: reject the request, have this draft discarded,${first.en} then draft the month again; the new draft is checked again.`,
+    vi: `Đừng duyệt bản nháp như hiện tại: hãy từ chối yêu cầu, cho hủy bản nháp này,${first.vi} rồi lập lại khấu hao tháng; bản nháp mới sẽ được kiểm tra lại.`,
   };
   return {
     en: `${head.en} ${why.en} ${changed.en}${also.en} ${out.en}`,

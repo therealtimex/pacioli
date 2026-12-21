@@ -125,6 +125,31 @@ export default defineEntry({
         ),
     },
     {
+      id: 'batch-drafts-only',
+      kind: 'other',
+      label:
+        'In a batch: only drafts of the same batch, corrected or taken out, never matched',
+      render: () =>
+        note(
+          [
+            unlinked(
+              [
+                entry('JV-4601', '1000000.00', {
+                  posted: false,
+                  inBatch: true,
+                }),
+              ],
+              {
+                amount: '1000000.00',
+                postedAmount: '0.00',
+                inBatchAmount: '1000000.00',
+              }
+            ),
+          ],
+          'batch'
+        ),
+    },
+    {
       id: 'partial',
       kind: 'other',
       label: 'Partly matched',
