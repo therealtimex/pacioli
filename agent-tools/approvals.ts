@@ -87,6 +87,10 @@ import {
   openCompanyCount,
   otherCompaniesApproverTokens,
 } from './companyContext';
+import {
+  assertPaymentExactApprovable,
+  assertPaymentExactRequestable,
+} from './paymentPrecision';
 import { AgentToolError, EXPORT_FIELDS } from './errors';
 import { companyTimeZone, wallClockIn } from 'models/companyTimeZone';
 import {
@@ -2229,6 +2233,10 @@ export async function requestApproval(
   // core2 r183 (r179's follow-up): an older Vietnamese draft on the other
   // side's VAT template; the core refuses it at submit.
   if (action === 'submit') assertVatSideRequestable(doc, 'name');
+  // Issue 245 round 3 (task dw3): a payment holding money finer than the
+  // company currency; the core refuses it at submit, and its posting would
+  // be signed rounded.
+  if (action === 'submit') assertPaymentExactRequestable(doc, 'name');
   // Task lp1 (#179): a return of a sale that redeemed points; the core
   // refuses it at submit.
   if (action === 'submit') assertNotRedeemedReturn(doc, 'name');
@@ -2721,6 +2729,10 @@ export async function decideApproval(
   // before its request was refused.
   if (input.decision === 'approve' && approval.action === 'submit')
     assertRedeemedReturnNotApproved(doc, `Approval ${id}`, false);
+  // Issue 245 round 3: nor a payment holding money finer than the company
+  // currency, asked for before its request was refused.
+  if (input.decision === 'approve' && approval.action === 'submit')
+    assertPaymentExactApprovable(doc, `Approval ${id}`, false);
   // Issue 201: nor the cancel of one whose points have been used since.
   if (input.decision === 'approve' && approval.action === 'cancel')
     await assertReturnedPointsUnspent(doc, 'id', `Approval ${id}`);

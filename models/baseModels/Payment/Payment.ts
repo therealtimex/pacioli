@@ -39,6 +39,7 @@ import {
   assertReferencesWithinOutstanding,
   isStoredAsSubmitted,
 } from './paymentReferences';
+import { assertPaymentExact } from './moneyPrecision';
 
 type AccountTypeMap = Record<AccountTypeEnum, string[] | undefined>;
 
@@ -138,6 +139,11 @@ export class Payment extends Transactional {
       // draft, each invoice's live outstanding is checked again
       // (./paymentReferences.ts).
       if (!(await isStoredAsSubmitted(this))) {
+        // Issue 245 round 3 (task dw3): its amount, write-off and rows are
+        // whole minor units of the company currency, or it would post
+        // other amounts than the approval signed (./moneyPrecision.ts).
+        // Before the outstanding, so a finer amount is named as such.
+        assertPaymentExact(this);
         await assertReferencesWithinOutstanding(this);
       }
       return;

@@ -1,0 +1,1128 @@
+/**
+ * Issue 245 round 3 (task dw3): a payment's amount and write-off are exact in
+ * the company currency.
+ *
+ * The approval signs the posting at the currency's minor unit
+ * (postingPreview.ts postingOf), while the ledger posts the stored values as
+ * they are. Before this round, a VND write-off of 29000.5 was drafted
+ * (answer 29000.50, amountPaid 970999.50), signed as 29,000 and posted as
+ * 29,000.5; an amount of 999999.5 was signed as 1,000,000, posted as
+ * 999,999.5 and left the invoice owing half a đồng.
+ *
+ * - create_draft_payment refuses a value finer than the company currency
+ *   (WRITE_OFF_TOO_PRECISE, AMOUNT_TOO_PRECISE), naming the two nearest
+ *   exact values; nothing is saved. Receipts and supplier payments; VND (no
+ *   decimals), USD (2) and KWD (3).
+ * - An exact value: the answer, the stored payment, the content hash, the
+ *   signed posting and the ledger read the same amounts.
+ * - The core refuses to post a payment holding a finer value made another
+ *   way (the model, a bank line, an older file), at submit only: such a
+ *   draft can still be saved, corrected (the approval goes stale) and
+ *   discarded, and a posted one can still be cancelled.
+ * - Unchanged: WRITE_OFF_NOT_HERE (exchangeRate, vndRate, a foreign
+ *   contractor's voucher), a US nonprofit's held letter.
+ *
+ * Companies, names and figures are made up (shared rule 9).
+ */
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { VN_CHART } from 'tests/vietnam';
+import { decideApproval, documentHash, getApproval } from '../approvals';
+import { decideBatch } from '../batches';
+import { formatUnits, parseUnits } from '../decimal';
+import { AgentToolError } from '../errors';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+import { runLedgerMigration } from 'models/posting/ledgerGuard';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+type Fyo = ReturnType<typeof getTestFyo>;
+
+const TOKEN = 'test-approver-token-payment-precision-245';
+const OPEN: Fyo[] = [];
+
+/** "29000.50000000000" and "29000.5" read the same. */
+const exact = (v: unknown) => formatUnits(parseUnits(String(v ?? '0')) ?? 0n);
+
+function tools(fyo: Fyo, key: string) {
+  let seq = 0;
+  const read = async (name: string, input: Record<string, unknown>) =>
+    (await invokeAgentTool(fyo, name, input)).result as Any;
+  const tool = (name: string, input: Record<string, unknown>) =>
+    read(name, {
+      idempotencyKey: `dw3-${key}-${name}-${++seq}-abcdefgh`,
+      agentId: 'dw3-agent',
+      reason: 'issue 245 round 3 test (synthetic)',
+      ...input,
+    });
+  const refused = async (fn: () => Promise<unknown>) => {
+    try {
+      await fn();
+    } catch (err) {
+      return err as AgentToolError;
+    }
+    throw new Error('not refused');
+  };
+  const issueOf = (err: AgentToolError) =>
+    ((err.details?.issues as Any[]) ?? [])[0] ?? {};
+  const approve = async (
+    schemaName: string,
+    name: string,
+    action?: 'cancel'
+  ) => {
+    const { approval } = await tool('request_approval', {
+      schemaName,
+      name,
+      ...(action ? { action } : {}),
+    });
+    await decideApproval(
+      fyo,
+      approval.id,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      TOKEN
+    );
+    return approval as Any;
+  };
+  const count = async (schema: string) =>
+    (await fyo.db.getAllRaw(schema, { fields: ['name'] })).length;
+  /** account → exact debit − credit, zero accounts left out. */
+  const net = (rows: Any[]) => {
+    const by: Record<string, bigint> = {};
+    for (const r of rows)
+      by[r.account] =
+        (by[r.account] ?? 0n) +
+        (parseUnits(String(r.debit)) ?? 0n) -
+        (parseUnits(String(r.credit)) ?? 0n);
+    return Object.fromEntries(
+      Object.entries(by)
+        .filter(([, v]) => v !== 0n)
+        .sort(([a], [b]) => (a < b ? -1 : 1))
+        .map(([k, v]) => [k, formatUnits(v)])
+    );
+  };
+  const ledger = async (name: string) =>
+    net(
+      (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+        fields: ['account', 'debit', 'credit'],
+        filters: { referenceName: name, reverted: false },
+      })) as Any[]
+    );
+  const allLedger = async (name: string) =>
+    net(
+      (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+        fields: ['account', 'debit', 'credit'],
+        filters: { referenceName: name },
+      })) as Any[]
+    );
+  const leaf = async (filters: Record<string, unknown>) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { ...filters, isGroup: false },
+        orderBy: 'name',
+        order: 'asc',
+      })) as { name: string }[]
+    )[0]?.name;
+  const group = async (rootType: string) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { rootType, isGroup: true },
+        orderBy: 'lft',
+        order: 'asc',
+      })) as { name: string }[]
+    )[0].name;
+  const posted = async (
+    schemaName: 'SalesInvoice' | 'PurchaseInvoice',
+    party: string,
+    item: string,
+    rate: string,
+    date: string
+  ) => {
+    const r = await tool(
+      schemaName === 'SalesInvoice'
+        ? 'create_draft_sales_invoice'
+        : 'create_draft_purchase_invoice',
+      { party, date, items: [{ item, quantity: 1, rate, tax: null }] }
+    );
+    await approve(schemaName, r.name);
+    await tool('submit_document', { schemaName, name: r.name });
+    return r.name as string;
+  };
+  return {
+    read,
+    tool,
+    refused,
+    issueOf,
+    approve,
+    count,
+    net,
+    ledger,
+    allLedger,
+    leaf,
+    group,
+    posted,
+  };
+}
+
+/** A company with a write-off account, partial payments on, a customer and a supplier. */
+async function company(
+  fyo: Fyo,
+  t: ReturnType<typeof tools>,
+  options: Record<string, unknown>
+) {
+  process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  await setupInstance(
+    ':memory:',
+    await resolveSetupWizardOptions(fyo, {
+      fiscalYearStart: '2026-01-01',
+      ...options,
+    } as Any),
+    fyo
+  );
+  const writeOff = 'Sample Write Off (synthetic)';
+  await t.tool('create_account', {
+    name: writeOff,
+    parentAccount: await t.group('Expense'),
+    isGroup: false,
+  });
+  await t.tool('update_accounting_settings', {
+    writeOffAccount: writeOff,
+    enablePartialPayment: true,
+  });
+  const customer = 'Sample Customer (synthetic)';
+  const supplier = 'Sample Supplier (synthetic)';
+  await t.tool('create_party', { name: customer, role: 'Customer' });
+  await t.tool('create_party', { name: supplier, role: 'Supplier' });
+  const income = (await t.leaf({ rootType: 'Income' }))!;
+  const expense = (await t.leaf({ rootType: 'Expense' }))!;
+  await t.tool('create_item', {
+    name: 'Sample Service (synthetic)',
+    for: 'Both',
+    itemType: 'Service',
+    incomeAccount: income,
+    expenseAccount: expense,
+    tax: null,
+  });
+  return {
+    writeOff,
+    customer,
+    supplier,
+    item: 'Sample Service (synthetic)',
+    cash: (await t.leaf({ accountType: 'Cash' }))!,
+    receivable: (await t.leaf({ accountType: 'Receivable' }))!,
+    payable: (await t.leaf({ accountType: 'Payable' }))!,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Vietnam, VND: no decimals                                           */
+/* ------------------------------------------------------------------ */
+
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  OPEN.push(fyo);
+  const T = tools(fyo, 'vn');
+  const { tool, refused, issueOf, approve, count, ledger, allLedger } = T;
+  let c: Awaited<ReturnType<typeof company>>;
+  const pay = (
+    invoiceType: 'SalesInvoice' | 'PurchaseInvoice',
+    invoice: string,
+    more: Record<string, unknown>
+  ) =>
+    tool('create_draft_payment', {
+      invoiceType,
+      invoice,
+      date: '2026-03-02',
+      amount: '1000000',
+      cashAccount: c.cash,
+      paymentMethod: 'Cash',
+      ...more,
+    });
+  const sale = () =>
+    T.posted('SalesInvoice', c.customer, c.item, '1000000', '2026-03-01');
+  const bill = () =>
+    T.posted('PurchaseInvoice', c.supplier, c.item, '1000000', '2026-03-01');
+  const nothingSaved = async () => ({
+    payments: await count('Payment'),
+    entries: await count('JournalEntry'),
+  });
+
+  test('Vietnam (VND): setup', async (t) => {
+    c = await company(fyo, T, {
+      country: 'Vietnam',
+      companyName: 'Công ty TNHH Mẫu Làm Tròn',
+      currency: 'VND',
+      chartOfAccounts: VN_CHART,
+    });
+    t.ok(c.cash && c.receivable && c.payable, 'accounts');
+  });
+
+  test('VND: a write-off of 29000.5 is refused (WRITE_OFF_TOO_PRECISE), receipt and supplier payment, nothing saved', async (t) => {
+    for (const [type, invoice] of [
+      ['SalesInvoice', await sale()],
+      ['PurchaseInvoice', await bill()],
+    ] as const) {
+      const before = await nothingSaved();
+      const err = await refused(() =>
+        pay(type, invoice, { writeoff: '29000.5' })
+      );
+      const issue = issueOf(err);
+      t.deepEqual(
+        [err.code, issue.field, issue.code],
+        ['VALIDATION_ERROR', 'writeoff', 'WRITE_OFF_TOO_PRECISE'],
+        `${type}: refused by code`
+      );
+      t.equal(
+        issue.message,
+        "a write-off of 29000.5 has more decimals than VND has (0), so it can't post exactly as given. Give it as 29000 or 29001. Nothing was saved.",
+        `${type}: the words`
+      );
+      t.deepEqual(
+        issue.params,
+        {
+          writeoff: '29000.5',
+          currency: 'VND',
+          decimals: 0,
+          nearestBelow: '29000',
+          nearestAbove: '29001',
+        },
+        `${type}: the params`
+      );
+      t.deepEqual(await nothingSaved(), before, `${type}: nothing saved`);
+    }
+  });
+
+  test('VND: an amount of 999999.5 is refused (AMOUNT_TOO_PRECISE), receipt and supplier payment, nothing saved', async (t) => {
+    for (const [type, invoice] of [
+      ['SalesInvoice', await sale()],
+      ['PurchaseInvoice', await bill()],
+    ] as const) {
+      const before = await nothingSaved();
+      for (const more of [{}, { writeoff: '29000' }]) {
+        const err = await refused(() =>
+          pay(type, invoice, { amount: '999999.5', ...more })
+        );
+        const issue = issueOf(err);
+        t.deepEqual(
+          [err.code, issue.field, issue.code],
+          ['VALIDATION_ERROR', 'amount', 'AMOUNT_TOO_PRECISE'],
+          `${type} ${JSON.stringify(more)}: refused by code`
+        );
+        t.equal(
+          issue.message,
+          "an amount of 999999.5 has more decimals than VND has (0), so it can't post exactly as given. Give it as 999999 or 1000000. Nothing was saved.",
+          `${type}: the words`
+        );
+        t.deepEqual(issue.params, {
+          amount: '999999.5',
+          currency: 'VND',
+          decimals: 0,
+          nearestBelow: '999999',
+          nearestAbove: '1000000',
+        });
+      }
+      t.deepEqual(await nothingSaved(), before, `${type}: nothing saved`);
+    }
+  });
+
+  test('VND: below one đồng, only 1 is named (a positive amount is never zero)', async (t) => {
+    const invoice = await sale();
+    const w = issueOf(
+      await refused(() => pay('SalesInvoice', invoice, { writeoff: '0.5' }))
+    );
+    t.deepEqual(
+      [w.code, w.params?.nearestBelow, w.params?.nearestAbove],
+      ['WRITE_OFF_TOO_PRECISE', null, '1']
+    );
+    t.equal(
+      w.message,
+      "a write-off of 0.5 has more decimals than VND has (0), so it can't post exactly as given. Give it as 1, the smallest VND amount. Nothing was saved."
+    );
+    const a = issueOf(
+      await refused(() => pay('SalesInvoice', invoice, { amount: '0.5' }))
+    );
+    t.deepEqual(
+      [a.code, a.params?.nearestBelow, a.params?.nearestAbove],
+      ['AMOUNT_TOO_PRECISE', null, '1']
+    );
+    t.notOk(/\b0 or\b|as 0\b/.test(a.message + w.message), 'zero never named');
+  });
+
+  test('VND: a finer write-off is named as such, not by its size or the missing account', async (t) => {
+    const invoice = await sale();
+    t.equal(
+      issueOf(
+        await refused(() =>
+          pay('SalesInvoice', invoice, { writeoff: '1000000.5' })
+        )
+      ).code,
+      'WRITE_OFF_TOO_PRECISE',
+      'not WRITE_OFF_WHOLE'
+    );
+    t.deepEqual(
+      (
+        (
+          await refused(() =>
+            pay('SalesInvoice', invoice, { amount: '1000000.5' })
+          )
+        ).details?.issues as Any[]
+      ).map((i: Any) => [i.field, i.code ?? null]),
+      [['amount', 'AMOUNT_TOO_PRECISE']],
+      'not "exceeds the outstanding"'
+    );
+  });
+
+  test('VND: a whole write-off (29000, and 29000.0) reads the same in the answer, the payment, the hash, the signed posting and the ledger', async (t) => {
+    for (const writeoff of ['29000', '29000.0']) {
+      const invoice = await sale();
+      const r = await pay('SalesInvoice', invoice, { writeoff });
+      t.deepEqual(
+        [r.payment.amount, r.payment.writeoff, r.payment.amountPaid],
+        ['1000000.00', '29000.00', '971000.00'],
+        `${writeoff}: the answer`
+      );
+      const doc = await fyo.doc.getDoc('Payment', r.payment.name);
+      t.deepEqual(
+        [exact((doc.writeoff as Any).store), exact((doc.amount as Any).store)],
+        ['29000.00', '1000000.00'],
+        'stored exactly'
+      );
+      t.equal(documentHash(doc), r.payment.contentHash, 'the content hash');
+      const approval = await approve('Payment', r.payment.name);
+      const signed = T.net(approval.posting);
+      t.deepEqual(
+        signed,
+        {
+          [c.cash]: '971000.00',
+          [c.receivable]: '-1000000.00',
+          [c.writeOff]: '29000.00',
+        },
+        'signed: Dr cash 971,000 net, Dr write-off 29,000, Cr receivable 1,000,000'
+      );
+      const out = await tool('submit_document', {
+        schemaName: 'Payment',
+        name: r.payment.name,
+      });
+      t.deepEqual(await ledger(r.payment.name), signed, 'posted as signed');
+      t.deepEqual(
+        [out.invoice.outstandingAfter, out.invoice.status],
+        ['0.00', 'Paid']
+      );
+    }
+  });
+
+  test('VND: a supplier paid with a whole write-off: as signed, as posted', async (t) => {
+    const invoice = await bill();
+    const r = await pay('PurchaseInvoice', invoice, { writeoff: '20000' });
+    t.deepEqual(
+      [r.payment.writeoff, r.payment.amountPaid],
+      ['20000.00', '980000.00']
+    );
+    const approval = await approve('Payment', r.payment.name);
+    t.deepEqual(T.net(approval.posting), {
+      [c.cash]: '-980000.00',
+      [c.payable]: '1000000.00',
+      [c.writeOff]: '-20000.00',
+    });
+    await tool('submit_document', {
+      schemaName: 'Payment',
+      name: r.payment.name,
+    });
+    t.deepEqual(await ledger(r.payment.name), T.net(approval.posting));
+  });
+
+  test('VND: no write-off, a whole amount: drafted, signed and posted as before', async (t) => {
+    const invoice = await sale();
+    const r = await pay('SalesInvoice', invoice, { amount: '400000' });
+    t.notOk('writeoff' in r.payment, 'no writeoff in the answer');
+    const approval = await approve('Payment', r.payment.name);
+    await tool('submit_document', {
+      schemaName: 'Payment',
+      name: r.payment.name,
+    });
+    t.deepEqual(await ledger(r.payment.name), T.net(approval.posting));
+    t.deepEqual(await ledger(r.payment.name), {
+      [c.cash]: '400000.00',
+      [c.receivable]: '-400000.00',
+    });
+  });
+
+  test('VND: WRITE_OFF_NOT_HERE still comes first for exchangeRate and vndRate', async (t) => {
+    const invoice = await sale();
+    for (const more of [{ exchangeRate: '1.1' }, { vndRate: '25400' }])
+      t.equal(
+        issueOf(
+          await refused(() =>
+            pay('SalesInvoice', invoice, { writeoff: '1000.5', ...more })
+          )
+        ).code,
+        'WRITE_OFF_NOT_HERE',
+        JSON.stringify(more)
+      );
+  });
+
+  /* A payment made another way: the model, a bank line, an older file. */
+
+  /** A draft receipt made through the model, as a bank line or an older file would hold it. */
+  const modelDraft = async (
+    invoice: string,
+    amount: string,
+    writeoff: string,
+    row?: string
+  ) => {
+    const p = fyo.doc.getNewDoc('Payment', {}, false);
+    await p.set('party', c.customer);
+    await p.set('paymentType', 'Receive');
+    await p.set('date', '2026-03-02');
+    await p.set('paymentMethod', 'Cash');
+    await p.set('account', c.receivable);
+    await p.set('paymentAccount', c.cash);
+    await p.set('for', [
+      {
+        referenceType: 'SalesInvoice',
+        referenceName: invoice,
+        amount: fyo.pesa(amount),
+      },
+    ]);
+    await p.set('amount', fyo.pesa(amount));
+    if (writeoff !== '0') await p.set('writeoff', fyo.pesa(writeoff));
+    // A row allocated differently from the amount, as a file may hold it.
+    if (row) (p.for as Any[])[0].amount = fyo.pesa(row);
+    await p.sync();
+    return p.name as string;
+  };
+  const owed = async (invoice: string) =>
+    exact(
+      (
+        (await fyo.getValue(
+          'SalesInvoice',
+          invoice,
+          'outstandingAmount'
+        )) as Any
+      ).store
+    );
+  const approvals = async () => ({
+    single: await count('AgentApproval'),
+    batch: await count('AgentApprovalBatch'),
+  });
+  /**
+   * A request made before this round: the check didn't exist, so the
+   * company's currency is hidden from it while the request is made (in
+   * memory only; nothing is saved).
+   */
+  const beforeThisRound = async <R>(fn: () => Promise<R>): Promise<R> => {
+    const settings = fyo.singles.SystemSettings as Any;
+    const currency = settings.currency;
+    settings.currency = 'ZZZ';
+    try {
+      return await fn();
+    } finally {
+      settings.currency = currency;
+    }
+  };
+  const decide = (id: string) =>
+    decideApproval(
+      fyo,
+      id,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      TOKEN
+    );
+  const decideB = (id: string) =>
+    decideBatch(
+      fyo,
+      id,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      TOKEN
+    );
+
+  test('a draft holding a write-off of 29000.5: saved, opened and edited; request_approval and request_batch_approval refuse it, nothing is requested', async (t) => {
+    const invoice = await sale();
+    const name = await modelDraft(invoice, '1000000', '29000.5');
+    const before = await approvals();
+    const one = await refused(() =>
+      tool('request_approval', { schemaName: 'Payment', name })
+    );
+    t.deepEqual(
+      [one.code, one.details?.field, one.details?.coreCode],
+      ['BUSINESS_RULE_VIOLATION', 'name', 'WRITE_OFF_TOO_PRECISE']
+    );
+    t.equal(
+      one.message,
+      `name: Payment ${name} can't post as it stands: The write-off 29000.5 has more decimals than VND has (0), so this payment can't post exactly. Discard it (discard_draft) and draft it again with 29000 or 29001. No approval was requested.`
+    );
+    const batch = await refused(() =>
+      tool('request_batch_approval', {
+        documents: [{ schemaName: 'Payment', name }],
+      })
+    );
+    const issue = (batch.details?.issues as Any[])[0];
+    t.deepEqual(
+      [batch.code, issue.field, issue.coreCode],
+      ['BUSINESS_RULE_VIOLATION', 'documents[0].name', 'WRITE_OFF_TOO_PRECISE']
+    );
+    t.deepEqual(await approvals(), before, 'no approval, no batch');
+    // Still a draft like any other: opened and edited.
+    const doc = await fyo.doc.getDoc('Payment', name);
+    t.equal(exact((doc.writeoff as Any).store), '29000.50', 'opened as stored');
+    await doc.set('referenceId', 'SYN-EDIT');
+    await doc.sync();
+    t.equal(
+      exact((await fyo.doc.getDoc('Payment', name)).writeoff as Any),
+      exact((doc.writeoff as Any).store),
+      'saved with another edit, the write-off as it was (never rounded)'
+    );
+  });
+
+  test('a row allocated 999999.5 against an exact amount: request refused, named by the invoice', async (t) => {
+    const invoice = await sale();
+    const name = await modelDraft(invoice, '1000000', '0', '999999.5');
+    const err = await refused(() =>
+      tool('request_approval', { schemaName: 'Payment', name })
+    );
+    t.deepEqual(
+      [err.details?.coreCode, err.details?.paymentField, err.details?.row],
+      ['AMOUNT_TOO_PRECISE', 'for', 0]
+    );
+    t.match(
+      err.message,
+      new RegExp(
+        `The amount 999999\\.5 allocated to ${invoice} has more decimals than VND has \\(0\\), so this payment can't post exactly\\. Discard it \\(discard_draft\\) and draft it again with 999999 or 1000000\\.`
+      )
+    );
+  });
+
+  test("an approval asked for before this round (single or batch) can't be approved; it stays pending, nothing signed", async (t) => {
+    const invoice = await sale();
+    const name = await modelDraft(invoice, '1000000', '29000.5');
+    const { approval } = await beforeThisRound(() =>
+      tool('request_approval', { schemaName: 'Payment', name })
+    );
+    const err = await refused(() => decide(approval.id));
+    t.deepEqual(
+      [err.code, err.details?.reason, err.details?.field],
+      ['BUSINESS_RULE_VIOLATION', 'WRITE_OFF_TOO_PRECISE', 'id']
+    );
+    t.equal(
+      err.message,
+      `Approval ${approval.id} can't be approved: Payment ${name} can't post as it stands: The write-off 29000.5 has more decimals than VND has (0), so this payment can't post exactly. Nothing was approved; reject it. Then it is drafted again with 29000 or 29001.`
+    );
+    t.equal(
+      (await getApproval(fyo, approval.id))?.status,
+      'pending',
+      'still pending'
+    );
+
+    const other = await sale();
+    const second = await modelDraft(other, '999999.5', '0');
+    const b = await beforeThisRound(() =>
+      tool('request_batch_approval', {
+        documents: [{ schemaName: 'Payment', name: second }],
+      })
+    );
+    const berr = await refused(() => decideB(b.batch.id));
+    t.deepEqual(
+      [berr.details?.reason, berr.details?.paymentField],
+      ['AMOUNT_TOO_PRECISE', 'amount']
+    );
+    t.match(
+      berr.message,
+      /^Approval batch \S+ can't be approved: Payment \S+ can't post as it stands: The amount 999999\.5 has more decimals than VND has \(0\), so this payment can't post exactly\. Nothing was approved; reject the batch\. Then it is drafted again with 999999 or 1000000\.$/
+    );
+    t.equal(
+      ((await fyo.db.get('AgentApprovalBatch', b.batch.id)) as Any).status,
+      'pending',
+      'the batch stays pending'
+    );
+    t.deepEqual(await allLedger(name), {});
+    t.deepEqual(await allLedger(second), {});
+  });
+
+  test('core: one approved before this round is refused at submit; corrected, it goes stale; approved again, it posts exactly', async (t) => {
+    const invoice = await sale();
+    const name = await modelDraft(invoice, '1000000', '29000.5');
+    await beforeThisRound(() => approve('Payment', name));
+    const err = await refused(() =>
+      tool('submit_document', { schemaName: 'Payment', name })
+    );
+    t.equal(err.details?.coreCode, 'WRITE_OFF_TOO_PRECISE', 'the core code');
+    t.match(
+      err.message,
+      /The write-off 29000\.5 has more decimals than VND has \(0\), so this payment can't post exactly\. Change it to 29000 or 29001, then ask for approval again\. Nothing was posted\./,
+      'the core words'
+    );
+    t.deepEqual(await allLedger(name), {}, 'no ledger rows');
+    t.equal(await owed(invoice), '1000000.00', 'still owed in full');
+    const doc = await fyo.doc.getDoc('Payment', name);
+    t.notOk(doc.submitted, 'still a draft');
+
+    await doc.set('writeoff', fyo.pesa('29000'));
+    await doc.sync();
+    t.equal(
+      (
+        await refused(() =>
+          tool('submit_document', { schemaName: 'Payment', name })
+        )
+      ).code,
+      'APPROVAL_STALE',
+      'the correction makes the approval stale'
+    );
+    const approval = await approve('Payment', name);
+    await tool('submit_document', { schemaName: 'Payment', name });
+    t.deepEqual(
+      await ledger(name),
+      T.net(approval.posting),
+      'posted as signed'
+    );
+    t.equal(await owed(invoice), '0.00');
+  });
+
+  test('core: an amount of 999999.5, or a row of 999999.5, approved before this round: refused at submit (before the outstanding); discarded', async (t) => {
+    for (const [amount, row, field] of [
+      ['999999.5', undefined, /The amount 999999\.5 has/],
+      ['1000000', '999999.5', /The amount 999999\.5 allocated to SINV-\d+ has/],
+    ] as const) {
+      const invoice = await sale();
+      const name = await modelDraft(invoice, amount, '0', row);
+      await beforeThisRound(() => approve('Payment', name));
+      const err = await refused(() =>
+        tool('submit_document', { schemaName: 'Payment', name })
+      );
+      t.equal(err.details?.coreCode, 'AMOUNT_TOO_PRECISE');
+      t.match(err.message, field);
+      t.match(
+        err.message,
+        /Change it to 999999 or 1000000, then ask for approval again\. Nothing was posted\./
+      );
+      t.deepEqual(await allLedger(name), {}, 'no ledger rows');
+      t.equal(await owed(invoice), '1000000.00', 'still owed in full');
+      await tool('discard_draft', { schemaName: 'Payment', name });
+      t.notOk(await fyo.db.exists('Payment', name), 'discarded');
+    }
+  });
+
+  test('core: both too precise and more than is now owed: the precision is named', async (t) => {
+    const invoice = await sale();
+    const name = await modelDraft(invoice, '999999.5', '0');
+    await beforeThisRound(() => approve('Payment', name));
+    // Another payment of 1 posts first: 999,999 is left, below 999,999.5.
+    const first = await pay('SalesInvoice', invoice, { amount: '1' });
+    await approve('Payment', first.payment.name);
+    await tool('submit_document', {
+      schemaName: 'Payment',
+      name: first.payment.name,
+    });
+    const err = await refused(() =>
+      tool('submit_document', { schemaName: 'Payment', name })
+    );
+    t.equal(err.details?.coreCode, 'AMOUNT_TOO_PRECISE', 'not the outstanding');
+    t.deepEqual(await allLedger(name), {});
+  });
+
+  test('core: a posted payment already holding 29000.5 (an older file) is cancelled as it stands', async (t) => {
+    const invoice = await sale();
+    const r = await pay('SalesInvoice', invoice, { writeoff: '29000' });
+    await approve('Payment', r.payment.name);
+    await tool('submit_document', {
+      schemaName: 'Payment',
+      name: r.payment.name,
+    });
+    // As an older file holds it: the payment and its rows at 29000.5.
+    await fyo.db.update('Payment', {
+      name: r.payment.name,
+      writeoff: '29000.5',
+    } as Any);
+    const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['name', 'account', 'debit', 'credit'],
+      filters: { referenceName: r.payment.name },
+    })) as Any[];
+    await runLedgerMigration(
+      fyo,
+      {
+        name: 'dw3-older-file',
+        reason: 'test: a posting as an older file holds it (synthetic)',
+        by: 'test',
+      },
+      async (writer) => {
+        for (const row of rows) {
+          if (row.account === c.writeOff)
+            await writer.update({ name: row.name, debit: '29000.5' } as Any);
+          if (row.account === c.cash && Number(row.credit) > 0)
+            await writer.update({ name: row.name, credit: '29000.5' } as Any);
+        }
+      }
+    );
+    t.deepEqual(
+      await ledger(r.payment.name),
+      {
+        [c.cash]: '970999.50',
+        [c.receivable]: '-1000000.00',
+        [c.writeOff]: '29000.50',
+      },
+      'the older posting'
+    );
+    await approve('Payment', r.payment.name, 'cancel');
+    const out = await tool('cancel_document', {
+      schemaName: 'Payment',
+      name: r.payment.name,
+    });
+    t.equal(out.payment.status, 'Cancelled', 'not refused');
+    t.deepEqual(
+      await allLedger(r.payment.name),
+      {},
+      'every account nets to zero'
+    );
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Vietnam: a foreign contractor's voucher                             */
+/* ------------------------------------------------------------------ */
+
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  OPEN.push(fyo);
+  const T = tools(fyo, 'fct');
+  const { tool, refused, issueOf, approve, count } = T;
+  const CONTRACTOR = 'Sample Contractor Pte (synthetic)';
+  let bill = '';
+  let cash = '';
+
+  test('Vietnam: a foreign contractor (FCT)', async (t) => {
+    const c = await company(fyo, T, {
+      country: 'Vietnam',
+      companyName: 'Công ty TNHH Mẫu Nhà Thầu',
+      currency: 'VND',
+      chartOfAccounts: VN_CHART,
+    });
+    cash = c.cash;
+    await tool('create_party', { name: CONTRACTOR, role: 'Supplier' });
+    await tool('set_party_foreign_contractor', {
+      party: CONTRACTOR,
+      foreignContractor: true,
+      vatGroup: 'services',
+      citLine: 'services',
+      priceIncludesTax: true,
+    });
+    const r = await tool('create_draft_purchase_invoice', {
+      party: CONTRACTOR,
+      date: '2026-03-10',
+      items: [{ item: c.item, quantity: 1, rate: '10000000', tax: null }],
+    });
+    await approve('PurchaseInvoice', r.name);
+    await tool('submit_document', {
+      schemaName: 'PurchaseInvoice',
+      name: r.name,
+    });
+    bill = r.name;
+    t.ok(bill);
+  });
+
+  const voucher = (more: Record<string, unknown>) =>
+    tool('create_draft_payment', {
+      invoiceType: 'PurchaseInvoice',
+      invoice: bill,
+      date: '2026-03-20',
+      amount: '10000000',
+      cashAccount: cash,
+      paymentMethod: 'Cash',
+      ...more,
+    });
+
+  test('FCT: a write-off, whole or finer, is still WRITE_OFF_NOT_HERE (a voucher takes none); a finer amount AMOUNT_TOO_PRECISE; nothing saved', async (t) => {
+    const before = [await count('Payment'), await count('JournalEntry')];
+    t.equal(
+      issueOf(await refused(() => voucher({ writeoff: '1000' }))).code,
+      'WRITE_OFF_NOT_HERE',
+      'a whole write-off'
+    );
+    t.equal(
+      issueOf(await refused(() => voucher({ writeoff: '1000.5' }))).code,
+      'WRITE_OFF_NOT_HERE',
+      'a finer write-off: the voucher refusal, not the precision'
+    );
+    t.equal(
+      issueOf(await refused(() => voucher({ amount: '5000000.5' }))).code,
+      'AMOUNT_TOO_PRECISE',
+      'a finer amount'
+    );
+    t.deepEqual(
+      [await count('Payment'), await count('JournalEntry')],
+      before,
+      'nothing saved'
+    );
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* A US nonprofit, USD: 2 decimals                                     */
+/* ------------------------------------------------------------------ */
+
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  OPEN.push(fyo);
+  const T = tools(fyo, 'us');
+  const { read, tool, refused, issueOf, approve, count, ledger } = T;
+  let c: Awaited<ReturnType<typeof company>>;
+  const GIFT = 'Sample Gift (synthetic)';
+  const DONOR = 'Sample Donor (synthetic)';
+  const gift = async (date: string) => {
+    const r = await tool('create_draft_sales_invoice', {
+      party: DONOR,
+      date,
+      items: [{ item: GIFT, quantity: 1, rate: '1000', tax: null }],
+    });
+    await approve('SalesInvoice', r.name);
+    await tool('submit_document', { schemaName: 'SalesInvoice', name: r.name });
+    return r.name as string;
+  };
+  const receipt = (invoice: string, more: Record<string, unknown>) =>
+    tool('create_draft_payment', {
+      invoiceType: 'SalesInvoice',
+      invoice,
+      date: '2026-04-03',
+      amount: '1000.00',
+      cashAccount: c.cash,
+      paymentMethod: 'Cash',
+      ...more,
+    });
+
+  test('US nonprofit (USD): setup', async (t) => {
+    c = await company(fyo, T, {
+      country: 'United States',
+      companyName: 'Sample Community Fund (synthetic)',
+      bankName: 'Sample Bank',
+    });
+    await tool('create_account', {
+      name: 'Donations (synthetic)',
+      parentAccount: await T.group('Income'),
+      isGroup: true,
+    });
+    await tool('create_account', {
+      name: 'Gifts (synthetic)',
+      parentAccount: 'Donations (synthetic)',
+      isGroup: false,
+    });
+    await tool('set_account_contribution', {
+      account: 'Donations (synthetic)',
+      contribution: 'Cash',
+    });
+    await tool('create_party', { name: DONOR, role: 'Customer' });
+    await tool('create_item', {
+      name: GIFT,
+      for: 'Sales',
+      itemType: 'Service',
+      incomeAccount: 'Gifts (synthetic)',
+      expenseAccount: (await T.leaf({ rootType: 'Expense' }))!,
+      tax: null,
+    });
+    t.ok(c.cash);
+  });
+
+  const contributions = async () =>
+    (await read('get_donor_contributions', { year: 2026, party: DONOR }))
+      .donors;
+
+  test("USD: 29.005 and an amount of 999.995 are refused; the donor's contributions and held letters do not change", async (t) => {
+    const invoice = await gift('2026-04-01');
+    const before = [await count('Payment'), await contributions()];
+    const w = issueOf(
+      await refused(() => receipt(invoice, { writeoff: '29.005' }))
+    );
+    t.deepEqual([w.field, w.code], ['writeoff', 'WRITE_OFF_TOO_PRECISE']);
+    t.equal(
+      w.message,
+      "a write-off of 29.005 has more decimals than USD has (2), so it can't post exactly as given. Give it as 29.00 or 29.01. Nothing was saved."
+    );
+    t.deepEqual(
+      [w.params?.nearestBelow, w.params?.nearestAbove],
+      ['29.00', '29.01']
+    );
+    const a = issueOf(
+      await refused(() => receipt(invoice, { amount: '999.995' }))
+    );
+    t.deepEqual([a.field, a.code], ['amount', 'AMOUNT_TOO_PRECISE']);
+    t.equal(
+      a.message,
+      "an amount of 999.995 has more decimals than USD has (2), so it can't post exactly as given. Give it as 999.99 or 1000.00. Nothing was saved."
+    );
+    t.deepEqual(
+      [await count('Payment'), await contributions()],
+      before,
+      'nothing saved, nothing held'
+    );
+  });
+
+  test('USD: 29.5 written off: 29.50 everywhere, the letter held for 29.50', async (t) => {
+    const invoice = await gift('2026-04-02');
+    const r = await receipt(invoice, { writeoff: '29.5' });
+    t.deepEqual(
+      [r.payment.amount, r.payment.writeoff, r.payment.amountPaid],
+      ['1000.00', '29.50', '970.50']
+    );
+    const approval = await approve('Payment', r.payment.name);
+    t.deepEqual(T.net(approval.posting), {
+      [c.cash]: '970.50',
+      [c.receivable]: '-1000.00',
+      [c.writeOff]: '29.50',
+    });
+    await tool('submit_document', {
+      schemaName: 'Payment',
+      name: r.payment.name,
+    });
+    t.deepEqual(await ledger(r.payment.name), T.net(approval.posting));
+    const held = (await contributions())[0].contributions.find(
+      (x: Any) => x.name === invoice
+    );
+    t.deepEqual(
+      [held.writtenOff, held.unresolved],
+      ['29.50', '29.50'],
+      'held until the owner says what it was'
+    );
+  });
+
+  test('USD: a supplier paid 479.50 with 20.50 let go', async (t) => {
+    const name = await T.posted(
+      'PurchaseInvoice',
+      c.supplier,
+      c.item,
+      '500',
+      '2026-04-05'
+    );
+    const r = await tool('create_draft_payment', {
+      invoiceType: 'PurchaseInvoice',
+      invoice: name,
+      date: '2026-04-06',
+      amount: '500.00',
+      writeoff: '20.5',
+      cashAccount: c.cash,
+      paymentMethod: 'Cash',
+    });
+    t.deepEqual(
+      [r.payment.writeoff, r.payment.amountPaid],
+      ['20.50', '479.50']
+    );
+    const approval = await approve('Payment', r.payment.name);
+    await tool('submit_document', {
+      schemaName: 'Payment',
+      name: r.payment.name,
+    });
+    t.deepEqual(await ledger(r.payment.name), T.net(approval.posting));
+    t.deepEqual(await ledger(r.payment.name), {
+      [c.cash]: '-479.50',
+      [c.payable]: '500.00',
+      [c.writeOff]: '-20.50',
+    });
+  });
+
+  test('USD: a cent payment with no write-off posts as before', async (t) => {
+    const invoice = await gift('2026-04-07');
+    const r = await receipt(invoice, { amount: '0.01' });
+    const approval = await approve('Payment', r.payment.name);
+    await tool('submit_document', {
+      schemaName: 'Payment',
+      name: r.payment.name,
+    });
+    t.deepEqual(await ledger(r.payment.name), {
+      [c.cash]: '0.01',
+      [c.receivable]: '-0.01',
+    });
+    t.deepEqual(await ledger(r.payment.name), T.net(approval.posting));
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Kuwait, KWD: 3 decimals                                             */
+/* ------------------------------------------------------------------ */
+
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  OPEN.push(fyo);
+  const T = tools(fyo, 'kw');
+  const { tool, refused, issueOf, approve, ledger } = T;
+  let c: Awaited<ReturnType<typeof company>>;
+
+  test('Kuwait (KWD): setup', async (t) => {
+    c = await company(fyo, T, {
+      country: 'Kuwait',
+      companyName: 'Sample Trading (synthetic)',
+      currency: 'KWD',
+    });
+    t.ok(c.cash);
+  });
+
+  test('KWD: 1.2345 is refused, 1.234 posts exactly', async (t) => {
+    const invoice = await T.posted(
+      'SalesInvoice',
+      c.customer,
+      c.item,
+      '100',
+      '2026-03-01'
+    );
+    const receipt = (writeoff: string) =>
+      tool('create_draft_payment', {
+        invoiceType: 'SalesInvoice',
+        invoice,
+        date: '2026-03-02',
+        amount: '100.000',
+        writeoff,
+        cashAccount: c.cash,
+        paymentMethod: 'Cash',
+      });
+    const w = issueOf(await refused(() => receipt('1.2345')));
+    t.deepEqual(
+      [
+        w.code,
+        w.params?.decimals,
+        w.params?.nearestBelow,
+        w.params?.nearestAbove,
+      ],
+      ['WRITE_OFF_TOO_PRECISE', 3, '1.234', '1.235']
+    );
+    t.equal(
+      w.message,
+      "a write-off of 1.2345 has more decimals than KWD has (3), so it can't post exactly as given. Give it as 1.234 or 1.235. Nothing was saved."
+    );
+    const r = await receipt('1.234');
+    t.deepEqual(
+      [r.payment.writeoff, r.payment.amountPaid],
+      ['1.234', '98.766']
+    );
+    const approval = await approve('Payment', r.payment.name);
+    await tool('submit_document', {
+      schemaName: 'Payment',
+      name: r.payment.name,
+    });
+    t.deepEqual(await ledger(r.payment.name), T.net(approval.posting));
+    t.deepEqual(await ledger(r.payment.name), {
+      [c.cash]: '98.766',
+      [c.receivable]: '-100.00',
+      [c.writeOff]: '1.234',
+    });
+  });
+}
+
+test('teardown', (t) => {
+  delete process.env.PACIOLI_APPROVER_TOKEN;
+  t.end();
+});
+for (const fyo of OPEN) closeTestFyo(fyo, __filename);
