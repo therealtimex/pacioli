@@ -77,6 +77,9 @@ function onSidebar(v: string) {
 /* ------------------------------------------------ saved on this device */
 const remembered = ref(rememberedName());
 const name = ref(remembered.value);
+// Issue 247 (Product/UX as built 1, S2): an action's status is kept as its
+// message key and said in the language chosen now, so a change of Language
+// here never leaves it in the old one.
 const nameStatus = ref('');
 const nameError = ref(false);
 function saveName() {
@@ -93,9 +96,9 @@ function saveName() {
     remembered.value = rememberedName();
     name.value = remembered.value;
   }
-  nameStatus.value = t(
-    ok ? 'settings.device.name.saved' : 'settings.device.name.notKept'
-  );
+  nameStatus.value = ok
+    ? 'settings.device.name.saved'
+    : 'settings.device.name.notKept';
 }
 function forget() {
   nameError.value = false;
@@ -105,9 +108,9 @@ function forget() {
     remembered.value = '';
     name.value = '';
   }
-  nameStatus.value = t(
-    ok ? 'settings.device.name.forgotten' : 'settings.device.name.notKept'
-  );
+  nameStatus.value = ok
+    ? 'settings.device.name.forgotten'
+    : 'settings.device.name.notKept';
 }
 
 const hidden = ref(0);
@@ -119,11 +122,10 @@ function showNoticesAgain() {
   const ok = clearWithdrawnDismissed(seenPerson(session));
   countNotices();
   kept(ok);
-  noticeStatus.value = t(
+  noticeStatus.value =
     ok && !hidden.value
       ? 'settings.device.notices.cleared'
-      : 'settings.device.notices.notCleared'
-  );
+      : 'settings.device.notices.notCleared';
 }
 
 /* ---------------------------------------------------------------- app */
@@ -257,7 +259,7 @@ onMounted(countNotices);
           class="text-sm text-text-muted"
           data-test="device-name-status"
         >
-          {{ nameStatus }}
+          {{ nameStatus && t(nameStatus) }}
         </p>
       </div>
       <div class="device-row" data-test="device-notices-row">
@@ -287,7 +289,7 @@ onMounted(countNotices);
           class="text-sm text-text-muted"
           data-test="device-notices-status"
         >
-          {{ noticeStatus }}
+          {{ noticeStatus && t(noticeStatus) }}
         </p>
       </div>
     </SettingsGroup>

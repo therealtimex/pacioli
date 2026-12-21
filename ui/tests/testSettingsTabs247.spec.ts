@@ -713,6 +713,90 @@ test('issue 247 This device: the version, and a device that can’t store', asyn
   t.end();
 });
 
+test('issue 247 (Product/UX as built 1, S2): after Language changes, Save, Forget and Show notices again say their status in the new language, the storage failure too', async (t) => {
+  const key = (code: string) =>
+    `pacioli.ui.currencyWithdrawnSeen.sample-247.owner.${code}`;
+  const w = (globalThis as Any).window;
+  const store = w.localStorage;
+  /** This device refusing to store: reads work, writes and removals throw. */
+  const refusing = {
+    getItem: (k: string) => memory.get(k) ?? null,
+    setItem: () => {
+      throw new Error('QuotaExceededError (sample)');
+    },
+    removeItem: () => {
+      throw new Error('SecurityError (sample)');
+    },
+    get length() {
+      return memory.size;
+    },
+    key: (i: number) => [...memory.keys()][i] ?? null,
+  };
+  const type = (page: Any, v: string) => {
+    const h = page.one('device-name')!.props.onInput;
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') f({ target: { value: v } });
+  };
+  // Each action, then a change of Language on this tab: the line it left.
+  const ACTIONS: [string, string, boolean, string][] = [
+    ['Save', 'device-name-status', false, 'settings.device.name.saved'],
+    ['Forget', 'device-name-status', false, 'settings.device.name.forgotten'],
+    [
+      'Show notices again',
+      'device-notices-status',
+      false,
+      'settings.device.notices.cleared',
+    ],
+    ['Save', 'device-name-status', true, 'settings.device.name.notKept'],
+    ['Forget', 'device-name-status', true, 'settings.device.name.notKept'],
+    [
+      'Show notices again',
+      'device-notices-status',
+      true,
+      'settings.device.notices.notCleared',
+    ],
+  ];
+  for (const to of ['vi', 'pl'] as Lang[]) {
+    for (const [action, status, fails, said] of ACTIONS) {
+      signIn('owner', 'en');
+      memory.set('pacioli.ui.signinName', 'Sample Owner');
+      memory.set(key('HRK'), 'dismissed');
+      const { page } = await settingsAt('/settings?tab=device');
+      try {
+        if (fails) w.localStorage = refusing;
+        if (action === 'Save') {
+          type(page, 'Sample Owner Two');
+          await settle(2);
+          await page.click('device-name-save');
+        } else if (action === 'Forget') await page.click('device-name-forget');
+        else await page.click('device-notices-reset');
+        const label = `${action}${fails ? ', not stored' : ''}, en → ${to}`;
+        t.equal(page.text(status), words('en')[said], `${label}: said at once`);
+        w.localStorage = store;
+        // Language, as chosen in This device's own select.
+        const change = page.one('device-lang')!.props.onChange;
+        for (const f of Array.isArray(change) ? change : [change])
+          if (typeof f === 'function') f({ target: { value: to } });
+        await settle(4);
+        t.equal(ses().session.lang, to, `${label}: the language is ${to}`);
+        t.equal(
+          page.text(status),
+          words(to)[said],
+          `${label}: the line, in ${to}`
+        );
+        t.notEqual(words(to)[said], words('en')[said], `${label}: not en`);
+      } finally {
+        w.localStorage = store;
+        page.unmount();
+        ses().setLang('en');
+      }
+    }
+  }
+  memory.delete(key('HRK'));
+  memory.delete('pacioli.ui.signinName');
+  t.end();
+});
+
 /* ------------------------------------------------------- words, links */
 
 test('issue 247 words: en, vi and pl say every line; no plural-looking key', (t) => {
