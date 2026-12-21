@@ -18,6 +18,14 @@
  */
 import { withControlFindings } from '../controls/findings';
 import {
+  InvoiceDiscount,
+  applyInvoiceDiscount,
+  discountFrom,
+  discountInput,
+  discountIssues,
+  discountProblems,
+} from '../invoiceDiscount';
+import {
   assertStoredLinesUnique,
   checkRowDimensions,
   dimensionInputs,
@@ -269,6 +277,8 @@ const salesFields = {
       MEMBER_TRANSACTION_HELP
     )
   ),
+  // Issue 245 (task dw1): a discount off the whole invoice, before tax.
+  ...discountInput,
 };
 
 const peppolFields = {
@@ -405,6 +415,10 @@ export interface InvoiceContent {
   pricing?: PricingRead;
   /** #16: loyalty points to redeem (sales invoices). */
   redeemLoyaltyPoints?: number;
+  /** Issue 245: a discount off the whole invoice, before tax (sales). */
+  discount?: InvoiceDiscount;
+  /** Issue 245: as given; only false is accepted (DISCOUNT_AFTER_TAX_NOT_HERE). */
+  discountAfterTax?: boolean;
   /**
    * #52, India sales invoices: as given (WPAY, WOPAY, none, or omitted);
    * validateContent resolves it to the value to store (null: not an
@@ -451,6 +465,8 @@ function contentFrom(schemaName: InvoiceSchema, input: Record<string, unknown>):
       | undefined,
     invoiceSeries: input.invoiceSeries as string | undefined,
     invoiceNumber: input.invoiceNumber as string | undefined,
+    discount: discountFrom(input),
+    discountAfterTax: input.discountAfterTax as boolean | undefined,
   };
 }
 
@@ -867,6 +883,8 @@ export async function validateContent(
   if (markIssue) issues.push(markIssue);
   // Issue 242: the seller's VAT invoice.
   issues.push(...vatInvoiceIssues(fyo, schemaName, input));
+  // Issue 245: the discount off the whole invoice.
+  issues.push(...(await discountIssues(fyo, schemaName, input)));
 
   if (issues.length) {
     throw validationError(issues);
@@ -984,10 +1002,8 @@ export function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): 
     problems.push(`priceList is ${String(doc.priceList || null)}`);
   if (doc.makeAutoPayment) problems.push('makeAutoPayment is enabled');
   if (doc.makeAutoStockTransfer) problems.push('makeAutoStockTransfer is enabled');
-  const discount = doc.discountAmount as Money | undefined;
-  if ((discount && !discount.isZero()) || Number(doc.discountPercent ?? 0) !== 0) {
-    problems.push('invoice has a discount');
-  }
+  // Issue 245: the discount asked for, or none.
+  problems.push(...discountProblems(doc, input.discount));
   // #15: pricing rules are read by checkInvoice; coupons as asked.
   if (!input.pricing && ((doc.pricingRuleDetail as Doc[]) ?? []).length)
     problems.push('a pricing rule was applied');
@@ -1261,6 +1277,13 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
   // #42 P4: each line's dimensions against the core's rules, on its input.
   await checkRowDimensions(fyo, (doc.items as Doc[]) ?? [], 'items');
 
+  // Issue 245: the discount off the whole invoice, after the lines it comes
+  // off and before a redemption, whose value is checked against the total
+  // left. Without one, a discount on the draft is taken off. Not a quote's:
+  // a quote takes no discount, and one made in the app is refused as before.
+  if (doc.schemaName === SALES_INVOICE || doc.schemaName === PURCHASE_INVOICE)
+    await applyInvoiceDiscount(fyo, doc, input.discount);
+
   // #16: the redemption asked for, after the lines its value comes off.
   if (doc.fieldMap.redeemLoyaltyPoints && input.redeemLoyaltyPoints) {
     // verifier-2 r31: the value may not exceed the invoice; said on the
@@ -1356,7 +1379,7 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
     name: isSales ? 'create_draft_sales_invoice' : 'create_draft_purchase_invoice',
     kind: 'write',
     description: isSales
-      ? 'Create a DRAFT sales invoice (posts nothing). Rate and tax are required per line; the result shows the computed net total, taxes, grand total and contentHash. To post it: request_approval, wait for the approver, then submit_document.'
+      ? "Create a DRAFT sales invoice (posts nothing). Rate and tax are required per line; the result shows the computed net total, taxes, grand total and contentHash. To post it: request_approval, wait for the approver, then submit_document. Issue 245: a discount off the whole invoice, before tax, is discountAmount or discountPercent (discounts must be on for the company; a discount after tax is refused, DISCOUNT_AFTER_TAX_NOT_HERE); the answer's `discount` shows it."
       : 'Create a DRAFT purchase invoice (supplier bill; posts nothing). Rate and tax are required per line; the result shows the computed totals and contentHash. To post it: request_approval, wait for the approver, then submit_document. Issue 237: when the bill looks like another (a possible duplicate), the answer has `controlFindings` (each: rule, strength, the other documents, what matched, reason in en/vi): a warning, never a refusal; tell the Human. Absent when there is none. When the check could not run, `controlFindingsUnavailable` ("control findings unavailable: <code>") instead: the draft is saved all the same; say the check did not run.',
     input: isSales ? salesInput : purchaseInput,
     async run(ctx, input: Record<string, unknown>, call) {
@@ -1512,13 +1535,15 @@ const updateInput = s.object({
       `${MEMBER_TRANSACTION_HELP} On update, omitted: the draft keeps its mark, or the core sets it again when the party or date changes and the mark was the one it set.`
     )
   ),
+  // Issue 245 (task dw1): sales invoices only (DISCOUNT_SALES_ONLY).
+  ...discountInput,
 });
 
 export const updateDraftInvoice: WriteTool = {
   name: 'update_draft_invoice',
   kind: 'write',
   description:
-    'Replace the content of a DRAFT sales or purchase invoice (party, date, all lines). Posts nothing. Any approval for the previous content becomes stale (listed in approvalsInvalidated); request a new approval before submitting. For a purchase invoice the answer has `controlFindings` when it looks like another bill (issue 237), or `controlFindingsUnavailable` when the check could not run, as create_draft_purchase_invoice does.',
+    "Replace the content of a DRAFT sales or purchase invoice (party, date, all lines, and issue 245's discount off the whole invoice: give discountAmount or discountPercent again to keep it; left out, the discount is removed). Posts nothing. Any approval for the previous content becomes stale (listed in approvalsInvalidated); request a new approval before submitting. For a purchase invoice the answer has `controlFindings` when it looks like another bill (issue 237), or `controlFindingsUnavailable` when the check could not run, as create_draft_purchase_invoice does.",
   input: updateInput,
   async run(ctx, input: InferShape<typeof updateInput.shape>, call) {
     const { fyo } = ctx;

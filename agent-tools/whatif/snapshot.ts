@@ -29,12 +29,13 @@
  * snapshot's shape and its marker is this company's copy (registry.ts
  * sweepSnapshots).
  */
-import { createHash, randomBytes } from 'crypto';
+import { randomBytes } from 'crypto';
 import fs from 'fs';
 import type { Fyo } from 'fyo';
 import path from 'path';
 import { AgentToolError } from '../errors';
 import type { CopyMarker } from './builder';
+import { sha256OfFile } from './builder';
 import { sqlite } from './check';
 import {
   copyEntry,
@@ -53,9 +54,8 @@ export const snapshotHooks: { afterBackup?: (copyFile: string) => void } = {};
 const live = new Set<string>();
 export const isSnapshotFile = (file: string) => live.has(file);
 
-export function sha256Of(file: string): string {
-  return createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-}
+/** The file's sha256, streamed: a large copy is never read into memory whole. */
+export const sha256Of = (file: string): Promise<string> => sha256OfFile(file);
 
 function changedError(copyId: string, when: string): AgentToolError {
   return new AgentToolError(
@@ -107,7 +107,7 @@ export async function withCopySnapshot<T>(
     fs.realpathSync(dir),
     `${copyId}-${randomBytes(8).toString('hex')}.db`
   );
-  const copySha256 = sha256Of(file);
+  const copySha256 = await sha256Of(file);
   live.add(snap);
   try {
     const source = new (sqlite())(file, {
@@ -123,7 +123,7 @@ export async function withCopySnapshot<T>(
     }
     fs.chmodSync(snap, 0o600);
     snapshotHooks.afterBackup?.(file);
-    if (sha256Of(file) !== copySha256)
+    if ((await sha256Of(file)) !== copySha256)
       throw changedError(copyId, 'while its snapshot was being made');
     const fyo = await open(snap);
     let value: T;
@@ -133,7 +133,7 @@ export async function withCopySnapshot<T>(
       await fyo.close();
     }
     removeSnapshotFiles(snap);
-    if (sha256Of(file) !== copySha256)
+    if ((await sha256Of(file)) !== copySha256)
       throw changedError(copyId, 'after it was read');
     return { value, copySha256 };
   } finally {

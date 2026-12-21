@@ -1183,7 +1183,7 @@ const settingsInput = s.object({
   ),
   enableDiscounting: s.optional(
     s.boolean(
-      'Let line discounts take effect: a percentage or amount pricing rule needs it, and a discountAccount.'
+      "Let discounts take effect: a line's (a percentage or amount pricing rule needs it) and a sales invoice's discount off the whole invoice (issue 245, create_draft_sales_invoice discountAmount / discountPercent). Needs a discountAccount (a Vietnamese company's discount before tax goes into the lines instead)."
     )
   ),
   discountAccount: s.optional(
@@ -1191,6 +1191,14 @@ const settingsInput = s.object({
       max: 200,
       description:
         'Leaf Expense or Income account discounts post to (TT133 521 or a sub-account), by code or name.',
+    })
+  ),
+  // Issue 245 (task dw1): the account a payment's write-off posts to.
+  writeOffAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        "Issue 245: the leaf Expense or Income account the write-off on a payment posts to (create_draft_payment's writeoff: the part of what it settles that is no money, such as a bank fee or a small balance let go), by code or name; e.g. TT133 811, or a Standard chart's Write Off. In the company currency, not a party account. It can be changed but not cleared. A payment approved before the change no longer posts what was approved: it is refused (APPROVAL_STALE) until approved again.",
     })
   ),
   // #45: the company's default payment terms, per side.
@@ -1279,6 +1287,8 @@ const EXCHANGE_ROOT_TYPES: Record<string, string[]> = {
   exchangeLossAccount: ['Expense'],
   exchangeRevaluationAccount: ['Equity', 'Liability'],
   discountAccount: ['Expense', 'Income'],
+  // Issue 245: a receipt's write-off is a cost; a supplier's is a gain.
+  writeOffAccount: ['Expense', 'Income'],
 };
 
 async function exchangeAccountProblem(
@@ -1305,6 +1315,8 @@ async function exchangeAccountProblem(
         ? '635'
         : field === 'discountAccount'
         ? '521'
+        : field === 'writeOffAccount'
+        ? '811'
         : '4131'
     } or a sub-account of it)`;
   }
@@ -1327,6 +1339,7 @@ const EXCHANGE_FIELDS = [
   'exchangeLossAccount',
   'exchangeRevaluationAccount',
   'discountAccount',
+  'writeOffAccount',
 ] as const;
 const SWITCHES = [
   'enablePartialPayment',
@@ -1343,7 +1356,7 @@ export const updateAccountingSettings: WriteTool = {
   name: 'update_accounting_settings',
   kind: 'write',
   description:
-    "Change company accounting settings: enablePartialPayment; the pricing switches enablePricingRule, enableCouponCode and enableDiscounting, and the discountAccount discounts post to (#15: a leaf Expense or Income account); and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). India: gstin, the company’s GSTIN (checked). United States (#91): ein, the company’s EIN (9 digits, stored XX-XXXXXXX; null clears it), which donor acknowledgment letters print; #129: taxCode, the company’s tax code in any country but Singapore (Vietnam’s MST, Poland’s NIP; the same as ein or gstin where those apply), checked by its country’s rule; #52: defaultExportType (WPAY / WOPAY / null) and exportLuts (the LUTs filed, ARN and dates, replacing the list). #45: the default payment terms, salesPaymentTermDays and purchasePaymentTermDays (days; 0 or null none; no draft changes). Give at least one. Returns the before and after values and, when something changed, its AuditRecord (SettingChanged). Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them. #53: not the purchase order sign-off threshold (purchaseOrderApprovalAbove): it is the approver's setting, set on the approver surface (POST /api/approvals/settings); given here it is refused (BUSINESS_RULE_VIOLATION) and nothing changes. get_order shows it (signOff.threshold).",
+    "Change company accounting settings: enablePartialPayment; the pricing switches enablePricingRule, enableCouponCode and enableDiscounting, and the discountAccount discounts post to (#15: a leaf Expense or Income account); the writeOffAccount a payment's write-off posts to (issue 245: a leaf Expense or Income account; changed, never cleared); and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). India: gstin, the company’s GSTIN (checked). United States (#91): ein, the company’s EIN (9 digits, stored XX-XXXXXXX; null clears it), which donor acknowledgment letters print; #129: taxCode, the company’s tax code in any country but Singapore (Vietnam’s MST, Poland’s NIP; the same as ein or gstin where those apply), checked by its country’s rule; #52: defaultExportType (WPAY / WOPAY / null) and exportLuts (the LUTs filed, ARN and dates, replacing the list). #45: the default payment terms, salesPaymentTermDays and purchasePaymentTermDays (days; 0 or null none; no draft changes). Give at least one. Returns the before and after values and, when something changed, its AuditRecord (SettingChanged). Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them. #53: not the purchase order sign-off threshold (purchaseOrderApprovalAbove): it is the approver's setting, set on the approver surface (POST /api/approvals/settings); given here it is refused (BUSINESS_RULE_VIOLATION) and nothing changes. get_order shows it (signOff.threshold).",
   input: settingsInput,
   async run(ctx, input: InferShape<typeof settingsInput.shape>, call) {
     const { fyo } = ctx;

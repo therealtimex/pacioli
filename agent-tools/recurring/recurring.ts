@@ -409,6 +409,9 @@ export async function bodyFromDocument(
           ? { credit: moneyToString(credit) }
           : {}),
         ...(r.party ? { party: String(r.party) } : {}),
+        // Task fa1 (#246, lead's control 6): a line naming a fixed asset
+        // keeps it; each draft is checked by the journal tool's rules.
+        ...(r.fixedAsset ? { fixedAsset: String(r.fixedAsset) } : {}),
         ...(r.referenceName
           ? {
               against: {

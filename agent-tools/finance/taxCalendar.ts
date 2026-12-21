@@ -462,7 +462,7 @@ function spendableOf(
 }
 
 /** The owner's sentence: {en, vi, parts}, the only place figures are grouped. */
-function spendableSentence(
+export function spendableSentence(
   cashNow: Units,
   total: Units,
   left: Units,
@@ -478,21 +478,24 @@ function spendableSentence(
   ];
   const say = (lang: 'en' | 'vi') => {
     const x = (v: Units) => sayAmount(v, lang);
+    // #244: cash keeps its minus (U+2212, as bridge's `signed`); the other
+    // figures are never negative, or ("short") the words say the direction.
+    const cash = (v: Units) => (v < ZERO ? `−${x(v)}` : x(v));
     const en = lang === 'en';
     const head =
       left < ZERO
         ? en
-          ? `Cash of ${x(cashNow)} does not cover the ${x(
+          ? `Cash of ${cash(cashNow)} does not cover the ${x(
               total
             )} of tax already owed or building up: ${x(left)} short`
-          : `Tiền hiện có ${x(cashNow)} không đủ cho ${x(
+          : `Tiền hiện có ${cash(cashNow)} không đủ cho ${x(
               total
             )} thuế đã phải nộp hoặc đang phát sinh: thiếu ${x(left)}`
         : en
-        ? `Of cash of ${x(cashNow)}, ${x(
+        ? `Of cash of ${cash(cashNow)}, ${x(
             total
           )} is tax already owed or building up, leaving ${x(left)} to spend`
-        : `Trong ${x(cashNow)} tiền hiện có, ${x(
+        : `Trong ${cash(cashNow)} tiền hiện có, ${x(
             total
           )} là thuế đã phải nộp hoặc đang phát sinh, còn ${x(
             left

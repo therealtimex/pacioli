@@ -88,6 +88,10 @@ import {
   fctRemark,
 } from '../fct/fctVoucher';
 
+/** Issue 245: `writeoff`, as the tool's input describes it. */
+export const WRITE_OFF_HELP =
+  'Issue 245: the part of `amount` settled without money, such as a bank or card fee taken off, or a small balance let go. It is part of `amount`, not added to it: `amount` stays what is settled on the invoice (the invoice\'s outstanding goes down by `amount`), and the money moved is `amount` − `writeoff` (the answer\'s `amountPaid`). E.g. a 1,000.00 invoice paid 971.00 after a 29.00 fee: amount "1000.00", writeoff "29.00". Must be less than `amount`: to write off the whole of what is owed with no money moving, draft a journal entry against the invoice instead (JOURNAL_RECIPES.md, "Writing off what is owed without a payment"); refused otherwise (WRITE_OFF_WHOLE). Posts to the company\'s writeOffAccount (update_accounting_settings): debited on money received, credited on money paid to a supplier; refused when there is none (WRITE_OFF_ACCOUNT_MISSING). Company-currency payments only: refused with exchangeRate or vndRate, and when the payment is drafted as a foreign contractor\'s FCT voucher (WRITE_OFF_NOT_HERE). Signed with the approval. For a US nonprofit, the donor letter for that gift is held until the owner says on the Donors page what the write-off was (a fee or a forgiven amount).';
+
 const input = s.object({
   ...writeFields,
   invoiceType: s.enum(
@@ -118,6 +122,13 @@ const input = s.object({
     })
   ),
   clearanceDate: s.optional(s.date('Date the bank cleared the payment.')),
+  // Issue 245 (task dw1): the part of `amount` settled without money.
+  writeoff: s.optional(
+    s.money({
+      positive: true,
+      description: WRITE_OFF_HELP,
+    })
+  ),
   vndRate: s.optional(
     s.money({
       positive: true,
@@ -162,6 +173,8 @@ export async function serializePaymentDoc(fyo: Fyo, payment: Doc) {
     party: payment.party as string,
     date: dateToISO(payment.date),
     amount: moneyToString(payment.amount),
+    // Issue 245: only with a write-off: it, and the money moved.
+    ...writeOffView(payment),
     paymentMethod: payment.paymentMethod as string,
     ...(await cashAndPartyAccounts(fyo, payment)),
     referenceId: (payment.referenceId as string) || null,
@@ -232,11 +245,85 @@ export async function draftResult(fyo: Fyo, payment: Doc) {
   };
 }
 
+/** Issue 245: the answer's `writeoff` and `amountPaid`, only with a write-off. */
+function writeOffView(payment: Doc) {
+  const writeoff = payment.writeoff as Money | undefined;
+  if (!writeoff || writeoff.isZero()) return {};
+  return {
+    writeoff: moneyToString(writeoff),
+    amountPaid: moneyToString((payment.amount as Money).sub(writeoff)),
+  };
+}
+
+function writeOffNotHere(message: string): FieldIssue {
+  return { field: 'writeoff', code: 'WRITE_OFF_NOT_HERE', message };
+}
+
+/**
+ * Issue 245: why `writeoff` can't be drafted, or null. Checked before
+ * anything is drafted: a foreign-currency or VND-account payment (drafted
+ * as a journal entry), a write-off that is the whole amount, and the
+ * company's write-off account (set, a leaf, not disabled).
+ */
+async function writeOffRefusal(
+  fyo: Fyo,
+  args: Input,
+  invoice: Record<string, unknown>
+): Promise<FieldIssue | null> {
+  if (isForeignCurrencyDoc(fyo, invoice.currency) || args.exchangeRate)
+    return writeOffNotHere(
+      `${args.invoice} is settled by a journal entry (its currency is not the company's), which takes no write-off. Pay the amount moved, and write off the rest with a journal entry against the invoice. Nothing was saved.`
+    );
+  if (args.vndRate)
+    return writeOffNotHere(
+      'a payment from a VND account on books kept in another currency is drafted as a journal entry, which takes no write-off. Pay the amount moved, and write off the rest with a journal entry against the invoice. Nothing was saved.'
+    );
+  const writeoff = fyo.pesa(args.writeoff!);
+  const amount = fyo.pesa(args.amount);
+  if (writeoff.gte(amount))
+    return {
+      field: 'writeoff',
+      code: 'WRITE_OFF_WHOLE',
+      message: `a write-off of ${moneyToString(writeoff)} is ${
+        writeoff.eq(amount) ? 'the whole' : 'more than the'
+      } payment of ${moneyToString(
+        amount
+      )}, so no money would move. The write-off is part of amount, not added to it. To write off what is owed without a payment, draft a journal entry against the invoice (JOURNAL_RECIPES.md, "Writing off what is owed without a payment"). Nothing was saved.`,
+      params: {
+        writeoff: moneyToString(writeoff),
+        amount: moneyToString(amount),
+      },
+    };
+  const name = fyo.singles.AccountingSettings?.writeOffAccount as
+    | string
+    | null
+    | undefined;
+  const row = name ? await loadRaw(fyo, 'Account', name) : null;
+  const problem = !name
+    ? 'there is no write-off account'
+    : !row
+    ? `the write-off account "${name}" does not exist`
+    : row.isGroup
+    ? `the write-off account "${name}" is a group`
+    : row.disabled
+    ? `the write-off account "${name}" is disabled`
+    : null;
+  if (!problem) return null;
+  return {
+    field: 'writeoff',
+    code: 'WRITE_OFF_ACCOUNT_MISSING',
+    message: `${problem} to post the ${moneyToString(
+      writeoff
+    )} to. Set one with update_accounting_settings { writeOffAccount } (a leaf expense or income account). Nothing was saved.`,
+    params: { writeOffAccount: name ?? null },
+  };
+}
+
 export const createDraftPayment: WriteTool = {
   name: 'create_draft_payment',
   kind: 'write',
   description:
-    'Create a DRAFT payment against one submitted invoice: invoiceType SalesInvoice receives money from the customer, PurchaseInvoice pays the supplier. Posts nothing and leaves the outstanding amount unchanged until it is approved and posted with submit_document. Partial amounts need enablePartialPayment. Vietnam (#111 P4, preview): paying a supplier marked as a foreign contractor (set_party_foreign_contractor) drafts ONE journal entry holding the payment and the foreign contractor tax withheld (Dr payable `amount` / Cr cash, Cr 3331 VAT, Cr 3334 CIT; a price that excludes the taxes is grossed up, base / (1 − VAT% − CIT%), and the tax this company bears is debited to the party\'s account), so neither posts without the other; `payment` is null, `journalEntry` the voucher, and `fct` the figures with `summary` lines. When the tax can\'t be drafted without guessing (a default missing, books not in VND, paid from a foreign-currency account, a date before the rates, no 3331/3334 account), the payment is drafted alone and `fct.drafted` is false with `reason` and `message`. A foreign invoice\'s tax is in VND at exchangeRate.',
+    'Create a DRAFT payment against one submitted invoice: invoiceType SalesInvoice receives money from the customer, PurchaseInvoice pays the supplier. Posts nothing and leaves the outstanding amount unchanged until it is approved and posted with submit_document. Partial amounts need enablePartialPayment. Issue 245: `writeoff` settles part of `amount` without money (a fee taken off, a small balance let go): the invoice is settled by `amount`, the money moved is `amount` − `writeoff` (`amountPaid` in the answer), and the rest posts to the writeOffAccount. Vietnam (#111 P4, preview): paying a supplier marked as a foreign contractor (set_party_foreign_contractor) drafts ONE journal entry holding the payment and the foreign contractor tax withheld (Dr payable `amount` / Cr cash, Cr 3331 VAT, Cr 3334 CIT; a price that excludes the taxes is grossed up, base / (1 − VAT% − CIT%), and the tax this company bears is debited to the party\'s account), so neither posts without the other; `payment` is null, `journalEntry` the voucher, and `fct` the figures with `summary` lines. When the tax can\'t be drafted without guessing (a default missing, books not in VND, paid from a foreign-currency account, a date before the rates, no 3331/3334 account), the payment is drafted alone and `fct.drafted` is false with `reason` and `message`. A foreign invoice\'s tax is in VND at exchangeRate.',
   input,
   async run(ctx, args: Input, call) {
     const { fyo } = ctx;
@@ -263,6 +350,12 @@ export const createDraftPayment: WriteTool = {
     const invoice = await loadRaw(fyo, args.invoiceType, args.invoice);
     if (!invoice) {
       throw validationError([{ field: 'invoice', message: `${args.invoiceType} "${args.invoice}" does not exist` }]);
+    }
+
+    // Issue 245: a write-off is checked before anything else is drafted.
+    if (args.writeoff) {
+      const refusal = await writeOffRefusal(fyo, args, invoice);
+      if (refusal) throw validationError([refusal]);
     }
 
     if (isForeignCurrencyDoc(fyo, invoice.currency)) {
@@ -365,6 +458,15 @@ export const createDraftPayment: WriteTool = {
           cashCurrency: (account?.currency as string) || null,
         })
       : null;
+    // Issue 245: the voucher is a journal entry, which takes no write-off.
+    if (fct?.drafted && args.writeoff)
+      throw validationError([
+        writeOffNotHere(
+          `${String(
+            invoice.party
+          )} is a foreign contractor, so this payment is drafted as one journal entry with the tax withheld, which takes no write-off. Pay the amount moved, and write off the rest with a journal entry against the invoice. Nothing was saved.`
+        ),
+      ]);
     if (fct?.drafted) {
       const name = await createDraftJournalEntry(fyo, {
         date: args.date,
@@ -406,6 +508,10 @@ export const createDraftPayment: WriteTool = {
       { referenceType: args.invoiceType, referenceName: args.invoice, amount },
     ]);
     await payment.set('amount', amount);
+    // Issue 245: part of the amount, after it (an amount set later would
+    // not change it, but the model reads them together).
+    const writeoff = args.writeoff ? fyo.pesa(args.writeoff) : fyo.pesa(0);
+    if (args.writeoff) await payment.set('writeoff', writeoff);
     if (args.referenceId) await payment.set('referenceId', args.referenceId);
     if (args.clearanceDate) await payment.set('clearanceDate', dateFromISO(args.clearanceDate));
 
@@ -415,7 +521,8 @@ export const createDraftPayment: WriteTool = {
       if (doc.paymentType !== (pay ? 'Pay' : 'Receive')) problems.push(`paymentType is ${String(doc.paymentType)}`);
       if (!(doc.amount as Money).eq(amount)) problems.push(`amount is ${moneyToString(doc.amount)}`);
       if (forRows.length !== 1 || !(forRows[0].amount as Money).eq(amount)) problems.push('allocation to the invoice differs from amount');
-      if (doc.writeoff && !(doc.writeoff as Money).isZero()) problems.push(`writeoff is ${moneyToString(doc.writeoff)}`);
+      if (!((doc.writeoff as Money | undefined) ?? fyo.pesa(0)).eq(writeoff))
+        problems.push(`writeoff is ${moneyToString(doc.writeoff)}`);
       if (doc.account !== fromAccount) problems.push(`account is ${String(doc.account)}`);
       if (doc.paymentAccount !== toAccount) problems.push(`paymentAccount is ${String(doc.paymentAccount)}`);
       if (dateToISO(doc.date) !== args.date) problems.push(`date is ${String(dateToISO(doc.date))}`);

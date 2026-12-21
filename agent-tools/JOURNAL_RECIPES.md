@@ -241,6 +241,25 @@ For purchase invoices the sides are reversed: the amount on account is credited,
 - with partial payments off, each invoice is settled in full.
 - **An advance that came as a Payment** (not a journal entry) stays "unallocated" on the payment's side after a settlement uses it. The party's balance is still right, but the payment itself is not marked as used. Referencing a payment from a settlement line is planned, not yet built.
 
+### 9a. Writing off what is owed without a payment (issue 245)
+
+**When part of it is paid**, it isn't a journal entry: `create_draft_payment` takes `writeoff`, the part of `amount` that is no money. For example, a 1,000.00 invoice paid 971.00 after a 29.00 bank fee is `amount: "1000.00", writeoff: "29.00"`. The invoice is settled by 1,000.00, the bank moves 971.00 (the answer's `amountPaid`), and 29.00 goes to the company's write-off account (`update_accounting_settings { writeOffAccount }`; 811 by default in Vietnam).
+
+**When no money moves at all**, write the balance off with a journal entry against the invoice. A Payment would need a cash account and a method for money that never moved, so `create_draft_payment` refuses a write-off of the whole amount (`WRITE_OFF_WHOLE`):
+
+```json
+{ "date": "2026-06-30", "referenceNumber": "KC-0601", "userRemark": "Write off SINV-1007: the customer has closed",
+  "links": [{ "schemaName": "SalesInvoice", "name": "SINV-1007" }],
+  "lines": [
+    { "account": "811", "debit": "2500000" },
+    { "account": "131", "credit": "2500000", "party": "Công ty B", "against": { "schemaName": "SalesInvoice", "name": "SINV-1007" } }
+  ] }
+```
+
+- **For a supplier's bill** let go, the sides are reversed: Dr 331 against the bill, Cr the account the gain goes to.
+- **Which account** is the accountant's call: a bad debt may go to a provision rather than 811. Ask the owner when it isn't clear.
+- **US nonprofits:** the donor letter counts such an entry as written off. Until the owner says on the Donors page whether it was a fee or a forgiven amount, letters for that gift are held.
+
 ## 10. A sole proprietor's contributions and draws (United States)
 
 These are for a company whose organization type is `sole-proprietor` (issue 170). The Standard chart has no account numbers, so the accounts are named.

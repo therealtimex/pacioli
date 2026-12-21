@@ -30,6 +30,8 @@ import {
   linesOf,
   postedDisposals,
 } from 'models/fixedAssets/fixedAssets';
+import { unregisteredAccountWords } from 'models/fixedAssets/reconciliation';
+import { reconciliationOut } from '../tools/fixedAssets';
 import { Money } from 'pesa';
 import {
   AccountingBookDefinition,
@@ -221,6 +223,20 @@ export interface BookCheck {
    * `differences` says the same in English.
    */
   items?: BookCheckItem[];
+  /**
+   * Task fa1 (#246), the fixed asset register's check: each account's
+   * state (reconciled, unreconciled, contradicted, indeterminate), the
+   * entries on it that name no asset, and the words (local, en).
+   */
+  reconciliation?: BookReconciliation[];
+}
+
+/** Task fa1 (#246): one account of the fixed asset register's check. */
+export interface BookReconciliation
+  extends Omit<ReturnType<typeof reconciliationOut>, 'words'> {
+  account: string;
+  kind: 'asset' | 'accumulated';
+  words: Label | null;
 }
 
 /** One row or section a check names (Issue 204 follow-up). */
@@ -1312,6 +1328,32 @@ async function assetBook(
           r.balance
         )}`
     );
+  // Task fa1 (#246, lead's L-3): equal totals with entries naming no asset
+  // don't tie; the amounts' lines above are unchanged.
+  for (const r of register.ledger.accumulatedAccounts) {
+    const rc = r.reconciliation;
+    if (rc.state !== 'indeterminate') continue;
+    const n = rc.unlinked.length + (rc.mixed?.entries.length ?? 0);
+    differences.push(
+      `${r.account}: register ${money(r.register)}, ledger ${money(
+        r.balance
+      )}; ${n} ${n === 1 ? 'entry names' : 'entries name'} no asset`
+    );
+  }
+  const localWords = (w: { en: string; vi: string } | null): Label | null =>
+    w ? { local: w.vi, en: w.en } : null;
+  const reconciliation: BookReconciliation[] = [
+    ...register.ledger.assetAccounts,
+    ...register.ledger.accumulatedAccounts,
+  ].map((r) => {
+    const out = reconciliationOut(r.reconciliation);
+    return {
+      account: r.account,
+      kind: r.reconciliation.kind,
+      ...out,
+      words: localWords(out.words),
+    };
+  });
   // Task vn12 (#116): the register names only the accounts its assets use, so
   // an asset that was never registered isn't compared at all, and an empty
   // register would tie. Every other fixed asset account with a balance is a
@@ -1336,10 +1378,21 @@ async function assetBook(
     const balance = (await balanceWithBookStart(fyo, name, args.toDate)).mul(
       accountType === 'Fixed Asset' ? 1 : -1
     );
-    if (!balance.isZero())
+    if (!balance.isZero()) {
       differences.push(
         `${name}: register ${money(zero())}, ledger ${money(balance)}`
       );
+      reconciliation.push({
+        account: name,
+        kind: accountType === 'Fixed Asset' ? 'asset' : 'accumulated',
+        state: 'unreconciled',
+        difference: money(balance),
+        unlinked: [],
+        unlinkedTotal: money(zero()),
+        mixed: null,
+        words: localWords(unregisteredAccountWords(fyo, name, balance)),
+      });
+    }
   }
   const cost = [...sums.values()].reduce((a, s) => a.add(s.cost), zero());
   return {
@@ -1354,6 +1407,7 @@ async function assetBook(
         },
         ties: !differences.length,
         differences,
+        reconciliation,
       },
     ],
   };
