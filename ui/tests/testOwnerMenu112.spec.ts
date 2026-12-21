@@ -82,10 +82,17 @@ test('vn12 piece 7: every page of the full menu is in the owner’s menu or on t
         [],
         `${kind} ${credential}: nothing is lost`
       );
+      // Issue 247: a named approver's menu has Settings too (This device,
+      // every sign-in's page: lib/credentials pageMayOpen); a link into its
+      // rows stays the owner's (the links' rule, `shown`).
       t.deepEqual(
         [...own].filter((to) => !full.has(to)),
-        ['/overdue?side=payable'],
-        `${kind} ${credential}: only Overdue's suppliers are new`
+        credential === 'owner'
+          ? ['/overdue?side=payable']
+          : ['/overdue?side=payable', '/settings'],
+        `${kind} ${credential}: only Overdue's suppliers are new${
+          credential === 'owner' ? '' : ', and Settings (issue 247)'
+        }`
       );
       ses.session.credential = null as never;
     }

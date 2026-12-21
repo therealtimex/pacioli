@@ -43,7 +43,7 @@ export default defineEntry({
   group: 'Setup',
   source: 'SettingsAgentGroups.vue',
   about:
-    'Settings’ read-only groups for what the agent sets (issue 142): Selling (part payments, terms, document numbers, pricing, tills), Stock (valuation, fixed once stock has moved; location; accounts), Accounts Pacioli posts to, and Your agent and people (the agent key, sign-ins, cashiers). Each row says what is in force and that the agent changes it; the owner opens the pages that hold the rest.',
+    'Settings’ read-only groups for what the agent sets (issue 142): Selling (part payments, terms, document numbers, pricing, tills), Stock (valuation, fixed once stock has moved; location; accounts), Accounts Pacioli posts to, and Your agent and people (the agent key; issue 247: sign-ins are under Approvals and cashiers under Selling, so an older server’s sign-ins only). Each row says what is in force and that the agent changes it; the owner opens the pages that hold the rest.',
   states: [
     {
       id: 'default',
@@ -54,9 +54,11 @@ export default defineEntry({
     {
       id: 'focus',
       kind: 'focus',
-      label: 'Open on the sign-ins, focused',
+      // Issue 247: Sign-ins are under Approvals now (this group keeps them
+      // for an older server only): the agent key's Open, focused.
+      label: 'Open on the agent key, focused',
       render: groups(SETTINGS_VIEW),
-      focus: '[data-row=sign-ins] [data-test=setting-open]',
+      focus: '[data-row=agent-key] [data-test=setting-open]',
     },
     {
       id: 'new',
