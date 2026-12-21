@@ -76,7 +76,8 @@ export type IneligibleReason =
   | 'BEFORE_OPENING'
   | 'BEFORE_IN_SERVICE'
   | 'ASSET_DISPOSED'
-  | 'DEPRECIATION_DRAFT_PENDING';
+  | 'DEPRECIATION_DRAFT_PENDING'
+  | 'ASSET_DRAFT_PENDING';
 
 export type NotMatchableReason =
   | 'NOT_JOURNAL_ENTRY'
@@ -194,13 +195,26 @@ export async function bookedInMonth(
 export function ineligibility(
   asset: FixedAssetRow,
   date: string,
-  state: Pick<AssetState, 'draftEntries'>,
+  state: Pick<AssetState, 'draftEntries' | 'pendingEntries'>,
   disposedOn: string | undefined
 ): IneligibleReason | null {
   if (asset.openingDate && date <= asset.openingDate) return 'BEFORE_OPENING';
   if (date < asset.inServiceDate) return 'BEFORE_IN_SERVICE';
   if (disposedOn) return 'ASSET_DISPOSED';
+  return pendingDraft(state);
+}
+
+/**
+ * An open draft naming the asset (core reading B1): a match now would
+ * make it stale, and it would post as drafted. Depreciation drafts keep
+ * their own reason; any other (a disposal with no catch-up, …) is
+ * ASSET_DRAFT_PENDING. Used on confirm and on take-back.
+ */
+export function pendingDraft(
+  state: Pick<AssetState, 'draftEntries' | 'pendingEntries'>
+): 'DEPRECIATION_DRAFT_PENDING' | 'ASSET_DRAFT_PENDING' | null {
   if (state.draftEntries.length) return 'DEPRECIATION_DRAFT_PENDING';
+  if (state.pendingEntries.length) return 'ASSET_DRAFT_PENDING';
   return null;
 }
 

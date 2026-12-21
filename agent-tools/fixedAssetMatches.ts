@@ -33,6 +33,7 @@ import {
   entryNotMatchable,
   ineligibility,
   matchContext,
+  pendingDraft,
 } from 'models/fixedAssets/matchCandidates';
 import { ModelNameEnum } from 'models/types';
 import { getCurrencyMinorUnit } from 'utils/currency';
@@ -315,6 +316,8 @@ async function confirm(fyo: Fyo, input: MatchInput, note: string) {
             asset: a.asset,
             ...(why === 'DEPRECIATION_DRAFT_PENDING'
               ? { drafts: state.draftEntries }
+              : why === 'ASSET_DRAFT_PENDING'
+              ? { drafts: state.pendingEntries }
               : {}),
           }
         );
@@ -457,22 +460,46 @@ async function takeBack(fyo: Fyo, input: MatchInput, note: string) {
     for (const a of active?.amounts ?? []) {
       const asset = ctx.assets.find((x) => x.name === a.asset)!;
       const state = ctx.states.get(a.asset)!;
-      if (state.draftEntries.length)
+      // Core reading S3-1: a posted disposal took off the accumulated
+      // depreciation this match counted; taking it back would leave the
+      // disposed asset below 0, with no way to match it again.
+      const disposedOn = ctx.disposed.get(a.asset);
+      if (disposedOn && disposedOn >= latest!.entryDate)
         refuse(
           'BUSINESS_RULE_VIOLATION',
-          ineligibleWords(
-            a.asset,
-            latest!.entryDate,
-            'DEPRECIATION_DRAFT_PENDING',
-            state,
-            asset
-          ),
+          `${a.asset} was disposed of on ${disposedOn}, and that disposal took off the depreciation this match counts. Cancel the disposal first; then take the match back.`,
+          { field: 'entry', reason: 'ASSET_DISPOSED', asset: a.asset }
+        );
+      const pending = pendingDraft(state);
+      if (pending)
+        refuse(
+          'BUSINESS_RULE_VIOLATION',
+          ineligibleWords(a.asset, latest!.entryDate, pending, state, asset),
           {
             field: 'entry',
-            reason: 'DEPRECIATION_DRAFT_PENDING',
+            reason: pending,
             asset: a.asset,
-            drafts: state.draftEntries,
+            drafts:
+              pending === 'DEPRECIATION_DRAFT_PENDING'
+                ? state.draftEntries
+                : state.pendingEntries,
           }
+        );
+      // Core reading S3-2: the same floor as on confirm.
+      if (
+        state.bookedBy.linked
+          .add(state.bookedBy.matched)
+          .sub(a.amount)
+          .isNegative()
+      )
+        refuse(
+          'BUSINESS_RULE_VIOLATION',
+          `Taking back the match of ${moneyToString(a.amount)} to ${
+            a.asset
+          } would leave less depreciation booked for it after its start than its matched reversals take off (${moneyToString(
+            state.bookedBy.linked.add(state.bookedBy.matched).sub(a.amount)
+          )}). Take back the reversal first.`,
+          { field: 'entry', reason: 'OVER_DEPRECIATED', asset: a.asset }
         );
       const after = state.booked.sub(a.amount);
       if (after.gt(asset.cost.sub(asset.residualValue)))
@@ -560,7 +587,7 @@ function ineligibleWords(
   asset: string,
   date: string,
   why: string,
-  state: { draftEntries: string[] },
+  state: { draftEntries: string[]; pendingEntries: string[] },
   row: { openingDate: string | null; inServiceDate: string }
 ): string {
   switch (why) {
@@ -572,6 +599,10 @@ function ineligibleWords(
       return `${asset} was put in use on ${row.inServiceDate}; it has no depreciation on ${date}.`;
     case 'ASSET_DISPOSED':
       return `${asset} has a posted disposal: a match can't change the depreciation that disposal took off. Leave the entry unreconciled, or ask an accountant.`;
+    case 'ASSET_DRAFT_PENDING':
+      return `${asset} is named in a draft not posted (${state.pendingEntries.join(
+        ', '
+      )}), such as its disposal. Post or discard it first: a match now would leave that draft as drafted before the match, and it would post so.`;
     default:
       return `${asset} has depreciation in a draft not posted (${state.draftEntries.join(
         ', '

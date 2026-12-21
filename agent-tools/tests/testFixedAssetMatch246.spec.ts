@@ -15,6 +15,9 @@
  *   (reconciled) and the same match when the opening held it
  *   (contradicted: never green); the Opening Entry that starts the books
  *   isn't matchable.
+ * - E (core reading 1): a pending disposal draft with no catch-up line
+ *   refuses a match, a reversal and a take-back (B1); a take-back after a
+ *   posted disposal (S3-1) or below a matched reversal (S3-2) is refused.
  * - D: lapses: changed content, an asset's account or opening moved, an
  *   entry after a posted disposal; a valid pre-disposal match through a
  *   drafted disposal; an asset disposed before is ineligible; a
@@ -677,6 +680,93 @@ async function openingCompany(fyo: Fyo, prefix: string, openingAccumulated: stri
   });
 
   test('D: close', async () => {
+    await fyo.close();
+  });
+}
+
+/* ================================================================== */
+/* E: core reading 1 (B1, S3-1, S3-2): drafts and disposals            */
+/* ================================================================== */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof company>>;
+  let unnamed = '';
+  let disposalDraft = '';
+  const dispose = (asset: string) =>
+    c.write('create_draft_asset_disposal', { asset, date: '2026-04-30', gainAccount: '711', lossAccount: '811' });
+
+  test('E: setup; TS-Z has March and April booked by 31 March naming it; 2,000,000 on 30 April names no asset', async () => {
+    c = await company(fyo, 'fa2e');
+    await c.je('2026-01-02', [{ account: '1121-07', debit: '900000000' }, { account: '4111', credit: '900000000' }]);
+    await c.je('2026-03-01', [{ account: '2111', debit: '360000000' }, { account: '1121-07', credit: '360000000' }]);
+    for (const code of ['TS-Z', 'TS-Y', 'TS-X']) await c.write('create_fixed_asset', asset(code));
+    await c.je('2026-03-31', [
+      { account: '6422', debit: '4000000', fixedAsset: 'TS-Z' },
+      { account: '2141', credit: '4000000', fixedAsset: 'TS-Z' },
+    ]);
+    unnamed = await c.je('2026-04-30', dep('2000000'));
+  });
+
+  test('E (B1): a disposal draft with no catch-up line is pending: a match and a reversal are refused', async (t) => {
+    const d = await dispose('TS-Z');
+    disposalDraft = d.journalEntry.name;
+    t.deepEqual([d.depreciationToDate, d.accumulatedDepreciation], ['0.00', '4000000.00'], 'no catch-up: the draft names TS-Z on 2111 and 2141 only');
+    const e = await c.entryOf('2026-04-30', unnamed);
+    t.deepEqual(e.ineligible.find((x: Any) => x.asset === 'TS-Z'), { asset: 'TS-Z', reason: 'ASSET_DRAFT_PENDING' }, 'listed as ineligible: ASSET_DRAFT_PENDING');
+    const before = await c.rows();
+    const err = await c.refused(c.match('2026-04-30', unnamed, [{ asset: 'TS-Z', amount: '2000000' }]));
+    t.deepEqual([err.details.reason, err.details.drafts], ['ASSET_DRAFT_PENDING', [disposalDraft]], 'a match: ASSET_DRAFT_PENDING, naming the disposal draft');
+    t.match(err.message, /draft not posted .*Post or discard it first/, 'in words');
+    const rev = await c.je('2026-04-30', dep('1000000', true));
+    const err2 = await c.refused(c.match('2026-04-30', rev, [{ asset: 'TS-Z', amount: '-1000000' }]));
+    t.equal(err2.details.reason, 'ASSET_DRAFT_PENDING', 'a reversal: refused the same way');
+    t.equal(await c.rows(), before, 'nothing recorded');
+    await c.write('discard_draft', { schemaName: 'JournalEntry', name: disposalDraft });
+  });
+
+  test('E (B1): discarded, the match goes through; a new disposal draft counts it; a take-back waits for that draft', async (t) => {
+    await c.match('2026-04-30', unnamed, [{ asset: 'TS-Z', amount: '2000000' }]);
+    const d = await dispose('TS-Z');
+    t.deepEqual([d.depreciationToDate, d.accumulatedDepreciation], ['0.00', '6000000.00'], 'the new disposal removes 6,000,000: 4,000,000 named and 2,000,000 matched');
+    const err = await c.refused(c.unmatch(unnamed));
+    t.deepEqual([err.details.reason, err.details.drafts], ['ASSET_DRAFT_PENDING', [d.journalEntry.name]], 'the take-back: ASSET_DRAFT_PENDING');
+    await c.write('discard_draft', { schemaName: 'JournalEntry', name: d.journalEntry.name });
+    const back: Any = await c.unmatch(unnamed);
+    t.equal(back.match.action, 'unmatched', 'with the draft discarded, taken back');
+  });
+
+  test('E (S3-1): after a posted disposal (on the entry’s own date) the take-back is refused; with the disposal cancelled, it goes through', async (t) => {
+    const april = await c.je('2026-04-30', dep('2000000'));
+    await c.match('2026-04-30', april, [{ asset: 'TS-Y', amount: '2000000' }]);
+    const d = await dispose('TS-Y');
+    t.equal(d.depreciationToDate, '2000000.00', 'the disposal on 30 April catches up March only (April is matched)');
+    await c.post(d.journalEntry.name);
+    t.deepEqual((await c.accRow('2026-04-30')).lapsed, [], 'the match is still valid on the disposal date');
+    const err = await c.refused(c.unmatch(april));
+    t.deepEqual([err.details.reason, err.details.asset], ['ASSET_DISPOSED', 'TS-Y'], 'ASSET_DISPOSED');
+    t.match(err.message, /Cancel the disposal first/, 'in words');
+    const l = await c.line('2026-04-30', 'TS-Y');
+    t.deepEqual([l.status, l.accumulatedDepreciation], ['Disposed', '0.00'], 'the disposed asset still nets to 0');
+    await c.cancel(d.journalEntry.name);
+    const back: Any = await c.unmatch(april);
+    t.equal(back.match.action, 'unmatched', 'the disposal cancelled: taken back');
+  });
+
+  test('E (S3-2): a take-back that would leave less than a matched reversal takes off is refused; the reversal first', async (t) => {
+    const march = await c.je('2026-03-31', dep('2000000'));
+    await c.match('2026-03-31', march, [{ asset: 'TS-X', amount: '2000000' }]);
+    const rev = await c.je('2026-04-15', dep('1000000', true));
+    await c.match('2026-04-30', rev, [{ asset: 'TS-X', amount: '-1000000' }]);
+    const err = await c.refused(c.unmatch(march));
+    t.deepEqual([err.details.reason, err.details.asset], ['OVER_DEPRECIATED', 'TS-X'], 'OVER_DEPRECIATED');
+    t.match(err.message, /Take back the reversal first/, 'in words');
+    await c.unmatch(rev);
+    const back: Any = await c.unmatch(march);
+    t.equal(back.match.action, 'unmatched', 'the reversal taken back first: then this one');
+    t.deepEqual((await c.line('2026-04-30', 'TS-X')).accumulatedBy.matched, '0.00', 'nothing matched to TS-X');
+  });
+
+  test('E: close', async () => {
     await fyo.close();
   });
 }

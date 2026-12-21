@@ -371,6 +371,14 @@ export interface AssetState {
   drafted: Money;
   draftEntries: string[];
   /**
+   * Task fa2 (#246 round 2, core reading B1): every open draft (not
+   * posted, not cancelled) with a line naming the asset, whatever the
+   * account: `draftEntries` and, for example, a disposal draft with no
+   * catch-up line. A person's match waits for these; `draftEntries` alone
+   * still gates the disposal and depreciation tools.
+   */
+  pendingEntries: string[];
+  /**
    * Accumulated depreciation posted to `asOf` (credit − debit), with the
    * opening when `asOf` is on or after the opening date.
    */
@@ -431,9 +439,11 @@ export async function assetState(
     matched: zero,
   };
   const draftEntries = new Set<string>();
+  const pendingEntries = new Set<string>();
   let disposal: AssetState['disposal'] = null;
   let lastDepreciationDate: string | null = null;
   for (const l of await linesOf(fyo, asset.name)) {
+    if (!l.submitted) pendingEntries.add(l.entry);
     if (l.account === asset.depreciationExpenseAccount) {
       const amount = l.debit.sub(l.credit);
       booked = booked.add(amount);
@@ -473,6 +483,7 @@ export async function assetState(
     booked,
     drafted,
     draftEntries: [...draftEntries].sort(),
+    pendingEntries: [...pendingEntries].sort(),
     accumulated,
     disposal,
     lastDepreciationDate,
