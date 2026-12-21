@@ -1025,6 +1025,45 @@ const facts = (ws: Any[]) =>
   });
 }
 
+/* R2: a match on the draft's own date is booked to it, never later;   */
+/* one dated after it is later posted (verifier interim 1, finding 1). */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof fa3Company>>;
+  let onDate = '';
+  let after = '';
+  let march = '';
+
+  test('R2: setup; 500,000 on 31 March and 1,000,000 on 30 April, both naming no asset and matched to TS-W; then March drafted', async () => {
+    c = await fa3Company(fyo, 'fa3r2');
+    onDate = await c.je('2026-03-31', byHand('500000'));
+    await c.match('2026-03-31', onDate, 'TS-W');
+    after = await c.je('2026-04-30', byHand('1000000'));
+    await c.match('2026-04-30', after, 'TS-W');
+    march = (await c.depreciation('2026-03')).journalEntry.name;
+  });
+
+  test('R2: only the 30 April match is later posted; the 31 March one is booked to the draft', async (t) => {
+    const ws = await warningsOf(fyo, march);
+    t.deepEqual(
+      ws.map((w) => [w.code, w.drafted, w.due, laterWithMatch(w)]),
+      [
+        [
+          'DEPRECIATION_BASIS_CHANGED',
+          '500000.00',
+          '1500000.00',
+          [[after, '2026-04-30', '1000000.00', true]],
+        ],
+      ],
+      `${onDate} on the draft's date counts to it; ${after} is later`
+    );
+  });
+
+  test('R2: close', async () => {
+    await fyo.close();
+  });
+}
+
 /* T: the date-bounded sum nets credits on the expense account, and    */
 /* counts an opening dated before the draft.                            */
 {
@@ -1282,6 +1321,18 @@ const warningsOf = async (fyo: Any, name: string) =>
         `${w.code}: no simple redraft: ${w.words.en}`
       );
     for (const w of ws) fullDraftsWayOut(t, w, `V3 ${w.code}, later draft`);
+    const u = ws.find((w) => w.code === 'UNLINKED_DEPRECIATION');
+    t.ok(
+      u.secondTime === false &&
+        u.words.en.includes(
+          'or the draft counted depreciation for it dated after the draft (named below), as drafting does today'
+        ) &&
+        !u.words.en.includes(
+          'changed since this draft was worked out (DEPRECIATION_BASIS_CHANGED), so'
+        ) &&
+        u.words.vi.includes('ghi ngày sau bản nháp (nêu bên dưới)'),
+      `UNLINKED, basis changed, a later draft: the cause names later depreciation, never "changed" alone: ${u.words.en}`
+    );
   });
 
   test('V3: April posted: both carry it as posted; both give the accountant caveat', async (t) => {
