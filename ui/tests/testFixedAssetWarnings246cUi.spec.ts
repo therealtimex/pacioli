@@ -570,7 +570,9 @@ test('fa3: the words exist in en, vi and pl with the same placeholders', (t) => 
       (k) => !w[k] || JSON.stringify(ph(w[k])) !== JSON.stringify(ph(en[k]))
     );
     t.deepEqual(bad, [], `${lang}: every key, same placeholders`);
-    const same = keys.filter((k) => w[k] === en[k] && /[a-z]{4}/.test(en[k].replace(/\{\w+\}/g, '')));
+    const same = keys.filter(
+      (k) => w[k] === en[k] && /[a-z]{4}/.test(en[k].replace(/\{\w+\}/g, ''))
+    );
     t.deepEqual(same, [], `${lang}: translated, not English`);
   }
   t.ok(
@@ -1195,6 +1197,122 @@ test('fa3 batch page: the summary apart, each item’s note, and Approve’s re-
       t.equal(sent.length, 1, `${lang}: unchanged twice: sent`);
     } finally {
       focus.restore();
+      m.unmount();
+    }
+  }
+  t.end();
+});
+
+test('fa3 draft page: the note under the draft notice; none once posted', async (t) => {
+  const doc = (status: string, o: Record<string, unknown> = {}) => ({
+    document: {
+      schemaName: 'JournalEntry',
+      name: 'JV-4601',
+      status,
+      date: '2026-04-30',
+      entryType: 'Depreciation Entry',
+      accounts: [
+        {
+          account: '6422 - Depreciation',
+          debit: '2000000.00',
+          credit: '0.00',
+          asset: 'TS-W',
+        },
+        { account: ACC, debit: '0.00', credit: '2000000.00', asset: 'TS-W' },
+      ],
+      ...o,
+    },
+    approvals: [],
+    batches: [],
+  });
+  const at = async (payload: Any, lang: Lang = 'en') => {
+    useSession(lang);
+    shared!.session.role = 'owner';
+    const m = await mountPage(path.join(pages, 'DocumentPage.vue'), {
+      route: '/doc/JournalEntry/JV-4601',
+      props: { schemaName: 'JournalEntry', name: 'JV-4601' },
+      mocks: {
+        'lib/useApi': {
+          api: {
+            ...baseApi(),
+            view: async (_tk: string, n: string) =>
+              n.startsWith('document/') ? payload : { rows: [], actions: [] },
+          },
+          token: () => 'synthetic-token',
+          handleError: String,
+        },
+        'lib/build': { checkBuild: async () => false },
+        'lib/download': { ...download },
+        'lib/focusHeading': { ...focusHeading, focusAfter: async () => true },
+        'lib/agentAccess': { ...agentAccess },
+      },
+    });
+    await settle(8);
+    return m;
+  };
+  for (const lang of LANGS) {
+    const w = words(lang);
+    const m = await at(
+      doc('Draft', {
+        fixedAssetWarnings: ONE,
+        fixedAssetWarningsCheckedAt: CHECKED,
+      }),
+      lang
+    );
+    try {
+      await waitFor(() => m.byTest('fa-warnings').length > 0);
+      t.equal(
+        m.where('data-state', 'warned').length,
+        1,
+        `${lang}: a draft: the note`
+      );
+      const text = flat(m.one('fa-warnings'));
+      t.ok(
+        text.includes(w['fixedAssetWarning.wayOut.draft']),
+        `${lang}: the draft's way out`
+      );
+      t.ok(
+        text.includes(
+          plain(w['fixedAssetWarning.checkedDraft'].split('{time}')[0])
+        ),
+        `${lang}: when it was last checked`
+      );
+      t.notOk(
+        text.includes(
+          plain(w['fixedAssetWarning.checked'].split('{time}')[1] ?? '@@')
+        ),
+        `${lang}: no Approve sentence on the draft page`
+      );
+    } finally {
+      m.unmount();
+    }
+  }
+  const un = await at(
+    doc('Draft', {
+      fixedAssetWarningsUnavailable: { code: 'READ_FAILED' },
+      fixedAssetWarningsCheckedAt: CHECKED,
+    })
+  );
+  try {
+    await waitFor(() => un.byTest('fa-warnings').length > 0);
+    t.equal(
+      un.where('data-state', 'unavailable').length,
+      1,
+      'unavailable: the short note'
+    );
+    t.notOk(flat(un.one('fa-warnings')).includes('READ_FAILED'), 'no code');
+  } finally {
+    un.unmount();
+  }
+  for (const status of ['Submitted', 'Cancelled']) {
+    const m = await at(doc(status, { fixedAssetWarnings: ONE }));
+    try {
+      await waitFor(
+        () => m.byTest('fa-warnings').length > 0 || m.root.children.length > 0
+      );
+      await settle(4);
+      t.notOk(m.one('fa-warnings'), `${status}: no note`);
+    } finally {
       m.unmount();
     }
   }

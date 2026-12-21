@@ -199,7 +199,8 @@ const quietAttrs = computed(() =>
                   params: { schemaName: e.schemaName, name: e.name },
                 }"
                 >{{ e.name }}</RouterLink
-              >{{ ' ' + entryWords(e) }}
+              >
+              {{ entryWords(e) }}
             </li>
           </ul>
           <ul
@@ -224,7 +225,8 @@ const quietAttrs = computed(() =>
                   params: { schemaName: e.schemaName, name: e.name },
                 }"
                 >{{ e.name }}</RouterLink
-              >{{ ' ' + entryWords(e) }}
+              >
+              {{ entryWords(e) }}
             </li>
           </ul>
           <p
