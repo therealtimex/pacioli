@@ -34,6 +34,13 @@ export default defineEntry({
       render: () => h(PaymentSettlesCard, { settles: [row()] }),
     },
     {
+      id: 'written-off',
+      kind: 'other',
+      label: 'Issue 245: a payment with a write-off says "Settled"',
+      render: () =>
+        h(PaymentSettlesCard, { settles: [row()], writtenOff: true }),
+    },
+    {
       id: 'focus',
       kind: 'focus',
       label: 'Focus on the invoice link',

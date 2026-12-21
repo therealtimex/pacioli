@@ -753,6 +753,9 @@ export default language({
     'batch.noSnapshot': 'Không có nội dung lưu trữ cho chứng từ này.',
 
     'doc.unbalanced': 'Chứng từ này không cân: Nợ {debit}, Có {credit}.',
+    // Task dw2 v2 (issue 245): a discounted batch item's lines.
+    'doc.linesInBatch':
+      'Không hiển thị các dòng bút toán của chứng từ này ở đây: nếu chỉ tính từ chứng từ thì thiếu phần chiết khấu. Số ghi sổ, đã gồm chiết khấu, nằm trong các dòng đã ký của lô ở mục “{posts}”.',
     'doc.unbalancedShort': 'Không cân',
     'doc.cancel': 'HỦY: phê duyệt sẽ ghi bút toán đảo cho mọi dòng dưới đây.',
     'doc.post': 'Phê duyệt sẽ ghi sổ chứng từ nháp này đúng như hiển thị.',
@@ -826,6 +829,31 @@ export default language({
     'partial.writeoff':
       'Khoản xóa nợ hoặc thuế thanh toán không được liệt kê trong các dòng này.',
     'partial.discount': 'Chiết khấu không được liệt kê trong các dòng này.',
+    // Issue 245 round 2 (task dw2): the Amounts box.
+    'amounts.title': 'Số tiền',
+    'amounts.lines': 'Tiền hàng, trước chiết khấu',
+    'amounts.discountBefore': 'Chiết khấu trên cả hóa đơn, trước thuế',
+    'amounts.discountBeforePercent':
+      'Chiết khấu trên cả hóa đơn, trước thuế ({percent}%)',
+    'amounts.discountAfter': 'Chiết khấu trên cả hóa đơn, sau thuế',
+    'amounts.discountsLines': 'Chiết khấu trên dòng hàng, trước thuế',
+    'amounts.discountsBothPercent':
+      'Chiết khấu trước thuế: trên dòng hàng và {percent}% trên cả hóa đơn',
+    'amounts.beforeTax': 'Cộng tiền trước thuế',
+    'amounts.tax': 'Thuế',
+    'amounts.total': 'Tổng cộng',
+    'amounts.settled': 'Số nợ được thanh toán',
+    'amounts.writtenOff': 'Xóa nợ',
+    'amounts.received': 'Thực thu',
+    'amounts.paidOut': 'Thực chi',
+    'amounts.workedOut': 'Tính từ chính số liệu của chứng từ này.',
+    'amounts.asEntered':
+      'Chiết khấu theo số liệu nhập trên chứng từ. Khung này không tách ảnh hưởng của nó tới thuế và tổng cộng.',
+    'amounts.uncheckedSigned':
+      'Không thể đối chiếu cách tính này từ các số liệu hiển thị. Hãy kiểm tra các tổng ở trên và các dòng sổ cái đã ký trước khi quyết định.',
+    'amounts.unchecked':
+      'Không thể đối chiếu cách tính này từ các số liệu hiển thị. Hãy kiểm tra các tổng ở trên.',
+    'settles.settled': 'Số tất toán',
     'partial.foreign': 'Các dòng ngoại tệ hiển thị theo tiền tệ của chứng từ.',
 
     'field.date': 'Ngày',

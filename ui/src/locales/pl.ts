@@ -868,6 +868,9 @@ export default language({
 
     'doc.unbalanced':
       'Ten dokument się nie bilansuje: Wn {debit}, Ma {credit}.',
+    // Task dw2 v2 (issue 245): a discounted batch item's lines.
+    'doc.linesInBatch':
+      'Zapisy księgowe tego dokumentu nie są tu pokazane: wyliczone z samego dokumentu pomijają rabat. To, co zostanie zaksięgowane, razem z rabatem, jest w podpisanych wierszach partii w sekcji „{posts}”.',
     'doc.unbalancedShort': 'Nie bilansuje się',
     'doc.cancel':
       'ANULOWANIE: zatwierdzenie zapisuje storna wszystkich pozycji poniżej.',
@@ -946,6 +949,31 @@ export default language({
     'partial.writeoff':
       'Odpisy i podatki od płatności nie są wyszczególnione w tych zapisach.',
     'partial.discount': 'Rabaty nie są wyszczególnione w tych zapisach.',
+    // Issue 245 round 2 (task dw2): the Amounts box.
+    'amounts.title': 'Kwoty',
+    'amounts.lines': 'Pozycje, przed rabatem',
+    'amounts.discountBefore': 'Rabat od całej faktury, przed podatkiem',
+    'amounts.discountBeforePercent':
+      'Rabat od całej faktury, przed podatkiem ({percent}%)',
+    'amounts.discountAfter': 'Rabat od całej faktury, po podatku',
+    'amounts.discountsLines': 'Rabaty na pozycjach, przed podatkiem',
+    'amounts.discountsBothPercent':
+      'Rabaty przed podatkiem: na pozycjach i {percent}% od całej faktury',
+    'amounts.beforeTax': 'Razem przed podatkiem',
+    'amounts.tax': 'Podatek',
+    'amounts.total': 'Razem',
+    'amounts.settled': 'Rozliczone zadłużenie',
+    'amounts.writtenOff': 'Odpisano',
+    'amounts.received': 'Faktycznie otrzymano',
+    'amounts.paidOut': 'Faktycznie zapłacono',
+    'amounts.workedOut': 'Wyliczone z kwot samego dokumentu.',
+    'amounts.asEntered':
+      'Rabat tak, jak wpisano w dokumencie. Ta ramka nie rozbija jego wpływu na podatek i sumę.',
+    'amounts.uncheckedSigned':
+      'Rozbicia nie da się sprawdzić na podstawie pokazanych kwot. Przed decyzją sprawdź sumy powyżej i podpisane zapisy księgowe.',
+    'amounts.unchecked':
+      'Rozbicia nie da się sprawdzić na podstawie pokazanych kwot. Sprawdź sumy powyżej.',
+    'settles.settled': 'Rozliczono',
     'partial.foreign': 'Zapisy walutowe są pokazane w walucie dokumentu.',
 
     'field.date': 'Data',

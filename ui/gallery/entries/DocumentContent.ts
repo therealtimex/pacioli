@@ -110,6 +110,185 @@ const onApproval = (known: boolean) =>
       ])
   );
 
+/**
+ * Issue 245 round 2 (task dw2): the Amounts box, for Product/UX's as-built
+ * look. Product/UX's APR-0034 and APR-0035 shapes, a pl invoice with line
+ * discounts beside the whole-invoice one (the long combined label), and
+ * the as-entered forms. Synthetic.
+ */
+const SALE_245: SampleSnapshot = {
+  schemaName: 'SalesInvoice',
+  name: 'SINV-SYN-245',
+  party: 'Synthetic Buyer (sample)',
+  date: '2026-12-15',
+  account: 'Debtors',
+  currency: 'VND',
+  exchangeRate: '1',
+  discountAmount: '5000.00',
+  discountPercent: '0',
+  discountAfterTax: false,
+  items: [
+    {
+      item: 'Synthetic service (sample)',
+      account: 'Sales',
+      quantity: '1',
+      rate: '100000.00',
+      amount: '100000.00',
+      tax: 'VAT-10',
+    },
+  ],
+  taxes: [{ account: 'VAT out', rate: '10', amount: '9500.00' }],
+  netTotal: '100000.00',
+  grandTotal: '104500.00',
+  baseGrandTotal: '104500.00',
+};
+const MIXED_245: SampleSnapshot = {
+  ...SALE_245,
+  name: 'FV-SYN-245',
+  currency: 'PLN',
+  discountAmount: '0.00',
+  discountPercent: '5',
+  items: [
+    {
+      item: 'Usługa testowa (sample)',
+      account: 'Sprzedaż',
+      quantity: '1',
+      rate: '1000.00',
+      amount: '1000.00',
+      tax: 'VAT-23',
+      itemDiscountPercent: '3',
+    },
+  ],
+  taxes: [{ account: 'VAT należny', rate: '23', amount: '211.95' }],
+  netTotal: '1000.00',
+  grandTotal: '1133.45',
+  baseGrandTotal: '1133.45',
+};
+const RECEIPT_245: SampleSnapshot = {
+  schemaName: 'Payment',
+  name: 'PAY-SYN-245',
+  party: 'Synthetic Buyer (sample)',
+  paymentType: 'Receive',
+  date: '2026-12-16',
+  account: 'Debtors',
+  paymentAccount: 'Bank',
+  paymentMethod: 'Bank',
+  amount: '110000.00',
+  writeoff: '1000.00',
+  for: [
+    {
+      referenceType: 'SalesInvoice',
+      referenceName: 'SINV-SYN-245',
+      amount: '110000.00',
+    },
+  ],
+};
+const PAID_OUT_245: SampleSnapshot = {
+  ...RECEIPT_245,
+  name: 'PAY-SYN-246',
+  party: 'Synthetic Supplier (sample)',
+  paymentType: 'Pay',
+  account: 'Bank',
+  paymentAccount: 'Creditors',
+  for: [
+    {
+      referenceType: 'PurchaseInvoice',
+      referenceName: 'PINV-SYN-245',
+      amount: '110000.00',
+    },
+  ],
+};
+type Lang245 = 'en' | 'vi' | 'pl';
+const amounts245 = (
+  snapshot: SampleSnapshot,
+  lang: Lang245,
+  approval: boolean,
+  currency = 'VND',
+  batch = false
+) =>
+  as(
+    {
+      ...SIGNED_IN.owner,
+      lang,
+      companyView: {
+        ...SIGNED_IN.vnOwner.companyView!,
+        currency,
+        currencyDecimals: currency === 'VND' ? 0 : 2,
+      },
+    },
+    () =>
+      h('div', { class: 'ui-card p-4' }, [
+        h(DocumentContent, {
+          snapshot,
+          // Task dw2 v2: a batch item draws its lines; the others are an
+          // approval page's, whose signed rows are its own card.
+          lines: batch,
+          postedInBatch: batch,
+          enteredOnApproval: approval,
+          onApproval: approval,
+        }),
+      ])
+  );
+const AMOUNTS_245: {
+  id: string;
+  label: string;
+  snapshot: SampleSnapshot;
+  approval: boolean;
+  currency?: string;
+  batch?: boolean;
+}[] = [
+  {
+    id: 'invoice',
+    label: '5,000 off the whole invoice before tax (an approval)',
+    snapshot: SALE_245,
+    approval: true,
+  },
+  {
+    id: 'mixed',
+    label: 'Line discounts and 5% off the whole invoice (long label)',
+    snapshot: MIXED_245,
+    approval: true,
+    currency: 'PLN',
+  },
+  {
+    id: 'receipt',
+    label: 'A receipt with a write-off (an approval)',
+    snapshot: RECEIPT_245,
+    approval: true,
+  },
+  {
+    id: 'paid-out',
+    label: 'Money out with a write-off (a draft page)',
+    snapshot: PAID_OUT_245,
+    approval: false,
+  },
+  {
+    id: 'after-tax',
+    label: 'After tax: the discount as entered',
+    snapshot: { ...SALE_245, discountAfterTax: true },
+    approval: true,
+  },
+  {
+    id: 'unchecked-approval',
+    label: 'Totals that disagree, on an approval: attention',
+    snapshot: { ...SALE_245, grandTotal: '105500.00' },
+    approval: true,
+  },
+  {
+    id: 'batch-item',
+    label: 'A batch item, 5,000 off: its lines are in the batch’s signed rows',
+    snapshot: SALE_245,
+    approval: true,
+    batch: true,
+  },
+  {
+    id: 'unchecked-draft',
+    label: 'Totals that disagree, on a draft page: attention',
+    snapshot: { ...SALE_245, grandTotal: '105500.00' },
+    approval: false,
+  },
+];
+
 export default defineEntry({
   id: 'document-content',
   title: 'Document content',
@@ -161,6 +340,15 @@ export default defineEntry({
                 }),
               ])
           ),
+      }))
+    ),
+    ...AMOUNTS_245.flatMap((c) =>
+      (['en', 'vi', 'pl'] as const).map((lang) => ({
+        id: `amounts-${c.id}-${lang}`,
+        kind: 'other' as const,
+        label: `Issue 245, Amounts: ${c.label}, ${lang}`,
+        render: () =>
+          amounts245(c.snapshot, lang, c.approval, c.currency, c.batch),
       }))
     ),
     {
