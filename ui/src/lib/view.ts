@@ -2361,6 +2361,8 @@ export interface FixedAssetLaterEntry {
   name: string;
   date: string;
   amount: string;
+  /** A person's valid match, dated after the draft (in laterPosted). */
+  match?: boolean;
 }
 
 /** Task fa3 (issue 246): agent-tools/fixedAssetDraftWarnings.ts. */

@@ -731,6 +731,65 @@ test('fa3 note: the way out with later drafts, later posted, and both, in each l
   t.end();
 });
 
+test('fa3 note: a later match is named as matched; the cause names later depreciation (verifier interim 1)', async (t) => {
+  const MATCHED = {
+    ...later('JV-1104', '2026-04-30', '1000000.00'),
+    match: true,
+  };
+  t.notEqual(
+    warningIdentity({
+      fixedAssetWarnings: [basis({ laterPosted: [MATCHED] })],
+    }),
+    warningIdentity({
+      fixedAssetWarnings: [
+        basis({ laterPosted: [{ ...MATCHED, match: undefined }] }),
+      ],
+    }),
+    'a match and a posted entry of the same name: different'
+  );
+  for (const lang of LANGS) {
+    const w = words(lang);
+    const html = await renderNote(
+      {
+        warnings: [basis({ due: '2000000.00', laterPosted: [MATCHED] })],
+        currency: 'VND',
+        context: 'approval',
+      },
+      lang
+    );
+    const text = textOfHtml(html);
+    t.ok(html.includes('data-later="posted"'), `${lang}: the posted case`);
+    const tail = plain(
+      w['fixedAssetWarning.laterEntryMatch']
+        .split('{amount}')[1]
+        .replace(')', '')
+    );
+    t.ok(text.includes(tail), `${lang}: the match said as matched`);
+    t.ok(
+      html.includes('data-test="fa-basis-why" data-later="yes"') ||
+        /data-test="fa-basis-why"[^>]*data-later="yes"/.test(html),
+      `${lang}: the later cause`
+    );
+    t.ok(
+      text.includes(plain(w['fixedAssetWarning.basis.whyLater'])),
+      `${lang}: its words`
+    );
+    t.notOk(
+      text.includes(plain(w['fixedAssetWarning.basis.why'])),
+      `${lang}: never only "something changed"`
+    );
+    const plainHtml = await renderNote(
+      { warnings: [basis()], currency: 'VND', context: 'approval' },
+      lang
+    );
+    t.ok(
+      textOfHtml(plainHtml).includes(plain(w['fixedAssetWarning.basis.why'])),
+      `${lang}: without later facts, the plain cause`
+    );
+  }
+  t.end();
+});
+
 test('fa3 approval page: a later draft discarded, appearing or posted stops the press', async (t) => {
   const lang: Lang = 'en';
   const w = words(lang);

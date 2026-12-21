@@ -6580,6 +6580,8 @@ export default language({
       '{asset}: bản nháp này ghi {drafted}, nhưng tài sản đã thanh lý ngày {disposalDate} ({entry}), nên không cần ghi thêm.',
     'fixedAssetWarning.basis.why':
       'Đã có thay đổi sau khi lập bản nháp này: một đối chiếu hết hiệu lực, một bút toán gắn tài sản được ghi sổ, lập nháp hoặc hủy, hoặc thông tin tài sản đã đổi. Các bản nháp đang mở có gắn tài sản, ghi ngày đến ngày của bản nháp này, được tính là đã ghi.',
+    'fixedAssetWarning.basis.whyLater':
+      'Đã có thay đổi sau khi lập bản nháp này (một đối chiếu hết hiệu lực, một bút toán gắn tài sản được ghi sổ, lập nháp hoặc hủy, hoặc thông tin tài sản đã đổi), hoặc khi lập khấu hao đã tính cả khấu hao của tài sản ghi ngày sau bản nháp này (nêu bên dưới), như cách lập khấu hao hiện nay. Các bản nháp đang mở có gắn tài sản, ghi ngày đến ngày của bản nháp này, được tính là đã ghi.',
     'fixedAssetWarning.basis.unnamedAlso':
       'Tài khoản này cũng có bút toán không gắn tài sản cố định nào.',
     'fixedAssetWarning.wayOut.approval':
@@ -6601,6 +6603,8 @@ export default language({
       'Khấu hao ghi ngày sau bản nháp này đã được ghi sổ cho cùng tài sản ({entries}). Các bút toán đó có thể đã gồm phần khấu hao bù hoặc giới hạn số có thể lập lại, nên chỉ lập lại khấu hao tháng này có thể không đủ. Đừng duyệt lô như hiện tại: từ chối lô này (cả lô được trả lại, không bản nháp nào bị hủy), và nhờ kế toán quyết định các bút toán ghi ngày sau đó có cần sửa hoặc hủy trước hay không, trước khi lập lại bất kỳ tháng nào.',
     'fixedAssetWarning.wayOut.laterPosted.draft':
       'Khấu hao ghi ngày sau bản nháp này đã được ghi sổ cho cùng tài sản ({entries}). Các bút toán đó có thể đã gồm phần khấu hao bù hoặc giới hạn số có thể lập lại, nên chỉ lập lại khấu hao tháng này có thể không đủ. Đừng để bản nháp được duyệt như hiện tại: nếu bản nháp đang chờ phê duyệt, nhờ từ chối yêu cầu đó, và nhờ kế toán quyết định các bút toán ghi ngày sau đó có cần sửa hoặc hủy trước hay không, trước khi lập lại bất kỳ tháng nào.',
+    'fixedAssetWarning.laterEntryMatch':
+      '{name} ({date}, {amount}, đã đối chiếu)',
     'fixedAssetWarning.wayOut.laterAlsoDrafts':
       'Các bản nháp khấu hao ghi ngày sau bản nháp này cũng gắn cùng tài sản ({entries}): khi đó cũng phải hủy và lập lại chúng theo thứ tự ngày.',
     'fixedAssetWarning.register': 'Mở Sổ tài sản cố định',

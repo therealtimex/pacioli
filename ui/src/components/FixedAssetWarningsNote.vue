@@ -30,6 +30,7 @@ import {
   basisCase,
   beyondAmount,
   entrySplit,
+  hasLater,
   laterCase,
   laterEntries,
   type BasisWarning,
@@ -115,7 +116,7 @@ const later = computed(() => laterCase(props.warnings));
 function laterList(es: FixedAssetLaterEntry[]): string {
   return es
     .map((e) =>
-      t('fixedAssetWarning.laterEntry', {
+      t(e.match ? 'fixedAssetWarning.laterEntryMatch' : 'fixedAssetWarning.laterEntry', {
         name: e.name,
         date: day(e.date),
         amount: money(e.amount),
@@ -330,8 +331,18 @@ const quietAttrs = computed(() =>
           >
             {{ t('fixedAssetWarning.basis.unnamedAlso') }}
           </p>
-          <p class="break-words text-sm" data-test="fa-basis-why">
-            {{ t('fixedAssetWarning.basis.why') }}
+          <p
+            class="break-words text-sm"
+            data-test="fa-basis-why"
+            :data-later="g.basis.some(hasLater) ? 'yes' : 'no'"
+          >
+            {{
+              t(
+                g.basis.some(hasLater)
+                  ? 'fixedAssetWarning.basis.whyLater'
+                  : 'fixedAssetWarning.basis.why'
+              )
+            }}
           </p>
         </template>
       </section>

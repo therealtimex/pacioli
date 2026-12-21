@@ -94,6 +94,12 @@ export interface LaterEntry {
   name: string;
   date: string;
   amount: string;
+  /**
+   * A person's valid match, dated after the draft, of an entry naming no
+   * asset (in `laterPosted`): `name` and `date` are that entry's, `amount`
+   * what the match gives this asset. Core drafting counts it at any date.
+   */
+  match?: true;
 }
 
 /** Later-dated depreciation for the asset, split posted and drafts. */
@@ -373,7 +379,7 @@ export async function fixedAssetWarningsOf(
     const basis = shaped
       ? await basisOf(fyo, scope, asset, d, l.expense)
       : null;
-    const later = await laterOf(fyo, asset, d);
+    const later = await laterOf(fyo, scope, asset, d);
     const unlinked = await unlinkedOf(fyo, scope, asset, d, !basis, later);
     if (basis)
       out.push({
@@ -497,6 +503,7 @@ async function bookedTo(
  */
 async function laterOf(
   fyo: Fyo,
+  scope: WarningScope,
   asset: FixedAssetRow,
   d: DraftRows
 ): Promise<LaterFacts> {
@@ -520,15 +527,30 @@ async function laterOf(
     by.set(l.entry, e);
   }
   const out: LaterFacts = { laterDrafts: [], laterPosted: [] };
-  for (const [name, e] of [...by].sort(
-    ([x, a], [y, b]) => a.date.localeCompare(b.date) || x.localeCompare(y)
-  ))
+  for (const [name, e] of by)
     (e.submitted ? out.laterPosted : out.laterDrafts).push({
       schemaName: 'JournalEntry',
       name,
       date: e.date,
       amount: moneyToString(e.net),
     });
+  // Valid matches dated after the draft: posted depreciation by a
+  // person's match, counted by core drafting at any date.
+  for (const { match, amount } of allocationsOf(scope.book, asset.name))
+    if (match.entryDate > d.date)
+      out.laterPosted.push({
+        schemaName: 'JournalEntry',
+        name: match.entry,
+        date: match.entryDate,
+        amount: moneyToString(amount),
+        match: true,
+      });
+  const order = (x: LaterEntry, y: LaterEntry) =>
+    x.date.localeCompare(y.date) ||
+    x.name.localeCompare(y.name) ||
+    Number(Boolean(x.match)) - Number(Boolean(y.match));
+  out.laterDrafts.sort(order);
+  out.laterPosted.sort(order);
   return out;
 }
 
@@ -733,6 +755,9 @@ const WAY_OUT: Words = {
   vi: 'Cách xử lý: từ chối yêu cầu; cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu); sau đó chủ doanh nghiệp hoặc người duyệt được chỉ định đối chiếu phần thuộc tài sản trên trang Sổ tài sản cố định, hoặc kế toán hủy bút toán đó và ghi lại có tên tài sản nếu kỳ của nó chưa khóa và chưa có báo cáo đã nộp nào dựa trên nó; rồi lập lại khấu hao tháng.',
 };
 
+const hasLater = (l: LaterFacts) =>
+  l.laterDrafts.length > 0 || l.laterPosted.length > 0;
+
 function laterList(fyo: Fyo, es: LaterEntry[], l: 'en' | 'vi'): string {
   return es
     .map(
@@ -741,7 +766,9 @@ function laterList(fyo: Fyo, es: LaterEntry[], l: 'en' | 'vi'): string {
           fyo,
           fyo.pesa(e.amount),
           l
-        )})`
+        )}${
+          e.match ? (l === 'en' ? ', matched to it' : ', đã đối chiếu') : ''
+        })`
     )
     .join(', ');
 }
@@ -873,6 +900,11 @@ function unlinkedWords(
           en: `If any of it is ${asset.name}'s depreciation, this draft books it a second time.`,
           vi: `Nếu trong đó có khấu hao của ${asset.name} thì bản nháp này ghi khấu hao đó lần thứ hai.`,
         }
+      : hasLater(later)
+      ? {
+          en: `What this draft books for ${asset.name} doesn't match its schedule to the draft's date (DEPRECIATION_BASIS_CHANGED): either something booked or drafted for it changed since this draft was worked out, or the draft counted depreciation for it dated after the draft (named below), as drafting does today. So whether this draft already counts any of these entries, Pacioli can't tell.`,
+          vi: `Số bản nháp này ghi cho ${asset.name} không khớp với lịch khấu hao đến ngày của bản nháp (DEPRECIATION_BASIS_CHANGED): hoặc số đã ghi sổ hoặc lập nháp cho tài sản đã thay đổi từ lúc lập bản nháp, hoặc khi lập, bản nháp đã tính cả khấu hao của tài sản ghi ngày sau bản nháp (nêu bên dưới), như cách lập khấu hao hiện nay. Vì vậy Pacioli không biết bản nháp này đã tính các bút toán trên hay chưa.`,
+        }
       : {
           en: `What is booked or drafted for ${asset.name} to the draft's date changed since this draft was worked out (DEPRECIATION_BASIS_CHANGED), so whether this draft already counts any of these entries, Pacioli can't tell; the month drafted again is checked against them.`,
           vi: `Số đã ghi sổ hoặc lập nháp cho ${asset.name} đến ngày của bản nháp đã thay đổi từ lúc lập bản nháp này (DEPRECIATION_BASIS_CHANGED), nên Pacioli không biết bản nháp này đã tính các bút toán trên hay chưa; khi lập lại khấu hao tháng, bản nháp mới sẽ được kiểm tra với chúng.`,
@@ -994,14 +1026,27 @@ function basisWords(
         'vi'
       )}; không cần ghi thêm.`,
     };
-  const changed = {
-    en: `What is booked or drafted for it to ${day(
-      'en'
-    )}, or its schedule, changed since this draft was worked out, or the draft was changed.`,
-    vi: `Số đã ghi sổ hoặc lập nháp cho tài sản đến ngày ${day(
-      'vi'
-    )}, hoặc lịch khấu hao, đã thay đổi từ lúc lập bản nháp, hoặc bản nháp đã bị sửa.`,
-  };
+  const changed = hasLater(later)
+    ? {
+        en: `Either what is booked or drafted for it to ${day(
+          'en'
+        )}, or its schedule, changed since this draft was worked out, or the draft was changed; or the draft counted depreciation for it dated after ${day(
+          'en'
+        )} (named below), as drafting does today.`,
+        vi: `Có thể số đã ghi sổ hoặc lập nháp cho tài sản đến ngày ${day(
+          'vi'
+        )}, hoặc lịch khấu hao, đã thay đổi từ lúc lập bản nháp, hoặc bản nháp đã bị sửa; hoặc khi lập, bản nháp đã tính cả khấu hao của tài sản ghi ngày sau ${day(
+          'vi'
+        )} (nêu bên dưới), như cách lập khấu hao hiện nay.`,
+      }
+    : {
+        en: `What is booked or drafted for it to ${day(
+          'en'
+        )}, or its schedule, changed since this draft was worked out, or the draft was changed.`,
+        vi: `Số đã ghi sổ hoặc lập nháp cho tài sản đến ngày ${day(
+          'vi'
+        )}, hoặc lịch khấu hao, đã thay đổi từ lúc lập bản nháp, hoặc bản nháp đã bị sửa.`,
+      };
   const also = unnamedAlso
     ? {
         en: ` Entries naming no asset are on ${b.account} too (UNLINKED_DEPRECIATION, listed with this draft); the month drafted again is checked against them.`,

@@ -904,6 +904,8 @@ export interface FixedAssetLaterEntryView {
   name: string;
   date: string;
   amount: string;
+  /** In laterPosted: a person's valid match of an entry naming no asset, dated after the draft; `amount` is what it gives this asset. */
+  match?: true;
 }
 
 /** Task fa3 (#246): see fixedAssetDraftWarnings.ts. */

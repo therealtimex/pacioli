@@ -49,7 +49,7 @@ const entryKey = (e: FixedAssetUnnamedEntry) => [
 
 function laterKey(es: FixedAssetLaterEntry[] | undefined): string[][] {
   return (es ?? [])
-    .map((e) => [e.name, e.date, e.amount])
+    .map((e) => [e.name, e.date, e.amount, e.match ? 'match' : ''])
     .sort((x, y) => (x.join('|') < y.join('|') ? -1 : 1));
 }
 
@@ -266,13 +266,19 @@ export function laterCase(
   return 'none';
 }
 
+/** Whether a warning carries later-dated depreciation (lead addendum 1). */
+export function hasLater(w: FixedAssetWarning): boolean {
+  return Boolean((w.laterDrafts ?? []).length || (w.laterPosted ?? []).length);
+}
+
 /** The later entries of one kind across the warnings, once each, by date. */
 export function laterEntries(
   warnings: FixedAssetWarning[],
   kind: 'laterDrafts' | 'laterPosted'
 ): FixedAssetLaterEntry[] {
   const by = new Map<string, FixedAssetLaterEntry>();
-  for (const w of warnings) for (const e of w[kind] ?? []) by.set(e.name, e);
+  for (const w of warnings)
+    for (const e of w[kind] ?? []) by.set(`${e.name}|${e.match ? 'm' : ''}`, e);
   return [...by.values()].sort(
     (x, y) => x.date.localeCompare(y.date) || x.name.localeCompare(y.name)
   );

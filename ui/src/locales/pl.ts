@@ -7133,6 +7133,8 @@ export default language({
       '{asset}: ten szkic księguje {drafted}, ale środek zbyto {disposalDate} ({entry}), więc nic więcej nie przypada.',
     'fixedAssetWarning.basis.why':
       'Coś zmieniło się po sporządzeniu tego szkicu: dopasowanie wygasło, zapis wskazujący środek zaksięgowano, ujęto w szkicu lub anulowano albo zmieniono dane środka. Otwarte szkice wskazujące środek, z datą do daty tego szkicu, liczą się jako zaksięgowane.',
+    'fixedAssetWarning.basis.whyLater':
+      'Coś zmieniło się po sporządzeniu tego szkicu (dopasowanie wygasło, zapis wskazujący środek zaksięgowano, ujęto w szkicu lub anulowano albo zmieniono dane środka) albo przy sporządzaniu policzono amortyzację środka z datą późniejszą niż ten szkic (wymienioną niżej), jak robi to dziś sporządzanie. Otwarte szkice wskazujące środek, z datą do daty tego szkicu, liczą się jako zaksięgowane.',
     'fixedAssetWarning.basis.unnamedAlso':
       'Na tym koncie są też zapisy bez wskazanego środka trwałego.',
     'fixedAssetWarning.wayOut.approval':
@@ -7154,6 +7156,8 @@ export default language({
       'Amortyzacja tego samego środka z datą późniejszą niż ten szkic jest już zaksięgowana ({entries}). Może już obejmować wyrównanie albo ograniczać to, co da się sporządzić ponownie, więc ponowne sporządzenie tego miesiąca może nie wystarczyć. Nie zatwierdzaj tego pakietu w obecnej postaci: odrzuć go (wraca cały, żaden szkic nie zostaje usunięty) i poproś księgowego o decyzję, czy te późniejsze zapisy trzeba najpierw poprawić lub anulować, zanim jakikolwiek miesiąc zostanie sporządzony ponownie.',
     'fixedAssetWarning.wayOut.laterPosted.draft':
       'Amortyzacja tego samego środka z datą późniejszą niż ten szkic jest już zaksięgowana ({entries}). Może już obejmować wyrównanie albo ograniczać to, co da się sporządzić ponownie, więc ponowne sporządzenie tego miesiąca może nie wystarczyć. Nie dopuść do zatwierdzenia tego szkicu w obecnej postaci: jeśli czeka na zatwierdzenie, poproś o odrzucenie wniosku, i poproś księgowego o decyzję, czy te późniejsze zapisy trzeba najpierw poprawić lub anulować, zanim jakikolwiek miesiąc zostanie sporządzony ponownie.',
+    'fixedAssetWarning.laterEntryMatch':
+      '{name} ({date}, {amount}, dopasowany)',
     'fixedAssetWarning.wayOut.laterAlsoDrafts':
       'Szkice amortyzacji z datą późniejszą niż ten też wskazują ten sam środek ({entries}): je również trzeba by usunąć i sporządzić ponownie według dat.',
     'fixedAssetWarning.register': 'Otwórz Ewidencję środków trwałych',

@@ -171,7 +171,10 @@ export default defineEntry({
             basis({
               due: '1700000.00',
               bookedOrDrafted: '300000.00',
-              laterPosted: [later('JV-1106', '2026-04-30')],
+              laterPosted: [
+                later('JV-1106', '2026-04-30'),
+                { ...later('JV-1104', '2026-04-30'), match: true },
+              ],
               laterDrafts: [later('JV-1107', '2026-05-31')],
             }),
           ],

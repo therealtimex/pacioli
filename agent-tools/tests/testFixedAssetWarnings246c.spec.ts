@@ -1224,6 +1224,146 @@ const warningsOf = async (fyo: Any, name: string) =>
   });
 }
 
+/* X: a later valid match is later posted depreciation, and a fresh   */
+/* draft with later entries never says only "changed" (verifier        */
+/* interim 1, findings 1 and 2).                                       */
+const laterWithMatch = (w: Any) =>
+  w.laterPosted.map((e: Any) => [e.name, e.date, e.amount, e.match ?? false]);
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof fa3Company>>;
+  let apr = '';
+  let march = '';
+
+  test('X1: setup; 1,000,000 naming no asset on 30 April matched to TS-W, then March drafted', async () => {
+    c = await fa3Company(fyo, 'fa3x1');
+    apr = await c.je('2026-04-30', byHand('1000000'));
+    await c.match('2026-04-30', apr, 'TS-W');
+    march = (await c.depreciation('2026-03')).journalEntry.name;
+  });
+
+  test('X1: the later match is in laterPosted; the accountant way out; the cause names later depreciation', async (t) => {
+    const ws = await warningsOf(fyo, march);
+    t.deepEqual(
+      ws.map((w) => [
+        w.code,
+        w.drafted,
+        w.due,
+        laterOf(w)[0],
+        laterWithMatch(w),
+      ]),
+      [
+        [
+          'DEPRECIATION_BASIS_CHANGED',
+          '1000000.00',
+          '2000000.00',
+          [],
+          [[apr, '2026-04-30', '1000000.00', true]],
+        ],
+      ],
+      'basis only; the 30 April match is later posted, marked match'
+    );
+    const en = ws[0].words.en as string;
+    t.ok(
+      en.includes('matched to it') &&
+        en.includes('accountant to decide') &&
+        !en.includes('draft the month again'),
+      `en: the accountant way out, no redraft loop: ${en}`
+    );
+    t.ok(
+      en.includes('or the draft counted depreciation for it dated after') &&
+        !en.includes('or the draft was changed.'),
+      'en: the cause names later depreciation, never "changed" alone'
+    );
+    t.ok((ws[0].words.vi as string).includes('ghi ngày sau'), 'vi: the same');
+  });
+
+  test('X1: close', async () => {
+    await fyo.close();
+  });
+}
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof fa3Company>>;
+  let apr = '';
+  let draft = '';
+
+  test('X2: setup; 500,000 naming no asset on 20 March; 1,000,000 on 30 April matched to TS-W; a manual depreciation draft on 30 March', async () => {
+    c = await fa3Company(fyo, 'fa3x2');
+    await c.je('2026-03-20', byHand('500000'));
+    apr = await c.je('2026-04-30', byHand('1000000'));
+    await c.match('2026-04-30', apr, 'TS-W');
+    draft = await c.draft('2026-03-30', byHand('1000000', 'TS-W'), {
+      entryType: 'Depreciation Entry',
+    });
+  });
+
+  test('X2: unlinked only: the later match is in laterPosted, the accountant way out, the cause honest', async (t) => {
+    const ws = await warningsOf(fyo, draft);
+    t.deepEqual(
+      ws.map((w) => [w.code, w.secondTime, laterWithMatch(w)]),
+      [
+        [
+          'UNLINKED_DEPRECIATION',
+          true,
+          [[apr, '2026-04-30', '1000000.00', true]],
+        ],
+      ],
+      'no basis conclusion (not a month end); the later match listed'
+    );
+    const en = ws[0].words.en as string;
+    t.ok(
+      en.includes('accountant to decide') &&
+        !en.includes('draft the month again') &&
+        !en.includes('draft the months again'),
+      `en: no redraft promise: ${en}`
+    );
+  });
+
+  test('X2: close', async () => {
+    await fyo.close();
+  });
+}
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof fa3Company>>;
+  let apr = '';
+  let march = '';
+
+  test('X3: setup; 500,000 naming TS-W posted on 30 April, then March drafted', async () => {
+    c = await fa3Company(fyo, 'fa3x3');
+    apr = await c.je('2026-04-30', byHand('500000', 'TS-W'));
+    march = (await c.depreciation('2026-03')).journalEntry.name;
+  });
+
+  test('X3: a fresh draft: the cause names later depreciation, and secondTime false says so too', async (t) => {
+    const ws = await warningsOf(fyo, march);
+    t.deepEqual(
+      ws.map((w) => [w.code, w.drafted, w.due, laterWithMatch(w)]),
+      [
+        [
+          'DEPRECIATION_BASIS_CHANGED',
+          '1500000.00',
+          '2000000.00',
+          [[apr, '2026-04-30', '500000.00', false]],
+        ],
+      ],
+      'later posted, not a match'
+    );
+    const en = ws[0].words.en as string;
+    t.ok(
+      en.includes('Either what is booked or drafted for it to') &&
+        en.includes('or the draft counted depreciation for it dated after') &&
+        !en.includes('or the draft was changed.'),
+      `en: ${en}`
+    );
+  });
+
+  test('X3: close', async () => {
+    await fyo.close();
+  });
+}
+
 test('restore the tokens', (t) => {
   if (tokenBefore === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
   else process.env.PACIOLI_APPROVER_TOKEN = tokenBefore;

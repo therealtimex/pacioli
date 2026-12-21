@@ -598,8 +598,9 @@ A person says which assets a posted entry naming no asset belongs to. The entry 
   - *`unnamedAlso`:* entries naming no asset are on the account too.
   - *Causes:* a match that lapsed, an entry naming the asset posted, drafted or cancelled since, or the asset's schedule facts moving.
 - **Later-dated depreciation (lead addendum 1), on both warnings:**
-  - `laterDrafts` and `laterPosted`: the journal entries dated after the draft, not cancelled, outside it, whose expense lines name the asset. Each is `{ schemaName, name, date, amount }`, where `amount` is the lines' net debit, exact. They are listed by date and always present (empty when there are none).
+  - `laterDrafts` and `laterPosted`: the journal entries dated after the draft, not cancelled, outside it, whose expense lines name the asset. Each is `{ schemaName, name, date, amount }`, where `amount` is the lines' net debit, exact. `laterPosted` also lists a person's valid match dated after the draft (`match: true`: the entry naming no asset, its date, and what the match gives this asset), as core drafting counts matches at any date. They are listed by date and always present (empty when there are none).
   - Core drafting counts them for an earlier month too, so they decide the way out. They are part of the canonical identity the pages compare on every Approve press: a later draft appearing, posted or discarded is a change.
+  - With later facts, the cause sentence names them as a possible cause: a draft made a moment ago can differ from the date-bounded basis because drafting counted them, with nothing changed since.
   - The `words` follow them:
     - with neither, the way out below;
     - with `laterDrafts` only, those drafts are discarded too, and after matching or correction the months are drafted again in date order, this one first (discarding only the warned draft is not enough);
