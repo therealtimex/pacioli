@@ -7,8 +7,12 @@ import { createRouter, createWebHashHistory } from 'vue-router';
 import { keepPlace } from './lib/keepPlace';
 import { isNamedApprover, session } from './lib/session';
 import { mainRefused, setupNeeded } from './lib/setupGate';
-import { cashierMayOpen } from './lib/cashiers';
-import { nextBlocked, redirectFor, VIEWER_HOME } from './lib/credentials';
+import {
+  nextBlocked,
+  pageMayOpen,
+  redirectFor,
+  VIEWER_HOME,
+} from './lib/credentials';
 import { settingsEntry } from './lib/nav';
 import Cashiers from './pages/Cashiers.vue';
 import Credentials from './pages/Credentials.vue';
@@ -488,8 +492,13 @@ router.beforeEach(async (to) => {
     (await mainRefused())
   )
     return { name: 'companies' };
-  // #65: a cashier reaches the till's own pages only (lib/cashiers).
-  if (session.role === 'cashier' && !cashierMayOpen(to.path)) {
+  // #65: a cashier reaches the till's own pages only (lib/cashiers), and
+  // (issue 247) the pages every sign-in opens: lib/credentials pageMayOpen,
+  // Sign in's and the menu's rule too.
+  if (
+    session.role === 'cashier' &&
+    !pageMayOpen('cashier', false, toName, to.path)
+  ) {
     return { name: 'till' };
   }
   return true;

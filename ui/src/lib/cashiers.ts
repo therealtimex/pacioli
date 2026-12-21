@@ -27,15 +27,10 @@ export const isCashierToken = (token: string) =>
  * server opens the till's routes to them in #65 P2). Anything else sends
  * them back to the till.
  */
-// Issue 247: and Settings, which shows a cashier This device only.
-export const CASHIER_PAGES = [
-  '/till',
-  '/till/close',
-  '/till/sessions',
-  '/settings',
-];
+export const CASHIER_PAGES = ['/till', '/till/close', '/till/sessions'];
 // Issue 247: by the path alone: an address's query or hash aside
-// (Sign in's `next` carries them: /settings?tab=company).
+// (Sign in's `next` carries them). A cashier's other page, Settings (This
+// device), is every sign-in's: lib/credentials pageMayOpen.
 export const cashierMayOpen = (address: string) => {
   const path = address.split(/[?#]/)[0];
   return CASHIER_PAGES.includes(path) || path.startsWith('/till/sessions/');

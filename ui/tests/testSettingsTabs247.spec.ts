@@ -254,14 +254,16 @@ test('issue 247 access: one rule for the router, the menu and Sign in; four role
   );
   t.deepEqual(
     [
-      cashiers.cashierMayOpen('/settings'),
-      cashiers.cashierMayOpen('/settings?tab=company'),
-      cashiers.cashierMayOpen('/settings?focus=zone#x'),
       cashiers.cashierMayOpen('/till?x=1'),
+      cashiers.cashierMayOpen('/till/close#top'),
       cashiers.cashierMayOpen('/companies?tab=device'),
+      cashiers.cashierMayOpen('/settings'),
+      c.pageMayOpen('cashier', false, 'settings', '/settings?tab=company'),
+      c.pageMayOpen('cashier', false, 'till', '/till?x=1'),
+      c.pageMayOpen('cashier', false, 'companies', '/companies'),
     ],
-    [true, true, true, true, false],
-    'a cashier’s pages by path, the query and hash aside (Sign in’s next)'
+    [true, true, false, false, true, true, false],
+    'a cashier’s till pages by path, the query and hash aside (Sign in’s next); Settings only as every sign-in’s'
   );
   const signInSrc = read('pages/SignIn.vue');
   t.ok(
@@ -277,6 +279,12 @@ test('issue 247 access: one rule for the router, the menu and Sign in; four role
   t.ok(
     /pageOpens\(g\.to\)/.test(read('lib/nav.ts')),
     'the menu’s sections by pageMayOpen'
+  );
+  t.ok(
+    /!pageMayOpen\('cashier', false, toName, to\.path\)/.test(
+      read('router.ts')
+    ),
+    'the router’s cashier guard by pageMayOpen'
   );
   t.end();
 });
@@ -550,6 +558,9 @@ test('issue 247: the register and charter forms count as unsaved; the first one 
   r.register({ dirty: () => bOpen, focus: () => void focused.push('b') });
   t.equal(r.dirty(), false, 'none open: nothing unsaved');
   bOpen = true;
+  t.equal(r.focusDirty(), true);
+  t.deepEqual(focused, ['b'], 'the open one, not the first drawn');
+  focused.length = 0;
   aOpen = true;
   t.equal(r.dirty(), true, 'one open: unsaved');
   t.equal(r.focusDirty(), true);

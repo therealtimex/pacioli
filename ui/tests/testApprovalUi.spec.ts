@@ -30613,7 +30613,9 @@ test('ui r80 (#65 P3): the Cashiers page (new: the sign-in once; revoke), a cash
     const src = (f: string) =>
       fs.readFileSync(path.join(root, 'ui', 'src', f), 'utf8');
     t.ok(
-      /if \(session\.role === 'cashier' && !cashierMayOpen\(to\.path\)\) \{\s*return \{ name: 'till' \};/.test(
+      // Issue 247: by lib/credentials pageMayOpen (the till's pages by
+      // cashierMayOpen, and the pages every sign-in opens: Settings).
+      /if \(\s*session\.role === 'cashier' &&\s*!pageMayOpen\('cashier', false, toName, to\.path\)\s*\) \{\s*return \{ name: 'till' \};/.test(
         src('router.ts')
       ) &&
         (() => {
