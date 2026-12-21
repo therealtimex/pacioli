@@ -1191,7 +1191,7 @@ export async function requestBatchApproval(
       });
     // Issue 245 round 3: a payment holding money finer than the company
     // currency, as request_approval refuses it.
-    const inexact = paymentInexactIssue(doc);
+    const inexact = await paymentInexactIssue(doc);
     if (inexact)
       notPostableDrafts.push({ field: `documents[${i}].name`, ...inexact });
     // Task lp1 (#179): a return of a sale that redeemed points, as
@@ -3045,7 +3045,7 @@ export async function decideBatch(
         assertVatSideApprovable(doc, 'id');
         // Issue 245 round 3: nor a payment holding money finer than the
         // company currency.
-        assertPaymentExactApprovable(doc, `Approval batch ${id}`, true);
+        await assertPaymentExactApprovable(doc, `Approval batch ${id}`, true);
       }
     }
     // Task lp1 (follow-ups 28, 29): nor what takes more than its invoice

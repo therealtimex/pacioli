@@ -143,7 +143,7 @@ export class Payment extends Transactional {
         // whole minor units of the company currency, or it would post
         // other amounts than the approval signed (./moneyPrecision.ts).
         // Before the outstanding, so a finer amount is named as such.
-        assertPaymentExact(this);
+        await assertPaymentExact(this);
         await assertReferencesWithinOutstanding(this);
       }
       return;

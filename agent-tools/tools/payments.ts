@@ -284,7 +284,12 @@ async function writeOffRefusal(
   // contractor's voucher is known (a voucher takes none, whatever it is).
   if (
     moneyTooPrecise(fyo, 'writeoff', args.writeoff!) ||
-    moneyTooPrecise(fyo, 'amount', args.amount)
+    moneyTooPrecise(
+      fyo,
+      'amount',
+      args.amount,
+      invoice.outstandingAmount as Money | null
+    )
   )
     return null;
   const writeoff = fyo.pesa(args.writeoff!);
@@ -389,7 +394,12 @@ export const createDraftPayment: WriteTool = {
     const amount = fyo.pesa(args.amount);
     // Issue 245 round 3: finer than the company currency, it would be
     // signed rounded and posted exactly; its size isn't compared then.
-    const amountTooPrecise = moneyTooPrecise(fyo, 'amount', args.amount);
+    const amountTooPrecise = moneyTooPrecise(
+      fyo,
+      'amount',
+      args.amount,
+      outstanding
+    );
     if (amountTooPrecise) issues.push(amountTooPrecise);
     if (invoice.submitted && !invoice.cancelled) {
       if (!outstanding || outstanding.isZero()) {

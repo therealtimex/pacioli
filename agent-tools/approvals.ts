@@ -2236,7 +2236,7 @@ export async function requestApproval(
   // Issue 245 round 3 (task dw3): a payment holding money finer than the
   // company currency; the core refuses it at submit, and its posting would
   // be signed rounded.
-  if (action === 'submit') assertPaymentExactRequestable(doc, 'name');
+  if (action === 'submit') await assertPaymentExactRequestable(doc, 'name');
   // Task lp1 (#179): a return of a sale that redeemed points; the core
   // refuses it at submit.
   if (action === 'submit') assertNotRedeemedReturn(doc, 'name');
@@ -2732,7 +2732,7 @@ export async function decideApproval(
   // Issue 245 round 3: nor a payment holding money finer than the company
   // currency, asked for before its request was refused.
   if (input.decision === 'approve' && approval.action === 'submit')
-    assertPaymentExactApprovable(doc, `Approval ${id}`, false);
+    await assertPaymentExactApprovable(doc, `Approval ${id}`, false);
   // Issue 201: nor the cancel of one whose points have been used since.
   if (input.decision === 'approve' && approval.action === 'cancel')
     await assertReturnedPointsUnspent(doc, 'id', `Approval ${id}`);

@@ -36,6 +36,10 @@ import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { runLedgerMigration } from 'models/posting/ledgerGuard';
+import {
+  inexactAt,
+  settlesLegacyOutstanding,
+} from 'models/baseModels/Payment/moneyPrecision';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -1120,6 +1124,484 @@ async function company(
     });
   });
 }
+
+/* ------------------------------------------------------------------ */
+/* An invoice from before WP1.1's rounding (lead's BLOCKED-1, option A) */
+/* ------------------------------------------------------------------ */
+
+test('settlesLegacyOutstanding and inexactAt: by value, by magnitude, only a finer outstanding', (t) => {
+  const fyo = OPEN[0];
+  const p = (v: string) => fyo.pesa(v);
+  t.ok(settlesLegacyOutstanding(p('10.7755'), p('10.7755'), 2), 'equal');
+  t.ok(
+    settlesLegacyOutstanding(p('10.775500'), p('10.77550000000'), 2),
+    'trailing zeros'
+  );
+  t.ok(
+    settlesLegacyOutstanding(p('10.7755'), p('-10.7755'), 2),
+    "a return's outstanding is negative: by magnitude"
+  );
+  t.notOk(settlesLegacyOutstanding(p('10.7745'), p('10.7755'), 2), 'not equal');
+  t.notOk(
+    settlesLegacyOutstanding(p('10.78'), p('10.78'), 2),
+    'an exact outstanding needs no exception'
+  );
+  t.notOk(settlesLegacyOutstanding(p('10.7755'), null, 2), 'no invoice');
+  t.deepEqual(inexactAt('29000.0', 0), null, 'exact by value');
+  t.deepEqual(inexactAt('29.50', 2), null);
+  t.deepEqual(inexactAt('0.005', 2), {
+    value: '0.005',
+    decimals: 2,
+    nearest: ['0.01'],
+  });
+  t.end();
+});
+
+function legacyBlock(
+  label: string,
+  options: Record<string, unknown>,
+  f: {
+    rate: string;
+    grand: string;
+    part: string;
+    rest: string;
+    other: string;
+    writeoffFiner: string;
+    writeoffExact: string;
+    shown: string;
+  }
+) {
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  OPEN.push(fyo);
+  const T = tools(fyo, `legacy-${label}`);
+  const { tool, refused, issueOf, approve, ledger, allLedger } = T;
+  let c: Awaited<ReturnType<typeof company>>;
+
+  /** A posted sale, then stored as a file from before the rounding holds it. */
+  const legacy = async () => {
+    const name = await T.posted(
+      'SalesInvoice',
+      c.customer,
+      c.item,
+      f.rate,
+      '2026-03-01'
+    );
+    await fyo.db.update('SalesInvoice', {
+      name,
+      netTotal: fyo.pesa(f.grand),
+      grandTotal: fyo.pesa(f.grand),
+      baseGrandTotal: fyo.pesa(f.grand),
+      outstandingAmount: fyo.pesa(f.grand),
+    } as Any);
+    for (const row of (await fyo.db.getAllRaw('SalesInvoiceItem', {
+      fields: ['name'],
+      filters: { parent: name },
+    })) as Any[])
+      await fyo.db.update('SalesInvoiceItem', {
+        name: row.name,
+        amount: fyo.pesa(f.grand),
+      } as Any);
+    const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['name', 'debit'],
+      filters: { referenceName: name },
+    })) as Any[];
+    await runLedgerMigration(
+      fyo,
+      {
+        name: 'dw3-legacy-invoice',
+        reason: 'test: a pre-rounding invoice (synthetic)',
+        by: 'test',
+      },
+      async (writer) => {
+        for (const r of rows) {
+          const debit = Number(r.debit) > 0;
+          await writer.update({
+            name: r.name,
+            debit: debit ? fyo.pesa(f.grand) : fyo.pesa(0),
+            credit: debit ? fyo.pesa(0) : fyo.pesa(f.grand),
+          } as Any);
+        }
+      }
+    );
+    fyo.doc.removeFromCache('SalesInvoice', name);
+    return name;
+  };
+  /** The invoice's stored rows but its outstanding, as raw strings. */
+  const stored = async (name: string) =>
+    JSON.stringify({
+      row: await fyo.db.getAllRaw('SalesInvoice', {
+        fields: ['netTotal', 'grandTotal', 'baseGrandTotal', 'discountAmount'],
+        filters: { name },
+      }),
+      lines: await fyo.db.getAllRaw('SalesInvoiceItem', {
+        fields: ['amount'],
+        filters: { parent: name },
+      }),
+      ledger: await fyo.db.getAllRaw('AccountingLedgerEntry', {
+        fields: ['account', 'debit', 'credit'],
+        filters: { referenceName: name, reverted: false },
+        orderBy: 'account',
+      }),
+    });
+  const owed = async (name: string) =>
+    exact(
+      (
+        (await fyo.db.getAllRaw('SalesInvoice', {
+          fields: ['outstandingAmount'],
+          filters: { name },
+        })) as Any[]
+      )[0].outstandingAmount
+    );
+  /** The core's own "pay this invoice": the stored outstanding, one row. */
+  const corePayment = async (name: string) => {
+    const invoice = await fyo.doc.getDoc('SalesInvoice', name, {
+      skipDocumentCache: true,
+    });
+    const p = (invoice as Any).getPayment();
+    await p.set('paymentAccount', c.cash);
+    await p.set('paymentMethod', 'Cash');
+    await p.set('date', '2026-03-05');
+    await p.sync();
+    return p.name as string;
+  };
+  /** A draft through the model with the rows given. */
+  const draft = async (
+    name: string,
+    amount: string,
+    rows: string[],
+    writeoff?: string
+  ) => {
+    const p = fyo.doc.getNewDoc('Payment', {}, false);
+    await p.set('party', c.customer);
+    await p.set('paymentType', 'Receive');
+    await p.set('date', '2026-03-05');
+    await p.set('paymentMethod', 'Cash');
+    await p.set('account', c.receivable);
+    await p.set('paymentAccount', c.cash);
+    await p.set(
+      'for',
+      rows.map((r) => ({
+        referenceType: 'SalesInvoice',
+        referenceName: name,
+        amount: fyo.pesa(r),
+      }))
+    );
+    await p.set('amount', fyo.pesa(amount));
+    for (const [i, r] of rows.entries())
+      (p.for as Any[])[i].amount = fyo.pesa(r);
+    if (writeoff) await p.set('writeoff', fyo.pesa(writeoff));
+    await p.sync();
+    return p.name as string;
+  };
+  const receipt = (name: string, more: Record<string, unknown>) =>
+    tool('create_draft_payment', {
+      invoiceType: 'SalesInvoice',
+      invoice: name,
+      date: '2026-03-05',
+      cashAccount: c.cash,
+      paymentMethod: 'Cash',
+      ...more,
+    });
+  const beforeThisRound = async <R>(fn: () => Promise<R>): Promise<R> => {
+    const settings = fyo.singles.SystemSettings as Any;
+    const currency = settings.currency;
+    settings.currency = 'ZZZ';
+    try {
+      return await fn();
+    } finally {
+      settings.currency = currency;
+    }
+  };
+
+  test(`legacy ${label}: setup`, async (t) => {
+    c = await company(fyo, T, options);
+    t.ok(c.cash);
+  });
+
+  test(`legacy ${label}: the core's getPayment settles ${f.grand} in full, approved and posted; the invoice's rows unchanged; cancelled, ${f.grand} is owed again`, async (t) => {
+    const name = await legacy();
+    const before = await stored(name);
+    t.equal(await owed(name), exact(f.grand), 'owes the finer amount');
+    const pay = await corePayment(name);
+    const doc = await fyo.doc.getDoc('Payment', pay);
+    t.equal(
+      exact((doc.amount as Any).store),
+      exact(f.grand),
+      'pays it exactly'
+    );
+    const approval = await approve('Payment', pay);
+    t.equal(
+      approval.contentHash,
+      documentHash(doc),
+      'signed content: the payment as stored'
+    );
+    t.deepEqual(
+      T.net(approval.posting),
+      { [c.cash]: f.shown, [c.receivable]: `-${f.shown}` },
+      'the signed posting rounds it, as before this round (the one exception, follow-ups)'
+    );
+    await tool('submit_document', { schemaName: 'Payment', name: pay });
+    t.deepEqual(
+      await ledger(pay),
+      { [c.cash]: exact(f.grand), [c.receivable]: `-${exact(f.grand)}` },
+      'posted exactly what the invoice owed'
+    );
+    t.equal(await owed(name), exact('0'), 'settled to exactly zero');
+    t.equal(await stored(name), before, 'lines, totals and ledger unchanged');
+
+    await approve('Payment', pay, 'cancel');
+    const out = await tool('cancel_document', {
+      schemaName: 'Payment',
+      name: pay,
+    });
+    t.equal(out.payment.status, 'Cancelled');
+    t.equal(await owed(name), exact(f.grand), 'owed again, exactly');
+    t.deepEqual(await allLedger(pay), {}, 'every account nets to zero');
+    t.equal(await stored(name), before, 'still unchanged');
+  });
+
+  test(`legacy ${label}: create_draft_payment takes amount ${f.grand} (trailing zeros too); a partial or other finer amount is refused`, async (t) => {
+    const name = await legacy();
+    for (const amount of [f.grand, `${f.grand}00`]) {
+      const r = await receipt(name, { amount });
+      t.equal(
+        exact((await fyo.doc.getDoc('Payment', r.payment.name)).amount as Any),
+        exact(f.grand),
+        `${amount}: drafted exactly`
+      );
+      await tool('discard_draft', {
+        schemaName: 'Payment',
+        name: r.payment.name,
+      });
+    }
+    for (const amount of [f.rest, f.other])
+      t.equal(
+        issueOf(await refused(() => receipt(name, { amount }))).code,
+        'AMOUNT_TOO_PRECISE',
+        `${amount}: not what is owed`
+      );
+  });
+
+  test(`legacy ${label}: a write-off finer than the currency is refused; an exact one on the full settlement is taken`, async (t) => {
+    const name = await legacy();
+    t.equal(
+      issueOf(
+        await refused(() =>
+          receipt(name, { amount: f.grand, writeoff: f.writeoffFiner })
+        )
+      ).code,
+      'WRITE_OFF_TOO_PRECISE',
+      'never exempt'
+    );
+    const r = await receipt(name, {
+      amount: f.grand,
+      writeoff: f.writeoffExact,
+    });
+    const approval = await approve('Payment', r.payment.name);
+    await tool('submit_document', {
+      schemaName: 'Payment',
+      name: r.payment.name,
+    });
+    const moved = formatUnits(
+      parseUnits(f.grand)! - parseUnits(f.writeoffExact)!
+    );
+    t.deepEqual(
+      await ledger(r.payment.name),
+      {
+        [c.cash]: moved,
+        [c.receivable]: `-${exact(f.grand)}`,
+        [c.writeOff]: exact(f.writeoffExact),
+      },
+      'the money moved is the finer rest (the legacy exception carries to it)'
+    );
+    t.ok(approval.posting, 'signed');
+    t.equal(await owed(name), exact('0'), 'settled');
+  });
+
+  test(`legacy ${label}: partial, other-value and two-row drafts can't be requested (single, batch) nor approved when asked before this round`, async (t) => {
+    const name = await legacy();
+    const partial = await draft(name, f.rest, [f.rest]);
+    const other = await draft(name, f.other, [f.other]);
+    const tworows = await draft(name, f.grand, [f.rest, f.part]);
+    for (const [pay, what] of [
+      [partial, 'partial'],
+      [other, 'another value'],
+      [tworows, 'two rows for the invoice'],
+    ]) {
+      const one = await refused(() =>
+        tool('request_approval', { schemaName: 'Payment', name: pay })
+      );
+      t.equal(one.details?.coreCode, 'AMOUNT_TOO_PRECISE', `${what}: single`);
+      const b = await refused(() =>
+        tool('request_batch_approval', {
+          documents: [{ schemaName: 'Payment', name: pay }],
+        })
+      );
+      t.equal(
+        (b.details?.issues as Any[])[0].coreCode,
+        'AMOUNT_TOO_PRECISE',
+        `${what}: batch`
+      );
+    }
+    const { approval } = await beforeThisRound(() =>
+      tool('request_approval', { schemaName: 'Payment', name: tworows })
+    );
+    const err = await refused(() =>
+      decideApproval(
+        fyo,
+        approval.id,
+        {
+          decision: 'approve',
+          approverId: 'human-1',
+          approverKind: 'human',
+          reason: 'checked',
+        },
+        TOKEN
+      )
+    );
+    t.equal(err.details?.reason, 'AMOUNT_TOO_PRECISE', 'pending: not approved');
+    const b = await beforeThisRound(() =>
+      tool('request_batch_approval', {
+        documents: [{ schemaName: 'Payment', name: other }],
+      })
+    );
+    const berr = await refused(() =>
+      decideBatch(
+        fyo,
+        b.batch.id,
+        {
+          decision: 'approve',
+          approverId: 'human-1',
+          approverKind: 'human',
+          reason: 'checked',
+        },
+        TOKEN
+      )
+    );
+    t.equal(
+      berr.details?.reason,
+      'AMOUNT_TOO_PRECISE',
+      'pending batch: not approved'
+    );
+  });
+
+  test(`legacy ${label}: the full settlement in a batch, and one asked for before this round, are approved`, async (t) => {
+    const name = await legacy();
+    const pay = await draft(name, f.grand, [f.grand]);
+    const b = await tool('request_batch_approval', {
+      documents: [{ schemaName: 'Payment', name: pay }],
+    });
+    const decided = await decideBatch(
+      fyo,
+      b.batch.id,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      TOKEN
+    );
+    t.equal(decided.batch.status, 'approved', 'the batch');
+    const posted = await tool('submit_batch', { batchId: b.batch.id });
+    t.ok(posted, 'posted');
+    t.equal(await owed(name), exact('0'), 'settled');
+
+    const second = await legacy();
+    const pending = await draft(second, f.grand, [f.grand]);
+    // Asked for and left pending (a qualifying draft passes the request
+    // check, so a request from before this round is the same), then decided.
+    const { approval } = await tool('request_approval', {
+      schemaName: 'Payment',
+      name: pending,
+    });
+    await decideApproval(
+      fyo,
+      approval.id,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      TOKEN
+    );
+    await tool('submit_document', { schemaName: 'Payment', name: pending });
+    t.equal(
+      await owed(second),
+      exact('0'),
+      'asked before: approved and posted'
+    );
+  });
+
+  test(`legacy ${label}: an exemption never outlives the outstanding it matched`, async (t) => {
+    const name = await legacy();
+    const pay = await draft(name, f.grand, [f.grand]);
+    await approve('Payment', pay);
+    // Part is settled another way first: what is owed is now the rest.
+    const first = await receipt(name, { amount: f.part });
+    await approve('Payment', first.payment.name);
+    await tool('submit_document', {
+      schemaName: 'Payment',
+      name: first.payment.name,
+    });
+    t.equal(await owed(name), exact(f.rest));
+    const err = await refused(() =>
+      tool('submit_document', { schemaName: 'Payment', name: pay })
+    );
+    t.equal(err.details?.coreCode, 'AMOUNT_TOO_PRECISE', 'refused at submit');
+    t.deepEqual(await allLedger(pay), {}, 'nothing posted');
+    t.equal(await owed(name), exact(f.rest), 'the rest still owed');
+    // The rest itself, in full, is the exception again.
+    const rest = await receipt(name, { amount: f.rest });
+    await approve('Payment', rest.payment.name);
+    await tool('submit_document', {
+      schemaName: 'Payment',
+      name: rest.payment.name,
+    });
+    t.equal(await owed(name), exact('0'), 'the rest settled in full');
+  });
+}
+
+legacyBlock(
+  'USD',
+  {
+    country: 'United States',
+    companyName: 'Sample Older Books (synthetic)',
+    bankName: 'Sample Bank',
+  },
+  {
+    rate: '10.78',
+    grand: '10.7755',
+    part: '5.00',
+    rest: '5.7755',
+    other: '10.7745',
+    writeoffFiner: '0.005',
+    writeoffExact: '0.77',
+    shown: '10.78',
+  }
+);
+
+legacyBlock(
+  'VND',
+  {
+    country: 'Vietnam',
+    companyName: 'Công ty TNHH Mẫu Sổ Cũ',
+    currency: 'VND',
+    chartOfAccounts: VN_CHART,
+  },
+  {
+    rate: '1000001',
+    grand: '1000000.5',
+    part: '400000',
+    rest: '600000.5',
+    other: '999999.5',
+    writeoffFiner: '0.5',
+    writeoffExact: '500',
+    // postingOf rounds with pesa's round: half to even.
+    shown: '1000000.00',
+  }
+);
 
 test('teardown', (t) => {
   delete process.env.PACIOLI_APPROVER_TOKEN;

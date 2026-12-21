@@ -20,7 +20,9 @@ import {
   inexactAt,
   nearestWords,
   paymentInexact,
+  settlesLegacyOutstanding,
 } from 'models/baseModels/Payment/moneyPrecision';
+import type { Money } from 'pesa';
 import { ModelNameEnum } from 'models/types';
 import { AgentToolError, FieldIssue } from './errors';
 import { notPostable } from './outflowsPostable';
@@ -33,15 +35,25 @@ const nearestParams = (nearest: string[]) => ({
 /**
  * create_draft_payment: `given` (the input `amount` or `writeoff`) when it
  * is finer than the company currency, as the field's refusal; else null.
+ * An `amount` equal to `outstanding`, the invoice's stored outstanding,
+ * when that is itself finer (lead's BLOCKED-1: a legacy balance paid in
+ * full; the tool drafts one row of `amount`) is not refused. A write-off
+ * never passes `outstanding`.
  */
 export function moneyTooPrecise(
   fyo: Fyo,
   field: 'amount' | 'writeoff',
-  given: string
+  given: string,
+  outstanding?: Money | null
 ): FieldIssue | null {
   const unit = companyMinorUnit(fyo);
   const inexact = unit ? inexactAt(given, unit.decimals) : null;
   if (!unit || !inexact) return null;
+  if (
+    field === 'amount' &&
+    settlesLegacyOutstanding(fyo.pesa(given), outstanding, unit.decimals)
+  )
+    return null;
   const what = field === 'writeoff' ? 'a write-off of' : 'an amount of';
   return {
     field,
@@ -64,7 +76,9 @@ export function moneyTooPrecise(
 }
 
 /** A draft Payment's value finer than the company currency, or null. */
-export function paymentInexactOf(doc: Doc): PaymentInexact | null {
+export async function paymentInexactOf(
+  doc: Doc
+): Promise<PaymentInexact | null> {
   if (doc.schemaName !== ModelNameEnum.Payment) return null;
   if (doc.submitted || doc.cancelled) return null;
   return paymentInexact(doc);
@@ -95,8 +109,11 @@ const details = (doc: Doc, x: PaymentInexact, field: string) => ({
 });
 
 /** request_approval: refused before an approval is spent on it. */
-export function assertPaymentExactRequestable(doc: Doc, field: string): void {
-  const x = paymentInexactOf(doc);
+export async function assertPaymentExactRequestable(
+  doc: Doc,
+  field: string
+): Promise<void> {
+  const x = await paymentInexactOf(doc);
   if (!x) return;
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
@@ -106,10 +123,10 @@ export function assertPaymentExactRequestable(doc: Doc, field: string): void {
 }
 
 /** request_batch_approval: one document's issue, or null. */
-export function paymentInexactIssue(
+export async function paymentInexactIssue(
   doc: Doc
-): { message: string; coreCode: string } | null {
-  const x = paymentInexactOf(doc);
+): Promise<{ message: string; coreCode: string } | null> {
+  const x = await paymentInexactOf(doc);
   return x
     ? { message: notPostable(doc, agentWords(x)), coreCode: x.code }
     : null;
@@ -119,12 +136,12 @@ export function paymentInexactIssue(
  * The decision to approve `what` ("Approval APR-…", "Approval batch APB-…"),
  * for a request made before this check: refused, nothing signed.
  */
-export function assertPaymentExactApprovable(
+export async function assertPaymentExactApprovable(
   doc: Doc,
   what: string,
   batch: boolean
-): void {
-  const x = paymentInexactOf(doc);
+): Promise<void> {
+  const x = await paymentInexactOf(doc);
   if (!x) return;
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',

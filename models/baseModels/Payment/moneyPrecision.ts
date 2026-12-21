@@ -15,12 +15,19 @@
  * - The agent tools ask the same question before drafting, requesting an
  *   approval and approving one (agent-tools/paymentPrecision.ts).
  *
+ * The one exception (lead's BLOCKED-1 decision): an invoice whose live
+ * stored outstanding is itself finer (a file from before WP1.1's rounding)
+ * can be settled by exactly that, in full, on its one row (and as the
+ * payment's amount when it is the payment's only row); never by a finer
+ * write-off. Its signed posting still rounds (follow-ups).
+ *
  * Nothing is rounded: a draft holding such a value can still be saved,
  * opened, corrected and discarded. A currency whose minor unit isn't known
  * (not in the table, or not a power of ten) isn't checked.
  */
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
+import { isPesa } from 'fyo/utils';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit } from 'utils/currency';
 
@@ -106,11 +113,55 @@ const storedValue = (value: unknown): string | null => {
 };
 
 /**
+ * Lead's BLOCKED-1 decision (option A): the one exception, for an invoice
+ * whose live stored outstanding is itself finer than the minor unit (a
+ * file from before WP1.1's rounding). Settling exactly that in full keeps
+ * the finer value the invoice already holds; nothing is invented, rounded
+ * or rewritten. True when `value` equals `outstanding` by value, by
+ * magnitude (a return's outstanding is negative), and `outstanding` is
+ * finer than `decimals`.
+ */
+export function settlesLegacyOutstanding(
+  value: Money,
+  outstanding: Money | null | undefined,
+  decimals: number
+): boolean {
+  if (!outstanding || !isPesa(outstanding)) return false;
+  if (!inexactAt(outstanding.store, decimals)) return false;
+  return value.abs().eq(outstanding.abs());
+}
+
+/** An invoice's outstanding as stored now (never a cached document's). */
+async function liveOutstanding(
+  fyo: Doc['fyo'],
+  schemaName: string,
+  name: string
+): Promise<Money | null> {
+  if (!schemaName || !name) return null;
+  const [row] = (await fyo.db.getAllRaw(schemaName, {
+    fields: ['outstandingAmount'],
+    filters: { name },
+  })) as { outstandingAmount?: string | number | null }[];
+  return row?.outstandingAmount === undefined || row.outstandingAmount === null
+    ? null
+    : fyo.pesa(row.outstandingAmount);
+}
+
+/**
  * The first of `amount`, `writeoff` and the `for` rows' amounts (in that
  * order) finer than the company currency's minor unit; null when all are
  * exact, or the unit isn't known.
+ *
+ * The legacy exception (settlesLegacyOutstanding), read against each
+ * invoice as it is stored now, so an exemption never outlives the
+ * outstanding it matched:
+ * - a row is exempt when it is the payment's only row for its invoice and
+ *   equals that invoice's live finer outstanding;
+ * - `amount` is exempt when the payment has that one row only and equals
+ *   it (nothing unallocated);
+ * - `writeoff` never is.
  */
-export function paymentInexact(doc: Doc): PaymentInexact | null {
+export async function paymentInexact(doc: Doc): Promise<PaymentInexact | null> {
   const unit = companyMinorUnit(doc.fyo);
   if (!unit) return null;
   const { currency, decimals } = unit;
@@ -135,13 +186,47 @@ export function paymentInexact(doc: Doc): PaymentInexact | null {
         }
       : null;
   };
+  const rows = (doc.for as Doc[] | undefined) ?? [];
+  const key = (ref: Doc) =>
+    `${String(ref.referenceType ?? '')}\u0000${String(
+      ref.referenceName ?? ''
+    )}`;
+  const exempt: boolean[] = [];
+  for (const ref of rows) {
+    const amount = ref.amount as Money | undefined;
+    const alone = rows.filter((r) => key(r) === key(ref)).length === 1;
+    exempt.push(
+      !!amount &&
+        isPesa(amount) &&
+        alone &&
+        !!inexactAt(amount.store, decimals) &&
+        settlesLegacyOutstanding(
+          amount,
+          await liveOutstanding(
+            doc.fyo,
+            ref.referenceType as string,
+            ref.referenceName as string
+          ),
+          decimals
+        )
+    );
+  }
+  const amount = doc.amount as Money | undefined;
+  const amountExempt =
+    rows.length === 1 &&
+    exempt[0] &&
+    !!amount &&
+    isPesa(amount) &&
+    amount.abs().eq((rows[0].amount as Money).abs());
   const head =
-    check(
-      doc.amount,
-      'AMOUNT_TOO_PRECISE',
-      'amount',
-      (v) => `The amount ${v}`
-    ) ??
+    (amountExempt
+      ? null
+      : check(
+          doc.amount,
+          'AMOUNT_TOO_PRECISE',
+          'amount',
+          (v) => `The amount ${v}`
+        )) ??
     check(
       doc.writeoff,
       'WRITE_OFF_TOO_PRECISE',
@@ -149,7 +234,8 @@ export function paymentInexact(doc: Doc): PaymentInexact | null {
       (v) => `The write-off ${v}`
     );
   if (head) return head;
-  for (const [row, ref] of ((doc.for as Doc[] | undefined) ?? []).entries()) {
+  for (const [row, ref] of rows.entries()) {
+    if (exempt[row]) continue;
     const invoice = (ref.referenceName as string | undefined) ?? undefined;
     const found = check(
       ref.amount,
@@ -183,7 +269,7 @@ export class PaymentPrecisionError extends ValidationError {
 }
 
 /** Payment.validate at submit: refuses a payment that can't post exactly. */
-export function assertPaymentExact(doc: Doc): void {
-  const inexact = paymentInexact(doc);
+export async function assertPaymentExact(doc: Doc): Promise<void> {
+  const inexact = await paymentInexact(doc);
   if (inexact) throw new PaymentPrecisionError(inexact);
 }
