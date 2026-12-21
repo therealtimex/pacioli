@@ -808,7 +808,7 @@ function laterWords(
         'en'
       )}).${
         also.en
-      } It may already include a catch-up or limit what can be drafted again, so drafting this month again may not be enough. Don't approve this draft as it is: reject the request, and have the owner or a named approver get an accountant to decide whether those later entries must first be corrected or cancelled, before any month is drafted again.`,
+      } It may already include a catch-up or limit what can be drafted again, so drafting this month again may not be enough. Don't approve this draft as it is: reject the request (rejecting doesn't discard the draft; it stays open, and blocks matching, until it is discarded), and have the owner or a named approver get an accountant to decide whether those later entries must first be corrected or cancelled, before this draft is dealt with and any month is drafted again.`,
       vi: `Khấu hao của ${
         asset.name
       } ghi ngày sau bản nháp này đã được ghi sổ (${laterList(
@@ -817,21 +817,25 @@ function laterWords(
         'vi'
       )}).${
         also.vi
-      } Các bút toán đó có thể đã gồm phần khấu hao bù hoặc giới hạn số có thể lập lại, nên chỉ lập lại khấu hao tháng này có thể không đủ. Đừng duyệt bản nháp như hiện tại: hãy từ chối yêu cầu, và chủ doanh nghiệp hoặc người duyệt được chỉ định nhờ kế toán quyết định các bút toán ghi ngày sau đó có cần sửa hoặc hủy trước hay không, trước khi lập lại bất kỳ tháng nào.`,
+      } Các bút toán đó có thể đã gồm phần khấu hao bù hoặc giới hạn số có thể lập lại, nên chỉ lập lại khấu hao tháng này có thể không đủ. Đừng duyệt bản nháp như hiện tại: hãy từ chối yêu cầu (từ chối không hủy bản nháp; bản nháp vẫn mở, và chặn việc đối chiếu, cho đến khi bị hủy), và chủ doanh nghiệp hoặc người duyệt được chỉ định nhờ kế toán quyết định các bút toán ghi ngày sau đó có cần sửa hoặc hủy trước hay không, trước khi xử lý bản nháp này và lập lại bất kỳ tháng nào.`,
     };
   }
   if (drafts.length)
     return {
-      en: `Later depreciation drafts name ${asset.name} (${laterList(
+      en: `Depreciation drafts dated after this one name ${
+        asset.name
+      } (${laterList(
         fyo,
         drafts,
         'en'
-      )}), and drafting counts them for this month too: have them discarded as well, then, once matched or corrected, draft the months again in date order, this one first. Discarding only this draft is not enough.`,
-      vi: `Các bản nháp khấu hao ghi ngày sau có gắn ${asset.name} (${laterList(
+      )}), and drafting counts them for this month too. To settle it: reject the request (rejecting doesn't discard the draft); have this draft discarded (while it is open, it blocks matching), and those later drafts too; then have the owner or a named approver match what is the asset’s on the Fixed asset register page, or an accountant cancel such an entry and book it again naming the asset if its period is still open and nothing filed relies on it; then draft the months again in date order, this one first. Discarding only this draft is not enough.`,
+      vi: `Các bản nháp khấu hao ghi ngày sau bản nháp này có gắn ${
+        asset.name
+      } (${laterList(
         fyo,
         drafts,
         'vi'
-      )}), và khi lập khấu hao chúng cũng được tính cho tháng này: hãy cho hủy cả các bản nháp đó, rồi sau khi đối chiếu hoặc sửa xong, lập lại khấu hao từng tháng theo thứ tự ngày, bắt đầu từ tháng này. Chỉ hủy bản nháp này là chưa đủ.`,
+      )}), và khi lập khấu hao chúng cũng được tính cho tháng này. Cách xử lý: từ chối yêu cầu (từ chối không hủy bản nháp); cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu) và cả các bản nháp ghi ngày sau đó; sau đó chủ doanh nghiệp hoặc người duyệt được chỉ định đối chiếu phần thuộc tài sản trên trang Sổ tài sản cố định, hoặc kế toán hủy bút toán đó và ghi lại có tên tài sản nếu kỳ của nó chưa khóa và chưa có báo cáo đã nộp nào dựa trên nó; rồi lập lại khấu hao từng tháng theo thứ tự ngày, bắt đầu từ tháng này. Chỉ hủy bản nháp này là chưa đủ.`,
     };
   return null;
 }

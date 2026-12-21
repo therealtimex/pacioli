@@ -757,6 +757,66 @@ const assetKeys = (o: Any) =>
 /* ================================================================== */
 /* Q: months drafted ahead (lead answer, option A): only what is dated  */
 /* on or before a draft's date counts against its schedule.             */
+/**
+ * Lead LEAD-WORDS-1: a warning's own agent words carry amendment F's whole
+ * way out. With later drafts only: reject (not a discard), discard this
+ * draft and the later ones, match or correct, draft again in date order.
+ * With any later posted: don't approve as it is, reject (the draft stays
+ * open), an accountant decides first, no redraft promise.
+ */
+const fullDraftsWayOut = (t: Any, w: Any, what: string) => {
+  const en = w.words.en as string;
+  const vi = w.words.vi as string;
+  const needEn = [
+    "reject the request (rejecting doesn't discard the draft)",
+    'have this draft discarded (while it is open, it blocks matching), and those later drafts too',
+    'match what is the asset’s on the Fixed asset register page',
+    'or an accountant cancel such an entry and book it again naming the asset',
+    'then draft the months again in date order, this one first',
+    'Discarding only this draft is not enough',
+  ];
+  const needVi = [
+    'từ chối yêu cầu (từ chối không hủy bản nháp)',
+    'cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu) và cả các bản nháp ghi ngày sau đó',
+    'trên trang Sổ tài sản cố định',
+    'lập lại khấu hao từng tháng theo thứ tự ngày, bắt đầu từ tháng này',
+    'Chỉ hủy bản nháp này là chưa đủ',
+  ];
+  t.deepEqual(
+    [
+      needEn.filter((x) => !en.includes(x)),
+      needVi.filter((x) => !vi.includes(x)),
+    ],
+    [[], []],
+    `${what}: the whole way out with later drafts (en, vi)`
+  );
+};
+const postedWayOut = (t: Any, w: Any, what: string) => {
+  const en = w.words.en as string;
+  const vi = w.words.vi as string;
+  const needEn = [
+    'may already include a catch-up or limit what can be drafted again',
+    "Don't approve this draft as it is",
+    "reject the request (rejecting doesn't discard the draft; it stays open, and blocks matching, until it is discarded)",
+    'get an accountant to decide whether those later entries must first be corrected or cancelled',
+  ];
+  const needVi = [
+    'Đừng duyệt bản nháp như hiện tại',
+    'từ chối không hủy bản nháp; bản nháp vẫn mở',
+    'nhờ kế toán quyết định',
+  ];
+  t.deepEqual(
+    [
+      needEn.filter((x) => !en.includes(x)),
+      needVi.filter((x) => !vi.includes(x)),
+      ['draft the month again', 'draft the months again'].filter((x) =>
+        en.includes(x)
+      ),
+    ],
+    [[], [], []],
+    `${what}: the accountant path, the draft left open, no redraft promise (en, vi)`
+  );
+};
 const laterOf = (w: Any) => [
   w.laterDrafts.map((e: Any) => [e.schemaName, e.name, e.date, e.amount]),
   w.laterPosted.map((e: Any) => [e.schemaName, e.name, e.date, e.amount]),
@@ -1048,6 +1108,7 @@ const warningsOf = async (fyo: Any, name: string) =>
       last.words.en.endsWith('then draft the month again.'),
       'May: the plain way out'
     );
+    fullDraftsWayOut(t, w, 'V1 March, unlinked, later drafts');
   });
 
   test('V1: April discarded: the later drafts of March change', async (t) => {
@@ -1081,6 +1142,7 @@ const warningsOf = async (fyo: Any, name: string) =>
       w.words.vi.includes('đã được ghi sổ') && w.words.vi.includes('kế toán'),
       `vi says the same: ${w.words.vi}`
     );
+    postedWayOut(t, w, 'V1 March, unlinked, May posted');
   });
 
   test('V1: close', async () => {
@@ -1188,6 +1250,7 @@ const warningsOf = async (fyo: Any, name: string) =>
           !w.words.en.includes('then draft the month again'),
         `${w.code}: no simple redraft: ${w.words.en}`
       );
+    for (const w of ws) fullDraftsWayOut(t, w, `V3 ${w.code}, later draft`);
   });
 
   test('V3: April posted: both carry it as posted; both give the accountant caveat', async (t) => {
@@ -1217,6 +1280,7 @@ const warningsOf = async (fyo: Any, name: string) =>
           w.words.vi.includes('kế toán'),
         `${w.code}: the caveat, no redraft promise: ${w.words.en}`
       );
+    for (const w of ws) postedWayOut(t, w, `V3 ${w.code}, later posted`);
   });
 
   test('V3: close', async () => {
@@ -1276,6 +1340,7 @@ const laterWithMatch = (w: Any) =>
       'en: the cause names later depreciation, never "changed" alone'
     );
     t.ok((ws[0].words.vi as string).includes('ghi ngày sau'), 'vi: the same');
+    postedWayOut(t, ws[0], 'X1 basis, a later match');
   });
 
   test('X1: close', async () => {
@@ -1318,6 +1383,7 @@ const laterWithMatch = (w: Any) =>
         !en.includes('draft the months again'),
       `en: no redraft promise: ${en}`
     );
+    postedWayOut(t, ws[0], 'X2 unlinked, a later match');
   });
 
   test('X2: close', async () => {
