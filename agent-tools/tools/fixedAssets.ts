@@ -13,6 +13,8 @@ import {
   defaultFirstMonthRule,
   draftDisposal,
   draftMonthlyDepreciation,
+  AmountSources,
+  assetMatchBook,
   fixedAssetRegister,
   fixedAssets,
   isMonthEnd,
@@ -20,10 +22,16 @@ import {
 import { ModelNameEnum } from 'models/types';
 import {
   AccountReconciliation,
+  LapsedEntry,
+  MatchedEntry,
   UnnamedEntry,
   unlinkedDepreciationWords,
   unnamedAfterStart,
 } from 'models/fixedAssets/reconciliation';
+import type { EntryContent, MatchBook } from 'models/fixedAssets/matches';
+import { matchRows } from 'models/fixedAssets/matches';
+import { matchCandidates } from 'models/fixedAssets/matchCandidates';
+import { matchRowOut } from '../fixedAssetMatches';
 import { COOPERATIVE } from 'models/cooperative/cooperative';
 import { FUNDING_SOURCES, INDIVISIBLE } from 'models/cooperative/indivisible';
 import { organizationTypeOn } from 'models/organizationType';
@@ -348,8 +356,44 @@ export function reconciliationOut(r: AccountReconciliation) {
         }
       : null,
     words: r.words,
+    // Task fa2 (#246 round 2): a person's matches on the account.
+    matched: r.matched.map(matchedOut),
+    matchedTotal: moneyToString(r.matchedTotal),
+    lapsed: r.lapsed.map(lapsedOut),
   };
 }
+
+/** Task fa2: a valid match as the tools give it. */
+export const matchedOut = (m: MatchedEntry) => ({
+  id: m.id,
+  entry: m.entry,
+  date: m.date,
+  amount: moneyToString(m.amount),
+  allocations: m.allocations.map((a) => ({
+    asset: a.asset,
+    amount: moneyToString(a.amount),
+  })),
+  decidedBy: m.decidedBy,
+  decidedAt: m.decidedAt,
+  inClosedPeriod: m.inClosedPeriod,
+});
+
+/** Task fa2: a lapsed match as the tools give it. */
+export const lapsedOut = (m: LapsedEntry) => ({
+  id: m.id,
+  entry: m.entry,
+  date: m.date,
+  reason: m.reason,
+  reasonAsset: m.reasonAsset,
+  assets: m.assets,
+  words: m.words,
+});
+
+export const sourcesOut = (s: AmountSources) => ({
+  opening: moneyToString(s.opening),
+  linked: moneyToString(s.linked),
+  matched: moneyToString(s.matched),
+});
 
 /**
  * Task fa1 (#246): UNLINKED_DEPRECIATION, when the asset's accumulated
@@ -366,12 +410,15 @@ export async function unlinkedDepreciationWarning(
     firstMonthRule: FirstMonthRule;
     accumulatedDepreciationAccount: string;
   },
-  date: string
+  date: string,
+  book?: MatchBook
 ) {
+  // Task fa2: what a person matched no longer warns.
   const entries = await unnamedAfterStart(
     fyo,
     { ...asset, liveAt: assetLiveAt(asset) },
-    date
+    date,
+    book ?? (await assetMatchBook(fyo))
   );
   if (!entries.length) return null;
   return {
@@ -421,6 +468,20 @@ function registerLine(
     // Task fa1 (#246): its accumulated depreciation account's state.
     state: l.state,
     words: l.words,
+    // Task fa2 (#246 round 2): opening / lines naming it / a person's
+    // matches, and those matches.
+    accumulatedBy: sourcesOut(l.accumulatedBy),
+    matches: l.matches.map((m) => ({
+      id: m.id,
+      entry: m.entry,
+      date: m.date,
+      account: m.account,
+      amount: moneyToString(m.amount),
+      decidedBy: m.decidedBy,
+      decidedAt: m.decidedAt,
+      inClosedPeriod: m.inClosedPeriod,
+    })),
+    lapsedMatches: l.lapsedMatches.map(lapsedOut),
   };
 }
 
@@ -466,6 +527,115 @@ export const getFixedAssetRegisterTool: ReadTool = {
   input: registerInput,
   async run(ctx, args: InferShape<typeof registerInput.shape>) {
     return registerView(ctx.fyo, args.asOf);
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* Task fa2 (#246 round 2): entries naming no asset, and a person's      */
+/* matches                                                              */
+/* ------------------------------------------------------------------ */
+
+const candidatesInput = s.object({
+  asOf: s.date('The date the register is as at, YYYY-MM-DD.'),
+  account: s.optional(
+    s.string({
+      max: 200,
+      description: 'Only this accumulated depreciation account.',
+    })
+  ),
+  asset: s.optional(
+    s.string({
+      max: 140,
+      description: "Only entries this asset could take (its account's).",
+    })
+  ),
+});
+
+const contentOut = (c: EntryContent) => ({
+  date: c.date,
+  entryType: c.entryType,
+  userRemark: c.userRemark,
+  remarkEn: c.remarkEn,
+  referenceNumber: c.referenceNumber,
+  referenceDate: c.referenceDate,
+  lines: c.lines.map((l) => ({
+    account: l.account,
+    debit: moneyToString(l.debit),
+    credit: moneyToString(l.credit),
+    party: l.party || null,
+    costCenter: l.costCenter || null,
+    project: l.project || null,
+    fixedAsset: l.fixedAsset || null,
+  })),
+  fingerprint: c.fingerprint,
+});
+
+export async function matchCandidatesView(
+  fyo: Fyo,
+  input: InferShape<typeof candidatesInput.shape>
+) {
+  const accounts = await matchCandidates(fyo, input);
+  const rows = await matchRows(fyo);
+  return {
+    asOf: input.asOf,
+    accounts: accounts.map((a) => ({
+      account: a.account,
+      state: a.state,
+      entries: a.candidates.map((c) => ({
+        schemaName: c.schemaName,
+        entry: c.entry,
+        date: c.date,
+        remaining: moneyToString(c.remaining),
+        kind: c.kind,
+        mixed: c.mixed,
+        matchable: c.matchable,
+        notMatchable: c.notMatchable,
+        content: c.content ? contentOut(c.content) : null,
+        fit: c.fit,
+        proposal: c.proposal
+          ? c.proposal.map((p) => ({
+              asset: p.asset,
+              amount: moneyToString(p.amount),
+            }))
+          : null,
+        fitting: c.fitting,
+        eligible: c.eligible.map((e) => ({
+          asset: e.asset,
+          name: e.assetName,
+          scheduleMonth: moneyToString(e.scheduleMonth),
+          booked: moneyToString(e.booked),
+          bookedBy: sourcesOut(e.bookedBy),
+          accumulatedDepreciation: moneyToString(e.accumulated),
+          netBookValue: moneyToString(e.netBookValue),
+          room: moneyToString(e.room),
+          duplicate: e.duplicate
+            ? {
+                amount: moneyToString(e.duplicate.amount),
+                entries: e.duplicate.entries.map((d) => ({
+                  entry: d.entry,
+                  amount: moneyToString(d.amount),
+                  matched: d.matched,
+                })),
+              }
+            : null,
+        })),
+        ineligible: c.ineligible,
+      })),
+      matched: a.matched.map(matchedOut),
+      lapsed: a.lapsed.map(lapsedOut),
+      history: rows.filter((r) => r.account === a.account).map(matchRowOut),
+    })),
+  };
+}
+
+export const getFixedAssetMatchCandidatesTool: ReadTool = {
+  name: 'get_fixed_asset_match_candidates',
+  kind: 'read',
+  description:
+    "Task fa2 (#246): the posted entries on each accumulated depreciation account that name no asset, as at a date, for a person to match to registered assets; and the matches already decided. Per entry: what it holds naming no asset (`remaining`, credit − debit on the account, net: the match is per entry and account, not per line), its posted lines and `fingerprint` (a match must send them back as read), whether it can be matched (`notMatchable`: NOT_JOURNAL_ENTRY, OPENING_ENTRY, HAND_BOOKED_DISPOSAL, MATCH_EXISTS, MATCH_LAPSED), the eligible assets with their schedule for the entry's month, what is booked for them, room under the cap and any `duplicate` (depreciation already booked that month), the ineligible ones with a reason (BEFORE_OPENING, BEFORE_IN_SERVICE, ASSET_DISPOSED, DEPRECIATION_DRAFT_PENDING), and Pacioli's `fit`: exact, split (one entry for several assets' month), reversal, ambiguous (several assets fit: Pacioli can't tell which, nothing proposed) or none. A proposal is a suggestion only: nothing counts until the owner or a named approver confirms a match (POST /api/approvals/fixed-asset-match); never present it as decided. `matched` lists the valid matches, `lapsed` those that no longer count (the entry was cancelled or changed, or an asset's opening, account or disposal moved) with words to repeat, and `history` every decision.",
+  input: candidatesInput,
+  async run(ctx, args: InferShape<typeof candidatesInput.shape>) {
+    return matchCandidatesView(ctx.fyo, args);
   },
 };
 

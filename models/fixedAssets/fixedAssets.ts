@@ -80,7 +80,17 @@ import {
   accumulatedReconciliation,
   assetLineWords,
   assetReconciliation,
+  LapsedEntry,
+  lapsedEntry,
 } from './reconciliation';
+import {
+  ActiveMatch,
+  LapsedMatch,
+  MatchBook,
+  allocationsOf,
+  lapsedOf,
+  matchBook,
+} from './matches';
 
 export class FixedAssetError extends ValidationError {
   code: string;
@@ -361,6 +371,14 @@ export interface AssetState {
   drafted: Money;
   draftEntries: string[];
   /**
+   * Task fa2 (#246 round 2, core reading B1): every open draft (not
+   * posted, not cancelled) with a line naming the asset, whatever the
+   * account: `draftEntries` and, for example, a disposal draft with no
+   * catch-up line. A person's match waits for these; `draftEntries` alone
+   * still gates the disposal and depreciation tools.
+   */
+  pendingEntries: string[];
+  /**
    * Accumulated depreciation posted to `asOf` (credit − debit), with the
    * opening when `asOf` is on or after the opening date.
    */
@@ -369,13 +387,40 @@ export interface AssetState {
   disposal: { entry: string; date: string } | null;
   /** The latest date of posted depreciation. */
   lastDepreciationDate: string | null;
+  /**
+   * Task fa2 (#246 round 2): where `booked` and `accumulated` come from:
+   * the opening, lines naming the asset, and a person's valid matches.
+   */
+  bookedBy: AmountSources;
+  accumulatedBy: AmountSources;
+  /** Its valid matches (dated on or before asOf for accumulated). */
+  matches: { match: ActiveMatch; amount: Money }[];
+  /** Its lapsed matches: counted nowhere, listed until taken back. */
+  lapsedMatches: LapsedMatch[];
 }
 
-/** What has been booked for an asset, as at `asOf`. */
+export interface AmountSources {
+  opening: Money;
+  linked: Money;
+  matched: Money;
+}
+
+/** Task fa2: every match, valid or lapsed, as the books are now. */
+export async function assetMatchBook(fyo: Fyo): Promise<MatchBook> {
+  return matchBook(fyo, () => fixedAssets(fyo));
+}
+
+/**
+ * What has been booked for an asset, as at `asOf`. Task fa2: a person's
+ * valid match counts as a posted line naming the asset on its accumulated
+ * account, dated the entry's date (matches.ts); `book` is read when not
+ * given.
+ */
 export async function assetState(
   fyo: Fyo,
   asset: FixedAssetRow,
-  asOf = '9999-12-31'
+  asOf = '9999-12-31',
+  book?: MatchBook
 ): Promise<AssetState> {
   const zero = fyo.pesa(0);
   const opened = Boolean(asset.openingDate);
@@ -383,13 +428,26 @@ export async function assetState(
   let drafted = zero;
   let accumulated =
     opened && asset.openingDate! <= asOf ? asset.openingAccumulated : zero;
+  const bookedBy: AmountSources = {
+    opening: booked,
+    linked: zero,
+    matched: zero,
+  };
+  const accumulatedBy: AmountSources = {
+    opening: accumulated,
+    linked: zero,
+    matched: zero,
+  };
   const draftEntries = new Set<string>();
+  const pendingEntries = new Set<string>();
   let disposal: AssetState['disposal'] = null;
   let lastDepreciationDate: string | null = null;
   for (const l of await linesOf(fyo, asset.name)) {
+    if (!l.submitted) pendingEntries.add(l.entry);
     if (l.account === asset.depreciationExpenseAccount) {
       const amount = l.debit.sub(l.credit);
       booked = booked.add(amount);
+      bookedBy.linked = bookedBy.linked.add(amount);
       if (!l.submitted) {
         drafted = drafted.add(amount);
         draftEntries.add(l.entry);
@@ -402,18 +460,37 @@ export async function assetState(
     }
     if (l.account === asset.accumulatedDepreciationAccount) {
       accumulated = accumulated.add(l.credit.sub(l.debit));
+      accumulatedBy.linked = accumulatedBy.linked.add(l.credit.sub(l.debit));
     }
     if (l.account === asset.assetAccount && l.credit.isPositive()) {
       disposal = { entry: l.entry, date: l.date };
+    }
+  }
+  const matches = book ?? (await assetMatchBook(fyo));
+  const mine = allocationsOf(matches, asset.name);
+  for (const { match, amount } of mine) {
+    booked = booked.add(amount);
+    bookedBy.matched = bookedBy.matched.add(amount);
+    if (!lastDepreciationDate || match.entryDate > lastDepreciationDate) {
+      lastDepreciationDate = match.entryDate;
+    }
+    if (match.entryDate <= asOf) {
+      accumulated = accumulated.add(amount);
+      accumulatedBy.matched = accumulatedBy.matched.add(amount);
     }
   }
   return {
     booked,
     drafted,
     draftEntries: [...draftEntries].sort(),
+    pendingEntries: [...pendingEntries].sort(),
     accumulated,
     disposal,
     lastDepreciationDate,
+    bookedBy,
+    accumulatedBy,
+    matches: mine,
+    lapsedMatches: lapsedOf(matches, asset.name),
   };
 }
 
@@ -451,6 +528,7 @@ export async function draftMonthlyDepreciation(
   }
   const date = monthEnd(month);
   const lines: DepreciationLine[] = [];
+  const book = await assetMatchBook(fyo);
   for (const asset of await fixedAssets(fyo)) {
     if (
       asset.inServiceDate > date ||
@@ -458,7 +536,7 @@ export async function draftMonthlyDepreciation(
     ) {
       continue;
     }
-    const state = await assetState(fyo, asset, date);
+    const state = await assetState(fyo, asset, date, book);
     if (state.disposal) {
       continue;
     }
@@ -722,6 +800,25 @@ export interface RegisterLine {
    */
   state: ReconciliationState;
   words: Words | null;
+  /**
+   * Task fa2 (#246 round 2): where its accumulated depreciation comes from
+   * (opening, lines naming it, a person's matches); its valid matches dated
+   * on or before asOf; and its lapsed matches (counted nowhere).
+   */
+  accumulatedBy: AmountSources;
+  matches: RegisterMatch[];
+  lapsedMatches: LapsedEntry[];
+}
+
+export interface RegisterMatch {
+  id: string;
+  entry: string;
+  date: string;
+  account: string;
+  amount: Money;
+  decidedBy: string;
+  decidedAt: string | null;
+  inClosedPeriod: boolean;
 }
 
 /** One account the register uses, next to the ledger (task fa1: why). */
@@ -755,12 +852,13 @@ export async function fixedAssetRegister(
 ): Promise<Register> {
   const zero = fyo.pesa(0);
   const lines: RegisterLine[] = [];
+  const book = await assetMatchBook(fyo);
   for (const a of await fixedAssets(fyo)) {
     if (a.openingDate && asOf < a.openingDate) {
       // Brought in part-way: in the register from its opening date.
       continue;
     }
-    const state = await assetState(fyo, a, asOf);
+    const state = await assetState(fyo, a, asOf, book);
     const disposed = Boolean(state.disposal);
     const cost = disposed ? zero : a.cost;
     const accumulated = state.accumulated;
@@ -805,6 +903,20 @@ export async function fixedAssetRegister(
         : {}),
       state: 'reconciled',
       words: null,
+      accumulatedBy: state.accumulatedBy,
+      matches: state.matches
+        .filter(({ match }) => match.entryDate <= asOf)
+        .map(({ match, amount }) => ({
+          id: match.id,
+          entry: match.entry,
+          date: match.entryDate,
+          account: match.account,
+          amount,
+          decidedBy: match.decidedBy,
+          decidedAt: match.decidedAt,
+          inClosedPeriod: match.inClosedPeriod,
+        })),
+      lapsedMatches: state.lapsedMatches.map((m) => lapsedEntry(fyo, m)),
     });
   }
   const sum = (f: (l: RegisterLine) => Money, ls = lines) =>
@@ -849,6 +961,7 @@ export async function fixedAssetRegister(
                     openingDate: l.opening?.date ?? null,
                   }),
                 })),
+              book,
             });
       out.push({ account, balance, register, reconciliation });
     }
@@ -1064,8 +1177,9 @@ export async function postedDisposals(
     }
     return rootTypes.get(account)!;
   };
+  const book = await assetMatchBook(fyo);
   for (const asset of await fixedAssets(fyo)) {
-    const state = await assetState(fyo, asset, toDate);
+    const state = await assetState(fyo, asset, toDate, book);
     if (!state.disposal) {
       continue;
     }
@@ -1154,6 +1268,7 @@ export async function checkJournalAssetLines(
   };
   const assets = new Map((await fixedAssets(fyo)).map((a) => [a.name, a]));
   const states = new Map<string, AssetState>();
+  const book = await assetMatchBook(fyo);
   const zero = fyo.pesa(0);
   const totals = new Map<
     string,
@@ -1186,7 +1301,7 @@ export async function checkJournalAssetLines(
         `a credit to ${asset.name}'s asset account takes it out of the register: that is a disposal, drafted with create_draft_asset_disposal (it adds the depreciation still due and the gain or loss). Nothing was drafted.`
       );
     if (!states.has(asset.name))
-      states.set(asset.name, await assetState(fyo, asset));
+      states.set(asset.name, await assetState(fyo, asset, undefined, book));
     const state = states.get(asset.name)!;
     if (state.disposal)
       fail(

@@ -5,6 +5,7 @@ import { AccountingLedgerEntry } from './baseModels/AccountingLedgerEntry/Accoun
 import { AuditRecord } from './baseModels/AuditRecord/AuditRecord';
 import { ControlFindingAnswer } from './baseModels/ControlFindingAnswer/ControlFindingAnswer';
 import { ControlSignOff } from './baseModels/ControlSignOff/ControlSignOff';
+import { FixedAssetMatch } from './baseModels/FixedAssetMatch/FixedAssetMatch';
 import { InvoiceNowFile } from './baseModels/InvoiceNowFile/InvoiceNowFile';
 import { AccountingSettings } from './baseModels/AccountingSettings/AccountingSettings';
 import { Address } from './baseModels/Address/Address';
@@ -87,6 +88,7 @@ export const models = {
   AuditRecord,
   ControlFindingAnswer,
   ControlSignOff,
+  FixedAssetMatch,
   InvoiceNowFile,
   Address,
   Batch,

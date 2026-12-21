@@ -78,6 +78,7 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   why: '/api/view/why',
   'changes-in-equity': '/api/view/changes-in-equity',
   'fixed-assets': '/api/view/fixed-assets',
+  'fixed-asset-matches': '/api/view/fixed-asset-matches',
   allocations: '/api/view/allocations',
   document: '/api/view/document/:schemaName/:name',
   'stock-ledger': '/api/view/stock-ledger',

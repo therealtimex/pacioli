@@ -129,6 +129,7 @@ import AgentApprovalEvent from './app/AgentApprovalEvent.json';
 import AuditRecord from './app/AuditRecord.json';
 import ControlFindingAnswer from './app/ControlFindingAnswer.json';
 import ControlSignOff from './app/ControlSignOff.json';
+import FixedAssetMatch from './app/FixedAssetMatch.json';
 import InvoiceNowFile from './app/InvoiceNowFile.json';
 import BankStatement from './app/BankStatement.json';
 import BankStatementLine from './app/BankStatementLine.json';
@@ -353,6 +354,7 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   // period sign-offs; insert-only (their models' guards).
   ControlFindingAnswer as Schema,
   ControlSignOff as Schema,
+  FixedAssetMatch as Schema,
   // #120 (task inf0): one row per prepared InvoiceNow file; insert-only,
   // written by server code (models/baseModels/InvoiceNowFile).
   InvoiceNowFile as Schema,

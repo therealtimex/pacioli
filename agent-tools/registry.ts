@@ -111,6 +111,7 @@ import {
   createDraftAssetDisposalTool,
   createDraftDepreciationTool,
   createFixedAssetTool,
+  getFixedAssetMatchCandidatesTool,
   getFixedAssetRegisterTool,
   getIndivisibleBookTool,
 } from './tools/fixedAssets';
@@ -672,6 +673,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setUpOwnerAccountsTool,
     createFixedAssetTool,
     getFixedAssetRegisterTool,
+    getFixedAssetMatchCandidatesTool,
     getIndivisibleBookTool,
     createDraftDepreciationTool,
     createDraftAssetDisposalTool,
@@ -890,6 +892,9 @@ export const OWNER_ONLY_ACTIONS: Record<string, string> = {
   // Issue 237 round 3: a person dismisses a control finding and signs off.
   answer_control_finding:
     'answer_control_finding is not an agent tool: only the owner or a named approver dismisses a control finding (or takes a dismissal back), on the Control findings page (POST /api/approvals/control-finding-answer). Agents read the answers with get_control_findings and ask the person.',
+  // Task fa2 (#246 round 2): a person matches a posted entry to assets.
+  match_fixed_asset_entry:
+    'match_fixed_asset_entry is not an agent tool: only the owner or a named approver matches a posted entry that names no asset to fixed assets, or takes a match back (POST /api/approvals/fixed-asset-match). Agents read the entries, proposals and matches with get_fixed_asset_match_candidates and ask the person.',
   sign_off_control_findings:
     "sign_off_control_findings is not an agent tool: only the owner or a named approver signs off a period's review of control findings (POST /api/approvals/control-signoff). Agents read the sign-offs with get_control_findings.",
   // #139 (task hh5): a landlord's filing choice and allowance spread.

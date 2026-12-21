@@ -39,6 +39,8 @@ import { bookStartOpenings } from 'models/openings/bookStart';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
+import type { LapseReason, LapsedMatch, MatchBook } from './matches';
+import { matchedOn } from './matches';
 
 export type ReconciliationState =
   | 'reconciled'
@@ -79,6 +81,36 @@ export interface AccountReconciliation {
   } | null;
   /** What to tell the owner; null when reconciled. */
   words: Words | null;
+  /**
+   * Task fa2 (#246 round 2): entries a person matched to assets on this
+   * account (valid, dated on or before asOf); they no longer count as
+   * naming no asset, as far as matched.
+   */
+  matched: MatchedEntry[];
+  matchedTotal: Money;
+  /** Matches on this account that no longer count, until taken back. */
+  lapsed: LapsedEntry[];
+}
+
+export interface MatchedEntry {
+  id: string;
+  entry: string;
+  date: string;
+  amount: Money;
+  allocations: { asset: string; amount: Money }[];
+  decidedBy: string;
+  decidedAt: string | null;
+  inClosedPeriod: boolean;
+}
+
+export interface LapsedEntry {
+  id: string;
+  entry: string;
+  date: string;
+  reason: LapseReason;
+  reasonAsset: string | null;
+  assets: string[];
+  words: Words;
 }
 
 /** The register's asset as the reconciliation reads it. */
@@ -110,7 +142,9 @@ const money = (fyo: Fyo, v: unknown) =>
 export async function unnamedEntries(
   fyo: Fyo,
   account: string,
-  asOf: string
+  asOf: string,
+  /** Task fa2: what valid matches take off, by journal entry name. */
+  matched?: Map<string, Money>
 ): Promise<UnnamedEntry[]> {
   const { start, names: openings } = await bookStartOpenings(fyo);
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
@@ -153,6 +187,10 @@ export async function unnamedEntries(
         e.amount = e.amount.sub(money(fyo, l.credit)).add(money(fyo, l.debit));
     }
   }
+  for (const [name, total] of matched ?? []) {
+    const e = byEntry.get(`${ModelNameEnum.JournalEntry}\u0000${name}`);
+    if (e) e.amount = e.amount.sub(total);
+  }
   return [...byEntry.values()]
     .filter((e) => !e.amount.isZero())
     .sort(
@@ -170,13 +208,16 @@ export async function accumulatedReconciliation(
     register: Money;
     /** The register's assets on the account at asOf. */
     assets: ReconciledAsset[];
+    /** Task fa2: every match; none when not given. */
+    book?: MatchBook;
   }
 ): Promise<AccountReconciliation> {
-  const { account, asOf, ledger, register, assets } = input;
+  const { account, asOf, ledger, register, assets, book } = input;
   const zero = fyo.pesa(0);
   const unlinked: UnnamedEntry[] = [];
   const mixed: UnnamedEntry[] = [];
-  for (const e of await unnamedEntries(fyo, account, asOf)) {
+  const takenOff = book ? matchedOn(book, account) : undefined;
+  for (const e of await unnamedEntries(fyo, account, asOf, takenOff)) {
     const covered = assets.some(
       (a) => a.openingDate && e.date <= a.openingDate
     );
@@ -216,6 +257,7 @@ export async function accumulatedReconciliation(
         }
       : null,
     words: null,
+    ...matchesOut(fyo, book, account, asOf),
   };
   out.words = accountWords(
     fyo,
@@ -224,6 +266,53 @@ export async function accumulatedReconciliation(
     openings[openings.length - 1] ?? null
   );
   return out;
+}
+
+/** Task fa2: an account's valid matches to asOf, and its lapsed ones. */
+function matchesOut(
+  fyo: Fyo,
+  book: MatchBook | undefined,
+  account: string,
+  asOf: string
+): Pick<AccountReconciliation, 'matched' | 'matchedTotal' | 'lapsed'> {
+  const matched: MatchedEntry[] = (book?.active ?? [])
+    .filter((m) => m.account === account && m.entryDate <= asOf)
+    .map((m) => ({
+      id: m.id,
+      entry: m.entry,
+      date: m.entryDate,
+      amount: m.total,
+      allocations: m.amounts,
+      decidedBy: m.decidedBy,
+      decidedAt: m.decidedAt,
+      inClosedPeriod: m.inClosedPeriod,
+    }))
+    .sort(
+      (x, y) => x.date.localeCompare(y.date) || x.entry.localeCompare(y.entry)
+    );
+  const lapsed: LapsedEntry[] = (book?.lapsed ?? [])
+    .filter((m) => m.account === account)
+    .map((m) => lapsedEntry(fyo, m))
+    .sort(
+      (x, y) => x.date.localeCompare(y.date) || x.entry.localeCompare(y.entry)
+    );
+  return {
+    matched,
+    matchedTotal: matched.reduce((s, m) => s.add(m.amount), fyo.pesa(0)),
+    lapsed,
+  };
+}
+
+export function lapsedEntry(fyo: Fyo, m: LapsedMatch): LapsedEntry {
+  return {
+    id: m.id,
+    entry: m.entry,
+    date: m.entryDate,
+    reason: m.reason,
+    reasonAsset: m.reasonAsset,
+    assets: m.allocations.map((a) => a.asset),
+    words: lapsedMatchWords(fyo, m),
+  };
 }
 
 /** An asset account's state: the tie. */
@@ -243,6 +332,9 @@ export function assetReconciliation(
     unlinkedTotal: fyo.pesa(0),
     mixed: null,
     words: null,
+    matched: [],
+    matchedTotal: fyo.pesa(0),
+    lapsed: [],
   };
   out.words = accountWords(fyo, out, input.asOf, null);
   return out;
@@ -256,10 +348,17 @@ export function assetReconciliation(
 export async function unnamedAfterStart(
   fyo: Fyo,
   asset: ReconciledAsset & { accumulatedDepreciationAccount: string },
-  date: string
+  date: string,
+  /** Task fa2: valid matches take their amounts off. */
+  book?: MatchBook
 ): Promise<UnnamedEntry[]> {
   return (
-    await unnamedEntries(fyo, asset.accumulatedDepreciationAccount, date)
+    await unnamedEntries(
+      fyo,
+      asset.accumulatedDepreciationAccount,
+      date,
+      book ? matchedOn(book, asset.accumulatedDepreciationAccount) : undefined
+    )
   ).filter((e) => asset.liveAt(e.date));
 }
 
@@ -517,5 +616,66 @@ export function unlinkedDepreciationWords(
     )}: ${entryList(fyo, entries, 'vi')}. Nếu trong đó có khấu hao của ${
       asset.name
     } thì bản nháp này ghi khấu hao đó lần thứ hai. Khi đó đừng ghi sổ bản nháp này: hãy hủy bản nháp và xử lý các bút toán kia trước (kế toán có thể hủy chúng và ghi lại có tên tài sản, nếu kỳ của chúng chưa khóa và chưa có báo cáo đã nộp nào dựa trên chúng).`,
+  };
+}
+
+/**
+ * Task fa2 (#246 round 2): why a person's match no longer counts, and the
+ * way out. Never says the entry is the asset's: the match counts nothing
+ * now.
+ */
+export function lapsedMatchWords(fyo: Fyo, m: LapsedMatch): Words {
+  const assets = m.allocations.map((a) => a.asset).join(', ');
+  const who = m.reasonAsset ?? assets;
+  const day = (l: 'en' | 'vi') => dayIn(m.entryDate, l);
+  const head = {
+    en: `The match of ${m.entry} to ${assets} on ${m.account} no longer counts`,
+    vi: `Đối chiếu ${m.entry} với ${assets} trên ${m.account} không còn hiệu lực`,
+  };
+  const why: Record<LapseReason, Words> = {
+    cancelled: {
+      en: `${m.entry} was cancelled.`,
+      vi: `${m.entry} đã bị hủy.`,
+    },
+    changed: {
+      en: `what ${m.entry} holds on ${m.account} changed since it was matched. It is listed as naming no asset again; review it, and match it again if it is still ${assets}'s.`,
+      vi: `số tiền của ${m.entry} trên ${m.account} đã thay đổi từ lúc đối chiếu. Bút toán lại được liệt kê là không ghi tên tài sản; hãy rà soát và đối chiếu lại nếu vẫn thuộc ${assets}.`,
+    },
+    assetRemoved: {
+      en: `${who} is no longer in the register.`,
+      vi: `${who} không còn trong sổ tài sản cố định.`,
+    },
+    notOnAccount: {
+      en: `${who}'s accumulated depreciation account is no longer ${m.account}.`,
+      vi: `tài khoản hao mòn của ${who} không còn là ${m.account}.`,
+    },
+    beforeOpening: {
+      en: `${who}'s opening now covers ${day(
+        'en'
+      )}: that history is in its opening already, so counting the entry too would count it twice.`,
+      vi: `số dư đầu kỳ của ${who} nay đã bao gồm ngày ${day(
+        'vi'
+      )}: phần đó đã nằm trong số dư đầu kỳ, nên tính thêm bút toán này sẽ tính hai lần.`,
+    },
+    beforeInService: {
+      en: `${who} is now put in use after ${day(
+        'en'
+      )}, so it has no depreciation then.`,
+      vi: `${who} nay có ngày đưa vào sử dụng sau ngày ${day(
+        'vi'
+      )}, nên chưa có khấu hao vào ngày đó.`,
+    },
+    afterDisposal: {
+      en: `${m.entry} is dated after ${who}'s disposal.`,
+      vi: `${m.entry} ghi sau ngày ghi giảm ${who}.`,
+    },
+  };
+  const tail = {
+    en: 'It counts for no asset now. The owner or a named approver can take the match back to clear this.',
+    vi: 'Hiện bút toán không được tính cho tài sản nào. Chủ doanh nghiệp hoặc người duyệt được chỉ định có thể hủy đối chiếu để xóa thông báo này.',
+  };
+  return {
+    en: `${head.en}: ${why[m.reason].en} ${tail.en}`,
+    vi: `${head.vi}: ${why[m.reason].vi} ${tail.vi}`,
   };
 }

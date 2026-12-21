@@ -9001,6 +9001,8 @@ export default language({
     'settings.log.action.set_shareholder_payroll_code': "Payroll code set: {name}",
     'settings.log.action.add_equity_group': 'Equity group added: {name}',
     'settings.log.action.answer_control_finding': 'Control finding answered',
+    'settings.log.action.match_fixed_asset_entry': 'Fixed asset entry matched',
+    'settings.log.action.unmatch_fixed_asset_entry': 'Fixed asset match taken back',
     'settings.log.action.sign_off_control_findings': 'Control findings signed off',
     'settings.log.action.set_tax_filing_frequency': 'Tax filing frequency set',
     'settings.log.action.set_cooperative_revenue_choice': 'Cooperative revenue tax choices saved',

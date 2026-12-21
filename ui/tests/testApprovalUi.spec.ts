@@ -1019,6 +1019,8 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
       '/api/approvals/donor-restrictions',
       // Issue 220: owner-only donor settlement classification; posts nothing.
       '/api/approvals/donor-settlement-purpose',
+      // #246 round 2 (task fa2): a person's match of a posted entry to assets.
+      '/api/approvals/fixed-asset-match',
       // issue 138 (task vn9): the owner's or a named approver's answer.
       '/api/approvals/household-owner-answer',
       '/api/approvals/period-lock',

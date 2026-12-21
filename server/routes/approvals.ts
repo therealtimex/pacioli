@@ -86,6 +86,11 @@ export function register(router: Router) {
   router.post('/api/approvals/control-signoff', (ctx) =>
     respond(ctx, 'control-signoff')
   );
+  // Task fa2 (#246 round 2): a person matches a posted entry to fixed
+  // assets, or takes the match back (agent-tools/fixedAssetMatches.ts).
+  router.post('/api/approvals/fixed-asset-match', (ctx) =>
+    respond(ctx, 'fixed-asset-match')
+  );
   router.post('/api/approvals/:id/decide', (ctx) =>
     respond(ctx, ctx.params.id, 'decide')
   );

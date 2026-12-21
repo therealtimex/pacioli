@@ -362,6 +362,8 @@ const VIEWER_ALLOWED = new Set([
     'budget-variance',
     'project-comparison',
     'fixed-assets',
+    // #246 round 2 (task fa2): the entries a person may match, read only.
+    'fixed-asset-matches',
     'allocations',
     'document/:schemaName/:name',
     'vat-invoices',

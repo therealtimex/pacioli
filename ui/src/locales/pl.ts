@@ -9506,6 +9506,8 @@ export default language({
     'settings.log.action.set_shareholder_payroll_code': "Ustawiono kod płacowy: {name}",
     'settings.log.action.add_equity_group': 'Dodano grupę Kapitał własny: {name}',
     'settings.log.action.answer_control_finding': 'Odpowiedziano na ustalenie kontroli',
+    'settings.log.action.match_fixed_asset_entry': 'Dopasowano zapis do środka trwałego',
+    'settings.log.action.unmatch_fixed_asset_entry': 'Cofnięto dopasowanie zapisu do środka trwałego',
     'settings.log.action.sign_off_control_findings': 'Zatwierdzono ustalenia kontroli',
     'settings.log.action.set_tax_filing_frequency': 'Ustawiono częstotliwość składania deklaracji podatkowych',
     'settings.log.action.set_cooperative_revenue_choice': 'Zapisano wybory dotyczące podatku dochodowego spółdzielni od przychodów',

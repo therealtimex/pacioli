@@ -66,6 +66,7 @@ export enum ModelNameEnum {
   EInvoiceIssue = 'EInvoiceIssue',
   PayrollRun = 'PayrollRun',
   FixedAsset = 'FixedAsset',
+  FixedAssetMatch = 'FixedAssetMatch',
   AllocationSchedule = 'AllocationSchedule',
   AppliedCouponCodes = 'AppliedCouponCodes',
   Payment = 'Payment',

@@ -1,0 +1,138 @@
+{
+  "name": "FixedAssetMatch",
+  "label": "Fixed Asset Match",
+  "naming": "manual",
+  "create": false,
+  "isSingle": false,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Match Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "key",
+      "label": "Key",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true,
+      "description": "Task fa2 (#246): the first 16 hex digits of sha256 of 'JournalEntry', the entry and the account, each followed by a NUL; the latest row on a key counts."
+    },
+    {
+      "fieldname": "entry",
+      "label": "Journal Entry",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true,
+      "description": "The posted journal entry. Data, not a link: a match must never stop the entry from being cancelled, and a cancelled entry lapses its match."
+    },
+    {
+      "fieldname": "account",
+      "label": "Accumulated Depreciation Account",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true,
+      "description": "The accumulated depreciation account the match is on: the entry's rows on it, net, less its lines naming an asset."
+    },
+    {
+      "fieldname": "action",
+      "label": "Action",
+      "fieldtype": "Select",
+      "readOnly": true,
+      "required": true,
+      "options": [
+        {
+          "value": "matched",
+          "label": "Matched"
+        },
+        {
+          "value": "unmatched",
+          "label": "Taken back"
+        }
+      ]
+    },
+    {
+      "fieldname": "allocations",
+      "label": "Allocations",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "description": "JSON [{asset, amount}], amounts as exact money strings in the company currency; empty when taken back."
+    },
+    {
+      "fieldname": "entryAmount",
+      "label": "Entry Amount",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true,
+      "description": "What the entry held on the account naming no asset when decided (credit - debit), an exact money string."
+    },
+    {
+      "fieldname": "entryDate",
+      "label": "Entry Date",
+      "fieldtype": "Date",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "fingerprint",
+      "label": "Fingerprint",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true,
+      "description": "sha256 of the entry's posted content as read when decided (models/fixedAssets/matches.ts)."
+    },
+    {
+      "fieldname": "note",
+      "label": "Note",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "acknowledged",
+      "label": "Acknowledged",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "description": "JSON list of the warning codes the person accepted (DUPLICATE_PERIOD)."
+    },
+    {
+      "fieldname": "inClosedPeriod",
+      "label": "In Closed Period",
+      "fieldtype": "Check",
+      "readOnly": true
+    },
+    {
+      "fieldname": "decidedBy",
+      "label": "Decided By",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "approverKind",
+      "label": "Approver Kind",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "credential",
+      "label": "Credential",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    }
+  ],
+  "quickEditFields": ["entry", "account", "action"],
+  "keywordFields": ["entry", "key"]
+}
