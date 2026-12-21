@@ -25,7 +25,11 @@ import { getTestFyo } from 'tests/helpers';
 import { makeCredential } from 'server/credentials';
 import { makeCashier } from 'server/cashiers';
 import { runInCompany } from '../companyContext';
-import { setFixedAssetWarningsFaultForTests } from '../fixedAssetDraftWarnings';
+import {
+  batchFixedAssetWarnings,
+  setFixedAssetWarningsFaultForTests,
+  withFixedAssetWarnings,
+} from '../fixedAssetDraftWarnings';
 import { AgentToolError } from '../errors';
 import { approvalsPostingGate } from '../postingGate';
 import { Any, byHand, codes, fa3Company } from './fa3Company';
@@ -627,6 +631,126 @@ const assetKeys = (o: Any) =>
   });
 
   test('U: close', async () => {
+    await fyo.close();
+  });
+}
+
+/* ================================================================== */
+/* P: the boundaries the mutants found unpinned (DONE v1 prep).        */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof fa3Company>>;
+  let dep = '';
+  let posted = '';
+  let uneven = '';
+
+  test('P: setup; two assets; March by hand, posted; March drafted', async () => {
+    c = await fa3Company(fyo, 'fa3p');
+    await c.write('create_fixed_asset', {
+      code: 'TS-V',
+      name: 'Máy Mẫu V',
+      inServiceDate: '2026-03-01',
+      cost: '60000000',
+      usefulLifeMonths: 60,
+      assetAccount: '2111',
+      accumulatedDepreciationAccount: '2141',
+      depreciationExpenseAccount: '6422',
+    });
+    posted = await c.je('2026-03-31', byHand('2000000'));
+    dep = (await c.depreciation('2026-03')).journalEntry.name;
+    // A Depreciation Entry whose two sides differ per asset (the entry
+    // balances overall). The tools refuse it (checkAssetLines), so it is
+    // written as an edit outside them would. Not the system shape: no
+    // schedule conclusion (lead's amendment E).
+    uneven = await c.draft(
+      '2026-04-30',
+      [
+        { account: '6422', debit: '100000', fixedAsset: 'TS-W' },
+        { account: '2141', credit: '100000', fixedAsset: 'TS-W' },
+        { account: '6422', debit: '50000', fixedAsset: 'TS-V' },
+        { account: '2141', credit: '50000', fixedAsset: 'TS-V' },
+      ],
+      { entryType: 'Depreciation Entry' }
+    );
+    const rows = (await c
+      .knex('JournalEntryAccount')
+      .where({ parent: uneven })
+      .select('name', 'account', 'fixedAsset', 'credit')) as Any[];
+    const acc = (asset: string) =>
+      rows.find(
+        (r) => r.fixedAsset === asset && String(r.account).startsWith('2141')
+      );
+    const shape = String(acc('TS-W').credit).includes('.') ? '.00' : '';
+    await c
+      .knex('JournalEntryAccount')
+      .where({ name: acc('TS-W').name })
+      .update({ credit: `60000${shape}` });
+    await c
+      .knex('JournalEntryAccount')
+      .where({ name: acc('TS-V').name })
+      .update({ credit: `90000${shape}` });
+  });
+
+  test('P: sides that differ per asset: no basis conclusion, the entries still named', async (t) => {
+    const r = await withFixedAssetWarnings(fyo, {
+      schemaName: 'JournalEntry',
+      name: uneven,
+    });
+    const ws = (r.fixedAssetWarnings ?? []) as Any[];
+    t.deepEqual(
+      ws.filter((w) => w.code === 'DEPRECIATION_BASIS_CHANGED'),
+      [],
+      'no DEPRECIATION_BASIS_CHANGED for a shape drafting never makes'
+    );
+    t.deepEqual(
+      codes(ws).map(([code, asset]) => [code, asset]),
+      [
+        ['UNLINKED_DEPRECIATION', 'TS-V'],
+        ['UNLINKED_DEPRECIATION', 'TS-W'],
+      ],
+      'both assets book depreciation: the entry naming no asset listed for each'
+    );
+    t.ok(
+      ws.every((w) => w.secondTime === true),
+      'no basis read: "a second time" holds'
+    );
+  });
+
+  test('P: a batch draft already posted is listed once, as posted, never as in the batch', async (t) => {
+    // The items as describeBatch passes them: not consumed by the batch,
+    // though one of them was posted outside it.
+    const out = await batchFixedAssetWarnings(fyo, [
+      { id: 'p-1', schemaName: 'JournalEntry', name: dep },
+      { id: 'p-2', schemaName: 'JournalEntry', name: posted },
+    ]);
+    // The open April draft counts as booked or drafted for March too
+    // (drafting's own rule, assetState.booked): March also reads a basis
+    // warning here, apart from this check (follow-ups.md item 5).
+    const ws = (
+      (out.byItem.get('p-1')?.fixedAssetWarnings ?? []) as Any[]
+    ).filter((w) => w.code === 'UNLINKED_DEPRECIATION');
+    // March was drafted for both assets on 2141: one warning per asset.
+    t.deepEqual(
+      ws.map((w) => [
+        w.asset,
+        w.entries.map((e: Any) => [e.name, e.posted, e.inBatch]),
+        w.inBatchAmount,
+      ]),
+      [
+        ['TS-V', [[posted, true, false]], '0.00'],
+        ['TS-W', [[posted, true, false]], '0.00'],
+      ],
+      'each asset: once, posted, not in the batch; nothing counted in it'
+    );
+    t.notOk(out.byItem.get('p-2'), 'the posted one carries nothing');
+    t.deepEqual(
+      out.summary.fixedAssetWarningsIn,
+      { documents: 1, names: [dep] },
+      'the summary counts the draft only'
+    );
+  });
+
+  test('P: close', async () => {
     await fyo.close();
   });
 }

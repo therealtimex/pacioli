@@ -259,6 +259,8 @@ export async function fa3Company(fyo: Fyo, prefix: string) {
     batchPage,
     match,
     setAsset,
+    /** The database, for a shape the tools refuse (an edit outside them). */
+    knex,
     depreciation,
     company,
   };
