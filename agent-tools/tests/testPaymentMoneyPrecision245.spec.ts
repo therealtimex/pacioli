@@ -36,6 +36,9 @@ import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { runLedgerMigration } from 'models/posting/ledgerGuard';
+import { createDraftPayment } from '../tools/payments';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import {
   inexactAt,
   settlesLegacyOutstanding,
@@ -1188,21 +1191,19 @@ function legacyBlock(
   const { tool, refused, issueOf, approve, count, ledger, allLedger } = T;
   let c: Awaited<ReturnType<typeof company>>;
 
-  /** A posted sale, then stored as a file from before the rounding holds it. */
-  const legacy = async () => {
-    const name = await T.posted(
-      'SalesInvoice',
-      c.customer,
-      c.item,
-      f.rate,
-      '2026-03-01'
-    );
+  /**
+   * A posted sale or return, then stored as a file from before the rounding
+   * holds it: totals, lines, outstanding and ledger rows at `f.grand`
+   * (negative on a return).
+   */
+  const stampLegacy = async (name: string, sign: '' | '-') => {
+    const value = fyo.pesa(`${sign}${f.grand}`);
     await fyo.db.update('SalesInvoice', {
       name,
-      netTotal: fyo.pesa(f.grand),
-      grandTotal: fyo.pesa(f.grand),
-      baseGrandTotal: fyo.pesa(f.grand),
-      outstandingAmount: fyo.pesa(f.grand),
+      netTotal: value,
+      grandTotal: value,
+      baseGrandTotal: value,
+      outstandingAmount: value,
     } as Any);
     for (const row of (await fyo.db.getAllRaw('SalesInvoiceItem', {
       fields: ['name'],
@@ -1210,7 +1211,7 @@ function legacyBlock(
     })) as Any[])
       await fyo.db.update('SalesInvoiceItem', {
         name: row.name,
-        amount: fyo.pesa(f.grand),
+        amount: value,
       } as Any);
     const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
       fields: ['name', 'debit'],
@@ -1235,6 +1236,17 @@ function legacyBlock(
       }
     );
     fyo.doc.removeFromCache('SalesInvoice', name);
+  };
+  /** A posted sale, then stored as a file from before the rounding holds it. */
+  const legacy = async () => {
+    const name = await T.posted(
+      'SalesInvoice',
+      c.customer,
+      c.item,
+      f.rate,
+      '2026-03-01'
+    );
+    await stampLegacy(name, '');
     return name;
   };
   /** The invoice's stored rows but its outstanding, as raw strings. */
@@ -1395,12 +1407,12 @@ function legacyBlock(
         name: r.payment.name,
       });
     }
-    const full = `exactly ${f.grand}, what ${name} owes from an older file, to settle it in full`;
+    const full = `exactly ${f.grand}, the full balance of ${name} from an older file, to settle it in full`;
     const parts = (p: string[]) =>
       p.length
         ? `${full}, or an exact part of it, such as ${p.join(
             ' or '
-          )}, which leaves the rest owing`
+          )}, which leaves the rest outstanding`
         : full;
     // Test values only: a Number is exact enough to order them.
     const sides = (p: string[], given: string) => ({
@@ -1511,9 +1523,9 @@ function legacyBlock(
     const partial = await draft(name, f.rest, [f.rest]);
     const full = `exactly ${
       f.grand
-    }, what ${name} owes from an older file, to settle it in full, or an exact part of it, such as ${f.restParts.join(
+    }, the full balance of ${name} from an older file, to settle it in full, or an exact part of it, such as ${f.restParts.join(
       ' or '
-    )}, which leaves the rest owing`;
+    )}, which leaves the rest outstanding`;
     const one = await refused(() =>
       tool('request_approval', { schemaName: 'Payment', name: partial })
     );
@@ -1524,12 +1536,14 @@ function legacyBlock(
     );
     t.deepEqual(
       [
+        one.details?.paymentField,
+        one.details?.invoice,
         one.details?.outstanding,
         one.details?.nearestBelow,
         one.details?.nearestAbove,
       ],
-      [f.grand, f.restParts[0], f.restParts[1]],
-      'request: details'
+      ['amount', name, f.grand, f.restParts[0], f.restParts[1]],
+      'request: details, the amount refused naming its invoice'
     );
     const { approval } = await beforeThisRound(() =>
       tool('request_approval', { schemaName: 'Payment', name: partial })
@@ -1550,6 +1564,129 @@ function legacyBlock(
     t.ok(
       err.message.endsWith(`Then it is drafted again with ${full}.`),
       'decision: the full settlement named'
+    );
+  });
+
+  test(`legacy ${label}: a refund against an older return names its balance as a positive amount; refunding it in full is the way out`, async (t) => {
+    const sale = await T.posted(
+      'SalesInvoice',
+      c.customer,
+      c.item,
+      f.rate,
+      '2026-03-01'
+    );
+    const paid = await receipt(sale, { amount: await owed(sale) });
+    await approve('Payment', paid.payment.name);
+    await tool('submit_document', {
+      schemaName: 'Payment',
+      name: paid.payment.name,
+    });
+    const note = await tool('create_draft_credit_note', {
+      returnReason: 'Returned in full (synthetic)',
+      invoiceType: 'SalesInvoice',
+      invoice: sale,
+      date: '2026-03-02',
+    });
+    await approve('SalesInvoice', note.name);
+    await tool('submit_document', {
+      schemaName: 'SalesInvoice',
+      name: note.name,
+    });
+    // As a file from before the rounding holds it: the refund still owed
+    // is finer, stored negative as a return's outstanding is.
+    await stampLegacy(note.name, '-');
+    t.equal(
+      await owed(note.name),
+      `-${exact(f.grand)}`,
+      'a finer balance owed to the customer'
+    );
+    /** The core's own refund of the return: Pay, from cash, the magnitude. */
+    const refund = async (amount?: string) => {
+      const ret = await fyo.doc.getDoc('SalesInvoice', note.name, {
+        skipDocumentCache: true,
+      });
+      const p = (ret as Any).getPayment();
+      await p.set('account', c.cash);
+      await p.set('paymentMethod', 'Cash');
+      await p.set('date', '2026-03-05');
+      if (amount) {
+        await p.set('amount', fyo.pesa(amount));
+        (p.for as Any[])[0].amount = fyo.pesa(amount);
+      }
+      await p.sync();
+      return p.name as string;
+    };
+    const part = await refund(f.rest);
+    const one = await refused(() =>
+      tool('request_approval', { schemaName: 'Payment', name: part })
+    );
+    t.equal(
+      one.details?.coreCode,
+      'AMOUNT_TOO_PRECISE',
+      'a finer part: refused'
+    );
+    t.equal(
+      one.message,
+      `name: Payment ${part} can't post as it stands: The amount ${
+        f.rest
+      } has more decimals than ${f.currency} has (${
+        f.decimals
+      }), so this payment can't post exactly. Discard it (discard_draft) and draft it again with exactly ${
+        f.grand
+      }, the full balance of ${
+        note.name
+      } from an older file, to settle it in full, or an exact part of it, such as ${f.restParts.join(
+        ' or '
+      )}, which leaves the rest outstanding. No approval was requested.`,
+      'the words name the balance as a positive amount, the full settlement first'
+    );
+    t.notOk(
+      one.message.includes(`-${f.grand}`),
+      'no minus sign given as input'
+    );
+    t.deepEqual(
+      [one.details?.invoice, one.details?.outstanding],
+      [note.name, f.grand],
+      'details: the return and its magnitude'
+    );
+    await tool('discard_draft', { schemaName: 'Payment', name: part });
+    const full = await refund();
+    t.equal(
+      exact(((await fyo.doc.getDoc('Payment', full)) as Any).amount),
+      exact(f.grand),
+      'the refund in full: exactly the magnitude'
+    );
+    await approve('Payment', full);
+    await tool('submit_document', { schemaName: 'Payment', name: full });
+    t.deepEqual(
+      await ledger(full),
+      { [c.cash]: `-${exact(f.grand)}`, [c.receivable]: exact(f.grand) },
+      'refunded exactly'
+    );
+    t.equal(
+      await owed(note.name),
+      exact('0'),
+      'the return settled to exactly zero'
+    );
+  });
+
+  test(`legacy ${label}: the amount help and the README name exact parts only with part payments on`, async (t) => {
+    const help = JSON.stringify(
+      (createDraftPayment.input as Any).properties?.amount ??
+        createDraftPayment.input
+    );
+    t.ok(
+      help.includes(
+        'only when partial payments are enabled, exact parts of it below the outstanding'
+      ),
+      'the amount help'
+    );
+    const readme = readFileSync(join(__dirname, '..', 'README.md'), 'utf8');
+    t.ok(
+      readme.includes(
+        'only where part payments are on, exact parts below what is owed'
+      ),
+      'the README'
     );
   });
 
@@ -1645,7 +1782,7 @@ function legacyBlock(
     t.equal(r.details?.outstanding, f.grand, 'the row names what is owed');
     t.ok(
       r.message.includes(
-        `The amount ${f.grand} allocated to ${name} has more decimals than ${f.currency} has (${f.decimals}), so this payment can't post exactly. Discard it (discard_draft) and draft it again with exactly ${f.grand}, what ${name} owes from an older file, to settle it in full`
+        `The amount ${f.grand} allocated to ${name} has more decimals than ${f.currency} has (${f.decimals}), so this payment can't post exactly. Discard it (discard_draft) and draft it again with exactly ${f.grand}, the full balance of ${name} from an older file, to settle it in full`
       ),
       'the row: the full settlement named'
     );

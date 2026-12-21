@@ -105,7 +105,11 @@ export function nearestWords(inexact: InexactValue, currency: string): string {
  */
 export interface LegacyBalance {
   invoice: string;
-  /** Exactly, trailing zeros dropped ("1000000.5"). */
+  /**
+   * Its magnitude exactly, trailing zeros dropped ("1000000.5"): a return's
+   * stored outstanding is negative, but a payment's amount and rows are
+   * entered as magnitudes (reading decision 2).
+   */
   outstanding: string;
 }
 
@@ -120,7 +124,7 @@ export function againstLegacy<T extends InexactValue>(
   partial: boolean
 ): T & { legacy?: LegacyBalance } {
   if (!legacy) return inexact;
-  const owed = legacy.outstanding.replace(/^-/, '');
+  const owed = legacy.outstanding;
   const below = (v: string) => {
     const a = v.replace(/^-/, '');
     const [ai, af = ''] = a.split('.');
@@ -140,21 +144,22 @@ export function againstLegacy<T extends InexactValue>(
 /**
  * What to give instead, after "with" or "as": the exact values nearest it
  * ("29000 or 29001"); against a legacy balance, its full settlement first,
- * then any exact part of it ("exactly 1000000.5, what SINV-1001 owes from
- * an older file, to settle it in full, or an exact part of it, such as
- * 999999 or 1000000, which leaves the rest owing").
+ * then any exact part of it ("exactly 1000000.5, the full balance of
+ * SINV-1001 from an older file, to settle it in full, or an exact part of
+ * it, such as 999999 or 1000000, which leaves the rest outstanding"). The
+ * words hold either way round: a return's balance is owed to the party.
  */
 export function insteadWords(
   x: { nearest: string[]; legacy?: LegacyBalance; decimals: number },
   currency: string
 ): string {
   if (!x.legacy) return nearestWords(x as InexactValue, currency);
-  const full = `exactly ${x.legacy.outstanding}, what ${x.legacy.invoice} owes from an older file, to settle it in full`;
+  const full = `exactly ${x.legacy.outstanding}, the full balance of ${x.legacy.invoice} from an older file, to settle it in full`;
   const [a, b] = x.nearest;
   if (!a) return full;
   return `${full}, or an exact part of it, such as ${
     b ? `${a} or ${b}` : a
-  }, which leaves the rest owing`;
+  }, which leaves the rest outstanding`;
 }
 
 /** A payment's value the approval can't sign as it posts, the first found. */
@@ -211,7 +216,10 @@ async function liveOutstanding(
     : fyo.pesa(row.outstandingAmount);
 }
 
-/** `outstanding` as a legacy balance of `invoice` when it is finer. */
+/**
+ * `outstanding` as a legacy balance of `invoice` when it is finer, by its
+ * magnitude (a return's is negative).
+ */
 export function legacyOf(
   invoice: string | undefined,
   outstanding: Money | null | undefined,
@@ -219,7 +227,9 @@ export function legacyOf(
 ): LegacyBalance | null {
   if (!invoice || !outstanding || !isPesa(outstanding)) return null;
   const inexact = inexactAt(outstanding.store, decimals);
-  return inexact ? { invoice, outstanding: inexact.value } : null;
+  return inexact
+    ? { invoice, outstanding: inexact.value.replace(/^-/, '') }
+    : null;
 }
 
 /**

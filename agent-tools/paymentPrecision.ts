@@ -145,7 +145,9 @@ const details = (doc: Doc, x: PaymentInexact, field: string) => ({
   currency: x.currency,
   decimals: x.decimals,
   ...nearestParams(x),
-  ...(x.legacy ? { outstanding: x.legacy.outstanding } : {}),
+  ...(x.legacy
+    ? { invoice: x.legacy.invoice, outstanding: x.legacy.outstanding }
+    : {}),
 });
 
 /** request_approval: refused before an approval is spent on it. */
