@@ -1512,6 +1512,46 @@ function legacyBlock(
     );
   });
 
+  test(`legacy ${label}: the amount is exempt only for a payment of one invoice (a second invoice's row, even of nothing, ends it)`, async (t) => {
+    const name = await legacy();
+    const second = await T.posted(
+      'SalesInvoice',
+      c.customer,
+      c.item,
+      f.rate,
+      '2026-03-01'
+    );
+    const p = fyo.doc.getNewDoc('Payment', {}, false);
+    await p.set('party', c.customer);
+    await p.set('paymentType', 'Receive');
+    await p.set('date', '2026-03-05');
+    await p.set('paymentMethod', 'Cash');
+    await p.set('account', c.receivable);
+    await p.set('paymentAccount', c.cash);
+    await p.set('for', [
+      {
+        referenceType: 'SalesInvoice',
+        referenceName: name,
+        amount: fyo.pesa(f.grand),
+      },
+      {
+        referenceType: 'SalesInvoice',
+        referenceName: second,
+        amount: fyo.pesa(0),
+      },
+    ]);
+    await p.set('amount', fyo.pesa(f.grand));
+    await p.sync();
+    const r = await refused(() =>
+      tool('request_approval', { schemaName: 'Payment', name: p.name })
+    );
+    t.deepEqual(
+      [r.details?.coreCode, r.details?.paymentField],
+      ['AMOUNT_TOO_PRECISE', 'amount'],
+      'two invoices: the finer amount is refused'
+    );
+  });
+
   test(`legacy ${label}: the full settlement in a batch, and one asked for before this round, are approved`, async (t) => {
     const name = await legacy();
     const pay = await draft(name, f.grand, [f.grand]);
