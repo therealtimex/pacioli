@@ -6,7 +6,8 @@
  *   compare on every Approve press (lead's amendment A): every deciding
  *   fact (code, asset, account, each entry's identity, date, amount,
  *   remainder, posted or same-batch marker; drafted, schedule, booked or
- *   drafted, due, date, reason and its facts) and the unavailable state,
+ *   drafted, due, date, reason and its facts; the later-dated drafts and
+ *   posted depreciation naming the asset) and the unavailable state,
  *   in a stable order; never `checkedAt` or the agent's words.
  * - `accountGroups`: one group per account and set of entries (the same
  *   entries listed once for the assets they concern), basis warnings per
@@ -16,6 +17,7 @@
  *   the rest.
  */
 import type {
+  FixedAssetLaterEntry,
   FixedAssetUnnamedEntry,
   FixedAssetWarning,
   FixedAssetWarningsRead,
@@ -45,7 +47,21 @@ const entryKey = (e: FixedAssetUnnamedEntry) => [
   e.partial ? [e.partial.unnamed, e.partial.matched] : null,
 ];
 
+function laterKey(es: FixedAssetLaterEntry[] | undefined): string[][] {
+  return (es ?? [])
+    .map((e) => [e.name, e.date, e.amount])
+    .sort((x, y) => (x.join('|') < y.join('|') ? -1 : 1));
+}
+
+/**
+ * Lead addendum 1: later-dated depreciation is part of what was shown;
+ * a later draft appearing, posted or discarded is a change.
+ */
 function warningKey(w: FixedAssetWarning): unknown[] {
+  return [...ownKey(w), laterKey(w.laterDrafts), laterKey(w.laterPosted)];
+}
+
+function ownKey(w: FixedAssetWarning): unknown[] {
   if (w.code === 'UNLINKED_DEPRECIATION')
     return [
       w.code,
@@ -234,4 +250,30 @@ export function changeKind(
   if (fresh === 'none') return 'gone';
   if (shown === 'none' || shown === 'unavailable') return 'appeared';
   return 'changed';
+}
+
+/**
+ * The note's way out (lead addendum 1): 'posted' when any later-dated
+ * depreciation naming a warned asset is posted (an accountant decides
+ * first, no simple redraft); 'drafts' when there are only later drafts
+ * (discard them too, draft again in date order); 'none' otherwise.
+ */
+export function laterCase(
+  warnings: FixedAssetWarning[]
+): 'none' | 'drafts' | 'posted' {
+  if (warnings.some((w) => (w.laterPosted ?? []).length)) return 'posted';
+  if (warnings.some((w) => (w.laterDrafts ?? []).length)) return 'drafts';
+  return 'none';
+}
+
+/** The later entries of one kind across the warnings, once each, by date. */
+export function laterEntries(
+  warnings: FixedAssetWarning[],
+  kind: 'laterDrafts' | 'laterPosted'
+): FixedAssetLaterEntry[] {
+  const by = new Map<string, FixedAssetLaterEntry>();
+  for (const w of warnings) for (const e of w[kind] ?? []) by.set(e.name, e);
+  return [...by.values()].sort(
+    (x, y) => x.date.localeCompare(y.date) || x.name.localeCompare(y.name)
+  );
 }

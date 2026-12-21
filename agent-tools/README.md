@@ -597,7 +597,14 @@ A person says which assets a posted entry naming no asset belongs to. The entry 
   - *A negative `due`:* booked or drafted beyond the schedule. The words never call it a need.
   - *`unnamedAlso`:* entries naming no asset are on the account too.
   - *Causes:* a match that lapsed, an entry naming the asset posted, drafted or cancelled since, or the asset's schedule facts moving.
-- **What to do as an agent:** repeat the current `words` (en/vi) to the owner. Read `get_approval` / `get_batch_approval` again immediately before any decision is made: the warning can appear, change or go after the request. Unavailable means "couldn't be checked", never "no warning". The way out is: reject the request; have the draft discarded (an open draft blocks matching); settle the entries (a person's match on the Fixed asset register page, or an accountant's cancel and rebook while the period is open); then draft the month again.
+- **Later-dated depreciation (lead addendum 1), on both warnings:**
+  - `laterDrafts` and `laterPosted`: the journal entries dated after the draft, not cancelled, outside it, whose expense lines name the asset. Each is `{ schemaName, name, date, amount }`, where `amount` is the lines' net debit, exact. They are listed by date and always present (empty when there are none).
+  - Core drafting counts them for an earlier month too, so they decide the way out. They are part of the canonical identity the pages compare on every Approve press: a later draft appearing, posted or discarded is a change.
+  - The `words` follow them:
+    - with neither, the way out below;
+    - with `laterDrafts` only, those drafts are discarded too, and after matching or correction the months are drafted again in date order, this one first (discarding only the warned draft is not enough);
+    - with any `laterPosted`, no simple redraft is promised: it may already include a catch-up or limit what can be drafted again, so the draft is not approved as it is, and an accountant decides whether the later entries must first be corrected or cancelled.
+- **What to do as an agent:** repeat the current `words` (en/vi) to the owner. Read `get_approval` / `get_batch_approval` again immediately before any decision is made: the warning can appear, change or go after the request. Unavailable means "couldn't be checked", never "no warning". The way out, with no later-dated depreciation, is: reject the request; have the draft discarded (an open draft blocks matching); settle the entries (a person's match on the Fixed asset register page, or an accountant's cancel and rebook while the period is open); then draft the month again. With `laterDrafts` or `laterPosted`, say what the `words` say instead (above).
 
 ## Prepaid expenses and deferred revenue (#38)
 

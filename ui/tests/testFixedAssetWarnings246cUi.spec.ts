@@ -37,6 +37,7 @@ import {
   batchWarningIdentity,
   changeKind,
   entrySplit,
+  laterCase,
   warningIdentity,
 } from '../src/lib/fixedAssetWarnings';
 import type { BasisWarning } from '../src/lib/fixedAssetWarnings';
@@ -566,6 +567,244 @@ test('fa3 note: the basis cases and unavailable, in each language', async (t) =>
       !none.includes('fa-warnings'),
       `${lang}: nothing to say draws nothing`
     );
+  }
+  t.end();
+});
+
+/* Lead addendum 1: later-dated depreciation decides the way out. */
+const later = (name: string, date: string, amount = '2000000.00') => ({
+  schemaName: 'JournalEntry' as const,
+  name,
+  date,
+  amount,
+});
+const APRIL = later('JV-1105', '2026-04-30');
+const MAY = later('JV-1107', '2026-05-31');
+
+test('fa3 lib: later-dated depreciation is part of the identity and picks the way out', async (t) => {
+  const plainOne = warningIdentity({ fixedAssetWarnings: ONE });
+  const withEmpty = warningIdentity({
+    fixedAssetWarnings: [
+      unlinked([entry('JV-1001', '2000000.00')], {
+        laterDrafts: [],
+        laterPosted: [],
+      }),
+    ],
+  });
+  t.equal(withEmpty, plainOne, 'empty lists: the same as none given');
+  const drafts = warningIdentity({
+    fixedAssetWarnings: [
+      unlinked([entry('JV-1001', '2000000.00')], {
+        laterDrafts: [APRIL, MAY],
+        laterPosted: [],
+      }),
+    ],
+  });
+  t.notEqual(drafts, plainOne, 'a later draft appearing: a change');
+  t.equal(
+    warningIdentity({
+      fixedAssetWarnings: [
+        unlinked([entry('JV-1001', '2000000.00')], {
+          laterDrafts: [MAY, APRIL],
+          laterPosted: [],
+        }),
+      ],
+    }),
+    drafts,
+    'their order: not a change'
+  );
+  const discarded = warningIdentity({
+    fixedAssetWarnings: [
+      unlinked([entry('JV-1001', '2000000.00')], {
+        laterDrafts: [MAY],
+        laterPosted: [],
+      }),
+    ],
+  });
+  t.notEqual(discarded, drafts, 'one discarded: a change');
+  const posted = warningIdentity({
+    fixedAssetWarnings: [
+      unlinked([entry('JV-1001', '2000000.00')], {
+        laterDrafts: [APRIL],
+        laterPosted: [MAY],
+      }),
+    ],
+  });
+  t.notEqual(posted, drafts, 'one posted (draft to posted): a change');
+  t.notEqual(
+    warningIdentity({
+      fixedAssetWarnings: [
+        basis({ laterDrafts: [later('JV-1105', '2026-04-30', '1.00')] }),
+      ],
+    }),
+    warningIdentity({ fixedAssetWarnings: [basis({ laterDrafts: [APRIL] })] }),
+    "a later draft's amount: a change"
+  );
+  t.equal(laterCase(ONE), 'none', 'none');
+  t.equal(
+    laterCase([unlinked([], { laterDrafts: [APRIL] }), basis()]),
+    'drafts',
+    'drafts only'
+  );
+  t.equal(
+    laterCase([
+      unlinked([], { laterDrafts: [APRIL] }),
+      basis({ laterPosted: [MAY] }),
+    ]),
+    'posted',
+    'any posted wins'
+  );
+  t.end();
+});
+
+test('fa3 note: the way out with later drafts, later posted, and both, in each language', async (t) => {
+  for (const lang of LANGS) {
+    const w = words(lang);
+    const pieces = (key: string) =>
+      w[key]
+        .split('{entries}')
+        .map((x) => plain(x.replace(/[.:,;()]/g, ' ')).trim())
+        .filter((x) => x.length > 8);
+    for (const context of ['approval', 'batch', 'draft']) {
+      const cases: [string, FixedAssetWarning[], string, string[]][] = [
+        [
+          'drafts',
+          [
+            unlinked([entry('JV-1001', '2000000.00')], {
+              laterDrafts: [APRIL, MAY],
+            }),
+          ],
+          `fixedAssetWarning.wayOut.laterDrafts.${context}`,
+          ['JV-1105', 'JV-1107'],
+        ],
+        [
+          'posted',
+          [basis({ laterPosted: [APRIL] })],
+          `fixedAssetWarning.wayOut.laterPosted.${context}`,
+          ['JV-1105'],
+        ],
+        [
+          'posted',
+          [basis({ laterPosted: [APRIL], laterDrafts: [MAY] })],
+          `fixedAssetWarning.wayOut.laterPosted.${context}`,
+          ['JV-1105', 'JV-1107'],
+        ],
+      ];
+      for (const [c, ws, key, names] of cases) {
+        const html = await renderNote(
+          { warnings: ws, currency: 'VND', context },
+          lang
+        );
+        t.ok(
+          html.includes(`data-later="${c}"`),
+          `${lang} ${context} ${c}: the case`
+        );
+        const text = textOfHtml(html).replace(/[.:,;()]/g, ' ');
+        const flatText = plain(text);
+        t.ok(
+          pieces(key).every((x) => flatText.includes(x)),
+          `${lang} ${context} ${c}: its words`
+        );
+        t.ok(
+          names.every((n) => flatText.includes(n)),
+          `${lang} ${context} ${c}: the entries named`
+        );
+        t.ok(!/\{\w+\}/.test(text), `${lang} ${context} ${c}: filled`);
+        t.notOk(
+          flatText.includes(
+            plain(
+              w[`fixedAssetWarning.wayOut.${context}`].replace(/[.:,;()]/g, ' ')
+            )
+          ),
+          `${lang} ${context} ${c}: not the plain way out`
+        );
+        if (names.length === 2 && c === 'posted')
+          t.ok(
+            pieces('fixedAssetWarning.wayOut.laterAlsoDrafts').every((x) =>
+              flatText.includes(x)
+            ),
+            `${lang} ${context}: the later drafts said too`
+          );
+      }
+    }
+  }
+  t.end();
+});
+
+test('fa3 approval page: a later draft appearing or posted stops the press', async (t) => {
+  const lang: Lang = 'en';
+  const w = words(lang);
+  const first = [
+    unlinked([entry('JV-1001', '2000000.00')], { laterDrafts: [] }),
+  ];
+  const reads: Any[] = [
+    approvalRow({ fixedAssetWarnings: first }),
+    approvalRow({
+      fixedAssetWarnings: [
+        unlinked([entry('JV-1001', '2000000.00')], { laterDrafts: [APRIL] }),
+      ],
+    }),
+    approvalRow({
+      fixedAssetWarnings: [
+        unlinked([entry('JV-1001', '2000000.00')], {
+          laterDrafts: [],
+          laterPosted: [APRIL],
+        }),
+      ],
+    }),
+    approvalRow({
+      fixedAssetWarnings: [
+        unlinked([entry('JV-1001', '2000000.00')], {
+          laterDrafts: [],
+          laterPosted: [APRIL],
+        }),
+      ],
+      fixedAssetWarningsCheckedAt: '2026-05-01T04:00:00.000Z',
+    }),
+  ];
+  let n = 0;
+  const sent: Any[] = [];
+  const api = {
+    ...baseApi(),
+    getApproval: async () => ({
+      approval: reads[Math.min(n++, reads.length - 1)],
+    }),
+    decide: async (_t: string, _id: string, body: Any) => {
+      sent.push(body);
+      return { replayed: false };
+    },
+  };
+  const m = await mountOn('ApprovalDetail.vue', 'APR-4601', api, lang);
+  try {
+    await waitFor(() => m.byTest('approve').length > 0);
+    const wayOut = () => m.byTest('fa-way-out')[0]?.props['data-later'];
+    t.equal(wayOut(), 'none', 'at load: the plain way out');
+    type(m, 'reason', 'Checked (synthetic)');
+    await settle();
+    const status = () => plain(m.text('approve-status'));
+    const dialogOpen = () =>
+      m
+        .byTest('confirm')
+        .some((d) => d.props.open === true || d.props['data-decision']);
+    await m.click('approve');
+    await settle(6);
+    t.equal(
+      status(),
+      plain(w['fixedAssetWarning.changed.changed']),
+      'a later draft appeared: changed, said'
+    );
+    t.equal(wayOut(), 'drafts', 'the way out now discards it too');
+    t.notOk(dialogOpen(), 'no confirmation');
+    await m.click('approve');
+    await settle(6);
+    t.equal(wayOut(), 'posted', 'it was posted: the accountant way out');
+    t.notOk(dialogOpen(), 'stopped again');
+    await m.click('approve');
+    await settle(6);
+    t.ok(dialogOpen(), 'unchanged but checked later: goes on');
+    t.equal(sent.length, 0, 'nothing sent before Confirm');
+  } finally {
+    m.unmount();
   }
   t.end();
 });

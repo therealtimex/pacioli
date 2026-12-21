@@ -83,7 +83,28 @@ export interface UnnamedEntryOut {
   partial?: { unnamed: string; matched: string };
 }
 
-export interface UnlinkedWarning {
+/**
+ * A journal entry dated after the draft whose expense lines name the
+ * asset (not cancelled, outside this draft): `amount` is their net
+ * debit. Core drafting counts it for an earlier month too (fa3
+ * follow-up 5), so the way out depends on it (lead addendum 1).
+ */
+export interface LaterEntry {
+  schemaName: 'JournalEntry';
+  name: string;
+  date: string;
+  amount: string;
+}
+
+/** Later-dated depreciation for the asset, split posted and drafts. */
+export interface LaterFacts {
+  /** Unposted: discard them too and draft the months again in order. */
+  laterDrafts: LaterEntry[];
+  /** Posted: an accountant decides first; no simple redraft. */
+  laterPosted: LaterEntry[];
+}
+
+export interface UnlinkedWarning extends LaterFacts {
   code: typeof UNLINKED_DEPRECIATION;
   asset: string;
   account: string;
@@ -103,7 +124,7 @@ export interface UnlinkedWarning {
 
 export type BasisReason = 'notInService' | 'openingCovers' | 'disposed';
 
-export interface BasisWarning {
+export interface BasisWarning extends LaterFacts {
   code: typeof DEPRECIATION_BASIS_CHANGED;
   asset: string;
   account: string;
@@ -352,12 +373,14 @@ export async function fixedAssetWarningsOf(
     const basis = shaped
       ? await basisOf(fyo, scope, asset, d, l.expense)
       : null;
-    const unlinked = await unlinkedOf(fyo, scope, asset, d, !basis);
+    const later = await laterOf(fyo, asset, d);
+    const unlinked = await unlinkedOf(fyo, scope, asset, d, !basis, later);
     if (basis)
       out.push({
         ...basis,
         unnamedAlso: Boolean(unlinked),
-        words: basisWords(fyo, basis, asset, Boolean(unlinked)),
+        ...later,
+        words: basisWords(fyo, basis, asset, Boolean(unlinked), later),
       });
     if (unlinked) out.push(unlinked);
   }
@@ -372,7 +395,10 @@ export async function fixedAssetWarningsOf(
   );
 }
 
-type BasisFacts = Omit<BasisWarning, 'unnamedAlso' | 'words'>;
+type BasisFacts = Omit<
+  BasisWarning,
+  'unnamedAlso' | 'words' | 'laterDrafts' | 'laterPosted'
+>;
 
 async function basisOf(
   fyo: Fyo,
@@ -464,12 +490,55 @@ async function bookedTo(
   return sum;
 }
 
+/**
+ * The asset's later-dated depreciation: entries not cancelled, outside
+ * this draft, dated after it, with expense lines naming the asset; per
+ * entry, the lines' net debit, exact. By date, then name.
+ */
+async function laterOf(
+  fyo: Fyo,
+  asset: FixedAssetRow,
+  d: DraftRows
+): Promise<LaterFacts> {
+  const by = new Map<
+    string,
+    { date: string; submitted: boolean; net: Money }
+  >();
+  for (const l of await linesOf(fyo, asset.name)) {
+    if (
+      l.entry === d.name ||
+      l.account !== asset.depreciationExpenseAccount ||
+      l.date <= d.date
+    )
+      continue;
+    const e = by.get(l.entry) ?? {
+      date: l.date,
+      submitted: l.submitted,
+      net: fyo.pesa(0),
+    };
+    e.net = e.net.add(l.debit).sub(l.credit);
+    by.set(l.entry, e);
+  }
+  const out: LaterFacts = { laterDrafts: [], laterPosted: [] };
+  for (const [name, e] of [...by].sort(
+    ([x, a], [y, b]) => a.date.localeCompare(b.date) || x.localeCompare(y)
+  ))
+    (e.submitted ? out.laterPosted : out.laterDrafts).push({
+      schemaName: 'JournalEntry',
+      name,
+      date: e.date,
+      amount: moneyToString(e.net),
+    });
+  return out;
+}
+
 async function unlinkedOf(
   fyo: Fyo,
   scope: WarningScope,
   asset: FixedAssetRow,
   d: DraftRows,
-  secondTime: boolean
+  secondTime: boolean,
+  later: LaterFacts
 ): Promise<UnlinkedWarning | null> {
   const account = asset.accumulatedDepreciationAccount;
   const live = assetLiveAt(asset);
@@ -531,6 +600,7 @@ async function unlinkedOf(
     postedAmount: moneyToString(postedSum),
     inBatchAmount: moneyToString(draftSum),
     secondTime,
+    ...later,
     words: unlinkedWords(
       fyo,
       asset,
@@ -539,7 +609,8 @@ async function unlinkedOf(
       postedSum,
       drafts,
       draftSum,
-      secondTime
+      secondTime,
+      later
     ),
   };
 }
@@ -662,6 +733,82 @@ const WAY_OUT: Words = {
   vi: 'Cách xử lý: từ chối yêu cầu; cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu); sau đó chủ doanh nghiệp hoặc người duyệt được chỉ định đối chiếu phần thuộc tài sản trên trang Sổ tài sản cố định, hoặc kế toán hủy bút toán đó và ghi lại có tên tài sản nếu kỳ của nó chưa khóa và chưa có báo cáo đã nộp nào dựa trên nó; rồi lập lại khấu hao tháng.',
 };
 
+function laterList(fyo: Fyo, es: LaterEntry[], l: 'en' | 'vi'): string {
+  return es
+    .map(
+      (e) =>
+        `${e.name} (${dayIn(e.date, l)}, ${amountIn(
+          fyo,
+          fyo.pesa(e.amount),
+          l
+        )})`
+    )
+    .join(', ');
+}
+
+/**
+ * Later-dated depreciation for the asset (lead addendum 1): posted, an
+ * accountant decides first, no simple redraft; drafts only, discard them
+ * too and draft the months again in date order. Null with neither.
+ */
+function laterWords(
+  fyo: Fyo,
+  asset: FixedAssetRow,
+  later: LaterFacts
+): Words | null {
+  const { laterDrafts: drafts, laterPosted: posted } = later;
+  if (posted.length) {
+    const also = drafts.length
+      ? {
+          en: ` Later depreciation drafts name it too (${laterList(
+            fyo,
+            drafts,
+            'en'
+          )}).`,
+          vi: ` Các bản nháp khấu hao ghi ngày sau cũng gắn tài sản này (${laterList(
+            fyo,
+            drafts,
+            'vi'
+          )}).`,
+        }
+      : { en: '', vi: '' };
+    return {
+      en: `Depreciation for ${
+        asset.name
+      } dated after this draft is already posted (${laterList(
+        fyo,
+        posted,
+        'en'
+      )}).${
+        also.en
+      } It may already include a catch-up or limit what can be drafted again, so drafting this month again may not be enough. Don't approve this draft as it is: reject the request, and have the owner or a named approver get an accountant to decide whether those later entries must first be corrected or cancelled, before any month is drafted again.`,
+      vi: `Khấu hao của ${
+        asset.name
+      } ghi ngày sau bản nháp này đã được ghi sổ (${laterList(
+        fyo,
+        posted,
+        'vi'
+      )}).${
+        also.vi
+      } Các bút toán đó có thể đã gồm phần khấu hao bù hoặc giới hạn số có thể lập lại, nên chỉ lập lại khấu hao tháng này có thể không đủ. Đừng duyệt bản nháp như hiện tại: hãy từ chối yêu cầu, và chủ doanh nghiệp hoặc người duyệt được chỉ định nhờ kế toán quyết định các bút toán ghi ngày sau đó có cần sửa hoặc hủy trước hay không, trước khi lập lại bất kỳ tháng nào.`,
+    };
+  }
+  if (drafts.length)
+    return {
+      en: `Later depreciation drafts name ${asset.name} (${laterList(
+        fyo,
+        drafts,
+        'en'
+      )}), and drafting counts them for this month too: have them discarded as well, then, once matched or corrected, draft the months again in date order, this one first. Discarding only this draft is not enough.`,
+      vi: `Các bản nháp khấu hao ghi ngày sau có gắn ${asset.name} (${laterList(
+        fyo,
+        drafts,
+        'vi'
+      )}), và khi lập khấu hao chúng cũng được tính cho tháng này: hãy cho hủy cả các bản nháp đó, rồi sau khi đối chiếu hoặc sửa xong, lập lại khấu hao từng tháng theo thứ tự ngày, bắt đầu từ tháng này. Chỉ hủy bản nháp này là chưa đủ.`,
+    };
+  return null;
+}
+
 function unlinkedWords(
   fyo: Fyo,
   asset: FixedAssetRow,
@@ -670,7 +817,8 @@ function unlinkedWords(
   postedSum: Money,
   drafts: UnnamedEntryOut[],
   draftSum: Money,
-  secondTime: boolean
+  secondTime: boolean,
+  later: LaterFacts
 ): Words {
   const since = (l: 'en' | 'vi') =>
     asset.openingDate
@@ -729,7 +877,7 @@ function unlinkedWords(
           en: `What is booked or drafted for ${asset.name} to the draft's date changed since this draft was worked out (DEPRECIATION_BASIS_CHANGED), so whether this draft already counts any of these entries, Pacioli can't tell; the month drafted again is checked against them.`,
           vi: `Số đã ghi sổ hoặc lập nháp cho ${asset.name} đến ngày của bản nháp đã thay đổi từ lúc lập bản nháp này (DEPRECIATION_BASIS_CHANGED), nên Pacioli không biết bản nháp này đã tính các bút toán trên hay chưa; khi lập lại khấu hao tháng, bản nháp mới sẽ được kiểm tra với chúng.`,
         },
-    WAY_OUT
+    laterWords(fyo, asset, later) ?? WAY_OUT
   );
   return {
     en: parts.map((p) => p.en).join(' '),
@@ -741,7 +889,8 @@ function basisWords(
   fyo: Fyo,
   b: BasisFacts,
   asset: FixedAssetRow,
-  unnamedAlso: boolean
+  unnamedAlso: boolean,
+  later: LaterFacts
 ): Words {
   const a = (v: string, l: 'en' | 'vi') => amountIn(fyo, fyo.pesa(v), l);
   const day = (l: 'en' | 'vi') => dayIn(b.date, l);
@@ -859,7 +1008,7 @@ function basisWords(
         vi: ` ${b.account} cũng có các bút toán không ghi tên tài sản (UNLINKED_DEPRECIATION, liệt kê cùng bản nháp này); khi lập lại khấu hao tháng, bản nháp mới sẽ được kiểm tra với chúng.`,
       }
     : { en: '', vi: '' };
-  const out = {
+  const out = laterWords(fyo, asset, later) ?? {
     en: "Don't approve it as it is: reject the request, have this draft discarded, then draft the month again; the new draft is checked again.",
     vi: 'Đừng duyệt bản nháp như hiện tại: hãy từ chối yêu cầu, cho hủy bản nháp này, rồi lập lại khấu hao tháng; bản nháp mới sẽ được kiểm tra lại.',
   };

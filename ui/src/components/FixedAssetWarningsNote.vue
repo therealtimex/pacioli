@@ -18,7 +18,10 @@
  * (a same-batch draft is marked not posted yet), D (a changed basis never
  * hides the entries naming no asset; "may" when the draft may count them),
  * E (the basis sentence per case, a negative due said exactly), F (the way
- * out: reject, discard, match, draft again).
+ * out: reject, discard, match, draft again). Addendum 1 to the basis-dates
+ * answer: with later-dated depreciation drafts naming a warned asset, they
+ * are discarded too and the months drafted again in date order; with any
+ * posted, an accountant decides first and no simple redraft is promised.
  */
 import { computed, reactive } from 'vue';
 import { RouterLink } from 'vue-router';
@@ -27,11 +30,17 @@ import {
   basisCase,
   beyondAmount,
   entrySplit,
+  laterCase,
+  laterEntries,
   type BasisWarning,
 } from '../lib/fixedAssetWarnings';
 import { amt, day, when } from '../lib/format';
 import { t } from '../lib/session';
-import type { FixedAssetUnnamedEntry, FixedAssetWarning } from '../lib/view';
+import type {
+  FixedAssetLaterEntry,
+  FixedAssetUnnamedEntry,
+  FixedAssetWarning,
+} from '../lib/view';
 import Button from './ui/Button.vue';
 import Notice from './ui/Notice.vue';
 
@@ -102,6 +111,37 @@ function basisWords(b: BasisWarning): string {
     entry: b.disposal?.entry ?? '',
   });
 }
+const later = computed(() => laterCase(props.warnings));
+function laterList(es: FixedAssetLaterEntry[]): string {
+  return es
+    .map((e) =>
+      t('fixedAssetWarning.laterEntry', {
+        name: e.name,
+        date: day(e.date),
+        amount: money(e.amount),
+      })
+    )
+    .join(', ');
+}
+const wayOut = computed(() => {
+  const c = props.context;
+  const drafts = laterEntries(props.warnings, 'laterDrafts');
+  if (later.value === 'posted') {
+    const posted = t(`fixedAssetWarning.wayOut.laterPosted.${c}`, {
+      entries: laterList(laterEntries(props.warnings, 'laterPosted')),
+    });
+    return drafts.length
+      ? `${posted} ${t('fixedAssetWarning.wayOut.laterAlsoDrafts', {
+          entries: laterList(drafts),
+        })}`
+      : posted;
+  }
+  if (later.value === 'drafts')
+    return t(`fixedAssetWarning.wayOut.laterDrafts.${c}`, {
+      entries: laterList(drafts),
+    });
+  return t(`fixedAssetWarning.wayOut.${c}`);
+});
 const quietAttrs = computed(() =>
   props.quiet
     ? { role: 'group', 'aria-labelledby': `${props.idBase}-heading` }
@@ -295,8 +335,8 @@ const quietAttrs = computed(() =>
           </p>
         </template>
       </section>
-      <p class="mt-2 break-words" data-test="fa-way-out">
-        {{ t(`fixedAssetWarning.wayOut.${context}`) }}
+      <p class="mt-2 break-words" data-test="fa-way-out" :data-later="later">
+        {{ wayOut }}
       </p>
       <p v-if="checkedAt" class="mt-1 text-sm" data-test="fa-checked">
         {{

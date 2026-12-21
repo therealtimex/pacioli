@@ -6588,6 +6588,21 @@ export default language({
       'Cách xử lý: từ chối lô này (cả lô được trả lại, không bản nháp nào bị hủy); nhờ hủy bản nháp, vì khi bản nháp còn mở thì không ghi được đối chiếu; đối chiếu các bút toán với tài sản trong Sổ tài sản cố định, hoặc nhờ kế toán hủy và ghi lại có gắn tài sản; rồi lập lại khấu hao của tháng.',
     'fixedAssetWarning.wayOut.draft':
       'Cách xử lý: nếu bản nháp đang chờ phê duyệt, nhờ từ chối yêu cầu đó; hủy bản nháp, vì khi bản nháp còn mở thì không ghi được đối chiếu; đối chiếu các bút toán với tài sản trong Sổ tài sản cố định, hoặc nhờ kế toán hủy và ghi lại có gắn tài sản; rồi lập lại khấu hao của tháng.',
+    'fixedAssetWarning.laterEntry': '{name} ({date}, {amount})',
+    'fixedAssetWarning.wayOut.laterDrafts.approval':
+      'Cách xử lý: từ chối yêu cầu này (từ chối không hủy bản nháp). Các bản nháp khấu hao ghi ngày sau bản nháp này có gắn cùng tài sản ({entries}), và khi lập khấu hao chúng cũng được tính cho tháng này: nhờ hủy bản nháp này và cả các bản nháp ghi ngày sau đó; đối chiếu các bút toán với tài sản trong Sổ tài sản cố định, hoặc nhờ kế toán hủy và ghi lại có gắn tài sản; rồi lập lại khấu hao từng tháng theo thứ tự ngày, bắt đầu từ tháng này. Chỉ hủy bản nháp này là chưa đủ.',
+    'fixedAssetWarning.wayOut.laterDrafts.batch':
+      'Cách xử lý: từ chối lô này (cả lô được trả lại, không bản nháp nào bị hủy). Các bản nháp khấu hao ghi ngày sau bản nháp này có gắn cùng tài sản ({entries}), và khi lập khấu hao chúng cũng được tính cho tháng này: nhờ hủy bản nháp này và cả các bản nháp ghi ngày sau đó; đối chiếu các bút toán với tài sản trong Sổ tài sản cố định, hoặc nhờ kế toán hủy và ghi lại có gắn tài sản; rồi lập lại khấu hao từng tháng theo thứ tự ngày, bắt đầu từ tháng này. Chỉ hủy bản nháp này là chưa đủ.',
+    'fixedAssetWarning.wayOut.laterDrafts.draft':
+      'Cách xử lý: nếu bản nháp này hoặc các bản nháp ghi ngày sau đang chờ phê duyệt, nhờ từ chối các yêu cầu đó. Các bản nháp khấu hao ghi ngày sau bản nháp này có gắn cùng tài sản ({entries}), và khi lập khấu hao chúng cũng được tính cho tháng này: hủy bản nháp này và cả các bản nháp ghi ngày sau đó; đối chiếu các bút toán với tài sản trong Sổ tài sản cố định, hoặc nhờ kế toán hủy và ghi lại có gắn tài sản; rồi lập lại khấu hao từng tháng theo thứ tự ngày, bắt đầu từ tháng này. Chỉ hủy bản nháp này là chưa đủ.',
+    'fixedAssetWarning.wayOut.laterPosted.approval':
+      'Khấu hao ghi ngày sau bản nháp này đã được ghi sổ cho cùng tài sản ({entries}). Các bút toán đó có thể đã gồm phần khấu hao bù hoặc giới hạn số có thể lập lại, nên chỉ lập lại khấu hao tháng này có thể không đủ. Đừng duyệt bản nháp như hiện tại: từ chối yêu cầu này (từ chối không hủy bản nháp), và nhờ kế toán quyết định các bút toán ghi ngày sau đó có cần sửa hoặc hủy trước hay không, trước khi lập lại bất kỳ tháng nào.',
+    'fixedAssetWarning.wayOut.laterPosted.batch':
+      'Khấu hao ghi ngày sau bản nháp này đã được ghi sổ cho cùng tài sản ({entries}). Các bút toán đó có thể đã gồm phần khấu hao bù hoặc giới hạn số có thể lập lại, nên chỉ lập lại khấu hao tháng này có thể không đủ. Đừng duyệt lô như hiện tại: từ chối lô này (cả lô được trả lại, không bản nháp nào bị hủy), và nhờ kế toán quyết định các bút toán ghi ngày sau đó có cần sửa hoặc hủy trước hay không, trước khi lập lại bất kỳ tháng nào.',
+    'fixedAssetWarning.wayOut.laterPosted.draft':
+      'Khấu hao ghi ngày sau bản nháp này đã được ghi sổ cho cùng tài sản ({entries}). Các bút toán đó có thể đã gồm phần khấu hao bù hoặc giới hạn số có thể lập lại, nên chỉ lập lại khấu hao tháng này có thể không đủ. Đừng để bản nháp được duyệt như hiện tại: nếu bản nháp đang chờ phê duyệt, nhờ từ chối yêu cầu đó, và nhờ kế toán quyết định các bút toán ghi ngày sau đó có cần sửa hoặc hủy trước hay không, trước khi lập lại bất kỳ tháng nào.',
+    'fixedAssetWarning.wayOut.laterAlsoDrafts':
+      'Các bản nháp khấu hao ghi ngày sau bản nháp này cũng gắn cùng tài sản ({entries}): khi đó cũng phải hủy và lập lại chúng theo thứ tự ngày.',
     'fixedAssetWarning.register': 'Mở Sổ tài sản cố định',
     'fixedAssetWarning.checked':
       'Ghi chú này được kiểm tra lần cuối lúc {time}. Mỗi lần bấm Phê duyệt, ghi chú được kiểm tra lại.',

@@ -2355,6 +2355,14 @@ export interface FixedAssetUnnamedEntry {
   partial?: { unnamed: string; matched: string };
 }
 
+/** Task fa3 (issue 246, lead addendum 1): later-dated depreciation naming the asset. */
+export interface FixedAssetLaterEntry {
+  schemaName: 'JournalEntry';
+  name: string;
+  date: string;
+  amount: string;
+}
+
 /** Task fa3 (issue 246): agent-tools/fixedAssetDraftWarnings.ts. */
 export type FixedAssetWarning =
   | {
@@ -2366,6 +2374,8 @@ export type FixedAssetWarning =
       postedAmount: string;
       inBatchAmount: string;
       secondTime: boolean;
+      laterDrafts?: FixedAssetLaterEntry[];
+      laterPosted?: FixedAssetLaterEntry[];
       words?: { en: string; vi: string };
     }
   | {
@@ -2382,6 +2392,8 @@ export type FixedAssetWarning =
       inServiceDate?: string;
       openingDate?: string;
       unnamedAlso: boolean;
+      laterDrafts?: FixedAssetLaterEntry[];
+      laterPosted?: FixedAssetLaterEntry[];
       words?: { en: string; vi: string };
     };
 

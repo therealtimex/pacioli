@@ -894,6 +894,18 @@ export interface FixedAssetUnnamedEntryView {
   partial?: { unnamed: string; matched: string };
 }
 
+/**
+ * Task fa3 (#246, lead addendum 1): a journal entry dated after the
+ * draft whose expense lines name the asset (not cancelled); `amount` is
+ * their net debit. Core drafting counts it for an earlier month too.
+ */
+export interface FixedAssetLaterEntryView {
+  schemaName: 'JournalEntry';
+  name: string;
+  date: string;
+  amount: string;
+}
+
 /** Task fa3 (#246): see fixedAssetDraftWarnings.ts. */
 export type FixedAssetWarningView =
   | {
@@ -906,6 +918,10 @@ export type FixedAssetWarningView =
       inBatchAmount: string;
       /** "this draft books it a second time" holds (false: basis changed). */
       secondTime: boolean;
+      /** Later-dated depreciation drafts naming the asset: discard them too, then draft the months again in date order. */
+      laterDrafts: FixedAssetLaterEntryView[];
+      /** Later-dated posted depreciation: an accountant decides first; no simple redraft. */
+      laterPosted: FixedAssetLaterEntryView[];
       words: { en: string; vi: string };
     }
   | {
@@ -924,6 +940,8 @@ export type FixedAssetWarningView =
       inServiceDate?: string;
       openingDate?: string;
       unnamedAlso: boolean;
+      laterDrafts: FixedAssetLaterEntryView[];
+      laterPosted: FixedAssetLaterEntryView[];
       words: { en: string; vi: string };
     };
 

@@ -757,6 +757,10 @@ const assetKeys = (o: Any) =>
 /* ================================================================== */
 /* Q: months drafted ahead (lead answer, option A): only what is dated  */
 /* on or before a draft's date counts against its schedule.             */
+const laterOf = (w: Any) => [
+  w.laterDrafts.map((e: Any) => [e.schemaName, e.name, e.date, e.amount]),
+  w.laterPosted.map((e: Any) => [e.schemaName, e.name, e.date, e.amount]),
+];
 const basisRead = async (fyo: Any, name: string) =>
   (
     ((
@@ -774,6 +778,7 @@ const facts = (ws: Any[]) =>
   let march = '';
   let april = '';
   let may = '';
+  let firstApril = '';
   const basisOf = async (name: string) => facts(await basisRead(fyo, name));
 
   test('Q: setup; March, April and May drafted in turn, all waiting', async () => {
@@ -798,7 +803,7 @@ const facts = (ws: Any[]) =>
   });
 
   test('Q: an entry naming the asset dated 1 April moves April and May, not March', async (t) => {
-    await c.je('2026-04-01', byHand('500000', 'TS-W'));
+    firstApril = await c.je('2026-04-01', byHand('500000', 'TS-W'));
     t.deepEqual(await basisOf(march), [], 'March: the day after its date');
     t.deepEqual(
       await basisOf(april),
@@ -815,6 +820,17 @@ const facts = (ws: Any[]) =>
   test('Q: one dated 31 March, the draft date itself, moves March too, worded to that date', async (t) => {
     await c.je('2026-03-31', byHand('300000', 'TS-W'));
     const [w] = await basisRead(fyo, march);
+    t.deepEqual(
+      laterOf(w),
+      [
+        [
+          ['JournalEntry', april, '2026-04-30', '2000000.00'],
+          ['JournalEntry', may, '2026-05-31', '2000000.00'],
+        ],
+        [['JournalEntry', firstApril, '2026-04-01', '500000.00']],
+      ],
+      'later: April and May drafted, 1 April posted; 31 March is not later'
+    );
     t.deepEqual(
       facts([w]),
       [['TS-W', '2000000.00', '2000000.00', '300000.00', '1700000.00']],
@@ -974,6 +990,144 @@ const facts = (ws: Any[]) =>
   });
 
   test('T2: close', async () => {
+    await fyo.close();
+  });
+}
+
+/* V: later-dated depreciation decides the way out (lead addendum 1 to  */
+/* the basis-dates answer).                                              */
+const warningsOf = async (fyo: Any, name: string) =>
+  ((await withFixedAssetWarnings(fyo, { schemaName: 'JournalEntry', name }))
+    .fixedAssetWarnings ?? []) as Any[];
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof fa3Company>>;
+  let march = '';
+  let april = '';
+  let may = '';
+
+  test('V1: setup; 2,000,000 naming no asset on 31 March, then March, April and May drafted', async () => {
+    c = await fa3Company(fyo, 'fa3v');
+    await c.je('2026-03-31', byHand('2000000'));
+    march = (await c.depreciation('2026-03')).journalEntry.name;
+    april = (await c.depreciation('2026-04')).journalEntry.name;
+    may = (await c.depreciation('2026-05')).journalEntry.name;
+  });
+
+  test('V1: later drafts are listed exactly, and the way out discards them too, in date order', async (t) => {
+    const [w, ...rest] = await warningsOf(fyo, march);
+    t.deepEqual(
+      [w.code, ...laterOf(w), rest.length],
+      [
+        'UNLINKED_DEPRECIATION',
+        [
+          ['JournalEntry', april, '2026-04-30', '2000000.00'],
+          ['JournalEntry', may, '2026-05-31', '2000000.00'],
+        ],
+        [],
+        0,
+      ],
+      'March: April and May are later drafts'
+    );
+    t.ok(
+      w.words.en.includes(april) &&
+        w.words.en.includes(may) &&
+        w.words.en.includes('in date order, this one first') &&
+        w.words.en.includes('Discarding only this draft is not enough') &&
+        !w.words.en.includes('then draft the month again.'),
+      `en: discard the later drafts too, in date order: ${w.words.en}`
+    );
+    t.ok(
+      w.words.vi.includes('theo thứ tự ngày') &&
+        w.words.vi.includes('Chỉ hủy bản nháp này là chưa đủ'),
+      `vi says the same: ${w.words.vi}`
+    );
+    const [last] = await warningsOf(fyo, may);
+    t.deepEqual(laterOf(last), [[], []], 'May: nothing later');
+    t.ok(
+      last.words.en.endsWith('then draft the month again.'),
+      'May: the plain way out'
+    );
+  });
+
+  test('V1: April discarded: the later drafts of March change', async (t) => {
+    await c.write('discard_draft', { schemaName: 'JournalEntry', name: april });
+    const [w] = await warningsOf(fyo, march);
+    t.deepEqual(
+      laterOf(w),
+      [[['JournalEntry', may, '2026-05-31', '2000000.00']], []],
+      'only May left'
+    );
+  });
+
+  test('V1: May posted: it moves to laterPosted; an accountant decides, no simple redraft', async (t) => {
+    await c.post(may);
+    const [w] = await warningsOf(fyo, march);
+    t.deepEqual(
+      laterOf(w),
+      [[], [['JournalEntry', may, '2026-05-31', '2000000.00']]],
+      'May is later posted depreciation'
+    );
+    t.ok(
+      w.words.en.includes('is already posted') &&
+        w.words.en.includes('may not be enough') &&
+        w.words.en.includes('accountant to decide') &&
+        w.words.en.includes("Don't approve this draft as it is") &&
+        !w.words.en.includes('draft the month again') &&
+        !w.words.en.includes('draft the months again'),
+      `en: the accountant caveat, no redraft promise: ${w.words.en}`
+    );
+    t.ok(
+      w.words.vi.includes('đã được ghi sổ') && w.words.vi.includes('kế toán'),
+      `vi says the same: ${w.words.vi}`
+    );
+  });
+
+  test('V1: close', async () => {
+    await fyo.close();
+  });
+}
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof fa3Company>>;
+  let march = '';
+  let aprilByHand = '';
+  let may = '';
+
+  test('V2: setup; March drafted, April booked by hand naming TS-W, May drafted, then 300,000 on 15 March', async () => {
+    c = await fa3Company(fyo, 'fa3w');
+    march = (await c.depreciation('2026-03')).journalEntry.name;
+    aprilByHand = await c.je('2026-04-30', byHand('2000000', 'TS-W'));
+    may = (await c.depreciation('2026-05')).journalEntry.name;
+    await c.je('2026-03-15', byHand('300000', 'TS-W'));
+  });
+
+  test('V2: the basis change carries both, and the words promise no redraft', async (t) => {
+    const ws = await warningsOf(fyo, march);
+    t.deepEqual(
+      ws.map((w) => [w.code, w.due, ...laterOf(w)]),
+      [
+        [
+          'DEPRECIATION_BASIS_CHANGED',
+          '1700000.00',
+          [['JournalEntry', may, '2026-05-31', '2000000.00']],
+          [['JournalEntry', aprilByHand, '2026-04-30', '2000000.00']],
+        ],
+      ],
+      'later posted April by hand, later draft May'
+    );
+    const en = ws[0].words.en as string;
+    t.ok(
+      en.includes(aprilByHand) &&
+        en.includes(may) &&
+        en.includes('Later depreciation drafts name it too') &&
+        en.includes('accountant to decide') &&
+        !en.includes('draft the month again'),
+      `en: ${en}`
+    );
+  });
+
+  test('V2: close', async () => {
     await fyo.close();
   });
 }
