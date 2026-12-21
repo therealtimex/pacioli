@@ -1169,6 +1169,9 @@ function legacyBlock(
     writeoffFiner: string;
     writeoffExact: string;
     shown: string;
+    /** Two rows, the first all that is owed, adding up to an exact amount. */
+    twoRows: [string, string];
+    twoAmount: string;
   }
 ) {
   const fyo = getTestFyo({ postingGate: approvalsPostingGate });
@@ -1485,6 +1488,30 @@ function legacyBlock(
     );
   });
 
+  test(`legacy ${label}: the core never exempts a finer write-off, nor a row that isn't the invoice's only one`, async (t) => {
+    const name = await legacy();
+    const withWriteOff = await draft(name, f.grand, [f.grand], f.writeoffFiner);
+    const w = await refused(() =>
+      tool('request_approval', { schemaName: 'Payment', name: withWriteOff })
+    );
+    t.deepEqual(
+      [w.details?.coreCode, w.details?.paymentField],
+      ['WRITE_OFF_TOO_PRECISE', 'writeoff'],
+      'the amount is exempt, the write-off is not'
+    );
+    // The first row is all that is owed, but it is not the invoice's only
+    // row: refused on it, not passed over.
+    const two = await draft(name, f.twoAmount, f.twoRows);
+    const r = await refused(() =>
+      tool('request_approval', { schemaName: 'Payment', name: two })
+    );
+    t.deepEqual(
+      [r.details?.coreCode, r.details?.paymentField, r.details?.row],
+      ['AMOUNT_TOO_PRECISE', 'for', 0],
+      'two rows for one invoice: the first row is refused'
+    );
+  });
+
   test(`legacy ${label}: the full settlement in a batch, and one asked for before this round, are approved`, async (t) => {
     const name = await legacy();
     const pay = await draft(name, f.grand, [f.grand]);
@@ -1579,6 +1606,8 @@ legacyBlock(
     writeoffFiner: '0.005',
     writeoffExact: '0.77',
     shown: '10.78',
+    twoRows: ['10.7755', '0.2245'],
+    twoAmount: '11.00',
   }
 );
 
@@ -1598,6 +1627,8 @@ legacyBlock(
     other: '999999.5',
     writeoffFiner: '0.5',
     writeoffExact: '500',
+    twoRows: ['1000000.5', '0.5'],
+    twoAmount: '1000001',
     // postingOf rounds with pesa's round: half to even.
     shown: '1000000.00',
   }
