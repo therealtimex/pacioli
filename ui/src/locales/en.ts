@@ -6708,38 +6708,64 @@ export default language({
     'controlFindings.page.population.lines': 'Bill lines priced: {count}',
     // Task fa3 (issue 246 round 3): depreciation a draft may book twice.
     'fixedAssetWarning.title': 'Depreciation may be booked twice',
-    'fixedAssetWarning.titleBasis': 'This draft\'s depreciation no longer matches the register',
-    'fixedAssetWarning.unlinked': 'Entries naming no fixed asset hold {amount} on this account. If any of it is depreciation for {assets}, this draft books it a second time.',
-    'fixedAssetWarning.unlinkedMaybe': 'Entries naming no fixed asset hold {amount} on this account. If any of it is depreciation for {assets}, this draft may book it a second time; it can\'t be told, as the draft may already count some of it (see below).',
-    'fixedAssetWarning.inBatch': '{amount} of it is in drafts of this batch, not posted yet: they post under the same decision.',
+    'fixedAssetWarning.titleBasis':
+      "This draft's depreciation no longer matches the register",
+    'fixedAssetWarning.unlinked':
+      'Entries naming no fixed asset hold {amount} on this account. If any of it is depreciation for {assets}, this draft books it a second time.',
+    'fixedAssetWarning.unlinkedMaybe':
+      "Entries naming no fixed asset hold {amount} on this account. If any of it is depreciation for {assets}, this draft may book it a second time; it can't be told, as the draft may already count some of it (see below).",
+    'fixedAssetWarning.inBatch':
+      '{amount} of it is in drafts of this batch, not posted yet: they post under the same decision.',
     'fixedAssetWarning.entry': '{date}: {amount}',
-    'fixedAssetWarning.entryInBatch': '{date}: {amount}, in this batch, not posted yet',
-    'fixedAssetWarning.entryPartial': '{date}: {amount} still naming no asset ({unnamed}, of which a match took {matched})',
+    'fixedAssetWarning.entryInBatch':
+      '{date}: {amount}, in this batch, not posted yet',
+    'fixedAssetWarning.entryPartial':
+      '{date}: {amount} still naming no asset ({unnamed}, of which a match took {matched})',
     'fixedAssetWarning.showMore': 'Show more entries ({count})',
     'fixedAssetWarning.showFewer': 'Show fewer entries',
-    'fixedAssetWarning.beyond': 'More entries ({count}) on the Fixed asset register',
-    'fixedAssetWarning.basis.needs': '{asset}: this draft books {drafted}, but drafting now gives {due} to {date}: {schedule} by its schedule, less {booked} booked or drafted for it outside this draft.',
-    'fixedAssetWarning.basis.nothing': '{asset}: this draft books {drafted}, but nothing more is due for it to {date}: its schedule reaches {schedule}, and {booked} is already booked or drafted for it outside this draft.',
-    'fixedAssetWarning.basis.beyond': '{asset}: this draft books {drafted}, but nothing more is due for it to {date}: {booked} is already booked or drafted for it outside this draft, {beyond} more than the {schedule} its schedule reaches.',
-    'fixedAssetWarning.basis.notInService': '{asset}: this draft books {drafted}, but the asset is in service only from {inService}, so nothing is due for it to {date}.',
-    'fixedAssetWarning.basis.openingCovers': '{asset}: this draft books {drafted}, but its opening balance on {opening} already covers {date}, so nothing is due for it.',
-    'fixedAssetWarning.basis.disposed': '{asset}: this draft books {drafted}, but it was disposed of on {disposalDate} ({entry}), so nothing more is due for it.',
-    'fixedAssetWarning.basis.why': 'Something changed after this draft was made: a match lapsed, an entry naming the asset was posted, drafted or cancelled, or the asset\'s details changed. Open drafts naming the asset count as booked.',
-    'fixedAssetWarning.basis.unnamedAlso': 'Entries naming no fixed asset are on this account too.',
-    'fixedAssetWarning.wayOut.approval': 'To settle it: reject this request (rejecting doesn\'t discard the draft); have the draft discarded, as while it is open no match can be recorded; match the entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset; then draft the month again.',
-    'fixedAssetWarning.wayOut.batch': 'To settle it: reject this batch (it returns every document in it and discards none); have the draft discarded, as while it is open no match can be recorded; match the entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset; then draft the month again.',
-    'fixedAssetWarning.wayOut.draft': 'To settle it: if this draft waits for approval, have that request rejected; discard the draft, as while it is open no match can be recorded; match the entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset; then draft the month again.',
+    'fixedAssetWarning.beyond':
+      'More entries ({count}) on the Fixed asset register',
+    'fixedAssetWarning.basis.needs':
+      '{asset}: this draft books {drafted}, but drafting now gives {due} to {date}: {schedule} by its schedule, less {booked} booked or drafted for it outside this draft.',
+    'fixedAssetWarning.basis.nothing':
+      '{asset}: this draft books {drafted}, but nothing more is due for it to {date}: its schedule reaches {schedule}, and {booked} is already booked or drafted for it outside this draft.',
+    'fixedAssetWarning.basis.beyond':
+      '{asset}: this draft books {drafted}, but nothing more is due for it to {date}: {booked} is already booked or drafted for it outside this draft, {beyond} more than the {schedule} its schedule reaches.',
+    'fixedAssetWarning.basis.notInService':
+      '{asset}: this draft books {drafted}, but the asset is in service only from {inService}, so nothing is due for it to {date}.',
+    'fixedAssetWarning.basis.openingCovers':
+      '{asset}: this draft books {drafted}, but its opening balance on {opening} already covers {date}, so nothing is due for it.',
+    'fixedAssetWarning.basis.disposed':
+      '{asset}: this draft books {drafted}, but it was disposed of on {disposalDate} ({entry}), so nothing more is due for it.',
+    'fixedAssetWarning.basis.why':
+      "Something changed after this draft was made: a match lapsed, an entry naming the asset was posted, drafted or cancelled, or the asset's details changed. Open drafts naming the asset count as booked.",
+    'fixedAssetWarning.basis.unnamedAlso':
+      'Entries naming no fixed asset are on this account too.',
+    'fixedAssetWarning.wayOut.approval':
+      "To settle it: reject this request (rejecting doesn't discard the draft); have the draft discarded, as while it is open no match can be recorded; match the entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset; then draft the month again.",
+    'fixedAssetWarning.wayOut.batch':
+      'To settle it: reject this batch (it returns every document in it and discards none); have the draft discarded, as while it is open no match can be recorded; match the entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset; then draft the month again.',
+    'fixedAssetWarning.wayOut.draft':
+      'To settle it: if this draft waits for approval, have that request rejected; discard the draft, as while it is open no match can be recorded; match the entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset; then draft the month again.',
     'fixedAssetWarning.register': 'Open the Fixed asset register',
-    'fixedAssetWarning.checked': 'This note was last checked {time}. It is checked again each time Approve is pressed.',
+    'fixedAssetWarning.checked':
+      'This note was last checked {time}. It is checked again each time Approve is pressed.',
     'fixedAssetWarning.checkedDraft': 'This note was last checked {time}.',
-    'fixedAssetWarning.unavailableTitle': 'Depreciation couldn\'t be checked',
-    'fixedAssetWarning.unavailable': 'Whether this draft books depreciation a second time couldn\'t be checked. That doesn\'t mean there is nothing to check: look at the Fixed asset register before approving.',
-    'fixedAssetWarning.changed.appeared': 'A depreciation warning appeared since this note was last checked. Nothing was sent: read it, then press Approve again.',
-    'fixedAssetWarning.changed.changed': 'The depreciation warning changed since this note was last checked. Nothing was sent: read it, then press Approve again.',
-    'fixedAssetWarning.changed.gone': 'The depreciation warning is gone since this note was last checked. Nothing was sent: press Approve again to go on.',
-    'fixedAssetWarning.changed.unavailable': 'The depreciation warning couldn\'t be checked. Nothing was sent: read the note, then press Approve again.',
-    'fixedAssetWarning.batchIn': 'Drafts in this batch whose depreciation may be booked twice ({count}), each with its note below:',
-    'fixedAssetWarning.batchUnavailable': 'Drafts whose depreciation couldn\'t be checked ({count}), each with its note below:',
+    'fixedAssetWarning.unavailableTitle': "Depreciation couldn't be checked",
+    'fixedAssetWarning.unavailable':
+      "Whether this draft books depreciation a second time couldn't be checked. That doesn't mean there is nothing to check: look at the Fixed asset register before approving.",
+    'fixedAssetWarning.changed.appeared':
+      'A depreciation warning appeared since this note was last checked. Nothing was sent: read it, then press Approve again.',
+    'fixedAssetWarning.changed.changed':
+      'The depreciation warning changed since this note was last checked. Nothing was sent: read it, then press Approve again.',
+    'fixedAssetWarning.changed.gone':
+      'The depreciation warning is gone since this note was last checked. Nothing was sent: press Approve again to go on.',
+    'fixedAssetWarning.changed.unavailable':
+      "The depreciation warning couldn't be checked. Nothing was sent: read the note, then press Approve again.",
+    'fixedAssetWarning.batchIn':
+      'Drafts in this batch whose depreciation may be booked twice ({count}), each with its note below:',
+    'fixedAssetWarning.batchUnavailable':
+      "Drafts whose depreciation couldn't be checked ({count}), each with its note below:",
     'receiptDiscount.stock':
       "This invoice's discount is on goods received with {receipt}. It clears them at the receipt's price and takes the discount off what they cost: {inStock} off the goods still in stock.",
     'receiptDiscount.sold':
