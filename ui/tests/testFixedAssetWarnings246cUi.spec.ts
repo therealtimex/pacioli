@@ -272,6 +272,20 @@ test('fa3 lib: how a re-read differs; the batch identity', (t) => {
     id,
     'an item that became unavailable counts'
   );
+  t.notEqual(
+    batchWarningIdentity(
+      [
+        {
+          name: 'JV-2',
+          fixedAssetWarnings: [unlinked([entry('JV-1001', '2500000.00')])],
+        },
+        { name: 'JV-1' },
+      ],
+      summary
+    ),
+    id,
+    'a warned item whose warning changed counts, the summary names alike'
+  );
   t.equal(
     changeKind(
       batchWarningIdentity([], {}),
