@@ -553,7 +553,40 @@ test('a batch whose draft was discarded after a refused submit still opens', asy
   t.end();
 });
 
+/**
+ * The database reads `run` makes, each as [method, schema, options]: the
+ * read methods of `fyo.db` are wrapped for the call only.
+ */
+async function readsOf<T>(fyo: Any, run: () => Promise<T>) {
+  const db = fyo.db as Any;
+  const methods = [
+    'get',
+    'getAll',
+    'getAllRaw',
+    'exists',
+    'count',
+    'getSingleValues',
+  ];
+  const real = new Map(methods.map((m) => [m, db[m]]));
+  const reads: [string, string, Any][] = [];
+  for (const m of methods)
+    db[m] = function (schemaName: string, options: Any, ...rest: Any[]) {
+      reads.push([m, schemaName, options]);
+      return real.get(m).call(this, schemaName, options, ...rest);
+    };
+  try {
+    return { out: await run(), reads };
+  } finally {
+    for (const m of methods) db[m] = real.get(m);
+  }
+}
+
 test('a batch of 300 credit notes reads each customer once', async (t) => {
+  // Issue 248: this was a 2,000 ms wall-clock check in the shared suite, and
+  // it failed on load alone. What it stood for is a read count: the slow
+  // version (2.5 s) read the customer's points again for every note. The
+  // reads are counted instead; the time is printed, and checked only when
+  // asked for (PACIOLI_PERF=1, tests/README.md).
   const b = await club();
   const documents: Any[] = [];
   for (let i = 0; i < 300; i++) {
@@ -562,11 +595,59 @@ test('a batch of 300 credit notes reads each customer once', async (t) => {
   }
   await b.sell('2026-03-16', 50, 4000);
   const { batchPointsSpent } = await import('../pointsSpent');
+  /** The reads of the batch's first `n` notes, judged as a batch. */
+  const judged = (n: number) =>
+    readsOf(b.fyo, () =>
+      batchPointsSpent(b.fyo, documents.slice(0, n), 'pending')
+    );
+  // Once for the first 150 before the 300 and once after: the same count, so
+  // nothing read for the 300 is cached for the 150, nor the other way round.
+  const before = await judged(150);
   const at = Date.now();
-  const out = await batchPointsSpent(b.fyo, documents, 'pending');
+  const { out, reads } = await judged(300);
   const ms = Date.now() - at;
-  t.comment(`300 notes: ${ms} ms`);
-  t.ok(ms < 2000, `well under the 2.5 s it took (${ms} ms)`);
+  const after = await judged(150);
+  t.comment(`300 notes: ${ms} ms (diagnostic only), ${reads.length} reads`);
+  t.equal(
+    after.reads.length,
+    before.reads.length,
+    `150 notes, before the 300 and after: ${before.reads.length} reads both times`
+  );
+  /** The customer's points, and which of their sales redeem. */
+  const points = ([, s, o]: [string, string, Any]) =>
+    s === 'LoyaltyPointEntry' && Boolean(o?.filters?.customer);
+  const redeeming = ([, s, o]: [string, string, Any]) =>
+    s === 'SalesInvoice' && Array.isArray(o?.filters?.name);
+  /** What the points took off a sale named: one read per sale it names. */
+  const value = ([, s, o]: [string, string, Any]) =>
+    s === 'SalesInvoice' && o?.fields?.includes('postedLoyaltyValue');
+  t.deepEqual(
+    [reads.filter(points).length, reads.filter(redeeming).length],
+    [1, 1],
+    'the customer’s points and which of their sales redeem: read once for the batch, not once a note'
+  );
+  const named = (o: typeof out) =>
+    (o.pointsSpent ?? []).reduce((n, p) => n + p.usedOn.length, 0);
+  t.deepEqual(
+    [reads.filter(value).length, before.reads.filter(value).length],
+    [named(out), named(before.out)],
+    'a value read for each sale the warning names, no more'
+  );
+  /** The rest: each note's own reads. */
+  const own = (r: typeof reads) =>
+    r.filter((x) => !points(x) && !redeeming(x) && !value(x)).length;
+  t.equal(
+    own(reads),
+    2 * own(before.reads),
+    `each note’s own reads, the same for every note: ${own(
+      reads
+    )} for 300, ${own(before.reads)} for 150`
+  );
+  // Wall-clock time is not a gate in the shared suite: a clock there fails
+  // on load, not on the code. Opt-in, run alone on an idle machine.
+  if (process.env.PACIOLI_PERF === '1')
+    t.ok(ms < 2000, `well under the 2.5 s it took (${ms} ms)`);
+  else t.comment('time budget not checked: PACIOLI_PERF not set');
   // Judged one by one, none said anything; in posting order, together they
   // take back every point, so the 4,000 used are named, once in all.
   t.equal(
