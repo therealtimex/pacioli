@@ -6743,29 +6743,47 @@ export default language({
       "Something changed after this draft was made (a match lapsed, an entry naming the asset was posted, drafted or cancelled, or the asset's details changed), or drafting counted depreciation for the asset dated after this draft (named below), as drafting does today. Open drafts naming the asset, dated up to this draft's date, count as booked.",
     'fixedAssetWarning.basis.unnamedAlso':
       'Entries naming no fixed asset are on this account too.',
-    'fixedAssetWarning.wayOut.approval':
-      "To settle it: reject this request (rejecting doesn't discard the draft); have the draft discarded, as while it is open no match can be recorded; match the entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset; then draft the month again.",
-    'fixedAssetWarning.wayOut.batch':
-      'To settle it: reject this batch (it returns every document in it and discards none); have the draft discarded, as while it is open no match can be recorded; match the entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset; then draft the month again.',
-    'fixedAssetWarning.wayOut.draft':
-      'To settle it: if this draft waits for approval, have that request rejected; discard the draft, as while it is open no match can be recorded; match the entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset; then draft the month again.',
+    'fixedAssetWarning.wayOut.label': 'What to do',
+    'fixedAssetWarning.wayOut.factDrafts':
+      'Depreciation drafts dated after this one name {assets} ({entries}), and drafting counts them for this month too.',
+    'fixedAssetWarning.wayOut.factPosted':
+      'Depreciation for {assets} dated after this draft is already posted ({entries}). It may already include a catch-up or limit what can be drafted again, so drafting this month again may not be enough.',
+    'fixedAssetWarning.wayOut.factAlsoDrafts':
+      'Depreciation drafts dated after this one name {assets} too ({entries}).',
+    'fixedAssetWarning.wayOut.reject.approval':
+      "Reject this request. Rejecting doesn't discard the draft.",
+    'fixedAssetWarning.wayOut.reject.batch':
+      'Reject this batch. It returns every document in it and discards none.',
+    'fixedAssetWarning.wayOut.reject.draft':
+      'If this draft waits for approval, have that request rejected.',
+    'fixedAssetWarning.wayOut.rejectLater.draft':
+      'If this draft or the later ones wait for approval, have those requests rejected.',
+    'fixedAssetWarning.wayOut.discardAsk':
+      'Have the draft discarded: while it is open, no match can be recorded.',
+    'fixedAssetWarning.wayOut.discardSelf':
+      'Discard the draft: while it is open, no match can be recorded.',
+    'fixedAssetWarning.wayOut.discardLaterAsk':
+      'Have this draft and those later drafts discarded: while this one is open, no match can be recorded. Discarding only this draft is not enough.',
+    'fixedAssetWarning.wayOut.discardLaterSelf':
+      'Discard this draft and those later drafts: while this one is open, no match can be recorded. Discarding only this draft is not enough.',
+    'fixedAssetWarning.wayOut.match':
+      'Match the entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset.',
+    'fixedAssetWarning.wayOut.again': 'Then draft the month again.',
+    'fixedAssetWarning.wayOut.againInOrder':
+      'Then draft the months again in date order, this one first.',
+    'fixedAssetWarning.wayOut.notAsIs.approval':
+      "Don't approve this draft as it is: reject this request. Rejecting doesn't discard the draft: it stays open, and no match can be recorded, until it is discarded.",
+    'fixedAssetWarning.wayOut.notAsIs.batch':
+      "Don't approve this batch as it is: reject it. It returns every document in it and discards none: the draft stays open, and no match can be recorded, until it is discarded.",
+    'fixedAssetWarning.wayOut.notAsIs.draft':
+      "Don't have this draft approved as it is: if it waits for approval, have that request rejected. The draft stays open, and no match can be recorded, until it is discarded.",
+    'fixedAssetWarning.wayOut.accountant':
+      'Ask an accountant before any month is drafted again: they decide whether those later entries must first be corrected or cancelled, and only then is this draft dealt with.',
+    'fixedAssetWarning.wayOut.alsoDrafts':
+      'The later drafts would then have to be discarded too, and the months drafted again in date order.',
     'fixedAssetWarning.laterEntry': '{name} ({date}, {amount})',
-    'fixedAssetWarning.wayOut.laterDrafts.approval':
-      "To settle it: reject this request (rejecting doesn't discard the draft). Depreciation drafts dated after this one name the same asset ({entries}), and drafting counts them for this month too: have this draft and those later drafts discarded; match the entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset; then draft the months again in date order, this one first. Discarding only this draft is not enough.",
-    'fixedAssetWarning.wayOut.laterDrafts.batch':
-      'To settle it: reject this batch (it returns every document in it and discards none). Depreciation drafts dated after this one name the same asset ({entries}), and drafting counts them for this month too: have this draft and those later drafts discarded; match the entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset; then draft the months again in date order, this one first. Discarding only this draft is not enough.',
-    'fixedAssetWarning.wayOut.laterDrafts.draft':
-      'To settle it: if this draft or the later ones wait for approval, have those requests rejected. Depreciation drafts dated after this one name the same asset ({entries}), and drafting counts them for this month too: discard this draft and those later drafts; match the entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset; then draft the months again in date order, this one first. Discarding only this draft is not enough.',
-    'fixedAssetWarning.wayOut.laterPosted.approval':
-      "Depreciation dated after this draft is already posted for the same asset ({entries}). It may already include a catch-up or limit what can be drafted again, so drafting this month again may not be enough. Don't approve this draft as it is: reject this request (rejecting doesn't discard the draft), and have an accountant decide whether those later entries must first be corrected or cancelled, before any month is drafted again.",
-    'fixedAssetWarning.wayOut.laterPosted.batch':
-      "Depreciation dated after this draft is already posted for the same asset ({entries}). It may already include a catch-up or limit what can be drafted again, so drafting this month again may not be enough. Don't approve this batch as it is: reject it (it returns every document in it and discards none), and have an accountant decide whether those later entries must first be corrected or cancelled, before any month is drafted again.",
-    'fixedAssetWarning.wayOut.laterPosted.draft':
-      "Depreciation dated after this draft is already posted for the same asset ({entries}). It may already include a catch-up or limit what can be drafted again, so drafting this month again may not be enough. Don't have this draft approved as it is: if it waits for approval, have that request rejected, and have an accountant decide whether those later entries must first be corrected or cancelled, before any month is drafted again.",
     'fixedAssetWarning.laterEntryMatch':
       '{name} ({date}, {amount}, matched to it)',
-    'fixedAssetWarning.wayOut.laterAlsoDrafts':
-      'Depreciation drafts dated after this one name the same asset too ({entries}): they would have to be discarded and drafted again in date order as well.',
     'fixedAssetWarning.register': 'Open the Fixed asset register',
     'fixedAssetWarning.checked':
       'This note was last checked {time}. It is checked again each time Approve is pressed.',

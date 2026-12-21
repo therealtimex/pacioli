@@ -456,6 +456,7 @@ const assetKeys = (o: Any) =>
   let manual = '';
   let approval = '';
   let batch = '';
+  let postedHand = '';
 
   test('U: setup; two assets; March by hand; March drafted; a manual entry', async () => {
     c = await fa3Company(fyo, 'fa3u');
@@ -469,7 +470,7 @@ const assetKeys = (o: Any) =>
       accumulatedDepreciationAccount: '2141',
       depreciationExpenseAccount: '6422',
     });
-    await c.je('2026-03-31', byHand('2000000'));
+    postedHand = await c.je('2026-03-31', byHand('2000000'));
     dep = (await c.depreciation('2026-03')).journalEntry.name;
     manual = await c.draft('2026-03-20', byHand('100000', 'TS-V'));
     approval = await c.request(dep);
@@ -510,6 +511,36 @@ const assetKeys = (o: Any) =>
       ],
       "read again: both assets, in order; TS-V's manual draft changed its basis"
     );
+  });
+
+  test('U: a posted entry never reads the match book: a failing read leaves it unwarned (verifier fa3 interim 2, C)', async (t) => {
+    const where: string[] = [];
+    setFixedAssetWarningsFaultForTests((w) => {
+      where.push(w);
+      if (w === 'scope') throw new Error('match book gone');
+    });
+    try {
+      const read = (name: string) =>
+        withFixedAssetWarnings(fyo, { schemaName: 'JournalEntry', name });
+      t.deepEqual(
+        await read(postedHand),
+        {},
+        'posted: no warning, no "unavailable"'
+      );
+      t.deepEqual(
+        where,
+        ['draft'],
+        'posted: only its own rows read; the scope is never built'
+      );
+      const d = await read(dep);
+      t.deepEqual(
+        [d.fixedAssetWarningsUnavailable, 'fixedAssetWarnings' in d],
+        [{ code: 'READ_FAILED' }, false],
+        'an open draft: the same failure is unavailable'
+      );
+    } finally {
+      setFixedAssetWarningsFaultForTests(null);
+    }
   });
 
   test('U: a tool error keeps its code', async (t) => {

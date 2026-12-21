@@ -31,6 +31,7 @@ import {
   beyondAmount,
   entrySplit,
   hasLater,
+  laterAssets,
   laterCase,
   laterEntries,
   type BasisWarning,
@@ -124,24 +125,53 @@ function laterList(es: FixedAssetLaterEntry[]): string {
     )
     .join(', ');
 }
-const wayOut = computed(() => {
+/**
+ * The way out (Product/UX fa3 answer 2): the later-dated facts, then a
+ * "What to do" label and each action on its own line, in the three case
+ * paths. Steps are whole sentences; the facts name every warned asset and
+ * each later entry once (verifier fa3 interim 2, A).
+ */
+const wayOut = computed((): { facts: string[]; steps: string[] } => {
   const c = props.context;
-  const drafts = laterEntries(props.warnings, 'laterDrafts');
-  if (later.value === 'posted') {
-    const posted = t(`fixedAssetWarning.wayOut.laterPosted.${c}`, {
-      entries: laterList(laterEntries(props.warnings, 'laterPosted')),
+  const k = (key: string) => t(`fixedAssetWarning.wayOut.${key}`);
+  const fact = (key: string, kind: 'laterDrafts' | 'laterPosted') =>
+    t(`fixedAssetWarning.wayOut.${key}`, {
+      assets: laterAssets(props.warnings, kind).join(', '),
+      entries: laterList(laterEntries(props.warnings, kind)),
     });
-    return drafts.length
-      ? `${posted} ${t('fixedAssetWarning.wayOut.laterAlsoDrafts', {
-          entries: laterList(drafts),
-        })}`
-      : posted;
-  }
+  const hasDrafts = laterEntries(props.warnings, 'laterDrafts').length > 0;
+  if (later.value === 'posted')
+    return {
+      facts: [
+        fact('factPosted', 'laterPosted'),
+        ...(hasDrafts ? [fact('factAlsoDrafts', 'laterDrafts')] : []),
+      ],
+      steps: [
+        k(`notAsIs.${c}`),
+        k('accountant'),
+        ...(hasDrafts ? [k('alsoDrafts')] : []),
+      ],
+    };
+  const self = c === 'draft';
   if (later.value === 'drafts')
-    return t(`fixedAssetWarning.wayOut.laterDrafts.${c}`, {
-      entries: laterList(drafts),
-    });
-  return t(`fixedAssetWarning.wayOut.${c}`);
+    return {
+      facts: [fact('factDrafts', 'laterDrafts')],
+      steps: [
+        k(self ? 'rejectLater.draft' : `reject.${c}`),
+        k(self ? 'discardLaterSelf' : 'discardLaterAsk'),
+        k('match'),
+        k('againInOrder'),
+      ],
+    };
+  return {
+    facts: [],
+    steps: [
+      k(`reject.${c}`),
+      k(self ? 'discardSelf' : 'discardAsk'),
+      k('match'),
+      k('again'),
+    ],
+  };
 });
 const quietAttrs = computed(() =>
   props.quiet
@@ -346,9 +376,36 @@ const quietAttrs = computed(() =>
           </p>
         </template>
       </section>
-      <p class="mt-2 break-words" data-test="fa-way-out" :data-later="later">
-        {{ wayOut }}
-      </p>
+      <div class="mt-2" data-test="fa-way-out" :data-later="later">
+        <p
+          v-for="(f, i) in wayOut.facts"
+          :key="i"
+          class="mb-1 break-words"
+          data-test="fa-way-out-fact"
+        >
+          {{ f }}
+        </p>
+        <p
+          :id="`${idBase}-what`"
+          class="font-medium"
+          data-test="fa-way-out-label"
+        >
+          {{ t('fixedAssetWarning.wayOut.label') }}
+        </p>
+        <ol
+          class="list-decimal space-y-1 break-words pl-5"
+          :aria-labelledby="`${idBase}-what`"
+          data-test="fa-way-out-steps"
+        >
+          <li
+            v-for="(step, i) in wayOut.steps"
+            :key="i"
+            data-test="fa-way-out-step"
+          >
+            {{ step }}
+          </li>
+        </ol>
+      </div>
       <p v-if="checkedAt" class="mt-1 text-sm" data-test="fa-checked">
         {{
           t(

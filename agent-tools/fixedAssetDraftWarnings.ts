@@ -200,8 +200,8 @@ interface DraftRows {
 
 let fault: ((where: string, key: string) => void) | null = null;
 /**
- * Tests only: throw at a named step (`document`, `draft`, `account`,
- * `asset`) for a key (its name).
+ * Tests only: throw at a named step (`scope`, `document`, `draft`,
+ * `account`, `asset`) for a key (its name; `scope`'s is empty).
  */
 export function setFixedAssetWarningsFaultForTests(
   f: ((where: string, key: string) => void) | null
@@ -213,6 +213,7 @@ export async function warningScope(
   fyo: Fyo,
   batch?: { schemaName: string; name: string }[]
 ): Promise<WarningScope> {
+  fault?.('scope', '');
   return {
     book: await assetMatchBook(fyo),
     assets: new Map((await fixedAssets(fyo)).map((a) => [a.name, a])),
@@ -645,6 +646,12 @@ export async function withFixedAssetWarnings(
 ): Promise<FixedAssetWarningsRead> {
   if (doc.schemaName !== ModelNameEnum.JournalEntry) return {};
   try {
+    // Only an open draft can carry a warning: a posted or cancelled
+    // entry's view never reads the match book or the assets.
+    if (!scope) {
+      const d = await draftRows(fyo, doc.name);
+      if (!d || d.submitted || d.cancelled || !d.date) return {};
+    }
     const ws = await fixedAssetWarningsOf(
       fyo,
       doc,

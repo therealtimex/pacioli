@@ -271,15 +271,66 @@ export function hasLater(w: FixedAssetWarning): boolean {
   return Boolean((w.laterDrafts ?? []).length || (w.laterPosted ?? []).length);
 }
 
-/** The later entries of one kind across the warnings, once each, by date. */
+/** Exact decimal sum of amounts as stored ('1000000.00', '-5.5'): no float. */
+export function addAmounts(amounts: string[]): string {
+  const parts = amounts.map((a) => {
+    const m = /^(-?)(\d*)(?:\.(\d*))?$/.exec(a.trim());
+    return m ? { neg: m[1] === '-', int: m[2] || '0', frac: m[3] ?? '' } : null;
+  });
+  if (parts.some((p) => !p)) return amounts[0] ?? '0';
+  const scale = Math.max(0, ...parts.map((p) => p!.frac.length));
+  let sum = 0n;
+  for (const p of parts) {
+    const v = BigInt(`${p!.int}${p!.frac.padEnd(scale, '0')}`);
+    sum += p!.neg ? -v : v;
+  }
+  const neg = sum < 0n;
+  const digits = (neg ? -sum : sum).toString().padStart(scale + 1, '0');
+  const int = digits.slice(0, digits.length - scale);
+  const frac = scale ? `.${digits.slice(digits.length - scale)}` : '';
+  return `${neg ? '-' : ''}${int}${frac}`;
+}
+
+/**
+ * The later entries of one kind across the warnings, once each, by date
+ * (verifier fa3 interim 2, A). One later monthly draft can name several
+ * warned assets: an asset's unlinked and basis warnings repeat the same
+ * facts, so each asset counts once, and the entry's amount is the sum
+ * over the assets warned.
+ */
 export function laterEntries(
   warnings: FixedAssetWarning[],
   kind: 'laterDrafts' | 'laterPosted'
 ): FixedAssetLaterEntry[] {
-  const by = new Map<string, FixedAssetLaterEntry>();
+  const perAsset = new Map<string, FixedAssetLaterEntry>();
   for (const w of warnings)
-    for (const e of w[kind] ?? []) by.set(`${e.name}|${e.match ? 'm' : ''}`, e);
-  return [...by.values()].sort(
-    (x, y) => x.date.localeCompare(y.date) || x.name.localeCompare(y.name)
-  );
+    for (const e of w[kind] ?? [])
+      perAsset.set(`${w.asset}|${e.name}|${e.match ? 'm' : ''}`, e);
+  const by = new Map<string, { e: FixedAssetLaterEntry; amounts: string[] }>();
+  for (const [key, e] of perAsset) {
+    const k = key.slice(key.indexOf('|') + 1);
+    const got = by.get(k);
+    if (got) got.amounts.push(e.amount);
+    else by.set(k, { e, amounts: [e.amount] });
+  }
+  return [...by.values()]
+    .map(({ e, amounts }) => ({ ...e, amount: addAmounts(amounts) }))
+    .sort(
+      (x, y) =>
+        x.date.localeCompare(y.date) ||
+        x.name.localeCompare(y.name) ||
+        Number(Boolean(x.match)) - Number(Boolean(y.match))
+    );
+}
+
+/** The warned assets that carry later entries of one kind, once each. */
+export function laterAssets(
+  warnings: FixedAssetWarning[],
+  kind: 'laterDrafts' | 'laterPosted'
+): string[] {
+  return [
+    ...new Set(
+      warnings.filter((w) => (w[kind] ?? []).length).map((w) => w.asset)
+    ),
+  ].sort((x, y) => x.localeCompare(y));
 }

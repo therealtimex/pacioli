@@ -337,6 +337,14 @@ function jumpToAssetNote(name: string) {
  */
 const faStatus = ref('');
 const faQuiet = ref(false);
+/** Verifier fa3 D: the summary says "booked twice" only when some item can. */
+const faTitle = computed(() =>
+  (batch.value?.items ?? []).some((i) =>
+    (i.fixedAssetWarnings ?? []).some((w) => w.code === 'UNLINKED_DEPRECIATION')
+  )
+    ? 'fixedAssetWarning.title'
+    : 'fixedAssetWarning.titleBasis'
+);
 const faCanReread = computed(
   () => (batch.value?.summary.bySchema?.JournalEntry ?? 0) > 0
 );
@@ -1221,7 +1229,7 @@ const typeName = (
                 id="batch-fa-heading"
                 tabindex="-1"
                 data-test="batch-fa-heading"
-                >{{ t('fixedAssetWarning.title') }}</span
+                >{{ t(faTitle) }}</span
               ></template
             >
             {{

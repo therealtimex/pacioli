@@ -35,9 +35,11 @@ import {
   accountGroups,
   basisCase,
   batchWarningIdentity,
+  addAmounts,
   changeKind,
   entrySplit,
   laterCase,
+  laterEntries,
   warningIdentity,
 } from '../src/lib/fixedAssetWarnings';
 import type { BasisWarning } from '../src/lib/fixedAssetWarnings';
@@ -366,6 +368,44 @@ async function renderNote(props: Record<string, unknown>, lang: Lang = 'en') {
   app.use(router);
   return plain(await renderToString(app));
 }
+/**
+ * The way out's steps (Product/UX fa3 answer 2): one sentence per step,
+ * in the case's order, as the locale says them.
+ */
+const STEPS = {
+  none: (c: string) => [
+    `reject.${c}`,
+    c === 'draft' ? 'discardSelf' : 'discardAsk',
+    'match',
+    'again',
+  ],
+  drafts: (c: string) => [
+    c === 'draft' ? 'rejectLater.draft' : `reject.${c}`,
+    c === 'draft' ? 'discardLaterSelf' : 'discardLaterAsk',
+    'match',
+    'againInOrder',
+  ],
+  posted: (c: string, alsoDrafts = false) => [
+    `notAsIs.${c}`,
+    'accountant',
+    ...(alsoDrafts ? ['alsoDrafts'] : []),
+  ],
+};
+const stepWords = (
+  lang: Lang,
+  kase: 'none' | 'drafts' | 'posted',
+  c: string,
+  alsoDrafts = false
+) =>
+  STEPS[kase](c, alsoDrafts).map((k) =>
+    plain(words(lang)[`fixedAssetWarning.wayOut.${k}`])
+  );
+const hasSteps = (
+  text: string,
+  lang: Lang,
+  kase: 'none' | 'drafts' | 'posted',
+  c: string
+) => stepWords(lang, kase, c).every((x) => plain(text).includes(x));
 const textOfHtml = (html: string) =>
   plain(
     html
@@ -430,7 +470,7 @@ test('fa3 note: the words, the entries, the disclosure, the way out', async (t) 
     ),
     'said not posted yet'
   );
-  t.ok(text.includes(w['fixedAssetWarning.wayOut.approval']), 'the way out');
+  t.ok(hasSteps(text, 'en', 'none', 'approval'), 'the way out');
   t.ok(
     text.includes(w['fixedAssetWarning.checked'].split('{time}')[0].trim()),
     'when it was last checked'
@@ -466,10 +506,7 @@ test('fa3 note: the words, the entries, the disclosure, the way out', async (t) 
     quiet.includes('id="fa-2-heading"') && quiet.includes('tabindex="-1"'),
     'its heading takes focus'
   );
-  t.ok(
-    textOfHtml(quiet).includes(w['fixedAssetWarning.wayOut.batch']),
-    'the batch way out'
-  );
+  t.ok(hasSteps(textOfHtml(quiet), 'en', 'none', 'batch'), 'the batch way out');
   const maybe = textOfHtml(
     await renderNote({
       warnings: [
@@ -491,10 +528,7 @@ test('fa3 note: the words, the entries, the disclosure, the way out', async (t) 
     maybe.includes(w['fixedAssetWarning.basis.why']),
     'and why the basis changed'
   );
-  t.ok(
-    maybe.includes(w['fixedAssetWarning.wayOut.draft']),
-    'the draft page way out'
-  );
+  t.ok(hasSteps(maybe, 'en', 'none', 'draft'), 'the draft page way out');
   t.end();
 });
 
@@ -657,16 +691,28 @@ test('fa3 lib: later-dated depreciation is part of the identity and picks the wa
   t.end();
 });
 
-test('fa3 note: the way out with later drafts, later posted, and both, in each language', async (t) => {
+/** Texts of the elements carrying a data-test, in order (server HTML). */
+const textsByTest = (html: string, test: string) =>
+  [
+    ...html.matchAll(
+      new RegExp(`<(\\w+)[^>]*data-test="${test}"[^>]*>([\\s\\S]*?)</\\1>`, 'g')
+    ),
+  ].map((m) => textOfHtml(m[2]));
+const laterOfHtml = (html: string) =>
+  /data-test="fa-way-out"[^>]*data-later="(\w+)"/.exec(html)?.[1];
+
+test('fa3 note: the way out is a label and one step per line, in each case, context and language (Product/UX fa3 answer 2)', async (t) => {
   for (const lang of LANGS) {
     const w = words(lang);
-    const pieces = (key: string) =>
-      w[key]
-        .split('{entries}')
-        .map((x) => plain(x.replace(/[.:,;()]/g, ' ')).trim())
-        .filter((x) => x.length > 8);
     for (const context of ['approval', 'batch', 'draft']) {
-      const cases: [string, FixedAssetWarning[], string, string[]][] = [
+      const cases: [
+        'none' | 'drafts' | 'posted',
+        FixedAssetWarning[],
+        string[],
+        string[],
+        boolean
+      ][] = [
+        ['none', ONE, [], [], false],
         [
           'drafts',
           [
@@ -674,60 +720,144 @@ test('fa3 note: the way out with later drafts, later posted, and both, in each l
               laterDrafts: [APRIL, MAY],
             }),
           ],
-          `fixedAssetWarning.wayOut.laterDrafts.${context}`,
+          ['factDrafts'],
           ['JV-1105', 'JV-1107'],
+          false,
         ],
         [
           'posted',
           [basis({ laterPosted: [APRIL] })],
-          `fixedAssetWarning.wayOut.laterPosted.${context}`,
+          ['factPosted'],
           ['JV-1105'],
+          false,
         ],
         [
           'posted',
           [basis({ laterPosted: [APRIL], laterDrafts: [MAY] })],
-          `fixedAssetWarning.wayOut.laterPosted.${context}`,
+          ['factPosted', 'factAlsoDrafts'],
           ['JV-1105', 'JV-1107'],
+          true,
         ],
       ];
-      for (const [c, ws, key, names] of cases) {
+      for (const [c, ws, facts, names, also] of cases) {
+        const what = `${lang} ${context} ${c}${also ? ' and drafts' : ''}`;
         const html = await renderNote(
-          { warnings: ws, currency: 'VND', context },
+          { warnings: ws, currency: 'VND', context, idBase: 'fa-9' },
           lang
         );
-        t.ok(
-          html.includes(`data-later="${c}"`),
-          `${lang} ${context} ${c}: the case`
-        );
-        const text = textOfHtml(html).replace(/[.:,;()]/g, ' ');
-        const flatText = plain(text);
-        t.ok(
-          pieces(key).every((x) => flatText.includes(x)),
-          `${lang} ${context} ${c}: its words`
+        t.equal(laterOfHtml(html), c, `${what}: the case`);
+        t.equal(
+          textsByTest(html, 'fa-way-out-label')[0],
+          plain(w['fixedAssetWarning.wayOut.label']),
+          `${what}: the "What to do" label`
         );
         t.ok(
-          names.every((n) => flatText.includes(n)),
-          `${lang} ${context} ${c}: the entries named`
+          /<ol[^>]*aria-labelledby="fa-9-what"/.test(html) &&
+            /id="fa-9-what"/.test(html),
+          `${what}: the steps are a list named by the label`
         );
-        t.ok(!/\{\w+\}/.test(text), `${lang} ${context} ${c}: filled`);
-        t.notOk(
-          flatText.includes(
-            plain(
-              w[`fixedAssetWarning.wayOut.${context}`].replace(/[.:,;()]/g, ' ')
-            )
-          ),
-          `${lang} ${context} ${c}: not the plain way out`
+        t.deepEqual(
+          textsByTest(html, 'fa-way-out-step'),
+          stepWords(lang, c, context, also),
+          `${what}: each action on its own line, in order`
         );
-        if (names.length === 2 && c === 'posted')
+        const factText = textsByTest(html, 'fa-way-out-fact');
+        t.equal(factText.length, facts.length, `${what}: the facts`);
+        facts.forEach((k, i) =>
           t.ok(
-            pieces('fixedAssetWarning.wayOut.laterAlsoDrafts').every((x) =>
-              flatText.includes(x)
-            ),
-            `${lang} ${context}: the later drafts said too`
-          );
+            w[`fixedAssetWarning.wayOut.${k}`]
+              .split(/\{\w+\}/)
+              .map((x) => plain(x.replace(/[()]/g, '')))
+              .filter((x) => x.length > 3)
+              .every((x) => plain(factText[i]).includes(x)),
+            `${what}: ${k} said`
+          )
+        );
+        t.ok(
+          names.every((n) => factText.join(' ').includes(n)) &&
+            (names.length === 0 || factText.join(' ').includes('TS-W')),
+          `${what}: the entries and the asset named`
+        );
+        t.ok(!/\{\w+\}/.test(textOfHtml(html)), `${what}: filled`);
       }
     }
   }
+  t.end();
+});
+
+test('fa3 note: one later draft naming two warned assets: both named, its amount summed exactly (verifier fa3 interim 2, A)', async (t) => {
+  const two = (
+    kind: 'laterDrafts' | 'laterPosted',
+    a: string,
+    b: string
+  ): FixedAssetWarning[] => [
+    unlinked([entry('JV-1001', '2000000.00')], {
+      asset: 'TS-A',
+      [kind]: [later('JV-1107', '2026-05-31', a)],
+    }),
+    basis({ asset: 'TS-A', [kind]: [later('JV-1107', '2026-05-31', a)] }),
+    unlinked([entry('JV-1001', '2000000.00')], {
+      asset: 'TS-B',
+      [kind]: [later('JV-1107', '2026-05-31', b)],
+    }),
+  ];
+  t.deepEqual(
+    laterEntries(
+      two('laterDrafts', '2000000.00', '1000000.05'),
+      'laterDrafts'
+    ).map((e) => [e.name, e.amount]),
+    [['JV-1107', '3000000.05']],
+    "once, summed over the assets (an asset's two warnings count once)"
+  );
+  t.deepEqual(
+    [
+      addAmounts(['0.1', '0.2']),
+      addAmounts(['-500000.00', '200000']),
+      addAmounts(['1.005', '2.5', '-0.505']),
+    ],
+    ['0.3', '-300000.00', '3.000'],
+    'exact decimal sums'
+  );
+  for (const lang of LANGS)
+    for (const [kind, c, key] of [
+      ['laterDrafts', 'drafts', 'factDrafts'],
+      ['laterPosted', 'posted', 'factPosted'],
+    ] as const) {
+      const fact = async (ws: FixedAssetWarning[]) =>
+        textsByTest(
+          await renderNote(
+            { warnings: ws, currency: 'VND', context: 'approval' },
+            lang
+          ),
+          'fa-way-out-fact'
+        )[0] ?? '';
+      const got = await fact(two(kind, '2000000.00', '1000000.00'));
+      const one = await fact([
+        basis({
+          asset: 'TS-A',
+          [kind]: [later('JV-1107', '2026-05-31', '3000000.00')],
+        }),
+      ]);
+      const entryOf = (x: string) => /JV-1107 \([^)]*\)/.exec(x)?.[0];
+      t.ok(entryOf(got), `${lang} ${c}: the entry listed`);
+      t.equal(
+        entryOf(got),
+        entryOf(one),
+        `${lang} ${c}: JV-1107 with the 3,000,000 both assets book`
+      );
+      t.ok(
+        got.includes('TS-A, TS-B') &&
+          got.includes(
+            plain(
+              words(lang)[`fixedAssetWarning.wayOut.${key}`].split(
+                '{assets}'
+              )[0]
+            )
+          ) &&
+          !got.includes('the same asset'),
+        `${lang} ${c}: both assets named: ${got}`
+      );
+    }
   t.end();
 });
 
@@ -1400,6 +1530,40 @@ function batchRow(o: Record<string, unknown> = {}): Any {
   };
 }
 
+test('fa3 batch page: the summary title says "booked twice" only when an item can be (verifier fa3 interim 2, D)', async (t) => {
+  for (const lang of LANGS) {
+    const w = words(lang);
+    const first = batchRow();
+    const basisOnly = batchRow({
+      items: first.items.map((i: Any) =>
+        i.position === 2 ? { ...i, fixedAssetWarnings: [basis()] } : i
+      ),
+    });
+    for (const [what, row, key] of [
+      ['an unlinked warning', first, 'fixedAssetWarning.title'],
+      ['basis warnings only', basisOnly, 'fixedAssetWarning.titleBasis'],
+    ] as const) {
+      const api = {
+        ...baseApi(),
+        getBatch: async () => ({ batch: row }),
+        getBatchItems: async () => ({ batch: row }),
+      };
+      const m = await mountOn('BatchDetail.vue', 'APB-4601', api, lang);
+      try {
+        await waitFor(() => m.byTest('batch-fa-heading').length > 0);
+        t.equal(
+          flat(m.one('batch-fa-heading')),
+          plain(w[key]),
+          `${lang}, ${what}: ${key}`
+        );
+      } finally {
+        m.unmount();
+      }
+    }
+  }
+  t.end();
+});
+
 test('fa3 batch page: the summary apart, each item’s note, and Approve’s re-read', async (t) => {
   for (const lang of LANGS) {
     const w = words(lang);
@@ -1467,8 +1631,11 @@ test('fa3 batch page: the summary apart, each item’s note, and Approve’s re-
         `${lang}: the same-batch entry marked`
       );
       t.ok(
-        flat(m.where('data-state', 'warned')[0]).includes(
-          w['fixedAssetWarning.wayOut.batch']
+        hasSteps(
+          flat(m.where('data-state', 'warned')[0]),
+          lang,
+          'none',
+          'batch'
         ),
         `${lang}: the batch way out`
       );
@@ -1569,7 +1736,7 @@ test('fa3 draft page: the note under the draft notice; none once posted', async 
       );
       const text = flat(m.one('fa-warnings'));
       t.ok(
-        text.includes(w['fixedAssetWarning.wayOut.draft']),
+        hasSteps(text, lang, 'none', 'draft'),
         `${lang}: the draft's way out`
       );
       t.ok(

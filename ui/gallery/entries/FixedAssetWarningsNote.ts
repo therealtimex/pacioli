@@ -162,6 +162,24 @@ export default defineEntry({
         ]),
     },
     {
+      id: 'later-two-assets',
+      kind: 'other',
+      label: 'One later draft naming two warned assets: both named, one sum',
+      render: () =>
+        note([
+          unlinked([entry('JV-1001', '2000000.00')], {
+            asset: 'TS-A',
+            laterDrafts: [later('JV-1107', '2026-05-31')],
+          }),
+          unlinked([entry('JV-1001', '2000000.00')], {
+            asset: 'TS-B',
+            laterDrafts: [
+              { ...later('JV-1107', '2026-05-31'), amount: '1000000.00' },
+            ],
+          }),
+        ]),
+    },
+    {
       id: 'later-posted',
       kind: 'other',
       label: 'Later depreciation posted: an accountant decides first',
