@@ -1,246 +1,110 @@
 /**
  * Task fa3 (#246 round 3): the depreciation double-booking warning where a
  * person decides, read live and never signed. Synthetic Vietnamese company
- * (TT133, VND); every name and figure is made up (shared rule 9).
+ * (fa3Company.ts); every name and figure is made up (shared rule 9).
  *
- * - F (fail-before, the v0.4.37 bookkeeper check §6): a depreciation draft
- *   on an account holding a posted entry naming no asset warns in the
- *   agent's answer, and the approval (GET and the agent's get_approval),
- *   its batch item and its draft page carry the same warning.
+ * - F (fail-before, the v0.4.37 bookkeeper check §6): the warning in the
+ *   agent's answer is also on request_approval, get_approval, the approval
+ *   page (GET and the decide answer, read after the decision), the draft
+ *   page, the batch (item and summary) and both batch tools.
  * - L (fa2 verifier follow-up 4): a draft made while a match counted reads
  *   DEPRECIATION_BASIS_CHANGED once the match lapses, never the now false
- *   "books it a second time".
- * - N: an entry naming no asset posted after the request: the warning
- *   appears on the next read; the approval stays pending and current.
+ *   "books it a second time" (more in testFixedAssetBasis246c).
+ * - N: an entry naming no asset posted after the request: the next read
+ *   warns; the approval stays pending and current, its hash unchanged.
+ * - K: no key at all without something to say.
+ * - B: a batch's own unposted drafts naming no asset: the same net rule
+ *   (credit − debit, mixed signs), marked unposted; dates after the draft
+ *   left out; the summary counts unique documents.
+ * - U: unavailable is all or nothing per document, never "no warning";
+ *   batch: warned and unavailable documents counted apart.
+ * - A: no new access: a viewer can't decide, a cashier reads nothing.
  */
-import { Fyo } from 'fyo';
-import { createSubAccount } from 'models/baseModels/Account/accountCode';
-import { resolveSetupWizardOptions } from 'server/core';
-import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
-import { VN_CHART } from 'tests/vietnam';
-import { decideApproval } from '../approvals';
-import { handleApprovalsRequest } from '../approverHttp';
-import { decideFixedAssetMatch } from '../fixedAssetMatches';
-import { invokeAgentTool } from '../invoke';
+import { makeCredential } from 'server/credentials';
+import { makeCashier } from 'server/cashiers';
+import { runInCompany } from '../companyContext';
+import { setFixedAssetWarningsFaultForTests } from '../fixedAssetDraftWarnings';
+import { AgentToolError } from '../errors';
 import { approvalsPostingGate } from '../postingGate';
-import { handleViewRequest } from '../viewHttp';
+import { Any, byHand, codes, fa3Company } from './fa3Company';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Any = any;
-
-const APPROVER_TOKEN = 'test-approver-token-fa3-warn-246c-0123';
-const OWNER = {
-  approverId: 'Lan Chủ',
-  approverKind: 'human' as const,
-  credential: 'owner',
-};
 const tokenBefore = process.env.PACIOLI_APPROVER_TOKEN;
 const agentTokenBefore = process.env.PACIOLI_AGENT_TOOL_TOKEN;
-
-async function company(fyo: Fyo, prefix: string) {
-  let seq = 0;
-  const who = { agentId: 'fa3-agent', reason: 'depreciation warning test' };
-  const read = async (tool: string, input: Record<string, unknown>) =>
-    (await invokeAgentTool(fyo, tool, input)).result as Any;
-  const write = (tool: string, input: Record<string, unknown>) =>
-    read(tool, { idempotencyKey: `${prefix}-key-${++seq}`, ...who, ...input });
-  const request = async (name: string, action?: 'cancel') =>
-    (
-      await write('request_approval', {
-        schemaName: 'JournalEntry',
-        name,
-        ...(action ? { action } : {}),
-      })
-    ).approval.id as string;
-  const approve = async (name: string, action?: 'cancel') =>
-    decideApproval(
-      fyo,
-      await request(name, action),
-      {
-        decision: 'approve',
-        approverId: 'human-1',
-        approverKind: 'human',
-        reason: 'checked',
-      },
-      APPROVER_TOKEN
-    );
-  const post = async (name: string) => {
-    await approve(name);
-    return write('submit_document', { schemaName: 'JournalEntry', name });
-  };
-  const cancel = async (name: string) => {
-    await approve(name, 'cancel');
-    return write('cancel_document', { schemaName: 'JournalEntry', name });
-  };
-  const je = async (date: string, lines: Any[], extra: Any = {}) => {
-    const d = await write('create_draft_journal_entry', {
-      date,
-      lines,
-      ...extra,
-    });
-    await post(d.name);
-    return d.name as string;
-  };
-  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
-  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
-  await setupInstance(
-    ':memory:',
-    await resolveSetupWizardOptions(fyo, {
-      country: 'Vietnam',
-      companyName: `Công ty Thử ${prefix}`,
-      currency: 'VND',
-      chartOfAccounts: VN_CHART,
-      fiscalYearStart: '2026-01-01',
-    }),
-    fyo
-  );
-  const code = new Map<string, string>();
-  for (const r of (await fyo.db.getAllRaw('Account', {
-    fields: ['name', 'accountNumber'],
-  })) as Any[])
-    if (r.accountNumber) code.set(r.accountNumber, r.name);
-  const bank = await createSubAccount(fyo, {
-    parent: '1121',
-    code: '1121-07',
-    name: `NH thử ${prefix}`,
-  });
-  code.set('1121-07', bank.name);
-  const acc = (c: string) => code.get(c)!;
-  const auth = { authorization: `Bearer ${APPROVER_TOKEN}` };
-  /** The approval page's read (GET /api/approvals/:id). */
-  const approvalPage = async (id: string) =>
-    (
-      (await handleApprovalsRequest(
-        { method: 'GET', id, headers: auth } as Any,
-        { getFyo: () => fyo }
-      )) as Any
-    ).payload.approval;
-  /** The draft page's read (GET /api/view/document/JournalEntry/:name). */
-  const documentPage = async (name: string) =>
-    (
-      (await handleViewRequest(
-        {
-          method: 'GET',
-          route: 'document' as Any,
-          query: {},
-          params: { schemaName: 'JournalEntry', name },
-          headers: auth,
-        },
-        { getFyo: () => fyo }
-      )) as Any
-    ).payload;
-  /** The batch page's read (GET /api/approvals/:id?items=1). */
-  const batchPage = async (id: string, items = true) =>
-    (
-      (await handleApprovalsRequest(
-        {
-          method: 'GET',
-          id,
-          query: items ? { items: '1' } : {},
-          body: null,
-          headers: auth,
-        } as Any,
-        { getFyo: () => fyo }
-      )) as Any
-    ).payload.batch;
-  const entryOf = async (asOf: string, entry: string) =>
-    (await read('get_fixed_asset_match_candidates', { asOf })).accounts
-      .find((a: Any) => a.account === acc('2141'))
-      ?.entries.find((e: Any) => e.entry === entry);
-  const match = async (asOf: string, entry: string, asset: string) => {
-    const e = await entryOf(asOf, entry);
-    return decideFixedAssetMatch(fyo, {
-      ...OWNER,
-      answer: 'matched',
-      entry,
-      account: acc('2141'),
-      fingerprint: e.content.fingerprint,
-      entryAmount: e.remaining,
-      allocations: [{ asset, amount: e.remaining }],
-      note: 'bảng khấu hao mẫu, dòng 3',
-    });
-  };
-  // Capital in, then the machine bought on 1 March.
-  await je('2026-01-02', [
-    { account: '1121-07', debit: '500000000' },
-    { account: '4111', credit: '500000000' },
-  ]);
-  await je('2026-03-01', [
-    { account: '2111', debit: '120000000' },
-    { account: '1121-07', credit: '120000000' },
-  ]);
-  await write('create_fixed_asset', {
-    code: 'TS-W',
-    name: 'Máy Mẫu W',
-    inServiceDate: '2026-03-01',
-    cost: '120000000',
-    usefulLifeMonths: 60,
-    assetAccount: '2111',
-    accumulatedDepreciationAccount: '2141',
-    depreciationExpenseAccount: '6422',
-  });
-  return {
-    read,
-    write,
-    request,
-    post,
-    cancel,
-    je,
-    acc,
-    approvalPage,
-    documentPage,
-    batchPage,
-    match,
-  };
-}
-
-/** March's depreciation booked by hand, naming no asset. */
-const byHand = (amount: string) => [
-  { account: '6422', debit: amount },
-  { account: '2141', credit: amount },
-];
-
-const codes = (ws: Any[] | undefined) =>
-  (ws ?? []).map((w: Any) => [
-    w.code,
-    w.asset,
-    (w.entries ?? []).map((e: Any) => e.name),
-  ]);
+const assetKeys = (o: Any) =>
+  Object.keys(o ?? {}).filter((k) => k.startsWith('fixedAssetWarning'));
 
 /* ================================================================== */
-/* F: the v0.4.37 §6 reproduction                                      */
+/* F: the v0.4.37 §6 reproduction, every surface                       */
 /* ================================================================== */
 {
   const fyo = getTestFyo({ postingGate: approvalsPostingGate });
-  let c: Awaited<ReturnType<typeof company>>;
+  let c: Awaited<ReturnType<typeof fa3Company>>;
   let march = '';
   let draft = '';
   let approval = '';
+  const expected = () => [['UNLINKED_DEPRECIATION', 'TS-W', [march]]];
 
   test('F: setup; March by hand naming no asset; March drafted again', async (t) => {
-    c = await company(fyo, 'fa3f');
+    c = await fa3Company(fyo, 'fa3f');
     march = await c.je('2026-03-31', byHand('2000000'), {
       userRemark: 'Khấu hao tháng 3 (ghi tay)',
     });
-    const d = await c.write('create_draft_depreciation', { month: '2026-03' });
+    const d = await c.depreciation('2026-03');
     draft = d.journalEntry.name;
     t.deepEqual(
       codes(d.fixedAssetWarnings),
-      [['UNLINKED_DEPRECIATION', 'TS-W', [march]]],
+      expected(),
       "the agent's answer warns (round 1)"
     );
-    approval = await c.request(draft);
+    const req = await c.requestFull(draft);
+    approval = req.approval.id;
+    t.deepEqual(
+      codes(req.approval.fixedAssetWarnings),
+      expected(),
+      'request_approval: the same warning'
+    );
   });
 
   test('F: the approval page carries the warning, live and not signed', async (t) => {
     const a = await c.approvalPage(approval);
     t.deepEqual(
       codes(a.fixedAssetWarnings),
-      [['UNLINKED_DEPRECIATION', 'TS-W', [march]]],
+      expected(),
       'GET /api/approvals/:id: the same warning'
     );
+    const w = a.fixedAssetWarnings?.[0] ?? {};
+    t.deepEqual(
+      [w.account, w.amount, w.postedAmount, w.inBatchAmount, w.secondTime],
+      [c.acc('2141'), '2000000.00', '2000000.00', '0.00', true],
+      'the account, the amounts, the claim'
+    );
+    t.deepEqual(
+      w.entries,
+      [
+        {
+          schemaName: 'JournalEntry',
+          name: march,
+          date: '2026-03-31',
+          amount: '2000000.00',
+          posted: true,
+          inBatch: false,
+        },
+      ],
+      'the entry, posted, exact; no partial without a match'
+    );
+    t.ok(
+      /books it a second time/.test(w.words?.en) &&
+        /reject the request; have this draft discarded/.test(w.words?.en) &&
+        /lần thứ hai/.test(w.words?.vi),
+      "the agent's words: the claim and the way out, reject then discard"
+    );
+    t.ok(
+      !Number.isNaN(Date.parse(a.fixedAssetWarningsCheckedAt)),
+      'when it was read'
+    );
+    t.notOk('fixedAssetWarningsUnavailable' in a, 'read, not unavailable');
     t.deepEqual(
       [a.status, a.current, a.effectiveStatus],
       ['pending', true, 'pending'],
@@ -249,7 +113,7 @@ const codes = (ws: Any[] | undefined) =>
     const agent = await c.read('get_approval', { id: approval });
     t.deepEqual(
       codes(agent.fixedAssetWarnings),
-      [['UNLINKED_DEPRECIATION', 'TS-W', [march]]],
+      expected(),
       "the agent's get_approval: the same warning"
     );
   });
@@ -258,7 +122,7 @@ const codes = (ws: Any[] | undefined) =>
     const p = await c.documentPage(draft);
     t.deepEqual(
       codes(p.document.fixedAssetWarnings),
-      [['UNLINKED_DEPRECIATION', 'TS-W', [march]]],
+      expected(),
       'GET /api/view/document/JournalEntry/:name: the same warning'
     );
   });
@@ -267,17 +131,64 @@ const codes = (ws: Any[] | undefined) =>
     const req = await c.write('request_batch_approval', {
       documents: [{ schemaName: 'JournalEntry', name: draft }],
     });
+    t.deepEqual(
+      req.batch.fixedAssetWarningsIn,
+      { documents: 1, names: [draft] },
+      'request_batch_approval: the summary'
+    );
     const b = await c.batchPage(req.batch.id);
     t.deepEqual(
       codes(b.items[0].fixedAssetWarnings),
-      [['UNLINKED_DEPRECIATION', 'TS-W', [march]]],
-      "the batch item: the draft's warning"
+      expected(),
+      "the batch page's item: the draft's warning"
     );
     t.deepEqual(
       b.fixedAssetWarningsIn,
       { documents: 1, names: [draft] },
       'the batch: one document warned, named'
     );
+    const bare = await c.batchPage(req.batch.id, false);
+    t.deepEqual(
+      [bare.fixedAssetWarningsIn, 'items' in bare],
+      [{ documents: 1, names: [draft] }, false],
+      'without items: the summary still'
+    );
+    const tool = await c.read('get_batch_approval', { id: req.batch.id });
+    t.deepEqual(
+      [tool.fixedAssetWarningsIn?.documents, 'items' in tool],
+      [1, false],
+      'get_batch_approval without items: the summary'
+    );
+    const withItems = await c.read('get_batch_approval', {
+      id: req.batch.id,
+      includeItems: true,
+    });
+    t.deepEqual(
+      codes(withItems.items[0].fixedAssetWarnings),
+      expected(),
+      'get_batch_approval with items: the item too'
+    );
+  });
+
+  test('F: the decide answer reads after the decision: still warned', async (t) => {
+    const out = await c.decidePage(approval);
+    t.deepEqual(
+      [out.approval.status, codes(out.approval.fixedAssetWarnings)],
+      ['approved', expected()],
+      'approved, the draft still open: the warning is in the answer'
+    );
+    await c.write('submit_document', {
+      schemaName: 'JournalEntry',
+      name: draft,
+    });
+    const a = await c.approvalPage(approval);
+    t.deepEqual(
+      [a.posted ? 'posted' : 'not', assetKeys(a)],
+      ['posted', []],
+      'posted: nothing to warn about any more (the register says the rest)'
+    );
+    const p = await c.documentPage(draft);
+    t.deepEqual(assetKeys(p.document), [], 'nor on the posted entry’s page');
   });
 
   test('F: close', async () => {
@@ -290,25 +201,23 @@ const codes = (ws: Any[] | undefined) =>
 /* ================================================================== */
 {
   const fyo = getTestFyo({ postingGate: approvalsPostingGate });
-  let c: Awaited<ReturnType<typeof company>>;
+  let c: Awaited<ReturnType<typeof fa3Company>>;
   let march = '';
-  let april = '';
   let approval = '';
 
   test('L: setup; March matched by the owner; April drafted', async (t) => {
-    c = await company(fyo, 'fa3l');
+    c = await fa3Company(fyo, 'fa3l');
     march = await c.je('2026-03-31', byHand('2000000'));
     await c.match('2026-03-31', march, 'TS-W');
-    const d = await c.write('create_draft_depreciation', { month: '2026-04' });
-    april = d.journalEntry.name;
+    const d = await c.depreciation('2026-04');
     t.deepEqual(
       [d.lines.map((l: Any) => [l.asset, l.amount]), d.fixedAssetWarnings],
       [[['TS-W', '2000000.00']], undefined],
       'April books only April, no warning: March counts through the match'
     );
-    approval = await c.request(april);
+    approval = await c.request(d.journalEntry.name);
     const a = await c.approvalPage(approval);
-    t.notOk('fixedAssetWarnings' in a, 'no warning before the lapse');
+    t.deepEqual(assetKeys(a), [], 'no warning before the lapse');
   });
 
   test('L: March cancelled, the match lapses; April reads its basis changed', async (t) => {
@@ -330,7 +239,7 @@ const codes = (ws: Any[] | undefined) =>
     );
     t.notOk(
       ws.some((w: Any) => w.code === 'UNLINKED_DEPRECIATION'),
-      'never the false "books it a second time" for TS-W'
+      'never the false "books it a second time" for TS-W (cancelled: none)'
     );
     t.deepEqual(
       [a.status, a.current],
@@ -345,23 +254,55 @@ const codes = (ws: Any[] | undefined) =>
 }
 
 /* ================================================================== */
-/* N: an entry naming no asset posted after the request                */
+/* N and K: posted after the request; nothing to say, no key           */
 /* ================================================================== */
 {
   const fyo = getTestFyo({ postingGate: approvalsPostingGate });
-  let c: Awaited<ReturnType<typeof company>>;
+  let c: Awaited<ReturnType<typeof fa3Company>>;
   let approval = '';
+  let batch = '';
+  let hash = '';
+  let batchHash = '';
 
   test('N: setup; March drafted with nothing naming no asset', async (t) => {
-    c = await company(fyo, 'fa3n');
-    const d = await c.write('create_draft_depreciation', { month: '2026-03' });
+    c = await fa3Company(fyo, 'fa3n');
+    const d = await c.depreciation('2026-03');
     t.equal(d.fixedAssetWarnings, undefined, 'no warning at drafting');
-    approval = await c.request(d.journalEntry.name);
+    const req = await c.requestFull(d.journalEntry.name);
+    approval = req.approval.id;
+    t.deepEqual(assetKeys(req.approval), [], 'none on request_approval');
     const a = await c.approvalPage(approval);
-    t.notOk('fixedAssetWarnings' in a, 'none on the approval');
-    t.notOk(
-      'fixedAssetWarningsUnavailable' in a,
-      'and nothing unavailable either'
+    hash = a.contentHash;
+    t.deepEqual(assetKeys(a), [], 'none on the approval: no key at all');
+    const b = await c.write('request_batch_approval', {
+      documents: [{ schemaName: 'JournalEntry', name: d.journalEntry.name }],
+    });
+    batch = b.batch.id;
+    batchHash = b.batch.batchHash;
+    const bp = await c.batchPage(batch);
+    t.deepEqual(
+      [assetKeys(bp), assetKeys(bp.items[0])],
+      [[], []],
+      'none on the batch or its item'
+    );
+    t.deepEqual(
+      assetKeys((await c.documentPage(d.journalEntry.name)).document),
+      [],
+      'none on the draft page'
+    );
+  });
+
+  test('K: a journal entry naming no asset: not read, no key', async (t) => {
+    const transfer = await c.draft('2026-03-15', [
+      { account: '1111', debit: '1000000' },
+      { account: '1121-07', credit: '1000000' },
+    ]);
+    const id = await c.request(transfer);
+    t.deepEqual(assetKeys(await c.approvalPage(id)), [], 'a transfer: no key');
+    t.deepEqual(
+      assetKeys((await c.documentPage(transfer)).document),
+      [],
+      'nor on its page'
     );
   });
 
@@ -374,13 +315,318 @@ const codes = (ws: Any[] | undefined) =>
       'the entry posted after the request is listed'
     );
     t.deepEqual(
-      [a.status, a.current, a.effectiveStatus],
-      ['pending', true, 'pending'],
-      'still pending and current'
+      [a.status, a.current, a.effectiveStatus, a.contentHash],
+      ['pending', true, 'pending', hash],
+      'still pending and current, the same hash'
+    );
+    const bp = await c.batchPage(batch);
+    t.deepEqual(
+      [bp.status, bp.effectiveStatus, bp.batchHash, bp.fixedAssetWarningsIn],
+      ['pending', 'pending', batchHash, { documents: 1, names: [a.name] }],
+      'the batch: pending, the same batchHash, now warned'
+    );
+    // Cancelled again: the warning goes.
+    await c.cancel(late);
+    t.deepEqual(
+      assetKeys(await c.approvalPage(approval)),
+      [],
+      'the entry cancelled: no warning, no key'
     );
   });
 
   test('N: close', async () => {
+    await fyo.close();
+  });
+}
+
+/* ================================================================== */
+/* B: a batch's own drafts naming no asset                             */
+/* ================================================================== */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof fa3Company>>;
+  let march = '';
+  let dep = '';
+  let manual = '';
+  const x: Record<string, string> = {};
+  let batch: Any;
+
+  test('B: setup; a posted March naming no asset; April drafted; four drafts naming no asset', async () => {
+    c = await fa3Company(fyo, 'fa3b');
+    march = await c.je('2026-03-31', byHand('2000000'));
+    dep = (await c.depreciation('2026-04')).journalEntry.name;
+    // X1: a plain one. X2: mixed lines on 2141, net 500,000. X3: a debit
+    // on 2141 (a reversal, net −300,000). X5: after April's date.
+    x.one = await c.draft('2026-04-10', byHand('1000000'));
+    x.two = await c.draft('2026-04-12', [
+      { account: '2141', credit: '700000' },
+      { account: '2141', debit: '200000' },
+      { account: '6422', debit: '500000' },
+    ]);
+    x.three = await c.draft('2026-04-14', [
+      { account: '2141', debit: '300000' },
+      { account: '6422', credit: '300000' },
+    ]);
+    x.five = await c.draft('2026-05-05', byHand('900000'));
+    // A manual depreciation naming TS-W, in the same batch.
+    manual = await c.draft('2026-04-20', byHand('300000', 'TS-W'));
+    batch = await c.write('request_batch_approval', {
+      documents: [dep, x.one, x.two, x.three, x.five, manual].map((name) => ({
+        schemaName: 'JournalEntry',
+        name,
+      })),
+    });
+  });
+
+  test('B: the depreciation item lists the batch’s own drafts, net and unposted', async (t) => {
+    const b = await c.batchPage(batch.batch.id);
+    const item = b.items.find((i: Any) => i.name === dep);
+    const un = item.fixedAssetWarnings.find(
+      (w: Any) => w.code === 'UNLINKED_DEPRECIATION'
+    );
+    t.deepEqual(
+      un.entries.map((e: Any) => [e.name, e.amount, e.posted, e.inBatch]),
+      [
+        [march, '2000000.00', true, false],
+        [x.one, '1000000.00', false, true],
+        [x.two, '500000.00', false, true],
+        [x.three, '-300000.00', false, true],
+      ],
+      'posted March, then X1, X2 net, X3 negative; not X5 (after 30 April)'
+    );
+    t.deepEqual(
+      [un.amount, un.postedAmount, un.inBatchAmount],
+      ['3200000.00', '2000000.00', '1200000.00'],
+      'posted and in-batch amounts apart, exact'
+    );
+    t.ok(
+      /Drafts in this batch, not posted yet/.test(un.words.en) &&
+        /chưa ghi sổ/.test(un.words.vi),
+      'the words never call the batch’s drafts posted'
+    );
+    const basis = item.fixedAssetWarnings.find(
+      (w: Any) => w.code === 'DEPRECIATION_BASIS_CHANGED'
+    );
+    t.deepEqual(
+      [basis?.drafted, basis?.bookedOrDrafted, basis?.due, un.secondTime],
+      ['4000000.00', '300000.00', '3700000.00', false],
+      'the manual draft naming TS-W counts as drafted: April’s basis changed'
+    );
+  });
+
+  test('B: the manual draft is warned too; the summary counts documents', async (t) => {
+    const b = await c.batchPage(batch.batch.id);
+    const item = b.items.find((i: Any) => i.name === manual);
+    t.deepEqual(
+      codes(item.fixedAssetWarnings),
+      [['UNLINKED_DEPRECIATION', 'TS-W', [march, x.one, x.two, x.three]]],
+      'the manual depreciation (expense debited): its own warning'
+    );
+    t.deepEqual(
+      b.fixedAssetWarningsIn,
+      { documents: 2, names: [dep, manual] },
+      'two documents, each once, in batch order'
+    );
+    t.notOk('fixedAssetWarningsUnavailableIn' in b, 'nothing unavailable');
+    for (const n of [x.one, x.two, x.three, x.five])
+      t.deepEqual(
+        assetKeys(b.items.find((i: Any) => i.name === n)),
+        [],
+        `${n}: names no asset, so it books nothing for one: no key`
+      );
+  });
+
+  test('B: close', async () => {
+    await fyo.close();
+  });
+}
+
+/* ================================================================== */
+/* U: unavailable; A: no new access                                    */
+/* ================================================================== */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof fa3Company>>;
+  let dep = '';
+  let manual = '';
+  let approval = '';
+  let batch = '';
+
+  test('U: setup; two assets; March by hand; March drafted; a manual entry', async () => {
+    c = await fa3Company(fyo, 'fa3u');
+    await c.write('create_fixed_asset', {
+      code: 'TS-V',
+      name: 'Máy Mẫu V',
+      inServiceDate: '2026-03-01',
+      cost: '60000000',
+      usefulLifeMonths: 60,
+      assetAccount: '2111',
+      accumulatedDepreciationAccount: '2141',
+      depreciationExpenseAccount: '6422',
+    });
+    await c.je('2026-03-31', byHand('2000000'));
+    dep = (await c.depreciation('2026-03')).journalEntry.name;
+    manual = await c.draft('2026-03-20', byHand('100000', 'TS-V'));
+    approval = await c.request(dep);
+    batch = (
+      await c.write('request_batch_approval', {
+        documents: [dep, manual].map((name) => ({
+          schemaName: 'JournalEntry',
+          name,
+        })),
+      })
+    ).batch.id;
+  });
+
+  test('U: one asset failing makes the whole document unavailable', async (t) => {
+    setFixedAssetWarningsFaultForTests((where, key) => {
+      if (where === 'asset' && key === 'TS-V') throw new Error('disk gone');
+    });
+    try {
+      const a = await c.approvalPage(approval);
+      t.deepEqual(
+        [a.fixedAssetWarningsUnavailable, 'fixedAssetWarnings' in a],
+        [{ code: 'READ_FAILED' }, false],
+        "unavailable, a safe code; TS-W's warning isn't shown alone"
+      );
+      t.equal(a.status, 'pending', 'the approval still reads');
+    } finally {
+      setFixedAssetWarningsFaultForTests(null);
+    }
+    t.deepEqual(
+      (await c.approvalPage(approval)).fixedAssetWarnings?.map((w: Any) => [
+        w.asset,
+        w.code,
+      ]),
+      [
+        ['TS-V', 'DEPRECIATION_BASIS_CHANGED'],
+        ['TS-V', 'UNLINKED_DEPRECIATION'],
+        ['TS-W', 'UNLINKED_DEPRECIATION'],
+      ],
+      "read again: both assets, in order; TS-V's manual draft changed its basis"
+    );
+  });
+
+  test('U: a tool error keeps its code', async (t) => {
+    setFixedAssetWarningsFaultForTests((where) => {
+      if (where === 'document') throw new AgentToolError('NOT_FOUND', 'gone');
+    });
+    try {
+      const a = await c.read('get_approval', { id: approval });
+      t.deepEqual(
+        a.fixedAssetWarningsUnavailable,
+        { code: 'NOT_FOUND' },
+        'the code, no message'
+      );
+    } finally {
+      setFixedAssetWarningsFaultForTests(null);
+    }
+  });
+
+  test('U: a batch counts warned and unavailable documents apart', async (t) => {
+    setFixedAssetWarningsFaultForTests((where, key) => {
+      if (where === 'document' && key === manual) throw new Error('x');
+    });
+    try {
+      const b = await c.batchPage(batch);
+      t.deepEqual(
+        [b.fixedAssetWarningsIn, b.fixedAssetWarningsUnavailableIn],
+        [
+          { documents: 1, names: [dep] },
+          { documents: 1, names: [manual] },
+        ],
+        'one warned, one not checked'
+      );
+      t.deepEqual(
+        assetKeys(b.items.find((i: Any) => i.name === manual)).sort(),
+        ['fixedAssetWarningsCheckedAt', 'fixedAssetWarningsUnavailable'],
+        'the item: unavailable only'
+      );
+    } finally {
+      setFixedAssetWarningsFaultForTests(null);
+    }
+    setFixedAssetWarningsFaultForTests((where) => {
+      if (where === 'document') throw new Error('x');
+    });
+    try {
+      const b = await c.batchPage(batch);
+      t.deepEqual(
+        [b.fixedAssetWarningsIn, b.fixedAssetWarningsUnavailableIn],
+        [undefined, { documents: 2, names: [dep, manual] }],
+        'all unavailable: none counted as warned or as free'
+      );
+    } finally {
+      setFixedAssetWarningsFaultForTests(null);
+    }
+  });
+
+  test('A: a viewer can’t decide; a cashier reads nothing', async (t) => {
+    const act = {
+      approverId: 'Lan Chủ',
+      approverKind: 'human',
+      reason: 'sign-ins for the test',
+    } as Any;
+    const { viewer, cashier } = await runInCompany(c.company, async () => ({
+      viewer: (
+        await makeCredential(
+          fyo,
+          { kind: 'viewer', fullName: 'Người Xem Mẫu' },
+          act
+        )
+      ).token,
+      cashier: (await makeCashier(fyo, 'Thu Ngân Mẫu', act)).token,
+    }));
+    const answer = async (token: string, req: Any, h: 'approvals' | 'view') => {
+      try {
+        const r = await c.http(h, req, token);
+        return `answered ${r.status}`;
+      } catch (err) {
+        return String((err as Any).code ?? err);
+      }
+    };
+    const decide = {
+      method: 'POST',
+      id: approval,
+      action: 'decide',
+      body: {
+        decision: 'approve',
+        approverId: 'Người Xem Mẫu',
+        approverKind: 'human',
+        reason: 'thử duyệt',
+      },
+    };
+    t.notEqual(
+      await answer(viewer, decide, 'approvals'),
+      'answered 200',
+      'a viewer is refused Approve'
+    );
+    t.notEqual(
+      await answer(cashier, { method: 'GET', id: approval }, 'approvals'),
+      'answered 200',
+      'a cashier is refused the approval'
+    );
+    t.notEqual(
+      await answer(
+        cashier,
+        {
+          method: 'GET',
+          route: 'document',
+          query: {},
+          params: { schemaName: 'JournalEntry', name: dep },
+        },
+        'view'
+      ),
+      'answered 200',
+      'a cashier is refused the draft page'
+    );
+    t.equal(
+      (await c.approvalPage(approval)).status,
+      'pending',
+      'nothing decided'
+    );
+  });
+
+  test('U: close', async () => {
     await fyo.close();
   });
 }

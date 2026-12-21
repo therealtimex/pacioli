@@ -171,7 +171,10 @@ interface DraftRows {
 }
 
 let fault: ((where: string, key: string) => void) | null = null;
-/** Tests only: throw at a named step (`asset`, `account`, `draft`). */
+/**
+ * Tests only: throw at a named step (`document`, `draft`, `account`,
+ * `asset`) for a key (its name).
+ */
 export function setFixedAssetWarningsFaultForTests(
   f: ((where: string, key: string) => void) | null
 ) {
@@ -332,6 +335,7 @@ export async function fixedAssetWarningsOf(
   scope: WarningScope
 ): Promise<FixedAssetWarning[]> {
   if (doc.schemaName !== ModelNameEnum.JournalEntry) return [];
+  fault?.('document', doc.name);
   const d = await draftRows(fyo, doc.name);
   if (!d || d.submitted || d.cancelled || !d.date) return [];
   const lines = assetLines(fyo, d, scope.assets);
@@ -356,7 +360,15 @@ export async function fixedAssetWarningsOf(
       });
     if (unlinked) out.push(unlinked);
   }
-  return out;
+  // A stable order (amendment A's canonical identity): account, asset,
+  // the basis before the entries.
+  return out.sort(
+    (x, y) =>
+      x.account.localeCompare(y.account) ||
+      x.asset.localeCompare(y.asset) ||
+      Number(x.code === UNLINKED_DEPRECIATION) -
+        Number(y.code === UNLINKED_DEPRECIATION)
+  );
 }
 
 type BasisFacts = Omit<BasisWarning, 'unnamedAlso' | 'words'>;
