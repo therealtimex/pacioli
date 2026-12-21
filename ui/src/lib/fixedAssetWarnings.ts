@@ -1,0 +1,237 @@
+/**
+ * Task fa3 (issue 246 round 3): the depreciation double-booking warning as the
+ * pages show it, pure (no Vue, no DOM).
+ *
+ * - `warningIdentity`: the canonical identity the approval and batch pages
+ *   compare on every Approve press (lead's amendment A): every deciding
+ *   fact (code, asset, account, each entry's identity, date, amount,
+ *   remainder, posted or same-batch marker; drafted, schedule, booked or
+ *   drafted, due, date, reason and its facts) and the unavailable state,
+ *   in a stable order; never `checkedAt` or the agent's words.
+ * - `accountGroups`: one group per account and set of entries (the same
+ *   entries listed once for the assets they concern), basis warnings per
+ *   asset beside them, in the server's order (account, asset).
+ * - `entrySplit`: Product/UX's three-entry disclosure (PRODUCTUX-1 S3) and
+ *   the ten-entry limit, past which the Fixed asset register page lists
+ *   the rest.
+ */
+import type {
+  FixedAssetUnnamedEntry,
+  FixedAssetWarning,
+  FixedAssetWarningsRead,
+} from './view';
+
+export type UnlinkedWarning = Extract<
+  FixedAssetWarning,
+  { code: 'UNLINKED_DEPRECIATION' }
+>;
+export type BasisWarning = Extract<
+  FixedAssetWarning,
+  { code: 'DEPRECIATION_BASIS_CHANGED' }
+>;
+
+/** Shown before "Show N more entries" (PRODUCTUX-1 S3). */
+export const FIRST_ENTRIES = 3;
+/** Listed at most; the rest on the Fixed asset register page. */
+export const LISTED_ENTRIES = 10;
+
+const entryKey = (e: FixedAssetUnnamedEntry) => [
+  e.schemaName,
+  e.name,
+  e.date,
+  e.amount,
+  e.posted,
+  e.inBatch,
+  e.partial ? [e.partial.unnamed, e.partial.matched] : null,
+];
+
+function warningKey(w: FixedAssetWarning): unknown[] {
+  if (w.code === 'UNLINKED_DEPRECIATION')
+    return [
+      w.code,
+      w.account,
+      w.asset,
+      w.amount,
+      w.postedAmount,
+      w.inBatchAmount,
+      w.secondTime,
+      [...w.entries]
+        .map(entryKey)
+        .sort((x, y) =>
+          JSON.stringify(x) < JSON.stringify(y)
+            ? -1
+            : JSON.stringify(x) > JSON.stringify(y)
+            ? 1
+            : 0
+        ),
+    ];
+  return [
+    w.code,
+    w.account,
+    w.asset,
+    w.date,
+    w.drafted,
+    w.schedule,
+    w.bookedOrDrafted,
+    w.due,
+    w.reason,
+    w.disposal ? [w.disposal.entry, w.disposal.date] : null,
+    w.inServiceDate ?? null,
+    w.openingDate ?? null,
+    w.unnamedAlso,
+  ];
+}
+
+/**
+ * What a person has been shown, as one string: equal when nothing that
+ * matters to the decision changed (order, words and the check time
+ * ignored); "none" with nothing to say, "unavailable" when unchecked.
+ */
+export function warningIdentity(
+  read: FixedAssetWarningsRead | null | undefined
+): string {
+  if (!read) return 'none';
+  if (read.fixedAssetWarningsUnavailable) return 'unavailable';
+  const ws = read.fixedAssetWarnings ?? [];
+  if (!ws.length) return 'none';
+  return JSON.stringify(
+    ws
+      .map(warningKey)
+      .map((k) => JSON.stringify(k))
+      .sort()
+  );
+}
+
+/** A batch's identity: each unposted item's, by item name, and the counts. */
+export function batchWarningIdentity(
+  items: ({ name: string } & FixedAssetWarningsRead)[] | undefined,
+  summary: {
+    fixedAssetWarningsIn?: { documents: number; names: string[] };
+    fixedAssetWarningsUnavailableIn?: { documents: number; names: string[] };
+  }
+): string {
+  return JSON.stringify({
+    warned: [...(summary.fixedAssetWarningsIn?.names ?? [])].sort(),
+    unavailable: [
+      ...(summary.fixedAssetWarningsUnavailableIn?.names ?? []),
+    ].sort(),
+    items: (items ?? [])
+      .map((i) => [i.name, warningIdentity(i)])
+      .filter(([, id]) => id !== 'none')
+      .sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)),
+  });
+}
+
+export interface AccountGroup {
+  account: string;
+  /** Unlinked warnings for the same entries, one group (in server order). */
+  unlinked: {
+    assets: string[];
+    entries: FixedAssetUnnamedEntry[];
+    amount: string;
+    postedAmount: string;
+    inBatchAmount: string;
+    secondTime: boolean;
+  }[];
+  basis: BasisWarning[];
+}
+
+/** The warnings by account, each account once, in the server's order. */
+export function accountGroups(warnings: FixedAssetWarning[]): AccountGroup[] {
+  const out: AccountGroup[] = [];
+  const byAccount = new Map<string, AccountGroup>();
+  for (const w of warnings) {
+    let g = byAccount.get(w.account);
+    if (!g) {
+      g = { account: w.account, unlinked: [], basis: [] };
+      byAccount.set(w.account, g);
+      out.push(g);
+    }
+    if (w.code === 'DEPRECIATION_BASIS_CHANGED') {
+      g.basis.push(w);
+      continue;
+    }
+    const same = g.unlinked.find(
+      (u) =>
+        u.secondTime === w.secondTime &&
+        JSON.stringify(u.entries.map(entryKey)) ===
+          JSON.stringify(w.entries.map(entryKey))
+    );
+    if (same) same.assets.push(w.asset);
+    else
+      g.unlinked.push({
+        assets: [w.asset],
+        entries: w.entries,
+        amount: w.amount,
+        postedAmount: w.postedAmount,
+        inBatchAmount: w.inBatchAmount,
+        secondTime: w.secondTime,
+      });
+  }
+  return out;
+}
+
+/**
+ * The entries shown at once, those behind "Show N more entries", and how
+ * many past the ten listed (named on the Fixed asset register page).
+ */
+export function entrySplit(entries: FixedAssetUnnamedEntry[]): {
+  first: FixedAssetUnnamedEntry[];
+  more: FixedAssetUnnamedEntry[];
+  beyond: number;
+} {
+  const listed = entries.slice(0, LISTED_ENTRIES);
+  return {
+    first: listed.slice(0, FIRST_ENTRIES),
+    more: listed.slice(FIRST_ENTRIES),
+    beyond: Math.max(0, entries.length - LISTED_ENTRIES),
+  };
+}
+
+/** The basis sentence's case: a reason, or the sign of what is due. */
+export function basisCase(
+  b: BasisWarning
+):
+  | 'notInService'
+  | 'openingCovers'
+  | 'disposed'
+  | 'needs'
+  | 'nothing'
+  | 'beyond' {
+  if (b.reason) return b.reason;
+  const due = b.due.trim();
+  if (due.startsWith('-')) return 'beyond';
+  return /[1-9]/.test(due) ? 'needs' : 'nothing';
+}
+
+/** −due as a positive decimal string (for "beyond"): exact, no float. */
+export function beyondAmount(b: BasisWarning): string {
+  return b.due.trim().replace(/^-/, '');
+}
+
+/**
+ * The three keys of a read, each set (undefined when absent), so spreading
+ * a fresh read over an old one clears what the fresh one doesn't carry.
+ */
+export function warningsOf(r: FixedAssetWarningsRead): FixedAssetWarningsRead {
+  return {
+    fixedAssetWarnings: r.fixedAssetWarnings,
+    fixedAssetWarningsCheckedAt: r.fixedAssetWarningsCheckedAt,
+    fixedAssetWarningsUnavailable: r.fixedAssetWarningsUnavailable,
+  };
+}
+
+/**
+ * How a re-read differs from what was shown (Product/UX fa3 S2's line):
+ * null when the same; else appeared, changed, gone or unavailable.
+ */
+export function changeKind(
+  shown: string,
+  fresh: string
+): 'appeared' | 'changed' | 'gone' | 'unavailable' | null {
+  if (shown === fresh) return null;
+  if (fresh === 'unavailable') return 'unavailable';
+  if (fresh === 'none') return 'gone';
+  if (shown === 'none' || shown === 'unavailable') return 'appeared';
+  return 'changed';
+}

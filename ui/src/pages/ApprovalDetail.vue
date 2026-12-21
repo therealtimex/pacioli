@@ -93,6 +93,12 @@ import FundTransferCard from '../components/FundTransferCard.vue';
 import CostsNothingNote from '../components/CostsNothingNote.vue';
 import ReceiptDiscountNote from '../components/ReceiptDiscountNote.vue';
 import ControlFindingsNote from '../components/ControlFindingsNote.vue';
+import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
+import {
+  changeKind,
+  warningIdentity,
+  warningsOf,
+} from '../lib/fixedAssetWarnings';
 import PointsBackCard from '../components/PointsBackCard.vue';
 import PointsSpentCard from '../components/PointsSpentCard.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
@@ -392,7 +398,50 @@ const vatSideWords = computed(() =>
     : ''
 );
 
+/**
+ * Task fa3 (issue 246; lead's amendment A, Product/UX fa3 S2): before
+ * every Approve press, read the depreciation warning again. Changed
+ * (appeared, changed, gone, or couldn't be checked): nothing is sent, the
+ * note shows the new read, one status line says so and focus moves to it;
+ * Approve stays, for a new press. The check time alone never stops it.
+ */
+const faStatus = ref('');
+const faQuiet = ref(false);
+/** Only where the server reads one: a submit of a journal entry draft. */
+const faCanReread = computed(
+  () =>
+    approval.value?.action === 'submit' &&
+    approval.value.schemaName === 'JournalEntry'
+);
+async function faReread(): Promise<boolean> {
+  const shown = approval.value;
+  if (!shown) return true;
+  const fresh = await api
+    .getApproval(token(), props.id)
+    .then((r) => warningsOf(r.approval))
+    .catch(() => warningsOf({ fixedAssetWarningsUnavailable: { code: '' } }));
+  const kind = changeKind(warningIdentity(shown), warningIdentity(fresh));
+  approval.value = { ...shown, ...fresh };
+  if (!kind) {
+    faStatus.value = '';
+    return true;
+  }
+  faQuiet.value = true;
+  faStatus.value = t(`fixedAssetWarning.changed.${kind}`);
+  return false;
+}
+/** S2: the note's heading; the status line when the note is gone. */
+async function faFocus() {
+  await nextTick();
+  (
+    document.querySelector<HTMLElement>(
+      '[data-test=fa-warnings-heading], [data-test=fa-warnings-unavailable-heading]'
+    ) ?? document.querySelector<HTMLElement>('[data-test=approve-status]')
+  )?.focus();
+}
+
 async function decided(wasReplayed: boolean) {
+  faStatus.value = '';
   await load();
   replayed.value = wasReplayed;
   await nextTick();
@@ -976,6 +1025,16 @@ usePageTitle(() =>
               :unavailable="unavailableHere"
               :statement="statementLink"
             />
+            <!-- Task fa3 (issue 246; Product/UX fa3): depreciation this
+               draft may book twice, read live; Approve reads it again. -->
+            <FixedAssetWarningsNote
+              :warnings="approval.fixedAssetWarnings"
+              :checked-at="approval.fixedAssetWarningsCheckedAt"
+              :unavailable="Boolean(approval.fixedAssetWarningsUnavailable)"
+              :currency="companyCurrency"
+              :quiet="faQuiet"
+              context="approval"
+            />
             <!-- Task vn12 (issue 116): another opening entry exists, or its
                stock was received by item too. Approve stays. -->
             <OpeningBesideNotice
@@ -1191,7 +1250,10 @@ usePageTitle(() =>
                 name: approval.name,
                 content: contentOf(approval.snapshot),
               }"
+              :before-approve="faCanReread ? faReread : null"
+              :approve-status="faStatus"
               @decided="decided"
+              @approve-stopped="faFocus"
             />
           </template>
         </ReviewLayout>

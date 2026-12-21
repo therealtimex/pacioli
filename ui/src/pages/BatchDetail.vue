@@ -103,6 +103,12 @@ import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
 import CostsNothingNote from '../components/CostsNothingNote.vue';
 import ReceiptDiscountNote from '../components/ReceiptDiscountNote.vue';
 import ControlFindingsNote from '../components/ControlFindingsNote.vue';
+import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
+import {
+  batchWarningIdentity,
+  changeKind,
+  warningsOf,
+} from '../lib/fixedAssetWarnings';
 import Notice from '../components/ui/Notice.vue';
 import PointsBackCard from '../components/PointsBackCard.vue';
 import PointsSpentCard from '../components/PointsSpentCard.vue';
@@ -308,6 +314,94 @@ function jumpToItem(name: string) {
   document
     .querySelector(`[data-test="review-doc"][data-name="${CSS.escape(name)}"]`)
     ?.scrollIntoView({ block: 'start' });
+}
+/**
+ * Task fa3 (Product/UX fa3): a jump to a draft's depreciation note, which
+ * takes focus (its item, when the note isn't there).
+ */
+function jumpToAssetNote(name: string) {
+  const item = document.querySelector<HTMLElement>(
+    `[data-test="review-doc"][data-name="${CSS.escape(name)}"]`
+  );
+  const heading = item?.querySelector<HTMLElement>(
+    '[data-test=fa-warnings-heading], [data-test=fa-warnings-unavailable-heading]'
+  );
+  item?.scrollIntoView({ block: 'start' });
+  (heading ?? item)?.focus();
+}
+/**
+ * Task fa3 (issue 246; lead's amendment A, Product/UX fa3 S2): before
+ * every Approve press, read the batch's depreciation warnings again (each
+ * unposted draft's, and the counts). Changed: nothing is sent, the notes
+ * show the new read, one status line says so, focus moves to the summary.
+ */
+const faStatus = ref('');
+const faQuiet = ref(false);
+const faCanReread = computed(
+  () => (batch.value?.summary.bySchema?.JournalEntry ?? 0) > 0
+);
+async function faReread(): Promise<boolean> {
+  const shown = batch.value;
+  if (!shown) return true;
+  type Fresh = Pick<
+    Batch,
+    'fixedAssetWarningsIn' | 'fixedAssetWarningsUnavailableIn' | 'items'
+  >;
+  const fresh: Fresh = await api
+    .getBatchItems(token(), props.id)
+    .then((r) => r.batch)
+    .catch(() => {
+      // Not read: every unposted journal entry couldn't be checked.
+      const names = (shown.items ?? [])
+        .filter((i) => i.schemaName === 'JournalEntry' && !i.posted)
+        .map((i) => i.name);
+      return {
+        fixedAssetWarningsIn: undefined,
+        fixedAssetWarningsUnavailableIn: names.length
+          ? { documents: names.length, names }
+          : undefined,
+        items: (shown.items ?? []).map((i) =>
+          names.includes(i.name)
+            ? {
+                ...i,
+                fixedAssetWarnings: undefined,
+                fixedAssetWarningsCheckedAt: undefined,
+                fixedAssetWarningsUnavailable: { code: '' },
+              }
+            : i
+        ),
+      };
+    });
+  const kind = changeKind(
+    batchWarningIdentity(shown.items, shown),
+    batchWarningIdentity(fresh.items, fresh)
+  );
+  const byName = new Map((fresh.items ?? []).map((i) => [i.name, i]));
+  batch.value = {
+    ...shown,
+    fixedAssetWarningsIn: fresh.fixedAssetWarningsIn,
+    fixedAssetWarningsUnavailableIn: fresh.fixedAssetWarningsUnavailableIn,
+    items: shown.items?.map((i) => ({
+      ...i,
+      ...warningsOf(byName.get(i.name) ?? {}),
+    })),
+  };
+  if (!kind) {
+    faStatus.value = '';
+    return true;
+  }
+  faQuiet.value = true;
+  faStatus.value = t(`fixedAssetWarning.changed.${kind}`);
+  return false;
+}
+/** S2: the summary's heading; the status line when the warnings are gone. */
+async function faFocus() {
+  await nextTick();
+  (
+    document.querySelector<HTMLElement>(
+      '[data-test=batch-fa-heading], [data-test=batch-fa-unavailable-heading]'
+    ) ?? document.querySelector<HTMLElement>('[data-test=approve-status]')
+  )?.focus();
 }
 const claimsWithout = computed(
   () =>
@@ -570,6 +664,7 @@ async function focusStatus() {
 }
 
 async function decided(wasReplayed: boolean) {
+  faStatus.value = '';
   await load();
   replayed.value = wasReplayed;
   void focusStatus();
@@ -1108,6 +1203,86 @@ const typeName = (
               ></template
             >
           </Notice>
+          <!-- Task fa3 (issue 246; Product/UX fa3): the drafts whose
+             depreciation may be booked twice, each a jump to its note;
+             those not checked apart, never counted as free. -->
+          <Notice
+            v-if="batch.fixedAssetWarningsIn?.documents"
+            level="attention"
+            v-bind="
+              faQuiet
+                ? { role: 'group', 'aria-labelledby': 'batch-fa-heading' }
+                : {}
+            "
+            data-test="batch-fa-warnings"
+          >
+            <template #title
+              ><span
+                id="batch-fa-heading"
+                tabindex="-1"
+                data-test="batch-fa-heading"
+                >{{ t('fixedAssetWarning.title') }}</span
+              ></template
+            >
+            {{
+              t('fixedAssetWarning.batchIn', {
+                count: batch.fixedAssetWarningsIn.documents,
+              })
+            }}
+            <template
+              v-for="(name, i) in batch.fixedAssetWarningsIn.names"
+              :key="name"
+              >{{ i ? ', ' : ' '
+              }}<button
+                type="button"
+                class="link id wrap-anywhere"
+                data-test="batch-fa-jump"
+                @click="jumpToAssetNote(name)"
+              >
+                {{ name }}
+              </button></template
+            >
+          </Notice>
+          <Notice
+            v-if="batch.fixedAssetWarningsUnavailableIn?.documents"
+            level="attention"
+            v-bind="
+              faQuiet
+                ? {
+                    role: 'group',
+                    'aria-labelledby': 'batch-fa-unavailable-heading',
+                  }
+                : {}
+            "
+            data-test="batch-fa-unavailable"
+          >
+            <template #title
+              ><span
+                id="batch-fa-unavailable-heading"
+                tabindex="-1"
+                data-test="batch-fa-unavailable-heading"
+                >{{ t('fixedAssetWarning.unavailableTitle') }}</span
+              ></template
+            >
+            {{
+              t('fixedAssetWarning.batchUnavailable', {
+                count: batch.fixedAssetWarningsUnavailableIn.documents,
+              })
+            }}
+            <template
+              v-for="(name, i) in batch.fixedAssetWarningsUnavailableIn.names"
+              :key="name"
+              >{{ i ? ', ' : ' '
+              }}<button
+                type="button"
+                class="link id wrap-anywhere"
+                data-test="batch-fa-unavailable-jump"
+                @click="jumpToAssetNote(name)"
+              >
+                {{ name }}
+              </button></template
+            >
+          </Notice>
 
           <!-- #21: a till session's batch: its till section, as stored. -->
           <TillSectionCard
@@ -1257,6 +1432,18 @@ const typeName = (
                         )
                   "
                   in-batch
+                  class="mt-2 ml-0 sm:ml-11"
+                />
+                <!-- Task fa3: depreciation this draft may book twice; its
+                     full note also while the lines are closed. -->
+                <FixedAssetWarningsNote
+                  :warnings="item.fixedAssetWarnings"
+                  :checked-at="item.fixedAssetWarningsCheckedAt"
+                  :unavailable="Boolean(item.fixedAssetWarningsUnavailable)"
+                  :currency="companyCurrency"
+                  :quiet="faQuiet"
+                  :id-base="`fa-${item.position}`"
+                  context="batch"
                   class="mt-2 ml-0 sm:ml-11"
                 />
                 <!-- Issue 231 (Product/UX S3-5): a journal entry's related
@@ -1481,7 +1668,10 @@ const typeName = (
                 debit: batch.summary.totals.debit,
                 credit: batch.summary.totals.credit,
               }"
+              :before-approve="faCanReread ? faReread : null"
+              :approve-status="faStatus"
               @decided="decided"
+              @approve-stopped="faFocus"
             />
           </template>
         </ReviewLayout>
