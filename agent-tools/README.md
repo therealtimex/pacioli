@@ -572,6 +572,33 @@ A person says which assets a posted entry naming no asset belongs to. The entry 
 - **Lapsed:** a match stops counting when the entry is cancelled, its content changes (`changed`), or an asset no longer fits: moved to another account (`notOnAccount`), removed, its opening now covers the date (`beforeOpening`), before its in-service date, or the entry is dated after the asset's posted disposal (`afterDisposal`). A lapsed match counts nothing and is listed (`lapsed`, with words in en and vi) until a person takes it back. A match made before a disposal stays valid, and the disposal nets it.
 - **Not done:** no match is ever made by amount, date or account alone, none is backfilled, and an asset disposed before the match is ineligible.
 
+### The warning where a person decides (#246 round 3)
+
+`agent-tools/fixedAssetDraftWarnings.ts`. A depreciation draft's double-booking warning is read again, live, wherever a person decides on it or looks at the draft. It is never stored, never part of what an approval signs (snapshot, content hash, `posting`, batch hash), never a reason for staleness and never a refusal.
+
+- **Where:**
+  - `request_approval`, `get_approval`, and `GET /api/approvals/:id`: on the approval, for a submit approval of an open journal entry draft;
+  - the decide answer (`POST /api/approvals/:id/decide`), read **after** the decision is recorded. An approved draft is still open, so its warning is still there;
+  - `get_batch_approval` and `request_batch_approval`, and the batch's `GET` and decide answers: `fixedAssetWarningsIn { documents, names }` always, and each item's own keys when items are listed;
+  - the draft's page, `GET /api/view/document/JournalEntry/:name`, on `document`.
+  - A posted or cancelled entry, a cancel approval, and any other document type get no key.
+- **Keys:**
+  - `fixedAssetWarnings` (a stable order: account, asset, the basis first) and `fixedAssetWarningsCheckedAt` (ISO instant);
+  - or, when the document couldn't be checked, `fixedAssetWarningsUnavailable { code }` with `fixedAssetWarningsCheckedAt`. This is all or nothing: never a partial list. In a batch these are counted apart in `fixedAssetWarningsUnavailableIn`, never as warned or as free.
+  - With nothing to say, none of the keys.
+- **`UNLINKED_DEPRECIATION`:**
+  - *When:* the drafting rule. An asset the draft books depreciation for (its expense lines net a debit), whose accumulated account holds entries naming no asset from the asset's start up to the draft's date.
+  - *Each entry:* credit − debit on the account, less its lines naming an asset, exact and signed (a debit nets negative). For a posted entry, less what a person's valid matches took (`partial { unnamed, matched }` when some was taken). `posted: true` marks a posted entry; `inBatch: true` marks an unposted draft of the same batch, which posts under the same decision.
+  - *Amounts:* `amount`, `postedAmount` and `inBatchAmount`.
+  - *`secondTime`:* whether "this draft books it a second time" holds. It is false when the asset's basis changed, as the draft may already count one of the entries.
+- **`DEPRECIATION_BASIS_CHANGED`:**
+  - *When:* a draft shaped as `create_draft_depreciation` makes it. That is type Depreciation Entry, dated a month's last day, with every line naming a registered asset as a debit on its expense account or a credit on its accumulated account, and the two sides equal. Any other shape gets no schedule conclusion.
+  - *The check:* per asset, `drafted` (what it books) ≠ `due` = `schedule` (`cumulativeDepreciation` to the date) − `bookedOrDrafted`. `bookedOrDrafted` is what `assetState` counts outside this draft: posted entries naming it, **open drafts** naming it, its opening and valid matches. A `reason` is given when drafting would skip the asset now (`notInService`, `openingCovers`, `disposed`), with `due` 0.
+  - *A negative `due`:* booked or drafted beyond the schedule. The words never call it a need.
+  - *`unnamedAlso`:* entries naming no asset are on the account too.
+  - *Causes:* a match that lapsed, an entry naming the asset posted, drafted or cancelled since, or the asset's schedule facts moving.
+- **What to do as an agent:** repeat the current `words` (en/vi) to the owner. Read `get_approval` / `get_batch_approval` again immediately before any decision is made: the warning can appear, change or go after the request. Unavailable means "couldn't be checked", never "no warning". The way out is: reject the request; have the draft discarded (an open draft blocks matching); settle the entries (a person's match on the Fixed asset register page, or an accountant's cancel and rebook while the period is open); then draft the month again.
+
 ## Prepaid expenses and deferred revenue (#38)
 
 A schedule (`models/allocations/allocations.ts`, schema `AllocationSchedule`) spreads an amount over the months it covers. It never posts: it drafts what is due, for approval.
