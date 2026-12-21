@@ -1,0 +1,1206 @@
+/**
+ * Task fa3 (issue 246 round 3): the depreciation double-booking warning on
+ * the approval, batch and draft pages (Product/UX fa3 PRODUCTUX-1; the
+ * lead's amendments A-J).
+ *
+ * - The lib: the canonical identity Approve compares (the check time, the
+ *   words and the order never count; every deciding fact does), how a
+ *   re-read differs, the three-entry disclosure and the ten-entry limit,
+ *   the groups by account, the basis case (a negative due exactly).
+ * - The note: its title, the entries (posted, same batch not posted yet,
+ *   partly matched), the disclosure (a button with aria-expanded and
+ *   aria-controls), the Fixed asset register past ten, the basis words,
+ *   the way out, the time it was last checked, unavailable with no code.
+ * - The approval page: the note after the control findings, before the
+ *   decision; Approve reads it again on every press (opening the
+ *   confirmation, and Confirm): changed, appeared, gone or unavailable
+ *   stops it (nothing sent), one status line says so, focus moves to the
+ *   note's heading (the status line when it is gone); unchanged goes on.
+ * - The batch page: the summary notice (count, linked names), each item's
+ *   note, the unavailable apart; Approve's re-read there too.
+ * - The words in en, vi and pl with the same placeholders.
+ *
+ * Synthetic values only (rule 9).
+ */
+import path from 'path';
+import test from 'tape';
+import { createSSRApp, h } from 'vue';
+import type { DefineComponent } from 'vue';
+import { renderToString } from '@vue/server-renderer';
+import { ApiError } from '../src/lib/api';
+import * as agentAccess from '../src/lib/agentAccess';
+import * as download from '../src/lib/download';
+import * as focusHeading from '../src/lib/focusHeading';
+import {
+  accountGroups,
+  basisCase,
+  batchWarningIdentity,
+  changeKind,
+  entrySplit,
+  warningIdentity,
+} from '../src/lib/fixedAssetWarnings';
+import type { BasisWarning } from '../src/lib/fixedAssetWarnings';
+import type { Lang } from '../src/lib/i18n';
+import type {
+  FixedAssetUnnamedEntry,
+  FixedAssetWarning,
+} from '../src/lib/view';
+import { LANGUAGES } from '../src/locales';
+import {
+  loadSfc,
+  mountedNodes,
+  mountPage,
+  settle,
+  textOf,
+  waitFor,
+} from './sfc';
+import type { TestNode } from './sfc';
+import { globalsNow, takeBack } from './takeBack';
+import type { GlobalsBefore } from './takeBack';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const pages = path.resolve(__dirname, '../src/pages');
+const LANGS: Lang[] = ['en', 'vi', 'pl'];
+const words = (lang: Lang) =>
+  LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
+const plain = (s: string | null | undefined) =>
+  String(s ?? '')
+    .replace(/[\s\u00a0\u202f]+/g, ' ')
+    .trim();
+const flat = (n: TestNode | null | undefined) => (n ? plain(textOf(n)) : '');
+
+const ACC = '2141 - Accumulated depreciation';
+const entry = (
+  name: string,
+  amount: string,
+  o: Partial<FixedAssetUnnamedEntry> = {}
+): FixedAssetUnnamedEntry => ({
+  schemaName: 'JournalEntry',
+  name,
+  date: '2026-04-30',
+  amount,
+  posted: true,
+  inBatch: false,
+  ...o,
+});
+const unlinked = (
+  entries: FixedAssetUnnamedEntry[],
+  o: Record<string, unknown> = {}
+): FixedAssetWarning => ({
+  code: 'UNLINKED_DEPRECIATION',
+  asset: 'TS-W',
+  account: ACC,
+  entries,
+  amount: '2000000.00',
+  postedAmount: '2000000.00',
+  inBatchAmount: '0.00',
+  secondTime: true,
+  words: { en: 'synthetic', vi: 'synthetic' },
+  ...o,
+});
+const basis = (o: Partial<BasisWarning> = {}): BasisWarning => ({
+  code: 'DEPRECIATION_BASIS_CHANGED',
+  asset: 'TS-W',
+  account: ACC,
+  date: '2026-04-30',
+  drafted: '2000000.00',
+  schedule: '4000000.00',
+  bookedOrDrafted: '4000000.00',
+  due: '0.00',
+  reason: null,
+  unnamedAlso: false,
+  words: { en: 'synthetic', vi: 'synthetic' },
+  ...o,
+});
+const ONE = [unlinked([entry('JV-1001', '2000000.00')])];
+
+test('fa3 lib: the identity Approve compares', (t) => {
+  const id = (ws: FixedAssetWarning[] | undefined, o: Any = {}) =>
+    warningIdentity({ fixedAssetWarnings: ws, ...o });
+  t.equal(id(undefined), 'none', 'nothing to say');
+  t.equal(id([]), 'none', 'an empty list is nothing to say');
+  t.equal(warningIdentity(null), 'none', 'no read');
+  t.equal(
+    id(undefined, { fixedAssetWarningsUnavailable: { code: 'READ_FAILED' } }),
+    'unavailable',
+    'unavailable is its own state, never none'
+  );
+  const base = id(ONE, { fixedAssetWarningsCheckedAt: '2026-05-01T01:00:00Z' });
+  t.equal(
+    id(ONE, { fixedAssetWarningsCheckedAt: '2026-05-01T02:00:00Z' }),
+    base,
+    'the check time alone never counts'
+  );
+  t.equal(
+    id([{ ...ONE[0], words: { en: 'other', vi: 'other' } }]),
+    base,
+    'nor the words'
+  );
+  const two = [
+    unlinked([entry('JV-1001', '1.00'), entry('JV-1002', '2.00')]),
+    basis({ due: '-1.00' }),
+  ];
+  const twoReversed = [
+    basis({ due: '-1.00' }),
+    unlinked([entry('JV-1002', '2.00'), entry('JV-1001', '1.00')]),
+  ];
+  t.equal(id(two), id(twoReversed), 'nor the order');
+  const changed: [string, FixedAssetWarning[]][] = [
+    ['an amount', [unlinked([entry('JV-1001', '2000000.01')])]],
+    ['an entry', [unlinked([entry('JV-1009', '2000000.00')])]],
+    [
+      'its date',
+      [unlinked([entry('JV-1001', '2000000.00', { date: '2026-04-29' })])],
+    ],
+    [
+      'posted to same-batch',
+      [
+        unlinked([
+          entry('JV-1001', '2000000.00', { posted: false, inBatch: true }),
+        ]),
+      ],
+    ],
+    [
+      'a partial match',
+      [
+        unlinked([
+          entry('JV-1001', '2000000.00', {
+            partial: { unnamed: '3000000.00', matched: '1000000.00' },
+          }),
+        ]),
+      ],
+    ],
+    [
+      'the claim',
+      [unlinked([entry('JV-1001', '2000000.00')], { secondTime: false })],
+    ],
+    [
+      'the asset',
+      [unlinked([entry('JV-1001', '2000000.00')], { asset: 'TS-V' })],
+    ],
+    [
+      'the account',
+      [unlinked([entry('JV-1001', '2000000.00')], { account: '2142' })],
+    ],
+    [
+      'the total',
+      [unlinked([entry('JV-1001', '2000000.00')], { amount: '2000000.10' })],
+    ],
+    ['a basis warning added', [...ONE, basis()]],
+  ];
+  for (const [what, ws] of changed) t.notEqual(id(ws), base, `${what} counts`);
+  const b = id([basis()]);
+  for (const [what, o] of [
+    ['due', { due: '-0.01' }],
+    ['drafted', { drafted: '1.00' }],
+    ['schedule', { schedule: '1.00' }],
+    ['booked or drafted', { bookedOrDrafted: '1.00' }],
+    ['date', { date: '2026-05-31' }],
+    [
+      'reason',
+      { reason: 'disposed', disposal: { entry: 'JV-9', date: '2026-04-10' } },
+    ],
+    ['unnamed also', { unnamedAlso: true }],
+  ] as [string, Partial<BasisWarning>][])
+    t.notEqual(id([basis(o)]), b, `basis ${what} counts`);
+  t.notEqual(
+    id([basis({ due: '0.00' })]),
+    id([basis({ due: '0' })]),
+    'exact strings'
+  );
+  t.end();
+});
+
+test('fa3 lib: how a re-read differs; the batch identity', (t) => {
+  const w = warningIdentity({ fixedAssetWarnings: ONE });
+  const w2 = warningIdentity({ fixedAssetWarnings: [basis()] });
+  t.deepEqual(
+    [
+      changeKind(w, w),
+      changeKind('none', w),
+      changeKind('unavailable', w),
+      changeKind(w, w2),
+      changeKind(w, 'none'),
+      changeKind(w, 'unavailable'),
+      changeKind('none', 'unavailable'),
+      changeKind('unavailable', 'unavailable'),
+      changeKind('none', 'none'),
+    ],
+    [
+      null,
+      'appeared',
+      'appeared',
+      'changed',
+      'gone',
+      'unavailable',
+      'unavailable',
+      null,
+      null,
+    ],
+    'same, appeared, changed, gone, unavailable'
+  );
+  const items = [{ name: 'JV-2', fixedAssetWarnings: ONE }, { name: 'JV-1' }];
+  const summary = { fixedAssetWarningsIn: { documents: 1, names: ['JV-2'] } };
+  const id = batchWarningIdentity(items, summary);
+  t.equal(
+    batchWarningIdentity(
+      [
+        { name: 'JV-1' },
+        {
+          name: 'JV-2',
+          fixedAssetWarnings: ONE,
+          fixedAssetWarningsCheckedAt: 'x',
+        },
+      ],
+      summary
+    ),
+    id,
+    'item order and check time never count'
+  );
+  t.notEqual(
+    batchWarningIdentity(
+      [
+        ...items.slice(0, 1),
+        { name: 'JV-1', fixedAssetWarningsUnavailable: { code: '' } },
+      ],
+      {
+        ...summary,
+        fixedAssetWarningsUnavailableIn: { documents: 1, names: ['JV-1'] },
+      }
+    ),
+    id,
+    'an item that became unavailable counts'
+  );
+  t.equal(
+    changeKind(
+      batchWarningIdentity([], {}),
+      batchWarningIdentity([{ name: 'JV-1' }], {})
+    ),
+    null,
+    'a batch with nothing to say stays nothing'
+  );
+  t.end();
+});
+
+test('fa3 lib: the disclosure, the groups, the basis case', (t) => {
+  const many = (n: number) =>
+    Array.from({ length: n }, (_, i) => entry(`JV-${1001 + i}`, '1.00'));
+  const sizes = (n: number) => {
+    const s = entrySplit(many(n));
+    return [s.first.length, s.more.length, s.beyond];
+  };
+  t.deepEqual(sizes(1), [1, 0, 0], 'one: shown');
+  t.deepEqual(sizes(3), [3, 0, 0], 'three: no disclosure');
+  t.deepEqual(sizes(4), [3, 1, 0], 'four: one behind Show more');
+  t.deepEqual(sizes(10), [3, 7, 0], 'ten: all listed');
+  t.deepEqual(sizes(12), [3, 7, 2], 'twelve: two on the register');
+  const shared = [entry('JV-1001', '5.00')];
+  const groups = accountGroups([
+    unlinked(shared, { asset: 'TS-V' }),
+    basis({ asset: 'TS-W' }),
+    unlinked(shared, { asset: 'TS-W' }),
+    unlinked([entry('JV-3001', '1.00')], {
+      account: '2142 - Other',
+      asset: 'TS-X',
+    }),
+  ]);
+  t.deepEqual(
+    groups.map((g) => [
+      g.account,
+      g.unlinked.map((u) => u.assets),
+      g.basis.map((b) => b.asset),
+    ]),
+    [
+      [ACC, [['TS-V', 'TS-W']], ['TS-W']],
+      ['2142 - Other', [['TS-X']], []],
+    ],
+    'one account once; the same entries listed once for both assets; basis beside'
+  );
+  t.deepEqual(
+    [
+      basisCase(basis({ due: '1000.00' })),
+      basisCase(basis({ due: '0.00' })),
+      basisCase(basis({ due: '-0.01' })),
+      basisCase(basis({ due: '0', reason: 'notInService' })),
+      basisCase(basis({ reason: 'openingCovers' })),
+      basisCase(basis({ reason: 'disposed' })),
+    ],
+    ['needs', 'nothing', 'beyond', 'notInService', 'openingCovers', 'disposed'],
+    'each case; a negative due is beyond, never a need'
+  );
+  t.end();
+});
+
+async function renderNote(props: Record<string, unknown>, lang: Lang = 'en') {
+  useSession(lang);
+  const Note = loadSfc(
+    path.resolve(__dirname, '../src/components/FixedAssetWarningsNote.vue')
+  ) as DefineComponent;
+  const { createMemoryHistory, createRouter } = await import('vue-router');
+  const { APP_ROUTES } = await import('../gallery/routes');
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: APP_ROUTES.map(([p, name]) => ({
+      path: p,
+      name,
+      component: { template: '<i />' },
+    })),
+  });
+  const app = createSSRApp({ render: () => h(Note, props) });
+  app.use(router);
+  return plain(await renderToString(app));
+}
+const textOfHtml = (html: string) =>
+  plain(
+    html
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/&amp;/g, '&')
+      .replace(/&quot;/g, '"')
+  );
+const fill = (s: string, p: Record<string, string | number>) =>
+  s.replace(/\{(\w+)\}/g, (_, k: string) => String(p[k] ?? `{${k}}`));
+
+test('fa3 note: the words, the entries, the disclosure, the way out', async (t) => {
+  const w = words('en');
+  const twelve = Array.from({ length: 12 }, (_, i) =>
+    entry(
+      `JV-${1001 + i}`,
+      '100000.00',
+      i === 1 ? { posted: false, inBatch: true } : {}
+    )
+  );
+  twelve[2] = entry('JV-1003', '100000.00', {
+    partial: { unnamed: '300000.00', matched: '200000.00' },
+  });
+  const html = await renderNote({
+    warnings: [unlinked(twelve, { inBatchAmount: '100000.00' })],
+    checkedAt: '2026-05-01T03:00:00.000Z',
+    currency: 'VND',
+    context: 'approval',
+  });
+  const text = textOfHtml(html);
+  t.ok(html.includes('data-level="attention"'), 'an attention notice');
+  t.ok(html.includes('role="alert"'), 'announced on its own by default');
+  t.ok(text.includes(w['fixedAssetWarning.title']), 'its title');
+  t.ok(text.includes(ACC), 'the account');
+  t.ok(text.includes('TS-W'), 'the asset');
+  t.equal((html.match(/data-test="fa-entry"/g) ?? []).length, 10, 'ten listed');
+  t.ok(
+    /data-test="fa-entries-more"[^>]*style="display:none;?"|style="display:none;?"[^>]*data-test="fa-entries-more"/.test(
+      html
+    ),
+    'seven behind the disclosure, hidden'
+  );
+  t.ok(
+    /aria-expanded="false"/.test(html) &&
+      /aria-controls="fa-warnings-more-0-0"/.test(html),
+    'a button with aria-expanded and aria-controls'
+  );
+  t.ok(html.includes('id="fa-warnings-more-0-0"'), 'naming the list it opens');
+  t.ok(
+    text.includes(fill(w['fixedAssetWarning.showMore'], { count: 7 })),
+    'Show more entries (7)'
+  );
+  t.ok(
+    text.includes(fill(w['fixedAssetWarning.beyond'], { count: 2 })),
+    'two more on the register'
+  );
+  t.ok(html.includes('href="/assets"') || html.includes('#/assets'), 'linked');
+  t.ok(html.includes('data-in-batch="yes"'), 'the same-batch draft marked');
+  t.ok(
+    text.includes(
+      plain(w['fixedAssetWarning.entryInBatch'].split('{amount}')[1] ?? '')
+    ),
+    'said not posted yet'
+  );
+  t.ok(text.includes(w['fixedAssetWarning.wayOut.approval']), 'the way out');
+  t.ok(
+    text.includes(w['fixedAssetWarning.checked'].split('{time}')[0].trim()),
+    'when it was last checked'
+  );
+  t.ok(!/page was opened|as they are now/i.test(text), 'no untrue time words');
+  t.ok(text.includes('JV-1003'), 'the partly matched entry');
+  t.ok(
+    text.includes(
+      plain(
+        w['fixedAssetWarning.entryPartial']
+          .split('{unnamed}')[0]
+          .split('{amount}')[1]
+      )
+    ),
+    'its partial words'
+  );
+  t.ok(
+    text.includes(plain(w['fixedAssetWarning.inBatch'].split('{amount}')[1])),
+    'how much of it is in this batch'
+  );
+  const quiet = await renderNote({
+    warnings: ONE,
+    context: 'batch',
+    quiet: true,
+    idBase: 'fa-2',
+  });
+  t.ok(
+    quiet.includes('role="group"') &&
+      quiet.includes('aria-labelledby="fa-2-heading"'),
+    'quiet after a change: a group named by its heading, no second announcement'
+  );
+  t.ok(
+    quiet.includes('id="fa-2-heading"') && quiet.includes('tabindex="-1"'),
+    'its heading takes focus'
+  );
+  t.ok(
+    textOfHtml(quiet).includes(w['fixedAssetWarning.wayOut.batch']),
+    'the batch way out'
+  );
+  const maybe = textOfHtml(
+    await renderNote({
+      warnings: [
+        unlinked([entry('JV-1001', '1.00')], { secondTime: false }),
+        basis(),
+      ],
+      context: 'draft',
+    })
+  );
+  t.ok(
+    maybe.includes(
+      plain(
+        w['fixedAssetWarning.unlinkedMaybe'].split('{assets}')[1].split(';')[0]
+      )
+    ),
+    'the basis changed: "may", never asserted'
+  );
+  t.ok(
+    maybe.includes(w['fixedAssetWarning.basis.why']),
+    'and why the basis changed'
+  );
+  t.ok(
+    maybe.includes(w['fixedAssetWarning.wayOut.draft']),
+    'the draft page way out'
+  );
+  t.end();
+});
+
+test('fa3 note: the basis cases and unavailable, in each language', async (t) => {
+  for (const lang of LANGS) {
+    const w = words(lang);
+    const cases: [string, BasisWarning][] = [
+      ['needs', basis({ due: '1000000.00', bookedOrDrafted: '3000000.00' })],
+      ['nothing', basis()],
+      ['beyond', basis({ due: '-2000000.00', bookedOrDrafted: '6000000.00' })],
+      [
+        'notInService',
+        basis({
+          due: '0',
+          reason: 'notInService',
+          inServiceDate: '2026-05-01',
+        }),
+      ],
+      [
+        'openingCovers',
+        basis({ due: '0', reason: 'openingCovers', openingDate: '2026-04-30' }),
+      ],
+      [
+        'disposed',
+        basis({
+          due: '0',
+          reason: 'disposed',
+          disposal: { entry: 'JV-1090', date: '2026-04-10' },
+        }),
+      ],
+    ];
+    for (const [c, b] of cases) {
+      const html = await renderNote(
+        { warnings: [b], currency: 'VND', context: 'approval' },
+        lang
+      );
+      t.ok(html.includes(`data-case="${c}"`), `${lang} ${c}: drawn`);
+      const text = textOfHtml(html);
+      t.ok(
+        text.includes(w['fixedAssetWarning.titleBasis']),
+        `${lang} ${c}: the basis title`
+      );
+      t.ok(!/\{\w+\}/.test(text), `${lang} ${c}: every placeholder filled`);
+      if (c === 'beyond')
+        t.ok(
+          !text.includes('-2'),
+          `${lang}: a negative due said in words, not "-"`
+        );
+    }
+    const un = await renderNote(
+      {
+        unavailable: true,
+        checkedAt: '2026-05-01T03:00:00.000Z',
+        context: 'approval',
+      },
+      lang
+    );
+    const ut = textOfHtml(un);
+    t.ok(
+      un.includes('data-test="fa-warnings-unavailable-heading"'),
+      `${lang}: unavailable has its heading`
+    );
+    t.ok(
+      ut.includes(w['fixedAssetWarning.unavailable']),
+      `${lang}: couldn't be checked, not "no warning"`
+    );
+    t.ok(!/READ_FAILED|[A-Z]{3,}_[A-Z]/.test(ut), `${lang}: no internal code`);
+    const none = await renderNote({ context: 'approval' }, lang);
+    t.ok(
+      !none.includes('fa-warnings'),
+      `${lang}: nothing to say draws nothing`
+    );
+  }
+  t.end();
+});
+
+test('fa3: the words exist in en, vi and pl with the same placeholders', (t) => {
+  const en = words('en');
+  const keys = Object.keys(en).filter((k) =>
+    k.startsWith('fixedAssetWarning.')
+  );
+  t.ok(keys.length >= 30, `${keys.length} keys`);
+  const ph = (s: string) =>
+    [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+  for (const lang of ['vi', 'pl'] as Lang[]) {
+    const w = words(lang);
+    const bad = keys.filter(
+      (k) => !w[k] || JSON.stringify(ph(w[k])) !== JSON.stringify(ph(en[k]))
+    );
+    t.deepEqual(bad, [], `${lang}: every key, same placeholders`);
+    const same = keys.filter((k) => w[k] === en[k] && /[a-z]{4}/.test(en[k].replace(/\{\w+\}/g, '')));
+    t.deepEqual(same, [], `${lang}: translated, not English`);
+  }
+  t.ok(
+    keys.every((k) => !/\.(one|other|few|many)$/.test(k)),
+    'no plural-looking keys (counts in parentheses)'
+  );
+  t.end();
+});
+
+// --- The pages ---------------------------------------------------------
+
+let shared: typeof import('../src/lib/session') | null = null;
+let before: GlobalsBefore | null = null;
+function useSession(lang: Lang) {
+  if (!shared) {
+    before = globalsNow();
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en' },
+      });
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    shared =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+    before.lang = shared.session.lang;
+  }
+  Object.assign(shared.session, {
+    role: 'approver',
+    name: 'Sample Owner',
+    cashier: null,
+    lang,
+    companyView: null,
+    company: {
+      id: 'sample-vn',
+      name: 'Sample VN (synthetic)',
+      currency: 'VND',
+      timeZone: 'Asia/Ho_Chi_Minh',
+    },
+  });
+  Object.assign(shared.session.decider, {
+    kind: 'human',
+    humanName: 'Sample Owner',
+  });
+  return shared;
+}
+
+const CHECKED = '2026-05-01T03:00:00.000Z';
+function approvalRow(o: Record<string, unknown> = {}): Any {
+  return {
+    id: 'APR-4601',
+    kind: 'single',
+    schemaName: 'JournalEntry',
+    name: 'JV-4601',
+    action: 'submit',
+    status: 'pending',
+    effectiveStatus: 'pending',
+    current: true,
+    snapshotValid: true,
+    contentHash: 'f'.repeat(64),
+    currentContentHash: 'f'.repeat(64),
+    documentStatus: 'Draft',
+    requestedBy: 'sample-agent',
+    requestReason: 'April depreciation (synthetic)',
+    requestedAt: '2026-05-01T02:00:00.000Z',
+    draftedBy: null,
+    selfApproved: false,
+    decision: null,
+    posted: null,
+    lapsed: null,
+    submitRefusals: [],
+    imbalance: null,
+    snapshot: {
+      schemaName: 'JournalEntry',
+      name: 'JV-4601',
+      date: '2026-04-30',
+      entryType: 'Depreciation Entry',
+      accounts: [
+        { account: '6422 - Depreciation', debit: '2000000.00', credit: '0.00' },
+        { account: ACC, debit: '0.00', credit: '2000000.00' },
+      ],
+    },
+    posting: [
+      {
+        account: '6422 - Depreciation',
+        party: null,
+        debit: '2000000.00',
+        credit: '0.00',
+      },
+      { account: ACC, party: null, debit: '0.00', credit: '2000000.00' },
+    ],
+    postingChecked: true,
+    postsDifferently: null,
+    fixedAssetWarnings: ONE,
+    fixedAssetWarningsCheckedAt: CHECKED,
+    ...o,
+  };
+}
+
+/** Focus, as the page asks for it: the selector's first target on the page. */
+function watchFocus() {
+  const doc = globalThis.document as unknown as {
+    querySelector: (s: string) => unknown;
+  };
+  const saved = doc.querySelector;
+  const focused: string[] = [];
+  doc.querySelector = (sel: string) => {
+    const ids = [...sel.matchAll(/data-test=["']?([\w-]+)/g)].map((m) => m[1]);
+    const nodes = mountedNodes();
+    const id = ids.find((x) => nodes.some((n) => n.props['data-test'] === x));
+    return id
+      ? { focus: () => focused.push(id), scrollIntoView: () => 0 }
+      : null;
+  };
+  return { focused, restore: () => (doc.querySelector = saved) };
+}
+
+async function mountOn(file: string, id: string, api: Any, lang: Lang) {
+  useSession(lang);
+  return mountPage(path.join(pages, file), {
+    route: `/a/${id}`,
+    props: { id },
+    mocks: {
+      'lib/useApi': {
+        api,
+        token: () => 'synthetic-token',
+        handleError: (e: unknown) =>
+          e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
+      },
+      'lib/build': { checkBuild: async () => false },
+      'lib/download': { ...download },
+      'lib/focusHeading': { ...focusHeading, focusAfter: async () => true },
+      'lib/agentAccess': { ...agentAccess },
+    },
+  });
+}
+type Page = Awaited<ReturnType<typeof mountOn>>;
+function type(m: Page, id: string, value: string) {
+  const box = m.byTest(id)[0];
+  for (const key of ['onInput', 'onUpdate:modelValue']) {
+    const hd = box?.props[key];
+    for (const f of Array.isArray(hd) ? hd : [hd])
+      if (typeof f === 'function')
+        (f as (x: unknown) => unknown)(
+          key === 'onInput' ? { target: { value } } : value
+        );
+  }
+}
+const baseApi = () => ({
+  listInbox: async () => ({ requests: [], waitingCount: 0 }),
+  approvalSettings: async () => ({
+    settings: {
+      requireSecondApprover: false,
+      purchaseOrderApprovalAbove: null,
+    },
+  }),
+  view: async () => ({ rows: [], actions: [] }),
+  waitingCount: async () => 0,
+});
+
+test('fa3 approval page: the note in place; Approve reads it again on every press', async (t) => {
+  for (const lang of LANGS) {
+    const w = words(lang);
+    // What each read of the approval answers, in turn (the first: the load).
+    const reads: (Any | Error)[] = [
+      approvalRow(),
+      // 1st press: changed (a second entry) — stops.
+      approvalRow({
+        fixedAssetWarnings: [
+          unlinked([entry('JV-1001', '2000000.00'), entry('JV-1002', '1.00')]),
+        ],
+      }),
+      // 2nd press: changed again (repeated change) — stops.
+      approvalRow({ fixedAssetWarnings: [basis()] }),
+      // 3rd press: unchanged but checked later — goes on to the confirmation.
+      approvalRow({
+        fixedAssetWarnings: [basis()],
+        fixedAssetWarningsCheckedAt: '2026-05-01T04:00:00.000Z',
+      }),
+      // Confirm: gone — stops, the dialog closes.
+      approvalRow({
+        fixedAssetWarnings: undefined,
+        fixedAssetWarningsCheckedAt: undefined,
+      }),
+      // 4th press: the read fails — unavailable, stops.
+      new Error('network down (synthetic)'),
+      // 5th press: unavailable again — the same, goes on.
+      approvalRow({
+        fixedAssetWarnings: undefined,
+        fixedAssetWarningsUnavailable: { code: 'READ_FAILED' },
+      }),
+      // Confirm: appeared — stops.
+      approvalRow(),
+      // 6th press and Confirm: unchanged — sent.
+      approvalRow(),
+      approvalRow(),
+      approvalRow(),
+    ];
+    let n = 0;
+    const sent: Any[] = [];
+    const api = {
+      ...baseApi(),
+      getApproval: async () => {
+        const r = reads[Math.min(n++, reads.length - 1)];
+        if (r instanceof Error) throw r;
+        return { approval: r };
+      },
+      decide: async (_t: string, _id: string, body: Any) => {
+        sent.push(body);
+        return { replayed: false };
+      },
+    };
+    const m = await mountOn('ApprovalDetail.vue', 'APR-4601', api, lang);
+    const focus = watchFocus();
+    try {
+      await waitFor(() => m.byTest('approve').length > 0);
+      t.ok(m.one('fa-warnings'), `${lang}: the note`);
+      t.ok(m.before('fa-warnings', 'decide'), `${lang}: before the decision`);
+      t.ok(m.one('approve-status'), `${lang}: the status line is there, empty`);
+      t.equal(m.text('approve-status'), '', `${lang}: saying nothing yet`);
+      type(m, 'reason', 'Checked the schedule (synthetic)');
+      await settle();
+      const press = async () => {
+        focus.focused.length = 0;
+        await m.click('approve');
+        await settle(6);
+      };
+      const confirm = async () => {
+        focus.focused.length = 0;
+        await waitFor(() => m.byTest('confirm-send').length > 0);
+        await m.click('confirm-send');
+        await settle(6);
+      };
+      const status = () => plain(m.text('approve-status'));
+      const dialogOpen = () =>
+        m
+          .byTest('confirm')
+          .some((d) => d.props.open === true || d.props['data-decision']);
+
+      await press();
+      t.equal(
+        status(),
+        plain(w['fixedAssetWarning.changed.changed']),
+        `${lang}: changed, said`
+      );
+      t.equal(
+        m.byTest('fa-entry').length,
+        2,
+        `${lang}: the note shows the new read`
+      );
+      t.deepEqual(
+        focus.focused,
+        ['fa-warnings-heading'],
+        `${lang}: focus on the note's heading`
+      );
+      t.notOk(dialogOpen(), `${lang}: no confirmation`);
+      t.equal(sent.length, 0, `${lang}: nothing sent`);
+      t.ok(
+        m.one('approve') && !m.one('approve')!.props.disabled,
+        `${lang}: Approve stays`
+      );
+      t.equal(
+        m.byTest('reason')[0]?.props.modelValue ??
+          m.byTest('reason')[0]?.props.value,
+        'Checked the schedule (synthetic)',
+        `${lang}: the reason kept`
+      );
+
+      await press();
+      t.equal(
+        m.byTest('fa-basis').length,
+        1,
+        `${lang}: repeated change: shown`
+      );
+      t.deepEqual(
+        focus.focused,
+        ['fa-warnings-heading'],
+        `${lang}: focus again`
+      );
+      t.equal(sent.length, 0, `${lang}: still nothing sent`);
+
+      await press();
+      t.ok(
+        dialogOpen(),
+        `${lang}: unchanged (a later check time): the confirmation`
+      );
+      t.equal(status(), '', `${lang}: the line cleared`);
+
+      await confirm();
+      t.notOk(
+        dialogOpen(),
+        `${lang}: gone at Confirm: the confirmation closes`
+      );
+      t.equal(sent.length, 0, `${lang}: nothing sent`);
+      t.equal(
+        status(),
+        plain(w['fixedAssetWarning.changed.gone']),
+        `${lang}: gone, said`
+      );
+      t.notOk(m.one('fa-warnings'), `${lang}: the note is gone`);
+      t.deepEqual(
+        focus.focused,
+        ['approve-status'],
+        `${lang}: focus on the status line`
+      );
+
+      await press();
+      t.equal(
+        status(),
+        plain(w['fixedAssetWarning.changed.unavailable']),
+        `${lang}: a failed read: couldn't be checked, never no warning`
+      );
+      t.ok(
+        m.one('fa-warnings-unavailable-heading'),
+        `${lang}: the unavailable note`
+      );
+      t.deepEqual(
+        focus.focused,
+        ['fa-warnings-unavailable-heading'],
+        `${lang}: focus on its heading`
+      );
+      t.equal(sent.length, 0, `${lang}: nothing sent`);
+
+      await press();
+      t.ok(dialogOpen(), `${lang}: unavailable again: the same, goes on`);
+      await confirm();
+      t.equal(
+        status(),
+        plain(w['fixedAssetWarning.changed.appeared']),
+        `${lang}: appeared at Confirm, said`
+      );
+      t.equal(sent.length, 0, `${lang}: nothing sent`);
+      t.deepEqual(
+        focus.focused,
+        ['fa-warnings-heading'],
+        `${lang}: focus on the note`
+      );
+
+      await press();
+      t.ok(dialogOpen(), `${lang}: the confirmation`);
+      await confirm();
+      t.equal(sent.length, 1, `${lang}: unchanged: sent once`);
+      t.equal(sent[0]?.decision, 'approve', `${lang}: an approval`);
+      t.equal(
+        Object.keys(sent[0] ?? {}).some((k) => /fixedAsset|warning/i.test(k)),
+        false,
+        `${lang}: the decision carries nothing of the warning`
+      );
+    } finally {
+      focus.restore();
+      m.unmount();
+    }
+  }
+  t.end();
+});
+
+test('fa3 approval page: Reject is never held; a cancel and an invoice read nothing more', async (t) => {
+  let reads = 0;
+  const sent: Any[] = [];
+  const api = {
+    ...baseApi(),
+    getApproval: async () => {
+      reads++;
+      return {
+        approval: approvalRow(
+          reads > 1 ? { fixedAssetWarnings: [basis()] } : {}
+        ),
+      };
+    },
+    decide: async (_t: string, _id: string, body: Any) => {
+      sent.push(body);
+      return { replayed: false };
+    },
+  };
+  const m = await mountOn('ApprovalDetail.vue', 'APR-4601', api, 'en');
+  try {
+    await waitFor(() => m.byTest('reject').length > 0);
+    type(m, 'reason', 'Discard and match first (synthetic)');
+    await settle();
+    const before = reads;
+    await m.click('reject');
+    await waitFor(() => m.byTest('confirm-send').length > 0);
+    await m.click('confirm-send');
+    await settle(6);
+    t.equal(sent[0]?.decision, 'reject', 'Reject sent');
+    t.equal(
+      reads - before,
+      1,
+      'no re-read before Reject (one read after, as before)'
+    );
+  } finally {
+    m.unmount();
+  }
+  for (const [what, row] of [
+    [
+      'a cancel',
+      approvalRow({
+        action: 'cancel',
+        fixedAssetWarnings: undefined,
+        fixedAssetWarningsCheckedAt: undefined,
+        documentStatus: 'Submitted',
+      }),
+    ],
+    [
+      'an invoice',
+      approvalRow({
+        schemaName: 'SalesInvoice',
+        name: 'SINV-1',
+        fixedAssetWarnings: undefined,
+        fixedAssetWarningsCheckedAt: undefined,
+      }),
+    ],
+  ] as [string, Any][]) {
+    let r = 0;
+    const p = await mountOn(
+      'ApprovalDetail.vue',
+      'APR-4601',
+      {
+        ...baseApi(),
+        getApproval: async () => (r++, { approval: row }),
+        decide: async () => ({ replayed: false }),
+      },
+      'en'
+    );
+    try {
+      await waitFor(
+        () => p.byTest('approve').length > 0 || p.byTest('decide').length > 0
+      );
+      t.notOk(p.one('fa-warnings'), `${what}: no note`);
+      if (p.one('approve')) {
+        type(p, 'reason', 'Fine (synthetic)');
+        await settle();
+        const at = r;
+        await p.click('approve');
+        await settle(4);
+        t.equal(r, at, `${what}: Approve reads nothing more`);
+      }
+    } finally {
+      p.unmount();
+    }
+  }
+  t.end();
+});
+
+function batchRow(o: Record<string, unknown> = {}): Any {
+  const item = (
+    position: number,
+    name: string,
+    extra: Record<string, unknown> = {}
+  ) => ({
+    id: `APB-4601-0000${position}`,
+    position,
+    schemaName: 'JournalEntry',
+    name,
+    date: '2026-04-30',
+    party: null,
+    total: '2000000.00',
+    currency: 'VND',
+    contentHash: `${position}`.repeat(64),
+    posted: null,
+    importSource: null,
+    claimReceipts: null,
+    snapshot: {
+      schemaName: 'JournalEntry',
+      name,
+      date: '2026-04-30',
+      accounts: [
+        { account: '6422 - Depreciation', debit: '2000000.00', credit: '0.00' },
+        { account: ACC, debit: '0.00', credit: '2000000.00' },
+      ],
+    },
+    ...extra,
+  });
+  return {
+    id: 'APB-4601',
+    kind: 'batch',
+    action: 'submit',
+    status: 'pending',
+    effectiveStatus: 'pending',
+    batchHash: 'a'.repeat(64),
+    integrity: { ok: true },
+    documents: 3,
+    posted: 0,
+    requestedBy: 'sample-agent',
+    requestReason: 'April entries (synthetic)',
+    requestedAt: '2026-05-01T02:00:00.000Z',
+    draftedBy: 'sample-agent',
+    decision: null,
+    fixedAssetWarningsIn: { documents: 1, names: ['JV-4602'] },
+    fixedAssetWarningsUnavailableIn: { documents: 1, names: ['JV-4603'] },
+    items: [
+      item(1, 'JV-4601'),
+      item(2, 'JV-4602', {
+        fixedAssetWarnings: [
+          unlinked(
+            [entry('JV-4601', '2000000.00', { posted: false, inBatch: true })],
+            {
+              postedAmount: '0.00',
+              inBatchAmount: '2000000.00',
+            }
+          ),
+        ],
+        fixedAssetWarningsCheckedAt: CHECKED,
+      }),
+      item(3, 'JV-4603', {
+        fixedAssetWarningsUnavailable: { code: 'READ_FAILED' },
+        fixedAssetWarningsCheckedAt: CHECKED,
+      }),
+    ],
+    summary: {
+      documents: 3,
+      bySchema: { JournalEntry: 3 },
+      dateRange: { from: '2026-04-30', to: '2026-04-30' },
+      accounts: [
+        { account: '6422 - Depreciation', debit: '6000000.00', credit: '0.00' },
+        { account: ACC, debit: '0.00', credit: '6000000.00' },
+      ],
+      totals: { debit: '6000000.00', credit: '6000000.00' },
+      balanced: true,
+      unbalanced: [],
+      partial: [],
+    },
+    ...o,
+  };
+}
+
+test('fa3 batch page: the summary apart, each item’s note, and Approve’s re-read', async (t) => {
+  for (const lang of LANGS) {
+    const w = words(lang);
+    const first = batchRow();
+    const goneFrom2 = batchRow({
+      fixedAssetWarningsIn: undefined,
+      items: first.items.map((i: Any) =>
+        i.position === 2
+          ? {
+              ...i,
+              fixedAssetWarnings: undefined,
+              fixedAssetWarningsCheckedAt: undefined,
+            }
+          : i
+      ),
+    });
+    const itemReads = [goneFrom2, goneFrom2, goneFrom2];
+    let n = 0;
+    const sent: Any[] = [];
+    const api = {
+      ...baseApi(),
+      getBatch: async () => ({ batch: first }),
+      getBatchItems: async () => ({
+        batch: itemReads[Math.min(n++, itemReads.length - 1)],
+      }),
+      decide: async (_t: string, _id: string, body: Any) => {
+        sent.push(body);
+        return { replayed: false };
+      },
+    };
+    const m = await mountOn('BatchDetail.vue', 'APB-4601', api, lang);
+    const focus = watchFocus();
+    try {
+      await waitFor(() => m.byTest('approve').length > 0);
+      t.equal(
+        flat(m.one('batch-fa-warnings')).includes(
+          plain(fill(w['fixedAssetWarning.batchIn'], { count: 1 }))
+        ),
+        true,
+        `${lang}: the count of drafts warned`
+      );
+      t.deepEqual(
+        m.byTest('batch-fa-jump').map((b) => flat(b)),
+        ['JV-4602'],
+        `${lang}: each named, a jump`
+      );
+      t.deepEqual(
+        m.byTest('batch-fa-unavailable-jump').map((b) => flat(b)),
+        ['JV-4603'],
+        `${lang}: the unchecked apart`
+      );
+      t.equal(
+        m.where('data-state', 'warned').length,
+        1,
+        `${lang}: one item's warning note`
+      );
+      t.equal(
+        m.where('data-state', 'unavailable').length,
+        1,
+        `${lang}: one item's unavailable note`
+      );
+      t.equal(
+        m.where('data-in-batch', 'yes').length,
+        1,
+        `${lang}: the same-batch entry marked`
+      );
+      t.ok(
+        flat(m.where('data-state', 'warned')[0]).includes(
+          w['fixedAssetWarning.wayOut.batch']
+        ),
+        `${lang}: the batch way out`
+      );
+      type(m, 'reason', 'Checked (synthetic)');
+      await settle();
+      focus.focused.length = 0;
+      await m.click('approve');
+      await settle(6);
+      t.equal(
+        plain(m.text('approve-status')),
+        plain(w['fixedAssetWarning.changed.changed']),
+        `${lang}: one draft's warning gone, another still unavailable: changed`
+      );
+      t.notOk(m.one('batch-fa-warnings'), `${lang}: the summary follows`);
+      t.ok(m.one('batch-fa-unavailable'), `${lang}: the unavailable stays`);
+      t.deepEqual(
+        focus.focused,
+        ['batch-fa-unavailable-heading'],
+        `${lang}: focus on the summary`
+      );
+      t.equal(sent.length, 0, `${lang}: nothing sent`);
+      focus.focused.length = 0;
+      await m.click('approve');
+      await settle(6);
+      await waitFor(() => m.byTest('confirm-send').length > 0);
+      await m.click('confirm-send');
+      await settle(6);
+      t.equal(sent.length, 1, `${lang}: unchanged twice: sent`);
+    } finally {
+      focus.restore();
+      m.unmount();
+    }
+  }
+  t.end();
+});
+
+test('fa3: globals taken back', (t) => {
+  takeBack(t, before, shared);
+});
