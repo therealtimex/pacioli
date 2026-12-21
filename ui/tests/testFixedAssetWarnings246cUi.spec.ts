@@ -731,34 +731,25 @@ test('fa3 note: the way out with later drafts, later posted, and both, in each l
   t.end();
 });
 
-test('fa3 approval page: a later draft appearing or posted stops the press', async (t) => {
+test('fa3 approval page: a later draft discarded, appearing or posted stops the press', async (t) => {
   const lang: Lang = 'en';
   const w = words(lang);
-  const first = [
-    unlinked([entry('JV-1001', '2000000.00')], { laterDrafts: [] }),
-  ];
+  const row = (laterDrafts: Any[], laterPosted: Any[], o: Any = {}) =>
+    approvalRow({
+      fixedAssetWarnings: [
+        unlinked([entry('JV-1001', '2000000.00')], {
+          laterDrafts,
+          laterPosted,
+        }),
+      ],
+      ...o,
+    });
   const reads: Any[] = [
-    approvalRow({ fixedAssetWarnings: first }),
-    approvalRow({
-      fixedAssetWarnings: [
-        unlinked([entry('JV-1001', '2000000.00')], { laterDrafts: [APRIL] }),
-      ],
-    }),
-    approvalRow({
-      fixedAssetWarnings: [
-        unlinked([entry('JV-1001', '2000000.00')], {
-          laterDrafts: [],
-          laterPosted: [APRIL],
-        }),
-      ],
-    }),
-    approvalRow({
-      fixedAssetWarnings: [
-        unlinked([entry('JV-1001', '2000000.00')], {
-          laterDrafts: [],
-          laterPosted: [APRIL],
-        }),
-      ],
+    row([MAY], []),
+    row([], []),
+    row([APRIL], []),
+    row([], [APRIL]),
+    row([], [APRIL], {
       fixedAssetWarningsCheckedAt: '2026-05-01T04:00:00.000Z',
     }),
   ];
@@ -778,7 +769,7 @@ test('fa3 approval page: a later draft appearing or posted stops the press', asy
   try {
     await waitFor(() => m.byTest('approve').length > 0);
     const wayOut = () => m.byTest('fa-way-out')[0]?.props['data-later'];
-    t.equal(wayOut(), 'none', 'at load: the plain way out');
+    t.equal(wayOut(), 'drafts', 'at load: May drafted later');
     type(m, 'reason', 'Checked (synthetic)');
     await settle();
     const status = () => plain(m.text('approve-status'));
@@ -786,19 +777,18 @@ test('fa3 approval page: a later draft appearing or posted stops the press', asy
       m
         .byTest('confirm')
         .some((d) => d.props.open === true || d.props['data-decision']);
-    await m.click('approve');
-    await settle(6);
-    t.equal(
-      status(),
-      plain(w['fixedAssetWarning.changed.changed']),
-      'a later draft appeared: changed, said'
-    );
-    t.equal(wayOut(), 'drafts', 'the way out now discards it too');
-    t.notOk(dialogOpen(), 'no confirmation');
-    await m.click('approve');
-    await settle(6);
-    t.equal(wayOut(), 'posted', 'it was posted: the accountant way out');
-    t.notOk(dialogOpen(), 'stopped again');
+    const changed = plain(w['fixedAssetWarning.changed.changed']);
+    for (const [what, later] of [
+      ['May discarded', 'none'],
+      ['April drafted', 'drafts'],
+      ['April posted', 'posted'],
+    ]) {
+      await m.click('approve');
+      await settle(6);
+      t.equal(status(), changed, `${what}: changed, said`);
+      t.equal(wayOut(), later, `${what}: the way out follows`);
+      t.notOk(dialogOpen(), `${what}: no confirmation`);
+    }
     await m.click('approve');
     await settle(6);
     t.ok(dialogOpen(), 'unchanged but checked later: goes on');

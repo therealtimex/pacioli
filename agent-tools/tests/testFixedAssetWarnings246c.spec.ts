@@ -1127,7 +1127,99 @@ const warningsOf = async (fyo: Any, name: string) =>
     );
   });
 
+  test('V2: a later reversal is listed with its net, a credit', async (t) => {
+    const reversal = await c.je('2026-05-10', [
+      { account: '2141', debit: '2000000', fixedAsset: 'TS-W' },
+      { account: '6422', credit: '2000000', fixedAsset: 'TS-W' },
+    ]);
+    const [w] = await warningsOf(fyo, march);
+    t.deepEqual(
+      laterOf(w)[1],
+      [
+        ['JournalEntry', aprilByHand, '2026-04-30', '2000000.00'],
+        ['JournalEntry', reversal, '2026-05-10', '-2000000.00'],
+      ],
+      'posted later: April by hand, and its reversal netting −2,000,000'
+    );
+  });
+
   test('V2: close', async () => {
+    await fyo.close();
+  });
+}
+
+/* V3: the unlinked and basis warnings of one asset carry the same later */
+/* facts, and neither promises a simple redraft (lead addendum 2).       */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof fa3Company>>;
+  let march = '';
+  let april = '';
+
+  test('V3: setup; 2,000,000 naming no asset on 31 March, March and April drafted, then 300,000 naming TS-W on 15 March', async () => {
+    c = await fa3Company(fyo, 'fa3x');
+    await c.je('2026-03-31', byHand('2000000'));
+    march = (await c.depreciation('2026-03')).journalEntry.name;
+    april = (await c.depreciation('2026-04')).journalEntry.name;
+    await c.je('2026-03-15', byHand('300000', 'TS-W'));
+  });
+
+  test('V3: both warnings name April as a later draft; both say discard it too, in date order', async (t) => {
+    const ws = await warningsOf(fyo, march);
+    t.deepEqual(
+      ws.map((w) => [w.code, ...laterOf(w)]),
+      [
+        [
+          'DEPRECIATION_BASIS_CHANGED',
+          [['JournalEntry', april, '2026-04-30', '2000000.00']],
+          [],
+        ],
+        [
+          'UNLINKED_DEPRECIATION',
+          [['JournalEntry', april, '2026-04-30', '2000000.00']],
+          [],
+        ],
+      ],
+      'the same facts on both'
+    );
+    for (const w of ws)
+      t.ok(
+        w.words.en.includes('in date order, this one first') &&
+          !w.words.en.includes('then draft the month again'),
+        `${w.code}: no simple redraft: ${w.words.en}`
+      );
+  });
+
+  test('V3: April posted: both carry it as posted; both give the accountant caveat', async (t) => {
+    await c.post(april);
+    const ws = await warningsOf(fyo, march);
+    t.deepEqual(
+      ws.map((w) => [w.code, ...laterOf(w)]),
+      [
+        [
+          'DEPRECIATION_BASIS_CHANGED',
+          [],
+          [['JournalEntry', april, '2026-04-30', '2000000.00']],
+        ],
+        [
+          'UNLINKED_DEPRECIATION',
+          [],
+          [['JournalEntry', april, '2026-04-30', '2000000.00']],
+        ],
+      ],
+      'posted on both'
+    );
+    for (const w of ws)
+      t.ok(
+        w.words.en.includes('accountant to decide') &&
+          !w.words.en.includes('draft the month again') &&
+          !w.words.en.includes('draft the months again') &&
+          w.words.vi.includes('kế toán'),
+        `${w.code}: the caveat, no redraft promise: ${w.words.en}`
+      );
+  });
+
+  test('V3: close', async () => {
     await fyo.close();
   });
 }

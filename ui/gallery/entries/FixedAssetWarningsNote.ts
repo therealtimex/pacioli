@@ -55,6 +55,12 @@ const basis = (o: Record<string, unknown> = {}): FixedAssetWarning =>
     words,
     ...o,
   } as FixedAssetWarning);
+const later = (name: string, date: string) => ({
+  schemaName: 'JournalEntry' as const,
+  name,
+  date,
+  amount: '2000000.00',
+});
 const many = (n: number) =>
   Array.from({ length: n }, (_, i) =>
     entry(`JV-${1001 + i}`, '200000.00', { date: `2026-04-${10 + i}` })
@@ -140,6 +146,37 @@ export default defineEntry({
           basis({ due: '-2000000.00', bookedOrDrafted: '6000000.00' }),
           unlinked([entry('JV-1001', '2000000.00')], { secondTime: false }),
         ]),
+    },
+    {
+      id: 'later-drafts',
+      kind: 'other',
+      label: 'Later months drafted: discard them too, in date order',
+      render: () =>
+        note([
+          unlinked([entry('JV-1001', '2000000.00')], {
+            laterDrafts: [
+              later('JV-1105', '2026-04-30'),
+              later('JV-1107', '2026-05-31'),
+            ],
+          }),
+        ]),
+    },
+    {
+      id: 'later-posted',
+      kind: 'other',
+      label: 'Later depreciation posted: an accountant decides first',
+      render: () =>
+        note(
+          [
+            basis({
+              due: '1700000.00',
+              bookedOrDrafted: '300000.00',
+              laterPosted: [later('JV-1106', '2026-04-30')],
+              laterDrafts: [later('JV-1107', '2026-05-31')],
+            }),
+          ],
+          'batch'
+        ),
     },
     {
       id: 'basis-only',
