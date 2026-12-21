@@ -1241,7 +1241,6 @@ test('fa3 draft page: the note under the draft notice; none once posted', async 
   });
   const at = async (payload: Any, lang: Lang = 'en') => {
     useSession(lang);
-    shared!.session.role = 'owner';
     const m = await mountPage(path.join(pages, 'DocumentPage.vue'), {
       route: '/doc/JournalEntry/JV-4601',
       props: { schemaName: 'JournalEntry', name: 'JV-4601' },
