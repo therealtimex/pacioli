@@ -21,6 +21,7 @@ import {
   postingNotice,
   itemWarning,
   journalParty,
+  postsExactlyInBatch,
   settlesOf,
   summaryBalanceIssue,
   unbalancedDocuments,
@@ -1301,6 +1302,9 @@ const typeName = (
                     :warning="itemWarning(warnings, item)"
                     :entered="entered.get(item.position) ?? null"
                     :tax-rates="item.taxRates"
+                    :posted-in-batch="
+                      !mismatch && postsExactlyInBatch(batch, item)
+                    "
                     entered-on-approval
                     on-approval
                   />

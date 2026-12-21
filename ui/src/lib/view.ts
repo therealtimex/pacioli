@@ -916,6 +916,27 @@ const docKey = (schemaName: string, name: string) =>
   `${schemaName}\u0000${name}`;
 
 /**
+ * Issue 245 round 2 (task dw2 v2, Product/UX S2): whether the batch's signed
+ * posting ("What posts to the ledger") has this item exactly: the summary
+ * itemised it (it isn't among the partial ones), flags no imbalance in it,
+ * the batch is intact and its totals balance. Then a discounted invoice's
+ * lines worked out from the snapshot alone, which leave the discount out,
+ * need not be shown with a false red total. The signature is the page's
+ * own check (its mismatch).
+ */
+export function postsExactlyInBatch(
+  batch: Batch,
+  item: { schemaName: string; name: string }
+): boolean {
+  const same = (d: { schemaName: string; name: string }) =>
+    d.schemaName === item.schemaName && d.name === item.name;
+  if (!batch.integrity?.ok) return false;
+  if (summaryBalanceIssue(batch.summary)) return false;
+  if ((batch.summary.unbalanced ?? []).some(same)) return false;
+  return !(batch.summary.partial ?? []).some(same);
+}
+
+/**
  * Every document in the batch known not to balance: from the API's summary
  * (agent r5), from a per-item flag, and from the stored snapshots themselves
  * when they were loaded. Keyed by schema and name, in posting order.

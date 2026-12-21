@@ -62,6 +62,13 @@ const props = withDefaults(
      * to them. Elsewhere (a draft, the document page) to the totals only.
      */
     onApproval?: boolean;
+    /**
+     * Task dw2 v2 (Product/UX S2): a batch item whose signed posting the
+     * batch has exactly (postsExactlyInBatch). A discounted invoice's lines
+     * worked out from the snapshot leave the discount out and don't
+     * balance; then a note points to the batch's signed rows instead.
+     */
+    postedInBatch?: boolean;
   }>(),
   {
     warning: null,
@@ -72,6 +79,7 @@ const props = withDefaults(
     cancelNote: true,
     taxRates: null,
     onApproval: false,
+    postedInBatch: false,
   }
 );
 
@@ -94,6 +102,17 @@ const fieldLabel = (key: string) =>
     ? t('field.outstandingIn', { currency: companyCurrency.value })
     : t(key);
 const lineCurrency = computed(() => view.value.linesCurrency);
+/**
+ * Task dw2 v2: lines that only fail to balance because they leave a
+ * discount out, on a batch item whose signed posting has it (above).
+ */
+const linesInBatch = computed(
+  () =>
+    props.postedInBatch &&
+    view.value.partial === 'partial.discount' &&
+    !view.value.balanced &&
+    !props.warning
+);
 const hasForeign = computed(() => view.value.lines.some((l) => l.currency));
 const hasParty = computed(() => view.value.lines.some((l) => l.party));
 // Stated VAT is on an approval snapshot only (the document page has none).
@@ -279,7 +298,14 @@ const isFigure = (key: string) =>
       </p>
     </section>
 
-    <div v-if="lines && view.lines.length">
+    <p
+      v-if="lines && view.lines.length && linesInBatch"
+      class="text-sm text-text-muted"
+      data-test="doc-lines-in-batch"
+    >
+      {{ t('doc.linesInBatch', { posts: t('review.posts') }) }}
+    </p>
+    <div v-else-if="lines && view.lines.length">
       <h4 class="font-semibold mb-1">
         {{
           lineCurrency

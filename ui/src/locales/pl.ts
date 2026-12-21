@@ -868,6 +868,9 @@ export default language({
 
     'doc.unbalanced':
       'Ten dokument się nie bilansuje: Wn {debit}, Ma {credit}.',
+    // Task dw2 v2 (issue 245): a discounted batch item's lines.
+    'doc.linesInBatch':
+      'Zapisy księgowe tego dokumentu nie są tu pokazane: wyliczone z samego dokumentu pomijają rabat. To, co zostanie zaksięgowane, razem z rabatem, jest w podpisanych wierszach partii w sekcji „{posts}”.',
     'doc.unbalancedShort': 'Nie bilansuje się',
     'doc.cancel':
       'ANULOWANIE: zatwierdzenie zapisuje storna wszystkich pozycji poniżej.',

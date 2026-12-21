@@ -753,6 +753,9 @@ export default language({
     'batch.noSnapshot': 'Không có nội dung lưu trữ cho chứng từ này.',
 
     'doc.unbalanced': 'Chứng từ này không cân: Nợ {debit}, Có {credit}.',
+    // Task dw2 v2 (issue 245): a discounted batch item's lines.
+    'doc.linesInBatch':
+      'Không hiển thị các dòng bút toán của chứng từ này ở đây: nếu chỉ tính từ chứng từ thì thiếu phần chiết khấu. Số ghi sổ, đã gồm chiết khấu, nằm trong các dòng đã ký của lô ở mục “{posts}”.',
     'doc.unbalancedShort': 'Không cân',
     'doc.cancel': 'HỦY: phê duyệt sẽ ghi bút toán đảo cho mọi dòng dưới đây.',
     'doc.post': 'Phê duyệt sẽ ghi sổ chứng từ nháp này đúng như hiển thị.',

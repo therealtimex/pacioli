@@ -786,6 +786,9 @@ export default language({
 
     'doc.unbalanced':
       'This document does not balance: debit {debit}, credit {credit}.',
+    // Task dw2 v2 (issue 245): a discounted batch item's lines.
+    'doc.linesInBatch':
+      'Its ledger lines aren’t shown here: worked out from the document alone, they leave the discount out. What it posts, discount included, is in the batch’s signed rows under “{posts}”.',
     'doc.unbalancedShort': 'Does not balance',
     'doc.cancel':
       'CANCEL: approving writes reversing ledger entries for everything below.',

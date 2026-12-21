@@ -203,7 +203,8 @@ const amounts245 = (
   snapshot: SampleSnapshot,
   lang: Lang245,
   approval: boolean,
-  currency = 'VND'
+  currency = 'VND',
+  batch = false
 ) =>
   as(
     {
@@ -219,7 +220,10 @@ const amounts245 = (
       h('div', { class: 'ui-card p-4' }, [
         h(DocumentContent, {
           snapshot,
-          lines: false,
+          // Task dw2 v2: a batch item draws its lines; the others are an
+          // approval page's, whose signed rows are its own card.
+          lines: batch,
+          postedInBatch: batch,
           enteredOnApproval: approval,
           onApproval: approval,
         }),
@@ -231,6 +235,7 @@ const AMOUNTS_245: {
   snapshot: SampleSnapshot;
   approval: boolean;
   currency?: string;
+  batch?: boolean;
 }[] = [
   {
     id: 'invoice',
@@ -268,6 +273,13 @@ const AMOUNTS_245: {
     label: 'Totals that disagree, on an approval: attention',
     snapshot: { ...SALE_245, grandTotal: '105500.00' },
     approval: true,
+  },
+  {
+    id: 'batch-item',
+    label: 'A batch item, 5,000 off: its lines are in the batch’s signed rows',
+    snapshot: SALE_245,
+    approval: true,
+    batch: true,
   },
   {
     id: 'unchecked-draft',
@@ -335,7 +347,8 @@ export default defineEntry({
         id: `amounts-${c.id}-${lang}`,
         kind: 'other' as const,
         label: `Issue 245, Amounts: ${c.label}, ${lang}`,
-        render: () => amounts245(c.snapshot, lang, c.approval, c.currency),
+        render: () =>
+          amounts245(c.snapshot, lang, c.approval, c.currency, c.batch),
       }))
     ),
     {
