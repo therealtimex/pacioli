@@ -6,6 +6,10 @@
  * px is cards there too (hh-book-cards, measured), never a sideways
  * scroll. Measured in Chromium (team/task/ga9/measure/): 0 px sideways and
  * no split SINV-… or date at 320, 390, 480 and 640 in en, vi and pl.
+ * Product/UX ga9 answer 3: in either card layout a value wider than the
+ * whole card (a very long voucher number) wraps inside its card as the
+ * last resort; a value that fits stays whole; the table from 480 px and
+ * print are unchanged (team/task/ga9/long-token/).
  *
  * Here, what a browser isn't needed for: the table stays a table for
  * screen readers (roles, the header clipped by CSS, not removed); each
@@ -301,5 +305,85 @@ test('task ga9: the measured cards are screen only, so a printed book is always 
     ) && /\.hh-book-cards td\[data-label\]::before/.test(inside),
     'the block display and the card labels are among the screen-only rules'
   );
+  t.end();
+});
+
+test('task ga9 (Product/UX answer 3): in a card, only a value wider than the card wraps; tables and print unchanged', (t) => {
+  const sfc = fs.readFileSync(SHEET, 'utf8');
+  const css = sfc.slice(sfc.indexOf('<style>'), sfc.indexOf('</style>'));
+  const lastResort =
+    /\{\s*display: inline-block;\s*max-width: 100%;\s*vertical-align: top;\s*white-space: normal;\s*overflow-wrap: anywhere;\s*\}/;
+  const screen = mediaBlocks(css, 'screen').join('\n');
+  const phone = mediaBlocks(css, '(max-width: 479px)').join('\n');
+  t.ok(
+    new RegExp(
+      '\\.hh-book-cards td \\.whitespace-nowrap ' + lastResort.source
+    ).test(screen),
+    'the measured cards (screen only): a whole value is an inline block no wider than its card, wrapping only inside it'
+  );
+  t.ok(
+    new RegExp('\\.hh-book td \\.whitespace-nowrap ' + lastResort.source).test(
+      phone
+    ),
+    'below 480 px (the shared cards): the same'
+  );
+  const elsewhere = [screen, phone].reduce(
+    (rest, b) => rest.replace(b, ''),
+    css
+  );
+  t.notOk(
+    /whitespace-nowrap/.test(elsewhere),
+    'nowhere else: the table from 480 px and print keep every value whole'
+  );
+  t.equal(
+    (css.match(/whitespace-nowrap/g) ?? []).length,
+    2,
+    'two rules, one per card layout'
+  );
+  t.end();
+});
+
+test('task ga9 (Product/UX answer 3): a voucher number wider than any card is still one whole span, its text complete', async (t) => {
+  const long = `SINV-${'0123456789'.repeat(6)}`;
+  const view: HouseholdView = {
+    ...INVOICED,
+    book: {
+      ...INVOICED.book,
+      sections: INVOICED.book.sections.map((s, i) =>
+        i === 0
+          ? {
+              ...s,
+              rows: s.rows.map((r, j) =>
+                j === s.rows.findIndex((x) => x.kind === 'entry')
+                  ? { ...r, cells: { ...r.cells, voucherNo: long } }
+                  : r
+              ),
+            }
+          : s
+      ),
+    },
+  };
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const s = await sheet(view, lang);
+    try {
+      const table = s.one('household-book-table')!;
+      const spans = allNodes(table).filter(
+        (n) => n.tag === 'span' && /\bwhitespace-nowrap\b/.test(cls(n))
+      );
+      const mine = spans.filter((n) => flat(n) === long);
+      t.equal(mine.length, 1, `${lang}: the long number is one whole span`);
+      t.notOk(
+        /[\u00ad\u200b\u2060]/.test(textOf(table)),
+        `${lang}: nothing inserted in the book's text (it copies as written)`
+      );
+      t.ok(
+        spans.some((n) => flat(n) === 'SINV-1002'),
+        `${lang}: an ordinary number is still its own whole span`
+      );
+    } finally {
+      s.unmount();
+    }
+  }
+  forgetCompiled();
   t.end();
 });

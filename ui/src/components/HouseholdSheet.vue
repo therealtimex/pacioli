@@ -548,7 +548,12 @@ const taxWords = computed(() => {
    a table whose description never shrinks under 9 rem (it wraps, a long
    word too), as AccountingBookSheet's .book-text; below 480 px it is
    cards (tbl-cards, styles.css), where a fixed row (a total, VAT, PIT)
-   stays bold on its own tint and a section heading spans the card. */
+   stays bold on its own tint and a section heading spans the card.
+   Product/UX ga9 answer 3: in either card layout a whole value (a voucher
+   number, a date) is an inline block no wider than its card: one that
+   fits is drawn whole as before, and only one wider than the whole card
+   wraps inside it (at its hyphen first), so the frame never scrolls
+   sideways. The table and print keep every value whole. */
 @media (min-width: 480px) {
   .hh-book .hh-book-text {
     min-width: 9rem;
@@ -612,6 +617,13 @@ const taxWords = computed(() => {
     padding-left: 0.5rem;
     padding-right: 0.5rem;
   }
+  .hh-book-cards td .whitespace-nowrap {
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: top;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 @media (max-width: 479px) {
   .hh-book tr[data-kind='heading'],
@@ -625,6 +637,13 @@ const taxWords = computed(() => {
     padding-right: 0.5rem;
   }
   .hh-book td {
+    overflow-wrap: anywhere;
+  }
+  .hh-book td .whitespace-nowrap {
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: top;
+    white-space: normal;
     overflow-wrap: anywhere;
   }
 }

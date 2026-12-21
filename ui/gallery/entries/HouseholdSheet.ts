@@ -66,6 +66,36 @@ const INVOICED: HouseholdView = {
   },
 };
 
+/**
+ * Task ga9 (Product/UX ga9 answer 3): a voucher number wider than any card
+ * (65 characters, synthetic). Below 480 px, and in the measured cards from
+ * 480 px, only it wraps inside its card; every number that fits stays whole.
+ */
+const LONG_VOUCHER: HouseholdView = {
+  ...INVOICED,
+  book: {
+    ...INVOICED.book,
+    sections: INVOICED.book.sections.map((s, i) =>
+      i === 0
+        ? {
+            ...s,
+            rows: s.rows.map((r, j) =>
+              j === s.rows.findIndex((x) => x.kind === 'entry')
+                ? {
+                    ...r,
+                    cells: {
+                      ...r.cells,
+                      voucherNo: `SINV-${'0123456789'.repeat(6)}`,
+                    },
+                  }
+                : r
+            ),
+          }
+        : s
+    ),
+  },
+};
+
 export default defineEntry({
   id: 'household-sheet',
   title: 'Household business page',
@@ -107,6 +137,20 @@ export default defineEntry({
       label: 'The same in Vietnamese',
       render: () =>
         as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () => sheet(INVOICED)),
+    },
+    {
+      id: 'long-voucher',
+      kind: 'long',
+      label:
+        'A voucher number wider than its card: only it wraps, inside the card; the others stay whole (task ga9)',
+      render: () => sheet(LONG_VOUCHER),
+    },
+    {
+      id: 'long-voucher-vi',
+      kind: 'long',
+      label: 'The same in Vietnamese',
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () => sheet(LONG_VOUCHER)),
     },
     {
       id: 'empty',
