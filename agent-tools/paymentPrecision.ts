@@ -6,7 +6,8 @@
  *
  * - create_draft_payment refuses such an input before drafting
  *   (AMOUNT_TOO_PRECISE, WRITE_OFF_TOO_PRECISE), naming the exact values
- *   nearest it.
+ *   nearest it; against an invoice that already owes a finer amount (an
+ *   older file), its full settlement first, and only exact parts of it.
  * - A draft holding one made another way (the model, a bank line, an older
  *   file): request_approval and request_batch_approval refuse it, and an
  *   approval already waiting for it can only be rejected.
@@ -16,9 +17,11 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import {
   PaymentInexact,
+  againstLegacy,
   companyMinorUnit,
   inexactAt,
-  nearestWords,
+  insteadWords,
+  legacyOf,
   paymentInexact,
   settlesLegacyOutstanding,
 } from 'models/baseModels/Payment/moneyPrecision';
@@ -27,33 +30,68 @@ import { ModelNameEnum } from 'models/types';
 import { AgentToolError, FieldIssue } from './errors';
 import { notPostable } from './outflowsPostable';
 
-const nearestParams = (nearest: string[]) => ({
-  nearestBelow: nearest.length > 1 ? nearest[0] : null,
-  nearestAbove: nearest[nearest.length - 1],
-});
+/**
+ * The exact values named, in params: below and above the value given.
+ * Against a legacy balance only those below what is owed are named, so
+ * one side, or both, can be null.
+ */
+const nearestParams = (x: { value: string; nearest: string[] }) => {
+  const given = x.value.replace(/^-/, '');
+  const [whole, frac = ''] = given.split('.');
+  const units = (v: string, width: number) => {
+    const [i, f = ''] = v.replace(/^-/, '').split('.');
+    return BigInt(i + f.padEnd(width, '0').slice(0, width));
+  };
+  const width = Math.max(
+    frac.length,
+    ...x.nearest.map((n) => (n.split('.')[1] ?? '').length)
+  );
+  const at = units(whole + (frac ? `.${frac}` : ''), width);
+  return {
+    nearestBelow: x.nearest.find((n) => units(n, width) < at) ?? null,
+    nearestAbove: x.nearest.find((n) => units(n, width) > at) ?? null,
+  };
+};
+
+const legacyParams = (legacy?: {
+  invoice: string;
+  outstanding: string;
+}): Record<string, string> =>
+  legacy ? { invoice: legacy.invoice, outstanding: legacy.outstanding } : {};
+
+const partialOn = (fyo: Fyo) =>
+  !!fyo.singles.AccountingSettings?.enablePartialPayment;
 
 /**
  * create_draft_payment: `given` (the input `amount` or `writeoff`) when it
  * is finer than the company currency, as the field's refusal; else null.
  * An `amount` equal to `outstanding`, the invoice's stored outstanding,
  * when that is itself finer (lead's BLOCKED-1: a legacy balance paid in
- * full; the tool drafts one row of `amount`) is not refused. A write-off
+ * full; the tool drafts one row of `amount`) is not refused; any other
+ * finer amount against it is refused naming that full settlement, and
+ * only exact parts of it (lead's reading decision 1, B1). A write-off
  * never passes `outstanding`.
  */
 export function moneyTooPrecise(
   fyo: Fyo,
   field: 'amount' | 'writeoff',
   given: string,
-  outstanding?: Money | null
+  outstanding?: Money | null,
+  invoice?: string
 ): FieldIssue | null {
   const unit = companyMinorUnit(fyo);
-  const inexact = unit ? inexactAt(given, unit.decimals) : null;
-  if (!unit || !inexact) return null;
+  const found = unit ? inexactAt(given, unit.decimals) : null;
+  if (!unit || !found) return null;
   if (
     field === 'amount' &&
     settlesLegacyOutstanding(fyo.pesa(given), outstanding, unit.decimals)
   )
     return null;
+  const inexact = againstLegacy(
+    found,
+    field === 'amount' ? legacyOf(invoice, outstanding, unit.decimals) : null,
+    partialOn(fyo)
+  );
   const what = field === 'writeoff' ? 'a write-off of' : 'an amount of';
   return {
     field,
@@ -62,7 +100,7 @@ export function moneyTooPrecise(
       unit.currency
     } has (${
       unit.decimals
-    }), so it can't post exactly as given. Give it as ${nearestWords(
+    }), so it can't post exactly as given. Give it as ${insteadWords(
       inexact,
       unit.currency
     )}. Nothing was saved.`,
@@ -70,7 +108,8 @@ export function moneyTooPrecise(
       [field]: inexact.value,
       currency: unit.currency,
       decimals: unit.decimals,
-      ...nearestParams(inexact.nearest),
+      ...nearestParams(inexact),
+      ...legacyParams(inexact.legacy),
     },
   };
 }
@@ -88,7 +127,7 @@ export async function paymentInexactOf(
 function agentWords(x: PaymentInexact): string {
   return `${
     x.sentence
-  } Discard it (discard_draft) and draft it again with ${nearestWords(
+  } Discard it (discard_draft) and draft it again with ${insteadWords(
     x,
     x.currency
   )}.`;
@@ -105,7 +144,8 @@ const details = (doc: Doc, x: PaymentInexact, field: string) => ({
   value: x.value,
   currency: x.currency,
   decimals: x.decimals,
-  ...nearestParams(x.nearest),
+  ...nearestParams(x),
+  ...(x.legacy ? { outstanding: x.legacy.outstanding } : {}),
 });
 
 /** request_approval: refused before an approval is spent on it. */
@@ -150,7 +190,7 @@ export async function assertPaymentExactApprovable(
       x.sentence
     )} Nothing was approved; reject ${
       batch ? 'the batch' : 'it'
-    }. Then it is drafted again with ${nearestWords(x, x.currency)}.`,
+    }. Then it is drafted again with ${insteadWords(x, x.currency)}.`,
     { ...details(doc, x, 'id'), reason: x.code }
   );
 }

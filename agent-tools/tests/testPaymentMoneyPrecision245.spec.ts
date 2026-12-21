@@ -1167,8 +1167,16 @@ function legacyBlock(
     rest: string;
     other: string;
     writeoffFiner: string;
+    /** An exact write-off; for VND odd, against half a đồng (D-1). */
     writeoffExact: string;
     shown: string;
+    currency: string;
+    decimals: number;
+    /** The exact parts named for `rest` and `other` (below what is owed). */
+    restParts: string[];
+    otherParts: string[];
+    /** Finer and above what is owed: no part named. */
+    above: string;
     /** Two rows, the first all that is owed, adding up to an exact amount. */
     twoRows: [string, string];
     twoAmount: string;
@@ -1177,7 +1185,7 @@ function legacyBlock(
   const fyo = getTestFyo({ postingGate: approvalsPostingGate });
   OPEN.push(fyo);
   const T = tools(fyo, `legacy-${label}`);
-  const { tool, refused, issueOf, approve, ledger, allLedger } = T;
+  const { tool, refused, issueOf, approve, count, ledger, allLedger } = T;
   let c: Awaited<ReturnType<typeof company>>;
 
   /** A posted sale, then stored as a file from before the rounding holds it. */
@@ -1343,6 +1351,16 @@ function legacyBlock(
       { [c.cash]: f.shown, [c.receivable]: `-${f.shown}` },
       'the signed posting rounds it, as before this round (the one exception, follow-ups)'
     );
+    const side = (k: 'debit' | 'credit') =>
+      (approval.posting as Any[]).reduce(
+        (sum: bigint, l: Any) => sum + (parseUnits(String(l[k])) ?? 0n),
+        0n
+      );
+    t.equal(
+      side('debit'),
+      side('credit'),
+      'with no write-off the signed posting balances'
+    );
     await tool('submit_document', { schemaName: 'Payment', name: pay });
     t.deepEqual(
       await ledger(pay),
@@ -1377,15 +1395,65 @@ function legacyBlock(
         name: r.payment.name,
       });
     }
-    for (const amount of [f.rest, f.other])
+    const full = `exactly ${f.grand}, what ${name} owes from an older file, to settle it in full`;
+    const parts = (p: string[]) =>
+      p.length
+        ? `${full}, or an exact part of it, such as ${p.join(
+            ' or '
+          )}, which leaves the rest owing`
+        : full;
+    // Test values only: a Number is exact enough to order them.
+    const sides = (p: string[], given: string) => ({
+      nearestBelow: p.find((x) => Number(x) < Number(given)) ?? null,
+      nearestAbove: p.find((x) => Number(x) > Number(given)) ?? null,
+    });
+    for (const [amount, named, params] of [
+      [f.rest, f.restParts, sides(f.restParts, f.rest)],
+      [f.other, f.otherParts, sides(f.otherParts, f.other)],
+      [f.above, [], { nearestBelow: null, nearestAbove: null }],
+    ] as const) {
+      const issue = issueOf(await refused(() => receipt(name, { amount })));
+      t.equal(issue.code, 'AMOUNT_TOO_PRECISE', `${amount}: not what is owed`);
       t.equal(
-        issueOf(await refused(() => receipt(name, { amount }))).code,
-        'AMOUNT_TOO_PRECISE',
-        `${amount}: not what is owed`
+        issue.message,
+        `an amount of ${amount} has more decimals than ${f.currency} has (${
+          f.decimals
+        }), so it can't post exactly as given. Give it as ${parts(
+          named as string[]
+        )}. Nothing was saved.`,
+        `${amount}: the words name the full settlement first, then only exact parts below what is owed`
       );
+      t.deepEqual(
+        issue.params,
+        {
+          amount,
+          currency: f.currency,
+          decimals: f.decimals,
+          ...params,
+          invoice: name,
+          outstanding: f.grand,
+        },
+        `${amount}: params`
+      );
+    }
+    // With part payments off, only the full settlement is named.
+    const settings = fyo.singles.AccountingSettings as Any;
+    settings.enablePartialPayment = false;
+    try {
+      const issue = issueOf(
+        await refused(() => receipt(name, { amount: f.rest }))
+      );
+      t.equal(
+        issue.message,
+        `an amount of ${f.rest} has more decimals than ${f.currency} has (${f.decimals}), so it can't post exactly as given. Give it as ${full}. Nothing was saved.`,
+        'part payments off: no part named'
+      );
+    } finally {
+      settings.enablePartialPayment = true;
+    }
   });
 
-  test(`legacy ${label}: a write-off finer than the currency is refused; an exact one on the full settlement is taken`, async (t) => {
+  test(`legacy ${label}: a write-off finer than the currency is refused; an exact one (${f.writeoffExact}) on the full settlement is taken: the signed rows balance, the ledger is exact`, async (t) => {
     const name = await legacy();
     t.equal(
       issueOf(
@@ -1394,13 +1462,31 @@ function legacyBlock(
         )
       ).code,
       'WRITE_OFF_TOO_PRECISE',
-      'never exempt'
+      'a finer write-off: never exempt'
     );
     const r = await receipt(name, {
       amount: f.grand,
       writeoff: f.writeoffExact,
     });
     const approval = await approve('Payment', r.payment.name);
+    // postingOf writes the cash row gross (Dr the amount, Cr the write-off)
+    // beside the write-off Dr and the receivable Cr: the amount rounds the
+    // same on both sides, so the signed rows balance. For VND, half a đồng
+    // with an odd write-off is the case that showed it (lead's addendum 1
+    // to reading decision 1).
+    const rows = approval.posting as Any[];
+    const side = (k: 'debit' | 'credit') =>
+      rows.reduce(
+        (sum: bigint, l: Any) => sum + (parseUnits(String(l[k])) ?? 0n),
+        0n
+      );
+    t.equal(side('debit'), side('credit'), 'the signed rows balance');
+    const signedCash = rows.find((l: Any) => l.account === c.cash);
+    t.deepEqual(
+      [exact(signedCash.debit), exact(signedCash.credit)],
+      [exact(f.shown), exact(f.writeoffExact)],
+      `signed cash row: Dr ${f.shown} (the amount rounded, the accepted legacy exception), Cr ${f.writeoffExact}`
+    );
     await tool('submit_document', {
       schemaName: 'Payment',
       name: r.payment.name,
@@ -1415,10 +1501,56 @@ function legacyBlock(
         [c.receivable]: `-${exact(f.grand)}`,
         [c.writeOff]: exact(f.writeoffExact),
       },
-      'the money moved is the finer rest (the legacy exception carries to it)'
+      'the ledger: exactly, the money moved being the finer rest'
     );
-    t.ok(approval.posting, 'signed');
     t.equal(await owed(name), exact('0'), 'settled');
+  });
+
+  test(`legacy ${label}: a partial draft is refused at request and decision naming the full settlement`, async (t) => {
+    const name = await legacy();
+    const partial = await draft(name, f.rest, [f.rest]);
+    const full = `exactly ${
+      f.grand
+    }, what ${name} owes from an older file, to settle it in full, or an exact part of it, such as ${f.restParts.join(
+      ' or '
+    )}, which leaves the rest owing`;
+    const one = await refused(() =>
+      tool('request_approval', { schemaName: 'Payment', name: partial })
+    );
+    t.equal(
+      one.message,
+      `name: Payment ${partial} can't post as it stands: The amount ${f.rest} has more decimals than ${f.currency} has (${f.decimals}), so this payment can't post exactly. Discard it (discard_draft) and draft it again with ${full}. No approval was requested.`,
+      'request: the words'
+    );
+    t.deepEqual(
+      [
+        one.details?.outstanding,
+        one.details?.nearestBelow,
+        one.details?.nearestAbove,
+      ],
+      [f.grand, f.restParts[0], f.restParts[1]],
+      'request: details'
+    );
+    const { approval } = await beforeThisRound(() =>
+      tool('request_approval', { schemaName: 'Payment', name: partial })
+    );
+    const err = await refused(() =>
+      decideApproval(
+        fyo,
+        approval.id,
+        {
+          decision: 'approve',
+          approverId: 'human-1',
+          approverKind: 'human',
+          reason: 'checked',
+        },
+        TOKEN
+      )
+    );
+    t.ok(
+      err.message.endsWith(`Then it is drafted again with ${full}.`),
+      'decision: the full settlement named'
+    );
   });
 
   test(`legacy ${label}: partial, other-value and two-row drafts can't be requested (single, batch) nor approved when asked before this round`, async (t) => {
@@ -1646,6 +1778,12 @@ legacyBlock(
     writeoffFiner: '0.005',
     writeoffExact: '0.77',
     shown: '10.78',
+    currency: 'USD',
+    decimals: 2,
+    restParts: ['5.77', '5.78'],
+    // 10.78 is above what is owed: not named.
+    otherParts: ['10.77'],
+    above: '10.7865',
     twoRows: ['10.7755', '0.2245'],
     twoAmount: '11.00',
   }
@@ -1666,7 +1804,13 @@ legacyBlock(
     rest: '600000.5',
     other: '999999.5',
     writeoffFiner: '0.5',
-    writeoffExact: '500',
+    // Odd, against half a đồng: D-1's case.
+    writeoffExact: '1',
+    currency: 'VND',
+    decimals: 0,
+    restParts: ['600000', '600001'],
+    otherParts: ['999999', '1000000'],
+    above: '1000001.5',
     twoRows: ['1000000.5', '0.5'],
     twoAmount: '1000001',
     // postingOf rounds with pesa's round: half to even.

@@ -103,7 +103,7 @@ const input = s.object({
   amount: s.money({
     positive: true,
     description:
-      'Amount, decimal string, > 0 and <= the invoice outstanding amount (use the exact outstandingAmount string to pay in full). Less than the outstanding is a partial payment (requires enablePartialPayment). For an invoice in the company currency, no more decimals than that currency has (whole đồng for VND; cents for USD): refused otherwise (AMOUNT_TOO_PRECISE), never rounded.',
+      'Amount, decimal string, > 0 and <= the invoice outstanding amount (use the exact outstandingAmount string to pay in full). Less than the outstanding is a partial payment (requires enablePartialPayment). For an invoice in the company currency, no more decimals than that currency has (whole đồng for VND; cents for USD): refused otherwise (AMOUNT_TOO_PRECISE), never rounded; except that an invoice which already owes a finer amount (from an older file) is paid in full by exactly its outstandingAmount (an exact writeoff may go with it; a finer one is still refused). The refusal names that full settlement, and any exact part of it (params outstanding, nearestBelow, nearestAbove).',
   }),
   date: s.date('Payment date, YYYY-MM-DD. Required.'),
   cashAccount: s.string({
@@ -398,7 +398,8 @@ export const createDraftPayment: WriteTool = {
       fyo,
       'amount',
       args.amount,
-      outstanding
+      outstanding,
+      args.invoice
     );
     if (amountTooPrecise) issues.push(amountTooPrecise);
     if (invoice.submitted && !invoice.cancelled) {

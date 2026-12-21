@@ -19,7 +19,10 @@
  * stored outstanding is itself finer (a file from before WP1.1's rounding)
  * can be settled by exactly that, in full, on its one row (and as the
  * payment's amount when it is the payment's only row); never by a finer
- * write-off. Its signed posting still rounds (follow-ups).
+ * write-off (an exact one is fine: lead's addendum 1 to reading decision
+ * 1). Its signed posting still rounds (follow-ups). A refusal of a value
+ * against such an invoice names that full settlement as the way to settle
+ * it (reading decision 1, B1).
  *
  * Nothing is rounded: a draft holding such a value can still be saved,
  * opened, corrected and discarded. A currency whose minor unit isn't known
@@ -95,7 +98,66 @@ export function nearestWords(inexact: InexactValue, currency: string): string {
   return b ? `${a} or ${b}` : `${a}, the smallest ${currency} amount`;
 }
 
-/** A payment's value finer than the company currency, the first found. */
+/**
+ * An invoice whose live stored outstanding is finer than the minor unit (a
+ * file from before WP1.1's rounding): paid in full by exactly that, it is
+ * settled (the one exception).
+ */
+export interface LegacyBalance {
+  invoice: string;
+  /** Exactly, trailing zeros dropped ("1000000.5"). */
+  outstanding: string;
+}
+
+/**
+ * The legacy balance `inexact` is refused against, its nearest values
+ * kept only where they are exact parts of it: below what is owed, and only
+ * with part payments on. The full settlement is the way to settle it.
+ */
+export function againstLegacy<T extends InexactValue>(
+  inexact: T,
+  legacy: LegacyBalance | null,
+  partial: boolean
+): T & { legacy?: LegacyBalance } {
+  if (!legacy) return inexact;
+  const owed = legacy.outstanding.replace(/^-/, '');
+  const below = (v: string) => {
+    const a = v.replace(/^-/, '');
+    const [ai, af = ''] = a.split('.');
+    const [oi, of = ''] = owed.split('.');
+    const width = Math.max(af.length, of.length);
+    return (
+      BigInt(ai + af.padEnd(width, '0')) < BigInt(oi + of.padEnd(width, '0'))
+    );
+  };
+  return {
+    ...inexact,
+    nearest: partial ? inexact.nearest.filter(below) : [],
+    legacy,
+  };
+}
+
+/**
+ * What to give instead, after "with" or "as": the exact values nearest it
+ * ("29000 or 29001"); against a legacy balance, its full settlement first,
+ * then any exact part of it ("exactly 1000000.5, what SINV-1001 owes from
+ * an older file, to settle it in full, or an exact part of it, such as
+ * 999999 or 1000000, which leaves the rest owing").
+ */
+export function insteadWords(
+  x: { nearest: string[]; legacy?: LegacyBalance; decimals: number },
+  currency: string
+): string {
+  if (!x.legacy) return nearestWords(x as InexactValue, currency);
+  const full = `exactly ${x.legacy.outstanding}, what ${x.legacy.invoice} owes from an older file, to settle it in full`;
+  const [a, b] = x.nearest;
+  if (!a) return full;
+  return `${full}, or an exact part of it, such as ${
+    b ? `${a} or ${b}` : a
+  }, which leaves the rest owing`;
+}
+
+/** A payment's value the approval can't sign as it posts, the first found. */
 export interface PaymentInexact extends InexactValue {
   code: MoneyPrecisionCode;
   field: 'amount' | 'writeoff' | 'for';
@@ -103,6 +165,8 @@ export interface PaymentInexact extends InexactValue {
   row?: number;
   invoice?: string;
   currency: string;
+  /** The legacy balance of the invoice it is refused against. */
+  legacy?: LegacyBalance;
   /** "The write-off 29000.5 has more decimals than VND has (0), so this payment can't post exactly." */
   sentence: string;
 }
@@ -147,6 +211,17 @@ async function liveOutstanding(
     : fyo.pesa(row.outstandingAmount);
 }
 
+/** `outstanding` as a legacy balance of `invoice` when it is finer. */
+export function legacyOf(
+  invoice: string | undefined,
+  outstanding: Money | null | undefined,
+  decimals: number
+): LegacyBalance | null {
+  if (!invoice || !outstanding || !isPesa(outstanding)) return null;
+  const inexact = inexactAt(outstanding.store, decimals);
+  return inexact ? { invoice, outstanding: inexact.value } : null;
+}
+
 /**
  * The first of `amount`, `writeoff` and the `for` rows' amounts (in that
  * order) finer than the company currency's minor unit; null when all are
@@ -158,8 +233,12 @@ async function liveOutstanding(
  * - a row is exempt when it is the payment's only row for its invoice and
  *   equals that invoice's live finer outstanding;
  * - `amount` is exempt when the payment has that one row only and equals
- *   it (nothing unallocated);
+ *   it (nothing unallocated); an exact write-off may go with it (lead's
+ *   addendum 1 to reading decision 1);
  * - `writeoff` never is.
+ * A refusal against an invoice holding such a balance (a row's invoice; the
+ * amount's, with one row) carries it (`legacy`), nearest values kept only
+ * as exact parts of it.
  */
 export async function paymentInexact(doc: Doc): Promise<PaymentInexact | null> {
   const unit = companyMinorUnit(doc.fyo);
@@ -191,24 +270,26 @@ export async function paymentInexact(doc: Doc): Promise<PaymentInexact | null> {
     `${String(ref.referenceType ?? '')}\u0000${String(
       ref.referenceName ?? ''
     )}`;
+  const partial = !!doc.fyo.singles.AccountingSettings?.enablePartialPayment;
   const exempt: boolean[] = [];
+  const legacies: (LegacyBalance | null)[] = [];
   for (const ref of rows) {
     const amount = ref.amount as Money | undefined;
     const alone = rows.filter((r) => key(r) === key(ref)).length === 1;
+    const outstanding = await liveOutstanding(
+      doc.fyo,
+      ref.referenceType as string,
+      ref.referenceName as string
+    );
+    legacies.push(
+      legacyOf(ref.referenceName as string | undefined, outstanding, decimals)
+    );
     exempt.push(
       !!amount &&
         isPesa(amount) &&
         alone &&
         !!inexactAt(amount.store, decimals) &&
-        settlesLegacyOutstanding(
-          amount,
-          await liveOutstanding(
-            doc.fyo,
-            ref.referenceType as string,
-            ref.referenceName as string
-          ),
-          decimals
-        )
+        settlesLegacyOutstanding(amount, outstanding, decimals)
     );
   }
   const amount = doc.amount as Money | undefined;
@@ -218,21 +299,27 @@ export async function paymentInexact(doc: Doc): Promise<PaymentInexact | null> {
     !!amount &&
     isPesa(amount) &&
     amount.abs().eq((rows[0].amount as Money).abs());
-  const head =
-    (amountExempt
-      ? null
-      : check(
-          doc.amount,
-          'AMOUNT_TOO_PRECISE',
-          'amount',
-          (v) => `The amount ${v}`
-        )) ??
-    check(
-      doc.writeoff,
-      'WRITE_OFF_TOO_PRECISE',
-      'writeoff',
-      (v) => `The write-off ${v}`
-    );
+  const writeOffFiner = check(
+    doc.writeoff,
+    'WRITE_OFF_TOO_PRECISE',
+    'writeoff',
+    (v) => `The write-off ${v}`
+  );
+  const amountFiner = amountExempt
+    ? null
+    : check(
+        doc.amount,
+        'AMOUNT_TOO_PRECISE',
+        'amount',
+        (v) => `The amount ${v}`
+      );
+  const head = amountFiner
+    ? againstLegacy(
+        amountFiner,
+        rows.length === 1 ? legacies[0] : null,
+        partial
+      )
+    : writeOffFiner;
   if (head) return head;
   for (const [row, ref] of rows.entries()) {
     if (exempt[row]) continue;
@@ -247,21 +334,24 @@ export async function paymentInexact(doc: Doc): Promise<PaymentInexact | null> {
           : `The amount ${v} allocated on row ${row + 1}`,
       { row, ...(invoice ? { invoice } : {}) }
     );
-    if (found) return found;
+    if (found) return againstLegacy(found, legacies[row], partial);
   }
   return null;
+}
+
+/** The core's way out of `x`, before "Nothing was posted." */
+export function coreWayOut(x: PaymentInexact): string {
+  return `Change it to ${insteadWords(
+    x,
+    x.currency
+  )}, then ask for approval again.`;
 }
 
 export class PaymentPrecisionError extends ValidationError {
   code: MoneyPrecisionCode;
   inexact: PaymentInexact;
   constructor(inexact: PaymentInexact) {
-    super(
-      `${inexact.sentence} Change it to ${nearestWords(
-        inexact,
-        inexact.currency
-      )}, then ask for approval again. Nothing was posted.`
-    );
+    super(`${inexact.sentence} ${coreWayOut(inexact)} Nothing was posted.`);
     this.code = inexact.code;
     this.inexact = inexact;
     this.name = 'PaymentPrecisionError';
