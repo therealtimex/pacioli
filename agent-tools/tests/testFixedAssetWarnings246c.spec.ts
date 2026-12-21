@@ -918,6 +918,66 @@ const facts = (ws: Any[]) =>
   });
 }
 
+/* T: the date-bounded sum nets credits on the expense account, and    */
+/* counts an opening dated before the draft.                            */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof fa3Company>>;
+
+  test('T1: an entry naming the asset and its reversal, both in March: March drafted after reads no change', async (t) => {
+    c = await fa3Company(fyo, 'fa3t');
+    await c.je('2026-03-10', byHand('500000', 'TS-W'));
+    await c.je('2026-03-12', [
+      { account: '2141', debit: '500000', fixedAsset: 'TS-W' },
+      { account: '6422', credit: '500000', fixedAsset: 'TS-W' },
+    ]);
+    const { journalEntry } = await c.depreciation('2026-03');
+    t.deepEqual(
+      facts(await basisRead(fyo, journalEntry.name)),
+      [],
+      'net 0 booked to 31 March: 2,000,000 drafted is what the schedule needs'
+    );
+  });
+
+  test('T1: close', async () => {
+    await fyo.close();
+  });
+}
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof fa3Company>>;
+
+  test('T2: an opening as at 28 February: March drafted after reads no change', async (t) => {
+    c = await fa3Company(fyo, 'fa3u');
+    await c.setAsset('TS-W', {
+      inServiceDate: '2025-01-01',
+      openingDate: '2026-02-28',
+      openingAccumulatedDepreciation: '10000000',
+      remainingLifeMonths: 55,
+    });
+    const { journalEntry } = await c.depreciation('2026-03');
+    const drafted = (await basisRead(fyo, journalEntry.name)).map(
+      (w) => w.drafted
+    );
+    t.deepEqual(drafted, [], 'the 10,000,000 opening counts against March');
+    const lines = (await c
+      .knex('JournalEntryAccount')
+      .where({ parent: journalEntry.name, fixedAsset: 'TS-W' })
+      .select('debit')) as Any[];
+    t.deepEqual(
+      lines
+        .map((l) => fyo.pesa(l.debit ?? 0).round(2))
+        .filter((v) => v !== '0.00'),
+      ['2000000.00'],
+      'the draft books 2,000,000: 110,000,000 over 55 months'
+    );
+  });
+
+  test('T2: close', async () => {
+    await fyo.close();
+  });
+}
+
 test('restore the tokens', (t) => {
   if (tokenBefore === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
   else process.env.PACIOLI_APPROVER_TOKEN = tokenBefore;
