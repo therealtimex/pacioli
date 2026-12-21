@@ -1642,6 +1642,13 @@ function legacyBlock(
       ['AMOUNT_TOO_PRECISE', 'for', 0],
       'two rows for one invoice: the first row is refused'
     );
+    t.equal(r.details?.outstanding, f.grand, 'the row names what is owed');
+    t.ok(
+      r.message.includes(
+        `The amount ${f.grand} allocated to ${name} has more decimals than ${f.currency} has (${f.decimals}), so this payment can't post exactly. Discard it (discard_draft) and draft it again with exactly ${f.grand}, what ${name} owes from an older file, to settle it in full`
+      ),
+      'the row: the full settlement named'
+    );
   });
 
   test(`legacy ${label}: the amount is exempt only for a payment of one invoice (a second invoice's row, even of nothing, ends it)`, async (t) => {
