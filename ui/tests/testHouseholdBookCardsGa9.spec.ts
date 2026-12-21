@@ -261,3 +261,45 @@ test('task ga9: the rules: the floor only from 480 px, the forced cards as the s
   );
   t.end();
 });
+
+/** The text of every `@media <query> {…}` block in css, braces matched. */
+function mediaBlocks(css: string, query: string): string[] {
+  const out: string[] = [];
+  const head = `@media ${query} {`;
+  for (let at = css.indexOf(head); at >= 0; at = css.indexOf(head, at + 1)) {
+    let depth = 0;
+    for (let i = at + head.length - 1; i < css.length; i++) {
+      if (css[i] === '{') depth++;
+      else if (css[i] === '}' && --depth === 0) {
+        out.push(css.slice(at, i + 1));
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+test('task ga9: the measured cards are screen only, so a printed book is always the table', (t) => {
+  const sfc = fs.readFileSync(SHEET, 'utf8');
+  const css = sfc.slice(sfc.indexOf('<style>'), sfc.indexOf('</style>'));
+  const screen = mediaBlocks(css, 'screen');
+  t.equal(screen.length, 1, 'one screen-only block');
+  const inside = screen.join('\n');
+  const outside = screen.reduce((rest, b) => rest.replace(b, ''), css);
+  t.ok(
+    (inside.match(/\.hh-book-cards/g) ?? []).length >= 10,
+    'the measured card rules sit inside it'
+  );
+  t.notOk(
+    /\.hh-book-cards/.test(outside),
+    'no measured card rule outside @media screen (print keeps the table)'
+  );
+  t.notOk(/@media print/.test(css), 'and no print rule brings cards back');
+  t.ok(
+    /\.hh-book-cards,\s*\.hh-book-cards tbody,\s*\.hh-book-cards tfoot,\s*\.hh-book-cards tr,\s*\.hh-book-cards td \{\s*display: block;/.test(
+      inside
+    ) && /\.hh-book-cards td\[data-label\]::before/.test(inside),
+    'the block display and the card labels are among the screen-only rules'
+  );
+  t.end();
+});

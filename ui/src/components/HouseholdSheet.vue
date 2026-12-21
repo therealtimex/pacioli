@@ -557,57 +557,61 @@ const taxWords = computed(() => {
 }
 /* A book too wide for its frame from 480 px: the cards of styles.css's
    tbl-cards, word for word, by this class (as AccountingBookSheet's
-   book-cards). */
-.hh-book-cards thead {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-.hh-book-cards,
-.hh-book-cards tbody,
-.hh-book-cards tfoot,
-.hh-book-cards tr,
-.hh-book-cards td {
-  display: block;
-}
-.hh-book-cards tr {
-  border-bottom: 1px solid var(--color-border-subtle);
-  padding-top: 0.5rem;
-  padding-bottom: 0.5rem;
-}
-.hh-book.hh-book-cards td {
-  border: 0;
-  padding-top: 0.125rem;
-  padding-bottom: 0.125rem;
-  text-align: left;
-  min-width: 0;
-  max-width: none;
-  overflow-wrap: anywhere;
-}
-.hh-book-cards td.cell-none {
-  display: none;
-}
-.hh-book-cards td[data-label]::before {
-  content: attr(data-label) ': ';
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.025em;
-  color: var(--color-text-muted);
-}
-.hh-book-cards tr[data-kind='heading'],
-.hh-book-cards .hh-book-heading {
-  display: block;
-  overflow-wrap: anywhere;
-}
-.hh-book-cards
-  tr[data-kind]:not([data-kind='entry']):not([data-kind='heading']) {
-  background: var(--color-surface-subtle);
-  padding-left: 0.5rem;
-  padding-right: 0.5rem;
+   book-cards).
+   Screen only: on paper (wider than 479 px) the book stays the table,
+   whatever the screen measured. */
+@media screen {
+  .hh-book-cards thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .hh-book-cards,
+  .hh-book-cards tbody,
+  .hh-book-cards tfoot,
+  .hh-book-cards tr,
+  .hh-book-cards td {
+    display: block;
+  }
+  .hh-book-cards tr {
+    border-bottom: 1px solid var(--color-border-subtle);
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+  .hh-book.hh-book-cards td {
+    border: 0;
+    padding-top: 0.125rem;
+    padding-bottom: 0.125rem;
+    text-align: left;
+    min-width: 0;
+    max-width: none;
+    overflow-wrap: anywhere;
+  }
+  .hh-book-cards td.cell-none {
+    display: none;
+  }
+  .hh-book-cards td[data-label]::before {
+    content: attr(data-label) ': ';
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.025em;
+    color: var(--color-text-muted);
+  }
+  .hh-book-cards tr[data-kind='heading'],
+  .hh-book-cards .hh-book-heading {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+  .hh-book-cards
+    tr[data-kind]:not([data-kind='entry']):not([data-kind='heading']) {
+    background: var(--color-surface-subtle);
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
 }
 @media (max-width: 479px) {
   .hh-book tr[data-kind='heading'],
