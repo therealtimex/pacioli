@@ -915,6 +915,7 @@ export type FixedAssetWarningView =
       date: string;
       drafted: string;
       schedule: string;
+      /** Booked or drafted for it dated up to `date`, outside this draft. */
       bookedOrDrafted: string;
       /** schedule − bookedOrDrafted; ≤ 0: nothing more is needed. */
       due: string;

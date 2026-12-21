@@ -6567,11 +6567,11 @@ export default language({
     'fixedAssetWarning.beyond':
       'Thêm bút toán ({count}) trong Sổ tài sản cố định',
     'fixedAssetWarning.basis.needs':
-      '{asset}: bản nháp này ghi {drafted}, nhưng lập lại bây giờ cho {due} đến {date}: {schedule} theo lịch khấu hao, trừ {booked} đã ghi sổ hoặc đã lập nháp cho tài sản này ngoài bản nháp này.',
+      '{asset}: bản nháp này ghi {drafted}, nhưng lịch khấu hao cần {due} đến {date}: {schedule} theo lịch khấu hao, trừ {booked} đã ghi sổ hoặc đã lập nháp cho tài sản này đến {date} ngoài bản nháp này.',
     'fixedAssetWarning.basis.nothing':
-      '{asset}: bản nháp này ghi {drafted}, nhưng đến {date} tài sản này không cần ghi thêm: lịch khấu hao đạt {schedule}, và {booked} đã được ghi sổ hoặc lập nháp ngoài bản nháp này.',
+      '{asset}: bản nháp này ghi {drafted}, nhưng đến {date} tài sản này không cần ghi thêm: lịch khấu hao đạt {schedule}, và {booked} đã được ghi sổ hoặc lập nháp đến {date} ngoài bản nháp này.',
     'fixedAssetWarning.basis.beyond':
-      '{asset}: bản nháp này ghi {drafted}, nhưng đến {date} tài sản này không cần ghi thêm: {booked} đã được ghi sổ hoặc lập nháp ngoài bản nháp này, nhiều hơn {beyond} so với {schedule} theo lịch khấu hao.',
+      '{asset}: bản nháp này ghi {drafted}, nhưng đến {date} tài sản này không cần ghi thêm: {booked} đã được ghi sổ hoặc lập nháp đến {date} ngoài bản nháp này, nhiều hơn {beyond} so với {schedule} theo lịch khấu hao.',
     'fixedAssetWarning.basis.notInService':
       '{asset}: bản nháp này ghi {drafted}, nhưng tài sản chỉ đưa vào sử dụng từ {inService}, nên đến {date} chưa có khấu hao.',
     'fixedAssetWarning.basis.openingCovers':
@@ -6579,7 +6579,7 @@ export default language({
     'fixedAssetWarning.basis.disposed':
       '{asset}: bản nháp này ghi {drafted}, nhưng tài sản đã thanh lý ngày {disposalDate} ({entry}), nên không cần ghi thêm.',
     'fixedAssetWarning.basis.why':
-      'Đã có thay đổi sau khi lập bản nháp này: một đối chiếu hết hiệu lực, một bút toán gắn tài sản được ghi sổ, lập nháp hoặc hủy, hoặc thông tin tài sản đã đổi. Các bản nháp đang mở có gắn tài sản được tính là đã ghi.',
+      'Đã có thay đổi sau khi lập bản nháp này: một đối chiếu hết hiệu lực, một bút toán gắn tài sản được ghi sổ, lập nháp hoặc hủy, hoặc thông tin tài sản đã đổi. Các bản nháp đang mở có gắn tài sản, ghi ngày đến ngày của bản nháp này, được tính là đã ghi.',
     'fixedAssetWarning.basis.unnamedAlso':
       'Tài khoản này cũng có bút toán không gắn tài sản cố định nào.',
     'fixedAssetWarning.wayOut.approval':

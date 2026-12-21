@@ -33,6 +33,7 @@ import {
 import { AgentToolError } from '../errors';
 import { approvalsPostingGate } from '../postingGate';
 import { Any, byHand, codes, fa3Company } from './fa3Company';
+import { dayIn } from 'models/fixedAssets/reconciliation';
 
 const tokenBefore = process.env.PACIOLI_APPROVER_TOKEN;
 const agentTokenBefore = process.env.PACIOLI_AGENT_TOOL_TOKEN;
@@ -723,9 +724,7 @@ const assetKeys = (o: Any) =>
       { id: 'p-1', schemaName: 'JournalEntry', name: dep },
       { id: 'p-2', schemaName: 'JournalEntry', name: posted },
     ]);
-    // The open April draft counts as booked or drafted for March too
-    // (drafting's own rule, assetState.booked): March also reads a basis
-    // warning here, apart from this check (follow-ups.md item 5).
+    // The entries naming no asset only (any basis read is pinned in Q).
     const ws = (
       (out.byItem.get('p-1')?.fixedAssetWarnings ?? []) as Any[]
     ).filter((w) => w.code === 'UNLINKED_DEPRECIATION');
@@ -751,6 +750,170 @@ const assetKeys = (o: Any) =>
   });
 
   test('P: close', async () => {
+    await fyo.close();
+  });
+}
+
+/* ================================================================== */
+/* Q: months drafted ahead (lead answer, option A): only what is dated  */
+/* on or before a draft's date counts against its schedule.             */
+const basisRead = async (fyo: Any, name: string) =>
+  (
+    ((
+      await withFixedAssetWarnings(fyo, {
+        schemaName: 'JournalEntry',
+        name,
+      })
+    ).fixedAssetWarnings ?? []) as Any[]
+  ).filter((w) => w.code === 'DEPRECIATION_BASIS_CHANGED');
+const facts = (ws: Any[]) =>
+  ws.map((w) => [w.asset, w.drafted, w.schedule, w.bookedOrDrafted, w.due]);
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof fa3Company>>;
+  let march = '';
+  let april = '';
+  let may = '';
+  const basisOf = async (name: string) => facts(await basisRead(fyo, name));
+
+  test('Q: setup; March, April and May drafted in turn, all waiting', async () => {
+    c = await fa3Company(fyo, 'fa3q');
+    march = (await c.depreciation('2026-03')).journalEntry.name;
+    april = (await c.depreciation('2026-04')).journalEntry.name;
+    may = (await c.depreciation('2026-05')).journalEntry.name;
+  });
+
+  test('Q: months drafted ahead never read as a change to an earlier one', async (t) => {
+    t.deepEqual(await basisOf(march), [], 'March: no basis change');
+    t.deepEqual(await basisOf(april), [], 'April: none');
+    t.deepEqual(await basisOf(may), [], 'May: none');
+    t.deepEqual(
+      await withFixedAssetWarnings(fyo, {
+        schemaName: 'JournalEntry',
+        name: march,
+      }),
+      {},
+      'March: nothing to say at all'
+    );
+  });
+
+  test('Q: an entry naming the asset dated 1 April moves April and May, not March', async (t) => {
+    await c.je('2026-04-01', byHand('500000', 'TS-W'));
+    t.deepEqual(await basisOf(march), [], 'March: the day after its date');
+    t.deepEqual(
+      await basisOf(april),
+      [['TS-W', '2000000.00', '4000000.00', '2500000.00', '1500000.00']],
+      'April: 4,000,000 less 2,500,000 to 30 April (March 2,000,000 drafted, 500,000 on 1 April)'
+    );
+    t.deepEqual(
+      await basisOf(may),
+      [['TS-W', '2000000.00', '6000000.00', '4500000.00', '1500000.00']],
+      'May: 6,000,000 less 4,500,000 to 31 May (March, April drafted, 500,000)'
+    );
+  });
+
+  test('Q: one dated 31 March, the draft date itself, moves March too, worded to that date', async (t) => {
+    await c.je('2026-03-31', byHand('300000', 'TS-W'));
+    const [w] = await basisRead(fyo, march);
+    t.deepEqual(
+      facts([w]),
+      [['TS-W', '2000000.00', '2000000.00', '300000.00', '1700000.00']],
+      'March: 2,000,000 less 300,000 on 31 March'
+    );
+    t.ok(
+      w.words.en.includes(
+        `booked or drafted for it to ${dayIn(
+          '2026-03-31',
+          'en'
+        )} outside this draft`
+      ),
+      `en carries the date: ${w.words.en}`
+    );
+    t.ok(
+      w.words.vi.includes(
+        `cho tài sản đến ngày ${dayIn('2026-03-31', 'vi')} ngoài bản nháp này`
+      ),
+      `vi carries the date: ${w.words.vi}`
+    );
+    t.deepEqual(
+      await basisOf(april),
+      [['TS-W', '2000000.00', '4000000.00', '2800000.00', '1200000.00']],
+      'April: less both'
+    );
+  });
+
+  test('Q: close', async () => {
+    await fyo.close();
+  });
+}
+
+/* S: a cancellation dated before the draft still warns; a later draft   */
+/* moves with it (depreciation is cumulative).                           */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof fa3Company>>;
+  let byHandMarch = '';
+  let march = '';
+  let april = '';
+
+  test('S: setup; 500,000 by hand on 20 March, then March and April drafted', async () => {
+    c = await fa3Company(fyo, 'fa3s');
+    byHandMarch = await c.je('2026-03-20', byHand('500000', 'TS-W'));
+    march = (await c.depreciation('2026-03')).journalEntry.name;
+    april = (await c.depreciation('2026-04')).journalEntry.name;
+  });
+
+  test('S: no basis change while it stands', async (t) => {
+    t.deepEqual(facts(await basisRead(fyo, march)), [], 'March');
+    t.deepEqual(facts(await basisRead(fyo, april)), [], 'April');
+  });
+
+  test('S: cancelled, March needs 2,000,000 against 1,500,000 drafted; April moves too', async (t) => {
+    await c.cancel(byHandMarch);
+    t.deepEqual(
+      facts(await basisRead(fyo, march)),
+      [['TS-W', '1500000.00', '2000000.00', '0.00', '2000000.00']],
+      'March: nothing left booked to 31 March'
+    );
+    t.deepEqual(
+      facts(await basisRead(fyo, april)),
+      [['TS-W', '2000000.00', '4000000.00', '1500000.00', '2500000.00']],
+      'April: 4,000,000 less March drafted 1,500,000'
+    );
+  });
+
+  test('S: close', async () => {
+    await fyo.close();
+  });
+}
+
+/* R: a match on an entry dated on the draft date counts; one dated     */
+/* after it does not.                                                   */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof fa3Company>>;
+  let march = '';
+
+  test('R: setup; 500,000 on 31 March and 2,000,000 on 30 April, both matched to TS-W; March drafted by hand for 1,500,000, system-shaped', async () => {
+    c = await fa3Company(fyo, 'fa3r');
+    const onDate = await c.je('2026-03-31', byHand('500000'));
+    await c.match('2026-03-31', onDate, 'TS-W');
+    const after = await c.je('2026-04-30', byHand('2000000'));
+    await c.match('2026-04-30', after, 'TS-W');
+    march = await c.draft('2026-03-31', byHand('1500000', 'TS-W'), {
+      entryType: 'Depreciation Entry',
+    });
+  });
+
+  test('R: March counts the 31 March match only: no basis change', async (t) => {
+    t.deepEqual(
+      facts(await basisRead(fyo, march)),
+      [],
+      '2,000,000 by schedule less 500,000 matched on 31 March = 1,500,000 drafted'
+    );
+  });
+
+  test('R: close', async () => {
     await fyo.close();
   });
 }

@@ -6726,11 +6726,11 @@ export default language({
     'fixedAssetWarning.beyond':
       'More entries ({count}) on the Fixed asset register',
     'fixedAssetWarning.basis.needs':
-      '{asset}: this draft books {drafted}, but drafting now gives {due} to {date}: {schedule} by its schedule, less {booked} booked or drafted for it outside this draft.',
+      '{asset}: this draft books {drafted}, but its schedule needs {due} to {date}: {schedule} by its schedule, less {booked} booked or drafted for it to {date} outside this draft.',
     'fixedAssetWarning.basis.nothing':
-      '{asset}: this draft books {drafted}, but nothing more is due for it to {date}: its schedule reaches {schedule}, and {booked} is already booked or drafted for it outside this draft.',
+      '{asset}: this draft books {drafted}, but nothing more is due for it to {date}: its schedule reaches {schedule}, and {booked} is already booked or drafted for it to {date} outside this draft.',
     'fixedAssetWarning.basis.beyond':
-      '{asset}: this draft books {drafted}, but nothing more is due for it to {date}: {booked} is already booked or drafted for it outside this draft, {beyond} more than the {schedule} its schedule reaches.',
+      '{asset}: this draft books {drafted}, but nothing more is due for it to {date}: {booked} is already booked or drafted for it to {date} outside this draft, {beyond} more than the {schedule} its schedule reaches.',
     'fixedAssetWarning.basis.notInService':
       '{asset}: this draft books {drafted}, but the asset is in service only from {inService}, so nothing is due for it to {date}.',
     'fixedAssetWarning.basis.openingCovers':
@@ -6738,7 +6738,7 @@ export default language({
     'fixedAssetWarning.basis.disposed':
       '{asset}: this draft books {drafted}, but it was disposed of on {disposalDate} ({entry}), so nothing more is due for it.',
     'fixedAssetWarning.basis.why':
-      "Something changed after this draft was made: a match lapsed, an entry naming the asset was posted, drafted or cancelled, or the asset's details changed. Open drafts naming the asset count as booked.",
+      "Something changed after this draft was made: a match lapsed, an entry naming the asset was posted, drafted or cancelled, or the asset's details changed. Open drafts naming the asset, dated up to this draft's date, count as booked.",
     'fixedAssetWarning.basis.unnamedAlso':
       'Entries naming no fixed asset are on this account too.',
     'fixedAssetWarning.wayOut.approval':

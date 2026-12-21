@@ -7120,11 +7120,11 @@ export default language({
     'fixedAssetWarning.beyond':
       'Więcej zapisów ({count}) w Ewidencji środków trwałych',
     'fixedAssetWarning.basis.needs':
-      '{asset}: ten szkic księguje {drafted}, ale sporządzony teraz dałby {due} do {date}: {schedule} według harmonogramu, minus {booked} zaksięgowane lub ujęte w szkicach dla niego poza tym szkicem.',
+      '{asset}: ten szkic księguje {drafted}, ale harmonogram wymaga {due} do {date}: {schedule} według harmonogramu, minus {booked} zaksięgowane lub ujęte w szkicach dla niego do {date} poza tym szkicem.',
     'fixedAssetWarning.basis.nothing':
-      '{asset}: ten szkic księguje {drafted}, ale do {date} nic więcej nie przypada: harmonogram sięga {schedule}, a {booked} jest już zaksięgowane lub ujęte w szkicach poza tym szkicem.',
+      '{asset}: ten szkic księguje {drafted}, ale do {date} nic więcej nie przypada: harmonogram sięga {schedule}, a {booked} jest już zaksięgowane lub ujęte w szkicach do {date} poza tym szkicem.',
     'fixedAssetWarning.basis.beyond':
-      '{asset}: ten szkic księguje {drafted}, ale do {date} nic więcej nie przypada: {booked} jest już zaksięgowane lub ujęte w szkicach poza tym szkicem, o {beyond} więcej niż {schedule} według harmonogramu.',
+      '{asset}: ten szkic księguje {drafted}, ale do {date} nic więcej nie przypada: {booked} jest już zaksięgowane lub ujęte w szkicach do {date} poza tym szkicem, o {beyond} więcej niż {schedule} według harmonogramu.',
     'fixedAssetWarning.basis.notInService':
       '{asset}: ten szkic księguje {drafted}, ale środek jest użytkowany dopiero od {inService}, więc do {date} nic nie przypada.',
     'fixedAssetWarning.basis.openingCovers':
@@ -7132,7 +7132,7 @@ export default language({
     'fixedAssetWarning.basis.disposed':
       '{asset}: ten szkic księguje {drafted}, ale środek zbyto {disposalDate} ({entry}), więc nic więcej nie przypada.',
     'fixedAssetWarning.basis.why':
-      'Coś zmieniło się po sporządzeniu tego szkicu: dopasowanie wygasło, zapis wskazujący środek zaksięgowano, ujęto w szkicu lub anulowano albo zmieniono dane środka. Otwarte szkice wskazujące środek liczą się jako zaksięgowane.',
+      'Coś zmieniło się po sporządzeniu tego szkicu: dopasowanie wygasło, zapis wskazujący środek zaksięgowano, ujęto w szkicu lub anulowano albo zmieniono dane środka. Otwarte szkice wskazujące środek, z datą do daty tego szkicu, liczą się jako zaksięgowane.',
     'fixedAssetWarning.basis.unnamedAlso':
       'Na tym koncie są też zapisy bez wskazanego środka trwałego.',
     'fixedAssetWarning.wayOut.approval':

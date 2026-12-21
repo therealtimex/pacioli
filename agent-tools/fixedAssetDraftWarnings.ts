@@ -42,9 +42,10 @@ import {
   cumulativeDepreciation,
   fixedAssets,
   isMonthEnd,
+  linesOf,
 } from 'models/fixedAssets/fixedAssets';
 import type { MatchBook } from 'models/fixedAssets/matches';
-import { matchedOn } from 'models/fixedAssets/matches';
+import { allocationsOf, matchedOn } from 'models/fixedAssets/matches';
 import {
   UnnamedEntry,
   amountIn,
@@ -418,8 +419,7 @@ async function basisOf(
       disposal: state.disposal,
     };
   const schedule = cumulativeDepreciation(fyo, asset, d.date);
-  // assetState counts this draft's expense lines too: take them off.
-  const elsewhere = state.booked.sub(drafted);
+  const elsewhere = await bookedTo(fyo, scope, asset, d);
   const due = schedule.sub(elsewhere);
   if (due.eq(drafted)) return null;
   return {
@@ -429,6 +429,39 @@ async function basisOf(
     due: moneyToString(due),
     reason: null,
   };
+}
+
+/**
+ * What is booked or drafted for the asset to the draft's date, outside
+ * this draft: its opening (the caller has returned `openingCovers` when
+ * the opening reaches the date), the expense lines naming it in entries
+ * not cancelled, posted or drafted (linesOf), and valid matches on entries
+ * (allocationsOf), each dated on or before the draft's date. A
+ * date-bounded comparison with drafting's own functions and exact Money;
+ * not a replay of draftMonthlyDepreciation, which counts lines and drafts
+ * at any date (assetState's `booked`). Counted that way, months drafted
+ * ahead and waiting would make an earlier draft read as needing nothing,
+ * and its way out would under-depreciate (lead answer, option A). A later
+ * entry meant as a catch-up for this month is not inferred: out-of-order
+ * drafting is the core question in the fa3 follow-ups.
+ */
+async function bookedTo(
+  fyo: Fyo,
+  scope: WarningScope,
+  asset: FixedAssetRow,
+  d: DraftRows
+): Promise<Money> {
+  let sum = asset.openingDate ? asset.openingAccumulated : fyo.pesa(0);
+  for (const l of await linesOf(fyo, asset.name))
+    if (
+      l.entry !== d.name &&
+      l.account === asset.depreciationExpenseAccount &&
+      l.date <= d.date
+    )
+      sum = sum.add(l.debit).sub(l.credit);
+  for (const { match, amount } of allocationsOf(scope.book, asset.name))
+    if (match.entryDate <= d.date) sum = sum.add(amount);
+  return sum;
 }
 
 async function unlinkedOf(
@@ -693,8 +726,8 @@ function unlinkedWords(
           vi: `Nếu trong đó có khấu hao của ${asset.name} thì bản nháp này ghi khấu hao đó lần thứ hai.`,
         }
       : {
-          en: `What is booked or drafted for ${asset.name} changed since this draft was worked out (DEPRECIATION_BASIS_CHANGED), so whether this draft already counts any of these entries, Pacioli can't tell; the month drafted again is checked against them.`,
-          vi: `Số đã ghi sổ hoặc lập nháp cho ${asset.name} đã thay đổi từ lúc lập bản nháp này (DEPRECIATION_BASIS_CHANGED), nên Pacioli không biết bản nháp này đã tính các bút toán trên hay chưa; khi lập lại khấu hao tháng, bản nháp mới sẽ được kiểm tra với chúng.`,
+          en: `What is booked or drafted for ${asset.name} to the draft's date changed since this draft was worked out (DEPRECIATION_BASIS_CHANGED), so whether this draft already counts any of these entries, Pacioli can't tell; the month drafted again is checked against them.`,
+          vi: `Số đã ghi sổ hoặc lập nháp cho ${asset.name} đến ngày của bản nháp đã thay đổi từ lúc lập bản nháp này (DEPRECIATION_BASIS_CHANGED), nên Pacioli không biết bản nháp này đã tính các bút toán trên hay chưa; khi lập lại khấu hao tháng, bản nháp mới sẽ được kiểm tra với chúng.`,
         },
     WAY_OUT
   );
@@ -765,14 +798,16 @@ function basisWords(
       )} to ${day('en')} (${a(b.schedule, 'en')} by its schedule, less ${a(
         b.bookedOrDrafted,
         'en'
-      )} booked or drafted for it outside this draft).`,
+      )} booked or drafted for it to ${day('en')} outside this draft).`,
       vi: `theo sổ sách hiện tại lịch khấu hao cần ${a(
         b.due,
         'vi'
       )} đến ngày ${day('vi')} (${a(b.schedule, 'vi')} theo lịch, trừ ${a(
         b.bookedOrDrafted,
         'vi'
-      )} đã ghi sổ hoặc lập nháp cho tài sản ngoài bản nháp này).`,
+      )} đã ghi sổ hoặc lập nháp cho tài sản đến ngày ${day(
+        'vi'
+      )} ngoài bản nháp này).`,
     };
   else if (due.isZero())
     why = {
@@ -781,20 +816,20 @@ function basisWords(
       )}: the ${a(
         b.schedule,
         'en'
-      )} its schedule reaches is booked or drafted for it outside this draft.`,
+      )} its schedule reaches is booked or drafted for it to that date outside this draft.`,
       vi: `theo sổ sách hiện tại lịch khấu hao không cần ghi thêm đến ngày ${day(
         'vi'
       )}: ${a(
         b.schedule,
         'vi'
-      )} theo lịch đã được ghi sổ hoặc lập nháp cho tài sản ngoài bản nháp này.`,
+      )} theo lịch đã được ghi sổ hoặc lập nháp cho tài sản đến ngày đó ngoài bản nháp này.`,
     };
   else
     why = {
       en: `on the books as they are now ${a(
         b.bookedOrDrafted,
         'en'
-      )} is booked or drafted for it outside this draft, ${a(
+      )} is booked or drafted for it to ${day('en')} outside this draft, ${a(
         moneyToString(due.neg()),
         'en'
       )} more than the ${a(b.schedule, 'en')} its schedule reaches by ${day(
@@ -803,7 +838,7 @@ function basisWords(
       vi: `theo sổ sách hiện tại đã ghi sổ hoặc lập nháp ${a(
         b.bookedOrDrafted,
         'vi'
-      )} cho tài sản ngoài bản nháp này, nhiều hơn ${a(
+      )} cho tài sản đến ngày ${day('vi')} ngoài bản nháp này, nhiều hơn ${a(
         moneyToString(due.neg()),
         'vi'
       )} so với ${a(b.schedule, 'vi')} theo lịch đến ngày ${day(
@@ -811,8 +846,12 @@ function basisWords(
       )}; không cần ghi thêm.`,
     };
   const changed = {
-    en: 'What is booked or drafted for it, or its schedule, changed since this draft was worked out, or the draft was changed.',
-    vi: 'Số đã ghi sổ hoặc lập nháp cho tài sản, hoặc lịch khấu hao, đã thay đổi từ lúc lập bản nháp, hoặc bản nháp đã bị sửa.',
+    en: `What is booked or drafted for it to ${day(
+      'en'
+    )}, or its schedule, changed since this draft was worked out, or the draft was changed.`,
+    vi: `Số đã ghi sổ hoặc lập nháp cho tài sản đến ngày ${day(
+      'vi'
+    )}, hoặc lịch khấu hao, đã thay đổi từ lúc lập bản nháp, hoặc bản nháp đã bị sửa.`,
   };
   const also = unnamedAlso
     ? {
