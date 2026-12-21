@@ -861,6 +861,31 @@ export default language({
     'partial.writeoff':
       'Write-off or payment taxes are not itemised in these lines.',
     'partial.discount': 'Discounts are not itemised in these lines.',
+    // Issue 245 round 2 (task dw2): the Amounts box.
+    'amounts.title': 'Amounts',
+    'amounts.lines': 'Lines, before discount',
+    'amounts.discountBefore': 'Discount on the whole invoice, before tax',
+    'amounts.discountBeforePercent':
+      'Discount on the whole invoice, before tax ({percent}%)',
+    'amounts.discountAfter': 'Discount on the whole invoice, after tax',
+    'amounts.discountsLines': 'Discounts on the lines, before tax',
+    'amounts.discountsBothPercent':
+      'Discounts before tax: on the lines, and {percent}% off the whole invoice',
+    'amounts.beforeTax': 'Total before tax',
+    'amounts.tax': 'Tax',
+    'amounts.total': 'Total',
+    'amounts.settled': 'Debt settled',
+    'amounts.writtenOff': 'Written off',
+    'amounts.received': 'Money received',
+    'amounts.paidOut': 'Money paid out',
+    'amounts.workedOut': 'Worked out from this document’s own figures.',
+    'amounts.asEntered':
+      'The discount as entered on the document. This box doesn’t break down its effect on the tax and the total.',
+    'amounts.uncheckedSigned':
+      'The breakdown can’t be checked from the figures shown. Check the totals above and the signed ledger rows before you decide.',
+    'amounts.unchecked':
+      'The breakdown can’t be checked from the figures shown. Check the totals above.',
+    'settles.settled': 'Settled',
     'partial.foreign':
       'Foreign-currency lines are shown in the document currency.',
 

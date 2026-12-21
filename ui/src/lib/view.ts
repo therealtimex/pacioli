@@ -1473,7 +1473,225 @@ export interface DocumentView {
   stock: StockLine[];
   /** r22: a posted stock document's stock ledger entries (document view only). */
   stockEntries: Record<string, unknown>[];
+  /**
+   * Issue 245 round 2 (task dw2): the Amounts box, on an invoice with a
+   * discount off the whole invoice or a payment with a write-off; else null.
+   */
+  amounts: DocumentAmounts | null;
 }
+
+/** Issue 245 round 2: one row of the Amounts box. */
+export interface AmountRow {
+  /** i18n key of the label. */
+  key: string;
+  /** The label's values: `percent` as signed, formatted by the page. */
+  params?: Record<string, string>;
+  /** A figure, exact (never rounded); absent on a percentage row. */
+  amount?: string;
+  /** A percentage as signed, without "%". */
+  percent?: string;
+  /** The last row: the total, or the money moved. */
+  total?: boolean;
+}
+
+/**
+ * Why a whole-invoice discount is shown as entered rather than worked out:
+ * after tax or with points (expected), or (unchecked) both an amount and a
+ * percentage, an unreadable figure, or totals that don't match it.
+ */
+export type AmountsFallback =
+  | 'afterTax'
+  | 'points'
+  | 'both'
+  | 'unreadable'
+  | 'mismatch';
+
+export interface DocumentAmounts {
+  /** Worked out from the document's own totals, or the discount as entered. */
+  worked: boolean;
+  rows: AmountRow[];
+  fallback: AmountsFallback | null;
+  /** A fallback the page marks for attention (both, unreadable, mismatch). */
+  unchecked: boolean;
+}
+
+/** Exact units of a figure that must be there: missing or '' is unreadable. */
+const present = (v: unknown): bigint | null =>
+  v === null || v === undefined || v === '' ? null : toUnits(v);
+
+/** Not zero, an unreadable value included (it is set, as something). */
+const isSet = (v: unknown) => toUnits(v) !== 0n;
+
+/**
+ * Issue 245 round 2 (task dw2, LEAD-OK-plan.md): how an invoice's total is
+ * reached when it has a discount off the whole invoice, from its own figures
+ * (the signed snapshot on an approval, the view API's document on its page).
+ *
+ * The discount is read off the totals, D = net + Σ tax − grand (the core's
+ * identity, Invoice.getGrandTotal), in exact scaled decimals; it is never
+ * worked out from a percentage. Anything that can't be exact is shown as
+ * entered, with no arithmetic: an after-tax discount (it carves tax, issue 122),
+ * points either way, both an amount and a percentage, an unreadable figure,
+ * a D of the wrong sign, or an amount the totals don't match.
+ */
+function invoiceAmounts(c: Snapshot): DocumentAmounts | null {
+  const page =
+    c.discount && typeof c.discount === 'object'
+      ? (c.discount as Record<string, unknown>)
+      : null;
+  const amountIn = page ? page.amount : c.discountAmount;
+  const percentIn = page ? page.percent : c.discountPercent;
+  const afterTax = Boolean(page ? page.afterTax : c.discountAfterTax);
+  const hasA = isSet(amountIn);
+  const hasP = isSet(percentIn);
+  if (!hasA && !hasP) return null;
+  const a = toUnits(amountIn);
+  const p = toUnits(percentIn);
+
+  const asEntered = (fallback: AmountsFallback): DocumentAmounts => {
+    const key = afterTax ? 'amounts.discountAfter' : 'amounts.discountBefore';
+    const rows: AmountRow[] = [];
+    if (hasA)
+      rows.push({
+        key,
+        amount: a === null ? String(amountIn) : unitsToString(a),
+      });
+    if (hasP)
+      rows.push({
+        key,
+        percent: p === null ? String(percentIn) : unitsToString(p, 0),
+      });
+    return {
+      worked: false,
+      rows,
+      fallback,
+      unchecked:
+        fallback === 'both' ||
+        fallback === 'unreadable' ||
+        fallback === 'mismatch',
+    };
+  };
+
+  if (hasA && hasP) return asEntered('both');
+  if (afterTax) return asEntered('afterTax');
+  if (
+    c.redeemLoyaltyPoints ||
+    isSet(c.returnedPointsValue) ||
+    c.loyaltyRedemption ||
+    c.loyaltyReturned
+  )
+    return asEntered('points');
+  if (a === null || p === null) return asEntered('unreadable');
+
+  const net = present(c.netTotal);
+  const grand = present(c.grandTotal);
+  const taxes = rowsOf(c.taxes).map((r) => present(r.amount));
+  if (net === null || grand === null || taxes.some((u) => u === null))
+    return asEntered('unreadable');
+  const tax = (taxes as bigint[]).reduce((x, y) => x + y, 0n);
+  // What the totals take off: positive on an invoice, negative on a return
+  // (its net and tax are negative, its discount gives back the other way).
+  const d = net + tax - grand;
+  const sign = c.isReturn ? -1n : 1n;
+  if (d * sign <= 0n) return asEntered('mismatch');
+
+  const linesDiscounted = rowsOf(c.items).some((r) =>
+    page
+      ? Boolean(r.discount)
+      : isSet(r.itemDiscountAmount) || isSet(r.itemDiscountPercent)
+  );
+  const discountRows: AmountRow[] = [];
+  if (hasA) {
+    // The signed amount, with the document's sign (a return stores its share
+    // of the invoice's as a positive amount).
+    const abs = a < 0n ? -a : a;
+    const whole = sign * abs;
+    if (!linesDiscounted) {
+      if (d !== whole) return asEntered('mismatch');
+    } else {
+      // Exact: the line part is what the totals take beyond the signed
+      // whole-invoice amount; 0 or the other way round is not a split.
+      const lines = d - whole;
+      if (lines * sign <= 0n) return asEntered('mismatch');
+      discountRows.push({
+        key: 'amounts.discountsLines',
+        amount: unitsToString(-lines),
+      });
+    }
+    discountRows.push({
+      key: 'amounts.discountBefore',
+      amount: unitsToString(-whole),
+    });
+  } else {
+    // A percentage is never turned into an amount: with line discounts the
+    // row is all of them, its label naming the whole-invoice percentage.
+    discountRows.push({
+      key: linesDiscounted
+        ? 'amounts.discountsBothPercent'
+        : 'amounts.discountBeforePercent',
+      params: { percent: unitsToString(p, 0) },
+      amount: unitsToString(-d),
+    });
+  }
+  return {
+    worked: true,
+    rows: [
+      { key: 'amounts.lines', amount: unitsToString(net) },
+      ...discountRows,
+      { key: 'amounts.beforeTax', amount: unitsToString(net - d) },
+      { key: 'amounts.tax', amount: unitsToString(tax) },
+      { key: 'amounts.total', amount: unitsToString(grand), total: true },
+    ],
+    fallback: null,
+    unchecked: false,
+  };
+}
+
+/**
+ * Issue 245 round 2: a payment with a write-off: the debt it settles
+ * (`amount`), what is written off, and the money that moves, amount −
+ * writeoff (the core's amountPaid). Its tax rows move tax between tax
+ * accounts, not money (Payment.getPosting). No box without a readable
+ * write-off, amount and direction.
+ */
+function paymentAmounts(c: Snapshot): DocumentAmounts | null {
+  const writeoff = present(c.writeoff);
+  const amount = present(c.amount);
+  if (!writeoff || amount === null) return null;
+  const moved =
+    c.paymentType === 'Receive'
+      ? 'amounts.received'
+      : c.paymentType === 'Pay'
+      ? 'amounts.paidOut'
+      : null;
+  if (!moved) return null;
+  return {
+    worked: true,
+    rows: [
+      { key: 'amounts.settled', amount: unitsToString(amount) },
+      { key: 'amounts.writtenOff', amount: unitsToString(-writeoff) },
+      { key: moved, amount: unitsToString(amount - writeoff), total: true },
+    ],
+    fallback: null,
+    unchecked: false,
+  };
+}
+
+/**
+ * Issue 245 round 2 (Product/UX dw2-1 S2-1): whether a payment's signed
+ * content has a readable write-off (PaymentSettlesCard then says "Settled").
+ */
+export function hasWriteOff(snapshot: Snapshot | undefined | null): boolean {
+  const u = present(contentOf(snapshot).writeoff);
+  return u !== null && u !== 0n;
+}
+
+/** The header fields a worked-out box shows instead (not repeated above it). */
+const MOVED_FIELDS: Record<string, string[]> = {
+  SalesInvoice: ['field.netTotal', 'field.grandTotal'],
+  PurchaseInvoice: ['field.netTotal', 'field.grandTotal'],
+  Payment: ['field.amount', 'field.writeoff'],
+};
 
 const str = (v: unknown) =>
   v === null || v === undefined || v === '' ? null : String(v);
@@ -1795,11 +2013,19 @@ export function documentView(
 
   const debit = sumUnits(lines.map((l) => l.debit));
   const credit = sumUnits(lines.map((l) => l.credit));
+  const amounts =
+    schemaName === 'Payment'
+      ? paymentAmounts(c)
+      : schemaName === 'SalesInvoice' || schemaName === 'PurchaseInvoice'
+      ? invoiceAmounts(c)
+      : null;
+  const moved = amounts?.worked ? MOVED_FIELDS[schemaName] ?? [] : [];
   return {
     schemaName,
     name: String(c.name ?? ''),
     cancel,
-    fields,
+    fields: fields.filter(([k]) => !moved.includes(k)),
+    amounts,
     lines,
     linesCurrency,
     totals: { debit: unitsToString(debit), credit: unitsToString(credit) },

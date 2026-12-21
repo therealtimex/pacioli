@@ -946,6 +946,31 @@ export default language({
     'partial.writeoff':
       'Odpisy i podatki od płatności nie są wyszczególnione w tych zapisach.',
     'partial.discount': 'Rabaty nie są wyszczególnione w tych zapisach.',
+    // Issue 245 round 2 (task dw2): the Amounts box.
+    'amounts.title': 'Kwoty',
+    'amounts.lines': 'Pozycje, przed rabatem',
+    'amounts.discountBefore': 'Rabat od całej faktury, przed podatkiem',
+    'amounts.discountBeforePercent':
+      'Rabat od całej faktury, przed podatkiem ({percent}%)',
+    'amounts.discountAfter': 'Rabat od całej faktury, po podatku',
+    'amounts.discountsLines': 'Rabaty na pozycjach, przed podatkiem',
+    'amounts.discountsBothPercent':
+      'Rabaty przed podatkiem: na pozycjach i {percent}% od całej faktury',
+    'amounts.beforeTax': 'Razem przed podatkiem',
+    'amounts.tax': 'Podatek',
+    'amounts.total': 'Razem',
+    'amounts.settled': 'Rozliczone zadłużenie',
+    'amounts.writtenOff': 'Odpisano',
+    'amounts.received': 'Faktycznie otrzymano',
+    'amounts.paidOut': 'Faktycznie zapłacono',
+    'amounts.workedOut': 'Wyliczone z kwot samego dokumentu.',
+    'amounts.asEntered':
+      'Rabat tak, jak wpisano w dokumencie. Ta ramka nie rozbija jego wpływu na podatek i sumę.',
+    'amounts.uncheckedSigned':
+      'Rozbicia nie da się sprawdzić na podstawie pokazanych kwot. Przed decyzją sprawdź sumy powyżej i podpisane zapisy księgowe.',
+    'amounts.unchecked':
+      'Rozbicia nie da się sprawdzić na podstawie pokazanych kwot. Sprawdź sumy powyżej.',
+    'settles.settled': 'Rozliczono',
     'partial.foreign': 'Zapisy walutowe są pokazane w walucie dokumentu.',
 
     'field.date': 'Data',

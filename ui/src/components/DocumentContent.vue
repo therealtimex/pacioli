@@ -56,6 +56,12 @@ const props = withDefaults(
      * rows, when a row mixes them. Not signed; the amounts add up to what is.
      */
     taxRates?: SignedTaxRate[] | null;
+    /**
+     * Issue 245 round 2 (task dw2, Product/UX S2-3): an approval or batch
+     * item, whose ledger rows are signed: an unchecked Amounts box points
+     * to them. Elsewhere (a draft, the document page) to the totals only.
+     */
+    onApproval?: boolean;
   }>(),
   {
     warning: null,
@@ -65,6 +71,7 @@ const props = withDefaults(
     hideOutstanding: false,
     cancelNote: true,
     taxRates: null,
+    onApproval: false,
   }
 );
 
@@ -162,6 +169,14 @@ const typeName = (
   s: unknown,
   c?: Record<string, unknown> | null
 ) => documentTypeName(t, s, c);
+/**
+ * Issue 245 round 2: an Amounts row's figure: an amount in the document's
+ * currency (as its other figures), or a percentage as signed.
+ */
+const amountsFigure = (r: { amount?: string; percent?: string }) =>
+  r.amount !== undefined ? amt(r.amount, docCurrency.value) : `${num(r.percent)}%`;
+const amountsLabel = (r: { key: string; params?: Record<string, string> }) =>
+  t(r.key, r.params ? { percent: num(r.params.percent) } : undefined);
 /** Task ga1: a field that is a figure (kept whole, tnum). */
 const isFigure = (key: string) =>
   key.includes('Total') ||
@@ -224,6 +239,45 @@ const isFigure = (key: string) =>
     <!-- #96 (Product/UX r175 S3 1): a note on the fields, read with them
          (an expense claim's lines without a receipt, under its Remark). -->
     <slot name="after-fields" />
+
+    <!-- Issue 245 round 2 (task dw2, Product/UX dw2-1): how an invoice's
+         total is reached with a discount off the whole invoice, or what a
+         payment with a write-off settles and moves; worked out from the
+         document's own figures (documentAmounts in lib/view.ts), else the
+         discount as entered. Below 420 px a long label takes its own line,
+         its figure under it, right-aligned. -->
+    <section
+      v-if="view.amounts"
+      class="rounded-md border border-border p-3 space-y-2"
+      data-test="doc-amounts"
+      :data-worked="view.amounts.worked ? 'true' : 'false'"
+    >
+      <h4 class="font-semibold">{{ t('amounts.title') }}</h4>
+      <dl class="doc-amounts">
+        <div
+          v-for="(r, i) in view.amounts.rows"
+          :key="i"
+          :class="
+            r.total ? 'border-t border-border pt-1 mt-1 font-semibold' : ''
+          "
+          data-test="doc-amounts-row"
+          :data-key="r.key"
+        >
+          <dt class="min-w-0 break-words">{{ amountsLabel(r) }}</dt>
+          <dd class="tnum whitespace-nowrap">{{ amountsFigure(r) }}</dd>
+        </div>
+      </dl>
+      <p
+        v-if="view.amounts.unchecked"
+        class="text-sm text-status-warn-fg"
+        data-test="doc-amounts-unchecked"
+      >
+        {{ t(onApproval ? 'amounts.uncheckedSigned' : 'amounts.unchecked') }}
+      </p>
+      <p class="text-sm text-text-muted" data-test="doc-amounts-caption">
+        {{ t(view.amounts.worked ? 'amounts.workedOut' : 'amounts.asEntered') }}
+      </p>
+    </section>
 
     <div v-if="lines && view.lines.length">
       <h4 class="font-semibold mb-1">
@@ -748,3 +802,23 @@ const isFigure = (key: string) =>
     </div>
   </div>
 </template>
+
+<style>
+/* Issue 245 round 2: label left, figure right; a label too long for the
+   line wraps the figure under it, still right-aligned. */
+.doc-amounts > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 1rem;
+}
+.doc-amounts dd {
+  margin-left: auto;
+  text-align: right;
+}
+@media (max-width: 420px) {
+  .doc-amounts > div {
+    display: block;
+  }
+}
+</style>

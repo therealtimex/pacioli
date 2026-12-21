@@ -16,6 +16,7 @@ import {
   closesStaleWayOutKeys,
   isHouseholdYearStart,
   contentOf,
+  hasWriteOff,
   documentSummary,
   postingNotice,
   itemWarning,
@@ -1194,6 +1195,7 @@ const typeName = (
                 <PaymentSettlesCard
                   v-if="item.settles?.length"
                   :settles="item.settles"
+                  :written-off="hasWriteOff(item.snapshot)"
                   class="mt-2 ml-0 sm:ml-11"
                 />
                 <!-- Issue 201: the loyalty points a return gives back. -->
@@ -1300,6 +1302,7 @@ const typeName = (
                     :entered="entered.get(item.position) ?? null"
                     :tax-rates="item.taxRates"
                     entered-on-approval
+                    on-approval
                   />
                   <SourceFiles
                     v-if="item.snapshot"

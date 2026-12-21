@@ -826,6 +826,31 @@ export default language({
     'partial.writeoff':
       'Khoản xóa nợ hoặc thuế thanh toán không được liệt kê trong các dòng này.',
     'partial.discount': 'Chiết khấu không được liệt kê trong các dòng này.',
+    // Issue 245 round 2 (task dw2): the Amounts box.
+    'amounts.title': 'Số tiền',
+    'amounts.lines': 'Tiền hàng, trước chiết khấu',
+    'amounts.discountBefore': 'Chiết khấu trên cả hóa đơn, trước thuế',
+    'amounts.discountBeforePercent':
+      'Chiết khấu trên cả hóa đơn, trước thuế ({percent}%)',
+    'amounts.discountAfter': 'Chiết khấu trên cả hóa đơn, sau thuế',
+    'amounts.discountsLines': 'Chiết khấu trên dòng hàng, trước thuế',
+    'amounts.discountsBothPercent':
+      'Chiết khấu trước thuế: trên dòng hàng và {percent}% trên cả hóa đơn',
+    'amounts.beforeTax': 'Cộng tiền trước thuế',
+    'amounts.tax': 'Thuế',
+    'amounts.total': 'Tổng cộng',
+    'amounts.settled': 'Số nợ được thanh toán',
+    'amounts.writtenOff': 'Xóa nợ',
+    'amounts.received': 'Thực thu',
+    'amounts.paidOut': 'Thực chi',
+    'amounts.workedOut': 'Tính từ chính số liệu của chứng từ này.',
+    'amounts.asEntered':
+      'Chiết khấu theo số liệu nhập trên chứng từ. Khung này không tách ảnh hưởng của nó tới thuế và tổng cộng.',
+    'amounts.uncheckedSigned':
+      'Không thể đối chiếu cách tính này từ các số liệu hiển thị. Hãy kiểm tra các tổng ở trên và các dòng sổ cái đã ký trước khi quyết định.',
+    'amounts.unchecked':
+      'Không thể đối chiếu cách tính này từ các số liệu hiển thị. Hãy kiểm tra các tổng ở trên.',
+    'settles.settled': 'Số tất toán',
     'partial.foreign': 'Các dòng ngoại tệ hiển thị theo tiền tệ của chứng từ.',
 
     'field.date': 'Ngày',

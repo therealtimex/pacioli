@@ -10,7 +10,16 @@ import { money } from '../lib/review';
 import { documentTypeName } from '../lib/docTypes';
 import type { PaymentSettle } from '../lib/view';
 
-defineProps<{ settles: PaymentSettle[]; compact?: boolean }>();
+defineProps<{
+  settles: PaymentSettle[];
+  compact?: boolean;
+  /**
+   * Issue 245 round 2 (task dw2, Product/UX dw2-1 S2-1): the payment has a
+   * write-off, so its amount on each invoice is what it settles, not the
+   * money it moves: "Settled" (the Amounts box says the money).
+   */
+  writtenOff?: boolean;
+}>();
 </script>
 
 <template>
@@ -42,7 +51,9 @@ defineProps<{ settles: PaymentSettle[]; compact?: boolean }>();
              already counts it: This payment, then Still owed. -->
         <dl v-if="s.paymentPosted" class="settles-figures posted tnum">
           <div>
-            <dt class="text-text-muted">{{ t('settles.this') }}</dt>
+            <dt class="text-text-muted">
+              {{ t(writtenOff ? 'settles.settled' : 'settles.this') }}
+            </dt>
             <dd data-test="settles-this">
               {{ money(s.thisPayment, s.currency) }}
             </dd>
@@ -70,7 +81,9 @@ defineProps<{ settles: PaymentSettle[]; compact?: boolean }>();
             </dd>
           </div>
           <div>
-            <dt class="text-text-muted">{{ t('settles.this') }}</dt>
+            <dt class="text-text-muted">
+              {{ t(writtenOff ? 'settles.settled' : 'settles.this') }}
+            </dt>
             <dd data-test="settles-this">
               {{ money(s.thisPayment, s.currency) }}
             </dd>

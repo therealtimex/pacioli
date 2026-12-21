@@ -12,6 +12,7 @@ import {
   approvalImbalance,
   approvalOutOfDate,
   contentOf,
+  hasWriteOff,
   cantPostWarning,
   disabledWarning,
   isLapsed,
@@ -918,6 +919,7 @@ usePageTitle(() =>
             <PaymentSettlesCard
               v-if="approval.settles?.length"
               :settles="approval.settles"
+              :written-off="hasWriteOff(approval.snapshot)"
             />
             <!-- ui r172 (core2 r169, #90 P5): a release, what it does. -->
             <RestrictionReleaseCard
@@ -1030,6 +1032,7 @@ usePageTitle(() =>
                 :lines="!approval.posting?.length"
                 :cancel-note="false"
                 entered-on-approval
+                on-approval
               >
                 <!-- #96 (Product/UX r175 S3 1): just under the Remark it points
                    to; outside what is signed. -->
