@@ -19,11 +19,14 @@ export class ControlRecordImmutableError extends ValidationError {
   }
 }
 
-export function guardControlRecordWrite(schemaName: string) {
+export function guardControlRecordWrite(
+  schemaName: string,
+  what = 'answers and sign-offs are'
+) {
   return (op: string) => {
     if (op === 'insert') return;
     throw new ControlRecordImmutableError(
-      `Refused to ${op} a ${schemaName}: answers and sign-offs are insert-only. ` +
+      `Refused to ${op} a ${schemaName}: ${what} insert-only. ` +
         `Nothing was written.`
     );
   };

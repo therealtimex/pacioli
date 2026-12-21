@@ -23,6 +23,7 @@
 import { Fyo } from 'fyo';
 import { balanceWithBookStart } from 'models/openings/bookStart';
 import {
+  assetMatchBook,
   assetState,
   disposalRemark,
   fixedAssetRegister,
@@ -31,6 +32,7 @@ import {
   postedDisposals,
 } from 'models/fixedAssets/fixedAssets';
 import { unregisteredAccountWords } from 'models/fixedAssets/reconciliation';
+import { allocationsOf } from 'models/fixedAssets/matches';
 import { reconciliationOut } from '../tools/fixedAssets';
 import { Money } from 'pesa';
 import {
@@ -1166,6 +1168,9 @@ async function assetBook(
     x.name.localeCompare(y.name)
   );
   const vouchers = await increaseVouchers(fyo, assets);
+  // Task fa2 (#246 round 2): a person's valid matches count as lines naming
+  // the asset (assetState), read once for the book.
+  const book = await assetMatchBook(fyo);
   // Task vn12 (#116): the entries behind each account's rows, in the period.
   const entriesOf = new Map<
     string,
@@ -1186,7 +1191,7 @@ async function assetBook(
     // brought in part-way in the period starts from its opening (not
     // depreciation of the period).
     const accumulatedAt = async (date: string) =>
-      (await assetState(fyo, a, date)).accumulated;
+      (await assetState(fyo, a, date, book)).accumulated;
     const accumulatedEnd = d
       ? d.accumulatedRemoved
       : await accumulatedAt(args.toDate);
@@ -1245,6 +1250,8 @@ async function assetBook(
           l.account === a.accumulatedDepreciationAccount)
       )
         behind('JournalEntry', l.entry, l.date);
+    for (const { match } of allocationsOf(book, a.name))
+      behind('JournalEntry', match.entry, match.entryDate);
     byAccount.set(a.assetAccount, [
       ...(byAccount.get(a.assetAccount) ?? []),
       c,
@@ -1391,6 +1398,9 @@ async function assetBook(
         unlinkedTotal: money(zero()),
         mixed: null,
         words: localWords(unregisteredAccountWords(fyo, name, balance)),
+        matched: [],
+        matchedTotal: money(zero()),
+        lapsed: [],
       });
     }
   }

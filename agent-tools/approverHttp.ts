@@ -328,6 +328,8 @@ import {
   answerHouseholdOwnerMoney,
   OWNER_ANSWER_SCHEMAS,
 } from './householdOwnerCard';
+import { MATCH_ANSWERS, decideFixedAssetMatch } from './fixedAssetMatches';
+import { ACKNOWLEDGEABLE } from 'models/fixedAssets/matches';
 
 export interface ApprovalsRequest {
   method: string;
@@ -505,6 +507,88 @@ async function handleControlFindingWrite(
     )
   );
   return { status: 200, payload: { success: true, ...signed } };
+}
+
+/**
+ * Task fa2 (#246 round 2): a person matches a posted journal entry naming
+ * no asset to fixed assets, or takes the match back. The owner's key or a
+ * named approver (in their sign-in's name); the agent's key is refused
+ * (FORBIDDEN, as everywhere here) and so is a Delegate (NEEDS_PERSON). One
+ * ApproverAction plus one FixedAssetMatch row, in one transaction; no
+ * journal entry, ledger row or approval is written.
+ */
+export const FIXED_ASSET_MATCH_ID = 'fixed-asset-match';
+const fixedAssetMatchSpec = s.object({
+  answer: s.enum(
+    MATCH_ANSWERS,
+    'matched: the entry is these assets\' depreciation; unmatched: take the match back.'
+  ),
+  entry: s.string({ max: 200, description: 'The posted journal entry.' }),
+  account: s.string({
+    max: 200,
+    description: 'The accumulated depreciation account the match is on.',
+  }),
+  fingerprint: s.optional(
+    s.string({
+      max: 64,
+      description:
+        "With matched: the entry's fingerprint, as get_fixed_asset_match_candidates gave it.",
+    })
+  ),
+  entryAmount: s.optional(
+    s.money({
+      signed: true,
+      description:
+        'With matched: what the entry holds naming no asset on the account, as read (remaining).',
+    })
+  ),
+  allocations: s.optional(
+    s.array(
+      s.object({
+        asset: s.string({ max: 140 }),
+        amount: s.money({
+          signed: true,
+          description:
+            'Company currency, exact; negative for a reversal (a debit on the account).',
+        }),
+      }),
+      { min: 1, max: 50 }
+    )
+  ),
+  acknowledge: s.optional(
+    s.array(s.enum(ACKNOWLEDGEABLE), { max: 5 })
+  ),
+  note: s.string({
+    max: 2000,
+    description: 'Why, and what shows it; at least 10 characters.',
+  }),
+  approverId: s.string({ max: 200, description: 'Who decides.' }),
+  approverKind: s.enum(['human', 'delegate'] as const),
+});
+
+async function handleFixedAssetMatch(
+  fyo: Fyo,
+  request: ApprovalsRequest,
+  credential: string
+): Promise<{ status: number; payload: unknown }> {
+  if (request.action)
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `/api/approvals/${FIXED_ASSET_MATCH_ID}/${request.action} does not exist; POST /api/approvals/${FIXED_ASSET_MATCH_ID}`
+    );
+  if (request.method !== 'POST')
+    throw new AgentToolError(
+      'METHOD_NOT_ALLOWED',
+      `Use POST /api/approvals/${FIXED_ASSET_MATCH_ID}`
+    );
+  const input = parse<InferShape<typeof fixedAssetMatchSpec.shape>>(
+    fixedAssetMatchSpec,
+    request.body
+  );
+  const out = await serialized(() =>
+    decideFixedAssetMatch(fyo, { ...input, credential })
+  );
+  return { status: 200, payload: { success: true, ...out } };
 }
 
 /* #91: the Donors page's two writes. Neither posts nor touches an
@@ -2336,6 +2420,9 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'budget-variance',
   'project-comparison',
   'fixed-assets',
+  // Task fa2 (#246 round 2): read only; matching stays the owner's and
+  // named approvers'.
+  'fixed-asset-matches',
   'allocations',
   'document',
   'vat-invoices',
@@ -2685,7 +2772,8 @@ function withOwnName(
   const ownerAnswer =
     request.id === HOUSEHOLD_OWNER_ANSWER_ID ||
     request.id === CONTROL_FINDING_ANSWER_ID ||
-    request.id === CONTROL_SIGNOFF_ID;
+    request.id === CONTROL_SIGNOFF_ID ||
+    request.id === FIXED_ASSET_MATCH_ID;
   if (request.action === 'decide' || ownerAnswer) {
     if (body.approverKind !== undefined && body.approverKind !== 'human') {
       throw new AgentToolError(
@@ -2791,6 +2879,10 @@ export async function handleApprovalsRequest(
       request.id === CONTROL_SIGNOFF_ID
     ) {
       return await handleControlFindingWrite(fyo, request, credentialOf(who));
+    }
+
+    if (request.id === FIXED_ASSET_MATCH_ID) {
+      return await handleFixedAssetMatch(fyo, request, credentialOf(who));
     }
 
     if (

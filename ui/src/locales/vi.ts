@@ -8760,6 +8760,8 @@ export default language({
     'settings.log.action.set_shareholder_payroll_code': "Đã đặt mã trong bảng lương: {name}",
     'settings.log.action.add_equity_group': 'Đã thêm nhóm Vốn chủ sở hữu: {name}',
     'settings.log.action.answer_control_finding': 'Đã trả lời phát hiện kiểm soát',
+    'settings.log.action.match_fixed_asset_entry': 'Đã khớp bút toán với tài sản cố định',
+    'settings.log.action.unmatch_fixed_asset_entry': 'Đã hủy khớp bút toán với tài sản cố định',
     'settings.log.action.sign_off_control_findings': 'Đã ký xác nhận các phát hiện kiểm soát',
     'settings.log.action.set_tax_filing_frequency': 'Đã đặt tần suất kê khai thuế',
     'settings.log.action.set_cooperative_revenue_choice': 'Đã lưu lựa chọn thuế TNDN trên doanh thu của hợp tác xã',

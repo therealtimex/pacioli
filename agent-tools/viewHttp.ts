@@ -504,6 +504,8 @@ export const VIEW_ROUTES = [
   'why',
   'changes-in-equity',
   'fixed-assets',
+  // Task fa2 (#246 round 2): entries naming no asset and a person's matches.
+  'fixed-asset-matches',
   'allocations',
   'document',
   'vat-invoices',
@@ -1447,6 +1449,10 @@ const loyaltyQuery = s.object({
 });
 const faQuery = s.object({
   asOf: s.date('As at, YYYY-MM-DD.'),
+});
+const faMatchQuery = s.object({
+  asOf: s.date('As at, YYYY-MM-DD.'),
+  account: s.optional(s.string({ max: 200 })),
 });
 const memberBusinessQuery = s.object({ from: s.date(), to: s.date() });
 // #111 C2: any day of the fiscal year.
@@ -3106,6 +3112,17 @@ const ROUTES: Record<
             }),
           }
         : {}),
+    };
+  },
+
+  // Task fa2 (#246 round 2): what get_fixed_asset_match_candidates gives.
+  async 'fixed-asset-matches'(fyo, query) {
+    const q = parse<InferShape<typeof faMatchQuery.shape>>(faMatchQuery, query);
+    return {
+      fixedAssetMatches: await read(fyo, 'get_fixed_asset_match_candidates', {
+        asOf: q.asOf,
+        ...(q.account ? { account: q.account } : {}),
+      }),
     };
   },
 
