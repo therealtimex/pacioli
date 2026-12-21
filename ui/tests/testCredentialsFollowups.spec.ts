@@ -550,8 +550,18 @@ test('#95 r139 S4 1: a viewer’s inbox tab reads "Waiting (n)"', async (t) => {
 test('#95 r139 S4 2: a blocked route says one line', async (t) => {
   t.equal(typeof lib.blockedNoticeFor, 'function', 'blockedNoticeFor');
   const f = lib.blockedNoticeFor ?? (() => undefined);
-  t.equal(f('approver', true, 'settings'), 'route.blocked.owner');
-  t.equal(f('viewer', false, 'settings'), 'route.blocked.owner');
+  t.equal(f('approver', true, 'companies'), 'route.blocked.owner');
+  t.equal(f('viewer', false, 'companies'), 'route.blocked.owner');
+  // Issue 247: Settings opens for everyone (This device): no line.
+  t.deepEqual(
+    [
+      f('approver', true, 'settings'),
+      f('viewer', false, 'settings'),
+      f('cashier', false, 'settings'),
+    ],
+    [null, null, null],
+    'Settings: every sign-in’s, nothing said'
+  );
   t.equal(f('viewer', false, 'till'), 'route.blocked.viewer');
   t.equal(f('viewer', false, 'home'), null, 'a viewer has no Home: no line');
   t.equal(f('viewer', false, 'trial-balance'), null, 'not blocked');
@@ -562,9 +572,14 @@ test('#95 r139 S4 2: a blocked route says one line', async (t) => {
   t.equal(typeof lib.nextBlocked, 'function', 'nextBlocked');
   const next = lib.nextBlocked ?? (() => undefined);
   t.equal(
-    next('approver', true, 'settings', false, ''),
+    next('approver', true, 'companies', false, ''),
     'route.blocked.owner',
     'sent away: said'
+  );
+  t.equal(
+    next('approver', true, 'settings', false, ''),
+    '',
+    'issue 247: Settings isn’t sent away: nothing said'
   );
   t.equal(
     next('approver', true, 'home', true, 'route.blocked.owner'),

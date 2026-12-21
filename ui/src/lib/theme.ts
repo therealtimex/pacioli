@@ -10,6 +10,8 @@
  * follows the operating system unless the Human picks here
  * (docs/design.md, "Gaps").
  */
+import { ref } from 'vue';
+
 export type ThemeChoice = 'system' | 'light' | 'dark';
 export const THEMES: readonly ThemeChoice[] = ['system', 'light', 'dark'];
 export const THEME_KEY = 'pacioli.ui.theme';
@@ -42,14 +44,40 @@ export function storedTheme(env: Env = browserEnv()): ThemeChoice {
   }
 }
 
-/** Show `choice` now (data-theme on <html>) and remember it. */
-export function applyTheme(choice: ThemeChoice, env: Env = browserEnv()) {
+/**
+ * Show `choice` now (data-theme on <html>) and remember it. Issue 247: says
+ * whether it was remembered (false: no storage, or it refused), so Settings'
+ * This device can say the choice may not last past this page.
+ */
+export function applyTheme(
+  choice: ThemeChoice,
+  env: Env = browserEnv()
+): boolean {
   if (choice === 'system') env.root.removeAttribute('data-theme');
   else env.root.setAttribute('data-theme', choice);
+  if (!env.storage) return false;
   try {
-    if (choice === 'system') env.storage?.removeItem(THEME_KEY);
-    else env.storage?.setItem(THEME_KEY, choice);
+    if (choice === 'system') env.storage.removeItem(THEME_KEY);
+    else env.storage.setItem(THEME_KEY, choice);
+    return true;
   } catch {
     /* not remembered; still shown */
+    return false;
   }
+}
+
+/**
+ * Issue 247: the choice, shared by every control that shows it (the account
+ * menu's switches and Settings' This device), read from storage when first
+ * asked for. Set it with pickTheme.
+ */
+export const themeChoice = ref<ThemeChoice | null>(null);
+export function currentTheme(): ThemeChoice {
+  if (themeChoice.value === null) themeChoice.value = storedTheme();
+  return themeChoice.value;
+}
+/** Show and remember `c` everywhere; whether it was remembered. */
+export function pickTheme(c: ThemeChoice): boolean {
+  themeChoice.value = c;
+  return applyTheme(c);
 }

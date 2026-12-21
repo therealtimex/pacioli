@@ -1404,7 +1404,6 @@ export default language({
     'settings.agentSet.people.signIns': 'Mã đăng nhập',
     'settings.agentSet.people.signInsValue': 'Người duyệt có tên và người xem.',
     'settings.agentSet.people.cashiers': 'Thu ngân',
-    'settings.agentSet.people.cashiersValue': 'Ai được dùng quầy bán hàng.',
     'settings.agentSet.terms.days.other': '{count} ngày',
     'settings.agentSet.till.count.other': '{count} quầy',
     // task set3 P3b (Product/UX P3a): card clearing's saved line and value.
@@ -5064,6 +5063,64 @@ export default language({
     'credentials.draftsFor.cleared':
       'Đã bỏ: Pacioli không biết agent của bạn soạn cho ai.',
     'settings.title': 'Cài đặt',
+    // Issue 247 (task st247): Settings' tabs, This device and Active company.
+    'settings.tab.device': 'Thiết bị này',
+    'settings.tab.company': 'Công ty đang dùng',
+    'settings.tab.label': 'Cài đặt cho',
+    'settings.intro.owner':
+      'Chọn cài đặt cho thiết bị này, hoặc quản lý công ty đang dùng.',
+    'settings.intro.device': 'Chọn cài đặt cho thiết bị này.',
+    'settings.focusMissed':
+      'Cài đặt mà liên kết đó trỏ tới không có cho công ty này. Đây là các cài đặt của công ty.',
+    'settings.jump.label': 'Chuyển đến mục',
+    'settings.jump.choose': 'Chọn một mục',
+    'settings.device.intro':
+      'Các lựa chọn này có hiệu lực ngay trên thiết bị này và không thay đổi dữ liệu của công ty.',
+    'settings.device.look': 'Giao diện và ngôn ngữ',
+    'settings.device.theme.help':
+      'Theo thiết bị nghĩa là dùng chế độ sáng hoặc tối của thiết bị này.',
+    'settings.device.sidebar': 'Thanh bên',
+    'settings.device.sidebar.help':
+      'Thanh bên có mở trên màn hình rộng hay không. Trên màn hình nhỏ, nút Menu luôn có sẵn.',
+    'settings.device.sidebar.shown': 'Hiện',
+    'settings.device.sidebar.hidden': 'Ẩn',
+    'settings.device.saved': 'Lưu trên thiết bị này',
+    'settings.device.name.label': 'Tên đăng nhập chủ sở hữu đã nhớ',
+    'settings.device.name.help':
+      'Được điền sẵn khi chủ sở hữu đăng nhập trên thiết bị này. Không thay đổi người đang đăng nhập.',
+    'settings.device.name.none': 'Chưa nhớ tên nào',
+    'settings.device.name.save': 'Lưu tên',
+    'settings.device.name.forget': 'Quên',
+    'settings.device.name.saved': 'Đã lưu tên trên thiết bị này.',
+    'settings.device.name.forgotten': 'Thiết bị này không còn nhớ tên nào.',
+    'settings.device.name.empty': 'Hãy nhập tên cần nhớ, hoặc bấm Quên.',
+    'settings.device.name.notKept':
+      'Thiết bị này không lưu được, nên thay đổi này sẽ không được nhớ.',
+    'settings.device.notices.label': 'Thông báo tiền tệ đã ẩn',
+    'settings.device.notices.none':
+      'Không có thông báo nào bị ẩn trên thiết bị này.',
+    'settings.device.notices.reset': 'Hiện lại thông báo',
+    'settings.device.notices.cleared':
+      'Các thông báo đã ẩn sẽ hiện lại ở nơi liên quan.',
+    'settings.device.notices.notCleared':
+      'Thiết bị này không xóa được. Hãy thử lại hoặc tải lại trang.',
+    'settings.device.app': 'Ứng dụng',
+    'settings.device.version': 'Phiên bản {version}',
+    'settings.device.versionUnknown': 'Không rõ phiên bản',
+    'settings.device.upToDate': 'Đã cập nhật',
+    'settings.device.newer': 'Đã có bản mới.',
+    'settings.device.reload': 'Tải lại để cập nhật',
+    'settings.device.storage.title':
+      'Thiết bị này có thể không nhớ lựa chọn của bạn',
+    'settings.device.storage.text':
+      'Hiện không dùng được bộ nhớ của thiết bị (cửa sổ riêng tư hoặc bị chặn). Lựa chọn của bạn có hiệu lực trên trang này cho đến khi bạn rời đi hoặc tải lại.',
+    'settings.device.reloadAsk.title': 'Tải lại khi còn thay đổi chưa lưu?',
+    'settings.device.reloadAsk.text':
+      'Một thay đổi trong Công ty đang dùng chưa được lưu. Tải lại sẽ bỏ thay đổi đó.',
+    'settings.device.reloadAsk.back': 'Quay lại thay đổi',
+    'settings.device.reloadAsk.anyway': 'Vẫn tải lại',
+    'settings.device.notices.count.other':
+      'Đã ẩn {count} thông báo tiền tệ cho lần đăng nhập của bạn trên thiết bị này.',
     'settings.on': 'Bật',
     'settings.off': 'Tắt',
     'settings.second.title': 'Yêu cầu người duyệt thứ hai',

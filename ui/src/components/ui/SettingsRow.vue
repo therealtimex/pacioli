@@ -139,6 +139,7 @@ const handle: SettingsRowHandle = {
     busy.value = true;
     void focusAfter(`#${id('busy')}`);
   },
+  focus: () => void focusFirst(),
 };
 
 /** Focus the open row's first field (its checked radio: focusChecked). */

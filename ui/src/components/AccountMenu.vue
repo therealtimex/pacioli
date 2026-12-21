@@ -145,6 +145,15 @@ onUnmounted(() => {
         <span class="text-sm" aria-hidden="true">{{ t('app.theme') }}</span>
         <ThemeSwitch />
       </div>
+      <!-- Issue 247: a cashier has no sidebar; Settings (This device) is
+           here for them. -->
+      <RouterLink
+        v-if="session.token && session.role === 'cashier'"
+        :to="{ name: 'settings' }"
+        class="text-sm underline"
+        data-test="account-settings"
+        >{{ t('nav.settings') }}</RouterLink
+      >
       <Button
         v-if="session.token"
         variant="outline"

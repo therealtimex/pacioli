@@ -1530,12 +1530,13 @@ test('issue 120 SG7 8: Reports → the GST F5 return, for a Singapore company on
     fs.existsSync(path.resolve(src, '../gallery/entries/GstF5Sheet.ts')),
     'a gallery entry'
   );
+  // Issue 247: Settings' company rows are CompanySettings.vue's.
   const settings = fs.readFileSync(
-    path.join(src, 'pages/Settings.vue'),
+    path.join(src, 'components/CompanySettings.vue'),
     'utf8'
   );
   t.ok(
-    /query\.focus === 'gst-number'\) await focusGstNumber\(\)/.test(settings) &&
+    /key === 'gst-number'\) await focusGstNumber\(\)/.test(settings) &&
       /focusAfter\('#sg-ids-gst'\)/.test(settings),
     'Settings: ?focus=gst-number puts focus on the GST number field'
   );

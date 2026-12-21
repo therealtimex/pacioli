@@ -18,6 +18,22 @@ import { reactive } from 'vue';
 
 export const build = reactive({ newer: false });
 
+/** Set by Vite at build time (ui/vite.config.mjs): package.json pacioliVersion. */
+declare const __PACIOLI_VERSION__: string | undefined;
+
+/**
+ * Issue 247: the Pacioli version this tab runs, as built ('' when not
+ * known: code run without Vite, as in a spec). No server read.
+ */
+export function appVersion(): string {
+  return typeof __PACIOLI_VERSION__ === 'string' ? __PACIOLI_VERSION__ : '';
+}
+
+/** Issue 247: load the newer build (Settings' Reload to update). */
+export function reloadPage(): void {
+  window.location.reload();
+}
+
 /** The build's assets an HTML page names: module scripts and stylesheets, sorted. */
 export function buildAssets(html: string): string[] {
   const out: string[] = [];

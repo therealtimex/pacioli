@@ -9,7 +9,7 @@ import { isNamedApprover, session } from './lib/session';
 import { mainRefused, setupNeeded } from './lib/setupGate';
 import { cashierMayOpen } from './lib/cashiers';
 import { nextBlocked, redirectFor, VIEWER_HOME } from './lib/credentials';
-import { settingsMoved } from './lib/nav';
+import { settingsEntry } from './lib/nav';
 import Cashiers from './pages/Cashiers.vue';
 import Credentials from './pages/Credentials.vue';
 import Activity from './pages/Activity.vue';
@@ -152,7 +152,8 @@ export const router = createRouter({
       name: 'settings',
       component: Settings,
       // task set5: an old address into a register that has its page now.
-      beforeEnter: (to) => settingsMoved(to.query.focus) ?? true,
+      // Issue 247: a sign-in not the owner's opens This device only.
+      beforeEnter: (to) => settingsEntry(to.query),
     },
     // #46: this installation's companies; New company for the owner.
     { path: '/companies', name: 'companies', component: Companies },

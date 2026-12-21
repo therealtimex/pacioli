@@ -42,7 +42,8 @@ const household =
     ? before
     : { name: 'household' };
 const back = computed(() =>
-  route.query.from === METHODS_FROM_SETTINGS
+  // Issue 247: back into Settings' row only for the owner, whose it is.
+  route.query.from === METHODS_FROM_SETTINGS && isOwnerSignIn()
     ? {
         to: { name: 'settings', query: { focus: 'household-tax-status' } },
         label: t('nav.settings'),

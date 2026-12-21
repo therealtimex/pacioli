@@ -1449,7 +1449,6 @@ export default language({
     'settings.agentSet.people.signIns': 'Sign-ins',
     'settings.agentSet.people.signInsValue': 'Named approvers and viewers.',
     'settings.agentSet.people.cashiers': 'Cashiers',
-    'settings.agentSet.people.cashiersValue': 'Who can use the till.',
     'settings.agentSet.terms.days.one': '{count} day',
     'settings.agentSet.terms.days.other': '{count} days',
     'settings.agentSet.till.count.one': '{count} till',
@@ -5183,6 +5182,65 @@ export default language({
     'credentials.draftsFor.cleared':
       'Not said any more: Pacioli doesn’t know whom your agent drafts for.',
     'settings.title': 'Settings',
+    // Issue 247 (task st247): Settings' tabs, This device and Active company.
+    'settings.tab.device': 'This device',
+    'settings.tab.company': 'Active company',
+    'settings.tab.label': 'Settings for',
+    'settings.intro.owner':
+      'Choose what works on this device, or manage your active company.',
+    'settings.intro.device': 'Choose what works on this device.',
+    'settings.focusMissed':
+      'The setting that link points to isn’t shown for this company. Here are its settings.',
+    'settings.jump.label': 'Jump to section',
+    'settings.jump.choose': 'Choose a section',
+    'settings.device.intro':
+      'These choices apply here right away. They don’t change the company’s records.',
+    'settings.device.look': 'Appearance and language',
+    'settings.device.theme.help':
+      'Like this device follows the device’s own light or dark setting.',
+    'settings.device.sidebar': 'Sidebar',
+    'settings.device.sidebar.help':
+      'Whether the sidebar is open on a wide screen. On a small screen, Menu is always there.',
+    'settings.device.sidebar.shown': 'Shown',
+    'settings.device.sidebar.hidden': 'Hidden',
+    'settings.device.saved': 'Saved on this device',
+    'settings.device.name.label': 'Remembered owner sign-in name',
+    'settings.device.name.help':
+      'Filled in for you when the owner signs in here. It doesn’t change who is signed in now.',
+    'settings.device.name.none': 'No name remembered',
+    'settings.device.name.save': 'Save name',
+    'settings.device.name.forget': 'Forget',
+    'settings.device.name.saved': 'Name saved on this device.',
+    'settings.device.name.forgotten': 'This device no longer remembers a name.',
+    'settings.device.name.empty': 'Type a name to remember, or press Forget.',
+    'settings.device.name.notKept':
+      'This device couldn’t store that, so it isn’t remembered here.',
+    'settings.device.notices.label': 'Hidden currency notices',
+    'settings.device.notices.none': 'No notices hidden on this device.',
+    'settings.device.notices.reset': 'Show notices again',
+    'settings.device.notices.cleared':
+      'Hidden notices will show again where they apply.',
+    'settings.device.notices.notCleared':
+      'This device couldn’t clear them. Try again, or reload the page.',
+    'settings.device.app': 'App',
+    'settings.device.version': 'Version {version}',
+    'settings.device.versionUnknown': 'Version not known',
+    'settings.device.upToDate': 'Up to date',
+    'settings.device.newer': 'A newer build is ready.',
+    'settings.device.reload': 'Reload to update',
+    'settings.device.storage.title':
+      'This device may not remember your choices',
+    'settings.device.storage.text':
+      'Its storage can’t be used right now (a private window, or blocked). Your choices apply on this page until you leave or reload it.',
+    'settings.device.reloadAsk.title': 'Reload with a change not saved?',
+    'settings.device.reloadAsk.text':
+      'A change in Active company isn’t saved yet. Reloading drops it.',
+    'settings.device.reloadAsk.back': 'Go back to the change',
+    'settings.device.reloadAsk.anyway': 'Reload anyway',
+    'settings.device.notices.count.one':
+      '{count} currency notice is hidden for your sign-in on this device.',
+    'settings.device.notices.count.other':
+      '{count} currency notices are hidden for your sign-in on this device.',
     'settings.on': 'On',
     'settings.off': 'Off',
     'settings.second.title': 'Require a second approver',

@@ -6,7 +6,7 @@ import * as build from '../src/lib/build';
 import { OWNER_PAGES, viewerMayOpen } from '../src/lib/credentials';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
-import { SECTION_PARTS, settingsMoved } from '../src/lib/nav';
+import { SECTION_PARTS, settingsEntry, settingsMoved } from '../src/lib/nav';
 import {
   aaaLine,
   partnersLine,
@@ -581,11 +581,26 @@ test('set5 4: old addresses: Settings’ ?focus=s-corp-codes and ?focus=partners
     'the two that moved; the opening AAA and the split stay in Settings'
   );
   const router = fs.readFileSync(path.join(ui, 'router.ts'), 'utf8');
+  // Issue 247: the guard is lib/nav settingsEntry, which sends the owner's
+  // moved addresses on with settingsMoved, as before.
   t.ok(
-    /path: '\/settings',\s*name: 'settings',\s*component: Settings,[\s\S]{0,120}beforeEnter: \(to\) => settingsMoved\(to\.query\.focus\) \?\? true/.test(
+    /path: '\/settings',\s*name: 'settings',\s*component: Settings,[\s\S]{0,200}beforeEnter: \(to\) => settingsEntry\(to\.query\)/.test(
       router
     ),
     'the settings route sends them on before Settings opens'
+  );
+  t.deepEqual(
+    [
+      settingsEntry({ focus: 's-corp-codes' }, true),
+      settingsEntry({ focus: 'partners' }, true),
+      settingsEntry({ focus: 'zone' }, true),
+    ],
+    [
+      { name: 'shareholders', query: { focus: 'codes' } },
+      { name: 'partners', query: { focus: 'record' } },
+      true,
+    ],
+    'the owner: the two that moved go on; a row of Settings stays'
   );
   const LINKS: [string, string][] = [
     [

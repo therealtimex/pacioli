@@ -23,7 +23,11 @@ const tag = (text: string, name: string, testId: string) =>
     .find((x) => x.includes(`data-test="${testId}"`)) ?? '';
 
 test('task ga8: Settings’ cooperative preview is a Notice at the attention level, not a warn Alert', (t) => {
-  const s = read('Settings.vue');
+  // Issue 247: Settings' company content is CompanySettings.vue now.
+  const s = fs.readFileSync(
+    path.resolve(__dirname, '../src/components/CompanySettings.vue'),
+    'utf8'
+  );
   t.ok(
     /level="attention"/.test(tag(s, 'Notice', 'coop-preview')),
     'Notice level="attention"'

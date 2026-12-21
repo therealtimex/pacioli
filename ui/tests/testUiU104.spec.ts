@@ -1290,9 +1290,13 @@ test('u104 4: the late-fee rule, a change row (task set3 P3, Product/UX S2-1): n
       viewer.unmount();
     }
   }
-  const settings = fs.readFileSync(path.join(pages, 'Settings.vue'), 'utf8');
+  // Issue 247: Settings' company rows are CompanySettings.vue's.
+  const settings = fs.readFileSync(
+    path.join(pages, '..', 'components', 'CompanySettings.vue'),
+    'utf8'
+  );
   t.ok(
-    settings.includes("query.focus === 'late-fee'") &&
+    settings.includes("key === 'late-fee'") &&
       settings.includes('<AssociationRows'),
     'Settings takes ?focus=late-fee and has the rows'
   );

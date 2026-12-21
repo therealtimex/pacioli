@@ -7,10 +7,12 @@
  */
 import { computed, onUnmounted, ref, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { isNamedApprover, session, t } from './session';
+import { isNamedApprover, isOwnerSignIn, session, t } from './session';
 import { isUs } from './donors';
 import { isIndia } from './gst';
-import { OWNER_PAGES, viewerMayOpen } from './credentials';
+import { OWNER_PAGES, pageMayOpen, viewerMayOpen } from './credentials';
+import { nonOwnerSettingsQuery } from './deviceSettings';
+import type { LocationQuery } from 'vue-router';
 import { keepsRestrictions } from './restrictions';
 import { isAssociation } from './association';
 import { isVietnam } from './vatReturn';
@@ -895,7 +897,9 @@ export function useNav() {
   /**
    * #95: whether this sign-in opens a link's page: a viewer only the pages
    * it reads (lib/credentials VIEWER_PAGES), a named approver anything but
-   * the owner's own pages; anyone else, every page.
+   * the owner's own pages; anyone else, every page. Issue 247: this is the
+   * link rule (lib/credentials linkMayOpen): a link to Settings is into its
+   * company rows, the owner's; the menu's Settings item is by pageMayOpen.
    */
   const mayOpen = (to: string) => {
     if (session.role !== 'viewer' && !isNamedApprover()) return true;
@@ -903,6 +907,15 @@ export function useNav() {
     return session.role === 'viewer'
       ? viewerMayOpen(name)
       : !OWNER_PAGES.has(name);
+  };
+  const pageOpens = (to: string) => {
+    const r = router.resolve(to);
+    return pageMayOpen(
+      session.role,
+      isNamedApprover(),
+      String(r.name ?? ''),
+      r.path
+    );
   };
   const under = (to: string) =>
     route.path === to || route.path.startsWith(`${to}/`);
@@ -928,7 +941,10 @@ export function useNav() {
     // its first such page when its own isn't one (a viewer's Lists:
     // Cost centres and projects).
     return all.flatMap((g): Group[] => {
-      if (!g.children) return mayOpen(g.to) ? [g] : [];
+      // Issue 247: a section's own page by the page rule (pageMayOpen:
+      // Settings is every sign-in's, This device); links into pages, by
+      // mayOpen (a company row in Settings stays the owner's).
+      if (!g.children) return pageOpens(g.to) ? [g] : [];
       const kids = g.children.filter((l) => mayOpen(l.to));
       if (!kids.length) return [];
       return [mayOpen(g.to) ? g : { ...g, to: kids[0].to }];
@@ -1326,4 +1342,22 @@ export function settingsMoved(
   if (focus === 'partners')
     return { name: 'partners', query: { focus: 'record' } };
   return null;
+}
+
+/**
+ * Issue 247 (task st247): the Settings route's guard. A sign-in that isn't
+ * the owner's (a cashier, a named approver, a viewer) opens This device
+ * only: an address with the company's tab or a row of it becomes
+ * `?tab=device` before anything of the company is drawn. The owner's old
+ * register addresses go to their pages, as before (settingsMoved).
+ */
+export function settingsEntry(
+  query: LocationQuery,
+  owner: boolean = isOwnerSignIn()
+): true | { name: string; query: Record<string, string> } {
+  if (!owner) {
+    const q = nonOwnerSettingsQuery(query);
+    return q ? { name: 'settings', query: q } : true;
+  }
+  return settingsMoved(query.focus) ?? true;
 }

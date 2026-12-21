@@ -532,7 +532,14 @@ test('sw2 5a (issue 147, set5 FU 10): in Settings’ row, the AAA body lists the
   } finally {
     none.unmount();
   }
-  const settings = fs.readFileSync(page('Settings'), 'utf8');
+  // Issue 247: Settings' company rows are CompanySettings.vue's.
+  const settings = fs.readFileSync(
+    path.resolve(
+      path.dirname(page('Settings')),
+      '../components/CompanySettings.vue'
+    ),
+    'utf8'
+  );
   t.ok(
     /part="aaa"\s+in-row/.test(settings),
     'Settings passes in-row to its AAA part'

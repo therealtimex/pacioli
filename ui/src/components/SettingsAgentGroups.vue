@@ -310,22 +310,18 @@ const tills = computed(() => props.view?.selling.tills ?? 0);
       :to="{ name: 'agent-key' }"
       data-row="agent-key"
     />
+    <!-- Issue 247 (Product/UX v1, decision 5): Sign-ins are under
+         Approvals (Who approves) and Cashiers under Selling (Till); this
+         group keeps Sign-ins only for an older server, whose Approvals
+         has no Who approves row (no settings view). -->
     <SettingsRow
+      v-if="!view"
       kind="open"
       id-base="set-sign-ins"
       :label="t('settings.agentSet.people.signIns')"
       :value="t('settings.agentSet.people.signInsValue')"
       :to="{ name: 'credentials' }"
       data-row="sign-ins"
-    />
-    <SettingsRow
-      v-if="tills"
-      kind="open"
-      id-base="set-cashiers"
-      :label="t('settings.agentSet.people.cashiers')"
-      :value="t('settings.agentSet.people.cashiersValue')"
-      :to="{ name: 'till-cashiers' }"
-      data-row="cashiers"
     />
   </SettingsGroup>
 </template>

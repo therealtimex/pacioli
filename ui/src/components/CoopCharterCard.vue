@@ -18,6 +18,7 @@
  * on Add when none follows (Q3).
  */
 import { computed, nextTick, ref } from 'vue';
+import { useUnsavedEdits } from '../lib/unsavedEdits';
 import { RouterLink } from 'vue-router';
 // Task ga8 (Product/UX ga8 ask 3 S3-2): the change's date kept whole.
 import WholeText from './WholeText.vue';
@@ -168,6 +169,13 @@ async function record() {
 
 /* ---- withdraw the latest change ---- */
 const withdrawing = ref<string | null>(null);
+// Issue 247: an open form or withdrawal holds something not saved yet
+// (Settings asks before Reload to update; Go back focuses it).
+useUnsavedEdits({
+  dirty: () => open.value || withdrawing.value !== null,
+  focus: () =>
+    void focus(open.value ? 'coop-charter-date' : 'coop-charter-withdraw-reason'),
+});
 const wReason = ref('');
 const wTried = ref(false);
 const wError = ref('');

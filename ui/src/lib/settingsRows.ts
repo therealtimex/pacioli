@@ -22,6 +22,8 @@ export interface SettingsRowHandle {
   close(): void;
   /** Say "Save or cancel this change first" in it, and focus that. */
   nudge(): void;
+  /** Issue 247: focus its first field (it is open). */
+  focus?(): void;
 }
 
 export interface SettingsRows {
@@ -29,6 +31,10 @@ export interface SettingsRows {
   request(row: SettingsRowHandle): boolean;
   /** `row` closed. */
   release(row: SettingsRowHandle): void;
+  /** Issue 247: whether the open row has edits not saved yet. */
+  dirty(): boolean;
+  /** Issue 247: focus the open row's first field; whether one is open. */
+  focusOpen(): boolean;
 }
 
 export const SETTINGS_ROWS: InjectionKey<SettingsRows> =
@@ -53,6 +59,14 @@ export function createSettingsRows(): SettingsRows {
     },
     release(row) {
       if (open?.id === row.id) open = null;
+    },
+    dirty() {
+      return open?.dirty() ?? false;
+    },
+    focusOpen() {
+      if (!open) return false;
+      open.focus?.();
+      return true;
     },
   };
 }

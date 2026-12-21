@@ -62,7 +62,7 @@ function logged(): Set<string> {
 
 /** The actions Settings.vue words with its own row (a change, a key, …). */
 const settings = fs.readFileSync(
-  path.join(__dirname, '../src/pages/Settings.vue'),
+  path.join(__dirname, '../src/components/CompanySettings.vue'),
   'utf8'
 );
 const own = new Set(

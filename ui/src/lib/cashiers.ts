@@ -27,9 +27,19 @@ export const isCashierToken = (token: string) =>
  * server opens the till's routes to them in #65 P2). Anything else sends
  * them back to the till.
  */
-export const CASHIER_PAGES = ['/till', '/till/close', '/till/sessions'];
-export const cashierMayOpen = (path: string) =>
-  CASHIER_PAGES.includes(path) || path.startsWith('/till/sessions/');
+// Issue 247: and Settings, which shows a cashier This device only.
+export const CASHIER_PAGES = [
+  '/till',
+  '/till/close',
+  '/till/sessions',
+  '/settings',
+];
+// Issue 247: by the path alone: an address's query or hash aside
+// (Sign in's `next` carries them: /settings?tab=company).
+export const cashierMayOpen = (address: string) => {
+  const path = address.split(/[?#]/)[0];
+  return CASHIER_PAGES.includes(path) || path.startsWith('/till/sessions/');
+};
 
 export const CASHIER_REFUSALS: Record<string, string> = {
   cashier_token_invalid: 'cashiers.refused.tokenInvalid',

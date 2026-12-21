@@ -33,6 +33,7 @@ import {
   draftsForChoices,
   draftsForUnsaid,
   isCredentialTokenInvalid,
+  EVERY_SIGNIN_PAGES,
   lapsedLink,
   nameIssue,
   nameMismatchParams,
@@ -303,20 +304,16 @@ test('#95: the helpers', (t) => {
   t.equal(VIEWER_HOME, 'list');
   t.equal(redirectFor('viewer', false, 'list'), null);
   t.equal(redirectFor('viewer', false, 'trial-balance'), null);
-  for (const page of [
-    'home',
-    'settings',
-    'credentials',
-    'new',
-    'till',
-    'month-end',
-  ])
+  for (const page of ['home', 'credentials', 'new', 'till', 'month-end'])
     t.equal(
       redirectFor('viewer', false, page),
       'list',
       `viewer: ${page} → list`
     );
   for (const page of OWNER_PAGES) {
+    // Issue 247: Settings opens for every sign-in (This device); its
+    // company tab stays the owner's (lib/nav settingsEntry).
+    if (EVERY_SIGNIN_PAGES.has(page)) continue;
     t.equal(
       redirectFor('approver', true, page),
       'home',
@@ -324,6 +321,17 @@ test('#95: the helpers', (t) => {
     );
     t.equal(redirectFor('approver', false, page), null, `owner: ${page} opens`);
   }
+  t.deepEqual(
+    [
+      redirectFor('viewer', false, 'settings'),
+      redirectFor('approver', true, 'settings'),
+      redirectFor('approver', false, 'settings'),
+      redirectFor('cashier', false, 'settings'),
+      OWNER_PAGES.has('settings'),
+    ],
+    [null, null, null, null, true],
+    'issue 247: Settings opens for every sign-in; its company settings stay the owner’s'
+  );
   t.equal(redirectFor('approver', true, 'detail'), null);
   t.equal(redirectFor('cashier', false, 'till'), null);
   t.ok(OWNER_PAGES.has('credentials'), 'the sign-ins page is the owner’s');
@@ -672,11 +680,19 @@ test('#95: a sign-in says who it is (the session’s person); a person gives no 
     },
     [OWNER_TOKEN]: { kind: 'owner', name: null, credential: 'owner' },
   } as Record<string, Any>;
+  // Issue 247: a cashier's sign-in (its session: the cashier, no person).
+  const CASHIER_TOKEN = `pacioli-cashier-${'0'.repeat(63)}c`;
   const api = {
     // core-dev 0cd70773: the session answers every sign-in but a revoked
     // one (the company resolution's lowercase envelope).
     session: async (tk: string) => {
       asked.push('session');
+      if (tk === CASHIER_TOKEN)
+        return {
+          company: null,
+          role: 'cashier',
+          cashier: { id: 'CSH-0001', fullName: 'Sample Cashier' },
+        };
       const p = person[tk];
       if (!p) throw new ApiError(401, 'viewer_token_invalid', 'revoked', null);
       return {
@@ -694,6 +710,18 @@ test('#95: a sign-in says who it is (the session’s person); a person gives no 
     [APPROVER_TOKEN, '/settings', ''],
     [`pacioli-viewer-${'0'.repeat(63)}f`, '/', ''],
     [OWNER_TOKEN, '/settings', 'Sample Owner'],
+    // Issue 247: an owner's page that isn't every sign-in's still isn't.
+    [VIEWER_TOKEN, '/companies', ''],
+    [APPROVER_TOKEN, '/companies', ''],
+    // Issue 247: a signed-out link into Settings returns to Settings for
+    // every role, its company tab or row too (the page then shows anyone
+    // but the owner This device: testSettingsTabs247).
+    [VIEWER_TOKEN, '/settings?focus=zone', ''],
+    [APPROVER_TOKEN, '/settings?tab=company', ''],
+    [CASHIER_TOKEN, '/settings?focus=zone', ''],
+    [CASHIER_TOKEN, '/settings', ''],
+    [CASHIER_TOKEN, '/companies', ''],
+    [OWNER_TOKEN, '/settings?focus=zone', 'Sample Owner'],
   ] as const) {
     ses().signOut();
     asked.length = 0;
@@ -717,6 +745,7 @@ test('#95: a sign-in says who it is (the session’s person); a person gives no 
         name: ses().session.token ? ses().session.name : null,
         credential: ses().session.credential,
         at: page.route().name,
+        query: { ...page.route().query },
         error: page.text('signin-error'),
       });
     } finally {
@@ -733,10 +762,11 @@ test('#95: a sign-in says who it is (the session’s person); a person gives no 
       role: 'viewer',
       name: 'Sample Viewer',
       credential: 'CRED-0001',
-      at: 'list',
+      at: 'settings',
+      query: {},
       error: '',
     },
-    'a viewer: no name asked, one session call; lands on the approvals list, not settings'
+    'a viewer: no name asked, one session call; back to Settings (issue 247: This device is every sign-in’s)'
   );
   t.equal(
     out[1].at,
@@ -745,8 +775,25 @@ test('#95: a sign-in says who it is (the session’s person); a person gives no 
   );
   t.deepEqual(
     [out[2].role, out[2].name, out[2].credential, out[2].at, out[2].asked],
-    ['approver', 'Sample Approver', 'CRED-0003', 'home', ['session']],
-    'a named approver under its own name; not settings: Home'
+    ['approver', 'Sample Approver', 'CRED-0003', 'settings', ['session']],
+    'a named approver under its own name; back to Settings (issue 247)'
+  );
+  t.deepEqual(
+    [out[5].at, out[6].at],
+    ['list', 'home'],
+    'the owner’s Companies: a viewer to the approvals list, a named approver Home'
+  );
+  t.deepEqual(
+    out.slice(7).map((o) => [o.role, o.at, o.query]),
+    [
+      ['viewer', 'settings', { focus: 'zone' }],
+      ['approver', 'settings', { tab: 'company' }],
+      ['cashier', 'settings', { focus: 'zone' }],
+      ['cashier', 'settings', {}],
+      ['cashier', 'till', {}],
+      ['approver', 'settings', { focus: 'zone' }],
+    ],
+    'issue 247: back to Settings as asked, every role; a cashier’s other pages still the till'
   );
   t.deepEqual(
     [out[3].role, out[3].name, out[3].error],
@@ -960,17 +1007,20 @@ test('#95: the menu offers a viewer only what it reads', async (t) => {
     viewer.includes('reports') && viewer.includes('trial-balance'),
     'Reports, and the statements on its page'
   );
+  // Issue 247: and Settings (This device), every sign-in's.
   t.deepEqual(
-    viewer.filter((n) => !VIEWER_PAGES.has(n)),
+    viewer.filter((n) => !VIEWER_PAGES.has(n) && !EVERY_SIGNIN_PAGES.has(n)),
     [],
-    'nothing a viewer doesn’t read (no Home, settings, new, till)'
+    'nothing a viewer doesn’t read (no Home, new, till)'
   );
+  t.ok(viewer.includes('settings'), 'a viewer: Settings (This device)');
   const named = await hrefsAs('approver');
   t.deepEqual(
-    named.filter((n) => OWNER_PAGES.has(n)),
+    named.filter((n) => OWNER_PAGES.has(n) && !EVERY_SIGNIN_PAGES.has(n)),
     [],
     "a named approver: none of the owner's pages"
   );
+  t.ok(named.includes('settings'), 'a named approver: Settings (This device)');
   const owner = await hrefsAs('owner');
   t.ok(owner.includes('home') && owner.includes('settings'), 'the owner: all');
   t.end();

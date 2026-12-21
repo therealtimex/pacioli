@@ -11,7 +11,7 @@ import path from 'path';
 import test from 'tape';
 
 const src = fs.readFileSync(
-  path.join(__dirname, '../src/pages/Settings.vue'),
+  path.join(__dirname, '../src/components/CompanySettings.vue'),
   'utf8'
 );
 const table = /<table\b[^>]*data-test="actions-table"[^>]*>/.exec(

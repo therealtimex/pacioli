@@ -11,17 +11,12 @@ import { session, signIn, t } from '../lib/session';
 import { focusAfter } from '../lib/focusHeading';
 import { rememberName, rememberedName } from '../lib/signinName';
 import { api } from '../lib/useApi';
-import {
-  cashierMayOpen,
-  cashierRefusalKey,
-  isCashierToken,
-} from '../lib/cashiers';
+import { cashierRefusalKey, isCashierToken } from '../lib/cashiers';
 import {
   credentialRefusalKey,
-  OWNER_PAGES,
+  pageMayOpen,
   personShapeOf,
   VIEWER_HOME,
-  viewerMayOpen,
 } from '../lib/credentials';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
@@ -73,10 +68,19 @@ const cashierToken = computed(() => isCashierToken(tokenInput.value));
  * owner gave it; the server says it: the session's `person`).
  */
 const personToken = computed(() => personShapeOf(tokenInput.value));
-/** Where to go after signing in: `next` when this sign-in may open it. */
-function landing(next: string, may: (name: string) => boolean) {
-  const name = String(router.resolve(next).name ?? '');
-  return may(name) ? next : null;
+/**
+ * Where to go after signing in: `next` when this sign-in may open it (issue
+ * 247: lib/credentials pageMayOpen, the router's and the menu's rule; a
+ * company address in Settings then becomes This device for anyone but the
+ * owner, by the route's guard).
+ */
+function landing(
+  next: string,
+  role: 'approver' | 'cashier' | 'viewer',
+  named = false
+) {
+  const to = router.resolve(next);
+  return pageMayOpen(role, named, String(to.name ?? ''), to.path) ? next : null;
 }
 
 async function submit() {
@@ -112,21 +116,19 @@ async function submit() {
     if (me && (me.kind === 'viewer' || who.role === 'viewer')) {
       signIn(token, me.name ?? '', 'viewer', null, me.credential);
       tokenInput.value = '';
-      await router.replace(
-        landing(next, viewerMayOpen) ?? { name: VIEWER_HOME }
-      );
+      await router.replace(landing(next, 'viewer') ?? { name: VIEWER_HOME });
       return;
     }
     if (me && me.kind === 'approver') {
       signIn(token, me.name ?? '', 'approver', null, me.credential);
       tokenInput.value = '';
-      await router.replace(landing(next, (n) => !OWNER_PAGES.has(n)) ?? '/');
+      await router.replace(landing(next, 'approver', true) ?? '/');
       return;
     }
     if (who.role === 'cashier' && who.cashier) {
       signIn(token, who.cashier.fullName, 'cashier', who.cashier);
       tokenInput.value = '';
-      await router.replace(cashierMayOpen(next) ? next : '/till');
+      await router.replace(landing(next, 'cashier') ?? '/till');
       return;
     }
     if (!name.value.trim()) {

@@ -18,7 +18,11 @@ import { isHousehold } from './lib/household';
 import { isUs } from './lib/donors';
 import { loadTypeHistory, type TypesInForce } from './lib/typeHistory';
 import { PAGE_CENTRED, PAGE_WIDTHS, routeTitleKey } from './lib/nav';
-import { storedSidebarHidden, storeSidebarHidden } from './lib/sidebar';
+import {
+  setSidebarHidden,
+  sidebar,
+  storedSidebarHidden,
+} from './lib/sidebar';
 import { waiting, waitingShown } from './lib/waiting';
 import { APP_TITLE, setTitleBase } from './lib/usePageTitle';
 import type { CompanyView } from './lib/views';
@@ -138,7 +142,10 @@ function out() {
 const hasNav = computed(
   () => Boolean(session.token) && session.role !== 'cashier'
 );
-const sidebarHidden = ref(storedSidebarHidden());
+// Issue 247: shared with Settings' This device (lib/sidebar), so its
+// choice applies here at once.
+sidebar.hidden = storedSidebarHidden();
+const sidebarHidden = computed(() => sidebar.hidden);
 /** r95: this page's content width (lib/nav PAGE_WIDTHS); 72 rem if unset. */
 const pageWidth = computed(() => PAGE_WIDTHS[String(route.name ?? '')] ?? '72');
 const pageCentred = computed(() => PAGE_CENTRED.has(String(route.name ?? '')));
@@ -151,8 +158,7 @@ const wide = () =>
 
 /** Hide: the page gets the full width (remembered); focus to Menu. */
 function hideSidebar() {
-  sidebarHidden.value = true;
-  storeSidebarHidden(true);
+  setSidebarHidden(true);
   void nextTick(() => {
     shell.value?.focusMenu();
   });
@@ -163,8 +169,7 @@ function hideSidebar() {
  */
 function onMenu() {
   if (wide() && sidebarHidden.value) {
-    sidebarHidden.value = false;
-    storeSidebarHidden(false);
+    setSidebarHidden(false);
     void nextTick(focusSidebarCurrent);
     return;
   }

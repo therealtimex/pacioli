@@ -29,6 +29,7 @@ import {
   shallowRef,
   watch,
 } from 'vue';
+import { useUnsavedEdits } from '../lib/unsavedEdits';
 import { session, t } from '../lib/session';
 import { useScrollStop } from '../lib/scrollStop';
 import { api, handleError, token } from '../lib/useApi';
@@ -294,6 +295,15 @@ async function record() {
 
 /* ---- withdraw the latest change ---- */
 const withdrawing = ref<string | null>(null);
+// Issue 247: an open form or withdrawal holds something not saved yet
+// (Settings asks before Reload to update; Go back focuses it).
+useUnsavedEdits({
+  dirty: () => open.value !== null || withdrawing.value !== null,
+  focus: () =>
+    void focus(
+      open.value ? FIRST_FIELD[open.value]() : 's-corp-withdraw-reason'
+    ),
+});
 const wReason = ref('');
 const wTried = ref(false);
 const wError = ref('');

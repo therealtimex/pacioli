@@ -330,7 +330,13 @@ test('task a5l (issue 139): ?focus=org-type opens the organization type row for 
         return r;
       },
     });
-    const m = await mountPage(path.join(pages, 'Settings.vue'), {
+    // Issue 247: a reader's Settings is This device only; the company
+    // rows' reader view is CompanySettings' own, mounted directly.
+    const file =
+      role === 'approver'
+        ? path.join(pages, 'Settings.vue')
+        : path.join(pages, '..', 'components', 'CompanySettings.vue');
+    const m = await mountPage(file, {
       route: '/settings?focus=org-type',
       mocks: mocks(stub),
     });

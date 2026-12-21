@@ -5,11 +5,19 @@
  */
 import vue from '@vitejs/plugin-vue';
 import autoprefixer from 'autoprefixer';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import tailwind from 'tailwindcss';
 
 const uiDir = path.dirname(fileURLToPath(import.meta.url));
+// Issue 247: the Pacioli version this UI is built from (package.json
+// pacioliVersion, which a release bumps), shown in Settings' This device to
+// every sign-in without asking the server.
+const pacioliVersion = String(
+  JSON.parse(fs.readFileSync(path.join(uiDir, '..', 'package.json'), 'utf8'))
+    .pacioliVersion ?? ''
+);
 const target =
   process.env.PACIOLI_URL ||
   `http://127.0.0.1:${process.env.PACIOLI_PORT || 7430}`;
@@ -21,7 +29,10 @@ export default {
   plugins: [vue()],
   // Dev-only behaviour (a missing translation warns in the console):
   // true under `yarn ui:dev`; ui/build.mjs sets it false for the build.
-  define: { __PACIOLI_DEV__: 'true' },
+  define: {
+    __PACIOLI_DEV__: 'true',
+    __PACIOLI_VERSION__: JSON.stringify(pacioliVersion),
+  },
   css: {
     postcss: {
       plugins: [

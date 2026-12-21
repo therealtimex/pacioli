@@ -555,10 +555,15 @@ test('tools r144b 1c: Settings: a micro-enterprise’s tax group on the type car
   const s = asOwner('en', 'micro');
   s.role = 'approver';
   (s as Any).credential = 'APC-0003';
-  const named = await mountPage(path.join(pages, 'Settings.vue'), {
-    route: '/settings',
-    mocks: microServer([]),
-  });
+  // Issue 247: a named approver's Settings is This device only; the
+  // company rows' reader view is CompanySettings' own, mounted directly.
+  const named = await mountPage(
+    path.join(pages, '..', 'components', 'CompanySettings.vue'),
+    {
+      route: '/settings',
+      mocks: microServer([]),
+    }
+  );
   try {
     await settle(6);
     t.deepEqual(

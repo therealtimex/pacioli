@@ -286,7 +286,12 @@ function server(
   };
 }
 async function settingsPage(mocks: Any, route = '/settings') {
-  const page = await mountPage(path.join(pages, 'Settings.vue'), {
+  // Issue 247: Settings shows the company's tab to the owner only; a
+  // reader's view of these rows is CompanySettings' own, mounted directly.
+  const file = ses().isOwnerSignIn()
+    ? path.join(pages, 'Settings.vue')
+    : path.join(pages, '..', 'components', 'CompanySettings.vue');
+  const page = await mountPage(file, {
     route,
     mocks,
   });

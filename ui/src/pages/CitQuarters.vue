@@ -27,7 +27,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { redirectFor } from '../lib/credentials';
+import { linkMayOpen } from '../lib/credentials';
 import { isNamedApprover, isOwnerSignIn, session, t } from '../lib/session';
 import { today } from '../lib/format';
 import { api, token } from '../lib/useApi';
@@ -357,7 +357,8 @@ const yearLink = computed(() =>
     yearRefusal.value,
     asked.value?.year ?? form.value.year,
     thisYear(),
-    (page) => !redirectFor(session.role, isNamedApprover(), page)
+    // Issue 247: a link into Settings' tax group row is the owner's.
+    (page) => linkMayOpen(session.role, isNamedApprover(), page)
   )
 );
 const fields = [

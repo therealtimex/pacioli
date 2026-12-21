@@ -369,9 +369,10 @@ export function citYearLink(
   year: string,
   thisYear: string,
   /**
-   * Verifier v35 S3-2, Product/UX fu S3: whether this sign-in may open a
-   * page (the router's redirectFor rule): a link only to a page it opens.
-   * Settings is the owner's; Tax on revenue isn't a viewer's.
+   * Verifier v35 S3-2, Product/UX fu S3: whether this sign-in may follow
+   * a link into a page (lib/credentials linkMayOpen): Settings' tax group
+   * row is the owner's (issue 247: the page itself is everyone's, its
+   * company rows aren't); Tax on revenue isn't a viewer's.
    */
   mayOpen: (page: string) => boolean = () => true
 ): {

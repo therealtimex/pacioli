@@ -15,7 +15,7 @@
  */
 export const SIGNIN_NAME_KEY = 'pacioli.ui.signinName';
 
-type Store = Pick<Storage, 'getItem' | 'setItem'> | null;
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
 
 function browserStorage(): Store {
   try {
@@ -34,16 +34,39 @@ export function rememberedName(storage: Store = browserStorage()): string {
   }
 }
 
-/** Keep `name` for the next sign-in; an empty name keeps the last one. */
+/** The longest name kept (issue 247: Settings' field says the same). */
+export const SIGNIN_NAME_MAX = 200;
+
+/**
+ * Keep `name` for the next sign-in; an empty name keeps the last one.
+ * Issue 247: whether it was kept (false: empty, no storage, or refused).
+ */
 export function rememberName(
   name: string,
   storage: Store = browserStorage()
-): void {
+): boolean {
   const v = name.trim();
-  if (!v) return;
+  if (!v || !storage) return false;
   try {
-    storage?.setItem(SIGNIN_NAME_KEY, v.slice(0, 200));
+    storage.setItem(SIGNIN_NAME_KEY, v.slice(0, SIGNIN_NAME_MAX));
+    return true;
   } catch {
     /* not remembered: asked again next time */
+    return false;
+  }
+}
+
+/**
+ * Issue 247 (Settings, This device: Forget): this device stops offering a
+ * name. Only the remembered name: never who is signed in, never a key.
+ * Whether it was forgotten (false: no storage, or it refused).
+ */
+export function forgetName(storage: Store = browserStorage()): boolean {
+  if (!storage) return false;
+  try {
+    storage.removeItem(SIGNIN_NAME_KEY);
+    return true;
+  } catch {
+    return false;
   }
 }

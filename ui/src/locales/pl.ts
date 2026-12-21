@@ -1557,7 +1557,6 @@ export default language({
     'settings.agentSet.people.signInsValue':
       'Imienni zatwierdzający i osoby z wglądem.',
     'settings.agentSet.people.cashiers': 'Kasjerzy',
-    'settings.agentSet.people.cashiersValue': 'Kto może korzystać z kasy.',
     'settings.agentSet.terms.days.one': '{count} dzień',
     'settings.agentSet.terms.days.few': '{count} dni',
     'settings.agentSet.terms.days.many': '{count} dni',
@@ -5488,6 +5487,71 @@ export default language({
     'credentials.draftsFor.cleared':
       'Usunięto: Pacioli nie wie, dla kogo pracuje twój agent.',
     'settings.title': 'Ustawienia',
+    // Issue 247 (task st247): Settings' tabs, This device and Active company.
+    'settings.tab.device': 'To urządzenie',
+    'settings.tab.company': 'Bieżąca firma',
+    'settings.tab.label': 'Ustawienia dla',
+    'settings.intro.owner':
+      'Wybierz ustawienia tego urządzenia lub zarządzaj bieżącą firmą.',
+    'settings.intro.device': 'Wybierz ustawienia tego urządzenia.',
+    'settings.focusMissed':
+      'Ustawienie, do którego prowadzi ten link, nie jest dostępne dla tej firmy. Oto jej ustawienia.',
+    'settings.jump.label': 'Przejdź do sekcji',
+    'settings.jump.choose': 'Wybierz sekcję',
+    'settings.device.intro':
+      'Te ustawienia działają od razu na tym urządzeniu i nie zmieniają danych firmy.',
+    'settings.device.look': 'Wygląd i język',
+    'settings.device.theme.help':
+      '„Jak na tym urządzeniu” oznacza jasny lub ciemny tryb ustawiony na urządzeniu.',
+    'settings.device.sidebar': 'Panel boczny',
+    'settings.device.sidebar.help':
+      'Czy panel boczny jest otwarty na szerokim ekranie. Na małym ekranie Menu jest zawsze dostępne.',
+    'settings.device.sidebar.shown': 'Widoczny',
+    'settings.device.sidebar.hidden': 'Ukryty',
+    'settings.device.saved': 'Zapisane na tym urządzeniu',
+    'settings.device.name.label': 'Zapamiętana nazwa właściciela do logowania',
+    'settings.device.name.help':
+      'Wpisywana za Ciebie, gdy właściciel loguje się tutaj. Nie zmienia tego, kto jest teraz zalogowany.',
+    'settings.device.name.none': 'Nie zapamiętano nazwy',
+    'settings.device.name.save': 'Zapisz nazwę',
+    'settings.device.name.forget': 'Zapomnij',
+    'settings.device.name.saved': 'Nazwa zapisana na tym urządzeniu.',
+    'settings.device.name.forgotten': 'To urządzenie nie pamięta już nazwy.',
+    'settings.device.name.empty':
+      'Wpisz nazwę do zapamiętania albo naciśnij Zapomnij.',
+    'settings.device.name.notKept':
+      'To urządzenie nie mogło tego zapisać, więc nie zostanie zapamiętane.',
+    'settings.device.notices.label': 'Ukryte powiadomienia o walucie',
+    'settings.device.notices.none':
+      'Brak ukrytych powiadomień na tym urządzeniu.',
+    'settings.device.notices.reset': 'Pokaż powiadomienia ponownie',
+    'settings.device.notices.cleared':
+      'Ukryte powiadomienia pojawią się ponownie tam, gdzie dotyczą.',
+    'settings.device.notices.notCleared':
+      'To urządzenie nie mogło ich wyczyścić. Spróbuj ponownie lub odśwież stronę.',
+    'settings.device.app': 'Aplikacja',
+    'settings.device.version': 'Wersja {version}',
+    'settings.device.versionUnknown': 'Wersja nieznana',
+    'settings.device.upToDate': 'Aktualna',
+    'settings.device.newer': 'Dostępna jest nowsza wersja.',
+    'settings.device.reload': 'Odśwież, aby zaktualizować',
+    'settings.device.storage.title':
+      'To urządzenie może nie zapamiętać Twoich wyborów',
+    'settings.device.storage.text':
+      'Pamięć urządzenia jest teraz niedostępna (okno prywatne lub blokada). Twoje wybory działają na tej stronie, dopóki jej nie opuścisz lub nie odświeżysz.',
+    'settings.device.reloadAsk.title': 'Odświeżyć z niezapisaną zmianą?',
+    'settings.device.reloadAsk.text':
+      'Zmiana w zakładce Bieżąca firma nie jest zapisana. Odświeżenie ją usunie.',
+    'settings.device.reloadAsk.back': 'Wróć do zmiany',
+    'settings.device.reloadAsk.anyway': 'Odśwież mimo to',
+    'settings.device.notices.count.one':
+      '{count} powiadomienie o walucie jest ukryte dla Twojego logowania na tym urządzeniu.',
+    'settings.device.notices.count.few':
+      '{count} powiadomienia o walucie są ukryte dla Twojego logowania na tym urządzeniu.',
+    'settings.device.notices.count.many':
+      '{count} powiadomień o walucie jest ukrytych dla Twojego logowania na tym urządzeniu.',
+    'settings.device.notices.count.other':
+      '{count} powiadomienia o walucie są ukryte dla Twojego logowania na tym urządzeniu.',
     'settings.on': 'Włączone',
     'settings.off': 'Wyłączone',
     'settings.second.title': 'Wymagaj drugiego zatwierdzającego',

@@ -15,6 +15,7 @@
 
 import { documentTypeName } from './docTypes';
 import { bookCode } from './accountingBooks';
+import { cashierMayOpen } from './cashiers';
 
 /** One sign-in, as `GET /api/approvals/credentials` lists it (never a token). */
 export interface Credential {
@@ -173,6 +174,8 @@ export const VIEWER_HOME = 'list';
 /**
  * The owner's own pages: a named approver gets OWNER_ONLY from their
  * routes, so they are not offered (the menu) and not opened (the router).
+ * Issue 247: 'settings' is here for its company content (the owner's), but
+ * the page opens for everyone (EVERY_SIGNIN_PAGES, which comes first).
  */
 export const OWNER_PAGES: ReadonlySet<string> = new Set([
   'settings',
@@ -187,15 +190,74 @@ export const OWNER_PAGES: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Issue 247 (task st247): pages every sign-in opens. Settings: its This
+ * device tab is everyone's. Its Active company tab stays the owner's:
+ * 'settings' stays in OWNER_PAGES as that marker, the route sends anyone
+ * else's company address to This device (lib/nav settingsEntry), and a link
+ * into a company row is offered by companySettingsMayOpen / linkMayOpen.
+ *
+ * The access rule, then, in one place each:
+ * - opening a page: pageMayOpen (the router's form: redirectFor; a
+ *   cashier's: cashierMayOpen), used by the router, the menu and Sign in;
+ * - following a link into a page's owner-only content: linkMayOpen.
+ * OWNER_PAGES alone is never the whole page-access rule.
+ */
+export const EVERY_SIGNIN_PAGES: ReadonlySet<string> = new Set(['settings']);
+
+type SignInRole = 'approver' | 'cashier' | 'viewer';
+
+/**
+ * Whether this sign-in may open the page named `name` at `path` at all:
+ * every sign-in's pages; a cashier's till (by path, its query aside); a
+ * viewer's pages; a named approver anything but the owner's; the owner,
+ * everything.
+ */
+export function pageMayOpen(
+  role: SignInRole,
+  named: boolean,
+  name: string,
+  path: string
+): boolean {
+  if (EVERY_SIGNIN_PAGES.has(name)) return true;
+  if (role === 'cashier') return cashierMayOpen(path);
+  return redirectFor(role, named, name) === null;
+}
+
+/** The company's own settings (Settings' Active company): the owner's. */
+export function companySettingsMayOpen(
+  role: SignInRole,
+  named: boolean
+): boolean {
+  return role === 'approver' && !named;
+}
+
+/**
+ * Whether to offer this sign-in a link into `page`'s content: for an owner's
+ * page (Settings' company rows, `?focus=`), the owner only; else a page it
+ * opens (redirectFor).
+ */
+export function linkMayOpen(
+  role: SignInRole,
+  named: boolean,
+  page: string
+): boolean {
+  if (OWNER_PAGES.has(page)) return companySettingsMayOpen(role, named);
+  return redirectFor(role, named, page) === null;
+}
+
+/**
  * Where the router sends this sign-in instead of the page `to`, or null to
  * let it open: a viewer to the approvals list from any page not theirs, a
- * named approver home from the owner's own pages.
+ * named approver home from the owner's own pages; no one from a page every
+ * sign-in opens (issue 247: Settings). A cashier's pages are cashierMayOpen's.
+ * Not a link rule: links into an owner's page's content are linkMayOpen's.
  */
 export function redirectFor(
   role: 'approver' | 'cashier' | 'viewer',
   named: boolean,
   to: string
 ): string | null {
+  if (EVERY_SIGNIN_PAGES.has(to)) return null;
   if (role === 'viewer') return viewerMayOpen(to) ? null : VIEWER_HOME;
   if (role === 'approver' && named && OWNER_PAGES.has(to)) return 'home';
   return null;

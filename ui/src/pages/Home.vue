@@ -80,6 +80,7 @@ import Notice from '../components/ui/Notice.vue';
 import CurrencyWithdrawnAttention from '../components/CurrencyWithdrawnAttention.vue';
 import {
   currencyWithdrawnOf,
+  seenPerson,
   storeWithdrawnDismissed,
   withdrawnDismissed,
 } from '../lib/withdrawnCurrency';
@@ -696,11 +697,7 @@ const withdrawnFrom = computed<FromCompany>(() => ({
   organizationType: company.data.value?.organizationType ?? null,
   chartOfAccounts: company.data.value?.chartOfAccounts ?? null,
 }));
-const seenBy = (code: string): SeenBy => ({
-  company: session.company?.id,
-  person: session.credential ?? session.name,
-  code,
-});
+const seenBy = (code: string): SeenBy => ({ ...seenPerson(session), code });
 const withdrawnDismissedNow = ref<string | null>(null);
 const showWithdrawn = computed(() => {
   const w = withdrawn.value;
@@ -960,7 +957,9 @@ onMounted(() => {
       data-test="home-zone-fallback"
     >
       {{ zoneFallbackWords(company.data.value) }}
-      <template #action
+      <!-- Issue 247: the time zone is a company row of Settings, the
+           owner's: anyone else reads the note without the link. -->
+      <template v-if="isOwnerSignIn()" #action
         ><router-link
           :to="{ name: 'settings', query: { focus: 'zone' } }"
           class="link"

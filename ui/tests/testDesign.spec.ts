@@ -19,6 +19,7 @@ import os from 'os';
 import path from 'path';
 import { parse as parseTemplate } from '@vue/compiler-dom';
 import test from 'tape';
+import { ref } from 'vue';
 import { applyTheme, storedTheme, THEME_KEY } from '../src/lib/theme';
 import { SHOW_MS, watchScrolling } from '../src/lib/scrollReveal';
 import { allNodes, loadSfc, mountSfc, settle, textOf } from './sfc';
@@ -719,7 +720,9 @@ test('design: the theme choice is a preference only', (t) => {
   // 97) whether the till's owner line was seen (lib/ownerRunSeen.ts: a flag
   // per company, testTillSelling97), and (issue 168, task cur2) whether
   // this person dismissed Home's note on a currency no longer in use
-  // (lib/withdrawnCurrency.ts: a flag per company, person and code).
+  // (lib/withdrawnCurrency.ts: a flag per company, person and code), and
+  // (issue 247, task st247) whether this device stores at all
+  // (lib/deviceSettings.ts: one throwaway key, written and removed).
   const uses: string[] = [];
   for (const f of files(src))
     if (/localStorage/.test(fs.readFileSync(f, 'utf8')))
@@ -727,6 +730,7 @@ test('design: the theme choice is a preference only', (t) => {
   t.deepEqual(
     uses.sort(),
     [
+      'lib/deviceSettings.ts',
       'lib/ownerRunSeen.ts',
       'lib/session.ts',
       'lib/sidebar.ts',
@@ -741,11 +745,22 @@ test('design: the theme choice is a preference only', (t) => {
 
 test('design #77 (the Human, 12-13): the theme switch is three icons, each a named radio button, and every switch in the page shows the same choice', async (t) => {
   const applied: string[] = [];
+  const sharedTheme = ref<string | null>(null);
   const comp = loadSfc(path.join(src, 'components', 'ThemeSwitch.vue'), {
+    // Issue 247: the choice is lib/theme's (shared with Settings' This
+    // device): read from storage once, then one value for every switch.
     '../lib/theme': {
       THEMES: ['system', 'light', 'dark'],
-      storedTheme: () => 'dark',
-      applyTheme: (c: string) => void applied.push(c),
+      themeChoice: sharedTheme,
+      currentTheme: () => {
+        if (sharedTheme.value === null) sharedTheme.value = 'dark';
+        return sharedTheme.value;
+      },
+      pickTheme: (c: string) => {
+        sharedTheme.value = c;
+        applied.push(c);
+        return true;
+      },
     },
     '../lib/session': { t: (k: string) => `[${k}]` },
   });

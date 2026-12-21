@@ -1,14 +1,6 @@
 <script lang="ts">
-import { ref } from 'vue';
-import type { ThemeChoice } from '../lib/theme';
-
 /** Each switch's own radio name: the sidebar's and the panel's are both in the page. */
 let made = 0;
-/**
- * The choice, shared by every switch in the page, so the sidebar's and the
- * panel's show the same one. Read from storage when the first one is drawn.
- */
-const shared = ref<ThemeChoice | null>(null);
 </script>
 
 <script setup lang="ts">
@@ -20,7 +12,8 @@ const shared = ref<ThemeChoice | null>(null);
  * is a preference kept by lib/theme.ts, never the token.
  */
 import { computed } from 'vue';
-import { applyTheme, storedTheme, THEMES } from '../lib/theme';
+import { currentTheme, pickTheme, themeChoice, THEMES } from '../lib/theme';
+import type { ThemeChoice } from '../lib/theme';
 import { t } from '../lib/session';
 import Icon from './ui/Icon.vue';
 import type { IconName } from './ui/types';
@@ -31,11 +24,12 @@ const ICONS: Record<ThemeChoice, IconName> = {
   dark: 'moon',
 };
 const name = `theme-${++made}`;
-if (shared.value === null) shared.value = storedTheme();
-const choice = computed(() => shared.value ?? 'system');
+// The choice is shared by every switch in the page (the sidebar's and the
+// panel's) and Settings' This device (issue 247: lib/theme themeChoice).
+currentTheme();
+const choice = computed(() => themeChoice.value ?? 'system');
 function pick(c: ThemeChoice) {
-  shared.value = c;
-  applyTheme(c);
+  pickTheme(c);
 }
 </script>
 

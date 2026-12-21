@@ -138,8 +138,13 @@ export function newCompanyFill(
 export const WITHDRAWN_SEEN_KEY = 'pacioli.ui.currencyWithdrawnSeen';
 
 type Store = Pick<Storage, 'getItem' | 'setItem'> | null;
+/** Issue 247: what counting and clearing need besides. */
+type ListStore = Pick<
+  Storage,
+  'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'
+> | null;
 
-function browserStorage(): Store {
+function browserStorage(): ListStore {
   try {
     return window.localStorage ?? null;
   } catch {
@@ -154,10 +159,75 @@ export interface SeenBy {
   code: string;
 }
 
-const keyOf = (s: SeenBy) =>
-  `${WITHDRAWN_SEEN_KEY}.${s.company || 'company'}.${s.person || 'someone'}.${
-    s.code
-  }`;
+/**
+ * The person signed in, as Home keeps their dismissals: the company and
+ * their credential (`owner`, a named approver's or viewer's id), else their
+ * name (an older server). Issue 247: Settings counts and clears by the same.
+ */
+export function seenPerson(s: {
+  company: { id: string } | null;
+  credential: string | null;
+  name: string;
+}): Omit<SeenBy, 'code'> {
+  return { company: s.company?.id, person: s.credential ?? s.name };
+}
+
+/** The key's start for this company and person: the code follows. */
+const prefixOf = (s: Omit<SeenBy, 'code'>) =>
+  `${WITHDRAWN_SEEN_KEY}.${s.company || 'company'}.${s.person || 'someone'}.`;
+const keyOf = (s: SeenBy) => `${prefixOf(s)}${s.code}`;
+
+/**
+ * Issue 247 (Settings, This device): the keys this person dismissed on this
+ * device for this company (Home's own keys: the company, the person signed
+ * in, a three-letter code, "dismissed"). Another person's, another
+ * company's and anything else are never among them.
+ */
+function dismissedKeys(s: Omit<SeenBy, 'code'>, storage: ListStore): string[] {
+  if (!storage) return [];
+  const prefix = prefixOf(s);
+  const out: string[] = [];
+  try {
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      if (
+        k &&
+        k.startsWith(prefix) &&
+        /^[A-Z]{3}$/.test(k.slice(prefix.length)) &&
+        storage.getItem(k) === 'dismissed'
+      )
+        out.push(k);
+    }
+  } catch {
+    return [];
+  }
+  return out;
+}
+
+/** How many notices this person dismissed here; 0 when unreadable. */
+export function withdrawnDismissedCount(
+  s: Omit<SeenBy, 'code'>,
+  storage: ListStore = browserStorage()
+): number {
+  return dismissedKeys(s, storage).length;
+}
+
+/**
+ * Show this person's dismissed notices again (they come back where they
+ * apply). Whether every one was cleared.
+ */
+export function clearWithdrawnDismissed(
+  s: Omit<SeenBy, 'code'>,
+  storage: ListStore = browserStorage()
+): boolean {
+  if (!storage) return false;
+  try {
+    for (const k of dismissedKeys(s, storage)) storage.removeItem(k);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Dismissed on this device by this person. Unreadable storage: shown. */
 export function withdrawnDismissed(
