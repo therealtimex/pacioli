@@ -58,6 +58,7 @@ import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { disabledAccountMessage } from '../imports/accounts';
+import { moneyTooPrecise } from '../paymentPrecision';
 import {
   foreignInvoicePosition,
   isForeignCurrencyDoc,
@@ -90,7 +91,7 @@ import {
 
 /** Issue 245: `writeoff`, as the tool's input describes it. */
 export const WRITE_OFF_HELP =
-  'Issue 245: the part of `amount` settled without money, such as a bank or card fee taken off, or a small balance let go. It is part of `amount`, not added to it: `amount` stays what is settled on the invoice (the invoice\'s outstanding goes down by `amount`), and the money moved is `amount` − `writeoff` (the answer\'s `amountPaid`). E.g. a 1,000.00 invoice paid 971.00 after a 29.00 fee: amount "1000.00", writeoff "29.00". Must be less than `amount`: to write off the whole of what is owed with no money moving, draft a journal entry against the invoice instead (JOURNAL_RECIPES.md, "Writing off what is owed without a payment"); refused otherwise (WRITE_OFF_WHOLE). Posts to the company\'s writeOffAccount (update_accounting_settings): debited on money received, credited on money paid to a supplier; refused when there is none (WRITE_OFF_ACCOUNT_MISSING). Company-currency payments only: refused with exchangeRate or vndRate, and when the payment is drafted as a foreign contractor\'s FCT voucher (WRITE_OFF_NOT_HERE). Signed with the approval. For a US nonprofit, the donor letter for that gift is held until the owner says on the Donors page what the write-off was (a fee or a forgiven amount).';
+  'Issue 245: the part of `amount` settled without money, such as a bank or card fee taken off, or a small balance let go. It is part of `amount`, not added to it: `amount` stays what is settled on the invoice (the invoice\'s outstanding goes down by `amount`), and the money moved is `amount` − `writeoff` (the answer\'s `amountPaid`). E.g. a 1,000.00 invoice paid 971.00 after a 29.00 fee: amount "1000.00", writeoff "29.00". No more decimals than the company currency has (whole đồng for VND; cents for USD): refused otherwise (WRITE_OFF_TOO_PRECISE), never rounded. Must be less than `amount`: to write off the whole of what is owed with no money moving, draft a journal entry against the invoice instead (JOURNAL_RECIPES.md, "Writing off what is owed without a payment"); refused otherwise (WRITE_OFF_WHOLE). Posts to the company\'s writeOffAccount (update_accounting_settings): debited on money received, credited on money paid to a supplier; refused when there is none (WRITE_OFF_ACCOUNT_MISSING). Company-currency payments only: refused with exchangeRate or vndRate, and when the payment is drafted as a foreign contractor\'s FCT voucher (WRITE_OFF_NOT_HERE). Signed with the approval. For a US nonprofit, the donor letter for that gift is held until the owner says on the Donors page what the write-off was (a fee or a forgiven amount).';
 
 const input = s.object({
   ...writeFields,
@@ -102,7 +103,7 @@ const input = s.object({
   amount: s.money({
     positive: true,
     description:
-      'Amount, decimal string, > 0 and <= the invoice outstanding amount (use the exact outstandingAmount string to pay in full). Less than the outstanding is a partial payment (requires enablePartialPayment).',
+      'Amount, decimal string, > 0 and <= the invoice outstanding amount (use the exact outstandingAmount string to pay in full). Less than the outstanding is a partial payment (requires enablePartialPayment). For an invoice in the company currency, no more decimals than that currency has (whole đồng for VND; cents for USD): refused otherwise (AMOUNT_TOO_PRECISE), never rounded; except that an invoice which already owes a finer amount (from an older file) is paid in full by exactly its outstandingAmount (an exact writeoff may go with it; a finer one is still refused). The refusal names that full settlement (params outstanding) and, only when partial payments are enabled, exact parts of it below the outstanding (params nearestBelow, nearestAbove).',
   }),
   date: s.date('Payment date, YYYY-MM-DD. Required.'),
   cashAccount: s.string({
@@ -278,6 +279,19 @@ async function writeOffRefusal(
     return writeOffNotHere(
       'a payment from a VND account on books kept in another currency is drafted as a journal entry, which takes no write-off. Pay the amount moved, and write off the rest with a journal entry against the invoice. Nothing was saved.'
     );
+  // Issue 245 round 3: a write-off or amount finer than the currency is
+  // refused as such, not by its size; the write-off's after the foreign
+  // contractor's voucher is known (a voucher takes none, whatever it is).
+  if (
+    moneyTooPrecise(fyo, 'writeoff', args.writeoff!) ||
+    moneyTooPrecise(
+      fyo,
+      'amount',
+      args.amount,
+      invoice.outstandingAmount as Money | null
+    )
+  )
+    return null;
   const writeoff = fyo.pesa(args.writeoff!);
   const amount = fyo.pesa(args.amount);
   if (writeoff.gte(amount))
@@ -378,9 +392,21 @@ export const createDraftPayment: WriteTool = {
 
     const outstanding = invoice.outstandingAmount as Money;
     const amount = fyo.pesa(args.amount);
+    // Issue 245 round 3: finer than the company currency, it would be
+    // signed rounded and posted exactly; its size isn't compared then.
+    const amountTooPrecise = moneyTooPrecise(
+      fyo,
+      'amount',
+      args.amount,
+      outstanding,
+      args.invoice
+    );
+    if (amountTooPrecise) issues.push(amountTooPrecise);
     if (invoice.submitted && !invoice.cancelled) {
       if (!outstanding || outstanding.isZero()) {
         issues.push({ field: 'invoice', message: `${args.invoiceType} "${args.invoice}" has nothing outstanding` });
+      } else if (amountTooPrecise) {
+        // Named above.
       } else if (amount.gt(outstanding)) {
         issues.push({
           field: 'amount',
@@ -467,6 +493,12 @@ export const createDraftPayment: WriteTool = {
           )} is a foreign contractor, so this payment is drafted as one journal entry with the tax withheld, which takes no write-off. Pay the amount moved, and write off the rest with a journal entry against the invoice. Nothing was saved.`
         ),
       ]);
+    // Issue 245 round 3: a write-off finer than the company currency
+    // (writeOffRefusal left it for here, after the voucher above).
+    const writeOffTooPrecise = args.writeoff
+      ? moneyTooPrecise(fyo, 'writeoff', args.writeoff)
+      : null;
+    if (writeOffTooPrecise) throw validationError([writeOffTooPrecise]);
     if (fct?.drafted) {
       const name = await createDraftJournalEntry(fyo, {
         date: args.date,

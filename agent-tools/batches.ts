@@ -136,6 +136,10 @@ import { journalScope } from './controls/journal';
 import { moneyToString } from './money';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { eventsView, lapseOf } from './approvalEvents';
+import {
+  assertPaymentExactApprovable,
+  paymentInexactIssue,
+} from './paymentPrecision';
 import { AgentToolError } from './errors';
 import {
   CLOSING_ENTRY_TYPE,
@@ -1186,6 +1190,11 @@ export async function requestBatchApproval(
         message: notPostable(doc, agentVatSideWords(vatWrong)),
         coreCode: 'VAT_TEMPLATE_WRONG_SIDE',
       });
+    // Issue 245 round 3: a payment holding money finer than the company
+    // currency, as request_approval refuses it.
+    const inexact = await paymentInexactIssue(doc);
+    if (inexact)
+      notPostableDrafts.push({ field: `documents[${i}].name`, ...inexact });
     // Task lp1 (#179): a return of a sale that redeemed points, as
     // request_approval refuses it.
     const redeemedReturn = redeemedReturnRefusal(doc);
@@ -3051,6 +3060,9 @@ export async function decideBatch(
         // core2 r183: nor an older Vietnamese draft on the other side's VAT
         // template, in the owner's words.
         assertVatSideApprovable(doc, 'id');
+        // Issue 245 round 3: nor a payment holding money finer than the
+        // company currency.
+        await assertPaymentExactApprovable(doc, `Approval batch ${id}`, true);
       }
     }
     // Task lp1 (follow-ups 28, 29): nor what takes more than its invoice

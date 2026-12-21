@@ -135,7 +135,9 @@ function one(sql: string, ...params: unknown[]) {
  * check is that each lands as a draft with no ledger rows.
  *   - a new SalesInvoice inserted with submitted: true (the core must store it
  *     as a draft, or refuse);
- *   - a Payment draft for 0.01 against a sales invoice that is still open;
+ *   - a Payment draft for 1 against a sales invoice that is still open (a
+ *     whole unit is exact in every currency, JPY's zero decimals included, and
+ *     stays partial: the invoice picked has more than 1 outstanding);
  *   - a balanced two-line JournalEntry draft.
  */
 async function setup(fyo: Fyo, tag: string) {
@@ -173,8 +175,8 @@ async function setup(fyo: Fyo, tag: string) {
     await p.set('account', one(`select account from SalesInvoice where name=?`, open.name).account);
     await p.set('paymentAccount', cash);
     await p.set('paymentMethod', one(`select name from PaymentMethod where type='Cash' order by name limit 1`)?.name ?? 'Cash');
-    await p.append('for', { referenceType: 'SalesInvoice', referenceName: open.name, amount: fyo.pesa('0.01') });
-    await p.set('amount', fyo.pesa('0.01'));
+    await p.append('for', { referenceType: 'SalesInvoice', referenceName: open.name, amount: fyo.pesa(1) });
+    await p.set('amount', fyo.pesa(1));
     await p.sync();
     made.Payment = p.name as string;
   }
@@ -184,8 +186,8 @@ async function setup(fyo: Fyo, tag: string) {
     const je = fyo.doc.getNewDoc('JournalEntry', {}, false);
     await je.set('entryType', 'Journal Entry');
     await je.set('date', new Date());
-    await je.append('accounts', { account: acc[0], debit: fyo.pesa('1.23'), credit: fyo.pesa(0) });
-    await je.append('accounts', { account: acc[1], debit: fyo.pesa(0), credit: fyo.pesa('1.23') });
+    await je.append('accounts', { account: acc[0], debit: fyo.pesa(1), credit: fyo.pesa(0) });
+    await je.append('accounts', { account: acc[1], debit: fyo.pesa(0), credit: fyo.pesa(1) });
     await je.sync();
     made.JournalEntry = je.name as string;
   }
