@@ -782,16 +782,7 @@ export abstract class Invoice extends Transactional {
     // line's account, so a discount account is needed only for what is left.
     // #122: the posted discount reads the tax base state.
     await this.loadTaxBase();
-    if (
-      this.enableDiscounting &&
-      !this.fyo.singles?.AccountingSettings?.discountAccount &&
-      !(
-        isVietnamCompany(this.fyo) &&
-        this.getPostedLineAmounts().discount.isZero()
-      )
-    ) {
-      throw new ValidationError(this.fyo.t`Discount Account is not set.`);
-    }
+    await this.validateDiscountAccount();
     await validateBatch(this);
     await this._validatePricingRule();
     if (!(await this.isStoredAsSubmitted())) this.validateDueDate();
@@ -1061,6 +1052,44 @@ export abstract class Invoice extends Transactional {
       filters: { name: this.name },
     })) as { submitted?: unknown }[];
     return !!row?.submitted;
+  }
+
+  /**
+   * Task pd2 (Refs #249): the discount account is needed when a discount
+   * posts to it, and only then.
+   * - What posts is the discount row (getPostedLineAmounts().discount, after
+   *   tax carving and a Vietnam company's netting into the lines; load the
+   *   tax base first). A document that carries no discount posts none, even
+   *   when read "with discounting on" (a posted one always is: #167, pd1).
+   * - It is asked for by a draft's saves and its submit, which post it, and
+   *   by a return (a new document). Not by a re-save of an invoice stored as
+   *   submitted (its outstanding amount after a payment or a payment's
+   *   cancel, its own cancel): that posts no discount row, and its cancel
+   *   reverses the rows it stored.
+   * Before, every payment against a posted invoice was refused in a company
+   * with no discount account, discount or not.
+   */
+  async validateDiscountAccount() {
+    if (
+      !this.enableDiscounting ||
+      this.fyo.singles?.AccountingSettings?.discountAccount
+    )
+      return;
+    const discount = this.getPostedLineAmounts().discount;
+    if (discount.isZero() || (await this.isStoredAsSubmitted())) return;
+    // A draft not saved yet has no name of its own. A return's discount is
+    // signed like its amounts (below zero); a surcharge keeps its sign.
+    const what =
+      this.inserted && this.name ? this.name : this.fyo.t`This invoice`;
+    const amount = this.fyo.format(
+      this.isReturn ? discount.neg() : discount,
+      this.fyo.getField(this.schemaName, 'discountAmount'),
+      this
+    );
+    throw new ValidationError(
+      this.fyo
+        .t`Discount Account is not set: ${what} takes a discount of ${amount}, and it has no account to post to. Set a Discount Account in Settings, or take the discount off.`
+    );
   }
 
   duplicate(): Doc {
