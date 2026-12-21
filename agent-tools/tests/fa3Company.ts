@@ -4,6 +4,8 @@
  * 1 March 2026, 120,000,000 over 60 months (2,000,000 a month) on 2111 /
  * 2141 / 6422. Every name and figure is made up (shared rule 9).
  */
+/* A test helper (like the *.spec.ts files, which eslint ignores). */
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-this-alias, @typescript-eslint/no-unnecessary-type-assertion */
 import { Fyo } from 'fyo';
 import { createSubAccount } from 'models/baseModels/Account/accountCode';
 import { resolveSetupWizardOptions } from 'server/core';
