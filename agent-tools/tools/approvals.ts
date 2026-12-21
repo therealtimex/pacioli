@@ -22,6 +22,7 @@ import {
 import { withLoyaltyPoints } from '../approvalPointsBack';
 import { withCostsNothing } from '../costsNothing';
 import { withTaxRates } from '../approvalTaxRates';
+import { approvalFixedAssetWarnings } from '../fixedAssetDraftWarnings';
 import { AgentToolError, fieldError } from '../errors';
 import { signOffOf } from './orders';
 import { InferShape, s, writeFields } from '../spec';
@@ -111,6 +112,8 @@ export const requestApproval: WriteTool = {
       // Issues 201, 197: what it does to loyalty points, likewise.
       ...(await withLoyaltyPoints(fyo, out.record)),
       ...(await withCostsNothing(fyo, out.record)),
+      // Task fa3 (#246): depreciation booked twice; read live, not signed.
+      ...(await approvalFixedAssetWarnings(fyo, out.record)),
     };
     return {
       result: {
@@ -159,6 +162,8 @@ export const getApprovalTool: ReadTool = {
       // Issues 201, 197: what it does to loyalty points, likewise.
       ...(await withLoyaltyPoints(ctx.fyo, record)),
       ...(await withCostsNothing(ctx.fyo, record)),
+      // Task fa3 (#246): depreciation booked twice; read live, not signed.
+      ...(await approvalFixedAssetWarnings(ctx.fyo, record)),
     };
   },
 };

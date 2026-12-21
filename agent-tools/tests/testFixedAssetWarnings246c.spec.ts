@@ -22,7 +22,6 @@ import { getTestFyo } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
 import { decideApproval } from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
-import { describeBatch, getBatch } from '../batches';
 import { decideFixedAssetMatch } from '../fixedAssetMatches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
@@ -132,11 +131,20 @@ async function company(fyo: Fyo, prefix: string) {
         { getFyo: () => fyo }
       )) as Any
     ).payload;
-  const batchPage = async (id: string) =>
-    (await describeBatch(fyo, (await getBatch(fyo, id))!, {
-      items: true,
-      checkCurrent: true,
-    })) as Any;
+  /** The batch page's read (GET /api/approvals/:id?items=1). */
+  const batchPage = async (id: string, items = true) =>
+    (
+      (await handleApprovalsRequest(
+        {
+          method: 'GET',
+          id,
+          query: items ? { items: '1' } : {},
+          body: null,
+          headers: auth,
+        } as Any,
+        { getFyo: () => fyo }
+      )) as Any
+    ).payload.batch;
   const entryOf = async (asOf: string, entry: string) =>
     (await read('get_fixed_asset_match_candidates', { asOf })).accounts
       .find((a: Any) => a.account === acc('2141'))
@@ -266,7 +274,7 @@ const codes = (ws: Any[] | undefined) =>
       "the batch item: the draft's warning"
     );
     t.deepEqual(
-      b.fixedAssetWarnings,
+      b.fixedAssetWarningsIn,
       { documents: 1, names: [draft] },
       'the batch: one document warned, named'
     );

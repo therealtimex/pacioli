@@ -85,7 +85,9 @@ export const requestBatchApprovalTool: WriteTool = {
     return {
       result: {
         batch: {
-          ...(await describeBatch(fyo, out.batch)),
+          ...(await describeBatch(fyo, out.batch, {
+            fixedAssetWarnings: true,
+          })),
           // Issue 197: not signed.
           ...(await batchPointsSpent(
             fyo,
@@ -132,6 +134,7 @@ export const getBatchApprovalTool: ReadTool = {
       ...(await describeBatch(ctx.fyo, batch, {
         items: input.includeItems,
         checkCurrent: input.checkCurrent,
+        fixedAssetWarnings: true,
       })),
       ...(await batchPointsSpent(
         ctx.fyo,

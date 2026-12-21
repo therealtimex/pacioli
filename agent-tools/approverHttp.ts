@@ -279,6 +279,7 @@ import { batchPointsSpentByName } from './pointsSpent';
 import { withCostsNothing } from './costsNothing';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
 import { findingRead, withControlFindings } from './controls/findings';
+import { approvalFixedAssetWarnings } from './fixedAssetDraftWarnings';
 import { withTaxRates } from './approvalTaxRates';
 import { bearerOf } from './http';
 import {
@@ -2989,6 +2990,9 @@ export async function handleApprovalsRequest(
               ...(await withReceiptDiscount(fyo, out.record)),
               // Issue 237: open control findings; information only.
               ...(await withControlFindings(fyo, out.record)),
+              // Task fa3 (#246): depreciation booked twice, read after the
+              // decision is recorded; live, not signed.
+              ...(await approvalFixedAssetWarnings(fyo, out.record)),
             })),
           }),
         },
@@ -3024,6 +3028,9 @@ export async function handleApprovalsRequest(
               // Issue 237: open control findings, outside what is signed:
               // one appearing after the request never makes it stale.
               ...(await withControlFindings(fyo, record)),
+              // Task fa3 (#246): depreciation booked twice; live, not
+              // signed, never stale, never a refusal.
+              ...(await approvalFixedAssetWarnings(fyo, record)),
             })),
           }),
         },
@@ -3891,7 +3898,10 @@ async function handleBatch(
         success: true,
         ...answer<BatchDetailAnswer>({
           replayed: out.replayed,
-          batch: await serialized(() => describeBatch(fyo, out.batch)),
+          batch: await serialized(() =>
+            // Task fa3: read after the decision is recorded.
+            describeBatch(fyo, out.batch, { fixedAssetWarnings: true })
+          ),
         }),
       },
     };
@@ -3921,6 +3931,8 @@ async function handleBatch(
             // where Post would stop at a disabled account; name it first.
             checkDisabled:
               batch.status === 'pending' || batch.status === 'approved',
+            // Task fa3 (#246): depreciation booked twice, per item.
+            fixedAssetWarnings: true,
           })
         )
       ),
