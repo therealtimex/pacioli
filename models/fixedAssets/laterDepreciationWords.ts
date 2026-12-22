@@ -2,14 +2,25 @@
  * Task fa5 (#250): what drafting a month's depreciation says when an asset
  * has depreciation, or its disposal, dated outside the month. The agent's
  * words (en, vi); the figures are depreciationDue's (fixedAssets.ts).
+ *
+ * Task al1 (#251): the two sentences on later entries also serve prepaid and
+ * deferred schedules (allocationDue): the same rule, in the same words.
  */
 import type { Fyo } from 'fyo';
 import type { Money } from 'pesa';
-import type { DepreciationDue, LaterDepreciation } from './fixedAssets';
+import type { MonthRoom, ScheduleEntry } from 'models/schedules/monthRoom';
 import { Words, amountIn, dayIn } from './reconciliation';
 
 type Language = 'en' | 'vi';
 const LISTED = 10;
+
+type Later = Pick<MonthRoom, 'due' | 'missing'> & { later: ScheduleEntry[] };
+/** What the schedule spreads: an asset's depreciation, or an allocation. */
+export type Spreads = 'depreciation' | 'allocation';
+const NOUN: Record<Spreads, Words> = {
+  depreciation: { en: 'depreciation', vi: 'khấu hao' },
+  allocation: { en: 'allocation', vi: 'phân bổ' },
+};
 
 const both = (f: (l: Language) => string): Words => ({
   en: f('en'),
@@ -31,7 +42,7 @@ function listed<T>(all: T[], one: (x: T) => string, l: Language): string {
 }
 
 /** Each later entry: its date, amount, and whether it is a draft or a match. */
-function laterList(fyo: Fyo, later: LaterDepreciation[], l: Language): string {
+function laterList(fyo: Fyo, later: ScheduleEntry[], l: Language): string {
   return listed(
     later,
     (e) => {
@@ -57,22 +68,24 @@ function laterList(fyo: Fyo, later: LaterDepreciation[], l: Language): string {
 /** Part of what is due is drafted; entries dated later hold the rest. */
 export function partlyLaterWords(
   fyo: Fyo,
-  asset: string,
+  code: string,
   date: string,
-  d: DepreciationDue
+  d: Later,
+  spreads: Spreads = 'depreciation'
 ): Words {
   return both((l) => {
+    const noun = NOUN[spreads][l];
     const a = (m: Money) => amountIn(fyo, m, l);
     const list = laterList(fyo, d.later, l);
     const held = a(d.due.sub(d.missing));
     return l === 'vi'
-      ? `${asset}: lập ${a(d.missing)} trong ${a(
+      ? `${code}: lập ${a(d.missing)} trong ${a(
           d.due
-        )} còn phải khấu hao đến ngày ${dayIn(
+        )} còn phải ${noun} đến ngày ${dayIn(
           date,
           l
-        )}. ${held} còn lại đã nằm trong các bút toán ghi ngày sau: ${list}. Nếu có bút toán ghi thừa thì cho sửa, rồi lập lại khấu hao tháng này.`
-      : `${asset}: ${a(d.missing)} of the ${a(d.due)} due to ${dayIn(
+        )}. ${held} còn lại đã nằm trong các bút toán ghi ngày sau: ${list}. Nếu có bút toán ghi thừa thì cho sửa, rồi lập lại ${noun} tháng này.`
+      : `${code}: ${a(d.missing)} of the ${a(d.due)} due to ${dayIn(
           date,
           l
         )} is drafted. Entries dated later already hold the other ${held}: ${list}. If one of them books too much, have it corrected, then draft the month again.`;
@@ -80,27 +93,29 @@ export function partlyLaterWords(
 }
 
 /**
- * Nothing is drafted for the asset: entries dated later hold what is due,
+ * Nothing is drafted for it: entries dated later hold what is due,
  * or more than its schedule allows (core-dev: then never "include").
  */
 export function coveredLaterWords(
   fyo: Fyo,
-  asset: string,
+  code: string,
   month: string,
-  d: DepreciationDue
+  d: Later,
+  spreads: Spreads = 'depreciation'
 ): Words {
   return both((l) => {
+    const noun = NOUN[spreads][l];
     const m = monthIn(month, l);
     const list = laterList(fyo, d.later, l);
     if (d.missing.isNegative()) {
       const over = amountIn(fyo, d.missing.neg(), l);
       return l === 'vi'
-        ? `Không lập khấu hao tháng ${m} cho ${asset}: với các bút toán ghi ngày sau, số đã ghi vượt lịch khấu hao ${over}: ${list}. Hãy kiểm tra các bút toán đó.`
-        : `Nothing is drafted for ${asset} for ${m}: with the entries dated later, its depreciation is ${over} above its schedule: ${list}. Check those entries.`;
+        ? `Không lập ${noun} tháng ${m} cho ${code}: với các bút toán ghi ngày sau, số đã ghi vượt lịch ${noun} ${over}: ${list}. Hãy kiểm tra các bút toán đó.`
+        : `Nothing is drafted for ${code} for ${m}: with the entries dated later, its ${noun} is ${over} above its schedule: ${list}. Check those entries.`;
     }
     return l === 'vi'
-      ? `Không lập khấu hao tháng ${m} cho ${asset}: các bút toán ghi ngày sau đã gồm khấu hao tháng này: ${list}.`
-      : `Nothing is drafted for ${asset} for ${m}: the entries dated later already include it: ${list}.`;
+      ? `Không lập ${noun} tháng ${m} cho ${code}: các bút toán ghi ngày sau đã gồm ${noun} tháng này: ${list}.`
+      : `Nothing is drafted for ${code} for ${m}: the entries dated later already include it: ${list}.`;
   });
 }
 
