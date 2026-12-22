@@ -1,6 +1,7 @@
 import { companyTodayDate } from 'models/companyTimeZone';
 import {
   validateAllocationLines,
+  assertAllocationSourcesLive,
   assertNoPostedAllocations,
 } from 'models/allocations/allocations';
 import { assertRemittancePostable } from 'models/regionalModels/vn/profitRemittance';
@@ -223,6 +224,7 @@ export class JournalEntry extends Transactional {
       // submit() (beforeSubmit is the usual place).
       if (this.submitted) {
         await assertRevaluationCurrent(this);
+        await assertAllocationSourcesLive(this);
       }
     }
   }
@@ -250,6 +252,8 @@ export class JournalEntry extends Transactional {
     // Issue 221: a correction of an invoice's discount posts only for the
     // split as it is at its day.
     await assertCorrectionCurrent(this);
+    // Issue 282: not a cost or income of a cancelled document's schedule.
+    await assertAllocationSourcesLive(this);
   }
 
   async afterSubmit() {

@@ -7,6 +7,7 @@
 import { Fyo } from 'fyo';
 import {
   AllocationError,
+  CancelledSource,
   allocationStates,
   assertOpeningInLedger,
   draftMonthlyAllocations,
@@ -312,6 +313,18 @@ export const createAllocationScheduleTool: WriteTool = {
 
 const listInput = s.object({ asOf: s.date('As at, YYYY-MM-DD.') });
 
+/** Task al1 (#282): schedules whose source is cancelled; absent if none. */
+function cancelledOut(list: CancelledSource[]) {
+  return list.length
+    ? {
+        sourceCancelled: list.map((x) => ({
+          ...x,
+          posted: moneyToString(x.posted),
+        })),
+      }
+    : {};
+}
+
 export async function allocationsView(fyo: Fyo, asOf: string) {
   const r = await allocationStates(fyo, asOf);
   return {
@@ -323,6 +336,7 @@ export async function allocationsView(fyo: Fyo, asOf: string) {
       remaining: moneyToString(l.remaining),
     })),
     ties: r.ties,
+    ...cancelledOut(r.sourceCancelled),
   };
 }
 
@@ -330,7 +344,7 @@ export const getAllocationSchedulesTool: ReadTool = {
   name: 'get_allocation_schedules',
   kind: 'read',
   description:
-    "Every prepaid expense and deferred revenue schedule as at a date (#38): its source, total, first month, months, monthly amount, the months ended, scheduledToDate, what is posted, and the remaining balance (total − posted allocations); `ledger`: each balance account's ledger balance next to the schedules' remaining on it, and `ties` when all agree.",
+    "Every prepaid expense and deferred revenue schedule as at a date (#38): its source, total, first month, months, monthly amount, the months ended, scheduledToDate, what is posted, and the remaining balance (total − posted allocations); `ledger`: each balance account's ledger balance next to the schedules' remaining on it, and `ties` when all agree. A schedule whose source document is cancelled is left out of both and named in `sourceCancelled`, with what is still booked for it and words for the owner (#282).",
   input: listInput,
   async run(ctx, args: InferShape<typeof listInput.shape>) {
     return allocationsView(ctx.fyo, args.asOf);
@@ -346,7 +360,7 @@ export const createDraftAllocationsTool: WriteTool = {
   name: 'create_draft_allocations',
   kind: 'write',
   description:
-    "Draft the month's allocations of every schedule (#38): one journal entry dated the month's last day, two lines per schedule naming it (prepaid: expense debited, prepaid account credited; deferred: deferred account debited, income credited). Each schedule's amount is what it allocates by the month's end less what is booked for it to that date, posted or in a draft, so running it twice drafts nothing (journalEntry null). Months can be drafted again in any order (#251): when entries for the schedule are dated later, only what they leave room for is drafted; a line drafted in part says so (dueToDate, laterDrafts, laterPosted, words). A schedule left out because later entries already hold the month is in coveredLater, with words to tell the owner; aboveSchedule there is 0.00 when they hold it exactly, otherwise how far they pass the schedule. A schedule with more booked or drafted than its total gets nothing and is in aboveTotal (total, booked, above), with words for the owner on how to correct it. Posts nothing: approve it, then submit_document.",
+    "Draft the month's allocations of every schedule (#38): one journal entry dated the month's last day, two lines per schedule naming it (prepaid: expense debited, prepaid account credited; deferred: deferred account debited, income credited). Each schedule's amount is what it allocates by the month's end less what is booked for it to that date, posted or in a draft, so running it twice drafts nothing (journalEntry null). Months can be drafted again in any order (#251): when entries for the schedule are dated later, only what they leave room for is drafted; a line drafted in part says so (dueToDate, laterDrafts, laterPosted, words). A schedule left out because later entries already hold the month is in coveredLater, with words to tell the owner; aboveSchedule there is 0.00 when they hold it exactly, otherwise how far they pass the schedule. A schedule with more booked or drafted than its total gets nothing and is in aboveTotal (total, booked, above, and its entries, the latest first), with words for the owner on how to correct it. A schedule whose source document is cancelled gets nothing and is in sourceCancelled with words for the owner; a draft that already holds a month of it can't be posted: discard it and draft the month again (#282). Posts nothing: approve it, then submit_document.",
   input: draftInput,
   async run(ctx, args: InferShape<typeof draftInput.shape>, call) {
     const { fyo } = ctx;
@@ -415,10 +429,18 @@ export const createDraftAllocationsTool: WriteTool = {
               total: moneyToString(x.total),
               booked: moneyToString(x.booked),
               above: moneyToString(x.above),
+              entries: x.entries.map((e) => ({
+                schemaName: JOURNAL_ENTRY,
+                name: e.entry,
+                date: e.date,
+                amount: moneyToString(e.amount),
+                draft: !e.submitted,
+              })),
               words: x.words,
             })),
           }
         : {}),
+      ...cancelledOut(out.sourceCancelled),
     };
     if (!out.journalEntry) {
       return {
