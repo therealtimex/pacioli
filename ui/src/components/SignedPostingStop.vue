@@ -101,6 +101,21 @@ const diff = computed(() => props.approval.postsDifferently ?? null);
 /** A side as the server words it ("Dr …", "Cr …"); its "nothing" in words. */
 const sideWords = (s: string) =>
   s === 'nothing' ? t('signedPosting.nothing') : s;
+/** Issue 263: the money now moves once, and nothing else changed. */
+const moved = computed(() =>
+  props.approval.schemaName === 'Payment' ? diff.value?.moved ?? null : null
+);
+const movedText = computed(() => {
+  const m = moved.value;
+  if (!m) return '';
+  const key = !m.now ? 'None' : m.way === 'in' ? 'In' : 'Out';
+  return t(`signedPosting.moved${key}`, {
+    account: m.account,
+    whole: m.whole,
+    back: m.back,
+    now: m.now ?? '',
+  });
+});
 const diffAccount = computed(() =>
   diff.value
     ? diff.value.party
@@ -114,7 +129,12 @@ const diffAccount = computed(() =>
 </script>
 
 <template>
-  <div v-if="state === 'differs' && diff" data-test="posts-differently">
+  <div v-if="state === 'differs' && moved" data-test="posts-money-moved">
+    <strong>{{ t('signedPosting.movedTitle') }}</strong>
+    {{ ' ' }}
+    {{ movedText }}
+  </div>
+  <div v-else-if="state === 'differs' && diff" data-test="posts-differently">
     <strong>{{ t('signedPosting.differsTitle') }}</strong>
     {{ ' ' }}
     {{

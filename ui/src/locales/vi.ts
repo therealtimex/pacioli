@@ -398,6 +398,16 @@ export default language({
     'signedPosting.differsTitle': 'Chứng từ nháp giờ ghi sổ khác.',
     'signedPosting.differs':
       '{account}: đã duyệt {approved}, hiện tại {now}. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
+    'signedPosting.movedTitle': 'Pacioli nay chỉ ghi sổ số tiền thực thu, thực chi.',
+    'signedPosting.movedIn': 'Khi gửi duyệt, khoản thanh toán này sẽ ghi {whole} vào {account} rồi ghi {back} ra lại. Nay chỉ ghi một lần {now} vào. Số dư, công nợ được ghi giảm và khoản xóa nợ không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
+    'signedPosting.movedOut': 'Khi gửi duyệt, khoản thanh toán này sẽ ghi {whole} ra khỏi {account} rồi ghi {back} vào lại. Nay chỉ ghi một lần {now} ra. Số dư, công nợ được ghi giảm và khoản xóa nợ không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
+    'signedPosting.movedNone': 'Khi gửi duyệt, khoản thanh toán này sẽ ghi {whole} vào và ra {account}. Không có tiền thực thu, thực chi, nên nay không ghi gì vào tài khoản đó. Số dư, công nợ được ghi giảm và khoản xóa nợ không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
+    'books.oldWriteOffs': 'Số phát sinh thu và chi đều gồm {amount} không thực thu, thực chi: chênh lệch được ghi giảm khi thanh toán. Số dư là đúng.',
+    'books.oldWriteOffTax.paid': 'Số thuế phát sinh và số thuế đã nộp trong kỳ đều bị tính thừa {amount} do chênh lệch được ghi giảm khi thanh toán, không phải tiền thuế đã nộp. Số cuối kỳ là đúng.',
+    'books.oldWriteOffTax.payable': 'Số thuế phải nộp ở đây bị tính thừa {amount} do chênh lệch được ghi giảm khi thanh toán. Đừng nộp thuế theo dòng này. Số dư tài khoản thuế là đúng.',
+    'books.oldWriteOffTax.refunded': 'Số thuế đầu vào và số thuế đã được hoàn trong kỳ đều bị tính thừa {amount} do chênh lệch được ghi giảm khi thanh toán, không phải tiền thuế được hoàn. Số cuối kỳ là đúng.',
+    'signedPosting.roundedApart': 'Số tiền ở đây đã làm tròn nên hai cột tổng lệch nhau {difference}. Sổ ghi đúng số lẻ và vẫn cân.',
+    'forms.oldWriteOffs': 'Tài khoản {account}: số phát sinh Nợ và Có đều gồm {amount} không thực thu, thực chi: chênh lệch được ghi giảm khi thanh toán. Số dư là đúng.',
     'signedPosting.pricingTitle':
       'Ở trạng thái này, bản nháp sẽ bị từ chối khi ghi sổ.',
     'signedPosting.pricing':
@@ -443,6 +453,7 @@ export default language({
     'batch.itemState.submitted': 'đã ghi sổ',
     'batch.itemState.changed': 'đã thay đổi kể từ khi yêu cầu',
     'batch.itemState.postsDifferently': 'ghi sổ khác với khi duyệt',
+    'batch.itemState.moneyMoved': 'nay chỉ ghi số tiền thực thu, thực chi',
     'batch.itemState.pricingChanged': 'giá đã thay đổi',
     'batch.itemState.closeOutOfDate': 'bút toán kết chuyển đã lỗi thời',
     'batch.itemState.distributionOutOfDate': 'bản phân phối thu nhập đã lỗi thời',

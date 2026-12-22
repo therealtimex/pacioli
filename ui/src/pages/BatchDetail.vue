@@ -23,7 +23,7 @@ import {
   journalParty,
   postsExactlyInBatch,
   settlesOf,
-  summaryBalanceIssue,
+  batchBalanceIssue,
   unbalancedDocuments,
   type Batch,
   cantPostWarning,
@@ -204,7 +204,7 @@ async function load() {
   }
 }
 
-const issue = computed(() => (batch.value ? summaryBalanceIssue(batch.value.summary) : null));
+const issue = computed(() => (batch.value ? batchBalanceIssue(batch.value) : null));
 const warnings = computed(() => (batch.value ? unbalancedDocuments(batch.value) : new Map()));
 const blockers = computed(() => (batch.value ? batchApproveBlockers(batch.value) : []));
 /** r29: replaced by a newer request; it can no longer be decided. */
@@ -1574,6 +1574,19 @@ const typeName = (
                 </tfoot>
               </table>
             </div>
+            <p
+              v-if="batch.roundedApart && !issue"
+              class="text-sm text-text-muted"
+              data-test="batch-rounded-apart"
+            >
+              {{
+                t('signedPosting.roundedApart', {
+                  difference: amt(
+                    batch.roundedApart.difference.replace('-', '')
+                  ),
+                })
+              }}
+            </p>
             <div
               v-if="batch.summary.partial.length"
               class="text-sm text-text-muted"

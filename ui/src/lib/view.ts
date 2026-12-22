@@ -365,6 +365,8 @@ export interface PostsToDisabled {
 }
 
 export interface Batch {
+  /** Issue 263: apart by a payment's rounding alone, proved by the server. */
+  roundedApart?: { difference: string };
   id: string;
   kind: 'batch';
   action: string;
@@ -649,6 +651,8 @@ export interface Approval {
    * document no longer a draft, no posting stored).
    */
   postsDifferently?: PostingDifference | null;
+  /** Issue 263: apart by a payment's rounding alone, proved by the server. */
+  roundedApart?: { difference: string };
   postingChecked?: boolean;
   /**
    * r39 (core-dev-2 r14, master a307d281): an approved approval never used,
@@ -795,6 +799,18 @@ export interface PostingDifference {
   /** "Dr 1,000.00", "Cr …", or "nothing", as the server words it. */
   approved: string;
   now: string;
+  /**
+   * Issue 263: all that changed is that a payment's money now moves once,
+   * without its write-off going in and out of the cash account. `now` is
+   * null when no money moved.
+   */
+  moved?: {
+    account: string;
+    way: 'in' | 'out';
+    whole: string;
+    back: string;
+    now: string | null;
+  };
 }
 
 /**
@@ -906,6 +922,18 @@ export function summaryBalanceIssue(
   };
 }
 
+/**
+ * A batch's balance issue; none when the server has proved that payments'
+ * rounding is the whole difference (issue 263: `roundedApart`), to the unit.
+ */
+export function batchBalanceIssue(
+  batch: Pick<Batch, 'summary' | 'roundedApart'>
+): BalanceIssue | null {
+  const issue = summaryBalanceIssue(batch.summary);
+  const proved = toUnits(batch.roundedApart?.difference);
+  return issue && proved && proved === toUnits(issue.difference) ? null : issue;
+}
+
 /** A cancel approval's snapshot wraps the document: { action: 'cancel', document }. */
 export function contentOf(snapshot: Snapshot | undefined | null): Snapshot {
   if (!snapshot) return {};
@@ -979,7 +1007,7 @@ export function postsExactlyInBatch(
   const same = (d: { schemaName: string; name: string }) =>
     d.schemaName === item.schemaName && d.name === item.name;
   if (!batch.integrity?.ok) return false;
-  if (summaryBalanceIssue(batch.summary)) return false;
+  if (batchBalanceIssue(batch)) return false;
   if ((batch.summary.unbalanced ?? []).some(same)) return false;
   return !(batch.summary.partial ?? []).some(same);
 }
@@ -1413,7 +1441,7 @@ export interface ListRow {
 
 export function batchRow(b: Batch): ListRow {
   const flags: string[] = [];
-  if (summaryBalanceIssue(b.summary)) flags.push('flag.unbalanced');
+  if (batchBalanceIssue(b)) flags.push('flag.unbalanced');
   if (b.summary?.unbalanced?.length) flags.push('flag.unbalancedDocs');
   if (!b.integrity?.ok) flags.push('flag.integrity');
   return {

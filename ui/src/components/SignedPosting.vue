@@ -146,6 +146,22 @@ const diff = computed(() => props.approval.postsDifferently ?? null);
           </tbody>
         </table>
       </div>
+      <!-- Issue 263: a payment's rows rounded one by one; the server has
+           proved that its exact rows balance. -->
+      <p
+        v-if="approval.roundedApart"
+        class="text-sm text-text-muted"
+        data-test="signed-posting-rounded-apart"
+      >
+        {{
+          t('signedPosting.roundedApart', {
+            difference: amt(
+              approval.roundedApart.difference.replace('-', ''),
+              currency
+            ),
+          })
+        }}
+      </p>
       <!-- Lead r43 (verifier-2's r46 note 1): the core signs per account and
            party, so every row names the party; the document's own ledger
            rows name it on the party account only. Said, so the two tables

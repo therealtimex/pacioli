@@ -401,6 +401,16 @@ export default language({
     'signedPosting.differsTitle': 'The draft now posts differently.',
     'signedPosting.differs':
       '{account}: approved {approved}, now {now}. This approval is stale: ask the agent to request approval again.',
+    'signedPosting.movedTitle': 'Pacioli now posts only the money that moved.',
+    'signedPosting.movedIn': 'When approval was requested, this payment was to post {whole} into {account} and {back} back out. It now posts {now} in, once. The balance, the debt settled and the write-off are the same. This approval is stale: ask the agent to request approval again.',
+    'signedPosting.movedOut': 'When approval was requested, this payment was to post {whole} out of {account} and {back} back in. It now posts {now} out, once. The balance, the debt settled and the write-off are the same. This approval is stale: ask the agent to request approval again.',
+    'signedPosting.movedNone': 'When approval was requested, this payment was to post {whole} in and out of {account}. No money moved, so it now posts nothing there. The balance, the debt settled and the write-off are the same. This approval is stale: ask the agent to request approval again.',
+    'books.oldWriteOffs': "Money in and money out each include {amount} that didn't move: differences closed on payments. The balance is right.",
+    'books.oldWriteOffTax.paid': "The period's tax and the tax paid are each {amount} too high: differences closed on payments. No tax was paid by them. The closing amount is right.",
+    'books.oldWriteOffTax.payable': "The tax payable here is {amount} too high: differences closed on payments. Don't pay from this line. The tax account's balance is right.",
+    'books.oldWriteOffTax.refunded': 'Input tax and the tax refunded are each {amount} too high: differences closed on payments. No tax was refunded by them. The closing amount is right.',
+    'signedPosting.roundedApart': 'Shown rounded, so the totals are {difference} apart. The books keep the exact amounts, which balance.',
+    'forms.oldWriteOffs': "Account {account}: debits and credits each include {amount} that didn't move: differences closed on payments. The balance is right.",
     'signedPosting.pricingTitle':
       'Posting would refuse this draft as it stands.',
     'signedPosting.pricing':
@@ -449,6 +459,7 @@ export default language({
     'batch.itemState.submitted': 'already posted',
     'batch.itemState.changed': 'changed since the request',
     'batch.itemState.postsDifferently': 'posts differently',
+    'batch.itemState.moneyMoved': 'now posts only the money that moved',
     'batch.itemState.pricingChanged': 'pricing changed',
     'batch.itemState.closeOutOfDate': 'close out of date',
     'batch.itemState.distributionOutOfDate': 'income distribution out of date',
