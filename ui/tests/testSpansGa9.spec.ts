@@ -5,6 +5,7 @@
  * a hyphenated list name ("separate-source") is a span now, so a copy
  * carries no joiner.
  */
+import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 import { defineComponent, h } from 'vue';
@@ -13,6 +14,7 @@ import { renderToString } from 'vue/server-renderer';
 import { WHOLE, wholeParts } from '../src/lib/format';
 import { hyphenWords } from '../src/lib/sgCitLists';
 import * as sg from '../src/lib/sgCitLists';
+import * as sgId from '../src/lib/sgIdentifiers';
 import { LANGUAGES } from '../src/locales';
 import { loadSfc } from './sfc';
 
@@ -216,6 +218,42 @@ test('task ga9 (lead control 2): with keep, the parts join back to the text exac
       { text: 'aby', whole: true },
     ],
     'at one place, the longest'
+  );
+  t.end();
+});
+
+test('issue 169 (task cl1): no page swaps a hyphen for a look-alike: a number copied from it is the number', (t) => {
+  const src = path.resolve(__dirname, '../src');
+  // The character itself, or written as an escape or an HTML entity. The
+  // locales are left out: there it is in a form's printed name ("1099-NEC"),
+  // never in a value of the owner's.
+  const SWAP = /\u2011|\\u\{?2011\}?|&#8209;|&#x2011;/i;
+  const walk = (dir: string): string[] =>
+    fs
+      .readdirSync(path.join(src, dir), { withFileTypes: true })
+      .flatMap((e) =>
+        e.isDirectory() ? walk(`${dir}${e.name}/`) : [`${dir}${e.name}`]
+      );
+  const files = walk('').filter(
+    (f) => /\.(vue|ts)$/.test(f) && !f.startsWith('locales/')
+  );
+  t.ok(files.length > 400, `it reads the pages (${files.length} files)`);
+  t.deepEqual(
+    files.filter((f) => SWAP.test(fs.readFileSync(path.join(src, f), 'utf8'))),
+    [],
+    'keep a number whole with WholeText (its `keep`), which copies as it was typed'
+  );
+  t.deepEqual(
+    ["'\\u2011'", "'\u2011'", '&#8209;', "'-'", "'\u2013'"].map((x) =>
+      SWAP.test(x)
+    ),
+    [true, true, true, false, false],
+    'each way of writing it is caught; a hyphen and a dash are not'
+  );
+  t.deepEqual(
+    sgId.wholeNumbers('M2-1234567-K', null, '', undefined, '9'.repeat(25)),
+    ['M2-1234567-K'],
+    'a number of a normal length is kept on one line, a longer text may break'
   );
   t.end();
 });

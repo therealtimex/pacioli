@@ -53,7 +53,6 @@ const src = path.resolve(__dirname, '../src');
 const FORM = path.join(src, 'components/PartyGstCorrectionForm.vue');
 const TOKEN = 'synthetic-owner-key';
 const PARTY = 'Marina Bay Provisions (sample)';
-const NB = (s: string) => s.replace(/-/g, '‑');
 
 let shared: typeof import('../src/lib/session') | null = null;
 let before: GlobalsBefore | null = null;
@@ -181,8 +180,15 @@ test('gn1 1: one read; the number on record; nothing more until a choice', async
     t.deepEqual(reads, [{ party: PARTY }], 'one read, for the party');
     t.equal(
       p.text('pgc-now'),
-      fill(en()['partyGst.now'], { number: NB('M2-1234567-K') }),
-      'the number on record, read whole'
+      fill(en()['partyGst.now'], { number: 'M2-1234567-K' }),
+      'the number on record, as it is stored'
+    );
+    t.deepEqual(
+      allNodes(p.one('pgc-now')!)
+        .filter((n) => /whitespace-nowrap/.test(String(n.props.class ?? '')))
+        .map((n) => textOf(n)),
+      ['M2-1234567-K'],
+      'on one line, its hyphens the typed ones, so a copy is the number (issue 169)'
     );
     t.equal(p.text('pgc-lead'), en()['partyGst.lead'], 'the lead line');
     t.notOk(p.one('pgc-effects'), 'no consequences before a choice');
@@ -217,7 +223,7 @@ test('gn1 2: Correct: what this does, the kept sales (ten, then Show all), the l
     t.ok(
       p.text('pgc-keeps').includes(
         fill(en()['partyGst.keepsLine'], {
-          number: NB('M2-1234567-K'),
+          number: 'M2-1234567-K',
           count: 12,
         })
       ),
@@ -248,10 +254,10 @@ test('gn1 2: Correct: what this does, the kept sales (ten, then Show all), the l
     t.equal(
       p.text('pgc-summary'),
       fill(en()['partyGst.summary.correct'], {
-        from: NB('M2-1234567-K'),
-        to: NB('M2-1234568-L'),
+        from: 'M2-1234567-K',
+        to: 'M2-1234568-L',
       }),
-      'the line above Confirm: uppercased, read whole'
+      'the line above Confirm: uppercased, its hyphens as typed'
     );
   } finally {
     p.unmount();
@@ -280,7 +286,7 @@ test('gn1 3: Remove: its own lines; the F5’s flag with its count; Confirm says
     );
     t.equal(
       p.text('pgc-summary'),
-      fill(en()['partyGst.summary.remove'], { from: NB('M2-1234567-K') })
+      fill(en()['partyGst.summary.remove'], { from: 'M2-1234567-K' })
     );
     t.equal(p.text('pgc-confirm'), en()['partyGst.confirmRemove']);
     await change(p.one('pgc-choice-correct'));
@@ -350,12 +356,12 @@ test('gn1 6: Correct: the owner’s call, then the done box with the next step',
     t.notOk(p.one('pgc-now'), 'the old "now" line gone (PUX-2 S3-1)');
     t.equal(
       p.text('pgc-done-now'),
-      fill(en()['partyGst.done.now'], { number: NB('M2-1234568-L') })
+      fill(en()['partyGst.done.now'], { number: 'M2-1234568-L' })
     );
     t.equal(
       p.text('pgc-done-kept'),
       fill(en()['partyGst.done.kept'], {
-        number: NB('M2-1234567-K'),
+        number: 'M2-1234567-K',
         count: 12,
       }),
       'the sales that keep the old number'
@@ -423,7 +429,7 @@ test('gn1 8: the number moved meanwhile: read again, said, everything typed kept
     t.equal(reads.length, 2, 'read again');
     t.equal(
       p.text('pgc-now'),
-      fill(en()['partyGst.now'], { number: NB('M2-7654321-A') }),
+      fill(en()['partyGst.now'], { number: 'M2-7654321-A' }),
       'the number now'
     );
     t.equal(p.text('pgc-moved'), en()['partyGst.moved'], 'said at the number');
@@ -437,8 +443,8 @@ test('gn1 8: the number moved meanwhile: read again, said, everything typed kept
     t.equal(
       p.text('pgc-summary'),
       fill(en()['partyGst.summary.correct'], {
-        from: NB('M2-7654321-A'),
-        to: NB('M2-1234568-L'),
+        from: 'M2-7654321-A',
+        to: 'M2-1234568-L',
       }),
       'the line above Confirm from the number now'
     );

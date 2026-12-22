@@ -31,6 +31,7 @@ import { api, handleError, token } from '../lib/useApi';
 import { ownerAct } from '../lib/companies';
 import { amt, day } from '../lib/format';
 import { useLoad } from '../lib/useLoad';
+import { wholeNumbers } from '../lib/sgIdentifiers';
 import {
   CONFIRM_SHOWN,
   confirmKept,
@@ -39,7 +40,6 @@ import {
   emptyEntries,
   gstToSend,
   refusalPlace,
-  shownNumber,
   sidesKey,
   summaryWords,
 } from '../lib/invoiceNowConfirm';
@@ -57,6 +57,7 @@ import Label from './ui/Label.vue';
 import PageHeader from './ui/PageHeader.vue';
 import StateBlock from './ui/StateBlock.vue';
 import Textarea from './ui/Textarea.vue';
+import WholeText from './WholeText.vue';
 
 /** The party (the page's `?party=`). */
 const props = defineProps<{ party?: string }>();
@@ -181,7 +182,7 @@ const partyNowWords = computed(() => {
   // Each "On the party now" line names its number (Product/UX gstn S3-2).
   return now.legalRegistrationNumber
     ? t('invoiceNowConfirm.partyNowUen', {
-        value: shownNumber(now.legalRegistrationNumber),
+        value: now.legalRegistrationNumber,
       })
     : '';
 });
@@ -196,7 +197,7 @@ const tickedSales = computed(
 const gstNowWords = computed(() =>
   v.value?.gstNumber
     ? t('invoiceNowConfirm.partyNowGst', {
-        value: shownNumber(v.value.gstNumber),
+        value: v.value.gstNumber,
       })
     : ''
 );
@@ -413,9 +414,20 @@ void view.load();
             {{ t('invoiceNowConfirm.done.heading') }}
           </h2>
           <p data-test="inc-done-body">
-            {{
-              doneWords(t, done.identity, done.docs.length, done.gst, doneSales)
-            }}
+            <WholeText
+              :text="
+                doneWords(
+                  t,
+                  done.identity,
+                  done.docs.length,
+                  done.gst,
+                  doneSales
+                )
+              "
+              :keep="
+                wholeNumbers(done.identity.legalRegistrationNumber, done.gst)
+              "
+            />
           </p>
           <ul class="space-y-1 text-sm" data-test="inc-done-list">
             <li
@@ -714,7 +726,10 @@ void view.load();
                   class="text-sm text-text-muted"
                   data-test="inc-gst-now"
                 >
-                  {{ gstNowWords }}
+                  <WholeText
+                    :text="gstNowWords"
+                    :keep="wholeNumbers(v?.gstNumber)"
+                  />
                 </p>
               </div>
             </div>
@@ -744,7 +759,10 @@ void view.load();
               class="text-sm text-text-muted"
               data-test="inc-party-now"
             >
-              {{ partyNowWords }}
+              <WholeText
+                :text="partyNowWords"
+                :keep="wholeNumbers(v?.partyNow?.legalRegistrationNumber)"
+              />
             </p>
           </fieldset>
 
@@ -776,7 +794,10 @@ void view.load();
               aria-live="polite"
               data-test="inc-summary"
             >
-              {{ summary }}
+              <WholeText
+                :text="summary"
+                :keep="wholeNumbers(entries.number.trim(), gstSent)"
+              />
             </p>
             <Button
               type="submit"

@@ -397,8 +397,12 @@ test('sweep: discount after tax remains refused by the credit-note tool', async 
   t.ok(refused, 'the tool refused the note');
   t.match(
     String(refused?.message),
-    /discount after tax/,
-    'the reason is clear'
+    /applies its discount after tax; credit notes for such invoices can’t be made by your agent yet\. Ask the accountant how to record what is given back/,
+    'the reason is clear, with a way on'
+  );
+  t.notOk(
+    /team\/|\blead\b|finding/.test(String(refused?.message)),
+    'and nothing in it is only for us (task cl1)'
   );
   t.end();
 });
