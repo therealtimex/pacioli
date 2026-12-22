@@ -42,6 +42,8 @@ export interface CitReturnIndicator {
   /** B4: the accounts named, each with its year's amount. */
   accounts?: CitReturnB4Row[];
   note?: string;
+  /** B4: what Pacioli doesn't check (purchases paid in cash). */
+  notChecked?: string;
   /** G2: the payments counted, and the window they're counted in. */
   payments?: CitReturnPayment[];
   window?: { from: string; to: string; note: string };
@@ -613,6 +615,9 @@ export function citReturnCsv(c: CitReturn): string {
       i.value === null ? '' : String(i.value),
       i.basis ?? '',
     ]),
+    ...c.indicators
+      .filter((i) => i.notChecked)
+      .map((i) => ['notChecked', i.id, i.notChecked as string]),
     [],
     ['result', c.result.kind, c.result.amount],
     ['loss', c.loss ?? ''],

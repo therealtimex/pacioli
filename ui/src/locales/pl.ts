@@ -823,8 +823,21 @@ export default language({
     'flag.integrity': 'Problem z integralnością',
     'flag.vatWrongSide': 'Zły szablon VAT',
     'flag.vatCut': 'VAT 8% już nie działa',
+    'flag.vatCutLeft': 'Możliwe, że VAT 8%',
     'vatCut.titleEnded': 'VAT 8% po końcu tej stawki',
     'vatCut.titleKept': 'VAT 8% zostaje na późniejszej fakturze',
+    'vatCutLeft.title': 'VAT 10% na towary lub usługi dostarczone, gdy obowiązywało 8%',
+    'vatCutLeft.approval':
+      'Sprawdź, jaką stawkę miały te towary lub usługi w dniu dostawy. Jeśli 10%, ta uwaga nie jest powodem do odrzucenia: niektóre towary i usługi nigdy nie miały 8%. Jeśli 8%, klient zapłaciłby za dużo VAT: odrzuć tę prośbę i poproś agenta, aby przygotował fakturę ponownie z 8%.',
+    'vatCutLeft.batch':
+      'Sprawdź, jaką stawkę miały te towary lub usługi w dniu dostawy. Jeśli 10%, ta uwaga nie jest powodem do odrzucenia: niektóre towary i usługi nigdy nie miały 8%. Jeśli 8%, klient zapłaciłby za dużo VAT: odrzuć tę paczkę i poproś agenta, aby przygotował tę fakturę ponownie z 8%.',
+    'vatCutLeft.draft':
+      'Sprawdź, jaką stawkę miały te towary lub usługi w dniu dostawy. Jeśli 10%, nic nie trzeba zmieniać: niektóre towary i usługi nigdy nie miały 8%. Jeśli 8%, klient zapłaciłby za dużo VAT: poproś agenta, aby przygotował fakturę ponownie z 8%.',
+    'vatCutLeft.issued':
+      'Sprawdź, jaką stawkę miały te towary lub usługi w dniu dostawy. Jeśli 10%, ta uwaga nie jest powodem do odrzucenia: niektóre towary i usługi nigdy nie miały 8%. Jeśli 8%, klientowi naliczono za dużo VAT i trzeba skorygować samą fakturę VAT już mu wystawioną. Pacioli zostawia ten szkic tak, jak wystawiono fakturę: odrzucenie jej nie koryguje. Zapytaj księgowego.',
+    'vatCutLeft.part':
+      'Gdy do tego dnia wydano tylko część wiersza, ta część trafia na osobną fakturę z 8%, a reszta na inną z 10%.',
+    'vatCutLeft.unchecked': 'Księgowy jeszcze tego nie sprawdził.',
     'vatReturn.cutTitle':
       '8% po końcu stawki',
     'vatReturn.cutWhy':
@@ -5046,6 +5059,7 @@ export default language({
     'citReturn.from.A1': 'Z wiersza {line} {form} (zysk przed opodatkowaniem).',
     'citReturn.from.G1': 'Nadpłata na 3334 na 1 stycznia.',
     'citReturn.b4.none': 'Nie wskazano kont: 0. Zaznacz powyżej konta kosztów, których nie odlicza się.',
+    'citReturn.b4.cash': 'Pacioli nie sprawdza zakupów za co najmniej 5 milionów đồngów opłaconych gotówką. Mogą nie być kosztem podatkowym (dekret 320/2025, art. 9 ust. 1, zmieniony dekretem 441/2026). Zapytaj księgowego.',
     'citReturn.b4.accounts': '(konta {list})',
     'citReturn.b4.already': '{list} policzone już pod wcześniejszym kontem: raz w [B4].',
     'citReturn.g2.window': 'Zapłacone za ten rok od {from} do {to} (uwaga 3 do wzoru).',
@@ -11530,6 +11544,24 @@ export default language({
       'Podział dochodu',
     'dist.preview':
       'Wersja zapoznawcza do czasu przejrzenia przez wietnamskiego księgowego.',
+    'dist.check.title':
+      'Najpierw niech księgowy sprawdzi, co pochodzi od członków, a co od innych',
+    'dist.check.fact':
+      'Pacioli podzielił dochód roku na część od członków i część od innych, ale jeszcze nie według przepisu. Przepis pozwala odjąć od dochodu od członków tylko koszty bezpośrednio związane z działalnością z członkami (dekret 113/2024, art. 20; od 1 lutego 2027 dekret 440/2026, art. 24). Pacioli kieruje się tym, kim jest dostawca, a pozostałe koszty dzieli według przychodów. Dlatego kwoty funduszy i udziały poszczególnych członków mogą być błędne. Ponadto darowizny na fundusz niepodzielny, dochód ze sprzedaży majątku niepodzielnego współfinansowanego przez państwo i odsetki od tego funduszu należą do funduszu (ustawa 17/2023, art. 84 i 87). Jeśli zaksięgowano je na koncie przychodów, Pacioli dzieli je także między członków. Jeśli sprzedano inny majątek niepodzielny, zapytaj księgowego.',
+    'dist.check.page':
+      'Nie zatwierdzaj podziału dochodu i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy.',
+    'dist.check.approval':
+      'Nie zatwierdzaj tego i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy. Jeśli podział jest błędny, odrzuć tę prośbę i poproś agenta, aby przygotował kwoty księgowego jako zwykły zapis księgowy. Księgowane kwoty musi wcześniej przyjąć walne zgromadzenie członków.',
+    'dist.check.batch':
+      'Nie zatwierdzaj tej partii i nie przekazuj tych kwot urzędowi skarbowemu, zanim księgowy sprawdzi {entry}. Jeśli podział jest błędny, odrzuć całą partię. Potem poproś agenta, aby ponownie poprosił o zatwierdzenie pozostałych dokumentów bez tego zapisu i przygotował kwoty księgowego jako zwykły zapis księgowy. Księgowane kwoty musi wcześniej przyjąć walne zgromadzenie członków.',
+    'dist.check.approved':
+      'Zapis jest zatwierdzony, ale jeszcze niezaksięgowany. Poproś agenta, aby go nie księgował, ani osobno, ani z partią, i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy. Jeśli podział jest błędny, zapis musi pozostać niezaksięgowany, bo zatwierdzonego szkicu nie można odrzucić. Poproś agenta, aby zamiast niego przygotował kwoty księgowego jako zwykły zapis księgowy. Księgowane kwoty musi wcześniej przyjąć walne zgromadzenie członków.',
+    'dist.check.posted':
+      '{entry} jest już zaksięgowany. Niech księgowy sprawdzi jego podział, zanim na tej podstawie wypłacisz pieniądze członkom lub przekażesz te kwoty urzędowi skarbowemu.',
+    'dist.check.own':
+      'Jeśli kwoty księgowego są już zaksięgowane zwykłym zapisem, ten rok jest gotowy. Pacioli nie wie, że ten zapis to podział dochodu, więc nie zlecaj go ponownie: członkom przypisano by pieniądze dwa razy.',
+    'dist.check.done':
+      'Jeśli kwoty księgowego za rok {year} są już zaksięgowane zwykłym zapisem, ten rok jest gotowy. Nie zatwierdzaj i nie księguj tego zapisu: członkom przypisano by pieniądze dwa razy.',
     'dist.year':
       'Rok obrotowy',
     'dist.yearOption':

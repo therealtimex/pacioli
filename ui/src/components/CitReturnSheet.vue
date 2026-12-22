@@ -327,6 +327,13 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
                     >
                   </li>
                 </ul>
+                <!-- Task co1: a fact about [B4] whatever is ticked. -->
+                <span
+                  v-if="i.notChecked"
+                  class="block text-sm mt-1"
+                  data-test="cit-return-b4-cash"
+                  >{{ t('citReturn.b4.cash') }}</span
+                >
               </template>
               <!-- [G2]: the payments counted, and their window. -->
               <template v-if="i.id === 'G2' && i.window">

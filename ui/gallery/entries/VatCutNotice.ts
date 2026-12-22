@@ -1,6 +1,6 @@
 import { h } from 'vue';
 import VatCutNotice from '../../src/components/VatCutNotice.vue';
-import type { VatCutNote } from '../../src/lib/view';
+import type { VatCutLeft, VatCutNote } from '../../src/lib/view';
 import { as, SIGNED_IN } from '../as';
 import { defineEntry } from '../types';
 
@@ -40,6 +40,49 @@ const KEPT: VatCutNote = {
     },
   ],
 };
+/** Issue 264: agent-tools/vatCutLeft.ts vatCutLeft. */
+const LEFT: VatCutLeft = {
+  issued: false,
+  lines: [
+    {
+      line: 1,
+      of: 'shipment',
+      part: false,
+      words: {
+        en: 'Line 1, Bàn gỗ: the goods left on 29/12/2026, while the 8% rate applied (to 31/12/2026), but this line is at 10%. The item was changed from 8% to 10% on 01/01/2027.',
+        vi: 'Dòng 1, Bàn gỗ: hàng đã xuất ngày 29/12/2026, khi còn áp dụng thuế suất 8% (đến hết ngày 31/12/2026), nhưng dòng này đang tính 10%. Mặt hàng này đã được đổi từ 8% sang 10% ngày 01/01/2027.',
+        pl: 'Wiersz 1, Bàn gỗ: towar wydano 29/12/2026, gdy obowiązywała stawka 8% (do 31/12/2026), ale ten wiersz ma 10%. Stawkę tej pozycji zmieniono z 8% na 10% dnia 01/01/2027.',
+      },
+    },
+  ],
+};
+const PART: VatCutLeft = {
+  issued: false,
+  lines: [
+    LEFT.lines[0],
+    {
+      line: 2,
+      of: 'shipment',
+      part: true,
+      words: {
+        en: 'Line 2, Ghế gỗ: part of these goods left on 30/12/2026, while the 8% rate applied (to 31/12/2026), but the whole line is at 10%. Order SO-1007 has this line at 8%.',
+        vi: 'Dòng 2, Ghế gỗ: một phần số hàng này đã xuất ngày 30/12/2026, khi còn áp dụng thuế suất 8% (đến hết ngày 31/12/2026), nhưng cả dòng đang tính 10%. Đơn hàng SO-1007 ghi dòng này ở mức 8%.',
+        pl: 'Wiersz 2, Ghế gỗ: część tego towaru wydano 30/12/2026, gdy obowiązywała stawka 8% (do 31/12/2026), ale cały wiersz ma 10%. W zamówieniu SO-1007 ten wiersz ma 8%.',
+      },
+    },
+  ],
+};
+const showLeft =
+  (
+    left: VatCutLeft,
+    context: 'approval' | 'batch' | 'draft',
+    name?: string,
+    lang?: 'vi' | 'pl'
+  ) =>
+  () =>
+    as({ ...SIGNED_IN.vnOwner, lang }, () =>
+      h(VatCutNotice, { left, context, name })
+    );
 const show = (cut: VatCutNote, name?: string, lang?: 'vi' | 'pl') => () =>
   as({ ...SIGNED_IN.vnOwner, lang }, () => h(VatCutNotice, { cut, name }));
 
@@ -49,7 +92,7 @@ export default defineEntry({
   group: 'Document',
   source: 'VatCutNotice.vue',
   about:
-    'On an approval, single or batch, of a Vietnamese invoice dated after the 8% VAT rate ended (issue 258): a sentence for each line at 8%, with the day that decides and who gave it. It is for the reader only: the person can still approve.',
+    'On an approval, single or batch, of a Vietnamese invoice dated after the 8% VAT rate ended (issue 258): a sentence for each line at 8%, with the day that decides and who gave it. Also (issue 264) a sentence for each line at 10% whose goods left while 8% applied, with what in the books shows 8% and what to do. It is for the reader only: the person can still approve.',
   states: [
     {
       id: 'default',
@@ -74,6 +117,30 @@ export default defineEntry({
       kind: 'other',
       label: 'Vietnamese',
       render: show(NOTE, undefined, 'vi'),
+    },
+    {
+      id: 'left',
+      kind: 'other',
+      label: 'Goods that left at 8%, on a line at 10%',
+      render: showLeft(LEFT, 'approval'),
+    },
+    {
+      id: 'left-part',
+      kind: 'other',
+      label: 'The same in a batch, one line only in part',
+      render: showLeft(PART, 'batch', 'SINV-1042'),
+    },
+    {
+      id: 'left-vi',
+      kind: 'other',
+      label: 'The same on a draft, Vietnamese',
+      render: showLeft(PART, 'draft', undefined, 'vi'),
+    },
+    {
+      id: 'left-pl',
+      kind: 'other',
+      label: 'The same on an approval, Polish',
+      render: showLeft(PART, 'approval', undefined, 'pl'),
     },
     {
       id: 'long',
