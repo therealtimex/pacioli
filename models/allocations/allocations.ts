@@ -74,7 +74,7 @@ import {
   AccountWithoutSchedule,
   accountsWithoutSchedule,
 } from './accountsWithoutSchedule';
-import { ReturnedState, returnedWords } from './returnedWords';
+import { PageWords, ReturnedState, returnedWords } from './returnedWords';
 import {
   ReturnEffect,
   SourceReturn,
@@ -379,7 +379,7 @@ export interface CancelledSource {
   draftEntries: string[];
   /** Empty once what they posted is taken back in full. */
   postedEntries: string[];
-  words: Words;
+  words: PageWords;
 }
 
 async function cancelledSource(
@@ -401,6 +401,9 @@ async function cancelledSource(
     vi: several
       ? ` Không thể ghi sổ các bản nháp: ${drafts}. Hãy bỏ các bản nháp này rồi lập lại phân bổ các tháng đó, không gồm ${s.name}.`
       : ` Không thể ghi sổ bản nháp ${drafts}. Hãy bỏ bản nháp này rồi lập lại phân bổ tháng đó, không gồm ${s.name}.`,
+    pl: several
+      ? ` Tych szkiców nie można zaksięgować: ${drafts}. Usuń je i przygotuj szkice za te miesiące ponownie, bez harmonogramu ${s.name}.`
+      : ` Szkicu ${drafts} nie można zaksięgować. Usuń go i przygotuj szkic za ten miesiąc ponownie, bez harmonogramu ${s.name}.`,
   };
   return {
     schedule: s.name,
@@ -425,6 +428,13 @@ async function cancelledSource(
           : '') +
         (drafts ? draftWords.vi : '') +
         ' Nếu đã lập lại chứng từ, hãy nhờ trợ lý lập lịch phân bổ mới cho chứng từ mới.',
+      pl:
+        `Dla harmonogramu ${s.name} nic nie jest przygotowywane: dokument ${s.sourceName}, który rozlicza, jest anulowany.` +
+        (posted
+          ? ` Jego rozliczenia ${posted} są nadal zaksięgowane: poproś księgowego o ich anulowanie, a potem przygotuj szkice za te miesiące ponownie, aby objęły pozostałe harmonogramy.`
+          : '') +
+        (drafts ? draftWords.pl : '') +
+        ' Jeśli dokument wystawiono ponownie, poproś agenta o nowy harmonogram dla nowego dokumentu.',
     },
   };
 }
@@ -444,7 +454,7 @@ export interface ReturnedSource {
   posted: Money;
   /** Drafts to discard: made before the return, and not right after it. */
   draftEntries: string[];
-  words: Words;
+  words: PageWords;
 }
 
 /** What to say of a schedule's returns dated up to `asOf`; null: nothing. */

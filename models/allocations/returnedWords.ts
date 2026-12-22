@@ -1,6 +1,7 @@
 /**
  * Task al1 (#283): what is said of a schedule whose source was returned in
- * all or part (en, vi: finance-architect's words, 2026-12-22).
+ * all or part (en, vi: finance-architect's words, 2026-12-22; pl from them,
+ * for the schedules page).
  */
 import type { Fyo } from 'fyo';
 import { monthIn } from 'models/fixedAssets/laterDepreciationWords';
@@ -16,6 +17,9 @@ export type ReturnedState =
   | 'stopped'
   /** More is booked than is left. */
   | 'too-much-booked';
+
+/** The words the schedules page shows, in each of its languages. */
+export type PageWords = Words & { pl: string };
 
 export function returnedWords(
   fyo: Fyo,
@@ -39,13 +43,21 @@ export function returnedWords(
     /** Drafts made before the return, for a month it changed. */
     drafts: string[];
   }
-): Words {
+): PageWords {
   const { schedule: s, source, state, rest } = x;
   const newer = x.newer.join(', ');
   const many = x.newer.length > 1;
   const list = x.returns.join(', ');
-  const say = (l: 'en' | 'vi') => (m: Money) => amountIn(fyo, m, l);
-  const [en, vi] = [say('en'), say('vi')];
+  const say = (l: 'en' | 'vi' | 'pl') => (m: Money) => amountIn(fyo, m, l);
+  const [en, vi, pl] = [say('en'), say('vi'), say('pl')];
+  const returns = x.returns.length > 1;
+  const [zwrot, zwrotu] = returns ? ['Zwroty', 'zwrotów'] : ['Zwrot', 'zwrotu'];
+  const gaveBack = `${zwrot} ${list} ${returns ? 'objęły' : 'objął'} ${pl(
+    x.amount
+  )} z dokumentu ${source}`;
+  const made = `dla dokumentu ${source} utworzono ${
+    many ? 'harmonogramy' : 'harmonogram'
+  } ${newer}`;
   const several = x.drafts.length > 1;
   const drafts = x.drafts.length
     ? {
@@ -61,15 +73,23 @@ export function returnedWords(
             ? 'các bản nháp này rồi lập lại phân bổ các tháng đó'
             : 'bản nháp này rồi lập lại phân bổ tháng đó'
         }.`,
+        pl: ` ${several ? 'Szkice' : 'Szkic'} ${x.drafts.join(
+          ', '
+        )} przygotowano przed zwrotem: usuń ${
+          several
+            ? 'je i przygotuj szkice za te miesiące'
+            : 'go i przygotuj szkic za ten miesiąc'
+        } ponownie.`,
       }
-    : { en: '', vi: '' };
-  const body = ((): Words => {
+    : { en: '', vi: '', pl: '' };
+  const body = ((): PageWords => {
     if (state === 'stopped' && newer && rest === null)
       return {
         en: `${s} has stopped since ${list}. ${newer} ${
           many ? 'were' : 'was'
         } set up on ${source} after that. If ${s} still has something to spread, ask your agent to set up a new schedule for it. If not, there is nothing to do for ${s}.`,
         vi: `${s} đã dừng từ khi có ${list}. Sau đó ${newer} đã được lập cho ${source}. Nếu ${s} vẫn còn phần cần phân bổ, hãy nhờ trợ lý lập lịch phân bổ mới cho phần đó. Nếu không, ${s} không cần làm gì thêm.`,
+        pl: `Harmonogram ${s} jest zatrzymany od ${zwrotu} ${list}. Potem ${made}. Jeśli ${s} ma jeszcze coś do rozliczenia, poproś agenta o nowy harmonogram dla tej części. Jeśli nie, dla ${s} nie trzeba nic robić.`,
       };
     if (state === 'stopped' && newer && rest?.isPositive())
       return {
@@ -81,6 +101,9 @@ export function returnedWords(
         vi: `${s} đã dừng từ khi có ${list}. Sau đó ${newer} đã được lập cho ${source}, nhưng còn ${vi(
           rest
         )} của ${source} chưa thuộc lịch phân bổ nào. Nếu một phần trong đó thuộc về ${s}, hãy nhờ trợ lý lập lịch phân bổ mới cho phần đó. Nếu không, ${s} không cần làm gì thêm.`,
+        pl: `Harmonogram ${s} jest zatrzymany od ${zwrotu} ${list}. Potem ${made}, ale ${pl(
+          rest
+        )} z dokumentu ${source} nie należy do żadnego harmonogramu. Jeśli część tej kwoty dotyczy ${s}, poproś agenta o nowy harmonogram dla tej części. Jeśli nie, dla ${s} nie trzeba nic robić.`,
       };
     if (state === 'stopped' && newer)
       return {
@@ -90,6 +113,9 @@ export function returnedWords(
           many ? 'spread' : 'spreads'
         } what was left. What is already posted for ${s} stays.`,
         vi: `${s} đã dừng: ${newer} được lập cho ${source} sau ${list} và phân bổ phần còn lại. Các tháng đã ghi sổ của ${s} được giữ nguyên.`,
+        pl: `Harmonogram ${s} jest zatrzymany: po dacie ${zwrotu} ${list} ${made}, ${
+          many ? 'które rozliczają' : 'który rozlicza'
+        } to, co zostało. To, co już zaksięgowano dla ${s}, pozostaje.`,
       };
     if (state === 'stopped')
       return {
@@ -99,6 +125,7 @@ export function returnedWords(
         vi: `${s} đã dừng: ${list} đã trả lại ${vi(
           x.amount
         )} của ${source}, nhưng Pacioli không biết bao nhiêu trong đó thuộc về ${s}. Các tháng đã ghi sổ được giữ nguyên. Hãy xác định ${s} còn phải phân bổ bao nhiêu và trong những tháng nào, rồi nhờ trợ lý lập lịch phân bổ mới cho số đó.`,
+        pl: `Harmonogram ${s} jest zatrzymany: ${gaveBack}, a Pacioli nie wie, jaka część tej kwoty dotyczy ${s}. To, co już zaksięgowano, pozostaje. Ustal, ile ${s} ma jeszcze do rozliczenia i w których miesiącach, a potem poproś agenta o nowy harmonogram na tę kwotę.`,
       };
     if (state === 'too-much-booked') {
       const above = x.booked.sub(x.left);
@@ -127,6 +154,19 @@ export function returnedWords(
         }. Nếu các tháng đó đã khóa sổ, hãy để nguyên và nhờ kế toán ghi giảm ${vi(
           above
         )} trong một tháng còn mở.`,
+        pl: `Dla harmonogramu ${s} zaksięgowano ${pl(x.booked)}, o ${pl(
+          above
+        )} więcej niż ${pl(
+          x.left
+        )}, które zostaje po uwzględnieniu ${zwrotu} ${list}, więc nic nie jest dla niego przygotowywane. Jeśli skorygowano to już osobnym zapisem, nic nie zmieniaj. Jeśli nie, anuluj ${
+          x.left.isZero()
+            ? 'wszystkie jego rozliczenia, a potem przygotuj szkice za te miesiące ponownie, aby objęły pozostałe harmonogramy'
+            : `jego najnowsze rozliczenia, aż zaksięgowane będzie nie więcej niż ${pl(
+                x.left
+              )}, a potem przygotuj szkice za te miesiące ponownie`
+        }. Jeśli te miesiące są zamknięte, zostaw je i poproś księgowego o wycofanie ${pl(
+          above
+        )} w otwartym miesiącu.`,
       };
     }
     if (state === 'nothing-left')
@@ -145,6 +185,11 @@ export function returnedWords(
             ? ' Nếu các tháng trước đã được ghi sổ bằng tay, hãy nhờ kế toán ghi giảm lại.'
             : ''
         }`,
+        pl: `${gaveBack}, więc ${s} nie ma już nic do rozliczenia i nic więcej nie jest dla niego przygotowywane.${
+          x.opening
+            ? ' Jeśli wcześniejsze miesiące zaksięgowano ręcznie, poproś księgowego o ich wycofanie.'
+            : ''
+        }`,
       };
     return {
       en: `${list} gave back ${en(
@@ -159,7 +204,18 @@ export function returnedWords(
           ? `: mỗi tháng ${vi(x.monthly)}, từ tháng ${monthIn(x.from, 'vi')}`
           : ''
       }. Nếu dịch vụ đã chấm dứt, đừng duyệt các tháng này mà hãy báo cho kế toán.`,
+      pl: `${gaveBack}, więc harmonogram ${s} rozlicza teraz łącznie ${pl(
+        x.left
+      )}${
+        x.from
+          ? `: ${pl(x.monthly)} miesięcznie od ${monthIn(x.from, 'en')}`
+          : ''
+      }. Jeśli usługa się zakończyła, nie zatwierdzaj tych miesięcy i powiadom księgowego.`,
     };
   })();
-  return { en: body.en + drafts.en, vi: body.vi + drafts.vi };
+  return {
+    en: body.en + drafts.en,
+    vi: body.vi + drafts.vi,
+    pl: body.pl + drafts.pl,
+  };
 }
