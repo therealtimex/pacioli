@@ -94,7 +94,11 @@ import {
   discountAccountFormula,
   loyaltyExpenseAccountFormula,
 } from './postedAccounts';
-import { foreignBaseAmounts, validateForeignInvoice } from './foreignInvoice';
+import {
+  foreignBaseAmounts,
+  rateString,
+  validateForeignInvoice,
+} from './foreignInvoice';
 import { InvoiceItem } from '../InvoiceItem/InvoiceItem';
 import { Item } from '../Item/Item';
 import { Party } from '../Party/Party';
@@ -5493,8 +5497,11 @@ export abstract class Invoice extends Transactional {
       const hsnCode = row.hsnCode;
       let rate = row.rate as Money;
 
-      if (this.exchangeRate && this.exchangeRate > 1) {
-        rate = rate.mul(this.exchangeRate);
+      // Issue 280: a receipt or shipment is in the company's currency, so the
+      // price is converted at any rate. Upstream did so only above 1: 1,000
+      // USD at 0.79 on GBP books came into stock at 1,000 GBP.
+      if (this.exchangeRate && this.exchangeRate !== 1) {
+        rate = rate.mul(rateString(this.exchangeRate));
       }
 
       // Issue 221: a Vietnamese purchase line's discount before tax lowers
