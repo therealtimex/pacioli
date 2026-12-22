@@ -440,6 +440,13 @@ export interface Batch {
   vatCuts?: ({ schemaName: string; name: string } & VatCutNote)[];
   /** Issue 264: its documents with goods that left at 8 %, now at 10 %. */
   vatCutsLeft?: ({ schemaName: string; name: string } & VatCutLeft)[];
+  /** Issue 265: its cooperative distributions, the split to be checked. */
+  distributionSplits?: {
+    schemaName: string;
+    name: string;
+    fiscalYear: string;
+    note: string;
+  }[];
   /** Task vn12: its opening entries, as a single approval's openingBeside. */
   openingsBeside?: ({ name: string } & OpeningBeside)[];
   /** Issue 237: how many items have open control findings. */
@@ -613,6 +620,8 @@ export interface Approval {
   vatCut?: VatCutNote;
   /** Issue 264: goods that left at 8 %, now at 10 % (VatCutNotice). */
   vatCutLeft?: VatCutLeft;
+  /** Issue 265: a cooperative's distribution; display only. */
+  distributionSplit?: { fiscalYear: string; note: string };
   /**
    * Issue 120 SG9a part 2: a Singapore sale whose SRCA-S lines come to
    * S$10,000 or less excluding GST (SGD), for the review's attention;

@@ -185,6 +185,12 @@ function indicators(
     basis: id === 'C7a' ? 'read' : 'books',
     ...(id === 'A1' ? { from: 'B02-DNN line 50' } : {}),
     ...(id === 'G1' ? { from: 'an overpayment on 3334 at 1 January' } : {}),
+    ...(id === 'B4'
+      ? {
+          notChecked:
+            "Pacioli doesn't check purchases of 5 million đồng or more paid in cash. They may not be deductible (Decree 320/2025 Art. 9(1), amended by Decree 441/2026). Ask your accountant.",
+        }
+      : {}),
     ...(extra[id] ?? {}),
   }));
 }

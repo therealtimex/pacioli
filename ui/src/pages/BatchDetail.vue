@@ -88,6 +88,7 @@ import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
+import DistributionSplitNotice from '../components/DistributionSplitNotice.vue';
 import CantPostNow from '../components/CantPostNow.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
 import ApprovalStop from '../components/ApprovalStop.vue';
@@ -1176,6 +1177,16 @@ const typeName = (
             :beside="o"
             :name="o.name"
             :currency="companyCurrency"
+            :reader="reader"
+          />
+          <!-- Issue 265: as the single approval's. -->
+          <DistributionSplitNotice
+            v-for="s in batch.distributionSplits"
+            :key="s.name"
+            context="batch"
+            :name="s.name"
+            :year="s.fiscalYear"
+            :approved="batch.status === 'approved'"
             :reader="reader"
           />
           <!-- Issue 237: how many items may be duplicates; each is marked. -->

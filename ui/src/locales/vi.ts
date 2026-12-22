@@ -4655,6 +4655,7 @@ export default language({
     'citReturn.from.A1': 'Lấy từ chỉ tiêu {line} của {form} (lợi nhuận trước thuế).',
     'citReturn.from.G1': 'Số nộp thừa trên 3334 tại ngày 1 tháng 1.',
     'citReturn.b4.none': 'Chưa chọn tài khoản nào: 0. Đánh dấu ở trên các tài khoản chi phí không được trừ.',
+    'citReturn.b4.cash': 'Pacioli không kiểm tra các khoản mua từ 5 triệu đồng trở lên trả bằng tiền mặt. Các khoản này có thể không được trừ (Nghị định 320/2025, Điều 9 khoản 1, được Nghị định 441/2026 sửa đổi). Hãy hỏi kế toán của bạn.',
     'citReturn.b4.accounts': '(tài khoản {list})',
     'citReturn.b4.already': '{list} đã tính theo tài khoản trước: chỉ tính một lần vào [B4].',
     'citReturn.g2.window': 'Số nộp cho năm này từ {from} đến {to} (ghi chú 3 của mẫu).',
@@ -10713,6 +10714,24 @@ export default language({
       'Phân phối thu nhập',
     'dist.preview':
       'Bản xem trước cho đến khi kế toán Việt Nam xem xét.',
+    'dist.check.title':
+      'Hãy để kế toán của bạn kiểm tra cách tách thu nhập này trước',
+    'dist.check.fact':
+      'Pacioli đã tách thu nhập trong năm thành phần từ thành viên và phần từ bên ngoài, nhưng chưa theo đúng quy định. Theo quy định, chỉ chi phí liên quan trực tiếp đến giao dịch với thành viên mới được trừ vào thu nhập từ thành viên (Nghị định 113/2024, Điều 20; từ ngày 01/02/2027 là Nghị định 440/2026, Điều 24). Pacioli lại căn cứ vào nhà cung cấp là ai và chia các chi phí khác theo doanh thu. Vì vậy, số tiền trích vào các quỹ và phần của từng thành viên có thể sai. Ngoài ra, khoản tặng cho dành cho quỹ chung không chia, thu nhập từ chuyển nhượng, thanh lý tài sản chung không chia do Nhà nước hỗ trợ và tiền lãi của quỹ này thuộc về quỹ (Luật 17/2023, Điều 84 và Điều 87). Nếu các khoản đó đã được ghi vào tài khoản thu nhập, Pacioli vẫn đem chia cả cho thành viên. Nếu đã bán tài sản chung không chia khác, hãy hỏi kế toán của bạn.',
+    'dist.check.page':
+      'Đừng duyệt việc phân phối và đừng nộp số liệu tách này cho cơ quan thuế trước khi kế toán của bạn kiểm tra.',
+    'dist.check.approval':
+      'Đừng duyệt yêu cầu này và đừng nộp số liệu tách này cho cơ quan thuế trước khi kế toán của bạn kiểm tra. Nếu cách tách sai, hãy từ chối yêu cầu này và bảo trợ lý lập một bút toán thông thường theo số tiền kế toán của bạn đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
+    'dist.check.batch':
+      'Đừng duyệt lô này và đừng nộp số liệu tách này cho cơ quan thuế trước khi kế toán của bạn kiểm tra {entry}. Nếu cách tách sai, hãy từ chối cả lô. Sau đó bảo trợ lý gửi lại yêu cầu duyệt cho các chứng từ còn lại, không kèm bút toán này, và lập một bút toán thông thường theo số tiền kế toán của bạn đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
+    'dist.check.approved':
+      'Bút toán đã được duyệt nhưng chưa ghi sổ. Hãy bảo trợ lý chưa ghi sổ bút toán này, dù ghi riêng hay ghi theo lô, và đừng nộp số liệu tách này cho cơ quan thuế, trước khi kế toán của bạn kiểm tra. Nếu cách tách sai, đừng ghi sổ bút toán này. Cứ để nguyên, vì bản nháp đã duyệt thì không hủy được. Hãy bảo trợ lý lập một bút toán thông thường khác theo số tiền kế toán của bạn đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
+    'dist.check.posted':
+      '{entry} đã được ghi sổ. Hãy để kế toán của bạn kiểm tra cách tách trước khi chi trả cho thành viên theo bút toán này hoặc nộp số liệu tách cho cơ quan thuế.',
+    'dist.check.own':
+      'Nếu số tiền do kế toán của bạn đưa ra đã được ghi sổ bằng một bút toán thông thường thì năm này đã xong. Pacioli không biết bút toán đó là bút toán phân phối, nên đừng bảo trợ lý lập lại: thành viên sẽ được ghi có hai lần.',
+    'dist.check.done':
+      'Nếu số tiền kế toán của bạn đưa ra cho năm {year} đã được ghi sổ bằng một bút toán thông thường thì năm đó đã xong. Đừng duyệt và đừng ghi sổ bút toán này: thành viên sẽ được ghi có hai lần.',
     'dist.year':
       'Năm tài chính',
     'dist.yearOption':

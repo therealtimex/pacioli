@@ -66,6 +66,7 @@ import {
   signedEInvoiceChanges,
   alreadyDecided,
   listApprovalRecords,
+  distributionSplitNote,
   distributionStaleView,
   notDraftedAgain,
 } from './approvals';
@@ -82,7 +83,7 @@ import { documentFacts, overviewOf, paymentSettles } from './approvalOverview';
 import { DriftFact, DriftLine, pricingDriftFacts } from './tools/pricingApply';
 import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
-import type { BatchView } from './viewTypes';
+import type { BatchView, DistributionSplitNoteView } from './viewTypes';
 import {
   assertDeciderName,
   assertSelfApprovalAllowed,
@@ -1636,7 +1637,10 @@ export async function describeBatch(
      * on an approved batch too, before Post.
      */
     checkDisabled?: boolean;
-    /** Issue 258: name items at 8 % VAT after it ended. Default as above. */
+    /**
+     * Issue 258: name items at 8 % VAT after it ended; issue 265: and a
+     * cooperative's income distributions. Default as above.
+     */
     vatCuts?: boolean;
     /** Each item's `costsNothing` (issue 208), for the approver's page. */
     costsNothing?: boolean;
@@ -1670,6 +1674,13 @@ export async function describeBatch(
   const vatCuts: ({ schemaName: string; name: string } & VatCutNote)[] = [];
   // Issue 264: as the single approval's vatCutLeft.
   const vatCutsLeft: ({ schemaName: string; name: string } & VatCutLeft)[] = [];
+  // Issue 265: as the single approval's distributionSplit, display only.
+  const undecidedOrApproved =
+    batch.status === 'pending' || batch.status === 'approved';
+  const distributionSplits: ({
+    schemaName: string;
+    name: string;
+  } & DistributionSplitNoteView)[] = [];
   // Issue 254: the invoices posting would refuse now, changed since the
   // request or not, by item id.
   const invoicesRefused = new Map<string, InvoiceRefusal>();
@@ -1699,12 +1710,16 @@ export async function describeBatch(
     for (const i of items) {
       if (i.consumedAt || !(await fyo.db.exists(i.schemaName, i.name)))
         continue;
-      const doc = await fyo.doc.getDoc(i.schemaName, i.name);
+      const { schemaName, name } = i;
+      const doc = await fyo.doc.getDoc(schemaName, name);
       const cut = await vatCutNote(doc);
-      if (cut) vatCuts.push({ schemaName: i.schemaName, name: i.name, ...cut });
+      if (cut) vatCuts.push({ schemaName, name, ...cut });
       const left = await vatCutLeft(doc, batch.requestedAt);
-      if (left)
-        vatCutsLeft.push({ schemaName: i.schemaName, name: i.name, ...left });
+      if (left) vatCutsLeft.push({ schemaName, name, ...left });
+      const split = undecidedOrApproved
+        ? await distributionSplitNote(doc)
+        : null;
+      if (split) distributionSplits.push({ schemaName, name, ...split });
     }
   // Issue 215: only these can be refused now though the request took them.
   const moved =
@@ -1912,6 +1927,7 @@ export async function describeBatch(
     ...(openingsBeside.length ? { openingsBeside } : {}),
     ...(vatCuts.length ? { vatCuts } : {}),
     ...(vatCutsLeft.length ? { vatCutsLeft } : {}),
+    ...(distributionSplits.length ? { distributionSplits } : {}),
     // Issue 237: how many documents have open control findings; absent
     // with none.
     ...withFindingCount(

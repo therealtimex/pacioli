@@ -156,7 +156,11 @@ import {
   paymentSettles,
   replacementFacts,
 } from './approvalOverview';
-import type { ApprovalView, DistributionCheckView } from './viewTypes';
+import type {
+  ApprovalView,
+  DistributionCheckView,
+  DistributionSplitNoteView,
+} from './viewTypes';
 import {
   closeStaleness,
   VN_CLOSING_DRAFTS,
@@ -165,10 +169,12 @@ import {
 } from 'models/closing/yearEnd';
 import type { ClosingStale } from 'models/closing/yearEnd';
 import {
+  cooperativeDistributionYear,
   distributionReference,
   distributionStaleAtPosting,
   distributionStaleness,
   DistributionStaleness,
+  DISTRIBUTION_SPLIT_NOTE,
 } from 'models/cooperative/distribution';
 
 export type DistributionStaleView = DistributionStaleness & {
@@ -233,6 +239,19 @@ function createdMs(v: unknown): number {
   const ms =
     v instanceof Date ? v.getTime() : new Date(String(v ?? '')).getTime();
   return Number.isFinite(ms) ? ms : 0;
+}
+
+/**
+ * Task co1 (issue 265): a cooperative's income distribution whose split
+ * doesn't follow the rule yet. Display only: neither hashed nor signed, and
+ * approving stays possible. Null for any other document, or once posted.
+ */
+export async function distributionSplitNote(
+  doc: Doc
+): Promise<DistributionSplitNoteView | null> {
+  if (doc.submitted || doc.cancelled) return null;
+  const fiscalYear = await cooperativeDistributionYear(doc);
+  return fiscalYear ? { fiscalYear, note: DISTRIBUTION_SPLIT_NOTE } : null;
 }
 
 /**
@@ -1561,6 +1580,8 @@ export async function describeApproval(
   let vatCut: VatCutNote | null = null;
   // Issue 264: goods that left at 8 %, on lines at 10 % (display only too).
   let cutLeft: VatCutLeft | null = null;
+  // Issue 265: a cooperative's distribution, its split to be checked first.
+  let distributionSplit: DistributionSplitNoteView | null = null;
   // #111 P5 (core2 r185): a profit remittance paid before its conditions
   // (it posts, with this warning) and the once-a-year note.
   let remittance: Awaited<ReturnType<typeof remittanceMarks>> = {
@@ -1644,6 +1665,8 @@ export async function describeApproval(
     if (open && a.action === 'submit') vatCut = await vatCutNote(doc);
     if (open && a.action === 'submit')
       cutLeft = await vatCutLeft(doc, a.requestedAt);
+    if (open && a.action === 'submit')
+      distributionSplit = await distributionSplitNote(doc);
     if (
       open &&
       a.action === 'submit' &&
@@ -1784,6 +1807,7 @@ export async function describeApproval(
     ...(vatWrongSide ? { vatWrongSide } : {}),
     ...(vatCut ? { vatCut } : {}),
     ...(cutLeft ? { vatCutLeft: cutLeft } : {}),
+    ...(distributionSplit ? { distributionSplit } : {}),
     ...(remittance.remittancePaidEarly
       ? { remittancePaidEarly: remittance.remittancePaidEarly }
       : {}),

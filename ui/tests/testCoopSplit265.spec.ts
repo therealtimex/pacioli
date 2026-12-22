@@ -1,0 +1,476 @@
+import path from 'path';
+import test from 'tape';
+import { ApiError } from '../src/lib/api';
+import * as agentAccess from '../src/lib/agentAccess';
+import { citReturnCsv } from '../src/lib/citReturn';
+import * as download from '../src/lib/download';
+import type { Lang } from '../src/lib/i18n';
+import { LANGUAGES } from '../src/locales';
+import { mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
+import { globalsNow, takeBack } from './takeBack';
+import type { GlobalsBefore } from './takeBack';
+
+/**
+ * Task co1 (issue 265), on synthetic data, the API mocked: a cooperative's
+ * distribution says an accountant checks its split first, on its page, its
+ * approval and its batch's; Approve stays; a viewer reads the fact alone.
+ * And the CIT return's [B4] says purchases paid in cash aren't checked.
+ */
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const pages = path.resolve(__dirname, '../src/pages');
+const LANGS: Lang[] = ['en', 'vi', 'pl'];
+const words = (lang: Lang) =>
+  LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
+const flat = (n: TestNode | null | undefined) =>
+  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+const said = (lang: Lang, key: string, entry = '') =>
+  words(lang)[`dist.check.${key}`].replace('{entry}', entry);
+
+let shared: typeof import('../src/lib/session') | null = null;
+let before: GlobalsBefore | null = null;
+function useSession(lang: Lang, role: 'approver' | 'viewer') {
+  if (!shared) {
+    before = globalsNow();
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en' },
+      });
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    shared =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+    before.lang = shared.session.lang;
+  }
+  Object.assign(shared.session, {
+    role,
+    name: role === 'viewer' ? 'Sample Viewer' : 'Sample Owner',
+    cashier: null,
+    lang,
+    companyView: null,
+    company: {
+      id: 'sample-coop',
+      name: 'HTX Mẫu (synthetic)',
+      currency: 'VND',
+      timeZone: 'Asia/Ho_Chi_Minh',
+    },
+  });
+  Object.assign(shared.session.decider, {
+    kind: 'human',
+    humanName: 'Sample Owner',
+  });
+}
+
+const SPLIT = { fiscalYear: '2026', note: 'the server’s English' };
+const approval = (o: Record<string, unknown> = {}): Any => ({
+  id: 'APR-0265',
+  kind: 'single',
+  schemaName: 'JournalEntry',
+  name: 'JV-0042',
+  action: 'submit',
+  status: 'pending',
+  effectiveStatus: 'pending',
+  current: true,
+  snapshotValid: true,
+  contentHash: 'c'.repeat(64),
+  currentContentHash: 'c'.repeat(64),
+  documentStatus: 'Draft',
+  requestedBy: 'sample-agent',
+  requestReason: 'The year’s distribution',
+  requestedAt: '2027-01-15T02:00:00.000Z',
+  draftedBy: null,
+  selfApproved: false,
+  decision: null,
+  posted: null,
+  lapsed: null,
+  submitRefusals: [],
+  imbalance: null,
+  snapshot: {
+    schemaName: 'JournalEntry',
+    name: 'JV-0042',
+    date: '2027-01-15',
+    entryType: 'Journal Entry',
+    referenceNumber: 'Income distribution 2026',
+    accounts: [
+      { account: '4211', debit: '70000000.00', credit: '0.00' },
+      { account: '3388-01', debit: '0.00', credit: '70000000.00' },
+    ],
+  },
+  posting: null,
+  postingChecked: false,
+  postsDifferently: null,
+  overview: {
+    kind: 'journal',
+    documents: 1,
+    postedCount: 0,
+    byType: [],
+    total: { amount: '70000000.00', currency: 'VND' },
+    parties: { first: null, more: 0 },
+    dateRange: { from: '2027-01-15', to: '2027-01-15' },
+  },
+  distributionSplit: SPLIT,
+  ...o,
+});
+const batch = (o: Record<string, unknown> = {}): Any => ({
+  id: 'APB-0265',
+  kind: 'batch',
+  action: 'submit',
+  status: 'pending',
+  effectiveStatus: 'pending',
+  batchHash: 'b'.repeat(64),
+  integrity: { ok: true },
+  documents: 0,
+  posted: 0,
+  summary: {
+    bySchema: {},
+    dateRange: { from: '2027-01-15', to: '2027-01-15' },
+    accounts: [],
+    totals: { debit: '0.00', credit: '0.00' },
+    balanced: true,
+    unbalanced: [],
+    partial: [],
+  },
+  requestedBy: 'sample-agent',
+  requestReason: 'January (sample)',
+  requestedAt: '2027-01-15T02:00:00.000Z',
+  draftedBy: null,
+  selfApproved: false,
+  decision: null,
+  lapsed: null,
+  submitRefusals: [],
+  notCurrent: [],
+  items: [],
+  distributionSplits: [
+    { schemaName: 'JournalEntry', name: 'JV-0042', ...SPLIT },
+  ],
+  ...o,
+});
+/** The issue's own example, by expense: 70 and 0. */
+const DISTRIBUTION = {
+  fiscalYear: '2026',
+  fromDate: '2026-01-01',
+  toDate: '2026-12-31',
+  preview: true,
+  incomeAfterTax: '70000000',
+  fromMembers: '70000000',
+  fromOthers: '0',
+  basis: {
+    revenue: '200000000',
+    revenueWithMembers: '100000000',
+    costsWithMembers: '0',
+    costsWithOthers: '130000000',
+    costsSplitByRevenue: '0',
+  },
+  funds: [],
+  fromMembersLeft: '70000000',
+  fromOthersLeft: '0',
+  fromMembersByUse: '70000000',
+  fromMembersByCapital: '0',
+  fromOthersByUse: '0',
+  fromOthersByCapital: '0',
+  useShare: 10000,
+  externalBasis: 'capital',
+  useMeasure: 'sales',
+  totalUse: '100000000',
+  totalCapitalDays: '0',
+  members: [],
+  words: [],
+  notes: [],
+  fallbacks: [],
+};
+const year = (entries: Any[] = [], refused = false): Any => ({
+  fiscalYear: '2026',
+  fromDate: '2026-01-01',
+  toDate: '2026-12-31',
+  years: [{ year: '2026', fromDate: '2026-01-01', toDate: '2026-12-31' }],
+  inProgress: false,
+  currency: 'VND',
+  note: '',
+  distribution: refused ? null : DISTRIBUTION,
+  refusal: refused
+    ? { code: 'DISTRIBUTION_NOTHING', message: 'nothing' }
+    : null,
+  entries,
+});
+
+async function mount(
+  pageName: 'ApprovalDetail' | 'BatchDetail' | 'IncomeDistribution',
+  row: Any,
+  lang: Lang,
+  role: 'approver' | 'viewer' = 'approver'
+) {
+  useSession(lang, role);
+  const page = await mountPage(path.join(pages, `${pageName}.vue`), {
+    route:
+      pageName === 'IncomeDistribution'
+        ? '/income-distribution?year=2026'
+        : `/a/${String(row.id)}`,
+    props: row.id ? { id: row.id } : {},
+    mocks: {
+      'lib/useApi': {
+        api: {
+          getApproval: async () => ({ approval: row }),
+          getBatch: async () => ({ batch: row }),
+          getBatchItems: async () => ({ batch: row }),
+          listInbox: async () => ({ requests: [], waitingCount: 0 }),
+          approvalSettings: async () => ({
+            settings: {
+              requireSecondApprover: false,
+              purchaseOrderApprovalAbove: null,
+            },
+          }),
+          view: async () => ({
+            rows: [],
+            actions: [],
+            incomeDistribution: row,
+          }),
+          waitingCount: async () => 0,
+        },
+        token: () => 'synthetic-token',
+        handleError: (e: unknown) =>
+          e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
+      },
+      'lib/build': { checkBuild: async () => false },
+      'lib/download': { ...download },
+      'lib/agentAccess': { ...agentAccess },
+    },
+  });
+  await settle(8);
+  return page;
+}
+type Page = Awaited<ReturnType<typeof mount>>;
+const read = (page: Page) => ({
+  level: page.one('dist-check')?.props['data-level'],
+  fact: flat(page.one('dist-check-fact')),
+  act: flat(page.one('dist-check-act')),
+});
+/** What to do is read before why (Product/UX, co1 ask 1). */
+const actFirst = (page: Page) => {
+  const all = flat(page.one('dist-check'));
+  const act = all.indexOf(read(page).act);
+  return act > 0 && act < all.indexOf(read(page).fact);
+};
+
+test('265: the approval says to have the split checked first; Approve stays', async (t) => {
+  for (const lang of LANGS) {
+    const page = await mount('ApprovalDetail', approval(), lang);
+    try {
+      t.deepEqual(
+        read(page),
+        {
+          level: 'attention',
+          fact: said(lang, 'fact'),
+          act: said(lang, 'approval'),
+        },
+        lang
+      );
+      t.ok(
+        flat(page.one('dist-check')).includes(said(lang, 'title')),
+        `${lang}: its title`
+      );
+      t.ok(actFirst(page), `${lang}: what to do, then why`);
+      t.equal(
+        flat(page.one('dist-check-done')),
+        said(lang, 'done').replace('{year}', '2026'),
+        `${lang}: a year the accountant’s entry finished: not this one too`
+      );
+      t.equal(
+        page.one('approve')?.props.disabled,
+        false,
+        `${lang}: Approve stays`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  for (const [row, role, act, what] of [
+    [approval(), 'viewer', '', 'a viewer: the fact alone'],
+    [
+      approval({ status: 'approved', effectiveStatus: 'approved' }),
+      'approver',
+      said('en', 'approved'),
+      'approved, not posted: ask the agent to wait',
+    ],
+  ] as const) {
+    const page = await mount('ApprovalDetail', row, 'en', role);
+    try {
+      t.deepEqual(
+        [read(page).fact, read(page).act],
+        [said('en', 'fact'), act],
+        what
+      );
+      t.equal(
+        !!page.one('dist-check-done'),
+        role !== 'viewer',
+        `${what}: the finished year, to who decides`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  const none = await mount(
+    'ApprovalDetail',
+    approval({ distributionSplit: undefined }),
+    'en'
+  );
+  try {
+    t.equal(none.one('dist-check'), null, 'no mark: no notice');
+  } finally {
+    none.unmount();
+  }
+  t.end();
+});
+
+test('265: a batch names the distribution to be checked', async (t) => {
+  for (const lang of LANGS) {
+    const page = await mount('BatchDetail', batch(), lang);
+    try {
+      t.deepEqual(
+        [
+          flat(page.one('dist-check-document')),
+          read(page).fact,
+          read(page).act,
+        ],
+        ['JV-0042', said(lang, 'fact'), said(lang, 'batch', 'JV-0042')],
+        lang
+      );
+      t.equal(
+        flat(page.one('dist-check-done')),
+        said(lang, 'done').replace('{year}', '2026'),
+        `${lang}: a year the accountant’s entry finished`
+      );
+      t.ok(actFirst(page), `${lang}: what to do, then why`);
+    } finally {
+      page.unmount();
+    }
+  }
+  const approved = await mount(
+    'BatchDetail',
+    batch({ status: 'approved', effectiveStatus: 'approved' }),
+    'en'
+  );
+  try {
+    t.equal(read(approved).act, said('en', 'approved'), 'approved, not posted');
+  } finally {
+    approved.unmount();
+  }
+  const none = await mount(
+    'BatchDetail',
+    batch({ distributionSplits: undefined }),
+    'en'
+  );
+  try {
+    t.equal(none.one('dist-check'), null, 'no mark: no notice');
+  } finally {
+    none.unmount();
+  }
+  t.end();
+});
+
+test('265: the page says it wherever there is a split, and only there', async (t) => {
+  const entry = (status: string) => ({
+    name: 'JV-0040',
+    date: '2027-01-15',
+    status,
+    approval: null,
+    stale: null,
+  });
+  const see = async (
+    row: Any,
+    lang: Lang = 'en',
+    role: 'approver' | 'viewer' = 'approver'
+  ) => {
+    const page = await mount('IncomeDistribution', row, lang, role);
+    try {
+      return {
+        preview: flat(
+          page.one('dist-preview') ?? page.one('dist-check-preview')
+        ),
+        split: !!page.one('dist-check'),
+        fact: read(page).fact,
+        act: read(page).act,
+        own: flat(page.one('dist-entry-own')),
+      };
+    } finally {
+      page.unmount();
+    }
+  };
+  for (const lang of LANGS) {
+    const base = {
+      preview: words(lang)['dist.preview'],
+      split: true,
+      fact: said(lang, 'fact'),
+    };
+    t.deepEqual(
+      await see(year(), lang),
+      { ...base, act: said(lang, 'page'), own: said(lang, 'own') },
+      `${lang}: no entry yet: check first; the accountant’s own entry isn’t known`
+    );
+    t.deepEqual(
+      await see(year([entry('posted')]), lang),
+      { ...base, act: said(lang, 'posted', 'JV-0040'), own: '' },
+      `${lang}: posted: before members are paid, and no “don’t approve”`
+    );
+    t.deepEqual(
+      await see(year([], true), lang),
+      { preview: base.preview, split: false, fact: '', act: '', own: '' },
+      `${lang}: a refused year: the preview alone, no split is claimed`
+    );
+  }
+  t.equal(
+    (await see(year([entry('draft')]))).act,
+    said('en', 'page'),
+    'a draft only: not posted'
+  );
+  t.equal(
+    (await see(year([entry('posted')], true))).act,
+    said('en', 'posted', 'JV-0040'),
+    'the year refuses now, but its entry was split: said'
+  );
+  for (const row of [year(), year([entry('posted')])]) {
+    const v = await see(row, 'en', 'viewer');
+    t.deepEqual(
+      [v.fact, v.act, v.own],
+      [said('en', 'fact'), '', ''],
+      'a viewer: the fact alone'
+    );
+  }
+  t.end();
+});
+
+test('co1: [B4] says purchases paid in cash aren’t checked, on the sheet and in the CSV', async (t) => {
+  const { CIT_RETURN_PAYABLE } = await import('../gallery/sample/citReturn');
+  const sheet = path.resolve(__dirname, '../src/components/CitReturnSheet.vue');
+  const b4 = CIT_RETURN_PAYABLE.indicators.find((i) => i.id === 'B4');
+  t.ok(b4?.notChecked, 'the sample has the server’s sentence');
+  for (const lang of LANGS) {
+    useSession(lang, 'approver');
+    const page = await mountPage(sheet, {
+      route: '/cit-return',
+      props: { ret: CIT_RETURN_PAYABLE },
+    });
+    try {
+      t.equal(
+        flat(page.one('cit-return-b4-cash')),
+        words(lang)['citReturn.b4.cash'],
+        lang
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.ok(
+    citReturnCsv(CIT_RETURN_PAYABLE)
+      .split('\r\n')
+      .some((l) => l.startsWith('notChecked,B4,')),
+    'the CSV: beside the indicators'
+  );
+  t.end();
+});
+
+test('cleanup: the session and the globals as before this spec', (t) => {
+  takeBack(t, before, shared);
+});

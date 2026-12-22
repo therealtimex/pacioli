@@ -245,6 +245,17 @@ test('get_cit_return 2026 at a stated 17%: C8/C8a', async (t) => {
     ['0.00', '78000000.00'],
     'no accounts named: B4 0, the fine is deducted'
   );
+  // Task co1: purchases paid in cash aren't checked, said with B4 whether
+  // or not accounts are named; no figure moves.
+  for (const [ret, when] of [
+    [none, 'no accounts named'],
+    [r, 'accounts named'],
+  ] as const)
+    t.equal(
+      ret.indicators.find((i: Any) => i.id === 'B4').notChecked,
+      "Pacioli doesn't check purchases of 5 million đồng or more paid in cash. They may not be deductible (Decree 320/2025 Art. 9(1), amended by Decree 441/2026). Ask your accountant.",
+      when
+    );
 });
 
 test('2027: a loss year; 2028: an overpayment carried in (G1)', async (t) => {
