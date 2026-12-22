@@ -152,6 +152,70 @@ for (const kind of ['VAT', 'discount'] as const)
     t.ok(ties);
   });
 
+// Goods on the 1st, some sold on the 5th, and only then the bill is recorded.
+for (const method of METHODS)
+  for (const kind of ['VAT', 'discount'] as const)
+    for (const [dated, sold] of [
+      ['2026-08-03', 4],
+      ['2026-08-05', 4],
+      ['2026-08-03', 10],
+    ] as const)
+      test(`${method}, ${kind}: ${sold} sold, then a bill dated ${dated} is recorded`, async (t) => {
+        const { line, each } = BILLS[kind];
+        const g = await goods(method, 'household');
+        const a = await g.item();
+        const r = await received(g, a);
+        await g.ship(a, '2026-08-05', sold);
+        await g.billOf(r, dated, { [a]: line });
+        const { sections, ties } = await stock(g, AUGUST, 'VN-S2d-HKD');
+        const left = 10 - sold;
+        t.deepEqual(sections[0].slice(-3), [
+          ['total', 10 * each, sold * each, null],
+          ['priceDifference', null, 0, null],
+          ['closing', null, null, left * each],
+        ]);
+        t.ok(ties, 'the stock book ties');
+        const x = await g.read('get_household_income_settlement', {
+          year: 2026,
+        });
+        const row = x.sectionB.rows.find((b: Any) => b.item === a);
+        t.deepEqual(
+          [x.codes['10a'], row.in, row.out, row.closing].map(Number),
+          [sold * each, 10 * each, sold * each, left * each],
+          'the settlement: [10a], and part B in, out and left'
+        );
+        t.deepEqual(await g.balances('1561', '632', '3389'), {
+          1561: left * each,
+          632: sold * each,
+          3389: 0,
+        });
+      });
+
+for (const method of METHODS)
+  test(`${method}: dated last month, its goods sold this month`, async (t) => {
+    const g = await goods(method);
+    const a = await g.item();
+    const r = await received(g, a);
+    await g.ship(a, '2026-09-02', 4);
+    await g.billOf(r, '2026-08-30', { [a]: {} });
+    // The ledger has it on August's cost of sales. It is in neither stock
+    // book, as for goods that left in the month before their bill's.
+    const august = await stock(g);
+    t.deepEqual(august.sections[0].slice(-3), [
+      ['total', 1060000, 0, null],
+      ['priceDifference', null, 0, null],
+      ['closing', null, null, 1060000],
+    ]);
+    const september = await stock(g, SEPTEMBER);
+    // The book averages what it opened with, and says how far the ledger is.
+    t.deepEqual(september.sections[0].slice(-3), [
+      ['total', 0, 424000, null],
+      ['priceDifference', null, 24000, null],
+      ['closing', null, null, 636000],
+    ]);
+    t.ok(august.ties && september.ties, 'both tie');
+  });
+
 test('a bill of the day its goods came is after them', async (t) => {
   for (const kind of ['VAT', 'discount'] as const) {
     const { line, each } = BILLS[kind];
@@ -302,8 +366,10 @@ test('in any order within the period, every unit is at its whole price', async (
         for (let i = 0; i < 7; i++) {
           const date = `2026-08-${String(5 + i).padStart(2, '0')}`;
           if (i === billAt) {
-            await g.billOf(r, date, { [a]: line });
-            steps.push('bill');
+            // Every other one is dated before what was recorded so far.
+            const dated = run % 2 ? '2026-08-02' : date;
+            await g.billOf(r, dated, { [a]: line });
+            steps.push(`bill of ${dated}`);
             continue;
           }
           const x = next();

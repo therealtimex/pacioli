@@ -81,6 +81,8 @@ export function valuationMethodOf(fyo: Fyo): ValuationMethod {
 
 export interface ValuedEntry {
   name: string;
+  /** When it was posted, as stored; '' for one that isn't yet. */
+  created: string;
   date: string;
   item: string;
   location: string;
@@ -1194,6 +1196,7 @@ export async function valuedEntries(
     const s = v.state(key);
     out.push({
       name: String(r.name),
+      created: String(r.created ?? ''),
       date: r.calendarDate,
       item,
       location,

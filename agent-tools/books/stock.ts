@@ -124,7 +124,6 @@ export async function stockBook(
   }
 
   for (const g of await goneGoodsAmounts(fyo, args.fromDate, args.toDate)) {
-    if (g.leftOn < args.fromDate) continue;
     const k = keyOf(g.item, g.location);
     const m = moves.get(k) ?? new Map<string, Movement>();
     const d = `${g.date}\u0000${g.referenceType}\u0000${g.referenceName}`;
