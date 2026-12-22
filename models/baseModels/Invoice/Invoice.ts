@@ -6028,6 +6028,9 @@ export abstract class Invoice extends Transactional {
   }
 
   async getPricingRule(): Promise<ApplicablePricingRules[] | undefined> {
+    // Issue 314: a return keeps the prices of its sale. A rule made since
+    // would change what is given back.
+    if (this.isReturn) return;
     if (await this.ignorePricingRules()) {
       return;
     }

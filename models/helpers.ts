@@ -2292,7 +2292,9 @@ export async function getPricingRule(
   if (
     !doc.fyo.singles.AccountingSettings?.enablePricingRule ||
     !doc.isSales ||
-    !doc.items
+    !doc.items ||
+    // Issue 314: nor on a return, whose lines keep their sale's discount.
+    doc.isReturn
   ) {
     return;
   }

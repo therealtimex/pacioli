@@ -751,6 +751,19 @@ test('311 till: rung up before price rules were on: it closes and posts', async 
     );
   t.equal(await total(sold), 220000, 'which its invoice keeps');
   const next = await open();
+  const back = (await recordReturn(fyo, next, {
+    idempotencyKey: key('return'),
+    draftedBy: 'Dee',
+    returnAgainst: sold,
+    lines: [{ item: 'Plate', quantity: 2 }],
+    refundMethod: 'Cash',
+  })) as Any;
+  cash -= 220000;
+  t.equal(
+    await total(back.sale.invoice),
+    -220000,
+    '314: returned at the price that was paid, not at the rule’s'
+  );
   t.equal(
     await total(await ring(next, { item: 'Plate', cash: 110000 })),
     110000,
@@ -761,6 +774,36 @@ test('311 till: rung up before price rules were on: it closes and posts', async 
   await (
     await fyo.doc.getDoc('PricingRule', name)
   ).setAndSync('isEnabled', false);
+});
+
+test('314 till: a rule changed since the sale: part of it comes back', async (t) => {
+  const { name } = await tool('create_pricing_rule', {
+    title: 'A tenth off a Plate',
+    items: [{ item: 'Plate' }],
+    discount: { kind: 'percentage', value: '10' },
+  });
+  const first = await open();
+  const sold = await ring(first, { item: 'Plate', cash: 198000 });
+  cash += 198000;
+  await finish(t, first, '0', 'two sold at 99,000');
+  const rule = await fyo.doc.getDoc('PricingRule', name);
+  await rule.setAndSync('discountPercentage', 50);
+  const next = await open();
+  const { sale } = (await recordReturn(fyo, next, {
+    idempotencyKey: key('return'),
+    draftedBy: 'Dee',
+    returnAgainst: sold,
+    lines: [{ item: 'Plate', quantity: 1 }],
+    refundMethod: 'Cash',
+  })) as Any;
+  const [{ grandTotal }] = await raw(SI, {
+    fields: ['grandTotal'],
+    filters: { name: sale.invoice },
+  });
+  t.equal(Number(grandTotal), -99000, 'one back at 99,000');
+  cash -= 99000;
+  await finish(t, next, '0', 'the drawer ties');
+  await rule.setAndSync('isEnabled', false);
 });
 
 test('261 till: cleanup', async (t) => {
