@@ -2513,6 +2513,11 @@ export interface DistributionEntryView {
    */
   approval: { id: string; status: string } | null;
   stale: DistributionStale | null;
+  /**
+   * Issue 265: an accountant's ordinary entry the owner named as the year's
+   * distribution (`change`: to withdraw that); absent for Pacioli's own.
+   */
+  named?: { change: string; by: string; reason: string };
 }
 /** A fraction, exact: numerator over denominator. */
 export interface DistributionFraction {
@@ -2598,6 +2603,11 @@ export interface IncomeDistributionPageView {
   distribution: IncomeDistributionView | null;
   refusal: { code: string; message: string; loss?: string } | null;
   entries: DistributionEntryView[];
+  /**
+   * Issue 265: posted entries after the year that take income out of 421,
+   * which the owner can name as its distribution; empty once one is posted.
+   */
+  candidates: { entry: string; date: string; amount: string }[];
 }
 export interface IncomeDistributionAnswer {
   incomeDistribution: IncomeDistributionPageView;

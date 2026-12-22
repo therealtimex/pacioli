@@ -9515,6 +9515,8 @@ export default language({
     // ui r135 (S4 7): the log's other actions, in words.
     'settings.log.action.withdraw_shareholding': "Shareholding withdrawn",
     'settings.log.action.withdraw_partner_shares': "Partner shares withdrawn",
+    'settings.log.action.name_distribution_entry': "Year’s distribution entry named: {name}",
+    'settings.log.action.withdraw_distribution_entry': "Year’s distribution entry withdrawn: {name}",
     'settings.log.action.withdraw_cooperative_member': "Cooperative member withdrawn: {name}",
     'settings.log.action.withdraw_cooperative_charter': "Charter rules withdrawn",
     'settings.log.action.set_tax_depreciation': "Tax depreciation set",
@@ -10957,9 +10959,9 @@ export default language({
     'dist.check.posted':
       '{entry} is already posted. Have your accountant check its split before members are paid from it or the split goes to the tax office.',
     'dist.check.own':
-      'If your accountant’s amounts are already posted as an ordinary journal entry, this year is done. Pacioli doesn’t know that entry is the distribution, so don’t have it drafted again: members would be credited twice.',
+      'If your accountant’s amounts are already posted as an ordinary journal entry, this year is done. Say which entry it was, so that Pacioli doesn’t draft or post another: members would be credited twice.',
     'dist.check.done':
-      'If your accountant’s amounts for {year} are already posted as an ordinary journal entry, that year is done. Don’t approve or post this one: members would be credited twice.',
+      'If your accountant’s amounts for {year} are already posted as an ordinary journal entry, that year is done. Don’t approve or post this one: members would be credited twice. On the Income distribution page, name that entry, and Pacioli refuses this one.',
     'dist.year':
       'Fiscal year',
     'dist.yearOption':
@@ -11076,6 +11078,40 @@ export default language({
       'If the register is wrong, for example a joining date that is too late, correct it there.',
     'dist.notCounted.link':
       'Open the members register',
+    'dist.named.who':
+      'Recorded by {by}: {reason}',
+    'dist.named.none':
+      'You can name it here once it is posted, dated after the year’s end, and takes the income out of account 421.',
+    'dist.named.name':
+      'Name the year’s entry',
+    'dist.named.entry':
+      'Which entry was the year’s distribution?',
+    'dist.named.choose':
+      'Choose an entry',
+    'dist.named.option':
+      '{entry} · {date} · {amount}',
+    'dist.named.entryMissing':
+      'Choose the entry.',
+    'dist.named.save':
+      'This was the distribution',
+    'dist.named.saved':
+      'Recorded: {entry} was {year}’s distribution. Pacioli won’t draft or post another for that year.',
+    'dist.named.withdraw':
+      'Withdraw this',
+    'dist.named.withdrawWhat':
+      'The entry stays posted, but it no longer counts as {year}’s distribution, so Pacioli can draft one again.',
+    'dist.named.withdrawn':
+      'Withdrawn: {entry} no longer counts as {year}’s distribution. It stays posted.',
+    'dist.check.named':
+      '{entry} was the year’s distribution, by your accountant’s amounts. The figures below are Pacioli’s own, and can differ from it. Don’t pay members or file by them.',
+    'dist.entry.named':
+      '{entry}, dated {date}, was the year’s distribution. It is an ordinary journal entry, not Pacioli’s draft.',
+    'coop.refusal.DISTRIBUTION_ENTRY_UNFIT':
+      '{entry} can’t be the year’s distribution. It must be a posted journal entry dated after {date} that takes income out of account 421, and not a closing entry.',
+    'coop.refusal.DISTRIBUTION_ENTRY_OTHER_YEAR':
+      '{entry} is already recorded as {year}’s distribution. Withdraw that first.',
+    'coop.refusal.DISTRIBUTION_POSTED':
+      'The year’s distribution is already posted ({entries}).',
     'dist.fb.NOT_MEMBER_THAT_DAY':
       'Invoices of {amount} before tax are marked With members, but their customer or supplier wasn’t an official member on the invoice’s date. They count as business with others (Art. 4).',
     'dist.fb.NO_MEMBER_SALES':

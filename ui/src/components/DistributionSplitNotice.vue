@@ -22,12 +22,16 @@ const props = defineProps<{
   approved?: boolean;
   /** On the page: the year's entry that is posted already. */
   posted?: string;
+  /** That entry is the accountant's, named by the owner: nothing to check. */
+  named?: boolean;
   reader?: boolean;
 }>();
 
 const act = computed(() =>
   props.posted
-    ? t('dist.check.posted', { entry: props.posted })
+    ? t(props.named ? 'dist.check.named' : 'dist.check.posted', {
+        entry: props.posted,
+      })
     : props.approved
     ? t('dist.check.approved')
     : t(`dist.check.${props.context}`, { entry: props.name ?? '' })

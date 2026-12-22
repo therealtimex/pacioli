@@ -48,6 +48,7 @@ import {
   CountedInvoice,
   countedMarks,
 } from 'models/cooperative/memberTransaction';
+import { namedDistributions } from 'models/cooperative/yearStatements';
 import { fiscalYearOf } from 'models/fiscalYear';
 import { organizationTypeOn } from 'models/organizationType';
 import {
@@ -74,7 +75,7 @@ export const RETAINED_LEAF = '4211';
  * on the draft and on its approval, until it does.
  */
 export const DISTRIBUTION_SPLIT_NOTE =
-  "Don't approve this distribution, or give its split to the tax office, before an accountant has checked the split between members and others. The rule takes only the costs directly related to business with members off the income from members (Decree 113/2024 Art. 20; from 2027-02-01, Decree 440/2026 Art. 24). Pacioli doesn't follow it yet: it goes by who each supplier is and shares other costs out by revenue, so the amounts for the funds and for each member can be wrong. Gifts for the indivisible fund, income from selling indivisible assets the State helped pay for, and interest on the fund belong to that fund (Law 17/2023 Art. 84 and 87), but if they were posted to an income account Pacioli shares them out among members too. For another indivisible asset sold, ask the accountant. If the accountant's amounts for the year are already posted as an ordinary journal entry, the year is done: don't draft, approve or post another distribution, or members are credited twice.";
+  "Don't approve this distribution, or give its split to the tax office, before an accountant has checked the split between members and others. The rule takes only the costs directly related to business with members off the income from members (Decree 113/2024 Art. 20; from 2027-02-01, Decree 440/2026 Art. 24). Pacioli doesn't follow it yet: it goes by who each supplier is and shares other costs out by revenue, so the amounts for the funds and for each member can be wrong. Gifts for the indivisible fund, income from selling indivisible assets the State helped pay for, and interest on the fund belong to that fund (Law 17/2023 Art. 84 and 87), but if they were posted to an income account Pacioli shares them out among members too. For another indivisible asset sold, ask the accountant. If the accountant's amounts for the year are already posted as an ordinary journal entry, the year is done: don't draft, approve or post another distribution, or members are credited twice. The owner can name that entry on the Income distribution page, and Pacioli then refuses another.";
 export const DISTRIBUTION_PREVIEW_NOTE =
   DISTRIBUTION_SPLIT_NOTE +
   " A preview until a Vietnamese accountant has reviewed it: costs that aren't marked are split by the year's revenue ratio, capital is counted by days held, and labour contribution isn't counted (Law on Cooperatives 2023, Art. 86).";
@@ -1001,7 +1002,10 @@ export async function cooperativeDistributionYear(
   return fiscalYear;
 }
 
-/** Posted distributions of `fiscalYear` other than `except`. */
+/**
+ * Posted distributions of `fiscalYear` other than `except`: Pacioli's own,
+ * and the accountant's entry the owner named (issue 265).
+ */
 export async function postedDistributions(
   fyo: Fyo,
   fiscalYear: string,
@@ -1015,7 +1019,12 @@ export async function postedDistributions(
       cancelled: false,
     },
   })) as { name: string }[];
-  return rows.map((r) => String(r.name)).filter((n) => n !== except);
+  const named = (await namedDistributions(fyo, fiscalYear))
+    .filter((n) => !n.lapsed)
+    .map((n) => n.entry);
+  return [...new Set([...rows.map((r) => String(r.name)), ...named])].filter(
+    (n) => n !== except
+  );
 }
 
 /**

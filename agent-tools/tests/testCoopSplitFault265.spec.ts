@@ -18,10 +18,18 @@
  *
  * Synthetic companies and parties only (rule 9).
  */
+import BetterSQLite3 from 'better-sqlite3';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import test from 'tape';
 import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
-import { resolveSetupWizardOptions, NewCompanyOptions } from 'server/core';
+import {
+  resolveSetupWizardOptions,
+  NewCompanyOptions,
+  openCompanyFyo,
+} from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import { getTestFyo } from 'tests/helpers';
 import { ModelNameEnum } from 'models/types';
@@ -33,6 +41,11 @@ import {
   setCooperativeCharter,
   withdrawCooperativeMember,
 } from '../cooperative';
+import {
+  nameDistributionEntry,
+  withdrawDistributionEntry,
+} from '../distributionEntry';
+import { incomeDistributionPage } from '../incomeDistributionPage';
 import { invokeAgentTool } from '../invoke';
 import { handleApprovalsRequest } from '../approverHttp';
 import {
@@ -58,7 +71,11 @@ const FUND = 'Quỹ đầu tư phát triển';
 const M = 1_000_000;
 const opened: Fyo[] = [];
 
-async function cooperative(stock: boolean, organizationType = 'cooperative') {
+async function cooperative(
+  stock: boolean,
+  organizationType = 'cooperative',
+  file = ':memory:'
+) {
   const fyo = getTestFyo({ postingGate: approvalsPostingGate });
   const options = await resolveSetupWizardOptions(fyo, {
     companyName: `HTX Tách Thu Nhập ${opened.length} (synthetic)`,
@@ -67,7 +84,7 @@ async function cooperative(stock: boolean, organizationType = 'cooperative') {
     organizationType,
     fiscalYearStart: '2026-01-01',
   } as NewCompanyOptions);
-  await setupInstance(':memory:', options, fyo);
+  await setupInstance(file, options, fyo);
   opened.push(fyo);
   const owner = {
     approverId: 'Chủ nhiệm HTX Mẫu (synthetic)',
@@ -599,6 +616,262 @@ test('sales marked With members, all to a former member: the reason is given, no
   const codes = d.fallbacks.map((f: Any) => f.code);
   t.ok(codes.includes('NOT_MEMBER_THAT_DAY'), codes.join(', '));
   t.notOk(codes.includes('NO_MEMBER_SALES'), 'one is marked');
+  t.end();
+});
+
+test('the owner names the accountant’s entry: the year is done, and no other is drafted or posted', async (t) => {
+  const { fyo, write, post, invoice, acc } = await cooperative(false);
+  const who = {
+    approverId: 'human-1',
+    approverKind: 'human' as const,
+    reason: 'Kế toán đã chia (synthetic)',
+  };
+  await invoice('SalesInvoice', MEMBER, INPUTS, 100 * M);
+  const pacioli = await write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  const draft = String(pacioli.name ?? pacioli.draft?.name);
+  const entry = async (date: string, debit: string, credit: string) => {
+    const made = await write('create_draft_journal_entry', {
+      date,
+      entryType: 'Journal Entry',
+      userRemark: 'Kế toán (synthetic)',
+      lines: [
+        { account: acc(debit), debit: String(90 * M) },
+        { account: acc(credit), credit: String(90 * M) },
+      ],
+    });
+    const name = String(made.name ?? made.draft?.name);
+    await post('JournalEntry', name);
+    return name;
+  };
+  const accountants = await entry('2027-02-01', '4211', '3388');
+  const other = await entry('2027-02-02', '1111', '3388');
+  const early = await entry('2026-12-31', '4211', '3388');
+  const page = () => incomeDistributionPage(fyo, '2026');
+  t.deepEqual(
+    (await page()).candidates,
+    [{ entry: accountants, date: '2027-02-01', amount: `${90 * M}.00` }],
+    'only what comes after the year and out of 421 is offered'
+  );
+  const refused = async (work: Promise<unknown>) =>
+    work.then(
+      () => 'accepted',
+      (e: Any) => String(e.details?.reason ?? e.code)
+    );
+  const name = (fiscalYear: string, e: string) =>
+    nameDistributionEntry(fyo, { fiscalYear, entry: e, ...who });
+  for (const [e, why] of [
+    [other, 'DISTRIBUTION_ENTRY_UNFIT'],
+    [early, 'DISTRIBUTION_ENTRY_UNFIT'],
+    [draft, 'DISTRIBUTION_ENTRY_UNFIT'],
+    ['JV-nowhere', 'NOT_FOUND'],
+  ])
+    t.equal(await refused(name('2026', e)), why, `${e}: ${why}`);
+
+  const before = await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['name', 'account', 'debit', 'credit', 'reverted'],
+  });
+  const named = await name('2026', accountants);
+  t.ok(named.changed && named.actionId, named.words);
+  t.equal((await name('2026', accountants)).changed, false, 'said twice: once');
+  t.equal(
+    await refused(name('2025', accountants)),
+    'DISTRIBUTION_ENTRY_OTHER_YEAR',
+    'one entry, one year'
+  );
+  t.deepEqual(
+    await fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['name', 'account', 'debit', 'credit', 'reverted'],
+    }),
+    before,
+    'nothing posted'
+  );
+  const p = await page();
+  t.deepEqual(p.candidates, [], 'none offered once the year is done');
+  t.deepEqual(
+    p.entries.find((e) => e.name === accountants),
+    {
+      name: accountants,
+      date: '2027-02-01',
+      status: 'posted',
+      approval: null,
+      stale: null,
+      named: { change: named.actionId, by: 'human-1', reason: who.reason },
+    },
+    'the page shows it as the year’s'
+  );
+  t.deepEqual(
+    p.entries.find((e) => e.name === draft)?.stale?.fact,
+    { what: 'posted', entries: [accountants] },
+    'Pacioli’s own draft can’t post any more'
+  );
+  const again = () =>
+    refused(
+      write('draft_income_distribution', {
+        fiscalYear: '2026',
+        date: '2027-03-01',
+      })
+    );
+  t.equal(await again(), 'DISTRIBUTION_POSTED', 'no second draft');
+
+  // Cancelled: the statement lapses by itself, read each time.
+  const cancel = {
+    schemaName: 'JournalEntry',
+    name: accountants,
+    action: 'cancel',
+  };
+  const asked = await write('request_approval', cancel);
+  await decideApproval(
+    fyo,
+    asked.approval.id,
+    { decision: 'approve', ...who },
+    APPROVER_TOKEN
+  );
+  await write('cancel_document', {
+    schemaName: 'JournalEntry',
+    name: accountants,
+  });
+  t.equal(
+    (await page()).entries.some((e) => e.name === accountants),
+    false,
+    'cancelled: no longer the year’s'
+  );
+  t.equal(await again(), 'accepted', 'and the year can be drafted again');
+
+  // Withdrawn: the same, with the entry left posted.
+  const next = await entry('2027-02-03', '4211', '3388');
+  const second = await name('2026', next);
+  t.equal(await again(), 'DISTRIBUTION_POSTED');
+  const back = await withdrawDistributionEntry(fyo, {
+    change: second.actionId!,
+    ...who,
+  });
+  t.ok(back.changed, back.words);
+  t.equal(await again(), 'accepted', 'withdrawn: open again');
+  t.equal(
+    await refused(
+      withdrawDistributionEntry(fyo, { change: second.actionId!, ...who })
+    ),
+    'NOT_FOUND',
+    'withdrawn once'
+  );
+  t.end();
+});
+
+test('only the owner names it: a Delegate is refused on the settings route', async (t) => {
+  const { fyo } = await cooperative(false);
+  for (const body of [
+    { distributionEntry: { fiscalYear: '2026', entry: 'JV-1' } },
+    { withdrawDistributionEntry: { change: 'x' } },
+  ]) {
+    const r = (await handleApprovalsRequest(
+      {
+        method: 'POST',
+        action: 'settings',
+        query: {},
+        body: {
+          ...body,
+          approverId: 'delegate-1',
+          approverKind: 'delegate',
+          reason: 'x',
+        },
+        headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+      } as Any,
+      { getFyo: () => fyo }
+    )) as Any;
+    t.equal(r.payload.code, 'OWNER_ONLY', Object.keys(body)[0]);
+  }
+  t.end();
+});
+
+test('an older file, without the table: every row as it was, an open approval still posts, and it opens again', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-co1-'));
+  const file = path.join(dir, 'older.books.db');
+  const { fyo, write, invoice } = await cooperative(false, undefined, file);
+  await invoice('SalesInvoice', MEMBER, INPUTS, 100 * M);
+  const drafted = await write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  const name = String(drafted.name ?? drafted.draft?.name);
+  const asked = await write('request_approval', {
+    schemaName: 'JournalEntry',
+    name,
+  });
+  await decideApproval(
+    fyo,
+    asked.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    },
+    APPROVER_TOKEN
+  );
+  opened.splice(opened.indexOf(fyo), 1);
+  await fyo.close();
+
+  const TABLE = 'CooperativeYearStatement';
+  const raw = <T>(work: (db: BetterSQLite3.Database) => T): T => {
+    const db = new BetterSQLite3(file);
+    try {
+      return work(db);
+    } finally {
+      db.close();
+    }
+  };
+  const names = (db: BetterSQLite3.Database) =>
+    (
+      db.prepare("select name from sqlite_master where type='table'").all() as {
+        name: string;
+      }[]
+    ).map((x) => x.name);
+  /** Every stored row of the books and their approvals, as text. */
+  const books = () =>
+    raw((db) =>
+      names(db)
+        .filter((n) => n !== TABLE)
+        .filter((n) =>
+          /Ledger|Journal|Invoice|Approv|Cooperative|^Party$|^Account$/.test(n)
+        )
+        .sort()
+        .map((n) => [
+          n,
+          JSON.stringify(db.prepare(`select * from "${n}"`).all()),
+        ])
+    );
+  raw((db) => db.exec(`DROP TABLE "${TABLE}"`));
+  t.notOk(raw(names).includes(TABLE), 'saved without the table');
+  const before = books();
+  t.ok(
+    before.some(([n, rows]) => n === 'AccountingLedgerEntry' && rows !== '[]'),
+    'with posted rows'
+  );
+
+  const once = await openCompanyFyo(file);
+  t.deepEqual(
+    await once.db.getAllRaw(TABLE, { fields: ['name'] }),
+    [],
+    'the table is there on open, empty'
+  );
+  await once.close();
+  t.deepEqual(books(), before, 'every stored row byte for byte as before');
+
+  const again = await openCompanyFyo(file);
+  opened.push(again);
+  t.deepEqual(books(), before, 'and after it is opened again');
+  await invokeAgentTool(again, 'submit_document', {
+    idempotencyKey: 'co1-older-file',
+    agentId: 'coop-agent',
+    reason: 'approved before the update',
+    schemaName: 'JournalEntry',
+    name,
+  });
+  const doc = await again.doc.getDoc(ModelNameEnum.JournalEntry, name);
+  t.ok(doc.submitted, 'the approval from before still posts it');
   t.end();
 });
 

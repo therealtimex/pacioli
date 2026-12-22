@@ -194,6 +194,7 @@ const entry = (status: string) => ({
   stale: null,
 });
 const year = (entries: Any[] = [], refused = false): Any => ({
+  candidates: [],
   fiscalYear: '2026',
   fromDate: '2026-01-01',
   toDate: '2026-12-31',
@@ -414,7 +415,7 @@ test('265: the page says it wherever there is a split, and only there', async (t
       {
         ...base,
         act: said(lang, 'page'),
-        own: said(lang, 'own'),
+        own: `${said(lang, 'own')} ${words(lang)['dist.named.none']}`,
       },
       `${lang}: no entry yet: check first; the accountant’s own entry isn’t known`
     );
@@ -562,6 +563,128 @@ test('265: the page names whose invoices don’t count as with members, and what
     const fact = tr('dist.fact.membership', { parties: PARTY });
     t.equal(a.text, tr('dist.approval.staleSplit', { fact }), lang);
     t.equal(a.textApproved, tr('dist.approval.staleSplitApproved', { fact }));
+  }
+  t.end();
+});
+
+test('265: the owner names the accountant’s entry on the page, and takes it back', async (t) => {
+  const candidates = [
+    { entry: 'JV-0042', date: '2027-02-01', amount: '70000000.00' },
+    { entry: 'JV-0045', date: '2027-02-12', amount: '12500000.00' },
+  ];
+  const named = {
+    ...entry('posted'),
+    named: { change: 'APA-7', by: 'Chủ nhiệm (synthetic)', reason: 'Đã chia' },
+  };
+  let row: Any = { ...year([{ ...entry('draft') }]), candidates };
+  let fail: ApiError | null = null;
+  const sent: Any[] = [];
+  const open = async (lang: Lang, role: 'approver' | 'viewer' = 'approver') => {
+    useSession(lang, role);
+    const page = await mountPage(path.join(pages, 'IncomeDistribution.vue'), {
+      route: '/income-distribution?year=2026',
+      mocks: {
+        'lib/useApi': {
+          api: {
+            view: async () => ({ incomeDistribution: row }),
+            setApprovalSettings: async (_: string, body: Any) => {
+              sent.push(body);
+              if (fail) throw fail;
+              row = body.distributionEntry
+                ? year([named])
+                : { ...year(), candidates };
+              return { settings: {}, changed: true, actionId: 'APA-7' };
+            },
+          },
+          token: () => 'synthetic-token',
+          handleError: (e: unknown) => String(e),
+        },
+      },
+    });
+    await settle(8);
+    return page;
+  };
+  type On = Record<string, ((e: unknown) => unknown) | undefined>;
+  const submit = async (page: Page) => {
+    const on = page.one('dist-named-form')!.props as On;
+    await on.onSubmit!({ preventDefault: () => undefined });
+    await settle(8);
+  };
+  const type = (page: Page, id: string, value: string) => {
+    const on = page.one(id)!.props as On;
+    (on.onChange ?? on.onInput)!({ target: { value } });
+  };
+  for (const lang of LANGS) {
+    const w = words(lang);
+    row = { ...year([{ ...entry('draft') }]), candidates };
+    sent.length = 0;
+    const page = await open(lang);
+    try {
+      t.equal(
+        flat(page.one('dist-entry-own')),
+        said(lang, 'own'),
+        `${lang}: said beside a draft too`
+      );
+      await page.click('dist-named-name');
+      await submit(page);
+      t.equal(sent.length, 0, 'nothing sent without an entry and a reason');
+      t.equal(page.byTest('field-error').length, 2, 'both said');
+      type(page, 'dist-named-entry', 'JV-0042');
+      type(page, 'dist-named-reason', ' Đã chia ');
+      await settle(4);
+      fail = new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'English', {
+        reason: 'DISTRIBUTION_POSTED',
+        posted: ['JV-0040'],
+      } as Any);
+      await submit(page);
+      await settle(4);
+      t.ok(
+        flat(page.one('dist-named-error')).startsWith(
+          w['coop.refusal.DISTRIBUTION_POSTED'].replace('{entries}', 'JV-0040')
+        ),
+        `${lang}: a refusal in the page’s language`
+      );
+      fail = null;
+      await submit(page);
+      await settle(8);
+      t.deepEqual(
+        [sent[1].distributionEntry, sent[1].reason, sent[1].approverKind],
+        [{ fiscalYear: '2026', entry: 'JV-0042' }, 'Đã chia', 'human'],
+        `${lang}: sent as the owner’s`
+      );
+      t.ok(
+        flat(page.one('dist-named-notice')).includes('JV-0042'),
+        `${lang}: said when saved`
+      );
+      t.equal(read(page).act, said(lang, 'named', 'JV-0040'), `${lang}: done`);
+      t.ok(flat(page.one('dist-named-who')).includes('Đã chia'));
+      t.notOk(page.one('dist-entry-own'), 'the hint has gone');
+
+      await page.click('dist-named-withdraw');
+      type(page, 'dist-named-reason', 'Nhầm');
+      await settle(4);
+      await submit(page);
+      await settle(8);
+      t.deepEqual(sent[2].withdrawDistributionEntry, { change: 'APA-7' });
+      t.ok(page.one('dist-named-name'), `${lang}: it can be named again`);
+    } finally {
+      page.unmount();
+    }
+  }
+  row = year([named]);
+  const viewer = await open('en', 'viewer');
+  try {
+    t.ok(viewer.one('dist-named-who'), 'a viewer reads who said so');
+    t.notOk(viewer.one('dist-named-withdraw'), 'and can’t take it back');
+  } finally {
+    viewer.unmount();
+  }
+  row = { ...year(), candidates };
+  const reader = await open('en', 'viewer');
+  try {
+    t.notOk(reader.one('dist-named'), 'nor name one');
+  } finally {
+    reader.unmount();
   }
   t.end();
 });

@@ -235,6 +235,14 @@ export function entryLines(
   return ordered.map((e): EntryLine => {
     const p = { entry: e.name, date: day(e.date), year: page.fiscalYear };
     if (e.status === 'posted') {
+      if (e.named)
+        return {
+          entry: e,
+          tone: 'neutral',
+          text: t('dist.entry.named', p),
+          en: false,
+          wayOut: null,
+        };
       if (!e.stale)
         return {
           entry: e,

@@ -10038,6 +10038,8 @@ export default language({
     // ui r135 (S4 7): the log's other actions, in words.
     'settings.log.action.withdraw_shareholding': "Wycofano udziały",
     'settings.log.action.withdraw_partner_shares': "Wycofano udziały wspólników",
+    'settings.log.action.name_distribution_entry': "Wskazano zapis podziału dochodu: {name}",
+    'settings.log.action.withdraw_distribution_entry': "Wycofano zapis podziału dochodu: {name}",
     'settings.log.action.withdraw_cooperative_member': "Wycofano członka spółdzielni: {name}",
     'settings.log.action.withdraw_cooperative_charter': "Wycofano zasady statutu",
     'settings.log.action.set_tax_depreciation': "Ustawiono amortyzację podatkową",
@@ -11535,9 +11537,9 @@ export default language({
     'dist.check.posted':
       '{entry} jest już zaksięgowany. Niech księgowy sprawdzi jego podział, zanim na tej podstawie wypłacisz pieniądze członkom lub przekażesz te kwoty urzędowi skarbowemu.',
     'dist.check.own':
-      'Jeśli kwoty księgowego są już zaksięgowane zwykłym zapisem, ten rok jest gotowy. Pacioli nie wie, że ten zapis to podział dochodu, więc nie zlecaj go ponownie: członkom przypisano by pieniądze dwa razy.',
+      'Jeśli kwoty księgowego są już zaksięgowane zwykłym zapisem, ten rok jest gotowy. Wskaż ten zapis, aby Pacioli nie przygotował ani nie zaksięgował kolejnego: członkom przypisano by pieniądze dwa razy.',
     'dist.check.done':
-      'Jeśli kwoty księgowego za rok {year} są już zaksięgowane zwykłym zapisem, ten rok jest gotowy. Nie zatwierdzaj i nie księguj tego zapisu: członkom przypisano by pieniądze dwa razy.',
+      'Jeśli kwoty księgowego za rok {year} są już zaksięgowane zwykłym zapisem, ten rok jest gotowy. Nie zatwierdzaj i nie księguj tego zapisu: członkom przypisano by pieniądze dwa razy. Wskaż tamten zapis na stronie podziału dochodu, a Pacioli odrzuci ten.',
     'dist.year':
       'Rok obrotowy',
     'dist.yearOption':
@@ -11654,6 +11656,40 @@ export default language({
       'Jeśli rejestr jest błędny, na przykład data przystąpienia jest zbyt późna, popraw go tam.',
     'dist.notCounted.link':
       'Otwórz rejestr członków',
+    'dist.named.who':
+      'Zapisane przez: {by}. Powód: {reason}',
+    'dist.named.none':
+      'Możesz go tu wskazać, gdy będzie zaksięgowany, z datą po końcu roku, i zdejmie dochód z konta 421.',
+    'dist.named.name':
+      'Wskaż zapis za ten rok',
+    'dist.named.entry':
+      'Który zapis był podziałem dochodu za ten rok?',
+    'dist.named.choose':
+      'Wybierz zapis',
+    'dist.named.option':
+      '{entry} · {date} · {amount}',
+    'dist.named.entryMissing':
+      'Wybierz zapis.',
+    'dist.named.save':
+      'To był podział dochodu',
+    'dist.named.saved':
+      'Zapisano: {entry} to podział dochodu za rok {year}. Pacioli nie przygotuje ani nie zaksięguje innego za ten rok.',
+    'dist.named.withdraw':
+      'Wycofaj to',
+    'dist.named.withdrawWhat':
+      'Zapis pozostaje zaksięgowany, ale nie liczy się już jako podział dochodu za rok {year}, więc Pacioli może przygotować nowy.',
+    'dist.named.withdrawn':
+      'Wycofano: {entry} nie liczy się już jako podział dochodu za rok {year}. Pozostaje zaksięgowany.',
+    'dist.check.named':
+      '{entry} to podział dochodu za ten rok, według kwot księgowego. Kwoty poniżej wyliczył Pacioli i mogą się różnić. Nie wypłacaj według nich pieniędzy członkom i nie przekazuj ich urzędowi skarbowemu.',
+    'dist.entry.named':
+      '{entry} z dnia {date} to podział dochodu za ten rok. To zwykły zapis księgowy, a nie szkic Pacioli.',
+    'coop.refusal.DISTRIBUTION_ENTRY_UNFIT':
+      '{entry} nie może być podziałem dochodu za ten rok. Musi to być zaksięgowany zapis z datą po {date}, który zdejmuje dochód z konta 421 i nie jest zapisem zamknięcia.',
+    'coop.refusal.DISTRIBUTION_ENTRY_OTHER_YEAR':
+      '{entry} jest już zapisany jako podział dochodu za rok {year}. Najpierw to wycofaj.',
+    'coop.refusal.DISTRIBUTION_POSTED':
+      'Podział dochodu za ten rok jest już zaksięgowany ({entries}).',
     'dist.fb.NOT_MEMBER_THAT_DAY':
       'Faktury na {amount} przed podatkiem są oznaczone Z członkami, ale klient lub dostawca nie był w dniu faktury członkiem zwyczajnym. Liczą się jako transakcje z innymi (art. 4).',
     'dist.fb.NO_MEMBER_SALES':
