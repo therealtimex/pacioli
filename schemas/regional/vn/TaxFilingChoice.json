@@ -15,6 +15,10 @@
         {
           "value": "vatFrequency",
           "label": "VAT filing frequency"
+        },
+        {
+          "value": "vatCutEnd",
+          "label": "8% VAT rate extended"
         }
       ],
       "required": true,

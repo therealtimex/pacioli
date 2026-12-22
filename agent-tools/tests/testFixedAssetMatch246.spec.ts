@@ -148,12 +148,23 @@ async function company(fyo: Fyo, prefix: string) {
       ...more.input,
     });
   };
-  const unmatch = (entry: string, more: Any = {}) =>
+  /** The entry's last match on an account, as a person read it (task fa6). */
+  const lastMatch = async (entry: string, account = acc('2141')) =>
+    (
+      (await fyo.db.getAllRaw('FixedAssetMatch', {
+        fields: ['name'],
+        filters: { entry, account, action: 'matched' },
+        orderBy: 'name',
+        order: 'desc',
+      })) as Any[]
+    )[0]?.name as string;
+  const unmatch = async (entry: string, more: Any = {}) =>
     decideFixedAssetMatch(fyo, {
       ...OWNER,
       answer: 'unmatched',
       entry,
       account: acc('2141'),
+      match: await lastMatch(entry, more.account),
       note: 'khớp nhầm tài sản, hủy đối chiếu',
       ...more,
     });
@@ -168,9 +179,14 @@ async function company(fyo: Fyo, prefix: string) {
   };
   const rows = async () =>
     ((await fyo.db.getAllRaw('FixedAssetMatch', { fields: ['name'] })) as Any[]).length;
+  /** Every row a decision could write: the matches and the approver actions. */
+  const written = async () => [
+    await rows(),
+    ((await fyo.db.getAllRaw('ApproverAction', { fields: ['name'] })) as Any[]).length,
+  ];
   return {
     read, write, approve, post, cancel, je, acc, register, accRow, line, candidates, entryOf,
-    match, unmatch, refused, rows,
+    match, unmatch, lastMatch, refused, rows, written,
   };
 }
 
@@ -539,6 +555,8 @@ async function openingCompany(fyo: Fyo, prefix: string, openingAccumulated: stri
     const { c, mid } = await openingCompany(fyo, 'fa2c1', '10000000');
     const before = await c.accRow('2026-04-30');
     t.deepEqual([before.state, before.mixed.entries.map((x: Any) => x.name)], ['contradicted', [mid]], 'before: mixed (fa1)');
+    t.match(before.words.en, /One entry names no asset \(.*\): it may be the history/, 'one entry: said as one (task fa6)');
+    t.match(before.words.vi, /Một bút toán không ghi tên tài sản nào \(/, 'and in Vietnamese');
     const e = await c.entryOf('2026-04-30', mid);
     t.deepEqual(
       [e.mixed, e.ineligible, e.eligible.map((x: Any) => x.asset), e.fit],
@@ -564,6 +582,11 @@ async function openingCompany(fyo: Fyo, prefix: string, openingAccumulated: stri
     const after = await c.accRow('2026-04-30');
     t.deepEqual([after.state, after.difference, after.mixed], ['contradicted', '-2000000.00', null], 'a wrong match: contradicted');
     t.equal((await c.register('2026-04-30')).ledger.ties, false, 'no tie');
+    await c.unmatch(mid);
+    await c.je('2026-04-15', dep('500000'));
+    const two = (await c.accRow('2026-04-30')).words;
+    t.match(two.en, /Entries dated 2026-04-15 name no asset \(.*\): they may be/, 'two entries on one date: the date once (task fa6)');
+    t.match(two.vi, /Các bút toán ngày 15\/04\/2026 không ghi tên tài sản nào \(/, 'and in Vietnamese');
     await fyo.close();
   });
 }
@@ -835,6 +858,13 @@ for (const how of ['notOnAccount', 'assetRemoved'] as const) {
 
   test(`F ${how}: Take back on 2141 goes through; then 2141 is no longer served`, async (t) => {
     const before = await c.rows();
+    const other = await c.refused(c.unmatch(entry, { match: 'another-match' }));
+    t.deepEqual(
+      [other.details.reason, other.details.standing.lapsed, other.details.standing.allocations.map((a: Any) => a.asset)],
+      ['MATCH_CHANGED', true, ['TS-SOLO']],
+      'another id is refused here too, naming the lapsed match that stands (task fa6)'
+    );
+    t.equal(await c.rows(), before, 'nothing written');
     const back: Any = await c.unmatch(entry);
     t.deepEqual([back.match.action, back.match.account, back.match.entry], ['unmatched', c.acc('2141'), entry], 'taken back on 2141');
     t.equal(await c.rows(), before + 1, 'one row added (insert-only)');
@@ -846,6 +876,115 @@ for (const how of ['notOnAccount', 'assetRemoved'] as const) {
   });
 
   test(`F ${how}: close`, async () => {
+    await fyo.close();
+  });
+}
+
+/* ================================================================== */
+/* G (task fa6): a take back names its match                           */
+/* ================================================================== */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof company>>;
+  let march = '';
+  let april = '';
+  /** Refused, and neither a match row nor an approver action written. */
+  const nothing = async (t: Any, p: () => Promise<unknown>, what: string) => {
+    const before = await c.written();
+    const err = await c.refused(p());
+    t.deepEqual(await c.written(), before, `${what}: nothing written`);
+    return err;
+  };
+
+  test('G: setup; March 3,000,000 and April 2,000,000 name no asset', async () => {
+    c = await company(fyo, 'fa6g');
+    await c.je('2026-01-02', [{ account: '1121-07', debit: '900000000' }, { account: '4111', credit: '900000000' }]);
+    await c.je('2026-03-01', [{ account: '2111', debit: '360000000' }, { account: '1121-07', credit: '360000000' }]);
+    for (const code of ['TS-G', 'TS-H', 'TS-K']) await c.write('create_fixed_asset', asset(code));
+    march = await c.je('2026-03-31', dep('3000000'));
+    april = await c.je('2026-04-30', dep('2000000'));
+  });
+
+  test('G: no id, or an empty one: MATCH_REQUIRED, before anything is looked up', async (t) => {
+    for (const match of [undefined, '']) {
+      const err = await nothing(t, () => c.unmatch(march, { match }), `match ${String(match)}`);
+      t.deepEqual([err.code, err.details], ['VALIDATION_ERROR', { field: 'match', reason: 'MATCH_REQUIRED' }], 'MATCH_REQUIRED');
+      t.match(err.message, /copy your note, reload the page/, 'says what to do on an old page');
+    }
+  });
+
+  test('G: never matched: NOTHING_TO_UNDO, nobody named', async (t) => {
+    const err = await nothing(t, () => c.unmatch(march, { match: 'x' }), 'never matched');
+    t.deepEqual(err.details, { field: 'match', reason: 'NOTHING_TO_UNDO' }, 'no takenBackBy');
+  });
+
+  test('G: a partial match of several assets: another id is refused, its own is taken back, with what that did', async (t) => {
+    const parts = [{ asset: 'TS-G', amount: '1500000' }, { asset: 'TS-H', amount: '1000000' }];
+    await c.match('2026-03-31', march, parts);
+    const a = await c.lastMatch(march);
+    await c.unmatch(march);
+    await c.match('2026-03-31', march, parts);
+    const b = await c.lastMatch(march);
+    t.notEqual(b, a, 'the same allocations again are another match');
+    const err = await nothing(t, () => c.unmatch(march, { match: a }), 'the first id');
+    t.deepEqual(
+      [err.code, err.details.reason, err.details.standing.id, err.details.standing.allocations],
+      ['CONFLICT', 'MATCH_CHANGED', b, [{ asset: 'TS-G', amount: '1500000.00' }, { asset: 'TS-H', amount: '1000000.00' }]],
+      'MATCH_CHANGED, with every asset of the one that stands'
+    );
+    const out: Any = await c.unmatch(march, { match: b });
+    t.deepEqual(
+      [out.takesBack, out.lapsed, out.consequence.assets],
+      [b, false, [
+        { asset: 'TS-G', amount: '1500000.00', bookedBefore: '1500000.00', bookedAfter: '0.00' },
+        { asset: 'TS-H', amount: '1000000.00', bookedBefore: '1000000.00', bookedAfter: '0.00' },
+      ]],
+      'the answer says what went down'
+    );
+  });
+
+  test("G: another entry's match, or the same entry's on another account: refused, saying nothing about it", async (t) => {
+    await c.match('2026-04-30', april, [{ asset: 'TS-K', amount: '2000000' }]);
+    const other = await c.lastMatch(april);
+    const none = await nothing(t, () => c.unmatch(march, { match: other }), "April's id on March");
+    t.deepEqual([none.details, /TS-K|taken back|already/.test(none.message)], [{ field: 'match', reason: 'NOTHING_TO_UNDO' }, false], 'nothing stands on March; April not mentioned');
+    const account = await nothing(t, () => c.unmatch(april, { match: other, account: c.acc('2142') }), 'on another account');
+    t.equal(account.details.reason, 'NOTHING_TO_UNDO', 'nothing stands there');
+    await c.match('2026-03-31', march, [{ asset: 'TS-G', amount: '1000000' }]);
+    const err = await nothing(t, () => c.unmatch(march, { match: other }), "April's id, March matched");
+    t.deepEqual([err.details.reason, err.details.standing.allocations.map((x: Any) => x.asset), /TS-K/.test(err.message)], ['MATCH_CHANGED', ['TS-G'], false], "March's own match only");
+  });
+
+  test('G: the id is read before the rules about assets and drafts', async (t) => {
+    const d = await c.write('create_draft_asset_disposal', { asset: 'TS-K', date: '2026-05-31', gainAccount: '711', lossAccount: '811' });
+    const stale = await nothing(t, () => c.unmatch(april, { match: 'stale' }), 'a stale id');
+    t.equal(stale.details.reason, 'MATCH_CHANGED', 'the stale id first');
+    const own = await nothing(t, () => c.unmatch(april), 'its own id');
+    t.deepEqual(
+      [own.details.reason, own.details.drafts],
+      ['DEPRECIATION_DRAFT_PENDING', [d.journalEntry.name]],
+      'its own id: the draft refuses (it catches up March too)'
+    );
+    await c.write('discard_draft', { schemaName: 'JournalEntry', name: d.journalEntry.name });
+  });
+
+  test('G: read as lapsed, counting again when taken back: accepted, and the answer says the depreciation went down', async (t) => {
+    const match = await c.lastMatch(april);
+    const move = async (account: string) =>
+      (await fyo.doc.getDoc('FixedAsset', 'TS-K')).setAndSync({ accumulatedDepreciationAccount: c.acc(account) });
+    await move('2142');
+    t.deepEqual((await c.accRow('2026-04-30')).lapsed.map((l: Any) => l.id), [match], 'read as lapsed');
+    await move('2141');
+    const out: Any = await c.unmatch(april, { match });
+    t.deepEqual([out.lapsed, out.consequence.assets.map((x: Any) => [x.asset, x.bookedBefore, x.bookedAfter])], [false, [['TS-K', '2000000.00', '0.00']]], 'it counted; it went down');
+    await c.match('2026-04-30', april, [{ asset: 'TS-K', amount: '2000000' }]);
+    const again = await c.lastMatch(april);
+    await move('2142');
+    const lapsed: Any = await c.unmatch(april, { match: again });
+    t.deepEqual([lapsed.lapsed, lapsed.consequence.assets], [true, []], 'read as counting, lapsed since: accepted, nothing went down');
+  });
+
+  test('G: close', async () => {
     await fyo.close();
   });
 }

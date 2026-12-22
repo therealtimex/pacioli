@@ -15,6 +15,7 @@ import {
   duePeriods,
   isScheduled,
   lastRuns,
+  staysDue,
   listTemplates,
   loadTemplate,
   lockDateOf,
@@ -416,7 +417,7 @@ const dueInput = s.object({
 export const draftDueRecurringTool: WriteTool = {
   name: 'draft_due_recurring',
   kind: 'write',
-  description: `#41: draft every recurring document due as at asOf: for each enabled template, each scheduled date on or before asOf with no run yet, through the document type's own draft tool, dated on that date (oldest first, at most ${MAX_PER_CALL} per template per call: \`more\` gives the next date). Each period is drafted at most once: a period with a run (drafted, or skipped) is never drafted again here, even if its draft is discarded or its document cancelled (redraft_recurring_period redoes one). A period the draft tool refuses (a disabled or group account, a disabled item, an unknown party: its code), or in a closed period (PERIOD_LOCKED), is skipped and recorded. Nothing posts: \`documents\` is ready for request_batch_approval.`,
+  description: `#41: draft every recurring document due as at asOf: for each enabled template, each scheduled date on or before asOf with no run yet, through the document type's own draft tool, dated on that date (oldest first, at most ${MAX_PER_CALL} per template per call: \`more\` gives the next date). Each period is drafted at most once: a period with a run (drafted, or skipped) is never drafted again here, even if its draft is discarded or its document cancelled (redraft_recurring_period redoes one). A period the draft tool refuses (a disabled or group account, a disabled item, an unknown party: its code), or in a closed period (PERIOD_LOCKED), is skipped and recorded. Issue 258, the one exception: a sale skipped with VAT_CUT_ENDED (8% VAT ended before its date) stays due and is tried again each call until it is drafted; change the template's tax. A period drafted by hand at 8% (deliveredOn) stays due too: discard the second draft made after the change, which closes it. A bill at 8% is drafted, with a \`warning\`. Nothing posts: \`documents\` is ready for request_batch_approval.`,
   input: dueInput,
   async run(ctx, input: InferShape<typeof dueInput.shape>, call) {
     const { fyo } = ctx;
@@ -437,8 +438,18 @@ export const draftDueRecurringTool: WriteTool = {
     for (const n of names) {
       const t = (await loadTemplate(fyo, n))!;
       if (t.disabled) continue;
-      const due = duePeriods(t, input.asOf);
-      for (const period of due.slice(0, MAX_PER_CALL)) {
+      // Issue 258: a sale refused because 8 % VAT ended stays due and is
+      // tried again, apart from the limit, so it never holds up the others.
+      const runs = lastRuns(t);
+      const all = duePeriods(t, input.asOf);
+      const due = all.filter((p) => !staysDue(runs.get(p)));
+      const again = all.filter((p) => staysDue(runs.get(p)));
+      const now = [
+        ...due.slice(0, MAX_PER_CALL),
+        ...again.slice(0, MAX_PER_CALL),
+      ].sort();
+      let retried = 0;
+      for (const period of now) {
         const out = await draftPeriod(
           ctx,
           t,
@@ -452,13 +463,13 @@ export const draftDueRecurringTool: WriteTool = {
         );
         if (!out) continue;
         (out.outcome === 'drafted' ? drafted : skipped).push(out);
+        if (out.outcome === 'drafted' && staysDue(runs.get(period))) retried++;
       }
-      if (due.length > MAX_PER_CALL)
-        more.push({
-          template: n,
-          next: due[MAX_PER_CALL],
-          due: due.length - MAX_PER_CALL,
-        });
+      if (retried && due.length <= MAX_PER_CALL)
+        due.push(...again.slice(MAX_PER_CALL));
+      const left = due.filter((p) => !now.includes(p));
+      if (left.length)
+        more.push({ template: n, next: left[0], due: left.length });
     }
     return {
       result: {

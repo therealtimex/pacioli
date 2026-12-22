@@ -69,6 +69,7 @@ import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { AGENT_TOOL_CALL } from '../store';
+import { VatCutNote, vatCutField } from '../vatCut';
 import { MAX_IMPORT_CONTENT, companyDecimals } from './imports';
 
 type Side = 'sales' | 'purchase';
@@ -659,6 +660,8 @@ async function importVatInvoices(
     lines: number;
     /** lead r65: the cancelled invoice this one is entered again in place of. */
     replacesCancelled?: string;
+    /** Issue 258: its 8 % VAT is dated after the rate ended. */
+    vatCut?: VatCutNote;
   }[] = [];
   const linesPerRate: {
     source: string;
@@ -1043,6 +1046,7 @@ async function importVatInvoices(
       date: inv.date!,
       lines: book.length,
       ...(replacesCancelled ? { replacesCancelled } : {}),
+      ...(await vatCutField(await fyo.doc.getDoc(cfg.schemaName, name))),
     });
     addTotals(totals, cat.lines);
   }

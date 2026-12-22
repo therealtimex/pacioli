@@ -37,7 +37,9 @@ import {
 import { dateToISO, moneyToString } from '../money';
 import { readTaxRows } from '../taxRowRates';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
+import { checkLinesOf, lineTaxesSpec } from '../lineTaxes';
 import { InferShape, s, writeFields } from '../spec';
+import { assertSaleInCut, deliveredOnInput } from '../vatCut';
 import { matchesSearch, searchWords } from '../textSearch';
 import { ReadTool, WriteTool } from '../types';
 import {
@@ -385,6 +387,8 @@ const convertInput = s.object({
         'Coupon codes for the invoice (#15): pricing rules and coupons apply to the invoice, not the quote.',
     })
   ),
+  lineTaxes: lineTaxesSpec("the quote's lines, in order"),
+  ...deliveredOnInput,
 });
 
 export const convertQuoteToInvoice: WriteTool = {
@@ -469,7 +473,16 @@ export const convertQuoteToInvoice: WriteTool = {
       // #15: a quote has no pricing rules or coupons (the core's quote has
       // neither); the invoice gets its rules, and the coupons given here.
       coupons: input.coupons,
+      deliveredOn: input.deliveredOn,
     };
+    // Issue 258: a tax stated for a line, instead of the quote's.
+    await checkLinesOf(
+      fyo,
+      input.lineTaxes
+    )(content.items.map((line) => line.item));
+    for (const { line, tax } of input.lineTaxes ?? [])
+      content.items[line - 1].tax = tax;
+    const { deliveredOn } = input;
     await validateContent(fyo, SALES_INVOICE, content, 'receivableAccount');
 
     const doc = fyo.doc.getNewDoc(SALES_INVOICE, {}, false);
@@ -500,6 +513,7 @@ export const convertQuoteToInvoice: WriteTool = {
       }
       // #42 (lead r122 item 5): a default centre can make two lines alike.
       assertStoredLinesUnique(stored, content.items);
+      await assertSaleInCut(stored, { field: () => 'lineTaxes', deliveredOn });
       return stored;
     });
     const name = saved.name as string;

@@ -661,6 +661,8 @@ export interface ApprovalView {
    * or the signature. Absent otherwise.
    */
   customerAccountingNotOverThreshold?: { value: string };
+  /** Issue 258: 8 % lines dated after that rate ended. Display only. */
+  vatCut?: VatCutNoteView;
   /**
    * Task vn12 (issue 116): an unposted Opening Entry beside other live ones
    * (openings.ts openingBeside), or with stock received item by item too.
@@ -668,6 +670,26 @@ export interface ApprovalView {
    * signature. Absent otherwise.
    */
   openingBeside?: OpeningBesideView;
+}
+
+/** Issue 258: agent-tools/vatCut.ts VatCutNote. */
+export interface VatCutNoteView {
+  side: 'sales' | 'purchase';
+  invoiceDate: string;
+  through: string;
+  basis: string;
+  ended: boolean;
+  lines: {
+    line: number;
+    item: string;
+    tax: string;
+    usual: string | null;
+    day: string;
+    of: 'shipment' | 'stated' | 'invoice';
+    ended: boolean;
+    words: { en: string; vi: string; pl: string };
+  }[];
+  message: string;
 }
 
 /** An approval's note on an Opening Entry: display only, never signed. */
@@ -1109,6 +1131,8 @@ export interface BatchView {
   postsToDisabled?: PostsToDisabledView[];
   /** Issue 215: the unposted ones posting would refuse now, and why. */
   cantPost?: CantPostView[];
+  /** Issue 258: its documents at 8 % after that rate ended. Display only. */
+  vatCuts?: ({ schemaName: string; name: string } & VatCutNoteView)[];
   /** Task vn12: its Opening Entries, as openingBeside. Display only. */
   openingsBeside?: ({ name: string } & OpeningBesideView)[];
   /** Issue 237: how many items have open control findings. Display only. */

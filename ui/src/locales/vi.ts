@@ -698,6 +698,83 @@ export default language({
     'flag.unbalancedDocs': 'Có chứng từ không cân',
     'flag.integrity': 'Lỗi toàn vẹn',
     'flag.vatWrongSide': 'Sai mẫu thuế GTGT',
+    'flag.vatCut': 'Hết thuế suất 8%',
+    'vatCut.titleEnded': 'Thuế GTGT 8% sau khi đã hết hiệu lực',
+    'vatCut.titleKept': 'Giữ thuế GTGT 8% trên hóa đơn ghi ngày sau',
+    'vatReturn.cutTitle':
+      'Mức 8% sau khi hết hiệu lực',
+    'vatReturn.cutWhy':
+      'Các hóa đơn này tính thuế 8% và ghi ngày sau ngày cuối của thuế suất đó. Tờ khai tính theo số đã ghi sổ. Mức 8% vẫn có thể đúng nếu hàng đã giao hoặc dịch vụ đã hoàn thành chậm nhất ngày đó. Hãy hỏi kế toán trước khi nộp. Nếu hóa đơn của nhà cung cấp sai thì nhà cung cấp điều chỉnh hoặc thay thế.',
+    'vatReturn.cutKept':
+      'Các hóa đơn bán này giữ mức 8% vì đã giao khi thuế suất còn hiệu lực. Tờ khai tính theo ngày ghi sổ. Hãy hỏi kế toán xem thuế của chúng có thuộc tờ khai của kỳ giao hàng không.',
+    'vatCutRow.showAll':
+      'Xem tất cả {n}',
+    'vatCutRow.fewer':
+      'Thu gọn',
+    'vatCutRow.title':
+      'Thuế suất GTGT 8%',
+    'vatCutRow.applies':
+      'Áp dụng đến hết ngày {date} ({basis})',
+    'vatCutRow.ended':
+      'Đã hết hiệu lực sau ngày {date} ({basis})',
+    'vatCutRow.help':
+      'Sau ngày đó, hóa đơn bán mới ở mức 8% bị từ chối, trừ khi hàng hoặc dịch vụ đã giao trong thời gian áp dụng. Hóa đơn của nhà cung cấp được giữ nguyên.',
+    'vatCutRow.none':
+      'Không có gì trên sổ đang dùng mức 8%.',
+    'vatCutRow.still':
+      'Vẫn đang dùng mức 8%:',
+    'vatCutRow.list.items':
+      'Mặt hàng ({n}):',
+    'vatCutRow.list.recurring':
+      'Chứng từ định kỳ ({n}):',
+    'vatCutRow.list.orders':
+      'Đơn hàng đang mở ({n}):',
+    'vatCutRow.list.quotes':
+      'Báo giá đang mở ({n}):',
+    'vatCutRow.list.drafts':
+      'Bản nháp ghi ngày sau khi hết hiệu lực ({n}):',
+    'vatCutRow.more':
+      ' và {n} mục khác',
+    'vatCutRow.next':
+      'Hãy hỏi kế toán mỗi mặt hàng sẽ chịu thuế suất nào (thông thường là 10%), rồi bảo trợ lý đổi khi mức 8% đã hết hiệu lực.',
+    'vatCutRow.formHelp':
+      'Chỉ ghi khi Nhà nước đã công bố. Hóa đơn bán trong những ngày đó sẽ được dùng mức 8%. Chứng từ đã lập không thay đổi.',
+    'vatCutRow.cleared':
+      'Không có gia hạn. Khi lưu, phần đã ghi sẽ được bỏ.',
+    'vatCutRow.row':
+      'Lần gia hạn {n}',
+    'vatCutRow.through':
+      'Ngày cuối áp dụng 8%',
+    'vatCutRow.from':
+      'Ngày đầu áp dụng 8% (không bắt buộc)',
+    'vatCutRow.fromHelp':
+      'Để trống nếu không bị gián đoạn: khi đó tính từ ngày liền sau ngày hết hiệu lực.',
+    'vatCutRow.basis':
+      'Nghị quyết hoặc nghị định',
+    'vatCutRow.basisHelp':
+      'Ghi cả số hiệu, ví dụ Nghị định 174/2025/NĐ-CP.',
+    'vatCutRow.add':
+      'Thêm lần gia hạn',
+    'vatCutRow.remove':
+      'Bỏ',
+    'vatCutRow.removeLabel':
+      'Bỏ lần gia hạn {n}',
+    'vatCutRow.need.through':
+      'Hãy nhập ngày cuối.',
+    'vatCutRow.need.basis':
+      'Hãy nhập nghị quyết hoặc nghị định.',
+    'vatCutRow.wrong.from':
+      'Ngày đầu phải sau ngày cuối hiện tại và trong vòng một năm. Hãy kiểm tra năm.',
+    'vatCutRow.wrong.through':
+      'Ngày cuối phải từ ngày đầu trở đi, trong vòng hai năm, và sau ngày cuối hiện tại. Hãy kiểm tra năm.',
+    'vatCutRow.wrong.basis':
+      'Hãy ghi cả số hiệu văn bản.',
+    'vatCutRow.saved':
+      'Đã lưu. Ghi nhận là {id}.',
+    'till.vatCut.title':
+      'Thuế suất 8% đã hết hiệu lực',
+    'till.vatCut.body':
+      'Vẫn đang bán với mức 8%, đã hết hiệu lực sau ngày {date}: {items}. Bạn cứ bán tiếp. Hãy báo chủ: các mặt hàng này cần đổi thuế suất.',
 
     'batch.title': 'Lô {id}',
     'batch.action':
@@ -6451,11 +6528,11 @@ export default language({
     'assets.match.refused.OVER_REMAINING':
       'Chưa ghi nhận gì. Tổng số tiền nhiều hơn phần {entry} chưa ghi tên tài sản ({remaining}).',
     'assets.match.refused.NOT_FOUND':
-      'Chưa ghi nhận gì. Bút toán hoặc một tài sản không còn tồn tại: hãy tải lại trang.',
+      'Chưa ghi nhận gì. Bút toán hoặc một tài sản không còn tồn tại.',
     'assets.match.refused.NOT_MATCHABLE':
       'Chưa ghi nhận gì. {entry} không đối chiếu được (bút toán số dư đầu kỳ, hoặc ghi giảm tài sản ghi tay). Để nguyên, hoặc hỏi kế toán.',
     'assets.match.refused.NOTHING_TO_MATCH':
-      'Chưa ghi nhận gì. {entry} hiện không còn phần nào chưa ghi tên tài sản: hãy tải lại trang.',
+      'Chưa ghi nhận gì. {entry} hiện không còn phần nào chưa ghi tên tài sản.',
     'assets.match.refused.MATCH_EXISTS':
       'Chưa ghi nhận gì. {entry} đã có đối chiếu trên tài khoản này: hãy hủy nó trước, kèm ghi chú, rồi đối chiếu lại.',
     'assets.match.refused.NOT_ON_ACCOUNT':
@@ -6473,9 +6550,33 @@ export default language({
     'assets.match.refused.OVER_DEPRECIATED':
       'Chưa ghi nhận gì. Như vậy khấu hao của {asset} sẽ vượt nguyên giá trừ giá trị thu hồi, hoặc thấp hơn phần đã ghi kể từ khi bắt đầu. Hãy kiểm tra số tiền, hoặc hủy đối chiếu liên quan trước.',
     'assets.match.refused.DUPLICATE_PERIOD':
-      'Chưa ghi nhận gì. {asset} đã có khấu hao ghi trong tháng đó ({entries}). Nếu {entry} không phải ghi lần hai, hãy đánh dấu đã kiểm tra rồi xác nhận lại.',
+      'Chưa ghi nhận gì. {asset} đã có khấu hao ghi trong tháng đó ({entries}).',
     'assets.match.refused.NOTHING_TO_UNDO':
-      'Chưa ghi nhận gì. {entry} không có đối chiếu nào ở đây để hủy: hãy tải lại trang.',
+      'Chưa ghi nhận gì. {who} đã hủy đối chiếu của {entry} trước đó, lúc {when}. Hiện {entry} không có đối chiếu nào trên tài khoản này.',
+    'assets.match.refused.nothingThere':
+      'Chưa ghi nhận gì. Hiện {entry} không có đối chiếu nào trên tài khoản này.',
+    'assets.match.refused.MATCH_CHANGED':
+      'Chưa ghi nhận gì. Đối chiếu của {entry} mà bạn mở đã được hủy trước đó. Sau đó {who} đã đối chiếu {entry} với {assets}, lúc {when}.',
+    'assets.match.refused.MATCH_REQUIRED':
+      'Chưa ghi nhận gì. Yêu cầu không nêu cần hủy đối chiếu nào của {entry}: hãy sao chép ghi chú, tải lại trang rồi hủy đối chiếu lại.',
+    'assets.match.refused.then.lapsed': 'Đối chiếu đó không còn hiệu lực.',
+    'assets.match.refused.then.takeBack':
+      'Muốn hủy đối chiếu mới này, hãy bấm Hủy đối chiếu tại dòng của nó.',
+    'assets.match.refused.then.trySee': 'Hãy bấm Thử lại để xem đối chiếu đó.',
+    'assets.match.refused.then.tick':
+      'Nếu {entry} không phải ghi lần hai, hãy đánh dấu đã kiểm tra rồi xác nhận lại.',
+    'assets.match.refused.then.tryTick':
+      'Hãy bấm Thử lại, rồi kiểm tra các bút toán đó trước khi xác nhận.',
+    'assets.match.noAnswer.match':
+      'Không nhận được trả lời từ máy chủ, nên chưa biết đối chiếu {entry} của bạn đã được ghi nhận hay chưa. Hãy bấm Làm mới và xem lại {entry} trước khi thử lại.',
+    'assets.match.noAnswer.back':
+      'Không nhận được trả lời từ máy chủ, nên chưa biết đối chiếu của {entry} đã được hủy hay chưa. Hãy bấm Làm mới và xem lại đối chiếu đó trước khi thử lại.',
+    'assets.match.noAnswer.gone':
+      '{entry} không còn trong danh sách chưa ghi tên tài sản ở đây. Lúc bạn xác nhận, máy chủ không trả lời, nên đối chiếu của bạn có thể đã được ghi nhận: hãy tìm {entry} trong mục Bút toán đã đối chiếu.',
+    'assets.match.noAnswer.notNow':
+      'Hiện không đối chiếu được {entry} ở đây: chi tiết bên dưới là như hiện tại. Lúc bạn xác nhận, máy chủ không trả lời, nên đối chiếu của bạn có thể đã được ghi nhận: hãy tìm {entry} trong mục Bút toán đã đối chiếu.',
+    'assets.match.noAnswer.backGone':
+      'Đối chiếu của {entry} đã được hủy. Lúc bạn hủy, máy chủ không trả lời, nên có thể là do bạn, hoặc do người khác hủy trong lúc đó.',
     'assets.match.said.matched': 'Đã đối chiếu {entry} cho {assets}.',
     'assets.match.said.partial':
       'Đã đối chiếu {allocated} của {entry} cho {assets}; còn {left} chưa ghi tên tài sản.',
@@ -6487,6 +6588,18 @@ export default language({
       'Đã hủy đối chiếu của {entry}. Bút toán lại không ghi tên tài sản.',
     'assets.match.said.backPartial':
       'Đã hủy đối chiếu {amount} của {entry}: số tiền đó lại không ghi tên tài sản.',
+    'assets.match.noAnswer.fix': 'Hãy sửa các mục sau rồi xác nhận lại:',
+    'assets.match.noAnswer.notMatched':
+      'Theo lần làm mới này, {entry} hiện không có đối chiếu nào ở đây. Bạn có thể xác nhận lại.',
+    'assets.match.noAnswer.notTaken':
+      'Đến lần làm mới này, đối chiếu của {entry} vẫn còn, nên khi đó chưa được hủy. Bạn có thể hủy lại.',
+    'assets.match.standing.go': 'Đến đối chiếu hiện tại của {entry}',
+    'assets.match.standing.mark': 'Đối chiếu hiện tại',
+    'assets.match.said.backCounting':
+      'Đã hủy đối chiếu của {entry}. Lúc đó đối chiếu đã có hiệu lực trở lại, nên khấu hao đã ghi thay đổi. {changes}.',
+    'assets.match.said.backStopped':
+      'Đã hủy đối chiếu của {entry}. Đối chiếu đã hết hiệu lực từ sau khi bạn mở, nên khấu hao đã ghi không thay đổi.',
+    'assets.match.said.change': '{name}: từ {before} thành {after}',
     'assets.match.said.backLapsed':
       'Đã hủy đối chiếu không còn hiệu lực của {entry}.',
     'assets.match.matched.title': 'Bút toán đã đối chiếu',
@@ -9234,6 +9347,8 @@ export default language({
     'settings.log.action.match_fixed_asset_entry': 'Đã khớp bút toán với tài sản cố định',
     'settings.log.action.unmatch_fixed_asset_entry': 'Đã hủy khớp bút toán với tài sản cố định',
     'settings.log.action.sign_off_control_findings': 'Đã ký xác nhận các phát hiện kiểm soát',
+    'settings.log.action.set_vat_cut_extensions':
+      'Đã ghi việc gia hạn thuế suất GTGT 8%',
     'settings.log.action.set_tax_filing_frequency': 'Đã đặt tần suất kê khai thuế',
     'settings.log.action.set_cooperative_revenue_choice': 'Đã lưu lựa chọn thuế TNDN trên doanh thu của hợp tác xã',
     'settings.log.action.cashier_create': 'Thêm thu ngân: {name}',

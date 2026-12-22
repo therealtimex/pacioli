@@ -9,7 +9,9 @@
  * transaction, after every rule is checked again inside it: the entry's
  * fingerprint and amount must be what the person read (`CONFLICT`
  * `ENTRY_CHANGED`), and a depreciation draft pending for an asset refuses
- * (`DEPRECIATION_DRAFT_PENDING`). Nothing here writes a journal entry, a
+ * (`DEPRECIATION_DRAFT_PENDING`). A take back names the match it means
+ * (task fa6): when another match stands there, or none, it is refused before
+ * any other rule is read. Nothing here writes a journal entry, a
  * line, a ledger row or an approval; future depreciation drafts go through
  * the approval gate as before, with what they compute.
  */
@@ -59,6 +61,8 @@ export interface MatchInput extends MatchWho {
   entryAmount?: string;
   allocations?: { asset: string; amount: string }[];
   acknowledge?: string[];
+  /** With unmatched (task fa6): the id of the match to take back, as read. */
+  match?: string;
   note: string;
 }
 
@@ -444,18 +448,82 @@ async function confirm(fyo: Fyo, input: MatchInput, note: string) {
   });
 }
 
+/**
+ * Take back the match the person read (`input.match`), and only that one.
+ *
+ * Task fa6: at most one match stands on an entry and account (the latest
+ * row there), however many assets it is split over, valid or lapsed. If it
+ * isn't the one named, somebody decided there since the person read it: the
+ * request is refused, saying what stands now, before the rules about assets
+ * and drafts (they would describe a match the person hasn't seen). An id
+ * from elsewhere gets the same answer, with nothing about that other match.
+ * The named match is taken back even if whether it counts changed since: the
+ * answer says what that did (`lapsed`, `consequence`).
+ */
 async function takeBack(fyo: Fyo, input: MatchInput, note: string) {
+  // Refused, not taken as "the latest": a page opened before this rule is
+  // the one likely to be old. Its own reason: such a page would word
+  // REQUIRED as a Match's.
+  if (!input.match)
+    refuse(
+      'VALIDATION_ERROR',
+      `The request didn't say which match of ${input.entry} to take back (match: its id, as read). If this page was open before Pacioli was updated, copy your note, reload the page and take the match back again.`,
+      { field: 'match', reason: 'MATCH_REQUIRED' }
+    );
   return await withDbTransaction(fyo, async () => {
     const ctx = await matchContext(fyo);
     const key = matchKey(input.entry, input.account);
     const latest = ctx.book.latest.get(key);
-    if (latest?.action !== 'matched')
+    if (latest?.action !== 'matched') {
+      // Who took back the one named: the decision right after it (another
+      // match may have been made and taken back since).
+      const rows = ctx.book.history.get(key) ?? [];
+      const at = rows.findIndex(
+        (r) => r.id === input.match && r.action === 'matched'
+      );
+      const gone = at < 0 ? undefined : rows[at + 1];
       refuse(
         'BUSINESS_RULE_VIOLATION',
-        `${input.entry} has no match on ${input.account} to take back.`,
-        { field: 'entry', reason: 'NOTHING_TO_UNDO' }
+        `${input.entry} has no match on ${input.account} to take back${
+          gone
+            ? `: ${gone.decidedBy} already took that one back${
+                gone.decidedAt ? ` (${gone.decidedAt})` : ''
+              }`
+            : ''
+        }.`,
+        {
+          field: 'match',
+          reason: 'NOTHING_TO_UNDO',
+          ...(gone
+            ? { takenBackBy: gone.decidedBy, takenBackAt: gone.decidedAt }
+            : {}),
+        }
       );
+    }
     const active = ctx.book.active.find((m) => m.id === latest!.id);
+    if (latest!.id !== input.match)
+      refuse(
+        'CONFLICT',
+        `The match of ${input.entry} on ${
+          input.account
+        } you read no longer stands. It is now matched to ${latest!.allocations
+          .map((a) => `${a.asset} (${a.amount})`)
+          .join(', ')} by ${latest!.decidedBy} (${latest!.id})${
+          active ? '' : ', a match that no longer counts'
+        }. Read it before you take that one back.`,
+        {
+          field: 'match',
+          reason: 'MATCH_CHANGED',
+          standing: {
+            id: latest!.id,
+            allocations: latest!.allocations,
+            decidedBy: latest!.decidedBy,
+            decidedAt: latest!.decidedAt,
+            lapsed: !active,
+          },
+        }
+      );
+    const consequence = [];
     // A lapsed match counts nothing: taking it back changes no amount.
     for (const a of active?.amounts ?? []) {
       const asset = ctx.assets.find((x) => x.name === a.asset)!;
@@ -512,6 +580,12 @@ async function takeBack(fyo: Fyo, input: MatchInput, note: string) {
           )}, more than its cost less residual value. Take back the match of the entry it reverses first.`,
           { field: 'entry', reason: 'OVER_DEPRECIATED', asset: a.asset }
         );
+      consequence.push({
+        asset: a.asset,
+        amount: moneyToString(a.amount),
+        bookedBefore: moneyToString(state.booked),
+        bookedAfter: moneyToString(after),
+      });
     }
     const actionId = await recordApproverAction(fyo, {
       action: 'unmatch_fixed_asset_entry',
@@ -543,7 +617,13 @@ async function takeBack(fyo: Fyo, input: MatchInput, note: string) {
       credential: input.credential,
       actionId,
     });
-    return { match: row, takesBack: latest!.id, lapsed: !active };
+    return {
+      match: row,
+      takesBack: latest!.id,
+      lapsed: !active,
+      // Empty for a lapsed match: it counted nothing.
+      consequence: { assets: consequence },
+    };
   });
 }
 

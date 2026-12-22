@@ -738,6 +738,7 @@ test('C: accumulated depreciation on an account typed Fixed Asset is never calle
         words: {
           en: `${depreciation} has a credit balance (100) and no registered asset on it. If it holds accumulated depreciation, register the assets with this account as their accumulated depreciation account. Otherwise, check the entries posted to it.`,
           vi: `${depreciation} có số dư bên Có (100) và chưa có tài sản nào được đăng ký trên tài khoản này. Nếu đây là tài khoản hao mòn, hãy đăng ký các tài sản với tài khoản này là tài khoản hao mòn của chúng. Nếu không, hãy kiểm tra các bút toán đã ghi vào tài khoản.`,
+          pl: `${depreciation} ma saldo po stronie Ma (100) i żadnego zarejestrowanego środka trwałego. Jeśli to konto umorzenia, zarejestruj środki, podając je jako ich konto umorzenia. W przeciwnym razie sprawdź zapisy na tym koncie.`,
         },
         matched: [],
         matchedTotal: '0.00',
@@ -940,6 +941,9 @@ test('E: the rest of the definition', async (t) => {
       vi: `${e.acc(
         '2142-01'
       )} có số dư (2.000.000). TS-C đã được đăng ký trên tài khoản này và vào sổ tài sản cố định từ ngày số dư đầu kỳ 30/04/2026. Đừng đăng ký lại tài sản này. Nếu tài khoản còn giữ tài sản khác, hãy đăng ký các tài sản đó.`,
+      pl: `${e.acc(
+        '2142-01'
+      )} ma saldo (2 000 000). Środek TS-C jest już zarejestrowany na tym koncie i wchodzi do ewidencji z bilansem otwarcia 30.04.2026. Nie rejestruj go ponownie. Jeśli konto obejmuje też inne środki, zarejestruj je.`,
     },
     'B, one asset'
   );

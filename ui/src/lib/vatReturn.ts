@@ -117,6 +117,16 @@ export interface VatReturn extends VatFctPart {
     tenPercent?: { invoices: number; net: string; vat: string };
     note?: string;
   };
+  /** Issue 258: 8% invoices dated after the rate ended, to check. */
+  vatCut?: {
+    invoices: {
+      schemaName: string;
+      name: string;
+      party: string;
+      invoiceDate: string;
+      ended: boolean;
+    }[];
+  };
   purchasesWithoutVat?: { rate: string; invoices: number; net: string }[];
   notFilled: { ids: string[]; why: string }[];
   ledger: VatReturnLedgerTie;

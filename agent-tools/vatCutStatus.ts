@@ -1,0 +1,334 @@
+/**
+ * Pacioli (#258, task vt1): what in a Vietnamese company is still on the 8 %
+ * VAT rate, and when that rate ends: for get_vat_cut_status, for the owner's
+ * card in Settings, and in short for get_company_context. Read-only.
+ *
+ * Only the pack's own VAT-8-OUT and VAT-8-IN count. Listed: items with one as
+ * their own tax, item groups with one and the items that take it from them,
+ * recurring documents, open orders, open quotes, and invoice drafts dated
+ * after the rate ended. Disabled recurring documents are left out: nothing is
+ * drafted from them.
+ */
+import type { Fyo } from 'fyo';
+import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
+import { companyToday } from 'models/companyTimeZone';
+import {
+  VatCutSpan,
+  isVatCutTemplate,
+  usualTemplate,
+  vatCutDay,
+  vatCutReading,
+  vatCutSpans,
+} from 'models/regionalModels/vn/vatCut';
+import { ModelNameEnum } from 'models/types';
+import { VN_VAT_CUT, VN_VAT_CUT_TEMPLATES } from 'regional/vnVatCut';
+import { listTemplates, loadTemplate, nextDue } from './recurring/recurring';
+import { s } from './spec';
+import type { ReadTool } from './types';
+
+type Row = Record<string, unknown>;
+
+export interface VatCutStatus {
+  today: string;
+  /** Whether 8 % applies today. */
+  inForce: boolean;
+  /** The last day of the cut in force, else of the last one before today. */
+  through: string;
+  basis: string;
+  url: string;
+  /** The extensions the owner recorded. */
+  recorded: VatCutSpan[];
+  counts: {
+    items: number;
+    itemGroups: number;
+    recurring: number;
+    orders: number;
+    quotes: number;
+    drafts: number;
+  };
+  /** By name, with where the tax comes from and the usual rate's template. */
+  items: {
+    name: string;
+    tax: string;
+    fromGroup: string | null;
+    usual: string | null;
+  }[];
+  itemGroups: { name: string; tax: string }[];
+  recurring: {
+    name: string;
+    documentType: string;
+    nextDue: string | null;
+    lines: number[];
+  }[];
+  orders: {
+    schemaName: string;
+    name: string;
+    party: string;
+    lines: number[];
+  }[];
+  quotes: { name: string; party: string; lines: number[] }[];
+  /** Unposted invoices dated after the rate ended. */
+  drafts: { schemaName: string; name: string; date: string; lines: number[] }[];
+}
+
+const byName = (a: { name: string }, b: { name: string }) =>
+  a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+
+/** The rows' parents that `open` keeps, each with its lines at 8 %. */
+async function linesAt8(
+  fyo: Fyo,
+  schemaName: string,
+  itemSchema: string,
+  open: (row: Row) => boolean,
+  fields: string[]
+): Promise<{ row: Row; name: string; lines: number[] }[]> {
+  const rows = (await fyo.db.getAllRaw(itemSchema, {
+    fields: ['parent', 'idx', 'tax'],
+    filters: { tax: ['in', [...VN_VAT_CUT_TEMPLATES]] },
+  })) as Row[];
+  if (!rows.length) return [];
+  const lines = new Map<string, number[]>();
+  for (const r of rows) {
+    const list = lines.get(String(r.parent)) ?? [];
+    list.push(Number(r.idx) + 1);
+    lines.set(String(r.parent), list);
+  }
+  const parents = (await fyo.db.getAllRaw(schemaName, {
+    fields: ['name', ...fields],
+  })) as Row[];
+  return parents
+    .filter((p) => lines.has(String(p.name)) && open(p))
+    .map((row) => ({
+      row,
+      name: String(row.name),
+      lines: lines.get(String(row.name))!.sort((a, b) => a - b),
+    }))
+    .sort(byName);
+}
+
+/** Null for a company outside Vietnam. */
+export async function vatCutStatus(
+  fyo: Fyo,
+  asOf?: string
+): Promise<VatCutStatus | null> {
+  if (!isVietnamCompany(fyo)) return null;
+  const today = asOf ?? (await companyToday(fyo));
+  const spans = await vatCutSpans(fyo);
+  const now = vatCutDay(spans, today);
+
+  const itemGroups = (
+    (await fyo.db.getAllRaw(ModelNameEnum.ItemGroup, {
+      fields: ['name', 'tax'],
+    })) as Row[]
+  )
+    .filter((g) => isVatCutTemplate(g.tax))
+    .map((g) => ({ name: String(g.name), tax: String(g.tax) }))
+    .sort(byName);
+  const taxes = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.Tax, { fields: ['name'] })) as Row[]
+    ).map((r) => String(r.name))
+  );
+  const usualOf = (tax: string) => {
+    const usual = usualTemplate(tax);
+    return usual && taxes.has(usual) ? usual : null;
+  };
+  const groupTax = new Map(itemGroups.map((g) => [g.name, g.tax]));
+  const items = (
+    (await fyo.db.getAllRaw(ModelNameEnum.Item, {
+      fields: ['name', 'tax', 'itemGroup'],
+    })) as Row[]
+  )
+    .map((i) => ({
+      name: String(i.name),
+      tax: i.tax ? String(i.tax) : groupTax.get(String(i.itemGroup)) ?? '',
+      fromGroup: i.tax || !i.itemGroup ? null : String(i.itemGroup),
+    }))
+    .filter((i) => isVatCutTemplate(i.tax))
+    .map((i) => ({ ...i, usual: usualOf(i.tax) }))
+    .sort(byName);
+
+  const recurring: VatCutStatus['recurring'] = [];
+  for (const name of await listTemplates(fyo)) {
+    const t = await loadTemplate(fyo, name);
+    if (!t || t.disabled) continue;
+    const next = nextDue(t);
+    if (!next) continue;
+    const lines = ((t.body.items ?? []) as Row[]).flatMap((l, i) =>
+      isVatCutTemplate(l?.tax) ? [i + 1] : []
+    );
+    if (lines.length)
+      recurring.push({
+        name,
+        documentType: t.documentType,
+        nextDue: next,
+        lines,
+      });
+  }
+
+  const orders: VatCutStatus['orders'] = [];
+  for (const [schemaName, itemSchema] of [
+    [ModelNameEnum.SalesOrder, ModelNameEnum.SalesOrderItem],
+    [ModelNameEnum.PurchaseOrder, ModelNameEnum.PurchaseOrderItem],
+  ])
+    for (const o of await linesAt8(
+      fyo,
+      schemaName,
+      itemSchema,
+      (r) => r.status === 'draft' || r.status === 'confirmed',
+      ['party', 'status']
+    ))
+      orders.push({
+        schemaName,
+        name: o.name,
+        party: String(o.row.party ?? ''),
+        lines: o.lines,
+      });
+
+  // A quote is open until an invoice or an order is made from it.
+  const used = new Set(
+    (
+      await Promise.all(
+        [ModelNameEnum.SalesInvoice, ModelNameEnum.SalesOrder].map(
+          (schemaName) => fyo.db.getAllRaw(schemaName, { fields: ['quote'] })
+        )
+      )
+    )
+      .flat()
+      .map((r) => String((r as Row).quote ?? ''))
+  );
+  const quotes = (
+    await linesAt8(
+      fyo,
+      ModelNameEnum.SalesQuote,
+      ModelNameEnum.SalesQuoteItem,
+      (r) => !Number(r.cancelled) && !used.has(String(r.name)),
+      ['party', 'cancelled']
+    )
+  ).map((q) => ({
+    name: q.name,
+    party: String(q.row.party ?? ''),
+    lines: q.lines,
+  }));
+
+  const drafts: VatCutStatus['drafts'] = [];
+  for (const [schemaName, itemSchema] of [
+    [ModelNameEnum.SalesInvoice, ModelNameEnum.SalesInvoiceItem],
+    [ModelNameEnum.PurchaseInvoice, ModelNameEnum.PurchaseInvoiceItem],
+  ])
+    for (const d of await linesAt8(
+      fyo,
+      schemaName,
+      itemSchema,
+      (r) => !Number(r.submitted) && !Number(r.cancelled),
+      ['submitted', 'cancelled']
+    )) {
+      const reading = await vatCutReading(
+        await fyo.doc.getDoc(schemaName, d.name)
+      );
+      const lines = (reading?.lines ?? [])
+        .filter((l) => l.ended)
+        .map((l) => l.line);
+      if (lines.length)
+        drafts.push({
+          schemaName,
+          name: d.name,
+          date: reading!.invoiceDate,
+          lines,
+        });
+    }
+
+  return {
+    today,
+    inForce: now.inForce,
+    through: now.through,
+    basis: now.basis,
+    url: VN_VAT_CUT.url,
+    recorded: spans.slice(1),
+    counts: {
+      items: items.length,
+      itemGroups: itemGroups.length,
+      recurring: recurring.length,
+      orders: orders.length,
+      quotes: quotes.length,
+      drafts: drafts.length,
+    },
+    items,
+    itemGroups,
+    recurring,
+    orders,
+    quotes,
+    drafts,
+  };
+}
+
+/** Whether anything is on 8 %. */
+const anyAt8 = (v: VatCutStatus) => Object.values(v.counts).some((n) => n > 0);
+
+/** What the agent does about it, in order. */
+function whatToDo(v: VatCutStatus): string {
+  const when = v.inForce
+    ? `8% VAT applies to ${v.through} (${v.basis}).`
+    : `8% VAT ended on ${v.through} (${v.basis}).`;
+  if (!anyAt8(v)) return `${when} Nothing here is on it.`;
+  return `${when} Sales dated after it are refused at 8% unless delivered by then; suppliers' bills are kept as issued. Before changing anything, ask the Human which rate each item takes: 10% is the usual one, and some goods have their own. Change an item from the first day after ${v.through} (update_item tax), not before: until then 8% is right. A sale made later for goods delivered by ${v.through} needs both deliveredOn and that line's tax as VAT-8-OUT, since the item now gives another rate. Draft recurring periods up to ${v.through} before changing a recurring document's body, which its undrafted periods take too. An order or a quote needs no change: give lineTaxes when you make its invoice. If the State has extended the rate, the owner records it in Settings; you can't.`;
+}
+
+/** For get_company_context: the end, the counts and the first names. */
+export async function vatCutBrief(fyo: Fyo) {
+  const v = await vatCutStatus(fyo);
+  if (!v || !anyAt8(v)) return {};
+  return {
+    vatCut: {
+      through: v.through,
+      inForce: v.inForce,
+      stillOn8: v.counts,
+      items: v.items.slice(0, 5).map((i) => i.name),
+      message: `${
+        v.inForce
+          ? `Vietnam's 8% VAT rate ends on ${v.through}`
+          : `Vietnam's 8% VAT rate ended on ${v.through}`
+      }, and some of this company's records still use it. Tell the Human, and see get_vat_cut_status.`,
+    },
+  };
+}
+
+const input = s.object({
+  limit: s.optional(
+    s.int({
+      min: 1,
+      max: 500,
+      description: 'Names per list. Default 100; counts are always complete.',
+    })
+  ),
+});
+
+export const getVatCutStatusTool: ReadTool = {
+  name: 'get_vat_cut_status',
+  kind: 'read',
+  description:
+    "Issue 258, a company in Vietnam: the temporary 8% VAT rate: its last day (31/12/2026, or a later one the owner recorded, with the legal basis), whether it applies today, and what is still on it: items (their own tax, or their group's, and `usual`, the usual rate's template), item groups, recurring documents with the next due date, open orders and quotes with their line numbers, and invoice drafts dated after it ended. `whatToDo` says what to change and when. Only the VAT-8-OUT and VAT-8-IN templates count. Reads only. A preview: which day decides (delivery or invoice) waits for an accountant. Outside Vietnam: applies false.",
+  input,
+  async run(ctx, { limit = 100 }: { limit?: number }) {
+    const v = await vatCutStatus(ctx.fyo);
+    if (!v) return { applies: false };
+    const cut = <T>(rows: T[]) => rows.slice(0, limit);
+    return {
+      applies: true,
+      ...v,
+      items: cut(v.items),
+      itemGroups: cut(v.itemGroups),
+      recurring: cut(v.recurring),
+      orders: cut(v.orders),
+      quotes: cut(v.quotes),
+      drafts: cut(v.drafts),
+      whatToDo: whatToDo(v),
+    };
+  },
+};
+
+/** For GET /api/approvals/settings: the owner's card (Vietnam only). */
+export async function vatCutSettings(fyo: Fyo) {
+  const vatCut = await vatCutStatus(fyo);
+  return vatCut ? { vatCut } : {};
+}

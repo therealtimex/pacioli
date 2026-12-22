@@ -75,7 +75,7 @@ import {
 import { focusTarget } from '../lib/fctChoices';
 import { tillRefusalText, useTillSend } from '../lib/useTillSend';
 import { session, t, tn } from '../lib/session';
-import { amt, when } from '../lib/format';
+import { amt, day, when } from '../lib/format';
 import { ApiError } from '../lib/api';
 import { currencyDecimals, toUnits, unitsToString } from '../lib/money';
 import { api, handleError as baseError, token } from '../lib/useApi';
@@ -1448,6 +1448,21 @@ const payWords = computed(() => {
                     })
                   }}</Alert
                 >
+
+                <!-- Issue 258: said before payment; selling goes on. -->
+                <Notice
+                  v-if="priced?.vatCut"
+                  level="attention"
+                  :title="t('till.vatCut.title')"
+                  data-test="till-vat-cut"
+                >
+                  {{
+                    t('till.vatCut.body', {
+                      date: day(priced.vatCut.through),
+                      items: priced.vatCut.items.join(', '),
+                    })
+                  }}
+                </Notice>
 
                 <PayFields
                   :methods="shownMethods"

@@ -1055,5 +1055,34 @@ test('ui r141: teardown', (t) => {
   t.end();
 });
 
+test('issue 258: 8% invoices dated after the rate ended: to check, and the sales kept at 8%', async (t) => {
+  const invoice = (schemaName: string, name: string, ended: boolean) => ({
+    schemaName,
+    name,
+    party: 'Sample party',
+    invoiceDate: '2027-01-05',
+    ended,
+  });
+  let p = await sheet();
+  t.equal(p.one('vat-return-cut'), null, 'none: no section');
+  p.unmount();
+  p = await sheet({
+    ...VAT_RETURN_OCTOBER,
+    vatCut: {
+      invoices: [
+        invoice('PurchaseInvoice', 'PINV-1', true),
+        invoice('SalesInvoice', 'SINV-1', false),
+      ],
+    },
+  });
+  t.ok(p.text('vat-return-cut').includes(en()['vatReturn.cutWhy']));
+  t.ok(p.text('vat-return-cut').includes(en()['vatReturn.cutKept']));
+  t.match(p.text('vat-return-cut-ended'), /PINV-1/);
+  t.doesNotMatch(p.text('vat-return-cut-ended'), /SINV-1/);
+  t.match(p.text('vat-return-cut-kept'), /SINV-1/);
+  p.unmount();
+  t.end();
+});
+
 test('cleanup: signed out; the globals this spec added taken back (ui r151, verifier-2 r108 S4-1)', (t) =>
   takeBack(t, before, shared));

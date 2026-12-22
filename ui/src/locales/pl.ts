@@ -811,6 +811,83 @@ export default language({
     'flag.unbalancedDocs': 'Niezbilansowany dokument',
     'flag.integrity': 'Problem z integralnością',
     'flag.vatWrongSide': 'Zły szablon VAT',
+    'flag.vatCut': 'VAT 8% już nie działa',
+    'vatCut.titleEnded': 'VAT 8% po końcu tej stawki',
+    'vatCut.titleKept': 'VAT 8% zostaje na późniejszej fakturze',
+    'vatReturn.cutTitle':
+      '8% po końcu stawki',
+    'vatReturn.cutWhy':
+      'Te faktury mają VAT 8% i datę po ostatnim dniu tej stawki. Deklaracja liczy je tak, jak zaksięgowano. 8% może nadal być poprawne, jeśli towar lub usługę dostarczono najpóźniej tego dnia. Zapytaj księgowego przed złożeniem. Jeśli faktura dostawcy jest błędna, koryguje ją dostawca.',
+    'vatReturn.cutKept':
+      'Te sprzedaże zachowują 8%, bo dostarczono je, gdy stawka obowiązywała. Deklaracja liczy je według daty księgowania. Zapytaj księgowego, czy ich VAT należy do deklaracji za okres dostawy.',
+    'vatCutRow.showAll':
+      'Pokaż wszystkie ({n})',
+    'vatCutRow.fewer':
+      'Pokaż mniej',
+    'vatCutRow.title':
+      'Stawka VAT 8%',
+    'vatCutRow.applies':
+      'Obowiązuje do {date} ({basis})',
+    'vatCutRow.ended':
+      'Skończyła się {date} ({basis})',
+    'vatCutRow.help':
+      'Po tym dniu nowa sprzedaż z 8% jest odrzucana, chyba że towar lub usługę dostarczono wcześniej. Faktury dostawców zostają takie, jakie są.',
+    'vatCutRow.none':
+      'Nic w księgach nie używa 8%.',
+    'vatCutRow.still':
+      'Nadal z 8%:',
+    'vatCutRow.list.items':
+      'Pozycje ({n}):',
+    'vatCutRow.list.recurring':
+      'Dokumenty cykliczne ({n}):',
+    'vatCutRow.list.orders':
+      'Otwarte zamówienia ({n}):',
+    'vatCutRow.list.quotes':
+      'Otwarte oferty ({n}):',
+    'vatCutRow.list.drafts':
+      'Szkice z datą po jej końcu ({n}):',
+    'vatCutRow.more':
+      ' i jeszcze {n}',
+    'vatCutRow.next':
+      'Zapytaj księgowego, jaką stawkę dostanie każda pozycja (zwykle 10%), a potem poproś agenta o zmianę, gdy 8% się skończy.',
+    'vatCutRow.formHelp':
+      'Zapisz to dopiero, gdy państwo to ogłosi. Pozwala na sprzedaż z 8% w tych dniach. Nie zmienia gotowych dokumentów.',
+    'vatCutRow.cleared':
+      'Bez przedłużenia. Zapis cofnie to, co było zapisane.',
+    'vatCutRow.row':
+      'Przedłużenie {n}',
+    'vatCutRow.through':
+      'Ostatni dzień z 8%',
+    'vatCutRow.from':
+      'Pierwszy dzień z 8% (opcjonalnie)',
+    'vatCutRow.fromHelp':
+      'Zostaw puste, gdy nie ma przerwy: zacznie się dzień po końcu stawki.',
+    'vatCutRow.basis':
+      'Uchwała lub dekret',
+    'vatCutRow.basisHelp':
+      'Z numerem, np. Dekret 174/2025/NĐ-CP.',
+    'vatCutRow.add':
+      'Dodaj przedłużenie',
+    'vatCutRow.remove':
+      'Usuń',
+    'vatCutRow.removeLabel':
+      'Usuń przedłużenie {n}',
+    'vatCutRow.need.through':
+      'Podaj ostatni dzień.',
+    'vatCutRow.need.basis':
+      'Podaj uchwałę lub dekret.',
+    'vatCutRow.wrong.from':
+      'Pierwszy dzień musi być po dotychczasowym ostatnim dniu i w ciągu roku. Sprawdź rok.',
+    'vatCutRow.wrong.through':
+      'Ostatni dzień musi być nie wcześniej niż pierwszy, w ciągu dwóch lat i po dotychczasowym ostatnim dniu. Sprawdź rok.',
+    'vatCutRow.wrong.basis':
+      'Podaj też numer aktu.',
+    'vatCutRow.saved':
+      'Zapisano. Zarejestrowano jako {id}.',
+    'till.vatCut.title':
+      'Stawka 8% już nie obowiązuje',
+    'till.vatCut.body':
+      'Nadal sprzedawane z 8%, które skończyło się {date}: {items}. Możesz sprzedawać dalej. Powiedz właścicielowi: te pozycje potrzebują innej stawki.',
 
     'batch.title': 'Pakiet {id}',
     'batch.action':
@@ -7001,11 +7078,11 @@ export default language({
     'assets.match.refused.OVER_REMAINING':
       'Nic nie zapisano. Kwoty razem przekraczają to, co {entry} zawiera bez środka trwałego ({remaining}).',
     'assets.match.refused.NOT_FOUND':
-      'Nic nie zapisano. Zapis lub środek już nie istnieje: odśwież stronę.',
+      'Nic nie zapisano. Zapis lub środek już nie istnieje.',
     'assets.match.refused.NOT_MATCHABLE':
       'Nic nie zapisano. {entry} nie może być dopasowany (zapis otwarcia albo ręcznie zaksięgowana likwidacja). Zostaw go albo zapytaj księgowego.',
     'assets.match.refused.NOTHING_TO_MATCH':
-      'Nic nie zapisano. {entry} nie zawiera już nic bez środka trwałego: odśwież stronę.',
+      'Nic nie zapisano. {entry} nie zawiera już nic bez środka trwałego.',
     'assets.match.refused.MATCH_EXISTS':
       'Nic nie zapisano. {entry} ma już dopasowanie na tym koncie: najpierw je cofnij, z notatką, a potem dopasuj ponownie.',
     'assets.match.refused.NOT_ON_ACCOUNT':
@@ -7023,9 +7100,34 @@ export default language({
     'assets.match.refused.OVER_DEPRECIATED':
       'Nic nie zapisano. Amortyzacja {asset} przekroczyłaby wartość początkową pomniejszoną o wartość końcową albo spadłaby poniżej tego, co zaksięgowano od rozpoczęcia. Sprawdź kwoty albo najpierw cofnij powiązane dopasowanie.',
     'assets.match.refused.DUPLICATE_PERIOD':
-      'Nic nie zapisano. {asset} ma już zaksięgowaną amortyzację w tym miesiącu ({entries}). Jeśli {entry} nie jest drugim zaksięgowaniem, zaznacz, że sprawdzono, i potwierdź ponownie.',
+      'Nic nie zapisano. {asset} ma już zaksięgowaną amortyzację w tym miesiącu ({entries}).',
     'assets.match.refused.NOTHING_TO_UNDO':
-      'Nic nie zapisano. {entry} nie ma tu dopasowania do cofnięcia: odśwież stronę.',
+      'Nic nie zapisano. Dopasowanie {entry} było już cofnięte ({who}, {when}). {entry} nie ma teraz dopasowania na tym koncie.',
+    'assets.match.refused.nothingThere':
+      'Nic nie zapisano. {entry} nie ma teraz dopasowania na tym koncie.',
+    'assets.match.refused.MATCH_CHANGED':
+      'Nic nie zapisano. Otwarte dopasowanie {entry} było już cofnięte. Nowe dopasowanie {entry}: {assets} ({who}, {when}).',
+    'assets.match.refused.MATCH_REQUIRED':
+      'Nic nie zapisano. Żądanie nie wskazało, które dopasowanie {entry} cofnąć: skopiuj notatkę, załaduj stronę ponownie i cofnij dopasowanie jeszcze raz.',
+    'assets.match.refused.then.lapsed': 'To dopasowanie już się nie liczy.',
+    'assets.match.refused.then.takeBack':
+      'Aby je cofnąć, naciśnij Cofnij przy tym dopasowaniu.',
+    'assets.match.refused.then.trySee':
+      'Naciśnij Spróbuj ponownie, aby je zobaczyć.',
+    'assets.match.refused.then.tick':
+      'Jeśli {entry} nie jest drugim zaksięgowaniem, zaznacz, że sprawdzono, i potwierdź ponownie.',
+    'assets.match.refused.then.tryTick':
+      'Naciśnij Spróbuj ponownie i sprawdź te zapisy, zanim potwierdzisz.',
+    'assets.match.noAnswer.match':
+      'Serwer nie odpowiedział, więc nie wiadomo, czy dopasowanie {entry} zostało zapisane. Naciśnij Odśwież i sprawdź {entry}, zanim spróbujesz ponownie.',
+    'assets.match.noAnswer.back':
+      'Serwer nie odpowiedział, więc nie wiadomo, czy dopasowanie {entry} zostało cofnięte. Naciśnij Odśwież i sprawdź je, zanim spróbujesz ponownie.',
+    'assets.match.noAnswer.gone':
+      '{entry} nie jest już tu na liście zapisów bez środka trwałego. Przy potwierdzaniu serwer nie odpowiedział, więc dopasowanie mogło zostać zapisane: poszukaj {entry} w sekcji Dopasowane zapisy.',
+    'assets.match.noAnswer.notNow':
+      'Nie można teraz tu dopasować {entry}: szczegóły poniżej są w obecnym stanie. Przy potwierdzaniu serwer nie odpowiedział, więc dopasowanie mogło zostać zapisane: poszukaj {entry} w sekcji Dopasowane zapisy.',
+    'assets.match.noAnswer.backGone':
+      'Dopasowanie {entry} zostało cofnięte. Przy cofaniu serwer nie odpowiedział, więc mogło to być Twoje cofnięcie albo w międzyczasie zrobił to ktoś inny.',
     'assets.match.said.matched': 'Dopasowano {entry} do {assets}.',
     'assets.match.said.partial':
       'Dopasowano {allocated} z {entry} do {assets}; {left} nadal bez środka trwałego.',
@@ -7037,6 +7139,18 @@ export default language({
       'Cofnięto dopasowanie {entry}. Znów nie wskazuje środka trwałego.',
     'assets.match.said.backPartial':
       'Cofnięto dopasowanie {amount} z {entry}: ta kwota znów jest bez środka trwałego.',
+    'assets.match.noAnswer.fix': 'Popraw to i potwierdź ponownie:',
+    'assets.match.noAnswer.notMatched':
+      'Według tego odświeżenia {entry} nie ma tu dopasowania. Możesz potwierdzić ponownie.',
+    'assets.match.noAnswer.notTaken':
+      'Według tego odświeżenia dopasowanie {entry} nadal obowiązuje, więc do tej chwili nie zostało cofnięte. Możesz cofnąć je ponownie.',
+    'assets.match.standing.go': 'Przejdź do obecnego dopasowania {entry}',
+    'assets.match.standing.mark': 'Obecne dopasowanie',
+    'assets.match.said.backCounting':
+      'Cofnięto dopasowanie {entry}. W chwili cofnięcia znów się liczyło, więc zaksięgowana amortyzacja się zmieniła. {changes}.',
+    'assets.match.said.backStopped':
+      'Cofnięto dopasowanie {entry}. Od otwarcia przestało się liczyć, więc zaksięgowana amortyzacja się nie zmieniła.',
+    'assets.match.said.change': '{name}: z {before} na {after}',
     'assets.match.said.backLapsed':
       'Cofnięto nieaktualne dopasowanie {entry}.',
     'assets.match.matched.title': 'Dopasowane zapisy',
@@ -9972,6 +10086,8 @@ export default language({
     'settings.log.action.match_fixed_asset_entry': 'Dopasowano zapis do środka trwałego',
     'settings.log.action.unmatch_fixed_asset_entry': 'Cofnięto dopasowanie zapisu do środka trwałego',
     'settings.log.action.sign_off_control_findings': 'Zatwierdzono ustalenia kontroli',
+    'settings.log.action.set_vat_cut_extensions':
+      'Zapisano przedłużenie stawki VAT 8%',
     'settings.log.action.set_tax_filing_frequency': 'Ustawiono częstotliwość składania deklaracji podatkowych',
     'settings.log.action.set_cooperative_revenue_choice': 'Zapisano wybory dotyczące podatku dochodowego spółdzielni od przychodów',
     'settings.log.action.cashier_create': 'Dodano kasjera: {name}',

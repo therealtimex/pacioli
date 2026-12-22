@@ -413,7 +413,10 @@ export async function matchRows(fyo: Fyo): Promise<MatchRow[]> {
   }));
 }
 
-/** The next row's name on a key. */
+/**
+ * The next row's name on a key. Names sort as text in the order of the
+ * decisions (up to 9,999 on one key): what stands is the last one.
+ */
 export async function nextMatchName(fyo: Fyo, key: string): Promise<string> {
   const rows = (await fyo.db.getAllRaw(FIXED_ASSET_MATCH, {
     fields: ['name'],

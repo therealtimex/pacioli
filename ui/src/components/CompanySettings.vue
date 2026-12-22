@@ -274,6 +274,8 @@ const household = ref<{
 } | null>(null);
 const citChoices = ref<ApprovalSettings['citReturnChoices'] | null>(null);
 const taxDep = ref<ApprovalSettings['taxDepreciation'] | null>(null);
+/** Issue 258: the 8 % VAT rate and what is on it (Vietnam). */
+const vatCut = ref<ApprovalSettings['vatCut'] | null>(null);
 /** issue 120 (task cs1): Singapore's Form C-S lists (null: not Singapore). */
 const sgCit = ref<{
   lists: NonNullable<ApprovalSettings['sgCitChoices']>;
@@ -687,6 +689,7 @@ async function load(): Promise<boolean> {
     household.value = s.settings.householdTaxStatus ?? null;
     citChoices.value = s.settings.citReturnChoices ?? null;
     taxDep.value = s.settings.taxDepreciation ?? null;
+    vatCut.value = s.settings.vatCut ?? null;
     sgCit.value = s.settings.sgCitChoices
       ? {
           lists: s.settings.sgCitChoices,
@@ -834,6 +837,7 @@ const sections = computed<string[]>(() => {
       household.value ||
       citShown.value ||
       taxDep.value ||
+      vatCut.value ||
       sgCit.value
     ),
     'set-owners-title': !!(
@@ -2096,6 +2100,7 @@ function zoneChange(a: ApproverAction): string {
           :household="household"
           :cit="citShown"
           :tax-dep="taxDep"
+          :vat-cut="vatCut"
           :s-corp="orgType === 's-corp'"
           :sg-cit="sgCit"
           :owner="isOwnerSignIn()"

@@ -59,6 +59,7 @@ import { AgentToolError, fieldError } from '../errors';
 import { ledgerDateToISO } from '../money';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
+import { VAT_CUT_LISTED_NOTE, vatCutListed } from '../vatCut';
 import {
   DocumentVnd,
   MissingVnd,
@@ -1046,6 +1047,12 @@ export const getVatReturnTool: ReadTool = {
         )}: the deduction isn't booked as declared (1331 then differs from [24]).`,
       });
 
+    // Issue 258: named, never recomputed.
+    const afterCut = [
+      ...(await vatCutListed(fyo, 'sales', sales.rows)),
+      ...(await vatCutListed(fyo, 'purchase', purchases.rows)),
+    ];
+
     return {
       preview: VAT_RETURN_PREVIEW_NOTE,
       form: '01/GTGT',
@@ -1078,6 +1085,9 @@ export const getVatReturnTool: ReadTool = {
         },
         note: 'The form has no 8% line; these are in [32]/[33] with their reduced tax (a secondary source; the reduction decree’s appendix is not produced here).',
       },
+      ...(afterCut.length
+        ? { vatCut: { note: VAT_CUT_LISTED_NOTE, invoices: afterCut } }
+        : {}),
       purchasesWithoutVat: withoutVat,
       // agent r186 (lead's answer B(i)): FCT VAT as input, secondary.
       fctInput: fctList.length

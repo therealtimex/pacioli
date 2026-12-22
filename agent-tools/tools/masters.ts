@@ -823,6 +823,12 @@ const updateItemInput = s.object({
         'Where its purchases post, by code or name (not a group): a leaf Expense account, or for a stock item (trackItem) a leaf account of type Stock Received But Not Billed.',
     })
   ),
+  tax: s.optional(
+    s.nullable(
+      s.string({ max: 200 }),
+      "Issue 258: the item's default tax template (get_company_context.taxTemplates), which new documents and the till take; an item that is sold takes an -OUT template. null clears it, and the item then takes its group's. Say to the Human which items change and why before calling."
+    )
+  ),
   barcode: s.optional(
     s.nullable(
       s.string({ max: 100 }),
@@ -851,6 +857,7 @@ const ITEM_FIELDS = [
   'barcode',
   'itemCode',
   'businessLine',
+  'tax',
 ] as const;
 type ItemField = typeof ITEM_FIELDS[number];
 
@@ -1002,7 +1009,8 @@ async function itemAccountProblem(
 }
 
 /**
- * lead (after r49; core2 r9): an item's rate, description, and its income
+ * lead (after r49; core2 r9): an item's rate, description, its default tax
+ * (issue 258: the 8 % rate ends), and its income
  * and expense accounts (not a group: a posting that takes one is refused);
  * nothing else. Master data: no approval, an AuditRecord (ItemChanged) with
  * before and after, in the same transaction. The invoice tools never apply
@@ -1015,7 +1023,7 @@ export const updateItem: WriteTool = {
   name: 'update_item',
   kind: 'write',
   description:
-    "Change an item's rate (its own price: a pricing rule's amount limits are judged on it when there's no price list), description, incomeAccount or expenseAccount (by code or name; a leaf, never a group; a stock item's expense side is its Stock Received But Not Billed account), barcode or itemCode (#21, the till's; each unique, null clears it; an itemCode has the digits the till's weight barcode reads), businessLine (issue 134: a household's business line, free text; null clears it); nothing else. Give at least one; a null description clears it, a rate of \"0.00\" is none, never negative (the core's rule). Master data: no approval; leaves an AuditRecord (ItemChanged) with before and after. Existing drafts keep their lines' accounts. Returns the item, before, after and the auditRecord.",
+    "Change an item's rate (its own price: a pricing rule's amount limits are judged on it when there's no price list), description, incomeAccount or expenseAccount (by code or name; a leaf, never a group; a stock item's expense side is its Stock Received But Not Billed account), barcode or itemCode (#21, the till's; each unique, null clears it; an itemCode has the digits the till's weight barcode reads), businessLine (issue 134: a household's business line, free text; null clears it), tax (its default tax template, for new documents and the till; drafts and posted documents keep theirs); nothing else. Give at least one; a null description clears it, a rate of \"0.00\" is none, never negative (the core's rule). Master data: no approval; leaves an AuditRecord (ItemChanged) with before and after. Existing drafts keep their lines' accounts. Returns the item, before, after and the auditRecord.",
   input: updateItemInput,
   async run(ctx, input: InferShape<typeof updateItemInput.shape>, call) {
     const { fyo } = ctx;
@@ -1028,6 +1036,7 @@ export const updateItem: WriteTool = {
       barcode: (d.barcode as string) || null,
       itemCode: (d.itemCode as string) || null,
       businessLine: (d.businessLine as string) || null,
+      tax: (d.tax as string) || null,
     });
     const before = current(doc);
     if (
@@ -1069,6 +1078,14 @@ export const updateItem: WriteTool = {
     }
     if (input.businessLine !== undefined)
       after.businessLine = input.businessLine?.trim() || null;
+    if (input.tax !== undefined) {
+      if (input.tax && !(await fyo.db.exists('Tax', input.tax)))
+        issues.push({
+          field: 'tax',
+          message: `Tax template "${input.tax}" does not exist; see get_company_context.taxTemplates`,
+        });
+      after.tax = input.tax || null;
+    }
     for (const side of ['incomeAccount', 'expenseAccount'] as const) {
       const ref = input[side];
       if (ref === undefined) continue;
@@ -1108,6 +1125,7 @@ export const updateItem: WriteTool = {
         await doc.set('itemCode', input.itemCode || '');
       if (input.businessLine !== undefined)
         await doc.set('businessLine', after.businessLine ?? '');
+      if (input.tax !== undefined) await doc.set('tax', after.tax ?? '');
       try {
         await doc.sync();
       } catch (err) {

@@ -436,6 +436,8 @@ export interface Batch {
   postsToDisabled?: PostsToDisabled[];
   /** Issue 215: what posting would refuse now, and why; read each time. */
   cantPost?: CantPost[];
+  /** Issue 258: its documents with 8 % VAT after that rate ended. */
+  vatCuts?: ({ schemaName: string; name: string } & VatCutNote)[];
   /** Task vn12: its opening entries, as a single approval's openingBeside. */
   openingsBeside?: ({ name: string } & OpeningBeside)[];
   /** Issue 237: how many items have open control findings. */
@@ -451,6 +453,22 @@ export interface Batch {
    * asked for again); this one can no longer be decided.
    */
   supersededBy?: string | null;
+}
+
+/** Issue 258: the server's VatCutNote (agent-tools/vatCut.ts). */
+export interface VatCutNote {
+  side: 'sales' | 'purchase';
+  /** Whether any line's day is after the rate's last day. */
+  ended: boolean;
+  lines: {
+    line: number;
+    item: string;
+    /** The day that decides, and whose it is. */
+    day: string;
+    of: 'shipment' | 'stated' | 'invoice';
+    ended: boolean;
+    words: { en: string; vi: string; pl: string };
+  }[];
 }
 
 /** Task vn12: the server's OpeningBesideView (agent-tools/openings.ts). */
@@ -576,6 +594,8 @@ export interface Approval {
    * (lib/vatSide.ts): approving is refused; the status stays as it was.
    */
   vatWrongSide?: VatWrongSideMark;
+  /** Issue 258: 8 % VAT after that rate ended; display only (VatCutNotice). */
+  vatCut?: VatCutNote;
   /**
    * Issue 120 SG9a part 2: a Singapore sale whose SRCA-S lines come to
    * S$10,000 or less excluding GST (SGD), for the review's attention;
@@ -1430,6 +1450,7 @@ export function approvalRow(a: Approval): ListRow {
   if (a.snapshotValid === false) flags.push('flag.integrity');
   // core2 r183 (Product/UX's S4): marked in the list, as a stale close is.
   if (a.vatWrongSide) flags.push('flag.vatWrongSide');
+  if (a.vatCut?.ended) flags.push('flag.vatCut');
   return {
     id: a.id,
     kind: 'single',

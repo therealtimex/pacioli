@@ -609,7 +609,15 @@ function stub(over: Partial<Server> = {}) {
           }
           if (name === 'fixedAssetMatch') {
             calls.push({ name, body: clone(args[1]) });
-            return s.post(args[1]);
+            const out = (await s.post(args[1])) as Any;
+            // An accepted answer always holds the decision (task fa6: one
+            // without it is no answer, testFixedAssetTakeBackNamed246Ui).
+            return out?.success === true && !('match' in out)
+              ? {
+                  match: { id: 'recorded', action: (args[1] as Any).answer },
+                  ...out,
+                }
+              : out;
           }
           if (name === 'periodLock') {
             calls.push({ name });
@@ -1229,6 +1237,7 @@ test('fa2b page: a partial match taken back says that amount names no asset agai
         answer: 'unmatched',
         entry: 'JV-1011',
         account: A2141,
+        match: '63ba8c3419ad2181-0001',
         note: 'Nhầm tài sản (synthetic)',
         approverId: OWNER,
         approverKind: 'human',
@@ -1492,6 +1501,7 @@ test('fa2b v2 page: the match-only account: its notice and link, its section, it
         answer: 'unmatched',
         entry: 'JV-1020',
         account: A2142,
+        match: 'sample-match-2142-0001',
         note: 'TS-B chuyển sang 2141 (synthetic)',
         approverId: OWNER,
         approverKind: 'human',
@@ -1645,6 +1655,7 @@ for (const reason of ['assetRemoved', 'beforeOpening'] as const) {
           answer: 'unmatched',
           entry: 'JV-1020',
           account: A2142,
+          match: 'sample-match-2142-0001',
           note: 'Tài sản đã xóa khỏi sổ (synthetic)',
           approverId: OWNER,
           approverKind: 'human',
@@ -5030,9 +5041,9 @@ test('fa2b v6 (note 4, item 1): an active match the server says had lapsed leave
     t.ok(m.one('matches-error'), 'probe: the reread failed');
     t.notOk(jv1011(), 'the row the server took back is gone');
     t.equal(
-      m.text('match-said'),
-      en('assets.match.said.backLapsed', { entry: 'JV-1011' }),
-      'the server’s words (lapsed), not the form’s partial amount'
+      m.text('match-held'),
+      en('assets.match.said.backStopped', { entry: 'JV-1011' }),
+      'the server’s words (it had stopped counting), not the form’s partial amount'
     );
   } finally {
     m.unmount();

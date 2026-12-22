@@ -32,6 +32,7 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import type { StatedLineTax } from 'models/baseModels/Tax/lineTaxes';
 import { withDbTransaction } from 'models/dbTransaction';
 import type { Order } from 'models/baseModels/Order/Order';
 import {
@@ -66,7 +67,12 @@ import {
   listApprovalRecords,
   projectForPosting,
 } from '../approvals';
-import { AgentToolError, fieldError, toAgentToolError } from '../errors';
+import {
+  AgentToolError,
+  fieldError,
+  toAgentToolError,
+  validationError,
+} from '../errors';
 import {
   PURCHASE_INVOICE,
   SALES_INVOICE,
@@ -77,7 +83,14 @@ import { outflowWarnings } from '../outflowsPostable';
 import { isStockSchema } from './stock';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { readTaxRows } from '../taxRowRates';
+import { checkLinesOf, lineTaxesSpec } from '../lineTaxes';
 import { InferShape, s, writeFields } from '../spec';
+import {
+  assertSaleInCut,
+  deliveredOnInput,
+  deliveredOnIssues,
+  vatCutField,
+} from '../vatCut';
 import { matchesSearch, searchWords } from '../textSearch';
 import { ReadTool, ToolContext, WriteTool } from '../types';
 import { InvoiceContent, lineSpec, validateContent } from './invoices';
@@ -941,7 +954,10 @@ async function madeResult(
       ? await outflowWarnings(
           await loadDoc(fyo, made.schemaName, made.name, 'order')
         )
-      : {}),
+      : // Issue 258: 8 % on an invoice dated after that rate ended.
+        await vatCutField(
+          await loadDoc(fyo, made.schemaName, made.name, 'order')
+        )),
   };
 }
 
@@ -1059,14 +1075,40 @@ export const draftInvoiceFromOrderTool = fromOrderTool(
   'draft_invoice_from_order',
   "#47: draft the sales or purchase invoice for a confirmed order: what is left to bill on every line, or the lines and quantities given. The order's rates and taxes, its terms and its payment terms (the due date). Linked to the order (order, each line's orderItem); it goes through the approval as usual, and past the order's quantity it is refused at the request and at posting (ORDER_QUANTITY_REFUSED). Refused: a draft, closed or cancelled order, a line of another order, more than is left. #61: an order whose currency isn't the company's takes exchangeRate, the day's rate (refused without it: VALIDATION_ERROR on exchangeRate, reason EXCHANGE_RATE_REQUIRED; never the order's own rate); a rate on an order in the company's currency is refused; an order whose currency isn't its party's can't be invoiced from (BUSINESS_RULE_VIOLATION, reason CURRENCY_MISMATCH: amend the order, or invoice it by hand).",
   [SALES_ORDER, PURCHASE_ORDER],
-  (fyo, a, ref) =>
-    draftInvoiceFromOrder(fyo, {
+  async (fyo, a, ref) => {
+    const lineTaxes = a.lineTaxes as StatedLineTax[] | undefined;
+    const deliveredOn = a.deliveredOn as string | undefined;
+    const issues = await deliveredOnIssues(fyo, {
+      schemaName:
+        ref.schemaName === SALES_ORDER
+          ? ModelNameEnum.SalesInvoice
+          : ModelNameEnum.PurchaseInvoice,
+      date: a.date as string,
+      deliveredOn,
+    });
+    if (issues.length) throw validationError(issues);
+    const made = await draftInvoiceFromOrder(fyo, {
       ...ref,
       date: a.date as string,
       lines: asks(a),
       exchangeRate: rateOf(a),
-    }),
-  rateSpec
+      lineTaxes,
+      checkLines: checkLinesOf(fyo, lineTaxes),
+      deliveredOn,
+    });
+    await assertSaleInCut(
+      await loadDoc(fyo, made.schemaName, made.name, 'order'),
+      { field: () => 'lineTaxes', deliveredOn }
+    );
+    return made;
+  },
+  {
+    ...rateSpec,
+    lineTaxes: lineTaxesSpec(
+      "the lines given, or the order's lines with something left to bill, in order"
+    ),
+    ...deliveredOnInput,
+  }
 );
 
 const locationSpec = {

@@ -87,6 +87,7 @@ import ClosingReason from '../components/ClosingReason.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
+import VatCutNotice from '../components/VatCutNotice.vue';
 import CantPostNow from '../components/CantPostNow.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
 import ApprovalStop from '../components/ApprovalStop.vue';
@@ -1153,6 +1154,13 @@ const typeName = (
               {{ batch.requestReason }}
             </p>
           </Card>
+          <!-- Issue 258: as the single approval's. -->
+          <VatCutNotice
+            v-for="c in batch.vatCuts"
+            :key="`${c.schemaName}/${c.name}`"
+            :cut="c"
+            :name="c.name"
+          />
           <!-- Task vn12 (issue 116): as the single approval's. -->
           <OpeningBesideNotice
             v-for="o in batch.openingsBeside"

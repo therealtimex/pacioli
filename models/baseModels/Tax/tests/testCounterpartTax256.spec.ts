@@ -10,8 +10,8 @@ import {
   chooseLineTaxes,
   counterpartOf,
   LineTaxNeededError,
-  StatedLineTax,
 } from 'models/baseModels/Tax/counterpartTax';
+import type { StatedLineTax } from 'models/baseModels/Tax/lineTaxes';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';

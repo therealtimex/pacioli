@@ -18,6 +18,7 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import type { StatedLineTax } from 'models/baseModels/Tax/lineTaxes';
 import { withDbTransaction } from 'models/dbTransaction';
 import {
   StockLinkError,
@@ -30,10 +31,7 @@ import {
 } from 'models/inventory/invoiceReturnStock';
 import { leftToTransfer } from 'models/inventory/quantities';
 import { stockDatesUpdatedAt } from 'models/inventory/stockOrder';
-import type {
-  ChosenTax,
-  StatedLineTax,
-} from 'models/baseModels/Tax/counterpartTax';
+import type { ChosenTax } from 'models/baseModels/Tax/counterpartTax';
 import { toCalendarDate } from 'utils/dates';
 import { AgentToolError, AgentToolErrorCode, validationError } from '../errors';
 import {
@@ -48,6 +46,12 @@ import { lineTaxesSpec, lineTaxIssues, viaLineTaxes } from '../lineTaxes';
 import { microGroupOnDeducts } from '../micro';
 import { InferShape, s, writeFields } from '../spec';
 import { chosenIn, withNotes } from '../taxChosen';
+import {
+  assertSaleInCut,
+  deliveredOnInput,
+  deliveredOnIssues,
+  vatCutShipped,
+} from '../vatCut';
 import { WriteTool } from '../types';
 import { PURCHASE_RECEIPT, serializeStockDocument } from './stock';
 
@@ -213,8 +217,10 @@ const fromTransferInput = (what: 'receipt' | 'shipment') =>
       )
     ),
     lineTaxes: lineTaxesSpec(
-      `the ${what}'s lines with an item and a quantity, in order`
+      `the ${what}'s lines with an item and a quantity, in order`,
+      'keeps it, or takes its counterpart for this side'
     ),
+    ...(what === 'shipment' ? deliveredOnInput : {}),
   });
 
 /** The items of the invoice's lines, as StockTransfer.getInvoice takes them. */
@@ -247,17 +253,11 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
         : 'check which tax the sale takes'
     }, then call again with lineTaxes. The item is never changed.`,
     input,
-    async run(
-      ctx,
-      raw: Record<string, unknown> & {
-        date?: string;
-        lineTaxes?: StatedLineTax[];
-      },
-      call
-    ) {
+    async run(ctx, args: Record<string, unknown>, call) {
       const { fyo } = ctx;
+      const raw = args as Record<string, string | undefined>;
+      const lineTaxes = (args.lineTaxes as StatedLineTax[] | undefined) ?? [];
       const source = raw[field] as string;
-      const lineTaxes = raw.lineTaxes ?? [];
       if (
         call.reference &&
         (await loadRaw(fyo, invoiceType, call.reference.name))
@@ -274,7 +274,8 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
           result: await fromTransferResult(
             fyo,
             doc,
-            chosenIn(call.checkpointed)
+            chosenIn(call.checkpointed),
+            lineTaxes
           ),
           reference: call.reference,
         };
@@ -297,6 +298,13 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
         );
         if (issues.length) throw validationError(issues);
       }
+      const { deliveredOn } = raw;
+      const dayIssues = await deliveredOnIssues(fyo, {
+        schemaName: invoiceType,
+        date: raw.date,
+        deliveredOn,
+      });
+      if (dayIssues.length) throw validationError(dayIssues);
       let chosen: ChosenTax[] = [];
       const saved = await withDbTransaction(fyo, async () => {
         const drafted = await viaLineTaxes(
@@ -308,6 +316,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
                   transfer: source,
                   date: raw.date,
                   lineTaxes,
+                  deliveredOn,
                   microDeductsVat: (date) => microGroupOnDeducts(fyo, date),
                 }),
               field
@@ -317,10 +326,17 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
         chosen = drafted.taxChosen;
         await call.attach(drafted.schemaName, drafted.name);
         if (chosen.length) await call.checkpoint({ taxChosen: chosen });
-        return loadDoc(fyo, drafted.schemaName, drafted.name, 'idempotencyKey');
+        const doc = await loadDoc(
+          fyo,
+          drafted.schemaName,
+          drafted.name,
+          'idempotencyKey'
+        );
+        await assertSaleInCut(doc, { field: () => 'lineTaxes', deliveredOn });
+        return doc;
       });
       return {
-        result: await fromTransferResult(fyo, saved, chosen),
+        result: await fromTransferResult(fyo, saved, chosen, lineTaxes),
         reference: { schemaName: invoiceType, name: saved.name as string },
       };
     },
@@ -328,10 +344,17 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
   return tool;
 }
 
-async function fromTransferResult(fyo: Fyo, doc: Doc, chosen: ChosenTax[]) {
+async function fromTransferResult(
+  fyo: Fyo,
+  doc: Doc,
+  chosen: ChosenTax[],
+  lineTaxes: readonly StatedLineTax[]
+) {
   return {
     ...(await serializeInvoice(fyo, doc)),
     ...(chosen.length ? { taxChosen: withNotes(doc.schemaName, chosen) } : {}),
+    // Issue 258: goods that left at 8 %, taking the usual rate now.
+    ...(await vatCutShipped(doc, lineTaxes)),
     next: 'request_approval { schemaName, name }, then submit_document once approved',
   };
 }

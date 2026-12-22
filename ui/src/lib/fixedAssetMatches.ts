@@ -13,6 +13,7 @@
  * (money.ts toUnits), never floats. A reversal (a negative amount) is
  * compared by its size (lead's amendment 5).
  */
+import { ApiError } from './apiError';
 import { toUnits, unitsToString } from './money';
 import { unregisteredRows } from './assets';
 import type {
@@ -70,6 +71,8 @@ export const INELIGIBLE_REASONS: readonly IneligibleReason[] = [
 export interface ServedWords {
   en: string;
   vi: string;
+  /** Task fa6: only an account with no registered asset has it. */
+  pl?: string;
 }
 
 export interface MatchLine {
@@ -512,12 +515,20 @@ export function matchSections(
    * accounts whose own accepted Take back removed rows, kept on the page
    * until a matches read succeeds, so its line and focus stay.
    */
-  keep: ReadonlySet<string> = new Set()
+  keep: ReadonlySet<string> = new Set(),
+  /**
+   * Task fa6: the account holding an answer the person must still see (a
+   * refusal). Its section stays whatever a read says, with an empty view if
+   * the read no longer serves it: never a lapsed match to count.
+   */
+  held: string | null = null
 ): MatchSection[] {
   const out: MatchSection[] = [];
   for (const row of r.ledger
     .accumulatedDepreciationAccounts as ReconciledTieRow[]) {
-    const view = m.accounts.find((a) => a.account === row.account);
+    const view =
+      m.accounts.find((a) => a.account === row.account) ??
+      (held === row.account ? emptyView(row.account, true) : undefined);
     if (!view) continue;
     const state = stateOf(row);
     if (
@@ -525,7 +536,8 @@ export function matchSections(
       view.matched.length ||
       view.lapsed.length ||
       state !== 'reconciled' ||
-      keep.has(row.account)
+      keep.has(row.account) ||
+      held === row.account
     )
       out.push({
         account: row.account,
@@ -543,8 +555,29 @@ export function matchSections(
       view,
       section: sectionId(view.account),
     });
+  if (held !== null && !out.some((x) => x.account === held))
+    out.push({
+      account: held,
+      state: null,
+      inRegister: false,
+      view: emptyView(held, false),
+      section: sectionId(held),
+    });
   return out;
 }
+
+const emptyView = (
+  account: string,
+  inRegister: boolean
+): AccountMatchesView => ({
+  account,
+  inRegister,
+  state: null,
+  entries: [],
+  matched: [],
+  lapsed: [],
+  history: [],
+});
 
 /* ------------------------------------------------------------------ */
 /* Amounts                                                             */
@@ -1037,8 +1070,9 @@ export function lapsedNow(v: AccountMatchesView, l: LapsedView): LapsedNow {
 export function servedWords(
   w: ServedWords | null | undefined,
   lang: string
-): { text: string; lang: 'en' | 'vi' } | null {
+): { text: string; lang: 'en' | 'vi' | 'pl' } | null {
   if (!w) return null;
+  if (lang === 'pl' && w.pl) return { text: w.pl, lang: 'pl' };
   return lang === 'vi'
     ? { text: w.vi, lang: 'vi' }
     : { text: w.en, lang: 'en' };
@@ -1090,9 +1124,78 @@ export const REFUSAL_REASONS = [
   'OVER_DEPRECIATED',
   'DUPLICATE_PERIOD',
   'NOTHING_TO_UNDO',
+  'MATCH_CHANGED',
+  'MATCH_REQUIRED',
 ] as const;
 
+/**
+ * Task fa6: the refusals that prove the page is old (a current page wouldn't
+ * have offered this, or sent it), so it reads both lists again. An asset's
+ * reason proves it for a match (only assets that can take the entry are
+ * offered) and not for a take back (offered on a current page too). A
+ * changed entry has its own reread (Refusal.changed). Any reason not listed
+ * here, a new one too, rereads nothing.
+ */
+export const PROVES_OLD: Record<'matched' | 'unmatched', readonly string[]> = {
+  matched: [
+    'MATCH_EXISTS',
+    'NOT_MATCHABLE',
+    'NOTHING_TO_MATCH',
+    'NOT_FOUND',
+    'NOT_ON_ACCOUNT',
+    'BEFORE_OPENING',
+    'BEFORE_IN_SERVICE',
+    'ASSET_DISPOSED',
+    'DEPRECIATION_DRAFT_PENDING',
+    'ASSET_DRAFT_PENDING',
+    'OVER_DEPRECIATED',
+    'DUPLICATE_PERIOD',
+  ],
+  unmatched: ['MATCH_CHANGED', 'NOTHING_TO_UNDO'],
+};
+export const provesOld = (
+  action: 'matched' | 'unmatched',
+  reason: string
+): boolean => PROVES_OLD[action].includes(reason);
+
+/**
+ * Task fa6: whether a failure is no answer from Pacioli, so nobody can say
+ * whether the decision was recorded: a dropped connection, or a reply that
+ * isn't the server's own (its refusals and errors always carry a code; the
+ * client puts the bare status where there is none, e.g. a proxy's 502 page).
+ */
+export function noAnswer(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return true;
+  return err.status === 0 || err.code === String(err.status);
+}
+/** The same for a reply that came as a success: it must hold the decision. */
+export function requireDecision<T extends { match?: unknown }>(res: T): T {
+  if (!res?.match) throw new ApiError(0, 'NO_ANSWER', 'no decision in reply');
+  return res;
+}
+
+/** What the page still says of the last send, on its account's section. */
+export interface Held {
+  account: string;
+  /** Refused (an alert), or done or found out since (a status). */
+  tone: 'refused' | 'done';
+  text: string;
+  /** The match the refusal says stands now. */
+  standing: string | null;
+}
+
 export interface Refusal {
+  /** The server's own reason ('' when none). */
+  reason: string;
+  /** MATCH_CHANGED: the match that stands now. */
+  standing: {
+    id: string;
+    allocations: { asset: string; amount: string }[];
+    lapsed: boolean;
+  } | null;
+  /** Who made that match, or took back the one named, and when. */
+  who: string;
+  when: string;
   key: string;
   params: Record<string, string | number>;
   field: string | null;
@@ -1116,8 +1219,29 @@ export function refusalOf(
   const reason = typeof d.reason === 'string' ? d.reason : '';
   const field = typeof d.field === 'string' ? d.field : null;
   const asset = typeof d.asset === 'string' ? nameOf(d.asset) : '';
+  const str = (v: unknown) => (typeof v === 'string' ? v : '');
+  const st = (d.standing ?? null) as {
+    id?: unknown;
+    allocations?: { asset: string; amount: string }[];
+    decidedBy?: unknown;
+    decidedAt?: unknown;
+    lapsed?: unknown;
+  } | null;
+  const base = {
+    reason,
+    standing: st
+      ? {
+          id: str(st.id),
+          allocations: st.allocations ?? [],
+          lapsed: st.lapsed === true,
+        }
+      : null,
+    who: str(st ? st.decidedBy : d.takenBackBy),
+    when: str(st ? st.decidedAt : d.takenBackAt),
+  };
   if (code === 'APPROVER_NAME_MISMATCH')
     return {
+      ...base,
       key: 'assets.match.refused.nameMismatch',
       params: { name: String(d.ownerApproverName ?? '') },
       field: null,
@@ -1126,6 +1250,7 @@ export function refusalOf(
     };
   if (code === 'FORBIDDEN' || code === 'UNAUTHORIZED')
     return {
+      ...base,
       key: 'assets.match.refused.forbidden',
       params: {},
       field: null,
@@ -1134,6 +1259,7 @@ export function refusalOf(
     };
   if (reason === 'ENTRY_CHANGED')
     return {
+      ...base,
       key: 'assets.match.refused.changed',
       params: { entry },
       field: null,
@@ -1141,7 +1267,14 @@ export function refusalOf(
       fallback: false,
     };
   if (!(REFUSAL_REASONS as readonly string[]).includes(reason))
-    return { key: '', params: {}, field, changed: false, fallback: true };
+    return {
+      ...base,
+      key: '',
+      params: {},
+      field,
+      changed: false,
+      fallback: true,
+    };
   const list = (v: unknown) =>
     Array.isArray(v)
       ? v
@@ -1155,7 +1288,13 @@ export function refusalOf(
           .join(', ')
       : '';
   return {
-    key: `assets.match.refused.${reason}`,
+    ...base,
+    key: `assets.match.refused.${
+      // Nobody to name: no match was ever there, or the id was another's.
+      reason === 'NOTHING_TO_UNDO' && !(base.who && base.when)
+        ? 'nothingThere'
+        : reason
+    }`,
     params: {
       entry,
       asset,

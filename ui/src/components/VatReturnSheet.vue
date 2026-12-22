@@ -60,6 +60,18 @@ function sourceWords(i: VatReturnIndicator) {
       : t('vatReturn.source.stated');
   return '';
 }
+/**
+ * Issue 258: 8 % invoices dated after the rate ended: those to check, then
+ * the sales kept at 8 % for their delivery day, whose VAT may belong in an
+ * earlier period's return.
+ */
+const cutLists = computed(() => {
+  const all = props.ret.vatCut?.invoices ?? [];
+  return [
+    { key: 'ended', why: 'vatReturn.cutWhy', rows: all.filter((i) => i.ended) },
+    { key: 'kept', why: 'vatReturn.cutKept', rows: all.filter((i) => !i.ended) },
+  ].filter((l) => l.rows.length);
+});
 const secondary = computed(() =>
   props.ret.indicators.filter(isSecondary).map((i) => `[${i.id}]`)
 );
@@ -261,6 +273,29 @@ onBeforeUnmount(() => {
           })
         }}
       </p>
+    </section>
+
+    <section
+      v-if="cutLists.length"
+      class="space-y-1"
+      data-test="vat-return-cut"
+    >
+      <h2 class="text-lg font-semibold">{{ t('vatReturn.cutTitle') }}</h2>
+      <template v-for="l in cutLists" :key="l.key">
+        <p class="text-sm">{{ t(l.why) }}</p>
+        <ul
+          class="list-disc space-y-1 pl-5 text-sm"
+          :data-test="`vat-return-cut-${l.key}`"
+        >
+          <li
+            v-for="i in l.rows"
+            :key="`${i.schemaName}/${i.name}`"
+            class="wrap-anywhere"
+          >
+            {{ i.name }}, {{ i.party }}, {{ day(i.invoiceDate) }}
+          </li>
+        </ul>
+      </template>
     </section>
 
     <section

@@ -127,7 +127,8 @@ export interface UnregisteredRow extends LedgerTieRow {
   /** The earliest later opening of an asset registered on it. */
   registeredFrom: string | null;
   registeredAssets: string[];
-  words: { en: string; vi: string };
+  /** pl since task fa6 (absent from an older server's answer). */
+  words: { en: string; vi: string; pl?: string };
 }
 
 export interface FixedAssetRegister {

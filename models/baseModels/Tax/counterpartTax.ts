@@ -23,7 +23,9 @@ import { ValidationError } from 'fyo/utils/errors';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { sgGstRegistered } from 'models/baseModels/Invoice/singaporeInvoice';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
+import type { StatedLineTax } from 'models/baseModels/Tax/lineTaxes';
 import { organizationTypeOn } from 'models/organizationType';
+import { vatCutFor, vatCutSpans } from 'models/regionalModels/vn/vatCut';
 import { ModelNameEnum } from 'models/types';
 import {
   isSingaporeCompany,
@@ -33,7 +35,6 @@ import {
   sgGstCodeSide,
 } from 'regional/sg';
 import { parseVatTemplateName, VAT_CATEGORIES_OF_GOODS } from 'regional/vn';
-import { HOUSEHOLD_VAT_CUT } from 'regional/vnHouseholdTax';
 import { toCalendarDate } from 'utils/dates';
 
 export type TaxSide = 'sales' | 'purchase';
@@ -70,17 +71,6 @@ export interface CounterpartContext {
    * chosen for one.
    */
   microDeductsVat?: (date: string) => Promise<boolean>;
-}
-
-export interface StatedLineTax {
-  /** The invoice's line, from 1. */
-  line: number;
-  /**
-   * A template, or null for none. The caller refuses null for an item with a
-   * default (agent-tools lineTaxIssue): the line's formula would put the
-   * default back on a later save.
-   */
-  tax: string | null;
 }
 
 export interface ChosenTax {
@@ -188,37 +178,27 @@ function kindOf(fyo: Fyo, tax: string): string | null {
 }
 
 /**
- * Whether the 8% cut applies, and the day that decides: the invoice's own
- * date (for a bill, the supplier's); if the cut had ended by then, a sale's
- * shipment. Until issue 258 is merged this stands in for its vatCutFor
- * (models/regionalModels/vn/vatCut.ts), with the same answers.
+ * Why the 8% template isn't Pacioli's to choose here, or null. The day that
+ * decides is issue 258's rule (vatCutFor); an extension the owner recorded
+ * counts.
  */
-function cutFor(ctx: CounterpartContext) {
-  const { from, through } = HOUSEHOLD_VAT_CUT;
-  const on = (day: string, of: 'invoice' | 'shipment') => ({
-    day,
-    of,
-    from,
-    through,
-    inForce: day >= from && day <= through,
-  });
-  return ctx.side === 'sales' && ctx.shipmentDate && ctx.date > through
-    ? on(ctx.shipmentDate, 'shipment')
-    : on(ctx.date, 'invoice');
-}
-
-/** Why the 8% template isn't Pacioli's to choose here, or null. */
-function outsideCut(
+async function outsideCut(
   fyo: Fyo,
   tax: string,
   ctx: CounterpartContext
-): string | null {
+): Promise<string | null> {
   if (!isVietnamCompany(fyo) || parseVatTemplateName(tax)?.category !== '8')
     return null;
-  const { day, of, from, through, inForce } = cutFor(ctx);
-  return inForce
-    ? null
-    : `Pacioli knows the 8% cut only for ${from} to ${through}, and the ${of} is dated ${day}`;
+  const { day, of, inForce } = await vatCutFor(fyo, {
+    side: ctx.side,
+    invoiceDate: ctx.date,
+    shipmentDate: ctx.shipmentDate,
+  });
+  if (inForce) return null;
+  const known = (await vatCutSpans(fyo))
+    .map((x) => `${x.from} to ${x.through}`)
+    .join(' and ');
+  return `Pacioli knows the 8% cut only for ${known}, and the ${of} is dated ${day}`;
 }
 
 /** Why the other party may be abroad, so the tax may differ; else null. */
@@ -341,7 +321,7 @@ export async function counterpartOf(
     return no('VAT_NOT_DEDUCTED', "this company isn't known to deduct VAT");
   const abroad = await partyAbroad(fyo, ctx);
   if (abroad) return no('PARTY_ABROAD', abroad);
-  const ended = outsideCut(fyo, tax, ctx);
+  const ended = await outsideCut(fyo, tax, ctx);
   if (ended) return no('CUT_DATE_UNKNOWN', ended);
   if (
     isSingaporeCompany(fyo) &&
@@ -469,7 +449,7 @@ export async function chooseLineTaxes(
       continue;
     }
     if (orderTax && !otherSide(orderTax)) {
-      const ended = outsideCut(fyo, orderTax, ctx);
+      const ended = await outsideCut(fyo, orderTax, ctx);
       if (ended) refuse('CUT_DATE_UNKNOWN', ended);
       else await use(orderTax, 'order');
       continue;

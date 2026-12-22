@@ -52,6 +52,7 @@ import Label from './ui/Label.vue';
 import SettingsGroup from './ui/SettingsGroup.vue';
 import SettingsRow from './ui/SettingsRow.vue';
 import SgCitListsRow from './SgCitListsRow.vue';
+import VatCutRow from './VatCutRow.vue';
 
 
 const props = defineProps<{
@@ -76,6 +77,8 @@ const props = defineProps<{
     lists: NonNullable<ApprovalSettings['sgCitChoices']>;
     savedOn: ApprovalSettings['sgCitChoicesSavedOn'] | null;
   } | null;
+  /** issue 258: Vietnam's 8 % VAT rate; null: no row. */
+  vatCut?: ApprovalSettings['vatCut'] | null;
   owner: boolean;
   /** After a save, the page reads the settings again. */
   reload: () => Promise<boolean>;
@@ -88,6 +91,7 @@ const any = computed(
       props.household ||
       props.cit ||
       props.taxDep ||
+      props.vatCut ||
       props.sgCit
     )
 );
@@ -434,6 +438,7 @@ defineExpose({
     :title="t('settings.group.tax')"
     data-group="tax"
   >
+    <VatCutRow v-if="vatCut" :value="vatCut" :owner="owner" :reload="reload" />
     <SettingsRow
       v-if="microGroup"
       ref="groupRow"

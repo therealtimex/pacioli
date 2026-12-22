@@ -31,8 +31,9 @@ import {
   chooseLineTaxes,
   ChosenTax,
   CounterpartContext,
-  StatedLineTax,
 } from 'models/baseModels/Tax/counterpartTax';
+import type { InvoiceLineAsks } from 'models/baseModels/Tax/lineTaxes';
+import { stateDeliveredOn } from 'models/regionalModels/vn/vatCut';
 import { ModelNameEnum } from 'models/types';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
 import type { StockTransfer } from './StockTransfer';
@@ -157,10 +158,8 @@ export async function draftInvoiceFromStockTransfer(
     transferType: 'Shipment' | 'PurchaseReceipt';
     transfer: string;
     date?: string;
-    /** Issue 256: taxes stated for the invoice's lines, from 1. */
-    lineTaxes?: StatedLineTax[];
     microDeductsVat?: CounterpartContext['microDeductsVat'];
-  }
+  } & Pick<InvoiceLineAsks, 'lineTaxes' | 'deliveredOn'>
 ): Promise<DraftedLink & { taxChosen: ChosenTax[] }> {
   const transfer = (await posted(
     fyo,
@@ -230,6 +229,8 @@ export async function draftInvoiceFromStockTransfer(
       ? { shipmentDate: toCalendarDate(transfer.date as Date | string) ?? '' }
       : {}),
   });
+  // After the taxes: an 8 % Pacioli chose takes its delivery day too.
+  await stateDeliveredOn(invoice, input.deliveredOn);
   await invoice.sync();
   return {
     // A row has its name once it is saved.

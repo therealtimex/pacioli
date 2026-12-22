@@ -1,33 +1,40 @@
 /**
- * Issue 256: `lineTaxes`, a tax stated per line on a tool that drafts an
- * invoice from another document and so takes no lines of its own. Nothing
- * here knows what the invoice is drafted from: the caller gives its lines.
+ * Issues 256 and 258: `lineTaxes`, a tax stated per line on a tool that
+ * drafts an invoice from another document and so takes no lines of its own.
+ * Nothing here knows what it is drafted from: the caller gives its lines.
  *
  * - `lineTaxesSpec`: the input.
  * - `lineTaxIssues`: each stated tax checked as any invoice line's is
  *   (tools/invoices.ts lineTaxIssue), on its own field.
+ * - `checkLinesOf`: the same as the core's `checkLines` (orders, quotes).
  * - `viaLineTaxes`: the core's refusals of a line's tax
  *   (models/baseModels/Tax/counterpartTax.ts), on the input that fixes them.
  */
 import type { Fyo } from 'fyo';
 import { SgGstError } from 'models/baseModels/Invoice/singaporeInvoice';
+import { LineTaxNeededError } from 'models/baseModels/Tax/counterpartTax';
+import type { StatedLineTax } from 'models/baseModels/Tax/lineTaxes';
 import {
-  LineTaxNeededError,
-  StatedLineTax,
-} from 'models/baseModels/Tax/counterpartTax';
-import { AgentToolError, FieldIssue, fieldError } from './errors';
+  AgentToolError,
+  FieldIssue,
+  fieldError,
+  validationError,
+} from './errors';
 import { s } from './spec';
 import { lineTaxIssue } from './tools/invoices';
 
-/** `linesFrom`: which lines are counted, in the caller's words. */
-export const lineTaxesSpec = (linesFrom: string) =>
+/**
+ * `linesFrom`: which lines are counted, in the caller's words; `leftOut`:
+ * what a line with no tax stated does.
+ */
+export const lineTaxesSpec = (linesFrom: string, leftOut = 'keeps it') =>
   s.optional(
     s.array(
       s.object({
         line: s.int({
           min: 1,
           max: 10000,
-          description: `The invoice's line, from 1: ${linesFrom}. A refusal and the answer name each with its item.`,
+          description: `The invoice's line, from 1: ${linesFrom}. A refusal names each with its item.`,
         }),
         tax: s.nullable(
           s.string({
@@ -38,8 +45,7 @@ export const lineTaxesSpec = (linesFrom: string) =>
         ),
       }),
       {
-        description:
-          "Issue 256: a tax for a line, used instead of the item's. A line left out keeps the item's, or takes its counterpart for this side.",
+        description: `A tax for a line, used instead of the source document's or the item's. A line left out ${leftOut}.`,
       }
     )
   );
@@ -48,7 +54,7 @@ export async function lineTaxIssues(
   fyo: Fyo,
   items: readonly string[],
   stated: readonly StatedLineTax[],
-  invoice: Parameters<typeof lineTaxIssue>[4]
+  invoice?: Parameters<typeof lineTaxIssue>[4]
 ): Promise<FieldIssue[]> {
   const issues: FieldIssue[] = [];
   const seen = new Set<number>();
@@ -76,6 +82,14 @@ export async function lineTaxIssues(
   }
   return issues;
 }
+
+/** The core's `checkLines` for these taxes: refuses on their own fields. */
+export const checkLinesOf =
+  (fyo: Fyo, stated: readonly StatedLineTax[] | undefined) =>
+  async (items: string[]): Promise<void> => {
+    const issues = await lineTaxIssues(fyo, items, stated ?? []);
+    if (issues.length) throw validationError(issues);
+  };
 
 export async function viaLineTaxes<T>(
   fn: () => Promise<T>,

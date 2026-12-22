@@ -729,6 +729,83 @@ export default language({
     'flag.unbalancedDocs': 'Unbalanced document',
     'flag.integrity': 'Integrity problem',
     'flag.vatWrongSide': 'Wrong VAT template',
+    'flag.vatCut': '8% VAT has ended',
+    'vatCut.titleEnded': '8% VAT after the rate ended',
+    'vatCut.titleKept': '8% VAT kept on a later invoice',
+    'vatReturn.cutTitle':
+      '8% after it ended',
+    'vatReturn.cutWhy':
+      'These invoices charge 8% VAT and are dated after that rate’s last day. The return counts them as posted. 8% can still be right if the goods or service were delivered by that day. Ask your accountant before you file. If a supplier’s bill is wrong, the supplier corrects it.',
+    'vatReturn.cutKept':
+      'These sales keep 8% because they were delivered while it applied. The return counts them by their posting date. Ask your accountant whether their VAT belongs in the return for the period of delivery.',
+    'vatCutRow.showAll':
+      'Show all {n}',
+    'vatCutRow.fewer':
+      'Show fewer',
+    'vatCutRow.title':
+      '8% VAT rate',
+    'vatCutRow.applies':
+      'Applies to {date} ({basis})',
+    'vatCutRow.ended':
+      'Ended on {date} ({basis})',
+    'vatCutRow.help':
+      'After that day, new sales at 8% are refused unless the goods or service were delivered by then. Suppliers’ bills are kept as issued.',
+    'vatCutRow.none':
+      'Nothing in the books uses 8%.',
+    'vatCutRow.still':
+      'Still on 8%:',
+    'vatCutRow.list.items':
+      'Items ({n}):',
+    'vatCutRow.list.recurring':
+      'Recurring documents ({n}):',
+    'vatCutRow.list.orders':
+      'Open orders ({n}):',
+    'vatCutRow.list.quotes':
+      'Open quotes ({n}):',
+    'vatCutRow.list.drafts':
+      'Drafts dated after it ended ({n}):',
+    'vatCutRow.more':
+      ' and {n} more',
+    'vatCutRow.next':
+      'Ask your accountant which rate each item takes next (10% is the usual one), then tell your agent to change them once 8% has ended.',
+    'vatCutRow.formHelp':
+      'Record this only when the State has published it. It lets sales use 8% on those days. It changes no document already made.',
+    'vatCutRow.cleared':
+      'No extension. Saving takes back what was recorded.',
+    'vatCutRow.row':
+      'Extension {n}',
+    'vatCutRow.through':
+      'Last day at 8%',
+    'vatCutRow.from':
+      'First day at 8% (optional)',
+    'vatCutRow.fromHelp':
+      'Leave empty when there is no gap: it then starts the day after the rate ended.',
+    'vatCutRow.basis':
+      'Resolution or decree',
+    'vatCutRow.basisHelp':
+      'With its number, as in Decree 174/2025/NĐ-CP.',
+    'vatCutRow.add':
+      'Add an extension',
+    'vatCutRow.remove':
+      'Remove',
+    'vatCutRow.removeLabel':
+      'Remove extension {n}',
+    'vatCutRow.need.through':
+      'Give the last day.',
+    'vatCutRow.need.basis':
+      'Give the resolution or decree.',
+    'vatCutRow.wrong.from':
+      'The first day must come after the rate’s last day so far, and within a year. Check the year.',
+    'vatCutRow.wrong.through':
+      'The last day must come on or after the first, within two years of it, and after the rate’s last day so far. Check the year.',
+    'vatCutRow.wrong.basis':
+      'Give the text’s number too.',
+    'vatCutRow.saved':
+      'Saved. Recorded as {id}.',
+    'till.vatCut.title':
+      '8% VAT has ended',
+    'till.vatCut.body':
+      'Still sold at 8%, which ended on {date}: {items}. You can go on selling. Tell the owner: these items need another tax.',
 
     'batch.title': 'Batch {id}',
     'batch.action':
@@ -6602,11 +6679,11 @@ export default language({
     'assets.match.refused.OVER_REMAINING':
       'Nothing was recorded. The amounts add up to more than {entry} holds naming no asset ({remaining}).',
     'assets.match.refused.NOT_FOUND':
-      'Nothing was recorded. The entry or an asset no longer exists: reload the page.',
+      'Nothing was recorded. The entry or an asset no longer exists.',
     'assets.match.refused.NOT_MATCHABLE':
       "Nothing was recorded. {entry} can't be matched (an opening entry or a disposal booked by hand). Leave it, or ask an accountant.",
     'assets.match.refused.NOTHING_TO_MATCH':
-      'Nothing was recorded. {entry} holds nothing naming no asset now: reload the page.',
+      'Nothing was recorded. {entry} holds nothing naming no asset now.',
     'assets.match.refused.MATCH_EXISTS':
       'Nothing was recorded. {entry} already has a match on this account: take it back first, with a note, then match it again.',
     'assets.match.refused.NOT_ON_ACCOUNT':
@@ -6624,9 +6701,33 @@ export default language({
     'assets.match.refused.OVER_DEPRECIATED':
       "Nothing was recorded. This would take {asset}'s depreciation beyond its cost less residual value, or below what is booked for it after its start. Check the amounts, or take back the related match first.",
     'assets.match.refused.DUPLICATE_PERIOD':
-      "Nothing was recorded. {asset} already has depreciation booked that month ({entries}). If {entry} isn't a second booking, tick that you checked and confirm again.",
+      "Nothing was recorded. {asset} already has depreciation booked that month ({entries}).",
     'assets.match.refused.NOTHING_TO_UNDO':
-      'Nothing was recorded. {entry} has no match here to take back: reload the page.',
+      'Nothing was recorded. The match of {entry} was already taken back, by {who} on {when}. {entry} has no match on this account now.',
+    'assets.match.refused.nothingThere':
+      'Nothing was recorded. {entry} has no match on this account now.',
+    'assets.match.refused.MATCH_CHANGED':
+      'Nothing was recorded. The match of {entry} you opened had already been taken back. {who} has since matched {entry} to {assets}, on {when}.',
+    'assets.match.refused.MATCH_REQUIRED':
+      "Nothing was recorded. The request didn't say which match of {entry} to take back: copy your note, reload the page and take the match back again.",
+    'assets.match.refused.then.lapsed': 'That match no longer counts.',
+    'assets.match.refused.then.takeBack':
+      'To take that match back, press Take back on it.',
+    'assets.match.refused.then.trySee': 'Press Try again to see it.',
+    'assets.match.refused.then.tick':
+      "If {entry} isn't a second booking, tick that you checked and confirm again.",
+    'assets.match.refused.then.tryTick':
+      'Press Try again, then check those entries before you confirm.',
+    'assets.match.noAnswer.match':
+      "No answer came from the server, so it isn't known whether your match of {entry} was recorded. Press Refresh and look at {entry} before you try again.",
+    'assets.match.noAnswer.back':
+      "No answer came from the server, so it isn't known whether the match of {entry} was taken back. Press Refresh and look at it before you try again.",
+    'assets.match.noAnswer.gone':
+      '{entry} is no longer listed here as naming no asset. No answer came when you confirmed, so your match may have been recorded: look for {entry} under Matched entries.',
+    'assets.match.noAnswer.notNow':
+      "{entry} can't be matched here now: its details below are as it is now. No answer came when you confirmed, so your match may have been recorded: look for {entry} under Matched entries.",
+    'assets.match.noAnswer.backGone':
+      'The match of {entry} has been taken back. No answer came when you did it, so it may have been you, or someone else meanwhile.',
     'assets.match.said.matched': 'Matched {entry} to {assets}.',
     'assets.match.said.partial':
       'Matched {allocated} of {entry} to {assets}; {left} still names no asset.',
@@ -6638,6 +6739,18 @@ export default language({
       'Took back the match of {entry}. It names no asset again.',
     'assets.match.said.backPartial':
       'Took back the match of {amount} on {entry}: that amount names no asset again.',
+    'assets.match.noAnswer.fix': 'Fix these, then confirm again:',
+    'assets.match.noAnswer.notMatched':
+      '{entry} has no match here as of this Refresh. You can confirm it again.',
+    'assets.match.noAnswer.notTaken':
+      'The match of {entry} still stands as of this Refresh, so it was not taken back by then. You can take it back again.',
+    'assets.match.standing.go': "Go to {entry}'s current match",
+    'assets.match.standing.mark': 'Current match',
+    'assets.match.said.backCounting':
+      'Took back the match of {entry}. It was counting again by then, so booked depreciation changed. {changes}.',
+    'assets.match.said.backStopped':
+      'Took back the match of {entry}. It had stopped counting since you opened it, so no booked depreciation changed.',
+    'assets.match.said.change': '{name}: from {before} to {after}',
     'assets.match.said.backLapsed':
       'Took back the match of {entry}, which no longer counted.',
     'assets.match.matched.title': 'Matched entries',
@@ -9450,6 +9563,8 @@ export default language({
     'settings.log.action.match_fixed_asset_entry': 'Fixed asset entry matched',
     'settings.log.action.unmatch_fixed_asset_entry': 'Fixed asset match taken back',
     'settings.log.action.sign_off_control_findings': 'Control findings signed off',
+    'settings.log.action.set_vat_cut_extensions':
+      '8% VAT rate extension recorded',
     'settings.log.action.set_tax_filing_frequency': 'Tax filing frequency set',
     'settings.log.action.set_cooperative_revenue_choice': 'Cooperative revenue tax choices saved',
     'settings.log.action.cashier_create': 'Cashier added: {name}',

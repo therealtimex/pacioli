@@ -308,6 +308,67 @@ test('256: what is refused, on its field; nothing is saved', async (t) => {
   );
 });
 
+test('256 with 258: an 8% Pacioli chose takes its delivery day', async (t) => {
+  const sale = await attempt('draft_invoice_from_shipment', {
+    shipment: await shipped('Hàng mua 8', '2026-12-30'),
+    date: '2027-01-05',
+    deliveredOn: '2026-12-30',
+  });
+  t.deepEqual(taxes(sale), ['VAT-8-OUT'], 'chosen by the shipment');
+  t.equal(sale.taxChosen?.length, 1, 'said');
+  const doc = await fyo.doc.getDoc('SalesInvoice', sale.name as string);
+  t.ok(
+    String((doc.items as Any[])[0].description).endsWith(
+      '(Đã giao, hoàn thành ngày 30/12/2026)'
+    ),
+    'the day is stated after the tax is chosen'
+  );
+  const usual = await attempt('draft_invoice_from_shipment', {
+    shipment: await shipped('Hàng mua 10', '2026-12-30'),
+    date: '2027-01-05',
+  });
+  t.deepEqual(taxes(usual), ['VAT-10-OUT'], 'a 10% item: its counterpart');
+  t.ok(
+    String(usual.vatCutShipped?.message).includes(
+      'but take VAT-10-OUT now. If they were at 8% then'
+    ),
+    "issue 258's question, without calling it the item's tax"
+  );
+});
+
+test('256 with 258: an extension the owner recorded counts', async (t) => {
+  const bill = async () =>
+    attempt('draft_invoice_from_receipt', {
+      receipt: await received('Hàng bán 8', '2027-02-01'),
+    });
+  const before = await bill();
+  t.ok(
+    before.details?.lines?.[0]?.why.startsWith(
+      'Pacioli knows the 8% cut only for 2025-07-01 to 2026-12-31, and the invoice is dated 2027-02-01'
+    ),
+    before.details?.lines?.[0]?.why
+  );
+  await fyo.doc
+    .getNewDoc('TaxFilingChoice', {
+      choice: 'vatCutEnd',
+      approverId: 'Chủ',
+      value: JSON.stringify([
+        { from: '2027-01-15', through: '2027-06-30', basis: 'NĐ 1/2027 (mẫu)' },
+      ]),
+    })
+    .sync();
+  t.deepEqual(taxes(await bill()), ['VAT-8-IN'], 'in it: chosen');
+  const gap = await attempt('draft_invoice_from_receipt', {
+    receipt: await received('Hàng bán 8', '2027-01-10'),
+  });
+  t.ok(
+    gap.details?.lines?.[0]?.why.startsWith(
+      'Pacioli knows the 8% cut only for 2025-07-01 to 2026-12-31 and 2027-01-15 to 2027-06-30, and the invoice is dated 2027-01-10'
+    ),
+    gap.details?.lines?.[0]?.why
+  );
+});
+
 test('256: what the approver reads', async (t) => {
   const key = `counterpart-256-replayed`;
   const receipt = await received('Hàng bán 10');

@@ -1,3 +1,4 @@
+import { getVatCutStatusTool } from './vatCutStatus';
 import { getReturnTaxAuditTool } from './returnTaxAudit';
 import { getLineDiscountAuditTool } from './lineDiscountAudit';
 import {
@@ -655,6 +656,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getChaseListTool,
     // Issue 235: the tax calendar, read-only.
     getTaxCalendarTool,
+    getVatCutStatusTool,
     // Issue 239: from profit to the change in cash, read-only.
     getCashBridgeTool,
     // Issue 239 round 2: why a figure changed, and its drivers, read-only.
