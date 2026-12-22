@@ -101,6 +101,8 @@ function rig(
     failRegister: false,
     /** Reads wait for this, when set. */
     gate: null as Promise<unknown> | null,
+    /** The register alone answers late. */
+    registerGate: null as Promise<unknown> | null,
     post: (async () => ({})) as (body: Any) => Promise<unknown>,
     posts: [] as Any[],
     reads: 0,
@@ -119,6 +121,7 @@ function rig(
               if (s.failMatches) throw busy();
               return { fixedAssetMatches: clone(s.matches) };
             }
+            if (s.registerGate) await s.registerGate;
             if (s.failRegister) throw busy();
             return { fixedAssets: clone(s.register) };
           }
@@ -1096,6 +1099,7 @@ test('fa6 page: no answer to a Take back: not known; the form and note stay; wri
         'the form says so, and no longer asks for a Refresh'
       );
       t.match(last().sel, /-back-error$/, 'brought into view');
+      t.equal(last().from, '[data-test=refresh]', 'by this Refresh');
       t.equal(noteOf(m.one('match-back-note')), NOTE, 'the note stays');
       // Now the server had written it.
       s.matches.accounts = s.matches.accounts.filter((a) => a.inRegister);
@@ -1246,12 +1250,38 @@ test('fa6 page: the outcome waits for both reads, and never pulls back a person 
   }
 });
 
+test('fa6 page: the lists read before the register: the outcome waits, so the register can’t push it away again', async (t) => {
+  const { m, s } = await open();
+  try {
+    await review(m, 'JV-1007');
+    s.post = DROPS[0][1];
+    await send(m.one('match-form'));
+    let go: () => void = noop;
+    s.registerGate = new Promise<void>((r) => (go = r));
+    const n = focused.length;
+    void press(m.one('refresh'));
+    await settle(24);
+    t.equal(focused.length, n, 'the register still to come: not yet');
+    s.registerGate = null;
+    go();
+    await settle(24);
+    t.equal(focused.length, n + 1, 'both read: brought into view');
+    t.match(last().sel, /-errors$/);
+  } finally {
+    m.unmount();
+  }
+});
+
 test('fa6 page: Refresh with nothing unanswered moves no focus', async (t) => {
-  const { m } = await staleTakeBack();
+  const { m, s } = await staleTakeBack();
   try {
     const n = focused.length;
     await press(m.one('refresh'));
     t.equal(focused.length, n, 'not moved');
+    s.failMatches = true;
+    await press(m.one('refresh'));
+    t.ok(m.one('matches-retry'), 'the Refresh failed');
+    t.equal(focused.length, n, 'nor when it fails');
   } finally {
     m.unmount();
   }
