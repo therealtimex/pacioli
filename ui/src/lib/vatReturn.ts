@@ -78,6 +78,8 @@ export interface VatReturnIssue {
   account?: string;
   vat?: string;
   notes?: true;
+  /** One of these sales was made at the till. */
+  till?: true;
   parties?: string[];
   inReturn?: string;
   on1331?: string;

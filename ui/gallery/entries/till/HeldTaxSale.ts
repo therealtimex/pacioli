@@ -10,6 +10,11 @@ const HELD: Held = {
   tax: 'Own 10 on 1331',
   takes: 'VAT-10-OUT',
   paid: [{ method: 'Cash', amount: '55000', cash: true }],
+  soldOn: '2026-12-31',
+  clears: {
+    debit: '3381 - Tài sản thừa chờ giải quyết',
+    credit: '1381 - Tài sản thiếu chờ xử lý',
+  },
   waiting: ['SINV-1004', 'SINV-1006'],
   canDiscard: true,
   step: 'discard',
@@ -107,6 +112,20 @@ export default defineEntry({
       kind: 'other',
       label: 'For a cashier: ask the owner',
       render: notice('approved', { cashier: true }),
+    },
+    {
+      id: 'discarded',
+      kind: 'other',
+      label: 'Discarded after the count: why it is over',
+      render: () =>
+        as(SIGNED_IN.owner, () =>
+          h(HeldTaxSale, {
+            counted: HELD,
+            status: 'posted',
+            currency: 'VND',
+            cashier: false,
+          })
+        ),
     },
     {
       id: 'focus',

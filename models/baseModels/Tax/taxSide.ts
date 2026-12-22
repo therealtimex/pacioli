@@ -10,7 +10,9 @@
  * - Not known (null), so nothing is chosen or refused for it: a template with
  *   rows on both sides (a reverse charge), on neither, or with only rates of
  *   zero or below there; and every template of another country, where one
- *   account often serves both.
+ *   account often serves both. In Vietnam the account's number is the only
+ *   sign: a company's own VAT account with no number, or one outside 33311
+ *   and 133, isn't known either, so its templates are never checked.
  *
  * Vietnam's 33312, the VAT on imports, is on neither side.
  */

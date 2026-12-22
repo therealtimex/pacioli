@@ -45,6 +45,8 @@ export type VatSideIssue = {
   net?: string;
   /** The VAT concerned, above zero. */
   vat: string;
+  /** One of these sales was made at the till, which can't be cancelled. */
+  till?: true;
   /** These are notes whose invoices are in another return: the reverse. */
   notes?: true;
   message: string;
@@ -58,6 +60,7 @@ interface Row {
   of: string;
   net: Units;
   vat: Units;
+  till: boolean;
 }
 
 const u = (v: unknown): Units => parseUnits(String(v ?? 0)) ?? ZERO;
@@ -70,6 +73,11 @@ export const namedDocuments = (names: string[]): string =>
 
 const FIX_BILL =
   "If this return isn't filed yet, have each one cancelled and recorded again with a purchase tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed or the month is closed, ask your accountant before changing anything.";
+const FIX_SALE =
+  "If it isn't filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. If one is paid, its payments are cancelled first and recorded again after. Otherwise ask your accountant before you file or change anything.";
+/** A till's sale can't be cancelled, and its return is dated today. */
+const AT_TILL =
+  "A sale made at the till can't be cancelled. If its period isn't over, return it at the till and ring it up again. If it is over, ask your accountant.";
 const NOTES =
   'They return invoices of another period with the same tax, so ask your accountant before changing anything.';
 
@@ -78,7 +86,9 @@ export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
   const who = namedDocuments(i.documents);
   const { account = '', net = '', vat, notes } = i;
   const [low, high] = notes ? ['high', 'low'] : ['low', 'high'];
-  const lines = `[24] is ${vat} too ${low} and [23] ${vat} too ${high}`;
+  // [25] is [24], and it sets the tax to pay.
+  const lines = `[24] and [25] are ${vat} too ${low} and [23] ${vat} too ${high}`;
+  const fixSale = i.till ? `${FIX_SALE} ${AT_TILL}` : FIX_SALE;
   const left = `this return leaves them out: ${
     notes ? 'minus ' : ''
   }${net} before tax and ${notes ? 'minus ' : ''}${vat} VAT`;
@@ -90,22 +100,18 @@ export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
         notes ? NOTES : FIX_BILL
       }`;
     case 'BILLS_VAT_NOT_READ':
-      return `${who} put purchase VAT on ${account}, which this return doesn't read, so ${lines}. They are right in the books, so don't cancel them. Correct both lines with your accountant before you file.`;
+      return `${who} put purchase VAT on ${account}, which this return doesn't read, so ${lines}. They are right in the books, so don't cancel them. Correct [23], [24] and [25] with your accountant before you file.`;
     case 'BILLS_VAT_HELD':
       return `${who} hold purchase VAT on ${account} until it is paid: ${
         notes ? 'minus ' : ''
-      }${vat}. This return counts it in [23] and not in [24], now or when it is paid. Ask your accountant which return it belongs in, and correct both lines before you file.`;
+      }${vat}. This return counts it in [23] and not in [24] or [25], now or when it is paid. Ask your accountant which return it belongs in, and correct [23], [24] and [25] before you file.`;
     case 'SALES_ON_PURCHASE_VAT':
       return `${who} put sales VAT on ${account}, so ${left}. ${
-        notes
-          ? NOTES
-          : "If it isn't filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. Otherwise ask your accountant before you file or change anything."
+        notes ? NOTES : fixSale
       }`;
     case 'SALES_ON_PURCHASE_VAT_COUNTED':
       return `${who} put sales VAT on ${account}, so [28] is ${vat} too ${low}, and the sales before tax, [30] or [32], ${vat} too ${high}. ${
-        notes
-          ? NOTES
-          : "If it isn't filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. Otherwise ask your accountant before you file or change anything."
+        notes ? NOTES : fixSale
       }`;
     case 'SALES_ON_OWN_TEMPLATE':
       return `${who} use the company's own tax template, so ${left}. They are right in the books, so don't cancel them. ${add}`;
@@ -234,6 +240,7 @@ async function rowsOf(
           r.account,
           (posted.get(r.account) ?? ZERO) + u(r.debit) - u(r.credit)
         );
+    const till = sales && !!invoice.tillSession;
     const counted = new Set<string>();
     for (const { tax, code, account, on } of own) {
       if (LEFT_OUT.includes(code)) {
@@ -249,6 +256,7 @@ async function rowsOf(
           of,
           net: u(part?.net),
           vat: alone ? -(posted.get(only) ?? ZERO) : u(part?.vat),
+          till,
         });
         continue;
       }
@@ -264,6 +272,7 @@ async function rowsOf(
           of,
           net: ZERO,
           vat: sales ? -vat : vat,
+          till,
         });
       }
     }
@@ -314,6 +323,11 @@ export async function vatSideIssues(
       ...(LEFT_OUT.includes(code) ? { net: total('net') } : {}),
       vat: total('vat'),
       ...(notes ? { notes: true as const } : {}),
+      ...(!notes &&
+      code.startsWith('SALES_ON_PURCHASE_VAT') &&
+      named.some((r) => r.till)
+        ? { till: true as const }
+        : {}),
     };
     return { ...issue, message: vatSideMessage(issue) };
   });

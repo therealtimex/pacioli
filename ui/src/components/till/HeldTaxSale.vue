@@ -4,15 +4,21 @@
  * is for purchases: what to set, the next step for the session as it stands,
  * and the discard once it is allowed (the server's `canDiscard`), as for a
  * held return (HeldPointsReturn.vue). The customer has paid and left, so it
- * says how the sale is rung up again and what the counts then show. While the
- * session is open, the sales list has the discard, a cashier's too.
+ * says how the sale is rung up again, on its own day, and what the counts then
+ * show. While the session is open, the sales list has the discard, a cashier's
+ * too. `counted`: discarded once the till was counted, so whoever counted it
+ * still sees why it is over.
  */
 import { computed, ref } from 'vue';
-import { methodLabel, type HeldTaxSale } from '../../lib/till';
+import {
+  methodLabel,
+  type CountedTaxSale,
+  type HeldTaxSale,
+} from '../../lib/till';
 import { listNames } from '../../lib/companies';
 import { pack } from '../../locales';
 import { session, t } from '../../lib/session';
-import { amt } from '../../lib/format';
+import { amt, day } from '../../lib/format';
 import Alert from '../ui/Alert.vue';
 import Button from '../ui/Button.vue';
 import Dialog from '../ui/Dialog.vue';
@@ -20,13 +26,14 @@ import Label from '../ui/Label.vue';
 import Textarea from '../ui/Textarea.vue';
 
 const props = defineProps<{
-  held: HeldTaxSale;
+  held?: HeldTaxSale;
+  counted?: CountedTaxSale;
   status: string;
   currency: string;
   batch?: string | null;
   cashier: boolean;
-  sending: boolean;
-  error: string;
+  sending?: boolean;
+  error?: string;
 }>();
 const emit = defineEmits<{ (e: 'discard', reason: string): void }>();
 
@@ -34,7 +41,9 @@ const asking = ref(false);
 const reason = ref('');
 const missing = ref('');
 const open = computed(() => props.status === 'open');
+const sale = computed(() => (props.held ?? props.counted)!);
 const step = computed(() => {
+  if (!props.held) return 'till.taxSale.counted';
   if (props.held.step === 'keyReplaced') return 'till.held.overKeyReplaced';
   if (open.value) return 'till.taxSale.open';
   if (props.cashier) return 'till.held.askOwner';
@@ -42,12 +51,12 @@ const step = computed(() => {
   return `till.held.${props.held.step}`;
 });
 const offers = computed(
-  () => props.held.canDiscard && !props.cashier && !open.value
+  () => !!props.held?.canDiscard && !props.cashier && !open.value
 );
-const cash = computed(() => props.held.paid.find((p) => p.cash)?.amount);
+const cash = computed(() => sale.value.paid.find((p) => p.cash)?.amount);
 const paid = computed(() =>
   listNames(
-    props.held.paid.map((p) =>
+    sale.value.paid.map((p) =>
       t('till.taxSale.paidBy', {
         amount: amt(p.amount, props.currency),
         method: methodLabel(p.method),
@@ -58,7 +67,7 @@ const paid = computed(() =>
 );
 /** Rejecting or posting is done on the batch's page. */
 const toBatch = computed(() =>
-  !props.cashier && ['reject', 'post'].includes(props.held.step)
+  !props.cashier && ['reject', 'post'].includes(props.held?.step ?? '')
     ? props.batch ?? null
     : null
 );
@@ -81,9 +90,9 @@ function send() {
   <Alert
     tone="warn"
     data-test="till-held-tax-sale"
-    :data-invoice="held.invoice"
+    :data-invoice="sale.invoice"
   >
-    <p>
+    <p v-if="held">
       {{
         t('till.taxSale.what', {
           invoice: held.invoice,
@@ -98,18 +107,43 @@ function send() {
       }}</template>
     </p>
     <p class="font-bold mt-1" data-test="till-held-step">
-      {{ t(step, { invoice: held.invoice, first: held.first ?? '' }) }}
+      {{
+        t(step, {
+          invoice: sale.invoice,
+          item: sale.item,
+          tax: sale.tax,
+          first: held?.first ?? '',
+        })
+      }}
     </p>
     <p
-      v-if="held.step !== 'keyReplaced' && held.paid.length"
+      v-if="held?.step !== 'keyReplaced' && sale.paid.length"
       class="mt-1"
       data-test="till-held-then"
     >
       {{
         t(open ? 'till.taxSale.againHere' : 'till.taxSale.againNext', { paid })
       }}
-      <template v-if="!open && cash">{{
-        t('till.taxSale.counts', { cash: amt(cash, currency) })
+      {{
+        t('till.taxSale.day', {
+          day: day(sale.soldOn),
+          paper: t('till.paper.title'),
+          field: t('till.paper.soldAt'),
+        })
+      }}
+    </p>
+    <p
+      v-if="held?.step !== 'keyReplaced' && !open && cash"
+      class="mt-1"
+      data-test="till-held-counts"
+    >
+      {{ t('till.taxSale.counts', { cash: amt(cash, currency) }) }}
+      <template v-if="sale.clears && !cashier">{{
+        t('till.taxSale.clears', {
+          cash: amt(cash, currency),
+          debit: sale.clears.debit,
+          credit: sale.clears.credit,
+        })
       }}</template>
     </p>
     <p v-if="error" class="mt-1" role="alert" data-test="till-held-error">
@@ -135,6 +169,7 @@ function send() {
       >{{ t('till.taxSale.button') }}</Button
     >
     <Dialog
+      v-if="held"
       id="till-tax-sale-dialog"
       :open="asking"
       dismissal="explicit"

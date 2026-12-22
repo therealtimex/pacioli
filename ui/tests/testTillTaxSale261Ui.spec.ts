@@ -18,6 +18,8 @@ const HELD = {
     { method: 'Cash', amount: '30', cash: true },
     { method: 'Bank', amount: '25', cash: false },
   ],
+  soldOn: '2026-12-31',
+  clears: { debit: '3381 Surplus', credit: '1381 Shortage' },
   waiting: ['SINV-1004', 'SINV-1006'],
   canDiscard: true,
   step: 'discard',
@@ -25,13 +27,14 @@ const HELD = {
 const mount = async (
   status: string,
   held: Record<string, unknown> = {},
-  cashier = false
+  cashier = false,
+  counted?: Record<string, unknown>
 ) => {
   const page = await mountPage(
     path.resolve(__dirname, '../src/components/till/HeldTaxSale.vue'),
     {
       props: {
-        held: { ...HELD, ...held },
+        ...(counted ?? { held: { ...HELD, ...held } }),
         batch: 'APB-0003',
         status,
         currency: 'USD',
@@ -110,14 +113,24 @@ for (const [status, held, cashier, step, discard, batch, then] of [
     );
     const again = text('till-held-then');
     if (then === 'here') {
-      t.match(again, /ring it up with the same lines, day and payments/);
-      t.doesNotMatch(again, /over by/, 'nothing was counted yet');
+      t.match(again, /ring it up with the same lines and payments/);
+      t.equal(text('till-held-counts'), '', 'nothing was counted yet');
     } else if (then) {
       t.match(again, /in the next session/, 'the till was counted');
-      t.match(again, /over by .*30/, 'only the cash is over');
+      const counts = text('till-held-counts');
+      t.match(counts, /over by .*30/, 'only the cash is over');
+      t.equal(
+        /debit 3381 Surplus, credit 1381 Shortage/.test(counts),
+        !cashier,
+        cashier ? 'the entry is the owner’s' : 'and the entry that clears it'
+      );
     } else t.equal(again, '', 'nothing to ring up yet');
     if (then)
-      t.match(again, /30.* by Cash.*25.* by Bank/, 'each way of paying');
+      t.match(
+        again,
+        /30.* by Cash.*25.* by Bank.*Keep its day, .*31.*Entering a paper receipt\?.*Sold at/,
+        'each way of paying, and its own day'
+      );
     page.unmount?.();
   });
 
@@ -143,6 +156,19 @@ test('issue 261: what the discard ends is said before it', async (t) => {
   page.unmount?.();
 });
 
+test('issue 261: discarded after the count: why it is over stays', async (t) => {
+  const { invoice, item, tax, takes, paid, soldOn, clears } = HELD;
+  const { page, has, text } = await mount('posted', undefined, false, {
+    counted: { invoice, item, tax, takes, paid, soldOn, clears },
+  });
+  t.match(
+    text('till-held-tax-sale'),
+    /SINV-1005 was discarded after the till was counted.*next session.*Keep its day.*over by .*30.*debit 3381/
+  );
+  t.deepEqual([has('till-held-discard'), has('till-held-batch')], [0, 0]);
+  page.unmount?.();
+});
+
 test('issue 261: every word in every language', (t) => {
   for (const lang of ['en', 'vi', 'pl'] as const)
     for (const key of [
@@ -155,6 +181,9 @@ test('issue 261: every word in every language', (t) => {
         'againHere',
         'againNext',
         'counts',
+        'day',
+        'clears',
+        'counted',
         'paidBy',
         'button',
         'title',
@@ -174,6 +203,11 @@ test('issue 261: every word in every language', (t) => {
         amount: '1',
         method: 'G',
         sales: 'H',
+        day: 'I',
+        paper: 'J',
+        field: 'K',
+        debit: 'L',
+        credit: 'M',
       });
       t.ok(out !== key && !/[{}]/.test(out), `${lang} ${key}`);
     }

@@ -113,12 +113,14 @@ function issueWords(i: VatReturnIssue) {
     return t('fct.issue.contractorGone', { parties: (i.parties ?? []).join(', ') });
   // Issue 261: the documents are linked below the words.
   const side = sideIssueKey(i);
-  if (side)
-    return t(side, {
+  if (side) {
+    const words = t(side, {
       account: accountWords(i.account ?? ''),
       net: amt(i.net ?? '0', props.ret.currency),
       vat: amt(i.vat ?? '0', props.ret.currency),
     });
+    return i.till ? `${words} ${t('vatReturn.issue.saleAtTill')}` : words;
+  }
   if (i.code === 'LEDGER_DIFFERS') return t(plain('vatReturn.issue.ledgerDiffers'));
   return i.message;
 }

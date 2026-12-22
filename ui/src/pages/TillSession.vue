@@ -444,6 +444,14 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
           :error="heldError?.invoice === h.invoice ? heldError.words : ''"
           @discard="(reason) => discardHeld(h.invoice, reason)"
         />
+        <HeldTaxSale
+          v-for="c in s.data.value.countedTaxSales ?? []"
+          :key="c.invoice"
+          :counted="c"
+          :status="s.data.value.status"
+          :currency="s.data.value.currency"
+          :cashier="cashier"
+        />
         <Alert
           v-for="c in s.data.value.changedReturns ?? []"
           :key="c.invoice"

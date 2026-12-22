@@ -59,6 +59,8 @@ import {
   changedReturnWords,
   heldPointsReturns,
   heldTaxSales,
+  ringAgainWords,
+  waitingSales,
   heldWayOut,
   inOrder,
   lapsingBatch,
@@ -1057,6 +1059,7 @@ export async function discardSale(
     { ...body, session, invoice },
     async (call) => {
       let paidOutside: OutsideBooks[] = [];
+      let ringAgain = '';
       // Issue 222: a return's sale, to name the later returns of it that
       // counted this one and now give back another figure.
       const ofSale = (await fyo.db.exists(ModelNameEnum.SalesInvoice, invoice))
@@ -1079,12 +1082,22 @@ export async function discardSale(
           (r) => r.invoice === invoice
         );
         paidOutside = pointsReturn ? outsideBooks(pointsReturn) : [];
+        // Issue 261: kept, so the page still says why the count is over.
+        const taxSale = (await heldTaxSales(fyo, session)).find(
+          (r) => r.invoice === invoice
+        );
+        const counted = !!(await sessionRow(fyo, session)).closedAt;
+        if (taxSale) {
+          const words = ringAgainWords(taxSale, counted);
+          ringAgain = counted ? words : `Now ${words}.`;
+        }
         return await discardTillSale(fyo, {
           session,
           invoice,
           by,
           reason: String(body.reason ?? ''),
           ...(lapsed ? { lapsed } : {}),
+          ...(taxSale ? { taxSale: { ...taxSale, counted } } : {}),
           ...(pointsReturn
             ? {
                 pointsReturn: {
@@ -1120,11 +1133,11 @@ export async function discardSale(
             ...(paidOutside.length
               ? { outsideBooks: paidOutside }
               : {}),
-            ...(paidOutside.length || later.length
+            ...(paidOutside.length || later.length || ringAgain
               ? {
                   message: `${outsideBooksWords(
                     paidOutside
-                  )} ${laterWords}`.trim(),
+                  )} ${laterWords} ${ringAgain}`.trim(),
                 }
               : {}),
             ...(later.length
@@ -1243,18 +1256,15 @@ async function refuseHeldTaxSale(
     after: `discard ${String(first)} first, then ${invoice}`,
     keyReplaced: '',
   }[step];
-  const cash = sale.paid.find((p) => p.cash)?.amount;
-  const same = 'with the same lines, day and payments';
   const way =
     step === 'keyReplaced'
       ? KEY_REPLACED(invoice, true)
       : s.status === 'open'
-      ? `${fix}, ${discard}, and ring it up again here ${same}. Then close.`
-      : `${fix}, ${discard}, then close again for a new approval. The till has been counted, so ring the sale up again in the next session, ${same}.${
-          cash
-            ? ` This count is then over by ${cash}, and the next one short by it.`
-            : ''
-        }`;
+      ? `${fix}, ${discard}, and ${ringAgainWords(sale, false)}. Then close.`
+      : `${fix}, ${discard}, then close again for a new approval. ${ringAgainWords(
+          sale,
+          true
+        )}`;
   throw refuse(
     'SESSION_HOLDS_TAX_SALE',
     `${invoice} can't post: the tax of ${item}, ${tax}, is for purchases. ${way} Nothing was posted.`,
@@ -1264,6 +1274,7 @@ async function refuseHeldTaxSale(
       status: s.status,
       step,
       ...(first ? { first } : {}),
+      waiting: await waitingSales(fyo, session, held),
     }
   );
 }

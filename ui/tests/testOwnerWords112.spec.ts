@@ -268,6 +268,10 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
         );
       }
   }
+  const sale = { ...issue, code: 'SALES_ON_PURCHASE_VAT' };
+  const words = /made at the till can’t be cancelled.*return it at the till/;
+  t.match((await show({ ...sale, till: true })).text, words, 'a till’s sale');
+  t.doesNotMatch((await show(sale)).text, words, 'only for one');
   t.end();
 });
 

@@ -1372,7 +1372,7 @@ export default language({
     'vatSide.oneOf': 'one of {list}',
     'vatSide.wayOutPick': 'Reject it, and your agent drafts it again with the right one.',
     'vatSide.wayOutApprovedPick': 'It was approved before Pacioli checked the template’s side, so it can’t go on. Ask your agent to change line {line} to the right one and ask you again; this approval then shows “Changed since request”.',
-    'vatSide.wayOutTill': 'Reject it, and have your agent correct the tax of {item}. Then discard this sale at the till and ring it up again, with the same day, amount and way of paying.',
+    'vatSide.wayOutTill': 'Reject it, and have your agent correct the tax of {item}. Then discard this sale at the till and ring it up again in the next session, with the same day, amount and way of paying.',
     'vatSide.wayOutTillApproved': 'It was approved before Pacioli checked the template’s side, so it can’t post.',
     'vatSide.customerReturn': 'If this is a customer’s own invoice for goods they returned, don’t record it as a bill. Record a credit note against the sale. If Pacioli issued that sale’s e-invoice, ask your accountant first: the credit note would issue another one.',
     'vatSide.wayOut': 'Reject it, and your agent drafts it again with {takes}.',
@@ -2529,25 +2529,27 @@ export default language({
     'vatReturn.formula.positive': 'given as a positive amount',
     'vatReturn.notOver': 'This period ends {date}; figures can still change.',
     'vatReturn.issue.BILLS_ON_SALES_VAT':
-      'These bills put purchase VAT on {account}, so [24] is {vat} too low and [23] {vat} too high. If this return isn’t filed yet, have each one cancelled and recorded again with a purchase tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed or the month is closed, ask your accountant before changing anything.',
+      'These bills put purchase VAT on {account}, so [24] and [25] are {vat} too low and [23] {vat} too high. If this return isn’t filed yet, have each one cancelled and recorded again with a purchase tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed or the month is closed, ask your accountant before changing anything.',
     'vatReturn.issue.BILLS_ON_SALES_VAT.notes':
-      'These debit notes put purchase VAT on {account}, so [24] is {vat} too high and [23] {vat} too low. They return bills of another period with the same tax, so ask your accountant before changing anything.',
+      'These debit notes put purchase VAT on {account}, so [24] and [25] are {vat} too high and [23] {vat} too low. They return bills of another period with the same tax, so ask your accountant before changing anything.',
     'vatReturn.issue.BILLS_VAT_NOT_READ':
-      'These bills put purchase VAT on {account}, which this return doesn’t read, so [24] is {vat} too low and [23] {vat} too high. They are right in the books, so don’t cancel them. Correct both lines with your accountant before you file.',
+      'These bills put purchase VAT on {account}, which this return doesn’t read, so [24] and [25] are {vat} too low and [23] {vat} too high. They are right in the books, so don’t cancel them. Correct [23], [24] and [25] with your accountant before you file.',
     'vatReturn.issue.BILLS_VAT_NOT_READ.notes':
-      'These debit notes put purchase VAT on {account}, which this return doesn’t read, so [24] is {vat} too high and [23] {vat} too low. They are right in the books, so don’t cancel them. Correct both lines with your accountant before you file.',
+      'These debit notes put purchase VAT on {account}, which this return doesn’t read, so [24] and [25] are {vat} too high and [23] {vat} too low. They are right in the books, so don’t cancel them. Correct [23], [24] and [25] with your accountant before you file.',
     'vatReturn.issue.BILLS_VAT_HELD':
-      'These bills hold purchase VAT on {account} until it is paid: {vat}. This return counts it in [23] and not in [24], now or when it is paid. Ask your accountant which return it belongs in, and correct both lines before you file.',
+      'These bills hold purchase VAT on {account} until it is paid: {vat}. This return counts it in [23] and not in [24] or [25], now or when it is paid. Ask your accountant which return it belongs in, and correct [23], [24] and [25] before you file.',
     'vatReturn.issue.BILLS_VAT_HELD.notes':
-      'These debit notes take back purchase VAT held on {account}: {vat}. This return takes it off [23] and not off [24]. Ask your accountant which return it belongs in, and correct both lines before you file.',
+      'These debit notes take back purchase VAT held on {account}: {vat}. This return takes it off [23] and not off [24] or [25]. Ask your accountant which return it belongs in, and correct [23], [24] and [25] before you file.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT':
-      'These sales put their VAT on {account}, so this return leaves them out: {net} before tax and {vat} VAT. If it isn’t filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. Otherwise ask your accountant before you file or change anything.',
+      'These sales put their VAT on {account}, so this return leaves them out: {net} before tax and {vat} VAT. If it isn’t filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. If one is paid, its payments are cancelled first and recorded again after. Otherwise ask your accountant before you file or change anything.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT.notes':
       'These credit notes put sales VAT on {account}, so this return doesn’t take them off: {net} before tax and {vat} VAT. They return sales of another period with the same tax, so ask your accountant before changing anything.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED':
-      'These sales put their VAT on {account}, so [28] is {vat} too low, and the sales before tax, [30] or [32], {vat} too high. If this return isn’t filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. Otherwise ask your accountant before you file or change anything.',
+      'These sales put their VAT on {account}, so [28] is {vat} too low, and the sales before tax, [30] or [32], {vat} too high. If this return isn’t filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. If one is paid, its payments are cancelled first and recorded again after. Otherwise ask your accountant before you file or change anything.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED.notes':
       'These credit notes put sales VAT on {account}, so [28] is {vat} too high, and the sales before tax, [30] or [32], {vat} too low. They return sales of another period with the same tax, so ask your accountant before changing anything.',
+    'vatReturn.issue.saleAtTill':
+      'A sale made at the till can’t be cancelled. If its period isn’t over, return it at the till and ring it up again. If it is over, ask your accountant.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE':
       'These sales use the company’s own tax template, so this return leaves them out: {net} before tax and {vat} VAT. They are right in the books, so don’t cancel them. Ask your accountant which lines they belong on, and add them before you file.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes':
@@ -7789,11 +7791,17 @@ export default language({
     'till.taxSale.discard':
       'Discard {invoice}, then ask for approval again.',
     'till.taxSale.againHere':
-      'The customer has paid already: ring it up with the same lines, day and payments ({paid}).',
+      'The customer has paid already: ring it up with the same lines and payments ({paid}).',
     'till.taxSale.againNext':
-      'The till has been counted, so ring the sale up again in the next session, with the same lines, day and payments ({paid}). The customer has paid already.',
+      'The till has been counted, so ring the sale up again in the next session, with the same lines and payments ({paid}). The customer has paid already.',
     'till.taxSale.counts':
       'This count is then over by {cash}, and the next one short by it.',
+    'till.taxSale.day':
+      'Keep its day, {day}: open “{paper}” and enter it in “{field}”.',
+    'till.taxSale.clears':
+      'If the two counts are in different months, each month shows its own difference. Once both have posted, have your agent clear them with an entry for {cash}: debit {debit}, credit {credit}.',
+    'till.taxSale.counted':
+      '{invoice} was discarded after the till was counted, because the tax of {item}, {tax}, is for purchases.',
     'till.taxSale.paidBy':
       '{amount} by {method}',
     'till.taxSale.button':

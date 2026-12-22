@@ -1335,7 +1335,7 @@ export default language({
     'vatSide.oneOf': 'một trong các mẫu {list}',
     'vatSide.wayOutPick': 'Hãy từ chối, và agent của bạn sẽ lập lại với mẫu thuế đúng.',
     'vatSide.wayOutApprovedPick': 'Yêu cầu này được duyệt trước khi Pacioli kiểm tra chiều của mẫu thuế, nên không thể thực hiện tiếp. Hãy nhờ agent của bạn đổi dòng {line} sang mẫu đúng rồi gửi lại yêu cầu duyệt; khi đó yêu cầu này sẽ hiện “Đã thay đổi sau yêu cầu”.',
-    'vatSide.wayOutTill': 'Hãy từ chối, và nhờ agent của bạn sửa thuế của {item}. Sau đó hủy giao dịch bán này tại quầy và nhập lại, giữ nguyên ngày, số tiền và cách thanh toán.',
+    'vatSide.wayOutTill': 'Hãy từ chối, và nhờ agent của bạn sửa thuế của {item}. Sau đó hủy bỏ lượt bán này tại quầy và nhập lại ở ca sau, giữ nguyên ngày, số tiền và cách thanh toán.',
     'vatSide.wayOutTillApproved': 'Yêu cầu này được duyệt trước khi Pacioli kiểm tra chiều của mẫu thuế, nên không thể ghi sổ.',
     'vatSide.customerReturn': 'Nếu đây là hóa đơn do khách hàng lập khi trả lại hàng, đừng ghi thành hóa đơn mua vào. Hãy lập hóa đơn điều chỉnh giảm cho hóa đơn bán. Nếu hóa đơn điện tử của lần bán đó do Pacioli phát hành, hãy hỏi kế toán trước, vì hóa đơn điều chỉnh giảm này sẽ phát hành thêm một hóa đơn điện tử.',
     'vatSide.wayOut': 'Hãy từ chối, và agent của bạn sẽ lập lại với {takes}.',
@@ -2470,25 +2470,27 @@ export default language({
     'vatReturn.formula.positive': 'ghi số dương',
     'vatReturn.notOver': 'Kỳ này kết thúc ngày {date}; số liệu còn có thể thay đổi.',
     'vatReturn.issue.BILLS_ON_SALES_VAT':
-      'Các hóa đơn mua này ghi thuế GTGT đầu vào sang {account}, nên chỉ tiêu [24] thấp hơn {vat} và chỉ tiêu [23] cao hơn {vat}. Nếu chưa nộp tờ khai này, hãy hủy từng hóa đơn và ghi lại với mẫu thuế mua vào. Hóa đơn nào đã thanh toán thì hủy các khoản thanh toán trước và ghi lại sau. Nếu đã nộp tờ khai hoặc đã khóa kỳ, hãy hỏi kế toán trước khi thay đổi.',
+      'Các hóa đơn mua này ghi thuế GTGT đầu vào sang {account}, nên chỉ tiêu [24] và [25] thiếu {vat}, còn chỉ tiêu [23] thừa {vat}. Nếu chưa nộp tờ khai này, hãy hủy từng hóa đơn và ghi lại với mẫu thuế mua vào. Hóa đơn nào đã thanh toán thì hủy các khoản thanh toán trước và ghi lại sau. Nếu đã nộp tờ khai hoặc đã khóa kỳ, hãy hỏi kế toán trước khi thay đổi.',
     'vatReturn.issue.BILLS_ON_SALES_VAT.notes':
-      'Các chứng từ trả lại hàng mua này ghi thuế GTGT đầu vào sang {account}, nên chỉ tiêu [24] cao hơn {vat} và chỉ tiêu [23] thấp hơn {vat}. Chúng trả lại hàng của hóa đơn kỳ khác có cùng mẫu thuế, nên hãy hỏi kế toán trước khi thay đổi.',
+      'Các chứng từ trả lại hàng mua này ghi thuế GTGT đầu vào sang {account}, nên chỉ tiêu [24] và [25] thừa {vat}, còn chỉ tiêu [23] thiếu {vat}. Chúng trả lại hàng của hóa đơn kỳ khác có cùng mẫu thuế, nên hãy hỏi kế toán trước khi thay đổi.',
     'vatReturn.issue.BILLS_VAT_NOT_READ':
-      'Các hóa đơn mua này ghi thuế GTGT đầu vào sang {account}, tài khoản mà tờ khai này không đọc, nên chỉ tiêu [24] thấp hơn {vat} và chỉ tiêu [23] cao hơn {vat}. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy cùng kế toán sửa hai chỉ tiêu này trước khi nộp.',
+      'Các hóa đơn mua này ghi thuế GTGT đầu vào sang {account}, tài khoản mà tờ khai này không đọc, nên chỉ tiêu [24] và [25] thiếu {vat}, còn chỉ tiêu [23] thừa {vat}. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy cùng kế toán sửa các chỉ tiêu [23], [24] và [25] trước khi nộp.',
     'vatReturn.issue.BILLS_VAT_NOT_READ.notes':
-      'Các chứng từ trả lại hàng mua này ghi thuế GTGT đầu vào sang {account}, tài khoản mà tờ khai này không đọc, nên chỉ tiêu [24] cao hơn {vat} và chỉ tiêu [23] thấp hơn {vat}. Các chứng từ này đã đúng trên sổ, nên đừng hủy. Hãy cùng kế toán sửa hai chỉ tiêu này trước khi nộp.',
+      'Các chứng từ trả lại hàng mua này ghi thuế GTGT đầu vào sang {account}, tài khoản mà tờ khai này không đọc, nên chỉ tiêu [24] và [25] thừa {vat}, còn chỉ tiêu [23] thiếu {vat}. Các chứng từ này đã đúng trên sổ, nên đừng hủy. Hãy cùng kế toán sửa các chỉ tiêu [23], [24] và [25] trước khi nộp.',
     'vatReturn.issue.BILLS_VAT_HELD':
-      'Các hóa đơn mua này treo thuế GTGT đầu vào trên {account} cho đến khi thanh toán: {vat}. Tờ khai này tính số đó vào chỉ tiêu [23] mà không tính vào [24], cả bây giờ lẫn khi thanh toán. Hãy hỏi kế toán số thuế này thuộc tờ khai kỳ nào và sửa hai chỉ tiêu trước khi nộp.',
+      'Các hóa đơn mua này treo thuế GTGT đầu vào trên {account} cho đến khi thanh toán: {vat}. Tờ khai này tính số đó vào chỉ tiêu [23] mà không tính vào [24] và [25], cả bây giờ lẫn khi thanh toán. Hãy hỏi kế toán số thuế này thuộc tờ khai kỳ nào và sửa các chỉ tiêu [23], [24] và [25] trước khi nộp.',
     'vatReturn.issue.BILLS_VAT_HELD.notes':
-      'Các chứng từ trả lại hàng mua này giảm thuế GTGT đầu vào đang treo trên {account}: {vat}. Tờ khai này trừ số đó khỏi chỉ tiêu [23] mà không trừ khỏi [24]. Hãy hỏi kế toán số thuế này thuộc tờ khai kỳ nào và sửa hai chỉ tiêu trước khi nộp.',
+      'Các chứng từ trả lại hàng mua này giảm thuế GTGT đầu vào đang treo trên {account}: {vat}. Tờ khai này trừ số đó khỏi chỉ tiêu [23] mà không trừ khỏi [24] và [25]. Hãy hỏi kế toán số thuế này thuộc tờ khai kỳ nào và sửa các chỉ tiêu [23], [24] và [25] trước khi nộp.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT':
-      'Các hóa đơn bán này ghi thuế GTGT đầu ra sang {account}, nên tờ khai này chưa tính: {net} chưa thuế và {vat} thuế GTGT. Nếu chưa nộp tờ khai và chưa phát hành hóa đơn điện tử cho các hóa đơn này, hãy hủy và ghi lại với mẫu thuế bán ra. Nếu không, hãy hỏi kế toán trước khi nộp hoặc thay đổi.',
+      'Các hóa đơn bán này ghi thuế GTGT đầu ra sang {account}, nên tờ khai này chưa tính: {net} chưa thuế và {vat} thuế GTGT. Nếu chưa nộp tờ khai và chưa phát hành hóa đơn điện tử cho các hóa đơn này, hãy hủy và ghi lại với mẫu thuế bán ra. Hóa đơn nào đã thu tiền thì hủy các khoản thu trước và ghi lại sau. Nếu không, hãy hỏi kế toán trước khi nộp hoặc thay đổi.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT.notes':
       'Các hóa đơn điều chỉnh giảm này ghi thuế GTGT đầu ra sang {account}, nên tờ khai này chưa trừ: {net} chưa thuế và {vat} thuế GTGT. Chúng điều chỉnh hóa đơn bán của kỳ khác có cùng mẫu thuế, nên hãy hỏi kế toán trước khi thay đổi.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED':
-      'Các hóa đơn bán này ghi thuế GTGT đầu ra sang {account}, nên chỉ tiêu [28] thấp hơn {vat}, còn doanh thu chưa thuế, [30] hoặc [32], cao hơn {vat}. Nếu chưa nộp tờ khai này và chưa phát hành hóa đơn điện tử cho các hóa đơn này, hãy hủy và ghi lại với mẫu thuế bán ra. Nếu không, hãy hỏi kế toán trước khi nộp hoặc thay đổi.',
+      'Các hóa đơn bán này ghi thuế GTGT đầu ra sang {account}, nên chỉ tiêu [28] thiếu {vat}, còn doanh thu chưa thuế ở [30] hoặc [32] thừa {vat}. Nếu chưa nộp tờ khai này và chưa phát hành hóa đơn điện tử cho các hóa đơn này, hãy hủy và ghi lại với mẫu thuế bán ra. Hóa đơn nào đã thu tiền thì hủy các khoản thu trước và ghi lại sau. Nếu không, hãy hỏi kế toán trước khi nộp hoặc thay đổi.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED.notes':
-      'Các hóa đơn điều chỉnh giảm này ghi thuế GTGT đầu ra sang {account}, nên chỉ tiêu [28] cao hơn {vat}, còn doanh thu chưa thuế, [30] hoặc [32], thấp hơn {vat}. Chúng điều chỉnh hóa đơn bán của kỳ khác có cùng mẫu thuế, nên hãy hỏi kế toán trước khi thay đổi.',
+      'Các hóa đơn điều chỉnh giảm này ghi thuế GTGT đầu ra sang {account}, nên chỉ tiêu [28] thừa {vat}, còn doanh thu chưa thuế ở [30] hoặc [32] thiếu {vat}. Chúng điều chỉnh hóa đơn bán của kỳ khác có cùng mẫu thuế, nên hãy hỏi kế toán trước khi thay đổi.',
+    'vatReturn.issue.saleAtTill':
+      'Lượt bán tại quầy thì không hủy được. Nếu chưa hết kỳ khai thuế, hãy nhận trả lại tại quầy rồi nhập lại lượt bán đó. Nếu đã hết kỳ, hãy hỏi kế toán.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE':
       'Các hóa đơn bán này dùng mẫu thuế riêng của công ty nên tờ khai này chưa tính: {net} chưa thuế và {vat} thuế GTGT. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy hỏi kế toán chúng thuộc chỉ tiêu nào và bổ sung trước khi nộp.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes':
@@ -7615,27 +7617,33 @@ export default language({
     'till.taxSale.fixPick':
       'Hãy nhờ agent của bạn đặt một mẫu thuế bán ra cho {item} (update_item).',
     'till.taxSale.open':
-      'Khi thuế của mặt hàng đã đúng, hãy hủy {invoice} trong danh sách bên dưới, nhập lại tại đây, rồi đóng ca.',
+      'Khi thuế của mặt hàng đã đúng, hãy hủy bỏ lượt bán {invoice} trong danh sách bên dưới, nhập lại tại đây, rồi đóng ca.',
     'till.taxSale.discard':
-      'Hãy hủy {invoice}, rồi gửi lại yêu cầu duyệt.',
+      'Hãy hủy bỏ lượt bán {invoice}, rồi gửi lại yêu cầu duyệt.',
     'till.taxSale.againHere':
-      'Khách đã trả tiền: hãy nhập lại với cùng mặt hàng, ngày và cách thanh toán ({paid}).',
+      'Khách đã trả tiền: hãy nhập lại với cùng mặt hàng và cách thanh toán ({paid}).',
     'till.taxSale.againNext':
-      'Quầy đã kiểm tiền, nên hãy nhập lại giao dịch này ở ca sau, với cùng mặt hàng, ngày và cách thanh toán ({paid}). Khách đã trả tiền rồi.',
+      'Quầy đã kiểm tiền, nên hãy nhập lại lượt bán này ở ca sau, với cùng mặt hàng và cách thanh toán ({paid}). Khách đã trả tiền rồi.',
     'till.taxSale.counts':
       'Khi đó ca này thừa {cash}, và ca sau thiếu đúng số đó.',
+    'till.taxSale.day':
+      'Giữ đúng ngày bán, {day}: mở mục “{paper}” và nhập ngày đó vào ô “{field}”.',
+    'till.taxSale.clears':
+      'Nếu hai lần kiểm tiền rơi vào hai tháng khác nhau, mỗi tháng có phần chênh lệch riêng. Khi cả hai ca đã ghi sổ, hãy nhờ agent của bạn lập một bút toán {cash} để tất toán: Nợ {debit}, Có {credit}.',
+    'till.taxSale.counted':
+      'Lượt bán {invoice} đã bị hủy bỏ sau khi quầy kiểm tiền, vì thuế của {item} là {tax}, loại dùng cho mua vào.',
     'till.taxSale.paidBy':
       '{amount} bằng {method}',
     'till.taxSale.button':
-      'Hủy giao dịch bán',
+      'Hủy bỏ lượt bán',
     'till.taxSale.title':
-      'Hủy giao dịch bán {invoice}?',
+      'Hủy bỏ lượt bán {invoice}?',
     'till.taxSale.body':
-      'Giao dịch bán và các khoản thanh toán của nó bị xóa; người thực hiện và lý do được ghi lại.',
+      'Lượt bán và các khoản thanh toán của nó bị xóa; người thực hiện và lý do được ghi lại.',
     'till.taxSale.endsApproval':
       'Việc này chấm dứt phê duyệt của ca: không còn gì được ghi sổ theo phê duyệt đó, và phần còn lại phải được duyệt lại.',
     'till.taxSale.waiting':
-      'Các giao dịch sau phải chờ cùng: {sales}.',
+      'Các lượt bán sau phải chờ cùng: {sales}.',
     'till.held.what':
       '{invoice} là phiếu trả hàng của {sale}, giao dịch đã thanh toán bằng điểm thưởng. Pacioli chưa thể ghi sổ phiếu trả hàng như vậy. Đã hoàn {paid}, trong đó {over} là hoàn thừa.',
     'till.held.whatOver':

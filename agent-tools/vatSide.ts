@@ -69,7 +69,7 @@ export async function vatWrongSideOf(
     ownerSentence: withReturn(
       wrong,
       till
-        ? `${wrong.sentence} Reject it, and set ${wrong.item}'s tax to ${takes}. Then discard this sale at the till and ring it up again, with the same day, amount and way of paying.`
+        ? `${wrong.sentence} Reject it, and set ${wrong.item}'s tax to ${takes}. Then discard this sale at the till and ring it up again in the next session, with the same day, amount and way of paying.`
         : `${wrong.sentence} Reject it, and your agent drafts it again with ${takes}.`
     ),
   };
@@ -81,7 +81,7 @@ export function agentVatSideWords(wrong: VatWrongSideMark): string {
   return withReturn(
     wrong,
     wrong.till
-      ? `${wrong.sentence} A till's sale can't be updated: set ${wrong.item}'s tax to ${takes} (update_item), have the sale discarded at the till and rung up again with the same day, amount and way of paying, then close the till again.`
+      ? `${wrong.sentence} A till's sale can't be updated: set ${wrong.item}'s tax to ${takes} (update_item), have the sale discarded at the till, close the till again, and have the sale rung up again in the next session with the same day, amount and way of paying.`
       : `${wrong.sentence} Update the draft's line ${wrong.line} to ${takes}, then ask again.`
   );
 }

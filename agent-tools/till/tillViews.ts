@@ -40,10 +40,12 @@ import { mustAskAgain } from './askAgain';
 import {
   changedDrafts,
   changedReturnCash,
+  countedTaxSales,
   heldPointsReturns,
   heldTaxSales,
   heldWayOut,
   inOrder,
+  waitingSales,
 } from './heldPointsReturn';
 import { lapseOf } from '../approvalEvents';
 import { AgentToolError } from '../errors';
@@ -498,20 +500,12 @@ export async function tillSessionView(fyo: Fyo, name: string) {
     heldReturns.push({ ...r, ...(await wayOf(r.invoice)) });
   // Named: what the discard leaves waiting for the new approval.
   const waiting = taxSales.length
-    ? (
-        (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
-          fields: ['name'],
-          filters: { tillSession: name, submitted: false, cancelled: false },
-          orderBy: 'name',
-          order: 'asc',
-        })) as { name: string }[]
-      )
-        .map((x) => x.name)
-        .filter((n) => ![...held, ...taxSales].some((h) => h.invoice === n))
+    ? await waitingSales(fyo, name, inOrder(held, taxSales))
     : [];
   const heldSales = [];
   for (const r of taxSales)
     heldSales.push({ ...r, waiting, ...(await wayOf(r.invoice)) });
+  const counted = await countedTaxSales(fyo, name);
   // Task lp1 (#180): asking again would close it, with nothing to approve
   // (closeEmptyTillSession).
   const nothingLeft =
@@ -577,6 +571,7 @@ export async function tillSessionView(fyo: Fyo, name: string) {
     session: {
       ...(heldReturns.length ? { heldPointsReturns: heldReturns } : {}),
       ...(heldSales.length ? { heldTaxSales: heldSales } : {}),
+      ...(counted.length ? { countedTaxSales: counted } : {}),
       ...(changedReturns.length ? { changedReturns } : {}),
       ...(asksAgain ? { asksAgain } : {}),
       ...(nothingLeft ? { nothingLeft } : {}),

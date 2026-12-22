@@ -224,7 +224,7 @@ test('261 D: bills, by where their VAT is', async (t) => {
     'and those amounts are what [23] and [24] are out by'
   );
   says(t, issues[0], [
-    /\[24\] is 300000\.00 too low and \[23\] 300000\.00 too high/,
+    /\[24\] and \[25\] are 300000\.00 too low and \[23\] 300000\.00 too high/,
     /cancelled and recorded again with a purchase tax/,
   ]);
   says(t, issues[1], [/doesn't read/, /don't cancel them/]);
@@ -266,7 +266,7 @@ test('261 D: a debit note, in the same return and in a later one', async (t) => 
     t,
     october.issues[0],
     [
-      /\[24\] is 100000\.00 too high and \[23\] 100000\.00 too low/,
+      /\[24\] and \[25\] are 100000\.00 too high and \[23\] 100000\.00 too low/,
       /another period/,
     ],
     /recorded again/

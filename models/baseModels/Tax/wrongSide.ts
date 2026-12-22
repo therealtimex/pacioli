@@ -139,10 +139,13 @@ export async function wrongSidesOf(
     ? 'purchase'
     : 'sales';
   const mirrors = await returnedTaxes(doc);
+  // Once a template: each walks its accounts' tree.
+  const sides = new Map<string, TaxSide | null>();
   for (const [i, row] of ((doc.items ?? []) as Doc[]).entries()) {
     const tax = typeof row.tax === 'string' ? row.tax : '';
     if (!tax || !only(row)) continue;
-    const taxSide = await taxSideOf(fyo, tax);
+    if (!sides.has(tax)) sides.set(tax, await taxSideOf(fyo, tax));
+    const taxSide = sides.get(tax);
     if (!taxSide || taxSide === side || mirrors(row)) continue;
     found.push(
       await describe(fyo, doc, side, i + 1, String(row.item ?? ''), tax)

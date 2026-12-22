@@ -362,6 +362,10 @@ export interface HeldTaxSale {
   /** What to set the item's tax to; null: no single one fits. */
   takes: string | null;
   paid: { method: string; amount: string; cash: boolean }[];
+  /** Its day, to be kept. */
+  soldOn: string;
+  /** The entry that clears the two counts, where two accounts take them. */
+  clears?: { debit: string; credit: string };
   /** The session's other sales, which wait for the new approval with it. */
   waiting: string[];
   canDiscard: boolean;
@@ -369,6 +373,11 @@ export interface HeldTaxSale {
   first?: string;
   endsApproval?: true;
 }
+/** One discarded once the till was counted. */
+export type CountedTaxSale = Pick<
+  HeldTaxSale,
+  'invoice' | 'item' | 'tax' | 'takes' | 'paid' | 'soldOn' | 'clears'
+>;
 
 /**
  * Issue 182: the same person, as the server tells them apart
@@ -391,6 +400,8 @@ export interface TillSession {
   heldPointsReturns?: HeldPointsReturn[];
   /** Issue 261: its sales on a purchase tax (absent: none). */
   heldTaxSales?: HeldTaxSale[];
+  /** Issue 261: such sales discarded after the count: why it is over. */
+  countedTaxSales?: CountedTaxSale[];
   /**
    * Issue 222: returns paid back at one figure that give back another now
    * (an earlier return of the same sale in the session was discarded):

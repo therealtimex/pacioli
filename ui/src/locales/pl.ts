@@ -1455,7 +1455,7 @@ export default language({
     'vatSide.oneOf': 'jeden z szablonów {list}',
     'vatSide.wayOutPick': 'Odrzuć ją, a agent przygotuje ją ponownie z właściwym szablonem.',
     'vatSide.wayOutApprovedPick': 'Zatwierdzono ją, zanim Pacioli sprawdzał stronę szablonu, więc nie można jej użyć. Poproś agenta o zmianę wiersza {line} na właściwy szablon i ponowną prośbę o zatwierdzenie; to zatwierdzenie będzie wtedy oznaczone „Zmienione od wniosku”.',
-    'vatSide.wayOutTill': 'Odrzuć ją i poproś agenta o poprawienie podatku pozycji {item}. Potem odrzuć tę sprzedaż w kasie i nabij ją ponownie: ten sam dzień, kwota i sposób płatności.',
+    'vatSide.wayOutTill': 'Odrzuć ją i poproś agenta o poprawienie podatku pozycji {item}. Potem odrzuć tę sprzedaż w kasie i nabij ją ponownie w następnej sesji: ten sam dzień, kwota i sposób płatności.',
     'vatSide.wayOutTillApproved': 'Zatwierdzono ją, zanim Pacioli sprawdzał stronę szablonu, więc nie można jej zaksięgować.',
     'vatSide.customerReturn': 'Jeśli to faktura wystawiona przez klienta za zwrócony towar, nie zapisuj jej jako faktury zakupu. Wystaw fakturę korygującą do sprzedaży. Jeśli e-fakturę tej sprzedaży wystawił Pacioli, najpierw zapytaj księgowego: korekta wystawiłaby kolejną e-fakturę.',
     'vatSide.wayOut': 'Odrzuć ją, a agent przygotuje ją ponownie z {takes}.',
@@ -2672,25 +2672,27 @@ export default language({
     'vatReturn.formula.positive': 'podane jako kwota dodatnia',
     'vatReturn.notOver': 'Ten okres kończy się {date}; liczby mogą się jeszcze zmienić.',
     'vatReturn.issue.BILLS_ON_SALES_VAT':
-      'Te faktury zakupu księgują VAT naliczony na {account}, więc [24] jest za niskie o {vat}, a [23] za wysokie o {vat}. Jeśli ta deklaracja nie jest jeszcze złożona, zleć anulowanie każdej z nich i ponowne ujęcie z podatkiem zakupu. Jeśli któraś jest zapłacona, najpierw anuluje się jej płatności, a potem ujmuje je ponownie. Jeśli deklaracja jest złożona albo miesiąc zamknięty, zapytaj księgowego, zanim cokolwiek zmienisz.',
+      'Te faktury zakupu księgują VAT naliczony na {account}, więc [24] i [25] są za niskie o {vat}, a [23] za wysokie o {vat}. Jeśli ta deklaracja nie jest jeszcze złożona, zleć anulowanie każdej z nich i ponowne ujęcie z podatkiem zakupu. Jeśli któraś jest zapłacona, najpierw anuluje się jej płatności, a potem ujmuje je ponownie. Jeśli deklaracja jest złożona albo miesiąc zamknięty, zapytaj księgowego, zanim cokolwiek zmienisz.',
     'vatReturn.issue.BILLS_ON_SALES_VAT.notes':
-      'Te korekty zakupu księgują VAT naliczony na {account}, więc [24] jest za wysokie o {vat}, a [23] za niskie o {vat}. Dotyczą faktur z innego okresu z tym samym podatkiem, więc zapytaj księgowego, zanim cokolwiek zmienisz.',
+      'Te korekty zakupu księgują VAT naliczony na {account}, więc [24] i [25] są za wysokie o {vat}, a [23] za niskie o {vat}. Dotyczą faktur z innego okresu z tym samym podatkiem, więc zapytaj księgowego, zanim cokolwiek zmienisz.',
     'vatReturn.issue.BILLS_VAT_NOT_READ':
-      'Te faktury zakupu księgują VAT naliczony na {account}, którego ta deklaracja nie czyta, więc [24] jest za niskie o {vat}, a [23] za wysokie o {vat}. W księgach są poprawne, więc ich nie anuluj. Popraw obie pozycje z księgowym przed złożeniem.',
+      'Te faktury zakupu księgują VAT naliczony na {account}, którego ta deklaracja nie czyta, więc [24] i [25] są za niskie o {vat}, a [23] za wysokie o {vat}. W księgach są poprawne, więc ich nie anuluj. Popraw pola [23], [24] i [25] z księgowym przed złożeniem.',
     'vatReturn.issue.BILLS_VAT_NOT_READ.notes':
-      'Te korekty zakupu księgują VAT naliczony na {account}, którego ta deklaracja nie czyta, więc [24] jest za wysokie o {vat}, a [23] za niskie o {vat}. W księgach są poprawne, więc ich nie anuluj. Popraw obie pozycje z księgowym przed złożeniem.',
+      'Te korekty zakupu księgują VAT naliczony na {account}, którego ta deklaracja nie czyta, więc [24] i [25] są za wysokie o {vat}, a [23] za niskie o {vat}. W księgach są poprawne, więc ich nie anuluj. Popraw pola [23], [24] i [25] z księgowym przed złożeniem.',
     'vatReturn.issue.BILLS_VAT_HELD':
-      'Te faktury zakupu wstrzymują VAT naliczony na {account} do czasu zapłaty: {vat}. Ta deklaracja liczy go w [23], a nie w [24], ani teraz, ani po zapłacie. Zapytaj księgowego, do której deklaracji należy, i popraw obie pozycje przed złożeniem.',
+      'Te faktury zakupu wstrzymują VAT naliczony na {account} do czasu zapłaty: {vat}. Ta deklaracja liczy go w [23], a nie w [24] i [25], ani teraz, ani po zapłacie. Zapytaj księgowego, do której deklaracji należy, i popraw pola [23], [24] i [25] przed złożeniem.',
     'vatReturn.issue.BILLS_VAT_HELD.notes':
-      'Te korekty zakupu zmniejszają VAT naliczony wstrzymany na {account}: {vat}. Ta deklaracja odejmuje go od [23], a nie od [24]. Zapytaj księgowego, do której deklaracji należy, i popraw obie pozycje przed złożeniem.',
+      'Te korekty zakupu zmniejszają VAT naliczony wstrzymany na {account}: {vat}. Ta deklaracja odejmuje go od [23], a nie od [24] i [25]. Zapytaj księgowego, do której deklaracji należy, i popraw pola [23], [24] i [25] przed złożeniem.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT':
-      'Te faktury sprzedaży księgują VAT należny na {account}, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. Jeśli nie jest jeszcze złożona i nie wystawiono dla nich e-faktury, zleć ich anulowanie i ponowne ujęcie z podatkiem sprzedaży. W przeciwnym razie zapytaj księgowego, zanim złożysz deklarację lub cokolwiek zmienisz.',
+      'Te faktury sprzedaży księgują VAT należny na {account}, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. Jeśli nie jest jeszcze złożona i nie wystawiono dla nich e-faktury, zleć ich anulowanie i ponowne ujęcie z podatkiem sprzedaży. Jeśli któraś jest zapłacona, najpierw anuluje się jej płatności, a potem ujmuje je ponownie. W przeciwnym razie zapytaj księgowego, zanim złożysz deklarację lub cokolwiek zmienisz.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT.notes':
       'Te korekty sprzedaży księgują VAT należny na {account}, więc ta deklaracja ich nie odejmuje: {net} przed podatkiem i {vat} VAT. Dotyczą sprzedaży z innego okresu z tym samym podatkiem, więc zapytaj księgowego, zanim cokolwiek zmienisz.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED':
-      'Te faktury sprzedaży księgują VAT należny na {account}, więc [28] jest za niskie o {vat}, a sprzedaż przed podatkiem, [30] lub [32], za wysoka o {vat}. Jeśli ta deklaracja nie jest jeszcze złożona i nie wystawiono dla nich e-faktury, zleć ich anulowanie i ponowne ujęcie z podatkiem sprzedaży. W przeciwnym razie zapytaj księgowego, zanim złożysz deklarację lub cokolwiek zmienisz.',
+      'Te faktury sprzedaży księgują VAT należny na {account}, więc [28] jest za niskie o {vat}, a sprzedaż przed podatkiem, [30] lub [32], za wysoka o {vat}. Jeśli ta deklaracja nie jest jeszcze złożona i nie wystawiono dla nich e-faktury, zleć ich anulowanie i ponowne ujęcie z podatkiem sprzedaży. Jeśli któraś jest zapłacona, najpierw anuluje się jej płatności, a potem ujmuje je ponownie. W przeciwnym razie zapytaj księgowego, zanim złożysz deklarację lub cokolwiek zmienisz.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED.notes':
       'Te korekty sprzedaży księgują VAT należny na {account}, więc [28] jest za wysokie o {vat}, a sprzedaż przed podatkiem, [30] lub [32], za niska o {vat}. Dotyczą sprzedaży z innego okresu z tym samym podatkiem, więc zapytaj księgowego, zanim cokolwiek zmienisz.',
+    'vatReturn.issue.saleAtTill':
+      'Sprzedaży z kasy nie można anulować. Jeśli jej okres jeszcze trwa, przyjmij zwrot w kasie i nabij ją ponownie. Jeśli się skończył, zapytaj księgowego.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE':
       'Te faktury sprzedaży używają własnego szablonu podatku firmy, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, do których pozycji należą, i dodaj je przed złożeniem.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes':
@@ -8230,11 +8232,17 @@ export default language({
     'till.taxSale.discard':
       'Odrzuć {invoice}, a potem poproś ponownie o zatwierdzenie.',
     'till.taxSale.againHere':
-      'Klient już zapłacił: nabij te same pozycje, dzień i płatności ({paid}).',
+      'Klient już zapłacił: nabij te same pozycje i płatności ({paid}).',
     'till.taxSale.againNext':
-      'Kasa jest już przeliczona, więc nabij tę sprzedaż ponownie w następnej sesji: te same pozycje, dzień i płatności ({paid}). Klient już zapłacił.',
+      'Kasa jest już przeliczona, więc nabij tę sprzedaż ponownie w następnej sesji: te same pozycje i płatności ({paid}). Klient już zapłacił.',
     'till.taxSale.counts':
       'To przeliczenie wykaże wtedy nadwyżkę {cash}, a następne taki sam brak.',
+    'till.taxSale.day':
+      'Zachowaj dzień sprzedaży, {day}: otwórz „{paper}” i wpisz go w polu „{field}”.',
+    'till.taxSale.clears':
+      'Jeśli oba przeliczenia wypadają w różnych miesiącach, każdy miesiąc pokaże własną różnicę. Gdy obie sesje będą zaksięgowane, poproś agenta o zapis na {cash}, który je rozliczy: Wn {debit}, Ma {credit}.',
+    'till.taxSale.counted':
+      '{invoice} odrzucono po przeliczeniu kasy, bo podatek pozycji {item}, {tax}, dotyczy zakupów.',
     'till.taxSale.paidBy':
       '{amount}: {method}',
     'till.taxSale.button':

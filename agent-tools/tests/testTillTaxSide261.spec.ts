@@ -12,13 +12,16 @@ import type { DocValueMap } from 'fyo/core/types';
 import { ValidationError } from 'fyo/utils/errors';
 import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import * as wrongSide from 'models/baseModels/Tax/wrongSide';
+import { companyTodaySync } from 'models/companyTimeZone';
+import { setPeriodLock } from 'models/closing/periodLock';
 import { openTillSession } from 'models/inventory/Point of Sale/tillSessionCore';
 import setupInstance from 'setup/setupInstance';
 import test, { Test } from 'tape';
 import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
-import { parseCalendarDate } from 'utils/dates';
+import { parseCalendarDate, storedCalendarDate } from 'utils/dates';
 import { lapseOf } from '../approvalEvents';
 import { postUiBatch } from '../approverPost';
+import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
@@ -27,6 +30,7 @@ import {
   closeSession,
   discardSale,
   priceSale,
+  recordReturn,
   recordSale,
   tillError,
 } from '../till/tillWrites';
@@ -37,6 +41,7 @@ type Any = any;
 const TOKEN = 'test-approver-token-till-side-261-0001';
 const SI = 'SalesInvoice';
 const OWN = 'Own 10 on 1331';
+const OWN8 = 'Own 8 on 1331';
 let seq = 0;
 const key = (what: string) => `ts261-${what}-${++seq}-abcdefgh`;
 
@@ -52,6 +57,9 @@ const leaf = async (filters: Record<string, unknown>) =>
       order: 'asc',
     })
   ).map((r) => r.name as string);
+const numbered = async (accountNumber: string) =>
+  (await raw('Account', { fields: ['name'], filters: { accountNumber } }))[0]
+    .name as string;
 const tool = async (name: string, input: Record<string, unknown>) =>
   (
     await invokeAgentTool(fyo, name, {
@@ -61,6 +69,8 @@ const tool = async (name: string, input: Record<string, unknown>) =>
       ...input,
     })
   ).result as Any;
+const tool0 = async (name: string, input: Any) =>
+  (await invokeAgentTool(fyo, name, input)).result as Any;
 const decide = (batch: string, decision = 'approve') =>
   decideBatch(
     fyo,
@@ -119,13 +129,13 @@ const ring = async (session: string, s: Sale) => {
   return sale.invoice as string;
 };
 /** As one rung up before the update, on the company's own purchase tax. */
-const old = async (session: string, s: Sale) => {
+const old = async (session: string, s: Sale, tax = OWN) => {
   const name = await ring(session, s);
   for (const r of await raw('SalesInvoiceItem', {
     fields: ['name'],
     filters: { parent: name },
   }))
-    await fyo.db.update('SalesInvoiceItem', { name: r.name, tax: OWN } as Any);
+    await fyo.db.update('SalesInvoiceItem', { name: r.name, tax } as Any);
   fyo.doc.removeFromCache(SI, name);
   return name;
 };
@@ -207,9 +217,6 @@ test('261 till: setup', async (t) => {
     } as Any,
     fyo
   );
-  const numbered = async (accountNumber: string) =>
-    (await raw('Account', { fields: ['name'], filters: { accountNumber } }))[0]
-      .name as string;
   const own = (n: string) => !/discount|round|521|chiết khấu/i.test(n);
   const incomeAccount = (await leaf({ rootType: 'Income' })).find(own)!;
   const [, expenseAccount, discountAccount] = (
@@ -221,12 +228,16 @@ test('261 till: setup', async (t) => {
     enablePricingRule: true,
     enableCouponCode: true,
   });
-  await fyo.doc
-    .getNewDoc('Tax', {
-      name: OWN,
-      details: [{ account: await numbered('1331'), rate: 10 }],
-    } as DocValueMap)
-    .sync();
+  for (const [name, rate] of [
+    [OWN, 10],
+    [OWN8, 8],
+  ] as const)
+    await fyo.doc
+      .getNewDoc('Tax', {
+        name,
+        details: [{ account: await numbered('1331'), rate }],
+      } as DocValueMap)
+      .sync();
   for (const name of ['Cup', 'Plate'])
     await fyo.doc
       .getNewDoc('Item', {
@@ -362,7 +373,7 @@ test('261 till: in an open session, rung up again as it was', async (t) => {
       `${what}: the close is refused, and names it`
     );
     t.ok(
-      /Set Cup's tax to VAT-10-OUT.*ring it up again here with the same lines, day and payments/.test(
+      /Set Cup's tax to VAT-10-OUT.*ring it up again here with the same lines and payments, and its own day: soldAt \d{4}/.test(
         String(r?.message)
       ),
       String(r?.message)
@@ -542,6 +553,182 @@ test('261 till: approved with a key replaced since: locked, as for other drafts'
   t.equal(await discard(session, bad), null, 'with the key back, the way out');
   await finish(t, session, '220000.00', 'and it ends');
   await nextSession(t, 220000);
+});
+
+test('261 till: counted: its own day and rate, and what the two counts post', async (t) => {
+  const DAY = '2026-11-30';
+  const soldAt = `${DAY}T21:40`;
+  const paid = 216000;
+  const books = async () => {
+    const sum = new Map<string, number>();
+    for (const r of await raw('AccountingLedgerEntry', {
+      fields: ['account', 'debit', 'credit'],
+      filters: { reverted: false },
+    }))
+      sum.set(
+        r.account,
+        (sum.get(r.account) ?? 0) + Number(r.debit) - Number(r.credit)
+      );
+    return sum;
+  };
+  const start = await books();
+  const moved = async () =>
+    Object.fromEntries(
+      [...(await books())]
+        .map(([a, v]) => [a.split(' ')[0], v - (start.get(a) ?? 0)] as const)
+        .filter(([, v]) => v)
+        .sort(([a], [b]) => (a < b ? -1 : 1))
+    );
+  const daysOf = async (invoice: string) => {
+    const pays = await raw('PaymentFor', {
+      fields: ['parent'],
+      filters: { referenceName: invoice },
+    });
+    const rows = [
+      ...(await raw(SI, { fields: ['date'], filters: { name: invoice } })),
+      ...(await raw('Payment', {
+        fields: ['date'],
+        filters: { name: ['in', pays.map((r) => r.parent)] },
+      })),
+    ];
+    return rows.map((r) => storedCalendarDate(r.date));
+  };
+
+  await setTax('VAT-8-OUT');
+  const session = await open();
+  const bad = await old(session, { cash: paid, soldAt }, OWN8);
+  const good = await ring(session, { item: 'Plate', bank: 220000 });
+  cash += paid;
+  await post(await approvedBefore(session));
+  const [held] = (await view(session)).heldTaxSales;
+  t.deepEqual(
+    [held.soldOn, held.takes, Object.values(held.clears).map(String)],
+    [DAY, 'VAT-8-OUT', [await numbered('3381'), await numbered('1381')]],
+    "the sale's day, the tax of that day, and the entry that clears the counts"
+  );
+  const told = await refusal(() => close(session));
+  t.ok(
+    /next session.*its own day: soldAt 2026-11-30\. This count is then over by 216000\.00.*Once both have posted, clear them with an entry for 216000\.00: debit 3381 .*, credit 1381 /.test(
+      String(told?.message)
+    ),
+    String(told?.message)
+  );
+  t.deepEqual(told?.details.waiting, [good], 'the refusal names what waits');
+  t.notOk((await view(session)).countedTaxSales, 'nothing discarded yet');
+  const gone = (await discardSale(fyo, session, bad, {
+    idempotencyKey: key('discard'),
+    discardedBy: 'Owner',
+    reason: 'on a purchase tax',
+  })) as Any;
+  t.ok(/soldAt 2026-11-30/.test(gone.sale.message), 'the answer says it too');
+  await finish(t, session, `${paid}.00`, 'over by its cash');
+  t.deepEqual(
+    (await view(session)).countedTaxSales.map((c: Any) => [
+      c.invoice,
+      c.soldOn,
+      c.paid[0].amount,
+    ]),
+    [[bad, DAY, `${paid}.00`]],
+    'posted: the page still says why it was over'
+  );
+
+  const next = await open();
+  const again = await ring(next, { cash: paid, soldAt });
+  t.deepEqual(await daysOf(again), [DAY, DAY], 'its day, and its payment');
+  await finish(t, next, `-${paid}.00`, 'the next is short by it');
+  const sold = { '1111': paid, '5111': -400000, '33311': -36000 };
+  const [bank] = await leaf({ accountType: 'Bank' });
+  const all = { ...sold, [bank.split(' ')[0]]: 220000 };
+  t.deepEqual(
+    await moved(),
+    { ...all, '1381': paid, '3381': -paid },
+    'the two differences are left on two accounts'
+  );
+  const entry = await tool('create_draft_journal_entry', {
+    date: companyTodaySync(fyo),
+    lines: [
+      { account: held.clears.debit, debit: String(paid) },
+      { account: held.clears.credit, credit: String(paid) },
+    ],
+  });
+  const asked = await tool('request_approval', {
+    schemaName: 'JournalEntry',
+    name: entry.name,
+  });
+  await decideApproval(
+    fyo,
+    asked.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    } as Any,
+    TOKEN
+  );
+  await tool('submit_document', {
+    schemaName: 'JournalEntry',
+    name: entry.name,
+  });
+  t.deepEqual(await moved(), all, 'the entry clears both: the sales alone');
+
+  // The month was closed meanwhile.
+  const lock = (lockDate: string | null) =>
+    setPeriodLock(fyo, {
+      lockDate,
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'issue 261 test',
+      reopen: !lockDate,
+    });
+  await lock(DAY);
+  const late = await open();
+  await ring(late, { cash: paid, soldAt });
+  cash += paid;
+  const shut = await refusal(() => close(late));
+  t.ok(
+    shut?.code === 'PERIOD_LOCKED' &&
+      /books are closed up to 2026-11-30.*An approver can reopen the period/.test(
+        String(shut.message)
+      ),
+    `its month closed since: ${String(shut?.message)}`
+  );
+  t.equal((await view(late)).status, 'open', 'nothing was counted');
+  await lock(null);
+  await finish(t, late, '0', 'reopened: it posts on its day');
+  await setTax('VAT-10-OUT');
+});
+
+test('261 till: posted before the update: named by the return, and mended at the till', async (t) => {
+  const period = companyTodaySync(fyo).slice(0, 7);
+  const named = async () =>
+    (await tool0('get_vat_return', { period })).issues
+      .filter((i: Any) => i.code === 'SALES_ON_PURCHASE_VAT')
+      .map((i: Any) => [i.documents, i.till, i.message]);
+  t.deepEqual(await named(), [], 'none before');
+  const session = await open();
+  const bad = await old(session, { cash: 220000 });
+  cash += 220000;
+  await asBefore(() => finish(t, session, '0', 'posted before the update'));
+  const [[documents, till, message]] = await named();
+  t.deepEqual([documents, till], [[bad], true], 'named, as a till sale');
+  t.ok(
+    /can't be cancelled.*return it at the till and ring it up again/.test(
+      message
+    ),
+    message
+  );
+  const next = await open();
+  await recordReturn(fyo, next, {
+    idempotencyKey: key('return'),
+    draftedBy: 'Dee',
+    returnAgainst: bad,
+    lines: [{ item: 'Cup', quantity: 2 }],
+    refundMethod: 'Cash',
+  });
+  await ring(next, { cash: 220000 });
+  await finish(t, next, '0', 'returned and rung up again: the drawer ties');
+  t.deepEqual(await named(), [], 'and the return has nothing left to name');
 });
 
 test('261 till: cleanup', async (t) => {
