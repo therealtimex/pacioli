@@ -35,6 +35,7 @@ import { decideBatch, describeBatch, getBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { setupVnTestFyo } from './vnFixture';
+import { approvedEarlier } from './approvedEarlier';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -108,14 +109,18 @@ async function discard(fyo: Fyo, d: Drafted) {
   }
 }
 
+// Before issue 259 an entry that waits for another could be asked for alone.
 async function requested(fyo: Fyo, doc: Doc) {
-  const { record } = (await requestApproval(fyo, {
+  const ask: Parameters<typeof requestApproval>[1] = {
     schemaName: ModelNameEnum.JournalEntry,
     name: String(doc.name),
     agentId: 'close-agent',
     reason: 'the year-end close (synthetic)',
     key: `r170c-${++seq}`,
-  })) as Any;
+  };
+  const { record } = (await approvedEarlier(() =>
+    requestApproval(fyo, ask)
+  )) as Any;
   return record.id as string;
 }
 

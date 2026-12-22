@@ -29,6 +29,7 @@ import { handleApprovalsRequest } from '../approverHttp';
 import { toAgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { approvedEarlier } from './approvedEarlier';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -580,7 +581,8 @@ test('core-verify r115: a grant under posted entries stays; a payment posts afte
     journalEntry: hand.name,
   } as Any);
   await grantDoc.sync();
-  const posting = await refusal(post(hand.name));
+  // Asked for and approved before issue 259; now asking already refuses it.
+  const posting = await refusal(approvedEarlier(() => post(hand.name)));
   t.deepEqual(
     posting,
     [

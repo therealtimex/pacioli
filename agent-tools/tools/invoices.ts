@@ -2044,6 +2044,35 @@ export async function postOrRefuse(doc: Doc, post: () => Promise<unknown>) {
   }
 }
 
+/**
+ * What posting checks before the core does: a settlement still covered by the
+ * amount on account; the pricing rules and coupons still as applied (#15); a
+ * receipt or shipment made from an invoice still within it (#19).
+ */
+export async function assertSubmittable(fyo: Fyo, doc: Doc) {
+  await assertSettlementCovered(fyo, doc);
+  await assertPricingCurrent(fyo, doc);
+  await assertTransferWithinInvoice(fyo, doc);
+}
+
+/**
+ * Posts a draft: the one way for submit_document, a batch, the approval UI
+ * and, since issue 259, the trial at approving, so that they can't differ.
+ * The approval check is the posting gate (agent-tools/postingGate.ts): the
+ * core asks it inside submit(), with the content it is about to write, and
+ * writes nothing if it refuses. Returns the approval or batch item used.
+ */
+export async function submitChecked(
+  fyo: Fyo,
+  doc: Doc,
+  beforeSubmit: () => Promise<void> = () => Promise.resolve()
+): Promise<string | null> {
+  await assertSubmittable(fyo, doc);
+  await beforeSubmit();
+  await postOrRefuse(doc, () => doc.submit());
+  return approvalRefFor(doc, 'submit') ?? null;
+}
+
 /** A payment's invoice outstanding as it stands, before a submit or cancel. */
 async function paymentInvoiceOutstanding(fyo: Fyo, doc: Doc): Promise<Money | null> {
   if (doc.schemaName !== PAYMENT) return null;
@@ -2105,17 +2134,9 @@ export const submitDocument: WriteTool = {
 
     const outstandingBefore = await paymentInvoiceOutstanding(fyo, doc);
 
-    // The approval check is the posting gate (agent-tools/postingGate.ts):
-    // the core asks it inside submit(), with the content it is about to
-    // write, and writes nothing if it refuses.
-    // A settlement must still be covered by the amount on account.
+    let approvalId: string | null;
     try {
-      await assertSettlementCovered(fyo, doc);
-      await assertPricingCurrent(fyo, doc);
-      // #19: a receipt or shipment made from an invoice stays within it.
-      await assertTransferWithinInvoice(fyo, doc);
-      await call.attach(input.schemaName, input.name);
-      await postOrRefuse(doc, () => doc.submit());
+      approvalId = await submitChecked(fyo, doc, () => call.attach(input.schemaName, input.name));
     } catch (error) {
       // Lead's discard rule: a core or tool refusal under a current approval
       // or batch is recorded on it, so the draft can be discarded (lapse.ts).
@@ -2126,7 +2147,6 @@ export const submitDocument: WriteTool = {
       throw error;
     }
 
-    const approvalId = approvalRefFor(doc, 'submit');
     if (!approvalId) {
       throw new AgentToolError(
         'EXECUTION_ERROR',

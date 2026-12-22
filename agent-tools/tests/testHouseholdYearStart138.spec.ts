@@ -26,6 +26,7 @@ import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { dateFromISO } from '../money';
 import { approvalsPostingGate } from '../postingGate';
+import { approvedEarlier } from './approvedEarlier';
 
 pinClock('2028-06-30T10:00:00+07:00');
 
@@ -192,10 +193,17 @@ test('a household’s year start draft from before: named, refused, discarded', 
     'the close check names it'
   );
   t.ok(/discard_draft/.test(ys.notNeeded[0].words), 'with its way out');
-  const req = await write(fyo, 'request_approval', {
-    schemaName: 'JournalEntry',
-    name: waiting,
-  });
+  const ask = () =>
+    write(fyo, 'request_approval', {
+      schemaName: 'JournalEntry',
+      name: waiting,
+    });
+  t.match(
+    String((await refused(ask))?.message),
+    /a household has no year start/,
+    'asked for now: refused, with the reason'
+  );
+  const req = await approvedEarlier(ask);
   const id = req.approval?.id ?? req.id;
   const view = (await describeApproval(fyo, (await getApproval(fyo, id))!, {
     checkPosting: true,

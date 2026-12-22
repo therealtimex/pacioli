@@ -1291,7 +1291,12 @@ for (const c of COUNTRIES) {
       const settings = fyo.singles.AccountingSettings!;
       const roundOff = settings.roundOffAccount as string;
       const none = async () => {
+        // A null isn't stored, and any reload brings the old account back.
         await settings.setAndSync('discountAccount', null);
+        await fyo.db.deleteAll('SingleValue', {
+          parent: 'AccountingSettings',
+          fieldname: 'discountAccount',
+        });
       };
       await none();
       for (const schema of SIDES) {

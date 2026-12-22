@@ -19,6 +19,7 @@ import { approvalsPostingGate } from '../postingGate';
 import { handleViewRequest } from '../viewHttp';
 import { UI_DRAFT_TOOLS, uiDraftInput } from 'server/routes/uiDrafts';
 import { check, coverage, shapeOfExport } from './typeShape';
+import { approvedEarlier } from './approvedEarlier';
 
 const APPROVER_TOKEN = 'test-approver-token-restrictions-0123456789';
 
@@ -403,7 +404,7 @@ test('two approved drafts that fit apart but not together: the second is refused
   const r2 = (await write('create_draft_restriction_release', {
     restriction: WINTER, amount: '600.00', date: '2027-01-06',
   })).journalEntry.name;
-  const batch = await approve([r1, r2]);
+  const batch = await approvedEarlier(() => approve([r1, r2]));
   const out = await write('submit_batch', { batchId: batch });
   const states = await Promise.all(
     [r1, r2].map(async (n) => Boolean((await fyo.doc.getDoc('JournalEntry', n)).submitted))

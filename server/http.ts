@@ -20,6 +20,12 @@
  *   registered with `{ concurrent: true }`. fyo holds one SQLite connection
  *   and docs are multi-step async; serialising keeps a submit from
  *   interleaving with another write or a report read.
+ * - While an approval is tried (issue 259), up to minutes for thousands of
+ *   documents, that one connection holds postings that are then undone. A
+ *   concurrent route that reads or writes a company's documents then would see
+ *   them, or lose its write. GET /api/session writes who read: that is kept
+ *   because it goes through `serialized` (agent-tools/invoke.ts), as every
+ *   trial does. A new one has to as well.
  */
 import { decodePathPart, parseRequestTarget } from 'utils/requestTarget';
 import { DATABASE_ERROR_MESSAGE, isRawDatabaseError } from 'utils/sqlError';

@@ -14,7 +14,7 @@ import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import { resolveSetupWizardOptions, NewCompanyOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
-import { getTestFyo } from 'tests/helpers';
+import { allowAllPostingGateForTests, getTestFyo } from 'tests/helpers';
 import { ModelNameEnum } from 'models/types';
 import { parseCalendarDate } from 'utils/dates';
 import {
@@ -30,6 +30,7 @@ import {
 import { decideBatch, describeBatch, getBatch } from '../batches';
 import { handleApprovalsRequest, shownStatusOf } from '../approverHttp';
 import { AgentToolError } from '../errors';
+import { approvalsPostingGate } from '../postingGate';
 import { invokeAgentTool } from '../invoke';
 import { setPartnerShares } from '../partners';
 
@@ -54,9 +55,21 @@ const owner = {
 const opened: Fyo[] = [];
 let seq = 0;
 
+/** The approvals gate, but for the year's own entries, which `je` posts. */
+let booking = false;
+const gate = {
+  ...approvalsPostingGate,
+  check: (...a: Any[]) =>
+    (
+      (booking ? allowAllPostingGateForTests : approvalsPostingGate) as Any
+    ).check(...a),
+  confirmed: (...a: Any[]) =>
+    booking ? Promise.resolve() : (approvalsPostingGate as Any).confirmed(...a),
+} as typeof approvalsPostingGate;
+
 async function company(more: Record<string, unknown>): Promise<Fyo> {
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
-  const fyo = getTestFyo();
+  const fyo = getTestFyo({ postingGate: gate });
   const options = await resolveSetupWizardOptions(fyo, {
     companyName: `Approval Close Sample ${++seq} (synthetic)`,
     bankName: 'Synthetic Bank',
@@ -91,7 +104,12 @@ async function je(fyo: Fyo, day: string, rows: [string, number, number][]) {
     })),
   } as DocValueMap);
   await doc.sync();
-  await doc.submit();
+  booking = true;
+  try {
+    await doc.submit();
+  } finally {
+    booking = false;
+  }
   return doc;
 }
 

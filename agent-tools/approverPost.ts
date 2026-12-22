@@ -33,12 +33,9 @@ import {
 } from './batches';
 import { AgentToolError, fieldError } from './errors';
 import { loadDoc } from './helpers';
-import { approvalRefFor } from './postingGate';
 import { runAsApprover } from './selfApproval';
-import { assertPricingCurrent, postOrRefuse } from './tools/invoices';
+import { submitChecked } from './tools/invoices';
 import { postApprovedBatch } from './tools/batches';
-import { assertSettlementCovered } from './tools/settlement';
-import { assertTransferWithinInvoice } from './stockLinkView';
 import { requestApproval } from './approvals';
 
 export async function requestFromUi(
@@ -161,19 +158,8 @@ export async function postUiApproval(fyo: Fyo, id: string, postedBy: string) {
 
   // The gate decides, under the approver origin: only an approved,
   // verifying UI request for exactly this content lets it post.
-  await assertSettlementCovered(fyo, doc);
-  // #15 (verifier-2 r29): the pricing rules and coupons still as applied,
-  // as for an agent's posting (a coupon's use limit included).
-  await assertPricingCurrent(fyo, doc);
-  // #19 (lead r67, core-dev-2's code map): a linked receipt or shipment
-  // still within its invoice, and an invoice made from one still backed by
-  // it, as both agent submit paths check (submit_document, submit_batch).
-  // lead r75: this is the early check, for a refusal on a field in the
-  // tools' words; the core holds the same rules as a backstop at posting
-  // (models/inventory/stockLinkChecks.ts), which this one calls.
-  await assertTransferWithinInvoice(fyo, doc);
-  await runAsApprover(() => postOrRefuse(doc, () => doc.submit()));
-  const ref = approvalRefFor(doc, 'submit');
+  // The checks before it are the agent's own paths' (submitChecked).
+  const ref = await runAsApprover(() => submitChecked(fyo, doc));
   if (!ref) {
     throw new AgentToolError(
       'EXECUTION_ERROR',

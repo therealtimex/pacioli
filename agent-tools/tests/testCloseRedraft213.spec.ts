@@ -39,6 +39,7 @@ import {
   VN_CLOSING_DRAFTS,
   VN_OTHER_CLOSING_DRAFTS,
 } from 'models/closing/yearEnd';
+import { approvedEarlier } from './approvedEarlier';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -156,10 +157,10 @@ async function request(
   if (names.length === 1 || singles) {
     const out: Req[] = [];
     for (const name of names) {
-      const r = await write(fyo, 'request_approval', {
-        schemaName: 'JournalEntry',
-        name,
-      });
+      // As before issue 259: the result waits for the entries before it.
+      const r = await approvedEarlier(() =>
+        write(fyo, 'request_approval', { schemaName: 'JournalEntry', name })
+      );
       out.push({ kind: 'single', id: r.approval.id as string });
     }
     return out;
@@ -172,7 +173,9 @@ async function request(
 
 const decideReq = (fyo: Fyo, r: Req, d: 'approve' | 'reject') =>
   r.kind === 'single'
-    ? decideApproval(fyo, r.id, decide(d), APPROVER_TOKEN)
+    ? approvedEarlier(() =>
+        decideApproval(fyo, r.id, decide(d), APPROVER_TOKEN)
+      )
     : decideBatch(fyo, r.id, decide(d), APPROVER_TOKEN);
 
 const statusOf = async (fyo: Fyo, r: Req) =>

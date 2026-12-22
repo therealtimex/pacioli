@@ -24,6 +24,7 @@ import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
 import { openingBeside } from '../openings';
 import { approvalsPostingGate } from '../postingGate';
+import { approvedEarlier } from './approvedEarlier';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -704,7 +705,7 @@ test('the amount is checked against the posted opening when the entry posts', as
   await items(E, ['Gạo mẫu']);
   const r = await receive(E, [['Gạo mẫu', 3500]]);
   const o = await write(E, 'create_draft_opening_stock_offset');
-  await approve(E, 'JournalEntry', o.name);
+  await approvedEarlier(() => approve(E, 'JournalEntry', o.name));
   const tryIt = async () => {
     const x = await refusal(submit(E, 'JournalEntry', o.name));
     return [x?.reason, x?.message ?? ''];
@@ -1094,7 +1095,7 @@ test('refused for a second opening still a draft: the refusal names it', async (
     { besideOpening: [one.name] }
   );
   const o = await write(Q, 'create_draft_opening_stock_offset');
-  await approve(Q, 'JournalEntry', o.name);
+  await approvedEarlier(() => approve(Q, 'JournalEntry', o.name));
   const x = await refusal(submit(Q, 'JournalEntry', o.name));
   t.equal(x?.reason, 'OPENING_STOCK_CHANGED', 'both openings in it: refused');
   t.ok(

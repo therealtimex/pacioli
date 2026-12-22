@@ -263,7 +263,12 @@ function tools(fyo: ReturnType<typeof getTestFyo>, key: string) {
 
   test('the write-off account: refused while unusable, then set through update_accounting_settings with its audit record', async (t) => {
     const settings = await fyo.doc.getDoc('AccountingSettings');
+    // A null isn't stored, and any reload brings the old account back.
     await settings.setAndSync({ writeOffAccount: null } as Any);
+    await fyo.db.deleteAll('SingleValue', {
+      parent: 'AccountingSettings',
+      fieldname: 'writeOffAccount',
+    });
     const inv = await invoice(DONOR, '2026-03-04', '1000');
     const before = await count('Payment');
     const none = await refused(() =>

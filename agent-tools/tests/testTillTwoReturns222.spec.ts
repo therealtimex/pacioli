@@ -25,6 +25,7 @@ import { approvalsPostingGate } from '../postingGate';
 import { handleTillRequest } from '../till/tillHttp';
 import { tillSessionView } from '../till/tillViews';
 import { accountName, setupVnTestFyo } from './vnFixture';
+import { approvedEarlier } from './approvedEarlier';
 
 const APPROVER_TOKEN = 'test-approver-token-till-two-returns-222';
 type Any = any;
@@ -461,7 +462,7 @@ async function asBefore<T>(work: () => Promise<T>): Promise<T> {
   const own = Invoice.prototype.pendingTillReturnsBefore;
   Invoice.prototype.pendingTillReturnsBefore = async () => [];
   try {
-    return await work();
+    return await approvedEarlier(work);
   } finally {
     Invoice.prototype.pendingTillReturnsBefore = own;
   }

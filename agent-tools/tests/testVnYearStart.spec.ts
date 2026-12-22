@@ -819,13 +819,14 @@ test('a Polish general year-end draft keeps the English copy of its remark', asy
       } as Any),
       fyo
     );
-    // Use the generic chart's short account names; select Polish as the
-    // company's print language before drafting the closing entry.
-    (fyo.singles.AccountingSettings as Any).country = 'Poland';
     const P = helpers(fyo, 'pl-close-copy');
     await P.year('PL26', ['2026-03-10', '2026-04-10'], '1000', '400', {
       income: 'Sales', expense: 'Cost of Goods Sold', cash: 'Cash',
     });
+    // Use the generic chart's short account names; select Polish as the
+    // company's print language before drafting the closing entry. In memory
+    // only, so after the approvals: they read the settings again.
+    (fyo.singles.AccountingSettings as Any).country = 'Poland';
     const close = await closeTool(P, '2026-12-31');
     const name = close.entries[0].journalEntry.name;
     const doc = await fyo.doc.getDoc('JournalEntry', name);

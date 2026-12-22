@@ -13,6 +13,7 @@ import { createAgentToolsHandler, handleAgentToolsRequest } from '../http';
 import { invokeAgentTool } from '../invoke';
 import { AGENT_TOOLS } from '../registry';
 import { AGENT_TOOL_CALL } from '../store';
+import { approvedEarlier } from './approvedEarlier';
 
 const APPROVER_TOKEN = 'test-approver-token-0123456789abcdef';
 const AGENT_TOKEN = 'test-agent-token-0123456789abcdef';
@@ -744,9 +745,15 @@ test('WP2.2: the posting gate is the only check, for every path into the core', 
   const auto = await run('create_draft_sales_invoice', draftInput(k('draft'), { date: '2026-10-22' }));
   const autoDoc = await fyo.doc.getDoc('SalesInvoice', auto.name, { skipDocumentCache: true });
   await autoDoc.setAndSync({ makeAutoPayment: true, autoPaymentAccount: 'Cash' });
-  const areq = await run('request_approval', { idempotencyKey: k('req'), ...who, schemaName: 'SalesInvoice', name: auto.name });
+  const autoAsk = { ...who, schemaName: 'SalesInvoice', name: auto.name };
+  const areq = await run('request_approval', { idempotencyKey: k('req'), ...autoAsk });
   t.equal(areq.approval.snapshot.makeAutoPayment, true, 'the approver sees the flag');
-  await approve(areq.approval.id);
+  await approve(areq.approval.id).then(
+    () => t.fail('approved though the gate refuses it'),
+    (e) => t.equal(e.details?.reason, 'POSTING_REFUSED', 'not approved')
+  );
+  // Approved before issue 259.
+  await approvedEarlier(() => approve(areq.approval.id));
   const beforeAuto = await counts();
   const autoErr = await fails('submit_document', { idempotencyKey: k('submit'), ...who, schemaName: 'SalesInvoice', name: auto.name });
   t.equal(autoErr.code, 'POSTING_REFUSED');

@@ -21,6 +21,7 @@ import { AgentToolError, toAgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { setupVnTestFyo } from './vnFixture';
+import { approvedEarlier } from './approvedEarlier';
 
 const APPROVER_TOKEN = 'test-approver-token-fx-0123456789ab';
 const fyo = getTestFyo({ postingGate: approvalsPostingGate });
@@ -454,17 +455,25 @@ test('create_draft_revaluation: a draft the books moved past is refused as stale
   const req = (await run('request_batch_approval', {
     documents: [{ schemaName: 'JournalEntry', name: stale.journalEntry.name }],
   })) as { batch: { id: string } };
-  await decideBatch(
-    fyo,
-    req.batch.id,
-    {
-      decision: 'approve',
-      approverId: 'human-1',
-      approverKind: 'human',
-      reason: 'checked',
-    },
-    APPROVER_TOKEN
-  );
+  const approve = () =>
+    decideBatch(
+      fyo,
+      req.batch.id,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      APPROVER_TOKEN
+    );
+  try {
+    await approve();
+    t.fail('approved though stale');
+  } catch (e) {
+    t.equal((e as Any).details?.reason, 'REVALUATION_STALE', 'not approved');
+  }
+  await approvedEarlier(approve);
   const out = await run('submit_batch', { batchId: req.batch.id });
   t.deepEqual(
     [

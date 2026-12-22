@@ -28,6 +28,7 @@ import { decideApproval, keyIdFor, requestApproval } from '../approvals';
 import { decideBatch, describeBatch, getBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { approvedEarlier } from './approvedEarlier';
 import { runAsApprover } from '../selfApproval';
 import { lapseOf } from '../approvalEvents';
 import { tillSessionView } from '../till/tillViews';
@@ -359,7 +360,7 @@ for (const c of COUNTRIES) {
     const none = () => Promise.resolve(null);
     Object.assign(returnLimit, { returnOverLimit: none, overpaidBy: none });
     try {
-      return await call();
+      return await approvedEarlier(call);
     } finally {
       Object.assign(returnLimit, { returnOverLimit, overpaidBy });
       Invoice.prototype.redeemedReturnRefusal = own;

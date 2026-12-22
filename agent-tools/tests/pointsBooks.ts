@@ -19,6 +19,7 @@ import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { closedAtEnd } from './returnsWithin';
 import type { Any } from './returnsWithin';
+import { approvedEarlier } from './approvedEarlier';
 
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call */
 let seq = 0;
@@ -448,7 +449,7 @@ export async function asBefore273<T>(run: () => Promise<T>): Promise<T> {
     set: () => undefined,
   });
   try {
-    return await run();
+    return await approvedEarlier(run);
   } finally {
     proto.keepReturnedPointsValue = own;
     delete proto._plannedBefore;

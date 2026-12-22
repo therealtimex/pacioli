@@ -466,9 +466,10 @@ test('#46: outside the tools, the functions that post directly are the known one
       'agent-tools/approverHttp.ts:handleApprovalsRequest -> postUiApproval',
       'agent-tools/approverHttp.ts:handleBatch -> decideBatch',
       'agent-tools/approverHttp.ts:handleBatch -> postUiBatch',
-      'agent-tools/approverPost.ts:postUiApproval -> fyo/model/doc.ts:submit',
       'agent-tools/approverPost.ts:postUiBatch -> postApprovedBatch',
-      'agent-tools/tools/batches.ts:postApprovedBatch -> fyo/model/doc.ts:submit',
+      // Trying what is being approved, then undoing it (issue 259).
+      'agent-tools/postingTrial.ts:post -> postApprovedBatch',
+      'agent-tools/tools/invoices.ts:submitChecked -> fyo/model/doc.ts:submit',
       // `yarn server:trace`, a dev check on a temp company; no route.
       'server/tools/importTrace.ts:exercise -> decideApproval',
       'server/tools/importTrace.ts:exercise -> models/Transactional/Transactional.ts:submit',

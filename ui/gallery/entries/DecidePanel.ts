@@ -37,6 +37,33 @@ const after =
     );
 const QUICK_APPROVE = ['[data-test=quick-reason]', '[data-test=approve]'];
 const SEND = [...QUICK_APPROVE, '[data-test=confirm-send]'];
+const BATCH: Partial<Props> = {
+  id: 'APB-0042',
+  confirm: {
+    kind: 'batch',
+    documents: 12,
+    debit: '1941973000',
+    credit: '1941973000',
+  },
+};
+/** Issue 259: approving tries the posting. */
+const WHY =
+  'The payment takes 6.000.000, more than the 5.000.000 the bill still owes.';
+const POSTING_REFUSED = refused(422, 'BUSINESS_RULE_VIOLATION', WHY, {
+  reason: 'POSTING_WOULD_REFUSE',
+  schemaName: 'Payment',
+  name: 'PAY-1412',
+  waitsFor: [{ schemaName: 'PurchaseInvoice', name: 'PINV-1088' }],
+  postingRefused: { message: WHY },
+});
+const POSTING_REFUSED_IN_BATCH = refused(422, 'BUSINESS_RULE_VIOLATION', WHY, {
+  reason: 'POSTING_WOULD_REFUSE',
+  schemaName: 'Payment',
+  name: 'PAY-1412',
+  postingRefused: { message: WHY, place: { at: 3, of: 12 } },
+});
+/** The connection ended before the answer: status 0, as api.ts gives it. */
+const NO_CONNECTION = refused(0, 'NETWORK', 'Failed to fetch');
 
 export default defineEntry({
   id: 'decide-panel',
@@ -93,6 +120,57 @@ export default defineEntry({
             decidedOn: '2026-12-12T09:14',
           }),
         },
+        SEND
+      ),
+    },
+    {
+      id: 'posting-refused',
+      kind: 'error',
+      label:
+        'Approving tried the posting, and it was refused: which, why, and what it may wait for',
+      alone: true,
+      render: after({ decide: POSTING_REFUSED }, SEND),
+    },
+    {
+      id: 'posting-refused-batch',
+      kind: 'error',
+      label: 'The same for a batch: which document, and its place',
+      alone: true,
+      render: after({ decide: POSTING_REFUSED_IN_BATCH }, SEND, BATCH),
+    },
+    {
+      id: 'posting-refused-back',
+      kind: 'other',
+      label: 'After Go back: posting’s reason is filled in for a rejection',
+      render: after({ decide: POSTING_REFUSED }, [
+        ...SEND,
+        '[data-test=confirm-cancel]',
+      ]),
+    },
+    {
+      id: 'no-answer-reading',
+      kind: 'loading',
+      label: 'The connection ended first: the page reads what was decided',
+      alone: true,
+      render: after({ decide: NO_CONNECTION, getApproval: WAITING }, SEND),
+    },
+    {
+      id: 'no-answer',
+      kind: 'error',
+      label: 'No answer to that either: only checking again is offered',
+      alone: true,
+      render: after(
+        { decide: NO_CONNECTION, getApproval: NO_CONNECTION },
+        SEND
+      ),
+    },
+    {
+      id: 'no-answer-waiting',
+      kind: 'error',
+      label: 'Read: nothing was decided, so it can be sent again',
+      alone: true,
+      render: after(
+        { decide: NO_CONNECTION, getApproval: { approval: approval({}) } },
         SEND
       ),
     },

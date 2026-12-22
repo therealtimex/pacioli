@@ -177,6 +177,19 @@ for (const method of ['FIFO', 'MovingAverage']) {
     t.end();
   });
 
+  test(`${method} 259: goods that come in earlier in the batch`, async (t) => {
+    await item('Mat ong');
+    const receipt = await make(PR, 6, 'Mat ong', 10, 10000);
+    const sale = await make('Shipment', 1, 'Mat ong', 8, 20000);
+    const id = await ask(receipt, sale);
+    t.notOk(
+      (await read('get_batch_approval', { id, checkCurrent: true }))
+        .postingMayRefuse,
+      'the sale of them has no note'
+    );
+    t.end();
+  });
+
   test(`${method} 215: waiting, the goods sold, then back again`, async (t) => {
     await item('Tra');
     const receipt = await make(PR, 6, 'Tra', 10, 10000);
@@ -240,6 +253,19 @@ for (const method of ['FIFO', 'MovingAverage']) {
       (await read('get_batch_approval', { id: batch, checkCurrent: true }))
         .cantPost,
       'the agent’s read opens too'
+    );
+    const noted = async (checkCurrent: boolean) =>
+      (
+        await read('get_batch_approval', { id: batch, checkCurrent })
+      ).postingMayRefuse?.map((n: Any) => [
+        n.name,
+        n.index,
+        /^Posting may refuse/.test(n.message),
+      ]);
+    t.deepEqual(
+      [await noted(true), await noted(false)],
+      [[[inBatch.name, 0, true]], undefined],
+      'and notes what posting may refuse (issue 259), when asked to check'
     );
 
     const refused = await decideHttp(approval.id, 'approve');
@@ -408,8 +434,10 @@ for (const method of ['FIFO', 'MovingAverage']) {
     })) as Any;
     t.deepEqual(
       Object.keys(now).filter((k) => !(k in then)),
-      ['notCurrent', 'cantPost'].filter((k) => k in now && !(k in then)),
-      'an agent gets the reason and no other new field'
+      ['notCurrent', 'cantPost', 'postingMayRefuse'].filter(
+        (k) => k in now && !(k in then)
+      ),
+      'an agent gets the reason, the note of issue 259 and no other new field'
     );
     t.deepEqual(
       Object.keys(now.cantPost[0]).sort(),

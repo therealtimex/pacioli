@@ -101,6 +101,7 @@ import {
   outflowRefusal,
   quantityRefusal,
 } from './outflowsPostable';
+import { assertApprovedPosts, assertWouldPost } from './postingTrial';
 import {
   assertInvoiceApprovable,
   assertInvoiceRequestable,
@@ -2465,10 +2466,17 @@ export async function requestApproval(
   // no-symbol): refused here, before an approval is spent on it.
   if (action === 'submit' && args.schemaName === 'SalesInvoice')
     await assertEInvoiceSymbol(fyo, doc);
-  const contentHash = contentHashOf(content);
   // Lead r13 item 1: what it posts, signed with the decision and checked at
   // posting (a cancel reverses what was posted, so it stores none).
   const posting = action === 'submit' ? await requestPostingOf(doc) : null;
+  // Issue 259: whatever else posting itself would refuse, after the checks
+  // above, which name the step to take (a missing account in the settings).
+  if (action === 'submit')
+    await assertWouldPost(fyo, {
+      schemaName: args.schemaName,
+      name: args.name,
+    });
+  const contentHash = contentHashOf(content);
   // #101 part 3 (agent r203b2): a shareholder distribution's checks, shown
   // with the request; null for any other document. Imported here, not at
   // the top: the tool's module reaches the journal tools, which import this.
@@ -3117,6 +3125,9 @@ export async function decideApproval(
           ...(storedCredential ? { approverCredential: storedCredential } : {}),
         },
       });
+    // Issue 259: kept only if it posts, tried with this very approval.
+    if (target === 'approved' && approval.action === 'submit')
+      await assertApprovedPosts(fyo, approval);
   });
 
   return { record: (await getApproval(fyo, id))!, replayed: false };

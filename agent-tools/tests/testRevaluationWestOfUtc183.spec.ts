@@ -21,6 +21,7 @@ import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { approvedEarlier } from './approvedEarlier';
 
 const APPROVER_TOKEN = 'test-approver-token-reval-west-0123456';
 const ZONES = ['America/Los_Angeles', 'UTC', 'Asia/Ho_Chi_Minh'];
@@ -259,7 +260,7 @@ test("an entry drafted and approved with the next day's invoice in it, as before
       credit: fyo.pesa(500),
     });
     await doc.sync();
-    await h.approved(name);
+    await approvedEarlier(() => h.approved(name));
 
     let refusal: AgentToolError | undefined;
     try {

@@ -35,6 +35,7 @@ import {
 import { handleApprovalsRequest } from '../approverHttp';
 import { AgentToolError } from '../errors';
 import { setupVnTestFyo } from './vnFixture';
+import { approvedEarlier } from './approvedEarlier';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -108,14 +109,18 @@ async function discard(fyo: Fyo, d: Drafted) {
   }
 }
 
+// Before issue 259 an entry that waits for another could be asked for alone.
 async function requested(fyo: Fyo, doc: Doc) {
-  const { record } = (await requestApproval(fyo, {
+  const ask: Parameters<typeof requestApproval>[1] = {
     schemaName: ModelNameEnum.JournalEntry,
     name: String(doc.name),
     agentId: 'close-agent',
     reason: 'the year-end close (synthetic)',
     key: `r170b-${++seq}`,
-  })) as Any;
+  };
+  const { record } = (await approvedEarlier(() =>
+    requestApproval(fyo, ask)
+  )) as Any;
   return record.id as string;
 }
 
@@ -174,7 +179,9 @@ test('setup (TT133): a year, its close drafted, four single approvals; costs and
   for (const p of ['income', 'expense', 'result', 'yearStart'])
     ids[p] = await requested(v, d[p]);
   for (const p of ['expense', 'yearStart'])
-    await decideApproval(v, ids[p], approve, APPROVER_TOKEN);
+    await approvedEarlier(() =>
+      decideApproval(v, ids[p], approve, APPROVER_TOKEN)
+    );
   t.deepEqual(
     await Promise.all(
       ['income', 'expense', 'result', 'yearStart'].map(
@@ -344,7 +351,7 @@ test('W: the year start submitted before its current, approved result is refused
   const dw = await drafted(w);
   for (const p of ['income', 'expense', 'result', 'yearStart']) {
     const id = await requested(w, dw[p]);
-    await decideApproval(w, id, approve, APPROVER_TOKEN);
+    await approvedEarlier(() => decideApproval(w, id, approve, APPROVER_TOKEN));
   }
   const doc = (p: string) =>
     w.doc.getDoc(ModelNameEnum.JournalEntry, String(dw[p].name), {

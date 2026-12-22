@@ -23,6 +23,7 @@ import { decideApproval, getApproval } from '../approvals';
 import { decideBatch, getBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { approvedEarlier } from './approvedEarlier';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -534,7 +535,11 @@ for (const c of [
     const inv = await sale(100);
     const paid = await direct(inv, 100);
     const single = await refusal(() => ask(P, paid));
-    t.equal(single, null, 'alone, it may wait for its invoice to post');
+    t.match(
+      String((single as Any)?.message),
+      /posting would refuse Payment/,
+      'alone: refused while its invoice is a draft (issue 259)'
+    );
     const twice = await direct(inv, 100);
     refused(
       t,
@@ -673,8 +678,18 @@ for (const c of [
     });
     const [back, rest] = [await note(inv, 1), await pay(inv, 50)];
     await write('update_accounting_settings', { enablePartialPayment: false });
-    const id = await ask(P, rest);
-    await approve(id);
+    t.match(
+      String(((await refusal(() => ask(P, rest))) as Any)?.message),
+      /partial payments are off/,
+      'alone: refused while its note is a draft (issue 259)'
+    );
+    // Asked for and approved before that: posting decides, as it did.
+    const id = await approvedEarlier(async () => {
+      const asked = await ask(P, rest);
+      await approve(asked);
+      return asked;
+    });
+    t.ok(id, 'approved before');
     await post(S, back);
     await write('submit_document', { schemaName: P, name: rest });
     t.equal(await owes(inv), 0, 'the note first, then the rest');

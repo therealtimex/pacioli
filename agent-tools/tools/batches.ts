@@ -28,6 +28,10 @@ import {
   getBatch,
   getBatchItems,
   listBatches,
+  batchPostingNotes,
+  NOT_TRIED,
+  POSTING_NOTES_LIMIT,
+  SLOW_BATCH,
   requestBatchApproval,
   runInBatch,
 } from '../batches';
@@ -39,12 +43,9 @@ import { AgentToolError, fieldError, toAgentToolError } from '../errors';
 import { loadDoc } from '../helpers';
 import { batchPointsBack } from '../approvalPointsBack';
 import { batchPointsSpent } from '../pointsSpent';
-import { approvalRefFor } from '../postingGate';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
-import { assertPricingCurrent, postOrRefuse } from './invoices';
-import { assertSettlementCovered } from './settlement';
-import { assertTransferWithinInvoice } from '../stockLinkView';
+import { submitChecked } from './invoices';
 
 const documentRef = s.object({
   schemaName: s.enum(POSTABLE_SCHEMAS, 'Type of the draft.'),
@@ -66,7 +67,7 @@ const requestInput = s.object({
 export const requestBatchApprovalTool: WriteTool = {
   name: 'request_batch_approval',
   kind: 'write',
-  description: `Ask an approver to approve posting many drafts at once (for example every journal entry of an import), each exactly as it is now. Creates a pending batch (APB-…) that records each draft's content hash; the approver sees a summary (document counts, debit and credit per account, date range) and the batch hash, and approves or rejects the whole batch. A batch with exactly the same drafts and content that is still open is returned instead (alreadyRequested: true). Every document must be a draft. A stock draft that valuation would refuse at posting, counting the batch's earlier drafts as posted (#63), refuses the batch (BUSINESS_RULE_VIOLATION, its documents[i].name in \`issues\`). So does an invoice posting would refuse, with its coreCode there: DISCOUNT_ACCOUNT_MISSING, RETURN_PAST_INVOICE or INVOICE_SOURCE_GONE, as request_approval. Up to ${MAX_BATCH_DOCUMENTS} documents. Agents cannot approve; poll get_batch_approval, then call submit_batch. \`pointsSpent\` (issue 197; read live, not signed; a warning, never a refusal): each credit note of a sale whose earned points later sales used, judged in the order submit_batch posts, after the points the drafts before it earn, use or take back. Task fa3 (#246; read live, not signed, never stale, never a refusal): \`fixedAssetWarningsIn\` { documents, names } counts the unposted drafts whose depreciation may be booked twice, and \`fixedAssetWarningsUnavailableIn\` those that couldn't be checked (never count them as free); read get_batch_approval with \`includeItems\` for each item's get_approval \`fixedAssetWarnings\` (a batch's own unposted drafts naming no asset are listed with \`inBatch\` true; they can't be matched until posted) or \`fixedAssetWarningsUnavailable\`. Repeat the current \`words\` to the owner and read get_batch_approval again immediately before any decision is made on the batch. On a payment with a write-off, \`overview.payment\` (also \`byType[].payment\` and an item's \`payment\`) is { paymentType, moved, writtenOff, settled }: \`total\` is the debt settled; say \`moved\`, never \`total\`, as what was received or paid. Issue 265: \`distributionSplits\`, the documents with get_approval's \`distributionSplit\`: tell the Human each \`note\` before asking for a decision, and never approve or post past it on your own (submit_batch posts them too). Issue 273: \`pointsBack\` lists each return of a sale paid with loyalty points in the batch, with get_approval's \`pointsBack\` (\`drafted\` and \`now\` too), worked out in the order submit_batch posts: the returns of a sale before it in the batch count as posted. Issue 288: every credit or debit note in the batch is worked out after the batch's earlier ones of the same invoice, so what is approved can be a cent apart from get_document's draft: tell the Human the approval's (get_batch_approval with includeItems: each item's \`total\`). Returns of one invoice that together bring back more than it has refuse the batch (RETURN_PAST_INVOICE).`,
+  description: `Ask an approver to approve posting many drafts at once (for example every journal entry of an import), each exactly as it is now. Creates a pending batch (APB-…) that records each draft's content hash; the approver sees a summary (document counts, debit and credit per account, date range) and the batch hash, and approves or rejects the whole batch. A batch with exactly the same drafts and content that is still open is returned instead (alreadyRequested: true). Every document must be a draft. A stock draft that valuation would refuse at posting, counting the batch's earlier drafts as posted (#63), refuses the batch (BUSINESS_RULE_VIOLATION, its documents[i].name in \`issues\`). So does an invoice posting would refuse, with its coreCode there: DISCOUNT_ACCOUNT_MISSING, RETURN_PAST_INVOICE or INVOICE_SOURCE_GONE, as request_approval. Up to ${MAX_BATCH_DOCUMENTS} documents. Agents cannot approve; poll get_batch_approval, then call submit_batch. \`pointsSpent\` (issue 197; read live, not signed; a warning, never a refusal): each credit note of a sale whose earned points later sales used, judged in the order submit_batch posts, after the points the drafts before it earn, use or take back. Task fa3 (#246; read live, not signed, never stale, never a refusal): \`fixedAssetWarningsIn\` { documents, names } counts the unposted drafts whose depreciation may be booked twice, and \`fixedAssetWarningsUnavailableIn\` those that couldn't be checked (never count them as free); read get_batch_approval with \`includeItems\` for each item's get_approval \`fixedAssetWarnings\` (a batch's own unposted drafts naming no asset are listed with \`inBatch\` true; they can't be matched until posted) or \`fixedAssetWarningsUnavailable\`. Repeat the current \`words\` to the owner and read get_batch_approval again immediately before any decision is made on the batch. On a payment with a write-off, \`overview.payment\` (also \`byType[].payment\` and an item's \`payment\`) is { paymentType, moved, writtenOff, settled }: \`total\` is the debt settled; say \`moved\`, never \`total\`, as what was received or paid. Issue 265: \`distributionSplits\`, the documents with get_approval's \`distributionSplit\`: tell the Human each \`note\` before asking for a decision, and never approve or post past it on your own (submit_batch posts them too). Issue 273: \`pointsBack\` lists each return of a sale paid with loyalty points in the batch, with get_approval's \`pointsBack\` (\`drafted\` and \`now\` too), worked out in the order submit_batch posts: the returns of a sale before it in the batch count as posted. Issue 288: every credit or debit note in the batch is worked out after the batch's earlier ones of the same invoice, so what is approved can be a cent apart from get_document's draft: tell the Human the approval's (get_batch_approval with includeItems: each item's \`total\`). Returns of one invoice that together bring back more than it has refuse the batch (RETURN_PAST_INVOICE). Issue 259: \`postingMayRefuse\` [{ schemaName, name, index, code?, message }] lists the documents posting may refuse, each tried on its own; a warning, read live and not signed, never a refusal: tell the Human before a decision. \`code\` ${NOT_TRIED}: trying that one failed, so nothing is known about it. \`postingNotesSkipped\`: more than ${POSTING_NOTES_LIMIT} documents (or, without \`above\`, the trial failed: \`message\` says it), so none was tried here and a missing list doesn't mean fine; approving tries them all, and is refused when one can't post. Above ${SLOW_BATCH} its \`message\` says that approving takes minutes: smaller batches are quicker. Ask for them in posting order, each approved and posted before the next, as a batch whose documents wait for another batch's drafts is refused when it is approved.`,
   input: requestInput,
   async run(ctx, input: InferShape<typeof requestInput.shape>, call) {
     const { fyo } = ctx;
@@ -95,6 +96,8 @@ export const requestBatchApprovalTool: WriteTool = {
           ...(await batchPointsSpent(fyo, items, out.batch.status)),
           // Issue 273: what each return of a points sale gives back.
           ...(await batchPointsBack(fyo, items, out.batch.status)),
+          // Issue 259: what posting may refuse, tried one by one.
+          ...(await batchPostingNotes(fyo, out.batch, items)),
         },
         alreadyRequested: !out.created,
       },
@@ -121,7 +124,8 @@ export const getBatchApprovalTool: ReadTool = {
   name: 'get_batch_approval',
   kind: 'read',
   description:
-    'One approval batch: status (pending, approved, rejected), effectiveStatus (adds stale, partly-posted, posted, invalid, lapsed, and unverifiable: approved with an approver key replaced since, so it posts nothing until a new batch is requested and approved), the summary the approver saw (counts, debit and credit per account, date range), the batch hash, the decision (with `signatureCheck`: valid, invalid, earlierKey or noKey), how many documents are posted, `cantPost` (with `checkCurrent`: the documents posting would refuse now, and why: goods gone, or left worth less than nothing; an invoice with a `code`: DISCOUNT_ACCOUNT_MISSING, RETURN_PAST_INVOICE or INVOICE_SOURCE_GONE), `submitRefusals` (submits of its drafts refused by a core or tool rule, with codes) and `lapsed` (one of its drafts was discarded after such a refusal: the batch posts none of its other drafts, which need a new batch). `pointsSpent` (issue 197; read live, not signed; a warning, never a refusal): each credit note of a sale whose earned points later sales used, judged in the order submit_batch posts, after the points the drafts before it earn, use or take back. Each listed item (includeItems) carries the `taxChosen` of get_approval (issue 256; not signed): a tax Pacioli chose, to tell the Human. Task fa3 (#246; read live, not signed, never stale, never a refusal): `fixedAssetWarningsIn` { documents, names } counts the unposted drafts whose depreciation may be booked twice, and `fixedAssetWarningsUnavailableIn` those that could not be checked (never count them as free); each listed item (includeItems) carries the `fixedAssetWarnings` of get_approval (unposted drafts of the same batch naming no asset are listed with `inBatch` true) or `fixedAssetWarningsUnavailable`. Repeat the current `words` to the owner and read get_batch_approval again immediately before any decision is made on the batch. On a payment with a write-off, `overview.payment` (also `byType[].payment` and an item\'s `payment`) is { paymentType, moved, writtenOff, settled }: `total` is the debt settled; say `moved`, never `total`, as what was received or paid. Issue 265: `distributionSplits`, the documents with get_approval\'s `distributionSplit`: tell the Human each `note` before asking for a decision, and never approve or post past it on your own (submit_batch posts them too). Issue 263: with `checkCurrent`, `staleBecause` "posts only the money that moved" is get_approval\'s `postsDifferently.moved`: request a new batch. `roundedApart` { difference }: `summary.balanced` is false by payments\' rounding alone, which the server proved; it isn\'t a fault. Without it, a batch that doesn\'t balance must be explained before anyone approves. Issue 273: `pointsBack` lists each return of a sale paid with loyalty points in the batch, with get_approval\'s `pointsBack` (`drafted` and `now` too), worked out in the order submit_batch posts: the returns of a sale before it in the batch count as posted. Issue 288: a listed item\'s `total` (includeItems) is what is approved, and for a credit or debit note can be a cent apart from get_document\'s draft: tell the Human this one. `summary.returns` counts the returns in `summary.bySchema`, by document type; left out when there are none.',
+    'One approval batch: status (pending, approved, rejected), effectiveStatus (adds stale, partly-posted, posted, invalid, lapsed, and unverifiable: approved with an approver key replaced since, so it posts nothing until a new batch is requested and approved), the summary the approver saw (counts, debit and credit per account, date range), the batch hash, the decision (with `signatureCheck`: valid, invalid, earlierKey or noKey), how many documents are posted, `cantPost` (with `checkCurrent`: the documents posting would refuse now, and why: goods gone, or left worth less than nothing; an invoice with a `code`: DISCOUNT_ACCOUNT_MISSING, RETURN_PAST_INVOICE or INVOICE_SOURCE_GONE), `submitRefusals` (submits of its drafts refused by a core or tool rule, with codes) and `lapsed` (one of its drafts was discarded after such a refusal: the batch posts none of its other drafts, which need a new batch). `pointsSpent` (issue 197; read live, not signed; a warning, never a refusal): each credit note of a sale whose earned points later sales used, judged in the order submit_batch posts, after the points the drafts before it earn, use or take back. Each listed item (includeItems) carries the `taxChosen` of get_approval (issue 256; not signed): a tax Pacioli chose, to tell the Human. Task fa3 (#246; read live, not signed, never stale, never a refusal): `fixedAssetWarningsIn` { documents, names } counts the unposted drafts whose depreciation may be booked twice, and `fixedAssetWarningsUnavailableIn` those that could not be checked (never count them as free); each listed item (includeItems) carries the `fixedAssetWarnings` of get_approval (unposted drafts of the same batch naming no asset are listed with `inBatch` true) or `fixedAssetWarningsUnavailable`. Repeat the current `words` to the owner and read get_batch_approval again immediately before any decision is made on the batch. On a payment with a write-off, `overview.payment` (also `byType[].payment` and an item\'s `payment`) is { paymentType, moved, writtenOff, settled }: `total` is the debt settled; say `moved`, never `total`, as what was received or paid. Issue 265: `distributionSplits`, the documents with get_approval\'s `distributionSplit`: tell the Human each `note` before asking for a decision, and never approve or post past it on your own (submit_batch posts them too). Issue 263: with `checkCurrent`, `staleBecause` "posts only the money that moved" is get_approval\'s `postsDifferently.moved`: request a new batch. `roundedApart` { difference }: `summary.balanced` is false by payments\' rounding alone, which the server proved; it isn\'t a fault. Without it, a batch that doesn\'t balance must be explained before anyone approves. Issue 273: `pointsBack` lists each return of a sale paid with loyalty points in the batch, with get_approval\'s `pointsBack` (`drafted` and `now` too), worked out in the order submit_batch posts: the returns of a sale before it in the batch count as posted. Issue 288: a listed item\'s `total` (includeItems) is what is approved, and for a credit or debit note can be a cent apart from get_document\'s draft: tell the Human this one. `summary.returns` counts the returns in `summary.bySchema`, by document type; left out when there are none.' +
+    ` Issue 259: \`postingMayRefuse\` and \`postingNotesSkipped\` are request_batch_approval's, given with \`checkCurrent\` while the batch waits (leave it out when you only poll): what posting may refuse, tried now, or that more than ${POSTING_NOTES_LIMIT} documents weren't tried one by one. Tell the Human before a decision.`,
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     const batch = await getBatch(ctx.fyo, input.id);
@@ -141,6 +145,10 @@ export const getBatchApprovalTool: ReadTool = {
       })),
       ...(await batchPointsSpent(ctx.fyo, items, batch.status)),
       ...(await batchPointsBack(ctx.fyo, items, batch.status)),
+      // Issue 259: tried again only when asked, as polling needn't.
+      ...(input.checkCurrent
+        ? await batchPostingNotes(ctx.fyo, batch, items)
+        : {}),
     };
   },
 };
@@ -375,14 +383,9 @@ export async function postApprovedBatch(
       continue;
     }
 
+    let ref: string | null;
     try {
-      // A settlement must still be covered by the amount on account.
-      await assertSettlementCovered(fyo, doc);
-      // #15: a rule or coupon changed since the draft: stale, not posted.
-      await assertPricingCurrent(fyo, doc);
-      // #19: a linked receipt or shipment stays within its invoice.
-      await assertTransferWithinInvoice(fyo, doc);
-      await runInBatch(batch.id, () => postOrRefuse(doc, () => doc.submit()));
+      ref = await runInBatch(batch.id, () => submitChecked(fyo, doc));
     } catch (error) {
       stoppedAt = stop(item, error);
       // Lead's discard rule: a core or tool refusal under the batch is
@@ -393,7 +396,6 @@ export async function postApprovedBatch(
       });
       break;
     }
-    const ref = approvalRefFor(doc, 'submit');
     if (!ref) {
       stoppedAt = stop(
         item,

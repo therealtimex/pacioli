@@ -12,6 +12,7 @@ import { approvalsPostingGate } from '../postingGate';
 import { setupVnTestFyo } from './vnFixture';
 import { DatabaseManager } from 'backend/database/manager';
 import * as vatSide from '../vatSide';
+import { approvedEarlier } from './approvedEarlier';
 
 const APPROVER_TOKEN = 'test-approver-token-pricing-vn-0123456789';
 const fyo = getTestFyo({ postingGate: approvalsPostingGate });
@@ -195,10 +196,12 @@ test("core2 r183: an older draft on the other side's VAT template: refused at re
   (vatSide as Any).assertVatSideRequestable = () => undefined;
   let req: Any;
   try {
-    req = await write('request_approval', {
-      schemaName: 'SalesInvoice',
-      name: inv.name,
-    });
+    req = await approvedEarlier(() =>
+      write('request_approval', {
+        schemaName: 'SalesInvoice',
+        name: inv.name,
+      })
+    );
   } finally {
     (vatSide as Any).assertVatSideRequestable = own;
   }

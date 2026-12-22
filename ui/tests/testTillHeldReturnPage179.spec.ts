@@ -24,6 +24,7 @@ import { invokeAgentTool } from 'agent-tools/invoke';
 import { handleTillRequest } from 'agent-tools/till/tillHttp';
 import { handleViewRequest } from 'agent-tools/viewHttp';
 import { approvalsPostingGate } from 'agent-tools/postingGate';
+import { approvedEarlier } from 'agent-tools/tests/approvedEarlier';
 import {
   requiresSecondApprover,
   setRequireSecondApprover,
@@ -346,7 +347,7 @@ for (const c of COUNTRIES) {
     const none = () => Promise.resolve(null);
     Object.assign(returnLimit, { returnOverLimit: none, overpaidBy: none });
     try {
-      return await call();
+      return await approvedEarlier(call);
     } finally {
       Object.assign(returnLimit, { returnOverLimit, overpaidBy });
       Invoice.prototype.redeemedReturnRefusal = own;

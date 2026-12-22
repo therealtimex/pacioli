@@ -12,7 +12,7 @@
  * cancel request: a destructive Approve the cancellation and a safe Keep the
  * invoice (a rejection), with its own one-tap reason.
  */
-import { computed, nextTick, onMounted, ref, watchEffect } from 'vue';
+import { computed, nextTick, onMounted, ref, watch, watchEffect } from 'vue';
 import { isNamedApprover, session, t, tn } from '../lib/session';
 import { documentTypeName } from '../lib/docTypes';
 import { amt, today, zone } from '../lib/format';
@@ -33,6 +33,13 @@ import { cashierName, isCashierWho } from '../lib/cashierNames';
 import { ownDraftNote, refusalText } from '../lib/ownDraft';
 import { samePerson } from '../lib/till';
 import { deciderName } from '../lib/decider';
+import { noAnswerOf } from '../lib/noAnswer';
+import {
+  isRefusalReason,
+  postingRefusedOf,
+  postingRefusedWords,
+  refusalReason,
+} from '../lib/postingRefused';
 import { QUICK_APPROVE, QUICK_KEEP, isQuickApproveReason } from '../lib/review';
 import { focusAfter } from '../lib/focusHeading';
 import Alert from './ui/Alert.vue';
@@ -167,6 +174,44 @@ function tap(key: string) {
 const ownReasonNeeded = ref('');
 const sending = ref(false);
 const error = ref('');
+/** Issue 259: the reason for a rejection, when posting refused it. */
+const refusedToPost = ref('');
+/**
+ * Set by going back from that refusal. Rejecting is then the clear next step;
+ * Approve stays, plainer, for an owner who has put it right elsewhere.
+ */
+const wasRefused = ref(false);
+watch(
+  () => props.id,
+  () => {
+    wasRefused.value = false;
+  }
+);
+/** Approving tries the posting first; a cancel or a sign-off posts nothing. */
+const triesPosting = computed(
+  () =>
+    choice.value === 'approve' &&
+    !props.cancel &&
+    (props.confirm.kind === 'batch' ||
+      !['PurchaseOrder', 'Budget'].includes(props.confirm.schemaName))
+);
+/**
+ * Back from the confirmation. After posting's refusal the reason for a
+ * rejection is filled in, to send or to change: the agent reads it there.
+ */
+function goBack() {
+  choice.value = null;
+  if (!refusedToPost.value) return;
+  reason.value = refusedToPost.value.slice(0, 2000);
+  refusedToPost.value = '';
+  wasRefused.value = true;
+  error.value = '';
+  edited('reason');
+  // Product/UX (issue 259): on a phone the filled-in reason was cut off.
+  void nextTick(() => fieldRefs.reason?.grow?.());
+  // After the dialog has put it back on Approve.
+  void focusAfter('[data-test=reject]');
+}
 /**
  * ui r153 (issue 70): the request was already decided, on another screen
  * or by someone else: said in words, and the dialog's one way on is
@@ -181,9 +226,42 @@ function showDecision() {
   api.approvalsChangedElsewhere?.();
   emit('decided', false);
 }
+/**
+ * Issue 259: the connection ended before the answer came, which can happen
+ * when approving takes minutes. The server goes on, so nothing can be sent
+ * again until what was decided is read. That reading waits its turn behind
+ * the decision, so what it finds is final.
+ */
+const unanswered = ref(false);
+async function readDecision() {
+  sending.value = true;
+  error.value = '';
+  try {
+    const status =
+      props.confirm.kind === 'batch'
+        ? (await api.getBatchItems(token(), props.id)).batch.status
+        : (await api.getApproval(token(), props.id)).approval.status;
+    unanswered.value = false;
+    if (status !== 'pending') showDecision();
+    else error.value = t('decide.stillWaiting', { id: props.id });
+  } catch (err) {
+    error.value = noAnswerOf(err)
+      ? t('decide.noAnswer', { id: props.id })
+      : handleError(err);
+  } finally {
+    sending.value = false;
+  }
+  await focusError();
+}
+/** Confirm was busy (disabled), so focus was lost: put it on the error. */
+async function focusError() {
+  if (!error.value || !choice.value) return;
+  await nextTick();
+  document.querySelector<HTMLElement>('[data-test=confirm-error]')?.focus();
+}
 /** Required fields left empty at the last Approve or Reject. */
 const missing = ref<Set<Field>>(new Set());
-type Focusable = { focus(): void } | null;
+type Focusable = { focus(): void; grow?(): void } | null;
 const fieldRefs: Partial<Record<Field, Focusable>> = {};
 
 const canApprove = computed(() => props.blockers.length === 0);
@@ -286,7 +364,7 @@ async function ask(decision: 'approve' | 'reject') {
   );
   // S3-4: a rejection is said in the decider's own words (a cancel's Keep
   // this document may take its own one-tap reason); an approval isn't given
-  // Keep this document's.
+  // Keep this document's, nor posting's refusal (issue 259).
   ownReasonNeeded.value = fields.has('reason')
     ? ''
     : decision === 'reject'
@@ -297,6 +375,8 @@ async function ask(decision: 'approve' | 'reject') {
       : ''
     : reason.value.trim() === t(QUICK_KEEP)
     ? 'decide.keepReasonOnApprove'
+    : isRefusalReason(reason.value, t)
+    ? 'decide.refusalReasonOnApprove'
     : '';
   if (ownReasonNeeded.value) fields.add('reason');
   missing.value = fields;
@@ -350,7 +430,7 @@ const confirmDanger = computed(() =>
 
 async function send() {
   const decided = input.value;
-  if (!choice.value || !decided) return;
+  if (!choice.value || !decided || sending.value || unanswered.value) return;
   // Task fa3: read again at Confirm too; changed: close, send nothing.
   if (choice.value === 'approve' && props.beforeApprove) {
     sending.value = true;
@@ -373,10 +453,19 @@ async function send() {
     choice.value = null;
     emit('decided', out.replayed);
   } catch (err) {
+    if (noAnswerOf(err)) {
+      unanswered.value = true;
+      await readDecision();
+      return;
+    }
     const elsewhere = alreadyDecidedOf(err, zone());
+    const refused = postingRefusedOf(err);
+    refusedToPost.value = refused ? refusalReason(refused, t) : '';
     decidedElsewhere.value = elsewhere;
     error.value = elsewhere
       ? alreadyDecidedWords(elsewhere, t, session.lang, today())
+      : refused
+      ? postingRefusedWords(refused, t)
       : err instanceof ApiError &&
         err.code === 'SECOND_APPROVER_REQUIRED' &&
         isCashierWho(props.draftedBy)
@@ -387,12 +476,8 @@ async function send() {
   } finally {
     sending.value = false;
   }
-  // Refused: the Confirm button was busy (disabled), so focus was lost.
-  // Anchor it on the error, inside the dialog, which also reads it out.
-  if (error.value && choice.value) {
-    await nextTick();
-    document.querySelector<HTMLElement>('[data-test=confirm-error]')?.focus();
-  }
+  // Refused: focus on the error, inside the dialog, also reads it out.
+  await focusError();
 }
 </script>
 
@@ -647,7 +732,7 @@ async function send() {
       <div class="flex flex-wrap gap-2">
         <Button
           v-if="!staleHidesApprove"
-          :variant="cancel ? 'destructive' : 'primary'"
+          :variant="cancel ? 'destructive' : wasRefused ? 'outline' : 'primary'"
           data-test="approve"
           :disabled="!canApprove || sending || rechecking"
           @click="ask('approve')"
@@ -756,10 +841,21 @@ async function send() {
           >
             {{ t('decide.confirmReason', { reason: input?.reason ?? '' }) }}
           </p>
+          <p
+            v-if="triesPosting || unanswered"
+            role="status"
+            class="text-sm text-text-muted"
+            data-test="confirm-trying"
+          >
+            {{
+              sending ? t(unanswered ? 'decide.reading' : 'decide.trying') : ''
+            }}
+          </p>
           <Alert
             v-if="error"
             tone="error"
             tabindex="-1"
+            class="ring-inside"
             data-test="confirm-error"
             >{{ error }}</Alert
           >
@@ -773,16 +869,26 @@ async function send() {
           >
             {{ t('decide.already.show') }}
           </Button>
+          <Button
+            v-else-if="unanswered"
+            variant="primary"
+            data-test="read-decision"
+            :loading="sending"
+            @click="readDecision"
+          >
+            {{ t('decide.readDecision') }}
+          </Button>
           <template v-else>
             <Button
-              variant="outline"
+              :variant="refusedToPost ? 'primary' : 'outline'"
               :disabled="sending"
               data-test="confirm-cancel"
-              @click="choice = null"
+              @click="goBack"
             >
               {{ t('decide.cancel') }}
             </Button>
             <Button
+              v-if="!refusedToPost"
               :variant="confirmDanger ? 'destructive' : 'primary'"
               data-test="confirm-send"
               :loading="sending"
@@ -798,6 +904,10 @@ async function send() {
 </template>
 
 <style>
+/* The dialog's body scrolls, so it cuts off a ring drawn outside. */
+.ring-inside:focus-visible {
+  outline-offset: -2px;
+}
 .radio {
   display: flex;
   flex-wrap: wrap;

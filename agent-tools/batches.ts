@@ -154,7 +154,7 @@ import {
   assertPaymentExactApprovable,
   paymentInexactIssue,
 } from './paymentPrecision';
-import { AgentToolError } from './errors';
+import { AgentToolError, toAgentToolError } from './errors';
 import {
   CLOSING_ENTRY_TYPE,
   closeStaleness,
@@ -167,6 +167,14 @@ import {
   outflowRefusal,
   quantityRefusal,
 } from './outflowsPostable';
+import {
+  assertApprovedBatchPosts,
+  NO_CODE,
+  sentence,
+  rehearse,
+  undone,
+} from './postingTrial';
+import { withDbTransaction } from 'models/dbTransaction';
 import {
   assertRedeemedReturnNotApproved,
   discardedPointsReturns,
@@ -361,6 +369,126 @@ type Projection = {
 
 /** Issue 215: `itemState` of a draft that posting would refuse now. */
 export const CANT_POST = "can't post";
+
+/** Issue 259: above this many documents a batch isn't tried one by one. */
+export const POSTING_NOTES_LIMIT = 500;
+/** The code of a note on a document whose trial failed: not a refusal. */
+export const NOT_TRIED = 'POSTING_NOT_TRIED';
+/** Above this many, approving takes minutes (APPROVALS.md has the figures). */
+export const SLOW_BATCH = 1000;
+
+export type PostingNotes = {
+  postingMayRefuse?: {
+    schemaName: string;
+    name: string;
+    index: number;
+    code?: string;
+    message: string;
+  }[];
+  /** `above`: the limit, when there are too many to try. */
+  postingNotesSkipped?: { documents: number; above?: number; message: string };
+};
+
+/**
+ * Issue 259: for a waiting batch, what posting may refuse, each document
+ * tried on its own up to the posting gate. A note, never a refusal: the
+ * documents before it can still change that. Read live, not signed.
+ */
+export async function batchPostingNotes(
+  fyo: Fyo,
+  batch: Pick<BatchRecord, 'status'>,
+  items: BatchItem[]
+): Promise<PostingNotes> {
+  if (batch.status !== 'pending') return {};
+  if (items.length > POSTING_NOTES_LIMIT)
+    return {
+      postingNotesSkipped: {
+        documents: items.length,
+        above: POSTING_NOTES_LIMIT,
+        message: `Not tried one by one, because there are more than ${POSTING_NOTES_LIMIT}; approving tries them all.${
+          items.length > SLOW_BATCH
+            ? ` Approving ${items.length} documents can take minutes, and so can posting them; Pacioli answers nothing meanwhile. Batches of up to ${SLOW_BATCH} are quicker: tell the Human, or ask for smaller ones in posting order, each approved and posted before the next.`
+            : ''
+        }`,
+      },
+    };
+  const notes: NonNullable<PostingNotes['postingMayRefuse']> = [];
+  const note = (index: number, message: string, code?: string) => {
+    const { schemaName, name } = items[index];
+    notes.push({
+      schemaName,
+      name,
+      index,
+      ...(code ? { code } : {}),
+      message: `${message} The documents before it in this batch may still change that; approving tries them all in order.`,
+    });
+  };
+  // The batch exists already, so an error here is said, never thrown.
+  const failed = (error: unknown) => sentence(toAgentToolError(error).message);
+  try {
+    await undone(
+      fyo,
+      async () => {
+        const before: Projection = { returns: [], foreign: [], stock: [] };
+        for (const [index, item] of items.entries()) {
+          const what = `${item.schemaName} ${item.name}`;
+          try {
+            if (!(await fyo.db.exists(item.schemaName, item.name))) continue;
+            const doc = await projected(fyo, before, () =>
+              loadProjected(
+                fyo,
+                item.schemaName,
+                item.name,
+                'id',
+                before.returns
+              )
+            );
+            if (doc.submitted || doc.cancelled) continue;
+            const refusal = await projected(fyo, before, () =>
+              rehearse(fyo, item, '')
+            ).catch((error) => {
+              note(index, failed(error), NOT_TRIED);
+              return null;
+            });
+            if (refusal)
+              note(
+                index,
+                `Posting may refuse ${what}: ${sentence(refusal.message)}`,
+                refusal.reason === NO_CODE ? undefined : refusal.reason
+              );
+            planReturn(before.returns, doc);
+            before.foreign.push(...pendingForeignRowsOf(fyo, item.snapshot));
+            before.stock.push(
+              ...(await projected(fyo, before, () =>
+                pendingStockEntriesOf(doc)
+              ))
+            );
+          } catch (error) {
+            // Goods to send back that were sold meanwhile end here too: they
+            // move no stock, and their note says why already.
+            if (!notes.some((n) => n.index === index))
+              note(
+                index,
+                `${what} couldn't be tried: ${failed(error)}`,
+                NOT_TRIED
+              );
+          }
+        }
+      },
+      ''
+    );
+  } catch (error) {
+    return {
+      postingNotesSkipped: {
+        documents: items.length,
+        message: `They couldn't be tried: ${failed(
+          error
+        )} Approving tries them all.`,
+      },
+    };
+  }
+  return notes.length ? { postingMayRefuse: notes } : {};
+}
 
 const projected = <T>(fyo: Fyo, p: Projection, fn: () => Promise<T>) =>
   withPendingForeignRows(fyo, p.foreign, () =>
@@ -3533,19 +3661,25 @@ export async function decideBatch(
     // signs byte for byte as before (batch-1/2/3).
     approverCredential: credential === 'owner' ? null : credential,
   };
-  await updateRow(fyo, AGENT_APPROVAL_BATCH, id, {
-    status: target,
-    approverId: input.approverId,
-    approverKind: input.approverKind,
-    decisionReason: input.reason,
-    decidedAt,
-    signature: sign(token, signed),
-    keyId: keyIdFor(token),
-    approverCredential: signed.approverCredential,
-    ...(selfApproved ? { selfApproved: true } : {}),
+  const decided = await withDbTransaction(fyo, async () => {
+    await updateRow(fyo, AGENT_APPROVAL_BATCH, id, {
+      status: target,
+      approverId: input.approverId,
+      approverKind: input.approverKind,
+      decisionReason: input.reason,
+      decidedAt,
+      signature: sign(token, signed),
+      keyId: keyIdFor(token),
+      approverCredential: signed.approverCredential,
+      ...(selfApproved ? { selfApproved: true } : {}),
+    });
+    const row = (await getBatch(fyo, id))!;
+    await syncTillSessionStatus(fyo, row);
+    // Issue 259: kept only if all of it posts, tried with this very approval.
+    if (target === 'approved')
+      await assertApprovedBatchPosts(fyo, batch, items);
+    return row;
   });
-  const decided = (await getBatch(fyo, id))!;
-  await syncTillSessionStatus(fyo, decided);
   return { batch: decided, replayed: false };
 }
 

@@ -19,6 +19,7 @@ import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { handleTillRequest } from '../till/tillHttp';
 import { accountName, setupVnTestFyo } from './vnFixture';
+import { approvedEarlier } from './approvedEarlier';
 
 const APPROVER_TOKEN = 'test-approver-token-till-two-tills-222';
 type Any = any;
@@ -268,15 +269,32 @@ test('the later till closed first waits, then posts as approved, nothing recorde
   const back = await open('Back Till');
   const rf = await giveBack(front, sale.name!);
   const rb = await giveBack(back, sale.name!);
-  const first = await closeAndPost(back);
-  t.equal(first.step, 'post', 'the back till closes and is approved…');
+  // Not approved while it can't post (issue 259).
+  const early = await closeAndPost(back);
+  t.equal(early.step, 'decide', 'the back till closes; not approved yet');
+  t.match(
+    JSON.stringify(early.payload),
+    new RegExp(`has a return waiting in till session ${front}, ${rf}`),
+    "its return waits for the front's"
+  );
+  // Approved before issue 259.
+  const approved = await approvedEarlier(() =>
+    approvals(early.batch!, 'decide', {
+      decision: 'approve',
+      approverId: 'Mai',
+      approverKind: 'human',
+      reason: 'counted',
+    })
+  );
+  t.equal(approved.status, 200, 'an older version approved it…');
+  const first = await post(early.batch!);
   t.match(
     JSON.stringify(first.payload),
     new RegExp(`has a return waiting in till session ${front}, ${rf}`),
     "…but its return waits for the front's"
   );
   t.equal((await closeAndPost(front)).step, 'done', 'the front till posts');
-  const again = await post(first.batch!);
+  const again = await post(early.batch!);
   t.ok(
     again.status === 200 && again.payload.result?.complete,
     `the back till's batch, posted again, completes (${JSON.stringify(

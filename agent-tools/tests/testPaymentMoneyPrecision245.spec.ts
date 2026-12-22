@@ -44,6 +44,7 @@ import {
   inexactAt,
   settlesLegacyOutstanding,
 } from 'models/baseModels/Payment/moneyPrecision';
+import { approvedEarlier } from './approvedEarlier';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -543,7 +544,7 @@ async function company(
     const currency = settings.currency;
     settings.currency = 'ZZZ';
     try {
-      return await fn();
+      return await approvedEarlier(fn);
     } finally {
       settings.currency = currency;
     }
@@ -1346,7 +1347,7 @@ function legacyBlock(
     const currency = settings.currency;
     settings.currency = 'ZZZ';
     try {
-      return await fn();
+      return await approvedEarlier(fn);
     } finally {
       settings.currency = currency;
     }

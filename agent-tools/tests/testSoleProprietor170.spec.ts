@@ -19,6 +19,7 @@ import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { setOrganizationType } from '../organizationType';
 import { approvalsPostingGate } from '../postingGate';
+import { approvedEarlier } from './approvedEarlier';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -516,7 +517,15 @@ test('the recipes, Schedule C and the close into Owner’s Capital (pinned)', as
     [DRAWS, 'debit', '50'],
     [bank, 'credit', '50'],
   ]);
-  const approval = await requestApproval(fyo, entry.name);
+  t.match(
+    (await refusal(requestApproval(fyo, entry.name))).message,
+    /Owner's Draws for the year now comes to 350\.00/,
+    'asked for now: refused, with the reason'
+  );
+  // One asked for before issue 259 still waits.
+  const approval = await approvedEarlier(() =>
+    requestApproval(fyo, entry.name)
+  );
   const stale = await decide(fyo, approval, 'approve');
   t.deepEqual(
     [stale.payload.code, stale.payload.details?.closingStale?.code],

@@ -44,6 +44,7 @@ import { invokeAgentTool } from '../invoke';
 import { toCalendarDate } from 'utils/dates';
 import { withDbTransaction } from 'models/dbTransaction';
 import { approvalsPostingGate } from '../postingGate';
+import { approvedEarlier } from './approvedEarlier';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
 /** A session with documents: its batch (lead r12: an empty one closes). */
@@ -2639,7 +2640,7 @@ for (const country of ['Vietnam', 'United States'] as const) {
     );
   });
 
-  test(`${country}: a non-till batch with a partial payment is unchanged: the payment is refused at posting`, async (t) => {
+  test(`${country}: a non-till batch with a partial payment: refused when approved; one approved before issue 259, when it posts`, async (t) => {
     const { write } = tools(fyo);
     const today = toCalendarDate(new Date())!;
     const inv = await sale(fyo, CUSTOMER, today, ITEM, 1, price);
@@ -2656,7 +2657,16 @@ for (const country of ['Vietnam', 'United States'] as const) {
         { schemaName: 'Payment', name: pay.name },
       ],
     });
-    await human(req.batch.id);
+    const refused = await human(req.batch.id).then(
+      () => '',
+      (error: unknown) => String(error)
+    );
+    t.match(
+      refused,
+      /can't be approved: .*partial payments are off/,
+      'approving says why it would not post'
+    );
+    await approvedEarlier(() => human(req.batch.id));
     const out = await write('submit_batch', { batchId: req.batch.id });
     t.ok(
       out.posted === 1 &&

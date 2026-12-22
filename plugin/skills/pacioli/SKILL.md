@@ -104,6 +104,7 @@ Success is `{ "success": true, "result": ... }`. Failure is `{ "success": false,
 3. **Ask for approval**:
    - one document: `request_approval { schemaName, name }`;
    - many at once: `request_batch_approval { documents: [...] }`. The Human sees a summary per account and decides once.
+   - drafts that depend on each other (an invoice and its payment, a credit note and the payment of the rest, a year-end's entries): one batch, in posting order. Asked for alone, the one that waits is refused; `details.waitsFor` names what it may be waiting for.
    - A back-dated stock outflow (a shipment or issue dated before later ones that already took its stock) can't post: its draft says so in `warnings` (`NOT_POSTABLE`), and asking for its approval is refused (`BUSINESS_RULE_VIOLATION`, with the date it can take). Re-date or change it first. An approved back-dated outflow can still be refused at posting if later stock moves; re-date or re-draft it.
 4. **Tell the Human** what you drafted and that it waits in Pacioli's approval list. Give the approval or batch id (`APR-…`, `APB-…`). Do not say it is booked.
 5. **Post after approval**: `get_approval` / `get_batch_approval` to check the decision, then `submit_document` or `submit_batch`. A rejected approval stays rejected; read the Human's reason and draft again if asked.

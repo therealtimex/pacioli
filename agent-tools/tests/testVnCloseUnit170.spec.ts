@@ -39,6 +39,7 @@ import { decideBatch, describeBatch, getBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { setupVnTestFyo } from './vnFixture';
+import { approvedEarlier } from './approvedEarlier';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -112,14 +113,18 @@ async function discard(fyo: Fyo, d: Drafted) {
   }
 }
 
+// Before issue 259 an entry that waits for another could be asked for alone.
 async function requested(fyo: Fyo, doc: Doc) {
-  const { record } = (await requestApproval(fyo, {
+  const ask: Parameters<typeof requestApproval>[1] = {
     schemaName: ModelNameEnum.JournalEntry,
     name: String(doc.name),
     agentId: 'close-agent',
     reason: 'the year-end close (synthetic)',
     key: `r170-${++seq}`,
-  })) as Any;
+  };
+  const { record } = (await approvedEarlier(() =>
+    requestApproval(fyo, ask)
+  )) as Any;
   return record.id as string;
 }
 
@@ -190,7 +195,9 @@ test('V (TT133): four single approvals; untouched, all read current; the year st
       `${p}: current`
     );
   }
-  await decideApproval(v, ids.yearStart, approve, APPROVER_TOKEN);
+  await approvedEarlier(() =>
+    decideApproval(v, ids.yearStart, approve, APPROVER_TOKEN)
+  );
   t.equal((await getApproval(v, ids.yearStart))?.status, 'approved');
   t.end();
 });
@@ -353,7 +360,7 @@ test('the owner rejects as the pages say: the way out shrinks to what is still p
   for (const p of ['income', 'expense', 'result', 'yearStart']) {
     const id = await requested(v, again[p]);
     t.equal((await view(v, id)).closingStale, undefined, `${p}: current`);
-    await decideApproval(v, id, approve, APPROVER_TOKEN);
+    await approvedEarlier(() => decideApproval(v, id, approve, APPROVER_TOKEN));
     t.equal((await getApproval(v, id))?.status, 'approved', `${p}: approved`);
   }
   await discard(v, again);
