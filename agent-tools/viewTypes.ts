@@ -510,6 +510,12 @@ export interface ApprovalView {
     approved: string;
     now: string;
   } | null;
+  /**
+   * Issue 263: the signed rows' debit less credit, only when the server has
+   * proved it is a payment's rounding: its exact rows balance. Read each
+   * time, unsigned.
+   */
+  roundedApart?: { difference: string };
   postsToDisabled?: PostsToDisabledView[];
   /** Issue 215: why posting would refuse it now. Read each time, unsigned. */
   cantPost?: CantPostView[];
@@ -1142,6 +1148,12 @@ export interface BatchView {
     /** core r125b (#118): status `close out of date` carries it. */
     closingStale?: ClosingStaleView;
   }[];
+  /**
+   * Issue 263: the totals' debit less credit, only when the server has
+   * proved payments' rounding is all of it: each one's exact rows balance. Read each
+   * time, unsigned.
+   */
+  roundedApart?: { difference: string };
   postsToDisabled?: PostsToDisabledView[];
   /** Issue 215: the unposted ones posting would refuse now, and why. */
   cantPost?: CantPostView[];

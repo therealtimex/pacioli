@@ -128,7 +128,9 @@ import {
   postingHashOf,
   postingOf,
   postsDifferentlyError,
+  moneyMovedWords,
   requestPostingOf,
+  roundedApart,
 } from './postingPreview';
 import { canonical } from './store';
 import {
@@ -1696,6 +1698,8 @@ export async function describeApproval(
 
   // #95 r94: who decided, by the name on their sign-in, and its revoke.
   const decider = await credentialRecordOf(fyo, a.approverCredential);
+  // Issue 263: the signed rows a unit apart by rounding alone; unsigned.
+  const rounded = a.action === 'submit' ? await roundedApart(fyo, a) : null;
   return {
     id: a.id,
     schemaName: a.schemaName,
@@ -1747,6 +1751,9 @@ export async function describeApproval(
     // differs now (the approval is then stale).
     posting: a.posting,
     postsDifferently,
+    ...(rounded === null
+      ? {}
+      : { roundedApart: { difference: formatUnits(rounded) } }),
     ...(postsToDisabled.length ? { postsToDisabled } : {}),
     // #86: why posting would refuse it though it reads unchanged; only
     // when there is something to say.
@@ -3077,6 +3084,17 @@ function postsDifferentlyAtDecision(
   approval: ApprovalRecord,
   d: PostingDifference
 ): AgentToolError {
+  if (d.moved && approval.schemaName === 'Payment')
+    return new AgentToolError(
+      'APPROVAL_STALE',
+      `Payment ${approval.name} posts differently than when approval ${
+        approval.id
+      } was requested. ${moneyMovedWords(
+        d.moved,
+        'requested'
+      )} Nothing was approved; request approval again: a new request takes a fresh preview.`,
+      { field: 'id', approvalId: approval.id, difference: d }
+    );
   return new AgentToolError(
     'APPROVAL_STALE',
     `${approval.schemaName} ${

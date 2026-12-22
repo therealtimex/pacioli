@@ -196,10 +196,12 @@ import {
   PostingLine,
   orRefusal,
   parsePosting,
+  MONEY_MOVED,
   postingDifference,
   postingHashOf,
   postingOf,
   requestPostingOf,
+  roundedApart,
 } from './postingPreview';
 
 // Moved to postingPreview.ts (shared with single approvals); re-exported
@@ -745,6 +747,34 @@ export function ledgerEffectOf(content: Record<string, unknown>): Effect {
     ? 'foreign-currency lines are shown in the document currency'
     : null;
   return { lines, partial, itemised: true };
+}
+
+/**
+ * Issue 263: what a batch's totals are apart by (debit less credit), only
+ * when payments' rounding is proved to be the whole of it (roundedApart).
+ * Each document is judged by itself: one that is apart and not proved, or
+ * whose posting isn't stored, gives null, even if others cancel it out.
+ * `summary.balanced` stays false either way.
+ */
+export async function batchRoundedApart(
+  fyo: Fyo,
+  items: BatchItem[],
+  summary: BatchSummary
+): Promise<{ difference: string } | null> {
+  if (summary.balanced !== false || summary.unbalanced.length) return null;
+  let proved = ZERO;
+  for (const i of items) {
+    if (!i.posting) return null;
+    const off = i.posting.reduce((a, l) => a + u(l.debit) - u(l.credit), ZERO);
+    if (off === ZERO) continue;
+    const rounding = await roundedApart(fyo, i);
+    if (rounding === null || rounding !== off) return null;
+    proved += rounding;
+  }
+  const difference = u(summary.totals.debit) - u(summary.totals.credit);
+  return proved !== ZERO && proved === difference
+    ? { difference: formatUnits(difference) }
+    : null;
 }
 
 export function summarizeBatch(items: BatchItem[]): BatchSummary {
@@ -1835,6 +1865,8 @@ export async function describeBatch(
         items.filter((i) => !i.consumedAt)
       )
     : null;
+  const summary = summarizeBatch(items);
+  const rounded = await batchRoundedApart(fyo, items, summary);
   return {
     id: batch.id,
     kind: 'batch',
@@ -1846,9 +1878,10 @@ export async function describeBatch(
     documents: batch.itemCount,
     posted,
     summary: {
-      ...summarizeBatch(items),
+      ...summary,
       ...(tillSection ? { till: tillSection } : {}),
     },
+    ...(rounded ? { roundedApart: rounded } : {}),
     // #70 (lead r128, S2-1): kind, total, parties, dates, posted, from the
     // signed snapshots; a read shape only (not in batchHash).
     overview: overviewOf(
@@ -2769,8 +2802,12 @@ async function itemState(
     return CANT_POST;
   }
   projection.stock.push(...entries);
-  if (!afterGap && item.posting && postingDifference(item.posting, now))
-    return 'posts differently';
+  const differs =
+    !afterGap && item.posting ? postingDifference(item.posting, now) : null;
+  if (differs)
+    return differs.moved && item.schemaName === 'Payment'
+      ? MONEY_MOVED
+      : 'posts differently';
   if (refusal) return CANT_POST;
   projection.nothing?.set(item.id, costsNothingIn(entries));
   return 'current';
