@@ -4729,9 +4729,13 @@ export abstract class Invoice extends Transactional {
       return;
     }
 
+    // Pacioli (issue 287): a cancelled note no longer blocks the cancel, as a
+    // cancelled return doesn't a receipt's (StockTransfer); a draft or a
+    // posted one still does.
     const returnInvoices = await this.fyo.db.getAll(this.schemaName, {
       filters: {
         returnAgainst: this.name,
+        cancelled: false,
       },
     });
 
