@@ -2529,6 +2529,8 @@ export default language({
     'vatReturn.col.indicator': 'Indicator',
     'vatReturn.col.label': 'Line',
     'vatReturn.col.value': 'Amount',
+    'vatReturn.source.ledgerOf':
+      'From the ledger ({accounts} less {output} the day before the period)',
     'vatReturn.source.ledger': 'From the ledger (1331 less 33311 the day before the period)',
     'vatReturn.source.ledger.owner': 'From your books, the day before the period',
     'vatReturn.source.stated': 'As stated',
@@ -2564,14 +2566,8 @@ export default language({
       'These bills put purchase VAT on {account}, so [24] and [25] are {vat} too low and [23] {vat} too high. If this return isn’t filed yet, have each one cancelled and recorded again with a purchase tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed or the month is closed, ask your accountant before changing anything.',
     'vatReturn.issue.BILLS_ON_SALES_VAT.notes':
       'These debit notes put purchase VAT on {account}, so [24] and [25] are {vat} too high and [23] {vat} too low. They return bills of another period with the same tax, so ask your accountant before changing anything.',
-    'vatReturn.issue.BILLS_VAT_NOT_READ':
-      'These bills put purchase VAT on {account}, which this return doesn’t read, so [24] and [25] are {vat} too low and [23] {vat} too high. They are right in the books, so don’t cancel them. Correct [23], [24] and [25] with your accountant before you file.',
-    'vatReturn.issue.BILLS_VAT_NOT_READ.notes':
-      'These debit notes put purchase VAT on {account}, which this return doesn’t read, so [24] and [25] are {vat} too high and [23] {vat} too low. They are right in the books, so don’t cancel them. Correct [23], [24] and [25] with your accountant before you file.',
     'vatReturn.issue.BILLS_VAT_HELD':
-      'These bills hold purchase VAT on {account} until it is paid: {vat}. This return counts it in [23] and not in [24] or [25], now or when it is paid. Ask your accountant which return it belongs in, and correct [23], [24] and [25] before you file.',
-    'vatReturn.issue.BILLS_VAT_HELD.notes':
-      'These debit notes take back purchase VAT held on {account}: {vat}. This return takes it off [23] and not off [24] or [25]. Ask your accountant which return it belongs in, and correct [23], [24] and [25] before you file.',
+      'These bills hold purchase VAT on {account} until it is paid: {vat}. This return counts it in [24] and [25] in the bill’s month, because a purchase on credit can be deducted before it is paid. If a payment is past its due date, or the VAT is held for another reason, ask your accountant before you file.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT':
       'These sales put their VAT on {account}, so this return leaves them out: {net} before tax and {vat} VAT. If it isn’t filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed, the month is closed or an e-invoice was issued, ask your accountant before you file or change anything.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT.notes':
@@ -2583,13 +2579,69 @@ export default language({
     'vatReturn.issue.saleAtTill':
       'A sale made at the till can’t be cancelled. If its period isn’t over, return it at the till and ring it up again. If it is over, ask your accountant.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE':
-      'These sales use the company’s own tax template, so this return leaves them out: {net} before tax and {vat} VAT. They are right in the books, so don’t cancel them. Ask your accountant which lines they belong on, and add them before you file.',
+      'These sales use a tax template of the company’s own that doesn’t show which line they belong on, so this return leaves them out: {net} before tax and {vat} VAT. A template is clear only with one row whose VAT goes to 33311, at once or when the invoice is paid, at 10%, 8% or 5%, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines they belong on, and add them before you file.',
+    'vatReturn.issue.SALES_ON_OWN_TEMPLATE.owner':
+      'These sales use a tax template of the company’s own that doesn’t show which line they belong on, so this return leaves them out: {net} before tax and {vat} VAT. A template is clear only with one rate, 10%, 8% or 5%, that goes to the VAT on sales, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines they belong on, and add them before you file.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes':
-      'These credit notes use the company’s own tax template, so this return doesn’t take them off: {net} before tax and {vat} VAT. They are right in the books, so don’t cancel them. Ask your accountant which lines to take them off before you file.',
+      'These credit notes use the company’s own tax template, so this return doesn’t take them off: {net} before tax and {vat} VAT. A template is clear only with one row whose VAT goes to 33311, at once or when the invoice is paid, at 10%, 8% or 5%, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines to take them off before you file.',
+    'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes.owner':
+      'These credit notes use the company’s own tax template, so this return doesn’t take them off: {net} before tax and {vat} VAT. A template is clear only with one rate, 10%, 8% or 5%, that goes to the VAT on sales, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines to take them off before you file.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE':
       'These sales use a tax template this return doesn’t know, so it leaves them out: {net} before tax and {vat} VAT. Ask your accountant which lines they belong on, and add them before you file.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':
       'These credit notes use a tax template this return doesn’t know, so it doesn’t take them off: {net} before tax and {vat} VAT. Ask your accountant which lines to take them off before you file.',
+    'vatReturn.issue.EARLIER_PERIOD_CHANGED':
+      'An earlier period has changed. In [22], use [43] of the last return you filed, not the figure from the books. Otherwise the same VAT can be counted twice, here and in [37] or [38].',
+    'vatReturn.changes.what':
+      'This version counts invoices that earlier versions left out or put on other lines, so {period} has changed. “Before” is what version {version} would have shown. It isn’t a record of what you filed.',
+    'vatReturn.changes.filedOrNot':
+      'If this return isn’t filed yet, use the new figures. If you filed it, compare them with the return you filed: if you added these invoices by hand then, there may be nothing left to correct.',
+    'vatReturn.changes.tooLittle':
+      'If they were missing, {amount} too little VAT was declared for {period}. Ask your accountant soon about a supplementary return for that period. The extra tax is paid with late-payment interest, and it matters that this is done before the tax office announces an inspection.',
+    'vatReturn.changes.tooMuch':
+      'If this VAT was missing, {amount} too much was declared as payable for {period}. Don’t file that period again before you ask your accountant. Missed purchase VAT is normally declared in the return of the period when you find it, in [38], and before the tax office announces an inspection.',
+    'vatReturn.changes.tooMuchSales':
+      'If they were missing, {amount} too much VAT was declared for {period}. Ask your accountant about a supplementary return for that period, and about the tax paid too much.',
+    'vatReturn.changes.selfPaid':
+      '{amount} of this is VAT that you owe yourself on a purchase, such as a service from abroad. It isn’t in [28]. It can be deducted only if you have declared and paid it. Ask your accountant before you deduct it, or correct a return you filed.',
+    'vatReturn.changes.more':
+      'This period has other changes too, and each may have to be corrected in a different return. If it is filed, ask your accountant soon.',
+    'vatReturn.changes.paidMonth':
+      'If you declared the VAT of these sales in the month when the customer paid, that return has to be corrected too. Otherwise the tax is paid twice.',
+    'vatReturn.changes.carried':
+      'The tax to pay for {period} doesn’t change, only the VAT carried forward: {before} before, {now} now. If this return is filed, ask your accountant. The difference is normally declared in the return of the period when you find it: [38] if the VAT carried forward goes up, [37] if it goes down.',
+    'vatReturn.changes.both':
+      'This period has changes in both sales and purchase VAT, and they may have to be corrected in different returns. If it is filed, ask your accountant how to correct each.',
+    'vatReturn.changes.title':
+      'The figures for {period} have changed',
+    'vatReturn.changes.link':
+      'Figures changed: see why',
+    'vatReturn.changes.some':
+      '{shown} of {count} changed lines',
+    'vatReturn.changes.showAll':
+      'Show all {count}',
+    'vatReturn.changes.showFewer':
+      'Show fewer',
+    'vatReturn.changes.allDocuments':
+      'All invoices: {count}',
+    'vatReturn.changes.earlier':
+      '[22] has changed too, because of an earlier period: see the note under it in the return. What follows is about {period} alone.',
+    'vatReturn.changes.quarter':
+      'quarter {n} of {year}',
+    'vatReturn.changes.before':
+      'Before',
+    'vatReturn.changes.now':
+      'Now',
+    'vatReturn.changes.why.ownTemplate':
+      'Sales on your own tax templates: {net} before tax, {vat} VAT.',
+    'vatReturn.changes.why.inputVat':
+      'Purchase VAT on 1332, or held until the bill is paid: {vat}.',
+    'vatReturn.changes.why.inputVat.owner':
+      'Purchase VAT on fixed assets, or held until the bill is paid: {vat}.',
+    'vatReturn.changes.why.reverseCharge':
+      'Bills with VAT that isn’t paid to the supplier: their value in [23] is now what the supplier is paid.',
+    'vatReturn.changes.why.mixedSale':
+      'Sales with a line on a tax for purchases: their other lines now keep their own VAT.',
     'vatReturn.issue.ledgerDiffers': 'The ledger differs from the return: see the tie to the ledger.',
     'vatReturn.issue.ledgerDiffers.owner': 'The return doesn’t match your books: see “Does it match your books?”.',
     // issue 99 (task 99): Schedule C.

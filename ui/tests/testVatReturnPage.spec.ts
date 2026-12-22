@@ -21,6 +21,8 @@ import * as build from '../src/lib/build';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import {
+  VAT_RETURN_CHANGED,
+  VAT_RETURN_TOO_LITTLE,
   VAT_RETURN_NOTHING,
   VAT_RETURN_USD_FCT,
   VAT_RETURN_OCTOBER,
@@ -1081,6 +1083,160 @@ test('issue 258: 8% invoices dated after the rate ended: to check, and the sales
   t.doesNotMatch(p.text('vat-return-cut-ended'), /SINV-1/);
   t.match(p.text('vat-return-cut-kept'), /SINV-1/);
   p.unmount();
+  t.end();
+});
+
+test('issues 289, 291: what changed since earlier versions', async (t) => {
+  const changedLines = (p: Awaited<ReturnType<typeof sheet>>) =>
+    allNodes(p.one('vat-return-changes-lines')!)
+      .filter((n) => n.props['data-line'])
+      .map((n) => n.props['data-line']);
+  let p = await sheet();
+  t.equal(p.one('vat-return-changes'), null, 'nothing differs: no block');
+  t.equal(p.one('earlier-period-changed'), null);
+  p.unmount();
+
+  p = await sheet(VAT_RETURN_TOO_LITTLE);
+  const all = flat(p.root);
+  t.ok(
+    all.indexOf('have changed') < all.indexOf('Giá trị hàng hóa'),
+    'before the form'
+  );
+  t.equal(changedLines(p).length, 9, 'nine lines: all of them');
+  t.equal(p.one('vat-return-changes-count'), null);
+  t.match(p.text('vat-return-changes'), /The figures for October 2026/);
+  t.match(p.text('vat-return-changes'), /version 0\.4\.43 would have shown/);
+  t.match(
+    p.text('vat-return-changes-now'),
+    /1,000,000.* too little VAT was declared for October 2026/
+  );
+  t.equal(valueOf(p.root, '40'), '3,900,000', 'the form: the new figure alone');
+  t.match(
+    String(p.one('vat-return-changes')!.props.class),
+    /vat-return-no-print/,
+    'not on paper'
+  );
+  p.unmount();
+
+  p = await sheet(VAT_RETURN_CHANGED);
+  t.deepEqual(
+    changedLines(p),
+    ['22', '24', '25', '32', '33', '40'],
+    'twelve lines: the key ones, and a changed [22]'
+  );
+  t.match(p.text('vat-return-changes-count'), /6 of 12 changed lines/);
+  p.click('vat-return-changes-all');
+  await settle(4);
+  t.equal(changedLines(p).length, 12, 'Show all');
+  t.match(p.text('vat-return-changes-earlier'), /note under it/);
+  t.match(p.text('vat-return-changes-now'), /corrected in different returns/);
+  t.match(
+    flat(row(p.root, '22')),
+    /use \[43\] of the last return you filed/,
+    'the note is under [22]'
+  );
+  t.match(p.text('vat-return-issues'), /An earlier period has changed/);
+  t.match(p.text('vat-return-changes-why'), /All invoices: 12/, 'a fold');
+  p.unmount();
+
+  // The accounts behind [22] and the tie, when there are more than 1331.
+  const { inputVat } = VAT_RETURN_OCTOBER.ledger;
+  p = await sheet({
+    ...VAT_RETURN_OCTOBER,
+    indicators: VAT_RETURN_OCTOBER.indicators.map((i) =>
+      i.id === '22'
+        ? { ...i, source: 'ledger', otherAccounts: ['1332 - X', '1388 - Y'] }
+        : i
+    ),
+    ledger: {
+      ...VAT_RETURN_OCTOBER.ledger,
+      inputVat: { ...inputVat, otherAccounts: ['1332 - X'] },
+    },
+  });
+  t.match(
+    flat(row(p.root, '22')),
+    /From the ledger \(1331 \+ 1332 \+ 1388 less 33311/
+  );
+  t.match(p.text('vat-return-tie'), /1331 \+ 1332 · \[24\]/);
+  t.match(p.text('vat-return-accounts'), /· 1331 - .* · 1332 - X/);
+  p.unmount();
+
+  // Issue 296: and the account that holds sales VAT for 33311.
+  const { outputVat } = VAT_RETURN_OCTOBER.ledger;
+  p = await sheet({
+    ...VAT_RETURN_OCTOBER,
+    indicators: VAT_RETURN_OCTOBER.indicators.map((i) =>
+      i.id === '22'
+        ? { ...i, source: 'ledger', heldOutputAccounts: ['3388 - Z'] }
+        : i
+    ),
+    ledger: {
+      ...VAT_RETURN_OCTOBER.ledger,
+      outputVat: { ...outputVat, otherAccounts: ['3388 - Z'] },
+    },
+  });
+  t.match(
+    flat(row(p.root, '22')),
+    /From the ledger \(1331 less 33311 \+ 3388 the day before/
+  );
+  t.match(p.text('vat-return-tie'), /33311 \+ 3388 · \[28\]/);
+  t.match(p.text('vat-return-accounts'), /3388 - Z · 1331 - /);
+  p.unmount();
+
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    for (const effect of [
+      'tooLittle',
+      'tooMuch',
+      'tooMuchSales',
+      'carried',
+      'both',
+      'selfPaid',
+    ] as const) {
+      p = await sheet(
+        {
+          ...VAT_RETURN_TOO_LITTLE,
+          changes: {
+            ...VAT_RETURN_TOO_LITTLE.changes!,
+            effect,
+            ...(effect === 'selfPaid' ? { otherChanges: true as const } : {}),
+            ...(effect === 'both' ? { paidMonthToo: true as const } : {}),
+            carried: { before: '1.00', now: '2.00' },
+          },
+        },
+        lang
+      );
+      t.doesNotMatch(
+        p.text('vat-return-changes'),
+        /[{}]|vatReturn\./,
+        `${lang} ${effect}: whole words`
+      );
+      p.unmount();
+    }
+  }
+  const v = await import('../src/lib/vatReturn');
+  t.equal(
+    v.vatReturnCsv(VAT_RETURN_CHANGED),
+    v.vatReturnCsv(VAT_RETURN_OCTOBER),
+    'the CSV: only the new figures'
+  );
+  t.equal(
+    v.vatPeriodWords('2026-Q4', 'en', (n, y) => `Quarter ${n}/${y}`),
+    'Quarter 4/2026'
+  );
+
+  asOwner();
+  for (const [ret, shown] of [
+    [VAT_RETURN_OCTOBER, false],
+    [VAT_RETURN_CHANGED, true],
+  ] as const) {
+    const page = await mountPage(PAGE, {
+      mocks: mocks(() => ({ vatReturn: ret })),
+      route: { name: 'vat-return', query: { period: '2026-10' } },
+    } as Any);
+    await settle(6);
+    t.equal(!!page.one('vat-return-changed-cue'), shown, 'beside the export');
+    page.unmount();
+  }
   t.end();
 });
 

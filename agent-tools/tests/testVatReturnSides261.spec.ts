@@ -10,6 +10,7 @@ import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideApproval } from '../approvals';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { earlierPeriodChanged } from '../vatReturnChanges';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -156,6 +157,8 @@ test('261 D: templates', async (t) => {
     });
   for (const [name, rows] of [
     ['Own out', [[at('33311'), 10]]],
+    // No line has 7%, so it isn't clear where it goes (issue 289).
+    ['Own 7', [[at('33311'), 7]]],
     ['Own in', [[at('1331'), 10]]],
     ['Assets', [[at('1332'), 10]]],
     ['Held', [[at('1388'), 10, at('1331')]]],
@@ -203,32 +206,31 @@ test('261 D: bills, by where their VAT is', async (t) => {
   const pack = await post('PurchaseInvoice', '2026-08-05', [
     ['VAT-10-OUT', 2000000],
   ]);
-  const assets = await post('PurchaseInvoice', '2026-08-06', [
-    ['Assets', 3000000],
-  ]);
+  await post('PurchaseInvoice', '2026-08-06', [['Assets', 3000000]]);
   const held = await post('PurchaseInvoice', '2026-08-07', [['Held', 4000000]]);
   const { issues, line } = await read('2026-08');
   t.deepEqual(
     brief(issues),
     [
       ['BILLS_ON_SALES_VAT', '33311', [wrong, pack], null, 300000, false],
-      ['BILLS_VAT_NOT_READ', '1332', [assets], null, 300000, false],
       ['BILLS_VAT_HELD', '1388', [held], null, 400000, false],
     ],
     'each with its account and amount'
   );
-  const missing = 300000 + 300000 + 400000;
+  const missing = 300000;
   t.deepEqual(
     [line('23') - missing, line('24') + missing],
     [10500000, 1050000],
-    'and those amounts are what [23] and [24] are out by'
+    'the first is what [23] and [24] are out by; 1332 and held VAT count (issue 291)'
   );
   says(t, issues[0], [
     /\[24\] and \[25\] are 300000\.00 too low and \[23\] 300000\.00 too high/,
     /cancelled and recorded again with a purchase tax/,
   ]);
-  says(t, issues[1], [/doesn't read/, /don't cancel them/]);
-  says(t, issues[2], [/until it is paid/, /which return it belongs in/]);
+  says(t, issues[1], [
+    /until it is paid/,
+    /counts it in \[24\] and \[25\] in the bill's month/,
+  ]);
 });
 
 test('261 D: a debit note, in the same return and in a later one', async (t) => {
@@ -280,7 +282,7 @@ test('261 D: a debit note, in the same return and in a later one', async (t) => 
 
 test('261 D: sales', async (t) => {
   const own = await post('SalesInvoice', '2026-11-05', [
-    ['Own out', 1000000],
+    ['Own 7', 1000000],
     ['VAT-10-OUT', 500000],
   ]);
   const zero = await post('SalesInvoice', '2026-11-05', [['Own zero', 700000]]);
@@ -296,7 +298,7 @@ test('261 D: sales', async (t) => {
   t.deepEqual(
     by,
     {
-      SALES_ON_OWN_TEMPLATE: [null, [own, zero], 1700000, 100000, false],
+      SALES_ON_OWN_TEMPLATE: [null, [own, zero], 1700000, 70000, false],
       SALES_ON_UNKNOWN_TEMPLATE: [null, [odd], 600000, 0, false],
       SALES_ON_PURCHASE_VAT: ['1331', [wrong], 2000000, 200000, false],
       SALES_ON_PURCHASE_VAT_COUNTED: ['1331', [pack], null, 400000, false],
@@ -310,7 +312,7 @@ test('261 D: sales', async (t) => {
   );
   const of = (code: string) => issues.find((i: Any) => i.code === code);
   says(t, of('SALES_ON_OWN_TEMPLATE'), [
-    /1700000\.00 before tax and 100000\.00 VAT/,
+    /1700000\.00 before tax and 70000\.00 VAT/,
     /right in the books, so don't cancel them/,
   ]);
   says(t, of('SALES_ON_UNKNOWN_TEMPLATE'), [/Ask your accountant/], /right in/);
@@ -324,12 +326,53 @@ test('261 D: sales', async (t) => {
   const december = await read('2026-12');
   t.deepEqual(
     brief(december.issues),
-    [['SALES_ON_OWN_TEMPLATE', null, [back], 1000000, 100000, true]],
+    [['SALES_ON_OWN_TEMPLATE', null, [back], 1000000, 70000, true]],
     'a credit note in the next month, by itself'
   );
   says(t, december.issues[0], [
-    /minus 1000000\.00 before tax and minus 100000\.00 VAT/,
+    /minus 1000000\.00 before tax and minus 70000\.00 VAT/,
   ]);
+});
+
+test('289: a sale with a right line and one on the purchase side', async (t) => {
+  const own = await post('SalesInvoice', '2026-10-05', [
+    ['VAT-10-OUT', 4000000],
+    ['Own in', 2400000],
+  ]);
+  const october = await read('2026-10');
+  t.deepEqual(
+    [october.line('32'), october.line('33'), october.line('28')],
+    [4000000, 400000, 400000],
+    'the right line is what it is'
+  );
+  t.deepEqual(
+    brief(october.issues).filter(([code]) => /^SALES/.test(String(code))),
+    [['SALES_ON_PURCHASE_VAT', '1331', [own], 2400000, 240000, false]],
+    'and the other is named with its own amounts'
+  );
+  const pack = await post('SalesInvoice', '2026-10-06', [
+    ['VAT-10-IN', 1000000],
+    ['VAT-10-OUT', 3000000],
+  ]);
+  const both = await read('2026-10');
+  t.deepEqual(
+    [both.line('32'), both.line('33')],
+    [4000000 + 1100000 + 3000000, 400000 + 300000],
+    "on Pacioli's own purchase template: in [32] with its VAT, as the notice says"
+  );
+  t.deepEqual(
+    brief(both.issues).filter(([code]) => /COUNTED/.test(String(code))),
+    [['SALES_ON_PURCHASE_VAT_COUNTED', '1331', [pack], null, 100000, false]],
+    'with the VAT it is out by'
+  );
+  t.deepEqual(
+    [
+      await earlierPeriodChanged(fyo, '2026-10-05', [], [], ''),
+      await earlierPeriodChanged(fyo, '2026-10-06', [], [], ''),
+    ],
+    [false, true],
+    'and [22] of a later period is warned of'
+  );
 });
 
 test('261 D: cleanup', async (t) => {

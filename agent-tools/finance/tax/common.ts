@@ -509,16 +509,17 @@ export function payPartWith(cash: CashSets, issues: Record<string, unknown>[]) {
   return function payPart(
     doc: LedgerDoc,
     accounts: string[],
-    input: string | null
+    input: string | readonly string[] | null
   ): { pay: Units; offset: Units; correction: Units; mixed: string[] } {
     const debit = -sum(accounts.map((a) => netCredit(doc, a)));
+    const inputs = new Set(typeof input === 'string' ? [input] : input ?? []);
     let cashCr = ZERO;
     let offset = ZERO;
     const mixed: string[] = [];
     for (const r of doc.rows) {
       if (accounts.includes(r.account)) continue;
       if (cash.cash.has(r.account)) cashCr += r.credit - r.debit;
-      else if (input && r.account === input) offset += r.credit - r.debit;
+      else if (inputs.has(r.account)) offset += r.credit - r.debit;
       else if (r.debit !== r.credit) mixed.push(r.account);
       if (cash.cash.has(r.account) !== cash.bankOrCash.has(r.account))
         ans.issues.push({

@@ -5,10 +5,13 @@
  *
  * - Bills whose VAT is on the output VAT account (33311): it is in [23] as
  *   goods and not in [24].
- * - Bills whose VAT is on another input VAT account (1332, fixed assets), or
- *   held until paid (1388): the same, though the books are right.
+ * - Bills that hold their VAT until they are paid (1388): counted in the bill's
+ *   month, and named while any of it is held, as it may be held for a reason
+ *   that isn't the payment (issue 291). VAT on 1332 is counted like 1331's.
  * - Sales whose VAT is on an input VAT account.
- * - Sales on the company's own template: in no line.
+ * - Sales on the company's own template, when its rate or account doesn't make
+ *   the line clear: in no line. The others are counted (issue 289,
+ *   models/regionalModels/vn/ownSalesTax.ts).
  *
  * A note is taken off its invoice only within the same return: in a later one
  * it is named by itself, with what it does there. Left out: templates with
@@ -16,12 +19,9 @@
  * the foreign contractors, whom the return handles by themselves.
  */
 import type { Fyo } from 'fyo';
+import type { HeldTaxRow } from 'models/baseModels/Invoice/heldTaxRows';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
-import {
-  accountSideOf,
-  taxSideOf,
-  wrongAccountOf,
-} from 'models/baseModels/Tax/taxSide';
+import { taxSideOf, wrongAccountOf } from 'models/baseModels/Tax/taxSide';
 import { refKey } from 'models/regionalModels/vn/vndFigures';
 import { parseVatTemplateName } from 'regional/vn';
 import { vatPartsOf, VatListResult } from 'reports/vn/vatInvoiceList';
@@ -29,7 +29,6 @@ import { formatUnits, parseUnits, Units, ZERO } from './decimal';
 
 export type VatSideCode =
   | 'BILLS_ON_SALES_VAT'
-  | 'BILLS_VAT_NOT_READ'
   | 'BILLS_VAT_HELD'
   | 'SALES_ON_PURCHASE_VAT'
   | 'SALES_ON_PURCHASE_VAT_COUNTED'
@@ -99,12 +98,8 @@ export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
       return `${who} put purchase VAT on ${account}, so ${lines}. ${
         notes ? NOTES : FIX_BILL
       }`;
-    case 'BILLS_VAT_NOT_READ':
-      return `${who} put purchase VAT on ${account}, which this return doesn't read, so ${lines}. They are right in the books, so don't cancel them. Correct [23], [24] and [25] with your accountant before you file.`;
     case 'BILLS_VAT_HELD':
-      return `${who} hold purchase VAT on ${account} until it is paid: ${
-        notes ? 'minus ' : ''
-      }${vat}. This return counts it in [23] and not in [24] or [25], now or when it is paid. Ask your accountant which return it belongs in, and correct [23], [24] and [25] before you file.`;
+      return `${who} hold purchase VAT on ${account} until it is paid: ${vat}. This return counts it in [24] and [25] in the bill's month, because a purchase on credit can be deducted before it is paid. If a payment is past its due date, or the VAT is held for another reason, ask your accountant before you file.`;
     case 'SALES_ON_PURCHASE_VAT':
       return `${who} put sales VAT on ${account}, so ${left}. ${
         notes ? NOTES : fixSale
@@ -114,7 +109,7 @@ export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
         notes ? NOTES : fixSale
       }`;
     case 'SALES_ON_OWN_TEMPLATE':
-      return `${who} use the company's own tax template, so ${left}. They are right in the books, so don't cancel them. ${add}`;
+      return `${who} use a tax template of the company's own that doesn't show which line they belong on, so ${left}. A template is clear only with one row whose VAT goes to 33311, at once or when the invoice is paid, at 10%, 8% or 5%, and 8% only on days when it applied. They are right in the books, so don't cancel them. ${add}`;
     case 'SALES_ON_UNKNOWN_TEMPLATE':
       return `${who} use a tax template this return doesn't know, so ${left}. ${add}`;
   }
@@ -131,8 +126,7 @@ interface Effect {
 async function effectOf(
   fyo: Fyo,
   tax: string,
-  sales: boolean,
-  read: Set<string>
+  sales: boolean
 ): Promise<Effect[]> {
   const pack = parseVatTemplateName(tax);
   const side = await taxSideOf(fyo, tax);
@@ -161,19 +155,45 @@ async function effectOf(
       { code: own ? 'SALES_ON_OWN_TEMPLATE' : 'SALES_ON_UNKNOWN_TEMPLATE', on },
     ];
   }
-  if (side !== 'purchase') return [];
-  const out: Effect[] = [];
-  for (const account of on) {
-    if (read.has(account)) continue;
-    const known = (await accountSideOf(fyo, account)) === 'purchase';
-    out.push({
-      code: known ? 'BILLS_VAT_NOT_READ' : 'BILLS_VAT_HELD',
-      account,
-      on: [account],
-    });
-  }
-  return out;
+  return [];
 }
+
+/** Bills on the list that still hold their VAT, with what they posted there. */
+function heldRowsOf(
+  list: VatListResult,
+  held: HeldTaxRow[],
+  leaveOut: Set<string>
+): Row[] {
+  const left = new Map<string, Units>();
+  for (const r of held)
+    if (r.invoice)
+      left.set(r.invoice, (left.get(r.invoice) ?? ZERO) + u(r.amount));
+  const party = new Map(list.rows.map((r) => [r.invoice, r]));
+  return (list.otherInputVat ?? [])
+    .filter((o) => {
+      const row = party.get(o.invoice);
+      // A debit note takes its VAT off in its own month: nothing to ask.
+      return (
+        o.held &&
+        row &&
+        !row.isReturn &&
+        !leaveOut.has(row.party) &&
+        left.get(o.invoice)
+      );
+    })
+    .map((o) => ({
+      code: 'BILLS_VAT_HELD',
+      account: o.account,
+      document: o.invoice,
+      of: o.invoice,
+      net: ZERO,
+      vat: u(o.vat),
+      till: false,
+    }));
+}
+
+const refKeyOf = (invoice: string, tax: string) =>
+  JSON.stringify([invoice, tax]);
 
 const LEFT_OUT: VatSideCode[] = [
   'SALES_ON_PURCHASE_VAT',
@@ -201,19 +221,24 @@ async function rowsOf(
     filters: { parent: ['in', names] },
   })) as { parent: string; tax?: string | null }[])
     if (tax) taxesOf.set(parent, (taxesOf.get(parent) ?? new Set()).add(tax));
+  // What the list counted by its rate has nothing to name.
+  const counted289 = new Set(
+    list.rows
+      .filter((r) => r.ownTemplate)
+      .map((r) => refKeyOf(r.invoice, r.ownTemplate as string))
+  );
   const effects = new Map<string, Effect[]>();
-  const read = new Set(list.vatAccounts);
   for (const tax of new Set([...taxesOf.values()].flatMap((t) => [...t])))
-    effects.set(tax, await effectOf(fyo, tax, sales, read));
+    effects.set(tax, await effectOf(fyo, tax, sales));
 
   const vnd = new Map(
     (list.vndFrom?.documents ?? []).map((d) => [refKey(d), d])
   );
   const out: Row[] = [];
   for (const document of names) {
-    const own = [...(taxesOf.get(document) ?? [])].flatMap((tax) =>
-      (effects.get(tax) ?? []).map((e) => ({ ...e, tax }))
-    );
+    const own = [...(taxesOf.get(document) ?? [])]
+      .filter((tax) => !counted289.has(refKeyOf(document, tax)))
+      .flatMap((tax) => (effects.get(tax) ?? []).map((e) => ({ ...e, tax })));
     if (!own.length) continue;
     const invoice = (await fyo.doc.getDoc(schemaName, document)) as Invoice;
     const of = (invoice.returnAgainst as string) || document;
@@ -286,10 +311,12 @@ export async function vatSideIssues(
   lists: { purchases: VatListResult; sales: VatListResult },
   money: (v: Units) => string = formatUnits,
   /** The named foreign contractors. */
-  contractors: Set<string> = new Set()
+  contractors: Set<string> = new Set(),
+  held: HeldTaxRow[] = []
 ): Promise<VatSideIssue[]> {
   const rows = [
     ...(await rowsOf(fyo, lists.purchases, contractors)),
+    ...heldRowsOf(lists.purchases, held, contractors),
     ...(await rowsOf(fyo, lists.sales, new Set())),
   ];
   const groups = new Map<string, Row[]>();
