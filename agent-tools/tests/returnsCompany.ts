@@ -67,7 +67,7 @@ export async function returnsCompany(fyo: Any, sale: boolean) {
         items: [{ item: 'Gói thử', quantity, rate: String(M), tax }],
       }
     );
-    const doc = (await fyo.doc.getDoc(schemaName, d.name)) as Any;
+    const doc = await fyo.doc.getDoc(schemaName, d.name);
     await doc.items[0].set('account', c.acc(balance));
     await doc.sync();
     return post(d.name as string);
