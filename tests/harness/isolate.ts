@@ -96,6 +96,33 @@ const syncFailed = new Set<string>();
   }
   return dir === runTmp || dir.startsWith(runTmp + path.sep);
 };
+/**
+ * When every test is done and the process still hasn't ended, something is
+ * open: a company never closed (its pool's timer), a server, a child. Say
+ * what and fail, instead of a job that is silent until it is cancelled
+ * (v0.4.43 on macOS). The timer never holds the process open itself.
+ *
+ * Registered with the first spec file, not at load: it makes tape's harness,
+ * whose exit handler removes every other one, so ours below must be first.
+ */
+const STILL_OPEN_MS =
+  Number(process.env.PACIOLI_TEST_STILL_OPEN_MS) || 3 * 60_000;
+let watching = false;
+function nameWhatIsStillOpen() {
+  setTimeout(() => {
+    const open = (
+      process as unknown as { getActiveResourcesInfo: () => string[] }
+    ).getActiveResourcesInfo();
+    console.error(
+      `isolate: every test is done, but the process hasn't ended after ${
+        STILL_OPEN_MS / 1000
+      } s. Still open: ${open.join(
+        ', '
+      )}. "Timeout" alone is most often a company that was never closed (fyo.close()).`
+    );
+    process.exit(1);
+  }, STILL_OPEN_MS).unref();
+}
 process.on('exit', () => {
   try {
     fs.rmSync(runTmp, { recursive: true, force: true });
@@ -527,6 +554,10 @@ const tapeTests = (): TapeTest[] | null => {
 let releaseSkipped = false;
 
 function bracket(file: string, loadFile: () => unknown): unknown {
+  if (!watching) {
+    watching = true;
+    test.onFinish(nameWhatIsStillOpen);
+  }
   // imac-spec-leaks: where this file's tests ([file] and its own) start.
   const testsFrom = tapeTests()?.length ?? 0;
   const env0 = envNow();
