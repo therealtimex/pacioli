@@ -85,6 +85,9 @@ interface InvoiceLike extends Doc {
  *
  * Issue 276: at the bank's printed rate (bookRate.ts), unless the document
  * was saved with the total the stored rate gave before; it keeps that one.
+ * When both ways give the same total, the document doesn't say which one
+ * posted it: a line of an invoice posted before may then read one minor unit
+ * off its ledger row, and another line the other way. The total is right.
  */
 export function foreignBaseAmounts(doc: InvoiceLike): BaseAmounts {
   const amounts = baseAmountsBy(doc, toBooks);

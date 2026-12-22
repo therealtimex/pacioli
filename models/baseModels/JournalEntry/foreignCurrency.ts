@@ -980,7 +980,9 @@ function postMoves(
 /**
  * Issue 276: whether an entry was saved with the amounts the stored rate
  * gave before (`before`), not those at the printed rate (`now`): its rows
- * hold them, or its company-currency rows balance with them only.
+ * hold them, or its company-currency rows balance with them only. A new entry
+ * whose company-currency row was given at the old figure takes that way too:
+ * the row as given wins, by a few cents, and the entry balances.
  */
 function keepsSavedAmounts(
   entry: ForeignCurrencyEntry,
