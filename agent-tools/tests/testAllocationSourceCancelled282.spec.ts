@@ -79,6 +79,13 @@ inCompany('a month in a draft with another schedule', async (t, c) => {
     asked.includes('PB-BAD') && asked.includes(source),
     `no approval is asked for it: ${asked}`
   );
+  const early = await refusal(() =>
+    c.write('submit_document', { schemaName: 'JournalEntry', name: waiting })
+  );
+  t.ok(
+    early.includes('PB-BAD'),
+    `not approved: the reason is the source, not a missing approval: ${early}`
+  );
   const said = await refusal(() =>
     c.write('submit_document', { schemaName: 'JournalEntry', name: approved })
   );
@@ -102,6 +109,25 @@ inCompany('a month in a draft with another schedule', async (t, c) => {
     [v.schedules.map((s: Any) => [s.schedule, Number(s.posted)]), v.ties],
     [[['PB-GOOD', 2 * M]], true],
     'only its months are posted'
+  );
+});
+
+inCompany('income in a draft; and an entry that takes back', async (t, c) => {
+  const income = await c.schedule('DT-BAD', '12000000', 12, {}, true);
+  const cost = await c.schedule('PB-BAD', '12000000', 12);
+  const april = (await c.allocate('2026-04')).journalEntry.name;
+  await c.discard(april);
+  await c.cancel(cost);
+  const march = await c.allocate('2026-03');
+  t.deepEqual(linesOf(march), [['DT-BAD', M]], 'the income only');
+  await c.cancel(income);
+  const said = await refusal(() => c.requestFull(march.journalEntry.name));
+  t.ok(said.includes('DT-BAD'), `income is refused too: ${said}`);
+  const back = await c.byHandOn('PB-BAD', '2026-03-31', -M);
+  t.equal(
+    await refusal(() => c.post(back)),
+    '',
+    'an entry that takes a cost back is let through'
   );
 });
 
