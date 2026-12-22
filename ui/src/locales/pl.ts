@@ -11640,6 +11640,12 @@ export default language({
       'Agent go usunie; jego miejsce zajmuje zapis powyżej.',
     'dist.wayOut.DiscardOnly':
       'Agent go usunie.',
+    'dist.wayOut.ApprovedAgain':
+      'Aby go usunąć, agent próbuje go zaksięgować, Pacioli odmawia, a wtedy agent go usuwa i przygotowuje ponownie.',
+    'dist.wayOut.ApprovedReplaced':
+      'Aby go usunąć, agent próbuje go zaksięgować, Pacioli odmawia, a wtedy agent go usuwa; jego miejsce zajmuje zapis powyżej.',
+    'dist.wayOut.ApprovedOnly':
+      'Aby go usunąć, agent próbuje go zaksięgować, Pacioli odmawia, a wtedy agent go usuwa.',
     'dist.fact.income':
       'dochód roku po opodatkowaniu wynosi teraz {now}, a nie {was}',
     'dist.fact.share':
@@ -11830,11 +11836,13 @@ export default language({
     'dist.postedMovedAsk':
       'Zapytaj księgowego, czy różnica wymaga zapisu korygującego.',
     'dist.approval.wayOutApprovedAgain':
-      'Nie zostanie zaksięgowany: agent go usunie i przygotuje ponownie do Twojego zatwierdzenia.',
+      'Nie zostanie zaksięgowany. Aby go usunąć, agent próbuje go zaksięgować, Pacioli odmawia, a wtedy agent go usuwa i przygotowuje ponownie do Twojego zatwierdzenia.',
     'dist.approval.wayOutApprovedReplaced':
-      'Nie zostanie zaksięgowany: agent go usunie; szkic {entry} jest już zgodny z księgami i go zastępuje.',
+      'Nie zostanie zaksięgowany. Aby go usunąć, agent próbuje go zaksięgować, Pacioli odmawia, a wtedy agent go usuwa; szkic {entry} jest już zgodny z księgami i go zastępuje.',
     'dist.approval.wayOutApprovedDiscard':
-      'Nie zostanie zaksięgowany: agent go usunie.',
+      'Nie zostanie zaksięgowany. Aby go usunąć, agent próbuje go zaksięgować, Pacioli odmawia, a wtedy agent go usuwa.',
+    'dist.monthEndStays':
+      'Do tego czasu pozostaje tu otwarty, a okres nie jest gotowy do zamknięcia.',
     'dist.fact.posted':
       'podział za rok {year} jest już zaksięgowany ({entries})',
     'dist.approval.staleApproved':

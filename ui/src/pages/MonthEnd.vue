@@ -38,6 +38,7 @@ import {
   warningAccount,
   type StatementWarning,
 } from '../lib/periodClose';
+import { approvalStaleWords } from '../lib/incomeDistribution';
 import { refusalText } from '../lib/ownDraft';
 import { isNamedApprover, session, t, tn } from '../lib/session';
 import { hasOwnerMenu } from '../lib/nav';
@@ -163,6 +164,22 @@ const leftOutText = (w: StatementWarning) => {
     vars
   );
 };
+/**
+ * Issue 265: the approved income distributions of an approval (or batch)
+ * that posting would refuse now: why each stays, and what ends it.
+ */
+const notPostingOf = (approvalId: string) =>
+  (check.data.value?.distributionsNotPosting ?? [])
+    .filter((d) => d.approvalId === approvalId)
+    .map((d) => ({
+      name: d.name,
+      words: approvalStaleWords(
+        d.stale,
+        t,
+        (v) => amt(v, check.data.value?.currency),
+        day
+      ),
+    }));
 const reviewFirst = computed(
   () => !!check.data.value && !check.data.value.ready && openCount.value > 0
 );
@@ -660,6 +677,19 @@ const owner = computed(hasOwnerMenu);
                     >{{ ' ' }}{{ typeName(a.schemaName) }} {{ a.name }} ·
                     {{ day(a.date) }} ·
                     {{ t(`status.${a.status}`) }}
+                    <p
+                      v-for="d in notPostingOf(a.id)"
+                      :key="d.name"
+                      class="text-sm text-text-muted"
+                      data-test="check-distribution-stays"
+                    >
+                      {{ d.name }}:
+                      <span :lang="d.words.en ? 'en' : undefined">{{
+                        d.words.textApproved
+                      }}</span>
+                      {{ d.words.wayOutApproved }}
+                      {{ t('dist.monthEndStays') }}
+                    </p>
                   </li>
                   <li
                     v-for="b in check.data.value.openApprovals.batches"
@@ -673,6 +703,19 @@ const owner = computed(hasOwnerMenu);
                     >{{ ' '
                     }}{{ t('close.batchInPeriod', { count: b.inPeriod }) }} ·
                     {{ t(`status.${b.status}`) }}
+                    <p
+                      v-for="d in notPostingOf(b.id)"
+                      :key="d.name"
+                      class="text-sm text-text-muted"
+                      data-test="check-distribution-stays"
+                    >
+                      {{ d.name }}:
+                      <span :lang="d.words.en ? 'en' : undefined">{{
+                        d.words.textApproved
+                      }}</span>
+                      {{ d.words.wayOutApproved }}
+                      {{ t('dist.monthEndStays') }}
+                    </p>
                   </li>
                 </ul>
               </Card>

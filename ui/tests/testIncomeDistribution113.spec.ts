@@ -885,8 +885,25 @@ test('g1. FU 6: a draft’s latest approval with its status; only a pending one 
   );
   t.equal(
     wayOf('approved'),
-    en('dist.wayOut.DiscardAgain'),
-    'approved: discard'
+    en('dist.wayOut.ApprovedAgain'),
+    'approved: try to post it, refused, then discard'
+  );
+  // Issue 265: nobody is told to try posting one that would post.
+  t.equal(
+    entryLines(
+      {
+        ...year,
+        entries: [
+          entry('JV-0042', { approval: { id: 'APR-1', status: 'approved' } }),
+        ],
+      },
+      en,
+      money,
+      day,
+      true
+    )[0].wayOut,
+    null,
+    'approved and still right: no way out is said'
   );
   t.end();
 });

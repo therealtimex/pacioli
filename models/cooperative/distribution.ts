@@ -1037,14 +1037,15 @@ export async function assertDistributionPostable(doc: Doc): Promise<void> {
   const stale = await distributionStaleAtPosting(doc);
   if (!stale) return;
   const { kind, why, fiscalYear } = stale;
-  // Only a recomputed-differently draft can be fixed by drafting again;
-  // a posted year or a year that now refuses can't be drafted at all.
+  // This draft is discarded either way. Only one that recomputes
+  // differently can be drafted again; a posted year or a year that now
+  // refuses can't be drafted at all.
   const message =
     kind === 'posted'
       ? `${why}, so this draft can't post as well. Discard it.`
       : kind === 'refused'
       ? `This draft can't post: ${why} Discard it.`
-      : `The members' shares have changed since this draft: ${why}. Draft it again.`;
+      : `The members' shares have changed since this draft: ${why}. Discard it, then draft it again.`;
   throw new DistributionError('DISTRIBUTION_STALE', message, {
     why,
     kind,

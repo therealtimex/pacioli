@@ -10821,6 +10821,12 @@ export default language({
       'Trợ lý hủy bản nháp này; bản ở trên thay thế nó.',
     'dist.wayOut.DiscardOnly':
       'Trợ lý hủy bản nháp này.',
+    'dist.wayOut.ApprovedAgain':
+      'Để gỡ bản nháp này, trợ lý thử ghi sổ, Pacioli từ chối, rồi trợ lý hủy bản nháp và lập lại.',
+    'dist.wayOut.ApprovedReplaced':
+      'Để gỡ bản nháp này, trợ lý thử ghi sổ, Pacioli từ chối, rồi trợ lý hủy bản nháp; bút toán ở trên thay thế nó.',
+    'dist.wayOut.ApprovedOnly':
+      'Để gỡ bản nháp này, trợ lý thử ghi sổ, Pacioli từ chối, rồi trợ lý hủy bản nháp.',
     'dist.fact.income':
       'thu nhập sau thuế của năm nay là {now}, không phải {was}',
     'dist.fact.share':
@@ -11011,11 +11017,13 @@ export default language({
     'dist.postedMovedAsk':
       'Hãy hỏi kế toán xem phần chênh lệch có cần bút toán điều chỉnh không.',
     'dist.approval.wayOutApprovedAgain':
-      'Bút toán này sẽ không được ghi sổ: trợ lý sẽ hủy bản nháp và lập lại để bạn duyệt.',
+      'Bút toán này sẽ không được ghi sổ. Để gỡ nó, trợ lý thử ghi sổ, Pacioli từ chối, rồi trợ lý hủy bản nháp và lập lại để bạn duyệt.',
     'dist.approval.wayOutApprovedReplaced':
-      'Bút toán này sẽ không được ghi sổ: trợ lý sẽ hủy bản nháp; bản nháp {entry} đã khớp với sổ sách và thay thế nó.',
+      'Bút toán này sẽ không được ghi sổ. Để gỡ nó, trợ lý thử ghi sổ, Pacioli từ chối, rồi trợ lý hủy bản nháp; bản nháp {entry} đã khớp với sổ sách và thay thế nó.',
     'dist.approval.wayOutApprovedDiscard':
-      'Bút toán này sẽ không được ghi sổ: trợ lý sẽ hủy bản nháp.',
+      'Bút toán này sẽ không được ghi sổ. Để gỡ nó, trợ lý thử ghi sổ, Pacioli từ chối, rồi trợ lý hủy bản nháp.',
+    'dist.monthEndStays':
+      'Cho đến lúc đó, yêu cầu duyệt này vẫn còn dở dang ở đây và kỳ chưa sẵn sàng khóa.',
     'dist.fact.posted':
       'phân phối năm {year} đã được ghi sổ ({entries})',
     'dist.approval.staleApproved':

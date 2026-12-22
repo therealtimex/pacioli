@@ -11062,6 +11062,12 @@ export default language({
       'The agent discards it; the draft above takes its place.',
     'dist.wayOut.DiscardOnly':
       'The agent discards it.',
+    'dist.wayOut.ApprovedAgain':
+      'To clear it, the agent tries to post it, Pacioli refuses, and the agent then discards it and drafts it again.',
+    'dist.wayOut.ApprovedReplaced':
+      'To clear it, the agent tries to post it, Pacioli refuses, and the agent then discards it; the entry above takes its place.',
+    'dist.wayOut.ApprovedOnly':
+      'To clear it, the agent tries to post it, Pacioli refuses, and the agent then discards it.',
     'dist.fact.income':
       'the year’s income after tax is now {now}, not {was}',
     'dist.fact.share':
@@ -11252,11 +11258,13 @@ export default language({
     'dist.postedMovedAsk':
       'Ask your accountant whether the difference needs an adjusting entry.',
     'dist.approval.wayOutApprovedAgain':
-      'It won’t post: the agent discards it and drafts it again, for your approval.',
+      'It won’t post. To clear it, the agent tries to post it, Pacioli refuses, and the agent then discards it and drafts it again, for your approval.',
     'dist.approval.wayOutApprovedReplaced':
-      'It won’t post: the agent discards it; draft {entry} already matches the books and takes its place.',
+      'It won’t post. To clear it, the agent tries to post it, Pacioli refuses, and the agent then discards it; draft {entry} already matches the books and takes its place.',
     'dist.approval.wayOutApprovedDiscard':
-      'It won’t post: the agent discards it.',
+      'It won’t post. To clear it, the agent tries to post it, Pacioli refuses, and the agent then discards it.',
+    'dist.monthEndStays':
+      'Until then it stays open here, and the period isn’t ready to close.',
     'dist.fact.posted':
       '{year}’s distribution is already posted ({entries})',
     'dist.approval.staleApproved':

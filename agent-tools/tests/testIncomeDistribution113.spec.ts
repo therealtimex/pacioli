@@ -386,7 +386,7 @@ test('C4: the draft, stale at posting, then posted once', async (t) => {
   });
   t.equal(stale.details?.reason, 'DISTRIBUTION_STALE');
   t.ok(
-    /^The members' shares have changed since this draft: the year's income after tax is now ₫ 110\.000\.000,00, not ₫ 100\.000\.000,00\. Draft it again\.$/.test(
+    /^The members' shares have changed since this draft: the year's income after tax is now ₫ 110\.000\.000,00, not ₫ 100\.000\.000,00\. Discard it, then draft it again\.$/.test(
       stale.message
     ),
     stale.message

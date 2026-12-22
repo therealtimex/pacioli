@@ -53,6 +53,7 @@ import {
   DISTRIBUTION_SPLIT_NOTE,
   distributionStaleness,
 } from 'models/cooperative/distribution';
+import { setPeriodLock } from 'models/closing/periodLock';
 import { memberRows } from 'models/cooperative/cooperative';
 import { countedMarks } from 'models/cooperative/memberTransaction';
 import { approvalsPostingGate } from '../postingGate';
@@ -1537,6 +1538,136 @@ test('265: the same reference in a company that is no cooperative: nothing', asy
   });
   t.equal(asked.approval.distributionSplit, undefined);
   void fyo;
+  t.end();
+});
+
+/** Approved while right; `decided` by the owner, on its own or in a batch. */
+async function approvedDistribution(inBatch: boolean) {
+  const c = await cooperative(false);
+  const who = {
+    approverId: 'human-1',
+    approverKind: 'human' as const,
+    reason: 'Khóa sổ tháng một (synthetic)',
+  };
+  const month = () =>
+    c.call('get_period_close_check', {
+      fromDate: '2027-01-01',
+      toDate: '2027-01-31',
+    });
+  const refused = (work: Promise<unknown>): Promise<Any> =>
+    work.then(
+      () => null,
+      (e) => e
+    );
+  await c.invoice('SalesInvoice', MEMBER, INPUTS, 100 * M);
+  const draft = await c.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  const old = { schemaName: JE, name: String(draft.name) };
+  let approvalId: string;
+  if (inBatch) {
+    const asked = await c.write('request_batch_approval', { documents: [old] });
+    approvalId = asked.batch.id;
+    await decideBatch(
+      c.fyo,
+      approvalId,
+      { decision: 'approve', ...who },
+      APPROVER_TOKEN
+    );
+  } else {
+    const asked = await c.write('request_approval', old);
+    approvalId = asked.approval.id;
+    await decideApproval(
+      c.fyo,
+      approvalId,
+      { decision: 'approve', ...who },
+      APPROVER_TOKEN
+    );
+  }
+  return { ...c, who, month, refused, old, approvalId };
+}
+
+test('265: an approved distribution posting would refuse: month end names it and why; the month still locks; tried, refused, then discarded', async (t) => {
+  const { fyo, call, write, post, invoice, who, month, refused, old, ...a } =
+    await approvedDistribution(false);
+  const right = await month();
+  t.equal(right.ready, false, 'approved and not posted: not ready');
+  t.notOk(
+    'distributionsNotPosting' in right,
+    'still right: not listed, for trying to post it would post it'
+  );
+
+  await invoice('SalesInvoice', BUYER, OTHER, 50 * M);
+  const early = await refused(write('discard_draft', old));
+  t.equal(early?.details?.reason, 'DRAFT_IN_APPROVAL', 'not before it is tried');
+  const named = await month();
+  t.equal(named.ready, false, 'month end stays not ready');
+  t.deepEqual(
+    named.distributionsNotPosting.map((d: Any) => [
+      d.approvalId,
+      d.name,
+      d.date,
+      d.stale.kind,
+      d.stale.fact.what,
+    ]),
+    [[a.approvalId, old.name, '2027-01-15', 'changed', 'income']],
+    'named, with why'
+  );
+
+  const lock = await setPeriodLock(fyo, { lockDate: '2027-01-31', ...who });
+  t.equal(lock.after, '2027-01-31', 'the month can be closed all the same');
+
+  const fresh = await write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-02-05',
+  });
+  t.equal(
+    (await month()).distributionsNotPosting[0].stale.replacedBy?.entry,
+    fresh.name,
+    'the newer draft that takes its place is named'
+  );
+  await post(JE, fresh.name);
+  t.deepEqual(
+    (await call('get_income_distribution', { fiscalYear: '2026' })).posted,
+    [fresh.name],
+    'only the new one counts as distributed'
+  );
+  t.equal(
+    (await month()).distributionsNotPosting[0].stale.kind,
+    'posted',
+    'the old one is still named, now because the year is done'
+  );
+
+  const tried = await refused(write('submit_document', old));
+  t.equal(tried?.details?.reason, 'DISTRIBUTION_STALE');
+  t.ok(/ Discard it\.$/.test(tried.message), tried.message);
+  await write('discard_draft', old);
+  const after = await month();
+  t.equal(after.ready, true, 'discarded: ready');
+  t.notOk('distributionsNotPosting' in after, 'and nothing to name');
+  t.end();
+});
+
+test('265: the same, approved in a batch: named by the batch, refused with “Discard it”, then discarded', async (t) => {
+  const { write, invoice, month, refused, old, approvalId } =
+    await approvedDistribution(true);
+  t.notOk('distributionsNotPosting' in (await month()), 'still right');
+  await invoice('SalesInvoice', BUYER, OTHER, 50 * M);
+  t.deepEqual(
+    (await month()).distributionsNotPosting.map((d: Any) => [
+      d.approvalId,
+      d.name,
+    ]),
+    [[approvalId, old.name]]
+  );
+  const tried = await refused(write('submit_document', old));
+  t.ok(
+    / Discard it, then draft it again\.$/.test(tried?.message),
+    tried?.message
+  );
+  await write('discard_draft', old);
+  t.equal((await month()).ready, true, 'ready after the discard');
   t.end();
 });
 

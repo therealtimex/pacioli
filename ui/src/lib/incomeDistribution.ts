@@ -278,8 +278,16 @@ export function entryLines(
     const fact = e.stale.fact;
     const out = (key: string) => (owner ? t(key) : null);
     // task g113 (d113 FU 6): only a pending approval can be rejected; a
-    // rejected or approved one leaves the draft to discard.
-    const ask = e.approval?.status === 'pending' ? 'Reject' : 'Discard';
+    // rejected one leaves the draft to discard. Issue 265: an approved one
+    // is discarded only once posting was refused, so the words say the
+    // whole way. Only here, where posting would refuse it: a draft that is
+    // still right would post.
+    const ask =
+      e.approval?.status === 'pending'
+        ? 'Reject'
+        : e.approval?.status === 'approved'
+        ? 'Approved'
+        : 'Discard';
     if (fact.what === 'posted')
       return {
         entry: e,

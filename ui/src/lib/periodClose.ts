@@ -8,6 +8,7 @@
  * `reopen: true` and a reason of 10 characters or more. The page says what
  * a change will do before it is sent.
  */
+import type { DistributionStale } from '../../../agent-tools/viewTypes';
 
 export interface PeriodLockChange {
   auditRecord: string;
@@ -65,6 +66,19 @@ export interface PeriodCloseCheck {
       documents: { schemaName: string; name: string; date: string }[];
     }[];
   };
+  /**
+   * Issue 265: the approved income distributions among them that posting
+   * would refuse now, with why; absent when none.
+   */
+  distributionsNotPosting?: {
+    approvalId: string;
+    name: string;
+    date: string;
+    stale: DistributionStale & {
+      fiscalYear: string;
+      replacedBy?: { entry: string; approvalId: string | null };
+    };
+  }[];
   unreconciledBankLines: {
     count: number;
     lines: {
