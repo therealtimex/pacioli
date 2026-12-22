@@ -1,0 +1,356 @@
+/**
+ * Pacioli (issue 265, task co1 round 2 step 4): what each line of a
+ * cooperative's posted invoice or journal entry was for: business with
+ * members (the decree's five purposes, Decree 113/2024 Art. 20), with
+ * others, or for the indivisible fund.
+ *
+ * One function answers it, for the year's split, the page and the agent:
+ * 1. the newest decision in force on the posted line (CooperativeMark);
+ * 2. else the line's own `cooperativePurpose`, approved with the document;
+ * 3. else null: the account's default side decides, where the ledger is
+ *    split.
+ *
+ * **A return reads its original** (core-dev's S3-1): its line counts by the
+ * same function on the original's lines it takes back, when counted. Its
+ * own copy is only for the approver to see and sign. So a sale marked after
+ * its return was posted takes the return with it.
+ *
+ * A mark that no longer finds its line, or whose line is no longer what was
+ * marked (account, amount, item), isn't counted, and is named. Marks are
+ * read once for a reader: make one for each calculation.
+ */
+import type { Fyo } from 'fyo';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { q, Q } from 'models/ownership/dayShares';
+import { ModelNameEnum } from 'models/types';
+
+export const COOPERATIVE_MARK = 'CooperativeMark';
+export const LINE_PURPOSE = 'cooperativePurpose';
+
+export const MEMBER_PURPOSES = [
+  'member-goods',
+  'member-services',
+  'member-produce',
+  'member-brokering',
+  'member-loan',
+] as const;
+export const PURPOSES = [...MEMBER_PURPOSES, 'others', 'fund'] as const;
+export type CooperativePurpose = typeof PURPOSES[number];
+export type CooperativeSide = 'members' | 'others' | 'fund';
+
+export const isPurpose = (v: unknown): v is CooperativePurpose =>
+  (PURPOSES as readonly unknown[]).includes(v);
+export const sideOfPurpose = (p: CooperativePurpose): CooperativeSide =>
+  p === 'others' || p === 'fund' ? p : 'members';
+
+/** The documents whose lines carry a purpose, with their line tables. */
+const LINE_TABLES: Record<string, string> = {
+  [ModelNameEnum.SalesInvoice]: 'SalesInvoiceItem',
+  [ModelNameEnum.PurchaseInvoice]: 'PurchaseInvoiceItem',
+  [ModelNameEnum.JournalEntry]: 'JournalEntryAccount',
+};
+export const hasLinePurposes = (documentType: string): boolean =>
+  documentType in LINE_TABLES;
+
+/** What a mark remembers of its line, to know it again. */
+export interface LineFingerprint {
+  account: string;
+  /** In the document's currency; a journal line's is debit less credit. */
+  amount: string;
+  item: string;
+}
+
+export interface PostedLine extends LineFingerprint {
+  /** The line's row name, which stays the same once posted. */
+  line: string;
+  /** Its own `cooperativePurpose`, or null. */
+  own: CooperativePurpose | null;
+}
+
+/** Where a purpose comes from; `default`: none is given. */
+export type PurposeSource = 'mark' | 'line' | 'default';
+
+export interface PurposePart {
+  purpose: CooperativePurpose | null;
+  from: PurposeSource;
+  /** The part of the line it covers; a line's parts add up to 1. */
+  share: Q;
+}
+
+export interface LinePurpose extends PostedLine {
+  /** One part, except a return's line that takes back several lines. */
+  parts: PurposePart[];
+  /** A return whose own copy isn't what its original's line counts as. */
+  copyDiffers: boolean;
+}
+
+export interface MarkInForce extends LineFingerprint {
+  row: string;
+  change: string;
+  documentType: string;
+  document: string;
+  line: string;
+  purpose: CooperativePurpose;
+  approverId: string;
+  reason: string;
+}
+
+/**
+ * Why a mark in force isn't counted: `line` its document has no such line;
+ * `changed` the line isn't what was marked; `return` it is on a return,
+ * which counts as its original does; `purpose` a purpose Pacioli doesn't
+ * know.
+ */
+export interface MarkNotCounted {
+  mark: MarkInForce;
+  why: 'line' | 'changed' | 'return' | 'purpose';
+}
+
+const text = (v: unknown) => String(v ?? '');
+const keyOf = (documentType: string, document: string) =>
+  `${documentType}\n${document}`;
+const WHOLE_LINE: Q = { n: 1n, d: 1n };
+
+/** The lines of a stored document, in their order. */
+export async function postedLines(
+  fyo: Fyo,
+  documentType: string,
+  document: string
+): Promise<PostedLine[]> {
+  const table = LINE_TABLES[documentType];
+  if (!table) return [];
+  const journal = documentType === (ModelNameEnum.JournalEntry as string);
+  const own = !!fyo.getField(table, LINE_PURPOSE);
+  const rows = (await fyo.db.getAllRaw(table, {
+    fields: [
+      'name',
+      'account',
+      ...(journal ? ['debit', 'credit'] : ['item', 'amount']),
+      ...(own ? [LINE_PURPOSE] : []),
+    ],
+    filters: { parent: document },
+    orderBy: 'idx',
+    order: 'asc',
+  })) as Record<string, unknown>[];
+  const money = (v: unknown) => fyo.pesa(text(v) || '0');
+  return rows.map((r) => ({
+    line: text(r.name),
+    account: text(r.account),
+    amount: (journal ? money(r.debit).sub(money(r.credit)) : money(r.amount))
+      .store,
+    item: text(r.item),
+    own: isPurpose(r[LINE_PURPOSE]) ? r[LINE_PURPOSE] : null,
+  }));
+}
+
+/** Every mark not withdrawn, the newest one of each line. */
+export async function marksInForce(fyo: Fyo): Promise<MarkInForce[]> {
+  if (!fyo.schemaMap[COOPERATIVE_MARK]) return [];
+  const rows = (await fyo.db.getAllRaw(COOPERATIVE_MARK, {
+    fields: [
+      'name',
+      'documentType',
+      'document',
+      'line',
+      'purpose',
+      'account',
+      'amount',
+      'item',
+      'approverId',
+      'reason',
+      'actionId',
+    ],
+    filters: { withdrawn: false },
+  })) as Record<string, unknown>[];
+  const newest = new Map<string, MarkInForce>();
+  for (const r of rows.sort((a, b) => Number(a.name) - Number(b.name)))
+    newest.set(
+      `${keyOf(text(r.documentType), text(r.document))}\n${text(r.line)}`,
+      {
+        row: text(r.name),
+        change: text(r.actionId),
+        documentType: text(r.documentType),
+        document: text(r.document),
+        line: text(r.line),
+        purpose: r.purpose as CooperativePurpose,
+        account: text(r.account),
+        amount: text(r.amount),
+        item: text(r.item),
+        approverId: text(r.approverId),
+        reason: text(r.reason),
+      }
+    );
+  return [...newest.values()];
+}
+
+const sameLine = (a: LineFingerprint, b: LineFingerprint) =>
+  a.account === b.account && a.amount === b.amount && a.item === b.item;
+
+/** A quantity as whole millionths, for an exact share. */
+const millionths = (n: number) => BigInt(Math.round(Math.abs(n) * 1_000_000));
+
+/** Parts of the same purpose and source as one, their shares exact. */
+function sharesOf(
+  parts: { purpose: PurposePart['purpose']; from: PurposeSource; of: bigint }[]
+): PurposePart[] {
+  const total = parts.reduce((s, p) => s + p.of, 0n);
+  const by = new Map<string, typeof parts[number]>();
+  for (const p of parts) {
+    const k = `${p.purpose ?? ''}\n${p.from}`;
+    const seen = by.get(k);
+    if (seen) seen.of += p.of;
+    else by.set(k, { ...p });
+  }
+  return [...by.values()].map((p) => ({
+    purpose: p.purpose,
+    from: p.from,
+    share: q(p.of, total),
+  }));
+}
+
+export class LinePurposes {
+  private readonly answers = new Map<string, Promise<LinePurpose[]>>();
+  private readonly marks = new Map<string, MarkInForce[]>();
+
+  private constructor(private readonly fyo: Fyo, all: MarkInForce[]) {
+    for (const m of all) {
+      const k = keyOf(m.documentType, m.document);
+      this.marks.set(k, [...(this.marks.get(k) ?? []), m]);
+    }
+  }
+
+  /** The marks as they are now; make a new one for each calculation. */
+  static async read(fyo: Fyo): Promise<LinePurposes> {
+    return new LinePurposes(fyo, await marksInForce(fyo));
+  }
+
+  /** What each line of a posted document counts as. */
+  of(documentType: string, document: string): Promise<LinePurpose[]> {
+    const k = keyOf(documentType, document);
+    let answer = this.answers.get(k);
+    if (!answer) {
+      answer = this.answer(documentType, document);
+      this.answers.set(k, answer);
+    }
+    return answer;
+  }
+
+  /** The marks in force that count nowhere, with why. */
+  async notCounted(): Promise<MarkNotCounted[]> {
+    const out: MarkNotCounted[] = [];
+    for (const marks of this.marks.values()) {
+      const { documentType, document } = marks[0];
+      const lines = await postedLines(this.fyo, documentType, document);
+      const back = !!(await this.originalOf(documentType, document));
+      for (const mark of marks) {
+        const line = lines.find((l) => l.line === mark.line);
+        const why = !line
+          ? 'line'
+          : !sameLine(line, mark)
+          ? 'changed'
+          : back
+          ? 'return'
+          : !isPurpose(mark.purpose)
+          ? 'purpose'
+          : null;
+        if (why) out.push({ mark, why });
+      }
+    }
+    return out;
+  }
+
+  private async answer(
+    documentType: string,
+    document: string
+  ): Promise<LinePurpose[]> {
+    const lines = await postedLines(this.fyo, documentType, document);
+    const original = await this.originalOf(documentType, document);
+    if (original)
+      return this.asOriginal(documentType, document, original, lines);
+    const marks = this.marks.get(keyOf(documentType, document)) ?? [];
+    return lines.map((l) => {
+      const mark = marks.find(
+        (m) => m.line === l.line && sameLine(l, m) && isPurpose(m.purpose)
+      );
+      return {
+        ...l,
+        parts: [
+          {
+            purpose: mark?.purpose ?? l.own,
+            from: mark ? 'mark' : l.own ? 'line' : 'default',
+            share: WHOLE_LINE,
+          },
+        ],
+        copyDiffers: false,
+      };
+    });
+  }
+
+  /** The posted invoice `document` returns, or null. */
+  private async originalOf(
+    documentType: string,
+    document: string
+  ): Promise<string | null> {
+    if (
+      documentType !== (ModelNameEnum.SalesInvoice as string) &&
+      documentType !== (ModelNameEnum.PurchaseInvoice as string)
+    )
+      return null;
+    const [row] = (await this.fyo.db.getAllRaw(documentType, {
+      fields: ['returnAgainst'],
+      filters: { name: document },
+    })) as { returnAgainst?: unknown }[];
+    return text(row?.returnAgainst) || null;
+  }
+
+  /**
+   * A return's lines as the original's lines they take back, by quantity:
+   * the invoice's own allocation, after the posted returns before this one.
+   * A line that takes nothing back there (an item the sale never had) keeps
+   * its own purpose.
+   */
+  private async asOriginal(
+    documentType: string,
+    document: string,
+    original: string,
+    lines: PostedLine[]
+  ): Promise<LinePurpose[]> {
+    const sold = await this.of(documentType, original);
+    const sale = (await this.fyo.doc.getDoc(documentType, original)) as Invoice;
+    const back = (await this.fyo.doc.getDoc(documentType, document)) as Invoice;
+    const returns = await sale.getSubmittedReturns();
+    const at = returns.findIndex((r) => r.name === document);
+    const takes = await back.getReturnTakes(
+      sale,
+      at < 0 ? returns : returns.slice(0, at)
+    );
+    return lines.map((l, i) => {
+      const from = (takes[i] ?? []).flatMap((take) =>
+        (sold[take.line]?.parts ?? []).map((p) => ({
+          purpose: p.purpose,
+          from: p.from,
+          // A sale's line has one part, so its share is the whole take.
+          of: millionths(take.quantity),
+        }))
+      );
+      if (!from.some((p) => p.of > 0n))
+        return {
+          ...l,
+          parts: [
+            {
+              purpose: l.own,
+              from: l.own ? 'line' : 'default',
+              share: WHOLE_LINE,
+            },
+          ],
+          copyDiffers: false,
+        };
+      const parts = sharesOf(from);
+      return {
+        ...l,
+        parts,
+        copyDiffers: !!l.own && parts.some((p) => p.purpose !== l.own),
+      };
+    });
+  }
+}

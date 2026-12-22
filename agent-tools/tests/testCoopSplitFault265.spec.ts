@@ -1600,7 +1600,11 @@ test('265: an approved distribution posting would refuse: month end names it and
 
   await invoice('SalesInvoice', BUYER, OTHER, 50 * M);
   const early = await refused(write('discard_draft', old));
-  t.equal(early?.details?.reason, 'DRAFT_IN_APPROVAL', 'not before it is tried');
+  t.equal(
+    early?.details?.reason,
+    'DRAFT_IN_APPROVAL',
+    'not before it is tried'
+  );
   const named = await month();
   t.equal(named.ready, false, 'month end stays not ready');
   t.deepEqual(
