@@ -65,6 +65,8 @@ export interface PostedLine extends LineFingerprint {
   line: string;
   /** Its own `cooperativePurpose`, or null. */
   own: CooperativePurpose | null;
+  /** Millionths of a unit, never below zero; 0 on a journal line. */
+  units: bigint;
 }
 
 /** Where a purpose comes from; `default`: none is given. */
@@ -126,7 +128,7 @@ export async function postedLines(
     fields: [
       'name',
       'account',
-      ...(journal ? ['debit', 'credit'] : ['item', 'amount']),
+      ...(journal ? ['debit', 'credit'] : ['item', 'amount', 'quantity']),
       ...(own ? [LINE_PURPOSE] : []),
     ],
     filters: { parent: document },
@@ -141,6 +143,7 @@ export async function postedLines(
       .store,
     item: text(r.item),
     own: purposeOrNull(r[LINE_PURPOSE]),
+    units: millionths(Number(r.quantity ?? 0)),
   }));
 }
 

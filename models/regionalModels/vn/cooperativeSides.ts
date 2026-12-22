@@ -40,6 +40,11 @@ export interface SideRow {
   referenceType: string;
   /** A row of the entry that sells an indivisible asset. */
   sellsIndivisibleAsset?: boolean;
+  /**
+   * An income row of an entry that credits the indivisible fund: a
+   * correction, such as interest on the fund's savings found on 515.
+   */
+  movesToFund?: boolean;
 }
 
 const COST_OF_SALES = '632';
@@ -56,6 +61,9 @@ export function defaultSide(r: SideRow): DefaultSide {
   // Read as one entry: the price alone on the fund's side would leave the
   // book value with others.
   if (r.sellsIndivisibleAsset) return 'fund';
+  // The fund already has the money, so it comes off the fund's side: left
+  // with others, the same money would be paid to the fund again.
+  if (r.movesToFund && r.root === 'Income') return 'fund';
   if (under(r, COST_OF_SALES))
     return r.referenceType === (ModelNameEnum.Shipment as string)
       ? 'sale'
@@ -68,10 +76,9 @@ export function defaultSide(r: SideRow): DefaultSide {
     return r.referenceType === (ModelNameEnum.JournalEntry as string)
       ? 'confirm'
       : 'others';
-  if (r.root === 'Income')
-    return r.referenceType === (ModelNameEnum.SalesInvoice as string)
-      ? 'sale'
-      : 'others';
+  // A sale's own costs too: its discount, points and rounding.
+  if (r.referenceType === (ModelNameEnum.SalesInvoice as string)) return 'sale';
+  if (r.root === 'Income') return 'others';
   return r.referenceType === (ModelNameEnum.PurchaseInvoice as string)
     ? 'unknown'
     : 'confirm';

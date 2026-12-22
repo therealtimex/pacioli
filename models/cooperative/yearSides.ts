@@ -1,0 +1,706 @@
+/**
+ * Pacioli (issue 265, task co1 round 2 step 4): a cooperative's year split
+ * into income from members, from others and the indivisible fund's, by the
+ * decree (113/2024 Art. 20; from 2027-02-01, 440/2026 Art. 24).
+ *
+ * 1. Every income and expense row of the year goes to a side, before tax:
+ *    by its line's purpose (linePurposes.ts), else by the table
+ *    (regionalModels/vn/cooperativeSides.ts). Management costs are shared
+ *    between members and others on the basis the owner stated.
+ * 2. Less each side's part of income tax, as the owner stated it.
+ * 3. The sides add up to the year's income after tax, or it is a fault.
+ * 4. Never more than that income is paid out (sideShares.ts, payOut).
+ *
+ * **Nothing is guessed:** what isn't known is in `pending`, with its amount
+ * and why, and while there is any, `sides` and `paid` are null. The ledger
+ * is the amount; an entry's lines only give the shares.
+ */
+import type { Fyo } from 'fyo';
+import {
+  Agreement,
+  agreementOn,
+  agreementsInForce,
+} from 'models/cooperative/agreements';
+import {
+  isOfficialOn,
+  MemberRow,
+  memberRows,
+} from 'models/cooperative/cooperative';
+import {
+  indivisibleAssets,
+  indivisibleFundAccounts,
+} from 'models/cooperative/indivisible';
+import {
+  CooperativePurpose,
+  CooperativeSide,
+  hasLinePurposes,
+  LinePurpose,
+  LinePurposes,
+  MarkNotCounted,
+  sideOfPurpose,
+} from 'models/cooperative/linePurposes';
+import {
+  CountedInvoice,
+  countedMarks,
+} from 'models/cooperative/memberTransaction';
+import { soldOn } from 'models/cooperative/shipmentSales';
+import {
+  payOut,
+  shareByLines,
+  SideAmounts,
+  wholeWeights,
+} from 'models/cooperative/sideShares';
+import {
+  CostListItem,
+  readStatementValue,
+  StatementValues,
+  ValueKind,
+  VALUE_KINDS,
+} from 'models/cooperative/statementValues';
+import { COOP_YEAR_STATEMENT } from 'models/cooperative/yearStatements';
+import {
+  defaultSide,
+  maySharePurpose,
+  SideRow,
+} from 'models/regionalModels/vn/cooperativeSides';
+import { ModelNameEnum } from 'models/types';
+
+/**
+ * Why an amount has no side yet:
+ * - `mark`: a cost only its line's purpose can place;
+ * - `confirm`: for the list the owner gives a side to;
+ * - `agreement`: a sale to a member with no written agreement recorded;
+ * - `sale`: goods shipped on no posted invoice Pacioli can find;
+ * - `loss`: an indivisible asset sold at a loss, which no rule covers;
+ * - `lines`: an entry with no line the row can go to;
+ * - `basis`, `tax`: the owner hasn't stated it;
+ * - `basis-moved`, `tax-moved`: stated, and the books have changed since.
+ */
+export type PendingWhy =
+  | 'mark'
+  | 'confirm'
+  | 'agreement'
+  | 'sale'
+  | 'loss'
+  | 'lines'
+  | 'basis'
+  | 'basis-moved'
+  | 'tax'
+  | 'tax-moved';
+
+export interface PendingAmount {
+  why: PendingWhy;
+  /** What it adds to the year's income; a cost is below zero. */
+  amount: bigint;
+  account: string;
+  documentType: string;
+  document: string;
+  /** The line's row name, where there is one. */
+  line: string;
+  party: string;
+}
+
+export interface YearSides {
+  income: bigint;
+  /** Income rows alone, which a basis by revenue was stated on. */
+  revenue: bigint;
+  /** Before tax, management costs shared; null while any is pending. */
+  beforeTax: SideAmounts | null;
+  /** After tax; one can be below zero. */
+  sides: SideAmounts | null;
+  /** What each side is paid: never more than the income in all. */
+  paid: SideAmounts | null;
+  /** Management and other shared costs, below zero. */
+  shared: bigint;
+  /** The year's income tax, a cost above zero. */
+  tax: bigint;
+  pending: PendingAmount[];
+  /** Statements in force Pacioli can't read: not applied. */
+  unreadable: ValueKind[];
+  /** Marks in force that count nowhere. */
+  marks: MarkNotCounted[];
+  /** Returns whose copy says otherwise than their original's line. */
+  returnsDiffer: string[];
+  notSeparable: boolean;
+}
+
+type Row = Record<string, unknown>;
+type Part = {
+  amount: bigint;
+  /** null: nobody gave it a purpose. */
+  purpose: CooperativePurpose | null;
+  line: string;
+};
+type Placed = CooperativeSide | 'shared' | 'tax' | PendingWhy;
+
+const SIDES: readonly string[] = ['members', 'others', 'fund'];
+const text = (v: unknown) => String(v ?? '');
+const NO_SIDES = (): SideAmounts => ({ members: 0n, others: 0n, fund: 0n });
+
+/** A decimal string as whole units of 10^-20, to weigh lines by. */
+function weightOf(decimal: string): bigint {
+  const neg = decimal.startsWith('-');
+  const [whole, part = ''] = decimal.replace('-', '').split('.');
+  const n = BigInt(`${whole || '0'}${part.slice(0, 20).padEnd(20, '0')}`);
+  return neg ? -n : n;
+}
+
+/** The newest statement of each kind for the year, read strictly. */
+export async function yearStatementValues(fyo: Fyo, fiscalYear: string) {
+  const values: Partial<StatementValues> = {};
+  const unreadable: ValueKind[] = [];
+  if (!fyo.schemaMap[COOP_YEAR_STATEMENT]) return { values, unreadable };
+  const rows = (await fyo.db.getAllRaw(COOP_YEAR_STATEMENT, {
+    fields: ['name', 'kind', 'value'],
+    filters: { fiscalYear, withdrawn: false },
+  })) as Row[];
+  for (const kind of VALUE_KINDS) {
+    const newest = rows
+      .filter((r) => r.kind === kind)
+      .sort((a, b) => Number(b.name) - Number(a.name))[0];
+    if (!newest) continue;
+    const value = readStatementValue(kind, newest.value);
+    if (value) Object.assign(values, { [kind]: value });
+    else unreadable.push(kind);
+  }
+  return { values, unreadable };
+}
+
+class YearSplit {
+  private readonly tree = new Map<
+    string,
+    { root: string; number: string; parent: string }
+  >();
+  private sales = new Map<string, CountedInvoice>();
+  private readonly originals = new Map<string, string>();
+  private members: MemberRow[] = [];
+  private agreements: Agreement[] = [];
+  private funds: string[] = [];
+  /** Entries that sell an indivisible asset, with its depreciation account. */
+  private readonly disposals = new Map<string, Set<string>>();
+  private readonly toFund = new Set<string>();
+
+  readonly sums = NO_SIDES();
+  shared = 0n;
+  tax = 0n;
+  readonly pending: PendingAmount[] = [];
+  readonly returnsDiffer = new Set<string>();
+
+  constructor(
+    private readonly fyo: Fyo,
+    private readonly purposes: LinePurposes,
+    private readonly list: readonly CostListItem[]
+  ) {}
+
+  async load() {
+    const { fyo } = this;
+    for (const a of (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['name', 'rootType', 'accountNumber', 'parentAccount'],
+    })) as Row[])
+      this.tree.set(text(a.name), {
+        root: text(a.rootType),
+        number: text(a.accountNumber),
+        parent: text(a.parentAccount),
+      });
+    this.members = await memberRows(fyo);
+    this.agreements = await agreementsInForce(fyo);
+    this.sales = await countedMarks(
+      fyo,
+      ModelNameEnum.SalesInvoice,
+      this.members
+    );
+    for (const r of (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+      fields: ['name', 'returnAgainst'],
+      filters: { submitted: true, cancelled: false },
+    })) as Row[])
+      if (r.returnAgainst)
+        this.originals.set(text(r.name), text(r.returnAgainst));
+    this.funds = await indivisibleFundAccounts(fyo);
+    await this.loadDisposals();
+  }
+
+  /** A disposal credits the asset's own account on a line naming it. */
+  private async loadDisposals() {
+    const indivisible = [...(await indivisibleAssets(this.fyo))];
+    if (!indivisible.length) return;
+    const assets = new Map(
+      (
+        (await this.fyo.db.getAllRaw(ModelNameEnum.FixedAsset, {
+          fields: ['name', 'assetAccount', 'depreciationExpenseAccount'],
+          filters: { name: ['in', indivisible] } as never,
+        })) as Row[]
+      ).map((a) => [text(a.name), a])
+    );
+    const lines = (await this.fyo.db.getAllRaw('JournalEntryAccount', {
+      fields: ['parent', 'account', 'credit', 'fixedAsset'],
+      filters: { fixedAsset: ['in', indivisible] } as never,
+    })) as Row[];
+    for (const l of lines) {
+      const asset = assets.get(text(l.fixedAsset));
+      if (!asset || text(l.account) !== text(asset.assetAccount)) continue;
+      if (!this.fyo.pesa(text(l.credit) || '0').isPositive()) continue;
+      const due = this.disposals.get(text(l.parent)) ?? new Set<string>();
+      due.add(text(asset.depreciationExpenseAccount));
+      this.disposals.set(text(l.parent), due);
+    }
+  }
+
+  rootOf(account: string): 'Income' | 'Expense' | null {
+    const root = this.tree.get(account)?.root;
+    return root === 'Income' || root === 'Expense' ? root : null;
+  }
+
+  /** A journal entry that credits the indivisible fund's account. */
+  noteFundCredit(account: string, type: string, name: string, net: bigint) {
+    if (
+      type === (ModelNameEnum.JournalEntry as string) &&
+      net > 0n &&
+      this.funds.includes(account)
+    )
+      this.toFund.add(name);
+  }
+
+  private numbersOf(account: string): string[] {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (let a = account; a && !seen.has(a); ) {
+      seen.add(a);
+      const node = this.tree.get(a);
+      if (!node) break;
+      if (node.number) out.push(node.number);
+      a = node.parent;
+    }
+    return out;
+  }
+
+  /** Every income and expense amount of one document, by account. */
+  async place(
+    type: string,
+    name: string,
+    amounts: ReadonlyMap<string, bigint>
+  ) {
+    const lines = hasLinePurposes(type)
+      ? await this.purposes.of(type, name)
+      : [];
+    if (lines.some((l) => l.copyDiffers)) this.returnsDiffer.add(name);
+    const disposal = this.disposals.get(name);
+    const isDisposal =
+      !!disposal && type === (ModelNameEnum.JournalEntry as string);
+    let gain = 0n;
+    const fundRows: [string, bigint][] = [];
+    for (const [account, amount] of amounts) {
+      if (!amount) continue;
+      const row: SideRow = {
+        numbers: this.numbersOf(account),
+        root: this.rootOf(account)!,
+        referenceType: type,
+        // Depreciation still due is a cost of using the asset, not of
+        // selling it: it stays on its own account's side.
+        sellsIndivisibleAsset: isDisposal && !disposal.has(account),
+        movesToFund:
+          type === (ModelNameEnum.JournalEntry as string) &&
+          this.toFund.has(name),
+      };
+      const parts = this.partsOf(account, amount, lines);
+      if (!parts) {
+        this.wait('lines', amount, account, type, name);
+        continue;
+      }
+      for (const p of parts) {
+        if (!p.purpose && row.sellsIndivisibleAsset) {
+          gain += p.amount;
+          fundRows.push([account, p.amount]);
+          continue;
+        }
+        await this.placePart(p, row, account, type, name);
+      }
+    }
+    // Read as one entry: at a loss, the rule gives it no side.
+    if (gain < 0n)
+      for (const [account, amount] of fundRows)
+        this.wait('loss', amount, account, type, name);
+    else this.sums.fund += gain;
+  }
+
+  /**
+   * A row's amount over the lines posted to its account; one that isn't a
+   * line's (a discount, points, rounding) over all the lines.
+   */
+  private partsOf(
+    account: string,
+    amount: bigint,
+    lines: readonly LinePurpose[]
+  ): Part[] | null {
+    if (!lines.length) return [{ amount, purpose: null, line: '' }];
+    const own = lines.filter((l) => l.account === account);
+    const parts = (own.length ? own : lines).flatMap((l) =>
+      l.parts.map((p) => ({
+        weight: weightOf(l.amount),
+        share: p.share,
+        purpose: p.purpose,
+        line: l.line,
+      }))
+    );
+    // One purpose, or none, for all of it: no weights needed.
+    if (parts.every((p) => p.purpose === parts[0].purpose))
+      return [
+        {
+          amount,
+          purpose: parts[0].purpose,
+          line: parts.length === 1 ? parts[0].line : '',
+        },
+      ];
+    const shares = shareByLines(amount, wholeWeights(parts));
+    return (
+      shares &&
+      parts.map((p, i) => ({
+        amount: shares[i],
+        purpose: p.purpose,
+        line: p.line,
+      }))
+    );
+  }
+
+  private async placePart(
+    p: Part,
+    row: SideRow,
+    account: string,
+    type: string,
+    name: string
+  ) {
+    if (p.purpose) {
+      this.put(this.marked(p.purpose, type, name), p, account, type, name);
+      return;
+    }
+    const side = defaultSide(row);
+    if (side === 'sale' && type === (ModelNameEnum.Shipment as string)) {
+      await this.placeShipment(p.amount, account, name);
+      return;
+    }
+    const placed: Placed =
+      side === 'sale'
+        ? this.unmarkedSale(name)
+        : side === 'confirm'
+        ? this.listed(account, name, row)
+        : side === 'unknown'
+        ? 'mark'
+        : side;
+    this.put(placed, p, account, type, name);
+  }
+
+  private put(
+    placed: Placed,
+    p: Pick<Part, 'amount' | 'line'>,
+    account: string,
+    type: string,
+    name: string
+  ) {
+    if (SIDES.includes(placed))
+      this.sums[placed as CooperativeSide] += p.amount;
+    else if (placed === 'shared') this.shared += p.amount;
+    else if (placed === 'tax') this.tax -= p.amount;
+    else this.wait(placed as PendingWhy, p.amount, account, type, name, p.line);
+  }
+
+  private wait(
+    why: PendingWhy,
+    amount: bigint,
+    account: string,
+    documentType: string,
+    document: string,
+    line = ''
+  ) {
+    if (!amount) return;
+    this.pending.push({
+      why,
+      amount,
+      account,
+      documentType,
+      document,
+      line,
+      party: this.saleOf(document)?.party ?? '',
+    });
+  }
+
+  /** A sale, or the one it returns. */
+  private saleOf(invoice: string): CountedInvoice | undefined {
+    return this.sales.get(this.originals.get(invoice) ?? invoice);
+  }
+
+  /** A sale to a member, by the written agreement on its day. */
+  private toMember(sale: CountedInvoice): Placed {
+    const on = agreementOn(this.agreements, sale.party, sale.date);
+    return on === 'covered'
+      ? 'members'
+      : on === 'outside'
+      ? 'others'
+      : 'agreement';
+  }
+
+  /** What somebody marked: a sale for members needs an agreement too. */
+  private marked(
+    purpose: CooperativePurpose,
+    type: string,
+    name: string
+  ): Placed {
+    const side = sideOfPurpose(purpose);
+    if (side !== 'members' || type !== (ModelNameEnum.SalesInvoice as string))
+      return side;
+    const sale = this.saleOf(name);
+    // Not an official member: a brokering fee, or a member's household
+    // marked with a reason. The owner's decision stands.
+    return sale && isOfficialOn(this.members, sale.party, sale.date)
+      ? this.toMember(sale)
+      : side;
+  }
+
+  /** By the invoice's own mark, With members or With others. */
+  private unmarkedSale(name: string): Placed {
+    const sale = this.saleOf(name);
+    return sale?.mark === 'internal' ? this.toMember(sale) : 'others';
+  }
+
+  private listed(account: string, entry: string, row: SideRow): Placed {
+    const item =
+      this.list.find((i) => i.account === account && i.entry === entry) ??
+      this.list.find((i) => i.account === account && !i.entry);
+    if (!item) return 'confirm';
+    if (item.side !== 'shared') return sideOfPurpose(item.side);
+    return maySharePurpose(row) ? 'shared' : 'confirm';
+  }
+
+  /** The cost of goods sold, on the side of the sale of each item. */
+  private async placeShipment(amount: bigint, account: string, name: string) {
+    const type: string = ModelNameEnum.Shipment;
+    const worth = new Map<string, bigint>();
+    for (const s of (await this.fyo.db.getAllRaw(
+      ModelNameEnum.StockLedgerEntry,
+      {
+        fields: ['item', 'rate', 'quantity'],
+        filters: { referenceType: type, referenceName: name },
+      }
+    )) as Row[]) {
+      const value = this.fyo
+        .pesa(text(s.rate) || '0')
+        .mul(Math.abs(Number(s.quantity ?? 0)));
+      worth.set(
+        text(s.item),
+        (worth.get(text(s.item)) ?? 0n) + weightOf(value.store)
+      );
+    }
+    const sold = await soldOn(this.fyo, name);
+    const parts: {
+      weight: bigint;
+      share: { n: bigint; d: bigint };
+      to: Placed;
+    }[] = [];
+    for (const u of sold) {
+      const all = sold
+        .filter((x) => x.item === u.item)
+        .reduce((s, x) => s + x.units, 0n);
+      const weight = worth.get(u.item) ?? 0n;
+      if (!all || !weight) continue;
+      for (const to of await this.sidesOfUnits(u))
+        parts.push({
+          weight,
+          share: { n: u.units * to.share.n, d: all * to.share.d },
+          to: to.side,
+        });
+    }
+    const only = parts[0]?.to;
+    if (only && parts.every((p) => p.to === only)) {
+      this.put(only, { amount, line: '' }, account, type, name);
+      return;
+    }
+    const shares = shareByLines(amount, wholeWeights(parts));
+    if (!shares) this.wait('sale', amount, account, type, name);
+    else
+      parts.forEach((p, i) =>
+        this.put(p.to, { amount: shares[i], line: '' }, account, type, name)
+      );
+  }
+
+  /** The sides of units sold on an invoice, by its lines of the item. */
+  private async sidesOfUnits(u: {
+    item: string;
+    invoice: string | null;
+    line: string | null;
+  }): Promise<{ side: Placed; share: { n: bigint; d: bigint } }[]> {
+    const whole = { n: 1n, d: 1n };
+    if (!u.invoice) return [{ side: 'sale', share: whole }];
+    const { invoice } = u;
+    const lines = (
+      await this.purposes.of(ModelNameEnum.SalesInvoice, invoice)
+    ).filter((l) => (u.line ? l.line === u.line : l.item === u.item));
+    const all = lines.reduce((s, l) => s + l.units, 0n);
+    // Shipped, but on no line of the invoice.
+    if (!all) return [{ side: 'sale', share: whole }];
+    return lines.flatMap((l) =>
+      l.parts.map((p) => ({
+        side: p.purpose
+          ? this.marked(p.purpose, ModelNameEnum.SalesInvoice, invoice)
+          : this.unmarkedSale(invoice),
+        share: { n: l.units * p.share.n, d: all * p.share.d },
+      }))
+    );
+  }
+}
+
+/** Closing entries move the year's result; they are no income or cost. */
+async function closingEntries(fyo: Fyo): Promise<Set<string>> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['name'],
+    filters: { entryType: 'Closing Entry' },
+  })) as Row[];
+  return new Set(rows.map((r) => text(r.name)));
+}
+
+/**
+ * The year's split. `toUnits` gives an amount in the currency's smallest
+ * unit, as the distribution counts it.
+ */
+export async function yearSides(
+  fyo: Fyo,
+  year: { fiscalYear: string; fromDate: string; toDate: string },
+  toUnits: (v: unknown) => bigint
+): Promise<YearSides> {
+  const { values, unreadable } = await yearStatementValues(
+    fyo,
+    year.fiscalYear
+  );
+  const purposes = await LinePurposes.read(fyo);
+  const split = new YearSplit(fyo, purposes, values['cost-list']?.items ?? []);
+  await split.load();
+
+  const closing = await closingEntries(fyo);
+  const documents = new Map<
+    string,
+    { type: string; name: string; amounts: Map<string, bigint> }
+  >();
+  let income = 0n;
+  let revenue = 0n;
+  for (const r of (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: [
+      'account',
+      'date',
+      'debit',
+      'credit',
+      'referenceType',
+      'referenceName',
+    ],
+    filters: { reverted: false } as never,
+  })) as Row[]) {
+    const date = text(r.date).slice(0, 10);
+    if (date < year.fromDate || date > year.toDate) continue;
+    const type = text(r.referenceType);
+    const name = text(r.referenceName);
+    if (type === (ModelNameEnum.JournalEntry as string) && closing.has(name))
+      continue;
+    const account = text(r.account);
+    const net = toUnits(r.credit) - toUnits(r.debit);
+    split.noteFundCredit(account, type, name, net);
+    const root = split.rootOf(account);
+    if (!root) continue;
+    income += net;
+    if (root === 'Income') revenue += net;
+    const k = `${type}\n${name}`;
+    const doc = documents.get(k) ?? {
+      type,
+      name,
+      amounts: new Map<string, bigint>(),
+    };
+    doc.amounts.set(account, (doc.amounts.get(account) ?? 0n) + net);
+    documents.set(k, doc);
+  }
+  for (const d of documents.values())
+    await split.place(d.type, d.name, d.amounts);
+
+  const notSeparable = !!values['not-separable'];
+  const total = (why: PendingWhy, amount: bigint) =>
+    split.pending.push({
+      why,
+      amount,
+      account: '',
+      documentType: '',
+      document: '',
+      line: '',
+      party: '',
+    });
+
+  // Management costs, on the basis the owner stated.
+  const basis = values['management-basis'];
+  const sums = { ...split.sums };
+  if (split.shared) {
+    const stands =
+      !!basis &&
+      toUnits(basis.revenue) === revenue &&
+      toUnits(basis.management) === -split.shared;
+    if (notSeparable) sums.others += split.shared;
+    else if (!basis || !stands)
+      total(basis ? 'basis-moved' : 'basis', split.shared);
+    else {
+      const part = BigInt(basis.numerator);
+      const [members, others] = shareByLines(split.shared, [
+        part,
+        BigInt(basis.denominator) - part,
+      ])!;
+      sums.members += members;
+      sums.others += others;
+    }
+  }
+  if (notSeparable) {
+    // Art. 85(1): all of it counts as from others; the fund's stays its own.
+    sums.others += sums.members;
+    sums.members = 0n;
+    for (let i = split.pending.length - 1; i >= 0; i--) {
+      const p = split.pending[i];
+      // What could be the fund's still has to be said.
+      if (p.why === 'confirm' || p.why === 'loss' || p.why === 'lines')
+        continue;
+      sums.others += p.amount;
+      split.pending.splice(i, 1);
+    }
+  }
+
+  // Income tax, in the parts the owner stated; they must add up to it.
+  const parts = values.tax;
+  const after = { ...sums };
+  if (split.tax) {
+    const stated = parts && {
+      members: toUnits(parts.members),
+      others: toUnits(parts.others),
+      fund: toUnits(parts.fund),
+    };
+    if (!stated) total('tax', -split.tax);
+    else if (stated.members + stated.others + stated.fund !== split.tax)
+      total('tax-moved', -split.tax);
+    else if (notSeparable) {
+      after.others -= stated.members + stated.others;
+      after.fund -= stated.fund;
+    } else
+      for (const side of Object.keys(after) as CooperativeSide[])
+        after[side] -= stated[side];
+  }
+
+  const known = !split.pending.length;
+  if (known && after.members + after.others + after.fund !== income)
+    throw new Error(
+      `yearSides: the sides add up to ${
+        after.members + after.others + after.fund
+      }, not ${income} (a bug).`
+    );
+  return {
+    income,
+    revenue,
+    beforeTax: known ? sums : null,
+    sides: known ? after : null,
+    paid: known ? payOut(after) : null,
+    shared: split.shared,
+    tax: split.tax,
+    pending: split.pending,
+    unreadable,
+    marks: await purposes.notCounted(),
+    returnsDiffer: [...split.returnsDiffer].sort((a, b) => a.localeCompare(b)),
+    notSeparable,
+  };
+}
