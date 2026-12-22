@@ -681,6 +681,10 @@ export interface ApprovalView {
   customerAccountingNotOverThreshold?: { value: string };
   /** Issue 258: 8 % lines dated after that rate ended. Display only. */
   vatCut?: VatCutNoteView;
+  /** Issue 264: 10 % lines whose goods left at 8 %. Display only. */
+  vatCutLeft?: VatCutLeftView;
+  /** Issue 265: a cooperative's distribution draft. Display only. */
+  distributionSplit?: DistributionSplitNoteView;
   /**
    * Task vn12 (issue 116): an unposted Opening Entry beside other live ones
    * (openings.ts openingBeside), or with stock received item by item too.
@@ -688,6 +692,40 @@ export interface ApprovalView {
    * signature. Absent otherwise.
    */
   openingBeside?: OpeningBesideView;
+}
+
+/** Issue 264: agent-tools/vatCutLeft.ts VatCutLeft. */
+export interface VatCutLeftView {
+  invoiceDate: string;
+  through: string;
+  basis: string;
+  issued: boolean;
+  lines: {
+    line: number;
+    item: string;
+    tax: string;
+    day: string;
+    of: 'shipment' | 'stated';
+    part: boolean;
+    quantity?: number;
+    sign:
+      | { of: 'order'; order: string }
+      | { of: 'quote'; quote: string }
+      | { of: 'item'; moved: { on: string; to: string | null } | null }
+      | { of: 'sale'; invoice: string; day: string };
+    words: { en: string; vi: string; pl: string };
+  }[];
+  message: string;
+}
+
+/**
+ * Issue 265: a cooperative's income distribution whose split between members
+ * and others an accountant must check first (approvals.ts
+ * distributionSplitNote). Never signed, never a refusal.
+ */
+export interface DistributionSplitNoteView {
+  fiscalYear: string;
+  note: string;
 }
 
 /** Issue 258: agent-tools/vatCut.ts VatCutNote. */
@@ -1151,6 +1189,13 @@ export interface BatchView {
   cantPost?: CantPostView[];
   /** Issue 258: its documents at 8 % after that rate ended. Display only. */
   vatCuts?: ({ schemaName: string; name: string } & VatCutNoteView)[];
+  /** Issue 264: as vatCutLeft, by document. Display only. */
+  vatCutsLeft?: ({ schemaName: string; name: string } & VatCutLeftView)[];
+  /** Issue 265: its cooperative distributions. Display only. */
+  distributionSplits?: ({
+    schemaName: string;
+    name: string;
+  } & DistributionSplitNoteView)[];
   /** Task vn12: its Opening Entries, as openingBeside. Display only. */
   openingsBeside?: ({ name: string } & OpeningBesideView)[];
   /** Issue 237: how many items have open control findings. Display only. */

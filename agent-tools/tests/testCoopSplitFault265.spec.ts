@@ -1,0 +1,594 @@
+/**
+ * Task co1 (issue 265): a cooperative's split of its income doesn't follow
+ * Decree 113/2024 Art. 20(2) (Decree 440/2026 Art. 24(2) from 01/02/2027).
+ *
+ * **These figures are a KNOWN FAULT, pinned as they are today.** They are
+ * not the right answer; the note that says so must stay until they are.
+ *
+ * Finance-architect's example, in millions of đồng: inputs bought outside
+ * for 80 are sold to a member for 100; other sales are 100 and cost 50; the
+ * income is 70. The decree takes only directly related costs off the income
+ * from members: 100 − 80 = 20, and 50 from others. Pacioli says 70 and 0
+ * when the inputs are posted straight to expense, and 35 and 35 when they
+ * go through stock.
+ *
+ * Until the split follows the rule, the figures, the draft, its approval
+ * (alone and in a batch) and the page's approval read say so. Display only:
+ * nothing posted, signed or refused changes.
+ *
+ * Synthetic companies and parties only (rule 9).
+ */
+import test from 'tape';
+import type { Fyo } from 'fyo';
+import type { DocValueMap } from 'fyo/core/types';
+import { resolveSetupWizardOptions, NewCompanyOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import { getTestFyo } from 'tests/helpers';
+import { ModelNameEnum } from 'models/types';
+import { parseCalendarDate } from 'utils/dates';
+import { decideApproval } from '../approvals';
+import { decideBatch } from '../batches';
+import { recordCooperativeMember, setCooperativeCharter } from '../cooperative';
+import { invokeAgentTool } from '../invoke';
+import { handleApprovalsRequest } from '../approverHttp';
+import { DISTRIBUTION_SPLIT_NOTE } from 'models/cooperative/distribution';
+import { approvalsPostingGate } from '../postingGate';
+import {
+  draftIncomeDistributionTool,
+  getIncomeDistributionTool,
+} from '../tools/incomeDistribution';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const APPROVER_TOKEN = 'test-approver-token-coop-split-265';
+const MEMBER = 'Thành viên A (synthetic)';
+const BUYER = 'Khách X (synthetic)';
+const SUPPLIER = 'Nhà cung cấp S (synthetic)';
+const INPUTS = 'Phân bón (synthetic)';
+const OTHER = 'Gạo (synthetic)';
+const FUND = 'Quỹ đầu tư phát triển';
+const M = 1_000_000;
+const opened: Fyo[] = [];
+
+async function cooperative(stock: boolean, organizationType = 'cooperative') {
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  const options = await resolveSetupWizardOptions(fyo, {
+    companyName: `HTX Tách Thu Nhập ${opened.length} (synthetic)`,
+    bankName: 'NH Mẫu',
+    country: 'Vietnam',
+    organizationType,
+    fiscalYearStart: '2026-01-01',
+  } as NewCompanyOptions);
+  await setupInstance(':memory:', options, fyo);
+  opened.push(fyo);
+  const owner = {
+    approverId: 'Chủ nhiệm HTX Mẫu (synthetic)',
+    approverKind: 'human' as const,
+    reason: 'Đại hội thành viên (synthetic)',
+  };
+  const accounts = (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountNumber'],
+  })) as Any[];
+  const acc = (code: string) =>
+    String(accounts.find((a) => a.accountNumber === code)?.name);
+  for (const name of [MEMBER, BUYER, SUPPLIER])
+    await fyo.doc
+      .getNewDoc(ModelNameEnum.Party, {
+        name,
+        role: 'Both',
+        defaultAccount: acc(name === SUPPLIER ? '331' : '131'),
+      })
+      .sync();
+  if (organizationType === 'cooperative') {
+    await setCooperativeCharter(fyo, {
+      date: '2026-01-01',
+      kind: 'cooperative',
+      // The law's lowest: 5% of each side to an indivisible fund.
+      funds: [
+        {
+          name: FUND,
+          fromMembersPercent: '5',
+          fromOthersPercent: '5',
+          indivisible: true,
+        },
+      ],
+      useSharePercent: '100',
+      externalBasis: 'use',
+      useMeasure: 'sales',
+      ...owner,
+    } as Any);
+    await recordCooperativeMember(fyo, {
+      action: 'admit',
+      party: MEMBER,
+      date: '2026-01-01',
+      kind: 'official',
+      ...owner,
+    } as Any);
+  }
+  for (const name of [INPUTS, OTHER])
+    await fyo.doc
+      .getNewDoc(ModelNameEnum.Item, {
+        name,
+        for: 'Both',
+        itemType: 'Product',
+        unit: 'Unit',
+        trackItem: stock,
+        incomeAccount: acc('5111'),
+        // A stock item's bill clears the goods received (3389), its default.
+        ...(stock ? {} : { expenseAccount: acc('632') }),
+      })
+      .sync();
+
+  let seq = 0;
+  const call = async (tool: string, input: Record<string, unknown>) =>
+    (await invokeAgentTool(fyo, tool, input)).result as Any;
+  const write = (tool: string, input: Record<string, unknown>) =>
+    call(tool, {
+      idempotencyKey: `split-${opened.length}-${++seq}`,
+      agentId: 'coop-agent',
+      reason: 'issue 265 example',
+      ...input,
+    });
+  /** Approved, then posted: nothing posts without an approval. */
+  const post = async (schemaName: string, name: string) => {
+    const asked = await write('request_approval', { schemaName, name });
+    await decideApproval(
+      fyo,
+      asked.approval.id,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      APPROVER_TOKEN
+    );
+    await write('submit_document', { schemaName, name });
+  };
+  /** An invoice typed in: a bill posts to the item's expense account. */
+  const invoice = async (
+    schemaName: 'SalesInvoice' | 'PurchaseInvoice',
+    party: string,
+    item: string,
+    amount: number
+  ) => {
+    const doc = fyo.doc.getNewDoc(schemaName, {
+      party,
+      account: acc(schemaName === 'SalesInvoice' ? '131' : '331'),
+      date: parseCalendarDate('2026-05-10'),
+      items: [{ item, rate: fyo.pesa(amount), quantity: 1 }],
+    } as DocValueMap);
+    await doc.runFormulas();
+    await doc.sync();
+    await post(schemaName, String(doc.name));
+  };
+  /** Goods received or shipped, then the invoice made from that. */
+  const throughStock = async (
+    side: 'buy' | 'sell',
+    party: string,
+    item: string,
+    amount: number
+  ) => {
+    const buy = side === 'buy';
+    const moved = await write(
+      buy ? 'create_draft_purchase_receipt' : 'create_draft_shipment',
+      {
+        party,
+        date: buy ? '2026-05-01' : '2026-05-10',
+        items: [
+          {
+            item,
+            quantity: 1,
+            rate: String(amount),
+            location: fyo.singles.InventorySettings!.defaultLocation,
+          },
+        ],
+      }
+    );
+    await post(buy ? 'PurchaseReceipt' : 'Shipment', moved.name);
+    const made = await write(
+      buy ? 'draft_invoice_from_receipt' : 'draft_invoice_from_shipment',
+      { [buy ? 'receipt' : 'shipment']: moved.name }
+    );
+    await post(
+      buy ? 'PurchaseInvoice' : 'SalesInvoice',
+      made.draft?.name ?? made.name
+    );
+  };
+  return { fyo, call, write, post, invoice, throughStock, acc };
+}
+
+const split = (d: Any) => ({
+  income: Number(d.incomeAfterTax) / M,
+  fromMembers: Number(d.fromMembers) / M,
+  fromOthers: Number(d.fromOthers) / M,
+});
+
+test('setup', (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  t.end();
+});
+
+test('KNOWN FAULT (issue 265): inputs posted straight to expense: 70 and 0, where the decree has 20 and 50', async (t) => {
+  const { call, invoice } = await cooperative(false);
+  await invoice('PurchaseInvoice', SUPPLIER, INPUTS, 80 * M);
+  await invoice('PurchaseInvoice', SUPPLIER, OTHER, 50 * M);
+  await invoice('SalesInvoice', MEMBER, INPUTS, 100 * M);
+  await invoice('SalesInvoice', BUYER, OTHER, 100 * M);
+  const d = await call('get_income_distribution', { fiscalYear: '2026' });
+  t.deepEqual(split(d), { income: 70, fromMembers: 70, fromOthers: 0 });
+  t.deepEqual(
+    d.basis,
+    {
+      revenue: '200000000',
+      revenueWithMembers: '100000000',
+      costsWithMembers: '0',
+      costsWithOthers: '130000000',
+      costsSplitByRevenue: '0',
+    },
+    'the goods sold to the member cost 80, all of it counted with others'
+  );
+  t.end();
+});
+
+test('KNOWN FAULT (issue 265): inputs through stock: 35 and 35, where the decree has 20 and 50', async (t) => {
+  const { call, throughStock } = await cooperative(true);
+  await throughStock('buy', SUPPLIER, INPUTS, 80 * M);
+  await throughStock('buy', SUPPLIER, OTHER, 50 * M);
+  await throughStock('sell', MEMBER, INPUTS, 100 * M);
+  await throughStock('sell', BUYER, OTHER, 100 * M);
+  const d = await call('get_income_distribution', { fiscalYear: '2026' });
+  t.deepEqual(split(d), { income: 70, fromMembers: 35, fromOthers: 35 });
+  t.deepEqual(
+    d.basis,
+    {
+      revenue: '200000000',
+      revenueWithMembers: '100000000',
+      costsWithMembers: '0',
+      costsWithOthers: '0',
+      costsSplitByRevenue: '130000000',
+    },
+    'the cost of goods sold, 130, all split by revenue'
+  );
+  t.end();
+});
+
+test('KNOWN FAULT (issue 267): income that belongs to the indivisible fund is shared among members', async (t) => {
+  const { call, write, post, invoice, acc } = await cooperative(false);
+  await invoice('PurchaseInvoice', SUPPLIER, INPUTS, 80 * M);
+  await invoice('PurchaseInvoice', SUPPLIER, OTHER, 50 * M);
+  await invoice('SalesInvoice', MEMBER, INPUTS, 100 * M);
+  await invoice('SalesInvoice', BUYER, OTHER, 100 * M);
+  const shares = async () => {
+    const d = await call('get_income_distribution', { fiscalYear: '2026' });
+    return {
+      income: Number(d.incomeAfterTax) / M,
+      fund: Number(d.funds[0].amount) / M,
+      members: Number(d.members[0].total) / M,
+      fundAccount: String(d.funds[0].account),
+    };
+  };
+  const before = await shares();
+  const { fundAccount } = before;
+  t.deepEqual(before, { income: 70, fund: 3.5, members: 66.5, fundAccount });
+  const receive = async (account: string) => {
+    const entry = await write('create_draft_journal_entry', {
+      date: '2026-06-10',
+      lines: [
+        { account: acc('1121'), debit: String(10 * M) },
+        { account, credit: String(10 * M) },
+      ],
+    });
+    await post('JournalEntry', entry.name);
+  };
+  let n = 0;
+  for (const [what, account] of [
+    ['a gift for the indivisible fund, on 711', acc('711')],
+    [
+      'income from selling an indivisible asset the State supported, on 711',
+      acc('711'),
+    ],
+    ['interest on the fund’s idle money, on 515', acc('515')],
+  ]) {
+    await receive(account);
+    n += 1;
+    t.deepEqual(
+      await shares(),
+      {
+        income: 70 + 10 * n,
+        fund: 3.5 + 0.5 * n,
+        members: 66.5 + 9.5 * n,
+        fundAccount,
+      },
+      `${what}: 9.5 of its 10 goes to members`
+    );
+  }
+  const posted = await shares();
+  await receive(fundAccount);
+  t.deepEqual(await shares(), posted, 'posted to the fund itself: not shared');
+  t.end();
+});
+
+/** The expense example with the year's distribution drafted. */
+async function drafted() {
+  const c = await cooperative(false);
+  await c.invoice('PurchaseInvoice', SUPPLIER, INPUTS, 80 * M);
+  await c.invoice('PurchaseInvoice', SUPPLIER, OTHER, 50 * M);
+  await c.invoice('SalesInvoice', MEMBER, INPUTS, 100 * M);
+  await c.invoice('SalesInvoice', BUYER, OTHER, 100 * M);
+  const draft = await c.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  return { ...c, draft };
+}
+const JE = 'JournalEntry';
+const SAID = { fiscalYear: '2026', note: DISTRIBUTION_SPLIT_NOTE };
+
+/** The approver's page: GET /api/approvals or /api/approvals/batches?id. */
+async function pageRead(fyo: Fyo, query: Record<string, string>) {
+  const r = (await handleApprovalsRequest(
+    {
+      method: 'GET',
+      query,
+      body: undefined,
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    } as Any,
+    { getFyo: () => fyo }
+  )) as Any;
+  return r.payload;
+}
+
+test('265: the note names the rule, both decrees, what can be wrong and who checks', (t) => {
+  for (const said of [
+    "Don't approve this distribution",
+    'tax office',
+    'accountant has checked the split',
+    'costs directly related to business with members',
+    'Decree 113/2024 Art. 20',
+    'from 2027-02-01, Decree 440/2026 Art. 24',
+    'if they were posted to an income account Pacioli shares them out',
+    'the year is done',
+    'each member can be wrong',
+  ])
+    t.ok(DISTRIBUTION_SPLIT_NOTE.includes(said), said);
+  t.end();
+});
+
+test('265: the figures, the draft and its approval say not to approve before an accountant has checked', async (t) => {
+  const { fyo, call, write, draft } = await drafted();
+  const read = await call('get_income_distribution', { fiscalYear: '2026' });
+  t.ok(
+    read.notes[0].startsWith(DISTRIBUTION_SPLIT_NOTE),
+    'get_income_distribution: first among its notes'
+  );
+  t.ok(
+    draft.notes[0].startsWith(DISTRIBUTION_SPLIT_NOTE),
+    'draft_income_distribution: first among its notes'
+  );
+  const asked = await write('request_approval', {
+    schemaName: JE,
+    name: draft.name,
+  });
+  t.deepEqual(asked.approval.distributionSplit, SAID, 'request_approval');
+  const { id, contentHash } = asked.approval;
+  const got = await call('get_approval', { id });
+  t.deepEqual(got.distributionSplit, SAID, 'get_approval');
+  t.deepEqual(
+    [got.current, got.currentContentHash, got.effectiveStatus],
+    [true, contentHash, 'pending'],
+    'nothing signed changed: still current and pending'
+  );
+  t.notOk(
+    JSON.stringify(got.snapshot).includes('113/2024'),
+    'not in what is signed'
+  );
+  const listed = (await pageRead(fyo, {})).approvals.find(
+    (a: Any) => a.id === id
+  );
+  t.deepEqual(listed.distributionSplit, SAID, 'the approver’s read');
+
+  // A warning, never a stop: it can still be approved, says so until it is
+  // posted, and then no longer.
+  await decideApproval(
+    fyo,
+    id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'the accountant checked it',
+    },
+    APPROVER_TOKEN
+  );
+  t.deepEqual(
+    (await call('get_approval', { id })).distributionSplit,
+    SAID,
+    'approved, not posted: still said'
+  );
+  // Why its words say to leave it unposted: nothing withdraws an approval.
+  try {
+    await write('discard_draft', { schemaName: JE, name: draft.name });
+    t.fail('an approved draft was discarded');
+  } catch (e) {
+    t.equal(
+      (e as Any).details?.draftCode,
+      'DRAFT_IN_APPROVAL',
+      'approved: it can’t be discarded'
+    );
+  }
+  await write('submit_document', { schemaName: JE, name: draft.name });
+  t.equal(
+    (await call('get_approval', { id })).distributionSplit,
+    undefined,
+    'posted: not said'
+  );
+  t.end();
+});
+
+test('265: a batch names its distribution, and only that one', async (t) => {
+  const { fyo, call, write, draft, acc } = await drafted();
+  const plain = await write('create_draft_journal_entry', {
+    date: '2027-01-15',
+    referenceNumber: 'Income distribution',
+    lines: [
+      { account: acc('6422'), debit: '1000000' },
+      { account: acc('1121'), credit: '1000000' },
+    ],
+  });
+  const asked = await write('request_batch_approval', {
+    documents: [plain.name, draft.name].map((name) => ({
+      schemaName: JE,
+      name,
+    })),
+  });
+  const want = [{ schemaName: JE, name: draft.name, ...SAID }];
+  t.deepEqual(asked.batch.distributionSplits, want, 'request_batch_approval');
+  const id = asked.batch.id;
+  t.deepEqual(
+    (await call('get_batch_approval', { id })).distributionSplits,
+    want,
+    'get_batch_approval'
+  );
+  const alone = await write('request_approval', {
+    schemaName: JE,
+    name: plain.name,
+  });
+  t.equal(
+    alone.approval.distributionSplit,
+    undefined,
+    'an entry that distributes no year: nothing'
+  );
+  const other = await write('request_batch_approval', {
+    documents: [{ schemaName: JE, name: plain.name }],
+  });
+  t.notOk('distributionSplits' in other.batch, 'a batch without one: nothing');
+
+  // Posted through this batch while two other requests for it are open.
+  const own = await write('request_approval', {
+    schemaName: JE,
+    name: draft.name,
+  });
+  t.deepEqual(own.approval.distributionSplit, SAID, 'its own request: said');
+  const second = await write('request_batch_approval', {
+    documents: [{ schemaName: JE, name: draft.name }],
+  });
+  t.deepEqual(second.batch.distributionSplits, want, 'a second batch: said');
+  await decideBatch(
+    fyo,
+    id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'the accountant checked it',
+    },
+    APPROVER_TOKEN
+  );
+  await write('submit_batch', { batchId: id });
+  const left = await call('get_approval', { id: own.approval.id });
+  t.deepEqual(
+    [left.status, left.distributionSplit],
+    ['pending', undefined],
+    'posted through the first batch: its own request says nothing'
+  );
+  const later = await call('get_batch_approval', { id: second.batch.id });
+  t.deepEqual(
+    [later.status, later.distributionSplits],
+    ['pending', undefined],
+    'nor does the second batch, still waiting'
+  );
+  t.end();
+});
+
+test('265: the way out: rejected, then the accountant’s amounts as an ordinary journal entry post', async (t) => {
+  const { fyo, call, write, post, draft } = await drafted();
+  const asked = await write('request_approval', {
+    schemaName: JE,
+    name: draft.name,
+  });
+  await decideApproval(
+    fyo,
+    asked.approval.id,
+    {
+      decision: 'reject',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'the split is wrong',
+    },
+    APPROVER_TOKEN
+  );
+  await write('discard_draft', { schemaName: JE, name: draft.name });
+  // The accountant's split, on the accounts the draft used.
+  const byAccount = draft.lines ?? draft.accounts;
+  t.equal(byAccount.length, 3, '4211, the fund, the member');
+  const [retained, fund, member] = byAccount.map((l: Any) => l.account);
+  const own = await write('create_draft_journal_entry', {
+    date: '2027-01-15',
+    userRemark: 'The accountant’s split of 2026 (synthetic)',
+    lines: [
+      { account: retained, debit: '70000000' },
+      { account: fund, credit: '3500000' },
+      { account: member, credit: '66500000', party: MEMBER },
+    ],
+  });
+  const again = await write('request_approval', {
+    schemaName: JE,
+    name: own.name,
+  });
+  t.equal(again.approval.distributionSplit, undefined, 'nothing to say');
+  await post(JE, own.name);
+  const [row] = (await fyo.db.getAllRaw(JE, {
+    fields: ['submitted'],
+    filters: { name: own.name },
+  })) as Any[];
+  t.ok(row.submitted, 'posted');
+
+  // KNOWN FAULT, for round 2: a year's distribution is found by its
+  // reference alone, so Pacioli doesn't know this year is done, and drafts
+  // it a second time. Until then the tool and the page say not to ask.
+  const second = await write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  t.ok(second.name, 'KNOWN FAULT: the same year is drafted again');
+  t.ok(
+    draftIncomeDistributionTool.description.includes(
+      "Once that entry is posted, don't draft this year's distribution again"
+    ),
+    'the tool says not to'
+  );
+  t.ok(
+    getIncomeDistributionTool.description.includes("don't draft it again"),
+    'so does the one that reads it'
+  );
+  void call;
+  t.end();
+});
+
+test('265: the same reference in a company that is no cooperative: nothing', async (t) => {
+  const { fyo, write, acc } = await cooperative(false, 'tt133');
+  const entry = await write('create_draft_journal_entry', {
+    date: '2027-01-15',
+    referenceNumber: 'Income distribution 2026',
+    lines: [
+      { account: acc('6422'), debit: '1000000' },
+      { account: acc('1121'), credit: '1000000' },
+    ],
+  });
+  const asked = await write('request_approval', {
+    schemaName: JE,
+    name: entry.name,
+  });
+  t.equal(asked.approval.distributionSplit, undefined);
+  void fyo;
+  t.end();
+});
+
+test('close', async (t) => {
+  for (const fyo of opened) await fyo.close();
+  delete process.env.PACIOLI_APPROVER_TOKEN;
+  t.end();
+});

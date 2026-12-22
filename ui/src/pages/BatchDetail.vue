@@ -89,6 +89,7 @@ import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
+import DistributionSplitNotice from '../components/DistributionSplitNotice.vue';
 import CantPostNow from '../components/CantPostNow.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
 import ApprovalStop from '../components/ApprovalStop.vue';
@@ -1173,6 +1174,14 @@ const typeName = (
             :cut="c"
             :name="c.name"
           />
+          <!-- Issue 264: as the single approval's. -->
+          <VatCutNotice
+            v-for="c in batch.vatCutsLeft"
+            :key="`left/${c.schemaName}/${c.name}`"
+            :left="c"
+            context="batch"
+            :name="c.name"
+          />
           <!-- Task vn12 (issue 116): as the single approval's. -->
           <OpeningBesideNotice
             v-for="o in batch.openingsBeside"
@@ -1180,6 +1189,16 @@ const typeName = (
             :beside="o"
             :name="o.name"
             :currency="companyCurrency"
+            :reader="reader"
+          />
+          <!-- Issue 265: as the single approval's. -->
+          <DistributionSplitNotice
+            v-for="s in batch.distributionSplits"
+            :key="s.name"
+            context="batch"
+            :name="s.name"
+            :year="s.fiscalYear"
+            :approved="batch.status === 'approved'"
             :reader="reader"
           />
           <!-- Issue 237: how many items may be duplicates; each is marked. -->
