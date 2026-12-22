@@ -12,7 +12,9 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
   ReceiptDiscountPart,
   receiptDiscountParts,
+  receiptLineAmounts,
 } from 'models/inventory/receiptDiscount';
+import type { IssuedAmount } from 'models/inventory/receiptUnits';
 import {
   CORRECTION_LINK,
   assertCorrectionCurrent,
@@ -91,6 +93,19 @@ async function withCorrection(
   return view(parts, Boolean(entry.submitted), invoice);
 }
 
+/** Issue 287: where the VAT of units that left the stock went. */
+const wentTo = (p: { issued?: IssuedAmount[]; made?: number }) => ({
+  ...(p.issued?.length
+    ? {
+        issued: p.issued.map((x) => ({
+          account: x.account,
+          amount: moneyToString(x.amount),
+        })),
+      }
+    : {}),
+  ...(p.made ? { made: p.made } : {}),
+});
+
 function view(
   parts: ReceiptDiscountPart[],
   posted: boolean,
@@ -101,6 +116,7 @@ function view(
       receipt: parts[0].receipt,
       posted,
       ...(corrects ? { corrects } : {}),
+      ...(parts.some((p) => p.raised) ? { vat: true as const } : {}),
       rows: parts.map((p) => ({
         item: p.item,
         location: p.location,
@@ -110,6 +126,7 @@ function view(
         inStock: moneyToString(p.inStock),
         sold: moneyToString(p.sold),
         ...(p.back && !p.back.isZero() ? { back: moneyToString(p.back) } : {}),
+        ...wentTo(p),
       })),
     },
   };
@@ -124,8 +141,10 @@ async function withNote(
   note: Invoice
 ): Promise<{ receiptDiscount?: ReceiptDiscount }> {
   let parts: Awaited<ReturnType<typeof noteBackParts>>;
+  let vat = false;
   try {
     parts = await noteBackParts(note);
+    vat = (await receiptLineAmounts(note)).some((l) => l.raised);
   } catch {
     // Can't post as it stands: the can't-post stop says why.
     return {};
@@ -136,6 +155,7 @@ async function withNote(
       receipt: parts[0].receipt,
       posted: Boolean(note.submitted),
       kind: 'note',
+      ...(vat ? { vat: true as const } : {}),
       rows: parts.map((p) => ({
         item: p.item,
         location: p.location,
@@ -146,6 +166,7 @@ async function withNote(
         sold: moneyToString(p.toSales),
         atNet: p.atNet,
         rated: p.rated,
+        ...wentTo(p),
       })),
     },
   };
@@ -175,9 +196,12 @@ async function withReceiptReturn(
   }
   const lines = doc._getTransferDetails();
   const rows: ReceiptDiscount['rows'] = [];
+  let vat = false;
   for (const [i, v] of values.entries()) {
     const s = v.receiptSplit;
     if (!s || s.net.eq(s.rate)) continue;
+    // Issue 287: dearer than received only by the VAT its invoice added.
+    vat ||= s.net.gt(s.rate);
     rows.push({
       item: String(lines[i].item),
       location: String(lines[i].fromLocation ?? lines[i].toLocation ?? ''),
@@ -198,6 +222,7 @@ async function withReceiptReturn(
       receipt: String(doc.returnAgainst),
       posted: Boolean(doc.submitted),
       kind: 'return',
+      ...(vat ? { vat: true as const } : {}),
       rows,
     },
   };

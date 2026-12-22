@@ -86,7 +86,6 @@ import {
 import { canonical } from '../store';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
-import { vatNotDeductedNote } from '../vatNotDeducted';
 import { csvLine } from './vnReports';
 import { createDraftJournalEntry, DraftLine } from './imports';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
@@ -1401,27 +1400,6 @@ function atReceipt(e: unknown, at: string): unknown {
   });
 }
 
-/** Issue 287: the claim's draft bills whose VAT this company can't deduct. */
-async function vatNotDeductedWarnings(
-  fyo: Fyo,
-  invoices: { index: number; ref: Ref }[]
-) {
-  const out = [];
-  for (const { index, ref } of invoices) {
-    const note = await vatNotDeductedNote(
-      await fyo.doc.getDoc(ref.schemaName, ref.name)
-    );
-    if (note)
-      out.push({
-        code: 'VAT_NOT_DEDUCTED',
-        receipt: index,
-        invoice: ref,
-        message: note.message,
-      });
-  }
-  return out;
-}
-
 /** The other claim (still standing) that has this invoice, if any. */
 async function claimOfInvoice(fyo: Fyo, invoice: string, key: string) {
   for (const r of await recordsOf(fyo, CLAIM_SOURCE.invoice, '')) {
@@ -1714,7 +1692,6 @@ export const createDraftExpenseClaimTool: WriteTool = {
           invoice: i.ref,
           message: `receipt ${i.index}'s VAT invoice is already in the books as ${i.ref.name}: used, not drafted again`,
         })),
-      ...(await vatNotDeductedWarnings(fyo, done.invoices)),
     ];
     const d = await claimDocs(fyo, key);
     return {

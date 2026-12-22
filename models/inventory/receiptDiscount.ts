@@ -59,9 +59,10 @@ export interface ReceiptLineDiscount {
   /** Issue 287: that share is added to the goods its receipt brought in. */
   raised: boolean;
   /**
-   * Issue 287: the receipt the line clears, and what the line leaves on the
-   * account before its discount and with its VAT, over all lines of the same
-   * item and batch. Only with VAT in the cost and a receipt.
+   * Issue 287: what stays on the account for the goods, over all lines of the
+   * same item and batch, as the receipt came in at a price that is neither
+   * this one with its VAT nor without it. Signed: more than nothing when the
+   * bill is dearer. Only with VAT in the cost.
    */
   open?: { receipt: string; amount: Money };
 }
@@ -206,12 +207,13 @@ async function raiseByVat(
       );
     const slack = unit.mul(mine.length);
     const isNear = (m: Money) => m.abs().lt(slack);
-    const raises = !isNear(amount) && isNear(amount.sub(vat));
+    if (isNear(amount)) continue;
+    const raises = isNear(amount.sub(vat));
     for (const x of mine) {
       const line = byIndex.get(x.index);
       if (!line) continue;
-      line.open = { receipt, amount };
-      if (raises && !line.vat.isZero()) raise(line);
+      if (!raises) line.open = { receipt, amount };
+      else if (!line.vat.isZero()) raise(line);
     }
   }
 }

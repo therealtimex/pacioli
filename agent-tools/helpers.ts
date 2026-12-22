@@ -29,6 +29,7 @@ import { dateToISO, ledgerDateToISO, moneyToString } from './money';
 import { stockLinksOf } from './stockLinkView';
 import { readTaxRows } from './taxRowRates';
 import { vatCutField } from './vatCut';
+import { vatInCostField } from './vatInCost';
 import { vatNotDeductedField } from './vatNotDeducted';
 import { vndRateView } from './vndRate';
 
@@ -374,8 +375,8 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     grandTotal: moneyToString(doc.grandTotal),
     // Issue 258: 8 % on an invoice dated after that rate ended (Vietnam).
     ...(await vatCutField(doc)),
-    // Issue 287: VAT put on 133 by a company that can't deduct it.
-    ...(await vatNotDeductedField(doc)),
+    // Issue 287: VAT a company can't deduct is in the bill's cost.
+    ...(await vatInCostField(doc)),
     outstandingAmount: submitted ? moneyToString(doc.outstandingAmount) : null,
     // Issue #5: a foreign-currency invoice's amounts above are in its
     // currency except outstandingAmount (company currency); the company
@@ -509,7 +510,7 @@ export async function serializeJournalEntry(fyo: Fyo, doc: Doc) {
     !(doc.exchangeDifference as { isZero?: () => boolean })?.isZero?.()
       ? { exchangeDifference: moneyToString(doc.exchangeDifference) }
       : {}),
-    // Issue 287: as on a bill.
+    // Issue 287: VAT put on 133 by a company that can't deduct it.
     ...(await vatNotDeductedField(doc)),
     contentHash: documentHash(doc),
     postedToLedger: ledgerEntries.length > 0,

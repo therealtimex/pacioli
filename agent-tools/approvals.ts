@@ -114,6 +114,7 @@ import {
   vatWrongSideOf,
 } from './vatSide';
 import { VatCutNote, vatCutNote } from './vatCut';
+import { VatInCostNote, vatInCostNote } from './vatInCost';
 import { VatNotDeductedNote, vatNotDeductedNote } from './vatNotDeducted';
 import { VatCutLeft, vatCutLeft } from './vatCutLeft';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
@@ -130,7 +131,7 @@ import {
   postingHashOf,
   postingOf,
   postsDifferentlyError,
-  moneyMovedWords,
+  ownChangeWords,
   requestPostingOf,
   roundedApart,
 } from './postingPreview';
@@ -1582,6 +1583,8 @@ export async function describeApproval(
   // hashed nor signed, and approving stays possible).
   let vatCut: VatCutNote | null = null;
   let vatNotDeducted: VatNotDeductedNote | null = null;
+  // Issue 287: a bill's VAT that is part of its cost (display only too).
+  let vatInCost: VatInCostNote | null = null;
   // Issue 264: goods that left at 8 %, on lines at 10 % (display only too).
   let cutLeft: VatCutLeft | null = null;
   // Issue 265: a cooperative's distribution, its split to be checked first.
@@ -1669,6 +1672,7 @@ export async function describeApproval(
     if (open && a.action === 'submit') vatCut = await vatCutNote(doc);
     if (open && a.action === 'submit')
       vatNotDeducted = await vatNotDeductedNote(doc);
+    if (open && a.action === 'submit') vatInCost = await vatInCostNote(doc);
     if (open && a.action === 'submit')
       cutLeft = await vatCutLeft(doc, a.requestedAt);
     if (open && a.action === 'submit')
@@ -1818,6 +1822,7 @@ export async function describeApproval(
     ...(vatWrongSide ? { vatWrongSide } : {}),
     ...(vatCut ? { vatCut } : {}),
     ...(vatNotDeducted ? { vatNotDeducted } : {}),
+    ...(vatInCost ? { vatInCost } : {}),
     ...(cutLeft ? { vatCutLeft: cutLeft } : {}),
     ...(distributionSplit ? { distributionSplit } : {}),
     ...(remittance.remittancePaidEarly
@@ -3119,15 +3124,15 @@ function postsDifferentlyAtDecision(
   approval: ApprovalRecord,
   d: PostingDifference
 ): AgentToolError {
-  if (d.moved && approval.schemaName === 'Payment')
+  const own = ownChangeWords(approval.schemaName, d, 'requested');
+  if (own)
     return new AgentToolError(
       'APPROVAL_STALE',
-      `Payment ${approval.name} posts differently than when approval ${
+      `${approval.schemaName} ${
+        approval.name
+      } posts differently than when approval ${
         approval.id
-      } was requested. ${moneyMovedWords(
-        d.moved,
-        'requested'
-      )} Nothing was approved; request approval again: a new request takes a fresh preview.`,
+      } was requested. ${own} Nothing was approved; request approval again: a new request takes a fresh preview.`,
       { field: 'id', approvalId: approval.id, difference: d }
     );
   return new AgentToolError(

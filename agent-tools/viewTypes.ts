@@ -85,6 +85,12 @@ export interface ReceiptDiscount {
    * receipt return's units taken as not yet invoiced and as invoiced.
    */
   kind?: 'note' | 'return';
+  /**
+   * Issue 287: the invoice's VAT is in the goods' cost, less any discount: an
+   * invoice's amounts are then less than nothing where it adds to the cost, a
+   * note's where it takes off.
+   */
+  vat?: true;
   rows: {
     item: string;
     location: string;
@@ -97,6 +103,10 @@ export interface ReceiptDiscount {
     sold: string;
     /** Issue 221 S3: on units already gone back: stays on 3389. */
     back?: string;
+    /** Issue 287: of `sold`, what goes to accounts units were issued to. */
+    issued?: { account: string; amount: string }[];
+    /** Issue 287: of the units in `sold`, those used in production. */
+    made?: number;
     /** A note's units taken back at net, and at the receipt's rate. */
     atNet?: number;
     rated?: number;
@@ -691,6 +701,8 @@ export interface ApprovalView {
   vatCutLeft?: VatCutLeftView;
   /** Issue 287: VAT on 133 this company can't deduct. Display only. */
   vatNotDeducted?: VatNotDeductedView;
+  /** Issue 287: a bill's VAT that is part of its cost. Display only. */
+  vatInCost?: VatInCostView;
   /** Issue 265: a cooperative's distribution draft. Display only. */
   distributionSplit?: DistributionSplitNoteView;
   /**
@@ -741,20 +753,39 @@ export interface VatNotDeductedView {
   who: 'micro' | 'household' | 'landlord';
   /** The micro-enterprise's tax group on the day, else null. */
   group: number | null;
-  /** What it puts on 133, in the company's currency. */
-  amount: string;
   /** The income tax is on profit, so it comes out too high. */
   incomeTax: boolean;
-  /** The way out that works for this draft. */
-  way: 'change' | 'again' | 'claim' | 'asset' | 'posting' | 'entry';
-  /** It bills goods, not all in stock at the price including VAT. */
-  goods: boolean;
-  /** Their receipts posted at another price: made again first. */
-  receipts: string[];
+  /** The entry's date. */
+  date: string;
+  /** What the entry puts on 133, in the company's currency. */
+  amount: string;
   /** The recurring template it was drafted from. */
   template: string | null;
-  /** The day whose rule applies. */
+  /** The agent's words. */
+  message: string;
+}
+
+/** Issue 287: agent-tools/vatInCost.ts VatInCostNote. */
+export interface VatInCostView {
+  who: 'micro' | 'household' | 'landlord';
+  group: number | null;
+  incomeTax: boolean;
+  /** The day whose rule applies: the bill's own invoice date, else its date. */
   date: string;
+  /** The bill's VAT, all of it in the cost. */
+  amount: string;
+  /** Goods that would leave something on 3389, each with its way out. */
+  left: {
+    item: string;
+    kind: 'price' | 'notTied' | 'notReceived';
+    receipts: string[];
+    /** Several receipts fit, and not all of them brought the goods. */
+    check: boolean;
+    /** What would stay, signed; null when several receipts are behind it. */
+    amount: string | null;
+  }[];
+  /** VAT on goods that left in an earlier financial year. */
+  earlierYear: string | null;
   /** The agent's words. */
   message: string;
 }
@@ -1233,6 +1264,8 @@ export interface BatchView {
     schemaName: string;
     name: string;
   } & VatNotDeductedView)[];
+  /** Issue 287: as vatInCost, by document. Display only. */
+  vatsInCost?: ({ schemaName: string; name: string } & VatInCostView)[];
   /** Issue 265: its cooperative distributions. Display only. */
   distributionSplits?: ({
     schemaName: string;

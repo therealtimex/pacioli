@@ -181,6 +181,7 @@ import {
   vatWrongSideOf,
 } from './vatSide';
 import { VatCutNote, vatCutNote } from './vatCut';
+import { VatInCostNote, vatInCostNote } from './vatInCost';
 import { VatNotDeductedNote, vatNotDeductedNote } from './vatNotDeducted';
 import { VatCutLeft, vatCutLeft } from './vatCutLeft';
 import {
@@ -200,6 +201,7 @@ import {
   orRefusal,
   parsePosting,
   MONEY_MOVED,
+  VAT_IN_COST,
   postingDifference,
   postingHashOf,
   postingOf,
@@ -1710,6 +1712,9 @@ export async function describeBatch(
     schemaName: string;
     name: string;
   } & VatNotDeductedNote)[] = [];
+  // Issue 287: as the single approval's vatInCost.
+  const vatsInCost: ({ schemaName: string; name: string } & VatInCostNote)[] =
+    [];
   // Issue 265: as the single approval's distributionSplit, display only.
   const undecidedOrApproved =
     batch.status === 'pending' || batch.status === 'approved';
@@ -1754,6 +1759,8 @@ export async function describeBatch(
       if (left) vatCutsLeft.push({ schemaName, name, ...left });
       const vat = await vatNotDeductedNote(doc);
       if (vat) vatsNotDeducted.push({ schemaName, name, ...vat });
+      const inCost = await vatInCostNote(doc);
+      if (inCost) vatsInCost.push({ schemaName, name, ...inCost });
       const split = undecidedOrApproved
         ? await distributionSplitNote(doc)
         : null;
@@ -1969,6 +1976,7 @@ export async function describeBatch(
     ...(vatCuts.length ? { vatCuts } : {}),
     ...(vatCutsLeft.length ? { vatCutsLeft } : {}),
     ...(vatsNotDeducted.length ? { vatsNotDeducted } : {}),
+    ...(vatsInCost.length ? { vatsInCost } : {}),
     ...(distributionSplits.length ? { distributionSplits } : {}),
     // Issue 237: how many documents have open control findings; absent
     // with none.
@@ -2840,6 +2848,8 @@ async function itemState(
   if (differs)
     return differs.moved && item.schemaName === 'Payment'
       ? MONEY_MOVED
+      : differs.vatInCost && item.schemaName === ModelNameEnum.PurchaseInvoice
+      ? VAT_IN_COST
       : 'posts differently';
   if (refusal) return CANT_POST;
   projection.nothing?.set(item.id, costsNothingIn(entries));

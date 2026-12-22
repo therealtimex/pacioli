@@ -41,6 +41,7 @@ import {
 import { createDraftJournalEntryTool } from '../tools/journal';
 import { ToolContext, WriteTool } from '../types';
 import { VAT_CUT_ENDED, recurringCutRefusal, vatCutNote } from '../vatCut';
+import { vatInCostNote } from '../vatInCost';
 import { vatNotDeductedNote } from '../vatNotDeducted';
 import {
   describeSchedule,
@@ -652,10 +653,12 @@ export async function draftPeriod(
     const drafted = await fyo.doc.getDoc(ref.schemaName, ref.name, {
       skipDocumentCache: true,
     });
+    const inCost = await vatInCostNote(drafted);
     const notes = [
       t.documentType === 'JournalEntry' ? null : await vatCutNote(drafted),
-      // Issue 287.
+      // Issue 287: VAT on 133, or a bill that leaves something on 3389.
       await vatNotDeductedNote(drafted),
+      inCost?.left.length || inCost?.earlierYear ? inCost : null,
     ].filter((n): n is NonNullable<typeof n> => n !== null);
     return {
       template: t.name,

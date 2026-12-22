@@ -247,6 +247,7 @@ export function postingDifference(
   approved: string;
   now: string;
   moved?: MoneyMoved;
+  vatInCost?: VatMoved;
 } | null {
   const now = hasDimensions(approved) ? current : withoutDimensions(current);
   const key = lineKey;
@@ -274,6 +275,7 @@ export function postingDifference(
       approved: side(x),
       now: side(y),
       ...moneyMovedOnly(approved, now, format),
+      ...vatMovedOnly(approved, now, format),
     };
   }
   return null;
@@ -414,6 +416,65 @@ export function moneyMovedWords(
   return `Pacioli now posts only the money that moved. It was ${asked} as ${was}; ${is}. The balance, the debt settled and the write-off are the same.`;
 }
 
+/**
+ * Issue 287: a purchase invoice asked for while Pacioli put VAT the company
+ * can't deduct on 133.
+ */
+export interface VatMoved {
+  /** The account under 133, and what it was to take. */
+  account: string;
+  amount: string;
+}
+
+/**
+ * The VAT left 133 and every party's line is as it was, so what is owed is
+ * the same. Told by the account's number in its name; one named without it
+ * keeps the general words.
+ */
+function vatMovedOnly(
+  approved: PostingLine[],
+  now: PostingLine[],
+  format: (amount: string) => string
+): { vatInCost?: VatMoved } {
+  const input = (l: PostingLine) => /^133\d*\b/.test(l.account);
+  const vat = approved.filter(input);
+  if (vat.length !== 1 || u(vat[0].debit) <= ZERO || now.some(input)) return {};
+  const parties = (lines: PostingLine[]) =>
+    lines
+      .filter((l) => l.party)
+      .map((l) => `${lineKey(l)} ${String(u(l.debit))} ${String(u(l.credit))}`)
+      .sort()
+      .join('\n');
+  if (parties(approved) !== parties(now)) return {};
+  return {
+    vatInCost: { account: vat[0].account, amount: format(vat[0].debit) },
+  };
+}
+
+/** A batch item's state when that is what changed (batches.ts). */
+export const VAT_IN_COST = "posts VAT that can't be deducted in the cost";
+
+/** Why, for the person deciding or posting. */
+export function vatMovedWords(
+  v: VatMoved,
+  asked: 'approved' | 'requested'
+): string {
+  return `Pacioli now posts VAT this company can't deduct in the cost. It was ${asked} with ${v.amount} on ${v.account}; that now posts to what was bought. What is owed to the supplier is the same.`;
+}
+
+/** The words of a change Pacioli made itself, by document; else null. */
+export function ownChangeWords(
+  schemaName: string,
+  d: Pick<PostingDifference, 'moved' | 'vatInCost'>,
+  asked: 'approved' | 'requested'
+): string | null {
+  if (d.moved && schemaName === 'Payment')
+    return moneyMovedWords(d.moved, asked);
+  if (d.vatInCost && schemaName === 'PurchaseInvoice')
+    return vatMovedWords(d.vatInCost, asked);
+  return null;
+}
+
 /** A stored posting (JSON text); null when absent or not a list. */
 export function parsePosting(value: unknown): PostingLine[] | null {
   if (!value) return null;
@@ -462,18 +523,18 @@ export function postsDifferentlyError(args: {
       : { batchIds: args.batchIds ?? [] }),
     difference: d,
   };
-  if (d.moved && args.schemaName === 'Payment')
+  const own = ownChangeWords(args.schemaName, d, 'approved');
+  if (own)
     return new AgentToolError(
       'APPROVAL_STALE',
-      `Payment ${
+      `${args.schemaName} ${
         args.name
-      } posts differently than approved in ${where}. ${moneyMovedWords(
-        d.moved,
-        'approved'
-      )} ${
+      } posts differently than approved in ${where}. ${own} ${
         args.approvalId
           ? `Nothing was posted; ${again}`
-          : `This payment wasn't posted; what the batch posted before it stays posted; ${
+          : `This ${
+              args.schemaName === 'Payment' ? 'payment' : 'bill'
+            } wasn't posted; what the batch posted before it stays posted; ${
               args.till
                 ? again
                 : 'request a new batch of the documents not posted yet: a new request takes fresh previews.'
