@@ -31,12 +31,15 @@ const byName = (by: string) => {
   const at = by.indexOf(' ');
   return named(by.slice(0, at), by.slice(at + 1));
 };
+/** No reason is said where the server doesn't name the one that stays. */
 const why = (r: KeepsCostRow) =>
-  t(`keepsCost.why.${r.why}`, {
-    invoices: (r.invoices ?? []).join(', '),
-    date: day(r.lockDate),
-    by: r.by ? byName(r.by) : '',
-  });
+  (r.why === 'USED_BY' || r.why === 'CAME_THROUGH') && !r.by
+    ? ''
+    : t(`keepsCost.why.${r.why}`, {
+        invoices: (r.invoices ?? []).join(', '),
+        date: day(r.lockDate),
+        by: r.by ? byName(r.by) : '',
+      });
 /** The cancelled document only took goods out: nothing to do again. */
 const quiet = computed(() =>
   props.rows.every((r) => r.why === 'GOODS_WENT_OUT')
@@ -52,7 +55,7 @@ const shown = computed(() =>
     text: `${t('keepsCost.row', {
       doc: named(r.schemaName, r.name),
       cost: amt(r.cost, props.currency),
-    })} ${why(r)}`,
+    })} ${why(r)}`.trim(),
   }))
 );
 const total = computed(() => props.count ?? props.rows.length);

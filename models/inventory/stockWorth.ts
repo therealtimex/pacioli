@@ -548,8 +548,8 @@ export interface WorthBelow {
   what: string;
   /** Set when no steps are known: the refusal, in words. */
   final?: string;
-  /** With `final`: the later document that stays. */
-  by?: string;
+  /** With `final`: the later document it is because of. */
+  by?: StockDocument;
   /** Else those to cancel first. */
   cancelFirst: LaterDocument[];
 }
@@ -587,7 +587,7 @@ export async function worthOnCancel(
   return {
     what,
     final: `${what} ${staysWords(whys[0] ?? '')} ${NO_STEPS}`,
-    by: labelOf(cancelFirst[0]),
+    by: cancelFirst[0],
     cancelFirst: [],
   };
 }

@@ -70,7 +70,7 @@ export async function laterDocumentRows(
   return documents.map((d) => laterDocumentRow(d, invoices.get(labelOf(d))));
 }
 
-/** Why `k` keeps its cost, after its name. */
+/** Why `k` keeps its cost, after its name; nothing without a known reason. */
 function because(k: KeepsCost): string {
   switch (k.why) {
     case 'INVOICED':
@@ -82,9 +82,9 @@ function because(k: KeepsCost): string {
     case 'CLOSED':
       return `which stays because the books are closed up to ${k.lockDate}`;
     case 'USED_BY':
-      return `which stays because its goods went on into ${k.by}`;
+      return k.by ? `which stays because its goods went on into ${k.by}` : '';
     case 'CAME_THROUGH':
-      return `which stays because its goods came through ${k.by}`;
+      return k.by ? `which stays because its goods came through ${k.by}` : '';
     case 'BILL_STANDS':
       return `which stays because ${
         k.by
@@ -103,7 +103,7 @@ export function keepsCostRow(k: KeepsCost): KeepsCostRow {
     why: k.why,
     ...(k.why === 'INVOICED' ? { invoices: k.invoices } : {}),
     ...(k.why === 'CLOSED' ? { lockDate: k.lockDate } : {}),
-    ...('by' in k ? { by: k.by } : {}),
+    ...('by' in k && k.by ? { by: k.by } : {}),
   };
 }
 
@@ -122,8 +122,10 @@ export function saidKeepsCost(
   const n = keeps.length;
   const named = keeps
     .slice(0, NAMED)
-    .map(
-      (k) => `${labelOf(k)}, ${fyo.format(k.cost, 'Currency')}, ${because(k)}`
+    .map((k) =>
+      [labelOf(k), fyo.format(k.cost, 'Currency'), because(k)]
+        .filter(Boolean)
+        .join(', ')
     );
   const more = n > NAMED ? `; and ${n - NAMED} more` : '';
   const note = [
