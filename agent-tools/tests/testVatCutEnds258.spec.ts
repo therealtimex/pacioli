@@ -398,7 +398,11 @@ test("an order's goods: the shipment's day decides, line by line", async (t) => 
     'lineTaxes',
     'part shipped after'
   );
-  t.match(e.message, /shipped on 2027-01-03/, 'says which day');
+  t.match(
+    e.message,
+    /the last of its goods were shipped on 2027-01-03\. If part of the line left by 2026-12-31, invoice that quantity first, on its own invoice, at 8%; then the rest with VAT-10-OUT/,
+    'says the last day, and to invoice the part that left in time first'
+  );
   const six = await write('draft_invoice_from_order', {
     order: part.name,
     date: '2027-01-05',
@@ -411,6 +415,23 @@ test("an order's goods: the shipment's day decides, line by line", async (t) => 
     { order: part.name, date: '2027-01-05' },
     'lineTaxes',
     'the last 4'
+  );
+  const four = await write('draft_invoice_from_order', {
+    order: part.name,
+    date: '2027-01-05',
+    lineTaxes: [{ line: 1, tax: 'VAT-10-OUT' }],
+  });
+  const taxed = async (name: string) => {
+    const doc = (await fyo.doc.getDoc('SalesInvoice', name)) as Any;
+    return [doc.items[0].quantity, doc.items[0].tax];
+  };
+  t.deepEqual(
+    [await taxed(six.draft.name), await taxed(four.draft.name)],
+    [
+      [6, 'VAT-8-OUT'],
+      [4, 'VAT-10-OUT'],
+    ],
+    'the advice followed: 6 at 8 %, then 4 at 10 %'
   );
 
   // A shipment not posted yet shows no delivery.
@@ -555,6 +576,12 @@ test('an invoice made from a shipment', async (t) => {
         { shipment: s.name, date: '2027-01-05' },
         'lineTaxes',
         `shipped ${day}`
+      ).then((e) =>
+        t.match(
+          e.message,
+          /and its goods were shipped on 2027-01-01\. Use VAT-10-OUT/,
+          'one shipment, one day'
+        )
       );
       const inv = await write('draft_invoice_from_shipment', {
         shipment: s.name,

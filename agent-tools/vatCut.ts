@@ -70,8 +70,17 @@ export async function deliveredOnIssues(
 function refusalOf(
   r: VatCutReading,
   l: VatCutLine,
-  options: { mayState: boolean }
+  options: { mayState: boolean; ofOrder: boolean }
 ): string {
+  const head = `line ${l.line}, ${l.item}: the 8% VAT rate ended on ${l.through} (${l.basis}), and`;
+  // An order's line can have left on several days, and `day` is the last:
+  // the part that left in time still takes 8 %, invoiced by itself.
+  if (l.of === 'shipment' && options.ofOrder) {
+    const rest = l.usual
+      ? `${l.usual}, the usual rate, or another template`
+      : 'another template (get_company_context.taxTemplates)';
+    return `${head} the last of its goods were shipped on ${l.day}. If part of the line left by ${r.cut.through}, invoice that quantity first, on its own invoice, at 8%; then the rest with ${rest}. If none of it did, use that tax for the whole line.`;
+  }
   const day =
     l.of === 'shipment'
       ? `its goods were shipped on ${l.day}`
@@ -85,7 +94,7 @@ function refusalOf(
     options.mayState && l.of === 'invoice'
       ? ` If the goods were delivered or the service completed by ${r.cut.through}, give deliveredOn (never the day money was received); for an invoice that replaces one of that time, the original's delivery day.`
       : '';
-  return `line ${l.line}, ${l.item}: the 8% VAT rate ended on ${l.through} (${l.basis}), and ${day}. ${use}${state}`;
+  return `${head} ${day}. ${use}${state}`;
 }
 
 /**
@@ -129,9 +138,10 @@ export async function assertSaleInCut(
   if (!ended.length) return;
   const issues: FieldIssue[] = ended.map((l, i) => ({
     field: options.field(l.line),
-    message: `${refusalOf(reading, l, { mayState })}${
-      i === ended.length - 1 ? ` ${kept}` : ''
-    }`,
+    message: `${refusalOf(reading, l, {
+      mayState,
+      ofOrder: !doc.backReference,
+    })}${i === ended.length - 1 ? ` ${kept}` : ''}`,
     code: VAT_CUT_ENDED,
     params: {
       line: l.line,
