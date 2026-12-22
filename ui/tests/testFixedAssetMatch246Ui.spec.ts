@@ -661,14 +661,15 @@ const mocks = (api: object) => ({
 async function open(
   role: 'approver' | 'viewer',
   over: Partial<Server> = {},
-  lang: 'en' | 'vi' | 'pl' = 'en'
+  lang: 'en' | 'vi' | 'pl' = 'en',
+  route = '/assets?asOf=2026-12-21'
 ) {
   signIn(role, lang);
   focused.length = 0;
   stillFocused.length = 0;
   const st = stub(over);
   const m = await mountPage(PAGE, {
-    route: '/assets?asOf=2026-12-21',
+    route,
     mocks: mocks(st.api),
   });
   await waitFor(
@@ -5796,6 +5797,364 @@ test('fa2b v6 (the lead’s reading of b3ce6ace): the error list follows stale b
     t.equal(m.byTest('match-errors').length, 0, 'and no empty box');
   } finally {
     m.unmount();
+  }
+});
+
+/* ==================== fa5 (fa2b follow-up 20): pins for code that was right
+   but untested. Each names the fa2b mutant it kills. */
+const REASON = 'Lịch khấu hao TS-C tháng 4 (synthetic)';
+const BACK_NOTE = 'Tài sản đã đổi tài khoản (synthetic)';
+/** A POST each test answers itself, in the order sent. */
+function heldPosts() {
+  const sent: { ok: (v?: Any) => void; fail: (e: Error) => void }[] = [];
+  const post = () =>
+    new Promise((ok, fail) =>
+      sent.push({ ok: (v = { success: true }) => ok(v), fail })
+    );
+  return { sent, post };
+}
+/** Reads that wait while `on`, until released. */
+function gate() {
+  const waiting: (() => void)[] = [];
+  const g = {
+    on: false,
+    waiting,
+    read: <T>(v: T): T | Promise<T> =>
+      g.on ? new Promise<T>((ok) => waiting.push(() => ok(v))) : v,
+    release: () => {
+      g.on = false;
+      waiting.splice(0).forEach((f) => f());
+    },
+  };
+  return g;
+}
+async function startMatch(m: Any, entry = 'JV-1007') {
+  await review(m, entry);
+  await type(m.one('match-note'), REASON);
+}
+
+test('fa5 pin M73: a Match sent while an earlier Take back settles: that Take back sets no status and moves no focus', async (t) => {
+  const { matches, register } = faMatchOnly();
+  const { sent, post } = heldPosts();
+  const g = gate();
+  const { m } = await open('approver', {
+    matches: () => g.read(clone(matches)),
+    register: () => clone(register),
+    post,
+  });
+  try {
+    await waitFor(() => !!sectionNode(m, A2142));
+    await startMatch(m);
+    await openTakeBackIn(m, A2142, 'JV-1020', BACK_NOTE);
+    void sendBackIn(m, A2142);
+    await waitFor(() => sent.length === 1);
+    for (const a of matches.accounts)
+      a.lapsed = a.lapsed.filter((l) => l.entry !== 'JV-1020');
+    g.on = true;
+    sent[0].ok();
+    await waitFor(() => g.waiting.length === 1);
+    void submit(m);
+    await waitFor(() => sent.length === 2);
+    focused.length = 0;
+    g.release();
+    await settle(24);
+    t.notOk(m.one('assets-back-done'), 'no status from the earlier one');
+    t.deepEqual(focused, [], 'and no focus');
+    sent[1].ok();
+    await settle(24);
+  } finally {
+    m.unmount();
+  }
+});
+
+test('fa5 pin M81: a Match whose reread ends after a newer send moves no focus', async (t) => {
+  const { matches, register } = faMatchOnly();
+  const { sent, post } = heldPosts();
+  const g = gate();
+  const { m } = await open('approver', {
+    matches: () => g.read(clone(matches)),
+    register: () => clone(register),
+    post,
+  });
+  try {
+    await waitFor(() => !!sectionNode(m, A2142));
+    await startMatch(m);
+    await openTakeBackIn(m, A2142, 'JV-1020', BACK_NOTE);
+    void submit(m);
+    await waitFor(() => sent.length === 1);
+    g.on = true;
+    sent[0].ok();
+    await waitFor(() => g.waiting.length === 1);
+    void sendBackIn(m, A2142);
+    await waitFor(() => sent.length === 2);
+    focused.length = 0;
+    g.release();
+    await settle(24);
+    t.deepEqual(focused, [], 'the newer Take back has the page');
+    sent[1].ok();
+    await settle(24);
+  } finally {
+    m.unmount();
+  }
+});
+
+test('fa5 pin M94: a Match refused after a Refresh says so in its form and moves no focus', async (t) => {
+  const { sent, post } = heldPosts();
+  const { m } = await open('approver', { post });
+  try {
+    await startMatch(m);
+    void submit(m);
+    await waitFor(() => sent.length === 1);
+    await press(m.one('refresh'));
+    await settle(16);
+    focused.length = 0;
+    sent[0].fail(new ApiError(503, 'UNAVAILABLE', 'busy'));
+    await settle(16);
+    t.ok(
+      flat(m.one('match-form')).includes(en('assets.match.refused.nothing')),
+      'the refusal is shown in the form'
+    );
+    t.deepEqual(focused, [], 'no focus: the Refresh has the page');
+  } finally {
+    m.unmount();
+  }
+});
+
+test('fa5 pin M117: a Match refused after another review was opened marks nothing and moves no focus', async (t) => {
+  const { sent, post } = heldPosts();
+  const { m, calls } = await open('approver', { post });
+  try {
+    for (const err of [
+      new ApiError(503, 'UNAVAILABLE', 'busy'),
+      new ApiError(409, 'CONFLICT', 'changed', { reason: 'ENTRY_CHANGED' }),
+    ]) {
+      await startMatch(m);
+      const n = sent.length;
+      void submit(m);
+      await waitFor(() => sent.length === n + 1);
+      await press(within(row(m, 'JV-1006'), 'match-review')[0]);
+      await settle(8);
+      const before = reads(calls);
+      focused.length = 0;
+      sent[sent.length - 1].fail(err);
+      await settle(24);
+      t.deepEqual(
+        [focused, reads(calls) - before],
+        [[], 0],
+        `${err.code}: no focus, and no reread for the replaced review`
+      );
+      t.notOk(
+        flat(m.one('match-form')).includes(en('assets.match.refused.nothing')),
+        `${err.code}: the newer review shows no refusal`
+      );
+      await press(within(row(m, 'JV-1006'), 'match-review')[0]);
+    }
+  } finally {
+    m.unmount();
+  }
+});
+
+test('fa5 pin M118: a Take back refused after another form was opened marks nothing and moves no focus', async (t) => {
+  const { sent, post } = heldPosts();
+  const { m } = await open('approver', { post });
+  try {
+    await waitFor(() => !!lapsedRow(m, A2141, 'JV-1012'));
+    await openTakeBackIn(m, A2141, 'JV-1012', BACK_NOTE);
+    void sendBackIn(m, A2141);
+    await waitFor(() => sent.length === 1);
+    await press(within(matchedItem(m, 'JV-1010'), 'match-take-back')[0]);
+    await settle(8);
+    focused.length = 0;
+    sent[0].fail(new ApiError(503, 'UNAVAILABLE', 'busy'));
+    await settle(16);
+    t.deepEqual(focused, [], 'no focus');
+    t.ok(backFormIn(m, A2141), 'the newer form stays');
+    t.notOk(m.one('match-back-error'), 'and shows no refusal');
+  } finally {
+    m.unmount();
+  }
+});
+
+test('fa5 pin M116: a read that removes a reviewed entry never closes the review just opened on another account, whenever it lands', async (t) => {
+  const kept: number[] = [];
+  const TICKS = 12;
+  for (let n = 0; n < TICKS; n++) {
+    const g = gate();
+    let gone = false;
+    const { m } = await open('approver', {
+      matches: () => {
+        const v = matchesView();
+        const a = v.accounts.find((x) => x.account === A2141)!;
+        if (gone) a.entries = a.entries.filter((e) => e.entry !== 'JV-1007');
+        return g.read(v);
+      },
+    });
+    try {
+      await review(m, 'JV-1007');
+      gone = true;
+      g.on = true;
+      await press(m.one('refresh'));
+      await waitFor(() => g.waiting.length === 1);
+      const other = within(row(m, 'JV-1016', A2143), 'match-review')[0];
+      g.release();
+      for (let i = 0; i < n; i++) await Promise.resolve();
+      await press(other);
+      await settle(24);
+      if (
+        !row(m, 'JV-1007') &&
+        within(sectionNode(m, A2143), 'match-detail').length === 1
+      )
+        kept.push(n);
+    } finally {
+      m.unmount();
+    }
+  }
+  t.deepEqual(
+    kept,
+    Array.from({ length: TICKS }, (_, i) => i),
+    'the entry went, and the other account’s review stayed open'
+  );
+});
+
+/**
+ * An answer while a date change is still navigating: its action has lost the
+ * page, so it rereads, but the date (and the status shown) is still the old
+ * one. `during` runs with the reread held; the navigation is then cancelled.
+ */
+async function answerWhileNavigating(
+  m: Any,
+  answer: () => void,
+  during: () => Promise<void>
+) {
+  const stop = m.router.beforeEach(async () => {
+    answer();
+    await settle(16);
+    await during();
+    return false;
+  });
+  await m.router.push('/assets?asOf=2026-11-30');
+  stop();
+  await settle(24);
+}
+for (const status of ['clear', 'checked'] as const)
+  for (const held of ['register', 'matches'] as const)
+    test(`fa5 pins M127, M128, M136, M137: while the ${held} read of an answer that lost the page runs, “none” is not claimed (${status})`, async (t) => {
+      const { matches, register } = only2142();
+      const { sent, post } = heldPosts();
+      const g = { register: gate(), matches: gate() };
+      let fail = false;
+      if (status === 'checked') for (const a of matches.accounts) a.lapsed = [];
+      const { m } = await open('approver', {
+        matches: () => {
+          if (fail) throw new ApiError(503, 'UNAVAILABLE', 'busy');
+          return g.matches.read(clone(matches));
+        },
+        register: () => g.register.read(clone(register)),
+        post,
+      });
+      const shown = () => flat(m.one('assets-back-done'));
+      try {
+        if (status === 'clear') {
+          await waitFor(() => !!lapsedRow(m, A2142, 'JV-1020'));
+          await openTakeBackIn(m, A2142, 'JV-1020', BACK_NOTE);
+          void sendBackIn(m, A2142);
+          await waitFor(() => sent.length === 1);
+          for (const a of matches.accounts) a.lapsed = [];
+          sent[0].ok();
+        } else {
+          fail = true;
+          await press(m.one('refresh'));
+          await waitFor(() => !!m.one('matches-retry'));
+          fail = false;
+          await press(m.one('matches-retry'));
+        }
+        await settle(24);
+        const proven =
+          status === 'clear'
+            ? en('assets.match.backDone')
+            : en('assets.match.checkedNone');
+        t.equal(shown(), proven, 'probe: said once both reads are in');
+        await startMatch(m);
+        const n = sent.length;
+        void submit(m);
+        await waitFor(() => sent.length === n + 1);
+        g[held].on = true;
+        let seen: string[] = [];
+        await answerWhileNavigating(m, sent[n].ok, async () => {
+          seen = [String(g[held].waiting.length), shown()];
+          g[held].release();
+          await settle(16);
+        });
+        t.deepEqual(
+          seen,
+          ['1', status === 'clear' ? en('assets.match.backTaken') : ''],
+          status === 'clear'
+            ? 'only “Match taken back.” while it runs'
+            : 'no status while it runs'
+        );
+        t.equal(shown(), proven, 'said again once it is in');
+      } finally {
+        m.unmount();
+      }
+    });
+
+test('fa5 pin M141: a partial match’s Take back answered for another match says no amount', async (t) => {
+  const { m } = await open('approver', {
+    post: async () => ({
+      success: true,
+      match: { id: 'x', action: 'unmatched' },
+      takesBack: 'sample-match-2141-0099',
+      lapsed: false,
+    }),
+  });
+  try {
+    await waitFor(() => !!matchedItem(m, 'JV-1011'));
+    await takeBackMatched(m, 'JV-1011');
+    t.equal(
+      saidIn(m),
+      en('assets.match.said.back', { entry: 'JV-1011' }),
+      'taken back, with no amount from the form'
+    );
+  } finally {
+    m.unmount();
+  }
+});
+
+test('fa5 pin M40: with no date in the address, a new day is a new view: an older Match answer writes no line and moves no focus', async (t) => {
+  const RealDate = Date;
+  let now = RealDate.parse('2026-12-21T05:00:00.000Z');
+  class DayDate extends RealDate {
+    constructor(...a: Any[]) {
+      // eslint-disable-next-line constructor-super
+      super(...((a.length ? a : [now]) as [number]));
+    }
+    static now() {
+      return now;
+    }
+  }
+  const { sent, post } = heldPosts();
+  let m: Any = null;
+  globalThis.Date = DayDate as DateConstructor;
+  try {
+    const r = await open('approver', { post }, 'en', '/assets');
+    m = r.m;
+    await startMatch(m);
+    void submit(m);
+    await settle(8);
+    t.equal(sent.length, 1, 'probe: the Match is being sent');
+    const before = reads(r.calls);
+    now += 24 * 3600 * 1000;
+    await m.router.push('/assets?from=menu');
+    await settle(16);
+    t.ok(reads(r.calls) > before, 'probe: the new day is read');
+    focused.length = 0;
+    sent[0].ok();
+    await settle(24);
+    t.equal(m.byTest('match-said').length, 0, 'no line');
+    t.deepEqual(focused, [], 'no focus');
+  } finally {
+    globalThis.Date = RealDate;
+    m?.unmount();
   }
 });
 

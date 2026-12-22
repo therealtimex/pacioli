@@ -6921,19 +6921,37 @@ export default language({
       '{asset}: bản nháp này ghi {drafted}, nhưng số dư đầu kỳ ngày {opening} đã bao gồm đến {date}, nên không cần ghi thêm.',
     'fixedAssetWarning.basis.disposed':
       '{asset}: bản nháp này ghi {drafted}, nhưng tài sản đã thanh lý ngày {disposalDate} ({entry}), nên không cần ghi thêm.',
+    'fixedAssetWarning.basis.disposalDrafted':
+      '{asset}: bản nháp này ghi {drafted}, nhưng việc ghi giảm tài sản đã được lập nháp cho ngày {disposalDate} ({entry}) và bản nháp đó đã ghi khấu hao đến ngày đó, nên ở đây không cần ghi thêm.',
+    'fixedAssetWarning.basis.laterPart':
+      '{asset}: bản nháp này ghi {drafted}, nhưng chỉ cần ghi {due}: đến {date} còn {left}, và khấu hao ghi ngày sau (nêu bên dưới) đã gồm {held} trong số đó.',
+    'fixedAssetWarning.basis.laterAll':
+      '{asset}: bản nháp này ghi {drafted}, nhưng không cần ghi thêm: đến {date} còn {left}, và khấu hao ghi ngày sau (nêu bên dưới) đã gồm toàn bộ số đó.',
+    'fixedAssetWarning.basis.laterOver':
+      '{asset}: bản nháp này ghi {drafted}, nhưng không cần ghi thêm: đến {date} còn {left}, nhưng tính cả khấu hao ghi ngày sau (nêu bên dưới) thì số đã ghi vượt lịch khấu hao {beyond}.',
     'fixedAssetWarning.basis.why':
       'Đã có thay đổi sau khi lập bản nháp này: một đối chiếu hết hiệu lực, một bút toán gắn tài sản được ghi sổ, lập nháp hoặc hủy, hoặc thông tin tài sản đã đổi. Các bản nháp đang mở có gắn tài sản, ghi ngày đến ngày của bản nháp này, được tính là đã ghi.',
     'fixedAssetWarning.basis.whyLater':
-      'Đã có thay đổi sau khi lập bản nháp này (một đối chiếu hết hiệu lực, một bút toán gắn tài sản được ghi sổ, lập nháp hoặc hủy, hoặc thông tin tài sản đã đổi), hoặc khi lập khấu hao đã tính cả khấu hao của tài sản ghi ngày sau bản nháp này (nêu bên dưới), như cách lập khấu hao hiện nay. Các bản nháp đang mở có gắn tài sản, ghi ngày đến ngày của bản nháp này, được tính là đã ghi.',
+      'Đã có thay đổi sau khi lập bản nháp này (một đối chiếu hết hiệu lực, một bút toán gắn tài sản được ghi sổ, lập nháp hoặc hủy, hoặc thông tin tài sản đã đổi), hoặc khi lập khấu hao đã tính cả khấu hao của tài sản ghi ngày sau bản nháp này (nêu bên dưới), như cách các phiên bản Pacioli trước đây đã làm. Các bản nháp đang mở có gắn tài sản, ghi ngày đến ngày của bản nháp này, được tính là đã ghi.',
     'fixedAssetWarning.basis.unnamedAlso':
       'Tài khoản này cũng có bút toán không gắn tài sản cố định nào.',
     'fixedAssetWarning.wayOut.label': 'Cần làm gì',
     'fixedAssetWarning.wayOut.factDrafts':
-      'Các bản nháp khấu hao ghi ngày sau bản nháp này có gắn {assets} ({entries}), và khi lập khấu hao chúng cũng được tính cho tháng này.',
+      'Các bản nháp khấu hao ghi ngày sau bản nháp này có gắn {assets} ({entries}): khi còn bản nháp nào trong số đó mở thì không ghi được đối chiếu.',
     'fixedAssetWarning.wayOut.factPosted':
-      'Khấu hao của {assets} ghi ngày sau bản nháp này đã được ghi sổ ({entries}). Các bút toán đó có thể đã gồm phần khấu hao bù hoặc giới hạn số có thể lập lại, nên chỉ lập lại khấu hao tháng này có thể không đủ.',
-    'fixedAssetWarning.wayOut.factAlsoDrafts':
-      'Các bản nháp khấu hao ghi ngày sau bản nháp này cũng gắn {assets} ({entries}).',
+      'Khấu hao của {assets} ghi ngày sau bản nháp này đã được ghi sổ ({entries}). Khi lập lại khấu hao tháng, các bút toán đó sẽ được tính đến.',
+    'fixedAssetWarning.wayOut.factDraftsCounted':
+      'Các bản nháp khấu hao ghi ngày sau bản nháp này có gắn {assets} ({entries}). Khi lập lại khấu hao tháng, các bản nháp đó sẽ được tính đến.',
+    'fixedAssetWarning.wayOut.checkLater':
+      'Trước hết hãy kiểm tra các bút toán ghi ngày sau nêu trên: nếu có bút toán ghi thừa thì nhờ sửa, và bản nháp này có thể vẫn đúng.',
+    'fixedAssetWarning.wayOut.ifNotRight.reject.approval':
+      'Chỉ khi sau đó bản nháp này vẫn chưa đúng, hãy từ chối yêu cầu này và làm tiếp các bước sau. Từ chối không hủy bản nháp.',
+    'fixedAssetWarning.wayOut.ifNotRight.reject.batch':
+      'Chỉ khi sau đó bản nháp này vẫn chưa đúng, hãy từ chối lô này và làm tiếp các bước sau. Cả lô được trả lại, không bản nháp nào bị hủy.',
+    'fixedAssetWarning.wayOut.ifNotRight.reject.draft':
+      'Chỉ khi sau đó bản nháp này vẫn chưa đúng, hãy làm tiếp các bước sau. Nếu bản nháp đang chờ phê duyệt, nhờ từ chối yêu cầu đó.',
+    'fixedAssetWarning.wayOut.ifNotRight.rejectLater.draft':
+      'Chỉ khi sau đó bản nháp này vẫn chưa đúng, hãy làm tiếp các bước sau. Nếu bản nháp này hoặc các bản nháp ghi ngày sau đang chờ phê duyệt, nhờ từ chối các yêu cầu đó.',
     'fixedAssetWarning.wayOut.reject.approval':
       'Từ chối yêu cầu này. Từ chối không hủy bản nháp.',
     'fixedAssetWarning.wayOut.reject.batch':
@@ -6959,16 +6977,6 @@ export default language({
     'fixedAssetWarning.wayOut.again': 'Rồi lập lại khấu hao của tháng.',
     'fixedAssetWarning.wayOut.againInOrder':
       'Rồi lập lại khấu hao từng tháng theo thứ tự ngày, bắt đầu từ tháng này.',
-    'fixedAssetWarning.wayOut.notAsIs.approval':
-      'Đừng duyệt bản nháp như hiện tại: từ chối yêu cầu này. Từ chối không hủy bản nháp: bản nháp vẫn mở, và không ghi được đối chiếu, cho đến khi bị hủy.',
-    'fixedAssetWarning.wayOut.notAsIs.batch':
-      'Đừng duyệt lô như hiện tại: từ chối lô này. Cả lô được trả lại, không bản nháp nào bị hủy: bản nháp vẫn mở, và không ghi được đối chiếu, cho đến khi bị hủy.',
-    'fixedAssetWarning.wayOut.notAsIs.draft':
-      'Đừng để bản nháp được duyệt như hiện tại: nếu bản nháp đang chờ phê duyệt, nhờ từ chối yêu cầu đó. Bản nháp vẫn mở, và không ghi được đối chiếu, cho đến khi bị hủy.',
-    'fixedAssetWarning.wayOut.accountant':
-      'Nhờ kế toán trước khi lập lại bất kỳ tháng nào: kế toán quyết định các bút toán ghi ngày sau đó có cần sửa hoặc hủy trước hay không, và chỉ sau đó mới xử lý bản nháp này.',
-    'fixedAssetWarning.wayOut.alsoDrafts':
-      'Khi đó cũng phải hủy các bản nháp ghi ngày sau, và lập lại khấu hao từng tháng theo thứ tự ngày.',
     'fixedAssetWarning.laterEntry': '{name} ({date}, {amount})',
     'fixedAssetWarning.laterEntryMatch':
       '{name} ({date}, {amount}, đã đối chiếu)',

@@ -7081,19 +7081,37 @@ export default language({
       '{asset}: this draft books {drafted}, but its opening balance on {opening} already covers {date}, so nothing is due for it.',
     'fixedAssetWarning.basis.disposed':
       '{asset}: this draft books {drafted}, but it was disposed of on {disposalDate} ({entry}), so nothing more is due for it.',
+    'fixedAssetWarning.basis.disposalDrafted':
+      '{asset}: this draft books {drafted}, but its disposal is drafted for {disposalDate} ({entry}) and books its depreciation to that date, so nothing more is due for it here.',
+    'fixedAssetWarning.basis.laterPart':
+      '{asset}: this draft books {drafted}, but it needs {due}: {left} is due for it to {date}, and depreciation dated later (named below) already holds {held} of it.',
+    'fixedAssetWarning.basis.laterAll':
+      '{asset}: this draft books {drafted}, but nothing more is needed: {left} is due for it to {date}, and depreciation dated later (named below) already holds all of it.',
+    'fixedAssetWarning.basis.laterOver':
+      '{asset}: this draft books {drafted}, but nothing more is needed: {left} is due for it to {date}, but with the depreciation dated later (named below) it is already {beyond} above its schedule.',
     'fixedAssetWarning.basis.why':
       "Something changed after this draft was made: a match lapsed, an entry naming the asset was posted, drafted or cancelled, or the asset's details changed. Open drafts naming the asset, dated up to this draft's date, count as booked.",
     'fixedAssetWarning.basis.whyLater':
-      "Something changed after this draft was made (a match lapsed, an entry naming the asset was posted, drafted or cancelled, or the asset's details changed), or drafting counted depreciation for the asset dated after this draft (named below), as drafting does today. Open drafts naming the asset, dated up to this draft's date, count as booked.",
+      "Something changed after this draft was made (a match lapsed, an entry naming the asset was posted, drafted or cancelled, or the asset's details changed), or drafting counted depreciation for the asset dated after this draft (named below), as older versions of Pacioli did. Open drafts naming the asset, dated up to this draft's date, count as booked.",
     'fixedAssetWarning.basis.unnamedAlso':
       'Entries naming no fixed asset are on this account too.',
     'fixedAssetWarning.wayOut.label': 'What to do',
     'fixedAssetWarning.wayOut.factDrafts':
-      'Depreciation drafts dated after this one name {assets} ({entries}), and drafting counts them for this month too.',
+      'Depreciation drafts dated after this one name {assets} ({entries}): while any of them is open, no match can be recorded.',
     'fixedAssetWarning.wayOut.factPosted':
-      'Depreciation for {assets} dated after this draft is already posted ({entries}). It may already include a catch-up or limit what can be drafted again, so drafting this month again may not be enough.',
-    'fixedAssetWarning.wayOut.factAlsoDrafts':
-      'Depreciation drafts dated after this one name {assets} too ({entries}).',
+      'Depreciation for {assets} dated after this draft is already posted ({entries}). Drafting the month again takes it into account.',
+    'fixedAssetWarning.wayOut.factDraftsCounted':
+      'Depreciation drafts dated after this one name {assets} ({entries}). Drafting the month again takes them into account.',
+    'fixedAssetWarning.wayOut.checkLater':
+      'Check the later entries named above first: if one of them books too much, have it corrected, and this draft may be right as it is.',
+    'fixedAssetWarning.wayOut.ifNotRight.reject.approval':
+      "Only if this draft still isn't right after that, reject this request and go on with the next steps. Rejecting doesn't discard the draft.",
+    'fixedAssetWarning.wayOut.ifNotRight.reject.batch':
+      "Only if this draft still isn't right after that, reject this batch and go on with the next steps. It returns every document in it and discards none.",
+    'fixedAssetWarning.wayOut.ifNotRight.reject.draft':
+      "Only if this draft still isn't right after that, go on with the next steps. If it waits for approval, have that request rejected.",
+    'fixedAssetWarning.wayOut.ifNotRight.rejectLater.draft':
+      "Only if this draft still isn't right after that, go on with the next steps. If it or the later ones wait for approval, have those requests rejected.",
     'fixedAssetWarning.wayOut.reject.approval':
       "Reject this request. Rejecting doesn't discard the draft.",
     'fixedAssetWarning.wayOut.reject.batch':
@@ -7119,16 +7137,6 @@ export default language({
     'fixedAssetWarning.wayOut.again': 'Then draft the month again.',
     'fixedAssetWarning.wayOut.againInOrder':
       'Then draft the months again in date order, this one first.',
-    'fixedAssetWarning.wayOut.notAsIs.approval':
-      "Don't approve this draft as it is: reject this request. Rejecting doesn't discard the draft: it stays open, and no match can be recorded, until it is discarded.",
-    'fixedAssetWarning.wayOut.notAsIs.batch':
-      "Don't approve this batch as it is: reject it. It returns every document in it and discards none: the draft stays open, and no match can be recorded, until it is discarded.",
-    'fixedAssetWarning.wayOut.notAsIs.draft':
-      "Don't have this draft approved as it is: if it waits for approval, have that request rejected. The draft stays open, and no match can be recorded, until it is discarded.",
-    'fixedAssetWarning.wayOut.accountant':
-      'Ask an accountant before any month is drafted again: they decide whether those later entries must first be corrected or cancelled, and only then is this draft dealt with.',
-    'fixedAssetWarning.wayOut.alsoDrafts':
-      'The later drafts would then have to be discarded too, and the months drafted again in date order.',
     'fixedAssetWarning.laterEntry': '{name} ({date}, {amount})',
     'fixedAssetWarning.laterEntryMatch':
       '{name} ({date}, {amount}, matched to it)',
