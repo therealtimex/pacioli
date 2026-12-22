@@ -56,6 +56,8 @@ import {
   MEMBER_TRANSACTION,
   MemberTransaction,
 } from 'models/cooperative/memberTransaction';
+import { LINE_PURPOSE } from 'models/cooperative/linePurposes';
+import { linePurposeInput, linePurposeIssues } from '../linePurpose';
 import { organizationTypeOn } from 'models/organizationType';
 import {
   counterpartOf,
@@ -226,7 +228,7 @@ export const MEMBER_TRANSACTION_HELP =
 const salesFields = {
   party: s.string({ max: 200, description: 'Customer name (role Customer or Both).' }),
   date: s.date('Invoice date, YYYY-MM-DD. Required; there is no "today" default.'),
-  items: s.array(s.object({ ...lineFields('sales'), ...dimensionInputs, ...restrictionInput }), {
+  items: s.array(s.object({ ...lineFields('sales'), ...dimensionInputs, ...restrictionInput, ...linePurposeInput }), {
     min: 1,
     max: 200,
   }),
@@ -338,7 +340,10 @@ const purchaseFields = {
   ...billFields,
   party: s.string({ max: 200, description: 'Supplier name (role Supplier or Both).' }),
   date: s.date('Bill date, YYYY-MM-DD. Required; there is no "today" default.'),
-  items: s.array(lineSpec('purchase', true), { min: 1, max: 200 }),
+  items: s.array(s.object({ ...lineFields('purchase'), ...dimensionInputs, ...linePurposeInput }), {
+    min: 1,
+    max: 200,
+  }),
   payableAccount: s.optional(
     s.string({
       max: 200,
@@ -426,6 +431,8 @@ export interface InvoiceContent {
     project?: string | null;
     /** #90 (agent r219): a sales line's donor restriction, when given. */
     donorRestriction?: string | null;
+    /** Issue 265: what a cooperative's line is for, when given. */
+    cooperativePurpose?: string;
   }[];
   account?: string;
   exchangeRate?: string;
@@ -1043,6 +1050,15 @@ export async function validateContent(
   // #113 C5 (task m113): the mark is a Vietnamese cooperative's.
   const markIssue = await memberTransactionIssue(fyo, schemaName, input);
   if (markIssue) issues.push(markIssue);
+  // Issue 265: what each line is for is one's too.
+  issues.push(
+    ...(await linePurposeIssues(
+      fyo,
+      { schemaName, date: input.date, party: input.party },
+      input.items,
+      'items'
+    ))
+  );
   // Issue 242: the seller's VAT invoice.
   issues.push(...vatInvoiceIssues(fyo, schemaName, input));
   // Issue 245: the discount off the whole invoice.
@@ -1440,6 +1456,8 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
     await setLineDimensions(row, line);
     // #90 (agent r219): as given; the core's rules at save.
     if (line.donorRestriction) await row.set('donorRestriction', line.donorRestriction);
+    // Issue 265: as given; validateContent checked it.
+    if (line.cooperativePurpose) await row.set(LINE_PURPOSE, line.cooperativePurpose);
   }
   // Issue 258: on its 8 % lines, when the invoice is dated after that rate.
   await stateDeliveredOn(doc, input.deliveredOn);
@@ -1640,6 +1658,8 @@ const updateInput = s.object({
       ...dimensionInputs,
       // #90 (agent r219): a sales line's donor restriction.
       ...restrictionInput,
+      // Issue 265: what a cooperative's line is for.
+      ...linePurposeInput,
       orderItem: s.optional(
         s.string({
           max: 200,

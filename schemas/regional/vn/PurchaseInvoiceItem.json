@@ -1,0 +1,41 @@
+{
+  "name": "PurchaseInvoiceItem",
+  "fields": [
+    {
+      "fieldname": "cooperativePurpose",
+      "label": "Purpose (cooperative)",
+      "fieldtype": "Select",
+      "options": [
+        {
+          "value": "member-goods",
+          "label": "With members: goods supplied"
+        },
+        {
+          "value": "member-services",
+          "label": "With members: services"
+        },
+        {
+          "value": "member-produce",
+          "label": "With members: storing, processing or selling their produce"
+        },
+        {
+          "value": "member-brokering",
+          "label": "With members: brokering"
+        },
+        {
+          "value": "member-loan",
+          "label": "With members: internal loans"
+        },
+        {
+          "value": "others",
+          "label": "With others"
+        },
+        {
+          "value": "fund",
+          "label": "For the indivisible fund"
+        }
+      ],
+      "description": "Pacioli (issue 265): what a Vietnamese cooperative's line was for, so its income is split between members, others and the indivisible fund. Never set by default; signed by the approval only when set."
+    }
+  ]
+}

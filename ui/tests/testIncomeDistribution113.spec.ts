@@ -469,6 +469,9 @@ function ready(over: Partial<IncomeDistributionPageView> = {}) {
     refusal: null,
     entries: [],
     candidates: [],
+    questions: null,
+    interest: null,
+    answers: [],
     distribution: {
       fiscalYear: '2026',
       fromDate: '2026-01-01',
@@ -479,10 +482,11 @@ function ready(over: Partial<IncomeDistributionPageView> = {}) {
       fromOthers: '38000000',
       basis: {
         revenue: '1000000000',
-        revenueWithMembers: '600000000',
-        costsWithMembers: '0',
-        costsWithOthers: '0',
-        costsSplitByRevenue: '900000000',
+        sharedCosts: '0',
+        incomeTax: '0',
+        beforeTax: { members: '62000000', others: '38000000', fund: '0' },
+        afterTax: { members: '62000000', others: '38000000', fund: '0' },
+        notSeparable: false,
       },
       funds: [
         {
@@ -491,6 +495,7 @@ function ready(over: Partial<IncomeDistributionPageView> = {}) {
           indivisible: true,
           fromMembers: '12400000',
           fromOthers: '3800000',
+          ownIncome: '0',
           amount: '16200000',
         },
         {
@@ -499,6 +504,7 @@ function ready(over: Partial<IncomeDistributionPageView> = {}) {
           indivisible: false,
           fromMembers: '3100000',
           fromOthers: '1900000',
+          ownIncome: '0',
           amount: '5000000',
         },
       ],
@@ -522,6 +528,8 @@ function ready(over: Partial<IncomeDistributionPageView> = {}) {
       notes: [],
       fallbacks: [],
       notCounted: [],
+      outsideAgreement: [],
+      entriesNotInUse: [],
     },
     ...over,
   } as IncomeDistributionPageView;
@@ -885,8 +893,25 @@ test('g1. FU 6: a draft’s latest approval with its status; only a pending one 
   );
   t.equal(
     wayOf('approved'),
-    en('dist.wayOut.DiscardAgain'),
-    'approved: discard'
+    en('dist.wayOut.ApprovedAgain'),
+    'approved: try to post it, refused, then discard'
+  );
+  // Issue 265: nobody is told to try posting one that would post.
+  t.equal(
+    entryLines(
+      {
+        ...year,
+        entries: [
+          entry('JV-0042', { approval: { id: 'APR-1', status: 'approved' } }),
+        ],
+      },
+      en,
+      money,
+      day,
+      true
+    )[0].wayOut,
+    null,
+    'approved and still right: no way out is said'
   );
   t.end();
 });

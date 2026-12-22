@@ -1194,6 +1194,38 @@ export default language({
       '{value} hàng tồn kho đã có trong số dư đầu kỳ và cũng đã được nhập kho theo từng mặt hàng ({receipts}), nên có thể bị tính hai lần.',
     'openingBeside.step':
       'Nếu là cùng một số dư, đừng phê duyệt: hãy yêu cầu người gửi sửa lại.',
+    'review.memberAgreement.from':
+      'Giao dịch bán này được tính là với thành viên theo thỏa thuận bằng văn bản của {party}, từ ngày {began}.',
+    'review.memberAgreement.fromTo':
+      'Giao dịch bán này được tính là với thành viên theo thỏa thuận bằng văn bản của {party}, từ ngày {began} đến ngày {ended}.',
+    'review.memberAgreement.missing':
+      'Chưa ghi nhận thỏa thuận bằng văn bản với {party} cho ngày {date}',
+    'review.memberAgreement.missingIn':
+      '{name}: chưa ghi nhận thỏa thuận bằng văn bản với {party} cho ngày {date}',
+    'review.memberAgreement.nothing':
+      'Chủ sổ đã ghi nhận là không có văn bản nào với {party} trong năm {year}, nên giao dịch này được tính là với bên ngoài',
+    'review.memberAgreement.nothingFor':
+      '{name}: chủ sổ đã ghi nhận là không có văn bản nào với {party} trong năm {year}, nên giao dịch này được tính là với bên ngoài',
+    'review.memberAgreement.incomeFrom':
+      'Thu nhập này được tính là từ giao dịch với thành viên theo thỏa thuận bằng văn bản của {party}, từ ngày {began}.',
+    'review.memberAgreement.incomeFromTo':
+      'Thu nhập này được tính là từ giao dịch với thành viên theo thỏa thuận bằng văn bản của {party}, từ ngày {began} đến ngày {ended}.',
+    'review.memberAgreement.nobody':
+      'Thu nhập này được đánh dấu là cho thành viên, nhưng bút toán không nêu tên thành viên nào',
+    'review.memberAgreement.nobodyIn':
+      '{name}: thu nhập được đánh dấu là cho thành viên, nhưng bút toán không nêu tên thành viên nào',
+    'review.memberAgreement.nobodyThen':
+      'Sau khi ghi sổ, chủ sổ nêu tên thành viên hoặc đánh dấu là với bên ngoài. Cho đến lúc đó, thu nhập của năm chưa thể tách.',
+    'review.memberAgreement.several':
+      'Thu nhập này được đánh dấu là cho thành viên, nhưng bút toán có nhiều đối tượng: {party}',
+    'review.memberAgreement.severalIn':
+      '{name}: thu nhập được đánh dấu là cho thành viên, nhưng bút toán có nhiều đối tượng: {party}',
+    'review.memberAgreement.severalThen':
+      'Không phải tất cả đều là thành viên có thỏa thuận bằng văn bản được ghi nhận cho ngày đó, nên Pacioli không biết phần nào của ai. Đừng phê duyệt như hiện tại: hãy yêu cầu agent lập một bút toán riêng cho từng đối tượng. Nếu đã ghi sổ, thu nhập của năm chưa thể tách cho đến khi bút toán được hủy và lập lại như vậy, hoặc chủ sổ đánh dấu là với bên ngoài.',
+    'review.memberAgreement.returned':
+      'Hóa đơn này điều chỉnh giảm {original} ngày {date} và được tính như giao dịch bán đó.',
+    'review.memberAgreement.rule':
+      'Giao dịch chỉ được tính là với thành viên khi có thỏa thuận bằng văn bản với thành viên đó (Luật Hợp tác xã, Điều 4).',
     'review.caNotOverThreshold.title':
       'Bên mua kê khai với giá trị không quá 10.000 SGD',
     'review.caNotOverThreshold.factOption':
@@ -8875,6 +8907,13 @@ export default language({
     'dims.costCenter': 'Trung tâm chi phí: {name}',
     'dims.project': 'Dự án: {name}',
     'dims.donorRestriction': 'Hạn chế của nhà tài trợ: {name}',
+    'dims.purpose.member-goods': 'Cho thành viên: cung ứng sản phẩm',
+    'dims.purpose.member-services': 'Cho thành viên: cung ứng dịch vụ',
+    'dims.purpose.member-produce': 'Cho thành viên: bảo quản, chế biến hoặc tiêu thụ sản phẩm của họ',
+    'dims.purpose.member-brokering': 'Cho thành viên: môi giới',
+    'dims.purpose.member-loan': 'Cho thành viên: cho vay nội bộ',
+    'dims.purpose.others': 'Cho giao dịch với bên ngoài',
+    'dims.purpose.fund': 'Cho quỹ chung không chia',
     'nav.dimensions': 'Trung tâm chi phí & dự án',
     'dims.title': 'Trung tâm chi phí và dự án',
     'dims.intro':
@@ -9488,6 +9527,13 @@ export default language({
     'settings.log.action.withdraw_partner_shares': "Đã rút tỷ lệ góp của thành viên",
     'settings.log.action.name_distribution_entry': "Đã chỉ ra bút toán phân phối của năm: {name}",
     'settings.log.action.withdraw_distribution_entry': "Đã rút lại bút toán phân phối của năm: {name}",
+    'settings.log.action.mark_cooperative_purposes': "Đã ghi mục đích của các dòng: {name}",
+    'settings.log.action.withdraw_cooperative_purpose': "Đã rút lại mục đích của một dòng: {name}",
+    'settings.log.action.record_member_agreement': "Đã ghi thỏa thuận bằng văn bản của thành viên: {name}",
+    'settings.log.action.record_no_member_agreement': "Đã ghi nhận là không có văn bản nào với thành viên: {name}",
+    'settings.log.action.withdraw_member_agreement': "Đã rút lại nội dung đã ghi về thỏa thuận bằng văn bản của thành viên: {name}",
+    'settings.log.action.state_cooperative_year': "Đã xác định để tách thu nhập của năm: {name}",
+    'settings.log.action.withdraw_cooperative_year': "Đã rút lại nội dung xác định để tách thu nhập của năm: {name}",
     'settings.log.action.withdraw_cooperative_member': "Đã rút thành viên hợp tác xã: {name}",
     'settings.log.action.withdraw_cooperative_charter': "Đã rút quy định của Điều lệ",
     'settings.log.action.set_tax_depreciation': "Đã đặt khấu hao thuế",
@@ -10896,15 +10942,29 @@ export default language({
     'dist.check.title':
       'Hãy để kế toán của bạn kiểm tra cách tách thu nhập này trước',
     'dist.check.fact':
-      'Pacioli đã tách thu nhập trong năm thành phần từ thành viên và phần từ bên ngoài, nhưng chưa theo đúng quy định. Theo quy định, chỉ chi phí liên quan trực tiếp đến giao dịch với thành viên mới được trừ vào thu nhập từ thành viên (Nghị định 113/2024, Điều 20; từ ngày 01/02/2027 là Nghị định 440/2026, Điều 24). Pacioli lại căn cứ vào nhà cung cấp là ai và chia các chi phí khác theo doanh thu. Vì vậy, số tiền trích vào các quỹ và phần của từng thành viên có thể sai. Ngoài ra, khoản tặng cho dành cho quỹ chung không chia, thu nhập từ chuyển nhượng, thanh lý tài sản chung không chia do Nhà nước hỗ trợ và tiền lãi của quỹ này thuộc về quỹ (Luật 17/2023, Điều 84 và Điều 87). Nếu các khoản đó đã được ghi vào tài khoản thu nhập, Pacioli vẫn đem chia cả cho thành viên. Nếu đã bán tài sản chung không chia khác, hãy hỏi kế toán của bạn.',
+      'Pacioli tách thu nhập trong năm theo mục đích của từng khoản. Chỉ chi phí liên quan trực tiếp đến giao dịch với thành viên mới được trừ vào thu nhập từ thành viên (Nghị định 113/2024, Điều 20; từ ngày 01/02/2027 là Nghị định 440/2026, Điều 24). Kế toán của bạn vẫn phải kiểm tra cách tách này trước khi chi trả cho thành viên hoặc nộp số liệu cho cơ quan thuế. Quy định còn để ngỏ các điểm sau, và câu trả lời có thể làm thay đổi số tiền trích vào các quỹ và phần của từng thành viên:',
+    'dist.check.point.management':
+      'Chi phí quản lý: khi phân phối thu nhập, có được chia cả cho phần từ thành viên và phần từ bên ngoài không, và theo tiêu thức nào? Pacioli dùng tiêu thức bạn đã nêu.',
+    'dist.check.point.produce':
+      'Sản phẩm hợp tác xã mua của thành viên rồi bán lại: thu nhập đó là từ thành viên hay từ bên ngoài? Pacioli tính là từ bên ngoài, trừ khi bạn đã đánh dấu là với thành viên.',
+    'dist.check.point.loss':
+      'Lỗ từ giao dịch với thành viên hoặc với bên ngoài: có được trừ vào thu nhập của phần còn lại không? Pacioli trừ vào phần đó, để tổng số phân phối không vượt quá thu nhập trong năm.',
+    'dist.check.point.tax':
+      'Thuế thu nhập doanh nghiệp: bao nhiêu thuộc phần từ thành viên, phần từ bên ngoài và phần của quỹ chung không chia? Pacioli dùng số tiền bạn đã nêu.',
+    'dist.check.point.exempt':
+      'Phần thu nhập hình thành quỹ chung không chia được miễn thuế thu nhập doanh nghiệp (Nghị định 320/2025, Điều 4). Năm nay được miễn bao nhiêu? Pacioli không tính số này, nên hãy hỏi kế toán xem số thuế trong sổ đã tính đến khoản miễn chưa.',
+    'dist.check.factNotSeparable':
+      'Bạn đã xác nhận thu nhập năm nay không phân tách được, nên toàn bộ thu nhập, trừ phần của riêng quỹ chung không chia, được tính là từ bên ngoài (Luật 17/2023, Điều 85). Kế toán của bạn vẫn phải kiểm tra điều này trước khi chi trả cho thành viên hoặc nộp số liệu cho cơ quan thuế. Quy định còn để ngỏ các điểm sau:',
+    'dist.check.postedOldSplit':
+      '{entry} được tách theo cách cũ của Pacioli nên số tiền khác với số liệu ở đây; bút toán vẫn giữ nguyên, Pacioli không đề xuất bút toán điều chỉnh, và kế toán của bạn quyết định cách xử lý, nhất là khi đã chi trả cho thành viên hoặc đã nộp số liệu cho cơ quan thuế.',
     'dist.check.page':
       'Đừng duyệt việc phân phối và đừng nộp số liệu tách này cho cơ quan thuế trước khi kế toán của bạn kiểm tra.',
     'dist.check.approval':
-      'Đừng duyệt yêu cầu này và đừng nộp số liệu tách này cho cơ quan thuế trước khi kế toán của bạn kiểm tra. Nếu cách tách sai, hãy từ chối yêu cầu này và bảo trợ lý lập một bút toán thông thường theo số tiền kế toán của bạn đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
+      'Đừng duyệt yêu cầu này và đừng nộp số liệu tách này cho cơ quan thuế trước khi kế toán của bạn kiểm tra. Nếu cách tách sai, hãy từ chối yêu cầu này, sửa lại phần, tiêu thức hoặc số thuế trên trang Phân phối thu nhập, rồi bảo trợ lý lập lại. Nếu Pacioli vẫn không tách được như kế toán của bạn, hãy bảo trợ lý lập một bút toán thông thường theo số tiền kế toán đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
     'dist.check.batch':
-      'Đừng duyệt lô này và đừng nộp số liệu tách này cho cơ quan thuế trước khi kế toán của bạn kiểm tra {entry}. Nếu cách tách sai, hãy từ chối cả lô. Sau đó bảo trợ lý gửi lại yêu cầu duyệt cho các chứng từ còn lại, không kèm bút toán này, và lập một bút toán thông thường theo số tiền kế toán của bạn đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
+      'Đừng duyệt lô này và đừng nộp số liệu tách này cho cơ quan thuế trước khi kế toán của bạn kiểm tra {entry}. Nếu cách tách sai, hãy từ chối cả lô và bảo trợ lý gửi lại yêu cầu duyệt cho các chứng từ còn lại, không kèm bút toán này. Sửa lại phần, tiêu thức hoặc số thuế trên trang Phân phối thu nhập, rồi bảo trợ lý lập lại bút toán phân phối. Nếu Pacioli vẫn không tách được như kế toán của bạn, hãy bảo trợ lý lập một bút toán thông thường theo số tiền kế toán đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
     'dist.check.approved':
-      'Bút toán đã được duyệt nhưng chưa ghi sổ. Hãy bảo trợ lý khoan ghi sổ bút toán này, dù ghi riêng hay ghi theo lô, và đừng nộp số liệu tách này cho cơ quan thuế, trước khi kế toán của bạn kiểm tra. Nếu cách tách sai, đừng ghi sổ bút toán này. Cứ để nguyên, vì bản nháp đã duyệt thì không hủy được. Hãy bảo trợ lý lập một bút toán thông thường khác theo số tiền kế toán của bạn đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
+      'Bút toán đã được duyệt nhưng chưa ghi sổ. Hãy bảo trợ lý khoan ghi sổ bút toán này, dù ghi riêng hay ghi theo lô, và đừng nộp số liệu tách này cho cơ quan thuế, trước khi kế toán của bạn kiểm tra. Nếu cách tách sai, hãy sửa lại phần, tiêu thức hoặc số thuế trên trang Phân phối thu nhập. Khi số tiền đã thay đổi, Pacioli từ chối ghi sổ bút toán này, sau đó trợ lý có thể hủy và lập lại. Nếu Pacioli vẫn không tách được như kế toán của bạn, đừng ghi sổ bút toán này và hãy bảo trợ lý lập một bút toán thông thường theo số tiền kế toán đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
     'dist.check.posted':
       '{entry} đã được ghi sổ. Hãy để kế toán của bạn kiểm tra cách tách trước khi chi trả cho thành viên theo bút toán này hoặc nộp số liệu tách cho cơ quan thuế.',
     'dist.check.own':
@@ -10949,6 +11009,12 @@ export default language({
       'Trợ lý hủy bản nháp này; bản ở trên thay thế nó.',
     'dist.wayOut.DiscardOnly':
       'Trợ lý hủy bản nháp này.',
+    'dist.wayOut.ApprovedAgain':
+      'Để gỡ bản nháp này, trợ lý thử ghi sổ, Pacioli từ chối, rồi trợ lý hủy bản nháp và lập lại.',
+    'dist.wayOut.ApprovedReplaced':
+      'Để gỡ bản nháp này, trợ lý thử ghi sổ, Pacioli từ chối, rồi trợ lý hủy bản nháp; bút toán ở trên thay thế nó.',
+    'dist.wayOut.ApprovedOnly':
+      'Để gỡ bản nháp này, trợ lý thử ghi sổ, Pacioli từ chối, rồi trợ lý hủy bản nháp.',
     'dist.fact.income':
       'thu nhập sau thuế của năm nay là {now}, không phải {was}',
     'dist.fact.share':
@@ -10969,12 +11035,206 @@ export default language({
       'Thu nhập sau thuế năm {year}: {amount}',
     'dist.split':
       'Từ thành viên {members} · từ bên ngoài {others}',
+    'dist.splitFund':
+      'Từ thành viên {members} · từ bên ngoài {others} · của riêng quỹ chung không chia {fund}',
     'dist.basis':
-      'Thu nhập từ thành viên: doanh thu đánh dấu Với thành viên {revenue}, trừ chi phí đánh dấu Với thành viên {costs} và phần chi phí chưa đánh dấu ({other}) theo tỷ lệ doanh thu của năm.',
+      'Trước thuế thu nhập: thành viên {members}, bên ngoài {others}, quỹ chung không chia {fund}. Thuế thu nhập: {tax}. Đã trừ chi phí quản lý và chi phí chung khác {shared}.',
+    'dist.refusal.notKnown':
+      'Chưa thể tách thu nhập năm {year}: Pacioli chưa biết hết từng khoản là từ thành viên, từ bên ngoài hay của quỹ chung không chia. Chủ sổ xác định cùng kế toán.',
+    // Issue 265 step 5: what the owner still has to say, and has said.
+    'dist.q.title':
+      'Chưa thể tách thu nhập năm {year}',
+    'dist.q.count':
+      'Còn phải trả lời: {count}. Hãy hỏi kế toán trước khi trả lời.',
+    'dist.q.ownerOnly':
+      'Chủ sổ trả lời các mục này.',
+    'dist.q.record': 'Ghi nhận',
+    'dist.q.choose': 'Chọn',
+    'dist.q.missing':
+      'Hãy điền mục này.',
+    'dist.q.recorded': 'Đã ghi nhận.',
+    'dist.q.done':
+      'Không còn câu hỏi nào cản trở: thu nhập năm {year} đã được tách.',
+    'dist.q.doneInterest':
+      'Bên dưới còn một câu hỏi về tiền lãi. Hãy trả lời trước khi lập bản nháp phân phối.',
+    'dist.q.lastReason':
+      'Dùng lại lý do trước: “{reason}”',
+    'dist.q.takenBack': 'Đã rút lại.',
+    'dist.q.same':
+      'Không có gì thay đổi: nội dung này đã được ghi nhận trước đó.',
+    'dist.q.reaches.posted':
+      'Nội dung này cũng ảnh hưởng đến năm {year}, năm đã ghi sổ bút toán phân phối ({entry}). Bút toán đó giữ nguyên. Hãy hỏi kế toán xem có cần điều chỉnh không, nhất là khi đã chi trả cho thành viên.',
+    'dist.q.reaches.draft':
+      'Nếu bản nháp {entry} của năm {year} không còn khớp, Pacioli sẽ từ chối ghi sổ, và trang này, ở năm {year}, cho biết cách xử lý.',
+    'dist.q.closed.posted':
+      'Bút toán phân phối năm {year} đã được ghi sổ ({entry}), nên không thể thay đổi các câu trả lời riêng của năm này. Bút toán giữ nguyên. Nếu có câu trả lời sai, hãy hỏi kế toán nên làm gì, nhất là khi đã chi trả cho thành viên.',
+    'dist.q.closed.named':
+      'Bạn đã xác định {entry} là bút toán phân phối năm {year}, nên không thể thay đổi các câu trả lời riêng của năm này. Nếu có câu trả lời sai, hãy hỏi kế toán nên làm gì. Chỉ rút lại việc xác định khi {entry} không phải là bút toán phân phối: nếu không, Pacioli có thể lập thêm một bút toán nữa và thành viên được ghi có hai lần.',
+    'dist.q.moved':
+      'Số liệu trong năm đã thay đổi kể từ khi bạn trả lời ngày {date}. Hãy kiểm tra câu trả lời và ghi nhận lại.',
+    'dist.q.costsToo':
+      'Nếu đây không phải là giao dịch với thành viên thì chi phí của nó cũng không phải (Nghị định 113/2024, Điều 20; từ ngày 01/02/2027 là Nghị định 440/2026, Điều 24). Hãy kiểm tra cả mục đích đã đánh dấu cho các chi phí đó.',
+    'dist.q.block.agreements':
+      'Thỏa thuận bằng văn bản với thành viên ({count})',
+    'dist.q.block.lines':
+      'Các khoản này thuộc hoạt động nào ({count})',
+    'dist.q.block.management': 'Chi phí quản lý',
+    'dist.q.block.tax': 'Thuế thu nhập doanh nghiệp',
+    'dist.q.agreements.why':
+      'Giao dịch với thành viên chỉ được tính là với thành viên khi có thỏa thuận bằng văn bản vào ngày giao dịch (Luật 17/2023, Điều 4). Pacioli chưa ghi nhận thỏa thuận nào với các thành viên này.',
+    'dist.q.agreements.only':
+      'Chỉ ghi nhận thỏa thuận bạn có bằng văn bản, với ngày ghi trong văn bản. Nếu văn bản được ký sau giao dịch mà nó cần áp dụng, hãy hỏi kế toán trước.',
+    'dist.q.agreements.business':
+      'Số chứng từ: {count} · {amount} · từ {first} đến {last}',
+    'dist.q.agreements.by':
+      'tính theo hóa đơn {name} ngày {date}',
+    'dist.q.agreements.kind':
+      'Có văn bản gì với {name}?',
+    'dist.q.agreements.kindIn':
+      'Có văn bản gì với {name} cho năm {year}?',
+    'dist.q.agreements.written':
+      'Có thỏa thuận bằng văn bản',
+    'dist.q.agreements.none':
+      'Không có văn bản nào trong năm {year}',
+    'dist.q.agreements.noneWhat':
+      'Khi đó, giao dịch của {name} trong năm {year} được tính là với bên ngoài và không tính vào mức độ sử dụng hợp tác xã của họ.',
+    'dist.q.agreements.began':
+      'Ngày thỏa thuận có hiệu lực',
+    'dist.q.agreements.ended':
+      'Ngày hết hiệu lực (để trống: còn hiệu lực)',
+    'dist.q.agreements.order':
+      'Ngày hết hiệu lực không thể trước ngày có hiệu lực.',
+    'dist.q.lines.account':
+      '{account} · số khoản: {count} · {amount}',
+    'dist.q.lines.all':
+      'Trả lời giống nhau cho tất cả',
+    'dist.q.lines.what':
+      '{name} thuộc hoạt động nào?',
+    'dist.q.lines.returned':
+      'Câu trả lời cho chứng từ gốc cũng áp dụng cho chứng từ trả lại {name}.',
+    'dist.q.lines.none':
+      'Pacioli không thể nhận một câu trả lời chung cho khoản này. Hãy hỏi kế toán nên ghi nhận thế nào và nhờ agent sửa lại.',
+    'dist.q.lines.whole':
+      'Câu trả lời này áp dụng cho toàn bộ {account} trong năm.',
+    'dist.q.lines.as':
+      'Bạn đang nêu tên ai?',
+    'dist.q.lines.member': 'Thành viên',
+    'dist.q.lines.household':
+      'Thành viên có hộ gia đình được phục vụ',
+    'dist.q.lines.shared':
+      'Chia như chi phí quản lý',
+    'dist.q.lines.missing':
+      'Hãy trả lời ít nhất một khoản.',
+    'dist.q.lines.record':
+      'Ghi nhận các câu trả lời này ({count})',
+    'dist.q.why.mark':
+      'Chi phí này cần có mục đích: Pacioli không thể xác định từ tài khoản.',
+    'dist.q.why.confirm':
+      'Tài khoản này có thể chứa nhiều loại thu nhập hoặc chi phí. Hãy cho biết khoản này là gì.',
+    'dist.q.why.nobody':
+      'Thu nhập này được đánh dấu là cho thành viên nhưng chưa nêu tên thành viên nào. Hãy cho biết đó là của thành viên nào, hoặc chọn giao dịch với bên ngoài.',
+    'dist.q.why.several':
+      'Thu nhập này được đánh dấu là cho thành viên, nhưng bút toán có nhiều đối tượng và không phải tất cả đều được tính là thành viên có thỏa thuận. Hãy nhờ agent làm thủ tục hủy bút toán này rồi lập lại, mỗi đối tượng một bút toán, hoặc chọn giao dịch với bên ngoài.',
+    'dist.q.why.sale':
+      'Pacioli không tìm thấy hóa đơn cho số hàng này nên không biết ai đã mua.',
+    'dist.q.why.loss':
+      'Tài sản chung không chia được bán lỗ. Các quy định mà Pacioli biết chỉ đưa phần lãi vào quỹ chung không chia và không nói ai chịu phần lỗ. Hãy hỏi kế toán.',
+    'dist.q.why.lines':
+      'Pacioli không khớp được khoản này với các dòng của chứng từ.',
+    'dist.q.why.interest':
+      'Bạn đã cho biết một phần tiền lãi trong năm là của quỹ chung không chia. Hãy cho biết là khoản nào.',
+    'dist.q.share.open':
+      'Chia tài khoản này như chi phí quản lý',
+    'dist.q.share.what':
+      'Thông tư chỉ nêu tài khoản 642. Chỉ chia {account} theo cùng cách đó nếu kế toán của bạn đồng ý. Việc này áp dụng cho toàn bộ tài khoản trong năm, trừ các dòng bạn đã xác định mục đích.',
+    'dist.q.management.why':
+      'Chi phí quản lý (tài khoản 642, gồm cả chi phí bán hàng): quy định không nói chia theo tiêu thức nào, hoặc có được chia khi phân phối thu nhập hay không. Thành viên chịu phần nào? Hãy hỏi kế toán.',
+    'dist.q.management.part':
+      'Phần của thành viên',
+    'dist.q.management.whole':
+      'Trên tổng số',
+    'dist.q.management.revenue':
+      'Doanh thu trong năm theo sổ: {amount}.',
+    'dist.q.management.shares':
+      'Thành viên chịu {members}, bên ngoài chịu {others}.',
+    'dist.q.management.bad':
+      'Hãy nhập hai số nguyên, số thứ nhất không lớn hơn số thứ hai.',
+    'dist.q.management.words':
+      'Tiêu thức chia theo cách nói của bạn, ví dụ “theo doanh thu”',
+    'dist.q.tax.why':
+      'Trong số thuế thu nhập doanh nghiệp của năm, bao nhiêu thuộc thu nhập từ thành viên, từ bên ngoài và của quỹ chung không chia? Pacioli không tính số này. Nhập 0 nếu không có.',
+    'dist.q.tax.members': 'Thu nhập từ thành viên',
+    'dist.q.tax.others': 'Thu nhập từ bên ngoài',
+    'dist.q.tax.fund': 'Của quỹ chung không chia',
+    'dist.q.tax.bad': 'Hãy nhập số tiền.',
+    'dist.q.tax.sum':
+      'Tổng ba phần là {sum}, không phải {tax}.',
+    'dist.q.tax.fits':
+      'Tổng ba phần là {tax}, bằng thuế thu nhập doanh nghiệp của năm.',
+    'dist.q.notSeparable.open':
+      'Không tách riêng được năm này?',
+    'dist.q.notSeparable.what':
+      'Nếu sổ sách không tách được thu nhập từ thành viên và từ bên ngoài, toàn bộ được tính là thu nhập từ bên ngoài, trừ phần của chính quỹ chung không chia (Luật 17/2023, Điều 85). Thu nhập từ thành viên bằng 0, và thành viên được chi trả từ phần bên ngoài theo điều lệ. Cơ quan thuế và Nhà nước dựa vào việc tách riêng này để xét ưu đãi thuế và hỗ trợ, nên hãy hỏi kế toán xem bạn có thể mất gì. Bạn vẫn phải trả lời về thuế thu nhập doanh nghiệp, về những khoản có thể là của quỹ chung không chia và, nếu điều lệ chi trả theo mức độ sử dụng, về thỏa thuận bằng văn bản với thành viên.',
+    'dist.q.notSeparable.record':
+      'Không tách riêng được',
+    'dist.q.interest.ask':
+      'Trong tiền lãi của năm ({amount}), có phần nào từ tiền gửi của quỹ chung không chia không?',
+    'dist.q.interest.what':
+      'Câu hỏi này không cản trở việc tách thu nhập. Cho đến khi bạn trả lời, không phần nào được tính là của quỹ chung không chia. Hãy trả lời trước khi lập bản nháp phân phối: sau đó trang này không hỏi nữa.',
+    'dist.q.interest.yes':
+      'Có. Sau đó Pacioli sẽ hỏi là những dòng nào.',
+    'dist.q.interest.no': 'Không',
+    'dist.a.title':
+      'Các câu trả lời của bạn ({count})',
+    'dist.a.whoWhen':
+      '{by}, lúc {at}: {reason}',
+    'dist.a.who': 'Người ghi nhận {by}: {reason}',
+    'dist.a.takeBack': 'Rút lại',
+    'dist.a.takeBackOf':
+      'Rút lại: {answer}',
+    'dist.a.takeBackPosted':
+      'Bút toán phân phối năm {year} đã được ghi sổ, nên trang này sẽ không hỏi lại câu này.',
+    'dist.a.nothing':
+      'Không có văn bản nào với {name} trong năm {year}',
+    'dist.a.agreement':
+      'Thỏa thuận bằng văn bản với {name} từ ngày {began}, còn hiệu lực',
+    'dist.a.agreementTo':
+      'Thỏa thuận bằng văn bản với {name} từ ngày {began} đến ngày {ended}',
+    'dist.a.mark':
+      '{document}, tài khoản {account}, {amount}: {purpose}',
+    'dist.a.markMember':
+      '{document}, tài khoản {account}, {amount}: {purpose} (thành viên: {name})',
+    'dist.a.markHousehold':
+      '{document}, tài khoản {account}, {amount}: {purpose} (hộ gia đình của {name})',
+    'dist.a.unreadable':
+      'Pacioli không đọc được câu trả lời này cho năm {year}, nên không tính đến.',
+    'dist.a.tax':
+      'Thuế thu nhập doanh nghiệp: thành viên {members}, bên ngoài {others}, quỹ chung không chia {fund}',
+    'dist.a.management':
+      'Chi phí quản lý: thành viên chịu {a} trên {b} ({words})',
+    'dist.a.list':
+      'Tài khoản được xếp vào một bên: {accounts}',
+    'dist.a.notSeparable':
+      'Không tách riêng được thu nhập năm {year}',
+    'dist.a.interestYes':
+      'Một phần tiền lãi trong năm là của quỹ chung không chia',
+    'dist.a.interestNo':
+      'Không có phần tiền lãi nào trong năm là của quỹ chung không chia',
+    'dist.monthEnd.needs':
+      'Phân phối thu nhập năm {year} còn câu hỏi cần trả lời: {count}. Việc này không ngăn việc khóa sổ.',
+    'dist.monthEnd.link': 'Trả lời',
+    'coop.members.agreement':
+      'Thỏa thuận bằng văn bản: {agreements}',
+    'dist.refusal.splitCorrected':
+      'Cách Pacioli tách thu nhập giữa thành viên, bên ngoài và quỹ chung không chia đã được sửa, và chưa thể tách thu nhập năm {year}: chưa phải khoản nào cũng đã xác định được bên.',
+    'dist.refusal.noFund':
+      'Năm {year} có thu nhập của quỹ chung không chia, nhưng điều lệ chưa ghi quỹ chung không chia nào để nhận.',
     'dist.funds':
       'Các quỹ',
     'dist.col.fund':
       'Quỹ',
+    'dist.col.ownIncome':
+      'Thu nhập của riêng quỹ',
     'dist.col.fromMembers':
       'Từ thành viên',
     'dist.col.fromOthers':
@@ -10996,17 +11256,27 @@ export default language({
     'dist.othersByCapital':
       'Phần này chia theo vốn góp, theo điều lệ.',
     'dist.fb.MEMBERS_NO_INCOME':
-      'Giao dịch với thành viên không có thu nhập trong năm khi tính phần chi phí của nó, nên toàn bộ thu nhập sau thuế là từ bên ngoài.',
+      'Giao dịch với thành viên bị lỗ trong năm, nên không phân phối khoản nào là thu nhập từ thành viên, và thu nhập từ bên ngoài gánh khoản lỗ đó.',
     'dist.fb.OTHERS_NO_INCOME':
-      'Giao dịch với bên ngoài không có thu nhập trong năm khi tính phần chi phí của nó, nên toàn bộ thu nhập sau thuế là từ thành viên.',
-    'dist.fact.returns':
-      'hàng trả lại của {parties} nay được tính cùng bên với hóa đơn gốc',
+      'Giao dịch với bên ngoài bị lỗ trong năm, nên không phân phối khoản nào là thu nhập từ bên ngoài, và thu nhập từ thành viên gánh khoản lỗ đó. Quỹ chung không chia chỉ gánh phần mà thu nhập từ thành viên không đủ.',
+    'dist.fact.split':
+      'cách Pacioli tách thu nhập giữa thành viên, bên ngoài và quỹ chung không chia đã được sửa',
     'dist.fact.membership':
       'giao dịch với {parties} nay được tính là giao dịch với bên ngoài, vì vào ngày hóa đơn họ không phải là thành viên chính thức',
     'dist.entry.staleSplit':
       'Bản nháp {entry}, ngày {date}, không còn khớp với cách tách thu nhập giữa thành viên và bên ngoài: {fact}. Nếu ghi sổ sẽ bị từ chối.',
     'dist.entry.postedSplit':
       'Đã ghi sổ: {entry}, ngày {date}. Cách tách thu nhập giữa thành viên và bên ngoài đã thay đổi từ đó: {fact}. Bút toán đã ghi sổ vẫn giữ nguyên.',
+    'dist.differs.title':
+      'Chỗ bút toán đã ghi sổ khác với số liệu hiện nay',
+    'dist.differs.who':
+      'Quỹ hoặc thành viên',
+    'dist.differs.was':
+      'Đã ghi sổ',
+    'dist.differs.now':
+      'Hiện nay',
+    'dist.entry.postedNotKnown':
+      'Đã ghi sổ: {entry}, ngày {date}. Pacioli chưa thể cho biết bút toán này có khớp với cách tách thu nhập giữa thành viên, bên ngoài và quỹ chung không chia hay không, vì năm {year} còn khoản chưa xác định. Bút toán đã ghi sổ vẫn giữ nguyên.',
     'dist.approval.staleSplit':
       'Bản phân phối thu nhập này không còn khớp với cách tách thu nhập giữa thành viên và bên ngoài: {fact}. Nếu ghi sổ sẽ bị từ chối, nên không thể phê duyệt.',
     'dist.approval.staleSplitApproved':
@@ -11065,8 +11335,20 @@ export default language({
       '{entry} đã được ghi nhận là bút toán phân phối của năm {year}. Hãy rút lại trước.',
     'coop.refusal.DISTRIBUTION_POSTED':
       'Bút toán phân phối của năm đã được ghi sổ ({entries}).',
+    'dist.fb.OUTSIDE_AGREEMENT':
+      'Có giao dịch đánh dấu Với thành viên, tổng cộng {amount} chưa thuế, nhưng thỏa thuận bằng văn bản của thành viên không có hiệu lực vào ngày giao dịch. Các giao dịch này được tính là với bên ngoài (Điều 4).',
+    'dist.notInUse':
+      'Thu nhập này được tính là từ thành viên nhưng không tính vào mức độ sử dụng của họ: Pacioli tính mức độ sử dụng từ hóa đơn. Hãy hỏi kế toán xem điều lệ của bạn có tính khoản này không.',
+    'dist.outsideAgreement.party':
+      '{party}: {invoices}. Thỏa thuận bằng văn bản: {agreements}.',
+    'dist.outsideAgreement.from':
+      'từ ngày {began}',
+    'dist.outsideAgreement.fromTo':
+      'từ ngày {began} đến ngày {ended}',
+    'dist.outsideAgreement.nothing':
+      'không có văn bản nào trong năm {year}',
     'dist.fb.NOT_MEMBER_THAT_DAY':
-      'Có hóa đơn đánh dấu Với thành viên, tổng cộng {amount} chưa thuế, nhưng vào ngày hóa đơn khách hàng hoặc nhà cung cấp không phải là thành viên chính thức. Các hóa đơn này được tính là giao dịch với bên ngoài (Điều 4).',
+      'Có giao dịch đánh dấu Với thành viên, tổng cộng {amount} chưa thuế, nhưng vào ngày giao dịch khách hàng, nhà cung cấp hoặc thành viên được nêu tên không phải là thành viên chính thức. Các giao dịch này được tính là với bên ngoài (Điều 4).',
     'dist.fb.NO_MEMBER_SALES':
       'Năm nay không có doanh thu nào đánh dấu Với thành viên, nên toàn bộ thu nhập được tính là từ bên ngoài (Điều 85).',
     'dist.fb.NO_USE':
@@ -11139,11 +11421,13 @@ export default language({
     'dist.postedMovedAsk':
       'Hãy hỏi kế toán xem phần chênh lệch có cần bút toán điều chỉnh không.',
     'dist.approval.wayOutApprovedAgain':
-      'Bút toán này sẽ không được ghi sổ: trợ lý sẽ hủy bản nháp và lập lại để bạn duyệt.',
+      'Bút toán này sẽ không được ghi sổ. Để gỡ nó, trợ lý thử ghi sổ, Pacioli từ chối, rồi trợ lý hủy bản nháp và lập lại để bạn duyệt.',
     'dist.approval.wayOutApprovedReplaced':
-      'Bút toán này sẽ không được ghi sổ: trợ lý sẽ hủy bản nháp; bản nháp {entry} đã khớp với sổ sách và thay thế nó.',
+      'Bút toán này sẽ không được ghi sổ. Để gỡ nó, trợ lý thử ghi sổ, Pacioli từ chối, rồi trợ lý hủy bản nháp; bản nháp {entry} đã khớp với sổ sách và thay thế nó.',
     'dist.approval.wayOutApprovedDiscard':
-      'Bút toán này sẽ không được ghi sổ: trợ lý sẽ hủy bản nháp.',
+      'Bút toán này sẽ không được ghi sổ. Để gỡ nó, trợ lý thử ghi sổ, Pacioli từ chối, rồi trợ lý hủy bản nháp.',
+    'dist.monthEndStays':
+      'Cho đến lúc đó, yêu cầu duyệt này vẫn còn dở dang ở đây và kỳ chưa sẵn sàng khóa.',
     'dist.fact.posted':
       'phân phối năm {year} đã được ghi sổ ({entries})',
     'dist.approval.staleApproved':

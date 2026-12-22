@@ -21,6 +21,7 @@
  *
  * See agent-tools/APPROVALS.md for the threat model.
  */
+import { memberAgreementOf } from './linePurpose';
 import { openingBeside } from './openings';
 import type { OpeningBesideView } from './viewTypes';
 import { assertRemittanceRequestable, remittanceMarks } from './remittance';
@@ -165,6 +166,7 @@ import type {
   ApprovalView,
   DistributionCheckView,
   DistributionSplitNoteView,
+  MemberAgreementView,
 } from './viewTypes';
 import {
   closeStaleness,
@@ -179,8 +181,10 @@ import {
   distributionStaleAtPosting,
   distributionStaleness,
   DistributionStaleness,
+  DISTRIBUTION_NOT_SEPARABLE_NOTE,
   DISTRIBUTION_SPLIT_NOTE,
 } from 'models/cooperative/distribution';
+import { saidNotSeparable } from 'models/cooperative/yearSides';
 
 export type DistributionStaleView = DistributionStaleness & {
   fiscalYear: string;
@@ -247,16 +251,35 @@ function createdMs(v: unknown): number {
 }
 
 /**
- * Task co1 (issue 265): a cooperative's income distribution whose split
- * doesn't follow the rule yet. Display only: neither hashed nor signed, and
- * approving stays possible. Null for any other document, or once posted.
+ * Task co1 (issue 265): a cooperative's income distribution, whose split an
+ * accountant checks first. Display only: neither hashed nor signed, and
+ * approving stays possible. Null for any other document, or once posted. One
+ * that posting would refuse (split the old way, or the books moved) says
+ * that instead: the note must not vouch for a split that isn't today's.
  */
 export async function distributionSplitNote(
   doc: Doc
 ): Promise<DistributionSplitNoteView | null> {
   if (doc.submitted || doc.cancelled) return null;
   const fiscalYear = await cooperativeDistributionYear(doc);
-  return fiscalYear ? { fiscalYear, note: DISTRIBUTION_SPLIT_NOTE } : null;
+  if (!fiscalYear) return null;
+  const stale = await distributionStaleness(doc, fiscalYear);
+  return stale
+    ? {
+        fiscalYear,
+        note: `This draft isn't ${fiscalYear}'s distribution as it is now, and posting it would be refused: ${stale.why.replace(
+          /\.$/,
+          ''
+        )}.`,
+        outOfDate: true,
+      }
+    : (await saidNotSeparable(doc.fyo, fiscalYear))
+    ? {
+        fiscalYear,
+        note: DISTRIBUTION_NOT_SEPARABLE_NOTE,
+        notSeparable: true,
+      }
+    : { fiscalYear, note: DISTRIBUTION_SPLIT_NOTE };
 }
 
 /**
@@ -1668,6 +1691,8 @@ export async function describeApproval(
   let cutLeft: VatCutLeft | null = null;
   // Issue 265: a cooperative's distribution, its split to be checked first.
   let distributionSplit: DistributionSplitNoteView | null = null;
+  // Issue 265: a sale with a cooperative's member: under which agreement.
+  let memberAgreement: MemberAgreementView | null = null;
   // #111 P5 (core2 r185): a profit remittance paid before its conditions
   // (it posts, with this warning) and the once-a-year note.
   let remittance: Awaited<ReturnType<typeof remittanceMarks>> = {
@@ -1755,6 +1780,8 @@ export async function describeApproval(
       cutLeft = await vatCutLeft(doc, a.requestedAt);
     if (open && a.action === 'submit')
       distributionSplit = await distributionSplitNote(doc);
+    if (open && a.action === 'submit')
+      memberAgreement = await memberAgreementOf(doc);
     if (
       open &&
       a.action === 'submit' &&
@@ -1902,6 +1929,7 @@ export async function describeApproval(
     ...(vatNotDeducted ? { vatNotDeducted } : {}),
     ...(cutLeft ? { vatCutLeft: cutLeft } : {}),
     ...(distributionSplit ? { distributionSplit } : {}),
+    ...(memberAgreement ? { memberAgreement } : {}),
     ...(remittance.remittancePaidEarly
       ? { remittancePaidEarly: remittance.remittancePaidEarly }
       : {}),

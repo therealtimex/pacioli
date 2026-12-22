@@ -1282,6 +1282,22 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         /** issue 265: the accountant's entry that was the year's distribution. */
         distributionEntry?: { fiscalYear: string; entry: string };
         withdrawDistributionEntry?: { change: string };
+        /** issue 265: what the owner says so a year's income can be split. */
+        cooperativePurposes?: CoopPurposeWrite[];
+        withdrawCooperativePurpose?: Omit<
+          CoopPurposeWrite,
+          'purpose' | 'household' | 'member'
+        >;
+        memberAgreement?: {
+          party: string;
+          began: string;
+          ended?: string | null;
+        };
+        /** issue 265: nothing is in writing with that member that year. */
+        noMemberAgreement?: { party: string; fiscalYear: string };
+        withdrawMemberAgreement?: { change: string };
+        cooperativeYear?: CoopYearWrite;
+        withdrawCooperativeYear?: Pick<CoopYearWrite, 'fiscalYear' | 'kind'>;
         /** issue 101 (ui r156): the opening AAA of a fiscal year, stated. */
         sCorpOpeningAAA?: { fiscalYear: string; amount: string | null };
         /** issue 101 (ui r156): a shareholder's payroll code, stated. */
@@ -2247,6 +2263,38 @@ export interface CoopCharterWrite {
   useMeasureItemGroup?: string | null;
   useMeasureAccount?: string | null;
   minInternalPercent?: string | null;
+}
+/** issue 265: what a posted line was for (agent-tools/cooperativeSplit.ts). */
+export interface CoopPurposeWrite {
+  documentType:
+    | 'SalesInvoice'
+    | 'PurchaseInvoice'
+    | 'JournalEntry'
+    | 'StockMovement'
+    | 'Shipment'
+    | 'PurchaseReceipt';
+  document: string;
+  /** Its row name; on a stock document, the account it was posted to. */
+  line: string;
+  purpose: string;
+  /** A sale to, or an entry's income from, a member's household: the member. */
+  household?: string;
+  /** A journal entry's income for members: the member it is from. */
+  member?: string;
+}
+/** issue 265: one statement for a year, with its kind's own field. */
+export interface CoopYearWrite {
+  fiscalYear: string;
+  kind:
+    | 'tax'
+    | 'management-basis'
+    | 'cost-list'
+    | 'not-separable'
+    | 'fund-interest';
+  tax?: { members: string; others: string; fund: string };
+  basis?: { numerator: string; denominator: string; words: string };
+  items?: { account: string; entry?: string; side: string }[];
+  answer?: 'yes' | 'no';
 }
 export interface CoopMemberWrite {
   action: 'admit' | 'change' | 'leave';

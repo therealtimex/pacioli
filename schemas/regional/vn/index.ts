@@ -2,6 +2,8 @@ import { SchemaStub } from '../../types';
 import AccountingSettings from './AccountingSettings.json';
 import AnnualFiling from './AnnualFiling.json';
 import CitReturnChoice from './CitReturnChoice.json';
+import CooperativeAgreement from './CooperativeAgreement.json';
+import CooperativeMark from './CooperativeMark.json';
 import CooperativeRevenueChoice from './CooperativeRevenueChoice.json';
 import CooperativeYearStatement from './CooperativeYearStatement.json';
 import FctReturnChoice from './FctReturnChoice.json';
@@ -9,8 +11,11 @@ import FixedAsset from './FixedAsset.json';
 import HouseholdOwnerAnswer from './HouseholdOwnerAnswer.json';
 import Invoice from './Invoice.json';
 import JournalEntry from './JournalEntry.json';
+import JournalEntryAccount from './JournalEntryAccount.json';
 import Party from './Party.json';
+import PurchaseInvoiceItem from './PurchaseInvoiceItem.json';
 import SalesInvoice from './SalesInvoice.json';
+import SalesInvoiceItem from './SalesInvoiceItem.json';
 import VndRate from './VndRate.json';
 import VndStatementRate from './VndStatementRate.json';
 import TaxFilingChoice from './TaxFilingChoice.json';
@@ -40,16 +45,24 @@ import TaxFilingChoice from './TaxFilingChoice.json';
  * #235 round 4 (task vn12): the VAT filing frequency the owner saved on the
  * VAT return page (TaxFilingChoice, append-only; the latest is in force).
  * #265 (task co1): what the owner states for a cooperative's year, such as
- * which entry was its distribution (CooperativeYearStatement).
+ * which entry was its distribution (CooperativeYearStatement); what a line
+ * was for, on the line of a draft (`cooperativePurpose`) or decided for a
+ * posted one (CooperativeMark); and each member's written agreement
+ * (CooperativeAgreement).
  */
 export default [
   Invoice,
   AccountingSettings,
   SalesInvoice,
+  SalesInvoiceItem,
+  PurchaseInvoiceItem,
   Party,
   JournalEntry,
+  JournalEntryAccount,
   AnnualFiling,
   CitReturnChoice,
+  CooperativeAgreement,
+  CooperativeMark,
   CooperativeRevenueChoice,
   CooperativeYearStatement,
   FctReturnChoice,

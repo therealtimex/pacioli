@@ -18,7 +18,7 @@
  * progress", the refusal and "posted entry moved" notes; an entry's warning
  * an attention at the entry. The funds and members tables are unchanged.
  */
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, provide, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import { api, token } from '../lib/useApi';
@@ -41,12 +41,23 @@ import {
   postedMovedEntry,
   fractionHundredths,
   notCountedLines,
+  notInUseLines,
+  outsideAgreementLines,
   refusalWords,
   type IncomeDistributionPageView,
 } from '../lib/incomeDistribution';
+import {
+  closedWords,
+  LAST_REASON,
+  savedWords,
+  type SplitSaved,
+} from '../lib/splitQuestions';
 import { errorWords } from '../lib/pageState';
 import DistributionEntryNamed from '../components/DistributionEntryNamed.vue';
 import DistributionSplitNotice from '../components/DistributionSplitNotice.vue';
+import SplitAnswers from '../components/SplitAnswers.vue';
+import SplitQuestions from '../components/SplitQuestions.vue';
+import Alert from '../components/ui/Alert.vue';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
@@ -89,12 +100,32 @@ async function onNamed(words: string) {
   if (typeof document !== 'undefined')
     document.getElementById('dist-named-notice')?.focus();
 }
+/** Issue 265 step 5: an answer about the split recorded, or taken back. What
+ * was typed in the other questions stays (keep). */
+const splitNotice = ref('');
+/** The year was asked and is now known: the split comes first (Product/UX). */
+const splitDone = ref(false);
+provide(LAST_REASON, ref(''));
+async function onSplit(answer: SplitSaved, back = false) {
+  const asking = !!page.value?.questions;
+  await view.load({ keep: true });
+  splitNotice.value = savedWords(answer, back, t);
+  splitDone.value = asking && !!d.value;
+  // While questions are left, SplitQuestions keeps the keyboard by them; not
+  // when they only come now, as after "yes" to the interest question.
+  if (asking && page.value?.questions && !back) return;
+  await nextTick();
+  if (typeof document !== 'undefined')
+    document.getElementById('dist-split-notice')?.focus();
+}
 const allMembers = ref(false);
 const filterText = ref('');
 watch(
   asked,
   () => {
     namedNotice.value = '';
+    splitNotice.value = '';
+    splitDone.value = false;
     allMembers.value = false;
     filterText.value = '';
     void view.load();
@@ -132,6 +163,10 @@ const approvalLine = (a: { id: string; status: string }) => {
 const postedEntry = computed(
   () => page.value?.entries.find((e) => e.status === 'posted')
 );
+/** Issue 265: the posted one was split as Pacioli did it before. */
+const oldSplit = computed(
+  () => postedEntry.value?.stale?.fact.what === 'split'
+);
 /** task g113 (d113 FU 7): posted, then the books moved. */
 const postedMoved = computed(() =>
   page.value ? postedMovedEntry(page.value) : null
@@ -159,6 +194,30 @@ const fbWords = (f: { code: string; amount?: string }) =>
 /** Issue 265: whose invoices don't count as with members, and why. */
 const notCounted = computed(() =>
   d.value ? notCountedLines(d.value, t, money, day) : []
+);
+
+/** Issue 265: members' invoices outside their written agreement. */
+const outsideAgreement = computed(() =>
+  d.value ? outsideAgreementLines(d.value, t, money, day) : []
+);
+
+/** Issue 265: entries' income from members that is in nobody's use. */
+const notInUse = computed(() =>
+  d.value ? notInUseLines(d.value, t, money, day) : []
+);
+
+/** Issue 267: the indivisible fund's own income, or '' when there is none. */
+const fundIncome = computed(() => {
+  const sum = addAmounts((d.value?.funds ?? []).map((f) => f.ownIncome));
+  return /[1-9]/.test(sum) ? sum : '';
+});
+/** Whose income it is, in one line: members', others', the fund's own. */
+const splitWords = computed(() =>
+  t(fundIncome.value ? 'dist.splitFund' : 'dist.split', {
+    members: money(d.value?.fromMembers ?? '0'),
+    others: money(d.value?.fromOthers ?? '0'),
+    fund: money(fundIncome.value || '0'),
+  })
 );
 
 /* ---- sums (Product/UX S3-2) ---- */
@@ -246,6 +305,28 @@ const capBasis = (m: Member) =>
       </Select>
     </div>
 
+    <!-- Issue 265 step 5: just answered whole: the split first, under a short
+         warning; the whole of it follows. -->
+    <Alert
+      v-if="splitDone && d && page"
+      id="dist-split-notice"
+      tone="ok"
+      tabindex="-1"
+      data-test="dist-split-done"
+    >
+      <p>{{ splitNotice }}</p>
+      <p class="font-semibold">
+        {{ t('dist.q.done', { year: page.fiscalYear }) }}
+      </p>
+      <p>{{ t('dist.check.page') }}</p>
+      <p class="font-semibold tnum" data-test="dist-split-done-figures">
+        {{ splitWords }}
+      </p>
+      <p v-if="page.interest" data-test="dist-split-done-interest">
+        {{ t('dist.q.doneInterest') }}
+      </p>
+    </Alert>
+
     <!-- Issue 265: a preview, whose split an accountant checks first. With
          no split (loading, an error, a refused year with no entry), the
          preview alone. -->
@@ -260,6 +341,8 @@ const capBasis = (m: Member) =>
       context="page"
       :posted="postedEntry?.name"
       :named="!!postedEntry?.named"
+      :old-split="oldSplit"
+      :not-separable="page?.notSeparable"
       :reader="session.role === 'viewer'"
     />
 
@@ -339,6 +422,69 @@ const capBasis = (m: Member) =>
                     t('dist.entry.noApproval')
                   }}</span>
                 </p>
+                <!-- Issue 265: as posted beside today's figures, by name. -->
+                <div v-if="l.entry.differences?.length" class="overflow-x-auto">
+                  <table
+                    class="tbl tbl-cards-wide"
+                    role="table"
+                    data-test="dist-differences"
+                  >
+                    <caption class="text-left text-sm">
+                      {{
+                        t('dist.differs.title')
+                      }}
+                    </caption>
+                    <thead role="rowgroup">
+                      <tr role="row">
+                        <th role="columnheader">
+                          {{ t('dist.differs.who') }}
+                        </th>
+                        <th class="num" role="columnheader">
+                          {{ t('dist.differs.was') }}
+                        </th>
+                        <th class="num" role="columnheader">
+                          {{ t('dist.differs.now') }}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody role="rowgroup">
+                      <tr
+                        v-for="x in l.entry.differences"
+                        :key="`${x.kind} ${x.name}`"
+                        role="row"
+                        data-test="dist-difference"
+                      >
+                        <th
+                          scope="row"
+                          role="rowheader"
+                          class="
+                            th-row
+                            block
+                            text-left
+                            sm:table-cell
+                            break-words
+                          "
+                        >
+                          {{ x.name }}
+                        </th>
+                        <td
+                          class="num"
+                          role="cell"
+                          :data-label="t('dist.differs.was')"
+                        >
+                          {{ money(x.was) }}
+                        </td>
+                        <td
+                          class="num"
+                          role="cell"
+                          :data-label="t('dist.differs.now')"
+                        >
+                          {{ money(x.now) }}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
                 <p
                   v-if="l.wayOut"
                   class="text-sm"
@@ -360,8 +506,43 @@ const capBasis = (m: Member) =>
           />
         </Card>
 
+        <!-- Issue 265 step 5: what the split waits for, where the owner
+             answers it; then what they have said. -->
+        <Alert
+          v-if="splitNotice && !(splitDone && d)"
+          id="dist-split-notice"
+          tone="ok"
+          tabindex="-1"
+          data-test="dist-split-notice"
+          >{{ splitNotice }}</Alert
+        >
+        <SplitQuestions
+          v-if="page.questions"
+          :key="page.fiscalYear"
+          :questions="page.questions"
+          :answers="page.answers"
+          :fiscal-year="page.fiscalYear"
+          :currency="currency"
+          :owner="owner"
+          @saved="onSplit"
+        />
+        <SplitAnswers
+          :key="`answers-${page.fiscalYear}`"
+          :answers="page.answers"
+          :interest="page.interest"
+          :fiscal-year="page.fiscalYear"
+          :currency="currency"
+          :owner="owner"
+          :closed="closedWords(page.entries, page.fiscalYear, t)"
+          @saved="onSplit"
+        />
+
         <!-- A refusal takes the figures' place (Product/UX S4-5). -->
-        <Notice v-if="refusal" level="note" data-test="dist-refusal">
+        <Notice
+          v-if="refusal && !page.questions"
+          level="note"
+          data-test="dist-refusal"
+        >
           <span :lang="refusal.en ? 'en' : undefined">{{ refusal.text }}</span>
           <template
             v-if="owner && page.refusal?.code === 'DISTRIBUTION_NO_CHARTER'"
@@ -381,7 +562,7 @@ const capBasis = (m: Member) =>
              entry once the books moved; the owner's way out. -->
           <Notice v-if="postedMoved" level="note" data-test="dist-posted-moved"
             >{{ t('dist.postedMovedNote', { entry: postedMoved.name })
-            }}<template v-if="owner"
+            }}<template v-if="owner && !oldSplit"
               >{{ ' ' }}{{ t('dist.postedMovedAsk') }}</template
             ></Notice
           >
@@ -394,20 +575,20 @@ const capBasis = (m: Member) =>
                 })
               }}
             </p>
-            <p class="tnum">
-              {{
-                t('dist.split', {
-                  members: money(d.fromMembers),
-                  others: money(d.fromOthers),
-                })
-              }}
-            </p>
-            <p class="text-sm text-text-muted" data-test="dist-basis">
+            <p class="tnum">{{ splitWords }}</p>
+            <!-- Issue 265: each side before tax; one can be below zero. -->
+            <p
+              v-if="d.basis.beforeTax"
+              class="text-sm text-text-muted"
+              data-test="dist-basis"
+            >
               {{
                 t('dist.basis', {
-                  revenue: money(d.basis.revenueWithMembers),
-                  costs: money(d.basis.costsWithMembers),
-                  other: money(d.basis.costsSplitByRevenue),
+                  members: money(d.basis.beforeTax.members),
+                  others: money(d.basis.beforeTax.others),
+                  fund: money(d.basis.beforeTax.fund),
+                  tax: money(d.basis.incomeTax),
+                  shared: money(d.basis.sharedCosts),
                 })
               }}
             </p>
@@ -420,6 +601,24 @@ const capBasis = (m: Member) =>
             >
               {{ fbWords(f) }}
             </p>
+            <ul
+              v-if="outsideAgreement.length"
+              class="list-disc space-y-1 pl-5 text-sm"
+              data-test="dist-outside-agreement"
+            >
+              <li v-for="n in outsideAgreement" :key="n.party">{{ n.text }}</li>
+            </ul>
+            <!-- Issue 265: whose income the other members' use shares out. -->
+            <div
+              v-if="notInUse.length"
+              class="space-y-1 text-sm"
+              data-test="dist-not-in-use"
+            >
+              <p>{{ t('dist.notInUse') }}</p>
+              <ul class="list-disc space-y-1 pl-5">
+                <li v-for="n in notInUse" :key="n.party">{{ n.text }}</li>
+              </ul>
+            </div>
             <!-- Issue 265: the invoice or the register may be what is wrong. -->
             <div
               v-if="notCounted.length"
@@ -452,6 +651,9 @@ const capBasis = (m: Member) =>
                 <thead role="rowgroup">
                   <tr role="row">
                     <th role="columnheader">{{ t('dist.col.fund') }}</th>
+                    <th v-if="fundIncome" class="num" role="columnheader">
+                      {{ t('dist.col.ownIncome') }}
+                    </th>
                     <th class="num" role="columnheader">
                       {{ t('dist.col.fromMembers') }}
                     </th>
@@ -487,6 +689,14 @@ const capBasis = (m: Member) =>
                       }}</Badge>
                     </th>
                     <td
+                      v-if="fundIncome"
+                      class="num"
+                      role="cell"
+                      :data-label="t('dist.col.ownIncome')"
+                    >
+                      {{ money(f.ownIncome) }}
+                    </td>
+                    <td
                       class="num"
                       role="cell"
                       :data-label="t('dist.col.fromMembers')"
@@ -518,6 +728,14 @@ const capBasis = (m: Member) =>
                     >
                       {{ t('dist.fundsTotal') }}
                     </th>
+                    <td
+                      v-if="fundIncome"
+                      class="num"
+                      role="cell"
+                      :data-label="t('dist.col.ownIncome')"
+                    >
+                      {{ money(fundIncome) }}
+                    </td>
                     <td
                       class="num"
                       role="cell"

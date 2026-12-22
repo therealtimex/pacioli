@@ -230,6 +230,7 @@ import {
 } from './helpers';
 import { invoiceSettlements } from './invoiceSettlements';
 import { incomeDistributionPage } from './incomeDistributionPage';
+import { memberAgreementsView } from './splitQuestions';
 import { AGENT_TOOL_CALL } from './store';
 import {
   numberSeriesHistory,
@@ -4172,6 +4173,8 @@ const ROUTES: Record<
     );
     return {
       coopMembers: await read(fyo, 'get_members', defined({ asOf: q.asOf })),
+      // Issue 265: the same record the Income distribution page keeps.
+      agreements: await memberAgreementsView(fyo),
     };
   },
 
