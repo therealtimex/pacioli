@@ -1,0 +1,222 @@
+/**
+ * Task al1 (#255): an account for costs or income in advance that holds a
+ * balance and has no schedule is named: in get_allocation_schedules (which
+ * then doesn't say that the schedules tie) and in get_period_close_check,
+ * where `ready` doesn't change. A new company sees nothing. Which accounts:
+ * testAdvanceAccounts255.
+ */
+import type { Fyo } from 'fyo';
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { getTestFyo } from 'tests/helpers';
+import { approvalsPostingGate } from '../postingGate';
+import { allocationCompany } from './allocationCompany';
+import { je, read } from './companyL241';
+import { Any } from './fa3Company';
+
+const M = 1000000;
+let n = 0;
+type Company = Awaited<ReturnType<typeof allocationCompany>>;
+const inCompany = (
+  title: string,
+  run: (t: test.Test, c: Company) => Promise<void>
+) =>
+  test(title, async (t) => {
+    const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+    t.teardown(() => fyo.close());
+    await run(t, await allocationCompany(fyo, `al1n${++n}`));
+  });
+const at = (c: Company, asOf: string) =>
+  c.read('get_allocation_schedules', { asOf });
+const close = (c: Company, toDate: string) =>
+  c.read('get_period_close_check', {
+    fromDate: `${toDate.slice(0, 7)}-01`,
+    toDate,
+  });
+/** [account's code, kind, balance, reason] of each one named. */
+const named = (v: Any) =>
+  ((v.accountsWithoutSchedule ?? []) as Any[]).map((x) => [
+    String(x.account).slice(0, 4).trim(),
+    x.kind,
+    Number(x.balance),
+    x.reason,
+  ]);
+const paid = (c: Company, date: string, amount: number) =>
+  c.je(date, [
+    { account: '242', debit: String(amount * M) },
+    { account: '1121-07', credit: String(amount * M) },
+  ]);
+
+inCompany('costs and income in advance with no schedule', async (t, c) => {
+  const new_ = await at(c, '2026-02-28');
+  t.deepEqual(
+    [named(new_), new_.ties, new_.tiesNote],
+    [[], true, undefined],
+    'nothing in advance yet: nothing is named'
+  );
+  t.notOk(
+    'balancesWithoutSchedule' in (await close(c, '2026-02-28')),
+    'nor at month end'
+  );
+  await paid(c, '2026-03-05', 12);
+  await c.je('2026-03-06', [
+    { account: '1121-07', debit: '6000000' },
+    { account: '3387', credit: '6000000' },
+  ]);
+  const v = await at(c, '2026-03-31');
+  t.deepEqual(
+    named(v),
+    [
+      ['242', 'Prepaid Expense', 12 * M, 'NO_SCHEDULE'],
+      ['3387', 'Deferred Revenue', 6 * M, 'NO_SCHEDULE'],
+    ],
+    'both are named, each on its own side'
+  );
+  t.equal(v.ties, false, 'the check does not say that it ties');
+  t.ok(/isn't an error/.test(v.tiesNote), `and says why: ${v.tiesNote}`);
+  t.deepEqual([v.schedules, v.ledger], [[], []], 'there are no schedules');
+  const [costs, income] = v.accountsWithoutSchedule as Any[];
+  t.ok(
+    costs.words.en.includes('has a balance of 12,000,000 and no schedule') &&
+      costs.words.en.includes('ask your agent to set up a schedule') &&
+      costs.words.vi.includes('số dư 12.000.000 nhưng chưa có lịch phân bổ') &&
+      costs.words.pl.includes('saldo 12\u00a0000\u00a0000'),
+    `costs: ${costs.words.en} / ${costs.words.vi} / ${costs.words.pl}`
+  );
+  t.ok(
+    income.words.en.includes('for example on delivery') &&
+      income.words.vi.includes('khi giao hàng'),
+    `income has its own words: ${income.words.en}`
+  );
+  const m = await close(c, '2026-03-31');
+  t.equal(m.balancesWithoutSchedule.count, 2, 'month end names both');
+  t.deepEqual(
+    m.balancesWithoutSchedule.accounts,
+    v.accountsWithoutSchedule,
+    'with the same words'
+  );
+  t.equal(m.ready, true, 'and is still ready: it is a reminder');
+});
+
+inCompany('an account a schedule uses is compared, not named', async (t, c) => {
+  await c.schedule('PB-1', '12000000', 12);
+  const v = await at(c, '2026-03-31');
+  t.deepEqual([named(v), v.ties], [[], true], 'the bill is its schedule’s');
+  await paid(c, '2026-03-20', 5);
+  const w = await at(c, '2026-03-31');
+  t.deepEqual(
+    [named(w), w.ties, w.tiesNote],
+    [[], false, undefined],
+    'a second balance on it shows as a difference, as before'
+  );
+});
+
+inCompany('a schedule that starts from the balance later', async (t, c) => {
+  await paid(c, '2026-03-05', 10);
+  await c.write('create_allocation_schedule', {
+    code: 'PB-O',
+    kind: 'Prepaid Expense',
+    balanceAccount: '242',
+    targetAccount: '6422',
+    openingDate: '2026-04-30',
+    total: '10000000',
+    months: 10,
+  });
+  const [x] = (await at(c, '2026-03-31')).accountsWithoutSchedule as Any[];
+  t.deepEqual(
+    [x.reason, x.schedules, x.openingDate],
+    ['STARTS_LATER', ['PB-O'], '2026-04-30'],
+    'before its opening: it names the schedule'
+  );
+  t.ok(
+    x.words.en.includes('there is nothing to do') &&
+      x.words.vi.includes('30/04/2026'),
+    x.words.en
+  );
+  t.deepEqual(named(await at(c, '2026-04-30')), [], 'from then on, nothing');
+  await paid(c, '2026-03-10', 1);
+  t.deepEqual(
+    named(await at(c, '2026-03-31')),
+    [['242', 'Prepaid Expense', 11 * M, 'NO_SCHEDULE']],
+    'a balance it does not start from is not explained by it'
+  );
+});
+
+inCompany('a balance on the wrong side; put right', async (t, c) => {
+  await c.je('2026-03-31', [
+    { account: '6422', debit: '500000' },
+    { account: '242', credit: '500000' },
+  ]);
+  const [x] = (await at(c, '2026-03-31')).accountsWithoutSchedule as Any[];
+  t.deepEqual(
+    [x.reason, Number(x.balance)],
+    ['WRONG_SIDE', -500000],
+    'it is named as such'
+  );
+  t.ok(
+    x.words.en.includes('credit balance of 500,000') &&
+      x.words.vi.includes('bên Có 500.000'),
+    `without a minus: ${x.words.en}`
+  );
+  await paid(c, '2026-03-31', 0.5);
+  t.deepEqual(named(await at(c, '2026-03-31')), [], 'at 0 it is gone');
+});
+
+async function company(country: string): Promise<Fyo> {
+  const fyo = getTestFyo();
+  const options = await resolveSetupWizardOptions(fyo, {
+    companyName: 'Sample Advance Co',
+    bankName: 'Sample Bank 255',
+    country,
+    fiscalYearStart: country === 'India' ? '2026-04-01' : '2026-01-01',
+  } as Any);
+  await setupInstance(':memory:', options, fyo);
+  return fyo;
+}
+
+for (const country of [
+  'United States',
+  'Germany',
+  'India',
+  'France',
+  'Singapore',
+])
+  test(`a new company, ${country}`, async (t) => {
+    const fyo = await company(country);
+    t.teardown(() => fyo.close());
+    const v = await read(fyo, 'get_allocation_schedules', {
+      asOf: '2026-06-30',
+    });
+    t.deepEqual(
+      [v.accountsWithoutSchedule, v.ties],
+      [undefined, true],
+      'nothing is named'
+    );
+  });
+
+test('an account a company adds itself, in the United States', async (t) => {
+  const fyo = await company('United States');
+  t.teardown(() => fyo.close());
+  for (const [name, parentAccount, rootType] of [
+    ['Prepaid insurance', 'Current Assets', 'Asset'],
+    ['Prepaid tax', 'Current Assets', 'Asset'],
+  ])
+    await fyo.doc
+      .getNewDoc('Account', { name, parentAccount, rootType, isGroup: false })
+      .sync();
+  await je(fyo, '2026-03-05', [
+    ['Prepaid insurance', '1200', '0'],
+    ['Sample Bank 255', '0', '1200'],
+  ]);
+  await je(fyo, '2026-03-06', [
+    ['Prepaid tax', '300', '0'],
+    ['Sample Bank 255', '0', '300'],
+  ]);
+  const v = await read(fyo, 'get_allocation_schedules', { asOf: '2026-03-31' });
+  t.deepEqual(
+    (v.accountsWithoutSchedule as Any[]).map((x) => [x.account, x.reason]),
+    [['Prepaid insurance', 'NO_SCHEDULE']],
+    'by its name; tax is not spread'
+  );
+});
