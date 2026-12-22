@@ -1,0 +1,83 @@
+{
+  "name": "CooperativeAgreement",
+  "label": "Cooperative Agreement",
+  "naming": "autoincrement",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "party",
+      "label": "Member",
+      "fieldtype": "Data",
+      "required": true,
+      "description": "Pacioli (issue 265): the member's written agreement with the cooperative (Law 17/2023 Art. 4), as the owner stated it. One row per statement, never rewritten; only withdrawn.",
+      "readOnly": true
+    },
+    {
+      "fieldname": "began",
+      "label": "Began",
+      "fieldtype": "Date",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "ended",
+      "label": "Ended",
+      "fieldtype": "Date",
+      "description": "The agreement's last day, included. Empty while it stands.",
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Decided by",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver action",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawn",
+      "label": "Withdrawn",
+      "fieldtype": "Check",
+      "default": false,
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawnAt",
+      "label": "Withdrawn at",
+      "fieldtype": "Datetime",
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawnBy",
+      "label": "Withdrawn by",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawnReason",
+      "label": "Why it was withdrawn",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawActionId",
+      "label": "Withdrawal action",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["party", "began", "ended"],
+  "keywordFields": ["party", "approverId"]
+}

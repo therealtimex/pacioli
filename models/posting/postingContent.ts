@@ -51,6 +51,9 @@ import { invoiceNowContent } from 'models/baseModels/Invoice/invoiceNow';
  * 10. (issue 231) a journal entry's linked records: + `links`, sorted by
  *    type and name (models/baseModels/JournalEntry/journalLinks.ts). Only
  *    when set, not shaped, as einvoice.
+ * 11. (issue 265) a Vietnamese cooperative's line: + `cooperativePurpose`, on
+ *    an invoice's items and a journal entry's accounts: whom it was for.
+ *    Only when set, not shaped, as einvoice.
  * Content recorded in an earlier shape is checked in that shape:
  * postingContentInShapeOf drops the listed fields the stored snapshot
  * lacks, and only those (agent-tools/approvals.ts contentMatches).
@@ -279,6 +282,11 @@ function invoiceContent(doc: Doc): PostingContent {
       ...(row.donorRestriction
         ? { donorRestriction: str(row.donorRestriction) }
         : {}),
+      // Issue 265 (shape 11): a Vietnamese cooperative's purpose for the
+      // line, only when set, as donorRestriction.
+      ...(row.cooperativePurpose
+        ? { cooperativePurpose: str(row.cooperativePurpose) }
+        : {}),
     })),
     taxes: rows(doc.taxes).map((row) => ({
       account: str(row.account),
@@ -416,6 +424,11 @@ function journalEntryContent(doc: Doc): PostingContent {
       // changes), so a restriction changed after the approval is stale.
       ...(row.donorRestriction
         ? { donorRestriction: str(row.donorRestriction) }
+        : {}),
+      // Issue 265 (shape 11): a Vietnamese cooperative's purpose for the
+      // line, only when set, as donorRestriction.
+      ...(row.cooperativePurpose
+        ? { cooperativePurpose: str(row.cooperativePurpose) }
         : {}),
     })),
     // Issue 231: the records the entry is linked to, sorted, only when

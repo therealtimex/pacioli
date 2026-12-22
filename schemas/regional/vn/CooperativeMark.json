@@ -1,0 +1,154 @@
+{
+  "name": "CooperativeMark",
+  "label": "Cooperative Mark",
+  "naming": "autoincrement",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "documentType",
+      "label": "Document type",
+      "fieldtype": "Select",
+      "required": true,
+      "options": [
+        {
+          "value": "SalesInvoice",
+          "label": "Sales Invoice"
+        },
+        {
+          "value": "PurchaseInvoice",
+          "label": "Purchase Invoice"
+        },
+        {
+          "value": "JournalEntry",
+          "label": "Journal Entry"
+        }
+      ],
+      "description": "Pacioli (issue 265): what a posted line was for, one row per decision, never rewritten; only withdrawn. The posted document isn't touched.",
+      "readOnly": true
+    },
+    {
+      "fieldname": "document",
+      "label": "Document",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "line",
+      "label": "Line",
+      "fieldtype": "Data",
+      "required": true,
+      "description": "The line's own row name, which stays the same once posted.",
+      "readOnly": true
+    },
+    {
+      "fieldname": "purpose",
+      "label": "Purpose",
+      "fieldtype": "Select",
+      "required": true,
+      "options": [
+        {
+          "value": "member-goods",
+          "label": "With members: goods supplied"
+        },
+        {
+          "value": "member-services",
+          "label": "With members: services"
+        },
+        {
+          "value": "member-produce",
+          "label": "With members: storing, processing or selling their produce"
+        },
+        {
+          "value": "member-brokering",
+          "label": "With members: brokering"
+        },
+        {
+          "value": "member-loan",
+          "label": "With members: internal loans"
+        },
+        {
+          "value": "others",
+          "label": "With others"
+        },
+        {
+          "value": "fund",
+          "label": "For the indivisible fund"
+        }
+      ],
+      "readOnly": true
+    },
+    {
+      "fieldname": "account",
+      "label": "Account",
+      "fieldtype": "Data",
+      "description": "The line's account, amount and item when it was marked: a mark that no longer fits its line is named, never dropped.",
+      "readOnly": true
+    },
+    {
+      "fieldname": "amount",
+      "label": "Amount",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "item",
+      "label": "Item",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Decided by",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver action",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawn",
+      "label": "Withdrawn",
+      "fieldtype": "Check",
+      "default": false,
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawnAt",
+      "label": "Withdrawn at",
+      "fieldtype": "Datetime",
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawnBy",
+      "label": "Withdrawn by",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawnReason",
+      "label": "Why it was withdrawn",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawActionId",
+      "label": "Withdrawal action",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["documentType", "document", "purpose"],
+  "keywordFields": ["document", "approverId"]
+}
