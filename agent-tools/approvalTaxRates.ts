@@ -21,6 +21,7 @@
  * (TAX_TEMPLATE_IN_USE).
  */
 import { Fyo } from 'fyo';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { ModelNameEnum } from 'models/types';
 import {
@@ -116,7 +117,9 @@ export async function approvalTaxRates(
     name: string;
     action: ApprovalAction;
     snapshot?: Row | null;
-  }
+  },
+  /** Issue 273: in a batch, the returns of points sales posted before it. */
+  planned?: Invoice[]
 ): Promise<ApprovalTaxRate[] | null> {
   const { schemaName, name, action } = approval;
   if (!TAXED.includes(schemaName) || isVietnamCompany(fyo)) return null;
@@ -126,7 +129,7 @@ export async function approvalTaxRates(
   if (!taxes.some((row) => mixed.has(text(row.account)))) return null;
 
   if (await fyo.db.exists(schemaName, name)) {
-    const doc = await loadProjected(fyo, schemaName, name);
+    const doc = await loadProjected(fyo, schemaName, name, 'name', planned);
     const live = documentContentOf(approvalContent(doc, action)) ?? {};
     if (sameTaxWorking(signed, live))
       return (await readTaxRows(doc)).map(({ account, rate, rates }) => ({
@@ -145,8 +148,9 @@ export async function approvalTaxRates(
 /** `{ taxRates }` for an answer; nothing when the signed rates are right. */
 export async function withTaxRates(
   fyo: Fyo,
-  approval: Parameters<typeof approvalTaxRates>[1]
+  approval: Parameters<typeof approvalTaxRates>[1],
+  planned?: Invoice[]
 ): Promise<{ taxRates?: ApprovalTaxRate[] }> {
-  const taxRates = await approvalTaxRates(fyo, approval);
+  const taxRates = await approvalTaxRates(fyo, approval, planned);
   return taxRates ? { taxRates } : {};
 }

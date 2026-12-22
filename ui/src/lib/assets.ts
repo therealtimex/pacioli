@@ -174,6 +174,27 @@ export interface AllocationsView {
   schedules: AllocationSchedule[];
   ledger: { account: string; ledger: string; remaining: string }[];
   ties: boolean;
+  /** issue 255: balances in advance no schedule covers; absent when none. */
+  accountsWithoutSchedule?: AccountWithoutSchedule[];
+  /** issue 282: schedules whose source is cancelled; absent when none. */
+  sourceCancelled?: { schedule: string; words: ServerWords }[];
+  /** issue 283: schedules whose source was returned; absent when none. */
+  returned?: { schedule: string; state: string; words: ServerWords }[];
+}
+
+/** The server's sentence; Polish only where it has one. */
+export interface ServerWords {
+  en: string;
+  vi: string;
+  pl?: string;
+}
+
+export interface AccountWithoutSchedule {
+  account: string;
+  kind: string;
+  balance: string;
+  reason: 'NO_SCHEDULE' | 'STARTS_LATER' | 'LATER_OTHER_AMOUNT' | 'WRONG_SIDE';
+  words: ServerWords;
 }
 
 /** a − b, exactly; null when either is not an amount. */
@@ -229,6 +250,31 @@ export function registerTie(r: FixedAssetRegister): TieRow[] {
     ),
   ];
 }
+
+/** The sentence in `lang`, or in English, with the language it is in. */
+export function serverWords(
+  words: ServerWords,
+  lang: 'en' | 'vi' | 'pl'
+): { text: string; lang: string } {
+  const text = words[lang];
+  return text ? { text, lang } : { text: words.en, lang: 'en' };
+}
+
+/** Whether every compared account agrees (`ties` also counts issue 255's). */
+export const schedulesAgree = (v: AllocationsView): boolean =>
+  scheduleTie(v).every((r) => r.ties);
+
+/** A balance that a later schedule starts from needs nothing from anyone. */
+export const needsLooking = (v: AllocationsView): boolean =>
+  (v.accountsWithoutSchedule ?? []).some((x) => x.reason !== 'STARTS_LATER');
+
+/** The schedules a cancelled or returned source stopped or changed. */
+export const changedSchedules = (
+  v: AllocationsView
+): { schedule: string; words: ServerWords }[] => [
+  ...(v.sourceCancelled ?? []),
+  ...(v.returned ?? []),
+];
 
 /** The schedules' remaining next to each balance account's ledger balance. */
 export function scheduleTie(v: AllocationsView): TieRow[] {

@@ -989,6 +989,14 @@ export default language({
       'All {value} of it was paid with points, so it gives back {points} and no money.',
     'pointsBack.givesNone':
       'Pays back {money}. The other {value} was paid with points, but it gives back no points: they only go back whole, and this part doesn’t make one. If more of {sale} is coming back, return it all together.',
+    'pointsBack.drafted':
+      'When it was drafted, it paid back {money} and gave back {points}. It was worked out again with the other returns of {sale} as they stand now.',
+    'pointsBack.draftedInBatch':
+      'When it was drafted, it paid back {money} and gave back {points}. It was worked out again with the returns of {sale} before it, those in this batch included.',
+    'pointsBack.now':
+      'This changed after approval was asked for: it would now pay back {money} and give back {points}. It can’t post until approval is asked for again.',
+    'pointsBack.asDrafted':
+      'These are the draft’s figures. They are worked out again when approval is asked for.',
     'pointsBack.stays':
       'All the goods of {sale} are back, but {value} paid with points isn’t given back ({points}): a discount or tax on a return was changed, so the goods came to less than on the sale.',
     'pointsBack.until': 'The last day to use them: {date}.',
@@ -5646,6 +5654,8 @@ export default language({
     // Issue 186: balances in another currency at no revaluation's rate.
     'close.equityOut': "Capital counted outside equity at the period's end: {count}",
     'close.equityOutLink': 'See it on the Balance Sheet',
+    'close.noSchedule': 'Accounts with a balance paid or received in advance and no schedule: {count}. You can still close the month.',
+    'close.noScheduleLink': 'See the accounts',
     'close.rates.title': 'Balances in another currency to check: {count}',
     'close.rates.see': 'See them',
     'close.rates.help': 'No revaluation dated {date} was found for these, or they changed after it. If an exchange rate hasn’t changed, there’s nothing to do. Otherwise, ask your agent to revalue them.',
@@ -6942,6 +6952,9 @@ export default language({
       "The schedules' remaining amounts do not tie to the ledger as at {date}.",
     'schedules.noTieHelp':
       "Each balance account's ledger balance, the schedules' remaining and the difference are below: usually an entry posted to the account by hand, not through a schedule.",
+    // issue 255 (balances with no schedule), issues 282 and 283.
+    'schedules.without': 'Balances paid or received in advance with no schedule, as at {date}',
+    'schedules.changed': 'Schedules changed by a cancellation or a return',
     'schedules.schedule': 'Schedule',
     'schedules.months': 'Months',
     'schedules.total': 'Total',

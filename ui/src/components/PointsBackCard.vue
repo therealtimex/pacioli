@@ -25,6 +25,8 @@ const props = defineProps<{
   settled?: boolean;
   /** On the credit note's own page: a card like the others there. */
   page?: boolean;
+  /** In a batch: the returns before it there count as posted. */
+  batch?: boolean;
   /** The return has posted: expired points are only said, not a warning. */
   posted?: boolean;
 }>();
@@ -53,6 +55,30 @@ const stays = computed(() => {
         points: pointsWords(left.points),
       })
     : null;
+});
+/**
+ * Issue 273: other returns of the sale changed what it gives back since it was
+ * drafted (what is asked for), or since it was asked for (it can't post).
+ */
+const other = computed(() => {
+  const { now, drafted, sale } = props.back;
+  const was = now ?? drafted;
+  if (!was || props.cancels) return null;
+  return {
+    moved: Boolean(now),
+    text: t(
+      now
+        ? 'pointsBack.now'
+        : props.batch
+        ? 'pointsBack.draftedInBatch'
+        : 'pointsBack.drafted',
+      {
+        money: amt(was.money, props.currency),
+        points: pointsWords(was.points),
+        sale,
+      }
+    ),
+  };
 });
 const shown = computed(() =>
   Boolean(
@@ -94,6 +120,21 @@ const until = computed(() =>
     <template v-else>
       <p class="break-words" data-test="points-back-gives">
         <WholeText :text="gives" />
+      </p>
+      <component
+        :is="other.moved ? Notice : 'div'"
+        v-if="other"
+        :level="other.moved ? 'attention' : undefined"
+        :data-test="other.moved ? 'points-back-now' : 'points-back-drafted'"
+      >
+        <p class="break-words"><WholeText :text="other.text" /></p>
+      </component>
+      <p
+        v-if="page && !posted"
+        class="break-words text-text-muted"
+        data-test="points-back-worked-out-again"
+      >
+        {{ t('pointsBack.asDrafted') }}
       </p>
       <component
         :is="expired && !settled && !posted ? Notice : 'div'"

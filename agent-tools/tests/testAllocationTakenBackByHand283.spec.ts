@@ -315,7 +315,7 @@ both('all returned, March not taken back', async (t, c) => {
   await advised(c, 6, []);
   const none = enOf(await c.at(ends('05')));
   t.ok(
-    none.includes('drafted for it. Cancel its latest allocations') &&
+    none.includes('drafted for it. Cancel all its allocations') &&
       !none.includes('journal entry'),
     `nothing taken back: the plain way: ${none}`
   );
@@ -358,6 +358,29 @@ both(
     );
   }
 );
+
+both('beside one booked above its total', async (t, c, sale) => {
+  const table = sale ? 'SalesInvoice' : 'PurchaseInvoice';
+  const gone = await c.invoice('2026-03-02', 6);
+  await c.plan('C', gone);
+  // Returned in part before its schedule was made: no return changes it.
+  const less = await c.invoice('2026-03-02', 6);
+  await c.giveBack(less, '2026-03-03', 3);
+  await c.plan('N', less, { total: '3000000', months: 1 });
+  await c.month('2026-03');
+  await c.knex('AllocationSchedule').where({ name: 'N' }).update({
+    total: '2000000.00000000000',
+  });
+  await c.knex(table).where({ name: gone }).update({ cancelled: 1 });
+  await c.knex('AccountingLedgerEntry').where({ referenceName: gone }).del();
+  const v = await c.at('2026-03-31');
+  t.deepEqual([ledger(v), v.returned], [[[-M, -M]], undefined], 'N is 1 above');
+  t.equal(
+    v.ledger[0].ledger === v.ledger[0].remaining,
+    v.sourceCancelled[0].words.en.includes('nothing to correct'),
+    `the words follow the comparison: ${v.sourceCancelled[0].words.en}`
+  );
+});
 
 test('restore the token', (t) => {
   if (tokenBefore === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;

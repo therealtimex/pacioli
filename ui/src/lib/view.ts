@@ -228,12 +228,22 @@ export interface CostsNothingRow {
   worth: string | null;
   posted: boolean;
 }
+export interface ReturnGives {
+  money: string;
+  points: number;
+  value: string;
+}
 export interface PointsBack {
   sale: string;
+  money: string;
   program: string;
   points: number;
   value: string;
   stays?: { points: number; value: string };
+  /** Issue 273: the draft's own figures, where the request's are others. */
+  drafted?: ReturnGives;
+  /** Issue 273: what it would give back now, no longer what was asked for. */
+  now?: ReturnGives;
   lastDay: string | null;
   today: {
     program: string | null;
