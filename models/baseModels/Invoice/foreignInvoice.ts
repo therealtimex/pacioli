@@ -45,7 +45,7 @@ import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
-import { atStoredRate, printedRate, rateString, toBooks } from './bookRate';
+import { atStoredRate, divisorOf, rateString, toBooks } from './bookRate';
 
 export class ForeignInvoiceError extends ValidationError {
   code: string;
@@ -89,7 +89,7 @@ interface InvoiceLike extends Doc {
 export function foreignBaseAmounts(doc: InvoiceLike): BaseAmounts {
   const amounts = baseAmountsBy(doc, toBooks);
   const saved = doc.baseGrandTotal;
-  if (!saved || saved.eq(amounts.total) || !printedRate(doc.exchangeRate)) {
+  if (!saved || saved.eq(amounts.total) || !divisorOf(doc.exchangeRate)) {
     return amounts;
   }
   const before = baseAmountsBy(doc, atStoredRate);

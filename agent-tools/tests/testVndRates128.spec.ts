@@ -151,7 +151,7 @@ test('documents: a VND sale, a USD sale and a journal entry with a VND bank line
     party: 'Sen Trading (mẫu)',
     date: '2026-08-03',
     receivableAccount: acc('131'),
-    exchangeRate: '0.00004',
+    vndRate: '25000',
     items: [
       { item: 'Tư vấn (mẫu)', quantity: 3, rate: '1234567', tax: 'VAT-10-OUT' },
     ],

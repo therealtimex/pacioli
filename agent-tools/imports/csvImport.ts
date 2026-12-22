@@ -162,6 +162,13 @@ function invoiceFields(side: 'sales' | 'purchase'): Record<string, FieldDef> {
       level: 'header',
       description: "A foreign-currency party's rate to the company currency.",
     },
+    vndRate: {
+      type: 'money',
+      required: false,
+      level: 'header',
+      description:
+        "For a party in VND on books kept in another currency, instead of exchangeRate: the đồng for one unit of the books' currency, as the bank prints it.",
+    },
     terms: {
       type: 'string',
       required: false,

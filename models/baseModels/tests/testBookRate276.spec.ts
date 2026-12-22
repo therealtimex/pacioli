@@ -4,6 +4,7 @@
  */
 import {
   atStoredRate,
+  divisorOf,
   fromBooks,
   inBooks,
   printedRate,
@@ -48,13 +49,20 @@ test("the bank's rate comes back from the number stored", (t) => {
   t.end();
 });
 
+test('a short rate is shown as printed too, when it is one', (t) => {
+  t.equal(printedRate(0.00004), '25000', '25,000 exactly');
+  t.equal(printedRate(0.000039), null, 'no printed rate gives this one');
+  t.equal(printedRate(0), null);
+  t.end();
+});
+
 test('every rate a tool could give before goes the way it did', (t) => {
   let moved = 0;
-  for (let i = 1; i <= 300000; i++) if (printedRate(i / 1e6)) moved++;
+  for (let i = 1; i <= 300000; i++) if (divisorOf(i / 1e6)) moved++;
   t.equal(moved, 0, 'every rate with 6 decimals up to 0.3');
   t.deepEqual(
     [1, 0.79, 1.0837, 25432.5, 0.00004, 0, -1, NaN, null, undefined].map(
-      printedRate
+      divisorOf
     ),
     Array(10).fill(null)
   );

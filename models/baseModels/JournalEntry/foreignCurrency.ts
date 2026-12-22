@@ -59,6 +59,7 @@ import {
 } from 'models/baseModels/Invoice/foreignInvoice';
 import {
   atStoredRate,
+  divisorOf,
   printedRate,
   rateString,
   toBooks,
@@ -848,7 +849,7 @@ export async function applyForeignCurrency(
   let result = postMoves(moves, opening, toBooks, baseDecimals);
   // Issue 276: an entry saved with the amounts its stored rate gave before
   // keeps them.
-  if (moves.some((m) => printedRate(m.rate))) {
+  if (moves.some((m) => divisorOf(m.rate))) {
     const before = postMoves(moves, opening, atStoredRate, baseDecimals);
     if (keepsSavedAmounts(entry, lines, generated, result, before)) {
       result = before;
@@ -1280,6 +1281,13 @@ export async function revalueForeignCurrencyAccounts(
   }
 
   const basis = revaluationBasisOf(date, input);
+  // Issue 276: a rate for đồng is written as the bank prints it.
+  const rateWords = (c: string, r: string, number = (v: string) => v) => {
+    const printed = c === 'VND' && base !== 'VND' ? printedRate(r) : null;
+    return printed
+      ? `1 ${base} = ${number(printed)} ${c}`
+      : `${c} ${number(r)}`;
+  };
   const entry = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType: 'Exchange Rate Revaluation',
     date: parseCalendarDate(date),
@@ -1292,7 +1300,7 @@ export async function revalueForeignCurrencyAccounts(
             .map(([c, r]) =>
               typeof r === 'object'
                 ? `${c} receivable ${r.receivable}, payable ${r.payable}`
-                : `${c} ${r}`
+                : rateWords(c, r)
             )
             .join('; ')}`
         : // Task lr1: vi or pl, the rates and date in its format.
@@ -1307,7 +1315,7 @@ export async function revalueForeignCurrencyAccounts(
                     remarkNumber(language, String(r.receivable)),
                     remarkNumber(language, String(r.payable))
                   )
-                : `${c} ${remarkNumber(language, String(r))}`
+                : rateWords(c, r, (v) => remarkNumber(language, v))
             )
             .join('; ')}`
     ),

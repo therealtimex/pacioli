@@ -56,10 +56,18 @@ const decimalsOf = (text: string) => (text.split('.')[1] ?? '').length;
 /** The rate the bank printed (units for one), when `rate` is stored as 1/it. */
 export function printedRate(rate: unknown): string | null {
   const stored = Number(rate ?? 0);
-  if (!(stored > 0) || decimalsOf(rateString(stored)) <= KEPT) return null;
+  if (!(stored > 0)) return null;
   const printed = (1 / stored).toFixed(PRINTED_RATE_DECIMALS);
   if (!(Number(printed) > 0) || 1 / Number(printed) !== stored) return null;
   return printed.replace(/\.?0+$/, '');
+}
+
+/**
+ * The printed rate to divide by, for a stored rate money would cut (more
+ * than 11 decimals); null for every other, which is multiplied as before.
+ */
+export function divisorOf(rate: unknown): string | null {
+  return decimalsOf(rateString(rate)) > KEPT ? printedRate(rate) : null;
 }
 
 /** `text`, a plain decimal, as a whole number of 10^-decimals. */
@@ -102,7 +110,7 @@ export function atStoredRate(
 
 /** An amount in the document's currency, in the company's, rounded. */
 export function toBooks(amount: Money, rate: unknown, decimals: number): Money {
-  const printed = printedRate(rate);
+  const printed = divisorOf(rate);
   return printed
     ? scaled(amount, ONE, whole(printed, PRINTED_RATE_DECIMALS), decimals)
     : atStoredRate(amount, rate, decimals);
@@ -110,7 +118,7 @@ export function toBooks(amount: Money, rate: unknown, decimals: number): Money {
 
 /** The same, not rounded: a price per unit, or a part of a sum rounded later. */
 export function inBooks(amount: Money, rate: unknown): Money {
-  const printed = printedRate(rate);
+  const printed = divisorOf(rate);
   return printed
     ? scaled(amount, ONE, whole(printed, PRINTED_RATE_DECIMALS), KEPT)
     : amount.mul(rateString(rate));
@@ -118,7 +126,7 @@ export function inBooks(amount: Money, rate: unknown): Money {
 
 /** An amount in the company's currency, in the document's: the way back. */
 export function fromBooks(amount: Money, rate: unknown): Money {
-  const printed = printedRate(rate);
+  const printed = divisorOf(rate);
   return printed
     ? scaled(amount, whole(printed, PRINTED_RATE_DECIMALS), ONE, KEPT)
     : amount.div(rateString(rate));

@@ -134,7 +134,7 @@ const input = s.object({
     s.money({
       positive: true,
       description:
-        "#111 piece D: only for a payment from a VND account on books kept in another currency, and then required (or exchangeRate, for an invoice in VND): đồng per one unit of the books' currency, as the bank advice prints it (\"25400\"). Kept on the entry as given and signed with it. Pacioli never picks a rate.",
+        "#111 piece D: only on books kept in another currency, for a payment from a VND account or (issue 276) of an invoice in VND, and then required (or exchangeRate, for an invoice in VND; give vndRate, it is exact): đồng per one unit of the books' currency, as the bank advice prints it (\"25400\"). Kept on the entry as given and signed with it. Pacioli never picks a rate.",
     })
   ),
 });
@@ -615,6 +615,7 @@ async function resumedFct(fyo: Fyo, args: Input, voucher?: Doc) {
   const foreign = isForeignCurrencyDoc(fyo, invoice.currency);
   const inVnd =
     foreign && vndOnForeignBooks(fyo, String(invoice.currency), account.currency);
+  const dong = foreign && vndOnForeignBooks(fyo, String(invoice.currency), 'VND');
   // #111 piece D: a company-currency invoice paid from a VND account.
   const fromVndAccount =
     !foreign &&
@@ -626,6 +627,8 @@ async function resumedFct(fyo: Fyo, args: Input, voucher?: Doc) {
     date: args.date,
     settled: fromVndAccount
       ? vndRateOf(fyo, args.vndRate!).dong(parseUnits(args.amount)!)
+      : dong && args.vndRate && !inVnd
+      ? vndRateOf(fyo, args.vndRate).at(parseUnits(args.amount)!)
       : foreign && args.exchangeRate && !inVnd
       ? settledAtRate(fyo, args.amount, args.exchangeRate)
       : parseUnits(args.amount)!,
@@ -633,7 +636,7 @@ async function resumedFct(fyo: Fyo, args: Input, voucher?: Doc) {
     cashCurrency: (account.currency as string) || null,
     inVnd: inVnd || fromVndAccount,
   });
-  const given = (inVnd || fromVndAccount) && args.vndRate ? args.vndRate : null;
+  const given = (dong || fromVndAccount) && args.vndRate ? args.vndRate : null;
   return withVndRate(
     fctBlock(
       plan,
@@ -914,7 +917,7 @@ async function foreignSettlement(
       field: 'exchangeRate',
       message: `${args.invoice} is in ${currency}: give exchangeRate, the payment's rate (${company} per ${currency}); amount is in ${currency}. Pacioli never picks a rate${
         currency === 'VND'
-          ? `. Paid from a VND account, give vndRate instead: the đồng per ${company} on the bank advice`
+          ? `. Better, give vndRate instead: the đồng per ${company} on the bank advice, "25400"`
           : ''
       }`,
     });
@@ -964,16 +967,18 @@ async function foreignSettlement(
   // #111 piece D: an invoice in VND paid from a VND account on books kept
   // in another currency; the rate may be given as vndRate.
   const inVnd = !!account && vndOnForeignBooks(fyo, currency, account.currency);
-  if (args.vndRate && account && !inVnd)
+  // Issue 276: or from an account in the books' currency.
+  const dong = vndOnForeignBooks(fyo, currency, 'VND');
+  if (args.vndRate && account && !dong)
     issues.push(vndRateNotHere(company, args.cashAccount, account.currency));
-  if (inVnd && args.vndRate && args.exchangeRate) {
+  if (dong && args.vndRate && args.exchangeRate) {
     const disagree = vndRatesDisagree(args.vndRate, args.exchangeRate, company);
     if (disagree) issues.push(disagree);
   }
   if (issues.length) {
     throw validationError(issues);
   }
-  const vnd = inVnd && args.vndRate ? vndRateOf(fyo, args.vndRate) : null;
+  const vnd = dong && args.vndRate ? vndRateOf(fyo, args.vndRate) : null;
   /** The VND lines' rate: 1 / vndRate when given, else exchangeRate. */
   const lineRate = vnd ? vnd.line : String(args.exchangeRate);
 
@@ -1040,7 +1045,7 @@ async function foreignSettlement(
               : {
                   currency,
                   amount: args.amount,
-                  rate: String(args.exchangeRate),
+                  rate: String(args.vndRate ?? args.exchangeRate),
                 },
             null,
             language
@@ -1088,7 +1093,11 @@ async function foreignSettlement(
       fctRemark(
         fct,
         args.invoice,
-        { currency, amount: args.amount, rate: String(args.exchangeRate) },
+        {
+          currency,
+          amount: args.amount,
+          rate: String(args.vndRate ?? args.exchangeRate),
+        },
         exchange,
         language
       )
