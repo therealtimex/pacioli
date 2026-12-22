@@ -27,6 +27,7 @@ import { getTestFyo } from 'tests/helpers';
 import { ModelNameEnum } from 'models/types';
 import { parseCalendarDate } from 'utils/dates';
 import { decideApproval } from '../approvals';
+import { decideBatch } from '../batches';
 import { recordCooperativeMember, setCooperativeCharter } from '../cooperative';
 import { invokeAgentTool } from '../invoke';
 import { handleApprovalsRequest } from '../approverHttp';
@@ -392,7 +393,41 @@ test('265: a batch names its distribution, and only that one', async (t) => {
     documents: [{ schemaName: JE, name: plain.name }],
   });
   t.notOk('distributionSplits' in other.batch, 'a batch without one: nothing');
-  void fyo;
+
+  // Posted through this batch while two other requests for it are open.
+  const own = await write('request_approval', {
+    schemaName: JE,
+    name: draft.name,
+  });
+  t.deepEqual(own.approval.distributionSplit, SAID, 'its own request: said');
+  const second = await write('request_batch_approval', {
+    documents: [{ schemaName: JE, name: draft.name }],
+  });
+  t.deepEqual(second.batch.distributionSplits, want, 'a second batch: said');
+  await decideBatch(
+    fyo,
+    id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'the accountant checked it',
+    },
+    APPROVER_TOKEN
+  );
+  await write('submit_batch', { batchId: id });
+  const left = await call('get_approval', { id: own.approval.id });
+  t.deepEqual(
+    [left.status, left.distributionSplit],
+    ['pending', undefined],
+    'posted through the first batch: its own request says nothing'
+  );
+  const later = await call('get_batch_approval', { id: second.batch.id });
+  t.deepEqual(
+    [later.status, later.distributionSplits],
+    ['pending', undefined],
+    'nor does the second batch, still waiting'
+  );
   t.end();
 });
 
