@@ -21,7 +21,7 @@ import { ModelNameEnum } from 'models/types';
 import { moneyToString } from './money';
 import type { KeepsCostRow, LaterDocumentRow } from './viewTypes';
 
-/** A bill too: its VAT may be in the cost of its goods (issue 287). */
+/** A bill too: its discount or its VAT may be in its goods' cost. */
 const STOCK: string[] = [
   ModelNameEnum.Shipment,
   ModelNameEnum.PurchaseReceipt,

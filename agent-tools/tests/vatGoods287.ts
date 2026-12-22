@@ -105,7 +105,7 @@ export async function goods(method: typeof METHODS[number], taxGroup = 2) {
         fields: ['value'],
         filters: { item: name, location: at },
       })) as Any[]
-    ).reduce((a, e) => a + Number(e.value), 0);
+    ).reduce((a: number, e) => a + Number(e.value), 0);
   /** The bill made from a receipt; `lines` by item, the others dropped. */
   const billOf = async (
     receipt: Doc,

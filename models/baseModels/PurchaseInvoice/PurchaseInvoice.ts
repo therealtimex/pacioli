@@ -124,7 +124,7 @@ export class PurchaseInvoice extends Invoice {
     await assertNoCorrectionStands(this);
     await assertNoDiscountedReturnStands(this);
     await super.beforeCancel();
-    // Issue 287: later goods went out at a cost that counted its VAT.
+    // Issues 221, 287: later goods went out at a cost that counted it.
     await assertCancelCosts(this);
   }
 

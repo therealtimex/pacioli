@@ -61,16 +61,36 @@ async function customerReturns(
   return back;
 }
 
-for (const method of METHODS) {
-  test(`${method}: a sale after the bill is cancelled first`, async (t) => {
-    const g = await goods(method);
+/** What a bill can do to the cost of its goods: 10 units at 100,000. */
+const BILLS = {
+  VAT: { taxGroup: 2, line: {}, each: 110000 },
+  // Issue 221: a company that deducts, a bill with 10% off and no tax.
+  discount: {
+    taxGroup: 3,
+    line: { tax: null, itemDiscountPercent: 10 },
+    each: 90000,
+  },
+  both: { taxGroup: 2, line: { itemDiscountPercent: 20 }, each: 88000 },
+};
+type Kind = keyof typeof BILLS;
+const CASES = METHODS.flatMap((method) =>
+  (Object.keys(BILLS) as Kind[]).map((kind) => ({ method, kind }))
+);
+
+for (const { method, kind } of CASES) {
+  const { taxGroup, line, each } = BILLS[kind];
+  test(`${method}, ${kind}: a sale after the bill is cancelled first`, async (t) => {
+    const g = await goods(method, taxGroup);
     const a = await g.item();
     const r = await g.receive(ONE(a), '2026-08-01');
     const before = await g.ship(a, '2026-08-01', 1);
     const never = await books(g, a);
-    const bill = await g.billOf(r, '2026-08-02', { [a]: {} });
+    const bill = await g.billOf(r, '2026-08-02', { [a]: line });
     const sold = await g.ship(a, '2026-08-03', 4);
-    t.deepEqual(await g.gl(sold), { 632: 440000, 1561: -440000 });
+    t.deepEqual(await g.gl(sold), {
+      632: 4 * each,
+      1561: -4 * each,
+    });
     t.deepEqual(
       await tried(g, bill),
       ['GOODS_USED_LATER', sold.name],
@@ -82,22 +102,22 @@ for (const method of METHODS) {
     t.equal(await books(g, a), never, 'as if never recorded');
     await g.ties(t, 'after the cancel');
 
-    const again = await g.billOf(r, '2026-08-02', { [a]: {} });
+    const again = await g.billOf(r, '2026-08-02', { [a]: line });
     await g.ship(a, '2026-08-03', 4);
     t.deepEqual(
       await g.balances('1561', '632', '3389', '331'),
-      { 1561: 550000, 632: 550000, 3389: 0, 331: -1100000 },
-      'made again: five sold at 110,000 each'
+      { 1561: 5 * each, 632: 5 * each, 3389: 0, 331: -10 * each },
+      'made again: five sold at their own cost'
     );
     t.ok(before.name && again.name);
   });
 
-  test(`${method}: what was moved, then sold there, in order`, async (t) => {
-    const g = await goods(method);
+  test(`${method}, ${kind}: what was moved, then sold there, in order`, async (t) => {
+    const g = await goods(method, taxGroup);
     const a = await g.item();
     const r = await g.receive(ONE(a), '2026-08-01');
     const never = await books(g, a);
-    const bill = await g.billOf(r, '2026-08-02', { [a]: {} });
+    const bill = await g.billOf(r, '2026-08-02', { [a]: line });
     const moved = await g.move(a, '2026-08-03', 6);
     const sold = await g.ship(a, '2026-08-04', 2, 'Kho 2');
     t.deepEqual(await tried(g, bill), [
@@ -111,15 +131,15 @@ for (const method of METHODS) {
     t.equal(await books(g, a), never);
   });
 
-  test(`${method}: a customer’s return that came back with the VAT`, async (t) => {
-    const g = await goods(method);
+  test(`${method}, ${kind}: a customer’s return that came back with the VAT`, async (t) => {
+    const g = await goods(method, taxGroup);
     const a = await g.item();
     const r = await g.receive(ONE(a), '2026-08-01');
     const sold = await g.ship(a, '2026-08-01', 4);
     const never = await books(g, a);
-    const bill = await g.billOf(r, '2026-08-02', { [a]: {} });
+    const bill = await g.billOf(r, '2026-08-02', { [a]: line });
     const back = await customerReturns(g, sold, '2026-08-03', 4);
-    t.equal(await g.worth(a), 1100000, 'all ten, with their VAT');
+    t.equal(await g.worth(a), 10 * each, 'all ten, as billed');
     const said = await tried(g, bill);
     t.deepEqual(said, ['GOODS_USED_LATER', back.name]);
     await cancel(g, back);
@@ -127,11 +147,11 @@ for (const method of METHODS) {
     t.equal(await books(g, a), never);
   });
 
-  test(`${method}: an invoiced sale keeps its cost, and is named`, async (t) => {
-    const g = await goods(method);
+  test(`${method}, ${kind}: an invoiced sale keeps its cost, and is named`, async (t) => {
+    const g = await goods(method, taxGroup);
     const a = await g.item();
     const r = await g.receive(ONE(a), '2026-08-01');
-    const bill = await g.billOf(r, '2026-08-02', { [a]: {} });
+    const bill = await g.billOf(r, '2026-08-02', { [a]: line });
     const sold = await g.ship(a, '2026-08-03', 4);
     const invoice = (await ((await fresh(g, sold)) as Any).getInvoice()) as Doc;
     await invoice.sync();
@@ -142,31 +162,44 @@ for (const method of METHODS) {
       [0, [[sold.name, 'INVOICED']]]
     );
     t.equal(await tried(g, bill), 'cancelled');
-    t.equal(await g.worth(a), 560000, 'the stock left carries the difference');
+    t.equal(
+      await g.worth(a),
+      1000000 - 4 * each,
+      'the stock left carries the difference'
+    );
     await g.ties(t, 'the stock still agrees');
   });
 
-  test(`${method}: never less than nothing left in stock`, async (t) => {
-    const g = await goods(method);
+  test(`${method}, ${kind}: never less than nothing left in stock`, async (t) => {
+    const g = await goods(method, taxGroup);
     const a = await g.item();
     const r = await g.receive(ONE(a), '2026-08-01');
-    const bill = await g.billOf(r, '2026-08-02', { [a]: {} });
+    const bill = await g.billOf(r, '2026-08-02', { [a]: line });
     const sold = await g.ship(a, '2026-08-03', 10);
     const invoice = (await ((await fresh(g, sold)) as Any).getInvoice()) as Doc;
     await invoice.sync();
     await invoice.submit();
-    t.ok(
-      /less than nothing/.test(String(await tried(g, bill))),
-      'sold out and invoiced: refused, with the accountant'
+    const { keeps } = await costsOfCancel(await fresh(g, bill));
+    t.deepEqual(
+      keeps.map((k) => k.referenceName),
+      [sold.name],
+      'the sale is named'
     );
-    await g.ties(t, 'nothing was cancelled');
+    const said = String(await tried(g, bill));
+    if (each > 100000)
+      t.ok(/less than nothing/.test(said), 'refused, with the accountant');
+    else {
+      t.equal(said, 'cancelled', 'more than nothing left: as issue 208 has it');
+      t.equal(await g.worth(a), 10 * (100000 - each));
+    }
+    await g.ties(t, 'the stock agrees');
   });
 
-  test(`${method}: a debit note’s cancel too`, async (t) => {
-    const g = await goods(method);
+  test(`${method}, ${kind}: a debit note’s cancel too`, async (t) => {
+    const g = await goods(method, taxGroup);
     const a = await g.item();
     const r = await g.receive(ONE(a), '2026-08-01');
-    const bill = await g.billOf(r, '2026-08-02', { [a]: {} });
+    const bill = await g.billOf(r, '2026-08-02', { [a]: line });
     await g.sendBack(r, a, '2026-08-03', 3);
     const without = await books(g, a);
     const note = await g.noteOf(bill, '2026-08-04', { [a]: 3 });
@@ -175,19 +208,19 @@ for (const method of METHODS) {
     await g.ties(t, 'after the note’s cancel');
   });
 
-  test(`${method}: a sale recorded before the bill, dated after it`, async (t) => {
-    const g = await goods(method);
+  test(`${method}, ${kind}: a sale recorded before the bill, dated after it`, async (t) => {
+    const g = await goods(method, taxGroup);
     const a = await g.item();
     const r = await g.receive(ONE(a), '2026-08-01');
     const sold = await g.ship(a, '2026-08-20', 4);
     const never = await books(g, a);
-    const bill = await g.billOf(r, '2026-08-02', { [a]: {} });
+    const bill = await g.billOf(r, '2026-08-02', { [a]: line });
     t.deepEqual(await g.gl(sold), { 632: 400000, 1561: -400000 });
     t.equal(await tried(g, bill), 'cancelled', 'its cost didn’t count it');
     t.equal(await books(g, a), never);
   });
 
-  test(`${method}: at random, the cancelled bill leaves nothing behind`, async (t) => {
+  test(`${method}, ${kind}: at random, the cancelled bill leaves nothing behind`, async (t) => {
     let compared = 0;
     for (let seed = 1; seed <= 12; seed++) {
       let x = seed * 7919 + (method === 'FIFO' ? 0 : 104729);
@@ -195,8 +228,8 @@ for (const method of METHODS) {
         x = (x * 1103515245 + 12345) % 2147483648;
         return x / 2147483648;
       };
-      const g = await goods(method);
-      const twin = await goods(method);
+      const g = await goods(method, taxGroup);
+      const twin = await goods(method, taxGroup);
       const steps: string[] = [];
       type Pair = { a: Doc; b: Doc | null };
       const pairs: Pair[] = [];
@@ -259,7 +292,7 @@ for (const method of METHODS) {
       };
       for (let i = 0; i < 2; i++) await step();
       const billed = next();
-      const bill = await g.billOf(receipt.a, billed, { [a]: {} });
+      const bill = await g.billOf(receipt.a, billed, { [a]: line });
       steps.push('BILL');
       for (let i = 0; i < 5; i++) await step();
 

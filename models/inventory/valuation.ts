@@ -1804,12 +1804,9 @@ export async function assertCancelKeepsWorth(
       ModelNameEnum.Shipment,
       ModelNameEnum.PurchaseReceipt,
       ModelNameEnum.StockMovement,
-    ].includes(doc.schemaName as ModelNameEnum) &&
-    // Issue 287: a bill that put its VAT on goods in stock.
-    !(
-      doc.schemaName === ModelNameEnum.PurchaseInvoice &&
-      doc.vatPostedTo === 'Cost'
-    )
+      // One that raised the value of goods in stock (issues 221, 287).
+      ModelNameEnum.PurchaseInvoice,
+    ].includes(doc.schemaName as ModelNameEnum)
   ) {
     return;
   }

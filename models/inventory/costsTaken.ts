@@ -36,12 +36,12 @@
  * moves. The cancel goes ahead, and the later documents that would have cost
  * something else without it are named (`outflowsWithout`), at that place only.
  *
- * **A bill whose VAT is in the cost of its goods** (issue 287), and a debit
- * note against one: it brought in no goods, but what it added to the value of
- * those in stock went out with later ones. They are the later outflows that
- * would have cost something else without it, and the customers' returns that
- * came back with it; from there on it is as for goods that came in. A bill
- * that only has a discount there (issue 221) isn't asked about.
+ * **A bill that changed the cost of its goods** (by VAT that can't be
+ * deducted, issue 287, or by a discount, issue 221), and a debit note against
+ * one: it brought in no goods, but what it did to the value of those in stock
+ * went out with later ones. They are the later outflows that would have cost
+ * something else without it, and the customers' returns that came back with
+ * it; from there on it is as for goods that came in.
  *
  * Either way later sales even the difference out, as the stock left carries
  * it. A journal entry for it would leave the stock account and the stock
@@ -101,10 +101,8 @@ export interface CancelCosts {
   keeps: KeepsCost[];
 }
 
-/** Issue 287: a posted bill or debit note whose VAT is in the cost. */
-const isBillInCost = (doc: Doc) =>
-  doc.schemaName === ModelNameEnum.PurchaseInvoice &&
-  doc.vatPostedTo === 'Cost';
+/** Issues 221, 287: its stock entries, if any, only change a value. */
+const isBill = (doc: Doc) => doc.schemaName === ModelNameEnum.PurchaseInvoice;
 
 type Used = LaterDocument & { id: string };
 
@@ -127,14 +125,11 @@ const STOCK: string[] = [
   ModelNameEnum.StockMovement,
 ];
 
-/** Whether cancelling `doc` can take value out of the stock. */
-export const carriesCosts = (doc: Doc): boolean =>
-  STOCK.includes(doc.schemaName) || isBillInCost(doc);
-
 /** What cancelling `doc`, posted, does to later documents' costs. Reads only. */
 export async function costsOfCancel(doc: Doc): Promise<CancelCosts> {
   const none: CancelCosts = { cancelFirst: [], keeps: [] };
-  if (!carriesCosts(doc) || !doc.name) return none;
+  if ((!STOCK.includes(doc.schemaName) && !isBill(doc)) || !doc.name)
+    return none;
   const { fyo } = doc;
   const own = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
     fields: ['item', 'quantity'],
@@ -145,7 +140,7 @@ export async function costsOfCancel(doc: Doc): Promise<CancelCosts> {
       own.filter((r) => Number(r.quantity) * sign > 0).map((r) => r.item)
     );
   const asked = sourceOf(doc.schemaName, doc.name);
-  const bill = isBillInCost(doc);
+  const bill = isBill(doc);
   const items = bill ? new Set(own.map((r) => r.item)) : itemsWith(1);
   const { used, returnOf } = await usedLater(
     fyo,
@@ -459,8 +454,8 @@ async function returnsAmong(
 const atPlace = (id: string, key: string) => `${id}\u0000${key}`;
 
 /**
- * Issue 287: where a later document's cost counted what the bill (or debit
- * note) `asked` put on its goods, by document and place. An outflow that would
+ * Issues 221, 287: where a later document's cost counted what the bill (or
+ * debit note) `asked` did to the value of its goods, by document and place. An outflow that would
  * have cost something else without it; a customer's return of goods sold
  * before it, that came back with it (valuation.ts, `lotLoweredSince`).
  */
@@ -655,8 +650,8 @@ function exactValuer(fyo: Fyo): Valuer {
 
 /**
  * The later outflows of `items` that would have cost something else if
- * `asked` hadn't taken goods out there, or put a bill's VAT on them (issue
- * 287): the ledger replayed with it and
+ * `asked` hadn't taken goods out there, or changed their value as a bill
+ * does: the ledger replayed with it and
  * without it, each outflow costed again in both. Not one posted before it.
  */
 async function outflowsWithout(
