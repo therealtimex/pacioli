@@ -144,7 +144,16 @@ for (const seed of SEEDS)
       const was = await books();
       const lines: Record<string, number> = {};
       const covered: string[] = [];
+      const above: [string, number][] = [];
       for (const code of CODES) {
+        // More booked than the whole total: named by that, whatever is due.
+        const all = was.booked.filter((b) => b.code === code);
+        const over =
+          all.reduce((sum, b) => sum + b.amount, 0) - SCHEDULES[code].total;
+        if (over > 0) {
+          above.push([code, over]);
+          continue;
+        }
         const due = was.room(code, month);
         if (due <= 0) continue;
         const missing = Math.min(...from.map((m) => was.room(code, m)));
@@ -158,9 +167,10 @@ for (const seed of SEEDS)
             out.lines.map((l: Any) => [l.schedule, Number(l.amount)])
           ),
           (out.coveredLater ?? []).map((x: Any) => x.schedule),
+          (out.aboveTotal ?? []).map((x: Any) => [x.schedule, Number(x.above)]),
           Boolean(out.journalEntry),
         ],
-        [lines, covered, Object.keys(lines).length > 0],
+        [lines, covered, above, Object.keys(lines).length > 0],
         `${what}: drafted and named as the books say`
       );
       const now = await books();
