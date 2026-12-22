@@ -46,9 +46,13 @@ import {
   refusalWords,
   type IncomeDistributionPageView,
 } from '../lib/incomeDistribution';
+import { closedWords, savedWords, type SplitSaved } from '../lib/splitQuestions';
 import { errorWords } from '../lib/pageState';
 import DistributionEntryNamed from '../components/DistributionEntryNamed.vue';
 import DistributionSplitNotice from '../components/DistributionSplitNotice.vue';
+import SplitAnswers from '../components/SplitAnswers.vue';
+import SplitQuestions from '../components/SplitQuestions.vue';
+import Alert from '../components/ui/Alert.vue';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
@@ -91,12 +95,25 @@ async function onNamed(words: string) {
   if (typeof document !== 'undefined')
     document.getElementById('dist-named-notice')?.focus();
 }
+/** Issue 265 step 5: an answer about the split recorded, or taken back. What
+ * was typed in the other questions stays (keep). */
+const splitNotice = ref('');
+async function onSplit(answer: SplitSaved, back = false) {
+  await view.load({ keep: true });
+  splitNotice.value = savedWords(answer, back, t);
+  // While questions are left, SplitQuestions keeps the keyboard by them.
+  if (page.value?.questions && !back) return;
+  await nextTick();
+  if (typeof document !== 'undefined')
+    document.getElementById('dist-split-notice')?.focus();
+}
 const allMembers = ref(false);
 const filterText = ref('');
 watch(
   asked,
   () => {
     namedNotice.value = '';
+    splitNotice.value = '';
     allMembers.value = false;
     filterText.value = '';
     void view.load();
@@ -447,8 +464,42 @@ const capBasis = (m: Member) =>
           />
         </Card>
 
+        <!-- Issue 265 step 5: what the split waits for, where the owner
+             answers it; then what they have said. -->
+        <Alert
+          v-if="splitNotice"
+          id="dist-split-notice"
+          tone="ok"
+          tabindex="-1"
+          data-test="dist-split-notice"
+          >{{ splitNotice }}</Alert
+        >
+        <SplitQuestions
+          v-if="page.questions"
+          :key="page.fiscalYear"
+          :questions="page.questions"
+          :answers="page.answers"
+          :fiscal-year="page.fiscalYear"
+          :currency="currency"
+          :owner="owner"
+          @saved="onSplit"
+        />
+        <SplitAnswers
+          :answers="page.answers"
+          :interest="page.interest"
+          :fiscal-year="page.fiscalYear"
+          :currency="currency"
+          :owner="owner"
+          :closed="closedWords(page.entries, page.fiscalYear, t)"
+          @saved="onSplit"
+        />
+
         <!-- A refusal takes the figures' place (Product/UX S4-5). -->
-        <Notice v-if="refusal" level="note" data-test="dist-refusal">
+        <Notice
+          v-if="refusal && !page.questions"
+          level="note"
+          data-test="dist-refusal"
+        >
           <span :lang="refusal.en ? 'en' : undefined">{{ refusal.text }}</span>
           <template
             v-if="owner && page.refusal?.code === 'DISTRIBUTION_NO_CHARTER'"

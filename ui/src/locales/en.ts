@@ -11212,6 +11212,178 @@ export default language({
       'Before income tax: members {members}, others {others}, the indivisible fund {fund}. Income tax: {tax}. Management and other shared costs of {shared} are already taken off.',
     'dist.refusal.notKnown':
       'The income of {year} can’t be split yet: Pacioli doesn’t know for every amount whether it is from members, from others or the indivisible fund’s. The owner says so with their accountant.',
+    // Issue 265 step 5: what the owner still has to say, and has said.
+    'dist.q.title':
+      '{year}’s income can’t be split yet',
+    'dist.q.count':
+      'Still to answer: {count}. Ask your accountant before you answer.',
+    'dist.q.ownerOnly':
+      'The owner answers these.',
+    'dist.q.record': 'Record',
+    'dist.q.choose': 'Choose',
+    'dist.q.missing':
+      'Fill this in.',
+    'dist.q.recorded': 'Recorded.',
+    'dist.q.takenBack': 'Taken back.',
+    'dist.q.same':
+      'Nothing changed: that was already recorded.',
+    'dist.q.reaches.posted':
+      'It also counts in {year}, whose distribution is already posted ({entry}). That entry stays as it is. Ask your accountant whether it needs a correction, above all if members were already paid.',
+    'dist.q.reaches.draft':
+      'If {year}’s draft {entry} no longer matches, Pacioli refuses to post it, and this page says how to clear it.',
+    'dist.q.closed.posted':
+      '{year}’s distribution is already posted ({entry}), so the year’s own answers can’t change. The entry stays as it is. If an answer was wrong, ask your accountant what to do, above all if members were already paid.',
+    'dist.q.closed.named':
+      'You named {entry} as {year}’s distribution, so the year’s own answers can’t change. If an answer was wrong, ask your accountant what to do. Withdraw the name only if {entry} wasn’t the distribution: otherwise Pacioli could draft another, and members would be credited twice.',
+    'dist.q.moved':
+      'The year’s figures have changed since you answered on {date}. Check your answer and record it again.',
+    'dist.q.costsToo':
+      'If this isn’t business with members, its costs aren’t either (Decree 113/2024, Art. 20). Check their marks too.',
+    'dist.q.block.agreements':
+      'Members’ written agreements ({count})',
+    'dist.q.block.lines':
+      'What these amounts were for ({count})',
+    'dist.q.block.management': 'Management costs',
+    'dist.q.block.tax': 'Income tax',
+    'dist.q.agreements.why':
+      'Business with a member counts as with members only under a written agreement on its date (Law 17/2023, Art. 4). Pacioli has none recorded for these members.',
+    'dist.q.agreements.only':
+      'Record only an agreement you have in writing, with the dates written in it. If it was signed after business it should cover, ask your accountant first.',
+    'dist.q.agreements.business':
+      'Documents: {count} · {amount} · from {first} to {last}',
+    'dist.q.agreements.kind':
+      'What is in writing with {name}?',
+    'dist.q.agreements.written':
+      'A written agreement',
+    'dist.q.agreements.none':
+      'Nothing in writing in {year}',
+    'dist.q.agreements.noneWhat':
+      '{name}’s business in {year} then counts as with others, and not in their use of the cooperative.',
+    'dist.q.agreements.began':
+      'Agreement began',
+    'dist.q.agreements.ended':
+      'Agreement ended (empty: still in force)',
+    'dist.q.agreements.order':
+      'It can’t end before it began.',
+    'dist.q.lines.account':
+      '{account} · amounts: {count} · {amount}',
+    'dist.q.lines.all':
+      'The same for all of these',
+    'dist.q.lines.what':
+      'What was {name} for?',
+    'dist.q.lines.returned':
+      'Your answer on the original counts for its return {name} too.',
+    'dist.q.lines.none':
+      'Pacioli can’t take one answer for this amount. Ask your accountant how it should be entered, and your agent to correct it.',
+    'dist.q.lines.whole':
+      'This answer counts for all of {account} in the year.',
+    'dist.q.lines.as':
+      'Who are you naming?',
+    'dist.q.lines.member': 'The member',
+    'dist.q.lines.household':
+      'The member whose household it was for',
+    'dist.q.lines.shared':
+      'Shared as management costs are',
+    'dist.q.lines.missing':
+      'Answer at least one amount.',
+    'dist.q.lines.record':
+      'Record these answers ({count})',
+    'dist.q.why.mark':
+      'This cost needs a purpose: Pacioli can’t tell from the account.',
+    'dist.q.why.confirm':
+      'This account can hold more than one kind of income or cost. Say what this was.',
+    'dist.q.why.nobody':
+      'This income is marked for members, but no member is named. Say which member it is from.',
+    'dist.q.why.several':
+      'This income is marked for members, but the entry names several parties, and not all of them count as members under an agreement. Ask your agent to enter it again with one entry for each, or give it to business with others.',
+    'dist.q.why.sale':
+      'Pacioli finds no invoice for these goods, so it can’t tell who bought them.',
+    'dist.q.why.loss':
+      'An indivisible asset was sold at a loss. The rules Pacioli knows give only a gain to the indivisible fund, and don’t say who bears a loss. Ask your accountant.',
+    'dist.q.why.lines':
+      'Pacioli can’t match this amount to the document’s lines.',
+    'dist.q.why.interest':
+      'You said some of the year’s interest is the indivisible fund’s. Say which.',
+    'dist.q.share.open':
+      'Share this account as management costs are',
+    'dist.q.share.what':
+      'The circular names only account 642. Share {account} the same way only if your accountant says so. It counts for the whole account in the year, except lines you gave a purpose.',
+    'dist.q.management.why':
+      'Management costs (account 642, selling costs too): the rules don’t say on what basis to share them, or whether they may be shared when income is distributed. Which part do members bear? Ask your accountant.',
+    'dist.q.management.part':
+      'The members’ part',
+    'dist.q.management.whole':
+      'Out of',
+    'dist.q.management.revenue':
+      'The year’s revenue in the books: {amount}.',
+    'dist.q.management.shares':
+      'Members bear {members}, others {others}.',
+    'dist.q.management.bad':
+      'Enter two whole numbers, the first no larger than the second.',
+    'dist.q.management.words':
+      'The basis in your words, such as “by revenue”',
+    'dist.q.tax.why':
+      'How much of the year’s income tax belongs to members’ income, to others’ and to the indivisible fund’s? Pacioli doesn’t work this out. Enter 0 where there is none.',
+    'dist.q.tax.members': 'Members’ income',
+    'dist.q.tax.others': 'Others’ income',
+    'dist.q.tax.fund': 'The indivisible fund’s',
+    'dist.q.tax.bad': 'Enter an amount.',
+    'dist.q.tax.sum':
+      'These add up to {sum}, not {tax}.',
+    'dist.q.tax.fits':
+      'These add up to {tax}, the year’s income tax.',
+    'dist.q.notSeparable.open':
+      'Can’t separate this year?',
+    'dist.q.notSeparable.what':
+      'If your books can’t tell members’ income from others’, all of it counts as income from others, except the indivisible fund’s own (Law 17/2023, Art. 85). Income from members becomes 0, and members are paid from the others’ part, as your charter says. The tax office and the State use this separation to decide on tax relief and support, so ask your accountant what you could lose. You still answer income tax, what may be the indivisible fund’s and, if your charter pays by use, the members’ written agreements.',
+    'dist.q.notSeparable.record':
+      'It can’t be separated',
+    'dist.q.interest.ask':
+      'Is any of the year’s interest ({amount}) on the indivisible fund’s savings?',
+    'dist.q.interest.what':
+      'This doesn’t hold up the split. Until you answer, none of it counts as the indivisible fund’s.',
+    'dist.q.interest.yes':
+      'Yes. Pacioli then asks which lines.',
+    'dist.q.interest.no': 'No',
+    'dist.a.title':
+      'Your answers ({count})',
+    'dist.a.whoWhen':
+      '{by}, {at}: {reason}',
+    'dist.a.who': '{by}: {reason}',
+    'dist.a.takeBack': 'Take back',
+    'dist.a.takeBackOf':
+      'Take back: {answer}',
+    'dist.a.nothing':
+      'Nothing in writing with {name} in {year}',
+    'dist.a.agreement':
+      'Written agreement with {name} from {began}, still in force',
+    'dist.a.agreementTo':
+      'Written agreement with {name} from {began} to {ended}',
+    'dist.a.mark':
+      '{document}, {account}, {amount}: {purpose}',
+    'dist.a.markMember':
+      '{document}, {account}, {amount}: {purpose} (member: {name})',
+    'dist.a.markHousehold':
+      '{document}, {account}, {amount}: {purpose} (household of {name})',
+    'dist.a.unreadable':
+      'Pacioli can’t read this answer for {year}, so it doesn’t count.',
+    'dist.a.tax':
+      'Income tax: members {members}, others {others}, the indivisible fund {fund}',
+    'dist.a.management':
+      'Management costs: members bear {a} of {b} ({words})',
+    'dist.a.list':
+      'Accounts given one side: {accounts}',
+    'dist.a.notSeparable':
+      '{year}’s income can’t be separated',
+    'dist.a.interestYes':
+      'Some of the year’s interest is the indivisible fund’s',
+    'dist.a.interestNo':
+      'None of the year’s interest is the indivisible fund’s',
+    'dist.monthEnd.needs':
+      '{year}’s income distribution still needs answers: {count}. This doesn’t stop the close.',
+    'dist.monthEnd.link': 'Answer them',
+    'coop.members.agreement':
+      'Written agreement: {agreements}',
     'dist.refusal.splitCorrected':
       'Pacioli’s split between members, others and the indivisible fund was corrected since, and the income of {year} can’t be split yet: not every amount has a side.',
     'dist.refusal.noFund':

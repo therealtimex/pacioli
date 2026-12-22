@@ -11791,6 +11791,178 @@ export default language({
       'Przed podatkiem dochodowym: członkowie {members}, inni {others}, fundusz niepodzielny {fund}. Podatek dochodowy: {tax}. Koszty zarządu i inne koszty wspólne, {shared}, są już odjęte.',
     'dist.refusal.notKnown':
       'Dochodu za {year} nie można jeszcze podzielić: Pacioli nie wie o każdej kwocie, czy pochodzi od członków, od innych, czy należy do funduszu niepodzielnego. Właściciel określa to z księgowym.',
+    // Issue 265 step 5: what the owner still has to say, and has said.
+    'dist.q.title':
+      'Dochodu za {year} nie można jeszcze podzielić',
+    'dist.q.count':
+      'Do odpowiedzi pozostało: {count}. Zanim odpowiesz, zapytaj księgowego.',
+    'dist.q.ownerOnly':
+      'Na te pytania odpowiada właściciel.',
+    'dist.q.record': 'Zapisz',
+    'dist.q.choose': 'Wybierz',
+    'dist.q.missing':
+      'Uzupełnij to pole.',
+    'dist.q.recorded': 'Zapisano.',
+    'dist.q.takenBack': 'Wycofano.',
+    'dist.q.same':
+      'Nic się nie zmieniło: to było już zapisane.',
+    'dist.q.reaches.posted':
+      'Liczy się to także w roku {year}, którego podział jest już zaksięgowany ({entry}). Ten zapis pozostaje bez zmian. Zapytaj księgowego, czy wymaga korekty, zwłaszcza jeśli członkom już wypłacono pieniądze.',
+    'dist.q.reaches.draft':
+      'Jeśli szkic {entry} za {year} przestał się zgadzać, Pacioli odmówi jego zaksięgowania, a ta strona pokaże, co z nim zrobić.',
+    'dist.q.closed.posted':
+      'Podział za {year} jest już zaksięgowany ({entry}), więc odpowiedzi dotyczących tylko tego roku nie można zmienić. Zapis pozostaje bez zmian. Jeśli któraś odpowiedź była błędna, zapytaj księgowego, co zrobić, zwłaszcza jeśli członkom już wypłacono pieniądze.',
+    'dist.q.closed.named':
+      'Zapis {entry} został przez Ciebie wskazany jako podział za {year}, więc odpowiedzi dotyczących tylko tego roku nie można zmienić. Jeśli któraś odpowiedź była błędna, zapytaj księgowego, co zrobić. Wycofaj wskazanie tylko wtedy, gdy {entry} nie był podziałem: w przeciwnym razie Pacioli może przygotować kolejny, a członkowie otrzymaliby uznanie dwa razy.',
+    'dist.q.moved':
+      'Kwoty za ten rok zmieniły się od Twojej odpowiedzi z {date}. Sprawdź odpowiedź i zapisz ją ponownie.',
+    'dist.q.costsToo':
+      'Jeśli to nie jest działalność z członkami, jej koszty też nią nie są (dekret 113/2024, art. 20). Sprawdź także ich oznaczenia.',
+    'dist.q.block.agreements':
+      'Pisemne umowy z członkami ({count})',
+    'dist.q.block.lines':
+      'Czego dotyczyły te kwoty ({count})',
+    'dist.q.block.management': 'Koszty zarządu',
+    'dist.q.block.tax': 'Podatek dochodowy',
+    'dist.q.agreements.why':
+      'Działalność z członkiem liczy się jako działalność z członkami tylko wtedy, gdy w jej dniu obowiązuje pisemna umowa (ustawa 17/2023, art. 4). W Pacioli nie zapisano żadnej umowy z tymi członkami.',
+    'dist.q.agreements.only':
+      'Zapisz tylko umowę, którą masz na piśmie, z datami w niej podanymi. Jeśli podpisano ją po działalności, którą ma obejmować, najpierw zapytaj księgowego.',
+    'dist.q.agreements.business':
+      'Dokumenty: {count} · {amount} · od {first} do {last}',
+    'dist.q.agreements.kind':
+      'Co jest na piśmie z: {name}?',
+    'dist.q.agreements.written':
+      'Pisemna umowa',
+    'dist.q.agreements.none':
+      'W {year} nic na piśmie',
+    'dist.q.agreements.noneWhat':
+      'Działalność z: {name} w {year} liczy się wtedy jako działalność z innymi i nie wchodzi do korzystania tego członka ze spółdzielni.',
+    'dist.q.agreements.began':
+      'Początek umowy',
+    'dist.q.agreements.ended':
+      'Koniec umowy (puste: nadal obowiązuje)',
+    'dist.q.agreements.order':
+      'Umowa nie może zakończyć się przed swoim początkiem.',
+    'dist.q.lines.account':
+      '{account} · liczba kwot: {count} · {amount}',
+    'dist.q.lines.all':
+      'To samo dla wszystkich',
+    'dist.q.lines.what':
+      'Czego dotyczył dokument {name}?',
+    'dist.q.lines.returned':
+      'Odpowiedź dla oryginału obejmuje też jego zwrot {name}.',
+    'dist.q.lines.none':
+      'Pacioli nie może przyjąć jednej odpowiedzi dla tej kwoty. Zapytaj księgowego, jak ją ująć, i poproś agenta o poprawkę.',
+    'dist.q.lines.whole':
+      'Ta odpowiedź obejmuje całe konto {account} w tym roku.',
+    'dist.q.lines.as':
+      'Kogo wskazujesz?',
+    'dist.q.lines.member': 'Członek',
+    'dist.q.lines.household':
+      'Członek, którego gospodarstwa domowego to dotyczyło',
+    'dist.q.lines.shared':
+      'Dzielone tak jak koszty zarządu',
+    'dist.q.lines.missing':
+      'Odpowiedz przynajmniej na jedną kwotę.',
+    'dist.q.lines.record':
+      'Zapisz te odpowiedzi ({count})',
+    'dist.q.why.mark':
+      'Ten koszt wymaga podania celu: samo konto tego nie wskazuje.',
+    'dist.q.why.confirm':
+      'Na tym koncie mogą być różne rodzaje przychodów lub kosztów. Podaj, czego dotyczyła ta kwota.',
+    'dist.q.why.nobody':
+      'Ten przychód oznaczono jako przychód od członków, ale nie wskazano członka. Podaj, od którego członka pochodzi.',
+    'dist.q.why.several':
+      'Ten przychód oznaczono jako przychód od członków, ale zapis ma kilka stron i nie wszystkie liczą się jako członkowie z umową. Poproś agenta o ponowne wprowadzenie, po jednym zapisie na każdą stronę, albo wybierz działalność z innymi.',
+    'dist.q.why.sale':
+      'Pacioli nie znajduje faktury na te towary, więc nie wie, kto je kupił.',
+    'dist.q.why.loss':
+      'Składnik majątku niepodzielnego sprzedano ze stratą. Znane Pacioli przepisy przekazują funduszowi niepodzielnemu tylko zysk i nie mówią, kto ponosi stratę. Zapytaj księgowego.',
+    'dist.q.why.lines':
+      'Pacioli nie może dopasować tej kwoty do wierszy dokumentu.',
+    'dist.q.why.interest':
+      'Według Twojej odpowiedzi część odsetek z tego roku należy do funduszu niepodzielnego. Wskaż, która.',
+    'dist.q.share.open':
+      'Dziel to konto tak jak koszty zarządu',
+    'dist.q.share.what':
+      'Okólnik wymienia tylko konto 642. Dziel {account} w ten sam sposób tylko wtedy, gdy tak powie księgowy. Obejmuje to całe konto w tym roku, oprócz wierszy, dla których podano cel.',
+    'dist.q.management.why':
+      'Koszty zarządu (konto 642, także koszty sprzedaży): przepisy nie mówią, według jakiej podstawy je dzielić ani czy wolno je dzielić przy podziale dochodu. Jaką część ponoszą członkowie? Zapytaj księgowego.',
+    'dist.q.management.part':
+      'Część członków',
+    'dist.q.management.whole':
+      'Z całości',
+    'dist.q.management.revenue':
+      'Przychody roku w księgach: {amount}.',
+    'dist.q.management.shares':
+      'Członkowie ponoszą {members}, inni {others}.',
+    'dist.q.management.bad':
+      'Wpisz dwie liczby całkowite, pierwszą nie większą niż druga.',
+    'dist.q.management.words':
+      'Podstawa Twoimi słowami, na przykład „według przychodów”',
+    'dist.q.tax.why':
+      'Jaka część podatku dochodowego za ten rok przypada na dochód od członków, od innych i na dochód funduszu niepodzielnego? Pacioli tego nie oblicza. Wpisz 0 tam, gdzie nic nie przypada.',
+    'dist.q.tax.members': 'Dochód od członków',
+    'dist.q.tax.others': 'Dochód od innych',
+    'dist.q.tax.fund': 'Fundusz niepodzielny',
+    'dist.q.tax.bad': 'Wpisz kwotę.',
+    'dist.q.tax.sum':
+      'Suma tych części to {sum}, a nie {tax}.',
+    'dist.q.tax.fits':
+      'Suma tych części to {tax}, tyle co podatek dochodowy za ten rok.',
+    'dist.q.notSeparable.open':
+      'Nie da się rozdzielić tego roku?',
+    'dist.q.notSeparable.what':
+      'Jeśli księgi nie pozwalają odróżnić dochodu od członków od dochodu od innych, całość liczy się jako dochód od innych, oprócz własnego dochodu funduszu niepodzielnego (ustawa 17/2023, art. 85). Dochód od członków wynosi wtedy 0, a członkowie otrzymują wypłaty z części innych, zgodnie ze statutem. Urząd skarbowy i państwo na podstawie tego rozdzielenia decydują o ulgach podatkowych i wsparciu, więc zapytaj księgowego, co możesz stracić. Nadal trzeba odpowiedzieć na pytania o podatek dochodowy, o to, co może należeć do funduszu niepodzielnego, i, jeśli statut przewiduje wypłaty według korzystania, o pisemne umowy z członkami.',
+    'dist.q.notSeparable.record':
+      'Nie da się rozdzielić',
+    'dist.q.interest.ask':
+      'Czy część odsetek z tego roku ({amount}) pochodzi z oszczędności funduszu niepodzielnego?',
+    'dist.q.interest.what':
+      'To pytanie nie wstrzymuje podziału. Dopóki nie odpowiesz, żadna część odsetek nie liczy się jako dochód funduszu niepodzielnego.',
+    'dist.q.interest.yes':
+      'Tak. Pacioli zapyta potem, które wiersze.',
+    'dist.q.interest.no': 'Nie',
+    'dist.a.title':
+      'Twoje odpowiedzi ({count})',
+    'dist.a.whoWhen':
+      '{by}, dnia {at}: {reason}',
+    'dist.a.who': 'Zapis: {by}: {reason}',
+    'dist.a.takeBack': 'Wycofaj',
+    'dist.a.takeBackOf':
+      'Wycofaj: {answer}',
+    'dist.a.nothing':
+      'W {year} nic na piśmie z: {name}',
+    'dist.a.agreement':
+      'Pisemna umowa z: {name}, od {began}, nadal obowiązuje',
+    'dist.a.agreementTo':
+      'Pisemna umowa z: {name}, od {began} do {ended}',
+    'dist.a.mark':
+      '{document}, konto {account}, {amount}: {purpose}',
+    'dist.a.markMember':
+      '{document}, {account}, {amount}: {purpose} (członek: {name})',
+    'dist.a.markHousehold':
+      '{document}, {account}, {amount}: {purpose} (gospodarstwo domowe członka: {name})',
+    'dist.a.unreadable':
+      'Pacioli nie może odczytać tej odpowiedzi za {year}, więc się nie liczy.',
+    'dist.a.tax':
+      'Podatek dochodowy: członkowie {members}, inni {others}, fundusz niepodzielny {fund}',
+    'dist.a.management':
+      'Koszty zarządu: członkowie ponoszą {a} z {b} ({words})',
+    'dist.a.list':
+      'Konta przypisane do jednej strony: {accounts}',
+    'dist.a.notSeparable':
+      'Dochodu za {year} nie da się rozdzielić',
+    'dist.a.interestYes':
+      'Część odsetek z tego roku należy do funduszu niepodzielnego',
+    'dist.a.interestNo':
+      'Żadna część odsetek z tego roku nie należy do funduszu niepodzielnego',
+    'dist.monthEnd.needs':
+      'Podział dochodu za {year} wymaga jeszcze odpowiedzi: {count}. Nie wstrzymuje to zamknięcia.',
+    'dist.monthEnd.link': 'Odpowiedz',
+    'coop.members.agreement':
+      'Pisemna umowa: {agreements}',
     'dist.refusal.splitCorrected':
       'Podział Pacioli między członków, innych i fundusz niepodzielny został od tego czasu poprawiony, a dochodu za {year} nie można jeszcze podzielić: nie każda kwota ma swoją stronę.',
     'dist.refusal.noFund':

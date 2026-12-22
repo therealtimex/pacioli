@@ -109,8 +109,21 @@ function body(
         ? t(key, { entry: String(d.entry), year: String(d.fiscalYear) })
         : null;
     case 'DISTRIBUTION_POSTED':
-      return Array.isArray(d.posted) && d.posted.length
-        ? t(key, { entries: d.posted.map(String).join(', ') })
+      if (Array.isArray(d.posted) && d.posted.length)
+        return t(key, { entries: d.posted.map(String).join(', ') });
+      // An answer about the year itself: it can't change any more.
+      return str(d.entry) && str(d.fiscalYear)
+        ? t('dist.q.closed.posted', {
+            entry: String(d.entry),
+            year: String(d.fiscalYear),
+          })
+        : null;
+    case 'DISTRIBUTION_NAMED':
+      return str(d.entry) && str(d.fiscalYear)
+        ? t('dist.q.closed.named', {
+            entry: String(d.entry),
+            year: String(d.fiscalYear),
+          })
         : null;
     case 'ACCOUNT_CLOSED':
       return str(d.account) ? t(key, { account: String(d.account) }) : null;
