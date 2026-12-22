@@ -144,10 +144,10 @@ test('314: sold with a coupon that can still be used', async (t) => {
     isEnabled: true,
     pricingRule: own.name,
     maximumUse: 3,
-    minAmount: pesa(1),
+    minAmount: pesa(0),
     maxAmount: pesa(9999),
     validFrom: '2024-01-01',
-    validTo: '2024-03-01',
+    validTo: '2099-12-31',
   });
   await coupon.sync();
   const doc = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
@@ -159,17 +159,13 @@ test('314: sold with a coupon that can still be used', async (t) => {
   await doc.append('coupons', { coupons: 'FIVE' });
   await doc.sync();
   await doc.submit();
-  // Issue 300: the count is written beside the posting, which doesn't wait.
-  const used = async () => {
-    for (let i = 0; ; i++) {
-      await new Promise((done) => setTimeout(done, 100));
-      const [row] = await fyo.db.getAllRaw(ModelNameEnum.CouponCode, {
+  const used = async () =>
+    (
+      await fyo.db.getAllRaw(ModelNameEnum.CouponCode, {
         fields: ['used'],
         filters: { name: 'FIVE' },
-      });
-      if ((i && row.used === 1) || i > 50) return row.used;
-    }
-  };
+      })
+    )[0].used;
   t.deepEqual([doc.grandTotal!.float, await used()], [380, 1], 'the sale');
 
   const back = (await (await again(doc)).getReturnDoc()) as SalesInvoice;

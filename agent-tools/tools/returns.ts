@@ -36,7 +36,7 @@
  * - A line's discount amount is per unit, so a partial return takes its
  *   share (task rd2). The core also shares an invoice discount amount.
  * - discount after tax (core-dev: lead to decide whether it is allowed);
- * - loyalty points, pricing rules. (Stock-tracked items were refused until
+ * - goods a pricing rule gave for free (issue 304). (Stock-tracked items were refused until
  *   #61 part 2: the note moves no stock; draft_stock_return_for_note drafts
  *   its goods' returns once it is posted.)
  *
@@ -139,6 +139,17 @@ const nonZero = (v: unknown) => !!v && !(v as Money).isZero();
 const perUnitDiscount = (row: Doc): Money | null =>
   row.setItemDiscountAmount && nonZero(row.itemDiscountAmount) ? (row.itemDiscountAmount as Money) : null;
 
+/**
+ * Issue 304: a rule's price or discount is on the sale's lines, and the return
+ * repeats those (no rule prices a return). Goods given free by a rule are
+ * another matter: which of them comes back with a part isn't known.
+ */
+function freeGoodsRefusal(invoice: Doc): string | null {
+  const free = ((invoice.items as Doc[]) ?? []).filter((r) => r.isFreeItem).map((r) => `${String(r.item)} × ${shownQuantity(Number(r.quantity))}`);
+  if (!free.length) return null;
+  return `${invoice.name!} has goods that a pricing rule gave for free (${free.join(', ')}), and your agent can’t return such a sale yet. Ask the accountant how to record what is given back`;
+}
+
 /** Why `invoice` cannot be returned by agent tools, or null. */
 function refusalFor(invoice: Doc): string | null {
   const name = invoice.name!;
@@ -174,8 +185,7 @@ function refusalFor(invoice: Doc): string | null {
     if (isSingaporeCompany(invoice.fyo)) return `${name} was partly paid with loyalty points, and returns of such sales in Singapore are not supported yet. Ask the accountant how to record what is given back`;
     if (!(invoice as Invoice).keptLoyaltyValue()) return `it isn't known what the loyalty points on ${name} were worth when it posted, so its return can't be worked out. Ask the accountant how to record what is given back`;
   }
-  if (((invoice.pricingRuleDetail as Doc[]) ?? []).length) return `${name} had a pricing rule applied`;
-  return null;
+  return freeGoodsRefusal(invoice);
 }
 
 type Returnable = Doc & {
@@ -301,7 +311,13 @@ async function plan(fyo: Fyo, input: CreditNoteInput) {
   }
 
   const refusal = refusalFor(invoice);
-  if (refusal) throw fieldError('invoice', refusal, 'BUSINESS_RULE_VIOLATION');
+  if (refusal)
+    throw fieldError(
+      'invoice',
+      refusal,
+      'BUSINESS_RULE_VIOLATION',
+      refusal === freeGoodsRefusal(invoice) ? { reason: 'RETURN_FREE_GOODS' } : undefined
+    );
   // Issue #5: a foreign invoice's credit note is in its currency at its rate
   // (the core copies both); the core refuses one after a settlement
   // (FOREIGN_RETURN_AFTER_SETTLEMENT).
@@ -565,7 +581,7 @@ export const createDraftCreditNote: WriteTool = {
   name: 'create_draft_credit_note',
   kind: 'write',
   description:
-    'Create a DRAFT credit note (posts nothing) against a submitted invoice: invoiceType SalesInvoice for a customer credit note, PurchaseInvoice for a supplier debit note. Omit `lines` to return everything still returnable on every line, or list items and quantities to return part. Give `returnReason`, why the note is given (required; it prints on the note and is approved with it; `reason` stays the audit reason of the write). Each line repeats the invoice line (rate, tax, account, and its discount: a percentage, or an amount off each unit, taken for each unit returned), and an invoice discount % is repeated too. When posted, it reverses those amounts and reduces the invoice outstanding. A note that returns everything that is left takes the invoice\'s remaining amounts exactly (`creditNote.exact`), so the invoice and its notes net to zero. A return of a sale partly paid with loyalty points gives its share of them back: `grandTotal` is the money, and `loyaltyReturned` says the points, what they were worth on the sale, their last day (`lastDay`, null: they don\'t expire) and whether the customer can use them now (`today.use`: ok, expired, none, off, ended or usedUp; `today.worth` when a point is worth something else now). `points` can be 0 though points paid for part of it: they go back whole, so tell the customer, and return the goods together where you can. Refused for a till sale, in Singapore, and where what the points were worth isn\'t known. To post it: request_approval, wait for the approver, then submit_document. The core shares an invoice discount given as an amount among returned lines. Discount after tax remains refused.',
+    'Create a DRAFT credit note (posts nothing) against a submitted invoice: invoiceType SalesInvoice for a customer credit note, PurchaseInvoice for a supplier debit note. Omit `lines` to return everything still returnable on every line, or list items and quantities to return part. Give `returnReason`, why the note is given (required; it prints on the note and is approved with it; `reason` stays the audit reason of the write). Each line repeats the invoice line (rate, tax, account, and its discount: a percentage, or an amount off each unit, taken for each unit returned), and an invoice discount % is repeated too. When posted, it reverses those amounts and reduces the invoice outstanding. A note that returns everything that is left takes the invoice\'s remaining amounts exactly (`creditNote.exact`), so the invoice and its notes net to zero. A return of a sale partly paid with loyalty points gives its share of them back: `grandTotal` is the money, and `loyaltyReturned` says the points, what they were worth on the sale, their last day (`lastDay`, null: they don\'t expire) and whether the customer can use them now (`today.use`: ok, expired, none, off, ended or usedUp; `today.worth` when a point is worth something else now). `points` can be 0 though points paid for part of it: they go back whole, so tell the customer, and return the goods together where you can. A sale made with a coupon or a pricing rule is returned at the price that was paid; the coupon stays used: tell the owner. If they want its use back, they raise the coupon\'s limit of uses by one themselves (never do it for them); that is one more use for anyone who has the code, not only for this customer. Refused when a pricing rule gave goods for free (details.reason RETURN_FREE_GOODS). A return of a sale with points is refused for a till sale, in Singapore, and where what the points were worth isn\'t known. To post it: request_approval, wait for the approver, then submit_document. The core shares an invoice discount given as an amount among returned lines. Discount after tax remains refused.',
   input: creditNoteInput,
   async run(ctx, input: CreditNoteInput, call) {
     const { fyo } = ctx;

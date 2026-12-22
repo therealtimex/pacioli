@@ -1264,7 +1264,6 @@ export abstract class Invoice extends Transactional {
       if (this.redeemLoyaltyPoints) await this._createLoyaltyPointEntry();
       else await loyaltyPointsForReturn(this);
       await this._updateIsItemsReturned();
-      await this.reduceUsedCountOfCoupons();
       await this.updateIsItemsFullyReturned(this);
     }
 
@@ -4431,6 +4430,9 @@ export abstract class Invoice extends Transactional {
 
     const docData = this.getValidDict(true, true);
     docData.pricingRuleDetail = [];
+    // Issue 304: nor the sale's coupons. A return uses none, and gives none
+    // back; its lines keep the price that was paid.
+    delete docData.coupons;
     // Pacioli (Spike 04 r2): a credit note is its own e-invoice (series and
     // number), and its VAT is not the invoice's stated VAT.
     delete docData.invoiceSeries;
@@ -4609,8 +4611,10 @@ export abstract class Invoice extends Transactional {
    * two rows with the same coupon both count. Only the count is written: the
    * coupon's own checks compare it with its rule as it is today, and a rule
    * shortened since would have kept the sale from posting or being cancelled.
+   * Issue 304: a return never changes it, whatever it carries.
    */
   async _addToCouponUses(change: 1 | -1) {
+    if (this.isReturn) return;
     const { db, doc, auth } = this.fyo;
     for (const { coupons } of this.coupons ?? []) {
       const name = coupons as string;
