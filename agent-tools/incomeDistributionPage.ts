@@ -18,7 +18,6 @@
 import type { Fyo } from 'fyo';
 import { companyToday } from 'models/companyTimeZone';
 import {
-  DISTRIBUTION_PREVIEW_NOTE,
   distributionDifferences,
   DistributionError,
   distributionReference,
@@ -27,8 +26,10 @@ import {
   distributionYear,
   IncomeDistribution,
   incomeDistribution,
+  previewNote,
   unitsToString,
 } from 'models/cooperative/distribution';
+import { saidNotSeparable } from 'models/cooperative/yearSides';
 import { namedDistributions } from 'models/cooperative/yearStatements';
 import { fiscalYearOf, statedFiscalYear } from 'models/fiscalYear';
 import { calendarDateString } from 'models/posting/postingContent';
@@ -168,6 +169,7 @@ export async function incomeDistributionPage(
       ...(typeof loss === 'string' ? { loss } : {}),
     };
   }
+  const notSeparable = await saidNotSeparable(fyo, fiscalYear);
   const entries = await entriesOf(fyo, fiscalYear, figures);
   return {
     fiscalYear,
@@ -178,7 +180,8 @@ export async function incomeDistributionPage(
       : [{ year: fiscalYear, fromDate, toDate }, ...years],
     inProgress: toDate >= today,
     currency: companyCurrency(fyo),
-    note: DISTRIBUTION_PREVIEW_NOTE,
+    note: previewNote(notSeparable),
+    notSeparable,
     distribution,
     refusal,
     entries,

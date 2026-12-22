@@ -41,6 +41,7 @@ import {
   postedMovedEntry,
   fractionHundredths,
   notCountedLines,
+  outsideAgreementLines,
   refusalWords,
   type IncomeDistributionPageView,
 } from '../lib/incomeDistribution';
@@ -132,6 +133,10 @@ const approvalLine = (a: { id: string; status: string }) => {
 const postedEntry = computed(
   () => page.value?.entries.find((e) => e.status === 'posted')
 );
+/** Issue 265: the posted one was split as Pacioli did it before. */
+const oldSplit = computed(
+  () => postedEntry.value?.stale?.fact.what === 'split'
+);
 /** task g113 (d113 FU 7): posted, then the books moved. */
 const postedMoved = computed(() =>
   page.value ? postedMovedEntry(page.value) : null
@@ -159,6 +164,11 @@ const fbWords = (f: { code: string; amount?: string }) =>
 /** Issue 265: whose invoices don't count as with members, and why. */
 const notCounted = computed(() =>
   d.value ? notCountedLines(d.value, t, money, day) : []
+);
+
+/** Issue 265: members' invoices outside their written agreement. */
+const outsideAgreement = computed(() =>
+  d.value ? outsideAgreementLines(d.value, t, money, day) : []
 );
 
 /** Issue 267: the indivisible fund's own income, or '' when there is none. */
@@ -266,6 +276,8 @@ const capBasis = (m: Member) =>
       context="page"
       :posted="postedEntry?.name"
       :named="!!postedEntry?.named"
+      :old-split="oldSplit"
+      :not-separable="page?.notSeparable"
       :reader="session.role === 'viewer'"
     />
 
@@ -450,7 +462,7 @@ const capBasis = (m: Member) =>
              entry once the books moved; the owner's way out. -->
           <Notice v-if="postedMoved" level="note" data-test="dist-posted-moved"
             >{{ t('dist.postedMovedNote', { entry: postedMoved.name })
-            }}<template v-if="owner"
+            }}<template v-if="owner && !oldSplit"
               >{{ ' ' }}{{ t('dist.postedMovedAsk') }}</template
             ></Notice
           >
@@ -502,6 +514,13 @@ const capBasis = (m: Member) =>
             >
               {{ fbWords(f) }}
             </p>
+            <ul
+              v-if="outsideAgreement.length"
+              class="list-disc space-y-1 pl-5 text-sm"
+              data-test="dist-outside-agreement"
+            >
+              <li v-for="n in outsideAgreement" :key="n.party">{{ n.text }}</li>
+            </ul>
             <!-- Issue 265: the invoice or the register may be what is wrong. -->
             <div
               v-if="notCounted.length"

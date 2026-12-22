@@ -202,7 +202,16 @@ async function checkMark(
   return { documentType, document, line, purpose, household };
 }
 
-/** Official members only, but for brokering, or a member's household. */
+/** Supplies to a member's household count as that member's (Circular 71). */
+const OF_A_HOUSEHOLD: readonly CooperativePurpose[] = [
+  'member-goods',
+  'member-services',
+];
+
+/**
+ * Official members only, but for a brokering fee, members' produce resold,
+ * or a member's household, whose member is named.
+ */
 async function checkMemberSale(
   fyo: Fyo,
   doc: Row,
@@ -222,6 +231,11 @@ async function checkMemberSale(
     return;
   }
   if (household) {
+    if (!OF_A_HOUSEHOLD.includes(purpose))
+      throw fieldError(
+        `${at}.household`,
+        `only goods or services sold to a member's household name the member. ${NOTHING}`
+      );
     if (isOfficialOn(rows, household, on)) return;
     throw refuse(
       `${at}.household`,
@@ -230,11 +244,14 @@ async function checkMemberSale(
       { party: household, date: on }
     );
   }
-  if (purpose === 'member-brokering') return;
+  // A fee somebody else pays, or members' produce resold: no member's use.
+  if (!OF_A_HOUSEHOLD.includes(purpose) && purpose !== 'member-loan') return;
   throw refuse(
-    `${at}.purpose`,
+    `${at}.${purpose === 'member-loan' ? 'purpose' : 'household'}`,
     'PURPOSE_NOT_MEMBER',
-    `${party} wasn't an official member on ${on}, so this sale can't be for members. If ${party} is of a member's household, name that member.`,
+    purpose === 'member-loan'
+      ? `${party} wasn't an official member on ${on}, and internal loans are to official members only. Mark it With others.`
+      : `${party} wasn't an official member on ${on}. Name the official member whose household this sale was for, or mark it With others.`,
     { party, date: on }
   );
 }
@@ -272,6 +289,7 @@ export async function markCooperativePurposes(
       return (
         !!f &&
         f.purpose === m.purpose &&
+        f.member === m.household &&
         f.account === m.line.account &&
         f.amount === m.line.amount &&
         f.item === m.line.item
@@ -308,6 +326,7 @@ export async function markCooperativePurposes(
           amount: m.line.amount,
           item: m.line.item,
           purpose: m.purpose,
+          ...(m.household ? { member: m.household } : {}),
           approverId: input.approverId,
           reason: input.reason,
           actionId,

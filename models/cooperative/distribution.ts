@@ -8,14 +8,13 @@
  * - **Income after tax:** the fiscal year's income − expense, closing
  *   entries left out. A loss (or nothing) is refused: nothing is
  *   distributed, and a loss is carried (Art. 89).
- * - **Internal and external** (Q-113-C4's default): income rows of sales
- *   invoices marked internal; expense rows of purchase invoices marked
- *   internal or external go to their side; every other cost is split by
- *   the year's revenue ratio. Unmarked income is external (Art. 85.1).
+ * - **From members, from others, the indivisible fund's own** (issue 265,
+ *   Decree 113/2024 Art. 20): models/cooperative/yearSides.ts. Not known
+ *   while any amount has no side (DISTRIBUTION_NOT_KNOWN).
  * - **The funds:** each takes its share of each side; indivisible funds
  *   first (Art. 86's lead-in). Never reads a fund's balance (C3).
- * - **3a:** the internal remainder by use (the charter's share, official
- *   members' internal invoices) and the rest by capital. **3b:** the
+ * - **3a:** the internal remainder by use (the charter's share, business
+ *   under a member's written agreement) and the rest by capital. **3b:** the
  *   external remainder by the charter's basis.
  * - **Capital** is capital-days (capital held × days held) on the members'
  *   capital account over the year (Q-113-C2). Labour contribution isn't
@@ -31,6 +30,11 @@
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
+import {
+  AgreementOn,
+  agreementOn,
+  agreementsInForce,
+} from 'models/cooperative/agreements';
 import {
   charterChanges,
   charterOn,
@@ -53,11 +57,17 @@ import {
   SideAmounts,
   wholeWeights,
 } from 'models/cooperative/sideShares';
-import { MemberLine, weightOf, yearSides } from 'models/cooperative/yearSides';
+import {
+  MemberLine,
+  PendingAmount,
+  weightOf,
+  yearSides,
+} from 'models/cooperative/yearSides';
 import { namedDistributions } from 'models/cooperative/yearStatements';
 import { fiscalYearOf } from 'models/fiscalYear';
 import { organizationTypeOn } from 'models/organizationType';
 import {
+  add,
   addDays,
   daysBetween,
   largestRemainder,
@@ -75,16 +85,51 @@ export const distributionReference = (fiscalYear: string) =>
 export const RETAINED_LEAF = '4211';
 
 /**
- * Task co1 (issue 265): the split of the income into from members and from
- * others doesn't follow the rule yet (pinned as a known fault in
- * agent-tools/tests/testCoopSplitFault265.spec.ts). Said with the figures,
- * on the draft and on its approval, until it does.
+ * Task co1 (issue 265; finance-architect's words): said with the figures, on
+ * the draft and on its approval. An accountant checks the split before
+ * members are paid, and what the rules leave open.
  */
-export const DISTRIBUTION_SPLIT_NOTE =
-  "Don't approve this distribution, or give its split to the tax office, before an accountant has checked the split between members and others. The rule takes only the costs directly related to business with members off the income from members (Decree 113/2024 Art. 20; from 2027-02-01, Decree 440/2026 Art. 24). Pacioli doesn't follow it yet: it goes by who each supplier is and shares other costs out by revenue, so the amounts for the funds and for each member can be wrong. Gifts for the indivisible fund, income from selling indivisible assets the State helped pay for, and interest on the fund belong to that fund (Law 17/2023 Art. 84 and 87), but if they were posted to an income account Pacioli shares them out among members too. For another indivisible asset sold, ask the accountant. If the accountant's amounts for the year are already posted as an ordinary journal entry, the year is done: don't draft, approve or post another distribution, or members are credited twice. The owner can name that entry on the Income distribution page, and Pacioli then refuses another.";
-export const DISTRIBUTION_PREVIEW_NOTE =
-  DISTRIBUTION_SPLIT_NOTE +
-  " A preview until a Vietnamese accountant has reviewed it: costs that aren't marked are split by the year's revenue ratio, capital is counted by days held, and labour contribution isn't counted (Law on Cooperatives 2023, Art. 86).";
+const SPLIT_FIRST =
+  "Don't approve this distribution, pay members from it, or give its split to the tax office, before an accountant has checked the split between members and others.";
+const SPLIT_RULE =
+  "Pacioli splits the year's income by what each amount was for: only costs directly related to business with members come off the income from members (Decree 113/2024 Art. 20; from 2027-02-01, Decree 440/2026 Art. 24).";
+const NOT_SEPARABLE_RULE =
+  "The owner stated that this year's income can't be separated, so everything except the indivisible fund's own income counts as from others (Law 17/2023 Art. 85).";
+const SPLIT_OPEN =
+  'The rules leave these points open, and the answers can change the amounts for the funds and for each member.';
+/** What the rules leave open (VN-Q25, Q26, Q30, Q31, Q33). */
+const OPEN_POINTS = [
+  'Whether management costs may also be shared between members and others when income is distributed, and on what basis: Pacioli uses the basis the owner stated.',
+  "Whether members' produce that the cooperative buys and resells is income from members: Pacioli counts it as from others unless the owner marked it.",
+  "Whether a loss on one side comes off the other side's income: Pacioli does that.",
+  'How much income tax each side bears: Pacioli uses the amounts the owner stated.',
+  "How much income is exempt from tax because it forms the indivisible fund (Decree 320/2025 Art. 4): Pacioli doesn't work it out.",
+];
+const SPLIT_LAST =
+  "If the accountant's amounts for the year are already posted as an ordinary journal entry, the year is done: don't draft, approve or post another distribution, or members are credited twice. The owner can name that entry on the Income distribution page, and Pacioli then refuses another.";
+const splitNote = (rule: string, points: readonly string[]) =>
+  [
+    SPLIT_FIRST,
+    rule,
+    SPLIT_OPEN,
+    ...points.map((p, i) => `(${i + 1}) ${p}`),
+    SPLIT_LAST,
+  ].join(' ');
+
+export const DISTRIBUTION_SPLIT_NOTE = splitNote(SPLIT_RULE, OPEN_POINTS);
+/** For a year the owner says can't be separated: only two points stay open. */
+export const DISTRIBUTION_NOT_SEPARABLE_NOTE = splitNote(
+  NOT_SEPARABLE_RULE,
+  OPEN_POINTS.slice(3)
+);
+const PREVIEW =
+  "A preview until a Vietnamese accountant has reviewed it: capital is counted by days held, and labour contribution isn't counted (Law on Cooperatives 2023, Art. 86).";
+export const DISTRIBUTION_PREVIEW_NOTE = `${DISTRIBUTION_SPLIT_NOTE} ${PREVIEW}`;
+/** The note first among a year's figures. */
+export const previewNote = (notSeparable: boolean) =>
+  notSeparable
+    ? `${DISTRIBUTION_NOT_SEPARABLE_NOTE} ${PREVIEW}`
+    : DISTRIBUTION_PREVIEW_NOTE;
 export const CAPITAL_DAYS_WORDS = 'Capital-days are capital held × days held.';
 
 export class DistributionError extends ValidationError {
@@ -195,6 +240,7 @@ export interface DistributionFallback {
     | 'OTHERS_NO_INCOME'
     | 'NO_MEMBER_SALES'
     | 'NOT_MEMBER_THAT_DAY'
+    | 'OUTSIDE_AGREEMENT'
     | 'UNNAMED_CAPITAL'
     | 'NO_USE'
     | 'NO_CAPITAL'
@@ -218,6 +264,16 @@ export interface DistributionNotCounted {
     amount: bigint;
   }[];
   membership: { kind: string; from: string }[];
+}
+
+/**
+ * Issue 265: a member's invoices marked With members on days their written
+ * agreement doesn't cover: business with others (Law 17/2023 Art. 4(2)).
+ */
+export interface DistributionOutsideAgreement {
+  party: string;
+  invoices: DistributionNotCounted['invoices'];
+  agreements: { began: string; ended: string }[];
 }
 
 export interface IncomeDistribution {
@@ -256,6 +312,8 @@ export interface IncomeDistribution {
   fallbacks: DistributionFallback[];
   /** NOT_MEMBER_THAT_DAY's parties, by name. */
   notCounted: DistributionNotCounted[];
+  /** OUTSIDE_AGREEMENT's members, by name. */
+  outsideAgreement: DistributionOutsideAgreement[];
   words: string[];
   accounts: { retained: string | null; capital: string | null };
 }
@@ -425,25 +483,28 @@ async function useBySales(
     const counts = (l: MemberLine) =>
       (!group || groups?.get(l.item) === group) &&
       (!account || l.account === account);
-    // In or out, by line, of what the invoice comes to before tax.
+    // By line and member, of what the invoice comes to before tax; the rest
+    // of each line is nobody's.
     const parts = lines.flatMap((l) => {
       const weight = weightOf(l.amount);
-      const { n, d } = counts(l) ? l.members : { n: 0n, d: 1n };
+      const theirs = counts(l) ? l.members : [];
+      const taken = theirs.reduce((s, m) => add(s, m.share), q(0n, 1n));
+      const rest = q(taken.d - taken.n, taken.d);
       return [
-        { weight, share: { n, d } },
-        { weight, share: { n: d - n, d } },
-      ];
+        ...theirs.map((m) => ({ party: m.party, weight, share: m.share })),
+        { party: '', weight, share: rest },
+      ].filter((p) => p.share.n > 0n);
     });
     const net = netUnits(fyo, inv, dec);
     const shares = shareByLines(net, wholeWeights(parts));
-    // Lines that cancel out: all of it when every line is a member's.
-    const all = lines.every((l) => counts(l) && l.members.n === l.members.d);
-    const value = shares
-      ? shares.reduce((s, v, i) => (i % 2 ? s : s + v), 0n)
-      : all
-      ? net
-      : 0n;
-    out.set(inv.party, (out.get(inv.party) ?? 0n) + value);
+    // Lines that cancel out: all of it when every line is one member's.
+    const [first] = parts;
+    if (shares)
+      parts.forEach((p, i) => {
+        if (p.party) out.set(p.party, (out.get(p.party) ?? 0n) + shares[i]);
+      });
+    else if (first?.party && parts.every((p) => p.party === first.party))
+      out.set(first.party, (out.get(first.party) ?? 0n) + net);
   }
   for (const [k, v] of out) if (v <= 0n) out.delete(k);
   return out;
@@ -456,15 +517,23 @@ async function itemGroups(fyo: Fyo): Promise<Map<string, string>> {
   return new Map(rows.map((r) => [String(r.name), String(r.itemGroup ?? '')]));
 }
 
-/** Per member, the year's use by marked invoices, in units: for purchases. */
+/**
+ * Per member, the year's use by marked invoices, in units: for purchases.
+ * `agreed` says whether an invoice is under a written agreement; those of a
+ * member with none recorded are in `waits` (issue 265). Not by the line's
+ * side: produce bought to resell is on the others' side, and is use. Without
+ * `agreed`, as Pacioli counted before, to know an old draft again.
+ */
 async function useByMember(
   fyo: Fyo,
   charter: CharterChange,
   marks: Map<string, CountedInvoice>,
   from: string,
   to: string,
-  dec: number
-): Promise<Map<string, bigint>> {
+  dec: number,
+  agreed?: (inv: CountedInvoice) => AgreementOn
+): Promise<{ use: Map<string, bigint>; waits: PendingAmount[] }> {
+  const waits: PendingAmount[] = [];
   const schemaName =
     charter.useMeasure === 'purchases'
       ? ModelNameEnum.PurchaseInvoice
@@ -473,7 +542,7 @@ async function useByMember(
   const inYear = [...marks.values()].filter(
     (r) => r.mark === 'internal' && r.date >= from && r.date <= to
   );
-  if (!inYear.length) return out;
+  if (!inYear.length) return { use: out, waits };
   const limited = !!(charter.useMeasureItemGroup || charter.useMeasureAccount);
   let groups = new Map<string, string>();
   if (charter.useMeasureItemGroup) groups = await itemGroups(fyo);
@@ -500,10 +569,22 @@ async function useByMember(
         value += unitsOf(fyo, fyo.pesa(String(l.amount ?? 0)).mul(rate), dec);
       }
     }
+    const under = value && agreed ? agreed(inv) : 'covered';
+    if (under === 'none')
+      waits.push({
+        why: 'agreement',
+        amount: -value,
+        account: '',
+        documentType: schemaName,
+        document: inv.name,
+        line: '',
+        party: inv.party,
+      });
+    if (under !== 'covered') continue;
     out.set(inv.party, (out.get(inv.party) ?? 0n) + value);
   }
   for (const [k, v] of out) if (v <= 0n) out.delete(k);
-  return out;
+  return { use: out, waits };
 }
 
 /**
@@ -681,6 +762,20 @@ export async function incomeDistribution(
       { field: 'fiscalYear' }
     );
 
+  const notKnown = (message: string, pending: readonly PendingAmount[]) =>
+    new DistributionError(
+      'DISTRIBUTION_NOT_KNOWN',
+      `${message} Nothing was drafted.`,
+      {
+        field: 'fiscalYear',
+        pending: pending.map((p) => ({
+          ...p,
+          amount: unitsToString(p.amount, dec),
+        })),
+        unreadable: y.unreadable,
+      }
+    );
+
   const notes: string[] = [];
   const fallbacks: DistributionFallback[] = [];
   let paid: SideAmounts;
@@ -690,21 +785,13 @@ export async function incomeDistribution(
     );
   else {
     if (!y.paid || !y.sides)
-      throw new DistributionError(
-        'DISTRIBUTION_NOT_KNOWN',
+      throw notKnown(
         `${yearWords} can't be split between members, others and the indivisible fund yet: ${
           y.pending.length
         } amount${
           y.pending.length === 1 ? " isn't" : "s aren't"
-        } on a side. The owner says which side each is on, with their accountant. Nothing was drafted.`,
-        {
-          field: 'fiscalYear',
-          pending: y.pending.map((p) => ({
-            ...p,
-            amount: unitsToString(p.amount, dec),
-          })),
-          unreadable: y.unreadable,
-        }
+        } on a side. The owner says which side each is on, with their accountant.`,
+        y.pending
       );
     paid = y.paid;
     if (y.sides.members < 0n) {
@@ -725,27 +812,29 @@ export async function incomeDistribution(
   // Marked With members, but the party had left, or was an associate, by the
   // invoice's date: with others (Law 17/2023 Art. 4(1)), and said. A bill's
   // mark decides nothing in the split, only use by purchases.
-  const notMembers = [
+  const thisYear = [
     ...sales.values(),
     ...(charter.useMeasure === 'purchases' ? purchases.values() : []),
-  ].filter((r) => r.notMember && r.date >= fromDate && r.date <= toDate);
+  ].filter((r) => r.date >= fromDate && r.date <= toDate);
+  const notMembers = thisYear.filter((r) => r.notMember);
+  const listed = (party: string, of: readonly CountedInvoice[]) =>
+    of
+      .filter((r) => r.party === party)
+      .sort(
+        (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name)
+      )
+      .map((r) => ({
+        schemaName: r.schemaName,
+        name: r.name,
+        date: r.date,
+        amount: netUnits(fyo, r, dec),
+      }));
   const notCounted = [...new Set(notMembers.map((r) => r.party))]
     .sort((a, b) => a.localeCompare(b))
     .map(
       (party): DistributionNotCounted => ({
         party,
-        invoices: notMembers
-          .filter((r) => r.party === party)
-          .sort(
-            (a, b) =>
-              a.date.localeCompare(b.date) || a.name.localeCompare(b.name)
-          )
-          .map((r) => ({
-            schemaName: r.schemaName,
-            name: r.name,
-            date: r.date,
-            amount: netUnits(fyo, r, dec),
-          })),
+        invoices: listed(party, notMembers),
         membership: rows
           .filter((r) => r.party === party)
           .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom))
@@ -763,6 +852,37 @@ export async function incomeDistribution(
         .join(
           ', '
         )}) wasn't an official member on the invoice's date, so they count as business with others (Art. 4). If the members register is wrong, the owner corrects it there.`
+    );
+  }
+  // Of a member, but on a day their written agreement doesn't cover.
+  const agreements = await agreementsInForce(fyo);
+  const agreedOn = (r: CountedInvoice) =>
+    agreementOn(agreements, r.party, r.agreedOn);
+  const outside = thisYear.filter(
+    (r) => r.mark === 'internal' && agreedOn(r) === 'outside'
+  );
+  const outsideAgreement = [...new Set(outside.map((r) => r.party))]
+    .sort((a, b) => a.localeCompare(b))
+    .map(
+      (party): DistributionOutsideAgreement => ({
+        party,
+        invoices: listed(party, outside),
+        agreements: agreements
+          .filter((a) => a.party === party)
+          .map(({ began, ended }) => ({ began, ended })),
+      })
+    );
+  if (outside.length) {
+    const amount = outside.reduce((s, r) => s + netUnits(fyo, r, dec), 0n);
+    fallbacks.push({ code: 'OUTSIDE_AGREEMENT', amount });
+    notes.push(
+      `Invoices of ${fmt(
+        amount
+      )} before tax are marked as business with members, but the member's written agreement (${outsideAgreement
+        .map((n) => n.party)
+        .join(
+          ', '
+        )}) doesn't cover their dates, so they count as business with others (Art. 4). If an agreement's dates are wrong, the owner corrects them.`
     );
   }
   const noSales =
@@ -822,7 +942,7 @@ export async function incomeDistribution(
 
   // The measures.
   const byRatio = by === 'ratio' || by === 'ratio-as-marked';
-  const use =
+  const { use, waits } =
     byRatio || charter.useMeasure === 'purchases'
       ? await useByMember(
           fyo,
@@ -830,9 +950,13 @@ export async function incomeDistribution(
           charter.useMeasure === 'purchases' ? purchases : sales,
           fromDate,
           toDate,
-          dec
+          dec,
+          byRatio ? undefined : agreedOn
         )
-      : await useBySales(fyo, charter, sales, y.memberLines, dec);
+      : {
+          use: await useBySales(fyo, charter, sales, y.memberLines, dec),
+          waits: y.useWaits,
+        };
   const capital = await capitalDaysByMember(
     fyo,
     await membersCapitalAccountOf(fyo),
@@ -842,6 +966,20 @@ export async function incomeDistribution(
   );
   const totalUse = [...use.values()].reduce((s, v) => s + v, 0n);
   const totalCapitalDays = [...capital.by.values()].reduce((s, v) => s + v, 0n);
+  // Left out quietly, these would pay the other members too much.
+  const useDecides =
+    (internalRemainder && (charter.useShare > 0 || !totalCapitalDays)) ||
+    (externalRemainder &&
+      (charter.externalBasis === 'use' || !totalCapitalDays));
+  if (waits.length && useDecides)
+    throw notKnown(
+      `${yearWords} can't be shared out by use yet: no written agreement is recorded with ${[
+        ...new Set(waits.map((p) => p.party)),
+      ].join(
+        ', '
+      )}, so it isn't known whether their business counts. The owner records it first.`,
+      waits
+    );
   if (capital.unnamed)
     fallbacks.push({ code: 'UNNAMED_CAPITAL', amount: capital.unnamed });
   if (capital.unnamed)
@@ -994,7 +1132,7 @@ export async function incomeDistribution(
       P
     )}, the year's income after tax.`,
   ];
-  notes.unshift(DISTRIBUTION_PREVIEW_NOTE);
+  notes.unshift(previewNote(y.notSeparable));
 
   return {
     fiscalYear,
@@ -1027,6 +1165,7 @@ export async function incomeDistribution(
     notes,
     fallbacks,
     notCounted,
+    outsideAgreement,
     words,
     accounts: {
       retained: await retainedAccount(fyo),

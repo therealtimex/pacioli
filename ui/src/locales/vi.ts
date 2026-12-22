@@ -10774,15 +10774,29 @@ export default language({
     'dist.check.title':
       'Hãy để kế toán của bạn kiểm tra cách tách thu nhập này trước',
     'dist.check.fact':
-      'Pacioli đã tách thu nhập trong năm thành phần từ thành viên và phần từ bên ngoài, nhưng chưa theo đúng quy định. Theo quy định, chỉ chi phí liên quan trực tiếp đến giao dịch với thành viên mới được trừ vào thu nhập từ thành viên (Nghị định 113/2024, Điều 20; từ ngày 01/02/2027 là Nghị định 440/2026, Điều 24). Pacioli lại căn cứ vào nhà cung cấp là ai và chia các chi phí khác theo doanh thu. Vì vậy, số tiền trích vào các quỹ và phần của từng thành viên có thể sai. Ngoài ra, khoản tặng cho dành cho quỹ chung không chia, thu nhập từ chuyển nhượng, thanh lý tài sản chung không chia do Nhà nước hỗ trợ và tiền lãi của quỹ này thuộc về quỹ (Luật 17/2023, Điều 84 và Điều 87). Nếu các khoản đó đã được ghi vào tài khoản thu nhập, Pacioli vẫn đem chia cả cho thành viên. Nếu đã bán tài sản chung không chia khác, hãy hỏi kế toán của bạn.',
+      'Pacioli tách thu nhập trong năm theo mục đích của từng khoản. Chỉ chi phí liên quan trực tiếp đến giao dịch với thành viên mới được trừ vào thu nhập từ thành viên (Nghị định 113/2024, Điều 20; từ ngày 01/02/2027 là Nghị định 440/2026, Điều 24). Kế toán của bạn vẫn phải kiểm tra cách tách này trước khi chi trả cho thành viên hoặc nộp số liệu cho cơ quan thuế. Quy định còn để ngỏ các điểm sau, và câu trả lời có thể làm thay đổi số tiền trích vào các quỹ và phần của từng thành viên:',
+    'dist.check.point.management':
+      'Chi phí quản lý: khi phân phối thu nhập, có được chia cả cho phần từ thành viên và phần từ bên ngoài không, và theo tiêu thức nào? Pacioli dùng tiêu thức bạn đã nêu.',
+    'dist.check.point.produce':
+      'Sản phẩm hợp tác xã mua của thành viên rồi bán lại: thu nhập đó là từ thành viên hay từ bên ngoài? Pacioli tính là từ bên ngoài, trừ khi bạn đã đánh dấu là với thành viên.',
+    'dist.check.point.loss':
+      'Lỗ từ giao dịch với thành viên hoặc với bên ngoài: có được trừ vào thu nhập của phần còn lại không? Pacioli trừ vào phần đó, để tổng số phân phối không vượt quá thu nhập trong năm.',
+    'dist.check.point.tax':
+      'Thuế thu nhập doanh nghiệp: bao nhiêu thuộc phần từ thành viên, phần từ bên ngoài và phần của quỹ chung không chia? Pacioli dùng số tiền bạn đã nêu.',
+    'dist.check.point.exempt':
+      'Phần thu nhập hình thành quỹ chung không chia được miễn thuế thu nhập doanh nghiệp (Nghị định 320/2025, Điều 4). Năm nay được miễn bao nhiêu? Pacioli không tính số này, nên hãy hỏi kế toán xem số thuế trong sổ đã tính đến khoản miễn chưa.',
+    'dist.check.factNotSeparable':
+      'Bạn đã xác nhận thu nhập năm nay không phân tách được, nên toàn bộ thu nhập, trừ phần của riêng quỹ chung không chia, được tính là từ bên ngoài (Luật 17/2023, Điều 85). Kế toán của bạn vẫn phải kiểm tra điều này trước khi chi trả cho thành viên hoặc nộp số liệu cho cơ quan thuế. Quy định còn để ngỏ các điểm sau:',
+    'dist.check.postedOldSplit':
+      '{entry} được tách theo cách cũ của Pacioli nên số tiền khác với số liệu ở đây; bút toán vẫn giữ nguyên, Pacioli không đề xuất bút toán điều chỉnh, và kế toán của bạn quyết định cách xử lý, nhất là khi đã chi trả cho thành viên hoặc đã nộp số liệu cho cơ quan thuế.',
     'dist.check.page':
       'Đừng duyệt việc phân phối và đừng nộp số liệu tách này cho cơ quan thuế trước khi kế toán của bạn kiểm tra.',
     'dist.check.approval':
-      'Đừng duyệt yêu cầu này và đừng nộp số liệu tách này cho cơ quan thuế trước khi kế toán của bạn kiểm tra. Nếu cách tách sai, hãy từ chối yêu cầu này và bảo trợ lý lập một bút toán thông thường theo số tiền kế toán của bạn đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
+      'Đừng duyệt yêu cầu này và đừng nộp số liệu tách này cho cơ quan thuế trước khi kế toán của bạn kiểm tra. Nếu cách tách sai, hãy từ chối yêu cầu này, sửa lại phần, tiêu thức hoặc số thuế trên trang Phân phối thu nhập, rồi bảo trợ lý lập lại. Nếu Pacioli vẫn không tách được như kế toán của bạn, hãy bảo trợ lý lập một bút toán thông thường theo số tiền kế toán đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
     'dist.check.batch':
-      'Đừng duyệt lô này và đừng nộp số liệu tách này cho cơ quan thuế trước khi kế toán của bạn kiểm tra {entry}. Nếu cách tách sai, hãy từ chối cả lô. Sau đó bảo trợ lý gửi lại yêu cầu duyệt cho các chứng từ còn lại, không kèm bút toán này, và lập một bút toán thông thường theo số tiền kế toán của bạn đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
+      'Đừng duyệt lô này và đừng nộp số liệu tách này cho cơ quan thuế trước khi kế toán của bạn kiểm tra {entry}. Nếu cách tách sai, hãy từ chối cả lô và bảo trợ lý gửi lại yêu cầu duyệt cho các chứng từ còn lại, không kèm bút toán này. Sửa lại phần, tiêu thức hoặc số thuế trên trang Phân phối thu nhập, rồi bảo trợ lý lập lại bút toán phân phối. Nếu Pacioli vẫn không tách được như kế toán của bạn, hãy bảo trợ lý lập một bút toán thông thường theo số tiền kế toán đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
     'dist.check.approved':
-      'Bút toán đã được duyệt nhưng chưa ghi sổ. Hãy bảo trợ lý khoan ghi sổ bút toán này, dù ghi riêng hay ghi theo lô, và đừng nộp số liệu tách này cho cơ quan thuế, trước khi kế toán của bạn kiểm tra. Nếu cách tách sai, đừng ghi sổ bút toán này. Cứ để nguyên, vì bản nháp đã duyệt thì không hủy được. Hãy bảo trợ lý lập một bút toán thông thường khác theo số tiền kế toán của bạn đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
+      'Bút toán đã được duyệt nhưng chưa ghi sổ. Hãy bảo trợ lý khoan ghi sổ bút toán này, dù ghi riêng hay ghi theo lô, và đừng nộp số liệu tách này cho cơ quan thuế, trước khi kế toán của bạn kiểm tra. Nếu cách tách sai, hãy sửa lại phần, tiêu thức hoặc số thuế trên trang Phân phối thu nhập. Khi số tiền đã thay đổi, Pacioli từ chối ghi sổ bút toán này, sau đó trợ lý có thể hủy và lập lại. Nếu Pacioli vẫn không tách được như kế toán của bạn, đừng ghi sổ bút toán này và hãy bảo trợ lý lập một bút toán thông thường theo số tiền kế toán đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
     'dist.check.posted':
       '{entry} đã được ghi sổ. Hãy để kế toán của bạn kiểm tra cách tách trước khi chi trả cho thành viên theo bút toán này hoặc nộp số liệu tách cho cơ quan thuế.',
     'dist.check.own':
@@ -10969,6 +10983,14 @@ export default language({
       '{entry} đã được ghi nhận là bút toán phân phối của năm {year}. Hãy rút lại trước.',
     'coop.refusal.DISTRIBUTION_POSTED':
       'Bút toán phân phối của năm đã được ghi sổ ({entries}).',
+    'dist.fb.OUTSIDE_AGREEMENT':
+      'Có hóa đơn đánh dấu Với thành viên, tổng cộng {amount} chưa thuế, nhưng thỏa thuận bằng văn bản của thành viên không có hiệu lực vào ngày hóa đơn. Các hóa đơn này được tính là giao dịch với bên ngoài (Điều 4).',
+    'dist.outsideAgreement.party':
+      '{party}: {invoices}. Thỏa thuận bằng văn bản: {agreements}.',
+    'dist.outsideAgreement.from':
+      'từ ngày {began}',
+    'dist.outsideAgreement.fromTo':
+      'từ ngày {began} đến ngày {ended}',
     'dist.fb.NOT_MEMBER_THAT_DAY':
       'Có hóa đơn đánh dấu Với thành viên, tổng cộng {amount} chưa thuế, nhưng vào ngày hóa đơn khách hàng hoặc nhà cung cấp không phải là thành viên chính thức. Các hóa đơn này được tính là giao dịch với bên ngoài (Điều 4).',
     'dist.fb.NO_MEMBER_SALES':

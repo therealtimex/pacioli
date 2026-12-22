@@ -37,6 +37,7 @@ import {
   LinePurpose,
   LinePurposes,
   MarkNotCounted,
+  PurposePart,
   sideOfPurpose,
 } from 'models/cooperative/linePurposes';
 import {
@@ -63,7 +64,7 @@ import {
   maySharePurpose,
   SideRow,
 } from 'models/regionalModels/vn/cooperativeSides';
-import { add, Q } from 'models/ownership/dayShares';
+import type { Q } from 'models/ownership/dayShares';
 import { ModelNameEnum } from 'models/types';
 
 /**
@@ -101,13 +102,13 @@ export interface PendingAmount {
   party: string;
 }
 
-/** A sale's line, and the share of it on the members' side. */
+/** A sale's line, and the shares of it that are a member's use. */
 export interface MemberLine {
   item: string;
   account: string;
   /** In the invoice's currency. */
   amount: string;
-  members: Q;
+  members: { party: string; share: Q }[];
 }
 
 export interface YearSides {
@@ -132,10 +133,15 @@ export interface YearSides {
   /** Returns whose copy says otherwise than their original's line. */
   returnsDiffer: string[];
   /**
-   * Sales to official members with a line on the members' side, all their
-   * lines: use by sales counts what the members' income does, no more.
+   * Sales with a line that is a member's use, all their lines: use by sales
+   * counts what the members' income does, no more.
    */
   memberLines: ReadonlyMap<string, MemberLine[]>;
+  /**
+   * In a year that can't be separated: sales to members with no agreement
+   * recorded. The split no longer waits for them, but use does.
+   */
+  useWaits: PendingAmount[];
   notSeparable: boolean;
 }
 
@@ -146,13 +152,14 @@ type Part = {
   purpose: CooperativePurpose | null;
   /** By the owner's mark, not by the line's own field. */
   marked: boolean;
+  /** The household's member the mark names, or ''. */
+  member: string;
   line: string;
 };
 type Placed = CooperativeSide | 'shared' | 'tax' | PendingWhy;
 
 const SIDES: readonly string[] = ['members', 'others', 'fund'];
 const text = (v: unknown) => String(v ?? '');
-const NONE: Q = { n: 0n, d: 1n };
 const NO_SIDES = (): SideAmounts => ({ members: 0n, others: 0n, fund: 0n });
 
 /** A decimal string as whole units of 10^-20, to weigh lines by. */
@@ -295,33 +302,24 @@ class YearSplit {
   /** A member's use of the cooperative: the lines on the members' side. */
   private noteMemberLines(name: string, lines: readonly LinePurpose[]) {
     const sale = this.saleOf(name);
-    if (
-      !sale ||
-      !(
-        sale.mark === 'internal' ||
-        isOfficialOn(this.members, sale.party, sale.date)
-      )
-    )
-      return;
+    if (!sale) return;
+    // The customer's own use, or for a household's sale its member's. A fee
+    // or a resale paid by someone else is in no member's use.
+    const own = this.toOfficial(sale) ? sale.party : '';
     const forMembers = lines.map((l) => ({
       item: l.item,
       account: l.account,
       amount: l.amount,
       members: l.parts
-        .filter(
-          (p) =>
-            (p.purpose
-              ? this.byPurpose(
-                  p.purpose,
-                  p.from === 'mark',
-                  ModelNameEnum.SalesInvoice,
-                  name
-                )
-              : this.unmarkedSale(name)) === 'members'
-        )
-        .reduce((sum, p) => add(sum, p.share), NONE),
+        .map((p) => ({
+          party: own || p.member,
+          share: p.share,
+          side: this.sideOfSale(p, name),
+        }))
+        .filter((p) => p.party && p.side === 'members')
+        .map(({ party, share }) => ({ party, share })),
     }));
-    if (forMembers.some((l) => l.members.n))
+    if (forMembers.some((l) => l.members.length))
       this.memberLines.set(name, forMembers);
   }
 
@@ -386,7 +384,7 @@ class YearSplit {
     lines: readonly LinePurpose[]
   ): Part[] | null {
     if (!lines.length)
-      return [{ amount, purpose: null, marked: false, line: '' }];
+      return [{ amount, purpose: null, marked: false, member: '', line: '' }];
     const own = lines.filter((l) => l.account === account);
     const parts = (own.length ? own : lines).flatMap((l) =>
       l.parts.map((p) => ({
@@ -394,6 +392,7 @@ class YearSplit {
         share: p.share,
         purpose: p.purpose,
         marked: p.from === 'mark',
+        member: p.member,
         line: l.line,
       }))
     );
@@ -404,7 +403,10 @@ class YearSplit {
     if (shares) return parts.map((p, i) => ({ ...p, amount: shares[i] }));
     // The lines cancel out: only one purpose, or none, for all still says.
     return parts.every(
-      (p) => p.purpose === first.purpose && p.marked === first.marked
+      (p) =>
+        p.purpose === first.purpose &&
+        p.marked === first.marked &&
+        p.member === first.member
     )
       ? [{ ...first, amount, line: '' }]
       : null;
@@ -418,7 +420,7 @@ class YearSplit {
     name: string
   ) {
     if (p.purpose) {
-      const placed = this.byPurpose(p.purpose, p.marked, type, name);
+      const placed = this.byPurpose({ ...p, purpose: p.purpose }, type, name);
       this.put(placed, p, account, type, name);
       return;
     }
@@ -440,7 +442,7 @@ class YearSplit {
 
   private put(
     placed: Placed,
-    p: Pick<Part, 'amount' | 'line'>,
+    p: Pick<Part, 'amount' | 'line' | 'member'>,
     account: string,
     type: string,
     name: string
@@ -449,7 +451,7 @@ class YearSplit {
       this.sums[placed as CooperativeSide] += p.amount;
     else if (placed === 'shared') this.shared += p.amount;
     else if (placed === 'tax') this.tax -= p.amount;
-    else this.wait(placed as PendingWhy, p.amount, account, type, name, p.line);
+    else this.wait(placed as PendingWhy, p.amount, account, type, name, p);
   }
 
   private wait(
@@ -458,7 +460,7 @@ class YearSplit {
     account: string,
     documentType: string,
     document: string,
-    line = ''
+    at: { line: string; member: string } = { line: '', member: '' }
   ) {
     if (!amount) return;
     this.pending.push({
@@ -467,8 +469,8 @@ class YearSplit {
       account,
       documentType,
       document,
-      line,
-      party: this.saleOf(document)?.party ?? '',
+      line: at.line,
+      party: at.member || (this.saleOf(document)?.party ?? ''),
     });
   }
 
@@ -478,8 +480,8 @@ class YearSplit {
   }
 
   /** A sale to a member, by the written agreement on its day. */
-  private toMember(sale: CountedInvoice): Placed {
-    const on = agreementOn(this.agreements, sale.party, sale.date);
+  private toMember(party: string, date: string): Placed {
+    const on = agreementOn(this.agreements, party, date);
     return on === 'covered'
       ? 'members'
       : on === 'outside'
@@ -487,35 +489,55 @@ class YearSplit {
       : 'agreement';
   }
 
+  /** To an official member that day, or marked With members (as marked). */
+  private toOfficial(sale: CountedInvoice): boolean {
+    return (
+      sale.mark === 'internal' ||
+      isOfficialOn(this.members, sale.party, sale.date)
+    );
+  }
+
+  /** The side of a part of a sale's line. */
+  private sideOfSale(p: PurposePart, name: string): Placed {
+    return p.purpose
+      ? this.byPurpose(
+          { purpose: p.purpose, marked: p.from === 'mark', member: p.member },
+          ModelNameEnum.SalesInvoice,
+          name
+        )
+      : this.unmarkedSale(name);
+  }
+
   /** What a line was for: a sale for members needs an agreement too. */
   private byPurpose(
-    purpose: CooperativePurpose,
-    marked: boolean,
+    p: { purpose: CooperativePurpose; marked: boolean; member: string },
     type: string,
     name: string
   ): Placed {
+    const { purpose, marked, member } = p;
     const side = sideOfPurpose(purpose);
     if (side !== 'members' || type !== (ModelNameEnum.SalesInvoice as string))
       return side;
     const sale = this.saleOf(name);
     if (!sale) return side;
-    if (
-      sale.mark === 'internal' ||
-      isOfficialOn(this.members, sale.party, sale.date)
-    )
-      return this.toMember(sale);
-    // Not an official member that day: a brokering fee still counts, and a
-    // member's household when the owner marked it, with a reason. Not one
-    // marked With members, for a party who wasn't a member after all.
-    return purpose === 'member-brokering' || (marked && !sale.notMember)
-      ? side
+    if (this.toOfficial(sale)) return this.toMember(sale.party, sale.date);
+    // Not an official member that day. A brokering fee still counts, and a
+    // resale of members' produce the owner marked so. A member's household
+    // counts as that member, whom the owner named.
+    if (purpose === 'member-brokering') return side;
+    if (purpose === 'member-produce')
+      return marked && !sale.notMember ? side : 'others';
+    return marked && member && isOfficialOn(this.members, member, sale.date)
+      ? this.toMember(member, sale.date)
       : 'others';
   }
 
   /** By the invoice's own mark, With members or With others. */
   private unmarkedSale(name: string): Placed {
     const sale = this.saleOf(name);
-    return sale?.mark === 'internal' ? this.toMember(sale) : 'others';
+    return sale?.mark === 'internal'
+      ? this.toMember(sale.party, sale.date)
+      : 'others';
   }
 
   private listed(account: string, entry: string, row: SideRow): Placed {
@@ -551,6 +573,7 @@ class YearSplit {
       weight: bigint;
       share: { n: bigint; d: bigint };
       to: Placed;
+      member: string;
     }[] = [];
     for (const u of sold) {
       const all = sold
@@ -563,18 +586,29 @@ class YearSplit {
           weight,
           share: { n: u.units * to.share.n, d: all * to.share.d },
           to: to.side,
+          member: to.member,
         });
     }
-    const only = parts[0]?.to;
-    if (only && parts.every((p) => p.to === only)) {
-      this.put(only, { amount, line: '' }, account, type, name);
+    const only = parts[0];
+    if (
+      only &&
+      parts.every((p) => p.to === only.to && p.member === only.member)
+    ) {
+      const { to, member } = only;
+      this.put(to, { amount, line: '', member }, account, type, name);
       return;
     }
     const shares = shareByLines(amount, wholeWeights(parts));
     if (!shares) this.wait('sale', amount, account, type, name);
     else
       parts.forEach((p, i) =>
-        this.put(p.to, { amount: shares[i], line: '' }, account, type, name)
+        this.put(
+          p.to,
+          { amount: shares[i], line: '', member: p.member },
+          account,
+          type,
+          name
+        )
       );
   }
 
@@ -583,30 +617,36 @@ class YearSplit {
     item: string;
     invoice: string | null;
     line: string | null;
-  }): Promise<{ side: Placed; share: { n: bigint; d: bigint } }[]> {
-    const whole = { n: 1n, d: 1n };
-    if (!u.invoice) return [{ side: 'sale', share: whole }];
+  }): Promise<{ side: Placed; share: Q; member: string }[]> {
+    const unknown = {
+      side: 'sale' as const,
+      share: { n: 1n, d: 1n },
+      member: '',
+    };
+    if (!u.invoice) return [unknown];
     const { invoice } = u;
     const lines = (
       await this.purposes.of(ModelNameEnum.SalesInvoice, invoice)
     ).filter((l) => (u.line ? l.line === u.line : l.item === u.item));
     const all = lines.reduce((s, l) => s + l.units, 0n);
     // Shipped, but on no line of the invoice.
-    if (!all) return [{ side: 'sale', share: whole }];
+    if (!all) return [unknown];
     return lines.flatMap((l) =>
       l.parts.map((p) => ({
-        side: p.purpose
-          ? this.byPurpose(
-              p.purpose,
-              p.from === 'mark',
-              ModelNameEnum.SalesInvoice,
-              invoice
-            )
-          : this.unmarkedSale(invoice),
+        side: this.sideOfSale(p, invoice),
+        member: p.member,
         share: { n: l.units * p.share.n, d: all * p.share.d },
       }))
     );
   }
+}
+
+/** Whether the owner stated that the year's income can't be separated. */
+export async function saidNotSeparable(
+  fyo: Fyo,
+  fiscalYear: string
+): Promise<boolean> {
+  return !!(await yearStatementValues(fyo, fiscalYear)).values['not-separable'];
 }
 
 /** Closing entries move the year's result; they are no income or cost. */
@@ -713,6 +753,7 @@ export async function yearSides(
       sums.others += others;
     }
   }
+  const useWaits: PendingAmount[] = [];
   if (notSeparable) {
     // Art. 85(1): all of it counts as from others; the fund's stays its own.
     sums.others += sums.members;
@@ -724,6 +765,11 @@ export async function yearSides(
         continue;
       sums.others += p.amount;
       split.pending.splice(i, 1);
+      if (
+        p.why === 'agreement' &&
+        p.documentType === (ModelNameEnum.SalesInvoice as string)
+      )
+        useWaits.push(p);
     }
   }
 
@@ -767,6 +813,7 @@ export async function yearSides(
     marks: await purposes.notCounted(),
     returnsDiffer: [...split.returnsDiffer].sort((a, b) => a.localeCompare(b)),
     memberLines: split.memberLines,
+    useWaits,
     notSeparable,
   };
 }

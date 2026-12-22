@@ -268,6 +268,10 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     ...(row.donorRestriction
       ? { donorRestriction: String(row.donorRestriction) }
       : {}),
+    // Issue 265: a cooperative's line, only when set.
+    ...(row.cooperativePurpose
+      ? { cooperativePurpose: String(row.cooperativePurpose) }
+      : {}),
   }));
 
   // gst1 (Refs #175): a row's stored rate is one line's when its lines are
@@ -490,6 +494,10 @@ export async function serializeJournalEntry(fyo: Fyo, doc: Doc) {
       // #90: only when set.
       ...(row.donorRestriction
         ? { donorRestriction: row.donorRestriction as string }
+        : {}),
+      // Issue 265: a cooperative's line, only when set.
+      ...(row.cooperativePurpose
+        ? { cooperativePurpose: row.cooperativePurpose as string }
         : {}),
       ...(row.referenceName
         ? {

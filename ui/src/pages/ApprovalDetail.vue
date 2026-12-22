@@ -1077,6 +1077,7 @@ usePageTitle(() =>
               "
               context="approval"
               :year="approval.distributionSplit.fiscalYear"
+              :not-separable="approval.distributionSplit.notSeparable"
               :approved="approval.status === 'approved'"
               :reader="reader"
             />

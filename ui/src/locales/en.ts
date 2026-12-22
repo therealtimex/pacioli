@@ -11015,15 +11015,29 @@ export default language({
     'dist.check.title':
       'Have your accountant check this split first',
     'dist.check.fact':
-      'Pacioli has split the year’s income between members and others, but not yet by the rule. The rule takes only the costs directly related to business with members off the income from members (Decree 113/2024, Art. 20; from 1 February 2027, Decree 440/2026, Art. 24). Pacioli goes by who each supplier is, and shares other costs out by revenue. So the amounts for the funds and for each member can be wrong. Also, gifts for the indivisible fund, income from selling indivisible assets the State helped pay for, and interest on the fund belong to that fund (Law 17/2023, Art. 84 and 87). If any of it was posted to an income account, Pacioli shares it out among members too. If you sold another indivisible asset, ask your accountant.',
+      'Pacioli splits the year’s income by what each amount was for. Only costs directly related to business with members come off the income from members (Decree 113/2024, Art. 20; from 1 February 2027, Decree 440/2026, Art. 24). Your accountant must still check the split before members are paid or it goes to the tax office. The rules leave these points open, and the answers can change the amounts for the funds and for each member:',
+    'dist.check.point.management':
+      'Management costs: may they also be shared between members and others when income is distributed, and on what basis? Pacioli uses the basis you stated.',
+    'dist.check.point.produce':
+      'Members’ produce that the cooperative buys and resells: is that income from members or from others? Pacioli counts it as from others, unless you marked it as with members.',
+    'dist.check.point.loss':
+      'A loss on business with members or with others: does the income from the other side bear it? Pacioli takes it off that income, so no more than the year’s income is paid out.',
+    'dist.check.point.tax':
+      'Income tax: how much belongs to members’ income, to others’ and to the indivisible fund’s? Pacioli uses the amounts you stated.',
+    'dist.check.point.exempt':
+      'Income that forms the indivisible fund is exempt from income tax (Decree 320/2025, Art. 4). How much is exempt this year? Pacioli doesn’t work it out, so ask whether the tax in your books allows for it.',
+    'dist.check.factNotSeparable':
+      'You stated that this year’s income can’t be separated, so everything except the indivisible fund’s own income counts as from others (Law 17/2023, Art. 85). Your accountant must still check this before members are paid or it goes to the tax office. The rules leave these points open:',
+    'dist.check.postedOldSplit':
+      '{entry} was split the way Pacioli did it before, so its amounts differ from the figures here; it stays as posted, Pacioli proposes no correcting entry, and your accountant decides what to do, above all if members were already paid or the split went to the tax office.',
     'dist.check.page':
       'Don’t approve the distribution, or give this split to the tax office, before your accountant has checked it.',
     'dist.check.approval':
-      'Don’t approve this, or give the split to the tax office, before your accountant has checked it. If the split is wrong, reject this request and ask your agent to draft your accountant’s amounts as an ordinary journal entry. The General Meeting of members must have passed the amounts you post.',
+      'Don’t approve this, or give the split to the tax office, before your accountant has checked it. If the split is wrong, reject this request, correct the sides, the basis or the tax on the Income distribution page, and ask your agent to draft it again. If Pacioli still can’t give your accountant’s split, ask your agent to draft your accountant’s amounts as an ordinary journal entry. The General Meeting of members must have passed the amounts you post.',
     'dist.check.batch':
-      'Don’t approve this batch, or give the split to the tax office, before your accountant has checked {entry}. If its split is wrong, reject the batch. Then ask your agent to request the other documents again without it, and to draft your accountant’s amounts as an ordinary journal entry. The General Meeting of members must have passed the amounts you post.',
+      'Don’t approve this batch, or give the split to the tax office, before your accountant has checked {entry}. If its split is wrong, reject the batch and ask your agent to request the other documents again without it. Correct the sides, the basis or the tax on the Income distribution page, and ask your agent to draft the distribution again. If Pacioli still can’t give your accountant’s split, ask your agent to draft your accountant’s amounts as an ordinary journal entry. The General Meeting of members must have passed the amounts you post.',
     'dist.check.approved':
-      'It’s approved but not posted yet. Ask your agent not to post it, alone or with its batch, and don’t give the split to the tax office, before your accountant has checked it. If the split is wrong, it must stay unposted, because an approved draft can’t be discarded. Ask your agent to draft your accountant’s amounts as an ordinary journal entry instead. The General Meeting of members must have passed the amounts you post.',
+      'It’s approved but not posted yet. Ask your agent not to post it, alone or with its batch, and don’t give the split to the tax office, before your accountant has checked it. If the split is wrong, correct the sides, the basis or the tax on the Income distribution page. Once the amounts change, Pacioli refuses to post this one, and your agent can then discard it and draft it again. If Pacioli still can’t give your accountant’s split, leave this one unposted and ask your agent to draft your accountant’s amounts as an ordinary journal entry. The General Meeting of members must have passed the amounts you post.',
     'dist.check.posted':
       '{entry} is already posted. Have your accountant check its split before members are paid from it or the split goes to the tax office.',
     'dist.check.own':
@@ -11210,6 +11224,14 @@ export default language({
       '{entry} is already recorded as {year}’s distribution. Withdraw that first.',
     'coop.refusal.DISTRIBUTION_POSTED':
       'The year’s distribution is already posted ({entries}).',
+    'dist.fb.OUTSIDE_AGREEMENT':
+      'Invoices of {amount} before tax are marked With members, but the member’s written agreement doesn’t cover their dates. They count as business with others (Art. 4).',
+    'dist.outsideAgreement.party':
+      '{party}: {invoices}. Written agreement: {agreements}.',
+    'dist.outsideAgreement.from':
+      'from {began}',
+    'dist.outsideAgreement.fromTo':
+      'from {began} to {ended}',
     'dist.fb.NOT_MEMBER_THAT_DAY':
       'Invoices of {amount} before tax are marked With members, but their customer or supplier wasn’t an official member on the invoice’s date. They count as business with others (Art. 4).',
     'dist.fb.NO_MEMBER_SALES':

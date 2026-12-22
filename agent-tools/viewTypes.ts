@@ -691,6 +691,8 @@ export interface ApprovalView {
   vatCutLeft?: VatCutLeftView;
   /** Issue 265: a cooperative's distribution draft. Display only. */
   distributionSplit?: DistributionSplitNoteView;
+  /** Issue 265: a sale that counts with a member. Display only. */
+  memberAgreement?: MemberAgreementView;
   /**
    * Task vn12 (issue 116): an unposted Opening Entry beside other live ones
    * (openings.ts openingBeside), or with stock received item by item too.
@@ -734,6 +736,18 @@ export interface DistributionSplitNoteView {
   note: string;
   /** Posting would refuse it, so the note says why; absent otherwise. */
   outOfDate?: true;
+  /** The owner stated that the year's income can't be separated. */
+  notSeparable?: true;
+}
+
+/**
+ * Issue 265: the written agreement a sale with a cooperative's member counts
+ * under, on the sale's day; null: none is recorded for that day.
+ */
+export interface MemberAgreementView {
+  party: string;
+  date: string;
+  agreement: { began: string; ended: string | null } | null;
 }
 
 /** Issue 258: agent-tools/vatCut.ts VatCutNote. */
@@ -1210,6 +1224,13 @@ export interface BatchView {
     schemaName: string;
     name: string;
   } & DistributionSplitNoteView)[];
+  /** Issue 265: its sales with a member and no agreement. Display only. */
+  memberAgreementsMissing?: {
+    schemaName: string;
+    name: string;
+    party: string;
+    date: string;
+  }[];
   /** Task vn12: its Opening Entries, as openingBeside. Display only. */
   openingsBeside?: ({ name: string } & OpeningBesideView)[];
   /** Issue 237: how many items have open control findings. Display only. */
@@ -2661,6 +2682,15 @@ export interface IncomeDistributionView {
     }[];
     membership: { kind: string; from: string }[];
   }[];
+  /**
+   * Issue 265: members' invoices marked With members on days their written
+   * agreement doesn't cover (`ended` empty: it still stands). With others.
+   */
+  outsideAgreement: {
+    party: string;
+    invoices: IncomeDistributionView['notCounted'][number]['invoices'];
+    agreements: { began: string; ended: string }[];
+  }[];
 }
 export interface IncomeDistributionPageView {
   fiscalYear: string;
@@ -2679,6 +2709,8 @@ export interface IncomeDistributionPageView {
    * Issue 265: posted entries after the year that take income out of 421,
    * which the owner can name as its distribution; empty once one is posted.
    */
+  /** Issue 265: the owner stated that the year can't be separated. */
+  notSeparable: boolean;
   candidates: {
     entry: string;
     date: string;

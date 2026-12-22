@@ -11593,15 +11593,29 @@ export default language({
     'dist.check.title':
       'Najpierw niech księgowy sprawdzi, co pochodzi od członków, a co od innych',
     'dist.check.fact':
-      'Pacioli podzielił dochód roku na część od członków i część od innych, ale jeszcze nie według przepisu. Przepis pozwala odjąć od dochodu od członków tylko koszty bezpośrednio związane z działalnością z członkami (dekret 113/2024, art. 20; od 1 lutego 2027 dekret 440/2026, art. 24). Pacioli kieruje się tym, kim jest dostawca, a pozostałe koszty dzieli według przychodów. Dlatego kwoty funduszy i udziały poszczególnych członków mogą być błędne. Ponadto darowizny na fundusz niepodzielny, dochód ze sprzedaży majątku niepodzielnego współfinansowanego przez państwo i odsetki od tego funduszu należą do funduszu (ustawa 17/2023, art. 84 i 87). Jeśli zaksięgowano je na koncie przychodów, Pacioli dzieli je także między członków. Jeśli sprzedano inny majątek niepodzielny, zapytaj księgowego.',
+      'Pacioli dzieli dochód roku według tego, czego dotyczyła każda kwota. Od dochodu od członków odejmuje się tylko koszty bezpośrednio związane z działalnością z członkami (dekret 113/2024, art. 20; od 1 lutego 2027 dekret 440/2026, art. 24). Księgowy nadal musi sprawdzić podział, zanim członkowie dostaną pieniądze lub kwoty trafią do urzędu skarbowego. Przepisy nie rozstrzygają poniższych kwestii, a odpowiedzi mogą zmienić kwoty funduszy i udziały poszczególnych członków:',
+    'dist.check.point.management':
+      'Koszty zarządu: czy przy podziale dochodu można je także rozdzielić między część od członków i od innych, i według jakiej podstawy? Pacioli stosuje podstawę podaną przez Ciebie.',
+    'dist.check.point.produce':
+      'Produkty kupione od członków i odsprzedane przez spółdzielnię: czy ten dochód pochodzi od członków, czy od innych? Pacioli liczy go jako dochód od innych, chyba że oznaczono go jako z członkami.',
+    'dist.check.point.loss':
+      'Strata na działalności z członkami albo z innymi: czy pokrywa ją dochód z drugiej części? Pacioli odejmuje ją od tego dochodu, więc nie wypłaca się więcej niż dochód roku.',
+    'dist.check.point.tax':
+      'Podatek dochodowy: ile przypada na dochód od członków, od innych i na dochód funduszu niepodzielnego? Pacioli stosuje kwoty podane przez Ciebie.',
+    'dist.check.point.exempt':
+      'Dochód tworzący fundusz niepodzielny jest zwolniony z podatku dochodowego (dekret 320/2025, art. 4). Jaka kwota jest zwolniona w tym roku? Pacioli jej nie oblicza, więc zapytaj księgowego, czy podatek w księgach to uwzględnia.',
+    'dist.check.factNotSeparable':
+      'Podano, że dochodu tego roku nie da się rozdzielić, więc wszystko poza własnym dochodem funduszu niepodzielnego liczy się jako dochód od innych (ustawa 17/2023, art. 85). Księgowy nadal musi to sprawdzić, zanim członkowie dostaną pieniądze lub kwoty trafią do urzędu skarbowego. Przepisy nie rozstrzygają poniższych kwestii:',
+    'dist.check.postedOldSplit':
+      '{entry} podzielono wcześniejszym sposobem Pacioli, więc jego kwoty różnią się od podanych tutaj; zapis pozostaje bez zmian, Pacioli nie proponuje korekty, a o dalszych krokach decyduje księgowy, zwłaszcza jeśli członkom już wypłacono pieniądze lub kwoty przekazano urzędowi skarbowemu.',
     'dist.check.page':
       'Nie zatwierdzaj podziału dochodu i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy.',
     'dist.check.approval':
-      'Nie zatwierdzaj tego i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy. Jeśli podział jest błędny, odrzuć tę prośbę i poproś agenta, aby przygotował kwoty księgowego jako zwykły zapis księgowy. Księgowane kwoty musi wcześniej przyjąć walne zgromadzenie członków.',
+      'Nie zatwierdzaj tego i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy. Jeśli podział jest błędny, odrzuć tę prośbę, popraw strony, podstawę lub podatek na stronie podziału dochodu i poproś agenta o nowy szkic. Jeśli Pacioli nadal nie daje podziału księgowego, poproś agenta, aby przygotował kwoty księgowego jako zwykły zapis księgowy. Księgowane kwoty musi wcześniej przyjąć walne zgromadzenie członków.',
     'dist.check.batch':
-      'Nie zatwierdzaj tej partii i nie przekazuj tych kwot urzędowi skarbowemu, zanim księgowy sprawdzi {entry}. Jeśli podział jest błędny, odrzuć całą partię. Potem poproś agenta, aby ponownie poprosił o zatwierdzenie pozostałych dokumentów bez tego zapisu i przygotował kwoty księgowego jako zwykły zapis księgowy. Księgowane kwoty musi wcześniej przyjąć walne zgromadzenie członków.',
+      'Nie zatwierdzaj tej partii i nie przekazuj tych kwot urzędowi skarbowemu, zanim księgowy sprawdzi {entry}. Jeśli podział jest błędny, odrzuć całą partię i poproś agenta, aby ponownie poprosił o zatwierdzenie pozostałych dokumentów bez tego zapisu. Popraw strony, podstawę lub podatek na stronie podziału dochodu i poproś agenta o nowy szkic podziału. Jeśli Pacioli nadal nie daje podziału księgowego, poproś agenta, aby przygotował kwoty księgowego jako zwykły zapis księgowy. Księgowane kwoty musi wcześniej przyjąć walne zgromadzenie członków.',
     'dist.check.approved':
-      'Zapis jest zatwierdzony, ale jeszcze niezaksięgowany. Poproś agenta, aby go nie księgował, ani osobno, ani z partią, i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy. Jeśli podział jest błędny, zapis musi pozostać niezaksięgowany, bo zatwierdzonego szkicu nie można odrzucić. Poproś agenta, aby zamiast niego przygotował kwoty księgowego jako zwykły zapis księgowy. Księgowane kwoty musi wcześniej przyjąć walne zgromadzenie członków.',
+      'Zapis jest zatwierdzony, ale jeszcze niezaksięgowany. Poproś agenta, aby go nie księgował, ani osobno, ani z partią, i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy. Jeśli podział jest błędny, popraw strony, podstawę lub podatek na stronie podziału dochodu. Gdy kwoty się zmienią, Pacioli odmówi zaksięgowania tego zapisu, a agent będzie mógł go odrzucić i przygotować nowy. Jeśli Pacioli nadal nie daje podziału księgowego, nie księguj tego zapisu i poproś agenta, aby przygotował kwoty księgowego jako zwykły zapis księgowy. Księgowane kwoty musi wcześniej przyjąć walne zgromadzenie członków.',
     'dist.check.posted':
       '{entry} jest już zaksięgowany. Niech księgowy sprawdzi jego podział, zanim na tej podstawie wypłacisz pieniądze członkom lub przekażesz te kwoty urzędowi skarbowemu.',
     'dist.check.own':
@@ -11788,6 +11802,14 @@ export default language({
       '{entry} jest już zapisany jako podział dochodu za rok {year}. Najpierw to wycofaj.',
     'coop.refusal.DISTRIBUTION_POSTED':
       'Podział dochodu za ten rok jest już zaksięgowany ({entries}).',
+    'dist.fb.OUTSIDE_AGREEMENT':
+      'Faktury na {amount} przed podatkiem są oznaczone Z członkami, ale pisemna umowa członka nie obejmuje ich dat. Liczą się jako transakcje z innymi (art. 4).',
+    'dist.outsideAgreement.party':
+      '{party}: {invoices}. Pisemna umowa: {agreements}.',
+    'dist.outsideAgreement.from':
+      'od {began}',
+    'dist.outsideAgreement.fromTo':
+      'od {began} do {ended}',
     'dist.fb.NOT_MEMBER_THAT_DAY':
       'Faktury na {amount} przed podatkiem są oznaczone Z członkami, ale klient lub dostawca nie był w dniu faktury członkiem zwyczajnym. Liczą się jako transakcje z innymi (art. 4).',
     'dist.fb.NO_MEMBER_SALES':

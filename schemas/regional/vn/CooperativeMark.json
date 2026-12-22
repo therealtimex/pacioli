@@ -79,6 +79,14 @@
       "readOnly": true
     },
     {
+      "fieldname": "member",
+      "label": "Member of the household",
+      "fieldtype": "Link",
+      "target": "Party",
+      "description": "A sale of goods or services to an official member's household: that member. Their written agreement decides, and it counts in their use.",
+      "readOnly": true
+    },
+    {
       "fieldname": "account",
       "label": "Account",
       "fieldtype": "Data",

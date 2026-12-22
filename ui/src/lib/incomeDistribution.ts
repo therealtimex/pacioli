@@ -162,6 +162,31 @@ function refusedWords(
 /** At most this many of a party's invoices are named one by one. */
 const NOT_COUNTED_SHOWN = 5;
 
+/** Invoices by name, date and amount, the ones past the first few summed. */
+function invoiceWords(
+  all: IncomeDistributionView['notCounted'][number]['invoices'],
+  t: Translate,
+  money: Money,
+  day: (v: string) => string
+): string {
+  const rest = all.slice(NOT_COUNTED_SHOWN);
+  const words = all.slice(0, NOT_COUNTED_SHOWN).map((i) =>
+    t('dist.notCounted.invoice', {
+      name: i.name,
+      date: day(i.date),
+      amount: money(i.amount),
+    })
+  );
+  if (rest.length)
+    words.push(
+      t('dist.notCounted.rest', {
+        count: rest.length,
+        amount: money(addAmounts(rest.map((i) => i.amount))),
+      })
+    );
+  return words.join('; ');
+}
+
 /**
  * Issue 265: each party whose invoices don't count as with members, with
  * the invoices' dates and what the members register says of them.
@@ -173,22 +198,6 @@ export function notCountedLines(
   day: (v: string) => string
 ): { party: string; text: string }[] {
   return d.notCounted.map((n) => {
-    const shown = n.invoices.slice(0, NOT_COUNTED_SHOWN);
-    const rest = n.invoices.slice(NOT_COUNTED_SHOWN);
-    const invoices = shown.map((i) =>
-      t('dist.notCounted.invoice', {
-        name: i.name,
-        date: day(i.date),
-        amount: money(i.amount),
-      })
-    );
-    if (rest.length)
-      invoices.push(
-        t('dist.notCounted.rest', {
-          count: rest.length,
-          amount: money(addAmounts(rest.map((i) => i.amount))),
-        })
-      );
     const membership = n.membership.map((m) => {
       const kind = memberKindKey(m.kind);
       return kind
@@ -199,11 +208,40 @@ export function notCountedLines(
       party: n.party,
       text: t('dist.notCounted.party', {
         party: n.party,
-        invoices: invoices.join('; '),
+        invoices: invoiceWords(n.invoices, t, money, day),
         membership: membership.join('; ') || t('dist.notCounted.never'),
       }),
     };
   });
+}
+
+/**
+ * Issue 265: each member's invoices on days their written agreement doesn't
+ * cover, with the agreement's days.
+ */
+export function outsideAgreementLines(
+  d: Pick<IncomeDistributionView, 'outsideAgreement'>,
+  t: Translate,
+  money: Money,
+  day: (v: string) => string
+): { party: string; text: string }[] {
+  return d.outsideAgreement.map((n) => ({
+    party: n.party,
+    text: t('dist.outsideAgreement.party', {
+      party: n.party,
+      invoices: invoiceWords(n.invoices, t, money, day),
+      agreements: n.agreements
+        .map((a) =>
+          a.ended
+            ? t('dist.outsideAgreement.fromTo', {
+                began: day(a.began),
+                ended: day(a.ended),
+              })
+            : t('dist.outsideAgreement.from', { began: day(a.began) })
+        )
+        .join('; '),
+    }),
+  }));
 }
 
 export type EntryLine = {
@@ -268,7 +306,8 @@ export function entryLines(
             { ...p, fact: t('dist.fact.split') }
           ),
           en: false,
-          wayOut: owner ? t('dist.postedMovedAsk') : null,
+          // The note above it says what to do about a posted one.
+          wayOut: null,
         };
       return {
         entry: e,
@@ -531,6 +570,7 @@ export const FALLBACK_PLACE: Record<string, 'split' | 'members' | 'others'> = {
   OTHERS_NO_INCOME: 'split',
   NO_MEMBER_SALES: 'split',
   NOT_MEMBER_THAT_DAY: 'split',
+  OUTSIDE_AGREEMENT: 'split',
   NO_USE: 'members',
   NO_CAPITAL: 'members',
   UNNAMED_CAPITAL: 'members',

@@ -1200,6 +1200,7 @@ const typeName = (
             context="batch"
             :name="s.name"
             :year="s.fiscalYear"
+            :not-separable="s.notSeparable"
             :approved="batch.status === 'approved'"
             :reader="reader"
           />

@@ -9,6 +9,7 @@
  */
 import { withControlFindings } from '../controls/findings';
 import { checkLineDimension, dimensionInputs } from '../lineDimensions';
+import { linePurposeInput, linePurposeIssues } from '../linePurpose';
 import {
   Units,
   ZERO,
@@ -186,6 +187,8 @@ export const journalDraftInput = s.object({
             "#90, a US nonprofit pack company only: the donor restriction this line belongs to (list_donor_restrictions). On an Income line it makes the line *with donor restrictions* (a restricted gift: Dr Bank, Cr 4110 naming it; a refund the other way); a line on net assets with donor restrictions (32xx) must name one. Refused anywhere else (expenses, assets, liabilities, 3100), adding to a retired one (a retired one's releases and refunds still post, core2 r169d), and when the entry would take the restriction below zero at its date or later (BUSINESS_RULE_VIOLATION, details.reason RESTRICTION_EXCEEDED). To release one, use create_draft_restriction_release.",
         })
       ),
+      // Issue 265: what a cooperative's line is for.
+      ...linePurposeInput,
       // Task fa1 (#246): the fixed asset the line depreciates or buys.
       fixedAsset: s.optional(
         s.string({
@@ -591,6 +594,9 @@ export const createDraftJournalEntryTool: WriteTool = {
         ...(line.fixedAsset?.trim()
           ? { fixedAsset: line.fixedAsset.trim() }
           : {}),
+        ...(line.cooperativePurpose
+          ? { cooperativePurpose: line.cooperativePurpose }
+          : {}),
         ...(line.against
           ? {
               against: {
@@ -608,6 +614,21 @@ export const createDraftJournalEntryTool: WriteTool = {
           credit
         )} differ by ${formatUnits(debit - credit)}`,
       });
+    }
+    // Issue 265: every line resolved, so `lines` has the input's indexes.
+    if (!issues.length) {
+      const roots = new Map(
+        [...index.byCode.values()].flat().map((a) => [a.name, a.rootType])
+      );
+      issues.push(
+        ...(await linePurposeIssues(
+          fyo,
+          { schemaName: JOURNAL_ENTRY, date: args.date },
+          lines,
+          'lines',
+          (i) => roots.get(lines[i].account)
+        ))
+      );
     }
     if (issues.length) throw validationError(issues);
     // Task fa1 (#246): lines naming a fixed asset.

@@ -75,6 +75,8 @@ export type PurposeSource = 'mark' | 'line' | 'default';
 export interface PurposePart {
   purpose: CooperativePurpose | null;
   from: PurposeSource;
+  /** A sale to a member's household, as the owner marked it: that member. */
+  member: string;
   /** The part of the line it covers; a line's parts add up to 1. */
   share: Q;
 }
@@ -93,6 +95,7 @@ export interface MarkInForce extends LineFingerprint {
   document: string;
   line: string;
   purpose: CooperativePurpose;
+  member: string;
   approverId: string;
   reason: string;
 }
@@ -157,6 +160,7 @@ export async function marksInForce(fyo: Fyo): Promise<MarkInForce[]> {
       'document',
       'line',
       'purpose',
+      'member',
       'account',
       'amount',
       'item',
@@ -177,6 +181,7 @@ export async function marksInForce(fyo: Fyo): Promise<MarkInForce[]> {
         document: text(r.document),
         line: text(r.line),
         purpose: r.purpose as CooperativePurpose,
+        member: text(r.member),
         account: text(r.account),
         amount: text(r.amount),
         item: text(r.item),
@@ -195,12 +200,12 @@ const millionths = (n: number) => BigInt(Math.round(Math.abs(n) * 1_000_000));
 
 /** Parts of the same purpose and source as one, their shares exact. */
 function sharesOf(
-  parts: { purpose: PurposePart['purpose']; from: PurposeSource; of: bigint }[]
+  parts: (Omit<PurposePart, 'share'> & { of: bigint })[]
 ): PurposePart[] {
   const total = parts.reduce((s, p) => s + p.of, 0n);
   const by = new Map<string, typeof parts[number]>();
   for (const p of parts) {
-    const k = `${p.purpose ?? ''}\n${p.from}`;
+    const k = `${p.purpose ?? ''}\n${p.from}\n${p.member}`;
     const seen = by.get(k);
     if (seen) seen.of += p.of;
     else by.set(k, { ...p });
@@ -208,6 +213,7 @@ function sharesOf(
   return [...by.values()].map((p) => ({
     purpose: p.purpose,
     from: p.from,
+    member: p.member,
     share: q(p.of, total),
   }));
 }
@@ -282,6 +288,7 @@ export class LinePurposes {
           {
             purpose: mark?.purpose ?? l.own,
             from: mark ? 'mark' : l.own ? 'line' : 'default',
+            member: mark?.member ?? '',
             share: WHOLE_LINE,
           },
         ],
@@ -333,6 +340,7 @@ export class LinePurposes {
         (sold[take.line]?.parts ?? []).map((p) => ({
           purpose: p.purpose,
           from: p.from,
+          member: p.member,
           // A sale's line has one part, so its share is the whole take.
           of: millionths(take.quantity),
         }))
@@ -344,6 +352,7 @@ export class LinePurposes {
             {
               purpose: l.own,
               from: l.own ? 'line' : 'default',
+              member: '',
               share: WHOLE_LINE,
             },
           ],
