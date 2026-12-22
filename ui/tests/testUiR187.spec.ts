@@ -221,6 +221,17 @@ test('ui r187 1: the words from line, template and side; en as the core’s sent
       vatSideSentence(MARK, 'SalesInvoice', tt).includes('1331'),
       `${lang}: names input VAT 1331`
     );
+    for (const [schema, key] of [
+      ['PurchaseOrder', 'vatSide.purchaseOrder'],
+      ['SalesOrder', 'vatSide.salesOrder'],
+    ]) {
+      const order = { ...MARK, kind: 'order' as const };
+      t.equal(
+        vatSideSentence(order, schema, tt),
+        tt(key, MARK),
+        `${lang}: a ${schema} is worded as one (issue 261)`
+      );
+    }
     const kct = { line: 1, tax: 'VAT-KCT-IN', takes: 'VAT-KCT-OUT' };
     t.equal(
       vatSideSentence(kct, 'SalesInvoice', tt),

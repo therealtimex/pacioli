@@ -573,6 +573,147 @@ test("261 A: a company's own template on the order", async (t) => {
     );
 });
 
+/** An order with `orderTax` set as before the update, billed by both routes. */
+const bothWays = async (
+  side: 'bill' | 'sale',
+  name: string,
+  orderTax: string | null,
+  dates: Pick<Deal, 'moved' | 'billed'> = {}
+) => {
+  const right = side === 'bill' ? 'VAT-10-IN' : 'VAT-10-OUT';
+  const schema = side === 'bill' ? 'Purchase' : 'Sales';
+  const d = await deal(vn, side, { lines: [[name, right]], ...dates });
+  // Taken back, so that the order can be billed again.
+  const drop = (invoice: string) =>
+    vn.write('discard_draft', {
+      schemaName: `${schema}Invoice`,
+      name: invoice,
+    });
+  await drop(d.made.name as string);
+  const [line] = (await vn.fyo.db.getAllRaw(`${schema}OrderItem`, {
+    fields: ['name'],
+    filters: { parent: d.order },
+  })) as { name: string }[];
+  await vn.fyo.db.update(`${schema}OrderItem`, {
+    name: line.name,
+    tax: orderTax,
+  });
+  const date = dates.billed ?? '2026-12-10';
+  const goods = await vn.attempt(
+    side === 'bill'
+      ? 'draft_invoice_from_receipt'
+      : 'draft_invoice_from_shipment',
+    { [side === 'bill' ? 'receipt' : 'shipment']: d.moved, date }
+  );
+  if (goods.name) await drop(goods.name as string);
+  const made = await vn.attempt('draft_invoice_from_order', {
+    order: d.order,
+    date,
+  });
+  if (made.refused) return { goods: got(goods), order: got(made) };
+  const rows = (await vn.fyo.db.getAllRaw(`${schema}InvoiceItem`, {
+    fields: ['tax'],
+    filters: { parent: made.draft.name },
+  })) as { tax: string }[];
+  await drop(made.draft.name as string);
+  return {
+    goods: got(goods),
+    order: [
+      rows.map((r) => r.tax),
+      (made.taxChosen ?? []).map((x: Any) => x.from),
+    ],
+  };
+};
+
+test('261 A: an order on the wrong side, its item already on the right tax', async (t) => {
+  const [on33311] = (await vn.fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { accountNumber: '33311' },
+  })) as { name: string }[];
+  await vn.write('create_tax_template', {
+    name: 'Own sell 10',
+    details: [{ account: on33311.name, rate: '10' }],
+  });
+  for (const [side, name, tax, right] of [
+    ['bill', 'Buy 10', 'VAT-10-OUT', 'VAT-10-IN'],
+    ['bill', 'Buy 8', 'VAT-8-OUT', 'VAT-8-IN'],
+    ['bill', 'Buy 10', 'Own sell 10', 'VAT-10-IN'],
+    ['sale', 'Sell 10', 'VAT-10-IN', 'VAT-10-OUT'],
+  ] as const)
+    t.deepEqual(
+      await bothWays(side, name, tax),
+      { goods: [[right], []], order: [[right], []] },
+      `${side}, order on ${tax}: the item's ${right} by both routes`
+    );
+});
+
+test('261 A: a reverse charge or import VAT on the order', async (t) => {
+  const named = async (accountNumber: string) =>
+    (
+      (await vn.fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { accountNumber },
+      })) as { name: string }[]
+    )[0].name;
+  for (const [name, rows] of [
+    [
+      'Reverse',
+      [
+        ['1331', 10],
+        ['33311', -10],
+      ],
+    ],
+    ['Import', [['33312', 10]]],
+  ] as [string, [string, number][]][]) {
+    const details = [];
+    for (const [number, rate] of rows)
+      details.push({ account: await named(number), rate });
+    await vn.fyo.doc.getNewDoc('Tax', { name, details }).sync();
+    t.deepEqual(
+      await bothWays('bill', 'Sell 10', name),
+      { goods: ['ORDER_SIDE_UNKNOWN'], order: [[name], []] },
+      `${name}: the bill from the order keeps what was agreed for the line`
+    );
+  }
+});
+
+test("261 A: the item group's tax counts as the item's", async (t) => {
+  await vn.fyo.doc
+    .getNewDoc('ItemGroup', { name: 'Grouped', tax: 'VAT-10-IN' })
+    .sync();
+  await item(vn, 'By group', null);
+  const doc = await vn.fyo.doc.getDoc('Item', 'By group');
+  await doc.setAndSync('itemGroup', 'Grouped');
+  t.deepEqual(
+    (await bothWays('bill', 'By group', null)).order,
+    [['VAT-10-IN'], ['itemOrderNone']],
+    'an order line with no tax'
+  );
+});
+
+test("261 A: a sale from an order with no tax goes by its shipment's day", async (t) => {
+  await item(vn, 'Shop 8', 'VAT-8-IN');
+  const stock = await vn.write('create_draft_purchase_receipt', {
+    party: 'Supplier A',
+    date: '2026-11-30',
+    items: [
+      { item: 'Shop 8', quantity: 50, location: vn.location, rate: '100000' },
+    ],
+  });
+  await post(vn, 'PurchaseReceipt', stock.name as string);
+  t.deepEqual(
+    await bothWays('sale', 'Shop 8', null, {
+      moved: '2026-12-29',
+      billed: '2027-01-05',
+    }),
+    {
+      goods: [['VAT-8-OUT'], ['counterpart']],
+      order: [['VAT-8-OUT'], ['counterpart']],
+    },
+    'shipped in December, invoiced in January: 8% by both routes'
+  );
+});
+
 test('261 A: Singapore, an order on a code the company cannot use', async (t) => {
   const sg = await company('Singapore');
   try {
