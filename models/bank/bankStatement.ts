@@ -1466,17 +1466,21 @@ async function partySideQuestion(
   party: string,
   receive: boolean
 ): Promise<string> {
-  const named = async (accountType: string) =>
-    (
-      (await fyo.db.getAllRaw(ModelNameEnum.Account, {
-        fields: ['name'],
-        filters: { accountType, isGroup: false },
-        orderBy: 'name',
-        order: 'asc',
-      })) as { name: string }[]
-    )
-      .map(({ name }) => name)
-      .join(' or ') || `a ${accountType.toLowerCase()} account`;
+  // Some charts have ten of each: name a few it can use.
+  const named = async (accountType: string) => {
+    const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['name', 'disabled'],
+      filters: { accountType, isGroup: false },
+      orderBy: 'name',
+      order: 'asc',
+    })) as { name: string; disabled?: unknown }[];
+    const names = rows.filter((r) => !r.disabled).map((r) => r.name);
+    const other = `${accountType.toLowerCase()} account`;
+    if (!names.length) return `a ${other}`;
+    return names.length > 3
+      ? `${names.slice(0, 3).join(', ')} or another ${other}`
+      : names.join(' or ');
+  };
   const [customer, supplier] = receive
     ? ['they paid you or left a deposit', 'they gave you a refund']
     : ['you gave them a refund', 'you paid them or left a deposit'];

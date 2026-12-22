@@ -399,6 +399,15 @@ async function asked(t: Test, amount: string) {
     /Debtors/.test(err?.message) && /Creditors/.test(err?.message),
     `with both accounts: ${String(err?.message)}`
   );
+  const [customer, supplier] = amount.startsWith('-')
+    ? ['you gave them a refund', 'you paid them or left a deposit']
+    : ['they paid you or left a deposit', 'they gave you a refund'];
+  t.ok(
+    String(err?.message).includes(
+      `Debtors if ${customer} as a customer, Creditors if ${supplier} as a supplier.`
+    ),
+    'and what each is for, this way round'
+  );
   t.ok(
     /settles an invoice.*create_draft_payment/.test(err?.message),
     'and the way for the money of an invoice'
@@ -419,6 +428,48 @@ test('a bank line, no account given: asked, not guessed', async (t) => {
   await asked(t, '-43.00');
   await fyo.db.update('Party', { name: BOTH, defaultAccount: null });
   fyo.doc.removeFromCache('Party', BOTH);
+
+  // A chart with many: the first few it can use, and no disabled one.
+  const { parentAccount } = (
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['parentAccount'],
+      filters: { name: 'Debtors' },
+    })) as Any[]
+  )[0];
+  const extra = ['Debtors 0 closed', 'Debtors 2', 'Debtors 3', 'Debtors 4'];
+  for (const name of extra)
+    await fyo.doc
+      .getNewDoc('Account', {
+        name,
+        parentAccount,
+        rootType: 'Asset',
+        accountType: 'Receivable',
+      })
+      .sync();
+  await fyo.db.update('Account', { name: extra[0], disabled: true });
+  const many = await error((await bankLine('44.00')).run);
+  t.ok(
+    String(many?.message).includes(
+      'account: Debtors, Debtors 2, Debtors 3 or another receivable account if they paid'
+    ),
+    `three, and that there are others: ${String(many?.message)}`
+  );
+  for (const name of extra)
+    await fyo.db.update('Account', { name, disabled: true });
+});
+
+test('with no invoice and no accounts, a party with one role decides', async (t) => {
+  for (const [role, type] of [
+    ['Supplier', 'Pay'],
+    ['Customer', 'Receive'],
+  ]) {
+    const name = `Only a ${role} (synthetic)`;
+    await fyo.doc.getNewDoc('Party', { name, role }).sync();
+    const p = fyo.doc.getNewDoc('Payment', {}, false) as Any;
+    await p.set('party', name);
+    p.account = p.paymentAccount = undefined;
+    t.equal(await p.getDirection(), type, `${role}: ${type}`);
+  }
 });
 
 test('an older file: a posted payment keeps its type, a waiting one is asked again', async (t) => {
