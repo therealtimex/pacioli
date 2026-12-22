@@ -345,6 +345,11 @@ const assetKeys = (o: Any) =>
 }
 
 /** Agent-dev fa3 R1: what settles posted entries and a batch's own drafts. */
+/** Task ac1: the entries naming no asset are checked before rejecting. */
+const firstEn = (asset: string) =>
+  `First check what the entries naming no asset are for (of one matched in part, what is not matched): if none of them is ${asset}'s depreciation, this warning is no reason to reject the request. If any of them is:`;
+const firstVi = (asset: string) =>
+  `Trước hết hãy kiểm tra các bút toán không ghi tên tài sản là của khoản nào (bút toán đã đối chiếu một phần thì xét phần chưa đối chiếu): nếu không có bút toán nào là khấu hao của ${asset} thì cảnh báo này không phải là lý do để từ chối yêu cầu. Nếu có:`;
 const IN_BATCH_EN =
   "have each draft of this batch that names no asset corrected to name the asset it is depreciation for on both lines (depreciation expense and accumulated depreciation; split by asset if it covers several), or taken out of the batch (posted on its own, then matched on the Fixed asset register page), since a draft can't be matched";
 const IN_BATCH_VI =
@@ -1617,10 +1622,14 @@ const laterWithMatch = (w: Any) =>
       'one draft of the batch, nothing posted'
     );
     t.deepEqual(
-      [tail(un.words.en, 'To settle it:'), tail(un.words.vi, 'Cách xử lý:')],
+      [tail(un.words.en, 'First check'), tail(un.words.vi, 'Trước hết')],
       [
-        `To settle it: reject the request; have this draft discarded (while it is open, it blocks matching); then ${IN_BATCH_EN}; then draft the month again, and request the batch again.`,
-        `Cách xử lý: từ chối yêu cầu; cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu); sau đó ${IN_BATCH_VI}; rồi lập lại khấu hao tháng, và yêu cầu duyệt lại lô.`,
+        `${firstEn(
+          'TS-W'
+        )} reject the request; have this draft discarded (while it is open, it blocks matching); then ${IN_BATCH_EN}; then draft the month again, and request the batch again.`,
+        `${firstVi(
+          'TS-W'
+        )} từ chối yêu cầu; cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu); sau đó ${IN_BATCH_VI}; rồi lập lại khấu hao tháng, và yêu cầu duyệt lại lô.`,
       ],
       'en and vi, word for word'
     );
@@ -1639,10 +1648,14 @@ const laterWithMatch = (w: Any) =>
       'May is a later draft'
     );
     t.deepEqual(
-      [tail(un.words.en, 'To settle it:'), tail(un.words.vi, 'Cách xử lý:')],
+      [tail(un.words.en, 'First check'), tail(un.words.vi, 'Trước hết')],
       [
-        `To settle it: reject the request (rejecting doesn't discard the draft); have this draft discarded (while it is open, it blocks matching), and those later drafts too; then ${IN_BATCH_EN}; then draft the months again in date order, this one first, and request the batch again. Discarding only this draft is not enough.`,
-        `Cách xử lý: từ chối yêu cầu (từ chối không hủy bản nháp); cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu) và cả các bản nháp ghi ngày sau đó; sau đó ${IN_BATCH_VI}; rồi lập lại khấu hao từng tháng theo thứ tự ngày, bắt đầu từ tháng này, và yêu cầu duyệt lại lô. Chỉ hủy bản nháp này là chưa đủ.`,
+        `${firstEn(
+          'TS-W'
+        )} reject the request (rejecting doesn't discard the draft); have this draft discarded (while it is open, it blocks matching), and those later drafts too; then ${IN_BATCH_EN}; then draft the months again in date order, this one first, and request the batch again. Discarding only this draft is not enough.`,
+        `${firstVi(
+          'TS-W'
+        )} từ chối yêu cầu (từ chối không hủy bản nháp); cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu) và cả các bản nháp ghi ngày sau đó; sau đó ${IN_BATCH_VI}; rồi lập lại khấu hao từng tháng theo thứ tự ngày, bắt đầu từ tháng này, và yêu cầu duyệt lại lô. Chỉ hủy bản nháp này là chưa đủ.`,
       ],
       'en and vi, word for word'
     );
@@ -1657,10 +1670,14 @@ const laterWithMatch = (w: Any) =>
       'May is later posted'
     );
     t.deepEqual(
-      [tail(un.words.en, 'To settle it:'), tail(un.words.vi, 'Cách xử lý:')],
+      [tail(un.words.en, 'First check'), tail(un.words.vi, 'Trước hết')],
       [
-        `To settle it: reject the request; have this draft discarded (while it is open, it blocks matching); then ${IN_BATCH_EN}; then draft the month again, and request the batch again.`,
-        `Cách xử lý: từ chối yêu cầu; cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu); sau đó ${IN_BATCH_VI}; rồi lập lại khấu hao tháng, và yêu cầu duyệt lại lô.`,
+        `${firstEn(
+          'TS-W'
+        )} reject the request; have this draft discarded (while it is open, it blocks matching); then ${IN_BATCH_EN}; then draft the month again, and request the batch again.`,
+        `${firstVi(
+          'TS-W'
+        )} từ chối yêu cầu; cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu); sau đó ${IN_BATCH_VI}; rồi lập lại khấu hao tháng, và yêu cầu duyệt lại lô.`,
       ],
       'en and vi, word for word'
     );
@@ -1860,10 +1877,14 @@ const laterWithMatch = (w: Any) =>
     );
     for (const w of uns)
       t.deepEqual(
-        [tail(w.words.en, 'To settle it:'), tail(w.words.vi, 'Cách xử lý:')],
+        [tail(w.words.en, 'First check'), tail(w.words.vi, 'Trước hết')],
         [
-          `To settle it: reject the request; have this draft discarded (while it is open, it blocks matching); then ${IN_BATCH_EN}; then draft the month again, and request the batch again.`,
-          `Cách xử lý: từ chối yêu cầu; cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu); sau đó ${IN_BATCH_VI}; rồi lập lại khấu hao tháng, và yêu cầu duyệt lại lô.`,
+          `${firstEn(
+            w.asset
+          )} reject the request; have this draft discarded (while it is open, it blocks matching); then ${IN_BATCH_EN}; then draft the month again, and request the batch again.`,
+          `${firstVi(
+            w.asset
+          )} từ chối yêu cầu; cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu); sau đó ${IN_BATCH_VI}; rồi lập lại khấu hao tháng, và yêu cầu duyệt lại lô.`,
         ],
         `${w.asset}: the asset the draft is depreciation for, never "${w.asset}" by default, en and vi word for word`
       );

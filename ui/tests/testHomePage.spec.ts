@@ -111,6 +111,8 @@ interface Setup {
   credential?: string;
   /** Routes whose answer never comes, from the start. */
   hangFrom?: string[];
+  /** Task ac1: the oldest waiting request, as the inbox answers it. */
+  oldest?: Record<string, unknown>;
 }
 
 /** Mounts Home on synthetic answers; `reads` counts each route asked. */
@@ -234,7 +236,10 @@ async function home(o: Setup = {}) {
           effectiveStatus: 'pending',
         })),
       })),
-    listInbox: () => Promise.reject(new Error('no inbox (sample)')),
+    listInbox: () =>
+      o.oldest
+        ? Promise.resolve({ requests: [o.oldest] })
+        : Promise.reject(new Error('no inbox (sample)')),
     agentAccess: () =>
       answer('agentAccess', () => ({
         owner: true,
@@ -825,5 +830,64 @@ test('issue 116: a micro-enterprise over the size limits has a card; within them
     'a failed read is said, not silent'
   );
   failed.page.unmount();
+  t.end();
+});
+
+test('ac1 (#245): one approval waiting, a payment with a write-off: the figure is what was received', async (t) => {
+  const oldest = (more: Record<string, unknown>) => ({
+    kind: 'single',
+    id: 'APR-1',
+    schemaName: 'Payment',
+    name: 'PAY-2001',
+    action: 'submit',
+    status: 'pending',
+    effectiveStatus: 'pending',
+    snapshotValid: true,
+    requestedBy: 'sample-agent',
+    requestReason: '',
+    requestedAt: '2026-06-02T02:00:00.000Z',
+    draftedBy: null,
+    selfApproved: false,
+    decision: null,
+    lapsed: null,
+    submitRefusals: [],
+    imbalance: null,
+    snapshot: { name: 'PAY-2001', paymentType: 'Receive' },
+    overview: {
+      kind: 'payment',
+      documents: 1,
+      postedCount: 0,
+      byType: [],
+      total: { amount: '1000.00', currency: 'USD' },
+      parties: { first: 'Green Fig (sample)', more: 0 },
+      dateRange: { from: null, to: null },
+      ...more,
+    },
+  });
+  const payment = {
+    paymentType: 'Receive',
+    moved: '971.00',
+    writtenOff: '29.00',
+    settled: '1000.00',
+  };
+  const read = async (more: Record<string, unknown>) => {
+    const h = await home({ approvals: 1, oldest: oldest(more) });
+    const said = textOf(h.card('approval')!).replace(/\s+/g, ' ');
+    h.page.unmount();
+    return said;
+  };
+  const off = await read({ payment });
+  t.ok(off.includes('971.00'), `what was received: ${off}`);
+  t.ok(
+    off.includes('1,000.00 is settled, of which 29.00 is written off.'),
+    'the rest in words'
+  );
+  t.ok(
+    off.indexOf('971.00') < off.indexOf('1,000.00'),
+    'the movement comes first'
+  );
+  const plain = await read({});
+  t.ok(plain.includes('1,000.00'), 'without a write-off: the amount');
+  t.notOk(plain.includes('written off'), 'and nothing more');
   t.end();
 });

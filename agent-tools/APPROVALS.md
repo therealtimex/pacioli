@@ -186,6 +186,7 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
 | `documents`, `postedCount` | how many documents it covers, how many have posted |
 | `byType` | per type, payment direction (`paymentType`) and currency: `count`, `total`, `currency`; credit notes apart (`isReturn`) |
 | `total` | `{ amount, currency }`, or null. See below. |
+| `payment` | only for payments with a write-off, here and on their `byType` row and each document: `{ paymentType, moved, writtenOff, settled }`. `total` is the debt settled. Say `moved`, never `total`, as what was received or paid. |
 | `parties` | `{ first, more }`, in posting order ("X and 4 more"); a journal entry's from its rows |
 | `dateRange` | `{ from, to }` of the documents' dates |
 

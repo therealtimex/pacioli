@@ -320,6 +320,8 @@ function settleUnsure() {
 const REFRESH = '[data-test=refresh]';
 /** Entries whose Confirm has no answer (AssetMatchSection), while the page is open. */
 const unanswered = new Set<string>();
+/** Task ac1: matches recorded from this page, by review key, and their line. */
+const recorded = new Map<string, { id: string; text: string }>();
 /** A send got no answer, and nothing has shown yet what became of it. */
 let noAnswerYet = false;
 let looking: string | null = null;
@@ -1352,6 +1354,7 @@ watch(asOf, () => {
           :match-gone="(id) => matchGone(sec.account, id)"
           :unsure="(b) => unsureOn(sec.account, b)"
           :unanswered="unanswered"
+          :recorded="recorded"
           :looked="looked"
           :found="found"
           @acted="acted(sec.account)"

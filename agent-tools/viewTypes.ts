@@ -279,6 +279,7 @@ export interface OverviewType {
   count: number;
   total: string | null;
   currency: string;
+  payment?: PaymentMoney;
 }
 
 /** From the signed snapshots; a read shape only (never hashed or signed). */
@@ -292,6 +293,8 @@ export interface Overview {
    * and one currency; a till session's net takings; else null.
    */
   total: { amount: string; currency: string } | null;
+  /** Task ac1 (#245): what `total` is made of, in the same currency. */
+  payment?: PaymentMoney;
   parties: { first: string | null; more: number };
   dateRange: { from: string | null; to: string | null };
   /**
@@ -313,6 +316,7 @@ export interface DocumentFacts {
   party: string | null;
   total: string | null;
   currency: string;
+  payment?: PaymentMoney;
 }
 
 /** An invoice a payment pays, read live (figures now). */
