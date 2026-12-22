@@ -135,9 +135,10 @@ export async function assertCancelKeepsStockWorth(
         : `${field}: ${err.message} No approval was requested.`,
       {
         field,
-        ...(err instanceof QuantityLeftError
-          ? {}
-          : { reason: later?.reason ?? 'STOCK_WORTH_BELOW_ZERO' }),
+        reason:
+          err instanceof QuantityLeftError
+            ? 'TOO_FEW_GOODS_LEFT'
+            : later?.reason ?? 'STOCK_WORTH_BELOW_ZERO',
         schemaName: doc.schemaName,
         name: doc.name as string,
         ...(later ? await laterDetails(doc.fyo, later) : {}),

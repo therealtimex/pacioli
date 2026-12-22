@@ -53,6 +53,7 @@ test('issue 281: which document keeps its cost, why, and what not to do', async 
         'Shipment SHPM-1002: ',
         'It stays because it was invoiced (SINV-1004).',
         'later sales even it out',
+        'If no goods are left, that amount stays on the stock account',
         'Don’t correct it with a journal entry',
         'ask your accountant whether to take the stock out',
       ],
@@ -62,6 +63,7 @@ test('issue 281: which document keeps its cost, why, and what not to do', async 
       [
         'Nếu hủy Phiếu nhập kho mua hàng PREC-1003',
         'Giữ nguyên vì đã lập hóa đơn (SINV-1004).',
+        'Nếu không còn hàng tồn, số tiền đó nằm lại',
         'Đừng sửa bằng bút toán',
       ],
     ],
@@ -70,7 +72,8 @@ test('issue 281: which document keeps its cost, why, and what not to do', async 
       [
         'PREC-1003 te dokumenty zachowają koszt',
         'Pozostaje, bo wystawiono do niego fakturę (SINV-1004).',
-        'Nie poprawiaj tego zapisem w dzienniku',
+        'Jeśli towaru już nie ma, ta kwota pozostaje',
+        'Nie poprawiaj tego zapisem księgowym',
       ],
     ],
   ] as [typeof session.lang, string[]][]) {

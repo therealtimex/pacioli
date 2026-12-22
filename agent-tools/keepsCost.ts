@@ -122,6 +122,7 @@ export function saidKeepsCost(
       n > 1 ? 'documents keep costs' : 'document keeps a cost'
     } that counted ${label}: ${named.join('; ')}${more}.`,
     'If that cost is wrong, the stock left is wrong by the same amount the other way, and later sales even it out.',
+    'If no goods are left, that amount stays on the stock account until more come in: ask the accountant about it before the year end.',
     "Don't correct it with a journal entry: the stock account would no longer match the stock.",
     'If goods will be left at the year end, ask the accountant whether to take the stock out and bring it back at its right prices.',
     done ? 'Tell the Human.' : 'Tell the Human before they decide.',

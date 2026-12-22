@@ -1788,7 +1788,13 @@ export async function assertCancelKeepsWorth(
   if (!items.length) return;
   await assertWorthKept(
     doc,
-    await storedEntries(fyo, [...new Set(items)]),
+    // With the goods of `first`: the list goes by the ledger's order.
+    await storedEntries(fyo, [
+      ...new Set([
+        ...items,
+        ...first.flatMap((d) => d.lines.map((l) => l.item)),
+      ]),
+    ]),
     storedCalendarDate(doc.date as Date | string) ?? '',
     decimalsOf(fyo),
     undefined,

@@ -27,6 +27,8 @@
  *   That can name a document too many, never one too few.
  * - A transfer's goods and a manufacture's products carry it on to where they
  *   went, and so does a customer's return of such a sale.
+ * - Never one posted before the document was, though its date is later (a
+ *   delivery entered days after it came): its cost was worked out without it.
  *
  * **Goods that went out** (a shipment, an issue, a return to the supplier, a
  * transfer or a manufacture where they left). Every later cost is of goods
@@ -53,13 +55,16 @@ import {
   LaterDocument,
   LaterDocumentsError,
   list,
+  rowsAmong,
   Stays,
   whyItStays,
   whyTheyStay,
 } from './stockWorth';
+import { postedBefore } from './stockOrder';
 import { ValuationMethod } from './types';
 import {
   assertCancelKeepsWorth,
+  keyOf,
   LotPart,
   parseLots,
   rawEntries,
@@ -67,6 +72,7 @@ import {
   sourceOf,
   Took,
   Valuer,
+  valuedEntries,
 } from './valuation';
 
 /** Why a later document keeps its cost. */
@@ -260,10 +266,11 @@ export interface CostOfCancelled {
 
 /**
  * Posted documents up to `asOf` whose record says they took goods of a
- * document that is cancelled now, for the stock check: only while the item is
- * still in stock then, as the difference is gone with the last of it. Some
- * are missed: an average counted goods its record doesn't name, and a
- * customer's return puts its goods back under the receipt's name.
+ * document that is cancelled now, for the stock check: while goods of the item
+ * or a value are left then. With goods the difference goes with the last of
+ * them; a value with no goods stays until more come in. Some are missed: an
+ * average counted goods its record doesn't name, and a customer's return puts
+ * its goods back under the receipt's name.
  */
 export async function costsOfCancelled(
   fyo: Fyo,
@@ -302,17 +309,26 @@ export async function costsOfCancelled(
   const gone = new Set<string>();
   for (const [type, names] of asked) {
     if (!STOCK.includes(type)) continue;
-    const cancelled = (await fyo.db.getAllRaw(type, {
-      fields: ['name'],
-      filters: { cancelled: true },
-    })) as { name: string }[];
-    for (const { name } of cancelled)
-      if (names.has(name)) gone.add(sourceOf(type, name));
+    for (const { name } of await rowsAmong<{ name: string }>(
+      fyo,
+      type,
+      ['name'],
+      'name',
+      [...names],
+      { cancelled: true }
+    ))
+      gone.add(sourceOf(type, name));
   }
-  const out = new Map<string, CostOfCancelled>();
-  for (const { r, sources } of taken) {
+  const found = taken.flatMap(({ r, sources }) => {
     const from = sources.filter((s) => gone.has(s));
-    if (!from.length || isNothing(left.get(String(r.item)) ?? 0, 0)) continue;
+    return from.length ? [{ r, from }] : [];
+  });
+  const none = (item: string) => isNothing(left.get(item) ?? 0, 0);
+  const soldOut = new Set(found.map(({ r }) => String(r.item)).filter(none));
+  const worth = await worthWithNoGoods(fyo, asOf, [...soldOut]);
+  const out = new Map<string, CostOfCancelled>();
+  for (const { r, from } of found) {
+    if (none(String(r.item)) && !worth.has(String(r.item))) continue;
     const { referenceType, referenceName, item, location } = r as Record<
       string,
       string
@@ -337,6 +353,24 @@ export async function costsOfCancelled(
     out.set(key, one);
   }
   return [...out.values()];
+}
+
+/** Those of `items`, sold out on `asOf`, with a value left all the same. */
+async function worthWithNoGoods(
+  fyo: Fyo,
+  asOf: string,
+  items: string[]
+): Promise<Set<string>> {
+  if (!items.length) return new Set();
+  const left = new Map<string, { item: string; value: Money }>();
+  for (const e of await valuedEntries(fyo, asOf, items))
+    left.set(keyOf(e.item, e.location, e.batch), {
+      item: e.item,
+      value: e.balanceValue,
+    });
+  return new Set(
+    [...left.values()].filter((l) => !l.value.isZero()).map((l) => l.item)
+  );
 }
 
 /** The later documents whose cost counted `asked`, which brought in `items`. */
@@ -409,8 +443,9 @@ async function walk(
   const returnOf = new Map<string, string>();
   /** The document asked about, and those that carry its costs. */
   const carriers = new Set([asked]);
-  /** Where each document put goods. */
+  /** Where each document put goods, and its first row there. */
   const placed = new Map<string, Set<string>>();
+  const arrived = new Map<string, Record<string, unknown>>();
   /** Per place, the carriers with something of theirs still there. */
   const there = new Map<string, Set<string>>();
   /** Places under first in, first out that go by the average's rule. */
@@ -428,11 +463,15 @@ async function walk(
   for (const r of rows) {
     const id = sourceOf(String(r.referenceType), String(r.referenceName));
     const took: Took[] = [];
+    const s = v.state(
+      keyOf(String(r.item), String(r.location), (r.batch as string) || '')
+    );
+    const waited = s.waiting;
     const { item, location, batch, quantity, key, value, lot, lots } =
       replayRow(v, r, took);
-    const s = v.state(key);
     if (quantity > 0) {
       placed.set(id, (placed.get(id) ?? new Set()).add(key));
+      if (!arrived.has(id)) arrived.set(id, r);
       const shipment = returns.get(id);
       if (shipment && used.has(shipment)) {
         returnOf.set(id, shipment);
@@ -442,21 +481,25 @@ async function walk(
         touch(key, id);
         // Too few units to make a lot (valuation.ts, `settle`): its value
         // waits for the next goods.
-        if (!s.layers.some((l) => l.placedBy === id)) mixed.add(key);
+        if (s.waiting.gt(waited)) mixed.add(key);
       }
     } else if (quantity < 0 && id !== asked) {
+      // Posted before it, so its cost didn't count it.
+      const unknown = (c: string) => postedBefore(r, arrived.get(c) ?? {});
       const theirs = took.filter((x) => x.placedBy && carriers.has(x.placedBy));
+      const counted = theirs.filter((x) => !unknown(x.placedBy!));
       const byAverage = average || mixed.has(key);
       const through = new Set<string>();
       if (!average) {
         const recorded = (source?: string) =>
           !lots?.length || lots.some((l) => l.source === source);
-        for (const x of theirs)
+        for (const x of counted)
           if (lot || recorded(x.source)) through.add(x.placedBy!);
         // On its record, though no longer there for the replay to take.
         for (const l of lots ?? []) {
           const got = took
             .filter((x) => x.source === l.source)
+            .filter((x) => counted.includes(x) || !theirs.includes(x))
             .reduce((a, x) => a + x.quantity, 0);
           if (carriers.has(l.source) && isShort(l.quantity, got))
             through.add(l.source);
@@ -466,7 +509,7 @@ async function walk(
       if (lot && sourceOf(ModelNameEnum.PurchaseReceipt, lot) === asked)
         through.add(asked);
       if (byAverage && !lot)
-        for (const c of there.get(key) ?? []) through.add(c);
+        for (const c of there.get(key) ?? []) if (!unknown(c)) through.add(c);
       if (through.size) {
         const one = used.get(id) ?? {
           referenceType: String(r.referenceType),
@@ -513,7 +556,7 @@ class Exact extends Valuer {
 /**
  * The later outflows of `items` that would have cost something else if
  * `asked` hadn't taken goods out there: the ledger replayed with it and
- * without it, each outflow costed again in both.
+ * without it, each outflow costed again in both. Not one posted before it.
  */
 async function outflowsWithout(
   fyo: Fyo,
@@ -527,6 +570,7 @@ async function outflowsWithout(
   const without = new Exact(fyo);
   const minor = fyo.pesa(1).div(String(10 ** stored.decimals));
   const places = new Set<string>();
+  let own: Record<string, unknown> = {};
   const used = new Map<string, Used>();
   for (const r of rows) {
     const id = sourceOf(String(r.referenceType), String(r.referenceName));
@@ -536,7 +580,10 @@ async function outflowsWithout(
       source: id,
       lot: lot ? sourceOf(ModelNameEnum.PurchaseReceipt, lot) : undefined,
     };
-    if (id === asked && quantity < 0) places.add(key);
+    if (id === asked && quantity < 0) {
+      places.add(key);
+      own = r;
+    }
     if (quantity >= 0 || lot) {
       // What came in keeps its value; so does what goes back to a supplier.
       withIt.apply(key, quantity, value, { ...opts, lots });
@@ -549,7 +596,7 @@ async function outflowsWithout(
         v.apply(key, quantity, cost.neg(), { ...opts, costing: true });
       return cost;
     });
-    if (id === asked || !places.has(key)) continue;
+    if (id === asked || !places.has(key) || postedBefore(r, own)) continue;
     if (was.sub(is).abs().lt(minor)) continue;
     const one = used.get(id) ?? {
       referenceType: String(r.referenceType),

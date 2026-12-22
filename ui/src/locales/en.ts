@@ -7103,7 +7103,7 @@ export default language({
     'stock.tie.kept':
       'Costs to check',
     'stock.tie.keptHelp':
-      'These counted goods whose document was cancelled later. It can be on purpose. Later sales of the item even the difference out, so don’t correct it with a journal entry. The list can miss some: with average cost, or after a customer’s return was cancelled.',
+      'These counted goods whose document was cancelled later. It can be on purpose. Later sales of the item even the difference out, so don’t correct it with a journal entry. If no goods are left, that amount stays on the stock account until more come in. Ask your accountant about it before the year end. The list can miss some: with average cost, or after a customer’s return was cancelled.',
     'stock.tie.keptRow':
       '{doc}, {date}: {item}, cost {cost}. Cancelled: {cancelled}.',
     'stock.tie.accounts': 'Stock in hand accounts',
@@ -7458,6 +7458,8 @@ export default language({
       'There are {total} in all; {count} aren’t listed here.',
     'keepsCost.evensOut':
       'If a cost is wrong, the stock left is wrong by the same amount the other way, and later sales even it out.',
+    'keepsCost.noneLeft':
+      'If no goods are left, that amount stays on the stock account until more come in. Ask your accountant about it before the year end.',
     'keepsCost.noJournal':
       'Don’t correct it with a journal entry: the stock account would no longer match the stock.',
     'keepsCost.yearEnd':

@@ -312,6 +312,45 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     t.end();
   });
 
+  test(`${method}: posted before the document was, though dated later: it isn't named`, async (t) => {
+    await goods('Felt', 'Cork');
+    await receive(1, 'Felt', 100, 10);
+    const before = await ship(5, 'Felt', 10);
+    // Entered days after it came.
+    const late = await receive(2, 'Felt', 100, 8);
+    t.deepEqual(
+      await costsOfCancel(await fresh(late)),
+      { cancelFirst: [], keeps: [] },
+      'the sale before it was entered cost what it cost without it'
+    );
+    const after = await ship(6, 'Felt', 100);
+    const { cancelFirst } = await costsOfCancel(await fresh(late));
+    t.deepEqual(
+      named(cancelFirst),
+      [after.name],
+      'the one after it counted it'
+    );
+    t.notOk(named(cancelFirst).includes(before.name));
+
+    // The same for goods that went out, entered late.
+    await receive(1, 'Cork', 100, 10);
+    await receive(3, 'Cork', 100, 8);
+    await ship(5, 'Cork', 20);
+    if (!fifo) {
+      const issue = await ship(2, 'Cork', 50);
+      t.deepEqual(
+        (await costsOfCancel(await fresh(issue))).keeps,
+        [],
+        'the sale before it had its cost already'
+      );
+      const next = await ship(6, 'Cork', 20);
+      t.deepEqual(named((await costsOfCancel(await fresh(issue))).keeps), [
+        next.name,
+      ]);
+    }
+    t.end();
+  });
+
   test(`${method}: one batch's sales aren't another's`, async (t) => {
     await fyo.doc.getNewDoc('Item', getItem('Paint', 10, true)).sync();
     for (const batch of ['P-1', 'P-2'])
@@ -405,6 +444,29 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     );
     for (const d of [two, one, first]) await cancel(d);
     t.deepEqual(await figures('Salt'), [12, 0]);
+    t.end();
+  });
+
+  test(`${method}: with issue 208's refusal, on one day too: the latest first`, async (t) => {
+    await goods('Lead', 'Lead sheet');
+    const first = await receive(1, 'Lead', 5, 10);
+    await receive(2, 'Lead', 12, 1);
+    // Goods of the first go into another item, which is sold the same day.
+    const made = await move(Manufacture, 3, [
+      { item: 'Lead', quantity: 3, from: A },
+      { item: 'Lead sheet', quantity: 3, to: A },
+    ]);
+    const sheet = await ship(3, 'Lead sheet', 1);
+    const two = await ship(3, 'Lead', 7);
+    const last = await ship(3, 'Lead sheet', 1);
+    const e = await refusal(first);
+    t.equal(e.reason, 'STOCK_WORTH_BELOW_ZERO');
+    t.deepEqual(
+      named(e.cancelFirst),
+      [last.name, two.name, sheet.name, made.name],
+      e.message
+    );
+    for (const d of [last, two, sheet, made, first]) await cancel(d);
     t.end();
   });
 

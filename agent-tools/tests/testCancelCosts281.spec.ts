@@ -249,6 +249,36 @@ for (const method of ['FIFO', 'MovingAverage']) {
     t.end();
   });
 
+  test(`${method}: with no goods left the amount stays, and the check lists it until it is gone`, async (t) => {
+    await goods('CC Rivet');
+    const cheap = await receive('CC Rivet', '2026-01-10', '8.00');
+    await receive('CC Rivet', '2026-01-11', '10.00');
+    const sale = await ship('CC Rivet', '2026-01-12', 100);
+    await bill(sale);
+    const listed = async (asOf: string) => {
+      const check = await read('get_stock_value_tie', { asOf });
+      return (check.costsOfCancelled ?? []).map((k: Any) => k.name);
+    };
+    const request = await ask(RECEIPT, cheap);
+    t.ok(
+      request.keepsCostNote.includes('If no goods are left'),
+      request.keepsCostNote
+    );
+    await approve(request.id);
+    await undo(RECEIPT, cheap);
+    const balance = await read('get_stock_balance', {
+      asOf: '2026-01-20',
+      item: 'CC Rivet',
+    });
+    t.equal(Number(balance.total), fifo ? 200 : 100, 'with no goods');
+    t.deepEqual(await listed('2026-01-20'), [sale]);
+    await receive('CC Rivet', '2026-01-21', '10.00');
+    await ship('CC Rivet', '2026-01-22', 100);
+    t.deepEqual(await listed('2026-01-20'), [sale], 'as at a day before');
+    t.deepEqual(await listed('2026-01-31'), [], 'gone with the next goods');
+    t.end();
+  });
+
   test(`${method}: some stay and some can be made again: both are listed`, async (t) => {
     await goods('CC Nut');
     const first = await receive('CC Nut', '2026-01-10', '10.00');
@@ -274,6 +304,7 @@ for (const method of ['FIFO', 'MovingAverage']) {
     await bill(await ship('CC Pin', '2026-01-12', 150));
     const { code, details, message } = await refused(() => ask(RECEIPT, first));
     t.equal(code, 'BUSINESS_RULE_VIOLATION', message);
+    t.equal(details?.reason, 'TOO_FEW_GOODS_LEFT');
     t.notOk('cancelFirst' in (details ?? {}), 'nothing to cancel would help');
     t.end();
   });

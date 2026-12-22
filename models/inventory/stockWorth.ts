@@ -225,7 +225,7 @@ export const labelOf = (e: StockDocument) =>
   `${e.referenceType} ${e.referenceName}`;
 
 /** The rows of `schemaName` with `field` among `names`, a part at a time. */
-async function rowsAmong<T>(
+export async function rowsAmong<T>(
   fyo: Fyo,
   schemaName: string,
   fields: string[],
@@ -494,14 +494,18 @@ export async function assertWorthKept(
     );
   }
   // With those a cancel has to undo anyway (issue 281), so the next try isn't
-  // refused for them. The latest first, as goods can have gone from one to
-  // the next.
+  // refused for them. The latest in the ledger first, within a day too, as
+  // goods can have gone from one to the next.
+  const at = new Map<string, number>();
+  for (const [i, e] of entries.entries())
+    if (!at.has(labelOf(e))) at.set(labelOf(e), i);
+  const place = (d: LaterDocument) => at.get(labelOf(d)) ?? 0;
   const cancelFirst = [
-    ...laterDocuments(fyo, below.outflows)
-      .filter((d) => !first.some((f) => labelOf(f) === labelOf(d)))
-      .reverse(),
+    ...laterDocuments(fyo, below.outflows).filter(
+      (d) => !first.some((f) => labelOf(f) === labelOf(d))
+    ),
     ...first,
-  ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  ].sort((a, b) => place(b) - place(a));
   const all = cancelFirst.map(labelOf);
   throw new LaterDocumentsError(
     'STOCK_WORTH_BELOW_ZERO',

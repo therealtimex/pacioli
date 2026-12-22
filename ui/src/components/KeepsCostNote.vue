@@ -96,7 +96,8 @@ const unsent = computed(() => total.value - props.rows.length);
           {{ t('keepsCost.more', { count: unsent, total }) }}
         </p>
         <p class="break-words">
-          {{ t('keepsCost.evensOut') }} {{ t('keepsCost.noJournal') }}
+          {{ t('keepsCost.evensOut') }} {{ t('keepsCost.noneLeft') }}
+          {{ t('keepsCost.noJournal') }}
         </p>
         <p class="break-words">{{ t('keepsCost.yearEnd') }}</p>
       </div>

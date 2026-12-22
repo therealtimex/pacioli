@@ -7511,7 +7511,7 @@ export default language({
     'stock.tie.kept':
       'Koszty do sprawdzenia',
     'stock.tie.keptHelp':
-      'Te dokumenty uwzględniały towar z dokumentu, który później anulowano. Może to być celowe. Późniejsza sprzedaż towaru wyrówna różnicę, więc nie poprawiaj jej zapisem w dzienniku. Lista może być niepełna: przy koszcie średnim albo po anulowaniu zwrotu od klienta.',
+      'Te dokumenty uwzględniały towar z dokumentu, który później anulowano. Może to być celowe. Późniejsza sprzedaż towaru wyrówna różnicę, więc nie poprawiaj jej zapisem księgowym. Jeśli towaru już nie ma, ta kwota pozostaje na koncie zapasów do następnego przyjęcia. Zapytaj o nią księgowego przed końcem roku. Lista może być niepełna: przy koszcie średnim albo po anulowaniu zwrotu od klienta.',
     'stock.tie.keptRow':
       '{doc}, {date}: {item}, koszt {cost}. Anulowano: {cancelled}.',
     'stock.tie.accounts': 'Konta zapasów',
@@ -7871,8 +7871,10 @@ export default language({
       'Liczba wszystkich: {total}; niewymienione tutaj: {count}.',
     'keepsCost.evensOut':
       'Jeśli koszt jest błędny, wartość pozostałych zapasów jest błędna o tę samą kwotę w drugą stronę, a późniejsza sprzedaż to wyrówna.',
+    'keepsCost.noneLeft':
+      'Jeśli towaru już nie ma, ta kwota pozostaje na koncie zapasów do następnego przyjęcia. Zapytaj o nią księgowego przed końcem roku.',
     'keepsCost.noJournal':
-      'Nie poprawiaj tego zapisem w dzienniku: konto zapasów przestałoby się zgadzać z zapasami.',
+      'Nie poprawiaj tego zapisem księgowym: konto zapasów przestałoby się zgadzać z zapasami.',
     'keepsCost.yearEnd':
       'Jeśli na koniec roku towar zostanie w magazynie, zapytaj księgowego, czy wydać cały zapas i przyjąć go z powrotem po właściwych cenach.',
     'costsNothing.below':
