@@ -124,6 +124,31 @@ test('a transfer with a fee kept back is nobody’s write-off', async (t) => {
   t.notOk(costs(b).writeOffCosts, 'and has no line');
 });
 
+test('a payment on account, with no invoice: whose it is by the party’s account', async (t) => {
+  const c = await micro();
+  for (const [party, account] of [
+    ['Cust', c.acc('131')],
+    ['Supp', c.acc('331')],
+  ]) {
+    const p = c.fyo.doc.getNewDoc('Payment', {
+      party,
+      date: new Date('2026-08-05'),
+      paymentType: 'Receive',
+      paymentMethod: 'Cash',
+      account,
+      paymentAccount: c.acc('1111'),
+      amount: c.fyo.pesa(50000),
+      writeoff: c.fyo.pesa(party === 'Cust' ? 1000 : 700),
+    } as Any) as Payment;
+    await p.sync();
+    await p.submit();
+  }
+  t.deepEqual(await lines(c), [
+    ['notPaid', '1000.00'],
+    ['notPaidBack', '700.00'],
+  ]);
+});
+
 test('a payment straight onto a cost account: only its write-off is said', async (t) => {
   const c = await micro('811');
   const p = c.fyo.doc.getNewDoc('Payment', {
