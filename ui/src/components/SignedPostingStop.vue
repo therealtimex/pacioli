@@ -109,11 +109,13 @@ const movedText = computed(() => {
   const m = moved.value;
   if (!m) return '';
   const key = !m.now ? 'None' : m.way === 'in' ? 'In' : 'Out';
+  // The currency sign stays on its number's line.
+  const together = (v: string) => v.replace(/\s/g, '\u00a0');
   return t(`signedPosting.moved${key}`, {
     account: m.account,
-    whole: m.whole,
-    back: m.back,
-    now: m.now ?? '',
+    whole: together(m.whole),
+    back: together(m.back),
+    now: together(m.now ?? ''),
   });
 });
 const diffAccount = computed(() =>
