@@ -393,7 +393,7 @@ function serializeForeignPoints(fyo: Fyo, read: ForeignSalePointsRead) {
       tooFew: 0,
       used: read.usedBy.get(f.party) ?? 0,
     };
-    if (difference) {
+    if (difference && !f.earnedNone) {
       c.tooMany += Math.max(difference, 0);
       c.tooFew += Math.max(-difference, 0);
     }
@@ -409,12 +409,19 @@ function serializeForeignPoints(fyo: Fyo, read: ForeignSalePointsRead) {
       program: f.program,
       tier: f.tier,
       points: f.points,
+      returned: f.returned,
       byRule: f.rule?.points ?? null,
       byRuleTier: f.rule?.tier ?? null,
       difference,
       used: f.used.points,
       usedOn: f.used.on,
-      ...(f.rule
+      ...(f.earnedNone
+        ? {
+            reason: 'EARNED_NONE',
+            message:
+              'This sale earned no points. It may have earned none for another reason than its currency, such as the program being off then: ask the owner to check.',
+          }
+        : f.rule
         ? {}
         : {
             reason: 'PROGRAM_CHANGED',
@@ -436,7 +443,7 @@ export const listForeignSalePointsTool: ReadTool = {
   name: 'list_foreign_sale_points',
   kind: 'read',
   description:
-    "Issue 290: posted sales in another currency whose loyalty points differ from the rule (points and tier go by the sale's total in the books' currency, at its own rate; versions up to 0.4.43 counted the sale's own amount). Each: `total` in its currency, `booksTotal`, `points` from it after what its returns took back (used ones count too), `byRule` what they should be, `difference` (positive: too many, negative: too few), `used` how many of the points too many posted sales have already used, and on which (`usedOn`). `byRule` null with `reason` PROGRAM_CHANGED: the program's tiers have changed since, so it can't be worked out. `customers` sums them per customer; its `used` counts all of the customer's sales at once, so don't add up the sales' own. Changes nothing, and no tool does: tell the owner, with `note`.",
+    "Issue 290: posted sales in another currency whose loyalty points differ from the rule (points and tier go by the sale's total in the books' currency, at its own rate; versions up to 0.4.43 counted the sale's own amount). Each: `total` in its currency, `booksTotal`, `points` from it after what its returns took back (used ones count too), `byRule` what they should be, `difference` (positive: too many, negative: too few), `used` how many of the points too many posted sales have already used, and on which (`usedOn`). `returned`: goods of it came back. `byRule` null with `reason` PROGRAM_CHANGED: the program's tiers have changed since, so it can't be worked out. `reason` EARNED_NONE: it earned no points, maybe for another reason (the program was off then): ask the owner, don't call it too few; it isn't in the customer's sums. `customers` sums them per customer; its `used` counts all of the customer's sales at once, so don't add up the sales' own: a sale's own `used` can be 0 while the customer's isn't, so tell the owner the customer's. Changes nothing, and no tool does: tell the owner, with `note`.",
   input: s.object({
     party: s.optional(
       s.string({ max: 200, description: 'One customer. Default: all.' })
@@ -455,7 +462,7 @@ export const getCustomerLoyaltyTool: ReadTool = {
   name: 'get_customer_loyalty',
   kind: 'read',
   description:
-    "A customer's loyalty program and points: `earning` explains whether the program allows earning as at `asOf`, with a reason code; `redeemable` counts points redeemable then (expired points left out; the balance redemption checks use); `points` is the entries' sum, expired points kept (agent r195: no longer Party.loyaltyPoints, which upstream sets to 0 once the program has ended); `programEnded` says the program has ended or reached its use limit, with a note. Lists each entry (invoice, date, points earned or redeemed, tier, expiryDate, lastDay: the last day they can be used, the day before expiryDate, null when they don't expire; invoiceTotal: the invoice's grand total in the books' currency; `invoiceOwnTotal` { currency, total } for a sale in another currency; for a redemption, redeemedValue: what the points took off the invoice when it posted, whatever the program's point value is now; null for points earned). An entry with `returnOf` is a return of a sale partly paid with points, against that sale: it gave the points back (positive, on the return's date; redeemedValue is negative), and a later negative one took them back when the return was cancelled. An entry with `takenBack` is points a sale had earned, taken back when it was cancelled or its goods were returned (negative, redeemedValue null), or the earning itself once all of it was taken back. `redeemable` on positive entries: true when some of these points can still be used as at asOf; false when they were used, taken back, have expired or are held for a later sale. `uncovered` lists the sales that used points no posted sale gives any more ({ invoice, date, points, value: what those points took off it }): a sale that earned them was cancelled or returned after they were used; empty when there are none. `foreignSales` (issue 290): this customer's sales in another currency whose points differ from the rule, as list_foreign_sale_points gives them; empty when there are none. `foreignUsed`: of all their points too many, how many posted sales have used.",
+    "A customer's loyalty program and points: `earning` explains whether the program allows earning as at `asOf`, with a reason code; `redeemable` counts points redeemable then (expired points left out; the balance redemption checks use); `points` is the entries' sum, expired points kept (agent r195: no longer Party.loyaltyPoints, which upstream sets to 0 once the program has ended); `programEnded` says the program has ended or reached its use limit, with a note. Lists each entry (invoice, date, points earned or redeemed, tier, expiryDate, lastDay: the last day they can be used, the day before expiryDate, null when they don't expire; invoiceTotal: the invoice's grand total in the books' currency; `invoiceOwnTotal` { currency, total } for a sale in another currency; for a redemption, redeemedValue: what the points took off the invoice when it posted, whatever the program's point value is now; null for points earned). An entry with `returnOf` is a return of a sale partly paid with points, against that sale: it gave the points back (positive, on the return's date; redeemedValue is negative), and a later negative one took them back when the return was cancelled. An entry with `takenBack` is points a sale had earned, taken back when it was cancelled or its goods were returned (negative, redeemedValue null), or the earning itself once all of it was taken back. `redeemable` on positive entries: true when some of these points can still be used as at asOf; false when they were used, taken back, have expired or are held for a later sale. `uncovered` lists the sales that used points no posted sale gives any more ({ invoice, date, points, value: what those points took off it }): a sale that earned them was cancelled or returned after they were used; empty when there are none. `foreignSales` (issue 290): this customer's sales in another currency whose points differ from the rule, as list_foreign_sale_points gives them; empty when there are none. `foreignUsed`: of all their points too many, how many posted sales have used. Tell the owner this one: don't add up `foreignSales[].used`, which can be 0 for each sale while this isn't.",
   input: s.object({
     party: s.string({ max: 200, description: 'The customer.' }),
     asOf: s.optional(

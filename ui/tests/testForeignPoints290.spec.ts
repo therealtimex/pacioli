@@ -85,10 +85,11 @@ const loyalty = (foreignSales?: object[], foreignUsed = 0) => ({
 async function open(
   file: string,
   answer: (view: string) => unknown,
-  props: Record<string, unknown> = {}
+  props: Record<string, unknown> = {},
+  route = '/loyalty'
 ) {
   const m = await mountPage(path.join(pages, file), {
-    route: '/loyalty',
+    route,
     props,
     mocks: {
       'lib/useApi': {
@@ -133,7 +134,12 @@ test('issue 290: a customer’s sales with other points than the rule’s', asyn
     });
     const points = say('points', { points: n(1524000), right: n(30) });
     const m = await customerPage(
-      [sale(1), sale(2), sale(3, { byRule: null, difference: null })],
+      [
+        sale(1),
+        sale(2, { returned: true, points: 1016000, byRule: 20 }),
+        sale(3, { byRule: null, reason: 'PROGRAM_CHANGED' }),
+        sale(4, { points: 0, byRule: 30, reason: 'EARNED_NONE' }),
+      ],
       175970
     );
     try {
@@ -141,13 +147,20 @@ test('issue 290: a customer’s sales with other points than the rule’s', asyn
         m.byTest('loyalty-foreign-sale').map(flat),
         [
           `SINV-1001 ${amount} ${points}`,
-          `SINV-1002 ${amount} ${points}`,
+          `SINV-1002 ${amount} ${say('left', {
+            points: n(1016000),
+            right: n(20),
+          })}`,
           `SINV-1003 ${amount} ${say('unknown')}`,
+          `SINV-1004 ${amount} ${say('none', { right: n(30) })}`,
         ].map(spaced)
       );
       const all = flat(m.one('loyalty-foreign'));
       t.ok(all.startsWith(say('title')), 'its title');
-      t.ok(all.endsWith(say('accountant')), 'the accountant, once');
+      t.ok(
+        all.endsWith(spaced(say('why') + say('accountant'))),
+        'why, and the accountant, once'
+      );
       t.equal(
         flat(m.one('loyalty-foreign-used')),
         spaced(say('used', { count: n(175970) })),
@@ -167,13 +180,18 @@ test('issue 290: a customer’s sales with other points than the rule’s', asyn
 
 test('issue 290: many of them, and none', async (t) => {
   signIn('en');
-  const m = await customerPage([1, 2, 3, 4, 5, 6, 7].map((n) => sale(n)));
+  const m = await customerPage(
+    Array.from({ length: 27 }, (_, i) => sale(i + 1))
+  );
   try {
     t.equal(m.byTest('loyalty-foreign-sale').length, 5);
     t.equal(m.byTest('loyalty-foreign-used').length, 0, 'none used');
-    await m.click('loyalty-foreign-all');
-    t.equal(m.byTest('loyalty-foreign-sale').length, 7, 'all of them');
-    t.equal(m.byTest('loyalty-foreign-all').length, 0);
+    t.equal(flat(m.one('loyalty-foreign-more')), 'Show more (22 not shown)');
+    await m.click('loyalty-foreign-more');
+    t.equal(m.byTest('loyalty-foreign-sale').length, 25, 'twenty more');
+    await m.click('loyalty-foreign-more');
+    t.equal(m.byTest('loyalty-foreign-sale').length, 27, 'and the last two');
+    t.equal(m.byTest('loyalty-foreign-more').length, 0);
   } finally {
     m.unmount();
   }
@@ -204,13 +222,36 @@ test('issue 290: the programs page names the customers', async (t) => {
         translate('en', 'loyalty.foreign.title'),
         'Buyer A',
         'Buyer B',
-        translate('en', 'loyalty.foreign.open'),
+        '2 customers',
+        `${translate('en', 'loyalty.foreign.open')} ${translate(
+          'en',
+          'loyalty.foreign.why'
+        )}`,
       ].join('')
     );
     t.equal(flat(m.one('loyalty-basis')), translate('en', 'loyalty.basis'));
   } finally {
     m.unmount();
   }
+  const names = Array.from({ length: 12 }, (_, i) => `Buyer ${i + 1}`);
+  const links = async (page: number) => {
+    const many = await open(
+      'Loyalty.vue',
+      () => of([...names].reverse()),
+      {},
+      `/loyalty?page=${page}`
+    );
+    await waitFor(() => many.byTest('loyalty-foreign-customers').length > 0);
+    const all = flat(many.one('loyalty-foreign-customers'));
+    t.equal(many.byTest('pager-nav').length, 1, `${page}: a way to the others`);
+    many.unmount();
+    return all;
+  };
+  const shown = (from: number, to: number) =>
+    `${names.slice(from, to).join('')}12 customers`;
+  t.ok((await links(1)).includes(shown(0, 5)), 'five a page');
+  t.ok((await links(2)).includes(shown(5, 10)), 'the next five');
+  t.ok((await links(3)).includes(shown(10, 12)), 'each is reachable');
   const none = await open('Loyalty.vue', () => of([]));
   await waitFor(() => none.byTest('loyalty-program').length > 0);
   t.equal(none.byTest('loyalty-foreign-customers').length, 0);

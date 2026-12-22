@@ -208,10 +208,15 @@ test('issue 290: sales from before the rule', async (t) => {
     'its total in the books’ currency'
   );
   t.equal(page.foreignSales.length, 1, 'and the sale is on the page');
+  t.equal(page.foreignSales[0].returned, false);
 
   const third = await giveBack(sale, 1);
   t.equal((await entry(third.name))[0], -508000, 'a third of what it earned');
   t.deepEqual(await listed(party), [[1016000, 20, 1015980, 0]], 'what is left');
+  t.equal(
+    (await read('list_foreign_sale_points', { party })).sales[0].returned,
+    true
+  );
   await third.cancel();
   t.deepEqual(await listed(party), [[1524000, 30, 1523970, 0]], 'cancelled');
   await giveBack(sale, 1);
@@ -232,7 +237,70 @@ test('issue 290: too few points', async (t) => {
   const none = await customer('EUR', 'From 1000');
   const sale = await asBefore(sell(none, 'EUR', 1.2, [300]));
   t.equal(await entry(sale.name), NO_ROW, 'under every tier: it earned none');
-  t.deepEqual(await listed(none), [[0, 1080, -1080, 0]]);
+  const checkFirst = async () => {
+    const { sales, customers } = await read('list_foreign_sale_points', {
+      party: none,
+    });
+    return [
+      sales.map((s: Any) => [s.points, s.byRule, s.difference, s.reason]),
+      customers,
+    ];
+  };
+  const said = [
+    [[0, 1080, -1080, 'EARNED_NONE']],
+    [{ party: none, tooMany: 0, tooFew: 0, used: 0 }],
+  ];
+  t.deepEqual(await checkFirst(), said, 'to check first, not in the sums');
+  const club = (await fyo.doc.getDoc('LoyaltyProgram', 'From 1000')) as Any;
+  for (const [what, refusing, open] of [
+    ['switched off', { isEnabled: false }, { isEnabled: true }],
+    ['used up', { maximumUse: 1, used: 1 }, { maximumUse: 0, used: 0 }],
+    [
+      'outside its dates',
+      { fromDate: new Date('2026-10-01') },
+      { fromDate: new Date('2020-01-01') },
+    ],
+  ] as [string, Any, Any][]) {
+    await club.setMultiple(refusing);
+    t.deepEqual(await checkFirst(), [[], []], `${what} now: not listed`);
+    await club.setMultiple(open);
+  }
+  t.deepEqual(await checkFirst(), said, 'and listed again');
+  t.end();
+});
+
+test('issue 290: a sale from before paid with points', async (t) => {
+  const party = await customer('VND');
+  await asBefore(sell(party, 'VND', VND, [254000]));
+  const facts = async () => {
+    const { sales, customers } = await read('list_foreign_sale_points', {
+      party,
+    });
+    return [sales.map((s: Any) => s.invoice), customers];
+  };
+  const before = await facts();
+  t.equal(before[0].length, 1, 'the one that earned');
+  const paid = await asBefore(sell(party, 'VND', VND, [254000]));
+  const [own] = (await fyo.db.getAllRaw('LoyaltyPointEntry', {
+    fields: ['name'],
+    filters: { invoice: paid.name },
+  })) as Any[];
+  await fyo.db.update('LoyaltyPointEntry', {
+    name: own.name,
+    loyaltyPoints: -100,
+  });
+  const markPaid = (name: string) =>
+    fyo.db.update('SalesInvoice', { name, redeemLoyaltyPoints: true });
+  await markPaid(paid.name);
+  t.deepEqual(
+    await facts(),
+    [before[0], [{ party, tooMany: 1523970, tooFew: 0, used: 70 }]],
+    'it isn’t listed; it used 70 more than the 30 the rule gives'
+  );
+  // The return saves its sale again, as this process has it.
+  const back = await giveBack(paid, 1);
+  for (const { name } of [paid, back]) await markPaid(name);
+  t.deepEqual((await facts())[0], before[0], 'nor with a return');
   t.end();
 });
 
@@ -307,8 +375,8 @@ test('issue 290: all customers, and nothing written', async (t) => {
     (await fyo.db.getAllRaw('LoyaltyPointEntry', { fields: ['name'] })).length;
   const before = await count();
   const { sales, usedBy } = await foreignSalePoints(fyo);
-  t.equal(sales.length, 5, 'every customer’s');
-  t.equal(usedBy.size, 1, 'one of them has too many');
+  t.equal(sales.length, 6, 'every customer’s');
+  t.equal(usedBy.size, 2, 'two of them have too many');
   t.equal(await count(), before);
   t.end();
 });

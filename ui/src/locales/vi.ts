@@ -6865,7 +6865,7 @@ export default language({
     'loyalty.state.notRedeemable': 'Không đổi được',
     'loyalty.returnOf': 'Trả hàng của {sale}',
     'loyalty.basis':
-      'Số tiền và giá trị mỗi điểm tính theo đồng tiền ghi sổ. Hóa đơn bằng ngoại tệ được quy đổi theo tỷ giá của chính hóa đơn đó.',
+      'Số tiền và giá trị mỗi điểm tính theo đồng tiền ghi sổ. Hóa đơn bằng đồng tiền khác được quy đổi theo tỷ giá của chính hóa đơn đó.',
     'loyalty.foreign.title':
       'Điểm của các hóa đơn bằng đồng tiền khác không khớp với quy tắc của chương trình',
     'loyalty.foreign.amount': '{total} là {books} trên sổ.',
@@ -6875,13 +6875,20 @@ export default language({
       'Các hạng của chương trình đã thay đổi sau hóa đơn này, nên không tính lại được số điểm đúng.',
     'loyalty.foreign.used':
       '{count} điểm trong số này đã được dùng cho các hóa đơn đã ghi sổ. Không cần điều chỉnh sổ sách: sổ ghi đúng số tiền khách hàng thực trả. Nếu bạn muốn khách hàng trả lại phần chênh lệch, hãy hỏi kế toán trước.',
-    'loyalty.foreign.accountant':
-      'Nếu kế toán của bạn có tách riêng doanh thu cho số điểm chưa dùng, hãy gửi cho họ số điểm đã sửa.',
-    'loyalty.foreign.showAll': 'Hiện tất cả {count}',
-    'loyalty.foreign.open':
-      'Mở từng khách hàng để xem các hóa đơn. Các phiên bản trước tính điểm theo số tiền gốc của hóa đơn; điểm đã tích không tự thay đổi.',
     'loyalty.foreign.failed':
       'Không kiểm tra được điểm của các hóa đơn bằng đồng tiền khác.',
+    'loyalty.foreign.accountant':
+      'Nếu kế toán của bạn có tách riêng doanh thu cho số điểm chưa dùng, hãy báo cho họ về các hóa đơn này.',
+    'loyalty.foreign.open': 'Mở từng khách hàng để xem các hóa đơn.',
+    'loyalty.foreign.why':
+      'Các phiên bản trước tính điểm theo số tiền bằng đồng tiền của hóa đơn; điểm đã tích không tự thay đổi.',
+    'loyalty.foreign.left':
+      'Điểm còn lại từ hóa đơn này sau khi trả hàng: {points}. Theo quy tắc: {right}.',
+    'loyalty.foreign.none':
+      'Hóa đơn này không tích điểm nào; theo quy tắc là {right}. Có thể vì lý do khác, chẳng hạn chương trình đang tắt lúc đó, nên hãy kiểm tra trước.',
+    'loyalty.foreign.showMore': 'Hiện thêm (còn {count})',
+    'loyalty.foreign.customers.one': '{count} khách hàng',
+    'loyalty.foreign.customers.other': '{count} khách hàng',
     'loyalty.pointsLink': 'Điểm thân thiết',
     'loyalty.entryCount.other': '{count} bút toán',
     'pricing.title': 'Chính sách giá và mã giảm giá',

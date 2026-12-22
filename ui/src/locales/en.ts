@@ -7028,13 +7028,20 @@ export default language({
       'The program’s tiers have changed since this sale, so what it should have earned can’t be worked out.',
     'loyalty.foreign.used':
       '{count} of these points were used on posted sales. Nothing needs correcting in the accounts: they show what the customer really paid. If you want the difference back from the customer, ask your accountant first.',
-    'loyalty.foreign.accountant':
-      'If your accountant sets revenue aside for points not used yet, give them the corrected numbers.',
-    'loyalty.foreign.showAll': 'Show all {count}',
-    'loyalty.foreign.open':
-      'Open a customer to see the sales. Earlier versions counted these sales on their own amount; points already earned don’t change by themselves.',
     'loyalty.foreign.failed':
       'Couldn’t check the points on sales in another currency.',
+    'loyalty.foreign.accountant':
+      'If your accountant sets revenue aside for points not used yet, tell them about these sales.',
+    'loyalty.foreign.open': 'Open a customer to see the sales.',
+    'loyalty.foreign.why':
+      'Earlier versions counted these sales on their own amount; points already earned don’t change by themselves.',
+    'loyalty.foreign.left':
+      'Points left from it after returns: {points}. By the rule: {right}.',
+    'loyalty.foreign.none':
+      'It earned no points; the rule gives {right}. It may have earned none for another reason, such as the program being off then, so check that first.',
+    'loyalty.foreign.showMore': 'Show more ({count} not shown)',
+    'loyalty.foreign.customers.one': '{count} customer',
+    'loyalty.foreign.customers.other': '{count} customers',
     'loyalty.pointsLink': 'Loyalty points',
     'loyalty.entryCount.one': '{count} entry',
     'loyalty.entryCount.other': '{count} entries',

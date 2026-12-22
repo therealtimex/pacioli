@@ -1610,7 +1610,7 @@ disabled until explicitly enabled. Existing point entries are never rewritten.
   - `used` is how many points posted sales would be short of if those too many were gone.
   - A return still takes back its share of what the sale really earned, so a sale returned whole ends at 0.
   - `byRule` is null (`PROGRAM_CHANGED`) when what the sale earned doesn't fit the program's tiers of today: no tool changes them, but a file can have been edited another way.
-  - A sale that earned nothing because its own amount was under every tier is listed as too few.
+  - A sale that earned nothing, though the rule gives it points, is listed as `EARNED_NONE` and not counted as too few: its own amount was under every tier, but the program can also have been off then, which isn't recorded. It isn't listed when the program refuses earning now. A sale paid with points earns none by either rule and is never listed.
 - **Checked:** dates in order, tier names once each, a leaf Expense account that is not disabled; only a customer (Customer or Both) is enrolled, only in an enabled program.
 - **The core decides earning by the invoice's date** (`createLoyaltyPointEntry`), never the day it posts: the invoice earns only if its date is on or after the program's `fromDate` and on or before its `toDate`, and its points expire `expiryDuration` days after the invoice's date (#60).
 - **Redeeming points on a draft** (the redemption side). `create_draft_sales_invoice` and `update_draft_invoice` take `redeemLoyaltyPoints`, a number of points.

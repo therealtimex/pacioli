@@ -30,6 +30,7 @@ import {
   pointsWorth,
   type CustomerLoyalty,
   type EntryState,
+  type ForeignSale,
   type LoyaltyProgram,
 } from '../lib/lists';
 import { session, t, tn } from '../lib/session';
@@ -128,22 +129,34 @@ const uncovered = computed(() => {
 });
 /** Issue 290: sales in another currency with other points than the rule's. */
 const FEW = 5;
-const allForeign = ref(false);
+const MORE = 20;
+const foreignUpTo = ref(FEW);
 const foreignSales = computed(() => view.data.value?.c.foreignSales ?? []);
 const foreignShown = computed(() =>
-  allForeign.value ? foreignSales.value : foreignSales.value.slice(0, FEW)
+  foreignSales.value.slice(0, foreignUpTo.value)
 );
-/** The button goes: on to the first sale it added. */
-async function showAllForeign() {
-  allForeign.value = true;
-  await focusAfter(`#loyalty-foreign-${FEW}`);
+/** Some more, never all at once: on to the first sale it added. */
+async function showMoreForeign() {
+  const from = foreignUpTo.value;
+  foreignUpTo.value += MORE;
+  await focusAfter(`#loyalty-foreign-${from}`);
+}
+/** What its points are, and by the rule; or why that isn't known. */
+function foreignWords(f: ForeignSale) {
+  if (f.byRule === null) return t('loyalty.foreign.unknown');
+  const right = num(f.byRule);
+  if (f.reason === 'EARNED_NONE') return t('loyalty.foreign.none', { right });
+  return t(f.returned ? 'loyalty.foreign.left' : 'loyalty.foreign.points', {
+    points: num(f.points),
+    right,
+  });
 }
 const signed = (n: number) => (n > 0 ? `+${num(n)}` : num(n));
 onMounted(view.load);
 watch([asOf, () => props.party], () => void view.load());
 watch(
   () => props.party,
-  () => (allForeign.value = false)
+  () => (foreignUpTo.value = FEW)
 );
 /**
  * ui r170 (lead's core2 r168 sweep 1): Worth to the company currency's
@@ -346,24 +359,19 @@ const { page, shown, total } = useListPage(
                   })
                 }}</span
                 >{{ ' ' }}
-                <span>{{
-                  f.byRule === null
-                    ? t('loyalty.foreign.unknown')
-                    : t('loyalty.foreign.points', {
-                        points: num(f.points),
-                        right: num(f.byRule),
-                      })
-                }}</span>
+                <span>{{ foreignWords(f) }}</span>
               </li>
             </ul>
             <Button
               v-if="foreignSales.length > foreignShown.length"
               variant="outline"
               size="sm"
-              data-test="loyalty-foreign-all"
-              @click="showAllForeign"
+              data-test="loyalty-foreign-more"
+              @click="showMoreForeign"
               >{{
-                t('loyalty.foreign.showAll', { count: foreignSales.length })
+                t('loyalty.foreign.showMore', {
+                  count: num(foreignSales.length - foreignShown.length),
+                })
               }}</Button
             >
             <p
@@ -376,6 +384,7 @@ const { page, shown, total } = useListPage(
                 })
               }}
             </p>
+            <p>{{ t('loyalty.foreign.why') }}</p>
             <p>{{ t('loyalty.foreign.accountant') }}</p>
           </div>
         </Notice>

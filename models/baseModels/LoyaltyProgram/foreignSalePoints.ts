@@ -8,7 +8,7 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import {
-  loyaltyProgramDateRefusal,
+  loyaltyProgramEarningStatus,
   pointsEarnedOn,
   pointsShareReturned,
   readLoyaltyEntries,
@@ -31,6 +31,11 @@ export interface ForeignSalePoints {
   tier: string | null;
   /** The points left of the sale, after what its returns took back. */
   points: number;
+  /** Goods of it came back. */
+  returned: boolean;
+  /** It earned none. By its own amount that is right, but why it earned none
+   * isn't recorded: the program can have been off then. */
+  earnedNone: boolean;
   /** Those the rule gives, less its returns' share, and their tier; null when
    * the program's tiers have changed since, so it can't be worked out. */
   rule: { points: number; tier: string | null } | null;
@@ -112,6 +117,7 @@ async function usedOf(
   };
 }
 
+/** Not a sale paid with points: it earns none, by either rule. */
 async function differing(
   fyo: Fyo,
   only?: string
@@ -129,6 +135,7 @@ async function differing(
         'baseGrandTotal',
         'loyaltyProgram',
         'returnAgainst',
+        'redeemLoyaltyPoints',
       ],
       filters: {
         submitted: true,
@@ -139,7 +146,7 @@ async function differing(
       orderBy: ['date', 'name'],
       order: 'asc',
     })) as Row[]
-  ).filter((s) => s.currency && s.loyaltyProgram);
+  ).filter((s) => s.currency && s.loyaltyProgram && !s.redeemLoyaltyPoints);
   if (!sales.length) return [];
 
   const returns = new Map<string, Row[]>();
@@ -203,7 +210,9 @@ async function differing(
       // It earned nothing. Its own amount was under every tier, and the
       // books' isn't: too few. Anything else had another reason.
       if (!program || byOwn || !byRule?.points) continue;
-      if (loyaltyProgramDateRefusal(program, s.date as Date)) continue;
+      // Off, used up or outside its dates now: then it may have been then.
+      const now = loyaltyProgramEarningStatus(program, s.date as Date);
+      if (!now.eligible) continue;
     }
 
     const back = returns.get(name) ?? [];
@@ -234,6 +243,8 @@ async function differing(
         program: s.loyaltyProgram as string,
         tier: own[0]?.loyaltyProgramTier ?? null,
         points: left,
+        returned: back.length > 0,
+        earnedNone: !own.length,
         rule: known
           ? { points: right, tier: byRule?.tier.tierName ?? null }
           : null,

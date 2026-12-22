@@ -63,6 +63,10 @@ export interface ForeignSale {
   /** Its points after its returns, and by the rule; null: not known. */
   points: number;
   byRule: number | null;
+  /** Goods of it came back, so its points are what is left. */
+  returned?: boolean;
+  /** Why no number, or why to check it first. */
+  reason?: 'PROGRAM_CHANGED' | 'EARNED_NONE';
   /** Too many (> 0) or too few (< 0). */
   difference: number | null;
 }
