@@ -105,3 +105,13 @@ export function sgWarningWords(
   const out = t(key);
   return out === key ? w.text : out;
 }
+
+/**
+ * The numbers a sentence keeps on one line (WholeText's `keep`), each as it
+ * was typed: its hyphens stay hyphens, so a number copied from the page is
+ * the number (issue 169). A longer text than any UEN or GST number may
+ * break, or it would run off a phone's screen (the field takes 100).
+ */
+export const wholeNumbers = (
+  ...numbers: (string | null | undefined)[]
+): string[] => numbers.filter((n): n is string => !!n && n.length <= 24);
