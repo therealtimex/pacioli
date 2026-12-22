@@ -8094,7 +8094,7 @@ export default language({
     'keepsCost.why.CAME_THROUGH':
       'Pozostaje, bo jego towar przeszedł przez dokument {by}, który pozostaje.',
     'keepsCost.why.BILL_STANDS':
-      'Pozostaje, bo podatek VAT z dokumentu {by}, który pozostaje, rozliczono według tego, gdzie trafił jego towar.',
+      'Pozostaje, bo dokument {by}, który pozostaje, zaksięgował swój VAT według tego, dokąd ten dokument skierował towar.',
     'keepsCost.why.GOODS_WENT_OUT':
       'Nie trzeba go wprowadzać ponownie.',
     'keepsCost.showAll':

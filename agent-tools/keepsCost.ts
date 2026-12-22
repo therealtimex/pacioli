@@ -86,9 +86,9 @@ function because(k: KeepsCost): string {
     case 'CAME_THROUGH':
       return `which stays because its goods came through ${k.by}`;
     case 'BILL_STANDS':
-      return `which stays because the VAT on ${
+      return `which stays because ${
         k.by
-      }, which stays, was put where it says the goods went (${k.because.replace(
+      }, which stays, put its VAT where this document sent the goods (${k.because.replace(
         /\.$/,
         ''
       )})`;

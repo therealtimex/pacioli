@@ -7,7 +7,8 @@
   - **VAT you hold until a bill is paid,** on a tax template of your own (such as on 1388), goes into the cost too. Paying the bill then moves no VAT.
   - **The day that counts** is the invoice's own date. A debit note does what its bill did.
   - **Requests waiting for approval from before the update** have to be asked for again. Pacioli says so when you open them.
-  - **Bills already posted don't change.** If their VAT is on 133, see the steps in [issue 287](https://github.com/therealtimex/pacioli/issues/287), and ask your accountant if the month is closed or you have filed.
+  - **Bills already posted don't change.** If their VAT is on 133, or held on another account such as 1388, see the steps in [issue 287](https://github.com/therealtimex/pacioli/issues/287), and ask your accountant if the month is closed or you have filed.
   - **The purchase list** keeps the VAT and says that it is in the cost. The VAT return 01/GTGT leaves it out of the deductible VAT, and isn't given to a household or a landlord, as it isn't their return.
   - **Journal entries** post as you write them. One that puts VAT on 133 still gets a warning.
+  - **Known limit:** when a bill dated in December is entered after some of its goods were sold in January, its VAT or discount for those goods counts in December's costs, not January's. Enter December's bills before January's sales, or tell your accountant before you file the year.
   - **Not covered yet:** a micro-enterprise with no tax group set, and other companies on the direct method. Pacioli doesn't know their VAT method, so their VAT still goes to 133.

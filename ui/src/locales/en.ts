@@ -7677,7 +7677,7 @@ export default language({
     'keepsCost.why.CAME_THROUGH':
       'It stays because its goods came through {by}, which stays.',
     'keepsCost.why.BILL_STANDS':
-      'It stays because the VAT on {by}, which stays, was put where it says the goods went.',
+      'It stays because {by}, which stays, put its VAT where this document sent the goods.',
     'keepsCost.why.GOODS_WENT_OUT':
       'Nothing has to be done again for it.',
     'keepsCost.showAll':

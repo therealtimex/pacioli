@@ -216,6 +216,37 @@ for (const method of METHODS)
     t.ok(august.ties && september.ties, 'both tie');
   });
 
+// The same case, read over a period that has both: every unit is at its whole
+// price, as finance-architect worked out.
+for (const method of METHODS)
+  for (const kind of ['VAT', 'discount'] as const)
+    test(`${method}, ${kind}: dated last month, sold this month, the whole year`, async (t) => {
+      const { line, each } = BILLS[kind];
+      const g = await goods(method, 'household');
+      const a = await g.item();
+      const r = await received(g, a);
+      await g.ship(a, '2026-09-02', 4);
+      await g.billOf(r, '2026-08-30', { [a]: line });
+      const { sections, ties } = await stock(
+        g,
+        { fromDate: '2026-01-01', toDate: '2026-12-31' },
+        'VN-S2d-HKD'
+      );
+      t.deepEqual(sections[0].slice(-3), [
+        ['total', 10 * each, 4 * each, null],
+        ['priceDifference', null, 0, null],
+        ['closing', null, null, 6 * each],
+      ]);
+      t.ok(ties, 'the stock book ties');
+      const x = await g.read('get_household_income_settlement', { year: 2026 });
+      const row = x.sectionB.rows.find((b: Any) => b.item === a);
+      t.deepEqual(
+        [x.codes['10a'], row.in, row.out, row.closing].map(Number),
+        [4 * each, 10 * each, 4 * each, 6 * each],
+        'and so does the settlement'
+      );
+    });
+
 test('a bill of the day its goods came is after them', async (t) => {
   for (const kind of ['VAT', 'discount'] as const) {
     const { line, each } = BILLS[kind];
