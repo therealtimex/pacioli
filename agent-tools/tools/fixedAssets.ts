@@ -33,6 +33,7 @@ import type { UnregisteredAccount } from 'models/fixedAssets/unregistered';
 import type { EntryContent, MatchBook } from 'models/fixedAssets/matches';
 import { matchRows } from 'models/fixedAssets/matches';
 import { matchCandidates } from 'models/fixedAssets/matchCandidates';
+import { laterFacts } from '../fixedAssetDraftWarnings';
 import { matchRowOut } from '../fixedAssetMatches';
 import { COOPERATIVE } from 'models/cooperative/cooperative';
 import { FUNDING_SOURCES, INDIVISIBLE } from 'models/cooperative/indivisible';
@@ -56,7 +57,22 @@ function toolError(e: unknown): never {
         : e.code === 'VALIDATION_ERROR'
         ? 'VALIDATION_ERROR'
         : 'BUSINESS_RULE_VIOLATION';
-    throw new AgentToolError(code, e.message, { assetCode: e.code });
+    throw new AgentToolError(code, e.message, {
+      assetCode: e.code,
+      // Task fa5 (#250): the month refused, every asset it is refused for.
+      ...(e.disposedLater
+        ? {
+            field: 'month',
+            assets: e.disposedLater.map((a) => ({
+              asset: a.asset,
+              name: a.assetName,
+              missing: moneyToString(a.missing),
+              disposal: a.disposal,
+            })),
+            words: e.words,
+          }
+        : {}),
+    });
   }
   throw e;
 }
@@ -717,7 +733,7 @@ export const createDraftDepreciationTool: WriteTool = {
   name: 'create_draft_depreciation',
   kind: 'write',
   description:
-    "Draft the month's depreciation for every asset in service and not disposed (#37): one journal entry of type Depreciation Entry dated the month's last day, two lines per asset (depreciation expense debited, accumulated depreciation credited, each naming the asset). Each asset's amount is what its straight-line schedule reaches by the month's end less everything booked for it, posted or in a draft, so running it twice, or for a month already covered, drafts nothing (journalEntry null). Posts nothing: request_approval (or a batch), then submit_document.",
+    "Draft the month's depreciation for every asset in service and not disposed (#37): one journal entry of type Depreciation Entry dated the month's last day, two lines per asset (depreciation expense debited, accumulated depreciation credited, each naming the asset). Each asset's amount is what its straight-line schedule reaches by the month's end less what is booked for it to that date, posted or in a draft, so running it twice drafts nothing (journalEntry null). Months can be drafted again in any order (#250): when depreciation for the asset is dated later, only what those entries leave room for is drafted; a line drafted in part says so (dueToDate, laterDrafts, laterPosted, words). Assets left out are named, with words to tell the owner: coveredLater (later entries already hold the month, or more than the schedule: aboveSchedule) and disposalDrafts (its disposal is drafted by the month's end). Refused for the whole month (BUSINESS_RULE_VIOLATION, assetCode DEPRECIATION_BEFORE_DISPOSAL, every asset in details.assets) when an asset still misses depreciation before a posted disposal. Posts nothing: request_approval (or a batch), then submit_document.",
   input: depreciationInput,
   async run(ctx, args: InferShape<typeof depreciationInput.shape>, call) {
     const { fyo } = ctx;
@@ -754,7 +770,40 @@ export const createDraftDepreciationTool: WriteTool = {
       amount: moneyToString(l.amount),
       scheduledToDate: moneyToString(l.toDate),
       bookedBefore: moneyToString(l.booked),
+      // Task fa5 (#250): entries dated later hold the rest of what is due.
+      ...(l.partly
+        ? {
+            dueToDate: moneyToString(l.partly.due),
+            ...laterFacts(l.partly.later),
+            words: l.partly.words,
+          }
+        : {}),
     }));
+    // Task fa5: an asset left out is named, never dropped silently.
+    const leftOut = {
+      ...(out.coveredLater.length
+        ? {
+            coveredLater: out.coveredLater.map((a) => ({
+              asset: a.asset,
+              name: a.assetName,
+              dueToDate: moneyToString(a.due),
+              aboveSchedule: moneyToString(a.over),
+              ...laterFacts(a.later),
+              words: a.words,
+            })),
+          }
+        : {}),
+      ...(out.disposalDrafts.length
+        ? {
+            disposalDrafts: out.disposalDrafts.map((a) => ({
+              asset: a.asset,
+              name: a.assetName,
+              disposal: a.disposal,
+              words: a.words,
+            })),
+          }
+        : {}),
+    };
     // Task fa1 (#246, lead's L-2): the amounts stay; a warning per asset
     // whose accumulated account holds entries naming no asset.
     const registered = new Map(
@@ -777,6 +826,7 @@ export const createDraftDepreciationTool: WriteTool = {
           date: out.date,
           journalEntry: null,
           lines,
+          ...leftOut,
           drafts: [],
         },
         reference: null,
@@ -795,6 +845,7 @@ export const createDraftDepreciationTool: WriteTool = {
         date: out.date,
         journalEntry: await serializeJournalEntry(fyo, doc),
         lines,
+        ...leftOut,
         ...warned,
         drafts: [{ schemaName: JOURNAL_ENTRY, name: out.journalEntry }],
       },

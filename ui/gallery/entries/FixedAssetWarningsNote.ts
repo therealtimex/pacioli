@@ -207,7 +207,8 @@ export default defineEntry({
     {
       id: 'later-posted',
       kind: 'other',
-      label: 'Later depreciation posted: an accountant decides first',
+      label:
+        'Later depreciation posted and drafted: named, counted when the month is drafted again',
       render: () =>
         note(
           [
@@ -223,6 +224,23 @@ export default defineEntry({
           ],
           'batch'
         ),
+    },
+    {
+      id: 'later-over',
+      kind: 'other',
+      label: 'Later entries hold part of the month: checked first',
+      render: () =>
+        note([
+          basis({
+            due: '700000.00',
+            bookedOrDrafted: '2000000.00',
+            heldLater: '1300000.00',
+            unnamedAlso: false,
+            laterPosted: [
+              { ...later('JV-1106', '2026-05-31'), amount: '3300000.00' },
+            ],
+          }),
+        ]),
     },
     {
       id: 'basis-only',

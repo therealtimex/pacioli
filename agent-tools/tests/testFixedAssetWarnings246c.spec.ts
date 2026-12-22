@@ -826,8 +826,7 @@ const tail = (words: string, from: string) =>
  * Lead LEAD-WORDS-1: a warning's own agent words carry amendment F's whole
  * way out. With later drafts only: reject (not a discard), discard this
  * draft and the later ones, match or correct, draft again in date order.
- * With any later posted: don't approve as it is, reject (the draft stays
- * open), an accountant decides first, no redraft promise.
+ * Task fa5 (#250): only when an open later draft blocks a match.
  */
 const fullDraftsWayOut = (t: Any, w: Any, what: string) => {
   const en = w.words.en as string;
@@ -876,30 +875,39 @@ const fullDraftsWayOut = (t: Any, w: Any, what: string) => {
     `${what}: the whole way out with later drafts (en, vi)`
   );
 };
-const postedWayOut = (t: Any, w: Any, what: string) => {
+/**
+ * Task fa5 (#250): later depreciation that blocks no match (posted, or with
+ * nothing to settle): named, taken into account when the month is drafted
+ * again, and nothing else has to be discarded or decided first.
+ */
+const countedWayOut = (t: Any, w: Any, what: string) => {
   const en = w.words.en as string;
   const vi = w.words.vi as string;
   const needEn = [
-    'may already include a catch-up or limit what can be drafted again',
-    "Don't approve this draft as it is",
-    "reject the request (rejecting doesn't discard the draft; it stays open, and blocks matching, until it is discarded)",
-    'get an accountant to decide whether those later entries must first be corrected or cancelled',
+    `Depreciation for ${w.asset} is also booked or drafted after this draft's date (`,
+    'the month drafted again takes it into account.',
+    'then draft the month again',
   ];
   const needVi = [
-    'Đừng duyệt bản nháp như hiện tại',
-    'từ chối không hủy bản nháp; bản nháp vẫn mở',
-    'nhờ kế toán quyết định',
+    `Khấu hao của ${w.asset} cũng đã được ghi sổ hoặc lập nháp sau ngày của bản nháp này (`,
+    'khi lập lại khấu hao tháng, các bút toán đó sẽ được tính đến.',
+    'rồi lập lại khấu hao tháng',
   ];
   t.deepEqual(
     [
       needEn.filter((x) => !en.includes(x)),
       needVi.filter((x) => !vi.includes(x)),
-      ['draft the month again', 'draft the months again'].filter((x) =>
-        en.includes(x)
+      [
+        'those later drafts too',
+        'accountant to decide',
+        'may not be enough',
+      ].filter((x) => en.includes(x)),
+      ['cả các bản nháp ghi ngày sau đó', 'kế toán quyết định'].filter((x) =>
+        vi.includes(x)
       ),
     ],
-    [[], [], []],
-    `${what}: the accountant path, the draft left open, no redraft promise (en, vi)`
+    [[], [], [], []],
+    `${what}: named and counted, only this draft discarded (en, vi)`
   );
 };
 const laterOf = (w: Any) => [
@@ -947,9 +955,13 @@ const facts = (ws: Any[]) =>
     );
   });
 
-  test('Q: an entry naming the asset dated 1 April moves April and May, not March', async (t) => {
+  test('Q: an entry naming the asset dated 1 April moves April and May, and March, as it leaves less room (task fa5)', async (t) => {
     firstApril = await c.je('2026-04-01', byHand('500000', 'TS-W'));
-    t.deepEqual(await basisOf(march), [], 'March: the day after its date');
+    t.deepEqual(
+      (await basisRead(fyo, march)).map((w) => [...facts([w])[0], w.heldLater]),
+      [['TS-W', '2000000.00', '2000000.00', '0.00', '1500000.00', '500000.00']],
+      'March: 2,000,000 due, of which the months after it, now 500,000 too many, hold 500,000'
+    );
     t.deepEqual(
       await basisOf(april),
       [['TS-W', '2000000.00', '4000000.00', '2500000.00', '1500000.00']],
@@ -978,21 +990,24 @@ const facts = (ws: Any[]) =>
     );
     t.deepEqual(
       facts([w]),
-      [['TS-W', '2000000.00', '2000000.00', '300000.00', '1700000.00']],
-      'March: 2,000,000 less 300,000 on 31 March'
+      [['TS-W', '2000000.00', '2000000.00', '300000.00', '1200000.00']],
+      'March: 2,000,000 less 300,000 on 31 March, less 500,000 held later'
     );
     t.ok(
       w.words.en.includes(
-        `booked or drafted for it to ${dayIn(
+        `it needs 1,200,000: 1,700,000 is due to ${dayIn(
           '2026-03-31',
           'en'
-        )} outside this draft`
+        )}, and depreciation dated later (named below) already holds 500,000 of it`
       ),
       `en carries the date: ${w.words.en}`
     );
     t.ok(
       w.words.vi.includes(
-        `cho tài sản đến ngày ${dayIn('2026-03-31', 'vi')} ngoài bản nháp này`
+        `chỉ cần ghi 1.200.000: đến ngày ${dayIn(
+          '2026-03-31',
+          'vi'
+        )} còn 1.700.000, và khấu hao ghi ngày sau (nêu bên dưới) đã gồm 500.000 trong số đó`
       ),
       `vi carries the date: ${w.words.vi}`
     );
@@ -1088,13 +1103,22 @@ const facts = (ws: Any[]) =>
   let after = '';
   let march = '';
 
-  test('R2: setup; 500,000 on 31 March and 1,000,000 on 30 April, both naming no asset and matched to TS-W; then March drafted', async () => {
+  test('R2: setup; 500,000 on 31 March and 1,000,000 on 30 April, both naming no asset and matched to TS-W; then March as an older version drafted it', async (t) => {
     c = await fa3Company(fyo, 'fa3r2');
     onDate = await c.je('2026-03-31', byHand('500000'));
     await c.match('2026-03-31', onDate, 'TS-W');
     after = await c.je('2026-04-30', byHand('1000000'));
     await c.match('2026-04-30', after, 'TS-W');
-    march = (await c.depreciation('2026-03')).journalEntry.name;
+    const fresh = (await c.depreciation('2026-03')).journalEntry.name;
+    t.deepEqual(
+      await warningsOf(fyo, fresh),
+      [],
+      'drafted now (1,500,000): nothing to say (task fa5)'
+    );
+    await c.write('discard_draft', { schemaName: 'JournalEntry', name: fresh });
+    march = await c.draft('2026-03-31', byHand('500000', 'TS-W'), {
+      entryType: 'Depreciation Entry',
+    });
   });
 
   test('R2: only the 30 April match is later posted; the 31 March one is booked to the draft', async (t) => {
@@ -1245,7 +1269,7 @@ const warningsOf = async (fyo: Any, name: string) =>
     );
   });
 
-  test('V1: May posted: it moves to laterPosted; an accountant decides, no simple redraft', async (t) => {
+  test('V1: May posted: it moves to laterPosted; the month drafted again counts it (task fa5)', async (t) => {
     await c.post(may);
     const [w] = await warningsOf(fyo, march);
     t.deepEqual(
@@ -1253,20 +1277,7 @@ const warningsOf = async (fyo: Any, name: string) =>
       [[], [['JournalEntry', may, '2026-05-31', '2000000.00']]],
       'May is later posted depreciation'
     );
-    t.ok(
-      w.words.en.includes('is already posted') &&
-        w.words.en.includes('may not be enough') &&
-        w.words.en.includes('accountant to decide') &&
-        w.words.en.includes("Don't approve this draft as it is") &&
-        !w.words.en.includes('draft the month again') &&
-        !w.words.en.includes('draft the months again'),
-      `en: the accountant caveat, no redraft promise: ${w.words.en}`
-    );
-    t.ok(
-      w.words.vi.includes('đã được ghi sổ') && w.words.vi.includes('kế toán'),
-      `vi says the same: ${w.words.vi}`
-    );
-    postedWayOut(t, w, 'V1 March, unlinked, May posted');
+    countedWayOut(t, w, 'V1 March, unlinked, May posted');
   });
 
   test('V1: close', async () => {
@@ -1288,7 +1299,7 @@ const warningsOf = async (fyo: Any, name: string) =>
     await c.je('2026-03-15', byHand('300000', 'TS-W'));
   });
 
-  test('V2: the basis change carries both, and the words promise no redraft', async (t) => {
+  test('V2: the basis change carries both, and the words name both', async (t) => {
     const ws = await warningsOf(fyo, march);
     t.deepEqual(
       ws.map((w) => [w.code, w.due, ...laterOf(w)]),
@@ -1304,13 +1315,10 @@ const warningsOf = async (fyo: Any, name: string) =>
     );
     const en = ws[0].words.en as string;
     t.ok(
-      en.includes(aprilByHand) &&
-        en.includes(may) &&
-        en.includes('Later depreciation drafts name it too') &&
-        en.includes('accountant to decide') &&
-        !en.includes('draft the month again'),
+      en.includes(aprilByHand) && en.includes(`; not posted yet: ${may} (`),
       `en: ${en}`
     );
+    countedWayOut(t, ws[0], 'V2 April posted, May drafted, nothing to settle');
   });
 
   test('V2: a later reversal is listed with its net, a credit', async (t) => {
@@ -1335,7 +1343,7 @@ const warningsOf = async (fyo: Any, name: string) =>
 }
 
 /* V3: the unlinked and basis warnings of one asset carry the same later */
-/* facts, and neither promises a simple redraft (lead addendum 2).       */
+/* facts and the same way out (lead addendum 2; task fa5).               */
 {
   const fyo = getTestFyo({ postingGate: approvalsPostingGate });
   let c: Awaited<ReturnType<typeof fa3Company>>;
@@ -1379,7 +1387,7 @@ const warningsOf = async (fyo: Any, name: string) =>
     t.ok(
       u.secondTime === false &&
         u.words.en.includes(
-          'or the draft counted depreciation for it dated after the draft (named below), as drafting does today'
+          'or the draft counted depreciation for it dated after the draft (named below), as older versions of Pacioli did'
         ) &&
         !u.words.en.includes(
           'changed since this draft was worked out (DEPRECIATION_BASIS_CHANGED), so'
@@ -1389,7 +1397,7 @@ const warningsOf = async (fyo: Any, name: string) =>
     );
   });
 
-  test('V3: April posted: both carry it as posted; both give the accountant caveat', async (t) => {
+  test('V3: April posted: both carry it as posted, and count it (task fa5)', async (t) => {
     await c.post(april);
     const ws = await warningsOf(fyo, march);
     t.deepEqual(
@@ -1408,15 +1416,7 @@ const warningsOf = async (fyo: Any, name: string) =>
       ],
       'posted on both'
     );
-    for (const w of ws)
-      t.ok(
-        w.words.en.includes('accountant to decide') &&
-          !w.words.en.includes('draft the month again') &&
-          !w.words.en.includes('draft the months again') &&
-          w.words.vi.includes('kế toán'),
-        `${w.code}: the caveat, no redraft promise: ${w.words.en}`
-      );
-    for (const w of ws) postedWayOut(t, w, `V3 ${w.code}, later posted`);
+    for (const w of ws) countedWayOut(t, w, `V3 ${w.code}, later posted`);
   });
 
   test('V3: close', async () => {
@@ -1435,14 +1435,23 @@ const laterWithMatch = (w: Any) =>
   let apr = '';
   let march = '';
 
-  test('X1: setup; 1,000,000 naming no asset on 30 April matched to TS-W, then March drafted', async () => {
+  test('X1: setup; 1,000,000 naming no asset on 30 April matched to TS-W, then March as an older version drafted it', async (t) => {
     c = await fa3Company(fyo, 'fa3x1');
     apr = await c.je('2026-04-30', byHand('1000000'));
     await c.match('2026-04-30', apr, 'TS-W');
-    march = (await c.depreciation('2026-03')).journalEntry.name;
+    const fresh = (await c.depreciation('2026-03')).journalEntry.name;
+    t.deepEqual(
+      await warningsOf(fyo, fresh),
+      [],
+      'drafted now (2,000,000): nothing to say (task fa5)'
+    );
+    await c.write('discard_draft', { schemaName: 'JournalEntry', name: fresh });
+    march = await c.draft('2026-03-31', byHand('1000000', 'TS-W'), {
+      entryType: 'Depreciation Entry',
+    });
   });
 
-  test('X1: the later match is in laterPosted; the accountant way out; the cause names later depreciation', async (t) => {
+  test('X1: the later match is in laterPosted; the cause names later depreciation', async (t) => {
     const ws = await warningsOf(fyo, march);
     t.deepEqual(
       ws.map((w) => [
@@ -1464,19 +1473,14 @@ const laterWithMatch = (w: Any) =>
       'basis only; the 30 April match is later posted, marked match'
     );
     const en = ws[0].words.en as string;
-    t.ok(
-      en.includes('matched to it') &&
-        en.includes('accountant to decide') &&
-        !en.includes('draft the month again'),
-      `en: the accountant way out, no redraft loop: ${en}`
-    );
+    t.ok(en.includes('matched to it'), `en: named as matched: ${en}`);
     t.ok(
       en.includes('or the draft counted depreciation for it dated after') &&
         !en.includes('or the draft was changed.'),
       'en: the cause names later depreciation, never "changed" alone'
     );
     t.ok((ws[0].words.vi as string).includes('ghi ngày sau'), 'vi: the same');
-    postedWayOut(t, ws[0], 'X1 basis, a later match');
+    countedWayOut(t, ws[0], 'X1 basis, a later match');
   });
 
   test('X1: close', async () => {
@@ -1499,7 +1503,7 @@ const laterWithMatch = (w: Any) =>
     });
   });
 
-  test('X2: unlinked only: the later match is in laterPosted, the accountant way out, the cause honest', async (t) => {
+  test('X2: unlinked only: the later match is in laterPosted, named and counted', async (t) => {
     const ws = await warningsOf(fyo, draft);
     t.deepEqual(
       ws.map((w) => [w.code, w.secondTime, laterWithMatch(w)]),
@@ -1512,14 +1516,7 @@ const laterWithMatch = (w: Any) =>
       ],
       'no basis conclusion (not a month end); the later match listed'
     );
-    const en = ws[0].words.en as string;
-    t.ok(
-      en.includes('accountant to decide') &&
-        !en.includes('draft the month again') &&
-        !en.includes('draft the months again'),
-      `en: no redraft promise: ${en}`
-    );
-    postedWayOut(t, ws[0], 'X2 unlinked, a later match');
+    countedWayOut(t, ws[0], 'X2 unlinked, a later match');
   });
 
   test('X2: close', async () => {
@@ -1532,13 +1529,22 @@ const laterWithMatch = (w: Any) =>
   let apr = '';
   let march = '';
 
-  test('X3: setup; 500,000 naming TS-W posted on 30 April, then March drafted', async () => {
+  test('X3: setup; 500,000 naming TS-W posted on 30 April, then March as an older version drafted it', async (t) => {
     c = await fa3Company(fyo, 'fa3x3');
     apr = await c.je('2026-04-30', byHand('500000', 'TS-W'));
-    march = (await c.depreciation('2026-03')).journalEntry.name;
+    const fresh = (await c.depreciation('2026-03')).journalEntry.name;
+    t.deepEqual(
+      await warningsOf(fyo, fresh),
+      [],
+      'drafted now (2,000,000): nothing to say (task fa5)'
+    );
+    await c.write('discard_draft', { schemaName: 'JournalEntry', name: fresh });
+    march = await c.draft('2026-03-31', byHand('1500000', 'TS-W'), {
+      entryType: 'Depreciation Entry',
+    });
   });
 
-  test('X3: a fresh draft: the cause names later depreciation, and secondTime false says so too', async (t) => {
+  test('X3: an older draft: the cause names later depreciation, and secondTime false says so too', async (t) => {
     const ws = await warningsOf(fyo, march);
     t.deepEqual(
       ws.map((w) => [w.code, w.drafted, w.due, laterWithMatch(w)]),
@@ -1554,7 +1560,9 @@ const laterWithMatch = (w: Any) =>
     );
     const en = ws[0].words.en as string;
     t.ok(
-      en.includes('Either what is booked or drafted for it to') &&
+      en.includes(
+        'Either what is booked or drafted for it, to 2026-03-31 or later, or its schedule, changed'
+      ) &&
         en.includes('or the draft counted depreciation for it dated after') &&
         !en.includes('or the draft was changed.'),
       `en: ${en}`
@@ -1640,7 +1648,7 @@ const laterWithMatch = (w: Any) =>
     );
   });
 
-  test('W: in-batch with later posted: the accountant first, and the batch drafts corrected or taken out', async (t) => {
+  test('W: in-batch with later posted: counted, and the batch drafts corrected or taken out (task fa5)', async (t) => {
     await c.post(may);
     const { un } = await unlinkedOfItem();
     t.deepEqual(
@@ -1649,17 +1657,14 @@ const laterWithMatch = (w: Any) =>
       'May is later posted'
     );
     t.deepEqual(
+      [tail(un.words.en, 'To settle it:'), tail(un.words.vi, 'Cách xử lý:')],
       [
-        tail(un.words.en, 'before this draft is dealt with'),
-        tail(un.words.vi, 'trước khi xử lý bản nháp này'),
-      ],
-      [
-        "before this draft is dealt with and any month is drafted again. The drafts of this batch that name no asset can't be matched while they are drafts: have each corrected to name the asset it is depreciation for on both lines (depreciation expense and accumulated depreciation; split by asset if it covers several), or taken out of the batch (posted on its own, then matched), before the batch is requested again.",
-        'trước khi xử lý bản nháp này và lập lại bất kỳ tháng nào. Các bản nháp trong lô này không ghi tên tài sản thì không đối chiếu được khi còn là bản nháp: cho sửa từng bản nháp để ghi tên tài sản mà khoản khấu hao đó thuộc về trên cả hai dòng (chi phí khấu hao và hao mòn lũy kế; tách theo từng tài sản nếu thuộc nhiều tài sản), hoặc đưa bản nháp ra khỏi lô (ghi sổ riêng, rồi đối chiếu), trước khi yêu cầu duyệt lại lô.',
+        `To settle it: reject the request; have this draft discarded (while it is open, it blocks matching); then ${IN_BATCH_EN}; then draft the month again, and request the batch again.`,
+        `Cách xử lý: từ chối yêu cầu; cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu); sau đó ${IN_BATCH_VI}; rồi lập lại khấu hao tháng, và yêu cầu duyệt lại lô.`,
       ],
       'en and vi, word for word'
     );
-    postedWayOut(t, un, 'W in-batch, May posted');
+    countedWayOut(t, un, 'W in-batch, May posted');
     t.notOk(un.words.en.includes(POSTED_EN), 'no match step for a draft');
   });
 
@@ -1699,7 +1704,7 @@ const laterWithMatch = (w: Any) =>
     );
   });
 
-  test('W2: basis only with a later draft: no "such an entry" to refer to (agent-dev fa3 S4-2)', async (t) => {
+  test('W2: basis only with a later draft: only this draft is discarded (task fa5)', async (t) => {
     may = (await c.depreciation('2026-05')).journalEntry.name;
     const ws = await warningsOf(fyo, april);
     const b = ws.find((w) => w.code === 'DEPRECIATION_BASIS_CHANGED');
@@ -1709,14 +1714,17 @@ const laterWithMatch = (w: Any) =>
       'no entries naming no asset; May later'
     );
     t.deepEqual(
-      [tail(b.words.en, 'To settle it:'), tail(b.words.vi, 'Cách xử lý:')],
       [
-        "To settle it: reject the request (rejecting doesn't discard the draft); have this draft discarded (while it is open, it blocks matching), and those later drafts too; then draft the months again in date order, this one first. Discarding only this draft is not enough.",
-        'Cách xử lý: từ chối yêu cầu (từ chối không hủy bản nháp); cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu) và cả các bản nháp ghi ngày sau đó; rồi lập lại khấu hao từng tháng theo thứ tự ngày, bắt đầu từ tháng này. Chỉ hủy bản nháp này là chưa đủ.',
+        tail(b.words.en, 'Depreciation for TS-W is also'),
+        tail(b.words.vi, 'Khấu hao của TS-W cũng'),
+      ],
+      [
+        `Depreciation for TS-W is also booked or drafted after this draft's date (not posted yet: ${may} (2026-05-31, 1,700,000)); the month drafted again takes it into account. Don't approve it as it is: reject the request, have this draft discarded, then draft the month again; the new draft is checked again.`,
+        `Khấu hao của TS-W cũng đã được ghi sổ hoặc lập nháp sau ngày của bản nháp này (chưa ghi sổ: ${may} (31/05/2026, 1.700.000)); khi lập lại khấu hao tháng, các bút toán đó sẽ được tính đến. Đừng duyệt bản nháp như hiện tại: hãy từ chối yêu cầu, cho hủy bản nháp này, rồi lập lại khấu hao tháng; bản nháp mới sẽ được kiểm tra lại.`,
       ],
       'en and vi, word for word'
     );
-    fullDraftsWayOut(t, b, 'W2 basis only, later draft');
+    countedWayOut(t, b, 'W2 basis only, later draft');
   });
 
   test('W2: close', async () => {
