@@ -623,7 +623,27 @@ test('a return counts on the side of the invoice it returns, whenever the member
     { decision: 'approve', ...who },
     APPROVER_TOKEN
   );
+  // Two drafts saved again after that: the note keeps its mark; an ordinary
+  // invoice marked as with this party is refused, as before.
+  const sale = signed.fyo.doc.getNewDoc('SalesInvoice', {
+    party: SECOND,
+    account: signed.acc('131'),
+    date: parseCalendarDate('2026-05-20'),
+    items: [{ item: INPUTS, rate: signed.fyo.pesa(M), quantity: 1 }],
+  } as DocValueMap);
+  await sale.runFormulas();
+  await sale.sync();
+  t.equal(sale.memberTransaction, 'internal');
   await signed.leave('2026-05-01');
+  const saved = async (name: string) => {
+    const doc = await signed.fyo.doc.getDoc('SalesInvoice', name);
+    return doc.sync().then(
+      () => String(doc.memberTransaction),
+      (e: Any) => String(e.code ?? e.more?.code)
+    );
+  };
+  t.equal(await saved(credit.name), 'internal', 'the note: saved as it was');
+  t.equal(await saved(String(sale.name)), 'MEMBER_TRANSACTION_NOT_MEMBER');
   await signed.write('submit_document', credit);
   const posted = await signed.fyo.doc.getDoc('SalesInvoice', credit.name);
   t.ok(posted.submitted, 'it posts');
