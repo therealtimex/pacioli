@@ -11048,6 +11048,8 @@ export default language({
       'Business with members made no income this year once its share of costs is counted, so all of the income after tax is from others.',
     'dist.fb.OTHERS_NO_INCOME':
       'Business with others made no income this year once its share of costs is counted, so all of the income after tax is from members.',
+    'dist.fact.returns':
+      'returns by {parties} now count on the side of the invoice they return',
     'dist.fact.membership':
       'business with {parties} now counts as with others, because they weren’t official members on the invoices’ dates',
     'dist.entry.staleSplit':

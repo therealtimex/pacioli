@@ -2,6 +2,7 @@ import path from 'path';
 import test from 'tape';
 
 import { approvalStaleWords, entryLines } from '../src/lib/incomeDistribution';
+import type { DistributionStale } from '../../agent-tools/viewTypes';
 import { ApiError } from '../src/lib/api';
 import * as agentAccess from '../src/lib/agentAccess';
 import { citReturnCsv } from '../src/lib/citReturn';
@@ -410,7 +411,11 @@ test('265: the page says it wherever there is a split, and only there', async (t
     };
     t.deepEqual(
       await see(year(), lang),
-      { ...base, act: said(lang, 'page'), own: said(lang, 'own') },
+      {
+        ...base,
+        act: said(lang, 'page'),
+        own: said(lang, 'own'),
+      },
       `${lang}: no entry yet: check first; the accountant’s own entry isn’t known`
     );
     t.deepEqual(
@@ -519,11 +524,11 @@ test('265: the page names whose invoices don’t count as with members, and what
   );
 
   // A draft or a posted entry that differs only for this says so.
-  const stale = {
+  const stale: DistributionStale = {
     kind: 'changed',
     why: '',
     fact: { what: 'membership', parties: [PARTY] },
-  } as const;
+  };
   for (const lang of LANGS) {
     const w = words(lang);
     const tr = (key: string, p?: Record<string, string | number>) =>

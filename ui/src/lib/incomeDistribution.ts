@@ -121,6 +121,8 @@ export function staleFactWords(
         now: money(fact.now),
         was: money(fact.was),
       });
+    case 'returns':
+      return t('dist.fact.returns', { parties: fact.parties.join(', ') });
     case 'membership':
       return t('dist.fact.membership', { parties: fact.parties.join(', ') });
     case 'rows':
@@ -131,7 +133,8 @@ export function staleFactWords(
 }
 
 /** Issue 265: the books are the same; who counts as a member isn't. */
-const splitMoved = (s: DistributionStale) => s.fact.what === 'membership';
+const splitMoved = (s: DistributionStale) =>
+  s.fact.what === 'membership' || s.fact.what === 'returns';
 
 /** Why a draft can't post when the year itself refuses now. */
 function refusedWords(

@@ -11626,6 +11626,8 @@ export default language({
       'Transakcje z członkami nie przyniosły w tym roku dochodu po uwzględnieniu ich części kosztów, więc cały dochód po opodatkowaniu pochodzi od innych.',
     'dist.fb.OTHERS_NO_INCOME':
       'Transakcje z innymi nie przyniosły w tym roku dochodu po uwzględnieniu ich części kosztów, więc cały dochód po opodatkowaniu pochodzi od członków.',
+    'dist.fact.returns':
+      'zwroty ({parties}) liczą się teraz po stronie faktury, której dotyczą',
     'dist.fact.membership':
       'transakcje z {parties} liczą się teraz jako transakcje z innymi, bo w dniach faktur nie byli to członkowie zwyczajni',
     'dist.entry.staleSplit':

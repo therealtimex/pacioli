@@ -37,7 +37,6 @@ import {
   CharterChange,
   COOPERATIVE,
   LEFT,
-  isOfficialOn,
   memberRows,
   MemberRow,
   memberStatusOn,
@@ -45,7 +44,10 @@ import {
   percentWords,
   WHOLE,
 } from 'models/cooperative/cooperative';
-import { MEMBER_TRANSACTION } from 'models/cooperative/memberTransaction';
+import {
+  CountedInvoice,
+  countedMarks,
+} from 'models/cooperative/memberTransaction';
 import { fiscalYearOf } from 'models/fiscalYear';
 import { organizationTypeOn } from 'models/organizationType';
 import {
@@ -242,6 +244,8 @@ export interface IncomeDistribution {
   fallbacks: DistributionFallback[];
   /** NOT_MEMBER_THAT_DAY's parties, by name. */
   notCounted: DistributionNotCounted[];
+  /** Parties whose returns count on their original's side, not as marked. */
+  returnsMoved: string[];
   words: string[];
   accounts: { retained: string | null; capital: string | null };
 }
@@ -284,21 +288,8 @@ async function closingEntryNames(fyo: Fyo): Promise<Set<string>> {
   return new Set(rows.map((r) => String(r.name)));
 }
 
-/** A posted invoice's mark, as the distribution counts it. */
-interface InvoiceMark {
-  schemaName: string;
-  name: string;
-  party: string;
-  date: string;
-  netTotal: unknown;
-  exchangeRate: unknown;
-  mark: string;
-  /** Marked With members, for a party who wasn't an official one that day. */
-  notMember: boolean;
-}
-
 /** An invoice's amount before tax in the company's currency, in units. */
-const netUnits = (fyo: Fyo, r: InvoiceMark, dec: number): bigint =>
+const netUnits = (fyo: Fyo, r: CountedInvoice, dec: number): bigint =>
   unitsOf(
     fyo,
     fyo
@@ -307,60 +298,11 @@ const netUnits = (fyo: Fyo, r: InvoiceMark, dec: number): bigint =>
     dec
   );
 
-/**
- * Posted invoices' marks. A member can be recorded as having left, or as an
- * associate, after an invoice was posted; its mark stays, so membership is
- * read again on the invoice's date (issue 265).
- */
-async function invoiceMarks(
-  fyo: Fyo,
-  schemaName: string,
-  /** Null: the marks as stored, not checked against the register. */
-  members: MemberRow[] | null
-): Promise<Map<string, InvoiceMark>> {
-  if (!fyo.getField(schemaName, MEMBER_TRANSACTION)) return new Map();
-  const rows = (await fyo.db.getAllRaw(schemaName, {
-    fields: [
-      'name',
-      'party',
-      'date',
-      'netTotal',
-      'exchangeRate',
-      MEMBER_TRANSACTION,
-    ],
-    filters: { submitted: true, cancelled: false },
-  })) as Record<string, unknown>[];
-  return new Map(
-    rows.map((r) => {
-      const date = day(r.date);
-      const party = String(r.party ?? '');
-      const stored = String(r[MEMBER_TRANSACTION] ?? '');
-      const notMember =
-        !!members &&
-        stored === 'internal' &&
-        !isOfficialOn(members, party, date);
-      return [
-        String(r.name),
-        {
-          schemaName,
-          name: String(r.name),
-          party,
-          date,
-          netTotal: r.netTotal,
-          exchangeRate: r.exchangeRate,
-          mark: notMember ? 'external' : stored,
-          notMember,
-        },
-      ];
-    })
-  );
-}
-
 /** The year's income after tax and its internal/external basis, in units. */
 async function yearFigures(
   fyo: Fyo,
-  sales: Map<string, InvoiceMark>,
-  purchases: Map<string, InvoiceMark>,
+  sales: Map<string, CountedInvoice>,
+  purchases: Map<string, CountedInvoice>,
   from: string,
   to: string,
   dec: number
@@ -428,7 +370,7 @@ async function yearFigures(
 async function useByMember(
   fyo: Fyo,
   charter: CharterChange,
-  marks: Map<string, InvoiceMark>,
+  marks: Map<string, CountedInvoice>,
   from: string,
   to: string,
   dec: number
@@ -622,8 +564,8 @@ export async function incomeDistribution(
 
   const rows = await memberRows(fyo);
   const checked = asMarked ? null : rows;
-  const sales = await invoiceMarks(fyo, ModelNameEnum.SalesInvoice, checked);
-  const purchases = await invoiceMarks(
+  const sales = await countedMarks(fyo, ModelNameEnum.SalesInvoice, checked);
+  const purchases = await countedMarks(
     fyo,
     ModelNameEnum.PurchaseInvoice,
     checked
@@ -711,6 +653,15 @@ export async function incomeDistribution(
           .map((r) => ({ kind: r.memberKind, from: r.effectiveFrom })),
       })
     );
+  const returnsMoved = [
+    ...new Set(
+      [...sales.values(), ...purchases.values()]
+        .filter(
+          (r) => r.followsOriginal && r.date >= fromDate && r.date <= toDate
+        )
+        .map((r) => r.party)
+    ),
+  ].sort((a, b) => a.localeCompare(b));
   if (notMembers.length) {
     const amount = notMembers.reduce((s, r) => s + netUnits(fyo, r, dec), 0n);
     fallbacks.push({ code: 'NOT_MEMBER_THAT_DAY', amount });
@@ -969,6 +920,7 @@ export async function incomeDistribution(
     notes,
     fallbacks,
     notCounted,
+    returnsMoved,
     words,
     accounts: {
       retained: await retainedAccount(fyo),
@@ -1102,6 +1054,8 @@ export type DistributionStaleFact =
   | { what: 'fund' | 'member'; name: string; now: string; was: string }
   /** Right but for issue 265's check of who was a member. */
   | { what: 'membership'; parties: string[] }
+  /** Right but for returns now counted on their original's side. */
+  | { what: 'returns'; parties: string[] }
   | { what: 'rows'; accounts: string[] };
 
 /**
@@ -1160,12 +1114,21 @@ export async function distributionStaleness(
     };
   }
   const stale = await rowsDiffer(doc, now);
-  if (!stale || !now.notCounted.length) return stale;
+  if (!stale || !(now.notCounted.length || now.returnsMoved.length))
+    return stale;
   // Drafted before membership was checked, or before the register changed:
   // nothing else moved, so that is the reason to give (issue 265).
   const asMarked = await incomeDistribution(fyo, fiscalYear, true);
   if (await rowsDiffer(doc, asMarked)) return stale;
   const parties = now.notCounted.map((n) => n.party);
+  if (!parties.length)
+    return {
+      kind: 'changed',
+      why: `the split between members and others changed: returns by ${now.returnsMoved.join(
+        ', '
+      )} now count on the side of the invoice they return`,
+      fact: { what: 'returns', parties: now.returnsMoved },
+    };
   return {
     kind: 'changed',
     why: `the split between members and others changed: business with ${parties.join(

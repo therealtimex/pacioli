@@ -2494,7 +2494,7 @@ export type DistributionStaleFact =
   | { what: 'refused'; code: string; loss?: string; date?: string }
   | { what: 'income'; now: string; was: string }
   | { what: 'fund' | 'member'; name: string; now: string; was: string }
-  | { what: 'membership'; parties: string[] }
+  | { what: 'membership' | 'returns'; parties: string[] }
   | { what: 'rows'; accounts: string[] };
 export interface DistributionStale {
   kind: 'posted' | 'refused' | 'changed';

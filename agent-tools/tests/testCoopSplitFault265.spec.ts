@@ -423,6 +423,185 @@ test('an approved distribution refused only for who was a member says that, not 
   t.end();
 });
 
+test('a return counts on the side of the invoice it returns, whenever the member left', async (t) => {
+  const SECOND = 'Thành viên B (synthetic)';
+  const who = {
+    approverId: 'human-1',
+    approverKind: 'human' as const,
+    reason: 'Đại hội thành viên (synthetic)',
+  };
+  /** A and B each buy for 100 in May; B returns it all. */
+  const books = async () => {
+    const co = await cooperative(false);
+    const { fyo, call, write, post, invoice, acc } = co;
+    await fyo.doc
+      .getNewDoc(ModelNameEnum.Party, {
+        name: SECOND,
+        role: 'Both',
+        defaultAccount: acc('131'),
+      })
+      .sync();
+    await recordCooperativeMember(fyo, {
+      action: 'admit',
+      party: SECOND,
+      date: '2026-01-01',
+      kind: 'official',
+      ...who,
+    } as Any);
+    await invoice('SalesInvoice', MEMBER, INPUTS, 100 * M);
+    await invoice('SalesInvoice', SECOND, INPUTS, 100 * M);
+    const [sold] = (await fyo.db.getAllRaw('SalesInvoice', {
+      fields: ['name'],
+      filters: { party: SECOND },
+    })) as { name: string }[];
+    return {
+      ...co,
+      sold: sold.name,
+      leave: () =>
+        recordCooperativeMember(fyo, {
+          action: 'leave',
+          party: SECOND,
+          date: '2026-06-01',
+          ...who,
+        } as Any),
+      giveBack: async (date: string) => {
+        const note = await write('create_draft_credit_note', {
+          invoiceType: 'SalesInvoice',
+          invoice: sold.name,
+          returnReason: 'Trả hàng (synthetic)',
+          date,
+        });
+        const name = String(note.name ?? note.draft?.name);
+        const doc = await fyo.doc.getDoc('SalesInvoice', name);
+        const mark = String(doc.memberTransaction);
+        await post('SalesInvoice', name);
+        return { name, mark };
+      },
+      figures: async () => {
+        const d = await call('get_income_distribution', { fiscalYear: '2026' });
+        const b = await call('get_member_business', {
+          fromDate: '2026-01-01',
+          toDate: '2026-12-31',
+        });
+        const use = (party: string) =>
+          Number(d.members.find((m: Any) => m.party === party)?.use ?? 0) / M;
+        return {
+          withMembers: Number(d.basis.revenueWithMembers) / M,
+          all: Number(d.basis.revenue) / M,
+          a: use(MEMBER),
+          b: use(SECOND),
+          leftOut: d.notCounted.length,
+          // The Business with members page says the same.
+          page: Number(b.revenue.internal) / M,
+        };
+      },
+    };
+  };
+  const right = {
+    withMembers: 100,
+    all: 100,
+    a: 100,
+    b: 0,
+    leftOut: 0,
+    page: 100,
+  };
+
+  const late = await books();
+  t.equal((await late.giveBack('2026-06-10')).mark, 'internal');
+  t.deepEqual(await late.figures(), right, 'before the leaving is recorded');
+  await late.leave();
+  t.deepEqual(await late.figures(), right, 'and after it is');
+
+  const first = await books();
+  await first.leave();
+  const back = await first.giveBack('2026-06-10');
+  t.equal(
+    back.mark,
+    'internal',
+    'left first: drafted, with its original’s mark'
+  );
+  t.deepEqual(await first.figures(), right, 'and counted the same');
+  // One posted before this rule, marked With others as it was told to.
+  await first.fyo.db.update('SalesInvoice', {
+    name: back.name,
+    memberTransaction: 'external',
+  });
+  t.deepEqual(await first.figures(), right, 'an older return too');
+
+  const unmarked = await books();
+  await unmarked.fyo.db.update('SalesInvoice', {
+    name: unmarked.sold,
+    memberTransaction: null,
+  });
+  t.equal(
+    (await unmarked.giveBack('2026-06-10')).mark,
+    'external',
+    'an original with no mark: its return is with others too'
+  );
+  t.deepEqual(await unmarked.figures(), right, 'nothing comes off the members');
+
+  // Returned the next year: it lowers that year's members' side.
+  const next = await books();
+  await next.leave();
+  await next.giveBack('2027-02-10');
+  const of = async (year: string) =>
+    Number(
+      (
+        await next.call('get_member_business', {
+          fromDate: `${year}-01-01`,
+          toDate: `${year}-12-31`,
+        })
+      ).revenue.internal
+    ) / M;
+  t.deepEqual([await of('2026'), await of('2027')], [200, -100]);
+  t.end();
+});
+
+test('sales marked With members, all to a former member: the reason is given, not that none is marked', async (t) => {
+  const { fyo, call, invoice, acc } = await cooperative(false);
+  const SECOND = 'Thành viên B (synthetic)';
+  const who = {
+    approverId: 'human-1',
+    approverKind: 'human' as const,
+    reason: 'Đại hội thành viên (synthetic)',
+  };
+  // Use by purchases, so A's bill gives the year someone to distribute to.
+  await setCooperativeCharter(fyo, {
+    date: '2026-02-01',
+    kind: 'cooperative',
+    funds: [
+      {
+        name: FUND,
+        fromMembersPercent: '5',
+        fromOthersPercent: '5',
+        indivisible: true,
+      },
+    ],
+    useSharePercent: '100',
+    externalBasis: 'use',
+    useMeasure: 'purchases',
+    ...who,
+  } as Any);
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Party, {
+      name: SECOND,
+      role: 'Both',
+      defaultAccount: acc('131'),
+    })
+    .sync();
+  const member = (input: Record<string, unknown>) =>
+    recordCooperativeMember(fyo, { party: SECOND, ...input, ...who } as Any);
+  await member({ action: 'admit', date: '2026-01-01', kind: 'official' });
+  await invoice('SalesInvoice', SECOND, INPUTS, 100 * M);
+  await invoice('PurchaseInvoice', MEMBER, OTHER, 40 * M);
+  await member({ action: 'leave', date: '2026-05-01' });
+  const d = await call('get_income_distribution', { fiscalYear: '2026' });
+  const codes = d.fallbacks.map((f: Any) => f.code);
+  t.ok(codes.includes('NOT_MEMBER_THAT_DAY'), codes.join(', '));
+  t.notOk(codes.includes('NO_MEMBER_SALES'), 'one is marked');
+  t.end();
+});
+
 test('KNOWN FAULT (issue 265): inputs posted straight to expense: 70 and 0, where the decree has 20 and 50', async (t) => {
   const { call, invoice } = await cooperative(false);
   await invoice('PurchaseInvoice', SUPPLIER, INPUTS, 80 * M);

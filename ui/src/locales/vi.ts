@@ -10807,8 +10807,10 @@ export default language({
       'Giao dịch với thành viên không có thu nhập trong năm khi tính phần chi phí của nó, nên toàn bộ thu nhập sau thuế là từ bên ngoài.',
     'dist.fb.OTHERS_NO_INCOME':
       'Giao dịch với bên ngoài không có thu nhập trong năm khi tính phần chi phí của nó, nên toàn bộ thu nhập sau thuế là từ thành viên.',
+    'dist.fact.returns':
+      'hàng trả lại của {parties} nay được tính cùng bên với hóa đơn gốc',
     'dist.fact.membership':
-      'giao dịch với {parties} nay được tính là với bên ngoài, vì vào ngày hóa đơn họ không phải là thành viên chính thức',
+      'giao dịch với {parties} nay được tính là giao dịch với bên ngoài, vì vào ngày hóa đơn họ không phải là thành viên chính thức',
     'dist.entry.staleSplit':
       'Bản nháp {entry}, ngày {date}, không còn khớp với cách tách thu nhập giữa thành viên và bên ngoài: {fact}. Nếu ghi sổ sẽ bị từ chối.',
     'dist.entry.postedSplit':

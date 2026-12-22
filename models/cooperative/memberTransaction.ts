@@ -14,6 +14,8 @@
  *   recomputed. It is part of the approved content when set
  *   (postingContent, shape 7), so changing it after approval makes the
  *   approval stale.
+ * - A return takes its original's mark (issue 265), also after the member
+ *   has left.
  * - `internal` for a party who isn't an official member that day is refused
  *   (Art. 4.1: official members only). An official member's invoice may be
  *   marked external (business outside a written agreement).
@@ -33,6 +35,7 @@ import {
   COOPERATIVE,
   isOfficialOn,
   memberRows,
+  MemberRow,
   memberStatusOn,
   percentWords,
 } from 'models/cooperative/cooperative';
@@ -63,6 +66,28 @@ const INVOICES: string[] = [
 ];
 const day = (v: unknown) => (v ? calendarDateString(v) ?? '' : '');
 
+/** The invoice `doc` returns, or null. */
+async function originalOf(
+  doc: Doc
+): Promise<{ party: string; date: string; mark: string } | null> {
+  const name = String(doc.get('returnAgainst') ?? '');
+  if (!name) return null;
+  const r = (
+    (await doc.fyo.db.getAllRaw(doc.schemaName, {
+      fields: ['party', 'date', MEMBER_TRANSACTION],
+      filters: { name },
+    })) as Record<string, unknown>[]
+  )[0];
+  return r
+    ? {
+        party: String(r.party ?? ''),
+        date: day(r.date),
+        // None, from before the mark: with others, and its return too.
+        mark: String(r[MEMBER_TRANSACTION] ?? ''),
+      }
+    : null;
+}
+
 /** Invoice.validate: set an empty mark, refuse internal for a non-member. */
 export async function applyMemberTransaction(doc: Doc): Promise<void> {
   if (!INVOICES.includes(doc.schemaName)) return;
@@ -75,7 +100,18 @@ export async function applyMemberTransaction(doc: Doc): Promise<void> {
 
   const rows = await memberRows(doc.fyo);
   const status = memberStatusOn(rows, party, date);
-  const official = isOfficialOn(rows, party, date);
+  // Issue 265: a return is on its original's side, so a member who has left
+  // can still return what they bought as one.
+  const original = await originalOf(doc);
+  const due = (p: string, d: string) =>
+    (
+      original
+        ? original.mark === 'internal' &&
+          isOfficialOn(rows, original.party, original.date)
+        : isOfficialOn(rows, p, d)
+    )
+      ? 'internal'
+      : 'external';
   let mark = String(doc.get(MEMBER_TRANSACTION) ?? '');
   // A saved draft whose party or date changed while its mark didn't, and
   // whose mark is what Pacioli computes for the old party and date: it
@@ -95,19 +131,18 @@ export async function applyMemberTransaction(doc: Doc): Promise<void> {
     ) {
       // Only a mark Pacioli would have set for the stored party and date
       // follows the change; the owner's own choice stays (task c113 v1 S2).
-      const was = isOfficialOn(
-        rows,
-        String(stored.party ?? ''),
-        day(stored.date)
-      );
-      if (mark === (was ? 'internal' : 'external')) mark = '';
+      if (mark === due(String(stored.party ?? ''), day(stored.date))) mark = '';
     }
   }
   if (!mark) {
-    await doc.set(MEMBER_TRANSACTION, official ? 'internal' : 'external');
+    await doc.set(MEMBER_TRANSACTION, due(party, date));
     return;
   }
-  if (mark === 'internal' && !official) {
+  if (
+    mark === 'internal' &&
+    due(party, date) !== 'internal' &&
+    !isOfficialOn(rows, party, date)
+  ) {
     const what =
       status && 'kind' in status ? 'an associate member' : 'not a member';
     throw new MemberTransactionError(
@@ -176,55 +211,141 @@ export interface MemberBusinessInvoice {
   netTotal: string;
 }
 
-export async function memberBusiness(
+/** A posted invoice, on the side it counts on. */
+export interface CountedInvoice {
+  schemaName: string;
+  name: string;
+  party: string;
+  date: string;
+  netTotal: unknown;
+  exchangeRate: unknown;
+  /** As stored on the invoice; empty from before the mark. */
+  stored: string;
+  /** The side it counts on: internal, external, or empty for no mark. */
+  mark: string;
+  /** Marked With members, for a party who wasn't an official one that day. */
+  notMember: boolean;
+  /** A return counted on its original's side, not on the one it is marked. */
+  followsOriginal: boolean;
+}
+
+/**
+ * The side each posted invoice counts on (issue 265), for the distribution
+ * and for business with members alike. A member can be recorded as having
+ * left, or as an associate, after an invoice was posted; its mark stays, so
+ * membership is read again on the invoice's date. A return counts on its
+ * original's side, whatever its own mark and date: it undoes that sale.
+ */
+export async function countedMarks(
   fyo: Fyo,
-  from: string,
-  to: string
-): Promise<MemberBusiness> {
-  const marked = !!fyo.getField(ModelNameEnum.SalesInvoice, MEMBER_TRANSACTION);
-  const unmarkedInvoices: MemberBusinessInvoice[] = [];
-  const side = async (schemaName: string) => {
-    const rows = (await fyo.db.getAllRaw(schemaName, {
+  schemaName: string,
+  /** Null: the marks as stored, not checked. */
+  members: MemberRow[] | null,
+  period?: { from: string; to: string }
+): Promise<Map<string, CountedInvoice>> {
+  const marked = !!fyo.getField(schemaName, MEMBER_TRANSACTION);
+  const read = async (filters: Record<string, unknown>) =>
+    (await fyo.db.getAllRaw(schemaName, {
       fields: [
         'name',
         'party',
         'date',
         'netTotal',
         'exchangeRate',
-        'submitted',
-        'cancelled',
+        'returnAgainst',
         ...(marked ? [MEMBER_TRANSACTION] : []),
       ],
-      // task m113 (c113 follow-up 2): the period is filtered in the query.
-      // A day's margin each side, since a till sale's date is an instant
-      // whose calendar day is local; the exact day is checked below.
-      filters: {
-        submitted: true,
-        cancelled: false,
-        date: ['>=', shiftDay(from, -1), '<', shiftDay(to, 2)],
-      },
+      filters: { submitted: true, cancelled: false, ...filters } as never,
     })) as Record<string, unknown>[];
+  const counted = (r: Record<string, unknown>): CountedInvoice => {
+    const date = day(r.date);
+    const party = String(r.party ?? '');
+    const stored = marked ? String(r[MEMBER_TRANSACTION] ?? '') : '';
+    const notMember =
+      !!members && stored === 'internal' && !isOfficialOn(members, party, date);
+    return {
+      schemaName,
+      name: String(r.name),
+      party,
+      date,
+      netTotal: r.netTotal,
+      exchangeRate: r.exchangeRate,
+      stored,
+      mark: notMember ? 'external' : stored,
+      notMember,
+      followsOriginal: false,
+    };
+  };
+  // task m113 (c113 follow-up 2): the period is filtered in the query. A
+  // day's margin each side, since a till sale's date is an instant whose
+  // calendar day is local; the exact day is checked here.
+  const rows = (
+    await read(
+      period
+        ? {
+            date: [
+              '>=',
+              shiftDay(period.from, -1),
+              '<',
+              shiftDay(period.to, 2),
+            ],
+          }
+        : {}
+    )
+  ).filter((r) => {
+    const d = day(r.date);
+    return !period || (d >= period.from && d <= period.to);
+  });
+  const out = new Map(rows.map((r) => [String(r.name), counted(r)]));
+  if (!members) return out;
+  // The originals, those before the period too.
+  const against = (r: Record<string, unknown>) => String(r.returnAgainst ?? '');
+  const originals = new Map([...out].map(([k, v]) => [k, { ...v }]));
+  const missing = [...new Set(rows.map(against))].filter(
+    (n) => n && !originals.has(n)
+  );
+  for (const name of missing)
+    for (const r of await read({ name })) originals.set(name, counted(r));
+  for (const r of rows) {
+    const original = originals.get(against(r));
+    const back = out.get(String(r.name));
+    if (!original || !back) continue;
+    back.followsOriginal = back.mark !== original.mark && !original.notMember;
+    back.mark = original.mark;
+    back.notMember = original.notMember;
+  }
+  return out;
+}
+
+export async function memberBusiness(
+  fyo: Fyo,
+  from: string,
+  to: string
+): Promise<MemberBusiness> {
+  const members = await memberRows(fyo);
+  const unmarkedInvoices: MemberBusinessInvoice[] = [];
+  const notMembers = new Set<string>();
+  const side = async (schemaName: string) => {
     let internal = 0;
     let external = 0;
     let unmarked = 0;
-    for (const r of rows) {
-      const d = day(r.date);
-      if (d < from || d > to) continue;
+    const counted = await countedMarks(fyo, schemaName, members, { from, to });
+    for (const r of counted.values()) {
       // netTotal is in the invoice's currency; the ratio is in the
       // company's, as baseGrandTotal (netTotal x exchangeRate).
       const rate = Number(r.exchangeRate) || 1;
       const net = fyo.pesa(r.netTotal as string).mul(rate).float;
-      const mark = marked ? String(r[MEMBER_TRANSACTION] ?? '') : '';
-      if (mark === 'internal') internal += net;
+      if (r.notMember) notMembers.add(r.party);
+      if (r.mark === 'internal') internal += net;
       else {
         external += net;
-        if (!mark) {
+        if (!r.mark && !r.stored) {
           unmarked += net;
           unmarkedInvoices.push({
             schemaName,
-            name: String(r.name),
-            party: String(r.party ?? ''),
-            date: d,
+            name: r.name,
+            party: r.party,
+            date: r.date,
             netTotal: net.toFixed(2),
           });
         }
@@ -270,6 +391,14 @@ export async function memberBusiness(
   if (unmarkedInvoices.length)
     words.push(
       "Invoices from before the mark count as business with others, as the law has it when the two aren't kept apart (Art. 85)."
+    );
+  if (notMembers.size)
+    words.push(
+      `Invoices marked as business with members whose party wasn't an official member on the invoice's date count as business with others (Art. 4): ${[
+        ...notMembers,
+      ]
+        .sort((a, b) => a.localeCompare(b))
+        .join(', ')}.`
     );
   return {
     from,
