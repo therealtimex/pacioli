@@ -18,7 +18,7 @@ import {
   STEPS_ASKED,
 } from '../costsTaken';
 import { draftInvoiceFromStockTransfer } from '../stockLinks';
-import { LaterDocumentsError, TooFewLeftError } from '../stockWorth';
+import { LaterDocumentsError, NO_STEPS, TooFewLeftError } from '../stockWorth';
 import { MovementTypeEnum, ValuationMethod } from '../types';
 import { valuedEntries } from '../valuation';
 import { getItem, getStockMovement, getStockTransfer } from './helpers';
@@ -537,7 +537,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
           billed.name
         } (2026-03-02). Nothing was cancelled. This stays: Shipment ${
           billed.name
-        } was invoiced (${invoice}). Cancelling the other documents whose cost counted it would not change that. Leave this document as it is, and ask your accountant.`
+        } was invoiced (${invoice}). Pacioli found no steps that make this cancel work. Ask your accountant before you cancel or change anything.`
       );
       t.deepEqual(named(e.keeps), [billed.name]);
     }
@@ -881,34 +881,17 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     t.end();
   });
 
-  test(`${method}: "leave it" only where that is proved`, async (t) => {
-    const leave = 'Leave this document as it is, and ask your accountant.';
-    const none =
-      'Pacioli found no steps that make this cancel work. Ask your accountant before you cancel or change anything.';
-    // The invoiced sale took more than the first receipt had: proved, though
-    // a transfer can be cancelled.
-    await goods('Esparto', 'Bulrush');
-    await receive(1, 'Esparto', 40, 10);
-    const never = await receive(2, 'Esparto', 44, 10);
-    await move(MaterialTransfer, 3, [
-      { item: 'Esparto', quantity: 31, from: A, to: B },
-    ]);
-    await bill(await ship(4, 'Esparto', 45));
-    const proved = await tooFew(never);
-    t.ok(proved.message.endsWith(leave), proved.message);
-    // Without the transfer there would be enough: a way, but not found.
+  test(`${method}: a way through a document that isn't short: none found, and none denied`, async (t) => {
+    await goods('Bulrush');
     await receive(1, 'Bulrush', 56, 10);
     const second = await receive(2, 'Bulrush', 44, 10);
     const moved = await move(MaterialTransfer, 3, [
       { item: 'Bulrush', quantity: 31, from: A, to: B },
     ]);
     await bill(await ship(4, 'Bulrush', 37));
-    const e = await tooFew(second).catch((x: Error) => x);
-    if (e instanceof LaterDocumentsError)
-      t.deepEqual(named(e.cancelFirst), [moved.name], e.message);
-    else t.ok(e.message.endsWith(none), e.message);
-    await cancel(moved);
-    await cancel(second);
+    const e = await tooFew(second);
+    t.ok(e.message.endsWith(NO_STEPS), e.message);
+    for (const d of [moved, second]) await cancel(d);
     t.end();
   });
 
@@ -971,7 +954,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     t.ok(
       e.message.includes(
         `would leave Shipment ${sold.name} (2026-03-02) short`
-      ),
+      ) && e.message.endsWith(NO_STEPS),
       e.message
     );
     t.end();

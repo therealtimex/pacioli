@@ -14,7 +14,7 @@ import {
   keepsOfCancel,
 } from 'models/inventory/costsTaken';
 import { setPeriodLock } from 'models/closing/periodLock';
-import { LaterDocumentsError } from 'models/inventory/stockWorth';
+import { LaterDocumentsError, NO_STEPS } from 'models/inventory/stockWorth';
 import { withReturnReason } from 'tests/helpers';
 import { Any, closeAll } from './vatCompany287';
 import { Goods, goods, METHODS } from './vatGoods287';
@@ -173,6 +173,7 @@ for (const method of METHODS) {
       said
     );
     t.ok(said.includes(draft.name!), 'the draft is named');
+    t.ok(said.endsWith(NO_STEPS), 'and no steps are');
     await (await fresh(g, 'PurchaseInvoice', draft.name!)).delete();
     await wayOut(t, g, sold, await cancel(g, sold));
   });

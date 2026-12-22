@@ -3,9 +3,7 @@
  * whose VAT is in the cost of the goods. Random histories: every document's
  * cancel is tried, and every way out a refusal names is carried out: each
  * step in its order, then the document itself. After each the stock still
- * agrees with the ledger. Where a refusal says to leave the document as it is,
- * cancelling all the others that can be must not help (`proved`). `hidden`: no
- * steps were found, though there are some; its words claim no more than that.
+ * agrees with the ledger.
  *
  * FROM and SEEDS ask others, and SAME=1 with about three documents a day. All names and figures are made up (shared rule
  * 9).
@@ -100,8 +98,6 @@ for (const method of METHODS)
       bills: 0,
       kept: 0,
       refused: 0,
-      proved: 0,
-      hidden: 0,
     };
     const refusals = new Map<string, number>();
     const get = (schemaName: string, name: string) =>
@@ -205,24 +201,6 @@ for (const method of METHODS)
             .replace(/Hàng \d+/g, 'X')
             .slice(0, 160);
           refusals.set(kind, (refusals.get(kind) ?? 0) + 1);
-          const leave = said.message.includes('Leave this document as it is');
-          if (!leave && !said.message.includes('found no steps')) continue;
-          // An invoiced sale stays, as in the tools.
-          let left = docs.filter(
-            (d, i): d is Doc => !!d && d !== doc && ops[i].kind !== 'invoiced'
-          );
-          for (let before = -1; before !== left.length; ) {
-            before = left.length;
-            const still: Doc[] = [];
-            for (const d of [...left].reverse())
-              if (await cancel(d.schemaName, d.name!)) still.unshift(d);
-            left = still;
-          }
-          const no = await cancel(doc.schemaName, doc.name!);
-          if (leave) count.proved++;
-          else if (!no) count.hidden++;
-          if (leave && !no)
-            t.fail(`all others first: ${said.message}; ${text}`);
           continue;
         }
         const steps = [

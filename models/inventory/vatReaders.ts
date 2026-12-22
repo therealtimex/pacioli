@@ -32,6 +32,8 @@ export interface VatReader extends LaterDocument {
   reads: string[];
   /** Why it can't be cancelled as it is, as a sentence; null when it can. */
   stays: string | null;
+  /** `stays` says itself what to cancel first. */
+  told?: boolean;
 }
 
 /** What one question reads more than once. */
@@ -166,7 +168,7 @@ export async function vatReaders(
       ...notes.map((n) => sourceOf(ModelNameEnum.PurchaseInvoice, n.name!)),
     ]);
     // Its notes first: with one that stays, the bill stays.
-    let stays: string | null = null;
+    let stays: Stands | null = null;
     for (const i of [...notes, bill]) {
       const reads = readBy(i);
       if (!reads.length) continue;
@@ -185,7 +187,8 @@ export async function vatReaders(
             .reduce((a, l) => a.add(l.vat), fyo.pesa(0)),
           through: [],
           reads,
-          stays,
+          stays: stays?.why ?? null,
+          ...(stays?.told ? { told: true } : {}),
         },
       });
     }
@@ -225,6 +228,11 @@ async function linesOf(
   return lines;
 }
 
+interface Stands {
+  why: string;
+  told?: boolean;
+}
+
 /** Why the bill or note `i` can't be cancelled as it is, or null. */
 async function whyItStands(
   fyo: Fyo,
@@ -232,27 +240,32 @@ async function whyItStands(
   without: Set<string>,
   lockDate: string | null,
   stay: (id: string) => string | undefined
-): Promise<string | null> {
+): Promise<Stands | null> {
   const name = i.name!;
   if (lockDate && dayOf(i.date) <= lockDate)
-    return `${name} is dated ${dayOf(
-      i.date
-    )}, and the books are closed up to ${lockDate}.`;
+    return {
+      why: `${name} is dated ${dayOf(
+        i.date
+      )}, and the books are closed up to ${lockDate}.`,
+    };
   const by = stay(sourceOf(ModelNameEnum.PurchaseInvoice, name));
   if (by)
-    return `Cancelling ${name} would leave goods worth less than nothing, because of ${by}.`;
+    return {
+      why: `Cancelling ${name} would leave goods worth less than nothing, because of ${by}.`,
+    };
   const invoice = (await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, name, {
     skipDocumentCache: true,
   })) as PurchaseInvoice;
   const paid = (await invoice.getLinkedPayments())
     .filter((p) => p.submitted && !p.cancelled)
     .map((p) => p.name);
-  if (paid.length) return `${name} is paid: cancel ${list(paid)} first.`;
+  if (paid.length)
+    return { why: `${name} is paid: cancel ${list(paid)} first.`, told: true };
   try {
     await invoice.assertNothingStands(without);
     return null;
   } catch (e) {
     if (!(e instanceof ValidationError)) throw e;
-    return e.message;
+    return { why: e.message };
   }
 }

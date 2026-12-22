@@ -4,14 +4,13 @@
  * histories at mixed prices, each with invoiced sales that stay: every
  * document's cancel is tried, and every way out a refusal names is carried
  * out: each step in its order, then the document itself. Where a refusal says
- * to leave it, or that no steps were found, cancelling the open documents that
- * are short must not help (`inTheWay`: the short one is itself named as one
- * that stays). Where it says to leave it, nor may cancelling all the others
- * that can be (`proved`). `hidden`: no steps were found, though there are some.
- * Its words claim no more than that.
+ * that no steps were found (`none`), cancelling the open documents that are
+ * short must not help (`inTheWay`: the short one is itself named as one that
+ * stays). `hidden`: there are some all the same, through other documents. The
+ * words claim no more than that none were found.
  *
  * 236 to 405 are ones in which steps were named that didn't work; 23, 32 and
- * 39 said to leave it where a way existed (verdict v9). FROM and SEEDS ask
+ * 39 found none where the short one was a way (verdict v9). FROM and SEEDS ask
  * others, and SAME=1 with about three documents a day: 960 of each were, under
  * each method. All names and figures are made up
  * (shared rule 9).
@@ -22,6 +21,7 @@ import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import { draftInvoiceFromStockTransfer } from '../stockLinks';
 import {
   LaterDocumentsError,
+  NO_STEPS,
   TooFewGoodsError,
   TooFewLeftError,
 } from '../stockWorth';
@@ -227,7 +227,8 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
       worth: 0,
       refused: 0,
       tried: 0,
-      proved: 0,
+      none: 0,
+      other: 0,
       hidden: 0,
       inTheWay: 0,
       free: 0,
@@ -262,8 +263,13 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
         )}`;
         if (!(said instanceof LaterDocumentsError)) {
           count.refused++;
-          const leave = said.message.includes('Leave this document as it is');
-          if (!leave && !said.message.includes('found no steps')) continue;
+          if (/leave this document/i.test(said.message))
+            t.fail(`says to leave it: ${said.message}; ${text}`);
+          if (!said.message.endsWith(NO_STEPS)) {
+            // Stock below 0 before: it says what to put right.
+            if (!said.message.includes('First put that right')) count.other++;
+            continue;
+          }
           // No open document that is short of goods may have been a way out.
           let gone = 0;
           for (;;) {
@@ -286,7 +292,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
               continue;
             }
           }
-          // Nor, where it says to leave it, any others: all that can go, go.
+          // All others that can go, go: is there a way that wasn't found?
           let left = docs.filter((d) => d && d !== doc);
           for (let before = -1; before !== left.length; ) {
             before = left.length;
@@ -295,11 +301,8 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
               if (await goes(d.schemaName, d.name)) still.unshift(d);
             left = still;
           }
-          const no = await goes(doc.schemaName, doc.name);
-          if (leave) count.proved++;
-          else if (!no) count.hidden++;
-          if (leave && !no)
-            t.fail(`all others first: ${said.message}; ${text}`);
+          count.none++;
+          if (!(await goes(doc.schemaName, doc.name))) count.hidden++;
           continue;
         }
         const steps = [

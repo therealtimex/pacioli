@@ -145,7 +145,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
 
   test(`${method}: a later outflow that can't be done again sends you to the accountant, and says why`, async (t) => {
     const accountant =
-      'Leave this document as it is, and ask your accountant for a correcting entry.';
+      'Pacioli found no steps that make this cancel work. Ask your accountant before you cancel or change anything.';
     const returned = await history('Salt', ship10);
     const back = (await returned.outflow.getReturnDoc()) as Any;
     await back.set('date', day(4));
@@ -157,10 +157,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
       one.includes(
         `goods of Shipment ${returned.outflow.name} were returned`
       ) &&
-        // Not proved (issue 281): the return can be cancelled.
-        one.endsWith(
-          'Pacioli found no steps that make this cancel work. Ask your accountant before you cancel or change anything.'
-        ) &&
+        one.endsWith(accountant) &&
         !one.includes('First cancel'),
       one
     );
@@ -273,7 +270,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
           `Shipment ${String(shipment.name)} was invoiced (${String(
             invoice.name
           )}`
-        ) && words.includes('Leave this document as it is'),
+        ) && words.includes('Pacioli found no steps'),
         words
       );
       const names = await postedInvoicesFrom(fyo, shipment);
