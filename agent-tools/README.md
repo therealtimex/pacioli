@@ -233,7 +233,7 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `list_loyalty_programs` | read | Programs by name, with how many customers each has |
 | `set_customer_loyalty_program` | write | Enrol a customer in a program, or take it out (null); before and after |
 | `get_customer_loyalty` | read | A customer's program, the points redeemable as at a date (expired points left out), the entries' balance (`points`, still counted after the program ends; `programEnded`), and each points entry |
-| `list_foreign_sale_points` | read | Posted sales in another currency whose points differ from the rule (issue 290): points left, points by the rule, how many of those too many are used; per customer too. Changes nothing |
+| `list_foreign_sale_points` | read | Posted sales in another currency whose points differ from the rule (issue 290): points left, points by the rule, how many of those too many are used, and what the owner can correct it by; per customer too. Changes nothing |
 | `create_unit` | write | A unit of measure (Box, Pack, Litre); `whole` for whole quantities only. Master data. See [Units](#units-of-measure-17) |
 | `list_units` | read | The units, whether each is whole, and every item conversion (item, stock unit, unit, factor) |
 | `set_item_units` | write | An item's conversions: how many stock units one of another unit holds (Box = 12 Unit). Replaces the list; returns before and after |
@@ -1625,6 +1625,11 @@ disabled until explicitly enabled. Existing point entries are never rewritten.
   - A return still takes back its share of what the sale really earned, so a sale returned whole ends at 0.
   - `byRule` is null (`PROGRAM_CHANGED`) when what the sale earned doesn't fit the program's tiers of today: no tool changes them, but a file can have been edited another way.
   - A sale that earned nothing, though the rule gives it points, is listed as `EARNED_NONE` and not counted as too few: its own amount was under every tier, but the program can also have been off then, which isn't recorded. It isn't listed when the program refuses earning now. A sale paid with points earns none by either rule and is never listed.
+  - **The owner corrects a sale** on the customer's points page (`POST /api/approvals/loyalty-points-correction`; `correct_loyalty_points` is no agent tool), with a reason. There is no number to type: it goes to the rule's points for what is left. In the first example with one third returned, 1,016,000 are left and 20 is right: -1,015,980.
+    - It is entered on each document, -1,523,970 on the sale and +507,990 on its return, so that each stands as if it had posted by the rule: 30 and -10. A later return or cancellation needs no special case.
+    - Points posted sales have used stay: the limit is on the sale's own entry. If a sale that used them is cancelled, the rest can be corrected.
+    - Each entry has the dates of the points it corrects, so points added can have expired already; `lastDay` says when. Nothing posts.
+    - `get_customer_loyalty` marks these entries `correction`: they are neither earned nor taken back.
 - **Checked:** dates in order, tier names once each, a leaf Expense account that is not disabled; only a customer (Customer or Both) is enrolled, only in an enabled program.
 - **The core decides earning by the invoice's date** (`createLoyaltyPointEntry`), never the day it posts: the invoice earns only if its date is on or after the program's `fromDate` and on or before its `toDate`, and its points expire `expiryDuration` days after the invoice's date (#60).
 - **Redeeming points on a draft** (the redemption side). `create_draft_sales_invoice` and `update_draft_invoice` take `redeemLoyaltyPoints`, a number of points.

@@ -1034,7 +1034,13 @@ export function loyaltyProgramEarningStatus(program: Doc, date: Date | string) {
  * Issue 201: those a return gives back are new ones, from its own date (or
  * the sale's, if that is later).
  */
-async function pointEntryDates(doc: Invoice, program: LoyaltyProgram) {
+export async function pointEntryDates(
+  doc: Pick<
+    Invoice,
+    'fyo' | 'schemaName' | 'date' | 'isReturn' | 'returnAgainst'
+  >,
+  program: LoyaltyProgram
+) {
   const day =
     storedCalendarDate(doc.date as Date | string) ?? companyTodaySync(doc.fyo);
   const saleDate =
@@ -1727,7 +1733,18 @@ export async function earnedPointsSpent(
     return null;
   const name = doc.name as string;
   const own = await pointEntriesOf(doc.fyo, name);
-  const taking = (e: LotEntry) => e.invoice === name && e.loyaltyPoints < 0;
+  // As it was before: a posted return's entries weren't there, nor were those
+  // a cancel made; the owner's correction (issue 290) was.
+  const reversed = (e: PointEntryRow) =>
+    e.loyaltyPoints < 0 &&
+    !(
+      doc.isMultiCurrency &&
+      isPointsCorrection(e, own, doc.baseGrandTotal as Money)
+    );
+  const before: PointEntryChange = {
+    without: (e) => e.invoice === name,
+    plus: doc.isReturn ? [] : own.filter((e) => !reversed(e)),
+  };
   let after: PointEntryChange = {};
   if (doc.isReturn && !doc.submitted) {
     const taken = await pointsTakenByReturn(doc);
@@ -1745,12 +1762,7 @@ export async function earnedPointsSpent(
     };
   } else if (!own.length) return null;
   else if (!doc.isReturn) after = { without: (e) => e.invoice === name };
-  const usedOn = await shortBetween(
-    doc.fyo,
-    doc.party,
-    { without: taking },
-    after
-  );
+  const usedOn = await shortBetween(doc.fyo, doc.party, before, after);
   return usedOn.length
     ? {
         sale: doc.isReturn ? (doc.returnAgainst as string) : name,
@@ -1875,7 +1887,7 @@ export async function loyaltyShortfallsOf(
     .map((r) => ({ ...r, short: short.get(r.invoice)! }));
 }
 
-type PointEntryRow = {
+export type PointEntryRow = {
   name: string;
   loyaltyProgram: string;
   loyaltyProgramTier?: string;
@@ -1899,21 +1911,41 @@ const POINT_ENTRY_FIELDS = [
   'postingDate',
 ];
 
-async function pointEntriesOf(fyo: Fyo, invoice: string) {
+/** In the order they were made: the first of a sale's is what it earned. */
+export async function pointEntriesOf(fyo: Fyo, invoice: string) {
   return (await fyo.db.getAll(ModelNameEnum.LoyaltyPointEntry, {
     fields: POINT_ENTRY_FIELDS,
     filters: { invoice },
+    orderBy: ['postingDate', 'created'],
+    order: 'asc',
   })) as PointEntryRow[];
 }
 
+/**
+ * Issue 290: whether `e`, of a sale in another currency, is the owner's
+ * correction of the points `own` (its entries) says it earned: made on the
+ * sale's total in the books' currency, beside one made on its own amount.
+ * Nothing else may write such an entry: one added to a posted sale copies the
+ * first one's `purchaseAmount`, as addPointEntry does with `like`.
+ */
+const isPointsCorrection = (
+  e: PointEntryRow,
+  own: PointEntryRow[],
+  booksTotal: Money
+) => {
+  const byRule = (r: PointEntryRow) =>
+    (r.purchaseAmount as Money).eq(booksTotal);
+  return byRule(e) && !own.every(byRule);
+};
+
 /** Writes a loyalty point entry like `like`, for `invoice`, of `points`. */
-async function addPointEntry(
+export async function addPointEntry(
   fyo: Fyo,
   like: PointEntryRow,
   invoice: string,
   points: number
 ) {
-  await fyo.doc
+  const entry = await fyo.doc
     .getNewDoc(ModelNameEnum.LoyaltyPointEntry, {
       loyaltyProgram: like.loyaltyProgram,
       loyaltyProgramTier: like.loyaltyProgramTier,
@@ -1927,9 +1959,10 @@ async function addPointEntry(
       loyaltyPoints: points,
     })
     .sync();
+  return entry.name as string;
 }
 
-async function updatePartyPoints(fyo: Fyo, party: unknown) {
+export async function updatePartyPoints(fyo: Fyo, party: unknown) {
   if (!party) {
     return;
   }
@@ -2001,11 +2034,11 @@ async function pointsTakenByReturn(
     return null;
   }
   const fyo = doc.fyo;
-  const earning = (await pointEntriesOf(fyo, original)).filter(
-    (e) => Number(e.loyaltyPoints) > 0
-  );
-  const earned = earning.reduce((a, e) => a + Number(e.loyaltyPoints), 0);
-  if (!earning.length || earned <= 0) {
+  // Net of the owner's correction (issue 290); `like` is what it earned.
+  const own = await pointEntriesOf(fyo, original);
+  const like = own.find((e) => Number(e.loyaltyPoints) > 0);
+  const earned = own.reduce((a, e) => a + Number(e.loyaltyPoints), 0);
+  if (!like || earned <= 0) {
     return null;
   }
 
@@ -2041,7 +2074,7 @@ async function pointsTakenByReturn(
     }
   }
   const points = Math.min(target, earned) - taken;
-  return { like: earning[0], points: Math.max(points, 0) };
+  return { like, points: Math.max(points, 0) };
 }
 
 export async function validateQty(
