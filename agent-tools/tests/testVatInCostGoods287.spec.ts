@@ -13,7 +13,11 @@ import test from 'tape';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
-import { noteBackParts, receiptBilling } from 'models/inventory/receiptBilling';
+import {
+  noteBackParts,
+  receiptBilling,
+  splitNote,
+} from 'models/inventory/receiptBilling';
 import { receiptDiscountParts } from 'models/inventory/receiptDiscount';
 import { draftInvoiceFromStockTransfer } from 'models/inventory/stockLinks';
 import { stockValueTie } from 'models/inventory/stockReads';
@@ -211,6 +215,23 @@ type Goods = Awaited<ReturnType<typeof goods>>;
 const ONE = (item: string, quantity = 10, rate = 100000) => [
   { item, quantity, rate },
 ];
+
+test('#287: a posted note, one line even, whose rule no longer fits', (t) => {
+  // Line 1's VAT is just its discount, so it posted nothing; line 2 posted
+  // the VAT of one unit. The state before the note has since changed.
+  const lines = [
+    { key: 'a', units: 2, perUnit: 0, even: true },
+    { key: 'b', units: 3, perUnit: 100 },
+  ];
+  t.deepEqual(
+    splitNote(lines, { stock: new Map(), sales: 100 }, (key) =>
+      key === 'a' ? 1 : 0
+    ),
+    [1, 1],
+    'the even line by the rule, the other by what it posted'
+  );
+  t.end();
+});
 
 for (const method of METHODS) {
   let g: Goods;
@@ -544,6 +565,10 @@ for (const method of METHODS) {
       { 1561: -70000, 6422: -20000, 632: -10000, 3389: -1000000, 331: 1100000 },
       'a note for all of it undoes just that'
     );
+    const state = (await receiptBilling(g.fyo, r.name!, '2026-12-31')).get(
+      `${a}\u0000`
+    )!;
+    t.deepEqual([state.unbilled, state.atNet], [10, 0], 'and reads as all 10');
     t.deepEqual([await g.worth(a), await g.worth(a, 'Kho 2')], before);
     await g.ties(t, 'after the note');
     try {
