@@ -28,6 +28,12 @@
  * reviews and matches an entry, or takes a match back; a viewer reads it
  * all with no form. Register lines a person's match is part of get a
  * closed "where its depreciation comes from".
+ *
+ * Task fa4 (issue 246 round 4, Product/UX answer 1): accounts with a balance
+ * that no asset in this view uses are named in the same notice, with their
+ * own reason and Why, and are the tie table's last rows. An empty register
+ * view with such accounts keeps its sentence first, then both. They have no
+ * Review link and no match section: there is no asset to match to.
  */
 import WholeText from '../components/WholeText.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -36,6 +42,7 @@ import {
   assetStatus,
   registerTie,
   sourceKey,
+  unregisteredRows,
   type IndivisibleBookView,
   unpostedDepreciation,
   type FixedAssetRegister,
@@ -62,6 +69,7 @@ import {
   bannerLines,
   matchOnlyAccounts,
   matchSections,
+  needsRegistering,
   noLapsedLeft,
   registerWithoutTakenBack,
   withoutTakenBack,
@@ -69,11 +77,14 @@ import {
   servedWords,
   showSources,
   stateWordKey,
+  unregisteredLines,
+  unregisteredStateKey,
   type BannerLine,
   type FixedAssetMatchesView,
   type MatchedRegisterAsset,
   type ReconciledTieRow,
   type SentAnswer,
+  type UnregisteredLine,
 } from '../lib/fixedAssetMatches';
 
 const route = useRoute();
@@ -139,7 +150,10 @@ const block = computed(() =>
     // plain empty state only when no match evidence is pending, failed,
     // shown or just taken back; otherwise its truth comes first, then the
     // match-only accounts.
-    !reg.data.value?.assets.length && !matchEvidence.value
+    // Task fa4: nor when accounts with a balance have no asset here.
+    !reg.data.value?.assets.length &&
+      !matchEvidence.value &&
+      !noAssetHere.value.length
   )
 );
 /* -------------------------------------------- task fa2b: the matches */
@@ -475,6 +489,26 @@ const matchEvidence = computed(
 const lines = computed<BannerLine[]>(() =>
   reg.data.value ? bannerLines(reg.data.value, matches.data.value) : []
 );
+/** Task fa4: the accounts no asset in this register view uses. */
+const noAssetHere = computed<UnregisteredLine[]>(() =>
+  reg.data.value ? unregisteredLines(reg.data.value) : []
+);
+const askToRegister = computed(() =>
+  reg.data.value ? needsRegistering(reg.data.value) : false
+);
+const noAssetText = (l: UnregisteredLine) =>
+  t(l.lineKey, {
+    account: l.account,
+    amount: amt(l.amount),
+    asset: l.asset,
+    date: l.from ? day(l.from) : '',
+  });
+/** The notice: a view with assets that doesn't tie, or such an account. */
+const noTieShown = computed(() =>
+  reg.data.value?.assets.length
+    ? !reg.data.value.ledger.ties
+    : noAssetHere.value.length > 0
+);
 const differs = computed(() =>
   reg.data.value ? anyDifference(reg.data.value) : false
 );
@@ -498,13 +532,15 @@ function sectionLine(account: string, inRegister: boolean): string {
 function lineText(l: BannerLine): string {
   return t(l.lineKey, { account: l.account, difference: amt(l.difference) });
 }
-const why = (l: BannerLine | undefined) =>
+const why = (l: BannerLine | UnregisteredLine | undefined) =>
   l ? servedWords(l.words, session.lang) : null;
 const lineFor = (account: string) =>
   lines.value.find((l) => l.kind === 'accumulated' && l.account === account);
 /** The tie row's state word (kind-aware). */
 function tieState(account: string, kindKey: string, ties: boolean): string {
   const r = reg.data.value;
+  const x = r && unregisteredRows(r).find((u) => u.account === account);
+  if (x) return t(unregisteredStateKey(x.reason));
   const rows = (
     kindKey === 'assets.tie.asset'
       ? r?.ledger.assetAccounts
@@ -675,7 +711,7 @@ watch(asOf, () => {
         >
           {{ t('assets.ties', { date: day(reg.data.value.asOf) }) }}
         </Alert>
-        <Notice v-else level="attention" data-test="assets-no-tie"
+        <Notice v-if="noTieShown" level="attention" data-test="assets-no-tie"
           ><template #title
             ><WholeText
               :text="
@@ -687,7 +723,7 @@ watch(asOf, () => {
                 )
               "
           /></template>
-          <ul v-if="lines.length" class="space-y-2 mb-2">
+          <ul v-if="lines.length || noAssetHere.length" class="space-y-2 mb-2">
             <li
               v-for="l in lines"
               :key="`${l.kind}:${l.account}`"
@@ -710,7 +746,32 @@ watch(asOf, () => {
                 <span aria-hidden="true">↓</span></a
               >
               <details v-if="why(l)" class="text-sm">
-                <summary class="link cursor-pointer">
+                <summary
+                  class="link cursor-pointer"
+                  :aria-label="t('assets.whyFor', { account: l.account })"
+                >
+                  {{ t('assets.match.why') }}
+                </summary>
+                <p class="mt-1 break-words" :lang="why(l)!.lang">
+                  {{ why(l)!.text }}
+                </p>
+              </details>
+            </li>
+            <!-- Task fa4: then the accounts no asset in this view uses. -->
+            <li
+              v-for="l in noAssetHere"
+              :key="`unregistered:${l.account}`"
+              :data-account="l.account"
+              :data-kind="l.kind"
+              :data-reason="l.reason"
+              data-test="assets-unregistered-line"
+            >
+              <span class="break-words">{{ noAssetText(l) }}</span>
+              <details v-if="why(l)" class="text-sm">
+                <summary
+                  class="link cursor-pointer"
+                  :aria-label="t('assets.whyFor', { account: l.account })"
+                >
                   {{ t('assets.match.why') }}
                 </summary>
                 <p class="mt-1 break-words" :lang="why(l)!.lang">
@@ -719,7 +780,14 @@ watch(asOf, () => {
               </details>
             </li>
           </ul>
-          {{ t('assets.noTieHelp') }}</Notice
+          <!-- "An entry posted by hand" is the cause only where an asset uses
+               the account. -->
+          <p v-if="lines.length || !noAssetHere.length">
+            {{ t('assets.noTieHelp') }}
+          </p>
+          <p v-if="askToRegister" data-test="assets-unregistered-help">
+            {{ t('assets.unregistered.help') }}
+          </p></Notice
         >
         <p
           v-if="matches.loading.value && reg.data.value.assets.length"
@@ -987,75 +1055,80 @@ watch(asOf, () => {
               </tbody>
             </table>
           </Card>
-
-          <section class="space-y-2" data-test="assets-tie">
-            <h2 class="text-lg font-semibold">{{ t('assets.tie.title') }}</h2>
-            <Card as="div" class="overflow-x-auto">
-              <table class="tbl tbl-cards" role="table">
-                <thead role="rowgroup">
-                  <tr role="row">
-                    <th role="columnheader">{{ t('tie.account') }}</th>
-                    <th class="num" role="columnheader">
-                      {{ t('tie.ledger') }}
-                    </th>
-                    <th class="num" role="columnheader">
-                      {{ t('assets.tie.register') }}
-                    </th>
-                    <th class="num" role="columnheader">
-                      {{ t('tie.difference') }}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody role="rowgroup">
-                  <tr
-                    v-for="r in tie"
-                    :key="`${r.kindKey}:${r.account}`"
-                    role="row"
-                    :class="{
-                      'text-status-danger-fg font-semibold': tieOff(
-                        r.account,
-                        r.kindKey,
-                        r.ties
-                      ),
-                    }"
-                    :data-ties="r.ties ? 'yes' : 'no'"
-                    data-test="tie-row"
-                  >
-                    <td role="cell">
-                      <span class="break-words">{{ r.account }}</span>
-                      <span class="block text-xs text-text-muted font-normal">{{
-                        t(r.kindKey)
-                      }}</span>
-                      <span
-                        class="block text-xs font-normal"
-                        data-test="tie-state"
-                        >{{ tieState(r.account, r.kindKey, r.ties) }}</span
-                      >
-                    </td>
-                    <td role="cell" class="num" :data-label="t('tie.ledger')">
-                      {{ amt(r.ledger) }}
-                    </td>
-                    <td
-                      role="cell"
-                      class="num"
-                      :data-label="t('assets.tie.register')"
-                    >
-                      {{ amt(r.expected) }}
-                    </td>
-                    <td
-                      role="cell"
-                      class="num"
-                      :data-label="t('tie.difference')"
-                      data-test="tie-difference"
-                    >
-                      {{ r.ties ? '—' : amt(r.difference) }}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </Card>
-          </section>
         </template>
+
+        <!-- Task fa4: also under an empty register view, for its accounts. -->
+        <section
+          v-if="reg.data.value.assets.length || noAssetHere.length"
+          class="space-y-2"
+          data-test="assets-tie"
+        >
+          <h2 class="text-lg font-semibold">{{ t('assets.tie.title') }}</h2>
+          <Card as="div" class="overflow-x-auto">
+            <table class="tbl tbl-cards" role="table">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader">{{ t('tie.account') }}</th>
+                  <th class="num" role="columnheader">
+                    {{ t('tie.ledger') }}
+                  </th>
+                  <th class="num" role="columnheader">
+                    {{ t('assets.tie.register') }}
+                  </th>
+                  <th class="num" role="columnheader">
+                    {{ t('tie.difference') }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                <tr
+                  v-for="r in tie"
+                  :key="`${r.kindKey}:${r.account}`"
+                  role="row"
+                  :class="{
+                    'text-status-danger-fg font-semibold': tieOff(
+                      r.account,
+                      r.kindKey,
+                      r.ties
+                    ),
+                  }"
+                  :data-ties="r.ties ? 'yes' : 'no'"
+                  data-test="tie-row"
+                >
+                  <td role="cell">
+                    <span class="break-words">{{ r.account }}</span>
+                    <span class="block text-xs text-text-muted font-normal">{{
+                      t(r.kindKey)
+                    }}</span>
+                    <span
+                      class="block text-xs font-normal"
+                      data-test="tie-state"
+                      >{{ tieState(r.account, r.kindKey, r.ties) }}</span
+                    >
+                  </td>
+                  <td role="cell" class="num" :data-label="t('tie.ledger')">
+                    {{ amt(r.ledger) }}
+                  </td>
+                  <td
+                    role="cell"
+                    class="num"
+                    :data-label="t('assets.tie.register')"
+                  >
+                    {{ amt(r.expected) }}
+                  </td>
+                  <td
+                    role="cell"
+                    class="num"
+                    :data-label="t('tie.difference')"
+                    data-test="tie-difference"
+                  >
+                    {{ r.ties ? '—' : amt(r.difference) }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </Card>
+        </section>
       </div>
     </StateBlock>
     <!-- fa2b v6b (the lead's rules 5 and 8): the matches part stands outside

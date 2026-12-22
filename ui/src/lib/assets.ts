@@ -110,6 +110,26 @@ export interface LedgerTieRow {
   register: string;
 }
 
+/** Why an account is in `unregisteredAccounts` (models/fixedAssets/unregistered.ts). */
+export type UnregisteredReason =
+  | 'NO_REGISTERED_ASSET'
+  | 'OPENING_LATER'
+  | 'CREDIT_BALANCE'
+  | 'WRONG_SIDE';
+
+/**
+ * Task fa4 (issue 246 round 4): a fixed asset or accumulated depreciation
+ * account with a balance that no asset in this register view uses.
+ */
+export interface UnregisteredRow extends LedgerTieRow {
+  kind: 'asset' | 'accumulated';
+  reason: UnregisteredReason;
+  /** The earliest later opening of an asset registered on it. */
+  registeredFrom: string | null;
+  registeredAssets: string[];
+  words: { en: string; vi: string };
+}
+
 export interface FixedAssetRegister {
   asOf: string;
   assets: RegisterAsset[];
@@ -122,9 +142,14 @@ export interface FixedAssetRegister {
   ledger: {
     assetAccounts: LedgerTieRow[];
     accumulatedDepreciationAccounts: LedgerTieRow[];
+    unregisteredAccounts?: UnregisteredRow[];
     ties: boolean;
   };
 }
+
+/** The accounts with a balance that no asset in this view uses. */
+export const unregisteredRows = (r: FixedAssetRegister): UnregisteredRow[] =>
+  r.ledger.unregisteredAccounts ?? [];
 
 export interface AllocationSchedule {
   schedule: string;
@@ -186,7 +211,10 @@ function tieRow(
   };
 }
 
-/** The register next to the ledger, account by account, with each difference. */
+/**
+ * The register next to the ledger, account by account, with each difference;
+ * last, the accounts no asset in this view uses (task fa4).
+ */
 export function registerTie(r: FixedAssetRegister): TieRow[] {
   return [
     ...r.ledger.assetAccounts.map((a) =>
@@ -194,6 +222,9 @@ export function registerTie(r: FixedAssetRegister): TieRow[] {
     ),
     ...r.ledger.accumulatedDepreciationAccounts.map((a) =>
       tieRow(a.account, 'assets.tie.accumulated', a.ledger, a.register)
+    ),
+    ...unregisteredRows(r).map((a) =>
+      tieRow(a.account, `assets.tie.${a.kind}`, a.ledger, a.register)
     ),
   ];
 }

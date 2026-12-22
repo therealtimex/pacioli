@@ -14,7 +14,13 @@
  * compared by its size (lead's amendment 5).
  */
 import { toUnits, unitsToString } from './money';
-import type { FixedAssetRegister, LedgerTieRow, RegisterAsset } from './assets';
+import { unregisteredRows } from './assets';
+import type {
+  FixedAssetRegister,
+  LedgerTieRow,
+  RegisterAsset,
+  UnregisteredReason,
+} from './assets';
 
 export type ReconciliationState =
   | 'reconciled'
@@ -342,11 +348,63 @@ export function bannerLines(
 
 /** Whether any account's difference isn't zero (the banner's title). */
 export function anyDifference(r: FixedAssetRegister): boolean {
-  return kindRows(r).some(({ row }) => {
-    const d = toUnits(differenceOf(row));
-    return d === null || d !== 0n;
-  });
+  return (
+    unregisteredRows(r).length > 0 ||
+    kindRows(r).some(({ row }) => {
+      const d = toUnits(differenceOf(row));
+      return d === null || d !== 0n;
+    })
+  );
 }
+
+/**
+ * Task fa4 (issue 246 round 4): the notice's sentence for an account no
+ * asset in this register view uses. The amount has no sign: the words give
+ * the side (the tie table keeps the sign).
+ */
+export interface UnregisteredLine {
+  account: string;
+  kind: TieKind;
+  reason: UnregisteredReason;
+  lineKey: string;
+  amount: string;
+  /** The earliest asset still to come, and its opening. */
+  asset: string;
+  from: string | null;
+  words: ServedWords;
+}
+export function unregisteredLines(r: FixedAssetRegister): UnregisteredLine[] {
+  return unregisteredRows(r).map((x) => ({
+    account: x.account,
+    kind: x.kind,
+    reason: x.reason,
+    lineKey: `assets.unregistered.line.${
+      x.reason === 'OPENING_LATER' && x.registeredAssets.length > 1
+        ? 'laterSeveral'
+        : UNREGISTERED_WORD[x.reason]
+    }`,
+    amount: x.ledger.replace(/^-/, ''),
+    asset: x.registeredAssets[0] ?? '',
+    from: x.registeredFrom,
+    words: x.words,
+  }));
+}
+const UNREGISTERED_WORD: Record<UnregisteredReason, string> = {
+  NO_REGISTERED_ASSET: 'none',
+  CREDIT_BALANCE: 'credit',
+  OPENING_LATER: 'later',
+  WRONG_SIDE: 'wrongSide',
+};
+/** The tie table's state word for such an account. */
+export const unregisteredStateKey = (reason: UnregisteredReason): string =>
+  `assets.unregistered.state.${
+    reason === 'CREDIT_BALANCE' ? 'none' : UNREGISTERED_WORD[reason]
+  }`;
+/** Whether an account has no registered asset at any date: the help is true. */
+export const needsRegistering = (r: FixedAssetRegister): boolean =>
+  unregisteredRows(r).some(
+    (x) => x.reason === 'NO_REGISTERED_ASSET' || x.reason === 'CREDIT_BALANCE'
+  );
 
 export interface MatchSection {
   account: string;
