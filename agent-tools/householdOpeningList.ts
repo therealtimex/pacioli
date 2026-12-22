@@ -19,7 +19,8 @@
  *   more. Otherwise the list is given with words that it isn't required.
  * - **Checks:** section I's value = the stock accounts' balance on the day
  *   (`stockValueTie`); the register = its accounts' balances
- *   (`register.ledger.ties`).
+ *   (`register.ledger.ties`), naming the accounts with a balance and no
+ *   registered asset (task fa4).
  */
 import type { Fyo } from 'fyo';
 import type { Money } from 'pesa';
@@ -181,6 +182,7 @@ export async function householdOpeningList(fyo: Fyo, asked?: string) {
   const assetValue = held.reduce((a, l) => a.add(l.netBookValue), zero);
 
   // Checks against the ledger.
+  const unregistered = register.ledger.unregisteredAccounts;
   const tie = await stockValueTie(fyo, asOf);
   const checks = [
     {
@@ -204,15 +206,29 @@ export async function householdOpeningList(fyo: Fyo, asked?: string) {
       ties: register.ledger.ties,
       list: money(register.totals.netBookValue),
       ledger: money(
-        register.ledger.assetAccounts
-          .reduce((a, r) => a.add(r.balance), zero)
-          .sub(
-            register.ledger.accumulatedAccounts.reduce(
-              (a, r) => a.add(r.balance),
-              zero
-            )
-          )
+        [
+          ...register.ledger.assetAccounts,
+          ...register.ledger.accumulatedAccounts,
+          ...unregistered,
+        ].reduce(
+          (a, r) =>
+            r.reconciliation.kind === 'asset'
+              ? a.add(r.balance)
+              : a.sub(r.balance),
+          zero
+        )
       ),
+      // Task fa4 (#246 round 4): the accounts with a balance and no asset in
+      // the register, and what to do about each.
+      unregisteredAccounts: unregistered.map((r) => ({
+        account: r.account,
+        kind: r.reconciliation.kind,
+        ledger: money(r.balance),
+        reason: r.reason,
+        registeredFrom: r.registeredFrom,
+        registeredAssets: r.registeredAssets,
+        words: r.reconciliation.words as HouseholdWords,
+      })),
     },
   ];
 

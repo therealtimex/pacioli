@@ -10,7 +10,7 @@
  */
 import type { Fyo } from 'fyo';
 import type { Money } from 'pesa';
-import { fixedAssetRegister } from 'models/fixedAssets/fixedAssets';
+import { registeredAssets } from 'models/fixedAssets/fixedAssets';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import {
@@ -62,7 +62,7 @@ export async function indivisibleBook(
 ): Promise<IndivisibleBook> {
   const zero = fyo.pesa(0);
   const fmt = (m: Money) => fyo.format(m, 'Currency');
-  const register = await fixedAssetRegister(fyo, asOf);
+  const register = await registeredAssets(fyo, asOf);
   const keys: (FundingSource | null)[] = [...FUNDING_SOURCES, null];
   const groups: IndivisibleGroup[] = keys.map((source) => ({
     source,
@@ -162,7 +162,7 @@ export async function assertNoIndivisibleAccountToMember(
   if ((await organizationTypeOn(fyo, date)) !== COOPERATIVE) return;
   const credited = new Set(lines.filter((l) => l.credit).map((l) => l.account));
   if (!credited.size) return;
-  const held = (await fixedAssetRegister(fyo, date)).lines.filter(
+  const held = (await registeredAssets(fyo, date)).lines.filter(
     (l) =>
       l.indivisible &&
       !l.disposal &&

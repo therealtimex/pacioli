@@ -53,7 +53,7 @@ import {
   assetMatchBook,
   assetState,
   cumulativeDepreciation,
-  fixedAssetRegister,
+  registeredAssets,
   fixedAssets,
   linesOf,
   monthEnd,
@@ -410,7 +410,7 @@ export async function matchCandidates(
   fyo: Fyo,
   input: { asOf: string; account?: string; asset?: string }
 ): Promise<AccountCandidates[]> {
-  const register = await fixedAssetRegister(fyo, input.asOf);
+  const register = await registeredAssets(fyo, input.asOf);
   const ctx = await matchContext(fyo);
   const out: AccountCandidates[] = [];
   const wantAccount = input.asset

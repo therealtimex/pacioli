@@ -6403,6 +6403,27 @@ export default language({
     'assets.tie.register': 'Register',
     'assets.tie.asset': 'Asset account',
     'assets.tie.accumulated': 'Accumulated depreciation account',
+    // Task fa4 (issue 246 round 4): accounts with a balance and no asset here.
+    'assets.whyFor':
+      'Why: {account}',
+    'assets.unregistered.line.none':
+      '{account}: the ledger holds {amount}, and no asset is registered on it.',
+    'assets.unregistered.line.later':
+      '{account}: the ledger holds {amount}, and {asset} comes into the register on {date}.',
+    'assets.unregistered.line.laterSeveral':
+      '{account}: the ledger holds {amount}, and its registered assets come into the register later, the first on {date}.',
+    'assets.unregistered.line.credit':
+      '{account}: the ledger holds a credit of {amount}, and no asset is registered on it.',
+    'assets.unregistered.line.wrongSide':
+      '{account}: the ledger holds {amount} on the wrong side.',
+    'assets.unregistered.state.none':
+      "Doesn't tie: no registered asset",
+    'assets.unregistered.state.later':
+      "Doesn't tie: not in the register yet",
+    'assets.unregistered.state.wrongSide':
+      "Doesn't tie: balance on the wrong side",
+    'assets.unregistered.help':
+      "Ask your agent to review these accounts and register any eligible assets. Entries can be matched to an asset only after it is registered. Land, and assets still being built, can't be registered yet, so their accounts will continue to appear here.",
     // Task fa2b (issue 246 round 2b): matching posted entries naming no asset.
     'assets.match.banner.agreesTitle':
       "The register agrees with the ledger as at {date}, but it can't be relied on yet.",

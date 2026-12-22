@@ -6252,6 +6252,27 @@ export default language({
     'assets.tie.register': 'Sổ tài sản',
     'assets.tie.asset': 'Tài khoản nguyên giá',
     'assets.tie.accumulated': 'Tài khoản hao mòn',
+    // Task fa4 (issue 246 round 4): accounts with a balance and no asset here.
+    'assets.whyFor':
+      'Vì sao: {account}',
+    'assets.unregistered.line.none':
+      '{account}: sổ cái có {amount}, chưa có tài sản nào được đăng ký trên tài khoản này.',
+    'assets.unregistered.line.later':
+      '{account}: sổ cái có {amount}, {asset} vào sổ tài sản từ ngày {date}.',
+    'assets.unregistered.line.laterSeveral':
+      '{account}: sổ cái có {amount}, các tài sản đã đăng ký của tài khoản này vào sổ tài sản sau, sớm nhất từ ngày {date}.',
+    'assets.unregistered.line.credit':
+      '{account}: sổ cái có số dư bên Có {amount}, chưa có tài sản nào được đăng ký trên tài khoản này.',
+    'assets.unregistered.line.wrongSide':
+      '{account}: sổ cái có {amount} ngược bên.',
+    'assets.unregistered.state.none':
+      'Không khớp: chưa đăng ký tài sản',
+    'assets.unregistered.state.later':
+      'Không khớp: chưa vào sổ tài sản',
+    'assets.unregistered.state.wrongSide':
+      'Không khớp: số dư ngược bên',
+    'assets.unregistered.help':
+      'Hãy nhờ trợ lý rà soát các tài khoản này và đăng ký những tài sản đủ điều kiện. Chỉ đối chiếu được bút toán với tài sản sau khi tài sản đã được đăng ký. Đất và tài sản đang xây dựng hiện chưa đăng ký được, nên tài khoản của chúng vẫn hiện ở đây.',
     // Task fa2b (issue 246 round 2b): matching posted entries naming no asset.
     'assets.match.banner.agreesTitle':
       'Sổ tài sản cố định khớp với sổ cái tại ngày {date}, nhưng chưa thể dựa vào.',

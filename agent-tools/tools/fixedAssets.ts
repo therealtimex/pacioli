@@ -16,6 +16,7 @@ import {
   AmountSources,
   assetMatchBook,
   fixedAssetRegister,
+  registeredAssets,
   fixedAssets,
   isMonthEnd,
 } from 'models/fixedAssets/fixedAssets';
@@ -28,6 +29,7 @@ import {
   unlinkedDepreciationWords,
   unnamedAfterStart,
 } from 'models/fixedAssets/reconciliation';
+import type { UnregisteredAccount } from 'models/fixedAssets/unregistered';
 import type { EntryContent, MatchBook } from 'models/fixedAssets/matches';
 import { matchRows } from 'models/fixedAssets/matches';
 import { matchCandidates } from 'models/fixedAssets/matchCandidates';
@@ -177,7 +179,7 @@ const createInput = s.object({
 });
 
 async function assetOut(fyo: Fyo, name: string, asOf?: string) {
-  const register = await fixedAssetRegister(fyo, asOf ?? '9999-12-31');
+  const register = await registeredAssets(fyo, asOf ?? '9999-12-31');
   const line = register.lines.find((l) => l.asset === name);
   return line ? registerLine(line) : null;
 }
@@ -379,6 +381,18 @@ export function reconciliationOut(r: AccountReconciliation) {
   };
 }
 
+/** Task fa4: what an unregistered account's row adds to the others'. */
+export function unregisteredOut(x: UnregisteredAccount) {
+  const { en, vi } = x.reconciliation.words;
+  return {
+    kind: x.reconciliation.kind,
+    reason: x.reason,
+    registeredFrom: x.registeredFrom,
+    registeredAssets: x.registeredAssets,
+    words: { en, vi },
+  };
+}
+
 /** Task fa2: a valid match as the tools give it. */
 export const matchedOut = (m: MatchedEntry) => ({
   id: m.id,
@@ -531,6 +545,13 @@ export async function registerView(fyo: Fyo, asOf: string) {
     ledger: {
       assetAccounts: r.ledger.assetAccounts.map(row),
       accumulatedDepreciationAccounts: r.ledger.accumulatedAccounts.map(row),
+      // Task fa4 (#246 round 4): accounts with a balance that no asset in
+      // the register uses. Apart from the two lists above, whose accounts
+      // an asset does use.
+      unregisteredAccounts: r.ledger.unregisteredAccounts.map((x) => ({
+        ...row(x),
+        ...unregisteredOut(x),
+      })),
       ties: r.ledger.ties,
     },
   };
@@ -540,7 +561,7 @@ export const getFixedAssetRegisterTool: ReadTool = {
   name: 'get_fixed_asset_register',
   kind: 'read',
   description:
-    "The fixed asset register as at a date (#37): each asset with its status (Not in service, In service, Fully depreciated, Disposed), cost, residual value, life, first-month rule, accumulated depreciation and net book value from the posted ledger, scheduledToDate (what the schedule reaches by the date: compare with accumulated to see depreciation not yet posted), its disposal and accounts; totals of the assets not disposed; and `ledger`: for each asset and accumulated depreciation account the register uses, the ledger balance next to the register's, and `ties` when all agree.",
+    "The fixed asset register as at a date (#37): each asset with its status (Not in service, In service, Fully depreciated, Disposed), cost, residual value, life, first-month rule, accumulated depreciation and net book value from the posted ledger, scheduledToDate (what the schedule reaches by the date: compare with accumulated to see depreciation not yet posted), its disposal and accounts; totals of the assets not disposed; and `ledger`: for each asset and accumulated depreciation account the register uses, the ledger balance next to the register's; `unregisteredAccounts` (#246), the other fixed asset and accumulated depreciation accounts with a balance, which no asset in the register uses, each with `words` to repeat and a `reason` to go by: NO_REGISTERED_ASSET, register its assets; OPENING_LATER, its assets (`registeredAssets`) are registered already and come in at a later opening, never register them again; CREDIT_BALANCE and WRONG_SIDE, check its entries first. Before registering anything, compare with `assets` read as at today (an earlier date leaves out assets with a later opening): one already there on another account is never registered again (its account looks wrong: an accountant corrects it); and `ties` when all agree and there is no unregistered account.",
   input: registerInput,
   async run(ctx, args: InferShape<typeof registerInput.shape>) {
     return registerView(ctx.fyo, args.asOf);
@@ -657,7 +678,7 @@ export const getFixedAssetMatchCandidatesTool: ReadTool = {
   name: 'get_fixed_asset_match_candidates',
   kind: 'read',
   description:
-    "Task fa2 (#246): the posted entries on each accumulated depreciation account that name no asset, as at a date, for a person to match to registered assets; and the matches already decided. Per entry: what it holds naming no asset (`remaining`, credit − debit on the account, net: the match is per entry and account, not per line), its posted lines and `fingerprint` (a match must send them back as read), whether it can be matched (`notMatchable`: NOT_JOURNAL_ENTRY, OPENING_ENTRY, HAND_BOOKED_DISPOSAL, MATCH_EXISTS, MATCH_LAPSED), the eligible assets with their schedule for the entry's month, what is booked for them, room under the cap and any `duplicate` (depreciation already booked that month), the ineligible ones with a reason (BEFORE_OPENING, BEFORE_IN_SERVICE, ASSET_DISPOSED, DEPRECIATION_DRAFT_PENDING), and Pacioli's `fit`: exact, split (one entry for several assets' month), reversal, ambiguous (several assets fit: Pacioli can't tell which, nothing proposed) or none. A proposal is a suggestion only: nothing counts until the owner or a named approver confirms a match (POST /api/approvals/fixed-asset-match); never present it as decided. `matched` lists the valid matches, `lapsed` those that no longer count (the entry was cancelled or changed, or an asset's opening, account or disposal moved) with words to repeat, and `history` every decision. Each lapsed match names its `account` (where it was made and is taken back). `inRegister: false` marks an account the register as at the date doesn't list (no asset in that register view uses it) that is served only for its lapsed matches: `state` is null there (no tie state: never read it as reconciled or as a tie), with no entries; such accounts come after the register's, by account name.",
+    "Task fa2 (#246): the posted entries on each accumulated depreciation account that name no asset, as at a date, for a person to match to registered assets; and the matches already decided. An account no asset in the register at that date uses gives no entries: see its `reason` in get_fixed_asset_register's `unregisteredAccounts`. For NO_REGISTERED_ASSET, register its assets first, unless they are already in the register on another account. For OPENING_LATER, its assets are registered already (`registeredAssets`): never register them again; what was posted up to their opening is in that opening. Per entry: what it holds naming no asset (`remaining`, credit − debit on the account, net: the match is per entry and account, not per line), its posted lines and `fingerprint` (a match must send them back as read), whether it can be matched (`notMatchable`: NOT_JOURNAL_ENTRY, OPENING_ENTRY, HAND_BOOKED_DISPOSAL, MATCH_EXISTS, MATCH_LAPSED), the eligible assets with their schedule for the entry's month, what is booked for them, room under the cap and any `duplicate` (depreciation already booked that month), the ineligible ones with a reason (BEFORE_OPENING, BEFORE_IN_SERVICE, ASSET_DISPOSED, DEPRECIATION_DRAFT_PENDING), and Pacioli's `fit`: exact, split (one entry for several assets' month), reversal, ambiguous (several assets fit: Pacioli can't tell which, nothing proposed) or none. A proposal is a suggestion only: nothing counts until the owner or a named approver confirms a match (POST /api/approvals/fixed-asset-match); never present it as decided. `matched` lists the valid matches, `lapsed` those that no longer count (the entry was cancelled or changed, or an asset's opening, account or disposal moved) with words to repeat, and `history` every decision. Each lapsed match names its `account` (where it was made and is taken back). `inRegister: false` marks an account the register as at the date doesn't list (no asset in that register view uses it) that is served only for its lapsed matches: `state` is null there (no tie state: never read it as reconciled or as a tie), with no entries; such accounts come after the register's, by account name.",
   input: candidatesInput,
   async run(ctx, args: InferShape<typeof candidatesInput.shape>) {
     return matchCandidatesView(ctx.fyo, args);

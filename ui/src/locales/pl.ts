@@ -6790,6 +6790,27 @@ export default language({
     'assets.tie.register': 'Ewidencja',
     'assets.tie.asset': 'Konto wartości początkowej',
     'assets.tie.accumulated': 'Konto umorzenia',
+    // Task fa4 (issue 246 round 4): accounts with a balance and no asset here.
+    'assets.whyFor':
+      'Dlaczego: {account}',
+    'assets.unregistered.line.none':
+      '{account}: w księdze jest {amount}, a na tym koncie nie zarejestrowano żadnego środka trwałego.',
+    'assets.unregistered.line.later':
+      '{account}: w księdze jest {amount}, a {asset} wchodzi do ewidencji {date}.',
+    'assets.unregistered.line.laterSeveral':
+      '{account}: w księdze jest {amount}, a zarejestrowane środki z tego konta wchodzą do ewidencji później, pierwszy {date}.',
+    'assets.unregistered.line.credit':
+      '{account}: w księdze jest saldo po stronie Ma {amount}, a na tym koncie nie zarejestrowano żadnego środka trwałego.',
+    'assets.unregistered.line.wrongSide':
+      '{account}: w księdze jest {amount} po niewłaściwej stronie.',
+    'assets.unregistered.state.none':
+      'Nie zgadza się: brak zarejestrowanego środka',
+    'assets.unregistered.state.later':
+      'Nie zgadza się: jeszcze nie w ewidencji',
+    'assets.unregistered.state.wrongSide':
+      'Nie zgadza się: saldo po niewłaściwej stronie',
+    'assets.unregistered.help':
+      'Poproś agenta o sprawdzenie tych kont i zarejestrowanie środków, które można zarejestrować. Zapisy można dopasować do środka dopiero po jego zarejestrowaniu. Gruntów i środków w budowie nie można jeszcze zarejestrować, więc ich konta nadal będą tu widoczne.',
     // Task fa2b (issue 246 round 2b): matching posted entries naming no asset.
     'assets.match.banner.agreesTitle':
       'Ewidencja zgadza się z księgą na dzień {date}, ale nie można jeszcze na niej polegać.',
