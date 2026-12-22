@@ -202,6 +202,17 @@ test('296: what changed since an earlier version, and [22] after it', async (t) 
       },
     ]
   );
+  t.equal(changes.paidMonthToo, true);
+  t.match(
+    changes.message,
+    /in the month when the customer paid, that return has to be corrected too\. Otherwise the tax is paid twice\./
+  );
+  const back = (await read('2026-10', { carriedForwardIn: '0' })).changes;
+  t.deepEqual(
+    [back.effect, back.paidMonthToo],
+    ['carried', undefined],
+    'not for a credit note alone: only [43] changes'
+  );
   const bill = fyo.doc.getNewDoc('PurchaseInvoice', {
     party: 'Customer',
     account: at('331'),

@@ -121,6 +121,8 @@ export interface VatReturnChanges {
   amount?: string;
   /** With `selfPaid`: the period has other changes too. */
   otherChanges?: true;
+  /** A held sale is counted: the month it was paid may need correcting too. */
+  paidMonthToo?: true;
   carried?: { before: string; now: string };
   /** [22] differs too, because of an earlier period. */
   carriedForwardChanged?: true;

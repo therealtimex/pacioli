@@ -915,11 +915,13 @@ export const updateTaxTemplateTool: WriteTool = {
       await call.attach(TAX, name);
       return record;
     });
+    const note = await templateNote(fyo, name);
     return {
       result: {
         ...(await getTaxTemplate(fyo, name)),
         changed: true,
         auditRecord,
+        ...(note ? { note } : {}),
       },
       reference,
     };

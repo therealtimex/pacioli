@@ -63,6 +63,11 @@ export interface VatReturnChanges {
   amount?: string;
   /** With `selfPaid`: sales, or other input VAT, changed too. */
   otherChanges?: true;
+  /**
+   * A sale whose VAT was held is counted now: it may have been declared by
+   * hand in the month of the payment (issue 296).
+   */
+  paidMonthToo?: true;
   /** [43] by this period's own change, when only that changed. */
   carried?: { before: string; now: string };
   /** [22] differs too: an earlier period's change, left out of `effect`. */
@@ -129,6 +134,11 @@ function messageOf(c: Omit<VatReturnChanges, 'message'>): string {
     ...(c.otherChanges
       ? [
           'This period has other changes too, and each may have to be corrected in a different return. If it is filed, ask the accountant soon.',
+        ]
+      : []),
+    ...(c.paidMonthToo
+      ? [
+          'If the company declared the VAT of these sales in the month when the customer paid, that return has to be corrected too. Otherwise the tax is paid twice.',
         ]
       : []),
   ].join(' ');
@@ -220,6 +230,9 @@ export function vatReturnChanges(
         ? 'tooMuch'
         : 'tooMuchSales'
       : 'carried';
+  const otherChanges =
+    effect === 'selfPaid' &&
+    (has('ownTemplate', 'mixedSale') || inputVat !== selfPaid);
   const earlier = now.v22 !== before.v22;
   const out = {
     version: VAT_RULES_BEFORE,
@@ -228,9 +241,10 @@ export function vatReturnChanges(
     causes,
     effect: effect,
     ...(earlier ? { carriedForwardChanged: true as const } : {}),
-    ...(effect === 'selfPaid' &&
-    (has('ownTemplate', 'mixedSale') || inputVat !== selfPaid)
-      ? { otherChanges: true as const }
+    ...(otherChanges ? { otherChanges } : {}),
+    ...((effect === 'tooLittle' || effect === 'both' || otherChanges) &&
+    lists.sales.recounted?.some((r) => r.held)
+      ? { paidMonthToo: true as const }
       : {}),
     ...(effect === 'selfPaid'
       ? { amount: money(selfPaid < ZERO ? -selfPaid : selfPaid) }

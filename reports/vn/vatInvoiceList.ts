@@ -140,6 +140,13 @@ export type RecountedWhy =
   | 'reverseCharge'
   | 'mixedSale';
 
+export interface Recounted {
+  invoice: string;
+  why: RecountedWhy;
+  /** A sale whose VAT was held until the customer paid (issue 296). */
+  held?: true;
+}
+
 export interface OtherInputVat {
   invoice: string;
   account: string;
@@ -168,7 +175,7 @@ export interface VatListResult {
    */
   otherInputVat?: OtherInputVat[];
   /** Issues 289, 291: the invoices the rules before them counted otherwise. */
-  recounted?: { invoice: string; why: RecountedWhy }[];
+  recounted?: Recounted[];
   /**
    * Of `otherInputVat`, what the company owes itself on 33311 (a reverse
    * charge): deductible only once it is declared and paid.
@@ -304,7 +311,7 @@ export async function getVatInvoiceList(
   const now = !input.asBefore;
   const ownCategory =
     sales && now ? ownSalesCategories(fyo, vatAccounts) : undefined;
-  const recounted: { invoice: string; why: RecountedWhy }[] = [];
+  const recounted: Recounted[] = [];
   const wrongSide = new Map<string, boolean>();
   const onInputVat =
     sales && now
@@ -408,6 +415,7 @@ export async function getVatInvoiceList(
         );
     }
     // Issue 296: a sale's VAT held until it is paid is VAT of the sale.
+    let held: true | undefined;
     for (const { account, amount } of (await heldVatOf?.(
       invoice,
       record,
@@ -416,6 +424,7 @@ export async function getVatInvoiceList(
     )) ?? []) {
       vat = vat.add(amount);
       heldOn.add(account);
+      held = true;
     }
     // Issue 291: the bill's VAT on 1332, or held until it is paid; and the
     // VAT a reverse charge owes on it, which the supplier isn't paid.
@@ -457,7 +466,11 @@ export async function getVatInvoiceList(
     if (parts.length > 1 && parts.some((p) => p.onInputVat))
       recounted.push({ invoice: record.name, why: 'mixedSale' });
     if (parts.some((p) => p.ownTemplate))
-      recounted.push({ invoice: record.name, why: 'ownTemplate' });
+      recounted.push({
+        invoice: record.name,
+        why: 'ownTemplate',
+        ...(held ? { held } : {}),
+      });
     let apart = zero();
     for (const part of parts) {
       if (!part.onInputVat) continue;

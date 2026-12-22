@@ -745,12 +745,12 @@ export async function vietnam(
         ...(unclear.length ? { notInReturn: unclear } : {}),
         note: output
           ? unclear.length === docs.length
-            ? 'held VAT, not in the VAT return: the tax templates don’t show which line these sales belong on, so the return names them and leaves them out. Their VAT is due for the month of the sale, paid or not: ask the accountant'
+            ? 'held VAT, not in the VAT return: the tax templates don’t show which line these sales belong on, so the return names them and leaves out what is on those templates. Its VAT is due for the month of the sale, paid or not: ask the accountant'
             : `held VAT, already in [40]: the VAT return counts it on the invoice’s date, and its payment changes nothing there${
                 unclear.length
                   ? `; except ${unclear.join(
                       ', '
-                    )}, whose tax template doesn’t show the line: the return names them and leaves them out, and their VAT is due for the month of the sale all the same`
+                    )}, with a tax template that doesn’t show the line: the return names them and leaves out what is on that template, and its VAT is due for the month of the sale all the same`
                   : ''
               }`
           : 'held input VAT, already in [24]: the VAT return counts it on the invoice’s date',

@@ -2581,11 +2581,11 @@ export default language({
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE':
       'These sales use a tax template of the company’s own that doesn’t show which line they belong on, so this return leaves them out: {net} before tax and {vat} VAT. A template is clear only with one row whose VAT goes to 33311, at once or when the invoice is paid, at 10%, 8% or 5%, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines they belong on, and add them before you file.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.owner':
-      'These sales use a tax template of the company’s own that doesn’t show which line they belong on, so this return leaves them out: {net} before tax and {vat} VAT. A template is clear only with one rate, 10%, 8% or 5%, that goes straight to the VAT on sales, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines they belong on, and add them before you file.',
+      'These sales use a tax template of the company’s own that doesn’t show which line they belong on, so this return leaves them out: {net} before tax and {vat} VAT. A template is clear only with one rate, 10%, 8% or 5%, that goes to the VAT on sales, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines they belong on, and add them before you file.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes':
       'These credit notes use the company’s own tax template, so this return doesn’t take them off: {net} before tax and {vat} VAT. A template is clear only with one row whose VAT goes to 33311, at once or when the invoice is paid, at 10%, 8% or 5%, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines to take them off before you file.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes.owner':
-      'These credit notes use the company’s own tax template, so this return doesn’t take them off: {net} before tax and {vat} VAT. A template is clear only with one rate, 10%, 8% or 5%, that goes straight to the VAT on sales, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines to take them off before you file.',
+      'These credit notes use the company’s own tax template, so this return doesn’t take them off: {net} before tax and {vat} VAT. A template is clear only with one rate, 10%, 8% or 5%, that goes to the VAT on sales, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines to take them off before you file.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE':
       'These sales use a tax template this return doesn’t know, so it leaves them out: {net} before tax and {vat} VAT. Ask your accountant which lines they belong on, and add them before you file.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':
@@ -2606,6 +2606,8 @@ export default language({
       '{amount} of this is VAT that you owe yourself on a purchase, such as a service from abroad. It isn’t in [28]. It can be deducted only if you have declared and paid it. Ask your accountant before you deduct it, or correct a return you filed.',
     'vatReturn.changes.more':
       'This period has other changes too, and each may have to be corrected in a different return. If it is filed, ask your accountant soon.',
+    'vatReturn.changes.paidMonth':
+      'If you declared the VAT of these sales in the month when the customer paid, that return has to be corrected too. Otherwise the tax is paid twice.',
     'vatReturn.changes.carried':
       'The tax to pay for {period} doesn’t change, only the VAT carried forward: {before} before, {now} now. If this return is filed, ask your accountant. The difference is normally declared in the return of the period when you find it: [38] if the VAT carried forward goes up, [37] if it goes down.',
     'vatReturn.changes.both':

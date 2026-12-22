@@ -1199,6 +1199,7 @@ test('issues 289, 291: what changed since earlier versions', async (t) => {
             ...VAT_RETURN_TOO_LITTLE.changes!,
             effect,
             ...(effect === 'selfPaid' ? { otherChanges: true as const } : {}),
+            ...(effect === 'both' ? { paidMonthToo: true as const } : {}),
             carried: { before: '1.00', now: '2.00' },
           },
         },
