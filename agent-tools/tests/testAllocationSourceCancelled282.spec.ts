@@ -1,0 +1,173 @@
+/**
+ * Task al1 (#282): a schedule whose source (the bill or entry it spreads) is
+ * cancelled drafts nothing more and is named, a month already in a draft
+ * can't be posted for it, and the check against the ledger leaves it out.
+ */
+import test from 'tape';
+import { getTestFyo } from 'tests/helpers';
+import { approvalsPostingGate } from '../postingGate';
+import { allocationCompany, linesOf } from './allocationCompany';
+import { Any } from './fa3Company';
+
+const M = 1000000;
+let n = 0;
+type Company = Awaited<ReturnType<typeof allocationCompany>>;
+const inCompany = (
+  title: string,
+  run: (t: test.Test, c: Company, fyo: Any) => Promise<void>
+) =>
+  test(title, async (t) => {
+    const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+    t.teardown(() => fyo.close());
+    await run(t, await allocationCompany(fyo, `al1s${++n}`), fyo);
+  });
+const refusal = async (f: () => Promise<unknown>): Promise<string> => {
+  try {
+    await f();
+    return '';
+  } catch (e) {
+    return (e as Error).message;
+  }
+};
+const namesOf = (out: Any) =>
+  ((out.sourceCancelled ?? []) as Any[]).map((x) => x.schedule);
+const state = (c: Company, asOf: string) =>
+  c.read('get_allocation_schedules', { asOf });
+
+for (const deferred of [false, true])
+  inCompany(
+    `${deferred ? 'income' : 'costs'}: the source cancelled, then made again`,
+    async (t, c) => {
+      const source = await c.schedule('OLD', '12000000', 12, {}, deferred);
+      await c.cancel(source);
+      const out = await c.allocate('2026-03');
+      t.equal(out.journalEntry, null, 'nothing is drafted for it');
+      t.deepEqual(namesOf(out), ['OLD'], 'and it is named');
+      const { en, vi } = out.sourceCancelled[0].words;
+      t.ok(
+        [en, vi].every((w: string) => w.includes('OLD') && w.includes(source)),
+        `with its source: ${en} / ${vi}`
+      );
+      const v = await state(c, '2026-03-31');
+      t.deepEqual(
+        [v.schedules.length, v.ledger, v.ties, namesOf(v)],
+        [0, [], true, ['OLD']],
+        'the check leaves it out and names it'
+      );
+      await c.schedule('NEW', '12000000', 12, {}, deferred);
+      const again = await c.allocate('2026-03');
+      t.deepEqual(linesOf(again), [['NEW', M]], 'the new schedule only');
+      await c.post(again.journalEntry.name);
+      const w = await state(c, '2026-03-31');
+      t.deepEqual(
+        [w.schedules.map((s: Any) => s.schedule), w.ties],
+        [['NEW'], true],
+        'and it ties'
+      );
+    }
+  );
+
+inCompany('a month in a draft with another schedule', async (t, c) => {
+  const source = await c.schedule('PB-BAD', '12000000', 12);
+  await c.schedule('PB-GOOD', '6000000', 6);
+  const waiting = (await c.allocate('2026-03')).journalEntry.name;
+  const approved = (await c.allocate('2026-04')).journalEntry.name;
+  await c.approve(approved);
+  await c.cancel(source);
+  const asked = await refusal(() => c.requestFull(waiting));
+  t.ok(
+    asked.includes('PB-BAD') && asked.includes(source),
+    `no approval is asked for it: ${asked}`
+  );
+  const said = await refusal(() =>
+    c.write('submit_document', { schemaName: 'JournalEntry', name: approved })
+  );
+  t.ok(
+    said.includes('PB-BAD') && /[Dd]iscard/.test(said),
+    `approved before: refused at posting, with the way out: ${said}`
+  );
+  t.ok(!said.includes('PB-GOOD'), 'the good one is not blamed');
+  // The way out: discard both, draft again, post.
+  for (const [month, name] of [
+    ['2026-03', waiting],
+    ['2026-04', approved],
+  ]) {
+    await c.discard(name);
+    const again = await c.allocate(month);
+    t.deepEqual(linesOf(again), [['PB-GOOD', M]], `${month}: the good one`);
+    await c.post(again.journalEntry.name);
+  }
+  const v = await state(c, '2026-04-30');
+  t.deepEqual(
+    [v.schedules.map((s: Any) => [s.schedule, Number(s.posted)]), v.ties],
+    [[['PB-GOOD', 2 * M]], true],
+    'only its months are posted'
+  );
+});
+
+inCompany('an opening has no source to cancel', async (t, c) => {
+  await c.je('2026-02-10', [
+    { account: '242', debit: '6000000' },
+    { account: '1121-07', credit: '6000000' },
+  ]);
+  await c.write('create_allocation_schedule', {
+    code: 'PB-OPEN',
+    kind: 'Prepaid Expense',
+    openingDate: '2026-02-28',
+    total: '6000000',
+    balanceAccount: '242',
+    targetAccount: '6422',
+    months: 6,
+  });
+  const out = await c.allocate('2026-03');
+  t.deepEqual(linesOf(out), [['PB-OPEN', M]], 'its month is drafted');
+  t.deepEqual(namesOf(out), [], 'and nothing is named');
+  await c.post(out.journalEntry.name);
+  t.ok((await state(c, '2026-03-31')).ties, 'and posts');
+});
+
+inCompany(
+  'a file from before: a month posted after the cancel',
+  async (t, c) => {
+    const source = await c.schedule('PB-1', '12000000', 12);
+    const march = (await c.allocate('2026-03')).journalEntry.name;
+    // Cancelled first, then posted, as was possible before: the entry is
+    // posted, and the source marked cancelled with its postings taken back.
+    await c.post(march);
+    await c
+      .knex('JournalEntry')
+      .where({ name: source })
+      .update({ cancelled: 1 });
+    await c
+      .knex('AccountingLedgerEntry')
+      .where({ referenceName: source })
+      .del();
+    const v = await state(c, '2026-03-31');
+    t.deepEqual(
+      v.ledger.map((l: Any) => [Number(l.ledger), Number(l.remaining)]),
+      [[-M, 0]],
+      'the account is still compared: nothing should be left on it'
+    );
+    t.equal(v.ties, false, 'so it does not tie');
+    const [x] = v.sourceCancelled;
+    t.deepEqual(
+      [x.posted, x.postedEntries],
+      ['1000000.00', [march]],
+      'the posted month is named'
+    );
+    t.ok(
+      x.words.en.includes(march) && x.words.vi.includes(march),
+      `to be cancelled: ${x.words.en} / ${x.words.vi}`
+    );
+    await c.cancel(march);
+    const after = await state(c, '2026-03-31');
+    t.deepEqual([after.ledger, after.ties], [[], true], 'after that it ties');
+  }
+);
+
+inCompany('named only in the months it covered', async (t, c) => {
+  await c.cancel(await c.schedule('PB-1', '3000000', 3));
+  t.deepEqual(namesOf(await c.allocate('2026-02')), [], 'before it');
+  t.deepEqual(namesOf(await c.allocate('2026-05')), ['PB-1'], 'its last month');
+  t.deepEqual(namesOf(await c.allocate('2026-06')), [], 'after it');
+});
