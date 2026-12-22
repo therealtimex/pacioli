@@ -414,6 +414,48 @@ test('invoiced from the order, back, then from the shipment: refused', async (t)
   const e = await fromShipment(o.shipments[0]);
   t.equal(e.details?.reason, 'VAT_CUT_ENDED', 'the same 2, not twice');
   t.match(e.message, /can have 0 at 8%, not 2/);
+  t.doesNotMatch(
+    e.message,
+    /credit note/,
+    'crediting them there to bill them here again isn’t the way'
+  );
+  t.end();
+});
+
+test('billed on the order, back and sent again: its credit note first', async (t) => {
+  const o = await order([[DEC, 2]]);
+  const x = await bill(o, 2);
+  await post('SalesInvoice', x);
+  await giveBack(o.shipments[0], 1, new Date(2026, 11, 30));
+  await ship(o, '2026-12-31', 1);
+  const e = await fromShipment(o.shipments[1]);
+  t.equal(e.details?.reason, 'VAT_CUT_ENDED');
+  t.match(
+    e.message,
+    new RegExp(`billed on ${x}, post the credit note for them there first`)
+  );
+  t.match(e.message, /Don't move units that left by 2026-12-31 to VAT-10-OUT/);
+  t.doesNotMatch(e.message, /invoice of their own/, 'not sent to 10 %');
+  await creditPart(x, 1);
+  const d = await fromShipment(o.shipments[1]);
+  t.equal(d.grandTotal, '1080000.00', 'credited: taken at 8 %');
+  t.end();
+});
+
+test('a credit note that isn’t enough: says what it leaves', async (t) => {
+  const o = await order([
+    [DEC, 3],
+    [DEC, 3],
+  ]);
+  const x = await bill(o, 5);
+  await giveBack(o.shipments[0], 1, new Date(2026, 11, 30));
+  const e = await fromShipment(o.shipments[1]);
+  t.match(e.message, new RegExp(`billed on ${x}, post the credit note`));
+  t.match(
+    e.message,
+    /this draft can then have 1 at 8%\. Units that left later/
+  );
+  t.doesNotMatch(e.message, /save this draft again at 8%/);
   t.end();
 });
 

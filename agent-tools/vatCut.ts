@@ -199,6 +199,21 @@ async function assertUnitsLeft(
     const left = await unitsLeftAtCut(doc, orderItem, through, spans);
     if (quantity <= left.units + 1e-6) continue;
     const rest = l.usual ?? 'another template';
+    const { uncredited } = left;
+    // Goods that left in time aren't sent to 10 % when a credit note is due.
+    const enough = uncredited.units > 0 && quantity <= uncredited.after + 1e-6;
+    const credit = uncredited.units
+      ? ` Goods of this order line came back and have no credit note yet. If they are billed on ${uncredited.on.join(
+          ', '
+        )}, post the credit note for them there first (or lower it, while it is a draft)${
+          enough
+            ? ', then save this draft again at 8%.'
+            : `: this draft can then have ${uncredited.after} at 8%.`
+        }`
+      : '';
+    const later = enough
+      ? ` Don't move units that left by ${through} to ${rest}.`
+      : ` Units that left later go on an invoice of their own with ${rest}; units that came back aren't billed.`;
     issues.push({
       field: field(l.line),
       message: `line ${l.line}, ${l.item}: ${
@@ -211,7 +226,7 @@ async function assertUnitsLeft(
           : ''
       } So this draft can have ${
         left.units
-      } at 8%, not ${quantity}. Units that left later go on an invoice of their own with ${rest}; units that came back aren't billed. ${kept}`,
+      } at 8%, not ${quantity}.${credit}${later} ${kept}`,
       code: VAT_CUT_ENDED,
       params: {
         line: l.line,
@@ -221,6 +236,9 @@ async function assertUnitsLeft(
         through,
         units: left.units,
         others: left.others.join(', '),
+        uncredited: uncredited.units,
+        afterCredit: uncredited.after,
+        creditFirst: uncredited.units ? uncredited.on.join(', ') : '',
       },
     });
   }

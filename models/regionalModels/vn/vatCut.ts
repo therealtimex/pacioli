@@ -407,7 +407,16 @@ export async function unitsLeftAtCut(
   orderItem: string,
   through: string,
   spans: VatCutSpan[]
-): Promise<{ units: number; shipped: number; others: string[] }> {
+): Promise<{
+  units: number;
+  shipped: number;
+  others: string[];
+  /**
+   * Units a credit note on `on`, made from the order, may free first, and
+   * what this draft can have `after` it.
+   */
+  uncredited: { units: number; after: number; on: string[] };
+}> {
   const { out, back, billed, live } = await orderLineMoves(
     invoice.fyo,
     orderItem
@@ -468,11 +477,38 @@ export async function unitsLeftAtCut(
   const free = shipped - Math.max(0, claimed - byWord);
   // The same for this draft, when it is made from a shipment.
   const mine = returnedOn(invoice.backReference);
-  const units = mine.came && free >= mine.stayed ? free + mine.came : free;
+  const room = (n: number) =>
+    Math.max(
+      0,
+      Number((mine.came && n >= mine.stayed ? n + mine.came : n).toFixed(6))
+    );
+  // Goods back to a shipment no invoice is made from: an invoice made from the
+  // order may bill them, and claims them until it is credited. Not those of
+  // this draft's own shipment: crediting them elsewhere to bill them here
+  // would bill goods that came back.
+  const madeFrom = (name: string) => live.get(name)?.backReference;
+  const invoiced = new Set<unknown>([
+    invoice.backReference,
+    ...[...live.values()]
+      .filter((d) => !d.returnAgainst)
+      .map((d) => d.backReference),
+  ]);
+  const onOrder = at8.filter((r) => !madeFrom(r.name));
+  const pending =
+    total(gone.filter((r) => !r.of || !invoiced.has(r.of))) +
+    total(onOrder.filter((r) => r.quantity < 0));
+  const uncredited = Math.max(0, Math.min(pending, total(onOrder)));
   return {
-    units: Math.max(0, Number(units.toFixed(6))),
+    units: room(free),
     shipped: Math.max(0, Number(shipped.toFixed(6))),
     others: [...new Set(at8.map((r) => r.name))],
+    uncredited: {
+      units: Number(uncredited.toFixed(6)),
+      after: room(free + uncredited),
+      on: [...new Set(onOrder.map((r) => r.name))].filter(
+        (name) => total(onOrder.filter((r) => r.name === name)) > 0
+      ),
+    },
   };
 }
 

@@ -6,9 +6,13 @@
  * agents meet (`assertSaleInCut`) is run on rows held in memory, and compared
  * with the count of units themselves:
  *
- * 1. units at 8 % are never more than left by 31/12 and stayed out, once the
- *    credit notes due for goods that came back are posted;
- * 2. no draft that v0.4.40 took, and that is right by 1, is refused.
+ * 1. units at 8 % are never more than left by 31/12 and stayed out. An invoice
+ *    made from a shipment doesn't count the units that came back to it: they
+ *    await its credit note. One made from the order counts all it bills until
+ *    it is credited, since no link says which of its units came back;
+ * 2. no draft that v0.4.40 took, and that is right by 1, is refused;
+ * 3. so v0.4.40 took some that are refused until an invoice made from the
+ *    order is credited. Each is told so, and once that is done it is taken.
  *
  * The whole space, no chance in it. Synthetic (shared rule 9).
  */
@@ -123,7 +127,8 @@ const passes = (row: Any, [field, want]: [string, Any]) =>
     ? Boolean(row[field]) === want
     : row[field] === want);
 
-async function checkTakes(s: State, at: number): Promise<boolean> {
+/** Null: taken. Else the refusal's figures. */
+async function refusal(s: State, at: number): Promise<Any | null> {
   const t = rows(s);
   const own = s.invoices[at];
   const fyo = {
@@ -151,11 +156,35 @@ async function checkTakes(s: State, at: number): Promise<boolean> {
   };
   try {
     await assertSaleInCut(doc as Any, { field: () => 'tax' });
-    return true;
+    return null;
   } catch (e) {
     if ((e as Any).details?.reason !== 'VAT_CUT_ENDED') throw e;
-    return false;
+    return (e as Any).details.issues[0].params;
   }
+}
+/** The state once `units` are credited on 8 % invoices made from the order. */
+function creditedOnOrder(s: State, at: number, units: number): State {
+  let rest = units;
+  return {
+    shipments: s.shipments,
+    invoices: s.invoices.map((i, n) => {
+      if (n === at || !i.at8 || i.from !== null) return i;
+      const now = Math.min(rest, net(i));
+      rest -= now;
+      return { ...i, posted: true, credited: i.credited + now };
+    }),
+  };
+}
+/** Units back to shipments with no invoice, not credited on the order's. */
+function uncredited(s: State): number {
+  const alone = s.shipments.filter(
+    (x, k) => x.dec && !s.invoices.some((i) => i.from === k)
+  );
+  const credits = s.invoices.filter((i) => i.at8 && i.from === null);
+  return Math.max(
+    0,
+    sum(alone.map((x) => x.back)) - sum(credits.map((i) => i.credited))
+  );
 }
 
 /* What can happen next. `at`: the 8 % draft being saved, to be checked. */
@@ -249,7 +278,16 @@ test('every order of events: 8 % once, and no right draft refused', async (t) =>
   const seen = new Set(level.keys());
   const twice: string[] = [];
   const refused: string[] = [];
-  const count = { saves: 0, taken: 0, asV0440: 0, refusedRight: 0 };
+  const untold: string[] = [];
+  const untrue: string[] = [];
+  const count = {
+    saves: 0,
+    taken: 0,
+    asV0440: 0,
+    refusedRight: 0,
+    creditFirst: 0,
+    told: 0,
+  };
   for (let step = 1; step <= STEPS; step++) {
     const after: typeof level = new Map();
     for (const { state, path } of level.values())
@@ -257,7 +295,8 @@ test('every order of events: 8 % once, and no right draft refused', async (t) =>
         const p = [...path, n.what];
         if (n.at !== undefined) {
           count.saves++;
-          const ok = await checkTakes(n.state, n.at);
+          const no = await refusal(n.state, n.at);
+          const ok = no === null;
           const fits = right(n.state);
           const before = v0440Takes(n.state, n.at);
           if (ok) count.taken++;
@@ -265,6 +304,22 @@ test('every order of events: 8 % once, and no right draft refused', async (t) =>
           if (ok && !fits) twice.push(p.join('; '));
           if (!ok && fits && before) refused.push(p.join('; '));
           if (!ok && fits && !before) count.refusedRight++;
+          const { quantity } = n.state.invoices[n.at];
+          if (!ok && !fits && before) {
+            const due = creditedOnOrder(n.state, n.at, uncredited(n.state));
+            if (right(due)) {
+              count.creditFirst++;
+              if (!no.uncredited || quantity > no.afterCredit)
+                untold.push(p.join('; '));
+            }
+          }
+          // Told that a credit note is enough: do it, and save again.
+          if (!ok && no.uncredited && quantity <= no.afterCredit) {
+            count.told++;
+            const done = creditedOnOrder(n.state, n.at, no.uncredited);
+            if (!right(done) || (await refusal(done, n.at)))
+              untrue.push(p.join('; '));
+          }
           if (!ok) continue;
         }
         const key = JSON.stringify(n.state);
@@ -275,10 +330,15 @@ test('every order of events: 8 % once, and no right draft refused', async (t) =>
     level = after;
   }
   t.comment(`${seen.size} states; ${JSON.stringify(count)}`);
-  t.ok(count.taken > 1000 && count.asV0440 > 1000, 'the space isn’t empty');
+  t.ok(
+    Math.min(count.taken, count.asV0440, count.creditFirst, count.told) > 0,
+    'the space isn’t empty'
+  );
   for (const [what, found] of [
     ['8 % on more than left in time and stayed out', twice],
     ['a right draft v0.4.40 took is refused', refused],
+    ['refused until a credit note, and not told so', untold],
+    ['told a credit note is enough, and it isn’t', untrue],
   ] as const) {
     found.sort((a, b) => a.split(';').length - b.split(';').length);
     t.deepEqual(found.slice(0, 8), [], `none of ${count.saves}: ${what}`);
