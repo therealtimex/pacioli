@@ -33,12 +33,13 @@ import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import type { Money } from 'pesa';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
+import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { decimalsOf, receiptLotsLeft, receiptRatesOf } from './valuation';
 import { postedAt, receiptBilling } from './receiptBilling';
 import type { ReceiptBilling } from './receiptBilling';
-import { shareGone, unitsGone } from './receiptUnits';
-import type { IssuedAmount } from './receiptUnits';
+import { inGoodsMade, shareGone, unitsGone } from './receiptUnits';
+import type { IssuedAmount, MadeAmount } from './receiptUnits';
 
 export interface ReceiptLineDiscount {
   /** The line's index in the invoice's items. */
@@ -272,10 +273,10 @@ export interface ReceiptDiscountPart {
   raised?: boolean;
   /** Issue 287: the lot of units moved to `location`; else the receipt's. */
   lot?: string;
-  /** Issue 287: of `sold`, what goes to accounts its units were issued to. */
+  /** Issue 302: of `sold`, what goes to accounts its units were issued to. */
   issued?: IssuedAmount[];
-  /** Issue 287: of the units in `sold`, those used in production. */
-  made?: number;
+  /** Issue 302: of `sold`, what goes on goods in stock made of its units. */
+  made?: MadeAmount[];
 }
 
 /** The receipt `invoice` was made from, if it is posted and not a return. */
@@ -408,7 +409,8 @@ export async function receiptDiscountParts(
   }
   if (!parts.length) return [];
 
-  if (opts.storedIn) return storedSplit(fyo, opts.storedIn, parts, keyOf);
+  if (opts.storedIn)
+    return storedSplit(fyo, opts.storedIn, parts, keyOf, receipt);
   if (!opts.asOf && (invoice.submitted || invoice.cancelled)) {
     return storedSplit(
       fyo,
@@ -420,7 +422,7 @@ export async function receiptDiscountParts(
       parts,
       keyOf,
       receipt,
-      parts.some((p) => p.raised) ? invoice : undefined
+      invoice
     );
   }
 
@@ -456,10 +458,8 @@ export async function receiptDiscountParts(
       if (q > taken) beyond.set(line.index, q - taken);
     }
   }
-  // Issue 287: VAT follows the units that left the receipt's lot.
-  const follow = parts.some((p) => p.raised)
-    ? await unitsGone(fyo, receipt, items, opts.asOf)
-    : null;
+  // Issues 287, 302: it follows the units that left the receipt's lot.
+  const follow = await unitsGone(fyo, receipt, items, opts.asOf);
   const moved: ReceiptDiscountPart[] = [];
   for (const p of parts) {
     const key = keyOf(p.item, p.location, p.batch);
@@ -467,7 +467,7 @@ export async function receiptDiscountParts(
     p.left = Math.min(p.units, there);
     left.set(key, there - p.left);
     const gone = Math.min(beyond.get(p.index) ?? 0, p.units - p.left);
-    for (const x of (p.raised && follow?.moved) || []) {
+    for (const x of follow.moved) {
       if (x.key !== `${p.item}\u0000${p.batch}`) continue;
       const take = Math.min(x.left, units(p.units - p.left - gone));
       if (!(take > 0)) continue;
@@ -496,17 +496,15 @@ export async function receiptDiscountParts(
           : round(p.discount.mul(String(gone)).div(String(p.units)));
     }
     p.sold = p.discount.sub(p.inStock).sub(p.back);
-    if (p.raised && follow) {
-      const { issued, made } = shareGone(
-        fyo,
-        follow,
-        `${p.item}\u0000${p.batch}`,
-        units(p.units - p.left - Math.max(0, gone)),
-        p.sold
-      );
-      if (issued.length) p.issued = issued;
-      if (made) p.made = made;
-    }
+    const { issued, made } = shareGone(
+      fyo,
+      follow,
+      `${p.item}\u0000${p.batch}`,
+      units(p.units - p.left - Math.max(0, gone)),
+      p.sold
+    );
+    if (issued.length) p.issued = issued;
+    if (made.length) p.made = made;
   }
   return [...parts.filter((p) => p.units), ...moved];
 }
@@ -564,6 +562,9 @@ export async function splitPosted(
     );
   });
   const settings = fyo.singles.InventorySettings;
+  const targetOf = (account: string, r: Record<string, unknown>) =>
+    JSON.stringify([account, r.costCenter || null, r.project || null]);
+  const byTarget = new Map<string, Money>();
   const others = new Set<unknown>([
     doc.account,
     settings?.stockInHand,
@@ -575,7 +576,7 @@ export async function splitPosted(
   ]);
   const rows = new Map<string, Money>();
   for (const r of (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-    fields: ['account', 'debit', 'credit'],
+    fields: ['account', 'debit', 'credit', 'costCenter', 'project'],
     filters: {
       referenceType: doc.schemaName,
       referenceName: doc.name!,
@@ -583,22 +584,41 @@ export async function splitPosted(
     },
   })) as Record<string, unknown>[]) {
     const k = String(r.account);
-    rows.set(
-      k,
-      (rows.get(k) ?? zero)
-        .add(fyo.pesa(String(r.debit ?? 0)))
-        .sub(fyo.pesa(String(r.credit ?? 0)))
-    );
+    const net = fyo
+      .pesa(String(r.debit ?? 0))
+      .sub(fyo.pesa(String(r.credit ?? 0)));
+    rows.set(k, (rows.get(k) ?? zero).add(net));
+    const to = targetOf(k, r);
+    byTarget.set(to, (byTarget.get(to) ?? zero).add(net));
   }
-  const less = (k: string) => (rows.get(k) ?? zero).sub(own.get(k) ?? zero);
-  const issued = [...rows.keys()].flatMap((k) => {
-    if (k === account || others.has(k)) return [];
-    const amount = less(k);
-    // Under one unit of the currency per line: the lines' rounding.
-    return amount.abs().float * 10 ** decimals < (doc.items ?? []).length
-      ? []
-      : [{ account: k, amount }];
+  // Less its own lines. An account of the balance sheet keeps no cost centre.
+  (doc.items ?? []).forEach((item, i) => {
+    const line =
+      fx?.lines[i] ??
+      toBooks(posted.lines[i] ?? zero, doc.exchangeRate || 1, decimals);
+    const k = String(item.account);
+    const its = targetOf(k, item as unknown as Record<string, unknown>);
+    const to = byTarget.has(its) ? its : targetOf(k, {});
+    byTarget.set(
+      to,
+      (byTarget.get(to) ?? zero).sub(line).sub(inCost?.shares.get(i) ?? zero)
+    );
   });
+  const less = (k: string) => (rows.get(k) ?? zero).sub(own.get(k) ?? zero);
+  // Under one unit of the currency per line: the lines' rounding.
+  const nothing = (m: Money) =>
+    m.abs().float * 10 ** decimals < (doc.items ?? []).length;
+  const issued: IssuedAmount[] = [];
+  for (const [to, amount] of byTarget) {
+    const [k, costCenter, project] = JSON.parse(to) as [
+      string,
+      string | null,
+      string | null
+    ];
+    if (k === account || others.has(k) || nothing(amount)) continue;
+    if (nothing(less(k))) continue;
+    issued.push({ account: k, costCenter, project, amount });
+  }
   // On the cost of goods sold, besides lines of its own there.
   const sold = less(String(settings?.costOfGoodsSold));
   return { total: less(account).neg(), issued, sold };
@@ -623,7 +643,13 @@ export async function receiptDiscountPerUnit(
   const out = new Map<string, Money>();
   if (!receivedNotBilledAccount(fyo) || !isVietnamCompany(fyo)) return out;
   const invoices = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
-    fields: ['name', 'date', 'returnAgainst', 'vatPostedTo'],
+    fields: [
+      'name',
+      'date',
+      'returnAgainst',
+      'vatPostedTo',
+      'discountPostedTo',
+    ],
     filters: { backReference: receipt, submitted: true, cancelled: false },
   })) as Record<string, unknown>[];
   const settings = fyo.singles.InventorySettings;
@@ -658,7 +684,9 @@ export async function receiptDiscountPerUnit(
           },
         })) as unknown[]);
     const inCost = row.vatPostedTo === 'Cost';
-    if (!split.length && !corrected.length && !inCost) continue;
+    // Issue 302: all of it may have gone to accounts the goods were used on.
+    const onGoods = row.discountPostedTo === 'Goods';
+    if (!split.length && !corrected.length && !inCost && !onGoods) continue;
     const invoice = (await fyo.doc.getDoc(
       ModelNameEnum.PurchaseInvoice,
       name
@@ -666,7 +694,12 @@ export async function receiptDiscountPerUnit(
     const lines = await receiptLineDiscounts(invoice);
     // Issue 287: a discount and a VAT that are equal post no split, and VAT
     // on issued units goes to their accounts.
-    if (!split.length && !corrected.length && !lines.some((l) => l.raised))
+    if (
+      !split.length &&
+      !corrected.length &&
+      !onGoods &&
+      !lines.some((l) => l.raised)
+    )
       continue;
     for (const line of lines) {
       const batch = (invoice.items?.[line.index]?.batch as string) || '';
@@ -695,9 +728,11 @@ async function storedSplit(
   keyOf: (item: string, location: string, batch: string) => string,
   /** The invoice's receipt: its replay says what went back (S3). */
   receipt?: string,
-  /** Issue 287: the invoice, when it adds VAT to its goods. */
-  raising?: Invoice
+  /** The invoice itself; none for a correction. */
+  bill?: Invoice
 ): Promise<ReceiptDiscountPart[]> {
+  // Issue 287: when it adds VAT to its goods.
+  const raising = parts.some((p) => p.raised) ? bill : undefined;
   const settings = fyo.singles.InventorySettings;
   const accounts = [
     settings?.stockInHand as string,
@@ -714,8 +749,15 @@ async function storedSplit(
   const inOthers = raising
     ? await splitPosted(raising, receivedNotBilledAccount(fyo)!)
     : null;
-  if (!split.length && !inOthers?.issued.length && !parts.some((p) => p.even))
-    return [];
+  // Issue 302: what went to accounts its units were issued to.
+  const issued =
+    inOthers?.issued ??
+    (!bill
+      ? await issuedByEntry(fyo, doc.name, accounts)
+      : discountOnGoods(bill)
+      ? (await splitPosted(bill, receivedNotBilledAccount(fyo)!)).issued
+      : []);
+  if (!split.length && !issued.length && !parts.some((p) => p.even)) return [];
   const entries = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
     fields: ['item', 'location', 'batch', 'value', 'lots'],
     filters: {
@@ -746,30 +788,48 @@ async function storedSplit(
   // lowers them don't read each other's.
   const side = (m: Money) => (m.isZero() ? '0' : m.isNegative() ? '-' : '+');
   const held = new Map<string, { value: Money; units: number }>();
+  const lotOf = (e: Record<string, unknown>) =>
+    (JSON.parse(String(e.lots ?? '[]')) as { source: string }[])[0]?.source;
+  const madeLots = await inGoodsMade(fyo, entries.map(lotOf));
+  const onMade = entries.filter((e) => madeLots.has(lotOf(e)));
+  const made = onMade.map((e) => ({
+    item: String(e.item),
+    location: String(e.location),
+    batch: (e.batch as string) || '',
+    lot: lotOf(e),
+    left: (JSON.parse(String(e.lots ?? '[]')) as { quantity: number }[]).reduce(
+      (a, l) => a + l.quantity,
+      0
+    ),
+    amount: fyo.pesa(String(e.value ?? 0)).neg(),
+  }));
+  const goods = entries.filter((e) => !onMade.includes(e));
   // Issue 287: with VAT added, all it put on its goods but the stock.
   if (inOthers)
-    toSales = entries.reduce(
+    toSales = goods.reduce(
       (a, e) => a.add(fyo.pesa(String(e.value ?? 0))),
       inOthers.total.neg()
     );
+  else {
+    for (const x of issued) toSales = toSales.sub(x.amount);
+    for (const x of made) toSales = toSales.add(x.amount);
+  }
   const moved: ReceiptDiscountPart[] = [];
-  for (const e of entries) {
+  for (const e of goods) {
     const value = fyo.pesa(String(e.value ?? 0)).neg();
     const key =
       side(value) +
       keyOf(String(e.item), String(e.location), (e.batch as string) || '');
     const lots = JSON.parse(String(e.lots ?? '[]')) as { quantity: number }[];
-    const lot = (JSON.parse(String(e.lots ?? '[]')) as { source: string }[])[0]
-      ?.source;
+    const lot = lotOf(e);
     if (
-      raising &&
+      receipt &&
       lot !== `${ModelNameEnum.PurchaseReceipt}:${String(receipt)}`
     ) {
       // Units moved before the bill: a part of their own, as drafted.
       const n = lots.reduce((a, l) => a + l.quantity, 0);
       const from = parts.find(
         (p) =>
-          p.raised &&
           p.item === String(e.item) &&
           p.batch === ((e.batch as string) || '') &&
           side(p.discount) === side(value) &&
@@ -864,26 +924,89 @@ async function storedSplit(
   }
   return done();
 
-  // Issue 287: with the units moved before the bill, and the accounts.
+  // Issues 287, 302: with the units moved before the bill, the accounts, and
+  // the goods made of its units.
   function done(): ReceiptDiscountPart[] {
-    if (!raising) return parts;
-    const left = (inOthers?.issued ?? []).map((x) => ({
-      account: x.account,
-      amount: x.amount.neg(),
-    }));
     const out = [...parts.filter((p) => p.units), ...moved];
-    for (const p of out) {
-      let rest = p.sold;
-      for (const x of left) {
-        const amount = within(rest, x.amount);
-        if (!p.raised || amount.isZero()) continue;
-        x.amount = x.amount.sub(amount);
-        rest = rest.sub(amount);
-        (p.issued ??= []).push({ account: x.account, amount });
-      }
-    }
+    handOut(
+      out.map((p) => ({ p, item: p.item, rest: p.sold })),
+      issued.map((x) => ({ ...x, amount: x.amount.neg() })),
+      made,
+      madeLots
+    );
     return out;
   }
+}
+
+/**
+ * Issue 302: gives each part of a posted split what it has on the accounts
+ * and on the goods made: to one whose item went into those goods, first.
+ */
+export function handOut(
+  to: {
+    p: { issued?: IssuedAmount[]; made?: MadeAmount[] };
+    item: string;
+    rest: Money;
+  }[],
+  issued: IssuedAmount[],
+  made: MadeAmount[],
+  madeLots: Map<string, Set<string>>
+): void {
+  for (const x of made)
+    for (const own of [true, false])
+      for (const t of to) {
+        if (own && !madeLots.get(x.lot)?.has(t.item)) continue;
+        const amount = within(t.rest, x.amount);
+        if (amount.isZero()) continue;
+        x.amount = x.amount.sub(amount);
+        t.rest = t.rest.sub(amount);
+        (t.p.made ??= []).push({ ...x, amount });
+      }
+  for (const t of to)
+    for (const x of issued) {
+      const amount = within(t.rest, x.amount);
+      if (amount.isZero()) continue;
+      x.amount = x.amount.sub(amount);
+      t.rest = t.rest.sub(amount);
+      (t.p.issued ??= []).push({ ...x, amount });
+    }
+}
+
+/**
+ * Issue 302: whether a posted bill's discount went where its goods were. One
+ * posted before that has all of it for goods that had left on the cost of
+ * goods sold.
+ */
+export const discountOnGoods = (bill: Doc): boolean =>
+  bill.get('discountPostedTo') === 'Goods';
+
+/** What a correcting entry put on accounts units were issued to: a debit. */
+async function issuedByEntry(
+  fyo: Fyo,
+  name: string,
+  /** The stock's and the cost of goods sold. */
+  known: string[]
+): Promise<IssuedAmount[]> {
+  const not = new Set([...known, receivedNotBilledAccount(fyo)]);
+  return (
+    (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+      fields: ['account', 'debit', 'credit', 'costCenter', 'project'],
+      filters: {
+        referenceType: ModelNameEnum.JournalEntry,
+        referenceName: name,
+        reverted: false,
+      },
+    })) as Record<string, string | null>[]
+  )
+    .filter((r) => !not.has(r.account))
+    .map((r) => ({
+      account: String(r.account),
+      costCenter: r.costCenter || null,
+      project: r.project || null,
+      amount: fyo
+        .pesa(String(r.debit ?? 0))
+        .sub(fyo.pesa(String(r.credit ?? 0))),
+    }));
 }
 
 /**
@@ -897,6 +1020,7 @@ export async function writeDiscountStock(
   doc: Doc,
   parts: ReceiptDiscountPart[]
 ): Promise<void> {
+  await writeMadeStock(doc, parts, (m) => m.neg());
   for (const p of parts) {
     // Issue 287: one of 0 still says which units were billed.
     if ((p.inStock.isZero() && !p.even) || !p.left) continue;
@@ -923,10 +1047,145 @@ export async function writeDiscountStock(
   }
 }
 
+/**
+ * Issue 302: the value-only entries on goods in stock made of the units.
+ * `signed`: a bill takes the amount off them, a debit note puts it on.
+ */
+export async function writeMadeStock(
+  doc: Doc,
+  parts: { made?: MadeAmount[] }[],
+  signed: (amount: Money) => Money
+): Promise<void> {
+  const byLot = new Map<string, MadeAmount>();
+  for (const x of parts.flatMap((p) => p.made ?? [])) {
+    const k = JSON.stringify([x.item, x.location, x.batch, x.lot]);
+    const at = byLot.get(k);
+    byLot.set(k, at ? { ...at, amount: at.amount.add(x.amount) } : x);
+  }
+  for (const x of byLot.values()) {
+    if (x.amount.isZero()) continue;
+    await doc.fyo.doc
+      .getNewDoc(ModelNameEnum.StockLedgerEntry, {
+        date: doc.date,
+        item: x.item,
+        location: x.location,
+        batch: x.batch || null,
+        serialNumber: null,
+        quantity: 0,
+        rate: doc.fyo.pesa(0),
+        value: signed(x.amount),
+        lots: JSON.stringify([{ source: x.lot, quantity: x.left }]),
+        referenceType: doc.schemaName,
+        referenceName: doc.name,
+      } as DocValueMap)
+      .sync();
+  }
+}
+
 /** Its value-only stock entries go with a cancelled `doc`. */
 export async function removeDiscountStock(doc: Doc): Promise<void> {
   await doc.fyo.db.deleteAll(ModelNameEnum.StockLedgerEntry, {
     referenceType: doc.schemaName,
     referenceName: doc.name!,
   });
+}
+
+/**
+ * Issue 302: an older Pacioli has no `discountPostedTo`, and drops the column
+ * when it opens a file. The rows still say which bills the new rule posted:
+ * a discount on the lot of moved goods or of goods made, or on an account
+ * that goods were issued to. The old rule wrote neither. Marks those again;
+ * no figure and no ledger row changes. Returns the bills marked.
+ */
+export async function restoreDiscountOnGoods(fyo: Fyo): Promise<string[]> {
+  const account = receivedNotBilledAccount(fyo);
+  if (!account || !isVietnamCompany(fyo)) return [];
+  const { PurchaseInvoice, PurchaseInvoiceItem, TaxSummary } = ModelNameEnum;
+  const empty = new Map(
+    (
+      (await fyo.db.getAllRaw(PurchaseInvoice, {
+        fields: ['name', 'account', 'returnAgainst', 'backReference'],
+        filters: {
+          submitted: true,
+          discountPostedTo: null,
+        },
+      })) as Record<string, string | null>[]
+    )
+      .filter((r) => r.backReference && !r.returnAgainst)
+      .map((r) => [r.name!, r])
+  );
+  if (!empty.size) return [];
+  const found = new Set<string>();
+  const ofBills = { referenceType: PurchaseInvoice };
+  const movement = `${ModelNameEnum.StockMovement}:`;
+  for (const e of (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['referenceName', 'lots'],
+    filters: ofBills,
+  })) as { referenceName: string; lots?: string | null }[])
+    if (
+      empty.has(e.referenceName) &&
+      (JSON.parse(e.lots || '[]') as { source: string }[]).some((l) =>
+        l.source?.startsWith(movement)
+      )
+    )
+      found.add(e.referenceName);
+
+  const settings = fyo.singles.InventorySettings;
+  const not = new Set<unknown>([
+    account,
+    settings?.stockInHand,
+    settings?.costOfGoodsSold,
+  ]);
+  const usedOn = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+        fields: ['account'],
+        filters: { referenceType: ModelNameEnum.StockMovement },
+      })) as { account: string }[]
+    )
+      .map((r) => r.account)
+      .filter((a) => !not.has(a))
+  );
+  if (usedOn.size) {
+    // Accounts of its own lines and taxes say nothing.
+    const own = new Set<string>();
+    for (const schemaName of [PurchaseInvoiceItem, TaxSummary])
+      for (const r of (await fyo.db.getAllRaw(schemaName, {
+        fields: ['parent', 'account'],
+        filters: {
+          parentSchemaName: PurchaseInvoice,
+          account: ['in', [...usedOn]],
+        },
+      })) as { parent: string; account: string }[])
+        own.add(JSON.stringify([r.parent, r.account]));
+    for (const r of (await fyo.db.getAllRaw(
+      ModelNameEnum.AccountingLedgerEntry,
+      {
+        fields: ['referenceName', 'account'],
+        filters: { ...ofBills, account: ['in', [...usedOn]] },
+      }
+    )) as { referenceName: string; account: string }[]) {
+      const bill = empty.get(r.referenceName);
+      if (!bill || bill.account === r.account) continue;
+      if (!own.has(JSON.stringify([r.referenceName, r.account])))
+        found.add(r.referenceName);
+    }
+  }
+  // Such rows can come from VAT in the cost alone, or in one amount with the
+  // discount: a line like that is read by its rows, marked or not.
+  const names: string[] = [];
+  for (const name of [...found].sort()) {
+    const bill = (await fyo.doc.getDoc(PurchaseInvoice, name)) as Invoice;
+    const lines = await receiptLineDiscounts(bill);
+    if (lines.some((l) => !l.raised && !l.discount.isZero())) names.push(name);
+  }
+  if (names.length)
+    await withDbTransaction(fyo, async () => {
+      for (const name of names)
+        await fyo.db.update(PurchaseInvoice, {
+          name,
+          discountPostedTo: 'Goods',
+        });
+    });
+  return names;
 }

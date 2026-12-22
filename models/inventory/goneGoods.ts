@@ -60,9 +60,11 @@ export async function goneGoodsCosts(
   const { sold, issued } = await splitPosted(doc, account);
   const cost = fyo.singles.InventorySettings?.costOfGoodsSold as string;
   if (cost && !sold.isZero()) out.set(cost, sold);
-  // A discount alone goes to the cost of goods sold only (issue 221).
-  if (doc.vatPostedTo === 'Cost')
-    for (const x of issued) out.set(x.account, x.amount);
+  for (const x of issued)
+    out.set(
+      x.account,
+      (out.get(x.account) ?? x.amount.sub(x.amount)).add(x.amount)
+    );
   return out;
 }
 
@@ -132,7 +134,7 @@ export async function goneGoodsAmounts(
         [...new Set(doc.parts.map((p) => p.item))],
         d.upTo,
         // As the document found them.
-        read.filter((e) => postedBefore({ ...e }, d))
+        () => Promise.resolve(read.filter((e) => postedBefore({ ...e }, d)))
       );
       for (const p of doc.parts) {
         const own = `${doc.invoice}\u0000${p.key}`;
@@ -193,6 +195,7 @@ interface InvoiceRead {
   backReference: string | null;
   returnAgainst: string | null;
   vatPostedTo: string | null;
+  discountPostedTo: string | null;
 }
 
 /** The documents that posted to goods gone, in the order they were posted. */
@@ -209,6 +212,7 @@ async function documentsOf(fyo: Fyo, account: string): Promise<Found[]> {
         'backReference',
         'returnAgainst',
         'vatPostedTo',
+        'discountPostedTo',
       ],
       filters: live,
     })) as unknown as InvoiceRead[]
@@ -225,6 +229,16 @@ async function documentsOf(fyo: Fyo, account: string): Promise<Found[]> {
   const mine = invoices.filter((i) => receiptOfInvoice(i.name));
 
   // Only those with a ledger row that can be for goods gone.
+  const taxed = new Set(
+    mine.length
+      ? (
+          (await fyo.db.getAllRaw(ModelNameEnum.TaxSummary, {
+            fields: ['account'],
+            filters: { parentSchemaName: ModelNameEnum.PurchaseInvoice },
+          })) as { account: string }[]
+        ).map((r) => r.account)
+      : []
+  );
   const first = new Map<string, string>();
   const candidates = new Set<string>();
   if (mine.length)
@@ -242,8 +256,14 @@ async function documentsOf(fyo: Fyo, account: string): Promise<Found[]> {
       if (!i) continue;
       const at = first.get(i.name);
       if (!at || r.created < at) first.set(i.name, r.created);
+      // Issue 302: a note's bill says whether its discount follows the goods.
+      const follows =
+        i.vatPostedTo === 'Cost' ||
+        (i.returnAgainst ? byName.get(i.returnAgainst) : i)
+          ?.discountPostedTo === 'Goods';
       const other =
-        i.vatPostedTo === 'Cost' &&
+        follows &&
+        !taxed.has(r.account) &&
         ![account, settings?.stockInHand, i.account].includes(r.account);
       if (r.account === cost || other) candidates.add(i.name);
     }

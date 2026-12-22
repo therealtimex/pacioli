@@ -2,7 +2,7 @@ import { Fyo } from 'fyo';
 import { Action, ListViewSettings } from 'fyo/model/types';
 import { Money } from 'pesa';
 import { foreignBaseAmounts } from '../Invoice/foreignInvoice';
-import type { IssuedAmount } from 'models/inventory/receiptUnits';
+import type { IssuedAmount, MadeAmount } from 'models/inventory/receiptUnits';
 import { vatGoesToCost, vatInCostOf } from '../Invoice/vatInCost';
 import { LedgerPosting } from 'models/Transactional/LedgerPosting';
 import { ModelNameEnum } from 'models/types';
@@ -27,25 +27,61 @@ import {
   assertNoDiscountedReturnStands,
 } from 'models/inventory/receiptDiscountCorrection';
 
+interface GoneTo {
+  account: string;
+  amount: Money;
+  /** The cost centre and project; none on the stock. */
+  dims?: { costCenter?: string | null; project?: string | null };
+}
+
 /**
- * What of `whole` goes to which account: the ones units were issued to (issue
- * 287), and the rest to the cost of goods sold (null).
+ * What of `whole` goes to which account (issues 287, 302): goods in stock made
+ * of the units to the stock, units issued to an account to that account, with
+ * the cost centre and project of the issue, and the rest to the cost of goods
+ * sold, with those of the line.
  */
 function goneTo(
   whole: Money,
-  issued: IssuedAmount[] = []
-): [string | null, Money][] {
-  const sold = issued.reduce((a, x) => a.sub(x.amount), whole);
-  return [
-    ...issued.map((x): [string, Money] => [x.account, x.amount]),
-    ...(sold.isZero() ? [] : [[null, sold] as [null, Money]]),
+  { issued = [], made = [] }: { issued?: IssuedAmount[]; made?: MadeAmount[] },
+  settings: { stockInHand: string; costOfGoodsSold: string },
+  line: PurchaseInvoiceItem
+): GoneTo[] {
+  const zero = whole.sub(whole);
+  const inMade = made.reduce((a, x) => a.add(x.amount), zero);
+  const sold = issued.reduce((a, x) => a.sub(x.amount), whole.sub(inMade));
+  const all: GoneTo[] = [
+    { account: settings.stockInHand, amount: inMade },
+    ...issued.map(({ account, amount, costCenter, project }) => ({
+      account,
+      amount,
+      dims: {
+        costCenter: costCenter ?? undefined,
+        project: project ?? undefined,
+      },
+    })),
+    {
+      account: settings.costOfGoodsSold,
+      amount: sold,
+      dims: { costCenter: line.costCenter, project: line.project },
+    },
   ];
+  return all.filter((x) => !x.amount.isZero());
+}
+
+async function storedDiscountPostedTo(doc: Invoice): Promise<'Goods' | null> {
+  const [row] = (await doc.fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+    fields: ['discountPostedTo'],
+    filters: { name: doc.name! },
+  })) as { discountPostedTo?: string | null }[];
+  return row?.discountPostedTo === 'Goods' ? 'Goods' : null;
 }
 
 export class PurchaseInvoice extends Invoice {
   items?: PurchaseInvoiceItem[];
   /** Issue 287: its VAT was posted to its lines (Invoice/vatInCost.ts). */
   vatPostedTo?: 'Cost' | null;
+  /** Issue 302: its discount went where its goods were (receiptDiscount.ts). */
+  discountPostedTo?: 'Goods' | null;
   /**
    * Issue 221: the split of this submit, worked out while it is a draft
    * (beforeSubmit) and posted with it; `submitted` is already stored when
@@ -63,6 +99,11 @@ export class PurchaseInvoice extends Invoice {
     await super.beforeSync();
     const posted = this.submitted || this.cancelled;
     this.vatPostedTo = posted && (await vatGoesToCost(this)) ? 'Cost' : null;
+    this.discountPostedTo = !posted
+      ? null
+      : this._receiptParts?.some((p) => !p.raised && !p.discount.isZero())
+      ? 'Goods'
+      : await storedDiscountPostedTo(this);
   }
 
   async beforeSubmit(): Promise<void> {
@@ -216,17 +257,21 @@ export class PurchaseInvoice extends Invoice {
       const settings = this.fyo.singles.InventorySettings;
       for (const p of noteBack) {
         const line = this.items![p.index];
-        const dims = { costCenter: line.costCenter, project: line.project };
-        if (!p.toStock.isZero())
-          await posting.debit(settings?.stockInHand as string, p.toStock);
-        // Issue 287: units issued to an account, not sold, at that account.
-        for (const [account, amount] of goneTo(p.toSales, p.issued))
+        const stockInHand = settings?.stockInHand as string;
+        const costOfGoodsSold = settings?.costOfGoodsSold as string;
+        if (!p.toStock.isZero()) await posting.debit(stockInHand, p.toStock);
+        for (const x of goneTo(
+          p.toSales,
+          p,
+          { stockInHand, costOfGoodsSold },
+          line
+        ))
           await posting.debit(
-            account ?? (settings?.costOfGoodsSold as string),
-            amount,
+            x.account,
+            x.amount,
             undefined,
             undefined,
-            dims
+            x.dims
           );
       }
     }
@@ -236,17 +281,20 @@ export class PurchaseInvoice extends Invoice {
       const costOfGoodsSold = settings?.costOfGoodsSold as string;
       for (const p of parts) {
         const line = this.items![p.index];
-        const dims = { costCenter: line.costCenter, project: line.project };
         if (!p.inStock.isZero()) await posting.credit(stockInHand, p.inStock);
-        for (const [account, amount] of goneTo(p.sold, p.issued)) {
+        for (const x of goneTo(
+          p.sold,
+          p,
+          { stockInHand, costOfGoodsSold },
+          line
+        ))
           await posting.credit(
-            account ?? costOfGoodsSold,
-            amount,
+            x.account,
+            x.amount,
             undefined,
             undefined,
-            dims
+            x.dims
           );
-        }
       }
     }
 

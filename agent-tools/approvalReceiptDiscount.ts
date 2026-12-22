@@ -14,7 +14,7 @@ import {
   receiptDiscountParts,
   receiptLineAmounts,
 } from 'models/inventory/receiptDiscount';
-import type { IssuedAmount } from 'models/inventory/receiptUnits';
+import type { IssuedAmount, MadeAmount } from 'models/inventory/receiptUnits';
 import {
   CORRECTION_LINK,
   assertCorrectionCurrent,
@@ -29,6 +29,24 @@ import type { ReceiptDiscount } from './viewTypes';
 
 /** `{ receiptDiscount }` for a purchase invoice with one; else nothing. */
 export async function withReceiptDiscount(
+  fyo: Fyo,
+  approval: { schemaName: string; name: string }
+): Promise<{ receiptDiscount?: ReceiptDiscount }> {
+  const out = await discountOf(fyo, approval);
+  // Issue 302: a schedule or an asset made of what is on such an account.
+  for (const r of out.receiptDiscount?.rows ?? [])
+    for (const x of r.issued ?? []) {
+      const root = await fyo.getValue(
+        ModelNameEnum.Account,
+        x.account,
+        'rootType'
+      );
+      if (root !== 'Expense') x.notExpense = true;
+    }
+  return out;
+}
+
+async function discountOf(
   fyo: Fyo,
   approval: { schemaName: string; name: string }
 ): Promise<{ receiptDiscount?: ReceiptDiscount }> {
@@ -93,17 +111,30 @@ async function withCorrection(
   return view(parts, Boolean(entry.submitted), invoice);
 }
 
-/** Issue 287: where the VAT of units that left the stock went. */
-const wentTo = (p: { issued?: IssuedAmount[]; made?: number }) => ({
-  ...(p.issued?.length
+export const issuedView = (issued: IssuedAmount[]) =>
+  issued.map((x) => ({
+    account: x.account,
+    amount: moneyToString(x.amount),
+    ...(x.costCenter ? { costCenter: x.costCenter } : {}),
+    ...(x.project ? { project: x.project } : {}),
+  }));
+
+/** Issues 287, 302: where what is for units that left the stock went. */
+export const wentToView = (p: {
+  issued?: IssuedAmount[];
+  made?: MadeAmount[];
+}) => ({
+  ...(p.issued?.length ? { issued: issuedView(p.issued) } : {}),
+  ...(p.made?.length
     ? {
-        issued: p.issued.map((x) => ({
-          account: x.account,
+        made: p.made.map((x) => ({
+          item: x.item,
+          location: x.location,
+          left: x.left,
           amount: moneyToString(x.amount),
         })),
       }
     : {}),
-  ...(p.made ? { made: p.made } : {}),
 });
 
 function view(
@@ -126,7 +157,7 @@ function view(
         inStock: moneyToString(p.inStock),
         sold: moneyToString(p.sold),
         ...(p.back && !p.back.isZero() ? { back: moneyToString(p.back) } : {}),
-        ...wentTo(p),
+        ...wentToView(p),
       })),
     },
   };
@@ -166,7 +197,7 @@ async function withNote(
         sold: moneyToString(p.toSales),
         atNet: p.atNet,
         rated: p.rated,
-        ...wentTo(p),
+        ...wentToView(p),
       })),
     },
   };

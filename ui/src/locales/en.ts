@@ -407,6 +407,9 @@ export default language({
     'signedPosting.movedNone': 'When approval was requested, this payment was to post {whole} in and out of {account}. No money moved, so it now posts nothing there. The balance, the debt settled and the write-off are the same. This approval is stale: ask the agent to request approval again.',
     'signedPosting.vatInCostTitle':
       'Pacioli now puts VAT you can’t deduct in the cost.',
+    'signedPosting.discountMovedTitle': 'The discount now follows the goods',
+    'signedPosting.discountMoved':
+      'When approval was requested, {amount} of this bill’s discount was to come off {account}. It now comes off where the goods went: {to}. What you owe the supplier is the same. This approval is stale: ask the agent to request approval again.',
     'signedPosting.vatInCost':
       'When approval was requested, this bill was to post {amount} to {account}. That VAT now goes into the cost of what was bought. What you owe the supplier is the same. This approval is stale: ask the agent to request approval again.',
     'books.oldWriteOffs': "Money in and money out each include {amount} that didn't move: differences closed on payments. The balance is right.",
@@ -469,6 +472,8 @@ export default language({
     'batch.itemState.changed': 'changed since the request',
     'batch.itemState.postsDifferently': 'posts differently',
     'batch.itemState.moneyMoved': 'now posts only the money that moved',
+    'batch.itemState.discountMoved':
+      'now takes its discount off where the goods went',
     'batch.itemState.vatInCost':
       'now posts its VAT in the cost',
     'batch.itemState.pricingChanged': 'pricing changed',
@@ -7638,7 +7643,15 @@ export default language({
     'receiptDiscount.vatIssued':
       '{amount} on {account}',
     'receiptDiscount.vatMade':
-      '{count} of the units were used in production: their part is in the cost of goods sold.',
+      '{amount} in goods in stock made of them',
+    'receiptDiscount.follows':
+      "This invoice's discount is on goods received with {receipt}. It clears them at the receipt's price and takes the discount off what they cost, wherever they are now: {where}.",
+    'receiptDiscount.followsPosted':
+      "This invoice's discount was on goods received with {receipt}. It cleared them at the receipt's price and took the discount off what they cost, wherever they were then: {where}.",
+    'receiptDiscount.where':
+      "Where the discount goes: {where}.",
+    'receiptDiscount.notExpense':
+      "{account} isn't an expense account. If this cost is being spread over months, or is part of an asset, the schedule or the asset doesn't change by itself: ask your accountant.",
     'receiptDiscount.vatBack':
       '{back} is on units already sent back to the supplier: it stays on goods received not yet invoiced until the debit note takes them back.',
     'receiptDiscount.vatReturn':
@@ -7677,7 +7690,7 @@ export default language({
     'keepsCost.why.CAME_THROUGH':
       'It stays because its goods came through {by}, which stays.',
     'keepsCost.why.BILL_STANDS':
-      'It stays because {by}, which stays, put its VAT where this document sent the goods.',
+      'It stays because {by}, which stays, put its VAT or its discount where this document sent the goods.',
     'keepsCost.why.GOODS_WENT_OUT':
       'Nothing has to be done again for it.',
     'keepsCost.showAll':

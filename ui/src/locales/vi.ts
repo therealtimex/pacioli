@@ -404,6 +404,9 @@ export default language({
     'signedPosting.movedNone': 'Khi gửi duyệt, khoản thanh toán này sẽ ghi {whole} vào và ra {account}. Không có tiền thực thu, thực chi, nên nay không ghi gì vào tài khoản đó. Số dư, số nợ được thanh toán và khoản xóa nợ không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
     'signedPosting.vatInCostTitle':
       'Pacioli nay tính thuế GTGT không được khấu trừ vào chi phí hoặc giá gốc.',
+    'signedPosting.discountMovedTitle': 'Chiết khấu nay đi theo hàng',
+    'signedPosting.discountMoved':
+      'Khi gửi duyệt, {amount} chiết khấu của hóa đơn này sẽ được trừ vào {account}. Nay khoản đó được trừ theo nơi hàng đã đến: {to}. Số nợ nhà cung cấp không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
     'signedPosting.vatInCost':
       'Khi gửi duyệt, hóa đơn này sẽ ghi {amount} vào {account}. Khoản thuế đó nay được tính vào chi phí hoặc giá gốc. Số nợ nhà cung cấp không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
     'books.oldWriteOffs': 'Số phát sinh thu và chi đều gồm {amount} không thực thu, thực chi: chênh lệch được ghi giảm khi thanh toán. Số dư là đúng.',
@@ -463,6 +466,8 @@ export default language({
     'batch.itemState.changed': 'đã thay đổi kể từ khi yêu cầu',
     'batch.itemState.postsDifferently': 'ghi sổ khác với khi duyệt',
     'batch.itemState.moneyMoved': 'nay chỉ ghi số tiền thực thu, thực chi',
+    'batch.itemState.discountMoved':
+      'nay trừ chiết khấu theo nơi hàng đã đến',
     'batch.itemState.vatInCost':
       'nay ghi thuế GTGT vào chi phí hoặc giá gốc',
     'batch.itemState.pricingChanged': 'giá đã thay đổi',
@@ -7479,7 +7484,15 @@ export default language({
     'receiptDiscount.vatIssued':
       '{amount} ở {account}',
     'receiptDiscount.vatMade':
-      '{count} đơn vị đã dùng cho sản xuất: phần của chúng nằm trong giá vốn hàng bán.',
+      '{amount} ở hàng tồn kho được sản xuất từ số hàng đó',
+    'receiptDiscount.follows':
+      "Chiết khấu của hóa đơn này là trên hàng nhận theo {receipt}. Hóa đơn tất toán số hàng đó theo giá của phiếu nhập và trừ chiết khấu vào giá trị hàng, theo nơi hàng đang ở: {where}.",
+    'receiptDiscount.followsPosted':
+      "Chiết khấu của hóa đơn này là trên hàng nhận theo {receipt}. Hóa đơn đã tất toán số hàng đó theo giá của phiếu nhập và đã trừ chiết khấu vào giá trị hàng, theo nơi hàng ở lúc đó: {where}.",
+    'receiptDiscount.where':
+      "Chiết khấu được trừ vào: {where}.",
+    'receiptDiscount.notExpense':
+      "{account} không phải là tài khoản chi phí. Nếu khoản này đang được phân bổ theo tháng, hoặc là một phần của tài sản, thì lịch phân bổ hoặc nguyên giá tài sản không tự thay đổi: hãy hỏi kế toán.",
     'receiptDiscount.vatBack':
       '{back} là của hàng đã trả lại nhà cung cấp: khoản này nằm lại ở hàng đã nhận chưa có hóa đơn cho đến khi hóa đơn điều chỉnh giảm nhận lại số hàng đó.',
     'receiptDiscount.vatReturn':
@@ -7518,7 +7531,7 @@ export default language({
     'keepsCost.why.CAME_THROUGH':
       'Giữ nguyên vì hàng đã đi qua {by}, là chứng từ được giữ nguyên.',
     'keepsCost.why.BILL_STANDS':
-      'Giữ nguyên vì {by}, là chứng từ được giữ nguyên, đã ghi thuế GTGT theo nơi chứng từ này đưa hàng đến.',
+      'Giữ nguyên vì {by}, là chứng từ được giữ nguyên, đã ghi thuế GTGT hoặc chiết khấu theo nơi chứng từ này đưa hàng đến.',
     'keepsCost.why.GOODS_WENT_OUT':
       'Không phải làm lại gì cho chứng từ này.',
     'keepsCost.showAll':

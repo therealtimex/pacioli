@@ -750,10 +750,17 @@ const standWords = (name: string, bills: VatReader[]) => {
   const one = bills.length === 1;
   return `${name} can't be cancelled while ${list(
     bills.map((b) => b.referenceName)
-  )} ${one ? 'stands' : 'stand'}: the VAT on ${
-    one ? 'it' : 'them'
-  } is part of the goods' cost, and it was put where ${name} says the goods went.`;
+  )} ${one ? 'stands' : 'stand'}: ${
+    puts(bills) === 'VAT'
+      ? `the VAT on ${one ? 'it' : 'them'} is part of the goods' cost, and it`
+      : `the ${puts(bills)} on ${
+          one ? 'it' : 'them'
+        } changed the goods' cost, and it`
+  } was put where ${name} says the goods went.`;
 };
+
+const puts = (bills: VatReader[]) =>
+  [...new Set(bills.flatMap((b) => b.puts))].sort().join(' and ');
 
 /** Issue 287: `bills` read `doc`, and can't be cancelled as they are. */
 const billStandsError = (doc: Doc, bills: VatReader[]) =>
@@ -770,7 +777,11 @@ const billStandsError = (doc: Doc, bills: VatReader[]) =>
 const billsWords = (bills: VatReader[]) =>
   bills.length
     ? [
-        `VAT that is part of the goods' cost was put where they had gone, so ${list(
+        `${
+          puts(bills) === 'VAT'
+            ? "VAT that is part of the goods' cost"
+            : `A bill's ${puts(bills)}`
+        } was put where the goods had gone, so ${list(
           bills.map((b) => `${b.referenceName} goes before ${list(b.reads)}`)
         )}.`,
       ]

@@ -28,6 +28,7 @@ import {
   removeDiscountStock,
   writeDiscountStock,
 } from './receiptDiscount';
+import type { IssuedAmount } from './receiptUnits';
 import { valuedEntries } from './valuation';
 
 /** The tool whose drafts correct an invoice posted before issue 221. */
@@ -98,12 +99,23 @@ export interface CorrectionPlan {
   date: string;
   parts: ReceiptDiscountPart[];
   discount: Money;
+  /** Off the stock: the receipt's goods, and goods made of them. */
   inStock: Money;
+  /** Off the cost of goods sold. */
   sold: Money;
+  /** Issue 302: off the accounts units were issued to. */
+  issued: IssuedAmount[];
   /** What its receipt still has on 3389 now. */
   open: Money;
-  /** The entry's rows: Dr 3389 d, Cr 1561 h, Cr 632 g (0s left out). */
-  lines: { account: string; debit?: Money; credit?: Money }[];
+  /** The entry's rows: Dr 3389 d, Cr 1561 h, Cr 632 g and the accounts units
+   * were issued to (0s left out). */
+  lines: {
+    account: string;
+    debit?: Money;
+    credit?: Money;
+    costCenter?: string | null;
+    project?: string | null;
+  }[];
 }
 
 function refuse(
@@ -312,8 +324,12 @@ export async function correctionPlan(
   const sum = (f: (p: ReceiptDiscountPart) => Money) =>
     parts.reduce((a, p) => a.add(f(p)), zero);
   const discount = sum((p) => p.discount);
-  const inStock = sum((p) => p.inStock);
-  const sold = sum((p) => p.sold);
+  const { issued, made } = wentTo(parts);
+  const inStock = sum((p) => p.inStock).add(made);
+  const sold = issued.reduce(
+    (a, x) => a.sub(x.amount),
+    sum((p) => p.sold).sub(made)
+  );
   // At posting its own rows aren't counted (they aren't there yet).
   const before = await openOn3389(fyo, account, receipt, self);
   if (!before.gte(discount))
@@ -334,13 +350,42 @@ export async function correctionPlan(
     discount,
     inStock,
     sold,
+    issued,
     open: before,
     lines: [
       { account, debit: discount },
       ...(inStock.isZero() ? [] : [{ account: stockInHand, credit: inStock }]),
+      ...issued.map(({ account, costCenter, project, amount }) => ({
+        account,
+        credit: amount,
+        costCenter,
+        project,
+      })),
       ...(sold.isZero() ? [] : [{ account: cogs, credit: sold }]),
     ],
   };
+}
+
+/** Of the parts' `sold`: each account's part, and that on goods made. */
+export function wentTo(
+  parts: Pick<ReceiptDiscountPart, 'sold' | 'issued' | 'made'>[]
+): { issued: IssuedAmount[]; made: Money } {
+  const issued: IssuedAmount[] = [];
+  for (const x of parts.flatMap((p) => p.issued ?? [])) {
+    const same = issued.find(
+      (y) =>
+        y.account === x.account &&
+        y.costCenter === x.costCenter &&
+        y.project === x.project
+    );
+    if (same) same.amount = same.amount.add(x.amount);
+    else issued.push({ ...x });
+  }
+  const zero = parts[0].sold.sub(parts[0].sold);
+  const made = parts
+    .flatMap((p) => p.made ?? [])
+    .reduce((a, x) => a.add(x.amount), zero);
+  return { issued, made };
 }
 
 /** Debit less credit per account of a plan's or an entry's rows. */

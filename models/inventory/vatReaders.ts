@@ -6,7 +6,10 @@
  * that never was. So the bill is cancelled first (costsTaken.ts puts it among
  * the steps), and where it can't be, the document stays too.
  *
- * A bill with a discount alone (issue 221) is not among them.
+ * Issue 302: a bill's discount the same way, also of one posted before its
+ * discount followed the goods: that one has the part of all goods that had
+ * left on the cost of goods sold, and they would come back at the full price.
+ * A document posted after the bill was not read by it, whatever its date.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -19,11 +22,13 @@ import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
 import { postedAt } from './receiptBilling';
 import {
+  receiptDiscountParts,
   receiptLineDiscounts,
   ReceiptLineDiscount,
   receivedNotBilledAccount,
 } from './receiptDiscount';
 import { unitsGone } from './receiptUnits';
+import { MovementTypeEnum } from './types';
 import { LaterDocument, list, rowsAmong, StockDocument } from './stockWorth';
 import { sourceOf, ValuedEntry, valuedEntries } from './valuation';
 
@@ -34,6 +39,8 @@ export interface VatReader extends LaterDocument {
   stays: string | null;
   /** `stays` says itself what to cancel first. */
   told?: boolean;
+  /** What of it was put where the goods had gone. */
+  puts: ('VAT' | 'discount')[];
 }
 
 /** What one question reads more than once. */
@@ -89,7 +96,7 @@ export async function vatReaders(
   if (!receivedNotBilledAccount(fyo) || !isVietnamCompany(fyo)) return [];
   const invoices = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
     fields: ['name', 'date', 'backReference', 'returnAgainst'],
-    filters: { submitted: true, cancelled: false, vatPostedTo: 'Cost' },
+    filters: { submitted: true, cancelled: false },
   })) as unknown as InvoiceRead[];
   const stand = invoices.filter(
     (i) => !base.has(sourceOf(ModelNameEnum.PurchaseInvoice, i.name!))
@@ -103,8 +110,9 @@ export async function vatReaders(
     ...(doc.schemaName === ModelNameEnum.PurchaseInvoice ? [] : [doc.name!]),
     ...steps.filter((d) => !isBill(d)).map((d) => d.referenceName),
   ];
-  const { at, items } = await stockPostedAt(fyo, asked);
+  const { at, items: own } = await stockPostedAt(fyo, asked);
   if (!at.size) return [];
+  const items = await withMaterials(fyo, own);
   // The first ':' ends the type; a name can have one.
   const before = [...base]
     .filter((id) => !id.startsWith(`${ModelNameEnum.PurchaseInvoice}:`))
@@ -135,10 +143,10 @@ export async function vatReaders(
         .map((e) => e.item)
     );
     if (!mine.size) continue;
-    const raised = (await linesOf(fyo, bill.name!, memo)).filter(
-      (l) => l.raised && mine.has(l.item)
+    const put = (await linesOf(fyo, bill.name!, memo)).filter((l) =>
+      mine.has(l.item)
     );
-    if (!raised.length) continue;
+    if (!put.length) continue;
 
     // As the ledger is, and as it is once the steps posted after the bill are
     // cancelled: another sale can then be the one that took the units.
@@ -147,18 +155,21 @@ export async function vatReaders(
         (name) => name !== doc.name && goneAt.get(name)! > timeOf(bill.name!)
       )
     );
-    const its = [...new Set(raised.map((l) => l.item))].sort();
-    const trace = async (rows: ValuedEntry[]) =>
-      (await unitsGone(fyo, receipt, its, undefined, rows)).documents;
+    const its = [...new Set(put.map((l) => l.item))].sort();
+    const trace = async (without = new Set<string>()) =>
+      (
+        await unitsGone(fyo, receipt, its, undefined, async (of) =>
+          (
+            await entriesOf(fyo, new Set(of), memo)
+          ).filter((e) => !without.has(e.referenceName))
+        )
+      ).documents;
     const key = [bill.name, ...its].join('\u0000');
-    const read = new Set(memo.read.get(key) ?? (await trace(entries)));
+    const read = new Set(memo.read.get(key) ?? (await trace()));
     memo.read.set(key, new Set(read));
     // Those that moved none of its units change nothing when they go.
     if ([...gone].some((name) => read.has(name)))
-      for (const name of await trace(
-        entries.filter((e) => !gone.has(e.referenceName))
-      ))
-        read.add(name);
+      for (const name of await trace(gone)) read.add(name);
     const readBy = (i: InvoiceRead) =>
       asked.filter(
         (name) =>
@@ -191,12 +202,17 @@ export async function vatReaders(
           referenceName: i.name!,
           date: dayOf(i.date),
           lines: [],
-          // The VAT it put on them.
-          cost: own
-            .filter((l) => l.raised)
-            .reduce((a, l) => a.add(l.vat), fyo.pesa(0)),
+          // What it put on them.
+          cost: own.reduce(
+            (a, l) => (l.raised ? a.add(l.vat) : a.sub(l.discount)),
+            fyo.pesa(0)
+          ),
           through: [],
           reads,
+          puts: [
+            ...(own.some((l) => l.raised) ? ['VAT' as const] : []),
+            ...(own.some((l) => !l.raised) ? ['discount' as const] : []),
+          ],
           stays: stays?.why ?? null,
           ...(stays?.told ? { told: true } : {}),
         },
@@ -206,6 +222,43 @@ export async function vatReaders(
   return out
     .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
     .map((x) => x.reader);
+}
+
+/** `items`, and what goods of theirs that were made here were made from. */
+async function withMaterials(
+  fyo: Fyo,
+  items: Set<string>
+): Promise<Set<string>> {
+  const makes = (await fyo.db.getAllRaw(ModelNameEnum.StockMovement, {
+    fields: ['name'],
+    filters: {
+      movementType: MovementTypeEnum.Manufacture,
+      submitted: true,
+      cancelled: false,
+    },
+  })) as { name: string }[];
+  const out = new Set(items);
+  if (!makes.length) return out;
+  const rows = await rowsAmong<
+    Record<'parent' | 'item', string> & { fromLocation: string | null }
+  >(
+    fyo,
+    ModelNameEnum.StockMovementItem,
+    ['parent', 'item', 'fromLocation'],
+    'parent',
+    makes.map((m) => m.name)
+  );
+  for (let before = 0; before !== out.size; ) {
+    before = out.size;
+    const by = new Set(
+      rows
+        .filter((r) => !r.fromLocation && out.has(r.item))
+        .map((r) => r.parent)
+    );
+    for (const r of rows)
+      if (r.fromLocation && by.has(r.parent)) out.add(r.item);
+  }
+  return out;
 }
 
 const dayOf = (d: string | null) =>
@@ -231,9 +284,20 @@ async function linesOf(
 ): Promise<ReceiptLineDiscount[]> {
   const known = memo.lines.get(name);
   if (known) return known;
-  const lines = await receiptLineDiscounts(
-    (await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, name)) as Invoice
+  const doc = (await fyo.doc.getDoc(
+    ModelNameEnum.PurchaseInvoice,
+    name
+  )) as Invoice;
+  let lines = (await receiptLineDiscounts(doc)).filter(
+    (l) => l.raised || !l.discount.isZero()
   );
+  // One posted before issue 221 left its discount on 3389.
+  if (
+    lines.length &&
+    !doc.isReturn &&
+    !(await receiptDiscountParts(doc)).length
+  )
+    lines = [];
   memo.lines.set(name, lines);
   return lines;
 }
@@ -270,7 +334,12 @@ async function whyItStands(
     .filter((p) => p.submitted && !p.cancelled)
     .map((p) => p.name);
   if (paid.length)
-    return { why: `${name} is paid: cancel ${list(paid)} first.`, told: true };
+    return {
+      why: `${name} is paid: cancel ${list(
+        paid
+      )} first. If you can't, ask your accountant.`,
+      told: true,
+    };
   try {
     await invoice.assertNothingStands(without);
     return null;

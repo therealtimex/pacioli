@@ -181,7 +181,7 @@ for (const method of METHODS) {
     const itself = await cancel(g, sold);
     t.equal(
       names(itself),
-      `${sold.name!} can't be cancelled while ${bill.name!} stands: the VAT on it is part of the goods' cost, and it was put where ${sold.name!} says the goods went. ${bill.name!} is paid: cancel ${payment.name!} first. Nothing was cancelled.`
+      `${sold.name!} can't be cancelled while ${bill.name!} stands: the VAT on it is part of the goods' cost, and it was put where ${sold.name!} says the goods went. ${bill.name!} is paid: cancel ${payment.name!} first. If you can't, ask your accountant. Nothing was cancelled.`
     );
     const doc = await fresh(g, 'PurchaseReceipt', other.name!);
     const said = (k: KeepsCost[]) =>

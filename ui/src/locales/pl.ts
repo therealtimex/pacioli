@@ -432,6 +432,9 @@ export default language({
     'signedPosting.movedNone': 'W chwili wniosku ta płatność miała zaksięgować {whole} jako wpływ i wypływ na {account}. Żadne pieniądze nie przepłynęły, więc teraz nic tam nie księguje. Saldo, rozliczone zadłużenie i odpis są takie same. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
     'signedPosting.vatInCostTitle':
       'Pacioli ujmuje teraz VAT, którego nie można odliczyć, w koszcie.',
+    'signedPosting.discountMovedTitle': 'Rabat idzie teraz za towarem',
+    'signedPosting.discountMoved':
+      'W chwili wniosku {amount} rabatu z tej faktury miało zmniejszyć {account}. Teraz zmniejsza konta, na które trafił towar: {to}. Dług wobec dostawcy jest taki sam. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
     'signedPosting.vatInCost':
       'W chwili wniosku ta faktura miała zaksięgować {amount} na {account}. Ten VAT wchodzi teraz w koszt zakupu. Dług wobec dostawcy jest taki sam. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
     'books.oldWriteOffs': 'Wpływy i wypływy zawierają po {amount}, które nie przepłynęły: różnice zamknięte przy płatnościach. Saldo jest prawidłowe.',
@@ -500,6 +503,8 @@ export default language({
     'batch.itemState.changed': 'zmieniony od prośby',
     'batch.itemState.postsDifferently': 'księguje się inaczej',
     'batch.itemState.moneyMoved': 'księguje teraz tylko rzeczywisty przepływ',
+    'batch.itemState.discountMoved':
+      'odejmuje teraz rabat tam, dokąd trafił towar',
     'batch.itemState.vatInCost':
       'księguje teraz swój VAT w koszcie',
     'batch.itemState.pricingChanged': 'zmiana cennika',
@@ -8055,7 +8060,15 @@ export default language({
     'receiptDiscount.vatIssued':
       '{amount} na {account}',
     'receiptDiscount.vatMade':
-      '{count} jednostek zużyto w produkcji: ich część jest w koszcie towarów sprzedanych.',
+      '{amount} w towarach w magazynie, które z nich powstały',
+    'receiptDiscount.follows':
+      "Rabat z tej faktury dotyczy towarów przyjętych dokumentem {receipt}. Faktura rozlicza je po cenie z przyjęcia i odejmuje rabat od ich kosztu tam, gdzie teraz są: {where}.",
+    'receiptDiscount.followsPosted':
+      "Rabat z tej faktury dotyczył towarów przyjętych dokumentem {receipt}. Faktura rozliczyła je po cenie z przyjęcia i odjęła rabat od ich kosztu tam, gdzie wtedy były: {where}.",
+    'receiptDiscount.where':
+      "Dokąd trafia rabat: {where}.",
+    'receiptDiscount.notExpense':
+      "{account} nie jest kontem kosztów. Jeśli ten koszt jest rozkładany na miesiące albo wchodzi w skład środka trwałego, harmonogram ani wartość środka nie zmienią się same: zapytaj księgowego.",
     'receiptDiscount.vatBack':
       '{back} dotyczy jednostek już odesłanych do dostawcy: zostaje na towarach otrzymanych, a niezafakturowanych, aż nota obciążeniowa przyjmie je z powrotem.',
     'receiptDiscount.vatReturn':
@@ -8094,7 +8107,7 @@ export default language({
     'keepsCost.why.CAME_THROUGH':
       'Pozostaje, bo jego towar przeszedł przez dokument {by}, który pozostaje.',
     'keepsCost.why.BILL_STANDS':
-      'Pozostaje, bo dokument {by}, który pozostaje, zaksięgował swój VAT według tego, dokąd ten dokument skierował towar.',
+      'Pozostaje, bo dokument {by}, który pozostaje, zaksięgował swój VAT lub rabat według tego, dokąd ten dokument skierował towar.',
     'keepsCost.why.GOODS_WENT_OUT':
       'Nie trzeba go wprowadzać ponownie.',
     'keepsCost.showAll':

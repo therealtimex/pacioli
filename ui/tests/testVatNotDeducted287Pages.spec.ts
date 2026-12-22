@@ -477,6 +477,46 @@ test('a request from before says why it is out of date', async (t) => {
   t.end();
 });
 
+test('issue 302: a request from before the discount followed the goods', async (t) => {
+  const stop = async (schemaName: string) => {
+    useSession();
+    const html = await renderSfc(
+      path.resolve(pages, '../components/SignedPostingStop.vue'),
+      {
+        state: 'differs',
+        approval: approval({
+          schemaName,
+          effectiveStatus: 'stale',
+          postsDifferently: {
+            account: '632 - Cost',
+            party: null,
+            approved: 'Cr 40,000',
+            now: 'nothing',
+            discountMoved: {
+              account: '632 - Cost',
+              amount: '40,000',
+              to: ['242 - Prepaid', '6422 - Office'],
+            },
+          },
+        }),
+      }
+    );
+    return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  };
+  const said = await stop('PurchaseInvoice');
+  t.ok(said.includes(w['signedPosting.discountMovedTitle']), said);
+  for (const x of ['40,000', '632 - Cost', '242 - Prepaid, 6422 - Office'])
+    t.ok(said.includes(x), x);
+  t.ok((await stop('JournalEntry')).includes(w['signedPosting.differsTitle']));
+  const { itemStateText } = await import('../src/lib/drift');
+  t.equal(
+    itemStateText('takes its discount off where the goods went', (x) => w[x]),
+    w['batch.itemState.discountMoved'],
+    'and in a batch'
+  );
+  t.end();
+});
+
 test('the approvals list marks it', (t) => {
   const flags = (o: Any) => approvalRow(approval(o)).flags;
   t.ok(flags({}).includes('flag.vatNotDeducted'));

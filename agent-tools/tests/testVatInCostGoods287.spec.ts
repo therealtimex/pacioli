@@ -447,13 +447,16 @@ for (const method of METHODS) {
       ]
     );
     const bill = await g.billOf(r, '2026-08-05', { [a]: {} });
+    // Issue 302: 4 of the 10 are in the product, still in stock.
     t.deepEqual(await g.gl(bill), {
-      1561: 60000,
-      632: 40000,
+      1561: 100000,
       3389: 1000000,
       331: -1100000,
     });
+    t.equal(await g.worth(product), 440000, 'the VAT is in what it cost');
     await g.ties(t, 'after the bill');
+    const sale = await g.ship(product, '2026-08-06', 1);
+    t.equal((await g.gl(sale))['632'], 440000, 'and in its cost when sold');
   });
 
   test(`${method}: a moved lot with other goods in it (core-dev S3-1)`, async (t) => {

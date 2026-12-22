@@ -57,6 +57,15 @@
       "description": "Pacioli (issue 287): its VAT was posted to its lines, not to 133, as the company couldn't deduct it on the day. Set by its submit and never changed; a return follows its bill. Empty on a draft, on one whose VAT went to 133 and on one posted before this was kept."
     },
     {
+      "fieldname": "discountPostedTo",
+      "label": "Discount Posted To",
+      "fieldtype": "Select",
+      "options": [{ "value": "Goods", "label": "The goods" }],
+      "readOnly": true,
+      "hidden": true,
+      "description": "Pacioli (issue 302): its discount before tax on goods of a receipt was posted where those goods were: in stock, on the account they were used on, or in the cost of goods sold. Set by its submit and never changed. Empty on a draft, on one without such a discount (one that is posted in one amount with VAT in the cost is read by its rows) and on one posted before this was kept, whose discount on goods that had left went to the cost of goods sold."
+    },
+    {
       "fieldname": "makeAutoStockTransfer",
       "label": "Make Purchase Receipt On Submit",
       "fieldtype": "Check",

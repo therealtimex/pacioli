@@ -248,6 +248,7 @@ export function postingDifference(
   now: string;
   moved?: MoneyMoved;
   vatInCost?: VatMoved;
+  discountMoved?: DiscountMoved;
 } | null {
   const now = hasDimensions(approved) ? current : withoutDimensions(current);
   const key = lineKey;
@@ -276,6 +277,7 @@ export function postingDifference(
       now: side(y),
       ...moneyMovedOnly(approved, now, format),
       ...vatMovedOnly(approved, now, format),
+      ...discountMovedOnly(approved, now, format),
     };
   }
   return null;
@@ -449,6 +451,72 @@ function vatMovedOnly(
   };
 }
 
+/**
+ * Issue 302: a purchase invoice asked for while the discount on goods that had
+ * left their warehouse came off the cost of goods sold, all of it.
+ */
+export interface DiscountMoved {
+  /** The cost of goods sold, and what of the discount no longer comes off it. */
+  account: string;
+  amount: string;
+  /** Where that comes off now. */
+  to: string[];
+}
+
+/**
+ * Less comes off 632, that much more comes off other accounts, and no other
+ * line changed. Told by the account's number in its name, as the VAT is.
+ */
+function discountMovedOnly(
+  approved: PostingLine[],
+  now: PostingLine[],
+  format: (amount: string) => string
+): { discountMoved?: DiscountMoved } {
+  const less = new Map<string, Units>();
+  for (const [lines, sign] of [
+    [approved, 1n],
+    [now, -1n],
+  ] as const)
+    for (const l of lines)
+      less.set(
+        l.account,
+        (less.get(l.account) ?? ZERO) + sign * (u(l.credit) - u(l.debit))
+      );
+  const changed = [...less].filter(([, v]) => v !== ZERO);
+  const from = changed.filter(([a]) => /^632\d*\b/.test(a));
+  const to = changed.filter(([a]) => !/^632\d*\b/.test(a));
+  if (
+    from.length !== 1 ||
+    !to.length ||
+    from[0][1] <= ZERO ||
+    to.some(([, v]) => v >= ZERO) ||
+    changed.reduce((a, [, v]) => a + v, ZERO) !== ZERO
+  )
+    return {};
+  return {
+    discountMoved: {
+      account: from[0][0],
+      amount: format(formatUnits(from[0][1])),
+      to: to.map(([a]) => a).sort(),
+    },
+  };
+}
+
+/** A batch item's state when that is what changed (batches.ts). */
+export const DISCOUNT_MOVED = 'takes its discount off where the goods went';
+
+/** Why, for the person deciding or posting. */
+export function discountMovedWords(
+  m: DiscountMoved,
+  asked: 'approved' | 'requested'
+): string {
+  return `Pacioli now takes a supplier's discount off where the goods went. It was ${asked} with ${
+    m.amount
+  } off ${m.account}; that now comes off ${m.to.join(
+    ' and '
+  )}. What is owed to the supplier is the same.`;
+}
+
 /** A batch item's state when that is what changed (batches.ts). */
 export const VAT_IN_COST = "posts VAT that can't be deducted in the cost";
 
@@ -463,13 +531,15 @@ export function vatMovedWords(
 /** The words of a change Pacioli made itself, by document; else null. */
 export function ownChangeWords(
   schemaName: string,
-  d: Pick<PostingDifference, 'moved' | 'vatInCost'>,
+  d: Pick<PostingDifference, 'moved' | 'vatInCost' | 'discountMoved'>,
   asked: 'approved' | 'requested'
 ): string | null {
   if (d.moved && schemaName === 'Payment')
     return moneyMovedWords(d.moved, asked);
   if (d.vatInCost && schemaName === 'PurchaseInvoice')
     return vatMovedWords(d.vatInCost, asked);
+  if (d.discountMoved && schemaName === 'PurchaseInvoice')
+    return discountMovedWords(d.discountMoved, asked);
   return null;
 }
 

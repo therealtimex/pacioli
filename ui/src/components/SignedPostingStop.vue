@@ -124,6 +124,12 @@ const vatInCost = computed(() =>
     ? diff.value?.vatInCost ?? null
     : null
 );
+/** Issue 302: its discount comes off where the goods went. */
+const discountMoved = computed(() =>
+  props.approval.schemaName === 'PurchaseInvoice'
+    ? diff.value?.discountMoved ?? null
+    : null
+);
 const diffAccount = computed(() =>
   diff.value
     ? diff.value.party
@@ -152,6 +158,20 @@ const diffAccount = computed(() =>
       t('signedPosting.vatInCost', {
         account: vatInCost.account,
         amount: vatInCost.amount.replace(/\s/g, '\u00a0'),
+      })
+    }}
+  </div>
+  <div
+    v-else-if="state === 'differs' && discountMoved"
+    data-test="posts-discount-moved"
+  >
+    <strong>{{ t('signedPosting.discountMovedTitle') }}</strong>
+    {{ ' ' }}
+    {{
+      t('signedPosting.discountMoved', {
+        account: discountMoved.account,
+        to: discountMoved.to.join(', '),
+        amount: discountMoved.amount.replace(/\s/g, '\u00a0'),
       })
     }}
   </div>

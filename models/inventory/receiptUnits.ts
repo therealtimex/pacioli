@@ -6,15 +6,19 @@
  * been moved to another location (still in stock, in the movement's own lot
  * there), issued to an account, used in production, sold, or sent back to the
  * supplier. The cost of each goes where the units went: "cost of goods sold"
- * only for those that were sold.
+ * only for those that were sold. Units used in production are followed into
+ * the goods made of them (`Made`): in stock, issued, sold, or made into
+ * something else again.
  *
  * Followed through the lots that each outflow recorded (`lots`, #63): a
  * movement carries the units into its own lot at the other location, and a
  * customer's return puts them back into the lot they left. An outflow from
  * before lots were recorded counts as sold. Read-only.
  *
- * **In a lot with other goods of the item, the receipt's units count as
- * leaving first** (core-dev, S3-1). `lotLoweredSince` agrees: what left such a
+ * **Which units left first, when goods of one item are mixed:** the oldest
+ * receipt's, as each is its own lot, by average cost too. In a lot that a
+ * movement made of several receipts, the asked receipt's units count as
+ * leaving first (core-dev, S3-1). `lotLoweredSince` agrees: what left such a
  * lot before the bill comes back from a customer with the receipt's VAT. The
  * VAT itself goes on the lot's last units, as issue 221's discount does
  * (Valuer.lower), so later sales carry it when those units leave. Any other
@@ -30,7 +34,12 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import { MovementTypeEnum } from './types';
-import { decimalsOf, receiptLotsLeft, valuedEntries } from './valuation';
+import {
+  decimalsOf,
+  receiptLotsLeft,
+  sourceOf,
+  valuedEntries,
+} from './valuation';
 import type { ValuedEntry } from './valuation';
 
 /** Units still in stock, in the lot a movement made at another location. */
@@ -49,12 +58,28 @@ export interface UnitsOut {
   units: number;
 }
 
+/** An account units were issued to, as the issue's line has it. */
+export interface IssuedTo {
+  account: string;
+  costCenter: string | null;
+  project: string | null;
+}
+
+/**
+ * Where the goods of one production are now, each with its share of what
+ * went into them (1 in all; what is in neither list was sold).
+ */
+export interface Made {
+  stock: (MovedUnits & { item: string; share: number })[];
+  issued: (IssuedTo & { share: number })[];
+}
+
 export interface UnitsGone {
   moved: MovedUnits[];
   /** Per `item\u0000batch`, what was issued to each account, in order. */
-  issued: Map<string, { account: string; units: number }[]>;
-  /** Per `item\u0000batch`, units used in production. */
-  made: Map<string, number>;
+  issued: Map<string, (IssuedTo & { units: number })[]>;
+  /** Per `item\u0000batch`, units used in each production, in order. */
+  made: Map<string, { units: number; into: Made }[]>;
   /**
    * Per `item\u0000batch`, the units that were sold, issued or used, by the
    * place and day they left the stock, the first to leave first. Those that
@@ -73,10 +98,23 @@ export async function unitsGone(
   receipt: string,
   items: string[],
   toDate = '9999-12-31',
-  /** `valuedEntries` of these items, or more, to `toDate` or later. */
-  read?: ValuedEntry[]
+  /** `valuedEntries` of the items asked for, or more, to `toDate` or later. */
+  read: ReadEntries = (its) => valuedEntries(fyo, toDate, its)
 ): Promise<UnitsGone> {
-  const own = `${ModelNameEnum.PurchaseReceipt}:${receipt}`;
+  const lot = `${ModelNameEnum.PurchaseReceipt}:${receipt}`;
+  return await lotUnits(fyo, lot, items, toDate, read);
+}
+
+export type ReadEntries = (items: string[]) => Promise<ValuedEntry[]>;
+
+/** The same for any lot (`own`): a receipt's, or a production's. */
+async function lotUnits(
+  fyo: Fyo,
+  own: string,
+  items: string[],
+  toDate: string,
+  read: ReadEntries
+): Promise<UnitsGone> {
   const out: UnitsGone = {
     moved: [],
     issued: new Map(),
@@ -84,9 +122,9 @@ export async function unitsGone(
     out: new Map(),
     documents: new Set(),
   };
-  const entries = read
-    ? read.filter((e) => e.date <= toDate && items.includes(e.item))
-    : await valuedEntries(fyo, toDate, items);
+  const entries = (await read(items)).filter(
+    (e) => e.date <= toDate && items.includes(e.item)
+  );
   const movements = await movementsOf(fyo, [
     ...new Set(
       entries
@@ -121,6 +159,7 @@ export async function unitsGone(
   };
   // What the movement's last outward line carries to its inward one.
   const carried = new Map<string, number>();
+  const used: { key: string; movement: string; units: number }[] = [];
 
   for (const e of entries) {
     if (!e.quantity) continue;
@@ -132,9 +171,8 @@ export async function unitsGone(
         ? movements.get(e.referenceName)
         : undefined;
     if (e.quantity > 0) {
-      if (e.referenceType === ModelNameEnum.PurchaseReceipt) {
-        if (e.referenceName === receipt)
-          add(held, `${place}\u0000${own}`, e.quantity);
+      if (sourceOf(e.referenceType, e.referenceName) === own) {
+        add(held, `${place}\u0000${own}`, e.quantity);
       } else if (e.referenceType === ModelNameEnum.Shipment) {
         for (const l of lots) {
           const lot = `${place}\u0000${l.source}`;
@@ -163,7 +201,7 @@ export async function unitsGone(
     }
     // A return to the supplier names its receipt's lot, not `lots`.
     if (e.lot) {
-      if (e.lot === receipt) {
+      if (sourceOf(ModelNameEnum.PurchaseReceipt, e.lot) === own) {
         add(held, `${place}\u0000${own}`, e.quantity);
         out.documents.add(e.referenceName);
       }
@@ -182,14 +220,18 @@ export async function unitsGone(
       if (movement.type === MovementTypeEnum.MaterialTransfer) {
         add(carried, `${e.referenceName}\u0000${key}`, units);
       } else if (movement.type === MovementTypeEnum.MaterialIssue) {
-        const account = movement.accountOf(e.item, e.location, e.batch);
+        const to = issuedOf(movement, e);
         const list = out.issued.get(key) ?? [];
-        const same = list.find((x) => x.account === account);
+        const same = list.find((x) => sameTarget(x, to));
         if (same) same.units = round(same.units + units);
-        else if (account) list.push({ account, units });
+        else if (to.account) list.push({ ...to, account: to.account, units });
         out.issued.set(key, list);
       } else {
-        add(out.made, key, units);
+        const same = used.find(
+          (x) => x.key === key && x.movement === e.referenceName
+        );
+        if (same) same.units = round(same.units + units);
+        else used.push({ key, movement: e.referenceName, units });
       }
     }
   }
@@ -203,12 +245,124 @@ export async function unitsGone(
     const left = Math.min(held.get(k) ?? 0, lotsLeft.get(k) ?? 0);
     if (left > 0) out.moved.push({ ...p, left });
   }
+  for (const x of used) {
+    const into = await madeOf(fyo, x.movement, toDate, read, out.documents);
+    out.made.set(x.key, [
+      ...(out.made.get(x.key) ?? []),
+      { units: x.units, into },
+    ]);
+  }
   return out;
+}
+
+/**
+ * Where the goods made in `movement` are. Each took its part of the materials
+ * by the value it came in at. A production made later of these goods is
+ * followed the same way; `documents` gets all that is read.
+ */
+async function madeOf(
+  fyo: Fyo,
+  movement: string,
+  toDate: string,
+  read: ReadEntries,
+  documents: Set<string>
+): Promise<Made> {
+  const lot = sourceOf(ModelNameEnum.StockMovement, movement);
+  const names = (
+    (await fyo.db.getAllRaw(ModelNameEnum.StockMovementItem, {
+      fields: ['item', 'toLocation'],
+      filters: { parent: movement },
+    })) as { item: string; toLocation: string | null }[]
+  )
+    .filter((r) => r.toLocation)
+    .map((r) => r.item);
+  const out: Made = { stock: [], issued: [] };
+  const items = [...new Set(names)];
+  if (!items.length) return out;
+  const came = (await read(items)).filter(
+    (e) =>
+      e.quantity > 0 &&
+      items.includes(e.item) &&
+      sourceOf(e.referenceType, e.referenceName) === lot
+  );
+  const worth = came.reduce((a, e) => a + e.value.float, 0);
+  const units = came.reduce((a, e) => a + e.quantity, 0);
+  if (!units) return out;
+  const gone = await lotUnits(fyo, lot, items, toDate, read);
+  for (const d of gone.documents) documents.add(d);
+  const still = await receiptLotsLeft(fyo, items, lot, toDate);
+
+  // Goods of one kind, wherever they were put.
+  const kinds = new Map<string, { units: number; share: number }>();
+  for (const e of came) {
+    const k = itemKey(e.item, e.batch);
+    const at = kinds.get(k) ?? { units: 0, share: 0 };
+    at.units = round(at.units + e.quantity);
+    at.share += worth > 0 ? e.value.float / worth : e.quantity / units;
+    kinds.set(k, at);
+  }
+  for (const [key, kind] of kinds) {
+    const [item, batch] = key.split('\u0000');
+    const part = (n: number) => (kind.share * n) / kind.units;
+    const here = still
+      .filter((x) => x.left > 0 && itemKey(x.item, x.batch) === key)
+      .map((x) => ({ key, location: x.location, batch, lot, left: x.left }));
+    for (const x of [...here, ...gone.moved.filter((m) => m.key === key)])
+      out.stock.push({ ...x, item, share: part(x.left) });
+    for (const x of gone.issued.get(key) ?? [])
+      addIssued(out.issued, x, part(x.units));
+    for (const x of gone.made.get(key) ?? []) {
+      for (const s of x.into.stock)
+        out.stock.push({ ...s, share: s.share * part(x.units) });
+      for (const s of x.into.issued)
+        addIssued(out.issued, s, s.share * part(x.units));
+    }
+  }
+  return out;
+}
+
+const sameTarget = (a: IssuedTo, b: { [k in keyof IssuedTo]: string | null }) =>
+  a.account === b.account &&
+  a.costCenter === b.costCenter &&
+  a.project === b.project;
+
+function addIssued(list: Made['issued'], to: IssuedTo, share: number) {
+  const same = list.find((x) => sameTarget(x, to));
+  if (same) same.share += share;
+  else
+    list.push({
+      account: to.account,
+      costCenter: to.costCenter,
+      project: to.project,
+      share,
+    });
 }
 
 interface MovementRead {
   type: string;
-  accountOf: (item: string, location: string, batch: string) => string | null;
+  lines: (Record<'item' | 'location' | 'batch', string> & {
+    account: string | null;
+    costCenter: string | null;
+    project: string | null;
+    left: number;
+  })[];
+}
+
+/**
+ * The issue's line an entry is from. An issue may have an item twice, for two
+ * accounts or cost centres: its entries come in the order of its lines.
+ */
+function issuedOf(movement: MovementRead, e: ValuedEntry) {
+  const mine = movement.lines.filter(
+    (l) => l.item === e.item && l.location === e.location && l.batch === e.batch
+  );
+  const line = mine.find((l) => l.left > 1e-9) ?? mine[0];
+  if (line) line.left = round(line.left + e.quantity);
+  return {
+    account: line?.account ?? null,
+    costCenter: line?.costCenter ?? null,
+    project: line?.project ?? null,
+  };
 }
 
 async function movementsOf(
@@ -222,8 +376,19 @@ async function movementsOf(
     filters: { name: ['in', names] },
   })) as { name: string; movementType: string }[];
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockMovementItem, {
-    fields: ['parent', 'item', 'fromLocation', 'batch', 'account'],
+    fields: [
+      'parent',
+      'item',
+      'fromLocation',
+      'batch',
+      'account',
+      'quantity',
+      'costCenter',
+      'project',
+    ],
     filters: { parent: ['in', names] },
+    orderBy: 'idx',
+    order: 'asc',
   })) as Record<string, string | null>[];
   const issues = heads
     .filter((h) => h.movementType === MovementTypeEnum.MaterialIssue)
@@ -254,29 +419,43 @@ async function movementsOf(
       null;
     out.set(h.name, {
       type: h.movementType,
-      accountOf: (item, location, batch) =>
-        mine.find(
-          (r) =>
-            r.item === item &&
-            r.fromLocation === location &&
-            (r.batch || '') === batch
-        )?.account || byDefault,
+      lines: mine
+        .filter((r) => r.fromLocation)
+        .map((r) => ({
+          item: String(r.item),
+          location: String(r.fromLocation),
+          batch: r.batch || '',
+          account: r.account || byDefault,
+          costCenter: r.costCenter || null,
+          project: r.project || null,
+          left: Number(r.quantity ?? 0),
+        })),
     });
   }
   return out;
 }
 
 /** Part of a line's amount that went to an account its units were issued to. */
-export interface IssuedAmount {
-  account: string;
+export interface IssuedAmount extends IssuedTo {
+  amount: Money;
+}
+
+/** Part of it that goes on the lot of goods made of its units. */
+export interface MadeAmount {
+  item: string;
+  location: string;
+  batch: string;
+  lot: string;
+  /** Units of the made goods still there. */
+  left: number;
   amount: Money;
 }
 
 /**
  * Takes `units` that are no longer in stock out of `gone`, and gives their
- * `amount` to the accounts they were issued to: issued ones first, then those
- * used in production, the rest sold. What is in neither list stays with the
- * cost of goods sold.
+ * `amount` to where they went: issued ones first, then those used in
+ * production (`made`: what goes on the goods made of them), the rest sold.
+ * What is in neither list stays with the cost of goods sold.
  */
 export function shareGone(
   fyo: Fyo,
@@ -284,9 +463,27 @@ export function shareGone(
   key: string,
   units: number,
   amount: Money
-): { issued: IssuedAmount[]; made: number } {
+): { issued: IssuedAmount[]; made: MadeAmount[] } {
   const decimals = decimalsOf(fyo);
   const issued: IssuedAmount[] = [];
+  const made: MadeAmount[] = [];
+  const put = (to: IssuedTo, share: Money) => {
+    if (share.isZero()) return;
+    const same = issued.find((x) => sameTarget(x, to));
+    if (same) same.amount = same.amount.add(share);
+    else
+      issued.push({
+        account: to.account,
+        costCenter: to.costCenter,
+        project: to.project,
+        amount: share,
+      });
+  };
+  const partOf = (whole: Money, n: number, of: number) =>
+    roundHalfAwayFromZero(whole.mul(String(n)).div(String(of)), decimals);
+  // A share of 1: as a number, for more places than an amount keeps.
+  const shareOf = (whole: Money, share: number) =>
+    roundHalfAwayFromZero(fyo.pesa((whole.float * share).toFixed(6)), decimals);
   let rest = units;
   let given = fyo.pesa(0);
   for (const x of gone.issued.get(key) ?? []) {
@@ -301,9 +498,69 @@ export function shareGone(
         )
       : amount.sub(given);
     given = given.add(share);
-    if (!share.isZero()) issued.push({ account: x.account, amount: share });
+    put(x, share);
   }
-  const made = Math.min(rest, gone.made.get(key) ?? 0);
-  if (made) gone.made.set(key, round((gone.made.get(key) ?? 0) - made));
+  for (const x of gone.made.get(key) ?? []) {
+    const take = Math.min(rest, x.units);
+    if (!(take > 0)) continue;
+    x.units = round(x.units - take);
+    rest = round(rest - take);
+    const whole = rest ? partOf(amount, take, units) : amount.sub(given);
+    given = given.add(whole);
+    // Its own rounding goes to the last place, unless some were sold.
+    const all = [...x.into.stock, ...x.into.issued];
+    const allHere = all.reduce((a, s) => a + s.share, 0) > 1 - 1e-6;
+    let placed = whole.sub(whole);
+    all.forEach((s, i) => {
+      const share =
+        allHere && i === all.length - 1
+          ? whole.sub(placed)
+          : shareOf(whole, s.share);
+      placed = placed.add(share);
+      if ('account' in s) put(s, share);
+      else if (!share.isZero())
+        made.push({
+          item: s.item,
+          location: s.location,
+          batch: s.batch,
+          lot: s.lot,
+          left: s.left,
+          amount: share,
+        });
+    });
+  }
   return { issued, made };
+}
+
+/**
+ * Of these lots, those of goods made in a production, each with the items
+ * that went into them.
+ */
+export async function inGoodsMade(
+  fyo: Fyo,
+  lots: (string | undefined)[]
+): Promise<Map<string, Set<string>>> {
+  const out = new Map<string, Set<string>>();
+  const prefix = sourceOf(ModelNameEnum.StockMovement, '');
+  const names = [...new Set(lots)]
+    .filter((l): l is string => !!l?.startsWith(prefix))
+    .map((l) => l.slice(prefix.length));
+  if (!names.length) return out;
+  const makes = (
+    (await fyo.db.getAllRaw(ModelNameEnum.StockMovement, {
+      fields: ['name'],
+      filters: {
+        name: ['in', names],
+        movementType: MovementTypeEnum.Manufacture,
+      },
+    })) as { name: string }[]
+  ).map((m) => m.name);
+  if (!makes.length) return out;
+  for (const name of makes) out.set(prefix + name, new Set());
+  for (const r of (await fyo.db.getAllRaw(ModelNameEnum.StockMovementItem, {
+    fields: ['parent', 'item', 'fromLocation'],
+    filters: { parent: ['in', makes] },
+  })) as { parent: string; item: string; fromLocation: string | null }[])
+    if (r.fromLocation) out.get(prefix + r.parent)?.add(r.item);
+  return out;
 }

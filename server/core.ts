@@ -68,6 +68,7 @@ import {
   waitingTillValuesOnOpen,
 } from './postedLoyaltyValueOnOpen';
 import { sourcesOnOpen } from './sourcesOnOpen';
+import { discountOnOpen } from './discountOnOpen';
 import { vatInCostOnOpen } from './vatInCostOnOpen';
 import { setupCurrencyRefusal } from './setupCurrency';
 
@@ -377,6 +378,7 @@ async function openCompany(fyo: Fyo, dbPath: string) {
   // Issue 287: bills whose VAT is in the cost, after an older build dropped
   // their mark. Never stops the open.
   await vatInCostOnOpen(fyo, dbPath);
+  await discountOnOpen(fyo, dbPath);
   // Issue 231 part 2: attached source files missing from sources/ come
   // back from the backups. Never stops the open.
   await sourcesOnOpen(fyo, dbPath);

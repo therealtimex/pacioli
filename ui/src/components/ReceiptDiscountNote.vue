@@ -15,6 +15,9 @@
  * what the goods cost, the same way. The amounts are then said as changes of
  * the cost, with their sign, for stock, the cost of goods sold and any
  * account units were issued to.
+ *
+ * Issue 302: with units that were issued to an account, or made into other
+ * goods still in stock, a discount too is said place by place.
  */
 import { computed } from 'vue';
 import { amt } from '../lib/format';
@@ -38,19 +41,27 @@ const once = (field: 'rated' | 'atNet') => {
   for (const r of props.discount.rows) seen.set(r.item, r[field] ?? 0);
   return [...seen.values()].reduce((a, n) => a + n, 0);
 };
+/** Issue 302: some of it is on an account, or on goods made of the units. */
+const elsewhere = computed(() =>
+  props.discount.rows.some((r) => r.issued?.length || r.made?.length)
+);
 /**
- * Issue 287: how the goods' cost changes, by where they are. An invoice's
- * amounts are taken off the cost, a debit note's are put on it.
+ * How the goods' cost changes, by where they are. With VAT (issue 287) an
+ * invoice's amounts are taken off the cost and a debit note's put on it, each
+ * with its sign; a discount's are said as they are.
  */
 const vatWhere = computed(() => {
-  const sign = props.discount.kind === 'note' ? 1n : -1n;
+  const sign = props.discount.kind === 'note' || !props.discount.vat ? 1n : -1n;
   const units = (rows: (string | undefined)[]) =>
     sign * sumUnits(rows.map((r) => r ?? '0'));
   const issued = new Map<string, bigint>();
   for (const r of props.discount.rows)
     for (const x of r.issued ?? [])
       issued.set(x.account, (issued.get(x.account) ?? 0n) + units([x.amount]));
-  const gone = [...issued.values()].reduce((a, n) => a + n, 0n);
+  const made = units(
+    props.discount.rows.flatMap((r) => (r.made ?? []).map((x) => x.amount))
+  );
+  const gone = [...issued.values()].reduce((a, n) => a + n, made);
   const say = (key: string, n: bigint, account = '') =>
     n === 0n
       ? []
@@ -63,12 +74,24 @@ const vatWhere = computed(() => {
   return [
     ...say('vatInStock', units(props.discount.rows.map((r) => r.inStock))),
     ...say('vatSold', units(props.discount.rows.map((r) => r.sold)) - gone),
+    ...say('vatMade', made),
     ...[...issued].flatMap(([account, n]) => say('vatIssued', n, account)),
   ].join('; ');
 });
-const made = computed(() =>
-  props.discount.rows.reduce((a, r) => a + (r.made ?? 0), 0)
-);
+/** Issue 302: accounts whose schedule or asset doesn't follow by itself. */
+const notExpense = computed(() => [
+  ...new Set(
+    props.discount.rows.flatMap((r) =>
+      (r.issued ?? []).filter((x) => x.notExpense).map((x) => x.account)
+    )
+  ),
+]);
+/** Of a row's `sold`, what is on the cost of goods sold. */
+const soldOf = (r: ReceiptDiscount['rows'][number]) =>
+  unitsToString(
+    sumUnits([r.sold]) -
+      sumUnits([...(r.issued ?? []), ...(r.made ?? [])].map((x) => x.amount))
+  );
 /** Issue 287: the VAT on units already sent back, as an amount. */
 const backAmount = computed(() =>
   amt(back.value.replace(/^-/, ''), props.currency)
@@ -92,6 +115,12 @@ const lead = computed(() => {
         where: vatWhere.value,
       }
     );
+  if (props.discount.kind === 'note' && elsewhere.value)
+    return t(`receiptDiscount.note${posted()}`, {
+      rated: once('rated'),
+      receipt: props.discount.receipt,
+      where: vatWhere.value,
+    });
   if (props.discount.kind === 'note') {
     const inStock = total('inStock');
     const sold = total('sold');
@@ -111,6 +140,11 @@ const lead = computed(() => {
       `receiptDiscount.corrects${props.discount.posted ? 'Posted' : ''}`,
       { invoice: props.discount.corrects, receipt: props.discount.receipt }
     );
+  if (elsewhere.value)
+    return t(`receiptDiscount.follows${posted()}`, {
+      receipt: props.discount.receipt,
+      where: vatWhere.value,
+    });
   const inStock = total('inStock');
   const sold = total('sold');
   const which =
@@ -171,7 +205,7 @@ const lead = computed(() => {
                   left: r.left,
                   units: r.units,
                   inStock: amt(r.inStock, currency),
-                  sold: amt(r.sold, currency),
+                  sold: amt(soldOf(r), currency),
                 })
               : t('receiptDiscount.row', {
                   item: r.item,
@@ -194,11 +228,19 @@ const lead = computed(() => {
         }}
       </p>
       <p
-        v-if="discount.vat && made"
+        v-if="discount.corrects && elsewhere"
         class="mt-1 text-sm"
-        data-test="receipt-discount-made"
+        data-test="receipt-discount-where"
       >
-        {{ t('receiptDiscount.vatMade', { count: made }) }}
+        {{ t('receiptDiscount.where', { where: vatWhere }) }}
+      </p>
+      <p
+        v-for="account in notExpense"
+        :key="account"
+        class="mt-1 text-sm"
+        data-test="receipt-discount-not-expense"
+      >
+        {{ t('receiptDiscount.notExpense', { account }) }}
       </p>
       <template v-if="!discount.vat">
         <p class="mt-1 text-sm" data-test="receipt-discount-why">

@@ -103,10 +103,20 @@ export interface ReceiptDiscount {
     sold: string;
     /** Issue 221 S3: on units already gone back: stays on 3389. */
     back?: string;
-    /** Issue 287: of `sold`, what goes to accounts units were issued to. */
-    issued?: { account: string; amount: string }[];
-    /** Issue 287: of the units in `sold`, those used in production. */
-    made?: number;
+    /**
+     * Issues 287, 302: of `sold`, what goes to accounts units were issued to.
+     * `notExpense`: the account isn't an expense (242, 2411, 154), so what was
+     * made of its balance, a schedule or an asset, doesn't follow by itself.
+     */
+    issued?: {
+      account: string;
+      amount: string;
+      costCenter?: string;
+      project?: string;
+      notExpense?: true;
+    }[];
+    /** Issue 302: of `sold`, what goes on goods in stock made of the units. */
+    made?: { item: string; location: string; left: number; amount: string }[];
     /** A note's units taken back at net, and at the receipt's rate. */
     atNet?: number;
     rated?: number;

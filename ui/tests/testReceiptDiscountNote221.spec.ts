@@ -245,7 +245,7 @@ test("issue 221 S3: a receipt return's units, as not yet invoiced and invoiced, 
 
 test('issue 287: the VAT of a bill, added to what its goods cost', async (t) => {
   // 100,000 VAT less a discount of 20,000 on 10 units: 4 in stock, 3 issued,
-  // 2 sold, 1 used in production.
+  // 2 sold, 1 made into something else, in stock.
   const vat = {
     ...base,
     vat: true as const,
@@ -257,19 +257,25 @@ test('issue 287: the VAT of a bill, added to what its goods cost', async (t) => 
         inStock: '-32000.00',
         sold: '-48000.00',
         issued: [{ account: '6422 - Synthetic', amount: '-24000.00' }],
-        made: 1,
+        made: [
+          {
+            item: 'Synthetic 2',
+            location: 'Synthetic store',
+            left: 1,
+            amount: '-8000.00',
+          },
+        ],
       },
     ],
   };
   const bill = await said(vat);
   t.ok(
-    /changes their cost by: \D*32,000\D* on the goods still in stock; \D*24,000\D* in the cost of goods sold; \D*24,000\D* on 6422 - Synthetic\./.test(
+    /changes their cost by: \D*32,000\D* on the goods still in stock; \D*16,000\D* in the cost of goods sold; \D*8,000\D* in goods in stock made of them; \D*24,000\D* on 6422 - Synthetic\./.test(
       bill
     ),
     bill
   );
   t.notOk(bill.includes('−'), 'added: no minus');
-  t.ok(bill.includes('1 of the units were used in production'));
   t.notOk(bill.includes('VN-Q12') || bill.includes('takes a discount'), bill);
   t.ok(
     (await said({ ...vat, posted: true })).includes('changed their cost by')
@@ -301,4 +307,59 @@ test('issue 287: the VAT of a bill, added to what its goods cost', async (t) => 
     const other = await said(vat, lang);
     t.notOk(other.includes('receiptDiscount.') || /[{}]/.test(other), other);
   }
+});
+
+test('issue 302: a discount on goods used, made into others, and sold', async (t) => {
+  // 100,000 on 10 units: 3 in stock, 4 used, 2 made into others, 1 sold.
+  const discount = {
+    ...base,
+    rows: [
+      {
+        ...row,
+        units: 10,
+        left: 3,
+        discount: '100000.00',
+        inStock: '30000.00',
+        sold: '70000.00',
+        issued: [
+          {
+            account: '242 - Synthetic',
+            amount: '40000.00',
+            notExpense: true as const,
+          },
+        ],
+        made: [
+          {
+            item: 'Synthetic 2',
+            location: 'Synthetic store',
+            left: 1,
+            amount: '20000.00',
+          },
+        ],
+      },
+    ],
+  };
+  const bill = await said(discount);
+  for (const amount of ['30,000', '10,000', '20,000', '40,000'])
+    t.ok(bill.includes(amount), `${amount} is said: ${bill}`);
+  t.notOk(bill.includes('70,000'), 'not as if all of it were sold');
+  t.ok(bill.includes("242 - Synthetic isn't an expense account"), bill);
+  t.ok(
+    (await said({ ...discount, posted: true })).includes('wherever they were')
+  );
+  const note = await said({
+    ...discount,
+    kind: 'note',
+    rows: [{ ...discount.rows[0], rated: 10, atNet: 0 }],
+  });
+  t.ok(note.startsWith('This debit note takes back 10'), note);
+  t.ok(note.includes('40,000'), note);
+  const entry = await said({ ...discount, corrects: 'PINV-SYN-1' });
+  t.ok(/10,000\D* off the cost of goods sold/.test(entry), entry);
+  t.ok(entry.includes('Where the discount goes'), entry);
+  for (const lang of ['vi', 'pl'] as const)
+    for (const kind of [{}, { posted: true }, { corrects: 'PINV-SYN-1' }]) {
+      const other = await said({ ...discount, ...kind }, lang);
+      t.notOk(other.includes('receiptDiscount.') || /[{}]/.test(other), other);
+    }
 });

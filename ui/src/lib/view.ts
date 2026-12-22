@@ -193,10 +193,10 @@ export interface ReceiptDiscount {
     inStock: string;
     sold: string;
     back?: string;
-    /** Issue 287: of `sold`, what went to accounts units were issued to. */
-    issued?: { account: string; amount: string }[];
-    /** Issue 287: units used in production. */
-    made?: number;
+    /** Issues 287, 302: of `sold`, on accounts units were issued to. */
+    issued?: { account: string; amount: string; notExpense?: true }[];
+    /** Issue 302: of `sold`, on goods in stock made of the units. */
+    made?: { item: string; location: string; left: number; amount: string }[];
     atNet?: number;
     rated?: number;
     unbilled?: number;
@@ -954,6 +954,8 @@ export interface PostingDifference {
   };
   /** Issue 287: a bill's VAT left this account under 133 for the cost. */
   vatInCost?: { account: string; amount: string };
+  /** Issue 302: its discount left the cost of goods sold for these. */
+  discountMoved?: { account: string; amount: string; to: string[] };
 }
 
 /**
