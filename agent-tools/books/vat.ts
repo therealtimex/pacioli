@@ -32,6 +32,11 @@ import {
   moveBookStartOpening,
 } from 'reports/statements/ledger';
 import { LedgerEntry } from 'reports/types';
+import {
+  oldWriteOffRows,
+  oldWriteOffTaxWords,
+  type OldWriteOffTax,
+} from './oldWriteOffs';
 import { remarksOf } from '../ledgerAccounts';
 import { moneyToString } from '../money';
 import { ledgerRows } from '../tools/statements';
@@ -49,6 +54,18 @@ import {
   EvaluatedBook,
   takes,
 } from './engine';
+
+/** Issue 263: the lines under a tax book, only those with an amount. */
+const taxLines = (found: [OldWriteOffTax['kind'], Money][]) => {
+  const oldWriteOffTax = found
+    .filter(([, v]) => !v.isZero())
+    .map(([kind, v]) => ({
+      kind,
+      amount: moneyToString(v),
+      words: oldWriteOffTaxWords(kind, moneyToString(v)),
+    }));
+  return oldWriteOffTax.length ? { oldWriteOffTax } : {};
+};
 
 const day = (e: LedgerEntry) => e.date!.toISOString().slice(0, 10);
 
@@ -73,6 +90,7 @@ export async function vatBook(
   const isReturn = (a: string) =>
     !!reads.returns?.length && takes(chart.code(a), reads.returns, undefined);
   const least = (a: Money, b: Money) => (a.lt(b) ? a : b);
+  const carried = (v: Money) => (v.isNegative() ? zero() : v);
   const netOf = (e: LedgerEntry) =>
     zero()
       .add(e.debit ?? 0)
@@ -106,6 +124,10 @@ export async function vatBook(
     vouchers.set(k, [...(vouchers.get(k) ?? []), e]);
   }
 
+  // Issue 263: what an older payment's write-off made look paid or refunded.
+  const backOut = await oldWriteOffRows(fyo, [...vouchers.values()].flat());
+  let notPaid = zero();
+  let notRefunded = zero();
   const deductions: { referenceType: string; referenceName: string }[] = [];
   interface Doc {
     e: LedgerEntry;
@@ -151,7 +173,15 @@ export async function vatBook(
     const salesReturn = rows.some(
       (r) => isReturn(r.account) && !netOf(r).isNegative() && !netOf(r).isZero()
     );
+    const moneyBack = rows.reduce(
+      (a, r) => (isMoney(r.account) ? a.add(backOut.get(r.name) ?? 0) : a),
+      zero()
+    );
     doc.paid = salesReturn ? zero() : least(outRest, credits(isMoney));
+    if (!doc.paid.isZero() && !moneyBack.isZero())
+      notPaid = notPaid
+        .add(doc.paid)
+        .sub(least(outRest, carried(credits(isMoney).sub(moneyBack))));
     doc.output = credits(isOut).sub(outRest.sub(doc.paid));
     const inRest = inCredit.sub(deducted);
     // core2 r127 (verifier-2 r126b S3 1): income credited beside a refund
@@ -167,6 +197,10 @@ export async function vatBook(
         netOf(r).isNegative()
     );
     doc.refunded = purchaseReturn ? zero() : least(inRest, debits(isMoney));
+    if (!doc.refunded.isZero() && !moneyBack.isZero())
+      notRefunded = notRefunded
+        .add(doc.refunded)
+        .sub(least(inRest, carried(debits(isMoney).sub(moneyBack))));
     doc.input = debits(isIn).sub(inRest.sub(doc.refunded));
     if (
       doc.input.isZero() &&
@@ -233,7 +267,6 @@ export async function vatBook(
   const paid = sum((d) => d.paid);
   const refunded = sum((d) => d.refunded);
   const closing = opening.add(input).sub(output).add(paid).sub(refunded);
-  const carried = (v: Money) => (v.isNegative() ? zero() : v);
   const payable = (v: Money) => (v.isNegative() ? v.neg() : zero());
 
   fixed('opening', words.opening);
@@ -303,6 +336,10 @@ export async function vatBook(
         heading: '',
         rows,
         ...(deductions.length ? { alsoReads: deductions } : {}),
+        ...taxLines([
+          ['paid', notPaid],
+          ['refunded', notRefunded],
+        ]),
         opening: money(opening),
         debit: money(debit),
         credit: money(credit),
@@ -425,12 +462,18 @@ export async function taxDue(
   // money credits not yet taken by another tax (a fine beside it is not
   // tax), unless the voucher debits revenue (a sales return lowers (2)).
   const moneyLeft = new Map<string, Money>();
+  // Issue 263: the same without an older payment's write-off, and what it
+  // made look paid.
+  const backOut = await oldWriteOffRows(fyo, [...byVoucher.values()].flat());
+  const reallyLeft = new Map<string, Money>();
+  const notPaid: [OldWriteOffTax['kind'], Money][] = [];
   const isReturn = (a: string) =>
     !!spec.returns?.length && takes(chart.code(a), spec.returns, undefined);
   for (const t of spec.taxes) {
     let opening = zero();
     let payable = zero();
     let paid = zero();
+    let falsely = zero();
     for (const e of all) {
       if (!on(e.account, t.account)) continue;
       const net = netOf(e);
@@ -455,6 +498,16 @@ export async function taxDue(
           );
         const p = net.lt(left) ? net : left;
         moneyLeft.set(vkey(e), left.sub(p));
+        const really =
+          reallyLeft.get(vkey(e)) ??
+          rows.reduce(
+            (a, r) =>
+              isMoney(r.account) ? a.sub(backOut.get(r.name) ?? 0) : a,
+            left
+          );
+        const q = really.isNegative() ? zero() : net.lt(really) ? net : really;
+        reallyLeft.set(vkey(e), really.sub(q));
+        falsely = falsely.add(p).sub(q);
         paid = paid.add(p);
         payable = payable.sub(net.sub(p));
       }
@@ -465,6 +518,7 @@ export async function taxDue(
         });
     }
     const closing = opening.add(payable).sub(paid);
+    notPaid.push([t.paid ? 'paid' : 'payable', falsely]);
     amounts.push({ account: t.account, opening, closing });
     if (t.opening) before.push(row('openingPayable', t.opening, opening));
     const worked = t.workedOut && workedOut?.[t.workedOut.tax];
@@ -529,7 +583,9 @@ export async function taxDue(
   }
   return {
     before: before.length ? [section('taxOpening', before, [])] : [],
-    after: [section('taxDue', after, [...read.values()])],
+    after: [
+      { ...section('taxDue', after, [...read.values()]), ...taxLines(notPaid) },
+    ],
     check: {
       id: 'tax-due-equals-trial-balance',
       label: {

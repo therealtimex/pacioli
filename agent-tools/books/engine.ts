@@ -60,6 +60,12 @@ import {
   moveBookStartOpening,
 } from 'reports/statements/ledger';
 import {
+  oldWriteOffRows,
+  oldWriteOffWords,
+  type OldWriteOffs,
+  type OldWriteOffTax,
+} from './oldWriteOffs';
+import {
   businessLineShares,
   NO_BUSINESS_LINE,
   revenueVouchers,
@@ -200,6 +206,13 @@ export interface BookSection {
    * each asset's purchase, depreciation and disposal.
    */
   alsoReads?: { referenceType: string; referenceName: string }[];
+  /**
+   * Issue 263: what payments posted before it have too much on each side of
+   * this cash account (oldWriteOffs.ts); absent with none.
+   */
+  oldWriteOffs?: OldWriteOffs;
+  /** The same payments' write-offs a tax book reads as tax paid. */
+  oldWriteOffTax?: OldWriteOffTax[];
   opening: string;
   debit: string;
   credit: string;
@@ -810,6 +823,7 @@ async function ledgerBook(
     return addMonths(fy, Math.floor(months / 3) * 3);
   };
 
+  const backOut = await oldWriteOffRows(fyo, inPeriod);
   const sections: BookSection[] = [];
   let bookDebit = zero();
   let bookCredit = zero();
@@ -985,12 +999,24 @@ async function ledgerBook(
             ? `${def.headings.party.local}: ${party || '(không có đối tượng)'}`
             : '',
         ].filter(Boolean);
+    const tooMuch = g.period.reduce(
+      (a, e) => a.add(backOut.get(e.name) ?? 0),
+      zero()
+    );
     sections.push({
       key: key.replace('\u0000', '|'),
       account: { name: account, code: chart.code(account) },
       party: reads.sectionBy === 'party' ? party || null : null,
       heading: headingWords.join('; '),
       rows,
+      ...(tooMuch.isZero()
+        ? {}
+        : {
+            oldWriteOffs: {
+              amount: money(tooMuch),
+              words: oldWriteOffWords(money(tooMuch)),
+            },
+          }),
       opening: money(opening),
       debit: money(debit),
       credit: money(credit),
