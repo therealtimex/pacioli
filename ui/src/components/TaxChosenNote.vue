@@ -24,19 +24,18 @@ const words = (c: TaxChosen) => {
 </script>
 
 <template>
-  <Notice
-    v-if="chosen?.length"
-    level="attention"
-    :title="t('taxChosen.title')"
-    data-test="tax-chosen"
-  >
-    <p
-      v-for="(c, i) in chosen"
-      :key="c.row"
-      :class="{ 'mt-2': i > 0 }"
-      data-test="tax-chosen-line"
-    >
-      {{ words(c) }}
-    </p>
-  </Notice>
+  <!-- In a box of its own: a Notice is as wide as its parent, so a margin set
+       on it (a batch's row) would push it out of the card. -->
+  <div v-if="chosen?.length" data-test="tax-chosen">
+    <Notice level="attention" :title="t('taxChosen.title')">
+      <p
+        v-for="(c, i) in chosen"
+        :key="c.row"
+        :class="{ 'mt-2': i > 0 }"
+        data-test="tax-chosen-line"
+      >
+        {{ words(c) }}
+      </p>
+    </Notice>
+  </div>
 </template>

@@ -120,3 +120,15 @@ test('issue 256: a typed line whose item has the other side’s tax', async (t) 
         }
     });
 });
+
+test('issue 256: a margin set on the note stays inside its card', async (t) => {
+  const html = (
+    await renderSfc(file, { chosen: [line], schemaName: 'PurchaseInvoice' })
+  ).replace(/<!--.*?-->/gs, '');
+  const root = /<div[^>]*>/.exec(html)?.[0] ?? '';
+  t.ok(root.includes('data-test="tax-chosen"'), root);
+  t.notOk(
+    /ui-notice/.test(root),
+    "the outer box isn't the Notice, which is full width: a batch indents it"
+  );
+});
