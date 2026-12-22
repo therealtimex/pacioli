@@ -124,7 +124,7 @@ inCompany('the way out when an approval holds the draft', async (t, c, fyo) => {
   const [x] = v.sourceCancelled;
   t.deepEqual(x.draftEntries, [pending, approved].sort(), 'both are named');
   t.ok(
-    /discard them and draft those months/.test(x.words.en) &&
+    /Discard them and draft those months/.test(x.words.en) &&
       x.words.vi.includes('các bản nháp này'),
     `as several: ${x.words.en} / ${x.words.vi}`
   );
@@ -265,6 +265,58 @@ inCompany(
     );
   }
 );
+
+inCompany(
+  'earlier months booked by hand, then the bill cancelled',
+  async (t, c) => {
+    const source = await c.je('2026-01-05', [
+      { account: '242', debit: '12000000' },
+      { account: '1121-07', credit: '12000000' },
+    ]);
+    for (const date of ['2026-01-31', '2026-02-28'])
+      await c.je(date, [
+        { account: '6422', debit: '1000000' },
+        { account: '242', credit: '1000000' },
+      ]);
+    await c.write('create_allocation_schedule', {
+      code: 'PB-1',
+      kind: 'Prepaid Expense',
+      sourceType: 'JournalEntry',
+      sourceName: source,
+      openingDate: '2026-02-28',
+      total: '10000000',
+      balanceAccount: '242',
+      targetAccount: '6422',
+      months: 10,
+    });
+    t.ok((await state(c, '2026-02-28')).ties, 'it ties before');
+    await c.cancel(source);
+    const v = await state(c, '2026-02-28');
+    t.deepEqual(
+      [
+        v.ledger.map((l: Any) => [Number(l.ledger), Number(l.remaining)]),
+        v.ties,
+        namesOf(v),
+      ],
+      [[[-2 * M, 0]], false, ['PB-1']],
+      'the two months by hand are left on 242: it does not tie'
+    );
+  }
+);
+
+inCompany('made again, with no new schedule yet', async (t, c) => {
+  await c.cancel(await c.schedule('PB-1', '12000000', 12));
+  await c.je('2026-03-06', [
+    { account: '242', debit: '12000000' },
+    { account: '1121-07', credit: '12000000' },
+  ]);
+  const v = await state(c, '2026-03-31');
+  t.deepEqual(
+    [v.ledger.map((l: Any) => [Number(l.ledger), Number(l.remaining)]), v.ties],
+    [[[12 * M, 0]], false],
+    'the new amount has no schedule: it does not tie'
+  );
+});
 
 inCompany('named only in the months it covered', async (t, c) => {
   await c.cancel(await c.schedule('PB-1', '3000000', 3));

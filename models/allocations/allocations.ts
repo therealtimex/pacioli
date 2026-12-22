@@ -351,6 +351,15 @@ async function cancelledSource(
   const b = await bookedFor(fyo, s, asOf);
   const posted = b.postedEntries.join(', ');
   const drafts = b.draftEntries.join(', ');
+  const several = b.draftEntries.length > 1;
+  const draftWords = {
+    en: several
+      ? ` These drafts can't be posted: ${drafts}. Discard them and draft those months again: ${s.name} is left out.`
+      : ` The draft ${drafts} can't be posted. Discard it and draft that month again: ${s.name} is left out.`,
+    vi: several
+      ? ` Không thể ghi sổ các bản nháp: ${drafts}. Hãy bỏ các bản nháp này rồi lập lại phân bổ các tháng đó, không gồm ${s.name}.`
+      : ` Không thể ghi sổ bản nháp ${drafts}. Hãy bỏ bản nháp này rồi lập lại phân bổ tháng đó, không gồm ${s.name}.`,
+  };
   return {
     schedule: s.name,
     kind: s.kind,
@@ -363,29 +372,17 @@ async function cancelledSource(
       en:
         `Nothing is drafted for ${s.name}: ${s.sourceName}, which it spreads, is cancelled.` +
         (posted
-          ? ` Its allocations ${posted} are still posted: ask your accountant to cancel them.`
+          ? ` Its allocations ${posted} are still posted: ask your accountant to cancel them, then draft those months again so that the other schedules get theirs.`
           : '') +
-        (drafts
-          ? ` ${drafts} can't be posted: discard ${
-              b.draftEntries.length > 1
-                ? 'them and draft those months'
-                : 'it and draft that month'
-            } again, without ${s.name}.`
-          : '') +
-        ' If the document was made again, set up a new schedule for the new one.',
+        (drafts ? draftWords.en : '') +
+        ' If the document was made again, ask your agent to set up a new schedule for the new one.',
       vi:
         `Không lập phân bổ cho ${s.name}: chứng từ gốc ${s.sourceName} đã bị hủy.` +
         (posted
-          ? ` Các bút toán phân bổ ${posted} vẫn còn trên sổ: hãy nhờ kế toán hủy.`
+          ? ` Các bút toán phân bổ ${posted} vẫn còn trên sổ: hãy nhờ kế toán hủy, rồi lập lại phân bổ các tháng đó cho những lịch còn lại.`
           : '') +
-        (drafts
-          ? ` Không thể ghi sổ ${drafts}: hãy bỏ ${
-              b.draftEntries.length > 1
-                ? 'các bản nháp này rồi lập lại phân bổ các tháng đó'
-                : 'bản nháp này rồi lập lại phân bổ tháng đó'
-            }, không gồm ${s.name}.`
-          : '') +
-        ' Nếu đã lập lại chứng từ, hãy lập lịch phân bổ mới cho chứng từ mới.',
+        (drafts ? draftWords.vi : '') +
+        ' Nếu đã lập lại chứng từ, hãy nhờ trợ lý lập lịch phân bổ mới cho chứng từ mới.',
     },
   };
 }
@@ -616,7 +613,8 @@ export async function allocationStates(
 }> {
   const states: ScheduleState[] = [];
   const sourceCancelled: CancelledSource[] = [];
-  // An account a cancelled source's allocations are still posted on.
+  // The accounts of schedules with a cancelled source: still compared, as
+  // months booked by hand (naming no schedule) may be left on them.
   const left = new Map<string, AllocationKind>();
   for (const s of await allocationSchedules(fyo)) {
     // A schedule exists from its opening date (brought in part-way) or
@@ -630,7 +628,7 @@ export async function allocationStates(
     if (s.sourceCancelled) {
       const x = await cancelledSource(fyo, s, asOf);
       sourceCancelled.push(x);
-      if (x.postedEntries.length) left.set(s.balanceAccount, s.kind);
+      left.set(s.balanceAccount, s.kind);
       continue;
     }
     const b = await bookedFor(fyo, s, asOf);
@@ -658,6 +656,7 @@ export async function allocationStates(
       (on[0]?.schedule.kind ?? left.get(account)) === 'Deferred Revenue'
         ? net.neg()
         : net;
+    if (!on.length && balance.isZero()) continue;
     const remaining = on.reduce((a, s) => a.add(s.remaining), fyo.pesa(0));
     ledger.push({ account, balance, remaining });
   }
