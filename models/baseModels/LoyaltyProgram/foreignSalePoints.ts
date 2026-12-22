@@ -146,7 +146,13 @@ async function differing(
       orderBy: ['date', 'name'],
       order: 'asc',
     })) as Row[]
-  ).filter((s) => s.currency && s.loyaltyProgram && !s.redeemLoyaltyPoints);
+  ).filter(
+    (s) =>
+      s.currency &&
+      // A return takes the program its customer is in then, or none.
+      (s.returnAgainst || s.loyaltyProgram) &&
+      !s.redeemLoyaltyPoints
+  );
   if (!sales.length) return [];
 
   const returns = new Map<string, Row[]>();

@@ -6887,7 +6887,6 @@ export default language({
     'loyalty.foreign.none':
       'Hóa đơn này không tích điểm nào; theo quy tắc là {right}. Có thể vì lý do khác, chẳng hạn chương trình đang tắt lúc đó, nên hãy kiểm tra trước.',
     'loyalty.foreign.showMore': 'Hiện thêm (còn {count})',
-    'loyalty.foreign.customers.one': '{count} khách hàng',
     'loyalty.foreign.customers.other': '{count} khách hàng',
     'loyalty.pointsLink': 'Điểm thân thiết',
     'loyalty.entryCount.other': '{count} bút toán',

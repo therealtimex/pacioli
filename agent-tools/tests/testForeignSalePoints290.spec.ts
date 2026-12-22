@@ -230,6 +230,22 @@ test('issue 290: sales from before the rule', async (t) => {
   t.end();
 });
 
+test('issue 290: returned after the customer left the program', async (t) => {
+  for (const [quantity, want] of [
+    [3, []],
+    [1, [[1016000, 20, 1015980, 0]]],
+  ] as [number, unknown[]][])
+    for (const program of [null, 'Half']) {
+      const party = await customer('VND');
+      const sale = await asBefore(sell(party, 'VND', VND, [254000]));
+      await write('set_customer_loyalty_program', { party, program });
+      const ret = await giveBack(sale, quantity);
+      t.equal(ret.loyaltyProgram || null, program, 'the return says that');
+      t.deepEqual(await listed(party), want, `${quantity} of 3 back`);
+    }
+  t.end();
+});
+
 test('issue 290: too few points', async (t) => {
   const party = await customer('EUR');
   await asBefore(sell(party, 'EUR', 1.2, [300]));
@@ -375,8 +391,8 @@ test('issue 290: all customers, and nothing written', async (t) => {
     (await fyo.db.getAllRaw('LoyaltyPointEntry', { fields: ['name'] })).length;
   const before = await count();
   const { sales, usedBy } = await foreignSalePoints(fyo);
-  t.equal(sales.length, 6, 'every customer’s');
-  t.equal(usedBy.size, 2, 'two of them have too many');
+  t.equal(sales.length, 8, 'every customer’s');
+  t.equal(usedBy.size, 4, 'four of them have too many');
   t.equal(await count(), before);
   t.end();
 });
