@@ -247,6 +247,12 @@ const read = (page: Page) => ({
   fact: flat(page.one('dist-check-fact')),
   act: flat(page.one('dist-check-act')),
 });
+/** What to do is read before why (Product/UX, co1 ask 1). */
+const actFirst = (page: Page) => {
+  const all = flat(page.one('dist-check'));
+  const act = all.indexOf(read(page).act);
+  return act > 0 && act < all.indexOf(read(page).fact);
+};
 
 test('265: the approval says to have the split checked first; Approve stays', async (t) => {
   for (const lang of LANGS) {
@@ -265,6 +271,7 @@ test('265: the approval says to have the split checked first; Approve stays', as
         flat(page.one('dist-check')).includes(said(lang, 'title')),
         `${lang}: its title`
       );
+      t.ok(actFirst(page), `${lang}: what to do, then why`);
       t.equal(
         page.one('approve')?.props.disabled,
         false,
@@ -320,6 +327,7 @@ test('265: a batch names the distribution to be checked', async (t) => {
         ['JV-0042', said(lang, 'fact'), said(lang, 'batch', 'JV-0042')],
         lang
       );
+      t.ok(actFirst(page), `${lang}: what to do, then why`);
     } finally {
       page.unmount();
     }

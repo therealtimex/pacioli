@@ -5,7 +5,8 @@
  * anyone approves the year's distribution. On the Income distribution page,
  * on the draft's approval and on its batch's. Display only: Approve stays.
  *
- * What to do comes by where the reader is; a viewer reads the fact alone.
+ * What to do comes first, so a phone's first screen has it (Product/UX,
+ * co1), and by where the reader is; a viewer reads the fact alone.
  */
 import { computed } from 'vue';
 import { t } from '../lib/session';
@@ -44,7 +45,7 @@ const act = computed(() =>
     <p v-if="context === 'page'" data-test="dist-check-preview">
       {{ t('dist.preview') }}
     </p>
-    <p data-test="dist-check-fact">{{ t('dist.check.fact') }}</p>
     <p v-if="!reader" data-test="dist-check-act">{{ act }}</p>
+    <p data-test="dist-check-fact">{{ t('dist.check.fact') }}</p>
   </Notice>
 </template>
