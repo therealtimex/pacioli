@@ -339,6 +339,7 @@ export interface CancelledSource {
   /** Still posted for it, as at the date asked. */
   posted: Money;
   draftEntries: string[];
+  /** Empty once what they posted is taken back in full. */
   postedEntries: string[];
   words: Words;
 }
@@ -349,7 +350,10 @@ async function cancelledSource(
   asOf?: string
 ): Promise<CancelledSource> {
   const b = await bookedFor(fyo, s, asOf);
-  const posted = b.postedEntries.join(', ');
+  // Taken back in full, at whatever date: nothing is left to cancel.
+  const all = asOf ? (await bookedFor(fyo, s)).posted : b.posted;
+  const postedEntries = all.isZero() ? [] : b.postedEntries;
+  const posted = postedEntries.join(', ');
   const drafts = b.draftEntries.join(', ');
   const several = b.draftEntries.length > 1;
   const draftWords = {
@@ -367,7 +371,7 @@ async function cancelledSource(
     source: { schemaName: s.sourceType, name: s.sourceName },
     posted: b.posted,
     draftEntries: b.draftEntries,
-    postedEntries: b.postedEntries,
+    postedEntries,
     words: {
       en:
         `Nothing is drafted for ${s.name}: ${s.sourceName}, which it spreads, is cancelled.` +

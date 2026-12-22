@@ -75,7 +75,8 @@ const block = computed(() =>
       data: view.error.value ? null : view.data.value,
       error: view.error.value,
     },
-    !view.data.value?.schedules.length
+    // Issue 282: with every source cancelled, an account may still not tie.
+    !view.data.value?.schedules.length && view.data.value?.ties !== false
   )
 );
 const refresh = () =>
@@ -133,7 +134,11 @@ watch(asOf, () => void view.load());
           >{{ t('schedules.noTieHelp') }}</Notice
         >
 
-        <Card as="div" class="overflow-x-auto">
+        <Card
+          v-if="view.data.value.schedules.length"
+          as="div"
+          class="overflow-x-auto"
+        >
           <table
             class="tbl tbl-cards tbl-cards-content"
             role="table"
