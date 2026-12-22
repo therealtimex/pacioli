@@ -237,11 +237,14 @@ export class SalesInvoice extends Invoice {
         // #122: the tax rows are less what the discount and the points carve;
         // the amount before the points is not. Points that pay for the whole
         // sale carve all its tax, so no tax row is left (issue 201): the carve
-        // comes back then too.
-        const baseGrandTotal = ((this.taxes ?? []) as Doc[])
+        // comes back then too. Without tax rows the goods keep their sign: a
+        // sale below nothing takes no points.
+        const rows = (this.taxes ?? []) as Doc[];
+        const goods = this.netTotal as Money;
+        const baseGrandTotal = rows
           .reduce(
             (sum, row) => sum.add((row.amount as Money).abs()),
-            (this.netTotal as Money).abs()
+            rows.length ? goods.abs() : goods
           )
           .sub(totalDiscount)
           .add(this.taxBaseState.carve.discount)
