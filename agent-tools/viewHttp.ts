@@ -348,6 +348,7 @@ import type * as Ha from './tools/hoaAssessments';
 import type * as Hd from './tools/hoaDelinquency';
 import type { ClosingEntry } from 'models/statements/closingEntries';
 import { equityOutsideEquity } from './equityOutsideEquity';
+import { withFixedAssetWarnings } from './fixedAssetDraftWarnings';
 
 /**
  * #77 (lead r141): viewTypes declares the statement answers again, import
@@ -4639,7 +4640,11 @@ async function documentView(
       signOff: await signOffOf(fyo, doc as Order),
     };
   } else if (schemaName === JOURNAL_ENTRY) {
-    document = await serializeJournalEntry(fyo, doc);
+    document = {
+      ...(await serializeJournalEntry(fyo, doc)),
+      // Task fa3 (#246): a draft's depreciation booked twice; read live.
+      ...(await withFixedAssetWarnings(fyo, { schemaName, name })),
+    };
   } else if (isStockSchema(schemaName)) {
     // #18 (agent-dev's finding 2 on 4a066538): its own serializer: status,
     // locations, quantities, rates, amounts and the posting lines; no

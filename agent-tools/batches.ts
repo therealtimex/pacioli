@@ -131,6 +131,7 @@ import {
 import { saidCostsNothing, withCostsNothing } from './costsNothing';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
 import { CHECKED_TYPES, withControlFindings } from './controls/findings';
+import { batchFixedAssetWarnings } from './fixedAssetDraftWarnings';
 import { journalScope } from './controls/journal';
 import { moneyToString } from './money';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
@@ -1612,6 +1613,12 @@ export async function describeBatch(
     checkDisabled?: boolean;
     /** Each item's `costsNothing` (issue 208), for the approver's page. */
     costsNothing?: boolean;
+    /**
+     * Task fa3 (#246): the depreciation double-booking warnings, read live:
+     * the summary always, each item's with `items`. Not in batchHash, never
+     * a condition of posting.
+     */
+    fixedAssetWarnings?: boolean;
   } = {}
 ): Promise<BatchView> {
   const items = await getBatchItems(fyo, batch.id);
@@ -1780,6 +1787,12 @@ export async function describeBatch(
   const findings = options.items
     ? await controlFindingsIn(fyo, items)
     : new Map<string, Awaited<ReturnType<typeof withControlFindings>>>();
+  const assetWarnings = options.fixedAssetWarnings
+    ? await batchFixedAssetWarnings(
+        fyo,
+        items.filter((i) => !i.consumedAt)
+      )
+    : null;
   return {
     id: batch.id,
     kind: 'batch',
@@ -1852,6 +1865,8 @@ export async function describeBatch(
       findings,
       items.filter((i) => CHECKED_TYPES.has(i.schemaName)).length
     ),
+    // Task fa3 (#246): the documents warned, and those not checked.
+    ...(assetWarnings?.summary ?? {}),
     // agent-dev N5: why it's stale, in words: "posts differently" (what it
     // posts moved; the draft as approved), "changed" (the draft was
     // edited), "missing", "submitted", "cancelled".
@@ -1905,6 +1920,8 @@ export async function describeBatch(
               ...(discounts.get(i.id) ?? {}),
               // Issue 237: its open control findings, when it has any.
               ...(findings.get(i.id) ?? {}),
+              // Task fa3 (#246): depreciation booked twice, when it may.
+              ...(assetWarnings?.byItem.get(i.id) ?? {}),
             }))
           ),
         }

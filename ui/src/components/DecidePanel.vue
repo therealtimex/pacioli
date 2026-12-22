@@ -91,9 +91,40 @@ const props = defineProps<{
    * accounts change), in place of the type and name.
    */
   approveSentence?: string | null;
+  /**
+   * Task fa3 (issue 246; lead's amendment A, Product/UX fa3 S2): read the
+   * page's live warnings again before every Approve press (the one that
+   * opens the confirmation, and Confirm). False: nothing is sent, the
+   * confirmation closes, and `approve-stopped` lets the page move focus to
+   * what changed. A client step only: what is signed doesn't change.
+   */
+  beforeApprove?: (() => Promise<boolean>) | null;
+  /** Task fa3: the page's one status line beside the buttons (role status). */
+  approveStatus?: string;
 }>();
 
-const emit = defineEmits<{ (e: 'decided', replayed: boolean): void }>();
+const emit = defineEmits<{
+  (e: 'decided', replayed: boolean): void;
+  (e: 'approve-stopped'): void;
+}>();
+/** Task fa3: the warnings are being read again; Approve waits. */
+const rechecking = ref(false);
+/** Task fa3: read again before Approve; false: stopped (see the prop). */
+async function approveStillCurrent(): Promise<boolean> {
+  if (!props.beforeApprove) return true;
+  rechecking.value = true;
+  try {
+    return await props.beforeApprove();
+  } finally {
+    rechecking.value = false;
+  }
+}
+/** After the confirmation's own focus return (Dialog: one tick later). */
+async function stopped() {
+  await nextTick();
+  await nextTick();
+  emit('approve-stopped');
+}
 
 const reason = ref('');
 // Kept for this tab's session with the Delegate's id and authority, so
@@ -277,6 +308,11 @@ async function ask(decision: 'approve' | 'reject') {
     fieldRefs[first]?.focus();
     return;
   }
+  // Task fa3: a warning that changed since it was shown stops the press.
+  if (decision === 'approve' && !(await approveStillCurrent())) {
+    await stopped();
+    return;
+  }
   // The confirmation is a modal dialog (ui/Dialog.vue): focus moves into
   // it, and only its own buttons close it.
   choice.value = decision;
@@ -315,6 +351,18 @@ const confirmDanger = computed(() =>
 async function send() {
   const decided = input.value;
   if (!choice.value || !decided) return;
+  // Task fa3: read again at Confirm too; changed: close, send nothing.
+  if (choice.value === 'approve' && props.beforeApprove) {
+    sending.value = true;
+    const go = await approveStillCurrent().finally(() => {
+      sending.value = false;
+    });
+    if (!go) {
+      choice.value = null;
+      await stopped();
+      return;
+    }
+  }
   sending.value = true;
   error.value = '';
   try {
@@ -601,7 +649,7 @@ async function send() {
           v-if="!staleHidesApprove"
           :variant="cancel ? 'destructive' : 'primary'"
           data-test="approve"
-          :disabled="!canApprove || sending"
+          :disabled="!canApprove || sending || rechecking"
           @click="ask('approve')"
         >
           {{ t(cancel ? 'decide.approveCancel' : 'decide.approve') }}
@@ -614,6 +662,17 @@ async function send() {
         >
           {{ t(cancel ? 'decide.keepInvoice' : 'decide.reject') }}
         </Button>
+        <!-- Task fa3 (Product/UX fa3 S2): what a re-read on Approve found,
+             announced once. Always present (empty, no height) so a change
+             is announced; on its own line under the buttons. -->
+        <p
+          role="status"
+          tabindex="-1"
+          class="w-full text-sm text-status-warn-fg break-words"
+          data-test="approve-status"
+        >
+          {{ approveStatus ?? '' }}
+        </p>
       </div>
 
       <Alert v-if="error && !choice" tone="error">{{ error }}</Alert>

@@ -637,6 +637,17 @@ export interface ApprovalView {
   /** Issue 237: "control findings unavailable: <code>", when unread. */
   controlFindingsUnavailable?: string;
   /**
+   * Task fa3 (#246): depreciation this draft may book twice, read live
+   * (fixedAssetDraftWarnings.ts). Not in contentHash, the snapshot or the
+   * signature; never stale, never a refusal. Absent with nothing to say;
+   * never beside `fixedAssetWarningsUnavailable`.
+   */
+  fixedAssetWarnings?: FixedAssetWarningView[];
+  /** Task fa3: when the warnings were read (ISO instant). */
+  fixedAssetWarningsCheckedAt?: string;
+  /** Task fa3: the whole document couldn't be checked (a safe code). */
+  fixedAssetWarningsUnavailable?: { code: string };
+  /**
    * #120 SG9a part 2: a Singapore sale under review (an open submit) whose
    * SRCA-S lines come to S$10,000 or less excluding GST, in SGD
    * (tools/sgGstF5.ts customerAccountingNotOverThreshold), for the page's
@@ -856,7 +867,85 @@ export interface BatchItemView extends DocumentFacts {
   controlFindings?: ControlFindingView[];
   /** Issue 237: "control findings unavailable: <code>", when unread. */
   controlFindingsUnavailable?: string;
+  /**
+   * Task fa3 (#246): depreciation this draft may book twice, read live
+   * (fixedAssetDraftWarnings.ts). Not in contentHash, the snapshot or the
+   * signature; never stale, never a refusal. Absent with nothing to say;
+   * never beside `fixedAssetWarningsUnavailable`.
+   */
+  fixedAssetWarnings?: FixedAssetWarningView[];
+  /** Task fa3: when the warnings were read (ISO instant). */
+  fixedAssetWarningsCheckedAt?: string;
+  /** Task fa3: the whole document couldn't be checked (a safe code). */
+  fixedAssetWarningsUnavailable?: { code: string };
 }
+
+/** Task fa3 (#246): an entry naming no asset, as a warning lists it. */
+export interface FixedAssetUnnamedEntryView {
+  schemaName: string;
+  name: string;
+  date: string;
+  /** Credit − debit on the account naming no asset, less valid matches. */
+  amount: string;
+  posted: boolean;
+  /** An unposted draft of the same batch (posts under the same decision). */
+  inBatch: boolean;
+  /** Partly matched: before matches, and what the matches took. */
+  partial?: { unnamed: string; matched: string };
+}
+
+/**
+ * Task fa3 (#246, lead addendum 1): a journal entry dated after the
+ * draft whose expense lines name the asset (not cancelled); `amount` is
+ * their net debit. Core drafting counts it for an earlier month too.
+ */
+export interface FixedAssetLaterEntryView {
+  schemaName: 'JournalEntry';
+  name: string;
+  date: string;
+  amount: string;
+  /** In laterPosted: a person's valid match of an entry naming no asset, dated after the draft; `amount` is what it gives this asset. */
+  match?: true;
+}
+
+/** Task fa3 (#246): see fixedAssetDraftWarnings.ts. */
+export type FixedAssetWarningView =
+  | {
+      code: 'UNLINKED_DEPRECIATION';
+      asset: string;
+      account: string;
+      entries: FixedAssetUnnamedEntryView[];
+      amount: string;
+      postedAmount: string;
+      inBatchAmount: string;
+      /** "this draft books it a second time" holds (false: basis changed). */
+      secondTime: boolean;
+      /** Later-dated depreciation drafts naming the asset: discard them too, then draft the months again in date order. */
+      laterDrafts: FixedAssetLaterEntryView[];
+      /** Later-dated posted depreciation: an accountant decides first; no simple redraft. */
+      laterPosted: FixedAssetLaterEntryView[];
+      words: { en: string; vi: string };
+    }
+  | {
+      code: 'DEPRECIATION_BASIS_CHANGED';
+      asset: string;
+      account: string;
+      date: string;
+      drafted: string;
+      schedule: string;
+      /** Booked or drafted for it dated up to `date`, outside this draft. */
+      bookedOrDrafted: string;
+      /** schedule − bookedOrDrafted; ≤ 0: nothing more is needed. */
+      due: string;
+      reason: 'notInService' | 'openingCovers' | 'disposed' | null;
+      disposal?: { entry: string; date: string };
+      inServiceDate?: string;
+      openingDate?: string;
+      unnamedAlso: boolean;
+      laterDrafts: FixedAssetLaterEntryView[];
+      laterPosted: FixedAssetLaterEntryView[];
+      words: { en: string; vi: string };
+    };
 
 /** Issue 237: one open control finding beside a document. */
 export interface ControlFindingView {
@@ -985,6 +1074,13 @@ export interface BatchView {
   controlFindingsUnavailable?: string;
   /** Issue 237: the checked documents not checked; `all` when every one. */
   controlFindingsNotChecked?: { documents: number; all: boolean };
+  /**
+   * Task fa3 (#246): the unposted documents whose depreciation may be
+   * booked twice, each once, in batch order; and those that couldn't be
+   * checked (counted apart, never as warned or free). Read live.
+   */
+  fixedAssetWarningsIn?: { documents: number; names: string[] };
+  fixedAssetWarningsUnavailableIn?: { documents: number; names: string[] };
   staleBecause?: string;
   /** With `?items=1` (or `?snapshots=1`). */
   items?: BatchItemView[];

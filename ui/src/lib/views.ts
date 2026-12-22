@@ -10,6 +10,7 @@
 import { toUnits, unitsToString } from './money';
 import type { CoopRegister } from './cooperative';
 import type { WithdrawnCurrency } from './setup';
+import type { FixedAssetWarningsRead } from './view';
 
 export interface CompanyView {
   companyName: string;
@@ -371,7 +372,7 @@ export interface DocumentViewPayload {
     /** Draft, Submitted, Cancelled, or an invoice's Paid / Unpaid / PartlyPaid / Applied / RefundDue. */
     status: string;
     ledgerEntries?: DocumentLedgerEntry[];
-  };
+  } & FixedAssetWarningsRead;
   approvals: {
     id: string;
     action: 'submit' | 'cancel' | string;

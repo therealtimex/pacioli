@@ -6230,7 +6230,8 @@ export default language({
       'Tài sản cố định tại một ngày: nguyên giá, hao mòn lũy kế, giá trị còn lại, và đối chiếu với sổ cái.',
     'assets.intro.owner': 'Tài sản dùng lâu năm tại một ngày: giá mua, phần đã khấu hao, phần còn lại, và danh sách này có khớp với sổ của bạn không.',
     'assets.asOf': 'Tại ngày',
-    'assets.none': 'Không có tài sản nào trong sổ tại ngày {date}.',
+    'assets.none':
+      'Không có tài sản cố định nào trong sổ tài sản cố định đang xem tại ngày {date}.',
     'assets.ties': 'Sổ tài sản khớp với sổ cái tại ngày {date}.',
     'assets.noTie': 'Sổ tài sản không khớp với sổ cái tại ngày {date}.',
     'assets.noTieHelp':
@@ -6251,6 +6252,292 @@ export default language({
     'assets.tie.register': 'Sổ tài sản',
     'assets.tie.asset': 'Tài khoản nguyên giá',
     'assets.tie.accumulated': 'Tài khoản hao mòn',
+    // Task fa2b (issue 246 round 2b): matching posted entries naming no asset.
+    'assets.match.banner.agreesTitle':
+      'Sổ tài sản cố định khớp với sổ cái tại ngày {date}, nhưng chưa thể dựa vào.',
+    'assets.match.state.reconciled': 'Khớp',
+    'assets.match.state.assetDiffers': 'Không khớp',
+    'assets.match.state.unreconciled':
+      'Không khớp: có bút toán không ghi tên tài sản',
+    'assets.match.state.contradicted': 'Không khớp',
+    'assets.match.state.indeterminate': 'Khớp, nhưng chưa thể dựa vào',
+    'assets.match.line.asset':
+      '{account}: nguyên giá trong sổ tài sản cố định chênh với sổ cái {difference}.',
+    'assets.match.line.unreconciled':
+      '{account}: sổ tài sản cố định chênh với sổ cái {difference}, đúng bằng số của các bút toán đã ghi sổ không ghi tên tài sản.',
+    'assets.match.line.contradicted':
+      '{account}: sổ tài sản cố định chênh với sổ cái {difference}, và các bút toán không ghi tên tài sản không giải thích được.',
+    'assets.match.line.indeterminate':
+      '{account}: sổ cái và sổ tài sản cố định khớp nhau, nhưng có bút toán không ghi tên tài sản nên không rõ tài sản nào giữ bao nhiêu.',
+    'assets.match.line.lapsed.other': '{count} đối chiếu không còn hiệu lực.',
+    'assets.match.reviewLink.other':
+      'Rà soát {count} bút toán không ghi tên tài sản',
+    'assets.match.why': 'Vì sao',
+    'assets.match.loadFailed':
+      'Không kiểm tra được các bút toán không ghi tên tài sản và các đối chiếu.',
+    'assets.match.retry': 'Thử lại',
+    'assets.match.section.title':
+      '{account}: bút toán không ghi tên tài sản và đối chiếu',
+    'assets.match.entries.title': 'Bút toán không ghi tên tài sản',
+    'assets.match.col.date': 'Ngày',
+    'assets.match.col.entry': 'Bút toán',
+    'assets.match.col.remaining': 'Chưa đối chiếu',
+    'assets.match.col.suggestion': 'Gợi ý của Pacioli',
+    'assets.match.col.action': 'Rà soát',
+    'assets.match.fit.exact': 'Khớp lịch khấu hao {month} của {asset}',
+    'assets.match.fit.split': 'Lịch khấu hao {month} của {count} tài sản',
+    'assets.match.fit.reversal': 'Ghi giảm một bút toán của {asset}',
+    'assets.match.fit.ambiguous':
+      '{count} tài sản cùng khớp: Pacioli không xác định được',
+    'assets.match.fit.none': 'Không lịch khấu hao nào khớp',
+    'assets.match.mixed':
+      'Ghi trước ngày số dư đầu kỳ của một tài sản đưa vào sau: có thể là lịch sử của tài sản đó.',
+    'assets.match.not.OPENING_ENTRY':
+      'Bút toán số dư đầu kỳ mở sổ: lịch sử của tài sản, đã nằm trong số dư đầu kỳ của chúng. Không đối chiếu.',
+    'assets.match.not.HAND_BOOKED_DISPOSAL':
+      'Bút toán ghi Có tài khoản tài sản cố định, có vẻ là ghi giảm tài sản, loại này chưa đối chiếu được. Để nguyên, hoặc hỏi kế toán.',
+    'assets.match.not.NOT_JOURNAL_ENTRY':
+      'Chỉ đối chiếu được bút toán nhật ký.',
+    'assets.match.not.MATCH_LAPSED':
+      'Đối chiếu của bút toán này không còn hiệu lực: hãy hủy đối chiếu đó trước, rồi rà soát lại.',
+    'assets.match.not.partial':
+      'Đã đối chiếu một phần: {matched} cho {assets}. Còn {remaining} chưa ghi tên tài sản. Muốn thay đổi, hãy hủy đối chiếu đó rồi đối chiếu lại toàn bộ bút toán.',
+    'assets.match.noEligible':
+      'Không tài sản nào trên {account} nhận được bút toán này: xem lý do trong Chi tiết.',
+    'assets.match.review': 'Rà soát',
+    'assets.match.details': 'Chi tiết',
+    'assets.match.close': 'Đóng',
+    'assets.match.confirm': 'Xác nhận đối chiếu',
+    'assets.match.saving': 'Đang lưu…',
+    'assets.match.cancel': 'Hủy',
+    'assets.match.takeBack': 'Hủy đối chiếu',
+    'assets.match.review.title': 'Rà soát {entry}',
+    'assets.match.review.detailsTitle': '{entry}: chi tiết',
+    'assets.match.review.reference': 'chứng từ {ref} ngày {date}',
+    'assets.match.review.asPosted': 'Như đã ghi sổ',
+    'assets.match.review.debit': 'Nợ {amount}',
+    'assets.match.review.credit': 'Có {amount}',
+    'assets.match.review.scope':
+      'Đối chiếu là về phần {entry} chưa ghi tên tài sản trên {account}: {amount}, sau khi bù trừ các dòng của nó trên tài khoản đó. Bản thân bút toán không thay đổi; Pacioli kiểm tra lại bút toán và sổ đã ghi của nó khi bạn xác nhận.',
+    'assets.match.review.partial':
+      'Đối chiếu một phần: {left} vẫn chưa ghi tên tài sản và vẫn được liệt kê.',
+    'assets.match.review.suggestion':
+      'Gợi ý của Pacioli, đã điền sẵn để bạn kiểm tra. Chưa có gì được tính cho đến khi bạn xác nhận.',
+    'assets.match.review.ambiguous':
+      '{assets} cùng khớp. Pacioli không xác định được, nên không điền sẵn.',
+    'assets.match.review.none':
+      'Không lịch khấu hao nào khớp số tiền này. Lịch khấu hao {month} của từng tài sản được hiển thị để tham khảo; chỉ chọn khi bạn biết chắc.',
+    'assets.match.review.matchTo': 'Đối chiếu cho',
+    'assets.match.review.asset': 'Tài sản {n}',
+    'assets.match.review.amount': 'Số tiền {n}',
+    'assets.match.review.choose': 'Chọn tài sản',
+    'assets.match.review.option': '{name} ({asset}): khấu hao {month} {amount}',
+    'assets.match.review.remove': 'Bỏ tài sản {n}',
+    'assets.match.review.removeShort': 'Bỏ',
+    'assets.match.review.add': 'Thêm tài sản khác',
+    'assets.match.review.notOffered.other': 'Không được đề xuất ({count})',
+    'assets.match.review.duplicate':
+      '{name} đã có khấu hao ghi cho {month}: {entries}.',
+    'assets.match.review.recheck': 'Tôi đã kiểm tra {entry} như hiện tại.',
+    'assets.match.review.byMatch': 'một đối chiếu',
+    'assets.match.review.duplicateCheck':
+      'Tôi đã kiểm tra: {entry} không phải ghi lần hai cho {month} của các tài sản này.',
+    'assets.match.review.closed':
+      'Ngày {date} thuộc kỳ đã khóa. Không có gì được ghi sổ và {entry} không thay đổi, nhưng sổ tài sản cố định của kỳ đó sẽ khác với các bản đã in hoặc xuất trước.',
+    'assets.match.review.note': 'Ghi chú: lý do, và chứng từ cho thấy điều đó',
+    'assets.match.review.noteHelp':
+      'Ít nhất {min} ký tự. Được lưu cùng đối chiếu.',
+    'assets.match.review.yourName':
+      'Được ghi là quyết định của chính {name}. Bạn hoặc người duyệt được chỉ định có thể hủy đối chiếu sau.',
+    'assets.match.review.suggestionOnly':
+      'Gợi ý của Pacioli (chưa được quyết định):',
+    'assets.match.review.eligibleLine':
+      '{name}: khấu hao {month} {schedule}; đã ghi {booked}; giá trị còn lại {nbv}',
+    'assets.match.posted.party': 'đối tượng {v}',
+    'assets.match.posted.costCenter': 'bộ phận {v}',
+    'assets.match.posted.project': 'dự án {v}',
+    'assets.match.posted.donorRestriction': 'hạn chế của nhà tài trợ {v}',
+    'assets.match.posted.allocationSchedule': 'lịch phân bổ {v}',
+    'assets.match.posted.fixedAsset': 'tài sản {v}',
+    'assets.match.sum.now': 'Hiện chưa ghi tên tài sản',
+    'assets.match.sum.allocated': 'Phân bổ ở đây',
+    'assets.match.sum.left': 'Còn chưa ghi tên tài sản sau đó',
+    'assets.match.impact.title': 'Thay đổi đối với {name}',
+    'assets.match.impact.accumulated':
+      'Hao mòn lũy kế tại {date}: {before} → {after}',
+    'assets.match.impact.nbv': 'Giá trị còn lại: {before} → {after}',
+    'assets.match.impact.booked':
+      'Tổng khấu hao đã ghi: {before} → {after} (tối đa: {cap})',
+    'assets.match.impact.schedule': 'Lịch khấu hao {month}: {amount}',
+    'assets.match.err.title':
+      'Chưa ghi nhận gì. Hãy sửa các mục sau rồi xác nhận lại:',
+    'assets.match.err.asset': 'Chọn một tài sản.',
+    'assets.match.err.twice':
+      'Tài sản này đã có ở một dòng khác: mỗi tài sản chỉ một số tiền.',
+    'assets.match.err.notEligible':
+      'Tài sản này hiện không nhận được bút toán: hãy chọn tài sản khác.',
+    'assets.match.err.noLonger':
+      '{name} không còn nhận được bút toán này: hãy chọn tài sản khác hoặc bỏ dòng.',
+    'assets.match.err.shape':
+      'Nhập số tiền bằng chữ số, dùng dấu chấm trước phần thập phân (tối đa {n}): ví dụ 2000000 hoặc -2000000.',
+    'assets.match.err.decimals':
+      'Tối đa {n} chữ số thập phân theo đơn vị tiền của công ty.',
+    'assets.match.err.zero':
+      'Số 0 không đối chiếu gì: hãy nhập số tiền, hoặc bỏ dòng.',
+    'assets.match.err.signDepreciation':
+      '{entry} ghi khấu hao, nên mỗi số tiền là số dương.',
+    'assets.match.err.signReversal':
+      '{entry} ghi giảm khấu hao, nên mỗi số tiền là số âm (có dấu trừ).',
+    'assets.match.err.overCap':
+      'Như vậy khấu hao của {name} sẽ lên {after}, vượt nguyên giá trừ giá trị thu hồi ({cap}).',
+    'assets.match.err.belowFloor':
+      'Như vậy sẽ ghi giảm nhiều hơn khấu hao đã ghi cho {name} kể từ khi bắt đầu ({booked}).',
+    'assets.match.err.over':
+      'Tổng là {total}, nhiều hơn {remaining} mà {entry} chưa ghi tên tài sản.',
+    'assets.match.err.acknowledge':
+      'Hãy đánh dấu là đã kiểm tra các bút toán khác của tháng, hoặc bỏ tài sản đó.',
+    'assets.match.err.recheck':
+      'Hãy đánh dấu là đã kiểm tra {entry} như hiện tại: bút toán đã thay đổi từ lúc bạn mở.',
+    'assets.match.err.changedStale':
+      'Chưa tải được thông tin mới của {entry}: hãy bấm Thử lại ở trên trước, rồi kiểm tra trước khi xác nhận.',
+    'assets.match.err.note':
+      'Nêu lý do và chứng từ cho thấy điều đó, ít nhất {min} ký tự.',
+    'assets.match.refused.nothing': 'Chưa ghi nhận gì.',
+    'assets.match.refused.nameMismatch':
+      'Chưa ghi nhận gì. Đăng nhập của chủ doanh nghiệp ghi quyết định dưới tên {name}, tên mà chủ doanh nghiệp đã đặt. Hãy quyết định với tên {name}, hoặc để người kia dùng đăng nhập người duyệt của chính họ.',
+    'assets.match.refused.forbidden':
+      'Chưa ghi nhận gì. Chỉ chủ doanh nghiệp hoặc người duyệt được chỉ định mới đối chiếu hoặc hủy đối chiếu được.',
+    'assets.match.refused.changed':
+      '{entry} đã thay đổi từ lúc bạn mở: sổ đã ghi của bút toán trong Pacioli nay đã khác, hoặc bút toán đã được đối chiếu hay bị hủy trong lúc đó. Nội dung bên dưới là như hiện tại: hãy kiểm tra trước khi xác nhận lại.',
+    'assets.match.refused.changedStale':
+      '{entry} đã thay đổi từ lúc bạn mở, và chưa tải được thông tin mới của bút toán. Chưa ghi nhận gì. Nội dung bên dưới có thể chưa cập nhật: hãy bấm Thử lại ở trên, rồi kiểm tra trước khi xác nhận.',
+    'assets.match.refused.NEEDS_PERSON':
+      'Chưa ghi nhận gì. Đối chiếu là việc rà soát của một người: chủ doanh nghiệp hoặc người duyệt được chỉ định ghi nhận.',
+    'assets.match.refused.NOTE_TOO_SHORT':
+      'Chưa ghi nhận gì. Nêu lý do và chứng từ cho thấy điều đó, ít nhất 10 ký tự.',
+    'assets.match.refused.REQUIRED':
+      'Chưa ghi nhận gì. Hãy đọc lại bút toán và nêu ít nhất một tài sản và số tiền.',
+    'assets.match.refused.UNKNOWN_ACKNOWLEDGEMENT':
+      'Chưa ghi nhận gì. Chỉ cảnh báo trùng tháng mới chấp nhận được: hãy tải lại trang rồi thử lại.',
+    'assets.match.refused.NOT_EXACT_MONEY':
+      'Chưa ghi nhận gì. Một số tiền có nhiều chữ số thập phân hơn đơn vị tiền của công ty: hãy sửa lại.',
+    'assets.match.refused.ZERO_AMOUNT':
+      'Chưa ghi nhận gì. Số 0 không đối chiếu gì: hãy nhập số tiền hoặc bỏ dòng.',
+    'assets.match.refused.DUPLICATE_ASSET':
+      'Chưa ghi nhận gì. {asset} được nêu hai lần: mỗi tài sản một số tiền.',
+    'assets.match.refused.MIXED_SIGNS':
+      'Chưa ghi nhận gì. Mọi số tiền phải cùng dấu với {entry}: dương cho khấu hao, âm cho bút toán ghi giảm.',
+    'assets.match.refused.OVER_REMAINING':
+      'Chưa ghi nhận gì. Tổng số tiền nhiều hơn phần {entry} chưa ghi tên tài sản ({remaining}).',
+    'assets.match.refused.NOT_FOUND':
+      'Chưa ghi nhận gì. Bút toán hoặc một tài sản không còn tồn tại: hãy tải lại trang.',
+    'assets.match.refused.NOT_MATCHABLE':
+      'Chưa ghi nhận gì. {entry} không đối chiếu được (bút toán số dư đầu kỳ, hoặc ghi giảm tài sản ghi tay). Để nguyên, hoặc hỏi kế toán.',
+    'assets.match.refused.NOTHING_TO_MATCH':
+      'Chưa ghi nhận gì. {entry} hiện không còn phần nào chưa ghi tên tài sản: hãy tải lại trang.',
+    'assets.match.refused.MATCH_EXISTS':
+      'Chưa ghi nhận gì. {entry} đã có đối chiếu trên tài khoản này: hãy hủy nó trước, kèm ghi chú, rồi đối chiếu lại.',
+    'assets.match.refused.NOT_ON_ACCOUNT':
+      'Chưa ghi nhận gì. Hao mòn của {asset} nằm trên tài khoản khác: hãy chọn tài sản trên tài khoản này.',
+    'assets.match.refused.BEFORE_OPENING':
+      'Chưa ghi nhận gì. {asset} được đưa vào sổ với số dư đầu kỳ đã bao gồm ngày của {entry}: đó là lịch sử của nó, không phải khấu hao sau đó.',
+    'assets.match.refused.BEFORE_IN_SERVICE':
+      'Chưa ghi nhận gì. {asset} chưa đưa vào sử dụng vào ngày của {entry}.',
+    'assets.match.refused.ASSET_DISPOSED':
+      'Chưa ghi nhận gì. {asset} đã có bút toán ghi giảm được ghi sổ, đối chiếu không thay đổi được điều đó. Hãy hủy bút toán ghi giảm trước, hoặc hỏi kế toán.',
+    'assets.match.refused.DEPRECIATION_DRAFT_PENDING':
+      'Chưa ghi nhận gì. {asset} có khấu hao trong bản nháp chưa ghi sổ ({drafts}). Hãy ghi sổ hoặc bỏ bản nháp trước: nếu không, bản nháp đó sẽ ghi trùng cùng một tháng.',
+    'assets.match.refused.ASSET_DRAFT_PENDING':
+      'Chưa ghi nhận gì. {asset} có trong một bản nháp chưa ghi sổ ({drafts}), chẳng hạn bút toán ghi giảm. Hãy ghi sổ hoặc bỏ bản nháp trước.',
+    'assets.match.refused.OVER_DEPRECIATED':
+      'Chưa ghi nhận gì. Như vậy khấu hao của {asset} sẽ vượt nguyên giá trừ giá trị thu hồi, hoặc thấp hơn phần đã ghi kể từ khi bắt đầu. Hãy kiểm tra số tiền, hoặc hủy đối chiếu liên quan trước.',
+    'assets.match.refused.DUPLICATE_PERIOD':
+      'Chưa ghi nhận gì. {asset} đã có khấu hao ghi trong tháng đó ({entries}). Nếu {entry} không phải ghi lần hai, hãy đánh dấu đã kiểm tra rồi xác nhận lại.',
+    'assets.match.refused.NOTHING_TO_UNDO':
+      'Chưa ghi nhận gì. {entry} không có đối chiếu nào ở đây để hủy: hãy tải lại trang.',
+    'assets.match.said.matched': 'Đã đối chiếu {entry} cho {assets}.',
+    'assets.match.said.partial':
+      'Đã đối chiếu {allocated} của {entry} cho {assets}; còn {left} chưa ghi tên tài sản.',
+    'assets.match.said.gone':
+      '{entry} không còn được liệt kê ở đây: đã bị hủy, đã được đối chiếu, hoặc nay đã ghi tên tài sản. Chưa ghi nhận gì.',
+    'assets.match.said.notNow':
+      '{entry} đã thay đổi trong lúc đó và hiện không đối chiếu được ở đây: chi tiết bên dưới là như hiện tại. Chưa ghi nhận gì.',
+    'assets.match.said.back':
+      'Đã hủy đối chiếu của {entry}. Bút toán lại không ghi tên tài sản.',
+    'assets.match.said.backPartial':
+      'Đã hủy đối chiếu {amount} của {entry}: số tiền đó lại không ghi tên tài sản.',
+    'assets.match.said.backLapsed':
+      'Đã hủy đối chiếu không còn hiệu lực của {entry}.',
+    'assets.match.matched.title': 'Bút toán đã đối chiếu',
+    'assets.match.matched.by': '{who} đối chiếu lúc {when}',
+    'assets.match.matched.partial': 'Một phần: còn {left} chưa ghi tên tài sản',
+    'assets.match.matched.duplicate': 'Đã chấp nhận trùng tháng',
+    'assets.match.matched.closedBadge': 'Kỳ đã khóa',
+    'assets.match.matched.closed':
+      'Đối chiếu trong kỳ đã khóa: sổ tài sản cố định của kỳ đó khác với các bản đã in hoặc xuất trước.',
+    'assets.match.back.note': 'Vì sao hủy? Ít nhất 10 ký tự.',
+    'assets.match.back.send': 'Hủy đối chiếu',
+    'assets.match.history.title.other': 'Các quyết định trước ({count})',
+    'assets.match.history.matched':
+      '{when}, {who}: đối chiếu {entry} cho {assets}',
+    'assets.match.history.unmatched':
+      '{when}, {who}: hủy đối chiếu của {entry}',
+    'assets.match.lapsed.title': 'Đối chiếu không còn hiệu lực',
+    'assets.match.lapsed.current':
+      'Việc một đối chiếu còn hiệu lực hay không được kiểm tra theo sổ sách hiện tại, không theo ngày đã chọn ở trên: danh sách này là hiện tại.',
+    'assets.match.lapsed.stale':
+      'Danh sách này có thể đã cũ: vừa rồi không kiểm tra lại được theo sổ sách. Việc một đối chiếu còn hiệu lực hay không được kiểm tra theo sổ sách hiện tại, không theo ngày đã chọn ở trên. Hãy thử lại để kiểm tra.',
+    'assets.match.lapsed.nowAmount':
+      'Hiện {amount} của {entry} chưa ghi tên tài sản trên {account}.',
+    'assets.match.lapsed.nowCancelled':
+      '{entry} hiện không còn số nào trên {account}: đã bị hủy.',
+    'assets.match.lapsed.nowNotListed':
+      '{entry} không được liệt kê là chưa ghi tên tài sản trên {account} tại ngày này.',
+    'assets.match.lapsed.cancelled':
+      'Đối chiếu {entry} với {assets} trên {account} không còn hiệu lực: {entry} đã bị hủy. Hiện bút toán không được tính cho tài sản nào. Chủ doanh nghiệp hoặc người duyệt được chỉ định có thể hủy đối chiếu để xóa thông báo này.',
+    'assets.match.lapsed.changed':
+      'Đối chiếu {entry} với {assets} trên {account} không còn hiệu lực: số tiền của {entry} trên {account} đã thay đổi từ lúc đối chiếu. Bút toán lại được liệt kê là không ghi tên tài sản; hãy rà soát và đối chiếu lại nếu vẫn thuộc các tài sản đó.',
+    'assets.match.lapsed.assetRemoved':
+      'Đối chiếu {entry} với {assets} trên {account} không còn hiệu lực: {asset} không còn trong sổ tài sản cố định. Chủ doanh nghiệp hoặc người duyệt được chỉ định có thể hủy đối chiếu để xóa thông báo này.',
+    'assets.match.lapsed.notOnAccount':
+      'Đối chiếu {entry} với {assets} trên {account} không còn hiệu lực: tài khoản hao mòn của {asset} không còn là {account}. Chủ doanh nghiệp hoặc người duyệt được chỉ định có thể hủy đối chiếu để xóa thông báo này.',
+    'assets.match.lapsed.beforeOpening':
+      'Đối chiếu {entry} với {assets} trên {account} không còn hiệu lực: số dư đầu kỳ của {asset} nay đã bao gồm ngày {date}, nên tính thêm bút toán sẽ tính hai lần. Chủ doanh nghiệp hoặc người duyệt được chỉ định có thể hủy đối chiếu để xóa thông báo này.',
+    'assets.match.lapsed.beforeInService':
+      'Đối chiếu {entry} với {assets} trên {account} không còn hiệu lực: {asset} nay có ngày đưa vào sử dụng sau ngày {date}. Chủ doanh nghiệp hoặc người duyệt được chỉ định có thể hủy đối chiếu để xóa thông báo này.',
+    'assets.match.lapsed.afterDisposal':
+      'Đối chiếu {entry} với {assets} trên {account} không còn hiệu lực: {entry} ghi sau ngày ghi giảm {asset}. Chủ doanh nghiệp hoặc người duyệt được chỉ định có thể hủy đối chiếu để xóa thông báo này.',
+    'assets.match.sources.title': 'Khấu hao của tài sản đến từ đâu',
+    'assets.match.sources.split':
+      'Số dư đầu kỳ {opening} · Bút toán ghi tên tài sản {linked} · Do người đối chiếu {matched}',
+    'assets.match.sources.match': '{entry} ({date}): {amount}, {who} đối chiếu',
+    'assets.match.sources.lapsed':
+      'Một đối chiếu {entry} với tài sản này không còn hiệu lực.',
+    'assets.match.sources.see': 'Xem {account}',
+    'assets.match.orphan.title':
+      'Đối chiếu không còn hiệu lực trên tài khoản mà sổ tài sản cố định này không liệt kê',
+    'assets.match.orphan.line':
+      '{account}: không tài sản nào trong sổ tài sản cố định đang xem dùng tài khoản này.',
+    'assets.match.orphan.section':
+      'Không tài sản nào trong sổ tài sản cố định đang xem dùng {account}. Các đối chiếu dưới đây không còn hiệu lực trong sổ sách hiện tại. Chủ doanh nghiệp hoặc người duyệt được chỉ định có thể hủy đối chiếu.',
+    'assets.match.checking': 'Đang kiểm tra các đối chiếu không còn hiệu lực…',
+    'assets.match.backDone':
+      'Đã hủy đối chiếu. Không còn đối chiếu nào hết hiệu lực cần rà soát ở đây.',
+    'assets.match.backTaken': 'Đã hủy đối chiếu.',
+    'assets.match.checkedNone': 'Không có đối chiếu hết hiệu lực nào cần xem lại ở đây.',
+    'assets.match.backStale':
+      'Đã hủy đối chiếu. Không tải lại được danh sách đối chiếu không còn hiệu lực, nên danh sách có thể chưa đầy đủ. Hãy thử lại.',
+    'assets.match.ineligible.BEFORE_OPENING':
+      '{name}: được đưa vào sổ với số dư đầu kỳ ngày {date}; bút toán này thuộc lịch sử đó.',
+    'assets.match.ineligible.BEFORE_IN_SERVICE':
+      '{name}: đưa vào sử dụng ngày {date}, sau bút toán này.',
+    'assets.match.ineligible.ASSET_DISPOSED':
+      '{name}: đã có bút toán ghi giảm được ghi sổ ({date}); đối chiếu không thay đổi được điều đó.',
+    'assets.match.ineligible.DEPRECIATION_DRAFT_PENDING':
+      '{name}: có khấu hao trong bản nháp chưa ghi sổ; hãy ghi sổ hoặc bỏ bản nháp trước.',
+    'assets.match.ineligible.ASSET_DRAFT_PENDING':
+      '{name}: có trong một bản nháp chưa ghi sổ, chẳng hạn bút toán ghi giảm; hãy ghi sổ hoặc bỏ bản nháp trước.',
+    'assets.match.ineligible.unknown': '{name}: không nhận được bút toán này.',
     'assets.status.notInService': 'Chưa sử dụng',
     'assets.status.inService': 'Đang sử dụng',
     'assets.status.fullyDepreciated': 'Đã khấu hao hết',
@@ -6547,6 +6834,108 @@ export default language({
     'controlFindings.page.population.payments': 'Khoản thanh toán: {count}',
     'controlFindings.page.population.entries': 'Bút toán thủ công: {count}, trong đó {supported} có chứng từ',
     'controlFindings.page.population.lines': 'Dòng hóa đơn được so giá: {count}',
+    // Task fa3 (issue 246 round 3): depreciation a draft may book twice.
+    'fixedAssetWarning.title': 'Khấu hao có thể bị ghi sổ hai lần',
+    'fixedAssetWarning.titleBasis':
+      'Khấu hao trong bản nháp này không còn khớp với sổ tài sản',
+    'fixedAssetWarning.unlinked':
+      'Các bút toán không gắn tài sản cố định nào đang có {amount} trên tài khoản này. Nếu trong đó có khấu hao của {assets}, bản nháp này ghi khấu hao đó lần thứ hai.',
+    'fixedAssetWarning.unlinkedMaybe':
+      'Các bút toán không gắn tài sản cố định nào đang có {amount} trên tài khoản này. Nếu trong đó có khấu hao của {assets}, bản nháp này có thể ghi khấu hao đó lần thứ hai; không thể biết chắc, vì bản nháp có thể đã tính một phần (xem bên dưới).',
+    'fixedAssetWarning.inBatch':
+      '{amount} trong số đó nằm trong các bản nháp của lô này, chưa ghi sổ: chúng được ghi sổ theo cùng quyết định.',
+    'fixedAssetWarning.entry': '{date}: {amount}',
+    'fixedAssetWarning.entryInBatch':
+      '{date}: {amount}, trong lô này, chưa ghi sổ',
+    'fixedAssetWarning.entryPartial':
+      '{date}: {amount} vẫn chưa gắn tài sản ({unnamed}, trong đó đối chiếu đã nhận {matched})',
+    'fixedAssetWarning.showMore': 'Hiện thêm bút toán ({count})',
+    'fixedAssetWarning.showFewer': 'Ẩn bớt bút toán',
+    'fixedAssetWarning.beyond':
+      'Thêm bút toán ({count}) trong Sổ tài sản cố định',
+    'fixedAssetWarning.basis.needs':
+      '{asset}: bản nháp này ghi {drafted}, nhưng lịch khấu hao cần {due} đến {date}: {schedule} theo lịch khấu hao, trừ {booked} đã ghi sổ hoặc đã lập nháp cho tài sản này đến {date} ngoài bản nháp này.',
+    'fixedAssetWarning.basis.nothing':
+      '{asset}: bản nháp này ghi {drafted}, nhưng đến {date} tài sản này không cần ghi thêm: lịch khấu hao đạt {schedule}, và {booked} đã được ghi sổ hoặc lập nháp đến {date} ngoài bản nháp này.',
+    'fixedAssetWarning.basis.beyond':
+      '{asset}: bản nháp này ghi {drafted}, nhưng đến {date} tài sản này không cần ghi thêm: {booked} đã được ghi sổ hoặc lập nháp đến {date} ngoài bản nháp này, nhiều hơn {beyond} so với {schedule} theo lịch khấu hao.',
+    'fixedAssetWarning.basis.notInService':
+      '{asset}: bản nháp này ghi {drafted}, nhưng tài sản chỉ đưa vào sử dụng từ {inService}, nên đến {date} chưa có khấu hao.',
+    'fixedAssetWarning.basis.openingCovers':
+      '{asset}: bản nháp này ghi {drafted}, nhưng số dư đầu kỳ ngày {opening} đã bao gồm đến {date}, nên không cần ghi thêm.',
+    'fixedAssetWarning.basis.disposed':
+      '{asset}: bản nháp này ghi {drafted}, nhưng tài sản đã thanh lý ngày {disposalDate} ({entry}), nên không cần ghi thêm.',
+    'fixedAssetWarning.basis.why':
+      'Đã có thay đổi sau khi lập bản nháp này: một đối chiếu hết hiệu lực, một bút toán gắn tài sản được ghi sổ, lập nháp hoặc hủy, hoặc thông tin tài sản đã đổi. Các bản nháp đang mở có gắn tài sản, ghi ngày đến ngày của bản nháp này, được tính là đã ghi.',
+    'fixedAssetWarning.basis.whyLater':
+      'Đã có thay đổi sau khi lập bản nháp này (một đối chiếu hết hiệu lực, một bút toán gắn tài sản được ghi sổ, lập nháp hoặc hủy, hoặc thông tin tài sản đã đổi), hoặc khi lập khấu hao đã tính cả khấu hao của tài sản ghi ngày sau bản nháp này (nêu bên dưới), như cách lập khấu hao hiện nay. Các bản nháp đang mở có gắn tài sản, ghi ngày đến ngày của bản nháp này, được tính là đã ghi.',
+    'fixedAssetWarning.basis.unnamedAlso':
+      'Tài khoản này cũng có bút toán không gắn tài sản cố định nào.',
+    'fixedAssetWarning.wayOut.label': 'Cần làm gì',
+    'fixedAssetWarning.wayOut.factDrafts':
+      'Các bản nháp khấu hao ghi ngày sau bản nháp này có gắn {assets} ({entries}), và khi lập khấu hao chúng cũng được tính cho tháng này.',
+    'fixedAssetWarning.wayOut.factPosted':
+      'Khấu hao của {assets} ghi ngày sau bản nháp này đã được ghi sổ ({entries}). Các bút toán đó có thể đã gồm phần khấu hao bù hoặc giới hạn số có thể lập lại, nên chỉ lập lại khấu hao tháng này có thể không đủ.',
+    'fixedAssetWarning.wayOut.factAlsoDrafts':
+      'Các bản nháp khấu hao ghi ngày sau bản nháp này cũng gắn {assets} ({entries}).',
+    'fixedAssetWarning.wayOut.reject.approval':
+      'Từ chối yêu cầu này. Từ chối không hủy bản nháp.',
+    'fixedAssetWarning.wayOut.reject.batch':
+      'Từ chối lô này. Cả lô được trả lại, không bản nháp nào bị hủy.',
+    'fixedAssetWarning.wayOut.reject.draft':
+      'Nếu bản nháp đang chờ phê duyệt, nhờ từ chối yêu cầu đó.',
+    'fixedAssetWarning.wayOut.rejectLater.draft':
+      'Nếu bản nháp này hoặc các bản nháp ghi ngày sau đang chờ phê duyệt, nhờ từ chối các yêu cầu đó.',
+    'fixedAssetWarning.wayOut.discardAsk':
+      'Nhờ hủy bản nháp: khi bản nháp còn mở thì không ghi được đối chiếu.',
+    'fixedAssetWarning.wayOut.discardSelf':
+      'Hủy bản nháp: khi bản nháp còn mở thì không ghi được đối chiếu.',
+    'fixedAssetWarning.wayOut.discardLaterAsk':
+      'Nhờ hủy bản nháp này và cả các bản nháp ghi ngày sau đó: khi bản nháp này còn mở thì không ghi được đối chiếu. Chỉ hủy bản nháp này là chưa đủ.',
+    'fixedAssetWarning.wayOut.discardLaterSelf':
+      'Hủy bản nháp này và cả các bản nháp ghi ngày sau đó: khi bản nháp này còn mở thì không ghi được đối chiếu. Chỉ hủy bản nháp này là chưa đủ.',
+    'fixedAssetWarning.wayOut.match':
+      'Đối chiếu các bút toán với tài sản trong Sổ tài sản cố định, hoặc nhờ kế toán hủy và ghi lại có gắn tài sản mà khoản khấu hao đó thuộc về trên cả hai dòng (chi phí khấu hao và hao mòn lũy kế; tách theo từng tài sản nếu thuộc nhiều tài sản).',
+    'fixedAssetWarning.wayOut.matchPosted':
+      'Đối chiếu các bút toán đã ghi sổ với tài sản trong Sổ tài sản cố định, hoặc nhờ kế toán hủy và ghi lại có gắn tài sản mà khoản khấu hao đó thuộc về trên cả hai dòng (chi phí khấu hao và hao mòn lũy kế; tách theo từng tài sản nếu thuộc nhiều tài sản).',
+    'fixedAssetWarning.wayOut.batchDrafts':
+      'Các bản nháp trong lô này không ghi tên tài sản thì không đối chiếu được khi còn là bản nháp: nhờ sửa từng bản nháp để ghi tên tài sản mà khoản khấu hao đó thuộc về trên cả hai dòng (chi phí khấu hao và hao mòn lũy kế; tách theo từng tài sản nếu thuộc nhiều tài sản), hoặc đưa bản nháp ra khỏi lô (ghi sổ riêng, rồi đối chiếu), trước khi yêu cầu duyệt lại lô.',
+    'fixedAssetWarning.wayOut.again': 'Rồi lập lại khấu hao của tháng.',
+    'fixedAssetWarning.wayOut.againInOrder':
+      'Rồi lập lại khấu hao từng tháng theo thứ tự ngày, bắt đầu từ tháng này.',
+    'fixedAssetWarning.wayOut.notAsIs.approval':
+      'Đừng duyệt bản nháp như hiện tại: từ chối yêu cầu này. Từ chối không hủy bản nháp: bản nháp vẫn mở, và không ghi được đối chiếu, cho đến khi bị hủy.',
+    'fixedAssetWarning.wayOut.notAsIs.batch':
+      'Đừng duyệt lô như hiện tại: từ chối lô này. Cả lô được trả lại, không bản nháp nào bị hủy: bản nháp vẫn mở, và không ghi được đối chiếu, cho đến khi bị hủy.',
+    'fixedAssetWarning.wayOut.notAsIs.draft':
+      'Đừng để bản nháp được duyệt như hiện tại: nếu bản nháp đang chờ phê duyệt, nhờ từ chối yêu cầu đó. Bản nháp vẫn mở, và không ghi được đối chiếu, cho đến khi bị hủy.',
+    'fixedAssetWarning.wayOut.accountant':
+      'Nhờ kế toán trước khi lập lại bất kỳ tháng nào: kế toán quyết định các bút toán ghi ngày sau đó có cần sửa hoặc hủy trước hay không, và chỉ sau đó mới xử lý bản nháp này.',
+    'fixedAssetWarning.wayOut.alsoDrafts':
+      'Khi đó cũng phải hủy các bản nháp ghi ngày sau, và lập lại khấu hao từng tháng theo thứ tự ngày.',
+    'fixedAssetWarning.laterEntry': '{name} ({date}, {amount})',
+    'fixedAssetWarning.laterEntryMatch':
+      '{name} ({date}, {amount}, đã đối chiếu)',
+    'fixedAssetWarning.register': 'Mở Sổ tài sản cố định',
+    'fixedAssetWarning.checked':
+      'Ghi chú này được kiểm tra lần cuối lúc {time}. Mỗi lần bấm Phê duyệt, ghi chú được kiểm tra lại.',
+    'fixedAssetWarning.checkedDraft':
+      'Ghi chú này được kiểm tra lần cuối lúc {time}.',
+    'fixedAssetWarning.unavailableTitle': 'Không kiểm tra được khấu hao',
+    'fixedAssetWarning.unavailable':
+      'Không kiểm tra được bản nháp này có ghi khấu hao lần thứ hai hay không. Điều đó không có nghĩa là không có gì cần xem: hãy xem Sổ tài sản cố định trước khi phê duyệt.',
+    'fixedAssetWarning.changed.appeared':
+      'Có cảnh báo khấu hao mới kể từ lần kiểm tra trước. Chưa gửi gì: hãy đọc cảnh báo, rồi bấm Phê duyệt lại.',
+    'fixedAssetWarning.changed.changed':
+      'Cảnh báo khấu hao đã thay đổi kể từ lần kiểm tra trước. Chưa gửi gì: hãy đọc cảnh báo, rồi bấm Phê duyệt lại.',
+    'fixedAssetWarning.changed.gone':
+      'Cảnh báo khấu hao không còn kể từ lần kiểm tra trước. Chưa gửi gì: bấm Phê duyệt lại để tiếp tục.',
+    'fixedAssetWarning.changed.unavailable':
+      'Không kiểm tra được cảnh báo khấu hao. Chưa gửi gì: hãy đọc ghi chú, rồi bấm Phê duyệt lại.',
+    'fixedAssetWarning.batchIn':
+      'Bản nháp trong lô có thể ghi khấu hao hai lần ({count}), mỗi bản có ghi chú bên dưới:',
+    'fixedAssetWarning.batchUnavailable':
+      'Bản nháp không kiểm tra được khấu hao ({count}), mỗi bản có ghi chú bên dưới:',
     'receiptDiscount.stock':
       "Chiết khấu của hóa đơn này là trên hàng nhận theo {receipt}. Hóa đơn tất toán số hàng đó theo giá của phiếu nhập và trừ chiết khấu vào giá trị hàng: {inStock} vào hàng còn tồn kho.",
     'receiptDiscount.sold':

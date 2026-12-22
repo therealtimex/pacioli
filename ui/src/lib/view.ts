@@ -277,6 +277,11 @@ export interface BatchItem {
   controlFindingsDismissed?: DismissedControlFinding[];
   /** Issue 237: "control findings unavailable: <code>", when unread. */
   controlFindingsUnavailable?: string;
+  /** Task fa3 (issue 246): depreciation it may book twice, read live. */
+  fixedAssetWarnings?: FixedAssetWarning[];
+  fixedAssetWarningsCheckedAt?: string;
+  /** Task fa3: couldn't be checked (a code the page never shows). */
+  fixedAssetWarningsUnavailable?: { code: string };
   /**
    * #70 B (agent r128): date, party, total and currency from the signed
    * snapshot (the server's documentFacts); absent from an older server.
@@ -429,6 +434,9 @@ export interface Batch {
   controlFindingsUnavailable?: string;
   /** Issue 237: the checked documents not checked; `all` when every one. */
   controlFindingsNotChecked?: { documents: number; all: boolean };
+  /** Task fa3 (issue 246): the drafts warned, and those not checked, apart. */
+  fixedAssetWarningsIn?: { documents: number; names: string[] };
+  fixedAssetWarningsUnavailableIn?: { documents: number; names: string[] };
   /**
    * r29 (master 87daa889): a later batch replaced this one (a till session
    * asked for again); this one can no longer be decided.
@@ -636,6 +644,11 @@ export interface Approval {
   controlFindingsDismissed?: DismissedControlFinding[];
   /** Issue 237: "control findings unavailable: <code>", when unread. */
   controlFindingsUnavailable?: string;
+  /** Task fa3 (issue 246): depreciation it may book twice, read live. */
+  fixedAssetWarnings?: FixedAssetWarning[];
+  fixedAssetWarningsCheckedAt?: string;
+  /** Task fa3: couldn't be checked (a code the page never shows). */
+  fixedAssetWarningsUnavailable?: { code: string };
   /** #70 (agent r128): kind, total, parties, dates, from what is signed. */
   overview?: Overview;
   /** #70 B: a cancel's document as signed. */
@@ -2327,4 +2340,68 @@ export interface FundTransfer {
   amount: string;
   amountValue?: string;
   sentence: string;
+}
+
+/** Task fa3 (issue 246): an entry naming no asset, as a warning lists it. */
+export interface FixedAssetUnnamedEntry {
+  schemaName: string;
+  name: string;
+  date: string;
+  amount: string;
+  posted: boolean;
+  /** An unposted draft of the same batch. */
+  inBatch: boolean;
+  /** Partly matched: what it held naming no asset, and what was matched. */
+  partial?: { unnamed: string; matched: string };
+}
+
+/** Task fa3 (issue 246, lead addendum 1): later-dated depreciation naming the asset. */
+export interface FixedAssetLaterEntry {
+  schemaName: 'JournalEntry';
+  name: string;
+  date: string;
+  amount: string;
+  /** A person's valid match, dated after the draft (in laterPosted). */
+  match?: boolean;
+}
+
+/** Task fa3 (issue 246): agent-tools/fixedAssetDraftWarnings.ts. */
+export type FixedAssetWarning =
+  | {
+      code: 'UNLINKED_DEPRECIATION';
+      asset: string;
+      account: string;
+      entries: FixedAssetUnnamedEntry[];
+      amount: string;
+      postedAmount: string;
+      inBatchAmount: string;
+      secondTime: boolean;
+      laterDrafts?: FixedAssetLaterEntry[];
+      laterPosted?: FixedAssetLaterEntry[];
+      words?: { en: string; vi: string };
+    }
+  | {
+      code: 'DEPRECIATION_BASIS_CHANGED';
+      asset: string;
+      account: string;
+      date: string;
+      drafted: string;
+      schedule: string;
+      bookedOrDrafted: string;
+      due: string;
+      reason: 'notInService' | 'openingCovers' | 'disposed' | null;
+      disposal?: { entry: string; date: string };
+      inServiceDate?: string;
+      openingDate?: string;
+      unnamedAlso: boolean;
+      laterDrafts?: FixedAssetLaterEntry[];
+      laterPosted?: FixedAssetLaterEntry[];
+      words?: { en: string; vi: string };
+    };
+
+/** Task fa3: what a document carries (approval, batch item, draft page). */
+export interface FixedAssetWarningsRead {
+  fixedAssetWarnings?: FixedAssetWarning[];
+  fixedAssetWarningsCheckedAt?: string;
+  fixedAssetWarningsUnavailable?: { code: string };
 }

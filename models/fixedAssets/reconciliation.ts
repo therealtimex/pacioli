@@ -106,6 +106,12 @@ export interface MatchedEntry {
 export interface LapsedEntry {
   id: string;
   entry: string;
+  /**
+   * Task fa2b: the accumulated depreciation account the match was made on,
+   * where it is listed and taken back (an asset's account may have moved
+   * since).
+   */
+  account: string;
   date: string;
   reason: LapseReason;
   reasonAsset: string | null;
@@ -310,6 +316,7 @@ export function lapsedEntry(fyo: Fyo, m: LapsedMatch): LapsedEntry {
   return {
     id: m.id,
     entry: m.entry,
+    account: m.account,
     date: m.entryDate,
     reason: m.reason,
     reasonAsset: m.reasonAsset,
@@ -424,10 +431,14 @@ export function entryList(
     : `${shown}; and ${more} more`;
 }
 
-/** What to do about entries already posted (lead's control 4). */
-const POSTED_ACTION: Words = {
-  en: 'For entries already posted: if their period is still open and nothing filed relies on them, an accountant may cancel them and book them again naming the asset; otherwise leave this account unreconciled until they can be matched to an asset in a review, or an accountant directs a correction.',
-  vi: 'Với các bút toán đã ghi sổ: nếu kỳ của chúng chưa khóa và chưa có báo cáo đã nộp nào dựa trên chúng, kế toán có thể hủy và ghi lại có tên tài sản; nếu không, để tài khoản này ở trạng thái chưa đối chiếu cho đến khi chúng được đối chiếu với tài sản qua một bước rà soát, hoặc kế toán chỉ định cách điều chỉnh.',
+/**
+ * What to do about entries already posted (lead's control 4). Task fa2b
+ * (issue 246 round 2b): the match on the Fixed asset register page is real
+ * now, and only the owner or a named approver records one.
+ */
+export const POSTED_ACTION: Words = {
+  en: "For entries already posted: the owner or a named approver can match them to an asset on the Fixed asset register page, whatever their period; the entries themselves don't change. Or, if their period is still open and nothing filed relies on them, an accountant may cancel them and book them again naming the asset. Until one of these is done, or an accountant directs a correction, leave this account unreconciled.",
+  vi: 'Với các bút toán đã ghi sổ: chủ doanh nghiệp hoặc người duyệt được chỉ định có thể đối chiếu chúng với tài sản trên trang Sổ tài sản cố định, dù kỳ của chúng đã khóa hay chưa; bản thân các bút toán không thay đổi. Hoặc, nếu kỳ của chúng chưa khóa và chưa có báo cáo đã nộp nào dựa trên chúng, kế toán có thể hủy và ghi lại có tên tài sản. Cho đến khi làm một trong hai việc đó, hoặc kế toán chỉ định cách điều chỉnh, hãy để tài khoản này ở trạng thái chưa đối chiếu.',
 };
 
 function accountWords(
@@ -597,7 +608,7 @@ export function unlinkedDepreciationWords(
       'en'
     )}. If any of it is ${
       asset.name
-    }'s depreciation, this draft books it a second time. Then don't post this draft: discard it and settle those entries first (an accountant may cancel them and book them again naming the asset, if their period is still open and nothing filed relies on them).`,
+    }'s depreciation, this draft books it a second time. Then don't post this draft. First discard it: while it is open, it blocks matching. Then settle those entries: the owner or a named approver can match them to the asset on the Fixed asset register page, or an accountant may cancel them and book them again naming the asset, if their period is still open and nothing filed relies on them. Then draft the depreciation again.`,
     vi: `${account} có các bút toán đã ghi sổ ${since(
       'vi'
     )} không ghi tên tài sản nào, tổng ${amountIn(
@@ -606,7 +617,7 @@ export function unlinkedDepreciationWords(
       'vi'
     )}: ${entryList(fyo, entries, 'vi')}. Nếu trong đó có khấu hao của ${
       asset.name
-    } thì bản nháp này ghi khấu hao đó lần thứ hai. Khi đó đừng ghi sổ bản nháp này: hãy hủy bản nháp và xử lý các bút toán kia trước (kế toán có thể hủy chúng và ghi lại có tên tài sản, nếu kỳ của chúng chưa khóa và chưa có báo cáo đã nộp nào dựa trên chúng).`,
+    } thì bản nháp này ghi khấu hao đó lần thứ hai. Khi đó đừng ghi sổ bản nháp này. Trước hết hãy hủy bản nháp: khi bản nháp còn mở, không thể đối chiếu. Sau đó xử lý các bút toán kia: chủ doanh nghiệp hoặc người duyệt được chỉ định có thể đối chiếu chúng với tài sản trên trang Sổ tài sản cố định, hoặc kế toán có thể hủy chúng và ghi lại có tên tài sản, nếu kỳ của chúng chưa khóa và chưa có báo cáo đã nộp nào dựa trên chúng. Rồi lập lại bản nháp khấu hao.`,
   };
 }
 

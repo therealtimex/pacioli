@@ -72,6 +72,7 @@ import EInvoiceCard from '../components/EInvoiceCard.vue';
 import CostsNothingNote from '../components/CostsNothingNote.vue';
 import PointsBackCard from '../components/PointsBackCard.vue';
 import PointsSpentCard from '../components/PointsSpentCard.vue';
+import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
 import { isVietnam } from '../lib/vatReturn';
 import type { EInvoiceOne } from '../lib/einvoices';
 
@@ -428,6 +429,17 @@ const printing = printState();
       <Notice v-if="state === 'draft'" level="note">{{
         t('docPage.draft')
       }}</Notice>
+      <!-- Task fa3 (issue 246; Product/UX fa3): a draft's depreciation
+           that may be booked twice, read live; none once posted. -->
+      <FixedAssetWarningsNote
+        v-if="state === 'draft'"
+        :warnings="d.fixedAssetWarnings"
+        :checked-at="d.fixedAssetWarningsCheckedAt"
+        :unavailable="Boolean(d.fixedAssetWarningsUnavailable)"
+        :currency="session.company?.currency ?? null"
+        id-base="fa-doc"
+        context="draft"
+      />
       <Notice v-if="state === 'cancelled'" level="note">{{
         t('docPage.cancelled')
       }}</Notice>

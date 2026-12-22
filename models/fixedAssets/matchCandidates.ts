@@ -70,6 +70,7 @@ import {
   MatchedEntry,
   LapsedEntry,
   ReconciliationState,
+  matchesOut,
 } from './reconciliation';
 
 export type IneligibleReason =
@@ -133,7 +134,13 @@ export interface Candidate {
 
 export interface AccountCandidates {
   account: string;
-  state: ReconciliationState;
+  /**
+   * Task fa2b: whether the register as at the date lists the account. An
+   * account it doesn't list is served only for its lapsed matches (to be
+   * seen and taken back): `state` null, no candidates. Never a tie state.
+   */
+  inRegister: boolean;
+  state: ReconciliationState | null;
   candidates: Candidate[];
   matched: MatchedEntry[];
   lapsed: LapsedEntry[];
@@ -451,10 +458,36 @@ export async function matchCandidates(
     }
     out.push({
       account: row.account,
+      inRegister: true,
       state: r.state,
       candidates,
       matched: r.matched,
       lapsed: r.lapsed,
+    });
+  }
+  // Task fa2b (the lead's v2 answer): an account the register doesn't list
+  // (its only asset moved to another account, or was removed) still has
+  // its lapsed matches served, so a person sees them and can take them
+  // back. Only accounts with a lapsed match; after the register's, by name.
+  const listed = new Set(
+    register.ledger.accumulatedAccounts.map((r) => r.account)
+  );
+  const orphaned = [
+    ...new Set(
+      ctx.book.lapsed.map((m) => m.account).filter((a) => !listed.has(a))
+    ),
+  ].sort();
+  for (const account of orphaned) {
+    if (wantAccount && account !== wantAccount) continue;
+    if (input.asset) continue;
+    const m = matchesOut(fyo, ctx.book, account, input.asOf);
+    out.push({
+      account,
+      inRegister: false,
+      state: null,
+      candidates: [],
+      matched: m.matched,
+      lapsed: m.lapsed,
     });
   }
   return out;

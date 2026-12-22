@@ -575,12 +575,14 @@ The register counts only the journal lines that name an asset (`fixedAsset`), an
 A person says which assets a posted entry naming no asset belongs to. The entry stays posted as it is: nothing is edited, cancelled or booked again.
 
 - **Reading (agents and people):** `get_fixed_asset_match_candidates { asOf, account?, asset? }` (and `GET /api/view/fixed-asset-matches?asOf&account?`). Per accumulated depreciation account: `state`, and `entries`, each with:
-  - `content`: the posted head (date, remark, reference), lines and ledger rows, and `fingerprint` (sha-256 over all of it);
+  - `content`: the posted head (date, type, remark, reference), its lines (`account`, `debit`, `credit`, `party`, `costCenter`, `project`, `donorRestriction`, `allocationSchedule`, `fixedAsset`; null when a line has none), and `fingerprint` (sha-256 over those, the entry's status and its live ledger rows, which are the posting of those lines and aren't served);
   - `remaining`: what it holds naming no asset on this account, signed (credit positive); `kind` `depreciation` or `reversal`;
   - `eligible` (each with `scheduleMonth`, `bookedInMonth` and any `duplicate`) and `ineligible` (`BEFORE_OPENING`, `BEFORE_IN_SERVICE`, `ASSET_DISPOSED`, `DEPRECIATION_DRAFT_PENDING`, `ASSET_DRAFT_PENDING`: any other open draft naming the asset, such as a disposal with no catch-up);
   - `fit`: `exact` (one asset's month), `split` (the eligible assets' months add up), `ambiguous` (several fit; nothing suggested), `reversal` (one earlier entry of that size), or `none`; `proposal` for exact, split and reversal only. A suggestion counts for nothing.
   - `matchable`, or `notMatchable`: `OPENING_ENTRY` (the entry that starts the books), `HAND_BOOKED_DISPOSAL`, `MATCH_EXISTS`, `MATCH_LAPSED`.
   - And the account's `matched`, `lapsed` and `history` (every decision, never removed).
+  - `inRegister`: `true` for an account the register lists as at the date. An account it doesn't list (no asset in that register view uses it: its only asset moved to another account or was removed) is still served when it has a lapsed match, so a person can see it and take it back: `inRegister: false`, `state: null` (no tie state is served: never read it as `reconciled` or as a tie), no `entries`, its `matched`, `lapsed` and `history`. These come after the register's accounts, by account name, and aren't served with an `asset` filter. The register's own tie is unchanged.
+  - Each `lapsed` item (here and in the register's `lapsedMatches`) names its `account`: where the match was made and is taken back, which may no longer be the asset's account.
 - **Recording (a person only):** `POST /api/approvals/fixed-asset-match`:
   - `{ answer: matched, entry, account, fingerprint, entryAmount, allocations: [{ asset, amount }], acknowledge?: [DUPLICATE_PERIOD], note, approverId, approverKind }`;
   - `{ answer: unmatched, entry, account, note, approverId, approverKind }` takes the match back.
@@ -595,6 +597,41 @@ A person says which assets a posted entry naming no asset belongs to. The entry 
   - In a locked period it is allowed, with `inClosedPeriod` recorded and shown: the register for that period reads differently from an earlier copy, the entry doesn't change.
 - **Lapsed:** a match stops counting when the entry is cancelled, its content changes (`changed`), or an asset no longer fits: moved to another account (`notOnAccount`), removed, its opening now covers the date (`beforeOpening`), before its in-service date, or the entry is dated after the asset's posted disposal (`afterDisposal`). A lapsed match counts nothing and is listed (`lapsed`, with words in en and vi) until a person takes it back. A match made before a disposal stays valid, and the disposal nets it.
 - **Not done:** no match is ever made by amount, date or account alone, none is backfilled, and an asset disposed before the match is ineligible.
+
+### The warning where a person decides (#246 round 3)
+
+`agent-tools/fixedAssetDraftWarnings.ts`. A depreciation draft's double-booking warning is read again, live, wherever a person decides on it or looks at the draft. It is never stored, never part of what an approval signs (snapshot, content hash, `posting`, batch hash), never a reason for staleness and never a refusal.
+
+- **Where:**
+  - `request_approval`, `get_approval`, and `GET /api/approvals/:id`: on the approval, for a submit approval of an open journal entry draft;
+  - the decide answer (`POST /api/approvals/:id/decide`), read **after** the decision is recorded. An approved draft is still open, so its warning is still there;
+  - `get_batch_approval` and `request_batch_approval`, and the batch's `GET` and decide answers: `fixedAssetWarningsIn { documents, names }` always, and each item's own keys when items are listed;
+  - the draft's page, `GET /api/view/document/JournalEntry/:name`, on `document`.
+  - A posted or cancelled entry, a cancel approval, and any other document type get no key.
+- **Keys:**
+  - `fixedAssetWarnings` (a stable order: account, asset, the basis first) and `fixedAssetWarningsCheckedAt` (ISO instant);
+  - or, when the document couldn't be checked, `fixedAssetWarningsUnavailable { code }` with `fixedAssetWarningsCheckedAt`. This is all or nothing: never a partial list. In a batch these are counted apart in `fixedAssetWarningsUnavailableIn`, never as warned or as free.
+  - With nothing to say, none of the keys.
+- **`UNLINKED_DEPRECIATION`:**
+  - *When:* the drafting rule. An asset the draft books depreciation for (its expense lines net a debit), whose accumulated account holds entries naming no asset from the asset's start up to the draft's date.
+  - *Each entry:* credit − debit on the account, less its lines naming an asset, exact and signed (a debit nets negative). For a posted entry, less what a person's valid matches took (`partial { unnamed, matched }` when some was taken). `posted: true` marks a posted entry; `inBatch: true` marks an unposted draft of the same batch, which posts under the same decision.
+  - *Amounts:* `amount`, `postedAmount` and `inBatchAmount`.
+  - *`secondTime`:* whether "this draft books it a second time" holds. It is false when the asset's basis changed, as the draft may already count one of the entries.
+- **`DEPRECIATION_BASIS_CHANGED`:**
+  - *When:* a draft shaped as `create_draft_depreciation` makes it. That is type Depreciation Entry, dated a month's last day, with every line naming a registered asset as a debit on its expense account or a credit on its accumulated account, and the two sides equal. Any other shape gets no schedule conclusion.
+  - *The check:* per asset, `drafted` (what it books) ≠ `due` = `schedule` (`cumulativeDepreciation` to the date) − `bookedOrDrafted`. `bookedOrDrafted` is what is booked or drafted for it **to the draft's date** outside this draft: its opening, the expense lines of posted entries and **open drafts** naming it (not cancelled), and valid matches on entries, each dated on or before that date. It is a date-bounded comparison with drafting's own functions (`cumulativeDepreciation`, `linesOf`, `allocationsOf`) and exact Money, not a replay of `draftMonthlyDepreciation`: drafting today counts lines and drafts at any date (`assetState`), so months drafted ahead (March, April and May waiting) would otherwise make March read as needing nothing. A later entry meant as a catch-up for an earlier month is not inferred: out-of-order drafting stays a core question. A `reason` is given when drafting would skip the asset now (`notInService`, `openingCovers`, `disposed`), with `due` 0.
+  - *A negative `due`:* booked or drafted beyond the schedule. The words never call it a need.
+  - *`unnamedAlso`:* entries naming no asset are on the account too.
+  - *Causes:* a match that lapsed, an entry naming the asset posted, drafted or cancelled since, or the asset's schedule facts moving.
+- **Later-dated depreciation (lead addendum 1), on both warnings:**
+  - `laterDrafts` and `laterPosted`: the journal entries dated after the draft, not cancelled, outside it, whose expense lines name the asset. Each is `{ schemaName, name, date, amount }`, where `amount` is the lines' net debit, exact. `laterPosted` also lists a person's valid match dated after the draft (`match: true`: the entry naming no asset, its date, and what the match gives this asset), as core drafting counts matches at any date. They are listed by date and always present (empty when there are none).
+  - Core drafting counts them for an earlier month too, so they decide the way out. They are part of the canonical identity the pages compare on every Approve press: a later draft appearing, posted or discarded is a change.
+  - With later facts, the cause sentence names them as a possible cause: a draft made a moment ago can differ from the date-bounded basis because drafting counted them, with nothing changed since.
+  - The `words` follow them:
+    - with neither, the way out below;
+    - with `laterDrafts` only, those drafts are discarded too, and after matching or correction the months are drafted again in date order, this one first (discarding only the warned draft is not enough);
+    - with any `laterPosted`, no simple redraft is promised: it may already include a catch-up or limit what can be drafted again, so the draft is not approved as it is, and an accountant decides whether the later entries must first be corrected or cancelled.
+- **What to do as an agent:** repeat the current `words` (en/vi) to the owner. Read `get_approval` / `get_batch_approval` again immediately before any decision is made: the warning can appear, change or go after the request. Unavailable means "couldn't be checked", never "no warning". The way out, with no later-dated depreciation, is: reject the request; have the draft discarded (an open draft blocks matching); settle the entries; then draft the month again. Only a posted entry is matched (a person's match on the Fixed asset register page) or cancelled and booked again by an accountant, naming the asset it is depreciation for on both lines (depreciation expense and accumulated depreciation; split by asset if it covers several), while its period is open. A draft of the same batch (`inBatch`) can't be matched: it is corrected to name the asset it is depreciation for on both lines (split by asset if it covers several), or taken out of the batch (posted on its own, then matched), and the batch is requested again. A basis warning with `unnamedAlso` says to settle those entries as the `UNLINKED_DEPRECIATION` warning says, and without it has nothing to settle. With `laterDrafts` or `laterPosted`, say what the `words` say instead (above).
 
 ## Prepaid expenses and deferred revenue (#38)
 
