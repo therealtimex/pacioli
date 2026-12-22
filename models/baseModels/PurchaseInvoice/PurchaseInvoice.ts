@@ -2,6 +2,8 @@ import { Fyo } from 'fyo';
 import { Action, ListViewSettings } from 'fyo/model/types';
 import { Money } from 'pesa';
 import { foreignBaseAmounts } from '../Invoice/foreignInvoice';
+import { vatGoesToCost, vatInCostOf } from '../Invoice/vatInCost';
+import { decimalsOf } from 'models/inventory/valuation';
 import { LedgerPosting } from 'models/Transactional/LedgerPosting';
 import { ModelNameEnum } from 'models/types';
 import { getInvoiceActions, getTransactionStatusColumn } from '../../helpers';
@@ -26,6 +28,8 @@ import {
 
 export class PurchaseInvoice extends Invoice {
   items?: PurchaseInvoiceItem[];
+  /** Issue 287: its VAT was posted to its lines (Invoice/vatInCost.ts). */
+  vatPostedTo?: 'Cost' | null;
   /**
    * Issue 221: the split of this submit, worked out while it is a draft
    * (beforeSubmit) and posted with it; `submitted` is already stored when
@@ -34,6 +38,16 @@ export class PurchaseInvoice extends Invoice {
   _receiptParts?: ReceiptDiscountPart[];
   /** Issue 221 S3: a debit note's units back at the receipt's rate. */
   _noteParts?: NoteBackPart[];
+
+  /**
+   * Issue 287: `vatPostedTo` is written by the submit's own save only. A
+   * posted bill keeps what is stored, and a draft holds none.
+   */
+  async beforeSync(): Promise<void> {
+    await super.beforeSync();
+    const posted = this.submitted || this.cancelled;
+    this.vatPostedTo = posted && (await vatGoesToCost(this)) ? 'Cost' : null;
+  }
 
   async beforeSubmit(): Promise<void> {
     this._receiptParts = await receiptDiscountParts(this);
@@ -124,6 +138,21 @@ export class PurchaseInvoice extends Invoice {
     const fx = this.isMultiCurrency ? foreignBaseAmounts(this) : null;
     const atRate = (amount: Money, base: Money | undefined) =>
       fx && base ? base : amount.mul(exchangeRate);
+    // Issue 287: VAT the company can't deduct is in the lines, not on 133.
+    const inCost = await vatInCostOf(
+      this,
+      {
+        lines: posted.lines.map((l, i) => atRate(l, fx?.lines[i])),
+        taxes: (this.taxes ?? []).map((r, j) =>
+          atRate(r.amount!, fx?.taxes[j])
+        ),
+      },
+      decimalsOf(this.fyo)
+    );
+    const withVat = (i: number, base: Money) => {
+      const share = inCost?.shares.get(i);
+      return share ? base.add(share) : base;
+    };
     // Issue 221: a line's discount on goods of the receipt it was made from
     // clears 3389 whole (the receipt's price) and comes off the goods: Cr
     // 1561 for those still in stock, Cr 632 for those already gone.
@@ -151,7 +180,7 @@ export class PurchaseInvoice extends Invoice {
           .reduce((a, p) => a.add(p.toStock).add(p.toSales), this.fyo.pesa(0));
         await posting.credit(
           item.account!,
-          m(atRate(amount, fx?.lines[i])).add(extra),
+          m(withVat(i, atRate(amount, fx?.lines[i]))).add(extra),
           undefined,
           undefined,
           dims
@@ -162,8 +191,8 @@ export class PurchaseInvoice extends Invoice {
       await posting.debit(
         item.account!,
         discount
-          ? atRate(amount, fx?.lines[i]).add(discount)
-          : atRate(amount, fx?.lines[i]),
+          ? withVat(i, atRate(amount, fx?.lines[i])).add(discount)
+          : withVat(i, atRate(amount, fx?.lines[i])),
         undefined,
         undefined,
         dims
@@ -209,6 +238,7 @@ export class PurchaseInvoice extends Invoice {
 
     if (this.taxes) {
       for (const [j, tax] of this.taxes.entries()) {
+        if (inCost?.rows.has(j)) continue;
         if (this.isReturn) {
           await posting.credit(
             tax.account!,

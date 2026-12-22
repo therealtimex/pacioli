@@ -48,6 +48,15 @@
       "description": "Issue 238: the number printed on the supplier's own bill, stored as typed. Signed with the approval only when set. Compared normalised (letter and digit runs, leading zeros dropped) to find the same bill entered twice; never a refusal."
     },
     {
+      "fieldname": "vatPostedTo",
+      "label": "VAT Posted To",
+      "fieldtype": "Select",
+      "options": [{ "value": "Cost", "label": "The cost" }],
+      "readOnly": true,
+      "hidden": true,
+      "description": "Pacioli (issue 287): its VAT was posted to its lines, not to 133, as the company couldn't deduct it on the day. Set by its submit and never changed; a return follows its bill. Empty on a draft, on one whose VAT went to 133 and on one posted before this was kept."
+    },
+    {
       "fieldname": "makeAutoStockTransfer",
       "label": "Make Purchase Receipt On Submit",
       "fieldtype": "Check",

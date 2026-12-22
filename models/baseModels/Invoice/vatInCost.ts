@@ -1,0 +1,172 @@
+/**
+ * Pacioli (issue 287): the input VAT of a company that can't deduct it.
+ *
+ * A micro-enterprise paying VAT as a percentage of revenue (Circular 58/2026,
+ * tax groups 1 and 2), a household business and an individual landlord don't
+ * deduct the VAT on what they buy (VAT Law 48/2024, Art. 11 and 12): it is
+ * part of the cost. Their bill keeps its lines, tax rows and total as the
+ * supplier printed them; only the posting differs. Each line is debited with
+ * its share of the VAT, and no row goes to 133.
+ *
+ * - **The day** is when the VAT arose: the bill's own invoice date, else its
+ *   date.
+ * - **What a bill did is stored on it** (`vatPostedTo`), set by its submit
+ *   and never changed. Empty is "posted as before": to 133. A return follows its
+ *   bill, whatever the company is by then.
+ * - **A company whose method isn't known** posts as before: a
+ *   micro-enterprise with no group in force on the day, any other type.
+ */
+import type { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
+import { microTaxGroupOn } from 'models/microTaxGroup';
+import { organizationTypeOn } from 'models/organizationType';
+import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
+import { roundHalfAwayFromZero } from 'utils/currency';
+import { toCalendarDate } from 'utils/dates';
+import type { Invoice } from './Invoice';
+import { isVietnamCompany } from './vietnamInvoice';
+
+/** True when the company is known not to deduct input VAT on the day. */
+export async function cannotDeductVatOn(
+  fyo: Fyo,
+  day: string
+): Promise<boolean> {
+  if (!isVietnamCompany(fyo)) return false;
+  const type = await organizationTypeOn(fyo, day);
+  if (type === 'household' || type === 'landlord') return true;
+  if (type !== 'micro') return false;
+  const group = (await microTaxGroupOn(fyo, day)).inForce;
+  return !!group && group.vat !== 'deduction';
+}
+
+/** The day the bill's VAT arose. */
+export const vatDayOf = (invoice: Doc): string | null =>
+  toCalendarDate(
+    ((invoice.invoiceDate as Date | string | undefined) || invoice.date) as
+      | Date
+      | string
+  ) ?? null;
+
+/** Whether a posted bill's stored `vatPostedTo` is the cost. */
+async function storedVatInCost(fyo: Fyo, name: string): Promise<boolean> {
+  const row = (
+    (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+      fields: ['vatPostedTo'],
+      filters: { name },
+    })) as { vatPostedTo?: unknown }[]
+  )[0];
+  return row?.vatPostedTo === 'Cost';
+}
+
+/**
+ * Whether the purchase invoice's VAT is posted to its lines: as stored once
+ * posted, as its bill's for a return, else by the rule on its day.
+ */
+export async function vatGoesToCost(invoice: Invoice): Promise<boolean> {
+  const { fyo } = invoice;
+  if (
+    invoice.schemaName !== ModelNameEnum.PurchaseInvoice ||
+    !isVietnamCompany(fyo)
+  )
+    return false;
+  if (invoice.keepsStoredAmounts && invoice.name)
+    return await storedVatInCost(fyo, invoice.name);
+  if (invoice.isReturn)
+    return await storedVatInCost(fyo, String(invoice.returnAgainst));
+  const day = vatDayOf(invoice);
+  return !!day && (await cannotDeductVatOn(fyo, day));
+}
+
+/** The tax rows on an account under 133, by index. */
+async function deductibleRows(invoice: Invoice): Promise<Set<number>> {
+  const taxes = invoice.taxes ?? [];
+  const names = [...new Set(taxes.map((r) => r.account).filter(Boolean))];
+  if (!names.length) return new Set();
+  const rows = (await invoice.fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name', 'accountNumber'],
+    filters: { name: ['in', names as string[]] },
+  })) as { name: string; accountNumber?: string | null }[];
+  const ours = new Set(
+    rows
+      .filter((r) => String(r.accountNumber ?? '').startsWith('133'))
+      .map((r) => r.name)
+  );
+  return new Set(
+    taxes.flatMap((r, i) => (ours.has(String(r.account)) ? [i] : []))
+  );
+}
+
+export interface VatInCost {
+  /** Each line's share, by the line's index; signed as the document is. */
+  shares: Map<number, Money>;
+  /** The tax rows that are in the lines, by index: not posted themselves. */
+  rows: Set<number>;
+}
+
+/**
+ * The shares, in the company's currency: each tax row over the lines that
+ * carry its tax, by their posted amounts, the last line taking what rounding
+ * leaves, so that they add up to the row. Null when the VAT posts as before.
+ */
+export async function vatInCostOf(
+  invoice: Invoice,
+  /** What the lines and the tax rows post, in the company's currency. */
+  posted: { lines: Money[]; taxes: Money[] },
+  decimals: number
+): Promise<VatInCost | null> {
+  if (!(await vatGoesToCost(invoice))) return null;
+  const rows = await deductibleRows(invoice);
+  if (!rows.size) return null;
+  const { fyo } = invoice;
+  const zero = fyo.pesa(0);
+  const items = invoice.items ?? [];
+  const taxes = [...new Set(items.map((i) => i.tax).filter(Boolean))];
+  const details = taxes.length
+    ? ((await fyo.db.getAllRaw('TaxDetail', {
+        fields: ['parent', 'account', 'rate'],
+        filters: { parent: ['in', taxes as string[]] },
+      })) as { parent: string; account: string; rate: unknown }[])
+    : [];
+  const shares = new Map<number, Money>();
+  for (const j of rows) {
+    const row = invoice.taxes![j];
+    const amount = posted.taxes[j];
+    if (amount.isZero()) continue;
+    const carries = (tax: unknown, sameRate: boolean) =>
+      details.some(
+        (d) =>
+          d.parent === tax &&
+          d.account === row.account &&
+          (!sameRate || Number(d.rate) === Number(row.rate))
+      );
+    const all = items.map((_, i) => i);
+    const pick = (test: (i: number) => boolean) =>
+      all.filter((i) => test(i) && !posted.lines[i].isZero());
+    // A stated amount's row may hold a rate no line has: its account then,
+    // and with none of that either, every line.
+    const lines = [
+      pick((i) => carries(items[i].tax, true)),
+      pick((i) => carries(items[i].tax, false)),
+      pick(() => true),
+    ].find((l) => l.length);
+    if (!lines) {
+      rows.delete(j);
+      continue;
+    }
+    const whole = lines.reduce((a, i) => a.add(posted.lines[i]), zero);
+    let given = zero;
+    lines.forEach((i, n) => {
+      const share =
+        n === lines.length - 1 || whole.isZero()
+          ? amount.sub(given)
+          : roundHalfAwayFromZero(
+              amount.mul(posted.lines[i]).div(whole),
+              decimals
+            );
+      given = given.add(share);
+      shares.set(i, (shares.get(i) ?? zero).add(share));
+    });
+  }
+  return rows.size ? { shares, rows } : null;
+}
