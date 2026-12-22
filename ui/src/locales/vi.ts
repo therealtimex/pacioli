@@ -10712,7 +10712,7 @@ export default language({
     'dist.check.batch':
       'Đừng duyệt lô này và đừng nộp số liệu tách này cho cơ quan thuế trước khi kế toán của bạn kiểm tra {entry}. Nếu cách tách sai, hãy từ chối cả lô. Sau đó bảo trợ lý gửi lại yêu cầu duyệt cho các chứng từ còn lại, không kèm bút toán này, và lập một bút toán thông thường theo số tiền kế toán của bạn đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
     'dist.check.approved':
-      'Bút toán đã được duyệt nhưng chưa ghi sổ. Hãy bảo trợ lý chưa ghi sổ bút toán này, dù ghi riêng hay ghi theo lô, và đừng nộp số liệu tách này cho cơ quan thuế, trước khi kế toán của bạn kiểm tra. Nếu cách tách sai, đừng ghi sổ bút toán này. Cứ để nguyên, vì bản nháp đã duyệt thì không hủy được. Hãy bảo trợ lý lập một bút toán thông thường khác theo số tiền kế toán của bạn đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
+      'Bút toán đã được duyệt nhưng chưa ghi sổ. Hãy bảo trợ lý khoan ghi sổ bút toán này, dù ghi riêng hay ghi theo lô, và đừng nộp số liệu tách này cho cơ quan thuế, trước khi kế toán của bạn kiểm tra. Nếu cách tách sai, đừng ghi sổ bút toán này. Cứ để nguyên, vì bản nháp đã duyệt thì không hủy được. Hãy bảo trợ lý lập một bút toán thông thường khác theo số tiền kế toán của bạn đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
     'dist.check.posted':
       '{entry} đã được ghi sổ. Hãy để kế toán của bạn kiểm tra cách tách trước khi chi trả cho thành viên theo bút toán này hoặc nộp số liệu tách cho cơ quan thuế.',
     'dist.check.own':

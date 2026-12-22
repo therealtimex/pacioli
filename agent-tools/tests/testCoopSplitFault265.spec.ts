@@ -520,6 +520,32 @@ test('265: the way out: rejected, then the accountant’s amounts as an ordinary
     },
     APPROVER_TOKEN
   );
+  t.equal(
+    (await call('get_approval', { id: asked.approval.id })).distributionSplit,
+    undefined,
+    'rejected: no longer said'
+  );
+  const both = await write('request_batch_approval', {
+    documents: [{ schemaName: JE, name: draft.name }],
+  });
+  t.ok(both.batch.distributionSplits, 'asked again in a batch: said');
+  await decideBatch(
+    fyo,
+    both.batch.id,
+    {
+      decision: 'reject',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'the split is wrong',
+    },
+    APPROVER_TOKEN
+  );
+  t.equal(
+    (await call('get_batch_approval', { id: both.batch.id }))
+      .distributionSplits,
+    undefined,
+    'the batch rejected: no longer said'
+  );
   await write('discard_draft', { schemaName: JE, name: draft.name });
   // The accountant's split, on the accounts the draft used.
   const byAccount = draft.lines ?? draft.accounts;

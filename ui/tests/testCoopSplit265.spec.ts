@@ -458,6 +458,11 @@ test('co1: [B4] says purchases paid in cash aren’t checked, on the sheet and i
         words(lang)['citReturn.b4.cash'],
         lang
       );
+      t.equal(
+        page.byTest('cit-return-b4-cash').length,
+        1,
+        `${lang}: on [B4] only`
+      );
     } finally {
       page.unmount();
     }
