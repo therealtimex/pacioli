@@ -525,7 +525,7 @@ export async function vietnam(
           const tie = await ledgerTie(
             fyo,
             out,
-            inp,
+            [inp],
             p.from,
             to,
             { output: ZERO, input: ZERO },

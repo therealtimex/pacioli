@@ -2473,14 +2473,8 @@ export default language({
       'Các hóa đơn mua này ghi thuế GTGT đầu vào sang {account}, nên chỉ tiêu [24] và [25] thiếu {vat}, còn chỉ tiêu [23] thừa {vat}. Nếu chưa nộp tờ khai này, hãy hủy từng hóa đơn và ghi lại với mẫu thuế mua vào. Hóa đơn nào đã thanh toán thì hủy các khoản thanh toán trước và ghi lại sau. Nếu đã nộp tờ khai hoặc đã khóa kỳ, hãy hỏi kế toán trước khi thay đổi.',
     'vatReturn.issue.BILLS_ON_SALES_VAT.notes':
       'Các chứng từ trả lại hàng mua này ghi thuế GTGT đầu vào sang {account}, nên chỉ tiêu [24] và [25] thừa {vat}, còn chỉ tiêu [23] thiếu {vat}. Chúng trả lại hàng của hóa đơn kỳ khác có cùng mẫu thuế, nên hãy hỏi kế toán trước khi thay đổi.',
-    'vatReturn.issue.BILLS_VAT_NOT_READ':
-      'Các hóa đơn mua này ghi thuế GTGT đầu vào sang {account}, tài khoản mà tờ khai này không đọc, nên chỉ tiêu [24] và [25] thiếu {vat}, còn chỉ tiêu [23] thừa {vat}. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy cùng kế toán sửa các chỉ tiêu [23], [24] và [25] trước khi nộp.',
-    'vatReturn.issue.BILLS_VAT_NOT_READ.notes':
-      'Các chứng từ trả lại hàng mua này ghi thuế GTGT đầu vào sang {account}, tài khoản mà tờ khai này không đọc, nên chỉ tiêu [24] và [25] thừa {vat}, còn chỉ tiêu [23] thiếu {vat}. Các chứng từ này đã đúng trên sổ, nên đừng hủy. Hãy cùng kế toán sửa các chỉ tiêu [23], [24] và [25] trước khi nộp.',
     'vatReturn.issue.BILLS_VAT_HELD':
-      'Các hóa đơn mua này treo thuế GTGT đầu vào trên {account} cho đến khi thanh toán: {vat}. Tờ khai này tính số đó vào chỉ tiêu [23] mà không tính vào [24] và [25], cả bây giờ lẫn khi thanh toán. Hãy hỏi kế toán số thuế này thuộc tờ khai kỳ nào và sửa các chỉ tiêu [23], [24] và [25] trước khi nộp.',
-    'vatReturn.issue.BILLS_VAT_HELD.notes':
-      'Các chứng từ trả lại hàng mua này giảm thuế GTGT đầu vào đang treo trên {account}: {vat}. Tờ khai này trừ số đó khỏi chỉ tiêu [23] mà không trừ khỏi [24] và [25]. Hãy hỏi kế toán số thuế này thuộc tờ khai kỳ nào và sửa các chỉ tiêu [23], [24] và [25] trước khi nộp.',
+      'Các hóa đơn mua này treo thuế GTGT đầu vào trên {account} cho đến khi thanh toán: {vat}. Tờ khai này tính số thuế đó vào chỉ tiêu [24] và [25] của kỳ có hóa đơn, vì hàng mua trả chậm được khấu trừ trước khi thanh toán. Nếu đã quá hạn thanh toán, hoặc thuế được treo vì lý do khác, hãy hỏi kế toán trước khi nộp.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT':
       'Các hóa đơn bán này ghi thuế GTGT đầu ra sang {account}, nên tờ khai này chưa tính: {net} chưa thuế và {vat} thuế GTGT. Nếu chưa nộp tờ khai và chưa phát hành hóa đơn điện tử cho các hóa đơn này, hãy hủy và ghi lại với mẫu thuế bán ra. Hóa đơn nào đã thu tiền thì hủy các khoản thu trước và ghi lại sau. Nếu đã nộp tờ khai, đã khóa kỳ hoặc đã phát hành hóa đơn điện tử, hãy hỏi kế toán trước khi nộp hoặc thay đổi.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT.notes':

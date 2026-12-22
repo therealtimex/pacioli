@@ -205,7 +205,7 @@ test('261 D: bills, by where their VAT is', async (t) => {
   const pack = await post('PurchaseInvoice', '2026-08-05', [
     ['VAT-10-OUT', 2000000],
   ]);
-  const assets = await post('PurchaseInvoice', '2026-08-06', [
+  await post('PurchaseInvoice', '2026-08-06', [
     ['Assets', 3000000],
   ]);
   const held = await post('PurchaseInvoice', '2026-08-07', [['Held', 4000000]]);
@@ -214,23 +214,24 @@ test('261 D: bills, by where their VAT is', async (t) => {
     brief(issues),
     [
       ['BILLS_ON_SALES_VAT', '33311', [wrong, pack], null, 300000, false],
-      ['BILLS_VAT_NOT_READ', '1332', [assets], null, 300000, false],
       ['BILLS_VAT_HELD', '1388', [held], null, 400000, false],
     ],
     'each with its account and amount'
   );
-  const missing = 300000 + 300000 + 400000;
+  const missing = 300000;
   t.deepEqual(
     [line('23') - missing, line('24') + missing],
     [10500000, 1050000],
-    'and those amounts are what [23] and [24] are out by'
+    'the first is what [23] and [24] are out by; 1332 and held VAT count (issue 291)'
   );
   says(t, issues[0], [
     /\[24\] and \[25\] are 300000\.00 too low and \[23\] 300000\.00 too high/,
     /cancelled and recorded again with a purchase tax/,
   ]);
-  says(t, issues[1], [/doesn't read/, /don't cancel them/]);
-  says(t, issues[2], [/until it is paid/, /which return it belongs in/]);
+  says(t, issues[1], [
+    /until it is paid/,
+    /counts it in \[24\] and \[25\] in the bill's month/,
+  ]);
 });
 
 test('261 D: a debit note, in the same return and in a later one', async (t) => {

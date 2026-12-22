@@ -11,7 +11,10 @@
  * on the VAT accounts of the side (sales: credit − debit on the `-OUT`
  * templates' account, 33311; purchases: debit − credit on the `-IN` one,
  * 1331) and `net` is its movement on the party account less `vat`. So the
- * totals equal the ledger exactly, except that loyalty points redeemed on
+ * totals equal the ledger exactly. A purchase's VAT is also read from the
+ * chart's other input VAT accounts (1332, fixed assets) and from the tax rows
+ * that hold it until payment, such as on 1388 (issue 291): it counts on the
+ * bill's own date, and its payment moves nothing. The one exception is that loyalty points redeemed on
  * a sale are a way of paying (agent r190; kept by #122 until the
  * accountant answers H-122-3): their value as posted is added back, so the
  * sale's net is its full amount. On such a sale the list's net is AR − VAT
@@ -29,7 +32,9 @@ import { fromBooks, inBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
+import { heldTaxMovesOf } from 'models/baseModels/Invoice/heldTax';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { accountSideOf, TaxSide } from 'models/baseModels/Tax/taxSide';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
@@ -115,6 +120,13 @@ export interface VatForeignBasis {
   exchangeRate: string;
 }
 
+export interface OtherInputVat {
+  invoice: string;
+  account: string;
+  vat: string;
+  held?: true;
+}
+
 export interface VatListTotal {
   rate: string;
   invoices: number;
@@ -130,6 +142,11 @@ export interface VatListResult {
   /** The VAT account(s) the `vat` column is read from. */
   vatAccounts: string[];
   vndFrom?: { asEntered: number; converted: number; documents: DocumentVnd[] };
+  /**
+   * Issue 291: the input VAT in `rows` that isn't on the account of Pacioli's
+   * own templates, by invoice and account; `held` until the bill is paid.
+   */
+  otherInputVat?: OtherInputVat[];
   rows: VatListRow[];
   /** Per category, in the order 10, 8, 5, 0, KCT, KKKNT, none. */
   byRate: VatListTotal[];
@@ -255,6 +272,8 @@ export async function getVatInvoiceList(
   if (vnd?.missing.length) throw new VatVndMissingError(vnd.missing);
 
   const ownCategory = sales ? ownSalesCategories(fyo, vatAccounts) : undefined;
+  const otherVatOf = sales ? null : await inputVatOf(fyo, vatAccounts);
+  const otherInputVat: OtherInputVat[] = [];
   const taxIds = new Map<string, string | null>();
   const result: VatListRow[] = [];
   const totals = new Map<
@@ -340,7 +359,23 @@ export async function getVatInvoiceList(
           )
         );
     }
-    const net = gross.sub(vat);
+    // Issue 291: the bill's VAT on 1332, or held until it is paid; and the
+    // VAT a reverse charge owes on it, which the supplier isn't paid.
+    let owed = zero();
+    if (otherVatOf) {
+      const other = await otherVatOf(invoice, record, ledger, figure);
+      for (const { account, amount, held } of other.vat) {
+        vat = vat.add(amount);
+        otherInputVat.push({
+          invoice: record.name,
+          account,
+          vat: out(amount),
+          ...(held ? { held } : {}),
+        });
+      }
+      owed = other.owed;
+    }
+    const net = gross.sub(vat).add(owed);
     const parts = await categoryParts(
       fyo,
       invoice,
@@ -408,7 +443,10 @@ export async function getVatInvoiceList(
     fromDate,
     toDate,
     currency,
-    vatAccounts: [...vatAccounts].sort(),
+    vatAccounts: [
+      ...new Set([...vatAccounts, ...otherInputVat.map((o) => o.account)]),
+    ].sort(),
+    ...(otherInputVat.length ? { otherInputVat } : {}),
     ...(vnd
       ? {
           vndFrom: {
@@ -433,6 +471,94 @@ export async function getVatInvoiceList(
         [...totals.values()].reduce((a, t) => a.add(t.vat), fyo.pesa(0))
       ),
     },
+  };
+}
+
+/**
+ * Issue 291: a bill's input VAT besides what is on `vatAccounts`: on the
+ * chart's other input VAT accounts, as posted, and in the tax rows that hold
+ * it until payment (the rows, as the account may hold other money). `owed` is
+ * what its rows below zero put on the output VAT account (a reverse charge).
+ */
+async function inputVatOf(fyo: Fyo, vatAccounts: Set<string>) {
+  const sides = new Map<string, TaxSide | null>();
+  const sideOf = async (account: string) => {
+    if (!sides.has(account))
+      sides.set(account, await accountSideOf(fyo, account));
+    return sides.get(account) ?? null;
+  };
+  const isInput = async (account: string) =>
+    vatAccounts.has(account) || (await sideOf(account)) === 'purchase';
+  const holding = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.TaxDetail, {
+        fields: ['parent', 'account', 'payment_account'],
+      })) as { parent: string; account: string; payment_account?: string }[]
+    )
+      .filter((d) => d.payment_account && d.payment_account !== d.account)
+      .map((d) => d.parent)
+  );
+
+  return async (
+    invoice: Invoice,
+    record: InvoiceRecord,
+    ledger: { account: string; debit: string; credit: string }[],
+    figure: DocumentVnd | undefined
+  ) => {
+    const zero = fyo.pesa(0);
+    const books = new Map<string, Money>();
+    for (const { account, debit, credit } of ledger)
+      books.set(
+        account,
+        (books.get(account) ?? zero).add(debit ?? 0).sub(credit ?? 0)
+      );
+    const inList = (account: string, amount: Money) => {
+      if (!figure) return amount;
+      // All of the account's movement: as the VND figures have it.
+      return books.get(account)?.eq(amount)
+        ? fyo.pesa(figure.byAccount[account] ?? 0)
+        : toVnd(
+            fyo,
+            amount,
+            String(
+              fromBooks(fyo.pesa(figure.rate), record.exchangeRate || 1).float
+            )
+          );
+    };
+    const vat: { account: string; amount: Money; held?: true }[] = [];
+    const add = (account: string, amount: Money, held?: true) => {
+      if (!amount.isZero())
+        vat.push({
+          account,
+          amount: inList(account, amount),
+          ...(held ? { held } : {}),
+        });
+    };
+    for (const [account, amount] of books)
+      if (!vatAccounts.has(account) && (await isInput(account)))
+        add(account, amount);
+    if (
+      ((invoice.items ?? []) as Doc[]).some((i) => holding.has(String(i.tax)))
+    )
+      for (const move of await heldTaxMovesOf(fyo, invoice))
+        if (
+          (await isInput(move.payment_account)) &&
+          !(await isInput(move.account))
+        )
+          add(move.account, move.amount, true);
+    let owed = zero;
+    for (const row of (invoice.taxes ?? []) as Doc[])
+      if (
+        Number(row.rate) < 0 &&
+        (await sideOf(String(row.account))) === 'sales'
+      )
+        owed = owed.sub(
+          inList(
+            String(row.account),
+            inBooks(row.amount as Money, record.exchangeRate || 1)
+          )
+        );
+    return { vat, owed };
   };
 }
 

@@ -242,7 +242,6 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
     await as(type);
     for (const code of [
       'BILLS_ON_SALES_VAT',
-      'BILLS_VAT_NOT_READ',
       'BILLS_VAT_HELD',
       'SALES_ON_PURCHASE_VAT',
       'SALES_ON_PURCHASE_VAT_COUNTED',
@@ -250,6 +249,8 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
       'SALES_ON_UNKNOWN_TEMPLATE',
     ])
       for (const notes of [undefined, true]) {
+        // A debit note takes held VAT off by itself: nothing to say.
+        if (notes && code === 'BILLS_VAT_HELD') continue;
         const { text, links } = await show({ ...issue, code, notes });
         const what = `${type} ${code}${notes ? ', notes' : ''}`;
         t.ok(

@@ -2532,14 +2532,8 @@ export default language({
       'These bills put purchase VAT on {account}, so [24] and [25] are {vat} too low and [23] {vat} too high. If this return isn’t filed yet, have each one cancelled and recorded again with a purchase tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed or the month is closed, ask your accountant before changing anything.',
     'vatReturn.issue.BILLS_ON_SALES_VAT.notes':
       'These debit notes put purchase VAT on {account}, so [24] and [25] are {vat} too high and [23] {vat} too low. They return bills of another period with the same tax, so ask your accountant before changing anything.',
-    'vatReturn.issue.BILLS_VAT_NOT_READ':
-      'These bills put purchase VAT on {account}, which this return doesn’t read, so [24] and [25] are {vat} too low and [23] {vat} too high. They are right in the books, so don’t cancel them. Correct [23], [24] and [25] with your accountant before you file.',
-    'vatReturn.issue.BILLS_VAT_NOT_READ.notes':
-      'These debit notes put purchase VAT on {account}, which this return doesn’t read, so [24] and [25] are {vat} too high and [23] {vat} too low. They are right in the books, so don’t cancel them. Correct [23], [24] and [25] with your accountant before you file.',
     'vatReturn.issue.BILLS_VAT_HELD':
-      'These bills hold purchase VAT on {account} until it is paid: {vat}. This return counts it in [23] and not in [24] or [25], now or when it is paid. Ask your accountant which return it belongs in, and correct [23], [24] and [25] before you file.',
-    'vatReturn.issue.BILLS_VAT_HELD.notes':
-      'These debit notes take back purchase VAT held on {account}: {vat}. This return takes it off [23] and not off [24] or [25]. Ask your accountant which return it belongs in, and correct [23], [24] and [25] before you file.',
+      'These bills hold purchase VAT on {account} until it is paid: {vat}. This return counts it in [24] and [25] in the bill’s month, because a purchase on credit can be deducted before it is paid. If a payment is past its due date, or the VAT is held for another reason, ask your accountant before you file.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT':
       'These sales put their VAT on {account}, so this return leaves them out: {net} before tax and {vat} VAT. If it isn’t filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed, the month is closed or an e-invoice was issued, ask your accountant before you file or change anything.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT.notes':

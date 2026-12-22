@@ -251,7 +251,6 @@ export function vatPeriodTo(period: string): string {
 /** Issue 261: the codes named by document, each with its words. */
 const SIDE_CODES = [
   'BILLS_ON_SALES_VAT',
-  'BILLS_VAT_NOT_READ',
   'BILLS_VAT_HELD',
   'SALES_ON_PURCHASE_VAT',
   'SALES_ON_PURCHASE_VAT_COUNTED',
