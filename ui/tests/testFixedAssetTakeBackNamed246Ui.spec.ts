@@ -708,6 +708,11 @@ test('fa6 page: an empty register whose only match is refused as already taken b
       1,
       'the empty register’s truth, once'
     );
+    t.equal(
+      m.one('assets-none').tag.toLowerCase(),
+      'p',
+      'as a line above what is held, not the plain empty page'
+    );
     await press(m.one('refresh'));
     t.notOk(sectionNode(m, A2142), 'Refresh: gone');
   } finally {
