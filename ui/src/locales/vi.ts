@@ -10847,12 +10847,22 @@ export default language({
       'Thu nhập sau thuế năm {year}: {amount}',
     'dist.split':
       'Từ thành viên {members} · từ bên ngoài {others}',
+    'dist.splitFund':
+      'Từ thành viên {members} · từ bên ngoài {others} · của riêng quỹ chung không chia {fund}',
     'dist.basis':
-      'Thu nhập từ thành viên: doanh thu đánh dấu Với thành viên {revenue}, trừ chi phí đánh dấu Với thành viên {costs} và phần chi phí chưa đánh dấu ({other}) theo tỷ lệ doanh thu của năm.',
+      'Trước thuế thu nhập: thành viên {members}, bên ngoài {others}, quỹ chung không chia {fund}. Thuế thu nhập: {tax}. Đã trừ chi phí quản lý và chi phí chung khác {shared}.',
+    'dist.refusal.notKnown':
+      'Chưa thể tách thu nhập năm {year}: Pacioli chưa biết hết từng khoản là từ thành viên, từ bên ngoài hay của quỹ chung không chia. Chủ sổ xác định cùng kế toán.',
+    'dist.refusal.splitCorrected':
+      'Cách Pacioli tách thu nhập giữa thành viên, bên ngoài và quỹ chung không chia đã được sửa, và chưa thể tách thu nhập năm {year}: chưa phải khoản nào cũng đã xác định được bên.',
+    'dist.refusal.noFund':
+      'Năm {year} có thu nhập của quỹ chung không chia, nhưng điều lệ chưa ghi quỹ chung không chia nào để nhận.',
     'dist.funds':
       'Các quỹ',
     'dist.col.fund':
       'Quỹ',
+    'dist.col.ownIncome':
+      'Thu nhập của riêng quỹ',
     'dist.col.fromMembers':
       'Từ thành viên',
     'dist.col.fromOthers':
@@ -10874,11 +10884,11 @@ export default language({
     'dist.othersByCapital':
       'Phần này chia theo vốn góp, theo điều lệ.',
     'dist.fb.MEMBERS_NO_INCOME':
-      'Giao dịch với thành viên không có thu nhập trong năm khi tính phần chi phí của nó, nên toàn bộ thu nhập sau thuế là từ bên ngoài.',
+      'Giao dịch với thành viên bị lỗ trong năm, nên không phân phối khoản nào là thu nhập từ thành viên, và thu nhập từ bên ngoài gánh khoản lỗ đó.',
     'dist.fb.OTHERS_NO_INCOME':
-      'Giao dịch với bên ngoài không có thu nhập trong năm khi tính phần chi phí của nó, nên toàn bộ thu nhập sau thuế là từ thành viên.',
-    'dist.fact.returns':
-      'hàng trả lại của {parties} nay được tính cùng bên với hóa đơn gốc',
+      'Giao dịch với bên ngoài bị lỗ trong năm, nên không phân phối khoản nào là thu nhập từ bên ngoài, và thu nhập từ thành viên gánh khoản lỗ đó. Quỹ chung không chia chỉ gánh phần mà thu nhập từ thành viên không đủ.',
+    'dist.fact.split':
+      'cách Pacioli tách thu nhập giữa thành viên, bên ngoài và quỹ chung không chia đã được sửa',
     'dist.fact.membership':
       'giao dịch với {parties} nay được tính là giao dịch với bên ngoài, vì vào ngày hóa đơn họ không phải là thành viên chính thức',
     'dist.entry.staleSplit':

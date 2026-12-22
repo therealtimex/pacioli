@@ -24,6 +24,7 @@ import {
   postedDistributions,
   unitsToString,
 } from 'models/cooperative/distribution';
+import type { SideAmounts } from 'models/cooperative/sideShares';
 import { withDbTransaction } from 'models/dbTransaction';
 import { fiscalYearOf } from 'models/fiscalYear';
 import { ModelNameEnum } from 'models/types';
@@ -47,6 +48,9 @@ const pct = (f: { n: bigint; d: bigint }) => ({
   denominator: String(f.d),
 });
 
+const sidesView = (s: SideAmounts | null, u: (v: bigint) => string) =>
+  s && { members: u(s.members), others: u(s.others), fund: u(s.fund) };
+
 /** The distribution as the tools answer it (amounts as decimal strings). */
 export function distributionView(d: IncomeDistribution) {
   const u = (v: bigint) => unitsToString(v, d.decimals);
@@ -60,10 +64,12 @@ export function distributionView(d: IncomeDistribution) {
     fromOthers: u(d.external),
     basis: {
       revenue: u(d.basis.revenue),
-      revenueWithMembers: u(d.basis.internalRevenue),
-      costsWithMembers: u(d.basis.internalCosts),
-      costsWithOthers: u(d.basis.externalCosts),
-      costsSplitByRevenue: u(d.basis.otherCosts),
+      // Issue 265: each side before and after income tax, by the decree.
+      sharedCosts: u(d.basis.shared),
+      incomeTax: u(d.basis.tax),
+      beforeTax: sidesView(d.basis.beforeTax, u),
+      afterTax: sidesView(d.basis.sides, u),
+      notSeparable: d.basis.notSeparable,
     },
     funds: d.funds.map((f) => ({
       name: f.name,
@@ -71,6 +77,7 @@ export function distributionView(d: IncomeDistribution) {
       indivisible: f.indivisible,
       fromMembers: u(f.fromMembers),
       fromOthers: u(f.fromOthers),
+      ownIncome: u(f.ownIncome),
       amount: u(f.amount),
     })),
     fromMembersLeft: u(d.internalRemainder),

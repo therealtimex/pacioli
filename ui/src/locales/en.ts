@@ -11088,12 +11088,22 @@ export default language({
       '{year}’s income after tax: {amount}',
     'dist.split':
       'From members {members} · from others {others}',
+    'dist.splitFund':
+      'From members {members} · from others {others} · the indivisible fund’s own {fund}',
     'dist.basis':
-      'Income from members: sales marked With members, {revenue}, less costs marked With members, {costs}, and a share of the unmarked costs ({other}) by the year’s revenue ratio.',
+      'Before income tax: members {members}, others {others}, the indivisible fund {fund}. Income tax: {tax}. Management and other shared costs of {shared} are already taken off.',
+    'dist.refusal.notKnown':
+      'The income of {year} can’t be split yet: Pacioli doesn’t know for every amount whether it is from members, from others or the indivisible fund’s. The owner says so with their accountant.',
+    'dist.refusal.splitCorrected':
+      'Pacioli’s split between members, others and the indivisible fund was corrected since, and the income of {year} can’t be split yet: not every amount has a side.',
+    'dist.refusal.noFund':
+      '{year} has income of the indivisible fund, and the charter names no indivisible fund for it to go to.',
     'dist.funds':
       'Funds',
     'dist.col.fund':
       'Fund',
+    'dist.col.ownIncome':
+      'Its own income',
     'dist.col.fromMembers':
       'From members',
     'dist.col.fromOthers':
@@ -11115,11 +11125,11 @@ export default language({
     'dist.othersByCapital':
       'It goes by capital, as the charter says.',
     'dist.fb.MEMBERS_NO_INCOME':
-      'Business with members made no income this year once its share of costs is counted, so all of the income after tax is from others.',
+      'Business with members made a loss this year, so nothing is paid out as income from members, and income from others bears that loss.',
     'dist.fb.OTHERS_NO_INCOME':
-      'Business with others made no income this year once its share of costs is counted, so all of the income after tax is from members.',
-    'dist.fact.returns':
-      'returns by {parties} now count on the side of the invoice they return',
+      'Business with others made a loss this year, so nothing is paid out as income from others, and income from members bears that loss. The indivisible fund bears only what members’ income can’t.',
+    'dist.fact.split':
+      'Pacioli’s split between members, others and the indivisible fund was corrected since',
     'dist.fact.membership':
       'business with {parties} now counts as with others, because they weren’t official members on the invoices’ dates',
     'dist.entry.staleSplit':

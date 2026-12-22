@@ -161,6 +161,12 @@ const notCounted = computed(() =>
   d.value ? notCountedLines(d.value, t, money, day) : []
 );
 
+/** Issue 267: the indivisible fund's own income, or '' when there is none. */
+const fundIncome = computed(() => {
+  const sum = addAmounts((d.value?.funds ?? []).map((f) => f.ownIncome));
+  return /[1-9]/.test(sum) ? sum : '';
+});
+
 /* ---- sums (Product/UX S3-2) ---- */
 const fundsSum = computed(() => {
   const f = d.value?.funds ?? [];
@@ -396,18 +402,31 @@ const capBasis = (m: Member) =>
             </p>
             <p class="tnum">
               {{
-                t('dist.split', {
-                  members: money(d.fromMembers),
-                  others: money(d.fromOthers),
-                })
+                fundIncome
+                  ? t('dist.splitFund', {
+                      members: money(d.fromMembers),
+                      others: money(d.fromOthers),
+                      fund: money(fundIncome),
+                    })
+                  : t('dist.split', {
+                      members: money(d.fromMembers),
+                      others: money(d.fromOthers),
+                    })
               }}
             </p>
-            <p class="text-sm text-text-muted" data-test="dist-basis">
+            <!-- Issue 265: each side before tax; one can be below zero. -->
+            <p
+              v-if="d.basis.beforeTax"
+              class="text-sm text-text-muted"
+              data-test="dist-basis"
+            >
               {{
                 t('dist.basis', {
-                  revenue: money(d.basis.revenueWithMembers),
-                  costs: money(d.basis.costsWithMembers),
-                  other: money(d.basis.costsSplitByRevenue),
+                  members: money(d.basis.beforeTax.members),
+                  others: money(d.basis.beforeTax.others),
+                  fund: money(d.basis.beforeTax.fund),
+                  tax: money(d.basis.incomeTax),
+                  shared: money(d.basis.sharedCosts),
                 })
               }}
             </p>
@@ -452,6 +471,9 @@ const capBasis = (m: Member) =>
                 <thead role="rowgroup">
                   <tr role="row">
                     <th role="columnheader">{{ t('dist.col.fund') }}</th>
+                    <th v-if="fundIncome" class="num" role="columnheader">
+                      {{ t('dist.col.ownIncome') }}
+                    </th>
                     <th class="num" role="columnheader">
                       {{ t('dist.col.fromMembers') }}
                     </th>
@@ -487,6 +509,14 @@ const capBasis = (m: Member) =>
                       }}</Badge>
                     </th>
                     <td
+                      v-if="fundIncome"
+                      class="num"
+                      role="cell"
+                      :data-label="t('dist.col.ownIncome')"
+                    >
+                      {{ money(f.ownIncome) }}
+                    </td>
+                    <td
                       class="num"
                       role="cell"
                       :data-label="t('dist.col.fromMembers')"
@@ -518,6 +548,14 @@ const capBasis = (m: Member) =>
                     >
                       {{ t('dist.fundsTotal') }}
                     </th>
+                    <td
+                      v-if="fundIncome"
+                      class="num"
+                      role="cell"
+                      :data-label="t('dist.col.ownIncome')"
+                    >
+                      {{ money(fundIncome) }}
+                    </td>
                     <td
                       class="num"
                       role="cell"

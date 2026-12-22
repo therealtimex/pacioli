@@ -404,7 +404,7 @@ test('management costs wait for the owner’s basis, and for books that still fi
 
 test('income tax in the parts the owner states: they must add up to it', async (t) => {
   const b = await example();
-  await b.journal(b.acc('8211'), b.acc('1121'), 10);
+  await b.journal(b.acc('821'), b.acc('1121'), 10);
   t.deepEqual(await b.split(), ['tax -10']);
   await b.state('tax', {
     members: String(4 * M),

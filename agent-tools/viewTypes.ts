@@ -2540,7 +2540,8 @@ export type DistributionStaleFact =
   | { what: 'refused'; code: string; loss?: string; date?: string }
   | { what: 'income'; now: string; was: string }
   | { what: 'fund' | 'member'; name: string; now: string; was: string }
-  | { what: 'membership' | 'returns'; parties: string[] }
+  | { what: 'membership'; parties: string[] }
+  | { what: 'split' }
   | { what: 'rows'; accounts: string[] };
 export interface DistributionStale {
   kind: 'posted' | 'refused' | 'changed';
@@ -2570,6 +2571,11 @@ export interface DistributionFraction {
   numerator: string;
   denominator: string;
 }
+export interface DistributionSides {
+  members: string;
+  others: string;
+  fund: string;
+}
 export interface IncomeDistributionView {
   fiscalYear: string;
   fromDate: string;
@@ -2580,10 +2586,13 @@ export interface IncomeDistributionView {
   fromOthers: string;
   basis: {
     revenue: string;
-    revenueWithMembers: string;
-    costsWithMembers: string;
-    costsWithOthers: string;
-    costsSplitByRevenue: string;
+    /** Management and other shared costs, on the owner's stated basis. */
+    sharedCosts: string;
+    incomeTax: string;
+    /** Issue 265: each side by the decree; one can be below zero. */
+    beforeTax: DistributionSides | null;
+    afterTax: DistributionSides | null;
+    notSeparable: boolean;
   };
   funds: {
     name: string;
@@ -2591,6 +2600,8 @@ export interface IncomeDistributionView {
     indivisible: boolean;
     fromMembers: string;
     fromOthers: string;
+    /** The indivisible fund's own income, whole (issue 267). */
+    ownIncome: string;
     amount: string;
   }[];
   fromMembersLeft: string;

@@ -48,6 +48,8 @@ import {
   CountedInvoice,
   countedMarks,
 } from 'models/cooperative/memberTransaction';
+import type { SideAmounts } from 'models/cooperative/sideShares';
+import { yearSides } from 'models/cooperative/yearSides';
 import { namedDistributions } from 'models/cooperative/yearStatements';
 import { fiscalYearOf } from 'models/fiscalYear';
 import { organizationTypeOn } from 'models/organizationType';
@@ -151,6 +153,8 @@ export interface DistributionFund {
   externalShare: number;
   fromMembers: bigint;
   fromOthers: bigint;
+  /** The indivisible fund's own income (issue 267); 0 for other funds. */
+  ownIncome: bigint;
   amount: bigint;
 }
 
@@ -222,10 +226,13 @@ export interface IncomeDistribution {
   incomeAfterTax: bigint;
   basis: {
     revenue: bigint;
-    internalRevenue: bigint;
-    internalCosts: bigint;
-    externalCosts: bigint;
-    otherCosts: bigint;
+    /** Management and other shared costs, on the basis the owner stated. */
+    shared: bigint;
+    tax: bigint;
+    /** Each side before income tax, then after it; one can be below zero. */
+    beforeTax: SideAmounts | null;
+    sides: SideAmounts | null;
+    notSeparable: boolean;
   };
   internal: bigint;
   external: bigint;
@@ -299,7 +306,35 @@ const netUnits = (fyo: Fyo, r: CountedInvoice, dec: number): bigint =>
     dec
   );
 
-/** The year's income after tax and its internal/external basis, in units. */
+/**
+ * The split before issue 265's step 4: by supplier, and other costs by the
+ * year's revenue ratio. Wrong by the decree; kept only to know a draft made
+ * under it, so its refusal can say Pacioli's split was corrected.
+ */
+function ratioSplit(y: Awaited<ReturnType<typeof yearFigures>>): SideAmounts {
+  const P = y.incomeAfterTax;
+  // Internal = Ri − Ci − U·Ri/R, exact over R.
+  const R = y.revenue;
+  const num =
+    R > 0n
+      ? (y.internalRevenue - y.internalCosts) * R -
+        y.otherCosts * y.internalRevenue
+      : y.internalRevenue - y.internalCosts;
+  const den = R > 0n ? R : 1n;
+  if (num <= 0n) return { members: 0n, others: P, fund: 0n };
+  if (num >= P * den) return { members: P, others: 0n, fund: 0n };
+  const split = largestRemainder(P, [
+    { party: 'internal', f: q(num, den * P) },
+    { party: 'external', f: q(den * P - num, den * P) },
+  ]);
+  return {
+    members: split.get('internal') ?? 0n,
+    others: split.get('external') ?? 0n,
+    fund: 0n,
+  };
+}
+
+/** The old split's figures, in units (ratioSplit). */
 async function yearFigures(
   fyo: Fyo,
   sales: Map<string, CountedInvoice>,
@@ -533,6 +568,13 @@ function byWeights(total: bigint, weights: Map<string, bigint>) {
 /* ------------------------------------------------------------------ */
 
 /**
+ * `sides`: by the decree. The others only say why a draft is out of date:
+ * `as-marked` leaves out the check of who was a member; the `ratio` ones
+ * are how Pacioli split a year before issue 265, with and without it.
+ */
+type SplitWay = 'sides' | 'as-marked' | 'ratio' | 'ratio-as-marked';
+
+/**
  * The fiscal year's distribution (a preview). Refuses (DistributionError):
  * DISTRIBUTION_YEAR, NOT_A_COOPERATIVE, DISTRIBUTION_NO_CHARTER,
  * DISTRIBUTION_LOSS, DISTRIBUTION_NOTHING, DISTRIBUTION_NO_BASIS.
@@ -540,8 +582,7 @@ function byWeights(total: bigint, weights: Map<string, bigint>) {
 export async function incomeDistribution(
   fyo: Fyo,
   fiscalYear: string,
-  /** As figured before issue 265's check: only to say why a draft is stale. */
-  asMarked = false
+  by: SplitWay = 'sides'
 ): Promise<IncomeDistribution> {
   const { fromDate, toDate } = await distributionYear(fyo, fiscalYear);
   const yearWords = yearWordsOf(fiscalYear, fromDate, toDate);
@@ -564,15 +605,20 @@ export async function incomeDistribution(
     );
 
   const rows = await memberRows(fyo);
-  const checked = asMarked ? null : rows;
+  const checked = by === 'as-marked' || by === 'ratio-as-marked' ? null : rows;
   const sales = await countedMarks(fyo, ModelNameEnum.SalesInvoice, checked);
   const purchases = await countedMarks(
     fyo,
     ModelNameEnum.PurchaseInvoice,
     checked
   );
-  const y = await yearFigures(fyo, sales, purchases, fromDate, toDate, dec);
-  const P = y.incomeAfterTax;
+  const y = await yearSides(
+    fyo,
+    { fiscalYear, fromDate, toDate },
+    (v) => unitsOf(fyo, v, dec),
+    !!checked
+  );
+  const P = y.income;
   if (P < 0n)
     throw new DistributionError(
       'DISTRIBUTION_LOSS',
@@ -590,42 +636,45 @@ export async function incomeDistribution(
 
   const notes: string[] = [];
   const fallbacks: DistributionFallback[] = [];
-  // Internal = Ri − Ci − U·Ri/R, exact over R.
-  const R = y.revenue;
-  const num =
-    R > 0n
-      ? (y.internalRevenue - y.internalCosts) * R -
-        y.otherCosts * y.internalRevenue
-      : y.internalRevenue - y.internalCosts;
-  const den = R > 0n ? R : 1n;
-  let split: Map<string, bigint>;
-  if (num <= 0n) {
-    split = new Map([
-      ['internal', 0n],
-      ['external', P],
-    ]);
-    if (num < 0n) fallbacks.push({ code: 'MEMBERS_NO_INCOME' });
-    if (num < 0n)
-      notes.push(
-        'Business with members made no income this year once its share of costs is counted, so all of the income after tax is from others.'
+  let paid: SideAmounts;
+  if (by === 'ratio' || by === 'ratio-as-marked')
+    paid = ratioSplit(
+      await yearFigures(fyo, sales, purchases, fromDate, toDate, dec)
+    );
+  else {
+    if (!y.paid || !y.sides)
+      throw new DistributionError(
+        'DISTRIBUTION_NOT_KNOWN',
+        `${yearWords} can't be split between members, others and the indivisible fund yet: ${
+          y.pending.length
+        } amount${
+          y.pending.length === 1 ? " isn't" : "s aren't"
+        } on a side. The owner says which side each is on, with their accountant. Nothing was drafted.`,
+        {
+          field: 'fiscalYear',
+          pending: y.pending.map((p) => ({
+            ...p,
+            amount: unitsToString(p.amount, dec),
+          })),
+          unreadable: y.unreadable,
+        }
       );
-  } else if (num >= P * den) {
-    split = new Map([
-      ['internal', P],
-      ['external', 0n],
-    ]);
-    if (num > P * den) fallbacks.push({ code: 'OTHERS_NO_INCOME' });
-    if (num > P * den)
+    paid = y.paid;
+    if (y.sides.members < 0n) {
+      fallbacks.push({ code: 'MEMBERS_NO_INCOME' });
       notes.push(
-        'Business with others made no income this year once its share of costs is counted, so all of the income after tax is from members.'
+        'Business with members made a loss this year, so nothing is paid out as income from members, and income from others bears that loss.'
       );
-  } else
-    split = largestRemainder(P, [
-      { party: 'internal', f: q(num, den * P) },
-      { party: 'external', f: q(den * P - num, den * P) },
-    ]);
-  const internal = split.get('internal') ?? 0n;
-  const external = split.get('external') ?? 0n;
+    }
+    if (y.sides.others < 0n) {
+      fallbacks.push({ code: 'OTHERS_NO_INCOME' });
+      notes.push(
+        "Business with others made a loss this year, so nothing is paid out as income from others, and income from members bears that loss. The indivisible fund bears only what members' income can't."
+      );
+    }
+  }
+  const internal = paid.members;
+  const external = paid.others;
   // Marked With members, but the party had left, or was an associate, by the
   // invoice's date: with others (Law 17/2023 Art. 4(1)), and said.
   const notMembers = [...sales.values(), ...purchases.values()].filter(
@@ -677,8 +726,9 @@ export async function incomeDistribution(
     );
   }
   const noSales =
-    !y.internalRevenue &&
-    ![...sales.values()].some((r) => notMembers.includes(r));
+    ![...sales.values()].some(
+      (r) => r.mark === 'internal' && r.date >= fromDate && r.date <= toDate
+    ) && ![...sales.values()].some((r) => notMembers.includes(r));
   if (noSales) fallbacks.push({ code: 'NO_MEMBER_SALES' });
   if (noSales)
     notes.push(
@@ -705,6 +755,8 @@ export async function incomeDistribution(
   const funds: DistributionFund[] = ordered.map(({ f }, i) => {
     const a = fromIn.get(key(i)) ?? 0n;
     const b = fromOut.get(key(i)) ?? 0n;
+    // The fund's own income goes to it whole, before any share of a side.
+    const own = i === 0 ? paid.fund : 0n;
     return {
       name: f.name,
       account: f.account,
@@ -713,9 +765,18 @@ export async function incomeDistribution(
       externalShare: f.externalShare,
       fromMembers: a,
       fromOthers: b,
-      amount: a + b,
+      ownIncome: own,
+      amount: own + a + b,
     };
   });
+  if (paid.fund && !funds[0]?.indivisible)
+    throw new DistributionError(
+      'DISTRIBUTION_NO_FUND',
+      `${yearWords} has income of the indivisible fund, ${fmt(
+        paid.fund
+      )}, and the charter names no indivisible fund for it to go to. The owner records the fund in Settings first. Nothing was drafted.`,
+      { field: 'fiscalYear' }
+    );
   const internalRemainder = fromIn.get('rest') ?? 0n;
   const externalRemainder = fromOut.get('rest') ?? 0n;
 
@@ -901,10 +962,11 @@ export async function incomeDistribution(
     incomeAfterTax: P,
     basis: {
       revenue: y.revenue,
-      internalRevenue: y.internalRevenue,
-      internalCosts: y.internalCosts,
-      externalCosts: y.externalCosts,
-      otherCosts: y.otherCosts,
+      shared: -y.shared,
+      tax: y.tax,
+      beforeTax: y.beforeTax,
+      sides: y.sides,
+      notSeparable: y.notSeparable,
     },
     internal,
     external,
@@ -1064,8 +1126,8 @@ export type DistributionStaleFact =
   | { what: 'fund' | 'member'; name: string; now: string; was: string }
   /** Right but for issue 265's check of who was a member. */
   | { what: 'membership'; parties: string[] }
-  /** Right but for returns now counted on their original's side. */
-  | { what: 'returns'; parties: string[] }
+  /** Right by the split Pacioli made before issue 265. */
+  | { what: 'split' }
   | { what: 'rows'; accounts: string[] };
 
 /**
@@ -1110,6 +1172,19 @@ export async function distributionStaleness(
     now = await incomeDistribution(fyo, fiscalYear);
   } catch (e) {
     if (!(e instanceof DistributionError)) throw e;
+    // Nothing in the books moved: Pacioli split the year wrongly then.
+    if (
+      e.code === 'DISTRIBUTION_NOT_KNOWN' &&
+      (await splitBy(doc, fiscalYear, OLD_SPLITS))
+    )
+      return {
+        kind: 'refused',
+        why: `${SPLIT_CORRECTED}. ${e.message.replace(
+          / Nothing was drafted\.$/,
+          ''
+        )}`,
+        fact: { what: 'refused', code: 'DISTRIBUTION_SPLIT_CORRECTED' },
+      };
     const more = e.more ?? {};
     return {
       kind: 'refused',
@@ -1124,28 +1199,53 @@ export async function distributionStaleness(
     };
   }
   const stale = await rowsDiffer(doc, now);
-  if (!stale || !(now.notCounted.length || now.returnsMoved.length))
-    return stale;
-  // Drafted before membership was checked, or before the register changed:
-  // nothing else moved, so that is the reason to give (issue 265).
-  const asMarked = await incomeDistribution(fyo, fiscalYear, true);
-  if (await rowsDiffer(doc, asMarked)) return stale;
+  if (!stale) return stale;
+  // Nothing moved but the members register: that is the reason to give.
   const parties = now.notCounted.map((n) => n.party);
-  if (!parties.length)
+  if (parties.length && (await splitBy(doc, fiscalYear, ['as-marked'])))
     return {
       kind: 'changed',
-      why: `the split between members and others changed: returns by ${now.returnsMoved.join(
+      why: `the split between members and others changed: business with ${parties.join(
         ', '
-      )} now count on the side of the invoice they return`,
-      fact: { what: 'returns', parties: now.returnsMoved },
+      )} now counts as with others, because they weren't official members on the invoices' dates`,
+      fact: { what: 'membership', parties },
     };
+  if (!(await splitBy(doc, fiscalYear, OLD_SPLITS))) return stale;
   return {
     kind: 'changed',
-    why: `the split between members and others changed: business with ${parties.join(
-      ', '
-    )} now counts as with others, because they weren't official members on the invoices' dates`,
-    fact: { what: 'membership', parties },
+    why: SPLIT_CORRECTED,
+    fact: { what: 'split' },
   };
+}
+
+const SPLIT_CORRECTED =
+  "Pacioli's split between members, others and the indivisible fund was corrected since";
+
+/** How Pacioli split a year before issue 265's correction. */
+const OLD_SPLITS = ['ratio', 'ratio-as-marked'] as const;
+
+/**
+ * Whether the entry is the year's distribution when split one of these
+ * ways, on the books as they are now: then nothing else has changed.
+ */
+async function splitBy(
+  doc: Doc,
+  fiscalYear: string,
+  ways: readonly SplitWay[]
+): Promise<boolean> {
+  for (const by of ways)
+    try {
+      if (
+        !(await rowsDiffer(
+          doc,
+          await incomeDistribution(doc.fyo, fiscalYear, by)
+        ))
+      )
+        return true;
+    } catch (e) {
+      if (!(e instanceof DistributionError)) throw e;
+    }
+  return false;
 }
 
 /** How the entry's rows differ from the distribution `now`, or null. */

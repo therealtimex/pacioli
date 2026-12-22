@@ -77,6 +77,10 @@ const REFUSAL_KEYS: Record<string, string> = {
   DISTRIBUTION_NOTHING: 'dist.refusal.nothing',
   DISTRIBUTION_NO_CHARTER: 'dist.refusal.noCharter',
   DISTRIBUTION_NO_BASIS: 'dist.refusal.noBasis',
+  // Issue 265: the split by the decree.
+  DISTRIBUTION_NOT_KNOWN: 'dist.refusal.notKnown',
+  DISTRIBUTION_SPLIT_CORRECTED: 'dist.refusal.splitCorrected',
+  DISTRIBUTION_NO_FUND: 'dist.refusal.noFund',
 };
 
 /**
@@ -121,8 +125,8 @@ export function staleFactWords(
         now: money(fact.now),
         was: money(fact.was),
       });
-    case 'returns':
-      return t('dist.fact.returns', { parties: fact.parties.join(', ') });
+    case 'split':
+      return t('dist.fact.split');
     case 'membership':
       return t('dist.fact.membership', { parties: fact.parties.join(', ') });
     case 'rows':
@@ -132,9 +136,10 @@ export function staleFactWords(
   }
 }
 
-/** Issue 265: the books are the same; who counts as a member isn't. */
+/** Issue 265: the books are the same; who counts as a member, or how
+ * Pacioli splits the income, isn't. */
 const splitMoved = (s: DistributionStale) =>
-  s.fact.what === 'membership' || s.fact.what === 'returns';
+  s.fact.what === 'membership' || s.fact.what === 'split';
 
 /** Why a draft can't post when the year itself refuses now. */
 function refusedWords(

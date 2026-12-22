@@ -11666,12 +11666,22 @@ export default language({
       'Dochód po opodatkowaniu za rok {year}: {amount}',
     'dist.split':
       'Od członków {members} · od innych {others}',
+    'dist.splitFund':
+      'Od członków {members} · od innych {others} · własny dochód funduszu niepodzielnego {fund}',
     'dist.basis':
-      'Dochód od członków: sprzedaż oznaczona Z członkami, {revenue}, minus koszty oznaczone Z członkami, {costs}, i część kosztów nieoznaczonych ({other}) według proporcji przychodów roku.',
+      'Przed podatkiem dochodowym: członkowie {members}, inni {others}, fundusz niepodzielny {fund}. Podatek dochodowy: {tax}. Koszty zarządu i inne koszty wspólne, {shared}, są już odjęte.',
+    'dist.refusal.notKnown':
+      'Dochodu za {year} nie można jeszcze podzielić: Pacioli nie wie o każdej kwocie, czy pochodzi od członków, od innych, czy należy do funduszu niepodzielnego. Właściciel określa to z księgowym.',
+    'dist.refusal.splitCorrected':
+      'Podział Pacioli między członków, innych i fundusz niepodzielny został od tego czasu poprawiony, a dochodu za {year} nie można jeszcze podzielić: nie każda kwota ma swoją stronę.',
+    'dist.refusal.noFund':
+      'W {year} jest dochód funduszu niepodzielnego, a statut nie wskazuje takiego funduszu, do którego miałby trafić.',
     'dist.funds':
       'Fundusze',
     'dist.col.fund':
       'Fundusz',
+    'dist.col.ownIncome':
+      'Własny dochód',
     'dist.col.fromMembers':
       'Od członków',
     'dist.col.fromOthers':
@@ -11693,11 +11703,11 @@ export default language({
     'dist.othersByCapital':
       'Dzieli się według kapitału, zgodnie ze statutem.',
     'dist.fb.MEMBERS_NO_INCOME':
-      'Transakcje z członkami nie przyniosły w tym roku dochodu po uwzględnieniu ich części kosztów, więc cały dochód po opodatkowaniu pochodzi od innych.',
+      'Transakcje z członkami przyniosły w tym roku stratę, więc nic nie jest wypłacane jako dochód od członków, a stratę pokrywa dochód od innych.',
     'dist.fb.OTHERS_NO_INCOME':
-      'Transakcje z innymi nie przyniosły w tym roku dochodu po uwzględnieniu ich części kosztów, więc cały dochód po opodatkowaniu pochodzi od członków.',
-    'dist.fact.returns':
-      'zwroty ({parties}) liczą się teraz po stronie faktury, której dotyczą',
+      'Transakcje z innymi przyniosły w tym roku stratę, więc nic nie jest wypłacane jako dochód od innych, a stratę pokrywa dochód od członków. Fundusz niepodzielny pokrywa tylko to, na co nie wystarcza dochód od członków.',
+    'dist.fact.split':
+      'podział Pacioli między członków, innych i fundusz niepodzielny został od tego czasu poprawiony',
     'dist.fact.membership':
       'transakcje z {parties} liczą się teraz jako transakcje z innymi, bo w dniach faktur nie byli to członkowie zwyczajni',
     'dist.entry.staleSplit':

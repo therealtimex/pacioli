@@ -192,7 +192,7 @@ class YearSplit {
     private readonly list: readonly CostListItem[]
   ) {}
 
-  async load() {
+  async load(checkMembers: boolean) {
     const { fyo } = this;
     for (const a of (await fyo.db.getAllRaw(ModelNameEnum.Account, {
       fields: ['name', 'rootType', 'accountNumber', 'parentAccount'],
@@ -207,7 +207,7 @@ class YearSplit {
     this.sales = await countedMarks(
       fyo,
       ModelNameEnum.SalesInvoice,
-      this.members
+      checkMembers ? this.members : null
     );
     for (const r of (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
       fields: ['name', 'returnAgainst'],
@@ -449,7 +449,10 @@ class YearSplit {
     const sale = this.saleOf(name);
     // Not an official member: a brokering fee, or a member's household
     // marked with a reason. The owner's decision stands.
-    return sale && isOfficialOn(this.members, sale.party, sale.date)
+    if (!sale) return side;
+    // Marked With members, for a party who wasn't one that day.
+    if (sale.notMember && purpose !== 'member-brokering') return 'others';
+    return isOfficialOn(this.members, sale.party, sale.date)
       ? this.toMember(sale)
       : side;
   }
@@ -562,7 +565,9 @@ async function closingEntries(fyo: Fyo): Promise<Set<string>> {
 export async function yearSides(
   fyo: Fyo,
   year: { fiscalYear: string; fromDate: string; toDate: string },
-  toUnits: (v: unknown) => bigint
+  toUnits: (v: unknown) => bigint,
+  /** False: With members as marked, whoever was a member that day. */
+  checkMembers = true
 ): Promise<YearSides> {
   const { values, unreadable } = await yearStatementValues(
     fyo,
@@ -570,7 +575,7 @@ export async function yearSides(
   );
   const purposes = await LinePurposes.read(fyo);
   const split = new YearSplit(fyo, purposes, values['cost-list']?.items ?? []);
-  await split.load();
+  await split.load(checkMembers);
 
   const closing = await closingEntries(fyo);
   const documents = new Map<
