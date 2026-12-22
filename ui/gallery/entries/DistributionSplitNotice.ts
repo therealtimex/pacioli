@@ -12,7 +12,7 @@ export default defineEntry({
   group: 'Document',
   source: 'DistributionSplitNotice.vue',
   about:
-    'Issue 265: the split of a cooperative’s income between members and others doesn’t follow the rule yet, so an accountant checks it before anyone approves. On the Income distribution page, the approval and the batch. Approve stays.',
+    'Issue 265: an accountant checks the split of a cooperative’s income between members and others before anyone approves, and the rules leave some points open. On the Income distribution page, the approval and the batch. Approve stays.',
   states: [
     {
       id: 'default',
@@ -37,6 +37,20 @@ export default defineEntry({
       kind: 'default',
       label: 'On the page, the year posted already',
       render: () => note({ context: 'page', posted: 'JV-0042' }),
+    },
+    {
+      id: 'old-split',
+      kind: 'other',
+      label: 'On the page, posted as Pacioli split it before',
+      render: () =>
+        note({ context: 'page', posted: 'JV-0042', oldSplit: true }),
+    },
+    {
+      id: 'not-separable',
+      kind: 'other',
+      label: 'The owner stated the year can’t be separated',
+      render: () =>
+        note({ context: 'approval', year: '2026', notSeparable: true }),
     },
     {
       id: 'reader',

@@ -206,9 +206,9 @@ async function books(
       buy ? 'draft_invoice_from_receipt' : 'draft_invoice_from_shipment',
       { [buy ? 'receipt' : 'shipment']: moved.name }
     );
-    await post(
+    return post(
       buy ? 'PurchaseInvoice' : 'SalesInvoice',
-      made.draft?.name ?? made.name
+      String(made.draft?.name ?? made.name)
     );
   };
   /** What the owner says, saved as the settings route saves it. */
@@ -732,6 +732,208 @@ test('a resale of produce or a fee is in no member’s use', async (t) => {
   await b.mark('SalesInvoice', fee, 0, 'member-brokering');
   t.deepEqual(await b.split(), [115, 0, 0]);
   t.deepEqual(await b.use(), { [MEMBER]: 10 });
+  t.end();
+});
+
+test('an order shipped and billed in parts: each unit’s cost is on the side of the line that bills it', async (t) => {
+  const b = await books(true);
+  await b.agree('2026-01-01');
+  const location = b.fyo.singles.InventorySettings!.defaultLocation;
+  const got = await b.write('create_draft_purchase_receipt', {
+    party: SUPPLIER,
+    date: '2026-05-01',
+    items: [{ item: INPUTS, quantity: 10, rate: String(8 * M), location }],
+  });
+  await b.post('PurchaseReceipt', got.name);
+  const order = await b.write('create_draft_sales_order', {
+    party: MEMBER,
+    date: '2026-05-02',
+    items: [{ item: INPUTS, quantity: 10, rate: String(10 * M), tax: null }],
+  });
+  await b.write('confirm_order', { order: order.name });
+  const { orderItem } = order.progress.lines[0];
+  const from = (tool: string, date: string, quantity: number, more = {}) =>
+    b.write(tool, {
+      order: order.name,
+      date,
+      lines: [{ orderItem, quantity }],
+      ...more,
+    });
+  const ship = async (date: string, quantity: number) => {
+    const s = await from('draft_shipment_from_order', date, quantity, {
+      location,
+    });
+    await b.post('Shipment', s.draft.name);
+  };
+  const bill = async (date: string, quantity: number) => {
+    const i = await from('draft_invoice_from_order', date, quantity);
+    return b.post('SalesInvoice', String(i.draft.name));
+  };
+  await ship('2026-05-10', 6);
+  await ship('2026-05-20', 4);
+  const first = await bill('2026-05-25', 5);
+  t.deepEqual(
+    await b.split(),
+    ['sale -32', 'sale -8'],
+    'shipped and not billed: 1 of the first six and the last four'
+  );
+  await b.mark('SalesInvoice', first, 0, 'others');
+  await bill('2026-05-26', 5);
+  t.deepEqual(
+    await b.split(),
+    [10, 10, 0],
+    'five units each: 50 less 40, across both shipments'
+  );
+  t.end();
+});
+
+test('goods that come back: their cost goes where the sale it undoes went', async (t) => {
+  const b = await books(true);
+  await b.agree('2026-01-01');
+  await b.throughStock('buy', SUPPLIER, INPUTS, 80);
+  const sold = await b.throughStock('sell', MEMBER, INPUTS, 100);
+  await b.mark('SalesInvoice', sold, 0, 'others');
+  t.deepEqual(await b.split(), [0, 20, 0], 'marked: sale and cost together');
+  const note = await b.takeBack('SalesInvoice', sold, '2026-06-10');
+  t.deepEqual(
+    await b.split(),
+    [0, -80, 0],
+    'credited, and the goods are still out'
+  );
+  const back = await b.write('draft_stock_return_for_note', {
+    invoiceType: 'SalesInvoice',
+    note,
+  });
+  await b.post('Shipment', back.drafts[0].name);
+  t.deepEqual(await b.split(), [0, 0, 0], 'and back in stock');
+  t.end();
+});
+
+test('a discount off the whole invoice is shared by its lines', async (t) => {
+  const b = await books(false);
+  await b.agree('2026-01-01');
+  await b.fyo.singles.AccountingSettings!.setAndSync({
+    enableDiscounting: true,
+    discountAccount: b.acc('5111'),
+  });
+  const made = await b.write('create_draft_sales_invoice', {
+    party: MEMBER,
+    date: '2026-05-10',
+    items: [
+      { item: INPUTS, quantity: 1, rate: String(100 * M), tax: null },
+      {
+        item: OTHER,
+        quantity: 1,
+        rate: String(300 * M),
+        tax: null,
+        cooperativePurpose: 'others',
+      },
+    ],
+    discountAmount: String(40 * M),
+  });
+  await b.post('SalesInvoice', String(made.name));
+  t.deepEqual(await b.split(), [90, 270, 0], '10 and 30 off');
+  t.deepEqual(await b.use(), { [MEMBER]: 90 }, 'and the use is after it');
+  t.end();
+});
+
+test('an indivisible asset sold: a gain is the fund’s, a loss waits, depreciation still due is a cost of its own', async (t) => {
+  for (const [proceeds, want] of [
+    // 120 over 60 months from January: 2 a month, sold on the last of March.
+    [150, ['basis -6']],
+    [100, ['basis -6', 'loss -14']],
+  ] as const) {
+    const b = await books(false);
+    await b.write('create_fixed_asset', {
+      code: 'TS-1',
+      name: 'Nhà kho (synthetic)',
+      inServiceDate: '2026-01-01',
+      cost: String(120 * M),
+      usefulLifeMonths: 60,
+      assetAccount: '2111',
+      accumulatedDepreciationAccount: '2141',
+      depreciationExpenseAccount: '6422',
+      indivisible: true,
+      fundingSource: 'state-support',
+    });
+    const sold = await b.write('create_draft_asset_disposal', {
+      asset: 'TS-1',
+      date: '2026-03-31',
+      proceeds: String(proceeds * M),
+      proceedsAccount: '1121',
+      gainAccount: '711',
+      lossAccount: '811',
+    });
+    const name = sold.journalEntry?.name ?? sold.drafts?.[0]?.name ?? sold.name;
+    await b.post('JournalEntry', String(name));
+    t.deepEqual(await b.split(), want, `sold for ${proceeds}`);
+    await b.state('management-basis', {
+      basis: { numerator: '0', denominator: '1', words: 'thử (synthetic)' },
+    });
+    t.deepEqual(
+      await b.split(),
+      proceeds === 150 ? [0, -6, 36] : ['loss -14'],
+      'the basis stated: a gain of 36 to the fund, whole'
+    );
+  }
+  t.end();
+});
+
+test('a return can’t be marked With members by hand when its sale wasn’t', async (t) => {
+  const b = await books(false);
+  const sold = await b.invoice('SalesInvoice', BUYER, OTHER, 10);
+  const sale = (await b.fyo.doc.getDoc('SalesInvoice', sold)) as Any;
+  const back = await sale.getReturnDoc();
+  await back.set('returnReason', 'Trả hàng (synthetic)');
+  await back.sync();
+  t.equal(back.memberTransaction, 'external');
+  await back.set('memberTransaction', 'internal');
+  const code = await back.sync().then(
+    () => 'saved',
+    (e: Any) => String(e.code ?? e.more?.code)
+  );
+  t.equal(code, 'MEMBER_TRANSACTION_NOT_MEMBER');
+  t.end();
+});
+
+test('a duplicated draft keeps what each line is for, to be seen and signed again', async (t) => {
+  const b = await books(false);
+  const bill = await b.invoice('PurchaseInvoice', SUPPLIER, INPUTS, 80, {
+    purpose: 'member-goods',
+  });
+  const copy = (
+    await b.fyo.doc.getDoc('PurchaseInvoice', bill)
+  ).duplicate() as Any;
+  t.equal(copy.items[0].get(LINE_PURPOSE), 'member-goods');
+  t.notOk(copy.submitted, 'a draft: nothing is posted by it');
+  t.end();
+});
+
+test('an account on the owner’s list of costs isn’t renamed under it', async (t) => {
+  const b = await books(false);
+  const made = await b.write('create_account', {
+    name: '6422-77 - Chi phí thử (synthetic)',
+    parentAccount: '6422',
+    accountNumber: '6422-77',
+    isGroup: false,
+  });
+  const account = String(made.account.name);
+  await b.state('cost-list', { items: [{ account, side: 'others' }] });
+  const rename = () =>
+    b.write('rename_account', {
+      account,
+      newName: '6422-77 - Chi phí khác (synthetic)',
+    });
+  const refused = await rename().then(
+    () => null,
+    (e: Any) => e
+  );
+  t.equal(refused?.details?.accountCode, 'ACCOUNT_IN_USE');
+  t.ok(/list of costs/.test(refused?.message), refused?.message);
+  await b.say({
+    withdrawCooperativeYear: { fiscalYear: '2026', kind: 'cost-list' },
+  });
+  t.ok((await rename()).changed, 'withdrawn: it can be');
   t.end();
 });
 

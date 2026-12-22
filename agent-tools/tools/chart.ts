@@ -30,6 +30,7 @@ import { equityOutsideEquity } from '../equityOutsideEquity';
 import { accountNameProblem } from 'models/baseModels/Account/accountLabel';
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import { costListYearsNaming } from 'models/cooperative/yearStatements';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import {
@@ -960,6 +961,19 @@ export const renameAccountTool: WriteTool = {
         { usage: usageForAgent(usage) }
       );
     }
+    // Issue 265: the owner's list of costs by side names accounts too.
+    const listed = await costListYearsNaming(fyo, account.name);
+    if (listed.length)
+      throw refused(
+        'ACCOUNT_IN_USE',
+        'account',
+        `"${
+          account.name
+        }" is on the owner's list of costs and entries by side for ${listed.join(
+          ', '
+        )}, which names it; renamed, the list would no longer cover it. The owner withdraws that list first and states it again with the new name`,
+        { usage: usageForAgent(usage) }
+      );
 
     const auditRecord = await withDbTransaction(fyo, async () => {
       const doc = await fyo.doc.getDoc(ACCOUNT, account.name, {

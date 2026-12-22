@@ -1146,6 +1146,144 @@ test('an older file, without the table: every row as it was, an open approval st
   t.end();
 });
 
+test('a file from before the marks and the agreements: what was signed still posts, the old split says so, and the owner goes on from there', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-co1-'));
+  const file = path.join(dir, 'step2.books.db');
+  const old = await cooperative(false, undefined, file);
+  const { fyo, write, invoice } = old;
+  const approver = {
+    approverId: 'human-1',
+    approverKind: 'human' as const,
+    reason: 'checked',
+  };
+  await invoice('SalesInvoice', MEMBER, INPUTS, 100 * M);
+  const [distribution, entry] = [
+    await write('draft_income_distribution', {
+      fiscalYear: '2026',
+      date: '2027-01-15',
+    }),
+    await write('create_draft_journal_entry', {
+      date: '2027-01-20',
+      lines: [
+        { account: old.acc('6422'), debit: '1000000' },
+        { account: old.acc('1121'), credit: '1000000' },
+      ],
+    }),
+  ].map((d) => String(d.name ?? d.draft?.name));
+  const bill = String(
+    (
+      await write('create_draft_purchase_invoice', {
+        party: SUPPLIER,
+        date: '2027-01-20',
+        items: [{ item: OTHER, quantity: 1, rate: '2000000', tax: null }],
+      })
+    ).name
+  );
+  const waiting = [
+    { schemaName: JE, name: distribution },
+    { schemaName: JE, name: entry },
+    { schemaName: 'PurchaseInvoice', name: bill },
+  ];
+  for (const doc of waiting) {
+    const asked = await write('request_approval', doc);
+    await decideApproval(
+      fyo,
+      asked.approval.id,
+      { decision: 'approve', ...approver },
+      APPROVER_TOKEN
+    );
+  }
+  opened.splice(opened.indexOf(fyo), 1);
+  await fyo.close();
+
+  // As step 2 saved it: no such tables, no such columns.
+  const LINES = [
+    'SalesInvoiceItem',
+    'PurchaseInvoiceItem',
+    'JournalEntryAccount',
+  ];
+  const db = new BetterSQLite3(file);
+  for (const table of ['CooperativeMark', 'CooperativeAgreement'])
+    db.exec(`DROP TABLE "${table}"`);
+  for (const [table, column] of [
+    ...LINES.map((n) => [n, LINE_PURPOSE]),
+    ['CooperativeYearStatement', 'value'],
+    ['CooperativeYearStatement', 'withdrawnAt'],
+  ])
+    db.exec(`ALTER TABLE "${table}" DROP COLUMN "${column}"`);
+  const rowsOf = (b: BetterSQLite3.Database) =>
+    [...LINES, 'AccountingLedgerEntry', 'AgentApproval', 'JournalEntry'].map(
+      (n) =>
+        (b.prepare(`select * from "${n}" order by name`).all() as Any[]).map(
+          ({ [LINE_PURPOSE]: _added, ...row }) => row
+        )
+    );
+  const before = rowsOf(db);
+  db.close();
+  t.ok(
+    before.every((rows) => rows.length),
+    'rows in each'
+  );
+
+  const now = await openCompanyFyo(file);
+  opened.push(now);
+  const check = new BetterSQLite3(file);
+  t.deepEqual(rowsOf(check), before, 'opened: every row as it was');
+  t.deepEqual(
+    LINES.map((n) =>
+      check.prepare(`select count("${LINE_PURPOSE}") as n from "${n}"`).get()
+    ),
+    LINES.map(() => ({ n: 0 })),
+    'and no line is given a purpose'
+  );
+  check.close();
+
+  let seq = 0;
+  const again = async (tool: string, input: Record<string, unknown>) =>
+    (
+      await invokeAgentTool(now, tool, {
+        idempotencyKey: `co1-step2-file-${++seq}`,
+        agentId: 'coop-agent',
+        reason: 'approved before the update',
+        ...input,
+      })
+    ).result as Any;
+  for (const doc of waiting.slice(1)) {
+    await again('submit_document', doc);
+    t.ok(
+      (await now.doc.getDoc(doc.schemaName, doc.name)).submitted,
+      `${doc.schemaName}: its approval from before still posts it`
+    );
+  }
+  const tried = (await again('submit_document', waiting[0]).then(
+    () => null,
+    (e) => e
+  )) as Any;
+  t.ok(
+    /was corrected since/.test(String(tried?.message)),
+    `the old distribution doesn’t post: ${String(tried?.message)}`
+  );
+  await again('discard_draft', waiting[0]);
+
+  const owner = { ...approver, reason: 'Đã kiểm tra (synthetic)' };
+  await saveCooperativeSplit(
+    now,
+    { memberAgreement: { party: MEMBER, began: '2026-01-01' } },
+    owner
+  );
+  const d = (
+    await invokeAgentTool(now, 'get_income_distribution', {
+      fiscalYear: '2026',
+    })
+  ).result as Any;
+  t.deepEqual(
+    split(d),
+    { income: 100, fromMembers: 100, fromOthers: 0 },
+    'the agreement recorded: the year is split'
+  );
+  t.end();
+});
+
 /** The example's four invoices, each bill with what it was for. */
 async function example(c: Awaited<ReturnType<typeof cooperative>>) {
   await c.invoice('PurchaseInvoice', SUPPLIER, INPUTS, 80 * M, 'member-goods');
@@ -2040,8 +2178,8 @@ test('a draft’s line says what it is for: given, shown, changed, and refused w
   const { fyo, write, call, acc } = await cooperative(false);
   const own = async (schemaName: string, name: string) =>
     (await postedLines(fyo, schemaName, name)).map((l) => l.own);
-  const line = (purpose?: string) => ({
-    item: INPUTS,
+  const line = (purpose?: string, item = INPUTS) => ({
+    item,
     quantity: 1,
     rate: '1000000',
     tax: null,
@@ -2050,7 +2188,7 @@ test('a draft’s line says what it is for: given, shown, changed, and refused w
   const bill = { party: SUPPLIER, date: '2026-05-10' };
   const made = await write('create_draft_purchase_invoice', {
     ...bill,
-    items: [line('member-goods'), line()],
+    items: [line('member-goods'), line(undefined, OTHER)],
   });
   const name = String(made.name ?? made.draft?.name);
   t.deepEqual(await own('PurchaseInvoice', name), ['member-goods', null]);
@@ -2072,10 +2210,40 @@ test('a draft’s line says what it is for: given, shown, changed, and refused w
     schemaName: 'PurchaseInvoice',
     name,
     ...bill,
-    items: [line('others'), line()],
+    items: [line('others'), line(undefined, OTHER)],
   });
   t.deepEqual(await own('PurchaseInvoice', name), ['others', null]);
   t.ok(changed.approvalsInvalidated.length, 'the approval no longer holds');
+  const twice = (await write('create_draft_purchase_invoice', {
+    ...bill,
+    items: [line('member-goods'), line('others')],
+  }).then(
+    () => null,
+    (e) => e
+  )) as Any;
+  t.ok(
+    /its own cost centre or project/.test(
+      String(twice?.details?.issues?.[0]?.message)
+    ),
+    'one item for two purposes: refused with the way to do it'
+  );
+
+  // In a batch, too, the purpose is part of what is approved.
+  const { batch } = await write('request_batch_approval', {
+    documents: [{ schemaName: 'PurchaseInvoice', name }],
+  });
+  await write('update_draft_invoice', {
+    schemaName: 'PurchaseInvoice',
+    name,
+    ...bill,
+    items: [line('member-goods'), line(undefined, OTHER)],
+  });
+  t.equal(
+    (await call('get_batch_approval', { id: batch.id, checkCurrent: true }))
+      .effectiveStatus,
+    'stale',
+    'a purpose changed since: the batch is stale'
+  );
 
   const sale = (party: string, purpose: string) =>
     write('create_draft_sales_invoice', {
