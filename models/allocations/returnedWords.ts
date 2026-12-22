@@ -66,10 +66,10 @@ export function returnedWords(
       return {
         en: `${s} has stopped: ${list} gave back ${en(
           x.amount
-        )} of ${source}, and Pacioli can't tell how much of that belongs to ${s}. What is already posted stays. Decide how much ${s} still has to spread, then ask your agent to set up a new schedule for that amount.`,
+        )} of ${source}, and Pacioli can't tell how much of that belongs to ${s}. What is already posted stays. Decide how much ${s} still has to spread, and over which months, then ask your agent to set up a new schedule for that amount.`,
         vi: `${s} đã dừng: ${list} đã trả lại ${vi(
           x.amount
-        )} của ${source}, nhưng Pacioli không biết bao nhiêu trong đó thuộc về ${s}. Các tháng đã ghi sổ được giữ nguyên. Hãy xác định ${s} còn phải phân bổ bao nhiêu, rồi nhờ trợ lý lập lịch phân bổ mới cho số đó.`,
+        )} của ${source}, nhưng Pacioli không biết bao nhiêu trong đó thuộc về ${s}. Các tháng đã ghi sổ được giữ nguyên. Hãy xác định ${s} còn phải phân bổ bao nhiêu và trong những tháng nào, rồi nhờ trợ lý lập lịch phân bổ mới cho số đó.`,
       };
     if (state === 'too-much-booked') {
       const above = x.booked.sub(x.left);

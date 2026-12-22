@@ -237,10 +237,18 @@ inCompany('part of a bill, made before the return: it asks', async (t, c) => {
     'the new one needs its total'
   );
   t.ok(
-    (await refusal(() => c.plan('PB-2', a, { total: '3600000' }))).includes(
-      '3500000'
+    /more than is left.*3500000/.test(
+      await refusal(() =>
+        c.plan('PB-2', a, { total: '3600000', startMonth: '2026-04' })
+      )
     ),
     'at most what is left, less what the stopped one booked'
+  );
+  t.ok(
+    /startMonth/.test(
+      await refusal(() => c.plan('PB-2', a, { total: '1500000', months: 5 }))
+    ),
+    'and its first month, or March would be booked again'
   );
   await c.plan('PB-2', a, {
     total: '1500000',
@@ -309,6 +317,54 @@ inCompany('two schedules on one bill', async (t, c) => {
     'everything returned: 0 for both'
   );
   t.equal((await c.at('2026-03-31')).ties, true, 'and it ties');
+});
+
+inCompany('more returned than an opening had left', async (t, c) => {
+  const a = await c.invoice('2026-01-05', 12);
+  await c.plan('O', a, {
+    openingDate: '2026-02-28',
+    total: '5000000',
+    startMonth: '2026-03',
+  });
+  await c.giveBack(a, '2026-03-10', 8);
+  const v = await c.at('2026-03-31');
+  t.deepEqual(
+    [told(v), remaining(v)],
+    [[['O', 'nothing-left', 0]], { O: 0 }],
+    'nothing is left, never less'
+  );
+  t.equal((await c.allocate('2026-03')).journalEntry, null, 'nor drafted');
+});
+
+inCompany('months before the return, not booked yet', async (t, c) => {
+  const a = await c.invoice('2026-03-02', 6);
+  await c.plan('A', a);
+  await c.giveBack(a, '2026-06-10', 5);
+  t.deepEqual(
+    linesOf(await c.month('2026-05')),
+    [['A', M]],
+    'never past what is left: 1,000,000, not 3,000,000'
+  );
+  t.equal((await c.at('2026-06-30')).ties, true, 'and it ties');
+});
+
+inCompany('two openings of one bill', async (t, c) => {
+  const a = await c.invoice('2026-01-05', 12);
+  for (const code of ['O1', 'O2'])
+    await c.plan(code, a, {
+      openingDate: '2026-02-28',
+      total: '6000000',
+      startMonth: '2026-03',
+    });
+  await c.giveBack(a, '2026-03-10', 2);
+  t.deepEqual(
+    told(await c.allocate('2026-03')).map(([s, x]) => [s, x]),
+    [
+      ['O1', 'stopped'],
+      ['O2', 'stopped'],
+    ],
+    'both ask: it can belong to either'
+  );
 });
 
 inCompany('an opening', async (t, c) => {

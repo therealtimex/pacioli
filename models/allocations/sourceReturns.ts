@@ -204,12 +204,11 @@ function effectOn(
   );
   const after = live.filter((r) => !before.includes(r));
   const leftThen = posted.sub(sum(fyo, before));
-  const start =
-    !s.openingDate && s.total.gt(leftThen)
-      ? leftThen.isPositive()
-        ? leftThen
-        : fyo.pesa(0)
-      : s.total;
+  const start = s.total.gt(leftThen)
+    ? leftThen.isPositive()
+      ? leftThen
+      : fyo.pesa(0)
+    : s.total;
   const all = live.length > 0 && !posted.gt(sum(fyo, live));
   const only = group.length === 1;
   const whole = Boolean(s.openingDate) || start.gte(leftThen);
