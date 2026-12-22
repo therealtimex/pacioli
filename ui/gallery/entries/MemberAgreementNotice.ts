@@ -54,6 +54,12 @@ export default defineEntry({
       render: () => note({ original: 'SINV-1001' }),
     },
     {
+      id: 'nothing',
+      kind: 'other',
+      label: 'The owner said nothing is in writing that year',
+      render: () => note({ nothingIn: '2026' }),
+    },
+    {
       id: 'income',
       kind: 'other',
       label: 'A journal entry’s income, under an agreement',

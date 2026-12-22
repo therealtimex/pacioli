@@ -15,9 +15,11 @@
 import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import {
+  Agreements,
   agreementsInForce,
   COOPERATIVE_AGREEMENT,
   overlapping,
+  yearOfNothing,
 } from 'models/cooperative/agreements';
 import {
   COOPERATIVE,
@@ -29,7 +31,12 @@ import {
   unitDecimals,
   unitsToString,
 } from 'models/cooperative/distribution';
-import { entryIncome, entryParties } from 'models/cooperative/entryIncome';
+import {
+  entryIncome,
+  entryParties,
+  mayName,
+  otherSide,
+} from 'models/cooperative/entryIncome';
 import {
   COOPERATIVE_MARK,
   CooperativePurpose,
@@ -226,7 +233,13 @@ async function checkMark(
     root === 'Income' &&
     documentType === (ModelNameEnum.JournalEntry as string)
   )
-    await checkMemberIncome(fyo, doc, purpose, { household, member }, at);
+    await checkMemberIncome(
+      fyo,
+      doc,
+      { purpose, lowersIncome: Number(line.amount) > 0 },
+      { household, member },
+      at
+    );
   else if (member)
     throw fieldError(
       `${at}.member`,
@@ -349,11 +362,12 @@ async function checkMemberSale(
 async function checkMemberIncome(
   fyo: Fyo,
   doc: Row,
-  purpose: CooperativePurpose,
+  line: { purpose: CooperativePurpose; lowersIncome: boolean },
   named: { household: string; member: string },
   at: string
 ) {
   const { household, member } = named;
+  const { purpose, lowersIncome } = line;
   const document = text(doc.name);
   if (household && member)
     throw fieldError(
@@ -367,18 +381,44 @@ async function checkMemberIncome(
     );
   const entry = (await entryParties(fyo, document)).get(document) ?? {
     date: day(doc.date),
-    parties: [],
+    debit: [],
+    credit: [],
   };
+  const members = await memberRows(fyo);
   const found = entryIncome(
-    { purpose, marked: true, member: household || member },
+    { purpose, marked: true, member: household || member, lowersIncome },
     entry,
-    {
-      members: await memberRows(fyo),
-      agreements: await agreementsInForce(fyo),
-      checkMembers: true,
-    }
+    { members, agreements: await agreementsInForce(fyo), checkMembers: true }
   );
   const field = `${at}.${household ? 'household' : 'member'}`;
+  const parties = otherSide(entry, lowersIncome);
+  const official = (party: string) => isOfficialOn(members, party, entry.date);
+  const may =
+    household || member
+      ? mayName(
+          parties,
+          { member: household || member, ofHousehold: !!household },
+          official
+        )
+      : 'yes';
+  if (may === 'official' || (may === 'party' && official(parties[0])))
+    throw refuse(
+      field,
+      'PURPOSE_NAMES_ANOTHER',
+      `${document} is with ${parties[0]}, an official member, so this income is theirs. Name nobody.`,
+      { document, party: parties[0] }
+    );
+  if (may === 'party')
+    throw refuse(
+      field,
+      'PURPOSE_NOT_MEMBER',
+      `${parties[0]} wasn't an official member on ${entry.date}. ${
+        OF_A_HOUSEHOLD.includes(purpose)
+          ? 'If this was for the household of an official member, name that member as such. Otherwise mark it With others.'
+          : 'Mark it With others.'
+      }`,
+      { party: parties[0], date: entry.date }
+    );
   if (found.left === 'notMember')
     throw refuse(
       field,
@@ -386,7 +426,9 @@ async function checkMemberIncome(
       `${found.parties[0]} wasn't an official member on ${entry.date}.${
         household || member
           ? ''
-          : ' Name the official member this income is from, or mark it With others.'
+          : OF_A_HOUSEHOLD.includes(purpose)
+          ? ' If this was for the household of an official member, name that member as such. Otherwise mark it With others.'
+          : ' Mark it With others.'
       }`,
       { party: found.parties[0], date: entry.date }
     );
@@ -397,16 +439,16 @@ async function checkMemberIncome(
       `${document} doesn't say which member this income is from. Name the member, or mark it With others.`,
       { document }
     );
-  if (found.side === 'several')
+  if (may === 'several' || found.side === 'several')
     throw refuse(
       field,
       'PURPOSE_SEVERAL_PARTIES',
-      `${document} is with several parties (${found.parties.join(
-        ', '
-      )}), and not all of them are official members with a written agreement on ${
-        entry.date
-      }. Name the member this income is from, or mark it With others. If it is from more than one, have the entry cancelled and entered again, one entry for each.`,
-      { document, parties: found.parties }
+      `${document} is with several parties (${parties.join(', ')}), ${
+        may === 'several'
+          ? 'so no one member can be named for all of it'
+          : `and not all of them are official members with a written agreement on ${entry.date}`
+      }. Have it cancelled and entered again, one entry for each, or mark it With others.`,
+      { document, parties }
     );
 }
 
@@ -547,6 +589,16 @@ export async function withdrawCooperativePurpose(
 /* A member's written agreement                                         */
 /* ------------------------------------------------------------------ */
 
+async function checkInRegister(fyo: Fyo, party: string, field: string) {
+  if (!(await memberRows(fyo)).some((r) => r.party === party))
+    throw refuse(
+      field,
+      'AGREEMENT_NOT_MEMBER',
+      `${party} isn't in the members register.`,
+      { party }
+    );
+}
+
 export async function recordMemberAgreement(
   fyo: Fyo,
   input: { party: string; began: string; ended?: string | null } & Who
@@ -559,31 +611,16 @@ export async function recordMemberAgreement(
       'memberAgreement.ended',
       `the last day, ${ended}, is before the first, ${began}. ${NOTHING}`
     );
-  if (!(await memberRows(fyo)).some((r) => r.party === party))
-    throw refuse(
-      'memberAgreement.party',
-      'AGREEMENT_NOT_MEMBER',
-      `${party} isn't in the members register.`,
-      { party }
-    );
+  await checkInRegister(fyo, party, 'memberAgreement.party');
   return withDbTransaction(fyo, async () => {
     const inForce = await agreementsInForce(fyo);
     if (
-      inForce.some(
+      inForce.written.some(
         (a) => a.party === party && a.began === began && a.ended === ended
       )
     )
       return unchanged(`that agreement with ${party} is already recorded.`);
-    const other = overlapping(inForce, { party, began, ended });
-    if (other)
-      throw refuse(
-        'memberAgreement.began',
-        'AGREEMENT_OVERLAPS',
-        `${party} already has an agreement recorded from ${other.began}${
-          other.ended ? ` to ${other.ended}` : ''
-        }. Withdraw it first, then record this one.`,
-        { party, change: other.change, began: other.began, ended: other.ended }
-      );
+    checkOverlap(inForce, { party, began, ended }, 'memberAgreement.began');
     const actionId = await action(fyo, 'record_member_agreement', input, {
       name: party,
       began,
@@ -609,14 +646,101 @@ export async function recordMemberAgreement(
   });
 }
 
+/** No two rows of a member may share a day, an agreement or "nothing". */
+function checkOverlap(
+  inForce: Agreements,
+  next: { party: string; began: string; ended: string },
+  field: string
+) {
+  const { party } = next;
+  const written = overlapping(inForce.written, next);
+  if (written)
+    throw refuse(
+      field,
+      'AGREEMENT_OVERLAPS',
+      `${party} already has an agreement recorded from ${written.began}${
+        written.ended ? ` to ${written.ended}` : ''
+      }. Withdraw it first, then record this one.`,
+      {
+        party,
+        change: written.change,
+        began: written.began,
+        ended: written.ended,
+      }
+    );
+  const nothing = overlapping(inForce.nothing, next);
+  if (nothing)
+    throw refuse(
+      field,
+      'AGREEMENT_OVERLAPS',
+      `It is recorded that nothing is in writing with ${party} in ${yearOfNothing(
+        nothing
+      )}. Withdraw that first, then record this one.`,
+      {
+        party,
+        change: nothing.change,
+        began: nothing.began,
+        ended: nothing.ended,
+        nothingInWriting: true,
+      }
+    );
+}
+
+/** The owner has nothing in writing with a member, for one fiscal year. */
+export async function recordNoMemberAgreement(
+  fyo: Fyo,
+  input: { party: string; fiscalYear: string } & Who
+): Promise<CooperativeSplitResult> {
+  const party = input.party.trim();
+  const { fiscalYear } = input;
+  const year = await distributionYear(fyo, fiscalYear);
+  await checkInRegister(fyo, party, 'noMemberAgreement.party');
+  return withDbTransaction(fyo, async () => {
+    const inForce = await agreementsInForce(fyo);
+    const next = { party, began: year.fromDate, ended: year.toDate };
+    if (
+      inForce.nothing.some((a) => a.party === party && a.began === next.began)
+    )
+      return unchanged(
+        `it is already recorded that nothing is in writing with ${party} in ${fiscalYear}.`
+      );
+    checkOverlap(inForce, next, 'noMemberAgreement.party');
+    const actionId = await action(fyo, 'record_no_member_agreement', input, {
+      name: party,
+      fiscalYear,
+      began: next.began,
+      ended: next.ended,
+    });
+    await fyo.doc
+      .getNewDoc(COOPERATIVE_AGREEMENT, {
+        party,
+        began: parseCalendarDate(next.began),
+        ended: parseCalendarDate(next.ended),
+        nothingInWriting: true,
+        approverId: input.approverId,
+        reason: input.reason,
+        actionId,
+      } as DocValueMap)
+      .sync();
+    return {
+      changed: true,
+      actionId,
+      words: `Recorded that nothing is in writing with ${party} in ${fiscalYear}. Their business counts as with others that year, and not in their use.`,
+    };
+  });
+}
+
+/** Takes back an agreement, or that nothing is in writing. */
 export async function withdrawMemberAgreement(
   fyo: Fyo,
   input: { change: string } & Who
 ): Promise<CooperativeSplitResult> {
   return withDbTransaction(fyo, async () => {
-    const found = (await agreementsInForce(fyo)).find(
-      (a) => !!a.change && a.change === input.change
-    );
+    const { written, nothing } = await agreementsInForce(fyo);
+    const is = (a: { change: string }) =>
+      !!a.change && a.change === input.change;
+    const none = nothing.find(is);
+    const found = none ?? written.find(is);
     if (!found)
       throw fieldError(
         'withdrawMemberAgreement.change',
@@ -628,6 +752,7 @@ export async function withdrawMemberAgreement(
       change: found.change,
       began: found.began,
       ...(found.ended ? { ended: found.ended } : {}),
+      ...(none ? { nothingInWriting: true } : {}),
     });
     await withdrawRows(
       fyo,
@@ -639,7 +764,11 @@ export async function withdrawMemberAgreement(
     return {
       changed: true,
       actionId,
-      words: `Withdrawn. ${found.party}'s agreement from ${found.began} no longer counts.`,
+      words: none
+        ? `Withdrawn: that nothing is in writing with ${
+            found.party
+          } in ${yearOfNothing(found)}.`
+        : `Withdrawn. ${found.party}'s agreement from ${found.began} no longer counts.`,
     };
   });
 }
@@ -946,6 +1075,7 @@ export const COOPERATIVE_SPLIT_KEYS = [
   'cooperativePurposes',
   'withdrawMemberAgreement',
   'memberAgreement',
+  'noMemberAgreement',
   'withdrawCooperativeYear',
   'cooperativeYear',
 ] as const;
@@ -958,6 +1088,8 @@ export interface CooperativeSplitRequest {
     line: string;
   };
   memberAgreement?: { party: string; began: string; ended?: string | null };
+  /** Nothing is in writing with that member in the fiscal year. */
+  noMemberAgreement?: { party: string; fiscalYear: string };
   withdrawMemberAgreement?: { change: string };
   cooperativeYear?: {
     fiscalYear: string;
@@ -1024,6 +1156,11 @@ export async function saveCooperativeSplit(
   if (w.memberAgreement)
     out.memberAgreement = await recordMemberAgreement(fyo, {
       ...w.memberAgreement,
+      ...who,
+    });
+  if (w.noMemberAgreement)
+    out.noMemberAgreement = await recordNoMemberAgreement(fyo, {
+      ...w.noMemberAgreement,
       ...who,
     });
   if (w.withdrawCooperativeYear)

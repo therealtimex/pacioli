@@ -1223,6 +1223,7 @@ const typeName = (
             :date="m.date"
             :original="m.original"
             :income="m.income"
+            :nothing-in="m.nothingIn"
             :agreement="null"
           />
           <!-- Issue 237: how many items may be duplicates; each is marked. -->

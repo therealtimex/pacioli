@@ -1194,6 +1194,10 @@ export default language({
       'Chưa ghi nhận thỏa thuận bằng văn bản với {party} cho ngày {date}',
     'review.memberAgreement.missingIn':
       '{name}: chưa ghi nhận thỏa thuận bằng văn bản với {party} cho ngày {date}',
+    'review.memberAgreement.nothing':
+      'Chủ sổ đã ghi nhận là không có văn bản nào với {party} trong năm {year}, nên giao dịch này được tính là với bên ngoài',
+    'review.memberAgreement.nothingFor':
+      '{name}: chủ sổ đã ghi nhận là không có văn bản nào với {party} trong năm {year}, nên giao dịch này được tính là với bên ngoài',
     'review.memberAgreement.incomeFrom':
       'Thu nhập này được tính là từ giao dịch với thành viên theo thỏa thuận bằng văn bản của {party}, từ ngày {began}.',
     'review.memberAgreement.incomeFromTo':
@@ -1209,7 +1213,7 @@ export default language({
     'review.memberAgreement.severalIn':
       '{name}: thu nhập được đánh dấu là cho thành viên, nhưng bút toán có nhiều đối tượng: {party}',
     'review.memberAgreement.severalThen':
-      'Không phải tất cả đều là thành viên có thỏa thuận bằng văn bản vào ngày đó, nên Pacioli không biết phần nào của ai. Hãy từ chối và yêu cầu agent lập một bút toán riêng cho từng đối tượng. Nếu không, thu nhập của năm chưa thể tách cho đến khi chủ sổ nêu tên thành viên hoặc đánh dấu là với bên ngoài.',
+      'Không phải tất cả đều là thành viên có thỏa thuận bằng văn bản được ghi nhận cho ngày đó, nên Pacioli không biết phần nào của ai. Đừng phê duyệt như hiện tại: hãy yêu cầu agent lập một bút toán riêng cho từng đối tượng. Nếu đã ghi sổ, thu nhập của năm chưa thể tách cho đến khi bút toán được hủy và lập lại như vậy, hoặc chủ sổ đánh dấu là với bên ngoài.',
     'review.memberAgreement.returned':
       'Hóa đơn này điều chỉnh giảm {original} ngày {date} và được tính như giao dịch bán đó.',
     'review.memberAgreement.rule':
@@ -9458,7 +9462,8 @@ export default language({
     'settings.log.action.mark_cooperative_purposes': "Đã ghi mục đích của các dòng: {name}",
     'settings.log.action.withdraw_cooperative_purpose': "Đã rút lại mục đích của một dòng: {name}",
     'settings.log.action.record_member_agreement': "Đã ghi thỏa thuận bằng văn bản của thành viên: {name}",
-    'settings.log.action.withdraw_member_agreement': "Đã rút lại thỏa thuận bằng văn bản của thành viên: {name}",
+    'settings.log.action.record_no_member_agreement': "Đã ghi nhận là không có văn bản nào với thành viên: {name}",
+    'settings.log.action.withdraw_member_agreement': "Đã rút lại nội dung đã ghi về thỏa thuận bằng văn bản của thành viên: {name}",
     'settings.log.action.state_cooperative_year': "Đã xác định để tách thu nhập của năm: {name}",
     'settings.log.action.withdraw_cooperative_year': "Đã rút lại nội dung xác định để tách thu nhập của năm: {name}",
     'settings.log.action.withdraw_cooperative_member': "Đã rút thành viên hợp tác xã: {name}",
@@ -11087,6 +11092,8 @@ export default language({
       'từ ngày {began}',
     'dist.outsideAgreement.fromTo':
       'từ ngày {began} đến ngày {ended}',
+    'dist.outsideAgreement.nothing':
+      'không có văn bản nào trong năm {year}',
     'dist.fb.NOT_MEMBER_THAT_DAY':
       'Có giao dịch đánh dấu Với thành viên, tổng cộng {amount} chưa thuế, nhưng vào ngày giao dịch khách hàng, nhà cung cấp hoặc thành viên được nêu tên không phải là thành viên chính thức. Các giao dịch này được tính là với bên ngoài (Điều 4).',
     'dist.fb.NO_MEMBER_SALES':

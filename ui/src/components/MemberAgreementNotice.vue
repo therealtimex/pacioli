@@ -24,6 +24,8 @@ const props = defineProps<{
   original?: string;
   /** Income in a journal entry, and who the entry is with. */
   income?: 'party' | 'nobody' | 'several';
+  /** The year for which the owner said nothing is in writing with them. */
+  nothingIn?: string;
 }>();
 
 const returned = computed(() =>
@@ -59,7 +61,15 @@ const missing = computed(() => {
     name: props.name ?? '',
     party: props.party,
     date: day(props.date),
+    year: props.nothingIn ?? '',
   };
+  if (props.nothingIn)
+    return t(
+      props.name
+        ? 'review.memberAgreement.nothingFor'
+        : 'review.memberAgreement.nothing',
+      vars
+    );
   if (props.income === 'nobody')
     return t(
       props.name

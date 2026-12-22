@@ -17,8 +17,8 @@
  */
 import type { Fyo } from 'fyo';
 import {
-  Agreement,
   agreementOn,
+  Agreements,
   agreementsInForce,
 } from 'models/cooperative/agreements';
 import {
@@ -250,7 +250,7 @@ class YearSplit {
   private sales = new Map<string, CountedInvoice>();
   private readonly originals = new Map<string, string>();
   members: MemberRow[] = [];
-  agreements: Agreement[] = [];
+  agreements: Agreements = { written: [], nothing: [] };
   private funds: string[] = [];
   /** Entries that sell an indivisible asset, with its depreciation account. */
   private readonly disposals = new Map<string, Set<string>>();
@@ -553,8 +553,13 @@ class YearSplit {
     name: string
   ) {
     this.entries ??= entryParties(this.fyo);
-    const entry = (await this.entries).get(name) ?? { date: '', parties: [] };
-    const found = entryIncome(p, entry, this);
+    const entry = (await this.entries).get(name) ?? {
+      date: '',
+      debit: [],
+      credit: [],
+    };
+    const lowersIncome = p.amount < 0n;
+    const found = entryIncome({ ...p, lowersIncome }, entry, this);
     const { amount } = p;
     const of = (parties: readonly string[]): EntryAmount => ({
       party: parties.join(', '),

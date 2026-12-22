@@ -756,6 +756,8 @@ export interface MemberAgreementView {
   date: string;
   original?: string;
   income?: 'party' | 'nobody' | 'several';
+  /** The fiscal year for which the owner said nothing is in writing. */
+  nothingIn?: string;
   agreement: { began: string; ended: string | null } | null;
 }
 
@@ -1269,6 +1271,7 @@ export interface BatchView {
     date: string;
     original?: string;
     income?: MemberAgreementView['income'];
+    nothingIn?: string;
   }[];
   /** Task vn12: its Opening Entries, as openingBeside. Display only. */
   openingsBeside?: ({ name: string } & OpeningBesideView)[];
@@ -2729,6 +2732,8 @@ export interface IncomeDistributionView {
     party: string;
     invoices: IncomeDistributionView['notCounted'][number]['invoices'];
     agreements: { began: string; ended: string }[];
+    /** Fiscal years for which the owner said nothing is in writing. */
+    nothingIn: string[];
   }[];
   /**
    * Issue 265: journal entries' income that counts as from members, but in

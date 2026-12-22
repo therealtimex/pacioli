@@ -230,16 +230,19 @@ export function outsideAgreementLines(
     text: t('dist.outsideAgreement.party', {
       party: n.party,
       invoices: invoiceWords(n.invoices, t, money, day),
-      agreements: n.agreements
-        .map((a) =>
+      agreements: [
+        ...n.agreements.map((a) =>
           a.ended
             ? t('dist.outsideAgreement.fromTo', {
                 began: day(a.began),
                 ended: day(a.ended),
               })
             : t('dist.outsideAgreement.from', { began: day(a.began) })
-        )
-        .join('; '),
+        ),
+        ...n.nothingIn.map((year) =>
+          t('dist.outsideAgreement.nothing', { year })
+        ),
+      ].join('; '),
     }),
   }));
 }

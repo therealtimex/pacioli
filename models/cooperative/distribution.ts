@@ -35,6 +35,7 @@ import {
   AgreementOn,
   agreementOn,
   agreementsInForce,
+  yearOfNothing,
 } from 'models/cooperative/agreements';
 import {
   charterChanges,
@@ -277,6 +278,8 @@ export interface DistributionOutsideAgreement {
   party: string;
   invoices: DistributionNotCounted['invoices'];
   agreements: { began: string; ended: string }[];
+  /** Fiscal years for which the owner said nothing is in writing. */
+  nothingIn: string[];
 }
 
 export interface IncomeDistribution {
@@ -968,9 +971,12 @@ export async function incomeDistribution(
       (party): DistributionOutsideAgreement => ({
         party,
         invoices: listed(party, outside),
-        agreements: agreements
+        agreements: agreements.written
           .filter((a) => a.party === party)
           .map(({ began, ended }) => ({ began, ended })),
+        nothingIn: agreements.nothing
+          .filter((a) => a.party === party)
+          .map(yearOfNothing),
       })
     );
   if (outside.length) {
@@ -979,11 +985,11 @@ export async function incomeDistribution(
     notes.push(
       `${kindsOf(outside)} of ${fmt(
         amount
-      )} before tax are marked as business with members, but the member's written agreement (${outsideAgreement
+      )} before tax are marked as business with members, but no written agreement with the member (${outsideAgreement
         .map((n) => n.party)
         .join(
           ', '
-        )}) doesn't cover their dates, so they count as business with others (Art. 4). If an agreement's dates are wrong, the owner corrects them.`
+        )}) covers their dates, so they count as business with others (Art. 4). If what is recorded about an agreement is wrong, the owner corrects it.`
     );
   }
   // Nor a line said to be for members, or a fee from anyone.
@@ -1087,8 +1093,12 @@ export async function incomeDistribution(
       )}, so it isn't known whether their business counts. The owner records it first.`,
       waits
     );
-  // Income from members that no member's use has, so others share it.
-  const notInUse = useDecides ? ofEntries(y.entriesNotInUse) : [];
+  // Income from members that no member's use has, so others share it. A
+  // charter that counts purchases has no sale in its use, by invoice either.
+  const notInUse =
+    useDecides && charter.useMeasure === 'sales'
+      ? ofEntries(y.entriesNotInUse)
+      : [];
   const entriesNotInUse = [...new Set(notInUse.map((r) => r.party))]
     .sort((a, b) => a.localeCompare(b))
     .map((party) => ({ party, invoices: listed(party, notInUse) }));

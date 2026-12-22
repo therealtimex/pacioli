@@ -9,7 +9,11 @@
  */
 import { withControlFindings } from '../controls/findings';
 import { checkLineDimension, dimensionInputs } from '../lineDimensions';
-import { linePurposeInput, linePurposeIssues } from '../linePurpose';
+import {
+  linePurposeInput,
+  linePurposeIssues,
+  memberIncomeDraftWarnings,
+} from '../linePurpose';
 import {
   Units,
   ZERO,
@@ -632,7 +636,7 @@ export const createDraftJournalEntryTool: WriteTool = {
           { schemaName: JOURNAL_ENTRY, date: args.date },
           lines,
           'lines',
-          (i) => roots.get(lines[i].account)
+          { rootType: (i) => roots.get(lines[i].account), lines }
         ))
       );
     }
@@ -689,7 +693,11 @@ export const createDraftJournalEntryTool: WriteTool = {
     await call.attach(JOURNAL_ENTRY, name);
     const doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
     // Issue 138 (task vn9): a household owner's own money booked as a cost.
-    const warnings = await ownerMoneyDraftWarnings(fyo, doc);
+    const warnings = [
+      ...(await ownerMoneyDraftWarnings(fyo, doc)),
+      // Issue 265: income for members that doesn't say which member.
+      ...(await memberIncomeDraftWarnings(doc)),
+    ];
     // Task fa1 (lead's control 3): a linked depreciation on an account
     // holding entries that name no asset.
     const fixedAssetWarnings = await linkedDepreciationWarnings(

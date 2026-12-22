@@ -15,6 +15,7 @@ import {
   clearPostedReadingCaches,
   Invoice,
 } from 'models/baseModels/Invoice/Invoice';
+import { agreementsInForce } from 'models/cooperative/agreements';
 import {
   LINE_PURPOSE,
   marksInForce,
@@ -1651,15 +1652,15 @@ test('a shipment whose invoice leaves out an item, or whose goods have no value,
 async function income(
   b: Awaited<ReturnType<typeof books>>,
   purpose: string,
-  debits: [party: string, amount: number][] = [['', 20]],
+  debits: [party: string, amount: number, account?: string][] = [['', 20]],
   date = '2026-06-10'
 ) {
   const total = debits.reduce((s, [, n]) => s + n, 0);
   const made = await b.write('create_draft_journal_entry', {
     date,
     lines: [
-      ...debits.map(([party, n]) => ({
-        account: b.acc(party ? '131' : '1121'),
+      ...debits.map(([party, n, account]) => ({
+        account: b.acc(account ?? (party ? '131' : '1121')),
         debit: String(n * M),
         ...(party ? { party } : {}),
       })),
@@ -1835,12 +1836,212 @@ test('an entry’s income for members, with several parties', async (t) => {
     }),
     'PURPOSE_SEVERAL_PARTIES'
   );
+  for (const name of ['member', 'household'])
+    t.equal(
+      await b.refusal({
+        cooperativePurposes: [
+          { ...line, purpose: 'member-services', [name]: MEMBER },
+        ],
+      }),
+      'PURPOSE_SEVERAL_PARTIES',
+      `one ${name} can't be named for all of it`
+    );
+  t.deepEqual(await b.split(), ['several 20'], 'nothing saved');
+  await b.mark('JournalEntry', mixed, 2, 'others');
+  t.deepEqual(await b.split(), [20, 20, 0]);
+  t.end();
+});
+
+test('a named member doesn’t replace the customer the entry names', async (t) => {
+  const b = await books(false);
+  await b.admit(SECOND);
+  await b.agree('2026-01-01');
+  const refused = async (entry: string, at: number, named: Any) =>
+    b.refusal({
+      cooperativePurposes: [
+        {
+          ...(await b.lineOf('JournalEntry', entry, at)),
+          purpose: 'member-services',
+          ...named,
+        },
+      ],
+    });
+  const sold = await income(b, '', [[BUYER, 50]]);
+  await b.post('JournalEntry', sold);
+  t.equal(await refused(sold, 1, { member: MEMBER }), 'PURPOSE_NOT_MEMBER');
+  t.equal(
+    await refused(sold, 1, { member: MEMBER, purpose: 'member-loan' }),
+    'PURPOSE_NOT_MEMBER'
+  );
+  t.deepEqual(await marksInForce(b.fyo), [], 'nothing saved');
+
+  const theirs = await income(b, '', [[SECOND, 50]]);
+  await b.post('JournalEntry', theirs);
+  for (const named of [
+    { member: MEMBER },
+    { household: MEMBER },
+    { household: SECOND },
+  ])
+    t.equal(await refused(theirs, 1, named), 'PURPOSE_NAMES_ANOTHER');
+  t.equal(await refused(theirs, 1, { member: SECOND }), null, 'that member');
+  t.deepEqual(await b.split(), ['agreement 50'], 'by their own agreement');
+  t.end();
+});
+
+test('who an entry’s income is with: customers and suppliers on its other side only', async (t) => {
+  const b = await books(false);
+  await b.admit(SECOND);
+  await b.agree('2026-01-01');
+  // An employee's advance took the money: nobody is named yet.
+  const cash = await income(b, 'member-services', [[BUYER, 20, '141']]);
+  t.equal(
+    (await memberAgreementOf(await b.fyo.doc.getDoc('JournalEntry', cash)))
+      ?.income,
+    'nobody'
+  );
+  await b.post('JournalEntry', cash);
+  t.deepEqual(await b.split(), ['nobody 20']);
   await b.say({
     cooperativePurposes: [
-      { ...line, purpose: 'member-services', member: MEMBER },
+      {
+        ...(await b.lineOf('JournalEntry', cash, 1)),
+        purpose: 'member-services',
+        member: MEMBER,
+      },
     ],
   });
-  t.deepEqual(await b.split(), [40, 0, 0], 'the owner names one');
+  t.deepEqual(await b.split(), [20, 0, 0], 'the owner names the member');
+
+  // A fee set off against what the member is owed.
+  const setOff = await income(b, 'member-services', [[MEMBER, 10, '331']]);
+  await b.post('JournalEntry', setOff);
+  t.deepEqual(await b.split(), [30, 0, 0], 'by the supplier it names');
+
+  // Somebody else on the income's own side says nothing about it.
+  const mixed = await b.write('create_draft_journal_entry', {
+    date: '2026-06-10',
+    lines: [
+      { account: b.acc('131'), debit: String(25 * M), party: MEMBER },
+      { account: b.acc('331'), credit: String(20 * M), party: BUYER },
+      {
+        account: b.acc('5111'),
+        credit: String(5 * M),
+        cooperativePurpose: 'member-services',
+      },
+    ],
+  });
+  await b.post('JournalEntry', String(mixed.name));
+  t.deepEqual(await b.split(), [35, 0, 0]);
+
+  // Income lowered: the credit side, here the member who is owed it back.
+  const less = await b.write('create_draft_journal_entry', {
+    date: '2026-06-10',
+    lines: [
+      {
+        account: b.acc('5111'),
+        debit: String(5 * M),
+        cooperativePurpose: 'member-services',
+      },
+      { account: b.acc('131'), credit: String(5 * M), party: MEMBER },
+    ],
+  });
+  await b.post('JournalEntry', String(less.name));
+  t.deepEqual(await b.split(), [30, 0, 0]);
+  t.end();
+});
+
+test('the agent is told when a draft’s income for members doesn’t say whose', async (t) => {
+  const b = await books(false);
+  await b.agree('2026-01-01');
+  const draft = async (lines: Any[]) =>
+    ((
+      await b.write('create_draft_journal_entry', { date: '2026-06-10', lines })
+    ).warnings ?? []) as string[];
+  const for20 = {
+    account: b.acc('5111'),
+    credit: String(20 * M),
+    cooperativePurpose: 'member-services',
+  };
+  const on = (party: string, n: number) => ({
+    account: b.acc(party ? '131' : '1121'),
+    debit: String(n * M),
+    ...(party ? { party } : {}),
+  });
+  t.ok(/names a customer/.test((await draft([on('', 20), for20]))[0]));
+  t.ok(
+    (await draft([on(MEMBER, 15), on(BUYER, 5), for20]))[0].includes(
+      `${MEMBER}, ${BUYER}`
+    )
+  );
+  t.deepEqual(await draft([on(MEMBER, 20), for20]), [], 'one member: nothing');
+  t.end();
+});
+
+test('nothing in writing with a member for a year: with others, and no agreement anywhere', async (t) => {
+  const b = await books(false);
+  await b.admit(SECOND);
+  await b.say({ memberAgreement: { party: SECOND, began: '2026-01-01' } });
+  await b.invoice('SalesInvoice', SECOND, INPUTS, 10);
+  await b.invoice('SalesInvoice', MEMBER, INPUTS, 100);
+  t.deepEqual(await b.split(), ['agreement 100'], 'nobody has said');
+  const none = { noMemberAgreement: { party: MEMBER, fiscalYear: '2026' } };
+  t.equal(
+    await b.refusal({
+      noMemberAgreement: { party: BUYER, fiscalYear: '2026' },
+    }),
+    'AGREEMENT_NOT_MEMBER'
+  );
+  const { noMemberAgreement: said } = (await b.say(none)) as Any;
+  t.deepEqual(await b.split(), [10, 100, 0]);
+  t.deepEqual(await b.use(), { [SECOND]: 10 }, 'nor in their use');
+  t.equal(
+    ((await b.say(none)) as Any).noMemberAgreement.changed,
+    false,
+    'said twice: nothing changes'
+  );
+  const { written, nothing } = await agreementsInForce(b.fyo);
+  t.deepEqual(
+    written.map((a) => a.party),
+    [SECOND]
+  );
+  t.deepEqual(
+    nothing.map((a) => [a.party, a.began, a.ended]),
+    [[MEMBER, '2026-01-01', '2026-12-31']],
+    'that fiscal year, no more'
+  );
+  const d = await incomeDistribution(b.fyo, '2026');
+  t.deepEqual(
+    d.outsideAgreement.map((n) => [n.party, n.agreements, n.nothingIn]),
+    [[MEMBER, [], ['2026']]],
+    'named as what it is'
+  );
+
+  // The approver of the next sale sees that, not an agreement.
+  const next = await income(b, 'member-services', [[MEMBER, 20]]);
+  t.deepEqual(
+    await memberAgreementOf(await b.fyo.doc.getDoc('JournalEntry', next)),
+    {
+      party: MEMBER,
+      date: '2026-06-10',
+      income: 'party',
+      agreement: null,
+      nothingIn: '2026',
+    }
+  );
+
+  // An agreement for part of the year, or the same days, takes it back first.
+  for (const ended of [undefined, '2026-12-31'])
+    t.equal(
+      await b.refusal({
+        memberAgreement: { party: MEMBER, began: '2026-01-01', ended },
+      }),
+      'AGREEMENT_OVERLAPS'
+    );
+  await b.say({ withdrawMemberAgreement: { change: said.actionId } });
+  t.deepEqual(await b.split(), ['agreement 100'], 'taken back: asked again');
+  await b.agree('2026-01-01', '2026-12-31');
+  t.deepEqual(await b.split(), [110, 0, 0]);
+  t.equal(await b.refusal(none), 'AGREEMENT_OVERLAPS', 'nor the other way');
   t.end();
 });
 
@@ -1889,6 +2090,20 @@ test('income from a member by entry is named beside the distribution: it is in n
   );
   await b.state('not-separable');
   t.deepEqual((await b.read()).entriesNotInUse, [], 'all counts with others');
+
+  // Use by purchases: no sale is in it, by invoice either.
+  const p = await books(false, 'purchases');
+  await p.admit(SECOND);
+  await p.agree('2026-01-01');
+  await p.say({ memberAgreement: { party: SECOND, began: '2026-01-01' } });
+  await p.invoice('SalesInvoice', SECOND, INPUTS, 100);
+  await p.invoice('PurchaseInvoice', SECOND, OTHER, 10, {
+    purpose: 'member-produce',
+  });
+  const more = await income(p, 'member-services', [[MEMBER, 50]]);
+  await p.post('JournalEntry', more);
+  t.deepEqual(await p.use(), { [SECOND]: 10 });
+  t.deepEqual((await incomeDistribution(p.fyo, '2026')).entriesNotInUse, []);
   t.end();
 });
 

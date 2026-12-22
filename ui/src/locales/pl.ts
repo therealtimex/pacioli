@@ -1314,6 +1314,10 @@ export default language({
       'Brak zapisanej pisemnej umowy na {date}: {party}',
     'review.memberAgreement.missingIn':
       '{name}: brak zapisanej pisemnej umowy na {date}: {party}',
+    'review.memberAgreement.nothing':
+      'Właściciel zapisał, że w {year} nie ma nic na piśmie, więc liczy się to jako transakcja z innymi: {party}',
+    'review.memberAgreement.nothingFor':
+      '{name}: właściciel zapisał, że w {year} nie ma nic na piśmie, więc liczy się to jako transakcja z innymi: {party}',
     'review.memberAgreement.incomeFrom':
       'Ten przychód liczy się jako transakcja z członkami na podstawie pisemnej umowy: {party}, od {began}.',
     'review.memberAgreement.incomeFromTo':
@@ -1329,7 +1333,7 @@ export default language({
     'review.memberAgreement.severalIn':
       '{name}: przychód oznaczono jako dla członków, ale zapis dotyczy kilku kontrahentów: {party}',
     'review.memberAgreement.severalThen':
-      'Nie wszyscy są członkami z pisemną umową na ten dzień, więc Pacioli nie wie, czyja jest która część. Odrzuć ten zapis i poproś agenta o osobny zapis dla każdego kontrahenta. W przeciwnym razie dochodu roku nie można podzielić, dopóki właściciel nie wskaże członka albo nie oznaczy przychodu jako działalności z innymi.',
+      'Nie wszyscy są członkami z pisemną umową zapisaną na ten dzień, więc Pacioli nie wie, czyja jest która część. Nie zatwierdzaj tego w tej postaci: poproś agenta o osobny zapis dla każdego kontrahenta. Po zaksięgowaniu dochodu roku nie można podzielić, dopóki zapis nie zostanie anulowany i wprowadzony ponownie w ten sposób albo właściciel nie oznaczy przychodu jako działalności z innymi.',
     'review.memberAgreement.returned':
       'Ta korekta dotyczy {original} z {date} i liczy się tak jak tamta sprzedaż.',
     'review.memberAgreement.rule':
@@ -10197,7 +10201,8 @@ export default language({
     'settings.log.action.mark_cooperative_purposes': "Zapisano cel pozycji: {name}",
     'settings.log.action.withdraw_cooperative_purpose': "Wycofano cel pozycji: {name}",
     'settings.log.action.record_member_agreement': "Zapisano pisemną umowę członka: {name}",
-    'settings.log.action.withdraw_member_agreement': "Wycofano pisemną umowę członka: {name}",
+    'settings.log.action.record_no_member_agreement': "Zapisano, że z członkiem nie ma nic na piśmie: {name}",
+    'settings.log.action.withdraw_member_agreement': "Wycofano zapis o pisemnej umowie członka: {name}",
     'settings.log.action.state_cooperative_year': "Zapisano ustalenia do podziału dochodu roku: {name}",
     'settings.log.action.withdraw_cooperative_year': "Wycofano ustalenia do podziału dochodu roku: {name}",
     'settings.log.action.withdraw_cooperative_member': "Wycofano członka spółdzielni: {name}",
@@ -11899,13 +11904,15 @@ export default language({
     'dist.fb.OUTSIDE_AGREEMENT':
       'Transakcje na {amount} przed podatkiem są oznaczone Z członkami, ale pisemna umowa członka nie obejmuje ich dat. Liczą się jako transakcje z innymi (art. 4).',
     'dist.notInUse':
-      'Ten przychód liczy się jako od członków, ale nie w ich korzystaniu ze spółdzielni: Pacioli liczy korzystanie na podstawie faktur. Zapytaj księgowego, czy statut je uwzględnia.',
+      'Ten przychód liczy się jako przychód od członków, ale nie w ich korzystaniu ze spółdzielni: Pacioli liczy korzystanie na podstawie faktur. Zapytaj księgowego, czy statut uwzględnia ten przychód.',
     'dist.outsideAgreement.party':
       '{party}: {invoices}. Pisemna umowa: {agreements}.',
     'dist.outsideAgreement.from':
       'od {began}',
     'dist.outsideAgreement.fromTo':
       'od {began} do {ended}',
+    'dist.outsideAgreement.nothing':
+      'w {year} nic na piśmie',
     'dist.fb.NOT_MEMBER_THAT_DAY':
       'Transakcje na {amount} przed podatkiem są oznaczone Z członkami, ale klient, dostawca lub wskazany członek nie był tego dnia członkiem zwyczajnym. Liczą się jako transakcje z innymi (art. 4).',
     'dist.fb.NO_MEMBER_SALES':

@@ -27,6 +27,14 @@
       "readOnly": true
     },
     {
+      "fieldname": "nothingInWriting",
+      "label": "Nothing in writing",
+      "fieldtype": "Check",
+      "default": false,
+      "description": "Not an agreement: the owner said there is nothing in writing with this member in the fiscal year from Began to Ended.",
+      "readOnly": true
+    },
+    {
       "fieldname": "approverId",
       "label": "Decided by",
       "fieldtype": "Data",

@@ -1926,6 +1926,15 @@ const settingsSpec = s.object({
       ),
     })
   ),
+  noMemberAgreement: s.optional(
+    s.object({
+      party: s.string({ max: 140, description: 'The member.' }),
+      fiscalYear: s.string({
+        pattern: /^\d{4}$/,
+        patternHint: 'the calendar year the fiscal year begins in, e.g. 2026',
+      }),
+    })
+  ),
   withdrawMemberAgreement: s.optional(
     s.object({
       change: s.string({

@@ -464,6 +464,7 @@ export interface Batch {
     date: string;
     original?: string;
     income?: 'party' | 'nobody' | 'several';
+    nothingIn?: string;
   }[];
   /** Task vn12: its opening entries, as a single approval's openingBeside. */
   openingsBeside?: ({ name: string } & OpeningBeside)[];

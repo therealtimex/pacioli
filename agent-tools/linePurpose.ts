@@ -6,7 +6,13 @@
  */
 import type { Doc } from 'fyo/model/doc';
 import type { Fyo } from 'fyo';
-import { Agreement, agreementsInForce } from 'models/cooperative/agreements';
+import {
+  Agreements,
+  agreementsInForce,
+  nothingOn,
+  writtenOn,
+  yearOfNothing,
+} from 'models/cooperative/agreements';
 import {
   COOPERATIVE,
   isOfficialOn,
@@ -15,9 +21,11 @@ import {
 import {
   EntryIncome,
   entryIncome,
-  EntryParties,
+  partiesOfLines,
+  tradeAccounts,
 } from 'models/cooperative/entryIncome';
 import {
+  CooperativePurpose,
   isPurpose,
   LINE_PURPOSE,
   LinePurposes,
@@ -27,6 +35,7 @@ import {
 import { organizationTypeOn } from 'models/organizationType';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
 import type { FieldIssue } from './errors';
 import { s } from './spec';
 import type { MemberAgreementView } from './viewTypes';
@@ -48,10 +57,13 @@ type PurposeLine = { cooperativePurpose?: string };
 export async function linePurposeIssues(
   fyo: Fyo,
   doc: { schemaName: string; date: string; party?: string },
-  /** `party`: a journal line's own. */
-  lines: readonly (PurposeLine & { party?: string })[],
+  lines: readonly PurposeLine[],
   path: 'items' | 'lines',
-  rootType?: (index: number) => string | undefined
+  /** A journal entry's lines; `amount`: debit less credit. */
+  journal?: {
+    rootType: (index: number) => string | undefined;
+    lines: readonly { account: string; party?: string; amount: bigint }[];
+  }
 ): Promise<FieldIssue[]> {
   const given = lines.flatMap((l, i) =>
     isPurpose(l.cooperativePurpose)
@@ -76,13 +88,39 @@ export async function linePurposeIssues(
   const members = await memberRows(fyo);
   const official = sale && isOfficialOn(members, party, doc.date);
   // An entry's income goes by who it is with, as an invoice does.
-  const entry: EntryParties = {
-    date: doc.date,
-    parties: [...new Set(lines.flatMap((l) => (l.party ? [l.party] : [])))],
+  const entry = partiesOfLines(
+    doc.date,
+    (journal?.lines ?? []).map((l) => ({
+      account: l.account,
+      party: l.party ?? '',
+      debit: l.amount > 0n,
+    })),
+    journal ? await tradeAccounts(fyo) : new Set()
+  );
+  /** Who an entry's income is with, when they rule out members. */
+  const strangerTo = (
+    purpose: CooperativePurpose,
+    i: number
+  ): string | null => {
+    const lowersIncome = (journal?.lines[i].amount ?? 0n) > 0n;
+    const found = entryIncome(
+      { purpose, marked: false, member: '', lowersIncome },
+      entry,
+      {
+        members,
+        agreements: { written: [], nothing: [] },
+        checkMembers: true,
+      }
+    );
+    return found.left === 'notMember' ? found.parties[0] : null;
   };
   for (const { purpose, i } of given) {
-    const root = rootType?.(i);
-    if (rootType && root !== 'Income' && root !== 'Expense')
+    const root = journal?.rootType(i);
+    const stranger =
+      root === 'Income' && sideOfPurpose(purpose) === 'members'
+        ? strangerTo(purpose, i)
+        : null;
+    if (journal && root !== 'Income' && root !== 'Expense')
       issues.push({
         field: at(i),
         message:
@@ -101,20 +139,12 @@ export async function linePurposeIssues(
         code: 'PURPOSE_NOT_MEMBER',
         params: { party, date: doc.date },
       });
-    else if (
-      root === 'Income' &&
-      sideOfPurpose(purpose) === 'members' &&
-      entryIncome({ purpose, marked: false, member: '' }, entry, {
-        members,
-        agreements: [],
-        checkMembers: true,
-      }).left === 'notMember'
-    )
+    else if (stranger)
       issues.push({
         field: at(i),
-        message: `${entry.parties[0]} isn't an official member on ${doc.date}, so this income can't be for members. If it is from a member, or a member's household, leave ${LINE_PURPOSE} out here: the owner says so once it is posted`,
+        message: `${stranger} isn't an official member on ${doc.date}, so this income can't be for members. If ${stranger} is of a member's household, leave ${LINE_PURPOSE} out here: the owner says so once it is posted`,
         code: 'PURPOSE_NOT_MEMBER',
-        params: { party: entry.parties[0], date: doc.date },
+        params: { party: stranger, date: doc.date },
       });
   }
   return issues;
@@ -187,6 +217,8 @@ const FIRST: readonly EntryIncome['side'][] = [
   'members',
 ];
 
+const isDebit = (l: Doc) => !!l.debit && !(l.debit as Money).isZero();
+
 /** A journal entry's income for members, by who the entry is with. */
 async function entryAgreementOf(doc: Doc): Promise<MemberAgreementView | null> {
   const { fyo } = doc;
@@ -194,7 +226,7 @@ async function entryAgreementOf(doc: Doc): Promise<MemberAgreementView | null> {
   const given = lines.flatMap((l) => {
     const purpose = l.get(LINE_PURPOSE);
     return isPurpose(purpose) && sideOfPurpose(purpose) === 'members'
-      ? [{ purpose, account: String(l.account ?? '') }]
+      ? [{ purpose, account: String(l.account ?? ''), debit: isDebit(l) }]
       : [];
   });
   const date = calendarDateString(doc.date) ?? '';
@@ -204,12 +236,15 @@ async function entryAgreementOf(doc: Doc): Promise<MemberAgreementView | null> {
     (await organizationTypeOn(fyo, date)) !== COOPERATIVE
   )
     return null;
-  const entry: EntryParties = {
+  const entry = partiesOfLines(
     date,
-    parties: [
-      ...new Set(lines.flatMap((l) => (l.party ? [String(l.party)] : []))),
-    ],
-  };
+    lines.map((l) => ({
+      account: String(l.account ?? ''),
+      party: String(l.party ?? ''),
+      debit: isDebit(l),
+    })),
+    await tradeAccounts(fyo)
+  );
   const agreements = await agreementsInForce(fyo);
   const books = {
     members: await memberRows(fyo),
@@ -217,10 +252,14 @@ async function entryAgreementOf(doc: Doc): Promise<MemberAgreementView | null> {
     checkMembers: true,
   };
   const found: EntryIncome[] = [];
-  for (const { purpose, account } of given)
+  for (const { purpose, account, debit } of given)
     if ((await fyo.getValue('Account', account, 'rootType')) === 'Income')
       found.push(
-        entryIncome({ purpose, marked: false, member: '' }, entry, books)
+        entryIncome(
+          { purpose, marked: false, member: '', lowersIncome: debit },
+          entry,
+          books
+        )
       );
   const [first] = found
     // A fee from somebody who is no member needs no agreement.
@@ -229,29 +268,52 @@ async function entryAgreementOf(doc: Doc): Promise<MemberAgreementView | null> {
   if (!first) return null;
   const { side, parties } = first;
   const [party = ''] = parties;
-  const covers =
-    side === 'members' && parties.length === 1
-      ? agreementFor(agreements, party, date)
-      : null;
-  if (side === 'members' && !covers) return null;
+  // With several members, each under an agreement: nothing to look at.
+  if (side === 'members' && parties.length > 1) return null;
+  if (side === 'nobody' || side === 'several')
+    return { party: parties.join(', '), date, income: side, agreement: null };
   return {
-    party: side === 'several' ? parties.join(', ') : party,
+    party,
     date,
-    income: side === 'nobody' || side === 'several' ? side : 'party',
-    agreement: covers,
+    income: 'party',
+    ...agreementFor(agreements, party, date),
   };
 }
 
-/** The days of the agreement that covers `date`, or null. */
+/**
+ * For the agent, with the draft it just made: income for members whose
+ * member the entry doesn't tell, so it can ask before the approver has to.
+ */
+export async function memberIncomeDraftWarnings(doc: Doc): Promise<string[]> {
+  const seen = await memberAgreementOf(doc);
+  if (seen?.income === 'nobody')
+    return [
+      'This income is marked for members, but no receivable or payable line of the entry names a customer or supplier. If you know the member, discard this draft and name them on such a line. If the money came straight to the bank or in cash, tell the owner: they name the member once it is posted, and until then the year has no split.',
+    ];
+  if (seen?.income === 'several')
+    return [
+      `This income is marked for members, but the entry is with several parties (${seen.party}), and not all of them are official members with a written agreement recorded for ${seen.date}. Discard this draft and make one entry for each party; until then the year has no split.`,
+    ];
+  return [];
+}
+
+/**
+ * The days of the agreement that covers `date`, or null, and then the year
+ * for which the owner said that nothing is in writing.
+ */
 function agreementFor(
-  agreements: readonly Agreement[],
+  agreements: Agreements,
   party: string,
   date: string
-): MemberAgreementView['agreement'] {
-  const found = agreements.find(
-    (a) => a.party === party && a.began <= date && (!a.ended || date <= a.ended)
-  );
-  return found ? { began: found.began, ended: found.ended || null } : null;
+): Pick<MemberAgreementView, 'agreement' | 'nothingIn'> {
+  const found = writtenOn(agreements, party, date);
+  if (found)
+    return { agreement: { began: found.began, ended: found.ended || null } };
+  const nothing = nothingOn(agreements, party, date);
+  return {
+    agreement: null,
+    ...(nothing ? { nothingIn: yearOfNothing(nothing) } : {}),
+  };
 }
 
 /**
@@ -289,6 +351,6 @@ export async function memberAgreementOf(
     party,
     date,
     ...(original ? { original } : {}),
-    agreement: agreementFor(await agreementsInForce(doc.fyo), party, date),
+    ...agreementFor(await agreementsInForce(doc.fyo), party, date),
   };
 }

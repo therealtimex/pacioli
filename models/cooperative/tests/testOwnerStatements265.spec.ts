@@ -4,7 +4,14 @@
  * agreement covers. Synthetic names only (rule 9).
  */
 import test from 'tape';
-import { Agreement, agreementOn, overlapping } from '../agreements';
+import {
+  Agreement,
+  agreementOn,
+  nothingOn,
+  overlapping,
+  writtenOn,
+  yearOfNothing,
+} from '../agreements';
 import {
   readStatementValue,
   StatementValues,
@@ -105,13 +112,28 @@ const agreement = (began: string, ended = ''): Agreement => ({
 
 test('the days an agreement covers: both ends counted; none recorded is its own answer', (t) => {
   const rows = [agreement('2026-03-01', '2026-06-30'), agreement('2026-09-01')];
-  const on = (date: string) => agreementOn(rows, A, date);
+  const all = { written: rows, nothing: [] };
+  const on = (date: string) => agreementOn(all, A, date);
   t.equal(on('2026-02-28'), 'outside', 'the day before');
   t.equal(on('2026-03-01'), 'covered', 'the first day');
   t.equal(on('2026-06-30'), 'covered', 'the last day');
   t.equal(on('2026-07-01'), 'outside', 'the day after');
   t.equal(on('2030-01-01'), 'covered', 'one that still stands');
-  t.equal(agreementOn(rows, 'Thành viên B (synthetic)', '2026-04-01'), 'none');
+  t.equal(agreementOn(all, 'Thành viên B (synthetic)', '2026-04-01'), 'none');
+  t.end();
+});
+
+test('nothing in writing for a year: outside on its days, and never an agreement', (t) => {
+  const year = agreement('2026-01-01', '2026-12-31');
+  const all = { written: [], nothing: [year] };
+  const on = (date: string) => agreementOn(all, A, date);
+  t.equal(on('2025-12-31'), 'none', 'the year before: not said');
+  t.equal(on('2026-01-01'), 'outside', 'the first day');
+  t.equal(on('2026-12-31'), 'outside', 'the last day');
+  t.equal(on('2027-01-01'), 'none', 'the next year is asked again');
+  t.equal(writtenOn(all, A, '2026-06-01'), null, 'no agreement');
+  t.equal(nothingOn(all, A, '2026-06-01'), year);
+  t.equal(yearOfNothing(year), '2026');
   t.end();
 });
 

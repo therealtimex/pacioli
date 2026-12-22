@@ -634,7 +634,7 @@ test('265: the page names entries’ income from members that is in nobody’s u
 
 test('265: the page names members’ invoices outside their written agreement', async (t) => {
   const PARTY = 'Thành viên B (synthetic)';
-  const row = (agreements: Any[]) => {
+  const row = (agreements: Any[], nothingIn: string[]) => {
     const r = year();
     r.distribution = {
       ...DISTRIBUTION,
@@ -651,6 +651,7 @@ test('265: the page names members’ invoices outside their written agreement', 
             },
           ],
           agreements,
+          nothingIn,
         },
       ],
     };
@@ -660,9 +661,14 @@ test('265: the page names members’ invoices outside their written agreement', 
     for (const [agreement, key] of [
       [{ began: '2026-04-01', ended: '' }, 'from'],
       [{ began: '2026-04-01', ended: '2026-06-30' }, 'fromTo'],
+      [null, 'nothing'],
     ] as const) {
       const w = words(lang);
-      const page = await mount('IncomeDistribution', row([agreement]), lang);
+      const page = await mount(
+        'IncomeDistribution',
+        agreement ? row([agreement], []) : row([], ['2026']),
+        lang
+      );
       try {
         const list = flat(page.one('dist-outside-agreement'));
         for (const part of [
@@ -775,6 +781,42 @@ test('265: a sale to a member: the agreement it counts under, or that none is re
         t.ok(said.includes(w[`review.memberAgreement.${key}`]));
       } finally {
         many.unmount();
+      }
+    }
+    // Nothing in writing that year: said so, and never as an agreement.
+    const nothing = { party: PARTY, date: sale.date, nothingIn: '2026' };
+    const filled = (key: string) =>
+      w[`review.memberAgreement.${key}`]
+        .replace('{name}', 'SINV-7')
+        .replace('{party}', PARTY)
+        .replace('{year}', '2026');
+    for (const [page, row, key] of [
+      [
+        'ApprovalDetail',
+        approval({
+          distributionSplit: undefined,
+          memberAgreement: { ...nothing, agreement: null },
+        }),
+        'nothing',
+      ],
+      [
+        'BatchDetail',
+        batch({
+          distributionSplits: undefined,
+          memberAgreementsMissing: [
+            { schemaName: 'SalesInvoice', name: 'SINV-7', ...nothing },
+          ],
+        }),
+        'nothingFor',
+      ],
+    ] as const) {
+      const shown = await mount(page, row, lang);
+      try {
+        const said = flat(shown.one('member-agreement-missing'));
+        t.ok(said.startsWith(filled(key)), `${lang} ${page}: ${said}`);
+        t.equal(shown.one('member-agreement'), null, 'no agreement shown');
+      } finally {
+        shown.unmount();
       }
     }
     // A credit note says which sale it goes by.

@@ -1293,6 +1293,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           began: string;
           ended?: string | null;
         };
+        /** issue 265: nothing is in writing with that member that year. */
+        noMemberAgreement?: { party: string; fiscalYear: string };
         withdrawMemberAgreement?: { change: string };
         cooperativeYear?: CoopYearWrite;
         withdrawCooperativeYear?: Pick<CoopYearWrite, 'fiscalYear' | 'kind'>;

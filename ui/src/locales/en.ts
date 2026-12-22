@@ -1230,6 +1230,10 @@ export default language({
       'No written agreement with {party} is recorded for {date}',
     'review.memberAgreement.missingIn':
       '{name}: no written agreement with {party} is recorded for {date}',
+    'review.memberAgreement.nothing':
+      'The owner recorded that nothing is in writing with {party} in {year}, so this counts as business with others',
+    'review.memberAgreement.nothingFor':
+      '{name}: the owner recorded that nothing is in writing with {party} in {year}, so this counts as business with others',
     'review.memberAgreement.incomeFrom':
       'This income counts as business with members under {party}’s written agreement, from {began}.',
     'review.memberAgreement.incomeFromTo':
@@ -1245,7 +1249,7 @@ export default language({
     'review.memberAgreement.severalIn':
       '{name}: income is marked for members, but the entry is with several parties: {party}',
     'review.memberAgreement.severalThen':
-      'Not all of them are members with a written agreement on that date, so Pacioli can’t tell whose part is whose. Reject this and ask your agent for one entry for each party. Otherwise the year’s income can’t be split until the owner names the member or marks it with others.',
+      'Not all of them are members with a written agreement recorded for that date, so Pacioli can’t tell whose part is whose. Don’t approve it as it is: ask your agent for one entry for each party. Once it is posted, the year’s income can’t be split until it is cancelled and entered again that way, or the owner marks it with others.',
     'review.memberAgreement.returned':
       'This credit note is for {original} of {date}, and counts as that sale does.',
     'review.memberAgreement.rule':
@@ -9673,7 +9677,8 @@ export default language({
     'settings.log.action.mark_cooperative_purposes': "What lines were for, recorded: {name}",
     'settings.log.action.withdraw_cooperative_purpose': "What a line was for, withdrawn: {name}",
     'settings.log.action.record_member_agreement': "Member’s written agreement recorded: {name}",
-    'settings.log.action.withdraw_member_agreement': "Member’s written agreement withdrawn: {name}",
+    'settings.log.action.record_no_member_agreement': "Nothing in writing with a member, recorded: {name}",
+    'settings.log.action.withdraw_member_agreement': "What was recorded about a member’s written agreement, withdrawn: {name}",
     'settings.log.action.state_cooperative_year': "Stated for splitting the year’s income: {name}",
     'settings.log.action.withdraw_cooperative_year': "Withdrawn for splitting the year’s income: {name}",
     'settings.log.action.withdraw_cooperative_member': "Cooperative member withdrawn: {name}",
@@ -11327,8 +11332,10 @@ export default language({
       'from {began}',
     'dist.outsideAgreement.fromTo':
       'from {began} to {ended}',
+    'dist.outsideAgreement.nothing':
+      'nothing in writing in {year}',
     'dist.fb.NOT_MEMBER_THAT_DAY':
-      'Business of {amount} before tax is marked With members, but the customer or supplier, or the member named for it, wasn’t an official member on that date. It counts as business with others (Art. 4).',
+      'Business of {amount} before tax is marked With members, but the customer or supplier, or the member named for it, wasn’t an official member on its date. It counts as business with others (Art. 4).',
     'dist.fb.NO_MEMBER_SALES':
       'No sales are marked With members this year, so all of the income counts as from others (Art. 85).',
     'dist.fb.NO_USE':
