@@ -36,6 +36,8 @@ import { companyCurrency, loadRaw } from '../helpers';
 import { dateToISO, ledgerDateToISO, moneyToString } from '../money';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
+import { paymentMoneyOf } from '../paymentMoney';
+import type { PaymentMoney } from '../viewTypes';
 import { csvLine } from './vnReports';
 
 export type Side = 'receivable' | 'payable';
@@ -57,6 +59,11 @@ export interface StatementLine {
   /** + increases what the party owes (customer) / is owed (supplier). */
   amount: Money;
   balance: Money;
+  /**
+   * Task ac1 (#245): a payment with a write-off: `amount` is the debt it
+   * settles, not the money that moved.
+   */
+  payment?: PaymentMoney;
   /** The document's own currency and amount, when not the company's. */
   foreign: { currency: string; amount: string } | null;
 }
@@ -390,6 +397,15 @@ export async function partyStatement(
         : row.schemaName;
     const foreignAmount =
       row.schemaName === 'Payment' ? doc.amount : doc.grandTotal;
+    // The statement is in the company currency: figures in another aren't its.
+    const payment =
+      row.schemaName === 'Payment' && currency === company
+        ? paymentMoneyOf({
+            paymentType: doc.paymentType,
+            amount: doc.amount,
+            writeoff: doc.writeoff,
+          })
+        : null;
     if (inStatement) {
       lines.push({
         date: row.date,
@@ -403,6 +419,7 @@ export async function partyStatement(
           currency !== company
             ? { currency, amount: moneyToString(m(fyo, foreignAmount)) }
             : null,
+        ...(payment ? { payment } : {}),
       });
     }
 
@@ -639,7 +656,7 @@ export const getPartyStatementTool: ReadTool = {
   name: 'get_party_statement',
   kind: 'read',
   description:
-    "#45: a customer's (or supplier's) statement for fromDate..toDate from the live ledger on its control accounts, in company currency: the opening balance, each invoice, credit note, payment and journal line in date and posting order with a running balance, and the closing balance (= the party's ledger balance as at toDate). Foreign documents show their own currency and amount too; the statement adds no revaluation of its own. `ageing` as at toDate: each open invoice's outstanding as at that day (not today's), by days overdue (days past its dueDate, or past its date when it has none): notDue, 1-30, 31-60, 61-90, over90, and `onAccount` (unallocated payments, credit notes' rest, unreferenced journal lines; a deposit dated before its invoice until that invoice's date); buckets + onAccount = the closing balance. Read-only.",
+    "#45: a customer's (or supplier's) statement for fromDate..toDate from the live ledger on its control accounts, in company currency: the opening balance, each invoice, credit note, payment and journal line in date and posting order with a running balance, and the closing balance (= the party's ledger balance as at toDate). A payment with a write-off has `payment` { paymentType, moved, writtenOff, settled }: its `amount` is the debt settled, `moved` the money received or paid; say `moved`, not the amount, as what was received. Foreign documents show their own currency and amount too; the statement adds no revaluation of its own. `ageing` as at toDate: each open invoice's outstanding as at that day (not today's), by days overdue (days past its dueDate, or past its date when it has none): notDue, 1-30, 31-60, 61-90, over90, and `onAccount` (unallocated payments, credit notes' rest, unreferenced journal lines; a deposit dated before its invoice until that invoice's date); buckets + onAccount = the closing balance. Read-only.",
   input: statementInput,
   async run(ctx, input: InferShape<typeof statementInput.shape>) {
     const st = await partyStatement(

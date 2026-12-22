@@ -257,6 +257,20 @@ export type OverviewKind =
   | 'batch'
   | 'document';
 
+/**
+ * Task ac1 (#245): a payment with a write-off, as signed: the money that
+ * moves (`settled` − `writtenOff`), what is written off, and the debt
+ * settled (the payment's amount, which `total` stays). Only on a payment
+ * with a write-off, or on payments of one direction where one has it (then
+ * their sums), so every other read is as before.
+ */
+export interface PaymentMoney {
+  paymentType: 'Receive' | 'Pay';
+  moved: string;
+  writtenOff: string;
+  settled: string;
+}
+
 export interface OverviewType {
   schemaName: string;
   isReturn: boolean;
