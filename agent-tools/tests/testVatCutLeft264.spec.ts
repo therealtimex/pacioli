@@ -166,8 +166,11 @@ test('shipped in December, the item moved to 10 %: said, and put right', async (
   t.notOk(approval.vatCut, 'and nothing about 8 % lines');
 
   // The way out, as the agent is told it.
-  t.match(note.message, /lineTaxes \[\{ line: 1, tax: "VAT-8-OUT" \}\]/);
-  t.match(note.message, /approval request of this draft is rejected first/);
+  t.match(
+    note.message,
+    /from the same shipment, with the same input as before plus lineTaxes \[\{ line: 1, tax: "VAT-8-OUT" \}\]/
+  );
+  t.match(note.message, /Ask the approver to reject an open approval request/);
   await approve(approval.id, 'reject');
   await write('discard_draft', { schemaName: 'SalesInvoice', name: d.name });
   const right = await fromShipment(shipment, {
@@ -205,6 +208,7 @@ test('both sides of midnight', async (t) => {
   const { shipment } = await moved();
   const inTime = await fromShipment(shipment, { date: LAST });
   t.notOk((await ask(inTime.name)).vatCutLeft, 'invoiced on 31/12: silent');
+  t.notOk('vatCutShipped' in inTime, 'nor is the agent told anything');
   const late = await fromShipment((await moved()).shipment, { date: NEXT });
   t.ok((await ask(late.name)).vatCutLeft, 'invoiced on 1/1: said');
   t.end();
@@ -255,6 +259,10 @@ test('an item moved off 8 % before the goods left', async (t) => {
     { of: 'item', moved: { on: '2026-12-20', to: AT10 } },
     'early, for January: said'
   );
+  const { words } = (await left(d.name))!.lines[0];
+  t.match(words.en, /to 10% on 20\/12\/2026, before these goods left\./);
+  t.match(words.vi, /ngày 20\/12\/2026, trước khi hàng này được giao\./);
+  t.match(words.pl, /dnia 20\/12\/2026, zanim wydano ten towar\./);
   await post('SalesInvoice', (await typed(name, { date: '2026-12-22' })).name);
   t.equal(await left(d.name), null, 'then sold at 10 % in December: silent');
   t.end();
@@ -274,7 +282,7 @@ test('the agent stated 10 % though the item is at 8 %: the approver is told', as
   t.match(note.lines[0].words.en, /was 8% when this approval was requested/);
   t.match(
     (await left(d.name))!.lines[0].words.en,
-    /The item’s own tax is 8%\./,
+    /The item’s tax is 8%\./,
     'on the draft’s page, as it is now'
   );
   t.end();
@@ -404,12 +412,18 @@ test('an order: its line’s tax, and goods shipped on both sides', async (t) =>
     [true, DEC, { of: 'order', order: so.name }]
   );
   t.match(note.lines[0].words.en, /part of these goods left on 29\/12\/2026/);
-  t.match(note.message, /invoice that quantity first/);
+  t.equal(note.lines[0].quantity, 6, 'how many had left in time');
+  const call = (quantity: number, tax: string) =>
+    `draft_invoice_from_order { order: "${so.name}", lines: [{ orderItem: "${orderItem}", quantity: ${quantity} }], lineTaxes: [{ line: 1, tax: "${tax}" }] }`;
+  const calls = [call(6, AT8), call(4, AT10)].map((c) =>
+    note.message.indexOf(c)
+  );
+  t.ok(calls[0] > 0 && calls[1] > calls[0], 'the two calls, in order');
 
   // The way out, to posting.
   await approve(id, 'reject');
   await write('discard_draft', { schemaName: 'SalesInvoice', name: ten });
-  const six = await bill(6);
+  const six = await bill(6, AT8);
   const four = await bill(4, AT10);
   t.deepEqual([await left(six), await left(four)], [null, null], 'both silent');
   const totals = [];
@@ -418,6 +432,86 @@ test('an order: its line’s tax, and goods shipped on both sides', async (t) =>
     totals.push((((await doc(n)) as Any).grandTotal as Any).float);
   }
   t.deepEqual(totals, [6480000, 4400000]);
+  t.end();
+});
+
+test('two lines, one in part, after an earlier draft: the calls as given', async (t) => {
+  clock('2026-12-28T09:00');
+  const [a, b] = [await item(AT8), await item(AT8)];
+  const so = await write('create_draft_sales_order', {
+    party: CUSTOMER,
+    date: '2026-12-20',
+    items: [
+      { item: a, quantity: 10, rate: '1000000', tax: AT8 },
+      { item: b, quantity: 5, rate: '1000000', tax: AT8 },
+    ],
+  });
+  await write('confirm_order', { order: so.name, reason: 'đồng ý' });
+  const [la, lb] = so.progress.lines.map((l: Any) => l.orderItem as string);
+  for (const [date, lines] of [
+    [
+      DEC,
+      [
+        { orderItem: la, quantity: 6 },
+        { orderItem: lb, quantity: 5 },
+      ],
+    ],
+    [JAN, [{ orderItem: la, quantity: 4 }]],
+  ] as const) {
+    const s = await write('draft_shipment_from_order', {
+      order: so.name,
+      date,
+      location: 'Kho Mẫu',
+      lines,
+    });
+    await post('Shipment', s.draft.name);
+  }
+  clock('2027-01-05T09:00');
+  const bill = async (input: Any) =>
+    (
+      await write('draft_invoice_from_order', {
+        order: so.name,
+        date: LATE,
+        ...input,
+      })
+    ).draft.name as string;
+  // 4 of the first line's 6 of December are already on a draft at 8 %.
+  await bill({
+    lines: [{ orderItem: la, quantity: 4 }],
+    lineTaxes: [{ line: 1, tax: AT8 }],
+  });
+  const ten = await bill({
+    lineTaxes: [1, 2].map((line) => ({ line, tax: AT10 })),
+  });
+  const note = (await left(ten))!;
+  t.deepEqual(
+    note.lines.map((l) => [l.part, l.quantity]),
+    [
+      [true, 2],
+      [false, undefined],
+    ],
+    'what the earlier draft left of December’s'
+  );
+  // The message's own calls, run as they are written.
+  const calls = [
+    ...note.message.matchAll(/draft_invoice_from_order (\{.*?\] \})/g),
+  ].map((m) => JSON.parse(m[1].replace(/(\w+): /g, '"$1": ')));
+  t.equal(calls.length, 2);
+  await write('discard_draft', { schemaName: 'SalesInvoice', name: ten });
+  const made = [];
+  for (const c of calls) {
+    const name = await bill(c);
+    const d = (await doc(name)) as Any;
+    made.push([d.grandTotal.float, await left(name)]);
+  }
+  t.deepEqual(
+    made,
+    [
+      [7560000, null],
+      [4400000, null],
+    ],
+    '2 and 5 at 8 %, then 4 at 10 %'
+  );
   t.end();
 });
 
@@ -444,7 +538,11 @@ test('billed before all of it is shipped: part, not silence', async (t) => {
     lineTaxes: [{ line: 1, tax: AT10 }],
   });
   const l = (await left(d.draft.name))!.lines[0];
-  t.deepEqual([l.part, l.day], [true, DEC], 'half a unit left in December');
+  t.deepEqual(
+    [l.part, l.day, l.quantity],
+    [true, DEC, 0.5],
+    'half a unit left in December'
+  );
   t.end();
 });
 
@@ -464,7 +562,13 @@ test('a stated day of delivery, on a line at 10 %', async (t) => {
   const l = approval.vatCutLeft.lines[0];
   t.deepEqual([l.of, l.day, l.part], ['stated', DEC, false]);
   t.match(l.words.en, /whoever drafted this says .* delivered on 29\/12\/2026/);
-  t.match(approval.vatCutLeft.message, /deliveredOn "2026-12-29"/);
+  t.match(l.words.en, /monthly reconciliation, 10% may be right: ask your acc/);
+  t.match(l.words.vi, /đối soát hằng tháng, mức 10% có thể đúng: hãy hỏi kế/);
+  t.match(l.words.pl, /miesięcznym uzgodnieniu, 10% może być poprawne: zap/);
+  t.match(
+    approval.vatCutLeft.message,
+    /items\[0\]\.tax "VAT-8-OUT" and deliveredOn "2026-12-29"/
+  );
 
   // Sent again without it: dropped, though the draft's content is the same.
   clock('2027-01-05T10:00');
@@ -652,6 +756,16 @@ test('nothing on a bill, a credit note or when the read fails', async (t) => {
     db.getAllRaw = own;
   }
   t.ok(await left(d.name), 'read again: said');
+  const exists = db.exists;
+  db.exists = (schemaName: string, name?: string) =>
+    schemaName === 'Tax' && name === AT8
+      ? Promise.resolve(false)
+      : exists.call(db, schemaName, name);
+  try {
+    t.equal(await left(d.name), null, 'no 8 % template to draft it with');
+  } finally {
+    db.exists = exists;
+  }
   await post('SalesInvoice', d.name);
   const note = await write('create_draft_credit_note', {
     invoiceType: 'SalesInvoice',

@@ -687,6 +687,7 @@ export interface VatCutLeftView {
     day: string;
     of: 'shipment' | 'stated';
     part: boolean;
+    quantity?: number;
     sign:
       | { of: 'order'; order: string }
       | { of: 'quote'; quote: string }

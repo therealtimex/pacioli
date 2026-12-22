@@ -241,6 +241,8 @@ export interface ShipmentDays {
   first: string | null;
   /** The last one, so the whole line: the day that decides its rate. */
   last: string | null;
+  /** How many of this invoice's units had left by the end of a day. */
+  leftBy: (day: string) => number;
 }
 
 /**
@@ -258,7 +260,7 @@ async function orderLineShipped(
     fields: ['parent', 'quantity'],
     filters: { orderItem },
   })) as Row[];
-  if (!shipped.length) return { first: null, last: null };
+  if (!shipped.length) return { first: null, last: null, leftBy: () => 0 };
   const posted = new Map(
     (
       (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
@@ -341,7 +343,17 @@ async function orderLineShipped(
     }
     return null;
   };
-  return { first: dayOf(Math.min(quantity, 1e-6)), last: dayOf(quantity) };
+  return {
+    first: dayOf(Math.min(quantity, 1e-6)),
+    last: dayOf(quantity),
+    leftBy: (day) => {
+      const shippedBy = out
+        .filter((s) => s.day <= day)
+        .reduce((sum, s) => sum + s.quantity, 0);
+      const n = Math.min(quantity, shippedBy - back - elsewhere);
+      return Math.max(0, Number(n.toFixed(6)));
+    },
+  };
 }
 
 /** The days a sales line's goods left on a posted shipment. */
@@ -361,12 +373,17 @@ export async function shipmentDays(
     })) as Row[];
     if (s) {
       const day = storedCalendarDate(s.date as string);
-      return { first: day, last: day };
+      const quantity = Number(row.quantity ?? 0);
+      return {
+        first: day,
+        last: day,
+        leftBy: (d) => (day && day <= d ? quantity : 0),
+      };
     }
   }
   return typeof row.orderItem === 'string' && row.orderItem
     ? orderLineShipped(fyo, invoice, row.orderItem, Number(row.quantity ?? 0))
-    : { first: null, last: null };
+    : { first: null, last: null, leftBy: () => 0 };
 }
 
 /** The day all of a sales line's goods had left, or null. */

@@ -739,9 +739,9 @@ export default language({
     'vatCutLeft.batch':
       'Check which rate these had when they were delivered. If it was 10%, this note is no reason to reject: some goods and services never had 8%. If it was 8%, the customer would pay too much VAT: reject this batch and ask your agent to draft that invoice again at 8%.',
     'vatCutLeft.draft':
-      'Check which rate these had when they were delivered. If it was 10%, this note is no reason to reject: some goods and services never had 8%. If it was 8%, the customer would pay too much VAT: ask your agent to draft the invoice again at 8%.',
+      'Check which rate these had when they were delivered. If it was 10%, this note changes nothing: some goods and services never had 8%. If it was 8%, the customer would pay too much VAT: ask your agent to draft the invoice again at 8%.',
     'vatCutLeft.issued':
-      'Check which rate these had when they were delivered. If it was 10%, this note is no reason to reject: some goods and services never had 8%. If it was 8%, the customer was charged too much VAT, and the VAT invoice already issued to them must itself be corrected or replaced. Ask your accountant.',
+      'Check which rate these had when they were delivered. If it was 10%, this note is no reason to reject: some goods and services never had 8%. If it was 8%, the customer was charged too much VAT, and the VAT invoice already issued to them must itself be corrected or replaced. Pacioli keeps this draft as issued: rejecting it doesn’t correct that invoice. Ask your accountant.',
     'vatCutLeft.part':
       'Where only part of a line had left by then, that part goes on its own invoice at 8%, and the rest on another at 10%.',
     'vatCutLeft.unchecked': 'This reading isn’t checked by an accountant yet.',

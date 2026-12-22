@@ -63,6 +63,8 @@ export interface VatCutLeftLine {
   of: 'shipment' | 'stated';
   /** Only part of the line had left by the rate's last day. */
   part: boolean;
+  /** Of a part line: how many of its units had left by then. */
+  quantity?: number;
   sign: VatCutSign;
   words: Words;
 }
@@ -308,7 +310,7 @@ async function signOf(
 }
 
 /** `requested`: on an approval, where the signs are read as at its request. */
-function signWords(sign: VatCutSign, requested: boolean): Words {
+function signWords(sign: VatCutSign, day: string, requested: boolean): Words {
   if (sign.of === 'order')
     return {
       en: `Order ${sign.order} has this line at 8%.`,
@@ -335,26 +337,43 @@ function signWords(sign: VatCutSign, requested: boolean): Words {
     };
   const { moved } = sign;
   const on = moved && dmy(moved.on);
+  // Moved early: at 10 % the day they left, so not said as if at 8 % then.
+  const early =
+    moved && moved.on < day
+      ? {
+          en: ', before these goods left',
+          vi: ', trước khi hàng này được giao',
+          pl: ', zanim wydano ten towar',
+        }
+      : { en: '', vi: '', pl: '' };
   return moved
     ? moved.to === usualTemplate(CUT)
       ? {
-          en: `The item was changed from 8% to 10% on ${on!}.`,
-          vi: `Mặt hàng này đã được đổi từ 8% sang 10% ngày ${on!}.`,
-          pl: `Stawkę tej pozycji zmieniono z 8% na 10% dnia ${on!}.`,
+          en: `The item was changed from 8% to 10% on ${on!}${early.en}.`,
+          vi: `Mặt hàng này đã được đổi từ 8% sang 10% ngày ${on!}${early.vi}.`,
+          pl: `Stawkę tej pozycji zmieniono z 8% na 10% dnia ${on!}${
+            early.pl
+          }.`,
         }
       : {
-          en: `The item was changed from 8% to another tax on ${on!}.`,
-          vi: `Mặt hàng này đã được đổi từ 8% sang mẫu thuế khác ngày ${on!}.`,
-          pl: `Stawkę tej pozycji zmieniono z 8% na inny podatek dnia ${on!}.`,
+          en: `The item was changed from 8% to another tax on ${on!}${
+            early.en
+          }.`,
+          vi: `Mặt hàng này đã được đổi từ 8% sang mẫu thuế khác ngày ${on!}${
+            early.vi
+          }.`,
+          pl: `Stawkę tej pozycji zmieniono z 8% na inny podatek dnia ${on!}${
+            early.pl
+          }.`,
         }
     : requested
     ? {
-        en: 'The item’s own tax was 8% when this approval was requested.',
+        en: 'The item’s tax was 8% when this approval was requested.',
         vi: 'Khi yêu cầu duyệt được gửi, thuế của mặt hàng này là 8%.',
         pl: 'Gdy poproszono o to zatwierdzenie, podatek tej pozycji wynosił 8%.',
       }
     : {
-        en: 'The item’s own tax is 8%.',
+        en: 'The item’s tax is 8%.',
         vi: 'Thuế của mặt hàng này là 8%.',
         pl: 'Podatek tej pozycji wynosi 8%.',
       };
@@ -367,7 +386,7 @@ function wordsOf(
 ): Words {
   const day = dmy(l.day);
   const last = dmy(through);
-  const sign = signWords(l.sign, requested);
+  const sign = signWords(l.sign, l.day, requested);
   const head = {
     en: `Line ${l.line}, ${l.item}`,
     vi: `Dòng ${l.line}, ${l.item}`,
@@ -375,9 +394,9 @@ function wordsOf(
   };
   if (l.of === 'stated')
     return {
-      en: `${head.en}: whoever drafted this says the goods or service were delivered on ${day}, while the 8% rate applied (to ${last}), but this line is at 10%. No shipment in the books shows that day. ${sign.en}`,
-      vi: `${head.vi}: người lập hóa đơn khai rằng đã giao hàng hoặc hoàn thành dịch vụ ngày ${day}, khi còn áp dụng thuế suất 8% (đến hết ngày ${last}), nhưng dòng này đang tính 10%. Không có phiếu giao hàng nào trên sổ thể hiện ngày đó. ${sign.vi}`,
-      pl: `${head.pl}: osoba, która to przygotowała, podaje, że towar lub usługę dostarczono ${day}, gdy obowiązywała stawka 8% (do ${last}), ale ten wiersz ma 10%. Żadne wydanie w księgach nie pokazuje tego dnia. ${sign.pl}`,
+      en: `${head.en}: whoever drafted this says the goods or service were delivered on ${day}, while the 8% rate applied (to ${last}), but this line is at 10%. No shipment in the books shows that day. ${sign.en} If this is a service billed after monthly reconciliation, 10% may be right: ask your accountant before changing it.`,
+      vi: `${head.vi}: người lập hóa đơn khai rằng đã giao hàng hoặc hoàn thành dịch vụ ngày ${day}, khi còn áp dụng thuế suất 8% (đến hết ngày ${last}), nhưng dòng này đang tính 10%. Không có phiếu giao hàng nào trên sổ thể hiện ngày đó. ${sign.vi} Nếu là dịch vụ lập hóa đơn sau khi đối soát hằng tháng, mức 10% có thể đúng: hãy hỏi kế toán trước khi đổi.`,
+      pl: `${head.pl}: osoba, która to przygotowała, podaje, że towar lub usługę dostarczono ${day}, gdy obowiązywała stawka 8% (do ${last}), ale ten wiersz ma 10%. Żadne wydanie w księgach nie pokazuje tego dnia. ${sign.pl} Jeśli to usługa fakturowana po miesięcznym uzgodnieniu, 10% może być poprawne: zapytaj księgowego przed zmianą.`,
     };
   if (l.part)
     return {
@@ -392,51 +411,74 @@ function wordsOf(
   };
 }
 
-/** For the agent: what the Human decides, then how to draft it at 8 %. */
+/** For the agent: what the Human decides, then the calls that put it right. */
 function messageOf(doc: Doc, lines: VatCutLeftLine[], through: string) {
-  const whole = lines.filter((l) => !l.part);
-  const part = lines.filter((l) => l.part);
-  const stated = whole.filter((l) => l.of === 'stated');
-  const fromSource = Boolean(doc.backReference || doc.order);
-  const taxes = whole
-    .map((l) => `{ line: ${l.line}, tax: "${CUT}" }`)
-    .join(', ');
-  const steps: string[] = [];
+  const eight = (n: number) => `{ line: ${n}, tax: "${CUT}" }`;
+  const rows = (doc.items ?? []) as Doc[];
+  const part = lines.some((l) => l.part);
+  const stated = lines.find((l) => l.of === 'stated');
+  const delivered = stated ? `deliveredOn "${stated.day}"` : '';
+  const and = delivered && ` and ${delivered}`;
+  const first =
+    'Ask the approver to reject an open approval request of this draft first: discard_draft refuses while one is open. Then discard this draft and ';
+  let steps: string;
   if (doc.invoiceNumber)
-    steps.push(
-      'the VAT invoice already issued to them must itself be corrected or replaced; ask their accountant, and leave this draft as issued'
+    steps =
+      "The VAT invoice already issued to the customer must itself be corrected or replaced: ask the company's accountant, and leave this draft as issued.";
+  else if (part) {
+    // By quantity: what had left in time at 8 %, then all the rest as it is.
+    const inTime = new Map(
+      lines.map((l) => [
+        l.line,
+        l.quantity ?? Number(rows[l.line - 1].quantity),
+      ])
     );
-  else if (whole.length)
-    steps.push(
-      fromSource
-        ? `discard this draft and draft it again from the same ${
-            doc.backReference ? 'shipment' : 'order'
-          } with lineTaxes [${taxes}]${
-            stated.length ? ` and deliveredOn "${stated[0].day}"` : ''
-          }`
-        : `update_draft_invoice with tax "${CUT}" on line ${whole
-            .map((l) => l.line)
-            .join(', ')} and deliveredOn "${whole[0].day}"`
-    );
-  if (part.length && !doc.invoiceNumber)
-    steps.push(
-      `for line ${part
-        .map((l) => l.line)
-        .join(
-          ', '
-        )}, only what had left by ${through} takes 8%: discard this draft, invoice that quantity first, on its own invoice, with ${CUT} for the line, then the rest at 10%`
-    );
+    const call = (
+      of: { row: Doc; quantity: number; tax: string }[],
+      more = ''
+    ) =>
+      `draft_invoice_from_order { order: "${String(doc.order)}", lines: [${of
+        .map(
+          (x) =>
+            `{ orderItem: "${String(x.row.orderItem)}", quantity: ${
+              x.quantity
+            } }`
+        )
+        .join(', ')}], lineTaxes: [${of
+        .map((x, i) => `{ line: ${i + 1}, tax: "${x.tax}" }`)
+        .join(', ')}]${more} }`;
+    const now = rows.flatMap((row, i) => {
+      const quantity = inTime.get(i + 1) ?? 0;
+      return quantity ? [{ row, quantity, tax: CUT }] : [];
+    });
+    const rest = rows.flatMap((row, i) => {
+      const n = Number(row.quantity) - (inTime.get(i + 1) ?? 0);
+      const quantity = Number(n.toFixed(6));
+      return quantity > 0
+        ? [{ row, quantity, tax: String(row.tax ?? '') }]
+        : [];
+    });
+    steps = `${first}make two, in this order, with the date and other input as before. What had left by ${through}: ${call(
+      now,
+      stated ? `, deliveredOn: "${stated.day}"` : ''
+    )}. Then the rest: ${call(rest)}.`;
+  } else if (doc.backReference || doc.order)
+    steps = `${first}draft it again from the same ${
+      doc.backReference ? 'shipment' : 'order'
+    }, with the same input as before plus lineTaxes [${lines
+      .map((l) => eight(l.line))
+      .join(', ')}]${and}.`;
+  else
+    steps = `Call update_draft_invoice with ${lines
+      .map((l) => `items[${l.line - 1}].tax "${CUT}"`)
+      .join(
+        ', '
+      )}${and}, sending every line and any discount again, since it replaces them all; then request approval again.`;
   return `${lines
     .map((l) => l.words.en)
     .join(
       ' '
-    )} Ask the Human which rate these goods had when they were delivered: some goods never had 8%. If it was 10%, nothing changes. If it was 8%, the customer would pay too much VAT: ${steps.join(
-    '; and '
-  )}.${
-    doc.invoiceNumber
-      ? ''
-      : ' An open approval request of this draft is rejected first.'
-  }`;
+    )} Ask the Human which rate these goods had when they were delivered: some goods never had 8%. If it was 10%, nothing changes. If it was 8%, the customer would pay too much VAT. ${steps}`;
 }
 
 /**
@@ -502,6 +544,7 @@ async function read(
       day,
       of: shipped.first ? ('shipment' as const) : ('stated' as const),
       part,
+      ...(part ? { quantity: shipped.leftBy(left.through) } : {}),
       sign,
     };
     lines.push({

@@ -260,13 +260,14 @@ test('goods that left at 8 %, now at 10 %: what to do, where it is read', async 
   );
   const draft = await show({ left, context: 'draft' });
   t.equal(draft.todo, w('vatCutLeft.draft'));
-  t.doesNotMatch(draft.todo, /reject this/, 'a draft may have no request');
+  t.doesNotMatch(draft.todo, /reject/, 'a draft may have no request');
   const issued = await show({
     left: { issued: true, lines: [{ ...line, part: true }] },
     context: 'approval',
   });
   t.deepEqual([issued.todo, issued.part], [w('vatCutLeft.issued'), false]);
   t.doesNotMatch(issued.todo, /draft the invoice again/);
+  t.match(issued.todo, /rejecting it doesn’t correct that invoice/);
   as('vi');
   t.equal((await show({ left, context: 'approval' })).line, 'lời tiếng Việt');
   t.end();

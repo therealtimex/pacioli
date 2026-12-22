@@ -702,15 +702,15 @@ export default language({
     'flag.vatCutLeft': 'Có thể phải là 8%',
     'vatCut.titleEnded': 'Thuế GTGT 8% sau khi đã hết hiệu lực',
     'vatCut.titleKept': 'Giữ thuế GTGT 8% trên hóa đơn ghi ngày sau',
-    'vatCutLeft.title': 'Thuế GTGT 10% cho hàng đã giao khi còn áp dụng 8%',
+    'vatCutLeft.title': 'Thuế GTGT 10% cho hàng hóa, dịch vụ đã giao khi còn áp dụng 8%',
     'vatCutLeft.approval':
       'Hãy kiểm tra thuế suất của hàng hóa, dịch vụ này khi giao. Nếu là 10%, ghi chú này không phải là lý do để từ chối: một số hàng hóa, dịch vụ không được giảm còn 8%. Nếu là 8%, khách sẽ trả thừa thuế GTGT: hãy từ chối yêu cầu này và bảo trợ lý lập lại hóa đơn với mức 8%.',
     'vatCutLeft.batch':
       'Hãy kiểm tra thuế suất của hàng hóa, dịch vụ này khi giao. Nếu là 10%, ghi chú này không phải là lý do để từ chối: một số hàng hóa, dịch vụ không được giảm còn 8%. Nếu là 8%, khách sẽ trả thừa thuế GTGT: hãy từ chối lô này và bảo trợ lý lập lại hóa đơn đó với mức 8%.',
     'vatCutLeft.draft':
-      'Hãy kiểm tra thuế suất của hàng hóa, dịch vụ này khi giao. Nếu là 10%, ghi chú này không phải là lý do để từ chối: một số hàng hóa, dịch vụ không được giảm còn 8%. Nếu là 8%, khách sẽ trả thừa thuế GTGT: hãy bảo trợ lý lập lại hóa đơn với mức 8%.',
+      'Hãy kiểm tra thuế suất của hàng hóa, dịch vụ này khi giao. Nếu là 10%, thì không cần làm gì: một số hàng hóa, dịch vụ không được giảm còn 8%. Nếu là 8%, khách sẽ trả thừa thuế GTGT: hãy bảo trợ lý lập lại hóa đơn với mức 8%.',
     'vatCutLeft.issued':
-      'Hãy kiểm tra thuế suất của hàng hóa, dịch vụ này khi giao. Nếu là 10%, ghi chú này không phải là lý do để từ chối: một số hàng hóa, dịch vụ không được giảm còn 8%. Nếu là 8%, khách bị tính thừa thuế GTGT, và phải lập hóa đơn điều chỉnh hoặc thay thế cho chính hóa đơn GTGT đã lập. Hãy hỏi kế toán.',
+      'Hãy kiểm tra thuế suất của hàng hóa, dịch vụ này khi giao. Nếu là 10%, ghi chú này không phải là lý do để từ chối: một số hàng hóa, dịch vụ không được giảm còn 8%. Nếu là 8%, khách bị tính thừa thuế GTGT, và phải lập hóa đơn điều chỉnh hoặc thay thế cho chính hóa đơn GTGT đã lập. Pacioli giữ bản nháp này đúng như hóa đơn đã lập: từ chối không làm hóa đơn đó được điều chỉnh. Hãy hỏi kế toán.',
     'vatCutLeft.part':
       'Nếu đến lúc đó chỉ một phần của dòng đã xuất, phần đó phải lập hóa đơn riêng ở mức 8%, phần còn lại lập hóa đơn khác ở mức 10%.',
     'vatCutLeft.unchecked': 'Cách hiểu này chưa được kế toán xác nhận.',
