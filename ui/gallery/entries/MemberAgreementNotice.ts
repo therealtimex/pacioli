@@ -48,6 +48,12 @@ export default defineEntry({
         note({ agreement: { began: '2026-01-01', ended: '2026-12-31' } }),
     },
     {
+      id: 'returned',
+      kind: 'other',
+      label: 'A credit note, and none recorded for its sale’s day',
+      render: () => note({ original: 'SINV-1001' }),
+    },
+    {
       id: 'long',
       kind: 'long',
       label: 'A long name',

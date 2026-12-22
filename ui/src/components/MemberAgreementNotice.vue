@@ -17,22 +17,29 @@ defineProps<{
   agreement: { began: string; ended: string | null } | null;
   /** In a batch: the sale it is about. */
   name?: string;
+  /** A credit note: the sale it takes back, whose day `date` then is. */
+  original?: string;
 }>();
 </script>
 
 <template>
-  <Notice v-if="agreement" level="note" data-test="member-agreement">{{
-    t(
-      agreement.ended
-        ? 'review.memberAgreement.fromTo'
-        : 'review.memberAgreement.from',
-      {
-        party,
-        began: day(agreement.began),
-        ended: agreement.ended ? day(agreement.ended) : '',
-      }
-    )
-  }}</Notice>
+  <Notice v-if="agreement" level="note" data-test="member-agreement"
+    ><template v-if="original"
+      >{{ t('review.memberAgreement.returned', { original, date: day(date) }) }}
+    </template>
+    {{
+      t(
+        agreement.ended
+          ? 'review.memberAgreement.fromTo'
+          : 'review.memberAgreement.from',
+        {
+          party,
+          began: day(agreement.began),
+          ended: agreement.ended ? day(agreement.ended) : '',
+        }
+      )
+    }}</Notice
+  >
   <Notice
     v-else
     level="attention"
@@ -46,6 +53,9 @@ defineProps<{
     "
     data-test="member-agreement-missing"
   >
+    <p v-if="original">
+      {{ t('review.memberAgreement.returned', { original, date: day(date) }) }}
+    </p>
     <p>{{ t('review.memberAgreement.rule') }}</p>
   </Notice>
 </template>

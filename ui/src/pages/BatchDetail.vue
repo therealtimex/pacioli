@@ -1212,6 +1212,7 @@ const typeName = (
             :name="m.name"
             :party="m.party"
             :date="m.date"
+            :original="m.original"
             :agreement="null"
           />
           <!-- Issue 237: how many items may be duplicates; each is marked. -->

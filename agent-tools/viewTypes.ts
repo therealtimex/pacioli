@@ -742,11 +742,13 @@ export interface DistributionSplitNoteView {
 
 /**
  * Issue 265: the written agreement a sale with a cooperative's member counts
- * under, on the sale's day; null: none is recorded for that day.
+ * under, on the sale's day; null: none is recorded for that day. A credit
+ * note has the sale it takes back (`original`), and that sale's day.
  */
 export interface MemberAgreementView {
   party: string;
   date: string;
+  original?: string;
   agreement: { began: string; ended: string | null } | null;
 }
 
@@ -1230,6 +1232,7 @@ export interface BatchView {
     name: string;
     party: string;
     date: string;
+    original?: string;
   }[];
   /** Task vn12: its Opening Entries, as openingBeside. Display only. */
   openingsBeside?: ({ name: string } & OpeningBesideView)[];

@@ -61,6 +61,7 @@ import {
 import { COOP_YEAR_STATEMENT } from 'models/cooperative/yearStatements';
 import {
   defaultSide,
+  isFinancialIncome,
   maySharePurpose,
   SideRow,
 } from 'models/regionalModels/vn/cooperativeSides';
@@ -76,7 +77,9 @@ import { ModelNameEnum } from 'models/types';
  * - `loss`: an indivisible asset sold at a loss, which no rule covers;
  * - `lines`: an entry with no line the row can go to;
  * - `basis`, `tax`: the owner hasn't stated it;
- * - `basis-moved`, `tax-moved`: stated, and the books have changed since.
+ * - `basis-moved`, `tax-moved`: stated, and the books have changed since;
+ * - `interest`: the owner said some interest is on the indivisible fund's
+ *   savings, and none of it is on the fund's side.
  */
 export type PendingWhy =
   | 'mark'
@@ -88,7 +91,8 @@ export type PendingWhy =
   | 'basis'
   | 'basis-moved'
   | 'tax'
-  | 'tax-moved';
+  | 'tax-moved'
+  | 'interest';
 
 export interface PendingAmount {
   why: PendingWhy;
@@ -229,6 +233,9 @@ class YearSplit {
   readonly sums = NO_SIDES();
   shared = 0n;
   tax = 0n;
+  /** Financial income not on the fund's side, and whether any is on it. */
+  interest = 0n;
+  fundHasInterest = false;
   readonly pending: PendingAmount[] = [];
   readonly returnsDiffer = new Set<string>();
   readonly memberLines = new Map<string, MemberLine[]>();
@@ -466,24 +473,25 @@ class YearSplit {
     type: string,
     name: string
   ) {
-    if (p.purpose) {
-      const placed = this.byPurpose({ ...p, purpose: p.purpose }, type, name);
-      this.put(placed, p, account, type, name);
-      return;
-    }
     const side = defaultSide(row);
+    // The owner's mark on a shipment is only for goods on no invoice.
     if (side === 'sale' && type === (ModelNameEnum.Shipment as string)) {
-      await this.placeShipment(p.amount, account, name);
+      await this.placeShipment(p, account, name);
       return;
     }
-    const placed: Placed =
-      side === 'sale'
-        ? this.unmarkedSale(name)
-        : side === 'confirm'
-        ? this.listed(account, name, row)
-        : side === 'unknown'
-        ? 'mark'
-        : side;
+    const placed: Placed = p.purpose
+      ? this.byPurpose({ ...p, purpose: p.purpose }, type, name)
+      : side === 'sale'
+      ? this.unmarkedSale(name)
+      : side === 'confirm'
+      ? this.listed(account, name, row)
+      : side === 'unknown'
+      ? 'mark'
+      : side;
+    if (isFinancialIncome(row)) {
+      if (placed === 'fund') this.fundHasInterest = true;
+      else this.interest += p.amount;
+    }
     this.put(placed, p, account, type, name);
   }
 
@@ -602,8 +610,18 @@ class YearSplit {
   }
 
   /** The cost of goods sold, on the side of the sale of each item. */
-  private async placeShipment(amount: bigint, account: string, name: string) {
+  private async placeShipment(
+    { amount, purpose, line }: Pick<Part, 'amount' | 'purpose' | 'line'>,
+    account: string,
+    name: string
+  ) {
     const type: string = ModelNameEnum.Shipment;
+    // Goods on no invoice: where the owner put them, else not known.
+    const unbilled: Placed = purpose ? sideOfPurpose(purpose) : 'sale';
+    const at = (to: Placed, member: string) => ({
+      line: to === 'sale' ? line : '',
+      member,
+    });
     const worth = new Map<string, bigint>();
     for (const s of (await this.fyo.db.getAllRaw(
       ModelNameEnum.StockLedgerEntry,
@@ -633,7 +651,7 @@ class YearSplit {
         .reduce((s, x) => s + x.units, 0n);
       const weight = worth.get(u.item) ?? 0n;
       if (!all || !weight) continue;
-      for (const to of await this.sidesOfUnits(u))
+      for (const to of await this.sidesOfUnits(u, unbilled))
         parts.push({
           weight,
           share: { n: u.units * to.share.n, d: all * to.share.d },
@@ -647,16 +665,17 @@ class YearSplit {
       parts.every((p) => p.to === only.to && p.member === only.member)
     ) {
       const { to, member } = only;
-      this.put(to, { amount, line: '', member }, account, type, name);
+      this.put(to, { amount, ...at(to, member) }, account, type, name);
       return;
     }
     const shares = shareByLines(amount, wholeWeights(parts));
-    if (!shares) this.wait('sale', amount, account, type, name);
+    if (!shares)
+      this.put(unbilled, { amount, ...at(unbilled, '') }, account, type, name);
     else
       parts.forEach((p, i) =>
         this.put(
           p.to,
-          { amount: shares[i], line: '', member: p.member },
+          { amount: shares[i], ...at(p.to, p.member) },
           account,
           type,
           name
@@ -665,13 +684,12 @@ class YearSplit {
   }
 
   /** The sides of units sold on an invoice, by its lines of the item. */
-  private async sidesOfUnits(u: {
-    item: string;
-    invoice: string | null;
-    line: string | null;
-  }): Promise<{ side: Placed; share: Q; member: string }[]> {
+  private async sidesOfUnits(
+    u: { item: string; invoice: string | null; line: string | null },
+    unbilled: Placed
+  ): Promise<{ side: Placed; share: Q; member: string }[]> {
     const unknown = {
-      side: 'sale' as const,
+      side: unbilled,
       share: { n: 1n, d: 1n },
       member: '',
     };
@@ -824,6 +842,14 @@ export async function yearSides(
         useWaits.push(p);
     }
   }
+
+  // Said to be the fund's, but on no line: it would still be shared out.
+  if (
+    values['fund-interest']?.answer === 'yes' &&
+    !split.fundHasInterest &&
+    split.interest
+  )
+    total('interest', split.interest);
 
   // Income tax, in the parts the owner stated; they must add up to it.
   const parts = values.tax;

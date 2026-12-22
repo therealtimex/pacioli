@@ -1262,6 +1262,8 @@ export default language({
       'Brak zapisanej pisemnej umowy na {date}: {party}',
     'review.memberAgreement.missingIn':
       '{name}: brak zapisanej pisemnej umowy na {date}: {party}',
+    'review.memberAgreement.returned':
+      'Ta korekta dotyczy {original} z {date} i liczy się tak jak tamta sprzedaż.',
     'review.memberAgreement.rule':
       'Transakcje z członkami liczą się tylko na podstawie pisemnej umowy z członkiem (ustawa o spółdzielniach, art. 4).',
     'review.caNotOverThreshold.title':

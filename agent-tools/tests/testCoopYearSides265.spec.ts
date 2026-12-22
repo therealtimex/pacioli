@@ -30,6 +30,7 @@ import {
   saveCooperativeSplit,
 } from '../cooperativeSplit';
 import { invokeAgentTool } from '../invoke';
+import { memberAgreementOf } from '../linePurpose';
 import { approvalsPostingGate } from '../postingGate';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1230,9 +1231,11 @@ test('a duplicated draft keeps what each line is for, to be seen and signed agai
 test('an account on the owner’s list of costs isn’t renamed under it', async (t) => {
   const b = await books(false);
   const made = await b.write('create_account', {
-    name: '6427 - Chi phí thử (synthetic)',
-    parentAccount: '642',
-    accountNumber: '6427',
+    name: '627 - Chi phí thử (synthetic)',
+    parentAccount: String(
+      await b.fyo.getValue('Account', b.acc('811'), 'parentAccount')
+    ),
+    accountNumber: '627',
     isGroup: false,
   });
   const account = String(made.account.name);
@@ -1240,7 +1243,7 @@ test('an account on the owner’s list of costs isn’t renamed under it', async
   const rename = () =>
     b.write('rename_account', {
       account,
-      newName: '6427 - Chi phí khác (synthetic)',
+      newName: '627 - Chi phí khác (synthetic)',
     });
   const refused = await rename().then(
     () => null,
@@ -1252,6 +1255,256 @@ test('an account on the owner’s list of costs isn’t renamed under it', async
     withdrawCooperativeYear: { fiscalYear: '2026', kind: 'cost-list' },
   });
   t.ok((await rename()).changed, 'withdrawn: it can be');
+  t.end();
+});
+
+test('an answer that would change nothing is refused, and says what decides it', async (t) => {
+  const b = await books(false);
+  await b.agree('2026-01-01');
+  await b.invoice('SalesInvoice', MEMBER, INPUTS, 100);
+  const got = await b.journal(b.acc('1121'), b.acc('515'), 3);
+  const list = (account: string) =>
+    b
+      .state('cost-list', { items: [{ account, side: 'others' }] })
+      .then(() => ['saved', ''])
+      .catch((e: Any) => [e.details?.reason, e.message]);
+  for (const [number, says] of [
+    ['515', /what each of its lines was for/],
+    ['632', /what each of its lines was for/],
+    ['5111', /what each of its lines was for/],
+    ['6422', /basis for management costs/],
+    ['821', /parts of the year's income tax/],
+  ] as const) {
+    const [reason, message] = await list(b.acc(number));
+    t.equal(reason, 'LIST_NOT_READ', number);
+    t.ok(says.test(message), message);
+  }
+  const group = String(
+    await b.fyo.getValue('Account', b.acc('811'), 'parentAccount')
+  );
+  t.equal((await list(group))[0], 'LIST_ACCOUNT_GROUP');
+  t.equal((await list(b.acc('811')))[0], 'saved', 'one the list decides');
+  t.equal(
+    await b.refusal({
+      cooperativePurposes: [
+        { ...(await b.lineOf('JournalEntry', got, 0)), purpose: 'fund' },
+      ],
+    }),
+    'PURPOSE_NOT_SPLIT',
+    'the bank’s line of the entry: nothing of it is split'
+  );
+  t.end();
+});
+
+test('interest said to be on the fund’s savings: not known until a line says which', async (t) => {
+  const b = await example();
+  await b.state('fund-interest', { answer: 'yes' });
+  t.deepEqual(await b.split(), [20, 50, 0], 'no interest: nothing to ask');
+  const got = await b.journal(b.acc('1121'), b.acc('515'), 10);
+  await b.journal(b.acc('1121'), b.acc('515'), 4);
+  t.deepEqual(await b.split(), ['interest 14']);
+  await b.state('not-separable');
+  t.deepEqual(await b.split(), ['interest 14'], 'what is the fund’s still is');
+  await b.say({
+    withdrawCooperativeYear: { fiscalYear: '2026', kind: 'not-separable' },
+  });
+  await b.mark('JournalEntry', got, 1, 'others');
+  t.deepEqual(await b.split(), ['interest 14'], 'marked, but not the fund’s');
+  await b.mark('JournalEntry', got, 1, 'fund');
+  t.deepEqual(
+    await b.split(),
+    [20, 54, 10],
+    'one line is: the rest is others’'
+  );
+  await b.say({
+    withdrawCooperativePurpose: await b.lineOf('JournalEntry', got, 1),
+  });
+  await b.state('fund-interest', { answer: 'no' });
+  t.deepEqual(await b.split(), [20, 64, 0]);
+  t.end();
+});
+
+test('goods written off, or shipped on no invoice: the owner gives their cost a side', async (t) => {
+  const b = await books(true);
+  const location = b.fyo.singles.InventorySettings!.defaultLocation;
+  await b.agree('2026-01-01');
+  await b.throughStock('buy', SUPPLIER, INPUTS, 80);
+  await b.throughStock('buy', SUPPLIER, OTHER, 50);
+  await b.throughStock('buy', SUPPLIER, OTHER, 50);
+  await b.throughStock('sell', MEMBER, INPUTS, 100);
+  const issue = b.fyo.doc.getNewDoc('StockMovement', {
+    movementType: 'MaterialIssue',
+    date: parseCalendarDate('2026-07-01'),
+  } as DocValueMap);
+  await issue.append('items', {
+    item: OTHER,
+    fromLocation: location,
+    quantity: 1,
+    rate: b.fyo.pesa(50 * M),
+    account: b.acc('632'),
+  } as Any);
+  await issue.sync();
+  const lost = await b.post('StockMovement', String(issue.name));
+  const sent = await b.write('create_draft_shipment', {
+    party: BUYER,
+    date: '2026-08-01',
+    items: [{ item: OTHER, quantity: 1, rate: '0', location }],
+  });
+  await b.post('Shipment', sent.name);
+  t.deepEqual(await b.split(), ['mark -50', 'sale -50']);
+  const { pending } = await b.read();
+  t.deepEqual(
+    pending.map((p) => [p.document, p.line]).sort(),
+    [
+      [lost, b.acc('632')],
+      [sent.name, b.acc('632')],
+    ].sort(),
+    'each names what to mark: the account of the document'
+  );
+  await b.mark('StockMovement', lost, 0, 'others');
+  t.deepEqual(await b.split(), ['sale -50']);
+  await b.mark('Shipment', sent.name, 0, 'member-services');
+  t.deepEqual(await b.split(), [-30, -50, 0]);
+  // Back in stock: as the shipment it returns, which is what is marked.
+  const back = (await (
+    (await b.fyo.doc.getDoc('Shipment', sent.name)) as Any
+  ).getReturnDoc()) as Any;
+  await back.set('date', parseCalendarDate('2026-08-05'));
+  await back.sync();
+  await b.post('Shipment', String(back.name));
+  t.deepEqual(await b.split(), [20, -50, 0]);
+  t.equal(
+    await b.refusal({
+      cooperativePurposes: [
+        {
+          ...(await b.lineOf('Shipment', String(back.name), 0)),
+          purpose: 'others',
+        },
+      ],
+    }),
+    'PURPOSE_ON_RETURN'
+  );
+  await b.say({
+    withdrawCooperativePurpose: await b.lineOf('StockMovement', lost, 0),
+  });
+  t.deepEqual(await b.split(), ['mark -50'], 'taken back: asked again');
+  t.end();
+});
+
+test('a marked shipment billed later follows its sale, and one that is billed isn’t marked', async (t) => {
+  const b = await books(true);
+  const location = b.fyo.singles.InventorySettings!.defaultLocation;
+  await b.agree('2026-01-01');
+  await b.throughStock('buy', SUPPLIER, INPUTS, 80);
+  const sent = await b.write('create_draft_shipment', {
+    party: MEMBER,
+    date: '2026-05-10',
+    items: [{ item: INPUTS, quantity: 1, rate: String(100 * M), location }],
+  });
+  await b.post('Shipment', sent.name);
+  await b.mark('Shipment', sent.name, 0, 'others');
+  t.deepEqual(await b.split(), [0, -80, 0]);
+  const bill = await b.write('draft_invoice_from_shipment', {
+    shipment: sent.name,
+  });
+  await b.post('SalesInvoice', String(bill.draft?.name ?? bill.name));
+  t.deepEqual(await b.split(), [20, 0, 0], 'the sale says, not the mark');
+  t.equal(
+    await b.refusal({
+      cooperativePurposes: [
+        { ...(await b.lineOf('Shipment', sent.name, 0)), purpose: 'fund' },
+      ],
+    }),
+    'PURPOSE_FOLLOWS_SALE'
+  );
+  t.end();
+});
+
+test('in a year that can’t be separated, what may be the fund’s still waits', async (t) => {
+  const b = await example();
+  await b.state('not-separable');
+  t.deepEqual(await b.split(), [0, 70, 0]);
+  await b.journal(b.acc('1121'), b.acc('711'), 10);
+  t.deepEqual(await b.split(), ['confirm 10'], 'a gift may be the fund’s');
+  t.end();
+});
+
+test('income of the indivisible fund, and no such fund in the charter', async (t) => {
+  const b = await books(false);
+  await b.agree('2026-01-01');
+  await b.invoice('SalesInvoice', MEMBER, INPUTS, 100);
+  const got = await b.journal(b.acc('1121'), b.acc('515'), 10);
+  await b.mark('JournalEntry', got, 1, 'fund');
+  t.deepEqual(await b.use(), { [MEMBER]: 100 });
+  // The charter's own check asks for one, so only an odd file has none.
+  const [row] = (await b.fyo.db.getAllRaw('CooperativeFund', {
+    fields: ['name', 'parent'],
+  })) as Any[];
+  await b.fyo.db.update('CooperativeFund', {
+    name: row.name,
+    indivisible: false,
+  });
+  b.fyo.doc.removeFromCache('CooperativeCharter', String(row.parent));
+  t.equal((await b.use())[0], 'DISTRIBUTION_NO_FUND');
+  t.end();
+});
+
+test('the approver of a credit note reads the agreement on its sale’s day, as the split does', async (t) => {
+  for (const [began, ended, split] of [
+    ['2026-06-01', undefined, [0, 100, 0]],
+    ['2026-05-01', '2026-05-31', [100, 0, 0]],
+  ] as const) {
+    const b = await books(false);
+    await b.agree(began, ended);
+    const sold = await b.invoice('SalesInvoice', MEMBER, INPUTS, 100);
+    t.deepEqual(await b.split(), split);
+    const back = (await (
+      (await b.fyo.doc.getDoc('SalesInvoice', sold)) as Any
+    ).getReturnDoc()) as Any;
+    await back.set('returnReason', 'Trả hàng (synthetic)');
+    await back.set('date', parseCalendarDate('2026-06-10'));
+    await back.sync();
+    t.deepEqual(
+      await memberAgreementOf(back),
+      {
+        party: MEMBER,
+        date: '2026-05-10',
+        original: sold,
+        agreement: ended ? { began, ended } : null,
+      },
+      `an agreement from ${began}`
+    );
+    await b.mark('SalesInvoice', sold, 0, 'others');
+    t.equal(await memberAgreementOf(back), null, 'its sale is for others');
+    await b.post('SalesInvoice', String(back.name));
+    t.deepEqual(await b.split(), [0, 0, 0]);
+  }
+  t.end();
+});
+
+test('a sale marked With members whose lines are all for others: no agreement is named', async (t) => {
+  const b = await books(false);
+  await b.agree('2026-01-01');
+  const draft = async (...purposes: string[]) => {
+    const doc = b.fyo.doc.getNewDoc('SalesInvoice', {
+      party: MEMBER,
+      account: b.acc('131'),
+      date: parseCalendarDate('2026-05-10'),
+      items: purposes.map((p) => ({
+        item: INPUTS,
+        rate: b.fyo.pesa(M),
+        quantity: 1,
+        ...(p ? { [LINE_PURPOSE]: p } : {}),
+      })),
+    } as DocValueMap);
+    await doc.runFormulas();
+    await doc.sync();
+    t.equal(doc.get('memberTransaction'), 'internal');
+    return !!(await memberAgreementOf(doc));
+  };
+  t.equal(await draft('others', 'fund'), false);
+  t.equal(await draft('others', ''), true, 'a line with none: as the sale');
+  t.equal(await draft('others', 'member-goods'), true);
   t.end();
 });
 

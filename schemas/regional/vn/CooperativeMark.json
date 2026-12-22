@@ -21,6 +21,18 @@
         {
           "value": "JournalEntry",
           "label": "Journal Entry"
+        },
+        {
+          "value": "StockMovement",
+          "label": "Stock Movement"
+        },
+        {
+          "value": "Shipment",
+          "label": "Shipment"
+        },
+        {
+          "value": "PurchaseReceipt",
+          "label": "Purchase Receipt"
         }
       ],
       "description": "Pacioli (issue 265): what a posted line was for, one row per decision, never rewritten; only withdrawn. The posted document isn't touched.",
@@ -38,7 +50,7 @@
       "label": "Line",
       "fieldtype": "Data",
       "required": true,
-      "description": "The line's own row name, which stays the same once posted.",
+      "description": "The line's own row name, which stays the same once posted. On a stock document, the income or expense account its goods were posted to.",
       "readOnly": true
     },
     {

@@ -15,6 +15,7 @@ import {
 import {
   isPurpose,
   LINE_PURPOSE,
+  LinePurposes,
   PURPOSES,
   sideOfPurpose,
 } from 'models/cooperative/linePurposes';
@@ -92,10 +93,69 @@ export async function linePurposeIssues(
   return issues;
 }
 
+interface AgreementCase {
+  party: string;
+  date: string;
+  /** The sale a credit note takes back. */
+  original?: string;
+  /** Whether a line of it is for members, by its purpose or the sale's mark. */
+  forMembers: boolean;
+}
+
+/** A line's own purpose goes before the sale's mark, With members or not. */
+const countsForMembers = (
+  purposes: readonly unknown[],
+  marked: unknown
+): boolean =>
+  (purposes.length ? purposes : [null]).some((p) =>
+    isPurpose(p) ? sideOfPurpose(p) === 'members' : marked === 'internal'
+  );
+
+/** A cooperative's official member on that day. */
+const isMemberOfCooperative = async (fyo: Fyo, party: string, date: string) =>
+  !!date &&
+  (await organizationTypeOn(fyo, date)) === COOPERATIVE &&
+  isOfficialOn(await memberRows(fyo), party, date);
+
+/** A credit note counts as the sale it takes back, on that sale's day. */
+async function returnedSale(
+  doc: Doc,
+  original: string
+): Promise<AgreementCase | null> {
+  const [sale] = (await doc.fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: ['party', 'date', 'memberTransaction'],
+    filters: { name: original },
+  })) as Record<string, unknown>[];
+  if (!sale) return null;
+  const party = String(sale.party ?? '');
+  const date = calendarDateString(sale.date) ?? '';
+  // Before the marks are read, which only a cooperative has.
+  if (!(await isMemberOfCooperative(doc.fyo, party, date))) return null;
+  const items = new Set(
+    ((doc.items as Doc[] | undefined) ?? []).map((l) => String(l.item ?? ''))
+  );
+  const lines = await (
+    await LinePurposes.read(doc.fyo)
+  ).of(ModelNameEnum.SalesInvoice, original);
+  const back = lines.filter((l) => items.has(l.item));
+  return {
+    party,
+    date,
+    original,
+    forMembers: countsForMembers(
+      (back.length ? back : lines).flatMap((l) =>
+        l.parts.map((p) => p.purpose)
+      ),
+      sale.memberTransaction
+    ),
+  };
+}
+
 /**
  * For the approver of a sale that counts with a member: the member's written
- * agreement on its day, or none. Display only: neither hashed nor signed,
- * and approving stays possible.
+ * agreement on its day, or none. A credit note shows its sale's, as the
+ * split counts it. Display only: neither hashed nor signed, and approving
+ * stays possible.
  */
 export async function memberAgreementOf(
   doc: Doc
@@ -107,20 +167,22 @@ export async function memberAgreementOf(
     !doc.fyo.schemaMap.CooperativeAgreement
   )
     return null;
-  const party = String(doc.party ?? '');
-  const date = calendarDateString(doc.date) ?? '';
-  const lines = ((doc.items as Doc[] | undefined) ?? []).map((l) =>
-    l.get(LINE_PURPOSE)
-  );
-  const forMembers =
-    doc.get('memberTransaction') === 'internal' ||
-    lines.some((p) => isPurpose(p) && sideOfPurpose(p) === 'members');
-  if (
-    !forMembers ||
-    !date ||
-    (await organizationTypeOn(doc.fyo, date)) !== COOPERATIVE ||
-    !isOfficialOn(await memberRows(doc.fyo), party, date)
-  )
+  const returns = String(doc.returnAgainst ?? '');
+  const sale: AgreementCase | null = returns
+    ? await returnedSale(doc, returns)
+    : {
+        party: String(doc.party ?? ''),
+        date: calendarDateString(doc.date) ?? '',
+        forMembers: countsForMembers(
+          ((doc.items as Doc[] | undefined) ?? []).map((l) =>
+            l.get(LINE_PURPOSE)
+          ),
+          doc.get('memberTransaction')
+        ),
+      };
+  if (!sale) return null;
+  const { party, date, original } = sale;
+  if (!sale.forMembers || !(await isMemberOfCooperative(doc.fyo, party, date)))
     return null;
   const found = (await agreementsInForce(doc.fyo)).find(
     (a) => a.party === party && a.began <= date && (!a.ended || date <= a.ended)
@@ -128,6 +190,7 @@ export async function memberAgreementOf(
   return {
     party,
     date,
+    ...(original ? { original } : {}),
     agreement: found
       ? { began: found.began, ended: found.ended || null }
       : null,

@@ -38,7 +38,9 @@ import {
   PostedLine,
   postedLines,
   sideOfPurpose,
+  STOCK_DOCUMENTS,
 } from 'models/cooperative/linePurposes';
+import { hasUnbilledGoods } from 'models/cooperative/shipmentSales';
 import {
   CostListItem,
   readStatementValue,
@@ -51,7 +53,10 @@ import { COOP_YEAR_STATEMENT } from 'models/cooperative/yearStatements';
 import { withDbTransaction } from 'models/dbTransaction';
 import { organizationTypeOn } from 'models/organizationType';
 import { calendarDateString } from 'models/posting/postingContent';
-import { maySharePurpose } from 'models/regionalModels/vn/cooperativeSides';
+import {
+  decidedElsewhere,
+  maySharePurpose,
+} from 'models/regionalModels/vn/cooperativeSides';
 import { ModelNameEnum } from 'models/types';
 import { parseCalendarDate } from 'utils/dates';
 import type { Who } from './cooperative';
@@ -151,16 +156,24 @@ async function checkMark(
   if (!hasLinePurposes(documentType))
     throw fieldError(
       `${at}.documentType`,
-      `a line is marked on a sales invoice, a purchase invoice or a journal entry; the cost of a shipment follows its sale. ${NOTHING}`
+      `a line is marked on an invoice, a journal entry or a stock document. ${NOTHING}`
     );
   if (!isPurpose(purpose))
     throw fieldError(
       `${at}.purpose`,
       `"${purpose}" isn't a purpose Pacioli knows. ${NOTHING}`
     );
-  const invoice = documentType !== (ModelNameEnum.JournalEntry as string);
+  const invoice =
+    documentType === (ModelNameEnum.SalesInvoice as string) ||
+    documentType === (ModelNameEnum.PurchaseInvoice as string);
+  const returns = !!fyo.getField(documentType, 'returnAgainst');
   const [doc] = (await fyo.db.getAllRaw(documentType, {
-    fields: ['name', 'date', ...(invoice ? ['party', 'returnAgainst'] : [])],
+    fields: [
+      'name',
+      'date',
+      ...(invoice ? ['party'] : []),
+      ...(returns ? ['returnAgainst'] : []),
+    ],
     filters: { name: document, submitted: true, cancelled: false },
   })) as Row[];
   if (!doc)
@@ -174,7 +187,7 @@ async function checkMark(
     throw refuse(
       `${at}.document`,
       'PURPOSE_ON_RETURN',
-      `${document} is a return, and counts as the invoice it returns does. Mark ${text(
+      `${document} is a return, and counts as what it returns does. Mark ${text(
         doc.returnAgainst
       )} instead.`,
       { document, original: text(doc.returnAgainst) }
@@ -185,9 +198,14 @@ async function checkMark(
   if (!line)
     throw fieldError(
       `${at}.line`,
-      `${document} has no line "${input.line}". ${NOTHING}`,
+      `${document} has no line "${input.line}"${
+        STOCK_DOCUMENTS.includes(documentType)
+          ? ': on a stock document, give the income or expense account its goods are posted to'
+          : ''
+      }. ${NOTHING}`,
       'NOT_FOUND'
     );
+  await checkCounts(fyo, documentType, document, line.account, at);
   const household = text(input.household).trim();
   if (
     documentType === (ModelNameEnum.SalesInvoice as string) &&
@@ -200,6 +218,36 @@ async function checkMark(
       `only a sale for members names a member's household. ${NOTHING}`
     );
   return { documentType, document, line, purpose, household };
+}
+
+/** A mark that would change nothing is refused, not recorded. */
+async function checkCounts(
+  fyo: Fyo,
+  documentType: string,
+  document: string,
+  account: string,
+  at: string
+) {
+  const root = text(
+    await fyo.getValue(ModelNameEnum.Account, account, 'rootType')
+  );
+  if (root !== 'Income' && root !== 'Expense')
+    throw refuse(
+      `${at}.line`,
+      'PURPOSE_NOT_SPLIT',
+      `That line of ${document} is on ${account}, which is no income or expense account, so it isn't split.`,
+      { document, account }
+    );
+  if (
+    documentType === (ModelNameEnum.Shipment as string) &&
+    !(await hasUnbilledGoods(fyo, document))
+  )
+    throw refuse(
+      `${at}.document`,
+      'PURPOSE_FOLLOWS_SALE',
+      `All the goods of ${document} are on an invoice, and their cost goes where that sale goes. Mark the invoice's line instead.`,
+      { document }
+    );
 }
 
 /** Supplies to a member's household count as that member's (Circular 71). */
@@ -665,6 +713,13 @@ async function valueOf(
   return stored;
 }
 
+/** What to do instead, for an account the list doesn't decide. */
+const DECIDED_BY = {
+  line: 'Say what each of its lines was for instead.',
+  basis: 'State the basis for management costs instead, or mark a line.',
+  tax: "State the parts of the year's income tax instead.",
+};
+
 async function checkItems(
   fyo: Fyo,
   year: { fromDate: string; toDate: string },
@@ -673,7 +728,13 @@ async function checkItems(
   const accounts = new Map(
     (
       (await fyo.db.getAllRaw(ModelNameEnum.Account, {
-        fields: ['name', 'rootType', 'accountNumber', 'parentAccount'],
+        fields: [
+          'name',
+          'rootType',
+          'accountNumber',
+          'parentAccount',
+          'isGroup',
+        ],
       })) as Row[]
     ).map((a) => [text(a.name), a])
   );
@@ -714,6 +775,21 @@ async function checkItems(
         'NOT_SHARED',
         `${account} can't be shared between members and others: only costs such as wages can. Give it one side.`,
         { account }
+      );
+    if (accounts.get(account)?.isGroup)
+      throw refuse(
+        `${at}.account`,
+        'LIST_ACCOUNT_GROUP',
+        `${account} is a group, and nothing is posted to it. List the accounts under it.`,
+        { account }
+      );
+    const by = decidedElsewhere({ numbers: numbersOf(account), root });
+    if (by)
+      throw refuse(
+        `${at}.account`,
+        'LIST_NOT_READ',
+        `The list doesn't decide ${account}. ${DECIDED_BY[by]}`,
+        { account, by }
       );
     if (entry) await checkEntry(fyo, year, account, entry, `${at}.entry`);
     out.push({ account, entry, side });

@@ -1179,6 +1179,8 @@ export default language({
       'No written agreement with {party} is recorded for {date}',
     'review.memberAgreement.missingIn':
       '{name}: no written agreement with {party} is recorded for {date}',
+    'review.memberAgreement.returned':
+      'This credit note takes back {original} of {date}, and counts as that sale does.',
     'review.memberAgreement.rule':
       'Business with members counts only under a written agreement with the member (Law on Cooperatives, Art. 4).',
     'review.caNotOverThreshold.title':

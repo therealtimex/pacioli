@@ -88,6 +88,28 @@ export function defaultSide(r: SideRow): DefaultSide {
     : 'confirm';
 }
 
+/** Interest and other financial income (515). */
+export const isFinancialIncome = (
+  r: Pick<SideRow, 'numbers' | 'root'>
+): boolean => r.root === 'Income' && under(r, '515');
+
+/**
+ * What decides an account's rows, when the owner's list of costs by side
+ * can't: `line` the purpose of each line, `basis` the basis for management
+ * costs, `tax` the parts of income tax; null: the list decides them. The
+ * list is read for journal entries' rows and for costs of no other rule.
+ */
+export function decidedElsewhere(
+  r: Pick<SideRow, 'numbers' | 'root'>
+): 'line' | 'basis' | 'tax' | null {
+  const side = defaultSide({
+    ...r,
+    referenceType: ModelNameEnum.JournalEntry,
+  });
+  if (side === 'confirm') return null;
+  return side === 'shared' ? 'basis' : side === 'tax' ? 'tax' : 'line';
+}
+
 /**
  * Whether the owner may put an account on the list as shared between
  * members and others. Never other income or costs (a gift of 100 shared at

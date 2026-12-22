@@ -24,6 +24,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { LineValues } from 'models/cooperative/lineValues';
 import { q, Q } from 'models/ownership/dayShares';
 import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
 
 export const COOPERATIVE_MARK = 'CooperativeMark';
 export const LINE_PURPOSE = 'cooperativePurpose';
@@ -50,8 +51,27 @@ const LINE_TABLES: Record<string, string> = {
   [ModelNameEnum.PurchaseInvoice]: 'PurchaseInvoiceItem',
   [ModelNameEnum.JournalEntry]: 'JournalEntryAccount',
 };
+/**
+ * Stock documents: goods written off, or shipped on no invoice. Their cost
+ * is posted for the whole document, so what is marked is its amount on an
+ * income or expense account, and the line's name is that account's.
+ */
+export const STOCK_DOCUMENTS: readonly string[] = [
+  ModelNameEnum.StockMovement,
+  ModelNameEnum.Shipment,
+  ModelNameEnum.PurchaseReceipt,
+];
+/** Every document type the owner can mark. */
+export const MARKED_DOCUMENTS = [
+  'SalesInvoice',
+  'PurchaseInvoice',
+  'JournalEntry',
+  'StockMovement',
+  'Shipment',
+  'PurchaseReceipt',
+] as const;
 export const hasLinePurposes = (documentType: string): boolean =>
-  documentType in LINE_TABLES;
+  (MARKED_DOCUMENTS as readonly string[]).includes(documentType);
 
 /** What a mark remembers of its line, to know it again. */
 export interface LineFingerprint {
@@ -126,12 +146,57 @@ const keyOf = (documentType: string, document: string) =>
   `${documentType}\n${document}`;
 const WHOLE_LINE: Q = { n: 1n, d: 1n };
 
+/** A stock document's amounts on income and expense accounts, by account. */
+async function stockLines(
+  fyo: Fyo,
+  documentType: string,
+  document: string
+): Promise<PostedLine[]> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['account', 'debit', 'credit'],
+    filters: {
+      referenceType: documentType,
+      referenceName: document,
+      reverted: false,
+    } as never,
+  })) as Record<string, unknown>[];
+  if (!rows.length) return [];
+  const split = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['name'],
+        filters: { rootType: ['in', ['Income', 'Expense']] } as never,
+      })) as Record<string, unknown>[]
+    ).map((a) => text(a.name))
+  );
+  const money = (v: unknown) => fyo.pesa(text(v) || '0');
+  const net = new Map<string, Money>();
+  for (const r of rows) {
+    const account = text(r.account);
+    if (!split.has(account)) continue;
+    net.set(
+      account,
+      (net.get(account) ?? money(0)).add(money(r.debit)).sub(money(r.credit))
+    );
+  }
+  return [...net].map(([account, amount]) => ({
+    line: account,
+    account,
+    amount: amount.store,
+    item: '',
+    own: null,
+    units: 0n,
+  }));
+}
+
 /** The lines of a stored document, in their order. */
 export async function postedLines(
   fyo: Fyo,
   documentType: string,
   document: string
 ): Promise<PostedLine[]> {
+  if (STOCK_DOCUMENTS.includes(documentType))
+    return stockLines(fyo, documentType, document);
   const table = LINE_TABLES[documentType];
   if (!table) return [];
   const journal = documentType === (ModelNameEnum.JournalEntry as string);
@@ -309,6 +374,16 @@ export class LinePurposes {
   ): Promise<Purposed[]> {
     const lines = await postedLines(this.fyo, documentType, document);
     const original = await this.originalOf(documentType, document);
+    if (original && STOCK_DOCUMENTS.includes(documentType)) {
+      const sent = await this.of(documentType, original);
+      return lines.map((l) => ({
+        ...l,
+        parts: sent.find((x) => x.line === l.line)?.parts ?? [
+          { purpose: null, from: 'default', member: '', share: WHOLE_LINE },
+        ],
+        copyDiffers: false,
+      }));
+    }
     if (original)
       return this.asOriginal(documentType, document, original, lines);
     const marks = this.marks.get(keyOf(documentType, document)) ?? [];
@@ -331,14 +406,14 @@ export class LinePurposes {
     });
   }
 
-  /** The posted invoice `document` returns, or null. */
+  /** The posted invoice, shipment or receipt `document` returns, or null. */
   private async originalOf(
     documentType: string,
     document: string
   ): Promise<string | null> {
     if (
-      documentType !== (ModelNameEnum.SalesInvoice as string) &&
-      documentType !== (ModelNameEnum.PurchaseInvoice as string)
+      documentType === (ModelNameEnum.JournalEntry as string) ||
+      documentType === (ModelNameEnum.StockMovement as string)
     )
       return null;
     const [row] = (await this.fyo.db.getAllRaw(documentType, {

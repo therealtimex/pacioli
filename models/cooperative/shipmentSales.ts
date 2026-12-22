@@ -148,6 +148,23 @@ async function byOrder(
   return out;
 }
 
+/** Whether some of a shipment's goods are on no line of a posted invoice. */
+export async function hasUnbilledGoods(
+  fyo: Fyo,
+  shipment: string
+): Promise<boolean> {
+  for (const u of await soldOn(fyo, shipment)) {
+    if (!u.invoice) return true;
+    if (u.line) continue;
+    const lines = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoiceItem, {
+      fields: ['quantity'],
+      filters: { parent: u.invoice, item: u.item },
+    })) as Row[];
+    if (!lines.some((l) => units(l.quantity) > 0n)) return true;
+  }
+  return false;
+}
+
 /** What a posted shipment's units were sold on, item by item. */
 export async function soldOn(fyo: Fyo, shipment: string): Promise<SoldUnits[]> {
   const [head] = (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {

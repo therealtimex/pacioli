@@ -682,20 +682,42 @@ test('265: a sale to a member: the agreement it counts under, or that none is re
           t.ok(missing.includes(w['review.memberAgreement.rule']), 'the rule');
           t.equal(there, '');
         }
+        t.notOk((there + missing).includes('SINV-9'), 'a sale: no other named');
         t.notOk(/[{}]/.test(there + missing), 'every value filled in');
         t.equal(page.one('approve')?.props.disabled, false, 'Approve stays');
       } finally {
         page.unmount();
       }
     }
+    // A credit note says which sale it goes by.
+    for (const agreement of [{ began: '2026-01-01', ended: null }, null]) {
+      const note = await mount(
+        'ApprovalDetail',
+        approval({
+          distributionSplit: undefined,
+          memberAgreement: { ...sale, original: 'SINV-9', agreement },
+        }),
+        lang
+      );
+      try {
+        const said =
+          flat(note.one('member-agreement')) +
+          flat(note.one('member-agreement-missing'));
+        t.ok(said.includes('SINV-9'), `${lang}: ${said}`);
+        t.notOk(/[{}]/.test(said));
+      } finally {
+        note.unmount();
+      }
+    }
     const page = await mount(
       'BatchDetail',
       batch({
         distributionSplits: undefined,
-        memberAgreementsMissing: ['SINV-1001', 'SINV-1002'].map((name) => ({
+        memberAgreementsMissing: ['SINV-1001', 'SINV-1002'].map((name, i) => ({
           schemaName: 'SalesInvoice',
           name,
           ...sale,
+          ...(i ? { original: 'SINV-9' } : {}),
         })),
       }),
       lang
@@ -703,6 +725,11 @@ test('265: a sale to a member: the agreement it counts under, or that none is re
     try {
       const notes = page.byTest('member-agreement-missing').map((n) => flat(n));
       t.equal(notes.length, 2, `${lang}: each sale of the batch`);
+      t.deepEqual(
+        notes.map((n) => n.includes('SINV-9')),
+        [false, true],
+        'and the sale a credit note goes by'
+      );
       t.ok(notes[1].includes('SINV-1002') && notes[1].includes(PARTY));
     } finally {
       page.unmount();

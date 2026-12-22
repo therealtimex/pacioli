@@ -184,7 +184,7 @@ import {
   nameDistributionEntry,
   withdrawDistributionEntry,
 } from './distributionEntry';
-import { PURPOSES } from 'models/cooperative/linePurposes';
+import { MARKED_DOCUMENTS, PURPOSES } from 'models/cooperative/linePurposes';
 import { VALUE_KINDS } from 'models/cooperative/statementValues';
 import {
   COOPERATIVE_SPLIT_KEYS,
@@ -1884,13 +1884,13 @@ const settingsSpec = s.object({
   cooperativePurposes: s.optional(
     s.array(
       s.object({
-        documentType: s.enum([
-          'SalesInvoice',
-          'PurchaseInvoice',
-          'JournalEntry',
-        ] as const),
+        documentType: s.enum(MARKED_DOCUMENTS),
         document: s.string({ max: 140, description: 'The posted document.' }),
-        line: s.string({ max: 140, description: "The line's row name." }),
+        line: s.string({
+          max: 140,
+          description:
+            "The line's row name; on a stock document, the income or expense account its goods were posted to.",
+        }),
         purpose: s.enum(PURPOSES, 'What the line was for.'),
         household: s.optional(
           s.string({
@@ -1905,11 +1905,7 @@ const settingsSpec = s.object({
   ),
   withdrawCooperativePurpose: s.optional(
     s.object({
-      documentType: s.enum([
-        'SalesInvoice',
-        'PurchaseInvoice',
-        'JournalEntry',
-      ] as const),
+      documentType: s.enum(MARKED_DOCUMENTS),
       document: s.string({ max: 140 }),
       line: s.string({ max: 140 }),
     })

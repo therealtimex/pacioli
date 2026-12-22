@@ -2241,8 +2241,15 @@ export interface CoopCharterWrite {
 }
 /** issue 265: what a posted line was for (agent-tools/cooperativeSplit.ts). */
 export interface CoopPurposeWrite {
-  documentType: 'SalesInvoice' | 'PurchaseInvoice' | 'JournalEntry';
+  documentType:
+    | 'SalesInvoice'
+    | 'PurchaseInvoice'
+    | 'JournalEntry'
+    | 'StockMovement'
+    | 'Shipment'
+    | 'PurchaseReceipt';
   document: string;
+  /** Its row name; on a stock document, the account it was posted to. */
   line: string;
   purpose: string;
   /** A sale to an official member's household: that member. */
