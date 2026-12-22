@@ -226,6 +226,12 @@ test('261 B, C: setup, Vietnam', async (t) => {
     [await account(vn, '1331'), 10],
     [await account(vn, '33311'), -10],
   ]);
+  // The sales row first, and VAT owed only: neither is a tax for sales.
+  await template(vn, 'Reverse 2', [
+    [await account(vn, '33311'), -10],
+    [await account(vn, '1331'), 10],
+  ]);
+  await template(vn, 'Owed', [[await account(vn, '33311'), -10]]);
   await template(vn, 'Import', [[await account(vn, '33312'), 10]]);
   await template(vn, 'Held', [
     [await account(vn, '1388'), 10, await account(vn, '1331')],
@@ -473,6 +479,8 @@ test('261 C: a bill or a sale on an own template of the other side', async (t) =
   );
   for (const tax of [
     'Reverse',
+    'Reverse 2',
+    'Owed',
     'Import',
     'Held',
     'Zero',

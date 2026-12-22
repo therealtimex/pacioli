@@ -28,6 +28,7 @@ const VN: Country = {
   item: 'Hàng Mẫu',
   location: 'Kho Mẫu',
   tax: 'VAT 10 Mẫu',
+  billTax: 'VAT 10 Mẫu mua',
   rate: 100000,
   accounts: { debtors: '', creditors: '' },
   grand: {
@@ -99,12 +100,16 @@ test('setup: a Vietnamese company, 10% VAT, discounting on, stock', async () => 
   await setupVietnam(fyo);
   VN.accounts.debtors = await byNumber(fyo, '131');
   VN.accounts.creditors = await byNumber(fyo, '331');
-  await fyo.doc
-    .getNewDoc(ModelNameEnum.Tax, {
-      name: VN.tax,
-      details: [{ account: await byNumber(fyo, '33311'), rate: 10 }],
-    })
-    .sync();
+  for (const [name, account] of [
+    [VN.tax, '33311'],
+    [VN.billTax, '1331'],
+  ])
+    await fyo.doc
+      .getNewDoc(ModelNameEnum.Tax, {
+        name,
+        details: [{ account: await byNumber(fyo, account!), rate: 10 }],
+      })
+      .sync();
   await fyo.doc.getNewDoc(ModelNameEnum.Location, { name: VN.location }).sync();
   const inventory = await fyo.doc.getDoc(ModelNameEnum.InventorySettings);
   await inventory.setAndSync('defaultLocation', VN.location);

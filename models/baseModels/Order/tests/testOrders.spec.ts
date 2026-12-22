@@ -251,6 +251,7 @@ test('close, then nothing else; cancel a draft', async (t) => {
     item: 'Hàng Đặt',
     transferQuantity: 2,
     rate: fyo.pesa(80000),
+    tax: 'VAT-10-IN',
   });
   await po.sync();
   t.ok(po.name!.startsWith('PO-'), `a purchase order ${po.name!}`);

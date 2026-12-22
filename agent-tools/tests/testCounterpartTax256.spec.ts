@@ -6,6 +6,7 @@
  * otherwise the refusal lists what fits, and a tax can be given per line.
  * Synthetic Vietnamese shop.
  */
+import * as wrongSide from 'models/baseModels/Tax/wrongSide';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -198,7 +199,12 @@ test('256: a line that came from an order starts from the order', async (t) => {
     `Line 1, Hàng bán 10: VAT-8-IN, as on order ${own.order}. The item's own tax, VAT-10-OUT, is for sales.`,
     'said, with the order'
   );
-  const other = await billFromOrder('Hàng bán 10', 'VAT-8-OUT');
+  // An order from before issue 261 refused such a tax.
+  const { assertTaxSides } = wrongSide;
+  Object.assign(wrongSide, { assertTaxSides: () => Promise.resolve() });
+  const other = await billFromOrder('Hàng bán 10', 'VAT-8-OUT').finally(() =>
+    Object.assign(wrongSide, { assertTaxSides })
+  );
   t.deepEqual(
     [taxes(other.bill), other.bill.taxChosen?.[0]?.from],
     [['VAT-8-IN'], 'orderCounterpart'],

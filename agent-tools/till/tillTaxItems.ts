@@ -5,6 +5,7 @@
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
+import { companyTodaySync } from 'models/companyTimeZone';
 import { wrongSidesOf } from 'models/baseModels/Tax/wrongSide';
 import { ModelNameEnum } from 'models/types';
 
@@ -51,7 +52,7 @@ export async function tillTaxItems(fyo: Fyo): Promise<TillTaxItem[]> {
   const sale = {
     fyo,
     schemaName: ModelNameEnum.SalesInvoice,
-    date: new Date(),
+    date: companyTodaySync(fyo),
     items,
   };
   return (await wrongSidesOf(sale as unknown as Doc)).map(

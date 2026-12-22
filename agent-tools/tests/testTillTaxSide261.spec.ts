@@ -238,6 +238,17 @@ test('261 till: setup', async (t) => {
         tax: 'VAT-10-OUT',
       } as DocValueMap)
       .sync();
+  // Only bought: no till sells it, so it is never named.
+  await fyo.doc
+    .getNewDoc('Item', {
+      name: 'Beans',
+      for: 'Purchases',
+      itemType: 'Service',
+      incomeAccount,
+      expenseAccount,
+      tax: 'VAT-10-IN',
+    } as DocValueMap)
+    .sync();
   const bank = await fyo.doc.getDoc('PaymentMethod', 'Bank');
   if (!bank.account)
     await bank.setAndSync('account', (await leaf({ accountType: 'Bank' }))[0]);
