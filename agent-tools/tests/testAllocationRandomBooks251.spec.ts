@@ -8,7 +8,8 @@
  * is above the schedule because of the draft.
  *
  * At the end the months are drafted in date order: each schedule has
- * exactly its total. Then every entry that isn't one month's own part is
+ * exactly its total (or stays above it, by a reversal by hand that was taken
+ * back after a month had made up for it). Then every entry that isn't one month's own part is
  * taken back and the months are drafted again: each month has exactly its
  * own part.
  *
@@ -175,9 +176,18 @@ for (const seed of SEEDS)
       seen.covered += covered.length;
       if (!out.journalEntry) seen.nothing++;
     };
+    /**
+     * Reversals taken back, per schedule. A month drafted since made up for
+     * the reversal, so undoing it leaves that much booked twice by hand: the
+     * only way to be above the total here.
+     */
+    const undone: Record<Code, number> = { 'DT-C': 0, 'PB-A': 0, 'PB-B': 0 };
     /** Take an entry back: a draft is discarded, a posted one cancelled. */
-    const takeBack = async (entry: string, posted: boolean) =>
-      posted ? c.cancel(entry) : c.discard(entry);
+    const takeBack = async (entry: string, posted: boolean) => {
+      for (const b of (await books()).booked)
+        if (b.entry === entry && b.amount < 0) undone[b.code] -= b.amount;
+      return posted ? c.cancel(entry) : c.discard(entry);
+    };
 
     for (let i = 0; i < STEPS; i++) {
       const roll = next();
@@ -208,12 +218,19 @@ for (const seed of SEEDS)
     }
 
     const last = MONTHS[MONTHS.length - 1];
+    const before = await books();
+    const above = CODES.map((code) => Math.min(0, before.room(code, last)));
+    t.ok(
+      CODES.every((code, i) => -above[i] <= undone[code]),
+      `seed ${seed}: above the total only by reversals taken back ` +
+        JSON.stringify({ above, undone })
+    );
     for (const m of MONTHS) await draftMonth(m);
     const end = await books();
     t.deepEqual(
-      CODES.map((code) => [code, end.room(code, last)]),
-      CODES.map((code) => [code, 0]),
-      `seed ${seed}: each schedule has exactly its total`
+      CODES.map((code) => end.room(code, last)),
+      above,
+      `seed ${seed}: each schedule has exactly its total, or stays above it`
     );
 
     // An entry that isn't its month's own part for every schedule on it.

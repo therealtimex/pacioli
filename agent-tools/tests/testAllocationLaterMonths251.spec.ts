@@ -207,8 +207,21 @@ inCompany('two schedules on one account, and one deferred', async (t, c) => {
     ],
     'each by its own entries only'
   );
-  const rows = again.journalEntry.lines as Any[];
-  t.equal(rows.length, 4, 'two lines for each schedule drafted');
+  const rows = (await c
+    .knex('JournalEntryAccount')
+    .where({ parent: nameOf(again) })) as Any[];
+  t.deepEqual(
+    rows
+      .map((r) => [r.allocationSchedule, Number(r.debit) - Number(r.credit)])
+      .sort(),
+    [
+      ['DT-1', -M],
+      ['DT-1', M],
+      ['PB-1', -M],
+      ['PB-1', M],
+    ],
+    'two lines for each schedule drafted'
+  );
 });
 
 inCompany('brought in part-way', async (t, c) => {
