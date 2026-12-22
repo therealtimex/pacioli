@@ -1,0 +1,11 @@
+### Fixed
+
+- **A payment with a write-off now posts only the money that moved** (Refs #263). A customer owed 110,000, paid 100,000, and 10,000 was written off. Pacioli put 110,000 into cash and took 10,000 back out, so the balance was right but money in and money out were both 10,000 too high. It now posts 100,000 into cash, once. Money out works the same way.
+  - Payments already posted keep their rows, and there is nothing for you to correct. Books of an older period with such payments have one line that says by how much both sides are too high, and so does F01-DNN. If you print a signed book again, it has that new line under it.
+  - **Household businesses:** a customer's write-off is now a cost of kind (e) in S2c-HKD, in full. Before, part of it could show under (d). If you compare two years, that split can differ. Total costs, taxable income and the tax are the same.
+  - **Micro-enterprises (Circular 58/2026):** if you keep VAT held until payment and closed a difference on such a payment, books S1, S2a and S3b showed too much VAT for the period, and S2a and S3b showed VAT as paid or refunded when it wasn't. The balance at the end was right. If you paid or filed from those lines, compare them with your return and your payment slips, and ask your accountant if they differ. S2b's costs move from (d) to (e) as above.
+  - A payment waiting to be posted with an approval given before this version has to be approved once more. The page says what changed: the money now moves once, and the balance, the debt settled and the write-off are the same.
+  - Known limit: an approval from before v0.4.0 has no record of what it was to post, so it posts the new way without asking again.
+  - Known limit: if you open the file again in an older Pacioli, a payment with a write-off that you post there goes in and out of cash as before.
+  - Known limit: the line under older books covers a payment, or a transfer with a fee kept back, whose cash account shows both amounts. A payment whose write-off account is its own cash account has no line.
+  - Known limit: a payment with a write-off on an invoice that owes a fraction of a đồng can show rows that are 1 đồng apart when you approve it. A line beside them says so. The books keep the exact amounts, which balance.
