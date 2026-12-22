@@ -89,6 +89,7 @@ import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
+import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
 import DistributionSplitNotice from '../components/DistributionSplitNotice.vue';
 import CantPostNow from '../components/CantPostNow.vue';
@@ -1182,6 +1183,14 @@ const typeName = (
             :left="c"
             context="batch"
             :name="c.name"
+          />
+          <!-- Issue 287: bills whose VAT is part of the cost. -->
+          <VatInCostNotice
+            v-if="batch.vatsInCost?.length"
+            :notes="batch.vatsInCost"
+            :status="batch.status"
+            :currency="companyCurrency"
+            context="batch"
           />
           <!-- Issue 287: one for all its documents. -->
           <VatNotDeductedNotice

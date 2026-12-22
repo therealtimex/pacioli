@@ -402,6 +402,10 @@ export default language({
     'signedPosting.movedIn': 'Khi gửi duyệt, khoản thanh toán này sẽ ghi {whole} vào {account} rồi ghi {back} ra lại. Nay chỉ ghi một lần {now} vào. Số dư, số nợ được thanh toán và khoản xóa nợ không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
     'signedPosting.movedOut': 'Khi gửi duyệt, khoản thanh toán này sẽ ghi {whole} ra khỏi {account} rồi ghi {back} vào lại. Nay chỉ ghi một lần {now} ra. Số dư, số nợ được thanh toán và khoản xóa nợ không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
     'signedPosting.movedNone': 'Khi gửi duyệt, khoản thanh toán này sẽ ghi {whole} vào và ra {account}. Không có tiền thực thu, thực chi, nên nay không ghi gì vào tài khoản đó. Số dư, số nợ được thanh toán và khoản xóa nợ không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
+    'signedPosting.vatInCostTitle':
+      'Pacioli nay tính thuế GTGT không được khấu trừ vào chi phí hoặc giá gốc.',
+    'signedPosting.vatInCost':
+      'Khi gửi duyệt, hóa đơn này sẽ ghi {amount} vào {account}. Khoản thuế đó nay ghi vào thứ đã mua. Số nợ nhà cung cấp không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
     'books.oldWriteOffs': 'Số phát sinh thu và chi đều gồm {amount} không thực thu, thực chi: chênh lệch được ghi giảm khi thanh toán. Số dư là đúng.',
     'books.correctedTax.paid': 'Đã sửa: trước khi Pacioli được cập nhật cho đơn vị này ngày {date}, sổ này thể hiện số thuế GTGT phát sinh và số thuế GTGT đã nộp trong kỳ cao hơn {amount}. Số cuối kỳ không đổi.',
     'books.correctedTax.payable': 'Đã sửa: trước khi Pacioli được cập nhật cho đơn vị này ngày {date}, sổ này thể hiện số thuế GTGT phải nộp cao hơn {amount}.',
@@ -459,6 +463,8 @@ export default language({
     'batch.itemState.changed': 'đã thay đổi kể từ khi yêu cầu',
     'batch.itemState.postsDifferently': 'ghi sổ khác với khi duyệt',
     'batch.itemState.moneyMoved': 'nay chỉ ghi số tiền thực thu, thực chi',
+    'batch.itemState.vatInCost':
+      'nay ghi thuế GTGT vào chi phí hoặc giá gốc',
     'batch.itemState.pricingChanged': 'giá đã thay đổi',
     'batch.itemState.closeOutOfDate': 'bút toán kết chuyển đã lỗi thời',
     'batch.itemState.distributionOutOfDate': 'bản phân phối thu nhập đã lỗi thời',
@@ -717,6 +723,8 @@ export default language({
     'flag.vatCut': 'Hết thuế suất 8%',
     'flag.vatCutLeft': 'Có thể phải là 8%',
     'flag.vatNotDeducted': 'Thuế GTGT không khấu trừ',
+    'flag.vatInCostLeft':
+      'Để lại số dư trên 3389',
     'vatCut.titleEnded': 'Thuế GTGT 8% sau khi đã hết hiệu lực',
     'vatCut.titleKept': 'Giữ thuế GTGT 8% trên hóa đơn ghi ngày sau',
     'vatNotDeducted.title':
@@ -731,45 +739,47 @@ export default language({
       'Chứng từ này ghi {amount} vào tài khoản 133 như thể được khấu trừ. Khoản thuế này phải tính vào chi phí hoặc giá gốc.',
     'vatNotDeducted.putsMany':
       '{count} chứng từ trong lô ghi tổng cộng {amount} vào tài khoản 133 như thể được khấu trừ. Khoản thuế này phải tính vào chi phí hoặc giá gốc.',
-    'vatNotDeducted.approved':
-      'Yêu cầu này đã được duyệt, nên hãy bảo trợ lý đừng ghi sổ.',
     'vatNotDeducted.approvedEntry':
       'Bút toán đã duyệt không thể sửa hoặc bỏ. Hãy để bút toán được ghi sổ, rồi bảo trợ lý hủy và lập lại, ghi khoản thuế GTGT vào tài khoản chi phí hoặc tài sản thay cho tài khoản 133. Nếu khi đó tháng đã khóa sổ, hoặc bút toán liên quan đến hàng tồn kho, hãy hỏi kế toán trước.',
     'vatNotDeducted.eachListed': 'Với từng chứng từ được liệt kê:',
-    'vatNotDeducted.receiptsToCheck':
-      'Hãy kiểm tra những phiếu nào đã nhập số hàng này và chỉ hủy các phiếu đó: {names}.',
     'vatNotDeducted.each':
       'Hãy từ chối lô này. Sau đó, với từng chứng từ được liệt kê:',
     'vatNotDeducted.incomeTax':
       'Nếu để như vậy, chi phí bị thấp và thuế thu nhập tính ra bị cao.',
-    'vatNotDeducted.reject.change':
-      'Hãy từ chối và bảo trợ lý sửa lại theo giá đã gồm thuế GTGT, không chọn thuế.',
-    'vatNotDeducted.reject.again':
-      'Hãy từ chối và bảo trợ lý bỏ bản nháp này, rồi lập bản mới với cùng số hóa đơn, theo giá đã gồm thuế GTGT và không chọn thuế.',
-    'vatNotDeducted.reject.claim':
-      'Hãy từ chối và bảo trợ lý bỏ hóa đơn nháp này, rồi lập lại đề nghị thanh toán theo toàn bộ số tiền đã trả, không nhập thông tin hóa đơn GTGT. Đính kèm hóa đơn làm chứng từ.',
-    'vatNotDeducted.reject.asset':
-      'Hãy từ chối và bảo trợ lý bỏ bản nháp này, rồi ghi tài sản bằng một bút toán theo giá đã gồm thuế GTGT. Nguyên giá trong sổ tài sản cũng phải gồm thuế.',
     'vatNotDeducted.reject.entry':
       'Hãy từ chối và bảo trợ lý ghi khoản thuế GTGT vào tài khoản chi phí hoặc tài sản thay cho tài khoản 133. Với hàng tồn kho, hãy hỏi kế toán trước.',
-    'vatNotDeducted.ownTax':
-      'Nếu mặt hàng có thuế riêng, dùng VAT-KKKNT-IN (0%).',
-    'vatNotDeducted.goods':
-      'Hàng hóa cũng phải nhập kho theo giá đã gồm thuế GTGT. Nếu phiếu nhập kho đã ghi sổ theo giá chưa thuế, hãy hủy phiếu đó và lập lại trước. Nếu đã bán một phần hàng, hãy hỏi kế toán trước.',
-    'vatNotDeducted.receipts':
-      'Đã nhập kho: {names}.',
     'vatNotDeducted.template':
       'Chứng từ này lập từ mẫu định kỳ {name}: hãy bảo trợ lý sửa cả mẫu đó, nếu không lần sau sẽ lại như vậy.',
-    'vatNotDeducted.draft.change':
-      'Hãy bảo trợ lý sửa lại theo giá đã gồm thuế GTGT, không chọn thuế.',
-    'vatNotDeducted.draft.again':
-      'Hãy bảo trợ lý bỏ bản nháp này, rồi lập bản mới với cùng số hóa đơn, theo giá đã gồm thuế GTGT và không chọn thuế.',
-    'vatNotDeducted.draft.claim':
-      'Hãy bảo trợ lý bỏ hóa đơn nháp này, rồi lập lại đề nghị thanh toán theo toàn bộ số tiền đã trả, không nhập thông tin hóa đơn GTGT. Đính kèm hóa đơn làm chứng từ.',
-    'vatNotDeducted.draft.asset':
-      'Hãy bảo trợ lý bỏ bản nháp này, rồi ghi tài sản bằng một bút toán theo giá đã gồm thuế GTGT. Nguyên giá trong sổ tài sản cũng phải gồm thuế.',
     'vatNotDeducted.draft.entry':
       'Hãy bảo trợ lý ghi khoản thuế GTGT vào tài khoản chi phí hoặc tài sản thay cho tài khoản 133. Với hàng tồn kho, hãy hỏi kế toán trước.',
+    'vatInCost.title':
+      'Thuế GTGT tính vào chi phí hoặc giá gốc',
+    'vatInCost.is':
+      'Thuế GTGT của hóa đơn này, {amount}, được tính vào chi phí hoặc giá gốc.',
+    'vatInCost.isMany':
+      'Thuế GTGT của {count} hóa đơn này, tổng cộng {amount}, được tính vào chi phí hoặc giá gốc.',
+    'vatInCost.priceMore':
+      '{item}: hóa đơn này, gồm cả thuế GTGT, cao hơn phiếu nhập kho {receipts} là {amount}. Số này sẽ nằm lại ở hàng đã nhận chưa có hóa đơn (3389). Hãy đối chiếu cả hai với hóa đơn của nhà cung cấp và bảo trợ lý sửa chứng từ sai. Nếu đã bán một phần hàng, hãy hỏi kế toán trước.',
+    'vatInCost.priceLess':
+      '{item}: hóa đơn này, gồm cả thuế GTGT, thấp hơn phiếu nhập kho {receipts} là {amount}. Số này sẽ nằm lại ở hàng đã nhận chưa có hóa đơn (3389). Hãy đối chiếu cả hai với hóa đơn của nhà cung cấp và bảo trợ lý sửa chứng từ sai. Nếu đã bán một phần hàng, hãy hỏi kế toán trước.',
+    'vatInCost.otherReceipt':
+      '{item} đã nhập kho theo {receipts}, nhưng hóa đơn này không lập từ phiếu đó. {amount} sẽ nằm lại ở hàng đã nhận chưa có hóa đơn (3389). Hãy bảo trợ lý bỏ hóa đơn nháp này và lập lại từ phiếu nhập kho.',
+    'vatInCost.otherReceiptPrice':
+      '{item} đã nhập kho theo {receipts}, nhưng hóa đơn này không lập từ phiếu đó. Một khoản chênh lệch sẽ nằm lại ở hàng đã nhận chưa có hóa đơn (3389). Hãy bảo trợ lý bỏ hóa đơn nháp này và lập lại từ phiếu nhập kho.',
+    'vatInCost.receiptsFit':
+      '{item}: có nhiều phiếu nhập kho phù hợp ({receipts}). Hãy cho trợ lý biết phiếu nào đã nhập số hàng này và bảo trợ lý lập hóa đơn từ phiếu đó. Nếu không, thuế GTGT sẽ nằm lại ở hàng đã nhận chưa có hóa đơn (3389).',
+    'vatInCost.severalReceipts':
+      '{item} đã nhập kho theo {receipts}, mà một hóa đơn chỉ lập được từ một phiếu nhập kho. Một khoản chênh lệch sẽ nằm lại ở hàng đã nhận chưa có hóa đơn (3389). Hãy bảo trợ lý hủy các phiếu này, lập lại theo giá đã gồm thuế GTGT, rồi lập lại hóa đơn. Nếu đã bán một phần hàng, hãy hỏi kế toán trước.',
+    'vatInCost.notReceived':
+      '{item}: chưa có phiếu nhập kho. Khi hóa đơn này đã ghi sổ, hãy bảo trợ lý lập phiếu nhập kho từ hóa đơn, để hàng nhập kho theo giá đã gồm thuế GTGT.',
+    'vatInCost.earlierYear':
+      '{amount} thuế GTGT là của hàng đã xuất kho trong năm tài chính trước. Hóa đơn này sẽ tính số đó vào chi phí năm nay. Hãy hỏi kế toán trước khi ghi sổ.',
+    'vatInCost.reject':
+      'Để sửa, hãy từ chối trước.',
+    'vatInCost.rejectBatch':
+      'Để sửa các hóa đơn này, hãy từ chối lô này trước.',
+    'vatInCost.approved':
+      'Yêu cầu này đã được duyệt, nên hãy bảo trợ lý đừng ghi sổ cho đến khi xử lý xong.',
     'vatCutLeft.title': 'Thuế GTGT 10% cho hàng hóa, dịch vụ đã giao khi còn áp dụng 8%',
     'vatCutLeft.approval':
       'Hãy kiểm tra thuế suất của hàng hóa, dịch vụ này khi giao. Nếu là 10%, ghi chú này không phải là lý do để từ chối: một số hàng hóa, dịch vụ không được giảm còn 8%. Nếu là 8%, khách sẽ trả thừa thuế GTGT: hãy từ chối yêu cầu này và bảo trợ lý lập lại hóa đơn với mức 8%.',
@@ -7242,6 +7252,30 @@ export default language({
       "{back} của khoản chiết khấu là trên hàng đã trả lại nhà cung cấp: khoản này nằm lại ở hàng đã nhận chưa có hóa đơn cho đến khi hóa đơn điều chỉnh giảm nhận lại số hàng đó.",
     'receiptDiscount.preview':
       "Bản xem trước: cách áp dụng quy định Việt Nam cho trường hợp này vẫn đang được xác nhận (VN-Q12).",
+    'receiptDiscount.vatBill':
+      'Thuế GTGT của hóa đơn này, sau khi trừ chiết khấu nếu có, được tính vào giá gốc của hàng nhận theo {receipt}. Giá gốc thay đổi: {where}.',
+    'receiptDiscount.vatBillPosted':
+      'Thuế GTGT của hóa đơn này, sau khi trừ chiết khấu nếu có, được tính vào giá gốc của hàng nhận theo {receipt}. Giá gốc đã thay đổi: {where}.',
+    'receiptDiscount.vatNote':
+      'Hóa đơn điều chỉnh giảm này nhận lại {rated} đơn vị hàng nhận theo {receipt}, cùng với thuế GTGT mà hóa đơn mua đã tính vào giá gốc. Giá gốc thay đổi: {where}.',
+    'receiptDiscount.vatNotePosted':
+      'Hóa đơn điều chỉnh giảm này đã nhận lại {rated} đơn vị hàng nhận theo {receipt}, cùng với thuế GTGT mà hóa đơn mua đã tính vào giá gốc. Giá gốc đã thay đổi: {where}.',
+    'receiptDiscount.vatNoteAtNet':
+      '{atNet} đơn vị đã được trả lại nhà cung cấp theo giá đã gồm khoản thuế đó, nên được nhận lại theo giá đó.',
+    'receiptDiscount.vatInStock':
+      '{amount} ở hàng còn tồn kho',
+    'receiptDiscount.vatSold':
+      '{amount} ở giá vốn hàng bán',
+    'receiptDiscount.vatIssued':
+      '{amount} ở {account}',
+    'receiptDiscount.vatMade':
+      '{count} đơn vị đã dùng cho sản xuất: phần của chúng nằm trong giá vốn hàng bán.',
+    'receiptDiscount.vatBack':
+      '{back} là của hàng đã trả lại nhà cung cấp: khoản này nằm lại ở hàng đã nhận chưa có hóa đơn cho đến khi hóa đơn điều chỉnh giảm nhận lại số hàng đó.',
+    'receiptDiscount.vatReturn':
+      'Phiếu trả hàng này trả lại hàng nhận theo {receipt}, mà hóa đơn của nó đã tính thuế GTGT vào giá gốc. Hàng chưa có hóa đơn được trả trước, theo giá của phiếu nhập; sau đó đến hàng đã có hóa đơn, theo giá đã gồm thuế:',
+    'receiptDiscount.vatReturnPosted':
+      'Phiếu trả hàng này đã trả lại hàng nhận theo {receipt}, mà hóa đơn của nó đã tính thuế GTGT vào giá gốc. Hàng chưa có hóa đơn được trả trước, theo giá của phiếu nhập; sau đó đến hàng đã có hóa đơn, theo giá đã gồm thuế:',
     'stock.col.balanceQuantity': 'Số lượng sau',
     'stock.col.balanceValue': 'Giá trị sau',
     'stock.col.document': 'Chứng từ',

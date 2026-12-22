@@ -427,9 +427,8 @@ export interface VatMoved {
 }
 
 /**
- * The VAT left 133 and every party's line is as it was, so what is owed is
- * the same. Told by the account's number in its name; one named without it
- * keeps the general words.
+ * The VAT left 133 and what is owed is the same. Told by the account's number
+ * in its name; one named without it keeps the general words.
  */
 function vatMovedOnly(
   approved: PostingLine[],
@@ -439,13 +438,12 @@ function vatMovedOnly(
   const input = (l: PostingLine) => /^133\d*\b/.test(l.account);
   const vat = approved.filter(input);
   if (vat.length !== 1 || u(vat[0].debit) <= ZERO || now.some(input)) return {};
-  const parties = (lines: PostingLine[]) =>
-    lines
-      .filter((l) => l.party)
-      .map((l) => `${lineKey(l)} ${String(u(l.debit))} ${String(u(l.credit))}`)
-      .sort()
-      .join('\n');
-  if (parties(approved) !== parties(now)) return {};
+  // What is owed is a bill's largest credit: its total.
+  const owed = (lines: PostingLine[]) => {
+    const top = lines.reduce((a, l) => (u(l.credit) > u(a.credit) ? l : a));
+    return `${lineKey(top)} ${String(u(top.credit))}`;
+  };
+  if (!now.length || owed(approved) !== owed(now)) return {};
   return {
     vatInCost: { account: vat[0].account, amount: format(vat[0].debit) },
   };

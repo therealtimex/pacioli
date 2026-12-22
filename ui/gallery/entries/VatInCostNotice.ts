@@ -1,0 +1,135 @@
+import { h } from 'vue';
+import VatInCostNotice from '../../src/components/VatInCostNotice.vue';
+import type { VatInCost } from '../../src/lib/view';
+import { as, SIGNED_IN } from '../as';
+import { defineEntry } from '../types';
+
+/** Issue 287: agent-tools/vatInCost.ts. Made-up documents. */
+const NOTE: VatInCost = {
+  who: 'micro',
+  group: 2,
+  amount: '1200000.00',
+  left: [],
+  earlierYear: null,
+};
+type Left = VatInCost['left'][number];
+const left = (o: Partial<Left> = {}): Left => ({
+  item: 'Green tea',
+  kind: 'price',
+  receipts: ['PREC-1001'],
+  check: false,
+  amount: '1750000.00',
+  ...o,
+});
+const show =
+  (
+    notes: Partial<VatInCost>[] = [{}],
+    context: 'approval' | 'batch' | 'draft' = 'approval',
+    lang?: 'vi' | 'pl',
+    status = 'pending'
+  ) =>
+  () =>
+    as({ ...SIGNED_IN.vnOwner, lang }, () =>
+      h(VatInCostNotice, {
+        notes: notes.map((n, i) => ({
+          ...NOTE,
+          ...n,
+          schemaName: 'PurchaseInvoice',
+          name: `PINV-${1042 + i}`,
+        })),
+        currency: 'VND',
+        context,
+        status,
+      })
+    );
+/** Every kind of thing that needs someone. */
+const EVERY: Partial<VatInCost> = {
+  left: [
+    left(),
+    left({ item: 'Black tea', kind: 'notTied', amount: '720000.00' }),
+    left({
+      item: 'Oolong',
+      kind: 'notTied',
+      check: true,
+      amount: null,
+      receipts: ['PREC-1002', 'PREC-1003'],
+    }),
+    left({ item: 'Cups', kind: 'notReceived', receipts: [], amount: null }),
+  ],
+  earlierYear: '480000.00',
+};
+
+export default defineEntry({
+  id: 'vat-in-cost-notice',
+  title: 'Approval: a bill’s VAT in the cost',
+  group: 'Document',
+  source: 'VatInCostNotice.vue',
+  about:
+    'On a purchase invoice draft, its approval and its batch, in Vietnam: a micro-enterprise paying VAT on revenue, a household business or a landlord can’t deduct VAT, so the bill’s VAT is part of the cost (issue 287). A plain note, unless goods would leave an amount on goods received not yet invoiced (3389), or left in an earlier financial year: then each has the way that clears it. A batch has one notice, with only the bills that need something. The person can still approve.',
+  states: [
+    {
+      id: 'default',
+      kind: 'default',
+      label: 'Nothing to do',
+      render: show(),
+    },
+    {
+      id: 'price',
+      kind: 'other',
+      label: 'The receipt has another price',
+      render: show([{ left: [left()] }]),
+    },
+    {
+      id: 'every',
+      kind: 'long',
+      label: 'Everything it can say',
+      render: show([EVERY]),
+    },
+    {
+      id: 'every-vi',
+      kind: 'long',
+      label: 'Everything it can say, Vietnamese',
+      render: show([EVERY], 'approval', 'vi'),
+    },
+    {
+      id: 'every-pl',
+      kind: 'long',
+      label: 'Everything it can say, Polish',
+      render: show([EVERY], 'approval', 'pl'),
+    },
+    {
+      id: 'approved',
+      kind: 'other',
+      label: 'Approved already, not posted',
+      render: show([{ left: [left()] }], 'approval', undefined, 'approved'),
+    },
+    {
+      id: 'batch',
+      kind: 'other',
+      label: 'A batch of ten bills, two to look at',
+      render: show(
+        Array.from({ length: 10 }, (_, i) =>
+          i % 5 === 4
+            ? { left: [left({ receipts: [`PREC-${1001 + i}`] })] }
+            : {}
+        ),
+        'batch'
+      ),
+    },
+    {
+      id: 'batch-many',
+      kind: 'long',
+      label: 'A batch of thirty to look at: ten, then all',
+      render: show(
+        Array.from({ length: 30 }, () => ({ left: [left()] })),
+        'batch'
+      ),
+    },
+  ],
+  notApplicable: {
+    focus: 'Its links and its button have the app’s own focus ring.',
+    disabled: 'Nothing in it can be used.',
+    loading: 'It comes with the approval, never on its own.',
+    error: 'It comes with the approval, never on its own.',
+  },
+});

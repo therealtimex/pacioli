@@ -242,3 +242,63 @@ test("issue 221 S3: a receipt return's units, as not yet invoiced and invoiced, 
       );
     }
 });
+
+test('issue 287: the VAT of a bill, added to what its goods cost', async (t) => {
+  // 100,000 VAT less a discount of 20,000 on 10 units: 4 in stock, 3 issued,
+  // 2 sold, 1 used in production.
+  const vat = {
+    ...base,
+    vat: true as const,
+    rows: [
+      {
+        ...row,
+        left: 4,
+        discount: '-80000.00',
+        inStock: '-32000.00',
+        sold: '-48000.00',
+        issued: [{ account: '6422 - Synthetic', amount: '-24000.00' }],
+        made: 1,
+      },
+    ],
+  };
+  const bill = await said(vat);
+  t.ok(
+    /changes their cost by: \D*32,000\D* on the goods still in stock; \D*24,000\D* in the cost of goods sold; \D*24,000\D* on 6422 - Synthetic\./.test(
+      bill
+    ),
+    bill
+  );
+  t.notOk(bill.includes('−'), 'added: no minus');
+  t.ok(bill.includes('1 of the units were used in production'));
+  t.notOk(bill.includes('VN-Q12') || bill.includes('takes a discount'), bill);
+  t.ok(
+    (await said({ ...vat, posted: true })).includes('changed their cost by')
+  );
+  const less = await said({
+    ...vat,
+    rows: [{ ...row, inStock: '5000.00', sold: '0.00' }],
+  });
+  t.ok(/−5,000/.test(less), `the discount is more than the VAT: ${less}`);
+  const note = await said({
+    ...vat,
+    kind: 'note',
+    rows: [{ ...row, inStock: '-20000.00', sold: '0.00', rated: 2, atNet: 1 }],
+  });
+  t.ok(
+    note.startsWith('This debit note takes back 2 of the units') &&
+      /−20,000/.test(note) &&
+      note.includes('with that VAT already'),
+    note
+  );
+  const back = await said({
+    ...vat,
+    rows: [{ ...vat.rows[0], back: '-20000.00' }],
+  });
+  t.ok(/[^−]20,000.* is on units already sent back/.test(back), back);
+  const sent = await said({ ...vat, kind: 'return' });
+  t.ok(sent.includes('whose bill added its VAT'), sent);
+  for (const lang of ['vi', 'pl'] as const) {
+    const other = await said(vat, lang);
+    t.notOk(other.includes('receiptDiscount.') || /[{}]/.test(other), other);
+  }
+});

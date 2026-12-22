@@ -69,6 +69,8 @@ const ITEM_STATES: Record<string, string> = {
   'posts differently': 'postsDifferently',
   // Issue 263: a payment approved with its write-off through cash.
   'posts only the money that moved': 'moneyMoved',
+  // Issue 287: a bill approved with VAT on 133 that can't be deducted.
+  "posts VAT that can't be deducted in the cost": 'vatInCost',
   'pricing changed': 'pricingChanged',
   // core r125b (issue 118): a year-end close gone out of date.
   'close out of date': 'closeOutOfDate',

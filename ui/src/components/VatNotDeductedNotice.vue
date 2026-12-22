@@ -1,13 +1,12 @@
 <script setup lang="ts">
 /**
- * Issue 287: a draft puts VAT on account 133 in a company that can't deduct
- * it (agent-tools/vatNotDeducted.ts). Display only: Approve stays.
+ * Issue 287: a journal entry draft puts VAT on account 133 in a company that
+ * can't deduct it (agent-tools/vatNotDeducted.ts). Display only: Approve
+ * stays. A purchase invoice has VatInCostNotice.vue instead.
  *
- * Who can't deduct and what the draft does, then the one way out that works
- * for this draft, then what comes first when its goods are in stock already.
- *
- * In a batch it is one notice for all its documents (Product/UX, S2): the
- * reason once with their total, then each way out once, with its documents.
+ * Who can't deduct and what the draft does, then the way out. In a batch it
+ * is one notice for all its entries (Product/UX, S2): the reason once with
+ * their total, then the way out with its documents.
  */
 import { computed, ref } from 'vue';
 import { focusAfter } from '../lib/focusHeading';
@@ -37,8 +36,6 @@ const props = defineProps<{
 const waiting = computed(
   () => props.context !== 'draft' && props.status === 'pending'
 );
-/** An approved journal entry: nothing can change or discard it. */
-const held = (n: Named) => props.status === 'approved' && n.way === 'entry';
 const many = computed(() => props.notes.length > 1);
 const amount = (notes: Named[]) =>
   amt(
@@ -70,74 +67,31 @@ const reasons = computed(() => {
     ].join(' '),
   }));
 });
-
-const received = (n: Named) =>
+/** An approved entry can't be changed or discarded: it posts first. */
+const todo = computed(() =>
   t(
-    n.receiptsToCheck
-      ? 'vatNotDeducted.receiptsToCheck'
-      : 'vatNotDeducted.receipts',
-    { names: n.receipts.join(', ') }
-  );
-const receipts = (n: Named) =>
-  n.receipts.map((name) => ({ schemaName: 'PurchaseReceipt', name }));
+    props.status === 'approved'
+      ? 'vatNotDeducted.approvedEntry'
+      : waiting.value && !many.value
+      ? 'vatNotDeducted.reject.entry'
+      : 'vatNotDeducted.draft.entry'
+  )
+);
 const template = (n: Named) =>
   n.template ? t('vatNotDeducted.template', { name: n.template }) : '';
-/** What is said of one document beside its number, in a batch. */
-const beside = (n: Named) =>
-  [n.receipts.length ? received(n) : '', template(n)].filter(Boolean).join(' ');
 
 const all = ref(false);
-/** The documents shown, each way out with its own. */
-const steps = computed(() => {
-  const by = new Map<string, { way: string; goods: boolean; notes: Named[] }>();
-  for (const n of props.notes) {
-    // Another account than an expense: the entry's words fit it too. But a
-    // bill can be discarded, and an approved entry can only post first.
-    const way = held(n) ? 'held' : n.way === 'posting' ? 'entry' : n.way;
-    const k = `${way} ${String(n.goods)}`;
-    const step = by.get(k) ?? { way, goods: n.goods, notes: [] };
-    step.notes.push(n);
-    by.set(k, step);
-  }
-  const whole = all.value || props.notes.length <= SHOWN + LEFT_OVER;
-  let room = whole ? props.notes.length : SHOWN;
-  // The bills to change first: the batch stops there (finance-architect).
-  const ordered = [...by.entries()].sort(
-    ([, a], [, b]) => Number(a.way === 'held') - Number(b.way === 'held')
-  );
-  return ordered.map(([key, s]) => {
-    // Every way out shows a document of its own, however many come before.
-    const notes = s.notes.slice(0, Math.max(1, room));
-    room -= notes.length;
-    // In a batch of several the batch is rejected once, above the ways.
-    const where = waiting.value && !many.value ? 'reject' : 'draft';
-    return {
-      key,
-      way: s.way,
-      goods: s.goods,
-      notes,
-      hidden: s.notes.length - notes.length,
-      text: [
-        t(
-          s.way === 'held'
-            ? 'vatNotDeducted.approvedEntry'
-            : `vatNotDeducted.${where}.${s.way}`
-        ),
-        ...(s.way === 'change' || s.way === 'again'
-          ? [t('vatNotDeducted.ownTax')]
-          : []),
-      ].join(' '),
-    };
-  });
-});
-const hidden = computed(() => steps.value.reduce((a, s) => a + s.hidden, 0));
+const shown = computed(() =>
+  all.value || props.notes.length <= SHOWN + LEFT_OVER
+    ? props.notes
+    : props.notes.slice(0, SHOWN)
+);
 const rowId = (n: Named) =>
   `vat-not-deducted-${(n.name ?? '').replace(/[^\w-]/g, '_')}`;
 /** To the first document that wasn't on screen. */
 async function showAll() {
-  const before = new Set(steps.value.flatMap((s) => s.notes));
   all.value = true;
-  const first = steps.value.flatMap((s) => s.notes).find((n) => !before.has(n));
+  const first = props.notes[SHOWN];
   if (first) await focusAfter(`#${rowId(first)}`);
 }
 </script>
@@ -157,59 +111,34 @@ async function showAll() {
       {{ r.text }}
     </p>
     <p
-      v-if="status === 'approved' && !notes.every(held)"
+      v-if="many && status !== 'approved'"
       class="mt-2 break-words"
-      data-test="vat-not-deducted-approved"
+      data-test="vat-not-deducted-each"
     >
-      {{ t('vatNotDeducted.approved') }}
-    </p>
-    <p v-if="many" class="mt-2 break-words" data-test="vat-not-deducted-each">
       {{ t(waiting ? 'vatNotDeducted.each' : 'vatNotDeducted.eachListed') }}
     </p>
-    <template v-for="s in steps" :key="s.key">
-      <p
-        class="mt-2 break-words"
-        :data-way="s.way"
-        data-test="vat-not-deducted-do"
+    <p class="mt-2 break-words" data-test="vat-not-deducted-do">{{ todo }}</p>
+    <!-- Which documents: a batch's, by number. -->
+    <ul
+      v-if="context === 'batch'"
+      class="mt-1 list-disc pl-5"
+      data-test="vat-not-deducted-documents"
+    >
+      <li
+        v-for="n in shown"
+        :id="rowId(n)"
+        :key="`${n.schemaName}/${n.name}`"
+        tabindex="-1"
+        class="break-words"
       >
-        {{ s.text }}
-      </p>
-      <p
-        v-if="s.goods"
-        class="mt-2 break-words"
-        data-test="vat-not-deducted-goods"
-      >
-        {{ t('vatNotDeducted.goods')
-        }}<template v-if="!many && s.notes[0]?.receipts.length"
-          >{{ ' '
-          }}<LinkedText
-            :text="received(s.notes[0])"
-            :documents="receipts(s.notes[0])"
-        /></template>
-      </p>
-      <!-- Which documents: a batch's, by number. -->
-      <ul
-        v-if="context === 'batch' && s.notes.length"
-        class="mt-1 list-disc pl-5"
-        data-test="vat-not-deducted-documents"
-      >
-        <li
-          v-for="n in s.notes"
-          :id="rowId(n)"
-          :key="`${n.schemaName}/${n.name}`"
-          tabindex="-1"
-          class="break-words"
-        >
-          <LinkedText
-            :text="many && beside(n) ? `${n.name}. ${beside(n)}` : n.name ?? ''"
-            :documents="[
-              { schemaName: n.schemaName ?? '', name: n.name ?? '' },
-              ...receipts(n),
-            ]"
-          />
-        </li>
-      </ul>
-    </template>
+        <LinkedText
+          :text="
+            many && template(n) ? `${n.name}. ${template(n)}` : n.name ?? ''
+          "
+          :documents="[{ schemaName: n.schemaName ?? '', name: n.name ?? '' }]"
+        />
+      </li>
+    </ul>
     <p
       v-if="!many && notes[0]?.template"
       class="mt-2 break-words"
@@ -218,7 +147,7 @@ async function showAll() {
       {{ template(notes[0]) }}
     </p>
     <Button
-      v-if="hidden"
+      v-if="shown.length < notes.length"
       class="mt-2"
       variant="outline"
       size="sm"

@@ -24,7 +24,7 @@ export default defineEntry({
   group: 'Document',
   source: 'ReceiptDiscountNote.vue',
   about:
-    'Vietnam (issue 221): beside a purchase invoice made from a receipt, why its discount before tax posts to stock and to the cost of goods sold, split between units still in stock and those gone; beside the journal entry that corrects an invoice posted before that, what it corrects and the stock change of each place. On its approval. Once posted, in the past tense. A preview while VN-Q12 is open.',
+    'Vietnam (issue 221): beside a purchase invoice made from a receipt, why its discount before tax posts to stock and to the cost of goods sold, split between units still in stock and those gone; beside the journal entry that corrects an invoice posted before that, what it corrects and the stock change of each place. On its approval. Once posted, in the past tense. A preview while VN-Q12 is open. For a company that can’t deduct VAT (issue 287), how the bill’s VAT changes what the goods cost.',
   states: [
     {
       id: 'default',
@@ -50,6 +50,21 @@ export default defineEntry({
       kind: 'other',
       label: 'Posted',
       render: () => note({ posted: true }),
+    },
+    {
+      id: 'vat',
+      kind: 'other',
+      label: 'The bill’s VAT added to the goods, some issued',
+      render: () =>
+        note({ vat: true }, [
+          {
+            ...row,
+            discount: '-100000.00',
+            inStock: '-60000.00',
+            sold: '-40000.00',
+            issued: [{ account: '6422 - Office costs', amount: '-20000.00' }],
+          } as typeof row,
+        ]),
     },
     {
       id: 'long',

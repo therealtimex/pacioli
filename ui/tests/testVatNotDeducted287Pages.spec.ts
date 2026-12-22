@@ -1,7 +1,8 @@
 /**
- * Issue 287: where the note on VAT a company can't deduct shows: an approval,
- * a batch (one notice for all its documents) and a draft's own page, the way out in each one's
- * words, and the mark in the approvals list. None once posted. All data
+ * Issue 287: what the pages say of VAT a company can't deduct: a journal
+ * entry that puts it on 133, and a bill that has it in its cost. On an
+ * approval, a batch (one notice for all its documents) and a draft's own
+ * page, and the mark in the approvals list. None once posted. All data
  * synthetic.
  */
 import path from 'path';
@@ -11,7 +12,7 @@ import * as download from '../src/lib/download';
 import * as focusHeading from '../src/lib/focusHeading';
 import { approvalRow } from '../src/lib/view';
 import { LANGUAGES } from '../src/locales';
-import { mountPage, settle, textOf } from './sfc';
+import { mountPage, renderSfc, settle, textOf } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
 
@@ -62,13 +63,27 @@ const NOTE = {
   date: '2026-08-05',
   amount: '1200000.00',
   incomeTax: true,
-  way: 'change',
-  goods: false,
-  receipts: [] as string[],
-  receiptsToCheck: false,
   template: null as string | null,
   message: 'for the agent',
 };
+const BILL = {
+  who: 'micro',
+  group: 2,
+  incomeTax: true,
+  date: '2026-08-05',
+  amount: '1200000.00',
+  left: [] as Any[],
+  earlierYear: null as string | null,
+  message: 'for the agent',
+};
+const left = (o: Any = {}) => ({
+  item: 'Tea',
+  kind: 'price',
+  receipts: ['PREC-1001'],
+  check: false,
+  amount: '1750000.00',
+  ...o,
+});
 const DOC = {
   schemaName: 'JournalEntry',
   name: 'SINV-9287',
@@ -153,7 +168,7 @@ async function open(
   route: string,
   props: Any,
   api: Any,
-  click = false
+  click?: string
 ) {
   useSession();
   const m = await mountPage(path.join(pages, file), {
@@ -187,86 +202,67 @@ async function open(
   const each = (id: string) =>
     m.byTest(id).map((n) => textOf(n).replace(/\s+/g, ' ').trim());
   if (click) {
-    await m.click('vat-not-deducted-all');
+    await m.click(click);
     await settle(4);
   }
   const said = m.one('vat-not-deducted') && {
     said: text('vat-not-deducted-said'),
     todo: text('vat-not-deducted-do'),
-    goods: text('vat-not-deducted-goods'),
     template: text('vat-not-deducted-template'),
     name: text('vat-not-deducted-documents'),
     notices: m.byTest('vat-not-deducted').length,
     each: text('vat-not-deducted-each'),
     more: text('vat-not-deducted-all'),
-    approved: text('vat-not-deducted-approved'),
     reasons: each('vat-not-deducted-said'),
-    ways: each('vat-not-deducted-do'),
-    lists: each('vat-not-deducted-documents'),
+  };
+  const cost = m.one('vat-in-cost') && {
+    said: text('vat-in-cost-said'),
+    left: each('vat-in-cost-left'),
+    documents: text('vat-in-cost-documents'),
+    first: text('vat-in-cost-first'),
+    more: text('vat-in-cost-all'),
+    notices: m.byTest('vat-in-cost').length,
   };
   m.unmount();
-  return said;
+  return { ...said, cost };
 }
 const k = (key: string) => w[`vatNotDeducted.${key}`];
-const single = (note?: Any, more: Any = {}) =>
+const single = (o: Any) =>
   open(
     'ApprovalDetail.vue',
     '/a/APR-9287',
     { id: 'APR-9287' },
-    {
-      getApproval: async () => ({
-        approval: approval({ vatNotDeducted: note, ...more }),
-      }),
-    }
+    { getApproval: async () => ({ approval: approval(o) }) }
   );
+const APPROVED = { status: 'approved', effectiveStatus: 'approved' };
 
-test('an approval: who, what, and the way out for this draft', async (t) => {
-  const said = await single(NOTE);
-  t.ok(said?.said?.includes('(tax group 2)'), 'the group');
-  t.ok(/1[.,]200[.,]000/.test(said?.said ?? ''), 'the amount');
-  t.ok(said?.said?.endsWith(k('incomeTax')), 'the income tax');
-  t.equal(said?.todo, `${k('reject.change')} ${k('ownTax')}`);
-  t.deepEqual([said?.goods, said?.template, said?.name], [null, null, null]);
-  t.notOk(await single(undefined), 'nothing to say: no note');
-
-  const none = await single({ ...NOTE, who: 'landlord', incomeTax: false });
-  t.ok(none?.said?.startsWith(k('who.landlord')));
-  t.notOk(none?.said?.includes(k('incomeTax')), 'no word on income tax');
-  for (const [way, words] of [
-    ['again', `${k('reject.again')} ${k('ownTax')}`],
-    ['claim', k('reject.claim')],
-    ['asset', k('reject.asset')],
-    ['posting', k('reject.entry')],
-    ['entry', k('reject.entry')],
-  ])
-    t.equal((await single({ ...NOTE, way }))?.todo, words, way);
-  const goods = await single({
-    ...NOTE,
-    way: 'again',
-    goods: true,
-    receipts: ['PREC-1001'],
-    template: 'Office rent',
+test('an entry on 133: who, what, and the way out', async (t) => {
+  const said = await single({});
+  t.ok(said.said?.includes('(tax group 2)'), 'the group');
+  t.ok(/1[.,]200[.,]000/.test(said.said ?? ''), 'the amount');
+  t.ok(said.said?.endsWith(k('incomeTax')), 'the income tax');
+  t.equal(said.todo, k('reject.entry'));
+  t.deepEqual([said.template, said.name], [null, null]);
+  t.notOk(
+    (await single({ vatNotDeducted: undefined })).notices,
+    'nothing to say: no note'
+  );
+  const none = await single({
+    vatNotDeducted: { ...NOTE, who: 'landlord', incomeTax: false },
   });
-  t.ok(goods?.goods?.startsWith(k('goods')));
-  t.ok(goods?.goods?.includes('PREC-1001'), 'the receipt to cancel first');
-  t.ok(goods?.template?.includes('Office rent'));
+  t.ok(none.said?.startsWith(k('who.landlord')));
+  t.notOk(none.said?.includes(k('incomeTax')), 'no word on income tax');
+  const rent = await single({
+    vatNotDeducted: { ...NOTE, template: 'Office rent' },
+  });
+  t.ok(rent.template?.includes('Office rent'));
+  t.equal((await single(APPROVED)).todo, k('approvedEntry'), 'posts first');
   t.end();
 });
 
 /** A batch with these notes, one document each. */
-const batchOf = (notes: Any[], click = false, more: Any = {}) => {
-  const row = {
-    batch: {
-      ...batch(),
-      ...more,
-      vatsNotDeducted: notes.map((n, i) => ({
-        ...NOTE,
-        schemaName: 'PurchaseInvoice',
-        name: `PINV-${1001 + i}`,
-        ...n,
-      })),
-    },
-  };
+const batchOf = (more: Any, click?: string) => {
+  const row = { batch: { ...batch(), vatsNotDeducted: undefined, ...more } };
   return open(
     'BatchDetail.vue',
     '/a/APB-9287',
@@ -275,124 +271,140 @@ const batchOf = (notes: Any[], click = false, more: Any = {}) => {
     click
   );
 };
-
-test('a batch of one names its document', async (t) => {
-  const said = await batchOf([{ name: DOC.name }]);
-  t.deepEqual(
-    [said?.name, said?.todo, said?.each],
-    [DOC.name, `${k('reject.change')} ${k('ownTax')}`, null]
-  );
-  t.end();
-});
-
-test('a batch of ten has one notice', async (t) => {
-  const goods = (r: string) => ({ way: 'again', goods: true, receipts: [r] });
-  const ten = Array.from({ length: 10 }, (_, i) =>
-    i === 4 ? goods('PREC-1') : i === 9 ? goods('PREC-2') : {}
-  );
-  const said = await batchOf(ten);
-  t.equal(said?.notices, 1, 'one, not ten');
-  t.ok(/12[.,]000[.,]000/.test(said?.said ?? ''), 'their total');
-  t.ok(said?.said?.includes('These 10 documents'), 'how many');
-  t.equal(said?.each, k('each'), 'the batch is rejected once');
-  t.deepEqual(
-    said?.ways,
-    ['change', 'again'].map((x) => `${k(`draft.${x}`)} ${k('ownTax')}`),
-    'each way out once'
-  );
-  t.equal(said?.goods, k('goods'), 'the receipt’s step once');
-  t.equal(said?.lists[0].match(/PINV-/g)?.length, 8, 'the eight to change');
-  t.ok(said?.lists[1].includes('PINV-1005'), 'the ninth is elsewhere');
-  t.ok(
-    /PINV-1005\. .*PREC-1\D.*PINV-1010\. .*PREC-2/.test(said?.lists[1] ?? ''),
-    'each receipt beside its own bill'
-  );
-  t.notOk(said?.more, 'nothing hidden');
-  t.end();
-});
-
-test('a batch of thirty: ten, then all; no way out is hidden', async (t) => {
-  const notes = Array.from({ length: 30 }, (_, i) =>
-    i === 29 ? { way: 'claim' } : {}
-  );
-  const count = (x: Any) => (x?.lists.join(' ').match(/PINV-/g) ?? []).length;
-  const said = await batchOf(notes);
-  t.equal(count(said), 11, 'ten, and one of the other way');
-  t.equal(said?.ways.length, 2);
-  t.ok(said?.lists[1].includes('PINV-1030'));
-  t.ok(said?.more?.includes('30'), 'the button says how many');
-  const all = await batchOf(notes, true);
-  t.equal(count(all), 30);
-  t.notOk(all?.more, 'then no button');
-  const twelve = await batchOf(notes.slice(0, 12));
-  t.deepEqual([count(twelve), twelve?.more], [12, null], 'two over: shown');
-  t.end();
-});
-
-test('who can’t deduct changes inside a batch: a reason each', async (t) => {
-  const said = await batchOf([{ group: 1 }, {}, {}]);
-  t.equal(said?.reasons.length, 2);
-  t.ok(said?.reasons[0].includes('(tax group 1)'));
-  t.notOk(said?.reasons[0].includes('These'), 'one document: not "these"');
-  t.ok(said?.reasons[1].includes('These 2 documents'));
-  t.end();
-});
-
-test('only a waiting request can be rejected', async (t) => {
-  const approved = { status: 'approved', effectiveStatus: 'approved' };
-  const one = await single(NOTE, approved);
-  t.equal(one?.approved, k('approved'));
-  t.equal(one?.todo, `${k('draft.change')} ${k('ownTax')}`, 'no "Reject it"');
-  t.equal((await single(NOTE))?.approved, null, 'waiting: not said');
-  const two = await batchOf([{}, {}], false, approved);
-  t.deepEqual([two?.approved, two?.each], [k('approved'), k('eachListed')]);
-  const rejected = { status: 'rejected', effectiveStatus: 'rejected' };
-  const over = await batchOf([{}, {}], false, rejected);
-  t.deepEqual([over?.approved, over?.each], [null, k('eachListed')]);
-  t.end();
-});
-
-test('an approved journal entry can only post first', async (t) => {
-  const approved = { status: 'approved', effectiveStatus: 'approved' };
-  const one = await single({ ...NOTE, way: 'entry' }, approved);
-  t.deepEqual([one?.approved, one?.todo], [null, k('approvedEntry')]);
-  // A bill on 242 has the entry's words, but it can be discarded.
-  const on242 = await single({ ...NOTE, way: 'posting' }, approved);
-  t.deepEqual(
-    [on242?.approved, on242?.todo],
-    [k('approved'), k('draft.entry')]
-  );
-  const both = await batchOf([{ way: 'entry' }, {}], false, approved);
-  t.equal(both?.approved, k('approved'), 'for the bill');
-  t.deepEqual(both?.ways, [
-    `${k('draft.change')} ${k('ownTax')}`,
-    k('approvedEntry'),
-  ]);
-  const entries = [{ way: 'entry' }, { way: 'entry' }];
-  const only = await batchOf(entries, false, approved);
-  t.equal(only?.approved, null, 'entries only: not said');
-  t.deepEqual((await batchOf(entries))?.ways, [k('draft.entry')], 'waiting');
-  t.end();
-});
-
-test('several receipts fit: which ones is asked', async (t) => {
-  const said = await single({
+const entries = (notes: Any[]) => ({
+  vatsNotDeducted: notes.map((n, i) => ({
     ...NOTE,
-    way: 'again',
-    goods: true,
-    receipts: ['PREC-1', 'PREC-2'],
-    receiptsToCheck: true,
-  });
-  t.ok(
-    said?.goods?.endsWith(
-      k('receiptsToCheck').replace('{names}', 'PREC-1, PREC-2')
-    )
+    schemaName: 'JournalEntry',
+    name: `JV-${1001 + i}`,
+    ...n,
+  })),
+});
+const bills = (notes: Any[]) => ({
+  vatsInCost: notes.map((n, i) => ({
+    ...BILL,
+    schemaName: 'PurchaseInvoice',
+    name: `PINV-${1001 + i}`,
+    ...n,
+  })),
+});
+const count = (text: string | null | undefined, of: RegExp) =>
+  (text?.match(of) ?? []).length;
+
+test('entries in a batch: one notice', async (t) => {
+  const one = await batchOf(entries([{}]));
+  t.deepEqual(
+    [one.name, one.todo, one.each],
+    ['JV-1001', k('reject.entry'), null]
   );
+  const thirty = entries(
+    Array.from({ length: 30 }, (_, i) => (i ? {} : { template: 'Rent' }))
+  );
+  const said = await batchOf(thirty);
+  t.equal(said.notices, 1, 'one, not thirty');
+  t.ok(/36[.,]000[.,]000/.test(said.said ?? ''), 'their total');
+  t.ok(said.said?.includes('These 30 documents'), 'how many');
+  t.deepEqual([said.each, said.todo], [k('each'), k('draft.entry')]);
+  t.equal(count(said.name, /JV-/g), 10, 'ten');
+  t.ok(said.name?.includes('Rent'), 'a template beside its own entry');
+  t.ok(said.more?.includes('30'), 'the button says how many');
+  const all = await batchOf(thirty, 'vat-not-deducted-all');
+  t.deepEqual([count(all.name, /JV-/g), all.more], [30, null]);
+  const twelve = await batchOf(entries(Array.from({ length: 12 }, () => ({}))));
+  t.deepEqual(
+    [count(twelve.name, /JV-/g), twelve.more],
+    [12, null],
+    'two over: shown'
+  );
+  const groups = await batchOf(entries([{ group: 1 }, {}, {}]));
+  t.equal(groups.reasons?.length, 2, 'who changes inside it: a reason each');
+  t.ok(groups.reasons?.[1].includes('These 2 documents'));
+  const approved = await batchOf({ ...entries([{}, {}]), ...APPROVED });
+  t.deepEqual([approved.each, approved.todo], [null, k('approvedEntry')]);
+  const rejected = { status: 'rejected', effectiveStatus: 'rejected' };
+  t.deepEqual(
+    [(await batchOf({ ...entries([{}, {}]), ...rejected })).each],
+    [k('eachListed')]
+  );
+  t.end();
+});
+
+const c = (key: string, words: Record<string, string> = {}) =>
+  Object.entries(words).reduce(
+    (a, [name, v]) => a.replace(`{${name}}`, v),
+    w[`vatInCost.${key}`]
+  );
+const note = (o: Any = {}, more: Any = {}) =>
+  single({ vatNotDeducted: undefined, vatInCost: { ...BILL, ...o }, ...more });
+
+test('a bill: its VAT is in the cost, and only what needs someone', async (t) => {
+  const { cost, notices } = await note();
+  t.notOk(notices, 'not the entries’ notice');
+  t.ok(cost?.said?.includes('(tax group 2)'));
+  t.ok(/1[.,]200[.,]000.* is part of the cost\.$/.test(cost?.said ?? ''));
+  t.deepEqual([cost?.left, cost?.first], [[], null], 'nothing to do');
+
+  const says = async (l: Any, status: Any = {}) =>
+    (await note({ left: [left(l)] }, status)).cost;
+  const plain = (x?: string) => (x ?? '').replace(/\u00a0/g, ' ');
+  const dearer = await says({});
+  t.ok(plain(dearer?.left[0]).includes('more than receipt PREC-1001'));
+  t.ok(/1[.,]750[.,]000/.test(dearer?.left[0] ?? ''));
+  t.equal(dearer?.first, c('reject'));
+  const cheaper = await says({ amount: '-1000000.00' });
+  t.ok(plain(cheaper?.left[0]).includes('less than receipt PREC-1001'));
+  t.notOk(cheaper?.left[0].includes('−'), 'no minus');
+  const tied = { kind: 'notTied' };
+  t.ok((await says(tied))?.left[0].includes('make it from the receipt'));
+  t.equal(
+    (await says({ ...tied, amount: null }))?.left[0],
+    c('otherReceiptPrice', { item: 'Tea', receipts: 'PREC-1001' })
+  );
+  const two = { ...tied, amount: null, receipts: ['PREC-1001', 'PREC-1002'] };
+  const names = { item: 'Tea', receipts: 'PREC-1001, PREC-1002' };
+  t.equal((await says(two))?.left[0], c('severalReceipts', names));
+  t.equal(
+    (await says({ ...two, check: true }))?.left[0],
+    c('receiptsFit', names)
+  );
+  const coming = await says({
+    kind: 'notReceived',
+    receipts: [],
+    amount: null,
+  });
+  t.deepEqual(
+    [coming?.left[0], coming?.first],
+    [c('notReceived', { item: 'Tea' }), null],
+    'still to come: it posts as it is'
+  );
+  t.equal((await says({}, APPROVED))?.first, c('approved'));
+  const earlier = (await note({ earlierYear: '480000.00' })).cost;
+  t.ok(/480[.,]000.*earlier financial year/.test(earlier?.left[0] ?? ''));
+  t.end();
+});
+
+test('bills in a batch: the total once, then those that need something', async (t) => {
+  const { cost } = await batchOf(bills([{}, { left: [left()] }, {}]));
+  t.equal(cost?.notices, 1);
+  t.ok(cost?.said?.includes('these 3 bills'));
+  t.ok(/3[.,]600[.,]000/.test(cost?.said ?? ''));
+  t.ok(cost?.documents?.startsWith('PINV-1002.'), 'only the one');
+  t.equal(count(cost?.documents, /PINV-/g), 1);
+  t.equal(cost?.first, c('rejectBatch'));
+  const right = (await batchOf(bills([{}, {}]))).cost;
+  t.deepEqual([right?.documents, right?.first], [null, null], 'all right');
+  const thirty = bills(Array.from({ length: 30 }, () => ({ left: [left()] })));
+  const some = (await batchOf(thirty)).cost;
+  t.deepEqual(
+    [count(some?.documents, /PINV-/g), some?.more?.includes('30')],
+    [10, true]
+  );
+  const all = (await batchOf(thirty, 'vat-in-cost-all')).cost;
+  t.deepEqual([count(all?.documents, /PINV-/g), all?.more], [30, null]);
   t.end();
 });
 
 test('a draft’s own page has nothing to reject, and none once posted', async (t) => {
-  const page = (status: string, note: Any = NOTE, approvals: Any[] = []) =>
+  const page = (status: string, notes: Any, approvals: Any[] = []) =>
     open(
       'DocumentPage.vue',
       `/doc/${DOC.schemaName}/${DOC.name}`,
@@ -400,40 +412,79 @@ test('a draft’s own page has nothing to reject, and none once posted', async (
       {
         view: async (_token: string, name: string) =>
           name.startsWith('document/')
-            ? {
-                document: { ...DOC, status, vatNotDeducted: note },
-                approvals,
-                batches: [],
-              }
+            ? { document: { ...DOC, status, ...notes }, approvals, batches: [] }
             : { rows: [], actions: [] },
       }
     );
-  t.equal((await page('Draft'))?.todo, `${k('draft.change')} ${k('ownTax')}`);
-  t.notOk(await page('Submitted'), 'posted: none');
-  const entry = { ...NOTE, way: 'entry' };
+  const entry = { vatNotDeducted: NOTE };
+  const bill = { vatInCost: { ...BILL, left: [left()] } };
+  t.equal((await page('Draft', entry)).todo, k('draft.entry'));
+  t.notOk((await page('Submitted', entry)).notices, 'posted: none');
   const asked = (o: Any) => [approval({ status: 'approved', ...o })];
-  const todo = async (list: Any[]) => (await page('Draft', entry, list))?.todo;
   t.equal(
-    await todo(asked({ effectiveStatus: 'approved' })),
+    (await page('Draft', entry, asked({ effectiveStatus: 'approved' }))).todo,
     k('approvedEntry'),
     'approved already: as its approval says'
   );
   t.equal(
-    await todo(asked({ effectiveStatus: 'stale' })),
+    (await page('Draft', entry, asked({ effectiveStatus: 'stale' }))).todo,
     k('draft.entry'),
     'out of date: it can be discarded'
+  );
+  const own = (await page('Draft', bill)).cost;
+  t.deepEqual([own?.left.length, own?.first], [1, null]);
+  t.equal(
+    (await page('Draft', bill, asked({ effectiveStatus: 'approved' }))).cost
+      ?.first,
+    c('approved')
+  );
+  t.notOk((await page('Submitted', bill)).cost, 'posted: none');
+  t.end();
+});
+
+test('a request from before says why it is out of date', async (t) => {
+  const stop = async (schemaName: string) => {
+    useSession();
+    const html = await renderSfc(
+      path.resolve(pages, '../components/SignedPostingStop.vue'),
+      {
+        state: 'differs',
+        approval: approval({
+          schemaName,
+          effectiveStatus: 'stale',
+          postsDifferently: {
+            account: '1331 - VAT',
+            party: null,
+            approved: 'Dr 100,000',
+            now: 'nothing',
+            vatInCost: { account: '1331 - VAT', amount: '100,000' },
+          },
+        }),
+      }
+    );
+    return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  };
+  t.ok(
+    (await stop('PurchaseInvoice')).includes(w['signedPosting.vatInCostTitle'])
+  );
+  t.ok((await stop('JournalEntry')).includes(w['signedPosting.differsTitle']));
+  const { itemStateText } = await import('../src/lib/drift');
+  t.equal(
+    itemStateText("posts VAT that can't be deducted in the cost", (x) => w[x]),
+    w['batch.itemState.vatInCost'],
+    'and in a batch'
   );
   t.end();
 });
 
 test('the approvals list marks it', (t) => {
-  t.ok(approvalRow(approval()).flags.includes('flag.vatNotDeducted'));
-  t.notOk(
-    approvalRow(approval({ vatNotDeducted: undefined })).flags.includes(
-      'flag.vatNotDeducted'
-    )
-  );
-  t.ok(w['flag.vatNotDeducted'], 'in words');
+  const flags = (o: Any) => approvalRow(approval(o)).flags;
+  t.ok(flags({}).includes('flag.vatNotDeducted'));
+  t.notOk(flags({ vatNotDeducted: undefined }).includes('flag.vatNotDeducted'));
+  const bill = (o: Any) => flags({ vatInCost: { ...BILL, ...o } });
+  t.ok(bill({ left: [left()] }).includes('flag.vatInCostLeft'));
+  t.notOk(bill({}).includes('flag.vatInCostLeft'), 'nothing left: no mark');
+  t.ok(w['flag.vatNotDeducted'] && w['flag.vatInCostLeft'], 'in words');
   t.end();
 });
 

@@ -104,6 +104,7 @@ import PointsBackCard from '../components/PointsBackCard.vue';
 import PointsSpentCard from '../components/PointsSpentCard.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
+import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
 import DistributionSplitNotice from '../components/DistributionSplitNotice.vue';
 import RestrictionReleaseCard from '../components/RestrictionReleaseCard.vue';
@@ -1059,6 +1060,14 @@ usePageTitle(() =>
             <VatCutNotice
               v-if="approval.vatCutLeft"
               :left="approval.vatCutLeft"
+              context="approval"
+            />
+            <!-- Issue 287: a bill's VAT that is part of the cost. -->
+            <VatInCostNotice
+              v-if="approval.vatInCost"
+              :notes="[approval.vatInCost]"
+              :status="approval.status"
+              :currency="companyCurrency"
               context="approval"
             />
             <!-- Issue 287: VAT on 133 this company can't deduct. -->

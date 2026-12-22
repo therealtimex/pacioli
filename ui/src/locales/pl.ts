@@ -430,6 +430,10 @@ export default language({
     'signedPosting.movedIn': 'W chwili wniosku ta płatność miała zaksięgować {whole} na {account} i {back} z powrotem. Teraz księguje wpływ {now}, jeden raz. Saldo, rozliczone zadłużenie i odpis są takie same. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
     'signedPosting.movedOut': 'W chwili wniosku ta płatność miała zaksięgować {whole} z {account} i {back} z powrotem. Teraz księguje wypływ {now}, jeden raz. Saldo, rozliczone zadłużenie i odpis są takie same. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
     'signedPosting.movedNone': 'W chwili wniosku ta płatność miała zaksięgować {whole} jako wpływ i wypływ na {account}. Żadne pieniądze nie przepłynęły, więc teraz nic tam nie księguje. Saldo, rozliczone zadłużenie i odpis są takie same. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
+    'signedPosting.vatInCostTitle':
+      'Pacioli ujmuje teraz VAT, którego nie można odliczyć, w koszcie.',
+    'signedPosting.vatInCost':
+      'W chwili wniosku ta faktura miała zaksięgować {amount} na {account}. Ten VAT trafia teraz do tego, co kupiono. Dług wobec dostawcy jest taki sam. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
     'books.oldWriteOffs': 'Wpływy i wypływy zawierają po {amount}, które nie przepłynęły: różnice zamknięte przy płatnościach. Saldo jest prawidłowe.',
     'books.correctedTax.paid': 'Poprawiono: przed aktualizacją Pacioli dla tej firmy w dniu {date} ta księga pokazywała VAT za okres i VAT zapłacony wyższe o {amount}. Kwota końcowa jest taka sama.',
     'books.correctedTax.payable': 'Poprawiono: przed aktualizacją Pacioli dla tej firmy w dniu {date} ta księga pokazywała VAT do zapłaty wyższy o {amount}.',
@@ -496,6 +500,8 @@ export default language({
     'batch.itemState.changed': 'zmieniony od prośby',
     'batch.itemState.postsDifferently': 'księguje się inaczej',
     'batch.itemState.moneyMoved': 'księguje teraz tylko rzeczywisty przepływ',
+    'batch.itemState.vatInCost':
+      'księguje teraz swój VAT w koszcie',
     'batch.itemState.pricingChanged': 'zmiana cennika',
     'batch.itemState.closeOutOfDate': 'zamknięcie nieaktualne',
     'batch.itemState.distributionOutOfDate': 'podział dochodu nieaktualny',
@@ -830,6 +836,8 @@ export default language({
     'flag.vatCut': 'VAT 8% już nie działa',
     'flag.vatCutLeft': 'Możliwe, że VAT 8%',
     'flag.vatNotDeducted': 'VAT nie do odliczenia',
+    'flag.vatInCostLeft':
+      'Zostawia kwotę na 3389',
     'vatCut.titleEnded': 'VAT 8% po końcu tej stawki',
     'vatCut.titleKept': 'VAT 8% zostaje na późniejszej fakturze',
     'vatNotDeducted.title':
@@ -844,45 +852,47 @@ export default language({
       'Ten dokument księguje {amount} na koncie 133, jakby można go było odliczyć. Ten VAT należy do kosztu.',
     'vatNotDeducted.putsMany':
       'Te dokumenty ({count}) księgują razem {amount} na koncie 133, jakby można go było odliczyć. Ten VAT należy do kosztu.',
-    'vatNotDeducted.approved':
-      'To jest już zatwierdzone, więc poproś agenta, aby tego nie księgował.',
     'vatNotDeducted.approvedEntry':
       'Zatwierdzonego zapisu księgowego nie można zmienić ani usunąć. Pozwól go zaksięgować, a potem poproś agenta, aby go anulował i przygotował ponownie, z VAT na koncie kosztów lub aktywów zamiast na koncie 133. Jeśli jego miesiąc będzie już zamknięty albo zapis dotyczy towarów w magazynie, najpierw zapytaj księgowego.',
     'vatNotDeducted.eachListed': 'Dla każdego dokumentu z listy:',
-    'vatNotDeducted.receiptsToCheck':
-      'Sprawdź, które z tych przyjęć dotyczą tych towarów, i anuluj tylko te: {names}.',
     'vatNotDeducted.each':
       'Odrzuć tę paczkę. Potem, dla każdego dokumentu z listy:',
     'vatNotDeducted.incomeTax':
       'Jeśli tak zostanie, koszty będą za niskie, a podatek dochodowy za wysoki.',
-    'vatNotDeducted.reject.change':
-      'Odrzuć i poproś agenta o zmianę na cenę z VAT, bez podatku.',
-    'vatNotDeducted.reject.again':
-      'Odrzuć i poproś agenta, aby usunął ten szkic i przygotował nowy z tym samym numerem faktury, w cenie z VAT i bez podatku.',
-    'vatNotDeducted.reject.claim':
-      'Odrzuć i poproś agenta, aby usunął tę fakturę i ponownie złożył rozliczenie na całą zapłaconą kwotę, bez danych faktury VAT. Fakturę dołącz jako dowód wydatku.',
-    'vatNotDeducted.reject.asset':
-      'Odrzuć i poproś agenta, aby usunął ten szkic i ujął środek trwały zapisem księgowym w cenie z VAT. Wartość w rejestrze też musi zawierać VAT.',
     'vatNotDeducted.reject.entry':
       'Odrzuć i poproś agenta, aby ujął VAT na koncie kosztów lub aktywów zamiast na koncie 133. W przypadku towarów w magazynie najpierw zapytaj księgowego.',
-    'vatNotDeducted.ownTax':
-      'Jeśli pozycja ma własny podatek, użyj VAT-KKKNT-IN (0%).',
-    'vatNotDeducted.goods':
-      'Przyjęcie towarów też musi być w cenie z VAT. Jeśli przyjęcie zaksięgowano bez VAT, najpierw je anuluj i wprowadź ponownie. Jeśli część towarów już sprzedano, najpierw zapytaj księgowego.',
-    'vatNotDeducted.receipts':
-      'Już przyjęte: {names}.',
     'vatNotDeducted.template':
       'Powstał z szablonu cyklicznego {name}: poproś agenta o zmianę także szablonu, inaczej następny będzie taki sam.',
-    'vatNotDeducted.draft.change':
-      'Poproś agenta o zmianę na cenę z VAT, bez podatku.',
-    'vatNotDeducted.draft.again':
-      'Poproś agenta, aby usunął ten szkic i przygotował nowy z tym samym numerem faktury, w cenie z VAT i bez podatku.',
-    'vatNotDeducted.draft.claim':
-      'Poproś agenta, aby usunął tę fakturę i ponownie złożył rozliczenie na całą zapłaconą kwotę, bez danych faktury VAT. Fakturę dołącz jako dowód wydatku.',
-    'vatNotDeducted.draft.asset':
-      'Poproś agenta, aby usunął ten szkic i ujął środek trwały zapisem księgowym w cenie z VAT. Wartość w rejestrze też musi zawierać VAT.',
     'vatNotDeducted.draft.entry':
       'Poproś agenta, aby ujął VAT na koncie kosztów lub aktywów zamiast na koncie 133. W przypadku towarów w magazynie najpierw zapytaj księgowego.',
+    'vatInCost.title':
+      'VAT w koszcie',
+    'vatInCost.is':
+      'VAT z tej faktury, {amount}, jest częścią kosztu.',
+    'vatInCost.isMany':
+      'VAT z tych faktur ({count}), razem {amount}, jest częścią kosztu.',
+    'vatInCost.priceMore':
+      '{item}: ta faktura z VAT jest o {amount} wyższa niż przyjęcie {receipts}. Ta kwota zostałaby na towarach otrzymanych, a niezafakturowanych (3389). Porównaj oba dokumenty z fakturą dostawcy i poproś agenta o poprawienie błędnego. Jeśli część towarów już sprzedano, najpierw zapytaj księgowego.',
+    'vatInCost.priceLess':
+      '{item}: ta faktura z VAT jest o {amount} niższa niż przyjęcie {receipts}. Ta kwota zostałaby na towarach otrzymanych, a niezafakturowanych (3389). Porównaj oba dokumenty z fakturą dostawcy i poproś agenta o poprawienie błędnego. Jeśli część towarów już sprzedano, najpierw zapytaj księgowego.',
+    'vatInCost.otherReceipt':
+      '{item}: towar przyjęto dokumentem {receipts}, ale tej faktury nie utworzono z tego przyjęcia. Kwota {amount} zostałaby na towarach otrzymanych, a niezafakturowanych (3389). Poproś agenta, aby usunął tę fakturę i utworzył ją z przyjęcia.',
+    'vatInCost.otherReceiptPrice':
+      '{item}: towar przyjęto dokumentem {receipts}, ale tej faktury nie utworzono z tego przyjęcia. Różnica zostałaby na towarach otrzymanych, a niezafakturowanych (3389). Poproś agenta, aby usunął tę fakturę i utworzył ją z przyjęcia.',
+    'vatInCost.receiptsFit':
+      '{item}: pasuje kilka przyjęć ({receipts}). Powiedz agentowi, którym przyjęto te towary, i poproś o utworzenie faktury z tego przyjęcia. Inaczej VAT zostałby na towarach otrzymanych, a niezafakturowanych (3389).',
+    'vatInCost.severalReceipts':
+      '{item}: towar przyjęto dokumentami {receipts}, a fakturę można utworzyć tylko z jednego przyjęcia. Różnica zostałaby na towarach otrzymanych, a niezafakturowanych (3389). Poproś agenta, aby anulował te przyjęcia, wprowadził je ponownie w cenie z VAT i ponownie przygotował fakturę. Jeśli część towarów już sprzedano, najpierw zapytaj księgowego.',
+    'vatInCost.notReceived':
+      '{item}: nie ma jeszcze przyjęcia. Gdy ta faktura będzie zaksięgowana, poproś agenta o utworzenie z niej przyjęcia, aby towar wszedł do magazynu w cenie z VAT.',
+    'vatInCost.earlierYear':
+      '{amount} VAT dotyczy towarów, które opuściły magazyn we wcześniejszym roku obrotowym. Ta faktura ujęłaby tę kwotę w kosztach bieżącego roku. Zapytaj księgowego, zanim zostanie zaksięgowana.',
+    'vatInCost.reject':
+      'Aby to poprawić, najpierw odrzuć wniosek.',
+    'vatInCost.rejectBatch':
+      'Aby poprawić te faktury, najpierw odrzuć tę paczkę.',
+    'vatInCost.approved':
+      'To jest już zatwierdzone, więc poproś agenta, aby nie księgował, dopóki to nie zostanie wyjaśnione.',
     'vatCutLeft.title': 'VAT 10% na towary lub usługi dostarczone, gdy obowiązywało 8%',
     'vatCutLeft.approval':
       'Sprawdź, jaką stawkę miały te towary lub usługi w dniu dostawy. Jeśli 10%, ta uwaga nie jest powodem do odrzucenia: niektóre towary i usługi nigdy nie miały 8%. Jeśli 8%, klient zapłaciłby za dużo VAT: odrzuć tę prośbę i poproś agenta, aby przygotował fakturę ponownie z 8%.',
@@ -7813,6 +7823,30 @@ export default language({
       "{back} rabatu dotyczy jednostek już odesłanych do dostawcy: zostaje na towarach otrzymanych, a niezafakturowanych, aż nota obciążeniowa przyjmie je z powrotem.",
     'receiptDiscount.preview':
       "Wersja wstępna: zastosowanie zasad wietnamskich w tej sprawie jest jeszcze potwierdzane (VN-Q12).",
+    'receiptDiscount.vatBill':
+      'VAT z tej faktury, pomniejszony o ewentualny rabat, jest częścią kosztu towaru przyjętego dokumentem {receipt}. Zmiana kosztu: {where}.',
+    'receiptDiscount.vatBillPosted':
+      'VAT z tej faktury, pomniejszony o ewentualny rabat, jest częścią kosztu towaru przyjętego dokumentem {receipt}. Koszt zmienił się tak: {where}.',
+    'receiptDiscount.vatNote':
+      'Ta nota obciążeniowa przyjmuje z powrotem {rated} jednostek otrzymanych z {receipt}, a z nimi VAT, który ich faktura dodała do kosztu. Zmiana kosztu: {where}.',
+    'receiptDiscount.vatNotePosted':
+      'Ta nota obciążeniowa przyjęła z powrotem {rated} jednostek otrzymanych z {receipt}, a z nimi VAT, który ich faktura dodała do kosztu. Koszt zmienił się tak: {where}.',
+    'receiptDiscount.vatNoteAtNet':
+      '{atNet} jej jednostek wróciło już do dostawcy po cenie z tym VAT, więc są przyjmowane z powrotem po tej cenie.',
+    'receiptDiscount.vatInStock':
+      '{amount} w towarach nadal w magazynie',
+    'receiptDiscount.vatSold':
+      '{amount} w koszcie towarów sprzedanych',
+    'receiptDiscount.vatIssued':
+      '{amount} na {account}',
+    'receiptDiscount.vatMade':
+      '{count} jednostek zużyto w produkcji: ich część jest w koszcie towarów sprzedanych.',
+    'receiptDiscount.vatBack':
+      '{back} dotyczy jednostek już odesłanych do dostawcy: zostaje na towarach otrzymanych, a niezafakturowanych, aż nota obciążeniowa przyjmie je z powrotem.',
+    'receiptDiscount.vatReturn':
+      'Ten zwrot odsyła towary otrzymane z {receipt}, których faktura dodała swój VAT do ich kosztu. Najpierw wracają jednostki jeszcze niezafakturowane, po cenie z przyjęcia; potem zafakturowane, po cenie z VAT:',
+    'receiptDiscount.vatReturnPosted':
+      'Ten zwrot odesłał towary otrzymane z {receipt}, których faktura dodała swój VAT do ich kosztu. Najpierw wróciły jednostki jeszcze niezafakturowane, po cenie z przyjęcia; potem zafakturowane, po cenie z VAT:',
     'stock.col.balanceQuantity': 'Ilość po',
     'stock.col.balanceValue': 'Wartość po',
     'stock.col.document': 'Dokument',

@@ -18,6 +18,7 @@ import {
   type PointsSpent,
   type TaxChosen,
   type VatCutLeft,
+  type VatInCost,
   type VatNotDeducted,
   type VatCutNote,
 } from '../lib/view';
@@ -79,6 +80,7 @@ import PointsSpentCard from '../components/PointsSpentCard.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
 import TaxChosenNote from '../components/TaxChosenNote.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
+import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
 import { isVietnam } from '../lib/vatReturn';
 import type { EInvoiceOne } from '../lib/einvoices';
@@ -109,6 +111,10 @@ const vatCut = computed(
 );
 const vatCutLeft = computed(
   () => doc.data.value?.document?.vatCutLeft as VatCutLeft | undefined
+);
+/** Issue 287: a bill's VAT that is part of the cost. */
+const vatInCost = computed(
+  () => doc.data.value?.document?.vatInCost as VatInCost | undefined
 );
 /** Issue 287: the VAT it puts on 133, which this company can't deduct. */
 const vatNotDeducted = computed(
@@ -478,6 +484,14 @@ const printing = printState();
       <VatCutNotice
         v-if="state === 'draft' && vatCutLeft"
         :left="vatCutLeft"
+        context="draft"
+      />
+      <!-- Issue 287: a bill's VAT that is part of the cost. -->
+      <VatInCostNotice
+        v-if="state === 'draft' && vatInCost"
+        :notes="[vatInCost]"
+        :status="approvedAlready ? 'approved' : undefined"
+        :currency="session.company?.currency ?? null"
         context="draft"
       />
       <!-- Issue 287: VAT on 133 this company can't deduct. -->

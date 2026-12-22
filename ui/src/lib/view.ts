@@ -180,6 +180,8 @@ export interface ReceiptDiscount {
   corrects?: string;
   /** Issue 221 S3: a debit note's or a receipt return's (else the invoice's). */
   kind?: 'note' | 'return';
+  /** Issue 287: its VAT is in the goods' cost, less any discount. */
+  vat?: true;
   rows: {
     item: string;
     location: string;
@@ -189,6 +191,10 @@ export interface ReceiptDiscount {
     inStock: string;
     sold: string;
     back?: string;
+    /** Issue 287: of `sold`, what went to accounts units were issued to. */
+    issued?: { account: string; amount: string }[];
+    /** Issue 287: units used in production. */
+    made?: number;
     atNet?: number;
     rated?: number;
     unbilled?: number;
@@ -446,6 +452,8 @@ export interface Batch {
   vatCutsLeft?: ({ schemaName: string; name: string } & VatCutLeft)[];
   /** Issue 287: its documents with VAT on 133 this company can't deduct. */
   vatsNotDeducted?: ({ schemaName: string; name: string } & VatNotDeducted)[];
+  /** Issue 287: its bills whose VAT is in the cost. */
+  vatsInCost?: ({ schemaName: string; name: string } & VatInCost)[];
   /** Issue 265: its cooperative distributions, the split to be checked. */
   distributionSplits?: {
     schemaName: string;
@@ -488,20 +496,32 @@ export interface VatNotDeducted {
   who: 'micro' | 'household' | 'landlord';
   /** The micro-enterprise's tax group on the day, else null. */
   group: number | null;
-  /** What it puts on 133, in the company's currency. */
+  /** What the entry puts on 133, in the company's currency. */
   amount: string;
   /** The income tax is on profit, so it comes out too high. */
   incomeTax: boolean;
-  /** The way out that works for this draft. */
-  way: 'change' | 'again' | 'claim' | 'asset' | 'posting' | 'entry';
-  /** It bills goods, not all in stock at the price including VAT. */
-  goods: boolean;
-  /** Their receipts posted at another price: made again first. */
-  receipts: string[];
-  /** Several unbilled ones fit, and not all of them brought the goods. */
-  receiptsToCheck: boolean;
   /** The recurring template it was drafted from. */
   template: string | null;
+}
+
+/** Issue 287: a bill's VAT in its cost (agent-tools/vatInCost.ts). */
+export interface VatInCost {
+  who: 'micro' | 'household' | 'landlord';
+  group: number | null;
+  /** The bill's VAT, in the company's currency. */
+  amount: string;
+  /** Goods that would leave something on 3389. */
+  left: {
+    item: string;
+    kind: 'price' | 'notTied' | 'notReceived';
+    receipts: string[];
+    /** Several receipts fit, and not all of them brought the goods. */
+    check: boolean;
+    /** What would stay, signed: more than nothing when the bill is dearer. */
+    amount: string | null;
+  }[];
+  /** VAT on goods that left in an earlier financial year. */
+  earlierYear: string | null;
 }
 
 /** Issue 258: the server's VatCutNote (agent-tools/vatCut.ts). */
@@ -649,6 +669,8 @@ export interface Approval {
   vatCutLeft?: VatCutLeft;
   /** Issue 287: VAT on 133 this company can't deduct; display only. */
   vatNotDeducted?: VatNotDeducted;
+  /** Issue 287: a bill's VAT in its cost. */
+  vatInCost?: VatInCost;
   /** Issue 265: a cooperative's distribution; display only. */
   distributionSplit?: { fiscalYear: string; note: string };
   /**
@@ -864,6 +886,8 @@ export interface PostingDifference {
     back: string;
     now: string | null;
   };
+  /** Issue 287: a bill's VAT left this account under 133 for the cost. */
+  vatInCost?: { account: string; amount: string };
 }
 
 /**
@@ -1534,6 +1558,8 @@ export function approvalRow(a: Approval): ListRow {
   if (a.vatCut?.ended) flags.push('flag.vatCut');
   if (a.vatCutLeft) flags.push('flag.vatCutLeft');
   if (a.vatNotDeducted) flags.push('flag.vatNotDeducted');
+  if (a.vatInCost?.left.some((l) => l.kind !== 'notReceived'))
+    flags.push('flag.vatInCostLeft');
   return {
     id: a.id,
     kind: 'single',

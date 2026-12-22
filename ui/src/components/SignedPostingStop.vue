@@ -118,6 +118,12 @@ const movedText = computed(() => {
     now: together(m.now ?? ''),
   });
 });
+/** Issue 287: the bill's VAT went from 133 into the cost. */
+const vatInCost = computed(() =>
+  props.approval.schemaName === 'PurchaseInvoice'
+    ? diff.value?.vatInCost ?? null
+    : null
+);
 const diffAccount = computed(() =>
   diff.value
     ? diff.value.party
@@ -135,6 +141,19 @@ const diffAccount = computed(() =>
     <strong>{{ t('signedPosting.movedTitle') }}</strong>
     {{ ' ' }}
     {{ movedText }}
+  </div>
+  <div
+    v-else-if="state === 'differs' && vatInCost"
+    data-test="posts-vat-in-cost"
+  >
+    <strong>{{ t('signedPosting.vatInCostTitle') }}</strong>
+    {{ ' ' }}
+    {{
+      t('signedPosting.vatInCost', {
+        account: vatInCost.account,
+        amount: vatInCost.amount.replace(/\s/g, '\u00a0'),
+      })
+    }}
   </div>
   <div v-else-if="state === 'differs' && diff" data-test="posts-differently">
     <strong>{{ t('signedPosting.differsTitle') }}</strong>

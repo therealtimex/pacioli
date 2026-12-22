@@ -10,6 +10,11 @@
  * journal entry correcting an invoice posted before issue 221 (`corrects`),
  * it says what it corrects and the stock change of each place. Either way a
  * preview while VN-Q12 is open (the lead's conditions).
+ *
+ * Issue 287 (`vat`): the invoice's VAT can't be deducted, so it is added to
+ * what the goods cost, the same way. The amounts are then said as changes of
+ * the cost, with their sign, for stock, the cost of goods sold and any
+ * account units were issued to.
  */
 import { computed } from 'vue';
 import { amt } from '../lib/format';
@@ -33,11 +38,58 @@ const once = (field: 'rated' | 'atNet') => {
   for (const r of props.discount.rows) seen.set(r.item, r[field] ?? 0);
   return [...seen.values()].reduce((a, n) => a + n, 0);
 };
+/**
+ * Issue 287: how the goods' cost changes, by where they are. An invoice's
+ * amounts are taken off the cost, a debit note's are put on it.
+ */
+const vatWhere = computed(() => {
+  const sign = props.discount.kind === 'note' ? 1n : -1n;
+  const units = (rows: (string | undefined)[]) =>
+    sign * sumUnits(rows.map((r) => r ?? '0'));
+  const issued = new Map<string, bigint>();
+  for (const r of props.discount.rows)
+    for (const x of r.issued ?? [])
+      issued.set(x.account, (issued.get(x.account) ?? 0n) + units([x.amount]));
+  const gone = [...issued.values()].reduce((a, n) => a + n, 0n);
+  const say = (key: string, n: bigint, account = '') =>
+    n === 0n
+      ? []
+      : [
+          t(`receiptDiscount.${key}`, {
+            amount: amt(unitsToString(n), props.currency),
+            account,
+          }),
+        ];
+  return [
+    ...say('vatInStock', units(props.discount.rows.map((r) => r.inStock))),
+    ...say('vatSold', units(props.discount.rows.map((r) => r.sold)) - gone),
+    ...[...issued].flatMap(([account, n]) => say('vatIssued', n, account)),
+  ].join('; ');
+});
+const made = computed(() =>
+  props.discount.rows.reduce((a, r) => a + (r.made ?? 0), 0)
+);
+/** Issue 287: the VAT on units already sent back, as an amount. */
+const backAmount = computed(() =>
+  amt(back.value.replace(/^-/, ''), props.currency)
+);
 const lead = computed(() => {
   if (props.discount.kind === 'return')
-    return t(`receiptDiscount.return${posted()}`, {
-      receipt: props.discount.receipt,
-    });
+    return t(
+      `receiptDiscount.${props.discount.vat ? 'vatReturn' : 'return'}${posted()}`,
+      { receipt: props.discount.receipt }
+    );
+  if (props.discount.vat)
+    return t(
+      `receiptDiscount.${
+        props.discount.kind === 'note' ? 'vatNote' : 'vatBill'
+      }${posted()}`,
+      {
+        receipt: props.discount.receipt,
+        rated: once('rated'),
+        where: vatWhere.value,
+      }
+    );
   if (props.discount.kind === 'note') {
     const inStock = total('inStock');
     const sold = total('sold');
@@ -78,7 +130,11 @@ const lead = computed(() => {
         class="mt-1 text-sm"
         data-test="receipt-discount-at-net"
       >
-        {{ t('receiptDiscount.noteAtNet', { atNet: once('atNet') }) }}
+        {{
+          t(`receiptDiscount.${discount.vat ? 'vatNoteAtNet' : 'noteAtNet'}`, {
+            atNet: once('atNet'),
+          })
+        }}
       </p>
       <ul
         v-if="discount.kind === 'return'"
@@ -129,14 +185,27 @@ const lead = computed(() => {
         class="mt-1 text-sm"
         data-test="receipt-discount-back"
       >
-        {{ t('receiptDiscount.back', { back: amt(back, currency) }) }}
+        {{
+          discount.vat
+            ? t('receiptDiscount.vatBack', { back: backAmount })
+            : t('receiptDiscount.back', { back: amt(back, currency) })
+        }}
       </p>
-      <p class="mt-1 text-sm" data-test="receipt-discount-why">
-        {{ t('receiptDiscount.why') }}
+      <p
+        v-if="discount.vat && made"
+        class="mt-1 text-sm"
+        data-test="receipt-discount-made"
+      >
+        {{ t('receiptDiscount.vatMade', { count: made }) }}
       </p>
-      <p class="mt-1 text-sm" data-test="receipt-discount-preview">
-        {{ t('receiptDiscount.preview') }}
-      </p>
+      <template v-if="!discount.vat">
+        <p class="mt-1 text-sm" data-test="receipt-discount-why">
+          {{ t('receiptDiscount.why') }}
+        </p>
+        <p class="mt-1 text-sm" data-test="receipt-discount-preview">
+          {{ t('receiptDiscount.preview') }}
+        </p>
+      </template>
     </Notice>
   </div>
 </template>

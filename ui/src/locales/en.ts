@@ -405,6 +405,10 @@ export default language({
     'signedPosting.movedIn': 'When approval was requested, this payment was to post {whole} into {account} and {back} back out. It now posts {now} in, once. The balance, the debt settled and the write-off are the same. This approval is stale: ask the agent to request approval again.',
     'signedPosting.movedOut': 'When approval was requested, this payment was to post {whole} out of {account} and {back} back in. It now posts {now} out, once. The balance, the debt settled and the write-off are the same. This approval is stale: ask the agent to request approval again.',
     'signedPosting.movedNone': 'When approval was requested, this payment was to post {whole} in and out of {account}. No money moved, so it now posts nothing there. The balance, the debt settled and the write-off are the same. This approval is stale: ask the agent to request approval again.',
+    'signedPosting.vatInCostTitle':
+      'Pacioli now puts VAT you can’t deduct in the cost.',
+    'signedPosting.vatInCost':
+      'When approval was requested, this bill was to post {amount} to {account}. That VAT now goes to what was bought. What you owe the supplier is the same. This approval is stale: ask the agent to request approval again.',
     'books.oldWriteOffs': "Money in and money out each include {amount} that didn't move: differences closed on payments. The balance is right.",
     'books.correctedTax.paid': "Corrected: before Pacioli was updated for this company on {date}, this book showed the period's VAT and the VAT paid {amount} higher. The closing amount is the same.",
     'books.correctedTax.payable': 'Corrected: before Pacioli was updated for this company on {date}, this book showed the VAT payable {amount} higher.',
@@ -465,6 +469,8 @@ export default language({
     'batch.itemState.changed': 'changed since the request',
     'batch.itemState.postsDifferently': 'posts differently',
     'batch.itemState.moneyMoved': 'now posts only the money that moved',
+    'batch.itemState.vatInCost':
+      'now posts its VAT in the cost',
     'batch.itemState.pricingChanged': 'pricing changed',
     'batch.itemState.closeOutOfDate': 'close out of date',
     'batch.itemState.distributionOutOfDate': 'income distribution out of date',
@@ -748,6 +754,8 @@ export default language({
     'flag.vatCut': '8% VAT has ended',
     'flag.vatCutLeft': '8% VAT may have applied',
     'flag.vatNotDeducted': 'VAT can’t be deducted',
+    'flag.vatInCostLeft':
+      'Leaves an amount on 3389',
     'vatCut.titleEnded': '8% VAT after the rate ended',
     'vatCut.titleKept': '8% VAT kept on a later invoice',
     'vatNotDeducted.title':
@@ -762,44 +770,46 @@ export default language({
       'This puts {amount} on account 133 as if it could. That VAT belongs in the cost.',
     'vatNotDeducted.putsMany':
       'These {count} documents put {amount} in all on account 133 as if it could. That VAT belongs in the cost.',
-    'vatNotDeducted.approved':
-      'This is approved already, so ask your agent not to post it.',
     'vatNotDeducted.approvedEntry':
       'An approved journal entry can’t be changed or discarded. Let it post, then ask your agent to cancel it and draft it again with the VAT on the expense or asset account instead of 133. If its month is closed by then, or it is for goods in stock, ask your accountant first.',
     'vatNotDeducted.eachListed': 'For each document listed:',
-    'vatNotDeducted.receiptsToCheck':
-      'Check which of these brought these goods, and cancel only those: {names}.',
     'vatNotDeducted.each': 'Reject this batch. Then, for each document listed:',
     'vatNotDeducted.incomeTax':
       'If it stays there, costs are too low and the income tax comes out too high.',
-    'vatNotDeducted.reject.change':
-      'Reject it, and ask your agent to change it to the price including VAT, with no tax.',
-    'vatNotDeducted.reject.again':
-      'Reject it, and ask your agent to discard this draft and make a new one with the same invoice number, at the price including VAT and with no tax.',
-    'vatNotDeducted.reject.claim':
-      'Reject it, and ask your agent to discard this bill and file the claim again for the whole amount paid, without the VAT invoice details. Attach the invoice as its receipt.',
-    'vatNotDeducted.reject.asset':
-      'Reject it, and ask your agent to discard this draft and record the asset with a journal entry, at the price including VAT. The asset’s cost in the register includes the VAT too.',
     'vatNotDeducted.reject.entry':
       'Reject it, and ask your agent to put the VAT on the expense or asset account instead of 133. For goods in stock, ask your accountant first.',
-    'vatNotDeducted.ownTax':
-      'If the item has a tax of its own, use VAT-KKKNT-IN (0%).',
-    'vatNotDeducted.goods':
-      'The goods must be received at the price including VAT too. If their receipt is already posted without it, cancel that receipt and record it again first. If some of the goods are already sold, ask your accountant first.',
-    'vatNotDeducted.receipts':
-      'Already received: {names}.',
     'vatNotDeducted.template':
       'It comes from the recurring template {name}: ask your agent to change that too, or the next one is the same.',
-    'vatNotDeducted.draft.change':
-      'Ask your agent to change it to the price including VAT, with no tax.',
-    'vatNotDeducted.draft.again':
-      'Ask your agent to discard this draft and make a new one with the same invoice number, at the price including VAT and with no tax.',
-    'vatNotDeducted.draft.claim':
-      'Ask your agent to discard this bill and file the claim again for the whole amount paid, without the VAT invoice details. Attach the invoice as its receipt.',
-    'vatNotDeducted.draft.asset':
-      'Ask your agent to discard this draft and record the asset with a journal entry, at the price including VAT. The asset’s cost in the register includes the VAT too.',
     'vatNotDeducted.draft.entry':
       'Ask your agent to put the VAT on the expense or asset account instead of 133. For goods in stock, ask your accountant first.',
+    'vatInCost.title':
+      'VAT in the cost',
+    'vatInCost.is':
+      'The VAT on this bill, {amount}, is part of the cost.',
+    'vatInCost.isMany':
+      'The VAT on these {count} bills, {amount} in all, is part of the cost.',
+    'vatInCost.priceMore':
+      '{item}: this bill is {amount} more than receipt {receipts}, with VAT. That would stay on goods received not yet invoiced (3389). Check both against the supplier’s invoice, and ask your agent to correct the wrong one. If some of the goods are already sold, ask your accountant first.',
+    'vatInCost.priceLess':
+      '{item}: this bill is {amount} less than receipt {receipts}, with VAT. That would stay on goods received not yet invoiced (3389). Check both against the supplier’s invoice, and ask your agent to correct the wrong one. If some of the goods are already sold, ask your accountant first.',
+    'vatInCost.otherReceipt':
+      '{item} came in with {receipts}, but this bill wasn’t made from that receipt. {amount} would stay on goods received not yet invoiced (3389). Ask your agent to discard this bill and make it from the receipt.',
+    'vatInCost.otherReceiptPrice':
+      '{item} came in with {receipts}, but this bill wasn’t made from that receipt. A difference would stay on goods received not yet invoiced (3389). Ask your agent to discard this bill and make it from the receipt.',
+    'vatInCost.receiptsFit':
+      '{item}: several receipts fit ({receipts}). Tell your agent which one brought these goods, and ask it to make the bill from that receipt. Otherwise the VAT would stay on goods received not yet invoiced (3389).',
+    'vatInCost.severalReceipts':
+      '{item} came in with {receipts}, and a bill can be made from only one receipt. A difference would stay on goods received not yet invoiced (3389). Ask your agent to cancel these receipts, record them again at the price including VAT, and make the bill again. If some of the goods are already sold, ask your accountant first.',
+    'vatInCost.notReceived':
+      '{item}: no receipt is recorded yet. Once this bill is posted, ask your agent to make the receipt from it, so the goods come in at the price including VAT.',
+    'vatInCost.earlierYear':
+      '{amount} of the VAT is on goods that left the stock in an earlier financial year. This bill would put it in this year’s cost. Ask your accountant before it is posted.',
+    'vatInCost.reject':
+      'To have it corrected, reject it first.',
+    'vatInCost.rejectBatch':
+      'To have these corrected, reject this batch first.',
+    'vatInCost.approved':
+      'This is approved already, so ask your agent not to post it until this is settled.',
     'vatCutLeft.title': '10% VAT on goods delivered while 8% applied',
     'vatCutLeft.approval':
       'Check which rate these had when they were delivered. If it was 10%, this note is no reason to reject: some goods and services never had 8%. If it was 8%, the customer would pay too much VAT: reject this request and ask your agent to draft the invoice again at 8%.',
@@ -7400,6 +7410,30 @@ export default language({
       "{back} of the discount is on units already sent back to the supplier: it stays on goods received not yet invoiced until the debit note takes them back.",
     'receiptDiscount.preview':
       "A preview: how Vietnamese rules apply here is still being confirmed (VN-Q12).",
+    'receiptDiscount.vatBill':
+      'This bill’s VAT is part of what the goods received with {receipt} cost, less any discount on it. It changes their cost by: {where}.',
+    'receiptDiscount.vatBillPosted':
+      'This bill’s VAT is part of what the goods received with {receipt} cost, less any discount on it. It changed their cost by: {where}.',
+    'receiptDiscount.vatNote':
+      'This debit note takes back {rated} of the units received with {receipt}, and with them the VAT their bill added to their cost. It changes the cost by: {where}.',
+    'receiptDiscount.vatNotePosted':
+      'This debit note took back {rated} of the units received with {receipt}, and with them the VAT their bill added to their cost. It changed the cost by: {where}.',
+    'receiptDiscount.vatNoteAtNet':
+      '{atNet} of its units went back to the supplier at the price with that VAT already, so they are taken back at that price.',
+    'receiptDiscount.vatInStock':
+      '{amount} on the goods still in stock',
+    'receiptDiscount.vatSold':
+      '{amount} in the cost of goods sold',
+    'receiptDiscount.vatIssued':
+      '{amount} on {account}',
+    'receiptDiscount.vatMade':
+      '{count} of the units were used in production: their part is in the cost of goods sold.',
+    'receiptDiscount.vatBack':
+      '{back} is on units already sent back to the supplier: it stays on goods received not yet invoiced until the debit note takes them back.',
+    'receiptDiscount.vatReturn':
+      'This return sends back goods received with {receipt}, whose bill added its VAT to what they cost. Units not yet invoiced go back first, at the receipt’s price; then invoiced ones, at the price with their VAT:',
+    'receiptDiscount.vatReturnPosted':
+      'This return sent back goods received with {receipt}, whose bill added its VAT to what they cost. Units not yet invoiced went back first, at the receipt’s price; then invoiced ones, at the price with their VAT:',
     'stock.col.balanceQuantity': 'Quantity after',
     'stock.col.balanceValue': 'Value after',
     'stock.col.document': 'Document',
