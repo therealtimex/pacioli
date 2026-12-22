@@ -413,6 +413,44 @@ test('the agreement’s days: a sale before it is with others', async (t) => {
   t.end();
 });
 
+test('a line said to be for members still needs the agreement on its day', async (t) => {
+  const b = await books(false);
+  const sale = (date: string, amount: number) =>
+    b.invoice('SalesInvoice', MEMBER, INPUTS, amount, {
+      purpose: 'member-goods',
+      date,
+    });
+  await sale('2026-03-10', 10);
+  await sale('2026-05-10', 100);
+  t.deepEqual(
+    await b.split(),
+    ['agreement 10', 'agreement 100'],
+    'none recorded: not known, whatever the line says'
+  );
+  await b.agree('2026-04-01');
+  t.deepEqual(await b.split(), [100, 10, 0], 'the one before it: others');
+  t.deepEqual(await b.use(), { [MEMBER]: 100 });
+  t.end();
+});
+
+test('every line of a sale is in the member’s use, by its own share', async (t) => {
+  const b = await books(false);
+  await b.agree('2026-01-01');
+  const made = await b.write('create_draft_sales_invoice', {
+    party: MEMBER,
+    date: '2026-05-10',
+    items: [
+      { item: INPUTS, quantity: 1, rate: String(30 * M), tax: null },
+      { item: OTHER, quantity: 1, rate: String(20 * M), tax: null },
+    ],
+  });
+  const name = await b.post('SalesInvoice', String(made.name));
+  t.deepEqual(await b.use(), { [MEMBER]: 50 }, 'both lines');
+  await b.mark('SalesInvoice', name, 0, 'others');
+  t.deepEqual(await b.use(), { [MEMBER]: 20 }, 'only the second is left');
+  t.end();
+});
+
 test('a gift for the fund is the fund’s, whole, once the owner says so', async (t) => {
   const b = await example();
   const gift = await b.journal(b.acc('1121'), b.acc('711'), 10);
@@ -719,6 +757,26 @@ test('a sale to a member’s household: the member is named, and it is their use
   await b.takeBack('SalesInvoice', sold, '2026-07-01');
   t.deepEqual(await b.split(), [7, 10, 0], 'its return: the same side');
   t.deepEqual(await b.use(), { [MEMBER]: 7 }, 'and the same member');
+
+  // Named while a member; the owner then records that they had left before.
+  const late = await b.invoice('SalesInvoice', BUYER, INPUTS, 3, {
+    date: '2026-06-20',
+  });
+  await b.mark('SalesInvoice', late, 0, 'member-goods', SECOND);
+  t.deepEqual(await b.split(), [10, 10, 0]);
+  await recordCooperativeMember(b.fyo, {
+    action: 'leave',
+    party: SECOND,
+    date: '2026-05-31',
+    approverKind: 'human',
+    ...SAID,
+  } as Any);
+  t.deepEqual(
+    await b.split(),
+    [7, 13, 0],
+    'the member named had left by the sale’s day: others'
+  );
+  t.deepEqual(await b.use(), { [MEMBER]: 7 });
   t.end();
 });
 

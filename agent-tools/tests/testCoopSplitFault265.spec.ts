@@ -2383,6 +2383,27 @@ test('the approver of a sale to a member sees the agreement it counts under, or 
   );
   await write('submit_document', { schemaName: 'SalesInvoice', name: later });
   t.pass('none covers it: it is said, not refused');
+
+  // For members, but paid by someone who isn't one: no agreement to look for.
+  const fee = await write('create_draft_sales_invoice', {
+    party: BUYER,
+    date: '2026-05-10',
+    items: [
+      {
+        item: INPUTS,
+        quantity: 1,
+        rate: '1000000',
+        tax: null,
+        cooperativePurpose: 'member-brokering',
+      },
+    ],
+  });
+  const asked = await ask(String(fee.name ?? fee.draft?.name));
+  t.equal(
+    (await call('get_approval', { id: asked })).memberAgreement,
+    undefined,
+    'a brokering fee from a buyer: the buyer needs no agreement'
+  );
   t.end();
 });
 
