@@ -388,7 +388,7 @@ test('issue 273: returns that together bring back more than was sold', async (t)
   await g.post(two[0]);
   t.ok((await g.figures(two[0])).posted, 'the first alone posts');
 
-  // Without points: as before, judged at posting.
+  // Without points: the same (issue 288).
   const plain = await b.sell(await b.customer(300), 0, [b.line(3)], {
     redeemLoyaltyPoints: false,
   });
@@ -396,10 +396,12 @@ test('issue 273: returns that together bring back more than was sold', async (t)
     (await b.draft(plain, [2])).name as string,
     (await b.draft(plain, [2])).name as string,
   ];
-  const batch = await g.askBatch(both);
-  await g.decideBatch(batch);
-  const { result } = await g.postBatch(batch);
-  t.equal(result.stoppedAt?.name, both[1], 'without points: stops at posting');
+  t.ok(
+    (await why(() => g.askBatch(both))).includes(
+      `Take ${both[1]} out of the batch.`
+    ),
+    'without points: refused too'
+  );
   await b.fyo.close();
   t.end();
 });

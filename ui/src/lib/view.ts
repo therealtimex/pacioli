@@ -127,6 +127,8 @@ export interface DismissedControlFinding extends ControlFinding {
 export interface BatchSummary {
   documents: number;
   bySchema: Record<string, number>;
+  /** Of those, the returns (credit and debit notes, goods sent back), when any. */
+  returns?: Record<string, number>;
   dateRange: { from: string | null; to: string | null };
   accounts: { account: string; debit: string; credit: string }[];
   totals: { debit: string; credit: string };

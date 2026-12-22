@@ -374,11 +374,12 @@ test('issue 273: a return posted and then cancelled is named once', async (t) =>
     sale: sale.name,
     posted: [names[0]],
     cancelled: [],
+    points: true,
   });
   await ((await load(names[0])) as Any).cancel();
   t.deepEqual(
     await moved(),
-    { sale: sale.name, posted: [], cancelled: [names[0]] },
+    { sale: sale.name, posted: [], cancelled: [names[0]], points: true },
     'as cancelled, not as posted too'
   );
   await b.fyo.close();
@@ -387,7 +388,9 @@ test('issue 273: a return posted and then cancelled is named once', async (t) =>
 
 test('issue 273: the refusal names every return that moved', (t) => {
   const said = (posted: string[], cancelled: string[]) =>
-    returnsMovedSentence({ sale: 'S', posted, cancelled }).split('. ')[0];
+    returnsMovedSentence({ sale: 'S', posted, cancelled, points: true }).split(
+      '. '
+    )[0];
   const since = ' Since approval was asked for, ';
   t.equal(said(['A'], []), `${since}another return of S changed: A posted`);
   t.equal(

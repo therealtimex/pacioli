@@ -731,10 +731,14 @@ const us = books('us');
       await creditNote(sold),
       await creditNote(sold),
     ];
-    // Each fits alone; the two together don't: judged at posting, as before.
-    const both = await b.requestBatch(first, second);
-    t.ok(both, 'a batch of two that each fit alone is still asked for');
-    await b.decideB(both, 'reject');
+    // Each fits alone; the two together don't: posting would stop at the
+    // second, so the batch isn't asked for (issue 288).
+    const both = await b.refused(() => b.requestBatch(first, second));
+    t.equal(both.details?.issues?.[0]?.coreCode, RETURN, both.message);
+    t.ok(
+      both.message.includes(`This batch posts ${first} first`),
+      'it names the one that posts first'
+    );
 
     const waiting = await b.request(second);
     const batch = await b.requestBatch(third, await b.sale());

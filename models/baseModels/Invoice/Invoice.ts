@@ -3559,7 +3559,7 @@ export abstract class Invoice extends Transactional {
    *   took what was left, and no longer posted as approved.
    * Another session's first, as they post. A draft outside a till is never
    * counted: it paid nothing back, and posts only once the till's have.
-   * Issue 273: for one a batch previews, those the batch posts before it.
+   * Issues 273, 288: for one a batch previews, those the batch posts before it.
    * Empty for any other document.
    */
   async pendingTillReturnsBefore(original: Invoice): Promise<Invoice[]> {
@@ -3605,22 +3605,22 @@ export abstract class Invoice extends Transactional {
   }
 
   /**
-   * Issue 273: the returns of points sales a batch posts before this one, for
-   * a preview of what this one will post (agent-tools/batches.ts). Set on the
+   * Issues 273, 288: this invoice's returns that a batch posts before this
+   * one, for a preview of what it will post (agent-tools/batches.ts). Set on the
    * batch's own instance only, which is never cached: no save, and no return
    * outside the batch, sees drafts that haven't posted.
    */
   _plannedBefore?: Invoice[];
 
-  /** Those of them of this sale, less any posted since: read as posted. */
+  /** Those of them still drafts: one posted since is read as posted. */
   async plannedReturnsBefore(): Promise<Invoice[]> {
     if (!this._plannedBefore?.length) return [];
     const drafts = (await this.fyo.db.getAllRaw(this.schemaName, {
       fields: ['name'],
       filters: { returnAgainst: this.returnAgainst!, submitted: false },
     })) as { name: string }[];
-    return this._plannedBefore.filter((r) =>
-      drafts.some((d) => d.name === r.name)
+    return this._plannedBefore.filter(
+      (r) => r.name !== this.name && drafts.some((d) => d.name === r.name)
     );
   }
 
