@@ -1,0 +1,3 @@
+### Fixed
+
+- **An invoice can be drafted from a receipt or a shipment when its goods are both bought and sold** (Refs #256). An item has one tax template, and in Vietnam and Singapore a template is for sales or for purchases, so one of the two invoices was refused. Pacioli now uses the matching template for that side when there is exactly one, and says so on the approval for you to check against the supplier's invoice. In Vietnam that is 10%, and 8% while the reduced rate applies; in Singapore, standard-rated and exempt supplies. For anything else, such as 5% or export goods, or when the other party may be abroad, it asks your agent for the tax of each line instead of guessing. The item itself is never changed.

@@ -9773,6 +9773,28 @@ export default language({
     'restrictions.invoice.notIncome': 'This line’s item doesn’t post to an income account, so it can’t name a donor restriction. Enter the gift on an item that posts to income; if this line isn’t a restricted gift, choose Without donor restrictions.',
     'restrictions.invoice.notIncomeAt': 'This line’s item posts to {account}, not to an income account, so it can’t name a donor restriction. Enter the gift on an item that posts to income; if this line isn’t a restricted gift, choose Without donor restrictions.',
     'restrictions.invoice.discounted': 'A pricing rule gives this line’s item a discount, so the line can’t name a donor restriction: the restriction would record more than was given. Enter the gift on an item without a discount, at the amount actually given.',
+    'taxChosen.title':
+      'Pacioli chose this tax',
+    'taxChosen.counterpart.bill':
+      'Line {line}, {item}: {tax}. The item’s own tax, {itemTax}, is for sales, so Pacioli used the purchase template of the same rate and kind. Check it against the supplier’s invoice.',
+    'taxChosen.counterpart.sale':
+      'Line {line}, {item}: {tax}. The item’s own tax, {itemTax}, is for purchases, so Pacioli used the sales template of the same rate and kind. Check that it is right for this sale.',
+    'taxChosen.order.bill':
+      'Line {line}, {item}: {tax}, as on order {order}. The item’s own tax, {itemTax}, is for sales.',
+    'taxChosen.order.sale':
+      'Line {line}, {item}: {tax}, as on order {order}. The item’s own tax, {itemTax}, is for purchases.',
+    'taxChosen.orderCounterpart.bill':
+      'Line {line}, {item}: {tax}. The tax on order {order}, {orderTax}, is for sales, so Pacioli used the purchase template of the same rate and kind. Check it against the supplier’s invoice.',
+    'taxChosen.orderCounterpart.sale':
+      'Line {line}, {item}: {tax}. The tax on order {order}, {orderTax}, is for purchases, so Pacioli used the sales template of the same rate and kind. Check that it is right for this sale.',
+    'draft.lineRefusal.itemDefaultTaxPurchase':
+      'Item {item} has the tax template {tax} by default, which is for sales. For this purchase, choose {takes}, or another tax template.',
+    'draft.lineRefusal.itemDefaultTaxSale':
+      'Item {item} has the tax template {tax} by default, which is for purchases. For this sale, choose {takes}, or another tax template.',
+    'draft.lineRefusal.itemDefaultTaxPurchaseNone':
+      'Item {item} has the tax template {tax} by default, which is for sales. For this purchase, choose a purchase tax template.',
+    'draft.lineRefusal.itemDefaultTaxSaleNone':
+      'Item {item} has the tax template {tax} by default, which is for purchases. For this sale, choose a sales tax template.',
     'draft.lineRefusal.itemDefaultTax':
       'Item {item} has the tax template {tax} by default, and the books put it on every line of this item. Choose {tax}, or another tax template, for this line.',
     'draft.lineRefusal.discountsOff': 'Pricing rule {rule} gives this item a discount, but discounts are off in this company’s accounting settings, so this line can’t be saved. Ask your agent to turn discounts on, with a discount account, or to disable the rule.',

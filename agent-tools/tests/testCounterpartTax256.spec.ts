@@ -10,10 +10,12 @@ import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
-import { decideApproval } from '../approvals';
+import { decideApproval, getApproval } from '../approvals';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { AGENT_TOOL_CALL } from '../store';
+import { withTaxChosen } from '../taxChosen';
 
 const APPROVER_TOKEN = 'test-approver-token-counterpart-256';
 const fyo = getTestFyo({ postingGate: approvalsPostingGate });
@@ -22,6 +24,7 @@ const fyo = getTestFyo({ postingGate: approvalsPostingGate });
 type Any = any;
 let seq = 0;
 let location = '';
+let tokenBefore: string | undefined;
 
 const write = async (tool: string, input: Record<string, unknown>) =>
   (
@@ -84,6 +87,7 @@ const taxes = (r: Any) =>
   r.refused ? `refused: ${String(r.message)}` : r.items.map((l: Any) => l.tax);
 
 test('256: setup', async (t) => {
+  tokenBefore = process.env.PACIOLI_APPROVER_TOKEN;
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
   const options = await resolveSetupWizardOptions(fyo, {
     country: 'Vietnam',
@@ -102,6 +106,8 @@ test('256: setup', async (t) => {
     ['Hàng bán 10', 'VAT-10-OUT'],
     ['Hàng mua 10', 'VAT-10-IN'],
     ['Hàng xuất khẩu', 'VAT-0-OUT'],
+    ['Hàng mua 8', 'VAT-8-IN'],
+    ['Hàng bán 8', 'VAT-8-OUT'],
   ])
     await write('create_item', {
       name,
@@ -111,7 +117,7 @@ test('256: setup', async (t) => {
       tax,
       trackItem: true,
     });
-  t.ok(location, 'a shop with three goods, each bought and sold');
+  t.ok(location, 'a shop with goods both bought and sold');
 });
 
 test('256: one item both ways, neither touching the item', async (t) => {
@@ -119,11 +125,19 @@ test('256: one item both ways, neither touching the item', async (t) => {
     const bill = await attempt('draft_invoice_from_receipt', {
       receipt: await received(item),
     });
-    t.deepEqual(taxes(bill), ['VAT-10-IN'], `${item}: the bill is on VAT-10-IN`);
+    t.deepEqual(
+      taxes(bill),
+      ['VAT-10-IN'],
+      `${item}: the bill is on VAT-10-IN`
+    );
     const sale = await attempt('draft_invoice_from_shipment', {
       shipment: await shipped(item),
     });
-    t.deepEqual(taxes(sale), ['VAT-10-OUT'], `${item}: the sale is on VAT-10-OUT`);
+    t.deepEqual(
+      taxes(sale),
+      ['VAT-10-OUT'],
+      `${item}: the sale is on VAT-10-OUT`
+    );
   }
 });
 
@@ -154,7 +168,216 @@ test('256: a refusal lists the templates that fit', async (t) => {
   );
 });
 
+/** A bill drafted from a receipt of an order whose line is on `tax`. */
+async function billFromOrder(item: string, tax: string, date?: string) {
+  const po = await write('create_draft_purchase_order', {
+    party: 'NCC Mẫu',
+    date: '2026-07-01',
+    items: [{ item, quantity: 5, rate: '100000', tax }],
+  });
+  await write('confirm_order', { order: po.name });
+  const receipt = (
+    await write('draft_receipt_from_order', {
+      order: po.name,
+      location,
+      date: '2026-07-02',
+    })
+  ).draft.name as string;
+  await post('PurchaseReceipt', receipt);
+  return {
+    order: po.name as string,
+    bill: await attempt('draft_invoice_from_receipt', { receipt, date }),
+  };
+}
+
+test('256: a line that came from an order starts from the order', async (t) => {
+  const own = await billFromOrder('Hàng bán 10', 'VAT-8-IN');
+  t.deepEqual(taxes(own.bill), ['VAT-8-IN'], "the order's own purchase tax");
+  t.equal(
+    own.bill.taxChosen?.[0]?.note,
+    `Line 1, Hàng bán 10: VAT-8-IN, as on order ${own.order}. The item's own tax, VAT-10-OUT, is for sales.`,
+    'said, with the order'
+  );
+  const other = await billFromOrder('Hàng bán 10', 'VAT-8-OUT');
+  t.deepEqual(
+    [taxes(other.bill), other.bill.taxChosen?.[0]?.from],
+    [['VAT-8-IN'], 'orderCounterpart'],
+    "the order's sales tax: its counterpart, not the item's"
+  );
+  const late = await billFromOrder('Hàng bán 10', 'VAT-8-IN', '2027-01-05');
+  t.equal(
+    late.bill.details?.lines?.[0]?.reason,
+    'CUT_DATE_UNKNOWN',
+    "the order's 8% on a bill dated after the cut: not chosen either"
+  );
+  const right = await billFromOrder('Hàng mua 10', 'VAT-8-IN');
+  t.deepEqual(
+    [taxes(right.bill), right.bill.taxChosen],
+    [['VAT-10-IN'], undefined],
+    "an item already on the right side: as before, the item's"
+  );
+});
+
+test("256: the year's end, by the shipment for a sale", async (t) => {
+  await received('Hàng mua 8', '2026-12-01');
+  const shipment = await shipped('Hàng mua 8', '2026-12-30');
+  const sale = await attempt('draft_invoice_from_shipment', {
+    shipment,
+    date: '2027-01-05',
+  });
+  t.deepEqual(taxes(sale), ['VAT-8-OUT'], 'shipped 30/12, invoiced 05/01: 8%');
+  const bill = await attempt('draft_invoice_from_receipt', {
+    receipt: await received('Hàng bán 8', '2026-12-30'),
+    date: '2027-01-05',
+  });
+  t.equal(
+    bill.details?.lines?.[0]?.reason,
+    'CUT_DATE_UNKNOWN',
+    "a bill dated 05/01: the supplier's date decides"
+  );
+});
+
+test('256: what is refused, on its field; nothing is saved', async (t) => {
+  const receipt = await received('Hàng bán 10');
+  const count = async () =>
+    (await fyo.db.getAllRaw('PurchaseInvoice', { fields: ['name'] })).length;
+  const before = await count();
+  for (const [lineTaxes, field, what] of [
+    [[{ line: 2, tax: 'VAT-8-IN' }], 'lineTaxes[0].line', 'no such line'],
+    [
+      [
+        { line: 1, tax: 'VAT-8-IN' },
+        { line: 1, tax: 'VAT-10-IN' },
+      ],
+      'lineTaxes[1].line',
+      'a line named twice',
+    ],
+    [[{ line: 1, tax: 'VAT-7-IN' }], 'lineTaxes[0].tax', 'no such template'],
+    [[{ line: 1, tax: null }], 'lineTaxes[0].tax', "none, over the item's"],
+    [[{ line: 1, tax: 'VAT-8-OUT' }], 'lineTaxes[0].tax', 'the other side'],
+  ] as const) {
+    const r = await attempt('draft_invoice_from_receipt', {
+      receipt,
+      lineTaxes,
+    });
+    t.equal(r.details?.field, field, `${what}: ${field}`);
+  }
+  t.equal(await count(), before, 'no draft was left');
+  const none = await attempt('draft_invoice_from_receipt', {
+    receipt,
+    lineTaxes: [{ line: 1, tax: null }],
+  });
+  t.ok(
+    /is for sales; for this purchase, pass tax: "VAT-10-IN"/.test(none.message),
+    'no tax: the refusal names the purchase template, not the sales one'
+  );
+  const typed = await attempt('create_draft_sales_invoice', {
+    party: 'KH Mẫu',
+    date: '2026-07-01',
+    items: [{ item: 'Hàng mua 10', quantity: 1, rate: '1', tax: null }],
+  });
+  const issue = typed.details?.issues?.find(
+    (i: Any) => i.field === 'items[0].tax'
+  );
+  t.deepEqual(
+    [issue?.code, issue?.params?.takes],
+    ['ITEM_DEFAULT_TAX_SALE', 'VAT-10-OUT'],
+    'a typed sale: likewise, for the page to word'
+  );
+});
+
+test('256: what the approver reads', async (t) => {
+  const key = `counterpart-256-replayed`;
+  const receipt = await received('Hàng bán 10');
+  const input = { receipt, idempotencyKey: key };
+  const bill = await write('draft_invoice_from_receipt', input);
+  const note =
+    "Line 1, Hàng bán 10: VAT-10-IN. The item's own tax, VAT-10-OUT, is for sales, so Pacioli used the purchase template of the same rate and kind. Check it against the supplier's invoice.";
+  t.equal(bill.taxChosen?.[0]?.note, note, "in the tool's answer");
+  t.deepEqual(
+    (await write('draft_invoice_from_receipt', input)).taxChosen,
+    bill.taxChosen,
+    'the same when the call is repeated'
+  );
+  const on = { schemaName: 'PurchaseInvoice', name: bill.name as string };
+  const { approval } = await write('request_approval', on);
+  t.equal(approval.taxChosen?.[0]?.note, note, 'on the approval');
+  const stored = await getApproval(fyo, approval.id);
+  t.notOk(
+    JSON.stringify(stored?.snapshot).includes('taxChosen'),
+    'not part of what is signed'
+  );
+  t.deepEqual(
+    await withTaxChosen(fyo, { ...on, action: 'cancel' }),
+    {},
+    'not on a cancellation'
+  );
+
+  // A call interrupted after its draft was saved: the note was saved with it.
+  const row = (
+    await fyo.db.getAllRaw(AGENT_TOOL_CALL, {
+      fields: ['response'],
+      filters: { name: key },
+    })
+  )[0] as { response: string };
+  const keep = (response: string | null, status = 'completed') =>
+    fyo.db.update(AGENT_TOOL_CALL, {
+      name: key,
+      status,
+      bootId: 'an-earlier-boot',
+      response,
+    });
+  const { taxChosen } = JSON.parse(row.response) as Any;
+  await keep(JSON.stringify({ checkpoint: { taxChosen } }), 'pending');
+  t.equal(
+    (await withTaxChosen(fyo, on)).taxChosen?.[0]?.note,
+    note,
+    'an interrupted call: still on the approval'
+  );
+  const resumed = await write('draft_invoice_from_receipt', input);
+  t.deepEqual(
+    [resumed.name, resumed.taxChosen],
+    [bill.name, bill.taxChosen],
+    'and in the answer when it is resumed'
+  );
+  // The lead: a record that is missing or can't be read shows no note.
+  for (const broken of [null, '{"taxChosen": [', '{"taxChosen": [null, 3]}']) {
+    await keep(broken);
+    t.deepEqual(await withTaxChosen(fyo, on), {}, `${String(broken)}: no note`);
+  }
+  await keep(row.response);
+  t.ok((await withTaxChosen(fyo, on)).taxChosen, 'whole again: the note');
+
+  // The agent sends the lines again with the same tax: its choice now.
+  await write('update_draft_invoice', {
+    ...on,
+    party: 'NCC Mẫu',
+    date: '2026-07-01',
+    items: [
+      { item: 'Hàng bán 10', quantity: 10, rate: '100000', tax: 'VAT-10-IN' },
+    ],
+  });
+  t.deepEqual(await withTaxChosen(fyo, on), {}, 'the lines sent again: gone');
+
+  const stated = await write('draft_invoice_from_receipt', {
+    receipt: await received('Hàng bán 10'),
+    lineTaxes: [{ line: 1, tax: 'VAT-10-IN' }],
+  });
+  t.equal(stated.taxChosen, undefined, 'a stated tax has no note');
+  const items = (await fyo.db.getAllRaw('Item', {
+    fields: ['name', 'tax'],
+    filters: { name: ['in', ['Hàng bán 10', 'Hàng mua 10']] },
+  })) as { name: string; tax: string }[];
+  t.deepEqual(
+    items.map((i) => i.tax).sort(),
+    ['VAT-10-IN', 'VAT-10-OUT'],
+    'and the items keep their own tax'
+  );
+});
+
 test('256: cleanup', async (t) => {
+  if (tokenBefore === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+  else process.env.PACIOLI_APPROVER_TOKEN = tokenBefore;
   await fyo.close();
   t.end();
 });

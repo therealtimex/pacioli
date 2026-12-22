@@ -271,6 +271,8 @@ export interface BatchItem {
   /** Issue 208: goods out at a cost of 0, and why, read live. */
   costsNothing?: CostsNothingRow[];
   receiptDiscount?: ReceiptDiscount;
+  /** Issue 256: the taxes Pacioli chose on it (not signed). */
+  taxChosen?: TaxChosen[];
   /** Issue 237: open control findings naming it, read live; information. */
   controlFindings?: ControlFinding[];
   /** Issue 237 round 3: the dismissed ones, each with its dismissal. */
@@ -638,6 +640,8 @@ export interface Approval {
   /** Issue 208: goods out at a cost of 0, and why, read live. */
   costsNothing?: CostsNothingRow[];
   receiptDiscount?: ReceiptDiscount;
+  /** Issue 256: the taxes Pacioli chose on it (not signed). */
+  taxChosen?: TaxChosen[];
   /** Issue 237: open control findings naming it, read live; information. */
   controlFindings?: ControlFinding[];
   /** Issue 237 round 3: the dismissed ones, each with its dismissal. */
@@ -2405,6 +2409,19 @@ export type FixedAssetWarning =
       laterPosted?: FixedAssetLaterEntry[];
       words?: { en: string; vi: string };
     };
+
+/** Issue 256: a line's tax Pacioli chose, and what it started from. */
+export interface TaxChosen {
+  line: number;
+  row: string;
+  item: string;
+  itemTax: string;
+  tax: string;
+  from: 'counterpart' | 'order' | 'orderCounterpart';
+  order?: string;
+  orderTax?: string;
+  note: string;
+}
 
 /** Task fa3: what a document carries (approval, batch item, draft page). */
 export interface FixedAssetWarningsRead {

@@ -41,14 +41,19 @@ export function categoryRate(category: VatCategory): number {
 }
 
 /**
- * Issue 256: the categories that belong to the goods, so that an item's
- * template for one side may stand for the other side's
- * (models/baseModels/Tax/counterpartTax.ts). 0 and KKKNT belong to the deal
- * (goods exported at 0% were normally bought with VAT). KCT isn't here:
- * goods can be KCT for one seller and not for another; adding 'KCT' to this
- * line is all it takes once an accountant says it carries.
+ * Issue 256: the categories an item's template for one side may carry to the
+ * other (models/baseModels/Tax/counterpartTax.ts): the ones that don't depend
+ * on who sells or buys. Read by finance-architect on 2026-12-21, to be
+ * confirmed by an accountant (VAT Law, consolidated 12/VBHN-VPQH):
+ * - 10: everything not listed at another rate (Art. 9(3)).
+ * - 8: the cut applies alike at import, production and trade (Decree
+ *   174/2025 Art. 1(1)(c)), on the days it is in force.
+ * - Not 5 or KCT: the same farm produce is KCT from the grower and not
+ *   declared between companies (Art. 5(1)), and 5% to others (Art.
+ *   9(2)(d)). A template can't tell rice from medicine.
+ * - Not 0 or KKKNT: they belong to the deal.
  */
-export const VAT_CATEGORIES_OF_GOODS: readonly VatCategory[] = ['10', '8', '5'];
+export const VAT_CATEGORIES_OF_GOODS: readonly VatCategory[] = ['10', '8'];
 
 export const VN_DATE_FORMAT = 'dd/MM/yyyy';
 

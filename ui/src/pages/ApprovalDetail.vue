@@ -94,6 +94,7 @@ import CostsNothingNote from '../components/CostsNothingNote.vue';
 import ReceiptDiscountNote from '../components/ReceiptDiscountNote.vue';
 import ControlFindingsNote from '../components/ControlFindingsNote.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
+import TaxChosenNote from '../components/TaxChosenNote.vue';
 import {
   changeKind,
   warningIdentity,
@@ -1010,6 +1011,11 @@ usePageTitle(() =>
               v-if="approval.receiptDiscount"
               :discount="approval.receiptDiscount"
               :currency="companyCurrency"
+            />
+            <!-- Issue 256: a tax Pacioli chose, for the approver to check. -->
+            <TaxChosenNote
+              :chosen="approval.taxChosen"
+              :schema-name="approval.schemaName"
             />
             <!-- Issue 237: a possible duplicate; a warning, approve stays. -->
             <ControlFindingsNote

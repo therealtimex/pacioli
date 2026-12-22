@@ -85,8 +85,9 @@ export async function viaLineTaxes<T>(
     return await fn();
   } catch (error) {
     if (error instanceof LineTaxNeededError) {
+      const { lines } = error;
       const at = stated.findIndex((l) =>
-        error.lines.some((n) => n.statedTax && n.line === l.line)
+        lines.some((n) => n.statedTax && n.line === l.line)
       );
       throw new AgentToolError(
         error.code === 'SG_GST_CODE_OTHER_SIDE'

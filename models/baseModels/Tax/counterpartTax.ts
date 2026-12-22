@@ -57,8 +57,8 @@ export interface CounterpartContext {
   /** The invoice's date, YYYY-MM-DD. */
   date: string;
   /**
-   * The shipment's date, for a sale drafted from one: the day that decides
-   * Vietnam's 8% cut (the lead, on issue 258).
+   * The shipment's date, for a sale drafted from one: it decides Vietnam's
+   * 8% cut when that had ended by the invoice's date (issue 258).
    */
   shipmentDate?: string;
   party?: string | null;
@@ -183,21 +183,24 @@ function kindOf(fyo: Fyo, tax: string): string | null {
 }
 
 /**
- * The day that decides the 8% cut, and what it is the date of: a sale's
- * shipment, else the invoice's own (for a bill, the supplier's). Until issue
- * 258 is merged this and `cutOn` stand in for its vatRateDay and vatCutOn
+ * Whether the 8% cut applies, and the day that decides: the invoice's own
+ * date (for a bill, the supplier's); if the cut had ended by then, a sale's
+ * shipment. Until issue 258 is merged this stands in for its vatCutFor
  * (models/regionalModels/vn/vatCut.ts), with the same answers.
  */
-const cutDayOf = (ctx: CounterpartContext) =>
-  ctx.side === 'sales' && ctx.shipmentDate
-    ? { day: ctx.shipmentDate, of: 'shipment' }
-    : { day: ctx.date, of: 'invoice' };
-
-const cutOn = (day: string) => ({
-  from: HOUSEHOLD_VAT_CUT.from,
-  through: HOUSEHOLD_VAT_CUT.through,
-  inForce: day >= HOUSEHOLD_VAT_CUT.from && day <= HOUSEHOLD_VAT_CUT.through,
-});
+function cutFor(ctx: CounterpartContext) {
+  const { from, through } = HOUSEHOLD_VAT_CUT;
+  const on = (day: string, of: 'invoice' | 'shipment') => ({
+    day,
+    of,
+    from,
+    through,
+    inForce: day >= from && day <= through,
+  });
+  return ctx.side === 'sales' && ctx.shipmentDate && ctx.date > through
+    ? on(ctx.shipmentDate, 'shipment')
+    : on(ctx.date, 'invoice');
+}
 
 /** Why the 8% template isn't Pacioli's to choose here, or null. */
 function outsideCut(
@@ -207,19 +210,11 @@ function outsideCut(
 ): string | null {
   if (!isVietnamCompany(fyo) || parseVatTemplateName(tax)?.category !== '8')
     return null;
-  const { day, of } = cutDayOf(ctx);
-  const cut = cutOn(day);
-  return cut.inForce
+  const { day, of, from, through, inForce } = cutFor(ctx);
+  return inForce
     ? null
-    : `Pacioli knows the 8% cut only for ${cut.from} to ${cut.through}, and the ${of} is dated ${day}`;
+    : `Pacioli knows the 8% cut only for ${from} to ${through}, and the ${of} is dated ${day}`;
 }
-
-/** Letters only, without marks: "Việt Nam" and "Vietnam" are one country. */
-const plain = (v: unknown) =>
-  String(v ?? '')
-    .normalize('NFD')
-    .replace(/[^A-Za-z]/g, '')
-    .toLowerCase();
 
 /** Why the other party may be abroad, so the tax may differ; else null. */
 async function partyAbroad(
@@ -241,16 +236,14 @@ async function partyAbroad(
     if (row?.foreignContractor)
       return `the ${who} is marked as a foreign contractor, ${so}`;
     if (row?.address) {
+      // Both are names from the same list of countries.
       const country = await fyo.getValue(
         ModelNameEnum.Address,
         row.address as string,
         'country'
       );
-      const home = [
-        fyo.singles.AccountingSettings?.country,
-        fyo.singles.SystemSettings?.countryCode,
-      ].map(plain);
-      if (plain(country) && !home.includes(plain(country)))
+      const home = fyo.singles.AccountingSettings?.country;
+      if (country && home && country !== home)
         return `the ${who}'s address is in ${String(country)}, ${so}`;
     }
   }
@@ -300,6 +293,18 @@ async function templatesFor(fyo: Fyo, side: TaxSide) {
   };
 }
 
+/** Why a kind doesn't carry to the other side. */
+function kindOfDeal(fyo: Fyo, tax: string): string {
+  const category = isVietnamCompany(fyo)
+    ? parseVatTemplateName(tax)?.category
+    : undefined;
+  if (category === '5' || category === 'KCT')
+    return '5% and not-subject goods can change kind with the seller and the buyer: farm produce is not subject from the grower, not declared between companies, and 5% to others (VAT Law Art. 5(1), 9(2)(d))';
+  if (category === '0')
+    return '0% depends on the sale being an export, not on the goods';
+  return `${tax} depends on the deal, not only on the goods`;
+}
+
 export type Counterpart =
   | { tax: string }
   | { reason: NoCounterpart; why: string };
@@ -315,11 +320,7 @@ export async function counterpartOf(
 ): Promise<Counterpart> {
   const no = (reason: NoCounterpart, why: string) => ({ reason, why });
   const kind = kindOf(fyo, tax);
-  if (!kind)
-    return no(
-      'KIND_OF_DEAL',
-      `${tax} depends on the deal or on who sells, not only on the goods`
-    );
+  if (!kind) return no('KIND_OF_DEAL', kindOfDeal(fyo, tax));
   if (
     isSingaporeCompany(fyo) &&
     kind === 'standard' &&
@@ -337,13 +338,14 @@ export async function counterpartOf(
   if (ended) return no('CUT_DATE_UNKNOWN', ended);
   if (
     isSingaporeCompany(fyo) &&
-    kind === 'standard' &&
     ctx.side === 'purchase' &&
     !(await supplierGstNumber(fyo, ctx.party))
   )
     return no(
       'SUPPLIER_NOT_REGISTERED',
-      'the supplier has no GST registration number on file (TX if it charged GST, NR if it is not registered)'
+      `the supplier has no GST registration number on file (NR if it isn't registered; if it is, ${
+        kind === 'standard' ? 'TX' : 'EP'
+      })`
     );
 
   const rates = await ratesOf(fyo, tax);

@@ -73,6 +73,7 @@ import CostsNothingNote from '../components/CostsNothingNote.vue';
 import PointsBackCard from '../components/PointsBackCard.vue';
 import PointsSpentCard from '../components/PointsSpentCard.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
+import TaxChosenNote from '../components/TaxChosenNote.vue';
 import { isVietnam } from '../lib/vatReturn';
 import type { EInvoiceOne } from '../lib/einvoices';
 
@@ -439,6 +440,12 @@ const printing = printState();
         :currency="session.company?.currency ?? null"
         id-base="fa-doc"
         context="draft"
+      />
+      <!-- Issue 256: a draft's tax Pacioli chose, to check before posting. -->
+      <TaxChosenNote
+        v-if="state === 'draft'"
+        :chosen="d.taxChosen"
+        :schema-name="schemaName"
       />
       <Notice v-if="state === 'cancelled'" level="note">{{
         t('docPage.cancelled')

@@ -10304,6 +10304,28 @@ export default language({
     'restrictions.invoice.notIncome': 'Towar lub usługa w tym wierszu nie trafia na konto przychodu, więc wiersz nie może wskazać ograniczenia darczyńcy. Wpisz darowiznę na towar lub usługę księgowane jako przychód; jeśli ten wiersz nie jest darowizną z ograniczeniem, wybierz „Bez ograniczeń darczyńców”.',
     'restrictions.invoice.notIncomeAt': 'Towar lub usługa w tym wierszu trafia na konto „{account}”, a nie na konto przychodu, więc wiersz nie może wskazać ograniczenia darczyńcy. Wpisz darowiznę na towar lub usługę księgowane jako przychód; jeśli ten wiersz nie jest darowizną z ograniczeniem, wybierz „Bez ograniczeń darczyńców”.',
     'restrictions.invoice.discounted': 'Reguła cenowa daje rabat na towar lub usługę w tym wierszu, więc wiersz nie może wskazać ograniczenia darczyńcy: ograniczenie zapisałoby więcej, niż przekazano. Wpisz darowiznę na towar lub usługę bez rabatu, w kwocie faktycznie przekazanej.',
+    'taxChosen.title':
+      'Ten podatek wybrało Pacioli',
+    'taxChosen.counterpart.bill':
+      'Wiersz {line}, {item}: {tax}. Podatek pozycji to {itemTax}, szablon sprzedażowy, więc Pacioli użyło szablonu zakupowego o tej samej stawce i tym samym rodzaju. Porównaj z fakturą dostawcy.',
+    'taxChosen.counterpart.sale':
+      'Wiersz {line}, {item}: {tax}. Podatek pozycji to {itemTax}, szablon zakupowy, więc Pacioli użyło szablonu sprzedażowego o tej samej stawce i tym samym rodzaju. Sprawdź, czy pasuje do tej sprzedaży.',
+    'taxChosen.order.bill':
+      'Wiersz {line}, {item}: {tax}, jak w zamówieniu {order}. Podatek pozycji to {itemTax}, szablon sprzedażowy.',
+    'taxChosen.order.sale':
+      'Wiersz {line}, {item}: {tax}, jak w zamówieniu {order}. Podatek pozycji to {itemTax}, szablon zakupowy.',
+    'taxChosen.orderCounterpart.bill':
+      'Wiersz {line}, {item}: {tax}. Podatek w zamówieniu {order} to {orderTax}, szablon sprzedażowy, więc Pacioli użyło szablonu zakupowego o tej samej stawce i tym samym rodzaju. Porównaj z fakturą dostawcy.',
+    'taxChosen.orderCounterpart.sale':
+      'Wiersz {line}, {item}: {tax}. Podatek w zamówieniu {order} to {orderTax}, szablon zakupowy, więc Pacioli użyło szablonu sprzedażowego o tej samej stawce i tym samym rodzaju. Sprawdź, czy pasuje do tej sprzedaży.',
+    'draft.lineRefusal.itemDefaultTaxPurchase':
+      'Pozycja {item} ma domyślnie szablon podatku {tax}, który jest sprzedażowy. Do tego zakupu wybierz {takes} albo inny szablon podatku.',
+    'draft.lineRefusal.itemDefaultTaxSale':
+      'Pozycja {item} ma domyślnie szablon podatku {tax}, który jest zakupowy. Do tej sprzedaży wybierz {takes} albo inny szablon podatku.',
+    'draft.lineRefusal.itemDefaultTaxPurchaseNone':
+      'Pozycja {item} ma domyślnie szablon podatku {tax}, który jest sprzedażowy. Do tego zakupu wybierz szablon zakupowy.',
+    'draft.lineRefusal.itemDefaultTaxSaleNone':
+      'Pozycja {item} ma domyślnie szablon podatku {tax}, który jest zakupowy. Do tej sprzedaży wybierz szablon sprzedażowy.',
     'draft.lineRefusal.itemDefaultTax':
       'Pozycja {item} ma domyślny szablon podatku {tax}, który księgi stosują do każdego wiersza tej pozycji. Wybierz dla tego wiersza {tax} albo inny szablon podatku.',
     'draft.lineRefusal.discountsOff': 'Reguła cenowa {rule} daje rabat na ten towar lub usługę, ale rabaty są wyłączone w ustawieniach księgowych firmy, więc tego wiersza nie można zapisać. Poproś agenta o włączenie rabatów, z kontem rabatów, albo o wyłączenie reguły.',

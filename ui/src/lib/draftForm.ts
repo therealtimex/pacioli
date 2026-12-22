@@ -515,6 +515,23 @@ const LINE_WORDS: Record<string, [string, string[]]> = {
   ],
   // Sweep 12-19 (PUX SG9b S4-3): not the agent's "pass tax: …".
   ITEM_DEFAULT_TAX: ['draft.lineRefusal.itemDefaultTax', ['item', 'tax']],
+  // Issue 256: the item's default is the other side's.
+  ITEM_DEFAULT_TAX_PURCHASE: [
+    'draft.lineRefusal.itemDefaultTaxPurchase',
+    ['item', 'tax', 'takes'],
+  ],
+  ITEM_DEFAULT_TAX_SALE: [
+    'draft.lineRefusal.itemDefaultTaxSale',
+    ['item', 'tax', 'takes'],
+  ],
+  ITEM_DEFAULT_TAX_PURCHASE_NONE: [
+    'draft.lineRefusal.itemDefaultTaxPurchaseNone',
+    ['item', 'tax'],
+  ],
+  ITEM_DEFAULT_TAX_SALE_NONE: [
+    'draft.lineRefusal.itemDefaultTaxSaleNone',
+    ['item', 'tax'],
+  ],
 };
 export function lineRefusalWords(
   issue: Pick<FormIssue, 'code' | 'facts'>

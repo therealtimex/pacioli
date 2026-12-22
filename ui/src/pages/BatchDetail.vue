@@ -104,6 +104,7 @@ import CostsNothingNote from '../components/CostsNothingNote.vue';
 import ReceiptDiscountNote from '../components/ReceiptDiscountNote.vue';
 import ControlFindingsNote from '../components/ControlFindingsNote.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
+import TaxChosenNote from '../components/TaxChosenNote.vue';
 import {
   batchWarningIdentity,
   changeKind,
@@ -1413,6 +1414,12 @@ const typeName = (
                   v-if="item.receiptDiscount"
                   :discount="item.receiptDiscount"
                   :currency="companyCurrency"
+                  class="mt-2 ml-0 sm:ml-11"
+                />
+                <!-- Issue 256: a tax Pacioli chose, for the approver to check. -->
+                <TaxChosenNote
+                  :chosen="item.taxChosen"
+                  :schema-name="item.schemaName"
                   class="mt-2 ml-0 sm:ml-11"
                 />
                 <!-- Issue 237: a possible duplicate; a warning only. -->
