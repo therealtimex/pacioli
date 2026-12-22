@@ -197,10 +197,14 @@ function foreignWords(f: ForeignSale) {
   if (f.byRule === null) return t('loyalty.foreign.unknown');
   const right = num(f.byRule);
   if (f.reason === 'EARNED_NONE') return t('loyalty.foreign.none', { right });
-  return t(f.returned ? 'loyalty.foreign.left' : 'loyalty.foreign.points', {
-    points: num(f.points),
-    right,
-  });
+  const words = t(
+    f.returned ? 'loyalty.foreign.left' : 'loyalty.foreign.points',
+    { points: num(f.points), right }
+  );
+  // No button beside it: the rest was used, and stays.
+  return f.used && !f.correction
+    ? `${words} ${t('loyalty.foreign.usedStay')}`
+    : words;
 }
 const signed = (n: number) => (n > 0 ? `+${num(n)}` : num(n));
 onMounted(view.load);

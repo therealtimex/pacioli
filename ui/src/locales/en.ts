@@ -7047,6 +7047,8 @@ export default language({
     'loyalty.foreign.sales.other': '{count} sales.',
     'loyalty.foreign.only': 'Show only these sales',
     'loyalty.foreign.allEntries': 'Show all entries',
+    'loyalty.foreign.usedStay':
+      'The points above the rule were used on posted sales and stay.',
     'loyalty.correct.open': 'Correct points',
     'loyalty.correct.title': 'Correct the points of {sale}',
     'loyalty.correct.what':
@@ -9730,6 +9732,7 @@ export default language({
     'settings.log.action.set_fct_declare_by_month': "How the company declares set",
     'settings.log.action.set_einvoice_settings': "E-invoice settings saved",
     'settings.log.action.einvoice_retry': "E-invoice sent again",
+    'settings.log.action.correct_loyalty_points': "Loyalty points corrected",
     'settings.log.action.set_covenants': "Covenants set",
     'settings.log.action.set_cooperative_charter': "Charter rules set",
     'settings.log.action.record_cooperative_member': "Cooperative member recorded: {name}",

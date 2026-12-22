@@ -7454,6 +7454,8 @@ export default language({
     'loyalty.foreign.sales.other': '{count} sprzedaży.',
     'loyalty.foreign.only': 'Pokaż tylko te sprzedaże',
     'loyalty.foreign.allEntries': 'Pokaż wszystkie wpisy',
+    'loyalty.foreign.usedStay':
+      'Punkty ponad zasadę wykorzystano przy zaksięgowanych sprzedażach i zostają.',
     'loyalty.correct.open': 'Skoryguj punkty',
     'loyalty.correct.title': 'Skoryguj punkty z {sale}',
     'loyalty.correct.what':
@@ -10258,6 +10260,7 @@ export default language({
     'settings.log.action.set_fct_declare_by_month': "Ustawiono sposób deklarowania",
     'settings.log.action.set_einvoice_settings': "Zapisano ustawienia e-faktur",
     'settings.log.action.einvoice_retry': "Ponownie wysłano e-fakturę",
+    'settings.log.action.correct_loyalty_points': "Skorygowano punkty lojalnościowe",
     'settings.log.action.set_covenants': "Ustawiono kowenanty",
     'settings.log.action.set_cooperative_charter': "Ustawiono zasady statutu",
     'settings.log.action.record_cooperative_member': "Zapisano członka spółdzielni: {name}",

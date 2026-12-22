@@ -16,7 +16,6 @@ import {
   pointsShareReturned,
   readLoyaltyEntries,
   shortBetween,
-  updatePartyPoints,
 } from '../../helpers';
 import type { LoyaltyRead, PointEntryRow } from '../../helpers';
 import type { LoyaltyProgram } from './LoyaltyProgram';
@@ -37,6 +36,8 @@ export interface ForeignSalePoints {
   points: number;
   /** Goods of it came back. */
   returned: boolean;
+  /** The owner corrected it before. */
+  corrected: boolean;
   /** It earned none. By its own amount that is right, but why it earned none
    * isn't recorded: the program can have been off then. */
   earnedNone: boolean;
@@ -146,7 +147,8 @@ export type CorrectedSale = Omit<ForeignSalePoints, 'correction'> & {
 
 /**
  * Writes the correction of `sale`: all its entries, in the caller's
- * transaction. `seen` is the number the owner was shown: null when it is
+ * transaction. The caller updates the party's points last (updatePartyPoints):
+ * the cached contact would keep them if something after that failed. `seen` is the number the owner was shown: null when it is
  * another one now, or there is none, and nothing is written.
  */
 export async function correctForeignSale(
@@ -185,7 +187,6 @@ export async function correctForeignSale(
     );
     made.push({ name, invoice, points });
   }
-  await updatePartyPoints(fyo, party);
   return { ...found, correction: { points: seen, entries: made } };
 }
 
@@ -357,6 +358,7 @@ async function differing(fyo: Fyo, only?: string): Promise<Found[]> {
         tier: own[0]?.loyaltyProgramTier ?? null,
         points: left,
         returned: back.length > 0,
+        corrected: first.length < own.length,
         earnedNone: !own.length,
         rule: known
           ? { points: right, tier: byRule?.tier.tierName ?? null }

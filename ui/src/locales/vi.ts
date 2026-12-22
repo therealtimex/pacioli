@@ -6892,6 +6892,8 @@ export default language({
     'loyalty.foreign.sales.other': '{count} hóa đơn.',
     'loyalty.foreign.only': 'Chỉ hiện các hóa đơn này',
     'loyalty.foreign.allEntries': 'Hiện tất cả bút toán',
+    'loyalty.foreign.usedStay':
+      'Các điểm vượt quy tắc đã dùng trên hóa đơn đã ghi sổ và được giữ nguyên.',
     'loyalty.correct.open': 'Điều chỉnh điểm',
     'loyalty.correct.title': 'Điều chỉnh điểm của {sale}',
     'loyalty.correct.what':
@@ -6899,11 +6901,11 @@ export default language({
     'loyalty.correct.used':
       '{count} điểm vượt quy tắc được giữ nguyên vì đã dùng trên các hóa đơn đã ghi sổ.',
     'loyalty.correct.expired':
-      'Các điểm này dùng được đến {date}. Khách hàng không còn dùng được nữa.',
+      'Các điểm này chỉ dùng được đến {date}. Khách hàng không còn dùng được nữa.',
     'loyalty.correct.documents':
       'Ghi trên {documents}, để các lần trả hàng và hủy sau này vẫn đúng.',
     'loyalty.correct.why':
-      'Tôi đã kiểm tra: lúc đó chương trình đang bật, và hóa đơn không tích điểm là do đồng tiền của hóa đơn.',
+      'Tôi đã kiểm tra: lúc đó chương trình đang bật, và hóa đơn không được tích điểm là do đồng tiền của hóa đơn.',
     'loyalty.correct.needWhy': 'Hãy kiểm tra trước, rồi đánh dấu ô này.',
     'loyalty.correct.reason': 'Lý do (lưu cùng lần điều chỉnh)',
     'loyalty.correct.needReason': 'Hãy nêu lý do.',
@@ -9514,6 +9516,7 @@ export default language({
     'settings.log.action.set_fct_declare_by_month': "Đã đặt cách công ty kê khai",
     'settings.log.action.set_einvoice_settings': "Đã lưu cài đặt hóa đơn điện tử",
     'settings.log.action.einvoice_retry': "Đã gửi lại hóa đơn điện tử",
+    'settings.log.action.correct_loyalty_points': "Đã điều chỉnh điểm thân thiết",
     'settings.log.action.set_covenants': "Đã đặt các cam kết",
     'settings.log.action.set_cooperative_charter': "Đã đặt quy định của Điều lệ",
     'settings.log.action.record_cooperative_member': "Đã ghi thành viên hợp tác xã: {name}",

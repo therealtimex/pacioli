@@ -1925,6 +1925,8 @@ export async function pointEntriesOf(fyo: Fyo, invoice: string) {
  * Issue 290: whether `e`, of a sale in another currency, is the owner's
  * correction of the points `own` (its entries) says it earned: made on the
  * sale's total in the books' currency, beside one made on its own amount.
+ * Nothing else may write such an entry: one added to a posted sale copies the
+ * first one's `purchaseAmount`, as addPointEntry does with `like`.
  */
 const isPointsCorrection = (
   e: PointEntryRow,

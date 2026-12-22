@@ -314,6 +314,12 @@ test('issue 290: the owner corrects one', async (t) => {
 
   signIn('en');
   const nothing = await page([wrong]);
+  t.ok(
+    flat(nothing.one('loyalty-entry-foreign')).endsWith(
+      'The points above the rule were used on posted sales and stay.'
+    ),
+    'and why there is no button'
+  );
   t.equal(nothing.byTest('loyalty-correct').length, 0, 'nothing to correct');
   nothing.unmount();
 

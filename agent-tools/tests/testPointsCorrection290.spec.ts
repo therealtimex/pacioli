@@ -98,7 +98,11 @@ const net = async (doc: Any) =>
   (await entriesOf(doc.name)).reduce((n, e) => n + e.loyaltyPoints, 0);
 const left = async (...docs: Any[]) =>
   (await Promise.all(docs.map(net))).reduce((a, b) => a + b, 0);
-const page = (party: string) => read('get_customer_loyalty', { party });
+const page = (party: string, more: Any = {}) =>
+  read('get_customer_loyalty', { party, ...more });
+/** As the contact in memory has them, which the next change starts from. */
+const contactPoints = async (party: string) =>
+  ((await fyo.doc.getDoc('Party', party)) as Any).loyaltyPoints;
 const offered = async (party: string, sale: Any) =>
   (await page(party)).foreignSales.find((s: Any) => s.invoice === sale.name)
     ?.correction;
@@ -296,9 +300,15 @@ test('issue 290: points already used stay', async (t) => {
   t.deepEqual(await loyaltyShortfallsOf(fyo, party), [], 'no sale is short');
   const now = (await page(party)).foreignSales;
   t.deepEqual(
-    now.map((s: Any) => [s.points, s.byRule, s.used, s.correction]),
-    [[600000, 20, 599980, null]],
-    'still named, with nothing to correct'
+    now.map((s: Any) => [
+      s.points,
+      s.byRule,
+      s.used,
+      s.correction,
+      s.corrected,
+    ]),
+    [[600000, 20, 599980, null, true]],
+    'still named, with nothing more to correct'
   );
   t.deepEqual(await refusal(() => correct(sale, 0)), [
     'CONFLICT',
@@ -379,11 +389,14 @@ test('issue 290: a sale that earned none', async (t) => {
   t.deepEqual(await entriesOf(ret.name), [], 'nothing to take back');
   t.equal((await offered(party, sale)).points, 720);
   const was = await entryCount();
+  await updatePartyPoints(fyo, party);
+  const kept = await contactPoints(party);
   t.deepEqual(await refusal(() => correct(sale, 720)), [
     'VALIDATION_ERROR',
     'CONFIRM_WHY',
   ]);
   t.equal(await entryCount(), was, 'refused: nothing written');
+  t.equal(await contactPoints(party), kept, 'nor on the contact in memory');
   await correct(sale, 720, { currencyWasWhy: true });
   t.deepEqual([await net(sale), await net(ret)], [1080, -360]);
   t.deepEqual((await page(party)).foreignSales, []);
@@ -436,6 +449,7 @@ test('issue 290: what is refused writes nothing', async (t) => {
     if (args[0] === 'ApproverAction') throw new Error('no record');
     return (make as Any).apply(this, args);
   } as Any;
+  await updatePartyPoints(fyo, party);
   let failed = '';
   try {
     await correct(sale, -1523970);
@@ -446,6 +460,7 @@ test('issue 290: what is refused writes nothing', async (t) => {
   }
   t.equal(failed, 'no record');
   t.equal(await entryCount(), was, 'together or not at all');
+  t.equal(await contactPoints(party), 1524000);
   await correct(sale, -1523970);
   t.deepEqual(
     await refusal(() => correct(sale, -1523970)),
@@ -541,7 +556,7 @@ test('issue 290: the customer’s entries say what it is', async (t) => {
     reason: 'counted in VND',
   };
   t.deepEqual(
-    (await page(party)).entries
+    (await page(party, { asOf: '2026-09-30' })).entries
       .map((e: Any) => [
         e.invoice,
         e.points,
