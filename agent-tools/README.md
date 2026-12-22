@@ -1009,6 +1009,25 @@ The 8% rate ends with 31/12/2026 (`regional/vnVatCut.ts`; Decree 174/2025/NĐ-CP
 - **`get_vat_return` and `get_vat_invoice_list` name** the posted 8% invoices dated after the last day (`vatCut.invoices`, with `ended`). Every figure stays as posted.
 - **An extension** is recorded by the owner in Settings, and refused to a Delegate; agents only read it.
 
+## VAT a company can't deduct (issue 287, Vietnam)
+
+A draft that puts VAT on account 133 carries `vatNotDeducted` when the company can't deduct it on that day: a micro-enterprise in tax group 1 or 2, a household business, a landlord. It is a warning: nothing is refused, and what the draft posts is unchanged. It is on the draft's answer (typed, imported, from an order or a receipt; `warning` on a recurring run, a `VAT_NOT_DEDUCTED` warning on an expense claim), on `get_approval` and on the batch (`vatsNotDeducted`).
+
+- **The day** is a bill's `invoiceDate`, else its date; a journal entry's date.
+- **`amount`** is what goes on 133, in the company's currency. `message` says what to do; `way` is the same as a code:
+
+| `way` | The draft | What works |
+| --- | --- | --- |
+| `change` | Typed, recurring, from an order | `update_draft_invoice`: the price including VAT, `tax: null` (or `VAT-KKKNT-IN` when the item has a tax). Keep `orderItem` |
+| `again` | Its VAT is stated (an imported list), or `receipts` isn't empty | `discard_draft`, then draft it again with the same series and number |
+| `claim` | An expense claim's VAT invoice | Discard it, file the claim again for the whole amount without `vatInvoice` |
+| `asset`, `posting` | Its line posts to an asset or another account that isn't an expense | Discard it, then a journal entry at the price including VAT |
+| `entry` | A journal entry | Put the VAT on the cost's own account |
+
+- **`goods`**: the receipt needs the price including VAT too. **`receipts`** names those posted at another price: cancel them and make them again first, or the difference stays on 3389. With `receiptsToCheck`, several unbilled receipts fit and not all of them brought the goods: ask the owner which. If some of the goods are sold, the owner asks the accountant first.
+- **A request already holds the draft:** don't submit it. A waiting one is rejected by the approver first. Under an approved one, `discard_draft` answers `DRAFT_IN_APPROVAL`: `update_draft_invoice` with another line description takes the approval out of date, and then the discard works. An approved journal entry can't be changed or discarded: with the owner's go-ahead, let it post, cancel it, and draft it again. Never post a second entry while the first can still post, or the cost is there twice.
+- **No note** for groups 3 and 4, a micro-enterprise with no group set, or a company of another type, whose VAT method isn't known.
+
 ## Chart of accounts (#7)
 
 `get_chart_of_accounts`, `create_account`, `rename_account`, `set_account_disabled`, `change_account_type` and `delete_account` (`agent-tools/tools/chart.ts`). Accounts are named by name or by code (`accountNumber`, or the code at the start or end of a name, as elsewhere).

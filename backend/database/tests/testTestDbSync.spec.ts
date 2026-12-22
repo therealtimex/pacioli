@@ -8,7 +8,7 @@
  * the Local App, rta:check, the CLIs and the server keep their durability
  * however they are started, IS_TEST included.
  */
-import { spawnSync } from 'child_process';
+import { execFileSync, spawnSync } from 'child_process';
 import DatabaseCore from 'backend/database/core';
 import fs from 'fs';
 import os from 'os';
@@ -102,8 +102,13 @@ test('only the test harness sets the hook, and only scripts/test.sh loads the ha
   const self = path.relative(ROOT, __filename).split(path.sep).join('/');
   const files = [
     ...new Set([
-      ...spawnSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' })
-        .stdout.split('\0')
+      // Throws when git can't be read; spawnSync would cut a long list short.
+      ...execFileSync('git', ['ls-files', '-z'], {
+        cwd: ROOT,
+        encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
+      })
+        .split('\0')
         .filter((f) => /\.(ts|js|cjs|mjs|sh|json)$/.test(f)),
       self,
     ]),
