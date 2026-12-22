@@ -205,9 +205,7 @@ test('261 D: bills, by where their VAT is', async (t) => {
   const pack = await post('PurchaseInvoice', '2026-08-05', [
     ['VAT-10-OUT', 2000000],
   ]);
-  await post('PurchaseInvoice', '2026-08-06', [
-    ['Assets', 3000000],
-  ]);
+  await post('PurchaseInvoice', '2026-08-06', [['Assets', 3000000]]);
   const held = await post('PurchaseInvoice', '2026-08-07', [['Held', 4000000]]);
   const { issues, line } = await read('2026-08');
   t.deepEqual(
@@ -333,6 +331,39 @@ test('261 D: sales', async (t) => {
   says(t, december.issues[0], [
     /minus 1000000\.00 before tax and minus 70000\.00 VAT/,
   ]);
+});
+
+test('289: a sale with a right line and one on the purchase side', async (t) => {
+  const own = await post('SalesInvoice', '2026-10-05', [
+    ['VAT-10-OUT', 4000000],
+    ['Own in', 2400000],
+  ]);
+  const october = await read('2026-10');
+  t.deepEqual(
+    [october.line('32'), october.line('33'), october.line('28')],
+    [4000000, 400000, 400000],
+    'the right line is what it is'
+  );
+  t.deepEqual(
+    brief(october.issues).filter(([code]) => /^SALES/.test(String(code))),
+    [['SALES_ON_PURCHASE_VAT', '1331', [own], 2400000, 240000, false]],
+    'and the other is named with its own amounts'
+  );
+  const pack = await post('SalesInvoice', '2026-10-06', [
+    ['VAT-10-IN', 1000000],
+    ['VAT-10-OUT', 3000000],
+  ]);
+  const both = await read('2026-10');
+  t.deepEqual(
+    [both.line('32'), both.line('33')],
+    [4000000 + 1100000 + 3000000, 400000 + 300000],
+    "on Pacioli's own purchase template: in [32] with its VAT, as the notice says"
+  );
+  t.deepEqual(
+    brief(both.issues).filter(([code]) => /COUNTED/.test(String(code))),
+    [['SALES_ON_PURCHASE_VAT_COUNTED', '1331', [pack], null, 100000, false]],
+    'with the VAT it is out by'
+  );
 });
 
 test('261 D: cleanup', async (t) => {

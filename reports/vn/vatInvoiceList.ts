@@ -34,7 +34,11 @@ import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import { heldTaxMovesOf } from 'models/baseModels/Invoice/heldTax';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
-import { accountSideOf, TaxSide } from 'models/baseModels/Tax/taxSide';
+import {
+  accountSideOf,
+  TaxSide,
+  taxSideOf,
+} from 'models/baseModels/Tax/taxSide';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
@@ -172,6 +176,9 @@ interface InvoiceRecord {
 interface Part {
   rate: string;
   ownTemplate?: string;
+  /** A sale's line whose tax template posts to an input VAT account. */
+  onInputVat?: true;
+  template?: string;
   base: Money;
   tax: Money;
   foreignBasis?: VatForeignBasis;
@@ -272,6 +279,16 @@ export async function getVatInvoiceList(
   if (vnd?.missing.length) throw new VatVndMissingError(vnd.missing);
 
   const ownCategory = sales ? ownSalesCategories(fyo, vatAccounts) : undefined;
+  const wrongSide = new Map<string, boolean>();
+  const onInputVat = sales
+    ? async (tax: string) => {
+        const known = wrongSide.get(tax);
+        if (known !== undefined) return known;
+        const is = (await taxSideOf(fyo, tax)) === 'purchase';
+        wrongSide.set(tax, is);
+        return is;
+      }
+    : undefined;
   const otherVatOf = sales ? null : await inputVatOf(fyo, vatAccounts);
   const otherInputVat: OtherInputVat[] = [];
   const taxIds = new Map<string, string | null>();
@@ -381,9 +398,22 @@ export async function getVatInvoiceList(
       invoice,
       record,
       figure?.rate,
-      ownCategory
+      ownCategory,
+      onInputVat
     );
-    const split = allocate(parts, net, vat, round);
+    // Issue 289 (verifier): a sale's line whose VAT went to 1331 keeps it
+    // apart, so the sale's other lines are what they are. On Pacioli's own
+    // purchase template it stays in the net, as the return says it is.
+    let apart = zero();
+    for (const part of parts) {
+      if (!part.onInputVat) continue;
+      if (part.rate === part.template) apart = apart.add(round(part.tax));
+      else {
+        part.base = part.base.add(part.tax);
+        part.tax = zero();
+      }
+    }
+    const split = allocate(parts, net.sub(apart), vat.add(apart), round);
 
     if (!taxIds.has(record.party)) {
       taxIds.set(
@@ -601,7 +631,8 @@ async function categoryParts(
   invoice: Invoice,
   record: InvoiceRecord,
   vndRate?: string,
-  ownCategory?: OwnSalesCategory
+  ownCategory?: OwnSalesCategory,
+  onInputVat?: (tax: string) => Promise<boolean>
 ): Promise<Part[]> {
   const rate = vndRate ?? record.exchangeRate ?? 1;
   const convert = (m: Money) =>
@@ -629,7 +660,8 @@ async function categoryParts(
     const category = template
       ? own ?? parseVatTemplateName(template)?.category ?? template
       : 'none';
-    const key = own ? JSON.stringify([own, template]) : category;
+    const wrong = !!template && !!(await onInputVat?.(template));
+    const key = own || wrong ? JSON.stringify([category, template]) : category;
     let base = zeroOf(fyo);
     let tax = zeroOf(fyo);
     if (template) {
@@ -656,6 +688,7 @@ async function categoryParts(
     const part: Part = parts.get(key) ?? {
       rate: category,
       ...(own ? { ownTemplate: template } : {}),
+      ...(wrong ? { onInputVat: true as const, template } : {}),
       base: zeroOf(fyo),
       tax: zeroOf(fyo),
     };
@@ -667,9 +700,16 @@ async function categoryParts(
   // Spike 04 r2: a Vietnam invoice has one tax row per rate (the stated VAT
   // where given). When every row's rate is one category's, the rows are the
   // VAT per category, exactly as posted.
-  const rows = ((invoice.taxes ?? []) as Doc[]).filter(
-    (row) => !(row.amount as Money).isZero()
-  );
+  const wrongParts = [...parts.values()].filter((p) => p.onInputVat);
+  const rows: Doc[] = [];
+  for (const row of (invoice.taxes ?? []) as Doc[])
+    if (
+      !(row.amount as Money).isZero() &&
+      // Its own lines' VAT, not that of the parts above.
+      (!wrongParts.length ||
+        (await accountSideOf(fyo, row.account)) !== 'purchase')
+    )
+      rows.push(row);
   const byRate = new Map<number, Money>();
   for (const row of rows) {
     const r = Number(row.rate ?? 0);
@@ -680,13 +720,13 @@ async function categoryParts(
   }
 
   const numeric = [...parts.values()].filter(
-    (p) => !Number.isNaN(Number(p.rate)) && Number(p.rate) > 0
+    (p) => !p.onInputVat && !Number.isNaN(Number(p.rate)) && Number(p.rate) > 0
   );
   const covered = [...byRate.keys()].every(
     (r) => numeric.filter((p) => Number(p.rate) === r).length === 1
   );
   if (rows.length && covered) {
-    for (const part of parts.values()) {
+    for (const part of numeric) {
       const r = Number(part.rate);
       if (!Number.isNaN(r) && r > 0) {
         part.tax = byRate.get(r) ?? zeroOf(fyo);
