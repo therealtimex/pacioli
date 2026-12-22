@@ -21,6 +21,7 @@
  * at another rate than the receipt (company currency, per stock unit): the
  * variance a fully invoiced receipt leaves on the account.
  */
+import { inBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
@@ -307,7 +308,7 @@ async function differences(
       if (!receiptRate) {
         continue;
       }
-      const invoiceRate = fyo.pesa(String(l.rate ?? 0)).mul(exchangeRate);
+      const invoiceRate = inBooks(fyo.pesa(String(l.rate ?? 0)), exchangeRate);
       if (invoiceRate.eq(receiptRate)) {
         continue;
       }

@@ -25,6 +25,7 @@ import {
   entryTypeKey,
   paymentTypeKey,
 } from '../lib/docTypes';
+import { shownRate } from '../lib/bankRate';
 import { amt, day, num } from '../lib/format';
 import { chosenOnLine } from '../lib/taxChosen';
 import Alert from './ui/Alert.vue';
@@ -189,7 +190,8 @@ function fieldValue(key: string, value: string) {
   if (key === 'field.baseGrandTotal' || key === 'field.outstandingAmount')
     return amt(value);
   if (moneyFields.has(key)) return amt(value, docCurrency.value);
-  if (key === 'field.exchangeRate') return num(value);
+  if (key === 'field.exchangeRate')
+    return shownRate(value, docCurrency.value, companyCurrency.value);
   // A date field (date, referenceDate, clearanceDate…) the language's way.
   return day(value);
 }
@@ -474,7 +476,7 @@ const isFigure = (key: string) =>
                 role="cell"
                 :data-label="t('doc.col.rate')"
               >
-                {{ num(l.rate) }}
+                {{ shownRate(l.rate, l.currency, companyCurrency) }}
               </td>
             </tr>
           </tbody>

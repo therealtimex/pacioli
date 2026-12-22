@@ -817,6 +817,51 @@ test('task ga7 (Product/UX ask 3 S3-1, S4-1): Schedules keeps each month whole a
   }
 });
 
+test('issue 282: with every source cancelled, Schedules still shows an account that does not tie', async (t) => {
+  signIn();
+  for (const ties of [false, true]) {
+    const none = {
+      allocations: {
+        ...allocations(ties).allocations,
+        schedules: [],
+        ledger: ties
+          ? []
+          : [
+              {
+                account: '242 Prepaid (synthetic)',
+                ledger: '-200.00',
+                remaining: '0.00',
+              },
+            ],
+      },
+    };
+    const s = stubApi((v) => (v === 'allocations' ? none : {}));
+    const m = await mountPage(path.join(pages, 'Schedules.vue'), {
+      route: '/schedules',
+      mocks: mocks(s.api),
+    });
+    try {
+      await waitFor(
+        () => !!(m.one('schedules-none') ?? m.one('schedules-tie'))
+      );
+      t.deepEqual(
+        [
+          !!m.one('schedules-none'),
+          !!m.one('schedules-no-tie'),
+          m.byTest('tie-row').map((r) => r.props['data-ties']),
+          !!m.one('schedules-table'),
+        ],
+        ties ? [true, false, [], false] : [false, true, ['no'], false],
+        ties
+          ? 'nothing to compare: that there are none'
+          : 'the notice and the account, and no empty table'
+      );
+    } finally {
+      m.unmount();
+    }
+  }
+});
+
 test('task ga7 (Product/UX ask 3 S4-1): Month end keeps the last change’s time, the close button’s date and the drafts’ numbers whole', async (t) => {
   signIn();
   const at = '2026-12-15T12:43:00Z';

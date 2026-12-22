@@ -144,6 +144,11 @@ export interface BookSection {
     amount: string;
     updatedOn: string;
   }[];
+  /** Issue 272: payments closed for less, inside a costs book's costs. */
+  writeOffCosts?: {
+    kind: 'notPaid' | 'letOff' | 'letOffIncome' | 'notPaidBack';
+    amount: string;
+  }[];
   opening: string;
   debit: string;
   credit: string;

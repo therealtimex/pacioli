@@ -56,6 +56,12 @@ import {
   fixedAssets,
 } from 'models/fixedAssets/fixedAssets';
 import { unlinkedDepreciationWarning } from './fixedAssets';
+import {
+  documentRate,
+  dongOnForeignBooks,
+  vndRateInput,
+  vndRateView,
+} from '../vndRate';
 
 const ENTRY_TYPES = [
   'Journal Entry',
@@ -162,7 +168,7 @@ export const journalDraftInput = s.object({
       exchangeRate: s.optional(
         s.money({
           description:
-            'Foreign-currency account only: the transaction rate, company currency per unit, as printed on the bank advice or voucher (e.g. "25432"). Pacioli never picks a rate.',
+            'Foreign-currency account only: the transaction rate, company currency per unit, as printed on the bank advice or voucher (e.g. "25432"). Pacioli never picks a rate. On a VND account of books kept in another currency this is still the rate to give (at most 6 decimals; vndRate isn\'t taken on a line yet); a line that adds to the balance can give the company amount as its debit or credit instead, which is exact.',
         })
       ),
       fxAdjustment: s.optional(
@@ -706,9 +712,10 @@ const revaluationInput = s.object({
         s.money({
           positive: true,
           description:
-            'Closing rate for both sides, company currency per unit, as given by the caller. Pacioli never picks a rate. Give rate, or receivable and payable.',
+            'Closing rate for both sides, company currency per unit, as given by the caller. Pacioli never picks a rate. Give rate, or receivable and payable. For VND on books kept in another currency, vndRate instead.',
         })
       ),
+      ...vndRateInput('a balance'),
       receivable: s.optional(
         s.money({
           positive: true,
@@ -791,6 +798,27 @@ export const createDraftRevaluationTool: WriteTool = {
           message: `${currency} is given twice`,
         });
       const sides = r.receivable !== undefined || r.payable !== undefined;
+      // Issue 276: đồng on other books, at the rate the bank prints.
+      if (r.vndRate !== undefined || dongOnForeignBooks(fyo, currency)) {
+        const rate = documentRate(
+          fyo,
+          currency,
+          {
+            vndRate: r.vndRate,
+            exchangeRate: r.rate ?? r.receivable ?? r.payable,
+          },
+          `The balance is in ${currency}`,
+          null,
+          sides ? 'receivable' : 'rate'
+        );
+        if (rate.issue)
+          issues.push({
+            ...rate.issue,
+            field: `rates[${i}].${rate.issue.field}`,
+          });
+        else rates[currency] = rate.exchangeRate!;
+        continue;
+      }
       if (r.rate !== undefined && sides) {
         issues.push({
           field: `rates[${i}]`,
@@ -821,7 +849,10 @@ export const createDraftRevaluationTool: WriteTool = {
       return {
         result: {
           journalEntry: null,
-          lines: out.lines,
+          lines: out.lines.map((l) => ({
+            ...l,
+            ...vndRateView(fyo, l.currency, l.rate),
+          })),
           net: out.net,
           drafts: [],
         },
@@ -838,7 +869,10 @@ export const createDraftRevaluationTool: WriteTool = {
     return {
       result: {
         journalEntry: await serializeJournalEntry(fyo, doc),
-        lines: out.lines,
+        lines: out.lines.map((l) => ({
+          ...l,
+          ...vndRateView(fyo, l.currency, l.rate),
+        })),
         net: out.net,
         drafts: [{ schemaName: JOURNAL_ENTRY, name: out.journalEntry }],
       },

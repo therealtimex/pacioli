@@ -293,6 +293,7 @@ export const VN_S2C_HKD: AccountingBookDefinition = {
       'Chi phí không thuộc các loại trên',
       "Costs outside this book's kinds"
     ),
+    letOff: 'letOff',
     difference: L(
       '3. Chênh lệch {(3) = (1) – (2)}',
       '3. Difference {(3) = (1) – (2)}'

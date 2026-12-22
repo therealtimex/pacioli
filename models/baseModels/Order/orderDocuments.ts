@@ -7,6 +7,7 @@
  * twice can't promise the same quantity twice; at posting (orderChecks.ts)
  * only posted documents and the batch count.
  */
+import { inBooks } from 'models/baseModels/Invoice/bookRate';
 import { companyTodaySync } from 'models/companyTimeZone';
 import type { Fyo } from 'fyo';
 import { ValidationError } from 'fyo/utils/errors';
@@ -343,7 +344,7 @@ export async function draftStockTransferFromOrder(
   // A stock document is in the company's currency: a foreign order's
   // rates at the day's rate (#61), never the order's own.
   const rateOf = (rate: Money) =>
-    exchangeRate ? rate.mul(exchangeRate) : rate;
+    exchangeRate ? inBooks(rate, exchangeRate) : rate;
   for (const p of picked) {
     const line = lineOf(order, p.orderItem);
     await transfer.append('items', {

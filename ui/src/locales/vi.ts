@@ -407,6 +407,10 @@ export default language({
     'books.correctedTax.payable': 'Đã sửa: trước khi Pacioli được cập nhật cho đơn vị này ngày {date}, sổ này thể hiện số thuế GTGT phải nộp cao hơn {amount}.',
     'books.correctedTax.refunded': 'Đã sửa: trước khi Pacioli được cập nhật cho đơn vị này ngày {date}, sổ này thể hiện số thuế GTGT đầu vào và số thuế GTGT đã được hoàn trong kỳ cao hơn {amount}. Số cuối kỳ không đổi.',
     'books.correctedTax.keep': 'Hãy giữ lại bản đã ký. Nếu báo cáo tài chính của năm đó đã nộp, hãy nhờ kế toán sửa chữa và thuyết minh trên sổ kế toán của năm phát hiện sai sót.',
+    'books.writeOffCosts.notPaid': 'Chi phí gồm {amount} mà khách hàng không trả. Tiền bán hàng vẫn được tính đủ vào doanh thu, dù phần này không thu được. Có được trừ khi tính thuế hay không còn tùy lý do: hãy hỏi kế toán.',
+    'books.writeOffCosts.letOff': 'Khoản {amount} mà nhà cung cấp hoặc khách hàng bớt cho đang được ghi giảm chi phí ở đây. Khoản này có thể phải tính vào doanh thu: hãy hỏi kế toán.',
+    'books.writeOffCosts.letOffIncome': 'Khoản {amount} mà nhà cung cấp hoặc khách hàng bớt cho đang được ghi giảm chi phí ở đây. Khoản này có thể phải tính vào thu nhập khác: hãy hỏi kế toán.',
+    'books.writeOffCosts.notPaidBack': 'Chi phí gồm {amount} mà nhà cung cấp không hoàn lại. Có được trừ khi tính thuế hay không còn tùy lý do: hãy hỏi kế toán.',
     'signedPosting.roundedApart': 'Số tiền ở đây đã làm tròn nên hai cột tổng lệch nhau {difference}. Sổ ghi đúng số lẻ và vẫn cân.',
     'forms.oldWriteOffs': 'Tài khoản {account}: số phát sinh Nợ và Có đều gồm {amount} không thực thu, thực chi: chênh lệch được ghi giảm khi thanh toán. Số dư là đúng.',
     'signedPosting.pricingTitle':
@@ -1027,6 +1031,8 @@ export default language({
     'field.outstandingIn': 'Còn phải thanh toán ({currency})',
     'field.currency': 'Tiền tệ',
     'field.exchangeRate': 'Tỷ giá',
+    // Issue 276: a rate for đồng, as the bank prints it (lib/bankRate).
+    'rate.dongFor': '{rate} đồng cho 1 {currency}',
     'field.referenceId': 'Mã tham chiếu',
     'field.clearanceDate': 'Ngày thanh toán',
     'field.writeoff': 'Xóa nợ',

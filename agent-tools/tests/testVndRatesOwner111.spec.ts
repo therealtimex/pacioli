@@ -204,7 +204,7 @@ test('setup: USD books in Vietnam; sales, a bill, an advance and two journal ent
     ).name as string;
   docs.july = await sale('Harbor Buyer (synthetic)', '2026-07-20', '50');
   docs.vnd = await sale('Sen Trading (mẫu)', '2026-08-03', '1000000', {
-    exchangeRate: '0.00004',
+    vndRate: '25000',
   });
   docs.sale = await sale('Harbor Buyer (synthetic)', '2026-08-04', '1200');
   docs.bill = (

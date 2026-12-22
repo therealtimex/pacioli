@@ -99,6 +99,13 @@ import {
   checkRowDimensions,
   setLineDimensions,
 } from '../lineDimensions';
+import {
+  documentRate,
+  dongOnForeignBooks,
+  RatesGiven,
+  vndRateInput,
+  vndRateView,
+} from '../vndRate';
 
 export const SALES_ORDER = ModelNameEnum.SalesOrder;
 export const PURCHASE_ORDER = ModelNameEnum.PurchaseOrder;
@@ -269,6 +276,7 @@ export async function serializeOrder(fyo: Fyo, doc: Doc) {
     currency: o.currency ?? null,
     exchangeRate:
       o.exchangeRate && o.exchangeRate !== 1 ? o.exchangeRate : null,
+    ...vndRateView(fyo, o.currency, o.exchangeRate),
     quote: (o.quote as string) || null,
     terms: o.terms ?? null,
     paymentTermDays: num(o.paymentTermDays) || null,
@@ -454,9 +462,10 @@ const orderFields = (side: 'sales' | 'purchase' | 'any') => ({
     s.money({
       positive: true,
       description:
-        "Only for a party whose currency is not the company's, and then required, as for an invoice: the company-currency amount of one unit of the order's currency. For information on the order; each invoice made from it takes its own.",
+        "Only for a party whose currency is not the company's, and then required, as for an invoice: the company-currency amount of one unit of the order's currency. For information on the order; each invoice made from it takes its own. For an order in VND on books kept in another currency, vndRate instead.",
     })
   ),
+  ...vndRateInput('an order'),
   paymentTermDays: s.optional(
     s.int({
       min: 0,
@@ -474,6 +483,7 @@ function contentOf(input: Record<string, unknown>): InvoiceContent {
     date: input.date as string,
     items: input.items as InvoiceContent['items'],
     exchangeRate: input.exchangeRate as string | undefined,
+    vndRate: input.vndRate as string | undefined,
   };
 }
 
@@ -485,6 +495,7 @@ async function applyOrder(
   input: Record<string, unknown>
 ) {
   const content = contentOf(input);
+  if (doc.currency === 'VND') content.storedRate = Number(doc.exchangeRate);
   // The invoice tools' checks for that side: the party's role, the items,
   // the tax templates, the units, a rate on every line, and exchangeRate
   // for (and only for) a party in another currency.
@@ -1021,6 +1032,17 @@ function fromOrderTool(
         !foreign &&
         args.exchangeRate !== undefined &&
         Number(args.exchangeRate) !== 1;
+      // Issue 276: an order in đồng on other books takes the bank's rate.
+      if (args.vndRate !== undefined || dongOnForeignBooks(fyo, o.currency)) {
+        const rate = documentRate(
+          fyo,
+          o.currency || company,
+          args as RatesGiven,
+          `${ref.name} is in ${o.currency || company}`
+        );
+        if (rate.issue) throw validationError([rate.issue]);
+        args = { ...args, exchangeRate: rate.exchangeRate };
+      }
       let made: { schemaName: string; name: string; lines: unknown[] };
       try {
         made = await withDbTransaction(fyo, async () => {
@@ -1064,9 +1086,10 @@ const rateSpec = {
     s.money({
       positive: true,
       description:
-        "Only for an order whose currency isn't the company's, and then required (EXCHANGE_RATE_REQUIRED otherwise): the day's rate, the company-currency amount of one unit of the order's currency, as the caller has it. Never the order's own rate, which is for information only. An invoice is made at it; a shipment's or receipt's lines are the order's rates at it, in the company's currency. A rate other than 1 is refused on an order in the company's currency.",
+        "Only for an order whose currency isn't the company's, and then required (EXCHANGE_RATE_REQUIRED otherwise): the day's rate, the company-currency amount of one unit of the order's currency, as the caller has it. Never the order's own rate, which is for information only. An invoice is made at it; a shipment's or receipt's lines are the order's rates at it, in the company's currency. A rate other than 1 is refused on an order in the company's currency. For an order in VND on books kept in another currency, vndRate instead.",
     })
   ),
+  ...vndRateInput('an order', " The day's rate, not the order's own."),
 };
 const rateOf = (a: Record<string, unknown>) =>
   a.exchangeRate === undefined ? undefined : Number(a.exchangeRate);

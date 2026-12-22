@@ -80,6 +80,7 @@ const NOT_RECURRING: Record<RecurringType, Record<string, string>> = {
   SalesInvoice: {
     date: 'each document is dated on its period',
     exchangeRate: FOREIGN_REFUSAL,
+    vndRate: FOREIGN_REFUSAL,
     coupons: 'a coupon is used once; not on a recurring document',
     redeemLoyaltyPoints:
       'points are redeemed once; not on a recurring document',
@@ -90,6 +91,7 @@ const NOT_RECURRING: Record<RecurringType, Record<string, string>> = {
     date: 'each document is dated on its period',
     invoiceDate: 'each document is dated on its period',
     exchangeRate: FOREIGN_REFUSAL,
+    vndRate: FOREIGN_REFUSAL,
   },
   JournalEntry: {
     date: 'each document is dated on its period',

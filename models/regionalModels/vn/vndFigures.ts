@@ -17,6 +17,7 @@
  * currency (rule 5). Pacioli never picks a rate: the owner records each one
  * with its source.
  */
+import { fromBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
@@ -372,7 +373,7 @@ async function invoiceByAccount(
   // Rows the document doesn't give (loyalty points, a round-off): at the
   // rate for one unit of the books' currency.
   const party = text(doc.get('account'));
-  const perBooksUnit = fyo.pesa(rate).div(exchangeRate || 1);
+  const perBooksUnit = fromBooks(fyo.pesa(rate), exchangeRate || 1);
   for (const [account, net] of Object.entries(ledger)) {
     if (account === party || account in out) continue;
     out[account] = roundHalfAwayFromZero(net.mul(perBooksUnit.float), 0);
