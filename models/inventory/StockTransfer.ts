@@ -22,6 +22,7 @@ import { TargetField } from 'schemas/types';
 import { SerialNumber } from './SerialNumber';
 import { StockTransferItem, invoiceLineOf } from './StockTransferItem';
 import { receiptLineDiscounts } from './receiptDiscount';
+import { vatInCostOf } from 'models/baseModels/Invoice/vatInCost';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
 import { leftToTransfer } from './quantities';
 import { transferPastInvoiceProblems } from './stockLinkChecks';
@@ -137,7 +138,15 @@ export abstract class StockTransfer extends Transfer {
       const lineQuantity = Math.abs(line?.quantity ?? 0);
       if (!line || !netted || !lineQuantity) continue;
       const full = inBooks(line.rate ?? zero, rate);
-      if (!(row.rate ?? zero).lt(full)) continue;
+      // Issue 287: with VAT in its cost, a net row may be above the price.
+      const net = netted.vat.isZero()
+        ? (row.rate ?? zero).lt(full)
+        : (row.rate ?? zero)
+            .mul(String(lineQuantity))
+            .sub(netted.posted.abs())
+            .abs()
+            .lt(1);
+      if (!net) continue;
       out = out.add(
         netted.discount.abs().mul(Math.abs(row.quantity ?? 0) / lineQuantity)
       );
@@ -191,7 +200,10 @@ export abstract class StockTransfer extends Transfer {
 
     const totalDiscount = await this.getTotalDiscount(invoice);
 
+    // Issue 287: VAT that is in the bill's lines is in these rows already.
+    const inCost = await vatInCostOf(invoice);
     return (invoice.taxes ?? [])
+      .filter((_, j) => !inCost?.rows.has(j))
       .map((doc) => doc.amount as Money)
       .reduce((a, b) => a.add(b), this.getNetTotal() as Money)
       .sub(totalDiscount);

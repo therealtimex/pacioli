@@ -36,6 +36,7 @@ import {
   receiptDiscountParts,
   receiptDiscountPerUnit,
   receiptLineDiscounts,
+  within,
   receiptOf,
   receivedNotBilledAccount,
 } from './receiptDiscount';
@@ -195,8 +196,13 @@ export async function receiptBilling(
         if (!s) continue;
         const p = perUnit.get(k) ?? zero;
         const atRate = s.rate.mul(String(q));
+        // Issue 287: billed at the receipt's own rate (its VAT is as much as
+        // its discount), the value can't tell them: units not yet billed go
+        // back first.
         const billed = p.isZero()
-          ? 0
+          ? perUnit.has(k)
+            ? Math.max(0, units(q - s.unbilled))
+            : 0
           : Math.min(q, Math.max(0, units(atRate.sub(value).float / p.float)));
         s.unbilled = Math.max(0, units(s.unbilled - (q - billed)));
         s.atNet = units(s.atNet + billed);
@@ -228,10 +234,7 @@ export async function receiptBilling(
   }
   return out;
 
-  async function noteSplit(
-    e: Event,
-    lines: { key: string; units: number; perUnit: number }[]
-  ): Promise<number[]> {
+  async function noteSplit(e: Event, lines: NoteLine[]): Promise<number[]> {
     const done = await notePosted(fyo, e.name);
     // Which lines its cost-of-goods-sold debit was for is told by the
     // rule, from the state its draft saw (not what posted after it).
@@ -253,10 +256,12 @@ export async function receiptBilling(
     const could = lines.filter((l) => {
       const r = Math.min(l.units, Math.max(0, inStock.get(l.key) ?? 0));
       inStock.set(l.key, units((inStock.get(l.key) ?? 0) - r));
-      return l.perUnit > 0 && r < l.units;
+      return l.perUnit !== 0 && r < l.units;
     }).length;
     const state =
-      Math.abs(done.sales) > lines.length && could > 1 ? await saw() : out;
+      (Math.abs(done.sales) > lines.length && could > 1) || byRule(lines)
+        ? await saw()
+        : out;
     return splitNote(lines, done, (k) => state.get(k)?.atNet ?? 0);
   }
 }
@@ -380,7 +385,7 @@ export async function notePosted(
  * units at net.
  */
 export function splitNote(
-  lines: { key: string; units: number; perUnit: number }[],
+  lines: Omit<NoteLine, 'item'>[],
   posted: { stock: Map<string, number>; sales: number },
   atNetOf: (key: string) => number
 ): number[] {
@@ -391,7 +396,6 @@ export function splitNote(
     inStock.set(l.key, units((inStock.get(l.key) ?? 0) - r));
     return r;
   });
-  if (near(posted.sales, 0)) return rated;
   const cap = lines.map((l, i) => units(l.units - rated[i]));
   const of = (g: number[]) =>
     g.reduce((a, x, i) => a + x * lines[i].perUnit, 0);
@@ -402,29 +406,47 @@ export function splitNote(
     left.set(l.key, units(p - atNet));
     return Math.min(cap[i], Math.max(0, units(l.units - atNet - rated[i])));
   });
-  const add = (g: number[]) => rated.map((r, i) => units(r + g[i]));
+  // Issue 287: a line with nothing per unit posted nothing to read back.
+  const add = (g: number[]) =>
+    rated.map((r, i) => units(r + (lines[i].even ? rule[i] : g[i])));
+  if (byRule(lines) && near(posted.sales, of(rule))) return add(rule);
+  if (near(posted.sales, 0)) return add(lines.map(() => 0));
   if (near(posted.sales, of(rule))) return add(rule);
   let rest = posted.sales;
   return add(
     lines.map((l, i) => {
       const g =
-        rest > 0 && l.perUnit > 0
-          ? Math.min(cap[i], units(rest / l.perUnit))
-          : 0;
+        rest / l.perUnit > 0 ? Math.min(cap[i], units(rest / l.perUnit)) : 0;
       rest -= g * l.perUnit;
       return g;
     })
   );
 }
 
+/** A debit note's line on 3389. */
+export interface NoteLine {
+  key: string;
+  item: string;
+  units: number;
+  /** The discount per unit, less the VAT added to the goods (issue 287). */
+  perUnit: number;
+  /** Issue 287: those two are equal, so `perUnit` is 0 though both are there. */
+  even?: boolean;
+}
+
+/**
+ * Issue 287: what the note posted to the cost of goods sold can't tell its
+ * lines' units apart: a line posts nothing, or two post opposite ways. The
+ * rule (the state its draft saw) does.
+ */
+const byRule = (lines: { perUnit: number; even?: boolean }[]) =>
+  lines.some((l) => l.even) ||
+  (lines.some((l) => l.perUnit < 0) && lines.some((l) => l.perUnit > 0));
+
 /** A debit note's lines on 3389: units and discount per unit, in order. */
-export async function noteLines(
-  fyo: Fyo,
-  name: string
-): Promise<{ key: string; item: string; units: number; perUnit: number }[]> {
+export async function noteLines(fyo: Fyo, name: string): Promise<NoteLine[]> {
   const account = receivedNotBilledAccount(fyo);
-  const out: { key: string; item: string; units: number; perUnit: number }[] =
-    [];
+  const out: NoteLine[] = [];
   const note = (await fyo.doc.getDoc(
     ModelNameEnum.PurchaseInvoice,
     name
@@ -440,7 +462,8 @@ export async function noteLines(
       key: keyOf(String(item.item), item.batch),
       item: String(item.item),
       units: n,
-      perUnit: d && n ? d.discount.abs().float / n : 0,
+      perUnit: d && n ? d.discount.float / Number(item.quantity) : 0,
+      ...(d && d.discount.isZero() ? { even: true } : {}),
     });
   }
   return out;
@@ -470,6 +493,8 @@ export interface NoteBackPart {
   stockUnits: number;
   toStock: Money;
   toSales: Money;
+  /** Issue 287: nothing to post, but the units are no longer billed. */
+  even?: boolean;
 }
 
 export async function noteBackParts(note: Invoice): Promise<NoteBackPart[]> {
@@ -508,8 +533,10 @@ export async function noteBackParts(note: Invoice): Promise<NoteBackPart[]> {
     const atNet = Math.min(n, s.atNet);
     s.atNet = units(s.atNet - atNet);
     const rated = units(n - atNet);
-    const d = discounts.find((x) => x.index === index)?.discount.abs();
-    if (!rated || !d || d.isZero()) continue;
+    // Issue 287: signed; less than nothing takes the VAT back off the goods.
+    const d = discounts.find((x) => x.index === index)?.discount.neg();
+    if (!rated || !d) continue;
+    const even = d.isZero() ? { even: true } : {};
     s.unbilled = units(s.unbilled + rated);
     const extra = rated >= n ? d : round(d.mul(String(rated)).div(String(n)));
     // Where the lot still holds units, by place; the rest went to sales.
@@ -541,6 +568,7 @@ export async function noteBackParts(note: Invoice): Promise<NoteBackPart[]> {
         stockUnits: take,
         toStock,
         toSales: zero,
+        ...even,
       });
     }
     const rest = extra.sub(given);
@@ -637,10 +665,8 @@ async function storedNoteBack(
     const fromStock = out
       .filter((p) => p.item === l.item)
       .reduce((a, p) => a.add(p.toStock), zero);
-    const toSales = share.sub(fromStock).lt(salesLeft)
-      ? share.sub(fromStock)
-      : salesLeft;
-    if (toSales.isPositive()) {
+    const toSales = within(share.sub(fromStock), salesLeft);
+    if (!toSales.isZero()) {
       salesLeft = salesLeft.sub(toSales);
       out.push({
         index: i,
@@ -671,7 +697,8 @@ export async function writeNoteStock(
   parts: NoteBackPart[]
 ): Promise<void> {
   for (const p of parts) {
-    if (p.toStock.isZero() || !p.stockUnits) continue;
+    // Issue 287: one of 0 still takes the units' mark off (Valuer.raise).
+    if ((p.toStock.isZero() && !p.even) || !p.stockUnits) continue;
     await doc.fyo.doc
       .getNewDoc(ModelNameEnum.StockLedgerEntry, {
         date: doc.date,

@@ -25,9 +25,16 @@ export const JE = 'JournalEntry';
 let seq = 0;
 export const opened: Fyo[] = [];
 
-export async function make(organizationType: string | null, settings?: Any) {
+export async function make(
+  organizationType: string | null,
+  settings?: Any,
+  /** False: documents post without an approval, for the posting's specs. */
+  gated = true
+) {
   const micro = organizationType === 'micro';
-  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  const fyo = getTestFyo(
+    gated ? { postingGate: approvalsPostingGate } : undefined
+  );
   opened.push(fyo);
   await setupInstance(
     ':memory:',

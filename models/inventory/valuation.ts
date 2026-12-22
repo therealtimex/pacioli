@@ -89,6 +89,8 @@ export interface ValuedEntry {
   lot: string;
   /** A customer return's units put back into its shipment's lots (r12). */
   lots?: LotPart[];
+  /** A value-only entry of a debit note (markNotes). */
+  note?: boolean;
   /** Balance of this item, location and batch after the entry. */
   balanceQuantity: number;
   balanceValue: Money;
@@ -102,8 +104,9 @@ interface Layer {
   /** Issue 208: its value went to what was below 0 there. */
   levelled?: boolean;
   /**
-   * Issue 221 S3: a value-only entry lowered it (an invoice's discount on
-   * units still in stock). In memory only: a note raises these first.
+   * Issue 221 S3: a purchase invoice's value-only entry changed it (its
+   * discount on units still in stock, or since issue 287 its VAT). In memory
+   * only: a debit note takes its units from these first.
    */
   lowered?: boolean;
 }
@@ -387,7 +390,33 @@ async function rawEntries(fyo: Fyo, items?: string[]) {
   rows.forEach((r, i) => {
     r.lots = own[i] ? JSON.stringify(own[i]) : null;
   });
+  await markNotes(fyo, rows);
   return inStockOrder(rows, await stockDatesUpdatedAt(fyo));
+}
+
+/**
+ * Issue 287: `note` on each value-only row of a purchase invoice: whether a
+ * debit note wrote it. Its sign can't tell since a bill may raise its goods
+ * by their VAT and lower them by a discount. Looked up once per read, so
+ * older rows have it too.
+ */
+async function markNotes(fyo: Fyo, rows: Record<string, unknown>[]) {
+  const mine = rows.filter(
+    (r) =>
+      Number(r.quantity) === 0 &&
+      r.referenceType === ModelNameEnum.PurchaseInvoice
+  );
+  if (!mine.length) return;
+  const names = [...new Set(mine.map((r) => String(r.referenceName)))];
+  const notes = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+        fields: ['name', 'returnAgainst'],
+        filters: { name: ['in', names] },
+      })) as { name: string; returnAgainst?: string | null }[]
+    ).flatMap((r) => (r.returnAgainst ? [r.name] : []))
+  );
+  for (const r of mine) r.note = notes.has(String(r.referenceName));
 }
 
 class Valuer {
@@ -577,6 +606,8 @@ class Valuer {
       lots?: LotPart[];
       /** The line being costed now: it took exactly the head (#63). */
       costing?: boolean;
+      /** A value-only entry of a debit note (markNotes). */
+      note?: boolean;
     } = {}
   ): LotPart[] {
     const s = this.state(key);
@@ -696,7 +727,7 @@ class Valuer {
     } else if (opts.lots?.length) {
       // Issue 221: a value-only entry. No units move, so it stays out of the
       // gap and of settle.
-      this.lower(s, opts.lots, value);
+      this.lower(s, opts.lots, value, opts.note);
     }
     s.quantity.add(quantity);
     s.value = s.value.add(value);
@@ -718,10 +749,19 @@ class Valuer {
    * the invoice but posted after it took them) get their share in
    * `waiting`: it lowers what is there now, the first lot first (`level`),
    * so the stock's value and its lots still add up.
+   *
+   * Issue 287: `value` may be positive too: VAT the company can't deduct,
+   * on the same last units. So who wrote it says what to do, not its sign;
+   * rows read without that (`negativeStockLayers`) go by the sign as before.
    */
-  lower(s: KeyState, lots: LotPart[], value: Money) {
+  lower(
+    s: KeyState,
+    lots: LotPart[],
+    value: Money,
+    note = value.isPositive() && !value.isZero()
+  ) {
     const zero = this.fyo.pesa(0);
-    if (value.isPositive() && !value.isZero()) {
+    if (note) {
       const rest = this.raise(s, lots, value);
       if (!rest.length) return;
       lots = rest.map((r) => r.part);
@@ -748,9 +788,7 @@ class Valuer {
           tail.unshift(l);
         } else {
           const v = this.share(l.value, take, l.quantity);
-          const t: Layer = { quantity: take, value: v, source: l.source };
-          if (l.levelled) t.levelled = true;
-          if (l.lowered) t.lowered = true;
+          const t: Layer = { ...l, quantity: take, value: v };
           l.quantity -= take;
           l.value = l.value.sub(v);
           s.layers.splice(i + 1, 0, t);
@@ -773,7 +811,7 @@ class Valuer {
             ? here.sub(put)
             : this.share(here, l.quantity, found);
         l.value = l.value.add(p);
-        if (p.isNegative()) l.lowered = true;
+        if (!note) l.lowered = true;
         put = put.add(p);
       });
     });
@@ -781,9 +819,9 @@ class Valuer {
   }
 
   /**
-   * Issue 221 S3: a debit note's value-only entry (a positive value) puts a
-   * discount back onto units it takes back at the receipt's rate: the
-   * lot's **first** lowered units, so the units not yet invoiced stay at
+   * Issue 221 S3: a debit note's value-only entry puts a discount back onto
+   * units it takes back at the receipt's rate (or takes their VAT off, issue
+   * 287): the lot's **first** lowered units, so the units not yet invoiced stay at
    * the lot's head, where a receipt return takes them. Gives back what it
    * found no lowered units for (an older ledger), for `lower`'s tail rule.
    */
@@ -814,8 +852,7 @@ class Valuer {
         if (take === l.quantity) head.push(l);
         else {
           const v = this.share(l.value, take, l.quantity);
-          const t: Layer = { quantity: take, value: v, source: l.source };
-          if (l.levelled) t.levelled = true;
+          const t: Layer = { ...l, quantity: take, value: v };
           l.quantity -= take;
           l.value = l.value.sub(v);
           s.layers.splice(i, 0, t);
@@ -962,6 +999,7 @@ function replayRow(v: Valuer, r: Record<string, unknown>) {
     source: sourceOf(String(r.referenceType), String(r.referenceName)),
     lot: lot ? sourceOf(ModelNameEnum.PurchaseReceipt, lot) : undefined,
     lots,
+    note: r.note as boolean | undefined,
   });
   return { item, location, batch, quantity, key, value, lot, lots };
 }
@@ -1127,6 +1165,7 @@ export async function valuedEntries(
       referenceName: String(r.referenceName),
       lot,
       ...(lots ? { lots } : {}),
+      ...(r.note !== undefined ? { note: r.note as boolean } : {}),
       balanceQuantity: s.quantity.value,
       balanceValue: s.value,
     });
@@ -1214,6 +1253,7 @@ export async function documentLineValues(
       source: sourceOf(e.referenceType, e.referenceName),
       lot: e.lot ? sourceOf(ModelNameEnum.PurchaseReceipt, e.lot) : undefined,
       lots: e.lots,
+      note: e.note,
     });
   }
   // #63 (lead r47, by the record), FIFO only: a later-dated outflow posted
@@ -1405,8 +1445,13 @@ export async function documentLineValues(
         // is lowered by, over the discount per unit. FIFO takes what the
         // layers hold; moving average the receipt's rate for unbilled units
         // and the rate less the discount for billed ones.
+        // Issue 287: 0 though a bill changed the goods (its VAT is as much as
+        // its discount): the values can't tell billed units, the history does.
+        const even =
+          perUnit.isZero() &&
+          (await discountPerUnit(rate.receipt)).has(rateKey);
         const unbilled =
-          v.method === ValuationMethod.MovingAverage
+          v.method === ValuationMethod.MovingAverage || even
             ? (await billingOf(rate.receipt)).get(rateKey)?.unbilled ?? 0
             : 0;
         const takeBack = (n: number) => {
@@ -1415,7 +1460,9 @@ export async function documentLineValues(
             ? v.lotHeadValue(key, lot, n)
             : atRate;
           const fromLot = perUnit.isZero()
-            ? 0
+            ? even
+              ? Math.max(0, n - Math.max(0, unbilled))
+              : 0
             : Math.min(
                 n,
                 Math.max(
@@ -1943,7 +1990,8 @@ async function returnedShipmentLots(doc: Doc): Promise<Map<string, LotPart[]>> {
 
 /**
  * Issue 221 (agreed with tz1): for a customer return, the per-unit lowering
- * (|value| ÷ units) of each lot by the value-only entries after the returned
+ * (−value ÷ units: VAT that raised the lot, issue 287, and a debit note's
+ * entry count the other way) of each lot by the value-only entries after the returned
  * shipment in the stock order (issue 184's, the one every reader takes), by
  * lot. A shipment after such an entry took its units at their lowered cost
  * already (its stored values), and one from before #63 recorded no lots:
@@ -1985,7 +2033,7 @@ async function lotLoweredSince(doc: Doc): Promise<Map<string, Money>> {
     const lots = parseLots(r.lots) ?? [];
     const units = lots.reduce((a, l) => a + l.quantity, 0);
     if (!units) continue;
-    const perUnit = readMoney(fyo, r, 'value').abs().div(quantityText(units));
+    const perUnit = readMoney(fyo, r, 'value').neg().div(quantityText(units));
     for (const l of lots) {
       out.set(l.source, (out.get(l.source) ?? fyo.pesa(0)).add(perUnit));
     }

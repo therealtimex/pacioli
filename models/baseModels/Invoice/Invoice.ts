@@ -64,7 +64,7 @@ import { validateBatch } from 'models/inventory/helpers';
 import { derivePosting } from 'models/posting/gate';
 import { ModelNameEnum } from 'models/types';
 import {
-  receiptLineDiscounts,
+  receiptLineAmounts,
   receivedNotBilledAccount,
   receiptOf,
 } from 'models/inventory/receiptDiscount';
@@ -5448,7 +5448,7 @@ export abstract class Invoice extends Transactional {
     const netCosts =
       this.schemaName === ModelNameEnum.PurchaseInvoice
         ? new Map(
-            (await receiptLineDiscounts(this)).map((x) => [x.row, x.posted])
+            (await receiptLineAmounts(this)).map((x) => [x.row, x.posted])
           )
         : null;
 
@@ -5507,7 +5507,8 @@ export abstract class Invoice extends Transactional {
       // what it posts to goods received not yet invoiced (3389). Its goods
       // come in at that net cost per unit, so the account clears and the
       // stock is at cost from the start. Not rounded: rates keep 11
-      // decimals, and × quantity gives the line back.
+      // decimals, and × quantity gives the line back. Issue 287: with the
+      // line's VAT, when the company can't deduct it.
       const net = netCosts?.get(row.name as string);
       if (net && row.quantity) {
         rate = net.div(String(row.quantity));

@@ -24,6 +24,8 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import { toCalendarDate } from 'utils/dates';
+import { decimalsOf } from 'models/inventory/valuation';
+import { foreignBaseAmounts } from './foreignInvoice';
 import type { Invoice } from './Invoice';
 import { isVietnamCompany } from './vietnamInvoice';
 
@@ -109,13 +111,22 @@ export interface VatInCost {
  * carry its tax, by their posted amounts, the last line taking what rounding
  * leaves, so that they add up to the row. Null when the VAT posts as before.
  */
-export async function vatInCostOf(
-  invoice: Invoice,
-  /** What the lines and the tax rows post, in the company's currency. */
-  posted: { lines: Money[]; taxes: Money[] },
-  decimals: number
-): Promise<VatInCost | null> {
+export async function vatInCostOf(invoice: Invoice): Promise<VatInCost | null> {
   if (!(await vatGoesToCost(invoice))) return null;
+  // What the lines and the tax rows post, in the company's currency
+  // (PurchaseInvoice.buildPosting).
+  await invoice.loadTaxBase();
+  const fx = invoice.isMultiCurrency ? foreignBaseAmounts(invoice) : null;
+  const rate = invoice.exchangeRate ?? 1;
+  const decimals = decimalsOf(invoice.fyo);
+  const posted = {
+    lines: invoice
+      .getPostedLineAmounts()
+      .lines.map((l, i) => fx?.lines[i] ?? l.mul(rate)),
+    taxes: (invoice.taxes ?? []).map(
+      (r, j) => fx?.taxes[j] ?? r.amount!.mul(rate)
+    ),
+  };
   const rows = await deductibleRows(invoice);
   if (!rows.size) return null;
   const { fyo } = invoice;

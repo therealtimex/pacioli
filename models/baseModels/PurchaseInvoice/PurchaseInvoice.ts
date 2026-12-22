@@ -3,7 +3,6 @@ import { Action, ListViewSettings } from 'fyo/model/types';
 import { Money } from 'pesa';
 import { foreignBaseAmounts } from '../Invoice/foreignInvoice';
 import { vatGoesToCost, vatInCostOf } from '../Invoice/vatInCost';
-import { decimalsOf } from 'models/inventory/valuation';
 import { LedgerPosting } from 'models/Transactional/LedgerPosting';
 import { ModelNameEnum } from 'models/types';
 import { getInvoiceActions, getTransactionStatusColumn } from '../../helpers';
@@ -139,16 +138,7 @@ export class PurchaseInvoice extends Invoice {
     const atRate = (amount: Money, base: Money | undefined) =>
       fx && base ? base : amount.mul(exchangeRate);
     // Issue 287: VAT the company can't deduct is in the lines, not on 133.
-    const inCost = await vatInCostOf(
-      this,
-      {
-        lines: posted.lines.map((l, i) => atRate(l, fx?.lines[i])),
-        taxes: (this.taxes ?? []).map((r, j) =>
-          atRate(r.amount!, fx?.taxes[j])
-        ),
-      },
-      decimalsOf(this.fyo)
-    );
+    const inCost = await vatInCostOf(this);
     const withVat = (i: number, base: Money) => {
       const share = inCost?.shares.get(i);
       return share ? base.add(share) : base;

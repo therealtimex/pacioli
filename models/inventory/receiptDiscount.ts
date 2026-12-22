@@ -15,19 +15,26 @@
  * the difference. A discount after tax posts the line in full and the
  * discount to the discount account: no difference. Signed like the
  * document's amounts (a return's are negative). Read-only.
+ *
+ * Issue 287: a company that can't deduct input VAT has it in the goods' cost
+ * (Invoice/vatInCost.ts). `posted` then holds the line's share of the VAT.
+ * When its receipt came in at the price without VAT, the bill raises the
+ * goods by that share, the same way as a discount lowers them: `discount` is
+ * then the discount less the VAT, and may be less than nothing.
  */
 import { toBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
 import { foreignBaseAmounts } from 'models/baseModels/Invoice/foreignInvoice';
+import { vatInCostOf } from 'models/baseModels/Invoice/vatInCost';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import type { Money } from 'pesa';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
 import { ModelNameEnum } from 'models/types';
-import { decimalsOf, receiptLotsLeft } from './valuation';
+import { decimalsOf, receiptLotsLeft, receiptRatesOf } from './valuation';
 import { postedAt, receiptBilling } from './receiptBilling';
 import type { ReceiptBilling } from './receiptBilling';
 
@@ -42,8 +49,18 @@ export interface ReceiptLineDiscount {
   beforeDiscount: Money;
   /** What the line posted to the account, in the company's currency. */
   posted: Money;
-  /** beforeDiscount − posted. */
+  /** beforeDiscount − posted, or with `raised` less the VAT too: signed. */
   discount: Money;
+  /** Issue 287: the line's share of VAT that is in its cost; else zero. */
+  vat: Money;
+  /** Issue 287: that share is added to the goods its receipt brought in. */
+  raised: boolean;
+  /**
+   * Issue 287: the receipt the line clears, and what the line leaves on the
+   * account before its discount and with its VAT, over all lines of the same
+   * item and batch. Only with VAT in the cost and a receipt.
+   */
+  open?: { receipt: string; amount: Money };
 }
 
 /** The account goods received not yet invoiced go to, or null. */
@@ -53,11 +70,20 @@ export const receivedNotBilledAccount = (fyo: Fyo): string | null =>
 export async function receiptLineDiscounts(
   invoice: Invoice
 ): Promise<ReceiptLineDiscount[]> {
+  return (await receiptLineAmounts(invoice)).filter(
+    (l) => !l.discount.isZero() || l.raised
+  );
+}
+
+/** Its lines on the account that post other than their price × quantity. */
+export async function receiptLineAmounts(
+  invoice: Invoice
+): Promise<ReceiptLineDiscount[]> {
   const fyo = invoice.fyo;
   const account = receivedNotBilledAccount(fyo);
-  if (!account || !isVietnamCompany(fyo) || !invoice.enableDiscounting) {
-    return [];
-  }
+  if (!account || !isVietnamCompany(fyo)) return [];
+  const inCost = await vatInCostOf(invoice);
+  if (!invoice.enableDiscounting && !inCost) return [];
   await invoice.loadTaxBase();
   const posted = invoice.getPostedLineAmounts();
   // As the posting has them (PurchaseInvoice.getPosting).
@@ -69,21 +95,132 @@ export async function receiptLineDiscounts(
   for (const [index, item] of (invoice.items ?? []).entries()) {
     if (item.account !== account) continue;
     const zero = fyo.pesa(0);
-    const before = base((item.rate ?? zero).mul(String(item.quantity ?? 0)));
     const line = fx?.lines[index] ?? base(posted.lines[index] ?? zero);
+    const before = invoice.enableDiscounting
+      ? base((item.rate ?? zero).mul(String(item.quantity ?? 0)))
+      : line;
     const discount = before.sub(line);
-    if (discount.isZero()) continue;
+    const vat = inCost?.shares.get(index) ?? zero;
+    if (discount.isZero() && vat.isZero()) continue;
     out.push({
       index,
       row: String(item.name ?? ''),
       item: String(item.item ?? ''),
       quantity: Number(item.quantity ?? 0),
       beforeDiscount: before,
-      posted: line,
+      posted: line.add(vat),
       discount,
+      vat,
+      raised: false,
     });
   }
+  if (inCost) await raiseByVat(invoice, account, out);
   return out;
+}
+
+/**
+ * Issue 287 (agreed with core-dev, by what stays open, not by matching
+ * prices): which lines raise the goods of their receipt by their VAT.
+ *
+ * For the units billed, `open` = the bill's lines before their discount,
+ * with their VAT, less those units at the receipt's rate:
+ *
+ * - nothing: the receipt had the VAT in its price already;
+ * - the VAT: the receipt came in at the price without it, so the bill adds
+ *   it to the goods;
+ * - anything else: the price differs too. Nothing is raised, and all of it
+ *   stays on the account, as a price difference does.
+ *
+ * "Nothing" and "the VAT" allow less than one smallest unit of the currency
+ * per line, for rounding. A debit note does what its bill did.
+ */
+async function raiseByVat(
+  invoice: Invoice,
+  account: string,
+  lines: ReceiptLineDiscount[]
+): Promise<void> {
+  const { fyo } = invoice;
+  const batchOf = (doc: Invoice, index: number) =>
+    (doc.items?.[index]?.batch as string) || '';
+  const raise = (line: ReceiptLineDiscount) => {
+    line.raised = true;
+    line.discount = line.discount.sub(line.vat);
+  };
+  if (invoice.isReturn) {
+    if (!invoice.returnAgainst) return;
+    const bill = (await fyo.doc.getDoc(
+      ModelNameEnum.PurchaseInvoice,
+      invoice.returnAgainst
+    )) as Invoice;
+    const billed = await receiptLineAmounts(bill);
+    for (const line of lines) {
+      const same = billed.filter(
+        (b) =>
+          b.item === line.item &&
+          batchOf(bill, b.index) === batchOf(invoice, line.index)
+      );
+      if (!line.vat.isZero() && same.some((b) => b.raised)) raise(line);
+    }
+    return;
+  }
+  const receipt = await receiptOf(invoice);
+  if (!receipt) return;
+  const rates = await receiptRatesOf(fyo, receipt);
+  const decimals = decimalsOf(fyo);
+  const unit = fyo.pesa(1).div(String(10 ** decimals));
+  const zero = fyo.pesa(0);
+  const keyOf = (index: number) =>
+    `${String(invoice.items?.[index]?.item ?? '')}\u0000${batchOf(
+      invoice,
+      index
+    )}`;
+  const byIndex = new Map(lines.map((l) => [l.index, l]));
+  await invoice.loadTaxBase();
+  const base = (m: Money) => toBooks(m, invoice.exchangeRate || 1, decimals);
+  for (const key of new Set(lines.map((l) => keyOf(l.index)))) {
+    const at = rates.get(key);
+    // Every line of the goods, those without VAT or discount too.
+    const mine = (invoice.items ?? [])
+      .map((item, index) => ({ item, index }))
+      .filter((x) => x.item.account === account && keyOf(x.index) === key);
+    const vat = mine.reduce(
+      (a, x) => a.add(byIndex.get(x.index)?.vat ?? zero),
+      zero
+    );
+    if (!at || vat.isZero()) continue;
+    const quantity = mine.reduce((a, x) => a + Number(x.item.quantity ?? 0), 0);
+    const amount = mine
+      .reduce(
+        (a, x) =>
+          a.add(
+            byIndex.get(x.index)?.beforeDiscount ??
+              base((x.item.rate ?? zero).mul(String(x.item.quantity ?? 0)))
+          ),
+        vat
+      )
+      .sub(
+        roundHalfAwayFromZero(at.rate.mul(String(units(quantity))), decimals)
+      );
+    const slack = unit.mul(mine.length);
+    const isNear = (m: Money) => m.abs().lt(slack);
+    const raises = !isNear(amount) && isNear(amount.sub(vat));
+    for (const x of mine) {
+      const line = byIndex.get(x.index);
+      if (!line) continue;
+      line.open = { receipt, amount };
+      if (raises && !line.vat.isZero()) raise(line);
+    }
+  }
+}
+
+/** Quantities summed: no float dust. */
+const units = (n: number) => Math.round(n * 1e6) / 1e6;
+
+/** The part of `want` that `left` covers: 0 when they pull apart. */
+export function within(want: Money, left: Money): Money {
+  if (want.isZero() || left.isZero()) return want.sub(want);
+  if (want.isNegative() !== left.isNegative()) return want.sub(want);
+  return left.abs().lt(want.abs()) ? left : want;
 }
 
 /**
@@ -123,11 +260,13 @@ export interface ReceiptDiscountPart {
    * 3389 until the debit note takes them back at net.
    */
   back: Money;
+  /** Issue 287: the VAT it adds is just what the discount takes off. */
+  even?: boolean;
 }
 
 /** The receipt `invoice` was made from, if it is posted and not a return. */
 export async function receiptOf(invoice: Invoice): Promise<string | null> {
-  const name = invoice.backReference as string | undefined;
+  const name = invoice.backReference;
   if (!name) return null;
   const row = (
     (await invoice.fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
@@ -183,7 +322,7 @@ export async function receiptDiscountParts(
   const parts: ReceiptDiscountPart[] = [];
   for (const line of lines) {
     const invoiceLine = invoice.items?.[line.index];
-    const batch = (invoiceLine?.batch as string | undefined) ?? '';
+    const batch = invoiceLine?.batch ?? '';
     const whole = Math.abs(line.quantity);
     if (!whole) continue;
     let rest = whole;
@@ -227,6 +366,7 @@ export async function receiptDiscountParts(
         inStock: zero,
         sold: d,
         back: zero,
+        ...(line.raised && line.discount.isZero() ? { even: true } : {}),
       });
     });
   }
@@ -328,6 +468,9 @@ export async function receiptDiscountParts(
  * when they posted, and those posted before issue 221 that a posted
  * correction split. A moving-average receipt return goes back at the
  * receipt's rate less this, the price its debit note clears.
+ *
+ * Issue 287: signed. VAT that a bill added to the goods makes it less than
+ * nothing; an entry of 0 says a bill added just what its discount took off.
  */
 export async function receiptDiscountPerUnit(
   fyo: Fyo,
@@ -337,7 +480,7 @@ export async function receiptDiscountPerUnit(
   const out = new Map<string, Money>();
   if (!receivedNotBilledAccount(fyo) || !isVietnamCompany(fyo)) return out;
   const invoices = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
-    fields: ['name', 'date', 'returnAgainst'],
+    fields: ['name', 'date', 'returnAgainst', 'vatPostedTo'],
     filters: { backReference: receipt, submitted: true, cancelled: false },
   })) as Record<string, unknown>[];
   const settings = fyo.singles.InventorySettings;
@@ -371,12 +514,21 @@ export async function receiptDiscountPerUnit(
             cancelled: false,
           },
         })) as unknown[]);
-    if (!split.length && !corrected.length) continue;
+    const inCost = row.vatPostedTo === 'Cost';
+    if (!split.length && !corrected.length && !inCost) continue;
     const invoice = (await fyo.doc.getDoc(
       ModelNameEnum.PurchaseInvoice,
       name
     )) as Invoice;
-    for (const line of await receiptLineDiscounts(invoice)) {
+    const lines = await receiptLineDiscounts(invoice);
+    // Issue 287: a discount and a VAT that are equal post no split.
+    if (
+      !split.length &&
+      !corrected.length &&
+      !lines.some((l) => l.discount.isZero())
+    )
+      continue;
+    for (const line of lines) {
       const batch = (invoice.items?.[line.index]?.batch as string) || '';
       const key = `${line.item}\u0000${batch}`;
       const at = sums.get(key) ?? { discount: fyo.pesa(0), units: 0 };
@@ -417,7 +569,7 @@ async function storedSplit(
       account: ['in', accounts.length ? accounts : ['']],
     },
   })) as unknown[];
-  if (!split.length) return [];
+  if (!split.length && !parts.some((p) => p.even)) return [];
   const entries = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
     fields: ['item', 'location', 'batch', 'value', 'lots'],
     filters: {
@@ -444,21 +596,23 @@ async function storedSplit(
         .sub(fyo.pesa(String(r.debit ?? 0))),
     fyo.pesa(0)
   );
+  // Issue 287: by its sign too, so a line that raises the goods and one that
+  // lowers them don't read each other's.
+  const side = (m: Money) => (m.isZero() ? '0' : m.isNegative() ? '-' : '+');
   const held = new Map<string, { value: Money; units: number }>();
   for (const e of entries) {
-    const key = keyOf(
-      String(e.item),
-      String(e.location),
-      (e.batch as string) || ''
-    );
+    const value = fyo.pesa(String(e.value ?? 0)).neg();
+    const key =
+      side(value) +
+      keyOf(String(e.item), String(e.location), (e.batch as string) || '');
     const lots = JSON.parse(String(e.lots ?? '[]')) as { quantity: number }[];
     const at = held.get(key) ?? { value: fyo.pesa(0), units: 0 };
-    at.value = at.value.add(fyo.pesa(String(e.value ?? 0)).neg());
+    at.value = at.value.add(value);
     at.units += lots.reduce((a, l) => a + l.quantity, 0);
     held.set(key, at);
   }
   for (const p of parts) {
-    const at = held.get(keyOf(p.item, p.location, p.batch));
+    const at = held.get(side(p.discount) + keyOf(p.item, p.location, p.batch));
     if (at) {
       p.inStock = at.value.abs().lt(p.discount.abs()) ? at.value : p.discount;
       p.left = Math.min(p.units, at.units);
@@ -473,7 +627,7 @@ async function storedSplit(
   // handing its cost-of-goods-sold credit out to the parts in order. An
   // older invoice (its credit doesn't match) is read as before.
   // With one part or none left over after stock, the credit says it all.
-  const open = parts.filter((p) => p.discount.sub(p.inStock).isPositive());
+  const open = parts.filter((p) => !p.discount.sub(p.inStock).isZero());
   if (
     receipt &&
     open.length > 1 &&
@@ -531,11 +685,7 @@ async function storedSplit(
   }
   for (const p of parts) {
     const rest = p.discount.sub(p.inStock);
-    p.sold = toSales.lt(rest)
-      ? toSales.isNegative()
-        ? fyo.pesa(0)
-        : toSales
-      : rest;
+    p.sold = within(rest, toSales);
     toSales = toSales.sub(p.sold);
     p.back = rest.sub(p.sold);
   }
@@ -554,7 +704,8 @@ export async function writeDiscountStock(
   parts: ReceiptDiscountPart[]
 ): Promise<void> {
   for (const p of parts) {
-    if (p.inStock.isZero() || !p.left) continue;
+    // Issue 287: one of 0 still says which units were billed.
+    if ((p.inStock.isZero() && !p.even) || !p.left) continue;
     await doc.fyo.doc
       .getNewDoc(ModelNameEnum.StockLedgerEntry, {
         date: doc.date,
