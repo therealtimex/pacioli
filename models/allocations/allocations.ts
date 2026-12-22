@@ -400,7 +400,12 @@ function aboveTotalWords(
 ): Words {
   const above = booked.sub(s.total);
   const minorUnits = above.mul(String(10 ** decimals(fyo)));
-  const rounding = minorUnits.mul('2').lt(fyo.pesa(String(s.months)));
+  // Only a monthly amount rounded up can pass the total before the last month.
+  const rounding =
+    minorUnits.mul('2').lt(fyo.pesa(String(s.months))) &&
+    monthlyAmount(fyo, s)
+      .mul(String(s.months - 1))
+      .gt(s.total);
   const a = (m: Money, l: 'en' | 'vi') => amountIn(fyo, m, l);
   const total = { en: a(s.total, 'en'), vi: a(s.total, 'vi') };
   return {

@@ -189,3 +189,22 @@ inCompany(
     );
   }
 );
+
+inCompany('a small excess that rounding cannot cause', async (t, c) => {
+  // 1,000,000 a month, rounded down: the months never pass the total.
+  await c.schedule('PB-D', '12000005', 12);
+  await c.byHandOn('PB-D', '2026-03-31', 12000010, true);
+  const out = await c.allocate('2026-04');
+  t.deepEqual(
+    out.aboveTotal.map((x: Any) => [x.schedule, x.above]),
+    [['PB-D', '5.00']],
+    'it is named'
+  );
+  const { en, vi } = out.aboveTotal[0].words;
+  t.ok(
+    /Check its entries/.test(en) &&
+      !/rounding/.test(en) &&
+      !vi.includes('làm tròn'),
+    `and rounding is not blamed: ${en}`
+  );
+});
