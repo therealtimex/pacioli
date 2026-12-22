@@ -8,6 +8,7 @@ import type { Fyo } from 'fyo';
 import { createSubAccount } from 'models/baseModels/Account/accountCode';
 import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { Payment } from 'models/baseModels/Payment/Payment';
+import { planWriteOffRepair } from 'models/posting/writeOffRepair';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -477,6 +478,49 @@ test('a household’s year with tax due: only the split between (d) and (e) move
     Number(mixed['10d']) + Number(mixed['10e']),
     18 * M,
     'one of each: the old one keeps its split, nothing is lost'
+  );
+});
+
+test('the write-off repair at opening leaves every right payment alone, old or new, and logs none', async (t) => {
+  const c = await company('tt133', '2026-01-01', '2026-12-31');
+  const at = { way: 'new' as Way, date: '2026-08-03', net: 100000 };
+  const shapes: Record<string, number> = {};
+  for (const out of [false, true])
+    for (const [what, held, off] of [
+      ['in full', false, 100000],
+      ['usual', false, 10000],
+      ['in full, tax held', true, 110000],
+      ['usual, tax held', true, 10000],
+    ] as [string, boolean, number][]) {
+      const name = await c.pay({ ...at, out, held, off });
+      const rows = await c.fyo.db.getAllRaw('AccountingLedgerEntry', {
+        fields: ['name'],
+        filters: { referenceType: 'Payment', referenceName: name },
+      });
+      shapes[`${out ? 'out' : 'in'}, ${what}`] = rows.length;
+    }
+  t.deepEqual(
+    shapes,
+    {
+      'in, in full': 2,
+      'in, usual': 3,
+      'in, in full, tax held': 4,
+      'in, usual, tax held': 5,
+      'out, in full': 2,
+      'out, usual': 3,
+      'out, in full, tax held': 4,
+      'out, usual, tax held': 5,
+    },
+    'rows of each'
+  );
+  // And as posted until issue 263, the tax held or not.
+  for (const out of [false, true])
+    for (const held of [false, true])
+      await c.pay({ ...at, way: 'old', out, held, off: 10000 });
+  t.deepEqual(
+    await planWriteOffRepair(c.fyo),
+    { repaired: [], changes: [], notRepaired: [] },
+    'nothing changed, nothing logged, old or new'
   );
 });
 

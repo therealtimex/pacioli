@@ -59,12 +59,8 @@ import {
   bookStartOpeningRowsOn,
   moveBookStartOpening,
 } from 'reports/statements/ledger';
-import {
-  oldWriteOffRows,
-  oldWriteOffWords,
-  type OldWriteOffs,
-  type OldWriteOffTax,
-} from './oldWriteOffs';
+import { oldWriteOffRows, oldWriteOffWords } from './oldWriteOffs';
+import type { OldWriteOffs, OldWriteOffTax } from './oldWriteOffs';
 import {
   businessLineShares,
   NO_BUSINESS_LINE,

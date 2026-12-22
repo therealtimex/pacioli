@@ -18,8 +18,8 @@
  * Only that exact shape is repaired. A payment whose rows are already the
  * fixed posting is left as it is (a second run changes nothing), and so is
  * one posted since issue 263, whose cash row is the money that moved (one
- * row, or none when all of it was written off). Any other
- * shape (tax rows, a write-off account equal to the cash or party account,
+ * row, or none when all of it was written off), with VAT rows beside them or
+ * not. Any other shape (upstream's with tax rows, a write-off account equal to the cash or party account,
  * edited rows), and a payment whose references exceed its amount (upstream
  * allowed up to amount + write-off), is reported in `notRepaired` and not
  * touched.
@@ -141,23 +141,33 @@ export async function planWriteOffRepair(
 }
 
 /**
- * Issue 263: the posting since then, tax rows or not: the cash account has
- * the money that moved and nothing else (no row when nothing moved), the
- * party's account the whole amount, and another account the write-off.
+ * Rows that are already right, tax rows beside them or not: the party's
+ * account has the whole amount once, another account the write-off, and the
+ * cash account either the money that moved and nothing else (since issue
+ * 263; no row when nothing moved), or the whole amount and the write-off
+ * back out of it (WP1.2's posting until then).
  */
-function movedOnce(
+function alreadyRight(
   rows: Row[],
   p: { C: string; P: string; cashSide: Side; amount: Money; wo: Money }
 ): boolean {
-  const only = (account: string, side: Side, value: Money) => {
-    const on = rows.filter((r) => r.account === account);
-    if (value.isZero()) return on.length === 0;
-    const s = on.length === 1 ? sideOf(on[0]) : null;
-    return s?.side === side && s.amount.eq(value);
+  const has = (account: string, expected: [Side, Money][]) => {
+    const on = rows.filter((r) => r.account === account).map(sideOf);
+    const want = expected.filter(([, value]) => !value.isZero());
+    return (
+      on.length === want.length &&
+      want.every(([side, value]) =>
+        on.some((s) => s?.side === side && s.amount.eq(value))
+      )
+    );
   };
   return (
-    only(p.C, p.cashSide, p.amount.sub(p.wo)) &&
-    only(p.P, other(p.cashSide), p.amount) &&
+    has(p.P, [[other(p.cashSide), p.amount]]) &&
+    (has(p.C, [[p.cashSide, p.amount.sub(p.wo)]]) ||
+      has(p.C, [
+        [p.cashSide, p.amount],
+        [other(p.cashSide), p.wo],
+      ])) &&
     rows.some((r) => {
       const s = sideOf(r);
       return (
@@ -230,7 +240,7 @@ async function planPayment(
     })
   );
   const originals = all.filter((r) => !r.reverts);
-  if (movedOnce(originals, { C, P, cashSide, amount, wo })) {
+  if (alreadyRight(originals, { C, P, cashSide, amount, wo })) {
     return [];
   }
 

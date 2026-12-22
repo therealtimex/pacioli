@@ -32,11 +32,8 @@ import {
   moveBookStartOpening,
 } from 'reports/statements/ledger';
 import { LedgerEntry } from 'reports/types';
-import {
-  oldWriteOffRows,
-  oldWriteOffTaxWords,
-  type OldWriteOffTax,
-} from './oldWriteOffs';
+import { oldWriteOffRows, oldWriteOffTaxWords } from './oldWriteOffs';
+import type { OldWriteOffTax } from './oldWriteOffs';
 import { remarksOf } from '../ledgerAccounts';
 import { moneyToString } from '../money';
 import { ledgerRows } from '../tools/statements';

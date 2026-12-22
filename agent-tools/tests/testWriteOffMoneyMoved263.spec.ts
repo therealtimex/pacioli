@@ -17,7 +17,8 @@ import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
-import { postingDifference, type PostingLine } from '../postingPreview';
+import { postingDifference } from '../postingPreview';
+import type { PostingLine } from '../postingPreview';
 import { accountingBookPrintModel } from '../tools/books';
 import { statutoryFormPdf } from '../tools/forms';
 import { findBook } from 'regional/books';
@@ -149,7 +150,9 @@ test('setup: a Vietnamese household on the income method', async (t) => {
   await fyo.doc
     .getNewDoc('Tax', {
       name: 'Held 10',
-      details: [{ account: no('33312'), payment_account: no('33311'), rate: 10 }],
+      details: [
+        { account: no('33312'), payment_account: no('33311'), rate: 10 },
+      ],
     } as Any)
     .sync();
   await tool('create_party', { name: 'Cust', role: 'Customer' });
@@ -279,7 +282,9 @@ test('a month with an old, a new and a cancelled old payment: the line has the o
     'F01-DNN: a line for each account, named'
   );
   t.deepEqual(
-    form.lines.filter((l: Any) => l.code === '111').map((l: Any) => l.amounts.periodDebit),
+    form.lines
+      .filter((l: Any) => l.code === '111')
+      .map((l: Any) => l.amounts.periodDebit),
     ['160000.00'],
     'and its cells as posted'
   );
@@ -328,10 +333,7 @@ test('the search: a transfer, and a write-off on the cash account itself', async
     await post('Payment', d.name!);
   };
   const s04 = async (month: string) =>
-    section(
-      await book('VN-S04b-DNN', `${month}-01`, `${month}-28`),
-      '1111'
-    );
+    section(await book('VN-S04b-DNN', `${month}-01`, `${month}-28`), '1111');
   const transfer = (day: string, off: number) => ({
     paymentType: 'Receive',
     date: new Date(day),
@@ -377,7 +379,11 @@ test('the household: a customer’s write-off is wholly kind (e), and no total m
   await pay('S', '2026-09-03', '110000', '10000');
   const was = await kinds('2026-08-01', '2026-08-31');
   const is = await kinds('2026-09-01', '2026-09-30');
-  t.deepEqual(was.kinds, [833, 9167], 'old: 833 in (d), 9,167 in (e), as posted');
+  t.deepEqual(
+    was.kinds,
+    [833, 9167],
+    'old: 833 in (d), 9,167 in (e), as posted'
+  );
   t.deepEqual(is.kinds, [10000], 'new: 10,000 in (e)');
   t.deepEqual(is.costs, was.costs, 'the total, the difference and the tax');
   t.ok(is.costs.length >= 2, `read: ${is.costs.join(', ')}`);
@@ -409,7 +415,11 @@ test('approved before, posted after: refused, with a reason that is true in each
     /It was approved as .*110.*into .* and .*10.* back out; it now posts .*100.* in, once\. .* Nothing was posted; request approval again/,
     e1.message
   );
-  t.doesNotMatch(e1.message, /stock entry|master data/, 'not the general reason');
+  t.doesNotMatch(
+    e1.message,
+    /stock entry|master data/,
+    'not the general reason'
+  );
 
   const out = await draft('P', day, '110000', '10000');
   const pending = await made(() => ask('Payment', out));
@@ -502,7 +512,11 @@ test('the reason is given only when nothing else changed', (t) => {
     postingDifference(a, b)?.moved;
   t.ok(moved(was, now), 'only the cash row');
   t.notOk(
-    moved(was, [...now.slice(0, 2), l('Other', '10.00', '0.00'), ...now.slice(3)]),
+    moved(was, [
+      ...now.slice(0, 2),
+      l('Other', '10.00', '0.00'),
+      ...now.slice(3),
+    ]),
     'the write-off account changed too'
   );
   t.notOk(
@@ -531,7 +545,9 @@ test('held tax: the four shapes are right for the repair, and nothing is logged'
   t.deepEqual([plan.changes, plan.repaired], [[], []], 'nothing changed');
   t.deepEqual(
     plan.notRepaired.map((r) => r.reason),
-    ['its ledger rows (3 rows) are neither the upstream write-off posting nor the fixed one; check it by hand'],
+    [
+      'its ledger rows (3 rows) are neither the upstream write-off posting nor the fixed one; check it by hand',
+    ],
     'only the payment written off to the cash account itself is named, as before'
   );
 });
