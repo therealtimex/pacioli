@@ -7420,6 +7420,24 @@ export default language({
     'loyalty.state.takenBack': 'Odebrane',
     'loyalty.state.notRedeemable': 'Nie do wymiany',
     'loyalty.returnOf': 'Zwrot do {sale}',
+    'loyalty.basis':
+      'Kwoty i wartość punktu są w walucie ksiąg. Sprzedaż w innej walucie liczy się po jej własnym kursie.',
+    'loyalty.foreign.title':
+      'Punkty za sprzedaż w innej walucie nie zgadzają się z zasadą programu',
+    'loyalty.foreign.amount': '{total} to w księgach {books}.',
+    'loyalty.foreign.points':
+      'Punkty z tej sprzedaży: {points}. Według zasady: {right}.',
+    'loyalty.foreign.unknown':
+      'Poziomy programu zmieniły się po tej sprzedaży, więc nie da się obliczyć, ile punktów powinna dać.',
+    'loyalty.foreign.used':
+      'Wykorzystane punkty z tej różnicy: {count}, na zaksięgowanych sprzedażach. W księgach nie trzeba nic poprawiać: pokazują, ile klient naprawdę zapłacił. Jeśli chcesz odzyskać różnicę od klienta, najpierw zapytaj księgowego.',
+    'loyalty.foreign.accountant':
+      'Jeśli księgowy odkłada część przychodu na niewykorzystane punkty, przekaż mu poprawione liczby.',
+    'loyalty.foreign.showAll': 'Pokaż wszystkie ({count})',
+    'loyalty.foreign.open':
+      'Otwórz klienta, aby zobaczyć sprzedaże. Wcześniejsze wersje liczyły punkty od kwoty w walucie sprzedaży; przyznane punkty nie zmieniają się same.',
+    'loyalty.foreign.failed':
+      'Nie udało się sprawdzić punktów za sprzedaż w innej walucie.',
     'loyalty.pointsLink': 'Punkty lojalnościowe',
     'loyalty.entryCount.one': '{count} wpis',
     'loyalty.entryCount.few': '{count} wpisy',

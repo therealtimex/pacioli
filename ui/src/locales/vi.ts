@@ -6864,6 +6864,24 @@ export default language({
     'loyalty.state.takenBack': 'Đã lấy lại',
     'loyalty.state.notRedeemable': 'Không đổi được',
     'loyalty.returnOf': 'Trả hàng của {sale}',
+    'loyalty.basis':
+      'Số tiền và giá trị mỗi điểm tính theo đồng tiền ghi sổ. Hóa đơn bằng ngoại tệ được quy đổi theo tỷ giá của chính hóa đơn đó.',
+    'loyalty.foreign.title':
+      'Điểm của các hóa đơn bằng đồng tiền khác không khớp với quy tắc của chương trình',
+    'loyalty.foreign.amount': '{total} là {books} trên sổ.',
+    'loyalty.foreign.points':
+      'Điểm từ hóa đơn này: {points}. Theo quy tắc: {right}.',
+    'loyalty.foreign.unknown':
+      'Các hạng của chương trình đã thay đổi sau hóa đơn này, nên không tính lại được số điểm đúng.',
+    'loyalty.foreign.used':
+      '{count} điểm trong số này đã được dùng cho các hóa đơn đã ghi sổ. Không cần điều chỉnh sổ sách: sổ ghi đúng số tiền khách hàng thực trả. Nếu bạn muốn khách hàng trả lại phần chênh lệch, hãy hỏi kế toán trước.',
+    'loyalty.foreign.accountant':
+      'Nếu kế toán của bạn có tách riêng doanh thu cho số điểm chưa dùng, hãy gửi cho họ số điểm đã sửa.',
+    'loyalty.foreign.showAll': 'Hiện tất cả {count}',
+    'loyalty.foreign.open':
+      'Mở từng khách hàng để xem các hóa đơn. Các phiên bản trước tính điểm theo số tiền gốc của hóa đơn; điểm đã tích không tự thay đổi.',
+    'loyalty.foreign.failed':
+      'Không kiểm tra được điểm của các hóa đơn bằng đồng tiền khác.',
     'loyalty.pointsLink': 'Điểm thân thiết',
     'loyalty.entryCount.other': '{count} bút toán',
     'pricing.title': 'Chính sách giá và mã giảm giá',

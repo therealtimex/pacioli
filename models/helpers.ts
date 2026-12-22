@@ -1112,6 +1112,7 @@ export async function loyaltyPointEntryOf(doc: Invoice) {
     loyaltyProgramDoc
   );
 
+  const amount = pointsAmountOf(doc);
   let loyaltyProgramTier;
   let loyaltyPoint: number;
 
@@ -1120,17 +1121,12 @@ export async function loyaltyPointEntryOf(doc: Invoice) {
     if (doc.isReturn && !points) return;
     loyaltyPoint = doc.isReturn ? points : -points;
   } else {
-    loyaltyProgramTier = getLoyaltyProgramTier(
-      loyaltyProgramDoc,
-      doc?.grandTotal as Money
-    ) as CollectionRulesItems;
-
-    if (!loyaltyProgramTier) {
+    const earned = pointsEarnedOn(loyaltyProgramDoc, amount);
+    if (!earned) {
       return;
     }
-
-    const collectionFactor = loyaltyProgramTier.collectionFactor as number;
-    loyaltyPoint = Math.round(doc?.grandTotal?.float || 0) * collectionFactor;
+    loyaltyProgramTier = earned.tier;
+    loyaltyPoint = earned.points;
   }
 
   return {
@@ -1138,11 +1134,44 @@ export async function loyaltyPointEntryOf(doc: Invoice) {
     customer: doc.party,
     invoice: doc.name as string,
     postingDate,
-    purchaseAmount: doc.grandTotal,
+    purchaseAmount: amount,
     expiryDate: expiryDate,
     loyaltyProgramTier: loyaltyProgramTier?.tierName,
     loyaltyPoints: loyaltyPoint,
   };
+}
+
+/**
+ * Issue 290: what a sale's points and tier are counted on: its total in the
+ * books' currency, at its own rate, as its ledger rows add up to. A tier's
+ * minimum and a point's worth are in that currency too.
+ */
+function pointsAmountOf(doc: Invoice): Money {
+  return (doc.isMultiCurrency ? doc.baseGrandTotal : doc.grandTotal) as Money;
+}
+
+/** The tier `amount` reaches and the points it earns; null under every tier. */
+export function pointsEarnedOn(
+  program: LoyaltyProgram,
+  amount: Money
+): { tier: CollectionRulesItems; points: number } | null {
+  const tier = getLoyaltyProgramTier(program, amount);
+  if (!tier) return null;
+  return {
+    tier,
+    points: Math.round(amount?.float || 0) * (tier.collectionFactor as number),
+  };
+}
+
+/** Of `earned` points, those `returned` of a sale of `total` takes back. */
+export function pointsShareReturned(
+  earned: number,
+  returned: number,
+  total: number
+): number {
+  return total <= 0 || returned >= total
+    ? earned
+    : Math.round((earned * returned) / total);
 }
 
 export async function getAddedLPWithGrandTotal(
@@ -1648,7 +1677,7 @@ const byDate = (a: LoyaltyRedemption, b: LoyaltyRedemption) =>
   `${a.date} ${a.invoice}` < `${b.date} ${b.invoice}` ? -1 : 1;
 
 /** The sales, and how many of their points, `after` covers less than `before`. */
-async function shortBetween(
+export async function shortBetween(
   fyo: Fyo,
   party: string,
   before: PointEntryChange,
@@ -2002,10 +2031,7 @@ async function pointsTakenByReturn(
     (a, r) => a + Math.abs(Number(r.grandTotal ?? 0)),
     Math.abs((doc.grandTotal as Money | undefined)?.float ?? 0)
   );
-  const target =
-    total <= 0 || returned >= total
-      ? earned
-      : Math.round((earned * returned) / total);
+  const target = pointsShareReturned(earned, returned, total);
 
   // Already taken back by them.
   let taken = 0;

@@ -14,7 +14,7 @@
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import type { LoyaltyProgram } from '../lib/lists';
+import type { ForeignSalePoints, LoyaltyProgram } from '../lib/lists';
 import { t } from '../lib/session';
 import { amt, dateRangeDays } from '../lib/format';
 import { api, token } from '../lib/useApi';
@@ -25,6 +25,7 @@ import Badge from '../components/ui/Badge.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
 import FilterBar from '../components/ui/FilterBar.vue';
+import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 
@@ -54,7 +55,22 @@ const programs = useLoad(
       })
     ).loyaltyPrograms.loyaltyPrograms
 );
-onMounted(programs.load);
+/** Issue 290: customers whose sales in another currency have other points
+ * than the rule's. Beside the programs, so its failure hides none of them. */
+const foreign = useLoad(
+  async () =>
+    (
+      await api.view<{ foreignSalePoints: ForeignSalePoints }>(
+        token(),
+        'foreign-sale-points'
+      )
+    ).foreignSalePoints
+);
+function load() {
+  void programs.load();
+  void foreign.load();
+}
+onMounted(load);
 watch(withDisabled, () => void programs.load());
 /** StateBlock's state: a failure, still loading, none, or the programs. */
 const block = computed(() => {
@@ -72,7 +88,7 @@ const block = computed(() => {
           variant="ghost"
           :aria-busy="programs.loading.value ? 'true' : undefined"
           data-test="refresh"
-          @click="programs.load"
+          @click="load"
           >{{ t('list.refresh') }}</Button
         >
       </template>
@@ -104,6 +120,33 @@ const block = computed(() => {
         ><span data-test="loyalty-none">{{ t('loyalty.none') }}</span></template
       >
       <div class="space-y-4">
+        <Notice
+          v-if="foreign.error.value"
+          level="note"
+          data-test="loyalty-foreign-failed"
+          >{{ t('loyalty.foreign.failed') }}</Notice
+        >
+        <Notice
+          v-else-if="foreign.data.value?.count"
+          level="attention"
+          :title="t('loyalty.foreign.title')"
+          data-test="loyalty-foreign-customers"
+        >
+          <ul class="space-y-1 my-1">
+            <li
+              v-for="c in foreign.data.value.customers"
+              :key="c.party"
+              class="break-words"
+            >
+              <router-link
+                class="link"
+                :to="{ name: 'customer-loyalty', params: { party: c.party } }"
+                >{{ c.party }}</router-link
+              >
+            </li>
+          </ul>
+          <p>{{ t('loyalty.foreign.open') }}</p>
+        </Notice>
         <Card
           v-for="p in programs.data.value"
           :key="p.name"
@@ -163,7 +206,9 @@ const block = computed(() => {
               </dd>
             </div>
             <div class="flex gap-2">
-              <dt class="text-text-muted flex-shrink-0">{{ t('loyalty.uses') }}:</dt>
+              <dt class="text-text-muted flex-shrink-0">
+                {{ t('loyalty.uses') }}:
+              </dt>
               <dd class="tnum">
                 {{
                   p.maximumUse
@@ -197,6 +242,9 @@ const block = computed(() => {
             </ul>
           </div>
         </Card>
+        <Notice level="note" data-test="loyalty-basis">{{
+          t('loyalty.basis')
+        }}</Notice>
       </div>
     </StateBlock>
   </main>

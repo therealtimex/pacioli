@@ -140,6 +140,7 @@
  *   GET /api/view/coupon-codes?pricingRule&includeDisabled  list_coupon_codes (#15)
  *   GET /api/view/loyalty-programs?includeDisabled  list_loyalty_programs (#16)
  *   GET /api/view/customer-loyalty/:party        get_customer_loyalty: points and entries
+ *   GET /api/view/foreign-sale-points       list_foreign_sale_points (issue 290)
  *                                                (?asOf, the day redeemable points are counted at)
  *
  * Auth is the approver surface's (approverHttp.ts): `Authorization: Bearer
@@ -611,6 +612,7 @@ export const VIEW_ROUTES = [
   'coupon-codes',
   'loyalty-programs',
   'customer-loyalty',
+  'foreign-sale-points',
   'stock-ledger',
   'stock-balance',
   'stock-value-tie',
@@ -2506,6 +2508,12 @@ const ROUTES: Record<
           ? { includeDisabled: q.includeDisabled === 'true' }
           : {}),
       }),
+    };
+  },
+
+  async 'foreign-sale-points'(fyo) {
+    return {
+      foreignSalePoints: await read(fyo, 'list_foreign_sale_points', {}),
     };
   },
 

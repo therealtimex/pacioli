@@ -34,6 +34,8 @@ export interface LoyaltyEntry {
   /** Issue 197: the last day they can be used; null: they don't expire. */
   lastDay: string | null;
   invoiceTotal: string;
+  /** Issue 290: a sale in another currency: its total in that one. */
+  invoiceOwnTotal?: { currency: string; total: string };
   /**
    * agent r214: what a redemption took off its invoice, as it posts
    * (currency-rounded, e.g. '5.00'); null for points earned.
@@ -46,6 +48,34 @@ export interface LoyaltyEntry {
   takenBack?: boolean;
   /** Issue 197: points earned: some can still be used as at the date. */
   redeemable?: boolean;
+}
+
+/**
+ * Issue 290: a posted sale in another currency whose points differ from the
+ * program's rule (list_foreign_sale_points).
+ */
+export interface ForeignSale {
+  party: string;
+  invoice: string;
+  currency: string;
+  total: string;
+  booksTotal: string;
+  /** Its points after its returns, and by the rule; null: not known. */
+  points: number;
+  byRule: number | null;
+  /** Too many (> 0) or too few (< 0). */
+  difference: number | null;
+}
+
+export interface ForeignSalePoints {
+  count: number;
+  sales: ForeignSale[];
+  customers: {
+    party: string;
+    tooMany: number;
+    tooFew: number;
+    used: number;
+  }[];
 }
 
 export interface CustomerLoyalty {
@@ -63,6 +93,10 @@ export interface CustomerLoyalty {
     points: number;
     value: string | null;
   }[];
+  /** Issue 290: its sales whose points differ from the rule. */
+  foreignSales?: ForeignSale[];
+  /** Of all their points too many, how many posted sales have used. */
+  foreignUsed?: number;
   entries: LoyaltyEntry[];
 }
 
