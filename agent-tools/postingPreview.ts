@@ -472,9 +472,13 @@ export function postsDifferentlyError(args: {
         'approved'
       )} ${
         args.approvalId
-          ? 'Nothing was posted'
-          : "This payment wasn't posted; what the batch posted before it stays posted"
-      }; ${again}`,
+          ? `Nothing was posted; ${again}`
+          : `This payment wasn't posted; what the batch posted before it stays posted; ${
+              args.till
+                ? again
+                : 'request a new batch of the documents not posted yet: a new request takes fresh previews.'
+            }`
+      }`,
       details
     );
   return new AgentToolError(

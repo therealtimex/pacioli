@@ -115,6 +115,8 @@ export class LedgerPosting {
   /**
    * Issue 263: takes `amount` off the row `account` already has on `side`,
    * instead of a second row on the other side. A row left at 0 is dropped.
+   * Only for a plain row: one with no party, dimension or foreign amount of
+   * its own, as a payment's cash row is.
    */
   async takeOff(side: TransactionType, account: string, amount: Money) {
     const map = side === 'debit' ? this.debitMap : this.creditMap;

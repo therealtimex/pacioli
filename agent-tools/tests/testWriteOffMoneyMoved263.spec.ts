@@ -168,6 +168,41 @@ test('setup: a Vietnamese household on the income method', async (t) => {
   t.ok(cash && bank && cost, `${cash}, ${bank}, ${cost}`);
 });
 
+test('an approval names the payment by the money its cash row posts', async (t) => {
+  for (const [kind, off, way] of [
+    ['S', '10000', 'debit'],
+    ['P', '10000', 'credit'],
+  ] as ['S' | 'P', string, 'debit' | 'credit'][]) {
+    const name = await draft(kind, '2026-02-03', '110000', off);
+    const { approval } = await tool('request_approval', {
+      schemaName: 'Payment',
+      name,
+    });
+    const shown = await read('get_approval', { id: approval.id });
+    const a = shown.approval ?? shown;
+    const lines = a.posting.lines ?? a.posting;
+    const of = (account: string) =>
+      lines.filter((l: Any) => l.account === account);
+    const { moved, writtenOff, settled } = a.overview.payment;
+    t.deepEqual(
+      of(cash).map((l: Any) => l[way]),
+      [moved],
+      `${kind}: cash, once, by what it is named by (${moved})`
+    );
+    t.deepEqual(
+      [moved, writtenOff, settled],
+      ['100000.00', '10000.00', '110000.00']
+    );
+    t.deepEqual(
+      of(no(kind === 'S' ? '131' : '331')).map((l: Any) =>
+        kind === 'S' ? l.credit : l.debit
+      ),
+      [settled],
+      `${kind}: the party's account, by the debt settled`
+    );
+  }
+});
+
 const book = (id: string, fromDate: string, toDate: string, more: Any = {}) =>
   read('get_accounting_book', { book: id, fromDate, toDate, ...more });
 const section = (b: Any, code: string) =>
@@ -477,7 +512,7 @@ test('approved before, posted after: refused, with a reason that is true in each
   t.equal(ran.stoppedAt?.name, second);
   t.match(
     ran.stoppedAt.error,
-    /This payment wasn't posted; what the batch posted before it stays posted/,
+    /This payment wasn't posted; what the batch posted before it stays posted; request a new batch of the documents not posted yet/,
     ran.stoppedAt.error
   );
   t.doesNotMatch(ran.stoppedAt.error, /Nothing was posted/);
