@@ -127,6 +127,37 @@ both('cancelled, a later month not taken back yet', async (t, c, sale) => {
   );
 });
 
+both('beside schedules that a return stopped', async (t, c, sale) => {
+  const shared = await c.invoice('2026-03-02', 6);
+  await c.plan('A', shared, { total: '3000000' });
+  await c.plan('B', shared, { total: '3000000' });
+  const gone = await c.invoice('2026-03-02', 6);
+  await c.plan('C', gone);
+  await c.month('2026-03');
+  await c.giveBack(shared, '2026-04-03', 2);
+  await c.plan('N', shared, {
+    total: '3000000',
+    startMonth: '2026-04',
+    months: 5,
+  });
+  await c
+    .knex(sale ? 'SalesInvoice' : 'PurchaseInvoice')
+    .where({ name: gone })
+    .update({ cancelled: 1 });
+  await c.knex('AccountingLedgerEntry').where({ referenceName: gone }).del();
+  await c.byHand('2026-03-31', 1);
+  const v = await c.at('2026-04-30');
+  t.deepEqual(
+    [(v.returned as Any[]).map((x) => x.state), ledger(v), v.ties],
+    [['stopped', 'stopped'], [[3 * M, 3 * M]], true],
+    'the new one spreads what is left'
+  );
+  t.ok(
+    v.sourceCancelled[0].words.en.includes('nothing to correct'),
+    'the stopped ones expect nothing, so the account agrees'
+  );
+});
+
 test('restore the token', (t) => {
   if (tokenBefore === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
   else process.env.PACIOLI_APPROVER_TOKEN = tokenBefore;
