@@ -17,6 +17,7 @@
  */
 import path from 'path';
 import test from 'tape';
+import { overviewOf } from '../../agent-tools/approvalOverview';
 import { ApiError } from '../src/lib/api';
 // The real modules other specs mock, listed in this spec's own mocks: the
 // pages mounted here first bind them (a batch's opened documents load
@@ -1255,6 +1256,100 @@ test('70b v2 S4 5: Next names a cancel request as one', async (t) => {
     );
   } finally {
     m.unmount();
+  }
+  t.end();
+});
+
+test('ac1 (issue 245, the verifier’s v1): Next names a payment with a write-off by the money that moved', async (t) => {
+  const paid = (o: Record<string, unknown> = {}) => ({
+    ...pay,
+    name: 'PAY-1007',
+    currency: 'USD',
+    amount: '110.00',
+    writeoff: '10.00',
+    ...o,
+  });
+  /** A request as the server lists it: its overview from its content. */
+  const row = (
+    base: Any,
+    docs: [string, Record<string, unknown>][],
+    kind?: string
+  ) => ({
+    ...base,
+    overview: {
+      ...overviewOf(
+        docs.map(([schemaName, content]) => ({
+          schemaName,
+          content,
+          posted: false,
+        })),
+        { companyCurrency: 'USD' }
+      ),
+      ...(kind ? { kind } : {}),
+    },
+  });
+  const one = (snapshot: Record<string, unknown>) => ({
+    id: 'APR-0401',
+    schemaName: 'Payment',
+    name: 'PAY-1007',
+    snapshot,
+  });
+  const decided = single({
+    status: 'rejected',
+    effectiveStatus: 'rejected',
+    decision: approvedDecision({ decision: 'reject', reason: 'Wrong month' }),
+  });
+  const said = '100.00 USD received · 10.00 written off · 110.00 settled';
+  for (const [name, waiting, want] of [
+    [
+      'to post',
+      row(single(one(paid())), [['Payment', paid()]]),
+      `Next: Payment received PAY-1007 · ${said}`,
+    ],
+    [
+      'to cancel',
+      row(cancelSingle(one(paid())), [['Payment', paid()]], 'cancel'),
+      `Next: cancel Payment received PAY-1007 · ${said}`,
+    ],
+    [
+      'paid out',
+      row(single(one(paid({ paymentType: 'Pay' }))), [
+        ['Payment', paid({ paymentType: 'Pay' })],
+      ]),
+      'Next: Payment made PAY-1007 · 100.00 USD paid · 10.00 written off · 110.00 settled',
+    ],
+    [
+      'a batch of payments',
+      row(batch({ id: 'APB-0401' }), [
+        ['Payment', paid()],
+        ['Payment', paid({ name: 'PAY-1008', writeoff: '0' })],
+      ]),
+      'Next: 2 payments received · 210.00 USD received · 10.00 written off · 220.00 settled',
+    ],
+    [
+      'a batch with invoices, each type its own',
+      row(batch({ id: 'APB-0402' }), [
+        ['SalesInvoice', sinv('SINV-4001', 'Green Fig', '75.00')],
+        ['Payment', paid()],
+      ]),
+      `Next: 1 sales invoice (75.00 USD), 1 payment received (${said})`,
+    ],
+    [
+      'nothing written off: as before',
+      row(single(one(paid({ writeoff: '0' }))), [
+        ['Payment', paid({ writeoff: '0' })],
+      ]),
+      'Next: Payment received PAY-1007 · 110.00 USD',
+    ],
+  ] as [string, Any, string][]) {
+    const { api } = fakeApi({ approval: () => decided, waiting: [waiting] });
+    const m = await mount('ApprovalDetail.vue', 'APR-0301', api);
+    try {
+      await until(() => Boolean(m.one('next-request')));
+      t.equal(m.text('next-request'), want, name);
+    } finally {
+      m.unmount();
+    }
   }
   t.end();
 });
