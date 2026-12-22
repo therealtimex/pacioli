@@ -46,7 +46,7 @@ export interface InvoiceRefusal {
   discount?: string;
 }
 
-/** `<schema>/<name>` of the drafts a batch posts before this one. */
+/** `<schema>/<name>` of the drafts, still drafts, a batch posts before it. */
 export type EarlierDrafts = ReadonlySet<string>;
 
 export const draftKey = (d: { schemaName: string; name?: unknown }) =>
@@ -98,16 +98,12 @@ export async function invoiceRefusal(
 async function sourceProblem(doc: Doc, earlier?: EarlierDrafts) {
   const problem = await invoiceSourceProblem(doc.fyo, doc);
   if (!problem || !earlier) return problem;
+  // A draft that posts before it: not posted yet, but it will be.
   const source = {
     schemaName: TRANSFER_OF[doc.schemaName],
-    name: doc.backReference as string,
+    name: doc.backReference,
   };
-  if (!earlier.has(draftKey(source))) return problem;
-  // A draft that posts before it: not posted yet, but it will be.
-  const waits =
-    (await doc.fyo.db.exists(source.schemaName, source.name)) &&
-    !(await doc.fyo.getValue(source.schemaName, source.name, 'cancelled'));
-  return waits ? null : problem;
+  return earlier.has(draftKey(source)) ? null : problem;
 }
 
 const details = (doc: Doc, r: InvoiceRefusal, field: string) => ({

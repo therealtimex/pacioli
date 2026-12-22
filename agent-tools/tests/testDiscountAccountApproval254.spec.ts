@@ -437,7 +437,9 @@ const us = books('us');
       'approved, not posted yet, removed again: said before Post'
     );
     const refusal = await b.refused(() => b.submit(name));
-    t.notEqual(refusal.code, 'NOT REFUSED', 'posting refuses it');
+    t.equal(refusal.code, 'BUSINESS_RULE_VIOLATION', refusal.message);
+    t.match(refusal.message, REASON, 'posting refuses it');
+    t.match(refusal.message, /update_accounting_settings/, 'the agent’s step');
     t.deepEqual(await b.ledger(name), [], 'nothing posted');
     await b.setAccount();
     await b.submit(name);
