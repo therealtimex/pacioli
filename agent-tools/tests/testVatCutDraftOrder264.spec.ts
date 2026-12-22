@@ -458,6 +458,35 @@ test('credited already: not asked for a credit note again', async (t) => {
   t.end();
 });
 
+test('a stated day covers it already: a credit note frees nothing more', async (t) => {
+  const so = await write('create_draft_sales_order', {
+    party: CUSTOMER,
+    date: '2026-12-20',
+    items: [{ item: 'Kệ 8', quantity: 10, rate: '1000000', tax: 'VAT-8-OUT' }],
+  });
+  await write('confirm_order', { order: so.name, reason: 'đồng ý' });
+  const p: Order = {
+    name: so.name,
+    orderItem: so.progress.lines[0].orderItem,
+    shipments: [],
+  };
+  await write('draft_invoice_from_order', {
+    order: p.name,
+    date: LATE,
+    deliveredOn: '2026-12-31',
+    lines: [{ orderItem: p.orderItem, quantity: 2 }],
+  });
+  await ship(p, DEC, 3);
+  await giveBack(p.shipments[0], 1, new Date(2026, 11, 30));
+  await ship(p, '2026-12-31', 1);
+  const d = await fromShipment(p.shipments[1]);
+  const e = await raise(d.name, 4);
+  t.match(e.message, /can have 3 at 8%, not 4/);
+  t.match(e.message, /this draft can then have 3 at 8%/, 'not 4');
+  t.doesNotMatch(e.message, /save this draft again at 8%/);
+  t.end();
+});
+
 test('a credit note that isn’t enough: says what it leaves', async (t) => {
   const o = await order([
     [DEC, 3],
