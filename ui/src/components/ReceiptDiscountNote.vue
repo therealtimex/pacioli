@@ -76,7 +76,9 @@ const backAmount = computed(() =>
 const lead = computed(() => {
   if (props.discount.kind === 'return')
     return t(
-      `receiptDiscount.${props.discount.vat ? 'vatReturn' : 'return'}${posted()}`,
+      `receiptDiscount.${
+        props.discount.vat ? 'vatReturn' : 'return'
+      }${posted()}`,
       { receipt: props.discount.receipt }
     );
   if (props.discount.vat)

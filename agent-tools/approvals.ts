@@ -3183,11 +3183,7 @@ function postsDifferentlyAtDecision(
   if (own)
     return new AgentToolError(
       'APPROVAL_STALE',
-      `${approval.schemaName} ${
-        approval.name
-      } posts differently than when approval ${
-        approval.id
-      } was requested. ${own} Nothing was approved; request approval again: a new request takes a fresh preview.`,
+      `${approval.schemaName} ${approval.name} posts differently than when approval ${approval.id} was requested. ${own} Nothing was approved; request approval again: a new request takes a fresh preview.`,
       { field: 'id', approvalId: approval.id, difference: d }
     );
   return new AgentToolError(

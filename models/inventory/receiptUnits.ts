@@ -213,7 +213,7 @@ async function movementsOf(
           p.account !== settings?.stockInHand &&
           !mine.some((r) => r.account === p.account)
       )?.account ??
-      (settings?.stockIssueAdjustment ) ??
+      settings?.stockIssueAdjustment ??
       null;
     out.set(h.name, {
       type: h.movementType,

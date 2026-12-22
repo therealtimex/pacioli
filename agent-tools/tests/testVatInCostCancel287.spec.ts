@@ -195,6 +195,35 @@ for (const { method, kind } of CASES) {
     await g.ties(t, 'the stock agrees');
   });
 
+  test(`${method}, ${kind}: every unit sold since (issue 292)`, async (t) => {
+    const g = await goods(method, taxGroup);
+    const a = await g.item();
+    const r = await g.receive(ONE(a), '2026-08-01');
+    const never = await books(g, a);
+    const bill = await g.billOf(r, '2026-08-02', { [a]: line });
+    const first = await g.ship(a, '2026-08-03', 4);
+    const second = await g.ship(a, '2026-08-04', 6);
+    const { cancelFirst, keeps } = await costsOfCancel(await fresh(g, bill));
+    t.deepEqual(
+      [cancelFirst.map((d) => d.referenceName), keeps],
+      [[second.name, first.name], []],
+      'both sales are named, the latest first'
+    );
+    t.notEqual(await tried(g, bill), 'cancelled', 'and it is refused');
+    await cancel(g, second);
+    await cancel(g, first);
+    t.equal(await tried(g, bill), 'cancelled');
+    t.equal(await books(g, a), never, 'as if never recorded');
+    await g.billOf(r, '2026-08-02', { [a]: line });
+    await g.ship(a, '2026-08-03', 4);
+    await g.ship(a, '2026-08-04', 6);
+    t.deepEqual(
+      await g.balances('1561', '632', '3389', '331'),
+      { 1561: 0, 632: 10 * each, 3389: 0, 331: -10 * each },
+      'made again: all of it in the cost of sales, nothing on stock'
+    );
+  });
+
   test(`${method}, ${kind}: a debit note’s cancel too`, async (t) => {
     const g = await goods(method, taxGroup);
     const a = await g.item();
