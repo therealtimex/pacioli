@@ -444,6 +444,23 @@ test('C3: a cooperative’s indivisible fund and assets never go to a member; th
     'Never divided among members while the cooperative operates (Law on Cooperatives 2023, Art. 87).'
   );
 
+  // Task fa4 (#246): an account with a balance and no registered asset
+  // changes the register's tie, never this book.
+  await h.je('2026-03-31', [
+    { account: '2113', debit: '30000000' },
+    { account: '1121', credit: '30000000' },
+  ]);
+  const reg = await h.read('get_fixed_asset_register', { asOf: '2026-03-31' });
+  t.ok(
+    reg.ledger.unregisteredAccounts.some((r: Any) => r.account === acc('2113')),
+    '2113 is unregistered'
+  );
+  t.deepEqual(
+    await h.read('get_indivisible_book', { asOf: '2026-03-31' }),
+    book,
+    'the book: as before'
+  );
+
   // Disposal: the check, with where this draft puts the proceeds.
   const d1 = await h.write('create_draft_asset_disposal', {
     asset: 'TS-1',

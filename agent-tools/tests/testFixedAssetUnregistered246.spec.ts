@@ -22,6 +22,11 @@
  * - C: a Canadian company (the verifier's S2-1): its accumulated depreciation
  *   accounts inherit the type Fixed Asset, so a credit there may be right;
  *   and a registered asset with a later opening says which kind it is.
+ * - E: the rest of the definition: an asset disposed of, groups, disabled
+ *   accounts, 2147 with an asset on it, two openings on one date, a lapsed
+ *   match; the words in pl; and a failure of the new read, which refuses no
+ *   write.
+ * - T: a TT99 company, against S21-DN's check.
  * - O: books that start with an Opening Entry, read as at the day before;
  *   get_micro_status's opening assets leave 2147 out by the same rule.
  * - S: a US company on the Standard chart (no S09): the register alone; an
@@ -36,6 +41,7 @@ import { getTestFyo } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
 import { decideApproval } from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
+import { decideFixedAssetMatch } from '../fixedAssetMatches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { openingStanding } from '../tools/microOpening';
@@ -49,7 +55,8 @@ async function company(
   fyo: Fyo,
   prefix: string,
   vietnam: boolean,
-  country = vietnam ? 'Vietnam' : 'United States'
+  country = vietnam ? 'Vietnam' : 'United States',
+  chart = VN_CHART
 ) {
   let seq = 0;
   const who = { agentId: 'fa4-agent', reason: 'unregistered accounts test' };
@@ -65,7 +72,7 @@ async function company(
       country,
       companyName: `Synthetic ${prefix}`,
       fiscalYearStart: '2026-01-01',
-      ...(vietnam ? { currency: 'VND', chartOfAccounts: VN_CHART } : {}),
+      ...(vietnam ? { currency: 'VND', chartOfAccounts: chart } : {}),
     }),
     fyo
   );
@@ -97,9 +104,13 @@ async function company(
       })),
       ...extra,
     });
+    await post(d.name);
+    return d.name as string;
+  };
+  const post = async (name: string) => {
     const req = await write('request_approval', {
       schemaName: 'JournalEntry',
-      name: d.name,
+      name,
     });
     await decideApproval(
       fyo,
@@ -112,18 +123,14 @@ async function company(
       },
       APPROVER_TOKEN
     );
-    await write('submit_document', {
-      schemaName: 'JournalEntry',
-      name: d.name,
-    });
-    return d.name as string;
+    await write('submit_document', { schemaName: 'JournalEntry', name });
   };
   const register = (asOf: string) => read('get_fixed_asset_register', { asOf });
-  /** S09-DNN's register check, the year to `toDate`. */
-  const s09 = async (toDate: string) =>
+  /** S09-DNN's register check, the year to `toDate` (TT99: S21-DN's). */
+  const s09 = async (toDate: string, book = 'VN-S09-DNN') =>
     (
       await read('get_accounting_book', {
-        book: 'VN-S09-DNN',
+        book,
         fromDate: `${toDate.slice(0, 4)}-01-01`,
         toDate,
       })
@@ -155,7 +162,18 @@ async function company(
     openingAccumulatedDepreciation,
     remainingLifeMonths: 45,
   });
-  return { read, write, refused, opened, je, acc, code, register, s09 };
+  return {
+    read,
+    write,
+    refused,
+    opened,
+    je,
+    post,
+    acc,
+    code,
+    register,
+    s09,
+  };
 }
 
 /** The register's unregistered accounts; [] when it serves none. */
@@ -202,6 +220,8 @@ const S = getTestFyo({ postingGate: approvalsPostingGate });
 const W = getTestFyo({ postingGate: approvalsPostingGate });
 const H = getTestFyo({ postingGate: approvalsPostingGate });
 const C = getTestFyo({ postingGate: approvalsPostingGate });
+const E = getTestFyo({ postingGate: approvalsPostingGate });
+const T = getTestFyo({ postingGate: approvalsPostingGate });
 let v: Awaited<ReturnType<typeof company>>;
 
 test('V: the empty register before anything is on its accounts ties, as S09 does', async (t) => {
@@ -778,6 +798,291 @@ test('C: accumulated depreciation on an account typed Fixed Asset is never calle
   );
 });
 
+/** Company E, opened by the first of its tests. */
+let companyE: Any;
+
+test('E: the rest of the definition', async (t) => {
+  const e = (companyE = await company(E, 'fa4e', true));
+  for (const [parent, code_] of [
+    ['2112', '2112-01'],
+    ['2112', '2112-02'],
+    ['2142', '2142-01'],
+    ['2142', '2142-02'],
+  ])
+    e.code.set(
+      code_,
+      (
+        await createSubAccount(E, {
+          parent,
+          code: code_,
+          name: `Tài khoản thử ${code_}`,
+        })
+      ).name
+    );
+  await e.je('2026-01-03', [
+    ['1121-07', 1000000],
+    ['2111', -1000000],
+  ]);
+  await e.je('2026-01-05', [
+    ['2111', 101000000],
+    ['2112-01', 40000000],
+    ['2112-02', 7000000],
+    ['2113', 30000000],
+    ['4111', -178000000],
+  ]);
+  await e.je('2026-01-31', [
+    ['6422', 17000000],
+    ['2141', -10000000],
+    ['2142-01', -2000000],
+    ['2147', -5000000],
+  ]);
+  const unmatched = await e.je('2026-02-28', [
+    ['6422', 3000000],
+    ['2142-02', -3000000],
+  ]);
+  const asset = (extra: Any) => ({
+    inServiceDate: '2026-01-05',
+    usefulLifeMonths: 60,
+    depreciationExpenseAccount: '6422',
+    ...extra,
+  });
+  // Sold for nothing on 2026-02-10; 5,000,000 more on its account after.
+  await e.write(
+    'create_fixed_asset',
+    asset({
+      code: 'S-1',
+      name: 'Phần mềm thử',
+      cost: '30000000',
+      assetAccount: '2113',
+      accumulatedDepreciationAccount: '2143',
+    })
+  );
+  const sale = await e.write('create_draft_asset_disposal', {
+    asset: 'S-1',
+    date: '2026-02-10',
+    proceeds: '0',
+    gainAccount: '711',
+    lossAccount: '811',
+  });
+  await e.post(sale.drafts[0].name);
+  await e.je('2026-02-20', [
+    ['2113', 5000000],
+    ['4111', -5000000],
+  ]);
+  await e.write(
+    'create_fixed_asset',
+    asset({
+      code: 'P-1',
+      name: 'Máy thuê thử',
+      cost: '40000000',
+      assetAccount: '2112-01',
+      accumulatedDepreciationAccount: '2142-02',
+    })
+  );
+  // Two on one opening date, the later name first; one alone on 2142-01.
+  for (const [code_, cost] of [
+    ['TS-B', '40000000'],
+    ['TS-A', '50000000'],
+  ])
+    await e.write(
+      'create_fixed_asset',
+      e.opened(code_, cost, '2026-03-31', '1000000')
+    );
+  await e.write('create_fixed_asset', {
+    ...e.opened('TS-C', '4000000', '2026-04-30', '2000000'),
+    assetAccount: '2113',
+    accumulatedDepreciationAccount: '2142-01',
+  });
+
+  const feb = await e.register('2026-02-28');
+  sameAsS09(t, feb, await e.s09('2026-02-28'), 'E');
+  t.deepEqual(
+    unregistered(feb).map((r) => [r.account, r.reason, r.registeredAssets]),
+    [
+      [e.acc('2111'), 'OPENING_LATER', ['TS-A', 'TS-B']],
+      [e.acc('2112-02'), 'NO_REGISTERED_ASSET', []],
+      [e.acc('2141'), 'OPENING_LATER', ['TS-A', 'TS-B']],
+      [e.acc('2142-01'), 'OPENING_LATER', ['TS-C']],
+    ],
+    'two openings on one date go by name; 2147 is left out'
+  );
+  t.deepEqual(
+    feb.ledger.assetAccounts
+      .filter((r: Any) => r.account === e.acc('2113'))
+      .map((r: Any) => [r.difference, r.state]),
+    [['5000000.00', 'unreconciled']],
+    'an asset disposed of still has its account compared'
+  );
+  const one = unregistered(feb).find((r) => r.account === e.acc('2142-01'));
+  t.deepEqual(
+    one.words,
+    {
+      en: `${e.acc(
+        '2142-01'
+      )} has a balance (2,000,000). TS-C is already registered on it and comes into the register at its opening on 2026-04-30. Don't register it again. If the account holds other assets too, register those.`,
+      vi: `${e.acc(
+        '2142-01'
+      )} có số dư (2.000.000). TS-C đã được đăng ký trên tài khoản này và vào sổ tài sản cố định từ ngày số dư đầu kỳ 30/04/2026. Đừng đăng ký lại tài sản này. Nếu tài khoản còn giữ tài sản khác, hãy đăng ký các tài sản đó.`,
+    },
+    'B, one asset'
+  );
+
+  // An account that lost its asset: its match lapsed, and 2147, which the
+  // asset now names, is compared.
+  const listed = (
+    await e.read('get_fixed_asset_match_candidates', { asOf: '2026-02-28' })
+  ).accounts.find((a: Any) => a.account === e.acc('2142-02')).entries[0];
+  await decideFixedAssetMatch(E, {
+    approverId: 'human-1',
+    approverKind: 'human',
+    credential: 'owner',
+    answer: 'matched',
+    entry: unmatched,
+    account: e.acc('2142-02'),
+    fingerprint: listed.content.fingerprint,
+    entryAmount: listed.remaining,
+    allocations: [{ asset: 'P-1', amount: listed.remaining }],
+    note: 'synthetic: checked against the machine’s schedule',
+  } as Any);
+  await E.db.update('FixedAsset', {
+    name: 'P-1',
+    accumulatedDepreciationAccount: e.acc('2147'),
+  });
+  const moved = await e.register('2026-02-28');
+  sameAsS09(t, moved, await e.s09('2026-02-28'), 'E, an asset moved');
+  t.deepEqual(
+    unregistered(moved)
+      .filter((r) => r.account === e.acc('2142-02'))
+      .map((r) => [
+        r.reason,
+        r.ledger,
+        r.matched,
+        r.lapsed.map((x: Any) => [x.entry, x.reason]),
+      ]),
+    [['NO_REGISTERED_ASSET', '3000000.00', [], [[unmatched, 'notOnAccount']]]],
+    'its lapsed match is listed'
+  );
+  t.ok(
+    moved.ledger.accumulatedDepreciationAccounts.some(
+      (r: Any) => r.account === e.acc('2147')
+    ),
+    '2147 with an asset on it is compared'
+  );
+});
+
+test('E: a failure of the new read refuses no write', async (t) => {
+  const e = companyE;
+  const read = E.db.getAllRaw;
+  let hits = 0;
+  E.db.getAllRaw = (async (schema: string, options: Any) => {
+    const f = (options?.fields ?? []).join();
+    if (
+      schema === 'Account' &&
+      f === 'name,accountNumber,parentAccount,accountType,isGroup'
+    ) {
+      hits++;
+      throw new Error('synthetic: the chart could not be read');
+    }
+    return read.call(E.db, schema, options);
+  }) as typeof read;
+  try {
+    const err = await e.register('2026-02-28').catch((x: unknown) => x);
+    t.ok(err instanceof Error && hits === 1, 'the register itself fails');
+    const made = await e.write(
+      'create_fixed_asset',
+      e.opened('TS-D', '5000000', '2026-03-31', '1000000')
+    );
+    t.equal(made.asset, 'TS-D', 'create_fixed_asset, with an opening');
+    await e.read('get_fixed_asset_match_candidates', { asOf: '2026-02-28' });
+    await e.read('get_indivisible_book', { asOf: '2026-02-28' });
+    t.equal(hits, 1, 'none of them reads the unregistered accounts');
+  } finally {
+    E.db.getAllRaw = read;
+  }
+});
+
+test('E: a disabled account counts, a group doesn’t; the words in pl', async (t) => {
+  const e = companyE;
+  const list = async (asOf: string) => {
+    const l = await e.read('get_household_opening_list', { asOf });
+    return Object.fromEntries(
+      l.checks
+        .find((c: Any) => c.id === 'register-equals-ledger')
+        .unregisteredAccounts.map((r: Any) => [r.account, r.words.pl])
+    );
+  };
+  await E.db.update('Account', { name: e.acc('2112-02'), disabled: true });
+  t.ok(
+    unregistered(await e.register('2026-02-28')).some(
+      (r) => r.account === e.acc('2112-02')
+    ),
+    'disabled, still in the ledger'
+  );
+  await E.singles.AccountingSettings!.setAndSync(
+    'organizationType',
+    'household'
+  );
+  const feb = await list('2026-02-28');
+  t.deepEqual(
+    [
+      feb[e.acc('2112-02')],
+      feb[e.acc('2142-01')],
+      feb[e.acc('2141')],
+      (await list('2026-01-03'))[e.acc('2111')],
+    ],
+    [
+      `${e.acc(
+        '2112-02'
+      )} ma saldo (7\u00a0000\u00a0000), a nie ma na nim żadnego zarejestrowanego środka trwałego: zarejestruj środki z tego konta (z bilansem otwarcia, jeśli ich dotychczasowe umorzenie jest już zaksięgowane).`,
+      `${e.acc(
+        '2142-01'
+      )} ma saldo (2\u00a0000\u00a0000). Środek TS-C jest już zarejestrowany na tym koncie i wchodzi do ewidencji z bilansem otwarcia 30/04/2026. Nie rejestruj go ponownie. Jeśli konto obejmuje też inne środki, zarejestruj je.`,
+      `${e.acc(
+        '2141'
+      )} ma saldo (10\u00a0000\u00a0000). Środek TS-A jest już zarejestrowany na tym koncie i wchodzi do ewidencji z bilansem otwarcia 31/03/2026; inne zarejestrowane środki na tym koncie (2) wejdą z własnym bilansem otwarcia. Nie rejestruj ich ponownie. Jeśli konto obejmuje też inne środki, zarejestruj je.`,
+      `${e.acc(
+        '2111'
+      )} ma saldo po stronie Ma (1\u00a0000\u00a0000), niewłaściwej dla konta wartości początkowej. Środek TS-A jest już zarejestrowany na tym koncie i wchodzi do ewidencji z bilansem otwarcia 31/03/2026; inne zarejestrowane środki na tym koncie (2) wejdą z własnym bilansem otwarcia. Sprawdź zapisy na tym koncie.`,
+    ],
+    'pl: A, B with one and with several, and the wrong side'
+  );
+  await E.db.update('Account', { name: e.acc('2112-02'), isGroup: true });
+  t.notOk(
+    unregistered(await e.register('2026-02-28')).some(
+      (r) => r.account === e.acc('2112-02')
+    ),
+    'a group is not listed'
+  );
+});
+
+test('T: TT99, as S21-DN says', async (t) => {
+  const c = await company(
+    T,
+    'fa4t',
+    true,
+    'Vietnam',
+    'Vietnam - Hệ thống tài khoản TT99'
+  );
+  await c.je('2026-01-05', [
+    ['211', 90000000],
+    ['213', 20000000],
+    ['2141', -6000000],
+    ['2147', -4000000],
+    ['4118', -100000000],
+  ]);
+  const reg = await c.register('2026-01-31');
+  sameAsS09(t, reg, await c.s09('2026-01-31', 'VN-S21-DN'), 'TT99');
+  t.deepEqual(
+    unregistered(reg).map((r) => [r.account, r.ledger]),
+    [
+      [c.acc('211'), '90000000.00'],
+      [c.acc('213'), '20000000.00'],
+      [c.acc('2141'), '6000000.00'],
+    ],
+    '211, 213 and 2141; not 2147'
+  );
+});
+
 test('O: books that start with an Opening Entry, as at the day before', async (t) => {
   const o = await company(O, 'fa4o', true);
   await o.je(
@@ -812,6 +1117,18 @@ test('O: books that start with an Opening Entry, as at the day before', async (t
       [o.acc('2141'), '30000000.00'],
     ],
     'get_micro_status’s opening assets: 2147 is out here too'
+  );
+  await o.write('create_fixed_asset', {
+    ...o.opened('IP-1', '50000000', '2025-12-31', '5000000'),
+    assetAccount: '217',
+    accumulatedDepreciationAccount: '2147',
+  });
+  t.deepEqual(
+    (await openingStanding(O))?.assets
+      .filter((a) => a.account === o.acc('2147'))
+      .map((a) => [a.left, a.agrees]),
+    [['0.00', true]],
+    '2147 with an asset on it is in, as in S09'
   );
 });
 
@@ -860,6 +1177,6 @@ test('S: the Standard chart: an unregistered asset, then one taken off again', a
 });
 
 test('close', async (t) => {
-  for (const fyo of [V, O, S, W, H, C]) await fyo.close();
+  for (const fyo of [V, O, S, W, H, C, E, T]) await fyo.close();
   t.end();
 });

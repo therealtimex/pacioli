@@ -80,19 +80,42 @@ export async function balanceWithBookStart(
   account: string,
   asOf: string
 ): Promise<Money> {
+  return (await balancesWithBookStart(fyo, [account], asOf)).get(account)!;
+}
+
+/** balanceWithBookStart for several accounts, in one read of the ledger. */
+export async function balancesWithBookStart(
+  fyo: Fyo,
+  accounts: string[],
+  asOf: string
+): Promise<Map<string, Money>> {
+  const out = new Map(accounts.map((a) => [a, fyo.pesa(0)]));
+  if (!accounts.length) return out;
   const openings = await openingEntriesAfter(fyo, asOf);
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-    fields: ['debit', 'credit', 'date', 'referenceType', 'referenceName'],
-    filters: { account, reverted: false },
+    fields: [
+      'account',
+      'debit',
+      'credit',
+      'date',
+      'referenceType',
+      'referenceName',
+    ],
+    filters: { account: ['in', accounts], reverted: false },
   })) as Record<string, unknown>[];
   const money = (v: unknown) =>
     fyo.pesa(v === null || v === undefined || v === '' ? 0 : String(v));
-  return rows
-    .filter(
-      (r) =>
-        (storedCalendarDate(r.date as string) ?? '') <= asOf ||
-        (r.referenceType === ModelNameEnum.JournalEntry &&
-          openings.has(String(r.referenceName)))
-    )
-    .reduce((a, r) => a.add(money(r.debit)).sub(money(r.credit)), fyo.pesa(0));
+  for (const r of rows) {
+    const counts =
+      (storedCalendarDate(r.date as string) ?? '') <= asOf ||
+      (r.referenceType === ModelNameEnum.JournalEntry &&
+        openings.has(String(r.referenceName)));
+    if (!counts) continue;
+    const account = String(r.account);
+    out.set(
+      account,
+      out.get(account)!.add(money(r.debit)).sub(money(r.credit))
+    );
+  }
+  return out;
 }

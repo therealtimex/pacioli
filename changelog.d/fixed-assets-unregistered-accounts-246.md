@@ -1,0 +1,3 @@
+### Fixed
+
+- **The fixed asset register no longer says it ties to the ledger when an account has a balance but no registered asset** (Refs #246). Until now only accounts that a registered asset uses were compared, so a company that never registered its machines saw an empty register that tied. The register now names each such account and says what to do: register its assets, or not to register them again when they are already registered and only come in at a later opening date. S09-DNN, S21-DN and S4b-DNSN show the same accounts and words, and a household's opening list now names them too. In Vietnam, investment property's depreciation (2147) is left out everywhere, including in the micro-enterprise status.

@@ -84,6 +84,11 @@ import {
   lapsedEntry,
 } from './reconciliation';
 import {
+  UnregisteredAccount,
+  laterAssetWords,
+  unregisteredAccounts,
+} from './unregistered';
+import {
   ActiveMatch,
   LapsedMatch,
   MatchBook,
@@ -829,7 +834,12 @@ export interface RegisterLedgerRow {
   reconciliation: AccountReconciliation;
 }
 
-export interface Register {
+/**
+ * The register's assets and the accounts they use, without saying whether
+ * the register ties: that also takes the accounts no asset uses (task fa4),
+ * which only fixedAssetRegister reads.
+ */
+export interface RegisteredAssets {
   asOf: string;
   lines: RegisterLine[];
   totals: { cost: Money; accumulated: Money; netBookValue: Money };
@@ -837,9 +847,21 @@ export interface Register {
   ledger: {
     assetAccounts: RegisterLedgerRow[];
     accumulatedAccounts: RegisterLedgerRow[];
+  };
+}
+
+export interface Register extends RegisteredAssets {
+  ledger: RegisteredAssets['ledger'] & {
+    /**
+     * Task fa4 (#246 round 4): the other fixed asset and accumulated
+     * depreciation accounts with a balance, which no asset in the register
+     * at asOf uses (unregistered.ts).
+     */
+    unregisteredAccounts: UnregisteredAccount[];
     /**
      * Every account reconciled: equal amounts, and (task fa1, lead L-3) no
-     * entry on an accumulated account that names no asset after an opening.
+     * entry on an accumulated account that names no asset after an opening;
+     * and (task fa4) no unregistered account.
      */
     ties: boolean;
   };
@@ -850,12 +872,57 @@ export async function fixedAssetRegister(
   fyo: Fyo,
   asOf: string
 ): Promise<Register> {
+  const { register, later, book } = await readRegister(fyo, asOf);
+  const { assetAccounts, accumulatedAccounts } = register.ledger;
+  const compared = [...assetAccounts, ...accumulatedAccounts];
+  const unregistered = await unregisteredAccounts(fyo, {
+    asOf,
+    registered: new Set(compared.map((r) => r.account)),
+    later,
+    book,
+  });
+  return {
+    ...register,
+    ledger: {
+      ...register.ledger,
+      unregisteredAccounts: unregistered,
+      ties:
+        !unregistered.length &&
+        compared.every((r) => r.reconciliation.state === 'reconciled'),
+    },
+  };
+}
+
+/**
+ * The register's assets and their accounts only, for a caller that needs no
+ * tie. Task fa4: the opening check, the match candidates and the
+ * cooperative's checks don't pay for, or fail on, the read of the accounts
+ * no asset uses.
+ */
+export async function registeredAssets(
+  fyo: Fyo,
+  asOf: string
+): Promise<RegisteredAssets> {
+  return (await readRegister(fyo, asOf)).register;
+}
+
+async function readRegister(
+  fyo: Fyo,
+  asOf: string
+): Promise<{
+  register: RegisteredAssets;
+  /** Assets that come into the register at an opening after asOf. */
+  later: FixedAssetRow[];
+  book: MatchBook;
+}> {
   const zero = fyo.pesa(0);
   const lines: RegisterLine[] = [];
+  const later: FixedAssetRow[] = [];
   const book = await assetMatchBook(fyo);
   for (const a of await fixedAssets(fyo)) {
     if (a.openingDate && asOf < a.openingDate) {
       // Brought in part-way: in the register from its opening date.
+      later.push(a);
       continue;
     }
     const state = await assetState(fyo, a, asOf, book);
@@ -963,6 +1030,8 @@ export async function fixedAssetRegister(
                 })),
               book,
             });
+      // Task fa4 (L-4): an asset still to come may be what is missing.
+      reconciliation.words = laterAssetWords(reconciliation, later);
       out.push({ account, balance, register, reconciliation });
     }
     return out;
@@ -981,20 +1050,18 @@ export async function fixedAssetRegister(
     l.words = assetLineWords(l.asset, r);
   }
   return {
-    asOf,
-    lines,
-    totals: {
-      cost: sum((l) => l.cost, live),
-      accumulated: sum((l) => l.accumulated, live),
-      netBookValue: sum((l) => l.netBookValue, live),
+    register: {
+      asOf,
+      lines,
+      totals: {
+        cost: sum((l) => l.cost, live),
+        accumulated: sum((l) => l.accumulated, live),
+        netBookValue: sum((l) => l.netBookValue, live),
+      },
+      ledger: { assetAccounts, accumulatedAccounts },
     },
-    ledger: {
-      assetAccounts,
-      accumulatedAccounts,
-      ties: [...assetAccounts, ...accumulatedAccounts].every(
-        (r) => r.reconciliation.state === 'reconciled'
-      ),
-    },
+    later,
+    book,
   };
 }
 
@@ -1086,7 +1153,7 @@ async function assertHeldAsAt(
   input: Parameters<typeof assertOpeningInLedger>[1],
   asOf: string
 ): Promise<void> {
-  const register = await fixedAssetRegister(fyo, asOf);
+  const register = await registeredAssets(fyo, asOf);
   // Only what the ledger can hold at the opening date: assets in service
   // by then (an asset bought later and registered first is not in the
   // balance as at the opening; verifier-2 r16). Assets brought in with a

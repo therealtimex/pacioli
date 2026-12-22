@@ -10304,7 +10304,12 @@ test('ui r20: the register and schedules views answer in the shape the pages rea
     [
       ['asOf', 'assets', 'ledger', 'totals'],
       ['accumulatedDepreciation', 'cost', 'netBookValue'],
-      ['accumulatedDepreciationAccounts', 'assetAccounts', 'ties'],
+      [
+        'accumulatedDepreciationAccounts',
+        'assetAccounts',
+        'ties',
+        'unregisteredAccounts',
+      ],
       ['asOf', 'ledger', 'schedules', 'ties'],
     ],
     'the real views: the fields the pages read'

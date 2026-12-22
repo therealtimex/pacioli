@@ -21,7 +21,6 @@
  * amounts are exact decimal strings in the company currency.
  */
 import { Fyo } from 'fyo';
-import { balanceWithBookStart } from 'models/openings/bookStart';
 import {
   assetMatchBook,
   assetState,
@@ -31,7 +30,6 @@ import {
   linesOf,
   postedDisposals,
 } from 'models/fixedAssets/fixedAssets';
-import { unregisteredAccountWords } from 'models/fixedAssets/reconciliation';
 import { allocationsOf } from 'models/fixedAssets/matches';
 import { reconciliationOut } from '../tools/fixedAssets';
 import { Money } from 'pesa';
@@ -1361,48 +1359,19 @@ async function assetBook(
       words: localWords(out.words),
     };
   });
-  // Task vn12 (#116): the register names only the accounts its assets use, so
-  // an asset that was never registered isn't compared at all, and an empty
-  // register would tie. Every other fixed asset account with a balance is a
-  // difference. Not 2147: investment property (217) isn't in this book.
-  const registered = new Set(
-    [
-      ...register.ledger.assetAccounts,
-      ...register.ledger.accumulatedAccounts,
-    ].map((r) => r.account)
-  );
-  const others = (await fyo.db.getAllRaw('Account', {
-    fields: ['name', 'accountType'],
-    filters: {
-      accountType: ['in', ['Fixed Asset', 'Accumulated Depreciation']],
-      isGroup: false,
-    } as never,
-    orderBy: 'name',
-    order: 'asc',
-  })) as { name: string; accountType: string }[];
-  for (const { name, accountType } of others) {
-    if (registered.has(name) || chart.code(name)?.startsWith('2147')) continue;
-    const balance = (await balanceWithBookStart(fyo, name, args.toDate)).mul(
-      accountType === 'Fixed Asset' ? 1 : -1
+  // Task vn12 (#116): a fixed asset account with a balance and no registered
+  // asset is a difference too. Task fa4 (#246): the register finds them.
+  for (const r of register.ledger.unregisteredAccounts) {
+    const out = reconciliationOut(r.reconciliation);
+    differences.push(
+      `${r.account}: register ${money(r.register)}, ledger ${money(r.balance)}`
     );
-    if (!balance.isZero()) {
-      differences.push(
-        `${name}: register ${money(zero())}, ledger ${money(balance)}`
-      );
-      reconciliation.push({
-        account: name,
-        kind: accountType === 'Fixed Asset' ? 'asset' : 'accumulated',
-        state: 'unreconciled',
-        difference: money(balance),
-        unlinked: [],
-        unlinkedTotal: money(zero()),
-        mixed: null,
-        words: localWords(unregisteredAccountWords(fyo, name, balance)),
-        matched: [],
-        matchedTotal: money(zero()),
-        lapsed: [],
-      });
-    }
+    reconciliation.push({
+      account: r.account,
+      kind: r.reconciliation.kind,
+      ...out,
+      words: localWords(out.words),
+    });
   }
   const cost = [...sums.values()].reduce((a, s) => a.add(s.cost), zero());
   return {

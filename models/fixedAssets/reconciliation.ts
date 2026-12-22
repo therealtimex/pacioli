@@ -268,8 +268,11 @@ export async function accumulatedReconciliation(
   return out;
 }
 
-/** Task fa2: an account's valid matches to asOf, and its lapsed ones. */
-function matchesOut(
+/**
+ * Task fa2: an account's valid matches to asOf, and its lapsed ones.
+ * Exported for fa2b's match-only accounts (matchCandidates).
+ */
+export function matchesOut(
   fyo: Fyo,
   book: MatchBook | undefined,
   account: string,
@@ -371,15 +374,19 @@ const decimals = (fyo: Fyo) =>
     (fyo.singles.SystemSettings?.currency as string) || 'USD'
   )?.decimals ?? 2;
 
-/** 2,000,000 (en) / 2.000.000 (vi); decimals only when not zero. */
-export function amountIn(fyo: Fyo, v: Money, language: 'en' | 'vi'): string {
+/** 2,000,000 (en) / 2.000.000 (vi) / 2 000 000 (pl); decimals only when not zero. */
+export function amountIn(
+  fyo: Fyo,
+  v: Money,
+  language: 'en' | 'vi' | 'pl'
+): string {
   const s = v.round(decimals(fyo));
   const negative = s.startsWith('-');
   const [int, frac = ''] = (negative ? s.slice(1) : s).split('.');
-  const sep = language === 'vi' ? '.' : ',';
+  const sep = { en: ',', vi: '.', pl: '\u00a0' }[language];
   const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, sep);
   const tail =
-    frac && /[1-9]/.test(frac) ? (language === 'vi' ? ',' : '.') + frac : '';
+    frac && /[1-9]/.test(frac) ? (language === 'en' ? '.' : ',') + frac : '';
   return `${negative ? '-' : ''}${grouped}${tail}`;
 }
 
@@ -533,26 +540,6 @@ function accountWords(
         )}${held}${mixedWords} Không thể dựa vào sổ để biết tài sản nào giữ bao nhiêu: hãy kiểm tra các bút toán trên tài khoản này; trước khi làm rõ, đừng coi tài khoản này là đã đối chiếu khớp.`;
   };
   return { en: w('en'), vi: w('vi') };
-}
-
-/** S09: an account with a balance and no registered asset on it. */
-export function unregisteredAccountWords(
-  fyo: Fyo,
-  account: string,
-  balance: Money
-): Words {
-  return {
-    en: `${account} has a balance (${amountIn(
-      fyo,
-      balance,
-      'en'
-    )}) and no registered asset on it: register its assets (with an opening if their depreciation so far is already booked).`,
-    vi: `${account} có số dư (${amountIn(
-      fyo,
-      balance,
-      'vi'
-    )}) nhưng chưa có tài sản nào được đăng ký trên tài khoản này: hãy đăng ký các tài sản (kèm số dư đầu kỳ nếu khấu hao đến nay đã được ghi sổ).`,
-  };
 }
 
 /**

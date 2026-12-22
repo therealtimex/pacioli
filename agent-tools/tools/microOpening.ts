@@ -22,6 +22,7 @@
  */
 import { TT132_TO_TT133_OPENING, Tt132OpeningRow } from 'regional/vnMicro';
 import { fixedAssets } from 'models/fixedAssets/fixedAssets';
+import { investmentPropertyAccounts } from 'models/fixedAssets/unregistered';
 import { Fyo } from 'fyo';
 import { remarkPair } from 'utils/remarks';
 import { REMARK_WORDS } from 'utils/remarkWords';
@@ -607,11 +608,22 @@ export async function openingStanding(fyo: Fyo) {
     fields: ['parent', 'account', 'debit', 'credit'],
     filters: { parent: ['in', entries.map((e) => e.name)] },
   })) as Record<string, unknown>[];
-  const brought = (await fixedAssets(fyo)).filter((a) => a.openingDate);
+  const registered = await fixedAssets(fyo);
+  const brought = registered.filter((a) => a.openingDate);
+  // Task fa4: as S09, 2147 (investment property) isn't in this register,
+  // unless an asset uses it.
+  const used = new Set(
+    registered.flatMap((a) => [
+      a.assetAccount,
+      a.accumulatedDepreciationAccount,
+    ])
+  );
+  const investmentProperty = await investmentPropertyAccounts(fyo);
   const assets = [...new Set(rows.map((r) => String(r.account)))]
     .filter((a) =>
       ['Fixed Asset', 'Accumulated Depreciation'].includes(types.get(a) ?? '')
     )
+    .filter((a) => used.has(a) || !investmentProperty(a))
     .sort()
     .map((account) => {
       const opening = rows
