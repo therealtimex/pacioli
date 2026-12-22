@@ -529,7 +529,7 @@ The register counts only the journal lines that name an asset (`fixedAsset`), an
   - `state`;
   - `difference` (ledger − register);
   - `unlinked`: posted entries on an accumulated depreciation account, after every opening on it, that name no asset, with what each holds unnamed, and `unlinkedTotal`;
-  - `mixed`: entries an opening covers while another asset on the account could already have depreciation of its own;
+  - `mixed`: entries an opening covers while another asset on the account could already have depreciation of its own. `from` and `to` are the first and last opening on the account, not the entries' dates (each entry has its own `date`);
   - `words` (en and vi), for the owner.
 - **The states:**
 
@@ -569,7 +569,7 @@ The register counts only the journal lines that name an asset (`fixedAsset`), an
     | `WRONG_SIDE` | A debit on an accumulated depreciation account, or a credit on an account a later asset uses as its asset account. | Check its entries. |
 
   - `registeredFrom` and `registeredAssets`: the earliest later opening, and the assets with one, earliest first;
-  - `words` (en and vi), for the owner. Repeat them as they are.
+  - `words` (en, vi and pl; other accounts have en and vi only), for the owner. Repeat them as they are.
 - **Matching comes after.** `unlinked` is empty here, and `get_fixed_asset_match_candidates` gives no entries for these accounts until an asset on them is in the register at the date read. For `OPENING_LATER` that is from its opening; don't register it again.
 - **An account that is compared** and also has an asset still to come names that asset at the end of its `words`, so nobody registers it twice.
 - **Can't be registered yet:** land (`create_fixed_asset` needs a residual value below cost) and assets still being built. Their accounts stay in the list when they have a fixed asset type; Vietnam's 241 has none, so it isn't listed.
@@ -591,11 +591,13 @@ A person says which assets a posted entry naming no asset belongs to. The entry 
   - Each `lapsed` item (here and in the register's `lapsedMatches`) names its `account`: where the match was made and is taken back, which may no longer be the asset's account.
 - **Recording (a person only):** `POST /api/approvals/fixed-asset-match`:
   - `{ answer: matched, entry, account, fingerprint, entryAmount, allocations: [{ asset, amount }], acknowledge?: [DUPLICATE_PERIOD], note, approverId, approverKind }`;
-  - `{ answer: unmatched, entry, account, note, approverId, approverKind }` takes the match back.
+  - `{ answer: unmatched, entry, account, match, note, approverId, approverKind }` takes the match back. `match` is its `id`, as read in `matched` or `lapsed` (with `answer: matched` it is ignored).
+    - Only the match named is taken back. The refusals about it come first, before those about its assets and drafts: `MATCH_REQUIRED` (no `match`: a page opened before this rule), `NOTHING_TO_UNDO` (no match stands on the entry and account now; `takenBackBy` and `takenBackAt` say who took back the one named, when it was a match of that entry and account), `MATCH_CHANGED` (409: another match stands now; `standing` has its `id`, `allocations`, `decidedBy`, `decidedAt` and `lapsed`).
+    - A match that started or stopped counting since it was read is still the one named, so it is taken back. The answer says what that did: `takesBack`, `lapsed`, and `consequence.assets` (each asset's `bookedBefore` and `bookedAfter`; empty when it counted nothing).
   - The owner's key or a named approver (in their sign-in's name). The agent's key is FORBIDDEN and no agent tool matches (`match_fixed_asset_entry` is refused with the route named). A viewer and a cashier are refused (403). A Delegate is refused (`NEEDS_PERSON`).
   - Money is an exact string, to the company currency's minor unit (`NOT_EXACT_MONEY`); a JSON number is refused.
   - One ApproverAction (`match_fixed_asset_entry` or `unmatch_fixed_asset_entry`) and one `FixedAssetMatch` row, in one transaction. Rows are insert-only: taking back adds an `unmatched` row.
-- **Refusals** (`details.reason`): `NOTE_TOO_SHORT` (under 10 characters), `ZERO_AMOUNT`, `DUPLICATE_ASSET`, `MIXED_SIGNS` (an amount's sign differs from the entry's), `OVER_REMAINING`, `UNKNOWN_ACKNOWLEDGEMENT`, `ENTRY_CHANGED` (not posted, cancelled, the fingerprint or `entryAmount` differ from what was read: read again), `NOT_MATCHABLE`, `NOTHING_TO_MATCH`, `MATCH_EXISTS` (take the match back first), `NOT_ON_ACCOUNT`, the ineligible reasons above, `OVER_DEPRECIATED` (above cost − residual, or below 0), `DUPLICATE_PERIOD` (the asset has depreciation booked for that month: refused unless `acknowledge` names it, which is stored), `NOTHING_TO_UNDO`. Each is checked again inside the transaction, a pending draft included.
+- **Refusals** (`details.reason`): `NOTE_TOO_SHORT` (under 10 characters), `ZERO_AMOUNT`, `DUPLICATE_ASSET`, `MIXED_SIGNS` (an amount's sign differs from the entry's), `OVER_REMAINING`, `UNKNOWN_ACKNOWLEDGEMENT`, `ENTRY_CHANGED` (not posted, cancelled, the fingerprint or `entryAmount` differ from what was read: read again), `NOT_MATCHABLE`, `NOTHING_TO_MATCH`, `MATCH_EXISTS` (take the match back first), `NOT_ON_ACCOUNT`, the ineligible reasons above, `OVER_DEPRECIATED` (above cost − residual, or below 0), `DUPLICATE_PERIOD` (the asset has depreciation booked for that month: refused unless `acknowledge` names it, which is stored), `MATCH_REQUIRED`, `MATCH_CHANGED`, `NOTHING_TO_UNDO`. Each is checked again inside the transaction, a pending draft included.
   - Taking back a valid match is refused while an open draft names one of its assets (`DEPRECIATION_DRAFT_PENDING` / `ASSET_DRAFT_PENDING`), after a posted disposal of one of them dated on or after the entry (`ASSET_DISPOSED`: cancel the disposal first), and when it would leave an asset's depreciation after its start below 0 (`OVER_DEPRECIATED`: take back the reversal first) or above cost − residual.
 - **What it counts:** a valid match adds its amounts to each asset's booked and accumulated depreciation (`accumulatedBy.matched`, beside `opening` and `linked`), as linked lines do, from the entry's date. The account's unlinked entries hold only what is left unmatched; `matched` and `matchedTotal` list the rest. S09-DNN's and S4b-DNSN's check, the register, the next depreciation draft (it doesn't book the month again or warn) and `UNLINKED_DEPRECIATION` all read the same matches. With no match rows every field reads as before, plus empty `matched`, `lapsed` and `matchedTotal` 0.
   - The scope is the entry's net on that account. An entry with offsetting lines on the account is matched by its net only.

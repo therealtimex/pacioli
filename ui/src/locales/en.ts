@@ -6679,11 +6679,11 @@ export default language({
     'assets.match.refused.OVER_REMAINING':
       'Nothing was recorded. The amounts add up to more than {entry} holds naming no asset ({remaining}).',
     'assets.match.refused.NOT_FOUND':
-      'Nothing was recorded. The entry or an asset no longer exists: reload the page.',
+      'Nothing was recorded. The entry or an asset no longer exists.',
     'assets.match.refused.NOT_MATCHABLE':
       "Nothing was recorded. {entry} can't be matched (an opening entry or a disposal booked by hand). Leave it, or ask an accountant.",
     'assets.match.refused.NOTHING_TO_MATCH':
-      'Nothing was recorded. {entry} holds nothing naming no asset now: reload the page.',
+      'Nothing was recorded. {entry} holds nothing naming no asset now.',
     'assets.match.refused.MATCH_EXISTS':
       'Nothing was recorded. {entry} already has a match on this account: take it back first, with a note, then match it again.',
     'assets.match.refused.NOT_ON_ACCOUNT':
@@ -6701,9 +6701,33 @@ export default language({
     'assets.match.refused.OVER_DEPRECIATED':
       "Nothing was recorded. This would take {asset}'s depreciation beyond its cost less residual value, or below what is booked for it after its start. Check the amounts, or take back the related match first.",
     'assets.match.refused.DUPLICATE_PERIOD':
-      "Nothing was recorded. {asset} already has depreciation booked that month ({entries}). If {entry} isn't a second booking, tick that you checked and confirm again.",
+      "Nothing was recorded. {asset} already has depreciation booked that month ({entries}).",
     'assets.match.refused.NOTHING_TO_UNDO':
-      'Nothing was recorded. {entry} has no match here to take back: reload the page.',
+      'Nothing was recorded. The match of {entry} was already taken back, by {who} on {when}. {entry} has no match on this account now.',
+    'assets.match.refused.nothingThere':
+      'Nothing was recorded. {entry} has no match on this account now.',
+    'assets.match.refused.MATCH_CHANGED':
+      'Nothing was recorded. The match of {entry} you opened had already been taken back. {who} has since matched {entry} to {assets}, on {when}.',
+    'assets.match.refused.MATCH_REQUIRED':
+      "Nothing was recorded. The request didn't say which match of {entry} to take back: copy your note, reload the page and take the match back again.",
+    'assets.match.refused.then.lapsed': 'That match no longer counts.',
+    'assets.match.refused.then.takeBack':
+      'To take that match back, press Take back on it.',
+    'assets.match.refused.then.trySee': 'Press Try again to see it.',
+    'assets.match.refused.then.tick':
+      "If {entry} isn't a second booking, tick that you checked and confirm again.",
+    'assets.match.refused.then.tryTick':
+      'Press Try again, then check those entries before you confirm.',
+    'assets.match.noAnswer.match':
+      "No answer came from the server, so it isn't known whether your match of {entry} was recorded. Press Refresh and look at {entry} before you try again.",
+    'assets.match.noAnswer.back':
+      "No answer came from the server, so it isn't known whether the match of {entry} was taken back. Press Refresh and look at it before you try again.",
+    'assets.match.noAnswer.gone':
+      '{entry} is no longer listed here as naming no asset. No answer came when you confirmed, so your match may have been recorded: look for {entry} under Matched entries.',
+    'assets.match.noAnswer.notNow':
+      "{entry} can't be matched here now: its details below are as it is now. No answer came when you confirmed, so your match may have been recorded: look for {entry} under Matched entries.",
+    'assets.match.noAnswer.backGone':
+      'The match of {entry} has been taken back. No answer came when you did it, so it may have been you, or someone else meanwhile.',
     'assets.match.said.matched': 'Matched {entry} to {assets}.',
     'assets.match.said.partial':
       'Matched {allocated} of {entry} to {assets}; {left} still names no asset.',
@@ -6715,6 +6739,18 @@ export default language({
       'Took back the match of {entry}. It names no asset again.',
     'assets.match.said.backPartial':
       'Took back the match of {amount} on {entry}: that amount names no asset again.',
+    'assets.match.noAnswer.fix': 'Fix these, then confirm again:',
+    'assets.match.noAnswer.notMatched':
+      '{entry} has no match here as of this Refresh. You can confirm it again.',
+    'assets.match.noAnswer.notTaken':
+      'The match of {entry} still stands as of this Refresh, so it was not taken back by then. You can take it back again.',
+    'assets.match.standing.go': "Go to {entry}'s current match",
+    'assets.match.standing.mark': 'Current match',
+    'assets.match.said.backCounting':
+      'Took back the match of {entry}. It was counting again by then, so booked depreciation changed. {changes}.',
+    'assets.match.said.backStopped':
+      'Took back the match of {entry}. It had stopped counting since you opened it, so no booked depreciation changed.',
+    'assets.match.said.change': '{name}: from {before} to {after}',
     'assets.match.said.backLapsed':
       'Took back the match of {entry}, which no longer counted.',
     'assets.match.matched.title': 'Matched entries',

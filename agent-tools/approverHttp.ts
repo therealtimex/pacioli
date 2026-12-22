@@ -561,6 +561,15 @@ const fixedAssetMatchSpec = s.object({
   acknowledge: s.optional(
     s.array(s.enum(ACKNOWLEDGEABLE), { max: 5 })
   ),
+  // Optional here, so that a page from before task fa6 gets the rule's own
+  // refusal (MATCH_REQUIRED), which says what to do.
+  match: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'With unmatched, and required there: the id of the match to take back, as get_fixed_asset_match_candidates gave it (matched or lapsed).',
+    })
+  ),
   note: s.string({
     max: 2000,
     description: 'Why, and what shows it; at least 10 characters.',
