@@ -1007,6 +1007,13 @@ export interface CantPostView {
   message: string;
   /** A return: what it returns against (its content's), to name it so. */
   returnAgainst?: string;
+  /**
+   * Issue 254: DISCOUNT_ACCOUNT_MISSING, RETURN_PAST_INVOICE or
+   * INVOICE_SOURCE_GONE; absent for goods (issue 215).
+   */
+  code?: string;
+  /** DISCOUNT_ACCOUNT_MISSING: the discount, formatted. */
+  discount?: string;
 }
 
 /** Issue 208: one item and place of `costsNothing`. */

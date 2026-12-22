@@ -451,7 +451,7 @@ const went = (refused: string | undefined) =>
         );
         t.match(
           refused,
-          /Set a Discount Account in Settings, or take the discount off\.$/,
+          /Ask your agent to set the discount account, or take the discount off\.$/,
           'and the way out'
         );
         t.notOk(doc.submitted, 'nothing posted');

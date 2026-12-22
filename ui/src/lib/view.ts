@@ -348,6 +348,13 @@ export interface CantPost {
   message: string;
   /** A return: what it returns against (its content's), to name it so. */
   returnAgainst?: string;
+  /**
+   * Issue 254: DISCOUNT_ACCOUNT_MISSING, RETURN_PAST_INVOICE or
+   * INVOICE_SOURCE_GONE; absent for goods (issue 215).
+   */
+  code?: string;
+  /** DISCOUNT_ACCOUNT_MISSING: the discount, formatted. */
+  discount?: string;
 }
 export interface PostsToDisabled {
   schemaName: string;
@@ -815,7 +822,8 @@ export function signedPartyNote(a: {
  * - `pricing` (#86): its rows are the same, but posting would refuse it
  *   (a pricing rule, coupon or loyalty program changed): stale;
  * - `same`: checked, it still posts exactly this;
- * - `signed`: shown, not checked now (posted, or no longer a draft).
+ * - `signed`: shown, nothing said of it: not checked now (posted, or no
+ *   longer a draft), or posting would refuse it (`cantPost` says why).
  */
 export function signedPostingState(
   a: Pick<
@@ -830,6 +838,7 @@ export function signedPostingState(
     | 'pricingDrift'
     | 'closingStale'
     | 'distributionStale'
+    | 'cantPost'
   >
 ):
   | 'none'
@@ -850,6 +859,8 @@ export function signedPostingState(
   if (a.closingStale) return 'closing';
   // task d113: nor for an income distribution gone out of date.
   if (a.distributionStale) return 'distribution';
+  // Issue 254: nor for one posting would refuse now, whatever the reason.
+  if (a.cantPost?.length) return 'signed';
   // The server compares only a current, unposted draft's posting.
   return a.postingChecked &&
     !a.posted &&
@@ -1035,6 +1046,8 @@ export function approvalImbalance(a: Approval): Imbalance | null {
  * pending words; lapsed, superseded, invalid, stale, unused or posted:
  * nothing. Nothing either when no item posts to a disabled account.
  */
+/** Issue 254: the server's code (agent-tools/invoicePostable.ts). */
+export const DISCOUNT_ACCOUNT_MISSING = 'DISCOUNT_ACCOUNT_MISSING';
 const CAN_POST = new Set(['approved', 'partly-posted']);
 const CAN_DECIDE = new Set(['pending', 'stale']);
 export function disabledWarning(
@@ -1069,22 +1082,52 @@ export function cantPostWarning(
   r: { status: string; effectiveStatus?: string; lapsed?: Lapse | null },
   items: CantPost[] | undefined,
   kind: 'Single' | 'Batch' | 'Till'
-): { title: string; key: string; items: CantPost[] } | null {
+): {
+  title: string;
+  /** Goods' way out, or the first of `keys`. */
+  key: string;
+  /** What can be done, one sentence or more per kind of reason. */
+  keys: string[];
+  items: CantPost[];
+} | null {
   if (!items?.length || isLapsed(r)) return null;
   const effective = r.effectiveStatus ?? r.status;
-  if (r.status === 'pending' && CAN_DECIDE.has(effective))
-    return {
-      title: 'cantPost.titlePending',
-      key: `cantPost.pending${kind}`,
-      items,
-    };
+  const pending = r.status === 'pending' && CAN_DECIDE.has(effective);
   // Stale too: goods that are gone move the cost, so it also reads as changed.
   if (
-    r.status === 'approved' &&
-    (CAN_POST.has(effective) || effective === 'stale')
+    !pending &&
+    !(
+      r.status === 'approved' &&
+      (CAN_POST.has(effective) || effective === 'stale')
+    )
   )
-    return { title: 'cantPost.title', key: `cantPost.approved${kind}`, items };
-  return null;
+    return null;
+  const state = pending ? 'pending' : 'approved';
+  // Issue 254: an invoice's reasons have their own way out; goods (issue 215)
+  // give no code.
+  const discount = items.some((i) => i.code === DISCOUNT_ACCOUNT_MISSING);
+  const goods = items.some((i) => !i.code);
+  const invoice = items.some(
+    (i) => i.code && i.code !== DISCOUNT_ACCOUNT_MISSING
+  );
+  const keys = [
+    ...(goods ? [`cantPost.${state}${kind}`] : []),
+    ...(discount ? [`cantPost.discount${kind}`] : []),
+    ...(invoice ? [`cantPost.invoice.${state}${kind}`] : []),
+    // The other ways out say it themselves; a till's batch asks again for
+    // the same documents, so rejecting it is no way out.
+    ...(discount && !goods && !invoice && pending && kind !== 'Till'
+      ? [`cantPost.reject${kind}`]
+      : []),
+  ];
+  const title = pending
+    ? 'cantPost.titlePending'
+    : goods && !discount && !invoice
+    ? 'cantPost.title'
+    : discount && !goods && !invoice
+    ? 'cantPost.titleDiscount'
+    : 'cantPost.titleAny';
+  return { title, key: keys[0], keys, items };
 }
 
 /**

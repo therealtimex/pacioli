@@ -1,12 +1,18 @@
 <script setup lang="ts">
 /**
  * Issue 215: the documents of a request that posting would refuse now, each
- * with the server's reason (English, as everywhere), and what can be done
+ * with the server's reason (English, as everywhere, but for a missing
+ * discount account, issue 254, worded here), and what can be done
  * (lib/view.ts cantPostWarning). Read each time the page loads, so it goes
  * once they can post again. One reason in the page's stop (ApprovalStop).
  */
 import { computed } from 'vue';
-import { cantPostWarning, type CantPost, type Lapse } from '../lib/view';
+import {
+  cantPostWarning,
+  DISCOUNT_ACCOUNT_MISSING,
+  type CantPost,
+  type Lapse,
+} from '../lib/view';
 import { documentTypeName } from '../lib/docTypes';
 import { t } from '../lib/session';
 
@@ -44,7 +50,13 @@ const warning = computed(() =>
           documentTypeName(t, i.schemaName, { returnAgainst: i.returnAgainst })
         }}
         {{ i.name }}:
-        <span lang="en" data-test="cant-post-why">{{ i.message }}</span>
+        <!-- Issue 254: worded here, in the reader's language. -->
+        <span
+          v-if="i.code === DISCOUNT_ACCOUNT_MISSING && i.discount"
+          data-test="cant-post-why"
+          >{{ t('cantPost.discountWhy', { amount: i.discount }) }}</span
+        >
+        <span v-else lang="en" data-test="cant-post-why">{{ i.message }}</span>
       </li>
     </ul>
     <p
@@ -57,7 +69,9 @@ const warning = computed(() =>
           : t('cantPost.beforeNone')
       }}
     </p>
-    <p data-test="cant-post-what">{{ t(warning.key) }}</p>
+    <p data-test="cant-post-what">
+      {{ warning.keys.map((key) => t(key)).join(' ') }}
+    </p>
     <slot />
   </div>
 </template>
