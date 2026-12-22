@@ -282,6 +282,8 @@ export const BANK_CODES: Record<
     code: 'VALIDATION_ERROR',
     field: 'partyAccount',
   },
+  // Issue 271: a party that is both a customer and a supplier.
+  BANK_PARTY_SIDE_NEEDED: { code: 'VALIDATION_ERROR', field: 'partyAccount' },
   PARTY_ROLE_MISMATCH: { code: 'BUSINESS_RULE_VIOLATION', field: 'party' },
   PARTY_NOT_FOUND: { code: 'VALIDATION_ERROR', field: 'party' },
 };

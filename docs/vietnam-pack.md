@@ -177,7 +177,7 @@ A statement for a foreign-currency bank account is imported in that account's cu
 
 A journal line on a receivable (131) or payable (331) account may name a `party`. The ledger row carries that party, the approval hash covers it, and the party's outstanding amount includes it: a receivable line counts as sales, a payable line as purchases. The same account with two parties gives two ledger rows.
 
-A payment can't reference a journal entry, so a balance from a journal entry (an opening balance, say) is settled by an ordinary payment with no reference. The party's outstanding amount therefore also counts the part of its payments that is not allocated to an invoice (amount − allocated; the write-off is part of the amount). The side comes from the posting, not from the payment type: a payment always debits its `paymentAccount` and credits its `account`, and whichever of the two is 131 or 331 is the party's. Upstream's `paymentType` follows the party's role, so a payment to a Both party's 331 can be stored as a Receive. Then the outstanding amount equals the party's ledger balance on 131 and 331. Upstream left unallocated payments (advances) out of the outstanding amount.
+A payment can't reference a journal entry, so a balance from a journal entry (an opening balance, say) is settled by an ordinary payment with no reference. The party's outstanding amount therefore also counts the part of its payments that is not allocated to an invoice (amount − allocated; the write-off is part of the amount). The side comes from the posting, not from the payment type: a payment always debits its `paymentAccount` and credits its `account`, and whichever of the two is 131 or 331 is the party's. Before #271 `paymentType` followed the party's role, so an older file can hold a payment to a Both party's 331 as a Receive. Then the outstanding amount equals the party's ledger balance on 131 and 331. Upstream left unallocated payments (advances) out of the outstanding amount.
 
 - A party on any other account is refused with `JOURNAL_PARTY_NOT_ALLOWED`.
 - The party must exist (`PARTY_NOT_FOUND`). Its role must fit the account (`PARTY_ROLE_MISMATCH`): Customer or Both on a receivable, Supplier or Both on a payable.
@@ -248,7 +248,7 @@ A posted payment can be cancelled even when it is larger than its invoice's curr
 
 ## Payments drafted from a bank line
 
-With no party account given, `createDraftFromBankLine` uses the party's own account: its default account, otherwise the first receivable account (a Customer, or a Both party receiving money) or payable account (a Supplier, or a Both party paying). It checks the party's role against that account (`PARTY_ROLE_MISMATCH`). This also works when money moves against the party's role, such as a refund to a customer.
+With no party account given, `createDraftFromBankLine` uses the party's own account: its default account, otherwise the first receivable account (a Customer) or payable account (a Supplier). It checks the party's role against that account (`PARTY_ROLE_MISMATCH`). A Both party needs the account given (`BANK_PARTY_SIDE_NEEDED`, #271): money in may be a customer's payment or a supplier's refund, and the bank line doesn't say which. This also works when money moves against the party's role, such as a refund to a customer.
 
 ### Discarding a draft made from a bank line (Spike 06)
 

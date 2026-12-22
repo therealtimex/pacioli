@@ -225,7 +225,7 @@ async function main() {
   const d1b = await createDraftFromBankLine(fyo, lFee, { type: 'JournalEntry', account: expense });
   const jeRow = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, { fields: ['submitted'], filters: { name: d1.name } }))[0] as Record<string, unknown>;
   ok(d1.created && !d1b.created && d1b.name === d1.name && !jeRow.submitted && JSON.parse(counts()).AccountingLedgerEntry === JSON.parse(c1).AccountingLedgerEntry, `draft JE from the fee line: unsubmitted, idempotent, ledger rows unchanged (${d1.name})`);
-  const d2 = await createDraftFromBankLine(fyo, lUnk, { type: 'Payment', party: 'C' });
+  const d2 = await createDraftFromBankLine(fyo, lUnk, { type: 'Payment', party: 'C', account: 'Debtors' });
   ok(JSON.parse(counts()).AccountingLedgerEntry === JSON.parse(c1).AccountingLedgerEntry, `draft payment from the unknown receipt posts nothing (${d2.name})`);
   // Submitting drafts without approval is refused: gate-inprocess.ts (13).
 
