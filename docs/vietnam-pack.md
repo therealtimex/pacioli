@@ -290,6 +290,7 @@ Both reports read only live ledger rows. A cancelled document and its reversal a
 - **Bảng kê hóa đơn bán ra / mua vào.** `getVatInvoiceList(fyo, { fromDate, toDate, kind: 'sales' | 'purchase' })` (`reports/vn/vatInvoiceList.ts`).
   - It gives one row per submitted invoice and VAT category (`10`, `8`, `5`, `0`, `KCT`, `KKKNT`, or `none` for an item without a VAT template). Each row has the invoice's series, number, date and the party's tax code. Credit and debit notes count negative.
   - `vat` is the invoice's movement on 33311 (sales) or 1331 (purchases). `net` is its movement on the party account less `vat`. So the totals equal the ledger.
+  - A company that can't deduct its input VAT (a micro-enterprise in tax group 1 or 2, a household business, a landlord) has nothing on 1331: the VAT is in the cost of what it bought (issue 287). A purchase row then shows the VAT as printed, from the bill's tax rows, with `vatInCost: true`.
   - An invoice with items at several rates takes each category's VAT from its tax row for that rate, so a stated VAT shows as printed. Where a rate does not map to one category (0% is `0`, `KCT` or `KKKNT`), the VAT is split by category from the items, and any rounding left over goes to the category with the largest amount. A discount after tax is spread over the categories in proportion to their base. A row whose stated VAT has a foreign basis carries it as `foreignBasis: { currency, foreignNet, exchangeRate }`.
 
 ## Checking the pack against a real trial balance
