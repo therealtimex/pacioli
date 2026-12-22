@@ -13,7 +13,7 @@ import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import { costsOfCancel } from '../costsTaken';
 import { draftInvoiceFromStockTransfer } from '../stockLinks';
-import { LaterDocumentsError } from '../stockWorth';
+import { LaterDocumentsError, TooFewLeftError } from '../stockWorth';
 import { MovementTypeEnum, ValuationMethod } from '../types';
 import { valuedEntries } from '../valuation';
 import { getItem, getStockMovement, getStockTransfer } from './helpers';
@@ -82,6 +82,15 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
       await cancel(doc);
     } catch (e) {
       if (e instanceof LaterDocumentsError) return e;
+      throw e;
+    }
+    throw new Error(`${String(doc.name)} was cancelled`);
+  };
+  const tooFew = async (doc: Any): Promise<TooFewLeftError> => {
+    try {
+      await cancel(doc);
+    } catch (e) {
+      if (e instanceof TooFewLeftError) return e;
       throw e;
     }
     throw new Error(`${String(doc.name)} was cancelled`);
@@ -491,6 +500,202 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     await invoice.submit();
     return invoice.name as string;
   };
+
+  test(`${method}: no steps are named that can't work: too few goods for the one that stays`, async (t) => {
+    // The second receipt comes after the invoiced sale: short by 80, or 60.
+    for (const [name, more] of [
+      ['Tar', 0],
+      ['Tar paper', 20],
+    ] as const) {
+      await goods(name);
+      const first = await receive(1, name, 100, 10);
+      if (more) await receive(1, name, more, 10);
+      const billed = await ship(2, name, 80);
+      const invoice = await bill(billed);
+      await receive(3, name, 50, 8);
+      const open = await ship(5, name, 30);
+      const { cancelFirst } = await costsOfCancel(await fresh(first));
+      t.deepEqual(named(cancelFirst), [open.name], 'it could be made again');
+      const e = await tooFew(first);
+      t.equal(
+        e.message,
+        `Cancelling PurchaseReceipt ${first.name} would leave ${
+          80 - more
+        } too few of ${name} in ${A} for Shipment ${
+          billed.name
+        } (2026-03-02). Nothing was cancelled. This stays: Shipment ${
+          billed.name
+        } was invoiced (${invoice}). Cancelling the later documents that can be made again first would not change that. Leave this document as it is, and ask your accountant.`
+      );
+      t.deepEqual(named(e.keeps), [billed.name]);
+    }
+
+    // On the receipt's own day no later document is short.
+    await goods('Pitch');
+    const same = await receive(1, 'Pitch', 100, 10);
+    await bill(await ship(1, 'Pitch', 80));
+    t.match(
+      (await tooFew(same)).message,
+      /would leave 80 too few of Pitch in Bay A on 2026-03-01\. Nothing/
+    );
+    t.end();
+  });
+
+  test(`${method}: who only would have cost something else isn't said to stay`, async (t) => {
+    await goods('Rush');
+    await receive(1, 'Rush', 100, 10);
+    const trip = await move(MaterialTransfer, 2, [
+      { item: 'Rush', quantity: 50, from: A, to: B },
+    ]);
+    await receive(3, 'Rush', 100, 8);
+    const billed = await ship(4, 'Rush', 50, B);
+    await bill(billed);
+    const other = await ship(5, 'Rush', 80);
+    t.deepEqual(
+      (await costsOfCancel(await fresh(trip))).keeps.map((k) => [
+        k.referenceName,
+        k.why,
+      ]),
+      [
+        [billed.name, 'INVOICED'],
+        [other.name, 'GOODS_WENT_OUT'],
+      ]
+    );
+    const e = await tooFew(trip);
+    t.deepEqual(named(e.keeps), [billed.name]);
+    t.notOk(e.message.includes(other.name), e.message);
+    t.end();
+  });
+
+  test(`${method}: the same with issue 208's refusal`, async (t) => {
+    await goods('Tin');
+    const first = await receive(1, 'Tin', 10, 10);
+    await receive(2, 'Tin', 5, 1);
+    const open = await ship(3, 'Tin', 3);
+    t.deepEqual(
+      [
+        (await refusal(first)).reason,
+        named((await refusal(first)).cancelFirst),
+      ],
+      ['STOCK_WORTH_BELOW_ZERO', [open.name]],
+      'nothing stays: the step works'
+    );
+    const billed = await ship(4, 'Tin', 10);
+    await bill(billed);
+    const e = await tooFew(first);
+    t.ok(
+      e.message.includes(
+        `5 too few of Tin in ${A} for Shipment ${billed.name}`
+      ),
+      e.message
+    );
+    t.end();
+  });
+
+  test(`${method}: something stays, and the steps work all the same`, async (t) => {
+    await goods('Twine');
+    const first = await receive(1, 'Twine', 100, 10);
+    await receive(2, 'Twine', 100, 8);
+    const billed = await ship(3, 'Twine', 40);
+    await bill(billed);
+    // With it still there, 30 too few would be left.
+    const open = await ship(5, 'Twine', 90);
+    const e = await refusal(first);
+    t.deepEqual(
+      [e.reason, named(e.cancelFirst), named(e.keeps)],
+      ['GOODS_USED_LATER', [open.name], [billed.name]],
+      e.message
+    );
+    await cancel(open);
+    await cancel(first);
+    t.end();
+  });
+
+  test(`${method}: nothing counted it and too few are left: the stock manager's words`, async (t) => {
+    await goods('Wick');
+    const first = await receive(1, 'Wick', 10, 10);
+    const sold = await ship(2, 'Wick', 10);
+    await cancelAsBefore(first);
+    // Entered again after the sale was, so its cost didn't count it.
+    const again = await receive(1, 'Wick', 10, 10);
+    const e = await tooFew(again);
+    t.ok(
+      e.message.includes(
+        `would leave Shipment ${sold.name} (2026-03-02) short`
+      ),
+      e.message
+    );
+    t.end();
+  });
+
+  test(`${method}: made again when any of what it came through can be`, async (t) => {
+    await goods('Cane');
+    const go = (on: number) =>
+      move(MaterialTransfer, on, [
+        { item: 'Cane', quantity: 20, from: A, to: B },
+      ]);
+    const first = await receive(1, 'Cane', 100, 10);
+    const one = await go(2);
+    const billed = await ship(3, 'Cane', 10, B);
+    await bill(billed);
+    const two = await go(4);
+    const both = await ship(5, 'Cane', 30, B);
+    const { cancelFirst, keeps } = await costsOfCancel(await fresh(first));
+    t.deepEqual(named(cancelFirst), [both.name, two.name]);
+    t.deepEqual(
+      keeps.map((k) => [k.referenceName, k.why]),
+      [
+        [one.name, 'USED_BY'],
+        [billed.name, 'INVOICED'],
+      ]
+    );
+    t.end();
+  });
+
+  test(`${method}: its value went into other goods: who took those counted it`, async (t) => {
+    // The sale cost 100.00 before its receipt was entered again at 7.90: the
+    // 21.00 between them came off the other goods.
+    await goods('Hemp', 'Flax', 'Jute');
+    const wrong = await receive(1, 'Hemp', 10, 10);
+    await receive(2, 'Hemp', 10, 8);
+    await ship(3, 'Hemp', 10);
+    await cancelAsBefore(wrong);
+    const again = await receive(1, 'Hemp', 10, 7.9);
+    const next = await ship(5, 'Hemp', 4);
+    const counted = async (doc: Any) =>
+      (await costsOfCancel(await fresh(doc))).cancelFirst.map((d) => [
+        d.referenceName,
+        d.cost.float,
+      ]);
+    if (fifo) t.deepEqual(await counted(again), [[next.name, 23.6]]);
+    else t.equal((await counted(again))[0][0], next.name);
+
+    // With no goods left, what is over waits for the next ones.
+    const cheap = await receive(1, 'Flax', 10, 8);
+    await ship(3, 'Flax', 10);
+    await cancelAsBefore(cheap);
+    const dear = await receive(1, 'Flax', 10, 10);
+    await receive(4, 'Flax', 10, 8);
+    const last = await ship(5, 'Flax', 10);
+    t.deepEqual(await counted(dear), [[last.name, 100]], '80.00 and 20.00');
+
+    // A sale that cost more than its goods were worth took the value of what
+    // was there: 10.00 of it is still owed by the goods after.
+    if (!fifo) return t.end();
+    const high = await receive(1, 'Jute', 5, 10);
+    await ship(3, 'Jute', 5);
+    await cancelAsBefore(high);
+    await receive(1, 'Jute', 5, 2);
+    const small = await receive(2, 'Jute', 5, 6);
+    await receive(4, 'Jute', 10, 8);
+    const nothing = await ship(5, 'Jute', 5);
+    const owed = await ship(6, 'Jute', 4);
+    t.deepEqual(await counted(small), [
+      [owed.name, 28],
+      [nothing.name, 0],
+    ]);
+    t.end();
+  });
 
   test(`${method}: an invoiced sale stays: the cancel goes ahead, and later sales even it out`, async (t) => {
     await goods('Coping');

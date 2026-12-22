@@ -14,6 +14,7 @@ import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideApproval, getApproval } from '../approvals';
 import { AgentToolError } from '../errors';
+import { saidKeepsCost } from '../keepsCost';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 
@@ -272,6 +273,7 @@ for (const method of ['FIFO', 'MovingAverage']) {
     });
     t.equal(Number(balance.total), fifo ? 200 : 100, 'with no goods');
     t.deepEqual(await listed('2026-01-20'), [sale]);
+    t.deepEqual(await listed('2026-01-11'), [], 'before the sale');
     await receive('CC Rivet', '2026-01-21', '10.00');
     await ship('CC Rivet', '2026-01-22', 100);
     t.deepEqual(await listed('2026-01-20'), [sale], 'as at a day before');
@@ -306,6 +308,72 @@ for (const method of ['FIFO', 'MovingAverage']) {
     t.equal(code, 'BUSINESS_RULE_VIOLATION', message);
     t.equal(details?.reason, 'TOO_FEW_GOODS_LEFT');
     t.notOk('cancelFirst' in (details ?? {}), 'nothing to cancel would help');
+    t.end();
+  });
+
+  test(`${method}: too few goods for the one that stays: no step is named, at each of the three`, async (t) => {
+    await goods('CC Stud');
+    const first = await receive('CC Stud', '2026-01-10', '10.00');
+    const asked = await ask(RECEIPT, first);
+    const early = (await ask(RECEIPT, first)).id;
+    t.equal(early, asked.id, 'asked for before anything followed');
+    const billed = await ship('CC Stud', '2026-01-11', 80);
+    await bill(billed);
+    await receive('CC Stud', '2026-01-12', '8.00');
+    await ship('CC Stud', '2026-01-13', 50);
+    const is = (e: AgentToolError, where: string) => {
+      t.deepEqual(
+        [
+          e.details?.reason,
+          'cancelFirst' in (e.details ?? {}),
+          (e.details?.keepsCost as Any[]).map((k) => k.name),
+        ],
+        ['TOO_FEW_GOODS_LEFT', false, [billed]],
+        `${where}: ${e.message}`
+      );
+      t.ok(
+        e.message.includes(`80 too few of CC Stud in ${STORE} for Shipment`),
+        where
+      );
+    };
+    is(await refused(() => ask(RECEIPT, first)), 'the request');
+    is(await refused(() => approve(early)), 'the decision');
+
+    await goods('CC Stay');
+    const other = await receive('CC Stay', '2026-01-10', '10.00');
+    await approve((await ask(RECEIPT, other)).id);
+    const kept = await ship('CC Stay', '2026-01-11', 80);
+    await bill(kept);
+    await receive('CC Stay', '2026-01-12', '8.00');
+    await ship('CC Stay', '2026-01-13', 50);
+    const e = await refused(() => undo(RECEIPT, other));
+    t.deepEqual(
+      [e.details?.reason, 'cancelFirst' in (e.details ?? {})],
+      ['TOO_FEW_GOODS_LEFT', false],
+      `the cancel: ${e.message}`
+    );
+    t.end();
+  });
+
+  test(`${method}: a request lists 100 that stay and counts them; the cancel lists all`, (t) => {
+    const keeps = Array.from({ length: 101 }, (_, i) => ({
+      referenceType: 'Shipment',
+      referenceName: `SHPM-${i}`,
+      date: '2026-01-12',
+      lines: [],
+      cost: fyo.pesa(1),
+      through: [],
+      why: 'TILL_SALE' as const,
+    }));
+    const doc = { schemaName: RECEIPT, name: 'PREC-1', fyo } as Any;
+    const lists = [false, true].map((done) => {
+      const said = saidKeepsCost(doc, keeps, done);
+      return [said.keepsCost?.length, said.keepsCostCount];
+    });
+    t.deepEqual(lists, [
+      [100, 101],
+      [101, undefined],
+    ]);
     t.end();
   });
 

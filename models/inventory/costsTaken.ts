@@ -42,6 +42,7 @@
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
+import { ValidationError } from 'fyo/utils/errors';
 import { getPeriodLock } from 'models/closing/periodLock';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
@@ -57,10 +58,13 @@ import {
   list,
   rowsAmong,
   Stays,
+  TooFewGoodsError,
+  TooFewLeftError,
   whyItStays,
   whyTheyStay,
 } from './stockWorth';
 import { postedBefore } from './stockOrder';
+import type { Transfer } from './Transfer';
 import { ValuationMethod } from './types';
 import {
   assertCancelKeepsWorth,
@@ -186,11 +190,72 @@ export function whyItKeeps(k: KeepsCost): string {
 }
 
 /**
- * Refuses a cancel of `doc` that would leave goods worth less than nothing
- * (issue 208), or later documents with a cost that counted it while they can
- * be cancelled and made again (issue 281). Else gives those that keep their
- * cost. Reads only: the cancel runs it, and a request asks it before anyone
- * decides.
+ * Refuses a cancel of `doc`, once `cancelFirst` are cancelled, that leaves
+ * too few goods for the later documents (issue 194). Those that stay can't
+ * give theirs back: cancelling the others first would be for nothing.
+ */
+async function assertEnoughLeft(
+  doc: Doc,
+  cancelFirst: LaterDocument[],
+  keeps: KeepsCost[]
+): Promise<void> {
+  // By its shape: a transfer's class would be a circle of imports.
+  const stock = doc as Partial<Transfer> & Doc;
+  if (typeof stock.assertEnoughLeft !== 'function') return;
+  const first = new Set(
+    cancelFirst.map((d) => sourceOf(d.referenceType, d.referenceName))
+  );
+  const stay = keeps.filter(
+    (k) =>
+      k.why !== 'GOODS_WENT_OUT' &&
+      !first.has(sourceOf(k.referenceType, k.referenceName))
+  );
+  try {
+    await stock.assertEnoughLeft(first);
+  } catch (e) {
+    if (!(e instanceof ValidationError)) throw e;
+    // The stock manager's own words say what to do where nothing of issue
+    // 281 comes into it, and where the stock was below 0 before.
+    if (!(e instanceof TooFewGoodsError) || !(first.size || stay.length))
+      throw new TooFewLeftError(e.message, stay);
+    const { short, item, location, date, later } = e;
+    throw new TooFewLeftError(
+      [
+        `Cancelling ${doc.schemaName} ${String(
+          doc.name
+        )} would leave ${short} too few of ${item} in ${location}${
+          later
+            ? ` for ${later.referenceType} ${later.referenceName} (${date})`
+            : ` on ${date}`
+        }. Nothing was cancelled.`,
+        ...(stay.length
+          ? [
+              `${stay.length > 1 ? 'These stay' : 'This stays'}: ${list(
+                stay.map(whyItKeeps)
+              )}.`,
+            ]
+          : []),
+        ...(first.size
+          ? [
+              'Cancelling the later documents that can be made again first would not change that.',
+            ]
+          : []),
+        'Leave this document as it is, and ask your accountant.',
+      ].join(' '),
+      stay
+    );
+  }
+}
+
+/**
+ * Refuses a cancel of `doc` that would leave too few goods for what followed
+ * (issue 194), goods worth less than nothing (issue 208), or later documents
+ * with a cost that counted it while they can be cancelled and made again
+ * (issue 281). Else gives those that keep their cost. Reads only: the cancel
+ * runs it, and a request asks it before anyone decides.
+ *
+ * It names documents to cancel first only when that makes this cancel
+ * possible: enough has to be left for those that stay.
  */
 export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
   const { cancelFirst, keeps } = await costsOfCancel(doc);
@@ -200,9 +265,11 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
     if (e instanceof LaterDocumentsError) {
       const first = new Set(e.cancelFirst.map(labelOf));
       e.keeps = keeps.filter((k) => !first.has(labelOf(k)));
-    }
+      await assertEnoughLeft(doc, e.cancelFirst, keeps);
+    } else await assertEnoughLeft(doc, [], keeps);
     throw e;
   }
+  await assertEnoughLeft(doc, cancelFirst, keeps);
   if (!cancelFirst.length) return keeps;
   const { fyo } = doc;
   const n = cancelFirst.length;

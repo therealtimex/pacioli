@@ -2133,6 +2133,8 @@ export async function stockQuantityAround(
     batch?: string;
     serialNumber?: string;
     date: string;
+    /** Issue 281: as if these (`sourceOf`) were cancelled. */
+    without?: Set<string>;
   }
 ): Promise<{ before: number; after: number | null; later: LaterEntry[] }> {
   const posted = await stockEntriesInOrder(
@@ -2164,6 +2166,8 @@ export async function stockQuantityAround(
   for (const r of rows) {
     if (input.batch && (r.batch || '') !== input.batch) continue;
     if (input.serialNumber && r.serialNumber !== input.serialNumber) continue;
+    if (input.without?.has(sourceOf(r.referenceType, r.referenceName)))
+      continue;
     const d = r.calendarDate;
     if (d <= input.date) {
       before.add(Number(r.quantity));
