@@ -268,6 +268,23 @@ inCompany('a source paid in foreign currency', async (t, c) => {
   );
 });
 
+inCompany('as at a date: only what is posted by then', async (t, c) => {
+  await c.schedule('PB-1', '12000000', 12);
+  for (const month of ['2026-03', '2026-04'])
+    await c.post(nameOf(await c.allocate(month)));
+  for (const [asOf, months] of [
+    ['2026-03-31', 1],
+    ['2026-04-30', 2],
+  ] as [string, number][]) {
+    const v = await c.read('get_allocation_schedules', { asOf });
+    t.deepEqual(
+      [Number(v.schedules[0].posted), Number(v.schedules[0].remaining), v.ties],
+      [months * M, (12 - months) * M, true],
+      `${asOf}: ${months} posted, and it ties`
+    );
+  }
+});
+
 test('restore the token', (t) => {
   if (tokenBefore === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
   else process.env.PACIOLI_APPROVER_TOKEN = tokenBefore;

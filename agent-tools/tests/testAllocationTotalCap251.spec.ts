@@ -134,6 +134,11 @@ inCompany('already above by rounding, and the way back', async (t, c) => {
     [1, 'PB-9', '9.00', '10.00', '1.00'],
     'named, with how far it is above'
   );
+  t.deepEqual(
+    x.entries.map((e: Any) => [e.name, e.draft]),
+    [...july].reverse().map((name) => [name, false]),
+    'and its entries, the latest first'
+  );
   t.equal(
     x.words.en,
     'PB-9 has 10 booked, 1 more than its total of 9, so nothing is drafted for it. The difference comes from rounding. To correct it, cancel its latest allocations until no more than 9 is booked, then draft those months again. If those months are closed, leave it and tell your accountant.'
@@ -170,14 +175,36 @@ inCompany(
     );
     const { en, vi } = out.aboveTotal[0].words;
     t.ok(
-      /Check its entries/.test(en) && !/rounding/.test(en) && /drafts/.test(en),
+      /Check its entries, cancel the one that is wrong/.test(en) &&
+        !/rounding|latest/.test(en) &&
+        /drafts/.test(en),
       `half the months, 3, is not rounding: ${en}`
     );
     t.ok(
       vi.includes('kiểm tra các bút toán') &&
         vi.includes('nháp') &&
-        !vi.includes('làm tròn'),
+        !vi.includes('làm tròn') &&
+        !vi.includes('gần nhất'),
       vi
     );
   }
 );
+
+inCompany('a small excess that rounding cannot cause', async (t, c) => {
+  // 1,000,000 a month, rounded down: the months never pass the total.
+  await c.schedule('PB-D', '12000005', 12);
+  await c.byHandOn('PB-D', '2026-03-31', 12000010, true);
+  const out = await c.allocate('2026-04');
+  t.deepEqual(
+    out.aboveTotal.map((x: Any) => [x.schedule, x.above]),
+    [['PB-D', '5.00']],
+    'it is named'
+  );
+  const { en, vi } = out.aboveTotal[0].words;
+  t.ok(
+    /Check its entries/.test(en) &&
+      !/rounding/.test(en) &&
+      !vi.includes('làm tròn'),
+    `and rounding is not blamed: ${en}`
+  );
+});
