@@ -324,7 +324,8 @@ inCompany('made in an older version, with the full amount', async (t, c) => {
   await c.giveBack(a, '2026-03-10', 2);
   await c.plan('A', a);
   // Before #283 the tool took what the bill posted, whatever was returned.
-  await c.knex('AllocationSchedule')
+  await c
+    .knex('AllocationSchedule')
     .where({ name: 'A' })
     .update({ total: '6000000' });
   const march = await c.month('2026-03');
@@ -363,6 +364,32 @@ inCompany('months before the return, not booked yet', async (t, c) => {
     'never past what is left: 1,000,000, not 3,000,000'
   );
   t.equal((await c.at('2026-06-30')).ties, true, 'and it ties');
+});
+
+inCompany('stopped by a backdated return', async (t, c) => {
+  const a = await c.invoice('2026-03-02', 6);
+  await c.plan('P', a, { total: '3600000' });
+  await c.plan('S', a, { total: '2400000' });
+  for (const m of ['2026-03', '2026-04', '2026-05']) await c.month(m);
+  await c.giveBack(a, '2026-04-10', 2);
+  // 6,000,000 less 2,000,000 returned and 3,000,000 booked.
+  await c.plan('P2', a, {
+    total: '1000000',
+    startMonth: '2026-06',
+    months: 3,
+  });
+  for (const [asOf, left] of [
+    ['2026-03-31', { P: 3 * M, S: 2 * M }],
+    ['2026-04-30', { P: 600000, S: 400000, P2: M }],
+    ['2026-05-31', { P: 0, S: 0, P2: M }],
+  ] as [string, Any][]) {
+    const v = await c.at(asOf);
+    t.deepEqual(
+      [remaining(v), v.ties],
+      [left, true],
+      `${asOf}: with the months booked after it, it ties`
+    );
+  }
 });
 
 inCompany('two openings of one bill', async (t, c) => {

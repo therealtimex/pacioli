@@ -815,16 +815,21 @@ export async function allocationStates(
     if (back) returned.push(back);
     const stopped = back?.state === 'stopped';
     // After a return never below 0: what is booked past what is left is not
-    // expected on the account.
-    const rest = (s.returns ? leftAt(fyo, s.returns, asOf) : s.total).sub(
-      b.posted
-    );
+    // expected on the account. A stopped one still held, on that date, the
+    // months it posted later (its return can be backdated).
+    const rest = (
+      stopped
+        ? (await bookedFor(fyo, s)).posted
+        : s.returns
+        ? leftAt(fyo, s.returns, asOf)
+        : s.total
+    ).sub(b.posted);
     states.push({
       schedule: s,
       monthly: stopped ? fyo.pesa(0) : monthlyAmount(fyo, s, asOf),
       allocatedToDate: stopped ? b.posted : allocatedTo(fyo, s, asOf, asOf),
       posted: b.posted,
-      remaining: stopped || (back && rest.isNegative()) ? fyo.pesa(0) : rest,
+      remaining: back && rest.isNegative() ? fyo.pesa(0) : rest,
       monthsEnded: monthsEnded(s.startMonth, s.months, asOf),
     });
   }
