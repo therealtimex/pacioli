@@ -98,6 +98,7 @@ import { owedToEmployee, show } from '../claims/claims';
 import { parseUnits, ZERO } from '../decimal';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
+import { documentRate, vndRateInput } from '../vndRate';
 import { draftResult } from './payments';
 
 const BANK_STATEMENT = 'BankStatement';
@@ -1245,9 +1246,10 @@ const draftInput = s.object({
   exchangeRate: s.optional(
     s.money({
       description:
-        'type JournalEntry on a foreign-currency line only, and required there: company currency per unit of the line\'s currency, as printed on the bank advice (e.g. "25432"). Pacioli never picks a rate. The bank side posts the foreign amount at this rate (at the book rate when it takes from the balance, with the exchange difference); `account` gets foreign amount x rate, rounded.',
+        'type JournalEntry on a foreign-currency line only, and required there: company currency per unit of the line\'s currency, as printed on the bank advice (e.g. "25432"). Pacioli never picks a rate. The bank side posts the foreign amount at this rate (at the book rate when it takes from the balance, with the exchange difference); `account` gets foreign amount x rate, rounded. A line in VND on books kept in another currency takes vndRate instead.',
     })
   ),
+  ...vndRateInput('a line'),
 });
 
 type DraftArgs = InferShape<typeof draftInput.shape>;
@@ -1272,6 +1274,7 @@ async function checkDraftArgs(
   onlyFor('account', JOURNAL_ENTRY);
   onlyFor('entryType', JOURNAL_ENTRY);
   onlyFor('exchangeRate', JOURNAL_ENTRY);
+  onlyFor('vndRate', JOURNAL_ENTRY);
 
   if (args.type === PAYMENT) {
     if (!args.party) {
@@ -1337,6 +1340,30 @@ async function checkDraftArgs(
     throw error;
   }
   return resolved;
+}
+
+/** The rate to draft a line at, from what was given (issue 276). */
+function lineRate(
+  fyo: Fyo,
+  line: BankLine,
+  args: DraftArgs
+): string | undefined {
+  const currency = line.currency ?? companyCurrency(fyo);
+  const { exchangeRate, issue } = documentRate(
+    fyo,
+    currency,
+    args,
+    `Bank line ${line.name} is in ${currency}`
+  );
+  if (!issue) return exchangeRate;
+  const error = validationError([issue]);
+  throw new AgentToolError('VALIDATION_ERROR', error.message, {
+    ...error.details,
+    bankCode:
+      args.exchangeRate === undefined && args.vndRate === undefined
+        ? 'BANK_EXCHANGE_RATE_REQUIRED'
+        : 'BANK_EXCHANGE_RATE_NOT_ALLOWED',
+  });
 }
 
 /**
@@ -1423,7 +1450,7 @@ export const createDraftFromBankLineTool: WriteTool = {
   name: 'create_draft_from_bank_line',
   kind: 'write',
   description:
-    "For a bank line nothing matches: create a DRAFT Payment (type Payment, on account, for a party) or JournalEntry (type JournalEntry, bank against `account`, with `party` on a receivable or payable account, or on an untyped asset or liability account such as 141) for the line's date and amount. A line on a foreign-currency account takes type JournalEntry only (BANK_FOREIGN_LINE_NEEDS_JOURNAL), with the `exchangeRate` printed on the bank advice (BANK_EXCHANGE_RATE_REQUIRED; Pacioli never picks one) and a company-currency `account` (BANK_COUNTER_ACCOUNT_FOREIGN: book a transfer between foreign accounts with create_draft_journal_entry and reconcile the line to it); a company-currency line takes no rate (BANK_EXCHANGE_RATE_NOT_ALLOWED). Posts nothing; the line becomes Drafted. To finish: request_approval for the draft, the approver approves it, submit_document, then reconcile_bank_line { line, payment | journalEntry }. A line that already has a draft returns that draft (created: false); asking for a different kind of draft is refused (CONFLICT). #96: a journal entry paying a claimant on an untyped liability (3388, a reimbursement payable) more than is owed to them there (posted, less other draft payments) comes with a MORE_THAN_OWED warning; it is still drafted.",
+    "For a bank line nothing matches: create a DRAFT Payment (type Payment, on account, for a party) or JournalEntry (type JournalEntry, bank against `account`, with `party` on a receivable or payable account, or on an untyped asset or liability account such as 141) for the line's date and amount. A line on a foreign-currency account takes type JournalEntry only (BANK_FOREIGN_LINE_NEEDS_JOURNAL), with the `exchangeRate` printed on the bank advice (BANK_EXCHANGE_RATE_REQUIRED; Pacioli never picks one; a line in VND on books kept in another currency takes `vndRate` instead) and a company-currency `account` (BANK_COUNTER_ACCOUNT_FOREIGN: book a transfer between foreign accounts with create_draft_journal_entry and reconcile the line to it); a company-currency line takes no rate (BANK_EXCHANGE_RATE_NOT_ALLOWED). Posts nothing; the line becomes Drafted. To finish: request_approval for the draft, the approver approves it, submit_document, then reconcile_bank_line { line, payment | journalEntry }. A line that already has a draft returns that draft (created: false); asking for a different kind of draft is refused (CONFLICT). #96: a journal entry paying a claimant on an untyped liability (3388, a reimbursement payable) more than is owed to them there (posted, less other draft payments) comes with a MORE_THAN_OWED warning; it is still drafted.",
   input: draftInput,
   async run(ctx, args: DraftArgs, call) {
     const { fyo } = ctx;
@@ -1461,11 +1488,13 @@ export const createDraftFromBankLineTool: WriteTool = {
     ) {
       await assertTransferNotDrafted(fyo, existing, ledgerAccount);
     }
+    let drafted = false;
     if (existing.status === 'Drafted') {
       const schemaName = existing.payment ? PAYMENT : JOURNAL_ENTRY;
       const name = (existing.payment ?? existing.journalEntry) as string;
       const raw = await loadRaw(fyo, schemaName, name);
       if (raw) {
+        drafted = true;
         const mismatch =
           schemaName !== args.type
             ? `it is a ${schemaName}`
@@ -1486,6 +1515,13 @@ export const createDraftFromBankLineTool: WriteTool = {
       }
     }
 
+    // Issue 276: a line in đồng on books kept in another currency takes the
+    // bank's rate. A line that has its draft gets that draft back.
+    const exchangeRate =
+      args.type === JOURNAL_ENTRY && !drafted
+        ? lineRate(fyo, existing, args)
+        : args.exchangeRate;
+
     const result = await bankCall(() =>
       createDraftFromBankLine(
         fyo,
@@ -1502,7 +1538,7 @@ export const createDraftFromBankLineTool: WriteTool = {
               account: ledgerAccount!,
               entryType: args.entryType,
               party: args.party,
-              exchangeRate: args.exchangeRate,
+              exchangeRate,
             }
       )
     );

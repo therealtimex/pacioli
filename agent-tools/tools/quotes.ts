@@ -53,6 +53,7 @@ import {
   validateContent,
 } from './invoices';
 import { SALES_ORDER, orderStateOf } from './orders';
+import { dongOnForeignBooks } from '../vndRate';
 
 export const SALES_QUOTE = 'SalesQuote';
 
@@ -242,7 +243,11 @@ async function saveQuote(
   if (partyCurrency && company && partyCurrency !== company) {
     throw fieldError(
       'party',
-      `Party "${content.party}" is in ${partyCurrency}; quotes in a currency other than ${company} are not supported yet. Draft a sales invoice for this party instead (create_draft_sales_invoice with exchangeRate).`
+      `Party "${
+        content.party
+      }" is in ${partyCurrency}; quotes in a currency other than ${company} are not supported yet. Draft a sales invoice for this party instead (create_draft_sales_invoice with ${
+        dongOnForeignBooks(fyo, partyCurrency) ? 'vndRate' : 'exchangeRate'
+      }).`
     );
   }
   // A quote is checked by the sales invoice rules (customer, sales items).

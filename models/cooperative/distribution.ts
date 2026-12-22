@@ -27,6 +27,7 @@
  *   At posting (assertDistributionPostable, DISTRIBUTION_STALE) its rows
  *   must still be the distribution as it is then.
  */
+import { inBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
@@ -364,9 +365,10 @@ async function closingEntryNames(fyo: Fyo): Promise<Set<string>> {
 const netUnits = (fyo: Fyo, r: CountedInvoice, dec: number): bigint =>
   unitsOf(
     fyo,
-    fyo
-      .pesa(String(r.netTotal ?? 0))
-      .mul(fyo.pesa(String(r.exchangeRate ?? 1) || '1')),
+    inBooks(
+      fyo.pesa(String(r.netTotal ?? 0)),
+      Number(r.exchangeRate ?? 1) || 1
+    ),
     dec
   );
 
@@ -588,7 +590,7 @@ async function useByMember(
   let groups = new Map<string, string>();
   if (charter.useMeasureItemGroup) groups = await itemGroups(fyo);
   for (const inv of inYear) {
-    const rate = fyo.pesa(String(inv.exchangeRate ?? 1) || '1');
+    const rate = Number(inv.exchangeRate ?? 1) || 1;
     let value = 0n;
     if (!limited) value = netUnits(fyo, inv, dec);
     else {
@@ -611,7 +613,11 @@ async function useByMember(
           String(l.account ?? '') !== charter.useMeasureAccount
         )
           continue;
-        value += unitsOf(fyo, fyo.pesa(String(l.value ?? 0)).mul(rate), dec);
+        value += unitsOf(
+          fyo,
+          inBooks(fyo.pesa(String(l.value ?? 0)), rate),
+          dec
+        );
       }
     }
     const under = value && now ? now.agreed(inv) : 'covered';

@@ -422,6 +422,7 @@ export const VN_S2B_DNSN: AccountingBookDefinition = {
       'Chi phí không thuộc các loại trên',
       "Costs outside this book's kinds"
     ),
+    letOff: 'letOffIncome',
   },
   taxDue: {
     money: ['111', '112'],

@@ -19,6 +19,7 @@
  * stored with no value) is its own key, `notFromItemLines` or
  * `notFromStockMoves`, so the keys always sum to the change.
  */
+import { inBooks } from 'models/baseModels/Invoice/bookRate';
 import { Fyo } from 'fyo';
 import { foreignBaseAmounts } from 'models/baseModels/Invoice/foreignInvoice';
 import type { Money } from 'pesa';
@@ -174,7 +175,8 @@ async function invoiceItems(
       for (const [i, line] of lines.entries()) {
         if (!line.account || !accounts.has(line.account)) continue;
         const amount =
-          sign * (fx ? unitsOf(fx[i]) : unitsOf(posted.lines[i].mul(rate)));
+          sign *
+          (fx ? unitsOf(fx[i]) : unitsOf(inBooks(posted.lines[i], rate)));
         // A line with no item is the remainder's (notFromItemLines).
         if (!line.item) continue;
         total += amount;

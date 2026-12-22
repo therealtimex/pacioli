@@ -1,3 +1,4 @@
+import { inBooks } from './bookRate';
 import { companyTodayDate, companyTodaySync } from 'models/companyTimeZone';
 import {
   assertInvoiceNowCancellable,
@@ -94,11 +95,7 @@ import {
   discountAccountFormula,
   loyaltyExpenseAccountFormula,
 } from './postedAccounts';
-import {
-  foreignBaseAmounts,
-  rateString,
-  validateForeignInvoice,
-} from './foreignInvoice';
+import { foreignBaseAmounts, validateForeignInvoice } from './foreignInvoice';
 import { InvoiceItem } from '../InvoiceItem/InvoiceItem';
 import { Item } from '../Item/Item';
 import { Party } from '../Party/Party';
@@ -5503,7 +5500,7 @@ export abstract class Invoice extends Transactional {
       // An invoice in the company's currency posts unconverted, whatever rate
       // is stored on it.
       if (this.isMultiCurrency && this.exchangeRate) {
-        rate = rate.mul(rateString(this.exchangeRate));
+        rate = inBooks(rate, this.exchangeRate);
       }
 
       // Issue 221: a Vietnamese purchase line's discount before tax lowers

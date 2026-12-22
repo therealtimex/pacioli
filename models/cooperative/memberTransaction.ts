@@ -26,6 +26,7 @@
  *   measures use by (task d113, Product/UX k113 Q5): costs when it is
  *   purchases from members, revenue otherwise (and with no charter).
  */
+import { inBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
@@ -347,7 +348,7 @@ export async function memberBusiness(
       // netTotal is in the invoice's currency; the ratio is in the
       // company's, as baseGrandTotal (netTotal x exchangeRate).
       const rate = Number(r.exchangeRate) || 1;
-      const net = fyo.pesa(r.netTotal as string).mul(rate).float;
+      const net = inBooks(fyo.pesa(r.netTotal as string), rate).float;
       if (r.notMember) notMembers.add(r.party);
       if (r.mark === 'internal') internal += net;
       else {

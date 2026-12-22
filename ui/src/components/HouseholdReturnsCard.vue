@@ -267,6 +267,7 @@ const qttNotesIn = (keys: readonly string[]) =>
 const qttNote = (key: string) =>
   (qtt.value?.notes ?? []).find((n) => n.key === key) ?? null;
 const qttAbove = computed(() => qttNotesIn(SETTLEMENT_NOTES.above));
+const qttLine10 = computed(() => qttNotesIn(SETTLEMENT_NOTES.line10));
 const qttLine13 = computed(() => qttNotesIn(SETTLEMENT_NOTES.line13));
 const qttAfter = computed(() => qttNotesIn(SETTLEMENT_NOTES.after));
 const qttInBlock = computed(() => qttNotesIn(SETTLEMENT_NOTES.reduction));
@@ -1238,6 +1239,22 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                       {{ qttFigure(l) }}
                     </td>
                   </tr>
+                  <!-- Issue 272: payments closed for less, in the costs. -->
+                  <template v-if="l.code === '10e'">
+                    <tr
+                      v-for="n in qttLine10"
+                      :key="n.key"
+                      role="row"
+                      data-test="household-returns-qtt-line10"
+                      :data-key="n.key"
+                    >
+                      <td role="cell" colspan="2">
+                        <span class="hh-qtt-note text-sm text-text-muted"
+                          ><WholeText :text="w(n.words)"
+                        /></span>
+                      </td>
+                    </tr>
+                  </template>
                   <tr
                     v-if="l.code === '13' && qttLine13.length"
                     role="row"

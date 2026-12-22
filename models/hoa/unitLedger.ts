@@ -11,6 +11,7 @@
  *   invoices naming no unit, less receipts not yet applied to an invoice,
  *   equals the account's balance. Figures are as they stand now.
  */
+import { inBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
 import type { Money } from 'pesa';
 import { ModelNameEnum } from 'models/types';
@@ -65,7 +66,7 @@ async function postedInvoices(fyo: Fyo): Promise<InvoiceRow[]> {
 function figures(fyo: Fyo, r: InvoiceRow, credited?: Money) {
   const rate = Number(r.exchangeRate) || 1;
   const billed = fyo.pesa(String(r.baseGrandTotal ?? 0));
-  const outstanding = fyo.pesa(String(r.outstandingAmount ?? 0)).mul(rate);
+  const outstanding = inBooks(fyo.pesa(String(r.outstandingAmount ?? 0)), rate);
   if (r.returnAgainst) return { billed, outstanding, paid: fyo.pesa(0) };
   return {
     billed,

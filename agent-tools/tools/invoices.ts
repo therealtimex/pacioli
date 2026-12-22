@@ -116,6 +116,8 @@ import { loyaltyAmountOf, redeemableLoyaltyPoints } from 'models/helpers';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { LineUnit, isWholeUnit, lineUnitFor } from './units';
 import { isStockSchema, serializeStockDocument } from './stock';
+import { documentRate, vndRateInput } from '../vndRate';
+import { companyPartyAccounts } from './tillSettings';
 
 type InvoiceSchema = typeof SALES_INVOICE | typeof PURCHASE_INVOICE;
 
@@ -240,9 +242,10 @@ const salesFields = {
     s.money({
       positive: true,
       description:
-        "Only for a party whose currency is not the company's (a foreign-currency invoice), and then required: the company-currency amount of one unit of the invoice's currency, as the caller has it (e.g. the rate on the contract or the customs declaration). Pacioli never picks a rate. Each ledger row posts at round(amount × rate).",
+        "Only for a party whose currency is not the company's (a foreign-currency invoice), and then required (for one in VND on books kept in another currency: vndRate instead): the company-currency amount of one unit of the invoice's currency, as the caller has it (e.g. the rate on the contract or the customs declaration). Pacioli never picks a rate. Each ledger row posts at round(amount × rate).",
     })
   ),
+  ...vndRateInput('an invoice'),
   terms: s.optional(s.string({ max: 5000 })),
   dueDate: s.optional(
     s.date(
@@ -351,9 +354,10 @@ const purchaseFields = {
     s.money({
       positive: true,
       description:
-        "Only for a party whose currency is not the company's (a foreign-currency invoice), and then required: the company-currency amount of one unit of the invoice's currency, as the caller has it (e.g. the rate on the contract or the customs declaration). Pacioli never picks a rate. Each ledger row posts at round(amount × rate).",
+        "Only for a party whose currency is not the company's (a foreign-currency invoice), and then required (for one in VND on books kept in another currency: vndRate instead): the company-currency amount of one unit of the invoice's currency, as the caller has it (e.g. the rate on the contract or the customs declaration). Pacioli never picks a rate. Each ledger row posts at round(amount × rate).",
     })
   ),
+  ...vndRateInput('an invoice'),
   terms: s.optional(s.string({ max: 5000 })),
   dueDate: s.optional(
     s.date(
@@ -431,6 +435,10 @@ export interface InvoiceContent {
   }[];
   account?: string;
   exchangeRate?: string;
+  /** Issue 276: as given; validateContent sets exchangeRate from it. */
+  vndRate?: string;
+  /** Issue 276: the rate of the draft being changed, when it is in VND. */
+  storedRate?: number | null;
   terms?: string;
   /** #45: the due date given (else the core's: date + payment terms). */
   dueDate?: string;
@@ -489,6 +497,7 @@ function contentFrom(schemaName: InvoiceSchema, input: Record<string, unknown>):
     items: input.items as InvoiceContent['items'],
     account: (input[accountField] ?? input.account) as string | undefined,
     exchangeRate: input.exchangeRate as string | undefined,
+    vndRate: input.vndRate as string | undefined,
     terms: input.terms as string | undefined,
     dueDate: input.dueDate as string | undefined,
     priceList: input.priceList as string | undefined,
@@ -858,7 +867,23 @@ export async function validateContent(
     // none.
     const company = fyo.singles.SystemSettings?.currency as string;
     const currency = (party.currency as string) || company;
-    if (currency !== company && !input.exchangeRate) {
+    // Issue 276: in đồng on other books, the rate is the bank's (vndRate).
+    const rate = documentRate(
+      fyo,
+      currency,
+      input,
+      currency === company
+        ? `Party "${input.party}" is in ${company}`
+        : `Party "${input.party}" is in ${currency}, so the ${
+            accountField === 'party' ? 'document' : 'invoice'
+          } is in ${currency}`,
+      input.storedRate
+    );
+    if (rate.issue) {
+      issues.push(rate.issue);
+    } else if (input.vndRate) {
+      input.exchangeRate = rate.exchangeRate;
+    } else if (currency !== company && !input.exchangeRate) {
       issues.push({
         field: 'exchangeRate',
         message: `Party "${input.party}" is in ${currency}, so the invoice is in ${currency}: give exchangeRate, the ${company} amount of one ${currency} (Pacioli never picks a rate)`,
@@ -889,6 +914,20 @@ export async function validateContent(
     } else if (account.disabled) {
       issues.push({ field: accountField, message: disabledAccountMessage(input.account) });
     }
+  } else if (
+    party &&
+    !party.defaultAccount &&
+    (accountField === 'receivableAccount' || accountField === 'payableAccount')
+  ) {
+    // Issue 276: the core only said "Value missing for Account".
+    const type = side.accountType.toLowerCase();
+    const own = await companyPartyAccounts(fyo, side.accountType);
+    issues.push({
+      field: accountField,
+      message: `Party "${input.party}" has no ${type} account of its own, and its invoices need one. Name it in ${accountField}${
+        own.length ? `: ${own.join(', ')}` : ''
+      }. Or set it on the party with update_party_account`,
+    });
   }
 
   // #42 (lead r122 item 5): unique per item, cost centre and project.
@@ -1637,8 +1676,12 @@ const updateInput = s.object({
     s.money({
       positive: true,
       description:
-        "Only for a party whose currency is not the company's (a foreign-currency invoice), and then required: the company-currency amount of one unit of the invoice's currency, as the caller has it (e.g. the rate on the contract or the customs declaration). Pacioli never picks a rate. Each ledger row posts at round(amount × rate).",
+        "Only for a party whose currency is not the company's (a foreign-currency invoice), and then required (for one in VND on books kept in another currency: vndRate instead): the company-currency amount of one unit of the invoice's currency, as the caller has it (e.g. the rate on the contract or the customs declaration). Pacioli never picks a rate. Each ledger row posts at round(amount × rate).",
     })
+  ),
+  ...vndRateInput(
+    'an invoice',
+    ' A draft saved with exchangeRate may be given that same exchangeRate again; any other rate is a vndRate.'
   ),
   terms: s.optional(s.string({ max: 5000 })),
   dueDate: s.optional(
@@ -1728,6 +1771,7 @@ export const updateDraftInvoice: WriteTool = {
     }
 
     const content = contentFrom(schemaName, input as Record<string, unknown>);
+    if (doc.currency === 'VND') content.storedRate = Number(doc.exchangeRate);
     const rates = await validateContent(fyo, schemaName, content, 'account');
     const hashBefore = documentHash(doc);
 
