@@ -416,7 +416,7 @@ export const VAT_RETURN_USD_FCT: VatReturn = {
 export const VAT_RETURN_CHANGED: VatReturn = {
   ...VAT_RETURN_OCTOBER,
   changes: {
-    version: '0.4.43',
+    version: '0.4.42',
     period: '2026-10',
     lines: [
       { id: '22', before: '1000000.00', now: '1200000.00' },
@@ -455,7 +455,7 @@ export const VAT_RETURN_CHANGED: VatReturn = {
 export const VAT_RETURN_TOO_LITTLE: VatReturn = {
   ...VAT_RETURN_OCTOBER,
   changes: {
-    version: '0.4.43',
+    version: '0.4.42',
     period: '2026-10',
     lines: [
       { id: '27', before: '100000000.00', now: '110000000.00' },
