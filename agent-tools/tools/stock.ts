@@ -21,6 +21,7 @@
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { withDbTransaction } from 'models/dbTransaction';
+import { costsOfCancelled } from 'models/inventory/costsTaken';
 import { inventorySettingsNotices } from 'models/inventory/stockAccounts';
 import {
   stockBalance,
@@ -1208,11 +1209,12 @@ export const getStockValueTieTool: ReadTool = {
   name: 'get_stock_value_tie',
   kind: 'read',
   description:
-    "#18: the stock's value (get_stock_balance's total) against the ledger balance of the stock in hand accounts as at asOf: `ties` true when they agree, else the difference. `oneWayMovements`, when there are any: posted material issues with a toLocation and receipts with a fromLocation, which moved goods while the ledger changed stock in hand. Tell the Human: cancel each (documents that used those goods since come first), and draft a MaterialTransfer if the goods did move.",
+    '#18: the stock\'s value (get_stock_balance\'s total) against the ledger balance of the stock in hand accounts as at asOf: `ties` true when they agree, else the difference. `oneWayMovements`, when there are any: posted material issues with a toLocation and receipts with a fromLocation, which moved goods while the ledger changed stock in hand. Tell the Human: cancel each (documents that used those goods since come first), and draft a MaterialTransfer if the goods did move. `costsOfCancelled` (issue 281), when there are any: posted documents that keep the cost of goods whose document was cancelled since (`cancelled`), while the item is still in stock. It doesn\'t change `ties`. Say "check", never "wrong": it can have been kept on purpose, and later sales even it out. Never offer a journal entry for it: the stock account would no longer match the stock. The list can miss some: with average cost, and after a customer\'s return was cancelled.',
   input: tieInput,
   async run(ctx, input: InferShape<typeof tieInput.shape>) {
     const tie = await stockValueTie(ctx.fyo, input.asOf);
     const moved = await oneWayMovements(ctx.fyo, input.asOf);
+    const kept = await costsOfCancelled(ctx.fyo, input.asOf);
     return {
       asOf: tie.asOf,
       stockValue: moneyToString(tie.stockValue),
@@ -1224,6 +1226,18 @@ export const getStockValueTieTool: ReadTool = {
       difference: moneyToString(tie.difference),
       ties: tie.ties,
       ...(moved.length ? { oneWayMovements: moved } : {}),
+      ...(kept.length
+        ? {
+            costsOfCancelled: kept.map(
+              ({ referenceType, referenceName, cost, ...k }) => ({
+                schemaName: referenceType,
+                name: referenceName,
+                ...k,
+                cost: moneyToString(cost),
+              })
+            ),
+          }
+        : {}),
     };
   },
 };

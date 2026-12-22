@@ -1,0 +1,567 @@
+/**
+ * Issue 281: the later documents whose cost counted `doc`, for its cancel.
+ *
+ * Posted costs never change. So when a receipt is cancelled after its goods
+ * went out, and other goods cover the quantity, the later sale keeps a cost
+ * that is no longer in the books. Nothing showed it: the stock and the ledger
+ * still agree.
+ *
+ * **Goods that came in** (a receipt, a transfer or a manufacture where they
+ * arrived, a customer's return). The cancel is refused while the later
+ * documents can be cancelled and made again, with their order. One that can't
+ * (invoiced, a till's sale, returned: stockWorth.ts) stays, and the cancel
+ * goes ahead: the approver is told which keep their cost. So does what its
+ * goods came through, or went into.
+ *
+ * Which are they? One read of the stock ledger, by its own replay:
+ * - First in, first out: an outflow that takes units the document put there.
+ *   A customer's return puts units back into the receipt's lot, so the stored
+ *   `lots` don't say it; the replay does (`Layer.placedBy`). Its record
+ *   still decides: what a replay takes beyond it, where an older version let
+ *   stock go below 0, isn't what it cost.
+ * - Average cost: every later outflow there, until nothing of it is left: no
+ *   goods, none owed (`gap`), no value waiting for the next ones.
+ * - Under first in, first out the average's rule holds too from the moment the
+ *   document's value goes into other goods: a receipt of too few units to make
+ *   a lot, a cost that differs from what was taken, value below 0 made up for.
+ *   That can name a document too many, never one too few.
+ * - A transfer's goods and a manufacture's products carry it on to where they
+ *   went, and so does a customer's return of such a sale.
+ *
+ * **Goods that went out** (a shipment, an issue, a return to the supplier, a
+ * transfer or a manufacture where they left). Every later cost is of goods
+ * that really came in; only the split between what was sold and what is left
+ * moves. The cancel goes ahead, and the later documents that would have cost
+ * something else without it are named (`outflowsWithout`), at that place only.
+ *
+ * Either way later sales even the difference out, as the stock left carries
+ * it. A journal entry for it would leave the stock account and the stock
+ * apart for good, so no text here offers one.
+ */
+import type { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
+import { getPeriodLock } from 'models/closing/periodLock';
+import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
+import { storedCalendarDate } from 'utils/dates';
+import { isNothing, isShort, SHORT } from './quantities';
+import {
+  addLine,
+  fromTheirInvoices,
+  invoicesBehind,
+  labelOf,
+  LaterDocument,
+  LaterDocumentsError,
+  list,
+  Stays,
+  whyItStays,
+  whyTheyStay,
+} from './stockWorth';
+import { ValuationMethod } from './types';
+import {
+  assertCancelKeepsWorth,
+  LotPart,
+  parseLots,
+  rawEntries,
+  replayRow,
+  sourceOf,
+  Took,
+  Valuer,
+} from './valuation';
+
+/** Why a later document keeps its cost. */
+export type KeepsWhy =
+  | Stays
+  /** What its goods went into stays. */
+  | { why: 'USED_BY'; by: string }
+  /** What its goods came through stays. */
+  | { why: 'CAME_THROUGH'; by: string }
+  /** The cancelled document took goods out: nothing has to be done again. */
+  | { why: 'GOODS_WENT_OUT' };
+
+export type KeepsCost = LaterDocument & KeepsWhy;
+
+export interface CancelCosts {
+  /** To cancel before `doc`, the latest first. */
+  cancelFirst: LaterDocument[];
+  /** Those that keep their cost, in the order of the stock ledger. */
+  keeps: KeepsCost[];
+}
+
+type Used = LaterDocument & { id: string };
+
+interface Walked {
+  /** In the order of the stock ledger; `through`: ids, `doc`'s among them. */
+  used: Used[];
+  /** Each customer's return that carried it on, with its shipment. */
+  returnOf: Map<string, string>;
+}
+
+/** A lot's source, `<schema>:<name>`, in its two parts. */
+const partsOf = (source: string): [string, string] => {
+  const at = source.indexOf(':');
+  return [source.slice(0, at), source.slice(at + 1)];
+};
+
+const STOCK: string[] = [
+  ModelNameEnum.Shipment,
+  ModelNameEnum.PurchaseReceipt,
+  ModelNameEnum.StockMovement,
+];
+
+/** What cancelling `doc`, posted, does to later documents' costs. Reads only. */
+export async function costsOfCancel(doc: Doc): Promise<CancelCosts> {
+  const none: CancelCosts = { cancelFirst: [], keeps: [] };
+  if (!STOCK.includes(doc.schemaName) || !doc.name) return none;
+  const { fyo } = doc;
+  const own = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['item', 'quantity'],
+    filters: { referenceType: doc.schemaName, referenceName: doc.name },
+  })) as { item: string; quantity: number }[];
+  const itemsWith = (sign: number) =>
+    new Set(
+      own.filter((r) => Number(r.quantity) * sign > 0).map((r) => r.item)
+    );
+  const asked = sourceOf(doc.schemaName, doc.name);
+  const { used, returnOf } = await usedLater(fyo, asked, itemsWith(1));
+  const { lockDate } = await getPeriodLock(fyo);
+  const why = new Map<string, KeepsWhy>();
+  const stays = await whyTheyStay(fyo, used, lockDate);
+  for (const u of used) {
+    const s = stays.get(labelOf(u));
+    if (s) why.set(u.id, s);
+  }
+  const label = (id: string) => id.replace(':', ' ');
+  const behind = (u: Used) => u.through.map((p) => returnOf.get(p) ?? p);
+  for (const u of [...used].reverse())
+    if (why.has(u.id))
+      for (const p of behind(u))
+        if (p !== asked && !why.has(p))
+          why.set(p, { why: 'USED_BY', by: labelOf(u) });
+  for (const u of used)
+    if (!why.has(u.id) && behind(u).every((p) => why.has(p)))
+      why.set(u.id, { why: 'CAME_THROUGH', by: label(behind(u)[0]) });
+
+  const said = ({ id, ...u }: Used): LaterDocument => ({
+    ...u,
+    through: u.through.filter((p) => p !== asked && p !== id).map(label),
+  });
+  const known = new Set(used.map((u) => u.id));
+  const out = (await outflowsWithout(fyo, asked, itemsWith(-1))).filter(
+    (u) => !known.has(u.id)
+  );
+  return {
+    cancelFirst: used
+      .filter((u) => !why.has(u.id))
+      .reverse()
+      .map(said),
+    keeps: [
+      ...used.flatMap((u) => {
+        const w = why.get(u.id);
+        return w ? [{ ...said(u), ...w }] : [];
+      }),
+      ...out.map((u) => ({ ...said(u), why: 'GOODS_WENT_OUT' as const })),
+    ],
+  };
+}
+
+/** Why `k` keeps its cost, in words. */
+export function whyItKeeps(k: KeepsCost): string {
+  switch (k.why) {
+    case 'USED_BY':
+      return `goods of ${labelOf(k)} went on into ${k.by}, which stays`;
+    case 'CAME_THROUGH':
+      return `the goods of ${labelOf(k)} came through ${k.by}, which stays`;
+    case 'GOODS_WENT_OUT':
+      return `nothing has to be done again for ${labelOf(k)}`;
+    default:
+      return whyItStays(k, k);
+  }
+}
+
+/**
+ * Refuses a cancel of `doc` that would leave goods worth less than nothing
+ * (issue 208), or later documents with a cost that counted it while they can
+ * be cancelled and made again (issue 281). Else gives those that keep their
+ * cost. Reads only: the cancel runs it, and a request asks it before anyone
+ * decides.
+ */
+export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
+  const { cancelFirst, keeps } = await costsOfCancel(doc);
+  try {
+    await assertCancelKeepsWorth(doc, cancelFirst);
+  } catch (e) {
+    if (e instanceof LaterDocumentsError) {
+      const first = new Set(e.cancelFirst.map(labelOf));
+      e.keeps = keeps.filter((k) => !first.has(labelOf(k)));
+    }
+    throw e;
+  }
+  if (!cancelFirst.length) return keeps;
+  const { fyo } = doc;
+  const n = cancelFirst.length;
+  const label = `${doc.schemaName} ${String(doc.name)}`;
+  const all = cancelFirst.map(labelOf);
+  const costs = cancelFirst.map(
+    (d) => `${labelOf(d)} (${d.date}, ${fyo.format(d.cost, 'Currency')})`
+  );
+  const cameIn =
+    doc.schemaName === ModelNameEnum.PurchaseReceipt ||
+    doc.movementType === 'MaterialReceipt';
+  const invoices = fromTheirInvoices(
+    all,
+    await invoicesBehind(fyo, cancelFirst)
+  );
+  throw new LaterDocumentsError(
+    'GOODS_USED_LATER',
+    [
+      `Cancelling ${label} would leave ${
+        n > 1 ? `${n} later documents` : 'a later document'
+      } with a cost that counted it. Nothing was cancelled.`,
+      n > 1
+        ? `First cancel these, in this order: ${list(costs)}.`
+        : `First cancel ${costs[0]}.`,
+      `Then cancel this one. ${
+        cameIn ? 'If the goods did come' : 'If it did happen'
+      }, make it again as it should be.`,
+      n > 1
+        ? `Then make the others again, the earliest first, each with its own date${invoices}.`
+        : `Then make ${all[0]} again with its own date${invoices}.`,
+      ...(n > 5
+        ? [
+            'If that is too many to do again, leave this document as it is, and ask your accountant about taking the stock out and bringing it back at the right price.',
+          ]
+        : []),
+      ...(keeps.length
+        ? [
+            `${keeps.length} more ${
+              keeps.length > 1 ? 'keep their cost' : 'keeps its cost'
+            } in any case: ${list(keeps.map(whyItKeeps))}.`,
+          ]
+        : []),
+    ].join(' '),
+    cancelFirst,
+    keeps
+  );
+}
+
+/** A posted outflow that took goods of a document cancelled since. */
+export interface CostOfCancelled {
+  referenceType: string;
+  referenceName: string;
+  date: string;
+  item: string;
+  location: string;
+  quantity: number;
+  cost: Money;
+  /** The cancelled documents, "<schema> <name>". */
+  cancelled: string[];
+}
+
+/**
+ * Posted documents up to `asOf` whose record says they took goods of a
+ * document that is cancelled now, for the stock check: only while the item is
+ * still in stock then, as the difference is gone with the last of it. Some
+ * are missed: an average counted goods its record doesn't name, and a
+ * customer's return puts its goods back under the receipt's name.
+ */
+export async function costsOfCancelled(
+  fyo: Fyo,
+  asOf: string
+): Promise<CostOfCancelled[]> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: [
+      'item',
+      'location',
+      'date',
+      'quantity',
+      'value',
+      'lots',
+      'referenceType',
+      'referenceName',
+    ],
+    orderBy: ['date', 'created'],
+    order: 'asc',
+  })) as Record<string, unknown>[];
+  const left = new Map<string, number>();
+  const taken: { r: Record<string, unknown>; sources: string[] }[] = [];
+  const asked = new Map<string, Set<string>>();
+  for (const r of rows) {
+    if ((storedCalendarDate(r.date as string) ?? '') > asOf) continue;
+    const item = String(r.item);
+    left.set(item, (left.get(item) ?? 0) + Number(r.quantity));
+    if (Number(r.quantity) >= 0) continue;
+    const sources = (parseLots(r.lots) ?? []).map((l) => l.source);
+    if (!sources.length) continue;
+    taken.push({ r, sources });
+    for (const s of sources) {
+      const [type, name] = partsOf(s);
+      asked.set(type, (asked.get(type) ?? new Set()).add(name));
+    }
+  }
+  const gone = new Set<string>();
+  for (const [type, names] of asked) {
+    if (!STOCK.includes(type)) continue;
+    const cancelled = (await fyo.db.getAllRaw(type, {
+      fields: ['name'],
+      filters: { cancelled: true },
+    })) as { name: string }[];
+    for (const { name } of cancelled)
+      if (names.has(name)) gone.add(sourceOf(type, name));
+  }
+  const out = new Map<string, CostOfCancelled>();
+  for (const { r, sources } of taken) {
+    const from = sources.filter((s) => gone.has(s));
+    if (!from.length || isNothing(left.get(String(r.item)) ?? 0, 0)) continue;
+    const { referenceType, referenceName, item, location } = r as Record<
+      string,
+      string
+    >;
+    const key = [referenceType, referenceName, item, location].join('\u0000');
+    const one = out.get(key) ?? {
+      referenceType,
+      referenceName,
+      date: storedCalendarDate(r.date as string) ?? '',
+      item,
+      location,
+      quantity: 0,
+      cost: fyo.pesa(0),
+      cancelled: [],
+    };
+    one.quantity -= Number(r.quantity);
+    one.cost = one.cost.sub(fyo.pesa(r.value as string));
+    for (const s of from) {
+      const said = partsOf(s).join(' ');
+      if (!one.cancelled.includes(said)) one.cancelled.push(said);
+    }
+    out.set(key, one);
+  }
+  return [...out.values()];
+}
+
+/** The later documents whose cost counted `asked`, which brought in `items`. */
+async function usedLater(
+  fyo: Fyo,
+  asked: string,
+  items: Set<string>
+): Promise<Walked> {
+  if (!items.size) return { used: [], returnOf: new Map() };
+  // Again with a manufacture's products, when there are any.
+  for (;;) {
+    const found = await walk(fyo, asked, items);
+    const reached = await itemsOf(fyo, found.used);
+    const more = [...reached].filter((i) => !items.has(i));
+    if (!more.length) return found;
+    items = new Set([...items, ...more]);
+  }
+}
+
+/** The items of the stock movements among `used`. */
+async function itemsOf(fyo: Fyo, used: Used[]): Promise<Set<string>> {
+  const names = used
+    .filter((u) => u.referenceType === ModelNameEnum.StockMovement)
+    .map((u) => u.referenceName);
+  if (!names.length) return new Set();
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['item'],
+    filters: {
+      referenceType: ModelNameEnum.StockMovement,
+      referenceName: ['in', names],
+    },
+  })) as { item: string }[];
+  return new Set(rows.map((r) => r.item));
+}
+
+/** Each customer's return among `rows`, with the shipment it returns. */
+async function returnsAmong(
+  fyo: Fyo,
+  rows: Record<string, unknown>[]
+): Promise<Map<string, string>> {
+  const names = new Set<string>();
+  for (const r of rows)
+    if (r.referenceType === ModelNameEnum.Shipment && Number(r.quantity) > 0)
+      names.add(String(r.referenceName));
+  if (!names.size) return new Map();
+  const returns = (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
+    fields: ['name', 'returnAgainst'],
+    filters: { name: ['in', [...names]] },
+  })) as { name: string; returnAgainst?: string | null }[];
+  return new Map(
+    returns
+      .filter((r) => r.returnAgainst)
+      .map((r) => [
+        sourceOf(ModelNameEnum.Shipment, r.name),
+        sourceOf(ModelNameEnum.Shipment, String(r.returnAgainst)),
+      ])
+  );
+}
+
+async function walk(
+  fyo: Fyo,
+  asked: string,
+  items: Set<string>
+): Promise<Walked> {
+  const v = new Valuer(fyo);
+  const average = v.method === ValuationMethod.MovingAverage;
+  const minor = fyo.pesa(1).div(String(10 ** v.decimals));
+  const rows = await rawEntries(fyo, [...items]);
+  const returns = await returnsAmong(fyo, rows);
+  const returnOf = new Map<string, string>();
+  /** The document asked about, and those that carry its costs. */
+  const carriers = new Set([asked]);
+  /** Where each document put goods. */
+  const placed = new Map<string, Set<string>>();
+  /** Per place, the carriers with something of theirs still there. */
+  const there = new Map<string, Set<string>>();
+  /** Places under first in, first out that go by the average's rule. */
+  const mixed = new Set<string>();
+  const used = new Map<string, Used>();
+
+  const touch = (key: string, id: string) =>
+    there.set(key, (there.get(key) ?? new Set()).add(id));
+  const carry = (id: string) => {
+    if (carriers.has(id)) return;
+    carriers.add(id);
+    for (const key of placed.get(id) ?? []) touch(key, id);
+  };
+
+  for (const r of rows) {
+    const id = sourceOf(String(r.referenceType), String(r.referenceName));
+    const took: Took[] = [];
+    const { item, location, batch, quantity, key, value, lot, lots } =
+      replayRow(v, r, took);
+    const s = v.state(key);
+    if (quantity > 0) {
+      placed.set(id, (placed.get(id) ?? new Set()).add(key));
+      const shipment = returns.get(id);
+      if (shipment && used.has(shipment)) {
+        returnOf.set(id, shipment);
+        carry(id);
+      }
+      if (carriers.has(id)) {
+        touch(key, id);
+        // Too few units to make a lot (valuation.ts, `settle`): its value
+        // waits for the next goods.
+        if (!s.layers.some((l) => l.placedBy === id)) mixed.add(key);
+      }
+    } else if (quantity < 0 && id !== asked) {
+      const theirs = took.filter((x) => x.placedBy && carriers.has(x.placedBy));
+      const byAverage = average || mixed.has(key);
+      const through = new Set<string>();
+      if (!average) {
+        const recorded = (source?: string) =>
+          !lots?.length || lots.some((l) => l.source === source);
+        for (const x of theirs)
+          if (lot || recorded(x.source)) through.add(x.placedBy!);
+        // On its record, though no longer there for the replay to take.
+        for (const l of lots ?? []) {
+          const got = took
+            .filter((x) => x.source === l.source)
+            .reduce((a, x) => a + x.quantity, 0);
+          if (carriers.has(l.source) && isShort(l.quantity, got))
+            through.add(l.source);
+        }
+      }
+      // A return of it to the supplier: that has to go first in any case.
+      if (lot && sourceOf(ModelNameEnum.PurchaseReceipt, lot) === asked)
+        through.add(asked);
+      if (byAverage && !lot)
+        for (const c of there.get(key) ?? []) through.add(c);
+      if (through.size) {
+        const one = used.get(id) ?? {
+          referenceType: String(r.referenceType),
+          referenceName: String(r.referenceName),
+          date: String(r.calendarDate),
+          lines: [],
+          cost: fyo.pesa(0),
+          through: [],
+          id,
+        };
+        addLine(one, { item, location, batch, quantity }, value.neg());
+        one.through = [...new Set([...one.through, ...through])];
+        used.set(id, one);
+        carry(id);
+      }
+      // Its cost isn't what the goods it took were worth: the difference went
+      // to the others there.
+      const worth = took.reduce((a, x) => a.add(x.value), fyo.pesa(0));
+      if (theirs.length && !worth.add(value).abs().lt(minor)) mixed.add(key);
+    }
+    // What was below 0 was made up for by the others there.
+    if (s.wasBelow && there.has(key)) mixed.add(key);
+    s.wasBelow = false;
+    if (
+      there.has(key) &&
+      isNothing(Math.abs(s.quantity.exact), 0) &&
+      Math.abs(s.gap.exact) < SHORT &&
+      s.waiting.abs().lt(minor)
+    ) {
+      there.delete(key);
+      mixed.delete(key);
+    }
+  }
+  return { used: [...used.values()], returnOf };
+}
+
+/** Worked out without rounding: two of these differ by what they were told. */
+class Exact extends Valuer {
+  override round(v: Money) {
+    return v;
+  }
+}
+
+/**
+ * The later outflows of `items` that would have cost something else if
+ * `asked` hadn't taken goods out there: the ledger replayed with it and
+ * without it, each outflow costed again in both.
+ */
+async function outflowsWithout(
+  fyo: Fyo,
+  asked: string,
+  items: Set<string>
+): Promise<Used[]> {
+  if (!items.size) return [];
+  const rows = await rawEntries(fyo, [...items]);
+  const stored = new Valuer(fyo);
+  const withIt = new Exact(fyo);
+  const without = new Exact(fyo);
+  const minor = fyo.pesa(1).div(String(10 ** stored.decimals));
+  const places = new Set<string>();
+  const used = new Map<string, Used>();
+  for (const r of rows) {
+    const id = sourceOf(String(r.referenceType), String(r.referenceName));
+    const { item, location, batch, quantity, key, value, lot, lots } =
+      replayRow(stored, r);
+    const opts: { source: string; lot?: string; lots?: LotPart[] } = {
+      source: id,
+      lot: lot ? sourceOf(ModelNameEnum.PurchaseReceipt, lot) : undefined,
+    };
+    if (id === asked && quantity < 0) places.add(key);
+    if (quantity >= 0 || lot) {
+      // What came in keeps its value; so does what goes back to a supplier.
+      withIt.apply(key, quantity, value, { ...opts, lots });
+      if (id !== asked) without.apply(key, quantity, value, { ...opts, lots });
+      continue;
+    }
+    const [was, is] = [withIt, without].map((v) => {
+      const cost = v.cost(key, -quantity);
+      if (v === withIt || id !== asked)
+        v.apply(key, quantity, cost.neg(), { ...opts, costing: true });
+      return cost;
+    });
+    if (id === asked || !places.has(key)) continue;
+    if (was.sub(is).abs().lt(minor)) continue;
+    const one = used.get(id) ?? {
+      referenceType: String(r.referenceType),
+      referenceName: String(r.referenceName),
+      date: String(r.calendarDate),
+      lines: [],
+      cost: fyo.pesa(0),
+      through: [],
+      id,
+    };
+    addLine(one, { item, location, batch, quantity }, value.neg());
+    used.set(id, one);
+  }
+  return [...used.values()];
+}

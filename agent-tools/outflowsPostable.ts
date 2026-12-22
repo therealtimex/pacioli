@@ -22,16 +22,17 @@
  * when drafting (stockTrace) and at submit; between them only the request's
  * pages ask it, to say why it can't post (`quantityRefusal`, issue 215).
  */
+import type { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import { assertAllocationSourcesLive } from 'models/allocations/allocations';
 import type { Transfer } from 'models/inventory/Transfer';
-import {
-  assertCancelKeepsWorth,
-  assertOutflowsPostable,
-} from 'models/inventory/valuation';
+import { assertCancelCosts, KeepsCost } from 'models/inventory/costsTaken';
+import { LaterDocumentsError } from 'models/inventory/stockWorth';
+import { assertOutflowsPostable } from 'models/inventory/valuation';
 import { assertCorrectionCurrent } from 'models/inventory/receiptDiscountCorrection';
 import { AgentToolError } from './errors';
+import { keepsCostRow, laterDocumentRows } from './keepsCost';
 
 /**
  * The core's refusal if posting `doc` now would be refused by valuation,
@@ -108,8 +109,11 @@ export async function assertDraftPostable(
 
 /**
  * Issue 208: a cancel that would leave goods worth less than nothing can't
- * happen (the core refuses it). Said at the request and at the decision
- * (`what`) too.
+ * happen (the core refuses it). Nor, issue 281, one that would leave later
+ * documents with a cost that counted it while they can be made again. Said at
+ * the request and at the decision (`what`) too, with the documents to cancel
+ * first (`details.cancelFirst`, the latest first) and those that keep their
+ * cost in any case (`details.keepsCost`).
  */
 export async function assertCancelKeepsStockWorth(
   doc: Doc,
@@ -117,9 +121,13 @@ export async function assertCancelKeepsStockWorth(
   what?: string
 ): Promise<void> {
   try {
-    await assertCancelKeepsWorth(doc);
+    const keeps = await assertCancelCosts(doc);
+    // Before anyone decides that they keep their cost: the cancel's own check
+    // that enough is left for them (issue 194).
+    if (keeps.length) await quantityLeft(doc);
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
+    const later = err instanceof LaterDocumentsError ? err : null;
     throw new AgentToolError(
       'BUSINESS_RULE_VIOLATION',
       what
@@ -127,11 +135,57 @@ export async function assertCancelKeepsStockWorth(
         : `${field}: ${err.message} No approval was requested.`,
       {
         field,
-        reason: 'STOCK_WORTH_BELOW_ZERO',
+        ...(err instanceof QuantityLeftError
+          ? {}
+          : { reason: later?.reason ?? 'STOCK_WORTH_BELOW_ZERO' }),
         schemaName: doc.schemaName,
         name: doc.name as string,
+        ...(later ? await laterDetails(doc.fyo, later) : {}),
       }
     );
+  }
+}
+
+async function laterDetails(fyo: Fyo, later: LaterDocumentsError) {
+  return {
+    cancelFirst: await laterDocumentRows(fyo, later.cancelFirst),
+    ...(later.keeps.length
+      ? { keepsCost: (later.keeps as KeepsCost[]).map(keepsCostRow) }
+      : {}),
+  };
+}
+
+/**
+ * The same details on the cancel's own refusal, when the goods went out after
+ * it was approved. Any other error stays as it is.
+ */
+export async function cancelRefusal(doc: Doc, err: unknown): Promise<unknown> {
+  if (!(err instanceof LaterDocumentsError)) return err;
+  return new AgentToolError('BUSINESS_RULE_VIOLATION', err.message, {
+    field: 'name',
+    reason: err.reason,
+    schemaName: doc.schemaName,
+    name: doc.name as string,
+    ...(await laterDetails(doc.fyo, err)),
+  });
+}
+
+/** The stock manager's refusal of the cancel: too few goods would be left. */
+class QuantityLeftError extends ValidationError {}
+
+async function quantityLeft(doc: Doc): Promise<void> {
+  // By its shape, as in `quantityRefusal`.
+  const stock = doc as Partial<Transfer> & Doc;
+  if (
+    typeof stock._getTransferDetails !== 'function' ||
+    typeof stock._getStockManager !== 'function'
+  )
+    return;
+  try {
+    await stock._getStockManager().validateCancel(stock._getTransferDetails());
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    throw new QuantityLeftError(err.message);
   }
 }
 

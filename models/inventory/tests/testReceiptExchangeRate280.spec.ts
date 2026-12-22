@@ -545,9 +545,10 @@ for (const [out, label, stock, sold] of [
 
 /**
  * Way 1 of the published repair, with newer stock of the item there
- * (finance-architect's reading). The newer goods cover the sale, so the
- * receipt can be cancelled while its shipment stands, and the sale keeps
- * the wrong cost. So the shipments go first; done late, it still comes right.
+ * (finance-architect's reading). The newer goods cover the sale, so nothing
+ * runs short. The receipt's cancel is refused while its shipment stands
+ * (issue 281). An older version let it through, and the sale kept the wrong
+ * cost: done late, it still comes right.
  */
 for (const first of [true, false])
   test(`cancelling a posted receipt, newer stock there: ${
@@ -629,8 +630,22 @@ for (const first of [true, false])
     await transfer('PurchaseReceipt', on(12), 100, 8);
     const shipment = await transfer('Shipment', on(15), 40, 20);
 
-    if (first) await cancel(shipment);
-    await cancel(wrong);
+    if (first) {
+      await cancel(shipment);
+      await cancel(wrong);
+    } else {
+      const said = await cancel(wrong).then(
+        () => 'cancelled',
+        (e) => (e as Error).message
+      );
+      t.ok(
+        said.includes(`First cancel Shipment ${shipment.name!} (2026-03-15,`),
+        said
+      );
+      const older = await fyo.doc.getDoc('PurchaseReceipt', wrong.name!);
+      older.beforeCancel = () => Promise.resolve();
+      await older.cancel();
+    }
     const again = await draftFrom(fyo, bill);
     await again.submit();
     names.push(again.name!);
@@ -638,7 +653,7 @@ for (const first of [true, false])
       t.deepEqual(
         await figures(),
         ['1190.00', '400.00'],
-        'nothing refused it: the 40 sold keep the wrong 10.00'
+        'an older version: the 40 sold keep the wrong 10.00'
       );
       await cancel(shipment);
     }

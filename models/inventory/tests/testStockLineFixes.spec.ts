@@ -228,11 +228,11 @@ test('5c: a cancelled return no longer blocks cancelling its receipt; a posted o
   const ret = (await receipt.getReturnDoc()) as StockTransfer;
   await ret.sync();
   await ret.submit();
+  // Issue 281: said with whatever else has to be cancelled first.
+  const why = await cancelError(receipt);
   t.ok(
-    /Cannot cancel .* because of the following/.test(
-      await cancelError(receipt)
-    ),
-    'a posted return blocks the cancel'
+    why.includes(`First cancel PurchaseReceipt ${ret.name!} (`),
+    `a posted return blocks the cancel: ${why}`
   );
   t.equal(await cancelError(ret), '', 'the return cancels');
   t.equal(await cancelError(receipt), '', 'then the receipt cancels');

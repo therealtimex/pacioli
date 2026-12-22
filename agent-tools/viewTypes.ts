@@ -647,6 +647,15 @@ export interface ApprovalView {
    */
   costsNothing?: CostsNothingRow[];
   /**
+   * Issue 281, a stock document's cancel that can still happen: the later
+   * documents that keep a cost that counted it (keepsCost.ts), and what to
+   * tell the Human. Display only.
+   */
+  keepsCost?: KeepsCostRow[];
+  /** How many there are, when `keepsCost` is only the first 100. */
+  keepsCostCount?: number;
+  keepsCostNote?: string;
+  /**
    * Issue 221: why the purchase invoice posts to stock and the cost of goods
    * sold (approvalReceiptDiscount.ts). Display only beside the signed
    * posting, which holds those rows.
@@ -969,6 +978,15 @@ export interface BatchItemView extends DocumentFacts {
    */
   costsNothing?: CostsNothingRow[];
   /**
+   * Issue 281, a stock document's cancel that can still happen: the later
+   * documents that keep a cost that counted it (keepsCost.ts), and what to
+   * tell the Human. Display only.
+   */
+  keepsCost?: KeepsCostRow[];
+  /** How many there are, when `keepsCost` is only the first 100. */
+  keepsCostCount?: number;
+  keepsCostNote?: string;
+  /**
    * Issue 221: why the purchase invoice posts to stock and the cost of goods
    * sold (approvalReceiptDiscount.ts). Display only beside the signed
    * posting, which holds those rows.
@@ -1129,6 +1147,47 @@ export interface CantPostView {
   code?: string;
   /** DISCOUNT_ACCOUNT_MISSING: the discount, formatted. */
   discount?: string;
+}
+
+/** Issue 281: a later document whose cost counted the one to be cancelled. */
+export interface LaterDocumentRow {
+  schemaName: string;
+  name: string;
+  date: string;
+  /** What all its lines there cost, whichever goods they took. */
+  cost: string;
+  lines: {
+    item: string;
+    location: string;
+    batch?: string;
+    quantity: number;
+    cost: string;
+  }[];
+  /** The transfers and manufactures its goods came through. */
+  via?: string[];
+  /** The invoice a shipment is made again from. */
+  invoice?: string;
+}
+
+/** Issue 281: one that keeps its cost, and why. */
+export interface KeepsCostRow extends LaterDocumentRow {
+  /**
+   * It can't be made again: its month is closed (`lockDate`), it is a till's
+   * sale, goods of it were returned, it was invoiced (`invoices`), or its
+   * goods went into or came through one that stays (`by`). Or it doesn't have
+   * to be: the document to be cancelled took goods out.
+   */
+  why:
+    | 'CLOSED'
+    | 'TILL_SALE'
+    | 'RETURNED'
+    | 'INVOICED'
+    | 'USED_BY'
+    | 'CAME_THROUGH'
+    | 'GOODS_WENT_OUT';
+  lockDate?: string;
+  invoices?: string[];
+  by?: string;
 }
 
 /** Issue 208: one item and place of `costsNothing`. */

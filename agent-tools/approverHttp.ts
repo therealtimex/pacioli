@@ -283,6 +283,7 @@ import { claimReceiptsOf } from './tools/expenseClaims';
 import { withLoyaltyPoints, withPointsBack } from './approvalPointsBack';
 import { batchPointsSpentByName } from './pointsSpent';
 import { withCostsNothing } from './costsNothing';
+import { withKeepsCost } from './keepsCost';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
 import { withTaxChosen } from './taxChosen';
 import { findingRead, withControlFindings } from './controls/findings';
@@ -3027,6 +3028,8 @@ export async function handleApprovalsRequest(
               // Issues 201, 197: what it does to loyalty points, likewise.
               ...(await withLoyaltyPoints(fyo, out.record)),
               ...(await withCostsNothing(fyo, out.record)),
+              // Issue 281: the later documents a cancel leaves at their cost.
+              ...(await withKeepsCost(fyo, out.record)),
               // Issue 221: why a purchase invoice posts to stock and 632.
               ...(await withReceiptDiscount(fyo, out.record)),
               ...(await withTaxChosen(fyo, out.record)),
@@ -3065,6 +3068,8 @@ export async function handleApprovalsRequest(
               // Issues 201, 197: what it does to loyalty points, likewise.
               ...(await withLoyaltyPoints(fyo, record)),
               ...(await withCostsNothing(fyo, record)),
+              // Issue 281: the later documents a cancel leaves at their cost.
+              ...(await withKeepsCost(fyo, record)),
               // Issue 221: why a purchase invoice posts to stock and 632.
               ...(await withReceiptDiscount(fyo, record)),
               // Issue 256: a tax Pacioli chose, from the recorded call.

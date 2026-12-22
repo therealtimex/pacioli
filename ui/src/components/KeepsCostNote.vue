@@ -1,0 +1,105 @@
+<script setup lang="ts">
+/**
+ * Issue 281: on the request to cancel a stock document, the later documents
+ * that keep a cost that counted it, and why each stays. Read live, not part
+ * of what is signed. It says what the difference does by itself and what must
+ * not be done about it; it never stops an approval.
+ */
+import { computed, ref } from 'vue';
+import { documentTypeName } from '../lib/docTypes';
+import { amt, day } from '../lib/format';
+import { t } from '../lib/session';
+import type { KeepsCostRow } from '../lib/view';
+import Button from './ui/Button.vue';
+import Notice from './ui/Notice.vue';
+import WholeText from './WholeText.vue';
+
+const SHOWN = 5;
+const props = defineProps<{
+  rows: KeepsCostRow[];
+  /** How many there are, when the rows are only the first of them. */
+  count?: number;
+  schemaName: string;
+  name: string;
+  currency: string | null;
+}>();
+const all = ref(false);
+const named = (schemaName: string, name: string) =>
+  `${documentTypeName(t, schemaName)} ${name}`;
+/** `by` is "<schema> <name>". */
+const byName = (by: string) => {
+  const at = by.indexOf(' ');
+  return named(by.slice(0, at), by.slice(at + 1));
+};
+const why = (r: KeepsCostRow) =>
+  t(`keepsCost.why.${r.why}`, {
+    invoices: (r.invoices ?? []).join(', '),
+    date: day(r.lockDate),
+    by: r.by ? byName(r.by) : '',
+  });
+/** The cancelled document only took goods out: nothing to do again. */
+const quiet = computed(() =>
+  props.rows.every((r) => r.why === 'GOODS_WENT_OUT')
+);
+const lead = computed(() =>
+  t(quiet.value ? 'keepsCost.wentOut' : 'keepsCost.cameIn', {
+    doc: named(props.schemaName, props.name),
+  })
+);
+const shown = computed(() =>
+  (all.value ? props.rows : props.rows.slice(0, SHOWN)).map((r) => ({
+    key: r.schemaName + r.name,
+    text: `${t('keepsCost.row', {
+      doc: named(r.schemaName, r.name),
+      cost: amt(r.cost, props.currency),
+    })} ${why(r)}`,
+  }))
+);
+const total = computed(() => props.count ?? props.rows.length);
+/** Those the server didn't send: nothing here can show them. */
+const unsent = computed(() => total.value - props.rows.length);
+</script>
+
+<template>
+  <section v-if="rows.length" data-test="keeps-cost">
+    <!-- Nothing to do for these: the quiet level (Product/UX, issue 281). -->
+    <Notice v-if="quiet" level="note"><WholeText :text="lead" /></Notice>
+    <component
+      :is="quiet ? 'div' : Notice"
+      :level="quiet ? undefined : 'attention'"
+      :class="quiet ? 'mt-1 ml-[1.375rem] text-sm text-text-muted' : ''"
+    >
+      <div class="space-y-2">
+        <template v-if="!quiet">
+          <h3 class="font-semibold break-words">{{ t('keepsCost.title') }}</h3>
+          <p class="break-words"><WholeText :text="lead" /></p>
+        </template>
+        <ul class="list-disc pl-5 space-y-1">
+          <li
+            v-for="r in shown"
+            :key="r.key"
+            class="break-words"
+            data-test="keeps-cost-row"
+          >
+            <WholeText :text="r.text" />
+          </li>
+        </ul>
+        <Button
+          v-if="!all && rows.length > SHOWN"
+          variant="link"
+          size="sm"
+          data-test="keeps-cost-all"
+          @click="all = true"
+          >{{ t('keepsCost.showAll', { count: rows.length }) }}</Button
+        >
+        <p v-if="unsent > 0" data-test="keeps-cost-more">
+          {{ t('keepsCost.more', { count: unsent, total }) }}
+        </p>
+        <p class="break-words">
+          {{ t('keepsCost.evensOut') }} {{ t('keepsCost.noJournal') }}
+        </p>
+        <p class="break-words">{{ t('keepsCost.yearEnd') }}</p>
+      </div>
+    </component>
+  </section>
+</template>

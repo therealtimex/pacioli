@@ -1,0 +1,7 @@
+### Fixed
+
+- **Cancelling a goods receipt no longer leaves a later sale at its cost without telling you** (Refs #281). If you had other stock of the item, Pacioli let you cancel the receipt, and a later shipment kept the cost it had counted on. Now your agent is told which later documents to cancel first, in order, and then to make them again with their dates. It is the same for transfers, manufacturing, stock taken out or received by hand, and customers' returns.
+  - Some documents can't be made again: a shipment you invoiced, a sale at the till, goods that came back, or a closed month. Then you can still cancel the receipt. Before you approve, the page says which documents keep their cost and why.
+  - If such a cost is wrong, what is left in stock is wrong by the same amount the other way, and later sales even it out. Don't correct it with a journal entry: the stock account would no longer match the stock. If goods are left at the year end, ask your accountant.
+  - Cancelling a shipment, or anything else that took goods out, works as before. If later sales would have cost something else without it, the page now names them. Example: you buy 100 at 10.00, ship 70, buy 100 at 8.00 and ship 80. Cancel the shipment of 70, and the 80 keep their 700.00; entered without it, they would have cost 800.00. The 120 left are then worth 1,100.00, not 1,000.00.
+  - "Stock and the ledger" lists documents already posted that kept the cost of something cancelled later. It can miss some.

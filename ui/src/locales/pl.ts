@@ -7495,6 +7495,12 @@ export default language({
     'stock.tie.stockValue': 'Wartość zapasów',
     'stock.tie.ledger': 'Konta zapasów (księga główna)',
     'stock.tie.difference': 'Różnica (wartość zapasów − księga)',
+    'stock.tie.kept':
+      'Koszty do sprawdzenia',
+    'stock.tie.keptHelp':
+      'Te dokumenty uwzględniały towar z dokumentu, który później anulowano. Może to być celowe. Późniejsza sprzedaż towaru wyrówna różnicę, więc nie poprawiaj jej zapisem w dzienniku. Lista może być niepełna: przy koszcie średnim albo po anulowaniu zwrotu od klienta.',
+    'stock.tie.keptRow':
+      '{doc}, {date}: {item}, koszt {cost}. Anulowano: {cancelled}.',
     'stock.tie.accounts': 'Konta zapasów',
     'stock.col.location': 'Miejsce',
     'stock.col.value': 'Wartość',
@@ -7824,6 +7830,38 @@ export default language({
     'stock.fromDate': 'Od',
     'stock.toDate': 'Do',
     'stock.entries': 'Zapisy magazynowe',
+    'keepsCost.title':
+      'Późniejsze dokumenty, które zachowują swój koszt',
+    'keepsCost.cameIn':
+      'Po anulowaniu dokumentu {doc} te dokumenty zachowają koszt, który go uwzględniał:',
+    'keepsCost.wentOut':
+      'Bez dokumentu {doc} koszt tych dokumentów byłby inny. Zachowują koszt, który mają:',
+    'keepsCost.row':
+      '{doc}: {cost}.',
+    'keepsCost.why.INVOICED':
+      'Pozostaje, bo wystawiono do niego fakturę ({invoices}).',
+    'keepsCost.why.TILL_SALE':
+      'Pozostaje, bo to sprzedaż przy kasie.',
+    'keepsCost.why.RETURNED':
+      'Pozostaje, bo zwrócono z niego towar.',
+    'keepsCost.why.CLOSED':
+      'Pozostaje, bo księgi są zamknięte do {date} włącznie.',
+    'keepsCost.why.USED_BY':
+      'Pozostaje, bo jego towar trafił dalej do dokumentu {by}, który pozostaje.',
+    'keepsCost.why.CAME_THROUGH':
+      'Pozostaje, bo jego towar przeszedł przez dokument {by}, który pozostaje.',
+    'keepsCost.why.GOODS_WENT_OUT':
+      'Nie trzeba go wprowadzać ponownie.',
+    'keepsCost.showAll':
+      'Pokaż wszystkie ({count})',
+    'keepsCost.more':
+      'Liczba wszystkich: {total}; niewymienione tutaj: {count}.',
+    'keepsCost.evensOut':
+      'Jeśli koszt jest błędny, wartość pozostałych zapasów jest błędna o tę samą kwotę w drugą stronę, a późniejsza sprzedaż to wyrówna.',
+    'keepsCost.noJournal':
+      'Nie poprawiaj tego zapisem w dzienniku: konto zapasów przestałoby się zgadzać z zapasami.',
+    'keepsCost.yearEnd':
+      'Jeśli na koniec roku towar zostanie w magazynie, zapytaj księgowego, czy wydać cały zapas i przyjąć go z powrotem po właściwych cenach.',
     'costsNothing.below':
       '{item} w lokalizacji {location} wychodzi po koszcie 0: zapas ma tam wartość ujemną ({worth}).',
     'costsNothing.belowPosted':

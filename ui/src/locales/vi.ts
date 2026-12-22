@@ -6930,6 +6930,12 @@ export default language({
     'stock.tie.stockValue': 'Giá trị hàng tồn',
     'stock.tie.ledger': 'Tài khoản hàng tồn kho (sổ cái)',
     'stock.tie.difference': 'Chênh lệch (giá trị hàng tồn − sổ cái)',
+    'stock.tie.kept':
+      'Giá vốn cần kiểm tra',
+    'stock.tie.keptHelp':
+      'Các chứng từ này đã tính giá vốn theo hàng của chứng từ bị hủy sau đó. Có thể là do chủ ý. Các lần bán sau của mặt hàng sẽ tự bù lại phần chênh lệch, nên đừng sửa bằng bút toán. Danh sách có thể thiếu: khi tính giá bình quân, hoặc sau khi hủy phiếu nhập kho hàng bán trả lại.',
+    'stock.tie.keptRow':
+      '{doc}, {date}: {item}, giá vốn {cost}. Đã hủy: {cancelled}.',
     'stock.tie.accounts': 'Các tài khoản hàng tồn kho',
     'stock.col.location': 'Kho',
     'stock.col.value': 'Giá trị',
@@ -7253,6 +7259,38 @@ export default language({
     'stock.fromDate': 'Từ ngày',
     'stock.toDate': 'Đến ngày',
     'stock.entries': 'Bút toán kho',
+    'keepsCost.title':
+      'Các chứng từ sau đó giữ nguyên giá vốn',
+    'keepsCost.cameIn':
+      'Nếu hủy {doc}, các chứng từ sau vẫn giữ giá vốn đã tính cả chứng từ này:',
+    'keepsCost.wentOut':
+      'Nếu không có {doc}, giá vốn của các chứng từ sau đã khác. Chúng giữ nguyên giá vốn hiện có:',
+    'keepsCost.row':
+      '{doc}: {cost}.',
+    'keepsCost.why.INVOICED':
+      'Giữ nguyên vì đã lập hóa đơn ({invoices}).',
+    'keepsCost.why.TILL_SALE':
+      'Giữ nguyên vì là đơn bán tại quầy.',
+    'keepsCost.why.RETURNED':
+      'Giữ nguyên vì đã có hàng bị trả lại.',
+    'keepsCost.why.CLOSED':
+      'Giữ nguyên vì sổ sách đã khóa đến hết ngày {date}.',
+    'keepsCost.why.USED_BY':
+      'Giữ nguyên vì hàng đã chuyển tiếp vào {by}, là chứng từ được giữ nguyên.',
+    'keepsCost.why.CAME_THROUGH':
+      'Giữ nguyên vì hàng đã đi qua {by}, là chứng từ được giữ nguyên.',
+    'keepsCost.why.GOODS_WENT_OUT':
+      'Không phải làm lại gì cho chứng từ này.',
+    'keepsCost.showAll':
+      'Hiện tất cả ({count})',
+    'keepsCost.more':
+      'Có tất cả {total} chứng từ; {count} chứng từ không liệt kê ở đây.',
+    'keepsCost.evensOut':
+      'Nếu giá vốn bị sai, giá trị hàng còn tồn cũng sai đúng số tiền đó theo chiều ngược lại, và các lần bán sau sẽ tự bù lại.',
+    'keepsCost.noJournal':
+      'Đừng sửa bằng bút toán: tài khoản hàng tồn kho sẽ không còn khớp với hàng trong kho.',
+    'keepsCost.yearEnd':
+      'Nếu cuối năm vẫn còn hàng tồn, hãy hỏi kế toán của bạn xem có nên xuất hết hàng rồi nhập lại theo đúng giá không.',
     'costsNothing.below':
       '{item} tại {location} xuất với giá vốn 0: giá trị tồn kho ở đó đang âm ({worth}).',
     'costsNothing.belowPosted':

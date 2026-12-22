@@ -1,0 +1,666 @@
+/**
+ * Issue 281. A receipt was cancelled, other goods covered what had been sold,
+ * and the sale kept a cost that was no longer in the books. Now the cancel is
+ * refused while the later documents can be cancelled and made again, and they
+ * are named in order. Where one can't, the cancel goes ahead and it is named.
+ *
+ * 100 come in at 10.00 and 100 at 8.00; the first are made again at 7.90. The
+ * figures are those of the same goods entered right from the start.
+ * All names and figures are made up (shared rule 9).
+ */
+import { ModelNameEnum } from 'models/types';
+import test from 'tape';
+import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
+import { costsOfCancel } from '../costsTaken';
+import { draftInvoiceFromStockTransfer } from '../stockLinks';
+import { LaterDocumentsError } from '../stockWorth';
+import { MovementTypeEnum, ValuationMethod } from '../types';
+import { valuedEntries } from '../valuation';
+import { getItem, getStockMovement, getStockTransfer } from './helpers';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const A = 'Bay A';
+const B = 'Bay B';
+const PARTY = 'Corvale Parts';
+const day = (n: number) => new Date(2026, 2, n, 12);
+const { MaterialIssue, MaterialReceipt, MaterialTransfer, Manufacture } =
+  MovementTypeEnum;
+const { PurchaseReceipt, Shipment, StockLedgerEntry } = ModelNameEnum;
+
+for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
+  const fifo = method === ValuationMethod.FIFO;
+  const fyo = getTestFyo();
+  setupTestFyo(fyo, `${__filename} ${method}`);
+
+  const post = async (doc: Any) => {
+    await doc.sync();
+    await doc.submit();
+    return doc;
+  };
+  const transfer = async (
+    schema: ModelNameEnum.Shipment | ModelNameEnum.PurchaseReceipt,
+    on: number,
+    item: string,
+    quantity: number,
+    rate: number,
+    location: string
+  ) =>
+    post(
+      await getStockTransfer(
+        schema,
+        PARTY,
+        day(on),
+        [{ item, quantity, rate, location }],
+        fyo
+      )
+    );
+  const receive = (on: number, n: string, q: number, rate: number, at = A) =>
+    transfer(PurchaseReceipt, on, n, q, rate, at);
+  const ship = (on: number, n: string, q: number, at = A) =>
+    transfer(Shipment, on, n, q, 20, at);
+  const move = async (type: MovementTypeEnum, on: number, lines: Any[]) =>
+    post(
+      await getStockMovement(
+        type,
+        day(on),
+        lines.map((l) => ({ rate: 10, ...l })),
+        fyo
+      )
+    );
+  const fresh = async (doc: Any) =>
+    (await fyo.doc.getDoc(doc.schemaName, doc.name)) as Any;
+  const back = async (doc: Any, on: number, quantity: number) => {
+    const r = (await (await fresh(doc)).getReturnDoc()) as Any;
+    await r.set('date', day(on));
+    await r.items[0].set('quantity', -quantity);
+    return post(r);
+  };
+  const cancel = async (doc: Any) => (await fresh(doc)).cancel();
+  const refusal = async (doc: Any): Promise<LaterDocumentsError> => {
+    try {
+      await cancel(doc);
+    } catch (e) {
+      if (e instanceof LaterDocumentsError) return e;
+      throw e;
+    }
+    throw new Error(`${String(doc.name)} was cancelled`);
+  };
+  /** As an older version cancelled it, with no check of what follows. */
+  const cancelAsBefore = async (doc: Any) => {
+    const d = await fresh(doc);
+    d.beforeCancel = () => Promise.resolve();
+    await d.cancel();
+  };
+  const named = (all: { referenceName: string }[]) =>
+    all.map((d) => d.referenceName);
+  const goods = async (...names: string[]) => {
+    for (const n of names)
+      await fyo.doc.getNewDoc('Item', getItem(n, 10)).sync();
+  };
+  /** What is left of `names`, and what the sold ones cost. */
+  const figures = async (...names: string[]) => {
+    const left = new Map<string, number>();
+    let sold = 0;
+    for (const e of await valuedEntries(fyo, '9999-12-31', names)) {
+      left.set(`${e.item}/${e.location}`, e.balanceValue.float);
+      if (e.referenceType === Shipment) sold -= e.value.float;
+    }
+    const stock = [...left.values()].reduce((a, b) => a + b, 0);
+    return [Number(stock.toFixed(2)), Number(sold.toFixed(2))];
+  };
+
+  test(`${method}: setup`, async (t) => {
+    const settings = (await fyo.doc.getDoc('InventorySettings')) as Any;
+    await settings.setAndSync('valuationMethod', method);
+    for (const name of [A, B])
+      await fyo.doc.getNewDoc('Location', { name }).sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: PARTY,
+        role: 'Both',
+        defaultAccount: 'Debtors',
+      })
+      .sync();
+    t.end();
+  });
+
+  interface Case {
+    label: string;
+    /** More goods than its own. */
+    made?: boolean;
+    before?: (n: string) => Promise<void>;
+    /** The document that is cancelled; `right`: as it should have been. */
+    first: (n: string, right?: boolean) => Promise<Any>;
+    /** What comes later: each with whether it counted the first. */
+    rest: ((n: string) => Promise<Any>)[];
+    /** Of `rest`, those named, in the order of the ledger. */
+    counted: number[];
+    /** Made again after it was cancelled. */
+    again: boolean;
+    /** Stock and sold at the end: first in, first out; average. */
+    right: [[number, number], [number, number]];
+  }
+  const receipt = {
+    first: (n: string, right?: boolean) => receive(1, n, 100, right ? 7.9 : 10),
+    again: true,
+  };
+  const second = (n: string) => receive(3, n, 100, 8);
+  const away = (n: string) =>
+    move(MaterialTransfer, 5, [{ item: n, quantity: 40, from: A, to: B }]);
+  let sale: Any;
+  const cases: Case[] = [
+    {
+      label: 'a shipment',
+      ...receipt,
+      rest: [second, (n) => ship(5, n, 40)],
+      counted: [1],
+      right: [
+        [1274, 316],
+        [1272, 318],
+      ],
+    },
+    {
+      label: 'a material issue',
+      ...receipt,
+      rest: [
+        second,
+        (n) => move(MaterialIssue, 5, [{ item: n, quantity: 40, from: A }]),
+      ],
+      counted: [1],
+      right: [
+        [1274, 0],
+        [1272, 0],
+      ],
+    },
+    {
+      label: 'a transfer and a shipment from there',
+      ...receipt,
+      rest: [second, away, (n) => ship(6, n, 30, B)],
+      counted: [1, 2],
+      right: [
+        [1353, 237],
+        [1351.5, 238.5],
+      ],
+    },
+    {
+      label: 'a manufacture and a shipment of its product',
+      made: true,
+      ...receipt,
+      rest: [
+        second,
+        (n) =>
+          move(Manufacture, 5, [
+            // The product's line first: it counts all the same.
+            { item: `${n} made`, quantity: 20, to: A, rate: 20 },
+            { item: n, quantity: 40, from: A },
+          ]),
+        (n) => ship(6, `${n} made`, 10),
+      ],
+      counted: [1, 2],
+      right: [
+        [1432, 158],
+        [1431, 159],
+      ],
+    },
+    {
+      label: 'a shipment, received as a stock movement',
+      first: (n, right) =>
+        move(MaterialReceipt, 1, [
+          { item: n, quantity: 100, to: A, rate: right ? 7.9 : 10 },
+        ]),
+      again: true,
+      rest: [second, (n) => ship(5, n, 40)],
+      counted: [1],
+      right: [
+        [1274, 316],
+        [1272, 318],
+      ],
+    },
+    {
+      label: 'a transfer cancelled after its goods were shipped',
+      before: async (n) => {
+        await receive(1, n, 100, 10);
+      },
+      first: (n) =>
+        move(MaterialTransfer, 2, [{ item: n, quantity: 50, from: A, to: B }]),
+      again: false,
+      rest: [(n) => receive(3, n, 100, 8, B), (n) => ship(5, n, 40, B)],
+      counted: [1],
+      right: [
+        [1480, 320],
+        [1480, 320],
+      ],
+    },
+    {
+      label: "a customer's return cancelled after its goods were sold again",
+      before: async (n) => {
+        await receive(1, n, 100, 10);
+        sale = await ship(2, n, 100);
+      },
+      first: () => back(sale, 3, 50),
+      again: false,
+      rest: [(n) => receive(4, n, 100, 8), (n) => ship(5, n, 40)],
+      counted: [1],
+      right: [
+        [480, 1320],
+        [480, 1320],
+      ],
+    },
+  ];
+
+  for (const [i, c] of cases.entries())
+    test(`${method}: ${c.label}: refused, and the way out works`, async (t) => {
+      const n = `Goods ${i}`;
+      const all = [n, ...(c.made ? [`${n} made`] : [])];
+      await goods(...all);
+      await c.before?.(n);
+      const first = await c.first(n);
+      const later: Any[] = [];
+      for (const make of c.rest) later.push(await make(n));
+      const before = await figures(...all);
+      const e = await refusal(first);
+      t.equal(e.reason, 'GOODS_USED_LATER', e.message);
+      const order = c.counted.map((k) => later[k]).reverse();
+      t.deepEqual(named(e.cancelFirst), named2(order), 'the latest first');
+      t.deepEqual(e.keeps, [], 'none stays');
+      t.deepEqual(await figures(...all), before, 'nothing changed');
+      for (const d of order) await cancel(d);
+      await cancel(first);
+      if (c.again) await c.first(n, true);
+      for (const k of c.counted) await c.rest[k](n);
+      t.deepEqual(await figures(...all), c.right[fifo ? 0 : 1], 'right');
+      t.end();
+    });
+  const named2 = (all: Any[]) => all.map((d) => d.name as string);
+
+  test(`${method}: a return of it to the supplier is on the list too`, async (t) => {
+    await goods('Hinges');
+    const first = await receive(1, 'Hinges', 100, 10);
+    await receive(3, 'Hinges', 100, 8);
+    const returned = await back(first, 5, 40);
+    const sold = await ship(6, 'Hinges', 40);
+    const e = await refusal(first);
+    t.deepEqual(named(e.cancelFirst), [sold.name, returned.name], e.message);
+    for (const d of [sold, returned, first]) await cancel(d);
+    t.deepEqual(await figures('Hinges'), [800, 0], 'then it cancels');
+    t.end();
+  });
+
+  test(`${method}: what didn't count it isn't named`, async (t) => {
+    await goods('Pegs', 'Bolts');
+    const early = await receive(1, 'Pegs', 10, 10);
+    const other = await receive(1, 'Bolts', 10, 10);
+    await ship(1, 'Bolts', 4);
+    const last = await receive(4, 'Bolts', 10, 8);
+    t.deepEqual(
+      await costsOfCancel(await fresh(early)),
+      { cancelFirst: [], keeps: [] },
+      'nothing went out since'
+    );
+    await cancel(early);
+    t.deepEqual(
+      await costsOfCancel(await fresh(last)),
+      { cancelFirst: [], keeps: [] },
+      'only earlier outflows'
+    );
+    // All of the first is gone before the next comes in.
+    await ship(2, 'Bolts', 6);
+    await ship(5, 'Bolts', 3);
+    const { cancelFirst } = await costsOfCancel(await fresh(other));
+    t.equal(cancelFirst.length, 2, 'the sale after the stock ran out is not');
+    t.end();
+  });
+
+  test(`${method}: one batch's sales aren't another's`, async (t) => {
+    await fyo.doc.getNewDoc('Item', getItem('Paint', 10, true)).sync();
+    for (const batch of ['P-1', 'P-2'])
+      await fyo.doc.getNewDoc('Batch', { batch, item: 'Paint' }).sync();
+    const into = (on: number, batch: string) =>
+      move(MaterialReceipt, on, [
+        { item: 'Paint', quantity: 10, to: A, batch },
+      ]);
+    const out = (on: number, batch: string) =>
+      move(MaterialIssue, on, [{ item: 'Paint', quantity: 4, from: A, batch }]);
+    const first = await into(1, 'P-1');
+    await into(1, 'P-2');
+    await out(2, 'P-2');
+    const mine = await out(3, 'P-1');
+    const { cancelFirst } = await costsOfCancel(await fresh(first));
+    t.deepEqual(named(cancelFirst), [mine.name]);
+    t.equal(cancelFirst[0].lines[0].batch, 'P-1');
+    t.end();
+  });
+
+  test(`${method}: serial numbers: one line for the units of a sale`, async (t) => {
+    await fyo.doc.getNewDoc('Item', getItem('Drill', 10, false, true)).sync();
+    const into = (on: number, serialNumber: string, rate: number) =>
+      move(MaterialReceipt, on, [
+        { item: 'Drill', quantity: 3, to: A, serialNumber, rate },
+      ]);
+    const first = await into(1, 'D-1\nD-2\nD-3', 10);
+    await into(2, 'D-4\nD-5\nD-6', 8);
+    const out = await move(MaterialIssue, 3, [
+      { item: 'Drill', quantity: 2, from: A, serialNumber: 'D-4\nD-5' },
+    ]);
+    const { cancelFirst } = await costsOfCancel(await fresh(first));
+    t.deepEqual(named(cancelFirst), [out.name]);
+    t.deepEqual(
+      cancelFirst[0].lines.map((l) => [l.quantity, l.cost.float]),
+      [[2, fifo ? 20 : 18]]
+    );
+    t.end();
+  });
+
+  test(`${method}: a receipt into stock an older version left below 0`, async (t) => {
+    await goods('Rope');
+    const gone = await receive(1, 'Rope', 5, 10);
+    await ship(2, 'Rope', 5);
+    await cancelAsBefore(gone);
+    const filled = await receive(3, 'Rope', 5, 12);
+    await receive(4, 'Rope', 10, 8);
+    const sold = await ship(5, 'Rope', 4);
+    const { cancelFirst } = await costsOfCancel(await fresh(filled));
+    t.deepEqual(
+      named(cancelFirst),
+      [sold.name],
+      'the sale of the next goods is named, the one before it is not'
+    );
+    // Back to what the ledger can carry.
+    await receive(1, 'Rope', 5, 10);
+    t.end();
+  });
+
+  test(`${method}: a receipt of too few units to make a lot: its value goes to the next`, async (t) => {
+    await goods('Gold');
+    await receive(1, 'Gold', 1, 10);
+    // As a quantity converted from another unit can be: not short.
+    await ship(2, 'Gold', 1.0000004);
+    const speck = await receive(3, 'Gold', 0.0000003, 10_000_000);
+    await receive(4, 'Gold', 10, 8);
+    const sold = await ship(5, 'Gold', 4);
+    const { cancelFirst } = await costsOfCancel(await fresh(speck));
+    t.deepEqual(
+      cancelFirst.map((d) => [d.referenceName, d.cost.float]),
+      [[sold.name, 33.2]],
+      '4 of the 83.00: its 3.00 went to the next goods'
+    );
+    t.end();
+  });
+
+  test(`${method}: with issue 208's refusal, all of them at once`, async (t) => {
+    await goods('Salt');
+    const first = await receive(1, 'Salt', 5, 10);
+    await receive(2, 'Salt', 12, 1);
+    const one = await ship(3, 'Salt', 3);
+    const two = await ship(4, 'Salt', 7);
+    const e = await refusal(first);
+    t.equal(e.reason, 'STOCK_WORTH_BELOW_ZERO');
+    t.deepEqual(named(e.cancelFirst), [two.name, one.name], e.message);
+    t.ok(
+      e.message.endsWith(
+        `First cancel Shipment ${two.name}, Shipment ${one.name}, in that order. Then cancel this one, and post those again, the earliest first.`
+      ),
+      'and the words say so'
+    );
+    for (const d of [two, one, first]) await cancel(d);
+    t.deepEqual(await figures('Salt'), [12, 0]);
+    t.end();
+  });
+
+  const bill = async (shipment: Any) => {
+    const made = await draftInvoiceFromStockTransfer(fyo, {
+      transferType: 'Shipment',
+      transfer: shipment.name,
+    });
+    const invoice = (await fyo.doc.getDoc('SalesInvoice', made.name)) as Any;
+    await invoice.submit();
+    return invoice.name as string;
+  };
+
+  test(`${method}: an invoiced sale stays: the cancel goes ahead, and later sales even it out`, async (t) => {
+    await goods('Coping');
+    const first = await receive(1, 'Coping', 100, 10);
+    await receive(3, 'Coping', 100, 8);
+    const sold = await ship(5, 'Coping', 40);
+    const invoice = await bill(sold);
+    const { cancelFirst, keeps } = await costsOfCancel(await fresh(first));
+    t.deepEqual(cancelFirst, []);
+    t.deepEqual(
+      keeps.map((k) => [
+        k.referenceName,
+        k.cost.float,
+        k.why,
+        k.why === 'INVOICED' && k.invoices,
+      ]),
+      [[sold.name, fifo ? 400 : 360, 'INVOICED', [invoice]]]
+    );
+    await cancel(first);
+    await receive(1, 'Coping', 100, 7.9);
+    await ship(6, 'Coping', 60);
+    await ship(7, 'Coping', 100);
+    t.deepEqual(
+      await figures('Coping'),
+      [0, 1590],
+      'all sold: what was paid, and nothing is left on stock'
+    );
+    t.end();
+  });
+
+  test(`${method}: put right at once: all of it out, and back in at its prices`, async (t) => {
+    await goods('Lintel');
+    const cogs = fyo.singles.InventorySettings!.costOfGoodsSold as string;
+    const first = await receive(1, 'Lintel', 100, 10);
+    await receive(3, 'Lintel', 100, 8);
+    await bill(await ship(5, 'Lintel', 40));
+    await cancel(first);
+    await receive(1, 'Lintel', 100, 7.9);
+    const adjust = async (type: MovementTypeEnum, lines: Any[]) => {
+      const doc = (await getStockMovement(type, day(9), lines, fyo)) as Any;
+      for (const row of doc.items) await row.set('account', cogs);
+      return post(doc);
+    };
+    const line = { item: 'Lintel', rate: 10 };
+    const out = await adjust(MaterialIssue, [
+      { ...line, quantity: 160, from: A },
+    ]);
+    // First in, first out: 60 of the first and 100 of the second. Average:
+    // all at (790 + 800) / 200.
+    const into = await adjust(
+      MaterialReceipt,
+      fifo
+        ? [
+            { ...line, quantity: 60, to: A, rate: 7.9 },
+            { ...line, quantity: 100, to: A, rate: 8 },
+          ]
+        : [{ ...line, quantity: 160, to: A, rate: 7.95 }]
+    );
+    const entries = await valuedEntries(fyo, '9999-12-31', ['Lintel']);
+    const own = (d: Any) =>
+      entries
+        .filter((e) => e.referenceName === d.name)
+        .reduce((a, e) => a + e.value.float, 0);
+    const [stock, sold] = await figures('Lintel');
+    t.deepEqual(
+      [stock, Number((sold - own(out) - own(into)).toFixed(2))],
+      fifo ? [1274, 316] : [1272, 318],
+      'the stock, and the cost of sales with both movements'
+    );
+    t.end();
+  });
+
+  test(`${method}: a returned sale stays, and so does who bought its goods again`, async (t) => {
+    await goods('Tiles');
+    const first = await receive(1, 'Tiles', 100, 10);
+    const sold = await ship(2, 'Tiles', 100);
+    await back(sold, 3, 50);
+    await receive(4, 'Tiles', 100, 8);
+    const again = await ship(5, 'Tiles', 120);
+    const { cancelFirst, keeps } = await costsOfCancel(await fresh(first));
+    t.deepEqual(cancelFirst, []);
+    t.deepEqual(
+      keeps.map((k) => [k.referenceName, k.why]),
+      [
+        [sold.name, 'RETURNED'],
+        [again.name, 'CAME_THROUGH'],
+      ]
+    );
+    t.end();
+  });
+
+  test(`${method}: a transfer whose goods were invoiced stays; the others go first`, async (t) => {
+    await goods('Slate');
+    const first = await receive(1, 'Slate', 100, 10);
+    await receive(3, 'Slate', 100, 8);
+    const moved = await move(MaterialTransfer, 4, [
+      { item: 'Slate', quantity: 40, from: A, to: B },
+    ]);
+    const invoiced = await ship(5, 'Slate', 10, B);
+    await bill(invoiced);
+    const alsoThere = await ship(6, 'Slate', 10, B);
+    const direct = await ship(7, 'Slate', 30);
+    const e = await refusal(first);
+    t.deepEqual(named(e.cancelFirst), [direct.name], e.message);
+    t.deepEqual(
+      e.keeps.map((k) => [k.referenceName, (k as Any).why]),
+      [
+        [moved.name, 'USED_BY'],
+        [invoiced.name, 'INVOICED'],
+        [alsoThere.name, 'CAME_THROUGH'],
+      ]
+    );
+    t.ok(e.message.includes('3 more keep their cost in any case: '), 'said');
+    await cancel(direct);
+    await cancel(first);
+    t.end();
+  });
+
+  test(`${method}: goods that went out: it cancels, and names later sales that would cost something else`, async (t) => {
+    const sold = (all: Any) =>
+      all.keeps.map((k: Any) => [k.referenceName, k.cost.float, k.why]);
+    const went = 'GOODS_WENT_OUT';
+    for (const [name, take] of [
+      ['Sand', (n: string) => ship(2, n, 70)],
+      [
+        'Lime',
+        (n: string) =>
+          move(MaterialIssue, 2, [{ item: n, quantity: 70, from: A }]),
+      ],
+    ] as const) {
+      await goods(name);
+      await receive(1, name, 100, 10);
+      const first = await take(name);
+      await receive(3, name, 100, 8);
+      const later = await ship(5, name, 80);
+      const found = await costsOfCancel(await fresh(first));
+      t.deepEqual(found.cancelFirst, [], 'nothing to do first');
+      t.deepEqual(sold(found), [[later.name, fifo ? 700 : 676.92, went]], name);
+      await cancel(first);
+    }
+
+    await goods('Clay', 'Chalk');
+    const bought = await receive(1, 'Clay', 100, 10);
+    await receive(2, 'Clay', 100, 8);
+    const returned = await back(bought, 3, 50);
+    const later = await ship(5, 'Clay', 80);
+    const found = await costsOfCancel(await fresh(returned));
+    t.deepEqual(
+      [found.cancelFirst, sold(found)],
+      [[], [[later.name, fifo ? 740 : 693.33, went]]],
+      'a return to the supplier'
+    );
+    await cancel(returned);
+
+    // Everyday work: goods at one price, a mistaken shipment. Its cost was
+    // rounded, 23.345 to 23.35: that isn't a difference between the two.
+    await receive(1, 'Chalk', 30, 3.335);
+    const mistaken = await ship(2, 'Chalk', 7);
+    await receive(3, 'Chalk', 30, 3.335);
+    await ship(4, 'Chalk', 1);
+    t.deepEqual(
+      await costsOfCancel(await fresh(mistaken)),
+      { cancelFirst: [], keeps: [] },
+      'at one price nobody is named'
+    );
+    t.end();
+  });
+
+  test(`${method}: a shop with 20,000 later sales is answered in seconds`, async (t) => {
+    await goods('Tea');
+    const SALES = 20000;
+    const start = Date.UTC(2026, 3, 1, 12);
+    const stamp = (n: number) => ({
+      created: new Date(start + n * 60_000),
+      createdBy: 'test',
+      modified: new Date(start + n * 60_000),
+      modifiedBy: 'test',
+    });
+    let n = 0;
+    const entry = async (q: number, type: string, name: string, lot = '') =>
+      fyo.db.insert(StockLedgerEntry, {
+        name: `TEA-${++n}`,
+        date: new Date(start + n * 60_000),
+        item: 'Tea',
+        location: A,
+        quantity: q,
+        rate: fyo.pesa(10),
+        value: fyo.pesa(q * 10),
+        referenceType: type,
+        referenceName: name,
+        ...(lot
+          ? { lots: JSON.stringify([{ source: lot, quantity: -q }]) }
+          : {}),
+        ...stamp(n),
+      });
+    await fyo.db.insert(ModelNameEnum.TillSession, {
+      name: 'TILL-281',
+      cashier: 'cashier-1',
+      status: 'open',
+      cashAccount: 'Cash',
+      openedAt: day(3),
+      ...stamp(0),
+    });
+    const first = (await getStockTransfer(
+      PurchaseReceipt,
+      PARTY,
+      new Date(start),
+      [{ item: 'Tea', location: A, quantity: SALES + 100, rate: 10 }],
+      fyo
+    )) as Any;
+    await first.sync();
+    await entry(SALES + 100, PurchaseReceipt, first.name);
+    await entry(SALES, PurchaseReceipt, 'TEA-OTHER');
+    for (let i = 0; i < SALES; i++) {
+      await fyo.db.insert(Shipment, {
+        name: `TEA-SHPM-${i}`,
+        numberSeries: 'SHPM-',
+        party: PARTY,
+        date: new Date(start),
+        submitted: true,
+        cancelled: false,
+        tillSession: 'TILL-281',
+        ...stamp(i),
+      });
+      await entry(
+        -1,
+        Shipment,
+        `TEA-SHPM-${i}`,
+        `${PurchaseReceipt}:${first.name}`
+      );
+    }
+    const at = Date.now();
+    const { cancelFirst, keeps } = await costsOfCancel(first);
+    const took = Date.now() - at;
+    t.deepEqual(
+      [cancelFirst.length, keeps.length, keeps.at(-1)?.why],
+      [0, SALES, 'TILL_SALE']
+    );
+    t.ok(took < 15_000, `${took} ms`);
+    // Made up in the stock ledger alone.
+    await fyo.db.deleteAll(StockLedgerEntry, { item: 'Tea' });
+    await fyo.db.deleteAll(Shipment, { tillSession: 'TILL-281' });
+    t.end();
+  });
+
+  closeTestFyo(fyo, `${__filename} ${method}`);
+}
