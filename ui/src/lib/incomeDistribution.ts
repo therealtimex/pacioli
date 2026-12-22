@@ -256,6 +256,20 @@ export function entryLines(
           en: false,
           wayOut: null,
         };
+      // Issue 265: its split was corrected, or nobody can say it matches.
+      if (e.stale.fact.what === 'refused')
+        return {
+          entry: e,
+          tone: 'warn',
+          text: t(
+            e.stale.fact.code === 'DISTRIBUTION_SPLIT_CORRECTED'
+              ? 'dist.entry.postedSplit'
+              : 'dist.entry.postedNotKnown',
+            { ...p, fact: t('dist.fact.split') }
+          ),
+          en: false,
+          wayOut: owner ? t('dist.postedMovedAsk') : null,
+        };
       return {
         entry: e,
         tone: 'neutral',

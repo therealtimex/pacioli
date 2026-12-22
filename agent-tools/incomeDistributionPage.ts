@@ -19,11 +19,15 @@ import type { Fyo } from 'fyo';
 import { companyToday } from 'models/companyTimeZone';
 import {
   DISTRIBUTION_PREVIEW_NOTE,
+  distributionDifferences,
   DistributionError,
   distributionReference,
+  DistributionStaleness,
   distributionStaleness,
   distributionYear,
+  IncomeDistribution,
   incomeDistribution,
+  unitsToString,
 } from 'models/cooperative/distribution';
 import { namedDistributions } from 'models/cooperative/yearStatements';
 import { fiscalYearOf, statedFiscalYear } from 'models/fiscalYear';
@@ -61,9 +65,16 @@ async function fiscalYears(fyo: Fyo, today: string) {
   return { years: withDates, def: years[1] ?? years[0] };
 }
 
+const splitUnsure = (stale: DistributionStaleness | null) =>
+  stale?.fact.what === 'refused' &&
+  ['DISTRIBUTION_NOT_KNOWN', 'DISTRIBUTION_SPLIT_CORRECTED'].includes(
+    stale.fact.code
+  );
+
 async function entriesOf(
   fyo: Fyo,
-  fiscalYear: string
+  fiscalYear: string,
+  figures: IncomeDistribution | null
 ): Promise<DistributionEntry[]> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
     fields: ['name'],
@@ -79,8 +90,11 @@ async function entriesOf(
     const doc = await fyo.doc.getDoc(ModelNameEnum.JournalEntry, name);
     const posted = !!doc.submitted;
     let stale = await distributionStaleness(doc, fiscalYear);
-    // A posted entry: only what has changed in the books since matters.
-    if (posted && stale?.kind !== 'changed') stale = null;
+    // A posted entry: what has changed since matters. A year that refuses
+    // now matters only when its split isn't known, or was corrected (issue
+    // 265): then nobody can say that the entry matches.
+    if (posted && stale?.kind !== 'changed' && !splitUnsure(stale))
+      stale = null;
     let approval: DistributionEntry['approval'] = null;
     if (!posted) {
       // task g113 (d113 FU 6): the latest asked for (newest first), a
@@ -100,6 +114,17 @@ async function entriesOf(
       status: posted ? 'posted' : 'draft',
       approval,
       stale,
+      ...(posted
+        ? {
+            differences: figures
+              ? (await distributionDifferences(doc, figures)).map((x) => ({
+                  ...x,
+                  was: unitsToString(x.was, figures.decimals),
+                  now: unitsToString(x.now, figures.decimals),
+                }))
+              : [],
+          }
+        : {}),
     });
   }
   // Issue 265: the accountant's entry the owner named, while it stands.
@@ -128,9 +153,11 @@ export async function incomeDistributionPage(
   const { fromDate, toDate } = await distributionYear(fyo, fiscalYear);
   let distribution: IncomeDistributionPage['distribution'] = null;
   let refusal: IncomeDistributionPage['refusal'] = null;
+  let figures: IncomeDistribution | null = null;
   try {
+    figures = await incomeDistribution(fyo, fiscalYear);
     distribution = distributionView(
-      await incomeDistribution(fyo, fiscalYear)
+      figures
     ) as IncomeDistributionPage['distribution'];
   } catch (e) {
     if (!(e instanceof DistributionError)) throw e;
@@ -141,7 +168,7 @@ export async function incomeDistributionPage(
       ...(typeof loss === 'string' ? { loss } : {}),
     };
   }
-  const entries = await entriesOf(fyo, fiscalYear);
+  const entries = await entriesOf(fyo, fiscalYear, figures);
   return {
     fiscalYear,
     fromDate,

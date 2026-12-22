@@ -1291,6 +1291,72 @@ async function splitBy(
   return false;
 }
 
+/** What the entry gives each fund and member, by the distribution `now`. */
+async function entryShares(doc: Doc, now: IncomeDistribution) {
+  const { retained } = now.accounts;
+  const payable = await payableToMembersAccountOf(doc.fyo);
+  const funds = new Set(now.funds.map((f) => f.account));
+  let debit = 0n;
+  const fundGot = new Map<string, bigint>();
+  const memberGot = new Map<string, bigint>();
+  const otherGot = new Map<string, bigint>();
+  const add = (to: Map<string, bigint>, key: string, net: bigint) =>
+    to.set(key, (to.get(key) ?? 0n) + net);
+  for (const row of (doc.accounts as Doc[] | undefined) ?? []) {
+    const account = String(row.account ?? '');
+    const net =
+      unitsOf(doc.fyo, row.credit, now.decimals) -
+      unitsOf(doc.fyo, row.debit, now.decimals);
+    if (account === retained && !row.party) debit -= net;
+    else if (funds.has(account) && !row.party) add(fundGot, account, net);
+    else if (account === payable && row.party)
+      add(memberGot, String(row.party), net);
+    else add(otherGot, account, net);
+  }
+  return { debit, fundGot, memberGot, otherGot };
+}
+
+/** What a posted entry gave, and what the figures give now. */
+export interface DistributionDifference {
+  /** account: a row on an account the distribution doesn't use now. */
+  kind: 'fund' | 'member' | 'account';
+  name: string;
+  was: bigint;
+  now: bigint;
+}
+
+/** Issue 265: every fund and member whose amount differs, for a posted one. */
+export async function distributionDifferences(
+  doc: Doc,
+  now: IncomeDistribution
+): Promise<DistributionDifference[]> {
+  const { fundGot, memberGot, otherGot } = await entryShares(doc, now);
+  const total = new Map(now.members.map((m) => [m.party, m.total]));
+  const parties = [...new Set([...memberGot.keys(), ...total.keys()])];
+  return [
+    ...now.funds.map((f) => ({
+      kind: 'fund' as const,
+      name: f.name,
+      was: fundGot.get(f.account) ?? 0n,
+      now: f.amount,
+    })),
+    ...[...otherGot].map(([name, was]) => ({
+      kind: 'account' as const,
+      name,
+      was,
+      now: 0n,
+    })),
+    ...parties
+      .sort((a, b) => a.localeCompare(b))
+      .map((name) => ({
+        kind: 'member' as const,
+        name,
+        was: memberGot.get(name) ?? 0n,
+        now: total.get(name) ?? 0n,
+      })),
+  ].filter((d) => d.was !== d.now);
+}
+
 /** How the entry's rows differ from the distribution `now`, or null. */
 async function rowsDiffer(
   doc: Doc,
@@ -1305,24 +1371,8 @@ async function rowsDiffer(
     fact: DistributionStaleFact
   ): DistributionStaleness => ({ kind: 'changed', why, fact });
   const dstr = (u: bigint) => unitsToString(u, dec);
-  const retained = now.accounts.retained;
-  const payable = await payableToMembersAccountOf(fyo);
-  const fundAccounts = new Map(now.funds.map((f) => [f.account, f]));
-  let debit = 0n;
-  const fundGot = new Map<string, bigint>();
-  const memberGot = new Map<string, bigint>();
-  const other: string[] = [];
-  for (const row of (doc.accounts as Doc[] | undefined) ?? []) {
-    const account = String(row.account ?? '');
-    const net = unitsOf(fyo, row.credit, dec) - unitsOf(fyo, row.debit, dec);
-    if (account === retained && !row.party) debit -= net;
-    else if (fundAccounts.has(account) && !row.party)
-      fundGot.set(account, (fundGot.get(account) ?? 0n) + net);
-    else if (account === payable && row.party) {
-      const p = String(row.party);
-      memberGot.set(p, (memberGot.get(p) ?? 0n) + net);
-    } else other.push(account);
-  }
+  const { debit, fundGot, memberGot, otherGot } = await entryShares(doc, now);
+  const other = [...otherGot.keys()];
   if (debit !== now.incomeAfterTax)
     return changed(
       `the year's income after tax is now ${fmt(now.incomeAfterTax)}, not ${fmt(
@@ -1355,10 +1405,8 @@ async function rowsDiffer(
   }
   if (other.length)
     return changed(
-      `the entry has rows that aren't the distribution's (${[
-        ...new Set(other),
-      ].join(', ')})`,
-      { what: 'rows', accounts: [...new Set(other)] }
+      `the entry has rows that aren't the distribution's (${other.join(', ')})`,
+      { what: 'rows', accounts: other }
     );
   return null;
 }

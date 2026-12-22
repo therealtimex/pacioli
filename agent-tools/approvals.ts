@@ -244,16 +244,29 @@ function createdMs(v: unknown): number {
 }
 
 /**
- * Task co1 (issue 265): a cooperative's income distribution whose split
- * doesn't follow the rule yet. Display only: neither hashed nor signed, and
- * approving stays possible. Null for any other document, or once posted.
+ * Task co1 (issue 265): a cooperative's income distribution, whose split an
+ * accountant checks first. Display only: neither hashed nor signed, and
+ * approving stays possible. Null for any other document, or once posted. One
+ * that posting would refuse (split the old way, or the books moved) says
+ * that instead: the note must not vouch for a split that isn't today's.
  */
 export async function distributionSplitNote(
   doc: Doc
 ): Promise<DistributionSplitNoteView | null> {
   if (doc.submitted || doc.cancelled) return null;
   const fiscalYear = await cooperativeDistributionYear(doc);
-  return fiscalYear ? { fiscalYear, note: DISTRIBUTION_SPLIT_NOTE } : null;
+  if (!fiscalYear) return null;
+  const stale = await distributionStaleness(doc, fiscalYear);
+  return stale
+    ? {
+        fiscalYear,
+        note: `This draft isn't ${fiscalYear}'s distribution as it is now, and posting it would be refused: ${stale.why.replace(
+          /\.$/,
+          ''
+        )}.`,
+        outOfDate: true,
+      }
+    : { fiscalYear, note: DISTRIBUTION_SPLIT_NOTE };
 }
 
 /**

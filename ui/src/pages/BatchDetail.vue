@@ -1193,7 +1193,9 @@ const typeName = (
           />
           <!-- Issue 265: as the single approval's. -->
           <DistributionSplitNotice
-            v-for="s in batch.distributionSplits"
+            v-for="s in (batch.distributionSplits ?? []).filter(
+              (x) => !x.outOfDate
+            )"
             :key="s.name"
             context="batch"
             :name="s.name"

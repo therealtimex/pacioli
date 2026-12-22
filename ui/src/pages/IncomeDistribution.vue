@@ -345,6 +345,69 @@ const capBasis = (m: Member) =>
                     t('dist.entry.noApproval')
                   }}</span>
                 </p>
+                <!-- Issue 265: as posted beside today's figures, by name. -->
+                <div v-if="l.entry.differences?.length" class="overflow-x-auto">
+                  <table
+                    class="tbl tbl-cards-wide"
+                    role="table"
+                    data-test="dist-differences"
+                  >
+                    <caption class="text-left text-sm">
+                      {{
+                        t('dist.differs.title')
+                      }}
+                    </caption>
+                    <thead role="rowgroup">
+                      <tr role="row">
+                        <th role="columnheader">
+                          {{ t('dist.differs.who') }}
+                        </th>
+                        <th class="num" role="columnheader">
+                          {{ t('dist.differs.was') }}
+                        </th>
+                        <th class="num" role="columnheader">
+                          {{ t('dist.differs.now') }}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody role="rowgroup">
+                      <tr
+                        v-for="x in l.entry.differences"
+                        :key="`${x.kind} ${x.name}`"
+                        role="row"
+                        data-test="dist-difference"
+                      >
+                        <th
+                          scope="row"
+                          role="rowheader"
+                          class="
+                            th-row
+                            block
+                            text-left
+                            sm:table-cell
+                            break-words
+                          "
+                        >
+                          {{ x.name }}
+                        </th>
+                        <td
+                          class="num"
+                          role="cell"
+                          :data-label="t('dist.differs.was')"
+                        >
+                          {{ money(x.was) }}
+                        </td>
+                        <td
+                          class="num"
+                          role="cell"
+                          :data-label="t('dist.differs.now')"
+                        >
+                          {{ money(x.now) }}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
                 <p
                   v-if="l.wayOut"
                   class="text-sm"

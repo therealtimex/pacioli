@@ -11142,6 +11142,16 @@ export default language({
       'Draft {entry}, dated {date}, no longer matches the split between members and others: {fact}. Posting it would be refused.',
     'dist.entry.postedSplit':
       'Posted as {entry}, dated {date}. The split between members and others has changed since: {fact}. The posted entry stays as it is.',
+    'dist.differs.title':
+      'Where the posted entry differs from the figures now',
+    'dist.differs.who':
+      'Fund or member',
+    'dist.differs.was':
+      'As posted',
+    'dist.differs.now':
+      'Now',
+    'dist.entry.postedNotKnown':
+      'Posted as {entry}, dated {date}. Pacioli can’t say whether it matches the split between members, others and the indivisible fund, because not every amount of {year} has a side yet. The posted entry stays as it is.',
     'dist.approval.staleSplit':
       'This income distribution no longer matches the split between members and others: {fact}. Posting it would be refused, so it can’t be approved.',
     'dist.approval.staleSplitApproved':

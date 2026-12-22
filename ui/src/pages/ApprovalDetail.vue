@@ -1071,7 +1071,10 @@ usePageTitle(() =>
             <!-- Issue 265: a cooperative's distribution, its split to be
                checked by an accountant first. Approve stays. -->
             <DistributionSplitNotice
-              v-if="approval.distributionSplit"
+              v-if="
+                approval.distributionSplit &&
+                !approval.distributionSplit.outOfDate
+              "
               context="approval"
               :year="approval.distributionSplit.fiscalYear"
               :approved="approval.status === 'approved'"

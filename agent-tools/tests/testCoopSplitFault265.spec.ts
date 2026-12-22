@@ -1204,10 +1204,9 @@ test('what isn’t known yet: no figures and no draft, and each amount is named'
   t.end();
 });
 
-test('a draft made under the old split: refused because Pacioli’s split was corrected, not because the books moved', async (t) => {
-  const c = await cooperative(false);
-  // The funds take unlike shares, so the two splits pay out differently.
-  await setCooperativeCharter(c.fyo, {
+/** The fund's shares differ by side, so the two splits pay out differently. */
+async function unlikeShares(fyo: Fyo) {
+  await setCooperativeCharter(fyo, {
     date: '2026-02-01',
     kind: 'cooperative',
     funds: [
@@ -1225,6 +1224,11 @@ test('a draft made under the old split: refused because Pacioli’s split was co
     approverKind: 'human',
     reason: 'Đại hội thành viên (synthetic)',
   } as Any);
+}
+
+test('a draft made under the old split: refused because Pacioli’s split was corrected, not because the books moved', async (t) => {
+  const c = await cooperative(false);
+  await unlikeShares(c.fyo);
   await example(c);
   const right = await c.write('draft_income_distribution', {
     fiscalYear: '2026',
@@ -1259,6 +1263,158 @@ test('a draft made under the old split: refused because Pacioli’s split was co
     (await entry(14, 56))?.fact.what,
     'refused',
     'the books moved too, and that bill has no side'
+  );
+  t.end();
+});
+
+test('split the old way: a draft, a request, an approval and a posted entry each say so', async (t) => {
+  const c = await cooperative(false);
+  const { fyo, call, write, say } = c;
+  await unlikeShares(fyo);
+  // Both bills with others: 100 and -30, so 70 and 0 are paid out, just as
+  // the old split had it. Then the owner says what the inputs were for.
+  await c.invoice('PurchaseInvoice', SUPPLIER, INPUTS, 80 * M, 'others');
+  await c.invoice('PurchaseInvoice', SUPPLIER, OTHER, 50 * M, 'others');
+  await c.invoice('SalesInvoice', MEMBER, INPUTS, 100 * M);
+  await c.invoice('SalesInvoice', BUYER, OTHER, 100 * M);
+  const draft = () =>
+    write('draft_income_distribution', {
+      fiscalYear: '2026',
+      date: '2027-01-15',
+    });
+  const ask = async (name: string) =>
+    (await write('request_approval', { schemaName: JE, name })).approval;
+  const approve = {
+    decision: 'approve' as const,
+    approverId: 'human-1',
+    approverKind: 'human' as const,
+    reason: 'checked',
+  };
+  const [plain, asked, approved] = [
+    await draft(),
+    await draft(),
+    await draft(),
+  ];
+  const pending = await ask(asked.name);
+  const done = await ask(approved.name);
+  await decideApproval(fyo, done.id, approve, APPROVER_TOKEN);
+  const { batch } = await write('request_batch_approval', {
+    documents: [{ schemaName: JE, name: plain.name }],
+  });
+  t.deepEqual(
+    [pending.distributionSplit, batch.distributionSplits[0].outOfDate],
+    [SAID, undefined],
+    'while right: the note, and nothing out of date'
+  );
+
+  const [bill] = (await fyo.db.getAllRaw('PurchaseInvoice', {
+    fields: ['name'],
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  const [line] = await postedLines(fyo, 'PurchaseInvoice', bill.name);
+  const inputs = {
+    documentType: 'PurchaseInvoice',
+    document: bill.name,
+    line: line.line,
+  };
+  await say({ cooperativePurposes: [{ ...inputs, purpose: 'member-goods' }] });
+  const entries = async () =>
+    new Map<string, Any>(
+      (await incomeDistributionPage(fyo, '2026')).entries.map((e) => [
+        e.name,
+        e,
+      ])
+    );
+  const seen = await entries();
+  for (const d of [plain, asked, approved])
+    t.deepEqual(seen.get(d.name).stale?.fact, { what: 'split' }, 'the page');
+  for (const id of [pending.id, done.id]) {
+    const a = await call('get_approval', { id });
+    t.equal(a.effectiveStatus, 'stale', `${a.status}: reads stale`);
+    t.ok(a.distributionSplit.outOfDate, 'marked out of date');
+    t.ok(
+      /posting it would be refused: .*was corrected since\.$/.test(
+        a.distributionSplit.note
+      ),
+      a.distributionSplit.note
+    );
+    t.notOk(
+      a.distributionSplit.note.includes(DISTRIBUTION_SPLIT_NOTE),
+      'not under the new note'
+    );
+  }
+  const shown = await call('get_batch_approval', { id: batch.id });
+  t.ok(shown.distributionSplits[0].outOfDate, 'in a batch too');
+  const why = (work: Promise<unknown>) =>
+    work.then(
+      () => 'allowed',
+      (e) => String((e as Error).message)
+    );
+  t.ok(
+    /was corrected since/.test(
+      await why(decideApproval(fyo, pending.id, approve, APPROVER_TOKEN))
+    ),
+    'approving is refused, with the reason'
+  );
+  t.ok(
+    /was corrected since/.test(
+      await why(
+        write('submit_document', { schemaName: JE, name: approved.name })
+      )
+    ),
+    'posting the approved one is refused, with the reason'
+  );
+
+  // Posted by an older Pacioli: the same rows, with the year's reference.
+  const [retained, fund, member] = (approved.lines ?? approved.accounts).map(
+    (l: Any) => l.account
+  );
+  const old = await write('create_draft_journal_entry', {
+    date: '2027-01-15',
+    lines: [
+      { account: retained, debit: String(70 * M) },
+      { account: fund, credit: String(14 * M) },
+      { account: member, credit: String(56 * M), party: MEMBER },
+    ],
+  });
+  await c.post(JE, old.name);
+  await fyo.db.update(JE, {
+    name: old.name,
+    referenceNumber: 'Income distribution 2026',
+  });
+  const posted = (await entries()).get(old.name);
+  t.deepEqual(
+    [posted.status, posted.stale?.fact, posted.differences],
+    [
+      'posted',
+      { what: 'split' },
+      [
+        { kind: 'fund', name: FUND, was: '14000000', now: '6500000' },
+        { kind: 'member', name: MEMBER, was: '56000000', now: '63500000' },
+      ],
+    ],
+    'posted: it stays, and the page says by how much for each'
+  );
+
+  // The year stops being known: the posted one still doesn't pass as right.
+  await say({ withdrawCooperativePurpose: inputs });
+  const bare = (await fyo.db.getAllRaw('CooperativeAgreement', {
+    fields: ['actionId'],
+    filters: { withdrawn: false },
+  })) as { actionId: string }[];
+  await say({ withdrawMemberAgreement: { change: bare[0].actionId } });
+  const unknown = (await entries()).get(old.name);
+  t.deepEqual(
+    [unknown.stale?.fact.code, unknown.differences],
+    ['DISTRIBUTION_SPLIT_CORRECTED', []],
+    'the same books, not split yet'
+  );
+  await c.invoice('PurchaseInvoice', SUPPLIER, OTHER, 5 * M);
+  t.equal(
+    (await entries()).get(old.name).stale?.fact.code,
+    'DISTRIBUTION_NOT_KNOWN',
+    'the books moved too: nobody can say it matches'
   );
   t.end();
 });

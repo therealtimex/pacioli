@@ -454,6 +454,65 @@ test('265: the page says it wherever there is a split, and only there', async (t
   t.end();
 });
 
+test('265: a distribution split the old way never has the new note as its own', async (t) => {
+  const outOfDate = { ...SPLIT, outOfDate: true };
+  for (const [name, row] of [
+    ['ApprovalDetail', approval({ distributionSplit: outOfDate })],
+    [
+      'BatchDetail',
+      batch({
+        distributionSplits: [
+          { schemaName: 'JournalEntry', name: 'JV-0042', ...outOfDate },
+        ],
+      }),
+    ],
+  ] as const) {
+    const page = await mount(name, row, 'en');
+    try {
+      t.equal(page.one('dist-check'), null, `${name}: not the note`);
+    } finally {
+      page.unmount();
+    }
+  }
+  const refused = (code: string) => ({
+    kind: 'refused',
+    why: '',
+    fact: { what: 'refused', code },
+  });
+  const moved = { kind: 'changed', why: '', fact: { what: 'split' } };
+  const differences = [
+    { kind: 'fund', name: 'Quỹ (synthetic)', was: '14000000', now: '6500000' },
+    { kind: 'member', name: 'A (synthetic)', was: '56000000', now: '63500000' },
+  ];
+  for (const lang of LANGS)
+    for (const [stale, rows, key] of [
+      [moved, differences, 'postedSplit'],
+      [refused('DISTRIBUTION_SPLIT_CORRECTED'), [], 'postedSplit'],
+      [refused('DISTRIBUTION_NOT_KNOWN'), [], 'postedNotKnown'],
+    ] as const) {
+      const page = await mount(
+        'IncomeDistribution',
+        year([{ ...entry('posted'), stale, differences: rows }]),
+        lang
+      );
+      try {
+        const line = flat(page.one('dist-entry'));
+        const last = words(lang)[`dist.entry.${key}`].split('. ').pop()!;
+        t.ok(line.includes(last), `${lang}, ${key}: it stays as it is`);
+        if (key === 'postedSplit')
+          t.ok(line.includes(words(lang)['dist.fact.split']), 'and why');
+        t.deepEqual(
+          page.byTest('dist-difference').map((r) => flat(r).split(' (')[0]),
+          rows.map((r) => r.name.split(' (')[0]),
+          `${lang}, ${key}: a row for each fund and member that differs`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  t.end();
+});
+
 test('265: the page names whose invoices don’t count as with members, and what the register says', async (t) => {
   const PARTY = 'Thành viên B (synthetic)';
   const bill = (n: number) => ({

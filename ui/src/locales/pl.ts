@@ -11720,6 +11720,16 @@ export default language({
       'Szkic {entry} z dnia {date} nie zgadza się już z podziałem dochodu między członków i innych: {fact}. Jego zaksięgowanie zostałoby odrzucone.',
     'dist.entry.postedSplit':
       'Zaksięgowano jako {entry} z dnia {date}. Od tego czasu zmienił się podział dochodu między członków i innych: {fact}. Zaksięgowany zapis pozostaje bez zmian.',
+    'dist.differs.title':
+      'Czym zaksięgowany zapis różni się od obecnych liczb',
+    'dist.differs.who':
+      'Fundusz lub członek',
+    'dist.differs.was':
+      'Zaksięgowano',
+    'dist.differs.now':
+      'Obecnie',
+    'dist.entry.postedNotKnown':
+      'Zaksięgowano jako {entry} z dnia {date}. Pacioli nie może stwierdzić, czy zapis zgadza się z podziałem dochodu między członków, innych i fundusz niepodzielny, bo nie każda kwota za {year} jest jeszcze przypisana. Zaksięgowany zapis pozostaje bez zmian.',
     'dist.approval.staleSplit':
       'Ten podział dochodu nie zgadza się już z podziałem między członków i innych: {fact}. Jego zaksięgowanie zostałoby odrzucone, więc nie można go zatwierdzić.',
     'dist.approval.staleSplitApproved':

@@ -732,6 +732,8 @@ export interface VatCutLeftView {
 export interface DistributionSplitNoteView {
   fiscalYear: string;
   note: string;
+  /** Posting would refuse it, so the note says why; absent otherwise. */
+  outOfDate?: true;
 }
 
 /** Issue 258: agent-tools/vatCut.ts VatCutNote. */
@@ -2549,6 +2551,13 @@ export interface DistributionStale {
   why: string;
   fact: DistributionStaleFact;
 }
+export interface DistributionDifferenceView {
+  /** account: a row on an account the distribution doesn't use now. */
+  kind: 'fund' | 'member' | 'account';
+  name: string;
+  was: string;
+  now: string;
+}
 export interface DistributionEntryView {
   name: string;
   date: string;
@@ -2560,6 +2569,12 @@ export interface DistributionEntryView {
    */
   approval: { id: string; status: string } | null;
   stale: DistributionStale | null;
+  /**
+   * Issue 265: a posted entry that isn't what the figures give now: every
+   * fund and member whose amount differs, as posted and as it is now. Empty
+   * when the year has no figures; absent on a draft or a named entry.
+   */
+  differences?: DistributionDifferenceView[];
   /**
    * Issue 265: an accountant's ordinary entry the owner named as the year's
    * distribution (`change`: to withdraw that); absent for Pacioli's own.

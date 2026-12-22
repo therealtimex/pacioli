@@ -10901,6 +10901,16 @@ export default language({
       'Bản nháp {entry}, ngày {date}, không còn khớp với cách tách thu nhập giữa thành viên và bên ngoài: {fact}. Nếu ghi sổ sẽ bị từ chối.',
     'dist.entry.postedSplit':
       'Đã ghi sổ: {entry}, ngày {date}. Cách tách thu nhập giữa thành viên và bên ngoài đã thay đổi từ đó: {fact}. Bút toán đã ghi sổ vẫn giữ nguyên.',
+    'dist.differs.title':
+      'Chỗ bút toán đã ghi sổ khác với số liệu hiện nay',
+    'dist.differs.who':
+      'Quỹ hoặc thành viên',
+    'dist.differs.was':
+      'Đã ghi sổ',
+    'dist.differs.now':
+      'Hiện nay',
+    'dist.entry.postedNotKnown':
+      'Đã ghi sổ: {entry}, ngày {date}. Pacioli chưa thể cho biết bút toán này có khớp với cách tách thu nhập giữa thành viên, bên ngoài và quỹ chung không chia hay không, vì năm {year} còn khoản chưa xác định. Bút toán đã ghi sổ vẫn giữ nguyên.',
     'dist.approval.staleSplit':
       'Bản phân phối thu nhập này không còn khớp với cách tách thu nhập giữa thành viên và bên ngoài: {fact}. Nếu ghi sổ sẽ bị từ chối, nên không thể phê duyệt.',
     'dist.approval.staleSplitApproved':
