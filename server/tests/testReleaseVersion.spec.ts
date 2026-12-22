@@ -220,21 +220,29 @@ test('version: a 0.37.0 file without a 0.37.0 patch runs it once', async (t) => 
  * never edited. A clean merge can move an Unreleased line into the newest
  * released section; push-gated refuses that at push, and this catches it
  * at the merge's own suite. Each tag's section, from its heading to the
- * file's end, must be byte for byte what the tag has. A checkout without
- * tags (a shallow clone) skips it.
+ * file's end, must be byte for byte what the tag has. Only a checkout
+ * without tags, or without git, skips it.
+ *
+ * v0.4.41's CI (12-22): the CHANGELOG grew past Node's default maxBuffer of
+ * 1 MiB, `git show` threw, and the tag was passed over without a word. A tag
+ * that can't be read fails here, and so does one without its own section,
+ * except those named below.
  */
+const TAGS_WITHOUT_SECTION = new Set([
+  'v0.4.14', // tagged on the commit before its section was written
+]);
+
 test('version: every released CHANGELOG section is as its tag has it', (t) => {
   const root = path.resolve(__dirname, '..', '..');
   const git = (...args: string[]) =>
-    execFileSync('git', args, { cwd: root, encoding: 'utf8' });
-  let tags: string[] = [];
-  try {
-    tags = git('tag', '-l', 'v*', '--merged', 'HEAD')
-      .split('\n')
-      .filter(Boolean);
-  } catch {
-    tags = [];
-  }
+    execFileSync('git', args, {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 256 * 1024 * 1024,
+    });
+  const tags = fs.existsSync(path.join(root, '.git'))
+    ? git('tag', '-l', 'v*', '--merged', 'HEAD').split('\n').filter(Boolean)
+    : [];
   if (!tags.length) {
     t.skip('no release tags in this checkout');
     t.end();
@@ -253,15 +261,22 @@ test('version: every released CHANGELOG section is as its tag has it', (t) => {
     let then: string;
     try {
       then = git('show', `${v}:CHANGELOG.md`);
-    } catch {
+    } catch (error) {
+      t.fail(`${v}: its CHANGELOG.md can't be read: ${String(error)}`);
       continue;
     }
     const tagged = from(then, v);
-    if (tagged === null) continue;
+    if (tagged === null) {
+      t.ok(
+        TAGS_WITHOUT_SECTION.has(v),
+        `${v}: its CHANGELOG has no section of its own, so nothing to compare (only the tags named in this spec may)`
+      );
+      continue;
+    }
     checked += 1;
     t.equal(from(now, v), tagged, `${v}: its section as tagged`);
   }
-  t.ok(checked > 0, `${checked} released sections checked`);
+  t.ok(checked > 0, `${checked} of ${tags.length} released sections checked`);
   t.end();
 });
 
