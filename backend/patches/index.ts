@@ -5,6 +5,7 @@ import createInventoryNumberSeries from './createInventoryNumberSeries';
 import fixRoundOffAccount from './fixRoundOffAccount';
 import testPatch from './testPatch';
 import updateSchemas from './updateSchemas';
+import vatMovesNotPaid from './vatMovesNotPaid';
 import setPaymentReferenceType from './setPaymentReferenceType';
 import fixLedgerDateTime from './v0_21_0/fixLedgerDateTime';
 import fixItemHSNField from './fixItemHSNField';
@@ -71,5 +72,13 @@ export default [
     name: 'stockDatesByDay184',
     version: '0.37.0',
     patch: stockDatesByDay,
+  },
+  {
+    // Pacioli (issue 279): the time this file began to read VAT that only
+    // moves between its own accounts as not paid. The name is read in
+    // agent-tools/books/correctedTax.ts.
+    name: 'vatMovesNotPaid279',
+    version: '0.37.0',
+    patch: vatMovesNotPaid,
   },
 ] as Patch[];

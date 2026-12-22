@@ -2,222 +2,26 @@
  * Issue 263 (task wo1): what the new posting of a payment with a write-off
  * changes in the tax books, and what it must not. The same documents are
  * posted in twin companies, the old way and the new; and once more with one
- * payment each way in the same year. Synthetic companies (rule 9).
+ * payment each way in the same year. Since issue 279 the VAT books read both
+ * the same, with a line for what an older file showed. Synthetic companies
+ * (rule 9).
  */
-import type { Fyo } from 'fyo';
-import { createSubAccount } from 'models/baseModels/Account/accountCode';
-import { Invoice } from 'models/baseModels/Invoice/Invoice';
-import { Payment } from 'models/baseModels/Payment/Payment';
 import { planWriteOffRepair } from 'models/posting/writeOffRepair';
-import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
-import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { getTestFyo } from 'tests/helpers';
-import { postingWriteOffsTheOldWay } from 'tests/oldWriteOff';
-import { handleApprovalsRequest } from '../approverHttp';
 import { householdIncomeSettlement } from '../householdIncomeTax';
 import { invokeAgentTool } from '../invoke';
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Any = any;
-type Way = 'old' | 'new';
-const TOKEN = 'test-approver-token-write-off-tax-books-263';
-process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
-const opened: Fyo[] = [];
-
-interface Co {
-  fyo: Fyo;
-  acc: (code: string) => string;
-  pay: (o: {
-    way: Way;
-    out?: boolean;
-    date: string;
-    net: number;
-    off: number;
-    held?: boolean;
-  }) => Promise<string>;
-  book: (id: string, from: string, to: string) => Promise<Any>;
-}
-
-async function settings(fyo: Fyo, body: Any) {
-  const r = (await handleApprovalsRequest(
-    {
-      method: 'POST',
-      action: 'settings',
-      query: {},
-      body: {
-        ...body,
-        approverId: 'owner',
-        approverKind: 'human',
-        reason: 'issue 263',
-      },
-      headers: { authorization: `Bearer ${TOKEN}` },
-    },
-    { getFyo: () => fyo }
-  )) as { status: number; payload: Any };
-  if (r.status !== 200) throw new Error(JSON.stringify(r.payload));
-}
-
-async function company(
-  organizationType: string,
-  from: string,
-  to: string,
-  group?: [string, string],
-  writeOffCode = '6422'
-): Promise<Co> {
-  const fyo = getTestFyo();
-  opened.push(fyo);
-  await setupInstance(
-    ':memory:',
-    await resolveSetupWizardOptions(fyo, {
-      companyName: `Sample ${organizationType} (synthetic)`,
-      bankName: 'Sample Bank',
-      country: 'Vietnam',
-      currency: 'VND',
-      organizationType,
-      fiscalYearStart: from,
-      fiscalYearEnd: to,
-    } as NewCompanyOptions),
-    fyo
-  );
-  if (group)
-    await settings(fyo, {
-      microTaxGroup: { vat: group[0], cit: group[1], effectiveFrom: from },
-    });
-  // Held and due VAT both under 33311, as a company that keeps it there.
-  const held = await createSubAccount(fyo, {
-    parent: '33311',
-    code: '33311-01',
-    name: 'Held until paid (synthetic)',
-  });
-  const due = await createSubAccount(fyo, {
-    parent: '33311',
-    code: '33311-02',
-    name: 'Due (synthetic)',
-  });
-  const heldIn = await createSubAccount(fyo, {
-    parent: '1331',
-    code: '1331-01',
-    name: 'Input held until paid (synthetic)',
-  });
-  const dueIn = await createSubAccount(fyo, {
-    parent: '1331',
-    code: '1331-02',
-    name: 'Input deductible (synthetic)',
-  });
-  const rows = (await fyo.db.getAllRaw('Account', {
-    fields: ['name', 'accountNumber', 'isGroup', 'parentAccount'],
-    orderBy: 'accountNumber',
-    order: 'asc',
-  })) as Any[];
-  const acc = (code: string) => {
-    let r = rows.find((x) => x.accountNumber === code);
-    while (r?.isGroup) r = rows.find((x) => x.parentAccount === r.name);
-    if (!r) throw new Error(`no account ${code}`);
-    return r.name as string;
-  };
-  await (
-    await fyo.doc.getDoc('AccountingSettings')
-  ).setAndSync({ writeOffAccount: acc(writeOffCode) } as Any);
-  await fyo.doc
-    .getNewDoc('Tax', {
-      name: 'Held 10',
-      details: [{ account: held.name, payment_account: due.name, rate: 10 }],
-    } as Any)
-    .sync();
-  await fyo.doc
-    .getNewDoc('Tax', {
-      name: 'Held in 10',
-      details: [
-        { account: heldIn.name, payment_account: dueIn.name, rate: 10 },
-      ],
-    } as Any)
-    .sync();
-  for (const [name, role, code] of [
-    ['Cust', 'Customer', '131'],
-    ['Supp', 'Supplier', '331'],
-  ])
-    await fyo.doc
-      .getNewDoc('Party', { name, role, defaultAccount: acc(code) })
-      .sync();
-  await fyo.doc
-    .getNewDoc('Item', {
-      name: 'Thing',
-      for: 'Both',
-      itemType: 'Service',
-      rate: fyo.pesa(1),
-      incomeAccount: acc('5113'),
-      expenseAccount: acc('6422'),
-      ...(organizationType === 'household' ? { businessLine: 'services' } : {}),
-    } as Any)
-    .sync();
-  return {
-    fyo,
-    acc,
-    pay: async (o) => {
-      const inv = fyo.doc.getNewDoc(
-        o.out ? 'PurchaseInvoice' : 'SalesInvoice',
-        {
-          party: o.out ? 'Supp' : 'Cust',
-          date: new Date(o.date),
-          items: [
-            {
-              item: 'Thing',
-              quantity: 1,
-              rate: fyo.pesa(o.net),
-              ...(o.held ? { tax: o.out ? 'Held in 10' : 'Held 10' } : {}),
-            },
-          ],
-        }
-      ) as Invoice;
-      await inv.runFormulas();
-      await inv.sync();
-      await inv.submit();
-      const p = (await inv.getPayment()) as Payment;
-      await p.set('date', new Date(o.date));
-      await p.set('paymentMethod', 'Cash');
-      await p.set(o.out ? 'account' : 'paymentAccount', acc('1111'));
-      await p.set('writeoff', fyo.pesa(o.off));
-      await p.sync();
-      if (o.way === 'old') await postingWriteOffsTheOldWay(() => p.submit());
-      else await p.submit();
-      return p.name!;
-    },
-    book: async (id, fromDate, toDate) =>
-      (
-        await invokeAgentTool(fyo, 'get_accounting_book', {
-          book: id,
-          fromDate,
-          toDate,
-        })
-      ).result as Any,
-  };
-}
-
-const FROM = '2026-07-01';
-const TO = '2027-06-30';
-/** A book's totals; a section's own total by its number or letter ("d)"). */
-const fixed = (b: Any, col: string) =>
-  Object.fromEntries(
-    b.sections.flatMap((s: Any) =>
-      s.rows
-        .filter((r: Any) => r.kind !== 'entry' && r.cells[col])
-        .map((r: Any) => [
-          [
-            r.kind,
-            ...(r.tax ? [r.tax] : []),
-            ...(/^(\S+[.)]) /.exec(s.heading ?? '')?.slice(1) ?? []),
-          ].join(' '),
-          r.cells[col],
-        ])
-    )
-  );
-/** The tax lines under a book, for payments posted before issue 263. */
-const under = (b: Any) =>
-  b.sections.flatMap((s: Any) =>
-    (s.oldWriteOffTax ?? []).map((x: Any) => [x.kind, x.amount])
-  );
-const tied = (b: Any) => b.checks.every((c: Any) => c.ties);
+import type { Any, Co, Way } from './heldVatCompany';
+import {
+  closeAll,
+  company,
+  fixed,
+  FROM,
+  settings,
+  tied,
+  TO,
+  under,
+  updatedNow,
+} from './heldVatCompany';
 
 test('a micro-enterprise: VAT held until payment is no longer shown as paid to the tax office', async (t) => {
   const seen: Record<string, Any> = {};
@@ -235,17 +39,6 @@ test('a micro-enterprise: VAT held until payment is no longer shown as paid to t
     seen[way] = fixed(b, 'vatOutput');
   }
   t.deepEqual(
-    seen.old,
-    {
-      openingPayable: '0.00',
-      total: '20000.00',
-      payable: '20000.00',
-      paid: '10000.00',
-      closingPayable: '10000.00',
-    },
-    'old: the period’s tax 10,000 too high, and 10,000 shown as paid'
-  );
-  t.deepEqual(
     seen.new,
     {
       openingPayable: '0.00',
@@ -254,18 +47,19 @@ test('a micro-enterprise: VAT held until payment is no longer shown as paid to t
       paid: '0.00',
       closingPayable: '10000.00',
     },
-    'new: 10,000 for the period, none paid; the closing is the same'
+    '10,000 for the period, none paid'
   );
+  t.deepEqual(seen.old, seen.new, 'posted the old way: read the same');
 });
 
 test('S3b-DNSN, the input side: VAT held on a bill is no longer shown as refunded', async (t) => {
   for (const [code, old] of [
-    // An income account: the old book read the money coming back as a refund
-    // and counted the input tax twice.
-    ['711', { total: '20000.00', payable: '20000.00', refunded: '10000.00' }],
+    // An income account: until issue 279 the book read the money coming back
+    // as a refund and counted the input tax twice.
+    ['711', [['refunded', '10000.00']]],
     // A cost account: it read as a purchase return, and was right.
-    ['6422', { total: '10000.00', payable: '10000.00', refunded: '0.00' }],
-  ] as [string, Record<string, string>][])
+    ['6422', []],
+  ] as [string, string[][]][])
     for (const way of ['old', 'new'] as Way[]) {
       const c = await company(
         'micro',
@@ -282,22 +76,23 @@ test('S3b-DNSN, the input side: VAT held on a bill is no longer shown as refunde
         off: 10000,
         held: true,
       });
+      await updatedNow(c.fyo);
       const b = await c.book('VN-S3b-DNSN', FROM, TO);
       t.ok(tied(b), `${code}, ${way}: ties`);
       t.deepEqual(
         fixed(b, 'vatInput'),
         {
           openingCarried: '0.00',
-          ...(way === 'old'
-            ? old
-            : { total: '10000.00', payable: '10000.00', refunded: '0.00' }),
+          total: '10000.00',
+          payable: '10000.00',
+          refunded: '0.00',
           closingCarried: '10000.00',
         },
         `${code}, ${way}: input tax, line (2), refunded, closing`
       );
       t.deepEqual(
         under(b),
-        way === 'old' && code === '711' ? [['refunded', '10000.00']] : [],
+        way === 'old' ? old : [],
         `${code}, ${way}: the line under the book`
       );
     }
@@ -320,6 +115,7 @@ test('S1, S2a and S3b-DNSN with an old payment and a new one in one period: the 
       off: 4000,
       held: true,
     });
+    await updatedNow(c.fyo);
     const b = await c.book(id, FROM, TO);
     t.ok(tied(b), `${id}: ties`);
     t.deepEqual(under(b), [[kind, '4000.00']], `${id}: ${kind}, 4,000`);
@@ -336,8 +132,7 @@ test('S1, S2a and S3b-DNSN with an old payment and a new one in one period: the 
         format: 'csv',
       })
     ).result as Any;
-    const words = b.sections.flatMap((s: Any) => s.oldWriteOffTax ?? [])[0]
-      .words;
+    const words = b.sections.flatMap((s: Any) => s.correctedTax ?? [])[0].words;
     t.ok(
       csv.includes(words.local) && csv.includes(words.en.slice(0, 20)),
       `${id}: in the CSV, in both languages`
@@ -347,20 +142,10 @@ test('S1, S2a and S3b-DNSN with an old payment and a new one in one period: the 
 
 test('a micro-enterprise: the revenue books’ tax due, the same way', async (t) => {
   // The VAT held becomes due (10,000); nothing is paid to the tax office.
+  // S1 and S2a read both ways the same since issue 279.
   for (const [id, group, expected] of [
-    [
-      'VN-S1-DNSN',
-      ['revenuePercent', 'revenuePercent'],
-      { 'payable vat': ['20000.00', '10000.00'] },
-    ],
-    [
-      'VN-S2a-DNSN',
-      ['revenuePercent', 'taxableIncome'],
-      {
-        'payable vat': ['20000.00', '10000.00'],
-        paid: ['10000.00', '0.00'],
-      },
-    ],
+    ['VN-S1-DNSN', ['revenuePercent', 'revenuePercent'], {}],
+    ['VN-S2a-DNSN', ['revenuePercent', 'taxableIncome'], {}],
     // The write-off is a cost of 10,000 both ways ("2."); its kind moves
     // from a split by what paid for it to (e), as S2c-HKD's does.
     [
@@ -524,7 +309,4 @@ test('the write-off repair at opening leaves every right payment alone, old or n
   );
 });
 
-test('teardown', async () => {
-  for (const f of opened) await f.close();
-  delete process.env.PACIOLI_APPROVER_TOKEN;
-});
+test('teardown', closeAll);
