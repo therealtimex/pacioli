@@ -140,6 +140,7 @@
  *   GET /api/view/coupon-codes?pricingRule&includeDisabled  list_coupon_codes (#15)
  *   GET /api/view/loyalty-programs?includeDisabled  list_loyalty_programs (#16)
  *   GET /api/view/customer-loyalty/:party        get_customer_loyalty: points and entries
+ *   GET /api/view/foreign-sale-points       list_foreign_sale_points (issue 290)
  *                                                (?asOf, the day redeemable points are counted at)
  *
  * Auth is the approver surface's (approverHttp.ts): `Authorization: Bearer
@@ -229,6 +230,7 @@ import {
 } from './helpers';
 import { invoiceSettlements } from './invoiceSettlements';
 import { incomeDistributionPage } from './incomeDistributionPage';
+import { memberAgreementsView } from './splitQuestions';
 import { AGENT_TOOL_CALL } from './store';
 import {
   numberSeriesHistory,
@@ -612,6 +614,7 @@ export const VIEW_ROUTES = [
   'coupon-codes',
   'loyalty-programs',
   'customer-loyalty',
+  'foreign-sale-points',
   'stock-ledger',
   'stock-balance',
   'stock-value-tie',
@@ -2513,6 +2516,12 @@ const ROUTES: Record<
     };
   },
 
+  async 'foreign-sale-points'(fyo) {
+    return {
+      foreignSalePoints: await read(fyo, 'list_foreign_sale_points', {}),
+    };
+  },
+
   async 'customer-loyalty'(fyo, query, params) {
     // #16: the day the redeemable points are counted at, as the tool takes it.
     const q = parse<InferShape<typeof loyaltyQuery.shape>>(loyaltyQuery, query);
@@ -4168,6 +4177,8 @@ const ROUTES: Record<
     );
     return {
       coopMembers: await read(fyo, 'get_members', defined({ asOf: q.asOf })),
+      // Issue 265: the same record the Income distribution page keeps.
+      agreements: await memberAgreementsView(fyo),
     };
   },
 

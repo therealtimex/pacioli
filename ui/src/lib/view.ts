@@ -464,6 +464,19 @@ export interface Batch {
     name: string;
     fiscalYear: string;
     note: string;
+    /** Posting would refuse it: its own line says why. */
+    outOfDate?: true;
+    notSeparable?: true;
+  }[];
+  /** Issue 265: its sales with a member and no agreement on their day. */
+  memberAgreementsMissing?: {
+    schemaName: string;
+    name: string;
+    party: string;
+    date: string;
+    original?: string;
+    income?: 'party' | 'nobody' | 'several';
+    nothingIn?: string;
   }[];
   /** Task vn12: its opening entries, as a single approval's openingBeside. */
   openingsBeside?: ({ name: string } & OpeningBeside)[];
@@ -662,7 +675,22 @@ export interface Approval {
   /** Issue 287: VAT on 133 this company can't deduct; display only. */
   vatNotDeducted?: VatNotDeducted;
   /** Issue 265: a cooperative's distribution; display only. */
-  distributionSplit?: { fiscalYear: string; note: string };
+  distributionSplit?: {
+    fiscalYear: string;
+    note: string;
+    outOfDate?: true;
+    notSeparable?: true;
+  };
+  /** Issue 265: the agreement a sale with a member counts under, or none. */
+  memberAgreement?: {
+    party: string;
+    /** The sale's day; a credit note's is that of the sale it takes back. */
+    date: string;
+    original?: string;
+    /** A journal entry's income for members, and who it names. */
+    income?: 'party' | 'nobody' | 'several';
+    agreement:{ began: string; ended: string | null } | null;
+  };
   /**
    * Issue 120 SG9a part 2: a Singapore sale whose SRCA-S lines come to
    * S$10,000 or less excluding GST (SGD), for the review's attention;
@@ -845,16 +873,20 @@ export function dimensionsOf(r: Record<string, unknown> | null | undefined): {
   costCenter?: string;
   project?: string;
   donorRestriction?: string;
+  cooperativePurpose?: string;
 } {
   const s = (v: unknown) =>
     typeof v === 'string' && v.trim() ? v.trim() : null;
   const costCenter = s(r?.costCenter);
   const project = s(r?.project);
   const donorRestriction = s(r?.donorRestriction);
+  const cooperativePurpose = s(r?.cooperativePurpose);
   return {
     ...(costCenter ? { costCenter } : {}),
     ...(project ? { project } : {}),
     ...(donorRestriction ? { donorRestriction } : {}),
+    // Issue 265: what a cooperative's line is for, signed only when set.
+    ...(cooperativePurpose ? { cooperativePurpose } : {}),
   };
 }
 

@@ -99,7 +99,7 @@ const keyWords = (line: LineDimensions) => {
  * the saved draft is checked again with its defaults (storedLineIssues).
  */
 export function repeatedLineIssues(
-  lines: (LineDimensions & { item: string; donorRestriction?: string | null })[],
+  lines: (LineDimensions & { item: string; donorRestriction?: string | null; cooperativePurpose?: string })[],
   table = 'items'
 ): FieldIssue[] {
   const first = new Map<string, number>();
@@ -123,6 +123,15 @@ export function repeatedLineIssues(
       issues.push({
         field: `${table}[${j}].item`,
         message: `Item "${line.item}" is on line ${i + 1} already, with the same cost centre and project but another donor restriction. Lines of one item can't differ by donor restriction alone. Put ${side(a)} and ${side(b)} on two invoices. Nothing was saved.`,
+      });
+      return;
+    }
+    // Issue 265: a return couldn't tell two purposes apart either, and a
+    // supplier's bill is one document: a centre or project of its own can.
+    if ((lines[i].cooperativePurpose ?? '') !== (line.cooperativePurpose ?? '')) {
+      issues.push({
+        field: `${table}[${j}].item`,
+        message: `Item "${line.item}" is on line ${i + 1} already, with the same cost centre and project but another cooperativePurpose. Lines of one item can't differ by purpose alone. Give one of the two its own cost centre or project. Nothing was saved.`,
       });
       return;
     }

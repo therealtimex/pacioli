@@ -729,6 +729,13 @@ test('sweep 12-19 (Q439 FU 7, Q617 FU 2): a POST with no setting names every one
       named.includes('cooperativeRevenueChoice') &&
       named.includes('distributionEntry') &&
       named.includes('withdrawDistributionEntry') &&
+      named.includes('cooperativePurposes') &&
+      named.includes('withdrawCooperativePurpose') &&
+      named.includes('memberAgreement') &&
+      named.includes('noMemberAgreement') &&
+      named.includes('withdrawMemberAgreement') &&
+      named.includes('cooperativeYear') &&
+      named.includes('withdrawCooperativeYear') &&
       named.includes('covenants') &&
       named.includes('requireSecondApprover') &&
       named.includes('addEquityGroup') &&
@@ -748,8 +755,8 @@ test('sweep 12-19 (Q439 FU 7, Q617 FU 2): a POST with no setting names every one
   );
   t.equal(
     named.length,
-    55,
-    'the 55 settings, including the cooperative’s distribution entry and its withdrawal'
+    62,
+    'the 62 settings, including the seven for how a cooperative’s income is split'
   );
 });
 

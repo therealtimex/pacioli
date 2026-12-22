@@ -30,6 +30,7 @@ import {
   pointsWorth,
   type CustomerLoyalty,
   type EntryState,
+  type ForeignSale,
   type LoyaltyProgram,
 } from '../lib/lists';
 import { session, t, tn } from '../lib/session';
@@ -40,6 +41,7 @@ import { useLoad } from '../lib/useLoad';
 import { useBackLink } from '../lib/backLink';
 import { focusFirstFilter, useListPage, withoutPage } from '../lib/listPage';
 import { errorWords } from '../lib/pageState';
+import { focusAfter } from '../lib/focusHeading';
 import Badge from '../components/ui/Badge.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
@@ -125,9 +127,37 @@ const uncovered = computed(() => {
     sales: list.map((u) => u.invoice).join(', '),
   };
 });
+/** Issue 290: sales in another currency with other points than the rule's. */
+const FEW = 5;
+const MORE = 20;
+const foreignUpTo = ref(FEW);
+const foreignSales = computed(() => view.data.value?.c.foreignSales ?? []);
+const foreignShown = computed(() =>
+  foreignSales.value.slice(0, foreignUpTo.value)
+);
+/** Some more, never all at once: on to the first sale it added. */
+async function showMoreForeign() {
+  const from = foreignUpTo.value;
+  foreignUpTo.value += MORE;
+  await focusAfter(`#loyalty-foreign-${from}`);
+}
+/** What its points are, and by the rule; or why that isn't known. */
+function foreignWords(f: ForeignSale) {
+  if (f.byRule === null) return t('loyalty.foreign.unknown');
+  const right = num(f.byRule);
+  if (f.reason === 'EARNED_NONE') return t('loyalty.foreign.none', { right });
+  return t(f.returned ? 'loyalty.foreign.left' : 'loyalty.foreign.points', {
+    points: num(f.points),
+    right,
+  });
+}
 const signed = (n: number) => (n > 0 ? `+${num(n)}` : num(n));
 onMounted(view.load);
 watch([asOf, () => props.party], () => void view.load());
+watch(
+  () => props.party,
+  () => (foreignUpTo.value = FEW)
+);
 /**
  * ui r170 (lead's core2 r168 sweep 1): Worth to the company currency's
  * unit, as a redemption takes it off the invoice.
@@ -295,6 +325,70 @@ const { page, shown, total } = useListPage(
           }}
         </Notice>
 
+        <!-- Issue 290: points counted on the sale's own amount, before the
+             rule. Read only: nothing changes them by itself. -->
+        <Notice
+          v-if="foreignSales.length"
+          level="attention"
+          :title="t('loyalty.foreign.title')"
+          data-test="loyalty-foreign"
+        >
+          <div class="space-y-2 mt-1">
+            <ul class="space-y-2">
+              <li
+                v-for="(f, i) in foreignShown"
+                :key="f.invoice"
+                class="break-words"
+                data-test="loyalty-foreign-sale"
+              >
+                <router-link
+                  :id="`loyalty-foreign-${i}`"
+                  class="link mono whitespace-nowrap"
+                  :to="{
+                    name: 'document',
+                    params: { schemaName: 'SalesInvoice', name: f.invoice },
+                  }"
+                  >{{ f.invoice }}</router-link
+                >{{ ' ' }}
+                <span>{{
+                  t('loyalty.foreign.amount', {
+                    total: `${amt(f.total, f.currency)} ${f.currency}`,
+                    books: `${amt(f.booksTotal)} ${
+                      session.company?.currency ?? ''
+                    }`.trim(),
+                  })
+                }}</span
+                >{{ ' ' }}
+                <span>{{ foreignWords(f) }}</span>
+              </li>
+            </ul>
+            <Button
+              v-if="foreignSales.length > foreignShown.length"
+              variant="outline"
+              size="sm"
+              data-test="loyalty-foreign-more"
+              @click="showMoreForeign"
+              >{{
+                t('loyalty.foreign.showMore', {
+                  count: num(foreignSales.length - foreignShown.length),
+                })
+              }}</Button
+            >
+            <p
+              v-if="view.data.value.c.foreignUsed"
+              data-test="loyalty-foreign-used"
+            >
+              {{
+                t('loyalty.foreign.used', {
+                  count: num(view.data.value.c.foreignUsed),
+                })
+              }}
+            </p>
+            <p>{{ t('loyalty.foreign.why') }}</p>
+            <p>{{ t('loyalty.foreign.accountant') }}</p>
+          </div>
+        </Notice>
+
         <Card as="div" class="overflow-x-auto">
           <!-- ga6: cards while the content is under 52 rem (pl at 1024 px
                with the menu scrolled 104 px). -->
@@ -399,6 +493,16 @@ const { page, shown, total } = useListPage(
                   :data-label="t('loyalty.invoiceTotal')"
                 >
                   {{ amt(e.invoiceTotal) }}
+                  <div
+                    v-if="e.invoiceOwnTotal"
+                    class="text-sm text-text-muted whitespace-nowrap"
+                    data-test="loyalty-entry-own-total"
+                  >
+                    {{
+                      amt(e.invoiceOwnTotal.total, e.invoiceOwnTotal.currency)
+                    }}
+                    {{ e.invoiceOwnTotal.currency }}
+                  </div>
                 </td>
                 <!-- ui r170 (agent r214; Product/UX words-r214): what a
                      redemption took off its invoice; an earned entry has

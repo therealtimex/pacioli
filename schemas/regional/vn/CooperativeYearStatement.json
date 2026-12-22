@@ -22,6 +22,26 @@
         {
           "value": "distribution-entry",
           "label": "This entry was the year's distribution"
+        },
+        {
+          "value": "tax",
+          "label": "The year's income tax, by side"
+        },
+        {
+          "value": "management-basis",
+          "label": "How management costs are shared"
+        },
+        {
+          "value": "cost-list",
+          "label": "Which side each other cost is on"
+        },
+        {
+          "value": "not-separable",
+          "label": "Income from members can't be separated"
+        },
+        {
+          "value": "fund-interest",
+          "label": "Interest on the indivisible fund's savings"
         }
       ]
     },
@@ -29,6 +49,13 @@
       "fieldname": "entry",
       "label": "Journal Entry",
       "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "value",
+      "label": "What was stated",
+      "fieldtype": "Text",
+      "description": "JSON, read strictly by its kind: one that doesn't parse or fit isn't in force.",
       "readOnly": true
     },
     {
@@ -56,6 +83,12 @@
       "label": "Withdrawn",
       "fieldtype": "Check",
       "default": false,
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawnAt",
+      "label": "Withdrawn at",
+      "fieldtype": "Datetime",
       "readOnly": true
     },
     {

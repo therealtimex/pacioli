@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * Issue 265: Pacioli's split of a cooperative's income between members and
- * others doesn't follow the rule yet, so an accountant checks it before
- * anyone approves the year's distribution. On the Income distribution page,
- * on the draft's approval and on its batch's. Display only: Approve stays.
+ * Issue 265: an accountant checks the split of a cooperative's income
+ * between members and others before anyone approves the year's distribution,
+ * and the rules leave some points open (finance-architect's words). On the
+ * Income distribution page, on the draft's approval and on its batch's.
+ * Display only: Approve stays.
  *
  * What to do comes first, so a phone's first screen has it (Product/UX,
  * co1), and by where the reader is; a viewer reads the fact alone.
@@ -24,8 +25,16 @@ const props = defineProps<{
   posted?: string;
   /** That entry is the accountant's, named by the owner: nothing to check. */
   named?: boolean;
+  /** On the page: that entry was split as Pacioli did it before. */
+  oldSplit?: boolean;
+  /** The owner stated that the year's income can't be separated. */
+  notSeparable?: boolean;
   reader?: boolean;
 }>();
+
+/** What the rules leave open; only the last two when it can't be separated. */
+const POINTS = ['management', 'produce', 'loss', 'tax', 'exempt'];
+const points = computed(() => (props.notSeparable ? POINTS.slice(3) : POINTS));
 
 const act = computed(() =>
   props.posted
@@ -55,6 +64,14 @@ const act = computed(() =>
     <p v-if="year && !reader" data-test="dist-check-done">
       {{ t('dist.check.done', { year }) }}
     </p>
-    <p data-test="dist-check-fact">{{ t('dist.check.fact') }}</p>
+    <p v-if="posted && oldSplit" data-test="dist-check-old-split">
+      {{ t('dist.check.postedOldSplit', { entry: posted }) }}
+    </p>
+    <p data-test="dist-check-fact">
+      {{ t(notSeparable ? 'dist.check.factNotSeparable' : 'dist.check.fact') }}
+    </p>
+    <ul class="list-disc space-y-1 pl-5" data-test="dist-check-points">
+      <li v-for="p in points" :key="p">{{ t(`dist.check.point.${p}`) }}</li>
+    </ul>
   </Notice>
 </template>

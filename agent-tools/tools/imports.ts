@@ -67,6 +67,8 @@ export interface DraftLine {
   project?: string | null;
   /** #90: the line's donor restriction, when given (core: restrictions.ts). */
   donorRestriction?: string | null;
+  /** Issue 265: what a cooperative's line is for, when given. */
+  cooperativePurpose?: string;
   /** Task fa1 (#246): the fixed asset the line names, when given. */
   fixedAsset?: string | null;
 }
@@ -177,6 +179,9 @@ export async function createDraftJournalEntry(
         ...(l.project ? { project: l.project } : {}),
         ...(l.donorRestriction ? { donorRestriction: l.donorRestriction } : {}),
         ...(l.fixedAsset ? { fixedAsset: l.fixedAsset } : {}),
+        ...(l.cooperativePurpose
+          ? { cooperativePurpose: l.cooperativePurpose }
+          : {}),
       };
     }),
   });
