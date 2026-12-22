@@ -642,11 +642,15 @@ async function walk(
   return { used: [...used.values()], returnOf };
 }
 
-/** Worked out without rounding: two of these differ by what they were told. */
-class Exact extends Valuer {
-  override round(v: Money) {
-    return v;
-  }
+/**
+ * Worked out without rounding: two of these differ by what they were told.
+ * Not a class of its own: this file and valuation.ts load in a circle, so
+ * there may be no `Valuer` yet to extend while this one is read.
+ */
+function exactValuer(fyo: Fyo): Valuer {
+  const v = new Valuer(fyo);
+  v.round = (value) => value;
+  return v;
 }
 
 /**
@@ -663,8 +667,8 @@ async function outflowsWithout(
   if (!items.size) return [];
   const rows = await rawEntries(fyo, [...items]);
   const stored = new Valuer(fyo);
-  const withIt = new Exact(fyo);
-  const without = new Exact(fyo);
+  const withIt = exactValuer(fyo);
+  const without = exactValuer(fyo);
   const minor = fyo.pesa(1).div(String(10 ** stored.decimals));
   const places = new Set<string>();
   let own: Record<string, unknown> = {};

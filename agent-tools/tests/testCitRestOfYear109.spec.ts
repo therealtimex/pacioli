@@ -274,8 +274,13 @@ test('the year’s own tax paid late in full: nothing is short, whatever the nex
 
 test('a household business gets no date from this decree', async (t) => {
   const due = async () => [
-    (await run('get_vat_return', { period: '2026-Q4' })).deadline?.dueOn ??
-      null,
+    // Issue 287: not given to a household, so no date either.
+    (
+      await run('get_vat_return', { period: '2026-Q4' }).catch((e) => {
+        if (e.details?.reason !== 'VAT_RETURN_NOT_BY_DEDUCTION') throw e;
+        return {} as Awaited<ReturnType<typeof run>>;
+      })
+    ).deadline?.dueOn ?? null,
     (
       await run('get_pit_return', {
         period: '2026-Q4',
