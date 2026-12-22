@@ -31,7 +31,6 @@ const STORED_FIRST =
 /** file: [uses, what the value is]. */
 const READS: Record<string, [number, string]> = {
   'agent-tools/investmentValuation.ts': [1, `${DATE_FIELD} (fiscalYearStart)`],
-  'agent-tools/micro.ts': [2, `${DATE_FIELD} (effectiveFrom, fiscalYearStart)`],
   'agent-tools/money.ts': [2, `${STORED_FIRST} (dateToISO)`],
   'agent-tools/recurring/recurring.ts': [
     1,
@@ -92,6 +91,10 @@ const READS: Record<string, [number, string]> = {
     `${IN_MEMORY} (the invoice, the stock document)`,
   ],
   'models/inventory/traceReads.ts': [2, `${DATE_FIELD} (a batch's dates)`],
+  'models/microTaxGroup.ts': [
+    2,
+    `${DATE_FIELD} (effectiveFrom, fiscalYearStart)`,
+  ],
   'models/organizationType.ts': [1, `${DATE_FIELD} (effectiveFrom)`],
   'models/posting/postingContent.ts': [
     2,

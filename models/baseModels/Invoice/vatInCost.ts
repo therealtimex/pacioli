@@ -23,7 +23,7 @@ import { organizationTypeOn } from 'models/organizationType';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { roundHalfAwayFromZero } from 'utils/currency';
-import { toCalendarDate } from 'utils/dates';
+import { storedCalendarDate } from 'utils/dates';
 import { decimalsOf } from 'models/inventory/valuation';
 import { foreignBaseAmounts } from './foreignInvoice';
 import type { Invoice } from './Invoice';
@@ -44,7 +44,7 @@ export async function cannotDeductVatOn(
 
 /** The day the bill's VAT arose. */
 export const vatDayOf = (invoice: Doc): string | null =>
-  toCalendarDate(
+  storedCalendarDate(
     ((invoice.invoiceDate as Date | string | undefined) || invoice.date) as
       | Date
       | string
