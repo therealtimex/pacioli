@@ -2842,11 +2842,31 @@ export interface TaxChosen {
   line: number;
   row: string;
   item: string;
+  /** '' when the item has none. */
   itemTax: string;
   tax: string;
-  from: 'counterpart' | 'order' | 'orderCounterpart';
+  /** What it started from (models/baseModels/Tax/counterpartTax.ts). */
+  from:
+    | 'counterpart'
+    | 'order'
+    | 'orderDiffers'
+    | 'orderOnly'
+    | 'orderCounterpart'
+    | 'itemCutEnded'
+    | 'itemCutOutside'
+    | 'itemOrderNoGst'
+    | 'itemOrderOther'
+    | 'itemOrderNone';
   order?: string;
   orderTax?: string;
+  /** Issue 261: the days that keep the order's 8% from being used. */
+  cut?: {
+    through?: string;
+    day: string;
+    received?: string;
+    early?: number;
+    units?: number;
+  };
   note: string;
 }
 

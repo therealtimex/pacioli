@@ -10590,6 +10590,36 @@ export default language({
       'Podatek w zamówieniu {order} to szablon sprzedażowy, więc Pacioli użyło szablonu zakupowego o tej samej stawce i tym samym rodzaju. Porównaj z fakturą dostawcy.',
     'taxChosen.orderCounterpart.sale':
       'Podatek w zamówieniu {order} to szablon zakupowy, więc Pacioli użyło szablonu sprzedażowego o tej samej stawce i tym samym rodzaju. Sprawdź, czy pasuje do tej sprzedaży.',
+    'taxChosen.orderDiffers.bill':
+      'W zamówieniu {order} jest {orderTax}, a podatek pozycji to {itemTax}. Pacioli użyło podatku z zamówienia. Porównaj z fakturą dostawcy.',
+    'taxChosen.orderDiffers.sale':
+      'W zamówieniu {order} jest {orderTax}, a podatek pozycji to {itemTax}. Pacioli użyło podatku z zamówienia. Sprawdź, czy to właściwa stawka dla tego towaru.',
+    'taxChosen.orderOnly.bill':
+      'Pozycja nie ma podatku, więc Pacioli użyło podatku z zamówienia {order}: {orderTax}. Porównaj z fakturą dostawcy.',
+    'taxChosen.orderOnly.sale':
+      'Pozycja nie ma podatku, więc Pacioli użyło podatku z zamówienia {order}: {orderTax}. Sprawdź, czy to właściwa stawka dla tego towaru.',
+    'taxChosen.itemCutEnded.bill':
+      'W zamówieniu {order} jest {orderTax}, ale towar przyjęto {received}, a stawka 8% obowiązywała do {through}. Pacioli użyło {tax}, podatku pozycji. Jeśli na fakturze dostawcy jest 8%, poproś agenta, by użył tej stawki.',
+    'taxChosen.itemCutEnded.sale':
+      'W zamówieniu {order} jest {orderTax}, ale stawka 8% obowiązywała do {through}, a liczy się dzień {day}. Pacioli użyło {tax}, podatku pozycji. Sprawdź, czy to właściwa stawka dla tego towaru.',
+    'taxChosen.itemCutEnded.part':
+      'Do {through} przyjęto {early} z {units}: jeśli ta część ma mieć 8%, poproś agenta o osobną fakturę na nią.',
+    'taxChosen.itemCutOutside.bill':
+      'W zamówieniu {order} jest {orderTax}, ale Pacioli nie zna stawki 8% na dzień {day}. Użyło {tax}, podatku pozycji. Porównaj z fakturą dostawcy.',
+    'taxChosen.itemCutOutside.sale':
+      'W zamówieniu {order} jest {orderTax}, ale Pacioli nie zna stawki 8% na dzień {day}. Użyło {tax}, podatku pozycji. Sprawdź, czy to właściwa stawka dla tego towaru.',
+    'taxChosen.itemOrderNoGst.bill':
+      'W zamówieniu {order} jest {orderTax}, który wymaga numeru rejestracyjnego GST, a w Ustawieniach firma go nie ma. Pacioli użyło {tax}, podatku pozycji. Porównaj z fakturą dostawcy.',
+    'taxChosen.itemOrderNoGst.sale':
+      'W zamówieniu {order} jest {orderTax}, który wymaga numeru rejestracyjnego GST, a w Ustawieniach firma go nie ma. Pacioli użyło {tax}, podatku pozycji. Sprawdź, czy to właściwa stawka dla tego towaru.',
+    'taxChosen.itemOrderOther.bill':
+      'Podatek w zamówieniu {order}, {orderTax}, to szablon sprzedażowy i żaden szablon zakupowy wyraźnie mu nie odpowiada. Pacioli użyło {tax}, podatku pozycji. Porównaj z fakturą dostawcy.',
+    'taxChosen.itemOrderOther.sale':
+      'Podatek w zamówieniu {order}, {orderTax}, to szablon zakupowy i żaden szablon sprzedażowy wyraźnie mu nie odpowiada. Pacioli użyło {tax}, podatku pozycji. Sprawdź, czy to właściwa stawka dla tego towaru.',
+    'taxChosen.itemOrderNone.bill':
+      'Zamówienie {order} nie ma podatku w tym wierszu. Pacioli użyło {tax}, podatku pozycji. Porównaj z fakturą dostawcy.',
+    'taxChosen.itemOrderNone.sale':
+      'Zamówienie {order} nie ma podatku w tym wierszu. Pacioli użyło {tax}, podatku pozycji. Sprawdź, czy to właściwa stawka dla tego towaru.',
     'draft.lineRefusal.itemDefaultTaxPurchase':
       'Pozycja {item} ma domyślnie szablon podatku {tax}, który jest sprzedażowy. Do tego zakupu wybierz {takes} albo inny szablon podatku.',
     'draft.lineRefusal.itemDefaultTaxSale':

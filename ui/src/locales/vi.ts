@@ -9838,6 +9838,36 @@ export default language({
       'Mẫu thuế trên đơn hàng {order} dùng cho bán ra, nên Pacioli dùng mẫu mua vào cùng thuế suất và cùng loại. Hãy đối chiếu với hóa đơn của nhà cung cấp.',
     'taxChosen.orderCounterpart.sale':
       'Mẫu thuế trên đơn hàng {order} dùng cho mua vào, nên Pacioli dùng mẫu bán ra cùng thuế suất và cùng loại. Hãy kiểm tra mẫu này có đúng với lần bán này không.',
+    'taxChosen.orderDiffers.bill':
+      'Đơn hàng {order} ghi {orderTax}, còn thuế của mặt hàng là {itemTax}. Pacioli dùng thuế trên đơn hàng. Hãy đối chiếu với hóa đơn của nhà cung cấp.',
+    'taxChosen.orderDiffers.sale':
+      'Đơn hàng {order} ghi {orderTax}, còn thuế của mặt hàng là {itemTax}. Pacioli dùng thuế trên đơn hàng. Hãy kiểm tra xem mức này có đúng với mặt hàng không.',
+    'taxChosen.orderOnly.bill':
+      'Mặt hàng không có thuế, nên Pacioli dùng thuế trên đơn hàng {order}, {orderTax}. Hãy đối chiếu với hóa đơn của nhà cung cấp.',
+    'taxChosen.orderOnly.sale':
+      'Mặt hàng không có thuế, nên Pacioli dùng thuế trên đơn hàng {order}, {orderTax}. Hãy kiểm tra xem mức này có đúng với mặt hàng không.',
+    'taxChosen.itemCutEnded.bill':
+      'Đơn hàng {order} ghi {orderTax}, nhưng hàng được nhận ngày {received}, sau khi mức 8% hết hiệu lực vào cuối ngày {through}. Pacioli dùng {tax}, thuế của mặt hàng. Nếu hóa đơn của nhà cung cấp ghi 8%, hãy yêu cầu agent dùng mức đó.',
+    'taxChosen.itemCutEnded.sale':
+      'Đơn hàng {order} ghi {orderTax}, nhưng mức 8% đã hết hiệu lực vào cuối ngày {through}, còn ngày tính thuế là {day}. Pacioli dùng {tax}, thuế của mặt hàng. Hãy kiểm tra xem mức này có đúng với mặt hàng không.',
+    'taxChosen.itemCutEnded.part':
+      'Trong số {units}, có {early} đã được nhận chậm nhất ngày {through}: nếu phần đó chịu mức 8%, hãy yêu cầu agent lập hóa đơn riêng.',
+    'taxChosen.itemCutOutside.bill':
+      'Đơn hàng {order} ghi {orderTax}, nhưng Pacioli không có thông tin về mức 8% vào ngày {day}. Pacioli dùng {tax}, thuế của mặt hàng. Hãy đối chiếu với hóa đơn của nhà cung cấp.',
+    'taxChosen.itemCutOutside.sale':
+      'Đơn hàng {order} ghi {orderTax}, nhưng Pacioli không có thông tin về mức 8% vào ngày {day}. Pacioli dùng {tax}, thuế của mặt hàng. Hãy kiểm tra xem mức này có đúng với mặt hàng không.',
+    'taxChosen.itemOrderNoGst.bill':
+      'Đơn hàng {order} ghi {orderTax}, mã này cần số đăng ký GST, mà công ty chưa có số đó trong Cài đặt. Pacioli dùng {tax}, thuế của mặt hàng. Hãy đối chiếu với hóa đơn của nhà cung cấp.',
+    'taxChosen.itemOrderNoGst.sale':
+      'Đơn hàng {order} ghi {orderTax}, mã này cần số đăng ký GST, mà công ty chưa có số đó trong Cài đặt. Pacioli dùng {tax}, thuế của mặt hàng. Hãy kiểm tra xem mức này có đúng với mặt hàng không.',
+    'taxChosen.itemOrderOther.bill':
+      'Mẫu thuế trên đơn hàng {order}, {orderTax}, dùng cho bán ra, và không có mẫu mua vào nào tương ứng rõ ràng. Pacioli dùng {tax}, thuế của mặt hàng. Hãy đối chiếu với hóa đơn của nhà cung cấp.',
+    'taxChosen.itemOrderOther.sale':
+      'Mẫu thuế trên đơn hàng {order}, {orderTax}, dùng cho mua vào, và không có mẫu bán ra nào tương ứng rõ ràng. Pacioli dùng {tax}, thuế của mặt hàng. Hãy kiểm tra xem mức này có đúng với mặt hàng không.',
+    'taxChosen.itemOrderNone.bill':
+      'Đơn hàng {order} không ghi thuế ở dòng này. Pacioli dùng {tax}, thuế của mặt hàng. Hãy đối chiếu với hóa đơn của nhà cung cấp.',
+    'taxChosen.itemOrderNone.sale':
+      'Đơn hàng {order} không ghi thuế ở dòng này. Pacioli dùng {tax}, thuế của mặt hàng. Hãy kiểm tra xem mức này có đúng với mặt hàng không.',
     'draft.lineRefusal.itemDefaultTaxPurchase':
       'Mặt hàng {item} có mẫu thuế mặc định là {tax}, dùng cho bán ra. Với lần mua này, hãy chọn {takes} hoặc một mẫu thuế khác.',
     'draft.lineRefusal.itemDefaultTaxSale':

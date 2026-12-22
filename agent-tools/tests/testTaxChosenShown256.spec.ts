@@ -197,9 +197,10 @@ test('256 shown: in a batch, until the line has another tax', async (t) => {
 });
 
 test('256: an order on a template whose side is not known', async (t) => {
+  // 33312, the VAT on imports, is on neither side (issue 261).
   const [vat] = (await fyo.db.getAllRaw('Account', {
     fields: ['name'],
-    filters: { accountNumber: '1331' },
+    filters: { accountNumber: '33312' },
   })) as { name: string }[];
   await fyo.doc
     .getNewDoc('Tax', {

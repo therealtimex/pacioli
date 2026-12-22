@@ -205,16 +205,16 @@ test('256: a line that came from an order starts from the order', async (t) => {
     "the order's sales tax: its counterpart, not the item's"
   );
   const late = await billFromOrder('Hàng bán 10', 'VAT-8-IN', '2027-01-05');
-  t.equal(
-    late.bill.details?.lines?.[0]?.reason,
-    'CUT_DATE_UNKNOWN',
-    "the order's 8% on a bill dated after the cut: not chosen either"
+  t.deepEqual(
+    [taxes(late.bill), Boolean(late.bill.vatCut)],
+    [['VAT-8-IN'], true],
+    "issue 261: goods received in the cut, billed after it: the order's 8%, with issue 258's warning"
   );
   const right = await billFromOrder('Hàng mua 10', 'VAT-8-IN');
   t.deepEqual(
-    [taxes(right.bill), right.bill.taxChosen],
-    [['VAT-10-IN'], undefined],
-    "an item already on the right side: as before, the item's"
+    [taxes(right.bill), right.bill.taxChosen?.[0]?.from],
+    [['VAT-8-IN'], 'orderDiffers'],
+    "issue 261: an item already on the right side: the order's too, and said"
   );
 });
 

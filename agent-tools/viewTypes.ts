@@ -1011,11 +1011,28 @@ export interface TaxChosenView {
   /** '' when the item has none. */
   itemTax: string;
   tax: string;
-  from: import('models/baseModels/Tax/counterpartTax').ChosenFrom;
+  /** What it started from (models/baseModels/Tax/counterpartTax.ts). */
+  from:
+    | 'counterpart'
+    | 'order'
+    | 'orderDiffers'
+    | 'orderOnly'
+    | 'orderCounterpart'
+    | 'itemCutEnded'
+    | 'itemCutOutside'
+    | 'itemOrderNoGst'
+    | 'itemOrderOther'
+    | 'itemOrderNone';
   order?: string;
   orderTax?: string;
-  /** itemCutEnded: why the order's 8% isn't used, in English. */
-  why?: string;
+  /** itemCutEnded, itemCutOutside: the days that say so. */
+  cut?: {
+    through?: string;
+    day: string;
+    received?: string;
+    early?: number;
+    units?: number;
+  };
   /** The agent's words, in English. */
   note: string;
 }

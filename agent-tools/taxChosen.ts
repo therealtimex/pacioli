@@ -47,36 +47,51 @@ export function chosenIn(recorded: unknown): ChosenTax[] {
 
 /** One choice in the agent's words. */
 function noteOf(c: ChosenTax, bill: boolean): string {
-  const { line, item, itemTax, tax } = c;
+  const { line, item, itemTax, tax, cut } = c;
   const order = String(c.order);
   const orderTax = String(c.orderTax);
   const other = bill ? 'sales' : 'purchases';
   const check = bill
     ? "Check it against the supplier's invoice."
     : 'Check that it is right for this sale.';
+  // Issue 261 (finance-architect): nothing from outside corrects a sale, and
+  // the rate follows the goods, not what the order agreed.
+  const checkRate = bill
+    ? check
+    : 'Check that it is the right rate for these goods.';
   const matched = `is for ${other}, so Pacioli used the ${
     bill ? 'purchase' : 'sales'
   } template of the same rate and kind. ${check}`;
   const asOrdered = `, as on order ${order}.`;
-  const itemsOwn = ", the item's tax.";
+  const itemsOwn = `, the item's tax. Order ${order}`;
+  const part = cut?.early
+    ? ` ${cut.early} of ${String(cut.units)} were received by ${String(
+        cut.through
+      )}: bill those apart, at ${orderTax}.`
+    : '';
   const said: Record<ChosenTax['from'], string> = {
     counterpart: `. The item's own tax, ${itemTax}, ${matched}`,
     order: `${asOrdered} The item's own tax, ${itemTax}, is for ${other}.`,
-    orderDiffers: `${asOrdered} The item's tax is ${itemTax}. ${check}`,
-    orderOnly: `${asOrdered} The item has no tax. ${check}`,
+    orderDiffers: `${asOrdered} The item's tax is ${itemTax}. ${checkRate}`,
+    orderOnly: `${asOrdered} The item has no tax. ${checkRate}`,
     orderCounterpart: `. The tax on order ${order}, ${orderTax}, ${matched}`,
-    itemCutEnded: `${itemsOwn} Order ${order} says ${orderTax}, but ${String(
-      c.why
-    )}. ${check}`,
-    itemOrderNoGst: `${itemsOwn} Order ${order} says ${orderTax}, which needs a GST registration number, and this company has none in Settings. ${check}`,
-    itemOrderOther: `${itemsOwn} Order ${order} says ${orderTax}, which is for ${other}, and Pacioli can't tell which ${
+    itemCutEnded: bill
+      ? `${itemsOwn} says ${orderTax}, but the goods were received on ${String(
+          cut?.received
+        )}, after the 8% rate ended on ${String(
+          cut?.through
+        )}.${part} If the supplier's invoice shows 8%, call again with lineTaxes.`
+      : `${itemsOwn} says ${orderTax}, but the 8% rate ended on ${String(
+          cut?.through
+        )}, and the day that counts is ${String(cut?.day)}. ${checkRate}`,
+    itemCutOutside: `${itemsOwn} says ${orderTax}, but Pacioli knows of no 8% rate on ${String(
+      cut?.day
+    )}. ${checkRate}`,
+    itemOrderNoGst: `${itemsOwn} says ${orderTax}, which needs a GST registration number, and this company has none in Settings. ${checkRate}`,
+    itemOrderOther: `${itemsOwn} says ${orderTax}, which is for ${other}, and Pacioli can't tell which ${
       bill ? 'purchase' : 'sales'
-    } template stands for it. ${check}`,
-    itemOrderNone: `${itemsOwn} Order ${order} has no tax on this line, so ${
-      bill
-        ? "check whether the supplier's invoice charges it."
-        : 'check whether this sale is taxed.'
-    }`,
+    } template stands for it. ${checkRate}`,
+    itemOrderNone: `${itemsOwn} has no tax on this line. ${checkRate}`,
   };
   return `Line ${line}, ${item}: ${tax}${said[c.from]}`;
 }
@@ -88,7 +103,7 @@ export function withNotes(
 ): TaxChosenView[] {
   const bill = schemaName === ModelNameEnum.PurchaseInvoice;
   return chosen.map((c) => {
-    const { line, row, item, itemTax, tax, from, order, orderTax, why } = c;
+    const { line, row, item, itemTax, tax, from, order, orderTax, cut } = c;
     return {
       line,
       row,
@@ -98,7 +113,7 @@ export function withNotes(
       from,
       ...(order ? { order } : {}),
       ...(orderTax ? { orderTax } : {}),
-      ...(why ? { why } : {}),
+      ...(cut ? { cut } : {}),
       note: noteOf(c, bill),
     };
   });

@@ -105,8 +105,21 @@ export interface ChosenTax {
   from: ChosenFrom;
   order?: string;
   orderTax?: string;
-  /** itemCutEnded: why the order's 8% isn't used. */
-  why?: string;
+  /** itemCutEnded, itemCutOutside: the days that say so. */
+  cut?: OutsideCut;
+}
+
+/** Why an 8% isn't Pacioli's to choose: its days (YYYY-MM-DD). */
+export interface OutsideCut {
+  /** The last day of the cut that had ended; none before the first known. */
+  through?: string;
+  /** The day that decides. */
+  day: string;
+  /** A bill's: the day all its goods had been received. */
+  received?: string;
+  /** And how many of them by `through`, when only some. */
+  early?: number;
+  units?: number;
 }
 
 /**
@@ -116,9 +129,10 @@ export interface ChosenTax {
  * - orderDiffers: the order line's; the item's is another.
  * - orderOnly: the order line's; the item has none.
  * - orderCounterpart: the match of the order line's.
- * - itemCutEnded, itemOrderNoGst, itemOrderOther, itemOrderNone: the item's.
- *   The order's is an 8% that doesn't apply, a GST charge this company can't
- *   make, the other side's with no match; or it has none.
+ * - itemCutEnded, itemCutOutside, itemOrderNoGst, itemOrderOther,
+ *   itemOrderNone: the item's. The order's is an 8% that had ended or isn't
+ *   known on that day, a GST charge this company can't make, the other
+ *   side's with no match; or it has none.
  */
 export const CHOSEN_FROM = [
   'counterpart',
@@ -127,6 +141,7 @@ export const CHOSEN_FROM = [
   'orderOnly',
   'orderCounterpart',
   'itemCutEnded',
+  'itemCutOutside',
   'itemOrderNoGst',
   'itemOrderOther',
   'itemOrderNone',
@@ -221,7 +236,7 @@ async function outsideCut(
   fyo: Fyo,
   tax: string | null,
   ctx: CounterpartContext
-): Promise<string | null> {
+): Promise<{ why: string; cut: OutsideCut } | null> {
   if (!isVietnamCompany(fyo) || !tax) return null;
   if (parseVatTemplateName(tax)?.category !== '8') return null;
   const spans = await vatCutSpans(fyo);
@@ -241,9 +256,18 @@ async function outsideCut(
         ctx.receivedBy?.of
       )} by ${through}: bill those apart, at ${tax})`
     : '';
-  return `Pacioli knows the 8% cut only for ${known}, and the ${of} is dated ${day}${
+  const why = `Pacioli knows the 8% cut only for ${known}, and the ${of} is dated ${day}${
     received ? `, for goods received by ${received}${part}` : ''
   }`;
+  return {
+    why,
+    cut: {
+      ...(ended ? { through } : {}),
+      day,
+      ...(received ? { received } : {}),
+      ...(early ? { early, units: ctx.receivedBy?.of } : {}),
+    },
+  };
 }
 
 /** Why the other party may be abroad, so the tax may differ; else null. */
@@ -380,7 +404,7 @@ export async function counterpartOf(
   const abroad = await partyAbroad(fyo, ctx);
   if (abroad) return no('PARTY_ABROAD', abroad);
   const ended = await outsideCut(fyo, own ? alike[0] : tax, ctx);
-  if (ended) return no('CUT_DATE_UNKNOWN', ended);
+  if (ended) return no('CUT_DATE_UNKNOWN', ended.why);
   if (
     isSingaporeCompany(fyo) &&
     ctx.side === 'purchase' &&
@@ -523,7 +547,7 @@ export async function chooseLineTaxes(
         reason,
         why: orderTax ? `on the order it is ${orderTax}, and ${why}` : why,
       });
-    const use = async (tax: string, from: ChosenFrom, why?: string) => {
+    const use = async (tax: string, from: ChosenFrom, cut?: OutsideCut) => {
       await row.set('tax', tax);
       chosen.push({
         line,
@@ -534,7 +558,7 @@ export async function chooseLineTaxes(
         from,
         ...(orderTax === null ? {} : { order: String(invoice.order ?? '') }),
         ...(orderTax ? { orderTax } : {}),
-        ...(why ? { why } : {}),
+        ...(cut ? { cut } : {}),
       });
     };
     /** The item's tax can be used: it has one, for this side or not known. */
@@ -573,8 +597,13 @@ export async function chooseLineTaxes(
     const keeps = fromOrder && (ctx.side === 'sales' || !at.receivedOn);
     const ended = keeps ? null : await outsideCut(fyo, orderTax, at);
     if (ended) {
-      if (itemFits) await use(itemTax, 'itemCutEnded', ended);
-      else refuse('CUT_DATE_UNKNOWN', ended);
+      if (itemFits)
+        await use(
+          itemTax,
+          ended.cut.through ? 'itemCutEnded' : 'itemCutOutside',
+          ended.cut
+        );
+      else refuse('CUT_DATE_UNKNOWN', ended.why);
       continue;
     }
     if (itemFits && (await noGst(orderTax))) {

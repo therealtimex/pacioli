@@ -242,7 +242,7 @@ test('261 A: an order line without a tax', async (t) => {
   );
   t.equal(
     again.taxChosen?.[0]?.note,
-    `Line 2, Buy 10: VAT-10-IN, the item's tax. Order ${order} has no tax on this line, so check whether the supplier's invoice charges it.`,
+    `Line 2, Buy 10: VAT-10-IN, the item's tax. Order ${order} has no tax on this line. Check it against the supplier's invoice.`,
     'not as if it were settled'
   );
 });
@@ -270,7 +270,7 @@ test('261 A: a bill dated after the 8% ended', async (t) => {
   );
   t.equal(
     made.taxChosen?.[0]?.note,
-    `Line 1, Buy 10: VAT-10-IN, the item's tax. Order ${order} says VAT-8-IN, but Pacioli knows the 8% cut only for 2025-07-01 to 2026-12-31, and the invoice is dated 2027-01-05, for goods received by 2027-01-04. Check it against the supplier's invoice.`,
+    `Line 1, Buy 10: VAT-10-IN, the item's tax. Order ${order} says VAT-8-IN, but the goods were received on 2027-01-04, after the 8% rate ended on 2026-12-31. If the supplier's invoice shows 8%, call again with lineTaxes.`,
     "why not the order's 8%"
   );
   const late = { moved: '2027-01-04', billed: '2027-01-05' };
@@ -400,9 +400,33 @@ test('261 A: the bill from the order has the tax of the one from its receipts', 
   t.deepEqual(whole.on, ['VAT-10-IN', 'itemCutEnded'], 'on one line: 10%');
   t.ok(
     whole.note.includes(
-      'for goods received by 2027-01-04 (5 of 10 by 2026-12-31: bill those apart, at VAT-8-IN)'
+      '5 of 10 were received by 2026-12-31: bill those apart, at VAT-8-IN.'
     ),
     whole.note
+  );
+
+  // December's goods sent back before the bill, and sent again in January:
+  // the receipt that counts is January's.
+  const back = await received(['2026-12-30']);
+  const came = (await vn.fyo.doc.getDoc(
+    'PurchaseReceipt',
+    back.receipts[0]
+  )) as Any;
+  const sentBack = (await came.getReturnDoc()) as Any;
+  await sentBack.set('date', new Date('2026-12-31T00:00:00.000Z'));
+  await sentBack.sync();
+  await post(vn, 'PurchaseReceipt', sentBack.name as string);
+  const { draft: sentAgain } = await vn.write('draft_receipt_from_order', {
+    order: back.order,
+    location: vn.location,
+    date: '2027-01-04',
+    lines: [{ orderItem: back.orderItem, quantity: 5 }],
+  });
+  await post(vn, 'PurchaseReceipt', sentAgain.name as string);
+  t.deepEqual(
+    (await fromOrder(back, 5)).on,
+    ['VAT-10-IN', 'itemCutEnded'],
+    'sent back and received again in January: 10%'
   );
   const waiting = await fromOrder(await received([]), 5);
   t.deepEqual(
@@ -426,7 +450,7 @@ test("261 A: a sale over the year's end goes by its shipment", async (t) => {
   );
   t.equal(
     kept.made.taxChosen?.[0]?.note,
-    `Line 1, Sell 10: VAT-8-OUT, as on order ${kept.order}. The item's tax is VAT-10-OUT. Check that it is right for this sale.`,
+    `Line 1, Sell 10: VAT-8-OUT, as on order ${kept.order}. The item's tax is VAT-10-OUT. Check that it is the right rate for these goods.`,
     'said'
   );
   t.equal(
@@ -457,7 +481,7 @@ test("261 A: a sale over the year's end goes by its shipment", async (t) => {
     "shipped 04/01: the item's 10%"
   );
   t.ok(
-    /and the shipment is dated 2027-01-04\. Check that it is right for this sale\.$/.test(
+    /the 8% rate ended on 2026-12-31, and the day that counts is 2027-01-04\. Check that it is the right rate for these goods\.$/.test(
       String(late.made.taxChosen?.[0]?.note)
     ),
     late.made.taxChosen?.[0]?.note
@@ -547,6 +571,31 @@ test("261 A: a company's own template on the order", async (t) => {
       [[tax], [from]],
       `${name}, the order on ${tax}: the order's`
     );
+});
+
+test('261 A: Singapore, an order on a code the company cannot use', async (t) => {
+  const sg = await company('Singapore');
+  try {
+    await item(sg, 'Paper', 'NR');
+    const { made } = await deal(sg, 'bill', { lines: [['Paper', 'TX']] });
+    t.deepEqual(
+      got(made),
+      [['NR'], ['itemOrderNoGst']],
+      "no GST registration: the item's, said, not refused at save"
+    );
+    await sg.fyo.singles.AccountingSettings!.setAndSync(
+      'gstRegistrationNumber',
+      'M90312345A'
+    );
+    const registered = await deal(sg, 'bill', { lines: [['Paper', 'TX']] });
+    t.deepEqual(
+      got(registered.made),
+      [['TX'], ['orderDiffers']],
+      "registered: the order's"
+    );
+  } finally {
+    await sg.fyo.close();
+  }
 });
 
 test('261 A: a country whose templates have no side', async (t) => {

@@ -10057,6 +10057,36 @@ export default language({
       'The tax on order {order} is for sales, so Pacioli used the purchase template of the same rate and kind. Check it against the supplier’s invoice.',
     'taxChosen.orderCounterpart.sale':
       'The tax on order {order} is for purchases, so Pacioli used the sales template of the same rate and kind. Check that it is right for this sale.',
+    'taxChosen.orderDiffers.bill':
+      'Order {order} says {orderTax}, and the item’s tax is {itemTax}. Pacioli used the order’s. Check it against the supplier’s invoice.',
+    'taxChosen.orderDiffers.sale':
+      'Order {order} says {orderTax}, and the item’s tax is {itemTax}. Pacioli used the order’s. Check that it is the right rate for these goods.',
+    'taxChosen.orderOnly.bill':
+      'The item has no tax, so Pacioli used the one on order {order}, {orderTax}. Check it against the supplier’s invoice.',
+    'taxChosen.orderOnly.sale':
+      'The item has no tax, so Pacioli used the one on order {order}, {orderTax}. Check that it is the right rate for these goods.',
+    'taxChosen.itemCutEnded.bill':
+      'Order {order} says {orderTax}, but the goods were received on {received}, after the 8% rate ended on {through}. Pacioli used {tax}, the item’s. If the supplier’s invoice shows 8%, ask your agent to use that.',
+    'taxChosen.itemCutEnded.sale':
+      'Order {order} says {orderTax}, but the 8% rate ended on {through}, and the day that counts is {day}. Pacioli used {tax}, the item’s. Check that it is the right rate for these goods.',
+    'taxChosen.itemCutEnded.part':
+      '{early} of the {units} were received by {through}: for 8% on those, ask your agent to bill them apart.',
+    'taxChosen.itemCutOutside.bill':
+      'Order {order} says {orderTax}, but Pacioli knows of no 8% rate on {day}. It used {tax}, the item’s. Check it against the supplier’s invoice.',
+    'taxChosen.itemCutOutside.sale':
+      'Order {order} says {orderTax}, but Pacioli knows of no 8% rate on {day}. It used {tax}, the item’s. Check that it is the right rate for these goods.',
+    'taxChosen.itemOrderNoGst.bill':
+      'Order {order} says {orderTax}, which needs a GST registration number, and this company has none in Settings. Pacioli used {tax}, the item’s. Check it against the supplier’s invoice.',
+    'taxChosen.itemOrderNoGst.sale':
+      'Order {order} says {orderTax}, which needs a GST registration number, and this company has none in Settings. Pacioli used {tax}, the item’s. Check that it is the right rate for these goods.',
+    'taxChosen.itemOrderOther.bill':
+      'The tax on order {order}, {orderTax}, is for sales, and no purchase template clearly stands for it. Pacioli used {tax}, the item’s. Check it against the supplier’s invoice.',
+    'taxChosen.itemOrderOther.sale':
+      'The tax on order {order}, {orderTax}, is for purchases, and no sales template clearly stands for it. Pacioli used {tax}, the item’s. Check that it is the right rate for these goods.',
+    'taxChosen.itemOrderNone.bill':
+      'Order {order} has no tax on this line. Pacioli used {tax}, the item’s. Check it against the supplier’s invoice.',
+    'taxChosen.itemOrderNone.sale':
+      'Order {order} has no tax on this line. Pacioli used {tax}, the item’s. Check that it is the right rate for these goods.',
     'draft.lineRefusal.itemDefaultTaxPurchase':
       'Item {item} has the tax template {tax} by default, which is for sales. For this purchase, choose {takes}, or another tax template.',
     'draft.lineRefusal.itemDefaultTaxSale':
