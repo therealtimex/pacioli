@@ -1,18 +1,26 @@
 /**
- * Issue 281 (verdicts v7 and v8): when a cancel is refused and names documents
+ * Issue 281 (verdicts v7 to v9): when a cancel is refused and names documents
  * to cancel first, doing exactly that has to work, to the end. Random stock
  * histories at mixed prices, each with invoiced sales that stay: every
  * document's cancel is tried, and every way out a refusal names is carried
- * out: each step in its order, then the document itself.
+ * out: each step in its order, then the document itself. Where a refusal says
+ * to leave it, cancelling the open documents that are short must not help
+ * (`inTheWay`: the short one is itself named as one that stays).
  *
- * The last six named here are ones in which steps were named that didn't work. FROM and SEEDS ask others: 480 were, under each method. All names and
- * figures are made up (shared rule 9).
+ * 236 to 405 are ones in which steps were named that didn't work; 23, 32 and
+ * 39 said to leave it where a way existed (verdict v9). FROM and SEEDS ask
+ * others: 960 were, under each method. All names and figures are made up
+ * (shared rule 9).
  */
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import { draftInvoiceFromStockTransfer } from '../stockLinks';
-import { LaterDocumentsError } from '../stockWorth';
+import {
+  LaterDocumentsError,
+  TooFewGoodsError,
+  TooFewLeftError,
+} from '../stockWorth';
 import { MovementTypeEnum, ValuationMethod } from '../types';
 import { getItem, getStockMovement, getStockTransfer } from './helpers';
 
@@ -21,7 +29,7 @@ type Any = any;
 const { FROM, SEEDS } = process.env;
 const HISTORIES = SEEDS
   ? [...Array(Number(SEEDS)).keys()].map((i) => i + Number(FROM ?? 1))
-  : [1, 2, 3, 4, 5, 6, 7, 8, 236, 240, 259, 297, 335, 405];
+  : [1, 2, 3, 4, 5, 6, 7, 8, 236, 240, 259, 297, 335, 405, 23, 32, 39];
 const PLACES = ['Bay A', 'Bay B'];
 const PARTY = 'Corvale Parts';
 const day = (n: number) => new Date(2026, 2, n, 12);
@@ -99,12 +107,27 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     await doc.submit();
     return doc;
   };
-  const cancel = async (schemaName: string, name: string) =>
+  /** Invoiced shipments: the tools refuse their cancel, the core doesn't. */
+  const invoiced = new Set<string>();
+  const cancel = async (schemaName: string, name: string) => {
+    if (invoiced.has(name)) throw new Error(`${name} was invoiced`);
+    const doc = (await fyo.doc.getDoc(schemaName, name, {
+      skipDocumentCache: true,
+    })) as Any;
+    await doc.cancel();
+  };
+  /** What the stock manager says of its cancel, as things are. */
+  const tooFew = async (doc: Any): Promise<Error | null> =>
     (
-      (await fyo.doc.getDoc(schemaName, name, {
+      (await fyo.doc.getDoc(doc.schemaName, doc.name, {
         skipDocumentCache: true,
       })) as Any
-    ).cancel();
+    )
+      .assertEnoughLeft()
+      .then(
+        () => null,
+        (e: Error) => e
+      );
   const make = async (item: string, op: Op) => {
     const { kind, at, quantity, rate } = op;
     const date = day(op.on);
@@ -162,6 +185,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
         transfer: doc.name as string,
       });
       await ((await fyo.doc.getDoc('SalesInvoice', name)) as Any).submit();
+      invoiced.add(doc.name as string);
     }
     return doc;
   };
@@ -182,7 +206,16 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
   });
 
   test(`${method}: every way out that a refusal names works`, async (t) => {
-    const count = { done: 0, steps: 0, kept: 0, worth: 0, refused: 0, free: 0 };
+    const count = {
+      done: 0,
+      steps: 0,
+      kept: 0,
+      worth: 0,
+      refused: 0,
+      tried: 0,
+      inTheWay: 0,
+      free: 0,
+    };
     for (const seed of HISTORIES) {
       const ops = history(seed);
       // Each document's cancel is asked of the same history made anew.
@@ -206,13 +239,41 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
           count.free++;
           continue;
         }
-        if (!(said instanceof LaterDocumentsError)) {
-          count.refused++;
-          continue;
-        }
         const text = `seed ${seed}, document ${asked} of ${JSON.stringify(
           ops.map((o, i) => (docs[i] ? { ...o, name: docs[i].name } : null))
         )}`;
+        if (!(said instanceof LaterDocumentsError)) {
+          count.refused++;
+          if (!said.message.includes('Leave this document as it is')) continue;
+          // No open document that is short of goods may have been a way out.
+          let gone = 0;
+          for (;;) {
+            const e = await tooFew(doc);
+            const later = e instanceof TooFewGoodsError ? e.later : undefined;
+            if (!later) break;
+            const { referenceType, referenceName } = later;
+            // Named as one that stays (its goods went on into an invoice).
+            const stays =
+              said instanceof TooFewLeftError &&
+              said.keeps.some((k) => k.referenceName === referenceName);
+            if (stays && !invoiced.has(referenceName)) count.inTheWay++;
+            if (stays) break;
+            const no = await cancel(referenceType, referenceName).then(
+              () => null,
+              (x: Error) => x
+            );
+            if (no) break;
+            gone++;
+          }
+          if (!gone) continue;
+          count.tried++;
+          const e = await cancel(doc.schemaName, doc.name).then(
+            () => null,
+            (x: Error) => x
+          );
+          if (!e) t.fail(`${gone} short ones first: ${said.message}; ${text}`);
+          continue;
+        }
         const steps = [
           ...said.cancelFirst.map((d) => [d.referenceType, d.referenceName]),
           [doc.schemaName, doc.name],

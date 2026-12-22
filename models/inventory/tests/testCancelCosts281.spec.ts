@@ -11,7 +11,12 @@
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
-import { assertCancelCosts, costsOfCancel, STEPS_ASKED } from '../costsTaken';
+import {
+  assertCancelCosts,
+  costsOfCancel,
+  ROUNDS_ASKED,
+  STEPS_ASKED,
+} from '../costsTaken';
 import { draftInvoiceFromStockTransfer } from '../stockLinks';
 import { LaterDocumentsError, TooFewLeftError } from '../stockWorth';
 import { MovementTypeEnum, ValuationMethod } from '../types';
@@ -808,6 +813,68 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     t.end();
   });
 
+  test(`${method}: a sale recorded late stays: who is short of goods can still go`, async (t) => {
+    await goods('Teasel');
+    await receive(1, 'Teasel', 50, 10);
+    const second = await receive(2, 'Teasel', 50, 12);
+    const open = await ship(10, 'Teasel', 30);
+    const late = await ship(4, 'Teasel', 45);
+    await bill(late);
+    const e = await refusal(second);
+    t.deepEqual(named(e.cancelFirst), [open.name], e.message);
+    t.deepEqual(named(e.keeps), [late.name]);
+    for (const d of [open, second]) await cancel(d);
+    t.end();
+  });
+
+  test(`${method}: who has enough once those before are cancelled isn't short`, async (t) => {
+    await goods('Bracken');
+    await receive(1, 'Bracken', 50, 10);
+    const second = await receive(2, 'Bracken', 50, 10);
+    const open = await ship(10, 'Bracken', 30);
+    const small = await ship(11, 'Bracken', 5);
+    const late = await ship(4, 'Bracken', 44);
+    await bill(late);
+    const e = await refusal(second);
+    // 6 are left once the 30 are back. One price, so only the goods decide;
+    // with average cost the cost of the 5 counted the receipt.
+    const first = fifo ? [open] : [small, open];
+    t.deepEqual(
+      named(e.cancelFirst),
+      first.map((d) => d.name),
+      e.message
+    );
+    t.deepEqual(named(e.keeps), [late.name]);
+    for (const d of [...first, second]) await cancel(d);
+    t.end();
+  });
+
+  test(`${method}: asked again at most so many times, and it says so`, async (t) => {
+    const names = [...Array(ROUNDS_ASKED + 5).keys()].map((i) => `Bead ${i}`);
+    await goods(...names);
+    const all = async (on: number, schema: 'Shipment' | 'PurchaseReceipt') =>
+      post(
+        await getStockTransfer(
+          schema as ModelNameEnum.Shipment,
+          PARTY,
+          day(on),
+          names.map((item) => ({ item, quantity: 5, rate: 10, location: A })),
+          fyo
+        )
+      );
+    const gone = await all(1, 'PurchaseReceipt');
+    // Each of them short of its own goods, and none counted the new receipt.
+    for (const n of names) await ship(3, n, 5);
+    const again = await all(1, 'PurchaseReceipt');
+    await cancelAsBefore(gone);
+    await receive(4, names[0], 5, 8);
+    await ship(5, names[0], 5);
+    const e = await refusal(again);
+    t.ok(e.message.includes('More may follow: not everything'), e.message);
+    t.ok(e.cancelFirst.length >= ROUNDS_ASKED, `${e.cancelFirst.length} named`);
+    t.end();
+  });
+
   test(`${method}: nothing counted it and too few are left: the stock manager's words`, async (t) => {
     await goods('Wick');
     const first = await receive(1, 'Wick', 10, 10);
@@ -1146,6 +1213,92 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     await fyo.db.deleteAll(StockLedgerEntry, { item: 'Tea' });
     const made = [...Array(SALES).keys()].map((i) => `TEA-SHPM-${i}`);
     await fyo.db.deleteAll(Shipment, { name: ['in', made] });
+    t.end();
+  });
+
+  test(`${method}: 3,000 sales short of goods are found in one go`, async (t) => {
+    await goods('Rice');
+    const SALES = 3000;
+    const start = Date.UTC(2026, 3, 1, 12);
+    const DAY = 86_400_000;
+    const entry = async (
+      of: { on: number; made: number; quantity: number },
+      type: string,
+      name: string,
+      lot = ''
+    ) => {
+      const stamp = {
+        created: new Date(of.made),
+        createdBy: 'test',
+        modified: new Date(of.made),
+        modifiedBy: 'test',
+      };
+      if (type === Shipment)
+        await fyo.db.insert(Shipment, {
+          name,
+          numberSeries: 'SHPM-',
+          party: PARTY,
+          date: new Date(of.on),
+          submitted: true,
+          cancelled: false,
+          ...stamp,
+        });
+      await fyo.db.insert(StockLedgerEntry, {
+        name: `RICE-${name}`,
+        date: new Date(of.on),
+        item: 'Rice',
+        location: A,
+        quantity: of.quantity,
+        rate: fyo.pesa(10),
+        value: fyo.pesa(of.quantity * 10),
+        referenceType: type,
+        referenceName: name,
+        ...(lot
+          ? { lots: JSON.stringify([{ source: lot, quantity: -of.quantity }]) }
+          : {}),
+        ...stamp,
+      });
+    };
+    const names = [...Array(SALES + 1).keys()].map((i) => `RICE-SHPM-${i}`);
+    // Posted before the receipt, from one that is gone; the last counted it.
+    for (let i = 0; i < SALES; i++)
+      await entry(
+        { on: start + DAY, made: start + i * 1000, quantity: -1 },
+        Shipment,
+        names[i],
+        `${PurchaseReceipt}:GONE`
+      );
+    const first = (await getStockTransfer(
+      PurchaseReceipt,
+      PARTY,
+      new Date(start),
+      [{ item: 'Rice', location: A, quantity: SALES + 10, rate: 10 }],
+      fyo
+    )) as Any;
+    await first.sync();
+    const made = start + 5 * DAY;
+    await entry(
+      { on: start, made, quantity: SALES + 10 },
+      PurchaseReceipt,
+      first.name
+    );
+    await entry(
+      { on: start + 3 * DAY, made: made + 1000, quantity: -1 },
+      Shipment,
+      names[SALES],
+      `${PurchaseReceipt}:${first.name}`
+    );
+    const from = Date.now();
+    const e = await assertCancelCosts(first).then(
+      () => null,
+      (x: LaterDocumentsError) => x
+    );
+    const took = Date.now() - from;
+    t.equal(e?.cancelFirst.length, SALES + 1, e?.message.slice(0, 300));
+    t.ok(took < 10_000, `${took} ms`);
+    // Made up in the stock ledger alone.
+    await fyo.db.deleteAll(StockLedgerEntry, { item: 'Rice' });
+    await fyo.db.deleteAll(Shipment, { name: ['in', names] });
     t.end();
   });
 
