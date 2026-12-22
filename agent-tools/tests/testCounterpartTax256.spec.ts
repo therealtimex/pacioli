@@ -62,9 +62,9 @@ async function post(schemaName: string, name: string) {
   return write('submit_document', { schemaName, name });
 }
 
-async function received(item: string, date = '2026-07-01') {
+async function received(item: string, date = '2026-07-01', party = 'NCC Mẫu') {
   const doc = await write('create_draft_purchase_receipt', {
-    party: 'NCC Mẫu',
+    party,
     date,
     items: [{ item, quantity: 10, location, rate: '100000' }],
   });
@@ -234,6 +234,28 @@ test("256: the year's end, by the shipment for a sale", async (t) => {
     bill.details?.lines?.[0]?.reason,
     'CUT_DATE_UNKNOWN',
     "a bill dated 05/01: the supplier's date decides"
+  );
+});
+
+test('256: a supplier in another currency, through the draft itself', async (t) => {
+  await write('create_party', {
+    name: 'NCC USD',
+    role: 'Supplier',
+    currency: 'USD',
+  });
+  // The core asks for the account first; this supplier has none by default.
+  const supplier = await fyo.doc.getDoc('Party', 'NCC USD');
+  await supplier.setAndSync(
+    'defaultAccount',
+    await fyo.getValue('Party', 'NCC Mẫu', 'defaultAccount')
+  );
+  const bill = await attempt('draft_invoice_from_receipt', {
+    receipt: await received('Hàng bán 10', '2026-07-01', 'NCC USD'),
+  });
+  t.equal(
+    bill.details?.lines?.[0]?.reason,
+    'PARTY_ABROAD',
+    "the invoice has the party's currency by the time the rule reads it"
   );
 });
 

@@ -8,6 +8,7 @@ import type { Fyo } from 'fyo';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
   chooseLineTaxes,
+  counterpartOf,
   LineTaxNeededError,
   StatedLineTax,
 } from 'models/baseModels/Tax/counterpartTax';
@@ -271,6 +272,16 @@ check('Vietnam, the table', 'Vietnam', async (t, fyo) => {
     await outcome(fyo, 'sale', 'VAT-10-IN', { party: 'Bên Singapore' }),
     'PARTY_ABROAD',
     'a sale abroad may be an export: not chosen'
+  );
+  const hint = await counterpartOf(fyo, 'VAT-10-OUT', {
+    side: 'purchase',
+    date: IN_CUT,
+    party: 'Bên USD',
+  });
+  t.equal(
+    'reason' in hint && hint.reason,
+    'PARTY_ABROAD',
+    "no currency given (a refusal's hint): the party's"
   );
 
   const group = await itemOn(fyo, 'VAT-10-OUT', true);

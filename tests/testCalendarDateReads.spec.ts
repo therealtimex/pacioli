@@ -45,6 +45,10 @@ const READS: Record<string, [number, string]> = {
     1,
     `${DATE_FIELD} (fiscalYearStart)`,
   ],
+  'agent-tools/tools/stockLinks.ts': [
+    1,
+    `${IN_MEMORY} (the receipt or shipment)`,
+  ],
   'backend/database/bespoke.ts': [
     2,
     'a moment: the bounds getStockQuantity is given',
@@ -65,6 +69,7 @@ const READS: Record<string, [number, string]> = {
     `${DATE_FIELD} (start, end, a run's period)`,
   ],
   'models/baseModels/SalesInvoice/SalesInvoice.ts': [1, IN_MEMORY],
+  'models/baseModels/Tax/counterpartTax.ts': [1, `${IN_MEMORY} (the invoice)`],
   'models/closing/yearEnd.ts': [9, `a journal entry's date, ${DATE_FIELD}`],
   'models/einvoice/einvoiceBlock.ts': [2, `${STORED_FIRST} (calendarDay)`],
   'models/fiscalYear.ts': [1, `${DATE_FIELD} (fiscal year start, end)`],
@@ -83,7 +88,7 @@ const READS: Record<string, [number, string]> = {
   ],
   'models/inventory/invoiceReturnStock.ts': [1, `${IN_MEMORY} (the note)`],
   'models/inventory/stockLinks.ts': [
-    2,
+    3,
     `${IN_MEMORY} (the invoice, the stock document)`,
   ],
   'models/inventory/traceReads.ts': [2, `${DATE_FIELD} (a batch's dates)`],

@@ -894,7 +894,7 @@ export interface BatchItemView extends DocumentFacts {
 
 /** Issue 256: a line's tax Pacioli chose, and what it started from. */
 export interface TaxChosenView {
-  /** The line now, from 1. */
+  /** The line now; the first is 1. */
   line: number;
   /** The line's row name. */
   row: string;

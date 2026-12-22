@@ -62,6 +62,7 @@ export interface CounterpartContext {
    */
   shipmentDate?: string;
   party?: string | null;
+  /** Left out, the party's. */
   currency?: string | null;
   /**
    * Whether a Vietnamese micro-enterprise deducts VAT on a day, from its tax
@@ -74,7 +75,11 @@ export interface CounterpartContext {
 export interface StatedLineTax {
   /** The invoice's line, from 1. */
   line: number;
-  /** A template, or null for none. */
+  /**
+   * A template, or null for none. The caller refuses null for an item with a
+   * default (agent-tools lineTaxIssue): the line's formula would put the
+   * default back on a later save.
+   */
   tax: string | null;
 }
 
@@ -145,7 +150,7 @@ export class LineTaxNeededError extends ValidationError {
         'Nothing was saved.',
         `${
           side === 'purchase'
-            ? "Look at the supplier's invoice"
+            ? "Look at the supplier's invoice, or ask which tax it shows"
             : 'Check which tax this sale takes'
         }, then call again with lineTaxes: [${lines
           .map((l) => `{ line: ${l.line}, tax: "…" }`)
@@ -226,6 +231,7 @@ async function partyAbroad(
     ctx.side === 'sales'
       ? 'so the sale may be an export'
       : "so its invoice may carry no tax of this country's";
+  let currency = ctx.currency;
   if (ctx.party) {
     const row = (
       await fyo.db.getAllRaw(ModelNameEnum.Party, {
@@ -233,6 +239,7 @@ async function partyAbroad(
         filters: { name: ctx.party },
       })
     )[0] as Record<string, unknown> | undefined;
+    currency ??= row?.currency as string | null | undefined;
     if (row?.foreignContractor)
       return `the ${who} is marked as a foreign contractor, ${so}`;
     if (row?.address) {
@@ -248,8 +255,8 @@ async function partyAbroad(
     }
   }
   const own = fyo.singles.SystemSettings?.currency;
-  return ctx.currency && own && ctx.currency !== own
-    ? `the invoice is in ${ctx.currency}, so the ${who} may be abroad`
+  return currency && own && currency !== own
+    ? `the invoice is in ${currency}, so the ${who} may be abroad`
     : null;
 }
 

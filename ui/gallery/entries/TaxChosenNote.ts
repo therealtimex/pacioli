@@ -71,4 +71,11 @@ export default defineEntry({
       render: () => note([{ ...line, item: LONG_WORD }]),
     },
   ],
+  notApplicable: {
+    focus: 'Lines of text: nothing in it takes focus.',
+    disabled: 'Nothing to act on.',
+    loading: 'Shown with the page’s data, never on its own.',
+    error:
+      'No record, or one that can’t be read, shows no note; the page shows its own errors.',
+  },
 });
