@@ -873,7 +873,7 @@ The statement and the overdue list are read-only. Everything comes from the ledg
   - **`onAccount`:** what settles nothing. That is an unallocated payment, a credit note's rest, or a journal line naming no open document.
   - **The total:** the buckets plus `onAccount` add up to the closing balance; `difference` is 0.
 - **`list_overdue { asOf, minDaysOverdue?, side? }`:** open documents past due as at `asOf` (past each invoice's `dueDate`, or its date when it has none), by party (customers by default), with date, due date, days overdue and outstanding as at `asOf`, and each party's total. **Lists only:** sending a reminder is outside Pacioli.
-- **Views:** `GET /api/view/party-statement?party&from&to&side&format` and `GET /api/view/overdue?asOf&minDaysOverdue&side`; issue 236 round 3: `GET /api/view/collections?asOf&horizonDays&limit` and `GET /api/view/collections-party?asOf&party` (VIEW.md). `format=csv` gives the lines and the ageing as CSV in the JSON.
+- **Views:** `GET /api/view/party-statement?party&from&to&side&format` and `GET /api/view/overdue?asOf&minDaysOverdue&side`; issue 236 round 3: `GET /api/view/collections?asOf&horizonDays&limit` and `GET /api/view/collections-party?asOf&party` (VIEW.md). `format=csv` gives the lines and the ageing as CSV in the JSON. In the CSV a payment with a write-off is two rows with the same document (#262): the money, then `Difference closed`. In the JSON it is one line with `payment`.
 - **The print seam:** `agent-tools/tools/partyStatement.ts`. `partyStatement()` builds the model, and `statementJson()` / `statementCsv()` serialise it. A printed statement takes the same model.
 
 ## Recurring documents (#41)
@@ -1265,6 +1265,7 @@ The payable account is a liability (3341), the expense accounts are expense leav
 - **Which address.** A posted invoice prints the addresses it was issued with (#50: `partyAddressSnapshot`, `companyAddressSnapshot`, signed and fixed at posting; `addressSource: "snapshot"`), so a contact changed later does not reach it. A draft, a payment, or an invoice posted before #50 prints the current ones (`addressSource: "current"`). An invoice issued without one of the addresses prints none for it.
 - **Units.** A line entered in another unit (#17, signed since #51) prints as entered: "2 Box" at the rate per Box, with the stored stock figures under it ("= 24 Unit at 10.2875 (1 Box = 12 Unit)"). `entered` is the document view's `inUnit`, the same figures the approval page shows.
 - **Receipts and payments** print the amount, method, reference, clearance date (when recorded) and what they settle.
+- **A payment with a write-off (#262)** prints the money that moved as its amount ("Amount received" or "Amount paid"), then, apart from it, "Difference closed" and "Total settled". The paper never says "written off": the difference can be a balance let go, or a bank's fee taken off money the customer paid in full. In the model, `payment.money` is `{ paymentType, moved, writtenOff, settled }`, only on such a payment; `payment.amount` stays the amount settled. Any other payment prints as before.
 - **Vietnam.** `vatInvoice` carries the VAT invoice's series, number and date when recorded.
 - **Due date (#45).** An invoice with payment terms has `dueDate` (`Invoice.dueDate`, stored by the core from the party's or the company's terms), and the PDF prints "Due: <date>" right under its date. Without one (no terms, a return, a till sale, a payment) `dueDate` is null and nothing is drawn: the print is as before.
 
@@ -1283,6 +1284,7 @@ The payable account is a liability (3341), the expense accounts are expense leav
 
 `print_party_statement` (`agent-tools/tools/print.ts`) and `GET /api/view/party-statement.pdf?party&from&to[&side&language]` (approver token).
 - **What it prints:** agent-dev's `partyStatement()` (`tools/partyStatement.ts`), unchanged: the same opening, lines, running balances, closing and ageing that `get_party_statement` and `/api/view/party-statement` give. The print model (`print/statementPdf.ts`) holds the statement's own strings. The renderer computes nothing.
+- **A payment with a write-off is two lines (#262):** the money ("Payment received" or "Payment made"), then "Difference closed", with the balance after each. One written off in full has only the second. The closing balance, open items and ageing don't change.
 - **The layout, A4:**
   - the title and the period, with the currency;
   - the company (name, address, tax ID) and the party (customer or supplier, address, tax ID), each wrapped within its block: the company's ends before the party's, and the party's at the right margin, so a long Vietnamese name or address never runs into the other or off the page;

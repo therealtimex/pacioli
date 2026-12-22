@@ -34,8 +34,11 @@ import { Money } from 'pesa';
 import { fieldError, validationError } from '../errors';
 import { companyCurrency, loadRaw } from '../helpers';
 import { dateToISO, ledgerDateToISO, moneyToString } from '../money';
+import { formatUnits, parseUnits } from '../decimal';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
+import { paymentMoneyOf } from '../paymentMoney';
+import type { PaymentMoney } from '../viewTypes';
 import { csvLine } from './vnReports';
 
 export type Side = 'receivable' | 'payable';
@@ -57,6 +60,11 @@ export interface StatementLine {
   /** + increases what the party owes (customer) / is owed (supplier). */
   amount: Money;
   balance: Money;
+  /**
+   * Task ac1 (#245): a payment with a write-off: `amount` is the debt it
+   * settles, not the money that moved.
+   */
+  payment?: PaymentMoney;
   /** The document's own currency and amount, when not the company's. */
   foreign: { currency: string; amount: string } | null;
 }
@@ -390,6 +398,15 @@ export async function partyStatement(
         : row.schemaName;
     const foreignAmount =
       row.schemaName === 'Payment' ? doc.amount : doc.grandTotal;
+    // The statement is in the company currency: figures in another aren't its.
+    const payment =
+      row.schemaName === 'Payment' && currency === company
+        ? paymentMoneyOf({
+            paymentType: doc.paymentType,
+            amount: moneyToString(m(fyo, doc.amount)),
+            writeoff: moneyToString(m(fyo, doc.writeoff)),
+          })
+        : null;
     if (inStatement) {
       lines.push({
         date: row.date,
@@ -403,6 +420,7 @@ export async function partyStatement(
           currency !== company
             ? { currency, amount: moneyToString(m(fyo, foreignAmount)) }
             : null,
+        ...(payment ? { payment } : {}),
       });
     }
 
@@ -556,7 +574,55 @@ export function statementJson(st: PartyStatement) {
   };
 }
 
-/** The statement's lines as CSV (opening, documents, closing), then the ageing. */
+/** #262: the kind of the line that closes a payment's difference. */
+export const DIFFERENCE_CLOSED = 'Difference closed';
+
+/**
+ * #262: the lines as a paper shows them. A payment with a write-off is two:
+ * the money that moved, then the difference closed, with the balance after
+ * each. Both take the sign of the line's own amount (a refund adds to the
+ * balance) and add up to it. One written off in full moved no money, so only
+ * the difference shows. Every other line is the same line; so is one whose
+ * amount isn't the whole payment's (an association's unit statement has a
+ * unit's part of it): which part of the difference is its isn't known.
+ */
+export function linesByMoney<
+  T extends {
+    kind: string;
+    amount: string;
+    balance: string;
+    payment?: PaymentMoney;
+  }
+>(lines: T[]): T[] {
+  return lines.flatMap((l) => {
+    const amount = parseUnits(l.amount);
+    const balance = parseUnits(l.balance);
+    const settled = parseUnits(l.payment?.settled);
+    const off = parseUnits(l.payment?.writtenOff);
+    if (amount === null || balance === null || !settled || !off) return [l];
+    const sign = amount < 0n ? -1n : 1n;
+    if (amount * sign !== settled) return [l];
+    const closed = {
+      ...l,
+      kind: DIFFERENCE_CLOSED,
+      amount: formatUnits(sign * off),
+    };
+    if (settled === off) return [closed];
+    return [
+      {
+        ...l,
+        amount: formatUnits(amount - sign * off),
+        balance: formatUnits(balance - sign * off),
+      },
+      closed,
+    ];
+  });
+}
+
+/**
+ * The statement's lines as CSV (opening, documents, closing), then the
+ * ageing. #262: a payment with a write-off is two rows (linesByMoney).
+ */
 export function statementCsv(st: PartyStatement): string {
   const out = [
     csvLine([
@@ -579,14 +645,14 @@ export function statementCsv(st: PartyStatement): string {
       '',
       '',
     ]),
-    ...st.lines.map((l) =>
+    ...linesByMoney(statementJson(st).lines).map((l) =>
       csvLine([
         l.date,
         l.kind,
         l.name,
         l.against,
-        money(l.amount),
-        money(l.balance),
+        l.amount,
+        l.balance,
         l.foreign?.currency,
         l.foreign?.amount,
       ])
@@ -630,7 +696,7 @@ const statementInput = s.object({
   format: s.optional(
     s.enum(
       ['json', 'csv'] as const,
-      '"json" (default), or "csv": the lines and the ageing as CSV text in `csv` instead.'
+      '"json" (default), or "csv": the lines and the ageing as CSV text in `csv` instead. There a payment with a write-off is two rows with the same document: the money (Receive or Pay), then "Difference closed"; count documents, not rows.'
     )
   ),
 });
@@ -639,7 +705,7 @@ export const getPartyStatementTool: ReadTool = {
   name: 'get_party_statement',
   kind: 'read',
   description:
-    "#45: a customer's (or supplier's) statement for fromDate..toDate from the live ledger on its control accounts, in company currency: the opening balance, each invoice, credit note, payment and journal line in date and posting order with a running balance, and the closing balance (= the party's ledger balance as at toDate). Foreign documents show their own currency and amount too; the statement adds no revaluation of its own. `ageing` as at toDate: each open invoice's outstanding as at that day (not today's), by days overdue (days past its dueDate, or past its date when it has none): notDue, 1-30, 31-60, 61-90, over90, and `onAccount` (unallocated payments, credit notes' rest, unreferenced journal lines; a deposit dated before its invoice until that invoice's date); buckets + onAccount = the closing balance. Read-only.",
+    "#45: a customer's (or supplier's) statement for fromDate..toDate from the live ledger on its control accounts, in company currency: the opening balance, each invoice, credit note, payment and journal line in date and posting order with a running balance, and the closing balance (= the party's ledger balance as at toDate). In the JSON, a payment with a write-off has `payment` { paymentType, moved, writtenOff, settled }: its `amount` is the debt settled, `moved` the money received or paid; say `moved`, not the amount, as what was received. Foreign documents show their own currency and amount too; the statement adds no revaluation of its own. `ageing` as at toDate: each open invoice's outstanding as at that day (not today's), by days overdue (days past its dueDate, or past its date when it has none): notDue, 1-30, 31-60, 61-90, over90, and `onAccount` (unallocated payments, credit notes' rest, unreferenced journal lines; a deposit dated before its invoice until that invoice's date); buckets + onAccount = the closing balance. Read-only.",
   input: statementInput,
   async run(ctx, input: InferShape<typeof statementInput.shape>) {
     const st = await partyStatement(
