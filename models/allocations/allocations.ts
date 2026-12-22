@@ -60,7 +60,7 @@ import {
   coveredLaterWords,
   partlyLaterWords,
 } from 'models/fixedAssets/laterDepreciationWords';
-import { Words, amountIn } from 'models/fixedAssets/reconciliation';
+import { Words, amountIn, dayIn } from 'models/fixedAssets/reconciliation';
 import { balanceWithBookStart } from 'models/openings/bookStart';
 import {
   MonthRoom,
@@ -998,6 +998,16 @@ export async function allocationStates(
   };
 }
 
+/** An opening let in only because of months still posted (#282, #283). */
+export interface OpeningAllowance {
+  /** What the account is short of, as at `asOf`. */
+  amount: Money;
+  asOf: string;
+  /** The schedules those months were posted for. */
+  schedules: string[];
+  words: Words;
+}
+
 /**
  * A schedule brought in part-way must already be in the ledger as at its
  * opening date (OPENING_NOT_IN_LEDGER): its remaining within the balance
@@ -1018,7 +1028,7 @@ export async function assertOpeningInLedger(
     total: Money;
     balanceAccount: string;
   }
-): Promise<void> {
+): Promise<OpeningAllowance | null> {
   const later = (await allocationSchedules(fyo))
     .filter(
       (s) =>
@@ -1027,9 +1037,12 @@ export async function assertOpeningInLedger(
         s.openingDate > input.openingDate
     )
     .map((s) => s.openingDate!);
+  let most: OpeningAllowance | null = null;
   for (const asOf of [input.openingDate, ...new Set(later.sort())]) {
-    await assertHeldAsAt(fyo, input, asOf);
+    const at = await assertHeldAsAt(fyo, input, asOf);
+    if (at && !(most && most.amount.gte(at.amount))) most = at;
   }
+  return most;
 }
 
 /** assertOpeningInLedger at one date. */
@@ -1037,29 +1050,24 @@ async function assertHeldAsAt(
   fyo: Fyo,
   input: Parameters<typeof assertOpeningInLedger>[1],
   asOf: string
-): Promise<void> {
+): Promise<OpeningAllowance | null> {
   const states = await allocationStates(fyo, asOf, false);
-  const registered = states.schedules
+  const all = states.schedules
     .filter((s) => s.schedule.balanceAccount === input.balanceAccount)
     .reduce((a, s) => a.add(s.remaining), fyo.pesa(0))
-    .add(input.total)
-    // #282: months still posted for a cancelled source took from the
-    // account what it never got; that is not the opening's fault.
-    .sub(
-      states.sourceCancelled
-        .filter((s) => s.balanceAccount === input.balanceAccount)
-        .reduce((a, s) => a.add(s.posted), fyo.pesa(0))
-    )
-    // #283: and so did what is booked past what a return left.
-    .sub(
-      states.returned
-        .filter(
-          (s) =>
-            s.state === 'too-much-booked' &&
-            s.balanceAccount === input.balanceAccount
-        )
-        .reduce((a, s) => a.add(s.posted.sub(s.left)), fyo.pesa(0))
-    );
+    .add(input.total);
+  // What is still posted but took from the account what it never got, which
+  // isn't the opening's fault: for a cancelled source (#282), and past what
+  // a return left (#283).
+  const over = [
+    ...states.sourceCancelled.map((s) => ({ ...s, above: s.posted })),
+    ...states.returned
+      .filter((s) => s.state === 'too-much-booked')
+      .map((s) => ({ ...s, above: s.posted.sub(s.left) })),
+  ].filter(
+    (s) => s.balanceAccount === input.balanceAccount && !s.above.isZero()
+  );
+  const registered = over.reduce((a, s) => a.sub(s.above), all);
   const net = await balanceWithBookStart(fyo, input.balanceAccount, asOf);
   const balance = input.kind === 'Deferred Revenue' ? net.neg() : net;
   if (registered.gt(balance)) {
@@ -1073,6 +1081,41 @@ async function assertHeldAsAt(
         'for an opening.'
     );
   }
+  const amount = all.sub(balance);
+  if (!over.length || !amount.isPositive()) return null;
+  return {
+    amount,
+    asOf,
+    schedules: over.map((s) => s.schedule),
+    words: allowanceWords(fyo, input, asOf, amount, over),
+  };
+}
+
+function allowanceWords(
+  fyo: Fyo,
+  x: { code: string; balanceAccount: string },
+  asOf: string,
+  amount: Money,
+  over: { schedule: string }[]
+): Words {
+  const names = over.map((s) => s.schedule).join(', ');
+  const [en, vi] = [amountIn(fyo, amount, 'en'), amountIn(fyo, amount, 'vi')];
+  return {
+    en: `On ${dayIn(asOf, 'en')}, ${
+      x.balanceAccount
+    } holds ${en} less than its schedules need with ${
+      x.code
+    }. Pacioli let it in because months still posted for ${names} may have to be taken back. If journal entries have already taken them back, ${
+      x.code
+    }'s total is ${en} too high: tell your accountant before you approve its months.`,
+    vi: `Tại ngày ${dayIn(asOf, 'vi')}, ${
+      x.balanceAccount
+    } đang giữ ít hơn ${vi} so với số các lịch phân bổ cần khi có ${
+      x.code
+    }. Pacioli vẫn cho lập lịch này vì các tháng đã ghi sổ cho ${names} có thể còn phải ghi giảm lại. Nếu đã có bút toán ghi giảm lại các tháng đó, tổng của ${
+      x.code
+    } đang cao hơn ${vi} so với thực tế: hãy báo kế toán trước khi duyệt các tháng của lịch này.`,
+  };
 }
 
 /** A line naming a schedule is on its balance or target account. */

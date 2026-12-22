@@ -9,6 +9,7 @@ import {
   AllocationError,
   CancelledSource,
   allocationStates,
+  OpeningAllowance,
   assertOpeningInLedger,
   draftMonthlyAllocations,
   leftForSchedule,
@@ -145,7 +146,7 @@ export const createAllocationScheduleTool: WriteTool = {
   name: 'create_allocation_schedule',
   kind: 'write',
   description:
-    'Create a schedule that spreads a prepaid expense or deferred revenue over the months it covers (#38), linked to the posted document that put the amount on the balance account. Each month takes total / months rounded to the minor unit, and the last month the rest. Master data: posts nothing; create_draft_allocations drafts each month for approval. A balance whose earlier months were allocated before the schedule was registered (e.g. by hand) is brought in part-way: openingDate (a month end), total = the remaining amount, months = the remaining months; the source is then optional, nothing is posted, and it is refused (BUSINESS_RULE_VIOLATION, allocationCode OPENING_NOT_IN_LEDGER) when the balance account does not already hold it as at openingDate. Refused (VALIDATION_ERROR) for a source not posted, a total above what the source posted to the balance account, or accounts of the wrong kind (prepaid: an Asset balance account and an Expense target; deferred: a Liability balance account and an Income target). A source returned in all or part (#283): total defaults to what is left of it; when another schedule already spreads the same source, total and startMonth are required (ask the owner); a total above what is left, or a source with nothing left, is refused. An existing code: CONFLICT.',
+    'Create a schedule that spreads a prepaid expense or deferred revenue over the months it covers (#38), linked to the posted document that put the amount on the balance account. Each month takes total / months rounded to the minor unit, and the last month the rest. Master data: posts nothing; create_draft_allocations drafts each month for approval. A balance whose earlier months were allocated before the schedule was registered (e.g. by hand) is brought in part-way: openingDate (a month end), total = the remaining amount, months = the remaining months; the source is then optional, nothing is posted, and it is refused (BUSINESS_RULE_VIOLATION, allocationCode OPENING_NOT_IN_LEDGER) when the balance account does not already hold it as at openingDate. One exception: months still posted for a schedule whose source was cancelled, or past what a return left, are allowed for, as the account may still get them back. Then `openingAllowance` gives the amount, the schedules and words for the owner: repeat them. So on such an account, first ask whether journal entries have already taken those months back, and bring in only what is really left. Refused (VALIDATION_ERROR) for a source not posted, a total above what the source posted to the balance account, or accounts of the wrong kind (prepaid: an Asset balance account and an Expense target; deferred: a Liability balance account and an Income target). A source returned in all or part (#283): total defaults to what is left of it; when another schedule already spreads the same source, total and startMonth are required (ask the owner); a total above what is left, or a source with nothing left, is refused. An existing code: CONFLICT.',
   input: createInput,
   async run(ctx, input: InferShape<typeof createInput.shape>, call) {
     const { fyo } = ctx;
@@ -310,9 +311,10 @@ export const createAllocationScheduleTool: WriteTool = {
         `is in or before the opening's month; the remaining months start from ${afterOpening}`
       );
     }
+    let allowance: OpeningAllowance | null = null;
     if (opening) {
       try {
-        await assertOpeningInLedger(fyo, {
+        allowance = await assertOpeningInLedger(fyo, {
           code,
           kind: input.kind,
           openingDate: opening,
@@ -340,7 +342,17 @@ export const createAllocationScheduleTool: WriteTool = {
       .sync();
     await call.attach(SCHEDULE, code);
     return {
-      result: await scheduleOut(fyo, code),
+      result: {
+        ...(await scheduleOut(fyo, code)),
+        ...(allowance
+          ? {
+              openingAllowance: {
+                ...allowance,
+                amount: moneyToString(allowance.amount),
+              },
+            }
+          : {}),
+      },
       reference: { schemaName: SCHEDULE, name: code },
     };
   },
