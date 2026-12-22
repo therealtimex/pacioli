@@ -28,6 +28,8 @@ import { decideApproval } from '../approvals';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { linkCandidates } from '../relatedRecords';
+import { getUnitLedgerTool } from '../tools/hoaUnits';
+import { getPrintDataTool } from '../tools/print';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -52,6 +54,22 @@ const RECEIVED = {
   writtenOff: '10000.00',
   settled: '110000.00',
 };
+
+test('ac1 (rcp1 follow-ups 4 and 6): the tools say which figure is money', (t) => {
+  t.ok(
+    getPrintDataTool.description.includes(
+      'say `money.moved`, never `payment.amount`, as what was received or paid'
+    ),
+    'get_print_data'
+  );
+  t.ok(
+    getUnitLedgerTool.description.includes(
+      'for a payment with a write-off that part is the debt settled, not money received'
+    ),
+    'get_unit_ledger'
+  );
+  t.end();
+});
 
 test('ac1: one payment with a write-off: the total stays the debt settled, `payment` says what moved', (t) => {
   const o = overviewOf([pay()], VND);
