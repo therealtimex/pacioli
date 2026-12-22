@@ -145,9 +145,9 @@ type Input = InferShape<typeof input.shape>;
 
 /**
  * Which of a payment's accounts is the cash or bank one. Read from the
- * accounts, not from paymentType: upstream resets paymentType from the
- * party's role, so a receipt from a supplier is typed Pay while the money
- * still comes in (core: the posting side decides). When neither or both
+ * accounts, not from paymentType: before issue 271 paymentType followed the
+ * party's role, so an older receipt from a supplier can be typed Pay while
+ * the money came in (core: the posting side decides). When neither or both
  * are Cash/Bank, paymentType decides as before.
  */
 async function cashAndPartyAccounts(fyo: Fyo, payment: Doc) {

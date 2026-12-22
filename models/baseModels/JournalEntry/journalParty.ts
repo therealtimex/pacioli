@@ -647,10 +647,10 @@ export async function unallocatedPayments(
     }
 
     // By the side of the posting, not by paymentType: Payment.getPosting
-    // always debits `paymentAccount` and credits `account`, and upstream's
-    // paymentType formula follows the party's role, so a payment to a
-    // role-Both party's 331 can be stored as a Receive (core-verify s04r2
-    // r2). Whichever of the two is a receivable or payable account is the
+    // always debits `paymentAccount` and credits `account`, and until issue
+    // 271 the paymentType formula followed the party's role, so an older
+    // payment to a role-Both party's 331 can be stored as a Receive
+    // (core-verify s04r2 r2). Whichever of the two is a receivable or payable account is the
     // party's; as a debit − credit amount on it:
     for (const [partyAccount, net] of [
       [p.account, left.neg()],

@@ -2954,6 +2954,7 @@ export async function decideApproval(
       approval.snapshot,
       documentContentOf(currentContent)?.einvoice
     );
+    const direction = directionCorrected(approval, currentContent);
     throw new AgentToolError(
       'APPROVAL_STALE',
       `${approval.schemaName} ${
@@ -2963,7 +2964,7 @@ export async function decideApproval(
         12
       )}…, now ${currentHash.slice(0, 12)}…).${einvoiceMovedSentence(
         moved
-      )}${returnsMovedSentence(
+      )}${directionCorrectedSentence(direction)}${returnsMovedSentence(
         await returnsMovedSince(doc, approval.requestedAt)
       )} Nothing was approved; the agent must request a new approval for the current content.`,
       {
@@ -2971,6 +2972,7 @@ export async function decideApproval(
         approvalContentHash: approval.contentHash,
         currentContentHash: currentHash,
         ...(moved.length ? { einvoiceMoved: moved } : {}),
+        ...(direction ? { directionCorrected: direction } : {}),
       }
     );
   }
@@ -3125,6 +3127,42 @@ export function signedEInvoiceChanges(
 export function einvoiceMovedSentence(moved: string[]): string {
   return moved.length
     ? ` What its e-invoice prints moved: ${einvoiceMovedWords(moved)}.`
+    : '';
+}
+
+export interface DirectionCorrected {
+  was: string;
+  now: string;
+}
+
+/**
+ * Issue 271: a draft payment that an older version typed by its party's role,
+ * and that now reads the way its money goes. Null when anything else in what
+ * was signed differs too: then the correction isn't the whole reason.
+ */
+export function directionCorrected(
+  stored: { snapshot: Record<string, unknown> },
+  current: Record<string, unknown>
+): DirectionCorrected | null {
+  const was = stored.snapshot?.paymentType;
+  const now = current.paymentType;
+  if (typeof was !== 'string' || typeof now !== 'string' || was === now)
+    return null;
+  const snapshot = { ...stored.snapshot, paymentType: now };
+  return contentMatches(
+    { snapshot, contentHash: contentHashOf(snapshot) },
+    current
+  )
+    ? { was, now }
+    : null;
+}
+
+/** " Pacioli corrected …", with its leading space ('' when it didn't). */
+export function directionCorrectedSentence(
+  corrected: DirectionCorrected | null
+): string {
+  return corrected
+    ? ` Pacioli corrected which way its money goes, from ${corrected.was} to ${corrected.now}: its invoices or its accounts decide that, not the party's role. Nothing else in it changed.`
     : '';
 }
 
@@ -3539,9 +3577,12 @@ export async function findCurrentApproval(
     documentContentOf(currentContent)?.einvoice
   );
   // Issue 273: another return is the reason, so no guess at one.
-  const moved = returnsMovedSentence(
-    args.doc ? await returnsMovedSince(args.doc, stale.requestedAt) : null
-  );
+  const direction = directionCorrected(stale, currentContent);
+  const moved =
+    directionCorrectedSentence(direction) ||
+    returnsMovedSentence(
+      args.doc ? await returnsMovedSince(args.doc, stale.requestedAt) : null
+    );
   throw new AgentToolError(
     'APPROVAL_STALE',
     `${schemaName} ${name} would not ${verb} what approval ${stale.id} (${
@@ -3562,6 +3603,7 @@ export async function findCurrentApproval(
       approvalStatus: stale.status,
       approvalContentHash: stale.contentHash,
       ...(einvoiceMoved.length ? { einvoiceMoved } : {}),
+      ...(direction ? { directionCorrected: direction } : {}),
     }
   );
 }
