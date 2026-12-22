@@ -427,9 +427,9 @@ export default language({
     'signedPosting.differs':
       '{account}: zatwierdzono {approved}, teraz {now}. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
     'signedPosting.movedTitle': 'Pacioli księguje teraz tylko pieniądze, które rzeczywiście przepłynęły.',
-    'signedPosting.movedIn': 'W chwili wniosku ta płatność miała zaksięgować {whole} na {account} i {back} z powrotem. Teraz księguje wpływ {now}, jeden raz. Saldo, rozliczony dług i odpis są takie same. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
-    'signedPosting.movedOut': 'W chwili wniosku ta płatność miała zaksięgować {whole} z {account} i {back} z powrotem. Teraz księguje wypływ {now}, jeden raz. Saldo, rozliczony dług i odpis są takie same. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
-    'signedPosting.movedNone': 'W chwili wniosku ta płatność miała zaksięgować {whole} jako wpływ i wypływ na {account}. Żadne pieniądze nie przepłynęły, więc teraz nic tam nie księguje. Saldo, rozliczony dług i odpis są takie same. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
+    'signedPosting.movedIn': 'W chwili wniosku ta płatność miała zaksięgować {whole} na {account} i {back} z powrotem. Teraz księguje wpływ {now}, jeden raz. Saldo, rozliczone zadłużenie i odpis są takie same. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
+    'signedPosting.movedOut': 'W chwili wniosku ta płatność miała zaksięgować {whole} z {account} i {back} z powrotem. Teraz księguje wypływ {now}, jeden raz. Saldo, rozliczone zadłużenie i odpis są takie same. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
+    'signedPosting.movedNone': 'W chwili wniosku ta płatność miała zaksięgować {whole} jako wpływ i wypływ na {account}. Żadne pieniądze nie przepłynęły, więc teraz nic tam nie księguje. Saldo, rozliczone zadłużenie i odpis są takie same. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
     'books.oldWriteOffs': 'Wpływy i wypływy zawierają po {amount}, które nie przepłynęły: różnice zamknięte przy płatnościach. Saldo jest prawidłowe.',
     'books.oldWriteOffTax.paid': 'Podatek za okres i podatek zapłacony są zawyżone o {amount} każdy: różnice zamknięte przy płatnościach. Nie był to zapłacony podatek. Kwota końcowa jest prawidłowa.',
     'books.oldWriteOffTax.payable': 'Podatek do zapłaty jest tu zawyżony o {amount}: różnice zamknięte przy płatnościach. Nie płać według tej linii. Saldo konta podatkowego jest prawidłowe.',
