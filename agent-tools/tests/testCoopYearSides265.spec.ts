@@ -11,6 +11,10 @@ import test from 'tape';
 import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
+import {
+  clearPostedReadingCaches,
+  Invoice,
+} from 'models/baseModels/Invoice/Invoice';
 import { LINE_PURPOSE, postedLines } from 'models/cooperative/linePurposes';
 import { incomeDistribution } from 'models/cooperative/distribution';
 import type { ValueKind } from 'models/cooperative/statementValues';
@@ -942,6 +946,7 @@ async function discounting(useMeasure: 'sales' | 'purchases' = 'sales') {
       amount: number;
       percent?: number;
       purpose?: string;
+      tax?: string;
     }[],
     more: { amount?: number; percent?: number; afterTax?: boolean } = {}
   ) => {
@@ -954,6 +959,7 @@ async function discounting(useMeasure: 'sales' | 'purchases' = 'sales') {
         item: l.item,
         rate: b.fyo.pesa(l.amount * M),
         quantity: 1,
+        ...(l.tax ? { tax: l.tax } : {}),
         ...(l.percent ? { itemDiscountPercent: l.percent } : {}),
         ...(l.purpose ? { [LINE_PURPOSE]: l.purpose } : {}),
       })),
@@ -1043,6 +1049,37 @@ test('a discount on one line comes off that line’s side only', async (t) => {
     { afterTax: true }
   );
   t.deepEqual(await own.split(), [50, 300, 0], 'the member’s line, too');
+  t.end();
+});
+
+test('an invoice from before its discount was shared over the lines (issue 122) counts the same', async (t) => {
+  const b = await discounting();
+  const proto = Invoice.prototype as { taxBaseWay: Invoice['taxBaseWay'] };
+  const now = proto.taxBaseWay;
+  proto.taxBaseWay = async function (this: Invoice) {
+    return this.submitted && !this._submitting ? await now.call(this) : 'old';
+  };
+  let name = '';
+  try {
+    name = await b.off(
+      'SalesInvoice',
+      MEMBER,
+      [
+        { item: INPUTS, amount: 100, tax: 'VAT-10-OUT' },
+        { item: OTHER, amount: 300, tax: 'VAT-10-OUT', purpose: 'others' },
+      ],
+      { amount: 40 }
+    );
+  } finally {
+    proto.taxBaseWay = now;
+    clearPostedReadingCaches();
+  }
+  const sold = (await b.fyo.doc.getDoc('SalesInvoice', name, {
+    skipDocumentCache: true,
+  })) as Invoice;
+  t.equal(await sold.taxBaseWay(), 'old', 'it reads as it posted');
+  t.deepEqual(await b.split(), [90, 270, 0], 'the discount’s own row, too');
+  t.deepEqual(await b.use(), { [MEMBER]: 90 });
   t.end();
 });
 
