@@ -4,6 +4,7 @@
   - **Goods:** the VAT goes into the stock, or into the cost of sales for what is already sold. For that, the bill has to be made from its goods receipt, at the same price. If an amount would be left on goods received not yet invoiced (3389), the approval says so, and what to do.
   - **Cancelling:** a sale, transfer or issue that the bill's VAT followed can be cancelled after the bill. Pacioli names both, in order. If the bill can't be cancelled, as it is paid or in a closed month, it says so.
   - **Fixed assets and prepaid costs** are at the price with VAT.
+  - **VAT you hold until a bill is paid,** on a tax template of your own (such as on 1388), goes into the cost too. Paying the bill then moves no VAT.
   - **The day that counts** is the invoice's own date. A debit note does what its bill did.
   - **Requests waiting for approval from before the update** have to be asked for again. Pacioli says so when you open them.
   - **Bills already posted don't change.** If their VAT is on 133, see the steps in [issue 287](https://github.com/therealtimex/pacioli/issues/287), and ask your accountant if the month is closed or you have filed.
