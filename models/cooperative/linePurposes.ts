@@ -106,6 +106,7 @@ export interface MarkNotCounted {
   why: 'line' | 'changed' | 'return' | 'purpose';
 }
 
+const purposeOrNull = (v: unknown) => (isPurpose(v) ? v : null);
 const text = (v: unknown) => String(v ?? '');
 const keyOf = (documentType: string, document: string) =>
   `${documentType}\n${document}`;
@@ -139,7 +140,7 @@ export async function postedLines(
     amount: (journal ? money(r.debit).sub(money(r.credit)) : money(r.amount))
       .store,
     item: text(r.item),
-    own: isPurpose(r[LINE_PURPOSE]) ? r[LINE_PURPOSE] : null,
+    own: purposeOrNull(r[LINE_PURPOSE]),
   }));
 }
 

@@ -41,7 +41,7 @@ const acc: Record<string, string> = {};
 const write = async (tool: string, input: Record<string, unknown>) =>
   (
     await invokeAgentTool(fyo, tool, {
-      idempotencyKey: `lines-${++seq}`,
+      idempotencyKey: `coop-lines-${++seq}`,
       agentId: 'coop-agent',
       reason: 'issue 265',
       ...input,
