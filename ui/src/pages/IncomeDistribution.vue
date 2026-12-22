@@ -103,14 +103,14 @@ async function onNamed(words: string) {
 /** Issue 265 step 5: an answer about the split recorded, or taken back. What
  * was typed in the other questions stays (keep). */
 const splitNotice = ref('');
-/** The last question was just answered: the split comes first (Product/UX). */
+/** The year was asked and is now known: the split comes first (Product/UX). */
 const splitDone = ref(false);
 provide(LAST_REASON, ref(''));
 async function onSplit(answer: SplitSaved, back = false) {
   const asking = !!page.value?.questions;
   await view.load({ keep: true });
   splitNotice.value = savedWords(answer, back, t);
-  splitDone.value = asking && !back && !page.value?.questions && !!d.value;
+  splitDone.value = asking && !!d.value;
   // While questions are left, SplitQuestions keeps the keyboard by them.
   if (page.value?.questions && !back) return;
   await nextTick();

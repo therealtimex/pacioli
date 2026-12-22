@@ -627,7 +627,13 @@ test('265: the last answer: the split comes first, under a short warning', async
     // Interest holds nothing up, but may still be asked below.
     const interest = lang === 'pl' ? null : { amount: '5000000' };
     const known = { questions: null, refusal: null, distribution: SPLIT };
-    const p = await open(last, { lang, next: [year({ ...known, interest })] });
+    const p = await open(last, {
+      lang,
+      next: [
+        year({ ...known, interest }),
+        year({ ...known, interest: null, answers: ANSWERS }),
+      ],
+    });
     t.equal(p.page.one('dist-split-done'), null, 'not while one is left');
     for (const x of ['members', 'others', 'fund'])
       await p.type(`split-tax-${x}`, '0');
@@ -655,6 +661,17 @@ test('265: the last answer: the split comes first, under a short warning', async
       'interest: said while it is open'
     );
     t.equal(p.page.byTest('dist-split-notice').length, 0, 'said once');
+    if (interest) {
+      const on = p.page.one('split-interest-no')!.props as On;
+      on.onChange!({});
+      await settle(2);
+      await p.save('split-interest');
+      t.equal(p.page.one('dist-split-done'), null, 'only that once');
+      t.equal(
+        flat(p.page.one('dist-split-notice')),
+        translate(lang, 'dist.q.recorded')
+      );
+    }
     p.page.unmount();
   }
   t.end();
