@@ -24,6 +24,7 @@ import {
 import { session, t } from '../lib/session';
 import { amt, day } from '../lib/format';
 import { documentTypeName } from '../lib/docTypes';
+import { paymentText } from '../lib/paymentMoney';
 import { api, handleError, token } from '../lib/useApi';
 import Button from './ui/Button.vue';
 import Input from './ui/Input.vue';
@@ -67,7 +68,11 @@ const facts = (r: RelatedRecord) => {
   return [
     f.date ? day(f.date) : '',
     f.who ?? '',
-    f.total !== null ? amt(f.total, f.currency) : '',
+    r.payment
+      ? paymentText(t, r.payment, (a) => amt(a, r.currency))
+      : f.total !== null
+      ? amt(f.total, f.currency)
+      : '',
   ]
     .filter(Boolean)
     .join(' · ');

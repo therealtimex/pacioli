@@ -6,6 +6,7 @@
  * own sums (it warns, never corrects). No Vue, no DOM.
  */
 import { sumUnits, toUnits, unitsToString } from './money';
+import type { PaymentMoney } from './view';
 
 export type Side = 'receivable' | 'payable';
 export const SIDES: readonly Side[] = ['receivable', 'payable'];
@@ -24,6 +25,8 @@ export interface StatementLine {
   /** + increases what the party owes (a customer) or is owed (a supplier). */
   amount: string;
   balance: string;
+  /** Task ac1 (issue 245): a payment with a write-off: `amount` is the debt. */
+  payment?: PaymentMoney;
   foreign: { currency: string; amount: string } | null;
 }
 export interface AgedItem {

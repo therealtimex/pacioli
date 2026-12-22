@@ -33,6 +33,8 @@ import { journalLinksOf } from 'models/baseModels/JournalEntry/journalLinks';
 import type { Doc } from 'fyo/model/doc';
 import { ModelNameEnum } from 'models/types';
 import { moneyToString } from './money';
+import { paymentMoneyOf } from './paymentMoney';
+import type { PaymentMoney } from './viewTypes';
 import type { QueryFilter } from 'utils/db/types';
 
 export type RelatedHow =
@@ -58,6 +60,8 @@ export interface RelatedRecord {
   /** The record's own total (an invoice's grand total, a payment's amount,
    * an entry's debits, a bank line's amount), in `currency`. */
   total: string | null;
+  /** Task ac1 (#245): a payment with a write-off: what moved, not `total`. */
+  payment?: PaymentMoney;
   currency: string | null;
   isReturn?: boolean;
   /** A journal entry's type, a payment's type. */
@@ -142,6 +146,7 @@ export async function describeRecord(
         'date',
         'party',
         'amount',
+        'writeoff',
         'paymentType',
         'submitted',
         'cancelled',
@@ -149,12 +154,18 @@ export async function describeRecord(
       filters: { name },
     })) as Record<string, unknown>[];
     if (!r) return missing;
+    const payment = paymentMoneyOf({
+      paymentType: r.paymentType,
+      amount: moneyToString(fyo.pesa((r.amount as string) ?? 0)),
+      writeoff: moneyToString(fyo.pesa((r.writeoff as string) ?? 0)),
+    });
     return {
       ...base,
       status: state(r),
       date: iso(r.date),
       party: (r.party as string) ?? null,
       total: moneyToString(fyo.pesa((r.amount as string) ?? 0)),
+      ...(payment ? { payment } : {}),
       currency: company,
       kind: (r.paymentType as string) ?? null,
     };

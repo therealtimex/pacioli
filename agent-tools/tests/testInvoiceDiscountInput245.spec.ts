@@ -28,7 +28,7 @@ import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideApproval, documentHash } from '../approvals';
 import { AgentToolError } from '../errors';
-import { discountProblems } from '../invoiceDiscount';
+import { discountProblems, discountView } from '../invoiceDiscount';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 
@@ -266,6 +266,21 @@ function company(country: string) {
     const again = await update(plain);
     t.equal(again.changed, false, 'updating it as it is changes nothing');
     t.equal(again.contentHash, plainHash);
+  });
+
+  test('ac1 (issue 253): discounts on the lines only, after tax, say so; before tax the answer is as before', async (t) => {
+    const doc = await c.stored(SI, plain);
+    await doc.set('discountAfterTax', true);
+    t.deepEqual(discountView(doc), {}, 'no line has a discount');
+    const line = (doc.items as Any[])[0];
+    await line.set('itemDiscountPercent', 10);
+    t.deepEqual(discountView(doc), { lineDiscountsAfterTax: true }, 'a percent');
+    await line.set('itemDiscountPercent', 0);
+    await line.set('setItemDiscountAmount', true);
+    await line.set('itemDiscountAmount', fyo.pesa(1));
+    t.deepEqual(discountView(doc), { lineDiscountsAfterTax: true }, 'an amount');
+    await doc.set('discountAfterTax', false);
+    t.deepEqual(discountView(doc), {}, 'before tax');
   });
 
   test('an amount: stored in amount mode, the percent zeroed; the answer shows it', async (t) => {

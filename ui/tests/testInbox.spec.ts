@@ -1509,6 +1509,53 @@ test('ui r169 (core r128): the Decided filter “Out of date”: the row’s bad
   t.end();
 });
 
+test('ac1 (#245): a payment with a write-off: the row says what was received first, its link too', async (t) => {
+  const payment = {
+    paymentType: 'Receive',
+    moved: '971.00',
+    writtenOff: '29.00',
+    settled: '1000.00',
+  };
+  const row = (id: string, more: Record<string, unknown>) =>
+    single({
+      id,
+      schemaName: 'Payment',
+      name: `PAY-${id}`,
+      requestedAt: '2026-06-02T02:00:00.000Z',
+      snapshot: { name: `PAY-${id}`, paymentType: 'Receive' },
+      overview: overview({
+        kind: 'payment',
+        total: { amount: '1000.00', currency: 'USD' },
+        parties: { first: 'Green Fig', more: 0 },
+        ...more,
+      }),
+    });
+  const { api } = fakeApi({
+    waiting: [row('0301', { payment }), row('0302', {})],
+  });
+  const m = await mountInbox('/approvals', api);
+  await waitFor(() => m.byTest('row-total').length === 2);
+  t.deepEqual(
+    m.byTest('row-total').map(flat),
+    [
+      '971.00 USD received · 29.00 written off · 1,000.00 settled',
+      '1,000.00 USD',
+    ],
+    'with a write-off; without one, as before'
+  );
+  const id = String(m.byTest('row-total')[0].props.id);
+  t.ok(
+    allNodes(m.root).some((n) =>
+      String(n.props['aria-labelledby'] ?? '')
+        .split(' ')
+        .includes(id)
+    ),
+    'the row’s link is named by it'
+  );
+  m.unmount();
+  t.end();
+});
+
 test('task 70: put the session back', (t) => {
   if (sharedSession && savedSession)
     Object.assign(sharedSession.session, savedSession);

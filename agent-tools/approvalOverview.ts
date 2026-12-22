@@ -13,11 +13,13 @@ import { adjustingSummary } from './einvoiceApproval';
 import { postingContent } from 'models/posting/postingContent';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { dateToISO } from './money';
+import { paymentMoneyOf } from './paymentMoney';
 import type {
   DocumentFacts,
   Overview,
   OverviewKind,
   OverviewType,
+  PaymentMoney,
   PaymentSettleView,
   ReplacementView,
 } from './viewTypes';
@@ -46,6 +48,11 @@ const rowsOf = (v: unknown) =>
  * stock transfer's grand total (negative for a credit note or a return), a
  * payment's amount, a journal entry's total debit, a stock movement's
  * amount, or an order's grand total. Null when its content has none.
+ *
+ * Task ac1 (the bookkeeper's v0.4.38 check): goods sent back to a supplier
+ * read as the value they post, below zero. Their grand total is the debit
+ * note's, less a discount the return's own rows don't take (#221). Content
+ * from before `posting` was signed keeps its grand total.
  */
 export function documentTotal(
   schemaName: string,
@@ -58,7 +65,47 @@ export function documentTotal(
     return rows.reduce((s, r) => s + (units(r.debit) ?? ZERO), ZERO);
   }
   if (schemaName === 'StockMovement') return units(content.amount);
+  if (
+    schemaName === 'PurchaseReceipt' &&
+    content.isReturn === true &&
+    rowsOf(content.posting).length
+  )
+    return -rowsOf(content.posting).reduce(
+      (s, r) => s + (units(r.debit) ?? ZERO),
+      ZERO
+    );
   return units(content.grandTotal);
+}
+
+/**
+ * Task ac1 (#245): what a payment writes off, from its content: null for
+ * any other document, a payment without a direction, or a figure that can't
+ * be read; zero when it writes nothing off.
+ */
+function writtenOffOf(
+  schemaName: string,
+  content: Record<string, unknown>
+): Units | null {
+  if (schemaName !== 'Payment') return null;
+  if (content.paymentType !== 'Receive' && content.paymentType !== 'Pay')
+    return null;
+  return units(content.writeoff || '0');
+}
+
+/** `payment` for one payment with a write-off, from its content; else {}. */
+function paymentMoneyIn(
+  schemaName: string,
+  content: Record<string, unknown>
+): { payment?: PaymentMoney } {
+  const payment =
+    schemaName === 'Payment'
+      ? paymentMoneyOf({
+          paymentType: content.paymentType,
+          amount: text(content.amount),
+          writeoff: text(content.writeoff),
+        })
+      : null;
+  return payment ? { payment } : {};
 }
 
 /**
@@ -107,7 +154,12 @@ export function overviewOf(
     } | null;
   }
 ): Overview {
-  const types: (OverviewType & { sum: Units | null; key: string })[] = [];
+  const types: (OverviewType & {
+    sum: Units | null;
+    key: string;
+    /** Task ac1: written off, summed; null once one can't be read. */
+    off: Units | null;
+  })[] = [];
   const parties: string[] = [];
   let from: string | null = null;
   let to: string | null = null;
@@ -145,15 +197,30 @@ export function overviewOf(
         total: null,
         currency,
         sum: ZERO,
+        off: ZERO,
       };
       types.push(t);
     }
     t.count++;
     const total = documentTotal(e.schemaName, c);
     t.sum = t.sum === null || total === null ? null : t.sum + total;
+    const off = writtenOffOf(e.schemaName, c);
+    t.off = t.off === null || off === null ? null : t.off + off;
   }
+  const moneyOf = (t: typeof types[number]): { payment?: PaymentMoney } => {
+    const payment =
+      t.off !== null && t.sum !== null
+        ? paymentMoneyOf({
+            paymentType: t.paymentType,
+            amount: formatUnits(t.sum),
+            writeoff: formatUnits(t.off),
+          })
+        : null;
+    return payment ? { payment } : {};
+  };
 
   let total: Overview['total'] = null;
+  let payment: { payment?: PaymentMoney } = {};
   if (options.till) {
     const net =
       (units(options.till.sales.total) ?? ZERO) -
@@ -170,11 +237,14 @@ export function overviewOf(
         x.currency === first.currency &&
         x.sum !== null
     );
-    if (one)
+    if (one) {
       total = {
         amount: formatUnits(types.reduce((s, x) => s + (x.sum ?? ZERO), ZERO)),
         currency: first.currency,
       };
+      // Payments of one direction and currency are one type.
+      payment = moneyOf(first);
+    }
   }
 
   return {
@@ -185,11 +255,16 @@ export function overviewOf(
       : singleKind(entries[0]?.schemaName ?? '', options.action ?? 'submit'),
     documents: entries.length,
     postedCount,
-    byType: types.map(({ key: _key, sum, ...t }) => ({
-      ...t,
-      total: sum === null ? null : formatUnits(sum),
-    })),
+    byType: types.map((x) => {
+      const { key: _key, sum, off: _off, ...t } = x;
+      return {
+        ...t,
+        total: sum === null ? null : formatUnits(sum),
+        ...moneyOf(x),
+      };
+    }),
     total,
+    ...payment,
     parties: {
       first: parties[0] ?? null,
       more: Math.max(0, parties.length - 1),
@@ -226,6 +301,7 @@ export function documentFacts(
       schemaName === 'JournalEntry' || STOCK.includes(schemaName)
         ? companyCurrency
         : text(content.currency) ?? companyCurrency,
+    ...paymentMoneyIn(schemaName, content),
   };
 }
 

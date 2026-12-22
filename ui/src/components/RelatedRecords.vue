@@ -19,7 +19,9 @@ import type { RelatedRow } from '../lib/related';
 import { t } from '../lib/session';
 import { amt, day } from '../lib/format';
 import { documentTypeName } from '../lib/docTypes';
+import { paymentText } from '../lib/paymentMoney';
 import Badge from './ui/Badge.vue';
+import PaymentMoney from './PaymentMoney.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -58,11 +60,16 @@ const how = (r: RelatedRow) =>
     : r.how === 'revalues' && r.line
     ? t('linkedRecords.how.revaluesLine', { line: r.line })
     : t(`linkedRecords.how.${r.how}`);
+/** A payment with a write-off, where its row says its own total. */
+const wholePayment = (r: RelatedRow) =>
+  r.amount?.kind === 'total' ? r.payment ?? null : null;
 const money = (r: RelatedRow) =>
   r.amount === null
     ? ''
     : r.amount.kind === 'settled'
     ? amt(r.amount.value, r.amount.currency)
+    : r.payment
+    ? paymentText(t, r.payment, (a) => amt(a, r.currency))
     : t('linkedRecords.total', {
         amount: amt(r.amount.value, r.amount.currency),
       });
@@ -175,10 +182,17 @@ const meta = (r: RelatedRow) =>
             {{ r.detail ?? '' }}
           </td>
           <td
-            class="related-wide num whitespace-nowrap"
+            class="related-wide num"
+            :class="wholePayment(r) ? '' : 'whitespace-nowrap'"
             data-test="related-amount"
           >
-            <template v-if="r.amount && r.amount.kind === 'total'"
+            <!-- Task ac1 (issue 245): with a write-off, what moved comes first. -->
+            <PaymentMoney
+              v-if="wholePayment(r)"
+              :payment="wholePayment(r)!"
+              :currency="null"
+            />
+            <template v-else-if="r.amount && r.amount.kind === 'total'"
               ><span class="text-text-muted">{{
                 t('linkedRecords.totalWord')
               }}</span>

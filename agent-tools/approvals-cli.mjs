@@ -178,6 +178,11 @@ function signatureText(d) {
   }
 }
 
+// Task ac1 (#245): a payment with a write-off is named by the money that
+// moved; its amount is the debt it settles.
+const offWords = (p) =>
+  p ? `  (${p.writtenOff} written off, ${p.settled} settled)` : '';
+
 function line(a) {
   const c = contentOf(a);
   const who = a.decision ? `${a.decision.decision} by ${a.decision.approverId} (${a.decision.approverKind})` : '';
@@ -187,8 +192,8 @@ function line(a) {
     actionLabel(a).padEnd(6),
     `${a.schemaName} ${a.name}`.padEnd(26),
     `${String(c.party ?? '')}`.padEnd(22),
-    String(c.grandTotal ?? c.amount ?? jeTotal(c)).padStart(14),
-    `  by ${a.requestedBy}`,
+    String(a.overview?.payment?.moved ?? c.grandTotal ?? c.amount ?? jeTotal(c)).padStart(14),
+    `${offWords(a.overview?.payment)}  by ${a.requestedBy}`,
     who ? `  ${who}` : '',
   ].join(' ');
 }
@@ -218,7 +223,11 @@ function show(a) {
   }
   out.push('');
   if (a.schemaName === 'Payment') {
-    out.push(`${s.paymentType} ${s.amount} ${s.currency ?? ''}  party ${s.party}  date ${s.date}  method ${s.paymentMethod}`);
+    const p = a.overview?.payment;
+    const figures = p
+      ? `${p.moved} ${s.currency ?? ''}${offWords(p)}`
+      : `${s.amount} ${s.currency ?? ''}`;
+    out.push(`${s.paymentType} ${figures}  party ${s.party}  date ${s.date}  method ${s.paymentMethod}`);
     out.push(`from ${s.account} → to ${s.paymentAccount}`);
     for (const f of s.for ?? []) out.push(`  against ${f.referenceType} ${f.referenceName}: ${f.amount}`);
   } else if (a.schemaName === 'JournalEntry') {
