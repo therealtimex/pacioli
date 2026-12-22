@@ -239,7 +239,9 @@ export function within(want: Money, left: Money): Money {
  * - `discount` (d): the line's discount × q ÷ the line's quantity.
  * - `left` (u): units of the receipt's lot still there after every posted
  *   entry (`receiptLotsLeft`), at most q, less what earlier lines of this
- *   invoice took.
+ *   invoice took. Not less what an earlier invoice of the receipt took: a
+ *   receipt has one (draftInvoiceFromStockTransfer refuses a second). If two
+ *   are ever allowed, each would put its discount or VAT on the same units.
  * - `inStock` (h) = round(d × u ÷ q): Cr 1561, and a value-only stock entry
  *   of −h on the lot's last u units; `sold` (g) = d − h: Cr 632.
  *

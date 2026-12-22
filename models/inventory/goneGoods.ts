@@ -77,7 +77,9 @@ interface Posted {
   referenceType: string;
   referenceName: string;
   date: string;
-  /** A debit note takes back what a bill did, so it is counted apart. */
+  /** The invoice it is about: itself, a note's or a correction's. */
+  invoice: string;
+  /** A debit note takes units of its invoice back: it bills none. */
   note: boolean;
   receipt: string;
   parts: { key: string; item: string; units: number; amount: Money }[];
@@ -87,7 +89,9 @@ interface Posted {
  * Of the purchase invoices, debit notes and discount corrections dated from
  * `fromDate` to `toDate`, what each put on goods that were gone, by the place
  * and day the goods left. Several bills of one receipt take its gone units in
- * the order they left. Units whose way can't be followed (gone before Pacioli
+ * the order they left, and a debit note takes those of its own bill. A
+ * correction stands in for its bill, which posted no split (else it is
+ * refused: ALREADY_SPLIT). Units whose way can't be followed (gone before Pacioli
  * recorded lots, issue 63) are not in it.
  */
 export async function goneGoodsAmounts(
@@ -106,13 +110,14 @@ export async function goneGoodsAmounts(
   const read: ValuedEntry[] = await valuedEntries(fyo, toDate);
   const out: GoneGoodsAmount[] = [];
   for (const receipt of receipts) {
-    // Units of the receipt that its earlier bills, or notes, were for.
+    // Units of the receipt that its earlier bills were for, where each bill's
+    // own begin, and how many of those its earlier notes were for.
     const billed = new Map<string, number>();
+    const begins = new Map<string, number>();
     const noted = new Map<string, number>();
     for (const { load, date } of all.filter((d) => d.receipt === receipt)) {
       const doc = await load();
       if (!doc.parts.length) continue;
-      const taken = doc.note ? noted : billed;
       const { out: gone } = await unitsGone(
         fyo,
         receipt,
@@ -121,17 +126,23 @@ export async function goneGoodsAmounts(
         read
       );
       for (const p of doc.parts) {
-        let skip = taken.get(p.key) ?? 0;
-        taken.set(p.key, round(skip + p.units));
+        const own = `${doc.invoice}\u0000${p.key}`;
+        const before = (doc.note ? noted.get(own) : billed.get(p.key)) ?? 0;
+        if (doc.note) noted.set(own, round(before + p.units));
+        else billed.set(p.key, round(before + p.units));
+        if (!doc.note && !begins.has(own)) begins.set(own, before);
+        let skip = doc.note ? round(before + (begins.get(own) ?? 0)) : before;
+        // `units` comes from amounts: a hair off is all of them.
+        const isRest = (n: number) => n > 1e-4;
         let rest = p.units;
         let given = fyo.pesa(0);
         for (const x of gone.get(p.key) ?? []) {
           const passed = Math.min(skip, x.units);
           skip = round(skip - passed);
           const take = Math.min(rest, round(x.units - passed));
-          if (!(take > 0)) continue;
+          if (!(take > 0) || !isRest(rest)) continue;
           rest = round(rest - take);
-          const amount = rest
+          const amount = isRest(rest)
             ? roundHalfAwayFromZero(
                 p.amount.mul(String(take)).div(String(p.units)),
                 decimals
@@ -259,6 +270,7 @@ async function documentsOf(
           referenceName: i.name,
           date: i.day,
           receipt: receiptOfInvoice(i.name)!,
+          invoice: i.returnAgainst || i.name,
           note: Boolean(i.returnAgainst),
         };
         if (!head.note)
@@ -299,6 +311,7 @@ async function documentsOf(
       referenceName: j.name!,
       date: dayOf(j.date),
       receipt,
+      invoice,
       note: false,
     };
     out.push({

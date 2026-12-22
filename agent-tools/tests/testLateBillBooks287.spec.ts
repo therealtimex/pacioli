@@ -13,6 +13,7 @@
  */
 import test from 'tape';
 import type { Doc } from 'fyo/model/doc';
+import { draftInvoiceFromStockTransfer } from 'models/inventory/stockLinks';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { Any, closeAll } from './vatCompany287';
 import { day, Goods, goods, METHODS } from './vatGoods287';
@@ -260,13 +261,20 @@ test('a second bill of the receipt is for the units after the first’s', async 
   await g.ship(a, '2026-08-20', 3);
   await g.ship(a, '2026-09-01', 4);
   await halfBill(g, r, a, '2026-09-05');
-  await halfBill(g, r, a, '2026-09-06');
+  const two = await halfBill(g, r, a, '2026-09-06');
   const { sections, ties } = await stock(g, SEPTEMBER);
   // Each puts 30,000 on the 3 that are left, and 20,000 on 2 that are gone:
   // the first's went in August, and of the second's, one in September.
   t.deepEqual(
     sections[0].filter((x) => x[1] !== null).map((x) => x[1]),
     [30000, 40000, 70000]
+  );
+  // The second's note takes back the second's units, not the first's.
+  await g.noteOf(two, '2026-09-07', { [a]: 5 });
+  const after = (await stock(g, SEPTEMBER)).sections[0];
+  t.deepEqual(
+    after.filter((x) => x[1] !== null).map((x) => x[1]),
+    [30000, 40000, -40000, 30000]
   );
   t.ok(ties);
 });
@@ -342,6 +350,59 @@ test('in any order within the period, every unit is at its whole price', async (
     }
 });
 
+test('an entry that corrects an older bill’s discount', async (t) => {
+  for (const method of METHODS) {
+    const g = await goods(method);
+    const a = await g.item();
+    const r = await received(g, a);
+    const d = await draftInvoiceFromStockTransfer(g.fyo, {
+      transferType: 'PurchaseReceipt',
+      transfer: r.name!,
+      date: '2026-08-10',
+    });
+    await g.ship(a, '2026-08-05', 3);
+    await g.ship(a, '2026-09-02', 4);
+    const bill = (await g.fyo.doc.getDoc('PurchaseInvoice', d.name)) as Invoice;
+    await (bill.items as Doc[])[0].setMultiple({
+      tax: null,
+      itemDiscountPercent: 10,
+    });
+    await bill.sync();
+    // As it posted before issue 221: its discount stays on 3389.
+    const before = bill.beforeSubmit.bind(bill);
+    bill.beforeSubmit = async () => {
+      await before();
+      (bill as unknown as { _receiptParts: unknown[] })._receiptParts = [];
+    };
+    await bill.submit();
+    const drafted = await g.write('draft_receipt_discount_correction', {
+      invoice: bill.name,
+      date: '2026-09-10',
+    });
+    const entry = await g.fyo.doc.getDoc(
+      'JournalEntry',
+      drafted.journalEntry.name
+    );
+    await entry.submit();
+    const { sections, ties } = await stock(g, SEPTEMBER);
+    // 100,000 less the 30,000 of August's 3 units.
+    t.deepEqual(
+      sections[0].slice(-4),
+      [
+        [entry.name, -70000, null, 270000, 'Chiết khấu trên hóa đơn'],
+        ['total', -70000, 360000, null],
+        ['priceDifference', null, 0, null],
+        ['closing', null, null, 270000],
+      ],
+      method
+    );
+    t.ok(ties);
+    const book = await costs(g, 'VN-S2b-DNSN', SEPTEMBER);
+    t.deepEqual(book.rows[book.rows.length - 1], ['a', entry.name, -70000]);
+    t.ok(book.ties);
+  }
+});
+
 test('all of them gone, and those of another store', async (t) => {
   const g = await goods('FIFO');
   const a = await g.item();
@@ -370,9 +431,6 @@ test('a line of the bill’s own on a cost account stays what it is', async (t) 
   const a = await g.item();
   const r = await received(g, a);
   await g.ship(a, '2026-08-05', 4);
-  const { draftInvoiceFromStockTransfer } = await import(
-    'models/inventory/stockLinks'
-  );
   const d = await draftInvoiceFromStockTransfer(g.fyo, {
     transferType: 'PurchaseReceipt',
     transfer: r.name!,
