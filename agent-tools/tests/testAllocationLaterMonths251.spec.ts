@@ -123,7 +123,13 @@ inCompany('a later entry holding part of the month', async (t, c) => {
     ['1000000.00', [], [april]],
     'the line says what was due and names the later entry'
   );
-  t.ok(l.words.en.includes(april) && l.words.vi.includes(april), l.words.en);
+  t.ok(
+    l.words.en.includes(april) &&
+      l.words.vi.includes(april) &&
+      l.words.vi.includes('còn phải phân bổ') &&
+      !/khấu hao|depreciation/i.test(JSON.stringify(l.words)),
+    `${l.words.en} / ${l.words.vi}`
+  );
   t.equal((await c.allocate('2026-04')).journalEntry, null, 'April is whole');
   t.deepEqual(
     linesOf(await c.allocate('2026-05')),
