@@ -872,6 +872,10 @@ export default language({
     'doc.post': 'Approving posts this draft to the ledger exactly as shown.',
     'doc.lines': 'Ledger lines',
     'doc.linesIn': 'Ledger lines (amounts in {currency})',
+    // Task ac1 (issue 253): a line's own discount, in its row.
+    'doc.lineDiscount.off': 'Discount {how}',
+    'doc.lineDiscount.each': '{amount} off each unit',
+    'doc.lineDiscount.net': 'After discount',
     'doc.items': 'Items',
     'doc.taxes': 'Taxes',
     'doc.references': 'Against',

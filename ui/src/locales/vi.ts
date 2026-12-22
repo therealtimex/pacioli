@@ -838,6 +838,10 @@ export default language({
     'doc.post': 'Phê duyệt sẽ ghi sổ chứng từ nháp này đúng như hiển thị.',
     'doc.lines': 'Dòng sổ cái',
     'doc.linesIn': 'Dòng sổ cái (số tiền theo {currency})',
+    // Task ac1 (issue 253): a line's own discount, in its row.
+    'doc.lineDiscount.off': 'Chiết khấu {how}',
+    'doc.lineDiscount.each': '{amount} trên mỗi đơn vị',
+    'doc.lineDiscount.net': 'Sau chiết khấu',
     'doc.items': 'Hàng hóa, dịch vụ',
     'doc.taxes': 'Thuế',
     'doc.references': 'Thanh toán cho',

@@ -588,6 +588,16 @@ test('fa3 note: the words, the entries, the disclosure, the way out', async (t) 
   t.end();
 });
 
+/** The lines before the steps: two when only unnamed entries are in question. */
+function steps0(html: string): number {
+  const said = textsByTest(html, 'fa-way-out-step');
+  return (['en', 'vi', 'pl'] as const).some((l) =>
+    said.includes(plain(words(l)['fixedAssetWarning.wayOut.checkEntries']))
+  )
+    ? 2
+    : 0;
+}
+
 test('ac1 note: entries naming no asset are checked first; rejected only if one is this asset’s depreciation, word for word (en)', (t) => {
   const w = words('en');
   t.deepEqual(
@@ -998,6 +1008,19 @@ test('fa3 note: the way out is a label and one step per line, in each case, cont
           textsByTest(html, 'fa-way-out-step'),
           stepWords(lang, c, context),
           `${what}: each action on its own line, in order`
+        );
+        // Product/UX ac1 S3: the way that ends there stands before the list.
+        const checks = steps0(html);
+        t.equal(
+          (html.split('<ol')[0].match(/data-first/g) ?? []).length,
+          checks,
+          `${lang}: ${
+            checks ? 'the check and its end' : 'nothing'
+          } before the steps`
+        );
+        t.notOk(
+          /data-first/.test(html.split('<ol')[1] ?? ''),
+          `${lang}: the steps are for the other way only`
         );
         const factText = textsByTest(html, 'fa-way-out-fact');
         t.equal(factText.length, facts.length, `${what}: the facts`);

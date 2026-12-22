@@ -943,7 +943,7 @@ test('ac1 (issue 253): what can’t be checked is shown as entered; totals that 
     'after tax: expected, not marked'
   );
   t.equal(
-    amounts({ ...LINES_PAGE, discountAfterTax: true }, 'USD')?.fallback,
+    amounts({ ...LINES_PAGE, lineDiscountsAfterTax: true }, 'USD')?.fallback,
     'afterTax',
     'the page’s answer says it too'
   );
@@ -970,6 +970,236 @@ test('ac1 (issue 253): what can’t be checked is shown as entered; totals that 
     'discounting is off: no discount is given, so none is shown'
   );
   t.equal(read({ items: [line({})] }), null, 'no line has one');
+  t.end();
+});
+
+const broken = (o: Doc, currency = 'USD') =>
+  view(o, currency).lineDiscounts?.map(
+    (l) => l && [l.percent, l.each, l.off, l.net]
+  ) ?? null;
+const cents = (v: unknown) => Math.round(Number(v) * 100);
+/** Each line’s own figures add up to the box’s, to the unit. */
+function addsUp(t: test.Test, o: Doc, name: string) {
+  const v = view(o, 'USD');
+  const items = o.items as Doc[];
+  const sum = (f: (i: number) => unknown) =>
+    items.reduce((x, _, i) => x + cents(f(i)), 0);
+  const box = (k: string) =>
+    cents(v.amounts?.rows.find((r) => r.key === k)?.amount ?? 0);
+  const l = v.lineDiscounts ?? [];
+  t.equal(
+    sum((i) => l[i]?.off ?? 0),
+    box('amounts.discountsLines'),
+    `${name}: the discounts add up to the box’s`
+  );
+  t.equal(
+    sum((i) => l[i]?.net ?? items[i].amount),
+    box('amounts.beforeTax') - box('amounts.discountBefore'),
+    `${name}: the lines after them add up to what they leave`
+  );
+}
+/** Real documents’ figures, as the core made them (USD, tax 7.25%). */
+const bill = (
+  lines: [string, string, string, string][],
+  netTotal: string,
+  tax: string,
+  grandTotal: string,
+  o: Doc = {}
+): Doc => ({
+  ...LINES,
+  items: lines.map(([quantity, amount, each, percent], i) => ({
+    item: `Item ${i + 1} (sample)`,
+    quantity,
+    amount,
+    itemDiscountAmount: each,
+    itemDiscountPercent: percent,
+  })),
+  netTotal,
+  taxes: [{ account: 'Tax', amount: tax }],
+  grandTotal,
+  ...o,
+});
+
+test('ac1 (issue 253, Product/UX S2): each discounted line says its discount and what it leaves, adding up to the box to the unit', (t) => {
+  t.deepEqual(
+    broken(LINES),
+    [['7.5', null, '-7.50', '92.49'], null],
+    'a percentage; the line without one says nothing'
+  );
+  t.deepEqual(broken(LINES_PAGE), broken(LINES), 'the page: the same');
+  t.deepEqual(
+    broken({ ...LINES, items: [...(LINES.items as Doc[])].reverse() }),
+    [null, ['7.5', null, '-7.50', '92.49']],
+    'on its own line, whichever comes first'
+  );
+  addsUp(t, LINES, 'a percentage');
+  const amount = bill(
+    [
+      ['3', '99.99', '1.11', '0'],
+      ['7', '69.93', '0.00', '3'],
+    ],
+    '169.92',
+    '11.93',
+    '176.42'
+  );
+  t.deepEqual(
+    broken(amount),
+    [
+      [null, '1.11', '-3.33', '96.66'],
+      ['3', null, '-2.10', '67.83'],
+    ],
+    'an amount off each unit, and a percentage'
+  );
+  addsUp(t, amount, 'an amount');
+  // The price entered with its tax in it: 100.00, 49.99 and 10.00.
+  const taxed = bill(
+    [
+      ['3', '93.24', '0.00', '10'],
+      ['2', '66.66', '1.05', '0'],
+      ['1', '9.32', '0.00', '0'],
+    ],
+    '169.22',
+    '11.44',
+    '169.24'
+  );
+  t.deepEqual(
+    broken(taxed),
+    [['10', null, '-9.32', '83.92'], [null, '1.05', '-2.10', '64.56'], null],
+    'tax included in the price'
+  );
+  addsUp(t, taxed, 'tax included');
+  const back = bill(
+    [['-2', '-66.66', '0.00', '7.5']],
+    '-66.66',
+    '-4.47',
+    '-66.13',
+    { isReturn: true }
+  );
+  t.deepEqual(broken(back), [['7.5', null, '5.00', '-61.66']], 'signed');
+  addsUp(t, back, 'a credit note');
+  t.end();
+});
+
+test('ac1 (issue 253): lines discounted under a discount off the whole invoice say theirs too', (t) => {
+  const whole = bill(
+    [
+      ['3', '99.99', '0.00', '7.5'],
+      ['1', '50.00', '0.00', '0'],
+    ],
+    '149.99',
+    '9.97',
+    '147.46',
+    { discountAmount: '5.00' }
+  );
+  t.deepEqual(broken(whole), [['7.5', null, '-7.50', '92.49'], null]);
+  addsUp(t, whole, 'and an amount off it all');
+  const percent = bill(
+    [
+      ['3', '99.99', '0.00', '7.5'],
+      ['7', '69.93', '1.11', '0'],
+      ['1', '50.00', '0.00', '0'],
+    ],
+    '219.92',
+    '14.39',
+    '212.90',
+    { discountPercent: '3' }
+  );
+  t.deepEqual(
+    broken(percent),
+    [['7.5', null, '-7.50', '92.49'], [null, '1.11', '-7.77', '62.16'], null],
+    '3% of the rest makes up the box’s one figure'
+  );
+  t.deepEqual(
+    broken({ ...percent, taxes: [{ account: 'Tax', amount: '14.40' }] }),
+    [['7.5', null, null, null], [null, '1.11', null, null], null],
+    'a cent apart: only what was entered'
+  );
+  t.end();
+});
+
+test('ac1 (issue 253): a line’s figures are never worked out when they don’t add up', (t) => {
+  const both = (grandTotal: string) =>
+    broken({
+      ...TWO,
+      items: [line({ itemDiscountAmount: '3.00', itemDiscountPercent: '10' })],
+      grandTotal,
+    });
+  t.deepEqual(both('94.00'), [[null, '3.00', '-6.00', '94.00']], 'the amount');
+  t.deepEqual(both('90.00'), [['10', null, '-10.00', '90.00']], 'the percent');
+  t.deepEqual(both('92.00'), [['10', '3.00', null, null]], 'neither: both');
+  t.deepEqual(both('100.00'), null, 'discounting is off: nothing');
+  // 3.00 each or 10%, on two alike: 16.00 either way round.
+  const two = {
+    ...TWO,
+    netTotal: '200.00',
+    items: [1, 2].map(() =>
+      line({ itemDiscountAmount: '3.00', itemDiscountPercent: '10' })
+    ),
+    grandTotal: '184.00',
+  };
+  t.equal(view(two, 'USD').amounts?.worked, true, 'the box still adds up');
+  t.deepEqual(
+    broken(two),
+    [
+      ['10', '3.00', null, null],
+      ['10', '3.00', null, null],
+    ],
+    'which line takes which isn’t known, so it isn’t said'
+  );
+  t.deepEqual(
+    broken({ ...LINES, grandTotal: '109.92' }),
+    [['7.5', null, null, null], null],
+    'a cent apart: the box says its own sum, the line only what was entered'
+  );
+  t.deepEqual(
+    broken({ ...LINES, discountAfterTax: true }),
+    [['7.5', null, null, null], null],
+    'after tax: as entered'
+  );
+  t.deepEqual(
+    broken({ ...LINES, items: (LINES.items as Doc[]).slice(0, 1) }),
+    [['7.5', null, null, null]],
+    'the lines don’t make up the total before discount'
+  );
+  t.end();
+});
+
+test('ac1 (issue 253): the item table’s words, in every language', async (t) => {
+  const doc = bill(
+    [
+      ['3', '99.99', '1.11', '0'],
+      ['7', '69.93', '0.00', '3'],
+    ],
+    '169.92',
+    '11.93',
+    '176.42'
+  );
+  for (const [lang, want] of [
+    [
+      'en',
+      [
+        '99.99 Discount 1.11 off each unit: −3.33 After discount: 96.66',
+        '69.93 Discount 3%: −2.10 After discount: 67.83',
+      ],
+    ],
+    [
+      'vi',
+      [
+        '99,99 Chiết khấu 1,11 trên mỗi đơn vị: −3,33 Sau chiết khấu: 96,66',
+        '69,93 Chiết khấu 3%: −2,10 Sau chiết khấu: 67,83',
+      ],
+    ],
+    [
+      'pl',
+      [
+        '99,99 Rabat 1,11 na jednostkę: −3,33 Po rabacie: 96,66',
+        '69,93 Rabat 3%: −2,10 Po rabacie: 67,83',
+      ],
+    ],
+  ] as [typeof session.lang, string[]][]) {
+    const said = await text(doc, lang, 'USD');
+    for (const w of want) t.ok(said.includes(w), `${lang}: ${w}`);
+  }
   t.end();
 });
 

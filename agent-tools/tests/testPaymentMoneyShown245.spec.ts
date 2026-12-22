@@ -28,6 +28,11 @@ import { decideApproval } from '../approvals';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { linkCandidates } from '../relatedRecords';
+import { getApprovalTool, requestApproval } from '../tools/approvals';
+import {
+  getBatchApprovalTool,
+  requestBatchApprovalTool,
+} from '../tools/batches';
 import { getUnitLedgerTool } from '../tools/hoaUnits';
 import { getPrintDataTool } from '../tools/print';
 
@@ -68,6 +73,17 @@ test('ac1 (rcp1 follow-ups 4 and 6): the tools say which figure is money', (t) =
     ),
     'get_unit_ledger'
   );
+  for (const tool of [
+    requestApproval,
+    getApprovalTool,
+    requestBatchApprovalTool,
+    getBatchApprovalTool,
+  ])
+    t.match(
+      tool.description,
+      /`overview\.payment` .*`total` is the debt settled; say `moved`, never `total`, as what was received or paid/,
+      tool.name
+    );
   t.end();
 });
 

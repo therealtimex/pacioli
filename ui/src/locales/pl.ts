@@ -955,6 +955,10 @@ export default language({
       'Zatwierdzenie księguje ten szkic dokładnie tak, jak go pokazano.',
     'doc.lines': 'Zapisy księgowe',
     'doc.linesIn': 'Zapisy księgowe (kwoty w {currency})',
+    // Task ac1 (issue 253): a line's own discount, in its row.
+    'doc.lineDiscount.off': 'Rabat {how}',
+    'doc.lineDiscount.each': '{amount} na jednostkę',
+    'doc.lineDiscount.net': 'Po rabacie',
     'doc.items': 'Pozycje',
     'doc.taxes': 'Podatki',
     'doc.references': 'Rozliczenie z',

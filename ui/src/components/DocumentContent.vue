@@ -12,6 +12,7 @@ import {
   taxRowsByRate,
   type SignedTaxRate,
   type Imbalance,
+  type LineBreakdown,
   type Snapshot,
   type TaxChosen,
 } from '../lib/view';
@@ -203,6 +204,33 @@ const typeName = (
  */
 const amountsFigure = (r: { amount?: string; percent?: string }) =>
   r.amount !== undefined ? amt(r.amount, docCurrency.value) : `${num(r.percent)}%`;
+/** Task ac1: a discounted line's words: what is off it, then what is left. */
+function lineFigures(l: LineBreakdown) {
+  const how = [
+    ...(l.percent !== null ? [`${num(l.percent)}%`] : []),
+    ...(l.each !== null
+      ? [t('doc.lineDiscount.each', { amount: amt(l.each, docCurrency.value) })]
+      : []),
+  ].join(', ');
+  return [
+    {
+      test: 'item-discount',
+      label: t('doc.lineDiscount.off', { how }),
+      figure: l.off === null ? '' : amt(l.off, docCurrency.value),
+      quiet: true,
+    },
+    ...(l.net === null
+      ? []
+      : [
+          {
+            test: 'item-net',
+            label: t('doc.lineDiscount.net'),
+            figure: amt(l.net, docCurrency.value),
+            quiet: false,
+          },
+        ]),
+  ];
+}
 const amountsLabel = (r: { key: string; params?: Record<string, string> }) =>
   t(
     r.key,
@@ -735,6 +763,21 @@ const isFigure = (key: string) =>
                 :data-label="t('doc.col.amount')"
               >
                 {{ amt(r.amount, docCurrency) }}
+                <!-- Task ac1 (issue 253, Product/UX S2): the line's own
+                     discount and what it leaves, under what it is off. -->
+                <template v-if="view.lineDiscounts?.[i]"
+                  ><span
+                    v-for="f in lineFigures(view.lineDiscounts[i]!)"
+                    :key="f.test"
+                    class="block text-sm whitespace-normal"
+                    :class="f.quiet ? 'text-text-muted' : ''"
+                    :data-test="f.test"
+                    >{{ f.label
+                    }}<template v-if="f.figure"
+                      >: <span class="whitespace-nowrap">{{ f.figure }}</span></template
+                    ></span
+                  ></template
+                >
               </td>
               <td
                 class="whitespace-nowrap"

@@ -351,7 +351,7 @@ export function discountView(doc: Doc) {
     const lines = (doc.items ?? []) as Doc[];
     return doc.discountAfterTax &&
       lines.some((r) => r.setItemDiscountAmount || r.itemDiscountPercent)
-      ? { discountAfterTax: true }
+      ? { lineDiscountsAfterTax: true }
       : {};
   }
   const byAmount = !!doc.setDiscountAmount;

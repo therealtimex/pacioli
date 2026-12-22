@@ -274,11 +274,11 @@ function company(country: string) {
     t.deepEqual(discountView(doc), {}, 'no line has a discount');
     const line = (doc.items as Any[])[0];
     await line.set('itemDiscountPercent', 10);
-    t.deepEqual(discountView(doc), { discountAfterTax: true }, 'a percent');
+    t.deepEqual(discountView(doc), { lineDiscountsAfterTax: true }, 'a percent');
     await line.set('itemDiscountPercent', 0);
     await line.set('setItemDiscountAmount', true);
     await line.set('itemDiscountAmount', fyo.pesa(1));
-    t.deepEqual(discountView(doc), { discountAfterTax: true }, 'an amount');
+    t.deepEqual(discountView(doc), { lineDiscountsAfterTax: true }, 'an amount');
     await doc.set('discountAfterTax', false);
     t.deepEqual(discountView(doc), {}, 'before tax');
   });

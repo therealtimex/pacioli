@@ -139,7 +139,12 @@ function laterList(es: FixedAssetLaterEntry[]): string {
  * "What to do" label and each action on its own line. Steps are whole sentences; the facts name every warned asset and
  * each later entry once (verifier fa3 interim 2, A).
  */
-const wayOut = computed((): { facts: string[]; steps: string[] } => {
+const wayOut = computed((): {
+  facts: string[];
+  /** Before the steps: what to check, and when nothing is to be done. */
+  first: string[];
+  steps: string[];
+} => {
   const c = props.context;
   const k = (key: string) => t(`fixedAssetWarning.wayOut.${key}`);
   const fact = (key: string, kind: 'laterDrafts' | 'laterPosted') =>
@@ -177,13 +182,15 @@ const wayOut = computed((): { facts: string[]; steps: string[] } => {
         ? [fact(discard ? 'factDrafts' : 'factDraftsCounted', 'laterDrafts')]
         : []),
     ],
+    first: onlyUnnamed
+      ? [
+          k('checkEntries'),
+          t(`fixedAssetWarning.wayOut.ifNotTheirs.${c}`, { assets }),
+        ]
+      : [],
     steps: [
       ...(onlyUnnamed
-        ? [
-            k('checkEntries'),
-            t(`fixedAssetWarning.wayOut.ifNotTheirs.${c}`, { assets }),
-            k(`ifTheirs.${reject}`),
-          ]
+        ? [k(`ifTheirs.${reject}`)]
         : check
         ? [k('checkLater'), k(`ifNotRight.${reject}`)]
         : [k(reject)]),
@@ -420,6 +427,18 @@ const quietAttrs = computed(() =>
           data-test="fa-way-out-label"
         >
           {{ t('fixedAssetWarning.wayOut.label') }}
+        </p>
+        <!-- Task ac1 (Product/UX S3): the way that ends here stands apart
+             from the steps for the other. -->
+        <p
+          v-for="(step, i) in wayOut.first"
+          :key="`first-${i}`"
+          class="mb-2 break-words"
+          :class="i ? 'font-medium' : ''"
+          data-test="fa-way-out-step"
+          data-first
+        >
+          {{ step }}
         </p>
         <ol
           class="list-decimal space-y-1 break-words pl-5"
