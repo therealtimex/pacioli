@@ -30,7 +30,12 @@ const words = (c: TaxChosen) => {
     :title="t('taxChosen.title')"
     data-test="tax-chosen"
   >
-    <p v-for="c in chosen" :key="c.row" data-test="tax-chosen-line">
+    <p
+      v-for="(c, i) in chosen"
+      :key="c.row"
+      :class="{ 'mt-2': i > 0 }"
+      data-test="tax-chosen-line"
+    >
       {{ words(c) }}
     </p>
   </Notice>
