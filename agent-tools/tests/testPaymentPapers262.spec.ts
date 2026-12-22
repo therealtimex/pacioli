@@ -493,7 +493,9 @@ for (const co of COMPANIES) {
     const p = await pay('SalesInvoice', '2026-04-02');
     await post('Payment', p.payment);
     const { model, texts } = await print(p.payment);
-    t.equal(after(texts, W.amount[co.lang]), `${n.settled} ${co.currency}`);
+    // Issue 266: a Vietnamese company's own paper says "Số tiền".
+    const label = co.country === 'Vietnam' ? 'Số tiền' : W.amount[co.lang];
+    t.equal(after(texts, label), `${n.settled} ${co.currency}`);
     t.deepEqual(
       Object.keys(model.payment),
       [

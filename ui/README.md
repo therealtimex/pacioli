@@ -104,7 +104,7 @@ Under **Lists**, with quotes, prices and contacts.
 No page shows a schema name. `lib/docTypes.ts` names every document type in words (en/vi/pl), from its own fields where it says more:
 
 - **A return invoice** is a credit note (sales) or a debit note (purchase).
-- **A payment** is named by its direction (`paymentType`): "Phiếu thu" / "Phiếu chi".
+- **A payment** is named by its direction (`paymentType`): "Payment received" / "Payment made", in Vietnamese "Thu tiền" / "Chi tiền". Not "Phiếu thu" / "Phiếu chi": those are cash papers, and the page does not know the account (issue 266). The printed paper does.
 - **A stock movement** is named by its movement type ("Material receipt", "Phiếu nhập kho").
 - **A type without a name** keeps its schema name.
 
