@@ -623,6 +623,7 @@ test('a return: its original is marked, never the return', async (t) => {
   const sale = (await b.fyo.doc.getDoc('SalesInvoice', sold)) as Any;
   const back = await sale.getReturnDoc();
   await back.set('returnReason', 'Trả hàng (synthetic)');
+  await back.set('date', parseCalendarDate('2026-05-20'));
   await back.sync();
   await b.post('SalesInvoice', String(back.name));
   t.deepEqual(await b.split(), [20, 50, 0], 'sold and taken back');
