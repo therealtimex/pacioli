@@ -402,8 +402,8 @@ export async function partyStatement(
       row.schemaName === 'Payment' && currency === company
         ? paymentMoneyOf({
             paymentType: doc.paymentType,
-            amount: doc.amount,
-            writeoff: doc.writeoff,
+            amount: moneyToString(m(fyo, doc.amount)),
+            writeoff: moneyToString(m(fyo, doc.writeoff)),
           })
         : null;
     if (inStatement) {
@@ -656,7 +656,7 @@ export const getPartyStatementTool: ReadTool = {
   name: 'get_party_statement',
   kind: 'read',
   description:
-    "#45: a customer's (or supplier's) statement for fromDate..toDate from the live ledger on its control accounts, in company currency: the opening balance, each invoice, credit note, payment and journal line in date and posting order with a running balance, and the closing balance (= the party's ledger balance as at toDate). A payment with a write-off has `payment` { paymentType, moved, writtenOff, settled }: its `amount` is the debt settled, `moved` the money received or paid; say `moved`, not the amount, as what was received. Foreign documents show their own currency and amount too; the statement adds no revaluation of its own. `ageing` as at toDate: each open invoice's outstanding as at that day (not today's), by days overdue (days past its dueDate, or past its date when it has none): notDue, 1-30, 31-60, 61-90, over90, and `onAccount` (unallocated payments, credit notes' rest, unreferenced journal lines; a deposit dated before its invoice until that invoice's date); buckets + onAccount = the closing balance. Read-only.",
+    "#45: a customer's (or supplier's) statement for fromDate..toDate from the live ledger on its control accounts, in company currency: the opening balance, each invoice, credit note, payment and journal line in date and posting order with a running balance, and the closing balance (= the party's ledger balance as at toDate). In the JSON, a payment with a write-off has `payment` { paymentType, moved, writtenOff, settled }: its `amount` is the debt settled, `moved` the money received or paid; say `moved`, not the amount, as what was received. Foreign documents show their own currency and amount too; the statement adds no revaluation of its own. `ageing` as at toDate: each open invoice's outstanding as at that day (not today's), by days overdue (days past its dueDate, or past its date when it has none): notDue, 1-30, 31-60, 61-90, over90, and `onAccount` (unallocated payments, credit notes' rest, unreferenced journal lines; a deposit dated before its invoice until that invoice's date); buckets + onAccount = the closing balance. Read-only.",
   input: statementInput,
   async run(ctx, input: InferShape<typeof statementInput.shape>) {
     const st = await partyStatement(

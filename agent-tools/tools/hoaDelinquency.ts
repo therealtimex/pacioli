@@ -236,9 +236,13 @@ async function unitsActivity(
           u.against.push(f.invoice);
           byUnit.set(unit, u);
         }
+        // Task ac1 (#245): the three figures are the whole payment's, so a
+        // unit settled by only a part of it doesn't carry them.
+        const { payment, ...line } = l;
         for (const [unit, u] of byUnit)
           at(unit).lines.push({
-            ...l,
+            ...line,
+            ...(payment && u.amount.eq(l.amount) ? { payment } : {}),
             against: u.against.join(', '),
             amount: u.amount,
             party,
@@ -311,6 +315,7 @@ function statementOf(
       amount: l.amount,
       balance,
       foreign: l.foreign,
+      ...(l.payment ? { payment: l.payment } : {}),
     });
   }
   const buckets = Object.fromEntries(BUCKETS.map((b) => [b, zero])) as Record<

@@ -250,12 +250,17 @@ test('setup: an association, five units, January to April assessed and partly pa
       );
   t.equal(due.documents.length, 20, 'January to April, five units');
 
-  await write('update_accounting_settings', { enablePartialPayment: true });
+  // Task ac1 (#245): two payments below write a little off.
+  await write('update_accounting_settings', {
+    enablePartialPayment: true,
+    writeOffAccount: acc('9100'),
+  });
   const pay = async (
     unit: string,
     month: string,
     amount: string,
-    date: string
+    date: string,
+    writeoff?: string
   ) =>
     (
       await write('create_draft_payment', {
@@ -265,12 +270,13 @@ test('setup: an association, five units, January to April assessed and partly pa
         date,
         cashAccount: acc('1021'),
         paymentMethod: 'Cash',
+        ...(writeoff ? { writeoff } : {}),
       })
     ).payment.name as string;
   const payments = [
     await pay('Unit 101', '01', '300.00', '2026-01-10'),
     await pay('Unit 101', '02', '200.00', '2026-03-01'),
-    await pay('Unit 105', '04', '300.00', '2026-04-12'),
+    await pay('Unit 105', '04', '300.00', '2026-04-12', '10.00'),
   ];
   // One payment for two units (Pat Quinn owns both).
   const both = fyo.doc.getNewDoc('Payment', {
@@ -281,6 +287,7 @@ test('setup: an association, five units, January to April assessed and partly pa
     paymentAccount: acc('1021'),
     paymentMethod: 'Cash',
     amount: fyo.pesa('1160.00'),
+    writeoff: fyo.pesa('60.00'),
     for: [
       ['Unit 104', '01', '300.00'],
       ['Unit 105', '01', '300.00'],
@@ -649,6 +656,21 @@ test("get_unit_ledger: the unit's statement and #45's CSV", async (t) => {
       undefined,
     ],
     'from the first invoice by default; the credit note; json gives no csv'
+  );
+  t.deepEqual(
+    credited.statement.lines
+      .filter((l: Any) => l.kind === 'Receive')
+      .map((l: Any) => l.payment),
+    [
+      undefined,
+      {
+        paymentType: 'Receive',
+        moved: '290.00',
+        writtenOff: '10.00',
+        settled: '300.00',
+      },
+    ],
+    'ac1 (#245): a payment’s three figures only where the unit has all of it'
   );
   const plain = await read('get_unit_ledger', { unit: 'Unit 104' });
   t.equal(
