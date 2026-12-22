@@ -187,6 +187,21 @@ for (const method of METHODS) {
     await wayOut(t, g, sold, said);
   });
 
+  test(`${method}: a later sale dated back hides which one the bill read`, async (t) => {
+    const { g, a, other, sold, bill } = await start();
+    // On the ledger as it is, this one took the first receipt's units. It goes
+    // first, and then the bill's VAT is where `sold` says again.
+    const back = await g.ship(a, '2026-08-03', 4);
+    const said = await cancel(g, other);
+    t.deepEqual(names(said), [
+      'GOODS_USED_LATER',
+      back.name,
+      bill.name,
+      sold.name,
+    ]);
+    await wayOut(t, g, other, said);
+  });
+
   test(`${method}: a bill of a closed month stays too`, async (t) => {
     const g = await goods(method);
     const a = await g.item();

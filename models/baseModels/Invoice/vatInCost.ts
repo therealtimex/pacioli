@@ -6,7 +6,8 @@
  * deduct the VAT on what they buy (VAT Law 48/2024, Art. 11 and 12): it is
  * part of the cost. Their bill keeps its lines, tax rows and total as the
  * supplier printed them; only the posting differs. Each line is debited with
- * its share of the VAT, and no row goes to 133.
+ * its share of the VAT, and no row goes to 133, nor is held for it until the
+ * bill is paid: paying it moves none (heldTax.ts).
  *
  * - **The day** is when the VAT arose: the bill's own invoice date, else its
  *   date.
@@ -81,22 +82,53 @@ export async function vatGoesToCost(invoice: Invoice): Promise<boolean> {
   return !!day && (await cannotDeductVatOn(fyo, day));
 }
 
-/** The tax rows on an account under 133, by index. */
-async function deductibleRows(invoice: Invoice): Promise<Set<number>> {
-  const taxes = invoice.taxes ?? [];
-  const names = [...new Set(taxes.map((r) => r.account).filter(Boolean))];
-  if (!names.length) return new Set();
-  const rows = (await invoice.fyo.db.getAllRaw(ModelNameEnum.Account, {
+/** The company's accounts under 133, by their number. */
+async function under133(fyo: Fyo): Promise<Set<string>> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
     fields: ['name', 'accountNumber'],
-    filters: { name: ['in', names as string[]] },
   })) as { name: string; accountNumber?: string | null }[];
-  const ours = new Set(
+  return new Set(
     rows
       .filter((r) => String(r.accountNumber ?? '').startsWith('133'))
       .map((r) => r.name)
   );
+}
+
+type TaxTarget = { parent: string; account: string; payment_account?: unknown };
+
+/** Whether a template's row holds its tax until payment, for one of `on`. */
+const heldFor = (d: TaxTarget, on: Set<string>) =>
+  !!d.payment_account &&
+  d.payment_account !== d.account &&
+  on.has(String(d.payment_account));
+
+/**
+ * The tax rows with input VAT, by index: on an account under 133, or held on
+ * another one until the bill is paid, to go there then (issue 191). One whose
+ * account also holds or takes another tax of this bill is left as it is.
+ */
+async function deductibleRows(invoice: Invoice): Promise<Set<number>> {
+  const { fyo } = invoice;
+  const taxes = invoice.taxes ?? [];
+  if (!taxes.length) return new Set();
+  const ours = await under133(fyo);
+  const used = [
+    ...new Set((invoice.items ?? []).map((i) => i.tax).filter(Boolean)),
+  ] as string[];
+  const targets = used.length
+    ? ((await fyo.db.getAllRaw(ModelNameEnum.TaxDetail, {
+        fields: ['parent', 'account', 'payment_account'],
+        filters: { parent: ['in', used] },
+      })) as TaxTarget[])
+    : [];
+  const held = (account: string) => {
+    const at = targets.filter((d) => d.account === account);
+    return at.length > 0 && at.every((d) => heldFor(d, ours));
+  };
   return new Set(
-    taxes.flatMap((r, i) => (ours.has(String(r.account)) ? [i] : []))
+    taxes.flatMap((r, i) =>
+      ours.has(String(r.account)) || held(String(r.account)) ? [i] : []
+    )
   );
 }
 
@@ -186,29 +218,29 @@ export async function vatInCostOf(invoice: Invoice): Promise<VatInCost | null> {
 /**
  * An older Pacioli has no `vatPostedTo`, and drops the column when it opens a
  * file. The ledger still says what each bill did: one with VAT on 133 in its
- * tax rows and no entry there has it in its lines. Finds those posted bills
+ * tax rows, or held for it, and no entry there has it in its lines. Finds those posted bills
  * and fills the field; one with an entry on 133 stays empty, "as before".
  * No figure and no ledger row changes. Returns the bills filled.
  */
 export async function restoreVatInCost(fyo: Fyo): Promise<string[]> {
   if (!isVietnamCompany(fyo)) return [];
-  const { PurchaseInvoice, Account, TaxSummary, AccountingLedgerEntry } =
+  const { PurchaseInvoice, TaxDetail, TaxSummary, AccountingLedgerEntry } =
     ModelNameEnum;
-  const under133 = (
-    (await fyo.db.getAllRaw(Account, {
-      fields: ['name', 'accountNumber'],
-    })) as { name: string; accountNumber?: string | null }[]
-  )
-    .filter((a) => String(a.accountNumber ?? '').startsWith('133'))
-    .map((a) => a.name);
+  const ours = await under133(fyo);
+  const holding = (
+    (await fyo.db.getAllRaw(TaxDetail, {
+      fields: ['parent', 'account', 'payment_account'],
+    })) as TaxTarget[]
+  ).filter((d) => heldFor(d, ours));
+  const accounts = [...new Set([...ours, ...holding.map((d) => d.account)])];
   const empty = (
     (await fyo.db.getAllRaw(PurchaseInvoice, {
       fields: ['name'],
       filters: { submitted: true, vatPostedTo: null },
     })) as { name: string }[]
   ).map((r) => r.name);
-  if (!under133.length || !empty.length) return [];
-  const account = ['in', under133] as [string, string[]];
+  if (!accounts.length || !empty.length) return [];
+  const account = ['in', accounts] as [string, string[]];
   const onLedger = new Set(
     (
       (await fyo.db.getAllRaw(AccountingLedgerEntry, {

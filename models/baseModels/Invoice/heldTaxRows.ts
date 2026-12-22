@@ -59,8 +59,8 @@ async function liveOf(
 /**
  * What `heldTaxMovesOf` gives for the plain invoices among `names`, from their
  * stored tax rows and without opening each: in the company's currency, with
- * every tax account they use going to one place in all templates. The others
- * are left out, and are opened.
+ * every tax account they use going to one place in all templates, and no VAT
+ * in the cost. The others are left out, and are opened.
  */
 async function plainMoves(
   fyo: Fyo,
@@ -80,11 +80,23 @@ async function plainMoves(
     targets.set(String(d.account), at);
   }
   const books = fyo.singles.SystemSettings?.currency;
+  const bills = schemaName === ModelNameEnum.PurchaseInvoice;
   for (const r of (await fyo.db.getAllRaw(schemaName, {
-    fields: ['name', 'currency', 'exchangeRate', 'returnAgainst'],
+    fields: [
+      'name',
+      'currency',
+      'exchangeRate',
+      'returnAgainst',
+      ...(bills ? ['vatPostedTo'] : []),
+    ],
     filters: { name: ['in', names] },
   })) as Raw[])
-    if (r.currency === books && Number(r.exchangeRate ?? 1) === 1)
+    if (
+      r.currency === books &&
+      Number(r.exchangeRate ?? 1) === 1 &&
+      // Issue 287: its rows were posted to its lines; opened, it holds none.
+      r.vatPostedTo !== 'Cost'
+    )
       out.set(String(r.name), {
         returnAgainst: r.returnAgainst ? String(r.returnAgainst) : null,
         moves: [],

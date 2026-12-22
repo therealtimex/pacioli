@@ -45,6 +45,7 @@ import {
 } from '../JournalEntry/foreignCurrency';
 import type { Invoice } from './Invoice';
 import { foreignBaseAmounts, foreignInvoicePosition } from './foreignInvoice';
+import { vatInCostOf } from './vatInCost';
 
 export type HeldTaxMove = {
   payment_account: string;
@@ -111,10 +112,14 @@ export async function heldTaxMovesOf(
     posted.set(row.account, (posted.get(row.account) ?? zero).add(amount));
   }
 
+  // Issue 287: what is in the cost of the bill's lines was never held.
+  const cost = (await vatInCostOf(refDoc))?.rows ?? new Set<number>();
+  const inCost = new Set([...cost].map((j) => refDoc.taxes![j].account));
+
   const moves: HeldTaxMove[] = [];
   for (const [account, byTarget] of items) {
     const targets = [...byTarget.keys()].filter(Boolean);
-    if (!targets.length) {
+    if (!targets.length || inCost.has(account)) {
       continue;
     }
 
