@@ -331,7 +331,8 @@ test('every order of events: 8 % once, and no right draft refused', async (t) =>
   }
   t.comment(`${seen.size} states; ${JSON.stringify(count)}`);
   t.ok(
-    Math.min(count.taken, count.asV0440, count.creditFirst, count.told) > 0,
+    Math.min(count.taken, count.asV0440) > 1000 &&
+      Math.min(count.creditFirst, count.told) > 0,
     'the space isn’t empty'
   );
   for (const [what, found] of [
