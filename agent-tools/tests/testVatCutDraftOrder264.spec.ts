@@ -265,6 +265,44 @@ test('the first raised onto units a later one has at 8 %: refused', async (t) =>
   t.end();
 });
 
+test('two parts raised one after the other: 8 % only once', async (t) => {
+  const o = await order([
+    [DEC, 8],
+    [JAN, 2],
+  ]);
+  const [a, b] = [await bill(o, 3), await bill(o, 3)];
+  t.equal(await raise(a, 5), '5400000.00', 'the first to 5: 2 were free');
+  t.equal((await raise(b, 4)).details?.reason, 'VAT_CUT_ENDED', 'no more');
+  t.equal((await raise(a, 6)).details?.reason, 'VAT_CUT_ENDED');
+  t.equal(await raise(a, 4), '4320000.00', 'the first gives one back');
+  t.equal(await raise(b, 4), '4320000.00', 'and the second takes it');
+  t.end();
+});
+
+test('one drafted from the order, one from the shipment: once too', async (t) => {
+  const o = await order([
+    [DEC, 8],
+    [JAN, 12],
+  ]);
+  const four = await bill(o, 4);
+  const from = (more: Any = {}) =>
+    write('draft_invoice_from_shipment', {
+      shipment: o.shipments[0],
+      date: LATE,
+      ...more,
+    }).then(
+      (r: Any) => r.grandTotal as string,
+      (e: Any) => e
+    );
+  const e = await from();
+  t.equal(e.details?.reason, 'VAT_CUT_ENDED', 'its 8 and the 4: refused');
+  t.match(e.message, /can have 4 at 8%, not 8/);
+  await discard(four);
+  t.equal(await from(), '8640000.00', 'the 4 discarded: all 8');
+  t.equal(await refused(o, 1), 'VAT_CUT_ENDED', 'and none is left');
+  t.end();
+});
+
 test('the first raised while the later one is at 10 %: taken', async (t) => {
   const o = await order([
     [DEC, 6],
