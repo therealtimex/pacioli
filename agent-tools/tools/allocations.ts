@@ -346,7 +346,7 @@ export const createDraftAllocationsTool: WriteTool = {
   name: 'create_draft_allocations',
   kind: 'write',
   description:
-    "Draft the month's allocations of every schedule (#38): one journal entry dated the month's last day, two lines per schedule naming it (prepaid: expense debited, prepaid account credited; deferred: deferred account debited, income credited). Each schedule's amount is what it allocates by the month's end less what is booked for it to that date, posted or in a draft, so running it twice drafts nothing (journalEntry null). Months can be drafted again in any order (#251): when entries for the schedule are dated later, only what they leave room for is drafted; a line drafted in part says so (dueToDate, laterDrafts, laterPosted, words). A schedule left out because later entries already hold the month is in coveredLater, with words to tell the owner; aboveSchedule there is 0.00 when they hold it exactly, otherwise how far they pass the schedule. Posts nothing: approve it, then submit_document.",
+    "Draft the month's allocations of every schedule (#38): one journal entry dated the month's last day, two lines per schedule naming it (prepaid: expense debited, prepaid account credited; deferred: deferred account debited, income credited). Each schedule's amount is what it allocates by the month's end less what is booked for it to that date, posted or in a draft, so running it twice drafts nothing (journalEntry null). Months can be drafted again in any order (#251): when entries for the schedule are dated later, only what they leave room for is drafted; a line drafted in part says so (dueToDate, laterDrafts, laterPosted, words). A schedule left out because later entries already hold the month is in coveredLater, with words to tell the owner; aboveSchedule there is 0.00 when they hold it exactly, otherwise how far they pass the schedule. A schedule with more booked or drafted than its total gets nothing and is in aboveTotal (total, booked, above), with words for the owner on how to correct it. Posts nothing: approve it, then submit_document.",
   input: draftInput,
   async run(ctx, args: InferShape<typeof draftInput.shape>, call) {
     const { fyo } = ctx;
@@ -392,19 +392,34 @@ export const createDraftAllocationsTool: WriteTool = {
           }
         : {}),
     }));
-    // Task al1: a schedule left out for later entries is named.
-    const leftOut = out.coveredLater.length
-      ? {
-          coveredLater: out.coveredLater.map((x) => ({
-            schedule: x.schedule,
-            kind: x.kind,
-            dueToDate: moneyToString(x.due),
-            aboveSchedule: moneyToString(x.over),
-            ...laterFacts(x.later),
-            words: x.words,
-          })),
-        }
-      : {};
+    // Task al1: a schedule left out for later entries, or already above its
+    // total, is named.
+    const leftOut = {
+      ...(out.coveredLater.length
+        ? {
+            coveredLater: out.coveredLater.map((x) => ({
+              schedule: x.schedule,
+              kind: x.kind,
+              dueToDate: moneyToString(x.due),
+              aboveSchedule: moneyToString(x.over),
+              ...laterFacts(x.later),
+              words: x.words,
+            })),
+          }
+        : {}),
+      ...(out.aboveTotal.length
+        ? {
+            aboveTotal: out.aboveTotal.map((x) => ({
+              schedule: x.schedule,
+              kind: x.kind,
+              total: moneyToString(x.total),
+              booked: moneyToString(x.booked),
+              above: moneyToString(x.above),
+              words: x.words,
+            })),
+          }
+        : {}),
+    };
     if (!out.journalEntry) {
       return {
         result: {

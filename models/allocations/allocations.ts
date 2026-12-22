@@ -13,7 +13,10 @@
  * - **The schedule:** each month takes round(total / months) to the
  *   company currency's minor unit, and the last month takes the rest, so
  *   rounding lands in the last month. Allocated to a date = the months
- *   ended by then (from the first month), at most all of them.
+ *   ended by then (from the first month), at most all of them, and never
+ *   more than the total: a very small total rounded up would pass it before
+ *   the last month (task al1). A schedule booked above its total drafts
+ *   nothing and is named (`aboveTotal`).
  * - **What is booked** is read from journal lines naming the schedule
  *   (`JournalEntryAccount.allocationSchedule`, signed in the content when
  *   set) on its target account: a prepaid expense's debits, deferred
@@ -47,7 +50,7 @@ import {
   coveredLaterWords,
   partlyLaterWords,
 } from 'models/fixedAssets/laterDepreciationWords';
-import type { Words } from 'models/fixedAssets/reconciliation';
+import { Words, amountIn } from 'models/fixedAssets/reconciliation';
 import { balanceWithBookStart } from 'models/openings/bookStart';
 import {
   MonthRoom,
@@ -122,13 +125,15 @@ export function monthlyAmount(fyo: Fyo, s: ScheduleRow): Money {
   return roundHalfAwayFromZero(s.total.div(String(s.months)), decimals(fyo));
 }
 
-/** Allocated by the schedule to `date`. */
+/** Allocated by the schedule to `date`: never more than its total. */
 export function allocatedTo(fyo: Fyo, s: ScheduleRow, date: string): Money {
   const k = monthsEnded(s.startMonth, s.months, date);
   if (k >= s.months) {
     return s.total;
   }
-  return monthlyAmount(fyo, s).mul(String(k));
+  // By size, so a negative total would be held at its own side.
+  const to = monthlyAmount(fyo, s).mul(String(k));
+  return to.abs().gt(s.total.abs()) ? s.total : to;
 }
 
 export async function allocationSchedules(fyo: Fyo): Promise<ScheduleRow[]> {
@@ -257,7 +262,9 @@ export async function allocationDue(
   fyo: Fyo,
   s: ScheduleRow,
   date: string
-): Promise<MonthRoom & { later: ScheduleEntry[] }> {
+): Promise<
+  MonthRoom & { later: ScheduleEntry[]; bookedInAll: Money; drafts: boolean }
+> {
   const entries = (await entriesOf(fyo, s)).filter((e) => !e.amount.isZero());
   return {
     ...monthRoom({
@@ -267,6 +274,8 @@ export async function allocationDue(
       scheduledTo: (end) => allocatedTo(fyo, s, end),
     }),
     later: entriesAfter(entries, date),
+    bookedInAll: entries.reduce((a, e) => a.add(e.amount), fyo.pesa(0)),
+    drafts: entries.some((e) => !e.submitted),
   };
 }
 
@@ -292,6 +301,72 @@ export interface CoveredAllocation {
   words: Words;
 }
 
+/** Task al1: more is booked or drafted for it than its total. */
+export interface AllocationAboveTotal {
+  schedule: string;
+  kind: AllocationKind;
+  total: Money;
+  booked: Money;
+  above: Money;
+  words: Words;
+}
+
+/**
+ * How far it is above its total, and the way back. Rounding alone (before
+ * the total was a cap) passes it by less than half a minor unit a month; a
+ * larger difference has another cause.
+ */
+function aboveTotalWords(
+  fyo: Fyo,
+  s: ScheduleRow,
+  booked: Money,
+  drafts: boolean
+): Words {
+  const above = booked.sub(s.total);
+  const minorUnits = above.mul(String(10 ** decimals(fyo)));
+  const rounding = minorUnits.mul('2').lt(fyo.pesa(String(s.months)));
+  const a = (m: Money, l: 'en' | 'vi') => amountIn(fyo, m, l);
+  return {
+    en:
+      `${s.name} has ${a(booked, 'en')} booked${
+        drafts ? ' or in drafts' : ''
+      }, ${a(above, 'en')} more than its total of ${a(
+        s.total,
+        'en'
+      )}, so nothing is drafted for it. ` +
+      `${
+        rounding ? 'The difference comes from rounding.' : 'Check its entries.'
+      } ` +
+      `To correct it, cancel its latest allocations${
+        drafts ? ' (discard those still in draft)' : ''
+      } until no more than ${a(
+        s.total,
+        'en'
+      )} is booked, then draft those months again. ` +
+      'If those months are closed, leave it and tell your accountant.',
+    vi:
+      `${s.name} đã ghi sổ${drafts ? ' hoặc lập nháp' : ''} ${a(
+        booked,
+        'vi'
+      )}, nhiều hơn tổng số ${a(s.total, 'vi')} là ${a(
+        above,
+        'vi'
+      )}, nên không lập thêm phân bổ. ` +
+      `${
+        rounding
+          ? 'Phần chênh lệch là do làm tròn.'
+          : 'Hãy kiểm tra các bút toán của lịch này.'
+      } ` +
+      `Để sửa, hãy hủy các bút toán phân bổ gần nhất của lịch này${
+        drafts ? ' (bỏ các bản nháp nếu chưa ghi sổ)' : ''
+      } cho đến khi số đã ghi không quá ${a(
+        s.total,
+        'vi'
+      )}, rồi lập lại phân bổ cho các tháng đó. ` +
+      'Nếu các tháng đó đã khóa sổ, hãy để nguyên và báo cho kế toán.',
+  };
+}
+
 /**
  * Drafts the month's allocations of every schedule as one journal entry
  * dated the month's end; null when nothing is due.
@@ -304,6 +379,7 @@ export async function draftMonthlyAllocations(
   date: string;
   lines: AllocationLine[];
   coveredLater: CoveredAllocation[];
+  aboveTotal: AllocationAboveTotal[];
   journalEntry: string | null;
 }> {
   if (!/^\d{4}-\d{2}$/.test(month)) {
@@ -316,8 +392,21 @@ export async function draftMonthlyAllocations(
   const schedules = await allocationSchedules(fyo);
   const lines: AllocationLine[] = [];
   const coveredLater: CoveredAllocation[] = [];
+  const aboveTotal: AllocationAboveTotal[] = [];
   for (const s of schedules) {
     const d = await allocationDue(fyo, s, date);
+    // Not `due` below 0: a cost booked early is that too, and is right.
+    if (d.bookedInAll.gt(s.total)) {
+      aboveTotal.push({
+        schedule: s.name,
+        kind: s.kind,
+        total: s.total,
+        booked: d.bookedInAll,
+        above: d.bookedInAll.sub(s.total),
+        words: aboveTotalWords(fyo, s, d.bookedInAll, d.drafts),
+      });
+      continue;
+    }
     if (!d.due.isPositive()) continue;
     if (!d.missing.isPositive()) {
       coveredLater.push({
@@ -348,7 +437,7 @@ export async function draftMonthlyAllocations(
     });
   }
   if (!lines.length) {
-    return { month, date, lines, coveredLater, journalEntry: null };
+    return { month, date, lines, coveredLater, aboveTotal, journalEntry: null };
   }
   const byName = new Map(schedules.map((s) => [s.name, s]));
   const zero = fyo.pesa(0);
@@ -392,7 +481,14 @@ export async function draftMonthlyAllocations(
     accounts: rows,
   } as DocValueMap);
   await entry.sync();
-  return { month, date, lines, coveredLater, journalEntry: entry.name! };
+  return {
+    month,
+    date,
+    lines,
+    coveredLater,
+    aboveTotal,
+    journalEntry: entry.name!,
+  };
 }
 
 export interface ScheduleState {
