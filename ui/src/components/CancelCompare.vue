@@ -17,6 +17,7 @@ import { day } from '../lib/format';
 import { documentTypeName } from '../lib/docTypes';
 import type { DocumentFacts, Replacement } from '../lib/view';
 import Alert from './ui/Alert.vue';
+import PaymentMoney from './PaymentMoney.vue';
 
 const props = defineProps<{
   cancels: DocumentFacts & { schemaName: string; name: string };
@@ -99,7 +100,11 @@ const sides = computed(() => [
         class="font-semibold tnum"
         :data-test="`compare-${s.key}-total`"
       >
-        {{ money(s.doc.total, s.doc.currency) }}
+        <PaymentMoney
+          v-if="s.doc.payment"
+          :payment="s.doc.payment"
+          :currency="s.doc.currency"
+        /><template v-else>{{ money(s.doc.total, s.doc.currency) }}</template>
       </p>
     </section>
     <p

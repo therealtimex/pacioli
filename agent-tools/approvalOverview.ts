@@ -101,8 +101,8 @@ function paymentMoneyIn(
     schemaName === 'Payment'
       ? paymentMoneyOf({
           paymentType: content.paymentType,
-          amount: content.amount,
-          writeoff: content.writeoff,
+          amount: text(content.amount),
+          writeoff: text(content.writeoff),
         })
       : null;
   return payment ? { payment } : {};

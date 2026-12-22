@@ -1039,6 +1039,11 @@ export default language({
     'amounts.beforeTax': 'Razem przed podatkiem',
     'amounts.tax': 'Podatek',
     'amounts.total': 'Razem',
+    // Task ac1 (#245): a payment with a write-off, named by its figures.
+    'paymentMoney.received': 'faktycznie otrzymano {amount}',
+    'paymentMoney.paid': 'faktycznie zapłacono {amount}',
+    'paymentMoney.writtenOff': 'odpisano {amount}',
+    'paymentMoney.settled': 'rozliczono {amount}',
     'amounts.settled': 'Rozliczone zadłużenie',
     'amounts.writtenOff': 'Odpisano',
     'amounts.received': 'Faktycznie otrzymano',
@@ -5711,6 +5716,8 @@ export default language({
     'home.approval.review': 'Sprawdź',
     'home.approval.reviewAll': 'Przejrzyj je',
     'home.approval.waitedToday': 'Dziś',
+    'home.approval.writtenOff':
+      'Rozliczone zadłużenie: {settled}, w tym odpisano {writtenOff}.',
     'home.approval.oldestUnit': 'czeka najstarsza',
     'home.approval.askedUnit': 'wysłano najstarszą',
     'home.approval.failed':

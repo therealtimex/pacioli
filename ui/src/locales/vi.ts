@@ -919,6 +919,11 @@ export default language({
     'amounts.beforeTax': 'Cộng tiền trước thuế',
     'amounts.tax': 'Thuế',
     'amounts.total': 'Tổng cộng',
+    // Task ac1 (#245): a payment with a write-off, named by its figures.
+    'paymentMoney.received': 'thực thu {amount}',
+    'paymentMoney.paid': 'thực chi {amount}',
+    'paymentMoney.writtenOff': 'xóa nợ {amount}',
+    'paymentMoney.settled': 'thanh toán nợ {amount}',
     'amounts.settled': 'Số nợ được thanh toán',
     'amounts.writtenOff': 'Xóa nợ',
     'amounts.received': 'Thực thu',
@@ -5278,6 +5283,8 @@ export default language({
     'home.approval.review': 'Xem và duyệt',
     'home.approval.reviewAll': 'Xem các yêu cầu',
     'home.approval.waitedToday': 'Hôm nay',
+    'home.approval.writtenOff':
+      'Số nợ được thanh toán là {settled}, trong đó xóa nợ {writtenOff}.',
     'home.approval.oldestUnit': 'yêu cầu cũ nhất đã chờ',
     'home.approval.askedUnit': 'yêu cầu cũ nhất được gửi',
     'home.approval.failed':

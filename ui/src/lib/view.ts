@@ -24,6 +24,7 @@ import type {
 import type {
   DocumentFacts,
   Overview,
+  PaymentMoney,
   PaymentSettleView as PaymentSettle,
   ReplacementView as Replacement,
 } from '../../../agent-tools/viewTypes';
@@ -303,6 +304,7 @@ export interface BatchItem {
  */
 export type {
   DocumentFacts,
+  PaymentMoney,
   PaymentSettleView as PaymentSettle,
   ReplacementView as Replacement,
 } from '../../../agent-tools/viewTypes';
@@ -2194,6 +2196,8 @@ export interface DocumentSummaryLine {
   total: string | null;
   /** Set when the total is in a currency other than the company's. */
   currency: string | null;
+  /** Task ac1 (#245): a payment with a write-off, the server's figures. */
+  payment?: PaymentMoney;
   /**
    * i18n key of a qualifier the document's name doesn't already say: a
    * cancellation. r24: a return, a payment's direction and a movement's

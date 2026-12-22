@@ -15,6 +15,10 @@
  *
  * Companies, names and figures are made up (shared rule 9).
  */
+import { execFile } from 'child_process';
+import http from 'http';
+import type { AddressInfo } from 'net';
+import path from 'path';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -23,6 +27,7 @@ import { documentFacts, documentTotal, overviewOf } from '../approvalOverview';
 import { decideApproval } from '../approvals';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { linkCandidates } from '../relatedRecords';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -361,6 +366,72 @@ test('ac1: through the tools: the request, the list, a batch, a cancel and the s
       .filter((l: Any) => l.name !== first)
       .every((l: Any) => !('payment' in l)),
     'on no other line'
+  );
+
+  const linked = await linkCandidates(fyo, 'Payment', first);
+  t.deepEqual(
+    linked.map((r) => [r.total, r.payment]),
+    [['1000.00', SETTLED]],
+    'a record to link: its total, and the money received'
+  );
+
+  /* The approver's command line, against what the server answers. */
+  const one = got as Any;
+  const cli = async (args: string[], approvals: Any[]) => {
+    const server = http.createServer((req, res) => {
+      const batch = req.url?.includes('kind=batch');
+      res.setHeader('content-type', 'application/json');
+      res.end(
+        JSON.stringify(
+          args[0] === 'show'
+            ? { approval: approvals[0] }
+            : batch
+            ? { batches: [] }
+            : { approvals }
+        )
+      );
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const { port } = server.address() as AddressInfo;
+    try {
+      return await new Promise<string>((resolve, reject) =>
+        execFile(
+          process.execPath,
+          [path.join(__dirname, '..', 'approvals-cli.mjs'), ...args],
+          {
+            env: {
+              PATH: process.env.PATH,
+              PACIOLI_APPROVER_TOKEN: TOKEN,
+              PACIOLI_URL: `http://127.0.0.1:${port}`,
+            },
+          },
+          (err, out) => (err ? reject(err) : resolve(out))
+        )
+      );
+    } finally {
+      server.close();
+    }
+  };
+  const { payment: _p, ...without } = one.overview;
+  void _p;
+  const plainOne = { ...one, overview: without };
+  const shown = await cli(['show', one.id], [one]);
+  t.ok(
+    /^Receive 971\.00 .*\(29\.00 written off, 1000\.00 settled\) {2}party/m.test(
+      shown
+    ),
+    'the command line’s show: what was received first'
+  );
+  const rows = (await cli(['list', '--all'], [one, plainOne]))
+    .trim()
+    .split('\n');
+  t.ok(
+    / 971\.00 +\(29\.00 written off, 1000\.00 settled\) +by /.test(rows[0]),
+    'its list too'
+  );
+  t.ok(
+    / 1000\.00 +by /.test(rows[1]) && !rows[1].includes('written off'),
+    'without the figures, as before'
   );
 
   const cancel = await tool('request_approval', {

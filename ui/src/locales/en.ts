@@ -954,6 +954,11 @@ export default language({
     'amounts.beforeTax': 'Total before tax',
     'amounts.tax': 'Tax',
     'amounts.total': 'Total',
+    // Task ac1 (#245): a payment with a write-off, named by its figures.
+    'paymentMoney.received': '{amount} received',
+    'paymentMoney.paid': '{amount} paid',
+    'paymentMoney.writtenOff': '{amount} written off',
+    'paymentMoney.settled': '{amount} settled',
     'amounts.settled': 'Debt settled',
     'amounts.writtenOff': 'Written off',
     'amounts.received': 'Money received',
@@ -5397,6 +5402,8 @@ export default language({
     'home.approval.review': 'Review it',
     'home.approval.reviewAll': 'Review them',
     'home.approval.waitedToday': 'Today',
+    'home.approval.writtenOff':
+      '{settled} is settled, of which {writtenOff} is written off.',
     'home.approval.oldestUnit': 'the oldest has waited',
     'home.approval.askedUnit': 'the oldest was asked',
     'home.approval.failed':

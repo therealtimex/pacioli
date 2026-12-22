@@ -110,6 +110,7 @@ import CoopChecks from '../components/CoopChecks.vue';
 import { distributionYearOfReference } from '../lib/incomeDistribution';
 import { isCoopCheck } from '../lib/cooperative';
 import CancelCompare from '../components/CancelCompare.vue';
+import PaymentMoney from '../components/PaymentMoney.vue';
 import { checkBuild } from '../lib/build';
 import { cancelState, money, quickApproveFor } from '../lib/review';
 import { amt, day } from '../lib/format';
@@ -296,6 +297,9 @@ const facts = computed(() => {
     date: (c.date as string | undefined) ?? null,
     party: a.overview?.parties.first ?? ((c.party as string | undefined) || null),
     amount: total ? money(total.amount, total.currency) : '',
+    // Task ac1 (#245): with a write-off, the money that moved comes first.
+    payment: a.overview?.payment ?? null,
+    currency: total?.currency ?? null,
   };
 });
 /**
@@ -951,9 +955,14 @@ usePageTitle(() =>
               >
               <span
                 v-if="facts?.amount"
-                class="ml-auto num whitespace-nowrap font-medium"
+                class="ml-auto num font-medium"
+                :class="facts.payment ? '' : 'whitespace-nowrap'"
                 data-test="doc-amount"
-                >{{ facts.amount }}</span
+                ><PaymentMoney
+                  v-if="facts.payment"
+                  :payment="facts.payment"
+                  :currency="facts.currency"
+                /><template v-else>{{ facts.amount }}</template></span
               >
               <Button
                 variant="link"

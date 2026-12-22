@@ -26,6 +26,7 @@ import {
   summaryBalanceIssue,
   unbalancedDocuments,
   type Batch,
+  type PaymentMoney,
   cantPostWarning,
   changedOnlyAsCantPost,
   postsBefore,
@@ -497,11 +498,22 @@ const mismatch = computed(() => {
  * A row's line: the snapshot's facts (documentSummary), its total and
  * currency the server's (#70 B documentFacts) when given.
  */
-function rowLine(item: { position: number; total?: string | null; currency?: string | null }) {
+function rowLine(item: {
+  position: number;
+  total?: string | null;
+  currency?: string | null;
+  payment?: PaymentMoney;
+}) {
   const line = lines.value.get(item.position);
   if (!line) return null;
   return item.total !== undefined && item.total !== null
-    ? { ...line, total: item.total, currency: item.currency ?? line.currency }
+    ? {
+        ...line,
+        total: item.total,
+        currency: item.currency ?? line.currency,
+        // Task ac1 (#245): a write-off: the money that moved comes first.
+        ...(item.payment ? { payment: item.payment } : {}),
+      }
     : line;
 }
 

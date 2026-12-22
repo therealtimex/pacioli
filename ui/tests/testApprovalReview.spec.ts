@@ -1346,3 +1346,46 @@ test('70b v2 S4 8 and verifier note 1: the words', async (t) => {
     }
   t.end();
 });
+
+test('ac1 (#245): a payment with a write-off: the approval’s header and a batch’s line say what was received first', async (t) => {
+  const payment = {
+    paymentType: 'Receive',
+    moved: '171.00',
+    writtenOff: '29.00',
+    settled: '200.00',
+  };
+  const said = '171.00 USD received · 29.00 written off · 200.00 settled';
+  for (const [with_, want] of [
+    [{ payment }, said],
+    [{}, '200.00 USD'],
+  ] as const) {
+    const one = fakeApi({
+      approval: () => ({
+        ...paymentSingle(),
+        overview: overview({
+          kind: 'payment',
+          total: { amount: '200.00', currency: 'USD' },
+          ...with_,
+        }),
+      }),
+    });
+    const m = await mount('ApprovalDetail.vue', 'APR-0302', one.api);
+    await until(() => Boolean(m.one('doc-amount')));
+    t.equal(flat(m.one('doc-amount')), want, `the header: ${want}`);
+    m.unmount();
+
+    const items = (batch().items as Any[]).map((i) =>
+      i.schemaName === 'Payment' ? { ...i, ...with_ } : i
+    );
+    const many = fakeApi({ batch: () => batch({ items }) });
+    const b = await mount('BatchDetail.vue', 'APB-0201', many.api);
+    await until(() => b.byTest('doc-amount').length === 3);
+    t.deepEqual(
+      b.byTest('doc-amount').map(flat),
+      ['250.00 USD', '200.00 USD', want],
+      'the batch: that payment only'
+    );
+    b.unmount();
+  }
+  t.end();
+});
