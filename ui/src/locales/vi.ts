@@ -4643,6 +4643,7 @@ export default language({
     'citReturn.from.G1': 'Số nộp thừa trên 3334 tại ngày 1 tháng 1.',
     'citReturn.b4.none': 'Chưa chọn tài khoản nào: 0. Đánh dấu ở trên các tài khoản chi phí không được trừ.',
     'citReturn.b4.cash': 'Pacioli không kiểm tra các khoản mua từ 5 triệu đồng trở lên trả bằng tiền mặt. Các khoản này có thể không được trừ (Nghị định 320/2025, Điều 9 khoản 1, được Nghị định 441/2026 sửa đổi). Hãy hỏi kế toán của bạn.',
+    'citReturn.c2.fund': 'Phần thu nhập hình thành quỹ chung không chia được miễn thuế (Nghị định 320/2025, Điều 4 khoản 12). Pacioli không điền số này. Hãy hỏi kế toán của bạn.',
     'citReturn.b4.accounts': '(tài khoản {list})',
     'citReturn.b4.already': '{list} đã tính theo tài khoản trước: chỉ tính một lần vào [B4].',
     'citReturn.g2.window': 'Số nộp cho năm này từ {from} đến {to} (ghi chú 3 của mẫu).',

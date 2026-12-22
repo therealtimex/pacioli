@@ -724,6 +724,48 @@ test('co1: [B4] says purchases paid in cash aren’t checked, on the sheet and i
   t.end();
 });
 
+test('270: a cooperative’s return names the exempt fund income beside C2', async (t) => {
+  const { CIT_RETURN_PAYABLE } = await import('../gallery/sample/citReturn');
+  const sheet = path.resolve(__dirname, '../src/components/CitReturnSheet.vue');
+  const note = words('en')['citReturn.c2.fund'];
+  const coop = {
+    ...CIT_RETURN_PAYABLE,
+    notFilled: CIT_RETURN_PAYABLE.notFilled.map((n) =>
+      n.id === 'C2' ? { ...n, note } : n
+    ),
+  };
+  for (const lang of LANGS) {
+    useSession(lang, 'approver');
+    for (const ret of [coop, CIT_RETURN_PAYABLE]) {
+      const page = await mountPage(sheet, {
+        route: '/cit-return',
+        props: { ret },
+      });
+      try {
+        const own = page.where('data-ids', 'C2');
+        if (ret === coop) {
+          t.equal(own.length, 1, `${lang}: C2 on a line of its own`);
+          t.ok(
+            textOf(own[0]).includes(words(lang)['citReturn.c2.fund']),
+            `${lang}: the sentence beside it`
+          );
+        } else {
+          t.equal(own.length, 0, `${lang}: C2 with the others elsewhere`);
+          t.notOk(page.one('cit-return-c2-fund'), `${lang}: nothing said`);
+        }
+      } finally {
+        page.unmount();
+      }
+    }
+  }
+  const noted = (c: typeof coop) =>
+    citReturnCsv(c)
+      .split('\r\n')
+      .filter((l) => l.startsWith('note,C2,')).length;
+  t.deepEqual([noted(coop), noted(CIT_RETURN_PAYABLE)], [1, 0], 'the CSV');
+  t.end();
+});
+
 test('cleanup: the session and the globals as before this spec', (t) => {
   takeBack(t, before, shared);
 });

@@ -4757,6 +4757,7 @@ export default language({
     'citReturn.from.G1': 'An overpayment on 3334 at 1 January.',
     'citReturn.b4.none': 'No account named: 0. Tick the expense accounts that aren’t deductible above.',
     'citReturn.b4.cash': 'Pacioli doesn’t check purchases of 5 million đồng or more paid in cash. They may not be deductible (Decree 320/2025, Art. 9(1), amended by Decree 441/2026). Ask your accountant.',
+    'citReturn.c2.fund': 'Income put into the indivisible fund is exempt (Decree 320/2025, Art. 4(12)). Pacioli doesn’t fill it in. Ask your accountant.',
     'citReturn.b4.accounts': '(accounts {list})',
     'citReturn.b4.already': '{list} already counted under an earlier account: once in [B4].',
     'citReturn.g2.window': 'Paid for this year from {from} to {to} (the form’s note 3).',

@@ -5036,6 +5036,7 @@ export default language({
     'citReturn.from.G1': 'Nadpłata na 3334 na 1 stycznia.',
     'citReturn.b4.none': 'Nie wskazano kont: 0. Zaznacz powyżej konta kosztów, których nie odlicza się.',
     'citReturn.b4.cash': 'Pacioli nie sprawdza zakupów za co najmniej 5 milionów đồngów opłaconych gotówką. Mogą nie być kosztem podatkowym (dekret 320/2025, art. 9 ust. 1, zmieniony dekretem 441/2026). Zapytaj księgowego.',
+    'citReturn.c2.fund': 'Dochód przekazany na fundusz niepodzielny jest zwolniony z podatku (dekret 320/2025, art. 4 ust. 12). Pacioli nie wpisuje tej kwoty. Zapytaj księgowego.',
     'citReturn.b4.accounts': '(konta {list})',
     'citReturn.b4.already': '{list} policzone już pod wcześniejszym kontem: raz w [B4].',
     'citReturn.g2.window': 'Zapłacone za ten rok od {from} do {to} (uwaga 3 do wzoru).',
