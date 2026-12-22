@@ -274,6 +274,12 @@ both('part returned late, not corrected by hand', async (t, c) => {
       enOf(w).includes('If there are no such entries, there is nothing'),
     'it can’t be told apart, so the words say if'
   );
+  await c.byHand(ends('07'), 0.5);
+  const more = enOf(await c.at(ends('07')));
+  t.ok(
+    more.includes('is 800,000 above') && more.includes('to move 800,000 from'),
+    'and never more than the schedule was ahead'
+  );
 });
 
 both('more returned than is left, taken back rightly', async (t, c, sale) => {
