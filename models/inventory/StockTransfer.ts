@@ -1,3 +1,4 @@
+import { inBooks } from 'models/baseModels/Invoice/bookRate';
 import { companyTodayDate } from 'models/companyTimeZone';
 import { t } from 'fyo';
 import { validateLineUnits } from './unitConversions';
@@ -135,7 +136,7 @@ export abstract class StockTransfer extends Transfer {
       const netted = line?.name ? lines.get(line.name) : undefined;
       const lineQuantity = Math.abs(line?.quantity ?? 0);
       if (!line || !netted || !lineQuantity) continue;
-      const full = (line.rate ?? zero).mul(rate);
+      const full = inBooks(line.rate ?? zero, rate);
       if (!(row.rate ?? zero).lt(full)) continue;
       out = out.add(
         netted.discount.abs().mul(Math.abs(row.quantity ?? 0) / lineQuantity)

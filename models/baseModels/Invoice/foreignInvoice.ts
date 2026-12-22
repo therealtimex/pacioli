@@ -45,6 +45,7 @@ import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
+import { atStoredRate, printedRate, rateString, toBooks } from './bookRate';
 
 export class ForeignInvoiceError extends ValidationError {
   code: string;
@@ -70,39 +71,10 @@ export function isForeignCurrencyDoc(fyo: Fyo, currency: unknown): boolean {
 interface InvoiceLike extends Doc {
   currency?: string;
   exchangeRate?: number;
+  baseGrandTotal?: Money;
   items?: Doc[];
   taxes?: Doc[];
   getPostedLineAmounts(): { lines: Money[]; discount: Money };
-}
-
-/**
- * The rate (a Float field) as a plain decimal string, which pesa takes.
- * `String(n)` writes a number below 1e-6 or from 1e21 in exponent form
- * (`1e-7`), which pesa refuses: an invoice in a very weak currency in a
- * company in a strong one.
- */
-export function rateString(rate: unknown): string {
-  const n = Number(rate ?? 0);
-  if (!Number.isFinite(n)) {
-    return '0';
-  }
-
-  const text = String(n);
-  const match = /^(-?)(\d+)(?:\.(\d+))?e([+-]\d+)$/i.exec(text);
-  if (!match) {
-    return text;
-  }
-
-  const [, minus, int, frac = '', exp] = match;
-  const digits = (int + frac).replace(/^0+(?=\d)/, '');
-  const point = int.replace(/^0+(?=\d)/, '').length + Number(exp);
-  const plain =
-    point <= 0
-      ? `0.${'0'.repeat(-point)}${digits}`
-      : point >= digits.length
-      ? digits + '0'.repeat(point - digits.length)
-      : `${digits.slice(0, point)}.${digits.slice(point)}`;
-  return minus + plain;
 }
 
 /**
@@ -110,18 +82,32 @@ export function rateString(rate: unknown): string {
  * and the discount at `round(amount × rate)`, and the total the receivable
  * (payable) takes. Signed like the document's amounts (a return's are
  * negative).
+ *
+ * Issue 276: at the bank's printed rate (bookRate.ts), unless the document
+ * was saved with the total the stored rate gave before; it keeps that one.
  */
-export function foreignBaseAmounts(doc: InvoiceLike): {
+export function foreignBaseAmounts(doc: InvoiceLike): BaseAmounts {
+  const amounts = baseAmountsBy(doc, toBooks);
+  const saved = doc.baseGrandTotal;
+  if (!saved || saved.eq(amounts.total) || !printedRate(doc.exchangeRate)) {
+    return amounts;
+  }
+  const before = baseAmountsBy(doc, atStoredRate);
+  return saved.eq(before.total) ? before : amounts;
+}
+
+interface BaseAmounts {
   lines: Money[];
   taxes: Money[];
   discount: Money;
   total: Money;
-} {
+}
+
+function baseAmountsBy(doc: InvoiceLike, way: typeof toBooks): BaseAmounts {
   const fyo = doc.fyo;
   const decimals = decimalsOf(companyCurrencyOf(fyo));
-  const rate = rateString(doc.exchangeRate);
   const base = (m: Money | undefined) =>
-    roundHalfAwayFromZero((m ?? fyo.pesa(0)).mul(rate), decimals);
+    way(m ?? fyo.pesa(0), doc.exchangeRate, decimals);
   const posted = doc.getPostedLineAmounts();
   const lines = posted.lines.map(base);
   const taxes = (doc.taxes ?? []).map((t) => base(t.amount as Money));
@@ -425,3 +411,5 @@ export async function foreignInvoicePosition(
     base,
   };
 }
+
+export { rateString };

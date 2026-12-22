@@ -30,6 +30,7 @@
  *    foreign currency; else the row is a debt in đồng, outside this book and
  *    counted only in the tie to the party book.
  */
+import { atStoredRate, toBooks } from 'models/baseModels/Invoice/bookRate';
 import {
   foreignInvoicePosition,
   isForeignCurrencyDoc,
@@ -462,13 +463,12 @@ export async function foreignDebtsBook(
     }
     // Money out of the currency: the bank line at its book rate, the
     // difference generated; the account line at the voucher's own rate.
-    const atRate = roundHalfAwayFromZero(
-      foreign.mul(String(line.exchangeRate ?? 0)),
-      decimalsOf(base)
-    );
+    const atRate = toBooks(foreign, line.exchangeRate, decimalsOf(base));
+    // A payment saved before issue 276 keeps the amount it was saved with.
+    const before = atStoredRate(foreign, line.exchangeRate, decimalsOf(base));
     if (
       !Number(line.exchangeRate) ||
-      !atRate.eq(netOf(e).abs()) ||
+      ![atRate, before].some((x) => x.eq(netOf(e).abs())) ||
       lineNet(line).isNegative() === netOf(e).isNegative()
     )
       return { missing: 'amountsDiffer' };

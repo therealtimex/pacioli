@@ -111,6 +111,7 @@
  * SG_CREDIT_NOTE_CUSTOMER_ACCOUNTING_BELOW_THRESHOLD, are the agent's only:
  * the page has no words for them (it leaves out a code it doesn't know).
  */
+import { toBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { foreignBaseAmounts } from 'models/baseModels/Invoice/foreignInvoice';
@@ -967,7 +968,7 @@ function inSgd(
 ): Money | null {
   const rate = Number(invoice.exchangeRate ?? 0);
   const foreign = companyCurrency(fyo) === 'SGD' && currency !== 'SGD';
-  return foreign && rate > 0 ? roundHalfAwayFromZero(value.mul(rate), 2) : null;
+  return foreign && rate > 0 ? toBooks(value, rate, 2) : null;
 }
 
 /**

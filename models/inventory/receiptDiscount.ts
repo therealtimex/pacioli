@@ -16,6 +16,7 @@
  * discount to the discount account: no difference. Signed like the
  * document's amounts (a return's are negative). Read-only.
  */
+import { toBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
@@ -63,7 +64,7 @@ export async function receiptLineDiscounts(
   const fx = invoice.isMultiCurrency ? foreignBaseAmounts(invoice) : null;
   const decimals = decimalsOf(fyo);
   const rate = invoice.exchangeRate || 1;
-  const base = (m: Money) => roundHalfAwayFromZero(m.mul(rate), decimals);
+  const base = (m: Money) => toBooks(m, rate, decimals);
   const out: ReceiptLineDiscount[] = [];
   for (const [index, item] of (invoice.items ?? []).entries()) {
     if (item.account !== account) continue;

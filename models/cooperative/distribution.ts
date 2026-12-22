@@ -28,6 +28,7 @@
  *   At posting (assertDistributionPostable, DISTRIBUTION_STALE) its rows
  *   must still be the distribution as it is then.
  */
+import { inBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
@@ -373,10 +374,14 @@ async function useByMember(
       ).map((r) => [String(r.name), String(r.itemGroup ?? '')])
     );
   for (const inv of inYear) {
-    const rate = fyo.pesa(String(inv.exchangeRate ?? 1) || '1');
+    const rate = Number(inv.exchangeRate ?? 1) || 1;
     let value = 0n;
     if (!limited)
-      value = unitsOf(fyo, fyo.pesa(String(inv.netTotal ?? 0)).mul(rate), dec);
+      value = unitsOf(
+        fyo,
+        inBooks(fyo.pesa(String(inv.netTotal ?? 0)), rate),
+        dec
+      );
     else {
       const lines = (await fyo.db.getAllRaw(`${schemaName}Item`, {
         fields: ['item', 'account', 'amount'],
@@ -393,7 +398,11 @@ async function useByMember(
           String(l.account ?? '') !== charter.useMeasureAccount
         )
           continue;
-        value += unitsOf(fyo, fyo.pesa(String(l.amount ?? 0)).mul(rate), dec);
+        value += unitsOf(
+          fyo,
+          inBooks(fyo.pesa(String(l.amount ?? 0)), rate),
+          dec
+        );
       }
     }
     const party = String(inv.party ?? '');
