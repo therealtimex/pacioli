@@ -10985,7 +10985,9 @@ export default language({
       'Hãy điền mục này.',
     'dist.q.recorded': 'Đã ghi nhận.',
     'dist.q.done':
-      'Bạn đã trả lời hết: thu nhập năm {year} đã được tách.',
+      'Không còn câu hỏi nào cản trở: thu nhập năm {year} đã được tách.',
+    'dist.q.doneInterest':
+      'Bên dưới còn một câu hỏi về tiền lãi. Hãy trả lời trước khi lập bản nháp phân phối.',
     'dist.q.lastReason':
       'Dùng lại lý do trước: “{reason}”',
     'dist.q.takenBack': 'Đã rút lại.',

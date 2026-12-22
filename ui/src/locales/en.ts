@@ -11225,7 +11225,9 @@ export default language({
       'Fill this in.',
     'dist.q.recorded': 'Recorded.',
     'dist.q.done':
-      'That was the last answer: {year}’s income is split.',
+      'Nothing holds up the split any more: {year}’s income is split.',
+    'dist.q.doneInterest':
+      'One question is still open below, about interest. Answer it before the distribution is drafted.',
     'dist.q.lastReason':
       'Use the last reason: “{reason}”',
     'dist.q.takenBack': 'Taken back.',

@@ -321,6 +321,9 @@ const capBasis = (m: Member) =>
       <p class="font-semibold tnum" data-test="dist-split-done-figures">
         {{ splitWords }}
       </p>
+      <p v-if="page.interest" data-test="dist-split-done-interest">
+        {{ t('dist.q.doneInterest') }}
+      </p>
     </Alert>
 
     <!-- Issue 265: a preview, whose split an accountant checks first. With

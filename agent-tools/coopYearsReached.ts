@@ -141,10 +141,11 @@ export class YearReach {
     this.once(`counted\n${type}`, async () => {
       const years = await this.years();
       const out = new Map<string, Set<Dated>>();
+      const holding = (date: string) =>
+        years.filter((y) => y.fromDate <= date && date <= y.toDate);
       const add = (document: string, date: string) => {
-        for (const y of years)
-          if (y.fromDate <= date && date <= y.toDate)
-            out.set(document, (out.get(document) ?? new Set()).add(y));
+        for (const y of holding(date))
+          out.set(document, (out.get(document) ?? new Set()).add(y));
       };
       for (const h of await this.heads(type)) {
         add(text(h.name), day(h.date));
@@ -156,9 +157,11 @@ export class YearReach {
         this.fyo.schemaMap[ModelNameEnum.Shipment]
       ) {
         const shipped = new ShipmentSales(this.fyo);
-        for (const h of await this.heads(ModelNameEnum.Shipment))
+        for (const h of await this.heads(ModelNameEnum.Shipment)) {
+          if (!holding(day(h.date)).length) continue;
           for (const { invoice } of await shipped.soldOn(text(h.name)))
             if (invoice) add(invoice, day(h.date));
+        }
       }
       return out;
     });

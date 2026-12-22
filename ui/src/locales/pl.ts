@@ -11804,7 +11804,9 @@ export default language({
       'Uzupełnij to pole.',
     'dist.q.recorded': 'Zapisano.',
     'dist.q.done':
-      'To była ostatnia odpowiedź: dochód za {year} jest podzielony.',
+      'Nic już nie wstrzymuje podziału: dochód za {year} jest podzielony.',
+    'dist.q.doneInterest':
+      'Poniżej jest jeszcze jedno pytanie, o odsetki. Odpowiedz, zanim powstanie szkic podziału.',
     'dist.q.lastReason':
       'Użyj poprzedniego powodu: „{reason}”',
     'dist.q.takenBack': 'Wycofano.',
