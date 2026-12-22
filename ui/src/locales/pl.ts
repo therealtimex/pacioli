@@ -1807,6 +1807,7 @@ export default language({
     'statement.columns.yearly': 'Według lat',
     'statement.columns.costCenter': 'Według centrów kosztów',
     'statement.columns.project': 'Według projektów',
+    'statement.cooperative': 'Spółdzielnie muszą stosować okólnik 71/2024 za lata od 2025. Sprawozdania tutaj są zgodne z okólnikiem 133. Nie składaj ich.',
     'statement.frame':
       '{title}: przewija się w bok, gdy jest szersze niż strona',
     'statement.openLedger': '{amount}: księga konta {account}, {column}',

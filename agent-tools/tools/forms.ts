@@ -24,6 +24,8 @@ import {
   organizationTypeOn,
   storedOrganizationType,
 } from 'models/organizationType';
+import { companyToday } from 'models/companyTimeZone';
+import { cooperativeStatementNote } from '../cooperativeStatements';
 import { AgentToolError, fieldError } from '../errors';
 import {
   AppliesAt,
@@ -848,6 +850,12 @@ export async function statutoryFormPdf(
   const read = await readStatutoryForm(ctx, args);
   await refuseTt132Print(ctx.fyo, read.def, args, 'PDF');
   const model = await formPrintModel(ctx.fyo, read);
+  // Issue 269: on the page itself, first of its notes.
+  const cooperative = await cooperativeStatementNote(
+    ctx.fyo,
+    args.toDate ?? args.asOf ?? (await companyToday(ctx.fyo))
+  );
+  if (cooperative) model.notes = [cooperative.vi, ...(model.notes ?? [])];
   const out = await renderForm(model, { fontDirs: dataFontDirs(ctx.fyo) });
   const buffer = Buffer.from(out.bytes);
   return {

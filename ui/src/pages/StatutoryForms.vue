@@ -97,6 +97,7 @@ import Card from '../components/ui/Card.vue';
 import Dialog from '../components/ui/Dialog.vue';
 import Label from '../components/ui/Label.vue';
 import Notice from '../components/ui/Notice.vue';
+import CooperativeStatementNote from '../components/CooperativeStatementNote.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
@@ -1525,6 +1526,7 @@ watch(
           @cancel="vndCancel"
           @open-year="openVndYear"
         />
+        <CooperativeStatementNote :data="form.data.value" />
         <StateBlock
           v-if="formAsked"
           :state="formBlock"

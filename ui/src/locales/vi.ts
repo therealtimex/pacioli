@@ -1632,6 +1632,7 @@ export default language({
     'statement.columns.yearly': 'Theo năm',
     'statement.columns.costCenter': 'Theo trung tâm chi phí',
     'statement.columns.project': 'Theo dự án',
+    'statement.cooperative': 'Hợp tác xã phải áp dụng Thông tư 71/2024 cho các năm tài chính từ 2025. Các báo cáo ở đây theo Thông tư 133. Đừng nộp các báo cáo này.',
     'statement.frame': '{title}: cuộn ngang khi rộng hơn trang',
     'statement.openLedger': '{amount}: sổ cái của {account}, {column}',
     'statement.openPl':

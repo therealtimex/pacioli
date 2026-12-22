@@ -1683,6 +1683,7 @@ export default language({
     'statement.columns.yearly': 'By year',
     'statement.columns.costCenter': 'By cost centre',
     'statement.columns.project': 'By project',
+    'statement.cooperative': 'Cooperatives must use Circular 71/2024 for years from 2025. The statements here follow Circular 133. Don’t file them.',
     'statement.frame': '{title}: scrolls sideways when wider than the page',
     'statement.openLedger': '{amount}: the ledger of {account}, {column}',
     'statement.openPl': '{amount}: the profit and loss behind it, {column}',

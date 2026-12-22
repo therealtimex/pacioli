@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 
@@ -822,6 +823,48 @@ test('270: a cooperative’s return names the exempt fund income beside C2', asy
       .split('\r\n')
       .filter((l) => l.startsWith('note,C2,')).length;
   t.deepEqual([noted(coop), noted(CIT_RETURN_PAYABLE)], [1, 0], 'the CSV');
+  t.end();
+});
+
+test('269: a cooperative’s statement says the rule it follows, in the owner’s language', async (t) => {
+  const file = path.resolve(
+    __dirname,
+    '../src/components/CooperativeStatementNote.vue'
+  );
+  for (const lang of LANGS) {
+    useSession(lang, 'viewer');
+    for (const [data, there] of [
+      [{ cooperativeNote: 'English' }, true],
+      [{ total: '0' }, false],
+      [null, false],
+    ] as const) {
+      const page = await mountPage(file, { route: '/', props: { data } });
+      try {
+        const note = page.one('cooperative-statement-note');
+        t.equal(
+          flat(note),
+          there ? words(lang)['statement.cooperative'] : '',
+          `${lang}: ${there ? 'said' : 'nothing'}`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  }
+  for (const name of [
+    'BalanceSheet',
+    'ProfitAndLoss',
+    'CashFlow',
+    'ChangesInEquity',
+    'StatutoryForms',
+  ])
+    t.equal(
+      fs
+        .readFileSync(path.join(pages, `${name}.vue`), 'utf8')
+        .split('<CooperativeStatementNote ').length,
+      2,
+      `${name}: above its figures`
+    );
   t.end();
 });
 
