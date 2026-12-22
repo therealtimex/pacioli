@@ -68,7 +68,8 @@ async function start(what: 'name' | 'withdraw') {
   await focus(what === 'name' ? 'dist-named-entry' : 'dist-named-reason');
 }
 async function cancel() {
-  const id = `dist-named-${open.value}`;
+  const id =
+    open.value === 'withdraw' ? 'dist-named-withdraw' : 'dist-named-name';
   open.value = null;
   await focus(id);
 }
@@ -124,7 +125,11 @@ async function save() {
       data-test="dist-named-notice"
       >{{ notice }}</Alert
     >
-    <p v-if="named?.named" class="text-sm" data-test="dist-named-who">
+    <p
+      v-if="named?.named"
+      class="text-sm wrap-anywhere"
+      data-test="dist-named-who"
+    >
       {{
         t('dist.named.who', { by: named.named.by, reason: named.named.reason })
       }}

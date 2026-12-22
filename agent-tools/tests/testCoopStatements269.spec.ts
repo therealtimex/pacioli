@@ -14,6 +14,7 @@ import { invokeAgentTool } from '../invoke';
 import { packPrintModel } from '../print/packPdf';
 import { AGENT_TOOLS } from '../registry';
 import { getBalanceSheetTool } from '../tools/statements';
+import { handleViewRequest } from '../viewHttp';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -55,7 +56,7 @@ const STATEMENTS: [string, (y: number) => Record<string, unknown>][] = [
 
 test('a cooperative: each statement says the rule it follows; no one else’s does', async (t) => {
   const coop = await company('cooperative');
-  const firm = await company('llc');
+  const firm = await company('tt133');
   const earlier = await company('cooperative', 2024);
   for (const [tool, call] of STATEMENTS) {
     const said = await coop.read(tool, call(2026));
@@ -127,6 +128,57 @@ test('the files: a CSV’s last line and the PDF; the figures are the same', asy
     'the lender pack’s paper, at its statements'
   );
   t.notOk(paper(null).includes(JSON.stringify(vi)), 'and only then');
+});
+
+test('the pages’ views carry it, their CSV too', async (t) => {
+  const TOKEN = 'test-approver-token-coop-statements-269-012345';
+  const before = process.env.PACIOLI_APPROVER_TOKEN;
+  process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+  try {
+    const coop = await company('cooperative');
+    const firm = await company('tt133');
+    const period = { from: '2026-01-01', to: '2026-12-31' };
+    for (const [route, query] of [
+      ['profit-and-loss', period],
+      ['balance-sheet', { date: '2026-12-31' }],
+      ['cash-flow', period],
+      ['changes-in-equity', period],
+      ['statutory-form', { form: 'VN-B02-DNN', ...period }],
+    ] as [string, Record<string, string>][])
+      for (const { fyo } of [coop, firm]) {
+        const view = async (q: Record<string, string>) => {
+          const { status, payload } = (await handleViewRequest(
+            {
+              method: 'GET',
+              route: route as Any,
+              params: {},
+              query: q,
+              headers: { authorization: `Bearer ${TOKEN}` },
+            },
+            { getFyo: () => fyo }
+          )) as { status: number; payload: Any };
+          t.equal(status, 200, `${route}: read`);
+          return Object.values(payload).find(
+            (v: Any) => v && typeof v === 'object'
+          ) as Any;
+        };
+        const said = fyo === coop.fyo;
+        const who = said ? 'a cooperative' : 'a company';
+        t.equal(
+          (await view(query)).cooperativeNote,
+          said ? en : undefined,
+          `${route}: ${who}`
+        );
+        t.equal(
+          String((await view({ ...query, format: 'csv' })).csv).includes(vi),
+          said,
+          `${route}, CSV: ${who}`
+        );
+      }
+  } finally {
+    if (before === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+    else process.env.PACIOLI_APPROVER_TOKEN = before;
+  }
 });
 
 test('teardown', async (t) => {

@@ -659,9 +659,10 @@ test('the owner names the accountant’s entry: the year is done, and no other i
   const accountants = await entry('2027-02-01', '4211', '3388');
   const other = await entry('2027-02-02', '1111', '3388');
   const early = await entry('2026-12-31', '4211', '3388');
-  const funds = await entry('2027-02-01', '4211', '353');
+  const funds = await entry('2027-02-01', '4211', '3532');
   const loss = await entry('2027-02-01', '4211', '911');
-  const muchLater = await entry('2028-02-01', '4211', '353');
+  const into = await entry('2027-02-01', '1111', '4211');
+  const muchLater = await entry('2028-02-01', '4211', '3532');
   const page = () => incomeDistributionPage(fyo, '2026');
   t.deepEqual(
     (await page()).candidates,
@@ -677,14 +678,14 @@ test('the owner names the accountant’s entry: the year is done, and no other i
         entry: funds,
         date: '2027-02-01',
         amount: `${90 * M}.00`,
-        to: ['353'],
+        to: ['3532'],
         late: false,
       },
       {
         entry: muchLater,
         date: '2028-02-01',
         amount: `${90 * M}.00`,
-        to: ['353'],
+        to: ['3532'],
         late: true,
       },
     ],
@@ -702,6 +703,7 @@ test('the owner names the accountant’s entry: the year is done, and no other i
     [early, 'DISTRIBUTION_ENTRY_UNFIT'],
     [draft, 'DISTRIBUTION_ENTRY_UNFIT'],
     [loss, 'DISTRIBUTION_ENTRY_UNFIT'],
+    [into, 'DISTRIBUTION_ENTRY_UNFIT'],
     ['JV-nowhere', 'NOT_FOUND'],
   ])
     t.equal(await refused(name('2026', e)), why, `${e}: ${why}`);

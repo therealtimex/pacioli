@@ -651,6 +651,9 @@ test('265: the owner names the accountant’s entry on the page, and takes it ba
         `${lang}: one from a later year says so`
       );
       t.equal(page.byTest('field-error').length, 2, 'both said');
+      type(page, 'dist-named-reason', 'Đã chia');
+      await submit(page);
+      t.equal(sent.length, 0, 'nor with a reason and no entry');
       type(page, 'dist-named-entry', 'JV-0042');
       type(page, 'dist-named-reason', ' Đã chia ');
       await settle(4);
