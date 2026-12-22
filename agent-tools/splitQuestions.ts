@@ -202,7 +202,11 @@ async function linesAsked(
       date: await documents.date(documentType, p.document),
       account,
       amount: money(p.amount),
-      party: p.party,
+      party:
+        p.party ||
+        (own.length
+          ? text((await reads.posted(documentType, document))?.party)
+          : ''),
       lines: targets.map((l) => l.line),
       purposes,
       accountSides: targets.length ? [] : await sidesOf(account),

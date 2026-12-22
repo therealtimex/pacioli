@@ -42,6 +42,7 @@ import { incomeDistributionPage } from '../incomeDistributionPage';
 import { invokeAgentTool } from '../invoke';
 import { memberAgreementOf } from '../linePurpose';
 import { approvalsPostingGate } from '../postingGate';
+import { handleViewRequest } from '../viewHttp';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -2358,6 +2359,11 @@ test('the page asks what the split waits for, and answered through it, gives the
   t.deepEqual(first.open, ['agreements', 'lines', 'management', 'tax']);
   t.deepEqual(first.agreements, [[MEMBER, 100, 1]]);
   t.deepEqual(first.lines, [['mark', bill, -80]]);
+  t.equal(
+    first.page.questions?.lines[0].party,
+    SUPPLIER,
+    'a bill is shown with its supplier'
+  );
   t.deepEqual(first.management, [30, false]);
   t.deepEqual(first.tax, [20, false]);
   t.equal(Number(first.page.interest?.amount) / M, 5, 'interest is asked too');
@@ -2491,6 +2497,40 @@ test('a year that can’t be separated: agreements are still asked while use dec
     });
     t.deepEqual((await asked(b)).open, ['tax'], 'nothing in writing: said');
   }
+  t.end();
+});
+
+test('the members register’s view carries the same agreements', async (t) => {
+  const b = await books(false);
+  await b.admit(SECOND);
+  const view = async () => {
+    const r = (await handleViewRequest(
+      {
+        method: 'GET',
+        route: 'coop-members',
+        params: {},
+        query: {},
+        headers: {
+          authorization: `Bearer ${process.env.PACIOLI_APPROVER_TOKEN ?? ''}`,
+        },
+      },
+      { getFyo: () => b.fyo }
+    )) as { status: number; payload: Any };
+    t.equal(r.status, 200);
+    return r.payload.agreements;
+  };
+  t.deepEqual(await view(), [], 'none recorded');
+  await b.agree('2026-04-01');
+  await b.say({ noMemberAgreement: { party: SECOND, fiscalYear: '2026' } });
+  t.deepEqual(await view(), [
+    {
+      party: SECOND,
+      began: '2026-01-01',
+      ended: '2026-12-31',
+      nothingIn: '2026',
+    },
+    { party: MEMBER, began: '2026-04-01', ended: null, nothingIn: null },
+  ]);
   t.end();
 });
 

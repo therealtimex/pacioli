@@ -189,7 +189,7 @@ const checkCosts = computed(() =>
             <p v-if="!sidesOf(l).length" class="text-sm" data-test="split-none">
               {{ t('dist.q.lines.none') }}
             </p>
-            <div v-else class="grid max-w-md gap-2">
+            <div v-else class="max-w-md space-y-2">
               <div class="space-y-1">
                 <Label :for="fieldId(l, 'side')">{{
                   t('dist.q.lines.what', { name: l.document })
