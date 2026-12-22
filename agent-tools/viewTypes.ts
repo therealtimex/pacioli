@@ -1054,11 +1054,31 @@ export interface TaxChosenView {
   /** The line's row name. */
   row: string;
   item: string;
+  /** '' when the item has none. */
   itemTax: string;
   tax: string;
-  from: 'counterpart' | 'order' | 'orderCounterpart';
+  /** What it started from (models/baseModels/Tax/counterpartTax.ts). */
+  from:
+    | 'counterpart'
+    | 'order'
+    | 'orderDiffers'
+    | 'orderOnly'
+    | 'orderCounterpart'
+    | 'itemCutEnded'
+    | 'itemCutOutside'
+    | 'itemOrderNoGst'
+    | 'itemOrderOther'
+    | 'itemOrderNone';
   order?: string;
   orderTax?: string;
+  /** itemCutEnded, itemCutOutside: the days that say so. */
+  cut?: {
+    through?: string;
+    day: string;
+    received?: string;
+    early?: number;
+    units?: number;
+  };
   /** The agent's words, in English. */
   note: string;
 }

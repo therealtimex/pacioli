@@ -211,9 +211,16 @@ test("core2 r183: an older draft on the other side's VAT template: refused at re
   t.deepEqual(
     mark,
     {
+      kind: 'pack',
+      side: 'sales',
       line: 1,
+      item: inv.items[0].item,
       tax: 'VAT-10-IN',
+      account: null,
       takes: 'VAT-10-OUT',
+      fits: mark?.fits,
+      customerReturn: false,
+      till: false,
       sentence,
       ownerSentence: `${sentence} Reject it, and your agent drafts it again with VAT-10-OUT.`,
     },

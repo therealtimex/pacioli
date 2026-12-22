@@ -32,7 +32,9 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import type { ChosenTax } from 'models/baseModels/Tax/counterpartTax';
 import type { StatedLineTax } from 'models/baseModels/Tax/lineTaxes';
+import { TaxSideError } from 'models/baseModels/Tax/wrongSide';
 import { withDbTransaction } from 'models/dbTransaction';
 import type { Order } from 'models/baseModels/Order/Order';
 import {
@@ -83,7 +85,9 @@ import { outflowWarnings } from '../outflowsPostable';
 import { isStockSchema } from './stock';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { readTaxRows } from '../taxRowRates';
-import { checkLinesOf, lineTaxesSpec } from '../lineTaxes';
+import { checkLinesOf, lineTaxesSpec, viaLineTaxes } from '../lineTaxes';
+import { microGroupOnDeducts } from '../micro';
+import { chosenIn, withNotes } from '../taxChosen';
 import { InferShape, s, writeFields } from '../spec';
 import {
   assertSaleInCut,
@@ -954,11 +958,20 @@ const linesSpec = s.optional(
 async function madeResult(
   fyo: Fyo,
   ref: OrderRef,
-  made: { schemaName: string; name: string; lines: unknown[] }
+  made: {
+    schemaName: string;
+    name: string;
+    lines: unknown[];
+    taxChosen?: ChosenTax[];
+  }
 ) {
   return {
     draft: { schemaName: made.schemaName, name: made.name },
     lines: made.lines,
+    // Issue 261: a tax other than the order's own, for the approver too.
+    ...(made.taxChosen?.length
+      ? { taxChosen: withNotes(made.schemaName, made.taxChosen) }
+      : {}),
     order: await orderView(fyo, ref, false),
     // #63 (lead r94): a shipment or receipt valuation would refuse at
     // posting says so (request_approval refuses it).
@@ -991,6 +1004,7 @@ function fromOrderTool(
     schemaName: string;
     name: string;
     lines: unknown[];
+    taxChosen?: ChosenTax[];
   }>,
   extra: Record<string, ReturnType<typeof s.optional>> = {}
 ): WriteTool {
@@ -1021,14 +1035,19 @@ function fromOrderTool(
       if (
         call.reference &&
         (await loadRaw(fyo, call.reference.schemaName, call.reference.name))
-      )
+      ) {
+        const chosen = chosenIn(call.checkpointed);
         return {
           result: {
             draft: call.reference,
+            ...(chosen.length
+              ? { taxChosen: withNotes(call.reference.schemaName, chosen) }
+              : {}),
             order: await orderView(fyo, ref, false),
           },
           reference: call.reference,
         };
+      }
       // #61: a foreign-currency order's documents take the day's rate
       // (exchangeRate), which the core requires and checks; the tools only
       // put its refusals on their fields.
@@ -1050,7 +1069,7 @@ function fromOrderTool(
         if (rate.issue) throw validationError([rate.issue]);
         args = { ...args, exchangeRate: rate.exchangeRate };
       }
-      let made: { schemaName: string; name: string; lines: unknown[] };
+      let made: Awaited<ReturnType<typeof make>>;
       try {
         made = await withDbTransaction(fyo, async () => {
           const m = await make(fyo, args, ref);
@@ -1071,6 +1090,8 @@ function fromOrderTool(
             );
           }
           await call.attach(m.schemaName, m.name);
+          if (m.taxChosen?.length)
+            await call.checkpoint({ taxChosen: m.taxChosen });
           return m;
         });
       } catch (err) {
@@ -1103,7 +1124,7 @@ const rateOf = (a: Record<string, unknown>) =>
 
 export const draftInvoiceFromOrderTool = fromOrderTool(
   'draft_invoice_from_order',
-  "#47: draft the sales or purchase invoice for a confirmed order: what is left to bill on every line, or the lines and quantities given. The order's rates and taxes, its terms and its payment terms (the due date). Linked to the order (order, each line's orderItem); it goes through the approval as usual, and past the order's quantity it is refused at the request and at posting (ORDER_QUANTITY_REFUSED). Refused: a draft, closed or cancelled order, a line of another order, more than is left. #61: an order whose currency isn't the company's takes exchangeRate, the day's rate (refused without it: VALIDATION_ERROR on exchangeRate, reason EXCHANGE_RATE_REQUIRED; never the order's own rate); a rate on an order in the company's currency is refused; an order whose currency isn't its party's can't be invoiced from (BUSINESS_RULE_VIOLATION, reason CURRENCY_MISMATCH: amend the order, or invoice it by hand).",
+  "#47: draft the sales or purchase invoice for a confirmed order: what is left to bill on every line, or the lines and quantities given. The order's rates and taxes, its terms and its payment terms (the due date). Issue 261: a tax of the order's that is for the other side, or an 8% that had ended for the goods received, is replaced as in draft_invoice_from_receipt, and taxChosen says so: tell the Human. Linked to the order (order, each line's orderItem); it goes through the approval as usual, and past the order's quantity it is refused at the request and at posting (ORDER_QUANTITY_REFUSED). Refused: a draft, closed or cancelled order, a line of another order, more than is left. #61: an order whose currency isn't the company's takes exchangeRate, the day's rate (refused without it: VALIDATION_ERROR on exchangeRate, reason EXCHANGE_RATE_REQUIRED; never the order's own rate); a rate on an order in the company's currency is refused; an order whose currency isn't its party's can't be invoiced from (BUSINESS_RULE_VIOLATION, reason CURRENCY_MISMATCH: amend the order, or invoice it by hand).",
   [SALES_ORDER, PURCHASE_ORDER],
   async (fyo, a, ref) => {
     const lineTaxes = a.lineTaxes as StatedLineTax[] | undefined;
@@ -1117,15 +1138,20 @@ export const draftInvoiceFromOrderTool = fromOrderTool(
       deliveredOn,
     });
     if (issues.length) throw validationError(issues);
-    const made = await draftInvoiceFromOrder(fyo, {
-      ...ref,
-      date: a.date as string,
-      lines: asks(a),
-      exchangeRate: rateOf(a),
-      lineTaxes,
-      checkLines: checkLinesOf(fyo, lineTaxes),
-      deliveredOn,
-    });
+    const made = await viaLineTaxes(
+      () =>
+        draftInvoiceFromOrder(fyo, {
+          ...ref,
+          date: a.date as string,
+          lines: asks(a),
+          exchangeRate: rateOf(a),
+          lineTaxes,
+          checkLines: checkLinesOf(fyo, lineTaxes),
+          deliveredOn,
+          microDeductsVat: (date) => microGroupOnDeducts(fyo, date),
+        }),
+      lineTaxes ?? []
+    );
     await assertSaleInCut(
       await loadDoc(fyo, made.schemaName, made.name, 'order'),
       { field: () => 'lineTaxes', deliveredOn }
@@ -1224,6 +1250,13 @@ export const convertQuoteToOrderTool: WriteTool = {
         return m;
       });
     } catch (err) {
+      // Issue 261: a quote saved before its taxes were checked.
+      if (err instanceof TaxSideError)
+        throw new AgentToolError(
+          'BUSINESS_RULE_VIOLATION',
+          `quote: ${err.message} Correct the quote with update_draft_quote, then convert it again.`,
+          { field: 'quote', coreCode: err.code, takes: err.wrong.takes }
+        );
       throw orderError(err, 'quote');
     }
     return {

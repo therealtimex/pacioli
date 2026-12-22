@@ -21,11 +21,49 @@ export function chosenOnLine(
   );
 }
 
+/** The words that explain a choice: a message key and what it names. */
+export function chosenWords(
+  c: TaxChosen,
+  schemaName: string,
+  day: (iso: string) => string = (iso) => iso
+): { key: string; params: Record<string, string> }[] {
+  const side = schemaName === 'PurchaseInvoice' ? 'bill' : 'sale';
+  const { cut } = c;
+  const params: Record<string, string> = { order: c.order ?? '' };
+  // The older words name no tax, so their lines share one explanation.
+  if (!['counterpart', 'order', 'orderCounterpart'].includes(c.from))
+    Object.assign(params, {
+      tax: c.tax,
+      itemTax: c.itemTax,
+      orderTax: c.orderTax ?? '',
+    });
+  if (cut)
+    Object.assign(params, {
+      day: day(cut.day),
+      through: cut.through ? day(cut.through) : '',
+      received: cut.received ? day(cut.received) : '',
+    });
+  const words = [{ key: `taxChosen.${c.from}.${side}`, params }];
+  if (cut?.early)
+    words.push({
+      key: 'taxChosen.itemCutEnded.part',
+      params: {
+        ...params,
+        early: String(cut.early),
+        units: String(cut.units ?? ''),
+      },
+    });
+  return words;
+}
+
 /** The choices with one explanation between them, in the lines' order. */
-export function groupChosen(chosen: TaxChosen[]): TaxChosen[][] {
+export function groupChosen(
+  chosen: TaxChosen[],
+  schemaName = 'PurchaseInvoice'
+): TaxChosen[][] {
   const groups = new Map<string, TaxChosen[]>();
   for (const c of chosen) {
-    const key = JSON.stringify([c.from, c.order ?? '']);
+    const key = JSON.stringify(chosenWords(c, schemaName));
     groups.set(key, [...(groups.get(key) ?? []), c]);
   }
   return [...groups.values()];

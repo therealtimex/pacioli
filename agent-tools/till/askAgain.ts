@@ -13,7 +13,13 @@ import {
   sessionDocuments,
 } from 'models/inventory/Point of Sale/tillSessionCore';
 import { firstDrafter } from '../approvals';
-import { heldDocuments, heldPointsReturns, paidFor } from './heldPointsReturn';
+import {
+  heldDocuments,
+  heldPointsReturns,
+  heldTaxSales,
+  inOrder,
+  paidFor,
+} from './heldPointsReturn';
 
 export async function mustAskAgain(
   fyo: Fyo,
@@ -35,7 +41,8 @@ export async function mustAskAgain(
   let left = false;
   const held = await heldPointsReturns(fyo, s.name);
   // What goes with them when they are discarded isn't left for the batch.
-  const gone = await heldDocuments(fyo, s.name, held);
+  const sales = await heldTaxSales(fyo, s.name);
+  const gone = await heldDocuments(fyo, s.name, inOrder(held, sales));
   for (const d of await sessionDocuments(fyo, s.name)) {
     if (d.submitted || d.cancelled || d.name === s.closingEntry) continue;
     if (gone.has(d.name)) continue;
@@ -51,14 +58,15 @@ export async function mustAskAgain(
   // A return that can't post is discarded first; what it paid back in cash
   // is then expected in the drawer again.
   let expected = cash.expected;
-  for (const h of held)
-    expected = expected.add(
-      await paidFor(
-        fyo,
-        s.name,
-        h.invoice,
-        (method) => !method || method === cash.method
-      )
+  const inCash = (invoice: string) =>
+    paidFor(
+      fyo,
+      s.name,
+      invoice,
+      (method) => !method || method === cash.method
     );
+  for (const h of held) expected = expected.add(await inCash(h.invoice));
+  // Issue 261: and what such a sale took in isn't expected any more.
+  for (const h of sales) expected = expected.sub(await inCash(h.invoice));
   return fyo.pesa(s.closingTotal as string).eq(expected) ? null : drafter;
 }

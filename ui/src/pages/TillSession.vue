@@ -52,6 +52,7 @@ import Card from '../components/ui/Card.vue';
 import OwnerRunLine from '../components/till/OwnerRunLine.vue';
 import CashierMark from '../components/till/CashierMark.vue';
 import HeldPointsReturn from '../components/till/HeldPointsReturn.vue';
+import HeldTaxSale from '../components/till/HeldTaxSale.vue';
 import OutsideBooks from '../components/till/OutsideBooks.vue';
 import SalesList from '../components/till/SalesList.vue';
 import TillSectionCard from '../components/till/TillSectionCard.vue';
@@ -126,6 +127,12 @@ const cantPost = computed(() => {
   const b = batch.data.value;
   return b && !again.value && cantPostWarning(b, b.cantPost, 'Till') ? b : null;
 });
+/** It holds a return or a sale that can't post. */
+const holds = computed(
+  () =>
+    !!s.data.value?.heldPointsReturns?.length ||
+    !!s.data.value?.heldTaxSales?.length
+);
 const again = computed(
   () =>
     !!s.data.value &&
@@ -133,7 +140,7 @@ const again = computed(
     // don't read its batch); anything else is the approver's.
     (!cashier.value || s.data.value.status === 'rejected') &&
     // Task lp1 (issue 180): not while a return in it can't post.
-    !s.data.value.heldPointsReturns?.length &&
+    !holds.value &&
     !batch.loading.value &&
     canRequestAgain(s.data.value, batch.data.value ?? null)
 );
@@ -293,7 +300,11 @@ async function discardHeld(invoice: string, reason: string) {
       await s.load();
       await batch.load();
       const now = s.data.value;
-      if (now && !now.heldPointsReturns?.some((h) => h.invoice === invoice)) {
+      const held = [
+        ...(now?.heldPointsReturns ?? []),
+        ...(now?.heldTaxSales ?? []),
+      ];
+      if (now && !held.some((h) => h.invoice === invoice)) {
         void focusAfter('[data-test="till-session-line"]');
         return;
       }
@@ -421,6 +432,26 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
           :error="heldError?.invoice === h.invoice ? heldError.words : ''"
           @discard="(reason) => discardHeld(h.invoice, reason)"
         />
+        <HeldTaxSale
+          v-for="h in s.data.value.heldTaxSales ?? []"
+          :key="h.invoice"
+          :held="h"
+          :batch="s.data.value.batch"
+          :status="s.data.value.status"
+          :currency="s.data.value.currency"
+          :cashier="cashier"
+          :sending="discardingHeld === h.invoice"
+          :error="heldError?.invoice === h.invoice ? heldError.words : ''"
+          @discard="(reason) => discardHeld(h.invoice, reason)"
+        />
+        <HeldTaxSale
+          v-for="c in s.data.value.countedTaxSales ?? []"
+          :key="c.invoice"
+          :counted="c"
+          :status="s.data.value.status"
+          :currency="s.data.value.currency"
+          :cashier="cashier"
+        />
         <Alert
           v-for="c in s.data.value.changedReturns ?? []"
           :key="c.invoice"
@@ -481,7 +512,7 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
         </Alert>
         <!-- Said before a return is discarded too: what asking again records. -->
         <p
-          v-if="s.data.value.heldPointsReturns?.length && asksAgain"
+          v-if="holds && asksAgain"
           class="text-sm"
           data-test="till-session-asks-next"
         >

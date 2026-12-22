@@ -7,11 +7,13 @@
  */
 import type { Doc } from 'fyo/model/doc';
 import { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { Payment } from 'models/baseModels/Payment/Payment';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test, { Test } from 'tape';
 import { closeTestFyo, getTestFyo, withReturnReason } from 'tests/helpers';
 import { decideApproval } from '../approvals';
+import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 
@@ -451,6 +453,104 @@ test('an older file: a posted payment keeps its type, a waiting one is asked aga
   await approve(id);
   await tool('submit_document', { schemaName: 'Payment', name: waiting });
   t.equal((await stored(waiting)).paymentType, 'Pay', 'and posted so');
+});
+
+/** What `run` was refused with: its code, words and details. */
+async function refusedFor(t: Test, run: () => Promise<unknown>, what: string) {
+  const e = await error(run);
+  t.equal(e?.code, 'APPROVAL_STALE', `${what}: refused, ask again`);
+  t.match(
+    String(e?.message),
+    /Pacioli corrected which way its money goes, from Receive to Pay[^.]*\. Nothing else in it changed\./,
+    `${what}: says why`
+  );
+  t.doesNotMatch(
+    String(e?.message),
+    /was edited|Likely cause|posts differently/,
+    `${what}: and guesses at nothing else`
+  );
+}
+
+test('an approval asked for before the correction: refused, saying why', async (t) => {
+  // As an older version left it: the draft and what was signed say Receive.
+  const { getDirection } = Payment.prototype;
+  const asOlder = async (run: () => Promise<unknown>) => {
+    Payment.prototype.getDirection = () => Promise.resolve('Receive');
+    try {
+      await run();
+    } finally {
+      Payment.prototype.getDirection = getDirection;
+    }
+  };
+  const draft = async (amount: string) => {
+    const { run } = await bankLine(amount, 'Creditors');
+    return (await run()).draft.payment.name as string;
+  };
+  const submit = (name: string) => () =>
+    tool('submit_document', { schemaName: 'Payment', name });
+  const askBatch = async (names: string[]) =>
+    (
+      await tool('request_batch_approval', {
+        documents: names.map((name) => ({ schemaName: 'Payment', name })),
+      })
+    ).batch.id as string;
+  const approveBatch = (id: string) =>
+    decideBatch(
+      fyo,
+      id,
+      {
+        decision: 'approve',
+        approverId: 'owner',
+        approverKind: 'human',
+        reason: 'ok',
+      } as Any,
+      TOKEN
+    );
+
+  let one = '';
+  let id = '';
+  await asOlder(async () => {
+    one = await draft('-61.00');
+    id = await ask('Payment', one);
+  });
+  await refusedFor(t, () => approve(id), 'approving it');
+
+  await asOlder(async () => {
+    one = await draft('-62.00');
+    await approve(await ask('Payment', one));
+  });
+  await refusedFor(t, submit(one), 'posting it');
+  await post('Payment', one);
+  t.equal((await stored(one)).paymentType, 'Pay', 'asked again, it posts');
+
+  let batch = '';
+  await asOlder(async () => {
+    one = await draft('-63.00');
+    batch = await askBatch([one, await draft('-64.00')]);
+  });
+  await refusedFor(t, () => approveBatch(batch), 'approving its batch');
+
+  await asOlder(async () => {
+    one = await draft('-65.00');
+    batch = await askBatch([one, await draft('-66.00')]);
+    await approveBatch(batch);
+  });
+  await refusedFor(t, submit(one), 'posting it from its batch');
+
+  // Edited too: then the direction isn't the whole reason.
+  await asOlder(async () => {
+    one = await draft('-67.00');
+    await approve(await ask('Payment', one));
+  });
+  await fyo.db.update('Payment', { name: one, referenceId: 'changed-by-hand' });
+  fyo.doc.removeFromCache('Payment', one);
+  const edited = await error(submit(one));
+  t.equal(edited?.code, 'APPROVAL_STALE', 'edited as well: refused');
+  t.doesNotMatch(
+    String(edited?.message),
+    /Nothing else in it changed/,
+    'and not put down to the correction'
+  );
 });
 
 test('close', async () => {

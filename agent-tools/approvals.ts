@@ -1772,7 +1772,13 @@ export async function describeApproval(
       restrictionRelease = await restrictionReleaseFacts(fyo, doc);
     if (a.schemaName === ModelNameEnum.JournalEntry)
       fundTransfer = await fundTransferFacts(fyo, doc);
-    if (open && a.action === 'submit') vatWrongSide = vatWrongSideOf(doc);
+    // Issue 261: and a purchase order's sign-off, while the order is a draft.
+    const openConfirm =
+      current &&
+      a.action === 'confirm' &&
+      !a.consumedAt &&
+      (a.status === 'pending' || a.status === 'approved');
+    if (open || openConfirm) vatWrongSide = await vatWrongSideOf(doc);
     if (open && a.action === 'submit') vatCut = await vatCutNote(doc);
     if (open && a.action === 'submit')
       vatNotDeducted = await vatNotDeductedNote(doc);
@@ -2408,7 +2414,8 @@ export async function requestApproval(
   if (action === 'submit') await assertDimensionsPostable(doc, 'name');
   // core2 r183 (r179's follow-up): an older Vietnamese draft on the other
   // side's VAT template; the core refuses it at submit.
-  if (action === 'submit') assertVatSideRequestable(doc, 'name');
+  // Issue 261: and a purchase order's, before its sign-off is asked for.
+  if (action !== 'cancel') await assertVatSideRequestable(doc, 'name');
   // Issue 245 round 3 (task dw3): a payment holding money finer than the
   // company currency; the core refuses it at submit, and its posting would
   // be signed rounded.
@@ -2947,6 +2954,7 @@ export async function decideApproval(
       approval.snapshot,
       documentContentOf(currentContent)?.einvoice
     );
+    const direction = directionCorrected(approval, currentContent);
     throw new AgentToolError(
       'APPROVAL_STALE',
       `${approval.schemaName} ${
@@ -2956,7 +2964,7 @@ export async function decideApproval(
         12
       )}…, now ${currentHash.slice(0, 12)}…).${einvoiceMovedSentence(
         moved
-      )}${returnsMovedSentence(
+      )}${directionCorrectedSentence(direction)}${returnsMovedSentence(
         await returnsMovedSince(doc, approval.requestedAt)
       )} Nothing was approved; the agent must request a new approval for the current content.`,
       {
@@ -2964,6 +2972,7 @@ export async function decideApproval(
         approvalContentHash: approval.contentHash,
         currentContentHash: currentHash,
         ...(moved.length ? { einvoiceMoved: moved } : {}),
+        ...(direction ? { directionCorrected: direction } : {}),
       }
     );
   }
@@ -3019,8 +3028,9 @@ export async function decideApproval(
   }
   // core2 r183: nor an older Vietnamese draft on the other side's VAT
   // template (a request made before r183): its submit is refused.
-  if (input.decision === 'approve' && approval.action === 'submit')
-    assertVatSideApprovable(doc, 'id');
+  // Issue 261: nor a purchase order's sign-off, whose confirm is refused.
+  if (input.decision === 'approve' && approval.action !== 'cancel')
+    await assertVatSideApprovable(doc, 'id');
 
   // #11: the drafter approving their own UI draft (refused for a Delegate,
   // or while a second approver is required).
@@ -3117,6 +3127,42 @@ export function signedEInvoiceChanges(
 export function einvoiceMovedSentence(moved: string[]): string {
   return moved.length
     ? ` What its e-invoice prints moved: ${einvoiceMovedWords(moved)}.`
+    : '';
+}
+
+export interface DirectionCorrected {
+  was: string;
+  now: string;
+}
+
+/**
+ * Issue 271: a draft payment that an older version typed by its party's role,
+ * and that now reads the way its money goes. Null when anything else in what
+ * was signed differs too: then the correction isn't the whole reason.
+ */
+export function directionCorrected(
+  stored: { snapshot: Record<string, unknown> },
+  current: Record<string, unknown>
+): DirectionCorrected | null {
+  const was = stored.snapshot?.paymentType;
+  const now = current.paymentType;
+  if (typeof was !== 'string' || typeof now !== 'string' || was === now)
+    return null;
+  const snapshot = { ...stored.snapshot, paymentType: now };
+  return contentMatches(
+    { snapshot, contentHash: contentHashOf(snapshot) },
+    current
+  )
+    ? { was, now }
+    : null;
+}
+
+/** " Pacioli corrected …", with its leading space ('' when it didn't). */
+export function directionCorrectedSentence(
+  corrected: DirectionCorrected | null
+): string {
+  return corrected
+    ? ` Pacioli corrected which way its money goes, from ${corrected.was} to ${corrected.now}: its invoices or its accounts decide that, not the party's role. Nothing else in it changed.`
     : '';
 }
 
@@ -3531,9 +3577,12 @@ export async function findCurrentApproval(
     documentContentOf(currentContent)?.einvoice
   );
   // Issue 273: another return is the reason, so no guess at one.
-  const moved = returnsMovedSentence(
-    args.doc ? await returnsMovedSince(args.doc, stale.requestedAt) : null
-  );
+  const direction = directionCorrected(stale, currentContent);
+  const moved =
+    directionCorrectedSentence(direction) ||
+    returnsMovedSentence(
+      args.doc ? await returnsMovedSince(args.doc, stale.requestedAt) : null
+    );
   throw new AgentToolError(
     'APPROVAL_STALE',
     `${schemaName} ${name} would not ${verb} what approval ${stale.id} (${
@@ -3554,6 +3603,7 @@ export async function findCurrentApproval(
       approvalStatus: stale.status,
       approvalContentHash: stale.contentHash,
       ...(einvoiceMoved.length ? { einvoiceMoved } : {}),
+      ...(direction ? { directionCorrected: direction } : {}),
     }
   );
 }

@@ -14,6 +14,7 @@ import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import * as returnLimit from 'models/baseModels/Invoice/returnLimit';
 import { postingContent } from 'models/posting/postingContent';
 import { openTillSession } from 'models/inventory/Point of Sale/tillSessionCore';
+import * as wrongSide from 'models/baseModels/Tax/wrongSide';
 import setupInstance from 'setup/setupInstance';
 import test, { Test } from 'tape';
 import {
@@ -891,6 +892,112 @@ for (const c of COUNTRIES) {
     const end = await view(session);
     t.deepEqual([end.status, end.tie.ties], ['posted', true], 'and it ties');
   });
+
+  // Issue 261: a sale on a purchase tax ends an approval the same way.
+  if (c.country === 'Vietnam')
+    test('Vietnam: such a return and a sale on a purchase tax in one approved session', async (t) => {
+      const [{ name: account }] = await raw('Account', {
+        fields: ['name'],
+        filters: { accountNumber: '1331' },
+      });
+      const tax = 'Own 10 on 1331';
+      await fyo.doc
+        .getNewDoc('Tax', {
+          name: tax,
+          details: [{ account, rate: 10 }],
+        } as DocValueMap)
+        .sync();
+      const { wrongSideOf, wrongSidesOf } = wrongSide;
+      for (const saleFirst of [false, true]) {
+        const first = await open();
+        const source = await ring(first, SALES['partly in points']);
+        await finish(t, first, 'the sale with points posts');
+        const session = await open();
+        const sale = async () => {
+          const name = await ring(session, {
+            item: 'Taxed Cup',
+            points: 0,
+            due: 220,
+          });
+          const [row] = await raw('SalesInvoiceItem', {
+            fields: ['name'],
+            filters: { parent: name },
+          });
+          await fyo.db.update('SalesInvoiceItem', { name: row.name, tax });
+          fyo.doc.removeFromCache(SI, name);
+          return { name, paid: -220 };
+        };
+        // The batch posts sales before returns, whichever was rung up first.
+        const early = saleFirst ? await sale() : null;
+        const two = await oldReturn(session, source);
+        const one = early ?? (await sale());
+        const good = await ring(session, SALES['partly in points']);
+        Object.assign(wrongSide, {
+          wrongSideOf: () => Promise.resolve(null),
+          wrongSidesOf: () => Promise.resolve([]),
+        });
+        const old = await approvedBefore(session).finally(() =>
+          Object.assign(wrongSide, { wrongSideOf, wrongSidesOf })
+        );
+        const steps = async () => {
+          const s = await view(session);
+          return Object.fromEntries(
+            [...(s.heldPointsReturns ?? []), ...(s.heldTaxSales ?? [])].map(
+              (h: Any) => [h.invoice, h.first ? `after ${h.first}` : h.step]
+            )
+          );
+        };
+        const after = `after ${one.name}`;
+        t.deepEqual(
+          await steps(),
+          { [one.name]: 'post', [two.name]: after },
+          `${
+            saleFirst ? 'the sale' : 'the return'
+          } rung up first: the sale is refused first`
+        );
+        for (const { name } of [one, two])
+          t.equal(
+            (await discard(session, name))?.code,
+            'SESSION_LOCKED',
+            'nothing is refused yet: both are locked'
+          );
+        const { result } = (await postUiBatch(fyo, old, 'Dee')) as Any;
+        t.equal(result.stoppedAt?.name, one.name, 'it stops there');
+        t.deepEqual(
+          await steps(),
+          { [one.name]: 'discard', [two.name]: after },
+          'then that one is discarded'
+        );
+        t.equal(
+          (await discard(session, two.name))?.code,
+          'SESSION_LOCKED',
+          'not the other before it'
+        );
+        const was = await batchRow(old);
+        t.equal(await discard(session, one.name), null, 'the first');
+        t.deepEqual(await steps(), { [two.name]: 'discard' }, 'the second now');
+        t.equal(
+          (await discard(session, two.name, actor))?.code,
+          'SESSION_LOCKED',
+          'not for a cashier'
+        );
+        t.equal(await discard(session, two.name), null, 'the second');
+        t.equal(await batchRow(old), was, 'the approval as it was signed');
+        t.ok(await refusal(() => postUiBatch(fyo, old, 'Dee')), 'it is over');
+        t.equal(await posted(good), 0, 'the good sale waits');
+        const next = (
+          (await closeSession(
+            fyo,
+            session,
+            body((-(one.paid + two.paid) * c.k).toFixed(2))
+          )) as Any
+        ).batch.id as string;
+        await decide(next);
+        await posts(t, next, 'approved again, the rest posts');
+        t.equal(await posted(good), 1, 'the good sale with it');
+        t.ok((await view(session)).tie.ties, 'and it ties');
+      }
+    });
 
   for (const [label, state, sale] of [
     ['approved, with a sale that posts', 'approved', true],

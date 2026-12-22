@@ -744,7 +744,7 @@ export default language({
     'flag.unbalanced': 'Totals do not balance',
     'flag.unbalancedDocs': 'Unbalanced document',
     'flag.integrity': 'Integrity problem',
-    'flag.vatWrongSide': 'Wrong VAT template',
+    'flag.vatWrongSide': 'Wrong tax template',
     'flag.vatCut': '8% VAT has ended',
     'flag.vatCutLeft': '8% VAT may have applied',
     'flag.vatNotDeducted': 'VAT can’t be deducted',
@@ -1388,11 +1388,25 @@ export default language({
     'block.pricingDrift':
       'its pricing or loyalty redemption changed since the request',
     'block.closingStale': 'the year-end close is out of date',
-    'block.vatWrongSide': 'A line has the other side’s VAT template (said above).',
+    'block.vatWrongSide': 'A line has the other side’s tax template (said above).',
     'vatSide.sales': 'Line {line}’s tax is {tax}, the purchase template (input VAT, 1331). A sales invoice takes {takes}.',
     'vatSide.salesNoVat': 'Line {line}’s tax is {tax}, the purchase template. A sales invoice takes {takes}.',
     'vatSide.purchase': 'Line {line}’s tax is {tax}, the sales template (output VAT, 33311). A purchase invoice takes {takes}.',
     'vatSide.purchaseNoVat': 'Line {line}’s tax is {tax}, the sales template. A purchase invoice takes {takes}.',
+    'vatSide.purchaseOwnVat': 'Line {line}’s tax, {tax}, posts to {account}, the VAT on sales. The VAT return would then leave this VAT out of [24]. Use {takes}.',
+    'vatSide.salesOwnVat': 'Line {line}’s tax, {tax}, posts to {account}, the VAT on purchases. The VAT return would then leave this sale out. Use {takes}.',
+    'vatSide.purchaseOwnGst': 'Line {line}’s tax, {tax}, posts to {account}, the GST on sales. The GST return would then be wrong. Use {takes}.',
+    'vatSide.salesOwnGst': 'Line {line}’s tax, {tax}, posts to {account}, the GST on purchases. The GST return would then be wrong. Use {takes}.',
+    'vatSide.purchaseCode': 'Line {line}’s tax, {tax}, is a code for sales. On a purchase, use {takes}.',
+    'vatSide.salesCode': 'Line {line}’s tax, {tax}, is a code for purchases. On a sale, use {takes}.',
+    'vatSide.purchaseOrder': 'Line {line}’s tax, {tax}, is for sales, and this is a purchase order. Use {takes}.',
+    'vatSide.salesOrder': 'Line {line}’s tax, {tax}, is for purchases, and this is a sales order. Use {takes}.',
+    'vatSide.oneOf': 'one of {list}',
+    'vatSide.wayOutPick': 'Reject it, and your agent drafts it again with the right one.',
+    'vatSide.wayOutApprovedPick': 'It was approved before Pacioli checked the template’s side, so it can’t go on. Ask your agent to change line {line} to the right one and ask you again; this approval then shows “Changed since request”.',
+    'vatSide.wayOutTill': 'Reject it, and have your agent correct the tax of {item}. Then discard this sale at the till and ring it up again in the next session, with the same day, amount and way of paying.',
+    'vatSide.wayOutTillApproved': 'It was approved before Pacioli checked the template’s side, so it can’t post.',
+    'vatSide.customerReturn': 'If this is a customer’s own invoice for goods they returned, don’t record it as a bill. Record a credit note against the sale. If Pacioli issued that sale’s e-invoice, ask your accountant first: the credit note would issue another one.',
     'vatSide.wayOut': 'Reject it, and your agent drafts it again with {takes}.',
     'vatSide.wayOutApproved': 'It was approved before Pacioli checked the template’s side, so it can’t post. Ask your agent to change line {line} to {takes} and ask you again; this approval then shows “Changed since request”.',
     'vatSide.cantPost': 'It can’t post as it stands (said above).',
@@ -2546,6 +2560,36 @@ export default language({
     'vatReturn.issue.noCategory': 'Sales invoices with no VAT category, {net}: left out of every line. Give each its category (VAT-…-OUT), or ask your accountant which line it belongs on.',
     'vatReturn.formula.positive': 'given as a positive amount',
     'vatReturn.notOver': 'This period ends {date}; figures can still change.',
+    'vatReturn.issue.BILLS_ON_SALES_VAT':
+      'These bills put purchase VAT on {account}, so [24] and [25] are {vat} too low and [23] {vat} too high. If this return isn’t filed yet, have each one cancelled and recorded again with a purchase tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed or the month is closed, ask your accountant before changing anything.',
+    'vatReturn.issue.BILLS_ON_SALES_VAT.notes':
+      'These debit notes put purchase VAT on {account}, so [24] and [25] are {vat} too high and [23] {vat} too low. They return bills of another period with the same tax, so ask your accountant before changing anything.',
+    'vatReturn.issue.BILLS_VAT_NOT_READ':
+      'These bills put purchase VAT on {account}, which this return doesn’t read, so [24] and [25] are {vat} too low and [23] {vat} too high. They are right in the books, so don’t cancel them. Correct [23], [24] and [25] with your accountant before you file.',
+    'vatReturn.issue.BILLS_VAT_NOT_READ.notes':
+      'These debit notes put purchase VAT on {account}, which this return doesn’t read, so [24] and [25] are {vat} too high and [23] {vat} too low. They are right in the books, so don’t cancel them. Correct [23], [24] and [25] with your accountant before you file.',
+    'vatReturn.issue.BILLS_VAT_HELD':
+      'These bills hold purchase VAT on {account} until it is paid: {vat}. This return counts it in [23] and not in [24] or [25], now or when it is paid. Ask your accountant which return it belongs in, and correct [23], [24] and [25] before you file.',
+    'vatReturn.issue.BILLS_VAT_HELD.notes':
+      'These debit notes take back purchase VAT held on {account}: {vat}. This return takes it off [23] and not off [24] or [25]. Ask your accountant which return it belongs in, and correct [23], [24] and [25] before you file.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT':
+      'These sales put their VAT on {account}, so this return leaves them out: {net} before tax and {vat} VAT. If it isn’t filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed, the month is closed or an e-invoice was issued, ask your accountant before you file or change anything.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT.notes':
+      'These credit notes put sales VAT on {account}, so this return doesn’t take them off: {net} before tax and {vat} VAT. They return sales of another period with the same tax, so ask your accountant before changing anything.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED':
+      'These sales put their VAT on {account}, so [28] is {vat} too low, and the sales before tax, [30] or [32], {vat} too high. If this return isn’t filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed, the month is closed or an e-invoice was issued, ask your accountant before you file or change anything.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED.notes':
+      'These credit notes put sales VAT on {account}, so [28] is {vat} too high, and the sales before tax, [30] or [32], {vat} too low. They return sales of another period with the same tax, so ask your accountant before changing anything.',
+    'vatReturn.issue.saleAtTill':
+      'A sale made at the till can’t be cancelled. If its period isn’t over, return it at the till and ring it up again. If it is over, ask your accountant.',
+    'vatReturn.issue.SALES_ON_OWN_TEMPLATE':
+      'These sales use the company’s own tax template, so this return leaves them out: {net} before tax and {vat} VAT. They are right in the books, so don’t cancel them. Ask your accountant which lines they belong on, and add them before you file.',
+    'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes':
+      'These credit notes use the company’s own tax template, so this return doesn’t take them off: {net} before tax and {vat} VAT. They are right in the books, so don’t cancel them. Ask your accountant which lines to take them off before you file.',
+    'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE':
+      'These sales use a tax template this return doesn’t know, so it leaves them out: {net} before tax and {vat} VAT. Ask your accountant which lines they belong on, and add them before you file.',
+    'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':
+      'These credit notes use a tax template this return doesn’t know, so it doesn’t take them off: {net} before tax and {vat} VAT. Ask your accountant which lines to take them off before you file.',
     'vatReturn.issue.ledgerDiffers': 'The ledger differs from the return: see the tie to the ledger.',
     'vatReturn.issue.ledgerDiffers.owner': 'The return doesn’t match your books: see “Does it match your books?”.',
     // issue 99 (task 99): Schedule C.
@@ -6320,6 +6364,8 @@ export default language({
     'forms.coverage.leftOut': 'Figures left out of the form: {count}',
     'tax.title': 'Tax templates',
     'tax.none.title': 'No tax templates yet',
+    'tax.tillItems':
+      'The till can’t sell these items yet: the tax set on them is for purchases. Have your agent correct each item’s tax (update_item):',
     'tax.none.what':
       'A tax template names a tax’s account and rate, so invoice lines can charge it. To add one, ask your agent: say the tax, its rate and the account it goes to.',
     'tax.intro':
@@ -7791,6 +7837,40 @@ export default language({
       'Pay nothing back, and ask the owner.',
     'till.return.redeemedPointsDoOwner':
       'Pay nothing back.',
+    'till.taxSale.what':
+      '{invoice} can’t post: the tax of {item}, {tax}, is for purchases.',
+    'till.taxSale.fix':
+      'Have your agent set the tax of {item} to {takes} (update_item).',
+    'till.taxSale.fixPick':
+      'Have your agent set a sales tax on {item} (update_item).',
+    'till.taxSale.open':
+      'Once the item’s tax is right, discard {invoice} in the list below, ring it up again here, then close.',
+    'till.taxSale.discard':
+      'Discard {invoice}, then ask for approval again.',
+    'till.taxSale.againHere':
+      'The customer has paid already: ring it up with the same lines and payments ({paid}).',
+    'till.taxSale.againNext':
+      'The till has been counted, so ring the sale up again in the next session, with the same lines and payments ({paid}). The customer has paid already.',
+    'till.taxSale.counts':
+      'This count is then over by {cash}, and the next one short by it.',
+    'till.taxSale.day':
+      'Keep its day, {day}: open “{paper}” and enter it in “{field}”.',
+    'till.taxSale.clears':
+      'If the two counts are in different months, each month shows its own difference. Once both have posted, have your agent clear them with an entry for {cash}: debit {debit}, credit {credit}.',
+    'till.taxSale.counted':
+      '{invoice} was discarded after the till was counted, because the tax of {item}, {tax}, is for purchases.',
+    'till.taxSale.paidBy':
+      '{amount} by {method}',
+    'till.taxSale.button':
+      'Discard the sale',
+    'till.taxSale.title':
+      'Discard sale {invoice}?',
+    'till.taxSale.body':
+      'The sale and its payments are removed, and who did it and why is recorded.',
+    'till.taxSale.endsApproval':
+      'This ends the session’s approval: nothing more posts under it, and what is left has to be approved again.',
+    'till.taxSale.waiting':
+      'These sales wait with it: {sales}.',
     'till.held.what':
       '{invoice} is a return of {sale}, which was paid with loyalty points. Pacioli can’t post such a return yet. {paid} was paid back for it, {over} of it too much.',
     'till.held.whatOver':
@@ -8273,6 +8353,8 @@ export default language({
       'That sale can’t be returned in Pacioli yet, because it was paid with loyalty points. Nothing was recorded: pay nothing back, and ask the owner.',
     'till.refusal.returnRedeemedPointsOwner':
       'That sale can’t be returned in Pacioli yet, because it was paid with loyalty points. Nothing was recorded: pay nothing back.',
+    'till.refusal.SESSION_HOLDS_TAX_SALE':
+      'The session holds a sale on a tax for purchases, which can’t post. The session’s page says which, and what to do.',
     'till.refusal.SESSION_HOLDS_POINTS_RETURN':
       'This session holds a return of a sale paid with loyalty points, which Pacioli can’t post yet. Open the session’s page to see what to do. Nothing was posted.',
     'till.refusal.RETURN_SOURCE_NOT_POSTED':
@@ -8308,6 +8390,13 @@ export default language({
       'Goods under customer accounting (SRCA-S) need a tax invoice with the customer’s GST registration number, and a till receipt isn’t one. Nothing was recorded: sell them on a sales invoice or, for a return, make a credit note against the original invoice.',
     'till.refusal.customerAccountingItems':
       'Under customer accounting (SRCA-S): {items}. Such goods need a tax invoice with the customer’s GST registration number, and a till receipt isn’t one. Nothing was recorded: sell them on a sales invoice or, for a return, make a credit note against the original invoice.',
+    'till.refusal.TILL_ITEM_TAX_SIDE':
+      'Can’t be sold yet: {items}. The tax set there is for purchases. Nothing was recorded. You can sell the rest of this ticket without it. Ask the owner to correct the item’s tax.',
+    'till.refusal.itemTaxSideOwner':
+      'Can’t be sold yet: {items}. The tax set there is for purchases. Nothing was recorded. Have your agent correct the item’s tax (update_item): {fixes}. The rest of this ticket can be sold without it.',
+    'till.refusal.itemTaxSideFix': '{item}: {takes} instead of {tax}',
+    'till.refusal.itemTaxSideFixNone':
+      '{item}: a sales template instead of {tax}',
     'till.refusal.itemQuoted': '“{item}”',
     'till.refusal.CUSTOMER_REQUIRED':
       'Choose a customer. If this till should have a default one, ask the owner to set it.',
@@ -10136,6 +10225,36 @@ export default language({
       'The tax on order {order} is for sales, so Pacioli used the purchase template of the same rate and kind. Check it against the supplier’s invoice.',
     'taxChosen.orderCounterpart.sale':
       'The tax on order {order} is for purchases, so Pacioli used the sales template of the same rate and kind. Check that it is right for this sale.',
+    'taxChosen.orderDiffers.bill':
+      'Order {order} says {orderTax}, and the item’s tax is {itemTax}. Pacioli used the order’s. Check it against the supplier’s invoice.',
+    'taxChosen.orderDiffers.sale':
+      'Order {order} says {orderTax}, and the item’s tax is {itemTax}. Pacioli used the order’s. Check that it is the right rate for these goods.',
+    'taxChosen.orderOnly.bill':
+      'The item has no tax, so Pacioli used the one on order {order}, {orderTax}. Check it against the supplier’s invoice.',
+    'taxChosen.orderOnly.sale':
+      'The item has no tax, so Pacioli used the one on order {order}, {orderTax}. Check that it is the right rate for these goods.',
+    'taxChosen.itemCutEnded.bill':
+      'Order {order} says {orderTax}, but the goods were received on {received}, after the 8% rate ended on {through}. Pacioli used {tax}, the item’s. If the supplier’s invoice shows 8%, ask your agent to use that.',
+    'taxChosen.itemCutEnded.sale':
+      'Order {order} says {orderTax}, but the 8% rate ended on {through}, and the day that counts is {day}. Pacioli used {tax}, the item’s. Check that it is the right rate for these goods.',
+    'taxChosen.itemCutEnded.part':
+      '{early} of the {units} were received by {through}: for 8% on those, ask your agent to bill them apart.',
+    'taxChosen.itemCutOutside.bill':
+      'Order {order} says {orderTax}, but Pacioli knows of no 8% rate on {day}. It used {tax}, the item’s. Check it against the supplier’s invoice.',
+    'taxChosen.itemCutOutside.sale':
+      'Order {order} says {orderTax}, but Pacioli knows of no 8% rate on {day}. It used {tax}, the item’s. Check that it is the right rate for these goods.',
+    'taxChosen.itemOrderNoGst.bill':
+      'Order {order} says {orderTax}, which needs a GST registration number, and this company has none in Settings. Pacioli used {tax}, the item’s. Check it against the supplier’s invoice.',
+    'taxChosen.itemOrderNoGst.sale':
+      'Order {order} says {orderTax}, which needs a GST registration number, and this company has none in Settings. Pacioli used {tax}, the item’s. Check that it is the right rate for these goods.',
+    'taxChosen.itemOrderOther.bill':
+      'The tax on order {order}, {orderTax}, is for sales, and no purchase template clearly stands for it. Pacioli used {tax}, the item’s. Check it against the supplier’s invoice.',
+    'taxChosen.itemOrderOther.sale':
+      'The tax on order {order}, {orderTax}, is for purchases, and no sales template clearly stands for it. Pacioli used {tax}, the item’s. Check that it is the right rate for these goods.',
+    'taxChosen.itemOrderNone.bill':
+      'Order {order} has no tax on this line. Pacioli used {tax}, the item’s. Check it against the supplier’s invoice.',
+    'taxChosen.itemOrderNone.sale':
+      'Order {order} has no tax on this line. Pacioli used {tax}, the item’s. Check that it is the right rate for these goods.',
     'draft.lineRefusal.itemDefaultTaxPurchase':
       'Item {item} has the tax template {tax} by default, which is for sales. For this purchase, choose {takes}, or another tax template.',
     'draft.lineRefusal.itemDefaultTaxSale':

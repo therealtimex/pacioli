@@ -29,6 +29,7 @@ import { ValidationError } from 'fyo/utils/errors';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
   chooseLineTaxes,
+  withRows,
   ChosenTax,
   CounterpartContext,
 } from 'models/baseModels/Tax/counterpartTax';
@@ -233,11 +234,7 @@ export async function draftInvoiceFromStockTransfer(
   await stateDeliveredOn(invoice, input.deliveredOn);
   await invoice.sync();
   return {
-    // A row has its name once it is saved.
-    taxChosen: taxChosen.map((c) => ({
-      ...c,
-      row: String(invoice.items?.[c.line - 1]?.name ?? ''),
-    })),
+    taxChosen: withRows(taxChosen, invoice),
     schemaName:
       input.transferType === 'Shipment'
         ? ModelNameEnum.SalesInvoice

@@ -71,6 +71,13 @@ test('setup: a Vietnam company; settings, an item, a party, taxes and a draft na
     })
     .sync();
   await fyo.doc
+    .getNewDoc('Party', {
+      name: 'KH Con',
+      role: 'Customer',
+      defaultAccount: await byNumber('131'),
+    })
+    .sync();
+  await fyo.doc
     .getNewDoc('Tax', {
       name: 'Thuế Con',
       details: [{ account: acc['33311'], rate: 10 }],
@@ -90,20 +97,20 @@ test('setup: a Vietnam company; settings, an item, a party, taxes and a draft na
   await je.append('accounts', { account: acc['515'], credit: fyo.pesa(10) });
   await je.sync();
   acc.draft = je.name!;
-  // A purchase invoice using "Thuế Đã Dùng", marked posted in the database
+  // A sales invoice using "Thuế Đã Dùng", marked posted in the database
   // (a posted one would have ledger rows on 33311, which createSubAccount
   // refuses anyway): the template is then frozen.
-  const pi = fyo.doc.getNewDoc('PurchaseInvoice', {
-    party: 'NCC Con',
+  const si = fyo.doc.getNewDoc('SalesInvoice', {
+    party: 'KH Con',
     date: '2026-03-02',
   });
-  await pi.append('items', {
+  await si.append('items', {
     item: 'Dịch vụ Con',
     quantity: 1,
     tax: 'Thuế Đã Dùng',
   });
-  await pi.sync();
-  await fyo.db.update('PurchaseInvoice', { name: pi.name!, submitted: true });
+  await si.sync();
+  await fyo.db.update('SalesInvoice', { name: si.name!, submitted: true });
   t.ok(acc['515'] && acc['33311'], 'accounts found');
 });
 

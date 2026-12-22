@@ -712,6 +712,21 @@ The minimum distribution (Form 990-PF Part IX) needs the fair value of the found
   - **Named as a difference** (`differences`): any other entry on either account, for example import VAT, or a journal entry posting VAT by hand. `ties` is then `false`, and `issues` has `LEDGER_DIFFERS`.
   - **The return itself still comes from the VAT lists.**
 - **`issues`** also has `SALES_WITHOUT_VAT_CATEGORY`: sales lines with no VAT template, left out of every line and named.
+- **Invoices on the wrong lines because of their tax template** (issue 261, `agent-tools/vatReturnSides.ts`). The figures aren't changed; each document is named, with what it does to the lines.
+
+| Code | Which invoices | What the return does |
+|---|---|---|
+| `BILLS_ON_SALES_VAT` | Bills whose VAT is on 33311 | [23] too high, and [24] and [25] too low, by the VAT |
+| `BILLS_VAT_NOT_READ` | Bills whose VAT is on another input VAT account, such as 1332 | The same; the books are right |
+| `BILLS_VAT_HELD` | Bills whose VAT is held until paid, such as on 1388 | In [23], never in [24] or [25], also not in the month it is paid |
+| `SALES_ON_PURCHASE_VAT` | Sales on the company's own template on 1331 | In no line |
+| `SALES_ON_PURCHASE_VAT_COUNTED` | Sales on a `VAT-…-IN` template | [28] too low, and [30] or [32] too high, by the VAT |
+| `SALES_ON_OWN_TEMPLATE` | Sales on the company's own template on 33311, or at 0% | In no line; the books are right, so don't cancel them |
+| `SALES_ON_UNKNOWN_TEMPLATE` | Sales on a template with rows on both sides or on neither | In no line |
+
+  - A note is taken off its invoice only within the same return. In another period it is named by itself, with `notes: true`: the difference is then the other way.
+  - A sale made at the till can't be cancelled: `till: true`, and the words say to return it at the till within its period.
+  - Not named: a bill on a template with rows on both sides (a reverse charge; also one that uses 1332, whose VAT is then missing from [24] and [25]: only the ledger tie shows it, issues 289 and 291), a bill at 0%, the foreign contractors (the return handles them), and cancelled documents.
 
 ### FCT VAT in [23]/[24]/[25] (agent r186), secondary
 
