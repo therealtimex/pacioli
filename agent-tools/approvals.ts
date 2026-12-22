@@ -3464,6 +3464,10 @@ export async function findCurrentApproval(
     stale.snapshot,
     documentContentOf(currentContent)?.einvoice
   );
+  // Issue 273: another return is the reason, so no guess at one.
+  const moved = returnsMovedSentence(
+    args.doc ? await returnsMovedSince(args.doc, stale.requestedAt) : null
+  );
   throw new AgentToolError(
     'APPROVAL_STALE',
     `${schemaName} ${name} would not ${verb} what approval ${stale.id} (${
@@ -3471,14 +3475,13 @@ export async function findCurrentApproval(
     }) covers: the approval is for content ${stale.contentHash.slice(
       0,
       12
-    )}…, the document as it would post now is ${currentHash.slice(
-      0,
-      12
-    )}… (the draft was edited, or master data such as a Tax template changed).${einvoiceMovedSentence(
+    )}…, the document as it would post now is ${currentHash.slice(0, 12)}…${
+      moved
+        ? ''
+        : ' (the draft was edited, or master data such as a Tax template changed)'
+    }.${einvoiceMovedSentence(
       einvoiceMoved
-    )}${returnsMovedSentence(
-      args.doc ? await returnsMovedSince(args.doc, stale.requestedAt) : null
-    )} Call request_approval again for the current content. ${nothing}`,
+    )}${moved} Call request_approval again for the current content. ${nothing}`,
     {
       ...base,
       approvalId: stale.id,

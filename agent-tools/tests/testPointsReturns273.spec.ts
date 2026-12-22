@@ -6,7 +6,7 @@
 import { clearPostedReadingCaches } from 'models/baseModels/Invoice/Invoice';
 import { describeApproval, getApproval } from '../approvals';
 import { pointsBackOf } from '../pointsBack';
-import { returnsMovedSentence } from '../returnsMoved';
+import { returnsMovedSentence, returnsMovedSince } from '../returnsMoved';
 import {
   asBefore273,
   books,
@@ -175,6 +175,11 @@ test('issue 273: an approval of the old figures never posts the new', async (t) 
     t.ok(refused.includes('would not post'), `${said}: the other is refused`);
     // Before the update it was asked for after the first had posted.
     t.equal(refused.includes(`${names[0]} posted`), !older, 'and says why');
+    t.equal(
+      refused.includes('the draft was edited'),
+      older,
+      'with no guess at a reason beside the real one'
+    );
     t.equal((await page.open(two)).approval.effectiveStatus, 'stale', 'stale');
     const asked = (await b.write('request_approval', {
       schemaName: 'SalesInvoice',
@@ -318,6 +323,63 @@ test('issue 273: drafts whose worth isn’t stored, or wasn’t known', async (t
   t.ok(
     (await why(() => g.ask(unknown.names[1]))).includes("It isn't known"),
     'the worth of a return before it unknown: refused'
+  );
+  await b.fyo.close();
+  t.end();
+});
+
+test('issue 273: what a request that is over still says', async (t) => {
+  const b = await books('United States');
+  const g = gate(b);
+  const page = pages(b);
+  const [first, second, last] = inOrder(b);
+  const { names } = await threeUnits(b, 3);
+  const card = async (id: string) =>
+    (await page.open(id)).approval.pointsBack as Any;
+  const through = async (name: string) => {
+    await g.decide(await g.ask(name));
+    await g.post(name);
+  };
+
+  const rejected = await g.ask(names[1]);
+  await g.decide(rejected, 'reject');
+  await through(names[0]);
+  t.deepEqual(figuresOf(await card(rejected)), first, 'rejected: as asked for');
+  t.notOk((await card(rejected)).now, 'and not what it would give back now');
+
+  const waiting = await g.ask(names[2]);
+  await through(names[1]);
+  t.deepEqual(
+    [figuresOf(await card(waiting)), figuresOf((await card(waiting)).now)],
+    [second, last],
+    'still open: both'
+  );
+  await through(names[2]);
+  t.deepEqual((await g.figures(names[2])).of, last, 'posted by another one');
+  t.notOk(await card(waiting), 'so it no longer says what this one gave back');
+  await b.fyo.close();
+  t.end();
+});
+
+test('issue 273: a return posted and then cancelled is named once', async (t) => {
+  const b = await books('United States');
+  const { sale, names } = await threeUnits(b);
+  const load = (name: string) =>
+    b.fyo.doc.getDoc('SalesInvoice', name, { skipDocumentCache: true });
+  const since = new Date(Date.now() - 1000).toISOString();
+  await ((await load(names[0])) as Any).submit();
+  const moved = async () =>
+    await returnsMovedSince(await load(names[1]), since);
+  t.deepEqual(await moved(), {
+    sale: sale.name,
+    posted: [names[0]],
+    cancelled: [],
+  });
+  await ((await load(names[0])) as Any).cancel();
+  t.deepEqual(
+    await moved(),
+    { sale: sale.name, posted: [], cancelled: [names[0]] },
+    'as cancelled, not as posted too'
   );
   await b.fyo.close();
   t.end();

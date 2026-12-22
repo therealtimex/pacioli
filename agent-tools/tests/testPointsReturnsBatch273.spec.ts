@@ -3,7 +3,12 @@
  * posted for the later ones, and for nothing outside the batch.
  */
 import { Invoice } from 'models/baseModels/Invoice/Invoice';
-import { getApproval, loadProjected, planReturn } from '../approvals';
+import {
+  documentContentOf,
+  getApproval,
+  loadProjected,
+  planReturn,
+} from '../approvals';
 import { describeBatch, getBatch, getBatchItems } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import {
@@ -77,6 +82,55 @@ for (const country of ['United States', 'Vietnam'])
     await b.fyo.close();
     t.end();
   });
+
+test('issue 273: two tax rates on one account keep their rates', async (t) => {
+  const b = await books('United States');
+  const g = gate(b);
+  const page = pages(b);
+  let moved = 0;
+  for (const [points, a, other] of [
+    [3, 7.77, 13.31],
+    [5, 21.13, 8.09],
+    [7, 33.37, 19.99],
+    [2, 11.11, 27.43],
+  ]) {
+    const sale = await b.sell(await b.customer(5000), points, [
+      b.line(3, { rate: b.fyo.pesa(a), tax: 'T10' }),
+      b.line(3, { item: 'B', rate: b.fyo.pesa(other), tax: 'T5' }),
+    ]);
+    const names: string[] = [];
+    for (let i = 0; i < 3; i++)
+      names.push((await b.draft(sale, [1, 1])).name as string);
+    const id = await g.askBatch(names);
+    const check = async (when: string) => {
+      const { batch } = await page.open(id);
+      for (const item of batch.items as Any[]) {
+        const [row, ...more] = item.taxRates as Any[];
+        t.deepEqual(
+          [row.rates?.map((r: Any) => r.rate), more.length],
+          [[5, 10], 0],
+          `${when}: ${String(item.name)} says both rates`
+        );
+        const { taxes } = documentContentOf(item.snapshot) as Any;
+        const sum = (rows: Any[]) =>
+          rows.reduce((a, r) => a + Math.round(Number(r.amount) * 100), 0);
+        t.equal(
+          sum(row.rates ?? []),
+          sum(taxes),
+          'their tax is what is signed'
+        );
+        if (item.pointsBack.drafted) moved++;
+      }
+    };
+    await check('asked for');
+    await g.decideBatch(id);
+    await g.postBatch(id);
+    await check('posted');
+  }
+  t.ok(moved > 0, `with figures worked out again: ${moved}`);
+  await b.fyo.close();
+  t.end();
+});
 
 test('issue 273: the batch’s first return doesn’t post', async (t) => {
   const b = await books('United States');
