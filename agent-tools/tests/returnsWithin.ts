@@ -56,14 +56,16 @@ export function seeded(seed: number) {
   };
 }
 
-const opened = new Set<Fyo>();
+/** The companies the running closingTest has opened; each test has its own. */
+let opened = new Set<Fyo>();
 
 /** Closed by closingTest when its test stops before closing it. */
 export function closedAtEnd<T extends Fyo>(fyo: T): T {
   const close = fyo.close.bind(fyo);
-  opened.add(fyo);
+  const mine = opened;
+  mine.add(fyo);
   fyo.close = async () => {
-    opened.delete(fyo);
+    mine.delete(fyo);
     await close();
   };
   return fyo;
@@ -72,16 +74,22 @@ export function closedAtEnd<T extends Fyo>(fyo: T): T {
 /**
  * tape's test, closing the companies that its body leaves open: a step that
  * fails otherwise keeps the process waiting for ever, and the failure unseen.
+ *
+ * Each test closes its own only. A body that calls t.end() without waiting
+ * for anything starts the next test before the `finally` here runs; with one
+ * list for all, that closed the next test's company before it was set up, and
+ * nothing closed it afterwards (v0.4.43: the macOS jobs never ended).
  */
 export const closingTest = (
   name: string,
   body: (t: tape.Test) => void | Promise<void>
 ) =>
   tape(name, async (t) => {
+    const mine = (opened = new Set<Fyo>());
     try {
       await body(t);
     } finally {
-      for (const fyo of [...opened]) await fyo.close();
+      for (const fyo of [...mine]) await fyo.close();
     }
   });
 
