@@ -32,6 +32,14 @@ const cancel = async (g: Goods, d: { schemaName: string; name?: string }) => {
     (e: Error) => e
   );
 };
+const pay = async (g: Goods, bill: Any) => {
+  const payment = (await bill.getPayment()) as Doc;
+  await payment.set('account', g.acc('1111'));
+  await payment.set('paymentAccount', g.acc('331'));
+  await payment.sync();
+  await payment.submit();
+  return payment;
+};
 const names = (e: unknown) =>
   e instanceof LaterDocumentsError
     ? [e.reason, ...e.cancelFirst.map((d) => d.referenceName)]
@@ -143,11 +151,7 @@ for (const method of METHODS) {
   test(`${method}: a paid bill stays, and so does the sale it read`, async (t) => {
     const { g, a, other, sold, bill } = await start();
     await g.receive(lines(a, 10), '2026-08-03');
-    const payment = (await bill.getPayment()) as Doc;
-    await payment.set('account', g.acc('1111'));
-    await payment.set('paymentAccount', g.acc('331'));
-    await payment.sync();
-    await payment.submit();
+    const payment = await pay(g, bill);
     const itself = await cancel(g, sold);
     t.equal(
       names(itself),
@@ -186,6 +190,20 @@ for (const method of METHODS) {
     const said = await cancel(g, sold);
     t.deepEqual(names(said), ['BILL_STANDS', bill.name]);
     await wayOut(t, g, sold, said);
+  });
+
+  test(`${method}: a sale recorded after a paid bill can still go`, async (t) => {
+    const g = await goods(method);
+    const a = await g.item();
+    const one = await g.receive(lines(a, 6), '2026-08-01');
+    const other = await g.receive(lines(a, 10), '2026-08-02');
+    await g.ship(a, '2026-08-05', 4);
+    await pay(g, await g.billOf(one, '2026-08-06', { [a]: {} }));
+    // It took the last two of the bill's units, but the bill never read it.
+    const later = await g.ship(a, '2026-08-07', 8);
+    const said = await cancel(g, other);
+    t.deepEqual(names(said), ['GOODS_USED_LATER', later.name]);
+    await wayOut(t, g, other, said);
   });
 
   test(`${method}: a later sale dated back hides which one the bill read`, async (t) => {
