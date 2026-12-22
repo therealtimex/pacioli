@@ -11809,15 +11809,15 @@ export default language({
     'dist.q.reaches.posted':
       'Liczy się to także w roku {year}, którego podział jest już zaksięgowany ({entry}). Ten zapis pozostaje bez zmian. Zapytaj księgowego, czy wymaga korekty, zwłaszcza jeśli członkom już wypłacono pieniądze.',
     'dist.q.reaches.draft':
-      'Jeśli szkic {entry} za {year} przestał się zgadzać, Pacioli odmówi jego zaksięgowania, a ta strona pokaże, co z nim zrobić.',
+      'Jeśli szkic {entry} za {year} przestał się zgadzać, Pacioli odmówi jego zaksięgowania, a ta strona, w roku {year}, pokaże, co z nim zrobić.',
     'dist.q.closed.posted':
       'Podział za {year} jest już zaksięgowany ({entry}), więc odpowiedzi dotyczących tylko tego roku nie można zmienić. Zapis pozostaje bez zmian. Jeśli któraś odpowiedź była błędna, zapytaj księgowego, co zrobić, zwłaszcza jeśli członkom już wypłacono pieniądze.',
     'dist.q.closed.named':
-      'Zapis {entry} został przez Ciebie wskazany jako podział za {year}, więc odpowiedzi dotyczących tylko tego roku nie można zmienić. Jeśli któraś odpowiedź była błędna, zapytaj księgowego, co zrobić. Wycofaj wskazanie tylko wtedy, gdy {entry} nie był podziałem: w przeciwnym razie Pacioli może przygotować kolejny, a członkowie otrzymaliby uznanie dwa razy.',
+      'Zapis {entry} został przez Ciebie wskazany jako podział za {year}, więc odpowiedzi dotyczących tylko tego roku nie można zmienić. Jeśli któraś odpowiedź była błędna, zapytaj księgowego, co zrobić. Wycofaj wskazanie tylko wtedy, gdy {entry} nie był podziałem: w przeciwnym razie Pacioli może przygotować kolejny, a kwoty zostałyby przypisane członkom dwa razy.',
     'dist.q.moved':
       'Kwoty za ten rok zmieniły się od Twojej odpowiedzi z {date}. Sprawdź odpowiedź i zapisz ją ponownie.',
     'dist.q.costsToo':
-      'Jeśli to nie jest działalność z członkami, jej koszty też nią nie są (dekret 113/2024, art. 20). Sprawdź także ich oznaczenia.',
+      'Jeśli to nie jest działalność z członkami, jej koszty też nią nie są (dekret 113/2024, art. 20; od 1 lutego 2027 dekret 440/2026, art. 24). Sprawdź także ich oznaczenia.',
     'dist.q.block.agreements':
       'Pisemne umowy z członkami ({count})',
     'dist.q.block.lines':
@@ -11872,9 +11872,9 @@ export default language({
     'dist.q.why.confirm':
       'Na tym koncie mogą być różne rodzaje przychodów lub kosztów. Podaj, czego dotyczyła ta kwota.',
     'dist.q.why.nobody':
-      'Ten przychód oznaczono jako przychód od członków, ale nie wskazano członka. Podaj, od którego członka pochodzi.',
+      'Ten przychód oznaczono jako przychód od członków, ale nie wskazano członka. Podaj, od którego członka pochodzi, albo wybierz działalność z innymi.',
     'dist.q.why.several':
-      'Ten przychód oznaczono jako przychód od członków, ale zapis ma kilka stron i nie wszystkie liczą się jako członkowie z umową. Poproś agenta o ponowne wprowadzenie, po jednym zapisie na każdą stronę, albo wybierz działalność z innymi.',
+      'Ten przychód oznaczono jako przychód od członków, ale zapis dotyczy kilku kontrahentów i nie wszyscy liczą się jako członkowie z umową. Poproś agenta o anulowanie tego zapisu i wprowadzenie go ponownie, osobno dla każdego kontrahenta, albo wybierz działalność z innymi.',
     'dist.q.why.sale':
       'Pacioli nie znajduje faktury na te towary, więc nie wie, kto je kupił.',
     'dist.q.why.loss':
@@ -11920,7 +11920,7 @@ export default language({
     'dist.q.interest.ask':
       'Czy część odsetek z tego roku ({amount}) pochodzi z oszczędności funduszu niepodzielnego?',
     'dist.q.interest.what':
-      'To pytanie nie wstrzymuje podziału. Dopóki nie odpowiesz, żadna część odsetek nie liczy się jako dochód funduszu niepodzielnego.',
+      'To pytanie nie wstrzymuje podziału. Dopóki nie odpowiesz, żadna część odsetek nie liczy się jako dochód funduszu niepodzielnego. Odpowiedz, zanim powstanie szkic podziału: potem ta strona już o to nie pyta.',
     'dist.q.interest.yes':
       'Tak. Pacioli zapyta potem, które wiersze.',
     'dist.q.interest.no': 'Nie',
@@ -11932,6 +11932,8 @@ export default language({
     'dist.a.takeBack': 'Wycofaj',
     'dist.a.takeBackOf':
       'Wycofaj: {answer}',
+    'dist.a.takeBackPosted':
+      'Podział za {year} jest już zaksięgowany, więc ta strona nie zapyta o to ponownie.',
     'dist.a.nothing':
       'W {year} nic na piśmie z: {name}',
     'dist.a.agreement':

@@ -46,11 +46,14 @@ export interface SplitWrite {
   withdrawCooperativeYear?: Pick<CoopYearWrite, 'fiscalYear' | 'kind'>;
 }
 
-/** The amount beside a block in the summary, whatever its sign. */
-export function blockAmount(q: SplitQuestionsView, b: SplitBlock): string {
+/** The amount beside a block in the summary. The lines have none: they are
+ * costs and income, whose sum means nothing; each account shows its own. */
+export function blockAmount(
+  q: SplitQuestionsView,
+  b: SplitBlock
+): string | null {
   if (b === 'agreements') return addAmounts(q.agreements.map((a) => a.amount));
-  if (b === 'lines')
-    return addAmounts(q.lines.map((l) => l.amount.replace(/^-/, '')));
+  if (b === 'lines') return null;
   return (b === 'management' ? q.management : q.tax)?.amount ?? '0';
 }
 

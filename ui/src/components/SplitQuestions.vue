@@ -231,9 +231,11 @@ const writeNotSeparable = (): SplitWrite => ({
                     : questions.lines.length,
               })
             }}</span>
-            <span class="tnum whitespace-nowrap">{{
-              money(blockAmount(questions, b))
-            }}</span>
+            <span
+              v-if="blockAmount(questions, b) !== null"
+              class="tnum whitespace-nowrap"
+              >{{ money(blockAmount(questions, b) ?? '') }}</span
+            >
           </button>
         </h3>
 

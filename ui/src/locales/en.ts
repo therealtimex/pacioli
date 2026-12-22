@@ -11230,7 +11230,7 @@ export default language({
     'dist.q.reaches.posted':
       'It also counts in {year}, whose distribution is already posted ({entry}). That entry stays as it is. Ask your accountant whether it needs a correction, above all if members were already paid.',
     'dist.q.reaches.draft':
-      'If {year}’s draft {entry} no longer matches, Pacioli refuses to post it, and this page says how to clear it.',
+      'If {year}’s draft {entry} no longer matches, Pacioli refuses to post it, and this page says, under {year}, how to clear it.',
     'dist.q.closed.posted':
       '{year}’s distribution is already posted ({entry}), so the year’s own answers can’t change. The entry stays as it is. If an answer was wrong, ask your accountant what to do, above all if members were already paid.',
     'dist.q.closed.named':
@@ -11238,7 +11238,7 @@ export default language({
     'dist.q.moved':
       'The year’s figures have changed since you answered on {date}. Check your answer and record it again.',
     'dist.q.costsToo':
-      'If this isn’t business with members, its costs aren’t either (Decree 113/2024, Art. 20). Check their marks too.',
+      'If this isn’t business with members, its costs aren’t either (Decree 113/2024, Art. 20; from 1 February 2027, Decree 440/2026, Art. 24). Check their marks too.',
     'dist.q.block.agreements':
       'Members’ written agreements ({count})',
     'dist.q.block.lines':
@@ -11293,9 +11293,9 @@ export default language({
     'dist.q.why.confirm':
       'This account can hold more than one kind of income or cost. Say what this was.',
     'dist.q.why.nobody':
-      'This income is marked for members, but no member is named. Say which member it is from.',
+      'This income is marked for members, but no member is named. Say which member it is from, or choose business with others.',
     'dist.q.why.several':
-      'This income is marked for members, but the entry names several parties, and not all of them count as members under an agreement. Ask your agent to enter it again with one entry for each, or give it to business with others.',
+      'This income is marked for members, but the entry names several parties, and not all of them count as members under an agreement. Ask your agent to have it cancelled and entered again, one entry for each party, or choose business with others.',
     'dist.q.why.sale':
       'Pacioli finds no invoice for these goods, so it can’t tell who bought them.',
     'dist.q.why.loss':
@@ -11341,7 +11341,7 @@ export default language({
     'dist.q.interest.ask':
       'Is any of the year’s interest ({amount}) on the indivisible fund’s savings?',
     'dist.q.interest.what':
-      'This doesn’t hold up the split. Until you answer, none of it counts as the indivisible fund’s.',
+      'This doesn’t hold up the split. Until you answer, none of it counts as the indivisible fund’s. Answer before the distribution is drafted: after that, this page no longer asks.',
     'dist.q.interest.yes':
       'Yes. Pacioli then asks which lines.',
     'dist.q.interest.no': 'No',
@@ -11353,6 +11353,8 @@ export default language({
     'dist.a.takeBack': 'Take back',
     'dist.a.takeBackOf':
       'Take back: {answer}',
+    'dist.a.takeBackPosted':
+      '{year}’s distribution is already posted, so this page won’t ask for this answer again.',
     'dist.a.nothing':
       'Nothing in writing with {name} in {year}',
     'dist.a.agreement':

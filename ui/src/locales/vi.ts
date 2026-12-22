@@ -10990,7 +10990,7 @@ export default language({
     'dist.q.reaches.posted':
       'Nội dung này cũng ảnh hưởng đến năm {year}, năm đã ghi sổ bút toán phân phối ({entry}). Bút toán đó giữ nguyên. Hãy hỏi kế toán xem có cần điều chỉnh không, nhất là khi đã chi trả cho thành viên.',
     'dist.q.reaches.draft':
-      'Nếu bản nháp {entry} của năm {year} không còn khớp, Pacioli sẽ từ chối ghi sổ, và trang này cho biết cách xử lý.',
+      'Nếu bản nháp {entry} của năm {year} không còn khớp, Pacioli sẽ từ chối ghi sổ, và trang này, ở năm {year}, cho biết cách xử lý.',
     'dist.q.closed.posted':
       'Bút toán phân phối năm {year} đã được ghi sổ ({entry}), nên không thể thay đổi các câu trả lời riêng của năm này. Bút toán giữ nguyên. Nếu có câu trả lời sai, hãy hỏi kế toán nên làm gì, nhất là khi đã chi trả cho thành viên.',
     'dist.q.closed.named':
@@ -10998,11 +10998,11 @@ export default language({
     'dist.q.moved':
       'Số liệu trong năm đã thay đổi kể từ khi bạn trả lời ngày {date}. Hãy kiểm tra câu trả lời và ghi nhận lại.',
     'dist.q.costsToo':
-      'Nếu đây không phải là giao dịch với thành viên thì chi phí của nó cũng không phải (Nghị định 113/2024, Điều 20). Hãy kiểm tra cả mục đích đã đánh dấu cho các chi phí đó.',
+      'Nếu đây không phải là giao dịch với thành viên thì chi phí của nó cũng không phải (Nghị định 113/2024, Điều 20; từ ngày 01/02/2027 là Nghị định 440/2026, Điều 24). Hãy kiểm tra cả mục đích đã đánh dấu cho các chi phí đó.',
     'dist.q.block.agreements':
       'Thỏa thuận bằng văn bản với thành viên ({count})',
     'dist.q.block.lines':
-      'Các khoản này dùng cho mục đích gì ({count})',
+      'Các khoản này thuộc hoạt động nào ({count})',
     'dist.q.block.management': 'Chi phí quản lý',
     'dist.q.block.tax': 'Thuế thu nhập doanh nghiệp',
     'dist.q.agreements.why':
@@ -11030,7 +11030,7 @@ export default language({
     'dist.q.lines.all':
       'Trả lời giống nhau cho tất cả',
     'dist.q.lines.what':
-      '{name} dùng cho mục đích gì?',
+      '{name} thuộc hoạt động nào?',
     'dist.q.lines.returned':
       'Câu trả lời cho chứng từ gốc cũng áp dụng cho chứng từ trả lại {name}.',
     'dist.q.lines.none':
@@ -11053,9 +11053,9 @@ export default language({
     'dist.q.why.confirm':
       'Tài khoản này có thể chứa nhiều loại thu nhập hoặc chi phí. Hãy cho biết khoản này là gì.',
     'dist.q.why.nobody':
-      'Thu nhập này được đánh dấu là từ thành viên nhưng chưa nêu tên thành viên nào. Hãy cho biết đó là của thành viên nào.',
+      'Thu nhập này được đánh dấu là cho thành viên nhưng chưa nêu tên thành viên nào. Hãy cho biết đó là của thành viên nào, hoặc chọn giao dịch với bên ngoài.',
     'dist.q.why.several':
-      'Thu nhập này được đánh dấu là từ thành viên, nhưng bút toán có nhiều đối tượng và không phải tất cả đều được tính là thành viên có thỏa thuận. Hãy nhờ agent ghi lại, mỗi đối tượng một bút toán, hoặc chọn giao dịch với bên ngoài.',
+      'Thu nhập này được đánh dấu là cho thành viên, nhưng bút toán có nhiều đối tượng và không phải tất cả đều được tính là thành viên có thỏa thuận. Hãy nhờ agent làm thủ tục hủy bút toán này rồi lập lại, mỗi đối tượng một bút toán, hoặc chọn giao dịch với bên ngoài.',
     'dist.q.why.sale':
       'Pacioli không tìm thấy hóa đơn cho số hàng này nên không biết ai đã mua.',
     'dist.q.why.loss':
@@ -11101,7 +11101,7 @@ export default language({
     'dist.q.interest.ask':
       'Trong tiền lãi của năm ({amount}), có phần nào từ tiền gửi của quỹ chung không chia không?',
     'dist.q.interest.what':
-      'Câu hỏi này không cản trở việc tách thu nhập. Cho đến khi bạn trả lời, không phần nào được tính là của quỹ chung không chia.',
+      'Câu hỏi này không cản trở việc tách thu nhập. Cho đến khi bạn trả lời, không phần nào được tính là của quỹ chung không chia. Hãy trả lời trước khi lập bản nháp phân phối: sau đó trang này không hỏi nữa.',
     'dist.q.interest.yes':
       'Có. Sau đó Pacioli sẽ hỏi là những dòng nào.',
     'dist.q.interest.no': 'Không',
@@ -11113,6 +11113,8 @@ export default language({
     'dist.a.takeBack': 'Rút lại',
     'dist.a.takeBackOf':
       'Rút lại: {answer}',
+    'dist.a.takeBackPosted':
+      'Bút toán phân phối năm {year} đã được ghi sổ, nên trang này sẽ không hỏi lại câu này.',
     'dist.a.nothing':
       'Không có văn bản nào với {name} trong năm {year}',
     'dist.a.agreement':

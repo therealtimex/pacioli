@@ -143,15 +143,23 @@ const writeInterest = (): SplitWrite | null =>
               @click="taking = r.key"
               >{{ t('dist.a.takeBack') }}</Button
             >
-            <SplitRecord
-              v-else
-              :id="`split-back-${i}`"
-              cancel
-              :label="t('dist.a.takeBack')"
-              :write="() => r.back"
-              @cancel="taking = ''"
-              @saved="taken"
-            />
+            <template v-else>
+              <p
+                v-if="closed"
+                class="max-w-prose text-sm"
+                data-test="split-back-posted"
+              >
+                {{ t('dist.a.takeBackPosted', { year: fiscalYear }) }}
+              </p>
+              <SplitRecord
+                :id="`split-back-${i}`"
+                cancel
+                :label="t('dist.a.takeBack')"
+                :write="() => r.back"
+                @cancel="taking = ''"
+                @saved="taken"
+              />
+            </template>
           </template>
         </li>
       </ul>

@@ -208,7 +208,11 @@ test('265: every new key in every language, the same placeholders, translated', 
 
 test('265: the figures of the questions, exact', (t) => {
   t.equal(blockAmount(QUESTIONS, 'agreements'), '140000000.00');
-  t.equal(blockAmount(QUESTIONS, 'lines'), '12500000.00', 'whatever the sign');
+  t.equal(
+    blockAmount(QUESTIONS, 'lines'),
+    null,
+    'costs and income have no sum'
+  );
   t.deepEqual(
     linesByAccount(LINES).map((g) => [g.lines.length, g.amount]),
     [
@@ -530,6 +534,7 @@ test('265: the answers: each taken back by its own request; none of the year’s
   const p = await open(year({ answers: ANSWERS }));
   t.equal(p.page.byTest('split-take-back').length, 5);
   await p.click('split-take-back', 4);
+  t.equal(p.page.one('split-back-posted'), null, 'nothing posted');
   await p.save('split-back-4');
   t.deepEqual(p.sent[0], {
     ...ANSWERS[4].takeBack,
@@ -566,6 +571,12 @@ test('265: the answers: each taken back by its own request; none of the year’s
         `${lang}: ${named ? 'named' : 'posted'}`
       );
       t.equal(c.page.byTest('split-take-back').length, 3, 'the others stay');
+      await c.click('split-take-back');
+      t.equal(
+        flat(c.page.one('split-back-posted')),
+        translate(lang, 'dist.a.takeBackPosted', { year: '2026' }),
+        'and this page won’t ask again'
+      );
       c.page.unmount();
     }
   t.equal(closedWords([{ name: 'D', status: 'draft' }], '2026', String), '');

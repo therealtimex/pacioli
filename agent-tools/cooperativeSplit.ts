@@ -181,6 +181,22 @@ interface CheckedMark {
   ofHousehold: boolean;
 }
 
+/** Every account, by name. */
+const accountRows = async (fyo: Fyo): Promise<ReadonlyMap<string, Row>> =>
+  new Map(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: [
+          'name',
+          'rootType',
+          'accountNumber',
+          'parentAccount',
+          'isGroup',
+        ],
+      })) as Row[]
+    ).map((a) => [text(a.name), a])
+  );
+
 /** What the checks of marks read, each once; make one for each request. */
 export class MarkReads {
   readonly shipments: ShipmentSales;
@@ -198,6 +214,7 @@ export class MarkReads {
 
   members = () => this.once('members', () => memberRows(this.fyo));
   agreements = () => this.once('agreements', () => agreementsInForce(this.fyo));
+  accounts = () => this.once('accounts', () => accountRows(this.fyo));
 
   /** A posted document that stands. */
   posted = (type: string, name: string): Promise<Row | undefined> =>
@@ -562,13 +579,15 @@ export async function purposesOffered(
 
 /** The sides the save would take for a whole account in the year's list. */
 export async function listSidesOffered(
-  fyo: Fyo,
+  reads: MarkReads,
   year: { fromDate: string; toDate: string },
   account: string
 ): Promise<string[]> {
+  const accounts = await reads.accounts();
   const out: string[] = [];
   for (const side of [...PURPOSES, 'shared'])
-    if (await taken(checkItems(fyo, year, [{ account, side }]))) out.push(side);
+    if (await taken(checkItems(reads.fyo, year, [{ account, side }], accounts)))
+      out.push(side);
   return out;
 }
 
@@ -1055,7 +1074,9 @@ async function valueOf(
     case 'fund-interest':
       return write(s.kind, { answer: s.answer });
     case 'cost-list':
-      return write(s.kind, { items: await checkItems(fyo, year, s.items) });
+      return write(s.kind, {
+        items: await checkItems(fyo, year, s.items, await accountRows(fyo)),
+      });
     default:
   }
   const dec = unitDecimals(fyo);
@@ -1103,21 +1124,9 @@ const DECIDED_BY = {
 async function checkItems(
   fyo: Fyo,
   year: { fromDate: string; toDate: string },
-  items: readonly { account: string; entry?: string; side: string }[]
+  items: readonly { account: string; entry?: string; side: string }[],
+  accounts: ReadonlyMap<string, Row>
 ): Promise<CostListItem[]> {
-  const accounts = new Map(
-    (
-      (await fyo.db.getAllRaw(ModelNameEnum.Account, {
-        fields: [
-          'name',
-          'rootType',
-          'accountNumber',
-          'parentAccount',
-          'isGroup',
-        ],
-      })) as Row[]
-    ).map((a) => [text(a.name), a])
-  );
   const numbersOf = (name: string) => {
     const out: string[] = [];
     const seen = new Set<string>();

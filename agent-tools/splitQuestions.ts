@@ -150,19 +150,12 @@ async function agreementsAsked(
 
 /** One amount to give a side, by the line or lines that are marked for it. */
 async function linesAsked(
-  fyo: Fyo,
-  year: Year,
+  reads: MarkReads,
   pending: readonly PendingAmount[],
   documents: Documents,
+  sidesOf: (account: string) => Promise<string[]>,
   money: (n: bigint) => string
 ): Promise<SplitQuestionLineView[]> {
-  const reads = new MarkReads(fyo);
-  const sides = new Map<string, Promise<string[]>>();
-  const sidesOf = (account: string) => {
-    const kept = sides.get(account) ?? listSidesOffered(fyo, year, account);
-    sides.set(account, kept);
-    return kept;
-  };
   const out: SplitQuestionLineView[] = [];
   for (const p of pending) {
     const { documentType, account } = p;
@@ -224,6 +217,13 @@ export async function splitQuestions(
   e: SplitNotKnownError
 ): Promise<SplitQuestionsView> {
   const documents = new Documents(fyo);
+  const reads = new MarkReads(fyo);
+  const sides = new Map<string, Promise<string[]>>();
+  const sidesOf = (account: string) => {
+    const kept = sides.get(account) ?? listSidesOffered(reads, year, account);
+    sides.set(account, kept);
+    return kept;
+  };
   const money = (n: bigint) => unitsToString(n, e.decimals);
   const y = e.year;
   const of = (...whys: PendingAmount['why'][]) =>
@@ -238,8 +238,7 @@ export async function splitQuestions(
   );
   const interest = of('interest');
   const lines = await linesAsked(
-    fyo,
-    year,
+    reads,
     [
       ...y.pending.filter(
         (p) => p.why !== 'agreement' && !TOTALS.includes(p.why)
@@ -247,14 +246,14 @@ export async function splitQuestions(
       ...(interest ? y.interest : []),
     ],
     documents,
+    sidesOf,
     money
   );
   const basis = of('basis', 'basis-moved');
   const tax = of('tax', 'tax-moved');
   const shareable: string[] = [];
   for (const account of new Set(lines.map((l) => l.account)))
-    if ((await listSidesOffered(fyo, year, account)).includes('shared'))
-      shareable.push(account);
+    if ((await sidesOf(account)).includes('shared')) shareable.push(account);
   return {
     open: [
       ...(agreements.length ? (['agreements'] as const) : []),
