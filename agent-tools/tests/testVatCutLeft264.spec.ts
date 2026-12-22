@@ -76,7 +76,7 @@ const setTax = (name: string, tax: string) =>
 
 let made = 0;
 /** A stocked item of its own, so one test's changes and sales are its own. */
-async function item(tax: string, more: Record<string, unknown> = {}) {
+async function item(tax: string | null, more: Record<string, unknown> = {}) {
   const name = `Hàng ${++made}`;
   await write('create_item', {
     name,
@@ -437,13 +437,14 @@ test('an order: its line’s tax, and goods shipped on both sides', async (t) =>
 
 test('two lines, one in part, after an earlier draft: the calls as given', async (t) => {
   clock('2026-12-28T09:00');
-  const [a, b] = [await item(AT8), await item(AT8)];
+  const [a, b, c] = [await item(AT8), await item(AT8), await item(null)];
   const so = await write('create_draft_sales_order', {
     party: CUSTOMER,
     date: '2026-12-20',
     items: [
       { item: a, quantity: 10, rate: '1000000', tax: AT8 },
       { item: b, quantity: 5, rate: '1000000', tax: AT8 },
+      { item: c, quantity: 1, rate: '1000000', tax: null },
     ],
   });
   await write('confirm_order', { order: so.name, reason: 'đồng ý' });
@@ -481,7 +482,7 @@ test('two lines, one in part, after an earlier draft: the calls as given', async
     lineTaxes: [{ line: 1, tax: AT8 }],
   });
   const ten = await bill({
-    lineTaxes: [1, 2].map((line) => ({ line, tax: AT10 })),
+    lineTaxes: [AT10, AT10, null].map((tax, i) => ({ line: i + 1, tax })),
   });
   const note = (await left(ten))!;
   t.deepEqual(
@@ -492,6 +493,12 @@ test('two lines, one in part, after an earlier draft: the calls as given', async
     ],
     'what the earlier draft left of December’s'
   );
+  // Its order gone from the draft (a shipment's, cancelled since): in words.
+  const orderless = (await doc(ten)) as Any;
+  orderless.order = null;
+  const alone = (await vatCutLeft(orderless))!.message;
+  t.match(alone, /at 8% \(line 1: 2, line 2: all of it\), then the rest/);
+  t.doesNotMatch(alone, /draft_invoice_from_order/);
   // The message's own calls, run as they are written.
   const calls = [
     ...note.message.matchAll(/draft_invoice_from_order (\{.*?\] \})/g),
@@ -499,8 +506,8 @@ test('two lines, one in part, after an earlier draft: the calls as given', async
   t.equal(calls.length, 2);
   await write('discard_draft', { schemaName: 'SalesInvoice', name: ten });
   const made = [];
-  for (const c of calls) {
-    const name = await bill(c);
+  for (const call of calls) {
+    const name = await bill(call);
     const d = (await doc(name)) as Any;
     made.push([d.grandTotal.float, await left(name)]);
   }
@@ -508,9 +515,9 @@ test('two lines, one in part, after an earlier draft: the calls as given', async
     made,
     [
       [7560000, null],
-      [4400000, null],
+      [5400000, null],
     ],
-    '2 and 5 at 8 %, then 4 at 10 %'
+    '2 and 5 at 8 %, then 4 at 10 % and the line with no tax as it was'
   );
   t.end();
 });

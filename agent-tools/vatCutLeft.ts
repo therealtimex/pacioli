@@ -425,6 +425,11 @@ function messageOf(doc: Doc, lines: VatCutLeftLine[], through: string) {
   if (doc.invoiceNumber)
     steps =
       "The VAT invoice already issued to the customer must itself be corrected or replaced: ask the company's accountant, and leave this draft as issued.";
+  else if (part && !doc.order)
+    // Drafted from a shipment cancelled since: no order to name.
+    steps = `${first}invoice what had left by ${through} on its own at 8% (${lines
+      .map((l) => `line ${l.line}: ${l.quantity ?? 'all of it'}`)
+      .join(', ')}), then the rest as it is.`;
   else if (part) {
     // By quantity: what had left in time at 8 %, then all the rest as it is.
     const inTime = new Map(
@@ -434,7 +439,7 @@ function messageOf(doc: Doc, lines: VatCutLeftLine[], through: string) {
       ])
     );
     const call = (
-      of: { row: Doc; quantity: number; tax: string }[],
+      of: { row: Doc; quantity: number; tax: string | null }[],
       more = ''
     ) =>
       `draft_invoice_from_order { order: "${String(doc.order)}", lines: [${of
@@ -445,7 +450,7 @@ function messageOf(doc: Doc, lines: VatCutLeftLine[], through: string) {
             } }`
         )
         .join(', ')}], lineTaxes: [${of
-        .map((x, i) => `{ line: ${i + 1}, tax: "${x.tax}" }`)
+        .map((x, i) => `{ line: ${i + 1}, tax: ${JSON.stringify(x.tax)} }`)
         .join(', ')}]${more} }`;
     const now = rows.flatMap((row, i) => {
       const quantity = inTime.get(i + 1) ?? 0;
@@ -455,7 +460,7 @@ function messageOf(doc: Doc, lines: VatCutLeftLine[], through: string) {
       const n = Number(row.quantity) - (inTime.get(i + 1) ?? 0);
       const quantity = Number(n.toFixed(6));
       return quantity > 0
-        ? [{ row, quantity, tax: String(row.tax ?? '') }]
+        ? [{ row, quantity, tax: (row.tax as string) || null }]
         : [];
     });
     steps = `${first}make two, in this order, with the date and other input as before. What had left by ${through}: ${call(
