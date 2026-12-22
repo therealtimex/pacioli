@@ -21,8 +21,11 @@
  * - **The monthly draft** (draftMonthlyAllocations): one journal entry
  *   dated the month's end, two lines per schedule (prepaid: Dr expense / Cr
  *   prepaid; deferred: Dr deferred / Cr income), each naming the schedule.
- *   Due = allocated to the month's end − everything booked, so running it
- *   twice drafts nothing new.
+ *   Due = allocated to the month's end − what is booked up to then, so
+ *   running it twice drafts nothing new. When entries are dated later, only
+ *   what they leave room for is drafted (task al1, #251: allocationDue, the
+ *   rule depreciation has), and a schedule they already cover is named
+ *   (`coveredLater`).
  * - **Remaining** = total − posted allocations; the remaining of all the
  *   schedules on an account equal its balance when the account holds only
  *   scheduled amounts (allocationSchedules' `ledger.ties`).
@@ -40,7 +43,19 @@ import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
+import {
+  coveredLaterWords,
+  partlyLaterWords,
+} from 'models/fixedAssets/laterDepreciationWords';
+import type { Words } from 'models/fixedAssets/reconciliation';
 import { balanceWithBookStart } from 'models/openings/bookStart';
+import {
+  MonthRoom,
+  ScheduleEntry,
+  entriesAfter,
+  monthEndOf,
+  monthRoom,
+} from 'models/schedules/monthRoom';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
@@ -85,14 +100,6 @@ const decimals = (fyo: Fyo) =>
   getCurrencyMinorUnit(
     (fyo.singles.SystemSettings?.currency as string) || 'USD'
   )?.decimals ?? 2;
-const daysIn = (y: number, m: number) =>
-  new Date(Date.UTC(y, m, 0)).getUTCDate();
-
-/** The last day of a month given as YYYY-MM. */
-export function monthEndOf(month: string): string {
-  const [y, m] = month.split('-').map(Number);
-  return `${month}-${String(daysIn(y, m)).padStart(2, '0')}`;
-}
 
 /** Months of the schedule ended by `date` (0..months). */
 export function monthsEnded(
@@ -101,9 +108,12 @@ export function monthsEnded(
   date: string
 ): number {
   const [sy, sm] = startMonth.split('-').map(Number);
-  const [y, m, d] = date.split('-').map(Number);
+  const [y, m] = date.split('-').map(Number);
   const ended =
-    y * 12 + (m - 1) - (sy * 12 + (sm - 1)) + (d === daysIn(y, m) ? 1 : 0);
+    y * 12 +
+    (m - 1) -
+    (sy * 12 + (sm - 1)) +
+    (date === monthEndOf(date.slice(0, 7)) ? 1 : 0);
   return Math.max(0, Math.min(months, ended));
 }
 
@@ -182,19 +192,14 @@ interface Booked {
   postedEntries: string[];
 }
 
-/** What has been booked for a schedule. */
-export async function bookedFor(
-  fyo: Fyo,
-  s: ScheduleRow,
-  asOf = '9999-12-31'
-): Promise<Booked> {
+/** Each entry naming a schedule on its target account, not cancelled. */
+async function entriesOf(fyo: Fyo, s: ScheduleRow): Promise<ScheduleEntry[]> {
   const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
     fields: ['parent', 'account', 'debit', 'credit'],
     filters: { allocationSchedule: s.name, account: s.targetAccount },
   })) as Record<string, unknown>[];
-  const zero = fyo.pesa(0);
   if (!lines.length) {
-    return { booked: zero, posted: zero, draftEntries: [], postedEntries: [] };
+    return [];
   }
   const entries = new Map(
     (
@@ -208,10 +213,7 @@ export async function bookedFor(
       .filter((e) => !e.cancelled)
       .map((e) => [String(e.name), e])
   );
-  let booked = zero;
-  let posted = zero;
-  const drafts = new Set<string>();
-  const postedEntries = new Set<string>();
+  const byEntry = new Map<string, ScheduleEntry>();
   const prepaid = s.kind === 'Prepaid Expense';
   for (const l of lines) {
     const e = entries.get(String(l.parent));
@@ -219,21 +221,52 @@ export async function bookedFor(
     const amount = prepaid
       ? money(fyo, l.debit).sub(money(fyo, l.credit))
       : money(fyo, l.credit).sub(money(fyo, l.debit));
-    booked = booked.add(amount);
-    if (!e.submitted) {
-      drafts.add(String(e.name));
-    } else {
-      postedEntries.add(String(e.name));
-      if ((storedCalendarDate(e.date as string) ?? '') <= asOf) {
-        posted = posted.add(amount);
-      }
-    }
+    const entry = String(e.name);
+    byEntry.set(entry, {
+      entry,
+      date: storedCalendarDate(e.date as string) ?? '',
+      amount: amount.add(byEntry.get(entry)?.amount ?? fyo.pesa(0)),
+      submitted: Boolean(e.submitted),
+      match: false,
+    });
   }
+  return [...byEntry.values()];
+}
+
+/** What has been booked for a schedule. */
+export async function bookedFor(
+  fyo: Fyo,
+  s: ScheduleRow,
+  asOf = '9999-12-31'
+): Promise<Booked> {
+  const entries = await entriesOf(fyo, s);
+  const posted = entries.filter((e) => e.submitted);
+  const sum = (es: ScheduleEntry[]) =>
+    es.reduce((a, e) => a.add(e.amount), fyo.pesa(0));
+  const names = (es: ScheduleEntry[]) => es.map((e) => e.entry).sort();
   return {
-    booked,
-    posted,
-    draftEntries: [...drafts].sort(),
-    postedEntries: [...postedEntries].sort(),
+    booked: sum(entries),
+    posted: sum(posted.filter((e) => e.date <= asOf)),
+    draftEntries: names(entries.filter((e) => !e.submitted)),
+    postedEntries: names(posted),
+  };
+}
+
+/** What a schedule still needs in the month ending `date` (monthRoom). */
+export async function allocationDue(
+  fyo: Fyo,
+  s: ScheduleRow,
+  date: string
+): Promise<MonthRoom & { later: ScheduleEntry[] }> {
+  const entries = (await entriesOf(fyo, s)).filter((e) => !e.amount.isZero());
+  return {
+    ...monthRoom({
+      date,
+      entries,
+      opening: fyo.pesa(0),
+      scheduledTo: (end) => allocatedTo(fyo, s, end),
+    }),
+    later: entriesAfter(entries, date),
   };
 }
 
@@ -242,7 +275,21 @@ export interface AllocationLine {
   kind: AllocationKind;
   amount: Money;
   allocatedToDate: Money;
+  /** Booked or drafted for it to the month's end. */
   bookedBefore: Money;
+  /** Entries dated later hold part of what is due; `amount` is the rest. */
+  partly?: { due: Money; later: ScheduleEntry[]; words: Words };
+}
+
+/** Task al1: due by its own date, held by entries dated later. */
+export interface CoveredAllocation {
+  schedule: string;
+  kind: AllocationKind;
+  due: Money;
+  /** How far those entries go above the schedule (0 when they don't). */
+  over: Money;
+  later: ScheduleEntry[];
+  words: Words;
 }
 
 /**
@@ -256,6 +303,7 @@ export async function draftMonthlyAllocations(
   month: string;
   date: string;
   lines: AllocationLine[];
+  coveredLater: CoveredAllocation[];
   journalEntry: string | null;
 }> {
   if (!/^\d{4}-\d{2}$/.test(month)) {
@@ -267,22 +315,40 @@ export async function draftMonthlyAllocations(
   const date = monthEndOf(month);
   const schedules = await allocationSchedules(fyo);
   const lines: AllocationLine[] = [];
+  const coveredLater: CoveredAllocation[] = [];
   for (const s of schedules) {
-    const toDate = allocatedTo(fyo, s, date);
-    const { booked } = await bookedFor(fyo, s);
-    const amount = toDate.sub(booked);
-    if (amount.isPositive()) {
-      lines.push({
+    const d = await allocationDue(fyo, s, date);
+    if (!d.due.isPositive()) continue;
+    if (!d.missing.isPositive()) {
+      coveredLater.push({
         schedule: s.name,
         kind: s.kind,
-        amount,
-        allocatedToDate: toDate,
-        bookedBefore: booked,
+        due: d.due,
+        over: d.missing.neg(),
+        later: d.later,
+        words: coveredLaterWords(fyo, s.name, month, d, 'allocation'),
       });
+      continue;
     }
+    lines.push({
+      schedule: s.name,
+      kind: s.kind,
+      amount: d.missing,
+      allocatedToDate: d.schedule,
+      bookedBefore: d.booked,
+      ...(d.missing.lt(d.due)
+        ? {
+            partly: {
+              due: d.due,
+              later: d.later,
+              words: partlyLaterWords(fyo, s.name, date, d, 'allocation'),
+            },
+          }
+        : {}),
+    });
   }
   if (!lines.length) {
-    return { month, date, lines, journalEntry: null };
+    return { month, date, lines, coveredLater, journalEntry: null };
   }
   const byName = new Map(schedules.map((s) => [s.name, s]));
   const zero = fyo.pesa(0);
@@ -326,7 +392,7 @@ export async function draftMonthlyAllocations(
     accounts: rows,
   } as DocValueMap);
   await entry.sync();
-  return { month, date, lines, journalEntry: entry.name! };
+  return { month, date, lines, coveredLater, journalEntry: entry.name! };
 }
 
 export interface ScheduleState {

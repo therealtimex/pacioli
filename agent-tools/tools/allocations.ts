@@ -15,6 +15,7 @@ import { isMonthEnd } from 'models/fixedAssets/fixedAssets';
 import { ModelNameEnum } from 'models/types';
 import { toCalendarDate } from 'utils/dates';
 import { AgentToolError, fieldError } from '../errors';
+import { laterFacts } from '../fixedAssetDraftWarnings';
 import { loadDoc, loadRaw, serializeJournalEntry } from '../helpers';
 import { accountRows, resolveAccount } from '../ledgerAccounts';
 import { moneyToString } from '../money';
@@ -345,7 +346,7 @@ export const createDraftAllocationsTool: WriteTool = {
   name: 'create_draft_allocations',
   kind: 'write',
   description:
-    "Draft the month's allocations of every schedule (#38): one journal entry dated the month's last day, two lines per schedule naming it (prepaid: expense debited, prepaid account credited; deferred: deferred account debited, income credited). Each schedule's amount is what it allocates by the month's end less everything booked for it, posted or in a draft, so running it twice drafts nothing (journalEntry null). Posts nothing: approve it, then submit_document.",
+    "Draft the month's allocations of every schedule (#38): one journal entry dated the month's last day, two lines per schedule naming it (prepaid: expense debited, prepaid account credited; deferred: deferred account debited, income credited). Each schedule's amount is what it allocates by the month's end less what is booked for it to that date, posted or in a draft, so running it twice drafts nothing (journalEntry null). Months can be drafted again in any order (#251): when entries for the schedule are dated later, only what they leave room for is drafted; a line drafted in part says so (dueToDate, laterDrafts, laterPosted, words). A schedule left out because later entries already hold the month (or more than the schedule: aboveSchedule) is in coveredLater, with words to tell the owner. Posts nothing: approve it, then submit_document.",
   input: draftInput,
   async run(ctx, args: InferShape<typeof draftInput.shape>, call) {
     const { fyo } = ctx;
@@ -382,7 +383,28 @@ export const createDraftAllocationsTool: WriteTool = {
       amount: moneyToString(l.amount),
       scheduledToDate: moneyToString(l.allocatedToDate),
       bookedBefore: moneyToString(l.bookedBefore),
+      // Task al1 (#251): entries dated later hold the rest of what is due.
+      ...(l.partly
+        ? {
+            dueToDate: moneyToString(l.partly.due),
+            ...laterFacts(l.partly.later),
+            words: l.partly.words,
+          }
+        : {}),
     }));
+    // Task al1: a schedule left out for later entries is named.
+    const leftOut = out.coveredLater.length
+      ? {
+          coveredLater: out.coveredLater.map((x) => ({
+            schedule: x.schedule,
+            kind: x.kind,
+            dueToDate: moneyToString(x.due),
+            aboveSchedule: moneyToString(x.over),
+            ...laterFacts(x.later),
+            words: x.words,
+          })),
+        }
+      : {};
     if (!out.journalEntry) {
       return {
         result: {
@@ -390,6 +412,7 @@ export const createDraftAllocationsTool: WriteTool = {
           date: out.date,
           journalEntry: null,
           lines,
+          ...leftOut,
           drafts: [],
         },
         reference: null,
@@ -408,6 +431,7 @@ export const createDraftAllocationsTool: WriteTool = {
         date: out.date,
         journalEntry: await serializeJournalEntry(fyo, doc),
         lines,
+        ...leftOut,
         drafts: [{ schemaName: JOURNAL_ENTRY, name: out.journalEntry }],
       },
       reference: { schemaName: JOURNAL_ENTRY, name: out.journalEntry },
