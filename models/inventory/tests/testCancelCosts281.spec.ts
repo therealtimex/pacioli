@@ -536,7 +536,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
           80 - more
         } too few of ${name} in ${A} for Shipment ${
           billed.name
-        } (2026-03-02). Nothing was cancelled. This stays: Shipment ${
+        } (2026-03-02). Nothing was cancelled. This keeps its cost: Shipment ${
           billed.name
         } was invoiced (${invoice}). Pacioli found no steps that make this cancel work. Ask your accountant before you cancel or change anything.`
       );
@@ -970,6 +970,61 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     t.end();
   });
 
+  test(`${method}: on one day, who took a step's goods goes first, and isn't said to stay (verdict v11)`, async (t) => {
+    // First in, first out: goods moved out and back aren't the receipt's to
+    // return any more.
+    if (fifo) return t.end();
+    await goods('Osier rods');
+    await receive(1, 'Osier rods', 21, 6);
+    await receive(1, 'Osier rods', 21, 2);
+    const last = await receive(1, 'Osier rods', 19, 1.5);
+    const there = await move(MaterialTransfer, 2, [
+      { item: 'Osier rods', quantity: 61, from: A, to: B },
+    ]);
+    const again = await move(MaterialTransfer, 3, [
+      { item: 'Osier rods', quantity: 61, from: B, to: A },
+    ]);
+    const returned = await back(last, 3, 11);
+    const sold = await ship(4, 'Osier rods', 50);
+    const e = await refusal(there);
+    t.notOk(e.message.includes('which stays'), e.message);
+    t.deepEqual(
+      named(e.cancelFirst),
+      [sold.name, returned.name, again.name],
+      e.message
+    );
+    for (const d of [sold, returned, again, there]) await cancel(d);
+    t.end();
+  });
+
+  test(`${method}: how a refusal without steps ends`, async (t) => {
+    // Below 0 since before: it says what to put right, and no more.
+    await goods('Teasel heads', 'Woad balls');
+    const gone = await receive(1, 'Teasel heads', 10, 10);
+    await ship(2, 'Teasel heads', 10);
+    await cancelAsBefore(gone);
+    const some = await plain(await receive(1, 'Teasel heads', 5, 10));
+    t.ok(some.includes('First put that right'), some);
+    t.notOk(some.includes(NO_STEPS), some);
+    if (!fifo) {
+      // By average: what is left cost less than this one takes out.
+      await receive(1, 'Woad balls', 15, 5.7);
+      const dear = await receive(2, 'Woad balls', 44, 25.47);
+      const asked = await receive(7, 'Woad balls', 56, 1.66);
+      await ship(4, 'Woad balls', 11);
+      await receive(9, 'Woad balls', 25, 1.91);
+      await cancelAsBefore(dear);
+      const less = await plain(asked);
+      t.ok(
+        less.endsWith(
+          `The goods there cost less than this document takes out. ${NO_STEPS}`
+        ),
+        less
+      );
+    }
+    t.end();
+  });
+
   test(`${method}: a way through a document that isn't short itself`, async (t) => {
     await goods('Bulrush');
     await receive(1, 'Bulrush', 56, 10);
@@ -1234,7 +1289,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
       { item: 'Slate', quantity: 40, from: A, to: B },
     ]);
     const invoiced = await ship(5, 'Slate', 10, B);
-    await bill(invoiced);
+    const invoice = await bill(invoiced);
     const alsoThere = await ship(6, 'Slate', 10, B);
     const direct = await ship(7, 'Slate', 30);
     const e = await refusal(first);
@@ -1247,7 +1302,13 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
         [alsoThere.name, 'CAME_THROUGH'],
       ]
     );
-    t.ok(e.message.includes('3 more keep their cost in any case: '), 'said');
+    // The transfer wasn't asked: it isn't said to stay.
+    t.ok(
+      e.message.endsWith(
+        `3 more keep their cost in any case: goods of StockMovement ${moved.name} went on into Shipment ${invoiced.name}, which stays, Shipment ${invoiced.name} was invoiced (${invoice}), Shipment ${alsoThere.name}.`
+      ),
+      e.message
+    );
     await cancel(direct);
     await cancel(first);
     t.end();

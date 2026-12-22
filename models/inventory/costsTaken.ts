@@ -87,10 +87,12 @@ import {
 /** Why a later document keeps its cost. */
 export type KeepsWhy =
   | Stays
-  /** What its goods went into stays. */
-  | { why: 'USED_BY'; by: string }
-  /** What its goods came through stays. */
-  | { why: 'CAME_THROUGH'; by: string }
+  /**
+   * Its goods went into, or came through, one that keeps its cost too. `by`:
+   * that one, only when it was asked and can't be cancelled (`whyTheyStay`):
+   * nothing else is ever said to stay.
+   */
+  | { why: 'USED_BY' | 'CAME_THROUGH'; by?: string }
   /** The cancelled document took goods out: nothing has to be done again. */
   | { why: 'GOODS_WENT_OUT' };
 
@@ -191,14 +193,18 @@ export async function costsOfCancel(
   }
   const label = (id: string) => id.replace(':', ' ');
   const behind = (u: Used) => u.through.map((p) => returnOf.get(p) ?? p);
+  const by = (all: string[]) => {
+    const one = all.map(label).find((l) => stays.has(l));
+    return one ? { by: one } : {};
+  };
   for (const u of [...used].reverse())
     if (why.has(u.id))
       for (const p of behind(u))
         if (p !== asked && !why.has(p))
-          why.set(p, { why: 'USED_BY', by: labelOf(u) });
+          why.set(p, { why: 'USED_BY', ...by([u.id]) });
   for (const u of used)
     if (!why.has(u.id) && behind(u).every((p) => why.has(p)))
-      why.set(u.id, { why: 'CAME_THROUGH', by: label(behind(u)[0]) });
+      why.set(u.id, { why: 'CAME_THROUGH', ...by(behind(u)) });
 
   const said = ({ id, ...u }: Used): LaterDocument => ({
     ...u,
@@ -224,13 +230,17 @@ export async function costsOfCancel(
   };
 }
 
-/** Why `k` keeps its cost, in words. */
+/** Why `k` keeps its cost, in words; its name alone without a known reason. */
 export function whyItKeeps(k: KeepsCost): string {
   switch (k.why) {
     case 'USED_BY':
-      return `goods of ${labelOf(k)} went on into ${k.by}, which stays`;
+      return k.by
+        ? `goods of ${labelOf(k)} went on into ${k.by}, which stays`
+        : labelOf(k);
     case 'CAME_THROUGH':
-      return `the goods of ${labelOf(k)} came through ${k.by}, which stays`;
+      return k.by
+        ? `the goods of ${labelOf(k)} came through ${k.by}, which stays`
+        : labelOf(k);
     case 'GOODS_WENT_OUT':
       return `nothing has to be done again for ${labelOf(k)}`;
     default:
@@ -309,9 +319,9 @@ function tooFewError(
       }. Nothing was cancelled.`,
       ...(stay.length
         ? [
-            `${stay.length > 1 ? 'These stay' : 'This stays'}: ${list(
-              stay.map(whyItKeeps)
-            )}.`,
+            `${
+              stay.length > 1 ? 'These keep their cost' : 'This keeps its cost'
+            }: ${list(stay.map(whyItKeeps))}.`,
           ]
         : []),
       NO_STEPS,
@@ -378,18 +388,18 @@ async function broughtIn(
   return all.filter((d) => ids.has(idOf(d)));
 }
 
-/** Who leaves too few goods once `step` is cancelled, by its refusal `e`. */
+/** Who took the goods `step` needs, by its refusal `e`; none is known at times. */
 async function whoNeeds(
   fyo: Fyo,
   step: LaterDocument,
   e: unknown,
   without: Set<string>
-): Promise<string> {
+): Promise<StockDocument | undefined> {
   const of = e instanceof TooFewGoodsError ? e : undefined;
-  if (of?.later) return labelOf({ ...of.later, date: of.date });
+  if (of?.later) return { ...of.later, date: of.date };
   const items = new Set(of ? [of.item] : step.lines.map((l) => l.item));
   // On the step's own day the refusal names nobody: the last to take some.
-  const last = (await entriesOf(fyo, items, without))
+  return (await entriesOf(fyo, items, without))
     .filter(
       (r) =>
         Number(r.quantity) < 0 &&
@@ -403,7 +413,6 @@ async function whoNeeds(
     }))
     .filter((r) => idOf(r) !== idOf(step))
     .at(-1);
-  return labelOf(last ?? step);
 }
 
 /** Who counted `doc`, as `costsOfCancel` has it, worked out once. */
@@ -440,6 +449,9 @@ async function stepsThatFail(
 ) {
   const more: LaterDocument[] = [];
   const fail = new Map<string, KeepsWhy>();
+  const { lockDate } = await getPeriodLock(fyo);
+  const fixed = async (d: StockDocument) =>
+    (await whyTheyStay(fyo, [d], lockDate)).size > 0;
   // The others only took goods out: that is never refused for any of it.
   for (const d of await broughtIn(fyo, first)) {
     const at = first.indexOf(d);
@@ -447,7 +459,11 @@ async function stepsThatFail(
     const step = await fyo.doc.getDoc(d.referenceType, d.referenceName);
     const below = await cancelWorthBelow(step, without, kept, known.readStored);
     if (below?.final) {
-      fail.set(idOf(d), { why: 'USED_BY', by: below.by ?? labelOf(d) });
+      const { by } = below;
+      fail.set(idOf(d), {
+        why: 'USED_BY',
+        ...(by && (await fixed(by)) ? { by: labelOf(by) } : {}),
+      });
       continue;
     }
     more.push(...(below?.cancelFirst ?? []));
@@ -463,12 +479,28 @@ async function stepsThatFail(
     const short = (await shortOnes(fyo, e, kept)).filter(
       (s) => !had.has(idOf(s))
     );
-    if (short.length) more.push(...short);
-    else
-      fail.set(idOf(d), {
-        why: 'USED_BY',
-        by: await whoNeeds(fyo, d, e, without),
-      });
+    if (short.length) {
+      more.push(...short);
+      continue;
+    }
+    // On one day the refusal names nobody: the last to take some joins the
+    // list when it can go, and is asked and walked like the others.
+    const by = await whoNeeds(fyo, d, e, without);
+    const stays = !!by && (await fixed(by));
+    if (by && !stays && !had.has(idOf(by)) && !kept.has(labelOf(by))) {
+      const items = [...new Set(d.lines.map((l) => l.item))];
+      const took = (await known.readStored(fyo, items)).filter(
+        (r) => r.quantity < 0 && idOf(r) === idOf(by)
+      );
+      if (took.length) {
+        more.push(...laterDocuments(fyo, took));
+        continue;
+      }
+    }
+    fail.set(idOf(d), {
+      why: 'USED_BY',
+      ...(stays ? { by: labelOf(by) } : {}),
+    });
   }
   return { more, fail };
 }

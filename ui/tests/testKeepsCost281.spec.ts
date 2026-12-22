@@ -97,6 +97,11 @@ test('issue 281: each reason has its words in each language', async (t) => {
       t.notOk(/keepsCost\.|[{}]/.test(text), `${lang} ${r.why!}: ${text}`);
       if (r.by) t.ok(text.includes('SMOV-1010'), 'names the other one');
     }
+  for (const none of ['USED_BY', 'CAME_THROUGH'] as const)
+    t.notOk(
+      /It stays/.test(await said([{ why: none }])),
+      `${none}, the other one not named: no reason is said`
+    );
   t.ok(
     (await said([{ why: 'GOODS_WENT_OUT' }])).includes(
       'Without Purchase receipt PREC-1003, these would have cost something else.'

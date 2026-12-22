@@ -1240,7 +1240,8 @@ export interface KeepsCostRow extends LaterDocumentRow {
   /**
    * It can't be made again: its month is closed (`lockDate`), it is a till's
    * sale, goods of it were returned, it was invoiced (`invoices`), or its
-   * goods went into or came through one that stays (`by`). Or it doesn't have
+   * goods went into or came through one that keeps its cost too (`by`, only
+   * when that one can't be cancelled). Or it doesn't have
    * to be: the document to be cancelled took goods out.
    */
   why:
