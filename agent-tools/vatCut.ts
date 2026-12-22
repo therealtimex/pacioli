@@ -203,13 +203,15 @@ async function assertUnitsLeft(
       field: field(l.line),
       message: `line ${l.line}, ${l.item}: ${
         left.shipped
-      } units of this order line left by ${through}, the last day of the 8% rate${
+      } units of this order line left by ${through}, the last day of the 8% rate, and didn't come back.${
         left.others.length
-          ? `, and ${left.others.join(', ')} already bills some of them at 8%`
+          ? ` Already billed at 8%, in whole or in part: ${left.others.join(
+              ', '
+            )}.`
           : ''
-      }. So this draft can have ${
+      } So this draft can have ${
         left.units
-      } at 8%, not ${quantity}. Bill the rest on an invoice of its own with ${rest}. ${kept}`,
+      } at 8%, not ${quantity}. Units that left later go on an invoice of their own with ${rest}; units that came back aren't billed. ${kept}`,
       code: VAT_CUT_ENDED,
       params: {
         line: l.line,

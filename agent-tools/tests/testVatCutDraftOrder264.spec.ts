@@ -251,7 +251,7 @@ test('the first raised onto units a later one has at 8 %: refused', async (t) =>
     t.match(
       e.message,
       new RegExp(
-        `8 units of this order line left by 2026-12-31.*${b} already bills some.*can have 4 at 8%, not 6.*VAT-10-OUT`
+        `8 units of this order line left by 2026-12-31.*Already billed at 8%.*: ${b}\\..*can have 4 at 8%, not 6.*VAT-10-OUT`
       )
     );
     t.equal(((await doc(a)) as Any).items[0].quantity, 4, 'unchanged');
@@ -300,6 +300,73 @@ test('one drafted from the order, one from the shipment: once too', async (t) =>
   await discard(four);
   t.equal(await from(), '8640000.00', 'the 4 discarded: all 8');
   t.equal(await refused(o, 1), 'VAT_CUT_ENDED', 'and none is left');
+  t.end();
+});
+
+/** Goods of a posted shipment come back, and that is posted. */
+async function giveBack(shipment: string, quantity: number) {
+  const sent = (await fyo.doc.getDoc('Shipment', shipment)) as Any;
+  const back = await sent.getReturnDoc();
+  await back.set('date', new Date(2027, 0, 4));
+  await back.items[0].set('quantity', -quantity);
+  await back.sync();
+  await post('Shipment', back.name);
+}
+/** An invoice drafted from a shipment, or the refusal. */
+const fromShipment = (shipment: string) =>
+  write('draft_invoice_from_shipment', { shipment, date: LATE }).then(
+    (r: Any) => r as Any,
+    (e: Any) => e
+  );
+
+test('January’s goods come back: December’s shipment is still at 8 %', async (t) => {
+  const o = await order([
+    [DEC, 6],
+    [JAN, 4],
+  ]);
+  await giveBack(o.shipments[1], 4);
+  const six = await fromShipment(o.shipments[0]);
+  t.equal(six.grandTotal, '6480000.00', 'all 6');
+  await post('SalesInvoice', six.name);
+  t.deepEqual(await at8(six.name), [DEC, false]);
+  t.end();
+});
+
+test('part of December’s own goods come back', async (t) => {
+  const o = await order([
+    [DEC, 6],
+    [JAN, 4],
+  ]);
+  await giveBack(o.shipments[0], 2);
+  t.equal(await refused(o, 6), 'VAT_CUT_ENDED', '6 from the order: refused');
+  const own = await fromShipment(o.shipments[0]);
+  t.equal(own.details?.reason ?? null, null, 'its own shipment: taken');
+  t.deepEqual(
+    [own.items?.[0].tax, own.items?.[0].quantity, own.grandTotal],
+    ['VAT-8-OUT', 6, '6480000.00'],
+    'what left, to be credited'
+  );
+  t.end();
+});
+
+test('December’s goods back and credited: their 8 % isn’t free again', async (t) => {
+  const o = await order([
+    [DEC, 8],
+    [JAN, 2],
+  ]);
+  const [a, b] = [await bill(o, 4), await bill(o, 4)];
+  await post('SalesInvoice', b);
+  await giveBack(o.shipments[0], 2);
+  const credit = await ((await doc(b)) as Any).getReturnDoc();
+  await credit.set('date', new Date(2027, 0, 6));
+  await credit.set('returnReason', 'trả lại hàng');
+  await credit.items[0].set('quantity', -2);
+  await credit.sync();
+  await post('SalesInvoice', credit.name);
+  const e = await raise(a, 6);
+  t.equal(e.details?.reason, 'VAT_CUT_ENDED');
+  t.match(e.message, /6 units of this order line left .* and didn't come back/);
+  t.equal(await raise(a, 4), '4320000.00', 'its own 4: taken');
   t.end();
 });
 
