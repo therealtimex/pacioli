@@ -826,7 +826,7 @@ export default language({
     'flag.unbalanced': 'Sumy się nie bilansują',
     'flag.unbalancedDocs': 'Niezbilansowany dokument',
     'flag.integrity': 'Problem z integralnością',
-    'flag.vatWrongSide': 'Zły szablon VAT',
+    'flag.vatWrongSide': 'Zły szablon podatku',
     'flag.vatCut': 'VAT 8% już nie działa',
     'flag.vatCutLeft': 'Możliwe, że VAT 8%',
     'flag.vatNotDeducted': 'VAT nie do odliczenia',
@@ -1471,11 +1471,25 @@ export default language({
     'block.pricingDrift':
       'cennik lub wykorzystanie punktów lojalnościowych zmieniły się od prośby',
     'block.closingStale': 'zamknięcie roku jest nieaktualne',
-    'block.vatWrongSide': 'Wiersz ma szablon VAT drugiej strony (opisane powyżej).',
+    'block.vatWrongSide': 'Wiersz ma szablon podatku drugiej strony (opisane powyżej).',
     'vatSide.sales': 'Podatek w wierszu {line} to {tax}, szablon zakupowy (VAT naliczony, 1331). Faktura sprzedaży wymaga {takes}.',
     'vatSide.salesNoVat': 'Podatek w wierszu {line} to {tax}, szablon zakupowy. Faktura sprzedaży wymaga {takes}.',
     'vatSide.purchase': 'Podatek w wierszu {line} to {tax}, szablon sprzedażowy (VAT należny, 33311). Faktura zakupu wymaga {takes}.',
     'vatSide.purchaseNoVat': 'Podatek w wierszu {line} to {tax}, szablon sprzedażowy. Faktura zakupu wymaga {takes}.',
+    'vatSide.purchaseOwnVat': 'Podatek w wierszu {line}, {tax}, księguje się na {account}, koncie VAT należnego. Deklaracja VAT pominęłaby wtedy ten VAT w polu [24]. Użyj: {takes}.',
+    'vatSide.salesOwnVat': 'Podatek w wierszu {line}, {tax}, księguje się na {account}, koncie VAT naliczonego. Deklaracja VAT pominęłaby wtedy tę sprzedaż. Użyj: {takes}.',
+    'vatSide.purchaseOwnGst': 'Podatek w wierszu {line}, {tax}, księguje się na {account}, koncie GST od sprzedaży. Deklaracja GST byłaby wtedy błędna. Użyj: {takes}.',
+    'vatSide.salesOwnGst': 'Podatek w wierszu {line}, {tax}, księguje się na {account}, koncie GST od zakupów. Deklaracja GST byłaby wtedy błędna. Użyj: {takes}.',
+    'vatSide.purchaseCode': 'Podatek w wierszu {line}, {tax}, to kod sprzedażowy. Przy zakupie użyj: {takes}.',
+    'vatSide.salesCode': 'Podatek w wierszu {line}, {tax}, to kod zakupowy. Przy sprzedaży użyj: {takes}.',
+    'vatSide.purchaseOrder': 'Podatek w wierszu {line}, {tax}, jest dla sprzedaży, a to jest zamówienie zakupu. Użyj: {takes}.',
+    'vatSide.salesOrder': 'Podatek w wierszu {line}, {tax}, jest dla zakupów, a to jest zamówienie sprzedaży. Użyj: {takes}.',
+    'vatSide.oneOf': 'jeden z szablonów {list}',
+    'vatSide.wayOutPick': 'Odrzuć ją, a agent przygotuje ją ponownie z właściwym szablonem.',
+    'vatSide.wayOutApprovedPick': 'Zatwierdzono ją, zanim Pacioli sprawdzał stronę szablonu, więc nie można jej użyć. Poproś agenta o zmianę wiersza {line} na właściwy szablon i ponowną prośbę o zatwierdzenie; to zatwierdzenie będzie wtedy oznaczone „Zmienione od wniosku”.',
+    'vatSide.wayOutTill': 'Odrzuć ją i poproś agenta o poprawienie podatku pozycji {item}. Potem odrzuć tę sprzedaż w kasie i nabij ją ponownie w następnej sesji: ten sam dzień, kwota i sposób płatności.',
+    'vatSide.wayOutTillApproved': 'Zatwierdzono ją, zanim Pacioli sprawdzał stronę szablonu, więc nie można jej zaksięgować.',
+    'vatSide.customerReturn': 'Jeśli to faktura wystawiona przez klienta za zwrócony towar, nie zapisuj jej jako faktury zakupu. Wystaw fakturę korygującą do sprzedaży. Jeśli e-fakturę tej sprzedaży wystawił Pacioli, najpierw zapytaj księgowego: korekta wystawiłaby kolejną e-fakturę.',
     'vatSide.wayOut': 'Odrzuć ją, a agent przygotuje ją ponownie z {takes}.',
     'vatSide.wayOutApproved': 'Zatwierdzono ją, zanim Pacioli sprawdzał stronę szablonu VAT, więc nie można jej zaksięgować. Poproś agenta o zmianę wiersza {line} na {takes} i ponowną prośbę o zatwierdzenie; to zatwierdzenie będzie wtedy oznaczone „Zmienione od wniosku”.',
     'vatSide.cantPost': 'W tej postaci nie można jej zaksięgować (opisane powyżej).',
@@ -2689,6 +2703,36 @@ export default language({
     'vatReturn.issue.noCategory': 'Faktury sprzedaży bez kategorii VAT, {net}: pominięte we wszystkich pozycjach. Nadaj każdej kategorię (VAT-…-OUT) albo zapytaj księgowego, do której pozycji należy.',
     'vatReturn.formula.positive': 'podane jako kwota dodatnia',
     'vatReturn.notOver': 'Ten okres kończy się {date}; liczby mogą się jeszcze zmienić.',
+    'vatReturn.issue.BILLS_ON_SALES_VAT':
+      'Te faktury zakupu księgują VAT naliczony na {account}, więc [24] i [25] są za niskie o {vat}, a [23] za wysokie o {vat}. Jeśli ta deklaracja nie jest jeszcze złożona, zleć anulowanie każdej z nich i ponowne ujęcie z podatkiem zakupu. Jeśli któraś jest zapłacona, najpierw anuluje się jej płatności, a potem ujmuje je ponownie. Jeśli deklaracja jest złożona albo miesiąc zamknięty, zapytaj księgowego, zanim cokolwiek zmienisz.',
+    'vatReturn.issue.BILLS_ON_SALES_VAT.notes':
+      'Te korekty zakupu księgują VAT naliczony na {account}, więc [24] i [25] są za wysokie o {vat}, a [23] za niskie o {vat}. Dotyczą faktur z innego okresu z tym samym podatkiem, więc zapytaj księgowego, zanim cokolwiek zmienisz.',
+    'vatReturn.issue.BILLS_VAT_NOT_READ':
+      'Te faktury zakupu księgują VAT naliczony na {account}, którego ta deklaracja nie czyta, więc [24] i [25] są za niskie o {vat}, a [23] za wysokie o {vat}. W księgach są poprawne, więc ich nie anuluj. Popraw pola [23], [24] i [25] z księgowym przed złożeniem.',
+    'vatReturn.issue.BILLS_VAT_NOT_READ.notes':
+      'Te korekty zakupu księgują VAT naliczony na {account}, którego ta deklaracja nie czyta, więc [24] i [25] są za wysokie o {vat}, a [23] za niskie o {vat}. W księgach są poprawne, więc ich nie anuluj. Popraw pola [23], [24] i [25] z księgowym przed złożeniem.',
+    'vatReturn.issue.BILLS_VAT_HELD':
+      'Te faktury zakupu wstrzymują VAT naliczony na {account} do czasu zapłaty: {vat}. Ta deklaracja liczy go w [23], a nie w [24] i [25], ani teraz, ani po zapłacie. Zapytaj księgowego, do której deklaracji należy, i popraw pola [23], [24] i [25] przed złożeniem.',
+    'vatReturn.issue.BILLS_VAT_HELD.notes':
+      'Te korekty zakupu zmniejszają VAT naliczony wstrzymany na {account}: {vat}. Ta deklaracja odejmuje go od [23], a nie od [24] i [25]. Zapytaj księgowego, do której deklaracji należy, i popraw pola [23], [24] i [25] przed złożeniem.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT':
+      'Te faktury sprzedaży księgują VAT należny na {account}, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. Jeśli nie jest jeszcze złożona i nie wystawiono dla nich e-faktury, zleć ich anulowanie i ponowne ujęcie z podatkiem sprzedaży. Jeśli któraś jest zapłacona, najpierw anuluje się jej płatności, a potem ujmuje je ponownie. Jeśli deklaracja jest złożona, miesiąc zamknięty albo wystawiono e-fakturę, zapytaj księgowego, zanim złożysz deklarację lub cokolwiek zmienisz.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT.notes':
+      'Te korekty sprzedaży księgują VAT należny na {account}, więc ta deklaracja ich nie odejmuje: {net} przed podatkiem i {vat} VAT. Dotyczą sprzedaży z innego okresu z tym samym podatkiem, więc zapytaj księgowego, zanim cokolwiek zmienisz.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED':
+      'Te faktury sprzedaży księgują VAT należny na {account}, więc [28] jest za niskie o {vat}, a sprzedaż przed podatkiem, [30] lub [32], za wysoka o {vat}. Jeśli ta deklaracja nie jest jeszcze złożona i nie wystawiono dla nich e-faktury, zleć ich anulowanie i ponowne ujęcie z podatkiem sprzedaży. Jeśli któraś jest zapłacona, najpierw anuluje się jej płatności, a potem ujmuje je ponownie. Jeśli deklaracja jest złożona, miesiąc zamknięty albo wystawiono e-fakturę, zapytaj księgowego, zanim złożysz deklarację lub cokolwiek zmienisz.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED.notes':
+      'Te korekty sprzedaży księgują VAT należny na {account}, więc [28] jest za wysokie o {vat}, a sprzedaż przed podatkiem, [30] lub [32], za niska o {vat}. Dotyczą sprzedaży z innego okresu z tym samym podatkiem, więc zapytaj księgowego, zanim cokolwiek zmienisz.',
+    'vatReturn.issue.saleAtTill':
+      'Sprzedaży z kasy nie można anulować. Jeśli jej okres jeszcze trwa, przyjmij zwrot w kasie i nabij ją ponownie. Jeśli się skończył, zapytaj księgowego.',
+    'vatReturn.issue.SALES_ON_OWN_TEMPLATE':
+      'Te faktury sprzedaży używają własnego szablonu podatku firmy, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, do których pozycji należą, i dodaj je przed złożeniem.',
+    'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes':
+      'Te korekty sprzedaży używają własnego szablonu podatku firmy, więc ta deklaracja ich nie odejmuje: {net} przed podatkiem i {vat} VAT. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, od których pozycji je odjąć przed złożeniem.',
+    'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE':
+      'Te faktury sprzedaży używają szablonu podatku, którego ta deklaracja nie zna, więc je pomija: {net} przed podatkiem i {vat} VAT. Zapytaj księgowego, do których pozycji należą, i dodaj je przed złożeniem.',
+    'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':
+      'Te korekty sprzedaży używają szablonu podatku, którego ta deklaracja nie zna, więc ich nie odejmuje: {net} przed podatkiem i {vat} VAT. Zapytaj księgowego, od których pozycji je odjąć przed złożeniem.',
     'vatReturn.issue.ledgerDiffers': 'Księga różni się od deklaracji: zobacz uzgodnienie z księgą.',
     'vatReturn.issue.ledgerDiffers.owner': 'Deklaracja nie zgadza się z twoimi księgami: zobacz „Czy zgadza się z twoimi księgami?”.',
     'vatReturn.notFilled.37': 'Brak w księgach: 0.',
@@ -6688,6 +6732,8 @@ export default language({
     'forms.coverage.leftOut': 'Kwoty pominięte w formularzu: {count}',
     'tax.title': 'Szablony podatków',
     'tax.none.title': 'Nie ma jeszcze szablonów podatków',
+    'tax.tillItems':
+      'Kasa nie może jeszcze sprzedawać tych pozycji: ich podatek jest dla zakupów. Poproś agenta o poprawienie podatku każdej pozycji (update_item):',
     'tax.none.what':
       'Szablon podatku wskazuje konto i stawkę podatku, aby pozycje faktur mogły go naliczać. Aby dodać szablon, poproś swojego agenta: podaj podatek, jego stawkę i konto, na które trafia.',
     'tax.intro':
@@ -8267,6 +8313,40 @@ export default language({
       'Nie wypłacaj pieniędzy i zapytaj właściciela.',
     'till.return.redeemedPointsDoOwner':
       'Nie wypłacaj pieniędzy.',
+    'till.taxSale.what':
+      '{invoice} nie można zaksięgować: podatek pozycji {item}, {tax}, jest dla zakupów.',
+    'till.taxSale.fix':
+      'Poproś agenta o ustawienie podatku pozycji {item} na {takes} (update_item).',
+    'till.taxSale.fixPick':
+      'Poproś agenta o ustawienie podatku sprzedaży dla pozycji {item} (update_item).',
+    'till.taxSale.open':
+      'Gdy podatek pozycji będzie poprawny, odrzuć {invoice} na liście poniżej, nabij sprzedaż tu ponownie, a potem zamknij sesję.',
+    'till.taxSale.discard':
+      'Odrzuć {invoice}, a potem poproś ponownie o zatwierdzenie.',
+    'till.taxSale.againHere':
+      'Klient już zapłacił: nabij te same pozycje i płatności ({paid}).',
+    'till.taxSale.againNext':
+      'Kasa jest już przeliczona, więc nabij tę sprzedaż ponownie w następnej sesji: te same pozycje i płatności ({paid}). Klient już zapłacił.',
+    'till.taxSale.counts':
+      'To przeliczenie wykaże wtedy nadwyżkę {cash}, a następne taki sam brak.',
+    'till.taxSale.day':
+      'Zachowaj dzień sprzedaży, {day}: otwórz „{paper}” i wpisz go w polu „{field}”.',
+    'till.taxSale.clears':
+      'Jeśli oba przeliczenia wypadają w różnych miesiącach, każdy miesiąc pokaże własną różnicę. Gdy obie sesje będą zaksięgowane, poproś agenta o zapis na {cash}, który je rozliczy: Wn {debit}, Ma {credit}.',
+    'till.taxSale.counted':
+      '{invoice} odrzucono po przeliczeniu kasy, bo podatek pozycji {item}, {tax}, dotyczy zakupów.',
+    'till.taxSale.paidBy':
+      '{amount}: {method}',
+    'till.taxSale.button':
+      'Odrzuć sprzedaż',
+    'till.taxSale.title':
+      'Odrzucić sprzedaż {invoice}?',
+    'till.taxSale.body':
+      'Sprzedaż i jej płatności zostaną usunięte, a kto i dlaczego to zrobił, zostanie zapisane.',
+    'till.taxSale.endsApproval':
+      'To kończy zatwierdzenie sesji: nic więcej się na jego podstawie nie zaksięguje, a resztę trzeba zatwierdzić ponownie.',
+    'till.taxSale.waiting':
+      'Razem z nią czekają: {sales}.',
     'till.held.what':
       '{invoice} to zwrot do {sale}, sprzedaży opłaconej punktami lojalnościowymi. Pacioli nie może jeszcze zaksięgować takiego zwrotu. Wypłacono za niego {paid}, z tego {over} za dużo.',
     'till.held.whatOver':
@@ -8758,6 +8838,8 @@ export default language({
       'Tej sprzedaży nie można jeszcze zwrócić w Pacioli, bo zapłacono za nią punktami lojalnościowymi. Nic nie zapisano: nie wypłacaj pieniędzy i zapytaj właściciela.',
     'till.refusal.returnRedeemedPointsOwner':
       'Tej sprzedaży nie można jeszcze zwrócić w Pacioli, bo zapłacono za nią punktami lojalnościowymi. Nic nie zapisano: nie wypłacaj pieniędzy.',
+    'till.refusal.SESSION_HOLDS_TAX_SALE':
+      'Sesja zawiera sprzedaż z podatkiem dla zakupów, której nie można zaksięgować. Strona sesji mówi, którą i co zrobić.',
     'till.refusal.SESSION_HOLDS_POINTS_RETURN':
       'Ta zmiana zawiera zwrot do sprzedaży opłaconej punktami lojalnościowymi, którego Pacioli nie może jeszcze zaksięgować. Otwórz stronę zmiany, aby zobaczyć, co zrobić. Nic nie zaksięgowano.',
     'till.refusal.RETURN_SOURCE_NOT_POSTED':
@@ -8792,6 +8874,13 @@ export default language({
       'Towary objęte rozliczeniem przez nabywcę (SRCA-S) wymagają faktury (Tax Invoice) z numerem rejestracyjnym GST klienta, a potwierdzenie z kasy nią nie jest. Nic nie zapisano: sprzedaj je na fakturze sprzedaży albo, przy zwrocie, wystaw fakturę korygującą do faktury pierwotnej.',
     'till.refusal.customerAccountingItems':
       'Objęte rozliczeniem przez nabywcę (SRCA-S): {items}. Takie towary wymagają faktury (Tax Invoice) z numerem rejestracyjnym GST klienta, a potwierdzenie z kasy nią nie jest. Nic nie zapisano: sprzedaj je na fakturze sprzedaży albo, przy zwrocie, wystaw fakturę korygującą do faktury pierwotnej.',
+    'till.refusal.TILL_ITEM_TAX_SIDE':
+      'Nie można jeszcze sprzedać: {items}. Ustawiony tam podatek jest dla zakupów. Nic nie zapisano. Resztę możesz sprzedać bez tej pozycji. Poproś właściciela o poprawienie podatku pozycji.',
+    'till.refusal.itemTaxSideOwner':
+      'Nie można jeszcze sprzedać: {items}. Ustawiony tam podatek jest dla zakupów. Nic nie zapisano. Poproś agenta o poprawienie podatku pozycji (update_item): {fixes}. Resztę można sprzedać bez tej pozycji.',
+    'till.refusal.itemTaxSideFix': '{item}: {takes} zamiast {tax}',
+    'till.refusal.itemTaxSideFixNone':
+      '{item}: szablon sprzedażowy zamiast {tax}',
     'till.refusal.itemQuoted': '„{item}”',
     'till.refusal.CUSTOMER_REQUIRED':
       'Wybierz klienta. Jeśli ta kasa ma mieć klienta domyślnego, poproś właściciela o jego ustawienie.',
@@ -10705,6 +10794,36 @@ export default language({
       'Podatek w zamówieniu {order} to szablon sprzedażowy, więc Pacioli użyło szablonu zakupowego o tej samej stawce i tym samym rodzaju. Porównaj z fakturą dostawcy.',
     'taxChosen.orderCounterpart.sale':
       'Podatek w zamówieniu {order} to szablon zakupowy, więc Pacioli użyło szablonu sprzedażowego o tej samej stawce i tym samym rodzaju. Sprawdź, czy pasuje do tej sprzedaży.',
+    'taxChosen.orderDiffers.bill':
+      'W zamówieniu {order} jest {orderTax}, a podatek pozycji to {itemTax}. Pacioli użyło podatku z zamówienia. Porównaj z fakturą dostawcy.',
+    'taxChosen.orderDiffers.sale':
+      'W zamówieniu {order} jest {orderTax}, a podatek pozycji to {itemTax}. Pacioli użyło podatku z zamówienia. Sprawdź, czy to właściwa stawka dla tego towaru.',
+    'taxChosen.orderOnly.bill':
+      'Pozycja nie ma podatku, więc Pacioli użyło podatku z zamówienia {order}: {orderTax}. Porównaj z fakturą dostawcy.',
+    'taxChosen.orderOnly.sale':
+      'Pozycja nie ma podatku, więc Pacioli użyło podatku z zamówienia {order}: {orderTax}. Sprawdź, czy to właściwa stawka dla tego towaru.',
+    'taxChosen.itemCutEnded.bill':
+      'W zamówieniu {order} jest {orderTax}, ale towar przyjęto {received}, a stawka 8% obowiązywała do {through}. Pacioli użyło {tax}, podatku pozycji. Jeśli na fakturze dostawcy jest 8%, poproś agenta, by użył tej stawki.',
+    'taxChosen.itemCutEnded.sale':
+      'W zamówieniu {order} jest {orderTax}, ale stawka 8% obowiązywała do {through}, a liczy się dzień {day}. Pacioli użyło {tax}, podatku pozycji. Sprawdź, czy to właściwa stawka dla tego towaru.',
+    'taxChosen.itemCutEnded.part':
+      'Do {through} przyjęto {early} z {units}: jeśli ta część ma mieć 8%, poproś agenta o osobną fakturę na nią.',
+    'taxChosen.itemCutOutside.bill':
+      'W zamówieniu {order} jest {orderTax}, ale Pacioli nie zna stawki 8% na dzień {day}. Użyło {tax}, podatku pozycji. Porównaj z fakturą dostawcy.',
+    'taxChosen.itemCutOutside.sale':
+      'W zamówieniu {order} jest {orderTax}, ale Pacioli nie zna stawki 8% na dzień {day}. Użyło {tax}, podatku pozycji. Sprawdź, czy to właściwa stawka dla tego towaru.',
+    'taxChosen.itemOrderNoGst.bill':
+      'W zamówieniu {order} jest {orderTax}, który wymaga numeru rejestracyjnego GST, a w Ustawieniach firma go nie ma. Pacioli użyło {tax}, podatku pozycji. Porównaj z fakturą dostawcy.',
+    'taxChosen.itemOrderNoGst.sale':
+      'W zamówieniu {order} jest {orderTax}, który wymaga numeru rejestracyjnego GST, a w Ustawieniach firma go nie ma. Pacioli użyło {tax}, podatku pozycji. Sprawdź, czy to właściwa stawka dla tego towaru.',
+    'taxChosen.itemOrderOther.bill':
+      'Podatek w zamówieniu {order}, {orderTax}, to szablon sprzedażowy i żaden szablon zakupowy wyraźnie mu nie odpowiada. Pacioli użyło {tax}, podatku pozycji. Porównaj z fakturą dostawcy.',
+    'taxChosen.itemOrderOther.sale':
+      'Podatek w zamówieniu {order}, {orderTax}, to szablon zakupowy i żaden szablon sprzedażowy wyraźnie mu nie odpowiada. Pacioli użyło {tax}, podatku pozycji. Sprawdź, czy to właściwa stawka dla tego towaru.',
+    'taxChosen.itemOrderNone.bill':
+      'Zamówienie {order} nie ma podatku w tym wierszu. Pacioli użyło {tax}, podatku pozycji. Porównaj z fakturą dostawcy.',
+    'taxChosen.itemOrderNone.sale':
+      'Zamówienie {order} nie ma podatku w tym wierszu. Pacioli użyło {tax}, podatku pozycji. Sprawdź, czy to właściwa stawka dla tego towaru.',
     'draft.lineRefusal.itemDefaultTaxPurchase':
       'Pozycja {item} ma domyślnie szablon podatku {tax}, który jest sprzedażowy. Do tego zakupu wybierz {takes} albo inny szablon podatku.',
     'draft.lineRefusal.itemDefaultTaxSale':

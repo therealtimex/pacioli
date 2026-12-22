@@ -36,8 +36,8 @@ import {
   SgGstCode,
   SgGstSide,
 } from 'regional/sg';
+import { returnedTaxes } from '../Tax/taxSide';
 import type { Invoice } from './Invoice';
-
 
 export type SgGstRefusalCode =
   | 'SG_GST_CODE_OTHER_SIDE'
@@ -75,11 +75,13 @@ export async function sgGstRefusal(doc: Invoice): Promise<SgGstError | null> {
   const own: SgGstSide = doc.isSales ? 'sales' : 'purchase';
   const lines = (doc.items ?? []).map((item, i) => {
     const tax = typeof item.tax === 'string' ? item.tax : '';
-    return { i, tax, side: sgGstCodeSide(tax) };
+    return { i, tax, side: sgGstCodeSide(tax), item };
   });
+  // Issue 261: a note's line on its invoice's own code.
+  const mirrors = await returnedTaxes(doc);
 
-  for (const { i, tax, side } of lines) {
-    if (!side || side === own) continue;
+  for (const { i, tax, side, item } of lines) {
+    if (!side || side === own || mirrors(item)) continue;
     return new SgGstError(
       'SG_GST_CODE_OTHER_SIDE',
       `items[${i}].tax`,

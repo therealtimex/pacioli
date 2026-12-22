@@ -313,6 +313,18 @@ check(
       })
       .sync();
     const own = await itemOn(fyo, 'Thuế riêng 10');
+    // Issue 261: known by its account, 1331, so for purchases; 33312, the VAT
+    // on imports, is on neither side.
+    const [imports] = (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { accountNumber: '33312' },
+    })) as { name: string }[];
+    await fyo.doc
+      .getNewDoc('Tax', {
+        name: 'Thuế nhập khẩu 10',
+        details: [{ account: imports.name, rate: 10 }],
+      })
+      .sync();
 
     const two = await draft(fyo, 'bill', [ten, zero, zero]);
     t.deepEqual(
@@ -326,6 +338,7 @@ check(
     t.deepEqual(
       two.lines[0].fits,
       [
+        'Thuế riêng 10',
         'VAT-0-IN',
         'VAT-10-IN',
         'VAT-5-IN',
@@ -337,7 +350,7 @@ check(
     );
     t.deepEqual(
       two.lines[0].sideUnknown,
-      ['Thuế riêng 10'],
+      ['Thuế nhập khẩu 10'],
       'apart: side not known'
     );
     t.equal(two.code, 'VAT_TEMPLATE_WRONG_SIDE', "today's code is kept");

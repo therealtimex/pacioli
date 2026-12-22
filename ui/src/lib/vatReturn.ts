@@ -73,6 +73,13 @@ export interface VatReturnLedgerTie {
 }
 
 export interface VatReturnIssue {
+  /** Issue 261: the invoices on the wrong lines or on none, and why. */
+  documents?: string[];
+  account?: string;
+  vat?: string;
+  notes?: true;
+  /** One of these sales was made at the till. */
+  till?: true;
   parties?: string[];
   inReturn?: string;
   on1331?: string;
@@ -240,6 +247,22 @@ export function vatPeriodTo(period: string): string {
     '0'
   )}`;
 }
+
+/** Issue 261: the codes named by document, each with its words. */
+const SIDE_CODES = [
+  'BILLS_ON_SALES_VAT',
+  'BILLS_VAT_NOT_READ',
+  'BILLS_VAT_HELD',
+  'SALES_ON_PURCHASE_VAT',
+  'SALES_ON_PURCHASE_VAT_COUNTED',
+  'SALES_ON_OWN_TEMPLATE',
+  'SALES_ON_UNKNOWN_TEMPLATE',
+];
+/** The words' key; of a note whose invoice is in another period, its own. */
+export const sideIssueKey = (i: VatReturnIssue): string | null =>
+  SIDE_CODES.includes(i.code)
+    ? `vatReturn.issue.${i.code}${i.notes ? '.notes' : ''}`
+    : null;
 
 /**
  * ui r149 (Product/UX's v0.4.9 check S3, issues 112 and 116): which VAT

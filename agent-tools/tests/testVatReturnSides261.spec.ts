@@ -1,0 +1,340 @@
+/**
+ * Issue 261 part D (289, 291): the VAT return names the posted invoices whose
+ * tax template puts them on the wrong lines, or on none, each in its own
+ * return; its figures stay as they were. Synthetic TT133 company.
+ */
+import type { Fyo } from 'fyo';
+import * as wrongSide from 'models/baseModels/Tax/wrongSide';
+import test, { Test } from 'tape';
+import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { decideApproval } from '../approvals';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+import { accountName, setupVnTestFyo } from './vnFixture';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const APPROVER_TOKEN = 'test-approver-token-vat-sides-261-0001';
+const fyo: Fyo = getTestFyo({ postingGate: approvalsPostingGate });
+let seq = 0;
+let tokenBefore: string | undefined;
+
+const write = async (tool: string, input: Record<string, unknown>) =>
+  (
+    await invokeAgentTool(fyo, tool, {
+      idempotencyKey: `vat-sides-261-${++seq}`,
+      agentId: 'vat-sides-agent',
+      reason: 'issue 261 test',
+      ...input,
+    })
+  ).result as Any;
+const approved = async (
+  schemaName: string,
+  name: string,
+  action?: 'cancel'
+) => {
+  const { approval } = await write('request_approval', {
+    schemaName,
+    name,
+    ...(action ? { action } : {}),
+  });
+  await decideApproval(
+    fyo,
+    approval.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    },
+    APPROVER_TOKEN
+  );
+  await write(action ? 'cancel_document' : 'submit_document', {
+    schemaName,
+    name,
+  });
+};
+/** Posted as before the update: nothing looked at the tax's side. */
+const post = async (
+  schemaName: 'SalesInvoice' | 'PurchaseInvoice',
+  date: string,
+  lines: [tax: string, amount: number][]
+) => {
+  const { wrongSideOf, wrongSidesOf } = wrongSide;
+  Object.assign(wrongSide, {
+    wrongSideOf: () => Promise.resolve(null),
+    wrongSidesOf: () => Promise.resolve([]),
+  });
+  try {
+    const sales = schemaName === 'SalesInvoice';
+    const { name } = await write(
+      `create_draft_${sales ? 'sales' : 'purchase'}_invoice`,
+      {
+        party: sales ? 'Customer A' : 'Supplier A',
+        date,
+        items: lines.map(([tax, amount], i) => ({
+          item: `Thing ${i + 1}`,
+          quantity: 1,
+          rate: String(amount),
+          tax,
+        })),
+      }
+    );
+    await approved(schemaName, name);
+    return name as string;
+  } finally {
+    Object.assign(wrongSide, { wrongSideOf, wrongSidesOf });
+  }
+};
+const note = async (invoiceType: string, invoice: string, date: string) => {
+  const { name } = await write('create_draft_credit_note', {
+    invoiceType,
+    invoice,
+    date,
+    returnReason: 'broken',
+  });
+  await approved(invoiceType, name);
+  return name as string;
+};
+const read = async (period: string) => {
+  const r = (await invokeAgentTool(fyo, 'get_vat_return', { period }))
+    .result as Any;
+  const line = (id: string) =>
+    Number(r.indicators.find((i: Any) => i.id === id).value);
+  return {
+    line,
+    issues: r.issues.filter((i: Any) =>
+      /^(BILLS|SALES)_(?!WITHOUT)/.test(i.code)
+    ),
+  };
+};
+/** Code, account's number, documents, net, VAT and whether notes. */
+const brief = (issues: Any[]) =>
+  issues.map((i) => [
+    i.code,
+    /^\d+/.exec(i.account ?? '')?.[0] ?? null,
+    i.documents,
+    i.net === undefined ? null : Number(i.net),
+    Number(i.vat),
+    Boolean(i.notes),
+  ]);
+const says = (t: Test, issue: Any, parts: RegExp[], not?: RegExp) => {
+  for (const p of parts) t.match(issue.message, p, String(p));
+  if (not) t.doesNotMatch(issue.message, not, `not ${String(not)}`);
+};
+
+setupVnTestFyo(fyo, __filename, { fiscalYear: 2026 });
+
+test('261 D: templates', async (t) => {
+  tokenBefore = process.env.PACIOLI_APPROVER_TOKEN;
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  const at = (code: string) => accountName(code);
+  for (const [name, role] of [
+    ['Customer A', 'Customer'],
+    ['Supplier A', 'Supplier'],
+  ])
+    await write('create_party', { name, role });
+  const leaf = async (rootType: string) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { rootType, isGroup: false },
+      })) as { name: string }[]
+    )[0].name;
+  const incomeAccount = await leaf('Income');
+  const expenseAccount = await leaf('Expense');
+  for (const name of ['Thing 1', 'Thing 2'])
+    await write('create_item', {
+      name,
+      rate: '1000000',
+      for: 'Both',
+      itemType: 'Service',
+      trackItem: false,
+      tax: 'VAT-10-OUT',
+      incomeAccount,
+      expenseAccount,
+    });
+  for (const [name, rows] of [
+    ['Own out', [[at('33311'), 10]]],
+    ['Own in', [[at('1331'), 10]]],
+    ['Assets', [[at('1332'), 10]]],
+    ['Held', [[at('1388'), 10, at('1331')]]],
+    ['Own zero', [[at('33311'), 0]]],
+    [
+      'Reverse',
+      [
+        [at('1331'), 10],
+        [at('33311'), -10],
+      ],
+    ],
+  ] as [string, [string, number, string?][]][])
+    await fyo.doc
+      .getNewDoc('Tax', {
+        name,
+        details: rows.map(([account, rate, payment_account]) => ({
+          account,
+          rate,
+          ...(payment_account ? { payment_account } : {}),
+        })),
+      })
+      .sync();
+  t.pass('a company with templates of its own');
+});
+
+test('261 D: nothing is named for what is right', async (t) => {
+  await post('PurchaseInvoice', '2026-07-05', [['VAT-10-IN', 1000000]]);
+  await post('PurchaseInvoice', '2026-07-05', [['Own in', 1000000]]);
+  await post('PurchaseInvoice', '2026-07-05', [['Reverse', 1000000]]);
+  await post('PurchaseInvoice', '2026-07-05', [['Own zero', 1000000]]);
+  await post('SalesInvoice', '2026-07-06', [['VAT-10-OUT', 1000000]]);
+  const gone = await post('PurchaseInvoice', '2026-07-07', [
+    ['Own out', 1000000],
+  ]);
+  await approved('PurchaseInvoice', gone, 'cancel');
+  const { issues } = await read('2026-07');
+  t.deepEqual(brief(issues), [], 'and not for a cancelled bill');
+});
+
+test('261 D: bills, by where their VAT is', async (t) => {
+  const wrong = await post('PurchaseInvoice', '2026-08-05', [
+    ['Own out', 1000000],
+    ['VAT-10-IN', 500000],
+  ]);
+  const pack = await post('PurchaseInvoice', '2026-08-05', [
+    ['VAT-10-OUT', 2000000],
+  ]);
+  const assets = await post('PurchaseInvoice', '2026-08-06', [
+    ['Assets', 3000000],
+  ]);
+  const held = await post('PurchaseInvoice', '2026-08-07', [['Held', 4000000]]);
+  const { issues, line } = await read('2026-08');
+  t.deepEqual(
+    brief(issues),
+    [
+      ['BILLS_ON_SALES_VAT', '33311', [wrong, pack], null, 300000, false],
+      ['BILLS_VAT_NOT_READ', '1332', [assets], null, 300000, false],
+      ['BILLS_VAT_HELD', '1388', [held], null, 400000, false],
+    ],
+    'each with its account and amount'
+  );
+  const missing = 300000 + 300000 + 400000;
+  t.deepEqual(
+    [line('23') - missing, line('24') + missing],
+    [10500000, 1050000],
+    'and those amounts are what [23] and [24] are out by'
+  );
+  says(t, issues[0], [
+    /\[24\] and \[25\] are 300000\.00 too low and \[23\] 300000\.00 too high/,
+    /cancelled and recorded again with a purchase tax/,
+  ]);
+  says(t, issues[1], [/doesn't read/, /don't cancel them/]);
+  says(t, issues[2], [/until it is paid/, /which return it belongs in/]);
+});
+
+test('261 D: a debit note, in the same return and in a later one', async (t) => {
+  const whole = await post('PurchaseInvoice', '2026-09-03', [
+    ['Own out', 1000000],
+  ]);
+  await note('PurchaseInvoice', whole, '2026-09-20');
+  t.deepEqual(
+    brief((await read('2026-09')).issues),
+    [],
+    'returned whole in the same month: nothing is left'
+  );
+  const later = await post('PurchaseInvoice', '2026-09-04', [
+    ['Own out', 1000000],
+  ]);
+  const back = await note('PurchaseInvoice', later, '2026-10-02');
+  const september = await read('2026-09');
+  t.deepEqual(
+    brief(september.issues),
+    [['BILLS_ON_SALES_VAT', '33311', [later], null, 100000, false]],
+    'the bill in its month'
+  );
+  const october = await read('2026-10');
+  t.deepEqual(
+    brief(october.issues),
+    [['BILLS_ON_SALES_VAT', '33311', [back], null, 100000, true]],
+    'the note in its own'
+  );
+  t.deepEqual(
+    [october.line('23'), october.line('24')],
+    [-1100000, 0],
+    'which takes the VAT off [23] and not off [24]'
+  );
+  says(
+    t,
+    october.issues[0],
+    [
+      /\[24\] and \[25\] are 100000\.00 too high and \[23\] 100000\.00 too low/,
+      /another period/,
+    ],
+    /recorded again/
+  );
+  t.deepEqual(
+    brief((await read('2026-Q4')).issues).length,
+    1,
+    'by quarter too'
+  );
+});
+
+test('261 D: sales', async (t) => {
+  const own = await post('SalesInvoice', '2026-11-05', [
+    ['Own out', 1000000],
+    ['VAT-10-OUT', 500000],
+  ]);
+  const zero = await post('SalesInvoice', '2026-11-05', [['Own zero', 700000]]);
+  const odd = await post('SalesInvoice', '2026-11-05', [['Reverse', 600000]]);
+  const wrong = await post('SalesInvoice', '2026-11-06', [['Own in', 2000000]]);
+  const pack = await post('SalesInvoice', '2026-11-07', [
+    ['VAT-10-IN', 4000000],
+  ]);
+  const { issues, line } = await read('2026-11');
+  const by = Object.fromEntries(
+    brief(issues).map(([code, ...rest]) => [String(code), rest])
+  );
+  t.deepEqual(
+    by,
+    {
+      SALES_ON_OWN_TEMPLATE: [null, [own, zero], 1700000, 100000, false],
+      SALES_ON_UNKNOWN_TEMPLATE: [null, [odd], 600000, 0, false],
+      SALES_ON_PURCHASE_VAT: ['1331', [wrong], 2000000, 200000, false],
+      SALES_ON_PURCHASE_VAT_COUNTED: ['1331', [pack], null, 400000, false],
+    },
+    'each with what is left out'
+  );
+  t.deepEqual(
+    [line('32'), line('33')],
+    [4900000, 50000],
+    'the return has the rest, and the VAT of one in the sales before tax'
+  );
+  const of = (code: string) => issues.find((i: Any) => i.code === code);
+  says(t, of('SALES_ON_OWN_TEMPLATE'), [
+    /1700000\.00 before tax and 100000\.00 VAT/,
+    /right in the books, so don't cancel them/,
+  ]);
+  says(t, of('SALES_ON_UNKNOWN_TEMPLATE'), [/Ask your accountant/], /right in/);
+  says(t, of('SALES_ON_PURCHASE_VAT'), [/no e-invoice was issued/]);
+  says(t, of('SALES_ON_PURCHASE_VAT_COUNTED'), [
+    /\[28\] is 400000\.00 too low/,
+    /\[30\] or \[32\], 400000\.00 too high/,
+  ]);
+
+  const back = await note('SalesInvoice', own, '2026-12-02');
+  const december = await read('2026-12');
+  t.deepEqual(
+    brief(december.issues),
+    [['SALES_ON_OWN_TEMPLATE', null, [back], 1000000, 100000, true]],
+    'a credit note in the next month, by itself'
+  );
+  says(t, december.issues[0], [
+    /minus 1000000\.00 before tax and minus 100000\.00 VAT/,
+  ]);
+});
+
+test('261 D: cleanup', async (t) => {
+  if (tokenBefore === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+  else process.env.PACIOLI_APPROVER_TOKEN = tokenBefore;
+  t.end();
+});
+closeTestFyo(fyo, __filename);

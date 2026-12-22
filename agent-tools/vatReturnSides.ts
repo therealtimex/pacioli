@@ -1,0 +1,334 @@
+/**
+ * Issue 261 (and 289, 291): the posted invoices whose VAT the return 01/GTGT
+ * misses or puts on the wrong lines, because of their tax template. The
+ * return isn't changed: each document is named with what it does to the lines.
+ *
+ * - Bills whose VAT is on the output VAT account (33311): it is in [23] as
+ *   goods and not in [24].
+ * - Bills whose VAT is on another input VAT account (1332, fixed assets), or
+ *   held until paid (1388): the same, though the books are right.
+ * - Sales whose VAT is on an input VAT account.
+ * - Sales on the company's own template: in no line.
+ *
+ * A note is taken off its invoice only within the same return: in a later one
+ * it is named by itself, with what it does there. Left out: templates with
+ * rows on both sides (a reverse charge), bills at 0% (they post nothing), and
+ * the foreign contractors, whom the return handles by themselves.
+ */
+import type { Fyo } from 'fyo';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import {
+  accountSideOf,
+  taxSideOf,
+  wrongAccountOf,
+} from 'models/baseModels/Tax/taxSide';
+import { refKey } from 'models/regionalModels/vn/vndFigures';
+import { parseVatTemplateName } from 'regional/vn';
+import { vatPartsOf, VatListResult } from 'reports/vn/vatInvoiceList';
+import { formatUnits, parseUnits, Units, ZERO } from './decimal';
+
+export type VatSideCode =
+  | 'BILLS_ON_SALES_VAT'
+  | 'BILLS_VAT_NOT_READ'
+  | 'BILLS_VAT_HELD'
+  | 'SALES_ON_PURCHASE_VAT'
+  | 'SALES_ON_PURCHASE_VAT_COUNTED'
+  | 'SALES_ON_OWN_TEMPLATE'
+  | 'SALES_ON_UNKNOWN_TEMPLATE';
+
+export type VatSideIssue = {
+  code: VatSideCode;
+  /** The account the VAT is on (absent: on several, or none). */
+  account?: string;
+  documents: string[];
+  /** Before tax; sales left out only. */
+  net?: string;
+  /** The VAT concerned, above zero. */
+  vat: string;
+  /** One of these sales was made at the till, which can't be cancelled. */
+  till?: true;
+  /** These are notes whose invoices are in another return: the reverse. */
+  notes?: true;
+  message: string;
+};
+
+interface Row {
+  code: VatSideCode;
+  account?: string;
+  document: string;
+  /** The invoice itself, or the one a note returns. */
+  of: string;
+  net: Units;
+  vat: Units;
+  till: boolean;
+}
+
+const u = (v: unknown): Units => parseUnits(String(v ?? 0)) ?? ZERO;
+const NAMED = 20;
+/** The documents in a sentence: the first ones, and how many more. */
+export const namedDocuments = (names: string[]): string =>
+  names.length > NAMED
+    ? `${names.slice(0, NAMED).join(', ')} and ${names.length - NAMED} more`
+    : names.join(', ');
+
+const FIX_BILL =
+  "If this return isn't filed yet, have each one cancelled and recorded again with a purchase tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed or the month is closed, ask your accountant before changing anything.";
+const FIX_SALE =
+  "If it isn't filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed, the month is closed or an e-invoice was issued, ask your accountant before you file or change anything.";
+/** A till's sale can't be cancelled, and its return is dated today. */
+const AT_TILL =
+  "A sale made at the till can't be cancelled. If its period isn't over, return it at the till and ring it up again. If it is over, ask your accountant.";
+const NOTES =
+  'They return invoices of another period with the same tax, so ask your accountant before changing anything.';
+
+/** The sentence, in English (the page has it in the session's language). */
+export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
+  const who = namedDocuments(i.documents);
+  const { account = '', net = '', vat, notes } = i;
+  const [low, high] = notes ? ['high', 'low'] : ['low', 'high'];
+  // [25] is [24], and it sets the tax to pay.
+  const lines = `[24] and [25] are ${vat} too ${low} and [23] ${vat} too ${high}`;
+  const fixSale = i.till ? `${FIX_SALE} ${AT_TILL}` : FIX_SALE;
+  const left = `this return leaves them out: ${
+    notes ? 'minus ' : ''
+  }${net} before tax and ${notes ? 'minus ' : ''}${vat} VAT`;
+  const add =
+    'Ask your accountant which lines they belong on, and add them before you file.';
+  switch (i.code) {
+    case 'BILLS_ON_SALES_VAT':
+      return `${who} put purchase VAT on ${account}, so ${lines}. ${
+        notes ? NOTES : FIX_BILL
+      }`;
+    case 'BILLS_VAT_NOT_READ':
+      return `${who} put purchase VAT on ${account}, which this return doesn't read, so ${lines}. They are right in the books, so don't cancel them. Correct [23], [24] and [25] with your accountant before you file.`;
+    case 'BILLS_VAT_HELD':
+      return `${who} hold purchase VAT on ${account} until it is paid: ${
+        notes ? 'minus ' : ''
+      }${vat}. This return counts it in [23] and not in [24] or [25], now or when it is paid. Ask your accountant which return it belongs in, and correct [23], [24] and [25] before you file.`;
+    case 'SALES_ON_PURCHASE_VAT':
+      return `${who} put sales VAT on ${account}, so ${left}. ${
+        notes ? NOTES : fixSale
+      }`;
+    case 'SALES_ON_PURCHASE_VAT_COUNTED':
+      return `${who} put sales VAT on ${account}, so [28] is ${vat} too ${low}, and the sales before tax, [30] or [32], ${vat} too ${high}. ${
+        notes ? NOTES : fixSale
+      }`;
+    case 'SALES_ON_OWN_TEMPLATE':
+      return `${who} use the company's own tax template, so ${left}. They are right in the books, so don't cancel them. ${add}`;
+    case 'SALES_ON_UNKNOWN_TEMPLATE':
+      return `${who} use a tax template this return doesn't know, so ${left}. ${add}`;
+  }
+}
+
+/** What a template does to the return on this side of the books; null: fine. */
+interface Effect {
+  code: VatSideCode;
+  account?: string;
+  /** The accounts its VAT was posted to. */
+  on: string[];
+}
+
+async function effectOf(
+  fyo: Fyo,
+  tax: string,
+  sales: boolean,
+  read: Set<string>
+): Promise<Effect[]> {
+  const pack = parseVatTemplateName(tax);
+  const side = await taxSideOf(fyo, tax);
+  const rows = (
+    (await fyo.db.getAllRaw('TaxDetail', {
+      fields: ['account', 'payment_account', 'rate'],
+      filters: { parent: tax },
+    })) as { account: string; payment_account?: string | null; rate: unknown }[]
+  ).filter((r) => Number(r.rate));
+  const on = [...new Set(rows.map((r) => r.account))];
+  if (side && side !== (sales ? 'sales' : 'purchase')) {
+    const account =
+      (await wrongAccountOf(fyo, tax, sales ? 'sales' : 'purchase')) ??
+      undefined;
+    if (!sales)
+      return on.length ? [{ code: 'BILLS_ON_SALES_VAT', account, on }] : [];
+    if (!pack) return [{ code: 'SALES_ON_PURCHASE_VAT', account, on }];
+    return on.length
+      ? [{ code: 'SALES_ON_PURCHASE_VAT_COUNTED', account, on }]
+      : [];
+  }
+  if (sales) {
+    if (pack) return [];
+    const own = side === 'sales' || !rows.length;
+    return [
+      { code: own ? 'SALES_ON_OWN_TEMPLATE' : 'SALES_ON_UNKNOWN_TEMPLATE', on },
+    ];
+  }
+  if (side !== 'purchase') return [];
+  const out: Effect[] = [];
+  for (const account of on) {
+    if (read.has(account)) continue;
+    const known = (await accountSideOf(fyo, account)) === 'purchase';
+    out.push({
+      code: known ? 'BILLS_VAT_NOT_READ' : 'BILLS_VAT_HELD',
+      account,
+      on: [account],
+    });
+  }
+  return out;
+}
+
+const LEFT_OUT: VatSideCode[] = [
+  'SALES_ON_PURCHASE_VAT',
+  'SALES_ON_OWN_TEMPLATE',
+  'SALES_ON_UNKNOWN_TEMPLATE',
+];
+
+/** One list's documents with a template that has such an effect. */
+async function rowsOf(
+  fyo: Fyo,
+  list: VatListResult,
+  leaveOut: Set<string>
+): Promise<Row[]> {
+  const sales = list.kind === 'sales';
+  const schemaName = sales ? 'SalesInvoice' : 'PurchaseInvoice';
+  const names = [
+    ...new Set(
+      list.rows.filter((r) => !leaveOut.has(r.party)).map((r) => r.invoice)
+    ),
+  ];
+  if (!names.length) return [];
+  const taxesOf = new Map<string, Set<string>>();
+  for (const { parent, tax } of (await fyo.db.getAllRaw(`${schemaName}Item`, {
+    fields: ['parent', 'tax'],
+    filters: { parent: ['in', names] },
+  })) as { parent: string; tax?: string | null }[])
+    if (tax) taxesOf.set(parent, (taxesOf.get(parent) ?? new Set()).add(tax));
+  const effects = new Map<string, Effect[]>();
+  const read = new Set(list.vatAccounts);
+  for (const tax of new Set([...taxesOf.values()].flatMap((t) => [...t])))
+    effects.set(tax, await effectOf(fyo, tax, sales, read));
+
+  const vnd = new Map(
+    (list.vndFrom?.documents ?? []).map((d) => [refKey(d), d])
+  );
+  const out: Row[] = [];
+  for (const document of names) {
+    const own = [...(taxesOf.get(document) ?? [])].flatMap((tax) =>
+      (effects.get(tax) ?? []).map((e) => ({ ...e, tax }))
+    );
+    if (!own.length) continue;
+    const invoice = (await fyo.doc.getDoc(schemaName, document)) as Invoice;
+    const of = (invoice.returnAgainst as string) || document;
+    const figure = vnd.get(
+      refKey({ referenceType: schemaName, referenceName: document })
+    );
+    const parts = own.some((e) => LEFT_OUT.includes(e.code))
+      ? await vatPartsOf(fyo, invoice, figure?.rate)
+      : [];
+    const posted = new Map<string, Units>();
+    if (figure)
+      for (const [account, v] of Object.entries(figure.byAccount))
+        posted.set(account, u(v));
+    else
+      for (const r of (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+        fields: ['account', 'debit', 'credit'],
+        filters: {
+          referenceType: schemaName,
+          referenceName: document,
+          reverted: false,
+        },
+      })) as { account: string; debit: unknown; credit: unknown }[])
+        posted.set(
+          r.account,
+          (posted.get(r.account) ?? ZERO) + u(r.debit) - u(r.credit)
+        );
+    const till = sales && !!invoice.tillSession;
+    const counted = new Set<string>();
+    for (const { tax, code, account, on } of own) {
+      if (LEFT_OUT.includes(code)) {
+        // The return adds up the lists' rows by rate: it leaves out this one.
+        const part = parts.find((p) => p.rate === tax);
+        // Its only template and account: the VAT as posted.
+        const [only] = on;
+        const alone = on.length === 1 && taxesOf.get(document)?.size === 1;
+        out.push({
+          code,
+          account,
+          document,
+          of,
+          net: u(part?.net),
+          vat: alone ? -(posted.get(only) ?? ZERO) : u(part?.vat),
+          till,
+        });
+        continue;
+      }
+      for (const a of on) {
+        // Two templates on one account: its VAT once.
+        if (counted.has(`${code} ${a}`)) continue;
+        counted.add(`${code} ${a}`);
+        const vat = posted.get(a) ?? ZERO;
+        out.push({
+          code,
+          account,
+          document,
+          of,
+          net: ZERO,
+          vat: sales ? -vat : vat,
+          till,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/** The issues for the return's documents, bills first. */
+export async function vatSideIssues(
+  fyo: Fyo,
+  lists: { purchases: VatListResult; sales: VatListResult },
+  money: (v: Units) => string = formatUnits,
+  /** The named foreign contractors. */
+  contractors: Set<string> = new Set()
+): Promise<VatSideIssue[]> {
+  const rows = [
+    ...(await rowsOf(fyo, lists.purchases, contractors)),
+    ...(await rowsOf(fyo, lists.sales, new Set())),
+  ];
+  const groups = new Map<string, Row[]>();
+  for (const r of rows) {
+    const key = JSON.stringify([r.code, r.account ?? null, r.of]);
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  const issues = new Map<string, { rows: Row[]; notes: boolean }>();
+  for (const group of groups.values()) {
+    const sum = (k: 'net' | 'vat') => group.reduce((n, r) => n + r[k], ZERO);
+    const [net, vat] = [sum('net'), sum('vat')];
+    // Returned whole within this return: nothing is left to correct.
+    if (net === ZERO && vat === ZERO) continue;
+    const notes = (net || vat) < ZERO;
+    const [{ code, account }] = group;
+    const key = JSON.stringify([code, account ?? null, notes]);
+    const at = issues.get(key) ?? { rows: [], notes };
+    at.rows.push(...group);
+    issues.set(key, at);
+  }
+  return [...issues.values()].map(({ rows: named, notes }) => {
+    const [{ code, account }] = named;
+    const total = (k: 'net' | 'vat') => {
+      const n = named.reduce((sum, r) => sum + r[k], ZERO);
+      return money(notes ? -n : n);
+    };
+    const issue = {
+      code,
+      ...(account ? { account } : {}),
+      documents: [...new Set(named.map((r) => r.document))],
+      ...(LEFT_OUT.includes(code) ? { net: total('net') } : {}),
+      vat: total('vat'),
+      ...(notes ? { notes: true as const } : {}),
+      ...(!notes &&
+      code.startsWith('SALES_ON_PURCHASE_VAT') &&
+      named.some((r) => r.till)
+        ? { till: true as const }
+        : {}),
+    };
+    return { ...issue, message: vatSideMessage(issue) };
+  });
+}

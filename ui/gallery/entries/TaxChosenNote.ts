@@ -22,7 +22,7 @@ export default defineEntry({
   group: 'Document',
   source: 'TaxChosenNote.vue',
   about:
-    'Issue 256: on an invoice drafted from a receipt or a shipment, a line whose item has the other side’s tax: which template Pacioli used instead, and what to check it against. On the approval, in a batch and on the draft’s own page. Not part of what is signed.',
+    'Issues 256 and 261: on an invoice drafted from a receipt, a shipment or an order, a line whose item has the other side’s tax, or another tax than the order: which template Pacioli used, and what to check it against. On the approval, in a batch and on the draft’s own page. Not part of what is signed.',
   states: [
     {
       id: 'default',
@@ -61,6 +61,38 @@ export default defineEntry({
             from: 'orderCounterpart',
             order: 'PO-1001',
             orderTax: 'VAT-8-OUT',
+          },
+        ]),
+    },
+    {
+      id: 'order-differs',
+      kind: 'other',
+      label: 'The order’s tax, not the item’s; and an 8% that had ended',
+      render: () =>
+        note([
+          {
+            ...line,
+            itemTax: 'VAT-10-IN',
+            tax: 'VAT-8-IN',
+            from: 'orderDiffers',
+            order: 'PO-1001',
+            orderTax: 'VAT-8-IN',
+          },
+          {
+            ...line,
+            line: 2,
+            row: 'row-2',
+            itemTax: 'VAT-10-IN',
+            from: 'itemCutEnded',
+            order: 'PO-1001',
+            orderTax: 'VAT-8-IN',
+            cut: {
+              through: '2026-12-31',
+              day: '2027-01-05',
+              received: '2027-01-04',
+              early: 5,
+              units: 10,
+            },
           },
         ]),
     },

@@ -1263,7 +1263,7 @@ export async function requestBatchApproval(
       });
     // core2 r183 (r179's follow-up): an older Vietnamese draft on the other
     // side's VAT template, as request_approval refuses it.
-    const vatWrong = vatWrongSideOf(doc);
+    const vatWrong = await vatWrongSideOf(doc);
     if (vatWrong)
       notPostableDrafts.push({
         field: `documents[${i}].name`,
@@ -3286,7 +3286,7 @@ export async function decideBatch(
         await assertAccountsEnabledFor(doc, 'id');
         // core2 r183: nor an older Vietnamese draft on the other side's VAT
         // template, in the owner's words.
-        assertVatSideApprovable(doc, 'id');
+        await assertVatSideApprovable(doc, 'id');
         // Issue 245 round 3: nor a payment holding money finer than the
         // company currency.
         await assertPaymentExactApprovable(doc, `Approval batch ${id}`, true);

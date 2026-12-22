@@ -713,7 +713,7 @@ export default language({
     'flag.unbalanced': 'Tổng không cân',
     'flag.unbalancedDocs': 'Có chứng từ không cân',
     'flag.integrity': 'Lỗi toàn vẹn',
-    'flag.vatWrongSide': 'Sai mẫu thuế GTGT',
+    'flag.vatWrongSide': 'Sai mẫu thuế',
     'flag.vatCut': 'Hết thuế suất 8%',
     'flag.vatCutLeft': 'Có thể phải là 8%',
     'flag.vatNotDeducted': 'Thuế GTGT không khấu trừ',
@@ -1351,11 +1351,25 @@ export default language({
     'block.pricingDrift':
       'giá hoặc phần đổi điểm thưởng đã thay đổi kể từ khi yêu cầu',
     'block.closingStale': 'bút toán kết chuyển cuối năm đã lỗi thời',
-    'block.vatWrongSide': 'Một dòng dùng mẫu thuế GTGT của chiều ngược lại (xem phía trên).',
+    'block.vatWrongSide': 'Một dòng dùng mẫu thuế của chiều ngược lại (xem phía trên).',
     'vatSide.sales': 'Thuế của dòng {line} là {tax}, mẫu dùng cho mua vào (thuế GTGT đầu vào, 1331). Hóa đơn bán ra dùng {takes}.',
     'vatSide.salesNoVat': 'Thuế của dòng {line} là {tax}, mẫu dùng cho mua vào. Hóa đơn bán ra dùng {takes}.',
     'vatSide.purchase': 'Thuế của dòng {line} là {tax}, mẫu dùng cho bán ra (thuế GTGT đầu ra, 33311). Hóa đơn mua vào dùng {takes}.',
     'vatSide.purchaseNoVat': 'Thuế của dòng {line} là {tax}, mẫu dùng cho bán ra. Hóa đơn mua vào dùng {takes}.',
+    'vatSide.purchaseOwnVat': 'Thuế của dòng {line} là {tax}, ghi vào {account}, tài khoản thuế GTGT đầu ra. Khi đó tờ khai thuế GTGT sẽ không tính số thuế này vào chỉ tiêu [24]. Hãy dùng {takes}.',
+    'vatSide.salesOwnVat': 'Thuế của dòng {line} là {tax}, ghi vào {account}, tài khoản thuế GTGT đầu vào. Khi đó tờ khai thuế GTGT sẽ không tính hóa đơn bán ra này. Hãy dùng {takes}.',
+    'vatSide.purchaseOwnGst': 'Thuế của dòng {line} là {tax}, ghi vào {account}, tài khoản GST đầu ra. Khi đó tờ khai GST sẽ sai. Hãy dùng {takes}.',
+    'vatSide.salesOwnGst': 'Thuế của dòng {line} là {tax}, ghi vào {account}, tài khoản GST đầu vào. Khi đó tờ khai GST sẽ sai. Hãy dùng {takes}.',
+    'vatSide.purchaseCode': 'Thuế của dòng {line} là {tax}, mã dùng cho bán ra. Với hóa đơn mua vào, hãy dùng {takes}.',
+    'vatSide.salesCode': 'Thuế của dòng {line} là {tax}, mã dùng cho mua vào. Với hóa đơn bán ra, hãy dùng {takes}.',
+    'vatSide.purchaseOrder': 'Thuế của dòng {line} là {tax}, dùng cho hóa đơn bán ra, còn đây là đơn mua hàng. Hãy dùng {takes}.',
+    'vatSide.salesOrder': 'Thuế của dòng {line} là {tax}, dùng cho hóa đơn mua vào, còn đây là đơn bán hàng. Hãy dùng {takes}.',
+    'vatSide.oneOf': 'một trong các mẫu {list}',
+    'vatSide.wayOutPick': 'Hãy từ chối, và agent của bạn sẽ lập lại với mẫu thuế đúng.',
+    'vatSide.wayOutApprovedPick': 'Yêu cầu này được duyệt trước khi Pacioli kiểm tra chiều của mẫu thuế, nên không thể thực hiện tiếp. Hãy nhờ agent của bạn đổi dòng {line} sang mẫu đúng rồi gửi lại yêu cầu duyệt; khi đó yêu cầu này sẽ hiện “Đã thay đổi sau yêu cầu”.',
+    'vatSide.wayOutTill': 'Hãy từ chối, và nhờ agent của bạn sửa thuế của {item}. Sau đó hủy bỏ lượt bán này tại quầy và nhập lại ở ca sau, giữ nguyên ngày, số tiền và cách thanh toán.',
+    'vatSide.wayOutTillApproved': 'Yêu cầu này được duyệt trước khi Pacioli kiểm tra chiều của mẫu thuế, nên không thể ghi sổ.',
+    'vatSide.customerReturn': 'Nếu đây là hóa đơn do khách hàng lập khi trả lại hàng, đừng ghi thành hóa đơn mua vào. Hãy lập hóa đơn điều chỉnh giảm cho hóa đơn bán. Nếu hóa đơn điện tử của lần bán đó do Pacioli phát hành, hãy hỏi kế toán trước, vì hóa đơn điều chỉnh giảm này sẽ phát hành thêm một hóa đơn điện tử.',
     'vatSide.wayOut': 'Hãy từ chối, và agent của bạn sẽ lập lại với {takes}.',
     'vatSide.wayOutApproved': 'Yêu cầu này được duyệt trước khi Pacioli kiểm tra chiều của mẫu thuế, nên không thể ghi sổ. Hãy nhờ agent của bạn đổi dòng {line} sang {takes} rồi gửi lại yêu cầu duyệt; khi đó yêu cầu này sẽ hiện “Đã thay đổi sau yêu cầu”.',
     'vatSide.cantPost': 'Không thể ghi sổ như hiện tại (xem phía trên).',
@@ -2487,6 +2501,36 @@ export default language({
     'vatReturn.issue.noCategory': 'Hóa đơn bán chưa có loại thuế GTGT, {net}: không tính vào chỉ tiêu nào. Hãy gán loại thuế cho từng hóa đơn (VAT-…-OUT), hoặc hỏi kế toán hóa đơn thuộc chỉ tiêu nào.',
     'vatReturn.formula.positive': 'ghi số dương',
     'vatReturn.notOver': 'Kỳ này kết thúc ngày {date}; số liệu còn có thể thay đổi.',
+    'vatReturn.issue.BILLS_ON_SALES_VAT':
+      'Các hóa đơn mua này ghi thuế GTGT đầu vào sang {account}, nên chỉ tiêu [24] và [25] thiếu {vat}, còn chỉ tiêu [23] thừa {vat}. Nếu chưa nộp tờ khai này, hãy hủy từng hóa đơn và ghi lại với mẫu thuế mua vào. Hóa đơn nào đã thanh toán thì hủy các khoản thanh toán trước và ghi lại sau. Nếu đã nộp tờ khai hoặc đã khóa kỳ, hãy hỏi kế toán trước khi thay đổi.',
+    'vatReturn.issue.BILLS_ON_SALES_VAT.notes':
+      'Các chứng từ trả lại hàng mua này ghi thuế GTGT đầu vào sang {account}, nên chỉ tiêu [24] và [25] thừa {vat}, còn chỉ tiêu [23] thiếu {vat}. Chúng trả lại hàng của hóa đơn kỳ khác có cùng mẫu thuế, nên hãy hỏi kế toán trước khi thay đổi.',
+    'vatReturn.issue.BILLS_VAT_NOT_READ':
+      'Các hóa đơn mua này ghi thuế GTGT đầu vào sang {account}, tài khoản mà tờ khai này không đọc, nên chỉ tiêu [24] và [25] thiếu {vat}, còn chỉ tiêu [23] thừa {vat}. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy cùng kế toán sửa các chỉ tiêu [23], [24] và [25] trước khi nộp.',
+    'vatReturn.issue.BILLS_VAT_NOT_READ.notes':
+      'Các chứng từ trả lại hàng mua này ghi thuế GTGT đầu vào sang {account}, tài khoản mà tờ khai này không đọc, nên chỉ tiêu [24] và [25] thừa {vat}, còn chỉ tiêu [23] thiếu {vat}. Các chứng từ này đã đúng trên sổ, nên đừng hủy. Hãy cùng kế toán sửa các chỉ tiêu [23], [24] và [25] trước khi nộp.',
+    'vatReturn.issue.BILLS_VAT_HELD':
+      'Các hóa đơn mua này treo thuế GTGT đầu vào trên {account} cho đến khi thanh toán: {vat}. Tờ khai này tính số đó vào chỉ tiêu [23] mà không tính vào [24] và [25], cả bây giờ lẫn khi thanh toán. Hãy hỏi kế toán số thuế này thuộc tờ khai kỳ nào và sửa các chỉ tiêu [23], [24] và [25] trước khi nộp.',
+    'vatReturn.issue.BILLS_VAT_HELD.notes':
+      'Các chứng từ trả lại hàng mua này giảm thuế GTGT đầu vào đang treo trên {account}: {vat}. Tờ khai này trừ số đó khỏi chỉ tiêu [23] mà không trừ khỏi [24] và [25]. Hãy hỏi kế toán số thuế này thuộc tờ khai kỳ nào và sửa các chỉ tiêu [23], [24] và [25] trước khi nộp.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT':
+      'Các hóa đơn bán này ghi thuế GTGT đầu ra sang {account}, nên tờ khai này chưa tính: {net} chưa thuế và {vat} thuế GTGT. Nếu chưa nộp tờ khai và chưa phát hành hóa đơn điện tử cho các hóa đơn này, hãy hủy và ghi lại với mẫu thuế bán ra. Hóa đơn nào đã thu tiền thì hủy các khoản thu trước và ghi lại sau. Nếu đã nộp tờ khai, đã khóa kỳ hoặc đã phát hành hóa đơn điện tử, hãy hỏi kế toán trước khi nộp hoặc thay đổi.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT.notes':
+      'Các hóa đơn điều chỉnh giảm này ghi thuế GTGT đầu ra sang {account}, nên tờ khai này chưa trừ: {net} chưa thuế và {vat} thuế GTGT. Chúng điều chỉnh hóa đơn bán của kỳ khác có cùng mẫu thuế, nên hãy hỏi kế toán trước khi thay đổi.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED':
+      'Các hóa đơn bán này ghi thuế GTGT đầu ra sang {account}, nên chỉ tiêu [28] thiếu {vat}, còn doanh thu chưa thuế ở [30] hoặc [32] thừa {vat}. Nếu chưa nộp tờ khai này và chưa phát hành hóa đơn điện tử cho các hóa đơn này, hãy hủy và ghi lại với mẫu thuế bán ra. Hóa đơn nào đã thu tiền thì hủy các khoản thu trước và ghi lại sau. Nếu đã nộp tờ khai, đã khóa kỳ hoặc đã phát hành hóa đơn điện tử, hãy hỏi kế toán trước khi nộp hoặc thay đổi.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED.notes':
+      'Các hóa đơn điều chỉnh giảm này ghi thuế GTGT đầu ra sang {account}, nên chỉ tiêu [28] thừa {vat}, còn doanh thu chưa thuế ở [30] hoặc [32] thiếu {vat}. Chúng điều chỉnh hóa đơn bán của kỳ khác có cùng mẫu thuế, nên hãy hỏi kế toán trước khi thay đổi.',
+    'vatReturn.issue.saleAtTill':
+      'Lượt bán tại quầy thì không hủy được. Nếu chưa hết kỳ khai thuế, hãy nhận trả lại tại quầy rồi nhập lại lượt bán đó. Nếu đã hết kỳ, hãy hỏi kế toán.',
+    'vatReturn.issue.SALES_ON_OWN_TEMPLATE':
+      'Các hóa đơn bán này dùng mẫu thuế riêng của công ty nên tờ khai này chưa tính: {net} chưa thuế và {vat} thuế GTGT. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy hỏi kế toán chúng thuộc chỉ tiêu nào và bổ sung trước khi nộp.',
+    'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes':
+      'Các hóa đơn điều chỉnh giảm này dùng mẫu thuế riêng của công ty nên tờ khai này chưa trừ: {net} chưa thuế và {vat} thuế GTGT. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy hỏi kế toán cần trừ vào chỉ tiêu nào trước khi nộp.',
+    'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE':
+      'Các hóa đơn bán này dùng mẫu thuế mà tờ khai này không nhận ra nên chưa tính: {net} chưa thuế và {vat} thuế GTGT. Hãy hỏi kế toán chúng thuộc chỉ tiêu nào và bổ sung trước khi nộp.',
+    'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':
+      'Các hóa đơn điều chỉnh giảm này dùng mẫu thuế mà tờ khai này không nhận ra nên chưa trừ: {net} chưa thuế và {vat} thuế GTGT. Hãy hỏi kế toán cần trừ vào chỉ tiêu nào trước khi nộp.',
     'vatReturn.issue.ledgerDiffers': 'Sổ cái chênh lệch với tờ khai: xem phần đối chiếu sổ cái.',
     'vatReturn.issue.ledgerDiffers.owner': 'Tờ khai không khớp với sổ của bạn: xem phần “Có khớp với sổ của bạn không?”.',
     'vatReturn.notFilled.37': 'Không có trong sổ sách: ghi 0.',
@@ -6179,6 +6223,8 @@ export default language({
     'forms.coverage.leftOut': 'Số liệu không được đưa vào mẫu: {count}',
     'tax.title': 'Mẫu thuế',
     'tax.none.title': 'Chưa có mẫu thuế nào',
+    'tax.tillItems':
+      'Quầy chưa bán được các mặt hàng này: thuế đang đặt cho chúng là loại dùng cho mua vào. Hãy nhờ agent của bạn sửa thuế của từng mặt hàng (update_item):',
     'tax.none.what':
       'Mẫu thuế ghi tài khoản và thuế suất của một loại thuế, để dòng hóa đơn tính được thuế đó. Để thêm, hãy nhờ trợ lý của bạn: cho biết loại thuế, thuế suất và tài khoản ghi nhận.',
     'tax.intro':
@@ -7651,6 +7697,40 @@ export default language({
       'Đừng hoàn tiền, và hãy hỏi chủ cửa hàng.',
     'till.return.redeemedPointsDoOwner':
       'Đừng hoàn tiền.',
+    'till.taxSale.what':
+      '{invoice} không thể ghi sổ: thuế của {item} là {tax}, loại dùng cho mua vào.',
+    'till.taxSale.fix':
+      'Hãy nhờ agent của bạn đặt thuế của {item} thành {takes} (update_item).',
+    'till.taxSale.fixPick':
+      'Hãy nhờ agent của bạn đặt một mẫu thuế bán ra cho {item} (update_item).',
+    'till.taxSale.open':
+      'Khi thuế của mặt hàng đã đúng, hãy hủy bỏ lượt bán {invoice} trong danh sách bên dưới, nhập lại tại đây, rồi đóng ca.',
+    'till.taxSale.discard':
+      'Hãy hủy bỏ lượt bán {invoice}, rồi gửi lại yêu cầu duyệt.',
+    'till.taxSale.againHere':
+      'Khách đã trả tiền: hãy nhập lại với cùng mặt hàng và cách thanh toán ({paid}).',
+    'till.taxSale.againNext':
+      'Quầy đã kiểm tiền, nên hãy nhập lại lượt bán này ở ca sau, với cùng mặt hàng và cách thanh toán ({paid}). Khách đã trả tiền rồi.',
+    'till.taxSale.counts':
+      'Khi đó ca này thừa {cash}, và ca sau thiếu đúng số đó.',
+    'till.taxSale.day':
+      'Giữ đúng ngày bán, {day}: mở mục “{paper}” và nhập ngày đó vào ô “{field}”.',
+    'till.taxSale.clears':
+      'Nếu hai lần kiểm tiền rơi vào hai tháng khác nhau, mỗi tháng có phần chênh lệch riêng. Khi cả hai ca đã ghi sổ, hãy nhờ agent của bạn lập một bút toán {cash} để tất toán: Nợ {debit}, Có {credit}.',
+    'till.taxSale.counted':
+      'Lượt bán {invoice} đã bị hủy bỏ sau khi quầy kiểm tiền, vì thuế của {item} là {tax}, loại dùng cho mua vào.',
+    'till.taxSale.paidBy':
+      '{amount} bằng {method}',
+    'till.taxSale.button':
+      'Hủy bỏ lượt bán',
+    'till.taxSale.title':
+      'Hủy bỏ lượt bán {invoice}?',
+    'till.taxSale.body':
+      'Lượt bán và các khoản thanh toán của nó bị xóa; người thực hiện và lý do được ghi lại.',
+    'till.taxSale.endsApproval':
+      'Việc này chấm dứt phê duyệt của ca: không còn gì được ghi sổ theo phê duyệt đó, và phần còn lại phải được duyệt lại.',
+    'till.taxSale.waiting':
+      'Các lượt bán sau phải chờ cùng: {sales}.',
     'till.held.what':
       '{invoice} là phiếu trả hàng của {sale}, giao dịch đã thanh toán bằng điểm thưởng. Pacioli chưa thể ghi sổ phiếu trả hàng như vậy. Đã hoàn {paid}, trong đó {over} là hoàn thừa.',
     'till.held.whatOver':
@@ -8129,6 +8209,8 @@ export default language({
       'Giao dịch đó chưa thể trả lại trong Pacioli vì đã được thanh toán bằng điểm thưởng. Chưa ghi nhận gì: đừng hoàn tiền, và hãy hỏi chủ cửa hàng.',
     'till.refusal.returnRedeemedPointsOwner':
       'Giao dịch đó chưa thể trả lại trong Pacioli vì đã được thanh toán bằng điểm thưởng. Chưa ghi nhận gì: đừng hoàn tiền.',
+    'till.refusal.SESSION_HOLDS_TAX_SALE':
+      'Ca này có một giao dịch bán dùng thuế mua vào, không thể ghi sổ. Trang của ca cho biết giao dịch nào và cần làm gì.',
     'till.refusal.SESSION_HOLDS_POINTS_RETURN':
       'Ca này có phiếu trả hàng của một giao dịch đã thanh toán bằng điểm thưởng, Pacioli chưa thể ghi sổ. Hãy mở trang của ca để xem cần làm gì. Chưa có gì được ghi sổ.',
     'till.refusal.RETURN_SOURCE_NOT_POSTED':
@@ -8163,6 +8245,13 @@ export default language({
       'Hàng thuộc diện bên mua kê khai (SRCA-S) cần Tax Invoice ghi mã số đăng ký GST của khách hàng, mà biên nhận tại quầy không phải là Tax Invoice. Chưa ghi nhận gì: hãy bán hàng này bằng hóa đơn bán hàng hoặc, khi trả hàng, lập hóa đơn điều chỉnh giảm cho hóa đơn gốc.',
     'till.refusal.customerAccountingItems':
       'Thuộc diện bên mua kê khai (SRCA-S): {items}. Hàng này cần Tax Invoice ghi mã số đăng ký GST của khách hàng, mà biên nhận tại quầy không phải là Tax Invoice. Chưa ghi nhận gì: hãy bán hàng này bằng hóa đơn bán hàng hoặc, khi trả hàng, lập hóa đơn điều chỉnh giảm cho hóa đơn gốc.',
+    'till.refusal.TILL_ITEM_TAX_SIDE':
+      'Chưa thể bán: {items}. Thuế của mặt hàng này là loại dùng cho mua vào. Chưa ghi nhận gì. Bạn có thể bán các mặt hàng còn lại. Hãy nhờ chủ sửa thuế của mặt hàng.',
+    'till.refusal.itemTaxSideOwner':
+      'Chưa thể bán: {items}. Thuế của mặt hàng này là loại dùng cho mua vào. Chưa ghi nhận gì. Hãy nhờ agent của bạn sửa thuế của mặt hàng (update_item): {fixes}. Có thể bán các mặt hàng còn lại.',
+    'till.refusal.itemTaxSideFix': '{item}: {takes} thay cho {tax}',
+    'till.refusal.itemTaxSideFixNone':
+      '{item}: một mẫu thuế bán ra thay cho {tax}',
     'till.refusal.itemQuoted': '“{item}”',
     'till.refusal.CUSTOMER_REQUIRED':
       'Hãy chọn khách hàng. Nếu quầy này cần khách hàng mặc định, hãy nhờ chủ đặt.',
@@ -9948,6 +10037,36 @@ export default language({
       'Mẫu thuế trên đơn hàng {order} dùng cho bán ra, nên Pacioli dùng mẫu mua vào cùng thuế suất và cùng loại. Hãy đối chiếu với hóa đơn của nhà cung cấp.',
     'taxChosen.orderCounterpart.sale':
       'Mẫu thuế trên đơn hàng {order} dùng cho mua vào, nên Pacioli dùng mẫu bán ra cùng thuế suất và cùng loại. Hãy kiểm tra mẫu này có đúng với lần bán này không.',
+    'taxChosen.orderDiffers.bill':
+      'Đơn hàng {order} ghi {orderTax}, còn thuế của mặt hàng là {itemTax}. Pacioli dùng thuế trên đơn hàng. Hãy đối chiếu với hóa đơn của nhà cung cấp.',
+    'taxChosen.orderDiffers.sale':
+      'Đơn hàng {order} ghi {orderTax}, còn thuế của mặt hàng là {itemTax}. Pacioli dùng thuế trên đơn hàng. Hãy kiểm tra xem mức này có đúng với mặt hàng không.',
+    'taxChosen.orderOnly.bill':
+      'Mặt hàng không có thuế, nên Pacioli dùng thuế trên đơn hàng {order}, {orderTax}. Hãy đối chiếu với hóa đơn của nhà cung cấp.',
+    'taxChosen.orderOnly.sale':
+      'Mặt hàng không có thuế, nên Pacioli dùng thuế trên đơn hàng {order}, {orderTax}. Hãy kiểm tra xem mức này có đúng với mặt hàng không.',
+    'taxChosen.itemCutEnded.bill':
+      'Đơn hàng {order} ghi {orderTax}, nhưng hàng được nhận ngày {received}, sau khi mức 8% hết hiệu lực vào cuối ngày {through}. Pacioli dùng {tax}, thuế của mặt hàng. Nếu hóa đơn của nhà cung cấp ghi 8%, hãy yêu cầu agent dùng mức đó.',
+    'taxChosen.itemCutEnded.sale':
+      'Đơn hàng {order} ghi {orderTax}, nhưng mức 8% đã hết hiệu lực vào cuối ngày {through}, còn ngày tính thuế là {day}. Pacioli dùng {tax}, thuế của mặt hàng. Hãy kiểm tra xem mức này có đúng với mặt hàng không.',
+    'taxChosen.itemCutEnded.part':
+      'Trong số {units}, có {early} đã được nhận chậm nhất ngày {through}: nếu phần đó chịu mức 8%, hãy yêu cầu agent lập hóa đơn riêng.',
+    'taxChosen.itemCutOutside.bill':
+      'Đơn hàng {order} ghi {orderTax}, nhưng Pacioli không có thông tin về mức 8% vào ngày {day}. Pacioli dùng {tax}, thuế của mặt hàng. Hãy đối chiếu với hóa đơn của nhà cung cấp.',
+    'taxChosen.itemCutOutside.sale':
+      'Đơn hàng {order} ghi {orderTax}, nhưng Pacioli không có thông tin về mức 8% vào ngày {day}. Pacioli dùng {tax}, thuế của mặt hàng. Hãy kiểm tra xem mức này có đúng với mặt hàng không.',
+    'taxChosen.itemOrderNoGst.bill':
+      'Đơn hàng {order} ghi {orderTax}, mã này cần số đăng ký GST, mà công ty chưa có số đó trong Cài đặt. Pacioli dùng {tax}, thuế của mặt hàng. Hãy đối chiếu với hóa đơn của nhà cung cấp.',
+    'taxChosen.itemOrderNoGst.sale':
+      'Đơn hàng {order} ghi {orderTax}, mã này cần số đăng ký GST, mà công ty chưa có số đó trong Cài đặt. Pacioli dùng {tax}, thuế của mặt hàng. Hãy kiểm tra xem mức này có đúng với mặt hàng không.',
+    'taxChosen.itemOrderOther.bill':
+      'Mẫu thuế trên đơn hàng {order}, {orderTax}, dùng cho bán ra, và không có mẫu mua vào nào tương ứng rõ ràng. Pacioli dùng {tax}, thuế của mặt hàng. Hãy đối chiếu với hóa đơn của nhà cung cấp.',
+    'taxChosen.itemOrderOther.sale':
+      'Mẫu thuế trên đơn hàng {order}, {orderTax}, dùng cho mua vào, và không có mẫu bán ra nào tương ứng rõ ràng. Pacioli dùng {tax}, thuế của mặt hàng. Hãy kiểm tra xem mức này có đúng với mặt hàng không.',
+    'taxChosen.itemOrderNone.bill':
+      'Đơn hàng {order} không ghi thuế ở dòng này. Pacioli dùng {tax}, thuế của mặt hàng. Hãy đối chiếu với hóa đơn của nhà cung cấp.',
+    'taxChosen.itemOrderNone.sale':
+      'Đơn hàng {order} không ghi thuế ở dòng này. Pacioli dùng {tax}, thuế của mặt hàng. Hãy kiểm tra xem mức này có đúng với mặt hàng không.',
     'draft.lineRefusal.itemDefaultTaxPurchase':
       'Mặt hàng {item} có mẫu thuế mặc định là {tax}, dùng cho bán ra. Với lần mua này, hãy chọn {takes} hoặc một mẫu thuế khác.',
     'draft.lineRefusal.itemDefaultTaxSale':

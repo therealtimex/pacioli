@@ -298,6 +298,7 @@ import { EINVOICE_STATES } from './tools/einvoice';
 import { SERIES_TYPES } from './tools/numberSeries';
 import { LEAD_STATUSES } from './tools/leads';
 import { companyContact, contactHistory, partyContact } from './tools/contacts';
+import { tillTaxItems } from './till/tillTaxItems';
 import { taxTemplateHistory } from './tools/taxTemplates';
 import { payrollMappingHistory } from './tools/payrollImport';
 import {
@@ -2322,8 +2323,11 @@ const ROUTES: Record<
     const one = q.name
       ? (taxTemplates.templates as { name: string }[])[0]?.name
       : undefined;
+    // Issue 261: the items a till would refuse for their tax.
+    const tillItems = q.name ? [] : await serialized(() => tillTaxItems(fyo));
     return {
       taxTemplates,
+      ...(tillItems.length ? { tillItems } : {}),
       // With `name`: the AuditRecords of create_tax_template and
       // update_tax_template for it, oldest first.
       history: one
