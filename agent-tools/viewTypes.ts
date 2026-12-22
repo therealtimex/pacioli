@@ -2494,6 +2494,7 @@ export type DistributionStaleFact =
   | { what: 'refused'; code: string; loss?: string; date?: string }
   | { what: 'income'; now: string; was: string }
   | { what: 'fund' | 'member'; name: string; now: string; was: string }
+  | { what: 'membership'; parties: string[] }
   | { what: 'rows'; accounts: string[] };
 export interface DistributionStale {
   kind: 'posted' | 'refused' | 'changed';
@@ -2568,6 +2569,21 @@ export interface IncomeDistributionView {
   words: string[];
   notes: string[];
   fallbacks: { code: string; amount?: string }[];
+  /**
+   * Issue 265: invoices marked With members whose party wasn't an official
+   * member on their date, and the register's changes for that party (kind
+   * `left`: from their last day). Counted as with others.
+   */
+  notCounted: {
+    party: string;
+    invoices: {
+      schemaName: string;
+      name: string;
+      date: string;
+      amount: string;
+    }[];
+    membership: { kind: string; from: string }[];
+  }[];
 }
 export interface IncomeDistributionPageView {
   fiscalYear: string;

@@ -10,6 +10,7 @@
  *   refusals, in the page's language (Product/UX S3-3); any other refusal
  *   is the server's English, marked.
  */
+import { memberKindKey } from './cooperative';
 import type {
   DistributionEntryView,
   DistributionStale,
@@ -120,12 +121,17 @@ export function staleFactWords(
         now: money(fact.now),
         was: money(fact.was),
       });
+    case 'membership':
+      return t('dist.fact.membership', { parties: fact.parties.join(', ') });
     case 'rows':
       return t('dist.fact.rows', { accounts: fact.accounts.join(', ') });
     default:
       return '';
   }
 }
+
+/** Issue 265: the books are the same; who counts as a member isn't. */
+const splitMoved = (s: DistributionStale) => s.fact.what === 'membership';
 
 /** Why a draft can't post when the year itself refuses now. */
 function refusedWords(
@@ -143,6 +149,53 @@ function refusedWords(
     money,
     day
   );
+}
+
+/** At most this many of a party's invoices are named one by one. */
+const NOT_COUNTED_SHOWN = 5;
+
+/**
+ * Issue 265: each party whose invoices don't count as with members, with
+ * the invoices' dates and what the members register says of them.
+ */
+export function notCountedLines(
+  d: Pick<IncomeDistributionView, 'notCounted'>,
+  t: Translate,
+  money: Money,
+  day: (v: string) => string
+): { party: string; text: string }[] {
+  return d.notCounted.map((n) => {
+    const shown = n.invoices.slice(0, NOT_COUNTED_SHOWN);
+    const rest = n.invoices.slice(NOT_COUNTED_SHOWN);
+    const invoices = shown.map((i) =>
+      t('dist.notCounted.invoice', {
+        name: i.name,
+        date: day(i.date),
+        amount: money(i.amount),
+      })
+    );
+    if (rest.length)
+      invoices.push(
+        t('dist.notCounted.rest', {
+          count: rest.length,
+          amount: money(addAmounts(rest.map((i) => i.amount))),
+        })
+      );
+    const membership = n.membership.map((m) => {
+      const kind = memberKindKey(m.kind);
+      return kind
+        ? t('dist.notCounted.since', { kind: t(kind), date: day(m.from) })
+        : t('dist.notCounted.left', { date: day(m.from) });
+    });
+    return {
+      party: n.party,
+      text: t('dist.notCounted.party', {
+        party: n.party,
+        invoices: invoices.join('; '),
+        membership: membership.join('; ') || t('dist.notCounted.never'),
+      }),
+    };
+  });
 }
 
 export type EntryLine = {
@@ -190,10 +243,15 @@ export function entryLines(
       return {
         entry: e,
         tone: 'neutral',
-        text: t('dist.entry.postedMoved', {
-          ...p,
-          fact: staleFactWords(e.stale.fact, t, money),
-        }),
+        text: t(
+          splitMoved(e.stale)
+            ? 'dist.entry.postedSplit'
+            : 'dist.entry.postedMoved',
+          {
+            ...p,
+            fact: staleFactWords(e.stale.fact, t, money),
+          }
+        ),
         en: false,
         wayOut: null,
       };
@@ -235,10 +293,13 @@ export function entryLines(
     return {
       entry: e,
       tone: 'warn',
-      text: t('dist.entry.stale', {
-        ...p,
-        fact: staleFactWords(fact, t, money),
-      }),
+      text: t(
+        splitMoved(e.stale) ? 'dist.entry.staleSplit' : 'dist.entry.stale',
+        {
+          ...p,
+          fact: staleFactWords(fact, t, money),
+        }
+      ),
       en: false,
       wayOut: out(
         replaced ? `dist.wayOut.${ask}Replaced` : `dist.wayOut.${ask}Again`
@@ -397,12 +458,20 @@ export function approvalStaleWords(
     };
   }
   return {
-    text: t('dist.approval.stale', {
-      fact: staleFactWords(fact, t, money),
-    }),
-    textApproved: t('dist.approval.staleApproved', {
-      fact: staleFactWords(fact, t, money),
-    }),
+    text: t(
+      splitMoved(stale) ? 'dist.approval.staleSplit' : 'dist.approval.stale',
+      {
+        fact: staleFactWords(fact, t, money),
+      }
+    ),
+    textApproved: t(
+      splitMoved(stale)
+        ? 'dist.approval.staleSplitApproved'
+        : 'dist.approval.staleApproved',
+      {
+        fact: staleFactWords(fact, t, money),
+      }
+    ),
     en: false,
     // Product/UX d113-2 S3-1: a newer draft already matches: name it, so
     // nobody asks the agent for a third.
@@ -423,6 +492,7 @@ export const FALLBACK_PLACE: Record<string, 'split' | 'members' | 'others'> = {
   MEMBERS_NO_INCOME: 'split',
   OTHERS_NO_INCOME: 'split',
   NO_MEMBER_SALES: 'split',
+  NOT_MEMBER_THAT_DAY: 'split',
   NO_USE: 'members',
   NO_CAPITAL: 'members',
   UNNAMED_CAPITAL: 'members',

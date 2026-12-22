@@ -31,6 +31,7 @@ import {
   charterChanges,
   charterOn,
   COOPERATIVE,
+  isOfficialOn,
   memberRows,
   memberStatusOn,
   percentWords,
@@ -73,12 +74,8 @@ export async function applyMemberTransaction(doc: Doc): Promise<void> {
   if ((await organizationTypeOn(doc.fyo, date)) !== COOPERATIVE) return;
 
   const rows = await memberRows(doc.fyo);
-  const isOfficial = (p: string, d: string) => {
-    const st = memberStatusOn(rows, p, d);
-    return !!st && 'kind' in st && st.kind === 'official';
-  };
   const status = memberStatusOn(rows, party, date);
-  const official = isOfficial(party, date);
+  const official = isOfficialOn(rows, party, date);
   let mark = String(doc.get(MEMBER_TRANSACTION) ?? '');
   // A saved draft whose party or date changed while its mark didn't, and
   // whose mark is what Pacioli computes for the old party and date: it
@@ -98,7 +95,11 @@ export async function applyMemberTransaction(doc: Doc): Promise<void> {
     ) {
       // Only a mark Pacioli would have set for the stored party and date
       // follows the change; the owner's own choice stays (task c113 v1 S2).
-      const was = isOfficial(String(stored.party ?? ''), day(stored.date));
+      const was = isOfficialOn(
+        rows,
+        String(stored.party ?? ''),
+        day(stored.date)
+      );
       if (mark === (was ? 'internal' : 'external')) mark = '';
     }
   }

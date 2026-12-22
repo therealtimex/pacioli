@@ -11626,6 +11626,34 @@ export default language({
       'Transakcje z członkami nie przyniosły w tym roku dochodu po uwzględnieniu ich części kosztów, więc cały dochód po opodatkowaniu pochodzi od innych.',
     'dist.fb.OTHERS_NO_INCOME':
       'Transakcje z innymi nie przyniosły w tym roku dochodu po uwzględnieniu ich części kosztów, więc cały dochód po opodatkowaniu pochodzi od członków.',
+    'dist.fact.membership':
+      'transakcje z {parties} liczą się teraz jako transakcje z innymi, bo w dniach faktur nie byli to członkowie zwyczajni',
+    'dist.entry.staleSplit':
+      'Szkic {entry} z dnia {date} nie zgadza się już z podziałem dochodu między członków i innych: {fact}. Jego zaksięgowanie zostałoby odrzucone.',
+    'dist.entry.postedSplit':
+      'Zaksięgowano jako {entry} z dnia {date}. Od tego czasu zmienił się podział dochodu między członków i innych: {fact}. Zaksięgowany zapis pozostaje bez zmian.',
+    'dist.approval.staleSplit':
+      'Ten podział dochodu nie zgadza się już z podziałem między członków i innych: {fact}. Jego zaksięgowanie zostałoby odrzucone, więc nie można go zatwierdzić.',
+    'dist.approval.staleSplitApproved':
+      'Ten podział dochodu nie zgadza się już z podziałem między członków i innych: {fact}.',
+    'dist.notCounted.party':
+      '{party}: {invoices}. W rejestrze członków: {membership}.',
+    'dist.notCounted.invoice':
+      '{name} z dnia {date}, {amount}',
+    'dist.notCounted.rest':
+      'oraz inne ({count}), {amount}',
+    'dist.notCounted.since':
+      '{kind} od {date}',
+    'dist.notCounted.left':
+      'ostatni dzień członkostwa {date}',
+    'dist.notCounted.never':
+      'brak wpisu o członkostwie',
+    'dist.notCounted.fix':
+      'Jeśli rejestr jest błędny, na przykład data przystąpienia jest zbyt późna, popraw go tam.',
+    'dist.notCounted.link':
+      'Otwórz rejestr członków',
+    'dist.fb.NOT_MEMBER_THAT_DAY':
+      'Faktury na {amount} przed podatkiem są oznaczone Z członkami, ale klient lub dostawca nie był w dniu faktury członkiem zwyczajnym. Liczą się jako transakcje z innymi (art. 4).',
     'dist.fb.NO_MEMBER_SALES':
       'W tym roku żadna sprzedaż nie jest oznaczona Z członkami, więc cały dochód liczy się jako od innych (art. 85).',
     'dist.fb.NO_USE':

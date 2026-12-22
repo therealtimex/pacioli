@@ -40,6 +40,7 @@ import {
   entryLines,
   postedMovedEntry,
   fractionHundredths,
+  notCountedLines,
   refusalWords,
   type IncomeDistributionPageView,
 } from '../lib/incomeDistribution';
@@ -143,6 +144,11 @@ const fbWords = (f: { code: string; amount?: string }) =>
     byUse: money(d.value?.fromMembersByUse ?? '0'),
     byCapital: money(d.value?.fromMembersByCapital ?? '0'),
   });
+
+/** Issue 265: whose invoices don't count as with members, and why. */
+const notCounted = computed(() =>
+  d.value ? notCountedLines(d.value, t, money, day) : []
+);
 
 /* ---- sums (Product/UX S3-2) ---- */
 const fundsSum = computed(() => {
@@ -402,6 +408,22 @@ const capBasis = (m: Member) =>
             >
               {{ fbWords(f) }}
             </p>
+            <!-- Issue 265: the invoice or the register may be what is wrong. -->
+            <div
+              v-if="notCounted.length"
+              class="space-y-1 text-sm"
+              data-test="dist-not-counted"
+            >
+              <ul class="list-disc space-y-1 pl-5">
+                <li v-for="n in notCounted" :key="n.party">{{ n.text }}</li>
+              </ul>
+              <p v-if="owner" data-test="dist-not-counted-fix">
+                {{ t('dist.notCounted.fix') }}
+                <RouterLink class="link" to="/members">{{
+                  t('dist.notCounted.link')
+                }}</RouterLink>
+              </p>
+            </div>
           </section>
 
           <!-- The funds: a table from 640 px, labelled cards below (Q5).

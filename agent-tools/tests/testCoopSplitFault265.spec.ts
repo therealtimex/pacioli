@@ -28,10 +28,17 @@ import { ModelNameEnum } from 'models/types';
 import { parseCalendarDate } from 'utils/dates';
 import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
-import { recordCooperativeMember, setCooperativeCharter } from '../cooperative';
+import {
+  recordCooperativeMember,
+  setCooperativeCharter,
+  withdrawCooperativeMember,
+} from '../cooperative';
 import { invokeAgentTool } from '../invoke';
 import { handleApprovalsRequest } from '../approverHttp';
-import { DISTRIBUTION_SPLIT_NOTE } from 'models/cooperative/distribution';
+import {
+  DISTRIBUTION_SPLIT_NOTE,
+  distributionStaleness,
+} from 'models/cooperative/distribution';
 import { approvalsPostingGate } from '../postingGate';
 import {
   draftIncomeDistributionTool,
@@ -208,6 +215,211 @@ const split = (d: Any) => ({
 test('setup', (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  t.end();
+});
+
+test('a mark counts as with a member only if the party was an official member on the invoice’s date', async (t) => {
+  const SECOND = 'Thành viên B (synthetic)';
+  const who = {
+    approverId: 'human-1',
+    approverKind: 'human' as const,
+    reason: 'Đại hội thành viên (synthetic)',
+  };
+  /** A and B each buy for 100 on 10 May; B also sells the cooperative 40. */
+  const year = async (then: Record<string, unknown> | null) => {
+    const { fyo, call, invoice, acc } = await cooperative(false);
+    await fyo.doc
+      .getNewDoc(ModelNameEnum.Party, {
+        name: SECOND,
+        role: 'Both',
+        defaultAccount: acc('131'),
+      })
+      .sync();
+    await recordCooperativeMember(fyo, {
+      action: 'admit',
+      party: SECOND,
+      date: '2026-01-01',
+      kind: 'official',
+      ...who,
+    } as Any);
+    await invoice('SalesInvoice', MEMBER, INPUTS, 100 * M);
+    await invoice('SalesInvoice', SECOND, INPUTS, 100 * M);
+    await invoice('PurchaseInvoice', SECOND, OTHER, 40 * M);
+    // Recorded after the invoices were posted, so their marks stay.
+    if (then)
+      await recordCooperativeMember(fyo, {
+        party: SECOND,
+        ...then,
+        ...who,
+      } as Any);
+    const d = await call('get_income_distribution', { fiscalYear: '2026' });
+    const of = (party: string) =>
+      d.members.find((m: Any) => m.party === party) ?? {};
+    return {
+      ...split(d),
+      revenueWithMembers: Number(d.basis.revenueWithMembers) / M,
+      costsWithMembers: Number(d.basis.costsWithMembers) / M,
+      costsWithOthers: Number(d.basis.costsWithOthers) / M,
+      a: Number(of(MEMBER).total) / M,
+      b: Number(of(SECOND).total) / M,
+      bUse: Number(of(SECOND).use) / M,
+      said: d.fallbacks.filter((f: Any) => f.code === 'NOT_MEMBER_THAT_DAY'),
+      noSales: d.fallbacks.some((f: Any) => f.code === 'NO_MEMBER_SALES'),
+      noted: d.notes.filter((n: string) => /official member/.test(n)).length,
+      notCounted: d.notCounted.map((n: Any) => ({
+        party: n.party,
+        invoices: n.invoices.map((i: Any) => [i.schemaName, i.date, i.amount]),
+        membership: n.membership,
+      })),
+    };
+  };
+  const counted = {
+    income: 160,
+    fromMembers: 160,
+    fromOthers: 0,
+    revenueWithMembers: 200,
+    costsWithMembers: 40,
+    costsWithOthers: 0,
+    a: 76,
+    b: 76,
+    bUse: 100,
+    said: [],
+    noSales: false,
+    noted: 0,
+    notCounted: [],
+  };
+  const notCounted = {
+    income: 160,
+    fromMembers: 100,
+    fromOthers: 60,
+    revenueWithMembers: 100,
+    costsWithMembers: 0,
+    costsWithOthers: 40,
+    a: 152,
+    b: 0,
+    bUse: 0,
+    said: [{ code: 'NOT_MEMBER_THAT_DAY', amount: '140000000' }],
+    noSales: false,
+    noted: 1,
+  };
+  /** Who, which invoices, and what the register says: the owner judges. */
+  const named = (membership: Any[]) => [
+    {
+      party: SECOND,
+      invoices: [
+        ['PurchaseInvoice', '2026-05-10', '40000000'],
+        ['SalesInvoice', '2026-05-10', '100000000'],
+      ],
+      membership,
+    },
+  ];
+  const [member, lastDay, left, associate] = await Promise.all([
+    year(null),
+    year({ action: 'leave', date: '2026-05-10' }),
+    year({ action: 'leave', date: '2026-05-01' }),
+    year({ action: 'change', date: '2026-05-01', kind: 'associate-capital' }),
+  ]);
+  t.deepEqual(member, counted, 'a member all year: counted');
+  t.deepEqual(lastDay, counted, 'left on the day of the invoice: counted');
+  const admitted = { kind: 'official', from: '2026-01-01' };
+  t.deepEqual(
+    left,
+    {
+      ...notCounted,
+      notCounted: named([admitted, { kind: 'left', from: '2026-05-01' }]),
+    },
+    'left before the invoice: with others'
+  );
+  t.deepEqual(
+    associate,
+    {
+      ...notCounted,
+      notCounted: named([
+        admitted,
+        { kind: 'associate-capital', from: '2026-05-01' },
+      ]),
+    },
+    'an associate by then: with others'
+  );
+  t.end();
+});
+
+test('an approved distribution refused only for who was a member says that, not that the books moved', async (t) => {
+  const { fyo, call, write, invoice, acc } = await cooperative(false);
+  const SECOND = 'Thành viên B (synthetic)';
+  const who = {
+    approverId: 'human-1',
+    approverKind: 'human' as const,
+    reason: 'Đại hội thành viên (synthetic)',
+  };
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Party, {
+      name: SECOND,
+      role: 'Both',
+      defaultAccount: acc('131'),
+    })
+    .sync();
+  const admit = (date: string) =>
+    recordCooperativeMember(fyo, {
+      action: 'admit',
+      party: SECOND,
+      date,
+      kind: 'official',
+      ...who,
+    } as Any);
+  const first = await admit('2026-01-01');
+  await invoice('SalesInvoice', MEMBER, INPUTS, 100 * M);
+  await invoice('SalesInvoice', SECOND, INPUTS, 100 * M);
+  const drafted = await write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  const name = String(drafted.name ?? drafted.draft?.name);
+  const asked = await write('request_approval', {
+    schemaName: 'JournalEntry',
+    name,
+  });
+  await decideApproval(
+    fyo,
+    asked.approval.id,
+    { decision: 'approve', ...who },
+    APPROVER_TOKEN
+  );
+  const stale = async () => {
+    const doc = await fyo.doc.getDoc(ModelNameEnum.JournalEntry, name);
+    return distributionStaleness(doc, '2026');
+  };
+  t.equal(await stale(), null, 'approved, and matches');
+
+  // The register is put right with too late a joining date.
+  await withdrawCooperativeMember(fyo, {
+    change: first.actionId!,
+    ...who,
+  } as Any);
+  await admit('2026-05-20');
+  const d = await call('get_income_distribution', { fiscalYear: '2026' });
+  t.deepEqual(
+    d.notCounted.map((n: Any) => n.membership),
+    [[{ kind: 'official', from: '2026-05-20' }]],
+    'the joining date shows, so the owner can see it is too late'
+  );
+  t.deepEqual((await stale())?.fact, { what: 'membership', parties: [SECOND] });
+  try {
+    await write('submit_document', { schemaName: 'JournalEntry', name });
+    t.fail('posted');
+  } catch (e) {
+    const message = String((e as Error).message);
+    t.ok(
+      /weren't official members on the invoices' dates/.test(message),
+      message
+    );
+    t.ok(message.includes(SECOND), 'names who');
+    t.notOk(/income after tax is now/.test(message), 'not the books');
+  }
+
+  // Once the books really move, the ordinary reason comes back.
+  await invoice('SalesInvoice', MEMBER, INPUTS, 10 * M);
+  t.equal((await stale())?.fact.what, 'income');
   t.end();
 });
 

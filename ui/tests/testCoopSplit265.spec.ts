@@ -1,9 +1,12 @@
 import path from 'path';
 import test from 'tape';
+
+import { approvalStaleWords, entryLines } from '../src/lib/incomeDistribution';
 import { ApiError } from '../src/lib/api';
 import * as agentAccess from '../src/lib/agentAccess';
 import { citReturnCsv } from '../src/lib/citReturn';
 import * as download from '../src/lib/download';
+import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { mountPage, settle, textOf } from './sfc';
@@ -180,7 +183,15 @@ const DISTRIBUTION = {
   words: [],
   notes: [],
   fallbacks: [],
+  notCounted: [],
 };
+const entry = (status: string) => ({
+  name: 'JV-0040',
+  date: '2027-01-15',
+  status,
+  approval: null,
+  stale: null,
+});
 const year = (entries: Any[] = [], refused = false): Any => ({
   fiscalYear: '2026',
   fromDate: '2026-01-01',
@@ -371,13 +382,6 @@ test('265: a batch names the distribution to be checked', async (t) => {
 });
 
 test('265: the page says it wherever there is a split, and only there', async (t) => {
-  const entry = (status: string) => ({
-    name: 'JV-0040',
-    date: '2027-01-15',
-    status,
-    approval: null,
-    stale: null,
-  });
   const see = async (
     row: Any,
     lang: Lang = 'en',
@@ -437,6 +441,122 @@ test('265: the page says it wherever there is a split, and only there', async (t
       [said('en', 'fact'), '', ''],
       'a viewer: the fact alone'
     );
+  }
+  t.end();
+});
+
+test('265: the page names whose invoices don’t count as with members, and what the register says', async (t) => {
+  const PARTY = 'Thành viên B (synthetic)';
+  const bill = (n: number) => ({
+    schemaName: 'SalesInvoice',
+    name: `SINV-${n}`,
+    date: '2026-05-10',
+    amount: '1000000',
+  });
+  const row = (membership: Any[], count = 1) => {
+    const r = year();
+    r.distribution = {
+      ...DISTRIBUTION,
+      fallbacks: [{ code: 'NOT_MEMBER_THAT_DAY', amount: `${count}000000` }],
+      notCounted: [
+        {
+          party: PARTY,
+          invoices: Array.from({ length: count }, (_, i) => bill(1001 + i)),
+          membership,
+        },
+      ],
+    };
+    return r;
+  };
+  const see = async (r: Any, lang: Lang, role?: 'viewer') => {
+    const page = await mount('IncomeDistribution', r, lang, role);
+    try {
+      return {
+        note: flat(page.one('dist-fallback')),
+        list: flat(page.one('dist-not-counted')),
+        fix: flat(page.one('dist-not-counted-fix')),
+      };
+    } finally {
+      page.unmount();
+    }
+  };
+  const left = [
+    { kind: 'official', from: '2026-01-01' },
+    { kind: 'left', from: '2026-05-01' },
+  ];
+  for (const lang of LANGS) {
+    const w = words(lang);
+    const got = await see(row(left), lang);
+    t.ok(
+      got.note.startsWith(w['dist.fb.NOT_MEMBER_THAT_DAY'].split('{')[0]),
+      `${lang}: how much`
+    );
+    for (const part of [
+      PARTY,
+      'SINV-1001',
+      w['coop.memberKind.official'],
+      w['dist.notCounted.left'].split('{')[0].trim(),
+      w['dist.notCounted.fix'],
+      w['dist.notCounted.link'],
+    ])
+      t.ok(got.list.includes(part), `${lang}: ${part}`);
+    t.notOk(/[{}]/.test(got.list), `${lang}: every value filled in`);
+  }
+  const viewer = await see(row(left), 'en', 'viewer');
+  t.ok(viewer.list.includes(PARTY), 'a viewer reads who');
+  t.equal(viewer.fix, '', 'but isn’t told to correct the register');
+  t.ok(
+    (await see(row([]), 'en')).list.includes('not recorded as a member'),
+    'never in the register'
+  );
+  const many = (await see(row(left, 7), 'en')).list;
+  t.ok(many.includes('SINV-1005') && !many.includes('SINV-1006'), 'five named');
+  t.ok(many.includes('2 more, '), many);
+  t.deepEqual(
+    await see(year(), 'en'),
+    { note: '', list: '', fix: '' },
+    'nothing left out: nothing said'
+  );
+
+  // A draft or a posted entry that differs only for this says so.
+  const stale = {
+    kind: 'changed',
+    why: '',
+    fact: { what: 'membership', parties: [PARTY] },
+  } as const;
+  for (const lang of LANGS) {
+    const w = words(lang);
+    const tr = (key: string, p?: Record<string, string | number>) =>
+      translate(lang, key, p);
+    const money = (v: string) => v;
+    const day = (v: string) => v;
+    const lines = entryLines(
+      {
+        fiscalYear: '2026',
+        toDate: '2026-12-31',
+        entries: [
+          { ...entry('posted'), stale },
+          { ...entry('draft'), name: 'JV-0041', stale },
+        ],
+      } as Any,
+      tr,
+      money,
+      day,
+      true
+    );
+    const lead = (key: string) => w[key].split('{date}')[1].split('{fact}')[0];
+    t.ok(lines[0].text.includes(lead('dist.entry.postedSplit')), lines[0].text);
+    t.ok(lines[1].text.includes(lead('dist.entry.staleSplit')), lines[1].text);
+    for (const l of lines) t.ok(l.text.includes(PARTY), `${lang}: who`);
+    const a = approvalStaleWords(
+      { ...stale, fiscalYear: '2026' },
+      tr,
+      money,
+      day
+    );
+    const fact = tr('dist.fact.membership', { parties: PARTY });
+    t.equal(a.text, tr('dist.approval.staleSplit', { fact }), lang);
+    t.equal(a.textApproved, tr('dist.approval.staleSplitApproved', { fact }));
   }
   t.end();
 });

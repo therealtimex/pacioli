@@ -11048,6 +11048,34 @@ export default language({
       'Business with members made no income this year once its share of costs is counted, so all of the income after tax is from others.',
     'dist.fb.OTHERS_NO_INCOME':
       'Business with others made no income this year once its share of costs is counted, so all of the income after tax is from members.',
+    'dist.fact.membership':
+      'business with {parties} now counts as with others, because they weren’t official members on the invoices’ dates',
+    'dist.entry.staleSplit':
+      'Draft {entry}, dated {date}, no longer matches the split between members and others: {fact}. Posting it would be refused.',
+    'dist.entry.postedSplit':
+      'Posted as {entry}, dated {date}. The split between members and others has changed since: {fact}. The posted entry stays as it is.',
+    'dist.approval.staleSplit':
+      'This income distribution no longer matches the split between members and others: {fact}. Posting it would be refused, so it can’t be approved.',
+    'dist.approval.staleSplitApproved':
+      'This income distribution no longer matches the split between members and others: {fact}.',
+    'dist.notCounted.party':
+      '{party}: {invoices}. In the members register: {membership}.',
+    'dist.notCounted.invoice':
+      '{name} of {date}, {amount}',
+    'dist.notCounted.rest':
+      '{count} more, {amount}',
+    'dist.notCounted.since':
+      '{kind} from {date}',
+    'dist.notCounted.left':
+      'last day as a member {date}',
+    'dist.notCounted.never':
+      'not recorded as a member',
+    'dist.notCounted.fix':
+      'If the register is wrong, for example a joining date that is too late, correct it there.',
+    'dist.notCounted.link':
+      'Open the members register',
+    'dist.fb.NOT_MEMBER_THAT_DAY':
+      'Invoices of {amount} before tax are marked With members, but their customer or supplier wasn’t an official member on the invoice’s date. They count as business with others (Art. 4).',
     'dist.fb.NO_MEMBER_SALES':
       'No sales are marked With members this year, so all of the income counts as from others (Art. 85).',
     'dist.fb.NO_USE':

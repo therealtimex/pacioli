@@ -10807,6 +10807,34 @@ export default language({
       'Giao dịch với thành viên không có thu nhập trong năm khi tính phần chi phí của nó, nên toàn bộ thu nhập sau thuế là từ bên ngoài.',
     'dist.fb.OTHERS_NO_INCOME':
       'Giao dịch với bên ngoài không có thu nhập trong năm khi tính phần chi phí của nó, nên toàn bộ thu nhập sau thuế là từ thành viên.',
+    'dist.fact.membership':
+      'giao dịch với {parties} nay được tính là với bên ngoài, vì vào ngày hóa đơn họ không phải là thành viên chính thức',
+    'dist.entry.staleSplit':
+      'Bản nháp {entry}, ngày {date}, không còn khớp với cách tách thu nhập giữa thành viên và bên ngoài: {fact}. Nếu ghi sổ sẽ bị từ chối.',
+    'dist.entry.postedSplit':
+      'Đã ghi sổ: {entry}, ngày {date}. Cách tách thu nhập giữa thành viên và bên ngoài đã thay đổi từ đó: {fact}. Bút toán đã ghi sổ vẫn giữ nguyên.',
+    'dist.approval.staleSplit':
+      'Bản phân phối thu nhập này không còn khớp với cách tách thu nhập giữa thành viên và bên ngoài: {fact}. Nếu ghi sổ sẽ bị từ chối, nên không thể phê duyệt.',
+    'dist.approval.staleSplitApproved':
+      'Bản phân phối thu nhập này không còn khớp với cách tách thu nhập giữa thành viên và bên ngoài: {fact}.',
+    'dist.notCounted.party':
+      '{party}: {invoices}. Trong sổ thành viên: {membership}.',
+    'dist.notCounted.invoice':
+      '{name} ngày {date}, {amount}',
+    'dist.notCounted.rest':
+      '{count} hóa đơn khác, {amount}',
+    'dist.notCounted.since':
+      '{kind} từ {date}',
+    'dist.notCounted.left':
+      'ngày cuối là thành viên {date}',
+    'dist.notCounted.never':
+      'chưa được ghi là thành viên',
+    'dist.notCounted.fix':
+      'Nếu sổ thành viên sai, ví dụ ngày gia nhập ghi quá muộn, hãy sửa tại đó.',
+    'dist.notCounted.link':
+      'Mở sổ thành viên',
+    'dist.fb.NOT_MEMBER_THAT_DAY':
+      'Có hóa đơn đánh dấu Với thành viên, tổng cộng {amount} chưa thuế, nhưng vào ngày hóa đơn khách hàng hoặc nhà cung cấp không phải là thành viên chính thức. Các hóa đơn này được tính là giao dịch với bên ngoài (Điều 4).',
     'dist.fb.NO_MEMBER_SALES':
       'Năm nay không có doanh thu nào đánh dấu Với thành viên, nên toàn bộ thu nhập được tính là từ bên ngoài (Điều 85).',
     'dist.fb.NO_USE':
