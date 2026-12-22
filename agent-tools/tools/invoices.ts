@@ -57,11 +57,8 @@ import {
   MemberTransaction,
 } from 'models/cooperative/memberTransaction';
 import { organizationTypeOn } from 'models/organizationType';
-import {
-  counterpartOf,
-  taxSideOf,
-  TaxSide,
-} from 'models/baseModels/Tax/counterpartTax';
+import { counterpartOf } from 'models/baseModels/Tax/counterpartTax';
+import { TaxSide, taxSideOf } from 'models/baseModels/Tax/taxSide';
 import { ModelNameEnum } from 'models/types';
 import {
   JOURNAL_ENTRY,
@@ -635,7 +632,7 @@ export async function lineTaxIssue(
     };
   // Issue 256: the other side's default is no template to pass here.
   const side = schemaSide(invoice.schemaName);
-  const taxSide = taxSideOf(fyo, defaultTax);
+  const taxSide = await taxSideOf(fyo, defaultTax);
   const other = taxSide !== null && taxSide !== side;
   const found = other
     ? await counterpartOf(fyo, defaultTax, {

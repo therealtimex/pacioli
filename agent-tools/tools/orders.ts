@@ -32,6 +32,7 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import type { ChosenTax } from 'models/baseModels/Tax/counterpartTax';
 import type { StatedLineTax } from 'models/baseModels/Tax/lineTaxes';
 import { withDbTransaction } from 'models/dbTransaction';
 import type { Order } from 'models/baseModels/Order/Order';
@@ -83,7 +84,9 @@ import { outflowWarnings } from '../outflowsPostable';
 import { isStockSchema } from './stock';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { readTaxRows } from '../taxRowRates';
-import { checkLinesOf, lineTaxesSpec } from '../lineTaxes';
+import { checkLinesOf, lineTaxesSpec, viaLineTaxes } from '../lineTaxes';
+import { microGroupOnDeducts } from '../micro';
+import { chosenIn, withNotes } from '../taxChosen';
 import { InferShape, s, writeFields } from '../spec';
 import {
   assertSaleInCut,
@@ -954,11 +957,20 @@ const linesSpec = s.optional(
 async function madeResult(
   fyo: Fyo,
   ref: OrderRef,
-  made: { schemaName: string; name: string; lines: unknown[] }
+  made: {
+    schemaName: string;
+    name: string;
+    lines: unknown[];
+    taxChosen?: ChosenTax[];
+  }
 ) {
   return {
     draft: { schemaName: made.schemaName, name: made.name },
     lines: made.lines,
+    // Issue 261: a tax other than the order's own, for the approver too.
+    ...(made.taxChosen?.length
+      ? { taxChosen: withNotes(made.schemaName, made.taxChosen) }
+      : {}),
     order: await orderView(fyo, ref, false),
     // #63 (lead r94): a shipment or receipt valuation would refuse at
     // posting says so (request_approval refuses it).
@@ -991,6 +1003,7 @@ function fromOrderTool(
     schemaName: string;
     name: string;
     lines: unknown[];
+    taxChosen?: ChosenTax[];
   }>,
   extra: Record<string, ReturnType<typeof s.optional>> = {}
 ): WriteTool {
@@ -1021,14 +1034,19 @@ function fromOrderTool(
       if (
         call.reference &&
         (await loadRaw(fyo, call.reference.schemaName, call.reference.name))
-      )
+      ) {
+        const chosen = chosenIn(call.checkpointed);
         return {
           result: {
             draft: call.reference,
+            ...(chosen.length
+              ? { taxChosen: withNotes(call.reference.schemaName, chosen) }
+              : {}),
             order: await orderView(fyo, ref, false),
           },
           reference: call.reference,
         };
+      }
       // #61: a foreign-currency order's documents take the day's rate
       // (exchangeRate), which the core requires and checks; the tools only
       // put its refusals on their fields.
@@ -1050,7 +1068,7 @@ function fromOrderTool(
         if (rate.issue) throw validationError([rate.issue]);
         args = { ...args, exchangeRate: rate.exchangeRate };
       }
-      let made: { schemaName: string; name: string; lines: unknown[] };
+      let made: Awaited<ReturnType<typeof make>>;
       try {
         made = await withDbTransaction(fyo, async () => {
           const m = await make(fyo, args, ref);
@@ -1071,6 +1089,8 @@ function fromOrderTool(
             );
           }
           await call.attach(m.schemaName, m.name);
+          if (m.taxChosen?.length)
+            await call.checkpoint({ taxChosen: m.taxChosen });
           return m;
         });
       } catch (err) {
@@ -1117,15 +1137,20 @@ export const draftInvoiceFromOrderTool = fromOrderTool(
       deliveredOn,
     });
     if (issues.length) throw validationError(issues);
-    const made = await draftInvoiceFromOrder(fyo, {
-      ...ref,
-      date: a.date as string,
-      lines: asks(a),
-      exchangeRate: rateOf(a),
-      lineTaxes,
-      checkLines: checkLinesOf(fyo, lineTaxes),
-      deliveredOn,
-    });
+    const made = await viaLineTaxes(
+      () =>
+        draftInvoiceFromOrder(fyo, {
+          ...ref,
+          date: a.date as string,
+          lines: asks(a),
+          exchangeRate: rateOf(a),
+          lineTaxes,
+          checkLines: checkLinesOf(fyo, lineTaxes),
+          deliveredOn,
+          microDeductsVat: (date) => microGroupOnDeducts(fyo, date),
+        }),
+      lineTaxes ?? []
+    );
     await assertSaleInCut(
       await loadDoc(fyo, made.schemaName, made.name, 'order'),
       { field: () => 'lineTaxes', deliveredOn }

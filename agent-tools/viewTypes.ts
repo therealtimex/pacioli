@@ -1008,11 +1008,14 @@ export interface TaxChosenView {
   /** The line's row name. */
   row: string;
   item: string;
+  /** '' when the item has none. */
   itemTax: string;
   tax: string;
-  from: 'counterpart' | 'order' | 'orderCounterpart';
+  from: import('models/baseModels/Tax/counterpartTax').ChosenFrom;
   order?: string;
   orderTax?: string;
+  /** itemCutEnded: why the order's 8% isn't used, in English. */
+  why?: string;
   /** The agent's words, in English. */
   note: string;
 }
