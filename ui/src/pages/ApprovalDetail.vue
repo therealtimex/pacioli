@@ -1045,6 +1045,12 @@ usePageTitle(() =>
             />
             <!-- Issue 258: 8 % VAT after that rate ended. Approve stays. -->
             <VatCutNotice v-if="approval.vatCut" :cut="approval.vatCut" />
+            <!-- Issue 264: goods that left at 8 %, on lines at 10 %. -->
+            <VatCutNotice
+              v-if="approval.vatCutLeft"
+              :left="approval.vatCutLeft"
+              context="approval"
+            />
             <!-- Task vn12 (issue 116): another opening entry exists, or its
                stock was received by item too. Approve stays. -->
             <OpeningBesideNotice

@@ -438,6 +438,8 @@ export interface Batch {
   cantPost?: CantPost[];
   /** Issue 258: its documents with 8 % VAT after that rate ended. */
   vatCuts?: ({ schemaName: string; name: string } & VatCutNote)[];
+  /** Issue 264: its documents with goods that left at 8 %, now at 10 %. */
+  vatCutsLeft?: ({ schemaName: string; name: string } & VatCutLeft)[];
   /** Issue 265: its cooperative distributions, the split to be checked. */
   distributionSplits?: {
     schemaName: string;
@@ -460,6 +462,19 @@ export interface Batch {
    * asked for again); this one can no longer be decided.
    */
   supersededBy?: string | null;
+}
+
+/** Issue 264: the server's VatCutLeft (agent-tools/vatCutLeft.ts). */
+export interface VatCutLeft {
+  /** The VAT invoice is already issued: corrected itself, not drafted again. */
+  issued: boolean;
+  lines: {
+    line: number;
+    of: 'shipment' | 'stated';
+    /** Only part of the line had left by the rate's last day. */
+    part: boolean;
+    words: { en: string; vi: string; pl: string };
+  }[];
 }
 
 /** Issue 258: the server's VatCutNote (agent-tools/vatCut.ts). */
@@ -603,6 +618,8 @@ export interface Approval {
   vatWrongSide?: VatWrongSideMark;
   /** Issue 258: 8 % VAT after that rate ended; display only (VatCutNotice). */
   vatCut?: VatCutNote;
+  /** Issue 264: goods that left at 8 %, now at 10 % (VatCutNotice). */
+  vatCutLeft?: VatCutLeft;
   /** Issue 265: a cooperative's distribution; display only. */
   distributionSplit?: { fiscalYear: string; note: string };
   /**
@@ -1460,6 +1477,7 @@ export function approvalRow(a: Approval): ListRow {
   // core2 r183 (Product/UX's S4): marked in the list, as a stale close is.
   if (a.vatWrongSide) flags.push('flag.vatWrongSide');
   if (a.vatCut?.ended) flags.push('flag.vatCut');
+  if (a.vatCutLeft) flags.push('flag.vatCutLeft');
   return {
     id: a.id,
     kind: 'single',

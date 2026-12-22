@@ -1162,6 +1162,14 @@ const typeName = (
             :cut="c"
             :name="c.name"
           />
+          <!-- Issue 264: as the single approval's. -->
+          <VatCutNotice
+            v-for="c in batch.vatCutsLeft"
+            :key="`left/${c.schemaName}/${c.name}`"
+            :left="c"
+            context="batch"
+            :name="c.name"
+          />
           <!-- Task vn12 (issue 116): as the single approval's. -->
           <OpeningBesideNotice
             v-for="o in batch.openingsBeside"
