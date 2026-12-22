@@ -467,6 +467,18 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
       e.message
     );
     for (const d of [last, two, sheet, made, first]) await cancel(d);
+
+    // The sale before took other goods: only issue 208 names it.
+    await goods('Zinc');
+    await receive(1, 'Zinc', 5, 1);
+    const dear = await receive(1, 'Zinc', 5, 10);
+    await receive(2, 'Zinc', 12, 1);
+    const early = await ship(3, 'Zinc', 5);
+    const later = await ship(3, 'Zinc', 3);
+    const both = await refusal(dear);
+    t.equal(both.reason, 'STOCK_WORTH_BELOW_ZERO');
+    t.deepEqual(named(both.cancelFirst), [later.name, early.name]);
+    for (const d of [later, early, dear]) await cancel(d);
     t.end();
   });
 
