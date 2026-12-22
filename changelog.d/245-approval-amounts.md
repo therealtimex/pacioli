@@ -1,3 +1,0 @@
-### Fixed
-
-- **Approvals and documents now show how a discount or a write-off changes the money** (Refs #245). An invoice with a discount off the whole invoice now has an Amounts box. It shows the lines before discount, the discount and whether it is taken before tax, the total before tax, the tax and the total, all worked out from the invoice's own figures. A payment with a write-off shows the debt it settles, what is written off and the money actually received or paid out, and the invoice it settles says "Settled" instead of "This payment". Where the figures can't be checked against each other, the box shows the discount as entered and asks you to check the totals.
