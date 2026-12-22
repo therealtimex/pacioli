@@ -1804,17 +1804,29 @@ export async function assertCancelKeepsWorth(
       ModelNameEnum.Shipment,
       ModelNameEnum.PurchaseReceipt,
       ModelNameEnum.StockMovement,
-    ].includes(doc.schemaName as ModelNameEnum)
+    ].includes(doc.schemaName as ModelNameEnum) &&
+    // Issue 287: a bill that put its VAT on goods in stock.
+    !(
+      doc.schemaName === ModelNameEnum.PurchaseInvoice &&
+      doc.vatPostedTo === 'Cost'
+    )
   ) {
     return;
   }
   const { fyo } = doc;
   const own = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
-    fields: ['item', 'quantity'],
+    fields: ['item', 'quantity', 'value'],
     filters: { referenceType: doc.schemaName, referenceName: String(doc.name) },
-  })) as { item: string; quantity: number }[];
-  // Only goods it brought in have a value that its cancel takes away.
-  const items = own.filter((r) => Number(r.quantity) > 0).map((r) => r.item);
+  })) as { item: string; quantity: number; value: string }[];
+  // Only goods it brought in, or added value to, have a value that its cancel
+  // takes away.
+  const items = own
+    .filter(
+      (r) =>
+        Number(r.quantity) > 0 ||
+        (Number(r.quantity) === 0 && Number(r.value) > 0)
+    )
+    .map((r) => r.item);
   if (!items.length) return;
   await assertWorthKept(
     doc,

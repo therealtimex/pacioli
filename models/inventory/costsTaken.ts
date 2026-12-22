@@ -36,6 +36,13 @@
  * moves. The cancel goes ahead, and the later documents that would have cost
  * something else without it are named (`outflowsWithout`), at that place only.
  *
+ * **A bill whose VAT is in the cost of its goods** (issue 287), and a debit
+ * note against one: it brought in no goods, but what it added to the value of
+ * those in stock went out with later ones. They are the later outflows that
+ * would have cost something else without it, and the customers' returns that
+ * came back with it; from there on it is as for goods that came in. A bill
+ * that only has a discount there (issue 221) isn't asked about.
+ *
  * Either way later sales even the difference out, as the stock left carries
  * it. A journal entry for it would leave the stock account and the stock
  * apart for good, so no text here offers one.
@@ -94,6 +101,11 @@ export interface CancelCosts {
   keeps: KeepsCost[];
 }
 
+/** Issue 287: a posted bill or debit note whose VAT is in the cost. */
+const isBillInCost = (doc: Doc) =>
+  doc.schemaName === ModelNameEnum.PurchaseInvoice &&
+  doc.vatPostedTo === 'Cost';
+
 type Used = LaterDocument & { id: string };
 
 interface Walked {
@@ -115,10 +127,14 @@ const STOCK: string[] = [
   ModelNameEnum.StockMovement,
 ];
 
+/** Whether cancelling `doc` can take value out of the stock. */
+export const carriesCosts = (doc: Doc): boolean =>
+  STOCK.includes(doc.schemaName) || isBillInCost(doc);
+
 /** What cancelling `doc`, posted, does to later documents' costs. Reads only. */
 export async function costsOfCancel(doc: Doc): Promise<CancelCosts> {
   const none: CancelCosts = { cancelFirst: [], keeps: [] };
-  if (!STOCK.includes(doc.schemaName) || !doc.name) return none;
+  if (!carriesCosts(doc) || !doc.name) return none;
   const { fyo } = doc;
   const own = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
     fields: ['item', 'quantity'],
@@ -129,7 +145,14 @@ export async function costsOfCancel(doc: Doc): Promise<CancelCosts> {
       own.filter((r) => Number(r.quantity) * sign > 0).map((r) => r.item)
     );
   const asked = sourceOf(doc.schemaName, doc.name);
-  const { used, returnOf } = await usedLater(fyo, asked, itemsWith(1));
+  const bill = isBillInCost(doc);
+  const items = bill ? new Set(own.map((r) => r.item)) : itemsWith(1);
+  const { used, returnOf } = await usedLater(
+    fyo,
+    asked,
+    items,
+    bill ? await countedBill(fyo, asked, items) : undefined
+  );
   const { lockDate } = await getPeriodLock(fyo);
   const why = new Map<string, KeepsWhy>();
   const stays = await whyTheyStay(fyo, used, lockDate);
@@ -377,12 +400,14 @@ async function worthWithNoGoods(
 async function usedLater(
   fyo: Fyo,
   asked: string,
-  items: Set<string>
+  items: Set<string>,
+  counted?: Set<string>
 ): Promise<Walked> {
-  if (!items.size) return { used: [], returnOf: new Map() };
+  if (!items.size || counted?.size === 0)
+    return { used: [], returnOf: new Map() };
   // Again with a manufacture's products, when there are any.
   for (;;) {
-    const found = await walk(fyo, asked, items);
+    const found = await walk(fyo, asked, items, counted);
     const reached = await itemsOf(fyo, found.used);
     const more = [...reached].filter((i) => !items.has(i));
     if (!more.length) return found;
@@ -430,10 +455,64 @@ async function returnsAmong(
   );
 }
 
-async function walk(
+/** A document at one place, for `countedBill`. */
+const atPlace = (id: string, key: string) => `${id}\u0000${key}`;
+
+/**
+ * Issue 287: where a later document's cost counted what the bill (or debit
+ * note) `asked` put on its goods, by document and place. An outflow that would
+ * have cost something else without it; a customer's return of goods sold
+ * before it, that came back with it (valuation.ts, `lotLoweredSince`).
+ */
+async function countedBill(
   fyo: Fyo,
   asked: string,
   items: Set<string>
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const u of await outflowsWithout(fyo, asked, items))
+    for (const l of u.lines)
+      out.add(atPlace(u.id, keyOf(l.item, l.location, l.batch)));
+  const rows = await rawEntries(fyo, [...items]);
+  const returns = await returnsAmong(fyo, rows);
+  const last = new Map<string, number>();
+  /** What it wrote, by item: the place in the ledger and the lots. */
+  const own: { at: number; r: Record<string, unknown>; lots: LotPart[] }[] = [];
+  for (const [i, r] of rows.entries()) {
+    const id = sourceOf(String(r.referenceType), String(r.referenceName));
+    last.set(id, i);
+    if (id === asked) own.push({ at: i, r, lots: parseLots(r.lots) ?? [] });
+  }
+  for (const r of rows) {
+    const id = sourceOf(String(r.referenceType), String(r.referenceName));
+    const shipment = returns.get(id);
+    if (!shipment || Number(r.quantity) <= 0) continue;
+    const lots = parseLots(r.lots) ?? [];
+    if (
+      own.some(
+        (o) =>
+          o.r.item === r.item &&
+          o.at > (last.get(shipment) ?? 0) &&
+          !postedBefore(r, o.r) &&
+          o.lots.some((l) => lots.some((x) => x.source === l.source))
+      )
+    )
+      out.add(
+        atPlace(
+          id,
+          keyOf(String(r.item), String(r.location), (r.batch as string) || '')
+        )
+      );
+  }
+  return out;
+}
+
+async function walk(
+  fyo: Fyo,
+  asked: string,
+  items: Set<string>,
+  /** Issue 287: those that counted a bill (`countedBill`). */
+  counted = new Set<string>()
 ): Promise<Walked> {
   const v = new Valuer(fyo);
   const average = v.method === ValuationMethod.MovingAverage;
@@ -469,9 +548,25 @@ async function walk(
     const waited = s.waiting;
     const { item, location, batch, quantity, key, value, lot, lots } =
       replayRow(v, r, took);
+    const ofBill = counted.has(atPlace(id, key));
     if (quantity > 0) {
       placed.set(id, (placed.get(id) ?? new Set()).add(key));
       if (!arrived.has(id)) arrived.set(id, r);
+      if (ofBill) {
+        const one = used.get(id) ?? {
+          referenceType: String(r.referenceType),
+          referenceName: String(r.referenceName),
+          date: String(r.calendarDate),
+          lines: [],
+          cost: fyo.pesa(0),
+          through: [asked],
+          id,
+        };
+        // What came back, as it is named.
+        addLine(one, { item, location, batch, quantity: -quantity }, value);
+        used.set(id, one);
+        carry(id);
+      }
       const shipment = returns.get(id);
       if (shipment && used.has(shipment)) {
         returnOf.set(id, shipment);
@@ -487,19 +582,19 @@ async function walk(
       // Posted before it, so its cost didn't count it.
       const unknown = (c: string) => postedBefore(r, arrived.get(c) ?? {});
       const theirs = took.filter((x) => x.placedBy && carriers.has(x.placedBy));
-      const counted = theirs.filter((x) => !unknown(x.placedBy!));
+      const known = theirs.filter((x) => !unknown(x.placedBy!));
       const byAverage = average || mixed.has(key);
       const through = new Set<string>();
       if (!average) {
         const recorded = (source?: string) =>
           !lots?.length || lots.some((l) => l.source === source);
-        for (const x of counted)
+        for (const x of known)
           if (lot || recorded(x.source)) through.add(x.placedBy!);
         // On its record, though no longer there for the replay to take.
         for (const l of lots ?? []) {
           const got = took
             .filter((x) => x.source === l.source)
-            .filter((x) => counted.includes(x) || !theirs.includes(x))
+            .filter((x) => known.includes(x) || !theirs.includes(x))
             .reduce((a, x) => a + x.quantity, 0);
           if (carriers.has(l.source) && isShort(l.quantity, got))
             through.add(l.source);
@@ -508,6 +603,7 @@ async function walk(
       // A return of it to the supplier: that has to go first in any case.
       if (lot && sourceOf(ModelNameEnum.PurchaseReceipt, lot) === asked)
         through.add(asked);
+      if (ofBill) through.add(asked);
       if (byAverage && !lot)
         for (const c of there.get(key) ?? []) if (!unknown(c)) through.add(c);
       if (through.size) {
@@ -555,7 +651,8 @@ class Exact extends Valuer {
 
 /**
  * The later outflows of `items` that would have cost something else if
- * `asked` hadn't taken goods out there: the ledger replayed with it and
+ * `asked` hadn't taken goods out there, or put a bill's VAT on them (issue
+ * 287): the ledger replayed with it and
  * without it, each outflow costed again in both. Not one posted before it.
  */
 async function outflowsWithout(
@@ -587,7 +684,7 @@ async function outflowsWithout(
       // Issue 287: a bill's own entry may raise its goods too (markNotes).
       note: r.note as boolean | undefined,
     };
-    if (id === asked && quantity < 0) {
+    if (id === asked && quantity <= 0) {
       places.add(key);
       own = r;
     }

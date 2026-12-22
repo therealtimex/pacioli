@@ -10,6 +10,7 @@ import { getInvoiceActions, getTransactionStatusColumn } from '../../helpers';
 import { Invoice } from '../Invoice/Invoice';
 import { PurchaseInvoiceItem } from '../PurchaseInvoiceItem/PurchaseInvoiceItem';
 import { createBatch } from 'models/inventory/helpers';
+import { assertCancelCosts } from 'models/inventory/costsTaken';
 import {
   ReceiptDiscountPart,
   receiptDiscountParts,
@@ -123,6 +124,8 @@ export class PurchaseInvoice extends Invoice {
     await assertNoCorrectionStands(this);
     await assertNoDiscountedReturnStands(this);
     await super.beforeCancel();
+    // Issue 287: later goods went out at a cost that counted its VAT.
+    await assertCancelCosts(this);
   }
 
   /** Issue 221: its stock entries go with it (after the reversal read them). */

@@ -21,10 +21,12 @@ import { ModelNameEnum } from 'models/types';
 import { moneyToString } from './money';
 import type { KeepsCostRow, LaterDocumentRow } from './viewTypes';
 
+/** A bill too: its VAT may be in the cost of its goods (issue 287). */
 const STOCK: string[] = [
   ModelNameEnum.Shipment,
   ModelNameEnum.PurchaseReceipt,
   ModelNameEnum.StockMovement,
+  ModelNameEnum.PurchaseInvoice,
 ];
 /** The words name this many. */
 const NAMED = 5;
