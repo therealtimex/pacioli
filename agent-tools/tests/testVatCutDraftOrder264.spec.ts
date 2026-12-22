@@ -1,0 +1,321 @@
+/**
+ * Issue 264: which shipped goods a draft of an order bills. Each takes off
+ * only the invoices drafted before it, so the first draft, rightly at 8 %, is
+ * not told "don't approve it" once the rest of the order is drafted; and no
+ * unit is billed at 8 % twice. An order of 10: 6 shipped on 30/12/2026, 4 on
+ * 03/01/2027. Synthetic company; every figure is made up (shared rule 9).
+ */
+import { shipmentDays, vatCutReading } from 'models/regionalModels/vn/vatCut';
+import test from 'tape';
+import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { decideApproval } from '../approvals';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+import { vatCutListed } from '../vatCut';
+import { accountName, setupVnTestFyo } from './vnFixture';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const TOKEN = 'test-approver-token-vat-cut-264-01';
+const [DEC, JAN, LATE] = ['2026-12-30', '2027-01-03', '2027-01-05'];
+const CUSTOMER = 'Khách Mẫu';
+const TEN = [{ line: 1, tax: 'VAT-10-OUT' }];
+let tokens: (string | undefined)[] = [];
+const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+setupVnTestFyo(fyo, __filename, { fiscalYear: 2026 });
+
+let seq = 0;
+const write = async (tool: string, input: Record<string, unknown>) =>
+  (
+    await invokeAgentTool(fyo, tool, {
+      idempotencyKey: `vat-cut-order-264-${++seq}`,
+      agentId: 'tro-ly',
+      reason: 'thử thứ tự hóa đơn',
+      ...input,
+    })
+  ).result as Any;
+const ask = async (schemaName: string, name: string) =>
+  (await write('request_approval', { schemaName, name })).approval;
+const approve = (id: string) =>
+  decideApproval(
+    fyo,
+    id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'đã kiểm tra',
+    },
+    TOKEN
+  );
+async function post(schemaName: string, name: string) {
+  await approve((await ask(schemaName, name)).id);
+  return write('submit_document', { schemaName, name });
+}
+async function cancel(name: string) {
+  const on = { schemaName: 'SalesInvoice', name };
+  const req = await write('request_approval', { ...on, action: 'cancel' });
+  await approve(req.approval.id);
+  return write('cancel_document', on);
+}
+const discard = (name: string) =>
+  write('discard_draft', { schemaName: 'SalesInvoice', name });
+const doc = (name: string) =>
+  fyo.doc.getDoc('SalesInvoice', name, { skipDocumentCache: true });
+
+interface Order {
+  name: string;
+  orderItem: string;
+  shipments: string[];
+}
+async function order(parts: [day: string, quantity: number][]): Promise<Order> {
+  const quantity = parts.reduce((n, [, q]) => n + q, 0);
+  const so = await write('create_draft_sales_order', {
+    party: CUSTOMER,
+    date: '2026-12-20',
+    items: [{ item: 'Kệ 8', quantity, rate: '1000000', tax: 'VAT-8-OUT' }],
+  });
+  await write('confirm_order', { order: so.name, reason: 'đồng ý' });
+  const o = {
+    name: so.name as string,
+    orderItem: so.progress.lines[0].orderItem as string,
+    shipments: [] as string[],
+  };
+  for (const [day, q] of parts) await ship(o, day, q);
+  return o;
+}
+async function ship(o: Order, date: string, quantity: number) {
+  const s = await write('draft_shipment_from_order', {
+    order: o.name,
+    date,
+    location: 'Kho Mẫu',
+    lines: [{ orderItem: o.orderItem, quantity }],
+  });
+  await post('Shipment', s.draft.name);
+  o.shipments.push(s.draft.name);
+}
+const bill = async (o: Order, quantity: number, lineTaxes?: typeof TEN) =>
+  (
+    await write('draft_invoice_from_order', {
+      order: o.name,
+      date: LATE,
+      lines: [{ orderItem: o.orderItem, quantity }],
+      ...(lineTaxes ? { lineTaxes } : {}),
+    })
+  ).draft.name as string;
+const refused = (o: Order, quantity: number) =>
+  bill(o, quantity).then(
+    () => null,
+    (e: Any) => e.details?.reason as string
+  );
+/** An 8 % draft's or invoice's day, and whether it is told 8 % had ended. */
+async function at8(name: string) {
+  const l = (await vatCutReading(await doc(name)))!.lines[0];
+  return [l.day, l.ended];
+}
+/** The days its first and last unit left. */
+async function days(name: string) {
+  const d = (await doc(name)) as Any;
+  const { first, last } = await shipmentDays(fyo, d, d.items[0]);
+  return [first, last];
+}
+
+test('setup: a customer, an item at 8 %, stock', async (t) => {
+  tokens = [
+    process.env.PACIOLI_APPROVER_TOKEN,
+    process.env.PACIOLI_AGENT_TOOL_TOKEN,
+  ];
+  process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  await write('create_party', { name: CUSTOMER, role: 'Customer' });
+  await write('create_party', { name: 'NCC Mẫu', role: 'Supplier' });
+  await write('create_location', { name: 'Kho Mẫu' });
+  await write('create_item', {
+    name: 'Kệ 8',
+    for: 'Both',
+    itemType: 'Product',
+    trackItem: true,
+    incomeAccount: accountName('5111'),
+    rate: '1000000',
+    tax: 'VAT-8-OUT',
+  });
+  const r = await write('create_draft_purchase_receipt', {
+    party: 'NCC Mẫu',
+    date: '2026-12-01',
+    items: [
+      { item: 'Kệ 8', quantity: 200, rate: '600000', location: 'Kho Mẫu' },
+    ],
+  });
+  await post('PurchaseReceipt', r.name);
+  t.end();
+});
+
+test('the rest drafted while the first waits: 8 % is still kept', async (t) => {
+  const o = await order([
+    [DEC, 6],
+    [JAN, 4],
+  ]);
+  const six = await bill(o, 6);
+  const four = await bill(o, 4, TEN);
+  const { vatCut } = await ask('SalesInvoice', six);
+  t.equal(vatCut.ended, false);
+  t.match(vatCut.lines[0].words.en, /8% is kept, because .* 30\/12\/2026/);
+  t.doesNotMatch(vatCut.message, /don’t approve/);
+  t.deepEqual(await days(four), [JAN, JAN], 'the rest is January’s');
+
+  // Followed to posting, in the order the advice gives.
+  for (const [name, total] of [
+    [six, '6480000.00'],
+    [four, '4400000.00'],
+  ]) {
+    const posted = await post('SalesInvoice', name);
+    t.equal(posted.document?.grandTotal ?? posted.grandTotal, total);
+  }
+  t.deepEqual(await at8(six), [DEC, false], 'posted: the same');
+  const [listed] = await vatCutListed(fyo, 'sales', [
+    { invoice: six, party: CUSTOMER, rate: '8', isReturn: false },
+  ]);
+  t.equal(listed.ended, false, 'nor does the VAT return ask to check it');
+  t.end();
+});
+
+test('two drafts made in the same instant: by their numbers', async (t) => {
+  const o = await order([
+    [DEC, 6],
+    [JAN, 4],
+  ]);
+  const six = await bill(o, 6);
+  const four = await bill(o, 4, TEN);
+  const [{ created }] = (await fyo.db.getAllRaw('SalesInvoice', {
+    fields: ['created'],
+    filters: { name: six },
+  })) as Any[];
+  await fyo.db.update('SalesInvoice', { name: four, created });
+  const times = (await fyo.db.getAllRaw('SalesInvoice', {
+    fields: ['created'],
+    filters: { name: ['in', [six, four]] },
+  })) as Any[];
+  t.equal(times[0].created, times[1].created, 'one instant');
+  t.deepEqual(await at8(six), [DEC, false]);
+  t.deepEqual(await days(four), [JAN, JAN]);
+  t.end();
+});
+
+test('the first draft changed after the second was made', async (t) => {
+  const o = await order([
+    [DEC, 6],
+    [JAN, 4],
+  ]);
+  const six = await bill(o, 6);
+  await bill(o, 4, TEN);
+  const out = await write('update_draft_invoice', {
+    schemaName: 'SalesInvoice',
+    name: six,
+    party: CUSTOMER,
+    date: '2027-01-06',
+    items: [{ item: 'Kệ 8', quantity: 6, rate: '1000000', tax: 'VAT-8-OUT' }],
+  });
+  t.deepEqual(
+    [out.grandTotal, out.vatCut.ended],
+    ['6480000.00', false],
+    'taken at 8 %'
+  );
+  t.end();
+});
+
+test('the first discarded: drafted again at 8 % only in order', async (t) => {
+  const o = await order([
+    [DEC, 6],
+    [JAN, 4],
+  ]);
+  await discard(await bill(o, 6));
+  const four = await bill(o, 4, TEN);
+  // The 4 are now the first drafted, so they bill December's goods.
+  t.deepEqual(await days(four), [DEC, DEC]);
+  t.equal(await refused(o, 6), 'VAT_CUT_ENDED', 'so 8 % is not used twice');
+  await discard(four);
+  const six = await bill(o, 6);
+  const again = await bill(o, 4, TEN);
+  t.deepEqual(
+    [await at8(six), await days(again)],
+    [
+      [DEC, false],
+      [JAN, JAN],
+    ]
+  );
+  t.end();
+});
+
+test('one cancelled after posting', async (t) => {
+  const o = await order([
+    [DEC, 6],
+    [JAN, 4],
+  ]);
+  const six = await bill(o, 6);
+  const four = await bill(o, 4, TEN);
+  await post('SalesInvoice', six);
+  await post('SalesInvoice', four);
+  await cancel(four);
+  t.deepEqual(await at8(six), [DEC, false], 'the second: the first stays');
+  t.equal(await refused(o, 4), 'VAT_CUT_ENDED', 'and the 4 can’t be at 8 %');
+  await cancel(six);
+  const again = await bill(o, 6);
+  t.deepEqual(await at8(again), [DEC, false], 'both: 8 % for the 6 again');
+  t.equal(await refused(o, 4), 'VAT_CUT_ENDED', 'once');
+  t.end();
+});
+
+test('three parts: each keeps its own goods', async (t) => {
+  const o = await order([
+    [DEC, 3],
+    ['2026-12-31', 3],
+    [JAN, 4],
+  ]);
+  const [a, b] = [await bill(o, 3), await bill(o, 3)];
+  t.equal(await refused(o, 4), 'VAT_CUT_ENDED', 'all 6 of December are used');
+  const c = await bill(o, 4, TEN);
+  t.deepEqual(
+    [await at8(a), await at8(b), await days(c)],
+    [
+      [DEC, false],
+      ['2026-12-31', false],
+      [JAN, JAN],
+    ]
+  );
+  t.end();
+});
+
+test('a part return goes with the invoice it credits', async (t) => {
+  const o = await order([[DEC, 6]]);
+  const six = await bill(o, 6);
+  await post('SalesInvoice', six);
+  const sent = (await fyo.doc.getDoc('Shipment', o.shipments[0])) as Any;
+  const back = await sent.getReturnDoc();
+  await back.set('date', new Date(2027, 0, 2));
+  await back.items[0].set('quantity', -2);
+  await back.sync();
+  await post('Shipment', back.name);
+  const credit = await ((await doc(six)) as Any).getReturnDoc();
+  await credit.set('date', new Date(2027, 0, 2));
+  await credit.set('returnReason', 'trả lại hàng');
+  await credit.items[0].set('quantity', -2);
+  await credit.sync();
+  await post('SalesInvoice', credit.name);
+  // Two left again in January, and are billed by themselves.
+  await ship(o, JAN, 2);
+  t.deepEqual(await at8(six), [DEC, false], 'the first invoice is as it was');
+  t.equal(await refused(o, 2), 'VAT_CUT_ENDED', 'the 2 sent again are not');
+  const two = await bill(o, 2, TEN);
+  t.deepEqual(await days(two), [JAN, JAN]);
+  t.deepEqual(await at8(six), [DEC, false], 'nor does that move it');
+  t.end();
+});
+
+test('cleanup', (t) => {
+  const [approver, agent] = tokens;
+  if (approver === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+  else process.env.PACIOLI_APPROVER_TOKEN = approver;
+  if (agent !== undefined) process.env.PACIOLI_AGENT_TOOL_TOKEN = agent;
+  t.end();
+});
+closeTestFyo(fyo, __filename);
