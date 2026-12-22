@@ -35,7 +35,9 @@ function rowsOf(file: string): AdvanceChartRow[] {
       walk(v, name, rootType);
     }
   };
-  walk(JSON.parse(readFileSync(path.join(DIR, file), 'utf8')).tree, null, '');
+  // The Standard chart's file is the tree itself.
+  const chart = JSON.parse(readFileSync(path.join(DIR, file), 'utf8'));
+  walk(chart.tree ?? chart, null, '');
   return out;
 }
 

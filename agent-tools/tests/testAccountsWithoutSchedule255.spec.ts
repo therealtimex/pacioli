@@ -15,6 +15,8 @@ import { allocationCompany } from './allocationCompany';
 import { je, read } from './companyL241';
 import { Any } from './fa3Company';
 
+const tokenBefore = process.env.PACIOLI_APPROVER_TOKEN;
+
 const M = 1000000;
 let n = 0;
 type Company = Awaited<ReturnType<typeof allocationCompany>>;
@@ -219,4 +221,10 @@ test('an account a company adds itself, in the United States', async (t) => {
     [['Prepaid insurance', 'NO_SCHEDULE']],
     'by its name; tax is not spread'
   );
+});
+
+test('restore the token', (t) => {
+  if (tokenBefore === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+  else process.env.PACIOLI_APPROVER_TOKEN = tokenBefore;
+  t.end();
 });
