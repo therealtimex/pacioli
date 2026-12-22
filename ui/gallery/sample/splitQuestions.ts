@@ -131,6 +131,7 @@ export const ANSWERS: SplitAnswerView[] = [
     began: '2025-01-01',
     ended: null,
     nothingIn: null,
+    reaches: [{ fiscalYear: '2025', state: 'posted', entry: 'JV-0901' }],
     takeBack: { withdrawMemberAgreement: { change: 'APA-0201' } },
   },
   {
@@ -140,6 +141,7 @@ export const ANSWERS: SplitAnswerView[] = [
     began: '2026-01-01',
     ended: '2026-12-31',
     nothingIn: '2026',
+    reaches: [],
     takeBack: { withdrawMemberAgreement: { change: 'APA-0202' } },
   },
   {
@@ -153,6 +155,7 @@ export const ANSWERS: SplitAnswerView[] = [
     purpose: 'member-services',
     member: MEMBERS[0],
     ofHousehold: true,
+    reaches: [],
     takeBack: {
       withdrawCooperativePurpose: {
         documentType: 'JournalEntry',

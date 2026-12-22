@@ -7,6 +7,7 @@
  * (agent-tools/splitQuestions.ts). Nothing here picks an answer: a field
  * starts empty, or with the owner's own earlier answer to look at again.
  */
+import type { InjectionKey, Ref } from 'vue';
 import { addAmounts } from './incomeDistribution';
 import { formatAmount, typedAmount } from './money';
 import type { Lang } from './money';
@@ -16,6 +17,7 @@ import type {
   SplitAnswerView,
   SplitQuestionLineView,
   SplitQuestionsView,
+  SplitYearReached,
 } from '../../../agent-tools/viewTypes';
 
 export type { SplitAnswerView, SplitQuestionLineView, SplitQuestionsView };
@@ -254,18 +256,26 @@ export function answerWords(
 export const sideWords = (side: string, t: T) =>
   t(side === 'shared' ? 'dist.q.lines.shared' : `dims.purpose.${side}`);
 
-export interface YearReached {
-  fiscalYear: string;
-  state: 'posted' | 'named' | 'draft';
-  entry: string;
-}
 /** The settings answer's `cooperativeSplitRequest`, as far as this reads. */
 export interface SplitSaved {
   cooperativeSplitRequest?: Record<
     string,
-    { changed: boolean; reaches?: YearReached[] }
+    { changed: boolean; reaches?: SplitYearReached[] }
   >;
 }
+
+/** That an answer counts in a year with a distribution, and what of it. */
+export const reachWords = (r: SplitYearReached, t: T) =>
+  t(r.state === 'draft' ? 'dist.q.reaches.draft' : 'dist.q.reaches.posted', {
+    year: r.fiscalYear,
+    entry: r.entry,
+  });
+
+/** The page's: the reason last given on it, offered for the next answer. */
+export const LAST_REASON: InjectionKey<Ref<string>> = Symbol('last reason');
+/** It, short enough for a button. */
+export const shortReason = (reason: string) =>
+  reason.length > 60 ? `${reason.slice(0, 60).trimEnd()}…` : reason;
 
 /** What was recorded, with the distributions it reaches. */
 export function savedWords(saved: SplitSaved, back: boolean, t: T): string {
@@ -273,19 +283,7 @@ export function savedWords(saved: SplitSaved, back: boolean, t: T): string {
   if (all.length && all.every((r) => !r.changed)) return t('dist.q.same');
   return [
     t(back ? 'dist.q.takenBack' : 'dist.q.recorded'),
-    ...all
-      .flatMap((r) => r.reaches ?? [])
-      .map((r) =>
-        t(
-          r.state === 'draft'
-            ? 'dist.q.reaches.draft'
-            : 'dist.q.reaches.posted',
-          {
-            year: r.fiscalYear,
-            entry: r.entry,
-          }
-        )
-      ),
+    ...all.flatMap((r) => r.reaches ?? []).map((r) => reachWords(r, t)),
   ].join(' ');
 }
 

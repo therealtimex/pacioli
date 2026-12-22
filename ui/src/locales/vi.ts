@@ -10984,6 +10984,10 @@ export default language({
     'dist.q.missing':
       'Hãy điền mục này.',
     'dist.q.recorded': 'Đã ghi nhận.',
+    'dist.q.done':
+      'Bạn đã trả lời hết: thu nhập năm {year} đã được tách.',
+    'dist.q.lastReason':
+      'Dùng lại lý do trước: “{reason}”',
     'dist.q.takenBack': 'Đã rút lại.',
     'dist.q.same':
       'Không có gì thay đổi: nội dung này đã được ghi nhận trước đó.',

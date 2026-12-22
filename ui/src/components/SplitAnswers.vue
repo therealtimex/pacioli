@@ -6,11 +6,12 @@
  * (the server refuses); then the page says so in place of the button. The
  * question about interest, which holds nothing up, is asked here too.
  */
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { t } from '../lib/session';
 import { amt, day, when } from '../lib/format';
 import {
   answerWords,
+  reachWords,
   type SplitAnswerView,
   type SplitSaved,
   type SplitWrite,
@@ -46,10 +47,18 @@ const rows = computed(() =>
       reason: a.reason,
     }),
     fixed: a.what === 'statement' && !!props.closed,
+    reaches: a.what === 'statement' ? [] : a.reaches,
     back: a.takeBack as SplitWrite,
   }))
 );
 const taking = ref('');
+/** Asked first, with the posted years it reaches; the keyboard follows. */
+async function take(i: number, key: string) {
+  taking.value = key;
+  await nextTick();
+  if (typeof document !== 'undefined')
+    document.getElementById(`split-${key ? 'taking' : 'take'}-${i}`)?.focus();
+}
 function taken(answer: SplitSaved) {
   taking.value = '';
   emit('saved', answer, true);
@@ -136,14 +145,30 @@ const writeInterest = (): SplitWrite | null =>
           <template v-if="owner && !r.fixed">
             <Button
               v-if="taking !== r.key"
+              :id="`split-take-${i}`"
               variant="outline"
               size="sm"
               :aria-label="t('dist.a.takeBackOf', { answer: r.words })"
               data-test="split-take-back"
-              @click="taking = r.key"
+              @click="take(i, r.key)"
               >{{ t('dist.a.takeBack') }}</Button
             >
-            <template v-else>
+            <div
+              v-else
+              :id="`split-taking-${i}`"
+              role="group"
+              tabindex="-1"
+              class="space-y-2"
+              :aria-label="t('dist.a.takeBackOf', { answer: r.words })"
+            >
+              <p
+                v-for="y in r.reaches"
+                :key="y.fiscalYear"
+                class="max-w-prose text-sm"
+                data-test="split-back-reaches"
+              >
+                {{ reachWords(y, t) }}
+              </p>
               <p
                 v-if="closed"
                 class="max-w-prose text-sm"
@@ -156,10 +181,10 @@ const writeInterest = (): SplitWrite | null =>
                 cancel
                 :label="t('dist.a.takeBack')"
                 :write="() => r.back"
-                @cancel="taking = ''"
+                @cancel="take(i, '')"
                 @saved="taken"
               />
-            </template>
+            </div>
           </template>
         </li>
       </ul>

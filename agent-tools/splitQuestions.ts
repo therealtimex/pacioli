@@ -37,6 +37,7 @@ import { PendingAmount } from 'models/cooperative/yearSides';
 import { COOP_YEAR_STATEMENT } from 'models/cooperative/yearStatements';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
+import { YearReach } from './coopYearsReached';
 import {
   listSidesOffered,
   MarkReads,
@@ -228,11 +229,10 @@ export async function splitQuestions(
   const y = e.year;
   const of = (...whys: PendingAmount['why'][]) =>
     y.pending.find((p) => whys.includes(p.why));
-  const key = (p: PendingAmount) => `${p.documentType}\n${p.document}`;
-  const waits = y.pending.filter((p) => p.why === 'agreement');
-  const already = new Set(waits.map(key));
+  // Never the same document twice: sales wait in the split, and use waits for
+  // bills, or for the sales of a year that can't be separated.
   const agreements = await agreementsAsked(
-    [...waits, ...e.useWaits.filter((p) => !already.has(key(p)))],
+    [...y.pending.filter((p) => p.why === 'agreement'), ...e.useWaits],
     documents,
     money
   );
@@ -348,6 +348,7 @@ export async function splitAnswers(
 ): Promise<SplitAnswerView[]> {
   const { fiscalYear, fromDate, toDate } = year;
   const out: SplitAnswerView[] = [];
+  const reach = new YearReach(fyo, true);
   for (const kind of VALUE_KINDS) {
     const [row] = await statements(fyo, fiscalYear, kind);
     if (!row) continue;
@@ -365,9 +366,13 @@ export async function splitAnswers(
   }
   if (fyo.schemaMap[COOPERATIVE_AGREEMENT]) {
     const at = await recordedAt(fyo, COOPERATIVE_AGREEMENT);
-    const { written, nothing } = await agreementsInForce(fyo);
-    const add = (a: Agreement, none: boolean) => {
+    const now = await agreementsInForce(fyo);
+    const add = async (a: Agreement, none: boolean) => {
       if (a.began > toDate || (a.ended && a.ended < fromDate)) return;
+      const without = {
+        written: now.written.filter((x) => x !== a),
+        nothing: now.nothing.filter((x) => x !== a),
+      };
       out.push({
         what: 'agreement',
         party: a.party,
@@ -377,11 +382,12 @@ export async function splitAnswers(
         by: a.approverId,
         at: at.get(a.row) ?? '',
         reason: a.reason,
+        reaches: await reach.agreement(a.party, now, without),
         takeBack: { withdrawMemberAgreement: { change: a.change } },
       });
     };
-    written.forEach((a) => add(a, false));
-    nothing.forEach((a) => add(a, true));
+    for (const a of now.written) await add(a, false);
+    for (const a of now.nothing) await add(a, true);
   }
   if (fyo.schemaMap[COOPERATIVE_MARK]) {
     const at = await recordedAt(fyo, COOPERATIVE_MARK);
@@ -407,6 +413,7 @@ export async function splitAnswers(
         by: m.approverId,
         at: at.get(m.row) ?? '',
         reason: m.reason,
+        reaches: await reach.documents([m]),
         takeBack: {
           withdrawCooperativePurpose: { documentType, document, line },
         },

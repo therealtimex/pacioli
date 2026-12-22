@@ -11803,6 +11803,10 @@ export default language({
     'dist.q.missing':
       'Uzupełnij to pole.',
     'dist.q.recorded': 'Zapisano.',
+    'dist.q.done':
+      'To była ostatnia odpowiedź: dochód za {year} jest podzielony.',
+    'dist.q.lastReason':
+      'Użyj poprzedniego powodu: „{reason}”',
     'dist.q.takenBack': 'Wycofano.',
     'dist.q.same':
       'Nic się nie zmieniło: to było już zapisane.',

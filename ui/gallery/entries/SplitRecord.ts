@@ -1,8 +1,8 @@
 import { h } from 'vue';
 import SplitRecord from '../../src/components/SplitRecord.vue';
+import { t } from '../../src/lib/session';
 import type { SplitWrite } from '../../src/lib/splitQuestions';
 import { as, SIGNED_IN, steps } from '../as';
-import { LONG_WORD } from '../demo';
 import { answered, refused, WAITING } from '../sampleApi';
 import type { Answers } from '../sampleApi';
 import { SAMPLE_NAMES } from '../sample/settings';
@@ -99,11 +99,13 @@ export default defineEntry({
     {
       id: 'long',
       kind: 'long',
-      label: 'A long button',
-      render: view(
-        { setApprovalSettings: SAVED },
-        { label: `Record ${LONG_WORD}` }
-      ),
+      // The label is one of the page's own words, never a company's data.
+      label: 'The longest button there is',
+      render: () =>
+        view(
+          { setApprovalSettings: SAVED },
+          { label: t('dist.q.lines.record', { count: 1234 }), cancel: true }
+        )(),
     },
   ],
   notApplicable: {

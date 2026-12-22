@@ -11224,6 +11224,10 @@ export default language({
     'dist.q.missing':
       'Fill this in.',
     'dist.q.recorded': 'Recorded.',
+    'dist.q.done':
+      'That was the last answer: {year}’s income is split.',
+    'dist.q.lastReason':
+      'Use the last reason: “{reason}”',
     'dist.q.takenBack': 'Taken back.',
     'dist.q.same':
       'Nothing changed: that was already recorded.',

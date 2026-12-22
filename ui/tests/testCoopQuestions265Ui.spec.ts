@@ -18,6 +18,7 @@ import {
   noChoice,
   partsBy,
   savedWords,
+  shortReason,
   SPLIT_BLOCKS,
   taxSum,
   typedIn,
@@ -111,6 +112,43 @@ const year = (o: Any = {}): Any => ({
   answers: [],
   ...o,
 });
+/** The finance architect's example: 20 from members, 50 from others. */
+const SPLIT = {
+  fiscalYear: '2026',
+  fromDate: '2026-01-01',
+  toDate: '2026-12-31',
+  preview: true,
+  incomeAfterTax: '70000000',
+  fromMembers: '20000000',
+  fromOthers: '50000000',
+  basis: {
+    revenue: '200000000',
+    sharedCosts: '0',
+    incomeTax: '0',
+    beforeTax: { members: '20000000', others: '50000000', fund: '0' },
+    afterTax: { members: '20000000', others: '50000000', fund: '0' },
+    notSeparable: false,
+  },
+  funds: [],
+  fromMembersLeft: '20000000',
+  fromOthersLeft: '50000000',
+  fromMembersByUse: '20000000',
+  fromMembersByCapital: '0',
+  fromOthersByUse: '50000000',
+  fromOthersByCapital: '0',
+  useShare: 10000,
+  externalBasis: 'use',
+  useMeasure: 'sales',
+  totalUse: '100000000',
+  totalCapitalDays: '0',
+  members: [],
+  words: [],
+  notes: [],
+  fallbacks: [],
+  notCounted: [],
+  outsideAgreement: [],
+  entriesNotInUse: [],
+};
 const asks = (o: Any): Any => year({ questions: { ...QUESTIONS, ...o } });
 
 type On = Record<string, ((e: unknown) => unknown) | undefined>;
@@ -580,6 +618,69 @@ test('265: the answers: each taken back by its own request; none of the year’s
       c.page.unmount();
     }
   t.equal(closedWords([{ name: 'D', status: 'draft' }], '2026', String), '');
+  t.end();
+});
+
+test('265: the last answer: the split comes first, under a short warning', async (t) => {
+  for (const lang of LANGS) {
+    const last = asks({ open: ['tax'], tax: { amount: '0', moved: false } });
+    const p = await open(last, {
+      lang,
+      next: [year({ questions: null, refusal: null, distribution: SPLIT })],
+    });
+    t.equal(p.page.one('dist-split-done'), null, 'not while one is left');
+    for (const x of ['members', 'others', 'fund'])
+      await p.type(`split-tax-${x}`, '0');
+    await p.save('split-tax');
+    const done = p.page.one('dist-split-done');
+    const words = flat(done);
+    const at = [
+      translate(lang, 'dist.q.done', { year: '2026' }),
+      translate(lang, 'dist.check.page'),
+      flat(p.page.one('dist-split-done-figures')),
+    ].map((w) => words.indexOf(w));
+    t.ok(
+      at.every((x, i) => x >= 0 && x > (at[i - 1] ?? -1)),
+      `${lang}: answered, the warning, the figures`
+    );
+    t.ok(/20\D000\D000/.test(words) && /50\D000\D000/.test(words), words);
+    const all = allNodes(p.page.root);
+    t.ok(
+      all.indexOf(done!) < all.indexOf(p.page.one('dist-check')!),
+      'the whole warning follows'
+    );
+    t.equal(p.page.byTest('dist-split-notice').length, 0, 'said once');
+    p.page.unmount();
+  }
+  t.end();
+});
+
+test('265: before Take back: the posted years it reaches, by name; and the last reason, if wanted', async (t) => {
+  const p = await open(year({ answers: ANSWERS }));
+  await p.click('split-take-back', 2);
+  t.equal(
+    flat(p.page.one('split-back-reaches')),
+    translate('en', 'dist.q.reaches.posted', { year: '2025', entry: 'JV-0901' })
+  );
+  t.equal(p.sent.length, 0, 'said before it is sent');
+  await p.click('split-back-2-cancel');
+  t.equal(p.page.one('split-back-reaches'), null);
+  t.equal(p.page.byTest('split-take-back').length, 5, 'left as it was');
+  await p.click('split-take-back', 3);
+  t.equal(p.page.one('split-back-reaches'), null, 'this one reaches none');
+  t.equal(p.page.one('split-back-3-last-reason'), null, 'no reason given yet');
+  await p.save('split-back-3', 'Kế toán đã xem (thử)');
+  await p.click('split-toggle', 3);
+  t.equal(p.value('split-tax-reason'), '', 'not filled in by itself');
+  t.equal(
+    flat(p.page.one('split-tax-last-reason')),
+    translate('en', 'dist.q.lastReason', { reason: 'Kế toán đã xem (thử)' })
+  );
+  await p.click('split-tax-last-reason');
+  t.equal(p.value('split-tax-reason'), 'Kế toán đã xem (thử)');
+  t.equal(p.page.one('split-tax-last-reason'), null);
+  t.equal(shortReason('x'.repeat(100)), `${'x'.repeat(60)}…`);
+  p.page.unmount();
   t.end();
 });
 

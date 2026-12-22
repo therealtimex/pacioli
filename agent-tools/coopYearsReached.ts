@@ -8,7 +8,8 @@
  *   is posted, or is the accountant's entry the owner named.
  * - What a line was for, and a member's agreement, are always recorded, as
  *   another year may need them (a return follows its sale into the next
- *   year). The answer then names the years it reaches.
+ *   year). The answer then names the years it reaches, and the page names
+ *   them before one is taken back.
  *
  * Nothing here says to cancel a posted distribution: once members were
  * paid, the books would then say that they owe the cooperative.
@@ -75,16 +76,6 @@ export async function yearDistributions(
   );
 }
 
-const withDates = async (fyo: Fyo, years: YearDistribution[]) => {
-  const out: Dated[] = [];
-  for (const y of years)
-    out.push({ ...y, ...(await distributionYear(fyo, y.fiscalYear)) });
-  return out;
-};
-
-const holding = (years: readonly Dated[], date: string) =>
-  years.filter((y) => y.fromDate <= date && date <= y.toDate);
-
 const undated = ({ fiscalYear, state, entry }: Dated): YearDistribution => ({
   fiscalYear,
   state,
@@ -96,101 +87,148 @@ export interface MarkedDocument {
   document: string;
 }
 
-/** The years in which these documents, or what follows them, count. */
-async function yearsOfDocuments(
-  fyo: Fyo,
-  years: readonly Dated[],
-  documents: readonly MarkedDocument[]
-): Promise<YearDistribution[]> {
-  const reached = new Set<Dated>();
-  const add = (date: string) =>
-    holding(years, date).forEach((y) => reached.add(y));
-  const byType = new Map<string, Set<string>>();
-  for (const { documentType, document } of documents)
-    byType.set(
-      documentType,
-      (byType.get(documentType) ?? new Set()).add(document)
-    );
-  for (const [type, names] of byType) {
-    const returns = !!fyo.getField(type, 'returnAgainst');
-    const heads = (await fyo.db.getAllRaw(type, {
-      fields: ['name', 'date', ...(returns ? ['returnAgainst'] : [])],
-      filters: { submitted: true, cancelled: false },
-    })) as Row[];
-    for (const h of heads)
-      if (names.has(text(h.name)) || names.has(text(h.returnAgainst)))
-        add(day(h.date));
-  }
-  // The cost of goods shipped is on the side of their sale.
-  const sales = byType.get(ModelNameEnum.SalesInvoice);
-  if (sales && fyo.schemaMap[ModelNameEnum.Shipment]) {
-    const shipped = new ShipmentSales(fyo);
-    const heads = (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
-      fields: ['name', 'date'],
-      filters: { submitted: true, cancelled: false },
-    })) as Row[];
-    for (const h of heads) {
-      const date = day(h.date);
-      // Only one that could name a year not named yet.
-      if (!holding(years, date).some((y) => !reached.has(y))) continue;
-      const sold = await shipped.soldOn(text(h.name));
-      if (sold.some((u) => u.invoice && sales.has(u.invoice))) add(date);
-    }
-  }
-  return years.filter((y) => reached.has(y)).map(undated);
-}
-
-/** The years with a distribution that a mark on these documents reaches. */
-export async function yearsMarksReach(
-  fyo: Fyo,
-  documents: readonly MarkedDocument[]
-): Promise<YearDistribution[]> {
-  const years = await withDates(fyo, await yearDistributions(fyo));
-  return years.length ? yearsOfDocuments(fyo, years, documents) : [];
-}
-
 /**
- * The years with a distribution in which a member has business that an
- * agreement recorded or taken back changes. By the day the agreement is
- * looked up on: a return's is its original's.
+ * The years with a distribution that marks and agreements reach. It reads
+ * each table once, so make one for each request. `closedOnly`: only years
+ * whose distribution is posted or named.
  */
-export async function yearsAgreementReaches(
-  fyo: Fyo,
-  party: string,
-  before: Agreements,
-  after: Agreements
-): Promise<YearDistribution[]> {
-  const years = await withDates(fyo, await yearDistributions(fyo));
-  if (!years.length) return [];
-  const changes = (date: string) =>
-    agreementOn(before, party, date) !== agreementOn(after, party, date);
-  const documents: MarkedDocument[] = [];
-  for (const type of [
-    ModelNameEnum.SalesInvoice,
-    ModelNameEnum.PurchaseInvoice,
-  ])
-    for (const h of (await fyo.db.getAllRaw(type, {
-      fields: ['name', 'date', 'returnAgainst'],
-      filters: { party, submitted: true, cancelled: false },
-    })) as Row[])
-      if (!h.returnAgainst && changes(day(h.date)))
-        documents.push({ documentType: type, document: text(h.name) });
-  for (const [name, entry] of await entryParties(fyo))
-    if (
-      [...entry.debit, ...entry.credit].includes(party) &&
-      changes(entry.date)
-    )
-      documents.push({
-        documentType: ModelNameEnum.JournalEntry,
-        document: name,
-      });
-  // Named by the owner: a household's sale, or an entry's income.
-  for (const m of await marksInForce(fyo)) {
-    if (m.member !== party) continue;
-    const date = day(await fyo.getValue(m.documentType, m.document, 'date'));
-    if (changes(date)) documents.push(m);
+export class YearReach {
+  private readonly kept = new Map<string, Promise<unknown>>();
+
+  constructor(private readonly fyo: Fyo, private readonly closedOnly = false) {}
+
+  private once<T>(key: string, read: () => Promise<T>): Promise<T> {
+    const kept = (this.kept.get(key) as Promise<T> | undefined) ?? read();
+    this.kept.set(key, kept);
+    return kept;
   }
-  return yearsOfDocuments(fyo, years, documents);
+
+  private years = () =>
+    this.once('years', async () => {
+      const out: Dated[] = [];
+      for (const y of await yearDistributions(this.fyo))
+        if (!this.closedOnly || y.state !== 'draft')
+          out.push({
+            ...y,
+            ...(await distributionYear(this.fyo, y.fiscalYear)),
+          });
+      return out;
+    });
+
+  /** The posted documents of a type. */
+  private heads = (type: string) =>
+    this.once(`heads\n${type}`, async () => {
+      const more = ['party', 'returnAgainst'].filter((f) =>
+        this.fyo.getField(type, f)
+      );
+      return (await this.fyo.db.getAllRaw(type, {
+        fields: ['name', 'date', ...more],
+        filters: { submitted: true, cancelled: false },
+      })) as Row[];
+    });
+
+  private dates = (type: string) =>
+    this.once(
+      `dates\n${type}`,
+      async () =>
+        new Map(
+          (await this.heads(type)).map((h) => [text(h.name), day(h.date)])
+        )
+    );
+
+  /** By document of a type, the years in which it, or its return, counts. */
+  private counted = (type: string) =>
+    this.once(`counted\n${type}`, async () => {
+      const years = await this.years();
+      const out = new Map<string, Set<Dated>>();
+      const add = (document: string, date: string) => {
+        for (const y of years)
+          if (y.fromDate <= date && date <= y.toDate)
+            out.set(document, (out.get(document) ?? new Set()).add(y));
+      };
+      for (const h of await this.heads(type)) {
+        add(text(h.name), day(h.date));
+        if (h.returnAgainst) add(text(h.returnAgainst), day(h.date));
+      }
+      // The cost of goods shipped is on the side of their sale.
+      if (
+        type === (ModelNameEnum.SalesInvoice as string) &&
+        this.fyo.schemaMap[ModelNameEnum.Shipment]
+      ) {
+        const shipped = new ShipmentSales(this.fyo);
+        for (const h of await this.heads(ModelNameEnum.Shipment))
+          for (const { invoice } of await shipped.soldOn(text(h.name)))
+            if (invoice) add(invoice, day(h.date));
+      }
+      return out;
+    });
+
+  /** The years that a mark on these documents reaches. */
+  async documents(
+    documents: readonly MarkedDocument[]
+  ): Promise<YearDistribution[]> {
+    const years = await this.years();
+    if (!years.length) return [];
+    const reached = new Set<Dated>();
+    for (const { documentType, document } of documents)
+      for (const y of (await this.counted(documentType)).get(document) ?? [])
+        reached.add(y);
+    return years.filter((y) => reached.has(y)).map(undated);
+  }
+
+  /**
+   * Each party's business that an agreement decides, by the day it is looked
+   * up on: a return's is its original's, so returns aren't listed.
+   */
+  private business = () =>
+    this.once('business', async () => {
+      const out = new Map<string, (MarkedDocument & { date: string })[]>();
+      const add = (
+        party: string,
+        documentType: string,
+        document: string,
+        date: string
+      ) => {
+        const theirs = out.get(party) ?? [];
+        out.set(party, theirs);
+        theirs.push({ documentType, document, date });
+      };
+      for (const type of [
+        ModelNameEnum.SalesInvoice,
+        ModelNameEnum.PurchaseInvoice,
+      ])
+        for (const h of await this.heads(type))
+          if (!h.returnAgainst)
+            add(text(h.party), type, text(h.name), day(h.date));
+      for (const [name, e] of await entryParties(this.fyo))
+        for (const party of new Set([...e.debit, ...e.credit]))
+          add(party, ModelNameEnum.JournalEntry, name, e.date);
+      // Named by the owner: a household's sale, or an entry's income.
+      for (const { member, documentType, document } of await marksInForce(
+        this.fyo
+      )) {
+        if (!member) continue;
+        const date = (await this.dates(documentType)).get(document);
+        if (date) add(member, documentType, document, date);
+      }
+      return out;
+    });
+
+  /** The years with a member's business that a change of agreements changes. */
+  async agreement(
+    party: string,
+    before: Agreements,
+    after: Agreements
+  ): Promise<YearDistribution[]> {
+    if (!(await this.years()).length) return [];
+    const theirs = (await this.business()).get(party) ?? [];
+    return this.documents(
+      theirs.filter(
+        ({ date }) =>
+          agreementOn(before, party, date) !== agreementOn(after, party, date)
+      )
+    );
+  }
 }
 
 /** What the answer to a write adds about the years it reaches. */

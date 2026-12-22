@@ -73,8 +73,7 @@ import {
   YearDistribution,
   yearClosedWords,
   yearDistributions,
-  yearsAgreementReaches,
-  yearsMarksReach,
+  YearReach,
   yearsReachedWords,
 } from './coopYearsReached';
 import { AgentToolError, fieldError } from './errors';
@@ -677,7 +676,7 @@ export async function markCooperativePurposes(
       `Recorded what ${next.length} line${
         next.length === 1 ? ' was' : 's were'
       } for. The documents themselves are unchanged.`,
-      await yearsMarksReach(fyo, next)
+      await new YearReach(fyo).documents(next)
     );
   });
 }
@@ -719,7 +718,7 @@ export async function withdrawCooperativePurpose(
     return recorded(
       actionId,
       `Withdrawn. That line of ${document} counts as it did without the mark.`,
-      await yearsMarksReach(fyo, [{ documentType, document }])
+      await new YearReach(fyo).documents([{ documentType, document }])
     );
   });
 }
@@ -787,7 +786,7 @@ export async function recordMemberAgreement(
 
 /** The years reached by what was just recorded or taken back. */
 const reachedSince = async (fyo: Fyo, party: string, before: Agreements) =>
-  yearsAgreementReaches(fyo, party, before, await agreementsInForce(fyo));
+  new YearReach(fyo).agreement(party, before, await agreementsInForce(fyo));
 
 /** No two rows of a member may share a day, an agreement or "nothing". */
 function checkOverlap(

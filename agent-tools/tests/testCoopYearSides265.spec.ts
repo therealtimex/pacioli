@@ -1756,6 +1756,14 @@ test('an entry’s income for members goes by the only party it names, as an inv
     (e: Any) => JSON.stringify(e.details ?? e.message)
   );
   t.ok(refused?.includes('PURPOSE_NOT_MEMBER'), 'the agent can’t draft it so');
+  const produce = await income(b, 'member-produce', [[BUYER, 20]]).then(
+    () => null,
+    (e: Any) => JSON.stringify(e.details ?? e.message)
+  );
+  t.ok(
+    produce?.includes('PURPOSE_NOT_MEMBER'),
+    'nor produce resold: only the owner may say so'
+  );
   const plain = await income(b, '', [[BUYER, 20]]);
   await b.post('JournalEntry', plain);
   t.equal(
@@ -2114,9 +2122,12 @@ test('income from a member by entry is named beside the distribution: it is in n
 });
 
 /** The accountant's own entry for 2026, named by the owner. */
-async function nameAccountants(b: Awaited<ReturnType<typeof books>>) {
+async function nameAccountants(
+  b: Awaited<ReturnType<typeof books>>,
+  fiscalYear = '2026'
+) {
   const made = await b.write('create_draft_journal_entry', {
-    date: '2027-02-01',
+    date: `${Number(fiscalYear) + 1}-02-01`,
     lines: [
       { account: b.acc('4211'), debit: String(M) },
       { account: b.acc('3388'), credit: String(M) },
@@ -2124,7 +2135,7 @@ async function nameAccountants(b: Awaited<ReturnType<typeof books>>) {
   });
   const entry = await b.post('JournalEntry', String(made.name));
   await nameDistributionEntry(b.fyo, {
-    fiscalYear: '2026',
+    fiscalYear,
     entry,
     ...SAID,
     approverKind: 'human',
@@ -2325,6 +2336,105 @@ test('a mark on a sale reaches the year its goods were shipped in; an agreement,
     [['2026', 'named', first]],
     'from 2027 on: 2026’s sale is then outside it'
   );
+  t.end();
+});
+
+test('an answer reaches only the years it counts in, and the page says which before it is taken back', async (t) => {
+  // A return in 2027 of what 2026 bought: 2027 has the distribution.
+  const b = await books(false);
+  const bill = await b.invoice('PurchaseInvoice', SUPPLIER, INPUTS, 80);
+  const kept = await b.invoice('PurchaseInvoice', SUPPLIER, OTHER, 5);
+  await b.takeBack('PurchaseInvoice', bill, '2027-02-10');
+  const later = await nameAccountants(b, '2027');
+  const named = [{ fiscalYear: '2027', state: 'named', entry: later }];
+  const mark = async (name: string) =>
+    (
+      await told(b, {
+        cooperativePurposes: [
+          {
+            ...(await b.lineOf('PurchaseInvoice', name, 0)),
+            purpose: 'others',
+          },
+        ],
+      })
+    ).years;
+  t.deepEqual(await mark(bill), [['2027', 'named', later]], 'by its return');
+  t.deepEqual(await mark(kept), [], 'and 2026’s own has none');
+  await b.agree('2025-01-01', '2025-12-31');
+  const marks = async (year: string) =>
+    (await incomeDistributionPage(b.fyo, year)).answers.map((a) =>
+      a.what === 'mark' ? [a.document, a.reaches] : a.what
+    );
+  t.deepEqual(
+    await marks('2026'),
+    [
+      [bill, named],
+      [kept, []],
+    ],
+    '2026: both marks, and no agreement that ended before it'
+  );
+  t.deepEqual(await marks('2027'), [[bill, named]], '2027: the one returned');
+
+  // An agreement reaches a year only where it changes the member's business.
+  const c = await books(false);
+  await c.admit(SECOND);
+  const own = await c.invoice('SalesInvoice', MEMBER, INPUTS, 100);
+  await c.agree('2026-01-01', '2026-12-31');
+  const house = await c.invoice('SalesInvoice', BUYER, INPUTS, 10);
+  await c.mark('SalesInvoice', house, 0, 'member-goods', SECOND);
+  const entry = await nameAccountants(c);
+  const reached = [['2026', 'named', entry]];
+  t.deepEqual(
+    (await told(c, { memberAgreement: { party: MEMBER, began: '2027-01-01' } }))
+      .years,
+    [],
+    'one from 2027 on leaves 2026 as it was'
+  );
+  t.deepEqual(
+    (await told(c, { memberAgreement: { party: SECOND, began: '2026-01-01' } }))
+      .years,
+    reached,
+    'the member whose household a sale was for'
+  );
+  const { answers } = await incomeDistributionPage(c.fyo, '2026');
+  t.deepEqual(
+    answers.map((a) =>
+      a.what === 'statement'
+        ? a.kind
+        : [
+            a.what === 'mark' ? a.document : a.party,
+            a.reaches.map((y) => [y.fiscalYear, y.state, y.entry]),
+          ]
+    ),
+    [
+      [MEMBER, reached],
+      [SECOND, reached],
+      [house, reached],
+    ],
+    `the page: ${own} and ${house} are in 2026`
+  );
+
+  // A member only a journal entry names.
+  const e = await books(false);
+  const fee = await income(e, 'member-services', [[MEMBER, 20]]);
+  await e.post('JournalEntry', fee);
+  const first = await nameAccountants(e);
+  t.deepEqual(
+    (await told(e, { memberAgreement: { party: MEMBER, began: '2026-01-01' } }))
+      .years,
+    [['2026', 'named', first]]
+  );
+
+  // A draft isn't there yet for good: the page doesn't warn.
+  const d = await books(false);
+  await d.invoice('SalesInvoice', MEMBER, INPUTS, 100);
+  await d.agree('2026-01-01');
+  await d.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  const [agreed] = (await incomeDistributionPage(d.fyo, '2026')).answers;
+  t.deepEqual(agreed.what === 'agreement' && agreed.reaches, []);
   t.end();
 });
 

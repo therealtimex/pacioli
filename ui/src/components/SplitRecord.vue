@@ -6,13 +6,18 @@
  * `write` returns null while the answer isn't whole: nothing is sent, and
  * the question marks what is missing (`tried`).
  */
-import { nextTick, ref } from 'vue';
+import { inject, nextTick, ref } from 'vue';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { ownerAct } from '../lib/companies';
 import { coopRefusal } from '../lib/coopRefusal';
 import { day, num } from '../lib/format';
-import type { SplitSaved, SplitWrite } from '../lib/splitQuestions';
+import {
+  LAST_REASON,
+  shortReason,
+  type SplitSaved,
+  type SplitWrite,
+} from '../lib/splitQuestions';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import FieldError from './ui/FieldError.vue';
@@ -33,6 +38,12 @@ const emit = defineEmits<{
 }>();
 
 const reason = ref('');
+/** Offered, never filled in by itself: each answer has its own reason. */
+const last = inject(LAST_REASON, ref(''));
+function useLast() {
+  reason.value = last.value;
+  void focus(`${props.id}-reason`);
+}
 const tried = ref(false);
 const sending = ref(false);
 const error = ref<{ text: string; en: boolean } | null>(null);
@@ -55,6 +66,7 @@ async function save() {
       ...write,
       ...ownerAct(session.name, reason.value),
     });
+    last.value = reason.value.trim();
     reason.value = '';
     tried.value = false;
     emit('saved', answer as SplitSaved);
@@ -89,6 +101,15 @@ async function save() {
       <FieldError v-if="tried && !reason.trim()" field="splitReason">{{
         t('decide.needReason')
       }}</FieldError>
+      <button
+        v-if="last && !reason"
+        type="button"
+        class="link text-left text-sm wrap-anywhere"
+        :data-test="`${id}-last-reason`"
+        @click="useLast"
+      >
+        {{ t('dist.q.lastReason', { reason: shortReason(last) }) }}
+      </button>
     </div>
     <Alert
       v-if="error"

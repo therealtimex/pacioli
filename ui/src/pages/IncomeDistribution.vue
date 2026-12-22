@@ -18,7 +18,7 @@
  * progress", the refusal and "posted entry moved" notes; an entry's warning
  * an attention at the entry. The funds and members tables are unchanged.
  */
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, provide, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import { api, token } from '../lib/useApi';
@@ -46,7 +46,12 @@ import {
   refusalWords,
   type IncomeDistributionPageView,
 } from '../lib/incomeDistribution';
-import { closedWords, savedWords, type SplitSaved } from '../lib/splitQuestions';
+import {
+  closedWords,
+  LAST_REASON,
+  savedWords,
+  type SplitSaved,
+} from '../lib/splitQuestions';
 import { errorWords } from '../lib/pageState';
 import DistributionEntryNamed from '../components/DistributionEntryNamed.vue';
 import DistributionSplitNotice from '../components/DistributionSplitNotice.vue';
@@ -98,9 +103,14 @@ async function onNamed(words: string) {
 /** Issue 265 step 5: an answer about the split recorded, or taken back. What
  * was typed in the other questions stays (keep). */
 const splitNotice = ref('');
+/** The last question was just answered: the split comes first (Product/UX). */
+const splitDone = ref(false);
+provide(LAST_REASON, ref(''));
 async function onSplit(answer: SplitSaved, back = false) {
+  const asking = !!page.value?.questions;
   await view.load({ keep: true });
   splitNotice.value = savedWords(answer, back, t);
+  splitDone.value = asking && !back && !page.value?.questions && !!d.value;
   // While questions are left, SplitQuestions keeps the keyboard by them.
   if (page.value?.questions && !back) return;
   await nextTick();
@@ -114,6 +124,7 @@ watch(
   () => {
     namedNotice.value = '';
     splitNotice.value = '';
+    splitDone.value = false;
     allMembers.value = false;
     filterText.value = '';
     void view.load();
@@ -199,6 +210,14 @@ const fundIncome = computed(() => {
   const sum = addAmounts((d.value?.funds ?? []).map((f) => f.ownIncome));
   return /[1-9]/.test(sum) ? sum : '';
 });
+/** Whose income it is, in one line: members', others', the fund's own. */
+const splitWords = computed(() =>
+  t(fundIncome.value ? 'dist.splitFund' : 'dist.split', {
+    members: money(d.value?.fromMembers ?? '0'),
+    others: money(d.value?.fromOthers ?? '0'),
+    fund: money(fundIncome.value || '0'),
+  })
+);
 
 /* ---- sums (Product/UX S3-2) ---- */
 const fundsSum = computed(() => {
@@ -284,6 +303,25 @@ const capBasis = (m: Member) =>
         </option>
       </Select>
     </div>
+
+    <!-- Issue 265 step 5: just answered whole: the split first, under a short
+         warning; the whole of it follows. -->
+    <Alert
+      v-if="splitDone && d && page"
+      id="dist-split-notice"
+      tone="ok"
+      tabindex="-1"
+      data-test="dist-split-done"
+    >
+      <p>{{ splitNotice }}</p>
+      <p class="font-semibold">
+        {{ t('dist.q.done', { year: page.fiscalYear }) }}
+      </p>
+      <p>{{ t('dist.check.page') }}</p>
+      <p class="font-semibold tnum" data-test="dist-split-done-figures">
+        {{ splitWords }}
+      </p>
+    </Alert>
 
     <!-- Issue 265: a preview, whose split an accountant checks first. With
          no split (loading, an error, a refused year with no entry), the
@@ -467,7 +505,7 @@ const capBasis = (m: Member) =>
         <!-- Issue 265 step 5: what the split waits for, where the owner
              answers it; then what they have said. -->
         <Alert
-          v-if="splitNotice"
+          v-if="splitNotice && !(splitDone && d)"
           id="dist-split-notice"
           tone="ok"
           tabindex="-1"
@@ -533,20 +571,7 @@ const capBasis = (m: Member) =>
                 })
               }}
             </p>
-            <p class="tnum">
-              {{
-                fundIncome
-                  ? t('dist.splitFund', {
-                      members: money(d.fromMembers),
-                      others: money(d.fromOthers),
-                      fund: money(fundIncome),
-                    })
-                  : t('dist.split', {
-                      members: money(d.fromMembers),
-                      others: money(d.fromOthers),
-                    })
-              }}
-            </p>
+            <p class="tnum">{{ splitWords }}</p>
             <!-- Issue 265: each side before tax; one can be below zero. -->
             <p
               v-if="d.basis.beforeTax"

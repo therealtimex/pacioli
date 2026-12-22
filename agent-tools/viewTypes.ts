@@ -2793,7 +2793,17 @@ export interface SplitQuestionsView {
 export interface SplitInterestView {
   amount: string;
 }
-/** Issue 265: an answer in force; `takeBack` is the settings request. */
+/** Issue 265: a year whose distribution is there, and its entry. */
+export interface SplitYearReached {
+  fiscalYear: string;
+  state: 'posted' | 'named' | 'draft';
+  entry: string;
+}
+/**
+ * Issue 265: an answer in force; `takeBack` is the settings request.
+ * `reaches`: the years with a posted or named distribution that taking it
+ * back would change, so the page says so first.
+ */
 export type SplitAnswerView = {
   by: string;
   /** When it was recorded, an ISO time; empty when not known. */
@@ -2815,6 +2825,7 @@ export type SplitAnswerView = {
       began: string;
       ended: string | null;
       nothingIn: string | null;
+      reaches: SplitYearReached[];
       takeBack: { withdrawMemberAgreement: { change: string } };
     }
   | {
@@ -2827,6 +2838,7 @@ export type SplitAnswerView = {
       purpose: string;
       member: string;
       ofHousehold: boolean;
+      reaches: SplitYearReached[];
       takeBack: {
         withdrawCooperativePurpose: {
           documentType: string;
