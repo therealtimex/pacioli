@@ -464,6 +464,34 @@ test('issue 288: many returns of one sale, one cancelled before', async (t) => {
   t.end();
 });
 
+test('issue 288: the summary counts returns by themselves', async (t) => {
+  const b = await books('United States');
+  const g = gate(b);
+  const party = await b.customer(1);
+  const { names } = await threeAt777(b, party, 2);
+  const sale = await b.draftSale(party, 0, [b.line(1)], {
+    redeemLoyaltyPoints: false,
+  });
+  const of = async (documents: string[]) => {
+    const id = await g.askBatch(documents);
+    const { summary } = await describeBatch(
+      b.fyo,
+      (await getBatch(b.fyo, id))!
+    );
+    return [summary.bySchema, summary.returns];
+  };
+  t.deepEqual(await of([...names, sale.name as string]), [
+    { SalesInvoice: 3 },
+    { SalesInvoice: 2 },
+  ]);
+  t.deepEqual(await of([sale.name as string]), [
+    { SalesInvoice: 1 },
+    undefined,
+  ]);
+  await b.fyo.close();
+  t.end();
+});
+
 test('issue 288: the last return and its refund in one batch', async (t) => {
   const b = await books('United States');
   const g = gate(b);

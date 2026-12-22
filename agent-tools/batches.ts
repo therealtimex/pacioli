@@ -619,6 +619,8 @@ async function updateRow(
 export interface BatchSummary {
   documents: number;
   bySchema: Record<string, number>;
+  /** Of those, the returns (credit and debit notes, goods sent back), when any. */
+  returns?: Record<string, number>;
   dateRange: { from: string | null; to: string | null };
   accounts: { account: string; debit: string; credit: string }[];
   totals: { debit: string; credit: string };
@@ -788,6 +790,7 @@ export async function batchRoundedApart(
 
 export function summarizeBatch(items: BatchItem[]): BatchSummary {
   const bySchema: Record<string, number> = {};
+  const returns: Record<string, number> = {};
   const perAccount = new Map<string, { debit: Units; credit: Units }>();
   const partial: BatchSummary['partial'] = [];
   const unbalanced: BatchSummary['unbalanced'] = [];
@@ -809,6 +812,8 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
 
   for (const item of items) {
     bySchema[item.schemaName] = (bySchema[item.schemaName] ?? 0) + 1;
+    if (item.snapshot.isReturn === true)
+      returns[item.schemaName] = (returns[item.schemaName] ?? 0) + 1;
     const date = (item.snapshot.date as string) ?? null;
     if (date) {
       if (!from || date < from) from = date;
@@ -895,6 +900,7 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
   return {
     documents: items.length,
     bySchema,
+    ...(Object.keys(returns).length ? { returns } : {}),
     dateRange: { from, to },
     accounts,
     totals: { debit: formatUnits(debit), credit: formatUnits(credit) },
