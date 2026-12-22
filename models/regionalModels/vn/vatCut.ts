@@ -264,6 +264,7 @@ async function orderLineMoves(fyo: Fyo, orderItem: string) {
     ).map((r) => [
       String(r.name),
       {
+        name: String(r.name),
         day: storedCalendarDate(r.date as string) ?? '',
         // A return: the shipment whose goods came back.
         returns: String(r.returnAgainst ?? ''),
@@ -284,7 +285,14 @@ async function orderLineMoves(fyo: Fyo, orderItem: string) {
   const live = new Map(
     (
       (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
-        fields: ['name', 'submitted', 'returnAgainst', 'created', 'date'],
+        fields: [
+          'name',
+          'submitted',
+          'returnAgainst',
+          'backReference',
+          'created',
+          'date',
+        ],
         filters: {
           name: ['in', [...new Set(billed.map((r) => String(r.parent)))]],
           cancelled: false,
@@ -389,9 +397,10 @@ async function orderLineShipped(
  * shipment covers whose delivery day was stated.
  *
  * Goods that came back come off when they had left in time, or it isn't known
- * when: January's returns leave December's units as they were. Not those of
- * the shipment this draft is made from: it bills what left, and a credit note
- * takes off what came back.
+ * when: January's returns leave December's units as they were. An invoice made
+ * from a shipment bills what left, and its credit note takes off what came
+ * back: until then the returned units it bills are no claim, on this draft
+ * and on the others alike, so the order of drafting doesn't matter.
  */
 export async function unitsLeftAtCut(
   invoice: Doc,
@@ -429,6 +438,22 @@ export async function unitsLeftAtCut(
     .filter((r) => r.orderItem === orderItem)
     .map((r) => ({ quantity: Number(r.quantity) }));
   const at8 = others.filter((r) => r.at8);
+  // Goods that had left in time and came back, or it isn't known when.
+  const gone = back.filter((r) => r.left === null || r.left <= through);
+  /**
+   * What an invoice made from shipment `ref` bills of goods that came back to
+   * it: they await its credit note, and are no claim on December's units.
+   */
+  const returnedOn = (ref: unknown) => {
+    const came = total(gone.filter((r) => r.of && r.of === ref));
+    const sent = total(out.filter((s) => s.name === ref));
+    return { came, stayed: sent - came, sent };
+  };
+  const claims = [...new Set(at8.map((r) => r.name))].map((name) => {
+    const net = total(at8.filter((r) => r.name === name));
+    const { stayed, sent } = returnedOn(live.get(name)?.backReference);
+    return Math.max(0, net - Math.max(0, Math.min(net, sent) - stayed));
+  });
   // A return and its credit note both take units off; one alone doesn't.
   const credited = -total(others.filter((r) => r.quantity < 0));
   const unshipped =
@@ -437,16 +462,13 @@ export async function unitsLeftAtCut(
     0,
     Math.min(total(at8.filter((r) => r.stated)), unshipped)
   );
-  const shipped =
-    total(out.filter((s) => s.day <= through)) -
-    total(
-      back.filter(
-        (r) =>
-          (r.left === null || r.left <= through) &&
-          (!r.of || r.of !== invoice.backReference)
-      )
-    );
-  const units = shipped - Math.max(0, total(at8) - byWord);
+  const shipped = total(out.filter((s) => s.day <= through)) - total(gone);
+  const claimed = claims.reduce((sum, n) => sum + n, 0);
+  // Below 0 when goods billed elsewhere have come back since.
+  const free = shipped - Math.max(0, claimed - byWord);
+  // The same for this draft, when it is made from a shipment.
+  const mine = returnedOn(invoice.backReference);
+  const units = mine.came && free >= mine.stayed ? free + mine.came : free;
   return {
     units: Math.max(0, Number(units.toFixed(6))),
     shipped: Math.max(0, Number(shipped.toFixed(6))),

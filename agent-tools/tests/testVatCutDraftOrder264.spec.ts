@@ -5,7 +5,12 @@
  * unit is billed at 8 % twice. An order of 10: 6 shipped on 30/12/2026, 4 on
  * 03/01/2027. Synthetic company; every figure is made up (shared rule 9).
  */
-import { shipmentDays, vatCutReading } from 'models/regionalModels/vn/vatCut';
+import {
+  shipmentDays,
+  unitsLeftAtCut,
+  vatCutReading,
+  vatCutSpans,
+} from 'models/regionalModels/vn/vatCut';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideApproval } from '../approvals';
@@ -143,7 +148,7 @@ test('setup: a customer, an item at 8 %, stock', async (t) => {
     party: 'NCC Mẫu',
     date: '2026-12-01',
     items: [
-      { item: 'Kệ 8', quantity: 200, rate: '600000', location: 'Kho Mẫu' },
+      { item: 'Kệ 8', quantity: 2000, rate: '600000', location: 'Kho Mẫu' },
     ],
   });
   await post('PurchaseReceipt', r.name);
@@ -304,13 +309,27 @@ test('one drafted from the order, one from the shipment: once too', async (t) =>
 });
 
 /** Goods of a posted shipment come back, and that is posted. */
-async function giveBack(shipment: string, quantity: number) {
+async function giveBack(
+  shipment: string,
+  quantity: number,
+  day = new Date(2027, 0, 4)
+) {
   const sent = (await fyo.doc.getDoc('Shipment', shipment)) as Any;
   const back = await sent.getReturnDoc();
-  await back.set('date', new Date(2027, 0, 4));
+  await back.set('date', day);
   await back.items[0].set('quantity', -quantity);
   await back.sync();
   await post('Shipment', back.name);
+}
+/** Units free at 8 % beside the draft `other`, and those that stayed out. */
+async function unitsLeft(o: Order, other: string) {
+  const { units, shipped, others } = await unitsLeftAtCut(
+    fyo.doc.getNewDoc('SalesInvoice', {}) as Any,
+    o.orderItem,
+    '2026-12-31',
+    await vatCutSpans(fyo)
+  );
+  return [others.join(), units, shipped, other === others.join()];
 }
 /** An invoice drafted from a shipment, or the refusal. */
 const fromShipment = (shipment: string) =>
@@ -345,6 +364,79 @@ test('part of December’s own goods come back', async (t) => {
     [own.items?.[0].tax, own.items?.[0].quantity, own.grandTotal],
     ['VAT-8-OUT', 6, '6480000.00'],
     'what left, to be credited'
+  );
+  t.end();
+});
+
+/** Posts a credit note for part of an invoice's goods. */
+async function creditPart(name: string, quantity: number) {
+  const credit = await ((await doc(name)) as Any).getReturnDoc();
+  await credit.set('date', new Date(2027, 0, 6));
+  await credit.set('returnReason', 'trả lại hàng');
+  await credit.items[0].set('quantity', -quantity);
+  await credit.sync();
+  await post('SalesInvoice', credit.name);
+}
+
+test('back and sent again in December: both shipments at 8 %, in any order', async (t) => {
+  for (const [first, second, what] of [
+    [0, 1, 'the first shipment first'],
+    [1, 0, 'the second first'],
+  ] as const) {
+    const o = await order([[DEC, 6]]);
+    await giveBack(o.shipments[0], 2, new Date(2026, 11, 30));
+    await ship(o, '2026-12-31', 2);
+    const made: string[] = [];
+    for (const i of [first, second]) {
+      const d = await fromShipment(o.shipments[i]);
+      t.equal(
+        d.grandTotal,
+        i === 0 ? '6480000.00' : '2160000.00',
+        `${what}: shipment ${i + 1} taken`
+      );
+      made[i] = d.name;
+    }
+    // Credited, the first bills 4: the second's 2 are still its own.
+    await post('SalesInvoice', made[0]);
+    await creditPart(made[0], 2);
+    t.equal(await raise(made[1], 2), '2160000.00', `${what}: after the credit`);
+  }
+  t.end();
+});
+
+test('invoiced from the order, back, then from the shipment: refused', async (t) => {
+  const o = await order([
+    [DEC, 2],
+    [JAN, 4],
+  ]);
+  await bill(o, 2);
+  await giveBack(o.shipments[0], 2);
+  const e = await fromShipment(o.shipments[0]);
+  t.equal(e.details?.reason, 'VAT_CUT_ENDED', 'the same 2, not twice');
+  t.match(e.message, /can have 0 at 8%, not 2/);
+  t.end();
+});
+
+test('an invoice already without the goods that came back: no more is free', async (t) => {
+  const o = await order([
+    [DEC, 6],
+    [JAN, 4],
+  ]);
+  const a = await bill(o, 1);
+  await giveBack(o.shipments[0], 2);
+  const e = await fromShipment(o.shipments[0]);
+  t.match(
+    String(e.message),
+    /4 units .* can have 3 at 8%, not 6/,
+    'the 1 counts'
+  );
+  await discard(a);
+  const from = (await fromShipment(o.shipments[0])).name;
+  t.equal(await raise(from, 3), '3240000.00', 'cut down to 3');
+  t.deepEqual(
+    await unitsLeft(o, from),
+    [from, 1, 4, true],
+    '4 stayed out and 3 are billed: 1 is left, not 3'
   );
   t.end();
 });
