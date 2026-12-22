@@ -157,7 +157,10 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
       one.includes(
         `goods of Shipment ${returned.outflow.name} were returned`
       ) &&
-        one.endsWith(accountant) &&
+        // Not proved (issue 281): the return can be cancelled.
+        one.endsWith(
+          'Pacioli found no steps that make this cancel work. Ask your accountant before you cancel or change anything.'
+        ) &&
         !one.includes('First cancel'),
       one
     );

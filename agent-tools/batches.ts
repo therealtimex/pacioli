@@ -66,6 +66,8 @@ import {
   pricingDependent,
   passedOverOnRequest,
   signedEInvoiceChanges,
+  directionCorrected,
+  directionCorrectedSentence,
   alreadyDecided,
   listApprovalRecords,
   distributionSplitNote,
@@ -80,7 +82,11 @@ import {
   settledRefusal,
 } from './settledSince';
 import type { PendingOutstanding } from 'models/baseModels/Payment/pendingOutstanding';
-import type { DistributionStaleView, SignatureCheck } from './approvals';
+import type {
+  DirectionCorrected,
+  DistributionStaleView,
+  SignatureCheck,
+} from './approvals';
 import { documentFacts, overviewOf, paymentSettles } from './approvalOverview';
 import { DriftFact, DriftLine, pricingDriftFacts } from './tools/pricingApply';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
@@ -2676,6 +2682,8 @@ type NotCurrentItem = {
   pricingDriftFacts?: DriftFact[];
   /** #114 (r184, verify r138 S3-1): what its e-invoice prints moved. */
   einvoiceMoved?: string[];
+  /** Issue 271: only its direction reads otherwise now. */
+  directionCorrected?: DirectionCorrected;
   /** core r125b (#118): a year-end close posting would refuse as stale. */
   closingStale?: ClosingStale;
   /**
@@ -3352,11 +3360,14 @@ export async function decideBatch(
           : [];
         if (doc)
           returnsMoved ??= await returnsMovedSince(doc, batch.requestedAt);
+        const direction =
+          doc && directionCorrected(i, approvalContent(doc, 'submit'));
         notCurrent.push({
           schemaName: i.schemaName,
           name: i.name,
           status: state,
           ...(moved.length ? { einvoiceMoved: moved } : {}),
+          ...(direction ? { directionCorrected: direction } : {}),
         });
       } else {
         // #86 (lead r165): nor one whose pricing or loyalty redemption
@@ -3394,6 +3405,12 @@ export async function decideBatch(
                     ? ` (what its e-invoice prints moved: ${einvoiceMovedWords(
                         n.einvoiceMoved
                       )})`
+                    : ''
+                }${
+                  n.directionCorrected
+                    ? ` (${directionCorrectedSentence(
+                        n.directionCorrected
+                      ).trim()})`
                     : ''
                 }${n.distributionStale ? ` (${n.distributionStale.why})` : ''}`
             )
@@ -3632,6 +3649,7 @@ export async function findBatchItemFor(
     difference: ReturnType<typeof postingDifference>;
     /** r184 (verify r138 S3-1): the e-invoice block paths that moved. */
     einvoiceMoved: string[];
+    directionCorrected: DirectionCorrected | null;
   }[];
 }> {
   const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
@@ -3653,6 +3671,7 @@ export async function findBatchItemFor(
     batchId: string;
     difference: ReturnType<typeof postingDifference>;
     einvoiceMoved: string[];
+    directionCorrected: DirectionCorrected | null;
   }[] = [];
   let now: PostingLine[] | null = null;
   if (!rows.length)
@@ -3711,6 +3730,7 @@ export async function findBatchItemFor(
             item.snapshot,
             documentContentOf(args.currentContent)?.einvoice
           ),
+          directionCorrected: directionCorrected(item, args.currentContent),
         });
       }
       continue;

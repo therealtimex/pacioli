@@ -156,16 +156,24 @@ test('money in from a supplier, no party account: Creditors', async (t) => {
   );
 });
 
-test('a party with role Both: by the direction', async (t) => {
+test('a party with role Both: asked for its account (issue 271)', async (t) => {
+  await refused(
+    t,
+    () =>
+      createDraftFromBankLine(fyo, L[2], { type: 'Payment', party: 'Bothy' }),
+    'BANK_PARTY_SIDE_NEEDED',
+    'a payment to a supplier or a refund to a customer'
+  );
   const draft = await createDraftFromBankLine(fyo, L[2], {
     type: 'Payment',
     party: 'Bothy',
+    account: 'Creditors',
   });
   await post(draft.name);
   t.deepEqual(
     await rows(draft.name),
     [`${bank} Cr 20`, 'Creditors Dr 20'].sort(),
-    'money out: Creditors'
+    'money out, as a supplier: Creditors'
   );
 });
 

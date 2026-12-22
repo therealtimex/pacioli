@@ -202,6 +202,28 @@ test('issue 273: the batch’s first return doesn’t post', async (t) => {
   t.end();
 });
 
+test('issue 288: a waiting return with points is worked out in the list', async (t) => {
+  const b = await books('United States');
+  const g = gate(b);
+  const { names } = await threeUnits(b, 1);
+  const batch = (await getBatch(b.fyo, await g.askBatch(names)))!;
+  const { doc } = b.fyo;
+  const make = doc.getNewDoc;
+  let worked = 0;
+  doc.getNewDoc = function (this: typeof doc, ...args: Any[]) {
+    if (args[0] === 'SalesInvoice') worked++;
+    return (make as Any).apply(this, args);
+  } as Any;
+  try {
+    await describeBatch(b.fyo, batch, { checkCurrent: 'quick' });
+  } finally {
+    doc.getNewDoc = make;
+  }
+  t.equal(worked, 2, 'its rows and its points, though its sale’s only one');
+  await b.fyo.close();
+  t.end();
+});
+
 test('issue 273: another return posts while the batch’s page is open', async (t) => {
   const b = await books('United States');
   const g = gate(b);

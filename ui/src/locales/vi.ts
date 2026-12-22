@@ -6973,7 +6973,7 @@ export default language({
       'Không kiểm tra được điểm của các hóa đơn bằng đồng tiền khác.',
     'loyalty.foreign.accountant':
       'Nếu kế toán của bạn có tách riêng doanh thu cho số điểm chưa dùng, hãy báo cho họ về các hóa đơn này.',
-    'loyalty.foreign.open': 'Mở từng khách hàng để xem các hóa đơn.',
+    'loyalty.foreign.open': 'Mở từng khách hàng để xem các hóa đơn và điều chỉnh điểm.',
     'loyalty.foreign.why':
       'Các phiên bản trước tính điểm theo số tiền bằng đồng tiền của hóa đơn; điểm đã tích không tự thay đổi.',
     'loyalty.foreign.left':
@@ -6982,6 +6982,37 @@ export default language({
       'Hóa đơn này không tích điểm nào; theo quy tắc là {right}. Có thể vì lý do khác, chẳng hạn chương trình đang tắt lúc đó, nên hãy kiểm tra trước.',
     'loyalty.foreign.showMore': 'Hiện thêm (còn {count})',
     'loyalty.foreign.customers.other': '{count} khách hàng',
+    'loyalty.state.corrected': 'Điều chỉnh',
+    'loyalty.foreign.sales.other': '{count} hóa đơn.',
+    'loyalty.foreign.only': 'Chỉ hiện các hóa đơn này',
+    'loyalty.foreign.allEntries': 'Hiện tất cả bút toán',
+    'loyalty.foreign.usedStay':
+      'Các điểm vượt quy tắc đã dùng trên hóa đơn đã ghi sổ và được giữ nguyên.',
+    'loyalty.correct.open': 'Điều chỉnh điểm',
+    'loyalty.correct.title': 'Điều chỉnh điểm của {sale}',
+    'loyalty.correct.what':
+      'Hóa đơn này hiện còn {now} điểm. Mức điều chỉnh là {points}, sau đó còn {left} điểm.',
+    'loyalty.correct.used':
+      '{count} điểm vượt quy tắc được giữ nguyên vì đã dùng trên các hóa đơn đã ghi sổ.',
+    'loyalty.correct.expired':
+      'Các điểm này chỉ dùng được đến {date}. Khách hàng không còn dùng được nữa.',
+    'loyalty.correct.documents':
+      'Ghi trên {documents}, để các lần trả hàng và hủy sau này vẫn đúng.',
+    'loyalty.correct.why':
+      'Tôi đã kiểm tra: lúc đó chương trình đang bật, và hóa đơn không được tích điểm là do đồng tiền của hóa đơn.',
+    'loyalty.correct.needWhy': 'Hãy kiểm tra trước, rồi đánh dấu ô này.',
+    'loyalty.correct.reason': 'Lý do (lưu cùng lần điều chỉnh)',
+    'loyalty.correct.needReason': 'Hãy nêu lý do.',
+    'loyalty.correct.send': 'Điều chỉnh điểm',
+    'loyalty.correct.nothing': '{sale} không còn gì để điều chỉnh.',
+    'loyalty.correct.changed':
+      'Số điểm đã thay đổi từ khi bạn mở trang này. Hãy xem số mới rồi thử lại.',
+    'loyalty.correct.done':
+      'Đã điều chỉnh: {sale} còn lại {points} điểm. Lưu với mã {id}. Nếu kế toán của bạn có tách riêng doanh thu cho số điểm chưa dùng, hãy gửi cho họ số đã điều chỉnh.',
+    'loyalty.correct.part':
+      'Điều chỉnh điểm của {document}, thuộc một lần điều chỉnh: tổng cộng {total}',
+    'loyalty.correct.ownerOnly':
+      'Chỉ chủ sở hữu mới điều chỉnh được số điểm này.',
     'loyalty.pointsLink': 'Điểm thân thiết',
     'loyalty.entryCount.other': '{count} bút toán',
     'pricing.title': 'Chính sách giá và mã giảm giá',
@@ -9702,6 +9733,7 @@ export default language({
     'settings.log.action.set_fct_declare_by_month': "Đã đặt cách công ty kê khai",
     'settings.log.action.set_einvoice_settings': "Đã lưu cài đặt hóa đơn điện tử",
     'settings.log.action.einvoice_retry': "Đã gửi lại hóa đơn điện tử",
+    'settings.log.action.correct_loyalty_points': "Đã điều chỉnh điểm thân thiết",
     'settings.log.action.set_covenants': "Đã đặt các cam kết",
     'settings.log.action.set_cooperative_charter': "Đã đặt quy định của Điều lệ",
     'settings.log.action.record_cooperative_member': "Đã ghi thành viên hợp tác xã: {name}",

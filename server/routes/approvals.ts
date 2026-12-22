@@ -91,6 +91,11 @@ export function register(router: Router) {
   router.post('/api/approvals/fixed-asset-match', (ctx) =>
     respond(ctx, 'fixed-asset-match')
   );
+  // Issue 290: the owner corrects a foreign sale's loyalty points
+  // (agent-tools/loyaltyCorrection.ts).
+  router.post('/api/approvals/loyalty-points-correction', (ctx) =>
+    respond(ctx, 'loyalty-points-correction')
+  );
   router.post('/api/approvals/:id/decide', (ctx) =>
     respond(ctx, ctx.params.id, 'decide')
   );

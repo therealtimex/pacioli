@@ -3,9 +3,11 @@
  * whose VAT is in the cost of the goods. Random histories: every document's
  * cancel is tried, and every way out a refusal names is carried out: each
  * step in its order, then the document itself. After each the stock still
- * agrees with the ledger.
+ * agrees with the ledger. Where a refusal says to leave the document as it is,
+ * cancelling all the others that can be must not help (`proved`). `hidden`: no
+ * steps were found, though there are some; its words claim no more than that.
  *
- * FROM and SEEDS ask others. All names and figures are made up (shared rule
+ * FROM and SEEDS ask others, and SAME=1 with about three documents a day. All names and figures are made up (shared rule
  * 9).
  */
 import test from 'tape';
@@ -16,7 +18,7 @@ import { withReturnReason } from 'tests/helpers';
 import { Any, closeAll } from './vatCompany287';
 import { day, goods, METHODS } from './vatGoods287';
 
-const { FROM, SEEDS } = process.env;
+const { FROM, SEEDS, SAME } = process.env;
 const HISTORIES = SEEDS
   ? [...Array(Number(SEEDS)).keys()].map((i) => i + Number(FROM ?? 1))
   : // In the last four a returned sale's return was among the steps.
@@ -76,7 +78,9 @@ function history(seed: number): Op[] {
               'issue',
               'back',
             ]),
-      date: `2026-08-${String(4 + i - back).padStart(2, '0')}`,
+      date: `2026-08-${String(
+        4 + (SAME === '1' ? Math.floor(i / 3) : i - back)
+      ).padStart(2, '0')}`,
       which: next(),
       share: next(),
       there: next() < 0.25,
@@ -88,7 +92,16 @@ function history(seed: number): Op[] {
 for (const method of METHODS)
   test(`${method}: every way out that a refusal names works`, async (t) => {
     const g = await goods(method);
-    const count = { free: 0, done: 0, steps: 0, bills: 0, kept: 0, refused: 0 };
+    const count = {
+      free: 0,
+      done: 0,
+      steps: 0,
+      bills: 0,
+      kept: 0,
+      refused: 0,
+      proved: 0,
+      hidden: 0,
+    };
     const refusals = new Map<string, number>();
     const get = (schemaName: string, name: string) =>
       g.fyo.doc.getDoc(schemaName, name, { skipDocumentCache: true });
@@ -179,6 +192,11 @@ for (const method of METHODS)
           count.free++;
           continue;
         }
+        const text = `seed ${seed}, document ${asked} of ${ops
+          .map((o, i) =>
+            docs[i] ? `${o.kind} ${docs[i]!.name!} ${o.date.slice(8)}` : '-'
+          )
+          .join(', ')}`;
         if (!(said instanceof LaterDocumentsError)) {
           count.refused++;
           const kind = said.message
@@ -186,13 +204,26 @@ for (const method of METHODS)
             .replace(/Hàng \d+/g, 'X')
             .slice(0, 160);
           refusals.set(kind, (refusals.get(kind) ?? 0) + 1);
+          const leave = said.message.includes('Leave this document as it is');
+          if (!leave && !said.message.includes('found no steps')) continue;
+          // An invoiced sale stays, as in the tools.
+          let left = docs.filter(
+            (d, i): d is Doc => !!d && d !== doc && ops[i].kind !== 'invoiced'
+          );
+          for (let before = -1; before !== left.length; ) {
+            before = left.length;
+            const still: Doc[] = [];
+            for (const d of [...left].reverse())
+              if (await cancel(d.schemaName, d.name!)) still.unshift(d);
+            left = still;
+          }
+          const no = await cancel(doc.schemaName, doc.name!);
+          if (leave) count.proved++;
+          else if (!no) count.hidden++;
+          if (leave && !no)
+            t.fail(`all others first: ${said.message}; ${text}`);
           continue;
         }
-        const text = `seed ${seed}, document ${asked} of ${ops
-          .map((o, i) =>
-            docs[i] ? `${o.kind} ${docs[i]!.name!} ${o.date.slice(8)}` : '-'
-          )
-          .join(', ')}`;
         const steps = [
           ...said.cancelFirst.map((d) => [d.referenceType, d.referenceName]),
           [doc.schemaName, doc.name!],

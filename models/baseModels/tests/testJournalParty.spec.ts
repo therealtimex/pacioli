@@ -4,6 +4,7 @@
  */
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
+import type { Party } from 'models/baseModels/Party/Party';
 import { ModelNameEnum } from 'models/types';
 import { postingContent } from 'models/posting/postingContent';
 import test, { Test } from 'tape';
@@ -285,10 +286,10 @@ test('R2: a payment settles a journal-entry balance', async (t) => {
   );
 });
 
-// core-verify s04r2 round 2: upstream's paymentType formula follows the
-// party's role, so a payment on account can be stored with a type that does
+// core-verify s04r2 round 2: before issue 271 the type followed the party's
+// role, so an older file can hold a payment on account with a type that does
 // not match its direction (a payment to a Both party's 331 drafted from a
-// bank line is a Receive with account 1121 and paymentAccount 331). The
+// bank line was a Receive with account 1121 and paymentAccount 331). The
 // party account is found by its side of the posting, not by the type.
 async function onAccount(
   party: string,
@@ -308,6 +309,14 @@ async function onAccount(
   } as DocValueMap);
   await payment.sync();
   await payment.submit();
+  // As an older file stored it, and its party's outstanding read again.
+  await fyo.db.update(ModelNameEnum.Payment, {
+    name: payment.name as string,
+    paymentType: type,
+  });
+  await payment.load();
+  const doc = (await fyo.doc.getDoc(ModelNameEnum.Party, party)) as Party;
+  await doc.updateOutstandingAmount();
   return payment;
 }
 

@@ -2,19 +2,23 @@
  * Issue 290: posted sales in another currency whose points differ from the
  * rule (models/helpers.ts pointsAmountOf). Before v0.4.44 they were counted on
  * the sale's own amount: 762,000 points for 762,000 VND, 30 USD on books kept
- * in USD. Reads only; nothing here changes a point.
+ * in USD. Reading changes nothing; correctForeignSale writes the owner's
+ * correction (agent-tools/loyaltyCorrection.ts), and only that.
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import {
+  addPointEntry,
   loyaltyProgramEarningStatus,
+  pointEntryDates,
   pointsEarnedOn,
   pointsShareReturned,
   readLoyaltyEntries,
   shortBetween,
+  updatePartyPoints,
 } from '../../helpers';
-import type { LoyaltyRead } from '../../helpers';
+import type { LoyaltyRead, PointEntryRow } from '../../helpers';
 import type { LoyaltyProgram } from './LoyaltyProgram';
 
 export interface ForeignSalePoints {
@@ -33,6 +37,8 @@ export interface ForeignSalePoints {
   points: number;
   /** Goods of it came back. */
   returned: boolean;
+  /** The owner corrected it before. */
+  corrected: boolean;
   /** It earned none. By its own amount that is right, but why it earned none
    * isn't recorded: the program can have been off then. */
   earnedNone: boolean;
@@ -41,6 +47,21 @@ export interface ForeignSalePoints {
   rule: { points: number; tier: string | null } | null;
   /** Of the points too many, those posted sales have used, and which sales. */
   used: { points: number; on: string[] };
+  /** What would bring it to the rule; null when nothing can be. */
+  correction: ForeignSaleCorrection | null;
+}
+
+/**
+ * One correction, entered on each document it is of, so that each then stands
+ * as if it had posted by the rule: a later return or cancel needs no special
+ * case. The sale's own entry leaves the points posted sales have used.
+ */
+export interface ForeignSaleCorrection {
+  points: number;
+  entries: { invoice: string; points: number }[];
+  /** The dates of the points it corrects. */
+  postingDate: Date;
+  expiryDate: Date;
 }
 
 export interface ForeignSalePointsRead {
@@ -51,13 +72,16 @@ export interface ForeignSalePointsRead {
 }
 
 type Row = Record<string, unknown>;
-type EntryRow = {
-  invoice: string;
-  loyaltyPoints: number;
-  loyaltyProgramTier?: string;
+type EntryRow = PointEntryRow & {
   purchaseAmount: Money;
   postingDate: Date;
   expiryDate: Date;
+};
+type Found = {
+  row: Omit<ForeignSalePoints, 'used' | 'correction'>;
+  lot: Lot | null;
+  /** The correction, were none of its points used; the sale's entry first. */
+  whole: ForeignSaleCorrection | null;
 };
 
 const CHUNK = 500;
@@ -79,7 +103,7 @@ export async function foreignSalePoints(
   const usedBy = new Map<string, number>();
   const reads = new Map<string, LoyaltyRead>();
   const sales: ForeignSalePoints[] = [];
-  for (const { row, lot } of found) {
+  for (const { row, lot, whole } of found) {
     let used: ForeignSalePoints['used'] = { points: 0, on: [] };
     if (lot) {
       const read =
@@ -87,7 +111,7 @@ export async function foreignSalePoints(
       reads.set(row.party, read);
       used = await usedOf(fyo, row.party, [lot], read);
     }
-    sales.push({ ...row, used });
+    sales.push({ ...row, used, correction: leaving(whole, used.points) });
   }
   for (const [party, read] of reads) {
     const lots = found.flatMap((f) =>
@@ -96,6 +120,75 @@ export async function foreignSalePoints(
     usedBy.set(party, (await usedOf(fyo, party, lots, read)).points);
   }
   return { sales, usedBy };
+}
+
+/** The correction, with `used` points left where they are: on the sale. */
+function leaving(
+  whole: ForeignSaleCorrection | null,
+  used: number
+): ForeignSaleCorrection | null {
+  if (!whole || same(whole.points + used, 0)) return null;
+  const [sale, ...returns] = whole.entries;
+  return {
+    ...whole,
+    points: whole.points + used,
+    entries: [{ ...sale, points: sale.points + used }, ...returns].filter(
+      (e) => e.points
+    ),
+  };
+}
+
+/** The sale as it was, and what was written. */
+export type CorrectedSale = Omit<ForeignSalePoints, 'correction'> & {
+  correction: {
+    points: number;
+    entries: { name: string; invoice: string; points: number }[];
+  };
+};
+
+/**
+ * Writes the correction of `sale`: all its entries, in the caller's
+ * transaction. `seen` is the number the owner was shown: null when it is
+ * another one now, or there is none, and nothing is written.
+ */
+export async function correctForeignSale(
+  fyo: Fyo,
+  sale: string,
+  seen: number
+): Promise<CorrectedSale | null> {
+  const party = (await fyo.getValue(
+    ModelNameEnum.SalesInvoice,
+    sale,
+    'party'
+  )) as string | undefined;
+  if (!party) return null;
+  const { sales } = await foreignSalePoints(fyo, party);
+  const found = sales.find((s) => s.sale === sale);
+  if (!found?.correction || found.correction.points !== seen) return null;
+  const { entries, postingDate, expiryDate } = found.correction;
+  const made: CorrectedSale['correction']['entries'] = [];
+  for (const { invoice, points } of entries) {
+    const name = await addPointEntry(
+      fyo,
+      {
+        name: '',
+        loyaltyProgram: found.program,
+        loyaltyProgramTier: found.rule?.tier ?? undefined,
+        customer: party,
+        invoice,
+        loyaltyPoints: points,
+        // By the rule: what tells it from the entry it corrects.
+        purchaseAmount: found.booksTotal,
+        postingDate,
+        expiryDate,
+      },
+      invoice,
+      points
+    );
+    made.push({ name, invoice, points });
+  }
+  await updatePartyPoints(fyo, party);
+  return { ...found, correction: { points: seen, entries: made } };
 }
 
 type Lot = Pick<
@@ -118,10 +211,7 @@ async function usedOf(
 }
 
 /** Not a sale paid with points: it earns none, by either rule. */
-async function differing(
-  fyo: Fyo,
-  only?: string
-): Promise<{ row: Omit<ForeignSalePoints, 'used'>; lot: Lot | null }[]> {
+async function differing(fyo: Fyo, only?: string): Promise<Found[]> {
   const company = fyo.singles.SystemSettings!.currency as string;
   const sales = (
     (await fyo.db.getAll(ModelNameEnum.SalesInvoice, {
@@ -169,6 +259,7 @@ async function differing(
       (await fyo.db.getAll(ModelNameEnum.LoyaltyPointEntry, {
         fields: [
           'invoice',
+          'loyaltyProgram',
           'loyaltyPoints',
           'loyaltyProgramTier',
           'purchaseAmount',
@@ -176,6 +267,8 @@ async function differing(
           'expiryDate',
         ],
         filters: { invoice: ['in', part] },
+        orderBy: ['postingDate', 'created'],
+        order: 'asc',
       })) as unknown as EntryRow[]
   ))
     entries.set(e.invoice, [...(entries.get(e.invoice) ?? []), e]);
@@ -197,16 +290,17 @@ async function differing(
 
   const sum = (list: EntryRow[]) =>
     list.reduce((n, e) => n + Number(e.loyaltyPoints || 0), 0);
-  const out: { row: Omit<ForeignSalePoints, 'used'>; lot: Lot | null }[] = [];
+  const out: Found[] = [];
   for (const s of sales) {
     if (s.returnAgainst) continue;
     const name = s.name as string;
     const total = s.grandTotal as Money;
     const booksTotal = s.baseGrandTotal as Money;
     const own = entries.get(name) ?? [];
-    // Counted by the rule already: its entry says the books' amount.
-    if (own.length && own.every((e) => e.purchaseAmount.eq(booksTotal)))
-      continue;
+    // Counted by the rule already: its entry says the books' amount. Beside
+    // one of its own amount, such an entry is a correction.
+    const first = own.filter((e) => !e.purchaseAmount.eq(booksTotal));
+    if (own.length && !first.length) continue;
 
     const program = await programOf(s.loyaltyProgram as string);
     const byRule = program && pointsEarnedOn(program, booksTotal);
@@ -230,13 +324,28 @@ async function differing(
       earned +
       back.reduce((n, r) => n + sum(entries.get(r.name as string) ?? []), 0);
     // What it earned tells whether the tiers are still those of then.
-    const known = !!program && same(earned, byOwn?.points ?? 0);
+    const known = !!program && same(sum(first), byOwn?.points ?? 0);
+    // Corrected, and the tiers have changed since: it was right then.
+    if (!known && first.length < own.length) continue;
     const ruled = byRule?.points ?? 0;
     const right =
       ruled - pointsShareReturned(ruled, returned, Math.abs(total.float));
     if (known ? same(left, right) : !left) continue;
 
     const tooMany = known ? left - right : 0;
+    const [{ postingDate, expiryDate }] = own.length
+      ? own
+      : [
+          await pointEntryDates(
+            {
+              fyo,
+              schemaName: ModelNameEnum.SalesInvoice,
+              date: s.date as Date,
+              isReturn: false,
+            } as Parameters<typeof pointEntryDates>[0],
+            program
+          ),
+        ];
     out.push({
       row: {
         party: s.party as string,
@@ -250,6 +359,7 @@ async function differing(
         tier: own[0]?.loyaltyProgramTier ?? null,
         points: left,
         returned: back.length > 0,
+        corrected: first.length < own.length,
         earnedNone: !own.length,
         rule: known
           ? { points: right, tier: byRule?.tier.tierName ?? null }
@@ -260,13 +370,40 @@ async function differing(
           ? {
               invoice: name,
               loyaltyPoints: -tooMany,
-              postingDate: own[0].postingDate,
-              expiryDate: own[0].expiryDate,
+              postingDate: postingDate as Date,
+              expiryDate,
             }
           : null,
+      whole: known
+        ? {
+            points: right - left,
+            entries: [
+              { invoice: name, points: ruled - earned },
+              ...sharesOf(ruled, back, total).map(({ invoice, points }) => ({
+                invoice,
+                points: -points - sum(entries.get(invoice) ?? []),
+              })),
+            ],
+            postingDate: postingDate as Date,
+            expiryDate,
+          }
+        : null,
     });
   }
   return out;
+}
+
+/** Of `ruled` points, what each return takes back, one after another. */
+function sharesOf(ruled: number, back: Row[], total: Money) {
+  let returned = 0;
+  let taken = 0;
+  return back.map((r) => {
+    returned += Math.abs((r.grandTotal as Money).float);
+    const upTo = pointsShareReturned(ruled, returned, Math.abs(total.float));
+    const points = upTo - taken;
+    taken = upTo;
+    return { invoice: r.name as string, points };
+  });
 }
 
 /** Points are whole; a tier's 0.5 a unit may leave a part of one. */

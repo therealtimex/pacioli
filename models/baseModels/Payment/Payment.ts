@@ -33,7 +33,7 @@ import { PartyRoleEnum } from '../Party/types';
 import { TaxSummary } from '../TaxSummary/TaxSummary';
 import { HeldTaxMove, heldTaxMovesOf, heldTaxParts } from '../Invoice/heldTax';
 import { PaymentMethod } from '../PaymentMethod/PaymentMethod';
-import { writeOffCashSide } from './writeOff';
+import { cashSideOfAccounts, writeOffCashSide } from './writeOff';
 import { assertNotForeignInvoice } from '../Invoice/foreignInvoice';
 import {
   assertReferencesWithinOutstanding,
@@ -716,6 +716,70 @@ export class Payment extends Transactional {
       .reduce((a, b) => a.add(b), this.fyo.pesa(0));
   }
 
+  /**
+   * Issue 271: which way the money goes, by the first of these that says:
+   *
+   * 1. the invoices it settles: a sale is received and a purchase paid, and
+   *    the refund of a return goes the other way;
+   * 2. its two accounts: into cash or the bank is received, out of it paid
+   *    (what it posts, buildPosting);
+   * 3. the party's role, when it has only one;
+   * 4. the type given. With none, nothing is guessed: it's a required field.
+   *
+   * Upstream asked the party's role first, so a purchase from a party that is
+   * both a customer and a supplier was "Receive", and so was a refund paid to
+   * a customer. A posted payment keeps the type it was signed with.
+   */
+  async getDirection(): Promise<PaymentType | undefined> {
+    if (!this.party || (this.submitted && (await isStoredAsSubmitted(this)))) {
+      return undefined;
+    }
+
+    const byInvoices = await this._directionOfInvoices();
+    if (byInvoices) {
+      return byInvoices;
+    }
+
+    const cash = await cashSideOfAccounts(this.fyo, {
+      account: this.account as string | undefined,
+      paymentAccount: this.paymentAccount as string | undefined,
+    });
+    if (cash) {
+      return cash === 'paymentAccount'
+        ? PaymentTypeEnum.Receive
+        : PaymentTypeEnum.Pay;
+    }
+
+    const party = (await this.loadAndGetLink('party')) as Party | null;
+    if (party?.role === PartyRoleEnum.Supplier) {
+      return PaymentTypeEnum.Pay;
+    }
+    if (party?.role === PartyRoleEnum.Customer) {
+      return PaymentTypeEnum.Receive;
+    }
+    return undefined;
+  }
+
+  /** The direction its invoices give; null with none, or when they differ. */
+  async _directionOfInvoices(): Promise<PaymentType | null> {
+    const directions = new Set<PaymentType>();
+    for (const { referenceType, referenceName } of this.for ?? []) {
+      if (!referenceType || !referenceName) {
+        continue;
+      }
+      const invoice = (await this.fyo.doc.getDoc(
+        referenceType,
+        referenceName
+      )) as Invoice;
+      directions.add(
+        invoice.isSales === invoice.isReturn
+          ? PaymentTypeEnum.Pay
+          : PaymentTypeEnum.Receive
+      );
+    }
+    return directions.size === 1 ? [...directions][0] : null;
+  }
+
   async _getAccountsMap(): Promise<AccountTypeMap> {
     if (this._accountsMap) {
       return this._accountsMap;
@@ -836,48 +900,7 @@ export class Payment extends Transactional {
       dependsOn: ['paymentMethod', 'paymentType', 'party'],
     },
     paymentType: {
-      formula: async () => {
-        if (!this.party) {
-          return;
-        }
-
-        const reference = this?.for?.[0];
-        const refDoc = (await reference?.loadAndGetLink(
-          'referenceName'
-        )) as Invoice | null;
-
-        const partyDoc = (await this.loadAndGetLink('party')) as Party;
-        const outstanding = partyDoc.outstandingAmount as Money;
-
-        if (partyDoc.role === PartyRoleEnum.Supplier) {
-          if (refDoc?.isReturn) {
-            return PaymentTypeEnum.Receive;
-          } else {
-            return PaymentTypeEnum.Pay;
-          }
-        } else if (partyDoc.role === PartyRoleEnum.Customer) {
-          if (refDoc?.isSales && refDoc.isReturn) {
-            return PaymentTypeEnum.Pay;
-          } else {
-            return PaymentTypeEnum.Receive;
-          }
-        } else if (partyDoc.role === PartyRoleEnum.Both) {
-          if (refDoc?.isSales && refDoc.isReturn) {
-            return PaymentTypeEnum.Pay;
-          } else {
-            return PaymentTypeEnum.Receive;
-          }
-        }
-
-        if (outstanding?.isZero() ?? true) {
-          return this.paymentType;
-        }
-
-        if (outstanding?.isPositive()) {
-          return PaymentTypeEnum.Receive;
-        }
-        return PaymentTypeEnum.Pay;
-      },
+      formula: async () => await this.getDirection(),
     },
     amount: {
       formula: () => this.getSum('for', 'amount', false),

@@ -7529,7 +7529,7 @@ export default language({
       'Nie udało się sprawdzić punktów za sprzedaż w innej walucie.',
     'loyalty.foreign.accountant':
       'Jeśli księgowy odkłada część przychodu na niewykorzystane punkty, powiedz mu o tych sprzedażach.',
-    'loyalty.foreign.open': 'Otwórz klienta, aby zobaczyć sprzedaże.',
+    'loyalty.foreign.open': 'Otwórz klienta, aby zobaczyć sprzedaże i skorygować punkty.',
     'loyalty.foreign.why':
       'Wcześniejsze wersje liczyły punkty od kwoty w walucie sprzedaży; przyznane punkty nie zmieniają się same.',
     'loyalty.foreign.left':
@@ -7541,6 +7541,39 @@ export default language({
     'loyalty.foreign.customers.few': '{count} klientów',
     'loyalty.foreign.customers.many': '{count} klientów',
     'loyalty.foreign.customers.other': '{count} klienta',
+    'loyalty.state.corrected': 'Korekta',
+    'loyalty.foreign.sales.one': '{count} sprzedaż.',
+    'loyalty.foreign.sales.few': '{count} sprzedaże.',
+    'loyalty.foreign.sales.many': '{count} sprzedaży.',
+    'loyalty.foreign.sales.other': '{count} sprzedaży.',
+    'loyalty.foreign.only': 'Pokaż tylko te sprzedaże',
+    'loyalty.foreign.allEntries': 'Pokaż wszystkie wpisy',
+    'loyalty.foreign.usedStay':
+      'Punkty ponad zasadę wykorzystano przy zaksięgowanych sprzedażach i zostają.',
+    'loyalty.correct.open': 'Skoryguj punkty',
+    'loyalty.correct.title': 'Skoryguj punkty z {sale}',
+    'loyalty.correct.what':
+      'Punkty z tej sprzedaży teraz: {now}. Korekta: {points}. Po korekcie: {left}.',
+    'loyalty.correct.used':
+      'Punkty ponad zasadę, które zostają: {count}. Wykorzystano je przy zaksięgowanych sprzedażach.',
+    'loyalty.correct.expired':
+      'Te punkty można było wykorzystać do {date}. Klient już ich nie użyje.',
+    'loyalty.correct.documents':
+      'Korekta jest zapisana przy {documents}, dzięki czemu późniejsze zwroty i anulowania będą się zgadzać.',
+    'loyalty.correct.why':
+      'Sprawdzono: program był wtedy włączony, a sprzedaż nie dała punktów z powodu waluty.',
+    'loyalty.correct.needWhy': 'Najpierw to sprawdź, potem zaznacz.',
+    'loyalty.correct.reason': 'Powód (zapisany razem z korektą)',
+    'loyalty.correct.needReason': 'Podaj powód.',
+    'loyalty.correct.send': 'Skoryguj punkty',
+    'loyalty.correct.nothing': 'Przy {sale} nie ma już nic do skorygowania.',
+    'loyalty.correct.changed':
+      'Punkty zmieniły się od otwarcia tego okna. Sprawdź nową liczbę i spróbuj ponownie.',
+    'loyalty.correct.done':
+      'Skorygowano: z {sale} zostaje punktów: {points}. Zapisano jako {id}. Jeśli księgowy odkłada część przychodu na niewykorzystane punkty, przekaż mu skorygowane liczby.',
+    'loyalty.correct.part':
+      'Korekta punktów z {document}, część jednej korekty: razem {total}',
+    'loyalty.correct.ownerOnly': 'Te punkty może skorygować tylko właściciel.',
     'loyalty.pointsLink': 'Punkty lojalnościowe',
     'loyalty.entryCount.one': '{count} wpis',
     'loyalty.entryCount.few': '{count} wpisy',
@@ -10444,6 +10477,7 @@ export default language({
     'settings.log.action.set_fct_declare_by_month': "Ustawiono sposób deklarowania",
     'settings.log.action.set_einvoice_settings': "Zapisano ustawienia e-faktur",
     'settings.log.action.einvoice_retry': "Ponownie wysłano e-fakturę",
+    'settings.log.action.correct_loyalty_points': "Skorygowano punkty lojalnościowe",
     'settings.log.action.set_covenants': "Ustawiono kowenanty",
     'settings.log.action.set_cooperative_charter': "Ustawiono zasady statutu",
     'settings.log.action.record_cooperative_member': "Zapisano członka spółdzielni: {name}",

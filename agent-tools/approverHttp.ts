@@ -348,6 +348,7 @@ import {
   OWNER_ANSWER_SCHEMAS,
 } from './householdOwnerCard';
 import { MATCH_ANSWERS, decideFixedAssetMatch } from './fixedAssetMatches';
+import { correctLoyaltyPoints } from './loyaltyCorrection';
 import { ACKNOWLEDGEABLE } from 'models/fixedAssets/matches';
 
 export interface ApprovalsRequest {
@@ -616,6 +617,48 @@ async function handleFixedAssetMatch(
   const out = await serialized(() =>
     decideFixedAssetMatch(fyo, { ...input, credential })
   );
+  return { status: 200, payload: { success: true, ...out } };
+}
+
+/** Issue 290: the owner corrects a foreign sale's points (loyaltyCorrection.ts). */
+export const LOYALTY_CORRECTION_ID = 'loyalty-points-correction';
+const loyaltyCorrectionSpec = s.object({
+  sale: s.string({ max: 200, description: 'The posted sales invoice.' }),
+  points: s.int({
+    min: -Number.MAX_SAFE_INTEGER,
+    max: Number.MAX_SAFE_INTEGER,
+    description:
+      "The points the correction adds or takes, as the customer's points page showed them; another number by now is refused.",
+  }),
+  currencyWasWhy: s.optional(
+    s.boolean(
+      'For a sale that earned none, and required there: true when its currency was the reason.'
+    )
+  ),
+  reason: s.string({ max: 2000, description: 'Why.' }),
+  approverId: s.string({ max: 200, description: 'The owner.' }),
+  approverKind: s.enum(['human', 'delegate'] as const),
+});
+
+async function handleLoyaltyCorrection(
+  fyo: Fyo,
+  request: ApprovalsRequest
+): Promise<{ status: number; payload: unknown }> {
+  if (request.action)
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `/api/approvals/${LOYALTY_CORRECTION_ID}/${request.action} does not exist; POST /api/approvals/${LOYALTY_CORRECTION_ID}`
+    );
+  if (request.method !== 'POST')
+    throw new AgentToolError(
+      'METHOD_NOT_ALLOWED',
+      `Use POST /api/approvals/${LOYALTY_CORRECTION_ID}`
+    );
+  const input = parse<InferShape<typeof loyaltyCorrectionSpec.shape>>(
+    loyaltyCorrectionSpec,
+    request.body
+  );
+  const out = await serialized(() => correctLoyaltyPoints(fyo, input));
   return { status: 200, payload: { success: true, ...out } };
 }
 
@@ -2982,7 +3025,8 @@ export async function handleApprovalsRequest(
         request.id === CARD_CLEARING_ID ||
         request.id === DONOR_RESTRICTIONS_ID ||
         request.id === DONOR_SETTLEMENT_PURPOSE_ID ||
-        request.id === PROPERTY_UNITS_ID)
+        request.id === PROPERTY_UNITS_ID ||
+        request.id === LOYALTY_CORRECTION_ID)
     ) {
       authorizeOwner(request.headers, route);
     }
@@ -3036,6 +3080,10 @@ export async function handleApprovalsRequest(
       request.id === CONTROL_SIGNOFF_ID
     ) {
       return await handleControlFindingWrite(fyo, request, credentialOf(who));
+    }
+
+    if (request.id === LOYALTY_CORRECTION_ID) {
+      return await handleLoyaltyCorrection(fyo, request);
     }
 
     if (request.id === FIXED_ASSET_MATCH_ID) {
