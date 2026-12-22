@@ -44,6 +44,8 @@ import {
 } from '../helpers';
 import { parseAddressSnapshot } from 'models/baseModels/Invoice/addressSnapshot';
 import { formatAddress } from '../addressFormat';
+import { paymentMoneyOf } from '../paymentMoney';
+import type { PaymentMoney } from '../viewTypes';
 import { AmountStyle, amountStyle } from './numberFormat';
 import {
   PrintLanguage,
@@ -221,7 +223,15 @@ export interface PrintModel {
   payment: {
     paymentType: string;
     paymentMethod: string | null;
+    /** What the payment settles; with a write-off, not the money (`money`). */
     amount: string;
+    /**
+     * #262: a payment with a write-off only: the money received or paid
+     * (`moved`, the paper's main amount), the difference closed without money
+     * (`writtenOff`) and what they settle together. Absent from every other
+     * payment, which prints `amount` as before.
+     */
+    money?: PaymentMoney;
     referenceId: string | null;
     /** A bank payment's clearance date, when recorded. */
     clearanceDate: string | null;
@@ -612,6 +622,11 @@ async function storedModel(
   };
 
   if (schemaName === PAYMENT) {
+    const money = paymentMoneyOf({
+      paymentType: doc.paymentType,
+      amount: moneyToString(doc.amount),
+      writeoff: moneyToString(doc.writeoff),
+    });
     return {
       ...base,
       currency: str(doc.currency) ?? companyCurrency(fyo),
@@ -626,6 +641,7 @@ async function storedModel(
         paymentType: doc.paymentType as string,
         paymentMethod: str(doc.paymentMethod),
         amount: moneyToString(doc.amount),
+        ...(money ? { money } : {}),
         referenceId: str(doc.referenceId),
         clearanceDate: dateToISO(doc.clearanceDate),
         for: ((doc.for as Doc[]) ?? []).map((r) => ({

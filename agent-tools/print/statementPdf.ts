@@ -25,6 +25,8 @@ import { AgentToolError } from '../errors';
 import { companyContact, partyContact } from '../tools/contacts';
 import {
   BUCKETS,
+  DIFFERENCE_CLOSED,
+  linesByMoney,
   partyStatement,
   Side,
   statementJson,
@@ -163,6 +165,7 @@ export const STATEMENT_LABELS: Record<StatementLanguage, Labels> = {
       Receive: 'Payment received',
       Pay: 'Payment made',
       Journal: 'Journal entry',
+      [DIFFERENCE_CLOSED]: 'Difference closed',
     },
     page: 'Page {n}',
   },
@@ -201,6 +204,7 @@ export const STATEMENT_LABELS: Record<StatementLanguage, Labels> = {
       Receive: 'Thu tiền',
       Pay: 'Chi tiền',
       Journal: 'Bút toán',
+      [DIFFERENCE_CLOSED]: 'Chênh lệch ghi giảm',
     },
     page: 'Trang {n}',
   },
@@ -239,6 +243,7 @@ export const STATEMENT_LABELS: Record<StatementLanguage, Labels> = {
       Receive: 'Wpłata',
       Pay: 'Wypłata',
       Journal: 'Polecenie księgowania',
+      [DIFFERENCE_CLOSED]: 'Różnica rozliczona',
     },
     page: 'Strona {n}',
   },
@@ -336,7 +341,9 @@ export async function statementPrintModel(
     fromDate: st.fromDate,
     toDate: st.toDate,
     opening: st.opening,
-    lines: st.lines.map((l) => ({
+    // #262: a payment with a write-off is two lines, the money and what
+    // closes the difference.
+    lines: linesByMoney(st.lines).map((l) => ({
       date: l.date,
       kind: l.kind,
       document: l.name,
@@ -739,8 +746,18 @@ function statementTexts(m: StatementPrintModel) {
       text: o.document,
       field: `openItems[${i}].document`,
     })),
-    ...Object.values(t)
-      .flatMap((v) => (typeof v === 'string' ? [v] : Object.values(v)))
+    // #262: "Difference closed" only when a line has it, so a fallback font
+    // for any other statement needs no more characters than before.
+    ...Object.entries({
+      ...t,
+      kinds: Object.fromEntries(
+        Object.entries(t.kinds).filter(
+          ([kind]) =>
+            kind !== DIFFERENCE_CLOSED || m.lines.some((l) => l.kind === kind)
+        )
+      ),
+    })
+      .flatMap(([, v]) => (typeof v === 'string' ? [v] : Object.values(v)))
       .map((text) => ({ text, field: 'labels' })),
   ];
   return out.filter((x) => x.text);
