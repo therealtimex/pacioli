@@ -384,7 +384,7 @@ test('fa4 page: partly registered: only 2113 differs, after the accounts that ti
     t.equal(m.byTest('assets-state-line').length, 0, 'no line for the others');
     const ties = m.byTest('tie-row').map((n: TestNode) => n.props['data-ties']);
     t.deepEqual(
-      [ties.pop(), ties.length > 0 && ties.every((x: string) => x === 'yes')],
+      [ties.pop(), ties.length > 0 && ties.every((x: unknown) => x === 'yes')],
       ['no', true],
       '2113 last, the others tie'
     );
