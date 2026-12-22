@@ -20,6 +20,7 @@ import {
   LINE_PURPOSE,
   marksInForce,
   postedLines,
+  PURPOSES,
 } from 'models/cooperative/linePurposes';
 import { incomeDistribution } from 'models/cooperative/distribution';
 import type { ValueKind } from 'models/cooperative/statementValues';
@@ -32,9 +33,12 @@ import { decideApproval } from '../approvals';
 import { recordCooperativeMember, setCooperativeCharter } from '../cooperative';
 import {
   CooperativeSplitRequest,
+  MarkReads,
+  purposesOffered,
   saveCooperativeSplit,
 } from '../cooperativeSplit';
 import { nameDistributionEntry } from '../distributionEntry';
+import { incomeDistributionPage } from '../incomeDistributionPage';
 import { invokeAgentTool } from '../invoke';
 import { memberAgreementOf } from '../linePurpose';
 import { approvalsPostingGate } from '../postingGate';
@@ -2320,6 +2324,239 @@ test('a mark on a sale reaches the year its goods were shipped in; an agreement,
     [['2026', 'named', first]],
     'from 2027 on: 2026’s sale is then outside it'
   );
+  t.end();
+});
+
+/** The page's questions for 2026, amounts in millions. */
+async function asked(b: Awaited<ReturnType<typeof books>>) {
+  const page = await incomeDistributionPage(b.fyo, '2026');
+  const { questions: q } = page;
+  const m = (v: string) => Number(v) / M;
+  return {
+    page,
+    open: q?.open ?? null,
+    agreements: q?.agreements.map((a) => [
+      a.party,
+      m(a.amount),
+      a.documents.length,
+    ]),
+    lines: q?.lines.map((l) => [l.why, l.document, m(l.amount)]),
+    management: q?.management && [m(q.management.amount), q.management.moved],
+    tax: q?.tax && [m(q.tax.amount), q.tax.moved],
+  };
+}
+
+test('the page asks what the split waits for, and answered through it, gives the figures', async (t) => {
+  const b = await books(false);
+  await b.invoice('SalesInvoice', MEMBER, INPUTS, 100);
+  await b.invoice('SalesInvoice', BUYER, OTHER, 200);
+  const bill = await b.invoice('PurchaseInvoice', SUPPLIER, INPUTS, 80);
+  await b.journal(b.acc('6422'), b.acc('1121'), 30);
+  await b.journal(b.acc('821'), b.acc('3334'), 20);
+  await b.journal(b.acc('1121'), b.acc('515'), 5);
+  const first = await asked(b);
+  t.deepEqual(first.open, ['agreements', 'lines', 'management', 'tax']);
+  t.deepEqual(first.agreements, [[MEMBER, 100, 1]]);
+  t.deepEqual(first.lines, [['mark', bill, -80]]);
+  t.deepEqual(first.management, [30, false]);
+  t.deepEqual(first.tax, [20, false]);
+  t.equal(Number(first.page.interest?.amount) / M, 5, 'interest is asked too');
+  t.deepEqual(first.page.answers, []);
+  t.equal(first.page.refusal?.code, 'DISTRIBUTION_NOT_KNOWN');
+
+  await b.agree('2026-01-01');
+  t.deepEqual((await asked(b)).open, ['lines', 'management', 'tax']);
+  const [line] = (await asked(b)).page.questions!.lines;
+  await b.say({
+    cooperativePurposes: line.lines.map((l) => ({
+      documentType: line.documentType,
+      document: line.document,
+      line: l,
+      purpose: 'member-goods',
+    })),
+  });
+  t.deepEqual((await asked(b)).open, ['management', 'tax']);
+  await b.state('management-basis', {
+    basis: { numerator: '1', denominator: '3', words: 'theo doanh thu' },
+  });
+  await b.state('tax', {
+    tax: {
+      members: String(2 * M),
+      others: String(18 * M),
+      fund: '0',
+    },
+  });
+  await b.state('fund-interest', { answer: 'no' });
+  const done = await asked(b);
+  t.equal(done.open, null);
+  t.equal(done.page.interest, null, 'answered');
+  t.equal(done.page.refusal, null);
+  const d = await incomeDistribution(b.fyo, '2026');
+  t.equal(
+    Number(done.page.distribution?.fromMembers),
+    Number(d.internal),
+    'the same figures as get_income_distribution'
+  );
+  t.deepEqual(
+    done.page.answers.map((a) => [
+      a.what,
+      a.what === 'statement' ? a.kind : a.what === 'mark' ? a.document : '',
+    ]),
+    [
+      ['statement', 'tax'],
+      ['statement', 'management-basis'],
+      ['statement', 'fund-interest'],
+      ['agreement', ''],
+      ['mark', bill],
+    ]
+  );
+  t.ok(
+    done.page.answers.every((a) => a.by === SAID.approverId && a.at),
+    'who and when'
+  );
+
+  // The books move: both come back, with the earlier answer.
+  await b.journal(b.acc('6422'), b.acc('1121'), 3);
+  await b.journal(b.acc('821'), b.acc('3334'), 1);
+  const moved = await asked(b);
+  t.deepEqual(moved.open, ['management', 'tax']);
+  t.deepEqual(
+    [moved.management, moved.tax],
+    [
+      [33, true],
+      [21, true],
+    ]
+  );
+  t.deepEqual(
+    moved.page.answers.flatMap((a) =>
+      a.what === 'statement' && a.moved ? [a.kind] : []
+    ),
+    ['tax', 'management-basis']
+  );
+
+  // Each answer taken back by its own key brings its question back.
+  for (const a of moved.page.answers) await b.say(a.takeBack as Any);
+  t.deepEqual(
+    (await asked(b)).open,
+    ['agreements', 'lines', 'management', 'tax'],
+    'all taken back'
+  );
+  t.deepEqual((await asked(b)).page.answers, []);
+  t.end();
+});
+
+test('a year with a distribution isn’t asked, whatever its state', async (t) => {
+  const b = await books(false);
+  await b.invoice('SalesInvoice', MEMBER, INPUTS, 100);
+  await b.agree('2026-01-01');
+  const drafted = await b.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  const name = String(drafted.name ?? drafted.draft?.name);
+  // The books move, so the split isn't known any more.
+  await b.invoice('PurchaseInvoice', SUPPLIER, INPUTS, 10);
+  const draft = await asked(b);
+  t.equal(draft.page.refusal?.code, 'DISTRIBUTION_NOT_KNOWN');
+  t.equal(draft.open, null, 'drafted');
+  await b.write('discard_draft', { schemaName: 'JournalEntry', name });
+  t.deepEqual((await asked(b)).open, ['lines'], 'discarded: asked again');
+  await nameAccountants(b);
+  const named = await asked(b);
+  t.deepEqual([named.open, named.page.interest], [null, null], 'named');
+  t.equal(named.page.answers.length, 1, 'what was said still shows');
+  t.end();
+});
+
+test('a year that can’t be separated: agreements are still asked while use decides', async (t) => {
+  for (const measure of ['sales', 'purchases'] as const) {
+    const b = await books(false, measure);
+    await b.invoice('SalesInvoice', BUYER, OTHER, 200);
+    const name = await b.invoice(
+      measure === 'sales' ? 'SalesInvoice' : 'PurchaseInvoice',
+      MEMBER,
+      INPUTS,
+      50,
+      { purpose: measure === 'sales' ? 'member-goods' : 'member-produce' }
+    );
+    await b.journal(b.acc('6422'), b.acc('1121'), 30);
+    await b.journal(b.acc('821'), b.acc('3334'), 20);
+    await b.state('not-separable');
+    const q = await asked(b);
+    t.deepEqual(q.open, ['agreements', 'tax'], `${measure}: no basis asked`);
+    t.deepEqual(q.agreements, [[MEMBER, 50, 1]]);
+    t.equal(q.page.questions?.agreements[0].documents[0].name, name);
+    await b.say({
+      noMemberAgreement: { party: MEMBER, fiscalYear: '2026' },
+    });
+    t.deepEqual((await asked(b)).open, ['tax'], 'nothing in writing: said');
+  }
+  t.end();
+});
+
+test('every purpose offered for a line is taken by the save, every other is refused', async (t) => {
+  const b = await books(true);
+  await b.admit(SECOND);
+  await b.agree('2026-01-01');
+  await b.throughStock('buy', SUPPLIER, INPUTS, 60);
+  const shipped = await b.write('create_draft_shipment', {
+    party: BUYER,
+    date: '2026-05-10',
+    items: [
+      {
+        item: INPUTS,
+        quantity: 1,
+        rate: String(100 * M),
+        location: b.fyo.singles.InventorySettings!.defaultLocation,
+      },
+    ],
+  });
+  await b.post('Shipment', shipped.name);
+  const post = async (purpose: string, debits: Any) => {
+    const name = await income(b, purpose, debits);
+    await b.post('JournalEntry', name);
+    return name;
+  };
+  const cost = await b.journal(b.acc('632'), b.acc('1121'), 7);
+  const targets: [string, string, number][] = [
+    ['Shipment', shipped.name, 0],
+    ['JournalEntry', await post('', [['', 20]]), 1],
+    ['JournalEntry', await post('', [[BUYER, 20]]), 1],
+    ['JournalEntry', await post('', [[MEMBER, 20]]), 1],
+    [
+      'JournalEntry',
+      await post('', [
+        [MEMBER, 10],
+        [BUYER, 10],
+      ]),
+      2,
+    ],
+    ['JournalEntry', cost, 0],
+  ];
+  const offers: string[] = [];
+  for (const [type, name, at] of targets) {
+    const line = await b.lineOf(type, name, at);
+    const offered = await purposesOffered(new MarkReads(b.fyo), line);
+    offers.push(offered.map((o) => `${o.purpose}:${o.names}`).join(' '));
+    for (const purpose of PURPOSES)
+      for (const who of ['', 'member', 'household'] as const) {
+        const o = offered.find((x) => x.purpose === purpose);
+        const want = !!o && (who ? o.names.includes(who) : !o.names.length);
+        const refused = await b.refusal({
+          cooperativePurposes: [
+            { ...line, purpose, ...(who ? { [who]: MEMBER } : {}) },
+          ],
+        });
+        // The entry's own member may be named too: nothing new to offer.
+        if (!want && who === 'member' && name === targets[3][1]) continue;
+        if (!refused !== want)
+          t.fail(`${type} ${name}, ${purpose} ${who}: ${String(refused)}`);
+      }
+  }
+  t.ok(offers[1].includes('member-services:member,household'), offers[1]);
+  t.ok(offers[2].includes('member-services:household'), offers[2]);
+  t.ok(offers[3].includes('member-services: '), offers[3]);
+  t.equal(offers[4], 'others: fund:', 'several parties');
   t.end();
 });
 

@@ -2744,6 +2744,98 @@ export interface IncomeDistributionView {
     invoices: IncomeDistributionView['notCounted'][number]['invoices'];
   }[];
 }
+/** Issue 265: an amount the owner gives a side, and how. */
+export interface SplitQuestionLineView {
+  /** Why it isn't known (models/cooperative/yearSides.ts PendingWhy). */
+  why: string;
+  documentType: string;
+  /** The document that is marked: a return's original. */
+  document: string;
+  /** The return whose amount it is; absent: the document itself. */
+  returned?: string;
+  date: string;
+  account: string;
+  /** What it adds to the year's income; a cost is below zero. */
+  amount: string;
+  party: string;
+  /** The lines marked, all with one purpose; empty: by account, below. */
+  lines: string[];
+  /** What the save would take, and who must be named with it. */
+  purposes: { purpose: string; names: ('member' | 'household')[] }[];
+  /** On a document with no lines to mark: the sides its account may have. */
+  accountSides: string[];
+}
+/** Issue 265: what the owner still has to say; `open`: which of the four. */
+export interface SplitQuestionsView {
+  open: ('agreements' | 'lines' | 'management' | 'tax')[];
+  agreements: {
+    party: string;
+    amount: string;
+    first: string;
+    last: string;
+    documents: {
+      schemaName: string;
+      name: string;
+      date: string;
+      amount: string;
+    }[];
+  }[];
+  lines: SplitQuestionLineView[];
+  /** `moved`: stated before, on figures that have changed since. */
+  management: { amount: string; revenue: string; moved: boolean } | null;
+  tax: { amount: string; moved: boolean } | null;
+  /** Accounts above that may be shared as management costs are. */
+  shareable: string[];
+  /** Official members, now or before, to name with an answer. */
+  members: string[];
+}
+/** Issue 265: the year's interest, not said to be the fund's or not. */
+export interface SplitInterestView {
+  amount: string;
+}
+/** Issue 265: an answer in force; `takeBack` is the settings request. */
+export type SplitAnswerView = {
+  by: string;
+  /** When it was recorded, an ISO time; empty when not known. */
+  at: string;
+  reason: string;
+} & (
+  | {
+      what: 'statement';
+      kind: string;
+      value: Record<string, unknown> | null;
+      moved: boolean;
+      takeBack: {
+        withdrawCooperativeYear: { fiscalYear: string; kind: string };
+      };
+    }
+  | {
+      what: 'agreement';
+      party: string;
+      began: string;
+      ended: string | null;
+      nothingIn: string | null;
+      takeBack: { withdrawMemberAgreement: { change: string } };
+    }
+  | {
+      what: 'mark';
+      documentType: string;
+      document: string;
+      date: string;
+      account: string;
+      amount: string;
+      purpose: string;
+      member: string;
+      ofHousehold: boolean;
+      takeBack: {
+        withdrawCooperativePurpose: {
+          documentType: string;
+          document: string;
+          line: string;
+        };
+      };
+    }
+);
 export interface IncomeDistributionPageView {
   fiscalYear: string;
   fromDate: string;
@@ -2763,6 +2855,15 @@ export interface IncomeDistributionPageView {
    */
   /** Issue 265: the owner stated that the year can't be separated. */
   notSeparable: boolean;
+  /**
+   * Issue 265: what the owner still has to say; null when nothing is, or the
+   * year has a distribution, drafted, posted or named.
+   */
+  questions: SplitQuestionsView | null;
+  /** Interest to ask about; it holds nothing up. Null as `questions`. */
+  interest: SplitInterestView | null;
+  /** What the owner has said that counts in the year. */
+  answers: SplitAnswerView[];
   candidates: {
     entry: string;
     date: string;

@@ -27,6 +27,7 @@ import {
   IncomeDistribution,
   incomeDistribution,
   previewNote,
+  SplitNotKnownError,
   unitsToString,
 } from 'models/cooperative/distribution';
 import { saidNotSeparable } from 'models/cooperative/yearSides';
@@ -37,6 +38,7 @@ import { ModelNameEnum } from 'models/types';
 import { listApprovalRecords } from './approvals';
 import { distributionCandidates } from './distributionEntry';
 import { companyCurrency } from './helpers';
+import { splitAnswers, splitInterest, splitQuestions } from './splitQuestions';
 import { distributionView } from './tools/incomeDistribution';
 import type {
   DistributionEntryView,
@@ -155,6 +157,7 @@ export async function incomeDistributionPage(
   let distribution: IncomeDistributionPage['distribution'] = null;
   let refusal: IncomeDistributionPage['refusal'] = null;
   let figures: IncomeDistribution | null = null;
+  let notKnown: SplitNotKnownError | null = null;
   try {
     figures = await incomeDistribution(fyo, fiscalYear);
     distribution = distributionView(
@@ -162,6 +165,7 @@ export async function incomeDistributionPage(
     ) as IncomeDistributionPage['distribution'];
   } catch (e) {
     if (!(e instanceof DistributionError)) throw e;
+    if (e instanceof SplitNotKnownError) notKnown = e;
     const loss = (e.more as Record<string, unknown> | undefined)?.loss;
     refusal = {
       code: e.code,
@@ -171,6 +175,11 @@ export async function incomeDistributionPage(
   }
   const notSeparable = await saidNotSeparable(fyo, fiscalYear);
   const entries = await entriesOf(fyo, fiscalYear, figures);
+  // Issue 265: a year with a distribution isn't asked.
+  const dated = { fiscalYear, fromDate, toDate };
+  const asked = !entries.length;
+  const questions =
+    asked && notKnown ? await splitQuestions(fyo, dated, notKnown) : null;
   return {
     fiscalYear,
     fromDate,
@@ -185,6 +194,14 @@ export async function incomeDistributionPage(
     distribution,
     refusal,
     entries,
+    questions,
+    interest: asked
+      ? await splitInterest(fyo, fiscalYear, notKnown?.year ?? figures)
+      : null,
+    answers: await splitAnswers(fyo, dated, [
+      ...(questions?.management?.moved ? (['management-basis'] as const) : []),
+      ...(questions?.tax?.moved ? (['tax'] as const) : []),
+    ]),
     candidates: entries.some((e) => e.status === 'posted')
       ? []
       : await distributionCandidates(fyo, toDate),

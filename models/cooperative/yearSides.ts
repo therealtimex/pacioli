@@ -186,6 +186,10 @@ export interface YearSides {
    * recorded. The split no longer waits for them, but use does.
    */
   useWaits: PendingAmount[];
+  /** Financial income not on the indivisible fund's side, by line. */
+  interest: PendingAmount[];
+  /** Whether a line of it is the fund's already. */
+  fundHasInterest: boolean;
   notSeparable: boolean;
 }
 
@@ -260,7 +264,7 @@ class YearSplit {
   shared = 0n;
   tax = 0n;
   /** Financial income not on the fund's side, and whether any is on it. */
-  interest = 0n;
+  readonly interest: PendingAmount[] = [];
   fundHasInterest = false;
   readonly pending: PendingAmount[] = [];
   readonly returnsDiffer = new Set<string>();
@@ -540,9 +544,28 @@ class YearSplit {
       : side;
     if (isFinancialIncome(row)) {
       if (placed === 'fund') this.fundHasInterest = true;
-      else this.interest += p.amount;
+      else this.noteInterest(p, account, type, name);
     }
     this.put(placed, p, account, type, name);
+  }
+
+  /** Financial income that isn't on the fund's side, line by line. */
+  private noteInterest(
+    p: Pick<Part, 'amount' | 'line'>,
+    account: string,
+    documentType: string,
+    document: string
+  ) {
+    const { amount, line } = p;
+    this.interest.push({
+      why: 'interest',
+      amount,
+      account,
+      documentType,
+      document,
+      line,
+      party: '',
+    });
   }
 
   /** An entry's income for members, by who it is with (entryIncome.ts). */
@@ -569,7 +592,8 @@ class YearSplit {
     });
     if (found.left) this.entriesLeftOut[found.left].push(of(found.parties));
     if (found.members.length) this.entriesNotInUse.push(of(found.members));
-    if (isFinancialIncome(row)) this.interest += amount;
+    if (isFinancialIncome(row))
+      this.noteInterest(p, account, ModelNameEnum.JournalEntry, name);
     this.put(
       found.side,
       { amount, line: p.line, member: found.parties.join(', ') },
@@ -937,12 +961,13 @@ export async function yearSides(
   }
 
   // Said to be the fund's, but on no line: it would still be shared out.
+  const interest = split.interest.reduce((s, p) => s + p.amount, 0n);
   if (
     values['fund-interest']?.answer === 'yes' &&
     !split.fundHasInterest &&
-    split.interest
+    interest
   )
-    total('interest', split.interest);
+    total('interest', interest);
 
   // Income tax, in the parts the owner stated; they must add up to it.
   const parts = values.tax;
@@ -988,6 +1013,8 @@ export async function yearSides(
     entriesLeftOut: split.entriesLeftOut,
     entriesNotInUse: notSeparable ? [] : split.entriesNotInUse,
     useWaits,
+    interest: split.interest,
+    fundHasInterest: split.fundHasInterest,
     notSeparable,
   };
 }

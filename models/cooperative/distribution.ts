@@ -65,6 +65,7 @@ import {
   MemberLine,
   PendingAmount,
   weightOf,
+  YearSides,
   yearSides,
 } from 'models/cooperative/yearSides';
 import { namedDistributions } from 'models/cooperative/yearStatements';
@@ -147,6 +148,20 @@ export class DistributionError extends ValidationError {
     this.name = 'DistributionError';
     this.code = code;
     this.more = { code, ...more };
+  }
+}
+
+/** DISTRIBUTION_NOT_KNOWN, with the year as far as it is known. */
+export class SplitNotKnownError extends DistributionError {
+  constructor(
+    message: string,
+    more: Record<string, unknown>,
+    readonly year: YearSides,
+    /** Agreements to record before use is known, beside `year.pending`. */
+    readonly useWaits: readonly PendingAmount[],
+    readonly decimals: number
+  ) {
+    super('DISTRIBUTION_NOT_KNOWN', message, more);
   }
 }
 
@@ -325,6 +340,9 @@ export interface IncomeDistribution {
    * by member; empty when use decides no share.
    */
   entriesNotInUse: Pick<DistributionNotCounted, 'party' | 'invoices'>[];
+  /** Financial income not on the indivisible fund's side, by line. */
+  interest: PendingAmount[];
+  fundHasInterest: boolean;
   words: string[];
   accounts: { retained: string | null; capital: string | null };
 }
@@ -829,19 +847,55 @@ export async function incomeDistribution(
       { field: 'fiscalYear' }
     );
 
-  const notKnown = (message: string, pending: readonly PendingAmount[]) =>
-    new DistributionError(
-      'DISTRIBUTION_NOT_KNOWN',
+  const shown = (of: readonly PendingAmount[]) =>
+    of.map((p) => ({ ...p, amount: unitsToString(p.amount, dec) }));
+  const notKnown = (
+    message: string,
+    pending: readonly PendingAmount[],
+    useWaits: readonly PendingAmount[]
+  ) =>
+    new SplitNotKnownError(
       `${message} Nothing was drafted.`,
       {
         field: 'fiscalYear',
-        pending: pending.map((p) => ({
-          ...p,
-          amount: unitsToString(p.amount, dec),
-        })),
+        pending: shown(pending),
         unreadable: y.unreadable,
-      }
+      },
+      y,
+      useWaits,
+      dec
     );
+  const agreements = await agreementsInForce(fyo);
+  const agreedOn = (r: CountedInvoice) =>
+    agreementOn(agreements, r.party, r.agreedOn);
+  const byPurchases = charter.useMeasure === 'purchases';
+  const useOfInvoices = () =>
+    useByMember(
+      fyo,
+      charter,
+      byPurchases ? purchases : sales,
+      fromDate,
+      toDate,
+      dec,
+      values ? { agreed: agreedOn, values } : undefined
+    );
+  const capitalDays = async () =>
+    capitalDaysByMember(
+      fyo,
+      await membersCapitalAccountOf(fyo),
+      fromDate,
+      toDate,
+      dec
+    );
+  /** Asked with the rest, so the questions don't grow as they are answered. */
+  const useWaitsToo = async () => {
+    const mayDecide =
+      charter.externalBasis === 'use' ||
+      (!y.notSeparable && charter.useShare > 0) ||
+      ![...(await capitalDays()).by.values()].some((v) => v);
+    if (!mayDecide) return [];
+    return byPurchases ? (await useOfInvoices()).waits : y.useWaits;
+  };
 
   const notes: string[] = [];
   const fallbacks: DistributionFallback[] = [];
@@ -858,7 +912,8 @@ export async function incomeDistribution(
         } amount${
           y.pending.length === 1 ? " isn't" : "s aren't"
         } on a side. The owner says which side each is on, with their accountant.`,
-        y.pending
+        y.pending,
+        await useWaitsToo()
       );
     paid = y.paid;
     if (y.sides.members < 0n) {
@@ -955,9 +1010,6 @@ export async function incomeDistribution(
     );
   }
   // Of a member, but on a day their written agreement doesn't cover.
-  const agreements = await agreementsInForce(fyo);
-  const agreedOn = (r: CountedInvoice) =>
-    agreementOn(agreements, r.party, r.agreedOn);
   const outside = [
     ...thisYear
       .filter((r) => r.mark === 'internal' && agreedOn(r) === 'outside')
@@ -1056,27 +1108,13 @@ export async function incomeDistribution(
   // The measures.
   const byRatio = by === 'ratio' || by === 'ratio-as-marked';
   const { use, waits } =
-    byRatio || charter.useMeasure === 'purchases'
-      ? await useByMember(
-          fyo,
-          charter,
-          charter.useMeasure === 'purchases' ? purchases : sales,
-          fromDate,
-          toDate,
-          dec,
-          values ? { agreed: agreedOn, values } : undefined
-        )
+    byRatio || byPurchases
+      ? await useOfInvoices()
       : {
           use: await useBySales(fyo, charter, sales, y.memberLines, dec),
           waits: y.useWaits,
         };
-  const capital = await capitalDaysByMember(
-    fyo,
-    await membersCapitalAccountOf(fyo),
-    fromDate,
-    toDate,
-    dec
-  );
+  const capital = await capitalDays();
   const totalUse = [...use.values()].reduce((s, v) => s + v, 0n);
   const totalCapitalDays = [...capital.by.values()].reduce((s, v) => s + v, 0n);
   // Left out quietly, these would pay the other members too much.
@@ -1091,6 +1129,7 @@ export async function incomeDistribution(
       ].join(
         ', '
       )}, so it isn't known whether their business counts. The owner records it first.`,
+      waits,
       waits
     );
   // Income from members that no member's use has, so others share it. A
@@ -1297,6 +1336,8 @@ export async function incomeDistribution(
     notCounted,
     outsideAgreement,
     entriesNotInUse,
+    interest: y.interest,
+    fundHasInterest: y.fundHasInterest,
     words,
     accounts: {
       retained: await retainedAccount(fyo),

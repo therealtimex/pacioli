@@ -45,6 +45,7 @@ import {
   marksInForce,
   PostedLine,
   postedLines,
+  PURPOSES,
   sideOfPurpose,
   STOCK_DOCUMENTS,
 } from 'models/cooperative/linePurposes';
@@ -180,12 +181,60 @@ interface CheckedMark {
   ofHousehold: boolean;
 }
 
+/** What the checks of marks read, each once; make one for each request. */
+export class MarkReads {
+  readonly shipments: ShipmentSales;
+  private readonly kept = new Map<string, Promise<unknown>>();
+
+  constructor(readonly fyo: Fyo) {
+    this.shipments = new ShipmentSales(fyo);
+  }
+
+  private once<T>(key: string, read: () => Promise<T>): Promise<T> {
+    const kept = (this.kept.get(key) as Promise<T> | undefined) ?? read();
+    this.kept.set(key, kept);
+    return kept;
+  }
+
+  members = () => this.once('members', () => memberRows(this.fyo));
+  agreements = () => this.once('agreements', () => agreementsInForce(this.fyo));
+
+  /** A posted document that stands. */
+  posted = (type: string, name: string): Promise<Row | undefined> =>
+    this.once(`posted\n${type}\n${name}`, async () => {
+      const invoice =
+        type === (ModelNameEnum.SalesInvoice as string) ||
+        type === (ModelNameEnum.PurchaseInvoice as string);
+      const returns = !!this.fyo.getField(type, 'returnAgainst');
+      const rows = (await this.fyo.db.getAllRaw(type, {
+        fields: [
+          'name',
+          'date',
+          ...(invoice ? ['party'] : []),
+          ...(returns ? ['returnAgainst'] : []),
+        ],
+        filters: { name, submitted: true, cancelled: false },
+      })) as Row[];
+      return rows[0];
+    });
+
+  lines = (type: string, name: string) =>
+    this.once(`lines\n${type}\n${name}`, () =>
+      postedLines(this.fyo, type, name)
+    );
+
+  entry = (name: string) =>
+    this.once(`entry\n${name}`, async () =>
+      (await entryParties(this.fyo, name)).get(name)
+    );
+}
+
 async function checkMark(
-  fyo: Fyo,
-  shipments: ShipmentSales,
+  reads: MarkReads,
   input: PurposeInput,
   at: string
 ): Promise<CheckedMark> {
+  const { fyo } = reads;
   const { documentType, document, purpose } = input;
   if (!hasLinePurposes(documentType))
     throw fieldError(
@@ -197,19 +246,7 @@ async function checkMark(
       `${at}.purpose`,
       `"${purpose}" isn't a purpose Pacioli knows. ${NOTHING}`
     );
-  const invoice =
-    documentType === (ModelNameEnum.SalesInvoice as string) ||
-    documentType === (ModelNameEnum.PurchaseInvoice as string);
-  const returns = !!fyo.getField(documentType, 'returnAgainst');
-  const [doc] = (await fyo.db.getAllRaw(documentType, {
-    fields: [
-      'name',
-      'date',
-      ...(invoice ? ['party'] : []),
-      ...(returns ? ['returnAgainst'] : []),
-    ],
-    filters: { name: document, submitted: true, cancelled: false },
-  })) as Row[];
+  const doc = await reads.posted(documentType, document);
   if (!doc)
     throw refuse(
       `${at}.document`,
@@ -226,7 +263,7 @@ async function checkMark(
       )} instead.`,
       { document, original: text(doc.returnAgainst) }
     );
-  const line = (await postedLines(fyo, documentType, document)).find(
+  const line = (await reads.lines(documentType, document)).find(
     (l) => l.line === input.line
   );
   if (!line)
@@ -241,7 +278,7 @@ async function checkMark(
     );
   const root = await checkCounts(
     fyo,
-    shipments,
+    reads.shipments,
     documentType,
     document,
     line.account,
@@ -256,7 +293,7 @@ async function checkMark(
     documentType === (ModelNameEnum.JournalEntry as string)
   )
     await checkMemberIncome(
-      fyo,
+      reads,
       doc,
       { purpose, lowersIncome: Number(line.amount) > 0 },
       { household, member },
@@ -271,7 +308,7 @@ async function checkMark(
     forMembers &&
     documentType === (ModelNameEnum.SalesInvoice as string)
   )
-    await checkMemberSale(fyo, doc, purpose, household, at);
+    await checkMemberSale(reads, doc, purpose, household, at);
   else if (household)
     throw fieldError(
       `${at}.household`,
@@ -333,13 +370,13 @@ const OF_A_HOUSEHOLD: readonly CooperativePurpose[] = [
  * or a member's household, whose member is named.
  */
 async function checkMemberSale(
-  fyo: Fyo,
+  reads: MarkReads,
   doc: Row,
   purpose: CooperativePurpose,
   household: string,
   at: string
 ) {
-  const rows = await memberRows(fyo);
+  const rows = await reads.members();
   const party = text(doc.party);
   const on = day(doc.date);
   if (isOfficialOn(rows, party, on)) {
@@ -382,7 +419,7 @@ async function checkMemberSale(
  * member. One waiting only for an agreement is recorded.
  */
 async function checkMemberIncome(
-  fyo: Fyo,
+  reads: MarkReads,
   doc: Row,
   line: { purpose: CooperativePurpose; lowersIncome: boolean },
   named: { household: string; member: string },
@@ -401,16 +438,16 @@ async function checkMemberIncome(
       `${at}.household`,
       `only goods or services for a member's household name it. Name the member the income is from instead. ${NOTHING}`
     );
-  const entry = (await entryParties(fyo, document)).get(document) ?? {
+  const entry = (await reads.entry(document)) ?? {
     date: day(doc.date),
     debit: [],
     credit: [],
   };
-  const members = await memberRows(fyo);
+  const members = await reads.members();
   const found = entryIncome(
     { purpose, marked: true, member: household || member, lowersIncome },
     entry,
-    { members, agreements: await agreementsInForce(fyo), checkMembers: true }
+    { members, agreements: await reads.agreements(), checkMembers: true }
   );
   const field = `${at}.${household ? 'household' : 'member'}`;
   const parties = otherSide(entry, lowersIncome);
@@ -474,17 +511,78 @@ async function checkMemberIncome(
     );
 }
 
+export interface OfferedPurpose {
+  purpose: CooperativePurpose;
+  /** Who must be named with it: the member, or a household's; empty: nobody. */
+  names: ('member' | 'household')[];
+}
+
+const taken = async (check: Promise<unknown>): Promise<boolean> => {
+  try {
+    await check;
+    return true;
+  } catch (e) {
+    if (e instanceof AgentToolError) return false;
+    throw e;
+  }
+};
+
+/**
+ * The purposes the save would take for a posted line, by its own checks, so
+ * a page never offers one it refuses. Names are tried with any official
+ * member of that day.
+ */
+export async function purposesOffered(
+  reads: MarkReads,
+  line: { documentType: string; document: string; line: string }
+): Promise<OfferedPurpose[]> {
+  if (!hasLinePurposes(line.documentType)) return [];
+  const doc = await reads.posted(line.documentType, line.document);
+  if (!doc) return [];
+  const members = await reads.members();
+  const someone = members.find((r) =>
+    isOfficialOn(members, r.party, day(doc.date))
+  )?.party;
+  const out: OfferedPurpose[] = [];
+  for (const purpose of PURPOSES) {
+    const takes = (named: { member?: string; household?: string }) =>
+      taken(checkMark(reads, { ...line, purpose, ...named }, 'line'));
+    if (await takes({})) {
+      out.push({ purpose, names: [] });
+      continue;
+    }
+    const names: OfferedPurpose['names'] = [];
+    if (someone)
+      for (const name of ['member', 'household'] as const)
+        if (await takes({ [name]: someone })) names.push(name);
+    if (names.length) out.push({ purpose, names });
+  }
+  return out;
+}
+
+/** The sides the save would take for a whole account in the year's list. */
+export async function listSidesOffered(
+  fyo: Fyo,
+  year: { fromDate: string; toDate: string },
+  account: string
+): Promise<string[]> {
+  const out: string[] = [];
+  for (const side of [...PURPOSES, 'shared'])
+    if (await taken(checkItems(fyo, year, [{ account, side }]))) out.push(side);
+  return out;
+}
+
 /** Marks posted lines, all of them or none, as one approver action. */
 export async function markCooperativePurposes(
   fyo: Fyo,
   input: { marks: PurposeInput[] } & Who
 ): Promise<CooperativeSplitResult> {
   const checked: CheckedMark[] = [];
-  const shipments = new ShipmentSales(fyo);
+  const reads = new MarkReads(fyo);
   const seen = new Set<string>();
   for (const [i, m] of input.marks.entries()) {
     const at = `cooperativePurposes[${i}]`;
-    const mark = await checkMark(fyo, shipments, m, at);
+    const mark = await checkMark(reads, m, at);
     const k = `${m.documentType}\n${m.document}\n${m.line}`;
     if (seen.has(k))
       throw fieldError(
