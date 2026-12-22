@@ -55,6 +55,21 @@ export interface StockValueTie {
   /** As the view gives it: stock value − ledger. */
   difference: string;
   ties: boolean;
+  /**
+   * Issue 281: posted documents that keep the cost of goods whose document
+   * was cancelled since, while the item is in stock; absent when none.
+   */
+  costsOfCancelled?: {
+    schemaName: string;
+    name: string;
+    date: string;
+    item: string;
+    location: string;
+    quantity: number;
+    cost: string;
+    /** "<schema> <name>" of each. */
+    cancelled: string[];
+  }[];
 }
 
 /** The stock documents (the posting types since #18). */

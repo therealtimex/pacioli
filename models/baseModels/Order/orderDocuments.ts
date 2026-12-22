@@ -29,10 +29,13 @@ import type { OrderRef } from './orderActions';
 
 export class OrderError extends ValidationError {
   code: string;
-  constructor(code: string, message: string) {
+  /** The tools' field for the rate the words ask for (issue 276). */
+  rateField?: string;
+  constructor(code: string, message: string, rateField?: string) {
     super(message);
     this.name = 'OrderError';
     this.code = code;
+    this.rateField = rateField;
   }
 }
 

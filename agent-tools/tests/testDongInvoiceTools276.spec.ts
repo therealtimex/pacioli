@@ -559,6 +559,33 @@ test('an order draft saved with exchangeRate keeps it until it changes', async (
     /set the order's rate \(vndRate\)/.test(String(none)),
     `without a rate: ${String(none)}`
   );
+  // And the field the tools name is the one in the words.
+  const euro = await write('create_draft_purchase_order', {
+    ...order,
+    party: 'EU Co',
+    exchangeRate: '1.08',
+  });
+  const euroName = (euro.order ?? euro).name as string;
+  await fyo.db.update('PurchaseOrder', { name: euroName, exchangeRate: null });
+  fyo.doc.removeFromCache('PurchaseOrder', euroName);
+  for (const [of, field] of [
+    [name, 'vndRate'],
+    [euroName, 'exchangeRate'],
+  ]) {
+    const asked = await refused('request_approval', {
+      schemaName: 'PurchaseOrder',
+      name: of,
+      action: 'confirm',
+    });
+    const confirmed = await refused('confirm_order', { order: of });
+    t.deepEqual(
+      [asked.details?.field, asked.details?.fix, confirmed.details?.field],
+      [field, field, field],
+      `${field}: at the request and at the confirm`
+    );
+    for (const e of [asked, confirmed])
+      t.ok(e.message.includes(`set the order's rate (${field})`), e.message);
+  }
   t.end();
 });
 

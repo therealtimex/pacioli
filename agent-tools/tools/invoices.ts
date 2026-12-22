@@ -33,6 +33,7 @@ import {
   setLineDimensions,
 } from '../lineDimensions';
 import { Fyo } from 'fyo';
+import { costsOfCancel } from 'models/inventory/costsTaken';
 import { dimensionKey } from 'models/inventory/lineAllocation';
 import { Doc } from 'fyo/model/doc';
 import { Money } from 'pesa';
@@ -48,6 +49,8 @@ import {
   markConsumed,
 } from '../approvals';
 import { BATCH_ITEM_ID, batchItemForPosted, consumeApprovalRef, getBatchItem } from '../batches';
+import { saidKeepsCost } from '../keepsCost';
+import { cancelRefusal } from '../outflowsPostable';
 import { approvalRefFor, refusalFor } from '../postingGate';
 import { AgentToolError, FieldIssue, fieldError, toAgentToolError, validationError } from '../errors';
 import { RestrictionError } from 'models/baseModels/DonorRestriction/restrictions';
@@ -2134,7 +2137,7 @@ export const cancelDocument: WriteTool = {
   name: 'cancel_document',
   kind: 'write',
   description:
-    'Cancel a posted SalesInvoice, PurchaseInvoice, Payment or JournalEntry: the core writes reversing ledger entries. A payment is cancelled whatever its invoice\'s outstanding now is (e.g. a first payment after a later one settled the invoice): the cancel reverses exactly what it posted and its amount comes back to the invoice\'s outstanding (invoice.outstandingBefore / outstandingAfter in the result). Like posting, this needs its own approval: request_approval { schemaName, name, action: "cancel" }, then an approver approves it. Without a current approved cancel approval it is refused (APPROVAL_REQUIRED, APPROVAL_PENDING, APPROVAL_REJECTED, APPROVAL_STALE, APPROVAL_INVALID) and nothing changes. An invoice with posted payments is refused (CONFLICT): cancel each payment first, on its own approval. A sales invoice that redeemed loyalty points gives `loyaltyProgram` (name, enabledBefore, enabled, used, maximumUse, message): one use comes back, and the program is switched back on only when its use limit switched it off; one switched off otherwise stays off.',
+    'Cancel a posted SalesInvoice, PurchaseInvoice, Payment, JournalEntry or stock document (Shipment, PurchaseReceipt, StockMovement): the core writes reversing ledger entries. A payment is cancelled whatever its invoice\'s outstanding now is (e.g. a first payment after a later one settled the invoice): the cancel reverses exactly what it posted and its amount comes back to the invoice\'s outstanding (invoice.outstandingBefore / outstandingAfter in the result). Like posting, this needs its own approval: request_approval { schemaName, name, action: "cancel" }, then an approver approves it. Without a current approved cancel approval it is refused (APPROVAL_REQUIRED, APPROVAL_PENDING, APPROVAL_REJECTED, APPROVAL_STALE, APPROVAL_INVALID) and nothing changes. An invoice with posted payments is refused (CONFLICT): cancel each payment first, on its own approval. A sales invoice that redeemed loyalty points gives `loyaltyProgram` (name, enabledBefore, enabled, used, maximumUse, message): one use comes back, and the program is switched back on only when its use limit switched it off; one switched off otherwise stays off. Issue 281: a stock document\'s cancel can be refused with details.cancelFirst, as request_approval says, when goods went out since the approval; and its result names every later document that keeps a cost that counted it, as of now (`keepsCost`): tell the Human `keepsCostNote`.',
   input: cancelInput,
   async run(ctx, input: InferShape<typeof cancelInput.shape>, call) {
     const { fyo } = ctx;
@@ -2170,8 +2173,15 @@ export const cancelDocument: WriteTool = {
     // agent r214 (#82 S4 2, Product/UX): a redemption's cancel says what
     // its program is now, so the agent needn't read it again.
     const program = await redeemedProgramState(fyo, doc);
+    // Issue 281: the later documents that keep a cost that counted it, as
+    // they are now: a sale made since the approval among them.
+    const { keeps } = await costsOfCancel(doc);
     await call.attach(input.schemaName, input.name);
-    await postOrRefuse(doc, () => doc.cancel());
+    try {
+      await postOrRefuse(doc, () => doc.cancel());
+    } catch (error) {
+      throw await cancelRefusal(doc, error);
+    }
 
     const approvalId = approvalRefFor(doc, 'cancel');
     const cancelled = await loadDoc(fyo, input.schemaName, input.name, 'name');
@@ -2184,7 +2194,10 @@ export const cancelDocument: WriteTool = {
     }
     await markConsumed(fyo, approvalId, { agentId: input.agentId, key: call.key });
 
-    const result = await submitResult(fyo, cancelled, approvalId, outstandingBefore);
+    const result = {
+      ...(await submitResult(fyo, cancelled, approvalId, outstandingBefore)),
+      ...saidKeepsCost(cancelled, keeps, true),
+    };
     return {
       result: program ? { ...result, loyaltyProgram: await cancelledProgramWords(fyo, program) } : result,
       reference: { schemaName: input.schemaName, name: input.name },

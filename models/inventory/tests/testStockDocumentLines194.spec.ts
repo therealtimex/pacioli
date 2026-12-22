@@ -12,7 +12,6 @@ import { Doc } from 'fyo/model/doc';
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
-import { StockManager } from '../StockManager';
 import { MovementTypeEnum } from '../types';
 import { getItem, getStockMovement, getStockTransfer } from './helpers';
 
@@ -397,6 +396,12 @@ test('cancelled: each serial number, at every later date', async (t) => {
   t.equal(await held(item), 1, 'nothing taken since: it cancels');
 });
 
+/** As v0.4.26 cancelled it: no check of what is left (issues 194, 281). */
+const cancelUnchecked = async (doc: Doc) => {
+  doc.beforeCancel = () => Promise.resolve();
+  await doc.cancel();
+};
+
 test('cancelled below zero: the amount counts what the cancel takes', async (t) => {
   const item = await stocked(0);
   const receive = (on: number, quantity: number) =>
@@ -404,13 +409,7 @@ test('cancelled below zero: the amount counts what the cancel takes', async (t) 
   const first = await receive(1, 5);
   const other = await receive(2, 3);
   await move(MaterialIssue, 4, [{ item, from: A, quantity: 5 }]);
-  const check = StockManager.prototype.validateCancel;
-  StockManager.prototype.validateCancel = () => Promise.resolve();
-  try {
-    await first.cancel();
-  } finally {
-    StockManager.prototype.validateCancel = check;
-  }
+  await cancelUnchecked(first);
   t.equal(await held(item), -2, 'as v0.4.26 left it');
   let said = '';
   try {
@@ -449,18 +448,19 @@ test('cancelled: a batch an earlier version left below zero', async (t) => {
   await returned.set('date', day(7));
   await returned.sync();
   await returned.submit();
-  const check = StockManager.prototype.validateCancel;
-  StockManager.prototype.validateCancel = () => Promise.resolve();
-  try {
-    await first.cancel();
-  } finally {
-    StockManager.prototype.validateCancel = check;
-  }
+  await cancelUnchecked(first);
   t.equal(await held(item, A, batch), -5, 'as v0.4.26 left it');
 
   await returned.cancel();
   t.equal(await held(item, A, batch), -2, 'a return to the supplier undone');
-  await trip.cancel();
+  // Enough is left for it (that is asked first); issue 281 asks for the issue
+  // that took its goods to go before it.
+  const why = await again(trip).then(
+    () => 'cancelled',
+    (e) => (e as Error).message
+  );
+  t.ok(why.includes(`First cancel StockMovement ${gone.name!} (`), why);
+  await cancelUnchecked(trip);
   t.equal(await held(item, A, batch), -2, 'there and back undone');
   let said = '';
   try {

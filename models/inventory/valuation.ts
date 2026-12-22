@@ -58,7 +58,12 @@ import {
 import { receiptDiscountPerUnit } from './receiptDiscount';
 import { receiptBilling } from './receiptBilling';
 import type { ReceiptBilling } from './receiptBilling';
-import { assertWorthKept, StoredEntry, WorthChange } from './stockWorth';
+import {
+  assertWorthKept,
+  LaterDocument,
+  StoredEntry,
+  WorthChange,
+} from './stockWorth';
 import { ValuationMethod } from './types';
 
 export const decimalsOf = (fyo: Fyo) =>
@@ -101,6 +106,12 @@ interface Layer {
   value: Money;
   /** The document that brought it in (`PurchaseReceipt:PREC-1001`). */
   source?: string;
+  /**
+   * Issue 281: the document that put these units here. A customer's return
+   * puts them back into the receipt's lot (`source`), so it isn't that one.
+   * In memory only: costsTaken.ts asks for it, no cost depends on it.
+   */
+  placedBy?: string;
   /** Issue 208: its value went to what was below 0 there. */
   levelled?: boolean;
   /**
@@ -134,13 +145,21 @@ interface KeyState {
   wasBelow?: boolean;
 }
 
+/** Issue 281: what an outflow took from a layer, unrounded. */
+export interface Took {
+  source?: string;
+  placedBy?: string;
+  quantity: number;
+  value: Money;
+}
+
 /** A part of a line's quantity, by the document that brought it in. */
 export interface LotPart {
   source: string;
   quantity: number;
 }
 
-const parseLots = (value: unknown): LotPart[] | undefined => {
+export const parseLots = (value: unknown): LotPart[] | undefined => {
   if (!value) return undefined;
   try {
     const parsed = JSON.parse(String(value)) as LotPart[];
@@ -150,7 +169,7 @@ const parseLots = (value: unknown): LotPart[] | undefined => {
   }
 };
 
-const sourceOf = (referenceType: string, referenceName: string) =>
+export const sourceOf = (referenceType: string, referenceName: string) =>
   `${referenceType}:${referenceName}`;
 
 /** #63 (verifier-2 r62): `lots`' units, one per unit, split in order over `quantities`. */
@@ -224,7 +243,7 @@ export function lotsByRow(
   return out;
 }
 
-const keyOf = (item: string, location: string, batch?: string | null) =>
+export const keyOf = (item: string, location: string, batch?: string | null) =>
   `${item}\u0000${location}\u0000${batch ?? ''}`;
 
 /**
@@ -346,7 +365,7 @@ export async function pendingStockEntriesOf(
  * (issue 218) those of `items` only. Costs are kept by item, location and
  * batch, so another item's entries change nothing of theirs.
  */
-async function rawEntries(fyo: Fyo, items?: string[]) {
+export async function rawEntries(fyo: Fyo, items?: string[]) {
   const rows: Record<string, unknown>[] = await stockEntriesInOrder(
     fyo,
     [
@@ -419,7 +438,7 @@ async function markNotes(fyo: Fyo, rows: Record<string, unknown>[]) {
   for (const r of mine) r.note = notes.has(String(r.referenceName));
 }
 
-class Valuer {
+export class Valuer {
   fyo: Fyo;
   method: ValuationMethod;
   decimals: number;
@@ -608,6 +627,8 @@ class Valuer {
       costing?: boolean;
       /** A value-only entry of a debit note (markNotes). */
       note?: boolean;
+      /** Issue 281: filled with what an outflow takes, by who put it there. */
+      took?: Took[];
     } = {}
   ): LotPart[] {
     const s = this.state(key);
@@ -626,7 +647,12 @@ class Valuer {
         const part = last
           ? restValue
           : this.round(this.share(value, q, quantity));
-        s.layers.push({ quantity: q, value: part, source: l.source });
+        s.layers.push({
+          quantity: q,
+          value: part,
+          source: l.source,
+          placedBy: opts.source,
+        });
         rest -= q;
         restValue = restValue.sub(part);
       }
@@ -635,6 +661,7 @@ class Valuer {
           quantity: rest,
           value: restValue,
           source: opts.source,
+          placedBy: opts.source,
         });
       }
       this.settle(s);
@@ -654,6 +681,12 @@ class Valuer {
         left -= take;
         s.gap.add(take);
         last = l;
+        opts.took?.push({
+          source: l.source,
+          placedBy: l.placedBy,
+          quantity: take,
+          value: part,
+        });
         if (l.source) {
           // Recorded as wanted: float error isn't goods.
           const gave = Math.min(wants, take);
@@ -977,7 +1010,12 @@ function readMoney(fyo: Fyo, r: Record<string, unknown>, field: string): Money {
 }
 
 /** Applies one stock ledger row (as rawEntries gives it) to `v`. */
-function replayRow(v: Valuer, r: Record<string, unknown>) {
+export function replayRow(
+  v: Valuer,
+  r: Record<string, unknown>,
+  /** Issue 281: filled with what it takes. */
+  took?: Took[]
+) {
   const item = String(r.item);
   const location = String(r.location);
   const batch = (r.batch as string) || '';
@@ -1000,6 +1038,7 @@ function replayRow(v: Valuer, r: Record<string, unknown>) {
     lot: lot ? sourceOf(ModelNameEnum.PurchaseReceipt, lot) : undefined,
     lots,
     note: r.note as boolean | undefined,
+    took,
   });
   return { item, location, batch, quantity, key, value, lot, lots };
 }
@@ -1755,7 +1794,11 @@ export async function assertOutflowsPostable(doc: Doc): Promise<void> {
  * nothing. Read-only: the cancel runs it, and a request to cancel asks it
  * before anyone decides.
  */
-export async function assertCancelKeepsWorth(doc: Doc): Promise<void> {
+export async function assertCancelKeepsWorth(
+  doc: Doc,
+  /** Issue 281: what it has to undo first anyway, the latest first. */
+  first: LaterDocument[] = []
+): Promise<void> {
   if (
     ![
       ModelNameEnum.Shipment,
@@ -1775,9 +1818,17 @@ export async function assertCancelKeepsWorth(doc: Doc): Promise<void> {
   if (!items.length) return;
   await assertWorthKept(
     doc,
-    await storedEntries(fyo, [...new Set(items)]),
+    // With the goods of `first`: the list goes by the ledger's order.
+    await storedEntries(fyo, [
+      ...new Set([
+        ...items,
+        ...first.flatMap((d) => d.lines.map((l) => l.item)),
+      ]),
+    ]),
     storedCalendarDate(doc.date as Date | string) ?? '',
-    decimalsOf(fyo)
+    decimalsOf(fyo),
+    undefined,
+    first
   );
 }
 

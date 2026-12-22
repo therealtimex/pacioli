@@ -743,6 +743,18 @@ export abstract class Invoice extends Transactional {
     this._setGetCurrencies();
   }
 
+  /**
+   * Issues 201 and 273: what the points a draft return gives back are worth,
+   * from the returns posted so far. At each of its saves, and when an approval
+   * works out what it would post (agent-tools/approvals.ts), so it signs the
+   * worth that posts. The submit works it out itself (keepPostedLoyaltyValue).
+   */
+  async keepReturnedPointsValue(): Promise<void> {
+    if (this.isReturn && this.redeemsPoints && !this.submitted)
+      this.postedLoyaltyValue =
+        (await returnedPointsOf(this))?.value.store ?? UNKNOWN_VALUE;
+  }
+
   async validate() {
     await super.validate();
     // Task lp1 (#178): what a till sale's points are worth, kept from the save
@@ -757,9 +769,7 @@ export abstract class Invoice extends Transactional {
     )
       this.postedLoyaltyValue = (await this.redeemedLoyaltyValue()).store;
     // Issue 201: and what a return gives back, from each of its saves.
-    if (this.isReturn && this.redeemsPoints && !this.submitted)
-      this.postedLoyaltyValue =
-        (await returnedPointsOf(this))?.value.store ?? UNKNOWN_VALUE;
+    await this.keepReturnedPointsValue();
     // #42 P2: the lines' cost centres and projects; a quote's too (lead
     // core2-task r86), its lines stored unchanged left alone.
     await assertLineDimensions(this);
@@ -1170,6 +1180,10 @@ export abstract class Invoice extends Transactional {
   }
 
   async beforeSubmit() {
+    // Issue 273: drafted while the worth of its points wasn't known; it may be
+    // now, as the approval worked out. Unknown still, it is refused below.
+    if (this.postedLoyaltyValue === UNKNOWN_VALUE)
+      await this.keepReturnedPointsValue();
     const redeemedReturn = this.redeemedReturnRefusal();
     if (redeemedReturn) throw new ValidationError(redeemedReturn);
     // Issue 213: before any other check, so its own words are the ones said.
@@ -1623,11 +1637,16 @@ export abstract class Invoice extends Transactional {
    * Issue 222: the value an earlier return gave back, for a later return's
    * points share (returnedPoints.ts): as it posted, or, a till return not
    * posted yet that its session posts before the later one
-   * (pendingTillReturnsBefore), as it was saved.
+   * (pendingTillReturnsBefore), as it was saved. Issue 273: and one its batch
+   * posts before the later one (_plannedBefore), as it was worked out there.
    */
   valueGivenBefore(): Money | undefined {
     if (this.keepsStoredAmounts) return this.keptLoyaltyValue();
-    if (!this.isReturn || !this.tillSession || !this.redeemsPoints)
+    if (
+      !this.isReturn ||
+      !(this.tillSession || this._plannedBefore) ||
+      !this.redeemsPoints
+    )
       return undefined;
     return postedLoyaltyValueOf(this.fyo, this.postedLoyaltyValue);
   }
@@ -3540,10 +3559,12 @@ export abstract class Invoice extends Transactional {
    *   took what was left, and no longer posted as approved.
    * Another session's first, as they post. A draft outside a till is never
    * counted: it paid nothing back, and posts only once the till's have.
+   * Issue 273: for one a batch previews, those the batch posts before it.
    * Empty for any other document.
    */
   async pendingTillReturnsBefore(original: Invoice): Promise<Invoice[]> {
-    if (!this.isReturn || !this.tillSession || this.submitted) return [];
+    if (!this.isReturn || this.submitted) return [];
+    if (!this.tillSession) return await this.plannedReturnsBefore();
     const rows = (await this.fyo.db.getAllRaw(this.schemaName, {
       fields: ['name', 'tillSession', 'created'],
       filters: {
@@ -3581,6 +3602,26 @@ export abstract class Invoice extends Transactional {
       out.push((await this.fyo.doc.getDoc(this.schemaName, name)) as Invoice);
     }
     return out;
+  }
+
+  /**
+   * Issue 273: the returns of points sales a batch posts before this one, for
+   * a preview of what this one will post (agent-tools/batches.ts). Set on the
+   * batch's own instance only, which is never cached: no save, and no return
+   * outside the batch, sees drafts that haven't posted.
+   */
+  _plannedBefore?: Invoice[];
+
+  /** Those of them of this sale, less any posted since: read as posted. */
+  async plannedReturnsBefore(): Promise<Invoice[]> {
+    if (!this._plannedBefore?.length) return [];
+    const drafts = (await this.fyo.db.getAllRaw(this.schemaName, {
+      fields: ['name'],
+      filters: { returnAgainst: this.returnAgainst!, submitted: false },
+    })) as { name: string }[];
+    return this._plannedBefore.filter((r) =>
+      drafts.some((d) => d.name === r.name)
+    );
   }
 
   /**

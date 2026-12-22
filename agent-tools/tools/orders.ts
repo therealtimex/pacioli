@@ -172,7 +172,7 @@ function orderError(
           // threshold is set.
           err.code === 'RATE_REQUIRED' ||
           (rateNotTaken && err.code === 'VALIDATION_ERROR')
-        ? 'exchangeRate'
+        ? err.rateField ?? 'exchangeRate'
         : err.code === 'CURRENCY_MISMATCH'
         ? 'order'
         : ['NOT_THIS_ORDER', 'OVER_ORDER'].includes(err.code) ||

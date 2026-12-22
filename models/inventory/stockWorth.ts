@@ -27,7 +27,6 @@ import { getPeriodLock } from 'models/closing/periodLock';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { isShort, SHORT, Total } from './quantities';
-import { postedInvoicesFrom } from './stockLinkChecks';
 import type { ValuedEntry } from './valuation';
 
 /** What the check needs of an entry. */
@@ -50,6 +49,44 @@ export interface WorthChange {
   batch: string;
   quantity: number;
   value: Money;
+}
+
+/** Issue 281: one of the later documents to cancel first, or that stays. */
+export interface LaterDocument extends StockDocument {
+  /** What it took out, one row per item, location and batch. */
+  lines: {
+    item: string;
+    location: string;
+    batch: string;
+    quantity: number;
+    cost: Money;
+  }[];
+  /** What all of that cost. */
+  cost: Money;
+  /** The transfers and manufactures its goods came through. */
+  through: string[];
+}
+
+/**
+ * The refusal of a cancel because of later documents (issues 208, 281), with
+ * those to cancel first, the latest first, for who has to do it.
+ */
+export class LaterDocumentsError extends ValidationError {
+  reason: 'STOCK_WORTH_BELOW_ZERO' | 'GOODS_USED_LATER';
+  cancelFirst: LaterDocument[];
+  /** Those that keep their cost in any case (costsTaken.ts: KeepsCost). */
+  keeps: LaterDocument[];
+  constructor(
+    reason: LaterDocumentsError['reason'],
+    message: string,
+    cancelFirst: LaterDocument[],
+    keeps: LaterDocument[] = []
+  ) {
+    super(message);
+    this.reason = reason;
+    this.cancelFirst = cancelFirst;
+    this.keeps = keeps;
+  }
 }
 
 interface BelowZero {
@@ -166,41 +203,236 @@ async function isTillSale(fyo: Fyo, doc: Doc): Promise<boolean> {
   return !!invoice[0]?.tillSession || !!Number(invoice[0]?.isPOS ?? 0);
 }
 
-const list = (names: string[]) =>
+export const list = (names: string[]) =>
   names.length > 5
     ? `${names.slice(0, 5).join(', ')} and ${names.length - 5} more`
     : names.join(', ');
 
-/** Why a later outflow can't be cancelled and posted again; null if it can. */
-async function whyFixed(
+/** What a posted document is called in the ledger. */
+export type StockDocument = Pick<
+  StoredEntry,
+  'date' | 'referenceType' | 'referenceName'
+>;
+
+/** Why a later document isn't cancelled and posted again (issues 208, 281). */
+export type Stays =
+  | { why: 'CLOSED'; lockDate: string }
+  | { why: 'TILL_SALE' }
+  | { why: 'RETURNED' }
+  | { why: 'INVOICED'; invoices: string[] };
+
+export const labelOf = (e: StockDocument) =>
+  `${e.referenceType} ${e.referenceName}`;
+
+/** The rows of `schemaName` with `field` among `names`, a part at a time. */
+export async function rowsAmong<T>(
   fyo: Fyo,
-  e: StoredEntry,
-  lockDate: string | null
-): Promise<string | null> {
-  const label = `${e.referenceType} ${e.referenceName}`;
-  if (lockDate && e.date <= lockDate)
-    return `${label} is dated ${e.date}, and the books are closed up to ${lockDate}`;
-  if (e.referenceType === ModelNameEnum.StockMovement) return null;
-  const doc = await fyo.doc.getDoc(e.referenceType, e.referenceName);
-  if (await isTillSale(fyo, doc)) return `${label} is a sale at the till`;
-  const returns = await fyo.db.getAllRaw(e.referenceType, {
-    fields: ['name'],
-    filters: { returnAgainst: e.referenceName, cancelled: false },
-  });
-  if (returns.length) return `goods of ${label} were returned`;
-  // The cancel's own test, so the two can't disagree.
-  const invoices = await postedInvoicesFrom(fyo, doc);
-  if (invoices.length) return `${label} was invoiced (${list(invoices)})`;
-  return null;
+  schemaName: string,
+  fields: string[],
+  field: string,
+  names: string[],
+  filters: Record<string, string | boolean> = {}
+): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; i < names.length; i += 5000)
+    out.push(
+      ...((await fyo.db.getAllRaw(schemaName, {
+        fields,
+        filters: { ...filters, [field]: ['in', names.slice(i, i + 5000)] },
+        orderBy: 'name',
+        order: 'asc',
+      })) as unknown as T[])
+    );
+  return out;
 }
 
-/** The invoice a shipment was made from: it is made again from there. */
-async function invoiceOf(fyo: Fyo, e: StoredEntry): Promise<string | null> {
-  if (e.referenceType !== ModelNameEnum.Shipment) return null;
-  const doc = await fyo.doc.getDoc(e.referenceType, e.referenceName);
-  return doc.returnAgainst || !doc.backReference
-    ? null
-    : String(doc.backReference);
+/**
+ * Which of `documents` can't be cancelled and posted again, and why, by
+ * `labelOf`. A shop's receipt can have thousands of sales after it, so all of
+ * them are asked at once.
+ */
+export async function whyTheyStay(
+  fyo: Fyo,
+  documents: StockDocument[],
+  lockDate: string | null
+): Promise<Map<string, Stays>> {
+  const stays = new Map<string, Stays>();
+  for (const schemaName of [
+    ModelNameEnum.Shipment,
+    ModelNameEnum.PurchaseReceipt,
+  ]) {
+    const names = [
+      ...new Set(
+        documents
+          .filter((e) => e.referenceType === schemaName)
+          .map((e) => e.referenceName)
+      ),
+    ];
+    if (!names.length) continue;
+    const label = (name: string) => `${schemaName} ${name}`;
+    const sales = schemaName === ModelNameEnum.Shipment;
+    const rows = await rowsAmong<{
+      name: string;
+      returnAgainst?: string | null;
+      backReference?: string | null;
+      tillSession?: string | null;
+    }>(
+      fyo,
+      schemaName,
+      [
+        'name',
+        'returnAgainst',
+        'backReference',
+        ...(sales ? ['tillSession'] : []),
+      ],
+      'name',
+      names
+    );
+    // As postedInvoicesFrom, the cancel's own test, has it.
+    const billed = rows.filter((r) => !r.returnAgainst).map((r) => r.name);
+    const invoices = await rowsAmong<{ name: string; backReference: string }>(
+      fyo,
+      sales ? ModelNameEnum.SalesInvoice : ModelNameEnum.PurchaseInvoice,
+      ['name', 'backReference'],
+      'backReference',
+      billed,
+      { submitted: true, cancelled: false }
+    );
+    const invoicesOf = new Map<string, string[]>();
+    for (const i of invoices)
+      invoicesOf.set(i.backReference, [
+        ...(invoicesOf.get(i.backReference) ?? []),
+        i.name,
+      ]);
+    for (const [name, of] of invoicesOf)
+      stays.set(label(name), { why: 'INVOICED', invoices: of });
+    for (const r of await rowsAmong<{ returnAgainst: string }>(
+      fyo,
+      schemaName,
+      ['returnAgainst'],
+      'returnAgainst',
+      names,
+      { cancelled: false }
+    ))
+      stays.set(label(r.returnAgainst), { why: 'RETURNED' });
+    if (!sales) continue;
+    const from = await rowsAmong<{
+      name: string;
+      tillSession?: string | null;
+      isPOS?: unknown;
+    }>(
+      fyo,
+      ModelNameEnum.SalesInvoice,
+      ['name', 'tillSession', 'isPOS'],
+      'name',
+      [
+        ...new Set(
+          rows.map((r) => r.backReference).filter((n): n is string => !!n)
+        ),
+      ]
+    );
+    const tills = new Set(
+      from
+        .filter((i) => !!i.tillSession || !!Number(i.isPOS ?? 0))
+        .map((i) => i.name)
+    );
+    for (const r of rows)
+      if (r.tillSession || (r.backReference && tills.has(r.backReference)))
+        stays.set(label(r.name), { why: 'TILL_SALE' });
+  }
+  if (lockDate)
+    for (const e of documents)
+      if (e.date <= lockDate)
+        stays.set(labelOf(e), { why: 'CLOSED', lockDate });
+  return stays;
+}
+
+/** Why `e` stays, in words. */
+export function whyItStays(e: StockDocument, stays: Stays): string {
+  const label = labelOf(e);
+  switch (stays.why) {
+    case 'CLOSED':
+      return `${label} is dated ${e.date}, and the books are closed up to ${stays.lockDate}`;
+    case 'TILL_SALE':
+      return `${label} is a sale at the till`;
+    case 'RETURNED':
+      return `goods of ${label} were returned`;
+    case 'INVOICED':
+      return `${label} was invoiced (${list(stays.invoices)})`;
+  }
+}
+
+/** The invoices shipments were made from: they are made again from there. */
+export async function invoicesBehind(
+  fyo: Fyo,
+  documents: StockDocument[]
+): Promise<Map<string, string>> {
+  const { Shipment } = ModelNameEnum;
+  const names = documents
+    .filter((e) => e.referenceType === Shipment)
+    .map((e) => e.referenceName);
+  const rows = await rowsAmong<{
+    name: string;
+    returnAgainst?: string | null;
+    backReference?: string | null;
+  }>(fyo, Shipment, ['name', 'returnAgainst', 'backReference'], 'name', names);
+  return new Map(
+    rows
+      .filter((r) => r.backReference && !r.returnAgainst)
+      .map((r) => [`${Shipment} ${r.name}`, String(r.backReference)])
+  );
+}
+
+/** ` (A from its invoice I, …)`, or `, from its invoice I` for one alone. */
+export function fromTheirInvoices(
+  names: string[],
+  invoices: Map<string, string>
+): string {
+  const from = names.flatMap((name) => {
+    const invoice = invoices.get(name);
+    if (!invoice) return [];
+    return names.length > 1
+      ? [`${name} from its invoice ${invoice}`]
+      : [`from its invoice ${invoice}`];
+  });
+  if (!from.length) return '';
+  return names.length > 1 ? ` (${list(from)})` : `, ${from[0]}`;
+}
+
+/** The entries of `out` by document, as they are listed for whoever cancels. */
+function laterDocuments(fyo: Fyo, out: StoredEntry[]): LaterDocument[] {
+  const all = new Map<string, LaterDocument>();
+  for (const e of out) {
+    const cost = e.value.neg();
+    const one = all.get(labelOf(e)) ?? {
+      date: e.date,
+      referenceType: e.referenceType,
+      referenceName: e.referenceName,
+      lines: [],
+      cost: fyo.pesa(0),
+      through: [],
+    };
+    addLine(one, e, cost);
+    all.set(labelOf(e), one);
+  }
+  return [...all.values()];
+}
+
+/** Adds what `e` took out, at `cost`, to its document. */
+export function addLine(
+  to: LaterDocument,
+  e: Pick<StoredEntry, 'item' | 'location' | 'batch' | 'quantity'>,
+  cost: Money
+) {
+  const { item, location, batch } = e;
+  const line = to.lines.find(
+    (l) => l.item === item && l.location === location && l.batch === batch
+  );
+  if (line) {
+    line.quantity -= e.quantity;
+    line.cost = line.cost.add(cost);
+  } else to.lines.push({ item, location, batch, quantity: -e.quantity, cost });
+  to.cost = to.cost.add(cost);
 }
 
 /** Refuses `doc` when it would leave goods worth less than nothing. */
@@ -209,7 +441,9 @@ export async function assertWorthKept(
   entries: StoredEntry[],
   date: string,
   decimals: number,
-  changes?: WorthChange[]
+  changes?: WorthChange[],
+  /** Issue 281: what a cancel has to undo first anyway, the latest first. */
+  first: LaterDocument[] = []
 ): Promise<void> {
   const fyo = doc.fyo;
   const below = firstBelowZero(fyo, doc, entries, date, decimals, changes);
@@ -228,40 +462,58 @@ export async function assertWorthKept(
     ? 'Leave this document as it is, and ask your accountant for a correcting entry.'
     : 'Leave this one as a draft, and ask your accountant for a correcting entry.';
   const { lockDate } = await getPeriodLock(fyo);
-  const names = new Map<string, StoredEntry>();
-  for (const e of below.outflows)
-    names.set(`${e.referenceType} ${e.referenceName}`, e);
-  for (const e of names.values()) {
-    const fixed = await whyFixed(fyo, e, lockDate);
+  const names = new Map<string, StockDocument>();
+  for (const e of below.outflows) names.set(labelOf(e), e);
+  const stays = await whyTheyStay(fyo, [...names.values()], lockDate);
+  for (const [label, e] of names) {
+    const fixed = stays.get(label);
     if (fixed)
       throw new ValidationError(
-        `${what} ${nothing} The goods went out later at a cost that counted on it, and that can't be done again: ${fixed}. ${accountant}`
+        `${what} ${nothing} The goods went out later at a cost that counted on it, and that can't be done again: ${whyItStays(
+          e,
+          fixed
+        )}. ${accountant}`
       );
   }
   if (!names.size)
     throw new ValidationError(
       `${what} ${nothing} The goods there cost less than this document takes out. ${accountant}`
     );
-  const from: string[] = [];
-  for (const [name, e] of names) {
-    const invoice = await invoiceOf(fyo, e);
-    if (!invoice) continue;
-    from.push(
-      names.size > 1
-        ? `${name} from its invoice ${invoice}`
-        : `from its invoice ${invoice}`
+  const because = 'The goods went out later at a cost that counted on it.';
+  if (!cancelling) {
+    const all = [...names.keys()];
+    throw new ValidationError(
+      `${what} ${nothing} ${because} First cancel ${list(
+        all
+      )}. Then post this one, and post ${
+        all.length > 1 ? 'those' : 'that one'
+      } again${fromTheirInvoices(
+        all,
+        await invoicesBehind(fyo, [...names.values()])
+      )}.`
     );
   }
-  const again = !from.length
-    ? ''
-    : names.size > 1
-    ? ` (${list(from)})`
-    : `, ${from[0]}`;
-  throw new ValidationError(
-    `${what} ${nothing} The goods went out later at a cost that counted on it. First cancel ${list(
-      [...names.keys()]
-    )}. Then ${cancelling ? 'cancel' : 'post'} this one, and post ${
-      names.size > 1 ? 'those' : 'that one'
-    } again${again}.`
+  // With those a cancel has to undo anyway (issue 281), so the next try isn't
+  // refused for them. The latest in the ledger first, within a day too, as
+  // goods can have gone from one to the next.
+  const at = new Map<string, number>();
+  for (const [i, e] of entries.entries())
+    if (!at.has(labelOf(e))) at.set(labelOf(e), i);
+  const place = (d: LaterDocument) => at.get(labelOf(d)) ?? 0;
+  const cancelFirst = [
+    ...laterDocuments(fyo, below.outflows).filter(
+      (d) => !first.some((f) => labelOf(f) === labelOf(d))
+    ),
+    ...first,
+  ].sort((a, b) => place(b) - place(a));
+  const all = cancelFirst.map(labelOf);
+  throw new LaterDocumentsError(
+    'STOCK_WORTH_BELOW_ZERO',
+    `${what} ${nothing} ${because} First cancel ${list(all)}${
+      all.length > 1 ? ', in that order' : ''
+    }. Then cancel this one, and post ${
+      all.length > 1 ? 'those again, the earliest first' : 'that one again'
+    }${fromTheirInvoices(all, await invoicesBehind(fyo, cancelFirst))}.`,
+    cancelFirst
   );
 }

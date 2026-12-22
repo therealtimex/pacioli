@@ -7,7 +7,7 @@
  *
  * v2 (Product/UX S2 on v1): the invoice's card is headed by where the
  * request stands: To cancel (waiting, or approved until the agent cancels),
- * Cancelled, or Kept (neutral) after Keep the invoice. The danger panel
+ * Cancelled, or Kept (neutral) after Keep this document. The danger panel
  * only while the request waits.
  */
 import { computed } from 'vue';

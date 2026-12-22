@@ -93,6 +93,36 @@ export default defineEntry({
       render: () => card(now('none', null)),
     },
     {
+      id: 'drafted',
+      kind: 'default',
+      label: 'Another return posted since it was drafted',
+      render: () =>
+        card({ drafted: { money: '105.01', points: 4, value: '4.99' } }),
+    },
+    {
+      id: 'drafted-in-batch',
+      kind: 'default',
+      label: 'The same, in a batch',
+      render: () =>
+        card(
+          { drafted: { money: '105.01', points: 4, value: '4.99' } },
+          { batch: true }
+        ),
+    },
+    {
+      id: 'moved',
+      kind: 'default',
+      label: 'Another return posted since approval was asked for',
+      render: () =>
+        card({ now: { money: '105.01', points: 4, value: '4.99' } }),
+    },
+    {
+      id: 'draft-page',
+      kind: 'default',
+      label: 'On the draft’s own page',
+      render: () => card({}, { page: true }),
+    },
+    {
       id: 'cancel',
       kind: 'default',
       label: 'A request to cancel it',

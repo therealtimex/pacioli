@@ -1085,6 +1085,14 @@ export default language({
       'Całe {value} zapłacono punktami, więc zwraca {points}, bez pieniędzy.',
     'pointsBack.givesNone':
       'Zwraca {money}. Pozostałe {value} zapłacono punktami, ale nie wraca żaden punkt: punkty wracają tylko w całości, a ta część nie daje całego punktu. Jeśli z {sale} wróci więcej towaru, zwróć go razem.',
+    'pointsBack.drafted':
+      'W wersji roboczej zwrot obejmował {money} i {points}. Przeliczono go według obecnego stanu pozostałych zwrotów do {sale}.',
+    'pointsBack.draftedInBatch':
+      'W wersji roboczej zwrot obejmował {money} i {points}. Przeliczono go z uwzględnieniem wcześniejszych zwrotów do {sale}, także tych z tej partii.',
+    'pointsBack.now':
+      'To się zmieniło po prośbie o zatwierdzenie: teraz zwrot obejmowałby {money} i {points}. Nie można go zaksięgować, dopóki nie poprosisz ponownie o zatwierdzenie.',
+    'pointsBack.asDrafted':
+      'To dane z wersji roboczej. Zostaną przeliczone przy prośbie o zatwierdzenie.',
     'pointsBack.stays':
       'Cały towar z {sale} wrócił, ale {value} zapłacone punktami ({points}) nie wraca: zmieniono rabat lub podatek na zwrocie, więc towar wyszedł taniej niż przy sprzedaży.',
     'pointsBack.until': 'Ostatni dzień ich użycia: {date}.',
@@ -1335,12 +1343,12 @@ export default language({
     'decide.quickLabel': 'Wybierz powód albo wpisz własny',
     'decide.quick.checked': 'Sprawdzone z dokumentami źródłowymi',
     'decide.quick.bank': 'Zgodne z wyciągiem bankowym',
-    'decide.quick.keep': 'Zachowaj fakturę: nie powinna być anulowana',
+    'decide.quick.keep': 'Zachowaj ten dokument: nie powinien być anulowany',
     'decide.needRejectReason': 'Napisz własnymi słowami, dlaczego odrzucasz.',
     'decide.approveCancel': 'Zatwierdź anulowanie',
-    'decide.keepInvoice': 'Zachowaj fakturę',
+    'decide.keepDocument': 'Zachowaj ten dokument',
     'decide.confirmApproveCancel': 'Tak, anuluj',
-    'decide.confirmKeep': 'Tak, zachowaj fakturę',
+    'decide.confirmKeep': 'Tak, zachowaj ten dokument',
     'after.approvedByYou': 'Zatwierdzone przez Ciebie, {at}',
     'after.rejectedByYou': 'Odrzucone przez Ciebie, {at}',
     'after.approvedBy': 'Zatwierdził(a) {who}, {at}',
@@ -1402,8 +1410,8 @@ export default language({
     'after.confirmedOne': 'Potwierdzono',
     'after.nextCancel': 'Dalej: anulowanie {what}',
     'settles.stillOwed': 'Nadal do zapłaty',
-    'decide.needKeepReason': 'Napisz własnymi słowami, dlaczego zachowujesz fakturę.',
-    'decide.keepReasonOnApprove': 'Ten powód dotyczy zachowania faktury.',
+    'decide.needKeepReason': 'Napisz własnymi słowami, dlaczego zachowujesz ten dokument.',
+    'decide.keepReasonOnApprove': 'Ten powód dotyczy zachowania tego dokumentu.',
     'decision.title': 'Decyzja',
     'decision.approve': 'Zatwierdzone',
     'decision.reject': 'Odrzucone',
@@ -6012,6 +6020,8 @@ export default language({
     // Issue 186: balances in another currency at no revaluation's rate.
     'close.equityOut': 'Kapitał liczony poza kapitałem własnym na koniec okresu: {count}',
     'close.equityOutLink': 'Zobacz w bilansie',
+    'close.noSchedule': 'Konta z saldem opłaconym lub otrzymanym z góry i bez harmonogramu: {count}. Nadal możesz zamknąć miesiąc.',
+    'close.noScheduleLink': 'Zobacz konta',
     'close.rates.title': 'Salda w innej walucie do sprawdzenia: {count}',
     'close.rates.see': 'Pokaż je',
     'close.rates.help': 'Nie znaleziono dla nich przeszacowania z dnia {date} albo zmieniły się po nim. Jeśli kurs się nie zmienił, nie trzeba nic robić. W przeciwnym razie poproś agenta o ich przeszacowanie.',
@@ -7362,6 +7372,9 @@ export default language({
       'Pozostałe kwoty harmonogramów nie zgadzają się z księgą główną na dzień {date}.',
     'schedules.noTieHelp':
       'Poniżej saldo każdego konta w księdze, pozostała kwota i różnica: zwykle to zapis wprowadzony ręcznie, nie przez harmonogram.',
+    // issue 255 (balances with no schedule), issues 282 and 283.
+    'schedules.without': 'Salda opłacone lub otrzymane z góry bez harmonogramu na dzień {date}',
+    'schedules.changed': 'Harmonogramy zmienione przez anulowanie lub zwrot',
     'schedules.schedule': 'Harmonogram',
     'schedules.months': 'Miesiące',
     'schedules.total': 'Kwota',
@@ -7511,6 +7524,12 @@ export default language({
     'stock.tie.stockValue': 'Wartość zapasów',
     'stock.tie.ledger': 'Konta zapasów (księga główna)',
     'stock.tie.difference': 'Różnica (wartość zapasów − księga)',
+    'stock.tie.kept':
+      'Koszty do sprawdzenia',
+    'stock.tie.keptHelp':
+      'Te dokumenty uwzględniały towar z dokumentu, który później anulowano. Może to być celowe. Późniejsza sprzedaż towaru wyrówna różnicę, więc nie poprawiaj jej zapisem księgowym. Jeśli towaru już nie ma, ta kwota pozostaje na koncie zapasów do następnego przyjęcia. Zapytaj o nią księgowego przed końcem roku. Lista może być niepełna: przy koszcie średnim albo po anulowaniu zwrotu od klienta.',
+    'stock.tie.keptRow':
+      '{doc}, {date}: {item}, koszt {cost}. Anulowano: {cancelled}.',
     'stock.tie.accounts': 'Konta zapasów',
     'stock.col.location': 'Miejsce',
     'stock.col.value': 'Wartość',
@@ -7864,6 +7883,40 @@ export default language({
     'stock.fromDate': 'Od',
     'stock.toDate': 'Do',
     'stock.entries': 'Zapisy magazynowe',
+    'keepsCost.title':
+      'Późniejsze dokumenty, które zachowują swój koszt',
+    'keepsCost.cameIn':
+      'Po anulowaniu dokumentu {doc} te dokumenty zachowają koszt, który go uwzględniał:',
+    'keepsCost.wentOut':
+      'Bez dokumentu {doc} koszt tych dokumentów byłby inny. Zachowują koszt, który mają:',
+    'keepsCost.row':
+      '{doc}: {cost}.',
+    'keepsCost.why.INVOICED':
+      'Pozostaje, bo wystawiono do niego fakturę ({invoices}).',
+    'keepsCost.why.TILL_SALE':
+      'Pozostaje, bo to sprzedaż przy kasie.',
+    'keepsCost.why.RETURNED':
+      'Pozostaje, bo zwrócono z niego towar.',
+    'keepsCost.why.CLOSED':
+      'Pozostaje, bo księgi są zamknięte do {date} włącznie.',
+    'keepsCost.why.USED_BY':
+      'Pozostaje, bo jego towar trafił dalej do dokumentu {by}, który pozostaje.',
+    'keepsCost.why.CAME_THROUGH':
+      'Pozostaje, bo jego towar przeszedł przez dokument {by}, który pozostaje.',
+    'keepsCost.why.GOODS_WENT_OUT':
+      'Nie trzeba go wprowadzać ponownie.',
+    'keepsCost.showAll':
+      'Pokaż wszystkie ({count})',
+    'keepsCost.more':
+      'Liczba wszystkich: {total}; niewymienione tutaj: {count}.',
+    'keepsCost.evensOut':
+      'Jeśli koszt jest błędny, wartość pozostałych zapasów jest błędna o tę samą kwotę w drugą stronę, a późniejsza sprzedaż to wyrówna.',
+    'keepsCost.noneLeft':
+      'Jeśli towaru już nie ma, ta kwota pozostaje na koncie zapasów do następnego przyjęcia. Zapytaj o nią księgowego przed końcem roku.',
+    'keepsCost.noJournal':
+      'Nie poprawiaj tego zapisem księgowym: konto zapasów przestałoby się zgadzać z zapasami.',
+    'keepsCost.yearEnd':
+      'Jeśli na koniec roku towar zostanie w magazynie, zapytaj księgowego, czy wydać cały zapas i przyjąć go z powrotem po właściwych cenach.',
     'costsNothing.below':
       '{item} w lokalizacji {location} wychodzi po koszcie 0: zapas ma tam wartość ujemną ({worth}).',
     'costsNothing.belowPosted':

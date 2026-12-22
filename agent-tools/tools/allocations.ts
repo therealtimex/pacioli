@@ -9,9 +9,13 @@ import {
   AllocationError,
   CancelledSource,
   allocationStates,
+  OpeningAllowance,
   assertOpeningInLedger,
   draftMonthlyAllocations,
+  leftForSchedule,
+  ReturnedSource,
 } from 'models/allocations/allocations';
+import type { AccountWithoutSchedule } from 'models/allocations/accountsWithoutSchedule';
 import { isMonthEnd } from 'models/fixedAssets/fixedAssets';
 import { ModelNameEnum } from 'models/types';
 import { toCalendarDate } from 'utils/dates';
@@ -109,7 +113,7 @@ const createInput = s.object({
 });
 
 async function scheduleOut(fyo: Fyo, name: string, asOf = '9999-12-31') {
-  const { schedules } = await allocationStates(fyo, asOf);
+  const { schedules } = await allocationStates(fyo, asOf, false);
   const st = schedules.find((x) => x.schedule.name === name);
   return st ? stateOut(st) : null;
 }
@@ -142,7 +146,7 @@ export const createAllocationScheduleTool: WriteTool = {
   name: 'create_allocation_schedule',
   kind: 'write',
   description:
-    'Create a schedule that spreads a prepaid expense or deferred revenue over the months it covers (#38), linked to the posted document that put the amount on the balance account. Each month takes total / months rounded to the minor unit, and the last month the rest. Master data: posts nothing; create_draft_allocations drafts each month for approval. A balance whose earlier months were allocated before the schedule was registered (e.g. by hand) is brought in part-way: openingDate (a month end), total = the remaining amount, months = the remaining months; the source is then optional, nothing is posted, and it is refused (BUSINESS_RULE_VIOLATION, allocationCode OPENING_NOT_IN_LEDGER) when the balance account does not already hold it as at openingDate. Refused (VALIDATION_ERROR) for a source not posted, a total above what the source posted to the balance account, or accounts of the wrong kind (prepaid: an Asset balance account and an Expense target; deferred: a Liability balance account and an Income target). An existing code: CONFLICT.',
+    'Create a schedule that spreads a prepaid expense or deferred revenue over the months it covers (#38), linked to the posted document that put the amount on the balance account. Each month takes total / months rounded to the minor unit, and the last month the rest. Master data: posts nothing; create_draft_allocations drafts each month for approval. A balance whose earlier months were allocated before the schedule was registered (e.g. by hand) is brought in part-way: openingDate (a month end), total = the remaining amount, months = the remaining months; the source is then optional, nothing is posted, and it is refused (BUSINESS_RULE_VIOLATION, allocationCode OPENING_NOT_IN_LEDGER) when the balance account does not already hold it as at openingDate. One exception: months still posted for a schedule whose source was cancelled, or past what a return left, are allowed for, as the account may still get them back. Then `openingAllowance` gives the amount, the schedules and words for the owner: repeat them. So on such an account, first ask whether journal entries have already taken those months back, and bring in only what is really left. Refused (VALIDATION_ERROR) for a source not posted, a total above what the source posted to the balance account, or accounts of the wrong kind (prepaid: an Asset balance account and an Expense target; deferred: a Liability balance account and an Income target). A source returned in all or part (#283): total defaults to what is left of it; when another schedule already spreads the same source, total and startMonth are required (ask the owner); a total above what is left, or a source with nothing left, is refused. An existing code: CONFLICT.',
   input: createInput,
   async run(ctx, input: InferShape<typeof createInput.shape>, call) {
     const { fyo } = ctx;
@@ -254,7 +258,39 @@ export const createAllocationScheduleTool: WriteTool = {
           } ${balance.name}`
         );
       }
-      total = total ?? posted;
+      // Task al1 (#283): what posted returns left of it.
+      const room = opening
+        ? null
+        : await leftForSchedule(fyo, {
+            type: input.sourceType!,
+            name: input.sourceName!,
+            account: balance.name,
+            prepaid,
+          });
+      if (room && !room.left.isPositive())
+        throw fieldError(
+          'sourceName',
+          `${sourceName} has nothing left to spread after its returns${
+            room.others.length ? ` and ${room.others.join(', ')}` : ''
+          }`
+        );
+      if (room?.others.length && (!total || !input.startMonth))
+        throw fieldError(
+          total ? 'startMonth' : 'total',
+          `is required, as total and startMonth both are: ${sourceName} was returned in part and ${room.others.join(
+            ', '
+          )} already spreads some of it. At most ${moneyToString(
+            room.left
+          )} is left; ask the owner how much this schedule has to spread. startMonth is the first month the stopped schedule hasn't posted, and months the months left of its own`
+        );
+      if (room && total?.gt(room.left))
+        throw fieldError(
+          'total',
+          `is more than is left of ${sourceName} after its returns${
+            room.others.length ? ` and ${room.others.join(', ')}` : ''
+          } (${moneyToString(room.left)})`
+        );
+      total = total ?? room?.left ?? posted;
       if (total.gt(posted)) {
         throw fieldError(
           'total',
@@ -275,9 +311,10 @@ export const createAllocationScheduleTool: WriteTool = {
         `is in or before the opening's month; the remaining months start from ${afterOpening}`
       );
     }
+    let allowance: OpeningAllowance | null = null;
     if (opening) {
       try {
-        await assertOpeningInLedger(fyo, {
+        allowance = await assertOpeningInLedger(fyo, {
           code,
           kind: input.kind,
           openingDate: opening,
@@ -305,7 +342,17 @@ export const createAllocationScheduleTool: WriteTool = {
       .sync();
     await call.attach(SCHEDULE, code);
     return {
-      result: await scheduleOut(fyo, code),
+      result: {
+        ...(await scheduleOut(fyo, code)),
+        ...(allowance
+          ? {
+              openingAllowance: {
+                ...allowance,
+                amount: moneyToString(allowance.amount),
+              },
+            }
+          : {}),
+      },
       reference: { schemaName: SCHEDULE, name: code },
     };
   },
@@ -325,6 +372,36 @@ function cancelledOut(list: CancelledSource[]) {
     : {};
 }
 
+/** Task al1 (#283): schedules whose source was returned; absent if none. */
+function returnedOut(list: ReturnedSource[]) {
+  return list.length
+    ? {
+        returned: list.map((x) => ({
+          ...x,
+          returns: x.returns.map((r) => ({
+            schemaName: x.source.schemaName,
+            name: r.name,
+            date: r.date,
+            amount: moneyToString(r.amount),
+          })),
+          givenBack: moneyToString(x.givenBack),
+          left: moneyToString(x.left),
+          posted: moneyToString(x.posted),
+        })),
+      }
+    : {};
+}
+
+/** Task al1 (#255): balances in advance with no schedule; absent if none. */
+export function withoutScheduleOut(list: AccountWithoutSchedule[]) {
+  return list.map((x) => ({ ...x, balance: moneyToString(x.balance) }));
+}
+
+const TIES_NOTE =
+  "The schedules agree with the ledger. `ties` is false only because the accounts in accountsWithoutSchedule have a balance that no schedule covers. That isn't an error: tell the owner once, not every month.";
+const TIES_NOTE_WRONG_SIDE =
+  "The schedules agree with the ledger. `ties` is false only because of the accounts in accountsWithoutSchedule. One with WRONG_SIDE needs its entries checked: tell the owner until it is put right. The others aren't errors: tell the owner once, not every month.";
+
 export async function allocationsView(fyo: Fyo, asOf: string) {
   const r = await allocationStates(fyo, asOf);
   return {
@@ -336,7 +413,22 @@ export async function allocationsView(fyo: Fyo, asOf: string) {
       remaining: moneyToString(l.remaining),
     })),
     ties: r.ties,
+    ...(r.withoutSchedule.length
+      ? {
+          accountsWithoutSchedule: withoutScheduleOut(r.withoutSchedule),
+          ...(r.ledger.every((l) => l.balance.eq(l.remaining))
+            ? {
+                tiesNote: r.withoutSchedule.some(
+                  (x) => x.reason === 'WRONG_SIDE'
+                )
+                  ? TIES_NOTE_WRONG_SIDE
+                  : TIES_NOTE,
+              }
+            : {}),
+        }
+      : {}),
     ...cancelledOut(r.sourceCancelled),
+    ...returnedOut(r.returned),
   };
 }
 
@@ -344,7 +436,7 @@ export const getAllocationSchedulesTool: ReadTool = {
   name: 'get_allocation_schedules',
   kind: 'read',
   description:
-    "Every prepaid expense and deferred revenue schedule as at a date (#38): its source, total, first month, months, monthly amount, the months ended, scheduledToDate, what is posted, and the remaining balance (total − posted allocations); `ledger`: each balance account's ledger balance next to the schedules' remaining on it, and `ties` when all agree. A schedule whose source document is cancelled is left out of both and named in `sourceCancelled`, with what is still booked for it and words for the owner (#282). It stays listed at every date, as a schedule can't be removed: tell the owner once, and again only while postedEntries or draftEntries isn't empty. Its posted is as at the date; postedEntries, draftEntries and the words cover every date, and postedEntries is empty once what was posted for it is taken back in full.",
+    "Every prepaid expense and deferred revenue schedule as at a date (#38): its source, total, first month, months, monthly amount, the months ended, scheduledToDate, what is posted, and the remaining balance (total − posted allocations); `ledger`: each balance account's ledger balance next to the schedules' remaining on it, and `ties` when all agree. A schedule whose source document is cancelled is left out of both and named in `sourceCancelled`, with what is still booked for it and words for the owner (#282). It stays listed at every date, as a schedule can't be removed: tell the owner once, and again only while postedEntries or draftEntries isn't empty. Its posted is as at the date; postedEntries, draftEntries and the words cover every date, and postedEntries is empty once nothing is left to correct: what was posted for it is taken back, also by an entry that names no schedule, and its account agrees with the other schedules. A schedule whose source was returned in all or part, by a return dated up to the date, is named in `returned` with its state, what is left and words for the owner (#283); its remaining is of what is left. If a schedule on the same account has stopped, have its new schedule set up first: until then the other schedules' account figures include its balance. A refund booked as a journal entry isn't linked to the source, so it isn't seen. `accountsWithoutSchedule` (#255): accounts for costs or income in advance that have a balance no schedule covers, with the kind, the balance (below 0 on the wrong side), the reason and words for the owner in en, vi and pl. NO_SCHEDULE: ask the owner once whether it should be spread, and never set up a schedule unasked; if they want it spread, ask whether part of it has been spread already. If not: create_allocation_schedule with the bill or entry that put it there as the source, one schedule for each, so that its own months are drafted too; if some of those months are closed, ask the accountant first. If part was spread by hand: with `openingDate` the last month end, `total` the balance then and `months` the months left, not the original bill, which would draft those months again. STARTS_LATER: a schedule brought in later starts from it, nothing to do. LATER_OTHER_AMOUNT: `schedules` start later on the account with another amount, as in a month closed late: never set up another one for it. WRONG_SIDE: its entries need checking. `ties` is false while there is one; `tiesNote` says when that is the only reason, and whether anything needs checking. An account with an unusual name isn't found until a schedule uses it.",
   input: listInput,
   async run(ctx, args: InferShape<typeof listInput.shape>) {
     return allocationsView(ctx.fyo, args.asOf);
@@ -360,7 +452,7 @@ export const createDraftAllocationsTool: WriteTool = {
   name: 'create_draft_allocations',
   kind: 'write',
   description:
-    "Draft the month's allocations of every schedule (#38): one journal entry dated the month's last day, two lines per schedule naming it (prepaid: expense debited, prepaid account credited; deferred: deferred account debited, income credited). Each schedule's amount is what it allocates by the month's end less what is booked for it to that date, posted or in a draft, so running it twice drafts nothing (journalEntry null). Months can be drafted again in any order (#251): when entries for the schedule are dated later, only what they leave room for is drafted; a line drafted in part says so (dueToDate, laterDrafts, laterPosted, words). A schedule left out because later entries already hold the month is in coveredLater, with words to tell the owner; aboveSchedule there is 0.00 when they hold it exactly, otherwise how far they pass the schedule. A schedule with more booked or drafted than its total gets nothing and is in aboveTotal (total, booked, above, and its entries, the latest first), with words for the owner on how to correct it. A schedule whose source document is cancelled gets nothing and is in sourceCancelled with words for the owner; a draft that already holds a month of it (draftEntries) can't be posted: discard it and draft the month again (#282). If discard_draft answers DRAFT_IN_APPROVAL: for a pending request, ask the approver to reject it first; under an approved one, call submit_document once, which is refused, and then the discard goes through (an approved batch ends with it: ask again for its other drafts). Posts nothing: approve it, then submit_document.",
+    "Draft the month's allocations of every schedule (#38): one journal entry dated the month's last day, two lines per schedule naming it (prepaid: expense debited, prepaid account credited; deferred: deferred account debited, income credited). Each schedule's amount is what it allocates by the month's end less what is booked for it to that date, posted or in a draft, so running it twice drafts nothing (journalEntry null). Months can be drafted again in any order (#251): when entries for the schedule are dated later, only what they leave room for is drafted; a line drafted in part says so (dueToDate, laterDrafts, laterPosted, words). A schedule left out because later entries already hold the month is in coveredLater, with words to tell the owner; aboveSchedule there is 0.00 when they hold it exactly, otherwise how far they pass the schedule. A schedule with more booked or drafted than its total gets nothing and is in aboveTotal (total, booked, above, and its entries, the latest first), with words for the owner on how to correct it. A schedule whose source document is cancelled gets nothing and is in sourceCancelled with words for the owner; a draft that already holds a month of it (draftEntries) can't be posted: discard it and draft the month again (#282). If discard_draft answers DRAFT_IN_APPROVAL: for a pending request, ask the approver to reject it first; under an approved one, call submit_document once, which is refused, and then the discard goes through (an approved batch ends with it: ask again for its other drafts). A schedule whose source was returned in all or part is in returned (#283), with words for the owner. Its state: reduced (it spreads what is left, from the return's month on), nothing-left, too-much-booked, or stopped: only the owner knows how much of the return is its own, so ask them how much is left for it and over which months, then set up a new schedule on the same source with that total, startMonth the first month the stopped one hasn't posted, and months the months left of its own (get_allocation_schedules gives its first month and months). A draft that would book past what is left can't be posted: discard it and draft the month again; one listed in draftEntries was drafted before the return and should be too. Tell the owner once, and again only when its state, draftEntries or words change: it is named in every month it covers. Posts nothing: approve it, then submit_document.",
   input: draftInput,
   async run(ctx, args: InferShape<typeof draftInput.shape>, call) {
     const { fyo } = ctx;
@@ -441,6 +533,7 @@ export const createDraftAllocationsTool: WriteTool = {
           }
         : {}),
       ...cancelledOut(out.sourceCancelled),
+      ...returnedOut(out.returned),
     };
     if (!out.journalEntry) {
       return {

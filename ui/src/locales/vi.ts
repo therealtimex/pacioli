@@ -965,6 +965,14 @@ export default language({
       'Toàn bộ {value} đã được trả bằng điểm, nên hoàn lại {points} và không hoàn tiền.',
     'pointsBack.givesNone':
       'Hoàn lại {money}. Phần còn lại, {value}, đã được trả bằng điểm nhưng không có điểm nào được hoàn lại: chỉ hoàn lại điểm nguyên, và phần này chưa đủ một điểm. Nếu còn hàng của {sale} sắp trả lại, hãy trả chung một lần.',
+    'pointsBack.drafted':
+      'Lúc lập nháp, phiếu này hoàn lại {money} và {points}. Số liệu đã được tính lại theo các lần trả hàng khác của {sale} tính đến nay.',
+    'pointsBack.draftedInBatch':
+      'Lúc lập nháp, phiếu này hoàn lại {money} và {points}. Số liệu đã được tính lại theo các lần trả hàng của {sale} trước phiếu này, kể cả trong lô này.',
+    'pointsBack.now':
+      'Số liệu đã thay đổi sau khi yêu cầu duyệt: nay phiếu này sẽ hoàn lại {money} và {points}. Phải yêu cầu duyệt lại thì mới ghi sổ được.',
+    'pointsBack.asDrafted':
+      'Đây là số liệu của bản nháp. Số liệu sẽ được tính lại khi yêu cầu duyệt.',
     'pointsBack.stays':
       'Toàn bộ hàng của {sale} đã được trả lại, nhưng {value} đã trả bằng điểm ({points}) không được hoàn lại: chiết khấu hoặc thuế trên một phiếu trả hàng đã bị thay đổi, nên giá trị hàng thấp hơn lúc bán.',
     'pointsBack.until': 'Ngày cuối cùng dùng được các điểm này: {date}.',
@@ -1215,12 +1223,12 @@ export default language({
     'decide.quickLabel': 'Chạm chọn một lý do, hoặc tự viết',
     'decide.quick.checked': 'Đã đối chiếu với chứng từ gốc',
     'decide.quick.bank': 'Khớp với sao kê ngân hàng',
-    'decide.quick.keep': 'Giữ hóa đơn: không nên hủy',
+    'decide.quick.keep': 'Giữ chứng từ này: không nên hủy',
     'decide.needRejectReason': 'Hãy tự viết lý do từ chối.',
     'decide.approveCancel': 'Phê duyệt việc hủy',
-    'decide.keepInvoice': 'Giữ hóa đơn',
-    'decide.confirmApproveCancel': 'Có, hủy hóa đơn',
-    'decide.confirmKeep': 'Có, giữ hóa đơn',
+    'decide.keepDocument': 'Giữ chứng từ này',
+    'decide.confirmApproveCancel': 'Có, hủy chứng từ này',
+    'decide.confirmKeep': 'Có, giữ chứng từ này',
     'after.approvedByYou': 'Bạn đã phê duyệt lúc {at}',
     'after.rejectedByYou': 'Bạn đã từ chối lúc {at}',
     'after.approvedBy': '{who} đã phê duyệt lúc {at}',
@@ -1282,8 +1290,8 @@ export default language({
     'after.confirmedOne': 'Đã xác nhận',
     'after.nextCancel': 'Tiếp theo: hủy {what}',
     'settles.stillOwed': 'Vẫn còn nợ',
-    'decide.needKeepReason': 'Hãy tự viết lý do giữ hóa đơn.',
-    'decide.keepReasonOnApprove': 'Lý do này là để giữ hóa đơn.',
+    'decide.needKeepReason': 'Hãy tự viết lý do giữ chứng từ này.',
+    'decide.keepReasonOnApprove': 'Lý do này là để giữ chứng từ này.',
     'decision.title': 'Quyết định',
     'decision.approve': 'Đã phê duyệt',
     'decision.reject': 'Đã từ chối',
@@ -5529,6 +5537,8 @@ export default language({
     // Issue 186: balances in another currency at no revaluation's rate.
     'close.equityOut': 'Vốn bị tính ngoài vốn chủ sở hữu vào cuối kỳ: {count}',
     'close.equityOutLink': 'Xem trên Bảng cân đối kế toán',
+    'close.noSchedule': 'Số tài khoản có số dư trả trước hoặc nhận trước nhưng chưa có lịch phân bổ: {count}. Bạn vẫn có thể khóa sổ tháng.',
+    'close.noScheduleLink': 'Xem các tài khoản',
     'close.rates.title': 'Số dư ngoại tệ cần kiểm tra: {count}',
     'close.rates.see': 'Xem danh sách',
     'close.rates.help': 'Không tìm thấy bút toán đánh giá lại ngày {date} cho các số dư này, hoặc chúng đã thay đổi sau bút toán đó. Nếu tỷ giá không thay đổi thì không cần làm gì. Nếu có, hãy nhờ agent của bạn đánh giá lại.',
@@ -6806,6 +6816,9 @@ export default language({
       'Số còn lại của các lịch phân bổ không khớp với sổ cái tại ngày {date}.',
     'schedules.noTieHelp':
       'Bên dưới là số dư sổ cái, số còn lại theo lịch và chênh lệch của từng tài khoản: thường do bút toán ghi tay vào tài khoản, không qua lịch phân bổ.',
+    // issue 255 (balances with no schedule), issues 282 and 283.
+    'schedules.without': 'Số dư trả trước hoặc nhận trước chưa có lịch phân bổ tại ngày {date}',
+    'schedules.changed': 'Lịch phân bổ thay đổi do chứng từ bị hủy hoặc trả lại',
     'schedules.schedule': 'Lịch phân bổ',
     'schedules.months': 'Các tháng',
     'schedules.total': 'Tổng số',
@@ -6946,6 +6959,12 @@ export default language({
     'stock.tie.stockValue': 'Giá trị hàng tồn',
     'stock.tie.ledger': 'Tài khoản hàng tồn kho (sổ cái)',
     'stock.tie.difference': 'Chênh lệch (giá trị hàng tồn − sổ cái)',
+    'stock.tie.kept':
+      'Giá vốn cần kiểm tra',
+    'stock.tie.keptHelp':
+      'Các chứng từ này đã tính giá vốn theo hàng của chứng từ bị hủy sau đó. Có thể là do chủ ý. Các lần bán sau của mặt hàng sẽ tự bù lại phần chênh lệch, nên đừng sửa bằng bút toán. Nếu không còn hàng tồn, số tiền đó nằm lại trên tài khoản hàng tồn kho cho đến khi nhập thêm hàng. Hãy hỏi kế toán của bạn trước khi hết năm. Danh sách có thể thiếu: khi tính giá bình quân, hoặc sau khi hủy phiếu nhập kho hàng bán trả lại.',
+    'stock.tie.keptRow':
+      '{doc}, {date}: {item}, giá vốn {cost}. Đã hủy: {cancelled}.',
     'stock.tie.accounts': 'Các tài khoản hàng tồn kho',
     'stock.col.location': 'Kho',
     'stock.col.value': 'Giá trị',
@@ -7293,6 +7312,40 @@ export default language({
     'stock.fromDate': 'Từ ngày',
     'stock.toDate': 'Đến ngày',
     'stock.entries': 'Bút toán kho',
+    'keepsCost.title':
+      'Các chứng từ sau đó giữ nguyên giá vốn',
+    'keepsCost.cameIn':
+      'Nếu hủy {doc}, các chứng từ sau vẫn giữ giá vốn đã tính cả chứng từ này:',
+    'keepsCost.wentOut':
+      'Nếu không có {doc}, giá vốn của các chứng từ sau đã khác. Chúng giữ nguyên giá vốn hiện có:',
+    'keepsCost.row':
+      '{doc}: {cost}.',
+    'keepsCost.why.INVOICED':
+      'Giữ nguyên vì đã lập hóa đơn ({invoices}).',
+    'keepsCost.why.TILL_SALE':
+      'Giữ nguyên vì là đơn bán tại quầy.',
+    'keepsCost.why.RETURNED':
+      'Giữ nguyên vì đã có hàng bị trả lại.',
+    'keepsCost.why.CLOSED':
+      'Giữ nguyên vì sổ sách đã khóa đến hết ngày {date}.',
+    'keepsCost.why.USED_BY':
+      'Giữ nguyên vì hàng đã chuyển tiếp vào {by}, là chứng từ được giữ nguyên.',
+    'keepsCost.why.CAME_THROUGH':
+      'Giữ nguyên vì hàng đã đi qua {by}, là chứng từ được giữ nguyên.',
+    'keepsCost.why.GOODS_WENT_OUT':
+      'Không phải làm lại gì cho chứng từ này.',
+    'keepsCost.showAll':
+      'Hiện tất cả ({count})',
+    'keepsCost.more':
+      'Có tất cả {total} chứng từ; {count} chứng từ không liệt kê ở đây.',
+    'keepsCost.evensOut':
+      'Nếu giá vốn bị sai, giá trị hàng còn tồn cũng sai đúng số tiền đó theo chiều ngược lại, và các lần bán sau sẽ tự bù lại.',
+    'keepsCost.noneLeft':
+      'Nếu không còn hàng tồn, số tiền đó nằm lại trên tài khoản hàng tồn kho cho đến khi nhập thêm hàng. Hãy hỏi kế toán của bạn trước khi hết năm.',
+    'keepsCost.noJournal':
+      'Đừng sửa bằng bút toán: tài khoản hàng tồn kho sẽ không còn khớp với hàng trong kho.',
+    'keepsCost.yearEnd':
+      'Nếu cuối năm vẫn còn hàng tồn, hãy hỏi kế toán của bạn xem có nên xuất hết hàng rồi nhập lại theo đúng giá không.',
     'costsNothing.below':
       '{item} tại {location} xuất với giá vốn 0: giá trị tồn kho ở đó đang âm ({worth}).',
     'costsNothing.belowPosted':

@@ -18,6 +18,7 @@
 import WholeText from '../components/WholeText.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { documentTypeName } from '../lib/docTypes';
 import type { StockValueTie } from '../lib/stock';
 import { refusalFocus, viewFieldIssues } from '../lib/fieldRefusal';
 import { errorWords } from '../lib/pageState';
@@ -72,6 +73,13 @@ const tie = useLoad(async () => {
     return null;
   }
 });
+const named = (schemaName: string, name: string) =>
+  `${documentTypeName(t, schemaName)} ${name}`;
+/** "<schema> <name>", with the type in the owner's words. */
+const namedLabel = (label: string) => {
+  const at = label.indexOf(' ');
+  return named(label.slice(0, at), label.slice(at + 1));
+};
 const refused = computed(() => Object.keys(fieldErrors.value).length > 0);
 const block = computed(() =>
   reportState({ data: tie.data.value, error: tie.error.value })
@@ -156,6 +164,36 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
             </div>
           </dl>
         </Card>
+
+        <!-- Issue 281: to check, not a fault: the figures above still tie. -->
+        <section
+          v-if="tie.data.value.costsOfCancelled"
+          class="space-y-2"
+          data-test="tie-costs-of-cancelled"
+        >
+          <h2 class="text-lg font-semibold">{{ t('stock.tie.kept') }}</h2>
+          <p class="text-sm">{{ t('stock.tie.keptHelp') }}</p>
+          <ul class="list-disc pl-5 space-y-1 text-sm">
+            <li
+              v-for="(k, i) in tie.data.value.costsOfCancelled"
+              :key="i"
+              class="break-words"
+              data-test="tie-kept"
+            >
+              <WholeText
+                :text="
+                  t('stock.tie.keptRow', {
+                    doc: named(k.schemaName, k.name),
+                    date: day(k.date),
+                    item: k.item,
+                    cost: amt(k.cost),
+                    cancelled: k.cancelled.map(namedLabel).join(', '),
+                  })
+                "
+              />
+            </li>
+          </ul>
+        </section>
 
         <section class="space-y-2">
           <h2 class="text-lg font-semibold">{{ t('stock.tie.accounts') }}</h2>

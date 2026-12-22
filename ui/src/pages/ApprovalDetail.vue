@@ -91,6 +91,7 @@ import { fetchNextRequest, type NextRequest } from '../lib/nextRequest';
 import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
 import FundTransferCard from '../components/FundTransferCard.vue';
 import CostsNothingNote from '../components/CostsNothingNote.vue';
+import KeepsCostNote from '../components/KeepsCostNote.vue';
 import ReceiptDiscountNote from '../components/ReceiptDiscountNote.vue';
 import ControlFindingsNote from '../components/ControlFindingsNote.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
@@ -1017,6 +1018,15 @@ usePageTitle(() =>
               v-if="approval.costsNothing"
               :rows="approval.costsNothing"
               :content="contentOf(approval.snapshot)"
+              :currency="companyCurrency"
+            />
+            <!-- Issue 281: later documents this cancel leaves at their cost. -->
+            <KeepsCostNote
+              v-if="approval.keepsCost"
+              :rows="approval.keepsCost"
+              :count="approval.keepsCostCount"
+              :schema-name="approval.schemaName"
+              :name="approval.name"
               :currency="companyCurrency"
             />
             <!-- Issue 221: why a purchase invoice posts to stock and 632. -->

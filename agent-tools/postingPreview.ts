@@ -502,6 +502,8 @@ export function postsDifferentlyError(args: {
   difference: PostingDifference;
   /** The till session, when the document is one of its drafts. */
   till?: string | null;
+  /** Issue 273: what changed since, when Pacioli knows (returnsMoved.ts). */
+  because?: string;
 }): AgentToolError {
   const d = args.difference;
   const where = args.approvalId
@@ -546,9 +548,10 @@ export function postsDifferentlyError(args: {
       args.name
     } posts differently than approved in ${where}: ${lineLabel(d)} ${
       d.approved
-    } approved, ${
-      d.now
-    } now. Something it depends on changed after the request (a stock entry posted before it, master data). Nothing was posted; ${again}`,
+    } approved, ${d.now} now.${
+      args.because ||
+      ' Something it depends on changed after the request (a stock entry posted before it, master data).'
+    } Nothing was posted; ${again}`,
     details
   );
 }

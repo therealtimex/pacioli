@@ -55,6 +55,7 @@ import {
   signatureValidOf,
   uncheckable,
   loadProjected,
+  planReturn,
   assertApproverCompany,
   requireApproverToken,
   checked,
@@ -81,8 +82,11 @@ import type { PendingOutstanding } from 'models/baseModels/Payment/pendingOutsta
 import type { DistributionStaleView, SignatureCheck } from './approvals';
 import { documentFacts, overviewOf, paymentSettles } from './approvalOverview';
 import { DriftFact, DriftLine, pricingDriftFacts } from './tools/pricingApply';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
+import { returnsMovedSentence, returnsMovedSince } from './returnsMoved';
+import type { ReturnsMoved } from './returnsMoved';
 import type { BatchView, DistributionSplitNoteView } from './viewTypes';
 import {
   assertDeciderName,
@@ -320,6 +324,8 @@ export function batchHashOf(items: HashedItem[]): string {
 
 /** The batch's earlier drafts counted as posted (posting order). */
 type Projection = {
+  /** Issue 273: its returns of points sales (loadProjected, planReturn). */
+  returns: Invoice[];
   foreign: PendingForeignRow[];
   stock: PendingStockEntry[];
   /**
@@ -1131,7 +1137,11 @@ export async function requestBatchApproval(
   const planned: PlannedItem[] = [];
   const pending: PendingForeignRow[] = [];
   const pendingStock: PendingStockEntry[] = [];
-  const projection: Projection = { foreign: pending, stock: pendingStock };
+  const projection: Projection = {
+    returns: [],
+    foreign: pending,
+    stock: pendingStock,
+  };
   const settles: PendingOutstanding = new Map();
   const notDrafts: { field: string; message: string }[] = [];
   const unbalancedDrafts: { field: string; message: string }[] = [];
@@ -1156,7 +1166,13 @@ export async function requestBatchApproval(
     // will post when submit_batch reaches it.
     // #21 (lead r11 item 7): and their stock entries (a shipment's cost).
     const doc = await projected(fyo, projection, () =>
-      loadProjected(fyo, d.schemaName, d.name, `documents[${i}].name`)
+      loadProjected(
+        fyo,
+        d.schemaName,
+        d.name,
+        `documents[${i}].name`,
+        projection.returns
+      )
     );
     if (doc.submitted || doc.cancelled) {
       notDrafts.push({
@@ -1290,6 +1306,7 @@ export async function requestBatchApproval(
         message: notPostable(doc, remittanceRefused.words),
         coreCode: remittanceRefused.reasons[0],
       });
+    planReturn(projection.returns, doc);
     planned.push({
       schemaName: d.schemaName,
       name: d.name,
@@ -1775,6 +1792,7 @@ export async function describeBatch(
   if (options.checkCurrent) {
     stale = [];
     const projection: Projection = {
+      returns: [],
       foreign: [],
       stock: [],
       nothing,
@@ -1790,6 +1808,8 @@ export async function describeBatch(
         options.checkCurrent === 'quick' &&
         i.sourceHash &&
         !hasForeignRows(pendingForeignRowsOf(fyo, i.snapshot)) &&
+        // Issue 273: what such a return gives depends on the others posted.
+        documentContentOf(i.snapshot)?.returnedPointsValue === undefined &&
         // #21: a stock document's cost depends on the ledger too.
         !STOCK_SCHEMAS.includes(i.schemaName) &&
         (await sourceHashOf(fyo, i.schemaName, i.name)) === i.sourceHash
@@ -2785,11 +2805,12 @@ async function itemState(
 ): Promise<string> {
   if (!(await fyo.db.exists(item.schemaName, item.name))) return 'missing';
   const doc = await projected(fyo, projection, () =>
-    loadProjected(fyo, item.schemaName, item.name)
+    loadProjected(fyo, item.schemaName, item.name, 'name', projection.returns)
   );
   if (doc.cancelled) return 'cancelled';
   if (doc.submitted) return 'submitted';
   projection.foreign.push(...pendingForeignRowsOf(fyo, item.snapshot));
+  planReturn(projection.returns, doc);
   const afterGap =
     projection.gap === true &&
     STOCK_SCHEMAS.includes(item.schemaName) &&
@@ -3035,6 +3056,7 @@ async function costUnposted(
     Pick<Projection, 'asPosting'>
 ): Promise<void> {
   const projection: Projection = {
+    returns: [],
     foreign: [],
     stock: [],
     ...into,
@@ -3071,6 +3093,7 @@ export async function batchItemStates(
   const out = new Map<string, string>();
   // #21: projected with the earlier items' foreign rows and stock entries.
   const projection: Projection = {
+    returns: [],
     foreign: [],
     stock: [],
     refused: new Map(),
@@ -3175,8 +3198,10 @@ export async function decideBatch(
     for (const i of items) await assertPeriodOpenFor(fyo, i.snapshot, 'id');
     // Core-task r9: nor anything posting to a disabled account.
     const earlier = new Set<string>();
+    const returns: Invoice[] = [];
     for (const i of items) {
-      const doc = await loadProjected(fyo, i.schemaName, i.name, 'id');
+      const doc = await loadProjected(fyo, i.schemaName, i.name, 'id', returns);
+      planReturn(returns, doc);
       if (!doc.submitted && !doc.cancelled) {
         // Issue 254: nor an invoice posting would refuse, as at the request.
         // First: the checks below read its posting.
@@ -3206,10 +3231,12 @@ export async function decideBatch(
     // Task lp1 (follow-ups 28, 29): nor what takes more than its invoice
     // owes, each after the ones before it, as posting reaches it.
     const settles: PendingOutstanding = new Map();
-    const settling: Projection = { foreign: [], stock: [] };
+    // Issue 273: `returns` stays empty: what a points return leaves owed isn't
+    // judged here (countSettled).
+    const settling: Projection = { returns: [], foreign: [], stock: [] };
     for (const i of items) {
       const doc = await projected(fyo, settling, () =>
-        loadProjected(fyo, i.schemaName, i.name, 'id')
+        loadProjected(fyo, i.schemaName, i.name, 'id', settling.returns)
       );
       if (doc.submitted || doc.cancelled) continue;
       const settled = await projected(fyo, settling, () =>
@@ -3226,7 +3253,10 @@ export async function decideBatch(
       settling.foreign.push(...pendingForeignRowsOf(fyo, i.snapshot));
     }
     const notCurrent: NotCurrentItem[] = [];
+    // Issue 273: another return of the sale posted, or was cancelled, since.
+    let returnsMoved: ReturnsMoved | null = null;
     const projection: Projection = {
+      returns: [],
       foreign: [],
       stock: [],
       decide: `Approval batch ${id}`,
@@ -3236,18 +3266,18 @@ export async function decideBatch(
       if (state !== 'current') {
         // r184 (verify r138 S3-1): name the e-invoice block that moved, as
         // the single approval's decision does.
-        const moved =
+        const doc =
           state === 'changed'
-            ? signedEInvoiceChanges(
-                i.snapshot,
-                documentContentOf(
-                  approvalContent(
-                    await loadProjected(fyo, i.schemaName, i.name),
-                    'submit'
-                  )
-                )?.einvoice
-              )
-            : [];
+            ? await loadProjected(fyo, i.schemaName, i.name)
+            : null;
+        const moved = doc
+          ? signedEInvoiceChanges(
+              i.snapshot,
+              documentContentOf(approvalContent(doc, 'submit'))?.einvoice
+            )
+          : [];
+        if (doc)
+          returnsMoved ??= await returnsMovedSince(doc, batch.requestedAt);
         notCurrent.push({
           schemaName: i.schemaName,
           name: i.name,
@@ -3371,7 +3401,9 @@ export async function decideBatch(
                     others.length ? ', then requests a new batch' : ''
                   }`
             }.`
-          : `Approval batch ${id}: ${otherWords}. Nothing was approved; ${
+          : `Approval batch ${id}: ${otherWords}.${returnsMovedSentence(
+              returnsMoved
+            )} Nothing was approved; ${
               batch.till
                 ? `the cashier requests till session ${batch.till.session}'s batch again (closing).`
                 : dists.length

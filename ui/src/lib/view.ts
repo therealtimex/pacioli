@@ -203,6 +203,24 @@ export interface ReceiptDiscount {
     net?: string;
   }[];
 }
+/** Issue 281: a later document that keeps a cost (agent-tools/viewTypes.ts). */
+export interface KeepsCostRow {
+  schemaName: string;
+  name: string;
+  date: string;
+  cost: string;
+  why:
+    | 'CLOSED'
+    | 'TILL_SALE'
+    | 'RETURNED'
+    | 'INVOICED'
+    | 'USED_BY'
+    | 'CAME_THROUGH'
+    | 'GOODS_WENT_OUT';
+  lockDate?: string;
+  invoices?: string[];
+  by?: string;
+}
 export interface CostsNothingRow {
   item: string;
   location: string;
@@ -216,12 +234,22 @@ export interface CostsNothingRow {
   worth: string | null;
   posted: boolean;
 }
+export interface ReturnGives {
+  money: string;
+  points: number;
+  value: string;
+}
 export interface PointsBack {
   sale: string;
+  money: string;
   program: string;
   points: number;
   value: string;
   stays?: { points: number; value: string };
+  /** Issue 273: the draft's own figures, where the request's are others. */
+  drafted?: ReturnGives;
+  /** Issue 273: what it would give back now, no longer what was asked for. */
+  now?: ReturnGives;
   lastDay: string | null;
   today: {
     program: string | null;
@@ -745,6 +773,9 @@ export interface Approval {
   pointsSpent?: PointsSpent;
   /** Issue 208: goods out at a cost of 0, and why, read live. */
   costsNothing?: CostsNothingRow[];
+  /** Issue 281: what a cancel leaves at a cost that counted it, read live. */
+  keepsCost?: KeepsCostRow[];
+  keepsCostCount?: number;
   receiptDiscount?: ReceiptDiscount;
   /** Issue 256: the taxes Pacioli chose on it (not signed). */
   taxChosen?: TaxChosen[];

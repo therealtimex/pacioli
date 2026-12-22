@@ -999,6 +999,14 @@ export default language({
       'All {value} of it was paid with points, so it gives back {points} and no money.',
     'pointsBack.givesNone':
       'Pays back {money}. The other {value} was paid with points, but it gives back no points: they only go back whole, and this part doesn’t make one. If more of {sale} is coming back, return it all together.',
+    'pointsBack.drafted':
+      'When it was drafted, it paid back {money} and gave back {points}. It was worked out again with the other returns of {sale} as they stand now.',
+    'pointsBack.draftedInBatch':
+      'When it was drafted, it paid back {money} and gave back {points}. It was worked out again with the returns of {sale} before it, those in this batch included.',
+    'pointsBack.now':
+      'This changed after approval was asked for: it would now pay back {money} and give back {points}. It can’t post until approval is asked for again.',
+    'pointsBack.asDrafted':
+      'These are the draft’s figures. They are worked out again when approval is asked for.',
     'pointsBack.stays':
       'All the goods of {sale} are back, but {value} paid with points isn’t given back ({points}): a discount or tax on a return was changed, so the goods came to less than on the sale.',
     'pointsBack.until': 'The last day to use them: {date}.',
@@ -1251,12 +1259,12 @@ export default language({
     'decide.quickLabel': 'Tap a reason, or write your own',
     'decide.quick.checked': 'Checked against the source documents',
     'decide.quick.bank': 'Matches the bank statement',
-    'decide.quick.keep': 'Keep the invoice: it shouldn’t be cancelled',
+    'decide.quick.keep': 'Keep this document: it shouldn’t be cancelled',
     'decide.needRejectReason': 'Say in your own words why you reject it.',
     'decide.approveCancel': 'Approve the cancellation',
-    'decide.keepInvoice': 'Keep the invoice',
+    'decide.keepDocument': 'Keep this document',
     'decide.confirmApproveCancel': 'Yes, cancel it',
-    'decide.confirmKeep': 'Yes, keep the invoice',
+    'decide.confirmKeep': 'Yes, keep this document',
     'after.approvedByYou': 'Approved by you at {at}',
     'after.rejectedByYou': 'Rejected by you at {at}',
     'after.approvedBy': 'Approved by {who} at {at}',
@@ -1318,8 +1326,8 @@ export default language({
     'after.confirmedOne': 'Confirmed',
     'after.nextCancel': 'Next: cancel {what}',
     'settles.stillOwed': 'Still owed',
-    'decide.needKeepReason': 'Say in your own words why you keep the invoice.',
-    'decide.keepReasonOnApprove': 'That reason is for keeping the invoice.',
+    'decide.needKeepReason': 'Say in your own words why you keep this document.',
+    'decide.keepReasonOnApprove': 'That reason is for keeping this document.',
     'decision.title': 'Decision',
     'decision.approve': 'Approved',
     'decision.reject': 'Rejected',
@@ -5662,6 +5670,8 @@ export default language({
     // Issue 186: balances in another currency at no revaluation's rate.
     'close.equityOut': "Capital counted outside equity at the period's end: {count}",
     'close.equityOutLink': 'See it on the Balance Sheet',
+    'close.noSchedule': 'Accounts with a balance paid or received in advance and no schedule: {count}. You can still close the month.',
+    'close.noScheduleLink': 'See the accounts',
     'close.rates.title': 'Balances in another currency to check: {count}',
     'close.rates.see': 'See them',
     'close.rates.help': 'No revaluation dated {date} was found for these, or they changed after it. If an exchange rate hasn’t changed, there’s nothing to do. Otherwise, ask your agent to revalue them.',
@@ -6958,6 +6968,9 @@ export default language({
       "The schedules' remaining amounts do not tie to the ledger as at {date}.",
     'schedules.noTieHelp':
       "Each balance account's ledger balance, the schedules' remaining and the difference are below: usually an entry posted to the account by hand, not through a schedule.",
+    // issue 255 (balances with no schedule), issues 282 and 283.
+    'schedules.without': 'Balances paid or received in advance with no schedule, as at {date}',
+    'schedules.changed': 'Schedules changed by a cancellation or a return',
     'schedules.schedule': 'Schedule',
     'schedules.months': 'Months',
     'schedules.total': 'Total',
@@ -7103,6 +7116,12 @@ export default language({
     'stock.tie.stockValue': 'Stock value',
     'stock.tie.ledger': 'Stock in hand accounts (ledger)',
     'stock.tie.difference': 'Difference (stock value − ledger)',
+    'stock.tie.kept':
+      'Costs to check',
+    'stock.tie.keptHelp':
+      'These counted goods whose document was cancelled later. It can be on purpose. Later sales of the item even the difference out, so don’t correct it with a journal entry. If no goods are left, that amount stays on the stock account until more come in. Ask your accountant about it before the year end. The list can miss some: with average cost, or after a customer’s return was cancelled.',
+    'stock.tie.keptRow':
+      '{doc}, {date}: {item}, cost {cost}. Cancelled: {cancelled}.',
     'stock.tie.accounts': 'Stock in hand accounts',
     'stock.col.location': 'Location',
     'stock.col.value': 'Value',
@@ -7451,6 +7470,40 @@ export default language({
     'stock.fromDate': 'From',
     'stock.toDate': 'To',
     'stock.entries': 'Stock entries',
+    'keepsCost.title':
+      'Later documents that keep their cost',
+    'keepsCost.cameIn':
+      'If {doc} is cancelled, these keep a cost that counted it:',
+    'keepsCost.wentOut':
+      'Without {doc}, these would have cost something else. They keep the cost they have:',
+    'keepsCost.row':
+      '{doc}: {cost}.',
+    'keepsCost.why.INVOICED':
+      'It stays because it was invoiced ({invoices}).',
+    'keepsCost.why.TILL_SALE':
+      'It stays because it is a sale at the till.',
+    'keepsCost.why.RETURNED':
+      'It stays because goods of it were returned.',
+    'keepsCost.why.CLOSED':
+      'It stays because the books are closed up to {date}.',
+    'keepsCost.why.USED_BY':
+      'It stays because its goods went on into {by}, which stays.',
+    'keepsCost.why.CAME_THROUGH':
+      'It stays because its goods came through {by}, which stays.',
+    'keepsCost.why.GOODS_WENT_OUT':
+      'Nothing has to be done again for it.',
+    'keepsCost.showAll':
+      'Show all ({count})',
+    'keepsCost.more':
+      'There are {total} in all; {count} aren’t listed here.',
+    'keepsCost.evensOut':
+      'If a cost is wrong, the stock left is wrong by the same amount the other way, and later sales even it out.',
+    'keepsCost.noneLeft':
+      'If no goods are left, that amount stays on the stock account until more come in. Ask your accountant about it before the year end.',
+    'keepsCost.noJournal':
+      'Don’t correct it with a journal entry: the stock account would no longer match the stock.',
+    'keepsCost.yearEnd':
+      'If goods will be left at the year end, ask your accountant whether to take the stock out and bring it back at its right prices.',
     'costsNothing.below':
       '{item} at {location} goes out at a cost of 0: the stock there is worth less than nothing ({worth}).',
     'costsNothing.belowPosted':

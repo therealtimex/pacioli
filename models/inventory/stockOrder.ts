@@ -61,6 +61,13 @@ export function inStockOrder<T extends Row>(
     .map(({ r, day }) => ({ ...r, calendarDate: day }));
 }
 
+/**
+ * Whether `a` was posted before `b` (rows with `created`), whatever their
+ * dates. Not when either time can't be read.
+ */
+export const postedBefore = (a: Row, b: Row): boolean =>
+  ms(a.created) < ms(b.created);
+
 /** When this file was updated to days; null: it wasn't. */
 export async function stockDatesUpdatedAt(fyo: Fyo): Promise<string | null> {
   const [run] = (await fyo.db.getAllRaw(ModelNameEnum.PatchRun, {

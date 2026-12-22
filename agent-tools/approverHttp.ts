@@ -280,9 +280,15 @@ import { partiesOf } from './approvalOverview';
 import { matchesSearch, searchWords } from './textSearch';
 import { importSourceOf } from './tools/csvImport';
 import { claimReceiptsOf } from './tools/expenseClaims';
-import { withLoyaltyPoints, withPointsBack } from './approvalPointsBack';
+import {
+  batchPointsBackByName,
+  plannedBefore,
+  withLoyaltyPoints,
+} from './approvalPointsBack';
+import type { Invoice as PlannedReturn } from 'models/baseModels/Invoice/Invoice';
 import { batchPointsSpentByName } from './pointsSpent';
 import { withCostsNothing } from './costsNothing';
+import { withKeepsCost } from './keepsCost';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
 import { withTaxChosen } from './taxChosen';
 import { findingRead, withControlFindings } from './controls/findings';
@@ -3027,6 +3033,8 @@ export async function handleApprovalsRequest(
               // Issues 201, 197: what it does to loyalty points, likewise.
               ...(await withLoyaltyPoints(fyo, out.record)),
               ...(await withCostsNothing(fyo, out.record)),
+              // Issue 281: the later documents a cancel leaves at their cost.
+              ...(await withKeepsCost(fyo, out.record)),
               // Issue 221: why a purchase invoice posts to stock and 632.
               ...(await withReceiptDiscount(fyo, out.record)),
               ...(await withTaxChosen(fyo, out.record)),
@@ -3065,6 +3073,8 @@ export async function handleApprovalsRequest(
               // Issues 201, 197: what it does to loyalty points, likewise.
               ...(await withLoyaltyPoints(fyo, record)),
               ...(await withCostsNothing(fyo, record)),
+              // Issue 281: the later documents a cancel leaves at their cost.
+              ...(await withKeepsCost(fyo, record)),
               // Issue 221: why a purchase invoice posts to stock and 632.
               ...(await withReceiptDiscount(fyo, record)),
               // Issue 256: a tax Pacioli chose, from the recorded call.
@@ -4061,9 +4071,11 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
   // Task pr1: each rate in a shown item's tax rows (not signed either).
   // Issue 197: the batch is judged in the order it posts, all its items.
   const { id, status } = described as { id?: string; status?: string };
-  const spent = id
-    ? await batchPointsSpentByName(fyo, await getBatchItems(fyo, id), status)
-    : new Map<string, PointsSpent>();
+  const all = id ? await getBatchItems(fyo, id) : [];
+  const spent = await batchPointsSpentByName(fyo, all, status);
+  // Issue 273: likewise.
+  const planned: PlannedReturn[] = [];
+  const back = await batchPointsBackByName(fyo, all, status, planned);
   for (const item of items as {
     schemaName: string;
     name: string;
@@ -4072,8 +4084,12 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
     if (item.snapshot)
       Object.assign(
         item,
-        await withTaxRates(fyo, { ...item, action: 'submit' }),
-        await withPointsBack(fyo, item),
+        await withTaxRates(
+          fyo,
+          { ...item, action: 'submit' },
+          plannedBefore(planned, item.name)
+        ),
+        back.has(item.name) ? { pointsBack: back.get(item.name) } : {},
         spent.has(item.name) ? { pointsSpent: spent.get(item.name) } : {}
       );
   return described;

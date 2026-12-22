@@ -10,7 +10,7 @@
  *    then Next: … or "You're all caught up"; no tool names, no status boxes.
  * 4. A payment: What this payment settles (invoice link, owed now, after).
  * 5. A cancel: a danger panel, the replacement beside it, a destructive
- *    Approve the cancellation and a safe Keep the invoice.
+ *    Approve the cancellation and a safe Keep this document.
  * 6. Ledger lines once; a till batch "as recorded at the till".
  *
  * Synthetic data only (rule 9): made-up parties, ids and figures.
@@ -765,7 +765,7 @@ test('70b item 4: a payment says what it settles: the invoice, owed now, owed af
   t.end();
 });
 
-test('70b item 5: a cancel: the danger panel, the replacement beside it, Approve the cancellation and Keep the invoice', async (t) => {
+test('70b item 5: a cancel: the danger panel, the replacement beside it, Approve the cancellation and Keep this document', async (t) => {
   const { api, decided } = fakeApi({ approval: () => cancelSingle() });
   const m = await mount('ApprovalDetail.vue', 'APR-0303', api);
   try {
@@ -803,14 +803,14 @@ test('70b item 5: a cancel: the danger panel, the replacement beside it, Approve
       [
         'Approve the cancellation',
         'destructive',
-        'Keep the invoice',
+        'Keep this document',
         'outline',
       ],
-      'a destructive Approve the cancellation, a safe Keep the invoice'
+      'a destructive Approve the cancellation, a safe Keep this document'
     );
     t.equal(
       m.text('quick-reason-keep'),
-      'Keep the invoice: it shouldn’t be cancelled',
+      'Keep this document: it shouldn’t be cancelled',
       'a one-tap reason for keeping it (lead)'
     );
     await m.click('quick-reason-keep');
@@ -820,8 +820,8 @@ test('70b item 5: a cancel: the danger panel, the replacement beside it, Approve
     await until(() => decided.length > 0);
     t.deepEqual(
       [decided[0]?.decision, decided[0]?.reason],
-      ['reject', 'Keep the invoice: it shouldn’t be cancelled'],
-      'Keep the invoice rejects the request, its reason word for word'
+      ['reject', 'Keep this document: it shouldn’t be cancelled'],
+      'Keep this document rejects the request, its reason word for word'
     );
   } finally {
     m.unmount();
@@ -951,7 +951,7 @@ test('70b: the new words in en, vi and pl', (t) => {
     'decide.quick.bank',
     'decide.quick.keep',
     'decide.approveCancel',
-    'decide.keepInvoice',
+    'decide.keepDocument',
     'after.approvedByYou',
     'after.rejectedByYou',
     'after.next',
@@ -1004,7 +1004,7 @@ const CANCEL_STATES: Record<string, () => Any> = {
       effectiveStatus: 'rejected',
       decision: approvedDecision({
         decision: 'reject',
-        reason: 'Keep the invoice: it shouldn’t be cancelled',
+        reason: 'Keep this document: it shouldn’t be cancelled',
       }),
     }),
 };
@@ -1093,6 +1093,64 @@ test('70b v2 S4 7 and S3 5: a done cancel’s badge reads Cancelled; no "CANCEL:
   t.end();
 });
 
+test('issue 281: a cancel of any kind of document never says it keeps an invoice', async (t) => {
+  for (const [schemaName, name] of [
+    ['SalesInvoice', 'SINV-1012'],
+    ['PurchaseInvoice', 'PINV-1012'],
+    ['PurchaseReceipt', 'PREC-1012'],
+    ['Shipment', 'SHPM-1012'],
+    ['StockMovement', 'SMOV-1012'],
+    ['Payment', 'PAY-1012'],
+    ['JournalEntry', 'JV-1012'],
+  ]) {
+    const { api } = fakeApi({
+      approval: () =>
+        cancelSingle({
+          schemaName,
+          name,
+          snapshot: { action: 'cancel', document: { name } },
+          cancels: { schemaName, name, isReturn: false, date: '2026-06-02' },
+          replacement: null,
+        }),
+    });
+    const m = await mount('ApprovalDetail.vue', 'APR-0303', api);
+    try {
+      await until(() => m.byTest('quick-reason-keep').length > 0);
+      const said = [m.text('quick-reason-keep'), flat(m.one('reject'))];
+      await m.click('quick-reason-keep');
+      await m.click('reject');
+      await until(() => m.byTest('confirm-send').length > 0);
+      said.push(m.text('confirm-send'));
+      t.deepEqual(
+        said,
+        [
+          'Keep this document: it shouldn’t be cancelled',
+          'Keep this document',
+          'Yes, keep this document',
+        ],
+        schemaName
+      );
+    } finally {
+      m.unmount();
+    }
+  }
+  const words = [
+    'decide.quick.keep',
+    'decide.keepDocument',
+    'decide.confirmKeep',
+    'decide.confirmApproveCancel',
+    'decide.needKeepReason',
+    'decide.keepReasonOnApprove',
+  ];
+  for (const lang of ['en', 'vi', 'pl'] as Lang[])
+    for (const k of words)
+      t.notOk(
+        /invoice|hóa đơn|faktur/i.test(translate(lang, k)),
+        `${lang} ${k}: ${translate(lang, k)}`
+      );
+  t.end();
+});
+
 test('70b v2 S4 3 and verifier M7: the reasons on a cancel say which button they belong to', async (t) => {
   const { api, decided } = fakeApi({ approval: CANCEL_STATES.waiting });
   const m = await mount('ApprovalDetail.vue', 'APR-0303', api);
@@ -1105,7 +1163,7 @@ test('70b v2 S4 3 and verifier M7: the reasons on a cancel say which button they
         m.byTest('confirm-send').length,
         flat(m.where('data-field', 'reason')[0]),
       ],
-      [0, 'That reason is for keeping the invoice.'],
+      [0, 'That reason is for keeping this document.'],
       'Approve the cancellation with the Keep reason: refused at the field, saying so'
     );
     await m.click('quick-reason');
@@ -1115,8 +1173,8 @@ test('70b v2 S4 3 and verifier M7: the reasons on a cancel say which button they
         m.byTest('confirm-send').length,
         flat(m.where('data-field', 'reason')[0]),
       ],
-      [0, 'Say in your own words why you keep the invoice.'],
-      'Keep the invoice with the approve reason: refused, in the keep’s words'
+      [0, 'Say in your own words why you keep this document.'],
+      'Keep this document with the approve reason: refused, in the keep’s words'
     );
     t.equal(decided.length, 0, 'nothing sent');
   } finally {
