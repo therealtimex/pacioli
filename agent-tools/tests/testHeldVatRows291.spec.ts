@@ -213,7 +213,7 @@ const read = async (period: string, more: Any = {}) => {
       Number(r.indicators.find((i: Any) => i.id === id).value)
     ),
     named: r.issues
-      .filter((i: Any) => i.code !== 'LEDGER_DIFFERS')
+      .filter((i: Any) => /^(BILLS|SALES)_/.test(i.code))
       .map((i: Any) => [i.code, Number(i.vat)]),
     ties: r.ledger.ties,
     others: r.ledger.inputVat.otherAccounts,

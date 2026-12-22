@@ -62,6 +62,12 @@ import { ledgerDateToISO } from '../money';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 import { VAT_CUT_LISTED_NOTE, vatCutListed } from '../vatCut';
+import {
+  EARLIER_PERIOD_CHANGED,
+  EARLIER_PERIOD_CHANGED_WORDS,
+  earlierPeriodChanged,
+  vatReturnChanges,
+} from '../vatReturnChanges';
 import { vatSideIssues } from '../vatReturnSides';
 import {
   DocumentVnd,
@@ -214,6 +220,48 @@ function sum(list: VatListResult, rates: string[]) {
       invoices += r.invoices;
     }
   return { net, vat, invoices };
+}
+
+/** The lines worked out from the two lists and what was stated. */
+function returnFigures(
+  purchases: VatListResult,
+  sales: VatListResult,
+  st: Record<
+    'v22' | 'v37' | 'v38' | 'v39a' | 'v40b' | 'v42' | 'fctBase' | 'fctVat',
+    Units
+  >
+) {
+  const bought = sum(
+    purchases,
+    purchases.byRate.map((r) => r.rate)
+  );
+  const v23 = bought.net + st.fctBase;
+  const v24 = bought.vat + st.fctVat;
+  const v25 = v24;
+  const tenAndEight = sum(sales, ['10', '8']);
+  const five = sum(sales, ['5']);
+  const v26 = sum(sales, ['KCT']).net;
+  const v29 = sum(sales, ['0']).net;
+  const v30 = five.net;
+  const v31 = five.vat;
+  const v32 = tenAndEight.net;
+  const v33 = tenAndEight.vat;
+  const v32a = sum(sales, ['KKKNT']).net;
+  // [32b] and [34a] aren't in the books.
+  const v27 = v29 + v30 + v32 + v32a;
+  const v28 = v31 + v33;
+  const v34 = v26 + v27;
+  const v35 = v28;
+  const v36 = v35 - v25;
+  const x = v36 - st.v22 + st.v37 - st.v38 - st.v39a;
+  const v40a = x >= ZERO ? x : ZERO;
+  const v40 = v40a - st.v40b;
+  const v41 = x < ZERO ? -x : ZERO;
+  const v43 = v41 - st.v42;
+  return {
+    ...{ v23, v24, v25, v26, v27, v28, v29, v30, v31, v32, v32a, v33, v34 },
+    ...{ v35, v36, v40a, v40, v41, v43 },
+  };
 }
 
 interface LedgerRow {
@@ -774,14 +822,41 @@ export const getVatReturnTool: ReadTool = {
       }
     }
 
-    // Purchases
-    const allPurchases = sum(
-      purchases,
-      purchases.byRate.map((r) => r.rate)
-    );
-    const v23 = allPurchases.net + fctBase;
-    const v24 = allPurchases.vat + fctVat;
-    const v25 = v24;
+    const stated0 = {
+      v22,
+      v37: st[37] ?? ZERO,
+      v38: st[38] ?? ZERO,
+      v39a: st['39a'] ?? ZERO,
+      v40b: st['40b'] ?? ZERO,
+      v42: st[42] ?? ZERO,
+      fctBase,
+      fctVat,
+    };
+    const figures = returnFigures(purchases, sales, stated0);
+    const { v23, v24, v25 } = figures;
+    // Issues 289 and 291: what earlier versions showed, where it differs.
+    const changes =
+      sales.recounted || purchases.recounted
+        ? vatReturnChanges(
+            args.period,
+            returnFigures(
+              await getVatInvoiceList(fyo, {
+                kind: 'purchase',
+                ...range,
+                asBefore: true,
+              }),
+              await getVatInvoiceList(fyo, {
+                kind: 'sales',
+                ...range,
+                asBefore: true,
+              }),
+              stated0
+            ),
+            figures,
+            { purchases, sales },
+            money
+          )
+        : null;
     const withoutVat = purchases.byRate
       .filter((r) => u(r.vat) === ZERO)
       .map((r) => ({
@@ -790,34 +865,12 @@ export const getVatReturnTool: ReadTool = {
         net: money(u(r.net)),
       }));
 
-    // Sales
-    const kct = sum(sales, ['KCT']);
-    const zero = sum(sales, ['0']);
-    const five = sum(sales, ['5']);
     const ten = sum(sales, ['10']);
     const eight = sum(sales, ['8']);
-    const kkknt = sum(sales, ['KKKNT']);
     const none = sum(sales, ['none']);
-    const v26 = kct.net;
-    const v29 = zero.net;
-    const v30 = five.net;
-    const v31 = five.vat;
-    const v32 = ten.net + eight.net;
-    const v33 = ten.vat + eight.vat;
-    const v32a = kkknt.net;
-    const v32b = ZERO;
-    const v34a = ZERO;
-    const v27 = v29 + v30 + v32 + v32a - v32b;
-    const v28 = v31 + v33;
-    const v34 = v26 + v27 + v34a;
-    const v35 = v28;
-    const v36 = v35 - v25;
-    const v37 = st[37] ?? ZERO;
-    const v38 = st[38] ?? ZERO;
-    const v39a = st['39a'] ?? ZERO;
-    const x = v36 - v22 + v37 - v38 - v39a;
-    const v40a = x >= ZERO ? x : ZERO;
-    const v40b = st['40b'] ?? ZERO;
+    const { v26, v27, v28, v29, v30, v31, v32, v32a, v33, v34 } = figures;
+    const { v35, v36, v40a, v40, v41, v43 } = figures;
+    const { v37, v38, v39a, v40b, v42 } = stated0;
     if (v40b > v40a)
       throw fieldError(
         'investmentOffset',
@@ -825,9 +878,6 @@ export const getVatReturnTool: ReadTool = {
           v40a
         )} (the form: [40b] ≤ [40a])`
       );
-    const v40 = v40a - v40b;
-    const v41 = x < ZERO ? -x : ZERO;
-    const v42 = st[42] ?? ZERO;
     if (v42 > v41)
       throw fieldError(
         'refundRequested',
@@ -835,7 +885,6 @@ export const getVatReturnTool: ReadTool = {
           v41
         )} (the form: [42] ≤ [41])`
       );
-    const v43 = v41 - v42;
     const v21 =
       sales.rows.length === 0 &&
       purchases.rows.length === 0 &&
@@ -995,6 +1044,21 @@ export const getVatReturnTool: ReadTool = {
     const ownTemplates = countedOwnTemplates(sales, money);
 
     const issues: Record<string, unknown>[] = [];
+    if (
+      !foreignBooks &&
+      st[22] === null &&
+      (await earlierPeriodChanged(
+        fyo,
+        p.fromDate,
+        inputs.slice(1),
+        held,
+        outAccount.name
+      ))
+    )
+      issues.push({
+        code: EARLIER_PERIOD_CHANGED,
+        message: EARLIER_PERIOD_CHANGED_WORDS,
+      });
     if (none.invoices)
       issues.push({
         code: 'SALES_WITHOUT_VAT_CATEGORY',
@@ -1201,6 +1265,7 @@ export const getVatReturnTool: ReadTool = {
         : {}),
       // Issue 289: the company's own sales templates, counted by their rate.
       ...(ownTemplates.length ? { ownTemplates } : {}),
+      ...(changes ? { changes } : {}),
       purchasesWithoutVat: withoutVat,
       // agent r186 (lead's answer B(i)): FCT VAT as input, secondary.
       fctInput: fctList.length

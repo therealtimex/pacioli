@@ -1,0 +1,236 @@
+/**
+ * Issues 289 and 291: what a period's return 01/GTGT was by the rules of
+ * earlier versions, beside what it is now, and what to do about it
+ * (finance-architect, 2026-12-22).
+ *
+ * "Before" is worked out by the old rule from today's books, never a record of
+ * what was filed. The two directions differ: too little declared is corrected
+ * by a supplementary return for that period (Decree 252/2026 Art. 12(6)(a)),
+ * missed input VAT is normally declared in the period it is found (Decree
+ * 181/2025 Art. 23(6)(b)).
+ */
+import type { Fyo } from 'fyo';
+import type { HeldTaxRow } from 'models/baseModels/Invoice/heldTaxRows';
+import { taxSideOf } from 'models/baseModels/Tax/taxSide';
+import { calendarDateString } from 'models/posting/postingContent';
+import { ownSalesCategories } from 'models/regionalModels/vn/ownSalesTax';
+import { parseVatTemplateName } from 'regional/vn';
+import type { RecountedWhy, VatListResult } from 'reports/vn/vatInvoiceList';
+import { parseUnits, Units, ZERO } from './decimal';
+import { namedDocuments } from './vatReturnSides';
+
+/** The last version that showed the return by the old rules. */
+export const VAT_RULES_BEFORE = '0.4.44';
+
+export const EARLIER_PERIOD_CHANGED = 'EARLIER_PERIOD_CHANGED';
+export const EARLIER_PERIOD_CHANGED_WORDS =
+  'An earlier period has changed. In [22], use [43] of the last return you filed (carriedForwardIn), not the figure from the books. Otherwise the same VAT can be counted twice, here and in [37] or [38].';
+
+export interface VatReturnChangeCause {
+  why: RecountedWhy;
+  documents: string[];
+  net?: string;
+  vat?: string;
+}
+
+export interface VatReturnChanges {
+  /** "Before" is what this version would have shown. */
+  version: string;
+  period: string;
+  lines: { id: string; before: string; now: string }[];
+  causes: VatReturnChangeCause[];
+  /**
+   * What it means if the period is filed: [40] went up, went down, only [43]
+   * changed, or sales and input VAT were both missed. Null: [40] and [43] are
+   * as they were.
+   */
+  effect: 'tooLittle' | 'tooMuch' | 'carried' | 'both' | null;
+  /** How much [40] changed. */
+  amount?: string;
+  /** [43], when only that changed. */
+  carried?: { before: string; now: string };
+  message: string;
+}
+
+const u = (v: unknown): Units => parseUnits(String(v ?? 0)) ?? ZERO;
+
+const causeWords = (c: VatReturnChangeCause): string => {
+  const who = namedDocuments(c.documents);
+  switch (c.why) {
+    case 'ownTemplate':
+      return `sales on the company's own tax templates, ${c.net} before tax and ${c.vat} VAT (${who})`;
+    case 'inputVat':
+      return `purchase VAT on 1332 or held until payment, ${c.vat} (${who})`;
+    case 'reverseCharge':
+      return `bills with a reverse charge, whose value in [23] is now what the supplier is paid (${who})`;
+    case 'mixedSale':
+      return `sales with a line on a tax for purchases, whose other lines now keep their own VAT (${who})`;
+  }
+};
+
+/** The comparison's words for the agent; the page has its own. */
+function messageOf(c: Omit<VatReturnChanges, 'message'>): string {
+  const { period, version, amount } = c;
+  const what = `This version counts invoices that earlier versions left out or put on other lines, so ${period} has changed: ${c.causes
+    .map(causeWords)
+    .join(
+      '; '
+    )}. "Before" is what version ${version} would have shown. It isn't a record of what was filed.`;
+  const first =
+    "If this return isn't filed yet, use the new figures. If it is, compare them with the return that was filed: if these invoices were added by hand then, there may be nothing left to correct.";
+  const then = {
+    tooLittle: `If they were missing, ${amount} too little VAT was declared for ${period}. Ask the accountant soon about a supplementary return for that period. The extra tax is paid with late-payment interest, and it matters that this is done before the tax office announces an inspection.`,
+    tooMuch: `If this VAT was missing, ${amount} too much was declared as payable for ${period}. Don't file that period again before asking the accountant. Missed purchase VAT is normally declared in the return of the period when it is found, in [38], and before the tax office announces an inspection.`,
+    carried: `The tax to pay for ${period} doesn't change, only the VAT carried forward: ${c.carried?.before} before, ${c.carried?.now} now. If this return is filed, ask the accountant. The difference is normally declared in the return of the period when it is found: [38] if the VAT carried forward goes up, [37] if it goes down.`,
+    both: 'This period has both missed sales and missed purchase VAT, and they may have to be corrected in different returns. If it is filed, ask the accountant how to correct each.',
+  };
+  return [what, first, ...(c.effect ? [then[c.effect]] : [])].join(' ');
+}
+
+type Figures = Record<string, Units>;
+/** The form's order. */
+const LINES = [
+  ...['23', '24', '25', '26', '27', '28', '29', '30', '31', '32', '33', '32a'],
+  ...['34', '35', '36', '40a', '40', '41', '43'],
+];
+
+/** The period's figures by both rules; null when nothing differs. */
+export function vatReturnChanges(
+  period: string,
+  before: Figures,
+  now: Figures,
+  lists: { purchases: VatListResult; sales: VatListResult },
+  money: (v: Units) => string
+): VatReturnChanges | null {
+  const lines = LINES.filter((id) => before[`v${id}`] !== now[`v${id}`]).map(
+    (id) => ({
+      id,
+      before: money(before[`v${id}`]),
+      now: money(now[`v${id}`]),
+    })
+  );
+  if (!lines.length) return null;
+
+  const causes: VatReturnChangeCause[] = [];
+  for (const { invoice, why } of [
+    ...(lists.sales.recounted ?? []),
+    ...(lists.purchases.recounted ?? []),
+  ]) {
+    const at = causes.find((c) => c.why === why);
+    if (at) at.documents.push(invoice);
+    else causes.push({ why, documents: [invoice] });
+  }
+  const own = lists.sales.rows.filter((r) => r.ownTemplate);
+  const total = (rows: object[], key: string) =>
+    money(rows.reduce((n, r) => n + u((r as Figures)[key]), ZERO));
+  for (const c of causes) {
+    if (c.why === 'ownTemplate')
+      Object.assign(c, { net: total(own, 'net'), vat: total(own, 'vat') });
+    if (c.why === 'inputVat')
+      c.vat = total(lists.purchases.otherInputVat ?? [], 'vat');
+  }
+
+  const has = (...whys: RecountedWhy[]) =>
+    causes.some((c) => whys.includes(c.why));
+  const payable = now.v40 - before.v40;
+  const moved = payable !== ZERO || now.v43 !== before.v43;
+  // Never netted, also when the two come to the same.
+  const effect =
+    has('ownTemplate', 'mixedSale') && has('inputVat')
+      ? 'both'
+      : !moved
+      ? null
+      : payable > ZERO
+      ? 'tooLittle'
+      : payable < ZERO
+      ? 'tooMuch'
+      : 'carried';
+  const out = {
+    version: VAT_RULES_BEFORE,
+    period,
+    lines,
+    causes,
+    effect: effect as VatReturnChanges['effect'],
+    ...(effect === 'tooLittle' || effect === 'tooMuch'
+      ? { amount: money(payable < ZERO ? -payable : payable) }
+      : {}),
+    ...(effect === 'carried'
+      ? { carried: { before: money(before.v43), now: money(now.v43) } }
+      : {}),
+  };
+  return { ...out, message: messageOf(out) };
+}
+
+/**
+ * Whether a document before `day` counts otherwise than by the old rules, so
+ * [22] from the books can hold VAT that a filed return didn't have.
+ */
+export async function earlierPeriodChanged(
+  fyo: Fyo,
+  day: string,
+  /** The input VAT accounts besides 1331, and the rows held for all. */
+  otherInputs: string[],
+  held: HeldTaxRow[],
+  /** The account Pacioli's own sales templates post to. */
+  output: string
+): Promise<boolean> {
+  if (held.some((r) => r.schemaName === 'PurchaseInvoice' && r.date < day))
+    return true;
+  const isBefore = (date: unknown) =>
+    (calendarDateString(date as string) ?? '') < day;
+  if (otherInputs.length) {
+    const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['date'],
+      filters: {
+        account: ['in', otherInputs],
+        referenceType: 'PurchaseInvoice',
+        reverted: false,
+      },
+    })) as { date: unknown }[];
+    if (rows.some((r) => isBefore(r.date))) return true;
+  }
+
+  const own: string[] = [];
+  const wrong = new Set<string>();
+  for (const { name } of (await fyo.db.getAllRaw('Tax', {
+    fields: ['name'],
+  })) as { name: string }[]) {
+    if (parseVatTemplateName(name)?.side === 'OUT') continue;
+    own.push(name);
+    if ((await taxSideOf(fyo, name)) === 'purchase') wrong.add(name);
+  }
+  const lines = own.length
+    ? ((await fyo.db.getAllRaw('SalesInvoiceItem', {
+        fields: ['parent', 'tax'],
+        filters: { tax: ['in', own] },
+      })) as { parent: string; tax: string }[])
+    : [];
+  if (!lines.length) return false;
+  const categoryOf = ownSalesCategories(fyo, new Set([output]));
+  for (const sale of (await fyo.db.getAllRaw('SalesInvoice', {
+    fields: ['name', 'date', 'returnAgainst'],
+    filters: {
+      name: ['in', [...new Set(lines.map((l) => l.parent))]],
+      submitted: true,
+      cancelled: false,
+    },
+  })) as { name: string; date: unknown; returnAgainst?: string | null }[]) {
+    if (!isBefore(sale.date)) continue;
+    const of = sale.returnAgainst
+      ? await fyo.getValue('SalesInvoice', sale.returnAgainst, 'date')
+      : sale.date;
+    const mine = lines.filter((l) => l.parent === sale.name);
+    for (const { tax } of mine)
+      if (await categoryOf(tax, calendarDateString(of as string) ?? ''))
+        return true;
+    // A line on a tax for purchases beside another.
+    if (mine.some((l) => wrong.has(l.tax))) {
+      const all = (await fyo.db.getAllRaw('SalesInvoiceItem', {
+        fields: ['tax'],
+        filters: { parent: sale.name },
+      })) as { tax?: string | null }[];
+      if (new Set(all.map((l) => l.tax ?? '')).size > 1) return true;
+    }
+  }
+  return false;
+}

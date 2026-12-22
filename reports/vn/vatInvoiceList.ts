@@ -82,6 +82,11 @@ import { isCalendarDateString } from 'utils/dates';
 export type VatListKind = 'sales' | 'purchase';
 
 export interface VatListInput {
+  /**
+   * By the rules before issues 289 and 291, to show what a period's return
+   * was in earlier versions.
+   */
+  asBefore?: boolean;
   fromDate: string;
   toDate: string;
   kind: VatListKind;
@@ -124,6 +129,12 @@ export interface VatForeignBasis {
   exchangeRate: string;
 }
 
+export type RecountedWhy =
+  | 'ownTemplate'
+  | 'inputVat'
+  | 'reverseCharge'
+  | 'mixedSale';
+
 export interface OtherInputVat {
   invoice: string;
   account: string;
@@ -151,6 +162,8 @@ export interface VatListResult {
    * own templates, by invoice and account; `held` until the bill is paid.
    */
   otherInputVat?: OtherInputVat[];
+  /** Issues 289, 291: the invoices the rules before them counted otherwise. */
+  recounted?: { invoice: string; why: RecountedWhy }[];
   rows: VatListRow[];
   /** Per category, in the order 10, 8, 5, 0, KCT, KKKNT, none. */
   byRate: VatListTotal[];
@@ -278,18 +291,22 @@ export async function getVatInvoiceList(
     : null;
   if (vnd?.missing.length) throw new VatVndMissingError(vnd.missing);
 
-  const ownCategory = sales ? ownSalesCategories(fyo, vatAccounts) : undefined;
+  const now = !input.asBefore;
+  const ownCategory =
+    sales && now ? ownSalesCategories(fyo, vatAccounts) : undefined;
+  const recounted: { invoice: string; why: RecountedWhy }[] = [];
   const wrongSide = new Map<string, boolean>();
-  const onInputVat = sales
-    ? async (tax: string) => {
-        const known = wrongSide.get(tax);
-        if (known !== undefined) return known;
-        const is = (await taxSideOf(fyo, tax)) === 'purchase';
-        wrongSide.set(tax, is);
-        return is;
-      }
-    : undefined;
-  const otherVatOf = sales ? null : await inputVatOf(fyo, vatAccounts);
+  const onInputVat =
+    sales && now
+      ? async (tax: string) => {
+          const known = wrongSide.get(tax);
+          if (known !== undefined) return known;
+          const is = (await taxSideOf(fyo, tax)) === 'purchase';
+          wrongSide.set(tax, is);
+          return is;
+        }
+      : undefined;
+  const otherVatOf = sales || !now ? null : await inputVatOf(fyo, vatAccounts);
   const otherInputVat: OtherInputVat[] = [];
   const taxIds = new Map<string, string | null>();
   const result: VatListRow[] = [];
@@ -391,6 +408,10 @@ export async function getVatInvoiceList(
         });
       }
       owed = other.owed;
+      if (other.vat.length)
+        recounted.push({ invoice: record.name, why: 'inputVat' });
+      if (!owed.isZero())
+        recounted.push({ invoice: record.name, why: 'reverseCharge' });
     }
     const net = gross.sub(vat).add(owed);
     const parts = await categoryParts(
@@ -404,6 +425,10 @@ export async function getVatInvoiceList(
     // Issue 289 (verifier): a sale's line whose VAT went to 1331 keeps it
     // apart, so the sale's other lines are what they are. On Pacioli's own
     // purchase template it stays in the net, as the return says it is.
+    if (parts.length > 1 && parts.some((p) => p.onInputVat))
+      recounted.push({ invoice: record.name, why: 'mixedSale' });
+    if (parts.some((p) => p.ownTemplate))
+      recounted.push({ invoice: record.name, why: 'ownTemplate' });
     let apart = zero();
     for (const part of parts) {
       if (!part.onInputVat) continue;
@@ -477,6 +502,7 @@ export async function getVatInvoiceList(
       ...new Set([...vatAccounts, ...otherInputVat.map((o) => o.account)]),
     ].sort(),
     ...(otherInputVat.length ? { otherInputVat } : {}),
+    ...(recounted.length ? { recounted } : {}),
     ...(vnd
       ? {
           vndFrom: {
