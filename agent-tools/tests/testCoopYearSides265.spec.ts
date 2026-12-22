@@ -800,6 +800,8 @@ test('a sale to a member’s household: the member is named, and it is their use
     [
       ['NOT_MEMBER_THAT_DAY', 3],
       ['OUTSIDE_AGREEMENT', 10],
+      // These books hold no members' capital.
+      ['NO_CAPITAL', 0],
     ]
   );
   t.end();
@@ -809,6 +811,9 @@ test('an invoice whose customer had left, said to be for a member’s household:
   const b = await books(false);
   await b.admit(SECOND);
   await b.agree('2026-01-01');
+  // The only sale to MEMBER is to a household, so no invoice is marked so.
+  const other = await b.invoice('SalesInvoice', BUYER, INPUTS, 5);
+  await b.mark('SalesInvoice', other, 0, 'member-goods', MEMBER);
   const sold = await b.invoice('SalesInvoice', SECOND, INPUTS, 100);
   await recordCooperativeMember(b.fyo, {
     action: 'leave',
@@ -821,13 +826,13 @@ test('an invoice whose customer had left, said to be for a member’s household:
     const d = await incomeDistribution(b.fyo, '2026');
     return [d.notCounted.map((n) => n.party), d.fallbacks.map((f) => f.code)];
   };
-  t.deepEqual((await read())[0], [SECOND]);
+  t.deepEqual(await read(), [[SECOND], ['NOT_MEMBER_THAT_DAY', 'NO_CAPITAL']]);
   await b.mark('SalesInvoice', sold, 0, 'member-goods', MEMBER);
-  t.deepEqual(await b.split(), [100, 0, 0]);
+  t.deepEqual(await b.split(), [105, 0, 0]);
   t.deepEqual(
     await read(),
-    [[], []],
-    'it counts with members now, and nothing says it doesn’t'
+    [[], ['NO_CAPITAL']],
+    'with members now: nothing says it isn’t, nor that no sale is'
   );
   t.end();
 });
