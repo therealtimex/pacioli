@@ -153,7 +153,9 @@ test("fa1's posted-entry action: the page, who matches, and the accountant's way
     'vi: the entry never changes'
   );
   t.ok(
-    vi.includes('kế toán có thể hủy và ghi lại có tên tài sản mà khoản khấu hao đó thuộc về trên cả hai dòng (chi phí khấu hao và hao mòn lũy kế; tách theo từng tài sản nếu thuộc nhiều tài sản)'),
+    vi.includes(
+      'kế toán có thể hủy và ghi lại có tên tài sản mà khoản khấu hao đó thuộc về trên cả hai dòng (chi phí khấu hao và hao mòn lũy kế; tách theo từng tài sản nếu thuộc nhiều tài sản)'
+    ),
     'vi: the conservative way kept'
   );
   t.ok(vi.includes('trạng thái chưa đối chiếu'), 'vi: unreconciled meanwhile');
