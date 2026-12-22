@@ -493,7 +493,13 @@ function worthWords(doc: Doc, below: BelowZero, cancelling: boolean): string {
 const staysWords = (why: string) =>
   `The goods went out later at a cost that counted on it, and that can't be done again: ${why}.`;
 const DEARER = 'The goods there cost less than this document takes out.';
-export const ACCOUNTANT = 'ask your accountant for a correcting entry.';
+const ACCOUNTANT = 'ask your accountant for a correcting entry.';
+/**
+ * How a cancel's refusal ends when it names no steps (issue 281). It claims no
+ * more than that: whether there are none isn't known.
+ */
+export const NO_STEPS =
+  'Pacioli found no steps that make this cancel work. Ask your accountant before you cancel or change anything.';
 
 /** Refuses to post `doc` when it would leave goods worth less than nothing. */
 export async function assertWorthKept(
@@ -537,7 +543,7 @@ export async function assertWorthKept(
 export interface WorthBelow {
   /** What it would leave, in words. */
   what: string;
-  /** Set when no steps are known: the refusal, in words, but for its end. */
+  /** Set when no steps are known: the refusal, in words. */
   final?: string;
   /** With `final`: the later document that stays. */
   by?: string;
@@ -564,7 +570,7 @@ export async function worthOnCancel(
   const what = worthWords(doc, below, true);
   const cancelFirst = laterDocuments(fyo, below.outflows);
   if (!cancelFirst.length)
-    return { what, final: `${what} ${DEARER}`, cancelFirst };
+    return { what, final: `${what} ${DEARER} ${NO_STEPS}`, cancelFirst };
   const { lockDate } = await getPeriodLock(fyo);
   const stays = await whyTheyStay(fyo, cancelFirst, lockDate);
   const whys = cancelFirst.map((d) => {
@@ -576,7 +582,7 @@ export async function worthOnCancel(
   if (open.length) return { what, cancelFirst: open };
   return {
     what,
-    final: `${what} ${staysWords(whys[0] ?? '')}`,
+    final: `${what} ${staysWords(whys[0] ?? '')} ${NO_STEPS}`,
     by: labelOf(cancelFirst[0]),
     cancelFirst: [],
   };

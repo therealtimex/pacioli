@@ -47,11 +47,9 @@ import { getPeriodLock } from 'models/closing/periodLock';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
-import { isNothing, isShort, SHORT, Total } from './quantities';
+import { isNothing, isShort, SHORT } from './quantities';
 import {
-  ACCOUNTANT,
   addLine,
-  firstBelowZero,
   fromTheirInvoices,
   invoicesBehind,
   labelOf,
@@ -59,10 +57,10 @@ import {
   LaterDocument,
   LaterDocumentsError,
   list,
+  NO_STEPS,
   rowsAmong,
   Stays,
   StockDocument,
-  StoredEntry,
   TooFewGoodsError,
   TooFewLeftError,
   whyItStays,
@@ -74,7 +72,6 @@ import type { Transfer } from './Transfer';
 import { ValuationMethod } from './types';
 import {
   cancelWorthBelow,
-  decimalsOf,
   keyOf,
   LotPart,
   parseLots,
@@ -259,84 +256,22 @@ async function shortOnes(
   return laterDocuments(fyo, own);
 }
 
-/**
- * Whether it is proved that no cancel of other documents makes the cancel of
- * `doc` possible, which is refused as things are. Everything that came in is
- * left, and of what went out only what is invoiced, sold at a till or in a
- * closed period: whatever else is cancelled, there is never more than that.
- * If goods or value are short even so, they always are. (Goods that came back
- * prove nothing: the return can be cancelled, or its draft deleted.)
- */
-async function neverCancelled(doc: Doc): Promise<boolean> {
-  const { fyo } = doc;
-  const me = `${doc.schemaName} ${String(doc.name)}`;
-  const date = storedCalendarDate(doc.date as Date | string) ?? '';
-  const items = new Set(
-    (
-      await rowsAmong<{ item: string; referenceType: string }>(
-        fyo,
-        ModelNameEnum.StockLedgerEntry,
-        ['item', 'referenceType'],
-        'referenceName',
-        [String(doc.name)]
-      )
-    )
-      .filter((r) => r.referenceType === doc.schemaName)
-      .map((r) => r.item)
-  );
-  const all = await storedEntries(fyo, [...items]);
-  const { lockDate } = await getPeriodLock(fyo);
-  const stays = await whyTheyStay(
-    fyo,
-    all.filter((e) => e.quantity < 0 && labelOf(e) !== me),
-    lockDate
-  );
-  const left = all.filter((e) => {
-    const why = stays.get(labelOf(e))?.why;
-    return e.quantity > 0 || labelOf(e) === me || (!!why && why !== 'RETURNED');
-  });
-  const { schemaName, name } = doc;
-  if (firstBelowZero(fyo, { schemaName, name }, left, date, decimalsOf(fyo)))
-    return true;
-  const key = (e: StoredEntry) => [e.item, e.location, e.batch].join('\u0000');
-  /** What it brought in, in all, and what is there without it. */
-  const own = new Map<string, Total>();
-  for (const e of left.filter((r) => labelOf(r) === me))
-    own.set(key(e), (own.get(key(e)) ?? new Total()).add(e.quantity));
-  for (const [k, brought] of own) {
-    if (!isShort(0, -brought.value)) continue;
-    const balance = new Total();
-    const others = left.filter((e) => key(e) === k && labelOf(e) !== me);
-    for (const [i, e] of others.entries()) {
-      balance.add(e.quantity);
-      // At the end of a day: within one, the order isn't known.
-      if (e.date < date || others[i + 1]?.date === e.date) continue;
-      if (isShort(0, balance.value)) return true;
-    }
-  }
-  return false;
-}
-
-/** What to do where no steps are named: `leave` only where that is proved. */
-const noSteps = async (doc: Doc, leave: string): Promise<string> =>
-  (await neverCancelled(doc))
-    ? leave
-    : 'Pacioli found no steps that make this cancel work. Ask your accountant before you cancel or change anything.';
-
 /** The refusal for too few goods, where no steps are named. */
-async function tooFewError(
+function tooFewError(
   doc: Doc,
   e: ValidationError,
   first: Set<string>,
   keeps: KeepsCost[]
-): Promise<TooFewLeftError> {
+): TooFewLeftError {
   const stay = keeps.filter(
     (k) => k.why !== 'GOODS_WENT_OUT' && !first.has(idOf(k))
   );
-  // The stock manager's own words say what to do where nothing of issue 281
-  // comes into it, and where the stock was below 0 before.
-  if (!(e instanceof TooFewGoodsError) || !(first.size || stay.length))
+  // Where the stock was below 0 before, the stock manager says what to do.
+  if (!(e instanceof TooFewGoodsError))
     return new TooFewLeftError(e.message, stay);
+  // Its own words where nothing of issue 281 comes into it.
+  if (!(first.size || stay.length))
+    return new TooFewLeftError(`${e.message} ${NO_STEPS}`, stay);
   const { short, item, location, date, later } = e;
   return new TooFewLeftError(
     [
@@ -354,15 +289,7 @@ async function tooFewError(
             )}.`,
           ]
         : []),
-      ...(first.size
-        ? [
-            'Cancelling the other documents whose cost counted it would not change that.',
-          ]
-        : []),
-      await noSteps(
-        doc,
-        'Leave this document as it is, and ask your accountant.'
-      ),
+      NO_STEPS,
     ].join(' '),
     stay
   );
@@ -558,13 +485,7 @@ async function stepsBefore(doc: Doc): Promise<Steps> {
       await add(steps.more);
       const below =
         has.size || kept.size ? await cancelWorthBelow(doc, has, kept) : asIs;
-      if (below?.final)
-        throw new ValidationError(
-          `${below.final} ${await noSteps(
-            doc,
-            `Leave this document as it is, and ${ACCOUNTANT}`
-          )}`
-        );
+      if (below?.final) throw new ValidationError(below.final);
       await add(below?.cancelFirst ?? []);
       if (first.length > has.size) continue;
       const e = await tooFewLeft(doc, has);
@@ -575,7 +496,7 @@ async function stepsBefore(doc: Doc): Promise<Steps> {
           has.size > 0 || costs.keeps.some((k) => k.why !== 'GOODS_WENT_OUT');
         await add(ask ? await shortOnes(fyo, e, kept) : []);
         if (first.length === has.size)
-          throw await tooFewError(doc, e, has, costs.keeps);
+          throw tooFewError(doc, e, has, costs.keeps);
         goods = true;
         continue;
       }
@@ -693,7 +614,7 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
         : `Then make ${all[0]} again with its own date${invoices}.`,
       ...(n > 5
         ? [
-            'If that is too many to do again, leave this document as it is, and ask your accountant about taking the stock out and bringing it back at the right price.',
+            'If that is too many to do again, ask your accountant first about taking the stock out and bringing it back at the right price instead.',
           ]
         : []),
       ...mayFollow,
