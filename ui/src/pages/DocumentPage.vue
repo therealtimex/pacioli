@@ -16,6 +16,7 @@ import {
   type CostsNothingRow,
   type PointsBack,
   type PointsSpent,
+  type TaxChosen,
 } from '../lib/view';
 import { documentEnteredUnits } from '../lib/catalog';
 import { session, t } from '../lib/session';
@@ -92,6 +93,10 @@ const doc = useLoad(() =>
       props.name
     )}`
   )
+);
+/** Issue 256: the taxes Pacioli chose on an invoice's draft. */
+const taxChosen = computed(
+  () => doc.data.value?.document?.taxChosen as TaxChosen[] | undefined
 );
 /** Issue 201: the loyalty points a return gives back; none once cancelled. */
 const pointsBack = computed(() => {
@@ -444,7 +449,7 @@ const printing = printState();
       <!-- Issue 256: a draft's tax Pacioli chose, to check before posting. -->
       <TaxChosenNote
         v-if="state === 'draft'"
-        :chosen="d.taxChosen"
+        :chosen="taxChosen"
         :schema-name="schemaName"
       />
       <Notice v-if="state === 'cancelled'" level="note">{{
