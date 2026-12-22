@@ -168,6 +168,38 @@ function stated(name: string, value: string | undefined): Units | null {
   return v;
 }
 
+/** Issue 289: what the return counts from the company's own sales templates. */
+function countedOwnTemplates(
+  sales: VatListResult,
+  format: (v: Units) => string
+) {
+  const found = new Map<
+    string,
+    { rate: string; documents: string[]; net: Units; vat: Units }
+  >();
+  for (const r of sales.rows) {
+    if (!r.ownTemplate) continue;
+    const at = found.get(r.ownTemplate) ?? {
+      rate: r.rate,
+      documents: [],
+      net: ZERO,
+      vat: ZERO,
+    };
+    at.documents.push(r.invoice);
+    at.net += u(r.net);
+    at.vat += u(r.vat);
+    found.set(r.ownTemplate, at);
+  }
+  return [...found].map(([template, { rate, documents, net, vat }]) => ({
+    template,
+    rate,
+    lines: rate === '5' ? ['30', '31'] : ['32', '33'],
+    documents,
+    net: format(net),
+    vat: format(vat),
+  }));
+}
+
 /** The list's total VAT and net for some categories. */
 function sum(list: VatListResult, rates: string[]) {
   let net = ZERO;
@@ -891,6 +923,8 @@ export const getVatReturnTool: ReadTool = {
         })),
     ];
 
+    const ownTemplates = countedOwnTemplates(sales, money);
+
     const issues: Record<string, unknown>[] = [];
     if (none.invoices)
       issues.push({
@@ -1095,6 +1129,8 @@ export const getVatReturnTool: ReadTool = {
       ...(afterCut.length
         ? { vatCut: { note: VAT_CUT_LISTED_NOTE, invoices: afterCut } }
         : {}),
+      // Issue 289: the company's own sales templates, counted by their rate.
+      ...(ownTemplates.length ? { ownTemplates } : {}),
       purchasesWithoutVat: withoutVat,
       // agent r186 (lead's answer B(i)): FCT VAT as input, secondary.
       fctInput: fctList.length

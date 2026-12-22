@@ -480,6 +480,8 @@ export async function vatCutListed(
   const out: VatCutListed[] = [];
   for (const row of rows) {
     if (row.rate !== VN_VAT_CUT_CATEGORY || row.isReturn) continue;
+    // Two rows at 8% (issue 289: one on the company's own template).
+    if (out.some((d) => d.name === row.invoice)) continue;
     const r = await vatCutReading(
       await fyo.doc.getDoc(schemaName, row.invoice)
     );

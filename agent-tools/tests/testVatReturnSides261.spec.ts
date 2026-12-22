@@ -156,6 +156,8 @@ test('261 D: templates', async (t) => {
     });
   for (const [name, rows] of [
     ['Own out', [[at('33311'), 10]]],
+    // No line has 7%, so it isn't clear where it goes (issue 289).
+    ['Own 7', [[at('33311'), 7]]],
     ['Own in', [[at('1331'), 10]]],
     ['Assets', [[at('1332'), 10]]],
     ['Held', [[at('1388'), 10, at('1331')]]],
@@ -280,7 +282,7 @@ test('261 D: a debit note, in the same return and in a later one', async (t) => 
 
 test('261 D: sales', async (t) => {
   const own = await post('SalesInvoice', '2026-11-05', [
-    ['Own out', 1000000],
+    ['Own 7', 1000000],
     ['VAT-10-OUT', 500000],
   ]);
   const zero = await post('SalesInvoice', '2026-11-05', [['Own zero', 700000]]);
@@ -296,7 +298,7 @@ test('261 D: sales', async (t) => {
   t.deepEqual(
     by,
     {
-      SALES_ON_OWN_TEMPLATE: [null, [own, zero], 1700000, 100000, false],
+      SALES_ON_OWN_TEMPLATE: [null, [own, zero], 1700000, 70000, false],
       SALES_ON_UNKNOWN_TEMPLATE: [null, [odd], 600000, 0, false],
       SALES_ON_PURCHASE_VAT: ['1331', [wrong], 2000000, 200000, false],
       SALES_ON_PURCHASE_VAT_COUNTED: ['1331', [pack], null, 400000, false],
@@ -310,7 +312,7 @@ test('261 D: sales', async (t) => {
   );
   const of = (code: string) => issues.find((i: Any) => i.code === code);
   says(t, of('SALES_ON_OWN_TEMPLATE'), [
-    /1700000\.00 before tax and 100000\.00 VAT/,
+    /1700000\.00 before tax and 70000\.00 VAT/,
     /right in the books, so don't cancel them/,
   ]);
   says(t, of('SALES_ON_UNKNOWN_TEMPLATE'), [/Ask your accountant/], /right in/);
@@ -324,11 +326,11 @@ test('261 D: sales', async (t) => {
   const december = await read('2026-12');
   t.deepEqual(
     brief(december.issues),
-    [['SALES_ON_OWN_TEMPLATE', null, [back], 1000000, 100000, true]],
+    [['SALES_ON_OWN_TEMPLATE', null, [back], 1000000, 70000, true]],
     'a credit note in the next month, by itself'
   );
   says(t, december.issues[0], [
-    /minus 1000000\.00 before tax and minus 100000\.00 VAT/,
+    /minus 1000000\.00 before tax and minus 70000\.00 VAT/,
   ]);
 });
 

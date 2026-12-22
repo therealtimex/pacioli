@@ -8,7 +8,9 @@
  * - Bills whose VAT is on another input VAT account (1332, fixed assets), or
  *   held until paid (1388): the same, though the books are right.
  * - Sales whose VAT is on an input VAT account.
- * - Sales on the company's own template: in no line.
+ * - Sales on the company's own template, when its rate or account doesn't make
+ *   the line clear: in no line. The others are counted (issue 289,
+ *   models/regionalModels/vn/ownSalesTax.ts).
  *
  * A note is taken off its invoice only within the same return: in a later one
  * it is named by itself, with what it does there. Left out: templates with
@@ -175,6 +177,9 @@ async function effectOf(
   return out;
 }
 
+const refKeyOf = (invoice: string, tax: string) =>
+  JSON.stringify([invoice, tax]);
+
 const LEFT_OUT: VatSideCode[] = [
   'SALES_ON_PURCHASE_VAT',
   'SALES_ON_OWN_TEMPLATE',
@@ -201,6 +206,12 @@ async function rowsOf(
     filters: { parent: ['in', names] },
   })) as { parent: string; tax?: string | null }[])
     if (tax) taxesOf.set(parent, (taxesOf.get(parent) ?? new Set()).add(tax));
+  // What the list counted by its rate has nothing to name.
+  const counted289 = new Set(
+    list.rows
+      .filter((r) => r.ownTemplate)
+      .map((r) => refKeyOf(r.invoice, r.ownTemplate as string))
+  );
   const effects = new Map<string, Effect[]>();
   const read = new Set(list.vatAccounts);
   for (const tax of new Set([...taxesOf.values()].flatMap((t) => [...t])))
@@ -211,9 +222,9 @@ async function rowsOf(
   );
   const out: Row[] = [];
   for (const document of names) {
-    const own = [...(taxesOf.get(document) ?? [])].flatMap((tax) =>
-      (effects.get(tax) ?? []).map((e) => ({ ...e, tax }))
-    );
+    const own = [...(taxesOf.get(document) ?? [])]
+      .filter((tax) => !counted289.has(refKeyOf(document, tax)))
+      .flatMap((tax) => (effects.get(tax) ?? []).map((e) => ({ ...e, tax })));
     if (!own.length) continue;
     const invoice = (await fyo.doc.getDoc(schemaName, document)) as Invoice;
     const of = (invoice.returnAgainst as string) || document;

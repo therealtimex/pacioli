@@ -35,6 +35,10 @@ import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import {
+  OwnSalesCategory,
+  ownSalesCategories,
+} from 'models/regionalModels/vn/ownSalesTax';
+import {
   DocumentVnd,
   MissingVnd,
   refKey,
@@ -87,8 +91,13 @@ export interface VatListRow {
   party: string;
   taxId: string | null;
   isReturn: boolean;
-  /** VAT category: 10, 8, 5, 0, KCT, KKKNT, or none. */
+  /**
+   * VAT category: 10, 8, 5, 0, KCT, KKKNT, or none. The template's name for a
+   * company's own template whose category isn't clear.
+   */
   rate: string;
+  /** Issue 289: the company's own template, when `rate` was read from it. */
+  ownTemplate?: string;
   net: string;
   vat: string;
   /**
@@ -132,6 +141,8 @@ const CATEGORY_ORDER = [...VAT_CATEGORIES, 'none'] as string[];
 interface InvoiceRecord {
   name: string;
   date: string;
+  /** The posting date, `YYYY-MM-DD`. */
+  day: string;
   party: string;
   account: string;
   returnAgainst?: string | null;
@@ -143,6 +154,7 @@ interface InvoiceRecord {
 
 interface Part {
   rate: string;
+  ownTemplate?: string;
   base: Money;
   tax: Money;
   foreignBasis?: VatForeignBasis;
@@ -242,6 +254,7 @@ export async function getVatInvoiceList(
     : null;
   if (vnd?.missing.length) throw new VatVndMissingError(vnd.missing);
 
+  const ownCategory = sales ? ownSalesCategories(fyo, vatAccounts) : undefined;
   const taxIds = new Map<string, string | null>();
   const result: VatListRow[] = [];
   const totals = new Map<
@@ -328,7 +341,13 @@ export async function getVatInvoiceList(
         );
     }
     const net = gross.sub(vat);
-    const parts = await categoryParts(fyo, invoice, record, figure?.rate);
+    const parts = await categoryParts(
+      fyo,
+      invoice,
+      record,
+      figure?.rate,
+      ownCategory
+    );
     const split = allocate(parts, net, vat, round);
 
     if (!taxIds.has(record.party)) {
@@ -340,6 +359,7 @@ export async function getVatInvoiceList(
       );
     }
 
+    const rates = new Set<string>();
     for (const part of split) {
       result.push({
         invoice: record.name,
@@ -351,6 +371,7 @@ export async function getVatInvoiceList(
         taxId: taxIds.get(record.party) ?? null,
         isReturn: Boolean(record.returnAgainst),
         rate: part.rate,
+        ...(part.ownTemplate ? { ownTemplate: part.ownTemplate } : {}),
         net: out(part.base),
         vat: out(part.tax),
         ...(part.foreignBasis ? { foreignBasis: part.foreignBasis } : {}),
@@ -360,7 +381,9 @@ export async function getVatInvoiceList(
         net: zero(),
         vat: zero(),
       };
-      t.invoices += 1;
+      // Pacioli's template and an own one at the same rate: one invoice.
+      if (!rates.has(part.rate)) t.invoices += 1;
+      rates.add(part.rate);
       t.net = t.net.add(part.base);
       t.vat = t.vat.add(part.tax);
       totals.set(part.rate, t);
@@ -424,7 +447,7 @@ export async function vatPartsOf(
 ): Promise<{ rate: string; net: string; vat: string }[]> {
   await invoice.loadTaxBase();
   const { name, party, account, exchangeRate } = invoice;
-  const record = { name, party, account, exchangeRate, date: '' };
+  const record = { name, party, account, exchangeRate, date: '', day: '' };
   const parts = await categoryParts(
     fyo,
     invoice,
@@ -451,7 +474,8 @@ async function categoryParts(
   fyo: Fyo,
   invoice: Invoice,
   record: InvoiceRecord,
-  vndRate?: string
+  vndRate?: string,
+  ownCategory?: OwnSalesCategory
 ): Promise<Part[]> {
   const rate = vndRate ?? record.exchangeRate ?? 1;
   const convert = (m: Money) =>
@@ -460,11 +484,26 @@ async function categoryParts(
   const taxItems = await invoice.getTaxItems();
   let next = 0;
   const state = invoice.taxBaseState;
+  // A credit note keeps the rate of the sale it returns.
+  const day =
+    (ownCategory &&
+      record.returnAgainst &&
+      calendarDateString(
+        await fyo.getValue(
+          invoice.schemaName,
+          record.returnAgainst as string,
+          'date'
+        )
+      )) ||
+    record.day;
   for (const [index, item] of ((invoice.items ?? []) as Doc[]).entries()) {
     const template = item.tax as string | undefined;
+    const own =
+      template && ownCategory ? await ownCategory(template, day) : null;
     const category = template
-      ? parseVatTemplateName(template)?.category ?? template
+      ? own ?? parseVatTemplateName(template)?.category ?? template
       : 'none';
+    const key = own ? JSON.stringify([own, template]) : category;
     let base = zeroOf(fyo);
     let tax = zeroOf(fyo);
     if (template) {
@@ -488,14 +527,15 @@ async function categoryParts(
       );
     }
 
-    const part = parts.get(category) ?? {
+    const part: Part = parts.get(key) ?? {
       rate: category,
+      ...(own ? { ownTemplate: template } : {}),
       base: zeroOf(fyo),
       tax: zeroOf(fyo),
     };
     part.base = part.base.add(convert(base));
     part.tax = part.tax.add(convert(tax));
-    parts.set(category, part);
+    parts.set(key, part);
   }
 
   // Spike 04 r2: a Vietnam invoice has one tax row per rate (the stated VAT
