@@ -313,10 +313,16 @@ export async function amendOrder(
     await order.runFormulas();
     // Issue 261: only the lines whose tax this sets. Another line on the other
     // side's tax, from before, doesn't stop an amendment.
-    await assertTaxSides(order, (row) => {
-      const before = was.get(row.name as string);
-      return !before || before.tax !== (row.tax || null);
-    });
+    const added = ref.lines.filter((l) => !l.orderItem);
+    await assertTaxSides(
+      order,
+      (row) => {
+        const before = was.get(row.name as string);
+        return !before || before.tax !== (row.tax || null);
+      },
+      (line) =>
+        line > was.size && added[line - was.size - 1]?.tax === undefined
+    );
     await assertAmendCovered(order, was);
     const content = orderContent(order);
     await order.sync();

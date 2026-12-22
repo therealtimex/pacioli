@@ -760,6 +760,8 @@ export abstract class Invoice extends Transactional {
     await assertLineDimensions(this);
     await this.validateLineDiscountAmounts();
     if (this.isQuote) {
+      // Issue 261: a quote's tax goes on to its order and its invoice.
+      if (!this.keepsStoredAmounts) await assertTaxSides(this);
       return;
     }
     // #90 (core2 r169b): a sales line's donor restriction, an invoice-level
@@ -992,11 +994,6 @@ export abstract class Invoice extends Transactional {
    */
   async validateVietnamTaxes() {
     if (this.keepsStoredAmounts) {
-      return;
-    }
-    // Issue 261: a quote's tax goes on to its order and its invoice.
-    if (this.isQuote) {
-      await assertTaxSides(this);
       return;
     }
 

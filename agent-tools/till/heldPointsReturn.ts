@@ -165,7 +165,16 @@ export async function heldTaxSales(
         paid.push({ method, amount: moneyToString(amount), cash: !i });
     }
     const { line, item, tax, takes, fits, sentence } = wrong;
-    out.push({ invoice, line, item, tax, takes, fits, taxSide: sentence, paid });
+    out.push({
+      invoice,
+      line,
+      item,
+      tax,
+      takes,
+      fits,
+      taxSide: sentence,
+      paid,
+    });
   }
   return out;
 }
@@ -178,9 +187,18 @@ export type HeldDraft = {
   taxSide?: string;
 };
 
-/** Both kinds, in the batch's order (by name). */
+/**
+ * Both kinds in the batch's order (requestTillSessionBatch): sales before
+ * returns, by number within a series.
+ */
 export const inOrder = (...held: HeldDraft[][]): HeldDraft[] =>
-  held.flat().sort((a, b) => (a.invoice < b.invoice ? -1 : 1));
+  held
+    .flat()
+    .sort(
+      (a, b) =>
+        Number(!!a.returnAgainst) - Number(!!b.returnAgainst) ||
+        a.invoice.localeCompare(b.invoice, undefined, { numeric: true })
+    );
 
 /**
  * The session's approved batch as the discard of `held` would lapse it, by

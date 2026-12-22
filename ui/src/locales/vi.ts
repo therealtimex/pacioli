@@ -7570,6 +7570,34 @@ export default language({
       'Đừng hoàn tiền, và hãy hỏi chủ cửa hàng.',
     'till.return.redeemedPointsDoOwner':
       'Đừng hoàn tiền.',
+    'till.taxSale.what':
+      '{invoice} không thể ghi sổ: thuế của {item} là {tax}, loại dùng cho mua vào.',
+    'till.taxSale.fix':
+      'Hãy nhờ agent của bạn đặt thuế của {item} thành {takes} (update_item).',
+    'till.taxSale.fixPick':
+      'Hãy nhờ agent của bạn đặt một mẫu thuế bán ra cho {item} (update_item).',
+    'till.taxSale.open':
+      'Khi thuế của mặt hàng đã đúng, hãy hủy {invoice} trong danh sách bên dưới, nhập lại tại đây, rồi đóng ca.',
+    'till.taxSale.discard':
+      'Hãy hủy {invoice}, rồi gửi lại yêu cầu duyệt.',
+    'till.taxSale.againHere':
+      'Khách đã trả tiền: hãy nhập lại với cùng mặt hàng, ngày và cách thanh toán ({paid}).',
+    'till.taxSale.againNext':
+      'Quầy đã kiểm tiền, nên hãy nhập lại giao dịch này ở ca sau, với cùng mặt hàng, ngày và cách thanh toán ({paid}). Khách đã trả tiền rồi.',
+    'till.taxSale.counts':
+      'Khi đó ca này thừa {cash}, và ca sau thiếu đúng số đó.',
+    'till.taxSale.paidBy':
+      '{amount} bằng {method}',
+    'till.taxSale.button':
+      'Hủy giao dịch bán',
+    'till.taxSale.title':
+      'Hủy giao dịch bán {invoice}?',
+    'till.taxSale.body':
+      'Giao dịch bán và các khoản thanh toán của nó bị xóa; người thực hiện và lý do được ghi lại.',
+    'till.taxSale.endsApproval':
+      'Việc này chấm dứt phê duyệt của ca: không còn gì được ghi sổ theo phê duyệt đó, và phần còn lại phải được duyệt lại.',
+    'till.taxSale.waiting':
+      'Các giao dịch sau phải chờ cùng: {sales}.',
     'till.held.what':
       '{invoice} là phiếu trả hàng của {sale}, giao dịch đã thanh toán bằng điểm thưởng. Pacioli chưa thể ghi sổ phiếu trả hàng như vậy. Đã hoàn {paid}, trong đó {over} là hoàn thừa.',
     'till.held.whatOver':
@@ -8048,6 +8076,8 @@ export default language({
       'Giao dịch đó chưa thể trả lại trong Pacioli vì đã được thanh toán bằng điểm thưởng. Chưa ghi nhận gì: đừng hoàn tiền, và hãy hỏi chủ cửa hàng.',
     'till.refusal.returnRedeemedPointsOwner':
       'Giao dịch đó chưa thể trả lại trong Pacioli vì đã được thanh toán bằng điểm thưởng. Chưa ghi nhận gì: đừng hoàn tiền.',
+    'till.refusal.SESSION_HOLDS_TAX_SALE':
+      'Ca này có một giao dịch bán dùng thuế mua vào, không thể ghi sổ. Trang của ca cho biết giao dịch nào và cần làm gì.',
     'till.refusal.SESSION_HOLDS_POINTS_RETURN':
       'Ca này có phiếu trả hàng của một giao dịch đã thanh toán bằng điểm thưởng, Pacioli chưa thể ghi sổ. Hãy mở trang của ca để xem cần làm gì. Chưa có gì được ghi sổ.',
     'till.refusal.RETURN_SOURCE_NOT_POSTED':

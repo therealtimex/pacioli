@@ -7740,6 +7740,34 @@ export default language({
       'Pay nothing back, and ask the owner.',
     'till.return.redeemedPointsDoOwner':
       'Pay nothing back.',
+    'till.taxSale.what':
+      '{invoice} can’t post: the tax of {item}, {tax}, is for purchases.',
+    'till.taxSale.fix':
+      'Have your agent set the tax of {item} to {takes} (update_item).',
+    'till.taxSale.fixPick':
+      'Have your agent set a sales tax on {item} (update_item).',
+    'till.taxSale.open':
+      'Once the item’s tax is right, discard {invoice} in the list below, ring it up again here, then close.',
+    'till.taxSale.discard':
+      'Discard {invoice}, then ask for approval again.',
+    'till.taxSale.againHere':
+      'The customer has paid already: ring it up with the same lines, day and payments ({paid}).',
+    'till.taxSale.againNext':
+      'The till has been counted, so ring the sale up again in the next session, with the same lines, day and payments ({paid}). The customer has paid already.',
+    'till.taxSale.counts':
+      'This count is then over by {cash}, and the next one short by it.',
+    'till.taxSale.paidBy':
+      '{amount} by {method}',
+    'till.taxSale.button':
+      'Discard the sale',
+    'till.taxSale.title':
+      'Discard sale {invoice}?',
+    'till.taxSale.body':
+      'The sale and its payments are removed, and who did it and why is recorded.',
+    'till.taxSale.endsApproval':
+      'This ends the session’s approval: nothing more posts under it, and what is left has to be approved again.',
+    'till.taxSale.waiting':
+      'These sales wait with it: {sales}.',
     'till.held.what':
       '{invoice} is a return of {sale}, which was paid with loyalty points. Pacioli can’t post such a return yet. {paid} was paid back for it, {over} of it too much.',
     'till.held.whatOver':
@@ -8222,6 +8250,8 @@ export default language({
       'That sale can’t be returned in Pacioli yet, because it was paid with loyalty points. Nothing was recorded: pay nothing back, and ask the owner.',
     'till.refusal.returnRedeemedPointsOwner':
       'That sale can’t be returned in Pacioli yet, because it was paid with loyalty points. Nothing was recorded: pay nothing back.',
+    'till.refusal.SESSION_HOLDS_TAX_SALE':
+      'The session holds a sale on a tax for purchases, which can’t post. The session’s page says which, and what to do.',
     'till.refusal.SESSION_HOLDS_POINTS_RETURN':
       'This session holds a return of a sale paid with loyalty points, which Pacioli can’t post yet. Open the session’s page to see what to do. Nothing was posted.',
     'till.refusal.RETURN_SOURCE_NOT_POSTED':

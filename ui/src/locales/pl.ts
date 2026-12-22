@@ -8181,6 +8181,34 @@ export default language({
       'Nie wypłacaj pieniędzy i zapytaj właściciela.',
     'till.return.redeemedPointsDoOwner':
       'Nie wypłacaj pieniędzy.',
+    'till.taxSale.what':
+      '{invoice} nie można zaksięgować: podatek pozycji {item}, {tax}, jest dla zakupów.',
+    'till.taxSale.fix':
+      'Poproś agenta o ustawienie podatku pozycji {item} na {takes} (update_item).',
+    'till.taxSale.fixPick':
+      'Poproś agenta o ustawienie podatku sprzedaży dla pozycji {item} (update_item).',
+    'till.taxSale.open':
+      'Gdy podatek pozycji będzie poprawny, odrzuć {invoice} na liście poniżej, nabij sprzedaż tu ponownie, a potem zamknij sesję.',
+    'till.taxSale.discard':
+      'Odrzuć {invoice}, a potem poproś ponownie o zatwierdzenie.',
+    'till.taxSale.againHere':
+      'Klient już zapłacił: nabij te same pozycje, dzień i płatności ({paid}).',
+    'till.taxSale.againNext':
+      'Kasa jest już przeliczona, więc nabij tę sprzedaż ponownie w następnej sesji: te same pozycje, dzień i płatności ({paid}). Klient już zapłacił.',
+    'till.taxSale.counts':
+      'To przeliczenie wykaże wtedy nadwyżkę {cash}, a następne taki sam brak.',
+    'till.taxSale.paidBy':
+      '{amount}: {method}',
+    'till.taxSale.button':
+      'Odrzuć sprzedaż',
+    'till.taxSale.title':
+      'Odrzucić sprzedaż {invoice}?',
+    'till.taxSale.body':
+      'Sprzedaż i jej płatności zostaną usunięte, a kto i dlaczego to zrobił, zostanie zapisane.',
+    'till.taxSale.endsApproval':
+      'To kończy zatwierdzenie sesji: nic więcej się na jego podstawie nie zaksięguje, a resztę trzeba zatwierdzić ponownie.',
+    'till.taxSale.waiting':
+      'Razem z nią czekają: {sales}.',
     'till.held.what':
       '{invoice} to zwrot do {sale}, sprzedaży opłaconej punktami lojalnościowymi. Pacioli nie może jeszcze zaksięgować takiego zwrotu. Wypłacono za niego {paid}, z tego {over} za dużo.',
     'till.held.whatOver':
@@ -8672,6 +8700,8 @@ export default language({
       'Tej sprzedaży nie można jeszcze zwrócić w Pacioli, bo zapłacono za nią punktami lojalnościowymi. Nic nie zapisano: nie wypłacaj pieniędzy i zapytaj właściciela.',
     'till.refusal.returnRedeemedPointsOwner':
       'Tej sprzedaży nie można jeszcze zwrócić w Pacioli, bo zapłacono za nią punktami lojalnościowymi. Nic nie zapisano: nie wypłacaj pieniędzy.',
+    'till.refusal.SESSION_HOLDS_TAX_SALE':
+      'Sesja zawiera sprzedaż z podatkiem dla zakupów, której nie można zaksięgować. Strona sesji mówi, którą i co zrobić.',
     'till.refusal.SESSION_HOLDS_POINTS_RETURN':
       'Ta zmiana zawiera zwrot do sprzedaży opłaconej punktami lojalnościowymi, którego Pacioli nie może jeszcze zaksięgować. Otwórz stronę zmiany, aby zobaczyć, co zrobić. Nic nie zaksięgowano.',
     'till.refusal.RETURN_SOURCE_NOT_POSTED':

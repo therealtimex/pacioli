@@ -243,8 +243,18 @@ async function describe(
 /** An order's or a quote's save, confirm or amendment. */
 export async function assertTaxSides(
   doc: Doc,
-  only?: (row: Doc) => boolean
+  only?: (row: Doc) => boolean,
+  /** The line was given no tax, so it took its item's. */
+  isItems: (line: number) => boolean = () => false
 ): Promise<void> {
   const wrong = await wrongSideOf(doc, only);
-  if (wrong) throw new TaxSideError(wrong, 'Nothing was saved.');
+  if (!wrong) return;
+  throw new TaxSideError(
+    wrong,
+    `${
+      isItems(wrong.line)
+        ? `No tax was given for the line, so it took ${wrong.item}'s. `
+        : ''
+    }Nothing was saved.`
+  );
 }

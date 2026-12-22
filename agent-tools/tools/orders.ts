@@ -34,6 +34,7 @@ import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import type { ChosenTax } from 'models/baseModels/Tax/counterpartTax';
 import type { StatedLineTax } from 'models/baseModels/Tax/lineTaxes';
+import { TaxSideError } from 'models/baseModels/Tax/wrongSide';
 import { withDbTransaction } from 'models/dbTransaction';
 import type { Order } from 'models/baseModels/Order/Order';
 import {
@@ -1249,6 +1250,13 @@ export const convertQuoteToOrderTool: WriteTool = {
         return m;
       });
     } catch (err) {
+      // Issue 261: a quote saved before its taxes were checked.
+      if (err instanceof TaxSideError)
+        throw new AgentToolError(
+          'BUSINESS_RULE_VIOLATION',
+          `quote: ${err.message} Correct the quote with update_draft_quote, then convert it again.`,
+          { field: 'quote', coreCode: err.code, takes: err.wrong.takes }
+        );
       throw orderError(err, 'quote');
     }
     return {
