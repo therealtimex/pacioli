@@ -244,6 +244,19 @@ export function outsideAgreementLines(
   }));
 }
 
+/** Issue 265: each member's entries that no use counts. */
+export function notInUseLines(
+  d: Pick<IncomeDistributionView, 'entriesNotInUse'>,
+  t: Translate,
+  money: Money,
+  day: (v: string) => string
+): { party: string; text: string }[] {
+  return d.entriesNotInUse.map((n) => ({
+    party: n.party,
+    text: `${n.party}: ${invoiceWords(n.invoices, t, money, day)}`,
+  }));
+}
+
 export type EntryLine = {
   entry: DistributionEntryView;
   /** neutral: not stale; warn: stale (Product/UX Q2). */

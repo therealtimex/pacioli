@@ -1230,6 +1230,22 @@ export default language({
       'No written agreement with {party} is recorded for {date}',
     'review.memberAgreement.missingIn':
       '{name}: no written agreement with {party} is recorded for {date}',
+    'review.memberAgreement.incomeFrom':
+      'This income counts as business with members under {party}’s written agreement, from {began}.',
+    'review.memberAgreement.incomeFromTo':
+      'This income counts as business with members under {party}’s written agreement, from {began} to {ended}.',
+    'review.memberAgreement.nobody':
+      'This income is marked for members, but the entry names no member',
+    'review.memberAgreement.nobodyIn':
+      '{name}: income is marked for members, but the entry names no member',
+    'review.memberAgreement.nobodyThen':
+      'After it is posted, the owner names the member or marks it with others. Until then, the year’s income can’t be split.',
+    'review.memberAgreement.several':
+      'This income is marked for members, but the entry is with several parties: {party}',
+    'review.memberAgreement.severalIn':
+      '{name}: income is marked for members, but the entry is with several parties: {party}',
+    'review.memberAgreement.severalThen':
+      'Not all of them are members with a written agreement on that date, so Pacioli can’t tell whose part is whose. Reject this and ask your agent for one entry for each party. Otherwise the year’s income can’t be split until the owner names the member or marks it with others.',
     'review.memberAgreement.returned':
       'This credit note is for {original} of {date}, and counts as that sale does.',
     'review.memberAgreement.rule':
@@ -11302,7 +11318,9 @@ export default language({
     'coop.refusal.DISTRIBUTION_POSTED':
       'The year’s distribution is already posted ({entries}).',
     'dist.fb.OUTSIDE_AGREEMENT':
-      'Invoices of {amount} before tax are marked With members, but the member’s written agreement doesn’t cover their dates. They count as business with others (Art. 4).',
+      'Business of {amount} before tax is marked With members, but on dates the member’s written agreement doesn’t cover. It counts as business with others (Art. 4).',
+    'dist.notInUse':
+      'This income counts as from members, but not in their use: Pacioli counts use from invoices. Ask your accountant whether your charter counts it.',
     'dist.outsideAgreement.party':
       '{party}: {invoices}. Written agreement: {agreements}.',
     'dist.outsideAgreement.from':
@@ -11310,7 +11328,7 @@ export default language({
     'dist.outsideAgreement.fromTo':
       'from {began} to {ended}',
     'dist.fb.NOT_MEMBER_THAT_DAY':
-      'Invoices of {amount} before tax are marked With members, but their customer or supplier, or the member named for a household, wasn’t an official member on the invoice’s date. They count as business with others (Art. 4).',
+      'Business of {amount} before tax is marked With members, but the customer or supplier, or the member named for it, wasn’t an official member on that date. It counts as business with others (Art. 4).',
     'dist.fb.NO_MEMBER_SALES':
       'No sales are marked With members this year, so all of the income counts as from others (Art. 85).',
     'dist.fb.NO_USE':

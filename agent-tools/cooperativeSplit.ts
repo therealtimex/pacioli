@@ -29,6 +29,7 @@ import {
   unitDecimals,
   unitsToString,
 } from 'models/cooperative/distribution';
+import { entryIncome, entryParties } from 'models/cooperative/entryIncome';
 import {
   COOPERATIVE_MARK,
   CooperativePurpose,
@@ -135,8 +136,10 @@ export interface PurposeInput {
   /** The line's row name. */
   line: string;
   purpose: string;
-  /** A sale to an official member's household: that member. */
+  /** A sale to, or an entry's income from, a member's household: that member. */
   household?: string;
+  /** Income in a journal entry: the member it is from. */
+  member?: string;
 }
 
 interface CheckedMark {
@@ -144,7 +147,8 @@ interface CheckedMark {
   document: string;
   line: PostedLine;
   purpose: CooperativePurpose;
-  household: string;
+  member: string;
+  ofHousehold: boolean;
 }
 
 async function checkMark(
@@ -206,22 +210,52 @@ async function checkMark(
       }. ${NOTHING}`,
       'NOT_FOUND'
     );
-  await checkCounts(fyo, shipments, documentType, document, line.account, at);
+  const root = await checkCounts(
+    fyo,
+    shipments,
+    documentType,
+    document,
+    line.account,
+    at
+  );
   const household = text(input.household).trim();
+  const member = text(input.member).trim();
+  const forMembers = sideOfPurpose(purpose) === 'members';
   if (
-    documentType === (ModelNameEnum.SalesInvoice as string) &&
-    sideOfPurpose(purpose) === 'members'
+    forMembers &&
+    root === 'Income' &&
+    documentType === (ModelNameEnum.JournalEntry as string)
+  )
+    await checkMemberIncome(fyo, doc, purpose, { household, member }, at);
+  else if (member)
+    throw fieldError(
+      `${at}.member`,
+      `only a journal entry's income for members names the member it is from. ${NOTHING}`
+    );
+  else if (
+    forMembers &&
+    documentType === (ModelNameEnum.SalesInvoice as string)
   )
     await checkMemberSale(fyo, doc, purpose, household, at);
   else if (household)
     throw fieldError(
       `${at}.household`,
-      `only a sale for members names a member's household. ${NOTHING}`
+      `only a sale or an entry's income for members names a member's household. ${NOTHING}`
     );
-  return { documentType, document, line, purpose, household };
+  return {
+    documentType,
+    document,
+    line,
+    purpose,
+    member: household || member,
+    ofHousehold: !!household,
+  };
 }
 
-/** A mark that would change nothing is refused, not recorded. */
+/**
+ * A mark that would change nothing is refused, not recorded. Gives what kind
+ * of account the line is on.
+ */
 async function checkCounts(
   fyo: Fyo,
   shipments: ShipmentSales,
@@ -229,7 +263,7 @@ async function checkCounts(
   document: string,
   account: string,
   at: string
-) {
+): Promise<'Income' | 'Expense'> {
   const root = text(
     await fyo.getValue(ModelNameEnum.Account, account, 'rootType')
   );
@@ -250,6 +284,7 @@ async function checkCounts(
       `All the goods of ${document} are on an invoice, and their cost goes where that sale goes. Mark the invoice's line instead.`,
       { document }
     );
+  return root;
 }
 
 /** Supplies to a member's household count as that member's (Circular 71). */
@@ -306,6 +341,75 @@ async function checkMemberSale(
   );
 }
 
+/**
+ * Income in a journal entry, by the invoice's rule (entryIncome.ts). A mark
+ * that would leave it waiting is refused: the owner is there to name the
+ * member. One waiting only for an agreement is recorded.
+ */
+async function checkMemberIncome(
+  fyo: Fyo,
+  doc: Row,
+  purpose: CooperativePurpose,
+  named: { household: string; member: string },
+  at: string
+) {
+  const { household, member } = named;
+  const document = text(doc.name);
+  if (household && member)
+    throw fieldError(
+      `${at}.household`,
+      `give the member, or the member whose household it was for, not both. ${NOTHING}`
+    );
+  if (household && !OF_A_HOUSEHOLD.includes(purpose))
+    throw fieldError(
+      `${at}.household`,
+      `only goods or services for a member's household name it. Name the member the income is from instead. ${NOTHING}`
+    );
+  const entry = (await entryParties(fyo, document)).get(document) ?? {
+    date: day(doc.date),
+    parties: [],
+  };
+  const found = entryIncome(
+    { purpose, marked: true, member: household || member },
+    entry,
+    {
+      members: await memberRows(fyo),
+      agreements: await agreementsInForce(fyo),
+      checkMembers: true,
+    }
+  );
+  const field = `${at}.${household ? 'household' : 'member'}`;
+  if (found.left === 'notMember')
+    throw refuse(
+      field,
+      'PURPOSE_NOT_MEMBER',
+      `${found.parties[0]} wasn't an official member on ${entry.date}.${
+        household || member
+          ? ''
+          : ' Name the official member this income is from, or mark it With others.'
+      }`,
+      { party: found.parties[0], date: entry.date }
+    );
+  if (found.side === 'nobody')
+    throw refuse(
+      field,
+      'PURPOSE_NAMES_NOBODY',
+      `${document} doesn't say which member this income is from. Name the member, or mark it With others.`,
+      { document }
+    );
+  if (found.side === 'several')
+    throw refuse(
+      field,
+      'PURPOSE_SEVERAL_PARTIES',
+      `${document} is with several parties (${found.parties.join(
+        ', '
+      )}), and not all of them are official members with a written agreement on ${
+        entry.date
+      }. Name the member this income is from, or mark it With others. If it is from more than one, have the entry cancelled and entered again, one entry for each.`,
+      { document, parties: found.parties }
+    );
+}
+
 /** Marks posted lines, all of them or none, as one approver action. */
 export async function markCooperativePurposes(
   fyo: Fyo,
@@ -340,7 +444,8 @@ export async function markCooperativePurposes(
       return (
         !!f &&
         f.purpose === m.purpose &&
-        f.member === m.household &&
+        f.member === m.member &&
+        f.ofHousehold === m.ofHousehold &&
         f.account === m.line.account &&
         f.amount === m.line.amount &&
         f.item === m.line.item
@@ -356,7 +461,9 @@ export async function markCooperativePurposes(
         line: m.line.line,
         account: m.line.account,
         purpose: m.purpose,
-        ...(m.household ? { household: m.household } : {}),
+        ...(m.member
+          ? { [m.ofHousehold ? 'household' : 'member']: m.member }
+          : {}),
         ...(on(m) ? { was: on(m)!.purpose } : {}),
       })),
     });
@@ -377,7 +484,7 @@ export async function markCooperativePurposes(
           amount: m.line.amount,
           item: m.line.item,
           purpose: m.purpose,
-          ...(m.household ? { member: m.household } : {}),
+          ...(m.member ? { member: m.member, ofHousehold: m.ofHousehold } : {}),
           approverId: input.approverId,
           reason: input.reason,
           actionId,

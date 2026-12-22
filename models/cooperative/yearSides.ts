@@ -27,6 +27,11 @@ import {
   memberRows,
 } from 'models/cooperative/cooperative';
 import {
+  entryIncome,
+  entryParties,
+  EntryParties,
+} from 'models/cooperative/entryIncome';
+import {
   indivisibleAssets,
   indivisibleFundAccounts,
 } from 'models/cooperative/indivisible';
@@ -72,7 +77,11 @@ import { ModelNameEnum } from 'models/types';
  * Why an amount has no side yet:
  * - `mark`: a cost only its line's purpose can place;
  * - `confirm`: for the list the owner gives a side to;
- * - `agreement`: a sale to a member with no written agreement recorded;
+ * - `agreement`: a sale to a member with no written agreement recorded, or
+ *   an entry's income from one;
+ * - `nobody`: an entry's income said to be for members, which names none;
+ * - `several`: the same, on an entry with several parties who aren't all
+ *   members under an agreement (entryIncome.ts);
  * - `sale`: goods shipped on no posted invoice Pacioli can find;
  * - `loss`: an indivisible asset sold at a loss, which no rule covers;
  * - `lines`: an entry with no line the row can go to;
@@ -85,6 +94,8 @@ export type PendingWhy =
   | 'mark'
   | 'confirm'
   | 'agreement'
+  | 'nobody'
+  | 'several'
   | 'sale'
   | 'loss'
   | 'lines'
@@ -127,6 +138,14 @@ export interface LeftOut {
   allNamed: boolean;
 }
 
+/** An entry's income said to be for members, and who it is with. */
+export interface EntryAmount {
+  party: string;
+  name: string;
+  date: string;
+  amount: bigint;
+}
+
 export interface YearSides {
   income: bigint;
   /** Income rows alone, which a basis by revenue was stated on. */
@@ -155,6 +174,13 @@ export interface YearSides {
   memberLines: ReadonlyMap<string, MemberLine[]>;
   /** What the owner said was for a member, and their day left out. */
   leftOut: ReadonlyMap<string, LeftOut>;
+  /** The same for entries' income, which has no lines of items. */
+  entriesLeftOut: Record<'notMember' | 'outside', EntryAmount[]>;
+  /**
+   * Entries' income counted with members, which is in nobody's use: use is
+   * counted from invoices. Empty in a year that can't be separated.
+   */
+  entriesNotInUse: EntryAmount[];
   /**
    * In a year that can't be separated: sales to members with no agreement
    * recorded. The split no longer waits for them, but use does.
@@ -223,8 +249,8 @@ class YearSplit {
   >();
   private sales = new Map<string, CountedInvoice>();
   private readonly originals = new Map<string, string>();
-  private members: MemberRow[] = [];
-  private agreements: Agreement[] = [];
+  members: MemberRow[] = [];
+  agreements: Agreement[] = [];
   private funds: string[] = [];
   /** Entries that sell an indivisible asset, with its depreciation account. */
   private readonly disposals = new Map<string, Set<string>>();
@@ -240,7 +266,13 @@ class YearSplit {
   readonly returnsDiffer = new Set<string>();
   readonly memberLines = new Map<string, MemberLine[]>();
   readonly leftOut = new Map<string, LeftOut>();
-  private checkMembers = true;
+  readonly entriesLeftOut: YearSides['entriesLeftOut'] = {
+    notMember: [],
+    outside: [],
+  };
+  readonly entriesNotInUse: EntryAmount[] = [];
+  private entries?: Promise<Map<string, EntryParties>>;
+  checkMembers = true;
   private readonly shipments: ShipmentSales;
   private worths?: Promise<Map<string, Map<string, bigint>>>;
 
@@ -483,6 +515,20 @@ class YearSplit {
       await this.placeShipment(p, account, name);
       return;
     }
+    if (
+      p.purpose &&
+      sideOfPurpose(p.purpose) === 'members' &&
+      type === (ModelNameEnum.JournalEntry as string) &&
+      row.root === 'Income'
+    ) {
+      await this.placeEntryIncome(
+        { ...p, purpose: p.purpose },
+        row,
+        account,
+        name
+      );
+      return;
+    }
     const placed: Placed = p.purpose
       ? this.byPurpose({ ...p, purpose: p.purpose }, type, name)
       : side === 'sale'
@@ -497,6 +543,35 @@ class YearSplit {
       else this.interest += p.amount;
     }
     this.put(placed, p, account, type, name);
+  }
+
+  /** An entry's income for members, by who it is with (entryIncome.ts). */
+  private async placeEntryIncome(
+    p: Part & { purpose: CooperativePurpose },
+    row: SideRow,
+    account: string,
+    name: string
+  ) {
+    this.entries ??= entryParties(this.fyo);
+    const entry = (await this.entries).get(name) ?? { date: '', parties: [] };
+    const found = entryIncome(p, entry, this);
+    const { amount } = p;
+    const of = (parties: readonly string[]): EntryAmount => ({
+      party: parties.join(', '),
+      name,
+      date: entry.date,
+      amount,
+    });
+    if (found.left) this.entriesLeftOut[found.left].push(of(found.parties));
+    if (found.members.length) this.entriesNotInUse.push(of(found.members));
+    if (isFinancialIncome(row)) this.interest += amount;
+    this.put(
+      found.side,
+      { amount, line: p.line, member: found.parties.join(', ') },
+      account,
+      ModelNameEnum.JournalEntry,
+      name
+    );
   }
 
   private put(
@@ -905,6 +980,8 @@ export async function yearSides(
     returnsDiffer: [...split.returnsDiffer].sort((a, b) => a.localeCompare(b)),
     memberLines: split.memberLines,
     leftOut: split.leftOut,
+    entriesLeftOut: split.entriesLeftOut,
+    entriesNotInUse: notSeparable ? [] : split.entriesNotInUse,
     useWaits,
     notSeparable,
   };

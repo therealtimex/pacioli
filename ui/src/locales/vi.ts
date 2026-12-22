@@ -1194,6 +1194,22 @@ export default language({
       'Chưa ghi nhận thỏa thuận bằng văn bản với {party} cho ngày {date}',
     'review.memberAgreement.missingIn':
       '{name}: chưa ghi nhận thỏa thuận bằng văn bản với {party} cho ngày {date}',
+    'review.memberAgreement.incomeFrom':
+      'Thu nhập này được tính là từ giao dịch với thành viên theo thỏa thuận bằng văn bản của {party}, từ ngày {began}.',
+    'review.memberAgreement.incomeFromTo':
+      'Thu nhập này được tính là từ giao dịch với thành viên theo thỏa thuận bằng văn bản của {party}, từ ngày {began} đến ngày {ended}.',
+    'review.memberAgreement.nobody':
+      'Thu nhập này được đánh dấu là cho thành viên, nhưng bút toán không nêu tên thành viên nào',
+    'review.memberAgreement.nobodyIn':
+      '{name}: thu nhập được đánh dấu là cho thành viên, nhưng bút toán không nêu tên thành viên nào',
+    'review.memberAgreement.nobodyThen':
+      'Sau khi ghi sổ, chủ sổ nêu tên thành viên hoặc đánh dấu là với bên ngoài. Cho đến lúc đó, thu nhập của năm chưa thể tách.',
+    'review.memberAgreement.several':
+      'Thu nhập này được đánh dấu là cho thành viên, nhưng bút toán có nhiều đối tượng: {party}',
+    'review.memberAgreement.severalIn':
+      '{name}: thu nhập được đánh dấu là cho thành viên, nhưng bút toán có nhiều đối tượng: {party}',
+    'review.memberAgreement.severalThen':
+      'Không phải tất cả đều là thành viên có thỏa thuận bằng văn bản vào ngày đó, nên Pacioli không biết phần nào của ai. Hãy từ chối và yêu cầu agent lập một bút toán riêng cho từng đối tượng. Nếu không, thu nhập của năm chưa thể tách cho đến khi chủ sổ nêu tên thành viên hoặc đánh dấu là với bên ngoài.',
     'review.memberAgreement.returned':
       'Hóa đơn này điều chỉnh giảm {original} ngày {date} và được tính như giao dịch bán đó.',
     'review.memberAgreement.rule':
@@ -11062,7 +11078,9 @@ export default language({
     'coop.refusal.DISTRIBUTION_POSTED':
       'Bút toán phân phối của năm đã được ghi sổ ({entries}).',
     'dist.fb.OUTSIDE_AGREEMENT':
-      'Có hóa đơn đánh dấu Với thành viên, tổng cộng {amount} chưa thuế, nhưng thỏa thuận bằng văn bản của thành viên không có hiệu lực vào ngày hóa đơn. Các hóa đơn này được tính là giao dịch với bên ngoài (Điều 4).',
+      'Có giao dịch đánh dấu Với thành viên, tổng cộng {amount} chưa thuế, nhưng thỏa thuận bằng văn bản của thành viên không có hiệu lực vào ngày giao dịch. Các giao dịch này được tính là với bên ngoài (Điều 4).',
+    'dist.notInUse':
+      'Thu nhập này được tính là từ thành viên nhưng không tính vào mức độ sử dụng của họ: Pacioli tính mức độ sử dụng từ hóa đơn. Hãy hỏi kế toán xem điều lệ của bạn có tính khoản này không.',
     'dist.outsideAgreement.party':
       '{party}: {invoices}. Thỏa thuận bằng văn bản: {agreements}.',
     'dist.outsideAgreement.from':
@@ -11070,7 +11088,7 @@ export default language({
     'dist.outsideAgreement.fromTo':
       'từ ngày {began} đến ngày {ended}',
     'dist.fb.NOT_MEMBER_THAT_DAY':
-      'Có hóa đơn đánh dấu Với thành viên, tổng cộng {amount} chưa thuế, nhưng vào ngày hóa đơn khách hàng, nhà cung cấp hoặc thành viên được nêu cho hộ gia đình không phải là thành viên chính thức. Các hóa đơn này được tính là giao dịch với bên ngoài (Điều 4).',
+      'Có giao dịch đánh dấu Với thành viên, tổng cộng {amount} chưa thuế, nhưng vào ngày giao dịch khách hàng, nhà cung cấp hoặc thành viên được nêu tên không phải là thành viên chính thức. Các giao dịch này được tính là với bên ngoài (Điều 4).',
     'dist.fb.NO_MEMBER_SALES':
       'Năm nay không có doanh thu nào đánh dấu Với thành viên, nên toàn bộ thu nhập được tính là từ bên ngoài (Điều 85).',
     'dist.fb.NO_USE':

@@ -15,7 +15,11 @@ import {
   clearPostedReadingCaches,
   Invoice,
 } from 'models/baseModels/Invoice/Invoice';
-import { LINE_PURPOSE, postedLines } from 'models/cooperative/linePurposes';
+import {
+  LINE_PURPOSE,
+  marksInForce,
+  postedLines,
+} from 'models/cooperative/linePurposes';
 import { incomeDistribution } from 'models/cooperative/distribution';
 import type { ValueKind } from 'models/cooperative/statementValues';
 import { yearSides } from 'models/cooperative/yearSides';
@@ -1640,6 +1644,251 @@ test('a shipment whose invoice leaves out an item, or whose goods have no value,
     [100, -130, 0],
     'no value to share the cost by: all of it goes where the mark says'
   );
+  t.end();
+});
+
+/** An entry of 20 on 5111, with whom it names, and what the line is for. */
+async function income(
+  b: Awaited<ReturnType<typeof books>>,
+  purpose: string,
+  debits: [party: string, amount: number][] = [['', 20]],
+  date = '2026-06-10'
+) {
+  const total = debits.reduce((s, [, n]) => s + n, 0);
+  const made = await b.write('create_draft_journal_entry', {
+    date,
+    lines: [
+      ...debits.map(([party, n]) => ({
+        account: b.acc(party ? '131' : '1121'),
+        debit: String(n * M),
+        ...(party ? { party } : {}),
+      })),
+      {
+        account: b.acc('5111'),
+        credit: String(total * M),
+        ...(purpose ? { cooperativePurpose: purpose } : {}),
+      },
+    ],
+  });
+  return String(made.name);
+}
+
+test('an entry’s income for members, naming nobody: it waits until the owner names the member', async (t) => {
+  const b = await books(false);
+  const name = await income(b, 'member-services');
+  t.deepEqual(
+    await memberAgreementOf(await b.fyo.doc.getDoc('JournalEntry', name)),
+    { party: '', date: '2026-06-10', income: 'nobody', agreement: null }
+  );
+  await b.post('JournalEntry', name);
+  t.deepEqual(await b.split(), ['nobody 20']);
+  const line = await b.lineOf('JournalEntry', name, 1);
+  const { pending } = await b.read();
+  t.equal(pending[0].line, line.line, 'and says which line');
+  const ask = (more: Any) =>
+    b.refusal({
+      cooperativePurposes: [{ ...line, purpose: 'member-services', ...more }],
+    });
+  t.equal(await ask({}), 'PURPOSE_NAMES_NOBODY');
+  t.equal(await ask({ member: BUYER }), 'PURPOSE_NOT_MEMBER');
+  t.equal(await ask({ household: BUYER }), 'PURPOSE_NOT_MEMBER');
+  t.equal(
+    await ask({ member: MEMBER, household: MEMBER }),
+    'VALIDATION_ERROR',
+    'the member, or a household: one of them'
+  );
+  t.equal(
+    await ask({ household: MEMBER, purpose: 'member-loan' }),
+    'VALIDATION_ERROR',
+    'a loan is the member’s own'
+  );
+  t.equal(
+    await ask({ member: MEMBER, purpose: 'others' }),
+    'VALIDATION_ERROR',
+    'with others names nobody'
+  );
+  t.equal(await ask({ member: MEMBER }), null);
+  t.deepEqual(await b.split(), ['agreement 20'], 'named: an agreement next');
+  t.equal((await b.read()).pending[0].party, MEMBER);
+  await b.agree('2026-06-01');
+  t.deepEqual(await b.split(), [20, 0, 0]);
+  const [first] = await marksInForce(b.fyo);
+  t.deepEqual([first.member, first.ofHousehold], [MEMBER, false]);
+  t.equal(await ask({ household: MEMBER }), null, 'the same, of a household');
+  const [then] = await marksInForce(b.fyo);
+  t.deepEqual([then.member, then.ofHousehold], [MEMBER, true]);
+  t.deepEqual(await b.split(), [20, 0, 0], 'the same result');
+  t.end();
+});
+
+test('an entry’s income for members goes by the only party it names, as an invoice does', async (t) => {
+  for (const [began, ended, split, shown] of [
+    ['2026-06-01', undefined, [20, 0, 0], { began: '2026-06-01', ended: null }],
+    ['2026-07-01', undefined, [0, 20, 0], null],
+  ] as const) {
+    const b = await books(false);
+    const name = await income(b, 'member-services', [[MEMBER, 20]]);
+    const doc = await b.fyo.doc.getDoc('JournalEntry', name);
+    const none = { party: MEMBER, date: '2026-06-10', income: 'party' };
+    t.deepEqual(await memberAgreementOf(doc), { ...none, agreement: null });
+    await b.agree(began, ended);
+    t.deepEqual(await memberAgreementOf(doc), { ...none, agreement: shown });
+    await b.post('JournalEntry', name);
+    t.deepEqual(await b.split(), split, `an agreement from ${began}`);
+    t.deepEqual(
+      (await b.read()).entriesLeftOut.outside.map((e) => [e.party, e.name]),
+      shown ? [] : [[MEMBER, name]]
+    );
+  }
+
+  // Somebody who is no member: services count with others, a fee doesn't.
+  const b = await books(false);
+  await b.agree('2026-01-01');
+  const refused = await income(b, 'member-services', [[BUYER, 20]]).then(
+    () => null,
+    (e: Any) => JSON.stringify(e.details ?? e.message)
+  );
+  t.ok(refused?.includes('PURPOSE_NOT_MEMBER'), 'the agent can’t draft it so');
+  const plain = await income(b, '', [[BUYER, 20]]);
+  await b.post('JournalEntry', plain);
+  t.equal(
+    await b.refusal({
+      cooperativePurposes: [
+        {
+          ...(await b.lineOf('JournalEntry', plain, 1)),
+          purpose: 'member-services',
+        },
+      ],
+    }),
+    'PURPOSE_NOT_MEMBER'
+  );
+  await b.mark('JournalEntry', plain, 1, 'member-services', MEMBER);
+  t.deepEqual(await b.split(), [20, 0, 0], 'for a member’s household');
+  await b.mark('JournalEntry', plain, 1, 'member-produce');
+  t.deepEqual(await b.split(), [20, 0, 0], 'produce resold, the owner says');
+  await b.mark('JournalEntry', plain, 1, 'others');
+  const fee = await income(b, 'member-brokering', [[BUYER, 20]]);
+  t.equal(
+    await memberAgreementOf(await b.fyo.doc.getDoc('JournalEntry', fee)),
+    null,
+    'a buyer needs no agreement'
+  );
+  await b.post('JournalEntry', fee);
+  t.deepEqual(await b.split(), [20, 20, 0]);
+  t.deepEqual((await b.read()).entriesNotInUse, [], 'nor is it a member’s');
+  t.end();
+});
+
+test('interest on an internal loan, received at the bank: the owner names the member', async (t) => {
+  const b = await books(false);
+  await b.agree('2026-01-01');
+  const got = await b.journal(b.acc('1121'), b.acc('515'), 5);
+  t.deepEqual(await b.split(), [0, 5, 0], 'marked by nobody: with others');
+  await b.say({
+    cooperativePurposes: [
+      {
+        ...(await b.lineOf('JournalEntry', got, 1)),
+        purpose: 'member-loan',
+        member: MEMBER,
+      },
+    ],
+  });
+  t.deepEqual(await b.split(), [5, 0, 0]);
+  await b.state('fund-interest', { answer: 'yes' });
+  t.deepEqual(await b.split(), ['interest 5'], 'nor is it the fund’s');
+  t.end();
+});
+
+test('an entry’s income for members, with several parties', async (t) => {
+  const b = await books(false);
+  await b.admit(SECOND);
+  await b.agree('2026-01-01');
+  const both = await income(b, 'member-services', [
+    [MEMBER, 15],
+    [SECOND, 5],
+  ]);
+  await b.post('JournalEntry', both);
+  t.deepEqual(await b.split(), ['agreement 20']);
+  t.equal((await b.read()).pending[0].party, SECOND, 'whose is missing');
+  await b.say({ memberAgreement: { party: SECOND, began: '2026-01-01' } });
+  t.deepEqual(await b.split(), [20, 0, 0], 'both under an agreement');
+
+  const mixed = await income(b, 'member-services', [
+    [MEMBER, 15],
+    [BUYER, 5],
+  ]);
+  t.deepEqual(
+    await memberAgreementOf(await b.fyo.doc.getDoc('JournalEntry', mixed)),
+    {
+      party: `${MEMBER}, ${BUYER}`,
+      date: '2026-06-10',
+      income: 'several',
+      agreement: null,
+    }
+  );
+  await b.post('JournalEntry', mixed);
+  t.deepEqual(await b.split(), ['several 20']);
+  const line = await b.lineOf('JournalEntry', mixed, 2);
+  t.equal(
+    await b.refusal({
+      cooperativePurposes: [{ ...line, purpose: 'member-services' }],
+    }),
+    'PURPOSE_SEVERAL_PARTIES'
+  );
+  await b.say({
+    cooperativePurposes: [
+      { ...line, purpose: 'member-services', member: MEMBER },
+    ],
+  });
+  t.deepEqual(await b.split(), [40, 0, 0], 'the owner names one');
+  t.end();
+});
+
+test('income lowered by an entry follows the same rule; a cost stays as marked', async (t) => {
+  const b = await books(false);
+  await b.agree('2026-01-01');
+  await b.invoice('SalesInvoice', MEMBER, INPUTS, 100);
+  const less = await b.journal(b.acc('5111'), b.acc('1121'), 10);
+  await b.say({
+    cooperativePurposes: [
+      {
+        ...(await b.lineOf('JournalEntry', less, 0)),
+        purpose: 'member-goods',
+        member: MEMBER,
+      },
+    ],
+  });
+  t.deepEqual(await b.split(), [90, 0, 0]);
+  const cost = await b.journal(b.acc('632'), b.acc('1121'), 30);
+  await b.mark('JournalEntry', cost, 0, 'member-goods');
+  t.deepEqual(await b.split(), [60, 0, 0], 'a cost names nobody');
+  t.end();
+});
+
+test('income from a member by entry is named beside the distribution: it is in nobody’s use', async (t) => {
+  const b = await books(false);
+  await b.admit(SECOND);
+  await b.agree('2026-01-01');
+  await b.say({ memberAgreement: { party: SECOND, began: '2026-01-01' } });
+  await b.invoice('SalesInvoice', SECOND, INPUTS, 100);
+  const services = await income(b, 'member-services', [[MEMBER, 50]]);
+  await b.post('JournalEntry', services);
+  t.deepEqual(await b.split(), [150, 0, 0]);
+  t.deepEqual(await b.use(), { [SECOND]: 100 });
+  const d = await incomeDistribution(b.fyo, '2026');
+  t.deepEqual(
+    d.entriesNotInUse.map((n) => [
+      n.party,
+      n.invoices.map((i) => [i.name, i.date, Number(i.amount) / M]),
+    ]),
+    [[MEMBER, [[services, '2026-06-10', 50]]]]
+  );
+  t.ok(
+    d.notes.some((n) => n.includes(services) && /not in their use/.test(n)),
+    'and the agent is told'
+  );
+  await b.state('not-separable');
+  t.deepEqual((await b.read()).entriesNotInUse, [], 'all counts with others');
   t.end();
 });
 

@@ -1725,6 +1725,7 @@ export async function describeBatch(
     party: string;
     date: string;
     original?: string;
+    income?: 'party' | 'nobody' | 'several';
   }[] = [];
   // Issue 254: the invoices posting would refuse now, changed since the
   // request or not, by item id.
@@ -1775,6 +1776,7 @@ export async function describeBatch(
           party: sale.party,
           date: sale.date,
           ...(sale.original ? { original: sale.original } : {}),
+          ...(sale.income ? { income: sale.income } : {}),
         });
     }
   // Issue 215: only these can be refused now though the request took them.

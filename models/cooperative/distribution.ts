@@ -60,6 +60,7 @@ import {
   wholeWeights,
 } from 'models/cooperative/sideShares';
 import {
+  EntryAmount,
   MemberLine,
   PendingAmount,
   weightOf,
@@ -316,6 +317,11 @@ export interface IncomeDistribution {
   notCounted: DistributionNotCounted[];
   /** OUTSIDE_AGREEMENT's members, by name. */
   outsideAgreement: DistributionOutsideAgreement[];
+  /**
+   * Journal entries' income that counts with members but in nobody's use,
+   * by member; empty when use decides no share.
+   */
+  entriesNotInUse: Pick<DistributionNotCounted, 'party' | 'invoices'>[];
   words: string[];
   accounts: { retained: string | null; capital: string | null };
 }
@@ -893,6 +899,12 @@ export async function incomeDistribution(
           )
         : [];
     });
+  const ofEntries = (of: readonly EntryAmount[]) =>
+    of.map((e): Named => ({ ...e, schemaName: ModelNameEnum.JournalEntry }));
+  const kindsOf = (of: readonly Named[]) =>
+    of.some((r) => r.schemaName === (ModelNameEnum.JournalEntry as string))
+      ? 'Invoices and journal entries'
+      : 'Invoices';
   const listed = (party: string, of: readonly Named[]) =>
     of
       .filter((r) => r.party === party)
@@ -912,6 +924,7 @@ export async function incomeDistribution(
   const notMembers = [
     ...thisYear.filter((r) => r.notMember && !namesMembers(r)).map(whole),
     ...ofLines('notMember'),
+    ...ofEntries(y.entriesLeftOut.notMember),
   ];
   const notCounted = [...new Set(notMembers.map((r) => r.party))]
     .sort((a, b) => a.localeCompare(b))
@@ -929,13 +942,13 @@ export async function incomeDistribution(
     const amount = notMembers.reduce((s, r) => s + r.amount, 0n);
     fallbacks.push({ code: 'NOT_MEMBER_THAT_DAY', amount });
     notes.push(
-      `Invoices of ${fmt(
+      `${kindsOf(notMembers)} of ${fmt(
         amount
       )} before tax are marked as business with members, but their party, or the member named for a household (${notCounted
         .map((n) => n.party)
         .join(
           ', '
-        )}), wasn't an official member on the invoice's date, so they count as business with others (Art. 4). If the members register is wrong, the owner corrects it there.`
+        )}), wasn't an official member on their date, so they count as business with others (Art. 4). If the members register is wrong, the owner corrects it there.`
     );
   }
   // Of a member, but on a day their written agreement doesn't cover.
@@ -947,6 +960,7 @@ export async function incomeDistribution(
       .filter((r) => r.mark === 'internal' && agreedOn(r) === 'outside')
       .map(whole),
     ...ofLines('outside'),
+    ...ofEntries(y.entriesLeftOut.outside),
   ];
   const outsideAgreement = [...new Set(outside.map((r) => r.party))]
     .sort((a, b) => a.localeCompare(b))
@@ -963,7 +977,7 @@ export async function incomeDistribution(
     const amount = outside.reduce((s, r) => s + r.amount, 0n);
     fallbacks.push({ code: 'OUTSIDE_AGREEMENT', amount });
     notes.push(
-      `Invoices of ${fmt(
+      `${kindsOf(outside)} of ${fmt(
         amount
       )} before tax are marked as business with members, but the member's written agreement (${outsideAgreement
         .map((n) => n.party)
@@ -978,7 +992,7 @@ export async function incomeDistribution(
       (r) => r.mark === 'internal' && r.date >= fromDate && r.date <= toDate
     ) &&
     ![...notMembers, ...outside].some(
-      (r) => r.schemaName === (ModelNameEnum.SalesInvoice as string)
+      (r) => r.schemaName !== (ModelNameEnum.PurchaseInvoice as string)
     ) &&
     !y.memberLines.size &&
     !paid.members;
@@ -1072,6 +1086,19 @@ export async function incomeDistribution(
         ', '
       )}, so it isn't known whether their business counts. The owner records it first.`,
       waits
+    );
+  // Income from members that no member's use has, so others share it.
+  const notInUse = useDecides ? ofEntries(y.entriesNotInUse) : [];
+  const entriesNotInUse = [...new Set(notInUse.map((r) => r.party))]
+    .sort((a, b) => a.localeCompare(b))
+    .map((party) => ({ party, invoices: listed(party, notInUse) }));
+  for (const { party, invoices } of entriesNotInUse)
+    notes.push(
+      `${invoices
+        .map((i) => `${fmt(i.amount)} in ${i.name}`)
+        .join(
+          ', '
+        )} (${party}) counts as income from members, but not in their use: Pacioli counts use from invoices. Ask the accountant whether the charter counts it.`
     );
   if (capital.unnamed)
     fallbacks.push({ code: 'UNNAMED_CAPITAL', amount: capital.unnamed });
@@ -1259,6 +1286,7 @@ export async function incomeDistribution(
     fallbacks,
     notCounted,
     outsideAgreement,
+    entriesNotInUse,
     words,
     accounts: {
       retained: await retainedAccount(fyo),

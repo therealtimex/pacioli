@@ -1286,7 +1286,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         cooperativePurposes?: CoopPurposeWrite[];
         withdrawCooperativePurpose?: Omit<
           CoopPurposeWrite,
-          'purpose' | 'household'
+          'purpose' | 'household' | 'member'
         >;
         memberAgreement?: {
           party: string;
@@ -2252,8 +2252,10 @@ export interface CoopPurposeWrite {
   /** Its row name; on a stock document, the account it was posted to. */
   line: string;
   purpose: string;
-  /** A sale to an official member's household: that member. */
+  /** A sale to, or an entry's income from, a member's household: the member. */
   household?: string;
+  /** A journal entry's income for members: the member it is from. */
+  member?: string;
 }
 /** issue 265: one statement for a year, with its kind's own field. */
 export interface CoopYearWrite {

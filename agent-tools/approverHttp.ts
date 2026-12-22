@@ -1896,7 +1896,14 @@ const settingsSpec = s.object({
           s.string({
             max: 140,
             description:
-              "A sale to an official member's household: that member.",
+              "A sale to an official member's household, or a journal entry's income from one: that member.",
+          })
+        ),
+        member: s.optional(
+          s.string({
+            max: 140,
+            description:
+              "A journal entry's income for members: the official member it is from. Needed when no line of the entry names them.",
           })
         ),
       }),

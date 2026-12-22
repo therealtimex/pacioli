@@ -463,6 +463,7 @@ export interface Batch {
     party: string;
     date: string;
     original?: string;
+    income?: 'party' | 'nobody' | 'several';
   }[];
   /** Task vn12: its opening entries, as a single approval's openingBeside. */
   openingsBeside?: ({ name: string } & OpeningBeside)[];
@@ -673,7 +674,9 @@ export interface Approval {
     /** The sale's day; a credit note's is that of the sale it takes back. */
     date: string;
     original?: string;
-    agreement: { began: string; ended: string | null } | null;
+    /** A journal entry's income for members, and who it names. */
+    income?: 'party' | 'nobody' | 'several';
+    agreement:{ began: string; ended: string | null } | null;
   };
   /**
    * Issue 120 SG9a part 2: a Singapore sale whose SRCA-S lines come to

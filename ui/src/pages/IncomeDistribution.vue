@@ -41,6 +41,7 @@ import {
   postedMovedEntry,
   fractionHundredths,
   notCountedLines,
+  notInUseLines,
   outsideAgreementLines,
   refusalWords,
   type IncomeDistributionPageView,
@@ -169,6 +170,11 @@ const notCounted = computed(() =>
 /** Issue 265: members' invoices outside their written agreement. */
 const outsideAgreement = computed(() =>
   d.value ? outsideAgreementLines(d.value, t, money, day) : []
+);
+
+/** Issue 265: entries' income from members that is in nobody's use. */
+const notInUse = computed(() =>
+  d.value ? notInUseLines(d.value, t, money, day) : []
 );
 
 /** Issue 267: the indivisible fund's own income, or '' when there is none. */
@@ -521,6 +527,17 @@ const capBasis = (m: Member) =>
             >
               <li v-for="n in outsideAgreement" :key="n.party">{{ n.text }}</li>
             </ul>
+            <!-- Issue 265: whose income the other members' use shares out. -->
+            <div
+              v-if="notInUse.length"
+              class="space-y-1 text-sm"
+              data-test="dist-not-in-use"
+            >
+              <p>{{ t('dist.notInUse') }}</p>
+              <ul class="list-disc space-y-1 pl-5">
+                <li v-for="n in notInUse" :key="n.party">{{ n.text }}</li>
+              </ul>
+            </div>
             <!-- Issue 265: the invoice or the register may be what is wrong. -->
             <div
               v-if="notCounted.length"

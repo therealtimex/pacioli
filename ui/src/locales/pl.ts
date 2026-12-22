@@ -1314,6 +1314,22 @@ export default language({
       'Brak zapisanej pisemnej umowy na {date}: {party}',
     'review.memberAgreement.missingIn':
       '{name}: brak zapisanej pisemnej umowy na {date}: {party}',
+    'review.memberAgreement.incomeFrom':
+      'Ten przychód liczy się jako transakcja z członkami na podstawie pisemnej umowy: {party}, od {began}.',
+    'review.memberAgreement.incomeFromTo':
+      'Ten przychód liczy się jako transakcja z członkami na podstawie pisemnej umowy: {party}, od {began} do {ended}.',
+    'review.memberAgreement.nobody':
+      'Ten przychód oznaczono jako dla członków, ale zapis nie wskazuje żadnego członka',
+    'review.memberAgreement.nobodyIn':
+      '{name}: przychód oznaczono jako dla członków, ale zapis nie wskazuje żadnego członka',
+    'review.memberAgreement.nobodyThen':
+      'Po zaksięgowaniu właściciel wskazuje członka albo oznacza przychód jako działalność z innymi. Do tego czasu dochodu roku nie można podzielić.',
+    'review.memberAgreement.several':
+      'Ten przychód oznaczono jako dla członków, ale zapis dotyczy kilku kontrahentów: {party}',
+    'review.memberAgreement.severalIn':
+      '{name}: przychód oznaczono jako dla członków, ale zapis dotyczy kilku kontrahentów: {party}',
+    'review.memberAgreement.severalThen':
+      'Nie wszyscy są członkami z pisemną umową na ten dzień, więc Pacioli nie wie, czyja jest która część. Odrzuć ten zapis i poproś agenta o osobny zapis dla każdego kontrahenta. W przeciwnym razie dochodu roku nie można podzielić, dopóki właściciel nie wskaże członka albo nie oznaczy przychodu jako działalności z innymi.',
     'review.memberAgreement.returned':
       'Ta korekta dotyczy {original} z {date} i liczy się tak jak tamta sprzedaż.',
     'review.memberAgreement.rule':
@@ -11881,7 +11897,9 @@ export default language({
     'coop.refusal.DISTRIBUTION_POSTED':
       'Podział dochodu za ten rok jest już zaksięgowany ({entries}).',
     'dist.fb.OUTSIDE_AGREEMENT':
-      'Faktury na {amount} przed podatkiem są oznaczone Z członkami, ale pisemna umowa członka nie obejmuje ich dat. Liczą się jako transakcje z innymi (art. 4).',
+      'Transakcje na {amount} przed podatkiem są oznaczone Z członkami, ale pisemna umowa członka nie obejmuje ich dat. Liczą się jako transakcje z innymi (art. 4).',
+    'dist.notInUse':
+      'Ten przychód liczy się jako od członków, ale nie w ich korzystaniu ze spółdzielni: Pacioli liczy korzystanie na podstawie faktur. Zapytaj księgowego, czy statut je uwzględnia.',
     'dist.outsideAgreement.party':
       '{party}: {invoices}. Pisemna umowa: {agreements}.',
     'dist.outsideAgreement.from':
@@ -11889,7 +11907,7 @@ export default language({
     'dist.outsideAgreement.fromTo':
       'od {began} do {ended}',
     'dist.fb.NOT_MEMBER_THAT_DAY':
-      'Faktury na {amount} przed podatkiem są oznaczone Z członkami, ale klient, dostawca lub członek wskazany dla gospodarstwa domowego nie był w dniu faktury członkiem zwyczajnym. Liczą się jako transakcje z innymi (art. 4).',
+      'Transakcje na {amount} przed podatkiem są oznaczone Z członkami, ale klient, dostawca lub wskazany członek nie był tego dnia członkiem zwyczajnym. Liczą się jako transakcje z innymi (art. 4).',
     'dist.fb.NO_MEMBER_SALES':
       'W tym roku żadna sprzedaż nie jest oznaczona Z członkami, więc cały dochód liczy się jako od innych (art. 85).',
     'dist.fb.NO_USE':

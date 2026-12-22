@@ -96,7 +96,10 @@ export type PurposeSource = 'mark' | 'line' | 'default';
 export interface PurposePart {
   purpose: CooperativePurpose | null;
   from: PurposeSource;
-  /** A sale to a member's household, as the owner marked it: that member. */
+  /**
+   * As the owner marked it: the member of a household a sale was to, or
+   * whom an entry's income is from.
+   */
   member: string;
   /** The part of the line it covers; a line's parts add up to 1. */
   share: Q;
@@ -124,7 +127,9 @@ export interface MarkInForce extends LineFingerprint {
   document: string;
   line: string;
   purpose: CooperativePurpose;
+  /** The member the owner named, for themselves or for their household. */
   member: string;
+  ofHousehold: boolean;
   approverId: string;
   reason: string;
 }
@@ -264,6 +269,7 @@ export async function marksInForce(fyo: Fyo): Promise<MarkInForce[]> {
       'line',
       'purpose',
       'member',
+      'ofHousehold',
       'account',
       'amount',
       'item',
@@ -285,6 +291,7 @@ export async function marksInForce(fyo: Fyo): Promise<MarkInForce[]> {
         line: text(r.line),
         purpose: r.purpose as CooperativePurpose,
         member: text(r.member),
+        ofHousehold: !!r.ofHousehold,
         account: text(r.account),
         amount: text(r.amount),
         item: text(r.item),

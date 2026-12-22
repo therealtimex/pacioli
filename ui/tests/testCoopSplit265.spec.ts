@@ -189,6 +189,7 @@ const DISTRIBUTION = {
   fallbacks: [],
   notCounted: [],
   outsideAgreement: [],
+  entriesNotInUse: [],
 };
 const entry = (status: string) => ({
   name: 'JV-0040',
@@ -596,6 +597,41 @@ test('265: a posted distribution split the old way: it stays, and the accountant
   t.end();
 });
 
+test('265: the page names entries’ income from members that is in nobody’s use', async (t) => {
+  const PARTY = 'Thành viên B (synthetic)';
+  const r = year();
+  r.distribution = {
+    ...DISTRIBUTION,
+    entriesNotInUse: [
+      {
+        party: PARTY,
+        invoices: [
+          {
+            schemaName: 'JournalEntry',
+            name: 'JV-1007',
+            date: '2026-06-10',
+            amount: '50000000',
+          },
+        ],
+      },
+    ],
+  };
+  for (const lang of LANGS) {
+    const page = await mount('IncomeDistribution', r, lang);
+    try {
+      const said = flat(page.one('dist-not-in-use'));
+      for (const part of [words(lang)['dist.notInUse'], PARTY, 'JV-1007'])
+        t.ok(said.includes(part), `${lang}: ${part}`);
+    } finally {
+      page.unmount();
+    }
+  }
+  const none = await mount('IncomeDistribution', year(), 'en');
+  t.equal(flat(none.one('dist-not-in-use')), '', 'nothing to name');
+  none.unmount();
+  t.end();
+});
+
 test('265: the page names members’ invoices outside their written agreement', async (t) => {
   const PARTY = 'Thành viên B (synthetic)';
   const row = (agreements: Any[]) => {
@@ -687,6 +723,58 @@ test('265: a sale to a member: the agreement it counts under, or that none is re
         t.equal(page.one('approve')?.props.disabled, false, 'Approve stays');
       } finally {
         page.unmount();
+      }
+    }
+    // A journal entry's income: by the member, or it doesn't say whose.
+    for (const [income, party, agreement, key] of [
+      ['party', PARTY, { began: '2026-01-01', ended: null }, 'incomeFrom'],
+      [
+        'party',
+        PARTY,
+        { began: '2026-01-01', ended: '2026-12-31' },
+        'incomeFromTo',
+      ],
+      ['party', PARTY, null, 'rule'],
+      ['nobody', '', null, 'nobodyThen'],
+      ['several', `${PARTY}, B`, null, 'severalThen'],
+    ] as const) {
+      const facts = { party, date: sale.date, income };
+      const note = await mount(
+        'ApprovalDetail',
+        approval({
+          distributionSplit: undefined,
+          memberAgreement: { ...facts, agreement },
+        }),
+        lang
+      );
+      try {
+        const said =
+          flat(note.one('member-agreement')) +
+          flat(note.one('member-agreement-missing'));
+        const start = w[`review.memberAgreement.${key}`].split('{')[0];
+        t.ok(said.includes(start), `${lang} ${income}: ${said}`);
+        t.ok(said.includes(party), 'names who');
+        t.notOk(/[{}]/.test(said));
+      } finally {
+        note.unmount();
+      }
+      if (agreement) continue;
+      const many = await mount(
+        'BatchDetail',
+        batch({
+          distributionSplits: undefined,
+          memberAgreementsMissing: [
+            { schemaName: 'JournalEntry', name: 'JV-7', ...facts },
+          ],
+        }),
+        lang
+      );
+      try {
+        const said = flat(many.one('member-agreement-missing'));
+        t.ok(said.startsWith('JV-7: ') && said.includes(party), said);
+        t.ok(said.includes(w[`review.memberAgreement.${key}`]));
+      } finally {
+        many.unmount();
       }
     }
     // A credit note says which sale it goes by.

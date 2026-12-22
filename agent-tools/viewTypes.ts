@@ -746,11 +746,16 @@ export interface DistributionSplitNoteView {
  * Issue 265: the written agreement a sale with a cooperative's member counts
  * under, on the sale's day; null: none is recorded for that day. A credit
  * note has the sale it takes back (`original`), and that sale's day.
+ * `income`: a journal entry's income for members, by the same rule;
+ * `nobody`: the entry names no member (`party` is empty); `several`: it is
+ * with several parties, not all members under an agreement (`party` lists
+ * them). For both the year waits until the owner says.
  */
 export interface MemberAgreementView {
   party: string;
   date: string;
   original?: string;
+  income?: 'party' | 'nobody' | 'several';
   agreement: { began: string; ended: string | null } | null;
 }
 
@@ -1263,6 +1268,7 @@ export interface BatchView {
     party: string;
     date: string;
     original?: string;
+    income?: MemberAgreementView['income'];
   }[];
   /** Task vn12: its Opening Entries, as openingBeside. Display only. */
   openingsBeside?: ({ name: string } & OpeningBesideView)[];
@@ -2723,6 +2729,14 @@ export interface IncomeDistributionView {
     party: string;
     invoices: IncomeDistributionView['notCounted'][number]['invoices'];
     agreements: { began: string; ended: string }[];
+  }[];
+  /**
+   * Issue 265: journal entries' income that counts as from members, but in
+   * nobody's use, by member. Empty when use decides no share.
+   */
+  entriesNotInUse: {
+    party: string;
+    invoices: IncomeDistributionView['notCounted'][number]['invoices'];
   }[];
 }
 export interface IncomeDistributionPageView {

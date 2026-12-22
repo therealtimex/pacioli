@@ -92,10 +92,18 @@
     },
     {
       "fieldname": "member",
-      "label": "Member of the household",
+      "label": "Member",
       "fieldtype": "Link",
       "target": "Party",
-      "description": "A sale of goods or services to an official member's household: that member. Their written agreement decides, and it counts in their use.",
+      "description": "A sale of goods or services to an official member's household: that member, whose use it counts in. Income in a journal entry: the member it is from. Their written agreement decides.",
+      "readOnly": true
+    },
+    {
+      "fieldname": "ofHousehold",
+      "label": "Of the member's household",
+      "fieldtype": "Check",
+      "default": false,
+      "description": "The owner said it was for the member's household, not for the member.",
       "readOnly": true
     },
     {
