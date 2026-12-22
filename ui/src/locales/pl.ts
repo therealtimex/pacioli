@@ -6768,7 +6768,8 @@ export default language({
       'Środki trwałe na dzień: wartość początkowa, umorzenie, wartość netto i uzgodnienie z księgą główną.',
     'assets.intro.owner': 'Rzeczy używane w firmie przez lata, na dany dzień: ile kosztowały, ile już odpisano, ile zostało i czy ta lista zgadza się z księgami.',
     'assets.asOf': 'Na dzień',
-    'assets.none': 'Brak środków trwałych w ewidencji na dzień {date}.',
+    'assets.none':
+      'W tym widoku ewidencji na dzień {date} nie ma środków trwałych.',
     'assets.ties': 'Ewidencja zgadza się z księgą główną na dzień {date}.',
     'assets.noTie': 'Ewidencja nie zgadza się z księgą główną na dzień {date}.',
     'assets.noTieHelp':
@@ -6789,6 +6790,309 @@ export default language({
     'assets.tie.register': 'Ewidencja',
     'assets.tie.asset': 'Konto wartości początkowej',
     'assets.tie.accumulated': 'Konto umorzenia',
+    // Task fa2b (issue 246 round 2b): matching posted entries naming no asset.
+    'assets.match.banner.agreesTitle':
+      'Ewidencja zgadza się z księgą na dzień {date}, ale nie można jeszcze na niej polegać.',
+    'assets.match.state.reconciled': 'Zgadza się',
+    'assets.match.state.assetDiffers': 'Nie zgadza się',
+    'assets.match.state.unreconciled':
+      'Nie zgadza się: zapisy bez środka trwałego',
+    'assets.match.state.contradicted': 'Nie zgadza się',
+    'assets.match.state.indeterminate':
+      'Zgadza się, ale nie można na tym polegać',
+    'assets.match.line.asset':
+      '{account}: wartość początkowa w ewidencji różni się od księgi o {difference}.',
+    'assets.match.line.unreconciled':
+      '{account}: ewidencja różni się od księgi o {difference}, dokładnie o tyle, ile zawierają zaksięgowane zapisy bez wskazanego środka trwałego.',
+    'assets.match.line.contradicted':
+      '{account}: ewidencja różni się od księgi o {difference}, a zapisy bez wskazanego środka trwałego tego nie wyjaśniają.',
+    'assets.match.line.indeterminate':
+      '{account}: księga i ewidencja się zgadzają, ale przez zapisy bez wskazanego środka trwałego nie wiadomo, który środek ile obejmuje.',
+    'assets.match.line.lapsed.one': '{count} dopasowanie już się nie liczy.',
+    'assets.match.line.lapsed.few': '{count} dopasowania już się nie liczą.',
+    'assets.match.line.lapsed.many': '{count} dopasowań już się nie liczy.',
+    'assets.match.line.lapsed.other': '{count} dopasowania już się nie liczy.',
+    'assets.match.reviewLink.one':
+      'Przejrzyj {count} zapis bez środka trwałego',
+    'assets.match.reviewLink.few':
+      'Przejrzyj {count} zapisy bez środka trwałego',
+    'assets.match.reviewLink.many':
+      'Przejrzyj {count} zapisów bez środka trwałego',
+    'assets.match.reviewLink.other':
+      'Przejrzyj {count} zapisu bez środka trwałego',
+    'assets.match.why': 'Dlaczego',
+    'assets.match.loadFailed':
+      'Nie udało się sprawdzić zapisów bez środka trwałego ani dopasowań.',
+    'assets.match.retry': 'Spróbuj ponownie',
+    'assets.match.section.title':
+      '{account}: zapisy bez środka trwałego i dopasowania',
+    'assets.match.entries.title': 'Zapisy bez środka trwałego',
+    'assets.match.col.date': 'Data',
+    'assets.match.col.entry': 'Zapis',
+    'assets.match.col.remaining': 'Jeszcze niedopasowane',
+    'assets.match.col.suggestion': 'Propozycja Pacioli',
+    'assets.match.col.action': 'Przegląd',
+    'assets.match.fit.exact': 'Pasuje do planu {asset} za {month}',
+    'assets.match.fit.split': 'Plan za {month} dla {count} środków',
+    'assets.match.fit.reversal': 'Odwraca zapis dla {asset}',
+    'assets.match.fit.ambiguous':
+      'Pasujące środki: {count}. Pacioli nie wie, który',
+    'assets.match.fit.none': 'Żaden plan nie pasuje',
+    'assets.match.mixed':
+      'Z datą sprzed bilansu otwarcia środka wprowadzonego później: może to być jego historia.',
+    'assets.match.not.OPENING_ENTRY':
+      'Zapis otwarcia ksiąg: historia środków, ujęta w ich bilansach otwarcia. Nie jest dopasowywany.',
+    'assets.match.not.HAND_BOOKED_DISPOSAL':
+      'Uznaje konto środków trwałych, więc wygląda na likwidację, której nie można jeszcze dopasować. Zostaw go albo zapytaj księgowego.',
+    'assets.match.not.NOT_JOURNAL_ENTRY':
+      'Dopasować można tylko polecenia księgowania.',
+    'assets.match.not.MATCH_LAPSED':
+      'Jego dopasowanie już się nie liczy: najpierw je cofnij, potem przejrzyj zapis ponownie.',
+    'assets.match.not.partial':
+      'Dopasowany częściowo: {matched} do {assets}. {remaining} nadal bez środka trwałego. Aby to zmienić, cofnij to dopasowanie i dopasuj cały zapis ponownie.',
+    'assets.match.noEligible':
+      'Żaden środek na {account} nie może go przyjąć: powód w Szczegółach.',
+    'assets.match.review': 'Przejrzyj',
+    'assets.match.details': 'Szczegóły',
+    'assets.match.close': 'Zamknij',
+    'assets.match.confirm': 'Potwierdź dopasowanie',
+    'assets.match.saving': 'Zapisywanie…',
+    'assets.match.cancel': 'Anuluj',
+    'assets.match.takeBack': 'Cofnij',
+    'assets.match.review.title': 'Przegląd {entry}',
+    'assets.match.review.detailsTitle': '{entry}: szczegóły',
+    'assets.match.review.reference': 'dokument {ref} z {date}',
+    'assets.match.review.asPosted': 'Jak zaksięgowano',
+    'assets.match.review.debit': 'Wn {amount}',
+    'assets.match.review.credit': 'Ma {amount}',
+    'assets.match.review.scope':
+      'Dopasowanie dotyczy tego, co {entry} zawiera na {account} bez środka trwałego: {amount}, per saldo jego pozycji na tym koncie. Sam zapis się nie zmienia; Pacioli sprawdza go i jego zaksięgowanie ponownie przy potwierdzeniu.',
+    'assets.match.review.partial':
+      'Dopasowanie częściowe: {left} nadal będzie bez środka trwałego i pozostanie na liście.',
+    'assets.match.review.suggestion':
+      'Propozycja Pacioli, wpisana do sprawdzenia. Nic się nie liczy, dopóki nie potwierdzisz.',
+    'assets.match.review.ambiguous':
+      '{assets} pasują jednakowo. Pacioli nie wie, który, więc nic nie wpisano.',
+    'assets.match.review.none':
+      'Żaden plan nie pasuje do tej kwoty. Plan każdego środka za {month} jest pokazany pomocniczo; wybierz tylko to, co wiesz.',
+    'assets.match.review.matchTo': 'Dopasuj do',
+    'assets.match.review.asset': 'Środek {n}',
+    'assets.match.review.amount': 'Kwota {n}',
+    'assets.match.review.choose': 'Wybierz środek trwały',
+    'assets.match.review.option': '{name} ({asset}): plan za {month} {amount}',
+    'assets.match.review.remove': 'Usuń środek {n}',
+    'assets.match.review.removeShort': 'Usuń',
+    'assets.match.review.add': 'Dodaj kolejny środek',
+    'assets.match.review.notOffered.one': 'Niezaproponowane ({count})',
+    'assets.match.review.notOffered.few': 'Niezaproponowane ({count})',
+    'assets.match.review.notOffered.many': 'Niezaproponowane ({count})',
+    'assets.match.review.notOffered.other': 'Niezaproponowane ({count})',
+    'assets.match.review.duplicate':
+      '{name} ma już zaksięgowaną amortyzację za {month}: {entries}.',
+    'assets.match.review.recheck': 'Sprawdzono {entry} w obecnym stanie.',
+    'assets.match.review.byMatch': 'dopasowanie',
+    'assets.match.review.duplicateCheck':
+      'Sprawdzono: {entry} nie jest drugim zaksięgowaniem za {month} dla tych środków.',
+    'assets.match.review.closed':
+      'Dzień {date} należy do zamkniętego okresu. Nic nie jest księgowane, a {entry} się nie zmienia, ale ewidencja za ten okres będzie wyglądać inaczej niż wcześniej sporządzone kopie.',
+    'assets.match.review.note': 'Notatka: dlaczego i co to potwierdza',
+    'assets.match.review.noteHelp':
+      'Co najmniej {min} znaków. Jest zapisywana z dopasowaniem.',
+    'assets.match.review.yourName':
+      'Zapisane jako własna decyzja: {name}. Ty lub wskazany zatwierdzający możecie ją cofnąć.',
+    'assets.match.review.suggestionOnly': 'Propozycja Pacioli (nie decyzja):',
+    'assets.match.review.eligibleLine':
+      '{name}: plan za {month} {schedule}; zaksięgowano {booked}; wartość netto {nbv}',
+    'assets.match.posted.party': 'kontrahent {v}',
+    'assets.match.posted.costCenter': 'MPK {v}',
+    'assets.match.posted.project': 'projekt {v}',
+    'assets.match.posted.donorRestriction': 'ograniczenie darczyńcy {v}',
+    'assets.match.posted.allocationSchedule': 'harmonogram rozliczenia {v}',
+    'assets.match.posted.fixedAsset': 'środek {v}',
+    'assets.match.sum.now': 'Teraz bez środka trwałego',
+    'assets.match.sum.allocated': 'Przypisane tutaj',
+    'assets.match.sum.left': 'Pozostanie bez środka trwałego',
+    'assets.match.impact.title': 'Co się zmienia dla: {name}',
+    'assets.match.impact.accumulated':
+      'Umorzenie na dzień {date}: {before} → {after}',
+    'assets.match.impact.nbv': 'Wartość netto: {before} → {after}',
+    'assets.match.impact.booked':
+      'Amortyzacja zaksięgowana łącznie: {before} → {after} (najwyżej: {cap})',
+    'assets.match.impact.schedule': 'Plan za {month}: {amount}',
+    'assets.match.err.title':
+      'Jeszcze nic nie zapisano. Popraw to i potwierdź ponownie:',
+    'assets.match.err.asset': 'Wybierz środek trwały.',
+    'assets.match.err.twice':
+      'Ten środek jest już w innym wierszu: jedna kwota na środek.',
+    'assets.match.err.notEligible':
+      'Ten środek nie może teraz przyjąć zapisu: wybierz inny.',
+    'assets.match.err.noLonger':
+      '{name} nie może już przyjąć tego zapisu: wybierz inny środek albo usuń wiersz.',
+    'assets.match.err.shape':
+      'Wpisz kwotę cyframi, z kropką przed częścią dziesiętną (najwyżej {n}): na przykład 2000000 albo -2000000.',
+    'assets.match.err.decimals':
+      'Najwyżej {n} miejsc po przecinku w walucie firmy.',
+    'assets.match.err.zero':
+      '0 niczego nie dopasowuje: podaj kwotę albo usuń wiersz.',
+    'assets.match.err.signDepreciation':
+      '{entry} księguje amortyzację, więc każda kwota jest dodatnia.',
+    'assets.match.err.signReversal':
+      '{entry} odwraca amortyzację, więc każda kwota jest ujemna (ze znakiem minus).',
+    'assets.match.err.overCap':
+      'Amortyzacja {name} wzrosłaby do {after}, ponad wartość początkową pomniejszoną o wartość końcową ({cap}).',
+    'assets.match.err.belowFloor':
+      'To zdjęłoby więcej niż amortyzacja zaksięgowana dla {name} od jego rozpoczęcia ({booked}).',
+    'assets.match.err.over':
+      'Razem {total}, więcej niż {remaining}, które {entry} zawiera bez środka trwałego.',
+    'assets.match.err.acknowledge':
+      'Zaznacz, że sprawdzono pozostałe zapisy z tego miesiąca, albo usuń ten środek.',
+    'assets.match.err.recheck':
+      'Zaznacz, że sprawdzono {entry} w obecnym stanie: zmienił się od otwarcia.',
+    'assets.match.err.changedStale':
+      'Nie udało się wczytać nowych danych {entry}: najpierw użyj przycisku Spróbuj ponownie powyżej, a potem sprawdź go przed potwierdzeniem.',
+    'assets.match.err.note':
+      'Napisz, dlaczego i co to potwierdza, co najmniej {min} znaków.',
+    'assets.match.refused.nothing': 'Nic nie zapisano.',
+    'assets.match.refused.nameMismatch':
+      'Nic nie zapisano. Logowanie właściciela zapisuje decyzje jako {name}, pod nazwą ustawioną przez właściciela. Zdecyduj jako {name} albo niech druga osoba użyje własnego logowania zatwierdzającego.',
+    'assets.match.refused.forbidden':
+      'Nic nie zapisano. Tylko właściciel lub wskazany zatwierdzający może dopasowywać zapisy i cofać dopasowania.',
+    'assets.match.refused.changed':
+      '{entry} zmienił się od otwarcia: jego zaksięgowanie w Pacioli jest teraz inne albo w międzyczasie został dopasowany lub anulowany. Poniżej jest stan obecny: sprawdź go przed ponownym potwierdzeniem.',
+    'assets.match.refused.changedStale':
+      '{entry} zmienił się od otwarcia, a jego nowych danych nie udało się wczytać. Nic nie zostało zapisane. To, co widać poniżej, może być nieaktualne: użyj przycisku Spróbuj ponownie powyżej, a potem sprawdź go przed potwierdzeniem.',
+    'assets.match.refused.NEEDS_PERSON':
+      'Nic nie zapisano. Dopasowanie to przegląd wykonany przez osobę: zapisuje je właściciel lub wskazany zatwierdzający.',
+    'assets.match.refused.NOTE_TOO_SHORT':
+      'Nic nie zapisano. Napisz, dlaczego i co to potwierdza, co najmniej 10 znaków.',
+    'assets.match.refused.REQUIRED':
+      'Nic nie zapisano. Odczytaj zapis ponownie i podaj co najmniej jeden środek i kwotę.',
+    'assets.match.refused.UNKNOWN_ACKNOWLEDGEMENT':
+      'Nic nie zapisano. Zaakceptować można tylko ostrzeżenie o powtórzonym miesiącu: odśwież stronę i spróbuj ponownie.',
+    'assets.match.refused.NOT_EXACT_MONEY':
+      'Nic nie zapisano. Kwota ma więcej miejsc po przecinku niż waluta firmy: popraw ją.',
+    'assets.match.refused.ZERO_AMOUNT':
+      'Nic nie zapisano. Kwota 0 niczego nie dopasowuje: podaj kwotę albo usuń wiersz.',
+    'assets.match.refused.DUPLICATE_ASSET':
+      'Nic nie zapisano. {asset} podano dwa razy: jedna kwota na środek.',
+    'assets.match.refused.MIXED_SIGNS':
+      'Nic nie zapisano. Każda kwota ma znak {entry}: dodatni dla amortyzacji, ujemny dla odwrócenia.',
+    'assets.match.refused.OVER_REMAINING':
+      'Nic nie zapisano. Kwoty razem przekraczają to, co {entry} zawiera bez środka trwałego ({remaining}).',
+    'assets.match.refused.NOT_FOUND':
+      'Nic nie zapisano. Zapis lub środek już nie istnieje: odśwież stronę.',
+    'assets.match.refused.NOT_MATCHABLE':
+      'Nic nie zapisano. {entry} nie może być dopasowany (zapis otwarcia albo ręcznie zaksięgowana likwidacja). Zostaw go albo zapytaj księgowego.',
+    'assets.match.refused.NOTHING_TO_MATCH':
+      'Nic nie zapisano. {entry} nie zawiera już nic bez środka trwałego: odśwież stronę.',
+    'assets.match.refused.MATCH_EXISTS':
+      'Nic nie zapisano. {entry} ma już dopasowanie na tym koncie: najpierw je cofnij, z notatką, a potem dopasuj ponownie.',
+    'assets.match.refused.NOT_ON_ACCOUNT':
+      'Nic nie zapisano. Umorzenie {asset} jest na innym koncie: wybierz środek z tego konta.',
+    'assets.match.refused.BEFORE_OPENING':
+      'Nic nie zapisano. {asset} wprowadzono z bilansem otwarcia, który obejmuje już datę {entry}: to jego historia, nie amortyzacja po niej.',
+    'assets.match.refused.BEFORE_IN_SERVICE':
+      'Nic nie zapisano. {asset} nie był jeszcze używany w dniu {entry}.',
+    'assets.match.refused.ASSET_DISPOSED':
+      'Nic nie zapisano. {asset} ma zaksięgowaną likwidację, której dopasowanie nie zmieni. Najpierw anuluj likwidację albo zapytaj księgowego.',
+    'assets.match.refused.DEPRECIATION_DRAFT_PENDING':
+      'Nic nie zapisano. {asset} ma amortyzację w niezaksięgowanym szkicu ({drafts}). Najpierw go zaksięguj albo odrzuć: inaczej ten szkic zaksięgowałby ten sam miesiąc dwa razy.',
+    'assets.match.refused.ASSET_DRAFT_PENDING':
+      'Nic nie zapisano. {asset} jest w niezaksięgowanym szkicu ({drafts}), na przykład likwidacji. Najpierw go zaksięguj albo odrzuć.',
+    'assets.match.refused.OVER_DEPRECIATED':
+      'Nic nie zapisano. Amortyzacja {asset} przekroczyłaby wartość początkową pomniejszoną o wartość końcową albo spadłaby poniżej tego, co zaksięgowano od rozpoczęcia. Sprawdź kwoty albo najpierw cofnij powiązane dopasowanie.',
+    'assets.match.refused.DUPLICATE_PERIOD':
+      'Nic nie zapisano. {asset} ma już zaksięgowaną amortyzację w tym miesiącu ({entries}). Jeśli {entry} nie jest drugim zaksięgowaniem, zaznacz, że sprawdzono, i potwierdź ponownie.',
+    'assets.match.refused.NOTHING_TO_UNDO':
+      'Nic nie zapisano. {entry} nie ma tu dopasowania do cofnięcia: odśwież stronę.',
+    'assets.match.said.matched': 'Dopasowano {entry} do {assets}.',
+    'assets.match.said.partial':
+      'Dopasowano {allocated} z {entry} do {assets}; {left} nadal bez środka trwałego.',
+    'assets.match.said.gone':
+      '{entry} nie jest już tu na liście: został anulowany, dopasowany albo wskazuje teraz swój środek. Nic nie zapisano.',
+    'assets.match.said.notNow':
+      '{entry} zmienił się w międzyczasie i nie można go teraz tu dopasować: szczegóły poniżej są w obecnym stanie. Nic nie zapisano.',
+    'assets.match.said.back':
+      'Cofnięto dopasowanie {entry}. Znów nie wskazuje środka trwałego.',
+    'assets.match.said.backPartial':
+      'Cofnięto dopasowanie {amount} z {entry}: ta kwota znów jest bez środka trwałego.',
+    'assets.match.said.backLapsed':
+      'Cofnięto nieaktualne dopasowanie {entry}.',
+    'assets.match.matched.title': 'Dopasowane zapisy',
+    'assets.match.matched.by': 'Dopasował(a) {who}, {when}',
+    'assets.match.matched.partial':
+      'Częściowe: {left} nadal bez środka trwałego',
+    'assets.match.matched.duplicate': 'Zaakceptowano powtórzony miesiąc',
+    'assets.match.matched.closedBadge': 'Okres zamknięty',
+    'assets.match.matched.closed':
+      'Dopasowano w zamkniętym okresie: ewidencja za ten okres wygląda inaczej niż wcześniej sporządzone kopie.',
+    'assets.match.back.note': 'Dlaczego cofasz? Co najmniej 10 znaków.',
+    'assets.match.back.send': 'Cofnij dopasowanie',
+    'assets.match.history.title.one': 'Wcześniejsze decyzje ({count})',
+    'assets.match.history.title.few': 'Wcześniejsze decyzje ({count})',
+    'assets.match.history.title.many': 'Wcześniejsze decyzje ({count})',
+    'assets.match.history.title.other': 'Wcześniejsze decyzje ({count})',
+    'assets.match.history.matched':
+      '{when}, {who}: dopasowano {entry} do {assets}',
+    'assets.match.history.unmatched':
+      '{when}, {who}: cofnięto dopasowanie {entry}',
+    'assets.match.lapsed.title': 'Dopasowania, które już się nie liczą',
+    'assets.match.lapsed.current':
+      'To, czy dopasowanie nadal się liczy, sprawdza się według ksiąg w obecnym stanie, nie na wybrany wyżej dzień: ta lista jest aktualna.',
+    'assets.match.lapsed.stale':
+      'Ta lista może być nieaktualna: nie udało się jej teraz sprawdzić według ksiąg. To, czy dopasowanie nadal się liczy, sprawdza się według ksiąg w obecnym stanie, nie na wybrany wyżej dzień. Spróbuj ponownie, aby ją sprawdzić.',
+    'assets.match.lapsed.nowAmount':
+      'Teraz {amount} z {entry} jest bez środka trwałego na {account}.',
+    'assets.match.lapsed.nowCancelled':
+      '{entry} nie zawiera teraz nic na {account}: został anulowany.',
+    'assets.match.lapsed.nowNotListed':
+      '{entry} nie figuruje na ten dzień jako zapis bez środka trwałego na {account}.',
+    'assets.match.lapsed.cancelled':
+      'Dopasowanie {entry} do {assets} na {account} już się nie liczy: {entry} anulowano. Teraz nie liczy się dla żadnego środka. Właściciel lub wskazany zatwierdzający może cofnąć dopasowanie, aby usunąć ten komunikat.',
+    'assets.match.lapsed.changed':
+      'Dopasowanie {entry} do {assets} na {account} już się nie liczy: to, co {entry} zawiera na {account}, zmieniło się od dopasowania. Znów figuruje jako zapis bez środka trwałego; przejrzyj go i dopasuj ponownie, jeśli nadal dotyczy tych środków.',
+    'assets.match.lapsed.assetRemoved':
+      'Dopasowanie {entry} do {assets} na {account} już się nie liczy: {asset} nie ma już w ewidencji. Właściciel lub wskazany zatwierdzający może cofnąć dopasowanie, aby usunąć ten komunikat.',
+    'assets.match.lapsed.notOnAccount':
+      'Dopasowanie {entry} do {assets} na {account} już się nie liczy: konto umorzenia {asset} to już nie {account}. Właściciel lub wskazany zatwierdzający może cofnąć dopasowanie, aby usunąć ten komunikat.',
+    'assets.match.lapsed.beforeOpening':
+      'Dopasowanie {entry} do {assets} na {account} już się nie liczy: bilans otwarcia {asset} obejmuje teraz {date}, więc liczenie także tego zapisu liczyłoby go dwa razy. Właściciel lub wskazany zatwierdzający może cofnąć dopasowanie, aby usunąć ten komunikat.',
+    'assets.match.lapsed.beforeInService':
+      'Dopasowanie {entry} do {assets} na {account} już się nie liczy: {asset} ma teraz datę przyjęcia do używania po {date}. Właściciel lub wskazany zatwierdzający może cofnąć dopasowanie, aby usunąć ten komunikat.',
+    'assets.match.lapsed.afterDisposal':
+      'Dopasowanie {entry} do {assets} na {account} już się nie liczy: {entry} ma datę późniejszą niż likwidacja {asset}. Właściciel lub wskazany zatwierdzający może cofnąć dopasowanie, aby usunąć ten komunikat.',
+    'assets.match.sources.title': 'Skąd pochodzi jego amortyzacja',
+    'assets.match.sources.split':
+      'Bilans otwarcia {opening} · Zapisy wskazujące środek {linked} · Dopasowane przez osobę {matched}',
+    'assets.match.sources.match':
+      '{entry} ({date}): {amount}, dopasował(a) {who}',
+    'assets.match.sources.lapsed':
+      'Dopasowanie {entry} do tego środka już się nie liczy.',
+    'assets.match.sources.see': 'Zobacz {account}',
+    'assets.match.orphan.title':
+      'Dopasowania, które już się nie liczą, na kontach spoza tej ewidencji',
+    'assets.match.orphan.line':
+      '{account}: żaden środek w tym widoku ewidencji nie używa tego konta.',
+    'assets.match.orphan.section':
+      'Żaden środek w tym widoku ewidencji nie używa {account}. Dopasowania poniżej już się nie liczą w księgach w obecnym stanie. Właściciel lub wskazany zatwierdzający może je cofnąć.',
+    'assets.match.checking': 'Sprawdzanie dopasowań, które już się nie liczą…',
+    'assets.match.backDone':
+      'Dopasowanie cofnięte. Nie ma tu już dopasowań, które przestały się liczyć, do przejrzenia.',
+    'assets.match.backTaken': 'Dopasowanie cofnięte.',
+    'assets.match.checkedNone': 'Nie ma tu nieaktualnych dopasowań do przejrzenia.',
+    'assets.match.backStale':
+      'Dopasowanie cofnięte. Nie udało się odświeżyć listy dopasowań, które już się nie liczą, więc może być niepełna. Spróbuj ponownie.',
+    'assets.match.ineligible.BEFORE_OPENING':
+      '{name}: wprowadzony z bilansem otwarcia na {date}; ten zapis należy do tej historii.',
+    'assets.match.ineligible.BEFORE_IN_SERVICE':
+      '{name}: przyjęty do używania {date}, po tym zapisie.',
+    'assets.match.ineligible.ASSET_DISPOSED':
+      '{name}: ma zaksięgowaną likwidację ({date}); dopasowanie tego nie zmieni.',
+    'assets.match.ineligible.DEPRECIATION_DRAFT_PENDING':
+      '{name}: ma amortyzację w niezaksięgowanym szkicu; najpierw go zaksięguj albo odrzuć.',
+    'assets.match.ineligible.ASSET_DRAFT_PENDING':
+      '{name}: jest w niezaksięgowanym szkicu, na przykład likwidacji; najpierw go zaksięguj albo odrzuć.',
+    'assets.match.ineligible.unknown': '{name}: nie może przyjąć tego zapisu.',
     'assets.status.notInService': 'Nieprzyjęty do używania',
     'assets.status.inService': 'W użyciu',
     'assets.status.fullyDepreciated': 'W pełni umorzony',

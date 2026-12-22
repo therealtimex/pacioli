@@ -551,12 +551,14 @@ The register counts only the journal lines that name an asset (`fixedAsset`), an
 A person says which assets a posted entry naming no asset belongs to. The entry stays posted as it is: nothing is edited, cancelled or booked again.
 
 - **Reading (agents and people):** `get_fixed_asset_match_candidates { asOf, account?, asset? }` (and `GET /api/view/fixed-asset-matches?asOf&account?`). Per accumulated depreciation account: `state`, and `entries`, each with:
-  - `content`: the posted head (date, remark, reference), lines and ledger rows, and `fingerprint` (sha-256 over all of it);
+  - `content`: the posted head (date, type, remark, reference), its lines (`account`, `debit`, `credit`, `party`, `costCenter`, `project`, `donorRestriction`, `allocationSchedule`, `fixedAsset`; null when a line has none), and `fingerprint` (sha-256 over those, the entry's status and its live ledger rows, which are the posting of those lines and aren't served);
   - `remaining`: what it holds naming no asset on this account, signed (credit positive); `kind` `depreciation` or `reversal`;
   - `eligible` (each with `scheduleMonth`, `bookedInMonth` and any `duplicate`) and `ineligible` (`BEFORE_OPENING`, `BEFORE_IN_SERVICE`, `ASSET_DISPOSED`, `DEPRECIATION_DRAFT_PENDING`, `ASSET_DRAFT_PENDING`: any other open draft naming the asset, such as a disposal with no catch-up);
   - `fit`: `exact` (one asset's month), `split` (the eligible assets' months add up), `ambiguous` (several fit; nothing suggested), `reversal` (one earlier entry of that size), or `none`; `proposal` for exact, split and reversal only. A suggestion counts for nothing.
   - `matchable`, or `notMatchable`: `OPENING_ENTRY` (the entry that starts the books), `HAND_BOOKED_DISPOSAL`, `MATCH_EXISTS`, `MATCH_LAPSED`.
   - And the account's `matched`, `lapsed` and `history` (every decision, never removed).
+  - `inRegister`: `true` for an account the register lists as at the date. An account it doesn't list (no asset in that register view uses it: its only asset moved to another account or was removed) is still served when it has a lapsed match, so a person can see it and take it back: `inRegister: false`, `state: null` (no tie state is served: never read it as `reconciled` or as a tie), no `entries`, its `matched`, `lapsed` and `history`. These come after the register's accounts, by account name, and aren't served with an `asset` filter. The register's own tie is unchanged.
+  - Each `lapsed` item (here and in the register's `lapsedMatches`) names its `account`: where the match was made and is taken back, which may no longer be the asset's account.
 - **Recording (a person only):** `POST /api/approvals/fixed-asset-match`:
   - `{ answer: matched, entry, account, fingerprint, entryAmount, allocations: [{ asset, amount }], acknowledge?: [DUPLICATE_PERIOD], note, approverId, approverKind }`;
   - `{ answer: unmatched, entry, account, note, approverId, approverKind }` takes the match back.
