@@ -319,6 +319,23 @@ inCompany('two schedules on one bill', async (t, c) => {
   t.equal((await c.at('2026-03-31')).ties, true, 'and it ties');
 });
 
+inCompany('made in an older version, with the full amount', async (t, c) => {
+  const a = await c.invoice('2026-03-02', 6);
+  await c.giveBack(a, '2026-03-10', 2);
+  await c.plan('A', a);
+  // Before #283 the tool took what the bill posted, whatever was returned.
+  await c.knex('AllocationSchedule')
+    .where({ name: 'A' })
+    .update({ total: '6000000' });
+  const march = await c.month('2026-03');
+  t.deepEqual(
+    [linesOf(march), told(march)],
+    [[['A', 666667]], [['A', 'reduced', 4 * M]]],
+    'it spreads what was left when it was made, and is named'
+  );
+  t.equal((await c.at('2026-03-31')).ties, true, 'and it ties');
+});
+
 inCompany('more returned than an opening had left', async (t, c) => {
   const a = await c.invoice('2026-01-05', 12);
   await c.plan('O', a, {
