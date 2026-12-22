@@ -442,6 +442,22 @@ test('billed on the order, back and sent again: its credit note first', async (t
   t.end();
 });
 
+test('credited already: not asked for a credit note again', async (t) => {
+  const o = await order([[DEC, 2]]);
+  const x = await bill(o, 2);
+  await post('SalesInvoice', x);
+  await giveBack(o.shipments[0], 1, new Date(2026, 11, 30));
+  await creditPart(x, 1);
+  await ship(o, '2026-12-31', 1);
+  const d = await fromShipment(o.shipments[1]);
+  t.equal(d.grandTotal, '1080000.00', 'its own 1: taken');
+  const e = await raise(d.name, 2);
+  t.equal(e.details?.reason, 'VAT_CUT_ENDED');
+  t.match(e.message, /can have 1 at 8%, not 2/);
+  t.doesNotMatch(e.message, /credit note/);
+  t.end();
+});
+
 test('a credit note that isn’t enough: says what it leaves', async (t) => {
   const o = await order([
     [DEC, 3],
