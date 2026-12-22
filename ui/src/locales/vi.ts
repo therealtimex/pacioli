@@ -403,9 +403,10 @@ export default language({
     'signedPosting.movedOut': 'Khi gửi duyệt, khoản thanh toán này sẽ ghi {whole} ra khỏi {account} rồi ghi {back} vào lại. Nay chỉ ghi một lần {now} ra. Số dư, số nợ được thanh toán và khoản xóa nợ không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
     'signedPosting.movedNone': 'Khi gửi duyệt, khoản thanh toán này sẽ ghi {whole} vào và ra {account}. Không có tiền thực thu, thực chi, nên nay không ghi gì vào tài khoản đó. Số dư, số nợ được thanh toán và khoản xóa nợ không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
     'books.oldWriteOffs': 'Số phát sinh thu và chi đều gồm {amount} không thực thu, thực chi: chênh lệch được ghi giảm khi thanh toán. Số dư là đúng.',
-    'books.oldWriteOffTax.paid': 'Số thuế phát sinh và số thuế đã nộp trong kỳ đều bị tính thừa {amount} do chênh lệch được ghi giảm khi thanh toán, không phải tiền thuế đã nộp. Số cuối kỳ là đúng.',
-    'books.oldWriteOffTax.payable': 'Số thuế phải nộp ở đây bị tính thừa {amount} do chênh lệch được ghi giảm khi thanh toán. Đừng nộp thuế theo dòng này. Số dư tài khoản thuế là đúng.',
-    'books.oldWriteOffTax.refunded': 'Số thuế đầu vào và số thuế đã được hoàn trong kỳ đều bị tính thừa {amount} do chênh lệch được ghi giảm khi thanh toán, không phải tiền thuế được hoàn. Số cuối kỳ là đúng.',
+    'books.correctedTax.paid': 'Đã sửa: trước khi Pacioli được cập nhật cho đơn vị này ngày {date}, sổ này thể hiện số thuế GTGT phát sinh và số thuế GTGT đã nộp trong kỳ cao hơn {amount}. Số cuối kỳ không đổi.',
+    'books.correctedTax.payable': 'Đã sửa: trước khi Pacioli được cập nhật cho đơn vị này ngày {date}, sổ này thể hiện số thuế GTGT phải nộp cao hơn {amount}.',
+    'books.correctedTax.refunded': 'Đã sửa: trước khi Pacioli được cập nhật cho đơn vị này ngày {date}, sổ này thể hiện số thuế GTGT đầu vào và số thuế GTGT đã được hoàn trong kỳ cao hơn {amount}. Số cuối kỳ không đổi.',
+    'books.correctedTax.keep': 'Hãy giữ lại bản đã ký. Nếu báo cáo tài chính của năm đó đã nộp, hãy nhờ kế toán sửa chữa và thuyết minh trên sổ kế toán của năm phát hiện sai sót.',
     'signedPosting.roundedApart': 'Số tiền ở đây đã làm tròn nên hai cột tổng lệch nhau {difference}. Sổ ghi đúng số lẻ và vẫn cân.',
     'forms.oldWriteOffs': 'Tài khoản {account}: số phát sinh Nợ và Có đều gồm {amount} không thực thu, thực chi: chênh lệch được ghi giảm khi thanh toán. Số dư là đúng.',
     'signedPosting.pricingTitle':

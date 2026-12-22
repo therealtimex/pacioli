@@ -15,6 +15,7 @@ import * as download from '../src/lib/download';
 import * as focusHeading from '../src/lib/focusHeading';
 import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
+import { day } from '../src/lib/format';
 import { batchBalanceIssue, batchRow } from '../src/lib/view';
 import { S12_TIES } from '../gallery/sample/accountingBooks';
 import { mountPage, renderSfc, settle } from './sfc';
@@ -288,14 +289,23 @@ test('issue 263: the lines under an older period’s books', async (t) => {
       const tax = text(
         await renderSfc(
           file,
-          withLines({ oldWriteOffTax: [{ kind, amount: '12345.00' }] })
+          withLines({
+            correctedTax: [
+              { kind, amount: '12345.00', updatedOn: '2027-01-04' },
+            ],
+          })
         )
       );
       t.ok(
         tax.includes(
-          tidy(translate(lang, `books.oldWriteOffTax.${kind}`, { amount }))
-        ),
-        `${lang}: a tax book, ${kind}`
+          tidy(
+            translate(lang, `books.correctedTax.${kind}`, {
+              amount,
+              date: day('2027-01-04', lang),
+            })
+          )
+        ) && tax.includes(tidy(translate(lang, 'books.correctedTax.keep'))),
+        `${lang}: a VAT book, ${kind}: the amount, the day, what to keep`
       );
     }
   }
