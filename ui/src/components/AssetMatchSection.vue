@@ -386,7 +386,7 @@ const heldText = computed(() => {
   return next ? `${h.text} ${next}` : h.text;
 });
 /** Said at the top of the section, by the page (it outlives a reread). */
-function hold(h: Omit<Held, 'account'>) {
+function holdHere(h: Omit<Held, 'account'>) {
   said.value = props.hold ? '' : h.text;
   props.hold?.(h);
 }
@@ -458,7 +458,7 @@ async function confirm() {
       // Another review is open: this one's answer is said above it, and that
       // review, its text and the focus are left alone.
       if ((old || unsure) && owns(tok))
-        hold({ tone: 'refused', text: words, standing: null });
+        holdHere({ tone: 'refused', text: words, standing: null });
       if (old) void props.reload();
       return;
     }
@@ -499,7 +499,7 @@ async function confirm() {
       return now ? notNow(f, owns(tok)) : gone(f, owns(tok));
     form.value = null;
     if (!now && props.open === f.key) emit('update:open', null);
-    hold({ tone: 'refused', text: words, standing: null });
+    holdHere({ tone: 'refused', text: words, standing: null });
     void focusAfterIfStill(`#${props.sectionId}-held`, from);
     return;
   }
@@ -694,7 +694,7 @@ async function takeBack() {
       const own = owns(tok);
       if (mine) back.value = null;
       if (own || (mine && alive))
-        hold({ tone: 'refused', text: words, standing: r.standing?.id ?? null });
+        holdHere({ tone: 'refused', text: words, standing: r.standing?.id ?? null });
       props.matchGone?.(b.id);
       if (own && mine)
         void focusAfterIfStill(`#${props.sectionId}-held`, from);
@@ -704,7 +704,7 @@ async function takeBack() {
     // After every await: still my form? (Not mine: mark nothing on it.)
     if (!mine) {
       if (unsure && owns(tok))
-        hold({ tone: 'refused', text: words, standing: null });
+        holdHere({ tone: 'refused', text: words, standing: null });
       return;
     }
     b.error = words;
@@ -731,7 +731,7 @@ async function takeBack() {
   // Task fa6: whether it counted changed since the form was opened: what it
   // did now, kept through the reread (a match-only section would go).
   if (id === b.id && lapsed !== b.lapsed && (lapsed || changes))
-    hold({
+    holdHere({
       tone: 'done',
       text: t(
         lapsed

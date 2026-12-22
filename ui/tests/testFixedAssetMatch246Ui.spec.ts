@@ -613,7 +613,10 @@ function stub(over: Partial<Server> = {}) {
             // An accepted answer always holds the decision (task fa6: one
             // without it is no answer, testFixedAssetTakeBackNamed246Ui).
             return out?.success === true && !('match' in out)
-              ? { match: { id: 'recorded', action: (args[1] as Any).answer }, ...out }
+              ? {
+                  match: { id: 'recorded', action: (args[1] as Any).answer },
+                  ...out,
+                }
               : out;
           }
           if (name === 'periodLock') {

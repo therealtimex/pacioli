@@ -1071,6 +1071,43 @@ test('fa6 page: no answer to a Take back: not known; the form and note stay; wri
   }
 });
 
+test('fa6 page: no answer, another form open there by then: said at the top of the section, that form left alone', async (t) => {
+  for (const kind of ['match', 'back'] as const) {
+    const { m, s } = await open();
+    try {
+      let answer: () => void = noop;
+      s.post = () =>
+        new Promise(
+          (_, no) =>
+            (answer = () => no(new ApiError(0, 'NETWORK', 'Failed to fetch')))
+        );
+      if (kind === 'match') {
+        await review(m, 'JV-1007');
+        await send(m.one('match-form'));
+        await review(m, 'JV-1005');
+      } else {
+        await openBack(m, 'JV-1010');
+        await sendBack(m, 'JV-1010');
+        await openBack(m, 'JV-1012');
+      }
+      const reads = s.reads;
+      const n = focused.length;
+      answer();
+      await settle(24);
+      t.match(held(m), /^No answer came from the server/, `${kind}: said`);
+      t.equal(s.reads, reads, `${kind}: nothing read`);
+      t.equal(focused.length, n, `${kind}: focus not moved`);
+      t.equal(
+        noteOf(m.one(kind === 'match' ? 'match-note' : 'match-back-note')),
+        NOTE,
+        `${kind}: the open form keeps its note`
+      );
+    } finally {
+      m.unmount();
+    }
+  }
+});
+
 test('fa6 page: no answer, then Take back again: the refusal names who took it back, and nothing replaces it', async (t) => {
   const { m, s } = await open();
   try {
