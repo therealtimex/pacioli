@@ -493,7 +493,7 @@ function worthWords(doc: Doc, below: BelowZero, cancelling: boolean): string {
 const staysWords = (why: string) =>
   `The goods went out later at a cost that counted on it, and that can't be done again: ${why}.`;
 const DEARER = 'The goods there cost less than this document takes out.';
-const ACCOUNTANT = 'ask your accountant for a correcting entry.';
+export const ACCOUNTANT = 'ask your accountant for a correcting entry.';
 
 /** Refuses to post `doc` when it would leave goods worth less than nothing. */
 export async function assertWorthKept(
@@ -537,7 +537,7 @@ export async function assertWorthKept(
 export interface WorthBelow {
   /** What it would leave, in words. */
   what: string;
-  /** Set when nothing can be put right first: the refusal, in words. */
+  /** Set when no steps are known: the refusal, in words, but for its end. */
   final?: string;
   /** With `final`: the later document that stays. */
   by?: string;
@@ -562,10 +562,9 @@ export async function worthOnCancel(
   const below = firstBelowZero(fyo, doc, entries, date, decimals);
   if (!below) return null;
   const what = worthWords(doc, below, true);
-  const leave = `Leave this document as it is, and ${ACCOUNTANT}`;
   const cancelFirst = laterDocuments(fyo, below.outflows);
   if (!cancelFirst.length)
-    return { what, final: `${what} ${DEARER} ${leave}`, cancelFirst };
+    return { what, final: `${what} ${DEARER}`, cancelFirst };
   const { lockDate } = await getPeriodLock(fyo);
   const stays = await whyTheyStay(fyo, cancelFirst, lockDate);
   const whys = cancelFirst.map((d) => {
@@ -577,7 +576,7 @@ export async function worthOnCancel(
   if (open.length) return { what, cancelFirst: open };
   return {
     what,
-    final: `${what} ${staysWords(whys[0] ?? '')} ${leave}`,
+    final: `${what} ${staysWords(whys[0] ?? '')}`,
     by: labelOf(cancelFirst[0]),
     cancelFirst: [],
   };

@@ -1,15 +1,19 @@
 /**
- * Issue 281 (verdicts v7 to v9): when a cancel is refused and names documents
+ * Issue 281 (verdicts v7 to v10): when a cancel is refused and names documents
  * to cancel first, doing exactly that has to work, to the end. Random stock
  * histories at mixed prices, each with invoiced sales that stay: every
  * document's cancel is tried, and every way out a refusal names is carried
  * out: each step in its order, then the document itself. Where a refusal says
- * to leave it, cancelling the open documents that are short must not help
- * (`inTheWay`: the short one is itself named as one that stays).
+ * to leave it, or that no steps were found, cancelling the open documents that
+ * are short must not help (`inTheWay`: the short one is itself named as one
+ * that stays). Where it says to leave it, nor may cancelling all the others
+ * that can be (`proved`). `hidden`: no steps were found, though there are some.
+ * Its words claim no more than that.
  *
  * 236 to 405 are ones in which steps were named that didn't work; 23, 32 and
  * 39 said to leave it where a way existed (verdict v9). FROM and SEEDS ask
- * others: 960 were, under each method. All names and figures are made up
+ * others, and SAME=1 with about three documents a day: 960 of each were, under
+ * each method. All names and figures are made up
  * (shared rule 9).
  */
 import { ModelNameEnum } from 'models/types';
@@ -26,10 +30,12 @@ import { getItem, getStockMovement, getStockTransfer } from './helpers';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
-const { FROM, SEEDS } = process.env;
+const { FROM, SEEDS, SAME } = process.env;
 const HISTORIES = SEEDS
   ? [...Array(Number(SEEDS)).keys()].map((i) => i + Number(FROM ?? 1))
   : [1, 2, 3, 4, 5, 6, 7, 8, 236, 240, 259, 297, 335, 405, 23, 32, 39];
+/** Those with about three documents a day. */
+const SAME_DAY = [2, 45, 106, 330];
 const PLACES = ['Bay A', 'Bay B'];
 const PARTY = 'Corvale Parts';
 const day = (n: number) => new Date(2026, 2, n, 12);
@@ -55,7 +61,8 @@ function numbers(seed: number) {
   };
 }
 
-function history(seed: number): Op[] {
+/** `same`: about three documents a day, in the order they are posted. */
+function history(seed: number, same: boolean): Op[] {
   const next = numbers(seed);
   const int = (a: number, b: number) => a + Math.floor(next() * (b - a + 1));
   const pick = <T>(l: T[]) => l[int(0, l.length - 1)];
@@ -67,6 +74,7 @@ function history(seed: number): Op[] {
       const [a, b] = [int(3, n - 1), int(3, n - 1)];
       [days[a], days[b]] = [days[b], days[a]];
     }
+  if (same) for (const [i, on] of days.entries()) days[i] = Math.ceil(on / 3);
   // First two receipts and an invoiced sale, that can't be cancelled again.
   return days.map((on, i) => {
     const kind: Op['kind'] =
@@ -116,6 +124,12 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     })) as Any;
     await doc.cancel();
   };
+  /** Cancels it: null, or why not. */
+  const goes = (schemaName: string, name: string): Promise<Error | null> =>
+    cancel(schemaName, name).then(
+      () => null,
+      (e: Error) => e
+    );
   /** What the stock manager says of its cancel, as things are. */
   const tooFew = async (doc: Any): Promise<Error | null> =>
     (
@@ -213,14 +227,19 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
       worth: 0,
       refused: 0,
       tried: 0,
+      proved: 0,
+      hidden: 0,
       inTheWay: 0,
       free: 0,
     };
-    for (const seed of HISTORIES) {
-      const ops = history(seed);
+    for (const [seed, same] of [
+      ...HISTORIES.map((h) => [h, SAME === '1'] as const),
+      ...(SEEDS ? [] : SAME_DAY.map((h) => [h, true] as const)),
+    ]) {
+      const ops = history(seed, same);
       // Each document's cancel is asked of the same history made anew.
       for (const [asked] of ops.entries()) {
-        const item = `Item ${seed}-${asked}`;
+        const item = `Item ${seed}-${asked}${same ? ' same day' : ''}`;
         for (const name of [item, `${item} made`])
           await fyo.doc.getNewDoc('Item', getItem(name, 10)).sync();
         const docs: Any[] = [];
@@ -231,20 +250,20 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
         const doc = docs[asked];
         if (!docs[2]) t.fail(`seed ${seed}: no invoiced sale`);
         if (!doc || ops[asked].kind === 'bill') continue;
-        const said = await cancel(doc.schemaName, doc.name).then(
-          () => null,
-          (e: Error) => e
-        );
+        const said = await goes(doc.schemaName, doc.name);
         if (!said) {
           count.free++;
           continue;
         }
-        const text = `seed ${seed}, document ${asked} of ${JSON.stringify(
+        const text = `seed ${seed}${
+          same ? ' same day' : ''
+        }, document ${asked} of ${JSON.stringify(
           ops.map((o, i) => (docs[i] ? { ...o, name: docs[i].name } : null))
         )}`;
         if (!(said instanceof LaterDocumentsError)) {
           count.refused++;
-          if (!said.message.includes('Leave this document as it is')) continue;
+          const leave = said.message.includes('Leave this document as it is');
+          if (!leave && !said.message.includes('found no steps')) continue;
           // No open document that is short of goods may have been a way out.
           let gone = 0;
           for (;;) {
@@ -257,21 +276,30 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
               said instanceof TooFewLeftError &&
               said.keeps.some((k) => k.referenceName === referenceName);
             if (stays && !invoiced.has(referenceName)) count.inTheWay++;
-            if (stays) break;
-            const no = await cancel(referenceType, referenceName).then(
-              () => null,
-              (x: Error) => x
-            );
-            if (no) break;
+            if (stays || (await goes(referenceType, referenceName))) break;
             gone++;
           }
-          if (!gone) continue;
-          count.tried++;
-          const e = await cancel(doc.schemaName, doc.name).then(
-            () => null,
-            (x: Error) => x
-          );
-          if (!e) t.fail(`${gone} short ones first: ${said.message}; ${text}`);
+          if (gone) {
+            count.tried++;
+            if (!(await goes(doc.schemaName, doc.name))) {
+              t.fail(`${gone} short ones first: ${said.message}; ${text}`);
+              continue;
+            }
+          }
+          // Nor, where it says to leave it, any others: all that can go, go.
+          let left = docs.filter((d) => d && d !== doc);
+          for (let before = -1; before !== left.length; ) {
+            before = left.length;
+            const still: Any[] = [];
+            for (const d of [...left].reverse())
+              if (await goes(d.schemaName, d.name)) still.unshift(d);
+            left = still;
+          }
+          const no = await goes(doc.schemaName, doc.name);
+          if (leave) count.proved++;
+          else if (!no) count.hidden++;
+          if (leave && !no)
+            t.fail(`all others first: ${said.message}; ${text}`);
           continue;
         }
         const steps = [
@@ -280,10 +308,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
         ];
         let e: Error | null = null;
         for (const [schemaName, name] of steps) {
-          e = await cancel(schemaName, name).then(
-            () => null,
-            (x: Error) => x
-          );
+          e = await goes(schemaName, name);
           if (!e) continue;
           t.fail(`${name} of ${said.message}: ${e.message}; ${text}`);
           break;

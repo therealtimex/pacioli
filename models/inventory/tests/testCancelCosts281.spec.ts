@@ -849,6 +849,91 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     t.end();
   });
 
+  test(`${method}: a transfer and the sale of its goods on one day`, async (t) => {
+    await goods('Sedge');
+    await receive(1, 'Sedge', 50, 10);
+    const second = await receive(2, 'Sedge', 50, 12);
+    const moved = await move(MaterialTransfer, 10, [
+      { item: 'Sedge', quantity: 30, from: A, to: B },
+    ]);
+    const sold = await ship(10, 'Sedge', 10, B);
+    const late = await ship(4, 'Sedge', 45);
+    await bill(late);
+    const e = await refusal(second);
+    t.deepEqual(named(e.cancelFirst), [sold.name, moved.name], e.message);
+    t.deepEqual(named(e.keeps), [late.name]);
+    for (const d of [sold, moved, second]) await cancel(d);
+    t.end();
+  });
+
+  test(`${method}: a step whose goods another took, whose cost didn't count it`, async (t) => {
+    await goods('Kapok');
+    const first = await receive(1, 'Kapok', 10, 10);
+    const gone = await receive(1, 'Kapok', 10, 10, B);
+    const sold = await ship(6, 'Kapok', 10, B);
+    const moved = await move(MaterialTransfer, 5, [
+      { item: 'Kapok', quantity: 10, from: A, to: B },
+    ]);
+    await cancelAsBefore(gone);
+    const e = await refusal(first);
+    t.deepEqual(named(e.cancelFirst), [sold.name, moved.name], e.message);
+    for (const d of [sold, moved, first]) await cancel(d);
+    t.end();
+  });
+
+  test(`${method}: "leave it" only where that is proved`, async (t) => {
+    const leave = 'Leave this document as it is, and ask your accountant.';
+    const none =
+      'Pacioli found no steps that make this cancel work. Ask your accountant before you cancel or change anything.';
+    // The invoiced sale took more than the first receipt had: proved, though
+    // a transfer can be cancelled.
+    await goods('Esparto', 'Bulrush');
+    await receive(1, 'Esparto', 40, 10);
+    const never = await receive(2, 'Esparto', 44, 10);
+    await move(MaterialTransfer, 3, [
+      { item: 'Esparto', quantity: 31, from: A, to: B },
+    ]);
+    await bill(await ship(4, 'Esparto', 45));
+    const proved = await tooFew(never);
+    t.ok(proved.message.endsWith(leave), proved.message);
+    // Without the transfer there would be enough: a way, but not found.
+    await receive(1, 'Bulrush', 56, 10);
+    const second = await receive(2, 'Bulrush', 44, 10);
+    const moved = await move(MaterialTransfer, 3, [
+      { item: 'Bulrush', quantity: 31, from: A, to: B },
+    ]);
+    await bill(await ship(4, 'Bulrush', 37));
+    const e = await tooFew(second).catch((x: Error) => x);
+    if (e instanceof LaterDocumentsError)
+      t.deepEqual(named(e.cancelFirst), [moved.name], e.message);
+    else t.ok(e.message.endsWith(none), e.message);
+    await cancel(moved);
+    await cancel(second);
+    t.end();
+  });
+
+  test(`${method}: a draft return is named before the steps`, async (t) => {
+    await goods('Withy');
+    const first = await receive(1, 'Withy', 50, 10);
+    await receive(2, 'Withy', 50, 10);
+    const sold = await ship(3, 'Withy', 30);
+    const draft = (await (await fresh(first)).getReturnDoc()) as Any;
+    await draft.set('date', day(4));
+    await draft.items[0].set('quantity', -5);
+    await draft.sync();
+    const e = await refusal(first);
+    t.ok(
+      e.message.includes(
+        `Nothing was cancelled. Before anything else, delete its draft return ${draft.name}: this can't be cancelled while there is one. First cancel`
+      ),
+      e.message
+    );
+    t.deepEqual(named(e.cancelFirst), [sold.name]);
+    await (await fresh(draft)).delete();
+    for (const d of [sold, first]) await cancel(d);
+    t.end();
+  });
+
   test(`${method}: asked again at most so many times, and it says so`, async (t) => {
     const names = [...Array(ROUNDS_ASKED + 5).keys()].map((i) => `Bead ${i}`);
     await goods(...names);
