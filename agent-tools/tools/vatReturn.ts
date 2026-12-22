@@ -265,6 +265,9 @@ function returnFigures(
   };
 }
 
+/** "1332" of "1332 - Thuế …". */
+const codeOfName = (name: string) => name.split(' - ')[0].trim();
+
 interface LedgerRow {
   account: string;
   debit: unknown;
@@ -302,6 +305,26 @@ export async function inputVatBefore(
     b += await balanceBefore(fyo, account, fromDate);
   for (const r of held) if (r.date < fromDate) b += u(r.amount);
   return b;
+}
+
+/** Of [22]'s figure: the accounts besides 1331 that hold part of it. */
+async function otherInputsBefore(
+  fyo: Fyo,
+  others: string[],
+  held: HeldTaxRow[],
+  fromDate: string
+): Promise<string[]> {
+  const found = new Set<string>();
+  for (const account of others)
+    if ((await balanceBefore(fyo, account, fromDate)) !== ZERO)
+      found.add(account);
+  const holding = new Map<string, Units>();
+  for (const r of held)
+    if (r.date < fromDate)
+      holding.set(r.holding, (holding.get(r.holding) ?? ZERO) + u(r.amount));
+  for (const [account, amount] of holding)
+    if (amount !== ZERO) found.add(account);
+  return [...found].sort();
 }
 
 /**
@@ -750,6 +773,10 @@ export const getVatReturnTool: ReadTool = {
       (await balanceBefore(fyo, outAccount.name, p.fromDate));
     const fromLedger22 = !foreignBooks && net22 > ZERO ? net22 : ZERO;
     const v22 = st[22] ?? fromLedger22;
+    const others22 =
+      foreignBooks || st[22] !== null
+        ? []
+        : await otherInputsBefore(fyo, inputs.slice(1), held, p.fromDate);
     // What earlier versions had here: 1331 alone, nothing held.
     const old22 =
       (await inputVatBefore(fyo, inputs.slice(0, 1), [], p.fromDate)) +
@@ -936,7 +963,10 @@ export const getVatReturnTool: ReadTool = {
         // r182 (verifier r136 S3-2): when the ledger's figure isn't the last
         // return's [43].
         ...(!foreignBooks && st[22] === null
-          ? { caveat: LEDGER_22_CAVEAT }
+          ? {
+              caveat: LEDGER_22_CAVEAT,
+              ...(others22.length ? { otherAccounts: others22 } : {}),
+            }
           : {}),
       }),
       line('23', 'Giá trị hàng hóa, dịch vụ mua vào', v23, fctPart(fctBase)),
@@ -1127,9 +1157,10 @@ export const getVatReturnTool: ReadTool = {
         code: 'LEDGER_DIFFERS',
         message: `The ledger differs from the return: 33311 ${
           tie.outputVat.ledger
-        } against [28] ${tie.outputVat.declared28}, 1331 ${
-          tie.inputVat.ledger
-        } against [24] ${
+        } against [28] ${tie.outputVat.declared28}, ${[
+          '1331',
+          ...(tie.inputVat.otherAccounts ?? []).map(codeOfName),
+        ].join(' + ')} ${tie.inputVat.ledger} against [24] ${
           tie.inputVat.declared24
         }; the entries in ledger.differences are on those accounts but not on an invoice in the VAT lists.${
           partyWithheld.length

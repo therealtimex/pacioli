@@ -2438,6 +2438,8 @@ export default language({
     'vatReturn.col.indicator': 'Chỉ tiêu',
     'vatReturn.col.label': 'Nội dung',
     'vatReturn.col.value': 'Số tiền',
+    'vatReturn.source.ledgerOf':
+      'Theo sổ cái ({accounts} trừ 33311 ngày trước kỳ)',
     'vatReturn.source.ledger': 'Theo sổ cái (1331 trừ 33311 ngày trước kỳ)',
     'vatReturn.source.ledger.owner': 'Theo sổ của bạn, ngày trước kỳ',
     'vatReturn.source.stated': 'Theo số đã nhập',
@@ -2521,6 +2523,8 @@ export default language({
       'Tất cả hóa đơn: {count}',
     'vatReturn.changes.earlier':
       '[22] cũng đã thay đổi do một kỳ trước: xem ghi chú dưới chỉ tiêu này trong tờ khai. Phần dưới đây chỉ nói về {period}.',
+    'vatReturn.changes.quarter':
+      'quý {n} năm {year}',
     'vatReturn.changes.before':
       'Trước',
     'vatReturn.changes.now':

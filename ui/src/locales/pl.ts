@@ -2640,6 +2640,8 @@ export default language({
     'vatReturn.col.indicator': 'Pozycja',
     'vatReturn.col.label': 'Treść',
     'vatReturn.col.value': 'Kwota',
+    'vatReturn.source.ledgerOf':
+      'Z księgi ({accounts} minus 33311 w dniu przed okresem)',
     'vatReturn.source.ledger': 'Z księgi (1331 minus 33311 w dniu przed okresem)',
     'vatReturn.source.ledger.owner': 'Z twoich ksiąg, z dnia przed okresem',
     'vatReturn.source.stated': 'Jak podano',
@@ -2723,6 +2725,8 @@ export default language({
       'Wszystkie faktury: {count}',
     'vatReturn.changes.earlier':
       '[22] też się zmieniło z powodu wcześniejszego okresu: zobacz uwagę pod tym polem w deklaracji. Dalszy tekst dotyczy tylko okresu: {period}.',
+    'vatReturn.changes.quarter':
+      '{n}. kwartał {year}',
     'vatReturn.changes.before':
       'Przedtem',
     'vatReturn.changes.now':

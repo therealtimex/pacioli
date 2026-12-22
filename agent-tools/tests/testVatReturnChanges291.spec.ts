@@ -242,6 +242,11 @@ test('291 changes: a month after a changed one: "before" is what was shown, the 
   t.equal(of('43')[0], of('22')[0], 'before: nothing in January itself');
   t.equal(changes.carriedForwardChanged, true);
   t.deepEqual(
+    january.indicators.find((i: Any) => i.id === '22').otherAccounts,
+    [at('1332'), at('1388')],
+    '[22] names what is in it besides 1331'
+  );
+  t.deepEqual(
     [changes.effect, changes.carried].map((x) =>
       x && x.now ? Number(x.now) - Number(x.before) : x
     ),

@@ -20,8 +20,8 @@ import Notice from './ui/Notice.vue';
 const props = defineProps<{ changes: VatReturnChanges; currency: string }>();
 
 const period = computed(() =>
-  vatPeriodWords(props.changes.period, session.lang, (n) =>
-    t('vatReturn.quarterN', { n })
+  vatPeriodWords(props.changes.period, session.lang, (n, year) =>
+    t('vatReturn.changes.quarter', { n, year })
   )
 );
 /** Product/UX #289: a long list opens on the key lines. */

@@ -1139,6 +1139,28 @@ test('issues 289, 291: what changed since earlier versions', async (t) => {
   t.match(p.text('vat-return-changes-why'), /All invoices: 12/, 'a fold');
   p.unmount();
 
+  // The accounts behind [22] and the tie, when there are more than 1331.
+  const { inputVat } = VAT_RETURN_OCTOBER.ledger;
+  p = await sheet({
+    ...VAT_RETURN_OCTOBER,
+    indicators: VAT_RETURN_OCTOBER.indicators.map((i) =>
+      i.id === '22'
+        ? { ...i, source: 'ledger', otherAccounts: ['1332 - X', '1388 - Y'] }
+        : i
+    ),
+    ledger: {
+      ...VAT_RETURN_OCTOBER.ledger,
+      inputVat: { ...inputVat, otherAccounts: ['1332 - X'] },
+    },
+  });
+  t.match(
+    flat(row(p.root, '22')),
+    /From the ledger \(1331 \+ 1332 \+ 1388 less 33311/
+  );
+  t.match(p.text('vat-return-tie'), /1331 \+ 1332 · \[24\]/);
+  t.match(p.text('vat-return-accounts'), /· 1331 - .* · 1332 - X/);
+  p.unmount();
+
   for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
     for (const effect of ['tooLittle', 'tooMuch', 'carried', 'both'] as const) {
       p = await sheet(
@@ -1167,8 +1189,8 @@ test('issues 289, 291: what changed since earlier versions', async (t) => {
     'the CSV: only the new figures'
   );
   t.equal(
-    v.vatPeriodWords('2026-Q4', 'en', (n) => `Quarter ${n}`),
-    'Quarter 4 2026'
+    v.vatPeriodWords('2026-Q4', 'en', (n, y) => `Quarter ${n}/${y}`),
+    'Quarter 4/2026'
   );
 
   asOwner();

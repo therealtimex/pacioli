@@ -15,6 +15,7 @@ import { hasOwnerMenu } from '../lib/nav';
 import { amt, day, today, num } from '../lib/format';
 import {
   accountCode,
+  accountCodes,
   bracketIds,
   indicatorKey,
   isSecondary,
@@ -53,7 +54,14 @@ const translated = (i: VatReturnIndicator) =>
   session.lang === 'vi' ? '' : t(indicatorKey(i.id));
 /** A source worth saying: [22] from the ledger or stated, [37]–[42] stated. */
 function sourceWords(i: VatReturnIndicator) {
-  if (i.source === 'ledger') return t(plain('vatReturn.source.ledger'));
+  if (i.source === 'ledger') {
+    const key = plain('vatReturn.source.ledger');
+    return i.otherAccounts?.length && key === 'vatReturn.source.ledger'
+      ? t('vatReturn.source.ledgerOf', {
+          accounts: accountCodes('1331', i.otherAccounts),
+        })
+      : t(key);
+  }
   if (i.source === 'stated')
     return i.fromLedger !== undefined
       ? t('vatReturn.source.statedOver', {
@@ -398,7 +406,12 @@ onBeforeUnmount(() => {
                   · [28]
                 </th>
                 <th scope="col" class="num" data-side="input">
-                  {{ accountCode(ret.ledger.inputVat.account) }}
+                  {{
+                    accountCodes(
+                      ret.ledger.inputVat.account,
+                      ret.ledger.inputVat.otherAccounts
+                    )
+                  }}
                   · [24]
                 </th>
               </tr>
@@ -451,7 +464,13 @@ onBeforeUnmount(() => {
           {{ t('vatReturn.notFilled.23a') }}
         </p>
         <p class="text-sm text-text-muted" data-test="vat-return-accounts">
-          {{ ret.ledger.outputVat.account }} · {{ ret.ledger.inputVat.account }}
+          {{
+            [
+              ret.ledger.outputVat.account,
+              ret.ledger.inputVat.account,
+              ...(ret.ledger.inputVat.otherAccounts ?? []),
+            ].join(' · ')
+          }}
         </p>
         <div v-if="ret.ledger.differences.length" class="space-y-1">
           <h3 class="font-semibold">{{ t('vatReturn.differencesTitle') }}</h3>

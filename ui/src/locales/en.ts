@@ -2497,6 +2497,8 @@ export default language({
     'vatReturn.col.indicator': 'Indicator',
     'vatReturn.col.label': 'Line',
     'vatReturn.col.value': 'Amount',
+    'vatReturn.source.ledgerOf':
+      'From the ledger ({accounts} less 33311 the day before the period)',
     'vatReturn.source.ledger': 'From the ledger (1331 less 33311 the day before the period)',
     'vatReturn.source.ledger.owner': 'From your books, the day before the period',
     'vatReturn.source.stated': 'As stated',
@@ -2580,6 +2582,8 @@ export default language({
       'All invoices: {count}',
     'vatReturn.changes.earlier':
       '[22] has changed too, because of an earlier period: see the note under it in the return. What follows is about {period} alone.',
+    'vatReturn.changes.quarter':
+      'quarter {n} of {year}',
     'vatReturn.changes.before':
       'Before',
     'vatReturn.changes.now':

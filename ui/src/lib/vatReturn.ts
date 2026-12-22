@@ -26,6 +26,8 @@ export interface VatReturnIndicator {
   basis?: 'form' | 'secondary';
   /** [22]: "ledger" or "stated"; [37]–[42]: "stated" or "not stated: 0". */
   source?: string;
+  /** [22] from the ledger: the accounts besides 1331 in it (issue 291). */
+  otherAccounts?: string[];
   /** [22] stated: what the ledger would have given. */
   fromLedger?: string;
   /** [23]–[25] (issue 128): the foreign contractors' part, in VND. */
@@ -34,6 +36,8 @@ export interface VatReturnIndicator {
 
 export interface VatReturnTieSide {
   account: string;
+  /** Issue 291: other input VAT accounts in it (1332, or held on 1388). */
+  otherAccounts?: string[];
   ledger: string;
   declared28?: string;
   declared24?: string;
@@ -367,6 +371,10 @@ export const indicatorKey = (id: string) => `vatReturn.line.${id}`;
 export const accountCode = (name: string) =>
   name.split(' - ')[0].trim() || name;
 
+/** A side's accounts by number: "1331", or "1331 + 1332". */
+export const accountCodes = (account: string, others: string[] = []) =>
+  [account, ...others].map(accountCode).join(' + ');
+
 /** A "not filled" entry's words, by its first indicator. */
 export const notFilledKey = (ids: string[]) =>
   `vatReturn.notFilled.${ids[0] ?? ''}`;
@@ -420,12 +428,12 @@ export function vatReturnCsv(r: VatReturn): string {
 export const vatReturnFileName = (r: VatReturn) =>
   `${r.form.replace(/\W+/g, '')}-${r.period}.csv`;
 
-/** A period in words: "October 2026", "Quarter 4 2026". */
+/** A period in words: "October 2026", "quarter 4 of 2026". */
 export function vatPeriodWords(
   period: string,
   lang: string,
-  quarter: (n: string) => string
+  quarter: (n: string, year: string) => string
 ): string {
   const q = QUARTER.exec(period);
-  return q ? `${quarter(q[2])} ${q[1]}` : monthWords(period, lang);
+  return q ? quarter(q[2], q[1]) : monthWords(period, lang);
 }
