@@ -505,6 +505,23 @@ test('fa4 page: with no such account: the plain empty state, and a register that
   }
 });
 
+test('fa4 page: an empty view with earlier decisions only: no notice that it doesn’t tie, no tie table', async (t) => {
+  const { matches } = faMatchOnly();
+  matches.accounts = matches.accounts.filter((a) => a.inRegister === false);
+  const m = await open(empty([]), { matches: () => clone(matches) });
+  try {
+    await waitFor(() => m.byTest('match-section').length > 0);
+    t.deepEqual(
+      ['assets-none', 'assets-orphans', 'assets-no-tie', 'assets-tie'].map(
+        (id) => m.byTest(id).length
+      ),
+      [1, 1, 0, 0]
+    );
+  } finally {
+    m.unmount();
+  }
+});
+
 test('fa4: the session as it was; forget compiled pages', (t) => {
   if (session && before) Object.assign(session.session, before);
   forgetCompiled();
