@@ -65,6 +65,20 @@ export default defineEntry({
         ]),
     },
     {
+      id: 'ten',
+      kind: 'other',
+      label: 'A bill with ten such lines',
+      render: () =>
+        note(
+          Array.from({ length: 10 }, (_, i) => ({
+            ...line,
+            line: i + 1,
+            row: `row-${i + 1}`,
+            item: `Green tea, box ${i + 1}`,
+          }))
+        ),
+    },
+    {
       id: 'long',
       kind: 'long',
       label: 'A long name (wraps at 390)',

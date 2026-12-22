@@ -1,0 +1,32 @@
+/**
+ * Issue 256: the taxes Pacioli chose on an invoice, for the note above the
+ * lines and the mark on each line (Product/UX ask 1, S2 points 2 and 4).
+ */
+import type { TaxChosen } from './view';
+
+/**
+ * The choice shown on the line at `index` (from 0), or null. The lines may be
+ * a stored snapshot while the choices follow the draft as it is now, so a
+ * line is marked only when it still has that item and tax.
+ */
+export function chosenOnLine(
+  chosen: TaxChosen[] | undefined,
+  row: Record<string, unknown>,
+  index: number
+): TaxChosen | null {
+  return (
+    chosen?.find(
+      (c) => c.line === index + 1 && c.item === row.item && c.tax === row.tax
+    ) ?? null
+  );
+}
+
+/** The choices with one explanation between them, in the lines' order. */
+export function groupChosen(chosen: TaxChosen[]): TaxChosen[][] {
+  const groups = new Map<string, TaxChosen[]>();
+  for (const c of chosen) {
+    const key = JSON.stringify([c.from, c.order ?? '']);
+    groups.set(key, [...(groups.get(key) ?? []), c]);
+  }
+  return [...groups.values()];
+}

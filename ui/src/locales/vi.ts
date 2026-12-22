@@ -9554,19 +9554,23 @@ export default language({
     'restrictions.invoice.notIncomeAt': 'Mặt hàng của dòng này ghi vào tài khoản “{account}”, không phải tài khoản doanh thu, nên dòng này không thể ghi hạn chế của nhà tài trợ. Hãy ghi khoản tài trợ bằng một mặt hàng ghi vào doanh thu; nếu dòng này không phải khoản tài trợ có hạn chế, hãy chọn Không có hạn chế của nhà tài trợ.',
     'restrictions.invoice.discounted': 'Một chính sách giá đang giảm giá cho mặt hàng của dòng này, nên dòng này không thể ghi hạn chế của nhà tài trợ: hạn chế sẽ ghi nhiều hơn số tiền thực nhận. Hãy ghi khoản tài trợ bằng một mặt hàng không được giảm giá, đúng số tiền thực nhận.',
     'taxChosen.title':
-      'Pacioli đã chọn mẫu thuế này',
+      'Mẫu thuế do Pacioli chọn',
+    'taxChosen.line':
+      'Dòng {line}',
+    'taxChosen.mark':
+      'Dòng {line}: Pacioli chọn',
     'taxChosen.counterpart.bill':
-      'Dòng {line}, {item}: {tax}. Mẫu thuế của mặt hàng là {itemTax}, dùng cho bán ra, nên Pacioli dùng mẫu mua vào cùng thuế suất và cùng loại. Hãy đối chiếu với hóa đơn của nhà cung cấp.',
+      'Mẫu thuế của mặt hàng dùng cho bán ra, nên Pacioli dùng mẫu mua vào cùng thuế suất và cùng loại. Hãy đối chiếu với hóa đơn của nhà cung cấp.',
     'taxChosen.counterpart.sale':
-      'Dòng {line}, {item}: {tax}. Mẫu thuế của mặt hàng là {itemTax}, dùng cho mua vào, nên Pacioli dùng mẫu bán ra cùng thuế suất và cùng loại. Hãy kiểm tra mẫu này có đúng với lần bán này không.',
+      'Mẫu thuế của mặt hàng dùng cho mua vào, nên Pacioli dùng mẫu bán ra cùng thuế suất và cùng loại. Hãy kiểm tra mẫu này có đúng với lần bán này không.',
     'taxChosen.order.bill':
-      'Dòng {line}, {item}: {tax}, theo đơn hàng {order}. Mẫu thuế của mặt hàng là {itemTax}, dùng cho bán ra.',
+      'Mẫu thuế của mặt hàng dùng cho bán ra, nên Pacioli dùng mẫu thuế trên đơn hàng {order}.',
     'taxChosen.order.sale':
-      'Dòng {line}, {item}: {tax}, theo đơn hàng {order}. Mẫu thuế của mặt hàng là {itemTax}, dùng cho mua vào.',
+      'Mẫu thuế của mặt hàng dùng cho mua vào, nên Pacioli dùng mẫu thuế trên đơn hàng {order}.',
     'taxChosen.orderCounterpart.bill':
-      'Dòng {line}, {item}: {tax}. Mẫu thuế trên đơn hàng {order} là {orderTax}, dùng cho bán ra, nên Pacioli dùng mẫu mua vào cùng thuế suất và cùng loại. Hãy đối chiếu với hóa đơn của nhà cung cấp.',
+      'Mẫu thuế trên đơn hàng {order} dùng cho bán ra, nên Pacioli dùng mẫu mua vào cùng thuế suất và cùng loại. Hãy đối chiếu với hóa đơn của nhà cung cấp.',
     'taxChosen.orderCounterpart.sale':
-      'Dòng {line}, {item}: {tax}. Mẫu thuế trên đơn hàng {order} là {orderTax}, dùng cho mua vào, nên Pacioli dùng mẫu bán ra cùng thuế suất và cùng loại. Hãy kiểm tra mẫu này có đúng với lần bán này không.',
+      'Mẫu thuế trên đơn hàng {order} dùng cho mua vào, nên Pacioli dùng mẫu bán ra cùng thuế suất và cùng loại. Hãy kiểm tra mẫu này có đúng với lần bán này không.',
     'draft.lineRefusal.itemDefaultTaxPurchase':
       'Mặt hàng {item} có mẫu thuế mặc định là {tax}, dùng cho bán ra. Với lần mua này, hãy chọn {takes} hoặc một mẫu thuế khác.',
     'draft.lineRefusal.itemDefaultTaxSale':

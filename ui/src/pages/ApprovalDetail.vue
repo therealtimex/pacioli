@@ -1094,6 +1094,7 @@ usePageTitle(() =>
                 :warning="null"
                 :entered="entered"
                 :tax-rates="approval.taxRates"
+                :tax-chosen="approval.taxChosen"
                 :lines="!approval.posting?.length"
                 :cancel-note="false"
                 entered-on-approval

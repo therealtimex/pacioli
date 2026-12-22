@@ -7,6 +7,7 @@ import path from 'path';
 import test from 'tape';
 import { lineRefusalWords } from '../src/lib/draftForm';
 import { session, t as words } from '../src/lib/session';
+import { groupChosen } from '../src/lib/taxChosen';
 import type { TaxChosen } from '../src/lib/view';
 import { renderSfc } from './sfc';
 
@@ -50,9 +51,9 @@ test('issue 256: the note, for a bill, a sale and an order', async (t) => {
   t.equal(await said([]), '', 'an empty list: nothing shown');
   const bill = await said([line]);
   t.ok(
-    bill.includes('Pacioli chose this tax') &&
+    bill.includes('Tax chosen by Pacioli') &&
       bill.includes(
-        'Line 1, Synthetic tea: VAT-10-IN. The item’s own tax, VAT-10-OUT, is for sales, so Pacioli used the purchase template of the same rate and kind. Check it against the supplier’s invoice.'
+        'The item’s own tax is for sales, so Pacioli used the purchase template of the same rate and kind. Check it against the supplier’s invoice. Line 1 Synthetic tea VAT-10-IN'
       ),
     bill
   );
@@ -60,7 +61,11 @@ test('issue 256: the note, for a bill, a sale and an order', async (t) => {
     [{ ...line, itemTax: 'VAT-10-IN', tax: 'VAT-10-OUT' }],
     'SalesInvoice'
   );
-  t.ok(sale.endsWith('Check that it is right for this sale.'), sale);
+  t.ok(
+    sale.includes('is for purchases') &&
+      sale.includes('Check that it is right for this sale.'),
+    sale
+  );
   const ordered = await said([
     { ...line, from: 'order', order: 'PO-1', orderTax: 'VAT-10-IN' },
     {
@@ -73,9 +78,9 @@ test('issue 256: the note, for a bill, a sale and an order', async (t) => {
     },
   ]);
   t.ok(
-    ordered.includes('as on order PO-1') &&
-      ordered.includes('Line 2, Synthetic tea') &&
-      ordered.includes('The tax on order PO-1, VAT-8-OUT, is for sales'),
+    ordered.includes('used the tax on order PO-1. Line 1 Synthetic tea') &&
+      ordered.includes('The tax on order PO-1 is for sales') &&
+      ordered.includes('Line 2 Synthetic tea'),
     ordered
   );
 });
@@ -131,4 +136,53 @@ test('issue 256: a margin set on the note stays inside its card', async (t) => {
     /ui-notice/.test(root),
     "the outer box isn't the Notice, which is full width: a batch indents it"
   );
+});
+
+test('issue 256: ten lines share one explanation', async (t) => {
+  const ten = Array.from({ length: 10 }, (_, i) => ({
+    ...line,
+    line: i + 1,
+    row: `r${i + 1}`,
+    item: `Tea ${i + 1}`,
+  }));
+  const s = await said(ten);
+  t.equal(s.split('The item’s own tax').length - 1, 1, 'explained once');
+  t.deepEqual(
+    ten.filter((c) => !s.includes(`Line ${c.line} ${c.item} VAT-10-IN`)),
+    [],
+    'every line, with its item and tax'
+  );
+  const twoOrders = groupChosen([
+    { ...line, from: 'order', order: 'PO-1' },
+    { ...line, line: 2, row: 'r2', from: 'order', order: 'PO-2' },
+  ]);
+  t.equal(twoOrders.length, 2, 'two orders: each explained with its number');
+});
+
+test('issue 256: the line’s tax is marked, only where it is still that tax', async (t) => {
+  const row = { item: line.item, quantity: '1', rate: '10', amount: '10' };
+  const marks = async (tax: string, taxChosen?: TaxChosen[]) =>
+    (
+      await renderSfc(
+        path.resolve(__dirname, '../src/components/DocumentContent.vue'),
+        {
+          snapshot: {
+            schemaName: 'PurchaseInvoice',
+            items: [
+              { ...row, tax: 'VAT-8-IN' },
+              { ...row, tax },
+            ],
+          },
+          taxChosen,
+        }
+      )
+    ).match(/Line \d+: chosen by Pacioli/g);
+  const second = [{ ...line, line: 2 }];
+  t.deepEqual(
+    await marks('VAT-10-IN', second),
+    ['Line 2: chosen by Pacioli'],
+    'the second line only, in words'
+  );
+  t.equal(await marks('VAT-5-IN', second), null, 'another tax there: no mark');
+  t.equal(await marks('VAT-10-IN'), null, 'nothing chosen: no mark');
 });

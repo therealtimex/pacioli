@@ -1504,6 +1504,7 @@ const typeName = (
                     :warning="itemWarning(warnings, item)"
                     :entered="entered.get(item.position) ?? null"
                     :tax-rates="item.taxRates"
+                    :tax-chosen="item.taxChosen"
                     :posted-in-batch="
                       !mismatch && postsExactlyInBatch(batch, item)
                     "

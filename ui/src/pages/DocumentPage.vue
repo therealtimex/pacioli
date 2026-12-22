@@ -516,6 +516,7 @@ const printing = printState();
           </p>
           <DocumentContent
             :snapshot="d"
+            :tax-chosen="state === 'draft' ? taxChosen : undefined"
             :lines="
               d.schemaName === 'JournalEntry' ||
               (isStockSchema(d.schemaName) && !d.submitted)

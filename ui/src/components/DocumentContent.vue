@@ -13,6 +13,7 @@ import {
   type SignedTaxRate,
   type Imbalance,
   type Snapshot,
+  type TaxChosen,
 } from '../lib/view';
 import { gstExportKey } from '../lib/gst';
 import { movementTypeKey } from '../lib/stock';
@@ -24,7 +25,9 @@ import {
   paymentTypeKey,
 } from '../lib/docTypes';
 import { amt, day, num } from '../lib/format';
+import { chosenOnLine } from '../lib/taxChosen';
 import Alert from './ui/Alert.vue';
+import Icon from './ui/Icon.vue';
 import LineDimensions from './LineDimensions.vue';
 import { memberTransactionKey } from '../lib/cooperative';
 
@@ -69,6 +72,11 @@ const props = withDefaults(
      * balance; then a note points to the batch's signed rows instead.
      */
     postedInBatch?: boolean;
+    /**
+     * Issue 256: the taxes Pacioli chose; each marked on its line, in the
+     * words of the note above (TaxChosenNote). Not signed.
+     */
+    taxChosen?: TaxChosen[];
   }>(),
   {
     warning: null,
@@ -80,6 +88,7 @@ const props = withDefaults(
     taxRates: null,
     onApproval: false,
     postedInBatch: false,
+    taxChosen: undefined,
   }
 );
 
@@ -728,6 +737,14 @@ const isFigure = (key: string) =>
                 :data-label="t('doc.col.tax')"
               >
                 {{ r.tax ?? '' }}
+                <span
+                  v-if="chosenOnLine(taxChosen, r, i)"
+                  class="flex items-start gap-1 mt-1 text-sm font-semibold text-status-warn-fg whitespace-normal"
+                  data-test="tax-chosen-mark"
+                  ><Icon name="warning" class="flex-shrink-0 mt-0.5" /><span>{{
+                    t('taxChosen.mark', { line: String(i + 1) })
+                  }}</span></span
+                >
               </td>
             </tr>
           </tbody>
