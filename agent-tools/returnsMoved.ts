@@ -1,8 +1,8 @@
 /**
- * Issue 273: why a return of a sale paid with loyalty points no longer posts
- * what was approved, when it wasn't edited: another return of the sale posted,
- * or was cancelled, since. What each gives back is worked out from those
- * before it, so its money, its points or their worth can change with them.
+ * Issues 273 and 288: why a return no longer posts what was approved, when it
+ * wasn't edited: another return of the same invoice posted, or was cancelled,
+ * since. What each comes to is worked out from those before it, so its money
+ * (and its points or their worth) can change with them.
  */
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
@@ -12,6 +12,8 @@ export interface ReturnsMoved {
   sale: string;
   posted: string[];
   cancelled: string[];
+  /** It gives loyalty points back too. */
+  points: boolean;
 }
 
 /** Null when none did, and for any other document. */
@@ -22,10 +24,10 @@ export async function returnsMovedSince(
   const ret = doc as Invoice;
   if (
     !since ||
-    ret.schemaName !== ModelNameEnum.SalesInvoice ||
+    (ret.schemaName !== ModelNameEnum.SalesInvoice &&
+      ret.schemaName !== ModelNameEnum.PurchaseInvoice) ||
     !ret.isReturn ||
-    !ret.returnAgainst ||
-    !ret.redeemsPoints
+    !ret.returnAgainst
   )
     return null;
   const { db } = ret.fyo;
@@ -55,7 +57,12 @@ export async function returnsMovedSince(
   const cancelled = after(true);
   const posted = after(false).filter((name) => !cancelled.includes(name));
   return posted.length || cancelled.length
-    ? { sale: ret.returnAgainst, posted, cancelled }
+    ? {
+        sale: ret.returnAgainst,
+        posted,
+        cancelled,
+        points: !!ret.redeemsPoints,
+      }
     : null;
 }
 
@@ -75,7 +82,7 @@ export function returnsMovedSentence(moved: ReturnsMoved | null): string {
   const several = moved.posted.length + moved.cancelled.length > 1;
   return ` Since approval was asked for, ${
     several ? 'other returns' : 'another return'
-  } of ${
-    moved.sale
-  } changed: ${what}. What this one gives back (money, points or their worth) is worked out from the returns before it.`;
+  } of ${moved.sale} changed: ${what}. What this one ${
+    moved.points ? 'gives back (money, points or their worth)' : 'comes to'
+  } is worked out from the returns before it.`;
 }
