@@ -135,6 +135,12 @@ test('ac1: a batch’s line and a cancel’s cards: the figures; without a write
         props: { line: { ...line, ...(payment ? { payment } : {}) } },
       });
       t.equal(flat(m.one('doc-amount')), want, `the line: ${want}`);
+      if (payment)
+        t.match(
+          String(m.one('payment-money')?.props.class),
+          /\bwhitespace-normal\b/,
+          'breaks between its figures: at 390 px the page doesn’t scroll sideways'
+        );
       m.unmount();
     }
     const doc = (o: Record<string, unknown>) => ({

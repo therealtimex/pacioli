@@ -186,7 +186,7 @@ const meta = (r: RelatedRow) =>
             :class="wholePayment(r) ? '' : 'whitespace-nowrap'"
             data-test="related-amount"
           >
-            <!-- Task ac1 (#245): with a write-off, what moved comes first. -->
+            <!-- Task ac1 (issue 245): with a write-off, what moved comes first. -->
             <PaymentMoney
               v-if="wholePayment(r)"
               :payment="wholePayment(r)!"

@@ -1042,7 +1042,7 @@ export default language({
     'amounts.beforeTax': 'Razem przed podatkiem',
     'amounts.tax': 'Podatek',
     'amounts.total': 'Razem',
-    // Task ac1 (#245): a payment with a write-off, named by its figures.
+    // Task ac1 (issue 245): a payment with a write-off, named by its figures.
     'paymentMoney.received': 'faktycznie otrzymano {amount}',
     'paymentMoney.paid': 'faktycznie zapłacono {amount}',
     'paymentMoney.writtenOff': 'odpisano {amount}',

@@ -1579,7 +1579,7 @@ export interface DocumentView {
   stockEntries: Record<string, unknown>[];
   /**
    * Issue 245 round 2 (task dw2): the Amounts box, on an invoice with a
-   * discount (off the whole invoice or, #253, on its lines alone) or a
+   * discount (off the whole invoice or, issue 253, on its lines alone) or a
    * payment with a write-off; else null.
    */
   amounts: DocumentAmounts | null;
@@ -1817,7 +1817,7 @@ function lineDiscounts(c: Snapshot): LineDiscount[] {
 const MOST_SUMS = 4096;
 
 /**
- * Task ac1 (#253): an invoice whose only discounts are on its lines: how its
+ * Task ac1 (issue 253): an invoice whose only discounts are on its lines: how its
  * total is reached, as for a discount off the whole invoice. The discount
  * is what the totals take off (D, as above), shown when it is what the
  * lines' own discounts come to, each rounded to the currency's smallest
@@ -2356,7 +2356,7 @@ export interface DocumentSummaryLine {
   total: string | null;
   /** Set when the total is in a currency other than the company's. */
   currency: string | null;
-  /** Task ac1 (#245): a payment with a write-off, the server's figures. */
+  /** Task ac1 (issue 245): a payment with a write-off, the server's figures. */
   payment?: PaymentMoney;
   /**
    * i18n key of a qualifier the document's name doesn't already say: a

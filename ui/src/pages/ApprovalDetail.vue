@@ -297,7 +297,7 @@ const facts = computed(() => {
     date: (c.date as string | undefined) ?? null,
     party: a.overview?.parties.first ?? ((c.party as string | undefined) || null),
     amount: total ? money(total.amount, total.currency) : '',
-    // Task ac1 (#245): with a write-off, the money that moved comes first.
+    // Task ac1 (issue 245): with a write-off, the money that moved comes first.
     payment: a.overview?.payment ?? null,
     currency: total?.currency ?? null,
   };

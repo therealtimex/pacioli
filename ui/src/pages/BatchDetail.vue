@@ -511,7 +511,7 @@ function rowLine(item: {
         ...line,
         total: item.total,
         currency: item.currency ?? line.currency,
-        // Task ac1 (#245): a write-off: the money that moved comes first.
+        // Task ac1 (issue 245): a write-off: the money that moved comes first.
         ...(item.payment ? { payment: item.payment } : {}),
       }
     : line;

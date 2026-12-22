@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Task ac1 (#245): a payment with a write-off, by its three figures
+ * Task ac1 (issue 245): a payment with a write-off, by its three figures
  * (lib/paymentMoney.ts): the money that moved in the place and weight the
  * amount had, then what was written off and the debt settled, quieter. No
  * part breaks inside; the line breaks between them on a narrow screen. A
@@ -28,14 +28,14 @@ const parts = computed(() =>
 </script>
 
 <template>
-  <span class="tnum" data-test="payment-money">
+  <span class="tnum whitespace-normal" data-test="payment-money">
     <template v-for="(p, i) in parts" :key="p.key"
       ><span
         class="whitespace-nowrap"
         :class="i ? 'text-sm font-normal text-text-muted' : ''"
         :data-test="`payment-${p.key}`"
         >{{ p.text }}{{ i < parts.length - 1 ? ' ·' : '' }}</span
-      >{{ i < parts.length - 1 ? ' ' : '' }}</template
+      >{{ ' ' }}</template
     >
   </span>
 </template>

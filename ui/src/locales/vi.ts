@@ -922,7 +922,7 @@ export default language({
     'amounts.beforeTax': 'Cộng tiền trước thuế',
     'amounts.tax': 'Thuế',
     'amounts.total': 'Tổng cộng',
-    // Task ac1 (#245): a payment with a write-off, named by its figures.
+    // Task ac1 (issue 245): a payment with a write-off, named by its figures.
     'paymentMoney.received': 'thực thu {amount}',
     'paymentMoney.paid': 'thực chi {amount}',
     'paymentMoney.writtenOff': 'xóa nợ {amount}',

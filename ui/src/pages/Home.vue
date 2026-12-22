@@ -465,7 +465,7 @@ function approvalCard(w: Waiting): HomeCard | null {
   if (count === 1) {
     const total = o?.overview.total;
     const docs = o?.kind === 'batch' ? o.overview.documents : 0;
-    // Task ac1 (#245): with a write-off the figure is the money that moved;
+    // Task ac1 (issue 245): with a write-off the figure is the money that moved;
     // what was settled and written off follows in the words.
     const paid = o?.overview.payment;
     const rest = paid

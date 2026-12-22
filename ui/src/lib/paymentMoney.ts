@@ -1,5 +1,5 @@
 /**
- * Task ac1 (#245; Product/UX's v0.4.38 check, P1): how a payment with a
+ * Task ac1 (issue 245; Product/UX's v0.4.38 check, P1): how a payment with a
  * write-off is named by its figures: the money that moved first, then what
  * was written off, then the debt settled: "100,000 VND received · 10,000
  * written off · 110,000 settled". Its amount alone, beside "Payment

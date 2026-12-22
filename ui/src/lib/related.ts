@@ -47,7 +47,7 @@ export interface RelatedRecord {
   date: string | null;
   party: string | null;
   total: string | null;
-  /** Task ac1 (#245): a payment with a write-off: what moved, not `total`. */
+  /** Task ac1 (issue 245): a payment with a write-off: what moved, not `total`. */
   payment?: PaymentMoney;
   currency: string | null;
   isReturn?: boolean;
