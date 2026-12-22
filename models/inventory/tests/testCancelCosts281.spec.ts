@@ -272,6 +272,8 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
       t.equal(e.reason, 'GOODS_USED_LATER', e.message);
       const order = c.counted.map((k) => later[k]).reverse();
       t.deepEqual(named(e.cancelFirst), named2(order), 'the latest first');
+      const { cancelFirst } = await costsOfCancel(await fresh(first));
+      t.deepEqual(named(cancelFirst), named2(order), 'found at once');
       t.deepEqual(e.keeps, [], 'none stays');
       t.deepEqual(await figures(...all), before, 'nothing changed');
       for (const d of order) await cancel(d);

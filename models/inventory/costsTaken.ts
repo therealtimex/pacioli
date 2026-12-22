@@ -477,7 +477,8 @@ async function stepsBefore(doc: Doc): Promise<Steps> {
       if (e) {
         // With no steps the stock manager's words name who would be short.
         const short = has.size ? await shortOne(fyo, e, kept) : null;
-        if (!short) throw tooFewError(doc, e, has, costs.keeps);
+        if (!short || has.has(idOf(short)))
+          throw tooFewError(doc, e, has, costs.keeps);
         goods = true;
         await add([short]);
         continue;
