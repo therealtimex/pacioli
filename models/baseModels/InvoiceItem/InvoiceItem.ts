@@ -1,3 +1,4 @@
+import { fromBooks } from 'models/baseModels/Invoice/bookRate';
 import { Fyo, t } from 'fyo';
 import { DocValue, DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
@@ -260,7 +261,7 @@ export abstract class InvoiceItem extends Doc {
           fieldname !== 'itemTaxedTotal' &&
           fieldname !== 'itemDiscountedTotal'
         ) {
-          return rate?.div(this.exchangeRate) ?? this.fyo.pesa(0);
+          return rate ? fromBooks(rate, this.exchangeRate) : this.fyo.pesa(0);
         }
 
         const quantity = this.quantity ?? 0;

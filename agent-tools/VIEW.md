@@ -308,7 +308,7 @@ The routes return the agent tools' results; `format=csv` (default `json`) gives 
 - **`importSource`** (#22): where `import_csv` made it from, `{ mapping, number, importedAt }` (`number` is the source invoice number, or null without one), or `null` for a document not imported. It's read from the import record, outside the document's content, so it is never signed and never makes an approval stale. The approver batch detail (`GET /api/approvals/APB-…?items=1`) carries the same `importSource` on each item.
 - **`batches`**: the batches it is an item of, with the batch status, its decision, the item id and position, and `postedFromBatch`.
 
-**A foreign-currency invoice** (#5) also gives `exchangeRate`, `companyCurrency`, `baseGrandTotal` (the company amount) and `foreignOutstanding` (still owed in its currency); its other amounts are in its `currency`, except `outstandingAmount` (company currency). A page shows both currencies and the rate.
+**A foreign-currency invoice** (#5) also gives `exchangeRate`, `companyCurrency`, `baseGrandTotal` (the company amount) and `foreignOutstanding` (still owed in its currency); its other amounts are in its `currency`, except `outstandingAmount` (company currency). One in VND on books kept in another currency has `vndRate` too, the rate as the bank prints it (#276), when its rate was given that way. A page shows both currencies and the rate.
 
 ## The bank
 

@@ -183,7 +183,7 @@ The statement is imported in the account's currency: each line keeps its USD or 
 1. Convert the export if it is `.xls` or `.xlsx` (`yarn xlsx:csv <file>`), then `import_bank_statement { account: "1122-xx", layout: "vcb", content }`. The statement's currency must be the account's (`BANK_CURRENCY_MISMATCH`). Importing it again creates nothing.
 2. For each line, `suggest_matches { line }`. It compares the line's foreign amount with what each journal entry posted to the account in its currency (`foreignDebit − foreignCredit`), with the same sign. An entry already booked for the movement (for example from the statement read with `dryRun` before foreign statements could be imported) is suggested, reference first. `reconcile_bank_line { line, journalEntry }`. That creates nothing.
 3. A line nothing matches: `create_draft_from_bank_line { line, type: "JournalEntry", account, exchangeRate, party? }`.
-   - `exchangeRate` is the rate on the bank advice. Pacioli never picks one; without it the draft is refused (`BANK_EXCHANGE_RATE_REQUIRED`).
+   - `exchangeRate` is the rate on the bank advice. Pacioli never picks one; without it the draft is refused (`BANK_EXCHANGE_RATE_REQUIRED`). For a line in đồng on books kept in another currency, give `vndRate` instead, the đồng for one unit of the books' currency (#276).
    - `account` is the VND side: a fee (`64227`), a customer receipt (`131` with `party`, as in 8a), a conversion (`1121-xx`, as in 8b). It must be a VND account (`BANK_COUNTER_ACCOUNT_FOREIGN`): for a transfer between two foreign accounts, book the entry with `create_draft_journal_entry` and reconcile the line to it.
    - A payment can't be drafted from a foreign line (`BANK_FOREIGN_LINE_NEEDS_JOURNAL`): only a journal entry records the foreign amount.
    - The bank side is posted as in 8a–8c: money out takes from the balance at the book rate, with the exchange difference on 515 or 635.
@@ -195,6 +195,8 @@ The statement is imported in the account's currency: each line keeps its USD or 
 A general journal or trial balance kept elsewhere (an NKC, a CĐSPS) has VND only. `import_opening_balances` takes the foreign balances as `foreignBalances [{ code, currency, foreign }]` and refuses a foreign account left without one. `import_journal` refuses vouchers on foreign accounts. Both accept `foreignAccountLines: "fxAdjustment"` to post such lines in VND only (`fxAdjustment`). That **leaves the foreign balance untouched**, so use it only where the foreign balances don't matter, such as replaying a past year to check its closing. The result counts these lines (`fxAdjustmentLines`).
 
 ### 8f. Settling an invoice in a foreign currency (#5)
+
+An invoice in đồng on books kept in another currency is paid with `vndRate`, the đồng for one unit of the books' currency (#276), from a đồng account or one in the books' currency.
 
 A USD invoice in a VND company (party in USD, `exchangeRate` on the invoice) is paid with `create_draft_payment`: `amount` in USD and the bank advice's `exchangeRate`. It drafts the journal entry; written by hand it is:
 

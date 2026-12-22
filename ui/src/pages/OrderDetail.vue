@@ -23,7 +23,8 @@ import { canPrint } from '../lib/print';
 import { usePageSide } from '../lib/nav';
 import { documentTypeName } from '../lib/docTypes';
 import { taxRowsByRate } from '../lib/view';
-import { t } from '../lib/session';
+import { session, t } from '../lib/session';
+import { shownRate } from '../lib/bankRate';
 import { amt, day, num } from '../lib/format';
 import { unitLabel } from '../lib/till';
 import { api, token } from '../lib/useApi';
@@ -271,7 +272,13 @@ const printing = printState();
                 {{ o.currency
                 }}<span v-if="o.exchangeRate" class="text-text-muted">
                   ({{
-                    t('orders.rateInfo', { rate: num(o.exchangeRate) })
+                    t('orders.rateInfo', {
+                      rate: shownRate(
+                        o.exchangeRate,
+                        o.currency,
+                        session.company?.currency
+                      ),
+                    })
                   }})</span
                 >
               </dd>

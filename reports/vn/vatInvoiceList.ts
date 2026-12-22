@@ -25,6 +25,7 @@
  * categories still add up to the ledger. An invoice-level discount (the net
  * left beyond rounding) is first spread over the categories by base.
  */
+import { fromBooks, inBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
@@ -320,7 +321,9 @@ export async function getVatInvoiceList(
           toVnd(
             fyo,
             await pointsValue(fyo, invoice, pointsAccount, pointsDebit),
-            String(Number(figure.rate) / (record.exchangeRate || 1))
+            String(
+              fromBooks(fyo.pesa(figure.rate), record.exchangeRate || 1).float
+            )
           )
         );
     }
@@ -423,7 +426,7 @@ async function categoryParts(
 ): Promise<Part[]> {
   const rate = vndRate ?? record.exchangeRate ?? 1;
   const convert = (m: Money) =>
-    vndRate === undefined ? m.mul(rate) : toVnd(fyo, m, vndRate);
+    vndRate === undefined ? inBooks(m, rate) : toVnd(fyo, m, vndRate);
   const parts = new Map<string, Part>();
   const taxItems = await invoice.getTaxItems();
   let next = 0;

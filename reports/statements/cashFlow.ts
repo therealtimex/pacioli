@@ -116,7 +116,7 @@ import {
   longLivedRestrictions,
   releaseAccount,
 } from 'models/baseModels/DonorRestriction/restrictions';
-import { rateString } from 'models/baseModels/Invoice/foreignInvoice';
+import { atStoredRate, toBooks } from 'models/baseModels/Invoice/bookRate';
 import {
   companyCurrency,
   currencyDecimals,
@@ -250,35 +250,41 @@ async function realisedOn(
   const base = currencyDecimals(companyCurrency(fyo));
   const out: RealisedPart[] = [];
   for (const [entry, lines] of byEntry) {
-    let fromGenerated = fyo.pesa(0);
-    let sum = fyo.pesa(0);
-    const parts: RealisedPart[] = [];
-    for (const l of lines) {
-      if (l.isExchangeDifference) {
-        fromGenerated = fromGenerated.add(pesa(l.credit)).sub(pesa(l.debit));
-        continue;
+    // At the printed rate, or as an entry saved before issue 276 holds it.
+    for (const way of [toBooks, atStoredRate]) {
+      let fromGenerated = fyo.pesa(0);
+      let sum = fyo.pesa(0);
+      const parts: RealisedPart[] = [];
+      for (const l of lines) {
+        if (l.isExchangeDifference) {
+          fromGenerated = fromGenerated.add(pesa(l.credit)).sub(pesa(l.debit));
+          continue;
+        }
+        const fd = Number(l.foreignDebit ?? 0);
+        const fc = Number(l.foreignCredit ?? 0);
+        if (!l.currency || l.fxAdjustment || fd > 0 === fc > 0) continue;
+        const credit = fc > 0;
+        const foreign = roundHalfAwayFromZero(
+          pesa(credit ? fc : fd),
+          currencyDecimals(String(l.currency))
+        );
+        const rate = Number(l.exchangeRate ?? 0);
+        const atRate =
+          rate > 0
+            ? way(foreign, rate, base)
+            : roundHalfAwayFromZero(pesa(l.transactionAmount), base);
+        const posted = pesa(credit ? l.credit : l.debit);
+        const amount = credit ? atRate.sub(posted) : posted.sub(atRate);
+        sum = sum.add(amount);
+        const account = String(l.account);
+        if (!amount.isZero() && keep(account))
+          parts.push({ entry, account, amount, credit });
       }
-      const fd = Number(l.foreignDebit ?? 0);
-      const fc = Number(l.foreignCredit ?? 0);
-      if (!l.currency || l.fxAdjustment || fd > 0 === fc > 0) continue;
-      const credit = fc > 0;
-      const foreign = roundHalfAwayFromZero(
-        pesa(credit ? fc : fd),
-        currencyDecimals(String(l.currency))
-      );
-      const rate = Number(l.exchangeRate ?? 0);
-      const atRate = roundHalfAwayFromZero(
-        rate > 0 ? foreign.mul(rateString(rate)) : pesa(l.transactionAmount),
-        base
-      );
-      const posted = pesa(credit ? l.credit : l.debit);
-      const amount = credit ? atRate.sub(posted) : posted.sub(atRate);
-      sum = sum.add(amount);
-      const account = String(l.account);
-      if (!amount.isZero() && keep(account))
-        parts.push({ entry, account, amount, credit });
+      if (sum.eq(fromGenerated)) {
+        out.push(...parts);
+        break;
+      }
     }
-    if (sum.eq(fromGenerated)) out.push(...parts);
   }
   return out;
 }

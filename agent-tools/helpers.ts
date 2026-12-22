@@ -29,6 +29,7 @@ import { dateToISO, ledgerDateToISO, moneyToString } from './money';
 import { stockLinksOf } from './stockLinkView';
 import { readTaxRows } from './taxRowRates';
 import { vatCutField } from './vatCut';
+import { vndRateView } from './vndRate';
 
 export const SALES_INVOICE = 'SalesInvoice';
 export const PAYMENT = 'Payment';
@@ -431,6 +432,7 @@ async function foreignFields(fyo: Fyo, doc: Doc, submitted: boolean) {
       : null;
   return {
     exchangeRate: doc.exchangeRate ? rateString(doc.exchangeRate) : '',
+    ...vndRateView(fyo, doc.currency, doc.exchangeRate),
     companyCurrency: companyCurrency(fyo),
     baseGrandTotal: moneyToString(doc.baseGrandTotal),
     foreignOutstanding: position ? moneyToString(position.foreign) : null,

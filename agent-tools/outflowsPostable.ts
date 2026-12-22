@@ -24,6 +24,7 @@
  */
 import { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
+import { assertAllocationSourcesLive } from 'models/allocations/allocations';
 import type { Transfer } from 'models/inventory/Transfer';
 import {
   assertCancelKeepsWorth,
@@ -44,6 +45,8 @@ export async function outflowRefusal(doc: Doc): Promise<string | null> {
     // Issue 221 (Product/UX S2-2): a correction of a purchase invoice's
     // discount whose goods moved since it was drafted.
     await assertCorrectionCurrent(doc);
+    // Issue 282: an allocation of a schedule whose source is cancelled.
+    await assertAllocationSourcesLive(doc);
     return null;
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;

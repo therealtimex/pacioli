@@ -53,6 +53,7 @@
  *
  * Read-only: nothing is written.
  */
+import { inBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
@@ -754,14 +755,14 @@ async function categoryParts(
       adjustment: fyo.pesa(0),
       items: [],
     };
-    const b = base.mul(rate);
+    const b = inBooks(base, rate);
     part.base = part.base.add(b);
     const itemHeads = zeroHeads();
     for (const h of GST_HEADS) {
-      itemHeads[h] = heads[h].mul(rate);
+      itemHeads[h] = inBooks(heads[h], rate);
       part.heads[h] = part.heads[h].add(itemHeads[h]);
     }
-    part.other = part.other.add(other.mul(rate));
+    part.other = part.other.add(inBooks(other, rate));
     let quantity = Number(item.quantity ?? 0);
     if (invoice.isReturn && quantity > 0) quantity = -quantity;
     part.items.push({

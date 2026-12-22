@@ -34,6 +34,7 @@
  *
  * Read-only. It never says who is excused: the tick is the accountant's.
  */
+import { fromBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Doc } from 'fyo/model/doc';
 import { rateString } from 'models/baseModels/Invoice/foreignInvoice';
 import { CLOSING_ENTRY_TYPE } from 'models/closing/yearEnd';
@@ -558,9 +559,8 @@ export async function readRelatedYear(ctx: ToolContext, year: number) {
         ].map((x) => String(x ?? ''))
       );
       const perUnit = String(
-        fyo
-          .pesa(rateOf(d))
-          .div(foreign ? rateString(doc.get('exchangeRate')) : 1).float
+        fromBooks(fyo.pesa(rateOf(d)), foreign ? doc.get('exchangeRate') : 1)
+          .float
       );
       const inDong = (v: unknown) =>
         u(String(toVnd(fyo, String(v ?? 0), perUnit)));

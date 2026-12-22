@@ -1,3 +1,4 @@
+import { inBooks } from 'models/baseModels/Invoice/bookRate';
 import { invoiceNowContent } from 'models/baseModels/Invoice/invoiceNow';
 /**
  * Pacioli: the posting-relevant content of a document, and its hash.
@@ -637,7 +638,7 @@ export function orderCompanyTotal(doc: Doc): string | null {
     if (!(rate > 0) || rate === 1) {
       return null;
     }
-    amount = total.mul(rate);
+    amount = inBooks(total, rate);
   }
   const decimals = getCurrencyMinorUnit(company)?.decimals;
   return moneyString(

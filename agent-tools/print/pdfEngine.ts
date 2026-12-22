@@ -179,6 +179,8 @@ interface A4Labels {
   currency: string;
   /** The currency with a foreign document's rate. */
   withRate: string;
+  /** Issue 276: the rate of a document in VND on other books. */
+  dongFor: string;
   returns: string;
   vatSeries: string;
   vatNumber: string;
@@ -313,6 +315,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
     days: '{days} days',
     currency: 'Currency',
     withRate: '{currency} (rate {rate})',
+    dongFor: '{rate} VND for 1 {currency}',
     returns: 'Returns',
     vatSeries: 'VAT invoice series',
     vatNumber: 'VAT invoice number',
@@ -417,6 +420,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
     days: '{days} ngày',
     currency: 'Tiền tệ',
     withRate: '{currency} (tỷ giá {rate})',
+    dongFor: '{rate} đồng cho 1 {currency}',
     returns: 'Trả lại cho',
     vatSeries: 'Ký hiệu hóa đơn',
     vatNumber: 'Số hóa đơn',
@@ -521,6 +525,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
     days: '{days} dni',
     currency: 'Waluta',
     withRate: '{currency} (kurs {rate})',
+    dongFor: '{rate} VND za 1 {currency}',
     returns: 'Korekta do',
     vatSeries: 'Seria faktury VAT',
     vatNumber: 'Numer faktury VAT',
@@ -1217,7 +1222,12 @@ function draw(
         ? fillIn(t.withRate, {
             currency: m.currency,
             // Sweep 12-19 (pw1 FU 4): in the company's number style.
-            rate: rateText(m.exchangeRate, m.numberStyle),
+            rate: m.dongRate
+              ? fillIn(t.dongFor, {
+                  rate: rateText(m.dongRate.rate, m.numberStyle),
+                  currency: m.dongRate.currency,
+                })
+              : rateText(m.exchangeRate, m.numberStyle),
           })
         : m.currency,
     ],
