@@ -20,11 +20,11 @@ import { handleTillRequest } from '../till/tillHttp';
 export type Any = any;
 export type Way = 'old' | 'new';
 const TOKEN = 'test-approver-token-write-off-tax-books-263';
-process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
 const opened: Fyo[] = [];
 /** Closes every company a spec opened. */
 export async function closeAll() {
-  for (const f of opened) await f.close();
+  // Emptied too: another spec in the same process shares this file.
+  for (const f of opened.splice(0)) await f.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;
 }
 
@@ -97,6 +97,8 @@ export async function company(
 ): Promise<Co> {
   const fyo = getTestFyo();
   opened.push(fyo);
+  // Set here, not once for the file: closeAll takes it back.
+  process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
   await setupInstance(
     ':memory:',
     await resolveSetupWizardOptions(fyo, {
