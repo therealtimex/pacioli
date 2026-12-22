@@ -1670,6 +1670,46 @@ export function batchIntegrityProblem(
 /* Describe                                                            */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Issue 288: the batch's returns that are their invoice's only one: no other in
+ * the batch, and none ever posted. No other return can have changed what they
+ * come to, so the list needn't work them out again each time it opens. Not
+ * those that give loyalty points back.
+ */
+async function returnsAlone(
+  fyo: Fyo,
+  items: BatchItem[]
+): Promise<Set<string>> {
+  const alone = new Set<string>();
+  for (const schemaName of ['SalesInvoice', 'PurchaseInvoice']) {
+    const of = new Map<string, BatchItem[]>();
+    for (const i of items) {
+      if (i.schemaName !== schemaName || i.consumedAt) continue;
+      const invoice = documentContentOf(i.snapshot)?.returnAgainst as
+        | string
+        | undefined;
+      if (invoice) of.set(invoice, [...(of.get(invoice) ?? []), i]);
+    }
+    const invoices = [...of.keys()];
+    for (let at = 0; at < invoices.length; at += 500)
+      for (const { returnAgainst } of (await fyo.db.getAllRaw(schemaName, {
+        fields: ['returnAgainst'],
+        filters: {
+          returnAgainst: ['in', invoices.slice(at, at + 500)],
+          submitted: true,
+        },
+      })) as { returnAgainst: string }[])
+        of.delete(returnAgainst);
+    for (const [only, ...others] of of.values())
+      if (
+        !others.length &&
+        documentContentOf(only.snapshot)?.returnedPointsValue === undefined
+      )
+        alone.add(only.id);
+  }
+  return alone;
+}
+
 export async function describeBatch(
   fyo: Fyo,
   batch: BatchRecord,
@@ -1798,6 +1838,10 @@ export async function describeBatch(
       refused,
       asPosting: moved,
     };
+    const alone =
+      options.checkCurrent === 'quick'
+        ? await returnsAlone(fyo, items)
+        : new Set<string>();
     for (const i of items) {
       if (i.consumedAt) continue;
       // Spike 08 r3: a draft with foreign-account lines can go stale with
@@ -1807,8 +1851,9 @@ export async function describeBatch(
         options.checkCurrent === 'quick' &&
         i.sourceHash &&
         !hasForeignRows(pendingForeignRowsOf(fyo, i.snapshot)) &&
-        // Issues 273, 288: what a return comes to depends on the others posted.
-        !documentContentOf(i.snapshot)?.returnAgainst &&
+        // Issues 273, 288: what a return comes to depends on its invoice's
+        // others: only one with none can be taken as its rows stand.
+        (!documentContentOf(i.snapshot)?.returnAgainst || alone.has(i.id)) &&
         // #21: a stock document's cost depends on the ledger too.
         !STOCK_SCHEMAS.includes(i.schemaName) &&
         (await sourceHashOf(fyo, i.schemaName, i.name)) === i.sourceHash

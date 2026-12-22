@@ -4,6 +4,7 @@
  * the leftover cent in what is approved, and the batch posts whole.
  */
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { loadProjected, planReturn } from '../approvals';
 import { describeBatch, getBatch, getBatchItems } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import {
@@ -580,6 +581,112 @@ test('issue 288: the last return and its refund in one batch', async (t) => {
     'outstandingAmount'
   )) as Any;
   t.equal(left.float, 0, 'refunded whole');
+  await b.fyo.close();
+  t.end();
+});
+
+test('issue 288: a long waiting batch is cheap to list', async (t) => {
+  const b = await books('United States');
+  const g = gate(b);
+  const party = await b.customer(1);
+  /** The invoices worked out when the list opens, and how it says it is. */
+  const listed = async (id: string) => {
+    const { doc } = b.fyo;
+    const make = doc.getNewDoc;
+    let worked = 0;
+    doc.getNewDoc = function (this: typeof doc, ...args: Any[]) {
+      if (args[0] === 'SalesInvoice') worked++;
+      return (make as Any).apply(this, args);
+    } as Any;
+    try {
+      const batch = (await getBatch(b.fyo, id))!;
+      const { effectiveStatus } = await describeBatch(b.fyo, batch, {
+        checkCurrent: 'quick',
+      });
+      return [effectiveStatus, worked];
+    } finally {
+      doc.getNewDoc = make;
+    }
+  };
+  const lone: string[] = [];
+  let sale: Any;
+  for (let i = 0; i < 6; i++) {
+    const one = await threeAt777(b, party, 1);
+    sale = one.sale;
+    lone.push(one.names[0]);
+  }
+  const many = await g.askBatch(lone);
+  t.deepEqual(await listed(many), ['pending', 0], 'one a sale: none again');
+
+  const [two, three] = [
+    await threeAt777(b, party, 2),
+    await threeAt777(b, party),
+  ];
+  const mixed = await g.askBatch([...two.names, ...three.names]);
+  t.deepEqual(await listed(mixed), ['pending', 5], 'several: each once');
+  const planned: Invoice[] = [];
+  const before: number[] = [];
+  for (const name of [...two.names, ...three.names]) {
+    const doc = await loadProjected(
+      b.fyo,
+      'SalesInvoice',
+      name,
+      'name',
+      planned
+    );
+    before.push((doc as Invoice)._plannedBefore!.length);
+    planReturn(planned, doc);
+  }
+  t.deepEqual(before, [0, 1, 0, 1, 2], 'beside its own sale’s only');
+
+  // The last sale's two other returns post, then one is cancelled: this one
+  // is worked out again each time, and stale only while it is the third.
+  const others: string[] = [];
+  for (const still of ['pending', 'stale']) {
+    const other = await b.draft(sale, [1]);
+    b.fyo.doc.removeFromCache('SalesInvoice', other.name);
+    await g.decideBatch(await g.askBatch([other.name], null));
+    await g.post(other.name);
+    others.push(other.name);
+    t.deepEqual(await listed(many), [still, 1], `${others.length} posted`);
+  }
+  b.fyo.doc.removeFromCache('SalesInvoice', others[1]);
+  const posted = (await b.fyo.doc.getDoc('SalesInvoice', others[1])) as Any;
+  await posted.cancel();
+  t.deepEqual(await listed(many), ['pending', 1], 'one of them cancelled');
+  await b.fyo.close();
+  t.end();
+});
+
+test('issue 288: a bill’s return of the same name isn’t counted', async (t) => {
+  const b = await books('United States');
+  const { names } = await threeAt777(b, await b.customer(1));
+  const last = async (planned: object[]) => {
+    const doc = (await loadProjected(
+      b.fyo,
+      'SalesInvoice',
+      names[2],
+      'name',
+      planned as Invoice[]
+    )) as Invoice;
+    return [doc.grandTotal!.float, doc._plannedBefore!.length];
+  };
+  const real: Invoice[] = [];
+  for (const name of names.slice(0, 2))
+    planReturn(
+      real,
+      await loadProjected(b.fyo, 'SalesInvoice', name, 'name', real)
+    );
+  t.deepEqual(await last(real), [-8.34, 2], 'its sale’s returns are');
+  const bills = real.map(
+    (ret) =>
+      new Proxy(ret, {
+        get: (of, key) =>
+          key === 'schemaName' ? 'PurchaseInvoice' : Reflect.get(of, key),
+      })
+  );
+  t.equal(bills.length, 2);
+  t.deepEqual(await last(bills), [-8.33, 0], 'a bill’s aren’t');
   await b.fyo.close();
   t.end();
 });

@@ -821,7 +821,11 @@ async function loadPlanned(
 ): Promise<Doc> {
   const ret = fyo.doc.getNewDoc(schemaName, { name }, false) as Invoice;
   await ret.load();
-  ret._plannedBefore = [...planned];
+  // Its own invoice's only: a batch may hold thousands of other returns.
+  ret._plannedBefore = planned.filter(
+    (r) =>
+      r.schemaName === ret.schemaName && r.returnAgainst === ret.returnAgainst
+  );
   return ret;
 }
 
