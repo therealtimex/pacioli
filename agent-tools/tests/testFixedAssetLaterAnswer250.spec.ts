@@ -24,6 +24,7 @@ import {
 import { getTestFyo } from 'tests/helpers';
 import { withFixedAssetWarnings } from '../fixedAssetDraftWarnings';
 import { approvalsPostingGate } from '../postingGate';
+import { getApprovalTool, requestApproval } from '../tools/approvals';
 import { Any, byHand, fa3Company } from './fa3Company';
 
 const tokenBefore = process.env.PACIOLI_APPROVER_TOKEN;
@@ -139,8 +140,8 @@ company(
     t.deepEqual(
       w.words,
       {
-        en: `TS-W: 1,200,000 of the 2,000,000 due to 2026-03-31 is drafted. Entries dated later already hold the other 800,000: ${april} (2026-04-30, 2,800,000).`,
-        vi: `TS-W: lập 1.200.000 trong 2.000.000 còn phải khấu hao đến ngày 31/03/2026. 800.000 còn lại đã nằm trong các bút toán ghi ngày sau: ${april} (30/04/2026, 2.800.000).`,
+        en: `TS-W: 1,200,000 of the 2,000,000 due to 2026-03-31 is drafted. Entries dated later already hold the other 800,000: ${april} (2026-04-30, 2,800,000). If one of them books too much, have it corrected, then draft the month again.`,
+        vi: `TS-W: lập 1.200.000 trong 2.000.000 còn phải khấu hao đến ngày 31/03/2026. 800.000 còn lại đã nằm trong các bút toán ghi ngày sau: ${april} (30/04/2026, 2.800.000). Nếu có bút toán ghi thừa thì cho sửa, rồi lập lại khấu hao tháng này.`,
       },
       'en and vi, word for word'
     );
@@ -154,6 +155,15 @@ company(
       lines(next),
       [['TS-B', '1000000.00']],
       'April: TS-W is complete'
+    );
+    // agent-dev S4-1, followed: April booked 800,000 too much; corrected,
+    // March drafted again adds the rest.
+    await c.cancel(april);
+    await c.je('2026-04-30', byHand('2000000', 'TS-W'));
+    t.deepEqual(
+      lines(await c.depreciation('2026-03')),
+      [['TS-W', '800000.00']],
+      'corrected, then drafted again: the other 800,000'
     );
   }
 );
@@ -381,8 +391,8 @@ company(
     t.deepEqual(
       err?.details?.words,
       {
-        en: `Depreciation for 2026-03 was not drafted for any asset. Depreciation is missing for an asset that was disposed of later: TS-W (2,000,000 missing, disposed of on 2026-04-15 by ${disposal}). Adding it now would make that disposal's gain or loss wrong. Have an accountant cancel the disposal, draft 2026-03, then draft the disposal again.`,
-        vi: `Chưa lập khấu hao tháng 03/2026 cho tài sản nào. Có tài sản còn thiếu khấu hao tháng này nhưng đã được ghi giảm sau đó: TS-W (còn thiếu 2.000.000, đã ghi giảm ngày 15/04/2026 bởi ${disposal}). Ghi thêm khấu hao lúc này sẽ làm sai lãi hoặc lỗ của lần ghi giảm. Hãy nhờ kế toán hủy bút toán ghi giảm, lập khấu hao tháng 03/2026, rồi lập lại bút toán ghi giảm.`,
+        en: `Depreciation for 2026-03 was not drafted for any asset. Depreciation is missing for an asset that was disposed of later: TS-W (2,000,000 missing, disposed of on 2026-04-15 by ${disposal}). Adding it now would make that disposal's gain or loss wrong. Have an accountant cancel the disposal; then draft 2026-03, have it approved and posted, and draft the disposal again.`,
+        vi: `Chưa lập khấu hao tháng 03/2026 cho tài sản nào. Có tài sản còn thiếu khấu hao tháng này nhưng đã được ghi giảm sau đó: TS-W (còn thiếu 2.000.000, đã ghi giảm ngày 15/04/2026 bởi ${disposal}). Ghi thêm khấu hao lúc này sẽ làm sai lãi hoặc lỗ của lần ghi giảm. Hãy nhờ kế toán hủy bút toán ghi giảm; rồi lập khấu hao tháng 03/2026, cho duyệt và ghi sổ, rồi lập lại bút toán ghi giảm.`,
       },
       'en and vi, word for word'
     );
@@ -396,8 +406,17 @@ company(
         ['TS-B', '1000000.00'],
         ['TS-W', '2000000.00'],
       ],
-      'the way out works'
+      'the way out: March is drafted'
     );
+    // agent-dev S3-1: March is posted before the disposal is drafted again.
+    const early = await refusal(() => dispose(c, '2026-04-15'));
+    t.equal(
+      early?.details?.assetCode,
+      'DEPRECIATION_DRAFT_PENDING',
+      'the disposal waits while March is a draft'
+    );
+    await c.post(out.journalEntry.name);
+    t.ok(await dispose(c, '2026-04-15'), 'March posted: it is drafted again');
   }
 );
 
@@ -635,5 +654,23 @@ company(
 test('restore the token', (t) => {
   if (tokenBefore === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
   else process.env.PACIOLI_APPROVER_TOKEN = tokenBefore;
+  t.end();
+});
+
+test('fa5: the approval tools describe the warnings as their words now say (agent-dev S3-2)', (t) => {
+  for (const { name, description: d } of [requestApproval, getApprovalTool]) {
+    t.ok(
+      d.includes('`heldLater`') &&
+        d.includes('the month drafted again takes them into account') &&
+        d.includes(
+          'discarded too only when entries naming no asset must be matched first'
+        ),
+      `${name}: heldLater, and when later drafts go too`
+    );
+    t.notOk(
+      /accountant decides first|no simple redraft/.test(d),
+      `${name}: no accountant step`
+    );
+  }
   t.end();
 });

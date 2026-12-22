@@ -71,11 +71,11 @@ export function partlyLaterWords(
         )} còn phải khấu hao đến ngày ${dayIn(
           date,
           l
-        )}. ${held} còn lại đã nằm trong các bút toán ghi ngày sau: ${list}.`
+        )}. ${held} còn lại đã nằm trong các bút toán ghi ngày sau: ${list}. Nếu có bút toán ghi thừa thì cho sửa, rồi lập lại khấu hao tháng này.`
       : `${asset}: ${a(d.missing)} of the ${a(d.due)} due to ${dayIn(
           date,
           l
-        )} is drafted. Entries dated later already hold the other ${held}: ${list}.`;
+        )} is drafted. Entries dated later already hold the other ${held}: ${list}. If one of them books too much, have it corrected, then draft the month again.`;
   });
 }
 
@@ -143,7 +143,7 @@ export function disposedLaterWords(
       l
     );
     return l === 'vi'
-      ? `Chưa lập khấu hao tháng ${m} cho tài sản nào. Có tài sản còn thiếu khấu hao tháng này nhưng đã được ghi giảm sau đó: ${list}. Ghi thêm khấu hao lúc này sẽ làm sai lãi hoặc lỗ của lần ghi giảm. Hãy nhờ kế toán hủy bút toán ghi giảm, lập khấu hao tháng ${m}, rồi lập lại bút toán ghi giảm.`
-      : `Depreciation for ${m} was not drafted for any asset. Depreciation is missing for an asset that was disposed of later: ${list}. Adding it now would make that disposal's gain or loss wrong. Have an accountant cancel the disposal, draft ${m}, then draft the disposal again.`;
+      ? `Chưa lập khấu hao tháng ${m} cho tài sản nào. Có tài sản còn thiếu khấu hao tháng này nhưng đã được ghi giảm sau đó: ${list}. Ghi thêm khấu hao lúc này sẽ làm sai lãi hoặc lỗ của lần ghi giảm. Hãy nhờ kế toán hủy bút toán ghi giảm; rồi lập khấu hao tháng ${m}, cho duyệt và ghi sổ, rồi lập lại bút toán ghi giảm.`
+      : `Depreciation for ${m} was not drafted for any asset. Depreciation is missing for an asset that was disposed of later: ${list}. Adding it now would make that disposal's gain or loss wrong. Have an accountant cancel the disposal; then draft ${m}, have it approved and posted, and draft the disposal again.`;
   });
 }
