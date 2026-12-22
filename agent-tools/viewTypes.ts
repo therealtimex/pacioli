@@ -712,6 +712,8 @@ export interface ApprovalView {
   vatNotDeducted?: VatNotDeductedView;
   /** Issue 265: a cooperative's distribution draft. Display only. */
   distributionSplit?: DistributionSplitNoteView;
+  /** Issue 265: a sale that counts with a member. Display only. */
+  memberAgreement?: MemberAgreementView;
   /**
    * Task vn12 (issue 116): an unposted Opening Entry beside other live ones
    * (openings.ts openingBeside), or with stock received item by item too.
@@ -753,6 +755,29 @@ export interface VatCutLeftView {
 export interface DistributionSplitNoteView {
   fiscalYear: string;
   note: string;
+  /** Posting would refuse it, so the note says why; absent otherwise. */
+  outOfDate?: true;
+  /** The owner stated that the year's income can't be separated. */
+  notSeparable?: true;
+}
+
+/**
+ * Issue 265: the written agreement a sale with a cooperative's member counts
+ * under, on the sale's day; null: none is recorded for that day. A credit
+ * note has the sale it takes back (`original`), and that sale's day.
+ * `income`: a journal entry's income for members, by the same rule;
+ * `nobody`: the entry names no member (`party` is empty); `several`: it is
+ * with several parties, not all members under an agreement (`party` lists
+ * them). For both the year waits until the owner says.
+ */
+export interface MemberAgreementView {
+  party: string;
+  date: string;
+  original?: string;
+  income?: 'party' | 'nobody' | 'several';
+  /** The fiscal year for which the owner said nothing is in writing. */
+  nothingIn?: string;
+  agreement: { began: string; ended: string | null } | null;
 }
 
 /** Issue 287: agent-tools/vatNotDeducted.ts VatNotDeductedNote. */
@@ -1279,6 +1304,16 @@ export interface BatchView {
     schemaName: string;
     name: string;
   } & DistributionSplitNoteView)[];
+  /** Issue 265: its sales with a member and no agreement. Display only. */
+  memberAgreementsMissing?: {
+    schemaName: string;
+    name: string;
+    party: string;
+    date: string;
+    original?: string;
+    income?: MemberAgreementView['income'];
+    nothingIn?: string;
+  }[];
   /** Task vn12: its Opening Entries, as openingBeside. Display only. */
   openingsBeside?: ({ name: string } & OpeningBesideView)[];
   /** Issue 237: how many items have open control findings. Display only. */
@@ -2611,13 +2646,21 @@ export type DistributionStaleFact =
   | { what: 'refused'; code: string; loss?: string; date?: string }
   | { what: 'income'; now: string; was: string }
   | { what: 'fund' | 'member'; name: string; now: string; was: string }
-  | { what: 'membership' | 'returns'; parties: string[] }
+  | { what: 'membership'; parties: string[] }
+  | { what: 'split' }
   | { what: 'rows'; accounts: string[] };
 export interface DistributionStale {
   kind: 'posted' | 'refused' | 'changed';
   /** The posting refusal's English clause. */
   why: string;
   fact: DistributionStaleFact;
+}
+export interface DistributionDifferenceView {
+  /** account: a row on an account the distribution doesn't use now. */
+  kind: 'fund' | 'member' | 'account';
+  name: string;
+  was: string;
+  now: string;
 }
 export interface DistributionEntryView {
   name: string;
@@ -2631,6 +2674,12 @@ export interface DistributionEntryView {
   approval: { id: string; status: string } | null;
   stale: DistributionStale | null;
   /**
+   * Issue 265: a posted entry that isn't what the figures give now: every
+   * fund and member whose amount differs, as posted and as it is now. Empty
+   * when the year has no figures; absent on a draft or a named entry.
+   */
+  differences?: DistributionDifferenceView[];
+  /**
    * Issue 265: an accountant's ordinary entry the owner named as the year's
    * distribution (`change`: to withdraw that); absent for Pacioli's own.
    */
@@ -2640,6 +2689,11 @@ export interface DistributionEntryView {
 export interface DistributionFraction {
   numerator: string;
   denominator: string;
+}
+export interface DistributionSides {
+  members: string;
+  others: string;
+  fund: string;
 }
 export interface IncomeDistributionView {
   fiscalYear: string;
@@ -2651,10 +2705,13 @@ export interface IncomeDistributionView {
   fromOthers: string;
   basis: {
     revenue: string;
-    revenueWithMembers: string;
-    costsWithMembers: string;
-    costsWithOthers: string;
-    costsSplitByRevenue: string;
+    /** Management and other shared costs, on the owner's stated basis. */
+    sharedCosts: string;
+    incomeTax: string;
+    /** Issue 265: each side by the decree; one can be below zero. */
+    beforeTax: DistributionSides | null;
+    afterTax: DistributionSides | null;
+    notSeparable: boolean;
   };
   funds: {
     name: string;
@@ -2662,6 +2719,8 @@ export interface IncomeDistributionView {
     indivisible: boolean;
     fromMembers: string;
     fromOthers: string;
+    /** The indivisible fund's own income, whole (issue 267). */
+    ownIncome: string;
     amount: string;
   }[];
   fromMembersLeft: string;
@@ -2706,7 +2765,135 @@ export interface IncomeDistributionView {
     }[];
     membership: { kind: string; from: string }[];
   }[];
+  /**
+   * Issue 265: members' invoices marked With members on days their written
+   * agreement doesn't cover (`ended` empty: it still stands). With others.
+   */
+  outsideAgreement: {
+    party: string;
+    invoices: IncomeDistributionView['notCounted'][number]['invoices'];
+    agreements: { began: string; ended: string }[];
+    /** Fiscal years for which the owner said nothing is in writing. */
+    nothingIn: string[];
+  }[];
+  /**
+   * Issue 265: journal entries' income that counts as from members, but in
+   * nobody's use, by member. Empty when use decides no share.
+   */
+  entriesNotInUse: {
+    party: string;
+    invoices: IncomeDistributionView['notCounted'][number]['invoices'];
+  }[];
 }
+/** Issue 265: an amount the owner gives a side, and how. */
+export interface SplitQuestionLineView {
+  /** Why it isn't known (models/cooperative/yearSides.ts PendingWhy). */
+  why: string;
+  documentType: string;
+  /** The document that is marked: a return's original. */
+  document: string;
+  /** The return whose amount it is; absent: the document itself. */
+  returned?: string;
+  date: string;
+  account: string;
+  /** What it adds to the year's income; a cost is below zero. */
+  amount: string;
+  party: string;
+  /** The lines marked, all with one purpose; empty: by account, below. */
+  lines: string[];
+  /** What the save would take, and who must be named with it. */
+  purposes: { purpose: string; names: ('member' | 'household')[] }[];
+  /** On a document with no lines to mark: the sides its account may have. */
+  accountSides: string[];
+}
+/** Issue 265: what the owner still has to say; `open`: which of the four. */
+export interface SplitQuestionsView {
+  open: ('agreements' | 'lines' | 'management' | 'tax')[];
+  /** By member, and by the fiscal year of the days an agreement must cover. */
+  agreements: {
+    party: string;
+    fiscalYear: string;
+    amount: string;
+    /** The first and last of those days. */
+    first: string;
+    last: string;
+    documents: {
+      schemaName: string;
+      name: string;
+      date: string;
+      amount: string;
+      /** It goes by this invoice: a return's, or a shipment's sale. */
+      by?: { schemaName: string; name: string; date: string };
+    }[];
+  }[];
+  lines: SplitQuestionLineView[];
+  /** `moved`: stated before, on figures that have changed since. */
+  management: { amount: string; revenue: string; moved: boolean } | null;
+  tax: { amount: string; moved: boolean } | null;
+  /** Accounts above that may be shared as management costs are. */
+  shareable: string[];
+  /** Official members, now or before, to name with an answer. */
+  members: string[];
+}
+/** Issue 265: the year's interest, not said to be the fund's or not. */
+export interface SplitInterestView {
+  amount: string;
+}
+/** Issue 265: a year whose distribution is there, and its entry. */
+export interface SplitYearReached {
+  fiscalYear: string;
+  state: 'posted' | 'named' | 'draft';
+  entry: string;
+}
+/**
+ * Issue 265: an answer in force; `takeBack` is the settings request.
+ * `reaches`: the years with a posted or named distribution that taking it
+ * back would change, so the page says so first.
+ */
+export type SplitAnswerView = {
+  by: string;
+  /** When it was recorded, an ISO time; empty when not known. */
+  at: string;
+  reason: string;
+} & (
+  | {
+      what: 'statement';
+      kind: string;
+      value: Record<string, unknown> | null;
+      moved: boolean;
+      takeBack: {
+        withdrawCooperativeYear: { fiscalYear: string; kind: string };
+      };
+    }
+  | {
+      what: 'agreement';
+      party: string;
+      began: string;
+      ended: string | null;
+      nothingIn: string | null;
+      reaches: SplitYearReached[];
+      takeBack: { withdrawMemberAgreement: { change: string } };
+    }
+  | {
+      what: 'mark';
+      documentType: string;
+      document: string;
+      date: string;
+      account: string;
+      amount: string;
+      purpose: string;
+      member: string;
+      ofHousehold: boolean;
+      reaches: SplitYearReached[];
+      takeBack: {
+        withdrawCooperativePurpose: {
+          documentType: string;
+          document: string;
+          line: string;
+        };
+      };
+    }
+);
 export interface IncomeDistributionPageView {
   fiscalYear: string;
   fromDate: string;
@@ -2724,6 +2911,17 @@ export interface IncomeDistributionPageView {
    * Issue 265: posted entries after the year that take income out of 421,
    * which the owner can name as its distribution; empty once one is posted.
    */
+  /** Issue 265: the owner stated that the year can't be separated. */
+  notSeparable: boolean;
+  /**
+   * Issue 265: what the owner still has to say; null when nothing is, or the
+   * year has a distribution, drafted, posted or named.
+   */
+  questions: SplitQuestionsView | null;
+  /** Interest to ask about; it holds nothing up. Null as `questions`. */
+  interest: SplitInterestView | null;
+  /** What the owner has said that counts in the year. */
+  answers: SplitAnswerView[];
   candidates: {
     entry: string;
     date: string;
@@ -2775,8 +2973,18 @@ export interface CoopMembersAnswer {
   accounts: { membersCapital: string | null; payableToMembers: string | null };
   notes: { preview: string; noMembers: string | null };
 }
+/** Issue 265: a member's written agreement, or a year with nothing written. */
+export interface MemberAgreementLine {
+  party: string;
+  began: string;
+  /** null: still in force. */
+  ended: string | null;
+  /** The fiscal year the owner said nothing is in writing for. */
+  nothingIn: string | null;
+}
 export interface CoopMembersViewAnswer {
   coopMembers: CoopMembersAnswer;
+  agreements: MemberAgreementLine[];
 }
 /** GET /api/view/property-units?date&includeDisabled: propertyUnits. */
 export interface PropertyUnitView {

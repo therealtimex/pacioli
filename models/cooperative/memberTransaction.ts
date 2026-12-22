@@ -237,6 +237,8 @@ export interface CountedInvoice {
   notMember: boolean;
   /** A return counted on its original's side, not on the one it is marked. */
   followsOriginal: boolean;
+  /** The day its agreement is read on: its own, or its original's. */
+  agreedOn: string;
 }
 
 /**
@@ -284,6 +286,7 @@ export async function countedMarks(
       mark: notMember ? 'external' : stored,
       notMember,
       followsOriginal: false,
+      agreedOn: date,
     };
   };
   // task m113 (c113 follow-up 2): the period is filtered in the query. A
@@ -323,6 +326,7 @@ export async function countedMarks(
     back.followsOriginal = back.mark !== original.mark && !original.notMember;
     back.mark = original.mark;
     back.notMember = original.notMember;
+    back.agreedOn = original.date;
   }
   return out;
 }

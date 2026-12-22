@@ -20,6 +20,7 @@ import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
 import type { CoopMembersView } from '../lib/views';
+import type { MemberAgreementLine } from '../lib/incomeDistribution';
 import { errorWords } from '../lib/pageState';
 import CoopMembersRegister from '../components/CoopMembersRegister.vue';
 import Button from '../components/ui/Button.vue';
@@ -32,16 +33,17 @@ usePageTitle(() => t('coop.members.title'));
 
 /** Refused as not a cooperative: said in words, not as an error. */
 const notCoop = ref(false);
+/** Issue 265: recorded on the Income distribution page, shown here too. */
+const agreements = ref<MemberAgreementLine[]>([]);
 const view = useLoad<CoopMembersView | null>(async () => {
   notCoop.value = false;
   try {
-    return (
-      await api.view<{ coopMembers: CoopMembersView }>(
-        token(),
-        'coop-members',
-        {}
-      )
-    ).coopMembers;
+    const read = await api.view<{
+      coopMembers: CoopMembersView;
+      agreements?: MemberAgreementLine[];
+    }>(token(), 'coop-members', {});
+    agreements.value = read.agreements ?? [];
+    return read.coopMembers;
   } catch (err) {
     if (
       err instanceof ApiError &&
@@ -100,6 +102,7 @@ const block = computed(() => {
       <Card v-if="data" class="p-4 sm:p-6">
         <CoopMembersRegister
           :register="data"
+          :agreements="agreements"
           :as-of="data.asOf"
           :currency="data.currency"
           :members-capital-account="data.accounts.membersCapital"

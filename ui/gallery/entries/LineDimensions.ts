@@ -24,7 +24,7 @@ export default defineEntry({
   group: 'Document',
   source: 'LineDimensions.vue',
   about:
-    'A line’s cost centre and project, each only when set, under the line it belongs to (an invoice item, a journal line, a posting row); then a donor restriction, when set. On an approval they come from what was signed. Nothing is drawn for a line with none.',
+    'A line’s cost centre and project, each only when set, under the line it belongs to (an invoice item, a journal line, a posting row); then a donor restriction, then what a cooperative’s line is for, each when set. On an approval they come from what was signed. Nothing is drawn for a line with none.',
   states: [
     {
       id: 'default',
@@ -45,6 +45,15 @@ export default defineEntry({
       render: line({
         project: 'Lantern parade 2027 (sample)',
         donorRestriction: 'Next year’s festival (sample)',
+      }),
+    },
+    {
+      id: 'purpose',
+      kind: 'other',
+      label: 'A cooperative’s line: what it is for',
+      render: line({
+        costCenter: BOTH.costCenter,
+        cooperativePurpose: 'member-goods',
       }),
     },
     {

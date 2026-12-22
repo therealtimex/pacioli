@@ -9,6 +9,7 @@
  * statement about a cancelled entry has lapsed.
  */
 import type { Fyo } from 'fyo';
+import { readStatementValue } from 'models/cooperative/statementValues';
 import { ModelNameEnum } from 'models/types';
 
 export const COOP_YEAR_STATEMENT = 'CooperativeYearStatement';
@@ -58,4 +59,27 @@ export async function namedDistributions(
     });
   }
   return out;
+}
+
+/**
+ * The fiscal years whose list of costs by side names the account. A list is
+ * kept by the account's name, so a rename would leave it out (core-dev).
+ */
+export async function costListYearsNaming(
+  fyo: Fyo,
+  account: string
+): Promise<string[]> {
+  if (!fyo.schemaMap[COOP_YEAR_STATEMENT]) return [];
+  const rows = (await fyo.db.getAllRaw(COOP_YEAR_STATEMENT, {
+    fields: ['fiscalYear', 'value'],
+    filters: { kind: 'cost-list', withdrawn: false },
+  })) as Record<string, unknown>[];
+  const years = rows
+    .filter((r) =>
+      readStatementValue('cost-list', r.value)?.items.some(
+        (i) => i.account === account
+      )
+    )
+    .map((r) => String(r.fiscalYear ?? ''));
+  return [...new Set(years)].sort();
 }

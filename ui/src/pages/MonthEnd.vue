@@ -38,6 +38,11 @@ import {
   warningAccount,
   type StatementWarning,
 } from '../lib/periodClose';
+import { isCooperative } from '../lib/cooperative';
+import {
+  approvalStaleWords,
+  type IncomeDistributionPageView,
+} from '../lib/incomeDistribution';
 import { refusalText } from '../lib/ownDraft';
 import { isNamedApprover, session, t, tn } from '../lib/session';
 import { hasOwnerMenu } from '../lib/nav';
@@ -128,6 +133,7 @@ function refresh() {
   void Promise.all([
     loadLock(),
     period.value ? check.load({ keep: true }) : undefined,
+    period.value ? yearSplit.load({ keep: true }) : undefined,
   ]).finally(() => (refreshing.value = false));
 }
 const refreshing = ref(false);
@@ -163,6 +169,22 @@ const leftOutText = (w: StatementWarning) => {
     vars
   );
 };
+/**
+ * Issue 265: the approved income distributions of an approval (or batch)
+ * that posting would refuse now: why each stays, and what ends it.
+ */
+const notPostingOf = (approvalId: string) =>
+  (check.data.value?.distributionsNotPosting ?? [])
+    .filter((d) => d.approvalId === approvalId)
+    .map((d) => ({
+      name: d.name,
+      words: approvalStaleWords(
+        d.stale,
+        t,
+        (v) => amt(v, check.data.value?.currency),
+        day
+      ),
+    }));
 const reviewFirst = computed(
   () => !!check.data.value && !check.data.value.ready && openCount.value > 0
 );
@@ -189,6 +211,38 @@ const controlFindingsText = computed(() => {
     count: open.count,
     kinds: openKindsWords(open.rules, t),
   });
+});
+/**
+ * Issue 265 step 5 (Product/UX PRODUCTUX-5 2): a cooperative's year that
+ * ends with the period, and still needs the owner's answers before its
+ * income can be split. Read on its own, so the check doesn't wait for it; a
+ * failure leaves the line out. It doesn't change ready.
+ */
+const yearSplit = useLoad(async () => {
+  const to = period.value?.to ?? '';
+  const start = session.companyView?.fiscalYearStart;
+  if (!to || !start || !isCooperative(session.companyView)) return null;
+  const next = new Date(`${to}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  if (next.toISOString().slice(5, 10) !== start.slice(5, 10)) return null;
+  const read = async (year: string) =>
+    (
+      await api.view<{ incomeDistribution: IncomeDistributionPageView }>(
+        token(),
+        'income-distribution',
+        { year }
+      )
+    ).incomeDistribution;
+  const first = await read(to.slice(0, 4));
+  if (first.toDate === to) return first;
+  const other = first.years.find((y) => y.toDate === to);
+  return other ? read(other.year) : null;
+});
+const splitOpen = computed(() => {
+  const y = yearSplit.data.value;
+  return y?.questions?.open.length && y.toDate === period.value?.to
+    ? { year: y.fiscalYear, count: y.questions.open.length }
+    : null;
 });
 const reviewOpen = () => {
   const first = openItems.value.find((i) => LIST_OF[i.key]);
@@ -239,7 +293,11 @@ const closeAnyway = () => void focusAfter('#close-reason');
 onMounted(loadLock);
 watch(
   () => (period.value ? `${period.value.from} ${period.value.to}` : ''),
-  (key) => key && void check.load(),
+  (key) => {
+    if (!key) return;
+    void check.load();
+    void yearSplit.load();
+  },
   { immediate: true }
 );
 
@@ -603,6 +661,27 @@ const owner = computed(hasOwnerMenu);
                     ></span
                   >
                 </li>
+                <!-- Issue 265 step 5: a reminder; ready doesn't change. -->
+                <li
+                  v-if="splitOpen"
+                  class="flex gap-2"
+                  data-check="incomeDistribution"
+                  data-test="check-income-distribution"
+                >
+                  <span aria-hidden="true">•</span>
+                  <span
+                    >{{ t('dist.monthEnd.needs', splitOpen) }}
+                    <router-link
+                      class="link font-semibold"
+                      :to="{
+                        path: '/income-distribution',
+                        query: { year: splitOpen.year },
+                      }"
+                      data-test="check-income-distribution-link"
+                      >{{ t('dist.monthEnd.link') }}</router-link
+                    ></span
+                  >
+                </li>
               </ul>
 
               <!-- Drafts dated in the period. -->
@@ -686,6 +765,19 @@ const owner = computed(hasOwnerMenu);
                     >{{ ' ' }}{{ typeName(a.schemaName) }} {{ a.name }} ·
                     {{ day(a.date) }} ·
                     {{ t(`status.${a.status}`) }}
+                    <p
+                      v-for="d in notPostingOf(a.id)"
+                      :key="d.name"
+                      class="text-sm text-text-muted"
+                      data-test="check-distribution-stays"
+                    >
+                      {{ d.name }}:
+                      <span :lang="d.words.en ? 'en' : undefined">{{
+                        d.words.textApproved
+                      }}</span>
+                      {{ d.words.wayOutApproved }}
+                      {{ t('dist.monthEndStays') }}
+                    </p>
                   </li>
                   <li
                     v-for="b in check.data.value.openApprovals.batches"
@@ -699,6 +791,19 @@ const owner = computed(hasOwnerMenu);
                     >{{ ' '
                     }}{{ t('close.batchInPeriod', { count: b.inPeriod }) }} ·
                     {{ t(`status.${b.status}`) }}
+                    <p
+                      v-for="d in notPostingOf(b.id)"
+                      :key="d.name"
+                      class="text-sm text-text-muted"
+                      data-test="check-distribution-stays"
+                    >
+                      {{ d.name }}:
+                      <span :lang="d.words.en ? 'en' : undefined">{{
+                        d.words.textApproved
+                      }}</span>
+                      {{ d.words.wayOutApproved }}
+                      {{ t('dist.monthEndStays') }}
+                    </p>
                   </li>
                 </ul>
               </Card>

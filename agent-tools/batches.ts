@@ -21,6 +21,7 @@
  * Batches approve posting only (`submit`). Cancelling stays one approval per
  * document.
  */
+import { memberAgreementOf } from './linePurpose';
 import { openingBeside } from './openings';
 import type { OpeningBesideView } from './viewTypes';
 import { remittanceRefusedWords } from './remittance';
@@ -1780,6 +1781,16 @@ export async function describeBatch(
     schemaName: string;
     name: string;
   } & DistributionSplitNoteView)[] = [];
+  // Issue 265: its sales with a member and no written agreement recorded.
+  const memberAgreementsMissing: {
+    schemaName: string;
+    name: string;
+    party: string;
+    date: string;
+    original?: string;
+    income?: 'party' | 'nobody' | 'several';
+    nothingIn?: string;
+  }[] = [];
   // Issue 254: the invoices posting would refuse now, changed since the
   // request or not, by item id.
   const invoicesRefused = new Map<string, InvoiceRefusal>();
@@ -1821,6 +1832,17 @@ export async function describeBatch(
         ? await distributionSplitNote(doc)
         : null;
       if (split) distributionSplits.push({ schemaName, name, ...split });
+      const sale = undecidedOrApproved ? await memberAgreementOf(doc) : null;
+      if (sale && !sale.agreement)
+        memberAgreementsMissing.push({
+          schemaName,
+          name,
+          party: sale.party,
+          date: sale.date,
+          ...(sale.original ? { original: sale.original } : {}),
+          ...(sale.income ? { income: sale.income } : {}),
+          ...(sale.nothingIn ? { nothingIn: sale.nothingIn } : {}),
+        });
     }
   // Issue 215: only these can be refused now though the request took them.
   const moved =
@@ -2041,6 +2063,7 @@ export async function describeBatch(
     ...(vatCutsLeft.length ? { vatCutsLeft } : {}),
     ...(vatsNotDeducted.length ? { vatsNotDeducted } : {}),
     ...(distributionSplits.length ? { distributionSplits } : {}),
+    ...(memberAgreementsMissing.length ? { memberAgreementsMissing } : {}),
     // Issue 237: how many documents have open control findings; absent
     // with none.
     ...withFindingCount(
