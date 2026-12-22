@@ -36,6 +36,8 @@ export function returnedWords(
     rest: Money | null;
     /** Brought in with an opening. */
     opening: boolean;
+    /** Its account, when that agrees with the schedules already. */
+    agrees: string | null;
     /** Drafts made before the return, for a month it changed. */
     drafts: string[];
   }
@@ -102,6 +104,21 @@ export function returnedWords(
       };
     if (state === 'too-much-booked') {
       const above = x.booked.sub(x.left);
+      if (x.agrees)
+        return {
+          en: `${s} has ${en(x.booked)} booked, ${en(above)} more than the ${en(
+            x.left
+          )} left after ${list}, so nothing is drafted for it. ${
+            x.agrees
+          } already agrees with the schedules, so there is nothing to correct.`,
+          vi: `${s} đã ghi sổ ${vi(x.booked)}, nhiều hơn ${vi(
+            above
+          )} so với số ${vi(
+            x.left
+          )} còn lại sau ${list}, nên không lập thêm phân bổ. ${
+            x.agrees
+          } đã khớp với các lịch phân bổ, nên không cần điều chỉnh gì.`,
+        };
       return {
         en: `${s} has ${en(x.booked)} booked, ${en(above)} more than the ${en(
           x.left

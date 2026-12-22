@@ -370,9 +370,31 @@ export interface CancelledSource {
   /** Still posted for it, as at the date asked. */
   posted: Money;
   draftEntries: string[];
-  /** Empty once what they posted is taken back in full. */
+  /** Empty once nothing is left to correct for them. */
   postedEntries: string[];
   words: Words;
+}
+
+/**
+ * How far an account is from what its schedules still have to spread, over
+ * all dates: 0 when it agrees. An owner may have taken months back with an
+ * entry that names no schedule, and must not be asked to do it again.
+ */
+async function accountDiffers(
+  fyo: Fyo,
+  account: string,
+  kind: AllocationKind
+): Promise<Money> {
+  let left = fyo.pesa(0);
+  for (const s of await allocationSchedules(fyo)) {
+    if (s.balanceAccount !== account || s.sourceCancelled) continue;
+    if (s.returns?.stopped) continue;
+    const { posted } = await bookedFor(fyo, s);
+    const rest = (s.returns ? leftAt(fyo, s.returns) : s.total).sub(posted);
+    if (!s.returns || rest.isPositive()) left = left.add(rest);
+  }
+  const net = await balanceWithBookStart(fyo, account, '9999-12-31');
+  return (kind === 'Deferred Revenue' ? net.neg() : net).sub(left);
 }
 
 async function cancelledSource(
@@ -383,8 +405,35 @@ async function cancelledSource(
   const b = await bookedFor(fyo, s, asOf);
   // Taken back in full, at whatever date: nothing is left to cancel.
   const all = asOf ? (await bookedFor(fyo, s)).posted : b.posted;
-  const postedEntries = all.isZero() ? [] : b.postedEntries;
-  const posted = postedEntries.join(', ');
+  const posted = all.isZero() ? '' : b.postedEntries.join(', ');
+  const differs = posted
+    ? await accountDiffers(fyo, s.balanceAccount, s.kind)
+    : fyo.pesa(0);
+  const postedEntries = differs.isZero() ? [] : b.postedEntries;
+  const stillPosted = {
+    en: !posted
+      ? ''
+      : differs.isZero()
+      ? ` Its allocations ${posted} stay posted. ${s.balanceAccount} already agrees with the other schedules, so there is nothing to correct.`
+      : ` Its allocations ${posted} are still posted, and ${
+          s.balanceAccount
+        } doesn't agree with the other schedules yet: it differs by ${amountIn(
+          fyo,
+          differs.abs(),
+          'en'
+        )}. If journal entries have taken some of them back, ask your accountant to correct only the rest. If not, ask your accountant to cancel them, then draft those months again so that the other schedules get theirs.`,
+    vi: !posted
+      ? ''
+      : differs.isZero()
+      ? ` Các bút toán phân bổ ${posted} được giữ nguyên trên sổ. ${s.balanceAccount} đã khớp với các lịch còn lại, nên không cần điều chỉnh gì.`
+      : ` Các bút toán phân bổ ${posted} vẫn còn trên sổ, và ${
+          s.balanceAccount
+        } chưa khớp với các lịch còn lại: chênh lệch ${amountIn(
+          fyo,
+          differs.abs(),
+          'vi'
+        )}. Nếu đã có bút toán ghi giảm lại một phần, hãy nhờ kế toán chỉ điều chỉnh phần còn thiếu. Nếu chưa, hãy nhờ kế toán hủy các bút toán này, rồi lập lại phân bổ các tháng đó cho những lịch còn lại.`,
+  };
   const drafts = b.draftEntries.join(', ');
   const several = b.draftEntries.length > 1;
   const draftWords = {
@@ -406,16 +455,12 @@ async function cancelledSource(
     words: {
       en:
         `Nothing is drafted for ${s.name}: ${s.sourceName}, which it spreads, is cancelled.` +
-        (posted
-          ? ` Its allocations ${posted} are still posted: ask your accountant to cancel them, then draft those months again so that the other schedules get theirs.`
-          : '') +
+        stillPosted.en +
         (drafts ? draftWords.en : '') +
         ' If the document was made again, ask your agent to set up a new schedule for the new one.',
       vi:
         `Không lập phân bổ cho ${s.name}: chứng từ gốc ${s.sourceName} đã bị hủy.` +
-        (posted
-          ? ` Các bút toán phân bổ ${posted} vẫn còn trên sổ: hãy nhờ kế toán hủy, rồi lập lại phân bổ các tháng đó cho những lịch còn lại.`
-          : '') +
+        stillPosted.vi +
         (drafts ? draftWords.vi : '') +
         ' Nếu đã lập lại chứng từ, hãy nhờ trợ lý lập lịch phân bổ mới cho chứng từ mới.',
     },
@@ -515,6 +560,11 @@ async function returnedSource(
       newer: stopped?.newer ?? [],
       rest: stopped?.newer.length ? await outsideSchedules(fyo, s) : null,
       opening: Boolean(s.openingDate),
+      agrees:
+        state === 'too-much-booked' &&
+        (await accountDiffers(fyo, s.balanceAccount, s.kind)).isZero()
+          ? s.balanceAccount
+          : null,
       drafts: draftEntries,
     }),
   };
