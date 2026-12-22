@@ -16,6 +16,7 @@ import { makeCredential } from 'server/credentials';
 import test from 'tape';
 import { accountName, setupVnTestFyo } from './vnFixture';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { parseCalendarDate } from 'utils/dates';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -47,7 +48,7 @@ async function sell(party: string, currency: string, extra: Any = {}) {
   const doc = fyo.doc.getNewDoc('SalesInvoice', {
     party,
     account: accountName('131'),
-    date: new Date('2026-09-01'),
+    date: parseCalendarDate('2026-09-01'),
     currency,
     exchangeRate,
     items: [
@@ -89,7 +90,7 @@ async function giveBack(sale: Any, quantity: number): Promise<Any> {
   const ret = (await sale.getReturnDoc()) as Any;
   await ret.items[0].set('quantity', -quantity);
   ret.returnReason = 'issue 290';
-  ret.date = new Date('2026-09-02');
+  ret.date = parseCalendarDate('2026-09-02');
   await ret.sync();
   await ret.submit();
   return ret;
