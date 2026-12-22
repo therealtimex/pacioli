@@ -7062,8 +7062,9 @@ export default language({
       'Cofnięto dopasowanie {entry}. Znów nie wskazuje środka trwałego.',
     'assets.match.said.backPartial':
       'Cofnięto dopasowanie {amount} z {entry}: ta kwota znów jest bez środka trwałego.',
+    'assets.match.noAnswer.fix': 'Popraw to i potwierdź ponownie:',
     'assets.match.noAnswer.notMatched':
-      'Według tego odświeżenia {entry} nie ma tu dopasowania, więc do tej chwili nie zostało ono zapisane. Możesz potwierdzić ponownie.',
+      'Według tego odświeżenia {entry} nie ma tu dopasowania. Możesz potwierdzić ponownie.',
     'assets.match.noAnswer.notTaken':
       'Według tego odświeżenia dopasowanie {entry} nadal obowiązuje, więc do tej chwili nie zostało cofnięte. Możesz cofnąć je ponownie.',
     'assets.match.standing.go': 'Przejdź do obecnego dopasowania {entry}',

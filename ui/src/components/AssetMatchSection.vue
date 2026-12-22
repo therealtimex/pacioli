@@ -131,6 +131,12 @@ const props = defineProps<{
    * if a read shows it gone.
    */
   unsure?: (b: { id: string; entry: string } | null) => void;
+  /**
+   * Confirms with no answer yet, or none that came, by review key. The
+   * page's, not the form's or the section's: a review opened again, or the
+   * section made anew for another date, must not say "nothing was recorded".
+   */
+  unanswered?: Set<string>;
   /** Goes up when a Refresh or Try again has read both lists. */
   looked?: number;
   /** Where that shows what became of the send: brought into view. */
@@ -182,11 +188,6 @@ interface Form {
   issues: Issue[];
   /** `then`: the duplicate month's next step, by what the page shows. */
   refusal: { text: string; field: string | null; then?: 'tick' } | null;
-  /**
-   * Task fa6: a Confirm of this review got no answer, so it may have been
-   * recorded: this review never says "nothing was recorded" as it closes.
-   */
-  unsure: boolean;
   /** The entry changed since it was opened (a conflict, said). */
   changed: boolean;
   /**
@@ -200,6 +201,9 @@ const form = ref<Form | null>(null);
 const said = ref('');
 /** `said` is what became of a Confirm that got no answer. */
 let saidUnsure = false;
+watch(said, () => (saidUnsure = false), { flush: 'sync' });
+const unanswered = props.unanswered ?? new Set<string>();
+const isUnsure = (entry: string) => unanswered.has(key(entry));
 const cand = computed(() => (form.value ? byEntry(form.value.entry) : undefined));
 /** Who may open a review on an entry (else Details). */
 const reviewable = (c: CandidateView) =>
@@ -223,7 +227,6 @@ function openEntry(c: CandidateView) {
       ack: false,
       issues: [],
       refusal: null,
-      unsure: false,
       changed: false,
       rechecked: false,
       saving: false,
@@ -424,6 +427,9 @@ async function confirm() {
   // Where this action leaves focus: its own review (the one focus rule).
   const from = `#${f.key}-detail`;
   f.saving = true;
+  // Until its answer says otherwise, it may have been recorded.
+  const before = isUnsure(c.entry);
+  unanswered.add(key(c.entry));
   const order = props.view.entries.map((e) => e.entry);
   const s = summary(c, f.rows, decimals.value);
   const matchedTo = assetsWords(f.rows.map((r) => ({ asset: r.asset })));
@@ -449,6 +455,9 @@ async function confirm() {
       !unsure && err instanceof ApiError
         ? refusalOf(err.code, err.details, c.entry, nameOf)
         : null;
+    // An answer to this one says nothing of an earlier one that got none.
+    if (unsure) unanswered.add(key(c.entry));
+    else if (!before) unanswered.delete(key(c.entry));
     const old = !!r && provesOld('matched', r.reason);
     const words = unsure
       ? t('assets.match.noAnswer.match', { entry: c.entry })
@@ -480,10 +489,7 @@ async function confirm() {
         return;
       }
     }
-    if (unsure) {
-      f.unsure = true;
-      props.unsure?.(null);
-    }
+    if (unsure) props.unsure?.(null);
     f.refusal = {
       text: words,
       field: r?.field ?? null,
@@ -503,7 +509,7 @@ async function confirm() {
       return;
     }
     // Its own earlier Confirm may be what matched it: said, not "nothing".
-    if (f.unsure || !owns(tok))
+    if (isUnsure(f.entry) || !owns(tok))
       return now ? notNow(f, owns(tok)) : gone(f, owns(tok));
     form.value = null;
     if (!now && props.open === f.key) emit('update:open', null);
@@ -511,6 +517,7 @@ async function confirm() {
     void focusAfterIfStill(`#${props.sectionId}-held`, from);
     return;
   }
+  unanswered.delete(key(c.entry));
   props.answered?.(tok, { from });
   f.saving = false;
   // Its own review only: a newer one the owner opened, and its text, stay.
@@ -564,11 +571,12 @@ function notNow(f: Form, speak = true) {
   const entry = f.entry;
   form.value = null;
   if (!speak) return;
+  const unsure = isUnsure(entry);
   said.value = t(
-    f.unsure ? 'assets.match.noAnswer.notNow' : 'assets.match.said.notNow',
+    unsure ? 'assets.match.noAnswer.notNow' : 'assets.match.said.notNow',
     { entry }
   );
-  saidUnsure = f.unsure;
+  saidUnsure = unsure;
   void focusAfterIfStill(`#${key(entry)}-title`, `#${key(entry)}-detail`);
 }
 
@@ -578,11 +586,12 @@ function gone(f: Form, speak = true) {
   form.value = null;
   if (props.open === f.key) emit('update:open', null);
   if (!speak) return;
+  const unsure = isUnsure(entry);
   said.value = t(
-    f.unsure ? 'assets.match.noAnswer.gone' : 'assets.match.said.gone',
+    unsure ? 'assets.match.noAnswer.gone' : 'assets.match.said.gone',
     { entry }
   );
-  saidUnsure = f.unsure;
+  saidUnsure = unsure;
   void focusAfterIfStill(`#${props.sectionId}`, `#${key(entry)}-detail`);
 }
 
@@ -617,7 +626,7 @@ watch(
     if (said.value && saidUnsure) {
       saidUnsure = false;
       props.found?.(`#${props.sectionId}-said`);
-    } else if (f?.unsure && !f.saving) {
+    } else if (f && isUnsure(f.entry) && !f.saving) {
       f.refusal = {
         text: t('assets.match.noAnswer.notMatched', { entry: f.entry }),
         field: null,
@@ -1336,12 +1345,18 @@ const docLink = (entry: string) => ({
                         tabindex="-1"
                         data-test="match-errors"
                       >
-                        <!-- Not over "no answer came": it may be recorded. -->
+                        <!-- After "no answer came" never "nothing was recorded". -->
                         <p
-                          v-if="shownIssues.length || !form.unsure"
+                          v-if="shownIssues.length || !isUnsure(form.entry)"
                           class="font-semibold"
                         >
-                          {{ t('assets.match.err.title') }}
+                          {{
+                            t(
+                              isUnsure(form.entry)
+                                ? 'assets.match.noAnswer.fix'
+                                : 'assets.match.err.title'
+                            )
+                          }}
                         </p>
                         <p v-if="form.refusal" data-test="match-refusal">
                           {{ refusalText }}

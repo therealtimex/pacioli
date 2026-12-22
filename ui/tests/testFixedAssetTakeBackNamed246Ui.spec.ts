@@ -1213,12 +1213,174 @@ test('fa6 page: no answer to a Match that wasn’t recorded: Refresh says so in 
     await press(m.one('refresh'));
     t.match(
       m.text('match-refusal'),
-      /^JV-1007 has no match here as of this Refresh, so yours was not recorded by then\. You can confirm it again\.$/,
+      /^JV-1007 has no match here as of this Refresh\. You can confirm it again\.$/,
       'its outcome'
     );
     t.match(last().sel, /-errors$/, 'brought into view');
     t.equal(last().from, '[data-test=refresh]', 'only from Refresh');
     t.equal(noteOf(m.one('match-note')), NOTE, 'the note stays');
+  } finally {
+    m.unmount();
+  }
+});
+
+/** The server records the whole of JV-1007 as this page's match. */
+function wrote(s: Rig) {
+  const a = accountOf(s);
+  a.matched.push({
+    ...clone(a.matched[0]),
+    id: 'written-0001',
+    entry: 'JV-1007',
+    amount: '1000000.00',
+    allocations: [{ asset: 'TS-C', amount: '1000000.00' }],
+  });
+  a.entries = a.entries.filter((x) => x.entry !== 'JV-1007');
+}
+const MAYBE = /your match may have been recorded: look for JV-1007/;
+
+test('fa6 page: no answer to a Match, the review closed and opened again: Refresh still never says nothing was recorded (verifier v1, 1)', async (t) => {
+  // When the answer is lost: before the review is closed, after it is opened
+  // again, or not yet at the Refresh.
+  for (const lost of ['first', 'reopened', 'pending'] as const) {
+    const { m, s } = await open();
+    try {
+      await review(m, 'JV-1007');
+      let drop: () => void = noop;
+      s.post = () =>
+        new Promise((_ok, no) => {
+          drop = () => no(new ApiError(0, 'NETWORK', 'Failed to fetch'));
+        });
+      await send(m.one('match-form'));
+      if (lost === 'first') drop();
+      await settle(24);
+      await press(within(row(m, 'JV-1007'), 'match-review')[0]);
+      t.equal(m.byTest('match-form').length, 0, `${lost}: closed`);
+      await review(m, 'JV-1007', 'Ghi chú khác (synthetic)');
+      if (lost === 'reopened') drop();
+      await settle(24);
+      wrote(s);
+      await press(m.one('refresh'));
+      t.match(m.text('match-said'), MAYBE, 'it may have been recorded');
+      t.notOk(
+        /[Nn]othing was recorded/.test(m.text('match-said') + held(m)),
+        'no false claim'
+      );
+      t.equal(last().sel, `#${sectionId(A2141)}-said`, 'in view');
+      drop();
+      await settle(24);
+    } finally {
+      m.unmount();
+    }
+  }
+});
+
+test('fa6 page: no answer to a Match, then another date: a review opened there still never says nothing was recorded', async (t) => {
+  const { m, s } = await open();
+  try {
+    await review(m, 'JV-1007');
+    let drop: () => void = noop;
+    s.post = () =>
+      new Promise((_ok, no) => {
+        drop = () => no(new ApiError(0, 'NETWORK', 'Failed to fetch'));
+      });
+    await send(m.one('match-form'));
+    await m.router.push('/assets?asOf=2026-11-30');
+    await settle(24);
+    await review(m, 'JV-1007', 'Ghi chú khác (synthetic)');
+    drop();
+    await settle(24);
+    wrote(s);
+    await press(m.one('refresh'));
+    t.match(m.text('match-said'), MAYBE, 'it may have been recorded');
+  } finally {
+    m.unmount();
+  }
+});
+
+test('fa6 page: a Match that was refused is answered: if the entry then goes, the page says nothing was recorded', async (t) => {
+  const { m, s } = await open();
+  try {
+    await review(m, 'JV-1007');
+    s.post = async () => {
+      throw refused('NOTE_TOO_SHORT');
+    };
+    await send(m.one('match-form'));
+    t.match(m.text('match-errors'), /^Nothing was recorded yet/, 'refused: so');
+    wrote(s);
+    await press(m.one('refresh'));
+    t.match(m.text('match-said'), /Nothing was recorded/, 'as before fa6');
+  } finally {
+    m.unmount();
+  }
+});
+
+test('fa6 page: no answer, then a second Confirm is refused: the first may still have been recorded', async (t) => {
+  const { m, s } = await open();
+  try {
+    await review(m, 'JV-1007');
+    s.post = DROPS[0][1];
+    await send(m.one('match-form'));
+    s.post = async () => {
+      throw refused('NOTE_TOO_SHORT');
+    };
+    await send(m.one('match-form'));
+    t.notOk(
+      /Nothing was recorded yet/.test(m.text('match-errors')),
+      'the refusal’s box doesn’t say nothing was recorded yet'
+    );
+    await type(m.one('match-note'), '');
+    await send(m.one('match-form'));
+    t.match(
+      m.text('match-errors'),
+      /^Fix these, then confirm again:/,
+      'nor does a missing note'
+    );
+    wrote(s);
+    await press(m.one('refresh'));
+    t.match(m.text('match-said'), MAYBE);
+  } finally {
+    m.unmount();
+  }
+});
+
+test('fa6 page: a lost answer settled, then another entry matched: Refresh doesn’t jump to that line (verifier v1, 2)', async (t) => {
+  const { m, s } = await open();
+  try {
+    await review(m, 'JV-1007');
+    s.post = DROPS[0][1];
+    await send(m.one('match-form'));
+    wrote(s);
+    s.post = async () => {
+      throw refused('MATCH_EXISTS');
+    };
+    await send(m.one('match-form'));
+    t.match(m.text('match-said'), MAYBE, 'settled by the second Confirm');
+    await review(m, 'JV-1005');
+    s.post = async () => ({ match: { id: 'x', action: 'matched' } });
+    await send(m.one('match-form'));
+    t.match(m.text('match-said'), /JV-1005/, 'another entry matched');
+    const n = focused.length;
+    await press(m.one('refresh'));
+    t.deepEqual(focused.slice(n), [], 'nothing is unanswered');
+  } finally {
+    m.unmount();
+  }
+});
+
+test('fa6 page: no answer to a Take back, then a date before the match: the page doesn’t say it was taken back (verifier v1, 4)', async (t) => {
+  const { m, s } = await open();
+  try {
+    await openBack(m, 'JV-1010');
+    s.post = DROPS[0][1];
+    await sendBack(m, 'JV-1010');
+    // At that date there is no such match, whatever became of the Take back.
+    const a = accountOf(s);
+    a.matched = a.matched.filter((x) => x.id !== A);
+    await m.router.push('/assets?asOf=2026-03-31');
+    await settle(24);
+    t.equal(held(m), '', 'nothing is claimed');
+    await press(m.one('refresh'));
+    t.equal(held(m), '', 'nor after a Refresh there');
   } finally {
     m.unmount();
   }
@@ -1476,6 +1638,7 @@ test('fa6: words in en, vi and pl name everything they are given', (t) => {
     ['noAnswer.gone', ['JV-1']],
     ['noAnswer.notNow', ['JV-1']],
     ['noAnswer.backGone', ['JV-1']],
+    ['noAnswer.fix', []],
     ['noAnswer.notMatched', ['JV-1']],
     ['noAnswer.notTaken', ['JV-1']],
     ['standing.go', ['JV-1']],

@@ -6662,8 +6662,9 @@ export default language({
       'Took back the match of {entry}. It names no asset again.',
     'assets.match.said.backPartial':
       'Took back the match of {amount} on {entry}: that amount names no asset again.',
+    'assets.match.noAnswer.fix': 'Fix these, then confirm again:',
     'assets.match.noAnswer.notMatched':
-      '{entry} has no match here as of this Refresh, so yours was not recorded by then. You can confirm it again.',
+      '{entry} has no match here as of this Refresh. You can confirm it again.',
     'assets.match.noAnswer.notTaken':
       'The match of {entry} still stands as of this Refresh, so it was not taken back by then. You can take it back again.',
     'assets.match.standing.go': "Go to {entry}'s current match",

@@ -318,6 +318,8 @@ function settleUnsure() {
  * waiting for it.
  */
 const REFRESH = '[data-test=refresh]';
+/** Entries whose Confirm has no answer (AssetMatchSection), while the page is open. */
+const unanswered = new Set<string>();
 /** A send got no answer, and nothing has shown yet what became of it. */
 let noAnswerYet = false;
 let looking: string | null = null;
@@ -1349,6 +1351,7 @@ watch(asOf, () => {
           :hold="(h) => holdOn(sec.account, h)"
           :match-gone="(id) => matchGone(sec.account, id)"
           :unsure="(b) => unsureOn(sec.account, b)"
+          :unanswered="unanswered"
           :looked="looked"
           :found="found"
           @acted="acted(sec.account)"
