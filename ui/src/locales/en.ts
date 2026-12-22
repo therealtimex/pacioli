@@ -730,8 +730,21 @@ export default language({
     'flag.integrity': 'Integrity problem',
     'flag.vatWrongSide': 'Wrong VAT template',
     'flag.vatCut': '8% VAT has ended',
+    'flag.vatCutLeft': '8% VAT may have applied',
     'vatCut.titleEnded': '8% VAT after the rate ended',
     'vatCut.titleKept': '8% VAT kept on a later invoice',
+    'vatCutLeft.title': '10% VAT on goods delivered while 8% applied',
+    'vatCutLeft.approval':
+      'Check which rate these had when they were delivered. If it was 10%, this note is no reason to reject: some goods and services never had 8%. If it was 8%, the customer would pay too much VAT: reject this request and ask your agent to draft the invoice again at 8%.',
+    'vatCutLeft.batch':
+      'Check which rate these had when they were delivered. If it was 10%, this note is no reason to reject: some goods and services never had 8%. If it was 8%, the customer would pay too much VAT: reject this batch and ask your agent to draft that invoice again at 8%.',
+    'vatCutLeft.draft':
+      'Check which rate these had when they were delivered. If it was 10%, this note changes nothing: some goods and services never had 8%. If it was 8%, the customer would pay too much VAT: ask your agent to draft the invoice again at 8%.',
+    'vatCutLeft.issued':
+      'Check which rate these had when they were delivered. If it was 10%, this note is no reason to reject: some goods and services never had 8%. If it was 8%, the customer was charged too much VAT, and the VAT invoice already issued to them must itself be corrected or replaced. Pacioli keeps this draft as issued: rejecting it doesn’t correct that invoice. Ask your accountant.',
+    'vatCutLeft.part':
+      'Where only part of a line had left by then, that part goes on its own invoice at 8%, and the rest on another at 10%.',
+    'vatCutLeft.unchecked': 'This reading isn’t checked by an accountant yet.',
     'vatReturn.cutTitle':
       '8% after it ended',
     'vatReturn.cutWhy':

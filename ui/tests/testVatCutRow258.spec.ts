@@ -220,6 +220,59 @@ test('the notice says each line in the reader’s language', async (t) => {
   t.end();
 });
 
+test('goods that left at 8 %, now at 10 %: what to do, where it is read', async (t) => {
+  const line = {
+    line: 1,
+    of: 'shipment',
+    part: false,
+    words: { en: 'en words', vi: 'lời tiếng Việt', pl: 'po polsku' },
+  };
+  const left = { issued: false, lines: [line] };
+  const show = async (props: Record<string, unknown>) => {
+    const p = await mountPage(NOTICE, { mocks: mocks(), props });
+    const said = {
+      title: p.text('vat-cut-left').includes(w('vatCutLeft.title')),
+      line: p.text('vat-cut-line'),
+      todo: p.text('vat-cut-left-do'),
+      part: Boolean(p.one('vat-cut-left-part')),
+      name: p.one('vat-cut-document') && p.text('vat-cut-document'),
+      unchecked: p.text('vat-cut-left').includes(w('vatCutLeft.unchecked')),
+    };
+    p.unmount();
+    return said;
+  };
+  as('en');
+  t.deepEqual(await show({ left, context: 'approval' }), {
+    title: true,
+    line: 'en words',
+    todo: w('vatCutLeft.approval'),
+    part: false,
+    name: null,
+    unchecked: true,
+  });
+  t.deepEqual(
+    await show({
+      left: { ...left, lines: [line, { ...line, line: 2, part: true }] },
+      context: 'batch',
+      name: 'SINV-1002',
+    }).then((s) => [s.todo, s.part, s.name]),
+    [w('vatCutLeft.batch'), true, 'SINV-1002']
+  );
+  const draft = await show({ left, context: 'draft' });
+  t.equal(draft.todo, w('vatCutLeft.draft'));
+  t.doesNotMatch(draft.todo, /reject/, 'a draft may have no request');
+  const issued = await show({
+    left: { issued: true, lines: [{ ...line, part: true }] },
+    context: 'approval',
+  });
+  t.deepEqual([issued.todo, issued.part], [w('vatCutLeft.issued'), false]);
+  t.doesNotMatch(issued.todo, /draft the invoice again/);
+  t.match(issued.todo, /rejecting it doesn’t correct that invoice/);
+  as('vi');
+  t.equal((await show({ left, context: 'approval' })).line, 'lời tiếng Việt');
+  t.end();
+});
+
 test('teardown', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
   t.end();
