@@ -118,7 +118,7 @@ export async function assertDraftPostable(
  * the request and at the decision (`what`) too, with the documents to cancel
  * first (`details.cancelFirst`, the latest first) and those that keep their
  * cost in any case (`details.keepsCost`). Nor one that leaves too few goods
- * for what followed, whatever is cancelled first (`TOO_FEW_GOODS_LEFT`).
+ * for what followed when no steps are found for it (`TOO_FEW_GOODS_LEFT`).
  */
 export async function assertCancelKeepsStockWorth(
   doc: Doc,

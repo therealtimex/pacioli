@@ -10,9 +10,10 @@
  * words claim no more than that none were found.
  *
  * 236 to 405 are ones in which steps were named that didn't work; 23, 32 and
- * 39 found none where the short one was a way (verdict v9). FROM and SEEDS ask
- * others, and SAME=1 with about three documents a day: 960 of each were, under
- * each method. All names and figures are made up
+ * 39 found none where the short one was a way (verdict v9), and 11, 307 and 717
+ * said so without having looked. FROM and SEEDS ask
+ * others; SAME=1 with about three documents a day; EMPTY=1 with about half of
+ * what goes out taking all that is there (verdict v11). All names and figures are made up
  * (shared rule 9).
  */
 import { ModelNameEnum } from 'models/types';
@@ -30,12 +31,17 @@ import { getItem, getStockMovement, getStockTransfer } from './helpers';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
-const { FROM, SEEDS, SAME } = process.env;
+const { FROM, SEEDS, SAME, EMPTY } = process.env;
 const HISTORIES = SEEDS
   ? [...Array(Number(SEEDS)).keys()].map((i) => i + Number(FROM ?? 1))
-  : [1, 2, 3, 4, 5, 6, 7, 8, 236, 240, 259, 297, 335, 405, 23, 32, 39];
+  : [
+      1, 2, 3, 4, 5, 6, 7, 8, 236, 240, 259, 297, 335, 405, 23, 32, 39, 11, 307,
+      717,
+    ];
 /** Those with about three documents a day. */
 const SAME_DAY = [2, 45, 106, 330];
+/** Those in which about half of what goes out takes all that is there. */
+const EMPTIED = [1, 2, 3, 4, 5, 6];
 const PLACES = ['Bay A', 'Bay B'];
 const PARTY = 'Corvale Parts';
 const day = (n: number) => new Date(2026, 2, n, 12);
@@ -48,6 +54,8 @@ interface Op {
   at: string;
   quantity: number;
   rate: number;
+  /** Takes all that is there, whatever `quantity` says. */
+  all?: boolean;
 }
 
 /** Numbers from 0 to 1, the same ones for the same seed. */
@@ -61,8 +69,12 @@ function numbers(seed: number) {
   };
 }
 
-/** `same`: about three documents a day, in the order they are posted. */
-function history(seed: number, same: boolean): Op[] {
+/**
+ * `same`: about three documents a day, in the order they are posted. `empty`:
+ * about half of what goes out takes all that is there, so that a place is
+ * emptied and filled again.
+ */
+function history(seed: number, same: boolean, empty: boolean): Op[] {
   const next = numbers(seed);
   const int = (a: number, b: number) => a + Math.floor(next() * (b - a + 1));
   const pick = <T>(l: T[]) => l[int(0, l.length - 1)];
@@ -95,7 +107,7 @@ function history(seed: number, same: boolean): Op[] {
             'move',
             'make',
           ]);
-    return {
+    const op: Op = {
       kind,
       on,
       at: i < 3 ? PLACES[0] : pick([PLACES[0], PLACES[0], PLACES[1]]),
@@ -103,6 +115,9 @@ function history(seed: number, same: boolean): Op[] {
       // Dear and cheap ones, so that value runs short before quantity does.
       rate: pick([1, 5, 25]) + int(0, 99) / 100,
     };
+    if (empty && i > 2 && !['receive', 'enter'].includes(kind))
+      op.all = next() < 0.5;
+    return op;
   });
 }
 
@@ -142,7 +157,21 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
         () => null,
         (e: Error) => e
       );
+  /** What is there of `item` at the end of `op`'s day. */
+  const thereOn = async (item: string, op: Op): Promise<number> => {
+    const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+      fields: ['quantity', 'date'],
+      filters: { item, location: op.at },
+    })) as { quantity: number; date: string }[];
+    return rows
+      .filter((r) => new Date(r.date) <= day(op.on))
+      .reduce((a, r) => a + Number(r.quantity), 0);
+  };
   const make = async (item: string, op: Op) => {
+    if (op.all) {
+      const of = op.kind === 'shipMade' ? `${item} made` : item;
+      op.quantity = (await thereOn(of, op)) || op.quantity;
+    }
     const { kind, at, quantity, rate } = op;
     const date = day(op.on);
     const other = PLACES.find((p) => p !== at);
@@ -233,14 +262,16 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
       inTheWay: 0,
       free: 0,
     };
-    for (const [seed, same] of [
-      ...HISTORIES.map((h) => [h, SAME === '1'] as const),
-      ...(SEEDS ? [] : SAME_DAY.map((h) => [h, true] as const)),
+    for (const [seed, same, empty] of [
+      ...HISTORIES.map((h) => [h, SAME === '1', EMPTY === '1'] as const),
+      ...(SEEDS ? [] : SAME_DAY.map((h) => [h, true, false] as const)),
+      ...(SEEDS ? [] : EMPTIED.map((h) => [h, h % 2 === 0, true] as const)),
     ]) {
-      const ops = history(seed, same);
+      const kind = `${same ? ' same day' : ''}${empty ? ' emptied' : ''}`;
       // Each document's cancel is asked of the same history made anew.
-      for (const [asked] of ops.entries()) {
-        const item = `Item ${seed}-${asked}${same ? ' same day' : ''}`;
+      for (const asked of history(seed, same, empty).keys()) {
+        const ops = history(seed, same, empty);
+        const item = `Item ${seed}-${asked}${kind}`;
         for (const name of [item, `${item} made`])
           await fyo.doc.getNewDoc('Item', getItem(name, 10)).sync();
         const docs: Any[] = [];
@@ -256,9 +287,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
           count.free++;
           continue;
         }
-        const text = `seed ${seed}${
-          same ? ' same day' : ''
-        }, document ${asked} of ${JSON.stringify(
+        const text = `seed ${seed}${kind}, document ${asked} of ${JSON.stringify(
           ops.map((o, i) => (docs[i] ? { ...o, name: docs[i].name } : null))
         )}`;
         if (!(said instanceof LaterDocumentsError)) {

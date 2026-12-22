@@ -1769,7 +1769,9 @@ export async function cancelWorthBelow(
   /** Issue 281: as if these (`sourceOf`) were cancelled already. */
   without: Set<string> = new Set(),
   /** Why others stay, in words (`worthOnCancel`). */
-  kept: Map<string, string> = new Map()
+  kept: Map<string, string> = new Map(),
+  /** Reads the ledger, for who asks it of many documents at once. */
+  read: typeof storedEntries = storedEntries
 ): Promise<WorthBelow | null> {
   if (
     ![
@@ -1788,7 +1790,7 @@ export async function cancelWorthBelow(
   // Only goods it brought in have a value that its cancel takes away.
   const items = own.filter((r) => Number(r.quantity) > 0).map((r) => r.item);
   if (!items.length) return null;
-  const entries = await storedEntries(fyo, [...new Set(items)]);
+  const entries = await read(fyo, [...new Set(items)]);
   return worthOnCancel(
     doc,
     entries.filter(
