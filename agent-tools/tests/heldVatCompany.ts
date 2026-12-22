@@ -10,10 +10,11 @@ import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { Payment } from 'models/baseModels/Payment/Payment';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
-import { getTestFyo } from 'tests/helpers';
+import { allowAllPostingGateForTests, getTestFyo } from 'tests/helpers';
 import { postingWriteOffsTheOldWay } from 'tests/oldWriteOff';
 import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
 import { handleTillRequest } from '../till/tillHttp';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -95,7 +96,17 @@ export async function company(
   /** Where VAT is held until payment: output, input. */
   heldUnder: [string, string] = ['33311', '1331']
 ): Promise<Co> {
-  const fyo = getTestFyo();
+  // The till posts through the real gate; the other documents here don't.
+  const gate = { real: false };
+  const fyo = getTestFyo({
+    postingGate: {
+      ...approvalsPostingGate,
+      check: (...of) =>
+        (gate.real ? approvalsPostingGate : allowAllPostingGateForTests).check(
+          ...of
+        ),
+    },
+  });
   opened.push(fyo);
   // Set here, not once for the file: closeAll takes it back.
   process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
@@ -277,24 +288,24 @@ export async function company(
         closingCount: [{ denomination: '10000', count: 39 }],
         closedBy: 'Mai',
       });
-      for (const [action, body] of [
-        [
-          'decide',
-          {
-            decision: 'approve',
-            approverId: 'Mai',
-            approverKind: 'human',
-            reason: 'counted',
-          },
-        ],
-        ['post', { postedBy: 'Mai' }],
-      ] as [string, Any][])
+      const approvals = async (action: string, body: Any) =>
         answer(
           (await handleApprovalsRequest(
             { method: 'POST', id: batch.id, action, body, headers } as Any,
             context
           )) as Any
         );
+      await approvals('decide', {
+        decision: 'approve',
+        approverId: 'Mai',
+        approverKind: 'human',
+        reason: 'counted',
+      });
+      gate.real = true;
+      const posted = await approvals('post', { postedBy: 'Mai' });
+      gate.real = false;
+      // It answers 200 when it stops halfway: the return posted, not its refund.
+      if (!posted.result.complete) throw new Error(JSON.stringify(posted));
     },
     journal: async (date, lines) => {
       const je = fyo.doc.getNewDoc('JournalEntry', {

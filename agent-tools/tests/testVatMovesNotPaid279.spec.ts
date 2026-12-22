@@ -16,6 +16,7 @@ import {
   tied,
   TO,
   under,
+  updatedNow,
 } from './heldVatCompany';
 
 const DEDUCTION: [string, string] = ['deduction', 'taxableIncome'];
@@ -103,6 +104,13 @@ test('S3b: a refund at the till, the way it was met', async (t) => {
   t.deepEqual(await read(), ['10000.00', '0.00', '10000.00'], 'sold and paid');
   await c.tillRefund({ of: p, quantity: 2 });
   t.deepEqual(await read(), ['0.00', '0.00', '0.00'], 'refunded: none paid');
+  // The refund's payment did post: it is what an older copy shows as paid.
+  await updatedNow(c.fyo);
+  t.deepEqual(
+    under(await c.book('VN-S3b-DNSN', from, to)),
+    [['paid', '10000.00']],
+    'and it is the entry that showed 10,000 paid'
+  );
 });
 
 test('S1 and S2a: a refund isn’t tax due or paid', async (t) => {
