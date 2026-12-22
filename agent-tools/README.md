@@ -482,7 +482,8 @@ A sales or purchase invoice is in its party's currency (`create_party { currency
 - **A document in đồng on books kept in another currency** takes `vndRate` instead (#276): the đồng for one unit of the books' currency, as the bank prints it (`"25400"`). `exchangeRate` has 6 decimals, and 0.000039 is 25,641 đồng for a dollar, not 25,400.
   - It's on sales and purchase invoices, `update_draft_invoice`, orders, what is drafted from an order, `create_draft_payment`, `create_draft_from_bank_line` and each rate of `create_draft_revaluation`; a CSV import can map it too.
   - It's stored as `exchangeRate` = 1 / `vndRate`. Each amount is the đồng divided by `vndRate`, exactly, then rounded. Answers give both.
-  - `exchangeRate` is refused on a new one. A draft saved with it keeps it: give `update_draft_invoice` that same rate again, or a `vndRate`. `create_draft_payment` still takes either.
+  - `exchangeRate` is refused on a new one. A draft saved with it keeps it: give `update_draft_invoice` that same rate again, or a `vndRate`. `create_draft_payment` takes it only beside a `vndRate` that says the same rate.
+  - A line of `create_draft_journal_entry` on a VND account doesn't take `vndRate` yet: give `exchangeRate`, or, on a line that adds to the balance, the company amount, which is exact.
   - A draft saved before #276 keeps the amounts it was saved with until it changes.
 - **The account** is the company's own receivable or payable (331, 131), whatever the party's currency. A party in another currency has none until one is set: name it on the invoice, or set it with `update_party_account`.
 - **Amounts** (`rate`, line amounts, taxes, `grandTotal`) are in the invoice's currency, rounded to its minor unit. `baseGrandTotal` is the company amount and `outstandingAmount` stays in the company currency.

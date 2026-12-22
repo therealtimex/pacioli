@@ -364,7 +364,21 @@ test('refused by name: neither rate, both disagreeing, vndRate out of place', as
     paymentMethod: 'Cash',
   });
   t.equal(none.code, 'VALIDATION_ERROR');
-  t.ok(/give vndRate instead/.test(none.message), none.message);
+  t.ok(/^vndRate: .*give vndRate, the đồng/.test(none.message), none.message);
+  // Issue 276: exchangeRate alone has too few decimals for a đồng.
+  const alone = await refused('create_draft_payment', {
+    invoiceType: 'PurchaseInvoice',
+    invoice: inv,
+    amount: '10000000',
+    date: '2026-08-21',
+    cashAccount: acc('1121-02'),
+    paymentMethod: 'Cash',
+    exchangeRate: '0.000039',
+  });
+  t.ok(
+    /^exchangeRate: .*give vndRate.*leave exchangeRate out/.test(alone.message),
+    alone.message
+  );
 
   const both = await refused('create_draft_payment', {
     invoiceType: 'PurchaseInvoice',
@@ -408,11 +422,26 @@ test('refused by name: neither rate, both disagreeing, vndRate out of place', as
 
 test('exchangeRate only: the return reads its line rate, to a VND rate’s 9 decimals', async (t) => {
   // Verifier v33 S3: 1 / 0.000039 = 25641.02564102564… has more decimals
-  // than a VND rate (VND_RATE_PATTERN); get_fct_return threw on it.
+  // than a VND rate (VND_RATE_PATTERN); get_fct_return threw on it. The
+  // voucher as create_draft_payment made it until issue 276.
   const inv = await bill(VND_PARTY, '30000000', '25000');
-  const p = await pay(inv, '30000000', { exchangeRate: '0.000039' });
-  t.deepEqual([p.fct.drafted, 'vndRate' in p], [true, false]);
-  await post([{ schemaName: 'JournalEntry', name: p.journalEntry.name }]);
+  const rate = { exchangeRate: '0.000039' };
+  const p = await write('create_draft_journal_entry', {
+    date: '2026-08-20',
+    lines: [
+      {
+        account: acc('331'),
+        foreignDebit: '30000000',
+        ...rate,
+        party: VND_PARTY,
+        against: { schemaName: 'PurchaseInvoice', name: inv },
+      },
+      { account: acc(VND_BANK), foreignCredit: '27000000', ...rate },
+      { account: '33311', credit: '58.5' },
+      { account: '3334', credit: '58.5' },
+    ],
+  });
+  await post([{ schemaName: 'JournalEntry', name: p.name }]);
   const r = await read('get_fct_return', {
     period: '2026-08',
     contractors: [

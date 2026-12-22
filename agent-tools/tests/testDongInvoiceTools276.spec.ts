@@ -362,6 +362,72 @@ test('paid in dong, from either account', async (t) => {
   t.end();
 });
 
+test('a bill posted at 0.000039, paid at the bank rate: the difference is the old rate', async (t) => {
+  const pi = await write(
+    'create_draft_purchase_invoice',
+    bill({ vndRate: '25400', items: lines('254000000') })
+  );
+  // As the tools made it before issue 276. A new rate on the draft fetches the
+  // item's own price again, so the line is given once more.
+  const doc = (await fyo.doc.getDoc('PurchaseInvoice', pi.name)) as Any;
+  await doc.setAndSync({ exchangeRate: 0.000039 });
+  const old = await write('update_draft_invoice', {
+    schemaName: 'PurchaseInvoice',
+    name: pi.name,
+    party: 'NCC',
+    date: '2026-08-05',
+    account: payable,
+    exchangeRate: '0.000039',
+    items: lines('254000000'),
+  });
+  t.deepEqual(
+    [old.grandTotal, old.baseGrandTotal],
+    ['254000000.00', '9906.00'],
+    'the bill in the books'
+  );
+  await post('PurchaseInvoice', pi.name);
+  const payment = {
+    invoiceType: 'PurchaseInvoice',
+    invoice: pi.name,
+    amount: '254000000',
+    date: '2026-08-20',
+    cashAccount: accountName('1121-02'),
+    paymentMethod: 'Cash',
+  };
+  const e = await refused('create_draft_payment', {
+    ...payment,
+    exchangeRate: '0.000039',
+  });
+  t.ok(
+    /^exchangeRate: .*give vndRate, .*\("25400"\), and leave exchangeRate out/.test(
+      e.message
+    ),
+    e.message
+  );
+  const p = await write('create_draft_payment', {
+    ...payment,
+    vndRate: '25400',
+  });
+  t.deepEqual(
+    p.journalEntry.accounts
+      .map((l: Any) => [l.debit, l.credit, l.isExchangeDifference ?? false])
+      .sort(),
+    [
+      ['0.00', '10000.00', false],
+      ['94.00', '0.00', true],
+      ['9906.00', '0.00', false],
+    ],
+    'the bank pays 10,000.00; the 94.00 the bill lacked is an exchange loss'
+  );
+  await post('JournalEntry', p.journalEntry.name);
+  t.equal(
+    Number(await fyo.getValue('PurchaseInvoice', pi.name, 'outstandingAmount')),
+    0,
+    'the bill is paid'
+  );
+  t.end();
+});
+
 test('revalued at the rate the bank prints', async (t) => {
   const given = { date: '2026-12-31', accounts: [bank] };
   const e = await refused('create_draft_revaluation', {

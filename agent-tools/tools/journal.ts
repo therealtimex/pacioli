@@ -168,7 +168,7 @@ export const journalDraftInput = s.object({
       exchangeRate: s.optional(
         s.money({
           description:
-            'Foreign-currency account only: the transaction rate, company currency per unit, as printed on the bank advice or voucher (e.g. "25432"). Pacioli never picks a rate.',
+            'Foreign-currency account only: the transaction rate, company currency per unit, as printed on the bank advice or voucher (e.g. "25432"). Pacioli never picks a rate. On a VND account of books kept in another currency this is still the rate to give (at most 6 decimals; vndRate isn\'t taken on a line yet); a line that adds to the balance can give the company amount as its debit or credit instead, which is exact.',
         })
       ),
       fxAdjustment: s.optional(

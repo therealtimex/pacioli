@@ -12,7 +12,8 @@
  * Issue #5: an invoice in a foreign currency is settled by a DRAFT journal
  * entry instead (a Payment records no foreign amount; core refuses it,
  * FOREIGN_INVOICE_PAYMENT). `amount` is then in the invoice's currency and
- * `exchangeRate` (the payment's rate, required) converts it. The entry has
+ * `exchangeRate` (the payment's rate, required; for an invoice in VND on books
+ * in another currency `vndRate`, issue 276) converts it. The entry has
  * the cash or bank line (at amount × rate; a bank account in the invoice's
  * currency takes the foreign amount itself, at its book rate when money goes
  * out) and a line on the invoice's receivable or payable account against the
@@ -78,6 +79,7 @@ import {
 } from '../decimal';
 import type { Units } from '../decimal';
 import { AGENT_TOOL_CALL, CallHandle } from '../store';
+import { documentRate, dongOnForeignBooks } from '../vndRate';
 import { DraftLine, companyDecimals, createDraftJournalEntry } from './imports';
 import {
   FctExchange,
@@ -119,7 +121,7 @@ const input = s.object({
     s.money({
       positive: true,
       description:
-        "Only for an invoice in a foreign currency, and then required: the payment's rate, the company-currency amount of one unit of the invoice's currency (from the bank advice). amount is then in the invoice's currency. Pacioli never picks a rate.",
+        "Only for an invoice in a foreign currency, and then required: the payment's rate, the company-currency amount of one unit of the invoice's currency (from the bank advice). amount is then in the invoice's currency. For an invoice in VND on books kept in another currency, vndRate instead. Pacioli never picks a rate.",
     })
   ),
   clearanceDate: s.optional(s.date('Date the bank cleared the payment.')),
@@ -134,7 +136,7 @@ const input = s.object({
     s.money({
       positive: true,
       description:
-        "#111 piece D: only on books kept in another currency, for a payment from a VND account or (issue 276) of an invoice in VND, and then required (or exchangeRate, for an invoice in VND; give vndRate, it is exact): đồng per one unit of the books' currency, as the bank advice prints it (\"25400\"). Kept on the entry as given and signed with it. Pacioli never picks a rate.",
+        "#111 piece D: only on books kept in another currency, for a payment from a VND account or (issue 276) of an invoice in VND, and then required (exchangeRate alone is refused for an invoice in VND): đồng per one unit of the books' currency, as the bank advice prints it (\"25400\"). Kept on the entry as given and signed with it. Pacioli never picks a rate.",
     })
   ),
 });
@@ -700,14 +702,6 @@ function vndRateOf(fyo: Fyo, given: string) {
   };
 }
 
-/** A foreign amount at a rate string, in the company's decimals. */
-function atRateOf(fyo: Fyo, x: Units, rate: string) {
-  return roundUnits(
-    (x * parseUnits(rate)!) / parseUnits('1')!,
-    companyDecimals(fyo)
-  );
-}
-
 /** vndRate where it has no place: said by name. */
 function vndRateNotHere(
   company: string,
@@ -912,14 +906,15 @@ async function foreignSettlement(
   if (invoice.isReturn || invoice.returnAgainst) {
     issues.push({ field: 'invoice', message: 'return invoices are not supported by create_draft_payment' });
   }
-  if (!args.exchangeRate && !args.vndRate) {
+  if (!args.vndRate && dongOnForeignBooks(fyo, currency)) {
+    // Issue 276: paid at the bank's rate, as the invoice was made. Beside
+    // vndRate, exchangeRate may still say the same rate (vndRatesDisagree).
+    const { issue } = documentRate(fyo, currency, args, `${args.invoice} is in VND, and so is amount`);
+    if (issue) issues.push(issue);
+  } else if (!args.exchangeRate && !args.vndRate) {
     issues.push({
       field: 'exchangeRate',
-      message: `${args.invoice} is in ${currency}: give exchangeRate, the payment's rate (${company} per ${currency}); amount is in ${currency}. Pacioli never picks a rate${
-        currency === 'VND'
-          ? `. Better, give vndRate instead: the đồng per ${company} on the bank advice, "25400"`
-          : ''
-      }`,
+      message: `${args.invoice} is in ${currency}: give exchangeRate, the payment's rate (${company} per ${currency}); amount is in ${currency}. Pacioli never picks a rate`,
     });
   }
 
@@ -979,7 +974,7 @@ async function foreignSettlement(
     throw validationError(issues);
   }
   const vnd = dong && args.vndRate ? vndRateOf(fyo, args.vndRate) : null;
-  /** The VND lines' rate: 1 / vndRate when given, else exchangeRate. */
+  /** The foreign lines' rate: 1 / vndRate for VND, else exchangeRate. */
   const lineRate = vnd ? vnd.line : String(args.exchangeRate);
 
   const foreign = parseUnits(args.amount)!;
@@ -1069,7 +1064,7 @@ async function foreignSettlement(
                 fct,
                 args.cashAccount,
                 lineRate,
-                vnd ? vnd.at : (x) => atRateOf(fyo, x, lineRate),
+                vnd!.at,
                 atRate
               )
             : fctLines(fct, args.cashAccount)),
