@@ -1019,6 +1019,14 @@ export default language({
       'Całe {value} zapłacono punktami, więc zwraca {points}, bez pieniędzy.',
     'pointsBack.givesNone':
       'Zwraca {money}. Pozostałe {value} zapłacono punktami, ale nie wraca żaden punkt: punkty wracają tylko w całości, a ta część nie daje całego punktu. Jeśli z {sale} wróci więcej towaru, zwróć go razem.',
+    'pointsBack.drafted':
+      'W wersji roboczej zwrot obejmował {money} i {points}. Przeliczono go według obecnego stanu pozostałych zwrotów do {sale}.',
+    'pointsBack.draftedInBatch':
+      'W wersji roboczej zwrot obejmował {money} i {points}. Przeliczono go z uwzględnieniem wcześniejszych zwrotów do {sale}, także tych z tej partii.',
+    'pointsBack.now':
+      'To się zmieniło po prośbie o zatwierdzenie: teraz zwrot obejmowałby {money} i {points}. Nie można go zaksięgować, dopóki nie poprosisz ponownie o zatwierdzenie.',
+    'pointsBack.asDrafted':
+      'To dane z wersji roboczej. Zostaną przeliczone przy prośbie o zatwierdzenie.',
     'pointsBack.stays':
       'Cały towar z {sale} wrócił, ale {value} zapłacone punktami ({points}) nie wraca: zmieniono rabat lub podatek na zwrocie, więc towar wyszedł taniej niż przy sprzedaży.',
     'pointsBack.until': 'Ostatni dzień ich użycia: {date}.',

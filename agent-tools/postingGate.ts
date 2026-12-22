@@ -332,6 +332,7 @@ export const approvalsPostingGate: PostingGate = {
         currentContent,
         // Lead r13 item 1: a single approval signs what it posts, too.
         postingNow: () => postingOf(request.doc as Doc),
+        doc: request.doc,
       });
       return { allow: true, ref: approval.id };
     } catch (error) {

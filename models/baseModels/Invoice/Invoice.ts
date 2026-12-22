@@ -746,6 +746,18 @@ export abstract class Invoice extends Transactional {
     this._setGetCurrencies();
   }
 
+  /**
+   * Issues 201 and 273: what the points a draft return gives back are worth,
+   * from the returns posted so far. At each of its saves, and when an approval
+   * works out what it would post (agent-tools/approvals.ts), so it signs the
+   * worth that posts. The submit works it out itself (keepPostedLoyaltyValue).
+   */
+  async keepReturnedPointsValue(): Promise<void> {
+    if (this.isReturn && this.redeemsPoints && !this.submitted)
+      this.postedLoyaltyValue =
+        (await returnedPointsOf(this))?.value.store ?? UNKNOWN_VALUE;
+  }
+
   async validate() {
     await super.validate();
     // Task lp1 (#178): what a till sale's points are worth, kept from the save
@@ -760,9 +772,7 @@ export abstract class Invoice extends Transactional {
     )
       this.postedLoyaltyValue = (await this.redeemedLoyaltyValue()).store;
     // Issue 201: and what a return gives back, from each of its saves.
-    if (this.isReturn && this.redeemsPoints && !this.submitted)
-      this.postedLoyaltyValue =
-        (await returnedPointsOf(this))?.value.store ?? UNKNOWN_VALUE;
+    await this.keepReturnedPointsValue();
     // #42 P2: the lines' cost centres and projects; a quote's too (lead
     // core2-task r86), its lines stored unchanged left alone.
     await assertLineDimensions(this);
@@ -1173,6 +1183,10 @@ export abstract class Invoice extends Transactional {
   }
 
   async beforeSubmit() {
+    // Issue 273: drafted while the worth of its points wasn't known; it may be
+    // now, as the approval worked out. Unknown still, it is refused below.
+    if (this.postedLoyaltyValue === UNKNOWN_VALUE)
+      await this.keepReturnedPointsValue();
     const redeemedReturn = this.redeemedReturnRefusal();
     if (redeemedReturn) throw new ValidationError(redeemedReturn);
     // Issue 213: before any other check, so its own words are the ones said.

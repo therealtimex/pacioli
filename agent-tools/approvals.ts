@@ -140,6 +140,7 @@ import {
   pricingDriftFacts,
 } from './tools/pricingApply';
 import { customerAccountingNotOverThreshold } from './tools/sgGstF5';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { srcaSNoCustomerGst } from 'models/baseModels/Invoice/invoiceNow';
 import { assertNotOverReturn, assertOverReturnNotApproved } from './overReturn';
 import {
@@ -147,6 +148,7 @@ import {
   assertRedeemedReturnNotApproved,
   assertReturnedPointsUnspent,
 } from './redeemedReturn';
+import { returnsMovedSentence, returnsMovedSince } from './returnsMoved';
 import {
   assertSettlesWhatIsOwed,
   settledAtDecision,
@@ -780,6 +782,9 @@ export async function projectForPosting(doc: Doc): Promise<Doc> {
     doc._setChildDocsIdx();
     doc._setChildDocsParent();
     await doc._applyFormula();
+    // Issue 273: the formulas work out the money and the points a return gives
+    // back; what the points are worth, its save does in validate.
+    await (doc as Partial<Invoice>).keepReturnedPointsValue?.();
   } finally {
     doc._syncing = wasSyncing;
   }
@@ -2841,6 +2846,8 @@ export async function decideApproval(
         12
       )}…, now ${currentHash.slice(0, 12)}…).${einvoiceMovedSentence(
         moved
+      )}${returnsMovedSentence(
+        await returnsMovedSince(doc, approval.requestedAt)
       )} Nothing was approved; the agent must request a new approval for the current content.`,
       {
         field: 'id',
@@ -3162,6 +3169,8 @@ export async function findCurrentApproval(
      * with a stored posting is used only if they are equal.
      */
     postingNow: () => Promise<PostingLine[]>;
+    /** Issue 273: the document, for what else changed what it posts. */
+    doc?: Doc;
   }
 ): Promise<ApprovalRecord> {
   const { schemaName, name, action, currentContent } = args;
@@ -3403,6 +3412,8 @@ export async function findCurrentApproval(
       12
     )}… (the draft was edited, or master data such as a Tax template changed).${einvoiceMovedSentence(
       einvoiceMoved
+    )}${returnsMovedSentence(
+      args.doc ? await returnsMovedSince(args.doc, stale.requestedAt) : null
     )} Call request_approval again for the current content. ${nothing}`,
     {
       ...base,
@@ -3426,6 +3437,7 @@ export async function requireCurrentApproval(
     action,
     currentContent: approvalContent(doc, action),
     postingNow: () => postingOf(doc),
+    doc,
   });
 }
 
