@@ -444,6 +444,8 @@ export interface Batch {
   vatCuts?: ({ schemaName: string; name: string } & VatCutNote)[];
   /** Issue 264: its documents with goods that left at 8 %, now at 10 %. */
   vatCutsLeft?: ({ schemaName: string; name: string } & VatCutLeft)[];
+  /** Issue 287: its documents with VAT on 133 this company can't deduct. */
+  vatsNotDeducted?: ({ schemaName: string; name: string } & VatNotDeducted)[];
   /** Issue 265: its cooperative distributions, the split to be checked. */
   distributionSplits?: {
     schemaName: string;
@@ -479,6 +481,25 @@ export interface VatCutLeft {
     part: boolean;
     words: { en: string; vi: string; pl: string };
   }[];
+}
+
+/** Issue 287: the server's note (agent-tools/vatNotDeducted.ts). */
+export interface VatNotDeducted {
+  who: 'micro' | 'household' | 'landlord';
+  /** The micro-enterprise's tax group on the day, else null. */
+  group: number | null;
+  /** What it puts on 133, in the company's currency. */
+  amount: string;
+  /** The income tax is on profit, so it comes out too high. */
+  incomeTax: boolean;
+  /** The way out that works for this draft. */
+  way: 'change' | 'again' | 'claim' | 'asset' | 'posting' | 'entry';
+  /** It bills goods, not all in stock at the price including VAT. */
+  goods: boolean;
+  /** Their receipts posted at another price: made again first. */
+  receipts: string[];
+  /** The recurring template it was drafted from. */
+  template: string | null;
 }
 
 /** Issue 258: the server's VatCutNote (agent-tools/vatCut.ts). */
@@ -624,6 +645,8 @@ export interface Approval {
   vatCut?: VatCutNote;
   /** Issue 264: goods that left at 8 %, now at 10 % (VatCutNotice). */
   vatCutLeft?: VatCutLeft;
+  /** Issue 287: VAT on 133 this company can't deduct; display only. */
+  vatNotDeducted?: VatNotDeducted;
   /** Issue 265: a cooperative's distribution; display only. */
   distributionSplit?: { fiscalYear: string; note: string };
   /**
@@ -1508,6 +1531,7 @@ export function approvalRow(a: Approval): ListRow {
   if (a.vatWrongSide) flags.push('flag.vatWrongSide');
   if (a.vatCut?.ended) flags.push('flag.vatCut');
   if (a.vatCutLeft) flags.push('flag.vatCutLeft');
+  if (a.vatNotDeducted) flags.push('flag.vatNotDeducted');
   return {
     id: a.id,
     kind: 'single',

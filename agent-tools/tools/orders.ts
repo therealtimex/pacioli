@@ -91,6 +91,7 @@ import {
   deliveredOnIssues,
   vatCutField,
 } from '../vatCut';
+import { vatNotDeductedField } from '../vatNotDeducted';
 import { matchesSearch, searchWords } from '../textSearch';
 import { ReadTool, ToolContext, WriteTool } from '../types';
 import { InvoiceContent, lineSpec, validateContent } from './invoices';
@@ -965,10 +966,16 @@ async function madeResult(
       ? await outflowWarnings(
           await loadDoc(fyo, made.schemaName, made.name, 'order')
         )
-      : // Issue 258: 8 % on an invoice dated after that rate ended.
-        await vatCutField(
-          await loadDoc(fyo, made.schemaName, made.name, 'order')
-        )),
+      : {
+          // Issue 258: 8 % on an invoice dated after that rate ended.
+          ...(await vatCutField(
+            await loadDoc(fyo, made.schemaName, made.name, 'order')
+          )),
+          // Issue 287: VAT put on 133 by a company that can't deduct it.
+          ...(await vatNotDeductedField(
+            await loadDoc(fyo, made.schemaName, made.name, 'order')
+          )),
+        }),
   };
 }
 

@@ -18,6 +18,7 @@ import {
   type PointsSpent,
   type TaxChosen,
   type VatCutLeft,
+  type VatNotDeducted,
   type VatCutNote,
 } from '../lib/view';
 import { documentEnteredUnits } from '../lib/catalog';
@@ -78,6 +79,7 @@ import PointsSpentCard from '../components/PointsSpentCard.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
 import TaxChosenNote from '../components/TaxChosenNote.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
+import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
 import { isVietnam } from '../lib/vatReturn';
 import type { EInvoiceOne } from '../lib/einvoices';
 
@@ -107,6 +109,10 @@ const vatCut = computed(
 );
 const vatCutLeft = computed(
   () => doc.data.value?.document?.vatCutLeft as VatCutLeft | undefined
+);
+/** Issue 287: the VAT it puts on 133, which this company can't deduct. */
+const vatNotDeducted = computed(
+  () => doc.data.value?.document?.vatNotDeducted as VatNotDeducted | undefined
 );
 /** Issue 201: the loyalty points a return gives back; none once cancelled. */
 const pointsBack = computed(() => {
@@ -468,6 +474,13 @@ const printing = printState();
       <VatCutNotice
         v-if="state === 'draft' && vatCutLeft"
         :left="vatCutLeft"
+        context="draft"
+      />
+      <!-- Issue 287: VAT on 133 this company can't deduct. -->
+      <VatNotDeductedNotice
+        v-if="state === 'draft' && vatNotDeducted"
+        :note="vatNotDeducted"
+        :currency="session.company?.currency ?? null"
         context="draft"
       />
       <Notice v-if="state === 'cancelled'" level="note">{{
