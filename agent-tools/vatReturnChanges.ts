@@ -19,8 +19,8 @@ import type { RecountedWhy, VatListResult } from 'reports/vn/vatInvoiceList';
 import { parseUnits, Units, ZERO } from './decimal';
 import { namedDocuments } from './vatReturnSides';
 
-/** The last version that showed the return by the old rules. */
-export const VAT_RULES_BEFORE = '0.4.44';
+/** A released version that shows the return by the old rules. */
+export const VAT_RULES_BEFORE = '0.4.43';
 
 export const EARLIER_PERIOD_CHANGED = 'EARLIER_PERIOD_CHANGED';
 export const EARLIER_PERIOD_CHANGED_WORDS =
@@ -47,8 +47,10 @@ export interface VatReturnChanges {
   effect: 'tooLittle' | 'tooMuch' | 'carried' | 'both' | null;
   /** How much [40] changed. */
   amount?: string;
-  /** [43], when only that changed. */
+  /** [43] by this period's own change, when only that changed. */
   carried?: { before: string; now: string };
+  /** [22] differs too: an earlier period's change, left out of `effect`. */
+  carriedForwardChanged?: true;
   message: string;
 }
 
@@ -58,9 +60,9 @@ const causeWords = (c: VatReturnChangeCause): string => {
   const who = namedDocuments(c.documents);
   switch (c.why) {
     case 'ownTemplate':
-      return `sales on the company's own tax templates, ${c.net} before tax and ${c.vat} VAT (${who})`;
+      return `sales on the company's own tax templates, ${String(c.net)} before tax and ${String(c.vat)} VAT (${who})`;
     case 'inputVat':
-      return `purchase VAT on 1332 or held until payment, ${c.vat} (${who})`;
+      return `purchase VAT on 1332 or held until payment, ${String(c.vat)} (${who})`;
     case 'reverseCharge':
       return `bills with a reverse charge, whose value in [23] is now what the supplier is paid (${who})`;
     case 'mixedSale':
@@ -79,18 +81,38 @@ function messageOf(c: Omit<VatReturnChanges, 'message'>): string {
   const first =
     "If this return isn't filed yet, use the new figures. If it is, compare them with the return that was filed: if these invoices were added by hand then, there may be nothing left to correct.";
   const then = {
-    tooLittle: `If they were missing, ${amount} too little VAT was declared for ${period}. Ask the accountant soon about a supplementary return for that period. The extra tax is paid with late-payment interest, and it matters that this is done before the tax office announces an inspection.`,
-    tooMuch: `If this VAT was missing, ${amount} too much was declared as payable for ${period}. Don't file that period again before asking the accountant. Missed purchase VAT is normally declared in the return of the period when it is found, in [38], and before the tax office announces an inspection.`,
-    carried: `The tax to pay for ${period} doesn't change, only the VAT carried forward: ${c.carried?.before} before, ${c.carried?.now} now. If this return is filed, ask the accountant. The difference is normally declared in the return of the period when it is found: [38] if the VAT carried forward goes up, [37] if it goes down.`,
+    tooLittle: `If they were missing, ${String(amount)} too little VAT was declared for ${period}. Ask the accountant soon about a supplementary return for that period. The extra tax is paid with late-payment interest, and it matters that this is done before the tax office announces an inspection.`,
+    tooMuch: `If this VAT was missing, ${String(amount)} too much was declared as payable for ${period}. Don't file that period again before asking the accountant. Missed purchase VAT is normally declared in the return of the period when it is found, in [38], and before the tax office announces an inspection.`,
+    carried: `The tax to pay for ${period} doesn't change, only the VAT carried forward: ${String(c.carried?.before)} before, ${String(c.carried?.now)} now. If this return is filed, ask the accountant. The difference is normally declared in the return of the period when it is found: [38] if the VAT carried forward goes up, [37] if it goes down.`,
     both: 'This period has both missed sales and missed purchase VAT, and they may have to be corrected in different returns. If it is filed, ask the accountant how to correct each.',
   };
-  return [what, first, ...(c.effect ? [then[c.effect]] : [])].join(' ');
+  const earlier = `[22] from the books has changed too, because of an earlier period: see ${EARLIER_PERIOD_CHANGED}. What follows is about ${period} alone.`;
+  return [
+    what,
+    first,
+    ...(c.carriedForwardChanged ? [earlier] : []),
+    ...(c.effect ? [then[c.effect]] : []),
+  ].join(' ');
 }
 
 type Figures = Record<string, Units>;
 /** The form's order. */
 const LINES = [
-  ...['23', '24', '25', '26', '27', '28', '29', '30', '31', '32', '33', '32a'],
+  ...[
+    '22',
+    '23',
+    '24',
+    '25',
+    '26',
+    '27',
+    '28',
+    '29',
+    '30',
+    '31',
+    '32',
+    '33',
+    '32a',
+  ],
   ...['34', '35', '36', '40a', '40', '41', '43'],
 ];
 
@@ -98,10 +120,13 @@ const LINES = [
 export function vatReturnChanges(
   period: string,
   before: Figures,
+  /** The new rules with the [22] shown before: this period's own change. */
+  own: Figures,
   now: Figures,
   lists: { purchases: VatListResult; sales: VatListResult },
   money: (v: Units) => string
 ): VatReturnChanges | null {
+  if (LINES.every((id) => before[`v${id}`] === own[`v${id}`])) return null;
   const lines = LINES.filter((id) => before[`v${id}`] !== now[`v${id}`]).map(
     (id) => ({
       id,
@@ -109,7 +134,6 @@ export function vatReturnChanges(
       now: money(now[`v${id}`]),
     })
   );
-  if (!lines.length) return null;
 
   const causes: VatReturnChangeCause[] = [];
   for (const { invoice, why } of [
@@ -120,20 +144,23 @@ export function vatReturnChanges(
     if (at) at.documents.push(invoice);
     else causes.push({ why, documents: [invoice] });
   }
-  const own = lists.sales.rows.filter((r) => r.ownTemplate);
+  const ownSales = lists.sales.rows.filter((r) => r.ownTemplate);
   const total = (rows: object[], key: string) =>
     money(rows.reduce((n, r) => n + u((r as Figures)[key]), ZERO));
   for (const c of causes) {
     if (c.why === 'ownTemplate')
-      Object.assign(c, { net: total(own, 'net'), vat: total(own, 'vat') });
+      Object.assign(c, {
+        net: total(ownSales, 'net'),
+        vat: total(ownSales, 'vat'),
+      });
     if (c.why === 'inputVat')
       c.vat = total(lists.purchases.otherInputVat ?? [], 'vat');
   }
 
   const has = (...whys: RecountedWhy[]) =>
     causes.some((c) => whys.includes(c.why));
-  const payable = now.v40 - before.v40;
-  const moved = payable !== ZERO || now.v43 !== before.v43;
+  const payable = own.v40 - before.v40;
+  const moved = payable !== ZERO || own.v43 !== before.v43;
   // Never netted, also when the two come to the same.
   const effect =
     has('ownTemplate', 'mixedSale') && has('inputVat')
@@ -145,17 +172,19 @@ export function vatReturnChanges(
       : payable < ZERO
       ? 'tooMuch'
       : 'carried';
+  const earlier = now.v22 !== before.v22;
   const out = {
     version: VAT_RULES_BEFORE,
     period,
     lines,
     causes,
-    effect: effect as VatReturnChanges['effect'],
+    effect: effect ,
+    ...(earlier ? { carriedForwardChanged: true as const } : {}),
     ...(effect === 'tooLittle' || effect === 'tooMuch'
       ? { amount: money(payable < ZERO ? -payable : payable) }
       : {}),
     ...(effect === 'carried'
-      ? { carried: { before: money(before.v43), now: money(now.v43) } }
+      ? { carried: { before: money(before.v43), now: money(own.v43) } }
       : {}),
   };
   return { ...out, message: messageOf(out) };

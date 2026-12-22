@@ -408,3 +408,76 @@ export const VAT_RETURN_USD_FCT: VatReturn = {
     },
   ],
 };
+
+/**
+ * Issues 289, 291: October after an earlier period changed too, with sales
+ * on the company's own templates and VAT on 1332: more than nine lines.
+ */
+export const VAT_RETURN_CHANGED: VatReturn = {
+  ...VAT_RETURN_OCTOBER,
+  changes: {
+    version: '0.4.43',
+    period: '2026-10',
+    lines: [
+      { id: '22', before: '1000000.00', now: '1200000.00' },
+      { id: '24', before: '4700000.00', now: '5000000.00' },
+      { id: '25', before: '4700000.00', now: '5000000.00' },
+      { id: '27', before: '100000000.00', now: '110000000.00' },
+      { id: '28', before: '9100000.00', now: '10100000.00' },
+      { id: '32', before: '90000000.00', now: '100000000.00' },
+      { id: '33', before: '8600000.00', now: '9600000.00' },
+      { id: '34', before: '102000000.00', now: '112000000.00' },
+      { id: '35', before: '9100000.00', now: '10100000.00' },
+      { id: '36', before: '4400000.00', now: '5100000.00' },
+      { id: '40a', before: '3400000.00', now: '3900000.00' },
+      { id: '40', before: '3400000.00', now: '3900000.00' },
+    ],
+    causes: [
+      {
+        why: 'ownTemplate',
+        documents: Array.from({ length: 12 }, (_, i) => `SINV-${1101 + i}`),
+        net: '10000000.00',
+        vat: '1000000.00',
+      },
+      { why: 'inputVat', documents: ['PINV-1010'], vat: '300000.00' },
+    ],
+    effect: 'both',
+    carriedForwardChanged: true,
+    message: 'from the server',
+  },
+  issues: [
+    { code: 'EARLIER_PERIOD_CHANGED', message: 'from the server' },
+    ...VAT_RETURN_OCTOBER.issues,
+  ],
+};
+
+/** The same month with only a missed sale: nine lines, too little declared. */
+export const VAT_RETURN_TOO_LITTLE: VatReturn = {
+  ...VAT_RETURN_OCTOBER,
+  changes: {
+    version: '0.4.43',
+    period: '2026-10',
+    lines: [
+      { id: '27', before: '100000000.00', now: '110000000.00' },
+      { id: '28', before: '9100000.00', now: '10100000.00' },
+      { id: '32', before: '90000000.00', now: '100000000.00' },
+      { id: '33', before: '8600000.00', now: '9600000.00' },
+      { id: '34', before: '102000000.00', now: '112000000.00' },
+      { id: '35', before: '9100000.00', now: '10100000.00' },
+      { id: '36', before: '4100000.00', now: '5100000.00' },
+      { id: '40a', before: '2900000.00', now: '3900000.00' },
+      { id: '40', before: '2900000.00', now: '3900000.00' },
+    ],
+    causes: [
+      {
+        why: 'ownTemplate',
+        documents: ['SINV-1101', 'SINV-1102'],
+        net: '10000000.00',
+        vat: '1000000.00',
+      },
+    ],
+    effect: 'tooLittle',
+    amount: '1000000.00',
+    message: 'from the server',
+  },
+};

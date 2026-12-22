@@ -674,7 +674,7 @@ async function categoryParts(
       calendarDateString(
         await fyo.getValue(
           invoice.schemaName,
-          record.returnAgainst as string,
+          record.returnAgainst ,
           'date'
         )
       )) ||

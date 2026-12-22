@@ -259,6 +259,7 @@ function returnFigures(
   const v41 = x < ZERO ? -x : ZERO;
   const v43 = v41 - st.v42;
   return {
+    v22: st.v22,
     ...{ v23, v24, v25, v26, v27, v28, v29, v30, v31, v32, v32a, v33, v34 },
     ...{ v35, v36, v40a, v40, v41, v43 },
   };
@@ -749,6 +750,11 @@ export const getVatReturnTool: ReadTool = {
       (await balanceBefore(fyo, outAccount.name, p.fromDate));
     const fromLedger22 = !foreignBooks && net22 > ZERO ? net22 : ZERO;
     const v22 = st[22] ?? fromLedger22;
+    // What earlier versions had here: 1331 alone, nothing held.
+    const old22 =
+      (await inputVatBefore(fyo, inputs.slice(0, 1), [], p.fromDate)) +
+      (await balanceBefore(fyo, outAccount.name, p.fromDate));
+    const before22 = st[22] ?? (!foreignBooks && old22 > ZERO ? old22 : ZERO);
 
     // agent r186 (lead's answer B(i)): the VAT withheld for the named
     // foreign contractors, from get_fct_return, month by month.
@@ -835,28 +841,35 @@ export const getVatReturnTool: ReadTool = {
     const figures = returnFigures(purchases, sales, stated0);
     const { v23, v24, v25 } = figures;
     // Issues 289 and 291: what earlier versions showed, where it differs.
-    const changes =
+    const before =
       sales.recounted || purchases.recounted
-        ? vatReturnChanges(
-            args.period,
-            returnFigures(
-              await getVatInvoiceList(fyo, {
-                kind: 'purchase',
-                ...range,
-                asBefore: true,
-              }),
-              await getVatInvoiceList(fyo, {
-                kind: 'sales',
-                ...range,
-                asBefore: true,
-              }),
-              stated0
-            ),
-            figures,
-            { purchases, sales },
-            money
-          )
+        ? {
+            purchases: await getVatInvoiceList(fyo, {
+              kind: 'purchase',
+              ...range,
+              asBefore: true,
+            }),
+            sales: await getVatInvoiceList(fyo, {
+              kind: 'sales',
+              ...range,
+              asBefore: true,
+            }),
+          }
         : null;
+    const changes = before
+      ? vatReturnChanges(
+          args.period,
+          returnFigures(before.purchases, before.sales, {
+            ...stated0,
+            v22: before22,
+          }),
+          // This period's own change: with the [22] shown before.
+          returnFigures(purchases, sales, { ...stated0, v22: before22 }),
+          figures,
+          { purchases, sales },
+          money
+        )
+      : null;
     const withoutVat = purchases.byRate
       .filter((r) => u(r.vat) === ZERO)
       .map((r) => ({

@@ -2552,6 +2552,46 @@ export default language({
       'These sales use a tax template this return doesn’t know, so it leaves them out: {net} before tax and {vat} VAT. Ask your accountant which lines they belong on, and add them before you file.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':
       'These credit notes use a tax template this return doesn’t know, so it doesn’t take them off: {net} before tax and {vat} VAT. Ask your accountant which lines to take them off before you file.',
+    'vatReturn.issue.EARLIER_PERIOD_CHANGED':
+      'An earlier period has changed. In [22], use [43] of the last return you filed, not the figure from the books. Otherwise the same VAT can be counted twice, here and in [37] or [38].',
+    'vatReturn.changes.what':
+      'This version counts invoices that earlier versions left out or put on other lines, so {period} has changed. “Before” is what version {version} would have shown. It isn’t a record of what you filed.',
+    'vatReturn.changes.filedOrNot':
+      'If this return isn’t filed yet, use the new figures. If you filed it, compare them with the return you filed: if you added these invoices by hand then, there may be nothing left to correct.',
+    'vatReturn.changes.tooLittle':
+      'If they were missing, {amount} too little VAT was declared for {period}. Ask your accountant soon about a supplementary return for that period. The extra tax is paid with late-payment interest, and it matters that this is done before the tax office announces an inspection.',
+    'vatReturn.changes.tooMuch':
+      'If this VAT was missing, {amount} too much was declared as payable for {period}. Don’t file that period again before you ask your accountant. Missed purchase VAT is normally declared in the return of the period when you find it, in [38], and before the tax office announces an inspection.',
+    'vatReturn.changes.carried':
+      'The tax to pay for {period} doesn’t change, only the VAT carried forward: {before} before, {now} now. If this return is filed, ask your accountant. The difference is normally declared in the return of the period when you find it: [38] if the VAT carried forward goes up, [37] if it goes down.',
+    'vatReturn.changes.both':
+      'This period has both missed sales and missed purchase VAT, and they may have to be corrected in different returns. If it is filed, ask your accountant how to correct each.',
+    'vatReturn.changes.title':
+      'The figures for {period} have changed',
+    'vatReturn.changes.link':
+      'Figures changed: see why',
+    'vatReturn.changes.some':
+      '{shown} of {count} changed lines',
+    'vatReturn.changes.showAll':
+      'Show all {count}',
+    'vatReturn.changes.showFewer':
+      'Show fewer',
+    'vatReturn.changes.allDocuments':
+      'All invoices: {count}',
+    'vatReturn.changes.earlier':
+      '[22] has changed too, because of an earlier period: see the note under it in the return. What follows is about {period} alone.',
+    'vatReturn.changes.before':
+      'Before',
+    'vatReturn.changes.now':
+      'Now',
+    'vatReturn.changes.why.ownTemplate':
+      'Sales on your own tax templates: {net} before tax, {vat} VAT.',
+    'vatReturn.changes.why.inputVat':
+      'Purchase VAT on 1332, or held until the bill is paid: {vat}.',
+    'vatReturn.changes.why.reverseCharge':
+      'Bills with a reverse charge: their value in [23] is now what the supplier is paid.',
+    'vatReturn.changes.why.mixedSale':
+      'Sales with a line on a tax for purchases: their other lines now keep their own VAT.',
     'vatReturn.issue.ledgerDiffers': 'The ledger differs from the return: see the tie to the ledger.',
     'vatReturn.issue.ledgerDiffers.owner': 'The return doesn’t match your books: see “Does it match your books?”.',
     // issue 99 (task 99): Schedule C.

@@ -7,6 +7,7 @@
  * refusal in words and writes the plain CSV.
  */
 
+import { monthWords } from './controlFindings';
 import { isSingapore, sgTaxesForSide } from './sgGst';
 import type { VatFctPart } from './fctChoices';
 import type { TaxDeadline } from './taxDue';
@@ -89,7 +90,42 @@ export interface VatReturnIssue {
   net?: string;
 }
 
+/** Issues 289, 291: why a line isn't what earlier versions showed. */
+export interface VatReturnChangeCause {
+  why: 'ownTemplate' | 'inputVat' | 'reverseCharge' | 'mixedSale';
+  documents: string[];
+  net?: string;
+  vat?: string;
+}
+
+/** What changed since `version`; never what was filed. */
+export interface VatReturnChanges {
+  version: string;
+  period: string;
+  lines: { id: string; before: string; now: string }[];
+  causes: VatReturnChangeCause[];
+  effect: 'tooLittle' | 'tooMuch' | 'carried' | 'both' | null;
+  amount?: string;
+  carried?: { before: string; now: string };
+  /** [22] differs too, because of an earlier period. */
+  carriedForwardChanged?: true;
+  message: string;
+}
+
+/** Product/UX #289: up to so many changed lines, all are shown. */
+const CHANGED_LINES_SHOWN = 9;
+const KEY_LINES = ['22', '23', '24', '25', '32', '33', '40', '43'];
+
+/** The changed lines to show first: all, or the key ones of a long list. */
+export function changedLinesFirst(c: VatReturnChanges) {
+  return c.lines.length > CHANGED_LINES_SHOWN
+    ? c.lines.filter((l) => KEY_LINES.includes(l.id))
+    : c.lines;
+}
+
 export interface VatReturn extends VatFctPart {
+  /** Issues 289, 291: only when the period differs from earlier versions. */
+  changes?: VatReturnChanges;
   /** issue 116: days in tax group 1 or 2, which the figures include. */
   percentOfRevenueDays?: { fromDate: string; toDate: string; group: number }[];
   preview: string;
@@ -383,3 +419,13 @@ export function vatReturnCsv(r: VatReturn): string {
 /** The CSV's file name: "01GTGT-2026-10.csv". */
 export const vatReturnFileName = (r: VatReturn) =>
   `${r.form.replace(/\W+/g, '')}-${r.period}.csv`;
+
+/** A period in words: "October 2026", "Quarter 4 2026". */
+export function vatPeriodWords(
+  period: string,
+  lang: string,
+  quarter: (n: string) => string
+): string {
+  const q = QUARTER.exec(period);
+  return q ? `${quarter(q[2])} ${q[1]}` : monthWords(period, lang);
+}

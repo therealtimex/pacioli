@@ -225,4 +225,35 @@ test('291 changes: December on 1332, and January with and without [38]', async (
   });
   t.equal(line(found, '43'), 600000, 'declared in [38]: counted once');
 });
+
+test('291 changes: a month after a changed one: "before" is what was shown, the advice is this month’s', async (t) => {
+  // More bought than sold: something to carry into January by both rules.
+  await post('Purchase', '2026-12-06', ['VAT-10-IN', 40000000]);
+  await post('Purchase', '2027-01-05', ['Assets', 2000000]);
+  const { changes, ...january } = await read('2027-01');
+  const of = (id: string) => {
+    const l = changes.lines.find((x: Any) => x.id === id);
+    return l && [Number(l.before), Number(l.now)];
+  };
+  const shown = line(january, '22');
+  t.equal(of('22')[1], shown, '[22] now is the return’s');
+  t.ok(of('22')[0] < shown, '[22] before had less: 1331 alone');
+  t.equal(of('43')[1], line(january, '43'), 'and so is [43]');
+  t.equal(of('43')[0], of('22')[0], 'before: nothing in January itself');
+  t.equal(changes.carriedForwardChanged, true);
+  t.deepEqual(
+    [changes.effect, changes.carried].map((x) =>
+      x && x.now ? Number(x.now) - Number(x.before) : x
+    ),
+    ['carried', 200000],
+    'January’s own 200,000, not the earlier months’ again'
+  );
+  t.match(changes.message, /What follows is about 2027-01 alone/);
+  const filed = (await read('2027-01', { carriedForwardIn: '500000' })).changes;
+  t.deepEqual(
+    [filed.carriedForwardChanged, filed.carried],
+    [undefined, { before: '500000.00', now: '700000.00' }],
+    'with the filed [43], nothing of the earlier months'
+  );
+});
 closeTestFyo(fyo, __filename);

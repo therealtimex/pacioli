@@ -2695,6 +2695,46 @@ export default language({
       'Te faktury sprzedaży używają szablonu podatku, którego ta deklaracja nie zna, więc je pomija: {net} przed podatkiem i {vat} VAT. Zapytaj księgowego, do których pozycji należą, i dodaj je przed złożeniem.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':
       'Te korekty sprzedaży używają szablonu podatku, którego ta deklaracja nie zna, więc ich nie odejmuje: {net} przed podatkiem i {vat} VAT. Zapytaj księgowego, od których pozycji je odjąć przed złożeniem.',
+    'vatReturn.issue.EARLIER_PERIOD_CHANGED':
+      'Zmienił się wcześniejszy okres. W polu [22] użyj pola [43] z ostatnio złożonej deklaracji, a nie kwoty z ksiąg. Inaczej ten sam VAT może zostać policzony dwa razy: tutaj i w [37] lub [38].',
+    'vatReturn.changes.what':
+      'Ta wersja liczy faktury, które wcześniejsze wersje pomijały lub ujmowały w innych polach, więc {period} się zmienił. „Przedtem” to kwoty, które pokazałaby wersja {version}, a nie zapis tego, co złożono.',
+    'vatReturn.changes.filedOrNot':
+      'Jeśli ta deklaracja nie jest jeszcze złożona, użyj nowych kwot. Jeśli jest, porównaj je ze złożoną deklaracją: jeśli te faktury dodano wtedy ręcznie, być może nie ma już czego poprawiać.',
+    'vatReturn.changes.tooLittle':
+      'Jeśli ich brakowało, za {period} zadeklarowano o {amount} za mało VAT. Zapytaj wkrótce księgowego o korektę deklaracji za ten okres. Dodatkowy podatek płaci się z odsetkami za zwłokę i ważne jest, by zrobić to, zanim urząd skarbowy zapowie kontrolę.',
+    'vatReturn.changes.tooMuch':
+      'Jeśli tego VAT brakowało, za {period} zadeklarowano o {amount} za dużo podatku do zapłaty. Nie składaj tego okresu ponownie, zanim zapytasz księgowego. Pominięty VAT naliczony zwykle wykazuje się w deklaracji za okres, w którym go znaleziono, w polu [38], zanim urząd skarbowy zapowie kontrolę.',
+    'vatReturn.changes.carried':
+      'Podatek do zapłaty za {period} się nie zmienia, tylko VAT przeniesiony na następny okres: przedtem {before}, teraz {now}. Jeśli ta deklaracja jest złożona, zapytaj księgowego. Różnicę zwykle wykazuje się w deklaracji za okres, w którym ją znaleziono: w [38], jeśli VAT przeniesiony rośnie, w [37], jeśli maleje.',
+    'vatReturn.changes.both':
+      'W tym okresie pominięto i sprzedaż, i VAT naliczony, a poprawia się je być może w różnych deklaracjach. Jeśli jest złożony, zapytaj księgowego, jak poprawić każdą z tych rzeczy.',
+    'vatReturn.changes.title':
+      'Kwoty za {period} się zmieniły',
+    'vatReturn.changes.link':
+      'Kwoty się zmieniły: zobacz dlaczego',
+    'vatReturn.changes.some':
+      'Zmienione pola: {shown} z {count}',
+    'vatReturn.changes.showAll':
+      'Pokaż wszystkie: {count}',
+    'vatReturn.changes.showFewer':
+      'Pokaż mniej',
+    'vatReturn.changes.allDocuments':
+      'Wszystkie faktury: {count}',
+    'vatReturn.changes.earlier':
+      '[22] też się zmieniło z powodu wcześniejszego okresu: zobacz uwagę pod tym polem w deklaracji. Dalszy tekst dotyczy tylko okresu: {period}.',
+    'vatReturn.changes.before':
+      'Przedtem',
+    'vatReturn.changes.now':
+      'Teraz',
+    'vatReturn.changes.why.ownTemplate':
+      'Sprzedaż na twoich własnych szablonach podatku: {net} przed podatkiem, {vat} VAT.',
+    'vatReturn.changes.why.inputVat':
+      'VAT naliczony na 1332 lub wstrzymany do zapłaty faktury: {vat}.',
+    'vatReturn.changes.why.reverseCharge':
+      'Faktury z odwrotnym obciążeniem: ich wartość w [23] to teraz kwota płacona dostawcy.',
+    'vatReturn.changes.why.mixedSale':
+      'Sprzedaż z pozycją na podatku od zakupów: pozostałe pozycje zachowują teraz własny VAT.',
     'vatReturn.issue.ledgerDiffers': 'Księga różni się od deklaracji: zobacz uzgodnienie z księgą.',
     'vatReturn.issue.ledgerDiffers.owner': 'Deklaracja nie zgadza się z twoimi księgami: zobacz „Czy zgadza się z twoimi księgami?”.',
     'vatReturn.notFilled.37': 'Brak w księgach: 0.',

@@ -29,6 +29,7 @@ import { vatFctShown } from '../lib/fctChoices';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
 import TaxDueLine from './TaxDueLine.vue';
+import VatReturnChanges from './VatReturnChanges.vue';
 
 const props = defineProps<{ ret: VatReturn }>();
 /**
@@ -99,6 +100,10 @@ const formulaWords = (f: string) =>
     : f;
 /** Product/UX S4 4: a period not over yet (in the company's time zone). */
 const notOver = computed(() => props.ret.toDate >= today());
+/** Issue 291: [22] is from the books, and an earlier period has changed. */
+const earlierChanged = computed(() =>
+  props.ret.issues.some((i) => i.code === 'EARLIER_PERIOD_CHANGED')
+);
 /** The invoices an issue names (issue 261: `documents`), linked below it. */
 const invoicesOf = (i: VatReturnIssue) => i.invoices ?? i.documents ?? [];
 /** An issue in the session's words (the server's, if new). */
@@ -121,6 +126,8 @@ function issueWords(i: VatReturnIssue) {
     });
     return i.till ? `${words} ${t('vatReturn.issue.saleAtTill')}` : words;
   }
+  if (i.code === 'EARLIER_PERIOD_CHANGED')
+    return t('vatReturn.issue.EARLIER_PERIOD_CHANGED');
   if (i.code === 'LEDGER_DIFFERS') return t(plain('vatReturn.issue.ledgerDiffers'));
   return i.message;
 }
@@ -203,6 +210,12 @@ onBeforeUnmount(() => {
       </p>
     </header>
 
+    <VatReturnChanges
+      v-if="ret.changes"
+      :changes="ret.changes"
+      :currency="ret.currency"
+    />
+
     <Card as="div" class="overflow-x-auto">
       <table class="tbl tbl-statement" data-test="vat-return-lines">
         <thead>
@@ -243,6 +256,13 @@ onBeforeUnmount(() => {
                 class="block text-xs text-text-muted"
                 data-test="source"
                 >{{ sourceWords(i) }}</span
+              >
+              <!-- Issue 291: this figure can hold VAT declared elsewhere. -->
+              <span
+                v-if="i.id === '22' && earlierChanged"
+                class="block text-sm vat-return-no-print"
+                data-test="earlier-period-changed"
+                >{{ t('vatReturn.issue.EARLIER_PERIOD_CHANGED') }}</span
               >
               <span
                 v-if="i.ofWhichFct !== undefined && ['23', '24'].includes(i.id)"
