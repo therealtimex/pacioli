@@ -32,15 +32,18 @@ import Card from '../components/ui/Card.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 
-const all = useLoad(
-  async () =>
-    (
-      await api.view<{ taxTemplates: { templates: TaxTemplate[] } }>(
-        token(),
-        'tax-templates'
-      )
-    ).taxTemplates.templates
+/** Issue 261: items a till refuses to sell, as their tax is for purchases. */
+const tillItems = ref<{ item: string; tax: string; takes: string | null }[]>(
+  []
 );
+const all = useLoad(async () => {
+  const got = await api.view<{
+    taxTemplates: { templates: TaxTemplate[] };
+    tillItems?: { item: string; tax: string; takes: string | null }[];
+  }>(token(), 'tax-templates');
+  tillItems.value = got.tillItems ?? [];
+  return got.taxTemplates.templates;
+});
 onMounted(all.load);
 /** StateBlock's state: a failure, still loading, none, or the templates. */
 const block = computed(() => {
@@ -92,6 +95,21 @@ const docRoute = (u: { schemaName: string; name: string }) =>
         >
       </template>
     </PageHeader>
+    <Alert v-if="tillItems.length" tone="warn" data-test="tax-till-items">
+      <p>{{ t('tax.tillItems') }}</p>
+      <ul class="mt-1 list-disc pl-5">
+        <li v-for="i in tillItems" :key="i.item" class="break-words">
+          {{
+            t(
+              i.takes
+                ? 'till.refusal.itemTaxSideFix'
+                : 'till.refusal.itemTaxSideFixNone',
+              { item: i.item, takes: i.takes ?? '', tax: i.tax }
+            )
+          }}
+        </li>
+      </ul>
+    </Alert>
     <!-- Task u126 (issue 127): none yet (a US company starts with none):
          said, with the way to get one. -->
     <StateBlock

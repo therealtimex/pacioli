@@ -40,8 +40,12 @@ import { mustAskAgain } from './askAgain';
 import {
   changedDrafts,
   changedReturnCash,
+  countedTaxSales,
   heldPointsReturns,
+  heldTaxSales,
   heldWayOut,
+  inOrder,
+  waitingSales,
 } from './heldPointsReturn';
 import { lapseOf } from '../approvalEvents';
 import { AgentToolError } from '../errors';
@@ -477,21 +481,37 @@ export async function tillSessionView(fyo: Fyo, name: string) {
     status === 'posted' || status === 'closed'
       ? []
       : await heldPointsReturns(fyo, name);
-  const heldReturns = [];
-  for (const r of held) {
+  // Issue 261: and its sales on a purchase tax, from before that was refused.
+  const taxSales =
+    status === 'posted' || status === 'closed'
+      ? []
+      : await heldTaxSales(fyo, name);
+  const wayOf = async (invoice: string) => {
     const way = await heldWayOut(
       fyo,
       { status, batch: (s.batch as string) || null },
-      r.invoice,
-      held
+      invoice,
+      inOrder(held, taxSales)
     );
-    heldReturns.push({ ...r, ...way, canDiscard: way.step === 'discard' });
-  }
+    return { ...way, canDiscard: way.step === 'discard' };
+  };
+  const heldReturns = [];
+  for (const r of held)
+    heldReturns.push({ ...r, ...(await wayOf(r.invoice)) });
+  // Named: what the discard leaves waiting for the new approval.
+  const waiting = taxSales.length
+    ? await waitingSales(fyo, name, inOrder(held, taxSales))
+    : [];
+  const heldSales = [];
+  for (const r of taxSales)
+    heldSales.push({ ...r, waiting, ...(await wayOf(r.invoice)) });
+  const counted = await countedTaxSales(fyo, name);
   // Task lp1 (#180): asking again would close it, with nothing to approve
   // (closeEmptyTillSession).
   const nothingLeft =
     !!batch &&
     !held.length &&
+    !taxSales.length &&
     !section?.cashOut &&
     s.closingTotal != null &&
     (status === 'rejected' ||
@@ -503,8 +523,8 @@ export async function tillSessionView(fyo: Fyo, name: string) {
   // 3): what will be left to ask for isn't known yet.
   const asksAgain =
     status === 'approved' &&
-    heldReturns.length &&
-    !heldReturns.some((r) => r.canDiscard)
+    (heldReturns.length || heldSales.length) &&
+    ![...heldReturns, ...heldSales].some((r) => r.canDiscard)
       ? null
       : await mustAskAgain(fyo, {
           name,
@@ -550,6 +570,8 @@ export async function tillSessionView(fyo: Fyo, name: string) {
   return {
     session: {
       ...(heldReturns.length ? { heldPointsReturns: heldReturns } : {}),
+      ...(heldSales.length ? { heldTaxSales: heldSales } : {}),
+      ...(counted.length ? { countedTaxSales: counted } : {}),
       ...(changedReturns.length ? { changedReturns } : {}),
       ...(asksAgain ? { asksAgain } : {}),
       ...(nothingLeft ? { nothingLeft } : {}),

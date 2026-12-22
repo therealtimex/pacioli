@@ -140,6 +140,7 @@
  *   GET /api/view/coupon-codes?pricingRule&includeDisabled  list_coupon_codes (#15)
  *   GET /api/view/loyalty-programs?includeDisabled  list_loyalty_programs (#16)
  *   GET /api/view/customer-loyalty/:party        get_customer_loyalty: points and entries
+ *   GET /api/view/foreign-sale-points       list_foreign_sale_points (issue 290)
  *                                                (?asOf, the day redeemable points are counted at)
  *
  * Auth is the approver surface's (approverHttp.ts): `Authorization: Bearer
@@ -229,6 +230,7 @@ import {
 } from './helpers';
 import { invoiceSettlements } from './invoiceSettlements';
 import { incomeDistributionPage } from './incomeDistributionPage';
+import { memberAgreementsView } from './splitQuestions';
 import { AGENT_TOOL_CALL } from './store';
 import {
   numberSeriesHistory,
@@ -296,6 +298,7 @@ import { EINVOICE_STATES } from './tools/einvoice';
 import { SERIES_TYPES } from './tools/numberSeries';
 import { LEAD_STATUSES } from './tools/leads';
 import { companyContact, contactHistory, partyContact } from './tools/contacts';
+import { tillTaxItems } from './till/tillTaxItems';
 import { taxTemplateHistory } from './tools/taxTemplates';
 import { payrollMappingHistory } from './tools/payrollImport';
 import {
@@ -611,6 +614,7 @@ export const VIEW_ROUTES = [
   'coupon-codes',
   'loyalty-programs',
   'customer-loyalty',
+  'foreign-sale-points',
   'stock-ledger',
   'stock-balance',
   'stock-value-tie',
@@ -2319,8 +2323,11 @@ const ROUTES: Record<
     const one = q.name
       ? (taxTemplates.templates as { name: string }[])[0]?.name
       : undefined;
+    // Issue 261: the items a till would refuse for their tax.
+    const tillItems = q.name ? [] : await serialized(() => tillTaxItems(fyo));
     return {
       taxTemplates,
+      ...(tillItems.length ? { tillItems } : {}),
       // With `name`: the AuditRecords of create_tax_template and
       // update_tax_template for it, oldest first.
       history: one
@@ -2506,6 +2513,12 @@ const ROUTES: Record<
           ? { includeDisabled: q.includeDisabled === 'true' }
           : {}),
       }),
+    };
+  },
+
+  async 'foreign-sale-points'(fyo) {
+    return {
+      foreignSalePoints: await read(fyo, 'list_foreign_sale_points', {}),
     };
   },
 
@@ -4164,6 +4177,8 @@ const ROUTES: Record<
     );
     return {
       coopMembers: await read(fyo, 'get_members', defined({ asOf: q.asOf })),
+      // Issue 265: the same record the Income distribution page keeps.
+      agreements: await memberAgreementsView(fyo),
     };
   },
 

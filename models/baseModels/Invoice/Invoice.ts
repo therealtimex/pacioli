@@ -10,12 +10,6 @@ import {
 import { assertNoPostedAllocations } from 'models/allocations/allocations';
 import { applyMemberTransaction } from 'models/cooperative/memberTransaction';
 import {
-  INPUT_VAT_ACCOUNT,
-  OUTPUT_VAT_ACCOUNT,
-  parseVatTemplateName,
-  vatTemplateName,
-} from 'regional/vn';
-import {
   assertInvoiceRestrictions,
   assertRestrictionCancelAllowed,
 } from 'models/baseModels/DonorRestriction/restrictions';
@@ -116,6 +110,7 @@ import {
   statedTaxAmounts,
   taxRowKey,
 } from './vietnamInvoice';
+import { assertTaxSides, TaxSideError, wrongSideOf } from '../Tax/wrongSide';
 import { sgGstRefusal } from './singaporeInvoice';
 import { isSingaporeCompany } from 'regional/sg';
 import { PricingRuleDetail } from '../PricingRuleDetail/PricingRuleDetail';
@@ -775,6 +770,8 @@ export abstract class Invoice extends Transactional {
     await assertLineDimensions(this);
     await this.validateLineDiscountAmounts();
     if (this.isQuote) {
+      // Issue 261: a quote's tax goes on to its order and its invoice.
+      if (!this.keepsStoredAmounts) await assertTaxSides(this);
       return;
     }
     // #90 (core2 r169b): a sales line's donor restriction, an invoice-level
@@ -1006,7 +1003,7 @@ export abstract class Invoice extends Transactional {
    * on an invoice already submitted (its amounts are kept as posted).
    */
   async validateVietnamTaxes() {
-    if (this.keepsStoredAmounts || this.isQuote) {
+    if (this.keepsStoredAmounts) {
       return;
     }
 
@@ -1020,19 +1017,22 @@ export abstract class Invoice extends Transactional {
       );
     }
 
-    // core2 r179 (the bookkeeper's v0.4.16 check): each side's VAT template
-    // only (regional/vn.ts: VAT-<rate>-OUT for sales on 33311, -IN for
-    // purchases on 1331). A sales line on VAT-10-IN saved without a word.
-    // core2 r183: the check is vatWrongSide, shared with request and approve.
-    const wrong = vatWrongSide(this);
-    if (wrong)
-      throw new InvoiceTaxError('VAT_TEMPLATE_WRONG_SIDE', wrong.sentence);
-
     // #120 SG4: a Singapore company's GST codes, each document on its own
     // side's, and SR and TX only with a GST registration number
     // (singaporeInvoice.ts). Read-only: it refuses, and changes nothing.
     const sgGst = await sgGstRefusal(this);
     if (sgGst) throw sgGst;
+    // core2 r179 (the bookkeeper's v0.4.16 check): each side's VAT templates
+    // only. Issue 261: a company's own too, by the accounts it posts to
+    // (Tax/wrongSide.ts, shared with the request and the approval).
+    const wrong = await wrongSideOf(this);
+    if (wrong)
+      throw new TaxSideError(
+        wrong,
+        this.tillSession && this._submitting
+          ? `${wrong.item} was rung up on it at a till. The owner discards this sale on the session's page, which ends its approval; what is left is closed and approved again.`
+          : ''
+      );
     // #120 SG4b's discount refusals were lifted by #122: every discount
     // comes off the lines' GST base now (taxBase.ts).
 
@@ -6518,47 +6518,4 @@ function allocateReturnLines(
     step(false, false);
   }
   return { leftover: left, takes };
-}
-
-/** core2 r179/r183: a Vietnamese invoice line on the other side's template. */
-export interface VatWrongSide {
-  /** 1-based. */
-  line: number;
-  tax: string;
-  /** The template the line takes: its own side's. */
-  takes: string;
-  /** r179's sentence (Product/UX words-core2-r179). */
-  sentence: string;
-}
-
-/**
- * The first line of a Vietnamese company's invoice whose tax is a VAT
- * template of the other side (a sale on VAT-10-IN), or null. Saving refuses
- * it (validate); core2 r183: so do request_approval and approving, and the
- * approval carries it for the page.
- */
-export function vatWrongSide(doc: Invoice): VatWrongSide | null {
-  if (!isVietnamCompany(doc.fyo)) return null;
-  const own = doc.isSales ? 'OUT' : 'IN';
-  for (const [i, item] of (doc.items ?? []).entries()) {
-    const tax = typeof item.tax === 'string' ? item.tax : '';
-    const parsed = parseVatTemplateName(tax);
-    if (!parsed || parsed.side === own) continue;
-    const right = vatTemplateName(parsed.category, own);
-    // Product/UX r179: KCT and KKKNT post no VAT, so no account.
-    const noVat = parsed.category === 'KCT' || parsed.category === 'KKKNT';
-    return {
-      line: i + 1,
-      tax,
-      takes: right,
-      sentence: doc.isSales
-        ? `Line ${i + 1}'s tax is ${tax}, the purchase template${
-            noVat ? '' : ` (input VAT, ${INPUT_VAT_ACCOUNT})`
-          }. A sales invoice takes ${right}.`
-        : `Line ${i + 1}'s tax is ${tax}, the sales template${
-            noVat ? '' : ` (output VAT, ${OUTPUT_VAT_ACCOUNT})`
-          }. A purchase invoice takes ${right}.`,
-    };
-  }
-  return null;
 }

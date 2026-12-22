@@ -22,6 +22,25 @@ const line: TaxChosen = {
   note: '',
 };
 const langs = ['en', 'vi', 'pl'] as const;
+const FROM = [
+  'counterpart',
+  'order',
+  'orderDiffers',
+  'orderOnly',
+  'orderCounterpart',
+  'itemCutEnded',
+  'itemCutOutside',
+  'itemOrderNoGst',
+  'itemOrderOther',
+  'itemOrderNone',
+] as const;
+const cut = {
+  through: '2026-12-31',
+  day: '2027-01-05',
+  received: '2027-01-04',
+  early: 5,
+  units: 10,
+};
 
 async function inLang<T>(lang: typeof session.lang, f: () => T | Promise<T>) {
   const was = session.lang;
@@ -87,10 +106,10 @@ test('issue 256: the note, for a bill, a sale and an order', async (t) => {
 
 test('issue 256: every wording, in each language, with every fact filled in', async (t) => {
   for (const lang of langs)
-    for (const from of ['counterpart', 'order', 'orderCounterpart'] as const)
+    for (const from of FROM)
       for (const schemaName of ['PurchaseInvoice', 'SalesInvoice']) {
         const s = await said(
-          [{ ...line, from, order: 'PO-1', orderTax: 'VAT-8-OUT' }],
+          [{ ...line, from, order: 'PO-1', orderTax: 'VAT-8-OUT', cut }],
           schemaName,
           lang
         );
@@ -185,4 +204,42 @@ test('issue 256: the line’s tax is marked, only where it is still that tax', a
   );
   t.equal(await marks('VAT-5-IN', second), null, 'another tax there: no mark');
   t.equal(await marks('VAT-10-IN'), null, 'nothing chosen: no mark');
+});
+
+test('issue 261: the order’s tax and the item’s, each named', async (t) => {
+  const ordered = {
+    ...line,
+    itemTax: 'VAT-10-IN',
+    tax: 'VAT-8-IN',
+    from: 'orderDiffers' as const,
+    order: 'PO-1',
+    orderTax: 'VAT-8-IN',
+  };
+  const s = await said([
+    ordered,
+    { ...ordered, line: 2, row: 'r2' },
+    { ...ordered, line: 3, row: 'r3', itemTax: 'VAT-5-IN' },
+  ]);
+  t.equal(
+    s.split('Order PO-1 says VAT-8-IN').length - 1,
+    2,
+    'two item taxes, two explanations: the lines alike share theirs'
+  );
+  t.ok(s.includes('the item’s tax is VAT-5-IN. Pacioli used the order’s'), s);
+  const late = {
+    ...line,
+    itemTax: 'VAT-10-IN',
+    from: 'itemCutEnded' as const,
+    order: 'PO-1',
+    orderTax: 'VAT-8-IN',
+    cut,
+  };
+  const whole = await said([late]);
+  t.ok(whole.includes('5 of the 10 were received by'), whole);
+  const { early, units, ...all } = cut;
+  t.ok(early < units, 'the part, when only some came in time');
+  t.notOk(
+    (await said([{ ...late, cut: all }])).includes('were received by'),
+    'none came in time: no part'
+  );
 });

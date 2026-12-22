@@ -218,7 +218,7 @@ const fromTransferInput = (what: 'receipt' | 'shipment') =>
     ),
     lineTaxes: lineTaxesSpec(
       `the ${what}'s lines with an item and a quantity, in order`,
-      'keeps it, or takes its counterpart for this side'
+      "takes its order line's tax, else the item's, for this side"
     ),
     ...(what === 'shipment' ? deliveredOnInput : {}),
   });
@@ -243,11 +243,11 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
       receipt ? 'purchase' : 'sales'
     } invoice for a posted ${
       receipt ? 'purchase receipt' : 'shipment'
-    } that was not made from an invoice: its lines (item, unit, quantity, rate, batch), linked to it (backReference), posting to the party's default account. It posts nothing: request_approval, the approver approves, then submit_document. The core's refusals keep their code in details.linkCode: NOT_FOUND, NOT_POSTED, ALREADY_LINKED (made from an invoice, or one exists), NOTHING_TO_INVOICE, VALIDATION_ERROR (a return, or the party has no default account). Issue 256: an item has one tax template, and in Vietnam and Singapore a template is for sales or for purchases. When the item's is for ${
+    } that was not made from an invoice: its lines (item, unit, quantity, rate, batch), linked to it (backReference), posting to the party's default account. It posts nothing: request_approval, the approver approves, then submit_document. The core's refusals keep their code in details.linkCode: NOT_FOUND, NOT_POSTED, ALREADY_LINKED (made from an invoice, or one exists), NOTHING_TO_INVOICE, VALIDATION_ERROR (a return, or the party has no default account). Issues 256 and 261: goods that came from an order take its line's tax, not the item's. An item has one tax template, and in Vietnam and Singapore a template is for sales or for purchases; a tax for ${
       receipt ? 'sales' : 'purchases'
-    }, the line takes the one ${
+    } is replaced by the one ${
       receipt ? 'purchase' : 'sales'
-    } template of the same rate and kind, or its order line's tax, and the answer says so in taxChosen (tell the Human; the approver sees it too). When none or several fit, it is refused with details.reason LINE_TAX_NEEDED and, per line, why and what fits: ${
+    } template of the same rate and kind. An order's 8% that had ended for these goods gives way to the item's tax. Whatever Pacioli chose is in taxChosen (tell the Human; the approver sees it too). When none or several fit, it is refused with details.reason LINE_TAX_NEEDED and, per line, why and what fits: ${
       receipt
         ? "look at the supplier's invoice"
         : 'check which tax the sale takes'

@@ -107,6 +107,7 @@ import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
 import DistributionSplitNotice from '../components/DistributionSplitNotice.vue';
+import MemberAgreementNotice from '../components/MemberAgreementNotice.vue';
 import RestrictionReleaseCard from '../components/RestrictionReleaseCard.vue';
 import DistributionChecks from '../components/DistributionChecks.vue';
 import CoopChecks from '../components/CoopChecks.vue';
@@ -1090,11 +1091,21 @@ usePageTitle(() =>
             <!-- Issue 265: a cooperative's distribution, its split to be
                checked by an accountant first. Approve stays. -->
             <DistributionSplitNotice
-              v-if="approval.distributionSplit"
+              v-if="
+                approval.distributionSplit &&
+                !approval.distributionSplit.outOfDate
+              "
               context="approval"
               :year="approval.distributionSplit.fiscalYear"
+              :not-separable="approval.distributionSplit.notSeparable"
               :approved="approval.status === 'approved'"
               :reader="reader"
+            />
+            <!-- Issue 265: a sale with a member, and the written agreement
+               it counts under, or that there is none. Approve stays. -->
+            <MemberAgreementNotice
+              v-if="approval.memberAgreement"
+              v-bind="approval.memberAgreement"
             />
             <!-- Issue 120 SG9a part 2: a Singapore sale's SRCA-S lines at
                S$10,000 or less (the view's, display only): beside its lines;

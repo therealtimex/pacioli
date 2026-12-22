@@ -201,6 +201,7 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'coupon-codes': '/api/view/coupon-codes',
   'loyalty-programs': '/api/view/loyalty-programs',
   'customer-loyalty': '/api/view/customer-loyalty/:party',
+  'foreign-sale-points': '/api/view/foreign-sale-points',
 };
 
 export function register(router: Router) {

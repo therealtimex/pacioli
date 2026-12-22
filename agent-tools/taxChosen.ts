@@ -1,7 +1,7 @@
 /**
- * Issue 256: `taxChosen`, the taxes Pacioli chose on an invoice drafted from
- * a receipt or a shipment (models/baseModels/Tax/counterpartTax.ts), for the
- * person who approves it.
+ * Issues 256 and 261: `taxChosen`, the taxes Pacioli chose on an invoice
+ * drafted from a receipt, a shipment or an order
+ * (models/baseModels/Tax/counterpartTax.ts), for the person who approves it.
  *
  * Read from the recorded answer of the call that made the draft, never
  * worked out again: a tax the agent stated is not Pacioli's choice, and the
@@ -13,18 +13,23 @@
  * signature, and never a reason to refuse.
  */
 import type { Fyo } from 'fyo';
-import type { ChosenTax } from 'models/baseModels/Tax/counterpartTax';
+import { CHOSEN_FROM, ChosenTax } from 'models/baseModels/Tax/counterpartTax';
 import { ModelNameEnum } from 'models/types';
 import { AGENT_TOOL_CALL } from './store';
 import type { TaxChosenView } from './viewTypes';
 
-const TOOL: Record<string, string> = {
-  [ModelNameEnum.PurchaseInvoice]: 'draft_invoice_from_receipt',
-  [ModelNameEnum.SalesInvoice]: 'draft_invoice_from_shipment',
+const TOOLS: Record<string, string[]> = {
+  [ModelNameEnum.PurchaseInvoice]: [
+    'draft_invoice_from_receipt',
+    'draft_invoice_from_order',
+  ],
+  [ModelNameEnum.SalesInvoice]: [
+    'draft_invoice_from_shipment',
+    'draft_invoice_from_order',
+  ],
 };
 
-const FROM = ['counterpart', 'order', 'orderCounterpart'];
-const TEXT = ['row', 'item', 'itemTax', 'tax'] as const;
+const TEXT = ['row', 'item', 'tax'] as const;
 
 /** The choices in a call's answer or its checkpoint; [] when unreadable. */
 export function chosenIn(recorded: unknown): ChosenTax[] {
@@ -35,8 +40,60 @@ export function chosenIn(recorded: unknown): ChosenTax[] {
       !!c &&
       Number.isInteger(c.line) &&
       TEXT.every((k) => typeof c[k] === 'string' && c[k]) &&
-      FROM.includes(String(c.from))
+      typeof c.itemTax === 'string' &&
+      (CHOSEN_FROM as readonly string[]).includes(String(c.from))
   );
+}
+
+/** One choice in the agent's words. */
+function noteOf(c: ChosenTax, bill: boolean): string {
+  const { line, item, itemTax, tax, cut } = c;
+  const order = String(c.order);
+  const orderTax = String(c.orderTax);
+  const other = bill ? 'sales' : 'purchases';
+  const check = bill
+    ? "Check it against the supplier's invoice."
+    : 'Check that it is right for this sale.';
+  // Issue 261 (finance-architect): nothing from outside corrects a sale, and
+  // the rate follows the goods, not what the order agreed.
+  const checkRate = bill
+    ? check
+    : 'Check that it is the right rate for these goods.';
+  const matched = `is for ${other}, so Pacioli used the ${
+    bill ? 'purchase' : 'sales'
+  } template of the same rate and kind. ${check}`;
+  const asOrdered = `, as on order ${order}.`;
+  const itemsOwn = `, the item's tax. Order ${order}`;
+  const part = cut?.early
+    ? ` ${cut.early} of ${String(cut.units)} were received by ${String(
+        cut.through
+      )}: bill those apart, at ${orderTax}.`
+    : '';
+  const said: Record<ChosenTax['from'], string> = {
+    counterpart: `. The item's own tax, ${itemTax}, ${matched}`,
+    order: `${asOrdered} The item's own tax, ${itemTax}, is for ${other}.`,
+    orderDiffers: `${asOrdered} The item's tax is ${itemTax}. ${checkRate}`,
+    orderOnly: `${asOrdered} The item has no tax. ${checkRate}`,
+    orderCounterpart: `. The tax on order ${order}, ${orderTax}, ${matched}`,
+    itemCutEnded: bill
+      ? `${itemsOwn} says ${orderTax}, but the goods were received on ${String(
+          cut?.received
+        )}, after the 8% rate ended on ${String(
+          cut?.through
+        )}.${part} If the supplier's invoice shows 8%, call again with lineTaxes.`
+      : `${itemsOwn} says ${orderTax}, but the 8% rate ended on ${String(
+          cut?.through
+        )}, and the day that counts is ${String(cut?.day)}. ${checkRate}`,
+    itemCutOutside: `${itemsOwn} says ${orderTax}, but Pacioli knows of no 8% rate on ${String(
+      cut?.day
+    )}. ${checkRate}`,
+    itemOrderNoGst: `${itemsOwn} says ${orderTax}, which needs a GST registration number, and this company has none in Settings. ${checkRate}`,
+    itemOrderOther: `${itemsOwn} says ${orderTax}, which is for ${other}, and Pacioli can't tell which ${
+      bill ? 'purchase' : 'sales'
+    } template stands for it. ${checkRate}`,
+    itemOrderNone: `${itemsOwn} has no tax on this line. ${checkRate}`,
+  };
+  return `Line ${line}, ${item}: ${tax}${said[c.from]}`;
 }
 
 /** The agent's words for each choice; the pages word it from the fields. */
@@ -46,28 +103,7 @@ export function withNotes(
 ): TaxChosenView[] {
   const bill = schemaName === ModelNameEnum.PurchaseInvoice;
   return chosen.map((c) => {
-    const { line, row, item, itemTax, tax, from, order, orderTax } = c;
-    const head = `Line ${line}, ${item}: ${tax}`;
-    const start =
-      from === 'orderCounterpart'
-        ? `The tax on order ${String(order)}, ${String(orderTax)}`
-        : `The item's own tax, ${itemTax}`;
-    const note =
-      from === 'order'
-        ? `${head}, as on order ${String(
-            order
-          )}. The item's own tax, ${itemTax}, is for ${
-            bill ? 'sales' : 'purchases'
-          }.`
-        : `${head}. ${start}, is for ${
-            bill ? 'sales' : 'purchases'
-          }, so Pacioli used the ${
-            bill ? 'purchase' : 'sales'
-          } template of the same rate and kind. ${
-            bill
-              ? "Check it against the supplier's invoice."
-              : 'Check that it is right for this sale.'
-          }`;
+    const { line, row, item, itemTax, tax, from, order, orderTax, cut } = c;
     return {
       line,
       row,
@@ -77,7 +113,8 @@ export function withNotes(
       from,
       ...(order ? { order } : {}),
       ...(orderTax ? { orderTax } : {}),
-      note,
+      ...(cut ? { cut } : {}),
+      note: noteOf(c, bill),
     };
   });
 }
@@ -94,14 +131,14 @@ export async function withTaxChosen(
   fyo: Fyo,
   doc: { schemaName: string; name: string; action?: string }
 ): Promise<{ taxChosen?: TaxChosenView[] }> {
-  const tool = TOOL[doc.schemaName];
+  const tools = TOOLS[doc.schemaName];
   // A cancellation posts no tax to check.
-  if (!tool || doc.action === 'cancel') return {};
+  if (!tools || doc.action === 'cancel') return {};
   try {
     const calls = (await fyo.db.getAllRaw(AGENT_TOOL_CALL, {
       fields: ['response'],
       filters: {
-        tool,
+        tool: ['in', tools],
         referenceType: doc.schemaName,
         referenceName: doc.name,
       },

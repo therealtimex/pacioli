@@ -10,7 +10,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { isOwnerSignIn, session, t } from '../lib/session';
-import { plain } from '../lib/ownerWords';
+import { accountWords, plain } from '../lib/ownerWords';
 import { hasOwnerMenu } from '../lib/nav';
 import { amt, day, today, num } from '../lib/format';
 import {
@@ -19,6 +19,7 @@ import {
   indicatorKey,
   isSecondary,
   notFilledKey,
+  sideIssueKey,
   type VatReturn,
   type VatReturnIndicator,
   type VatReturnIssue,
@@ -98,6 +99,8 @@ const formulaWords = (f: string) =>
     : f;
 /** Product/UX S4 4: a period not over yet (in the company's time zone). */
 const notOver = computed(() => props.ret.toDate >= today());
+/** The invoices an issue names (issue 261: `documents`), linked below it. */
+const invoicesOf = (i: VatReturnIssue) => i.invoices ?? i.documents ?? [];
 /** An issue in the session's words (the server's, if new). */
 function issueWords(i: VatReturnIssue) {
   if (i.code === 'SALES_WITHOUT_VAT_CATEGORY')
@@ -108,6 +111,16 @@ function issueWords(i: VatReturnIssue) {
   if (i.code === 'FCT_UNDECIDED') return t('vatReturn.issue.fctUndecided', { parties: (i.parties ?? []).join(', ') });
   if (i.code === 'FCT_SAVED_CONTRACTOR_GONE')
     return t('fct.issue.contractorGone', { parties: (i.parties ?? []).join(', ') });
+  // Issue 261: the documents are linked below the words.
+  const side = sideIssueKey(i);
+  if (side) {
+    const words = t(side, {
+      account: accountWords(i.account ?? ''),
+      net: amt(i.net ?? '0', props.ret.currency),
+      vat: amt(i.vat ?? '0', props.ret.currency),
+    });
+    return i.till ? `${words} ${t('vatReturn.issue.saleAtTill')}` : words;
+  }
   if (i.code === 'LEDGER_DIFFERS') return t(plain('vatReturn.issue.ledgerDiffers'));
   return i.message;
 }
@@ -526,19 +539,24 @@ onBeforeUnmount(() => {
     >
       <h2 class="text-lg font-semibold">{{ t('vatReturn.issuesTitle') }}</h2>
       <ul class="list-disc space-y-1 pl-5 text-sm">
-        <li v-for="i in ret.issues" :key="i.code" :data-code="i.code">
+        <li v-for="(i, n) in ret.issues" :key="`${i.code} ${n}`" :data-code="i.code">
           {{ issueWords(i) }}
           <span
-            v-if="i.invoices?.length"
+            v-if="invoicesOf(i).length"
             class="mt-1 flex flex-wrap gap-x-3 gap-y-1"
             data-test="vat-return-issue-invoices"
           >
             <router-link
-              v-for="inv in i.invoices"
+              v-for="inv in invoicesOf(i)"
               :key="inv"
               :to="{
                 name: 'document',
-                params: { schemaName: 'SalesInvoice', name: inv },
+                params: {
+                  schemaName: i.code.startsWith('BILLS_')
+                    ? 'PurchaseInvoice'
+                    : 'SalesInvoice',
+                  name: inv,
+                },
               }"
               class="link wrap-anywhere"
               >{{ inv }}</router-link

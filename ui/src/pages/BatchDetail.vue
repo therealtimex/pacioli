@@ -91,6 +91,7 @@ import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
 import DistributionSplitNotice from '../components/DistributionSplitNotice.vue';
+import MemberAgreementNotice from '../components/MemberAgreementNotice.vue';
 import CantPostNow from '../components/CantPostNow.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
 import ApprovalStop from '../components/ApprovalStop.vue';
@@ -1198,13 +1199,28 @@ const typeName = (
           />
           <!-- Issue 265: as the single approval's. -->
           <DistributionSplitNotice
-            v-for="s in batch.distributionSplits"
+            v-for="s in (batch.distributionSplits ?? []).filter(
+              (x) => !x.outOfDate
+            )"
             :key="s.name"
             context="batch"
             :name="s.name"
             :year="s.fiscalYear"
+            :not-separable="s.notSeparable"
             :approved="batch.status === 'approved'"
             :reader="reader"
+          />
+          <!-- Issue 265: its sales with a member and no written agreement. -->
+          <MemberAgreementNotice
+            v-for="m in batch.memberAgreementsMissing ?? []"
+            :key="`agreement ${m.name}`"
+            :name="m.name"
+            :party="m.party"
+            :date="m.date"
+            :original="m.original"
+            :income="m.income"
+            :nothing-in="m.nothingIn"
+            :agreement="null"
           />
           <!-- Issue 237: how many items may be duplicates; each is marked. -->
           <Notice

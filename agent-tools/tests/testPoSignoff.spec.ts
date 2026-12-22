@@ -548,7 +548,11 @@ test('sales orders never need one; a confirm request for one is refused', async 
     party: CUSTOMER,
     date: '2026-06-10',
   }) as Order;
-  await so.append('items', { item: ITEM, transferQuantity: 50 });
+  await so.append('items', {
+    item: ITEM,
+    transferQuantity: 50,
+    tax: 'VAT-10-OUT',
+  });
   await so.sync();
   t.equal(
     await code(() => ask(so.name!, SO)),
@@ -786,7 +790,11 @@ test('verifier-2 r37 notes: a confirm request in a closed period is not refused;
     party: CUSTOMER,
     date: '2026-07-10',
   }) as Order;
-  await so.append('items', { item: ITEM, transferQuantity: 50 });
+  await so.append('items', {
+    item: ITEM,
+    transferQuantity: 50,
+    tax: 'VAT-10-OUT',
+  });
   await so.sync();
   t.equal(
     (await signOffRequirement(await reload(SO, so.name!))).required,

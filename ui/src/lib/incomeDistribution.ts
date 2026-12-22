@@ -17,6 +17,7 @@ import type {
   DistributionStaleFact,
   IncomeDistributionPageView,
   IncomeDistributionView,
+  MemberAgreementLine,
 } from '../../../agent-tools/viewTypes';
 
 export type {
@@ -25,6 +26,7 @@ export type {
   DistributionStaleFact,
   IncomeDistributionPageView,
   IncomeDistributionView,
+  MemberAgreementLine,
 };
 
 type Translate = (
@@ -77,6 +79,10 @@ const REFUSAL_KEYS: Record<string, string> = {
   DISTRIBUTION_NOTHING: 'dist.refusal.nothing',
   DISTRIBUTION_NO_CHARTER: 'dist.refusal.noCharter',
   DISTRIBUTION_NO_BASIS: 'dist.refusal.noBasis',
+  // Issue 265: the split by the decree.
+  DISTRIBUTION_NOT_KNOWN: 'dist.refusal.notKnown',
+  DISTRIBUTION_SPLIT_CORRECTED: 'dist.refusal.splitCorrected',
+  DISTRIBUTION_NO_FUND: 'dist.refusal.noFund',
 };
 
 /**
@@ -121,8 +127,8 @@ export function staleFactWords(
         now: money(fact.now),
         was: money(fact.was),
       });
-    case 'returns':
-      return t('dist.fact.returns', { parties: fact.parties.join(', ') });
+    case 'split':
+      return t('dist.fact.split');
     case 'membership':
       return t('dist.fact.membership', { parties: fact.parties.join(', ') });
     case 'rows':
@@ -132,9 +138,10 @@ export function staleFactWords(
   }
 }
 
-/** Issue 265: the books are the same; who counts as a member isn't. */
+/** Issue 265: the books are the same; who counts as a member, or how
+ * Pacioli splits the income, isn't. */
 const splitMoved = (s: DistributionStale) =>
-  s.fact.what === 'membership' || s.fact.what === 'returns';
+  s.fact.what === 'membership' || s.fact.what === 'split';
 
 /** Why a draft can't post when the year itself refuses now. */
 function refusedWords(
@@ -157,6 +164,31 @@ function refusedWords(
 /** At most this many of a party's invoices are named one by one. */
 const NOT_COUNTED_SHOWN = 5;
 
+/** Invoices by name, date and amount, the ones past the first few summed. */
+function invoiceWords(
+  all: IncomeDistributionView['notCounted'][number]['invoices'],
+  t: Translate,
+  money: Money,
+  day: (v: string) => string
+): string {
+  const rest = all.slice(NOT_COUNTED_SHOWN);
+  const words = all.slice(0, NOT_COUNTED_SHOWN).map((i) =>
+    t('dist.notCounted.invoice', {
+      name: i.name,
+      date: day(i.date),
+      amount: money(i.amount),
+    })
+  );
+  if (rest.length)
+    words.push(
+      t('dist.notCounted.rest', {
+        count: rest.length,
+        amount: money(addAmounts(rest.map((i) => i.amount))),
+      })
+    );
+  return words.join('; ');
+}
+
 /**
  * Issue 265: each party whose invoices don't count as with members, with
  * the invoices' dates and what the members register says of them.
@@ -168,22 +200,6 @@ export function notCountedLines(
   day: (v: string) => string
 ): { party: string; text: string }[] {
   return d.notCounted.map((n) => {
-    const shown = n.invoices.slice(0, NOT_COUNTED_SHOWN);
-    const rest = n.invoices.slice(NOT_COUNTED_SHOWN);
-    const invoices = shown.map((i) =>
-      t('dist.notCounted.invoice', {
-        name: i.name,
-        date: day(i.date),
-        amount: money(i.amount),
-      })
-    );
-    if (rest.length)
-      invoices.push(
-        t('dist.notCounted.rest', {
-          count: rest.length,
-          amount: money(addAmounts(rest.map((i) => i.amount))),
-        })
-      );
     const membership = n.membership.map((m) => {
       const kind = memberKindKey(m.kind);
       return kind
@@ -194,11 +210,80 @@ export function notCountedLines(
       party: n.party,
       text: t('dist.notCounted.party', {
         party: n.party,
-        invoices: invoices.join('; '),
+        invoices: invoiceWords(n.invoices, t, money, day),
         membership: membership.join('; ') || t('dist.notCounted.never'),
       }),
     };
   });
+}
+
+/**
+ * Issue 265: each member's invoices on days their written agreement doesn't
+ * cover, with the agreement's days.
+ */
+export function outsideAgreementLines(
+  d: Pick<IncomeDistributionView, 'outsideAgreement'>,
+  t: Translate,
+  money: Money,
+  day: (v: string) => string
+): { party: string; text: string }[] {
+  return d.outsideAgreement.map((n) => ({
+    party: n.party,
+    text: t('dist.outsideAgreement.party', {
+      party: n.party,
+      invoices: invoiceWords(n.invoices, t, money, day),
+      agreements: [
+        ...n.agreements.map((a) => agreementDays(a, t, day)),
+        ...n.nothingIn.map((year) =>
+          t('dist.outsideAgreement.nothing', { year })
+        ),
+      ].join('; '),
+    }),
+  }));
+}
+
+/** An agreement's days, for a list of them. */
+const agreementDays = (
+  a: { began: string; ended: string | null },
+  t: Translate,
+  day: (v: string) => string
+) =>
+  a.ended
+    ? t('dist.outsideAgreement.fromTo', {
+        began: day(a.began),
+        ended: day(a.ended),
+      })
+    : t('dist.outsideAgreement.from', { began: day(a.began) });
+
+/** A member's agreements in the register, in one line; '' when none. */
+export function memberAgreementWords(
+  all: readonly MemberAgreementLine[],
+  party: string,
+  t: Translate,
+  day: (v: string) => string
+): string {
+  const agreements = all
+    .filter((a) => a.party === party)
+    .map((a) =>
+      a.nothingIn
+        ? t('dist.outsideAgreement.nothing', { year: a.nothingIn })
+        : agreementDays(a, t, day)
+    )
+    .join('; ');
+  return agreements && t('coop.members.agreement', { agreements });
+}
+
+/** Issue 265: each member's entries that no use counts. */
+export function notInUseLines(
+  d: Pick<IncomeDistributionView, 'entriesNotInUse'>,
+  t: Translate,
+  money: Money,
+  day: (v: string) => string
+): { party: string; text: string }[] {
+  return d.entriesNotInUse.map((n) => ({
+    party: n.party,
+    text: `${n.party}: ${invoiceWords(n.invoices, t, money, day)}`,
+  }));
 }
 
 export type EntryLine = {
@@ -251,6 +336,21 @@ export function entryLines(
           en: false,
           wayOut: null,
         };
+      // Issue 265: its split was corrected, or nobody can say it matches.
+      if (e.stale.fact.what === 'refused')
+        return {
+          entry: e,
+          tone: 'warn',
+          text: t(
+            e.stale.fact.code === 'DISTRIBUTION_SPLIT_CORRECTED'
+              ? 'dist.entry.postedSplit'
+              : 'dist.entry.postedNotKnown',
+            { ...p, fact: t('dist.fact.split') }
+          ),
+          en: false,
+          // The note above it says what to do about a posted one.
+          wayOut: null,
+        };
       return {
         entry: e,
         tone: 'neutral',
@@ -278,8 +378,16 @@ export function entryLines(
     const fact = e.stale.fact;
     const out = (key: string) => (owner ? t(key) : null);
     // task g113 (d113 FU 6): only a pending approval can be rejected; a
-    // rejected or approved one leaves the draft to discard.
-    const ask = e.approval?.status === 'pending' ? 'Reject' : 'Discard';
+    // rejected one leaves the draft to discard. Issue 265: an approved one
+    // is discarded only once posting was refused, so the words say the
+    // whole way. Only here, where posting would refuse it: a draft that is
+    // still right would post.
+    const ask =
+      e.approval?.status === 'pending'
+        ? 'Reject'
+        : e.approval?.status === 'approved'
+        ? 'Approved'
+        : 'Discard';
     if (fact.what === 'posted')
       return {
         entry: e,
@@ -504,6 +612,7 @@ export const FALLBACK_PLACE: Record<string, 'split' | 'members' | 'others'> = {
   OTHERS_NO_INCOME: 'split',
   NO_MEMBER_SALES: 'split',
   NOT_MEMBER_THAT_DAY: 'split',
+  OUTSIDE_AGREEMENT: 'split',
   NO_USE: 'members',
   NO_CAPITAL: 'members',
   UNNAMED_CAPITAL: 'members',
