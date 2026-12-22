@@ -7458,6 +7458,14 @@ export default language({
       'Szkice amortyzacji z datą późniejszą niż ten wskazują: {assets} ({entries}). Ponowne sporządzenie miesiąca je uwzględni.',
     'fixedAssetWarning.wayOut.checkLater':
       'Najpierw sprawdź wymienione wyżej późniejsze zapisy: jeśli któryś księguje za dużo, poproś o jego poprawienie, a ten szkic może być prawidłowy.',
+    'fixedAssetWarning.wayOut.ifNotRight.reject.approval':
+      'Tylko jeśli ten szkic nadal nie jest prawidłowy, odrzuć ten wniosek i przejdź do kolejnych kroków. Odrzucenie nie usuwa szkicu.',
+    'fixedAssetWarning.wayOut.ifNotRight.reject.batch':
+      'Tylko jeśli ten szkic nadal nie jest prawidłowy, odrzuć ten pakiet i przejdź do kolejnych kroków. Wraca cały, żaden szkic nie zostaje usunięty.',
+    'fixedAssetWarning.wayOut.ifNotRight.reject.draft':
+      'Tylko jeśli ten szkic nadal nie jest prawidłowy, przejdź do kolejnych kroków. Jeśli czeka na zatwierdzenie, poproś o odrzucenie wniosku.',
+    'fixedAssetWarning.wayOut.ifNotRight.rejectLater.draft':
+      'Tylko jeśli ten szkic nadal nie jest prawidłowy, przejdź do kolejnych kroków. Jeśli ten szkic lub późniejsze czekają na zatwierdzenie, poproś o odrzucenie tych wniosków.',
     'fixedAssetWarning.wayOut.reject.approval':
       'Odrzuć ten wniosek. Odrzucenie nie usuwa szkicu.',
     'fixedAssetWarning.wayOut.reject.batch':

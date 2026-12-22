@@ -564,6 +564,26 @@ test('fa3 note: the words, the entries, the disclosure, the way out', async (t) 
   t.end();
 });
 
+test('fa5 note: the condition on rejecting, word for word (en)', (t) => {
+  const w = words('en');
+  t.deepEqual(
+    [
+      'reject.approval',
+      'reject.batch',
+      'reject.draft',
+      'rejectLater.draft',
+    ].map((k) => w[`fixedAssetWarning.wayOut.ifNotRight.${k}`]),
+    [
+      "Only if this draft still isn't right after that, reject this request and go on with the next steps. Rejecting doesn't discard the draft.",
+      "Only if this draft still isn't right after that, reject this batch and go on with the next steps. It returns every document in it and discards none.",
+      "Only if this draft still isn't right after that, go on with the next steps. If it waits for approval, have that request rejected.",
+      "Only if this draft still isn't right after that, go on with the next steps. If it or the later ones wait for approval, have those requests rejected.",
+    ],
+    'each page'
+  );
+  t.end();
+});
+
 test('fa3 note: the basis cases and unavailable, in each language', async (t) => {
   for (const lang of LANGS) {
     const w = words(lang);
@@ -653,6 +673,49 @@ test('fa3 note: the basis cases and unavailable, in each language', async (t) =>
           plain(w['fixedAssetWarning.wayOut.checkLater']),
           `${lang} ${c}: the later entries are checked first (verifier fa5 E1)`
         );
+        // Lead, fa5: rejected only if it isn't right after that, on each page.
+        for (const context of ['approval', 'batch', 'draft'])
+          for (const discard of [false, true]) {
+            const steps = textsByTest(
+              await renderNote(
+                {
+                  warnings: discard
+                    ? [
+                        b,
+                        unlinked([entry('JV-1001', '1.00')], {
+                          laterDrafts: [MAY],
+                        }),
+                      ]
+                    : [b],
+                  currency: 'VND',
+                  context,
+                },
+                lang
+              ),
+              'fa-way-out-step'
+            );
+            const usual = stepWords(
+              lang,
+              discard ? 'discard' : 'counted',
+              context,
+              discard ? POSTED : NEITHER
+            );
+            const reject =
+              discard && context === 'draft'
+                ? 'rejectLater.draft'
+                : `reject.${context}`;
+            t.deepEqual(
+              steps,
+              [
+                plain(w['fixedAssetWarning.wayOut.checkLater']),
+                plain(w[`fixedAssetWarning.wayOut.ifNotRight.${reject}`]),
+                ...usual.slice(1),
+              ],
+              `${lang} ${c} ${context}${
+                discard ? ', a later draft in the way' : ''
+              }: checked, then rejected only if it still isn't right`
+            );
+          }
       } else
         t.notOk(
           text.includes(plain(w['fixedAssetWarning.wayOut.checkLater'])),

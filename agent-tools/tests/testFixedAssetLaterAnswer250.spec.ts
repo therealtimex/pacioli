@@ -548,6 +548,35 @@ company(
         ),
       `vi: ${w.words.vi}`
     );
+    t.ok(
+      w.words.en.endsWith(
+        "the month drafted again takes it into account. Don't approve it yet. Check those later entries first: if one of them books too much, have it corrected, and this draft may be right as it is. Only if it still isn't right after that: reject the request, have this draft discarded, then draft the month again; the new draft is checked again."
+      ),
+      `en: rejected only if it isn't right after the check: ${w.words.en}`
+    );
+    t.ok(
+      w.words.vi.endsWith(
+        'các bút toán đó sẽ được tính đến. Khoan duyệt bản nháp này. Trước hết hãy kiểm tra các bút toán ghi ngày sau: nếu có bút toán ghi thừa thì cho sửa, và bản nháp này có thể vẫn đúng. Chỉ khi sau đó bản nháp vẫn chưa đúng: từ chối yêu cầu, cho hủy bản nháp này, rồi lập lại khấu hao tháng; bản nháp mới sẽ được kiểm tra lại.'
+      ),
+      `vi: the same: ${w.words.vi}`
+    );
+    // With an entry naming no asset, the open later draft is in the way too.
+    const unnamed = await c.je('2026-03-20', byHand('500000'));
+    const both = (await warnings(fyo, march)).find(
+      (x) => x.code === 'DEPRECIATION_BASIS_CHANGED'
+    );
+    t.ok(
+      both.words.en.includes(
+        "Only if it still isn't right after that: reject the request (rejecting doesn't discard the draft); have this draft discarded (while it is open, it blocks matching), and those later drafts too;"
+      ) &&
+        both.words.vi.includes(
+          'Chỉ khi sau đó bản nháp vẫn chưa đúng: từ chối yêu cầu (từ chối không hủy bản nháp); cho hủy bản nháp này'
+        ) &&
+        !both.words.en.includes('To settle it:') &&
+        !both.words.vi.includes('Cách xử lý:'),
+      `the same condition where later drafts go too: ${both.words.en}`
+    );
+    await c.cancel(unnamed);
     await c.cancel(may);
     t.deepEqual(
       [await warnings(fyo, march), await warnings(fyo, april)],

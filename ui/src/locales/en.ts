@@ -7048,6 +7048,14 @@ export default language({
       'Depreciation drafts dated after this one name {assets} ({entries}). Drafting the month again takes them into account.',
     'fixedAssetWarning.wayOut.checkLater':
       'Check the later entries named above first: if one of them books too much, have it corrected, and this draft may be right as it is.',
+    'fixedAssetWarning.wayOut.ifNotRight.reject.approval':
+      "Only if this draft still isn't right after that, reject this request and go on with the next steps. Rejecting doesn't discard the draft.",
+    'fixedAssetWarning.wayOut.ifNotRight.reject.batch':
+      "Only if this draft still isn't right after that, reject this batch and go on with the next steps. It returns every document in it and discards none.",
+    'fixedAssetWarning.wayOut.ifNotRight.reject.draft':
+      "Only if this draft still isn't right after that, go on with the next steps. If it waits for approval, have that request rejected.",
+    'fixedAssetWarning.wayOut.ifNotRight.rejectLater.draft':
+      "Only if this draft still isn't right after that, go on with the next steps. If it or the later ones wait for approval, have those requests rejected.",
     'fixedAssetWarning.wayOut.reject.approval':
       "Reject this request. Rejecting doesn't discard the draft.",
     'fixedAssetWarning.wayOut.reject.batch':

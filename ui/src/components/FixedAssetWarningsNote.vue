@@ -150,6 +150,13 @@ const wayOut = computed((): { facts: string[]; steps: string[] } => {
   const listed = listedKinds(props.warnings);
   const discard = later.value === 'discard';
   const self = c === 'draft';
+  // Verifier fa5 E1: the later entry may be what is wrong, so it is checked
+  // first, and this draft rejected only if it still isn't right after that.
+  const check = props.warnings.some(
+    (w) => w.code === 'DEPRECIATION_BASIS_CHANGED' && holdsLater(w)
+  );
+  const reject =
+    discard && self ? 'rejectLater.draft' : `reject.${c}`;
   return {
     facts: [
       ...(hasPosted ? [fact('factPosted', 'laterPosted')] : []),
@@ -158,13 +165,7 @@ const wayOut = computed((): { facts: string[]; steps: string[] } => {
         : []),
     ],
     steps: [
-      // Verifier fa5 E1: the later entry may be what is wrong.
-      ...(props.warnings.some(
-        (w) => w.code === 'DEPRECIATION_BASIS_CHANGED' && holdsLater(w)
-      )
-        ? [k('checkLater')]
-        : []),
-      k(discard && self ? 'rejectLater.draft' : `reject.${c}`),
+      ...(check ? [k('checkLater'), k(`ifNotRight.${reject}`)] : [k(reject)]),
       k(
         discard
           ? self

@@ -759,13 +759,15 @@ function laterList(fyo: Fyo, es: LaterEntry[], l: 'en' | 'vi'): string {
  * entries into account, so nothing else has to be discarded for it. But an
  * open draft naming the asset, of any date, blocks a match: with entries
  * to settle, the later drafts are discarded too. Null with nothing later.
+ * `first`: what to check before the way out, ending in its condition.
  */
 function laterWords(
   fyo: Fyo,
   asset: FixedAssetRow,
   later: LaterFacts,
   s: Settle,
-  plain: Words
+  plain: Words,
+  first: Words | null = null
 ): Words | null {
   if (!hasLater(later)) return null;
   const { laterDrafts: drafts, laterPosted: posted } = later;
@@ -819,9 +821,9 @@ function laterWords(
       fyo,
       drafts,
       'en'
-    )}); while any of them is open, no match can be recorded.${
-      also.en
-    } To settle it: reject the request (rejecting doesn't discard the draft); have this draft discarded (while it is open, it blocks matching), and those later drafts too${
+    )}); while any of them is open, no match can be recorded.${also.en} ${
+      first?.en ?? 'To settle it:'
+    } reject the request (rejecting doesn't discard the draft); have this draft discarded (while it is open, it blocks matching), and those later drafts too${
       then.en
     }; then draft the months again in date order, this one first${
       again.en
@@ -834,7 +836,9 @@ function laterWords(
       'vi'
     )}); khi còn bản nháp nào trong số đó mở thì không thể đối chiếu.${
       also.vi
-    } Cách xử lý: từ chối yêu cầu (từ chối không hủy bản nháp); cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu) và cả các bản nháp ghi ngày sau đó${
+    } ${
+      first?.vi ?? 'Cách xử lý:'
+    } từ chối yêu cầu (từ chối không hủy bản nháp); cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu) và cả các bản nháp ghi ngày sau đó${
       then.vi
     }; rồi lập lại khấu hao từng tháng theo thứ tự ngày, bắt đầu từ tháng này${
       again.vi
@@ -1117,18 +1121,27 @@ function basisWords(
   const first = settle.settle
     ? { en: ` ${settle.settle.en},`, vi: ` ${settle.settle.vi},` }
     : { en: '', vi: '' };
-  const plain = {
-    en: `Don't approve it as it is: reject the request, have this draft discarded,${first.en} then draft the month again; the new draft is checked again.`,
-    vi: `Đừng duyệt bản nháp như hiện tại: hãy từ chối yêu cầu, cho hủy bản nháp này,${first.vi} rồi lập lại khấu hao tháng; bản nháp mới sẽ được kiểm tra lại.`,
-  };
-  const way = laterWords(fyo, asset, later, settle, plain) ?? plain;
-  // Verifier fa5 E1: the later entry may be what is wrong, not this draft.
-  const out = fyo.pesa(b.heldLater).isPositive()
+  // Verifier fa5 E1: the later entry may be what is wrong, not this draft,
+  // so the draft is rejected only if it still isn't right after the check.
+  const check = fyo.pesa(b.heldLater).isPositive()
     ? {
-        en: `Check those later entries first: if one of them books too much, have it corrected, and this draft may be right as it is. ${way.en}`,
-        vi: `Trước hết hãy kiểm tra các bút toán ghi ngày sau: nếu có bút toán ghi thừa thì cho sửa, và bản nháp này có thể vẫn đúng. ${way.vi}`,
+        en: "Don't approve it yet. Check those later entries first: if one of them books too much, have it corrected, and this draft may be right as it is. Only if it still isn't right after that:",
+        vi: 'Khoan duyệt bản nháp này. Trước hết hãy kiểm tra các bút toán ghi ngày sau: nếu có bút toán ghi thừa thì cho sửa, và bản nháp này có thể vẫn đúng. Chỉ khi sau đó bản nháp vẫn chưa đúng:',
       }
-    : way;
+    : null;
+  const plain = {
+    en: `${
+      check?.en ?? "Don't approve it as it is:"
+    } reject the request, have this draft discarded,${
+      first.en
+    } then draft the month again; the new draft is checked again.`,
+    vi: `${
+      check?.vi ?? 'Đừng duyệt bản nháp như hiện tại: hãy'
+    } từ chối yêu cầu, cho hủy bản nháp này,${
+      first.vi
+    } rồi lập lại khấu hao tháng; bản nháp mới sẽ được kiểm tra lại.`,
+  };
+  const out = laterWords(fyo, asset, later, settle, plain, check) ?? plain;
   return {
     en: `${head.en} ${why.en} ${changed.en}${also.en} ${out.en}`,
     vi: `${head.vi} ${why.vi} ${changed.vi}${also.vi} ${out.vi}`,

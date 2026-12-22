@@ -6888,6 +6888,14 @@ export default language({
       'Các bản nháp khấu hao ghi ngày sau bản nháp này có gắn {assets} ({entries}). Khi lập lại khấu hao tháng, các bản nháp đó sẽ được tính đến.',
     'fixedAssetWarning.wayOut.checkLater':
       'Trước hết hãy kiểm tra các bút toán ghi ngày sau nêu trên: nếu có bút toán ghi thừa thì nhờ sửa, và bản nháp này có thể vẫn đúng.',
+    'fixedAssetWarning.wayOut.ifNotRight.reject.approval':
+      'Chỉ khi sau đó bản nháp này vẫn chưa đúng, hãy từ chối yêu cầu này và làm tiếp các bước sau. Từ chối không hủy bản nháp.',
+    'fixedAssetWarning.wayOut.ifNotRight.reject.batch':
+      'Chỉ khi sau đó bản nháp này vẫn chưa đúng, hãy từ chối lô này và làm tiếp các bước sau. Cả lô được trả lại, không bản nháp nào bị hủy.',
+    'fixedAssetWarning.wayOut.ifNotRight.reject.draft':
+      'Chỉ khi sau đó bản nháp này vẫn chưa đúng, hãy làm tiếp các bước sau. Nếu bản nháp đang chờ phê duyệt, nhờ từ chối yêu cầu đó.',
+    'fixedAssetWarning.wayOut.ifNotRight.rejectLater.draft':
+      'Chỉ khi sau đó bản nháp này vẫn chưa đúng, hãy làm tiếp các bước sau. Nếu bản nháp này hoặc các bản nháp ghi ngày sau đang chờ phê duyệt, nhờ từ chối các yêu cầu đó.',
     'fixedAssetWarning.wayOut.reject.approval':
       'Từ chối yêu cầu này. Từ chối không hủy bản nháp.',
     'fixedAssetWarning.wayOut.reject.batch':
