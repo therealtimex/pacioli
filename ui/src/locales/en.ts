@@ -989,6 +989,14 @@ export default language({
       'All {value} of it was paid with points, so it gives back {points} and no money.',
     'pointsBack.givesNone':
       'Pays back {money}. The other {value} was paid with points, but it gives back no points: they only go back whole, and this part doesn’t make one. If more of {sale} is coming back, return it all together.',
+    'pointsBack.drafted':
+      'When it was drafted, it paid back {money} and gave back {points}. It was worked out again with the other returns of {sale} as they stand now.',
+    'pointsBack.draftedInBatch':
+      'When it was drafted, it paid back {money} and gave back {points}. It was worked out again with the returns of {sale} before it, those in this batch included.',
+    'pointsBack.now':
+      'This changed after approval was asked for: it would now pay back {money} and give back {points}. It can’t post until approval is asked for again.',
+    'pointsBack.asDrafted':
+      'These are the draft’s figures. They are worked out again when approval is asked for.',
     'pointsBack.stays':
       'All the goods of {sale} are back, but {value} paid with points isn’t given back ({points}): a discount or tax on a return was changed, so the goods came to less than on the sale.',
     'pointsBack.until': 'The last day to use them: {date}.',

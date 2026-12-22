@@ -8,6 +8,7 @@
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
+import { postedLoyaltyValueOf } from 'models/baseModels/Invoice/Invoice';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
   makesSaleWhole,
@@ -26,7 +27,9 @@ import type { PointsBack, PointsUse } from './viewTypes';
 
 export async function pointsBackOf(
   fyo: Fyo,
-  ret: Doc
+  ret: Doc,
+  /** On an approval: the points it signs. */
+  signedPoints?: number
 ): Promise<PointsBack | null> {
   const invoice = ret as Invoice;
   if (
@@ -36,20 +39,33 @@ export async function pointsBackOf(
     invoice.redeemedReturnRefusal()
   )
     return null;
-  const points = Number(invoice.loyaltyPoints ?? 0);
+  const points = signedPoints ?? Number(invoice.loyaltyPoints ?? 0);
   const lastDay = points ? await returnedPointsLastDay(invoice) : null;
   const stays = await pointsStaying(invoice);
   return {
     sale: invoice.returnAgainst as string,
+    money: moneyToString((invoice.grandTotal ?? fyo.pesa(0)).abs()),
     program: invoice.loyaltyProgram as string,
     points,
-    value: moneyToString(await invoice.loyaltyValue()),
+    value: moneyToString(await worthOf(invoice)),
     ...(stays
       ? { stays: { points: stays.points, value: moneyToString(stays.value) } }
       : {}),
     lastDay,
     today: points ? await pointsToday(fyo, invoice, points, lastDay) : null,
   };
+}
+
+/**
+ * Issue 273: a stored draft's is what it was saved with, as its money and its
+ * points are; else what they are worth now.
+ */
+async function worthOf(ret: Invoice): Promise<Money> {
+  const kept =
+    ret.inserted && !ret.submitted
+      ? postedLoyaltyValueOf(ret.fyo, ret.postedLoyaltyValue)
+      : undefined;
+  return kept ?? (await ret.loyaltyValue());
 }
 
 async function pointsToday(

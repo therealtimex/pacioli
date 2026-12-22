@@ -955,6 +955,14 @@ export default language({
       'Toàn bộ {value} đã được trả bằng điểm, nên hoàn lại {points} và không hoàn tiền.',
     'pointsBack.givesNone':
       'Hoàn lại {money}. Phần còn lại, {value}, đã được trả bằng điểm nhưng không có điểm nào được hoàn lại: chỉ hoàn lại điểm nguyên, và phần này chưa đủ một điểm. Nếu còn hàng của {sale} sắp trả lại, hãy trả chung một lần.',
+    'pointsBack.drafted':
+      'Lúc lập nháp, phiếu này hoàn lại {money} và {points}. Số liệu đã được tính lại theo các lần trả hàng khác của {sale} tính đến nay.',
+    'pointsBack.draftedInBatch':
+      'Lúc lập nháp, phiếu này hoàn lại {money} và {points}. Số liệu đã được tính lại theo các lần trả hàng của {sale} trước phiếu này, kể cả trong lô này.',
+    'pointsBack.now':
+      'Số liệu đã thay đổi sau khi yêu cầu duyệt: nay phiếu này sẽ hoàn lại {money} và {points}. Phải yêu cầu duyệt lại thì mới ghi sổ được.',
+    'pointsBack.asDrafted':
+      'Đây là số liệu của bản nháp. Số liệu sẽ được tính lại khi yêu cầu duyệt.',
     'pointsBack.stays':
       'Toàn bộ hàng của {sale} đã được trả lại, nhưng {value} đã trả bằng điểm ({points}) không được hoàn lại: chiết khấu hoặc thuế trên một phiếu trả hàng đã bị thay đổi, nên giá trị hàng thấp hơn lúc bán.',
     'pointsBack.until': 'Ngày cuối cùng dùng được các điểm này: {date}.',

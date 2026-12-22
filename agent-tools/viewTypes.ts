@@ -108,9 +108,18 @@ export interface ReceiptDiscount {
   }[];
 }
 
+/** Issue 273: what a return gives back: money, points and what those are worth. */
+export interface ReturnGives {
+  money: string;
+  points: number;
+  value: string;
+}
+
 export interface PointsBack {
   /** The sale it returns. */
   sale: string;
+  /** What it pays back in money. */
+  money: string;
   program: string;
   points: number;
   /** What was paid with points on the goods returned. */
@@ -120,6 +129,16 @@ export interface PointsBack {
    * tax on a return was changed. Absent when nothing stays.
    */
   stays?: { points: number; value: string };
+  /**
+   * On an approval, issue 273: the draft's own figures, only where asking for
+   * approval worked them out otherwise. What is approved is what posts.
+   */
+  drafted?: ReturnGives;
+  /**
+   * On an approval, issue 273: what it would give back now, only where that is
+   * no longer what was asked for: it can't post until asked for again.
+   */
+  now?: ReturnGives;
   /** The last day they can be used; null when they don't expire. */
   lastDay: string | null;
   /** Null when it gives back no point. */

@@ -13,6 +13,7 @@ import { renderSfc } from './sfc';
 const file = path.resolve(__dirname, '../src/components/PointsBackCard.vue');
 const BACK: PointsBack = {
   sale: 'SINV-1002',
+  money: '105.00',
   program: 'Club',
   points: 5,
   value: '5.00',
@@ -220,5 +221,63 @@ test('issue 201: on the loyalty page', (t) => {
     ['active', 'takenBack', 'redeemed'],
     'given back, taken back by a cancel, and redeemed'
   );
+  t.end();
+});
+
+test('issue 273: what it gives back changed with the sale’s other returns', async (t) => {
+  const was = { money: '7.10', points: 1, value: '0.67' };
+  const [drafted, now] = [{ drafted: was }, { now: was }];
+  const each: [
+    typeof session.lang,
+    { drafted: RegExp; batch: RegExp; now: RegExp; page: RegExp }
+  ][] = [
+    [
+      'en',
+      {
+        drafted:
+          /When it was drafted, it paid back 7\.10.* and gave back 1 point\..* of SINV-1002 ?as they stand now\./,
+        batch: /1 point\..* returns of SINV-1002 before it, those in this batch/,
+        now: /it would now pay back 7\.10.* and give back 1 point\. It can’t post until/,
+        page: /These are the draft’s figures\. They are worked out again/,
+      },
+    ],
+    [
+      'vi',
+      {
+        drafted: /Lúc lập nháp, phiếu này hoàn lại 7,10.* và 1 điểm\..*SINV-1002 tính đến nay\./,
+        batch: /1 điểm\..*SINV-1002 trước phiếu này, kể cả trong lô này\./,
+        now: /nay phiếu này sẽ hoàn lại 7,10.* và 1 điểm\. Phải yêu cầu duyệt lại/,
+        page: /Đây là số liệu của bản nháp\./,
+      },
+    ],
+    [
+      'pl',
+      {
+        drafted: /zwrot obejmował 7,10.* i 1 punkt\..*zwrotów do SINV-1002 ?\./,
+        batch: /1 punkt\..*wcześniejszych zwrotów do SINV-1002 ?, także/,
+        now: /teraz zwrot obejmowałby 7,10.* i 1 punkt\. Nie można go/,
+        page: /To dane z wersji roboczej\./,
+      },
+    ],
+  ];
+  for (const [lang, words] of each)
+    await inLanguage(lang, async () => {
+      const asked = await said(drafted);
+      t.ok(words.drafted.test(asked), `${lang}: ${asked}`);
+      const batch = await said(drafted, { batch: true });
+      t.ok(words.batch.test(batch), `${lang}, in a batch: ${batch}`);
+      const moved = await said(now, { settled: true });
+      t.ok(words.now.test(moved), `${lang}, also once decided: ${moved}`);
+      t.ok(words.page.test(await said({}, { page: true })), `${lang}: a draft`);
+      for (const [what, text] of [
+        ['nothing changed', await said({})],
+        ['posted', await said({}, { page: true, posted: true })],
+        ['a cancel', await said(now, { cancels: true })],
+      ])
+        t.notOk(
+          Object.values(words).some((w) => w.test(text)),
+          `${lang}: ${what}, none of it`
+        );
+    });
   t.end();
 });
