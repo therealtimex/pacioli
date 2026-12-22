@@ -30,12 +30,19 @@ export function returnedWords(
     monthly: Money;
     /** The month `monthly` starts; null when no month is left. */
     from: string | null;
-    newer: string | null;
+    /** Schedules made on the source since it stopped. */
+    newer: string[];
+    /** What of the source is in no schedule; null when it can't be told. */
+    rest: Money | null;
+    /** Brought in with an opening. */
+    opening: boolean;
     /** Drafts made before the return, for a month it changed. */
     drafts: string[];
   }
 ): Words {
-  const { schedule: s, source, state, newer } = x;
+  const { schedule: s, source, state, rest } = x;
+  const newer = x.newer.join(', ');
+  const many = x.newer.length > 1;
   const list = x.returns.join(', ');
   const say = (l: 'en' | 'vi') => (m: Money) => amountIn(fyo, m, l);
   const [en, vi] = [say('en'), say('vi')];
@@ -57,9 +64,31 @@ export function returnedWords(
       }
     : { en: '', vi: '' };
   const body = ((): Words => {
+    if (state === 'stopped' && newer && rest === null)
+      return {
+        en: `${s} has stopped since ${list}. ${newer} ${
+          many ? 'were' : 'was'
+        } set up on ${source} after that. If ${s} still has something to spread, ask your agent to set up a new schedule for it. If not, there is nothing to do for ${s}.`,
+        vi: `${s} đã dừng từ khi có ${list}. Sau đó ${newer} đã được lập cho ${source}. Nếu ${s} vẫn còn phần cần phân bổ, hãy nhờ trợ lý lập lịch phân bổ mới cho phần đó. Nếu không, ${s} không cần làm gì thêm.`,
+      };
+    if (state === 'stopped' && newer && rest?.isPositive())
+      return {
+        en: `${s} has stopped since ${list}. ${newer} ${
+          many ? 'were' : 'was'
+        } set up on ${source} after that, but ${en(
+          rest
+        )} of ${source} isn't in any schedule. If part of that is ${s}'s, ask your agent to set up a new schedule for it. If not, there is nothing to do for ${s}.`,
+        vi: `${s} đã dừng từ khi có ${list}. Sau đó ${newer} đã được lập cho ${source}, nhưng còn ${vi(
+          rest
+        )} của ${source} chưa thuộc lịch phân bổ nào. Nếu một phần trong đó thuộc về ${s}, hãy nhờ trợ lý lập lịch phân bổ mới cho phần đó. Nếu không, ${s} không cần làm gì thêm.`,
+      };
     if (state === 'stopped' && newer)
       return {
-        en: `${s} has stopped: ${newer} was made on ${source} after ${list}, and spreads what was left. What is already posted for ${s} stays.`,
+        en: `${s} has stopped: ${newer} ${
+          many ? 'were' : 'was'
+        } made on ${source} after ${list}, and ${
+          many ? 'spread' : 'spreads'
+        } what was left. What is already posted for ${s} stays.`,
         vi: `${s} đã dừng: ${newer} được lập cho ${source} sau ${list} và phân bổ phần còn lại. Các tháng đã ghi sổ của ${s} được giữ nguyên.`,
       };
     if (state === 'stopped')
@@ -96,10 +125,18 @@ export function returnedWords(
       return {
         en: `${list} gave back ${en(
           x.amount
-        )} of ${source}, so nothing is left for ${s} to spread and nothing more is drafted for it.`,
+        )} of ${source}, so nothing is left for ${s} to spread and nothing more is drafted for it.${
+          x.opening
+            ? ' If earlier months were booked by hand, ask your accountant to take them back.'
+            : ''
+        }`,
         vi: `${list} đã trả lại ${vi(
           x.amount
-        )} của ${source}, nên ${s} không còn gì để phân bổ và không được lập thêm.`,
+        )} của ${source}, nên ${s} không còn gì để phân bổ và không được lập thêm.${
+          x.opening
+            ? ' Nếu các tháng trước đã được ghi sổ bằng tay, hãy nhờ kế toán ghi giảm lại.'
+            : ''
+        }`,
       };
     return {
       en: `${list} gave back ${en(

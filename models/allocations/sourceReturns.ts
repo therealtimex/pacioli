@@ -17,7 +17,8 @@
  * - **Otherwise the schedule stops:** nobody but the owner knows which part
  *   was returned. Their answer is a new schedule for what is left.
  * - **Cancelled returns** no longer count, but a schedule stays stopped when
- *   a newer one was made on the source after the return.
+ *   a newer one was made on the source while the return stood: after it was
+ *   entered and before it was cancelled.
  *
  * The months before a return's month keep their amounts; from that month on,
  * what is left is spread evenly, the last month taking the rest; and no month
@@ -44,11 +45,11 @@ export interface ReturnEffect {
   given: SourceReturn[];
   /** Nothing is left of the source. */
   all: boolean;
-  /** It spreads nothing from `date` on; `newer` replaced it, if any. */
+  /** It spreads nothing from `date` on; `newer`: those made since. */
   stopped: {
     date: string;
     returns: SourceReturn[];
-    newer: string | null;
+    newer: string[];
   } | null;
   /** Made to replace a stopped one: it counts from this date. */
   from: string | null;
@@ -80,6 +81,8 @@ const byDate = (a: SourceReturn, b: SourceReturn) =>
 interface Known extends SourceReturn {
   entered: number;
   live: boolean;
+  /** When it was cancelled (ms): its reversal's rows; never for a live one. */
+  ended: number;
 }
 
 /** A source on one account: what it posted there, and its returns. */
@@ -155,6 +158,9 @@ export async function sourcesWithReturns(
             amount: r.cancelled ? fyo.pesa(0) : side(net(r.name)).neg(),
             entered: Math.min(...rowsOf(r.name).map((l) => ms(l.created))),
             live: !r.cancelled,
+            ended: r.cancelled
+              ? Math.max(...rowsOf(r.name).map((l) => ms(l.created)))
+              : Infinity,
           }))
           .sort(byDate),
       };
@@ -212,31 +218,39 @@ function effectOn(
   const all = live.length > 0 && !posted.gt(sum(fyo, live));
   const only = group.length === 1;
   const whole = Boolean(s.openingDate) || start.gte(leftThen);
-  const newerThan = (r: Known) =>
-    group.find((g) => g.name !== s.name && g.created > r.entered);
+  /** Made while the return stood, the oldest first. */
+  const madeSince = (r: Known) =>
+    group
+      .filter(
+        (g) => g.name !== s.name && g.created > r.entered && g.created < r.ended
+      )
+      .sort((a, b) => a.created - b.created)
+      .map((g) => g.name);
 
   let stopped: ReturnEffect['stopped'] = null;
   if (after.length && !all && !(only && whole))
     stopped = {
       date: after[0].date,
       returns: after,
-      newer: after.map(newerThan).find(Boolean)?.name ?? null,
+      newer: [...new Set(after.flatMap(madeSince))],
     };
   else if (!all) {
     const gone = returns.find(
-      (r) => !r.live && r.entered > s.created && newerThan(r)
+      (r) => !r.live && r.entered > s.created && madeSince(r).length
     );
     if (gone)
       stopped = {
         date: gone.date,
         returns: [gone],
-        newer: newerThan(gone)!.name,
+        newer: madeSince(gone),
       };
   }
   // The returns between an older schedule and this one: it took over then.
   const took = returns.filter(
     (r) =>
-      early(r) && group.some((g) => g.name !== s.name && g.created < r.entered)
+      early(r) &&
+      s.created < r.ended &&
+      group.some((g) => g.name !== s.name && g.created < r.entered)
   );
   return {
     start,

@@ -508,10 +508,30 @@ async function returnedSource(
         ended === s.months
           ? null
           : spread.from,
-      newer: stopped?.newer ?? null,
+      newer: stopped?.newer ?? [],
+      rest: stopped?.newer.length ? await outsideSchedules(fyo, s) : null,
+      opening: Boolean(s.openingDate),
       drafts: draftEntries,
     }),
   };
+}
+
+/**
+ * What of the source is in no schedule, for one that a newer one replaced;
+ * null when a schedule on it is an opening: earlier months were booked
+ * outside the schedules, and how much of the source they took isn't stored.
+ */
+async function outsideSchedules(
+  fyo: Fyo,
+  s: ScheduleRow
+): Promise<Money | null> {
+  const on = await sourceLeft(fyo, {
+    type: s.sourceType,
+    name: s.sourceName,
+    account: s.balanceAccount,
+    prepaid: s.kind === 'Prepaid Expense',
+  });
+  return !on || on.others.some((o) => o.openingDate) ? null : on.left;
 }
 
 /**
@@ -523,11 +543,21 @@ export async function leftForSchedule(
   fyo: Fyo,
   source: { type: string; name: string; account: string; prepaid: boolean }
 ): Promise<{ left: Money; others: string[] } | null> {
+  const on = await sourceLeft(fyo, source);
+  return on?.returned
+    ? { left: on.left, others: on.others.map((s) => s.name) }
+    : null;
+}
+
+/** The source less its returns and its schedules; null without a return. */
+async function sourceLeft(
+  fyo: Fyo,
+  source: { type: string; name: string; account: string; prepaid: boolean }
+): Promise<{ left: Money; others: ScheduleRow[]; returned: boolean } | null> {
   const on = (await sourcesWithReturns(fyo, source.type, [source.name]))
     .get(source.name)
     ?.call(null, source.prepaid, source.account);
-  if (!on || !on.returns.some((r) => r.live && r.amount.isPositive()))
-    return null;
+  if (!on) return null;
   let left = on.returns.reduce((a, r) => a.sub(r.amount), on.posted);
   const others = (await allocationSchedules(fyo)).filter(
     (s) =>
@@ -543,7 +573,11 @@ export async function leftForSchedule(
         ? leftAt(fyo, s.returns)
         : s.total
     );
-  return { left, others: others.map((s) => s.name) };
+  return {
+    left,
+    others,
+    returned: on.returns.some((r) => r.live && r.amount.isPositive()),
+  };
 }
 
 /**

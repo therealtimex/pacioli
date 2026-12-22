@@ -352,6 +352,12 @@ inCompany('more returned than an opening had left', async (t, c) => {
     'nothing is left, never less'
   );
   t.equal((await c.allocate('2026-03')).journalEntry, null, 'nor drafted');
+  const { en, vi } = v.returned[0].words;
+  t.ok(
+    en.includes('booked by hand, ask your accountant') &&
+      vi.includes('ghi sổ bằng tay'),
+    `earlier months may be booked by hand: ${en}`
+  );
 });
 
 inCompany('months before the return, not booked yet', async (t, c) => {
@@ -392,6 +398,77 @@ inCompany('stopped by a backdated return', async (t, c) => {
   }
 });
 
+inCompany('a new schedule after the return was cancelled', async (t, c) => {
+  const a = await c.invoice('2026-03-02', 6);
+  await c.plan('A', a, { total: '3000000', months: 3 });
+  await c.month('2026-03');
+  const r = await c.giveBack(a, '2026-04-10', 2);
+  await c.takeBack(r);
+  await c.plan('B', a, { total: '3000000', months: 3 });
+  t.deepEqual(
+    [
+      remaining(await c.at('2026-03-31')),
+      linesOf(await c.month('2026-04')),
+      linesOf(await c.month('2026-05')),
+    ],
+    [
+      { A: 2 * M, B: 3 * M },
+      [
+        ['A', M],
+        ['B', 2 * M],
+      ],
+      [
+        ['A', M],
+        ['B', M],
+      ],
+    ],
+    'both go on, and both count from the bill on'
+  );
+  const v = await c.at('2026-05-31');
+  t.deepEqual(
+    [remaining(v), told(v), v.ties],
+    [{ A: 0, B: 0 }, [], true],
+    'everything is spread, and it ties'
+  );
+});
+
+inCompany('one new schedule for two stopped ones', async (t, c) => {
+  const a = await c.invoice('2026-03-02', 6);
+  await c.plan('A', a, { total: '3000000', months: 3 });
+  await c.plan('B', a, { total: '3000000', months: 3 });
+  await c.month('2026-03');
+  const r = await c.giveBack(a, '2026-04-10', 2);
+  const next = { startMonth: '2026-04', months: 2 };
+  await c.plan('A2', a, { total: '1000000', ...next });
+  const wordsOf = async (code: string) =>
+    ((await c.at('2026-04-30')).returned as Any[]).find(
+      (x) => x.schedule === code
+    ).words as { en: string; vi: string };
+  const half = await wordsOf('B');
+  t.equal(
+    half.en,
+    `B has stopped since ${r}. A2 was set up on ${a} after that, but 1,000,000 of ${a} isn't in any schedule. If part of that is B's, ask your agent to set up a new schedule for it. If not, there is nothing to do for B.`
+  );
+  t.ok(
+    half.vi.includes('còn 1.000.000 của') && half.vi.includes('chưa thuộc'),
+    half.vi
+  );
+  await c.plan('B2', a, { total: '1000000', ...next });
+  const both = await wordsOf('B');
+  t.ok(
+    both.en.includes('A2, B2 were made on') &&
+      both.en.includes('and spread what was left'),
+    `both are named, and nothing is left: ${both.en}`
+  );
+  t.equal((await c.at('2026-04-30')).ties, true, 'and it ties');
+  await c.takeBack(r);
+  const after = await wordsOf('A');
+  t.ok(
+    after.en.includes('but 2,000,000 of'),
+    `the return cancelled: its amount is in no schedule: ${after.en}`
+  );
+});
+
 inCompany('two openings of one bill', async (t, c) => {
   const a = await c.invoice('2026-01-05', 12);
   for (const code of ['O1', 'O2'])
@@ -408,6 +485,16 @@ inCompany('two openings of one bill', async (t, c) => {
       ['O2', 'stopped'],
     ],
     'both ask: it can belong to either'
+  );
+  await c.plan('N', a, {
+    total: '1000000',
+    startMonth: '2026-03',
+    months: 5,
+  });
+  const { en } = (await c.at('2026-03-31')).returned[0].words;
+  t.ok(
+    en.includes('N was set up') && !/isn't in any|what was left/.test(en),
+    `with an opening, what is in no schedule isn't guessed: ${en}`
   );
 });
 
