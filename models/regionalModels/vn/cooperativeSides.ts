@@ -45,6 +45,8 @@ export interface SideRow {
    * correction, such as interest on the fund's savings found on 515.
    */
   movesToFund?: boolean;
+  /** A sale's discount after tax, in a row of its own: a lower price. */
+  discountsSale?: boolean;
 }
 
 const COST_OF_SALES = '632';
@@ -64,6 +66,8 @@ export function defaultSide(r: SideRow): DefaultSide {
   // The fund already has the money, so it comes off the fund's side: left
   // with others, the same money would be paid to the fund again.
   if (r.movesToFund && r.root === 'Income') return 'fund';
+  // Whatever account it is on: 811 alone would leave it with others.
+  if (r.discountsSale) return 'sale';
   if (under(r, COST_OF_SALES))
     return r.referenceType === (ModelNameEnum.Shipment as string)
       ? 'sale'

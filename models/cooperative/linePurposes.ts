@@ -21,6 +21,7 @@
  */
 import type { Fyo } from 'fyo';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { LineValues } from 'models/cooperative/lineValues';
 import { q, Q } from 'models/ownership/dayShares';
 import { ModelNameEnum } from 'models/types';
 
@@ -82,11 +83,19 @@ export interface PurposePart {
 }
 
 export interface LinePurpose extends PostedLine {
+  /** What it was worth after its discounts (lineValues.ts). */
+  value: string;
+  /** What its account's row holds of it. */
+  posted: string;
+  /** Where its invoice posts a discount that isn't in the lines' rows. */
+  discountAccount: string;
   /** One part, except a return's line that takes back several lines. */
   parts: PurposePart[];
   /** A return whose own copy isn't what its original's line counts as. */
   copyDiffers: boolean;
 }
+
+type Purposed = Omit<LinePurpose, 'value' | 'posted' | 'discountAccount'>;
 
 export interface MarkInForce extends LineFingerprint {
   row: string;
@@ -222,7 +231,11 @@ export class LinePurposes {
   private readonly answers = new Map<string, Promise<LinePurpose[]>>();
   private readonly marks = new Map<string, MarkInForce[]>();
 
-  private constructor(private readonly fyo: Fyo, all: MarkInForce[]) {
+  private constructor(
+    private readonly fyo: Fyo,
+    all: MarkInForce[],
+    private readonly values: LineValues
+  ) {
     for (const m of all) {
       const k = keyOf(m.documentType, m.document);
       this.marks.set(k, [...(this.marks.get(k) ?? []), m]);
@@ -231,7 +244,11 @@ export class LinePurposes {
 
   /** The marks as they are now; make a new one for each calculation. */
   static async read(fyo: Fyo): Promise<LinePurposes> {
-    return new LinePurposes(fyo, await marksInForce(fyo));
+    return new LinePurposes(
+      fyo,
+      await marksInForce(fyo),
+      await LineValues.read(fyo)
+    );
   }
 
   /** What each line of a posted document counts as. */
@@ -239,7 +256,7 @@ export class LinePurposes {
     const k = keyOf(documentType, document);
     let answer = this.answers.get(k);
     if (!answer) {
-      answer = this.answer(documentType, document);
+      answer = this.valued(documentType, document);
       this.answers.set(k, answer);
     }
     return answer;
@@ -269,10 +286,27 @@ export class LinePurposes {
     return out;
   }
 
-  private async answer(
+  private async valued(
     documentType: string,
     document: string
   ): Promise<LinePurpose[]> {
+    const lines = await this.answer(documentType, document);
+    const values = await this.values.of(documentType, document);
+    return lines.map((l) => {
+      const v = values?.find((x) => x.line === l.line);
+      return {
+        ...l,
+        value: v?.value ?? l.amount,
+        posted: v?.posted ?? l.amount,
+        discountAccount: v?.discountAccount ?? '',
+      };
+    });
+  }
+
+  private async answer(
+    documentType: string,
+    document: string
+  ): Promise<Purposed[]> {
     const lines = await postedLines(this.fyo, documentType, document);
     const original = await this.originalOf(documentType, document);
     if (original)
@@ -325,7 +359,7 @@ export class LinePurposes {
     document: string,
     original: string,
     lines: PostedLine[]
-  ): Promise<LinePurpose[]> {
+  ): Promise<Purposed[]> {
     const sold = await this.of(documentType, original);
     const sale = (await this.fyo.doc.getDoc(documentType, original)) as Invoice;
     const back = (await this.fyo.doc.getDoc(documentType, document)) as Invoice;

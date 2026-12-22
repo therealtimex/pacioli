@@ -11251,7 +11251,7 @@ export default language({
     'dist.outsideAgreement.fromTo':
       'from {began} to {ended}',
     'dist.fb.NOT_MEMBER_THAT_DAY':
-      'Invoices of {amount} before tax are marked With members, but their customer or supplier wasn’t an official member on the invoice’s date. They count as business with others (Art. 4).',
+      'Invoices of {amount} before tax are marked With members, but their customer or supplier, or the member named for a household, wasn’t an official member on the invoice’s date. They count as business with others (Art. 4).',
     'dist.fb.NO_MEMBER_SALES':
       'No sales are marked With members this year, so all of the income counts as from others (Art. 85).',
     'dist.fb.NO_USE':

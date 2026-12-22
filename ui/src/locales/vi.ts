@@ -11010,7 +11010,7 @@ export default language({
     'dist.outsideAgreement.fromTo':
       'từ ngày {began} đến ngày {ended}',
     'dist.fb.NOT_MEMBER_THAT_DAY':
-      'Có hóa đơn đánh dấu Với thành viên, tổng cộng {amount} chưa thuế, nhưng vào ngày hóa đơn khách hàng hoặc nhà cung cấp không phải là thành viên chính thức. Các hóa đơn này được tính là giao dịch với bên ngoài (Điều 4).',
+      'Có hóa đơn đánh dấu Với thành viên, tổng cộng {amount} chưa thuế, nhưng vào ngày hóa đơn khách hàng, nhà cung cấp hoặc thành viên được nêu cho hộ gia đình không phải là thành viên chính thức. Các hóa đơn này được tính là giao dịch với bên ngoài (Điều 4).',
     'dist.fb.NO_MEMBER_SALES':
       'Năm nay không có doanh thu nào đánh dấu Với thành viên, nên toàn bộ thu nhập được tính là từ bên ngoài (Điều 85).',
     'dist.fb.NO_USE':

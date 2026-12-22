@@ -11829,7 +11829,7 @@ export default language({
     'dist.outsideAgreement.fromTo':
       'od {began} do {ended}',
     'dist.fb.NOT_MEMBER_THAT_DAY':
-      'Faktury na {amount} przed podatkiem są oznaczone Z członkami, ale klient lub dostawca nie był w dniu faktury członkiem zwyczajnym. Liczą się jako transakcje z innymi (art. 4).',
+      'Faktury na {amount} przed podatkiem są oznaczone Z członkami, ale klient, dostawca lub członek wskazany dla gospodarstwa domowego nie był w dniu faktury członkiem zwyczajnym. Liczą się jako transakcje z innymi (art. 4).',
     'dist.fb.NO_MEMBER_SALES':
       'W tym roku żadna sprzedaż nie jest oznaczona Z członkami, więc cały dochód liczy się jako od innych (art. 85).',
     'dist.fb.NO_USE':

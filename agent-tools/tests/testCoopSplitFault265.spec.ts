@@ -197,7 +197,9 @@ async function cooperative(
     amount: number,
     /** What its line was for: a bill's cost has no side without it. */
     purpose?: CooperativePurpose,
-    date = '2026-05-10'
+    date = '2026-05-10',
+    /** Off its line, in percent. */
+    off = 0
   ) => {
     const doc = fyo.doc.getNewDoc(schemaName, {
       party,
@@ -209,6 +211,7 @@ async function cooperative(
           rate: fyo.pesa(amount),
           quantity: 1,
           ...(purpose ? { [LINE_PURPOSE]: purpose } : {}),
+          ...(off ? { itemDiscountPercent: off } : {}),
         },
       ],
     } as DocValueMap);
@@ -1392,13 +1395,19 @@ test('use by purchases: an old draft is known again, though its use counted bill
   } as Any);
   await example(c);
   await invoice('PurchaseInvoice', MEMBER, OTHER, 10 * M, 'others');
+  // 30 charged, and 40 before its discount, as the old split counted use.
+  await fyo.singles.AccountingSettings!.setAndSync({
+    enableDiscounting: true,
+    discountAccount: acc('811'),
+  });
   await invoice(
     'PurchaseInvoice',
     SECOND,
     OTHER,
-    30 * M,
+    40 * M,
     'others',
-    '2026-03-10'
+    '2026-03-10',
+    25
   );
   await say({ memberAgreement: { party: SECOND, began: '2026-04-01' } });
   const right = await c.write('draft_income_distribution', {
@@ -1435,12 +1444,12 @@ test('use by purchases: an old draft is known again, though its use counted bill
   t.deepEqual(
     (
       await staleness(6, [
-        [MEMBER, 6],
-        [SECOND, 18],
+        [MEMBER, 4.8],
+        [SECOND, 19.2],
       ])
     )?.fact,
     { what: 'split' },
-    'the old split: 30 and 0, and both members’ bills as use, 10 to 30'
+    'the old split: 30 and 0, and both members’ bills as use, 10 to 40'
   );
   t.end();
 });

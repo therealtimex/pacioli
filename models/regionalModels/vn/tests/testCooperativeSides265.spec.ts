@@ -69,6 +69,13 @@ test('selling an indivisible asset is the fund’s, every row of the entry', (t)
   t.end();
 });
 
+test('a sale’s discount in a row of its own goes where the sale does', (t) => {
+  const discount = row(['811'], 'SalesInvoice');
+  t.equal(defaultSide(discount), 'others', 'any other row on 811');
+  t.equal(defaultSide({ ...discount, discountsSale: true }), 'sale');
+  t.end();
+});
+
 test('shared is refused for 711, 811, 632, the tax and any income', (t) => {
   for (const n of ['711', '811', '632', '821'])
     t.equal(maySharePurpose(row(['x', n], 'JournalEntry')), false, n);

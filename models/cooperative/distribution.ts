@@ -52,6 +52,7 @@ import {
   CountedInvoice,
   countedMarks,
 } from 'models/cooperative/memberTransaction';
+import { LineValues } from 'models/cooperative/lineValues';
 import {
   shareByLines,
   SideAmounts,
@@ -356,7 +357,10 @@ async function closingEntryNames(fyo: Fyo): Promise<Set<string>> {
   return new Set(rows.map((r) => String(r.name)));
 }
 
-/** An invoice's amount before tax in the company's currency, in units. */
+/**
+ * An invoice's amount before tax in the company's currency, in units: after
+ * its discounts, once afterDiscounts has read them.
+ */
 const netUnits = (fyo: Fyo, r: CountedInvoice, dec: number): bigint =>
   unitsOf(
     fyo,
@@ -365,6 +369,26 @@ const netUnits = (fyo: Fyo, r: CountedInvoice, dec: number): bigint =>
       .mul(fyo.pesa(String(r.exchangeRate ?? 1) || '1')),
     dec
   );
+
+/**
+ * The year's invoices with their totals after their discounts: use counts what was
+ * charged, as the income it shares out does (Circular 71/2024, account 521).
+ */
+async function afterDiscounts(
+  marks: Map<string, CountedInvoice>,
+  values: LineValues,
+  year: { from: string; to: string }
+): Promise<Map<string, CountedInvoice>> {
+  const out = new Map<string, CountedInvoice>();
+  for (const [name, r] of marks) {
+    const net =
+      r.date >= year.from && r.date <= year.to
+        ? await values.netOf(r.schemaName, name)
+        : null;
+    out.set(name, net === null ? r : { ...r, netTotal: net });
+  }
+  return out;
+}
 
 /**
  * The split before issue 265's step 4: by supplier, and other costs by the
@@ -483,30 +507,43 @@ async function useBySales(
     const counts = (l: MemberLine) =>
       (!group || groups?.get(l.item) === group) &&
       (!account || l.account === account);
-    // By line and member, of what the invoice comes to before tax; the rest
-    // of each line is nobody's.
-    const parts = lines.flatMap((l) => {
-      const weight = weightOf(l.amount);
-      const theirs = counts(l) ? l.members : [];
-      const taken = theirs.reduce((s, m) => add(s, m.share), q(0n, 1n));
-      const rest = q(taken.d - taken.n, taken.d);
-      return [
-        ...theirs.map((m) => ({ party: m.party, weight, share: m.share })),
-        { party: '', weight, share: rest },
-      ].filter((p) => p.share.n > 0n);
-    });
     const net = netUnits(fyo, inv, dec);
-    const shares = shareByLines(net, wholeWeights(parts));
-    // Lines that cancel out: all of it when every line is one member's.
-    const [first] = parts;
-    if (shares)
-      parts.forEach((p, i) => {
-        if (p.party) out.set(p.party, (out.get(p.party) ?? 0n) + shares[i]);
-      });
-    else if (first?.party && parts.every((p) => p.party === first.party))
-      out.set(first.party, (out.get(first.party) ?? 0n) + net);
+    for (const [party, amount] of byMember(net, lines, counts))
+      out.set(party, (out.get(party) ?? 0n) + amount);
   }
   for (const [k, v] of out) if (v <= 0n) out.delete(k);
+  return out;
+}
+
+/**
+ * What an invoice comes to before tax, by the member each line is for; the
+ * rest of each line is nobody's.
+ */
+function byMember(
+  net: bigint,
+  lines: readonly MemberLine[],
+  counts: (l: MemberLine) => boolean = () => true
+): Map<string, bigint> {
+  const out = new Map<string, bigint>();
+  const parts = lines.flatMap((l) => {
+    const weight = weightOf(l.value);
+    const theirs = counts(l) ? l.members : [];
+    const taken = theirs.reduce((s, m) => add(s, m.share), q(0n, 1n));
+    const rest = q(taken.d - taken.n, taken.d);
+    return [
+      ...theirs.map((m) => ({ party: m.party, weight, share: m.share })),
+      { party: '', weight, share: rest },
+    ].filter((p) => p.share.n > 0n);
+  });
+  const shares = shareByLines(net, wholeWeights(parts));
+  // Lines that cancel out: all of it when every line is one member's.
+  const [first] = parts;
+  if (shares)
+    parts.forEach((p, i) => {
+      if (p.party) out.set(p.party, (out.get(p.party) ?? 0n) + shares[i]);
+    });
+  else if (first?.party && parts.every((p) => p.party === first.party))
+    out.set(first.party, net);
   return out;
 }
 
@@ -522,7 +559,8 @@ async function itemGroups(fyo: Fyo): Promise<Map<string, string>> {
  * `agreed` says whether an invoice is under a written agreement; those of a
  * member with none recorded are in `waits` (issue 265). Not by the line's
  * side: produce bought to resell is on the others' side, and is use. Without
- * `agreed`, as Pacioli counted before, to know an old draft again.
+ * `now`, as Pacioli counted before, to know an old draft again: any day, and
+ * a line before its discounts.
  */
 async function useByMember(
   fyo: Fyo,
@@ -531,7 +569,10 @@ async function useByMember(
   from: string,
   to: string,
   dec: number,
-  agreed?: (inv: CountedInvoice) => AgreementOn
+  now?: {
+    agreed: (inv: CountedInvoice) => AgreementOn;
+    values: LineValues;
+  }
 ): Promise<{ use: Map<string, bigint>; waits: PendingAmount[] }> {
   const waits: PendingAmount[] = [];
   const schemaName =
@@ -551,10 +592,14 @@ async function useByMember(
     let value = 0n;
     if (!limited) value = netUnits(fyo, inv, dec);
     else {
-      const lines = (await fyo.db.getAllRaw(`${schemaName}Item`, {
-        fields: ['item', 'account', 'amount'],
-        filters: { parent: inv.name },
-      })) as Record<string, unknown>[];
+      const lines: { item?: unknown; account?: unknown; value?: unknown }[] =
+        (await now?.values.of(schemaName, inv.name)) ??
+        (
+          (await fyo.db.getAllRaw(`${schemaName}Item`, {
+            fields: ['item', 'account', 'amount'],
+            filters: { parent: inv.name },
+          })) as Record<string, unknown>[]
+        ).map((l) => ({ ...l, value: l.amount }));
       for (const l of lines) {
         if (
           charter.useMeasureItemGroup &&
@@ -566,10 +611,10 @@ async function useByMember(
           String(l.account ?? '') !== charter.useMeasureAccount
         )
           continue;
-        value += unitsOf(fyo, fyo.pesa(String(l.amount ?? 0)).mul(rate), dec);
+        value += unitsOf(fyo, fyo.pesa(String(l.value ?? 0)).mul(rate), dec);
       }
     }
-    const under = value && agreed ? agreed(inv) : 'covered';
+    const under = value && now ? now.agreed(inv) : 'covered';
     if (under === 'none')
       waits.push({
         why: 'agreement',
@@ -734,12 +779,19 @@ export async function incomeDistribution(
 
   const rows = await memberRows(fyo);
   const checked = by === 'as-marked' || by === 'ratio-as-marked' ? null : rows;
-  const sales = await countedMarks(fyo, ModelNameEnum.SalesInvoice, checked);
-  const purchases = await countedMarks(
-    fyo,
-    ModelNameEnum.PurchaseInvoice,
-    checked
-  );
+  // An old draft was worked out before discounts: the ratio ways stay so.
+  const values =
+    by === 'ratio' || by === 'ratio-as-marked'
+      ? null
+      : await LineValues.read(fyo);
+  const read = async (schemaName: string) => {
+    const marks = await countedMarks(fyo, schemaName, checked);
+    return values
+      ? await afterDiscounts(marks, values, { from: fromDate, to: toDate })
+      : marks;
+  };
+  const sales = await read(ModelNameEnum.SalesInvoice);
+  const purchases = await read(ModelNameEnum.PurchaseInvoice);
   const y = await yearSides(
     fyo,
     { fiscalYear, fromDate, toDate },
@@ -816,19 +868,45 @@ export async function incomeDistribution(
     ...sales.values(),
     ...(charter.useMeasure === 'purchases' ? purchases.values() : []),
   ].filter((r) => r.date >= fromDate && r.date <= toDate);
-  const notMembers = thisYear.filter((r) => r.notMember);
-  const listed = (party: string, of: readonly CountedInvoice[]) =>
+  type Named = DistributionNotCounted['invoices'][number] & { party: string };
+  const whole = (r: CountedInvoice): Named => ({
+    party: r.party,
+    schemaName: r.schemaName,
+    name: r.name,
+    date: r.date,
+    amount: netUnits(fyo, r, dec),
+  });
+  // And by line: the member the owner named for a household, or a line said
+  // to be for the customer.
+  const ofLines = (why: 'notMember' | 'outside') =>
+    [...y.leftOut].flatMap(([name, left]) => {
+      const r = sales.get(name);
+      return r
+        ? [...byMember(netUnits(fyo, r, dec), left[why])].map(
+            ([party, amount]): Named => ({ ...whole(r), party, amount })
+          )
+        : [];
+    });
+  const listed = (party: string, of: readonly Named[]) =>
     of
       .filter((r) => r.party === party)
       .sort(
         (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name)
       )
-      .map((r) => ({
-        schemaName: r.schemaName,
-        name: r.name,
-        date: r.date,
-        amount: netUnits(fyo, r, dec),
+      .map(({ schemaName, name, date, amount }) => ({
+        schemaName,
+        name,
+        date,
+        amount,
       }));
+  // A sale whose lines all name a member goes by them, not its customer.
+  const namesMembers = (r: CountedInvoice) =>
+    r.schemaName === (ModelNameEnum.SalesInvoice as string) &&
+    !!y.leftOut.get(r.name)?.allNamed;
+  const notMembers = [
+    ...thisYear.filter((r) => r.notMember && !namesMembers(r)).map(whole),
+    ...ofLines('notMember'),
+  ];
   const notCounted = [...new Set(notMembers.map((r) => r.party))]
     .sort((a, b) => a.localeCompare(b))
     .map(
@@ -842,25 +920,28 @@ export async function incomeDistribution(
       })
     );
   if (notMembers.length) {
-    const amount = notMembers.reduce((s, r) => s + netUnits(fyo, r, dec), 0n);
+    const amount = notMembers.reduce((s, r) => s + r.amount, 0n);
     fallbacks.push({ code: 'NOT_MEMBER_THAT_DAY', amount });
     notes.push(
       `Invoices of ${fmt(
         amount
-      )} before tax are marked as business with members, but their party (${notCounted
+      )} before tax are marked as business with members, but their party, or the member named for a household (${notCounted
         .map((n) => n.party)
         .join(
           ', '
-        )}) wasn't an official member on the invoice's date, so they count as business with others (Art. 4). If the members register is wrong, the owner corrects it there.`
+        )}), wasn't an official member on the invoice's date, so they count as business with others (Art. 4). If the members register is wrong, the owner corrects it there.`
     );
   }
   // Of a member, but on a day their written agreement doesn't cover.
   const agreements = await agreementsInForce(fyo);
   const agreedOn = (r: CountedInvoice) =>
     agreementOn(agreements, r.party, r.agreedOn);
-  const outside = thisYear.filter(
-    (r) => r.mark === 'internal' && agreedOn(r) === 'outside'
-  );
+  const outside = [
+    ...thisYear
+      .filter((r) => r.mark === 'internal' && agreedOn(r) === 'outside')
+      .map(whole),
+    ...ofLines('outside'),
+  ];
   const outsideAgreement = [...new Set(outside.map((r) => r.party))]
     .sort((a, b) => a.localeCompare(b))
     .map(
@@ -873,7 +954,7 @@ export async function incomeDistribution(
       })
     );
   if (outside.length) {
-    const amount = outside.reduce((s, r) => s + netUnits(fyo, r, dec), 0n);
+    const amount = outside.reduce((s, r) => s + r.amount, 0n);
     fallbacks.push({ code: 'OUTSIDE_AGREEMENT', amount });
     notes.push(
       `Invoices of ${fmt(
@@ -885,10 +966,16 @@ export async function incomeDistribution(
         )}) doesn't cover their dates, so they count as business with others (Art. 4). If an agreement's dates are wrong, the owner corrects them.`
     );
   }
+  // Nor a line said to be for members, or a fee from anyone.
   const noSales =
     ![...sales.values()].some(
       (r) => r.mark === 'internal' && r.date >= fromDate && r.date <= toDate
-    ) && ![...sales.values()].some((r) => notMembers.includes(r));
+    ) &&
+    ![...notMembers, ...outside].some(
+      (r) => r.schemaName === (ModelNameEnum.SalesInvoice as string)
+    ) &&
+    !y.memberLines.size &&
+    !paid.members;
   if (noSales) fallbacks.push({ code: 'NO_MEMBER_SALES' });
   if (noSales)
     notes.push(
@@ -951,7 +1038,7 @@ export async function incomeDistribution(
           fromDate,
           toDate,
           dec,
-          byRatio ? undefined : agreedOn
+          values ? { agreed: agreedOn, values } : undefined
         )
       : {
           use: await useBySales(fyo, charter, sales, y.memberLines, dec),

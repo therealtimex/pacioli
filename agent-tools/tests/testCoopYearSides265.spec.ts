@@ -777,6 +777,58 @@ test('a sale to a member’s household: the member is named, and it is their use
     'the member named had left by the sale’s day: others'
   );
   t.deepEqual(await b.use(), { [MEMBER]: 7 });
+
+  // Neither moves to others quietly: each is named by the member, not BUYER.
+  const d = await incomeDistribution(b.fyo, '2026');
+  const named = (of: { party: string; invoices: Any[] }[]) =>
+    of.map((n) => [
+      n.party,
+      n.invoices.map((i) => [i.name, Number(i.amount) / M]),
+    ]);
+  t.deepEqual(named(d.notCounted), [[SECOND, [[late, 3]]]], 'who had left');
+  t.deepEqual(d.notCounted[0].membership, [
+    { kind: 'official', from: '2026-01-01' },
+    { kind: 'left', from: '2026-05-31' },
+  ]);
+  t.deepEqual(
+    named(d.outsideAgreement),
+    [[MEMBER, [[early, 10]]]],
+    'and whose agreement doesn’t cover the day'
+  );
+  t.deepEqual(
+    d.fallbacks.map((f) => [f.code, Number(f.amount ?? 0) / M]),
+    [
+      ['NOT_MEMBER_THAT_DAY', 3],
+      ['OUTSIDE_AGREEMENT', 10],
+    ]
+  );
+  t.end();
+});
+
+test('an invoice whose customer had left, said to be for a member’s household: named no more', async (t) => {
+  const b = await books(false);
+  await b.admit(SECOND);
+  await b.agree('2026-01-01');
+  const sold = await b.invoice('SalesInvoice', SECOND, INPUTS, 100);
+  await recordCooperativeMember(b.fyo, {
+    action: 'leave',
+    party: SECOND,
+    date: '2026-04-30',
+    approverKind: 'human',
+    ...SAID,
+  } as Any);
+  const read = async () => {
+    const d = await incomeDistribution(b.fyo, '2026');
+    return [d.notCounted.map((n) => n.party), d.fallbacks.map((f) => f.code)];
+  };
+  t.deepEqual((await read())[0], [SECOND]);
+  await b.mark('SalesInvoice', sold, 0, 'member-goods', MEMBER);
+  t.deepEqual(await b.split(), [100, 0, 0]);
+  t.deepEqual(
+    await read(),
+    [[], []],
+    'it counts with members now, and nothing says it doesn’t'
+  );
   t.end();
 });
 
@@ -867,6 +919,171 @@ test('goods that come back: their cost goes where the sale it undoes went', asyn
   t.end();
 });
 
+/** Two members with agreements, and discounts on; `off` posts a discount. */
+async function discounting(useMeasure: 'sales' | 'purchases' = 'sales') {
+  const b = await books(false, useMeasure);
+  await b.admit(SECOND);
+  await b.agree('2026-01-01');
+  await b.say({ memberAgreement: { party: SECOND, began: '2026-01-01' } });
+  await b.fyo.singles.AccountingSettings!.setAndSync({
+    enableDiscounting: true,
+    discountAccount: b.acc('811'),
+  });
+  const off = async (
+    schemaName: 'SalesInvoice' | 'PurchaseInvoice',
+    party: string,
+    lines: {
+      item: string;
+      amount: number;
+      percent?: number;
+      purpose?: string;
+    }[],
+    more: { amount?: number; percent?: number; afterTax?: boolean } = {}
+  ) => {
+    const doc = b.fyo.doc.getNewDoc(schemaName, {
+      party,
+      account: b.acc(schemaName === 'SalesInvoice' ? '131' : '331'),
+      date: parseCalendarDate('2026-05-10'),
+      discountAfterTax: !!more.afterTax,
+      items: lines.map((l) => ({
+        item: l.item,
+        rate: b.fyo.pesa(l.amount * M),
+        quantity: 1,
+        ...(l.percent ? { itemDiscountPercent: l.percent } : {}),
+        ...(l.purpose ? { [LINE_PURPOSE]: l.purpose } : {}),
+      })),
+    } as DocValueMap);
+    await doc.runFormulas();
+    if (more.amount) {
+      await doc.set('setDiscountAmount', true);
+      await doc.set('discountAmount', b.fyo.pesa(more.amount * M));
+    }
+    if (more.percent) await doc.set('discountPercent', more.percent);
+    await doc.sync();
+    return b.post(schemaName, String(doc.name));
+  };
+  return { ...b, off };
+}
+
+test('a member’s use is what they were charged, after discounts', async (t) => {
+  for (const [what, line, whole] of [
+    ['off the invoice', {}, { amount: 10 }],
+    ['off the line', { percent: 10 }, {}],
+    ['off the invoice, in percent', {}, { percent: 10 }],
+    ['off the invoice, after tax', {}, { amount: 10, afterTax: true }],
+  ] as const) {
+    const b = await discounting();
+    const of = { item: INPUTS, amount: 100, ...line };
+    const sold = await b.off('SalesInvoice', MEMBER, [of], whole);
+    await b.off('SalesInvoice', SECOND, [{ item: INPUTS, amount: 90 }]);
+    t.deepEqual(await b.split(), [180, 0, 0], `sales: ${what}`);
+    t.deepEqual(await b.use(), { [MEMBER]: 90, [SECOND]: 90 }, what);
+    if (whole.afterTax) continue;
+    await b.takeBack('SalesInvoice', sold, '2026-06-10');
+    t.deepEqual(await b.split(), [90, 0, 0], 'all of it back');
+    t.deepEqual(await b.use(), { [SECOND]: 90 }, 'no use is left of it');
+  }
+  for (const [what, line, whole] of [
+    ['off the invoice', {}, { amount: 10 }],
+    ['off the line', { percent: 10 }, {}],
+  ] as const) {
+    const b = await discounting('purchases');
+    await b.invoice('SalesInvoice', BUYER, OTHER, 500);
+    const purpose = 'others';
+    const of = { item: OTHER, amount: 100, purpose, ...line };
+    await b.off('PurchaseInvoice', MEMBER, [of], whole);
+    await b.off('PurchaseInvoice', SECOND, [
+      { item: OTHER, amount: 90, purpose },
+    ]);
+    t.deepEqual(await b.split(), [0, 320, 0], `purchases: ${what}`);
+    t.deepEqual(await b.use(), { [MEMBER]: 90, [SECOND]: 90 }, what);
+  }
+  t.end();
+});
+
+test('a discount on one line comes off that line’s side only', async (t) => {
+  const mixed = [
+    { item: INPUTS, amount: 100 },
+    { item: OTHER, amount: 300, percent: 50, purpose: 'others' },
+  ];
+  const b = await discounting();
+  const sold = await b.off('SalesInvoice', MEMBER, mixed);
+  t.deepEqual(await b.split(), [100, 150, 0]);
+  t.deepEqual(await b.use(), { [MEMBER]: 100 });
+  await b.takeBack('SalesInvoice', sold, '2026-06-10');
+  t.deepEqual(await b.split(), [0, 0, 0], 'and back');
+
+  const both = await discounting();
+  const twice = await both.off('SalesInvoice', MEMBER, mixed, { amount: 25 });
+  t.deepEqual(await both.split(), [90, 135, 0], '25 more, over 100 and 150');
+  t.deepEqual(await both.use(), { [MEMBER]: 90 });
+  await both.takeBack('SalesInvoice', twice, '2026-06-10');
+  t.deepEqual(await both.split(), [0, 0, 0], 'both discounts, and back');
+
+  const after = await discounting();
+  await after.off('SalesInvoice', MEMBER, mixed, { afterTax: true });
+  t.deepEqual(
+    await after.split(),
+    [100, 150, 0],
+    'after tax it posts to 811, and still comes off the line it was on'
+  );
+  const own = await discounting();
+  await own.off(
+    'SalesInvoice',
+    MEMBER,
+    [
+      { item: INPUTS, amount: 100, percent: 50 },
+      { item: OTHER, amount: 300, purpose: 'others' },
+    ],
+    { afterTax: true }
+  );
+  t.deepEqual(await own.split(), [50, 300, 0], 'the member’s line, too');
+  t.end();
+});
+
+test('a charter that counts one item group counts its lines after discounts', async (t) => {
+  for (const measure of ['sales', 'purchases'] as const) {
+    const b = await discounting(measure);
+    const group = 'Vật tư (synthetic)';
+    await b.fyo.doc.getNewDoc('ItemGroup', { name: group }).sync();
+    await (
+      await b.fyo.doc.getDoc('Item', INPUTS)
+    ).setAndSync({ itemGroup: group });
+    await setCooperativeCharter(b.fyo, {
+      date: '2026-01-02',
+      kind: 'cooperative',
+      funds: [
+        {
+          name: 'Quỹ chung không chia (synthetic)',
+          fromMembersPercent: '5',
+          fromOthersPercent: '5',
+          indivisible: true,
+        },
+      ],
+      useSharePercent: '100',
+      externalBasis: 'use',
+      useMeasure: measure,
+      useMeasureItemGroup: group,
+      approverKind: 'human',
+      ...SAID,
+    } as Any);
+    const buys = measure === 'purchases';
+    if (buys) await b.invoice('SalesInvoice', BUYER, OTHER, 500);
+    const purpose = buys ? { purpose: 'others' } : {};
+    await b.off(
+      buys ? 'PurchaseInvoice' : 'SalesInvoice',
+      MEMBER,
+      [
+        { item: INPUTS, amount: 100, ...purpose },
+        { item: OTHER, amount: 300, ...purpose },
+      ],
+      { amount: 40 }
+    );
+    t.deepEqual(await b.use(), { [MEMBER]: 90 }, `${measure}: 100 less 10`);
+  }
+  t.end();
+});
+
 test('a discount off the whole invoice is shared by its lines', async (t) => {
   const b = await books(false);
   await b.agree('2026-01-01');
@@ -891,6 +1108,7 @@ test('a discount off the whole invoice is shared by its lines', async (t) => {
   });
   await b.post('SalesInvoice', String(made.name));
   t.deepEqual(await b.split(), [90, 270, 0], '10 and 30 off');
+  t.deepEqual(await b.use(), { [MEMBER]: 90 }, 'and the use is after it');
   t.end();
 });
 

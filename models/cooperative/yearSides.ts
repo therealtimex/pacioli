@@ -106,9 +106,21 @@ export interface PendingAmount {
 export interface MemberLine {
   item: string;
   account: string;
-  /** In the invoice's currency. */
-  amount: string;
+  /** What it was worth after its discounts, in the invoice's currency. */
+  value: string;
   members: { party: string; share: Q }[];
+}
+
+/**
+ * A sale's lines with a member named for them (a household's) or said to be
+ * for the customer, that count with others because that member wasn't an
+ * official one that day, or their agreement doesn't cover it.
+ */
+export interface LeftOut {
+  notMember: MemberLine[];
+  outside: MemberLine[];
+  /** Every line names a member, so the customer isn't who it goes by. */
+  allNamed: boolean;
 }
 
 export interface YearSides {
@@ -137,6 +149,8 @@ export interface YearSides {
    * counts what the members' income does, no more.
    */
   memberLines: ReadonlyMap<string, MemberLine[]>;
+  /** What the owner said was for a member, and their day left out. */
+  leftOut: ReadonlyMap<string, LeftOut>;
   /**
    * In a year that can't be separated: sales to members with no agreement
    * recorded. The split no longer waits for them, but use does.
@@ -169,6 +183,13 @@ export function weightOf(decimal: string): bigint {
   const n = BigInt(`${whole || '0'}${part.slice(0, 20).padEnd(20, '0')}`);
   return neg ? -n : n;
 }
+
+/** A discount its line's own row doesn't have taken off (after tax). */
+const takenOff = (l: LinePurpose) => weightOf(l.posted) - weightOf(l.value);
+
+/** The row such discounts are posted to. */
+const isDiscountRow = (account: string, lines: readonly LinePurpose[]) =>
+  lines[0]?.discountAccount === account && lines.some((l) => takenOff(l));
 
 /** The newest statement of each kind for the year, read strictly. */
 export async function yearStatementValues(fyo: Fyo, fiscalYear: string) {
@@ -211,6 +232,8 @@ class YearSplit {
   readonly pending: PendingAmount[] = [];
   readonly returnsDiffer = new Set<string>();
   readonly memberLines = new Map<string, MemberLine[]>();
+  readonly leftOut = new Map<string, LeftOut>();
+  private checkMembers = true;
 
   constructor(
     private readonly fyo: Fyo,
@@ -220,6 +243,7 @@ class YearSplit {
 
   async load(checkMembers: boolean) {
     const { fyo } = this;
+    this.checkMembers = checkMembers;
     for (const a of (await fyo.db.getAllRaw(ModelNameEnum.Account, {
       fields: ['name', 'rootType', 'accountNumber', 'parentAccount'],
     })) as Row[])
@@ -306,21 +330,34 @@ class YearSplit {
     // The customer's own use, or for a household's sale its member's. A fee
     // or a resale paid by someone else is in no member's use.
     const own = this.toOfficial(sale) ? sale.party : '';
-    const forMembers = lines.map((l) => ({
-      item: l.item,
-      account: l.account,
-      amount: l.amount,
-      members: l.parts
-        .map((p) => ({
-          party: own || p.member,
-          share: p.share,
-          side: this.sideOfSale(p, name),
-        }))
-        .filter((p) => p.party && p.side === 'members')
-        .map(({ party, share }) => ({ party, share })),
-    }));
-    if (forMembers.some((l) => l.members.length))
-      this.memberLines.set(name, forMembers);
+    const those = (counts: (p: PurposePart) => boolean) =>
+      lines.map((l) => ({
+        item: l.item,
+        account: l.account,
+        value: l.value,
+        members: l.parts
+          .filter((p) => (own || p.member) && counts(p))
+          .map((p) => ({ party: own || p.member, share: p.share })),
+      }));
+    const some = (of: MemberLine[]) => of.some((l) => l.members.length);
+    const forMembers = those((p) => this.sideOfSale(p, name) === 'members');
+    if (some(forMembers)) this.memberLines.set(name, forMembers);
+    // An invoice marked With members is named whole, by its customer.
+    if (sale.mark === 'internal') return;
+    const said = (p: PurposePart) =>
+      !!p.purpose &&
+      sideOfPurpose(p.purpose) === 'members' &&
+      this.sideOfSale(p, name) === 'others';
+    const gone = (p: PurposePart) =>
+      !own && !this.officialOn(p.member, sale.date);
+    const notMember = those((p) => said(p) && gone(p));
+    const outside = those((p) => said(p) && !gone(p));
+    const allNamed =
+      !own &&
+      !!lines.length &&
+      lines.every((l) => l.parts.every((p) => p.member));
+    if (some(notMember) || some(outside) || allNamed)
+      this.leftOut.set(name, { notMember, outside, allNamed });
   }
 
   /** Every income and expense amount of one document, by account. */
@@ -352,6 +389,9 @@ class YearSplit {
         movesToFund:
           type === (ModelNameEnum.JournalEntry as string) &&
           this.toFund.has(name),
+        discountsSale:
+          type === (ModelNameEnum.SalesInvoice as string) &&
+          isDiscountRow(account, lines),
       };
       const parts = this.partsOf(account, amount, lines);
       if (!parts) {
@@ -386,9 +426,16 @@ class YearSplit {
     if (!lines.length)
       return [{ amount, purpose: null, marked: false, member: '', line: '' }];
     const own = lines.filter((l) => l.account === account);
+    // A discount after tax has a row of its own, which goes by what came off
+    // each line; and where it posts to a line's account, by what is left.
+    const discount = isDiscountRow(account, lines);
+    const weight = (l: LinePurpose) =>
+      discount && !own.length
+        ? takenOff(l)
+        : weightOf(discount || !own.length ? l.value : l.posted);
     const parts = (own.length ? own : lines).flatMap((l) =>
       l.parts.map((p) => ({
-        weight: weightOf(l.amount),
+        weight: weight(l),
         share: p.share,
         purpose: p.purpose,
         marked: p.from === 'mark',
@@ -497,6 +544,11 @@ class YearSplit {
     );
   }
 
+  /** The member the owner named for a household; as marked, unchecked. */
+  private officialOn(member: string, date: string): boolean {
+    return !this.checkMembers || isOfficialOn(this.members, member, date);
+  }
+
   /** The side of a part of a sale's line. */
   private sideOfSale(p: PurposePart, name: string): Placed {
     return p.purpose
@@ -527,7 +579,7 @@ class YearSplit {
     if (purpose === 'member-brokering') return side;
     if (purpose === 'member-produce')
       return marked && !sale.notMember ? side : 'others';
-    return marked && member && isOfficialOn(this.members, member, sale.date)
+    return marked && member && this.officialOn(member, sale.date)
       ? this.toMember(member, sale.date)
       : 'others';
   }
@@ -813,6 +865,7 @@ export async function yearSides(
     marks: await purposes.notCounted(),
     returnsDiffer: [...split.returnsDiffer].sort((a, b) => a.localeCompare(b)),
     memberLines: split.memberLines,
+    leftOut: split.leftOut,
     useWaits,
     notSeparable,
   };
