@@ -6767,11 +6767,11 @@ export default language({
     'fixedAssetWarning.wayOut.discardLaterSelf':
       'Discard this draft and those later drafts: while this one is open, no match can be recorded. Discarding only this draft is not enough.',
     'fixedAssetWarning.wayOut.match':
-      'Match the entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset.',
+      'Match the entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset each is depreciation for on both lines (depreciation expense and accumulated depreciation; split by asset if one covers several).',
     'fixedAssetWarning.wayOut.matchPosted':
-      'Match the posted entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset.',
+      'Match the posted entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset each is depreciation for on both lines (depreciation expense and accumulated depreciation; split by asset if one covers several).',
     'fixedAssetWarning.wayOut.batchDrafts':
-      "The drafts of this batch that name no asset can't be matched while they are drafts: have each corrected to name the asset, or taken out of the batch (posted on its own, then matched), before the batch is requested again.",
+      "The drafts of this batch that name no asset can't be matched while they are drafts: have each corrected to name the asset it is depreciation for on both lines (depreciation expense and accumulated depreciation; split by asset if it covers several), or taken out of the batch (posted on its own, then matched), before the batch is requested again.",
     'fixedAssetWarning.wayOut.again': 'Then draft the month again.',
     'fixedAssetWarning.wayOut.againInOrder':
       'Then draft the months again in date order, this one first.',

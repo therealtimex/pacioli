@@ -812,9 +812,9 @@ test("fa3 note: only listed posted entries are matched; this batch's drafts are 
       w['fixedAssetWarning.wayOut.batchDrafts'],
     ],
     [
-      'Match the entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset.',
-      'Match the posted entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset.',
-      "The drafts of this batch that name no asset can't be matched while they are drafts: have each corrected to name the asset, or taken out of the batch (posted on its own, then matched), before the batch is requested again.",
+      'Match the entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset each is depreciation for on both lines (depreciation expense and accumulated depreciation; split by asset if one covers several).',
+      'Match the posted entries to their assets on the Fixed asset register, or have an accountant cancel them and book them again naming the asset each is depreciation for on both lines (depreciation expense and accumulated depreciation; split by asset if one covers several).',
+      "The drafts of this batch that name no asset can't be matched while they are drafts: have each corrected to name the asset it is depreciation for on both lines (depreciation expense and accumulated depreciation; split by asset if it covers several), or taken out of the batch (posted on its own, then matched), before the batch is requested again.",
     ],
     'en, word for word'
   );

@@ -767,13 +767,13 @@ const list = (fyo: Fyo, es: UnnamedEntryOut[], l: 'en' | 'vi') =>
 type Settle = { settle: Words | null; inBatch: boolean };
 
 const SETTLE_POSTED: Words = {
-  en: 'have the owner or a named approver match what is the asset’s on the Fixed asset register page, or an accountant cancel such an entry and book it again naming the asset if its period is still open and nothing filed relies on it',
-  vi: 'chủ doanh nghiệp hoặc người duyệt được chỉ định đối chiếu phần thuộc tài sản trên trang Sổ tài sản cố định, hoặc kế toán hủy bút toán đó và ghi lại có tên tài sản nếu kỳ của nó chưa khóa và chưa có báo cáo đã nộp nào dựa trên nó',
+  en: 'have the owner or a named approver match what is the asset’s on the Fixed asset register page, or an accountant cancel such an entry and book it again naming the asset it is depreciation for on both lines (depreciation expense and accumulated depreciation; split by asset if it covers several) if its period is still open and nothing filed relies on it',
+  vi: 'chủ doanh nghiệp hoặc người duyệt được chỉ định đối chiếu phần thuộc tài sản trên trang Sổ tài sản cố định, hoặc kế toán hủy bút toán đó và ghi lại có tên tài sản mà khoản khấu hao đó thuộc về trên cả hai dòng (chi phí khấu hao và hao mòn lũy kế; tách theo từng tài sản nếu thuộc nhiều tài sản) nếu kỳ của nó chưa khóa và chưa có báo cáo đã nộp nào dựa trên nó',
 };
 
 const SETTLE_IN_BATCH: Words = {
-  en: "have each draft of this batch that names no asset corrected to name the asset, or taken out of the batch (posted on its own, then matched on the Fixed asset register page), since a draft can't be matched",
-  vi: 'cho sửa từng bản nháp trong lô này không ghi tên tài sản để ghi tên tài sản, hoặc đưa bản nháp đó ra khỏi lô (ghi sổ riêng, rồi đối chiếu trên trang Sổ tài sản cố định), vì bản nháp không thể đối chiếu',
+  en: "have each draft of this batch that names no asset corrected to name the asset it is depreciation for on both lines (depreciation expense and accumulated depreciation; split by asset if it covers several), or taken out of the batch (posted on its own, then matched on the Fixed asset register page), since a draft can't be matched",
+  vi: 'cho sửa từng bản nháp trong lô này không ghi tên tài sản để ghi tên tài sản mà khoản khấu hao đó thuộc về trên cả hai dòng (chi phí khấu hao và hao mòn lũy kế; tách theo từng tài sản nếu thuộc nhiều tài sản), hoặc đưa bản nháp đó ra khỏi lô (ghi sổ riêng, rồi đối chiếu trên trang Sổ tài sản cố định), vì bản nháp không thể đối chiếu',
 };
 
 function settleListed(posted: boolean, inBatch: boolean): Settle {
@@ -855,8 +855,8 @@ function laterWords(
   const { laterDrafts: drafts, laterPosted: posted } = later;
   const batchDrafts = s.inBatch
     ? {
-        en: " The drafts of this batch that name no asset can't be matched while they are drafts: have each corrected to name the asset, or taken out of the batch (posted on its own, then matched), before the batch is requested again.",
-        vi: ' Các bản nháp trong lô này không ghi tên tài sản thì không đối chiếu được khi còn là bản nháp: cho sửa từng bản nháp để ghi tên tài sản, hoặc đưa bản nháp ra khỏi lô (ghi sổ riêng, rồi đối chiếu), trước khi yêu cầu duyệt lại lô.',
+        en: " The drafts of this batch that name no asset can't be matched while they are drafts: have each corrected to name the asset it is depreciation for on both lines (depreciation expense and accumulated depreciation; split by asset if it covers several), or taken out of the batch (posted on its own, then matched), before the batch is requested again.",
+        vi: ' Các bản nháp trong lô này không ghi tên tài sản thì không đối chiếu được khi còn là bản nháp: cho sửa từng bản nháp để ghi tên tài sản mà khoản khấu hao đó thuộc về trên cả hai dòng (chi phí khấu hao và hao mòn lũy kế; tách theo từng tài sản nếu thuộc nhiều tài sản), hoặc đưa bản nháp ra khỏi lô (ghi sổ riêng, rồi đối chiếu), trước khi yêu cầu duyệt lại lô.',
       }
     : { en: '', vi: '' };
   if (posted.length) {

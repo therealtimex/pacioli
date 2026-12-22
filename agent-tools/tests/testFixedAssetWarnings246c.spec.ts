@@ -346,13 +346,13 @@ const assetKeys = (o: Any) =>
 
 /** Agent-dev fa3 R1: what settles posted entries and a batch's own drafts. */
 const IN_BATCH_EN =
-  "have each draft of this batch that names no asset corrected to name the asset, or taken out of the batch (posted on its own, then matched on the Fixed asset register page), since a draft can't be matched";
+  "have each draft of this batch that names no asset corrected to name the asset it is depreciation for on both lines (depreciation expense and accumulated depreciation; split by asset if it covers several), or taken out of the batch (posted on its own, then matched on the Fixed asset register page), since a draft can't be matched";
 const IN_BATCH_VI =
-  'cho sửa từng bản nháp trong lô này không ghi tên tài sản để ghi tên tài sản, hoặc đưa bản nháp đó ra khỏi lô (ghi sổ riêng, rồi đối chiếu trên trang Sổ tài sản cố định), vì bản nháp không thể đối chiếu';
+  'cho sửa từng bản nháp trong lô này không ghi tên tài sản để ghi tên tài sản mà khoản khấu hao đó thuộc về trên cả hai dòng (chi phí khấu hao và hao mòn lũy kế; tách theo từng tài sản nếu thuộc nhiều tài sản), hoặc đưa bản nháp đó ra khỏi lô (ghi sổ riêng, rồi đối chiếu trên trang Sổ tài sản cố định), vì bản nháp không thể đối chiếu';
 const POSTED_EN =
-  'have the owner or a named approver match what is the asset’s on the Fixed asset register page, or an accountant cancel such an entry and book it again naming the asset if its period is still open and nothing filed relies on it';
+  'have the owner or a named approver match what is the asset’s on the Fixed asset register page, or an accountant cancel such an entry and book it again naming the asset it is depreciation for on both lines (depreciation expense and accumulated depreciation; split by asset if it covers several) if its period is still open and nothing filed relies on it';
 const POSTED_VI =
-  'chủ doanh nghiệp hoặc người duyệt được chỉ định đối chiếu phần thuộc tài sản trên trang Sổ tài sản cố định, hoặc kế toán hủy bút toán đó và ghi lại có tên tài sản nếu kỳ của nó chưa khóa và chưa có báo cáo đã nộp nào dựa trên nó';
+  'chủ doanh nghiệp hoặc người duyệt được chỉ định đối chiếu phần thuộc tài sản trên trang Sổ tài sản cố định, hoặc kế toán hủy bút toán đó và ghi lại có tên tài sản mà khoản khấu hao đó thuộc về trên cả hai dòng (chi phí khấu hao và hao mòn lũy kế; tách theo từng tài sản nếu thuộc nhiều tài sản) nếu kỳ của nó chưa khóa và chưa có báo cáo đã nộp nào dựa trên nó';
 const tail = (words: string, from: string) =>
   words.includes(from)
     ? words.slice(words.indexOf(from))
@@ -1654,8 +1654,8 @@ const laterWithMatch = (w: Any) =>
         tail(un.words.vi, 'trước khi xử lý bản nháp này'),
       ],
       [
-        "before this draft is dealt with and any month is drafted again. The drafts of this batch that name no asset can't be matched while they are drafts: have each corrected to name the asset, or taken out of the batch (posted on its own, then matched), before the batch is requested again.",
-        'trước khi xử lý bản nháp này và lập lại bất kỳ tháng nào. Các bản nháp trong lô này không ghi tên tài sản thì không đối chiếu được khi còn là bản nháp: cho sửa từng bản nháp để ghi tên tài sản, hoặc đưa bản nháp ra khỏi lô (ghi sổ riêng, rồi đối chiếu), trước khi yêu cầu duyệt lại lô.',
+        "before this draft is dealt with and any month is drafted again. The drafts of this batch that name no asset can't be matched while they are drafts: have each corrected to name the asset it is depreciation for on both lines (depreciation expense and accumulated depreciation; split by asset if it covers several), or taken out of the batch (posted on its own, then matched), before the batch is requested again.",
+        'trước khi xử lý bản nháp này và lập lại bất kỳ tháng nào. Các bản nháp trong lô này không ghi tên tài sản thì không đối chiếu được khi còn là bản nháp: cho sửa từng bản nháp để ghi tên tài sản mà khoản khấu hao đó thuộc về trên cả hai dòng (chi phí khấu hao và hao mòn lũy kế; tách theo từng tài sản nếu thuộc nhiều tài sản), hoặc đưa bản nháp ra khỏi lô (ghi sổ riêng, rồi đối chiếu), trước khi yêu cầu duyệt lại lô.',
       ],
       'en and vi, word for word'
     );
@@ -1720,6 +1720,177 @@ const laterWithMatch = (w: Any) =>
   });
 
   test('W2: close', async () => {
+    await fyo.close();
+  });
+}
+
+{
+  // Lead LEAD-ANSWER-v3b: the words' correction names the asset on both
+  // lines; followed as said, the month drafted again books nothing twice.
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof fa3Company>>;
+  const tsw = (out: Any) =>
+    (out.lines as Any[]).find((l) => l.asset === 'TS-W' || l.name === 'TS-W');
+
+  test('W3: a batch draft corrected on both lines as the words say, April drafted again: nothing booked twice', async (t) => {
+    c = await fa3Company(fyo, 'fa3w3');
+    const first = await c.depreciation('2026-04');
+    const april = first.journalEntry.name;
+    const a1 = tsw(first);
+    const x = await c.draft('2026-04-10', byHand('1000000'));
+    const batch = await c.write('request_batch_approval', {
+      documents: [april, x].map((name) => ({
+        schemaName: 'JournalEntry',
+        name,
+      })),
+    });
+    const b1 = await c.batchPage(batch.batch.id);
+    const un = b1.items
+      .find((i: Any) => i.name === april)
+      .fixedAssetWarnings.find((w: Any) => w.code === 'UNLINKED_DEPRECIATION');
+    t.ok(
+      un.words.en.includes(
+        'corrected to name the asset it is depreciation for on both lines (depreciation expense and accumulated depreciation; split by asset if it covers several)'
+      ),
+      'the words say both lines'
+    );
+    // As the words say: this draft discarded; the batch's draft corrected to
+    // name TS-W on both lines (drafted again so, there is no update tool for
+    // a journal entry); the month drafted again; the batch requested again.
+    const rejected = await c.decidePage(batch.batch.id, 'reject');
+    t.equal(
+      (rejected.batch ?? rejected.record ?? rejected).status,
+      'rejected',
+      'the batch rejected'
+    );
+    await c.write('discard_draft', { schemaName: 'JournalEntry', name: april });
+    await c.write('discard_draft', { schemaName: 'JournalEntry', name: x });
+    const x2 = await c.draft('2026-04-10', byHand('1000000', 'TS-W'));
+    const again = await c.depreciation('2026-04');
+    const a2 = tsw(again);
+    const p = (v: string) => fyo.pesa(v);
+    t.ok(
+      a2.scheduledToDate === a1.scheduledToDate &&
+        p(a2.bookedBefore).eq(p(a1.bookedBefore).add('1000000')) &&
+        p(a2.amount).eq(p(a1.amount).sub('1000000')),
+      `April drafted again counts the corrected draft: 1,000,000 less (${JSON.stringify(
+        [a1, a2]
+      )})`
+    );
+    t.ok(
+      p(a2.bookedBefore).add(p(a2.amount)).eq(p(a2.scheduledToDate)),
+      'booked and drafted to 30 April is exactly the schedule: nothing twice'
+    );
+    const batch2 = await c.write('request_batch_approval', {
+      documents: [again.journalEntry.name, x2].map((name) => ({
+        schemaName: 'JournalEntry',
+        name,
+      })),
+    });
+    const b2 = await c.batchPage(batch2.batch.id);
+    t.deepEqual(
+      b2.items.map((i: Any) => i.fixedAssetWarnings ?? []),
+      [[], []],
+      'the batch requested again: no warning'
+    );
+  });
+
+  test('W3: close', async () => {
+    await fyo.close();
+  });
+}
+
+{
+  // Verifier fa3 interim 4, I2 (lead LEAD-ANSWER-v3b): two assets on one
+  // account; each warning says to name the asset the draft is depreciation
+  // for, never its own. Followed so, each month is booked once.
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof fa3Company>>;
+  const line = (out: Any, code: string) =>
+    ((out?.lines ?? []) as Any[]).find(
+      (l) => l.asset === code || l.name === code
+    );
+
+  test('W4: two assets, one batch draft naming none (TS-V’s March): both warnings say whose, followed so nothing is booked twice', async (t) => {
+    c = await fa3Company(fyo, 'fa3w4');
+    await c.write('create_fixed_asset', {
+      code: 'TS-V',
+      name: 'Máy Mẫu V',
+      inServiceDate: '2026-03-01',
+      cost: '60000000',
+      usefulLifeMonths: 60,
+      assetAccount: '2111',
+      accumulatedDepreciationAccount: '2141',
+      depreciationExpenseAccount: '6422',
+    });
+    const first = await c.depreciation('2026-03');
+    const march = first.journalEntry.name;
+    const v1 = line(first, 'TS-V');
+    const w1 = line(first, 'TS-W');
+    t.deepEqual(
+      [w1.amount, v1.amount],
+      ['2000000.00', '1000000.00'],
+      'March: TS-W 2,000,000, TS-V 1,000,000'
+    );
+    const x = await c.draft('2026-03-20', byHand('1000000'));
+    const batch = await c.write('request_batch_approval', {
+      documents: [march, x].map((name) => ({
+        schemaName: 'JournalEntry',
+        name,
+      })),
+    });
+    const b1 = await c.batchPage(batch.batch.id);
+    const uns = b1.items
+      .find((i: Any) => i.name === march)
+      .fixedAssetWarnings.filter(
+        (w: Any) => w.code === 'UNLINKED_DEPRECIATION'
+      );
+    t.deepEqual(
+      uns.map((w: Any) => w.asset).sort(),
+      ['TS-V', 'TS-W'],
+      'one warning per asset, each listing the same draft'
+    );
+    for (const w of uns)
+      t.deepEqual(
+        [tail(w.words.en, 'To settle it:'), tail(w.words.vi, 'Cách xử lý:')],
+        [
+          `To settle it: reject the request; have this draft discarded (while it is open, it blocks matching); then ${IN_BATCH_EN}; then draft the month again, and request the batch again.`,
+          `Cách xử lý: từ chối yêu cầu; cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu); sau đó ${IN_BATCH_VI}; rồi lập lại khấu hao tháng, và yêu cầu duyệt lại lô.`,
+        ],
+        `${w.asset}: the asset the draft is depreciation for, never "${w.asset}" by default, en and vi word for word`
+      );
+    // Followed: the batch rejected, March discarded, the draft corrected to
+    // name TS-V (whose March it is) on both lines, March drafted again.
+    await c.decidePage(batch.batch.id, 'reject');
+    await c.write('discard_draft', { schemaName: 'JournalEntry', name: march });
+    await c.write('discard_draft', { schemaName: 'JournalEntry', name: x });
+    const x2 = await c.draft('2026-03-20', byHand('1000000', 'TS-V'));
+    const again = await c.depreciation('2026-03');
+    const p = (v: string) => fyo.pesa(v);
+    const w2 = line(again, 'TS-W');
+    const v2 = line(again, 'TS-V');
+    t.ok(
+      w2 &&
+        p(w2.bookedBefore).isZero() &&
+        p(w2.amount).eq(p(w1.scheduledToDate)) &&
+        (!v2 || (p(v2.bookedBefore).eq(p('1000000')) && p(v2.amount).isZero())),
+      `TS-W drafted in full, TS-V nothing more: ${JSON.stringify([w2, v2])}`
+    );
+    const batch2 = await c.write('request_batch_approval', {
+      documents: [again.journalEntry.name, x2].map((name) => ({
+        schemaName: 'JournalEntry',
+        name,
+      })),
+    });
+    const b2 = await c.batchPage(batch2.batch.id);
+    t.deepEqual(
+      b2.items.map((i: Any) => i.fixedAssetWarnings ?? []),
+      [[], []],
+      'the batch requested again: no warning; each month booked once'
+    );
+  });
+
+  test('W4: close', async () => {
     await fyo.close();
   });
 }
