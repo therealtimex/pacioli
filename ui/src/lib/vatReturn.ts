@@ -7,6 +7,7 @@
  * refusal in words and writes the plain CSV.
  */
 
+import { monthWords } from './controlFindings';
 import { isSingapore, sgTaxesForSide } from './sgGst';
 import type { VatFctPart } from './fctChoices';
 import type { TaxDeadline } from './taxDue';
@@ -25,6 +26,10 @@ export interface VatReturnIndicator {
   basis?: 'form' | 'secondary';
   /** [22]: "ledger" or "stated"; [37]–[42]: "stated" or "not stated: 0". */
   source?: string;
+  /** [22] from the ledger: the accounts besides 1331 in it (issue 291). */
+  otherAccounts?: string[];
+  /** And those that hold sales VAT for 33311 (issue 296). */
+  heldOutputAccounts?: string[];
   /** [22] stated: what the ledger would have given. */
   fromLedger?: string;
   /** [23]–[25] (issue 128): the foreign contractors' part, in VND. */
@@ -33,6 +38,8 @@ export interface VatReturnIndicator {
 
 export interface VatReturnTieSide {
   account: string;
+  /** Issues 291, 296: the others in it (1332, or held on 1388 or 3388). */
+  otherAccounts?: string[];
   ledger: string;
   declared28?: string;
   declared24?: string;
@@ -89,7 +96,53 @@ export interface VatReturnIssue {
   net?: string;
 }
 
+/** Issues 289, 291: why a line isn't what earlier versions showed. */
+export interface VatReturnChangeCause {
+  why: 'ownTemplate' | 'inputVat' | 'reverseCharge' | 'mixedSale';
+  documents: string[];
+  net?: string;
+  vat?: string;
+}
+
+/** What changed since `version`; never what was filed. */
+export interface VatReturnChanges {
+  version: string;
+  period: string;
+  lines: { id: string; before: string; now: string }[];
+  causes: VatReturnChangeCause[];
+  effect:
+    | 'tooLittle'
+    | 'tooMuch'
+    | 'tooMuchSales'
+    | 'carried'
+    | 'both'
+    | 'selfPaid'
+    | null;
+  amount?: string;
+  /** With `selfPaid`: the period has other changes too. */
+  otherChanges?: true;
+  /** A held sale is counted: the month it was paid may need correcting too. */
+  paidMonthToo?: true;
+  carried?: { before: string; now: string };
+  /** [22] differs too, because of an earlier period. */
+  carriedForwardChanged?: true;
+  message: string;
+}
+
+/** Product/UX, issue 289: up to so many changed lines, all are shown. */
+const CHANGED_LINES_SHOWN = 9;
+const KEY_LINES = ['22', '23', '24', '25', '32', '33', '40', '43'];
+
+/** The changed lines to show first: all, or the key ones of a long list. */
+export function changedLinesFirst(c: VatReturnChanges) {
+  return c.lines.length > CHANGED_LINES_SHOWN
+    ? c.lines.filter((l) => KEY_LINES.includes(l.id))
+    : c.lines;
+}
+
 export interface VatReturn extends VatFctPart {
+  /** Issues 289, 291: only when the period differs from earlier versions. */
+  changes?: VatReturnChanges;
   /** issue 116: days in tax group 1 or 2, which the figures include. */
   percentOfRevenueDays?: { fromDate: string; toDate: string; group: number }[];
   /** issue 287: purchases whose VAT is in the cost, not in [24] and [25]. */
@@ -253,7 +306,6 @@ export function vatPeriodTo(period: string): string {
 /** Issue 261: the codes named by document, each with its words. */
 const SIDE_CODES = [
   'BILLS_ON_SALES_VAT',
-  'BILLS_VAT_NOT_READ',
   'BILLS_VAT_HELD',
   'SALES_ON_PURCHASE_VAT',
   'SALES_ON_PURCHASE_VAT_COUNTED',
@@ -348,6 +400,10 @@ export const indicatorKey = (id: string) => `vatReturn.line.${id}`;
 export const accountCode = (name: string) =>
   name.split(' - ')[0].trim() || name;
 
+/** A side's accounts by number: "1331", or "1331 + 1332". */
+export const accountCodes = (account: string, others: string[] = []) =>
+  [account, ...others].map(accountCode).join(' + ');
+
 /** A "not filled" entry's words, by its first indicator. */
 export const notFilledKey = (ids: string[]) =>
   `vatReturn.notFilled.${ids[0] ?? ''}`;
@@ -400,3 +456,13 @@ export function vatReturnCsv(r: VatReturn): string {
 /** The CSV's file name: "01GTGT-2026-10.csv". */
 export const vatReturnFileName = (r: VatReturn) =>
   `${r.form.replace(/\W+/g, '')}-${r.period}.csv`;
+
+/** A period in words: "October 2026", "quarter 4 of 2026". */
+export function vatPeriodWords(
+  period: string,
+  lang: string,
+  quarter: (n: string, year: string) => string
+): string {
+  const q = QUARTER.exec(period);
+  return q ? quarter(q[2], q[1]) : monthWords(period, lang);
+}

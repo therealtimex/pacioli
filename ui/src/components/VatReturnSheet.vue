@@ -14,7 +14,7 @@ import { accountWords, plain } from '../lib/ownerWords';
 import { hasOwnerMenu } from '../lib/nav';
 import { amt, day, today, num } from '../lib/format';
 import {
-  accountCode,
+  accountCodes,
   bracketIds,
   indicatorKey,
   isSecondary,
@@ -29,6 +29,7 @@ import { vatFctShown } from '../lib/fctChoices';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
 import TaxDueLine from './TaxDueLine.vue';
+import VatReturnChanges from './VatReturnChanges.vue';
 
 const props = defineProps<{ ret: VatReturn }>();
 /**
@@ -52,7 +53,16 @@ const translated = (i: VatReturnIndicator) =>
   session.lang === 'vi' ? '' : t(indicatorKey(i.id));
 /** A source worth saying: [22] from the ledger or stated, [37]–[42] stated. */
 function sourceWords(i: VatReturnIndicator) {
-  if (i.source === 'ledger') return t(plain('vatReturn.source.ledger'));
+  if (i.source === 'ledger') {
+    const key = plain('vatReturn.source.ledger');
+    return (i.otherAccounts?.length || i.heldOutputAccounts?.length) &&
+      key === 'vatReturn.source.ledger'
+      ? t('vatReturn.source.ledgerOf', {
+          accounts: accountCodes('1331', i.otherAccounts),
+          output: accountCodes('33311', i.heldOutputAccounts),
+        })
+      : t(key);
+  }
   if (i.source === 'stated')
     return i.fromLedger !== undefined
       ? t('vatReturn.source.statedOver', {
@@ -99,6 +109,10 @@ const formulaWords = (f: string) =>
     : f;
 /** Product/UX S4 4: a period not over yet (in the company's time zone). */
 const notOver = computed(() => props.ret.toDate >= today());
+/** Issue 291: [22] is from the books, and an earlier period has changed. */
+const earlierChanged = computed(() =>
+  props.ret.issues.some((i) => i.code === 'EARLIER_PERIOD_CHANGED')
+);
 /** The invoices an issue names (issue 261: `documents`), linked below it. */
 const invoicesOf = (i: VatReturnIssue) => i.invoices ?? i.documents ?? [];
 /** An issue in the session's words (the server's, if new). */
@@ -114,13 +128,15 @@ function issueWords(i: VatReturnIssue) {
   // Issue 261: the documents are linked below the words.
   const side = sideIssueKey(i);
   if (side) {
-    const words = t(side, {
+    const words = t(plain(side), {
       account: accountWords(i.account ?? ''),
       net: amt(i.net ?? '0', props.ret.currency),
       vat: amt(i.vat ?? '0', props.ret.currency),
     });
     return i.till ? `${words} ${t('vatReturn.issue.saleAtTill')}` : words;
   }
+  if (i.code === 'EARLIER_PERIOD_CHANGED')
+    return t('vatReturn.issue.EARLIER_PERIOD_CHANGED');
   if (i.code === 'LEDGER_DIFFERS') return t(plain('vatReturn.issue.ledgerDiffers'));
   return i.message;
 }
@@ -203,6 +219,12 @@ onBeforeUnmount(() => {
       </p>
     </header>
 
+    <VatReturnChanges
+      v-if="ret.changes"
+      :changes="ret.changes"
+      :currency="ret.currency"
+    />
+
     <Card as="div" class="overflow-x-auto">
       <table class="tbl tbl-statement" data-test="vat-return-lines">
         <thead>
@@ -243,6 +265,13 @@ onBeforeUnmount(() => {
                 class="block text-xs text-text-muted"
                 data-test="source"
                 >{{ sourceWords(i) }}</span
+              >
+              <!-- Issue 291: this figure can hold VAT declared elsewhere. -->
+              <span
+                v-if="i.id === '22' && earlierChanged"
+                class="block text-sm vat-return-no-print"
+                data-test="earlier-period-changed"
+                >{{ t('vatReturn.issue.EARLIER_PERIOD_CHANGED') }}</span
               >
               <span
                 v-if="i.ofWhichFct !== undefined && ['23', '24'].includes(i.id)"
@@ -374,11 +403,21 @@ onBeforeUnmount(() => {
                   <span class="sr-only">{{ t('vatReturn.col.account') }}</span>
                 </th>
                 <th scope="col" class="num" data-side="output">
-                  {{ accountCode(ret.ledger.outputVat.account) }}
+                  {{
+                    accountCodes(
+                      ret.ledger.outputVat.account,
+                      ret.ledger.outputVat.otherAccounts
+                    )
+                  }}
                   · [28]
                 </th>
                 <th scope="col" class="num" data-side="input">
-                  {{ accountCode(ret.ledger.inputVat.account) }}
+                  {{
+                    accountCodes(
+                      ret.ledger.inputVat.account,
+                      ret.ledger.inputVat.otherAccounts
+                    )
+                  }}
                   · [24]
                 </th>
               </tr>
@@ -431,7 +470,14 @@ onBeforeUnmount(() => {
           {{ t('vatReturn.notFilled.23a') }}
         </p>
         <p class="text-sm text-text-muted" data-test="vat-return-accounts">
-          {{ ret.ledger.outputVat.account }} · {{ ret.ledger.inputVat.account }}
+          {{
+            [
+              ret.ledger.outputVat.account,
+              ...(ret.ledger.outputVat.otherAccounts ?? []),
+              ret.ledger.inputVat.account,
+              ...(ret.ledger.inputVat.otherAccounts ?? []),
+            ].join(' · ')
+          }}
         </p>
         <div v-if="ret.ledger.differences.length" class="space-y-1">
           <h3 class="font-semibold">{{ t('vatReturn.differencesTitle') }}</h3>

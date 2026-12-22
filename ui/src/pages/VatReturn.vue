@@ -55,7 +55,7 @@ import CsvButton from '../components/CsvButton.vue';
 import MissingVndRates from '../components/MissingVndRates.vue';
 import VatReturnSheet from '../components/VatReturnSheet.vue';
 import FctContractorsSection from '../components/FctContractorsSection.vue';
-import { vatFctShown } from '../lib/fctChoices';
+import { focusTarget, vatFctShown } from '../lib/fctChoices';
 import TaxFilingCard from '../components/TaxFilingCard.vue';
 import {
   lastEndedPeriod,
@@ -172,6 +172,9 @@ const fctSection = ref<InstanceType<typeof FctContractorsSection> | null>(
 );
 const reloadKeeping = () => view.load({ keep: true });
 
+function showChanges() {
+  focusTarget(document.getElementById('vat-return-changes'));
+}
 function csv() {
   return Promise.resolve(ret.value ? vatReturnCsv(ret.value) : undefined);
 }
@@ -256,6 +259,15 @@ watch(period, () => {
   <main class="vat-return p-3 sm:p-6 space-y-4" data-test="vat-return">
     <PageHeader :title="t('vatReturn.title')" :back="reportsBack()">
       <template v-if="ret" #actions>
+        <!-- Product/UX, issue 289: whoever exports sees that the figures moved. -->
+        <a
+          v-if="ret.changes"
+          href="#vat-return-changes"
+          class="link text-sm"
+          data-test="vat-return-changed-cue"
+          @click.prevent="showChanges"
+          >{{ t('vatReturn.changes.link') }}</a
+        >
         <CsvButton :fetch-csv="csv" :file-name="vatReturnFileName(ret)" />
         <Button
           variant="outline"

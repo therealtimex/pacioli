@@ -717,16 +717,20 @@ The minimum distribution (Form 990-PF Part IX) needs the fair value of the found
 | Code | Which invoices | What the return does |
 |---|---|---|
 | `BILLS_ON_SALES_VAT` | Bills whose VAT is on 33311 | [23] too high, and [24] and [25] too low, by the VAT |
-| `BILLS_VAT_NOT_READ` | Bills whose VAT is on another input VAT account, such as 1332 | The same; the books are right |
-| `BILLS_VAT_HELD` | Bills whose VAT is held until paid, such as on 1388 | In [23], never in [24] or [25], also not in the month it is paid |
+| `BILLS_VAT_HELD` | Bills that still hold VAT until they are paid, such as on 1388 | Counted in [23], [24] and [25] of the bill's month (Decree 181/2025 Art. 23(5) and 26(2)(g), as replaced by Decree 144/2026); its payment moves nothing. Named because VAT can be held for another reason |
 | `SALES_ON_PURCHASE_VAT` | Sales on the company's own template on 1331 | In no line |
 | `SALES_ON_PURCHASE_VAT_COUNTED` | Sales on a `VAT-…-IN` template | [28] too low, and [30] or [32] too high, by the VAT |
-| `SALES_ON_OWN_TEMPLATE` | Sales on the company's own template on 33311, or at 0% | In no line; the books are right, so don't cancel them |
+| `SALES_ON_OWN_TEMPLATE` | Sales on the company's own template on 33311 whose line isn't clear: not one row at 10%, 8% or 5% (8% only on days it was in force). VAT held until the customer pays, such as on 3388, counts in the month of the sale and its payment moves nothing (issue 296; VAT Law Art. 8(1)). Property sold before it is handed over: its VAT has its own dates (Decree 181/2025, Art. 16(5)). The return goes by the date of the invoice, whatever the template. The clear ones are counted on their line and given in `ownTemplates` (issue 289) | In no line; the books are right, so don't cancel them |
 | `SALES_ON_UNKNOWN_TEMPLATE` | Sales on a template with rows on both sides or on neither | In no line |
 
+  - **What changed since version 0.4.43** (issues 289 and 291, `agent-tools/vatReturnChanges.ts`): when a period's figures differ from what that version showed, `changes` has each line before and now, why, with the documents, and what to do if the period was filed. "Before" is worked out by the old rules from today's books, so it isn't a record of what was filed. Only periods that began before the file was updated are compared (the patch `vatReturnRules289` in `PatchRun` is that moment): no earlier version showed a later one. A new file has none. A fall in [40] that only sales caused, such as a credit note, belongs in a supplementary return for its own month; missed purchase VAT in [38]. When input VAT on 1332 or held until payment is VAT the company owes itself on 33311 (`effect` `selfPaid`), the owner is told that it can be deducted only once it is declared and paid. The page shows it above the form; the printed form and the CSV have only the new figures.
+    - **More to pay:** a supplementary return for that period (Decree 252/2026 Art. 12(6)(a)).
+    - **Purchase VAT that was missed:** normally [38] of the period in which it is found (Decree 181/2025 Art. 23(6)(b)).
+    - **Both in one period:** the two aren't netted.
+  - **`EARLIER_PERIOD_CHANGED`:** [22] is from the books and an earlier period has changed. Use [43] of the last return filed (`carriedForwardIn`); otherwise the same VAT can be counted twice, in [22] and in [37] or [38].
   - A note is taken off its invoice only within the same return. In another period it is named by itself, with `notes: true`: the difference is then the other way.
   - A sale made at the till can't be cancelled: `till: true`, and the words say to return it at the till within its period.
-  - Not named: a bill on a template with rows on both sides (a reverse charge; also one that uses 1332, whose VAT is then missing from [24] and [25]: only the ledger tie shows it, issues 289 and 291), a bill at 0%, the foreign contractors (the return handles them), and cancelled documents.
+  - Not named: a bill on a template with rows on both sides (a reverse charge; its VAT on 1331 or 1332 is in [24] and [25], and [23] is what the supplier is paid; what it puts on 33311 isn't in [28], and the ledger tie shows that), a bill at 0%, the foreign contractors (the return handles them), and cancelled documents.
 
 ### FCT VAT in [23]/[24]/[25] (agent r186), secondary
 

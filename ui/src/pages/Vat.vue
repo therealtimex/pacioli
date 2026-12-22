@@ -284,7 +284,16 @@ watch([kind, period], () => void vat.load());
                 >
                   {{ r.taxId ?? '' }}
                 </td>
-                <td :data-label="t('vat.col.rate')">{{ rate(r.rate) }}</td>
+                <td class="break-words" :data-label="t('vat.col.rate')">
+                  {{ rate(r.rate) }}
+                  <!-- Issue 289: the company's own template it was read from. -->
+                  <span
+                    v-if="r.ownTemplate"
+                    class="block text-xs"
+                    data-test="vat-own-template"
+                    >{{ r.ownTemplate }}</span
+                  >
+                </td>
                 <td class="num" :data-label="t('vat.col.net')">
                   {{ amt(r.net) }}
                   <span
