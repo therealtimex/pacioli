@@ -345,6 +345,10 @@ export interface CantPost {
   message: string;
   /** A return: what it returns against, to name it so. */
   returnAgainst?: string;
+  /** Issue 254: an invoice's (invoicePostable.ts); absent for goods. */
+  code?: string;
+  /** DISCOUNT_ACCOUNT_MISSING: the discount, formatted. */
+  discount?: string;
 }
 
 /**

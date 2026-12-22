@@ -1053,6 +1053,49 @@ test('approvals: requested before the close, approved after it: refused at appro
   t.end();
 });
 
+test('issue 254: a discounted invoice with no discount account, in a partnership with a closed year: request_approval says the account is missing, whichever year it is dated in', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  const g = await company('partnership', false);
+  await shares(g);
+  await je(g, '2025-03-01', [
+    ['Bank', 1000, 0],
+    ['Sales', 0, 1000],
+  ]);
+  await close(g);
+  const settings = await g.doc.getDoc('AccountingSettings');
+  await settings.setAndSync({
+    enableDiscounting: true,
+    discountAccount: await accountOf(g, { rootType: 'Expense' }),
+  } as never);
+  const drafts: Doc[] = [];
+  for (const day of ['2025-12-20', '2026-02-10']) {
+    const doc = await invoice(g, day);
+    await doc.setAndSync({
+      setDiscountAmount: true,
+      discountAmount: g.pesa(50),
+    } as never);
+    drafts.push(doc);
+  }
+  await settings.setAndSync({ discountAccount: null } as never);
+  for (const doc of drafts) {
+    const refused = await caught(
+      invokeAgentTool(g, 'request_approval', {
+        idempotencyKey: `py117-254-${String(doc.name)}`,
+        agentId: 'partners-agent',
+        reason: 'synthetic',
+        schemaName: doc.schemaName,
+        name: doc.name,
+      })
+    );
+    t.equal(
+      refused?.details?.coreCode,
+      'DISCOUNT_ACCOUNT_MISSING',
+      refused?.message
+    );
+  }
+  t.end();
+});
+
 test('cleanup: testPartnersYearClosed117', async () => {
   for (const fyo of opened) await fyo.close();
 });

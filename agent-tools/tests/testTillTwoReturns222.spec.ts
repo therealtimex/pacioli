@@ -812,6 +812,72 @@ async function seriesRolls(t: tape.Test) {
   );
 }
 
+/**
+ * Issue 254: a session's discounted return, the discount account removed.
+ * Its close asked for a batch that signed the discount as rounding.
+ */
+async function discountAccountRemoved(t: tape.Test) {
+  const settings = await fyo.doc.getDoc('AccountingSettings');
+  const account = settings.discountAccount;
+  const needsOne = fyo !== vn;
+  const sale = await sell([['Hai A', 2, 10]]);
+  const session = await open();
+  await giveBack(session, sale.name, [['Hai A', 1]]);
+  const paid = (await read((await notesOf(sale.name))[0])).cash;
+  const close = () =>
+    till([session, 'close'], {
+      idempotencyKey: key(),
+      closingCount: counted(cents(opening() - paid)),
+      closedBy: 'Mai',
+    });
+  const detail = async (batch: string) =>
+    (await handleApprovalsRequest(
+      { method: 'GET', id: batch, query: { items: '1' }, headers: auth } as Any,
+      { getFyo: () => fyo }
+    )) as { status: number; payload: Any };
+  await settings.setAndSync({ discountAccount: null } as Any);
+  if (needsOne) {
+    const refused = await close();
+    t.notEqual(refused.status, 200, 'the close asks for no approval');
+    t.match(JSON.stringify(refused.payload), /Discount Account is not set/);
+  }
+  await settings.setAndSync({ discountAccount: account } as Any);
+  const closed = await close();
+  t.equal(closed.status, 200, JSON.stringify(closed.payload).slice(0, 300));
+  const batch = closed.payload.batch.id as string;
+
+  await settings.setAndSync({ discountAccount: null } as Any);
+  const shown = await detail(batch);
+  t.equal(shown.status, 200, 'its batch opens');
+  t.deepEqual(
+    (shown.payload.batch.cantPost ?? []).map((c: Any) => c.code),
+    needsOne ? ['DISCOUNT_ACCOUNT_MISSING'] : [],
+    needsOne ? 'and says why it can’t post' : 'Vietnam needs no account'
+  );
+  t.ok(await tillSessionView(fyo, session), 'the session’s page opens');
+  const approve = () =>
+    approvals(batch, 'decide', {
+      decision: 'approve',
+      approverId: 'Mai',
+      approverKind: 'human',
+      reason: 'counted',
+    });
+  if (needsOne) t.notEqual((await approve()).status, 200, 'not approved');
+  await settings.setAndSync({ discountAccount: account } as Any);
+  t.equal((await approve()).status, 200, 'approved with the account set');
+  const posted = await approvals(batch, 'post', { postedBy: 'Mai' });
+  t.equal(posted.status, 200, 'and posted');
+  t.notOk(/"complete"\s*:\s*false/.test(JSON.stringify(posted.payload)));
+}
+
+const notesOf = async (sale: string) =>
+  (
+    (await fyo.db.getAllRaw('SalesInvoice', {
+      fields: ['name'],
+      filters: { returnAgainst: sale },
+    })) as Any[]
+  ).map((r) => r.name as string);
+
 for (const [country, setup] of [
   ['Vietnam', setupVietnam],
   ['United States', setupUnitedStates],
@@ -845,6 +911,10 @@ for (const [country, setup] of [
   test(
     `${country}: the series grows a digit between two returns of one session: it posts`,
     seriesRolls
+  );
+  test(
+    `${country}: issue 254: the discount account removed before the close, and while its batch waits`,
+    discountAccountRemoved
   );
 }
 

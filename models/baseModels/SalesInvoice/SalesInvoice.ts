@@ -132,6 +132,9 @@ export class SalesInvoice extends Invoice {
     // round (a completing note debiting back what an earlier note took too
     // much of) is posted too; moveNegativesToOtherSide puts it on its side.
     // It was dropped, and the round-off row took it.
+    // Issue 254: nor is it dropped for want of an account: a draft's posting
+    // is refused as its submit is, or an approval would sign it as rounding.
+    await this.validateDiscountAccount();
     if (discountAccount && !discountAmount.isZero()) {
       if (this.isReturn) {
         await posting.credit(

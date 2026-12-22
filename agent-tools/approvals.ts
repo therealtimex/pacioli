@@ -100,6 +100,12 @@ import {
   outflowRefusal,
   quantityRefusal,
 } from './outflowsPostable';
+import {
+  assertInvoiceApprovable,
+  assertInvoiceRequestable,
+  invoiceRefusal,
+  InvoiceRefusal,
+} from './invoicePostable';
 import { assertDimensionsPostable } from './lineDimensions';
 import {
   VatWrongSideMark,
@@ -559,6 +565,10 @@ export function returnOf(
     ? { returnAgainst: against }
     : {};
 }
+
+/** Issue 254: what a page words an invoice's `cantPost` from. */
+export const cantPostCode = (r: InvoiceRefusal | null | undefined) =>
+  r ? { code: r.code, ...(r.discount ? { discount: r.discount } : {}) } : {};
 
 /**
  * Issue 215: what deciding answers for a draft posting would refuse now,
@@ -1510,6 +1520,9 @@ export async function describeApproval(
   // Issue 215: why posting would refuse it now, in the core's words: read
   // each time, so it goes when the draft can post again.
   let refusedNow: string | null = null;
+  // Issue 254: the same for an invoice, changed since or not: an account
+  // removed since the request changes its content too.
+  let invoiceRefused: InvoiceRefusal | null = null;
   // verifier-2 r61 note 1, lead r58: as a batch's detail does, name a
   // disabled account the draft would post to before Post (same field and
   // shape as describeBatch's postsToDisabled). Only for a current, unposted
@@ -1595,6 +1608,7 @@ export async function describeApproval(
     else if (checkPosting && (current || onlyCostMoved(a, content)))
       refusedNow ??=
         (await outflowRefusal(doc)) ?? (await quantityRefusal(doc));
+    if (checkPosting && undone) invoiceRefused = await invoiceRefusal(doc);
     if (checkPosting && open) {
       const accounts = await disabledPostingAccounts(doc);
       if (accounts.length)
@@ -1744,14 +1758,15 @@ export async function describeApproval(
     ...(distributionStale ? { distributionStale } : {}),
     ...(restrictionRelease ? { restrictionRelease } : {}),
     ...(fundTransfer ? { fundTransfer } : {}),
-    ...(refusedNow && !events.lapsed
+    ...((invoiceRefused || refusedNow) && !events.lapsed
       ? {
           cantPost: [
             {
               schemaName: a.schemaName,
               name: a.name,
-              message: refusedNow,
+              message: invoiceRefused?.message ?? (refusedNow as string),
               ...returnOf(a.snapshot),
+              ...cantPostCode(invoiceRefused),
             },
           ],
         }
@@ -2212,6 +2227,9 @@ export async function requestApproval(
   const content = approvalContent(doc, action);
   // A confirm posts nothing: no posting checks (#53).
   await assertPeriodOpenFor(fyo, content);
+  // Issue 254: an invoice posting would refuse. Before what reads its
+  // posting: with no discount account there is none to read.
+  if (action === 'submit') await assertInvoiceRequestable(doc, 'name');
   await assertPartnersYearOpenFor(doc, content, action, 'name', 'request');
   if (action === 'submit') await assertAccountsEnabledFor(doc);
   if (action === 'submit') assertPostsBalanced(content, 'name');
@@ -2746,6 +2764,10 @@ export async function decideApproval(
   const currentContent = approvalContent(doc, approval.action);
   if (input.decision === 'approve')
     await assertPeriodOpenFor(fyo, currentContent, 'id');
+  // Issue 254: nor an invoice posting would refuse, whether it was asked for
+  // before its request was refused or could post then (its account removed).
+  if (input.decision === 'approve' && approval.action === 'submit')
+    await assertInvoiceApprovable(doc, `Approval ${id}`);
   if (input.decision === 'approve')
     await assertPartnersYearOpenFor(
       doc,

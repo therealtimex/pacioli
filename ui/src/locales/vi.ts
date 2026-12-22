@@ -8078,6 +8078,31 @@ export default language({
       'Có thể phê duyệt khi lý do không còn nữa: ví dụ hủy chứng từ đã lấy số hàng đó, rồi ghi sổ lại chứng từ ấy sau ca này. Nếu từ chối, ca chỉ có thể yêu cầu duyệt lại chính các chứng từ này.',
     'cantPost.approvedTill':
       'Phê duyệt vẫn còn hiệu lực. Khi lý do không còn nữa (ví dụ hủy chứng từ đã lấy số hàng đó, rồi ghi sổ lại chứng từ ấy sau ca này), hãy ghi sổ lô.',
+    // Issue 254: an invoice's reasons (agent-tools/invoicePostable.ts).
+    'cantPost.titleDiscount':
+      'Ghi sổ sẽ dừng lại: chưa có tài khoản chiết khấu',
+    'cantPost.titleAny':
+      'Ghi sổ sẽ dừng lại: nếu ghi sổ bây giờ sẽ bị từ chối',
+    'cantPost.discountWhy':
+      'chứng từ có chiết khấu {amount}, nhưng công ty chưa có tài khoản chiết khấu để ghi khoản này.',
+    'cantPost.discountSingle':
+      'Hãy đề nghị agent đặt tài khoản chiết khấu, hoặc bỏ khoản chiết khấu, rồi yêu cầu duyệt lại.',
+    'cantPost.discountBatch':
+      'Hãy đề nghị agent đặt tài khoản chiết khấu, hoặc bỏ khoản chiết khấu, rồi yêu cầu duyệt lại cả lô.',
+    'cantPost.discountTill':
+      'Hãy đề nghị agent đặt tài khoản chiết khấu, rồi yêu cầu duyệt lại ca này.',
+    'cantPost.rejectSingle':
+      'Bạn cũng có thể từ chối.',
+    'cantPost.rejectBatch':
+      'Bạn cũng có thể từ chối cả lô.',
+    'cantPost.invoice.pendingSingle':
+      'Hãy từ chối. Agent khi đó có thể hủy chứng từ nháp và lập lại nếu vẫn còn phần cần xuất hóa đơn hoặc trả lại.',
+    'cantPost.invoice.pendingBatch':
+      'Hãy từ chối cả lô. Agent khi đó có thể hủy hóa đơn hoặc phiếu trả hàng đó, lập lại nếu vẫn còn phần cần xuất hóa đơn hoặc trả lại, rồi yêu cầu duyệt lại các chứng từ còn lại.',
+    'cantPost.invoice.approvedSingle':
+      'Hãy đề nghị agent ghi sổ rồi hủy chứng từ nháp: sau khi việc ghi sổ bị từ chối, chứng từ nháp có thể hủy được và phê duyệt hết hiệu lực.',
+    'cantPost.invoice.approvedBatch':
+      'Hãy đề nghị agent ghi sổ lô rồi hủy chứng từ nháp: sau khi việc ghi sổ bị từ chối, chứng từ nháp có thể hủy được. Khi đó cả lô hết hiệu lực, các chứng từ còn lại cần yêu cầu duyệt mới.',
     'cantPost.openBatch': 'Mở lô {batch} để quyết định',
     'cantPost.before':
       'Số chứng từ vẫn ghi sổ trước chứng từ này: {count}. Ghi sổ dừng ở đó; các chứng từ sau không được ghi sổ.',

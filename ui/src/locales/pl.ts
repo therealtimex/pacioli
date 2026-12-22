@@ -8726,6 +8726,31 @@ export default language({
       'Będzie można zatwierdzić, gdy przyczyna zniknie: na przykład anuluj dokument, który pobrał ten towar, i zaksięguj go ponownie po tej sesji. Jeśli odrzucisz pakiet, sesja może poprosić tylko o te same dokumenty.',
     'cantPost.approvedTill':
       'Zatwierdzenie nadal obowiązuje. Gdy przyczyna zniknie (na przykład anuluj dokument, który pobrał ten towar, i zaksięguj go ponownie po tej sesji), zaksięguj pakiet.',
+    // Issue 254: an invoice's reasons (agent-tools/invoicePostable.ts).
+    'cantPost.titleDiscount':
+      'Księgowanie się zatrzyma: nie ma konta rabatów',
+    'cantPost.titleAny':
+      'Księgowanie się zatrzyma: zostałoby teraz odrzucone',
+    'cantPost.discountWhy':
+      'zawiera rabat {amount}, a firma nie ma konta rabatów, na które można go zaksięgować.',
+    'cantPost.discountSingle':
+      'Poproś agenta o ustawienie konta rabatów albo o usunięcie rabatu, a potem o ponowny wniosek o zatwierdzenie.',
+    'cantPost.discountBatch':
+      'Poproś agenta o ustawienie konta rabatów albo o usunięcie rabatu, a potem o ponowny wniosek o zatwierdzenie całego pakietu.',
+    'cantPost.discountTill':
+      'Poproś agenta o ustawienie konta rabatów, a potem ponownie poproś o zatwierdzenie tej sesji.',
+    'cantPost.rejectSingle':
+      'Możesz to też odrzucić.',
+    'cantPost.rejectBatch':
+      'Możesz też odrzucić pakiet.',
+    'cantPost.invoice.pendingSingle':
+      'Odrzuć to. Agent może wtedy odrzucić wersję roboczą i sporządzić ją ponownie, jeśli jest jeszcze co zafakturować lub zwrócić.',
+    'cantPost.invoice.pendingBatch':
+      'Odrzuć pakiet. Agent może wtedy odrzucić tę fakturę lub ten zwrot, sporządzić dokument ponownie, jeśli jest jeszcze co zafakturować lub zwrócić, i ponownie poprosić o zatwierdzenie pozostałych dokumentów.',
+    'cantPost.invoice.approvedSingle':
+      'Poproś agenta o zaksięgowanie, a potem o odrzucenie wersji roboczej: gdy księgowanie zostanie odrzucone, wersję roboczą można odrzucić, a zatwierdzenie wygasa.',
+    'cantPost.invoice.approvedBatch':
+      'Poproś agenta o zaksięgowanie pakietu, a potem o odrzucenie wersji roboczej: gdy księgowanie zostanie odrzucone, wersję roboczą można odrzucić. Wygasa wtedy cały pakiet, a jego pozostałe dokumenty wymagają nowego wniosku.',
     'cantPost.openBatch': 'Otwórz pakiet {batch}, aby o nim zdecydować',
     'cantPost.before':
       'Dokumenty, które jeszcze się zaksięgują przed nim: {count}. Księgowanie zatrzyma się na nim; żaden następny się nie zaksięguje.',
