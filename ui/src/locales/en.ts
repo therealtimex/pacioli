@@ -7187,6 +7187,22 @@ export default language({
       'Depreciation for {assets} dated after this draft is already posted ({entries}). Drafting the month again takes it into account.',
     'fixedAssetWarning.wayOut.factDraftsCounted':
       'Depreciation drafts dated after this one name {assets} ({entries}). Drafting the month again takes them into account.',
+    'fixedAssetWarning.wayOut.checkEntries':
+      'Check first what the amounts listed above, which name no fixed asset, are for.',
+    'fixedAssetWarning.wayOut.ifNotTheirs.approval':
+      'If none of them is depreciation for {assets}, this draft can be approved.',
+    'fixedAssetWarning.wayOut.ifNotTheirs.batch':
+      'If none of them is depreciation for {assets}, this note is no reason to reject the batch.',
+    'fixedAssetWarning.wayOut.ifNotTheirs.draft':
+      'If none of them is depreciation for {assets}, this draft can stay as it is.',
+    'fixedAssetWarning.wayOut.ifTheirs.reject.approval':
+      "If any of them is, reject this request and go on with the next steps. Rejecting doesn't discard the draft.",
+    'fixedAssetWarning.wayOut.ifTheirs.reject.batch':
+      'If any of them is, reject this batch and go on with the next steps. It returns every document in it and discards none.',
+    'fixedAssetWarning.wayOut.ifTheirs.reject.draft':
+      'If any of them is, go on with the next steps. If this draft waits for approval, have that request rejected.',
+    'fixedAssetWarning.wayOut.ifTheirs.rejectLater.draft':
+      'If any of them is, go on with the next steps. If this draft or the later ones wait for approval, have those requests rejected.',
     'fixedAssetWarning.wayOut.checkLater':
       'Check the later entries named above first: if one of them books too much, have it corrected, and this draft may be right as it is.',
     'fixedAssetWarning.wayOut.ifNotRight.reject.approval':

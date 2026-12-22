@@ -7598,6 +7598,22 @@ export default language({
       'Amortyzacja z datą późniejszą niż ten szkic jest już zaksięgowana dla: {assets} ({entries}). Ponowne sporządzenie miesiąca ją uwzględni.',
     'fixedAssetWarning.wayOut.factDraftsCounted':
       'Szkice amortyzacji z datą późniejszą niż ten wskazują: {assets} ({entries}). Ponowne sporządzenie miesiąca je uwzględni.',
+    'fixedAssetWarning.wayOut.checkEntries':
+      'Najpierw sprawdź, czego dotyczą wymienione wyżej kwoty, które nie wskazują środka trwałego.',
+    'fixedAssetWarning.wayOut.ifNotTheirs.approval':
+      'Jeśli żadna z nich nie jest amortyzacją dla: {assets}, ten szkic można zatwierdzić.',
+    'fixedAssetWarning.wayOut.ifNotTheirs.batch':
+      'Jeśli żadna z nich nie jest amortyzacją dla: {assets}, ta uwaga nie jest powodem do odrzucenia pakietu.',
+    'fixedAssetWarning.wayOut.ifNotTheirs.draft':
+      'Jeśli żadna z nich nie jest amortyzacją dla: {assets}, ten szkic może pozostać bez zmian.',
+    'fixedAssetWarning.wayOut.ifTheirs.reject.approval':
+      'Jeśli któraś jest, odrzuć ten wniosek i przejdź do kolejnych kroków. Odrzucenie nie usuwa szkicu.',
+    'fixedAssetWarning.wayOut.ifTheirs.reject.batch':
+      'Jeśli któraś jest, odrzuć ten pakiet i przejdź do kolejnych kroków. Wraca cały, żaden szkic nie zostaje usunięty.',
+    'fixedAssetWarning.wayOut.ifTheirs.reject.draft':
+      'Jeśli któraś jest, przejdź do kolejnych kroków. Jeśli ten szkic czeka na zatwierdzenie, poproś o odrzucenie wniosku.',
+    'fixedAssetWarning.wayOut.ifTheirs.rejectLater.draft':
+      'Jeśli któraś jest, przejdź do kolejnych kroków. Jeśli ten szkic lub późniejsze czekają na zatwierdzenie, poproś o odrzucenie tych wniosków.',
     'fixedAssetWarning.wayOut.checkLater':
       'Najpierw sprawdź wymienione wyżej późniejsze zapisy: jeśli któryś księguje za dużo, poproś o jego poprawienie, a ten szkic może być prawidłowy.',
     'fixedAssetWarning.wayOut.ifNotRight.reject.approval':

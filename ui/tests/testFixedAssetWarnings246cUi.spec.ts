@@ -422,22 +422,43 @@ const STEPS = {
     'againInOrder',
   ],
 };
+/**
+ * Task ac1: with only entries naming no asset (`asset`: whose depreciation
+ * they may be), they are checked first, the draft can be approved when none
+ * is, and the usual rejecting is for when one is. Null: a changed basis is
+ * there too, or alone, and the steps are the usual ones.
+ */
 const stepWords = (
   lang: Lang,
   kase: Case,
   c: string,
-  listed: Listed = POSTED
-) =>
-  STEPS[kase](c, listed).map((k) =>
-    plain(words(lang)[`fixedAssetWarning.wayOut.${k}`])
+  listed: Listed = POSTED,
+  asset: string | null = 'TS-W'
+) => {
+  const [reject, ...rest] = STEPS[kase](c, listed);
+  return [
+    ...(asset === null
+      ? [reject]
+      : ['checkEntries', `ifNotTheirs.${c}`, `ifTheirs.${reject}`]),
+    ...rest,
+  ].map((k) =>
+    plain(
+      words(lang)[`fixedAssetWarning.wayOut.${k}`].replace(
+        '{assets}',
+        asset ?? ''
+      )
+    )
   );
+};
 const hasSteps = (
   text: string,
   lang: Lang,
   kase: Case,
   c: string,
-  listed: Listed = POSTED
-) => stepWords(lang, kase, c, listed).every((x) => plain(text).includes(x));
+  listed: Listed = POSTED,
+  asset: string | null = 'TS-W'
+) =>
+  stepWords(lang, kase, c, listed, asset).every((x) => plain(text).includes(x));
 const textOfHtml = (html: string) =>
   plain(
     html
@@ -560,7 +581,67 @@ test('fa3 note: the words, the entries, the disclosure, the way out', async (t) 
     maybe.includes(w['fixedAssetWarning.basis.why']),
     'and why the basis changed'
   );
-  t.ok(hasSteps(maybe, 'en', 'none', 'draft'), 'the draft page way out');
+  t.ok(
+    hasSteps(maybe, 'en', 'none', 'draft', POSTED, null),
+    'the draft page way out: the basis changed, so no approving'
+  );
+  t.end();
+});
+
+test('ac1 note: entries naming no asset are checked first; rejected only if one is this asset’s depreciation, word for word (en)', (t) => {
+  const w = words('en');
+  t.deepEqual(
+    [
+      'checkEntries',
+      'ifNotTheirs.approval',
+      'ifNotTheirs.batch',
+      'ifNotTheirs.draft',
+      'ifTheirs.reject.approval',
+      'ifTheirs.reject.batch',
+      'ifTheirs.reject.draft',
+      'ifTheirs.rejectLater.draft',
+    ].map((k) => w[`fixedAssetWarning.wayOut.${k}`]),
+    [
+      'Check first what the amounts listed above, which name no fixed asset, are for.',
+      'If none of them is depreciation for {assets}, this draft can be approved.',
+      'If none of them is depreciation for {assets}, this note is no reason to reject the batch.',
+      'If none of them is depreciation for {assets}, this draft can stay as it is.',
+      "If any of them is, reject this request and go on with the next steps. Rejecting doesn't discard the draft.",
+      'If any of them is, reject this batch and go on with the next steps. It returns every document in it and discards none.',
+      'If any of them is, go on with the next steps. If this draft waits for approval, have that request rejected.',
+      'If any of them is, go on with the next steps. If this draft or the later ones wait for approval, have those requests rejected.',
+    ]
+  );
+  t.end();
+});
+
+test('ac1 note: "can be approved" only when entries naming no asset are all it warns of; every asset is named', async (t) => {
+  const un = (o: Record<string, unknown> = {}) =>
+    unlinked([entry('JV-1001', '2000000.00')], o);
+  for (const lang of LANGS)
+    for (const context of ['approval', 'batch', 'draft']) {
+      const steps = async (warnings: FixedAssetWarning[]) =>
+        textsByTest(
+          await renderNote({ warnings, currency: 'VND', context }, lang),
+          'fa-way-out-step'
+        );
+      const what = `${lang} ${context}`;
+      t.deepEqual(
+        await steps([un({ asset: 'TS-A' }), un({ asset: 'TS-B' })]),
+        stepWords(lang, 'none', context, POSTED, 'TS-A, TS-B'),
+        `${what}: two assets, both named`
+      );
+      for (const [mixed, ws] of [
+        ['a changed basis beside it', [un({ secondTime: false }), basis()]],
+        ['another asset’s changed basis', [un(), basis({ asset: 'TS-B' })]],
+        ['the draft may count one', [un({ secondTime: false })]],
+      ] as [string, FixedAssetWarning[]][])
+        t.deepEqual(
+          await steps(ws),
+          stepWords(lang, 'none', context, POSTED, null),
+          `${what}: ${mixed}: the usual steps, no approving`
+        );
+    }
   t.end();
 });
 
@@ -698,7 +779,8 @@ test('fa3 note: the basis cases and unavailable, in each language', async (t) =>
               lang,
               discard ? 'discard' : 'counted',
               context,
-              discard ? POSTED : NEITHER
+              discard ? POSTED : NEITHER,
+              null
             );
             const reject =
               discard && context === 'draft'
@@ -990,7 +1072,13 @@ test("fa3 note: only listed posted entries are matched; this batch's drafts are 
             lang
           );
           const steps = textsByTest(html, 'fa-way-out-step');
-          const want = stepWords(lang, c, context, listed);
+          const want = stepWords(
+            lang,
+            c,
+            context,
+            listed,
+            listed === NEITHER ? null : 'TS-W'
+          );
           t.deepEqual(
             steps,
             want,

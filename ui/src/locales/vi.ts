@@ -7027,6 +7027,22 @@ export default language({
       'Khấu hao của {assets} ghi ngày sau bản nháp này đã được ghi sổ ({entries}). Khi lập lại khấu hao tháng, các bút toán đó sẽ được tính đến.',
     'fixedAssetWarning.wayOut.factDraftsCounted':
       'Các bản nháp khấu hao ghi ngày sau bản nháp này có gắn {assets} ({entries}). Khi lập lại khấu hao tháng, các bản nháp đó sẽ được tính đến.',
+    'fixedAssetWarning.wayOut.checkEntries':
+      'Trước hết hãy kiểm tra các khoản không ghi tên tài sản cố định nêu trên là của tài sản nào, hoặc về việc gì.',
+    'fixedAssetWarning.wayOut.ifNotTheirs.approval':
+      'Nếu không khoản nào là khấu hao của {assets} thì có thể phê duyệt bản nháp này.',
+    'fixedAssetWarning.wayOut.ifNotTheirs.batch':
+      'Nếu không khoản nào là khấu hao của {assets} thì lưu ý này không phải là lý do để từ chối lô.',
+    'fixedAssetWarning.wayOut.ifNotTheirs.draft':
+      'Nếu không khoản nào là khấu hao của {assets} thì bản nháp này có thể giữ nguyên.',
+    'fixedAssetWarning.wayOut.ifTheirs.reject.approval':
+      'Nếu có khoản như vậy, hãy từ chối yêu cầu này và làm tiếp các bước sau. Từ chối không hủy bản nháp.',
+    'fixedAssetWarning.wayOut.ifTheirs.reject.batch':
+      'Nếu có khoản như vậy, hãy từ chối lô này và làm tiếp các bước sau. Cả lô được trả lại, không bản nháp nào bị hủy.',
+    'fixedAssetWarning.wayOut.ifTheirs.reject.draft':
+      'Nếu có khoản như vậy, hãy làm tiếp các bước sau. Nếu bản nháp này đang chờ phê duyệt, nhờ từ chối yêu cầu đó.',
+    'fixedAssetWarning.wayOut.ifTheirs.rejectLater.draft':
+      'Nếu có khoản như vậy, hãy làm tiếp các bước sau. Nếu bản nháp này hoặc các bản nháp ghi ngày sau đang chờ phê duyệt, nhờ từ chối các yêu cầu đó.',
     'fixedAssetWarning.wayOut.checkLater':
       'Trước hết hãy kiểm tra các bút toán ghi ngày sau nêu trên: nếu có bút toán ghi thừa thì nhờ sửa, và bản nháp này có thể vẫn đúng.',
     'fixedAssetWarning.wayOut.ifNotRight.reject.approval':

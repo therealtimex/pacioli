@@ -21,6 +21,10 @@
  * out: reject, discard, match, draft again). Task fa5 (issue 250): drafting
  * the month again takes depreciation dated later into account, so it is only
  * named; later drafts are discarded too only when they block a match.
+ * Task ac1 (issue 246, Product/UX's v0.4.38 check, P1): entries naming no
+ * asset may be for something else, so when they are all the note warns of,
+ * they are checked first: the draft can be approved if none of them is this
+ * asset's depreciation, and rejected only if one is.
  */
 import { computed, reactive } from 'vue';
 import { RouterLink } from 'vue-router';
@@ -157,6 +161,15 @@ const wayOut = computed((): { facts: string[]; steps: string[] } => {
   );
   const reject =
     discard && self ? 'rejectLater.draft' : `reject.${c}`;
+  // Task ac1: only the entries naming no asset are in question, each as far
+  // as it isn't matched yet; never the later ones named above, which are
+  // this asset's. A changed basis is a fault of its own: no approving then.
+  const onlyUnnamed = props.warnings.every(
+    (w) => w.code === 'UNLINKED_DEPRECIATION' && w.secondTime
+  );
+  const assets = [
+    ...new Set(groups.value.flatMap((g) => g.unlinked.flatMap((u) => u.assets))),
+  ].join(', ');
   return {
     facts: [
       ...(hasPosted ? [fact('factPosted', 'laterPosted')] : []),
@@ -165,7 +178,15 @@ const wayOut = computed((): { facts: string[]; steps: string[] } => {
         : []),
     ],
     steps: [
-      ...(check ? [k('checkLater'), k(`ifNotRight.${reject}`)] : [k(reject)]),
+      ...(onlyUnnamed
+        ? [
+            k('checkEntries'),
+            t(`fixedAssetWarning.wayOut.ifNotTheirs.${c}`, { assets }),
+            k(`ifTheirs.${reject}`),
+          ]
+        : check
+        ? [k('checkLater'), k(`ifNotRight.${reject}`)]
+        : [k(reject)]),
       k(
         discard
           ? self
