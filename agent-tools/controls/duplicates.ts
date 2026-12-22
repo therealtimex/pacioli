@@ -22,9 +22,9 @@
  * cancelled, not fully returned by posted debit notes).
  *
  * DUPLICATE_PAYMENT, over posted payments of money out to a supplier (Cr a
- * cash or bank account, Dr a payable: by the accounts, since the stored
- * paymentType follows the party's role and a supplier's refund is "Pay"
- * too): the same party and
+ * cash or bank account, Dr a payable: by the accounts, since a paymentType
+ * stored before issue 271 followed the party's role, and a supplier's refund
+ * was "Pay" too): the same party and
  * amount, dates at most 3 days apart, and at least one leaving part of its
  * amount unallocated. Joined transitively. Resolved when one is cancelled,
  * or when the party's amount on account at the read's end date is 0.

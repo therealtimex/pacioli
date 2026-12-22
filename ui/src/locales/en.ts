@@ -7110,7 +7110,7 @@ export default language({
       'Couldn’t check the points on sales in another currency.',
     'loyalty.foreign.accountant':
       'If your accountant sets revenue aside for points not used yet, tell them about these sales.',
-    'loyalty.foreign.open': 'Open a customer to see the sales.',
+    'loyalty.foreign.open': 'Open a customer to see the sales and correct their points.',
     'loyalty.foreign.why':
       'Earlier versions counted these sales on their own amount; points already earned don’t change by themselves.',
     'loyalty.foreign.left':
@@ -7120,6 +7120,37 @@ export default language({
     'loyalty.foreign.showMore': 'Show more ({count} not shown)',
     'loyalty.foreign.customers.one': '{count} customer',
     'loyalty.foreign.customers.other': '{count} customers',
+    'loyalty.state.corrected': 'Correction',
+    'loyalty.foreign.sales.one': '{count} sale.',
+    'loyalty.foreign.sales.other': '{count} sales.',
+    'loyalty.foreign.only': 'Show only these sales',
+    'loyalty.foreign.allEntries': 'Show all entries',
+    'loyalty.foreign.usedStay':
+      'The points above the rule were used on posted sales and stay.',
+    'loyalty.correct.open': 'Correct points',
+    'loyalty.correct.title': 'Correct the points of {sale}',
+    'loyalty.correct.what':
+      'This sale has {now} points left now. The correction is {points}, and then it has {left}.',
+    'loyalty.correct.used':
+      '{count} points above the rule stay: posted sales have used them.',
+    'loyalty.correct.expired':
+      'These points could be used until {date}. The customer can’t use them any more.',
+    'loyalty.correct.documents':
+      'It is entered on {documents}, so later returns and cancellations stay right.',
+    'loyalty.correct.why':
+      'I checked: the program was on then, and the sale earned no points because of its currency.',
+    'loyalty.correct.needWhy': 'Check this first, then tick it.',
+    'loyalty.correct.reason': 'Reason (kept with the correction)',
+    'loyalty.correct.needReason': 'Say why.',
+    'loyalty.correct.send': 'Correct points',
+    'loyalty.correct.nothing': 'There is nothing to correct on {sale} any more.',
+    'loyalty.correct.changed':
+      'The points have changed since you opened this. Check the new number, then try again.',
+    'loyalty.correct.done':
+      'Corrected: {sale} now has {points} points left. Recorded as {id}. If your accountant sets revenue aside for points not used yet, give them the corrected numbers.',
+    'loyalty.correct.part':
+      'Correction of {document}, part of one correction: {total} in all',
+    'loyalty.correct.ownerOnly': 'Only the owner can correct these points.',
     'loyalty.pointsLink': 'Loyalty points',
     'loyalty.entryCount.one': '{count} entry',
     'loyalty.entryCount.other': '{count} entries',
@@ -9876,6 +9907,7 @@ export default language({
     'settings.log.action.set_fct_declare_by_month': "How the company declares set",
     'settings.log.action.set_einvoice_settings': "E-invoice settings saved",
     'settings.log.action.einvoice_retry': "E-invoice sent again",
+    'settings.log.action.correct_loyalty_points': "Loyalty points corrected",
     'settings.log.action.set_covenants': "Covenants set",
     'settings.log.action.set_cooperative_charter': "Charter rules set",
     'settings.log.action.record_cooperative_member': "Cooperative member recorded: {name}",

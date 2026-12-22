@@ -9,6 +9,7 @@ import { pointsEarnedOn } from 'models/helpers';
 import test from 'tape';
 import { accountName, setupVnTestFyo } from './vnFixture';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { parseCalendarDate } from 'utils/dates';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -46,7 +47,7 @@ async function sell(
   const doc = fyo.doc.getNewDoc('SalesInvoice', {
     party,
     account: accountName('131'),
-    date: new Date('2026-09-01'),
+    date: parseCalendarDate('2026-09-01'),
     currency,
     exchangeRate,
     items: rates.map((rate) => ({
@@ -99,7 +100,7 @@ async function giveBack(sale: Any, quantity: number): Promise<Any> {
   const ret = (await sale.getReturnDoc()) as Any;
   await ret.items[0].set('quantity', -quantity);
   ret.returnReason = 'issue 290';
-  ret.date = new Date('2026-09-02');
+  ret.date = parseCalendarDate('2026-09-02');
   await ret.sync();
   await ret.submit();
   return ret;
@@ -273,8 +274,8 @@ test('issue 290: too few points', async (t) => {
     ['used up', { maximumUse: 1, used: 1 }, { maximumUse: 0, used: 0 }],
     [
       'outside its dates',
-      { fromDate: new Date('2026-10-01') },
-      { fromDate: new Date('2020-01-01') },
+      { fromDate: parseCalendarDate('2026-10-01') },
+      { fromDate: parseCalendarDate('2020-01-01') },
     ],
   ] as [string, Any, Any][]) {
     await club.setMultiple(refusing);

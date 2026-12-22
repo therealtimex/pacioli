@@ -24,7 +24,8 @@
  * wrong way round, so a Receive debited the party's account and credited the
  * write-off account (Spike 04 report, risk 5), and Pay mirrored it. The cash
  * side is read from the accounts' types, as for the rest of the posting
- * (upstream's paymentType formula follows the party's role, not the side).
+ * (upstream's paymentType formula followed the party's role, not the side,
+ * and payments stored before issue 271 keep the type it gave them).
  */
 import type { Fyo } from 'fyo';
 import { AccountTypeEnum } from 'models/baseModels/Account/types';
@@ -32,14 +33,15 @@ import { ModelNameEnum } from 'models/types';
 
 export type CashSide = 'paymentAccount' | 'account';
 
-export async function writeOffCashSide(
+/**
+ * The side of a payment its cash or bank account is on, read from its two
+ * accounts' types: `paymentAccount` when money comes in, `account` when it
+ * goes out; null when the accounts don't say (one missing, or both alike).
+ */
+export async function cashSideOfAccounts(
   fyo: Fyo,
-  payment: {
-    account?: string | null;
-    paymentAccount?: string | null;
-    paymentType?: string | null;
-  }
-): Promise<CashSide> {
+  payment: { account?: string | null; paymentAccount?: string | null }
+): Promise<CashSide | null> {
   const typeOf = async (account?: string | null) =>
     account
       ? ((await fyo.getValue(ModelNameEnum.Account, account, 'accountType')) as
@@ -61,5 +63,19 @@ export async function writeOffCashSide(
     return isParty(onAccount) ? 'paymentAccount' : 'account';
   }
 
-  return payment.paymentType === 'Pay' ? 'account' : 'paymentAccount';
+  return null;
+}
+
+export async function writeOffCashSide(
+  fyo: Fyo,
+  payment: {
+    account?: string | null;
+    paymentAccount?: string | null;
+    paymentType?: string | null;
+  }
+): Promise<CashSide> {
+  return (
+    (await cashSideOfAccounts(fyo, payment)) ??
+    (payment.paymentType === 'Pay' ? 'account' : 'paymentAccount')
+  );
 }
