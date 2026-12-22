@@ -73,6 +73,11 @@ test('a cooperative: each statement says the rule it follows; no one else’s do
       AGENT_TOOLS[tool].description.includes('`cooperativeNote`'),
       `${tool}: its description says so`
     );
+    t.equal(
+      AGENT_TOOLS[tool].description.includes('In a CSV it is the last line'),
+      /profit|balance_sheet|cash_flow|equity|get_statutory/.test(tool),
+      `${tool}: and where a CSV has it`
+    );
   }
   t.equal(
     (await earlier.read('get_balance_sheet', { date: '2025-12-31' }))

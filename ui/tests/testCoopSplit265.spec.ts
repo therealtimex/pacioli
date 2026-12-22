@@ -11,7 +11,7 @@ import * as download from '../src/lib/download';
 import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
-import { mountPage, settle, textOf } from './sfc';
+import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
@@ -868,6 +868,62 @@ test('269: a cooperative’s statement says the rule it follows, in the owner’
       2,
       `${name}: above its figures`
     );
+  t.end();
+});
+
+test('269: Statutory forms: the warning comes before Save as PDF, even while the form loads', async (t) => {
+  const summary = {
+    id: 'VN-B01a-DNN',
+    country: 'Vietnam',
+    name: { local: 'Mẫu B01a-DNN', en: 'Form B01a-DNN' },
+    basis: 'Thông tư 133/2016/TT-BTC',
+    kind: 'position',
+    status: 'preview',
+    statusNote: null,
+    applies: true,
+    columns: [],
+  };
+  for (const lang of LANGS)
+    for (const said of [true, false]) {
+      useSession(lang, 'approver');
+      const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+        route: '/forms?form=VN-B01a-DNN&from=2026-01-01&to=2026-12-31',
+        mocks: {
+          'lib/useApi': {
+            api: {
+              view: (_: string, name: string) =>
+                name === 'statutory-forms'
+                  ? Promise.resolve({
+                      statutoryForms: {
+                        count: 1,
+                        forms: [summary],
+                        organizationType: said ? 'cooperative' : 'tt133',
+                        ...(said ? { cooperativeNote: 'English' } : {}),
+                      },
+                    })
+                  : new Promise(() => undefined),
+            },
+            token: () => 'synthetic-token',
+            handleError: String,
+          },
+        },
+      });
+      try {
+        await settle(8);
+        const nodes = allNodes(page.root);
+        const pdf = nodes.indexOf(page.one('form-pdf')!);
+        const note = page.one('cooperative-statement-note');
+        t.ok(pdf > 0, `${lang}: Save as PDF is there while it loads`);
+        if (said)
+          t.ok(
+            !!note && nodes.indexOf(note) < pdf,
+            `${lang}: the warning before it`
+          );
+        else t.notOk(note, `${lang}: nothing to a company`);
+      } finally {
+        page.unmount();
+      }
+    }
   t.end();
 });
 

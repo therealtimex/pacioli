@@ -44,7 +44,14 @@ export function sayingCircular71(
 ): ReadTool {
   return {
     ...tool,
-    description: `${tool.description} A Vietnamese cooperative’s answer has \`cooperativeNote\` (#269), for years from 2025: tell the Human before they use or file it.`,
+    description: `${
+      tool.description
+    } A Vietnamese cooperative’s answer has \`cooperativeNote\` (#269), for years from 2025: tell the Human before they use or file it.${
+      o.csv === false ||
+      !('format' in ((tool.input as { shape?: object }).shape ?? {}))
+        ? ''
+        : ' In a CSV it is the last line, not data.'
+    }`,
     async run(ctx, args: Record<string, unknown>) {
       const out = (await tool.run(ctx, args)) as Record<string, unknown>;
       const day = args.toDate ?? args.asOf ?? args.date ?? args.testDate;

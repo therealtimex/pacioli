@@ -557,6 +557,39 @@ test('a return counts on the side of the invoice it returns, whenever the member
   );
   t.deepEqual(await unmarked.figures(), right, 'nothing comes off the members');
 
+  // A draft from before this rule, with the return on the other side: when
+  // only that moved, that is the reason it gives.
+  const old = await books();
+  await old.invoice('SalesInvoice', BUYER, OTHER, 200 * M);
+  const returned = await old.giveBack('2026-06-10');
+  const setReturn = (against: string | null) =>
+    old.fyo.db.update('SalesInvoice', {
+      name: returned.name,
+      memberTransaction: 'external',
+      returnAgainst: against,
+    });
+  await setReturn(null);
+  const made = await old.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  const draft = await old.fyo.doc.getDoc(
+    ModelNameEnum.JournalEntry,
+    String(made.name ?? made.draft?.name)
+  );
+  t.equal(
+    await distributionStaleness(draft, '2026'),
+    null,
+    'as it was drafted'
+  );
+  await setReturn(old.sold);
+  const moved = await distributionStaleness(draft, '2026');
+  t.deepEqual(moved?.fact, { what: 'returns', parties: [SECOND] });
+  t.ok(
+    /now count on the side of the invoice they return/.test(String(moved?.why)),
+    String(moved?.why)
+  );
+
   // Returned the next year: it lowers that year's members' side.
   const next = await books();
   await next.leave();
@@ -630,7 +663,7 @@ test('sales marked With members, all to a former member: the reason is given, no
 });
 
 test('the owner names the accountant’s entry: the year is done, and no other is drafted or posted', async (t) => {
-  const { fyo, write, post, invoice, acc } = await cooperative(false);
+  const { fyo, call, write, post, invoice, acc } = await cooperative(false);
   const who = {
     approverId: 'human-1',
     approverKind: 'human' as const,
@@ -725,6 +758,11 @@ test('the owner names the accountant’s entry: the year is done, and no other i
     }),
     before,
     'nothing posted'
+  );
+  t.deepEqual(
+    (await call('get_income_distribution', { fiscalYear: '2026' })).posted,
+    [accountants],
+    'the agent is told the year is done, and by which entry'
   );
   const p = await page();
   t.deepEqual(p.candidates, [], 'none offered once the year is done');

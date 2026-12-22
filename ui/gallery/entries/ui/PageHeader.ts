@@ -1,6 +1,7 @@
 import { h } from 'vue';
 import Badge from '../../../src/components/ui/Badge.vue';
 import Button from '../../../src/components/ui/Button.vue';
+import Notice from '../../../src/components/ui/Notice.vue';
 import PageHeader from '../../../src/components/ui/PageHeader.vue';
 import { LONG_WORD, PARTIES } from '../../demo';
 import { defineEntry } from '../../types';
@@ -25,7 +26,7 @@ export default defineEntry({
   group: 'Base components',
   source: 'ui/PageHeader.vue',
   about:
-    'A page’s header: its one h1, a one-line intro, a link back to its list, a status beside the title and the page’s actions. Wide, the actions are on the right; when there isn’t room they wrap below the title.',
+    'A page’s header: its one h1, a one-line intro, a link back to its list, a status beside the title and the page’s actions, with what to read before using them, if anything. Wide, the actions are on the right; when there isn’t room they wrap below the title.',
   states: [
     {
       id: 'default',
@@ -153,6 +154,27 @@ export default defineEntry({
                   () => 'Làm mới'
                 ),
               ]),
+          }
+        ),
+    },
+    {
+      // Issue 269: what to read before the actions (Statutory forms).
+      id: 'notice',
+      kind: 'other',
+      label: 'Something to read first: the actions below it at every width',
+      render: () =>
+        h(
+          PageHeader,
+          { title: 'Statutory forms', back: BACK },
+          {
+            notice: () =>
+              h(
+                Notice,
+                { level: 'attention' },
+                () =>
+                  'The statements here follow Circular 133. Don’t file them.'
+              ),
+            actions: reportActions,
           }
         ),
     },
