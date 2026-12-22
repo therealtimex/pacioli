@@ -22,12 +22,12 @@ let n = 0;
 type Company = Awaited<ReturnType<typeof allocationCompany>>;
 const inCompany = (
   title: string,
-  run: (t: test.Test, c: Company) => Promise<void>
+  run: (t: test.Test, c: Company, fyo: Fyo) => Promise<void>
 ) =>
   test(title, async (t) => {
     const fyo = getTestFyo({ postingGate: approvalsPostingGate });
     t.teardown(() => fyo.close());
-    await run(t, await allocationCompany(fyo, `al1n${++n}`));
+    await run(t, await allocationCompany(fyo, `al1n${++n}`), fyo);
   });
 const at = (c: Company, asOf: string) =>
   c.read('get_allocation_schedules', { asOf });
@@ -168,6 +168,30 @@ inCompany('a balance on the wrong side; put right', async (t, c) => {
   await paid(c, '2026-03-31', 0.5);
   t.deepEqual(named(await at(c, '2026-03-31')), [], 'at 0 it is gone');
 });
+
+inCompany(
+  '242 by its code: files from before, and another chart',
+  async (t, c, fyo) => {
+    await paid(c, '2026-03-05', 12);
+    const settings = fyo.singles.AccountingSettings as Any;
+    t.ok(
+      String(settings.chartOfAccounts).endsWith('TT133'),
+      `the chart is stored since 2026-12-19: ${settings.chartOfAccounts}`
+    );
+    for (const [chart, expected, what] of [
+      ['', ['242'], 'none stored, as in a company set up before: found'],
+      ['Vietnam - Hệ thống tài khoản TT99', ['242'], 'Circular 99: found'],
+      ['Another chart', [], 'a chart where 242 may be something else: not'],
+    ] as [string, string[], string][]) {
+      await settings.setAndSync('chartOfAccounts', chart);
+      t.deepEqual(
+        named(await at(c, '2026-03-31')).map((x) => x[0]),
+        expected,
+        what
+      );
+    }
+  }
+);
 
 async function company(country: string): Promise<Fyo> {
   const fyo = getTestFyo();

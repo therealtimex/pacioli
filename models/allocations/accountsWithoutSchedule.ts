@@ -32,6 +32,17 @@ export interface AccountWithoutSchedule {
 /** The two charts whose 242 and 3387 are these accounts by Circular. */
 const VIETNAM_CHART = /^Vietnam - Hệ thống tài khoản TT(133|99)$/;
 
+/**
+ * Whether the codes apply. The chart's name is stored since 2026-12-19; a
+ * company in Vietnam set up before has none, and is on one of the two.
+ */
+function onVietnamCodes(fyo: Fyo): boolean {
+  const { chartOfAccounts, country } = fyo.singles.AccountingSettings ?? {};
+  return chartOfAccounts
+    ? VIETNAM_CHART.test(String(chartOfAccounts))
+    : country === 'Vietnam';
+}
+
 export async function accountsWithoutSchedule(
   fyo: Fyo,
   asOf: string,
@@ -66,9 +77,7 @@ export async function accountsWithoutSchedule(
       accountType: text(r.accountType),
       isGroup: Boolean(r.isGroup),
     })),
-    VIETNAM_CHART.test(
-      String(fyo.singles.AccountingSettings?.chartOfAccounts ?? '')
-    )
+    onVietnamCodes(fyo)
   );
   for (const s of later) found.set(s.balanceAccount, s.kind);
   for (const account of compared) found.delete(account);

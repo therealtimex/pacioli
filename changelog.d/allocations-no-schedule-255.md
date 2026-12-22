@@ -1,0 +1,3 @@
+### Added
+
+- **Pacioli now tells you when money paid or received in advance has no schedule.** Until now the check said that the schedules tie, also when such an account held a balance that nothing would ever spread. The Prepaid and deferred page names each account with its amount and what to do, Month end has one line that links there, and your agent's answer says it too. It is a reminder: you can still close the month, and if you spread the balance by hand or it should stay as it is, there is nothing to do. The page also names the schedules that a cancelled or returned bill changed. An account with an unusual name isn't found until a schedule uses it. (#255)
