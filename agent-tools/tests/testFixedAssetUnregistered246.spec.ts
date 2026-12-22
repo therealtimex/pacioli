@@ -13,7 +13,8 @@
  * - W: the words where cases combine (the lead's ruling 1 and 2): assets
  *   that come in at later openings, a balance on the wrong side, both on one
  *   account; and the opening check and the match candidates, whose answers
- *   don't change.
+ *   don't change. Also an account that is compared while another of its
+ *   assets is still to come (the lead's rulings 4 and 5).
  * - H: a balance on the wrong side with no asset; then the company as a
  *   household business (S09 is refused): 01/BK-HTK's register check
  *   names its accounts in en, vi and pl; the year's PIT settlement, which
@@ -338,8 +339,11 @@ test('V: read before the asset’s opening date, both give one answer', async (t
   sameAsS09(t, reg, check, 'before the opening');
 });
 
+/** Company W, opened by the first of its tests. */
+let companyW: Any;
+
 test('W: registered assets that come in at later openings: named, and never "no registered asset"', async (t) => {
-  const w = await company(W, 'fa4w', true);
+  const w = (companyW = await company(W, 'fa4w', true));
   // A credit on 2111 before anything was bought (made up), then the purchase.
   await w.je('2026-01-03', [
     ['1121-07', 10000000],
@@ -451,6 +455,78 @@ test('W: registered assets that come in at later openings: named, and never "no 
       '2111'
     )} has a credit balance (10,000,000), the wrong side for an asset account. TS-1 is already registered on it and comes into the register at its opening on 2026-03-31, and 1 more registered asset at its own opening. Check the entries posted to this account.`,
     'C with B: never "no registered asset"'
+  );
+});
+
+test('W: a compared account with an asset still to come: named, and never "register the missing asset" alone', async (t) => {
+  const w = companyW;
+  const words = async (asOf: string, number: string) => {
+    const reg = await w.register(asOf);
+    const name = w.acc(number);
+    const row = [
+      ...reg.ledger.assetAccounts,
+      ...reg.ledger.accumulatedDepreciationAccounts,
+    ].find((r: Any) => r.account === name);
+    const s09 = (await w.s09(asOf)).reconciliation.find(
+      (r: Any) => r.account === name
+    );
+    t.deepEqual(
+      [s09.words.en, s09.words.local],
+      [row.words.en, row.words.vi],
+      `${number} at ${asOf}: S09 has the same words`
+    );
+    return row;
+  };
+  const en =
+    ' TS-2 is already registered on this account and comes into the register at its opening on 2026-04-30';
+  const vi =
+    ' TS-2 đã được đăng ký trên tài khoản này và vào sổ tài sản cố định từ ngày số dư đầu kỳ 30/04/2026';
+  const may = {
+    en: `${en}, so it may explain some or all of this difference. Don't register it again.`,
+    vi: `${vi}, nên có thể giải thích một phần hoặc toàn bộ chênh lệch này. Đừng đăng ký lại tài sản này.`,
+  };
+  const only = {
+    en: `${en}. Don't register it again.`,
+    vi: `${vi}. Đừng đăng ký lại tài sản này.`,
+  };
+  const check = (row: Any, difference: string, state: string, tail: Any) =>
+    t.deepEqual(
+      [
+        row.difference,
+        row.state,
+        row.words.en.endsWith(tail.en),
+        row.words.vi.endsWith(tail.vi),
+      ],
+      [difference, state, true, true],
+      `${row.account}, difference ${difference}: ${tail.en}`
+    );
+  // The ledger is above the register: the later asset may explain it.
+  check(await words('2026-03-31', '2111'), '60000000.00', 'unreconciled', may);
+  check(await words('2026-03-31', '2141'), '15000000.00', 'contradicted', may);
+  // Nothing for it to explain: below the register, and no difference.
+  await w.je('2026-04-05', [
+    ['1121-07', 80000000],
+    ['2111', -80000000],
+  ]);
+  await w.je('2026-04-05', [
+    ['2141', 15000000],
+    ['6422', -15000000],
+  ]);
+  check(
+    await words('2026-04-15', '2111'),
+    '-20000000.00',
+    'unreconciled',
+    only
+  );
+  check(await words('2026-04-15', '2141'), '0.00', 'indeterminate', only);
+  // No later opening: fa1's words, to the letter.
+  const may5 = await words('2026-05-05', '2111');
+  t.equal(
+    may5.words.en,
+    `${w.acc(
+      '2111'
+    )}: the ledger holds 100,000,000, the register 180,000,000 as at 2026-05-05 (difference -80,000,000). Either an asset on this account isn't registered, or a registered asset's cost differs from what was booked for it. Register the missing asset (with an opening if its depreciation so far is already booked), or check each asset's cost against its purchase.`,
+    'every asset is in: the words as before'
   );
 });
 
@@ -657,6 +733,48 @@ test('C: accumulated depreciation on an account typed Fixed Asset is never calle
     [before?.kind, before?.ledger, before?.reason, before?.registeredFrom],
     ['accumulated', '100.00', 'OPENING_LATER', '2026-03-31'],
     'case 2: before it, the registration says it is accumulated depreciation'
+  );
+
+  // A later asset that uses the building's account as the other kind (a
+  // mistake) can't explain that its ledger balance is 50 too high.
+  const store = find(/^\s*Entrepôt$/);
+  await c.je('2026-04-10', [
+    [building, 50],
+    [equity, -50],
+  ]);
+  await c.je('2026-04-25', [
+    [building, -12200],
+    [store, 1000],
+    [equity, 11200],
+  ]);
+  await c.write('create_fixed_asset', {
+    code: 'BLD-2',
+    name: 'Synthetic store',
+    inServiceDate: '2026-01-10',
+    cost: '1000',
+    usefulLifeMonths: 240,
+    assetAccount: store,
+    accumulatedDepreciationAccount: building,
+    depreciationExpenseAccount: expense,
+    openingDate: '2026-04-30',
+    openingAccumulatedDepreciation: '100',
+    remainingLifeMonths: 238,
+  });
+  const april = (await c.register('2026-04-15')).ledger.assetAccounts.find(
+    (r: Any) => r.account === building
+  );
+  t.deepEqual(
+    [
+      april.difference,
+      april.words.en.endsWith(
+        " BLD-2 is already registered on this account and comes into the register at its opening on 2026-04-30. Don't register it again."
+      ),
+      april.words.vi.endsWith(
+        ' BLD-2 đã được đăng ký trên tài khoản này và vào sổ tài sản cố định từ ngày số dư đầu kỳ 30/04/2026. Đừng đăng ký lại tài sản này.'
+      ),
+    ],
+    ['50.00', true, true],
+    'the other kind: named, but not as a cause of the difference'
   );
 });
 
