@@ -124,6 +124,25 @@ test('a transfer with a fee kept back is nobody’s write-off', async (t) => {
   t.notOk(costs(b).writeOffCosts, 'and has no line');
 });
 
+test('a payment straight onto a cost account: only its write-off is said', async (t) => {
+  const c = await micro('811');
+  const p = c.fyo.doc.getNewDoc('Payment', {
+    party: 'Supp',
+    date: new Date('2026-08-05'),
+    paymentType: 'Pay',
+    paymentMethod: 'Cash',
+    account: c.acc('1111'),
+    paymentAccount: c.acc('6422'),
+    amount: c.fyo.pesa(50000),
+    writeoff: c.fyo.pesa(1000),
+  } as Any) as Payment;
+  await p.sync();
+  await p.submit();
+  const b = await c.book(S2B, FROM, TO);
+  t.equal(costs(b).rows[0].cells.amount, '49000.00', '50,000 less 1,000');
+  t.deepEqual(await lines(c), [['letOffIncome', '1000.00']]);
+});
+
 test('an invoice in US dollars takes no payment with a write-off', async (t) => {
   const c = await micro();
   await c.fyo.doc
