@@ -322,7 +322,7 @@ export function batchHashOf(items: HashedItem[]): string {
 
 /** The batch's earlier drafts counted as posted (posting order). */
 type Projection = {
-  /** Issue 273: its returns of points sales (loadProjected, planReturn). */
+  /** Issues 273, 288: its returns (loadProjected, planReturn). */
   returns: Invoice[];
   foreign: PendingForeignRow[];
   stock: PendingStockEntry[];
@@ -1801,8 +1801,8 @@ export async function describeBatch(
         options.checkCurrent === 'quick' &&
         i.sourceHash &&
         !hasForeignRows(pendingForeignRowsOf(fyo, i.snapshot)) &&
-        // Issue 273: what such a return gives depends on the others posted.
-        documentContentOf(i.snapshot)?.returnedPointsValue === undefined &&
+        // Issues 273, 288: what a return comes to depends on the others posted.
+        !documentContentOf(i.snapshot)?.returnAgainst &&
         // #21: a stock document's cost depends on the ledger too.
         !STOCK_SCHEMAS.includes(i.schemaName) &&
         (await sourceHashOf(fyo, i.schemaName, i.name)) === i.sourceHash
@@ -3221,14 +3221,14 @@ export async function decideBatch(
     // Task lp1 (follow-ups 28, 29): nor what takes more than its invoice
     // owes, each after the ones before it, as posting reaches it.
     const settles: PendingOutstanding = new Map();
-    // Issue 273: `returns` stays empty: what a points return leaves owed isn't
-    // judged here (countSettled).
     const settling: Projection = { returns: [], foreign: [], stock: [] };
     for (const i of items) {
       const doc = await projected(fyo, settling, () =>
         loadProjected(fyo, i.schemaName, i.name, 'id', settling.returns)
       );
       if (doc.submitted || doc.cancelled) continue;
+      // Issue 288: a refund in the batch takes what its return will come to.
+      planReturn(settling.returns, doc);
       const settled = await projected(fyo, settling, () =>
         settledRefusal(fyo, doc, settles)
       );

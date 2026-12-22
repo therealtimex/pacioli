@@ -118,8 +118,8 @@ export async function approvalTaxRates(
     action: ApprovalAction;
     snapshot?: Row | null;
   },
-  /** Issue 273: in a batch, the returns of points sales posted before it. */
-  planned?: Invoice[]
+  /** Issues 273, 288: in a batch, its returns, asked for only when needed. */
+  planned?: () => Promise<Invoice[]>
 ): Promise<ApprovalTaxRate[] | null> {
   const { schemaName, name, action } = approval;
   if (!TAXED.includes(schemaName) || isVietnamCompany(fyo)) return null;
@@ -129,7 +129,13 @@ export async function approvalTaxRates(
   if (!taxes.some((row) => mixed.has(text(row.account)))) return null;
 
   if (await fyo.db.exists(schemaName, name)) {
-    const doc = await loadProjected(fyo, schemaName, name, 'name', planned);
+    const doc = await loadProjected(
+      fyo,
+      schemaName,
+      name,
+      'name',
+      await planned?.()
+    );
     const live = documentContentOf(approvalContent(doc, action)) ?? {};
     if (sameTaxWorking(signed, live))
       return (await readTaxRows(doc)).map(({ account, rate, rates }) => ({
@@ -149,7 +155,7 @@ export async function approvalTaxRates(
 export async function withTaxRates(
   fyo: Fyo,
   approval: Parameters<typeof approvalTaxRates>[1],
-  planned?: Invoice[]
+  planned?: Parameters<typeof approvalTaxRates>[2]
 ): Promise<{ taxRates?: ApprovalTaxRate[] }> {
   const taxRates = await approvalTaxRates(fyo, approval, planned);
   return taxRates ? { taxRates } : {};

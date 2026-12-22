@@ -792,18 +792,24 @@ export async function projectForPosting(doc: Doc): Promise<Doc> {
   return doc;
 }
 
-/** Whether a stored document is a return of a sale paid with points. */
-async function givesPointsBack(fyo: Fyo, schemaName: string, name: string) {
-  if (schemaName !== 'SalesInvoice') return false;
+/**
+ * Whether a stored document is a return of an invoice: a credit or a debit
+ * note. Not a till's: it counts its session's earlier ones itself
+ * (Invoice.pendingTillReturnsBefore).
+ */
+async function returnsInvoice(fyo: Fyo, schemaName: string, name: string) {
+  const sale = schemaName === 'SalesInvoice';
+  if (!sale && schemaName !== 'PurchaseInvoice') return false;
   const [row] = (await fyo.db.getAllRaw(schemaName, {
-    fields: ['returnAgainst', 'redeemLoyaltyPoints', 'tillSession'],
+    // A bill has no till session.
+    fields: ['returnAgainst', ...(sale ? ['tillSession'] : [])],
     filters: { name },
   })) as Record<string, unknown>[];
-  return !!row?.returnAgainst && !!row.redeemLoyaltyPoints && !row.tillSession;
+  return !!row?.returnAgainst && !row.tillSession;
 }
 
 /**
- * Issue 273: a return, after those its batch posts before it. Never cached
+ * Issues 273, 288: a return, after those its batch posts before it. Never cached
  * (getDoc caches what it loads): whoever opens or saves the draft next must
  * not get this instance.
  */
@@ -825,17 +831,45 @@ export function planReturn(planned: Invoice[], doc: Doc): void {
   if (ret._plannedBefore && !ret.submitted && !ret.cancelled) planned.push(ret);
 }
 
+/**
+ * Issue 288: for a batch's page, the returns it posts before one of its items,
+ * from all its items in the order they post. Loaded once, when first asked.
+ */
+export function returnsPlannedIn(
+  fyo: Fyo,
+  items: { schemaName: string; name: string }[]
+): (item: { schemaName: string; name: string }) => Promise<Invoice[]> {
+  let all: Promise<Invoice[]> | undefined;
+  const load = async () => {
+    const planned: Invoice[] = [];
+    for (const { schemaName, name } of items)
+      if (await returnsInvoice(fyo, schemaName, name))
+        planReturn(
+          planned,
+          await loadProjected(fyo, schemaName, name, 'name', planned)
+        );
+    return planned;
+  };
+  return async (item) => {
+    const planned = await (all ??= load());
+    const at = planned.findIndex(
+      (r) => r.schemaName === item.schemaName && r.name === item.name
+    );
+    return at < 0 ? [] : planned.slice(0, at);
+  };
+}
+
 /** Load a fresh instance and project it (see projectForPosting). */
 export async function loadProjected(
   fyo: Fyo,
   schemaName: string,
   name: string,
   field = 'name',
-  /** Issue 273: in a batch, the returns of points sales posted before it. */
+  /** Issues 273, 288: in a batch, the returns posted before it. */
   planned?: Invoice[]
 ) {
   const doc =
-    planned && (await givesPointsBack(fyo, schemaName, name))
+    planned && (await returnsInvoice(fyo, schemaName, name))
       ? await loadPlanned(fyo, schemaName, name, planned)
       : await loadPostable(fyo, schemaName, name, field);
   return projectForPosting(doc);
