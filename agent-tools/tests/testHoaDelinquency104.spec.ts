@@ -681,7 +681,8 @@ test("get_unit_ledger: the unit's statement and #45's CSV", async (t) => {
       .split('\n')
       .map((l: string) => l.split(','))
       .filter((c: string[]) => /^(Receive|Difference closed)$/.test(c[1]))
-      .map((c: string[]) => [c[1], c[4]]),
+      // From the end: "against" can name two invoices, with a comma.
+      .map((c: string[]) => [c[1], c[c.length - 4]]),
     [
       ['Receive', '-600.00'],
       ['Receive', '-290.00'],

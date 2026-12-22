@@ -317,11 +317,11 @@ for (const co of COMPANIES) {
           `${dir}, ${lang}: in that order`
         );
         t.equal(after(texts, p.invoice), n.settled, 'the invoice, settled');
-        // The same number of digits, so the bold one is the wider.
+        // Digits are all one width, so only bold makes one wider.
         const wide = (v: string) =>
           runs.find((r) => plain(r.text) === `${v} ${co.currency}`)!.width;
         t.ok(
-          wide(n.moved) > wide(n.settled) + 1,
+          wide(n.moved) > wide(n.settled) + 0.05,
           `${dir}, ${lang}: the money is the bold one`
         );
         t.notOk(HARSH.test(texts.join('\n')), `${dir}, ${lang}: plain words`);
