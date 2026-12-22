@@ -8224,6 +8224,31 @@ export default language({
       'It can be approved once the reason goes away: cancel what took the goods, say, and post that again after this session. If you reject it, the session can only ask again for the same documents.',
     'cantPost.approvedTill':
       'The approval still holds. Once the reason goes away (cancel what took the goods, say, and post that again after this session), post the batch.',
+    // Issue 254: an invoice's reasons (agent-tools/invoicePostable.ts).
+    'cantPost.titleDiscount':
+      'Posting would stop: there is no discount account',
+    'cantPost.titleAny':
+      'Posting would stop: it would be refused now',
+    'cantPost.discountWhy':
+      'it takes a discount of {amount}, and the company has no discount account for it to post to.',
+    'cantPost.discountSingle':
+      'Ask your agent to set the discount account, or to take the discount off, and then to ask for approval again.',
+    'cantPost.discountBatch':
+      'Ask your agent to set the discount account, or to take the discount off, and then to ask for the whole batch’s approval again.',
+    'cantPost.discountTill':
+      'Ask your agent to set the discount account, and then ask for this session’s approval again.',
+    'cantPost.rejectSingle':
+      'You can also reject it.',
+    'cantPost.rejectBatch':
+      'You can also reject the batch.',
+    'cantPost.invoice.pendingSingle':
+      'Reject it. Your agent can then discard the draft and, if there is still something to bill or return, draft it again.',
+    'cantPost.invoice.pendingBatch':
+      'Reject the batch. Your agent can then discard that invoice or return, draft it again if there is still something to bill or return, and ask again for the other documents.',
+    'cantPost.invoice.approvedSingle':
+      'Ask your agent to submit it and then to discard the draft: once the submit is refused, the draft can be discarded, and the approval lapses.',
+    'cantPost.invoice.approvedBatch':
+      'Ask your agent to submit the batch and then to discard the draft: once the submit is refused, the draft can be discarded. The whole batch then lapses, and its other documents need a new request.',
     'cantPost.openBatch': 'Open batch {batch} to decide it',
     'cantPost.before':
       'Documents that still post before it: {count}. Posting stops there; nothing after it posts.',
