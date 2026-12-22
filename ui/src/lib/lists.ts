@@ -48,6 +48,8 @@ export interface LoyaltyEntry {
   takenBack?: boolean;
   /** Issue 197: points earned: some can still be used as at the date. */
   redeemable?: boolean;
+  /** Issue 290: part of the owner's correction of `sale`, `total` in all. */
+  correction?: { sale: string; total: number; by: string; reason: string };
 }
 
 /**
@@ -69,6 +71,15 @@ export interface ForeignSale {
   reason?: 'PROGRAM_CHANGED' | 'EARNED_NONE';
   /** Too many (> 0) or too few (< 0). */
   difference: number | null;
+  /** Of the points too many, those posted sales have used. */
+  used: number;
+  /** What the owner can correct it by; null when there is nothing to. */
+  correction: {
+    points: number;
+    entries: { invoice: string; points: number }[];
+    /** The last day the points can be used; null: they don't expire. */
+    lastDay: string | null;
+  } | null;
 }
 
 export interface ForeignSalePoints {
@@ -111,6 +122,8 @@ export type EntryState =
   | 'active'
   // Issues 201, 197: what a return gave back, or a sale had earned, taken back.
   | 'takenBack'
+  // Issue 290: the owner's correction.
+  | 'corrected'
   // Issue 197: used, or held for a later sale.
   | 'notRedeemable';
 
@@ -123,6 +136,7 @@ export type EntryState =
  */
 export function entryState(e: LoyaltyEntry, asOf: string): EntryState {
   if (e.date && e.date > asOf) return 'later';
+  if (e.correction) return 'corrected';
   if (e.takenBack) return 'takenBack';
   if (e.points < 0) return e.returnOf ? 'takenBack' : 'redeemed';
   if (e.lastDay && e.lastDay < asOf) return 'expired';
