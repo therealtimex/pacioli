@@ -5497,10 +5497,12 @@ export abstract class Invoice extends Transactional {
       const hsnCode = row.hsnCode;
       let rate = row.rate as Money;
 
-      // Issue 280: a receipt or shipment is in the company's currency, so the
-      // price is converted at any rate. Upstream did so only above 1: 1,000
-      // USD at 0.79 on GBP books came into stock at 1,000 GBP.
-      if (this.exchangeRate && this.exchangeRate !== 1) {
+      // Issue 280: a receipt or shipment is in the company's currency, so a
+      // foreign invoice's price is converted at any rate. Upstream did so only
+      // above 1: 1,000 USD at 0.79 on GBP books came into stock at 1,000 GBP.
+      // An invoice in the company's currency posts unconverted, whatever rate
+      // is stored on it.
+      if (this.isMultiCurrency && this.exchangeRate) {
         rate = rate.mul(rateString(this.exchangeRate));
       }
 

@@ -318,6 +318,38 @@ for (const c of CASES) {
   });
 }
 
+// core-dev's reading: a bill in the company's currency posts unconverted,
+// whatever rate is stored on it, and so must its receipt. Saving one sets the
+// rate back to 1, so the row is written as an older file could hold it.
+for (const stray of [0.5, 2])
+  test(`a bill in the company's currency, its stored rate ${stray}`, async (t) => {
+    const fyo = companies.get('US')!;
+    const { name } = await posted(fyo, 'PurchaseInvoice', 'USD', 1, [
+      { item: 'Brick', quantity: 10, rate: fyo.pesa(12) },
+    ]);
+    await fyo.db.update('PurchaseInvoice', {
+      name: name!,
+      exchangeRate: stray,
+    });
+    fyo.doc.removeFromCache('PurchaseInvoice', name!);
+    const bill = (await fyo.doc.getDoc('PurchaseInvoice', name!)) as Invoice;
+    t.equal(bill.exchangeRate, stray, 'the bill as loaded holds that rate');
+    const receipt = await draftFrom(fyo, bill);
+    t.deepEqual(prices(receipt), ['12.00000000000'], 'not converted');
+    await receipt.submit();
+    t.deepEqual(
+      [
+        await moved(fyo, receipt.name!),
+        await moved(fyo, bill.name!, receipt.name!),
+      ],
+      [
+        ['120.00', '-120.00'],
+        ['120.00', '0.00'],
+      ],
+      'received not billed is cleared'
+    );
+  });
+
 test('an automatic receipt takes the rate too', async (t) => {
   const fyo = companies.get('UK')!;
   await fyo.singles.AccountingSettings!.setAndSync('enableInventory', true);
@@ -508,6 +540,113 @@ for (const [out, label, stock, sold] of [
     t.ok(
       (await stockValueTie(fyo, '2026-12-31')).ties,
       'the stock ties either way: it does not show the mistake'
+    );
+  });
+
+/**
+ * Way 1 of the published repair, with newer stock of the item there
+ * (finance-architect's reading). The newer goods cover the sale, so the
+ * receipt can be cancelled while its shipment stands, and the sale keeps
+ * the wrong cost. So the shipments go first; done late, it still comes right.
+ */
+for (const first of [true, false])
+  test(`cancelling a posted receipt, newer stock there: ${
+    first ? 'its shipment first' : 'its shipment only afterwards'
+  }`, async (t) => {
+    const fyo = companies.get('UK')!;
+    const s = fyo.singles.InventorySettings!;
+    const on = (n: number) => new Date(`2026-03-${n}T00:00:00`);
+    const item = `Coping ${first ? 1 : 2}`;
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: item,
+        for: 'Both',
+        trackItem: true,
+        incomeAccount: (await fyo.getValue(
+          'Item',
+          'Brick',
+          'incomeAccount'
+        )) as string,
+      })
+      .sync();
+    const names: string[] = [];
+    const transfer = async (
+      schemaName: 'PurchaseReceipt' | 'Shipment',
+      date: Date,
+      quantity: number,
+      rate: number
+    ) => {
+      const doc = fyo.doc.getNewDoc(schemaName, {
+        party: await partyIn(
+          fyo,
+          schemaName === 'Shipment' ? 'SalesInvoice' : 'PurchaseInvoice',
+          'USD'
+        ),
+        date,
+      });
+      await doc.append('items', {
+        item,
+        location: 'Yard',
+        quantity,
+        rate: fyo.pesa(rate),
+      });
+      await doc.sync();
+      await doc.submit();
+      names.push(doc.name!);
+      return doc;
+    };
+    const cancel = async (doc: Doc) =>
+      (await fyo.doc.getDoc(doc.schemaName, doc.name!)).cancel();
+    const figures = async () => {
+      const sum = async (account: unknown) =>
+        (
+          (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+            fields: ['debit', 'credit'],
+            filters: {
+              account: account as string,
+              referenceName: ['in', names],
+              reverted: false,
+            },
+          })) as { debit: string; credit: string }[]
+        )
+          .reduce(
+            (a, r) => a.add(fyo.pesa(r.debit)).sub(fyo.pesa(r.credit)),
+            fyo.pesa(0)
+          )
+          .round(2);
+      return [await sum(s.stockInHand), await sum(s.costOfGoodsSold)];
+    };
+
+    const bill = await posted(fyo, 'PurchaseInvoice', 'USD', 0.79, [
+      { item, quantity: 100, rate: fyo.pesa(10) },
+    ]);
+    // As posted before the fix: 100 at 10.00, not 7.90.
+    const wrong = await draftFrom(fyo, bill);
+    await (wrong.items as Doc[])[0].set('rate', fyo.pesa(10));
+    await wrong.sync();
+    await wrong.submit();
+    names.push(wrong.name!);
+    await transfer('PurchaseReceipt', on(12), 100, 8);
+    const shipment = await transfer('Shipment', on(15), 40, 20);
+
+    if (first) await cancel(shipment);
+    await cancel(wrong);
+    const again = await draftFrom(fyo, bill);
+    await again.submit();
+    names.push(again.name!);
+    if (!first) {
+      t.deepEqual(
+        await figures(),
+        ['1190.00', '400.00'],
+        'nothing refused it: the 40 sold keep the wrong 10.00'
+      );
+      await cancel(shipment);
+    }
+    await transfer('Shipment', on(15), 40, 20);
+    t.deepEqual(
+      await figures(),
+      ['1274.00', '316.00'],
+      'right: the 40 sold cost 7.90'
     );
   });
 
