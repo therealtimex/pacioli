@@ -6511,6 +6511,12 @@ export default language({
       'Đã hủy đối chiếu của {entry}. Bút toán lại không ghi tên tài sản.',
     'assets.match.said.backPartial':
       'Đã hủy đối chiếu {amount} của {entry}: số tiền đó lại không ghi tên tài sản.',
+    'assets.match.noAnswer.notMatched':
+      'Đến lần làm mới này, {entry} chưa có đối chiếu nào ở đây, nên đối chiếu của bạn khi đó chưa được ghi nhận. Bạn có thể xác nhận lại.',
+    'assets.match.noAnswer.notTaken':
+      'Đến lần làm mới này, đối chiếu của {entry} vẫn còn, nên khi đó chưa được hủy. Bạn có thể hủy lại.',
+    'assets.match.standing.go': 'Đến đối chiếu hiện tại của {entry}',
+    'assets.match.standing.mark': 'Đối chiếu hiện tại',
     'assets.match.said.backCounting':
       'Đã hủy đối chiếu của {entry}. Lúc đó đối chiếu đã có hiệu lực trở lại, nên khấu hao đã ghi thay đổi. {changes}.',
     'assets.match.said.backStopped':

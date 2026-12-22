@@ -36,7 +36,14 @@
  * Review link and no match section: there is no asset to match to.
  */
 import WholeText from '../components/WholeText.vue';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   assetStatus,
@@ -64,6 +71,7 @@ import StateBlock from '../components/ui/StateBlock.vue';
 import StatementBar from '../components/StatementBar.vue';
 import AssetMatchSection from '../components/AssetMatchSection.vue';
 import { focusAfterIfStill } from '../lib/focusHeading';
+import { onMovedOn } from '../lib/movedOn';
 import {
   anyDifference,
   bannerLines,
@@ -220,6 +228,8 @@ const sending = ref(false);
 function newView() {
   current = 0;
   held.value = null;
+  stopLooking();
+  refreshing = false;
   settling = null;
   retryAsked = false;
 }
@@ -236,6 +246,7 @@ function beginSend(): number | null {
   if (sending.value) return null;
   sending.value = true;
   held.value = null;
+  stopLooking();
   // An earlier Take back still settling is closed, and a running Try again
   // loses the page: they say nothing more.
   settling = null;
@@ -259,8 +270,9 @@ let unsureBack: { account: string; id: string; entry: string } | null = null;
 function holdOn(account: string, h: Omit<Held, 'account'>) {
   held.value = { account, ...h };
 }
-function unsureOn(account: string, b: { id: string; entry: string }) {
-  unsureBack = { account, ...b };
+function unsureOn(account: string, b: { id: string; entry: string } | null) {
+  noAnswerYet = true;
+  if (b) unsureBack = { account, ...b };
 }
 function acted(account: string) {
   if (held.value?.account === account) held.value = null;
@@ -298,6 +310,59 @@ function settleUnsure() {
     standing: null,
   };
 }
+/**
+ * Task fa6 (Product/UX answer 1, point 2; the lead): a send got no answer
+ * and the page said to press Refresh and look. What Refresh (or Try again)
+ * then finds is brought into view, with focus, unless the person has done
+ * something else meanwhile. `looking` is where they pressed; null: nobody is
+ * waiting for it.
+ */
+const REFRESH = '[data-test=refresh]';
+/** A send got no answer, and nothing has shown yet what became of it. */
+let noAnswerYet = false;
+let looking: string | null = null;
+let stopMoved: () => void = () => undefined;
+function look(from: string) {
+  stopLooking();
+  looking = from;
+  if (from === REFRESH) stopMoved = onMovedOn(from, stopLooking);
+}
+function stopLooking() {
+  looking = null;
+  stopMoved();
+  stopMoved = () => undefined;
+}
+onBeforeUnmount(stopLooking);
+/** Reads that ended well since a press of Refresh or Try again: sections look. */
+const looked = ref(0);
+/** What a look found (a section, or the page's held line): the first is shown. */
+function found(sel: string) {
+  noAnswerYet = false;
+  const from = looking;
+  if (!from) return;
+  stopLooking();
+  void focusAfterIfStill(sel, from);
+}
+/** A Refresh is being read (its outcome is said even if nobody waits). */
+let refreshing = false;
+/** Both reads a Refresh asked for have ended (the register can move the page). */
+async function settleLook() {
+  if (!refreshing || reg.loading.value || matches.loading.value) return;
+  refreshing = false;
+  if (matches.error.value) {
+    // Still not known: the lists' own Try again is the next step.
+    const from = looking;
+    stopLooking();
+    if (from && noAnswerYet)
+      void focusAfterIfStill('[data-test=matches-retry]', from);
+    return;
+  }
+  looked.value++;
+  await nextTick();
+  // A Refresh clears what was held, so this is what the read found.
+  if (held.value) found(`#${sectionId(held.value.account)}-held`);
+  stopLooking();
+}
 interface Settling {
   account: string;
   /** Where its Take back left focus (its form). */
@@ -331,6 +396,7 @@ function answered(
   // lapsed matches.
   if (taken && inRegister) keptBack.value = new Set(keptBack.value).add(account);
   if (taken) dropMatch(account, taken.id, taken.lapsed);
+  noAnswerYet = unsureBack !== null;
   if (!own) {
     void readBoth();
     return false;
@@ -462,6 +528,7 @@ watch(
     if (!failed && keptBack.value.size) keptBack.value = new Set();
     if (failed) retryAsked = false;
     else settleUnsure();
+    void settleLook();
     const s = settling;
     if (!s || !s.armed) return void trySettleRetry();
     // A Take back settling owns the page's status and focus.
@@ -522,7 +589,17 @@ const noneLeft = computed(
 function trySettleRetry() {
   if (!retryAsked || reg.loading.value || matches.loading.value) return;
   retryAsked = false;
-  if (!matches.error.value) focusAfterRetry();
+  if (!matches.error.value) void lookAfterRetry();
+}
+/** Try again: what became of a send with no answer first, else as before. */
+async function lookAfterRetry() {
+  if (held.value) return focusAfterRetry();
+  look(RETRY_FROM);
+  looked.value++;
+  await nextTick();
+  if (looking !== RETRY_FROM) return;
+  stopLooking();
+  focusAfterRetry();
 }
 watch(
   () => reg.loading.value,
@@ -531,6 +608,7 @@ watch(
     registerStale.value = !!reg.error.value && !!reg.data.value;
     trySettleRetry();
     trySettle();
+    void settleLook();
   }
 );
 /** Match evidence an empty register view must not hide (direction 3). */
@@ -673,6 +751,8 @@ function refresh() {
   if (reading.value) return;
   newView();
   backDone.value = null;
+  refreshing = true;
+  look(REFRESH);
   void readBoth();
 }
 /**
@@ -692,6 +772,7 @@ watch(asOf, () => {
   openReview.value = null;
   newView();
   unsureBack = null;
+  noAnswerYet = false;
   // The old date's Try again ends with no effect; its error never shows here.
   retryAsked = false;
   retrying.value = false;
@@ -1267,7 +1348,9 @@ watch(asOf, () => {
           :held="heldOn(sec.account)"
           :hold="(h) => holdOn(sec.account, h)"
           :match-gone="(id) => matchGone(sec.account, id)"
-          :unsure-back="(b) => unsureOn(sec.account, b)"
+          :unsure="(b) => unsureOn(sec.account, b)"
+          :looked="looked"
+          :found="found"
           @acted="acted(sec.account)"
         />
       </template>

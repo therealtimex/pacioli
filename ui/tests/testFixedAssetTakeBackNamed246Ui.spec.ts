@@ -27,6 +27,7 @@ import {
 import type { FixedAssetMatchesView } from '../src/lib/fixedAssetMatches';
 import type { FixedAssetRegister } from '../src/lib/assets';
 import * as focusHeading from '../src/lib/focusHeading';
+import { MOVES, onMovedOn } from '../src/lib/movedOn';
 import { translate } from '../src/lib/i18n';
 import {
   A2142,
@@ -135,6 +136,19 @@ function rig(
 }
 type Rig = ReturnType<typeof rig>['s'];
 const focused: { sel: string; from: string | null }[] = [];
+const last = () => focused[focused.length - 1];
+/** The page's "the person did something else" (lib/movedOn), called by a test. */
+let moveOn: () => void = noop;
+/** Waits for each read, so a test acts while a Refresh runs. */
+function hold(s: Rig) {
+  let go: () => void = noop;
+  s.gate = new Promise<void>((r) => (go = r));
+  return async () => {
+    s.gate = null;
+    go();
+    await settle(24);
+  };
+}
 async function open(
   start?: Parameters<typeof rig>[0],
   lang: 'en' | 'vi' | 'pl' = 'en'
@@ -150,6 +164,12 @@ async function open(
         token: () => 'synthetic-token',
         handleError: (e: unknown) =>
           e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
+      },
+      'lib/movedOn': {
+        onMovedOn: (_from: string, moved: () => void) => {
+          moveOn = moved;
+          return noop;
+        },
       },
       'lib/focusHeading': {
         ...focusHeading,
@@ -1014,6 +1034,16 @@ for (const part of ['full', 'partial'] as const)
         'no false claim'
       );
       t.ok(item(m, 'JV-1007'), 'and it is there');
+      t.deepEqual(
+        last(),
+        {
+          sel: `#${sectionId(A2141)}-said`,
+          from: '[data-test=refresh]',
+        },
+        'brought into view, only from Refresh'
+      );
+      t.equal(m.one('match-said').props.id, `${sectionId(A2141)}-said`);
+      t.equal(m.one('match-said').props.role, 'status', 'still announced');
     } finally {
       m.unmount();
     }
@@ -1059,7 +1089,14 @@ test('fa6 page: no answer to a Take back: not known; the form and note stay; wri
       t.equal(s.reads, reads, 'nothing read');
       await press(m.one('refresh'));
       t.ok(item(m, 'JV-1020'), 'not written: the match is still there');
-      t.equal(held(m), '', 'and nothing more is said');
+      t.equal(held(m), '', 'and nothing is held');
+      t.match(
+        m.text('match-back-error'),
+        /^The match of JV-1020 still stands as of this Refresh, so it was not taken back by then/,
+        'the form says so, and no longer asks for a Refresh'
+      );
+      t.match(last().sel, /-back-error$/, 'brought into view');
+      t.equal(noteOf(m.one('match-back-note')), NOTE, 'the note stays');
       // Now the server had written it.
       s.matches.accounts = s.matches.accounts.filter((a) => a.inRegister);
       await press(m.one('refresh'));
@@ -1069,6 +1106,14 @@ test('fa6 page: no answer to a Take back: not known; the form and note stay; wri
         'gone: said, on its section'
       );
       t.equal(m.one('match-held').props.role, 'status', 'a status');
+      t.deepEqual(
+        last(),
+        {
+          sel: `#${sectionId(A2142)}-held`,
+          from: '[data-test=refresh]',
+        },
+        'brought into view, only from Refresh'
+      );
       t.notOk(item(m, 'JV-1020'), 'no row');
     } finally {
       m.unmount();
@@ -1155,6 +1200,204 @@ test('fa6 page: no answer about one match, then another’s refusal: the refusal
   }
 });
 
+test('fa6 page: no answer to a Match that wasn’t recorded: Refresh says so in the review, in view', async (t) => {
+  const { m, s } = await open();
+  try {
+    await review(m, 'JV-1007');
+    s.post = DROPS[0][1];
+    await send(m.one('match-form'));
+    await press(m.one('refresh'));
+    t.match(
+      m.text('match-refusal'),
+      /^JV-1007 has no match here as of this Refresh, so yours was not recorded by then\. You can confirm it again\.$/,
+      'its outcome'
+    );
+    t.match(last().sel, /-errors$/, 'brought into view');
+    t.equal(last().from, '[data-test=refresh]', 'only from Refresh');
+    t.equal(noteOf(m.one('match-note')), NOTE, 'the note stays');
+  } finally {
+    m.unmount();
+  }
+});
+
+test('fa6 page: the outcome waits for both reads, and never pulls back a person who has moved on; it is still said', async (t) => {
+  for (const moved of [false, true]) {
+    const { m, s } = await open();
+    try {
+      await review(m, 'JV-1007');
+      s.post = DROPS[0][1];
+      await send(m.one('match-form'));
+      const go = hold(s);
+      const n = focused.length;
+      void press(m.one('refresh'));
+      await settle(24);
+      t.equal(focused.length, n, 'nothing while it is read');
+      if (moved) moveOn();
+      await go();
+      t.match(m.text('match-refusal'), /as of this Refresh/, 'said');
+      t.equal(
+        focused.length,
+        moved ? n : n + 1,
+        moved ? 'moved on: left alone' : 'else brought into view, once'
+      );
+    } finally {
+      m.unmount();
+    }
+  }
+});
+
+test('fa6 page: Refresh with nothing unanswered moves no focus', async (t) => {
+  const { m } = await staleTakeBack();
+  try {
+    const n = focused.length;
+    await press(m.one('refresh'));
+    t.equal(focused.length, n, 'not moved');
+  } finally {
+    m.unmount();
+  }
+});
+
+test('fa6 page: no answer, then the Refresh fails: its Try again is brought into view, and then the outcome', async (t) => {
+  const { m, s } = await open();
+  try {
+    await review(m, 'JV-1007');
+    s.post = DROPS[0][1];
+    await send(m.one('match-form'));
+    s.failMatches = true;
+    await press(m.one('refresh'));
+    t.deepEqual(
+      last(),
+      { sel: '[data-test=matches-retry]', from: '[data-test=refresh]' },
+      'the next step'
+    );
+    t.match(m.text('match-refusal'), /isn't known/, 'still not known');
+    s.failMatches = false;
+    await press(m.one('matches-retry'));
+    t.match(m.text('match-refusal'), /as of this Refresh/, 'then known');
+    t.match(last().sel, /-errors$/, 'and in view');
+    t.equal(last().from, '[data-test=matches-error]', 'only from Try again');
+  } finally {
+    m.unmount();
+  }
+});
+
+test('fa6 page: the refusal leads to the match that stands now, which is marked when reached; only while its row is there', async (t) => {
+  const { m, s } = await staleTakeBack((x) => (x.failMatches = true));
+  const g = globalThis as unknown as { document: Any };
+  const was = g.document.getElementById;
+  const reached: string[] = [];
+  g.document.getElementById = (id: string) => ({
+    scrollIntoView: () => reached.push(`view ${id}`),
+    focus: () => reached.push(`focus ${id}`),
+  });
+  try {
+    t.equal(
+      m.byTest('match-held-go').length,
+      0,
+      'the row isn’t there: no control'
+    );
+    s.failMatches = false;
+    await press(m.one('matches-retry'));
+    t.equal(
+      m.text('match-held-go'),
+      "Go to JV-1010's current match",
+      'read: the control'
+    );
+    t.equal(
+      within(m.one('match-held'), 'match-held-go').length,
+      0,
+      'beside the alert, not announced with it'
+    );
+    t.equal(m.byTest('match-reached').length, 0, 'nothing marked yet');
+    await press(m.one('match-held-go'));
+    const id = String(item(m, 'JV-1010')!.props.id);
+    t.deepEqual(reached, [`view ${id}`, `focus ${id}`], 'to B’s row');
+    t.equal(
+      flat(within(item(m, 'JV-1010'), 'match-reached')[0]),
+      'Current match',
+      'marked in words'
+    );
+    t.ok(held(m), 'the refusal stays');
+    await press(within(item(m, 'JV-1010'), 'match-take-back')[0]);
+    t.equal(held(m), '', 'its Take back opened: the refusal goes');
+    t.equal(
+      m.byTest('match-reached').length,
+      1,
+      'the row stays marked while its form is open'
+    );
+    await press(m.one('match-back-cancel'));
+    t.equal(m.byTest('match-reached').length, 0, 'closed: no mark');
+  } finally {
+    g.document.getElementById = was;
+    m.unmount();
+  }
+});
+
+test('fa6 page: the match that stands now has lapsed: the control leads to its row there', async (t) => {
+  const { m } = await staleTakeBack((x) => {
+    const a = accountOf(x);
+    const b = a.matched.find((y) => y.id === B)!;
+    a.matched = a.matched.filter((y) => y !== b);
+    a.lapsed.push({ ...clone(a.lapsed[0]), id: B, entry: 'JV-1010' });
+  });
+  try {
+    await press(m.one('match-held-go'));
+    const row = m
+      .byTest('match-lapsed-item')
+      .find((n: TestNode) => n.props['data-entry'] === 'JV-1010');
+    t.equal(
+      within(row, 'match-reached').length,
+      1,
+      'marked in the lapsed list'
+    );
+    await press(m.one('refresh'));
+    t.equal(m.byTest('match-reached').length, 0, 'Refresh: no mark');
+  } finally {
+    m.unmount();
+  }
+});
+
+test('fa6 page: a refusal with no match standing has no such control', async (t) => {
+  const { m } = await staleTakeBack((x) => {
+    x.post = async () => {
+      throw refused('NOTHING_TO_UNDO', { takenBackBy: RAE, takenBackAt: WHEN });
+    };
+  });
+  try {
+    t.ok(held(m), 'the refusal');
+    t.equal(m.byTest('match-held-go').length, 0, 'no control');
+  } finally {
+    m.unmount();
+  }
+});
+
+test('fa6 lib: moved on: a key, a press or a scroll anywhere but on the control, once', (t) => {
+  type Seen = { type?: string; key?: string; target?: unknown };
+  const on = new Map<string, (e: Seen) => void>();
+  const doc = {
+    addEventListener: (x: string, f: (e: Seen) => void) => void on.set(x, f),
+    removeEventListener: (x: string) => void on.delete(x),
+  };
+  const inside = { closest: (s: string) => (s === '#go' ? {} : null) };
+  for (const type of MOVES) {
+    let n = 0;
+    onMovedOn('#go', () => n++, doc);
+    on.get(type)!({ type, key: 'Enter', target: inside });
+    t.equal(n, 0, `${type} on the control itself: no`);
+    on.get(type)!({ type, key: 'Enter', target: { closest: () => null } });
+    t.equal(n, 1, `${type} elsewhere: yes`);
+    t.equal(on.size, 0, 'and it stops listening');
+  }
+  let paged = 0;
+  onMovedOn('#go', () => paged++, doc);
+  on.get('keydown')!({ type: 'keydown', key: 'PageDown', target: inside });
+  t.equal(paged, 1, 'Page Down with focus still on it: yes');
+  const stop = onMovedOn('#go', () => t.fail('stopped'), doc);
+  stop();
+  t.equal(on.size, 0, 'stopped: nothing left listening');
+  t.end();
+});
+
 test('fa6 page: a server error that says so keeps its words', async (t) => {
   const { m, s } = await open();
   try {
@@ -1203,6 +1446,10 @@ test('fa6: words in en, vi and pl name everything they are given', (t) => {
     ['noAnswer.gone', ['JV-1']],
     ['noAnswer.notNow', ['JV-1']],
     ['noAnswer.backGone', ['JV-1']],
+    ['noAnswer.notMatched', ['JV-1']],
+    ['noAnswer.notTaken', ['JV-1']],
+    ['standing.go', ['JV-1']],
+    ['standing.mark', []],
     ['said.backCounting', ['JV-1', 'C!']],
     ['said.backStopped', ['JV-1']],
     ['said.change', ['N!', 'B!', 'F!']],

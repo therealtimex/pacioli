@@ -126,8 +126,15 @@ const props = defineProps<{
   hold?: (h: Omit<Held, 'account'>) => void;
   /** A refused Take back proved this match is gone: drop it, read again. */
   matchGone?: (id: string) => void;
-  /** A Take back got no answer: said by the page if a read shows it gone. */
-  unsureBack?: (b: { id: string; entry: string }) => void;
+  /**
+   * A send got no answer. A Take back's match (else null): the page says so
+   * if a read shows it gone.
+   */
+  unsure?: (b: { id: string; entry: string } | null) => void;
+  /** Goes up when a Refresh or Try again has read both lists. */
+  looked?: number;
+  /** Where that shows what became of the send: brought into view. */
+  found?: (sel: string) => void;
 }>();
 const emit = defineEmits<{
   (e: 'update:open', key: string | null): void;
@@ -191,6 +198,8 @@ interface Form {
 }
 const form = ref<Form | null>(null);
 const said = ref('');
+/** `said` is what became of a Confirm that got no answer. */
+let saidUnsure = false;
 const cand = computed(() => (form.value ? byEntry(form.value.entry) : undefined));
 /** Who may open a review on an entry (else Details). */
 const reviewable = (c: CandidateView) =>
@@ -370,15 +379,10 @@ const refusalText = computed(() => {
 const heldText = computed(() => {
   const h = props.held;
   if (!h) return '';
-  const shown =
-    h.standing !== null &&
-    [...props.view.matched, ...props.view.lapsed].some(
-      (m) => m.id === h.standing
-    );
   const next =
     h.standing === null
       ? ''
-      : shown
+      : standingRow.value
       ? t('assets.match.refused.then.takeBack')
       : props.stale
       ? t('assets.match.refused.then.trySee')
@@ -455,6 +459,7 @@ async function confirm() {
         }`;
     // After every await (the lead's rule): still my form? still the owner?
     if (form.value !== f) {
+      if (unsure && alive) props.unsure?.(null);
       // Another review is open: this one's answer is said above it, and that
       // review, its text and the focus are left alone.
       if ((old || unsure) && owns(tok))
@@ -475,7 +480,10 @@ async function confirm() {
         return;
       }
     }
-    if (unsure) f.unsure = true;
+    if (unsure) {
+      f.unsure = true;
+      props.unsure?.(null);
+    }
     f.refusal = {
       text: words,
       field: r?.field ?? null,
@@ -560,6 +568,7 @@ function notNow(f: Form, speak = true) {
     f.unsure ? 'assets.match.noAnswer.notNow' : 'assets.match.said.notNow',
     { entry }
   );
+  saidUnsure = f.unsure;
   void focusAfterIfStill(`#${key(entry)}-title`, `#${key(entry)}-detail`);
 }
 
@@ -573,6 +582,7 @@ function gone(f: Form, speak = true) {
     f.unsure ? 'assets.match.noAnswer.gone' : 'assets.match.said.gone',
     { entry }
   );
+  saidUnsure = f.unsure;
   void focusAfterIfStill(`#${props.sectionId}`, `#${key(entry)}-detail`);
 }
 
@@ -594,6 +604,40 @@ watch(
   }
 );
 
+/**
+ * Task fa6 (Product/UX answer 1, point 2): a Refresh or Try again has read
+ * both lists after a send that got no answer. Its outcome is said where the
+ * send was, and brought into view: recorded (the line above says so), or not
+ * by the time of this read, so the form no longer asks for a Refresh.
+ */
+watch(
+  () => props.looked,
+  () => {
+    const f = form.value;
+    if (said.value && saidUnsure) {
+      saidUnsure = false;
+      props.found?.(`#${props.sectionId}-said`);
+    } else if (f?.unsure && !f.saving) {
+      f.refusal = {
+        text: t('assets.match.noAnswer.notMatched', { entry: f.entry }),
+        field: null,
+      };
+      props.found?.(`#${f.key}-errors`);
+    }
+    const b = back.value;
+    if (
+      b?.unsure &&
+      !b.saving &&
+      [...props.view.matched, ...props.view.lapsed].some((m) => m.id === b.id)
+    ) {
+      b.error = t('assets.match.noAnswer.notTaken', { entry: b.entry });
+      props.found?.(`#${b.key}-back-error`);
+    }
+  },
+  // After the watcher above has closed or kept the review for this view.
+  { flush: 'post' }
+);
+
 /* ------------------------------------------------------------ matched */
 const matched = computed(() => matchedDetails(props.view));
 const history = computed(() => sortedHistory(props.view.history));
@@ -608,9 +652,39 @@ interface Back {
   note: string;
   noteError: string;
   error: string;
+  /** Task fa6: a send of this form got no answer. */
+  unsure: boolean;
   saving: boolean;
 }
 const back = ref<Back | null>(null);
+/**
+ * Task fa6 (Product/UX answer 1, point 3): the refusal's way to the match
+ * that stands now, only while its row is on the page, and the row marked
+ * once reached, until its form closes or the refusal goes.
+ */
+const standingRow = computed(() => {
+  const id = props.held?.standing;
+  return id
+    ? [...props.view.matched, ...props.view.lapsed].find((m) => m.id === id)
+    : undefined;
+});
+const reached = ref<string | null>(null);
+const rowId = (id: string) => `${matchKey(props.account, id)}-row`;
+function toStanding() {
+  const m = standingRow.value;
+  if (!m) return;
+  reached.value = m.id;
+  const el = document.getElementById(rowId(m.id));
+  el?.scrollIntoView?.({ block: 'center' });
+  el?.focus({ preventScroll: true });
+}
+watch(
+  () => [props.held, back.value?.id] as const,
+  ([h, open]) => {
+    if (reached.value !== h?.standing && reached.value !== open)
+      reached.value = null;
+  }
+);
 /** fa2b v5: whether this list is current, or kept from an earlier read. */
 const currentKey = computed(() =>
   props.stale ? 'assets.match.lapsed.stale' : 'assets.match.lapsed.current'
@@ -630,6 +704,7 @@ function openBack(id: string, entry: string, lapsed: boolean, m?: MatchedDetail)
     note: '',
     noteError: '',
     error: '',
+    unsure: false,
     saving: false,
   };
   void focusAfter(`#${k}-back-note`);
@@ -700,13 +775,14 @@ async function takeBack() {
         void focusAfterIfStill(`#${props.sectionId}-held`, from);
       return;
     }
-    if (unsure && alive) props.unsureBack?.({ id: b.id, entry: b.entry });
+    if (unsure && alive) props.unsure?.({ id: b.id, entry: b.entry });
     // After every await: still my form? (Not mine: mark nothing on it.)
     if (!mine) {
       if (unsure && owns(tok))
         holdHere({ tone: 'refused', text: words, standing: null });
       return;
     }
+    b.unsure = b.unsure || unsure;
     b.error = words;
     if (owns(tok)) void focusAfterIfStill(`#${b.key}-back-error`, from);
     return;
@@ -864,6 +940,7 @@ const docLink = (entry: string) => ({
     </details>
     <p
       v-if="said"
+      :id="`${sectionId}-said`"
       class="text-sm"
       role="status"
       tabindex="-1"
@@ -885,6 +962,15 @@ const docLink = (entry: string) => ({
     >
       {{ heldText }}
     </p>
+    <!-- Beside the alert, not in it: next after it by keyboard. -->
+    <Button
+      v-if="standingRow"
+      size="sm"
+      variant="outline"
+      data-test="match-held-go"
+      @click="toStanding"
+      >{{ t('assets.match.standing.go', { entry: standingRow.entry }) }}</Button
+    >
 
     <!-- Lapsed matches first (Product/UX S2-3): they never read as ties. -->
     <div v-if="view.lapsed.length" class="space-y-2" data-test="match-lapsed">
@@ -894,11 +980,20 @@ const docLink = (entry: string) => ({
       </p>
       <Notice
         v-for="l in view.lapsed"
+        :id="rowId(l.id)"
         :key="l.id"
         level="attention"
+        tabindex="-1"
+        :class="reached === l.id ? 'match-reached' : ''"
         :data-entry="l.entry"
         data-test="match-lapsed-item"
       >
+        <Badge
+          v-if="reached === l.id"
+          variant="info"
+          data-test="match-reached"
+          >{{ t('assets.match.standing.mark') }}</Badge
+        >
         <p class="break-words">
           <router-link class="link mono" :to="docLink(l.entry)">{{
             l.entry
@@ -1728,11 +1823,19 @@ const docLink = (entry: string) => ({
       <ul class="space-y-2">
         <li
           v-for="m in matched"
+          :id="rowId(m.id)"
           :key="m.id"
-          class="space-y-1"
+          tabindex="-1"
+          :class="['space-y-1', reached === m.id ? 'match-reached' : '']"
           :data-entry="m.entry"
           data-test="match-matched-item"
         >
+          <Badge
+            v-if="reached === m.id"
+            variant="info"
+            data-test="match-reached"
+            >{{ t('assets.match.standing.mark') }}</Badge
+          >
           <p class="break-words">
             <router-link class="link mono" :to="docLink(m.entry)">{{
               m.entry
@@ -1909,6 +2012,11 @@ const docLink = (entry: string) => ({
 </template>
 
 <style>
+/* The match a refusal led to: a bar and its label, not colour alone. */
+.match-reached {
+  border-left: 4px solid var(--color-focus);
+  padding-left: 0.75rem;
+}
 .cell-detail {
   padding: 0.75rem 1rem;
 }
