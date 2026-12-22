@@ -798,6 +798,40 @@ test('issue 136 (task hh4): 01/CNKD’s provisional PIT and 30% block; 02/CNKD-T
       ),
     '[10a]–[10e] indented under [10]'
   );
+  t.notOk(m.one('household-returns-qtt-line10'), 'no payment closed for less');
+  // Issue 272: what payments closed for less put in the costs, under [10e].
+  const note = (key: string, en: string) => ({
+    key,
+    words: { en, vi: en, pl: en },
+  });
+  const less = await card({
+    ...RETURNS_QTT,
+    settlement: {
+      ...RETURNS_QTT.settlement!,
+      notes: [
+        ...RETURNS_QTT.settlement!.notes,
+        note('costsNotPaid', 'Sample not paid'),
+        note('costsLetOff', 'Sample let off'),
+        note('costsNotPaidBack', 'Sample not paid back'),
+      ],
+    },
+  } as HouseholdReturnsCard);
+  t.deepEqual(
+    less.byTest('household-returns-qtt-line10').map((r) => flat(r).trim()),
+    ['Sample not paid', 'Sample let off', 'Sample not paid back'],
+    'each in a row of its own'
+  );
+  const order = less
+    .byTest('household-returns-qtt')[0]
+    .children.flatMap((c) => (c.kind === 'element' ? c.children : []))
+    .flatMap((c) => (c.kind === 'element' ? [c] : []))
+    .map((r) => String(r.props['data-code'] ?? r.props['data-key'] ?? ''));
+  t.equal(
+    order[order.indexOf('costsNotPaid') - 1],
+    '10e',
+    `directly under [10e] (${order.join(' ')})`
+  );
+  less.unmount();
   t.ok(
     m.before('household-returns-qtt', 'household-returns-qtt-after') &&
       m.before('household-returns-qtt-after', 'household-returns-qtt-refund') &&

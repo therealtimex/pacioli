@@ -191,6 +191,7 @@
  *   corrects it with a credit note and a new invoice, for the owner to
  *   approve.
  */
+import { inBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
@@ -574,8 +575,8 @@ export async function scanLines(
         sgGstCodeSide(template) === side &&
         (!GST_F5_TWO_SIDED_CODES.includes(template) ||
           packTwoSided.has(template)),
-      base: fromMoney(base.mul(rate)),
-      gst: fromMoney(gst.mul(rate)),
+      base: fromMoney(inBooks(base, rate)),
+      gst: fromMoney(inBooks(gst, rate)),
     });
   }
   return out;
@@ -869,7 +870,7 @@ async function invoiceParts(
     : afterTax
     ? invoice.getTotalDiscount()
     : invoice.getInvoiceDiscountAmount();
-  const off = abs(roundHalfAwayFromZero(fromMoney(outside.mul(rate)), 2));
+  const off = abs(roundHalfAwayFromZero(fromMoney(inBooks(outside, rate)), 2));
   return {
     schemaName,
     name: record.name,

@@ -34,6 +34,7 @@
  * a batch. The tax moves at the invoice's rate: it is the posted amount
  * that moves, so no exchange difference arises on it.
  */
+import { inBooks } from './bookRate';
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
@@ -96,7 +97,7 @@ export async function heldTaxMovesOf(
       rate: details.rate,
       amount: zero,
     };
-    entry.amount = entry.amount.add(taxAmount.mul(exchangeRate ?? 1));
+    entry.amount = entry.amount.add(inBooks(taxAmount, exchangeRate ?? 1));
     byTarget.set(target, entry);
   }
 

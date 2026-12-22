@@ -62,6 +62,7 @@ import {
 import { oldWriteOffRows, oldWriteOffWords } from './oldWriteOffs';
 import type { CorrectedTax } from './correctedTax';
 import type { OldWriteOffs } from './oldWriteOffs';
+import type { WriteOffCost } from './writeOffCosts';
 import {
   businessLineShares,
   NO_BUSINESS_LINE,
@@ -210,6 +211,8 @@ export interface BookSection {
   oldWriteOffs?: OldWriteOffs;
   /** Issue 279: what a tax book showed too high before (correctedTax.ts). */
   correctedTax?: CorrectedTax[];
+  /** Issue 272: payments closed for less, inside a costs book's costs. */
+  writeOffCosts?: WriteOffCost[];
   opening: string;
   debit: string;
   credit: string;

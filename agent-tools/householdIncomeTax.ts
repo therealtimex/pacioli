@@ -29,6 +29,8 @@ import {
   stockValueTie,
 } from 'models/inventory/stockReads';
 import { VN_S2C_HKD } from 'regional/books/vnTT152';
+import { WRITE_OFF_COST_WORDS } from 'regional/books/vnWriteOffCosts';
+import type { WriteOffCostKind } from 'regional/books/vnWriteOffCosts';
 import { HOUSEHOLD_OWNER_WORDS } from 'regional/vnHouseholdOwner';
 import { basisWords, fillReturnWords } from 'regional/vnHouseholdReturns';
 import {
@@ -71,6 +73,9 @@ export type HouseholdSettlementNote =
   | 'underOnIncome'
   | 'loss'
   | 'outsideCosts'
+  | 'costsNotPaid'
+  | 'costsLetOff'
+  | 'costsNotPaidBack'
   | 'ownerToCheck'
   | 'provisionalWorkedOut'
   | 'reduction398'
@@ -83,6 +88,13 @@ export type HouseholdSettlementNote =
   | 'taxCodeMissing'
   | 'inProgress'
   | 'notCovered';
+
+const WRITE_OFF_NOTES: Record<WriteOffCostKind, HouseholdSettlementNote> = {
+  notPaid: 'costsNotPaid',
+  letOff: 'costsLetOff',
+  letOffIncome: 'costsLetOff',
+  notPaidBack: 'costsNotPaidBack',
+};
 
 const TAX_CODE_MISSING: HouseholdWords = {
   en: 'The tax code isn’t set: add it in Settings → Company.',
@@ -378,6 +390,14 @@ export async function householdIncomeSettlement(
   if (!outside.isZero())
     note('outsideCosts', HOUSEHOLD_INCOME_WORDS.outsideCosts, {
       amount: amountText(outside),
+    });
+  // Issue 272: payments closed for less, in [10] through S2c-HKD.
+  const closedForLess = book.sections.find(
+    (x) => x.key === 'costs'
+  )?.writeOffCosts;
+  for (const { kind, amount } of closedForLess ?? [])
+    note(WRITE_OFF_NOTES[kind], WRITE_OFF_COST_WORDS[kind], {
+      amount: householdAmountWords(amount),
     });
   // Issue 138 (task vn9): entries that may be the owner's own money.
   const toCheck = book.beside?.toCheck;

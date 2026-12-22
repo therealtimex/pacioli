@@ -65,12 +65,12 @@ async function post(documents: { schemaName: string; name: string }[]) {
   );
   return write('submit_batch', { batchId: r.batch.id });
 }
-async function bill(party: string, rate: string, exchangeRate: string) {
+async function bill(party: string, rate: string, vndRate: string) {
   const pi = await write('create_draft_purchase_invoice', {
     party,
     date: '2026-08-04',
     payableAccount: acc('331'),
-    exchangeRate,
+    vndRate,
     items: [{ item: 'Contract work', quantity: 1, rate, tax: null }],
   });
   await post([{ schemaName: 'PurchaseInvoice', name: pi.name }]);
@@ -154,7 +154,7 @@ test('setup: a VND bank account and three contractors', async (t) => {
 
 let voucher = '';
 test('a VND invoice paid from a VND account at 25,400: the tax on the đồng paid', async (t) => {
-  const inv = await bill(VND_PARTY, '100000000', '0.00004');
+  const inv = await bill(VND_PARTY, '100000000', '25000');
   const r = await pay(inv, '100000000', AT);
   const f = r.fct;
   t.deepEqual(
@@ -227,7 +227,7 @@ test('the return reads the same đồng; its ledger check in USD ties', async (t
 });
 
 test('a changed rate is a changed payment: the approval is stale', async (t) => {
-  const inv = await bill(VND_PARTY, '20000000', '0.00004');
+  const inv = await bill(VND_PARTY, '20000000', '25000');
   const r = await pay(inv, '20000000', AT);
   const name = r.journalEntry.name as string;
   const req = await write('request_batch_approval', {
@@ -261,13 +261,25 @@ test('a changed rate is a changed payment: the approval is stale', async (t) => 
 });
 
 test('price excludes the taxes: grossed up, the borne tax in USD at the rate', async (t) => {
-  const inv = await bill(BORNE, '45000000', '0.00004');
+  const inv = await bill(BORNE, '45000000', '25000');
   const r = await pay(inv, '45000000', AT);
   t.deepEqual(
     [r.fct.drafted, r.fct.paid, r.fct.base],
     [true, '45000000.00', '50000000.00']
   );
   t.comment(JSON.stringify(lines(r.journalEntry)));
+  t.end();
+});
+
+test('issue 276: billed and paid at 25,400: no exchange difference', async (t) => {
+  const inv = await bill(VND_PARTY, '100000000', '25400');
+  const r = await pay(inv, '100000000', AT);
+  const l = lines(await doc_(r.journalEntry.name));
+  const by = (code: string) => l.filter((x: Any) => x[0] === code);
+  // 100,000,000 / 25,400 = 3,937.01 = 3,543.31 + 196.85 + 196.85.
+  t.deepEqual(by('331')[0].slice(1, 3), ['3937.01', '0.00'], 'the payable');
+  t.deepEqual(by('1121-09')[0].slice(1, 3), ['0.00', '3543.31'], 'the cash');
+  t.equal(l.length, 4, 'and the two taxes, nothing else');
   t.end();
 });
 
@@ -342,7 +354,7 @@ test('refused by name: neither rate, both disagreeing, vndRate out of place', as
   );
   t.ok(/give vndRate/.test(neither.message), neither.message);
 
-  const inv = await bill(VND_PARTY, '10000000', '0.00004');
+  const inv = await bill(VND_PARTY, '10000000', '25000');
   const none = await refused('create_draft_payment', {
     invoiceType: 'PurchaseInvoice',
     invoice: inv,
@@ -352,7 +364,21 @@ test('refused by name: neither rate, both disagreeing, vndRate out of place', as
     paymentMethod: 'Cash',
   });
   t.equal(none.code, 'VALIDATION_ERROR');
-  t.ok(/give vndRate instead/.test(none.message), none.message);
+  t.ok(/^vndRate: .*give vndRate, the đồng/.test(none.message), none.message);
+  // Issue 276: exchangeRate alone has too few decimals for a đồng.
+  const alone = await refused('create_draft_payment', {
+    invoiceType: 'PurchaseInvoice',
+    invoice: inv,
+    amount: '10000000',
+    date: '2026-08-21',
+    cashAccount: acc('1121-02'),
+    paymentMethod: 'Cash',
+    exchangeRate: '0.000039',
+  });
+  t.ok(
+    /^exchangeRate: .*give vndRate.*leave exchangeRate out/.test(alone.message),
+    alone.message
+  );
 
   const both = await refused('create_draft_payment', {
     invoiceType: 'PurchaseInvoice',
@@ -396,11 +422,26 @@ test('refused by name: neither rate, both disagreeing, vndRate out of place', as
 
 test('exchangeRate only: the return reads its line rate, to a VND rate’s 9 decimals', async (t) => {
   // Verifier v33 S3: 1 / 0.000039 = 25641.02564102564… has more decimals
-  // than a VND rate (VND_RATE_PATTERN); get_fct_return threw on it.
-  const inv = await bill(VND_PARTY, '30000000', '0.00004');
-  const p = await pay(inv, '30000000', { exchangeRate: '0.000039' });
-  t.deepEqual([p.fct.drafted, 'vndRate' in p], [true, false]);
-  await post([{ schemaName: 'JournalEntry', name: p.journalEntry.name }]);
+  // than a VND rate (VND_RATE_PATTERN); get_fct_return threw on it. The
+  // voucher as create_draft_payment made it until issue 276.
+  const inv = await bill(VND_PARTY, '30000000', '25000');
+  const rate = { exchangeRate: '0.000039' };
+  const p = await write('create_draft_journal_entry', {
+    date: '2026-08-20',
+    lines: [
+      {
+        account: acc('331'),
+        foreignDebit: '30000000',
+        ...rate,
+        party: VND_PARTY,
+        against: { schemaName: 'PurchaseInvoice', name: inv },
+      },
+      { account: acc(VND_BANK), foreignCredit: '27000000', ...rate },
+      { account: '33311', credit: '58.5' },
+      { account: '3334', credit: '58.5' },
+    ],
+  });
+  await post([{ schemaName: 'JournalEntry', name: p.name }]);
   const r = await read('get_fct_return', {
     period: '2026-08',
     contractors: [

@@ -5,6 +5,7 @@
  * is held. The figures only; the line for older copies is in
  * testVatShownBefore279. Synthetic companies (rule 9).
  */
+import { createSubAccount } from 'models/baseModels/Account/accountCode';
 import { dateIn } from 'models/companyTimeZone';
 import test from 'tape';
 import type { Any, Co } from './heldVatCompany';
@@ -260,6 +261,44 @@ test('S3b, the input side: a supplier’s refund to us isn’t input tax refunde
     [await name('1331-01'), 1000, 0],
   ]);
   t.deepEqual(await read(), ['5000.00', '0.00', '5000.00'], 'only moved');
+  // A purchase of its own beside 1,000 really refunded: read as before, so
+  // the purchase's VAT on the other account doesn't hide the refund.
+  await c.journal('2026-08-14', [
+    ['6422', 20000, 0],
+    [await name('1331-01'), 2000, 0],
+    ['1111', 0, 22000],
+    ['1111', 1000, 0],
+    [await name('1331-02'), 0, 1000],
+  ]);
+  t.deepEqual(
+    await read(),
+    ['7000.00', '1000.00', '6000.00'],
+    'a purchase and a refund in one entry: 1,000 refunded'
+  );
+});
+
+test('S2a: a move is taken once where one entry debits two accounts', async (t) => {
+  const c = await company('micro', FROM, TO, [
+    'revenuePercent',
+    'taxableIncome',
+  ]);
+  await c.pay({ ...at, held: true });
+  const other = await createSubAccount(c.fyo, {
+    parent: '33311',
+    code: '33311-03',
+    name: 'Due too (synthetic)',
+  });
+  // 7,000 off two accounts: 2,000 put back to held, 5,000 paid.
+  await c.journal('2026-08-20', [
+    [await due(c), 3000, 0],
+    [other.name, 4000, 0],
+    [await held(c), 0, 2000],
+    ['1111', 0, 5000],
+  ]);
+  const b = await c.book('VN-S2a-DNSN', FROM, TO);
+  t.ok(tied(b), 'ties');
+  const f = fixed(b, 'amount');
+  t.deepEqual([f.paid, f.closingPayable], ['5000.00', '5000.00']);
 });
 
 test('VAT held outside the book’s accounts moves too', async (t) => {

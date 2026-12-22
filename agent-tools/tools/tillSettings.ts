@@ -134,7 +134,10 @@ export async function companyPartyAccounts(
 /**
  * A party's receivable or payable account, checked: a leaf, enabled account
  * of the role's type (Receivable for a customer, Payable for a supplier,
- * either for Both), in the party's currency. Returns the account's name.
+ * either for Both), in the party's currency or, issue 276, the company's:
+ * a party in another currency has its invoices on the company's own account
+ * (only journal entries post to one in another currency). Returns the
+ * account's name.
  */
 export async function checkPartyAccount(
   fyo: Fyo,
@@ -160,7 +163,7 @@ export async function checkPartyAccount(
   const company = companyCurrency(fyo);
   const partyCurrency = party.currency || company;
   const accountCurrency = acc.currency || company;
-  if (partyCurrency !== accountCurrency)
+  if (partyCurrency !== accountCurrency && accountCurrency !== company)
     throw fieldError(
       field,
       `"${acc.name}" is in ${accountCurrency}; ${party.name} is in ${partyCurrency}`
@@ -181,7 +184,7 @@ const partyAccountInput = s.object({
   account: s.string({
     max: 200,
     description:
-      "Its receivable account (a customer), payable account (a supplier), either for Both: a leaf, enabled account of that type, in the party's currency. Its new invoices post to it; posted ones keep theirs.",
+      "Its receivable account (a customer), payable account (a supplier), either for Both: a leaf, enabled account of that type, in the company's currency (its invoices post to it, whatever currency they are in) or the party's. Its new invoices post to it; posted ones keep theirs.",
   }),
 });
 
@@ -189,7 +192,7 @@ export const updatePartyAccountTool: WriteTool = {
   name: 'update_party_account',
   kind: 'write',
   description:
-    "#21: set a party's receivable or payable account (Party.defaultAccount), the one its new invoices post to (a till sale needs its customer's). Refused: a group or disabled account, an account of another type (Receivable for a customer, Payable for a supplier), another currency than the party's. Posted invoices keep theirs. Audited (SettingChanged).",
+    "#21: set a party's receivable or payable account (Party.defaultAccount), the one its new invoices post to (a till sale needs its customer's). Refused: a group or disabled account, an account of another type (Receivable for a customer, Payable for a supplier), a currency that is neither the company's nor the party's. Posted invoices keep theirs. Audited (SettingChanged).",
   input: partyAccountInput,
   async run(ctx, input: InferShape<typeof partyAccountInput.shape>, call) {
     const { fyo } = ctx;

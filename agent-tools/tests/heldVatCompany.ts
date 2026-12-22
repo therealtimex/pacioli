@@ -312,7 +312,9 @@ export async function company(
         entryType: 'Journal Entry',
         date: new Date(date),
         accounts: lines.map(([code, debit, credit, party]) => ({
-          account: rows.some((r) => r.name === code) ? code : acc(code),
+          account: rows.some((r) => r.accountNumber === code)
+            ? acc(code)
+            : code,
           debit: fyo.pesa(debit),
           credit: fyo.pesa(credit),
           ...(party ? { party } : {}),

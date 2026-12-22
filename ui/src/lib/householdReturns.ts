@@ -416,6 +416,8 @@ export const reductionShown = (r: ReturnReduction | null | undefined) =>
 export const SETTLEMENT_NOTES = {
   /** Directly above the table: they change how every figure reads. */
   above: ['inProgress', 'mixedYear'],
+  /** Issue 272: under [10e]'s row: payments closed for less, in [10]. */
+  line10: ['costsNotPaid', 'costsLetOff', 'costsNotPaidBack'],
   /** Under [13]'s row, where its 0 needs them (S4-5). */
   line13: ['underOnIncome', 'loss'],
   /**

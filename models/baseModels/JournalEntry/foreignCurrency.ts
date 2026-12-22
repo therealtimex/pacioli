@@ -56,8 +56,14 @@ import {
   isForeignCurrencyDoc,
   laterDocumentsOf,
   PendingSettlement,
-  rateString,
 } from 'models/baseModels/Invoice/foreignInvoice';
+import {
+  atStoredRate,
+  divisorOf,
+  printedRate,
+  rateString,
+  toBooks,
+} from 'models/baseModels/Invoice/bookRate';
 import {
   parseCalendarDate,
   storedCalendarDate,
@@ -596,6 +602,7 @@ async function settleTransactionAmounts(
         (l.credit as Money) ?? fyo.pesa(0)
       );
     } else {
+      // By the stored rate, as the draft was saved (before issue 276).
       const unsigned =
         num(l.exchangeRate) > 0
           ? round(
@@ -790,11 +797,9 @@ export async function applyForeignCurrency(
   const self = entry.name
     ? { schemaName: entry.schemaName, name: entry.name }
     : undefined;
-  const running = new Map<string, ForeignBalance>();
-
-  // Gain positive: credit lines posted below, debit lines posted above, their
-  // transaction-rate amounts.
-  let difference = zero;
+  // Each foreign line, with the balance it moves as it is before the entry.
+  const moves: ForeignMove[] = [];
+  const opening = new Map<string, ForeignBalance>();
   for (const line of lines) {
     if (!line.currency || line.fxAdjustment) {
       continue;
@@ -806,18 +811,10 @@ export async function applyForeignCurrency(
       continue; // validate() reports it
     }
 
-    const decimals = currencyDecimals(line.currency);
-    const amount = roundHalfAwayFromZero(
-      fyo.pesa(String(movement.amount)),
-      decimals
-    );
-    const rate = num(line.exchangeRate);
     // A rate-less line's transaction amount is kept apart from its debit or
     // credit, which hold the posted amount after the first run.
-    const atRate =
-      rate > 0
-        ? round(amount.mul(rateString(rate)))
-        : round((line.transactionAmount as Money) ?? zero);
+    const rate = num(line.exchangeRate);
+    const stated = round((line.transactionAmount as Money) ?? zero);
     if (rate > 0 && hasAmount(line.transactionAmount)) {
       line.transactionAmount = null; // the rate decides
     }
@@ -828,50 +825,41 @@ export async function applyForeignCurrency(
     const key = invoice
       ? `invoice:${invoice.schemaName}:${invoice.name}`
       : account;
-    const balance =
-      running.get(key) ??
-      (invoice
-        ? await invoiceBalance(fyo, invoice, entry.name)
-        : await getForeignBalance(fyo, account, date, self));
-    const signed = movement.side === 'debit' ? amount : amount.neg();
-
-    let posted = atRate;
-    if (
-      sign(balance.foreign) !== 0 &&
-      sign(signed) === -sign(balance.foreign)
-    ) {
-      // Takes from the balance: the part up to the balance at the book rate.
-      const available = balance.foreign.abs();
-      const taken = amount.lte(available) ? amount : available;
-      const atBook = taken.eq(available)
-        ? balance.base.abs()
-        : round(balance.base.abs().mul(taken).div(available));
-      const rest = amount.sub(taken);
-      if (!rest.isZero() && !(rate > 0)) {
-        throw new ForeignCurrencyError(
-          'EXCHANGE_RATE_REQUIRED',
-          `${account}: the line takes more than the ${line.currency} ` +
-            `balance; give exchangeRate for the rest.`
-        );
-      }
-
-      posted = atBook.add(
-        rest.isZero() ? zero : round(rest.mul(rateString(rate)))
+    if (!opening.has(key)) {
+      opening.set(
+        key,
+        invoice
+          ? await invoiceBalance(fyo, invoice, entry.name)
+          : await getForeignBalance(fyo, account, date, self)
       );
-      const delta = atRate.sub(posted);
-      difference =
-        movement.side === 'credit'
-          ? difference.add(delta)
-          : difference.sub(delta);
     }
-
-    line.debit = movement.side === 'debit' ? posted : zero;
-    line.credit = movement.side === 'credit' ? posted : zero;
-    running.set(key, {
-      foreign: balance.foreign.add(signed),
-      base: balance.base.add(movement.side === 'debit' ? posted : posted.neg()),
+    moves.push({
+      line,
+      key,
+      side: movement.side,
+      amount: roundHalfAwayFromZero(
+        fyo.pesa(String(movement.amount)),
+        currencyDecimals(line.currency)
+      ),
+      rate,
+      stated,
     });
   }
+
+  let result = postMoves(moves, opening, toBooks, baseDecimals);
+  // Issue 276: an entry saved with the amounts its stored rate gave before
+  // keeps them.
+  if (moves.some((m) => divisorOf(m.rate))) {
+    const before = postMoves(moves, opening, atStoredRate, baseDecimals);
+    if (keepsSavedAmounts(entry, lines, generated, result, before)) {
+      result = before;
+    }
+  }
+  for (const { line, side, posted } of result.moves) {
+    line.debit = side === 'debit' ? posted : zero;
+    line.credit = side === 'credit' ? posted : zero;
+  }
+  let difference = result.difference;
 
   // Issue 230: the generated exchange line takes the rounding. A line
   // written in the company currency (a bank line) may be rounded another
@@ -909,6 +897,125 @@ export async function applyForeignCurrency(
   entry.accounts = rows;
   entry._setChildDocsIdx();
   return difference;
+}
+
+interface ForeignMove {
+  line: Line;
+  /** The invoice or account whose balance the line moves. */
+  key: string;
+  side: 'debit' | 'credit';
+  amount: Money;
+  rate: number;
+  /** A rate-less line's company amount. */
+  stated: Money;
+}
+
+interface PostedMoves {
+  moves: (ForeignMove & { posted: Money })[];
+  /** Gain positive. */
+  difference: Money;
+}
+
+/**
+ * The foreign lines' posted amounts and their exchange difference, with an
+ * amount at a rate worked out by `way`. Nothing is written.
+ */
+function postMoves(
+  moves: ForeignMove[],
+  opening: Map<string, ForeignBalance>,
+  way: typeof toBooks,
+  decimals: number
+): PostedMoves {
+  const running = new Map(opening);
+  const out: PostedMoves['moves'] = [];
+  // Gain positive: credit lines posted below, debit lines posted above, their
+  // transaction-rate amounts.
+  let difference: Money | null = null;
+  for (const move of moves) {
+    const { line, key, side, amount, rate } = move;
+    const zero = amount.mul(0);
+    difference ??= zero;
+    const atRate = rate > 0 ? way(amount, rate, decimals) : move.stated;
+    const balance = running.get(key)!;
+    const signed = side === 'debit' ? amount : amount.neg();
+    let posted = atRate;
+    if (
+      sign(balance.foreign) !== 0 &&
+      sign(signed) === -sign(balance.foreign)
+    ) {
+      // Takes from the balance: the part up to the balance at the book rate.
+      const available = balance.foreign.abs();
+      const taken = amount.lte(available) ? amount : available;
+      const atBook = taken.eq(available)
+        ? balance.base.abs()
+        : roundHalfAwayFromZero(
+            balance.base.abs().mul(taken).div(available),
+            decimals
+          );
+      const rest = amount.sub(taken);
+      if (!rest.isZero() && !(rate > 0)) {
+        throw new ForeignCurrencyError(
+          'EXCHANGE_RATE_REQUIRED',
+          `${line.account!}: the line takes more than the ${line.currency!} ` +
+            `balance; give exchangeRate for the rest.`
+        );
+      }
+
+      posted = atBook.add(rest.isZero() ? zero : way(rest, rate, decimals));
+      const delta = atRate.sub(posted);
+      difference =
+        side === 'credit' ? difference.add(delta) : difference.sub(delta);
+    }
+
+    out.push({ ...move, posted });
+    running.set(key, {
+      foreign: balance.foreign.add(signed),
+      base: balance.base.add(side === 'debit' ? posted : posted.neg()),
+    });
+  }
+
+  return { moves: out, difference: difference ?? moves[0]?.amount.mul(0) };
+}
+
+/**
+ * Issue 276: whether an entry was saved with the amounts the stored rate
+ * gave before (`before`), not those at the printed rate (`now`): its rows
+ * hold them, or its company-currency rows balance with them only. A new entry
+ * whose company-currency row was given at the old figure takes that way too:
+ * the row as given wins, by a few cents, and the entry balances.
+ */
+function keepsSavedAmounts(
+  entry: ForeignCurrencyEntry,
+  lines: Line[],
+  generated: Line[],
+  now: PostedMoves,
+  before: PostedMoves
+): boolean {
+  const net = (l: Line, zero: Money) =>
+    ((l.debit as Money) ?? zero).sub((l.credit as Money) ?? zero);
+  const zero = now.difference.mul(0);
+  const total = (rows: Line[]) =>
+    rows.reduce((a, l) => a.add(net(l, zero)), zero);
+  const signed = (m: PostedMoves['moves'][number]) =>
+    m.side === 'debit' ? m.posted : m.posted.neg();
+  const holds = (p: PostedMoves) =>
+    p.moves.every((m) => net(m.line, zero).eq(signed(m))) &&
+    // Its exchange line may hold the rounding too (issue 230).
+    total(generated)
+      .neg()
+      .eq(roundingTaken(entry, lines, p.moves.length, p.difference));
+  if (holds(now)) {
+    return false;
+  }
+  if (holds(before)) {
+    return true;
+  }
+
+  const own = new Set(now.moves.map((m) => m.line));
+  const others = total(lines.filter((l) => !own.has(l)));
+  const balanced = (p: PostedMoves) =>
+    p.moves.reduce((a, m) => a.add(signed(m)), others).eq(p.difference);
+  return !balanced(now) && balanced(before);
 }
 
 /**
@@ -1176,6 +1283,13 @@ export async function revalueForeignCurrencyAccounts(
   }
 
   const basis = revaluationBasisOf(date, input);
+  // Issue 276: a rate for đồng is written as the bank prints it.
+  const rateWords = (c: string, r: string, number = (v: string) => v) => {
+    const printed = c === 'VND' && base !== 'VND' ? printedRate(r) : null;
+    return printed
+      ? `1 ${base} = ${number(printed)} ${c}`
+      : `${c} ${number(r)}`;
+  };
   const entry = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType: 'Exchange Rate Revaluation',
     date: parseCalendarDate(date),
@@ -1188,7 +1302,7 @@ export async function revalueForeignCurrencyAccounts(
             .map(([c, r]) =>
               typeof r === 'object'
                 ? `${c} receivable ${r.receivable}, payable ${r.payable}`
-                : `${c} ${r}`
+                : rateWords(c, r)
             )
             .join('; ')}`
         : // Task lr1: vi or pl, the rates and date in its format.
@@ -1203,7 +1317,7 @@ export async function revalueForeignCurrencyAccounts(
                     remarkNumber(language, String(r.receivable)),
                     remarkNumber(language, String(r.payable))
                   )
-                : `${c} ${remarkNumber(language, String(r))}`
+                : rateWords(c, r, (v) => remarkNumber(language, v))
             )
             .join('; ')}`
     ),
@@ -1325,6 +1439,15 @@ export async function assertRevaluationCurrent(entry: Doc): Promise<void> {
   );
   const now = keys(rebuilt.rows as Record<string, unknown>[]);
   if (draft.join('\n') !== now.join('\n')) {
+    // Issue 276: one drafted with the amounts the stored rate gave before
+    // keeps them, when the books still give the same.
+    const before = await buildRevaluation(fyo, basis, atStoredRate);
+    if (
+      draft.join('\n') ===
+      keys(before.rows as Record<string, unknown>[]).join('\n')
+    ) {
+      return;
+    }
     const fmt = (k: string[]) => (k.length ? k.join('; ') : 'no lines');
     throw stale(`draft: ${fmt(draft)}; now: ${fmt(now)}`);
   }
@@ -1532,11 +1655,14 @@ export async function foreignAccountsNotRevalued(
     const last = covering[covering.length - 1];
     const atItsRate =
       !!last &&
-      round(
-        balance.foreign.mul(
-          rateString(rateFor(last.basis.rates[currency], side)!)
-        )
-      ).eq(balance.base);
+      // At the printed rate, or as a revaluation before issue 276 left it.
+      [toBooks, atStoredRate].some((way) =>
+        way(
+          balance.foreign,
+          rateFor(last.basis.rates[currency], side)!,
+          currencyDecimals(base)
+        ).eq(balance.base)
+      );
     if (atItsRate) {
       continue;
     }
@@ -1637,7 +1763,8 @@ export async function foreignInvoicesNotRevalued(
 
 async function buildRevaluation(
   fyo: Fyo,
-  input: RevaluationInput
+  input: RevaluationInput,
+  way: typeof toBooks = toBooks
 ): Promise<{
   date: string;
   lines: RevaluationLine[];
@@ -1719,7 +1846,7 @@ async function buildRevaluation(
       );
     }
 
-    const revalued = round(balance.foreign.mul(rateString(rate)));
+    const revalued = way(balance.foreign, rate, currencyDecimals(base));
     const difference = revalued.sub(balance.base);
     lines.push({
       side,
@@ -1787,7 +1914,7 @@ async function buildRevaluation(
 
       const foreign = sales ? position.foreign : position.foreign.neg();
       const book = sales ? position.base : position.base.neg();
-      const revalued = round(foreign.mul(rateString(rate)));
+      const revalued = way(foreign, rate, currencyDecimals(base));
       const difference = revalued.sub(book);
       lines.push({
         invoice: {

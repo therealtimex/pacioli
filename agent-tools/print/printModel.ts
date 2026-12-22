@@ -67,6 +67,7 @@ import {
   companyContact,
   partyContact,
 } from '../tools/contacts';
+import { vndRateView } from '../vndRate';
 
 const SALES_ORDER = 'SalesOrder';
 const PURCHASE_ORDER = 'PurchaseOrder';
@@ -182,6 +183,11 @@ export interface PrintModel {
   currency: string;
   /** Foreign-currency documents: the rate to the company currency. */
   exchangeRate: number | null;
+  /**
+   * Issue 276: a document in VND on other books, its rate as the bank
+   * prints it: the đồng (`rate`) for one unit of the books' `currency`.
+   */
+  dongRate?: { rate: string; currency: string };
   company: PrintParty;
   party: PrintParty | null;
   /** Invoices: their lines, taxes and totals. */
@@ -655,10 +661,14 @@ async function storedModel(
 
   const isOrder = (ORDERS as readonly string[]).includes(schemaName);
   const rate = Number(doc.exchangeRate ?? 1);
+  const dong = vndRateView(fyo, doc.currency, rate).vndRate;
   return {
     ...base,
     currency: str(doc.currency) ?? companyCurrency(fyo),
     exchangeRate: rate && rate !== 1 ? rate : null,
+    ...(dong
+      ? { dongRate: { rate: dong, currency: companyCurrency(fyo) } }
+      : {}),
     lines: ((doc.items as Doc[]) ?? []).map((row) => ({
       item: row.item as string,
       description: str(row.description),

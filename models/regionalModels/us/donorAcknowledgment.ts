@@ -20,6 +20,7 @@
  *
  * Nothing here posts or changes a document.
  */
+import { inBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
@@ -877,7 +878,7 @@ async function discountedNets(
   // From the stored total in the company's currency, as it posted.
   const rate = invoice.exchangeRate || 1;
   const charged = (invoice.taxes ?? []).reduce(
-    (a, t) => a.sub((t.amount ?? zero).mul(rate)),
+    (a, t) => a.sub(inBooks(t.amount ?? zero, rate)),
     invoice.baseGrandTotal ?? zero
   );
   const out = new Map<string, bigint>();
