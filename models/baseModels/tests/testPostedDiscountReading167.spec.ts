@@ -182,7 +182,7 @@ const COUNTRIES: Country[] = [
       ['Probe Cash', '375000', '0'],
       ['Probe Std', '1120369', '112037'],
       ['Probe Zero', '1112625', '0'],
-      ['Probe Std', '491300', '0'],
+      ['Probe In', '446636', '44664'],
     ],
     // Master: 20,000 each.
     paid: [17000, 17091],
@@ -236,6 +236,7 @@ for (const c of COUNTRIES) {
   const fyo = getTestFyo();
   const names: Record<string, string> = {};
   let std = 'SR';
+  let bill = 'TX';
   let zero = 'ZR';
   let cash = '';
   let receivable = '';
@@ -396,6 +397,22 @@ for (const c of COUNTRIES) {
             details: [{ account: output, rate }],
           } as DocValueMap)
           .sync();
+      bill = std;
+      // Vietnam: a bill's VAT is on 1331.
+      if (c.country === 'Vietnam') {
+        bill = 'Probe In';
+        await fyo.doc
+          .getNewDoc('Tax', {
+            name: bill,
+            details: [
+              {
+                account: taxAccounts.find((n) => /^1331/.test(n)),
+                rate: c.std,
+              },
+            ],
+          } as DocValueMap)
+          .sync();
+      }
     }
     await fyo.doc
       .getNewDoc('Account', {
@@ -427,7 +444,7 @@ for (const c of COUNTRIES) {
         STD: std,
         ZERO: zero,
         CASH: cash,
-        BILL: c.country === 'Singapore' ? 'TX' : std,
+        BILL: bill,
       };
       const doc = fyo.doc.getNewDoc(kase.schema, {
         party: kase.schema === SI ? CUSTOMER : SUPPLIER,

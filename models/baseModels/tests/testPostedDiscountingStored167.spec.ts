@@ -93,6 +93,7 @@ for (const c of COUNTRIES) {
   const stored: Record<string, { schema: string; value: unknown }> = {};
   const named: Record<string, string> = {};
   let std = 'SR';
+  let billTax = 'TX';
   let receivable = '';
   let payable = '';
   let expense = '';
@@ -307,6 +308,22 @@ for (const c of COUNTRIES) {
           details: [{ account: output, rate: c.std }],
         } as DocValueMap)
         .sync();
+      billTax = std;
+      // Vietnam: a bill's VAT is on 1331.
+      if (c.country === 'Vietnam') {
+        billTax = 'Probe In';
+        await fyo.doc
+          .getNewDoc('Tax', {
+            name: billTax,
+            details: [
+              {
+                account: taxAccounts.find((n) => /^1331/.test(n)),
+                rate: c.std,
+              },
+            ],
+          } as DocValueMap)
+          .sync();
+      }
     }
     if (!fyo.singles.AccountingSettings!.discountAccount) {
       const account =
@@ -373,7 +390,7 @@ for (const c of COUNTRIES) {
       items: [
         {
           item: ITEM,
-          tax: c.country === 'Singapore' ? 'TX' : std,
+          tax: billTax,
           quantity: 1,
           rate: fyo.pesa(100 * c.k),
           itemDiscountPercent: 10,

@@ -38,6 +38,7 @@ import { DimensionError } from 'models/baseModels/CostCenter/dimensions';
 import { HoaError } from 'models/hoa/errors';
 import { GrantError } from 'models/foundation/errors';
 import { SgGstError } from 'models/baseModels/Invoice/singaporeInvoice';
+import { TaxSideError } from 'models/baseModels/Tax/wrongSide';
 import { RestrictionError } from 'models/baseModels/DonorRestriction/restrictions';
 import {
   EInvoiceAdjustError,
@@ -543,6 +544,17 @@ export function toAgentToolError(err: unknown): AgentToolError {
       reason: err.code,
       field: err.field,
       tax: err.tax,
+    });
+  }
+
+  // Issue 261: a line on the other side's tax, on its own field. The save's
+  // refusal says no `reason`: the pages read that as a refused approval.
+  if (err instanceof TaxSideError) {
+    const { sentence: _, ...wrong } = err.wrong;
+    return new AgentToolError('VALIDATION_ERROR', message, {
+      ...core,
+      ...wrong,
+      field: err.field,
     });
   }
 
