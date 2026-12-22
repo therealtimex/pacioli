@@ -751,7 +751,7 @@ test('task ga6: income distribution: the preview an attention; a refusal a note'
   });
   try {
     t.deepEqual(
-      [levelOf(m.one('dist-preview')), flat(m.one('dist-preview'))],
+      [levelOf(m.one('dist-check')), flat(m.one('dist-check-preview'))],
       ['attention', en('dist.preview')],
       'the preview first, an attention, while it reads'
     );

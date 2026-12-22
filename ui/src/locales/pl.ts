@@ -5035,6 +5035,7 @@ export default language({
     'citReturn.from.A1': 'Z wiersza {line} {form} (zysk przed opodatkowaniem).',
     'citReturn.from.G1': 'Nadpłata na 3334 na 1 stycznia.',
     'citReturn.b4.none': 'Nie wskazano kont: 0. Zaznacz powyżej konta kosztów, których nie odlicza się.',
+    'citReturn.b4.cash': 'Pacioli nie sprawdza zakupów za co najmniej 5 milionów đồngów opłaconych gotówką. Mogą nie być kosztem podatkowym (dekret 320/2025, art. 9 ust. 1, zmieniony dekretem 441/2026). Zapytaj księgowego.',
     'citReturn.b4.accounts': '(konta {list})',
     'citReturn.b4.already': '{list} policzone już pod wcześniejszym kontem: raz w [B4].',
     'citReturn.g2.window': 'Zapłacone za ten rok od {from} do {to} (uwaga 3 do wzoru).',
@@ -11519,6 +11520,20 @@ export default language({
       'Podział dochodu',
     'dist.preview':
       'Wersja zapoznawcza do czasu przejrzenia przez wietnamskiego księgowego.',
+    'dist.check.title':
+      'Najpierw niech księgowy sprawdzi, co pochodzi od członków, a co od innych',
+    'dist.check.fact':
+      'Pacioli podzielił dochód roku na część od członków i część od innych, ale jeszcze nie według przepisu. Przepis pozwala odjąć od dochodu od członków tylko koszty bezpośrednio związane z działalnością z członkami (dekret 113/2024, art. 20; od 1 lutego 2027 dekret 440/2026, art. 24). Pacioli kieruje się tym, kim jest dostawca, a pozostałe koszty dzieli według przychodów. Dlatego kwoty funduszy i udziały poszczególnych członków mogą być błędne.',
+    'dist.check.page':
+      'Nie zatwierdzaj podziału dochodu i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy.',
+    'dist.check.approval':
+      'Nie zatwierdzaj tego i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy. Jeśli podział jest błędny, odrzuć tę prośbę i poproś agenta, aby przygotował kwoty księgowego jako zwykły zapis księgowy.',
+    'dist.check.batch':
+      'Nie zatwierdzaj tej partii i nie przekazuj tych kwot urzędowi skarbowemu, zanim księgowy sprawdzi {entry}. Jeśli podział jest błędny, odrzuć całą partię. Potem poproś agenta, aby ponownie poprosił o zatwierdzenie pozostałych dokumentów bez tego zapisu i przygotował kwoty księgowego jako zwykły zapis księgowy.',
+    'dist.check.approved':
+      'Zapis jest zatwierdzony, ale jeszcze niezaksięgowany. Poproś agenta, aby go nie księgował, i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy.',
+    'dist.check.posted':
+      '{entry} jest już zaksięgowany. Niech księgowy sprawdzi jego podział, zanim na tej podstawie wypłacisz pieniądze członkom.',
     'dist.year':
       'Rok obrotowy',
     'dist.yearOption':

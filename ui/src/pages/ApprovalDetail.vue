@@ -104,6 +104,7 @@ import PointsBackCard from '../components/PointsBackCard.vue';
 import PointsSpentCard from '../components/PointsSpentCard.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
+import DistributionSplitNotice from '../components/DistributionSplitNotice.vue';
 import RestrictionReleaseCard from '../components/RestrictionReleaseCard.vue';
 import DistributionChecks from '../components/DistributionChecks.vue';
 import CoopChecks from '../components/CoopChecks.vue';
@@ -1050,6 +1051,14 @@ usePageTitle(() =>
               v-if="approval.openingBeside"
               :beside="approval.openingBeside"
               :currency="companyCurrency"
+              :reader="reader"
+            />
+            <!-- Issue 265: a cooperative's distribution, its split to be
+               checked by an accountant first. Approve stays. -->
+            <DistributionSplitNotice
+              v-if="approval.distributionSplit"
+              context="approval"
+              :approved="approval.status === 'approved'"
               :reader="reader"
             />
             <!-- Issue 120 SG9a part 2: a Singapore sale's SRCA-S lines at

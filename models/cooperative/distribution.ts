@@ -64,8 +64,17 @@ export const distributionReference = (fiscalYear: string) =>
   `${DISTRIBUTION_REFERENCE} ${fiscalYear}`;
 export const RETAINED_LEAF = '4211';
 
+/**
+ * Task co1 (issue 265): the split of the income into from members and from
+ * others doesn't follow the rule yet (pinned as a known fault in
+ * agent-tools/tests/testCoopSplitFault265.spec.ts). Said with the figures,
+ * on the draft and on its approval, until it does.
+ */
+export const DISTRIBUTION_SPLIT_NOTE =
+  "Don't approve this distribution, or give its split to the tax office, before an accountant has checked the split between members and others. The rule takes only the costs directly related to business with members off the income from members (Decree 113/2024 Art. 20; from 2027-02-01, Decree 440/2026 Art. 24). Pacioli doesn't follow it yet: it goes by who each supplier is and shares other costs out by revenue, so the amounts for the funds and for each member can be wrong.";
 export const DISTRIBUTION_PREVIEW_NOTE =
-  "A preview until a Vietnamese accountant has reviewed it: costs that aren't marked are split by the year's revenue ratio, capital is counted by days held, and labour contribution isn't counted (Law on Cooperatives 2023, Art. 86).";
+  DISTRIBUTION_SPLIT_NOTE +
+  " A preview until a Vietnamese accountant has reviewed it: costs that aren't marked are split by the year's revenue ratio, capital is counted by days held, and labour contribution isn't counted (Law on Cooperatives 2023, Art. 86).";
 export const CAPITAL_DAYS_WORDS = 'Capital-days are capital held × days held.';
 
 export class DistributionError extends ValidationError {
@@ -885,6 +894,22 @@ export function distributionYearOf(doc: Doc): string | null {
   return m ? m[1] : null;
 }
 
+/**
+ * The fiscal year `doc` distributes, or null: a journal entry with a
+ * distribution's reference, of a company that is a cooperative on its date.
+ */
+export async function cooperativeDistributionYear(
+  doc: Doc
+): Promise<string | null> {
+  if (doc.schemaName !== ModelNameEnum.JournalEntry) return null;
+  const fiscalYear = distributionYearOf(doc);
+  if (!fiscalYear) return null;
+  const date = day(doc.date);
+  if (!date || (await organizationTypeOn(doc.fyo, date)) !== COOPERATIVE)
+    return null;
+  return fiscalYear;
+}
+
 /** Posted distributions of `fiscalYear` other than `except`. */
 export async function postedDistributions(
   fyo: Fyo,
@@ -946,12 +971,8 @@ export type DistributionStaleFact =
 export async function distributionStaleAtPosting(
   doc: Doc
 ): Promise<(DistributionStaleness & { fiscalYear: string }) | null> {
-  if (doc.schemaName !== ModelNameEnum.JournalEntry) return null;
-  const fiscalYear = distributionYearOf(doc);
+  const fiscalYear = await cooperativeDistributionYear(doc);
   if (!fiscalYear) return null;
-  const date = day(doc.date);
-  if (!date || (await organizationTypeOn(doc.fyo, date)) !== COOPERATIVE)
-    return null;
   const stale = await distributionStaleness(doc, fiscalYear);
   return stale ? { ...stale, fiscalYear } : null;
 }

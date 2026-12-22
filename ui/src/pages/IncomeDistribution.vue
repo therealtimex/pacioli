@@ -44,6 +44,7 @@ import {
   type IncomeDistributionPageView,
 } from '../lib/incomeDistribution';
 import { errorWords } from '../lib/pageState';
+import DistributionSplitNotice from '../components/DistributionSplitNotice.vue';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
@@ -115,6 +116,10 @@ const approvalLine = (a: { id: string; status: string }) => {
     { text: p.after, link: false },
   ].filter((x) => x.text);
 };
+/** Issue 265: the year's distribution, posted already. */
+const postedEntry = computed(
+  () => page.value?.entries.find((e) => e.status === 'posted')?.name
+);
 /** task g113 (d113 FU 7): posted, then the books moved. */
 const postedMoved = computed(() =>
   page.value ? postedMovedEntry(page.value) : null
@@ -224,9 +229,12 @@ const capBasis = (m: Member) =>
       </Select>
     </div>
 
-    <Notice level="attention" data-test="dist-preview">{{
-      t('dist.preview')
-    }}</Notice>
+    <!-- Issue 265: a preview, whose split an accountant checks first. -->
+    <DistributionSplitNotice
+      context="page"
+      :posted="postedEntry"
+      :reader="session.role === 'viewer'"
+    />
 
     <StateBlock
       :state="view.error.value ? 'error' : page ? 'ready' : 'loading'"

@@ -914,7 +914,7 @@ Every Vietnamese tax preview answers a tt99 company (pinned in `server/tests/tes
 |---|---|---|
 | VAT % on revenue, by group: goods 1%, services 5%, production, transport and construction with materials 3%, other 2% | Circular 69/2025/TT-BTC Art. 9.6(a) → VAT Law Art. 12.2(b) and Appendix I. In force 1 July 2025 (Art. 10.1). | The Công báo copy (No. 923+924, 18 July 2025) on vnuf.edu.vn |
 | VAT base: the whole revenue before the taxes; a net price grossed up; an unsplit contract at the highest rate (construction with materials, or machinery with a service, at 3%) | Circular 69/2025 Art. 9.4–9.6 | Same |
-| CIT % on revenue (below) | Decree 320/2025/NĐ-CP Art. 12.3(a)–(k), signed 15 December 2025, applying from the 2025 CIT period (Art. 24.1). Decree 141/2026 amends Art. 4 only. | luatnguyen.vn |
+| CIT % on revenue (below) | Decree 320/2025/NĐ-CP Art. 12.3(a)–(k), signed 15 December 2025, applying from the 2025 CIT period (Art. 24.1). Decree 141/2026 amends Art. 4 only. Decree 441/2026 amends Art. 9, 18, 19, 20 and 23, not the rates. | luatnguyen.vn |
 | CIT base: the whole revenue the contractor receives, before CIT and VAT are taken out; a net price grossed up; an unsplit machinery-and-service contract at 2% | Circular 20/2026/TT-BTC Art. 7.3–7.5, in force 12 March 2026 | expertis.vn |
 
 The CIT rates by line, from Decree 320/2025 Art. 12.3:

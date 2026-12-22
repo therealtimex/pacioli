@@ -1,0 +1,54 @@
+import { h } from 'vue';
+import DistributionSplitNotice from '../../src/components/DistributionSplitNotice.vue';
+import { LONG_WORD } from '../demo';
+import { defineEntry } from '../types';
+
+const note = (props: InstanceType<typeof DistributionSplitNotice>['$props']) =>
+  h(DistributionSplitNotice, props);
+
+export default defineEntry({
+  id: 'distribution-split-notice',
+  title: 'A cooperative’s distribution to be checked first',
+  group: 'Document',
+  source: 'DistributionSplitNotice.vue',
+  about:
+    'Issue 265: the split of a cooperative’s income between members and others doesn’t follow the rule yet, so an accountant checks it before anyone approves. On the Income distribution page, the approval and the batch. Approve stays.',
+  states: [
+    {
+      id: 'default',
+      kind: 'default',
+      label: 'On the approval',
+      render: () => note({ context: 'approval' }),
+    },
+    {
+      id: 'approved',
+      kind: 'default',
+      label: 'Approved, not posted yet',
+      render: () => note({ context: 'approval', approved: true }),
+    },
+    {
+      id: 'batch',
+      kind: 'default',
+      label: 'In a batch: the entry it is about',
+      render: () => note({ context: 'batch', name: 'JV-0042' }),
+    },
+    {
+      id: 'page',
+      kind: 'default',
+      label: 'On the page, the year posted already',
+      render: () => note({ context: 'page', posted: 'JV-0042' }),
+    },
+    {
+      id: 'reader',
+      kind: 'default',
+      label: 'Someone who only reads',
+      render: () => note({ context: 'approval', reader: true }),
+    },
+    {
+      id: 'long',
+      kind: 'long',
+      label: 'A long name',
+      render: () => note({ context: 'batch', name: LONG_WORD }),
+    },
+  ],
+});
