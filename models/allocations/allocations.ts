@@ -74,7 +74,12 @@ import {
   AccountWithoutSchedule,
   accountsWithoutSchedule,
 } from './accountsWithoutSchedule';
-import { PageWords, ReturnedState, returnedWords } from './returnedWords';
+import {
+  PageWords,
+  ReturnedState,
+  returnedWords,
+  stillPostedWords,
+} from './returnedWords';
 import {
   ReturnEffect,
   SourceReturn,
@@ -377,9 +382,33 @@ export interface CancelledSource {
   /** Still posted for it, as at the date asked. */
   posted: Money;
   draftEntries: string[];
-  /** Empty once what they posted is taken back in full. */
+  /** Empty once nothing is left to correct for them. */
   postedEntries: string[];
   words: PageWords;
+}
+
+/**
+ * How far an account is from what its schedules still have to spread, over
+ * all dates: 0 when it agrees. An owner may have taken months back with an
+ * entry that names no schedule, and must not be asked to do it again.
+ */
+async function accountDiffers(
+  fyo: Fyo,
+  account: string,
+  kind: AllocationKind
+): Promise<Money> {
+  let left = fyo.pesa(0);
+  for (const s of await allocationSchedules(fyo)) {
+    if (s.balanceAccount !== account || s.sourceCancelled) continue;
+    if (s.returns?.stopped) continue;
+    const { posted } = await bookedFor(fyo, s);
+    const rest = (s.returns ? leftAt(fyo, s.returns) : s.total).sub(posted);
+    // As in the states: below 0 only for one that no return changes.
+    const changed = s.returns && changedBy(s, s.returns).length;
+    if (!changed || rest.isPositive()) left = left.add(rest);
+  }
+  const net = await balanceWithBookStart(fyo, account, '9999-12-31');
+  return (kind === 'Deferred Revenue' ? net.neg() : net).sub(left);
 }
 
 async function cancelledSource(
@@ -390,8 +419,14 @@ async function cancelledSource(
   const b = await bookedFor(fyo, s, asOf);
   // Taken back in full, at whatever date: nothing is left to cancel.
   const all = asOf ? (await bookedFor(fyo, s)).posted : b.posted;
-  const postedEntries = all.isZero() ? [] : b.postedEntries;
-  const posted = postedEntries.join(', ');
+  const posted = all.isZero() ? '' : b.postedEntries.join(', ');
+  const differs = posted
+    ? await accountDiffers(fyo, s.balanceAccount, s.kind)
+    : fyo.pesa(0);
+  const postedEntries = differs.isZero() ? [] : b.postedEntries;
+  const stillPosted = posted
+    ? stillPostedWords(fyo, s.balanceAccount, posted, all, differs)
+    : { en: '', vi: '', pl: '' };
   const drafts = b.draftEntries.join(', ');
   const several = b.draftEntries.length > 1;
   const draftWords = {
@@ -416,23 +451,17 @@ async function cancelledSource(
     words: {
       en:
         `Nothing is drafted for ${s.name}: ${s.sourceName}, which it spreads, is cancelled.` +
-        (posted
-          ? ` Its allocations ${posted} are still posted: ask your accountant to cancel them, then draft those months again so that the other schedules get theirs.`
-          : '') +
+        stillPosted.en +
         (drafts ? draftWords.en : '') +
         ' If the document was made again, ask your agent to set up a new schedule for the new one.',
       vi:
         `Không lập phân bổ cho ${s.name}: chứng từ gốc ${s.sourceName} đã bị hủy.` +
-        (posted
-          ? ` Các bút toán phân bổ ${posted} vẫn còn trên sổ: hãy nhờ kế toán hủy, rồi lập lại phân bổ các tháng đó cho những lịch còn lại.`
-          : '') +
+        stillPosted.vi +
         (drafts ? draftWords.vi : '') +
         ' Nếu đã lập lại chứng từ, hãy nhờ trợ lý lập lịch phân bổ mới cho chứng từ mới.',
       pl:
         `Dla harmonogramu ${s.name} nic nie jest przygotowywane: dokument ${s.sourceName}, który rozlicza, jest anulowany.` +
-        (posted
-          ? ` Jego rozliczenia ${posted} są nadal zaksięgowane: poproś księgowego o ich anulowanie, a potem przygotuj szkice za te miesiące ponownie, aby objęły pozostałe harmonogramy.`
-          : '') +
+        stillPosted.pl +
         (drafts ? draftWords.pl : '') +
         ' Jeśli dokument wystawiono ponownie, poproś agenta o nowy harmonogram dla nowego dokumentu.',
     },
@@ -458,18 +487,28 @@ export interface ReturnedSource {
 }
 
 /** What to say of a schedule's returns dated up to `asOf`; null: nothing. */
+/** The returns that change it; none when made for the reduced amount. */
+function changedBy(
+  s: ScheduleRow,
+  e: ReturnEffect,
+  asOf = '9999-12-31'
+): SourceReturn[] {
+  const given = e.given.filter((r) => r.date <= asOf);
+  if (given.length) return given;
+  return e.start.lt(s.total) ? e.before : [];
+}
+
 async function returnedSource(
   fyo: Fyo,
   s: ScheduleRow,
-  asOf = '9999-12-31'
+  asOf = '9999-12-31',
+  /** The day the words are read for: a month drafted asks for all dates. */
+  day = asOf
 ): Promise<ReturnedSource | null> {
   const e = s.returns;
   if (!e) return null;
   const stopped = e.stopped && e.stopped.date <= asOf ? e.stopped : null;
-  const given = e.given.filter((r) => r.date <= asOf);
-  // Made for the reduced amount already: there is nothing to say.
-  const limited = !given.length && e.start.lt(s.total) ? e.before : [];
-  const returns = stopped?.returns ?? (given.length ? given : limited);
+  const returns = stopped?.returns ?? changedBy(s, e, asOf);
   if (!returns.length) return null;
   const entries = await entriesOf(fyo, s);
   const sum = (es: ScheduleEntry[]) =>
@@ -501,6 +540,30 @@ async function returnedSource(
     .filter((d) => new Date(d.created as string).getTime() < e.entered)
     .map((d) => String(d.name))
     .sort();
+  // #283: months the old version booked in full, and an owner may have
+  // taken the excess back by hand: how far ahead it was at a month's end
+  // since the return, at the most, and how far it is on `day`.
+  const bookedBy = (d: string) =>
+    sum(entries.filter((x) => x.submitted && x.date <= d));
+  const aheadOn = (d: string) => bookedBy(d).sub(allocatedTo(fyo, s, d, asOf));
+  const largest = (a: Money, b: Money) => (b.gt(a) ? b : a);
+  const zero = fyo.pesa(0);
+  const since = new Set(
+    entries
+      .filter((x) => x.submitted && x.date <= asOf)
+      .map((x) => monthEndOf(x.date.slice(0, 7)))
+      .filter((d) => d >= returns[0].date)
+  );
+  const partly = state === 'reduced';
+  const most = partly ? [...since].map(aheadOn).reduce(largest, zero) : zero;
+  const ahead = partly ? largest(aheadOn(day), zero) : zero;
+  const differs =
+    state === 'too-much-booked' || most.isPositive()
+      ? await accountDiffers(fyo, s.balanceAccount, s.kind)
+      : zero;
+  const aboveInAll = sum(entries.filter((x) => x.submitted)).sub(
+    leftAt(fyo, e)
+  );
   const givenBack = returns.reduce((a, r) => a.add(r.amount), fyo.pesa(0));
   // A return dated after its last month leaves no month to change.
   const ended = monthsEnded(s.startMonth, s.months, monthEndOf(first));
@@ -532,6 +595,12 @@ async function returnedSource(
       newer: stopped?.newer ?? [],
       rest: stopped?.newer.length ? await outsideSchedules(fyo, s) : null,
       opening: Boolean(s.openingDate),
+      account: s.balanceAccount,
+      target: s.targetAccount,
+      differs,
+      untouched: differs.eq(aboveInAll.neg()),
+      most,
+      ahead,
       drafts: draftEntries,
     }),
   };
@@ -698,7 +767,7 @@ export async function draftMonthlyAllocations(
       if (covers) sourceCancelled.push(await cancelledSource(fyo, s));
       continue;
     }
-    const back = await returnedSource(fyo, s);
+    const back = await returnedSource(fyo, s, undefined, date);
     if (back) {
       if (covers || back.returns.some((x) => x.date.startsWith(month)))
         returned.push(back);

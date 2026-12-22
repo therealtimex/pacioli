@@ -30,6 +30,7 @@ import { getCurrencyMinorUnit, withdrawnCurrency } from 'utils/currency';
 import { dateToISO, moneyToString, sumMoney } from '../money';
 import { InferShape, s } from '../spec';
 import { ReadTool, ToolContext } from '../types';
+import { vndRateView } from '../vndRate';
 
 const describeSchemaInput = s.object({
   schemaName: s.string({
@@ -254,6 +255,7 @@ function outstandingTool(schemaName: typeof SALES_INVOICE | typeof PURCHASE_INVO
         foreign.set(r.name as string, {
           currency: position.currency,
           exchangeRate: rateString(r.exchangeRate),
+          ...vndRateView(fyo, r.currency, r.exchangeRate),
           grandTotal: moneyToString(r.grandTotal),
           outstanding: moneyToString(position.foreign),
         });

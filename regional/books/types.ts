@@ -477,6 +477,8 @@ export interface AccountingBookDefinition {
     total: Label;
     costsTotal: Label;
     outside: Label;
+    /** Issue 272: how a cost lowered by a payment closed for less may count. */
+    letOff: 'letOff' | 'letOffIncome';
     /**
      * r131 (#112, S2c-HKD): "3. Chênh lệch {(3) = (1) – (2)}", the
      * revenue less the costs, and "4. Tổng số thuế TNCN phải nộp {(4) =

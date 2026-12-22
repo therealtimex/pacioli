@@ -106,12 +106,17 @@ export async function returnsCompany(fyo: Any, sale: boolean) {
   const submit = (name: string) =>
     c.write('submit_document', { schemaName: 'JournalEntry', name });
   const at = (asOf: string) => c.read('get_allocation_schedules', { asOf });
-  /** An entry by hand that takes `amount` million back, naming no schedule. */
+  /**
+   * An entry by hand that takes `amount` million back, naming no schedule;
+   * a negative one books more.
+   */
   const byHand = (date: string, amount: number) => {
-    const v = String(amount * M);
+    const v = String(Math.abs(amount) * M);
+    const [debit, credit] =
+      sale === amount > 0 ? [target, balance] : [balance, target];
     return c.je(date, [
-      { account: sale ? target : balance, debit: v },
-      { account: sale ? balance : target, credit: v },
+      { account: debit, debit: v },
+      { account: credit, credit: v },
     ]);
   };
   return {

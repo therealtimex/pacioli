@@ -435,6 +435,10 @@ export default language({
     'books.correctedTax.payable': 'Poprawiono: przed aktualizacją Pacioli dla tej firmy w dniu {date} ta księga pokazywała VAT do zapłaty wyższy o {amount}.',
     'books.correctedTax.refunded': 'Poprawiono: przed aktualizacją Pacioli dla tej firmy w dniu {date} ta księga pokazywała VAT naliczony i VAT zwrócony wyższe o {amount}. Kwota końcowa jest taka sama.',
     'books.correctedTax.keep': 'Zachowaj podpisany egzemplarz. Jeśli sprawozdanie za ten rok już złożono, poproś księgowego o korektę z objaśnieniem w księgach roku, w którym wykryto błąd.',
+    'books.writeOffCosts.notPaid': 'Koszty zawierają {amount}, których klienci nie zapłacili. Sprzedaż liczy się do przychodu w całości, choć ta część nie wpłynęła. To, czy można ją odliczyć, zależy od powodu: zapytaj księgowego.',
+    'books.writeOffCosts.letOff': '{amount} darowane przez dostawców lub klientów obniża tu koszty. Może to być przychód: zapytaj księgowego.',
+    'books.writeOffCosts.letOffIncome': '{amount} darowane przez dostawców lub klientów obniża tu koszty. Może to być pozostały przychód: zapytaj księgowego.',
+    'books.writeOffCosts.notPaidBack': 'Koszty zawierają {amount}, których dostawcy nie zwrócili. To, czy można je odliczyć, zależy od powodu: zapytaj księgowego.',
     'signedPosting.roundedApart': 'Kwoty są tu zaokrąglone, więc sumy różnią się o {difference}. Księgi przechowują dokładne kwoty, które się bilansują.',
     'forms.oldWriteOffs': 'Konto {account}: obroty Wn i Ma zawierają po {amount}, które nie przepłynęły: różnice zamknięte przy płatnościach. Saldo jest prawidłowe.',
     'signedPosting.pricingTitle':
@@ -1139,6 +1143,8 @@ export default language({
     'field.outstandingIn': 'Pozostało do zapłaty ({currency})',
     'field.currency': 'Waluta',
     'field.exchangeRate': 'Kurs wymiany',
+    // Issue 276: a rate for đồng, as the bank prints it (lib/bankRate).
+    'rate.dongFor': '{rate} VND za 1 {currency}',
     'field.referenceId': 'Identyfikator referencyjny',
     'field.clearanceDate': 'Data rozliczenia',
     'field.writeoff': 'Odpis',

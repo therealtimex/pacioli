@@ -37,6 +37,7 @@
  * Read-only. US companies only (their template rows carry jurisdictions).
  * Pacioli does not look up rates or file returns.
  */
+import { inBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
@@ -302,7 +303,7 @@ export async function getSalesTaxLiability(
       const template = item.tax as string | undefined;
       if (!template) {
         untaxedAmount = untaxedAmount.add(
-          lineBase(invoice, item).mul(exchangeRate)
+          inBooks(lineBase(invoice, item), exchangeRate)
         );
         continue;
       }
@@ -337,8 +338,8 @@ export async function getSalesTaxLiability(
           };
           list.push(share);
         }
-        share.base = share.base.add(taxItem.fullAmount.mul(exchangeRate));
-        share.tax = share.tax.add(taxItem.taxAmount.mul(exchangeRate));
+        share.base = share.base.add(inBooks(taxItem.fullAmount, exchangeRate));
+        share.tax = share.tax.add(inBooks(taxItem.taxAmount, exchangeRate));
         shares.set(account, list);
         accounts.add(account);
         if (!jurisdiction && !unassigned.has(`${template}|${account}`)) {

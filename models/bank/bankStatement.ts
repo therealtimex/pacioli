@@ -60,6 +60,7 @@ import {
   companyCurrency,
   foreignCurrencyOf,
 } from 'models/baseModels/JournalEntry/foreignCurrency';
+import { toBooks } from 'models/baseModels/Invoice/bookRate';
 import { canonicalJSON } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
@@ -1530,8 +1531,9 @@ async function draftJournalEntry(
   const decimals = foreignDecimals(line.currency);
   const foreign = line.foreignAmount!.abs();
   const moneyIn = line.foreignAmount!.isPositive();
-  const base = roundHalfAwayFromZero(
-    foreign.mul(rate),
+  const base = toBooks(
+    foreign,
+    rate,
     getCurrencyMinorUnit(companyCurrency(fyo))?.decimals ?? 2
   );
   const foreignValue = Number(foreign.round(decimals));

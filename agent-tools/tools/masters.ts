@@ -83,7 +83,7 @@ const partyInput = s.object({
     s.string({
       max: 200,
       description:
-        "#21: its receivable (customer) or payable (supplier) account, a leaf of that type in its currency. Default: the company's own for the role (its one enabled Receivable or Payable account); when it has several, name one here (refused otherwise, listing them); change it later with update_party_account.",
+        "#21: its receivable (customer) or payable (supplier) account, a leaf of that type in the company's currency or its own. Default: the company's own for the role (its one enabled Receivable or Payable account; a party in another currency gets none, so name one here); when it has several, name one here (refused otherwise, listing them); change it later with update_party_account.",
     })
   ),
 });

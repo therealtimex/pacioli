@@ -20,6 +20,8 @@ import type { Label } from 'regional/forms/types';
 import type { LedgerEntry } from 'reports/types';
 import { correctedTaxWords } from './correctedTax';
 import type { CorrectedTax } from './correctedTax';
+import { writeOffCostWords } from './writeOffCosts';
+import type { WriteOffCost } from './writeOffCosts';
 
 /** What a section, or an account of F01-DNN, has too much on each side. */
 export interface OldWriteOffs {
@@ -91,7 +93,11 @@ export const oldWriteOffFormWords = (
 
 /** Every line under a section, its amounts as `format` writes them. */
 export const linesUnder = (
-  section: { oldWriteOffs?: OldWriteOffs; correctedTax?: CorrectedTax[] },
+  section: {
+    oldWriteOffs?: OldWriteOffs;
+    correctedTax?: CorrectedTax[];
+    writeOffCosts?: WriteOffCost[];
+  },
   format: (amount: string) => string = (a) => a
 ): Label[] => [
   ...(section.oldWriteOffs
@@ -99,5 +105,8 @@ export const linesUnder = (
     : []),
   ...(section.correctedTax ?? []).map((x) =>
     correctedTaxWords(x.kind, format(x.amount), x.updatedOn)
+  ),
+  ...(section.writeOffCosts ?? []).map((x) =>
+    writeOffCostWords(x.kind, format(x.amount))
   ),
 ];

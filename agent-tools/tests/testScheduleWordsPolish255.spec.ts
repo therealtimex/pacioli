@@ -4,7 +4,10 @@
  * says the same names and amounts in each language.
  */
 import test from 'tape';
-import { returnedWords } from 'models/allocations/returnedWords';
+import {
+  returnedWords,
+  stillPostedWords,
+} from 'models/allocations/returnedWords';
 import { getTestFyo } from 'tests/helpers';
 import { approvalsPostingGate } from '../postingGate';
 import { allocationCompany } from './allocationCompany';
@@ -34,7 +37,14 @@ test('returned: every case names the same in each language', async (t) => {
     rest: null as Any,
     opening: false,
     drafts: [] as string[],
+    account: '242 - Prepaid',
+    target: '6422 - Costs',
+    differs: fyo.pesa(-500000),
+    untouched: false,
+    most: fyo.pesa(0),
+    ahead: fyo.pesa(0),
   };
+  const above = { differs: fyo.pesa(700000) };
   const cases: [string, Any][] = [
     ['reduced', {}],
     ['reduced', { from: null }],
@@ -49,6 +59,14 @@ test('returned: every case names the same in each language', async (t) => {
     ['stopped', { newer: ['PB-N', 'PB-M'], rest: fyo.pesa(0) }],
     ['too-much-booked', { booked: fyo.pesa(9500000) }],
     ['too-much-booked', { left: fyo.pesa(0) }],
+    ['too-much-booked', { untouched: true }],
+    ['too-much-booked', { left: fyo.pesa(0), untouched: true }],
+    ['too-much-booked', above],
+    ['too-much-booked', { left: fyo.pesa(0), ...above }],
+    ['too-much-booked', { differs: fyo.pesa(0) }],
+    ['reduced', { ...above, most: fyo.pesa(800000) }],
+    ['reduced', { ...above, most: fyo.pesa(600000) }],
+    ['reduced', { differs: fyo.pesa(0), ahead: fyo.pesa(400000) }],
   ];
   const seen = new Set<string>();
   for (const [state, x] of cases) {
@@ -62,6 +80,29 @@ test('returned: every case names the same in each language', async (t) => {
     seen.add(w.pl);
   }
   t.equal(seen.size, cases.length, 'and each case has its own Polish');
+});
+
+test('cancelled, still posted: the same in each language', async (t) => {
+  const fyo = getTestFyo();
+  t.teardown(() => fyo.close());
+  const seen = new Set<string>();
+  for (const differs of [0, -2000000, -1000000, 3000000]) {
+    const w = stillPostedWords(
+      fyo,
+      '242 - Prepaid',
+      'JV-A, JV-B',
+      fyo.pesa(2000000),
+      fyo.pesa(differs)
+    );
+    for (const l of ['vi', 'pl'] as const)
+      t.deepEqual(
+        [...new Set(factsOf(w[l]))],
+        [...new Set(factsOf(w.en))],
+        `${differs} ${l}: ${w[l]}`
+      );
+    seen.add(w.pl);
+  }
+  t.equal(seen.size, 4, 'and each case has its own Polish');
 });
 
 test('cancelled: in Polish, as in English', async (t) => {

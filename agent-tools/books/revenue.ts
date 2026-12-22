@@ -15,6 +15,7 @@
  *   submitted, live till invoice's net total at its rate), not the ledger,
  *   for the book's tie.
  */
+import { inBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
 import { Money } from 'pesa';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
@@ -314,7 +315,9 @@ export async function tillSales(
     const d = dateString(r.date);
     if (d < fromDate || d > toDate) continue;
     const rate = Number(r.exchangeRate ?? 1) || 1;
-    total = total.add(fyo.pesa((r.netTotal as string | number) ?? 0).mul(rate));
+    total = total.add(
+      inBooks(fyo.pesa((r.netTotal as string | number) ?? 0), rate)
+    );
     invoices.push(String(r.name));
   }
   return { total, invoices };

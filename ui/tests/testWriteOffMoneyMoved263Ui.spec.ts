@@ -17,7 +17,8 @@ import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 import { day } from '../src/lib/format';
 import { batchBalanceIssue, batchRow } from '../src/lib/view';
-import { S12_TIES } from '../gallery/sample/accountingBooks';
+import { WRITE_OFF_COST_WORDS } from 'regional/books/vnWriteOffCosts';
+import { S12_TIES, S2B_DNSN } from '../gallery/sample/accountingBooks';
 import { mountPage, renderSfc, settle } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
@@ -306,6 +307,40 @@ test('issue 263: the lines under an older period’s books', async (t) => {
           )
         ) && tax.includes(tidy(translate(lang, 'books.correctedTax.keep'))),
         `${lang}: a VAT book, ${kind}: the amount, the day, what to keep`
+      );
+    }
+  }
+});
+
+test('issue 272: payments closed for less, under a costs book’s costs', async (t) => {
+  const file = path.join(src, 'components/AccountingBookSheet.vue');
+  const at = S2B_DNSN.sections.findIndex((s) => s.key === 'costs');
+  t.ok(at >= 0, 'the sample has its costs section');
+  for (const lang of LANGS) {
+    useSession(lang);
+    const plain = await renderSfc(file, { book: S2B_DNSN });
+    t.notOk(plain.includes('book-write-off-costs'), `${lang}: none, no line`);
+    for (const [kind, words] of Object.entries(WRITE_OFF_COST_WORDS)) {
+      const html = await renderSfc(file, {
+        book: {
+          ...S2B_DNSN,
+          sections: S2B_DNSN.sections.map((s, i) =>
+            i === at
+              ? { ...s, writeOffCosts: [{ kind, amount: '12345.00' }] }
+              : s
+          ),
+        },
+      });
+      const page = text(html);
+      const amount = /12.345/.exec(page)?.[0] ?? '?';
+      const line = tidy(
+        translate(lang, `books.writeOffCosts.${kind}`, { amount })
+      );
+      t.ok(page.includes(line), `${lang} ${kind}: its line`);
+      t.equal(
+        line,
+        tidy(words[lang].split('{amount}').join(amount)),
+        `${lang} ${kind}: the same words as the agent’s and the settlement’s`
       );
     }
   }
