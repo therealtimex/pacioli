@@ -10714,7 +10714,9 @@ export default language({
     'dist.check.approved':
       'Bút toán đã được duyệt nhưng chưa ghi sổ. Hãy bảo trợ lý chưa ghi sổ, và đừng nộp số liệu tách này cho cơ quan thuế, trước khi kế toán của bạn kiểm tra.',
     'dist.check.posted':
-      '{entry} đã được ghi sổ. Hãy để kế toán của bạn kiểm tra cách tách trước khi chi trả cho thành viên theo bút toán này.',
+      '{entry} đã được ghi sổ. Hãy để kế toán của bạn kiểm tra cách tách trước khi chi trả cho thành viên theo bút toán này hoặc nộp số liệu tách cho cơ quan thuế.',
+    'dist.check.own':
+      'Nếu số tiền do kế toán của bạn đưa ra đã được ghi sổ bằng một bút toán thông thường thì năm này đã xong. Pacioli không biết bút toán đó là bút toán phân phối, nên đừng bảo trợ lý lập lại: thành viên sẽ được ghi có hai lần.',
     'dist.year':
       'Năm tài chính',
     'dist.yearOption':

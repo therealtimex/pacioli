@@ -10955,7 +10955,9 @@ export default language({
     'dist.check.approved':
       'It’s approved but not posted yet. Ask your agent not to post it, and don’t give the split to the tax office, before your accountant has checked it.',
     'dist.check.posted':
-      '{entry} is already posted. Have your accountant check its split before members are paid from it.',
+      '{entry} is already posted. Have your accountant check its split before members are paid from it or the split goes to the tax office.',
+    'dist.check.own':
+      'If your accountant’s amounts are already posted as an ordinary journal entry, this year is done. Pacioli doesn’t know that entry is the distribution, so don’t have it drafted again: members would be credited twice.',
     'dist.year':
       'Fiscal year',
     'dist.yearOption':

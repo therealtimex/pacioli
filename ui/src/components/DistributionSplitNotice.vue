@@ -23,7 +23,9 @@ const props = defineProps<{
 }>();
 
 const act = computed(() =>
-  props.approved
+  props.posted
+    ? t('dist.check.posted', { entry: props.posted })
+    : props.approved
     ? t('dist.check.approved')
     : t(`dist.check.${props.context}`, { entry: props.name ?? '' })
 );
@@ -44,8 +46,5 @@ const act = computed(() =>
     </p>
     <p data-test="dist-check-fact">{{ t('dist.check.fact') }}</p>
     <p v-if="!reader" data-test="dist-check-act">{{ act }}</p>
-    <p v-if="posted && !reader" data-test="dist-check-posted">
-      {{ t('dist.check.posted', { entry: posted }) }}
-    </p>
   </Notice>
 </template>

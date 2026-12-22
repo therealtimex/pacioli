@@ -32,6 +32,7 @@ import { invokeAgentTool } from '../invoke';
 import { handleApprovalsRequest } from '../approverHttp';
 import { DISTRIBUTION_SPLIT_NOTE } from 'models/cooperative/distribution';
 import { approvalsPostingGate } from '../postingGate';
+import { draftIncomeDistributionTool } from '../tools/incomeDistribution';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -437,6 +438,21 @@ test('265: the way out: rejected, then the accountant’s amounts as an ordinary
     filters: { name: own.name },
   })) as Any[];
   t.ok(row.submitted, 'posted');
+
+  // KNOWN FAULT, for round 2: a year's distribution is found by its
+  // reference alone, so Pacioli doesn't know this year is done, and drafts
+  // it a second time. Until then the tool and the page say not to ask.
+  const second = await write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  t.ok(second.name, 'KNOWN FAULT: the same year is drafted again');
+  t.ok(
+    draftIncomeDistributionTool.description.includes(
+      "Once that entry is posted, don't draft this year's distribution again"
+    ),
+    'the tool says not to'
+  );
   void call;
   t.end();
 });

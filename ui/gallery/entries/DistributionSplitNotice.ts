@@ -51,4 +51,10 @@ export default defineEntry({
       render: () => note({ context: 'batch', name: LONG_WORD }),
     },
   ],
+  notApplicable: {
+    focus: 'Nothing in it takes the focus.',
+    disabled: 'Nothing in it can be used.',
+    loading: 'It comes with the figures or the approval, never on its own.',
+    error: 'It comes with the figures or the approval, never on its own.',
+  },
 });

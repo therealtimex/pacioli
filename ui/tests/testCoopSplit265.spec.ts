@@ -148,7 +148,40 @@ const batch = (o: Record<string, unknown> = {}): Any => ({
   ],
   ...o,
 });
-const year = (entries: Any[] = []): Any => ({
+/** The issue's own example, by expense: 70 and 0. */
+const DISTRIBUTION = {
+  fiscalYear: '2026',
+  fromDate: '2026-01-01',
+  toDate: '2026-12-31',
+  preview: true,
+  incomeAfterTax: '70000000',
+  fromMembers: '70000000',
+  fromOthers: '0',
+  basis: {
+    revenue: '200000000',
+    revenueWithMembers: '100000000',
+    costsWithMembers: '0',
+    costsWithOthers: '130000000',
+    costsSplitByRevenue: '0',
+  },
+  funds: [],
+  fromMembersLeft: '70000000',
+  fromOthersLeft: '0',
+  fromMembersByUse: '70000000',
+  fromMembersByCapital: '0',
+  fromOthersByUse: '0',
+  fromOthersByCapital: '0',
+  useShare: 10000,
+  externalBasis: 'capital',
+  useMeasure: 'sales',
+  totalUse: '100000000',
+  totalCapitalDays: '0',
+  members: [],
+  words: [],
+  notes: [],
+  fallbacks: [],
+};
+const year = (entries: Any[] = [], refused = false): Any => ({
   fiscalYear: '2026',
   fromDate: '2026-01-01',
   toDate: '2026-12-31',
@@ -156,8 +189,10 @@ const year = (entries: Any[] = []): Any => ({
   inProgress: false,
   currency: 'VND',
   note: '',
-  distribution: null,
-  refusal: { code: 'DISTRIBUTION_NOTHING', message: 'nothing' },
+  distribution: refused ? null : DISTRIBUTION,
+  refusal: refused
+    ? { code: 'DISTRIBUTION_NOTHING', message: 'nothing' }
+    : null,
   entries,
 });
 
@@ -312,64 +347,73 @@ test('265: a batch names the distribution to be checked', async (t) => {
   t.end();
 });
 
-test('265: the page says it first; a posted year: before members are paid', async (t) => {
-  const posted = {
+test('265: the page says it wherever there is a split, and only there', async (t) => {
+  const entry = (status: string) => ({
     name: 'JV-0040',
     date: '2027-01-15',
-    status: 'posted',
+    status,
     approval: null,
     stale: null,
-  };
-  for (const lang of LANGS) {
-    const page = await mount('IncomeDistribution', year([posted]), lang);
+  });
+  const see = async (
+    row: Any,
+    lang: Lang = 'en',
+    role: 'approver' | 'viewer' = 'approver'
+  ) => {
+    const page = await mount('IncomeDistribution', row, lang, role);
     try {
-      t.deepEqual(
-        [
-          flat(page.one('dist-check-preview')),
-          read(page).fact,
-          read(page).act,
-          flat(page.one('dist-check-posted')),
-        ],
-        [
-          words(lang)['dist.preview'],
-          said(lang, 'fact'),
-          said(lang, 'page'),
-          said(lang, 'posted', 'JV-0040'),
-        ],
-        lang
-      );
+      return {
+        preview: flat(
+          page.one('dist-preview') ?? page.one('dist-check-preview')
+        ),
+        split: !!page.one('dist-check'),
+        fact: read(page).fact,
+        act: read(page).act,
+        own: flat(page.one('dist-entry-own')),
+      };
     } finally {
       page.unmount();
     }
-  }
-  const draft = await mount(
-    'IncomeDistribution',
-    year([{ ...posted, status: 'draft' }]),
-    'en'
-  );
-  try {
-    t.equal(draft.one('dist-check-posted'), null, 'a draft only: not said');
-  } finally {
-    draft.unmount();
-  }
-  const viewer = await mount(
-    'IncomeDistribution',
-    year([posted]),
-    'en',
-    'viewer'
-  );
-  try {
+  };
+  for (const lang of LANGS) {
+    const base = {
+      preview: words(lang)['dist.preview'],
+      split: true,
+      fact: said(lang, 'fact'),
+    };
     t.deepEqual(
-      [
-        read(viewer).fact,
-        viewer.one('dist-check-act'),
-        viewer.one('dist-check-posted'),
-      ],
-      [said('en', 'fact'), null, null],
+      await see(year(), lang),
+      { ...base, act: said(lang, 'page'), own: said(lang, 'own') },
+      `${lang}: no entry yet: check first; the accountant’s own entry isn’t known`
+    );
+    t.deepEqual(
+      await see(year([entry('posted')]), lang),
+      { ...base, act: said(lang, 'posted', 'JV-0040'), own: '' },
+      `${lang}: posted: before members are paid, and no “don’t approve”`
+    );
+    t.deepEqual(
+      await see(year([], true), lang),
+      { preview: base.preview, split: false, fact: '', act: '', own: '' },
+      `${lang}: a refused year: the preview alone, no split is claimed`
+    );
+  }
+  t.equal(
+    (await see(year([entry('draft')]))).act,
+    said('en', 'page'),
+    'a draft only: not posted'
+  );
+  t.equal(
+    (await see(year([entry('posted')], true))).act,
+    said('en', 'posted', 'JV-0040'),
+    'the year refuses now, but its entry was split: said'
+  );
+  for (const row of [year(), year([entry('posted')])]) {
+    const v = await see(row, 'en', 'viewer');
+    t.deepEqual(
+      [v.fact, v.act, v.own],
+      [said('en', 'fact'), '', ''],
       'a viewer: the fact alone'
     );
-  } finally {
-    viewer.unmount();
   }
   t.end();
 });

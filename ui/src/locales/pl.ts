@@ -11533,7 +11533,9 @@ export default language({
     'dist.check.approved':
       'Zapis jest zatwierdzony, ale jeszcze niezaksięgowany. Poproś agenta, aby go nie księgował, i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy.',
     'dist.check.posted':
-      '{entry} jest już zaksięgowany. Niech księgowy sprawdzi jego podział, zanim na tej podstawie wypłacisz pieniądze członkom.',
+      '{entry} jest już zaksięgowany. Niech księgowy sprawdzi jego podział, zanim na tej podstawie wypłacisz pieniądze członkom lub przekażesz te kwoty urzędowi skarbowemu.',
+    'dist.check.own':
+      'Jeśli kwoty księgowego są już zaksięgowane zwykłym zapisem, ten rok jest gotowy. Pacioli nie wie, że ten zapis to podział dochodu, więc nie zlecaj go ponownie: członkom przypisano by pieniądze dwa razy.',
     'dist.year':
       'Rok obrotowy',
     'dist.yearOption':
