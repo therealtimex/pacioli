@@ -169,9 +169,20 @@ test('#287: held VAT that shares its account with another tax isn’t named as d
       details: [{ account: c.acc('1388'), rate: 5 }],
     })
     .sync();
-  const { name } = await c.bill({
-    items: [HELD, 'Khác 5', ASSETS].map((tax) => ({ ...LINE, tax })),
-  });
+  const items = [];
+  for (const tax of [HELD, 'Khác 5', ASSETS]) {
+    const item = `Dịch vụ ${tax}`;
+    await c.write('create_item', {
+      name: item,
+      for: 'Both',
+      itemType: 'Service',
+      incomeAccount: c.acc('5113'),
+      expenseAccount: c.acc('6422'),
+      tax: null,
+    });
+    items.push({ ...LINE, item, tax });
+  }
+  const { name } = await c.bill({ items });
   await c.post(PI, name);
   t.deepEqual(await c.balances('133', '1388', '6422'), {
     133: 0,
