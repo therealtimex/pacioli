@@ -95,7 +95,7 @@ export default defineEntry({
   group: 'Setup',
   source: 'VatCutRow.vue',
   about:
-    'Settings’ Tax group, Vietnam (issue 258): the 8% VAT rate’s last day and legal text, and what is still on it, by name (ten a list, then how many more). The owner records an extension here: its last day, the resolution or decree and, after a gap, its first day; the whole answer is saved each time, so a mistake is corrected in the same form. A refusal is said at its field. Anyone else reads it.',
+    'Settings’ Tax group, Vietnam (issue 258): the 8% VAT rate’s last day and legal text, and what is still on it, by name (ten a list, and “Show all” for the rest). The owner records an extension here: its last day, the resolution or decree and, after a gap, its first day; the whole answer is saved each time, so a mistake is corrected in the same form. A refusal is said at its field. Anyone else reads it.',
   states: [
     {
       id: 'default',
@@ -165,6 +165,12 @@ export default defineEntry({
       kind: 'long',
       label: '48 items with long names',
       render: row(LONG),
+    },
+    {
+      id: 'long-open',
+      kind: 'other',
+      label: 'Show all: every one of the 48',
+      render: row(LONG, { act: ['[data-test=vat-cut-toggle-items]'] }),
     },
     {
       id: 'loading',

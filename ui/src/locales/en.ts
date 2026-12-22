@@ -735,7 +735,13 @@ export default language({
     'vatReturn.cutTitle':
       '8% after it ended',
     'vatReturn.cutWhy':
-      'These invoices charge 8% VAT and are dated after that rate’s last day. The return counts them as posted. Ask your accountant whether to correct them before you file.',
+      'These invoices charge 8% VAT and are dated after that rate’s last day. The return counts them as posted. 8% can still be right if the goods or service were delivered by that day. Ask your accountant before you file. If a supplier’s bill is wrong, the supplier corrects it.',
+    'vatReturn.cutKept':
+      'These sales keep 8% because they were delivered while it applied. The return counts them by their posting date. Ask your accountant whether their VAT belongs in the return for the period of delivery.',
+    'vatCutRow.showAll':
+      'Show all {n}',
+    'vatCutRow.fewer':
+      'Show fewer',
     'vatCutRow.title':
       '8% VAT rate',
     'vatCutRow.applies':

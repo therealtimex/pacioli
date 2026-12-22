@@ -817,7 +817,13 @@ export default language({
     'vatReturn.cutTitle':
       '8% po końcu stawki',
     'vatReturn.cutWhy':
-      'Te faktury mają VAT 8% i datę po ostatnim dniu tej stawki. Deklaracja liczy je tak, jak zaksięgowano. Zapytaj księgowego, czy skorygować je przed złożeniem.',
+      'Te faktury mają VAT 8% i datę po ostatnim dniu tej stawki. Deklaracja liczy je tak, jak zaksięgowano. 8% może nadal być poprawne, jeśli towar lub usługę dostarczono najpóźniej tego dnia. Zapytaj księgowego przed złożeniem. Jeśli faktura dostawcy jest błędna, koryguje ją dostawca.',
+    'vatReturn.cutKept':
+      'Te sprzedaże zachowują 8%, bo dostarczono je, gdy stawka obowiązywała. Deklaracja liczy je według daty księgowania. Zapytaj księgowego, czy ich VAT należy do deklaracji za okres dostawy.',
+    'vatCutRow.showAll':
+      'Pokaż wszystkie ({n})',
+    'vatCutRow.fewer':
+      'Pokaż mniej',
     'vatCutRow.title':
       'Stawka VAT 8%',
     'vatCutRow.applies':

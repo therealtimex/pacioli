@@ -165,6 +165,34 @@ export default defineEntry({
       render: () => sheet(VAT_RETURN_NOTHING),
     },
     {
+      id: 'cut-ended',
+      kind: 'other',
+      label:
+        '8% invoices dated after that rate ended: a bill to check, a sale kept at 8%',
+      render: () =>
+        sheet({
+          ...VAT_RETURN_OCTOBER,
+          vatCut: {
+            invoices: [
+              {
+                schemaName: 'PurchaseInvoice',
+                name: 'PINV-1031',
+                party: 'Công ty Mẫu A',
+                invoiceDate: '2027-01-04',
+                ended: true,
+              },
+              {
+                schemaName: 'SalesInvoice',
+                name: 'SINV-1066',
+                party: 'Khách Mẫu B',
+                invoiceDate: '2027-01-05',
+                ended: false,
+              },
+            ],
+          },
+        }),
+    },
+    {
       id: 'long',
       kind: 'long',
       label:

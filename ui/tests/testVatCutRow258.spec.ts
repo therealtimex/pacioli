@@ -111,6 +111,16 @@ test('the row: the last day, and what is still on 8 % by name', async (t) => {
   const items = p.text('vat-cut-still-items');
   t.ok(items.includes('Bàn 10') && !items.includes('Bàn 11'), 'ten names');
   t.ok(items.includes(w('vatCutRow.more', { n: '2' }).trim()), 'and 2 more');
+  const toggle = () => p.one('vat-cut-toggle-items')!;
+  t.equal(toggle().props['aria-expanded'], false);
+  await p.click('vat-cut-toggle-items');
+  await settle(4);
+  t.ok(p.text('vat-cut-all-items').includes('Bàn 12'), 'then every name');
+  t.equal(toggle().props['aria-expanded'], true, 'said to a screen reader');
+  await p.click('vat-cut-toggle-items');
+  await settle(4);
+  t.equal(p.one('vat-cut-all-items'), null, 'and back');
+  t.equal(p.one('vat-cut-toggle-recurring'), null, 'a short list: no button');
   t.ok(p.text('vat-cut-still-recurring').includes('Thuê bàn'));
   t.equal(p.one('vat-cut-still-orders'), null, 'an empty list is left out');
   t.ok(p.text('setting').includes('174/2025'), 'the legal text');

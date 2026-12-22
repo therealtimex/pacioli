@@ -56,9 +56,17 @@ const lists = computed(() => {
     .map((l) => ({
       ...l,
       names: l.names.slice(0, SHOWN).join(', '),
+      all: l.names,
       more: Math.max(0, l.n - SHOWN),
     }));
 });
+/** The lists shown whole (Product/UX: every name can be reached here). */
+const whole = ref<string[]>([]);
+function toggle(key: string) {
+  whole.value = whole.value.includes(key)
+    ? whole.value.filter((k) => k !== key)
+    : [...whole.value, key];
+}
 
 type Row = { from: string; through: string; basis: string };
 const rows = ref<Row[]>([]);
@@ -184,11 +192,41 @@ async function save(reason: string) {
             class="break-words"
             :data-test="`vat-cut-still-${l.key}`"
           >
-            {{ t(`vatCutRow.list.${l.key}`, { n: String(l.n) }) }}
-            <span class="wrap-anywhere">{{ l.names }}</span
-            ><template v-if="l.more">{{
-              t('vatCutRow.more', { n: String(l.more) })
-            }}</template>
+            <span :id="`vat-cut-list-${l.key}`">{{
+              t(`vatCutRow.list.${l.key}`, { n: String(l.n) })
+            }}</span>
+            <div :id="`vat-cut-names-${l.key}`">
+              <ol
+                v-if="whole.includes(l.key)"
+                class="list-decimal pl-6"
+                :data-test="`vat-cut-all-${l.key}`"
+              >
+                <li v-for="name in l.all" :key="name" class="wrap-anywhere">
+                  {{ name }}
+                </li>
+              </ol>
+              <template v-else>
+                <span class="wrap-anywhere">{{ l.names }}</span
+                ><template v-if="l.more">{{
+                  t('vatCutRow.more', { n: String(l.more) })
+                }}</template>
+              </template>
+            </div>
+            <Button
+              v-if="l.more"
+              variant="outline"
+              size="sm"
+              :aria-expanded="whole.includes(l.key)"
+              :aria-controls="`vat-cut-names-${l.key}`"
+              :aria-describedby="`vat-cut-list-${l.key}`"
+              :data-test="`vat-cut-toggle-${l.key}`"
+              @click="toggle(l.key)"
+              >{{
+                whole.includes(l.key)
+                  ? t('vatCutRow.fewer')
+                  : t('vatCutRow.showAll', { n: String(l.n) })
+              }}</Button
+            >
           </li>
         </ul>
         <p class="text-sm text-text-muted">{{ t('vatCutRow.next') }}</p>

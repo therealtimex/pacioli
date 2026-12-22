@@ -704,7 +704,13 @@ export default language({
     'vatReturn.cutTitle':
       'Mức 8% sau khi hết hiệu lực',
     'vatReturn.cutWhy':
-      'Các hóa đơn này tính thuế 8% và ghi ngày sau ngày cuối của thuế suất đó. Tờ khai tính theo số đã ghi sổ. Hãy hỏi kế toán có cần điều chỉnh trước khi nộp không.',
+      'Các hóa đơn này tính thuế 8% và ghi ngày sau ngày cuối của thuế suất đó. Tờ khai tính theo số đã ghi sổ. Mức 8% vẫn có thể đúng nếu hàng đã giao hoặc dịch vụ đã hoàn thành chậm nhất ngày đó. Hãy hỏi kế toán trước khi nộp. Nếu hóa đơn của nhà cung cấp sai thì nhà cung cấp điều chỉnh hoặc thay thế.',
+    'vatReturn.cutKept':
+      'Các hóa đơn bán này giữ mức 8% vì đã giao khi thuế suất còn hiệu lực. Tờ khai tính theo ngày ghi sổ. Hãy hỏi kế toán xem thuế của chúng có thuộc tờ khai của kỳ giao hàng không.',
+    'vatCutRow.showAll':
+      'Xem tất cả {n}',
+    'vatCutRow.fewer':
+      'Thu gọn',
     'vatCutRow.title':
       'Thuế suất GTGT 8%',
     'vatCutRow.applies':

@@ -6,6 +6,8 @@
  */
 import { bodyFromDocument } from '../recurring/recurring';
 import { invoiceAsDrafted } from '../tools/invoices';
+import fs from 'fs';
+import path from 'path';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideApproval, documentHash } from '../approvals';
@@ -21,6 +23,7 @@ const LAST = '2026-12-31';
 const NEXT = '2027-01-01';
 const CUSTOMER = 'Khách Mẫu';
 const SUPPLIER = 'Nhà Cung Cấp Mẫu';
+const EINVOICE = '1C26TAA_0000005.xml';
 const fyo = getTestFyo({ postingGate: approvalsPostingGate });
 setupVnTestFyo(fyo, __filename, { fiscalYear: 2026 });
 
@@ -816,6 +819,30 @@ test('imported: a CSV sale is refused, an issued VAT invoice is kept', async (t)
     /kept it as issued\. 8% can still be right if/,
     'dated 8/1: kept, with what to check'
   );
+
+  const xml = fs
+    .readFileSync(
+      path.join(__dirname, 'fixtures', 'einvoice', EINVOICE),
+      'utf8'
+    )
+    .replace(/<NLap>[^<]*/, '<NLap>2027-01-08')
+    .replace(/<SHDon>[^<]*/, '<SHDon>909')
+    .replace(/<TSuat>10%/g, '<TSuat>8%')
+    .replace(/<TThue>5772</, '<TThue>4618<')
+    .replace(/<TgTThue>5772</, '<TgTThue>4618<')
+    .replace(/<TgTTTBSo>63493</, '<TgTTTBSo>62339<');
+  const sales = await write('import_sales_invoices', {
+    layout: 'einvoice-xml',
+    files: [{ name: 'mau.xml', content: xml }],
+    sellerTaxId: '9900000999',
+    account: '5113-05',
+  });
+  t.deepEqual([sales.created, sales.refused], [1, []], 'the sale is drafted');
+  const issued = sales.documents[0];
+  const kept = (await fyo.doc.getDoc('SalesInvoice', issued.name)) as Any;
+  t.equal(kept.items[0].tax, 'VAT-8-OUT', 'at the rate it was issued with');
+  t.match(issued.vatCut.message, /already issued to the customer/);
+  t.doesNotMatch(issued.vatCut.message, /don’t approve it/);
   t.end();
 });
 

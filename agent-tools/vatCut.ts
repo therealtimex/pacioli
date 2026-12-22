@@ -222,12 +222,12 @@ function wordsOf(r: VatCutReading, l: VatCutLine, printed: boolean): Words {
     return printed
       ? {
           en: `${en}: the supplier’s invoice is dated ${at} and charges 8%, which ended on ${last} (${basis}). Pacioli kept it as issued. 8% can still be right if the goods or service were delivered by ${last}. If they were delivered later, ask the supplier to correct it. Ask your accountant whether the input VAT can be deducted.`,
-          vi: `${vi}: hóa đơn của nhà cung cấp ghi ngày ${at}, thuế suất 8%, đã hết hiệu lực sau ngày ${last} (${basis}). Pacioli giữ nguyên như hóa đơn. Mức 8% vẫn có thể đúng nếu hàng đã giao hoặc dịch vụ đã hoàn thành chậm nhất ngày ${last}. Nếu giao sau ngày đó, hãy đề nghị nhà cung cấp điều chỉnh. Hãy hỏi kế toán về việc khấu trừ thuế đầu vào.`,
+          vi: `${vi}: hóa đơn của nhà cung cấp ghi ngày ${at}, thuế suất 8%, đã hết hiệu lực sau ngày ${last} (${basis}). Pacioli giữ nguyên như hóa đơn. Mức 8% vẫn có thể đúng nếu hàng đã giao hoặc dịch vụ đã hoàn thành chậm nhất ngày ${last}. Nếu giao sau ngày đó, hãy đề nghị nhà cung cấp điều chỉnh hoặc thay thế hóa đơn. Hãy hỏi kế toán về việc khấu trừ thuế đầu vào.`,
           pl: `${pl}: faktura dostawcy ma datę ${at} i stawkę 8%, która skończyła się ${last} (${basis}). Pacioli zostawiło ją tak, jak ją wystawiono. 8% może nadal być poprawne, jeśli towar lub usługę dostarczono najpóźniej ${last}. Jeśli później, poproś dostawcę o korektę. Zapytaj księgowego, czy VAT naliczony można odliczyć.`,
         }
       : {
           en: `${en}: this bill is dated ${at} in the books and charges 8%, which ended on ${last} (${basis}). Check the date printed on the supplier’s invoice. If it is ${last} or earlier, 8% is right: ask your agent to add that date. If it is later, 8% can still be right if the goods or service were delivered by ${last}; if not, ask the supplier to correct it. Ask your accountant whether the input VAT can be deducted.`,
-          vi: `${vi}: hóa đơn mua này ghi sổ ngày ${at}, thuế suất 8%, đã hết hiệu lực sau ngày ${last} (${basis}). Hãy xem ngày in trên hóa đơn của nhà cung cấp. Nếu là ngày ${last} hoặc sớm hơn thì 8% là đúng: hãy bảo trợ lý thêm ngày đó. Nếu muộn hơn, 8% vẫn có thể đúng nếu hàng đã giao hoặc dịch vụ đã hoàn thành chậm nhất ngày ${last}; nếu không, hãy đề nghị nhà cung cấp điều chỉnh. Hãy hỏi kế toán về việc khấu trừ thuế đầu vào.`,
+          vi: `${vi}: hóa đơn mua này ghi sổ ngày ${at}, thuế suất 8%, đã hết hiệu lực sau ngày ${last} (${basis}). Hãy xem ngày in trên hóa đơn của nhà cung cấp. Nếu là ngày ${last} hoặc sớm hơn thì 8% là đúng: hãy bảo trợ lý thêm ngày đó. Nếu muộn hơn, 8% vẫn có thể đúng nếu hàng đã giao hoặc dịch vụ đã hoàn thành chậm nhất ngày ${last}; nếu không, hãy đề nghị nhà cung cấp điều chỉnh hoặc thay thế hóa đơn. Hãy hỏi kế toán về việc khấu trừ thuế đầu vào.`,
           pl: `${pl}: ta faktura zakupu ma w księgach datę ${at} i stawkę 8%, która skończyła się ${last} (${basis}). Sprawdź datę na fakturze dostawcy. Jeśli to ${last} lub wcześniej, 8% jest poprawne: poproś agenta o dodanie tej daty. Jeśli później, 8% może nadal być poprawne, jeśli towar lub usługę dostarczono najpóźniej ${last}; jeśli nie, poproś dostawcę o korektę. Zapytaj księgowego, czy VAT naliczony można odliczyć.`,
         };
   if (!l.ended)
@@ -246,7 +246,7 @@ function wordsOf(r: VatCutReading, l: VatCutLine, printed: boolean): Words {
   if (printed)
     return {
       en: `${en}: the VAT invoice already issued to the customer is dated ${at} and charges 8%, which ended on ${last} (${basis}). Pacioli kept it as issued. 8% can still be right if the goods or service were delivered by ${last}. If they were delivered later, the issued invoice itself must be corrected, and the company owes the difference. Ask your accountant.`,
-      vi: `${vi}: hóa đơn GTGT đã lập cho khách ghi ngày ${at}, thuế suất 8%, đã hết hiệu lực sau ngày ${last} (${basis}). Pacioli giữ nguyên như hóa đơn. Mức 8% vẫn có thể đúng nếu hàng đã giao hoặc dịch vụ đã hoàn thành chậm nhất ngày ${last}. Nếu giao sau ngày đó, phải điều chỉnh chính hóa đơn đã lập, và công ty phải nộp phần chênh lệch. Hãy hỏi kế toán.`,
+      vi: `${vi}: hóa đơn GTGT đã lập cho khách ghi ngày ${at}, thuế suất 8%, đã hết hiệu lực sau ngày ${last} (${basis}). Pacioli giữ nguyên như hóa đơn. Mức 8% vẫn có thể đúng nếu hàng đã giao hoặc dịch vụ đã hoàn thành chậm nhất ngày ${last}. Nếu giao sau ngày đó, phải lập hóa đơn điều chỉnh hoặc thay thế cho chính hóa đơn đã lập, và công ty phải nộp phần chênh lệch. Hãy hỏi kế toán.`,
       pl: `${pl}: faktura VAT wystawiona już klientowi ma datę ${at} i stawkę 8%, która skończyła się ${last} (${basis}). Pacioli zostawiło ją tak, jak ją wystawiono. 8% może nadal być poprawne, jeśli towar lub usługę dostarczono najpóźniej ${last}. Jeśli później, trzeba skorygować samą fakturę, a firma dopłaca różnicę. Zapytaj księgowego.`,
     };
   const usual = l.usual ? ` (${l.usual})` : '';
@@ -353,4 +353,4 @@ export async function vatCutListed(
 }
 
 export const VAT_CUT_LISTED_NOTE =
-  "Posted at 8% and dated after the rate's last day. `ended`: 8% had ended by the day that decides, so ask the accountant whether to correct it before the return is filed; false: a sale delivered while the rate applied. No figure is changed here.";
+  "Posted at 8% and dated after the rate's last day. `ended`: 8% had ended by the day that decides (a bill goes by its own date); 8% can still be right if the goods or service were delivered by the last day, so ask the accountant before the return is filed. false: a sale delivered while the rate applied; the return counts it by its posting date, so ask the accountant whether its VAT belongs in the return for the period of delivery. No figure is changed here.";
