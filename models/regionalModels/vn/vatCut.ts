@@ -84,13 +84,21 @@ function spanOf(v: unknown): VatCutSpan | null {
     : null;
 }
 
-/** The extensions the owner recorded, oldest first; none, or unreadable: []. */
-export async function recordedVatCuts(fyo: Fyo): Promise<VatCutSpan[]> {
+/**
+ * The extensions the owner recorded, oldest first; none, or unreadable: [].
+ * `asOf` (epoch ms): as they stood then.
+ */
+export async function recordedVatCuts(
+  fyo: Fyo,
+  asOf = Infinity
+): Promise<VatCutSpan[]> {
   if (!isVietnamCompany(fyo) || !fyo.schemaMap[TAX_FILING_CHOICE]) return [];
-  const rows = (await fyo.db.getAllRaw(TAX_FILING_CHOICE, {
-    fields: ['name', 'value'],
-    filters: { choice: VAT_CUT_END_CHOICE },
-  })) as { name: unknown; value: unknown }[];
+  const rows = (
+    (await fyo.db.getAllRaw(TAX_FILING_CHOICE, {
+      fields: ['name', 'value', 'created'],
+      filters: { choice: VAT_CUT_END_CHOICE },
+    })) as { name: unknown; value: unknown; created: string }[]
+  ).filter((r) => new Date(r.created).getTime() <= asOf);
   // Append-only with autoincrement names: the highest is the latest.
   const last = rows.sort((a, b) => Number(a.name) - Number(b.name)).pop();
   if (!last?.value) return [];
@@ -106,8 +114,11 @@ export async function recordedVatCuts(fyo: Fyo): Promise<VatCutSpan[]> {
 }
 
 /** Every span this company has: the shipped one, then those recorded. */
-export async function vatCutSpans(fyo: Fyo): Promise<VatCutSpan[]> {
-  return [SHIPPED, ...(await recordedVatCuts(fyo))];
+export async function vatCutSpans(
+  fyo: Fyo,
+  asOf = Infinity
+): Promise<VatCutSpan[]> {
+  return [SHIPPED, ...(await recordedVatCuts(fyo, asOf))];
 }
 
 /** `day` (YYYY-MM-DD) among the spans. */

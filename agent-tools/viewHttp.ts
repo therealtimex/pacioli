@@ -350,6 +350,7 @@ import type { ClosingEntry } from 'models/statements/closingEntries';
 import { equityOutsideEquity } from './equityOutsideEquity';
 import { withFixedAssetWarnings } from './fixedAssetDraftWarnings';
 import { withTaxChosen } from './taxChosen';
+import { withVatCutLeft } from './vatCutLeft';
 
 /**
  * #77 (lead r141): viewTypes declares the statement answers again, import
@@ -4680,6 +4681,8 @@ async function documentView(
       ...(await serializeInvoice(fyo, doc)),
       // Issue 256: a tax Pacioli chose, from the recorded call.
       ...(await withTaxChosen(fyo, { schemaName, name })),
+      // Issue 264: a draft's goods that left at 8 %, on lines at 10 %.
+      ...(await withVatCutLeft(doc)),
       // Posted journal entries that settle it (WP10), names sorted.
       settledBy: await settlingJournalEntries(fyo, schemaName, name),
       // #69 (lead r128, S1-2): the payments, credit notes, journal lines

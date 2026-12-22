@@ -17,6 +17,8 @@ import {
   type PointsBack,
   type PointsSpent,
   type TaxChosen,
+  type VatCutLeft,
+  type VatCutNote,
 } from '../lib/view';
 import { documentEnteredUnits } from '../lib/catalog';
 import { session, t } from '../lib/session';
@@ -75,6 +77,7 @@ import PointsBackCard from '../components/PointsBackCard.vue';
 import PointsSpentCard from '../components/PointsSpentCard.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
 import TaxChosenNote from '../components/TaxChosenNote.vue';
+import VatCutNotice from '../components/VatCutNotice.vue';
 import { isVietnam } from '../lib/vatReturn';
 import type { EInvoiceOne } from '../lib/einvoices';
 
@@ -97,6 +100,13 @@ const doc = useLoad(() =>
 /** Issue 256: the taxes Pacioli chose on an invoice's draft. */
 const taxChosen = computed(
   () => doc.data.value?.document?.taxChosen as TaxChosen[] | undefined
+);
+/** Issues 258, 264: its lines at 8 %, and at 10 % though they left at 8 %. */
+const vatCut = computed(
+  () => doc.data.value?.document?.vatCut as VatCutNote | undefined
+);
+const vatCutLeft = computed(
+  () => doc.data.value?.document?.vatCutLeft as VatCutLeft | undefined
 );
 /** Issue 201: the loyalty points a return gives back; none once cancelled. */
 const pointsBack = computed(() => {
@@ -451,6 +461,14 @@ const printing = printState();
         v-if="state === 'draft'"
         :chosen="taxChosen"
         :schema-name="schemaName"
+      />
+      <!-- Issues 258, 264: 8 % after that rate ended; goods that left at 8 %,
+           on lines at 10 %. As on the approval. -->
+      <VatCutNotice v-if="state === 'draft' && vatCut" :cut="vatCut" />
+      <VatCutNotice
+        v-if="state === 'draft' && vatCutLeft"
+        :left="vatCutLeft"
+        context="draft"
       />
       <Notice v-if="state === 'cancelled'" level="note">{{
         t('docPage.cancelled')

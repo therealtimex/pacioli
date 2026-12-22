@@ -812,8 +812,21 @@ export default language({
     'flag.integrity': 'Problem z integralnością',
     'flag.vatWrongSide': 'Zły szablon VAT',
     'flag.vatCut': 'VAT 8% już nie działa',
+    'flag.vatCutLeft': 'Możliwe, że VAT 8%',
     'vatCut.titleEnded': 'VAT 8% po końcu tej stawki',
     'vatCut.titleKept': 'VAT 8% zostaje na późniejszej fakturze',
+    'vatCutLeft.title': 'VAT 10% na towar wydany, gdy obowiązywało 8%',
+    'vatCutLeft.approval':
+      'Sprawdź, jaką stawkę miały te towary lub usługi w dniu dostawy. Jeśli 10%, ta uwaga nie jest powodem do odrzucenia: niektóre towary i usługi nigdy nie miały 8%. Jeśli 8%, klient zapłaciłby za dużo VAT: odrzuć tę prośbę i poproś agenta, aby przygotował fakturę ponownie z 8%.',
+    'vatCutLeft.batch':
+      'Sprawdź, jaką stawkę miały te towary lub usługi w dniu dostawy. Jeśli 10%, ta uwaga nie jest powodem do odrzucenia: niektóre towary i usługi nigdy nie miały 8%. Jeśli 8%, klient zapłaciłby za dużo VAT: odrzuć tę paczkę i poproś agenta, aby przygotował tę fakturę ponownie z 8%.',
+    'vatCutLeft.draft':
+      'Sprawdź, jaką stawkę miały te towary lub usługi w dniu dostawy. Jeśli 10%, ta uwaga nie jest powodem do odrzucenia: niektóre towary i usługi nigdy nie miały 8%. Jeśli 8%, klient zapłaciłby za dużo VAT: poproś agenta, aby przygotował fakturę ponownie z 8%.',
+    'vatCutLeft.issued':
+      'Sprawdź, jaką stawkę miały te towary lub usługi w dniu dostawy. Jeśli 10%, ta uwaga nie jest powodem do odrzucenia: niektóre towary i usługi nigdy nie miały 8%. Jeśli 8%, klientowi naliczono za dużo VAT i trzeba skorygować samą fakturę VAT już mu wystawioną. Zapytaj księgowego.',
+    'vatCutLeft.part':
+      'Gdy do tego dnia wydano tylko część wiersza, ta część trafia na osobną fakturę z 8%, a reszta na inną z 10%.',
+    'vatCutLeft.unchecked': 'Księgowy jeszcze tego nie sprawdził.',
     'vatReturn.cutTitle':
       '8% po końcu stawki',
     'vatReturn.cutWhy':

@@ -180,6 +180,7 @@ import {
   vatWrongSideOf,
 } from './vatSide';
 import { VatCutNote, vatCutNote } from './vatCut';
+import { VatCutLeft, vatCutLeft } from './vatCutLeft';
 import {
   ExportError,
   assertExportPostable,
@@ -1667,6 +1668,8 @@ export async function describeBatch(
   const openingsBeside: ({ name: string } & OpeningBesideView)[] = [];
   // Issue 258: as the single approval's vatCut, display only.
   const vatCuts: ({ schemaName: string; name: string } & VatCutNote)[] = [];
+  // Issue 264: as the single approval's vatCutLeft.
+  const vatCutsLeft: ({ schemaName: string; name: string } & VatCutLeft)[] = [];
   // Issue 254: the invoices posting would refuse now, changed since the
   // request or not, by item id.
   const invoicesRefused = new Map<string, InvoiceRefusal>();
@@ -1696,8 +1699,12 @@ export async function describeBatch(
     for (const i of items) {
       if (i.consumedAt || !(await fyo.db.exists(i.schemaName, i.name)))
         continue;
-      const cut = await vatCutNote(await fyo.doc.getDoc(i.schemaName, i.name));
+      const doc = await fyo.doc.getDoc(i.schemaName, i.name);
+      const cut = await vatCutNote(doc);
       if (cut) vatCuts.push({ schemaName: i.schemaName, name: i.name, ...cut });
+      const left = await vatCutLeft(doc, batch.requestedAt);
+      if (left)
+        vatCutsLeft.push({ schemaName: i.schemaName, name: i.name, ...left });
     }
   // Issue 215: only these can be refused now though the request took them.
   const moved =
@@ -1904,6 +1911,7 @@ export async function describeBatch(
       : {}),
     ...(openingsBeside.length ? { openingsBeside } : {}),
     ...(vatCuts.length ? { vatCuts } : {}),
+    ...(vatCutsLeft.length ? { vatCutsLeft } : {}),
     // Issue 237: how many documents have open control findings; absent
     // with none.
     ...withFindingCount(

@@ -114,6 +114,7 @@ import {
   vatWrongSideOf,
 } from './vatSide';
 import { VatCutNote, vatCutNote } from './vatCut';
+import { VatCutLeft, vatCutLeft } from './vatCutLeft';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
 import {
   ExportError,
@@ -1558,6 +1559,8 @@ export async function describeApproval(
   // Issue 258: 8 % lines dated after that rate ended (display only: neither
   // hashed nor signed, and approving stays possible).
   let vatCut: VatCutNote | null = null;
+  // Issue 264: goods that left at 8 %, on lines at 10 % (display only too).
+  let cutLeft: VatCutLeft | null = null;
   // #111 P5 (core2 r185): a profit remittance paid before its conditions
   // (it posts, with this warning) and the once-a-year note.
   let remittance: Awaited<ReturnType<typeof remittanceMarks>> = {
@@ -1639,6 +1642,8 @@ export async function describeApproval(
       fundTransfer = await fundTransferFacts(fyo, doc);
     if (open && a.action === 'submit') vatWrongSide = vatWrongSideOf(doc);
     if (open && a.action === 'submit') vatCut = await vatCutNote(doc);
+    if (open && a.action === 'submit')
+      cutLeft = await vatCutLeft(doc, a.requestedAt);
     if (
       open &&
       a.action === 'submit' &&
@@ -1778,6 +1783,7 @@ export async function describeApproval(
       : {}),
     ...(vatWrongSide ? { vatWrongSide } : {}),
     ...(vatCut ? { vatCut } : {}),
+    ...(cutLeft ? { vatCutLeft: cutLeft } : {}),
     ...(remittance.remittancePaidEarly
       ? { remittancePaidEarly: remittance.remittancePaidEarly }
       : {}),
