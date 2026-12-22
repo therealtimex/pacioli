@@ -990,7 +990,11 @@ export async function assertNoVatSplitReads(doc: Doc): Promise<void> {
       reading.length > 1 ? 'them' : 'it'
     } is part of the goods' cost, and it was put where ${cancelling} says the goods went. Cancel ${list} first${
       reading.length > 1 ? ', in that order' : ''
-    }, then ${cancelling}, and then record the supplier's invoice again.`
+    }, then ${cancelling}. Then record ${
+      reading.length > 1
+        ? 'those that are still right again, the earliest first'
+        : `${list} again, if it is still right`
+    }.`
   );
 }
 
