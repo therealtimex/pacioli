@@ -124,7 +124,10 @@ for (const country of ['United States', 'Vietnam', 'India'])
       const held = async (d: Back, was: number[]) => {
         const no = await why(() => g.post(d.name));
         if (await check(d, was)) return;
-        if (!no.includes(`another return of ${sale.name} changed`))
+        if (
+          !no.includes(`another return of ${sale.name} changed`) &&
+          !no.includes(`other returns of ${sale.name} changed`)
+        )
           wrong.push(`${label}: ${d.name}: ${no.slice(0, 200)}`);
         count.askedAgain++;
         await through(d);

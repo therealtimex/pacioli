@@ -6,6 +6,7 @@
 import { clearPostedReadingCaches } from 'models/baseModels/Invoice/Invoice';
 import { describeApproval, getApproval } from '../approvals';
 import { pointsBackOf } from '../pointsBack';
+import { returnsMovedSentence } from '../returnsMoved';
 import {
   asBefore273,
   books,
@@ -319,5 +320,22 @@ test('issue 273: drafts whose worth isn’t stored, or wasn’t known', async (t
     'the worth of a return before it unknown: refused'
   );
   await b.fyo.close();
+  t.end();
+});
+
+test('issue 273: the refusal names every return that moved', (t) => {
+  const said = (posted: string[], cancelled: string[]) =>
+    returnsMovedSentence({ sale: 'S', posted, cancelled }).split('. ')[0];
+  const since = ' Since approval was asked for, ';
+  t.equal(said(['A'], []), `${since}another return of S changed: A posted`);
+  t.equal(
+    said(['A', 'B'], []),
+    `${since}other returns of S changed: A, B posted`
+  );
+  t.equal(
+    said(['A'], ['B']),
+    `${since}other returns of S changed: A posted, and B was cancelled`
+  );
+  t.equal(returnsMovedSentence(null), '', 'nothing moved, nothing said');
   t.end();
 });

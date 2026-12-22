@@ -72,5 +72,10 @@ export function returnsMovedSentence(moved: ReturnsMoved | null): string {
       moved.cancelled.length > 1 ? 'were cancelled' : 'was cancelled'
     ),
   ].join(', and ');
-  return ` Since approval was asked for, another return of ${moved.sale} changed: ${what}. What this one gives back (money, points or their worth) is worked out from the returns before it.`;
+  const several = moved.posted.length + moved.cancelled.length > 1;
+  return ` Since approval was asked for, ${
+    several ? 'other returns' : 'another return'
+  } of ${
+    moved.sale
+  } changed: ${what}. What this one gives back (money, points or their worth) is worked out from the returns before it.`;
 }
