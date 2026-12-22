@@ -89,13 +89,6 @@ export function sidesKey(sides: readonly ConfirmSide[]): string | null {
 type T = (key: string, params?: Record<string, string | number>) => string;
 
 /**
- * A number as shown on the page, never as sent: its hyphens non-breaking,
- * so "M2-1234567-K" never breaks across lines in the line above Confirm,
- * the done line or "On the party now" (Product/UX gstn as-built S3-1).
- */
-export const shownNumber = (n: string) => n.replace(/-/g, '\u2011');
-
-/**
  * The GST number the call sends (gstn): as the server stores it, trimmed
  * and uppercased; null unless a business is chosen, one was typed and a
  * ticked document is a sale (the server stores it on the sales only).
@@ -153,9 +146,9 @@ export function summaryWords(
   const n = number.trim();
   if (choice === 'business' && n) {
     const words = t(businessKey('summary', count, gst, sales), {
-      number: shownNumber(n),
+      number: n,
       count,
-      ...(gst ? { gst: shownNumber(gst), sales } : {}),
+      ...(gst ? { gst, sales } : {}),
     });
     return !gst && typedGst.trim() && !sales
       ? `${words} ${t('invoiceNowConfirm.summary.gstNoSales')}`
@@ -181,9 +174,9 @@ export function doneWords(
       { count }
     );
   return t(businessKey('done', count, gst, sales), {
-    number: shownNumber(identity.legalRegistrationNumber),
+    number: identity.legalRegistrationNumber,
     count,
-    ...(gst ? { gst: shownNumber(gst), sales } : {}),
+    ...(gst ? { gst, sales } : {}),
   });
 }
 

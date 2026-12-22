@@ -391,6 +391,50 @@ for (const c of COUNTRIES) {
   };
 
   if (c.refused) {
+    // Task cl1: the desk tool sent such a sale to the till, which refuses it.
+    test(`${c.country}: the desk tool never sends a till sale paid with points to the till; one without points still goes there`, async (t) => {
+      const first = await open();
+      const sales = [
+        [await ring(first, SALES['partly in points']), 'Taxed Cup', true],
+        [
+          await ring(first, { item: 'Taxed Cup', points: 0, due: 220 }),
+          'Taxed Cup',
+          false,
+        ],
+      ] as const;
+      await finish(t, first, 'the sales post');
+      for (const [sale, item, points] of sales) {
+        const [{ date }] = await raw(SI, {
+          fields: ['date'],
+          filters: { name: sale },
+        });
+        const before = await written();
+        let refused = '';
+        try {
+          await tool('create_draft_credit_note', {
+            returnReason: 'Customer changed their mind',
+            invoiceType: SI,
+            invoice: sale,
+            date: storedCalendarDate(date),
+            lines: [{ item, quantity: 1 }],
+          });
+        } catch (e) {
+          refused = String((e as Any)?.message ?? e);
+        }
+        t.ok(
+          points
+            ? refused.includes(
+                `${sale} was partly paid with loyalty points, and returns of such sales in Singapore are not supported yet, here or at the till. Ask the accountant how to record what is given back`
+              )
+            : refused.includes(
+                `${sale} was sold at a till (session ${first}); return it at the till, in an open session`
+              ),
+          `${points ? 'paid partly with points' : 'no points'}: ${refused}`
+        );
+        t.equal(await written(), before, 'nothing written');
+      }
+    });
+
     test(`${c.country}: a return of a sale paid with points: still refused, before anything is written or paid`, async (t) => {
       const s = SALES['partly in points'];
       const first = await open();

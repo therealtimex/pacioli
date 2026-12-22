@@ -33,7 +33,6 @@ import {
   gstRefusal,
   gstSummary,
   gstToSend,
-  shownGst,
 } from '../lib/partyGstCorrection';
 import type {
   GstChoice,
@@ -44,6 +43,7 @@ import type {
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
+import { wholeNumbers } from '../lib/sgIdentifiers';
 import Alert from './ui/Alert.vue';
 import Badge from './ui/Badge.vue';
 import Button from './ui/Button.vue';
@@ -54,6 +54,7 @@ import Notice from './ui/Notice.vue';
 import PageHeader from './ui/PageHeader.vue';
 import StateBlock from './ui/StateBlock.vue';
 import Textarea from './ui/Textarea.vue';
+import WholeText from './WholeText.vue';
 
 const props = defineProps<{ party?: string }>();
 const router = useRouter();
@@ -236,11 +237,12 @@ void view.load();
         <!-- The "now" fact line. -->
         <!-- Hidden once done: the ok box says the number now (PUX-2 S3-1). -->
         <p v-if="!done" class="break-words" data-test="pgc-now">
-          {{
-            now
-              ? t('partyGst.now', { number: shownGst(now ?? '') })
-              : t('partyGst.nowNone')
-          }}
+          <WholeText
+            :text="
+              now ? t('partyGst.now', { number: now }) : t('partyGst.nowNone')
+            "
+            :keep="wholeNumbers(now)"
+          />
         </p>
         <Notice
           v-if="moved && !done"
@@ -273,23 +275,29 @@ void view.load();
             }}
           </h2>
           <p data-test="pgc-done-now">
-            {{
-              done.to
-                ? t('partyGst.done.now', { number: shownGst(done.to) })
-                : t('partyGst.done.nowNone', { party: v.party.name })
-            }}
+            <WholeText
+              :text="
+                done.to
+                  ? t('partyGst.done.now', { number: done.to })
+                  : t('partyGst.done.nowNone', { party: v.party.name })
+              "
+              :keep="wholeNumbers(done.to)"
+            />
           </p>
           <p v-if="done.shape" data-test="pgc-done-shape">
             {{ t('partyGst.done.shape') }}
           </p>
           <template v-if="done.kept">
             <p data-test="pgc-done-kept">
-              {{
-                t('partyGst.done.kept', {
-                  number: shownGst(done.from),
-                  count: done.kept,
-                })
-              }}
+              <WholeText
+                :text="
+                  t('partyGst.done.kept', {
+                    number: done.from,
+                    count: done.kept,
+                  })
+                "
+                :keep="wholeNumbers(done.from)"
+              />
             </p>
             <p data-test="pgc-done-next">{{ t('partyGst.done.next') }}</p>
           </template>
@@ -405,15 +413,21 @@ void view.load();
             <div class="space-y-1" data-test="pgc-keeps">
               <h3 class="text-sm font-medium">{{ t('partyGst.keeps') }}</h3>
               <p v-if="v.issuedWithNumberCount" class="text-sm">
-                {{
-                  t('partyGst.keepsLine', {
-                    number: shownGst(now ?? ''),
-                    count: v.issuedWithNumberCount,
-                  })
-                }}
+                <WholeText
+                  :text="
+                    t('partyGst.keepsLine', {
+                      number: now ?? '',
+                      count: v.issuedWithNumberCount,
+                    })
+                  "
+                  :keep="wholeNumbers(now)"
+                />
               </p>
               <p v-else class="text-sm" data-test="pgc-keeps-none">
-                {{ t('partyGst.keepsNone', { number: shownGst(now ?? '') }) }}
+                <WholeText
+                  :text="t('partyGst.keepsNone', { number: now ?? '' })"
+                  :keep="wholeNumbers(now)"
+                />
               </p>
               <ul
                 v-if="sales.length"
@@ -519,7 +533,10 @@ void view.load();
               aria-live="polite"
               data-test="pgc-summary"
             >
-              {{ summary }}
+              <WholeText
+                :text="summary"
+                :keep="wholeNumbers(now, gstToSend(entries.number))"
+              />
             </p>
             <Button
               type="submit"

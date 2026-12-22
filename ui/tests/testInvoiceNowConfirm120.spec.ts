@@ -1206,25 +1206,33 @@ test('gstn 6 (PUX S3-1): a hyphenated number reads whole where shown, and is sen
   try {
     await business(p, '2026-12345A');
     await type(p, 'inc-gst', 'm2-1234567-k');
-    const nb = (x: string) => x.replace(/-/g, '\u2011');
     t.equal(
       p.text('inc-summary'),
       fill(en()['invoiceNowConfirm.summary.businessGstSome'], {
-        number: nb('2026-12345A'),
+        number: '2026-12345A',
         count: 13,
-        gst: nb('M2-1234567-K'),
+        gst: 'M2-1234567-K',
         sales: 9,
       }),
-      'the line above Confirm: both numbers with non-breaking hyphens'
+      'the line above Confirm: both numbers as typed'
     );
-    t.notOk(/-/.test(p.text('inc-summary')), 'no breaking hyphen left');
+    const whole = (id: string) =>
+      allNodes(p.one(id)!)
+        .filter((n) => /whitespace-nowrap/.test(String(n.props.class ?? '')))
+        .map((n) => textOf(n));
+    t.deepEqual(
+      whole('inc-summary').sort(),
+      ['2026-12345A', 'M2-1234567-K'],
+      'each on one line, its hyphens the typed ones, so a copy is the number (issue 169)'
+    );
     t.equal(
       p.text('inc-gst-now'),
       fill(en()['invoiceNowConfirm.partyNowGst'], {
-        value: nb('M2-1234567-K'),
+        value: 'M2-1234567-K',
       }),
       'the party’s number too'
     );
+    t.deepEqual(whole('inc-gst-now'), ['M2-1234567-K'], 'whole there too');
     await submit(p);
     t.equal(
       posts[0].invoiceNowLegacyIdentity.gstRegistrationNumber,
