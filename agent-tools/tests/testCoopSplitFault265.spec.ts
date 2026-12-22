@@ -255,7 +255,7 @@ test('KNOWN FAULT (issue 265): inputs through stock: 35 and 35, where the decree
   t.end();
 });
 
-test('KNOWN FAULT (finance-architect P3): income that belongs to the indivisible fund is shared among members', async (t) => {
+test('KNOWN FAULT (issue 267): income that belongs to the indivisible fund is shared among members', async (t) => {
   const { call, write, post, invoice, acc } = await cooperative(false);
   await invoice('PurchaseInvoice', SUPPLIER, INPUTS, 80 * M);
   await invoice('PurchaseInvoice', SUPPLIER, OTHER, 50 * M);
@@ -286,7 +286,10 @@ test('KNOWN FAULT (finance-architect P3): income that belongs to the indivisible
   let n = 0;
   for (const [what, account] of [
     ['a gift for the indivisible fund, on 711', acc('711')],
-    ['proceeds from selling an indivisible asset, on 711', acc('711')],
+    [
+      'income from selling an indivisible asset the State supported, on 711',
+      acc('711'),
+    ],
     ['interest on the fund’s idle money, on 515', acc('515')],
   ]) {
     await receive(account);

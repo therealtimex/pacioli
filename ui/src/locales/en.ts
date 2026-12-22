@@ -10945,7 +10945,7 @@ export default language({
     'dist.check.title':
       'Have your accountant check this split first',
     'dist.check.fact':
-      'Pacioli has split the year’s income between members and others, but not yet by the rule. The rule takes only the costs directly related to business with members off the income from members (Decree 113/2024, Art. 20; from 1 February 2027, Decree 440/2026, Art. 24). Pacioli goes by who each supplier is, and shares other costs out by revenue. So the amounts for the funds and for each member can be wrong. Also, gifts for the indivisible fund, money from selling indivisible assets and interest on the fund belong to that fund (Law 17/2023, Art. 84 and 87). If any of it was posted to an income account, Pacioli shares it out among members too.',
+      'Pacioli has split the year’s income between members and others, but not yet by the rule. The rule takes only the costs directly related to business with members off the income from members (Decree 113/2024, Art. 20; from 1 February 2027, Decree 440/2026, Art. 24). Pacioli goes by who each supplier is, and shares other costs out by revenue. So the amounts for the funds and for each member can be wrong. Also, gifts for the indivisible fund, income from selling indivisible assets the State helped pay for, and interest on the fund belong to that fund (Law 17/2023, Art. 84 and 87). If any of it was posted to an income account, Pacioli shares it out among members too. If you sold another indivisible asset, ask your accountant.',
     'dist.check.page':
       'Don’t approve the distribution, or give this split to the tax office, before your accountant has checked it.',
     'dist.check.approval':
