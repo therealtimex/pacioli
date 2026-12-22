@@ -17,9 +17,10 @@ import { Any, closeAll } from './vatCompany287';
 import { day, goods, METHODS } from './vatGoods287';
 
 const { FROM, SEEDS } = process.env;
-const HISTORIES = [...Array(Number(SEEDS ?? 10)).keys()].map(
-  (i) => i + Number(FROM ?? 1)
-);
+const HISTORIES = SEEDS
+  ? [...Array(Number(SEEDS)).keys()].map((i) => i + Number(FROM ?? 1))
+  : // In the last four a returned sale's return was among the steps.
+    [1, 2, 3, 4, 5, 6, 16, 47, 50, 96];
 type Kind =
   | 'receive'
   | 'bill'

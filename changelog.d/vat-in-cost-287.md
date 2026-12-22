@@ -2,6 +2,7 @@
 
 - **Vietnam: VAT you can't deduct now goes into the cost** (Refs #287). This is for micro-enterprises in tax groups 1 and 2, household businesses and landlords. A supplier's bill still shows its VAT as printed, and you owe the same. But the VAT is posted to what you bought, not to account 133. Example: a service at 1,000,000 with 100,000 VAT is now a cost of 1,100,000.
   - **Goods:** the VAT goes into the stock, or into the cost of sales for what is already sold. For that, the bill has to be made from its goods receipt, at the same price. If an amount would be left on goods received not yet invoiced (3389), the approval says so, and what to do.
+  - **Cancelling:** a sale, transfer or issue that the bill's VAT followed can be cancelled after the bill. Pacioli names both, in order. If the bill can't be cancelled, as it is paid or in a closed month, it says so.
   - **Fixed assets and prepaid costs** are at the price with VAT.
   - **The day that counts** is the invoice's own date. A debit note does what its bill did.
   - **Requests waiting for approval from before the update** have to be asked for again. Pacioli says so when you open them.

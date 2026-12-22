@@ -176,7 +176,7 @@ export async function costsOfCancel(
   );
   const { lockDate } = await getPeriodLock(fyo);
   const why = new Map<string, KeepsWhy>();
-  const stays = await whyTheyStay(fyo, used, lockDate);
+  const stays = await whyTheyStay(fyo, used, lockDate, of.without);
   for (const u of used) {
     const s = stays.get(labelOf(u)) ?? of.stay?.get(u.id);
     if (s) why.set(u.id, s);
@@ -260,11 +260,12 @@ async function tooFewLeft(
 async function shortOnes(
   fyo: Fyo,
   e: ValidationError,
-  kept: Map<string, string>
+  kept: Map<string, string>,
+  without: Set<string>
 ): Promise<LaterDocument[]> {
   if (!(e instanceof TooFewGoodsError) || !e.allShort.length) return [];
   const { lockDate } = await getPeriodLock(fyo);
-  const stays = await whyTheyStay(fyo, e.allShort, lockDate);
+  const stays = await whyTheyStay(fyo, e.allShort, lockDate, without);
   const end = e.allShort.findIndex(
     (d) => stays.has(labelOf(d)) || kept.has(labelOf(d))
   );
@@ -492,7 +493,7 @@ async function stepsThatFail(
     const e = await tooFewLeft(step, without);
     if (!e) continue;
     const had = new Set(first.map(idOf));
-    const short = (await shortOnes(fyo, e, kept)).filter(
+    const short = (await shortOnes(fyo, e, kept, without)).filter(
       (s) => !had.has(idOf(s))
     );
     if (short.length) more.push(...short);
@@ -605,7 +606,7 @@ async function stepsBefore(doc: Doc): Promise<Steps> {
         // name who would be short.
         const ask =
           has.size > 0 || costs.keeps.some((k) => k.why !== 'GOODS_WENT_OUT');
-        await add(ask ? await shortOnes(fyo, e, kept) : []);
+        await add(ask ? await shortOnes(fyo, e, kept, has) : []);
         if (first.length === has.size)
           throw tooFewError(doc, e, has, costs.keeps);
         goods = true;

@@ -1838,7 +1838,8 @@ export async function cancelWorthBelow(
     ),
     storedCalendarDate(doc.date as Date | string) ?? '',
     decimalsOf(fyo),
-    kept
+    kept,
+    without
   );
 }
 

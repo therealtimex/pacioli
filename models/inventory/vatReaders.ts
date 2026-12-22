@@ -38,10 +38,13 @@ export interface VatReader extends LaterDocument {
 export interface VatReadersMemo {
   lines: Map<string, ReceiptLineDiscount[]>;
   entries: Map<string, ValuedEntry[]>;
+  /** What each bill read, by its name and items, as the ledger is. */
+  read: Map<string, Set<string>>;
 }
 export const vatReadersMemo = (): VatReadersMemo => ({
   lines: new Map(),
   entries: new Map(),
+  read: new Map(),
 });
 
 type InvoiceRead = Record<
@@ -133,20 +136,18 @@ export async function vatReaders(
         .map((d) => d.referenceName)
         .filter((name) => (at.get(name) ?? '') > timeOf(bill.name!))
     );
-    const read = new Set<string>();
-    for (const rows of [
-      entries,
-      ...(gone.size ? [entries.filter((e) => !gone.has(e.referenceName))] : []),
-    ]) {
-      const { documents } = await unitsGone(
-        fyo,
-        receipt,
-        [...new Set(raised.map((l) => l.item))],
-        undefined,
-        rows
-      );
-      for (const name of documents) read.add(name);
-    }
+    const its = [...new Set(raised.map((l) => l.item))].sort();
+    const trace = async (rows: ValuedEntry[]) =>
+      (await unitsGone(fyo, receipt, its, undefined, rows)).documents;
+    const key = [bill.name, ...its].join('\u0000');
+    const read = new Set(memo.read.get(key) ?? (await trace(entries)));
+    memo.read.set(key, new Set(read));
+    // Those that moved none of its units change nothing when they go.
+    if ([...gone].some((name) => read.has(name)))
+      for (const name of await trace(
+        entries.filter((e) => !gone.has(e.referenceName))
+      ))
+        read.add(name);
     const readBy = (i: InvoiceRead) =>
       asked.filter(
         (name) =>

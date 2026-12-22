@@ -295,7 +295,9 @@ export async function rowsAmong<T>(
 export async function whyTheyStay(
   fyo: Fyo,
   documents: StockDocument[],
-  lockDate: string | null
+  lockDate: string | null,
+  /** `<schema>:<name>`: a return among these holds nothing any more. */
+  without?: Set<string>
 ): Promise<Map<string, Stays>> {
   const stays = new Map<string, Stays>();
   for (const schemaName of [
@@ -347,15 +349,16 @@ export async function whyTheyStay(
       ]);
     for (const [name, of] of invoicesOf)
       stays.set(label(name), { why: 'INVOICED', invoices: of });
-    for (const r of await rowsAmong<{ returnAgainst: string }>(
+    for (const r of await rowsAmong<{ name: string; returnAgainst: string }>(
       fyo,
       schemaName,
-      ['returnAgainst'],
+      ['name', 'returnAgainst'],
       'returnAgainst',
       names,
       { cancelled: false }
     ))
-      stays.set(label(r.returnAgainst), { why: 'RETURNED' });
+      if (!without?.has(`${schemaName}:${r.name}`))
+        stays.set(label(r.returnAgainst), { why: 'RETURNED' });
     if (!sales) continue;
     const from = await rowsAmong<{
       name: string;
@@ -556,7 +559,8 @@ export async function worthOnCancel(
   entries: StoredEntry[],
   date: string,
   decimals: number,
-  kept: Map<string, string>
+  kept: Map<string, string>,
+  without?: Set<string>
 ): Promise<WorthBelow | null> {
   const { fyo } = doc;
   const below = firstBelowZero(fyo, doc, entries, date, decimals);
@@ -567,7 +571,7 @@ export async function worthOnCancel(
   if (!cancelFirst.length)
     return { what, final: `${what} ${DEARER} ${leave}`, cancelFirst };
   const { lockDate } = await getPeriodLock(fyo);
-  const stays = await whyTheyStay(fyo, cancelFirst, lockDate);
+  const stays = await whyTheyStay(fyo, cancelFirst, lockDate, without);
   const whys = cancelFirst.map((d) => {
     const fixed = stays.get(labelOf(d));
     return fixed ? whyItStays(d, fixed) : kept.get(labelOf(d));
