@@ -92,18 +92,15 @@ class Documents {
     return text((await this.read(type)).get(name)?.returnAgainst) || name;
   }
 
-  /** Whether the document, or a return of it, is dated in the year. */
-  async countsIn(year: Year, type: string, name: string): Promise<boolean> {
+  /** The documents that are dated in the year, or have a return that is. */
+  async countIn(year: Year, type: string): Promise<Set<string>> {
+    const out = new Set<string>();
     for (const r of (await this.read(type)).values()) {
       const date = day(r.date);
-      if (
-        (text(r.name) === name || text(r.returnAgainst) === name) &&
-        year.fromDate <= date &&
-        date <= year.toDate
-      )
-        return true;
+      if (year.fromDate <= date && date <= year.toDate)
+        out.add(text(r.name)).add(text(r.returnAgainst));
     }
-    return false;
+    return out;
   }
 }
 
@@ -390,9 +387,14 @@ export async function splitAnswers(
   if (fyo.schemaMap[COOPERATIVE_MARK]) {
     const at = await recordedAt(fyo, COOPERATIVE_MARK);
     const documents = new Documents(fyo);
+    const inYear = new Map<string, Set<string>>();
     for (const m of await marksInForce(fyo)) {
       const { documentType, document, line } = m;
-      if (!(await documents.countsIn(year, documentType, document))) continue;
+      const counted =
+        inYear.get(documentType) ??
+        (await documents.countIn(year, documentType));
+      inYear.set(documentType, counted);
+      if (!counted.has(document)) continue;
       out.push({
         what: 'mark',
         documentType,

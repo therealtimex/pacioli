@@ -485,6 +485,7 @@ const capBasis = (m: Member) =>
           @saved="onSplit"
         />
         <SplitAnswers
+          :key="`answers-${page.fiscalYear}`"
           :answers="page.answers"
           :interest="page.interest"
           :fiscal-year="page.fiscalYear"
