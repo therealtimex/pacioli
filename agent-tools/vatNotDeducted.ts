@@ -346,39 +346,60 @@ const WHO: Record<VatNotDeductedWho, (group: number | null) => string> = {
   landlord: () => 'This is a landlord',
 };
 
+/**
+ * A discard is refused while a request could still post the draft
+ * (lapse.ts), and this note refuses no submit, so an approved request never
+ * lapses by itself.
+ */
+const HELD =
+  "If a request holds this draft (DRAFT_IN_APPROVAL), don't submit it. A waiting request: the approver rejects it first. An approved one:";
+const HELD_BILL = `${HELD} update_draft_invoice with the same content but another line description takes the approval out of date, and then discard_draft works.`;
+const HELD_ENTRY = `${HELD} nothing can change or discard it now, so tell the owner and leave it unposted.`;
+
 function messageOf(n: Omit<VatNotDeductedNote, 'message'>): string {
   const priced =
     'the price including VAT and no tax (tax: null; "VAT-KKKNT-IN", 0%, when the item has a tax of its own)';
-  const way = {
-    change: `Change this draft with update_draft_invoice: ${priced}. Keep each line's orderItem when it has one.`,
-    again: `${
-      n.receipts.length
-        ? 'Discard this draft and make it again'
-        : "Its VAT is stated from the supplier's invoice, which update_draft_invoice can't drop: discard_draft it, then create_draft_purchase_invoice"
-    } with ${priced}, the same invoiceSeries, invoiceNumber and invoiceDate, and an item whose expense account is this one's. A supplier the import created may need payableAccount. The same list, imported again, then names it under conflicts: that is expected.`,
-    claim:
-      "An expense claim made it: discard the claim's drafts, then file the claim again under the same reference with this receipt's amount including VAT and no vatInvoice.",
-    asset:
+  const received = n.receipts.join(', ');
+  const remade = `${priced}, the same invoiceSeries, invoiceNumber and invoiceDate, and an item whose expense account is this one's`;
+  const steps: Record<VatNotDeductedWay, string[]> = {
+    change: [
+      `Before request_approval, change this draft with update_draft_invoice: ${priced}. Keep each line's orderItem when it has one.`,
+    ],
+    again: n.receipts.length
+      ? [
+          `Its goods are already in stock from ${received} at another price than the one including VAT, and changing only the bill would leave the difference on 3389. Tell the owner. With their go-ahead, in this order: discard_draft this bill; cancel ${received} and make it again at the price including VAT; make the bill again with ${remade}.`,
+          'If some of the goods are already sold, or a period is closed or a return filed, the owner asks the accountant first; the shipments since are cancelled before the receipt and made again after it, on their own dates.',
+          HELD_BILL,
+        ]
+      : [
+          `Its VAT is stated from the supplier's invoice, which update_draft_invoice can't drop: discard_draft it, then create_draft_purchase_invoice with ${remade}. A supplier the import created may need payableAccount. The same list, imported again, then names it under conflicts: that is expected.`,
+          HELD_BILL,
+        ],
+    claim: [
+      "An expense claim made it. Tell the owner. With their go-ahead, discard the claim's drafts, then file the claim again under the same reference with this receipt's amount including VAT and no vatInvoice.",
+      HELD_BILL,
+    ],
+    asset: [
       "It buys a fixed asset, and an item of a drafted bill can't post there: discard_draft it, then create_draft_journal_entry with the asset debited and the supplier credited at the price including VAT. The asset's cost in the register includes the VAT too.",
-    posting:
+      HELD_BILL,
+    ],
+    posting: [
       "Its line posts to an account that isn't an expense, and an item of a drafted bill can't post there: discard_draft it, then create_draft_journal_entry with that account debited and the supplier credited at the price including VAT. For goods in stock, the owner asks the accountant first.",
-    entry:
-      'Draft it again with the VAT on the line of the cost or the asset it belongs to, and nothing on 133. Never on a stock account by a journal entry: the stock would no longer tie.',
-  }[n.way];
+      HELD_BILL,
+    ],
+    entry: [
+      'discard_draft it and draft it again with the VAT on the line of the cost or the asset it belongs to, and nothing on 133. Never on a stock account by a journal entry: the stock would no longer tie.',
+      HELD_ENTRY,
+    ],
+  };
   return [
     `${WHO[n.who](
       n.group
     )}, so it can't deduct the VAT on purchases. This draft puts ${
       n.amount
     } on account 133 as if it could; that VAT belongs in the cost.`,
-    way,
-    ...(n.receipts.length
-      ? [
-          `Its goods are already in stock from ${n.receipts.join(
-            ', '
-          )} at another price than the one including VAT, and changing only the bill would leave the difference on 3389. So first discard this draft, cancel that receipt and make it again at the price including VAT. If some of the goods are already sold, or a period is closed or a return filed, the owner asks the accountant first; sold goods' shipments are cancelled before the receipt and made again after it, on their own dates.`,
-        ]
-      : n.goods
+    ...steps[n.way],
+    ...(n.goods && !n.receipts.length
       ? ['The receipt for these goods needs the price including VAT too.']
       : []),
     ...(n.template

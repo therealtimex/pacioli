@@ -1025,6 +1025,7 @@ A draft that puts VAT on account 133 carries `vatNotDeducted` when the company c
 | `entry` | A journal entry | Put the VAT on the cost's own account |
 
 - **`goods`**: the receipt needs the price including VAT too. **`receipts`** names those posted at another price: cancel them and make them again first, or the difference stays on 3389. If some of the goods are sold, the owner asks the accountant first.
+- **A request already holds the draft:** don't submit it. A waiting one is rejected by the approver first. Under an approved one, `discard_draft` answers `DRAFT_IN_APPROVAL`: `update_draft_invoice` with another line description takes the approval out of date, and then the discard works. An approved journal entry can't be changed or discarded: tell the owner and leave it unposted.
 - **No note** for groups 3 and 4, a micro-enterprise with no group set, or a company of another type, whose VAT method isn't known.
 
 ## Chart of accounts (#7)

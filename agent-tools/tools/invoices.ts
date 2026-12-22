@@ -84,6 +84,7 @@ import {
   deliveredOnInput,
   deliveredOnIssues,
 } from '../vatCut';
+import { vatNotDeductedField } from '../vatNotDeducted';
 import { WriteTool } from '../types';
 import { paymentSubmitResult } from './payments';
 import { assertSettlementCovered } from './settlement';
@@ -1548,7 +1549,7 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
     kind: 'write',
     description: isSales
       ? "Create a DRAFT sales invoice (posts nothing). Rate and tax are required per line; the result shows the computed net total, taxes, grand total and contentHash. To post it: request_approval, wait for the approver, then submit_document. Issue 245: a discount off the whole invoice, before tax, is discountAmount or discountPercent (discounts must be on for the company; a discount after tax is refused, DISCOUNT_AFTER_TAX_NOT_HERE); the answer's `discount` shows it."
-      : 'Create a DRAFT purchase invoice (supplier bill; posts nothing). Rate and tax are required per line; the result shows the computed totals and contentHash. To post it: request_approval, wait for the approver, then submit_document. Issue 237: when the bill looks like another (a possible duplicate), the answer has `controlFindings` (each: rule, strength, the other documents, what matched, reason in en/vi): a warning, never a refusal; tell the Human. Absent when there is none. When the check could not run, `controlFindingsUnavailable` ("control findings unavailable: <code>") instead: the draft is saved all the same; say the check did not run.',
+      : 'Create a DRAFT purchase invoice (supplier bill; posts nothing). Rate and tax are required per line; the result shows the computed totals and contentHash. To post it: request_approval, wait for the approver, then submit_document. Issue 237: when the bill looks like another (a possible duplicate), the answer has `controlFindings` (each: rule, strength, the other documents, what matched, reason in en/vi): a warning, never a refusal; tell the Human. Absent when there is none. When the check could not run, `controlFindingsUnavailable` ("control findings unavailable: <code>") instead: the draft is saved all the same; say the check did not run. Issue 287, Vietnam: the answer may carry `vatNotDeducted` (it puts VAT on 133, and this company can\'t deduct it): read its message before request_approval.',
     input: isSales ? salesInput : purchaseInput,
     async run(ctx, input: Record<string, unknown>, call) {
       const { fyo } = ctx;
@@ -1720,7 +1721,7 @@ export const updateDraftInvoice: WriteTool = {
   name: 'update_draft_invoice',
   kind: 'write',
   description:
-    "Replace the content of a DRAFT sales or purchase invoice (party, date, all lines, and issue 245's discount off the whole invoice: give discountAmount or discountPercent again to keep it; left out, the discount is removed). Posts nothing. Any approval for the previous content becomes stale (listed in approvalsInvalidated); request a new approval before submitting. For a purchase invoice the answer has `controlFindings` when it looks like another bill (issue 237), or `controlFindingsUnavailable` when the check could not run, as create_draft_purchase_invoice does.",
+    "Replace the content of a DRAFT sales or purchase invoice (party, date, all lines, and issue 245's discount off the whole invoice: give discountAmount or discountPercent again to keep it; left out, the discount is removed). Posts nothing. Any approval for the previous content becomes stale (listed in approvalsInvalidated); request a new approval before submitting. For a purchase invoice the answer has `controlFindings` when it looks like another bill (issue 237), or `controlFindingsUnavailable` when the check could not run, as create_draft_purchase_invoice does. Issue 287, Vietnam: the answer may carry `vatNotDeducted` (it puts VAT on 133, and this company can't deduct it): read its message before request_approval.",
   input: updateInput,
   async run(ctx, input: InferShape<typeof updateInput.shape>, call) {
     const { fyo } = ctx;
@@ -1754,6 +1755,19 @@ export const updateDraftInvoice: WriteTool = {
     if (doc.currency === 'VND') content.storedRate = Number(doc.exchangeRate);
     const rates = await validateContent(fyo, schemaName, content, 'account');
     const hashBefore = documentHash(doc);
+    // Issue 287: a bill whose VAT can't be deducted says its way out; the
+    // obvious change, dropping the tax, is refused when the VAT is stated.
+    const { vatNotDeducted } = await vatNotDeductedField(doc);
+    const statedVat = (err: unknown): never => {
+      const mapped = toAgentToolError(err);
+      if (vatNotDeducted && mapped.details?.coreCode === 'STATED_VAT_NO_ROW')
+        throw new AgentToolError(
+          mapped.code,
+          `${mapped.message} ${vatNotDeducted.message}`,
+          mapped.details
+        );
+      throw err;
+    };
 
     // #47 (lead r68): a draft made from an order keeps its order and each
     // line's order line while the line stays the same item; anything else
@@ -1914,7 +1928,7 @@ export const updateDraftInvoice: WriteTool = {
         input.name
       );
 
-    await applyContent(fyo, doc, content);
+    await applyContent(fyo, doc, content).catch(statedVat);
     if (fromOrder)
       for (const [i, row] of ((doc.items as Doc[]) ?? []).entries())
         await row.set('orderItem', matched[i]);
@@ -1927,7 +1941,7 @@ export const updateDraftInvoice: WriteTool = {
     // into something else is left as it was.
     const saved = await withDbTransaction(fyo, async () => {
       await call.attach(schemaName, input.name);
-      await doc.sync().catch(restrictionOnItems);
+      await doc.sync().catch(statedVat).catch(restrictionOnItems);
       const stored = await loadDoc(fyo, schemaName, input.name, 'name');
       const after = await checkInvoice(fyo, stored, content, true);
       if (after.length) {

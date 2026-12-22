@@ -324,6 +324,10 @@ test('#287: an imported list: discarded, and made again by hand', async (t) => {
     t.fail('changing it must be refused, or the advice is out of date');
   } catch (err) {
     t.equal((err as Any).details?.coreCode, 'STATED_VAT_NO_ROW');
+    t.ok(
+      (err as Error).message.includes(vatNotDeducted.message),
+      'and the refusal gives the way that works'
+    );
   }
   await c.discard(name);
   const d = await c.bill({
@@ -631,6 +635,15 @@ test('#287: goods whose receipt is still to come, or isn’t tied to the bill', 
     [loose],
     'the supplier’s unbilled receipt of the same goods at the same price'
   );
+  const some = await c.bill({
+    date: '2026-08-08',
+    items: [{ ...goodsLine('1200000', 'VAT-10-IN'), quantity: 4 }],
+  });
+  t.deepEqual(
+    [some.vatNotDeducted?.goods, some.vatNotDeducted?.receipts],
+    [true, []],
+    'another quantity: not named either'
+  );
   const other = await c.bill({
     date: '2026-08-08',
     items: [goodsLine('1250000', 'VAT-10-IN')],
@@ -733,6 +746,11 @@ test('#287: journal entries, by what they leave on 133', async (t) => {
     { account: '1331', credit: '100000' },
   ]);
   t.notOk(away.vatNotDeducted, 'the correction itself');
+  const lent = await entry([
+    { account: '1388', debit: '100000' },
+    { account: '1111', credit: '100000' },
+  ]);
+  t.notOk(lent.vatNotDeducted, 'another receivable than 133');
   const opening = await two.doc(JE, d.name);
   opening.entryType = 'Opening Entry';
   t.equal(await vatNotDeductedNote(opening), null, 'an opening entry');
@@ -813,6 +831,82 @@ test('#287: the approval and the batch show it, and sign nothing of it', async (
     [[[e.name, '100000.00']], [[e.name, '100000.00']]],
     'in the batch’s answer and on its page'
   );
+});
+
+test('#287: a draft whose request is approved already', async (t) => {
+  const c = await make('micro', group(2));
+  const approve = async (schemaName: string, name: string) => {
+    const asked = await c.write('request_approval', { schemaName, name });
+    await decideApproval(
+      c.fyo,
+      asked.approval.id,
+      {
+        decision: 'approve',
+        approverId: 'Chủ',
+        approverKind: 'human',
+        reason: 'ok',
+      },
+      TOKEN
+    );
+    return asked.approval;
+  };
+  const held = async (schemaName: string, name: string) => {
+    try {
+      await c.write('discard_draft', { schemaName, name });
+      return null;
+    } catch (err) {
+      return (err as Any).details?.draftCode;
+    }
+  };
+  const [d] = (
+    await c.write('import_purchase_invoices', {
+      layout: 'vat-list',
+      content: LIST('79', '1000000', '100000'),
+      account: '6422',
+    })
+  ).documents;
+  const approval = await approve(PI, d.name);
+  t.ok(
+    approval.vatNotDeducted?.message.includes('DRAFT_IN_APPROVAL'),
+    'the approval’s note says what to do'
+  );
+  t.equal(await held(PI, d.name), 'DRAFT_IN_APPROVAL');
+  const row = (await c.doc(PI, d.name)).items as Doc[];
+  const u = await c.write('update_draft_invoice', {
+    schemaName: PI,
+    name: d.name,
+    party: 'NCC',
+    date: '2026-08-05',
+    items: [
+      {
+        item: row[0].item,
+        quantity: 1,
+        rate: '1000000',
+        tax: 'VAT-10-IN',
+        description: 'Làm lại theo giá đã gồm thuế',
+      },
+    ],
+  });
+  t.deepEqual(u.approvalsInvalidated, [approval.id]);
+  t.equal(await held(PI, d.name), null, 'then it can be discarded');
+  const again = await c.bill({
+    items: [GROSS],
+    invoiceSeries: 'C26AAA',
+    invoiceNumber: '79',
+  });
+  await c.post(PI, again.name);
+  t.deepEqual(await c.balances('133', '642'), { 133: 0, 642: 1100000 });
+
+  const e = await c.write('create_draft_journal_entry', {
+    date: '2026-08-05',
+    lines: [
+      { account: '6422', debit: '1000000' },
+      { account: '1331', debit: '100000' },
+      { account: '1111', credit: '1100000' },
+    ],
+  });
+  await approve(JE, e.name);
+  t.equal(await held(JE, e.name), 'DRAFT_IN_APPROVAL', 'an entry stays held');
 });
 
 test('#287: a return says nothing', async (t) => {
