@@ -492,17 +492,19 @@ function checkWords(c: BookCheck) {
             </td>
           </tr>
           <tr
-            v-for="x in s.oldWriteOffTax ?? []"
+            v-for="x in s.correctedTax ?? []"
             :key="x.kind"
             role="row"
-            data-test="book-old-write-off-tax"
+            data-test="book-corrected-tax"
           >
             <td role="cell" :colspan="columns.length" class="text-sm">
               {{
-                t(`books.oldWriteOffTax.${x.kind}`, {
+                t(`books.correctedTax.${x.kind}`, {
                   amount: bookAmount(x.amount, book.currency),
+                  date: day(x.updatedOn),
                 })
               }}
+              {{ t('books.correctedTax.keep') }}
             </td>
           </tr>
         </tbody>
