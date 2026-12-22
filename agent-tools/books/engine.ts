@@ -60,7 +60,8 @@ import {
   moveBookStartOpening,
 } from 'reports/statements/ledger';
 import { oldWriteOffRows, oldWriteOffWords } from './oldWriteOffs';
-import type { OldWriteOffs, OldWriteOffTax } from './oldWriteOffs';
+import type { CorrectedTax } from './correctedTax';
+import type { OldWriteOffs } from './oldWriteOffs';
 import {
   businessLineShares,
   NO_BUSINESS_LINE,
@@ -207,8 +208,8 @@ export interface BookSection {
    * this cash account (oldWriteOffs.ts); absent with none.
    */
   oldWriteOffs?: OldWriteOffs;
-  /** The same payments' write-offs a tax book reads as tax paid. */
-  oldWriteOffTax?: OldWriteOffTax[];
+  /** Issue 279: what a tax book showed too high before (correctedTax.ts). */
+  correctedTax?: CorrectedTax[];
   opening: string;
   debit: string;
   credit: string;
