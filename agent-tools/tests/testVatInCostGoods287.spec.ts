@@ -473,6 +473,23 @@ for (const method of METHODS) {
     t.deepEqual(await state(), [0, 0]);
     t.deepEqual(await g.gl(...docs), { 1561: 220000, 331: -220000 });
     await g.ties(t, 'at the end');
+
+    // All sold: the note posts nothing to say which units it was for.
+    const b = await g.item(110000);
+    const rb = await g.receive(ONE(b, 10, 110000), '2026-08-01');
+    const second = await g.billOf(rb, '2026-08-05', {
+      [b]: {
+        quantity: 6,
+        setItemDiscountAmount: true,
+        itemDiscountAmount: g.fyo.pesa(10000),
+      },
+    });
+    await g.ship(b, '2026-08-06', 10);
+    await g.noteOf(second, '2026-08-07', { [b]: 2 });
+    const s = (await receiptBilling(g.fyo, rb.name!, '2026-12-31')).get(
+      `${b}\u0000`
+    )!;
+    t.deepEqual([s.unbilled, s.atNet], [6, 0], '4 not billed, and the 2');
   });
 
   test(`${method}: moved, issued and sold before the bill: the VAT goes after them`, async (t) => {

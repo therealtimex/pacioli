@@ -22,6 +22,7 @@ import type { Fyo } from 'fyo';
 import { ValidationError } from 'fyo/utils/errors';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { sgGstRegistered } from 'models/baseModels/Invoice/singaporeInvoice';
+import { cannotDeductVatOn } from 'models/baseModels/Invoice/vatInCost';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import type { StatedLineTax } from 'models/baseModels/Tax/lineTaxes';
 import { organizationTypeOn } from 'models/organizationType';
@@ -240,11 +241,18 @@ async function partyAbroad(
     : null;
 }
 
-/** Whether this company isn't known to deduct its input VAT on the day. */
+/**
+ * Whether this company isn't known to deduct its input VAT on the day.
+ *
+ * Issue 287: known not to deduct is enough for a bill. It keeps the VAT the
+ * supplier printed, and posts it to the goods' cost (Invoice/vatInCost.ts).
+ */
 async function vatNotDeducted(
   fyo: Fyo,
   ctx: CounterpartContext
 ): Promise<boolean> {
+  if (ctx.side === 'purchase' && (await cannotDeductVatOn(fyo, ctx.date)))
+    return false;
   const type = await organizationTypeOn(fyo, ctx.date);
   if (type === 'household' || type === 'landlord') return true;
   return type === 'micro' && !(await ctx.microDeductsVat?.(ctx.date));

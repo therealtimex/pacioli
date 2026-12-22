@@ -404,10 +404,16 @@ check(
     const settings = fyo.singles.AccountingSettings!;
     for (const type of ['household', 'landlord', 'micro']) {
       await settings.setAndSync('organizationType', type);
+      // Issue 287: known not to deduct, its VAT goes into the cost.
       t.equal(
         await outcome(fyo, 'bill', 'VAT-10-OUT'),
+        type === 'micro' ? 'VAT_NOT_DEDUCTED' : 'VAT-10-IN',
+        `${type}: ${type === 'micro' ? 'no group known, not ' : ''}chosen`
+      );
+      t.equal(
+        await outcome(fyo, 'sale', 'VAT-10-IN'),
         'VAT_NOT_DEDUCTED',
-        `${type}: not chosen`
+        `${type}: not on a sale`
       );
     }
     const asked: string[] = [];
