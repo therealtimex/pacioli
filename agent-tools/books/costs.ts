@@ -17,6 +17,8 @@
  * - **Left out**, as the trial balance it ties to leaves them: closing
  *   entries, and an opening entry that starts the books on the period's
  *   first day (core2 r127's one book-start rule).
+ * - **Payments closed for less** (issue 272) are said under the costs' total,
+ *   not taken out of it (writeOffCosts.ts).
  * - **The CIT rows** are the revenue books' tax due (vat.ts's taxDue).
  */
 import { closingEntryNamesForStatements } from 'models/statements/closingEntries';
@@ -56,6 +58,7 @@ import {
   trialBalanceRows,
 } from './engine';
 import { taxDue } from './vat';
+import { writeOffCosts } from './writeOffCosts';
 
 const day = (e: LedgerEntry) => e.date!.toISOString().slice(0, 10);
 
@@ -280,10 +283,19 @@ export async function costsBook(
     .filter((k) => !kinds.some((x) => x.key === k))
     .flatMap(sorted);
   const outside = entries(outsideLines);
+  const closedForLess = await writeOffCosts(
+    fyo,
+    [...byVoucher.values()].flat(),
+    isExpense,
+    words.letOff
+  );
   sections.push(
-    section('costs', words.costs.local, [
-      fixed('groupTotal', words.costsTotal, costTotal),
-    ]),
+    {
+      ...section('costs', words.costs.local, [
+        fixed('groupTotal', words.costsTotal, costTotal),
+      ]),
+      ...(closedForLess.length ? { writeOffCosts: closedForLess } : {}),
+    },
     ...kindSections
   );
   if (outside.rows.length)

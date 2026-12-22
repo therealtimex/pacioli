@@ -410,6 +410,10 @@ export default language({
     'books.correctedTax.payable': 'Corrected: before Pacioli was updated for this company on {date}, this book showed the VAT payable {amount} higher.',
     'books.correctedTax.refunded': 'Corrected: before Pacioli was updated for this company on {date}, this book showed the input VAT and the VAT refunded {amount} higher. The closing amount is the same.',
     'books.correctedTax.keep': "Keep any copy you signed. If that year's statements were already filed, ask your accountant to correct and explain it in the books of the year you found it.",
+    'books.writeOffCosts.notPaid': "Costs include {amount} that customers didn't pay. The sale counts as revenue in full, even though this part wasn't collected. Whether it can be deducted depends on the reason: ask your accountant.",
+    'books.writeOffCosts.letOff': '{amount} that suppliers or customers let off lowers the costs here. It may count as revenue instead: ask your accountant.',
+    'books.writeOffCosts.letOffIncome': '{amount} that suppliers or customers let off lowers the costs here. It may count as other income instead: ask your accountant.',
+    'books.writeOffCosts.notPaidBack': "Costs include {amount} that suppliers didn't pay back. Whether it can be deducted depends on the reason: ask your accountant.",
     'signedPosting.roundedApart': 'Shown rounded, so the totals are {difference} apart. The books keep the exact amounts, which balance.',
     'forms.oldWriteOffs': "Account {account}: debits and credits each include {amount} that didn't move: differences closed on payments. The balance is right.",
     'signedPosting.pricingTitle':
