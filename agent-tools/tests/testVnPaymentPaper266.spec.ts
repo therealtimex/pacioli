@@ -33,6 +33,7 @@ test('the amount in words: the finance architect’s examples', (t) => {
     ['110550000', 'VND', 'Một trăm mười triệu năm trăm năm mươi nghìn đồng'],
     ['1200000050', 'VND', 'Một tỷ hai trăm triệu không trăm năm mươi đồng'],
     ['3000000000000', 'VND', 'Ba nghìn tỷ đồng'],
+    ['1005000000', 'VND', 'Một tỷ không trăm lẻ năm triệu đồng'],
     ['0.00', 'VND', 'Không đồng'],
     ['10000.00', 'USD', 'Mười nghìn đô la Mỹ'],
     [
@@ -493,32 +494,28 @@ test('a write-off, a draft, an older payment and other languages', async (t) => 
     'and keeps the accounts it had posted to'
   );
 
-  const bills: string[] = [];
-  for (let i = 0; i < 38; i++) bills.push(await co.invoice('P', 1000));
-  const many = await co.pay({
-    kind: 'P',
-    invoices: bills,
-    on: cash,
-    amount: 38000,
-  });
-  const long = await co.print(many);
-  t.equal(long.pages, 2, 'many invoices: two pages');
-  t.deepEqual(collisions(long.runs), [], 'nothing collides');
-  t.deepEqual(
-    [
-      ...new Set(
-        long.runs
-          .filter((r) => /^\(Ký|^Đã nhận đủ|^Ngày \./.test(r.text))
-          .map((r) => r.page)
-      ),
-    ],
-    [2],
-    'the signatures stay together'
-  );
-  t.ok(
-    long.runs.every((r) => r.y > 40),
-    'nothing under the bottom margin'
-  );
+  // Its list of invoices longer and longer, so that the page ends before,
+  // in and after the signatures.
+  const [line] = p.model.payment.for;
+  const pagesSeen = new Set<number>();
+  for (let n = 18; n < 44; n++) {
+    const out = await getPdfEngine().render({
+      ...p.model,
+      payment: { ...p.model.payment, for: Array(n).fill(line) },
+    });
+    const runs = out.runs ?? [];
+    pagesSeen.add(out.pages);
+    const signed = runs.filter((r) =>
+      /^\(Ký|^Đã nhận đủ|^Ngày \.|^Thủ quỹ/.test(r.text)
+    );
+    if (
+      new Set(signed.map((r) => r.page)).size !== 1 ||
+      runs.some((r) => r.y < 41) ||
+      collisions(runs).length
+    )
+      t.fail(`${n} invoices: the signatures apart, or past the page`);
+  }
+  t.deepEqual([...pagesSeen], [1, 2], 'one page, then two');
 });
 
 test('books in another currency, and a company elsewhere', async (t) => {
