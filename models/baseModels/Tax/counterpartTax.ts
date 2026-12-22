@@ -579,10 +579,10 @@ export async function chooseLineTaxes(
     if (await otherSide(orderTax)) {
       const found = await counterpartOf(fyo, orderTax, at);
       if ('tax' in found) {
-        // The item's own: as if the order had agreed it, nothing to say. A row
-        // drafted from the order still has the order's.
-        if (found.tax === itemTax) await row.set('tax', itemTax);
-        else await use(found.tax, 'orderCounterpart');
+        // From goods, the item's own is there already: nothing to say. A row
+        // drafted from the order still has the order's: changed, and said.
+        if (fromOrder || found.tax !== itemTax)
+          await use(found.tax, 'orderCounterpart');
       } else if (itemFits) await use(itemTax, 'itemOrderOther');
       else refuse(found.reason, found.why);
       continue;

@@ -642,8 +642,8 @@ test('261 A: an order on the wrong side, its item already on the right tax', asy
   ] as const)
     t.deepEqual(
       await bothWays(side, name, tax),
-      { goods: [[right], []], order: [[right], []] },
-      `${side}, order on ${tax}: the item's ${right} by both routes`
+      { goods: [[right], []], order: [[right], ['orderCounterpart']] },
+      `${side}, order on ${tax}: the item's ${right} by both routes, said where the line changes`
     );
 });
 

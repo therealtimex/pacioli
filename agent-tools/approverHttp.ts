@@ -241,6 +241,7 @@ import {
   getApproval,
   listApprovalRecords,
   requireApproverToken,
+  returnsPlannedIn,
   tokensEqual,
 } from './approvals';
 import {
@@ -282,10 +283,8 @@ import { importSourceOf } from './tools/csvImport';
 import { claimReceiptsOf } from './tools/expenseClaims';
 import {
   batchPointsBackByName,
-  plannedBefore,
   withLoyaltyPoints,
 } from './approvalPointsBack';
-import type { Invoice as PlannedReturn } from 'models/baseModels/Invoice/Invoice';
 import { batchPointsSpentByName } from './pointsSpent';
 import { withCostsNothing } from './costsNothing';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
@@ -4069,8 +4068,8 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
   const all = id ? await getBatchItems(fyo, id) : [];
   const spent = await batchPointsSpentByName(fyo, all, status);
   // Issue 273: likewise.
-  const planned: PlannedReturn[] = [];
-  const back = await batchPointsBackByName(fyo, all, status, planned);
+  const back = await batchPointsBackByName(fyo, all, status);
+  const plannedBefore = returnsPlannedIn(fyo, all);
   for (const item of items as {
     schemaName: string;
     name: string;
@@ -4082,7 +4081,7 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
         await withTaxRates(
           fyo,
           { ...item, action: 'submit' },
-          plannedBefore(planned, item.name)
+          () => plannedBefore(item)
         ),
         back.has(item.name) ? { pointsBack: back.get(item.name) } : {},
         spent.has(item.name) ? { pointsSpent: spent.get(item.name) } : {}
