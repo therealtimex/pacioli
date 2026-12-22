@@ -32,10 +32,14 @@
  * - disposed = a posted line crediting its asset account.
  *
  * **The monthly draft** (draftMonthlyDepreciation) is due = depreciation to
- * the month's end − everything booked for the asset (drafts and later
- * months included), so running it twice, or for an earlier month after a
- * later one, drafts nothing new. One journal entry, type Depreciation
- * Entry, dated the month's end, two lines per asset.
+ * the month's end − what is booked for the asset up to then (drafts
+ * included), so running it twice drafts nothing new. When depreciation is
+ * dated later, only what those entries leave room for is drafted (task
+ * fa5, #250: depreciationDue), and an asset they already cover is named
+ * (`coveredLater`), as is one whose disposal is drafted by the month's end
+ * (`disposalDrafts`). Refused for the whole month when an asset still
+ * needs depreciation before a posted disposal. One journal entry, type
+ * Depreciation Entry, dated the month's end, two lines per asset.
  *
  * **An asset brought in part-way** (r6: one whose history was booked
  * before it was registered, e.g. by hand): `openingDate` (a month's last
@@ -84,6 +88,12 @@ import {
   lapsedEntry,
 } from './reconciliation';
 import {
+  coveredLaterWords,
+  disposalDraftedWords,
+  disposedLaterWords,
+  partlyLaterWords,
+} from './laterDepreciationWords';
+import {
   ActiveMatch,
   LapsedMatch,
   MatchBook,
@@ -94,6 +104,9 @@ import {
 
 export class FixedAssetError extends ValidationError {
   code: string;
+  /** Task fa5: every asset the month's drafting is refused for. */
+  disposedLater?: DisposedLater[];
+  words?: Words;
   constructor(code: string, message: string) {
     super(message);
     this.name = 'FixedAssetError';
@@ -494,19 +507,237 @@ export async function assetState(
   };
 }
 
+/** Why drafting gives an asset nothing for a month, whatever is booked. */
+export type DepreciationSkip =
+  | { reason: 'notInService'; inServiceDate: string }
+  | { reason: 'openingCovers'; openingDate: string }
+  | { reason: 'disposed'; disposal: { entry: string; date: string } }
+  /** Its disposal is drafted: that draft books its depreciation. */
+  | { reason: 'disposalDrafted'; disposal: { entry: string; date: string } };
+
+/** Depreciation of an asset dated after a month's end (task fa5). */
+export interface LaterDepreciation {
+  entry: string;
+  date: string;
+  /** The entry's net for the asset (expense, debit − credit); never 0. */
+  amount: Money;
+  submitted: boolean;
+  /** A person's valid match of an entry naming no asset. */
+  match: boolean;
+}
+
+export interface DepreciationDue {
+  /** Set: the asset takes nothing this month, and the figures are 0. */
+  skip: DepreciationSkip | null;
+  /** Depreciation to the date, by the schedule. */
+  schedule: Money;
+  /** Booked or drafted for it, dated on or before the date. */
+  booked: Money;
+  /** schedule − booked: what is due by the month's own date. */
+  due: Money;
+  /**
+   * What can still be booked in the month without passing the schedule at
+   * the end of any later month that holds depreciation: `due`, or less
+   * when a later entry caught up some of it (≤ 0: the month needs nothing).
+   */
+  missing: Money;
+  /** By date, then entry, then the match last; given with a skip too. */
+  later: LaterDepreciation[];
+  /** The first disposal dated after the date, posted or a draft. */
+  laterDisposal: { entry: string; date: string; submitted: boolean } | null;
+  /**
+   * The first posted one: an asset can have a disposal draft dated before
+   * it, which must not hide that the asset is disposed of.
+   */
+  laterPostedDisposal: { entry: string; date: string } | null;
+}
+
+function skipOf(
+  asset: FixedAssetRow,
+  date: string,
+  disposed: DepreciationDue['laterDisposal']
+): DepreciationSkip | null {
+  if (asset.inServiceDate > date)
+    return { reason: 'notInService', inServiceDate: asset.inServiceDate };
+  if (asset.openingDate && asset.openingDate >= date)
+    return { reason: 'openingCovers', openingDate: asset.openingDate };
+  if (disposed)
+    return {
+      reason: disposed.submitted ? 'disposed' : 'disposalDrafted',
+      disposal: { entry: disposed.entry, date: disposed.date },
+    };
+  return null;
+}
+
+/**
+ * Task fa5 (#250): what an asset still needs in the month ending `date`.
+ *
+ * `due` counts only what is dated up to `date`. Entries dated later may
+ * hold their own months (then the month still needs `due`) or a catch-up
+ * that includes this one (then booking `due` would book it twice). The
+ * schedule tells them apart: at the end of each later month holding an
+ * entry, the schedule less everything booked by then is the room left.
+ * Between those months the room only grows, so the least of them and `due`
+ * is what the month can still take: `missing`.
+ *
+ * A month's end, not the entry's own date, as a month is charged whole
+ * (an April entry dated the 15th is April's). From a later disposal on,
+ * posted or a draft, the schedule is held at the disposal's date while
+ * entries are still counted to the month's end, those after it included
+ * (core-dev's condition C1).
+ *
+ * This relies on a schedule that never goes down as the date moves on
+ * (cumulativeDepreciation); one that could would break the rule.
+ *
+ * `except`: an entry to leave out (a draft compared with the rest).
+ */
+export async function depreciationDue(
+  fyo: Fyo,
+  asset: FixedAssetRow,
+  date: string,
+  book: MatchBook,
+  except?: string
+): Promise<DepreciationDue> {
+  const zero = fyo.pesa(0);
+  const lines = (await linesOf(fyo, asset.name)).filter(
+    (l) => l.entry !== except
+  );
+  let disposed: DepreciationDue['laterDisposal'] = null;
+  let laterDisposal: DepreciationDue['laterDisposal'] = null;
+  let laterPostedDisposal: DepreciationDue['laterPostedDisposal'] = null;
+  const byEntry = new Map<string, LaterDepreciation>();
+  for (const l of lines) {
+    if (l.account === asset.assetAccount && l.credit.isPositive()) {
+      const found = { entry: l.entry, date: l.date, submitted: l.submitted };
+      if (l.date > date) {
+        if (!laterDisposal || l.date < laterDisposal.date)
+          laterDisposal = found;
+        if (
+          l.submitted &&
+          (!laterPostedDisposal || l.date < laterPostedDisposal.date)
+        )
+          laterPostedDisposal = { entry: l.entry, date: l.date };
+      } else if (!disposed || (l.submitted && !disposed.submitted)) {
+        // A posted disposal before a drafted one.
+        disposed = found;
+      }
+    }
+    if (l.account !== asset.depreciationExpenseAccount) continue;
+    const e = byEntry.get(l.entry) ?? {
+      entry: l.entry,
+      date: l.date,
+      amount: zero,
+      submitted: l.submitted,
+      match: false,
+    };
+    e.amount = e.amount.add(l.debit).sub(l.credit);
+    byEntry.set(l.entry, e);
+  }
+  const all: LaterDepreciation[] = [
+    ...byEntry.values(),
+    ...allocationsOf(book, asset.name).map(({ match, amount }) => ({
+      entry: match.entry,
+      date: match.entryDate,
+      amount,
+      submitted: true,
+      match: true,
+    })),
+  ].filter((e) => !e.amount.isZero());
+
+  const later = all
+    .filter((e) => e.date > date)
+    .sort(
+      (x, y) =>
+        x.date.localeCompare(y.date) ||
+        x.entry.localeCompare(y.entry) ||
+        Number(x.match) - Number(y.match)
+    );
+  const skip = skipOf(asset, date, disposed);
+  if (skip)
+    return {
+      skip,
+      schedule: zero,
+      booked: zero,
+      due: zero,
+      missing: zero,
+      later,
+      laterDisposal,
+      laterPostedDisposal,
+    };
+
+  const opening = asset.openingDate ? asset.openingAccumulated : zero;
+  const bookedTo = (t: string) =>
+    all.reduce((sum, e) => (e.date <= t ? sum.add(e.amount) : sum), opening);
+  const schedule = cumulativeDepreciation(fyo, asset, date);
+  const booked = bookedTo(date);
+  const due = schedule.sub(booked);
+  let missing = due;
+  for (const end of new Set(later.map((e) => monthEnd(e.date.slice(0, 7))))) {
+    const stops =
+      laterDisposal && laterDisposal.date < end ? laterDisposal.date : end;
+    const room = cumulativeDepreciation(fyo, asset, stops).sub(bookedTo(end));
+    if (room.lt(missing)) missing = room;
+  }
+  return {
+    skip: null,
+    schedule,
+    booked,
+    due,
+    missing,
+    later,
+    laterDisposal,
+    laterPostedDisposal,
+  };
+}
+
 export interface DepreciationLine {
   asset: string;
   assetName: string;
   amount: Money;
   /** Depreciation to the date, by the schedule. */
   toDate: Money;
+  /** Booked or drafted for it to the date. */
   booked: Money;
+  /**
+   * Task fa5: set when entries dated later hold part of what is due
+   * (toDate − booked); `amount` is the rest.
+   */
+  partly?: { due: Money; later: LaterDepreciation[]; words: Words };
+}
+
+/** Task fa5: due by its own date, held by entries dated later. */
+export interface CoveredLater {
+  asset: string;
+  assetName: string;
+  due: Money;
+  /** How far those entries go above the schedule (0 when they don't). */
+  over: Money;
+  later: LaterDepreciation[];
+  words: Words;
+}
+
+/** Task fa5: left out, as its disposal is drafted by the month's end. */
+export interface DisposalDrafted {
+  asset: string;
+  assetName: string;
+  disposal: { entry: string; date: string };
+  words: Words;
+}
+
+/** Task fa5: missing depreciation before a disposal already posted. */
+export interface DisposedLater {
+  asset: string;
+  assetName: string;
+  missing: Money;
+  disposal: { entry: string; date: string };
 }
 
 export interface MonthlyDepreciation {
   month: string;
   date: string;
   lines: DepreciationLine[];
+  coveredLater: CoveredLater[];
+  disposalDrafts: DisposalDrafted[];
   /** The draft made, or null when nothing is due. */
   journalEntry: string | null;
 }
@@ -514,7 +745,9 @@ export interface MonthlyDepreciation {
 /**
  * Drafts the month's depreciation for every asset in service and not
  * disposed, as one Depreciation Entry dated the month's end. Null when
- * nothing is due (e.g. the month was drafted or posted already).
+ * nothing is due (e.g. the month was drafted or posted already). Never
+ * leaves an asset out silently, and nothing is drafted when it refuses
+ * (task fa5, #250; see the header).
  */
 export async function draftMonthlyDepreciation(
   fyo: Fyo,
@@ -528,35 +761,81 @@ export async function draftMonthlyDepreciation(
   }
   const date = monthEnd(month);
   const lines: DepreciationLine[] = [];
+  const coveredLater: CoveredLater[] = [];
+  const disposalDrafts: DisposalDrafted[] = [];
+  const disposedLater: DisposedLater[] = [];
   const book = await assetMatchBook(fyo);
-  for (const asset of await fixedAssets(fyo)) {
-    if (
-      asset.inServiceDate > date ||
-      (asset.openingDate && asset.openingDate >= date)
-    ) {
+  const registered = await fixedAssets(fyo);
+  for (const asset of registered) {
+    const { name, assetName } = asset;
+    const d = await depreciationDue(fyo, asset, date, book);
+    if (d.skip) {
+      if (d.skip.reason === 'disposalDrafted') {
+        const { disposal } = d.skip;
+        disposalDrafts.push({
+          asset: name,
+          assetName,
+          disposal,
+          words: disposalDraftedWords(name, month, disposal),
+        });
+      }
       continue;
     }
-    const state = await assetState(fyo, asset, date, book);
-    if (state.disposal) {
-      continue;
-    }
-    const toDate = cumulativeDepreciation(fyo, asset, date);
-    const amount = toDate.sub(state.booked);
-    if (amount.isPositive()) {
-      lines.push({
-        asset: asset.name,
-        assetName: asset.assetName,
-        amount,
-        toDate,
-        booked: state.booked,
+    if (!d.due.isPositive()) continue;
+    if (!d.missing.isPositive()) {
+      coveredLater.push({
+        asset: name,
+        assetName,
+        due: d.due,
+        over: d.missing.neg(),
+        later: d.later,
+        words: coveredLaterWords(fyo, name, month, d),
       });
+      continue;
     }
+    if (d.laterPostedDisposal) {
+      disposedLater.push({
+        asset: name,
+        assetName,
+        missing: d.missing,
+        disposal: d.laterPostedDisposal,
+      });
+      continue;
+    }
+    lines.push({
+      asset: name,
+      assetName,
+      amount: d.missing,
+      toDate: d.schedule,
+      booked: d.booked,
+      ...(d.missing.lt(d.due)
+        ? {
+            partly: {
+              due: d.due,
+              later: d.later,
+              words: partlyLaterWords(fyo, name, date, d),
+            },
+          }
+        : {}),
+    });
   }
+  if (disposedLater.length) {
+    // The whole month: a draft without these assets would look complete.
+    const words = disposedLaterWords(fyo, month, disposedLater);
+    const refusal = new FixedAssetError(
+      'DEPRECIATION_BEFORE_DISPOSAL',
+      words.en
+    );
+    refusal.disposedLater = disposedLater;
+    refusal.words = words;
+    throw refusal;
+  }
+  const leftOut = { coveredLater, disposalDrafts };
   if (!lines.length) {
-    return { month, date, lines, journalEntry: null };
+    return { month, date, lines, ...leftOut, journalEntry: null };
   }
 
-  const assets = new Map((await fixedAssets(fyo)).map((a) => [a.name, a]));
+  const assets = new Map(registered.map((a) => [a.name, a]));
   const rows: DocValueMap[] = [];
   for (const l of lines) {
     const a = assets.get(l.asset)!;
@@ -593,7 +872,7 @@ export async function draftMonthlyDepreciation(
     accounts: rows,
   } as DocValueMap);
   await entry.sync();
-  return { month, date, lines, journalEntry: entry.name! };
+  return { month, date, lines, ...leftOut, journalEntry: entry.name! };
 }
 
 export interface DisposalInput {

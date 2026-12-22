@@ -165,6 +165,15 @@ const asset = (code: string, more: Any = {}) => ({
         'lines[0].fixedAsset',
       ],
       [
+        // Task fa5 (#250): the register's depreciation counts the expense
+        // line, so this entry would be in neither the count nor a warning.
+        'the accumulated named, the expense not',
+        { date: '2026-03-31', lines: [{ account: '6422', debit: '2000000' }, { account: '2141', credit: '2000000', fixedAsset: 'TS-A' }] },
+        'BUSINESS_RULE_VIOLATION',
+        'FIXED_ASSET_UNPAIRED',
+        'lines[1].fixedAsset',
+      ],
+      [
         'both named, different amounts',
         {
           date: '2026-03-31',
@@ -279,6 +288,26 @@ const asset = (code: string, more: Any = {}) => ({
       count: 1,
     });
     t.ok(/TS-NONE/.test(bad.message) && /does not exist/.test(bad.message), `an unknown asset: refused at save (${bad.code}: ${bad.message})`);
+    // Task fa5: only the accumulated line named, the expense line not.
+    const oneSided = await c.refused('create_recurring_template', {
+      name: 'Khấu hao thiếu',
+      documentType: 'JournalEntry',
+      body: {
+        lines: pair('2000000', 'TS-A', '').lines.map((l: Any) => {
+          if (l.credit) return l;
+          const { fixedAsset, ...rest } = l;
+          return fixedAsset ? rest : l;
+        }),
+      },
+      frequency: 'monthly',
+      startDate: '2026-05-31',
+      count: 1,
+    });
+    t.deepEqual(
+      [oneSided.code, oneSided.details?.reason ?? oneSided.details?.assetCode, oneSided.details?.field],
+      ['BUSINESS_RULE_VIOLATION', 'FIXED_ASSET_UNPAIRED', 'lines[1].fixedAsset'],
+      `one line named only: refused at save (${JSON.stringify(oneSided.details)}: ${oneSided.message})`
+    );
     await c.write('create_recurring_template', {
       name: 'Khấu hao TS-A',
       documentType: 'JournalEntry',

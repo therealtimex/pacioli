@@ -89,6 +89,7 @@ function ownKey(w: FixedAssetWarning): unknown[] {
     w.drafted,
     w.schedule,
     w.bookedOrDrafted,
+    w.heldLater ?? null,
     w.due,
     w.reason,
     w.disposal ? [w.disposal.entry, w.disposal.date] : null,
@@ -204,20 +205,40 @@ export function entrySplit(entries: FixedAssetUnnamedEntry[]): {
   };
 }
 
-/** The basis sentence's case: a reason, or the sign of what is due. */
+/**
+ * The basis sentence's case: a reason, what entries dated later hold of the
+ * month (task fa5, issue 250: part, all, or more than the schedule allows),
+ * or the sign of what is due.
+ */
 export function basisCase(
   b: BasisWarning
 ):
   | 'notInService'
   | 'openingCovers'
   | 'disposed'
+  | 'disposalDrafted'
+  | 'laterPart'
+  | 'laterAll'
+  | 'laterOver'
   | 'needs'
   | 'nothing'
   | 'beyond' {
   if (b.reason) return b.reason;
   const due = b.due.trim();
-  if (due.startsWith('-')) return 'beyond';
-  return /[1-9]/.test(due) ? 'needs' : 'nothing';
+  const held = holdsLater(b);
+  if (due.startsWith('-')) return held ? 'laterOver' : 'beyond';
+  if (/[1-9]/.test(due)) return held ? 'laterPart' : 'needs';
+  return held ? 'laterAll' : 'nothing';
+}
+
+/** Whether entries dated later hold any of what the month is due. */
+export function holdsLater(b: BasisWarning): boolean {
+  return /[1-9]/.test(b.heldLater ?? '');
+}
+
+/** Due by the draft's own date, before what entries dated later hold. */
+export function dueByDate(b: BasisWarning): string {
+  return addAmounts([b.due, b.heldLater ?? '0']);
 }
 
 /** −due as a positive decimal string (for "beyond"): exact, no float. */
@@ -253,17 +274,23 @@ export function changeKind(
 }
 
 /**
- * The note's way out (lead addendum 1): 'posted' when any later-dated
- * depreciation naming a warned asset is posted (an accountant decides
- * first, no simple redraft); 'drafts' when there are only later drafts
- * (discard them too, draft again in date order); 'none' otherwise.
+ * The note's way out with depreciation dated later (lead addendum 1; task
+ * fa5, issue 250). Drafting the month again takes it into account
+ * ('counted'), so only this draft is discarded. But an open draft naming an
+ * asset blocks its match: with entries to settle for an asset that has
+ * later drafts, those are discarded too and the months drafted again in
+ * date order ('discard'). 'none' with nothing later.
  */
 export function laterCase(
   warnings: FixedAssetWarning[]
-): 'none' | 'drafts' | 'posted' {
-  if (warnings.some((w) => (w.laterPosted ?? []).length)) return 'posted';
-  if (warnings.some((w) => (w.laterDrafts ?? []).length)) return 'drafts';
-  return 'none';
+): 'none' | 'counted' | 'discard' {
+  if (
+    warnings.some(
+      (w) => w.code === 'UNLINKED_DEPRECIATION' && (w.laterDrafts ?? []).length
+    )
+  )
+    return 'discard';
+  return warnings.some(hasLater) ? 'counted' : 'none';
 }
 
 /**

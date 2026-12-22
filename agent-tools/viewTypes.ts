@@ -897,7 +897,7 @@ export interface FixedAssetUnnamedEntryView {
 /**
  * Task fa3 (#246, lead addendum 1): a journal entry dated after the
  * draft whose expense lines name the asset (not cancelled); `amount` is
- * their net debit. Core drafting counts it for an earlier month too.
+ * their net debit. Drafting the month takes it into account (#250).
  */
 export interface FixedAssetLaterEntryView {
   schemaName: 'JournalEntry';
@@ -920,9 +920,9 @@ export type FixedAssetWarningView =
       inBatchAmount: string;
       /** "this draft books it a second time" holds (false: basis changed). */
       secondTime: boolean;
-      /** Later-dated depreciation drafts naming the asset: discard them too, then draft the months again in date order. */
+      /** Later-dated drafts booking depreciation for the asset: while one is open, no match can be recorded. */
       laterDrafts: FixedAssetLaterEntryView[];
-      /** Later-dated posted depreciation: an accountant decides first; no simple redraft. */
+      /** Later-dated posted depreciation for the asset, and valid matches. */
       laterPosted: FixedAssetLaterEntryView[];
       words: { en: string; vi: string };
     }
@@ -935,9 +935,16 @@ export type FixedAssetWarningView =
       schedule: string;
       /** Booked or drafted for it dated up to `date`, outside this draft. */
       bookedOrDrafted: string;
-      /** schedule − bookedOrDrafted; ≤ 0: nothing more is needed. */
+      /** Task fa5 (#250): how much of the rest entries dated later already hold. */
+      heldLater: string;
+      /** schedule − bookedOrDrafted − heldLater; ≤ 0: nothing more is needed. */
       due: string;
-      reason: 'notInService' | 'openingCovers' | 'disposed' | null;
+      reason:
+        | 'notInService'
+        | 'openingCovers'
+        | 'disposed'
+        | 'disposalDrafted'
+        | null;
       disposal?: { entry: string; date: string };
       inServiceDate?: string;
       openingDate?: string;

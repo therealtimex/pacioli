@@ -22,11 +22,11 @@
  *   on a month's last day, every line naming an asset on its expense
  *   account as a debit or its accumulated account as a credit, the two
  *   pairing), what it books for an asset differs from what the drafting
- *   would give now: the schedule to the date less what is booked or
- *   drafted for it outside this draft (assetState counts posted entries,
- *   open drafts, the opening and valid matches: amendment E), with the
- *   drafting's own skips (not in service, opening covers the date,
- *   disposed). A manual or ambiguous shape gets no schedule conclusion.
+ *   would give now, more or less. Task fa5 (#250): it asks the drafting's
+ *   own function (depreciationDue) with this draft left out, so a fresh
+ *   draft never disagrees with its approval, and entries dated later count
+ *   as drafting counts them. A manual or ambiguous shape gets no schedule
+ *   conclusion.
  *
  * All or nothing (amendment G): any failure reading a document's warnings
  * gives `fixedAssetWarningsUnavailable` for that document, never a partial
@@ -38,14 +38,14 @@ import {
   FixedAssetRow,
   assetLiveAt,
   assetMatchBook,
-  assetState,
-  cumulativeDepreciation,
+  DepreciationDue,
+  LaterDepreciation,
+  depreciationDue,
   fixedAssets,
   isMonthEnd,
-  linesOf,
 } from 'models/fixedAssets/fixedAssets';
 import type { MatchBook } from 'models/fixedAssets/matches';
-import { allocationsOf, matchedOn } from 'models/fixedAssets/matches';
+import { matchedOn } from 'models/fixedAssets/matches';
 import {
   UnnamedEntry,
   amountIn,
@@ -86,8 +86,8 @@ export interface UnnamedEntryOut {
 /**
  * A journal entry dated after the draft whose expense lines name the
  * asset (not cancelled, outside this draft): `amount` is their net
- * debit. Core drafting counts it for an earlier month too (fa3
- * follow-up 5), so the way out depends on it (lead addendum 1).
+ * debit, never zero. Drafting the month takes it into account (task fa5,
+ * #250); an open one blocks a match too, so the way out depends on it.
  */
 export interface LaterEntry {
   schemaName: 'JournalEntry';
@@ -97,16 +97,16 @@ export interface LaterEntry {
   /**
    * A person's valid match, dated after the draft, of an entry naming no
    * asset (in `laterPosted`): `name` and `date` are that entry's, `amount`
-   * what the match gives this asset. Core drafting counts it at any date.
+   * what the match gives this asset.
    */
   match?: true;
 }
 
 /** Later-dated depreciation for the asset, split posted and drafts. */
 export interface LaterFacts {
-  /** Unposted: discard them too and draft the months again in order. */
+  /** Unposted: while one is open, no match can be recorded. */
   laterDrafts: LaterEntry[];
-  /** Posted: an accountant decides first; no simple redraft. */
+  /** Posted, and valid matches. */
   laterPosted: LaterEntry[];
 }
 
@@ -128,7 +128,7 @@ export interface UnlinkedWarning extends LaterFacts {
   words: Words;
 }
 
-export type BasisReason = 'notInService' | 'openingCovers' | 'disposed';
+export type BasisReason = NonNullable<DepreciationDue['skip']>['reason'];
 
 export interface BasisWarning extends LaterFacts {
   code: typeof DEPRECIATION_BASIS_CHANGED;
@@ -140,13 +140,21 @@ export interface BasisWarning extends LaterFacts {
   drafted: string;
   /** The schedule to `date` (0 with a reason). */
   schedule: string;
-  /** Booked or drafted for it outside this draft, with its opening. */
+  /** Booked or drafted for it to `date` outside this draft, its opening too. */
   bookedOrDrafted: string;
-  /** schedule − bookedOrDrafted: what drafting would give now (≤ 0: none). */
+  /**
+   * Task fa5: how much of schedule − bookedOrDrafted the entries dated
+   * later already hold (`laterDrafts`, `laterPosted`); 0 when none.
+   */
+  heldLater: string;
+  /**
+   * What drafting would give now (≤ 0: none): schedule − bookedOrDrafted −
+   * heldLater.
+   */
   due: string;
   /** Why the drafting skips the asset now; null when it doesn't. */
   reason: BasisReason | null;
-  /** With `disposed`: the entry and its date. */
+  /** With `disposed` or `disposalDrafted`: the entry and its date. */
   disposal?: { entry: string; date: string };
   /** With `notInService`: its in-service date; `openingCovers`: opening. */
   inServiceDate?: string;
@@ -377,10 +385,9 @@ export async function fixedAssetWarningsOf(
     // The drafting rule: only an asset whose expense lines net a debit
     // (a reversal un-books, it can't book anything twice).
     if (!asset || !l.expense.isPositive()) continue;
-    const basis = shaped
-      ? await basisOf(fyo, scope, asset, d, l.expense)
-      : null;
-    const later = await laterOf(fyo, scope, asset, d);
+    const now = await depreciationDue(fyo, asset, d.date, scope.book, d.name);
+    const basis = shaped ? basisOf(fyo, now, asset, d, l.expense) : null;
+    const later = laterFacts(now.later);
     const unlinked = await unlinkedOf(fyo, scope, asset, d, !basis, later);
     if (basis)
       out.push({
@@ -407,14 +414,15 @@ type BasisFacts = Omit<
   'unnamedAlso' | 'words' | 'laterDrafts' | 'laterPosted'
 >;
 
-async function basisOf(
+/** What the drafting would give the asset now, when that isn't `drafted`. */
+function basisOf(
   fyo: Fyo,
-  scope: WarningScope,
+  now: DepreciationDue,
   asset: FixedAssetRow,
   d: DraftRows,
   drafted: Money
-): Promise<BasisFacts | null> {
-  const zero = fyo.pesa(0);
+): BasisFacts | null {
+  const zero = moneyToString(fyo.pesa(0));
   const base = {
     code: DEPRECIATION_BASIS_CHANGED,
     asset: asset.name,
@@ -422,137 +430,41 @@ async function basisOf(
     date: d.date,
     drafted: moneyToString(drafted),
   } as const;
-  // The drafting's own skips (draftMonthlyDepreciation), in its order.
-  if (asset.inServiceDate > d.date)
+  if (now.skip)
     return {
       ...base,
-      schedule: moneyToString(zero),
-      bookedOrDrafted: moneyToString(zero),
-      due: moneyToString(zero),
-      reason: 'notInService',
-      inServiceDate: asset.inServiceDate,
+      schedule: zero,
+      bookedOrDrafted: zero,
+      heldLater: zero,
+      due: zero,
+      ...now.skip,
     };
-  if (asset.openingDate && asset.openingDate >= d.date)
-    return {
-      ...base,
-      schedule: moneyToString(zero),
-      bookedOrDrafted: moneyToString(zero),
-      due: moneyToString(zero),
-      reason: 'openingCovers',
-      openingDate: asset.openingDate,
-    };
-  const state = await assetState(fyo, asset, d.date, scope.book);
-  if (state.disposal)
-    return {
-      ...base,
-      schedule: moneyToString(zero),
-      bookedOrDrafted: moneyToString(zero),
-      due: moneyToString(zero),
-      reason: 'disposed',
-      disposal: state.disposal,
-    };
-  const schedule = cumulativeDepreciation(fyo, asset, d.date);
-  const elsewhere = await bookedTo(fyo, scope, asset, d);
-  const due = schedule.sub(elsewhere);
+  // Nothing due by its own date: entries dated later change nothing.
+  const due = now.due.isPositive() ? now.missing : now.due;
   if (due.eq(drafted)) return null;
   return {
     ...base,
-    schedule: moneyToString(schedule),
-    bookedOrDrafted: moneyToString(elsewhere),
+    schedule: moneyToString(now.schedule),
+    bookedOrDrafted: moneyToString(now.booked),
+    heldLater: moneyToString(now.due.sub(due)),
     due: moneyToString(due),
     reason: null,
   };
 }
 
-/**
- * What is booked or drafted for the asset to the draft's date, outside
- * this draft: its opening (the caller has returned `openingCovers` when
- * the opening reaches the date), the expense lines naming it in entries
- * not cancelled, posted or drafted (linesOf), and valid matches on entries
- * (allocationsOf), each dated on or before the draft's date. A
- * date-bounded comparison with drafting's own functions and exact Money;
- * not a replay of draftMonthlyDepreciation, which counts lines and drafts
- * at any date (assetState's `booked`). Counted that way, months drafted
- * ahead and waiting would make an earlier draft read as needing nothing,
- * and its way out would under-depreciate (lead answer, option A). A later
- * entry meant as a catch-up for this month is not inferred: out-of-order
- * drafting is the core question in the fa3 follow-ups.
- */
-async function bookedTo(
-  fyo: Fyo,
-  scope: WarningScope,
-  asset: FixedAssetRow,
-  d: DraftRows
-): Promise<Money> {
-  let sum = asset.openingDate ? asset.openingAccumulated : fyo.pesa(0);
-  for (const l of await linesOf(fyo, asset.name))
-    if (
-      l.entry !== d.name &&
-      l.account === asset.depreciationExpenseAccount &&
-      l.date <= d.date
-    )
-      sum = sum.add(l.debit).sub(l.credit);
-  for (const { match, amount } of allocationsOf(scope.book, asset.name))
-    if (match.entryDate <= d.date) sum = sum.add(amount);
-  return sum;
-}
-
-/**
- * The asset's later-dated depreciation: entries not cancelled, outside
- * this draft, dated after it, with expense lines naming the asset; per
- * entry, the lines' net debit, exact. By date, then name.
- */
-async function laterOf(
-  fyo: Fyo,
-  scope: WarningScope,
-  asset: FixedAssetRow,
-  d: DraftRows
-): Promise<LaterFacts> {
-  const by = new Map<
-    string,
-    { date: string; submitted: boolean; net: Money }
-  >();
-  for (const l of await linesOf(fyo, asset.name)) {
-    if (
-      l.entry === d.name ||
-      l.account !== asset.depreciationExpenseAccount ||
-      l.date <= d.date
-    )
-      continue;
-    const e = by.get(l.entry) ?? {
-      date: l.date,
-      submitted: l.submitted,
-      net: fyo.pesa(0),
-    };
-    e.net = e.net.add(l.debit).sub(l.credit);
-    by.set(l.entry, e);
-  }
-  const out: LaterFacts = { laterDrafts: [], laterPosted: [] };
-  for (const [name, e] of by)
-    (e.submitted ? out.laterPosted : out.laterDrafts).push({
-      schemaName: 'JournalEntry',
-      name,
-      date: e.date,
-      amount: moneyToString(e.net),
-    });
-  // Valid matches dated after the draft: posted depreciation by a
-  // person's match, counted by core drafting at any date.
-  for (const { match, amount } of allocationsOf(scope.book, asset.name))
-    if (match.entryDate > d.date)
-      out.laterPosted.push({
-        schemaName: 'JournalEntry',
-        name: match.entry,
-        date: match.entryDate,
-        amount: moneyToString(amount),
-        match: true,
-      });
-  const order = (x: LaterEntry, y: LaterEntry) =>
-    x.date.localeCompare(y.date) ||
-    x.name.localeCompare(y.name) ||
-    Number(Boolean(x.match)) - Number(Boolean(y.match));
-  out.laterDrafts.sort(order);
-  out.laterPosted.sort(order);
-  return out;
+/** Later-dated depreciation as the answers give it, drafts apart. */
+export function laterFacts(later: LaterDepreciation[]): LaterFacts {
+  const out = (e: LaterDepreciation): LaterEntry => ({
+    schemaName: 'JournalEntry',
+    name: e.entry,
+    date: e.date,
+    amount: moneyToString(e.amount),
+    ...(e.match ? { match: true as const } : {}),
+  });
+  return {
+    laterDrafts: later.filter((e) => !e.submitted).map(out),
+    laterPosted: later.filter((e) => e.submitted).map(out),
+  };
 }
 
 async function unlinkedOf(
@@ -842,91 +754,92 @@ function laterList(fyo: Fyo, es: LaterEntry[], l: 'en' | 'vi'): string {
 }
 
 /**
- * Later-dated depreciation for the asset (lead addendum 1): posted, an
- * accountant decides first, no simple redraft; drafts only, discard them
- * too and draft the months again in date order. Null with neither.
+ * The way out when depreciation for the asset is dated later (lead
+ * addendum 1; task fa5, #250). Drafting the month again takes those
+ * entries into account, so nothing else has to be discarded for it. But an
+ * open draft naming the asset, of any date, blocks a match: with entries
+ * to settle, the later drafts are discarded too. Null with nothing later.
  */
 function laterWords(
   fyo: Fyo,
   asset: FixedAssetRow,
   later: LaterFacts,
-  s: Settle
+  s: Settle,
+  plain: Words
 ): Words | null {
+  if (!hasLater(later)) return null;
   const { laterDrafts: drafts, laterPosted: posted } = later;
-  const batchDrafts = s.inBatch
-    ? {
-        en: " The drafts of this batch that name no asset can't be matched while they are drafts: have each corrected to name the asset it is depreciation for on both lines (depreciation expense and accumulated depreciation; split by asset if it covers several), or taken out of the batch (posted on its own, then matched), before the batch is requested again.",
-        vi: ' Các bản nháp trong lô này không ghi tên tài sản thì không đối chiếu được khi còn là bản nháp: cho sửa từng bản nháp để ghi tên tài sản mà khoản khấu hao đó thuộc về trên cả hai dòng (chi phí khấu hao và hao mòn lũy kế; tách theo từng tài sản nếu thuộc nhiều tài sản), hoặc đưa bản nháp ra khỏi lô (ghi sổ riêng, rồi đối chiếu), trước khi yêu cầu duyệt lại lô.',
-      }
-    : { en: '', vi: '' };
-  if (posted.length) {
-    const also = drafts.length
-      ? {
-          en: ` Later depreciation drafts name it too (${laterList(
-            fyo,
-            drafts,
-            'en'
-          )}).`,
-          vi: ` Các bản nháp khấu hao ghi ngày sau cũng gắn tài sản này (${laterList(
-            fyo,
-            drafts,
-            'vi'
-          )}).`,
-        }
-      : { en: '', vi: '' };
+  if (!drafts.length || !s.settle) {
+    const all = (l: 'en' | 'vi') =>
+      [
+        ...(posted.length ? [laterList(fyo, posted, l)] : []),
+        ...(drafts.length
+          ? [
+              l === 'en'
+                ? `not posted yet: ${laterList(fyo, drafts, l)}`
+                : `chưa ghi sổ: ${laterList(fyo, drafts, l)}`,
+            ]
+          : []),
+      ].join('; ');
     return {
       en: `Depreciation for ${
         asset.name
-      } dated after this draft is already posted (${laterList(
-        fyo,
-        posted,
+      } is also booked or drafted after this draft's date (${all(
         'en'
-      )}).${
-        also.en
-      } It may already include a catch-up or limit what can be drafted again, so drafting this month again may not be enough. Don't approve this draft as it is: reject the request (rejecting doesn't discard the draft; it stays open, and blocks matching, until it is discarded), and have the owner or a named approver get an accountant to decide whether those later entries must first be corrected or cancelled, before this draft is dealt with and any month is drafted again.${
-        batchDrafts.en
-      }`,
+      )}); the month drafted again takes it into account. ${plain.en}`,
       vi: `Khấu hao của ${
         asset.name
-      } ghi ngày sau bản nháp này đã được ghi sổ (${laterList(
-        fyo,
-        posted,
+      } cũng đã được ghi sổ hoặc lập nháp sau ngày của bản nháp này (${all(
         'vi'
-      )}).${
-        also.vi
-      } Các bút toán đó có thể đã gồm phần khấu hao bù hoặc giới hạn số có thể lập lại, nên chỉ lập lại khấu hao tháng này có thể không đủ. Đừng duyệt bản nháp như hiện tại: hãy từ chối yêu cầu (từ chối không hủy bản nháp; bản nháp vẫn mở, và chặn việc đối chiếu, cho đến khi bị hủy), và chủ doanh nghiệp hoặc người duyệt được chỉ định nhờ kế toán quyết định các bút toán ghi ngày sau đó có cần sửa hoặc hủy trước hay không, trước khi xử lý bản nháp này và lập lại bất kỳ tháng nào.${
-        batchDrafts.vi
+      )}); khi lập lại khấu hao tháng, các bút toán đó sẽ được tính đến. ${
+        plain.vi
       }`,
     };
   }
   const then = settleThen(s);
   const again = batchAgain(s);
-  if (drafts.length)
-    return {
-      en: `Depreciation drafts dated after this one name ${
-        asset.name
-      } (${laterList(
-        fyo,
-        drafts,
-        'en'
-      )}), and drafting counts them for this month too. To settle it: reject the request (rejecting doesn't discard the draft); have this draft discarded (while it is open, it blocks matching), and those later drafts too${
-        then.en
-      }; then draft the months again in date order, this one first${
-        again.en
-      }. Discarding only this draft is not enough.`,
-      vi: `Các bản nháp khấu hao ghi ngày sau bản nháp này có gắn ${
-        asset.name
-      } (${laterList(
-        fyo,
-        drafts,
-        'vi'
-      )}), và khi lập khấu hao chúng cũng được tính cho tháng này. Cách xử lý: từ chối yêu cầu (từ chối không hủy bản nháp); cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu) và cả các bản nháp ghi ngày sau đó${
-        then.vi
-      }; rồi lập lại khấu hao từng tháng theo thứ tự ngày, bắt đầu từ tháng này${
-        again.vi
-      }. Chỉ hủy bản nháp này là chưa đủ.`,
-    };
-  return null;
+  const also = posted.length
+    ? {
+        en: ` Depreciation dated later is already posted too (${laterList(
+          fyo,
+          posted,
+          'en'
+        )}); the months drafted again take it into account.`,
+        vi: ` Khấu hao ghi ngày sau cũng đã được ghi sổ (${laterList(
+          fyo,
+          posted,
+          'vi'
+        )}); khi lập lại khấu hao, các bút toán đó sẽ được tính đến.`,
+      }
+    : { en: '', vi: '' };
+  return {
+    en: `Drafts dated after this one book depreciation for ${
+      asset.name
+    } (${laterList(
+      fyo,
+      drafts,
+      'en'
+    )}); while any of them is open, no match can be recorded.${
+      also.en
+    } To settle it: reject the request (rejecting doesn't discard the draft); have this draft discarded (while it is open, it blocks matching), and those later drafts too${
+      then.en
+    }; then draft the months again in date order, this one first${
+      again.en
+    }. Discarding only this draft is not enough.`,
+    vi: `Các bản nháp ghi ngày sau bản nháp này có ghi khấu hao của ${
+      asset.name
+    } (${laterList(
+      fyo,
+      drafts,
+      'vi'
+    )}); khi còn bản nháp nào trong số đó mở thì không thể đối chiếu.${
+      also.vi
+    } Cách xử lý: từ chối yêu cầu (từ chối không hủy bản nháp); cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu) và cả các bản nháp ghi ngày sau đó${
+      then.vi
+    }; rồi lập lại khấu hao từng tháng theo thứ tự ngày, bắt đầu từ tháng này${
+      again.vi
+    }. Chỉ hủy bản nháp này là chưa đủ.`,
+  };
 }
 
 function unlinkedWords(
@@ -995,14 +908,14 @@ function unlinkedWords(
         }
       : hasLater(later)
       ? {
-          en: `What this draft books for ${asset.name} doesn't match its schedule to the draft's date (DEPRECIATION_BASIS_CHANGED): either something booked or drafted for it changed since this draft was worked out, or the draft counted depreciation for it dated after the draft (named below), as drafting does today. So whether this draft already counts any of these entries, Pacioli can't tell.`,
-          vi: `Số bản nháp này ghi cho ${asset.name} không khớp với lịch khấu hao đến ngày của bản nháp (DEPRECIATION_BASIS_CHANGED): hoặc số đã ghi sổ hoặc lập nháp cho tài sản đã thay đổi từ lúc lập bản nháp, hoặc khi lập, bản nháp đã tính cả khấu hao của tài sản ghi ngày sau bản nháp (nêu bên dưới), như cách lập khấu hao hiện nay. Vì vậy Pacioli không biết bản nháp này đã tính các bút toán trên hay chưa.`,
+          en: `What this draft books for ${asset.name} isn't what the month needs on the books as they are now (DEPRECIATION_BASIS_CHANGED): either something booked or drafted for it changed since this draft was worked out, or the draft counted depreciation for it dated after the draft (named below), as older versions of Pacioli did. So whether this draft already counts any of these entries, Pacioli can't tell.`,
+          vi: `Số bản nháp này ghi cho ${asset.name} không phải là số tháng này cần theo sổ sách hiện tại (DEPRECIATION_BASIS_CHANGED): hoặc số đã ghi sổ hoặc lập nháp cho tài sản đã thay đổi từ lúc lập bản nháp, hoặc khi lập, bản nháp đã tính cả khấu hao của tài sản ghi ngày sau bản nháp (nêu bên dưới), như cách các phiên bản Pacioli trước đây đã làm. Vì vậy Pacioli không biết bản nháp này đã tính các bút toán trên hay chưa.`,
         }
       : {
           en: `What is booked or drafted for ${asset.name} to the draft's date changed since this draft was worked out (DEPRECIATION_BASIS_CHANGED), so whether this draft already counts any of these entries, Pacioli can't tell; the month drafted again is checked against them.`,
           vi: `Số đã ghi sổ hoặc lập nháp cho ${asset.name} đến ngày của bản nháp đã thay đổi từ lúc lập bản nháp này (DEPRECIATION_BASIS_CHANGED), nên Pacioli không biết bản nháp này đã tính các bút toán trên hay chưa; khi lập lại khấu hao tháng, bản nháp mới sẽ được kiểm tra với chúng.`,
         },
-    ((s) => laterWords(fyo, asset, later, s) ?? wayOutWords(s))(
+    ((s) => laterWords(fyo, asset, later, s, wayOutWords(s)) ?? wayOutWords(s))(
       settleListed(posted.length > 0, drafts.length > 0)
     )
   );
@@ -1010,6 +923,45 @@ function unlinkedWords(
     en: parts.map((p) => p.en).join(' '),
     vi: parts.map((p) => p.vi).join(' '),
   };
+}
+
+/**
+ * Task fa5 (#250): entries dated later hold part or all of what is due by
+ * the draft's date, or more than the schedule allows; they are the cause
+ * named (verifier E1), and the way out lists them.
+ */
+function heldLaterWhy(fyo: Fyo, b: BasisFacts): Words {
+  const due = fyo.pesa(b.due);
+  const f = (l: 'en' | 'vi') => {
+    const a = (v: string) => amountIn(fyo, fyo.pesa(v), l);
+    const day = dayIn(b.date, l);
+    const left = amountIn(
+      fyo,
+      fyo.pesa(b.schedule).sub(fyo.pesa(b.bookedOrDrafted)),
+      l
+    );
+    const over = amountIn(fyo, due.neg(), l);
+    if (l === 'en')
+      return due.isPositive()
+        ? `on the books as they are now it needs ${a(
+            b.due
+          )}: ${left} is due to ${day}, and depreciation dated later (named below) already holds ${a(
+            b.heldLater
+          )} of it.`
+        : due.isZero()
+        ? `on the books as they are now it needs nothing more: ${left} is due to ${day}, and depreciation dated later (named below) already holds all of it.`
+        : `on the books as they are now it needs nothing more: ${left} is due to ${day}, but with the depreciation dated later (named below) it is already ${over} above its schedule.`;
+    return due.isPositive()
+      ? `theo sổ sách hiện tại chỉ cần ghi ${a(
+          b.due
+        )}: đến ngày ${day} còn ${left}, và khấu hao ghi ngày sau (nêu bên dưới) đã gồm ${a(
+          b.heldLater
+        )} trong số đó.`
+      : due.isZero()
+      ? `theo sổ sách hiện tại không cần ghi thêm: đến ngày ${day} còn ${left}, và khấu hao ghi ngày sau (nêu bên dưới) đã gồm toàn bộ số đó.`
+      : `theo sổ sách hiện tại không cần ghi thêm: đến ngày ${day} còn ${left}, nhưng tính cả khấu hao ghi ngày sau (nêu bên dưới) thì số đã ghi vượt lịch khấu hao ${over}.`;
+  };
+  return { en: f('en'), vi: f('vi') };
 }
 
 function basisWords(
@@ -1066,6 +1018,19 @@ function basisWords(
         'vi'
       )}, nên không còn khấu hao cho tháng này.`,
     };
+  else if (b.reason === 'disposalDrafted')
+    why = {
+      en: `its disposal is drafted for ${dayIn(b.disposal!.date, 'en')} (${
+        b.disposal!.entry
+      }), and that draft books its depreciation to that date, so the drafting gives it nothing for this month.`,
+      vi: `việc ghi giảm tài sản đã được lập nháp cho ngày ${dayIn(
+        b.disposal!.date,
+        'vi'
+      )} (${
+        b.disposal!.entry
+      }), và bản nháp đó đã ghi khấu hao của tài sản đến ngày đó, nên không còn khấu hao cho tháng này.`,
+    };
+  else if (fyo.pesa(b.heldLater).isPositive()) why = heldLaterWhy(fyo, b);
   else if (due.isPositive())
     why = {
       en: `on the books as they are now its schedule needs ${a(
@@ -1123,16 +1088,16 @@ function basisWords(
     };
   const changed = hasLater(later)
     ? {
-        en: `Either what is booked or drafted for it to ${day(
+        en: `Either what is booked or drafted for it, to ${day(
           'en'
-        )}, or its schedule, changed since this draft was worked out, or the draft was changed; or the draft counted depreciation for it dated after ${day(
+        )} or later, or its schedule, changed since this draft was worked out, or the draft was changed; or the draft counted depreciation for it dated after ${day(
           'en'
-        )} (named below), as drafting does today.`,
-        vi: `Có thể số đã ghi sổ hoặc lập nháp cho tài sản đến ngày ${day(
+        )} (named below), as older versions of Pacioli did.`,
+        vi: `Có thể số đã ghi sổ hoặc lập nháp cho tài sản, đến ngày ${day(
           'vi'
-        )}, hoặc lịch khấu hao, đã thay đổi từ lúc lập bản nháp, hoặc bản nháp đã bị sửa; hoặc khi lập, bản nháp đã tính cả khấu hao của tài sản ghi ngày sau ${day(
+        )} hoặc sau đó, hoặc lịch khấu hao, đã thay đổi từ lúc lập bản nháp, hoặc bản nháp đã bị sửa; hoặc khi lập, bản nháp đã tính cả khấu hao của tài sản ghi ngày sau ${day(
           'vi'
-        )} (nêu bên dưới), như cách lập khấu hao hiện nay.`,
+        )} (nêu bên dưới), như cách các phiên bản Pacioli trước đây đã làm.`,
       }
     : {
         en: `What is booked or drafted for it to ${day(
@@ -1152,10 +1117,18 @@ function basisWords(
   const first = settle.settle
     ? { en: ` ${settle.settle.en},`, vi: ` ${settle.settle.vi},` }
     : { en: '', vi: '' };
-  const out = laterWords(fyo, asset, later, settle) ?? {
+  const plain = {
     en: `Don't approve it as it is: reject the request, have this draft discarded,${first.en} then draft the month again; the new draft is checked again.`,
     vi: `Đừng duyệt bản nháp như hiện tại: hãy từ chối yêu cầu, cho hủy bản nháp này,${first.vi} rồi lập lại khấu hao tháng; bản nháp mới sẽ được kiểm tra lại.`,
   };
+  const way = laterWords(fyo, asset, later, settle, plain) ?? plain;
+  // Verifier fa5 E1: the later entry may be what is wrong, not this draft.
+  const out = fyo.pesa(b.heldLater).isPositive()
+    ? {
+        en: `Check those later entries first: if one of them books too much, have it corrected, and this draft may be right as it is. ${way.en}`,
+        vi: `Trước hết hãy kiểm tra các bút toán ghi ngày sau: nếu có bút toán ghi thừa thì cho sửa, và bản nháp này có thể vẫn đúng. ${way.vi}`,
+      }
+    : way;
   return {
     en: `${head.en} ${why.en} ${changed.en}${also.en} ${out.en}`,
     vi: `${head.vi} ${why.vi} ${changed.vi}${also.vi} ${out.vi}`,

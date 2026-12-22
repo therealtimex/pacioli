@@ -1,0 +1,3 @@
+### Fixed
+
+- **A month's depreciation can be drafted again when later months are already there** (Refs #250). Pacioli used to subtract the later months too, so the month came out too small or empty, or too large after a later reversal. It now drafts what is missing and never takes any month past the asset's schedule. When later entries already hold some or all of the month, or book more than the schedule allows, the answer names them. An asset whose disposal is waiting as a draft is left out and named. If an asset still misses depreciation from before a disposal that is already posted, nothing is drafted and the answer says which disposal to deal with first. The warning on a depreciation approval uses the same figures.

@@ -7435,19 +7435,29 @@ export default language({
       '{asset}: ten szkic księguje {drafted}, ale bilans otwarcia z {opening} obejmuje już {date}, więc nic nie przypada.',
     'fixedAssetWarning.basis.disposed':
       '{asset}: ten szkic księguje {drafted}, ale środek zbyto {disposalDate} ({entry}), więc nic więcej nie przypada.',
+    'fixedAssetWarning.basis.disposalDrafted':
+      '{asset}: ten szkic księguje {drafted}, ale zbycie środka ujęto w szkicu na {disposalDate} ({entry}), który księguje amortyzację do tego dnia, więc tutaj nic więcej nie przypada.',
+    'fixedAssetWarning.basis.laterPart':
+      '{asset}: ten szkic księguje {drafted}, ale potrzeba {due}: do {date} przypada {left}, a amortyzacja z późniejszą datą (wymieniona niżej) obejmuje już z tego {held}.',
+    'fixedAssetWarning.basis.laterAll':
+      '{asset}: ten szkic księguje {drafted}, ale nic więcej nie potrzeba: do {date} przypada {left}, a amortyzacja z późniejszą datą (wymieniona niżej) obejmuje już całość.',
+    'fixedAssetWarning.basis.laterOver':
+      '{asset}: ten szkic księguje {drafted}, ale nic więcej nie potrzeba: do {date} przypada {left}, lecz razem z amortyzacją z późniejszą datą (wymienioną niżej) zaksięgowano już o {beyond} więcej, niż przewiduje harmonogram.',
     'fixedAssetWarning.basis.why':
       'Coś zmieniło się po sporządzeniu tego szkicu: dopasowanie wygasło, zapis wskazujący środek zaksięgowano, ujęto w szkicu lub anulowano albo zmieniono dane środka. Otwarte szkice wskazujące środek, z datą do daty tego szkicu, liczą się jako zaksięgowane.',
     'fixedAssetWarning.basis.whyLater':
-      'Coś zmieniło się po sporządzeniu tego szkicu (dopasowanie wygasło, zapis wskazujący środek zaksięgowano, ujęto w szkicu lub anulowano albo zmieniono dane środka) albo przy sporządzaniu policzono amortyzację środka z datą późniejszą niż ten szkic (wymienioną niżej), jak robi to dziś sporządzanie. Otwarte szkice wskazujące środek, z datą do daty tego szkicu, liczą się jako zaksięgowane.',
+      'Coś zmieniło się po sporządzeniu tego szkicu (dopasowanie wygasło, zapis wskazujący środek zaksięgowano, ujęto w szkicu lub anulowano albo zmieniono dane środka) albo przy sporządzaniu policzono amortyzację środka z datą późniejszą niż ten szkic (wymienioną niżej), jak robiły to starsze wersje Pacioli. Otwarte szkice wskazujące środek, z datą do daty tego szkicu, liczą się jako zaksięgowane.',
     'fixedAssetWarning.basis.unnamedAlso':
       'Na tym koncie są też zapisy bez wskazanego środka trwałego.',
     'fixedAssetWarning.wayOut.label': 'Co zrobić',
     'fixedAssetWarning.wayOut.factDrafts':
-      'Szkice amortyzacji z datą późniejszą niż ten wskazują: {assets} ({entries}), a przy sporządzaniu liczą się też dla tego miesiąca.',
+      'Szkice amortyzacji z datą późniejszą niż ten wskazują: {assets} ({entries}); póki którykolwiek z nich jest otwarty, nie da się zapisać dopasowania.',
     'fixedAssetWarning.wayOut.factPosted':
-      'Amortyzacja z datą późniejszą niż ten szkic jest już zaksięgowana dla: {assets} ({entries}). Może już obejmować wyrównanie albo ograniczać to, co da się sporządzić ponownie, więc ponowne sporządzenie tego miesiąca może nie wystarczyć.',
-    'fixedAssetWarning.wayOut.factAlsoDrafts':
-      'Szkice amortyzacji z datą późniejszą niż ten też wskazują: {assets} ({entries}).',
+      'Amortyzacja z datą późniejszą niż ten szkic jest już zaksięgowana dla: {assets} ({entries}). Ponowne sporządzenie miesiąca ją uwzględni.',
+    'fixedAssetWarning.wayOut.factDraftsCounted':
+      'Szkice amortyzacji z datą późniejszą niż ten wskazują: {assets} ({entries}). Ponowne sporządzenie miesiąca je uwzględni.',
+    'fixedAssetWarning.wayOut.checkLater':
+      'Najpierw sprawdź wymienione wyżej późniejsze zapisy: jeśli któryś księguje za dużo, poproś o jego poprawienie, a ten szkic może być prawidłowy.',
     'fixedAssetWarning.wayOut.reject.approval':
       'Odrzuć ten wniosek. Odrzucenie nie usuwa szkicu.',
     'fixedAssetWarning.wayOut.reject.batch':
@@ -7474,16 +7484,6 @@ export default language({
       'Potem sporządź amortyzację za miesiąc ponownie.',
     'fixedAssetWarning.wayOut.againInOrder':
       'Potem sporządź amortyzację ponownie za kolejne miesiące według dat, zaczynając od tego.',
-    'fixedAssetWarning.wayOut.notAsIs.approval':
-      'Nie zatwierdzaj tego szkicu w obecnej postaci: odrzuć ten wniosek. Odrzucenie nie usuwa szkicu: pozostaje otwarty i nie da się zapisać dopasowania, dopóki nie zostanie usunięty.',
-    'fixedAssetWarning.wayOut.notAsIs.batch':
-      'Nie zatwierdzaj tego pakietu w obecnej postaci: odrzuć go. Wraca cały, żaden szkic nie zostaje usunięty: szkic pozostaje otwarty i nie da się zapisać dopasowania, dopóki nie zostanie usunięty.',
-    'fixedAssetWarning.wayOut.notAsIs.draft':
-      'Nie dopuść do zatwierdzenia tego szkicu w obecnej postaci: jeśli czeka na zatwierdzenie, poproś o odrzucenie wniosku. Szkic pozostaje otwarty i nie da się zapisać dopasowania, dopóki nie zostanie usunięty.',
-    'fixedAssetWarning.wayOut.accountant':
-      'Poproś księgowego o decyzję, zanim jakikolwiek miesiąc zostanie sporządzony ponownie: czy te późniejsze zapisy trzeba najpierw poprawić lub anulować; dopiero potem zajmij się tym szkicem.',
-    'fixedAssetWarning.wayOut.alsoDrafts':
-      'Późniejsze szkice trzeba by wtedy również usunąć, a miesiące sporządzić ponownie według dat.',
     'fixedAssetWarning.laterEntry': '{name} ({date}, {amount})',
     'fixedAssetWarning.laterEntryMatch':
       '{name} ({date}, {amount}, dopasowany)',
