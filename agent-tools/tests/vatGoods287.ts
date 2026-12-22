@@ -11,15 +11,24 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { draftInvoiceFromStockTransfer } from 'models/inventory/stockLinks';
 import { stockValueTie } from 'models/inventory/stockReads';
 import { withReturnReason } from 'tests/helpers';
-import { Any, Company, group, make } from './vatCompany287';
+import { Any, Company, group, make, status } from './vatCompany287';
 
 export const day = (d: string) => new Date(`${d}T00:00:00`);
 export const VAT = 'VAT-10-IN';
 export const METHODS = ['FIFO', 'MovingAverage'] as const;
 
-/** A micro-enterprise (group 2) whose documents post as they are submitted. */
-export async function goods(method: typeof METHODS[number], taxGroup = 2) {
-  const c: Company = await make('micro', group(taxGroup), false);
+/**
+ * A micro-enterprise (group 2), or a household on the income method, whose
+ * documents post as they are submitted.
+ */
+export async function goods(
+  method: typeof METHODS[number],
+  taxGroup: number | 'household' = 2
+) {
+  const c: Company =
+    taxGroup === 'household'
+      ? await make('household', status('taxableIncome'), false)
+      : await make('micro', group(taxGroup), false);
   const { fyo } = c;
   const set = async (schemaName: string, value: DocValueMap) =>
     (await fyo.doc.getDoc(schemaName)).setAndSync(value);

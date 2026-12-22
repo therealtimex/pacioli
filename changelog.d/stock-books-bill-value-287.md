@@ -1,0 +1,3 @@
+### Fixed
+
+- **Vietnam's stock books S2c-DNSN and S2d-HKD now have a supplier's discount in the price of the goods** (Refs #221, #287). When a bill's discount came off the cost of goods already received, these books priced what went out, and what was left, without it, and put the whole amount in the "price difference" row. Example: 10 bought at 100,000 with 10% off on the bill, 4 sold. The book said 400,000 out and 600,000 left; it now says 360,000 and 540,000, as in your accounts. The accounts and the tax figures were right and don't change. A household's yearly settlement (02/CNKD-TNCN-QTT, part B) counted such a discount as goods that went out; it now lowers what came in. If you printed one of these for a period with such a bill, print it again.

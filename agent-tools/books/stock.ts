@@ -12,6 +12,10 @@
  *   average), not at an earlier period's book closing.
  * - **In:** a document that adds the item, at its value (column 3), its
  *   price (column 1) = its value / its quantity.
+ *   A later change of that value with no quantity (a supplier's bill whose
+ *   discount or VAT is in the goods' cost, issues 221 and 287) is in column
+ *   3 on a row of its own, below zero when it lowers it, and so in the
+ *   average.
  * - **Out:** at the period's weighted average, the form's column 1
  *   formula: (opening value + value in) / (opening quantity + quantity
  *   in), "tính riêng cho từng loại"; each row's value is its quantity ×
@@ -147,7 +151,7 @@ export async function stockBook(
         )
       );
     if (!list.length && o.quantity === 0 && o.value.isZero()) continue;
-    const ins = list.filter((m) => m.quantity > 0);
+    const ins = list.filter((m) => m.quantity >= 0);
     const inQuantity = ins.reduce((a, m) => a + m.quantity, 0);
     const inValue = ins.reduce((a, m) => a.add(m.value), zero());
     // The period's weighted average, per item (and store).
@@ -192,9 +196,11 @@ export async function stockBook(
       c.voucherDate = m.date;
       c.description = describe(m);
       c.unit = units.get(item) ?? '';
-      if (m.quantity > 0) {
-        c.unitPrice = price(m.value, m.quantity);
-        c.inQuantity = qty(m.quantity);
+      if (m.quantity >= 0) {
+        if (m.quantity) {
+          c.unitPrice = price(m.value, m.quantity);
+          c.inQuantity = qty(m.quantity);
+        }
         c.inValue = money(m.value);
         onHand += m.quantity;
         onHandValue = onHandValue.add(m.value);
@@ -202,9 +208,7 @@ export async function stockBook(
         const v = outValues.get(m)!;
         c.unitPrice = averaged
           ? price(pool, poolQuantity)
-          : m.quantity
-          ? price(v, -m.quantity)
-          : '';
+          : price(v, -m.quantity);
         c.outQuantity = qty(-m.quantity);
         c.outValue = money(v);
         outQuantity += -m.quantity;

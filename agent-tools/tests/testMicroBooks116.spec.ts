@@ -1954,7 +1954,7 @@ test('r131 (verifier-2 r128 S4 1, Q3): a cost shared over three credits, the sha
   t.end();
 });
 
-test('r131 (verifier-2 r128 S4 2): a stock row with a value and no quantity is read as a price difference', async (t) => {
+test('r131 (verifier-2 r128 S4 2): a stock row with a value and no quantity is in what came in', async (t) => {
   const P = await company();
   await setGroup(P, 'deduction', 'taxableIncome', '2027-01-01');
   await P.singles.AccountingSettings!.setAndSync('enableInventory', true);
@@ -1980,8 +1980,9 @@ test('r131 (verifier-2 r128 S4 2): a stock row with a value and no quantity is r
   });
   await d.sync();
   await d.submit();
-  // No document writes one today; a landed cost would. Written by hand: a
-  // stock ledger row of 5,000 with no quantity, and its journal entry.
+  // As a bill writes one (issues 221, 287: its discount, or VAT that can't be
+  // deducted), and as a landed cost would. Written by hand: a stock ledger
+  // row of 5,000 with no quantity, and its journal entry.
   const je = await journal(P, '2027-03-05', 'Chi phí vận chuyển nhập kho', [
     ['1561', 5],
     ['331', -5],
@@ -2020,14 +2021,14 @@ test('r131 (verifier-2 r128 S4 2): a stock row with a value and no quantity is r
       [
         ['opening', '', '', '', '', '', '0', '0.00'],
         ['entry', d.name, '10', '300000.00', '', '', '10', '300000.00'],
-        ['entry', je, '', '', '0', '0.00', '10', '300000.00'],
-        ['total', '', '10', '300000.00', '0', '0.00', '', ''],
-        ['priceDifference', '', '', '', '', '5000.00', '', ''],
-        ['closing', '', '', '', '', '', '10', '300000.00'],
+        ['entry', je, '', '5000.00', '', '', '10', '305000.00'],
+        ['total', '', '10', '305000.00', '0', '0.00', '', ''],
+        ['priceDifference', '', '', '', '', '0.00', '', ''],
+        ['closing', '', '', '', '', '', '10', '305000.00'],
       ],
       [['stock-value-equals-trial-balance', true]],
     ],
-    "today's reading, kept (verifier-2's note): the row goes out 0 at 0.00, and its 5,000 is the difference row's, so the book still ties"
+    'its 5,000 came in, so what goes out is priced with it (issue 287; until then it was only in the difference row)'
   );
   t.end();
 });

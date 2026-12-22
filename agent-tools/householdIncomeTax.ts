@@ -519,7 +519,8 @@ export async function householdIncomeSettlement(
     toDate: asOf,
   })) {
     const r = row(e.item);
-    if (e.valueChange.isNegative()) r.out = r.out.sub(e.valueChange);
+    // A bill's discount (issue 221) lowers what came in; nothing went out.
+    if (e.quantity < 0) r.out = r.out.sub(e.valueChange);
     else r.in = r.in.add(e.valueChange);
   }
   const bRows = [...byItem]
