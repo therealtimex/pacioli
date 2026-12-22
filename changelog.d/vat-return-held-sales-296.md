@@ -1,3 +1,0 @@
-### Fixed
-
-- **The VAT return counts a sale whose VAT is held until the customer pays** (Vietnam; Refs #296). With a tax template of your own that holds VAT on another account, such as 3388, and moves it to 33311 on payment, a sale was on no line of the return in any month, so its VAT was never declared. It now counts in the month of the sale, at its rate, and the payment changes nothing. The page VAT lists shows its VAT apart from the amount before tax. When a period changes for this reason, the return says so, with the invoices and what to do if you have filed it. If you declared this VAT in the month when the customer paid, that return has to be corrected too, or the tax is paid twice. The tax calendar no longer loses this VAT when the month ends.
