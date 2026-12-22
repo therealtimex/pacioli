@@ -18,10 +18,6 @@ const WORDS = {
   number: 'Số',
   debit: 'Nợ',
   credit: 'Có',
-  payer: 'Họ và tên người nộp tiền',
-  payee: 'Họ và tên người nhận tiền',
-  whyIn: 'Lý do nộp',
-  whyOut: 'Lý do chi',
   amount: 'Số tiền',
   inWords: '(Viết bằng chữ)',
   attached: 'Kèm theo',
@@ -39,7 +35,9 @@ export function vnPaymentPaperTexts(paper: VnPaymentPaper): string[] {
     paper.unitLabel,
     ...(paper.accounts?.debit ?? []),
     ...(paper.accounts?.credit ?? []),
+    ...Object.values(paper.labels),
     paper.reason ?? '',
+    paper.method ?? '',
     paper.inWords ?? '',
     ...paper.signatures.flatMap((s) => [s.role, s.how]),
     'Ngày tháng năm 0123456789',
@@ -98,7 +96,12 @@ export function drawVnPaymentPaper(
   const column = (f.right - f.left) * 0.64;
   const company: [string, string | null, boolean?][] = [
     [paper.unitLabel, m.company.name, true],
-    [WORDS.address, addressOf(m.company)],
+    // The law asks for it on the paper: a line to fill in when there is none.
+    [
+      WORDS.address,
+      addressOf(m.company) ??
+        dots(column - l.width(`${WORDS.address}: `, 9) - 6),
+    ],
     [t.taxId, m.company.taxId],
     [t.phone, m.company.phone],
   ];
@@ -136,7 +139,7 @@ export function drawVnPaymentPaper(
   const cameIn = paper.direction === 'in';
   const money = payment.money;
   const main = money ? (cameIn ? t.received : t.paid) : WORDS.amount;
-  const who = cameIn ? WORDS.payer : WORDS.payee;
+  const who = paper.labels.party;
   const settles: [string, string][] = money
     ? [
         [t.closed, f.money(money.writtenOff)],
@@ -165,17 +168,17 @@ export function drawVnPaymentPaper(
   row(who, m.party?.name ?? null, true);
   row(WORDS.address, m.party ? addressOf(m.party) : null);
   if (m.party?.taxId) row(m.party.taxIdLabel ?? t.taxId, m.party.taxId);
-  row(cameIn ? WORDS.whyIn : WORDS.whyOut, paper.reason);
+  row(paper.labels.reason, paper.reason);
   row(main, f.money(money?.moved ?? payment.amount), true);
-  row(WORDS.inWords, paper.inWords);
+  if (paper.movedOn !== 'none') row(WORDS.inWords, paper.inWords);
   const originals = l.width(WORDS.originals, 9) + 6;
   row(WORDS.attached, `${dots(room - originals)} ${WORDS.originals}`);
 
   // What today's paper says of a payment besides, under the form's fields.
   const more: [string, string | null][] = [
-    [t.method, payment.paymentMethod],
+    [t.method, paper.method],
     [t.reference, payment.referenceId],
-    [t.cleared, payment.clearanceDate],
+    [t.cleared, payment.clearanceDate && dayInFigures(payment.clearanceDate)],
     ...settles,
   ];
   l.y -= 6;
@@ -230,6 +233,10 @@ function signatures(
 }
 
 const addressOf = (p: PrintParty) => p.address?.lines.join(', ') || null;
+
+/** 2026-03-02: 02/03/2026. */
+const dayInFigures = (iso: string) =>
+  iso.slice(0, 10).split('-').reverse().join('/');
 
 /** 2026-03-02: "Ngày 02 tháng 03 năm 2026". */
 function dayInWords(iso: string): string {

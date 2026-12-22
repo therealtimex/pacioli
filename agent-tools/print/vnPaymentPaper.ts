@@ -32,16 +32,20 @@ import { amountInVietnamese } from './vnWords';
 
 export interface VnPaymentPaper {
   direction: 'in' | 'out';
-  /** The type of the account the money moved on; `other` too when none moved. */
-  movedOn: 'cash' | 'bank' | 'other';
+  /** The type of the account the money moved on; `none`: written off in full. */
+  movedOn: 'cash' | 'bank' | 'other' | 'none';
   title: string;
   /** What the company is called on the paper. */
   unitLabel: string;
   /** The accounts it posts to; null where the regime's paper has none. */
   accounts: { debit: string[]; credit: string[] } | null;
+  /** The reason's label, and who paid or was paid. */
+  labels: { party: string; reason: string };
   /** "Thu tiền theo SINV-1001"; null with no invoice: a line to fill in. */
   reason: string | null;
-  /** The money that moved, in words. */
+  /** The payment method, in Vietnamese where it is one of Pacioli's own. */
+  method: string | null;
+  /** The money that moved, in words; null when none did. */
   inWords: string | null;
   /** Who signs, left to right; none on a paper that isn't cash. */
   signatures: { role: string; how: string }[];
@@ -57,6 +61,21 @@ const TITLES: Record<
     out: 'Xác nhận thanh toán qua ngân hàng',
   },
   other: { in: 'Xác nhận thu tiền', out: 'Xác nhận thanh toán' },
+  none: { in: 'Ghi giảm công nợ', out: 'Ghi giảm công nợ' },
+};
+
+const LABELS = {
+  in: { party: 'Họ và tên người nộp tiền', reason: 'Lý do nộp' },
+  out: { party: 'Họ và tên người nhận tiền', reason: 'Lý do chi' },
+  none: { party: 'Đối tượng', reason: 'Lý do' },
+};
+
+/** The payment methods Pacioli makes itself; any other keeps its name. */
+const METHODS: Record<string, string> = {
+  Cash: 'Tiền mặt',
+  Bank: 'Ngân hàng',
+  Transfer: 'Chuyển khoản',
+  Card: 'Thẻ',
 };
 
 const DIRECTOR = 'Giám đốc';
@@ -144,6 +163,27 @@ async function draftRows(doc: Doc): Promise<Record<string, unknown>[]> {
   }
 }
 
+/** What the payment is for. A refund is money back on what it was made from. */
+function reasonOf(
+  lines: NonNullable<PrintModel['payment']>['for'],
+  direction: 'in' | 'out',
+  moved: boolean
+): string | null {
+  if (!lines.length) return null;
+  const refunds = direction === 'in' ? 'PurchaseInvoice' : 'SalesInvoice';
+  const refund = lines.every((l) => l.referenceType === refunds);
+  const why = !moved
+    ? 'Ghi giảm công nợ'
+    : direction === 'in'
+    ? refund
+      ? 'Thu tiền hoàn theo'
+      : 'Thu tiền theo'
+    : refund
+    ? 'Hoàn tiền theo'
+    : 'Thanh toán';
+  return `${why} ${lines.map((l) => l.referenceName).join(', ')}`;
+}
+
 /** The payment's model with its Vietnamese paper, when it has one. */
 export async function withVnPaymentPaper(
   fyo: Fyo,
@@ -166,20 +206,21 @@ export async function withVnPaymentPaper(
   const direction = side === 'paymentAccount' ? 'in' : 'out';
   const moved = payment.money?.moved ?? payment.amount;
   const moneyOn = side === 'paymentAccount' ? paymentAccount : account;
+  const anyMoved = !!parseUnits(moved);
   const type =
-    moneyOn && parseUnits(moved)
+    moneyOn && anyMoved
       ? await fyo.getValue(ModelNameEnum.Account, moneyOn, 'accountType')
       : null;
-  const movedOn =
-    type === AccountTypeEnum.Cash
-      ? 'cash'
-      : type === AccountTypeEnum.Bank
-      ? 'bank'
-      : 'other';
+  const movedOn = !anyMoved
+    ? 'none'
+    : type === AccountTypeEnum.Cash
+    ? 'cash'
+    : type === AccountTypeEnum.Bank
+    ? 'bank'
+    : 'other';
 
   const regime = await organizationTypeOn(fyo, model.date ?? '');
   const household = regime === 'household' || regime === 'landlord';
-  const invoices = payment.for.map((f) => f.referenceName).join(', ');
   return {
     ...model,
     vnPaymentPaper: {
@@ -189,10 +230,11 @@ export async function withVnPaymentPaper(
       unitLabel: household ? 'Hộ, cá nhân kinh doanh' : 'Đơn vị',
       accounts:
         household || regime === 'micro' ? null : await accountsOf(fyo, doc),
-      reason: invoices
-        ? `${direction === 'in' ? 'Thu tiền theo' : 'Thanh toán'} ${invoices}`
-        : null,
-      inWords: amountInVietnamese(moved, model.currency),
+      labels: LABELS[anyMoved ? direction : 'none'],
+      reason: reasonOf(payment.for, direction, anyMoved),
+      method:
+        METHODS[payment.paymentMethod ?? ''] ?? payment.paymentMethod ?? null,
+      inWords: anyMoved ? amountInVietnamese(moved, model.currency) : null,
       signatures:
         movedOn === 'cash'
           ? signersOf(regime, direction).map((role) => ({

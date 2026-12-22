@@ -13,7 +13,7 @@ import path from 'path';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { closeTestFyo, getTestFyo, withReturnReason } from 'tests/helpers';
 import { invokeAgentTool } from '../invoke';
 import { getPdfEngine } from '../print/pdfEngine';
 import { amountInVietnamese, numberInVietnamese } from '../print/vnWords';
@@ -371,6 +371,15 @@ for (const [regime, signIn, signOut, accounts, unit] of REGIMES) {
       );
       t.ok(DOTTED.test(after(texts, 'Địa chỉ')), 'no address: a line');
       t.ok(
+        texts.some((s) => /^Địa chỉ: \.{20,}$/.test(s)),
+        'nor the company’s: a line too, the law asks for it'
+      );
+      t.equal(
+        after(texts, 'Hình thức'),
+        onBank ? 'Tiền mặt' : 'Ngân hàng',
+        'the method in Vietnamese'
+      );
+      t.ok(
         texts.some((s) => s.startsWith(`${unit}: `)),
         `the company is "${unit}"`
       );
@@ -472,10 +481,19 @@ test('a write-off, a draft, an older payment and other languages', async (t) => 
   const w = await co.print(whole);
   t.deepEqual(
     [w.model.vnPaymentPaper.title, w.model.vnPaymentPaper.signatures],
-    ['Xác nhận thu tiền', []],
-    'no money moved: not a phiếu thu'
+    ['Ghi giảm công nợ', []],
+    'no money moved: it confirms no receipt'
   );
-  t.equal(after(w.texts, '(Viết bằng chữ)'), 'Không đồng');
+  t.ok(
+    after(w.texts, 'Đối tượng').startsWith('Customer'),
+    'nobody is named as who paid'
+  );
+  t.match(after(w.texts, 'Lý do'), /^Ghi giảm công nợ SINV-/, 'and why');
+  t.notOk(
+    w.texts.some((s) => /Viết bằng chữ|nộp|Không đồng/.test(s)),
+    'and nothing is said to be received'
+  );
+  t.equal(after(w.texts, 'Số tiền đã thu'), '0 VND', 'the figures stay');
 
   // Posted before issue 271 with the party's role as its type.
   const older = await co.pay({ kind: 'P', on: cash, amount: 21000 });
@@ -516,6 +534,61 @@ test('a write-off, a draft, an older payment and other languages', async (t) => 
       t.fail(`${n} invoices: the signatures apart, or past the page`);
   }
   t.deepEqual([...pagesSeen], [1, 2], 'one page, then two');
+});
+
+test('a refund says so, and a payment names the day and method', async (t) => {
+  const co = await company({ country: 'Vietnam', organizationType: 'tt133' });
+  const { fyo } = co;
+  const cash = await co.account('1111');
+  const refund = async (kind: 'S' | 'P') => {
+    const schema = kind === 'S' ? 'SalesInvoice' : 'PurchaseInvoice';
+    // Paid first: a refund gives money back.
+    const name = await co.invoice(kind, 1000);
+    await co.pay({ kind, invoices: [name], on: cash, amount: 1000 });
+    fyo.doc.removeFromCache(schema, name);
+    const sale = (await fyo.doc.getDoc(schema, name)) as Any;
+    const note = await sale.getReturnDoc();
+    withReturnReason(note);
+    await note.sync();
+    await note.submit();
+    const party = await co.account(kind === 'S' ? '131' : '331');
+    const doc = fyo.doc.getNewDoc('Payment', {}, false) as Any;
+    await doc.set('party', note.party);
+    await doc.set('date', new Date(2026, 2, 2, 12));
+    await doc.append('for', {
+      referenceType: schema,
+      referenceName: note.name,
+      amount: note.outstandingAmount.abs(),
+    });
+    await doc.set('paymentMethod', 'Transfer');
+    await doc.set('account', kind === 'S' ? cash : party);
+    await doc.set('paymentAccount', kind === 'S' ? party : cash);
+    await doc.set('referenceId', 'REF-1');
+    await doc.set('clearanceDate', new Date(2026, 2, 3, 12));
+    await doc.set('amount', note.outstandingAmount.abs());
+    await doc.sync();
+    await doc.submit();
+    return { note: note.name as string, ...(await co.print(doc.name)) };
+  };
+  const out = await refund('S');
+  t.ok(out.texts.includes('PHIẾU CHI'), 'a customer’s refund is paid out');
+  t.equal(after(out.texts, 'Lý do chi'), `Hoàn tiền theo ${out.note}`);
+  const back = await refund('P');
+  t.ok(back.texts.includes('PHIẾU THU'), 'a supplier’s comes in');
+  t.equal(after(back.texts, 'Lý do nộp'), `Thu tiền hoàn theo ${back.note}`);
+  t.equal(after(out.texts, 'Hình thức'), 'Chuyển khoản', 'the method');
+  t.equal(after(out.texts, 'Ngày đối chiếu'), '03/03/2026', 'the day');
+
+  const named = await getPdfEngine().render({
+    ...out.model,
+    company: {
+      ...out.model.company,
+      address: { lines: ['1 Đường Mẫu', 'Hà Nội'] },
+    },
+    vnPaymentPaper: { ...out.model.vnPaymentPaper, method: 'Ví mẫu' },
+  });
+  t.ok(named.texts.includes('Địa chỉ: 1 Đường Mẫu, Hà Nội'), 'its address');
+  t.ok(named.texts.includes('Ví mẫu'), 'another method keeps its name');
 });
 
 test('books in another currency, and a company elsewhere', async (t) => {
