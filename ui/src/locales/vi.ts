@@ -2482,11 +2482,11 @@ export default language({
     'vatReturn.issue.BILLS_VAT_HELD.notes':
       'Các chứng từ trả lại hàng mua này giảm thuế GTGT đầu vào đang treo trên {account}: {vat}. Tờ khai này trừ số đó khỏi chỉ tiêu [23] mà không trừ khỏi [24] và [25]. Hãy hỏi kế toán số thuế này thuộc tờ khai kỳ nào và sửa các chỉ tiêu [23], [24] và [25] trước khi nộp.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT':
-      'Các hóa đơn bán này ghi thuế GTGT đầu ra sang {account}, nên tờ khai này chưa tính: {net} chưa thuế và {vat} thuế GTGT. Nếu chưa nộp tờ khai và chưa phát hành hóa đơn điện tử cho các hóa đơn này, hãy hủy và ghi lại với mẫu thuế bán ra. Hóa đơn nào đã thu tiền thì hủy các khoản thu trước và ghi lại sau. Nếu không, hãy hỏi kế toán trước khi nộp hoặc thay đổi.',
+      'Các hóa đơn bán này ghi thuế GTGT đầu ra sang {account}, nên tờ khai này chưa tính: {net} chưa thuế và {vat} thuế GTGT. Nếu chưa nộp tờ khai và chưa phát hành hóa đơn điện tử cho các hóa đơn này, hãy hủy và ghi lại với mẫu thuế bán ra. Hóa đơn nào đã thu tiền thì hủy các khoản thu trước và ghi lại sau. Nếu đã nộp tờ khai, đã khóa kỳ hoặc đã phát hành hóa đơn điện tử, hãy hỏi kế toán trước khi nộp hoặc thay đổi.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT.notes':
       'Các hóa đơn điều chỉnh giảm này ghi thuế GTGT đầu ra sang {account}, nên tờ khai này chưa trừ: {net} chưa thuế và {vat} thuế GTGT. Chúng điều chỉnh hóa đơn bán của kỳ khác có cùng mẫu thuế, nên hãy hỏi kế toán trước khi thay đổi.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED':
-      'Các hóa đơn bán này ghi thuế GTGT đầu ra sang {account}, nên chỉ tiêu [28] thiếu {vat}, còn doanh thu chưa thuế ở [30] hoặc [32] thừa {vat}. Nếu chưa nộp tờ khai này và chưa phát hành hóa đơn điện tử cho các hóa đơn này, hãy hủy và ghi lại với mẫu thuế bán ra. Hóa đơn nào đã thu tiền thì hủy các khoản thu trước và ghi lại sau. Nếu không, hãy hỏi kế toán trước khi nộp hoặc thay đổi.',
+      'Các hóa đơn bán này ghi thuế GTGT đầu ra sang {account}, nên chỉ tiêu [28] thiếu {vat}, còn doanh thu chưa thuế ở [30] hoặc [32] thừa {vat}. Nếu chưa nộp tờ khai này và chưa phát hành hóa đơn điện tử cho các hóa đơn này, hãy hủy và ghi lại với mẫu thuế bán ra. Hóa đơn nào đã thu tiền thì hủy các khoản thu trước và ghi lại sau. Nếu đã nộp tờ khai, đã khóa kỳ hoặc đã phát hành hóa đơn điện tử, hãy hỏi kế toán trước khi nộp hoặc thay đổi.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED.notes':
       'Các hóa đơn điều chỉnh giảm này ghi thuế GTGT đầu ra sang {account}, nên chỉ tiêu [28] thừa {vat}, còn doanh thu chưa thuế ở [30] hoặc [32] thiếu {vat}. Chúng điều chỉnh hóa đơn bán của kỳ khác có cùng mẫu thuế, nên hãy hỏi kế toán trước khi thay đổi.',
     'vatReturn.issue.saleAtTill':

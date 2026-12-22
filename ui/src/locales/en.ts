@@ -2541,11 +2541,11 @@ export default language({
     'vatReturn.issue.BILLS_VAT_HELD.notes':
       'These debit notes take back purchase VAT held on {account}: {vat}. This return takes it off [23] and not off [24] or [25]. Ask your accountant which return it belongs in, and correct [23], [24] and [25] before you file.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT':
-      'These sales put their VAT on {account}, so this return leaves them out: {net} before tax and {vat} VAT. If it isn’t filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. If one is paid, its payments are cancelled first and recorded again after. Otherwise ask your accountant before you file or change anything.',
+      'These sales put their VAT on {account}, so this return leaves them out: {net} before tax and {vat} VAT. If it isn’t filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed, the month is closed or an e-invoice was issued, ask your accountant before you file or change anything.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT.notes':
       'These credit notes put sales VAT on {account}, so this return doesn’t take them off: {net} before tax and {vat} VAT. They return sales of another period with the same tax, so ask your accountant before changing anything.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED':
-      'These sales put their VAT on {account}, so [28] is {vat} too low, and the sales before tax, [30] or [32], {vat} too high. If this return isn’t filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. If one is paid, its payments are cancelled first and recorded again after. Otherwise ask your accountant before you file or change anything.',
+      'These sales put their VAT on {account}, so [28] is {vat} too low, and the sales before tax, [30] or [32], {vat} too high. If this return isn’t filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed, the month is closed or an e-invoice was issued, ask your accountant before you file or change anything.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED.notes':
       'These credit notes put sales VAT on {account}, so [28] is {vat} too high, and the sales before tax, [30] or [32], {vat} too low. They return sales of another period with the same tax, so ask your accountant before changing anything.',
     'vatReturn.issue.saleAtTill':

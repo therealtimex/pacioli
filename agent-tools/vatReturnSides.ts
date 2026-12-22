@@ -74,7 +74,7 @@ export const namedDocuments = (names: string[]): string =>
 const FIX_BILL =
   "If this return isn't filed yet, have each one cancelled and recorded again with a purchase tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed or the month is closed, ask your accountant before changing anything.";
 const FIX_SALE =
-  "If it isn't filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. If one is paid, its payments are cancelled first and recorded again after. Otherwise ask your accountant before you file or change anything.";
+  "If it isn't filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed, the month is closed or an e-invoice was issued, ask your accountant before you file or change anything.";
 /** A till's sale can't be cancelled, and its return is dated today. */
 const AT_TILL =
   "A sale made at the till can't be cancelled. If its period isn't over, return it at the till and ring it up again. If it is over, ask your accountant.";
