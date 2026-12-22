@@ -18,12 +18,11 @@ import { vatNotDeductedNote } from '../vatNotDeducted';
 
 export type Any = any;
 export const TOKEN = 'test-approver-token-vat-not-deducted-0123456789';
-export const tokenBefore = process.env.PACIOLI_APPROVER_TOKEN;
-process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+const tokenBefore = process.env.PACIOLI_APPROVER_TOKEN;
 export const PI = 'PurchaseInvoice';
 export const JE = 'JournalEntry';
 let seq = 0;
-export const opened: Fyo[] = [];
+const opened: Fyo[] = [];
 
 export async function make(
   organizationType: string | null,
@@ -31,6 +30,7 @@ export async function make(
   /** False: documents post without an approval, for the posting's specs. */
   gated = true
 ) {
+  process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
   const micro = organizationType === 'micro';
   const fyo = getTestFyo(
     gated ? { postingGate: approvalsPostingGate } : undefined
@@ -190,3 +190,13 @@ export const group = (n: number, effectiveFrom = '2026-07-01') => ({
 export const status = (value: string) => ({
   householdTaxStatus: { status: value, effectiveFrom: '2026-01-01' },
 });
+
+/**
+ * Closes the companies this file made and puts the token back. Emptied as it
+ * goes: specs that share this module may run in one process.
+ */
+export async function closeAll() {
+  for (const fyo of opened.splice(0)) await fyo.close();
+  if (tokenBefore === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+  else process.env.PACIOLI_APPROVER_TOKEN = tokenBefore;
+}

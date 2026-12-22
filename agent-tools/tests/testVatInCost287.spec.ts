@@ -9,15 +9,7 @@
  */
 import test from 'tape';
 import type { Doc } from 'fyo/model/doc';
-import {
-  Any,
-  Company,
-  group,
-  make,
-  opened,
-  PI,
-  tokenBefore,
-} from './vatCompany287';
+import { Any, Company, group, make, PI, closeAll } from './vatCompany287';
 
 const LINE = {
   item: 'Dịch vụ',
@@ -140,9 +132,4 @@ test('#287: the day is the invoice’s own; a return follows its bill', async (t
   t.ok(doc.vatPostedTo, 'kept through the return and its cancel');
 });
 
-test('close', async (t) => {
-  for (const fyo of opened) await fyo.close();
-  if (tokenBefore === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
-  else process.env.PACIOLI_APPROVER_TOKEN = tokenBefore;
-  t.end();
-});
+test('close', closeAll);

@@ -24,6 +24,7 @@
  */
 import { toBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
+import { ValidationError } from 'fyo/utils/errors';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
 import { foreignBaseAmounts } from 'models/baseModels/Invoice/foreignInvoice';
@@ -37,6 +38,8 @@ import { ModelNameEnum } from 'models/types';
 import { decimalsOf, receiptLotsLeft, receiptRatesOf } from './valuation';
 import { postedAt, receiptBilling } from './receiptBilling';
 import type { ReceiptBilling } from './receiptBilling';
+import { shareGone, unitsGone } from './receiptUnits';
+import type { IssuedAmount } from './receiptUnits';
 
 export interface ReceiptLineDiscount {
   /** The line's index in the invoice's items. */
@@ -262,6 +265,14 @@ export interface ReceiptDiscountPart {
   back: Money;
   /** Issue 287: the VAT it adds is just what the discount takes off. */
   even?: boolean;
+  /** Issue 287: it adds VAT to its goods, wherever they are by now. */
+  raised?: boolean;
+  /** Issue 287: the lot of units moved to `location`; else the receipt's. */
+  lot?: string;
+  /** Issue 287: of `sold`, what goes to accounts its units were issued to. */
+  issued?: IssuedAmount[];
+  /** Issue 287: of the units in `sold`, those used in production. */
+  made?: number;
 }
 
 /** The receipt `invoice` was made from, if it is posted and not a return. */
@@ -366,6 +377,7 @@ export async function receiptDiscountParts(
         inStock: zero,
         sold: d,
         back: zero,
+        ...(line.raised ? { raised: true } : {}),
         ...(line.raised && line.discount.isZero() ? { even: true } : {}),
       });
     });
@@ -404,7 +416,8 @@ export async function receiptDiscountParts(
       },
       parts,
       keyOf,
-      receipt
+      receipt,
+      parts.some((p) => p.raised) ? invoice : undefined
     );
   }
 
@@ -440,15 +453,38 @@ export async function receiptDiscountParts(
       if (q > taken) beyond.set(line.index, q - taken);
     }
   }
+  // Issue 287: VAT follows the units that left the receipt's lot.
+  const follow = parts.some((p) => p.raised)
+    ? await unitsGone(fyo, receipt, items, opts.asOf)
+    : null;
+  const moved: ReceiptDiscountPart[] = [];
   for (const p of parts) {
     const key = keyOf(p.item, p.location, p.batch);
     const there = Math.max(0, left.get(key) ?? 0);
     p.left = Math.min(p.units, there);
     left.set(key, there - p.left);
+    const gone = Math.min(beyond.get(p.index) ?? 0, p.units - p.left);
+    for (const x of (p.raised && follow?.moved) || []) {
+      if (x.key !== `${p.item}\u0000${p.batch}`) continue;
+      const take = Math.min(x.left, units(p.units - p.left - gone));
+      if (!(take > 0)) continue;
+      x.left = units(x.left - take);
+      moved.push(
+        moveOut(
+          p,
+          x.location,
+          x.lot,
+          take,
+          take >= p.units
+            ? p.discount
+            : round(p.discount.mul(String(take)).div(String(p.units)))
+        )
+      );
+    }
+    if (!p.units) continue;
     p.inStock = p.left
       ? round(p.discount.mul(String(p.left)).div(String(p.units)))
       : zero;
-    const gone = Math.min(beyond.get(p.index) ?? 0, p.units - p.left);
     if (gone > 0) {
       beyond.set(p.index, (beyond.get(p.index) ?? 0) - gone);
       p.back =
@@ -457,8 +493,110 @@ export async function receiptDiscountParts(
           : round(p.discount.mul(String(gone)).div(String(p.units)));
     }
     p.sold = p.discount.sub(p.inStock).sub(p.back);
+    if (p.raised && follow) {
+      const { issued, made } = shareGone(
+        fyo,
+        follow,
+        `${p.item}\u0000${p.batch}`,
+        units(p.units - p.left - Math.max(0, gone)),
+        p.sold
+      );
+      if (issued.length) p.issued = issued;
+      if (made) p.made = made;
+    }
   }
-  return parts;
+  return [...parts.filter((p) => p.units), ...moved];
+}
+
+/** Issue 287: `quantity` units of `p` that are in another lot, as a part. */
+function moveOut(
+  p: ReceiptDiscountPart,
+  location: string,
+  lot: string,
+  quantity: number,
+  amount: Money
+): ReceiptDiscountPart {
+  p.units = units(p.units - quantity);
+  p.discount = p.discount.sub(amount);
+  const zero = amount.sub(amount);
+  return {
+    ...p,
+    location,
+    lot,
+    units: quantity,
+    left: quantity,
+    discount: amount,
+    inStock: amount,
+    sold: zero,
+    back: zero,
+  };
+}
+
+/**
+ * Issue 287: what a posted bill or debit note that adds VAT to its goods put
+ * on them, besides the lines themselves: signed as a debit. Its row on
+ * `account` (3389) less its lines there. Not read from the cost of goods sold
+ * alone, as issued units go to their own accounts.
+ */
+export async function splitPosted(
+  doc: Invoice,
+  account: string
+): Promise<{ total: Money; issued: IssuedAmount[] }> {
+  const { fyo } = doc;
+  const zero = fyo.pesa(0);
+  const decimals = decimalsOf(fyo);
+  await doc.loadTaxBase();
+  const fx = doc.isMultiCurrency ? foreignBaseAmounts(doc) : null;
+  const inCost = await vatInCostOf(doc);
+  const own = new Map<string, Money>();
+  const posted = doc.getPostedLineAmounts();
+  (doc.items ?? []).forEach((item, i) => {
+    const line =
+      fx?.lines[i] ??
+      toBooks(posted.lines[i] ?? zero, doc.exchangeRate || 1, decimals);
+    const k = String(item.account);
+    own.set(
+      k,
+      (own.get(k) ?? zero).add(line).add(inCost?.shares.get(i) ?? zero)
+    );
+  });
+  const settings = fyo.singles.InventorySettings;
+  const others = new Set<unknown>([
+    doc.account,
+    settings?.stockInHand,
+    settings?.costOfGoodsSold,
+    doc.discountAccount,
+    fyo.singles.AccountingSettings?.discountAccount,
+    fyo.singles.AccountingSettings?.roundOffAccount,
+    ...(doc.taxes ?? []).map((r) => r.account),
+  ]);
+  const rows = new Map<string, Money>();
+  for (const r of (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['account', 'debit', 'credit'],
+    filters: {
+      referenceType: doc.schemaName,
+      referenceName: doc.name!,
+      reverted: false,
+    },
+  })) as Record<string, unknown>[]) {
+    const k = String(r.account);
+    rows.set(
+      k,
+      (rows.get(k) ?? zero)
+        .add(fyo.pesa(String(r.debit ?? 0)))
+        .sub(fyo.pesa(String(r.credit ?? 0)))
+    );
+  }
+  const less = (k: string) => (rows.get(k) ?? zero).sub(own.get(k) ?? zero);
+  const issued = [...rows.keys()].flatMap((k) => {
+    if (k === account || others.has(k)) return [];
+    const amount = less(k);
+    // Under one unit of the currency per line: the lines' rounding.
+    return amount.abs().float * 10 ** decimals < (doc.items ?? []).length
+      ? []
+      : [{ account: k, amount }];
+  });
+  return { total: less(account).neg(), issued };
 }
 
 /**
@@ -521,12 +659,9 @@ export async function receiptDiscountPerUnit(
       name
     )) as Invoice;
     const lines = await receiptLineDiscounts(invoice);
-    // Issue 287: a discount and a VAT that are equal post no split.
-    if (
-      !split.length &&
-      !corrected.length &&
-      !lines.some((l) => l.discount.isZero())
-    )
+    // Issue 287: a discount and a VAT that are equal post no split, and VAT
+    // on issued units goes to their accounts.
+    if (!split.length && !corrected.length && !lines.some((l) => l.raised))
       continue;
     for (const line of lines) {
       const batch = (invoice.items?.[line.index]?.batch as string) || '';
@@ -554,7 +689,9 @@ async function storedSplit(
   parts: ReceiptDiscountPart[],
   keyOf: (item: string, location: string, batch: string) => string,
   /** The invoice's receipt: its replay says what went back (S3). */
-  receipt?: string
+  receipt?: string,
+  /** Issue 287: the invoice, when it adds VAT to its goods. */
+  raising?: Invoice
 ): Promise<ReceiptDiscountPart[]> {
   const settings = fyo.singles.InventorySettings;
   const accounts = [
@@ -569,7 +706,11 @@ async function storedSplit(
       account: ['in', accounts.length ? accounts : ['']],
     },
   })) as unknown[];
-  if (!split.length && !parts.some((p) => p.even)) return [];
+  const inOthers = raising
+    ? await splitPosted(raising, receivedNotBilledAccount(fyo)!)
+    : null;
+  if (!split.length && !inOthers?.issued.length && !parts.some((p) => p.even))
+    return [];
   const entries = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
     fields: ['item', 'location', 'batch', 'value', 'lots'],
     filters: {
@@ -600,12 +741,39 @@ async function storedSplit(
   // lowers them don't read each other's.
   const side = (m: Money) => (m.isZero() ? '0' : m.isNegative() ? '-' : '+');
   const held = new Map<string, { value: Money; units: number }>();
+  // Issue 287: with VAT added, all it put on its goods but the stock.
+  if (inOthers)
+    toSales = entries.reduce(
+      (a, e) => a.add(fyo.pesa(String(e.value ?? 0))),
+      inOthers.total.neg()
+    );
+  const moved: ReceiptDiscountPart[] = [];
   for (const e of entries) {
     const value = fyo.pesa(String(e.value ?? 0)).neg();
     const key =
       side(value) +
       keyOf(String(e.item), String(e.location), (e.batch as string) || '');
     const lots = JSON.parse(String(e.lots ?? '[]')) as { quantity: number }[];
+    const lot = (JSON.parse(String(e.lots ?? '[]')) as { source: string }[])[0]
+      ?.source;
+    if (
+      raising &&
+      lot !== `${ModelNameEnum.PurchaseReceipt}:${String(receipt)}`
+    ) {
+      // Units moved before the bill: a part of their own, as drafted.
+      const n = lots.reduce((a, l) => a + l.quantity, 0);
+      const from = parts.find(
+        (p) =>
+          p.raised &&
+          p.item === String(e.item) &&
+          p.batch === ((e.batch as string) || '') &&
+          side(p.discount) === side(value) &&
+          p.units >= n
+      );
+      if (from)
+        moved.push(moveOut(from, String(e.location), String(lot), n, value));
+      continue;
+    }
     const at = held.get(key) ?? { value: fyo.pesa(0), units: 0 };
     at.value = at.value.add(value);
     at.units += lots.reduce((a, l) => a + l.quantity, 0);
@@ -680,7 +848,7 @@ async function storedSplit(
         p.back = backs[i];
         p.sold = p.discount.sub(p.inStock).sub(p.back);
       });
-      return parts;
+      return done();
     }
   }
   for (const p of parts) {
@@ -689,7 +857,28 @@ async function storedSplit(
     toSales = toSales.sub(p.sold);
     p.back = rest.sub(p.sold);
   }
-  return parts;
+  return done();
+
+  // Issue 287: with the units moved before the bill, and the accounts.
+  function done(): ReceiptDiscountPart[] {
+    if (!raising) return parts;
+    const left = (inOthers?.issued ?? []).map((x) => ({
+      account: x.account,
+      amount: x.amount.neg(),
+    }));
+    const out = [...parts.filter((p) => p.units), ...moved];
+    for (const p of out) {
+      let rest = p.sold;
+      for (const x of left) {
+        const amount = within(rest, x.amount);
+        if (!p.raised || amount.isZero()) continue;
+        x.amount = x.amount.sub(amount);
+        rest = rest.sub(amount);
+        (p.issued ??= []).push({ account: x.account, amount });
+      }
+    }
+    return out;
+  }
 }
 
 /**
@@ -718,7 +907,7 @@ export async function writeDiscountStock(
         value: p.inStock.neg(),
         lots: JSON.stringify([
           {
-            source: `${ModelNameEnum.PurchaseReceipt}:${p.receipt}`,
+            source: p.lot ?? `${ModelNameEnum.PurchaseReceipt}:${p.receipt}`,
             quantity: p.left,
           },
         ]),
@@ -735,4 +924,79 @@ export async function removeDiscountStock(doc: Doc): Promise<void> {
     referenceType: doc.schemaName,
     referenceName: doc.name!,
   });
+}
+
+/**
+ * Issue 287 (core-dev S2-1): refuses cancelling a movement, a sale or a
+ * return that a posted bill or debit note read to say where its goods were.
+ * The bill added its VAT to them there. With the document cancelled, the VAT
+ * would stay behind: on a lot that is gone, or on the account of an issue
+ * that never was. A discount alone (issue 221) is not checked.
+ */
+export async function assertNoVatSplitReads(doc: Doc): Promise<void> {
+  const { fyo } = doc;
+  const cancelling = String(doc.name);
+  if (!receivedNotBilledAccount(fyo) || !isVietnamCompany(fyo)) return;
+  const live = { submitted: true, cancelled: false, vatPostedTo: 'Cost' };
+  const invoices = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+    fields: ['name', 'backReference', 'returnAgainst'],
+    filters: live,
+  })) as Record<string, string | null>[];
+  const bills = invoices.filter((i) => !i.returnAgainst && i.backReference);
+  if (!bills.length) return;
+  const items = [
+    ...new Set(
+      (
+        (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+          fields: ['item'],
+          filters: { referenceType: doc.schemaName, referenceName: doc.name! },
+        })) as { item: string }[]
+      ).map((r) => r.item)
+    ),
+  ];
+  if (!items.length) return;
+  const names = invoices.map((i) => i.name!);
+  const times = await postedAt(fyo, [...names, doc.name!]);
+  const mine = times.get(doc.name!) ?? (await stockPostedAt(doc));
+  const reading: string[] = [];
+  for (const bill of bills) {
+    const receipt = bill.backReference!;
+    // The bill, and the notes against it, that posted after the document.
+    const after = [
+      bill,
+      ...invoices.filter((n) => n.returnAgainst === bill.name),
+    ].filter((i) => (times.get(i.name!) ?? '') > mine);
+    if (!after.length || receipt === doc.name) continue;
+    const invoice = (await fyo.doc.getDoc(
+      ModelNameEnum.PurchaseInvoice,
+      bill.name!
+    )) as Invoice;
+    const raised = (await receiptLineDiscounts(invoice))
+      .filter((l) => l.raised && items.includes(l.item))
+      .map((l) => l.item);
+    if (!raised.length) continue;
+    const { documents } = await unitsGone(fyo, receipt, [...new Set(raised)]);
+    if (documents.has(doc.name!))
+      reading.push(...after.map((i) => i.name!).reverse());
+  }
+  if (!reading.length) return;
+  const list = reading.join(', ');
+  throw new ValidationError(
+    `${cancelling} can't be cancelled while ${list} ${
+      reading.length > 1 ? 'stand' : 'stands'
+    }: the VAT on ${
+      reading.length > 1 ? 'them' : 'it'
+    } is part of the goods' cost, and it was put where ${cancelling} says the goods went. Cancel ${list} first${
+      reading.length > 1 ? ', in that order' : ''
+    }, then ${cancelling}, and then record the supplier's invoice again.`
+  );
+}
+
+/** When a document with no ledger row (a move) posted: its stock entries. */
+async function stockPostedAt(doc: Doc): Promise<string> {
+  const rows = (await doc.fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['created'],
+    filters: { referenceType: doc.schemaName, referenceName: doc.name! },
+  })) as { created: string }[];
+  return rows.map((r) => String(r.created)).sort()[0] ?? '';
 }

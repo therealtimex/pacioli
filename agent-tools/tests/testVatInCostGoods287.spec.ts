@@ -18,14 +18,7 @@ import { receiptDiscountParts } from 'models/inventory/receiptDiscount';
 import { draftInvoiceFromStockTransfer } from 'models/inventory/stockLinks';
 import { stockValueTie } from 'models/inventory/stockReads';
 import { withReturnReason } from 'tests/helpers';
-import {
-  Any,
-  Company,
-  group,
-  make,
-  opened,
-  tokenBefore,
-} from './vatCompany287';
+import { Any, Company, group, make, closeAll } from './vatCompany287';
 
 const day = (d: string) => new Date(`${d}T00:00:00`);
 const VAT = 'VAT-10-IN';
@@ -73,10 +66,53 @@ async function goods(method: typeof METHODS[number]) {
       { party: 'NCC', date: day(date) },
       lines.map((l) => ({ location, ...l }))
     );
-  const ship = (name: string, date: string, quantity: number) =>
+  await fyo.doc.getNewDoc('Location', { name: 'Kho 2' }).sync();
+  const ship = (
+    name: string,
+    date: string,
+    quantity: number,
+    from: string = location
+  ) =>
     post('Shipment', { party: 'KH', date: day(date) }, [
-      { item: name, location, quantity, rate: 150000 },
+      { item: name, location: from, quantity, rate: 150000 },
     ]);
+  const move = (name: string, date: string, quantity: number) =>
+    post(
+      'StockMovement',
+      { movementType: 'MaterialTransfer', date: day(date) },
+      [
+        {
+          item: name,
+          fromLocation: location,
+          toLocation: 'Kho 2',
+          quantity,
+          rate: 100000,
+        },
+      ]
+    );
+  const issue = (
+    name: string,
+    date: string,
+    quantity: number,
+    from: string = location
+  ) =>
+    post('StockMovement', { movementType: 'MaterialIssue', date: day(date) }, [
+      {
+        item: name,
+        fromLocation: from,
+        quantity,
+        rate: 100000,
+        account: c.acc('6422'),
+      },
+    ]);
+  /** The stock's value of an item at a location. */
+  const worth = async (name: string, at: string = location) =>
+    (
+      (await fyo.db.getAllRaw('StockLedgerEntry', {
+        fields: ['value'],
+        filters: { item: name, location: at },
+      })) as Any[]
+    ).reduce((a, e) => a + Number(e.value), 0);
   /** The bill made from a receipt; `lines` by item, the others dropped. */
   const billOf = async (
     receipt: Doc,
@@ -160,6 +196,9 @@ async function goods(method: typeof METHODS[number]) {
     post,
     receive,
     ship,
+    move,
+    issue,
+    worth,
     billOf,
     sendBack,
     noteOf,
@@ -412,6 +451,11 @@ for (const method of METHODS) {
       },
     });
     t.deepEqual(await g.gl(bill), { 3389: 660000, 331: -660000 });
+    t.deepEqual(
+      (await receiptDiscountParts(bill)).map((p) => [p.units, p.left]),
+      [[6, 6]],
+      'and it still reads that its 6 were in stock'
+    );
     const state = async () => {
       const s = (await receiptBilling(g.fyo, r.name!, '2026-12-31')).get(
         `${a}\u0000`
@@ -428,6 +472,163 @@ for (const method of METHODS) {
     docs.push(await g.noteOf(bill, '2026-08-09', { [a]: 1 }));
     t.deepEqual(await state(), [0, 0]);
     t.deepEqual(await g.gl(...docs), { 1561: 220000, 331: -220000 });
+    await g.ties(t, 'at the end');
+  });
+
+  test(`${method}: moved, issued and sold before the bill: the VAT goes after them`, async (t) => {
+    const a = await g.item();
+    const r = await g.receive(ONE(a), '2026-08-01');
+    const moved = await g.move(a, '2026-08-02', 3);
+    const issued = await g.issue(a, '2026-08-02', 2);
+    const sold = await g.ship(a, '2026-08-02', 1);
+    const before = [await g.worth(a), await g.worth(a, 'Kho 2')];
+    t.deepEqual(before, [400000, 300000]);
+    const bill = await g.billOf(r, '2026-08-05', { [a]: {} });
+    t.deepEqual(
+      await g.gl(bill),
+      { 1561: 70000, 6422: 20000, 632: 10000, 3389: 1000000, 331: -1100000 },
+      '4 here and 3 there, 2 issued, 1 sold'
+    );
+    t.deepEqual(
+      [await g.worth(a), await g.worth(a, 'Kho 2')],
+      [440000, 330000]
+    );
+    t.deepEqual(
+      (await receiptDiscountParts(bill)).map((p) => [
+        p.location === g.location,
+        p.units,
+        p.left,
+        -p.inStock.float,
+        Math.abs(p.sold.float),
+        (p.issued ?? []).map((x) => -x.amount.float),
+      ]),
+      [
+        [true, 7, 4, 40000, 30000, [20000]],
+        [false, 3, 3, 30000, 0, []],
+      ],
+      'read back as it posted'
+    );
+    await g.ties(t, 'after the bill');
+
+    for (const doc of [moved, issued, sold]) {
+      try {
+        await doc.cancel();
+        t.fail(`${doc.name} was cancelled under the bill`);
+      } catch (e) {
+        t.ok(
+          String(e).includes(`Cancel ${bill.name} first, then ${doc.name}`),
+          String(e)
+        );
+      }
+    }
+    const note = await g.noteOf(bill, '2026-08-06', { [a]: 10 });
+    t.deepEqual(
+      await g.gl(note),
+      { 1561: -70000, 6422: -20000, 632: -10000, 3389: -1000000, 331: 1100000 },
+      'a note for all of it undoes just that'
+    );
+    t.deepEqual([await g.worth(a), await g.worth(a, 'Kho 2')], before);
+    await g.ties(t, 'after the note');
+    try {
+      await moved.cancel();
+      t.fail('cancelled under the note');
+    } catch (e) {
+      t.ok(
+        String(e).includes(`Cancel ${note.name}, ${bill.name} first`),
+        String(e)
+      );
+    }
+    try {
+      await bill.cancel();
+      t.fail('the bill was cancelled under its note');
+    } catch (e) {
+      t.ok(String(e).includes(note.name!), String(e));
+    }
+    await note.cancel();
+    await (await g.doc('PurchaseInvoice', bill.name!)).cancel();
+    for (const doc of [sold, issued, moved]) await doc.cancel();
+    t.deepEqual(
+      [await g.worth(a), await g.worth(a, 'Kho 2')],
+      [1000000, 0],
+      'with the bill cancelled, each cancels as with no bill'
+    );
+    await g.ties(t, 'at the end');
+  });
+
+  test(`${method}: moved, then sold or issued there; back from a customer`, async (t) => {
+    const a = await g.item();
+    const r = await g.receive(ONE(a), '2026-08-01');
+    await g.move(a, '2026-08-02', 10);
+    const out = await g.ship(a, '2026-08-03', 4, 'Kho 2');
+    await g.issue(a, '2026-08-03', 1, 'Kho 2');
+    const back = await g.post(
+      'Shipment',
+      { party: 'KH', date: day('2026-08-04'), returnAgainst: out.name },
+      [{ item: a, location: 'Kho 2', quantity: -1, rate: 150000 }]
+    );
+    const bill = await g.billOf(r, '2026-08-05', { [a]: {} });
+    t.deepEqual(
+      await g.gl(bill),
+      { 1561: 60000, 6422: 10000, 632: 30000, 3389: 1000000, 331: -1100000 },
+      '6 there, 1 issued, 3 sold'
+    );
+    t.equal(await g.worth(a, 'Kho 2'), 660000);
+    await g.ties(t, 'after the bill');
+    try {
+      await back.cancel();
+      t.fail('the customer’s return was cancelled under the bill');
+    } catch (e) {
+      t.ok(String(e).includes(`Cancel ${bill.name} first`), String(e));
+    }
+  });
+
+  test(`${method}: used in production before the bill`, async (t) => {
+    const a = await g.item();
+    const product = await g.item();
+    const r = await g.receive(ONE(a), '2026-08-01');
+    await g.post(
+      'StockMovement',
+      { movementType: 'Manufacture', date: day('2026-08-02') },
+      [
+        { item: a, fromLocation: g.location, quantity: 4, rate: 100000 },
+        { item: product, toLocation: g.location, quantity: 1, rate: 400000 },
+      ]
+    );
+    const bill = await g.billOf(r, '2026-08-05', { [a]: {} });
+    t.deepEqual(await g.gl(bill), {
+      1561: 60000,
+      632: 40000,
+      3389: 1000000,
+      331: -1100000,
+    });
+    await g.ties(t, 'after the bill');
+  });
+
+  test(`${method}: a moved lot with other goods in it (core-dev S3-1)`, async (t) => {
+    const a = await g.item();
+    const r = await g.receive(ONE(a, 60), '2026-08-01');
+    await g.receive(ONE(a, 40), '2026-08-01');
+    await g.move(a, '2026-08-02', 100);
+    const out = await g.ship(a, '2026-08-03', 50, 'Kho 2');
+    const bill = await g.billOf(r, '2026-08-05', { [a]: {} });
+    t.deepEqual(
+      await g.gl(bill),
+      { 1561: 100000, 632: 500000, 3389: 6000000, 331: -6600000 },
+      'the receipt’s units count as leaving first: 50 of its 60 are sold'
+    );
+    const back = await g.post(
+      'Shipment',
+      { party: 'KH', date: day('2026-08-06'), returnAgainst: out.name },
+      [{ item: a, location: 'Kho 2', quantity: -10, rate: 150000 }]
+    );
+    t.equal(
+      (await g.gl(back))['632'],
+      -1100000,
+      'and come back with their VAT'
+    );
+    const rest = await g.ship(a, '2026-08-07', 60, 'Kho 2');
+    t.equal((await g.gl(rest))['632'], 6200000, 'the rest takes what is left');
+    t.equal(await g.worth(a, 'Kho 2'), 0);
     await g.ties(t, 'at the end');
   });
 
@@ -477,7 +678,7 @@ for (const method of METHODS) {
     await g.ties(t, 'at the end');
   });
 
-  test(`${method}: random orders of partial bills, returns, notes and sales of two goods`, async (t) => {
+  test(`${method}: random orders of partial bills, returns, notes, moves, issues and sales of two goods`, async (t) => {
     // A seeded generator: the same orders on every run.
     const rng = (seed: number) => () => {
       seed = (seed + 0x6d2b79f5) | 0;
@@ -504,12 +705,18 @@ for (const method of METHODS) {
         line: { itemDiscountPercent: 10, tax: null },
       },
     ];
-    for (let seed = 1; seed <= 16; seed++) {
+    for (let seed = 1; seed <= 24; seed++) {
       const r1 = rng(seed * 7919 + (method === 'FIFO' ? 0 : 1));
       const upTo = (n: number) => Math.floor(r1() * (n + 1));
       const kinds = [KINDS[seed % 4], KINDS[upTo(3)]];
       const items = [await g.item(kinds[0].rate), await g.item(kinds[1].rate)];
-      const per = kinds.map(() => ({ held: 10, back: 0, billed: 0, noted: 0 }));
+      const per = kinds.map(() => ({
+        held: 10,
+        away: 0,
+        back: 0,
+        billed: 0,
+        noted: 0,
+      }));
       const r = await g.receive(
         items.map((item, k) => ({ item, quantity: 10, rate: kinds[k].rate })),
         '2026-08-01'
@@ -519,13 +726,18 @@ for (const method of METHODS) {
       const readOf = async (doc: Invoice) =>
         JSON.stringify(
           doc.isReturn
-            ? (await noteBackParts(doc)).map((p) => [p.index, p.rated])
+            ? (await noteBackParts(doc)).map((p) => [
+                p.index,
+                p.rated,
+                (p.issued ?? []).map((x) => x.amount.float),
+              ])
             : (await receiptDiscountParts(doc)).map((p) => [
                 p.index,
                 p.left,
                 p.inStock.float,
                 p.sold.float,
                 p.back.float,
+                (p.issued ?? []).map((x) => x.amount.float),
               ])
         );
       let bill: Invoice | undefined;
@@ -601,6 +813,22 @@ for (const method of METHODS) {
           docs.push(note);
           reads.push({ doc: note, first: await readOf(note) });
           steps.push(`note ${qs.join('+')}`);
+        } else if (roll < 0.78 && p.held) {
+          const n = 1 + upTo(p.held - 1);
+          docs.push(await g.move(items[k], next(), n));
+          p.held -= n;
+          p.away += n;
+          steps.push(`move ${n} of ${k}`);
+        } else if (roll < 0.86 && p.held) {
+          const n = 1 + upTo(p.held - 1);
+          docs.push(await g.issue(items[k], next(), n));
+          p.held -= n;
+          steps.push(`issue ${n} of ${k}`);
+        } else if (roll < 0.92 && p.away) {
+          const n = 1 + upTo(p.away - 1);
+          docs.push(await g.ship(items[k], next(), n, 'Kho 2'));
+          p.away -= n;
+          steps.push(`sell ${n} of ${k} there`);
         } else if (p.held) {
           const n = 1 + upTo(p.held - 1);
           docs.push(await g.ship(items[k], next(), n));
@@ -647,9 +875,4 @@ for (const method of METHODS) {
   });
 }
 
-test('close', async (t) => {
-  for (const fyo of opened) await fyo.close();
-  if (tokenBefore === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
-  else process.env.PACIOLI_APPROVER_TOKEN = tokenBefore;
-  t.end();
-});
+test('close', closeAll);

@@ -2,6 +2,7 @@ import { Fyo } from 'fyo';
 import { Action, ListViewSettings } from 'fyo/model/types';
 import { Money } from 'pesa';
 import { foreignBaseAmounts } from '../Invoice/foreignInvoice';
+import type { IssuedAmount } from 'models/inventory/receiptUnits';
 import { vatGoesToCost, vatInCostOf } from '../Invoice/vatInCost';
 import { LedgerPosting } from 'models/Transactional/LedgerPosting';
 import { ModelNameEnum } from 'models/types';
@@ -24,6 +25,21 @@ import {
   assertNoCorrectionStands,
   assertNoDiscountedReturnStands,
 } from 'models/inventory/receiptDiscountCorrection';
+
+/**
+ * What of `whole` goes to which account: the ones units were issued to (issue
+ * 287), and the rest to the cost of goods sold (null).
+ */
+function goneTo(
+  whole: Money,
+  issued: IssuedAmount[] = []
+): [string | null, Money][] {
+  const sold = issued.reduce((a, x) => a.sub(x.amount), whole);
+  return [
+    ...issued.map((x): [string, Money] => [x.account, x.amount]),
+    ...(sold.isZero() ? [] : [[null, sold] as [null, Money]]),
+  ];
+}
 
 export class PurchaseInvoice extends Invoice {
   items?: PurchaseInvoiceItem[];
@@ -196,10 +212,11 @@ export class PurchaseInvoice extends Invoice {
         const dims = { costCenter: line.costCenter, project: line.project };
         if (!p.toStock.isZero())
           await posting.debit(settings?.stockInHand as string, p.toStock);
-        if (!p.toSales.isZero())
+        // Issue 287: units issued to an account, not sold, at that account.
+        for (const [account, amount] of goneTo(p.toSales, p.issued))
           await posting.debit(
-            settings?.costOfGoodsSold as string,
-            p.toSales,
+            account ?? (settings?.costOfGoodsSold as string),
+            amount,
             undefined,
             undefined,
             dims
@@ -214,10 +231,10 @@ export class PurchaseInvoice extends Invoice {
         const line = this.items![p.index];
         const dims = { costCenter: line.costCenter, project: line.project };
         if (!p.inStock.isZero()) await posting.credit(stockInHand, p.inStock);
-        if (!p.sold.isZero()) {
+        for (const [account, amount] of goneTo(p.sold, p.issued)) {
           await posting.credit(
-            costOfGoodsSold,
-            p.sold,
+            account ?? costOfGoodsSold,
+            amount,
             undefined,
             undefined,
             dims

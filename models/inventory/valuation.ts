@@ -1445,13 +1445,8 @@ export async function documentLineValues(
         // is lowered by, over the discount per unit. FIFO takes what the
         // layers hold; moving average the receipt's rate for unbilled units
         // and the rate less the discount for billed ones.
-        // Issue 287: 0 though a bill changed the goods (its VAT is as much as
-        // its discount): the values can't tell billed units, the history does.
-        const even =
-          perUnit.isZero() &&
-          (await discountPerUnit(rate.receipt)).has(rateKey);
         const unbilled =
-          v.method === ValuationMethod.MovingAverage || even
+          v.method === ValuationMethod.MovingAverage
             ? (await billingOf(rate.receipt)).get(rateKey)?.unbilled ?? 0
             : 0;
         const takeBack = (n: number) => {
@@ -1460,9 +1455,7 @@ export async function documentLineValues(
             ? v.lotHeadValue(key, lot, n)
             : atRate;
           const fromLot = perUnit.isZero()
-            ? even
-              ? Math.max(0, n - Math.max(0, unbilled))
-              : 0
+            ? 0
             : Math.min(
                 n,
                 Math.max(

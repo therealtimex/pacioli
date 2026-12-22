@@ -3,6 +3,7 @@ import { StockManager } from './StockManager';
 import type { SMTransferDetails } from './types';
 import type { TransferItem } from './TransferItem';
 import { createSerialNumbers } from './helpers';
+import { assertNoVatSplitReads } from './receiptDiscount';
 import {
   assertCancelKeepsWorth,
   documentLineValues,
@@ -52,6 +53,7 @@ export abstract class Transfer extends Transactional {
 
   async beforeCancel(): Promise<void> {
     await super.beforeCancel();
+    await assertNoVatSplitReads(this);
     const transferDetails = this._getTransferDetails();
     const stockManager = this._getStockManager();
     stockManager.isCancelled = true;
