@@ -1128,6 +1128,28 @@ test('fa6 page: no answer, then Take back again: the refusal names who took it b
   }
 });
 
+test('fa6 page: no answer about one match, then another’s refusal: the refusal stays through its reread; the next read says the first was taken back', async (t) => {
+  const { m, s } = await open();
+  try {
+    await openBack(m, 'JV-1010');
+    s.post = DROPS[0][1];
+    await sendBack(m, 'JV-1010');
+    // The server had written it; and somebody else took JV-1012's back.
+    accountOf(s).matched = accountOf(s).matched.filter((x) => x.id !== A);
+    accountOf(s).lapsed = [];
+    await openBack(m, 'JV-1012');
+    s.post = async () => {
+      throw refused('NOTHING_TO_UNDO', { takenBackBy: RAE, takenBackAt: WHEN });
+    };
+    await sendBack(m, 'JV-1012');
+    t.match(held(m), /The match of JV-1012 was already taken back/, 'kept');
+    await press(m.one('refresh'));
+    t.match(held(m), /^The match of JV-1010 has been taken back/, 'then said');
+  } finally {
+    m.unmount();
+  }
+});
+
 test('fa6 page: a server error that says so keeps its words', async (t) => {
   const { m, s } = await open();
   try {
