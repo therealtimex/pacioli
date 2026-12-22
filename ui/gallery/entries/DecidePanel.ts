@@ -122,7 +122,7 @@ export default defineEntry({
     {
       id: 'cancel',
       kind: 'other',
-      label: 'A cancellation: Approve the cancellation, or keep the invoice',
+      label: 'A cancellation: Approve the cancellation, or keep the document',
       render: panel(DECIDED, {
         cancel: true,
         confirm: {

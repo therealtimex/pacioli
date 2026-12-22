@@ -24,7 +24,7 @@ export function quickApproveFor(r: {
   if (!r.approveOffered) return [];
   return r.moneyMoved ? QUICK_APPROVE : ['decide.quick.checked'];
 }
-/** A cancel request's Keep the invoice (a rejection): its one-tap reason. */
+/** A cancel request's Keep this document (a rejection): its one-tap reason. */
 export const QUICK_KEEP = 'decide.quick.keep';
 
 type Tr = (key: string, params?: Record<string, string | number>) => string;
@@ -106,7 +106,7 @@ export function postingWords(
 /**
  * v2 (Product/UX S2): where a cancel request stands. To cancel while it
  * waits and after approval until the agent cancels; Cancelled once it is;
- * Kept once rejected (Keep the invoice).
+ * Kept once rejected (Keep this document).
  */
 export type CancelState = 'toCancel' | 'cancelled' | 'kept';
 export function cancelState(r: {

@@ -65,7 +65,7 @@ const props = defineProps<{
   alsoMadeBy?: string | null;
   /** Issue 199: the approver who counted a cashier's session. */
   countedBy?: string | null;
-  /** Task 70b: a cancel request (Approve the cancellation, Keep the invoice). */
+  /** Task 70b: a cancel request (Approve the cancellation, Keep this document). */
   cancel?: boolean;
   /**
    * v2 (Product/UX S4 1): Approve's one-tap reasons for this request
@@ -285,8 +285,8 @@ async function ask(decision: 'approve' | 'reject') {
     })
   );
   // S3-4: a rejection is said in the decider's own words (a cancel's Keep
-  // the invoice may take its own one-tap reason); an approval isn't given
-  // Keep the invoice's.
+  // this document may take its own one-tap reason); an approval isn't given
+  // Keep this document's.
   ownReasonNeeded.value = fields.has('reason')
     ? ''
     : decision === 'reject'
@@ -330,7 +330,7 @@ function edited(f: Field) {
 const choiceWords = computed(() =>
   props.cancel
     ? choice.value === 'reject'
-      ? 'decide.keepInvoice'
+      ? 'decide.keepDocument'
       : 'decide.approveCancel'
     : `decide.${choice.value ?? 'approve'}`
 );
@@ -660,7 +660,7 @@ async function send() {
           :disabled="sending"
           @click="ask('reject')"
         >
-          {{ t(cancel ? 'decide.keepInvoice' : 'decide.reject') }}
+          {{ t(cancel ? 'decide.keepDocument' : 'decide.reject') }}
         </Button>
         <!-- Task fa3 (Product/UX fa3 S2): what a re-read on Approve found,
              announced once. Always present (empty, no height) so a change
