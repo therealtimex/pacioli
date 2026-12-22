@@ -32,6 +32,37 @@ function customerAccountingItems(err: ApiError): string[] | null {
   return names.length ? names : null;
 }
 
+/** Issue 261: the items a till can't sell yet, and what to set instead. */
+function itemTaxSide(err: ApiError): string | null {
+  if (err.code !== 'TILL_ITEM_TAX_SIDE') return null;
+  const all = (err.details as { items?: unknown } | null)?.items;
+  const items = (Array.isArray(all) ? all : []) as {
+    item?: unknown;
+    tax?: unknown;
+    takes?: unknown;
+  }[];
+  if (!items.length || items.some((i) => typeof i.item !== 'string'))
+    return null;
+  const { locale } = pack(session.lang);
+  const names = listNames(
+    items.map((i) => t('till.refusal.itemQuoted', { item: String(i.item) })),
+    locale
+  );
+  if (session.role === 'cashier')
+    return t('till.refusal.TILL_ITEM_TAX_SIDE', { items: names });
+  const fixes = items.map((i) =>
+    t(`till.refusal.itemTaxSideFix${i.takes ? '' : 'None'}`, {
+      item: String(i.item),
+      tax: String(i.tax ?? ''),
+      takes: String(i.takes ?? ''),
+    })
+  );
+  return t('till.refusal.itemTaxSideOwner', {
+    items: names,
+    fixes: fixes.join('; '),
+  });
+}
+
 /**
  * Task w1215 item 1c: DRAFT_TOTAL_CHANGED's particulars (a draft that works
  * out at another total than it was saved and paid at), or null.
@@ -198,6 +229,8 @@ export function tillRefusalText(
       .join(' ');
   // Issue 120 (sg L17 verifier S3-1): the SRCA-S items by name, in the
   // owner's language, not the server's English after the words.
+  const taxSide = itemTaxSide(err);
+  if (taxSide) return taxSide;
   const items = customerAccountingItems(err);
   if (items)
     return t('till.refusal.customerAccountingItems', {

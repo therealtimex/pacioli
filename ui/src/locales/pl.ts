@@ -832,7 +832,7 @@ export default language({
     'flag.unbalanced': 'Sumy się nie bilansują',
     'flag.unbalancedDocs': 'Niezbilansowany dokument',
     'flag.integrity': 'Problem z integralnością',
-    'flag.vatWrongSide': 'Zły szablon VAT',
+    'flag.vatWrongSide': 'Zły szablon podatku',
     'flag.vatCut': 'VAT 8% już nie działa',
     'flag.vatCutLeft': 'Możliwe, że VAT 8%',
     'flag.vatNotDeducted': 'VAT nie do odliczenia',
@@ -1324,6 +1324,38 @@ export default language({
       'Zapasy o wartości {value} są w bilansie otwarcia, a przyjęto je też na magazyn według pozycji ({receipts}), więc mogą być policzone dwa razy.',
     'openingBeside.step':
       'Jeśli to to samo saldo, nie zatwierdzaj: poproś osobę, która to przesłała, o poprawienie.',
+    'review.memberAgreement.from':
+      'Ta sprzedaż liczy się jako transakcja z członkami na podstawie pisemnej umowy: {party}, od {began}.',
+    'review.memberAgreement.fromTo':
+      'Ta sprzedaż liczy się jako transakcja z członkami na podstawie pisemnej umowy: {party}, od {began} do {ended}.',
+    'review.memberAgreement.missing':
+      'Brak zapisanej pisemnej umowy na {date}: {party}',
+    'review.memberAgreement.missingIn':
+      '{name}: brak zapisanej pisemnej umowy na {date}: {party}',
+    'review.memberAgreement.nothing':
+      'Właściciel zapisał, że w {year} nie ma nic na piśmie, więc liczy się to jako transakcja z innymi: {party}',
+    'review.memberAgreement.nothingFor':
+      '{name}: właściciel zapisał, że w {year} nie ma nic na piśmie, więc liczy się to jako transakcja z innymi: {party}',
+    'review.memberAgreement.incomeFrom':
+      'Ten przychód liczy się jako transakcja z członkami na podstawie pisemnej umowy: {party}, od {began}.',
+    'review.memberAgreement.incomeFromTo':
+      'Ten przychód liczy się jako transakcja z członkami na podstawie pisemnej umowy: {party}, od {began} do {ended}.',
+    'review.memberAgreement.nobody':
+      'Ten przychód oznaczono jako dla członków, ale zapis nie wskazuje żadnego członka',
+    'review.memberAgreement.nobodyIn':
+      '{name}: przychód oznaczono jako dla członków, ale zapis nie wskazuje żadnego członka',
+    'review.memberAgreement.nobodyThen':
+      'Po zaksięgowaniu właściciel wskazuje członka albo oznacza przychód jako działalność z innymi. Do tego czasu dochodu roku nie można podzielić.',
+    'review.memberAgreement.several':
+      'Ten przychód oznaczono jako dla członków, ale zapis dotyczy kilku kontrahentów: {party}',
+    'review.memberAgreement.severalIn':
+      '{name}: przychód oznaczono jako dla członków, ale zapis dotyczy kilku kontrahentów: {party}',
+    'review.memberAgreement.severalThen':
+      'Nie wszyscy są członkami z pisemną umową zapisaną na ten dzień, więc Pacioli nie wie, czyja jest która część. Nie zatwierdzaj tego w tej postaci: poproś agenta o osobny zapis dla każdego kontrahenta. Po zaksięgowaniu dochodu roku nie można podzielić, dopóki zapis nie zostanie anulowany i wprowadzony ponownie w ten sposób albo właściciel nie oznaczy przychodu jako działalności z innymi.',
+    'review.memberAgreement.returned':
+      'Ta korekta dotyczy {original} z {date} i liczy się tak jak tamta sprzedaż.',
+    'review.memberAgreement.rule':
+      'Transakcje z członkami liczą się tylko na podstawie pisemnej umowy z członkiem (ustawa o spółdzielniach, art. 4).',
     'review.caNotOverThreshold.title':
       'Rozliczenie przez nabywcę przy kwocie do 10 000 SGD',
     'review.caNotOverThreshold.factOption':
@@ -1449,11 +1481,25 @@ export default language({
     'block.pricingDrift':
       'cennik lub wykorzystanie punktów lojalnościowych zmieniły się od prośby',
     'block.closingStale': 'zamknięcie roku jest nieaktualne',
-    'block.vatWrongSide': 'Wiersz ma szablon VAT drugiej strony (opisane powyżej).',
+    'block.vatWrongSide': 'Wiersz ma szablon podatku drugiej strony (opisane powyżej).',
     'vatSide.sales': 'Podatek w wierszu {line} to {tax}, szablon zakupowy (VAT naliczony, 1331). Faktura sprzedaży wymaga {takes}.',
     'vatSide.salesNoVat': 'Podatek w wierszu {line} to {tax}, szablon zakupowy. Faktura sprzedaży wymaga {takes}.',
     'vatSide.purchase': 'Podatek w wierszu {line} to {tax}, szablon sprzedażowy (VAT należny, 33311). Faktura zakupu wymaga {takes}.',
     'vatSide.purchaseNoVat': 'Podatek w wierszu {line} to {tax}, szablon sprzedażowy. Faktura zakupu wymaga {takes}.',
+    'vatSide.purchaseOwnVat': 'Podatek w wierszu {line}, {tax}, księguje się na {account}, koncie VAT należnego. Deklaracja VAT pominęłaby wtedy ten VAT w polu [24]. Użyj: {takes}.',
+    'vatSide.salesOwnVat': 'Podatek w wierszu {line}, {tax}, księguje się na {account}, koncie VAT naliczonego. Deklaracja VAT pominęłaby wtedy tę sprzedaż. Użyj: {takes}.',
+    'vatSide.purchaseOwnGst': 'Podatek w wierszu {line}, {tax}, księguje się na {account}, koncie GST od sprzedaży. Deklaracja GST byłaby wtedy błędna. Użyj: {takes}.',
+    'vatSide.salesOwnGst': 'Podatek w wierszu {line}, {tax}, księguje się na {account}, koncie GST od zakupów. Deklaracja GST byłaby wtedy błędna. Użyj: {takes}.',
+    'vatSide.purchaseCode': 'Podatek w wierszu {line}, {tax}, to kod sprzedażowy. Przy zakupie użyj: {takes}.',
+    'vatSide.salesCode': 'Podatek w wierszu {line}, {tax}, to kod zakupowy. Przy sprzedaży użyj: {takes}.',
+    'vatSide.purchaseOrder': 'Podatek w wierszu {line}, {tax}, jest dla sprzedaży, a to jest zamówienie zakupu. Użyj: {takes}.',
+    'vatSide.salesOrder': 'Podatek w wierszu {line}, {tax}, jest dla zakupów, a to jest zamówienie sprzedaży. Użyj: {takes}.',
+    'vatSide.oneOf': 'jeden z szablonów {list}',
+    'vatSide.wayOutPick': 'Odrzuć ją, a agent przygotuje ją ponownie z właściwym szablonem.',
+    'vatSide.wayOutApprovedPick': 'Zatwierdzono ją, zanim Pacioli sprawdzał stronę szablonu, więc nie można jej użyć. Poproś agenta o zmianę wiersza {line} na właściwy szablon i ponowną prośbę o zatwierdzenie; to zatwierdzenie będzie wtedy oznaczone „Zmienione od wniosku”.',
+    'vatSide.wayOutTill': 'Odrzuć ją i poproś agenta o poprawienie podatku pozycji {item}. Potem odrzuć tę sprzedaż w kasie i nabij ją ponownie w następnej sesji: ten sam dzień, kwota i sposób płatności.',
+    'vatSide.wayOutTillApproved': 'Zatwierdzono ją, zanim Pacioli sprawdzał stronę szablonu, więc nie można jej zaksięgować.',
+    'vatSide.customerReturn': 'Jeśli to faktura wystawiona przez klienta za zwrócony towar, nie zapisuj jej jako faktury zakupu. Wystaw fakturę korygującą do sprzedaży. Jeśli e-fakturę tej sprzedaży wystawił Pacioli, najpierw zapytaj księgowego: korekta wystawiłaby kolejną e-fakturę.',
     'vatSide.wayOut': 'Odrzuć ją, a agent przygotuje ją ponownie z {takes}.',
     'vatSide.wayOutApproved': 'Zatwierdzono ją, zanim Pacioli sprawdzał stronę szablonu VAT, więc nie można jej zaksięgować. Poproś agenta o zmianę wiersza {line} na {takes} i ponowną prośbę o zatwierdzenie; to zatwierdzenie będzie wtedy oznaczone „Zmienione od wniosku”.',
     'vatSide.cantPost': 'W tej postaci nie można jej zaksięgować (opisane powyżej).',
@@ -2670,6 +2716,36 @@ export default language({
     'vatReturn.issue.noCategory': 'Faktury sprzedaży bez kategorii VAT, {net}: pominięte we wszystkich pozycjach. Nadaj każdej kategorię (VAT-…-OUT) albo zapytaj księgowego, do której pozycji należy.',
     'vatReturn.formula.positive': 'podane jako kwota dodatnia',
     'vatReturn.notOver': 'Ten okres kończy się {date}; liczby mogą się jeszcze zmienić.',
+    'vatReturn.issue.BILLS_ON_SALES_VAT':
+      'Te faktury zakupu księgują VAT naliczony na {account}, więc [24] i [25] są za niskie o {vat}, a [23] za wysokie o {vat}. Jeśli ta deklaracja nie jest jeszcze złożona, zleć anulowanie każdej z nich i ponowne ujęcie z podatkiem zakupu. Jeśli któraś jest zapłacona, najpierw anuluje się jej płatności, a potem ujmuje je ponownie. Jeśli deklaracja jest złożona albo miesiąc zamknięty, zapytaj księgowego, zanim cokolwiek zmienisz.',
+    'vatReturn.issue.BILLS_ON_SALES_VAT.notes':
+      'Te korekty zakupu księgują VAT naliczony na {account}, więc [24] i [25] są za wysokie o {vat}, a [23] za niskie o {vat}. Dotyczą faktur z innego okresu z tym samym podatkiem, więc zapytaj księgowego, zanim cokolwiek zmienisz.',
+    'vatReturn.issue.BILLS_VAT_NOT_READ':
+      'Te faktury zakupu księgują VAT naliczony na {account}, którego ta deklaracja nie czyta, więc [24] i [25] są za niskie o {vat}, a [23] za wysokie o {vat}. W księgach są poprawne, więc ich nie anuluj. Popraw pola [23], [24] i [25] z księgowym przed złożeniem.',
+    'vatReturn.issue.BILLS_VAT_NOT_READ.notes':
+      'Te korekty zakupu księgują VAT naliczony na {account}, którego ta deklaracja nie czyta, więc [24] i [25] są za wysokie o {vat}, a [23] za niskie o {vat}. W księgach są poprawne, więc ich nie anuluj. Popraw pola [23], [24] i [25] z księgowym przed złożeniem.',
+    'vatReturn.issue.BILLS_VAT_HELD':
+      'Te faktury zakupu wstrzymują VAT naliczony na {account} do czasu zapłaty: {vat}. Ta deklaracja liczy go w [23], a nie w [24] i [25], ani teraz, ani po zapłacie. Zapytaj księgowego, do której deklaracji należy, i popraw pola [23], [24] i [25] przed złożeniem.',
+    'vatReturn.issue.BILLS_VAT_HELD.notes':
+      'Te korekty zakupu zmniejszają VAT naliczony wstrzymany na {account}: {vat}. Ta deklaracja odejmuje go od [23], a nie od [24] i [25]. Zapytaj księgowego, do której deklaracji należy, i popraw pola [23], [24] i [25] przed złożeniem.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT':
+      'Te faktury sprzedaży księgują VAT należny na {account}, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. Jeśli nie jest jeszcze złożona i nie wystawiono dla nich e-faktury, zleć ich anulowanie i ponowne ujęcie z podatkiem sprzedaży. Jeśli któraś jest zapłacona, najpierw anuluje się jej płatności, a potem ujmuje je ponownie. Jeśli deklaracja jest złożona, miesiąc zamknięty albo wystawiono e-fakturę, zapytaj księgowego, zanim złożysz deklarację lub cokolwiek zmienisz.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT.notes':
+      'Te korekty sprzedaży księgują VAT należny na {account}, więc ta deklaracja ich nie odejmuje: {net} przed podatkiem i {vat} VAT. Dotyczą sprzedaży z innego okresu z tym samym podatkiem, więc zapytaj księgowego, zanim cokolwiek zmienisz.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED':
+      'Te faktury sprzedaży księgują VAT należny na {account}, więc [28] jest za niskie o {vat}, a sprzedaż przed podatkiem, [30] lub [32], za wysoka o {vat}. Jeśli ta deklaracja nie jest jeszcze złożona i nie wystawiono dla nich e-faktury, zleć ich anulowanie i ponowne ujęcie z podatkiem sprzedaży. Jeśli któraś jest zapłacona, najpierw anuluje się jej płatności, a potem ujmuje je ponownie. Jeśli deklaracja jest złożona, miesiąc zamknięty albo wystawiono e-fakturę, zapytaj księgowego, zanim złożysz deklarację lub cokolwiek zmienisz.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED.notes':
+      'Te korekty sprzedaży księgują VAT należny na {account}, więc [28] jest za wysokie o {vat}, a sprzedaż przed podatkiem, [30] lub [32], za niska o {vat}. Dotyczą sprzedaży z innego okresu z tym samym podatkiem, więc zapytaj księgowego, zanim cokolwiek zmienisz.',
+    'vatReturn.issue.saleAtTill':
+      'Sprzedaży z kasy nie można anulować. Jeśli jej okres jeszcze trwa, przyjmij zwrot w kasie i nabij ją ponownie. Jeśli się skończył, zapytaj księgowego.',
+    'vatReturn.issue.SALES_ON_OWN_TEMPLATE':
+      'Te faktury sprzedaży używają własnego szablonu podatku firmy, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, do których pozycji należą, i dodaj je przed złożeniem.',
+    'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes':
+      'Te korekty sprzedaży używają własnego szablonu podatku firmy, więc ta deklaracja ich nie odejmuje: {net} przed podatkiem i {vat} VAT. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, od których pozycji je odjąć przed złożeniem.',
+    'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE':
+      'Te faktury sprzedaży używają szablonu podatku, którego ta deklaracja nie zna, więc je pomija: {net} przed podatkiem i {vat} VAT. Zapytaj księgowego, do których pozycji należą, i dodaj je przed złożeniem.',
+    'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':
+      'Te korekty sprzedaży używają szablonu podatku, którego ta deklaracja nie zna, więc ich nie odejmuje: {net} przed podatkiem i {vat} VAT. Zapytaj księgowego, od których pozycji je odjąć przed złożeniem.',
     'vatReturn.issue.ledgerDiffers': 'Księga różni się od deklaracji: zobacz uzgodnienie z księgą.',
     'vatReturn.issue.ledgerDiffers.owner': 'Deklaracja nie zgadza się z twoimi księgami: zobacz „Czy zgadza się z twoimi księgami?”.',
     'vatReturn.notFilled.37': 'Brak w księgach: 0.',
@@ -6672,6 +6748,8 @@ export default language({
     'forms.coverage.leftOut': 'Kwoty pominięte w formularzu: {count}',
     'tax.title': 'Szablony podatków',
     'tax.none.title': 'Nie ma jeszcze szablonów podatków',
+    'tax.tillItems':
+      'Kasa nie może jeszcze sprzedawać tych pozycji: ich podatek jest dla zakupów. Poproś agenta o poprawienie podatku każdej pozycji (update_item):',
     'tax.none.what':
       'Szablon podatku wskazuje konto i stawkę podatku, aby pozycje faktur mogły go naliczać. Aby dodać szablon, poproś swojego agenta: podaj podatek, jego stawkę i konto, na które trafia.',
     'tax.intro':
@@ -7436,6 +7514,33 @@ export default language({
     'loyalty.state.takenBack': 'Odebrane',
     'loyalty.state.notRedeemable': 'Nie do wymiany',
     'loyalty.returnOf': 'Zwrot do {sale}',
+    'loyalty.basis':
+      'Kwoty i wartość punktu są w walucie ksiąg. Sprzedaż w innej walucie liczy się po jej własnym kursie.',
+    'loyalty.foreign.title':
+      'Punkty za sprzedaż w innej walucie nie zgadzają się z zasadą programu',
+    'loyalty.foreign.amount': '{total} to w księgach {books}.',
+    'loyalty.foreign.points':
+      'Punkty z tej sprzedaży: {points}. Według zasady: {right}.',
+    'loyalty.foreign.unknown':
+      'Poziomy programu zmieniły się po tej sprzedaży, więc nie da się obliczyć, ile punktów powinna dać.',
+    'loyalty.foreign.used':
+      'Wykorzystane punkty z tej różnicy: {count}, na zaksięgowanych sprzedażach. W księgach nie trzeba nic poprawiać: pokazują, ile klient naprawdę zapłacił. Jeśli chcesz odzyskać różnicę od klienta, najpierw zapytaj księgowego.',
+    'loyalty.foreign.failed':
+      'Nie udało się sprawdzić punktów za sprzedaż w innej walucie.',
+    'loyalty.foreign.accountant':
+      'Jeśli księgowy odkłada część przychodu na niewykorzystane punkty, powiedz mu o tych sprzedażach.',
+    'loyalty.foreign.open': 'Otwórz klienta, aby zobaczyć sprzedaże.',
+    'loyalty.foreign.why':
+      'Wcześniejsze wersje liczyły punkty od kwoty w walucie sprzedaży; przyznane punkty nie zmieniają się same.',
+    'loyalty.foreign.left':
+      'Punkty pozostałe z tej sprzedaży po zwrotach: {points}. Według zasady: {right}.',
+    'loyalty.foreign.none':
+      'Ta sprzedaż nie dała punktów; według zasady: {right}. Powód mógł być inny, na przykład program był wtedy wyłączony, więc najpierw to sprawdź.',
+    'loyalty.foreign.showMore': 'Pokaż więcej (pozostało: {count})',
+    'loyalty.foreign.customers.one': '{count} klient',
+    'loyalty.foreign.customers.few': '{count} klientów',
+    'loyalty.foreign.customers.many': '{count} klientów',
+    'loyalty.foreign.customers.other': '{count} klienta',
     'loyalty.pointsLink': 'Punkty lojalnościowe',
     'loyalty.entryCount.one': '{count} wpis',
     'loyalty.entryCount.few': '{count} wpisy',
@@ -8255,6 +8360,40 @@ export default language({
       'Nie wypłacaj pieniędzy i zapytaj właściciela.',
     'till.return.redeemedPointsDoOwner':
       'Nie wypłacaj pieniędzy.',
+    'till.taxSale.what':
+      '{invoice} nie można zaksięgować: podatek pozycji {item}, {tax}, jest dla zakupów.',
+    'till.taxSale.fix':
+      'Poproś agenta o ustawienie podatku pozycji {item} na {takes} (update_item).',
+    'till.taxSale.fixPick':
+      'Poproś agenta o ustawienie podatku sprzedaży dla pozycji {item} (update_item).',
+    'till.taxSale.open':
+      'Gdy podatek pozycji będzie poprawny, odrzuć {invoice} na liście poniżej, nabij sprzedaż tu ponownie, a potem zamknij sesję.',
+    'till.taxSale.discard':
+      'Odrzuć {invoice}, a potem poproś ponownie o zatwierdzenie.',
+    'till.taxSale.againHere':
+      'Klient już zapłacił: nabij te same pozycje i płatności ({paid}).',
+    'till.taxSale.againNext':
+      'Kasa jest już przeliczona, więc nabij tę sprzedaż ponownie w następnej sesji: te same pozycje i płatności ({paid}). Klient już zapłacił.',
+    'till.taxSale.counts':
+      'To przeliczenie wykaże wtedy nadwyżkę {cash}, a następne taki sam brak.',
+    'till.taxSale.day':
+      'Zachowaj dzień sprzedaży, {day}: otwórz „{paper}” i wpisz go w polu „{field}”.',
+    'till.taxSale.clears':
+      'Jeśli oba przeliczenia wypadają w różnych miesiącach, każdy miesiąc pokaże własną różnicę. Gdy obie sesje będą zaksięgowane, poproś agenta o zapis na {cash}, który je rozliczy: Wn {debit}, Ma {credit}.',
+    'till.taxSale.counted':
+      '{invoice} odrzucono po przeliczeniu kasy, bo podatek pozycji {item}, {tax}, dotyczy zakupów.',
+    'till.taxSale.paidBy':
+      '{amount}: {method}',
+    'till.taxSale.button':
+      'Odrzuć sprzedaż',
+    'till.taxSale.title':
+      'Odrzucić sprzedaż {invoice}?',
+    'till.taxSale.body':
+      'Sprzedaż i jej płatności zostaną usunięte, a kto i dlaczego to zrobił, zostanie zapisane.',
+    'till.taxSale.endsApproval':
+      'To kończy zatwierdzenie sesji: nic więcej się na jego podstawie nie zaksięguje, a resztę trzeba zatwierdzić ponownie.',
+    'till.taxSale.waiting':
+      'Razem z nią czekają: {sales}.',
     'till.held.what':
       '{invoice} to zwrot do {sale}, sprzedaży opłaconej punktami lojalnościowymi. Pacioli nie może jeszcze zaksięgować takiego zwrotu. Wypłacono za niego {paid}, z tego {over} za dużo.',
     'till.held.whatOver':
@@ -8746,6 +8885,8 @@ export default language({
       'Tej sprzedaży nie można jeszcze zwrócić w Pacioli, bo zapłacono za nią punktami lojalnościowymi. Nic nie zapisano: nie wypłacaj pieniędzy i zapytaj właściciela.',
     'till.refusal.returnRedeemedPointsOwner':
       'Tej sprzedaży nie można jeszcze zwrócić w Pacioli, bo zapłacono za nią punktami lojalnościowymi. Nic nie zapisano: nie wypłacaj pieniędzy.',
+    'till.refusal.SESSION_HOLDS_TAX_SALE':
+      'Sesja zawiera sprzedaż z podatkiem dla zakupów, której nie można zaksięgować. Strona sesji mówi, którą i co zrobić.',
     'till.refusal.SESSION_HOLDS_POINTS_RETURN':
       'Ta zmiana zawiera zwrot do sprzedaży opłaconej punktami lojalnościowymi, którego Pacioli nie może jeszcze zaksięgować. Otwórz stronę zmiany, aby zobaczyć, co zrobić. Nic nie zaksięgowano.',
     'till.refusal.RETURN_SOURCE_NOT_POSTED':
@@ -8780,6 +8921,13 @@ export default language({
       'Towary objęte rozliczeniem przez nabywcę (SRCA-S) wymagają faktury (Tax Invoice) z numerem rejestracyjnym GST klienta, a potwierdzenie z kasy nią nie jest. Nic nie zapisano: sprzedaj je na fakturze sprzedaży albo, przy zwrocie, wystaw fakturę korygującą do faktury pierwotnej.',
     'till.refusal.customerAccountingItems':
       'Objęte rozliczeniem przez nabywcę (SRCA-S): {items}. Takie towary wymagają faktury (Tax Invoice) z numerem rejestracyjnym GST klienta, a potwierdzenie z kasy nią nie jest. Nic nie zapisano: sprzedaj je na fakturze sprzedaży albo, przy zwrocie, wystaw fakturę korygującą do faktury pierwotnej.',
+    'till.refusal.TILL_ITEM_TAX_SIDE':
+      'Nie można jeszcze sprzedać: {items}. Ustawiony tam podatek jest dla zakupów. Nic nie zapisano. Resztę możesz sprzedać bez tej pozycji. Poproś właściciela o poprawienie podatku pozycji.',
+    'till.refusal.itemTaxSideOwner':
+      'Nie można jeszcze sprzedać: {items}. Ustawiony tam podatek jest dla zakupów. Nic nie zapisano. Poproś agenta o poprawienie podatku pozycji (update_item): {fixes}. Resztę można sprzedać bez tej pozycji.',
+    'till.refusal.itemTaxSideFix': '{item}: {takes} zamiast {tax}',
+    'till.refusal.itemTaxSideFixNone':
+      '{item}: szablon sprzedażowy zamiast {tax}',
     'till.refusal.itemQuoted': '„{item}”',
     'till.refusal.CUSTOMER_REQUIRED':
       'Wybierz klienta. Jeśli ta kasa ma mieć klienta domyślnego, poproś właściciela o jego ustawienie.',
@@ -9564,6 +9712,13 @@ export default language({
     'dims.costCenter': 'Centrum kosztów: {name}',
     'dims.project': 'Projekt: {name}',
     'dims.donorRestriction': 'Ograniczenie darczyńcy: {name}',
+    'dims.purpose.member-goods': 'Dla członków: dostawa towarów',
+    'dims.purpose.member-services': 'Dla członków: usługi',
+    'dims.purpose.member-produce': 'Dla członków: przechowanie, przetworzenie lub sprzedaż ich produktów',
+    'dims.purpose.member-brokering': 'Dla członków: pośrednictwo',
+    'dims.purpose.member-loan': 'Dla członków: pożyczka wewnętrzna',
+    'dims.purpose.others': 'Dla działalności z innymi',
+    'dims.purpose.fund': 'Dla funduszu niepodzielnego',
     'nav.dimensions': 'Centra kosztów i projekty',
     'dims.title': 'Centra kosztów i projekty',
     'dims.intro':
@@ -10252,6 +10407,13 @@ export default language({
     'settings.log.action.withdraw_partner_shares': "Wycofano udziały wspólników",
     'settings.log.action.name_distribution_entry': "Wskazano zapis podziału dochodu: {name}",
     'settings.log.action.withdraw_distribution_entry': "Wycofano zapis podziału dochodu: {name}",
+    'settings.log.action.mark_cooperative_purposes': "Zapisano cel pozycji: {name}",
+    'settings.log.action.withdraw_cooperative_purpose': "Wycofano cel pozycji: {name}",
+    'settings.log.action.record_member_agreement': "Zapisano pisemną umowę członka: {name}",
+    'settings.log.action.record_no_member_agreement': "Zapisano, że z członkiem nie ma nic na piśmie: {name}",
+    'settings.log.action.withdraw_member_agreement': "Wycofano zapis o pisemnej umowie członka: {name}",
+    'settings.log.action.state_cooperative_year': "Zapisano ustalenia do podziału dochodu roku: {name}",
+    'settings.log.action.withdraw_cooperative_year': "Wycofano ustalenia do podziału dochodu roku: {name}",
     'settings.log.action.withdraw_cooperative_member': "Wycofano członka spółdzielni: {name}",
     'settings.log.action.withdraw_cooperative_charter': "Wycofano zasady statutu",
     'settings.log.action.set_tax_depreciation': "Ustawiono amortyzację podatkową",
@@ -10678,6 +10840,36 @@ export default language({
       'Podatek w zamówieniu {order} to szablon sprzedażowy, więc Pacioli użyło szablonu zakupowego o tej samej stawce i tym samym rodzaju. Porównaj z fakturą dostawcy.',
     'taxChosen.orderCounterpart.sale':
       'Podatek w zamówieniu {order} to szablon zakupowy, więc Pacioli użyło szablonu sprzedażowego o tej samej stawce i tym samym rodzaju. Sprawdź, czy pasuje do tej sprzedaży.',
+    'taxChosen.orderDiffers.bill':
+      'W zamówieniu {order} jest {orderTax}, a podatek pozycji to {itemTax}. Pacioli użyło podatku z zamówienia. Porównaj z fakturą dostawcy.',
+    'taxChosen.orderDiffers.sale':
+      'W zamówieniu {order} jest {orderTax}, a podatek pozycji to {itemTax}. Pacioli użyło podatku z zamówienia. Sprawdź, czy to właściwa stawka dla tego towaru.',
+    'taxChosen.orderOnly.bill':
+      'Pozycja nie ma podatku, więc Pacioli użyło podatku z zamówienia {order}: {orderTax}. Porównaj z fakturą dostawcy.',
+    'taxChosen.orderOnly.sale':
+      'Pozycja nie ma podatku, więc Pacioli użyło podatku z zamówienia {order}: {orderTax}. Sprawdź, czy to właściwa stawka dla tego towaru.',
+    'taxChosen.itemCutEnded.bill':
+      'W zamówieniu {order} jest {orderTax}, ale towar przyjęto {received}, a stawka 8% obowiązywała do {through}. Pacioli użyło {tax}, podatku pozycji. Jeśli na fakturze dostawcy jest 8%, poproś agenta, by użył tej stawki.',
+    'taxChosen.itemCutEnded.sale':
+      'W zamówieniu {order} jest {orderTax}, ale stawka 8% obowiązywała do {through}, a liczy się dzień {day}. Pacioli użyło {tax}, podatku pozycji. Sprawdź, czy to właściwa stawka dla tego towaru.',
+    'taxChosen.itemCutEnded.part':
+      'Do {through} przyjęto {early} z {units}: jeśli ta część ma mieć 8%, poproś agenta o osobną fakturę na nią.',
+    'taxChosen.itemCutOutside.bill':
+      'W zamówieniu {order} jest {orderTax}, ale Pacioli nie zna stawki 8% na dzień {day}. Użyło {tax}, podatku pozycji. Porównaj z fakturą dostawcy.',
+    'taxChosen.itemCutOutside.sale':
+      'W zamówieniu {order} jest {orderTax}, ale Pacioli nie zna stawki 8% na dzień {day}. Użyło {tax}, podatku pozycji. Sprawdź, czy to właściwa stawka dla tego towaru.',
+    'taxChosen.itemOrderNoGst.bill':
+      'W zamówieniu {order} jest {orderTax}, który wymaga numeru rejestracyjnego GST, a w Ustawieniach firma go nie ma. Pacioli użyło {tax}, podatku pozycji. Porównaj z fakturą dostawcy.',
+    'taxChosen.itemOrderNoGst.sale':
+      'W zamówieniu {order} jest {orderTax}, który wymaga numeru rejestracyjnego GST, a w Ustawieniach firma go nie ma. Pacioli użyło {tax}, podatku pozycji. Sprawdź, czy to właściwa stawka dla tego towaru.',
+    'taxChosen.itemOrderOther.bill':
+      'Podatek w zamówieniu {order}, {orderTax}, to szablon sprzedażowy i żaden szablon zakupowy wyraźnie mu nie odpowiada. Pacioli użyło {tax}, podatku pozycji. Porównaj z fakturą dostawcy.',
+    'taxChosen.itemOrderOther.sale':
+      'Podatek w zamówieniu {order}, {orderTax}, to szablon zakupowy i żaden szablon sprzedażowy wyraźnie mu nie odpowiada. Pacioli użyło {tax}, podatku pozycji. Sprawdź, czy to właściwa stawka dla tego towaru.',
+    'taxChosen.itemOrderNone.bill':
+      'Zamówienie {order} nie ma podatku w tym wierszu. Pacioli użyło {tax}, podatku pozycji. Porównaj z fakturą dostawcy.',
+    'taxChosen.itemOrderNone.sale':
+      'Zamówienie {order} nie ma podatku w tym wierszu. Pacioli użyło {tax}, podatku pozycji. Sprawdź, czy to właściwa stawka dla tego towaru.',
     'draft.lineRefusal.itemDefaultTaxPurchase':
       'Pozycja {item} ma domyślnie szablon podatku {tax}, który jest sprzedażowy. Do tego zakupu wybierz {takes} albo inny szablon podatku.',
     'draft.lineRefusal.itemDefaultTaxSale':
@@ -11739,15 +11931,29 @@ export default language({
     'dist.check.title':
       'Najpierw niech księgowy sprawdzi, co pochodzi od członków, a co od innych',
     'dist.check.fact':
-      'Pacioli podzielił dochód roku na część od członków i część od innych, ale jeszcze nie według przepisu. Przepis pozwala odjąć od dochodu od członków tylko koszty bezpośrednio związane z działalnością z członkami (dekret 113/2024, art. 20; od 1 lutego 2027 dekret 440/2026, art. 24). Pacioli kieruje się tym, kim jest dostawca, a pozostałe koszty dzieli według przychodów. Dlatego kwoty funduszy i udziały poszczególnych członków mogą być błędne. Ponadto darowizny na fundusz niepodzielny, dochód ze sprzedaży majątku niepodzielnego współfinansowanego przez państwo i odsetki od tego funduszu należą do funduszu (ustawa 17/2023, art. 84 i 87). Jeśli zaksięgowano je na koncie przychodów, Pacioli dzieli je także między członków. Jeśli sprzedano inny majątek niepodzielny, zapytaj księgowego.',
+      'Pacioli dzieli dochód roku według tego, czego dotyczyła każda kwota. Od dochodu od członków odejmuje się tylko koszty bezpośrednio związane z działalnością z członkami (dekret 113/2024, art. 20; od 1 lutego 2027 dekret 440/2026, art. 24). Księgowy nadal musi sprawdzić podział, zanim członkowie dostaną pieniądze lub kwoty trafią do urzędu skarbowego. Przepisy nie rozstrzygają poniższych kwestii, a odpowiedzi mogą zmienić kwoty funduszy i udziały poszczególnych członków:',
+    'dist.check.point.management':
+      'Koszty zarządu: czy przy podziale dochodu można je także rozdzielić między część od członków i od innych, i według jakiej podstawy? Pacioli stosuje podstawę podaną przez Ciebie.',
+    'dist.check.point.produce':
+      'Produkty kupione od członków i odsprzedane przez spółdzielnię: czy ten dochód pochodzi od członków, czy od innych? Pacioli liczy go jako dochód od innych, chyba że oznaczono go jako z członkami.',
+    'dist.check.point.loss':
+      'Strata na działalności z członkami albo z innymi: czy pokrywa ją dochód z drugiej części? Pacioli odejmuje ją od tego dochodu, więc nie wypłaca się więcej niż dochód roku.',
+    'dist.check.point.tax':
+      'Podatek dochodowy: ile przypada na dochód od członków, od innych i na dochód funduszu niepodzielnego? Pacioli stosuje kwoty podane przez Ciebie.',
+    'dist.check.point.exempt':
+      'Dochód tworzący fundusz niepodzielny jest zwolniony z podatku dochodowego (dekret 320/2025, art. 4). Jaka kwota jest zwolniona w tym roku? Pacioli jej nie oblicza, więc zapytaj księgowego, czy podatek w księgach to uwzględnia.',
+    'dist.check.factNotSeparable':
+      'Podano, że dochodu tego roku nie da się rozdzielić, więc wszystko poza własnym dochodem funduszu niepodzielnego liczy się jako dochód od innych (ustawa 17/2023, art. 85). Księgowy nadal musi to sprawdzić, zanim członkowie dostaną pieniądze lub kwoty trafią do urzędu skarbowego. Przepisy nie rozstrzygają poniższych kwestii:',
+    'dist.check.postedOldSplit':
+      '{entry} podzielono wcześniejszym sposobem Pacioli, więc jego kwoty różnią się od podanych tutaj; zapis pozostaje bez zmian, Pacioli nie proponuje korekty, a o dalszych krokach decyduje księgowy, zwłaszcza jeśli członkom już wypłacono pieniądze lub kwoty przekazano urzędowi skarbowemu.',
     'dist.check.page':
       'Nie zatwierdzaj podziału dochodu i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy.',
     'dist.check.approval':
-      'Nie zatwierdzaj tego i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy. Jeśli podział jest błędny, odrzuć tę prośbę i poproś agenta, aby przygotował kwoty księgowego jako zwykły zapis księgowy. Księgowane kwoty musi wcześniej przyjąć walne zgromadzenie członków.',
+      'Nie zatwierdzaj tego i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy. Jeśli podział jest błędny, odrzuć tę prośbę, popraw strony, podstawę lub podatek na stronie podziału dochodu i poproś agenta o nowy szkic. Jeśli Pacioli nadal nie daje podziału księgowego, poproś agenta, aby przygotował kwoty księgowego jako zwykły zapis księgowy. Księgowane kwoty musi wcześniej przyjąć walne zgromadzenie członków.',
     'dist.check.batch':
-      'Nie zatwierdzaj tej partii i nie przekazuj tych kwot urzędowi skarbowemu, zanim księgowy sprawdzi {entry}. Jeśli podział jest błędny, odrzuć całą partię. Potem poproś agenta, aby ponownie poprosił o zatwierdzenie pozostałych dokumentów bez tego zapisu i przygotował kwoty księgowego jako zwykły zapis księgowy. Księgowane kwoty musi wcześniej przyjąć walne zgromadzenie członków.',
+      'Nie zatwierdzaj tej partii i nie przekazuj tych kwot urzędowi skarbowemu, zanim księgowy sprawdzi {entry}. Jeśli podział jest błędny, odrzuć całą partię i poproś agenta, aby ponownie poprosił o zatwierdzenie pozostałych dokumentów bez tego zapisu. Popraw strony, podstawę lub podatek na stronie podziału dochodu i poproś agenta o nowy szkic podziału. Jeśli Pacioli nadal nie daje podziału księgowego, poproś agenta, aby przygotował kwoty księgowego jako zwykły zapis księgowy. Księgowane kwoty musi wcześniej przyjąć walne zgromadzenie członków.',
     'dist.check.approved':
-      'Zapis jest zatwierdzony, ale jeszcze niezaksięgowany. Poproś agenta, aby go nie księgował, ani osobno, ani z partią, i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy. Jeśli podział jest błędny, zapis musi pozostać niezaksięgowany, bo zatwierdzonego szkicu nie można odrzucić. Poproś agenta, aby zamiast niego przygotował kwoty księgowego jako zwykły zapis księgowy. Księgowane kwoty musi wcześniej przyjąć walne zgromadzenie członków.',
+      'Zapis jest zatwierdzony, ale jeszcze niezaksięgowany. Poproś agenta, aby go nie księgował, ani osobno, ani z partią, i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy. Jeśli podział jest błędny, popraw strony, podstawę lub podatek na stronie podziału dochodu. Gdy kwoty się zmienią, Pacioli odmówi zaksięgowania tego zapisu, a agent będzie mógł go odrzucić i przygotować nowy. Jeśli Pacioli nadal nie daje podziału księgowego, nie księguj tego zapisu i poproś agenta, aby przygotował kwoty księgowego jako zwykły zapis księgowy. Księgowane kwoty musi wcześniej przyjąć walne zgromadzenie członków.',
     'dist.check.posted':
       '{entry} jest już zaksięgowany. Niech księgowy sprawdzi jego podział, zanim na tej podstawie wypłacisz pieniądze członkom lub przekażesz te kwoty urzędowi skarbowemu.',
     'dist.check.own':
@@ -11792,6 +11998,12 @@ export default language({
       'Agent go usunie; jego miejsce zajmuje zapis powyżej.',
     'dist.wayOut.DiscardOnly':
       'Agent go usunie.',
+    'dist.wayOut.ApprovedAgain':
+      'Aby go usunąć, agent próbuje go zaksięgować, Pacioli odmawia, a wtedy agent go usuwa i przygotowuje ponownie.',
+    'dist.wayOut.ApprovedReplaced':
+      'Aby go usunąć, agent próbuje go zaksięgować, Pacioli odmawia, a wtedy agent go usuwa; jego miejsce zajmuje zapis powyżej.',
+    'dist.wayOut.ApprovedOnly':
+      'Aby go usunąć, agent próbuje go zaksięgować, Pacioli odmawia, a wtedy agent go usuwa.',
     'dist.fact.income':
       'dochód roku po opodatkowaniu wynosi teraz {now}, a nie {was}',
     'dist.fact.share':
@@ -11812,12 +12024,206 @@ export default language({
       'Dochód po opodatkowaniu za rok {year}: {amount}',
     'dist.split':
       'Od członków {members} · od innych {others}',
+    'dist.splitFund':
+      'Od członków {members} · od innych {others} · własny dochód funduszu niepodzielnego {fund}',
     'dist.basis':
-      'Dochód od członków: sprzedaż oznaczona Z członkami, {revenue}, minus koszty oznaczone Z członkami, {costs}, i część kosztów nieoznaczonych ({other}) według proporcji przychodów roku.',
+      'Przed podatkiem dochodowym: członkowie {members}, inni {others}, fundusz niepodzielny {fund}. Podatek dochodowy: {tax}. Koszty zarządu i inne koszty wspólne, {shared}, są już odjęte.',
+    'dist.refusal.notKnown':
+      'Dochodu za {year} nie można jeszcze podzielić: Pacioli nie wie o każdej kwocie, czy pochodzi od członków, od innych, czy należy do funduszu niepodzielnego. Właściciel określa to z księgowym.',
+    // Issue 265 step 5: what the owner still has to say, and has said.
+    'dist.q.title':
+      'Dochodu za {year} nie można jeszcze podzielić',
+    'dist.q.count':
+      'Do odpowiedzi pozostało: {count}. Zanim odpowiesz, zapytaj księgowego.',
+    'dist.q.ownerOnly':
+      'Na te pytania odpowiada właściciel.',
+    'dist.q.record': 'Zapisz',
+    'dist.q.choose': 'Wybierz',
+    'dist.q.missing':
+      'Uzupełnij to pole.',
+    'dist.q.recorded': 'Zapisano.',
+    'dist.q.done':
+      'Nic już nie wstrzymuje podziału: dochód za {year} jest podzielony.',
+    'dist.q.doneInterest':
+      'Poniżej jest jeszcze jedno pytanie, o odsetki. Odpowiedz, zanim powstanie szkic podziału.',
+    'dist.q.lastReason':
+      'Użyj poprzedniego powodu: „{reason}”',
+    'dist.q.takenBack': 'Wycofano.',
+    'dist.q.same':
+      'Nic się nie zmieniło: to było już zapisane.',
+    'dist.q.reaches.posted':
+      'Liczy się to także w roku {year}, którego podział jest już zaksięgowany ({entry}). Ten zapis pozostaje bez zmian. Zapytaj księgowego, czy wymaga korekty, zwłaszcza jeśli członkom już wypłacono pieniądze.',
+    'dist.q.reaches.draft':
+      'Jeśli szkic {entry} za {year} przestał się zgadzać, Pacioli odmówi jego zaksięgowania, a ta strona, w roku {year}, pokaże, co z nim zrobić.',
+    'dist.q.closed.posted':
+      'Podział za {year} jest już zaksięgowany ({entry}), więc odpowiedzi dotyczących tylko tego roku nie można zmienić. Zapis pozostaje bez zmian. Jeśli któraś odpowiedź była błędna, zapytaj księgowego, co zrobić, zwłaszcza jeśli członkom już wypłacono pieniądze.',
+    'dist.q.closed.named':
+      'Zapis {entry} został przez Ciebie wskazany jako podział za {year}, więc odpowiedzi dotyczących tylko tego roku nie można zmienić. Jeśli któraś odpowiedź była błędna, zapytaj księgowego, co zrobić. Wycofaj wskazanie tylko wtedy, gdy {entry} nie był podziałem: w przeciwnym razie Pacioli może przygotować kolejny, a kwoty zostałyby przypisane członkom dwa razy.',
+    'dist.q.moved':
+      'Kwoty za ten rok zmieniły się od Twojej odpowiedzi z {date}. Sprawdź odpowiedź i zapisz ją ponownie.',
+    'dist.q.costsToo':
+      'Jeśli to nie jest działalność z członkami, jej koszty też nią nie są (dekret 113/2024, art. 20; od 1 lutego 2027 dekret 440/2026, art. 24). Sprawdź także ich oznaczenia.',
+    'dist.q.block.agreements':
+      'Pisemne umowy z członkami ({count})',
+    'dist.q.block.lines':
+      'Czego dotyczyły te kwoty ({count})',
+    'dist.q.block.management': 'Koszty zarządu',
+    'dist.q.block.tax': 'Podatek dochodowy',
+    'dist.q.agreements.why':
+      'Działalność z członkiem liczy się jako działalność z członkami tylko wtedy, gdy w jej dniu obowiązuje pisemna umowa (ustawa 17/2023, art. 4). W Pacioli nie zapisano żadnej umowy z tymi członkami.',
+    'dist.q.agreements.only':
+      'Zapisz tylko umowę, którą masz na piśmie, z datami w niej podanymi. Jeśli podpisano ją po działalności, którą ma obejmować, najpierw zapytaj księgowego.',
+    'dist.q.agreements.business':
+      'Dokumenty: {count} · {amount} · od {first} do {last}',
+    'dist.q.agreements.by':
+      'według faktury {name} z {date}',
+    'dist.q.agreements.kind':
+      'Co jest na piśmie z: {name}?',
+    'dist.q.agreements.kindIn':
+      'Co jest na piśmie z: {name}, za rok {year}?',
+    'dist.q.agreements.written':
+      'Pisemna umowa',
+    'dist.q.agreements.none':
+      'W {year} nic na piśmie',
+    'dist.q.agreements.noneWhat':
+      'Działalność z: {name} w {year} liczy się wtedy jako działalność z innymi i nie wchodzi do korzystania tego członka ze spółdzielni.',
+    'dist.q.agreements.began':
+      'Początek umowy',
+    'dist.q.agreements.ended':
+      'Koniec umowy (puste: nadal obowiązuje)',
+    'dist.q.agreements.order':
+      'Umowa nie może zakończyć się przed swoim początkiem.',
+    'dist.q.lines.account':
+      '{account} · liczba kwot: {count} · {amount}',
+    'dist.q.lines.all':
+      'To samo dla wszystkich',
+    'dist.q.lines.what':
+      'Czego dotyczył dokument {name}?',
+    'dist.q.lines.returned':
+      'Odpowiedź dla oryginału obejmuje też jego zwrot {name}.',
+    'dist.q.lines.none':
+      'Pacioli nie może przyjąć jednej odpowiedzi dla tej kwoty. Zapytaj księgowego, jak ją ująć, i poproś agenta o poprawkę.',
+    'dist.q.lines.whole':
+      'Ta odpowiedź obejmuje całe konto {account} w tym roku.',
+    'dist.q.lines.as':
+      'Kogo wskazujesz?',
+    'dist.q.lines.member': 'Członek',
+    'dist.q.lines.household':
+      'Członek, którego gospodarstwa domowego to dotyczyło',
+    'dist.q.lines.shared':
+      'Dzielone tak jak koszty zarządu',
+    'dist.q.lines.missing':
+      'Odpowiedz przynajmniej na jedną kwotę.',
+    'dist.q.lines.record':
+      'Zapisz te odpowiedzi ({count})',
+    'dist.q.why.mark':
+      'Ten koszt wymaga podania celu: samo konto tego nie wskazuje.',
+    'dist.q.why.confirm':
+      'Na tym koncie mogą być różne rodzaje przychodów lub kosztów. Podaj, czego dotyczyła ta kwota.',
+    'dist.q.why.nobody':
+      'Ten przychód oznaczono jako przychód od członków, ale nie wskazano członka. Podaj, od którego członka pochodzi, albo wybierz działalność z innymi.',
+    'dist.q.why.several':
+      'Ten przychód oznaczono jako przychód od członków, ale zapis dotyczy kilku kontrahentów i nie wszyscy liczą się jako członkowie z umową. Poproś agenta o anulowanie tego zapisu i wprowadzenie go ponownie, osobno dla każdego kontrahenta, albo wybierz działalność z innymi.',
+    'dist.q.why.sale':
+      'Pacioli nie znajduje faktury na te towary, więc nie wie, kto je kupił.',
+    'dist.q.why.loss':
+      'Składnik majątku niepodzielnego sprzedano ze stratą. Znane Pacioli przepisy przekazują funduszowi niepodzielnemu tylko zysk i nie mówią, kto ponosi stratę. Zapytaj księgowego.',
+    'dist.q.why.lines':
+      'Pacioli nie może dopasować tej kwoty do wierszy dokumentu.',
+    'dist.q.why.interest':
+      'Według Twojej odpowiedzi część odsetek z tego roku należy do funduszu niepodzielnego. Wskaż, która.',
+    'dist.q.share.open':
+      'Dziel to konto tak jak koszty zarządu',
+    'dist.q.share.what':
+      'Okólnik wymienia tylko konto 642. Dziel {account} w ten sam sposób tylko wtedy, gdy tak powie księgowy. Obejmuje to całe konto w tym roku, oprócz wierszy, dla których podano cel.',
+    'dist.q.management.why':
+      'Koszty zarządu (konto 642, także koszty sprzedaży): przepisy nie mówią, według jakiej podstawy je dzielić ani czy wolno je dzielić przy podziale dochodu. Jaką część ponoszą członkowie? Zapytaj księgowego.',
+    'dist.q.management.part':
+      'Część członków',
+    'dist.q.management.whole':
+      'Z całości',
+    'dist.q.management.revenue':
+      'Przychody roku w księgach: {amount}.',
+    'dist.q.management.shares':
+      'Członkowie ponoszą {members}, inni {others}.',
+    'dist.q.management.bad':
+      'Wpisz dwie liczby całkowite, pierwszą nie większą niż druga.',
+    'dist.q.management.words':
+      'Podstawa Twoimi słowami, na przykład „według przychodów”',
+    'dist.q.tax.why':
+      'Jaka część podatku dochodowego za ten rok przypada na dochód od członków, od innych i na dochód funduszu niepodzielnego? Pacioli tego nie oblicza. Wpisz 0 tam, gdzie nic nie przypada.',
+    'dist.q.tax.members': 'Dochód od członków',
+    'dist.q.tax.others': 'Dochód od innych',
+    'dist.q.tax.fund': 'Fundusz niepodzielny',
+    'dist.q.tax.bad': 'Wpisz kwotę.',
+    'dist.q.tax.sum':
+      'Suma tych części to {sum}, a nie {tax}.',
+    'dist.q.tax.fits':
+      'Suma tych części to {tax}, tyle co podatek dochodowy za ten rok.',
+    'dist.q.notSeparable.open':
+      'Nie da się rozdzielić tego roku?',
+    'dist.q.notSeparable.what':
+      'Jeśli księgi nie pozwalają odróżnić dochodu od członków od dochodu od innych, całość liczy się jako dochód od innych, oprócz własnego dochodu funduszu niepodzielnego (ustawa 17/2023, art. 85). Dochód od członków wynosi wtedy 0, a członkowie otrzymują wypłaty z części innych, zgodnie ze statutem. Urząd skarbowy i państwo na podstawie tego rozdzielenia decydują o ulgach podatkowych i wsparciu, więc zapytaj księgowego, co możesz stracić. Nadal trzeba odpowiedzieć na pytania o podatek dochodowy, o to, co może należeć do funduszu niepodzielnego, i, jeśli statut przewiduje wypłaty według korzystania, o pisemne umowy z członkami.',
+    'dist.q.notSeparable.record':
+      'Nie da się rozdzielić',
+    'dist.q.interest.ask':
+      'Czy część odsetek z tego roku ({amount}) pochodzi z oszczędności funduszu niepodzielnego?',
+    'dist.q.interest.what':
+      'To pytanie nie wstrzymuje podziału. Dopóki nie odpowiesz, żadna część odsetek nie liczy się jako dochód funduszu niepodzielnego. Odpowiedz, zanim powstanie szkic podziału: potem ta strona już o to nie pyta.',
+    'dist.q.interest.yes':
+      'Tak. Pacioli zapyta potem, które wiersze.',
+    'dist.q.interest.no': 'Nie',
+    'dist.a.title':
+      'Twoje odpowiedzi ({count})',
+    'dist.a.whoWhen':
+      '{by}, dnia {at}: {reason}',
+    'dist.a.who': 'Zapis: {by}: {reason}',
+    'dist.a.takeBack': 'Wycofaj',
+    'dist.a.takeBackOf':
+      'Wycofaj: {answer}',
+    'dist.a.takeBackPosted':
+      'Podział za {year} jest już zaksięgowany, więc ta strona nie zapyta o to ponownie.',
+    'dist.a.nothing':
+      'W {year} nic na piśmie z: {name}',
+    'dist.a.agreement':
+      'Pisemna umowa z: {name}, od {began}, nadal obowiązuje',
+    'dist.a.agreementTo':
+      'Pisemna umowa z: {name}, od {began} do {ended}',
+    'dist.a.mark':
+      '{document}, konto {account}, {amount}: {purpose}',
+    'dist.a.markMember':
+      '{document}, konto {account}, {amount}: {purpose} (członek: {name})',
+    'dist.a.markHousehold':
+      '{document}, konto {account}, {amount}: {purpose} (gospodarstwo domowe członka: {name})',
+    'dist.a.unreadable':
+      'Pacioli nie może odczytać tej odpowiedzi za {year}, więc się nie liczy.',
+    'dist.a.tax':
+      'Podatek dochodowy: członkowie {members}, inni {others}, fundusz niepodzielny {fund}',
+    'dist.a.management':
+      'Koszty zarządu: członkowie ponoszą {a} z {b} ({words})',
+    'dist.a.list':
+      'Konta przypisane do jednej strony: {accounts}',
+    'dist.a.notSeparable':
+      'Dochodu za {year} nie da się rozdzielić',
+    'dist.a.interestYes':
+      'Część odsetek z tego roku należy do funduszu niepodzielnego',
+    'dist.a.interestNo':
+      'Żadna część odsetek z tego roku nie należy do funduszu niepodzielnego',
+    'dist.monthEnd.needs':
+      'Podział dochodu za {year} wymaga jeszcze odpowiedzi: {count}. Nie wstrzymuje to zamknięcia.',
+    'dist.monthEnd.link': 'Odpowiedz',
+    'coop.members.agreement':
+      'Pisemna umowa: {agreements}',
+    'dist.refusal.splitCorrected':
+      'Podział Pacioli między członków, innych i fundusz niepodzielny został od tego czasu poprawiony, a dochodu za {year} nie można jeszcze podzielić: nie każda kwota ma swoją stronę.',
+    'dist.refusal.noFund':
+      'W {year} jest dochód funduszu niepodzielnego, a statut nie wskazuje takiego funduszu, do którego miałby trafić.',
     'dist.funds':
       'Fundusze',
     'dist.col.fund':
       'Fundusz',
+    'dist.col.ownIncome':
+      'Własny dochód',
     'dist.col.fromMembers':
       'Od członków',
     'dist.col.fromOthers':
@@ -11839,17 +12245,27 @@ export default language({
     'dist.othersByCapital':
       'Dzieli się według kapitału, zgodnie ze statutem.',
     'dist.fb.MEMBERS_NO_INCOME':
-      'Transakcje z członkami nie przyniosły w tym roku dochodu po uwzględnieniu ich części kosztów, więc cały dochód po opodatkowaniu pochodzi od innych.',
+      'Transakcje z członkami przyniosły w tym roku stratę, więc nic nie jest wypłacane jako dochód od członków, a stratę pokrywa dochód od innych.',
     'dist.fb.OTHERS_NO_INCOME':
-      'Transakcje z innymi nie przyniosły w tym roku dochodu po uwzględnieniu ich części kosztów, więc cały dochód po opodatkowaniu pochodzi od członków.',
-    'dist.fact.returns':
-      'zwroty ({parties}) liczą się teraz po stronie faktury, której dotyczą',
+      'Transakcje z innymi przyniosły w tym roku stratę, więc nic nie jest wypłacane jako dochód od innych, a stratę pokrywa dochód od członków. Fundusz niepodzielny pokrywa tylko to, na co nie wystarcza dochód od członków.',
+    'dist.fact.split':
+      'podział Pacioli między członków, innych i fundusz niepodzielny został od tego czasu poprawiony',
     'dist.fact.membership':
       'transakcje z {parties} liczą się teraz jako transakcje z innymi, bo w dniach faktur nie byli to członkowie zwyczajni',
     'dist.entry.staleSplit':
       'Szkic {entry} z dnia {date} nie zgadza się już z podziałem dochodu między członków i innych: {fact}. Jego zaksięgowanie zostałoby odrzucone.',
     'dist.entry.postedSplit':
       'Zaksięgowano jako {entry} z dnia {date}. Od tego czasu zmienił się podział dochodu między członków i innych: {fact}. Zaksięgowany zapis pozostaje bez zmian.',
+    'dist.differs.title':
+      'Czym zaksięgowany zapis różni się od obecnych liczb',
+    'dist.differs.who':
+      'Fundusz lub członek',
+    'dist.differs.was':
+      'Zaksięgowano',
+    'dist.differs.now':
+      'Obecnie',
+    'dist.entry.postedNotKnown':
+      'Zaksięgowano jako {entry} z dnia {date}. Pacioli nie może stwierdzić, czy zapis zgadza się z podziałem dochodu między członków, innych i fundusz niepodzielny, bo nie każda kwota za {year} jest jeszcze przypisana. Zaksięgowany zapis pozostaje bez zmian.',
     'dist.approval.staleSplit':
       'Ten podział dochodu nie zgadza się już z podziałem między członków i innych: {fact}. Jego zaksięgowanie zostałoby odrzucone, więc nie można go zatwierdzić.',
     'dist.approval.staleSplitApproved':
@@ -11908,8 +12324,20 @@ export default language({
       '{entry} jest już zapisany jako podział dochodu za rok {year}. Najpierw to wycofaj.',
     'coop.refusal.DISTRIBUTION_POSTED':
       'Podział dochodu za ten rok jest już zaksięgowany ({entries}).',
+    'dist.fb.OUTSIDE_AGREEMENT':
+      'Transakcje na {amount} przed podatkiem są oznaczone Z członkami, ale pisemna umowa członka nie obejmuje ich dat. Liczą się jako transakcje z innymi (art. 4).',
+    'dist.notInUse':
+      'Ten przychód liczy się jako przychód od członków, ale nie w ich korzystaniu ze spółdzielni: Pacioli liczy korzystanie na podstawie faktur. Zapytaj księgowego, czy statut uwzględnia ten przychód.',
+    'dist.outsideAgreement.party':
+      '{party}: {invoices}. Pisemna umowa: {agreements}.',
+    'dist.outsideAgreement.from':
+      'od {began}',
+    'dist.outsideAgreement.fromTo':
+      'od {began} do {ended}',
+    'dist.outsideAgreement.nothing':
+      'w {year} nic na piśmie',
     'dist.fb.NOT_MEMBER_THAT_DAY':
-      'Faktury na {amount} przed podatkiem są oznaczone Z członkami, ale klient lub dostawca nie był w dniu faktury członkiem zwyczajnym. Liczą się jako transakcje z innymi (art. 4).',
+      'Transakcje na {amount} przed podatkiem są oznaczone Z członkami, ale klient, dostawca lub wskazany członek nie był tego dnia członkiem zwyczajnym. Liczą się jako transakcje z innymi (art. 4).',
     'dist.fb.NO_MEMBER_SALES':
       'W tym roku żadna sprzedaż nie jest oznaczona Z członkami, więc cały dochód liczy się jako od innych (art. 85).',
     'dist.fb.NO_USE':
@@ -11982,11 +12410,13 @@ export default language({
     'dist.postedMovedAsk':
       'Zapytaj księgowego, czy różnica wymaga zapisu korygującego.',
     'dist.approval.wayOutApprovedAgain':
-      'Nie zostanie zaksięgowany: agent go usunie i przygotuje ponownie do Twojego zatwierdzenia.',
+      'Nie zostanie zaksięgowany. Aby go usunąć, agent próbuje go zaksięgować, Pacioli odmawia, a wtedy agent go usuwa i przygotowuje ponownie do Twojego zatwierdzenia.',
     'dist.approval.wayOutApprovedReplaced':
-      'Nie zostanie zaksięgowany: agent go usunie; szkic {entry} jest już zgodny z księgami i go zastępuje.',
+      'Nie zostanie zaksięgowany. Aby go usunąć, agent próbuje go zaksięgować, Pacioli odmawia, a wtedy agent go usuwa; szkic {entry} jest już zgodny z księgami i go zastępuje.',
     'dist.approval.wayOutApprovedDiscard':
-      'Nie zostanie zaksięgowany: agent go usunie.',
+      'Nie zostanie zaksięgowany. Aby go usunąć, agent próbuje go zaksięgować, Pacioli odmawia, a wtedy agent go usuwa.',
+    'dist.monthEndStays':
+      'Do tego czasu pozostaje tu otwarty, a okres nie jest gotowy do zamknięcia.',
     'dist.fact.posted':
       'podział za rok {year} jest już zaksięgowany ({entries})',
     'dist.approval.staleApproved':

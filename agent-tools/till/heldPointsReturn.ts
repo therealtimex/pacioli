@@ -6,6 +6,9 @@
  * post, so
  * the close, the discard and the session's page all ask here which there are,
  * what was paid back, and whether one can be discarded now.
+ *
+ * Issue 261: also its sales on a purchase tax, rung up before the till refused
+ * them. They can't post either, and go the same way out.
  */
 import type { Fyo } from 'fyo';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
@@ -15,12 +18,14 @@ import {
   expectedPerMethod,
 } from 'models/inventory/Point of Sale/tillSessionCore';
 import { ModelNameEnum } from 'models/types';
-import { lapseOf } from '../approvalEvents';
+import { wrongSideOf } from 'models/baseModels/Tax/wrongSide';
+import { taxSideOf } from 'models/baseModels/Tax/taxSide';
+import { lapseOf, refusalOf } from '../approvalEvents';
 import { approverToken } from '../approvals';
 import { batchSignatureCheck, describeBatch, getBatch } from '../batches';
 import { discardCovers } from '../lapse';
 import type { DiscardCovers } from '../lapse';
-import { moneyToString } from '../money';
+import { dateToISO, moneyToString } from '../money';
 import { overReturnOf, staleReturnOf } from '../overReturn';
 import { pointsReturnOf } from '../redeemedReturn';
 import type { PointsReturn } from '../redeemedReturn';
@@ -103,26 +108,167 @@ export async function heldPointsReturns(
   return out;
 }
 
+/** A sale the session holds whose line is on a purchase tax (issue 261). */
+export interface HeldTaxSale {
+  invoice: string;
+  line: number;
+  item: string;
+  tax: string;
+  /** What to set the item's tax to; null: `fits` has the choice. */
+  takes: string | null;
+  fits: string[];
+  /** The refusal's sentence, which its submit's record has too. */
+  taxSide: string;
+  /** What the customer paid, by method; the first is the drawer's. */
+  paid: { method: string; amount: string; cash: boolean }[];
+  /** Its day, kept when it is rung up again (soldAt). */
+  soldOn: string;
+  /**
+   * Where the count over by its cash and the next one short by it post to
+   * two accounts (Vietnam's 3381 and 1381): the entry that clears them.
+   */
+  clears?: { debit: string; credit: string };
+}
+
+/** Null where one account takes both, so the two cancel there. */
+function clearingOf(fyo: Fyo): HeldTaxSale['clears'] | null {
+  const pos = fyo.singles.POSSettings;
+  const debit = pos?.cashSurplusAccount as string | undefined;
+  const credit = pos?.cashShortageAccount as string | undefined;
+  return debit && credit && debit !== credit ? { debit, credit } : null;
+}
+
+/** How such a sale is rung up again, and what the counts then show. */
+export function ringAgainWords(
+  { paid, soldOn, clears }: HeldTaxSale,
+  counted: boolean
+): string {
+  const same = `with the same lines and payments, and its own day: soldAt ${soldOn}`;
+  if (!counted) return `ring it up again here ${same}`;
+  const cash = paid.find((p) => p.cash)?.amount;
+  return `The till has been counted, so ring the sale up again in the next session, ${same}.${
+    cash
+      ? ` This count is then over by ${cash}, and the next one short by it.${
+          clears
+            ? ` Once both have posted, clear them with an entry for ${cash}: debit ${clears.debit}, credit ${clears.credit}.`
+            : ''
+        }`
+      : ''
+  }`;
+}
+
+/** The session's such sales, by name. */
+export async function heldTaxSales(
+  fyo: Fyo,
+  session: string
+): Promise<HeldTaxSale[]> {
+  const sales = (
+    (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+      fields: ['name'],
+      filters: { tillSession: session, submitted: false, cancelled: false },
+      orderBy: 'name',
+      order: 'asc',
+    })) as { name: string }[]
+  ).map((r) => r.name);
+  if (!sales.length) return [];
+  const clears = clearingOf(fyo);
+  const lines = (await fyo.db.getAllRaw('SalesInvoiceItem', {
+    fields: ['parent', 'tax'],
+    filters: { parent: ['in', sales] },
+  })) as { parent: string; tax?: string | null }[];
+  const purchase = new Set<string>();
+  for (const tax of new Set(lines.map((l) => l.tax)))
+    if (tax && (await taxSideOf(fyo, tax)) === 'purchase') purchase.add(tax);
+  const out: HeldTaxSale[] = [];
+  for (const invoice of sales) {
+    if (!lines.some((l) => l.parent === invoice && purchase.has(l.tax ?? '')))
+      continue;
+    const doc = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, invoice, {
+      skipDocumentCache: true,
+    });
+    const wrong = await wrongSideOf(doc);
+    if (!wrong) continue;
+    const paid = [];
+    for (const [i, { method }] of (
+      await expectedPerMethod(fyo, session)
+    ).entries()) {
+      const amount = await paidFor(fyo, session, invoice, (m) =>
+        i ? m === method : !m || m === method
+      );
+      if (!amount.isZero())
+        paid.push({ method, amount: moneyToString(amount), cash: !i });
+    }
+    const { line, item, tax, takes, fits, sentence } = wrong;
+    out.push({
+      invoice,
+      line,
+      item,
+      tax,
+      takes,
+      fits,
+      taxSide: sentence,
+      paid,
+      soldOn: dateToISO(doc.date) ?? '',
+      ...(clears && paid.some((p) => p.cash) ? { clears } : {}),
+    });
+  }
+  return out;
+}
+
+/** What the way out needs to know of a draft the session can't post. */
+export type HeldDraft = {
+  invoice: string;
+  returnAgainst?: string;
+  overSale?: boolean;
+  taxSide?: string;
+};
+
 /**
- * The session's approved batch as the discard of `invoice` would lapse it, by
+ * Both kinds in the batch's order (requestTillSessionBatch): sales before
+ * returns, by number within a series.
+ */
+export const inOrder = (...held: HeldDraft[][]): HeldDraft[] =>
+  held
+    .flat()
+    .sort(
+      (a, b) =>
+        Number(!!a.returnAgainst) - Number(!!b.returnAgainst) ||
+        a.invoice.localeCompare(b.invoice, undefined, { numeric: true })
+    );
+
+/**
+ * The session's approved batch as the discard of `held` would lapse it, by
  * lapse.ts's rule as it stands: its submit of it was refused, and recorded.
  * An empty list when the batch has lapsed already, by the discard of another
  * one: it covers nothing any more. Null while the batch still covers the
- * return, or anything else does: not to be discarded.
+ * draft, or anything else does: not to be discarded.
+ *
+ * Issue 261: a sale's refusal must be the one for its tax. One refused for
+ * something else would post once that is put right.
  */
 export async function lapsingBatch(
   fyo: Fyo,
   batch: string,
-  invoice: string,
-  overSale: boolean
+  { invoice, overSale, taxSide }: HeldDraft
 ): Promise<DiscardCovers['lapsing'] | null> {
   const covers = await discardCovers(fyo, ModelNameEnum.SalesInvoice, invoice);
   // The Human allowed the replaced key for returns of points sales only.
   if (covers.approvals.length || covers.batches.length)
-    return overSale ? null : await replacedKeyLapse(fyo, batch, invoice);
+    return overSale || taxSide
+      ? null
+      : await replacedKeyLapse(fyo, batch, invoice);
   const lapsing = covers.lapsing.filter(
     (l) => l.id === batch && l.kind === 'batch' && !l.closing
   );
+  if (taxSide && lapsing.length) {
+    const refusal = await refusalOf(
+      fyo,
+      batch,
+      ModelNameEnum.SalesInvoice,
+      invoice
+    );
+    if (!refusal?.message?.includes(taxSide)) return null;
+  }
   return lapsing.length || (await lapseOf(fyo, batch)) ? lapsing : null;
 }
 
@@ -182,13 +328,13 @@ export async function heldWayOut(
   fyo: Fyo,
   s: { status: string; batch: string | null },
   invoice: string,
-  /** Every return the session holds, in the batch's order (by name). */
-  held: PointsReturn[]
+  /** Every draft the session can't post, in the batch's order (inOrder). */
+  held: HeldDraft[]
 ): Promise<HeldWayOut> {
   if (s.status === 'closingRequested') return { step: 'reject' };
   if (s.status !== 'approved' || !s.batch) return { step: 'discard' };
-  const overSale = held.some((h) => h.invoice === invoice && h.overSale);
-  const lapsing = await lapsingBatch(fyo, s.batch, invoice, overSale);
+  const own = held.find((h) => h.invoice === invoice) ?? { invoice };
+  const lapsing = await lapsingBatch(fyo, s.batch, own);
   if (lapsing)
     return {
       step: 'discard',
@@ -205,14 +351,60 @@ export async function heldWayOut(
     : { step: 'after', first: held[0].invoice };
 }
 
+/** The session's other drafts: what a discard leaves for a new approval. */
+export async function waitingSales(
+  fyo: Fyo,
+  session: string,
+  held: HeldDraft[]
+): Promise<string[]> {
+  return (
+    (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+      fields: ['name'],
+      filters: { tillSession: session, submitted: false, cancelled: false },
+      orderBy: 'name',
+      order: 'asc',
+    })) as { name: string }[]
+  )
+    .map((r) => r.name)
+    .filter((n) => !held.some((h) => h.invoice === n));
+}
+
 /**
- * The session's drafts that go with its held returns when those are
- * discarded: the returns, their refunds and their goods returns.
+ * Such sales discarded once the till was counted, from the discards' records:
+ * why this count is over, for whoever counted it.
+ */
+export async function countedTaxSales(
+  fyo: Fyo,
+  session: string
+): Promise<HeldTaxSale[]> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
+    fields: ['note'],
+    filters: {
+      targetType: ModelNameEnum.TillSession,
+      targetName: session,
+      kind: 'TillSaleDiscarded',
+    },
+    orderBy: 'created',
+    order: 'asc',
+  })) as { note?: string | null }[];
+  return rows
+    .map(
+      (r) =>
+        JSON.parse(r.note ?? '{}') as {
+          taxSale?: HeldTaxSale & { counted: boolean };
+        }
+    )
+    .flatMap(({ taxSale }) => (taxSale?.counted ? [taxSale] : []));
+}
+
+/**
+ * The session's drafts that go with its held ones when those are discarded:
+ * the returns and sales, their payments and their goods.
  */
 export async function heldDocuments(
   fyo: Fyo,
   session: string,
-  held: PointsReturn[]
+  held: HeldDraft[]
 ): Promise<Set<string>> {
   const out = new Set(held.map((h) => h.invoice));
   const payments = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
@@ -236,7 +428,7 @@ export async function heldDocuments(
       fyo,
       session,
       h.invoice,
-      h.returnAgainst
+      h.returnAgainst ?? ''
     ))
       out.add(s);
   return out;

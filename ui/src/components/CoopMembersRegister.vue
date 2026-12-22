@@ -33,6 +33,10 @@ import {
   type CoopRegister,
   type MemberAction,
 } from '../lib/cooperative';
+import {
+  memberAgreementWords,
+  type MemberAgreementLine,
+} from '../lib/incomeDistribution';
 import CoopMemberForm from './CoopMemberForm.vue';
 import WholeText from './WholeText.vue';
 import Alert from './ui/Alert.vue';
@@ -48,8 +52,12 @@ const props = defineProps<{
   currency?: string | null;
   membersCapitalAccount?: string | null;
   owner: boolean;
+  /** Issue 265: members' written agreements, from the same record. */
+  agreements?: readonly MemberAgreementLine[];
 }>();
 const emit = defineEmits<{ (e: 'saved'): void }>();
+const agreementOf = (party: string) =>
+  memberAgreementWords(props.agreements ?? [], party, t, day);
 
 const members = computed(() => props.register.members);
 const left = computed(() => props.register.left);
@@ -333,6 +341,12 @@ const membersBoxStop = useScrollStop(membersBox);
                   >
                     {{ m.party }}
                     <span
+                      v-if="agreementOf(m.party)"
+                      class="block text-xs text-text-muted"
+                      data-test="coop-member-agreement"
+                      >{{ agreementOf(m.party) }}</span
+                    >
+                    <span
                       v-if="m.capitalNote"
                       class="block text-xs text-status-warn-fg"
                       lang="en"
@@ -457,6 +471,9 @@ const membersBoxStop = useScrollStop(membersBox);
             :data-party="m.party"
           >
             <p class="font-medium wrap-anywhere">{{ m.party }}</p>
+            <p v-if="agreementOf(m.party)" class="text-xs text-text-muted">
+              {{ agreementOf(m.party) }}
+            </p>
             <dl class="grid grid-cols-2 gap-x-3 text-sm">
               <dt class="text-text-muted">{{ t('coop.members.kind') }}</dt>
               <dd class="text-right">{{ kindName(m.kind) }}</dd>

@@ -435,7 +435,7 @@ export function fromTheirInvoices(
 }
 
 /** The entries of `out` by document, as they are listed for whoever cancels. */
-function laterDocuments(fyo: Fyo, out: StoredEntry[]): LaterDocument[] {
+export function laterDocuments(fyo: Fyo, out: StoredEntry[]): LaterDocument[] {
   const all = new Map<string, LaterDocument>();
   for (const e of out) {
     const cost = e.value.neg();
@@ -470,85 +470,109 @@ export function addLine(
   to.cost = to.cost.add(cost);
 }
 
-/** Refuses `doc` when it would leave goods worth less than nothing. */
+/** What `doc` would leave worth less than nothing, in words. */
+function worthWords(doc: Doc, below: BelowZero, cancelling: boolean): string {
+  const worth = doc.fyo.format(below.value, 'Currency');
+  const goods = below.quantity
+    ? `${below.quantity} of ${below.item} in ${below.location} worth ${worth}`
+    : `no ${below.item} in ${below.location}, but a value of ${worth}`;
+  return `${cancelling ? 'Cancelling' : 'Posting'} ${`${
+    doc.schemaName
+  } ${String(doc.name ?? '')}`.trim()} would leave ${goods} on ${
+    below.date
+  }, less than nothing. Nothing was ${cancelling ? 'cancelled' : 'posted'}.`;
+}
+
+/** Why nothing can be put right first, in words. */
+const staysWords = (why: string) =>
+  `The goods went out later at a cost that counted on it, and that can't be done again: ${why}.`;
+const DEARER = 'The goods there cost less than this document takes out.';
+const ACCOUNTANT = 'ask your accountant for a correcting entry.';
+
+/** Refuses to post `doc` when it would leave goods worth less than nothing. */
 export async function assertWorthKept(
   doc: Doc,
   entries: StoredEntry[],
   date: string,
   decimals: number,
-  changes?: WorthChange[],
-  /** Issue 281: what a cancel has to undo first anyway, the latest first. */
-  first: LaterDocument[] = []
+  changes: WorthChange[]
 ): Promise<void> {
-  const fyo = doc.fyo;
+  const { fyo } = doc;
   const below = firstBelowZero(fyo, doc, entries, date, decimals, changes);
-  if (!below || (changes && (await isTillSale(fyo, doc)))) return;
-  const cancelling = !changes;
-  const label = `${doc.schemaName} ${String(doc.name ?? '')}`.trim();
-  const worth = fyo.format(below.value, 'Currency');
-  const goods = below.quantity
-    ? `${below.quantity} of ${below.item} in ${below.location} worth ${worth}`
-    : `no ${below.item} in ${below.location}, but a value of ${worth}`;
-  const what = `${
-    cancelling ? 'Cancelling' : 'Posting'
-  } ${label} would leave ${goods} on ${below.date}, less than nothing.`;
-  const nothing = `Nothing was ${cancelling ? 'cancelled' : 'posted'}.`;
-  const accountant = cancelling
-    ? 'Leave this document as it is, and ask your accountant for a correcting entry.'
-    : 'Leave this one as a draft, and ask your accountant for a correcting entry.';
-  const { lockDate } = await getPeriodLock(fyo);
+  if (!below || (await isTillSale(fyo, doc))) return;
+  const what = worthWords(doc, below, false);
+  const leave = `Leave this one as a draft, and ${ACCOUNTANT}`;
   const names = new Map<string, StockDocument>();
   for (const e of below.outflows) names.set(labelOf(e), e);
+  if (!names.size) throw new ValidationError(`${what} ${DEARER} ${leave}`);
+  const { lockDate } = await getPeriodLock(fyo);
   const stays = await whyTheyStay(fyo, [...names.values()], lockDate);
   for (const [label, e] of names) {
     const fixed = stays.get(label);
     if (fixed)
       throw new ValidationError(
-        `${what} ${nothing} The goods went out later at a cost that counted on it, and that can't be done again: ${whyItStays(
-          e,
-          fixed
-        )}. ${accountant}`
+        `${what} ${staysWords(whyItStays(e, fixed))} ${leave}`
       );
   }
-  if (!names.size)
-    throw new ValidationError(
-      `${what} ${nothing} The goods there cost less than this document takes out. ${accountant}`
-    );
-  const because = 'The goods went out later at a cost that counted on it.';
-  if (!cancelling) {
-    const all = [...names.keys()];
-    throw new ValidationError(
-      `${what} ${nothing} ${because} First cancel ${list(
-        all
-      )}. Then post this one, and post ${
-        all.length > 1 ? 'those' : 'that one'
-      } again${fromTheirInvoices(
-        all,
-        await invoicesBehind(fyo, [...names.values()])
-      )}.`
-    );
-  }
-  // With those a cancel has to undo anyway (issue 281), so the next try isn't
-  // refused for them. The latest in the ledger first, within a day too, as
-  // goods can have gone from one to the next.
-  const at = new Map<string, number>();
-  for (const [i, e] of entries.entries())
-    if (!at.has(labelOf(e))) at.set(labelOf(e), i);
-  const place = (d: LaterDocument) => at.get(labelOf(d)) ?? 0;
-  const cancelFirst = [
-    ...laterDocuments(fyo, below.outflows).filter(
-      (d) => !first.some((f) => labelOf(f) === labelOf(d))
-    ),
-    ...first,
-  ].sort((a, b) => place(b) - place(a));
-  const all = cancelFirst.map(labelOf);
-  throw new LaterDocumentsError(
-    'STOCK_WORTH_BELOW_ZERO',
-    `${what} ${nothing} ${because} First cancel ${list(all)}${
-      all.length > 1 ? ', in that order' : ''
-    }. Then cancel this one, and post ${
-      all.length > 1 ? 'those again, the earliest first' : 'that one again'
-    }${fromTheirInvoices(all, await invoicesBehind(fyo, cancelFirst))}.`,
-    cancelFirst
+  const all = [...names.keys()];
+  throw new ValidationError(
+    `${what} The goods went out later at a cost that counted on it. First cancel ${list(
+      all
+    )}. Then post this one, and post ${
+      all.length > 1 ? 'those' : 'that one'
+    } again${fromTheirInvoices(
+      all,
+      await invoicesBehind(fyo, [...names.values()])
+    )}.`
   );
+}
+
+/** What a cancel would leave worth less than nothing (`worthOnCancel`). */
+export interface WorthBelow {
+  /** What it would leave, in words. */
+  what: string;
+  /** Set when nothing can be put right first: the refusal, in words. */
+  final?: string;
+  /** With `final`: the later document that stays. */
+  by?: string;
+  /** Else those to cancel first. */
+  cancelFirst: LaterDocument[];
+}
+
+/**
+ * The first goods a cancel of `doc` would leave worth less than nothing, and
+ * the later documents it is because of; null when there are none. `entries`:
+ * without those of documents cancelled before it. `kept`: why others stay
+ * than `whyTheyStay` knows of, in words, by `labelOf` (issue 281).
+ */
+export async function worthOnCancel(
+  doc: Doc,
+  entries: StoredEntry[],
+  date: string,
+  decimals: number,
+  kept: Map<string, string>
+): Promise<WorthBelow | null> {
+  const { fyo } = doc;
+  const below = firstBelowZero(fyo, doc, entries, date, decimals);
+  if (!below) return null;
+  const what = worthWords(doc, below, true);
+  const leave = `Leave this document as it is, and ${ACCOUNTANT}`;
+  const cancelFirst = laterDocuments(fyo, below.outflows);
+  if (!cancelFirst.length)
+    return { what, final: `${what} ${DEARER} ${leave}`, cancelFirst };
+  const { lockDate } = await getPeriodLock(fyo);
+  const stays = await whyTheyStay(fyo, cancelFirst, lockDate);
+  const whys = cancelFirst.map((d) => {
+    const fixed = stays.get(labelOf(d));
+    return fixed ? whyItStays(d, fixed) : kept.get(labelOf(d));
+  });
+  // Without those that can go it may be enough: that is asked again.
+  const open = cancelFirst.filter((d, i) => !whys[i]);
+  if (open.length) return { what, cancelFirst: open };
+  return {
+    what,
+    final: `${what} ${staysWords(whys[0] ?? '')} ${leave}`,
+    by: labelOf(cancelFirst[0]),
+    cancelFirst: [],
+  };
 }

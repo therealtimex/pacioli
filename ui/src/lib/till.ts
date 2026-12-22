@@ -354,6 +354,31 @@ export interface HeldPointsReturn extends PointsReturn {
   keyReplaced?: true;
 }
 
+/** Issue 261: a sale the session holds on a tax for purchases. */
+export interface HeldTaxSale {
+  invoice: string;
+  item: string;
+  tax: string;
+  /** What to set the item's tax to; null: no single one fits. */
+  takes: string | null;
+  paid: { method: string; amount: string; cash: boolean }[];
+  /** Its day, to be kept. */
+  soldOn: string;
+  /** The entry that clears the two counts, where two accounts take them. */
+  clears?: { debit: string; credit: string };
+  /** The session's other sales, which wait for the new approval with it. */
+  waiting: string[];
+  canDiscard: boolean;
+  step: HeldPointsReturn['step'];
+  first?: string;
+  endsApproval?: true;
+}
+/** One discarded once the till was counted. */
+export type CountedTaxSale = Pick<
+  HeldTaxSale,
+  'invoice' | 'item' | 'tax' | 'takes' | 'paid' | 'soldOn' | 'clears'
+>;
+
 /**
  * Issue 182: the same person, as the server tells them apart
  * (agent-tools/selfApproval.ts principalKey).
@@ -373,6 +398,10 @@ export interface TillSession {
   name: string;
   /** Returns it holds that can't post (absent: none). */
   heldPointsReturns?: HeldPointsReturn[];
+  /** Issue 261: its sales on a purchase tax (absent: none). */
+  heldTaxSales?: HeldTaxSale[];
+  /** Issue 261: such sales discarded after the count: why it is over. */
+  countedTaxSales?: CountedTaxSale[];
   /**
    * Issue 222: returns paid back at one figure that give back another now
    * (an earlier return of the same sale in the session was discarded):
@@ -1432,6 +1461,7 @@ export const TILL_REFUSAL_CODES = [
   'SESSION_CASHIER_ONLY',
   'SESSION_DOCUMENTS',
   'SESSION_HOLDS_POINTS_RETURN',
+  'SESSION_HOLDS_TAX_SALE',
   'SESSION_LOCKED',
   'SESSION_NOT_COUNTED',
   'SESSION_NOT_FOUND',
@@ -1441,6 +1471,7 @@ export const TILL_REFUSAL_CODES = [
   'SESSION_POSTED',
   'SUPERSEDED',
   'TILL_CUSTOMER_ACCOUNTING',
+  'TILL_ITEM_TAX_SIDE',
   'TILL_NOT_FOUND',
 ] as const;
 /** Codes whose server message names the particulars, shown with the words. */

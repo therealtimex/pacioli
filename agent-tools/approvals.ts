@@ -21,6 +21,7 @@
  *
  * See agent-tools/APPROVALS.md for the threat model.
  */
+import { memberAgreementOf } from './linePurpose';
 import { openingBeside } from './openings';
 import type { OpeningBesideView } from './viewTypes';
 import { assertRemittanceRequestable, remittanceMarks } from './remittance';
@@ -166,6 +167,7 @@ import type {
   ApprovalView,
   DistributionCheckView,
   DistributionSplitNoteView,
+  MemberAgreementView,
 } from './viewTypes';
 import {
   closeStaleness,
@@ -180,8 +182,10 @@ import {
   distributionStaleAtPosting,
   distributionStaleness,
   DistributionStaleness,
+  DISTRIBUTION_NOT_SEPARABLE_NOTE,
   DISTRIBUTION_SPLIT_NOTE,
 } from 'models/cooperative/distribution';
+import { saidNotSeparable } from 'models/cooperative/yearSides';
 
 export type DistributionStaleView = DistributionStaleness & {
   fiscalYear: string;
@@ -248,16 +252,35 @@ function createdMs(v: unknown): number {
 }
 
 /**
- * Task co1 (issue 265): a cooperative's income distribution whose split
- * doesn't follow the rule yet. Display only: neither hashed nor signed, and
- * approving stays possible. Null for any other document, or once posted.
+ * Task co1 (issue 265): a cooperative's income distribution, whose split an
+ * accountant checks first. Display only: neither hashed nor signed, and
+ * approving stays possible. Null for any other document, or once posted. One
+ * that posting would refuse (split the old way, or the books moved) says
+ * that instead: the note must not vouch for a split that isn't today's.
  */
 export async function distributionSplitNote(
   doc: Doc
 ): Promise<DistributionSplitNoteView | null> {
   if (doc.submitted || doc.cancelled) return null;
   const fiscalYear = await cooperativeDistributionYear(doc);
-  return fiscalYear ? { fiscalYear, note: DISTRIBUTION_SPLIT_NOTE } : null;
+  if (!fiscalYear) return null;
+  const stale = await distributionStaleness(doc, fiscalYear);
+  return stale
+    ? {
+        fiscalYear,
+        note: `This draft isn't ${fiscalYear}'s distribution as it is now, and posting it would be refused: ${stale.why.replace(
+          /\.$/,
+          ''
+        )}.`,
+        outOfDate: true,
+      }
+    : (await saidNotSeparable(doc.fyo, fiscalYear))
+    ? {
+        fiscalYear,
+        note: DISTRIBUTION_NOT_SEPARABLE_NOTE,
+        notSeparable: true,
+      }
+    : { fiscalYear, note: DISTRIBUTION_SPLIT_NOTE };
 }
 
 /**
@@ -793,18 +816,24 @@ export async function projectForPosting(doc: Doc): Promise<Doc> {
   return doc;
 }
 
-/** Whether a stored document is a return of a sale paid with points. */
-async function givesPointsBack(fyo: Fyo, schemaName: string, name: string) {
-  if (schemaName !== 'SalesInvoice') return false;
+/**
+ * Whether a stored document is a return of an invoice: a credit or a debit
+ * note. Not a till's: it counts its session's earlier ones itself
+ * (Invoice.pendingTillReturnsBefore).
+ */
+async function returnsInvoice(fyo: Fyo, schemaName: string, name: string) {
+  const sale = schemaName === 'SalesInvoice';
+  if (!sale && schemaName !== 'PurchaseInvoice') return false;
   const [row] = (await fyo.db.getAllRaw(schemaName, {
-    fields: ['returnAgainst', 'redeemLoyaltyPoints', 'tillSession'],
+    // A bill has no till session.
+    fields: ['returnAgainst', ...(sale ? ['tillSession'] : [])],
     filters: { name },
   })) as Record<string, unknown>[];
-  return !!row?.returnAgainst && !!row.redeemLoyaltyPoints && !row.tillSession;
+  return !!row?.returnAgainst && !row.tillSession;
 }
 
 /**
- * Issue 273: a return, after those its batch posts before it. Never cached
+ * Issues 273, 288: a return, after those its batch posts before it. Never cached
  * (getDoc caches what it loads): whoever opens or saves the draft next must
  * not get this instance.
  */
@@ -816,7 +845,11 @@ async function loadPlanned(
 ): Promise<Doc> {
   const ret = fyo.doc.getNewDoc(schemaName, { name }, false) as Invoice;
   await ret.load();
-  ret._plannedBefore = [...planned];
+  // Its own invoice's only: a batch may hold thousands of other returns.
+  ret._plannedBefore = planned.filter(
+    (r) =>
+      r.schemaName === ret.schemaName && r.returnAgainst === ret.returnAgainst
+  );
   return ret;
 }
 
@@ -826,17 +859,45 @@ export function planReturn(planned: Invoice[], doc: Doc): void {
   if (ret._plannedBefore && !ret.submitted && !ret.cancelled) planned.push(ret);
 }
 
+/**
+ * Issue 288: for a batch's page, the returns it posts before one of its items,
+ * from all its items in the order they post. Loaded once, when first asked.
+ */
+export function returnsPlannedIn(
+  fyo: Fyo,
+  items: { schemaName: string; name: string }[]
+): (item: { schemaName: string; name: string }) => Promise<Invoice[]> {
+  let all: Promise<Invoice[]> | undefined;
+  const load = async () => {
+    const planned: Invoice[] = [];
+    for (const { schemaName, name } of items)
+      if (await returnsInvoice(fyo, schemaName, name))
+        planReturn(
+          planned,
+          await loadProjected(fyo, schemaName, name, 'name', planned)
+        );
+    return planned;
+  };
+  return async (item) => {
+    const planned = await (all ??= load());
+    const at = planned.findIndex(
+      (r) => r.schemaName === item.schemaName && r.name === item.name
+    );
+    return at < 0 ? [] : planned.slice(0, at);
+  };
+}
+
 /** Load a fresh instance and project it (see projectForPosting). */
 export async function loadProjected(
   fyo: Fyo,
   schemaName: string,
   name: string,
   field = 'name',
-  /** Issue 273: in a batch, the returns of points sales posted before it. */
+  /** Issues 273, 288: in a batch, the returns posted before it. */
   planned?: Invoice[]
 ) {
   const doc =
-    planned && (await givesPointsBack(fyo, schemaName, name))
+    planned && (await returnsInvoice(fyo, schemaName, name))
       ? await loadPlanned(fyo, schemaName, name, planned)
       : await loadPostable(fyo, schemaName, name, field);
   return projectForPosting(doc);
@@ -1633,6 +1694,8 @@ export async function describeApproval(
   let cutLeft: VatCutLeft | null = null;
   // Issue 265: a cooperative's distribution, its split to be checked first.
   let distributionSplit: DistributionSplitNoteView | null = null;
+  // Issue 265: a sale with a cooperative's member: under which agreement.
+  let memberAgreement: MemberAgreementView | null = null;
   // #111 P5 (core2 r185): a profit remittance paid before its conditions
   // (it posts, with this warning) and the once-a-year note.
   let remittance: Awaited<ReturnType<typeof remittanceMarks>> = {
@@ -1712,7 +1775,13 @@ export async function describeApproval(
       restrictionRelease = await restrictionReleaseFacts(fyo, doc);
     if (a.schemaName === ModelNameEnum.JournalEntry)
       fundTransfer = await fundTransferFacts(fyo, doc);
-    if (open && a.action === 'submit') vatWrongSide = vatWrongSideOf(doc);
+    // Issue 261: and a purchase order's sign-off, while the order is a draft.
+    const openConfirm =
+      current &&
+      a.action === 'confirm' &&
+      !a.consumedAt &&
+      (a.status === 'pending' || a.status === 'approved');
+    if (open || openConfirm) vatWrongSide = await vatWrongSideOf(doc);
     if (open && a.action === 'submit') vatCut = await vatCutNote(doc);
     if (open && a.action === 'submit')
       vatNotDeducted = await vatNotDeductedNote(doc);
@@ -1721,6 +1790,8 @@ export async function describeApproval(
       cutLeft = await vatCutLeft(doc, a.requestedAt);
     if (open && a.action === 'submit')
       distributionSplit = await distributionSplitNote(doc);
+    if (open && a.action === 'submit')
+      memberAgreement = await memberAgreementOf(doc);
     if (
       open &&
       a.action === 'submit' &&
@@ -1869,6 +1940,7 @@ export async function describeApproval(
     ...(vatInCost ? { vatInCost } : {}),
     ...(cutLeft ? { vatCutLeft: cutLeft } : {}),
     ...(distributionSplit ? { distributionSplit } : {}),
+    ...(memberAgreement ? { memberAgreement } : {}),
     ...(remittance.remittancePaidEarly
       ? { remittancePaidEarly: remittance.remittancePaidEarly }
       : {}),
@@ -2347,7 +2419,8 @@ export async function requestApproval(
   if (action === 'submit') await assertDimensionsPostable(doc, 'name');
   // core2 r183 (r179's follow-up): an older Vietnamese draft on the other
   // side's VAT template; the core refuses it at submit.
-  if (action === 'submit') assertVatSideRequestable(doc, 'name');
+  // Issue 261: and a purchase order's, before its sign-off is asked for.
+  if (action !== 'cancel') await assertVatSideRequestable(doc, 'name');
   // Issue 245 round 3 (task dw3): a payment holding money finer than the
   // company currency; the core refuses it at submit, and its posting would
   // be signed rounded.
@@ -2960,8 +3033,9 @@ export async function decideApproval(
   }
   // core2 r183: nor an older Vietnamese draft on the other side's VAT
   // template (a request made before r183): its submit is refused.
-  if (input.decision === 'approve' && approval.action === 'submit')
-    assertVatSideApprovable(doc, 'id');
+  // Issue 261: nor a purchase order's sign-off, whose confirm is refused.
+  if (input.decision === 'approve' && approval.action !== 'cancel')
+    await assertVatSideApprovable(doc, 'id');
 
   // #11: the drafter approving their own UI draft (refused for a Delegate,
   // or while a second approver is required).

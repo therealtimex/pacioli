@@ -56,11 +56,10 @@ interface Asked {
 export async function batchPointsBackByName(
   fyo: Fyo,
   items: Asked[],
-  status?: string,
-  /** Filled with its returns, in that order (plannedBefore). */
-  planned: Invoice[] = []
+  status?: string
 ): Promise<Map<string, PointsBack>> {
   const out = new Map<string, PointsBack>();
+  const planned: Invoice[] = [];
   for (const i of items) {
     const { pointsBack } = await pointsBackAfter(
       fyo,
@@ -70,12 +69,6 @@ export async function batchPointsBackByName(
     if (pointsBack) out.set(i.name, pointsBack);
   }
   return out;
-}
-
-/** Those of a batch's planned returns it posts before `name`. */
-export function plannedBefore(planned: Invoice[], name: string): Invoice[] {
-  const at = planned.findIndex((r) => r.name === name);
-  return at < 0 ? [] : planned.slice(0, at);
 }
 
 /** And for a batch's agent: one entry for each such return. */

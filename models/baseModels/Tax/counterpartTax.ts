@@ -1,44 +1,53 @@
 /**
- * Pacioli (issue 256): the tax of an invoice line drafted from a receipt or a
- * shipment, for goods both bought and sold. An item has one tax template; in
- * Vietnam and Singapore a template is for sales or for purchases, so one of
- * the two invoices finds the other side's.
+ * Pacioli (issues 256 and 261): the tax of an invoice line drafted from a
+ * receipt or a shipment. The order's line has the tax agreed; the item has
+ * one tax template, and in Vietnam and Singapore a template is for sales or
+ * for purchases, so one of the two invoices finds the other side's.
  *
  * The rule, per line:
  * 1. A tax stated for the line is used.
- * 2. The item's tax isn't known to be the other side's: nothing is done.
- * 3. It is the other side's. Start from the order line's tax if it has one,
- *    else from the item's. The order's tax for the right side is used as it
- *    is; else the one template of the right side with the same kind and the
- *    same rate. None or several: refused, with what fits. Never a guess.
+ * 2. The order line's tax, unless it is known to be the other side's; said
+ *    when the item's is another. Not one this company can't use on this
+ *    document: an 8% that had ended by the day that decides, a GST charge
+ *    with no registration. Then the item's, and why.
+ * 3. The order's is the other side's: the one template of this side with the
+ *    same kind and rate; else the item's, and why.
+ * 4. No order, or no tax on its line: the item's; if that is the other
+ *    side's, the one template of this side like it.
+ * Where neither has a tax for this side: refused, with what fits. Never a
+ * guess, and never an invoice without a tax because none was found.
  *
- * Side and kind come from the packs' reserved names only (regional/vn.ts,
- * regional/sg.ts). A template of any other name has neither, so it is never
- * chosen, never counted as a match, and never refused here.
+ * Sides are taxSide.ts's. Kinds come from the packs' reserved names only
+ * (regional/vn.ts, regional/sg.ts): a company's own template is never chosen
+ * as a match, nor counted as one.
  *
  * Invoice.validate still refuses a wrong-side tax on every save, behind this.
  */
 import type { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { sgGstRegistered } from 'models/baseModels/Invoice/singaporeInvoice';
 import { cannotDeductVatOn } from 'models/baseModels/Invoice/vatInCost';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import type { StatedLineTax } from 'models/baseModels/Tax/lineTaxes';
+import { sideInName, TaxSide, taxSideOf } from 'models/baseModels/Tax/taxSide';
 import { organizationTypeOn } from 'models/organizationType';
-import { vatCutFor, vatCutSpans } from 'models/regionalModels/vn/vatCut';
+import {
+  shipmentDays,
+  vatCutDay,
+  vatCutSpans,
+  vatRateDay,
+} from 'models/regionalModels/vn/vatCut';
 import { ModelNameEnum } from 'models/types';
 import {
   isSingaporeCompany,
   SG_CHARGING_CODES,
   SG_GST_KINDS,
   SgGstCode,
-  sgGstCodeSide,
 } from 'regional/sg';
 import { parseVatTemplateName, VAT_CATEGORIES_OF_GOODS } from 'regional/vn';
 import { toCalendarDate } from 'utils/dates';
-
-export type TaxSide = 'sales' | 'purchase';
 
 /** Why no template was chosen for a line. */
 export type NoCounterpart =
@@ -63,6 +72,15 @@ export interface CounterpartContext {
    * 8% cut when that had ended by the invoice's date (issue 258).
    */
   shipmentDate?: string;
+  /**
+   * The day a bill's goods were received, on an order at 8%: the supplier's
+   * own rule goes by the delivery, so 8% stays the proposal for goods that
+   * came while it applied (issue 261). Issue 258's rule for the bill itself,
+   * its own date, is unchanged: its warning still comes.
+   */
+  receivedOn?: string | null;
+  /** How many of a bill's units had come by the end of a day, of how many. */
+  receivedBy?: { of: number; units: (day: string) => number };
   party?: string | null;
   /** Left out, the party's. */
   currency?: string | null;
@@ -82,16 +100,54 @@ export interface ChosenTax {
    */
   row: string;
   item: string;
+  /** The item's tax; '' when it has none. */
   itemTax: string;
   tax: string;
-  /**
-   * order: the order line's own tax. counterpart: the item's tax's
-   * counterpart. orderCounterpart: the order line's tax's.
-   */
-  from: 'counterpart' | 'order' | 'orderCounterpart';
+  from: ChosenFrom;
   order?: string;
   orderTax?: string;
+  /** itemCutEnded, itemCutOutside: the days that say so. */
+  cut?: OutsideCut;
 }
+
+/** Why an 8% isn't Pacioli's to choose: its days (YYYY-MM-DD). */
+export interface OutsideCut {
+  /** The last day of the cut that had ended; none before the first known. */
+  through?: string;
+  /** The day that decides. */
+  day: string;
+  /** A bill's: the day all its goods had been received. */
+  received?: string;
+  /** And how many of them by `through`, when only some. */
+  early?: number;
+  units?: number;
+}
+
+/**
+ * Where a chosen tax came from.
+ * - counterpart: the match of the item's, which is the other side's.
+ * - order: the order line's; the item's is the other side's.
+ * - orderDiffers: the order line's; the item's is another.
+ * - orderOnly: the order line's; the item has none.
+ * - orderCounterpart: the match of the order line's.
+ * - itemCutEnded, itemCutOutside, itemOrderNoGst, itemOrderOther,
+ *   itemOrderNone: the item's. The order's is an 8% that had ended or isn't
+ *   known on that day, a GST charge this company can't make, the other
+ *   side's with no match; or it has none.
+ */
+export const CHOSEN_FROM = [
+  'counterpart',
+  'order',
+  'orderDiffers',
+  'orderOnly',
+  'orderCounterpart',
+  'itemCutEnded',
+  'itemCutOutside',
+  'itemOrderNoGst',
+  'itemOrderOther',
+  'itemOrderNone',
+] as const;
+export type ChosenFrom = typeof CHOSEN_FROM[number];
 
 export interface LineTaxNeeded {
   line: number;
@@ -123,8 +179,12 @@ export class LineTaxNeededError extends ValidationError {
     const each = lines.map((l) =>
       l.statedTax
         ? `Line ${l.line}, ${l.item}: ${l.why}.`
-        : `Line ${l.line}, ${l.item}: its tax is ${String(l.itemTax)}, for ${
-            side === 'sales' ? 'purchases' : 'sales'
+        : `Line ${l.line}, ${l.item}: ${
+            l.itemTax
+              ? `its tax is ${l.itemTax}, for ${
+                  side === 'sales' ? 'purchases' : 'sales'
+                }`
+              : 'the item has no tax'
           }, and Pacioli can't tell which template for ${sideWord(
             side
           )} is right: ${l.why}.`
@@ -154,16 +214,6 @@ export class LineTaxNeededError extends ValidationError {
   }
 }
 
-/** The side a template's reserved name says, in this company; else null. */
-export function taxSideOf(fyo: Fyo, tax: unknown): TaxSide | null {
-  if (typeof tax !== 'string' || !tax) return null;
-  if (isVietnamCompany(fyo)) {
-    const parsed = parseVatTemplateName(tax);
-    return parsed && (parsed.side === 'OUT' ? 'sales' : 'purchase');
-  }
-  return isSingaporeCompany(fyo) ? sgGstCodeSide(tax) : null;
-}
-
 /** The kind a template shares with the other side's; null if it has none. */
 function kindOf(fyo: Fyo, tax: string): string | null {
   if (isVietnamCompany(fyo)) {
@@ -185,21 +235,40 @@ function kindOf(fyo: Fyo, tax: string): string | null {
  */
 async function outsideCut(
   fyo: Fyo,
-  tax: string,
+  tax: string | null,
   ctx: CounterpartContext
-): Promise<string | null> {
-  if (!isVietnamCompany(fyo) || parseVatTemplateName(tax)?.category !== '8')
-    return null;
-  const { day, of, inForce } = await vatCutFor(fyo, {
+): Promise<{ why: string; cut: OutsideCut } | null> {
+  if (!isVietnamCompany(fyo) || !tax) return null;
+  if (parseVatTemplateName(tax)?.category !== '8') return null;
+  const spans = await vatCutSpans(fyo);
+  const { day, of, inForce, ended, through } = vatRateDay(spans, {
     side: ctx.side,
     invoiceDate: ctx.date,
     shipmentDate: ctx.shipmentDate,
   });
   if (inForce) return null;
-  const known = (await vatCutSpans(fyo))
-    .map((x) => `${x.from} to ${x.through}`)
-    .join(' and ');
-  return `Pacioli knows the 8% cut only for ${known}, and the ${of} is dated ${day}`;
+  const received = ctx.side === 'purchase' && ended ? ctx.receivedOn : null;
+  if (received && vatCutDay(spans, received).inForce) return null;
+  const known = spans.map((x) => `${x.from} to ${x.through}`).join(' and ');
+  // Goods that came on both sides of the day: one line has one tax.
+  const early = received ? ctx.receivedBy?.units(through) ?? 0 : 0;
+  const part = early
+    ? ` (${early} of ${String(
+        ctx.receivedBy?.of
+      )} by ${through}: bill those apart, at ${tax})`
+    : '';
+  const why = `Pacioli knows the 8% cut only for ${known}, and the ${of} is dated ${day}${
+    received ? `, for goods received by ${received}${part}` : ''
+  }`;
+  return {
+    why,
+    cut: {
+      ...(ended ? { through } : {}),
+      day,
+      ...(received ? { received } : {}),
+      ...(early ? { early, units: ctx.receivedBy?.of } : {}),
+    },
+  };
 }
 
 /** Why the other party may be abroad, so the tax may differ; else null. */
@@ -270,7 +339,7 @@ async function ratesOf(fyo: Fyo, tax: string): Promise<string> {
 }
 
 /** The templates of a side, and those whose side isn't known. */
-async function templatesFor(fyo: Fyo, side: TaxSide) {
+export async function templatesFor(fyo: Fyo, side: TaxSide) {
   const names = (
     (await fyo.db.getAllRaw(ModelNameEnum.Tax, {
       fields: ['name'],
@@ -282,9 +351,11 @@ async function templatesFor(fyo: Fyo, side: TaxSide) {
     !isSingaporeCompany(fyo) || (await sgGstRegistered(fyo))
       ? () => true
       : (n: string) => !SG_CHARGING_CODES.includes(n as SgGstCode);
+  const sides = new Map<string, TaxSide | null>();
+  for (const name of names) sides.set(name, await taxSideOf(fyo, name));
   return {
-    fits: names.filter((n) => taxSideOf(fyo, n) === side && charges(n)),
-    sideUnknown: names.filter((n) => taxSideOf(fyo, n) === null),
+    fits: names.filter((n) => sides.get(n) === side && charges(n)),
+    sideUnknown: names.filter((n) => sides.get(n) === null),
   };
 }
 
@@ -314,8 +385,19 @@ export async function counterpartOf(
   ctx: CounterpartContext
 ): Promise<Counterpart> {
   const no = (reason: NoCounterpart, why: string) => ({ reason, why });
-  const kind = kindOf(fyo, tax);
-  if (!kind) return no('KIND_OF_DEAL', kindOfDeal(fyo, tax));
+  const rates = await ratesOf(fyo, tax);
+  const alike: string[] = [];
+  for (const name of (await templatesFor(fyo, ctx.side)).fits)
+    if (kindOf(fyo, name) && (await ratesOf(fyo, name)) === rates)
+      alike.push(name);
+  // A company's own template has a rate and no kind: the kind of the pack's
+  // template at that rate.
+  const own = sideInName(fyo, tax) === null;
+  const kind = own ? alike[0] && kindOf(fyo, alike[0]) : kindOf(fyo, tax);
+  if (!kind)
+    return own
+      ? no('NONE_FITS', "none of Pacioli's own has the same rate")
+      : no('KIND_OF_DEAL', kindOfDeal(fyo, tax));
   if (
     isSingaporeCompany(fyo) &&
     kind === 'standard' &&
@@ -329,8 +411,8 @@ export async function counterpartOf(
     return no('VAT_NOT_DEDUCTED', "this company isn't known to deduct VAT");
   const abroad = await partyAbroad(fyo, ctx);
   if (abroad) return no('PARTY_ABROAD', abroad);
-  const ended = await outsideCut(fyo, tax, ctx);
-  if (ended) return no('CUT_DATE_UNKNOWN', ended);
+  const ended = await outsideCut(fyo, own ? alike[0] : tax, ctx);
+  if (ended) return no('CUT_DATE_UNKNOWN', ended.why);
   if (
     isSingaporeCompany(fyo) &&
     ctx.side === 'purchase' &&
@@ -343,11 +425,7 @@ export async function counterpartOf(
       })`
     );
 
-  const rates = await ratesOf(fyo, tax);
-  const matches: string[] = [];
-  for (const name of (await templatesFor(fyo, ctx.side)).fits)
-    if (kindOf(fyo, name) === kind && (await ratesOf(fyo, name)) === rates)
-      matches.push(name);
+  const matches = alike.filter((name) => kindOf(fyo, name) === kind);
   if (matches.length === 1) return { tax: matches[0] };
   return matches.length
     ? no('SEVERAL_FIT', `${matches.join(' and ')} fit alike`)
@@ -360,18 +438,42 @@ async function supplierGstNumber(fyo: Fyo, party?: string | null) {
   return typeof taxId === 'string' && taxId.trim() !== '';
 }
 
-/** The tax of the order line a line fulfils; '' when it has none. */
+/** The tax of the order line a line fulfils: '' for none, null for no line. */
 async function orderTaxOf(
   fyo: Fyo,
   invoice: Invoice,
   orderItem: unknown
-): Promise<string> {
-  if (typeof orderItem !== 'string' || !orderItem) return '';
+): Promise<string | null> {
+  if (typeof orderItem !== 'string' || !orderItem) return null;
   const [row] = (await fyo.db.getAllRaw(
     invoice.isSales ? 'SalesOrderItem' : 'PurchaseOrderItem',
     { fields: ['tax'], filters: { name: orderItem } }
   )) as { tax?: string | null }[];
-  return row?.tax ?? '';
+  return row ? row.tax ?? '' : null;
+}
+
+/** The tax an item puts on an invoice's line: its own, else its group's. */
+export async function itemTaxOf(fyo: Fyo, item: unknown): Promise<string> {
+  if (typeof item !== 'string' || !item) return '';
+  const own = await fyo.getValue(ModelNameEnum.Item, item, 'tax');
+  if (own) return String(own);
+  const group = await fyo.getValue(ModelNameEnum.Item, item, 'itemGroup');
+  return group
+    ? String((await fyo.getValue('ItemGroup', String(group), 'tax')) ?? '')
+    : '';
+}
+
+export interface ChooseOptions
+  extends Pick<CounterpartContext, 'microDeductsVat' | 'shipmentDate'> {
+  /**
+   * The invoice is drafted from the order itself, its lines on the order's
+   * taxes: taking those is no choice to speak of. An 8% sale after the cut
+   * is refused by its own check (issue 258), so it keeps the order's here;
+   * so does a bill for goods with no receipt, whose day isn't known.
+   */
+  fromOrder?: boolean;
+  /** Issue 258: when a sale's goods or service were delivered, if stated. */
+  deliveredOn?: string;
 }
 
 /**
@@ -382,7 +484,7 @@ async function orderTaxOf(
 export async function chooseLineTaxes(
   invoice: Invoice,
   stated: readonly StatedLineTax[],
-  more: Pick<CounterpartContext, 'microDeductsVat' | 'shipmentDate'> = {}
+  { fromOrder, deliveredOn, ...more }: ChooseOptions = {}
 ): Promise<ChosenTax[]> {
   const { fyo } = invoice;
   const ctx: CounterpartContext = {
@@ -392,9 +494,22 @@ export async function chooseLineTaxes(
     currency: invoice.currency,
     ...more,
   };
-  const otherSide = (tax: string) => {
-    const side = taxSideOf(fyo, tax);
+  const otherSide = async (tax: string) => {
+    const side = await taxSideOf(fyo, tax);
     return side !== null && side !== ctx.side;
+  };
+  const noGst = async (tax: string) =>
+    isSingaporeCompany(fyo) &&
+    SG_CHARGING_CODES.includes(tax as SgGstCode) &&
+    !(await sgGstRegistered(fyo));
+  /** The context with the day a line's goods moved, where 8% turns on it. */
+  const withMovedOn = async (row: Doc): Promise<CounterpartContext> => {
+    if (!isVietnamCompany(fyo)) return ctx;
+    const { last, leftBy } = await shipmentDays(fyo, invoice, row);
+    const receivedBy = { of: Number(row.quantity ?? 0), units: leftBy };
+    return ctx.side === 'purchase'
+      ? { ...ctx, receivedOn: last, receivedBy }
+      : { ...ctx, shipmentDate: ctx.shipmentDate ?? last ?? deliveredOn };
   };
   const chosen: ChosenTax[] = [];
   const needed: Omit<LineTaxNeeded, 'fits' | 'sideUnknown'>[] = [];
@@ -402,11 +517,15 @@ export async function chooseLineTaxes(
   for (const [i, row] of (invoice.items ?? []).entries()) {
     const line = i + 1;
     const item = String(row.item ?? '');
-    const itemTax = typeof row.tax === 'string' ? row.tax : '';
+    const itemTax = fromOrder
+      ? await itemTaxOf(fyo, item)
+      : typeof row.tax === 'string'
+      ? row.tax
+      : '';
 
     const given = stated.find((s) => s.line === line);
     if (given) {
-      if (given.tax && otherSide(given.tax))
+      if (given.tax && (await otherSide(given.tax)))
         needed.push({
           line,
           item,
@@ -421,22 +540,23 @@ export async function chooseLineTaxes(
       continue;
     }
 
-    if (!otherSide(itemTax)) continue;
-
     const orderTax = await orderTaxOf(fyo, invoice, row.orderItem);
-    const ordered = orderTax
-      ? { orderTax, order: String(invoice.order ?? '') }
-      : {};
+    const itemOther = await otherSide(itemTax);
+    // No order's line, or the two agree on a tax for this side.
+    if (!itemOther && (orderTax === null || orderTax === itemTax)) continue;
+    // A sale's own match turns on that day too, without a tax on the order.
+    const at = orderTax || ctx.side === 'sales' ? await withMovedOn(row) : ctx;
+
     const refuse = (reason: NoCounterpart, why: string) =>
       needed.push({
         line,
         item,
-        itemTax,
+        itemTax: itemTax || null,
         ...(orderTax ? { orderTax } : {}),
         reason,
         why: orderTax ? `on the order it is ${orderTax}, and ${why}` : why,
       });
-    const use = async (tax: string, from: ChosenTax['from']) => {
+    const use = async (tax: string, from: ChosenFrom, cut?: OutsideCut) => {
       await row.set('tax', tax);
       chosen.push({
         line,
@@ -445,27 +565,70 @@ export async function chooseLineTaxes(
         itemTax,
         tax,
         from,
-        ...ordered,
+        ...(orderTax === null ? {} : { order: String(invoice.order ?? '') }),
+        ...(orderTax ? { orderTax } : {}),
+        ...(cut ? { cut } : {}),
       });
     };
+    /** The item's tax can be used: it has one, for this side or not known. */
+    const itemFits = Boolean(itemTax) && !itemOther;
 
-    if (orderTax && taxSideOf(fyo, orderTax) === null) {
+    if (!orderTax) {
+      if (itemFits) {
+        await use(itemTax, 'itemOrderNone');
+        continue;
+      }
+      const found = await counterpartOf(fyo, itemTax, at);
+      if ('tax' in found) await use(found.tax, 'counterpart');
+      else refuse(found.reason, found.why);
+      continue;
+    }
+
+    if (await otherSide(orderTax)) {
+      const found = await counterpartOf(fyo, orderTax, at);
+      if ('tax' in found) {
+        // From goods, the item's own is there already: nothing to say. A row
+        // drafted from the order still has the order's: changed, and said.
+        if (fromOrder || found.tax !== itemTax)
+          await use(found.tax, 'orderCounterpart');
+      } else if (itemFits) await use(itemTax, 'itemOrderOther');
+      else refuse(found.reason, found.why);
+      continue;
+    }
+
+    if (itemOther && (await taxSideOf(fyo, orderTax)) === null) {
+      // Agreed for this very line, and not known to be wrong (a reverse
+      // charge, the VAT on imports): the bill from the order keeps it.
+      if (fromOrder) continue;
       refuse(
         'ORDER_SIDE_UNKNOWN',
         "Pacioli doesn't know whether that is for sales or for purchases"
       );
       continue;
     }
-    if (orderTax && !otherSide(orderTax)) {
-      const ended = await outsideCut(fyo, orderTax, ctx);
-      if (ended) refuse('CUT_DATE_UNKNOWN', ended);
-      else await use(orderTax, 'order');
+    // Drafted from the order: a sale's own check refuses it (issue 258), and
+    // a bill for goods with no receipt has no day to go by.
+    const keeps = fromOrder && (ctx.side === 'sales' || !at.receivedOn);
+    const ended = keeps ? null : await outsideCut(fyo, orderTax, at);
+    if (ended) {
+      if (itemFits)
+        await use(
+          itemTax,
+          ended.cut.through ? 'itemCutEnded' : 'itemCutOutside',
+          ended.cut
+        );
+      else refuse('CUT_DATE_UNKNOWN', ended.why);
       continue;
     }
-    const found = await counterpartOf(fyo, orderTax || itemTax, ctx);
-    if ('tax' in found)
-      await use(found.tax, orderTax ? 'orderCounterpart' : 'counterpart');
-    else refuse(found.reason, found.why);
+    if (itemFits && (await noGst(orderTax))) {
+      await use(itemTax, 'itemOrderNoGst');
+      continue;
+    }
+    if (fromOrder) continue;
+    await use(
+      orderTax,
+      itemOther ? 'order' : itemTax ? 'orderDiffers' : 'orderOnly'
+    );
   }
 
   if (needed.length) {
@@ -480,3 +643,10 @@ export async function chooseLineTaxes(
   }
   return chosen;
 }
+
+/** The choices with their rows' names, which a row has once it is saved. */
+export const withRows = (chosen: ChosenTax[], invoice: Invoice): ChosenTax[] =>
+  chosen.map((c) => ({
+    ...c,
+    row: String(invoice.items?.[c.line - 1]?.name ?? ''),
+  }));

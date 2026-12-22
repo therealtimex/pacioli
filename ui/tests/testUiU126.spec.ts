@@ -256,6 +256,38 @@ test('task u126 1c (issue 126): a Vietnamese company: its own forms only (Indiaâ
 });
 
 for (const lang of LANGS)
+  test(`issue 261: tax templates in ${lang}: the items a till canâ€™t sell yet`, async (t) => {
+    asOwner(lang, { country: 'Vietnam' });
+    for (const items of [
+      undefined,
+      [
+        { item: 'Iced Tea', tax: 'Own in', takes: 'VAT-10-OUT', fits: [] },
+        { item: 'Cake', tax: 'Own 7', takes: null, fits: [] },
+      ],
+    ]) {
+      const page = await mountPage(path.join(pages, 'TaxTemplates.vue'), {
+        route: '/tax-templates',
+        mocks: viewMocks(() => ({
+          taxTemplates: { templates: [] },
+          ...(items ? { tillItems: items } : {}),
+        })),
+      });
+      await settle(6);
+      const words = flat(page.one('tax-till-items'));
+      if (items)
+        t.ok(
+          ['Iced Tea', 'VAT-10-OUT', 'Own in', 'Cake', 'Own 7'].every((w) =>
+            words.includes(w)
+          ) && !/tax\.|till\.|[{}]/.test(words),
+          words
+        );
+      else t.equal(words, '', 'nothing when there are none');
+      page.unmount();
+    }
+    t.end();
+  });
+
+for (const lang of LANGS)
   test(`task u126 2 (issue 127): tax templates in ${lang}: none yet says so, and how to get one; some: no empty state`, async (t) => {
     const m = tr(lang);
     asOwner(lang, { country: 'United States' });

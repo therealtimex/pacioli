@@ -154,7 +154,7 @@ const batch = (o: Record<string, unknown> = {}): Any => ({
   ],
   ...o,
 });
-/** The issue's own example, by expense: 70 and 0. */
+/** All of the income from members: 70 and 0. */
 const DISTRIBUTION = {
   fiscalYear: '2026',
   fromDate: '2026-01-01',
@@ -165,10 +165,11 @@ const DISTRIBUTION = {
   fromOthers: '0',
   basis: {
     revenue: '200000000',
-    revenueWithMembers: '100000000',
-    costsWithMembers: '0',
-    costsWithOthers: '130000000',
-    costsSplitByRevenue: '0',
+    sharedCosts: '0',
+    incomeTax: '0',
+    beforeTax: { members: '70000000', others: '0', fund: '0' },
+    afterTax: { members: '70000000', others: '0', fund: '0' },
+    notSeparable: false,
   },
   funds: [],
   fromMembersLeft: '70000000',
@@ -187,6 +188,8 @@ const DISTRIBUTION = {
   notes: [],
   fallbacks: [],
   notCounted: [],
+  outsideAgreement: [],
+  entriesNotInUse: [],
 };
 const entry = (status: string) => ({
   name: 'JV-0040',
@@ -197,6 +200,9 @@ const entry = (status: string) => ({
 });
 const year = (entries: Any[] = [], refused = false): Any => ({
   candidates: [],
+  questions: null,
+  interest: null,
+  answers: [],
   fiscalYear: '2026',
   fromDate: '2026-01-01',
   toDate: '2026-12-31',
@@ -449,6 +455,458 @@ test('265: the page says it wherever there is a split, and only there', async (t
       [said('en', 'fact'), '', ''],
       'a viewer: the fact alone'
     );
+  }
+  t.end();
+});
+
+test('265: a distribution split the old way never has the new note as its own', async (t) => {
+  const outOfDate = { ...SPLIT, outOfDate: true };
+  for (const [name, row] of [
+    ['ApprovalDetail', approval({ distributionSplit: outOfDate })],
+    [
+      'BatchDetail',
+      batch({
+        distributionSplits: [
+          { schemaName: 'JournalEntry', name: 'JV-0042', ...outOfDate },
+        ],
+      }),
+    ],
+  ] as const) {
+    const page = await mount(name, row, 'en');
+    try {
+      t.equal(page.one('dist-check'), null, `${name}: not the note`);
+    } finally {
+      page.unmount();
+    }
+  }
+  const refused = (code: string) => ({
+    kind: 'refused',
+    why: '',
+    fact: { what: 'refused', code },
+  });
+  const moved = { kind: 'changed', why: '', fact: { what: 'split' } };
+  const differences = [
+    { kind: 'fund', name: 'Quỹ (synthetic)', was: '14000000', now: '6500000' },
+    { kind: 'member', name: 'A (synthetic)', was: '56000000', now: '63500000' },
+  ];
+  for (const lang of LANGS)
+    for (const [stale, rows, key] of [
+      [moved, differences, 'postedSplit'],
+      [refused('DISTRIBUTION_SPLIT_CORRECTED'), [], 'postedSplit'],
+      [refused('DISTRIBUTION_NOT_KNOWN'), [], 'postedNotKnown'],
+    ] as const) {
+      const page = await mount(
+        'IncomeDistribution',
+        year([{ ...entry('posted'), stale, differences: rows }]),
+        lang
+      );
+      try {
+        const line = flat(page.one('dist-entry'));
+        const last = words(lang)[`dist.entry.${key}`].split('. ').pop()!;
+        t.ok(line.includes(last), `${lang}, ${key}: it stays as it is`);
+        if (key === 'postedSplit')
+          t.ok(line.includes(words(lang)['dist.fact.split']), 'and why');
+        t.deepEqual(
+          page.byTest('dist-difference').map((r) => flat(r).split(' (')[0]),
+          rows.map((r) => r.name.split(' (')[0]),
+          `${lang}, ${key}: a row for each fund and member that differs`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  t.end();
+});
+
+test('265: the note lists what the rules leave open, and fewer when the year can’t be separated', async (t) => {
+  const all = ['management', 'produce', 'loss', 'tax', 'exempt'];
+  const whole = { ...SPLIT, notSeparable: true };
+  for (const lang of LANGS)
+    for (const [what, name, row, fact, points] of [
+      ['one', 'ApprovalDetail', approval(), 'fact', all],
+      ['a batch', 'BatchDetail', batch(), 'fact', all],
+      ['the page', 'IncomeDistribution', year(), 'fact', all],
+      [
+        'one, whole',
+        'ApprovalDetail',
+        approval({ distributionSplit: whole }),
+        'factNotSeparable',
+        all.slice(3),
+      ],
+      [
+        'a batch, whole',
+        'BatchDetail',
+        batch({
+          distributionSplits: [
+            { schemaName: 'JournalEntry', name: 'JV-0042', ...whole },
+          ],
+        }),
+        'factNotSeparable',
+        all.slice(3),
+      ],
+      [
+        'the page, whole',
+        'IncomeDistribution',
+        { ...year(), notSeparable: true },
+        'factNotSeparable',
+        all.slice(3),
+      ],
+    ] as const) {
+      const page = await mount(name, row, lang);
+      try {
+        const list = page.one('dist-check-points');
+        t.equal(read(page).fact, said(lang, fact), `${lang}, ${what}`);
+        t.equal(
+          flat(list).replace(/ /g, ''),
+          points
+            .map((p) => said(lang, `point.${p}`))
+            .join('')
+            .replace(/ /g, ''),
+          `${lang}, ${what}: ${points.length} points`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  t.end();
+});
+
+test('265: a posted distribution split the old way: it stays, and the accountant decides', async (t) => {
+  const see = async (row: Any, lang: Lang, role?: 'viewer') => {
+    const page = await mount('IncomeDistribution', row, lang, role);
+    try {
+      return flat(page.one('dist-check-old-split'));
+    } finally {
+      page.unmount();
+    }
+  };
+  const stale = (what: string) => ({
+    kind: 'changed',
+    why: '',
+    fact: { what },
+  });
+  for (const lang of LANGS)
+    t.equal(
+      await see(year([{ ...entry('posted'), stale: stale('split') }]), lang),
+      said(lang, 'postedOldSplit', 'JV-0040'),
+      lang
+    );
+  for (const [row, what] of [
+    [year([entry('posted')]), 'posted and right'],
+    [year([{ ...entry('posted'), stale: stale('fund') }]), 'the books moved'],
+    [year([{ ...entry('draft'), stale: stale('split') }]), 'only a draft'],
+  ] as const)
+    t.equal(await see(row, 'en'), '', what);
+  t.end();
+});
+
+test('265: the page names entries’ income from members that is in nobody’s use', async (t) => {
+  const PARTY = 'Thành viên B (synthetic)';
+  const r = year();
+  r.distribution = {
+    ...DISTRIBUTION,
+    entriesNotInUse: [
+      {
+        party: PARTY,
+        invoices: [
+          {
+            schemaName: 'JournalEntry',
+            name: 'JV-1007',
+            date: '2026-06-10',
+            amount: '50000000',
+          },
+        ],
+      },
+    ],
+  };
+  for (const lang of LANGS) {
+    const page = await mount('IncomeDistribution', r, lang);
+    try {
+      const said = flat(page.one('dist-not-in-use'));
+      for (const part of [words(lang)['dist.notInUse'], PARTY, 'JV-1007'])
+        t.ok(said.includes(part), `${lang}: ${part}`);
+    } finally {
+      page.unmount();
+    }
+  }
+  const none = await mount('IncomeDistribution', year(), 'en');
+  t.equal(flat(none.one('dist-not-in-use')), '', 'nothing to name');
+  none.unmount();
+  t.end();
+});
+
+test('265: the page names members’ invoices outside their written agreement', async (t) => {
+  const PARTY = 'Thành viên B (synthetic)';
+  const row = (agreements: Any[], nothingIn: string[]) => {
+    const r = year();
+    r.distribution = {
+      ...DISTRIBUTION,
+      fallbacks: [{ code: 'OUTSIDE_AGREEMENT', amount: '1000000' }],
+      outsideAgreement: [
+        {
+          party: PARTY,
+          invoices: [
+            {
+              schemaName: 'PurchaseInvoice',
+              name: 'PINV-1001',
+              date: '2026-03-10',
+              amount: '1000000',
+            },
+          ],
+          agreements,
+          nothingIn,
+        },
+      ],
+    };
+    return r;
+  };
+  for (const lang of LANGS)
+    for (const [agreement, key] of [
+      [{ began: '2026-04-01', ended: '' }, 'from'],
+      [{ began: '2026-04-01', ended: '2026-06-30' }, 'fromTo'],
+      [null, 'nothing'],
+    ] as const) {
+      const w = words(lang);
+      const page = await mount(
+        'IncomeDistribution',
+        agreement ? row([agreement], []) : row([], ['2026']),
+        lang
+      );
+      try {
+        const list = flat(page.one('dist-outside-agreement'));
+        for (const part of [
+          PARTY,
+          'PINV-1001',
+          w[`dist.outsideAgreement.${key}`].split('{')[0].trim(),
+        ])
+          t.ok(list.includes(part), `${lang}, ${key}: ${part}`);
+        t.notOk(/[{}]/.test(list), `${lang}, ${key}: every value filled in`);
+        t.ok(
+          flat(page.one('dist-fallback')).startsWith(
+            w['dist.fb.OUTSIDE_AGREEMENT'].split('{')[0]
+          ),
+          `${lang}: how much`
+        );
+        t.equal(page.one('dist-not-counted'), null, 'not as no member');
+      } finally {
+        page.unmount();
+      }
+    }
+  t.end();
+});
+
+test('265: a sale to a member: the agreement it counts under, or that none is recorded; Approve stays', async (t) => {
+  const PARTY = 'Thành viên A (synthetic)';
+  const sale = { party: PARTY, date: '2026-05-10' };
+  for (const lang of LANGS) {
+    const w = words(lang);
+    for (const agreement of [
+      { began: '2026-01-01', ended: null },
+      { began: '2026-01-01', ended: '2026-12-31' },
+      null,
+    ]) {
+      const page = await mount(
+        'ApprovalDetail',
+        approval({
+          distributionSplit: undefined,
+          memberAgreement: { ...sale, agreement },
+        }),
+        lang
+      );
+      try {
+        const [there, missing] = [
+          flat(page.one('member-agreement')),
+          flat(page.one('member-agreement-missing')),
+        ];
+        const what = `${lang}: ${JSON.stringify(agreement)}`;
+        if (agreement) {
+          t.ok(there.includes(PARTY), what);
+          t.equal(missing, '', 'and no warning');
+        } else {
+          t.ok(missing.includes(PARTY), what);
+          t.ok(missing.includes(w['review.memberAgreement.rule']), 'the rule');
+          t.equal(there, '');
+        }
+        t.notOk((there + missing).includes('SINV-9'), 'a sale: no other named');
+        t.notOk(/[{}]/.test(there + missing), 'every value filled in');
+        t.equal(page.one('approve')?.props.disabled, false, 'Approve stays');
+      } finally {
+        page.unmount();
+      }
+    }
+    // A journal entry's income: by the member, or it doesn't say whose.
+    for (const [income, party, agreement, key] of [
+      ['party', PARTY, { began: '2026-01-01', ended: null }, 'incomeFrom'],
+      [
+        'party',
+        PARTY,
+        { began: '2026-01-01', ended: '2026-12-31' },
+        'incomeFromTo',
+      ],
+      ['party', PARTY, null, 'rule'],
+      ['nobody', '', null, 'nobodyThen'],
+      ['several', `${PARTY}, B`, null, 'severalThen'],
+    ] as const) {
+      const facts = { party, date: sale.date, income };
+      const note = await mount(
+        'ApprovalDetail',
+        approval({
+          distributionSplit: undefined,
+          memberAgreement: { ...facts, agreement },
+        }),
+        lang
+      );
+      try {
+        const said =
+          flat(note.one('member-agreement')) +
+          flat(note.one('member-agreement-missing'));
+        const start = w[`review.memberAgreement.${key}`].split('{')[0];
+        t.ok(said.includes(start), `${lang} ${income}: ${said}`);
+        t.ok(said.includes(party), 'names who');
+        t.notOk(/[{}]/.test(said));
+      } finally {
+        note.unmount();
+      }
+      if (agreement) continue;
+      const many = await mount(
+        'BatchDetail',
+        batch({
+          distributionSplits: undefined,
+          memberAgreementsMissing: [
+            { schemaName: 'JournalEntry', name: 'JV-7', ...facts },
+          ],
+        }),
+        lang
+      );
+      try {
+        const said = flat(many.one('member-agreement-missing'));
+        t.ok(said.startsWith('JV-7: ') && said.includes(party), said);
+        t.ok(said.includes(w[`review.memberAgreement.${key}`]));
+      } finally {
+        many.unmount();
+      }
+    }
+    // Nothing in writing that year: said so, and never as an agreement.
+    const nothing = { party: PARTY, date: sale.date, nothingIn: '2026' };
+    const filled = (key: string) =>
+      w[`review.memberAgreement.${key}`]
+        .replace('{name}', 'SINV-7')
+        .replace('{party}', PARTY)
+        .replace('{year}', '2026');
+    for (const [page, row, key] of [
+      [
+        'ApprovalDetail',
+        approval({
+          distributionSplit: undefined,
+          memberAgreement: { ...nothing, agreement: null },
+        }),
+        'nothing',
+      ],
+      [
+        'BatchDetail',
+        batch({
+          distributionSplits: undefined,
+          memberAgreementsMissing: [
+            { schemaName: 'SalesInvoice', name: 'SINV-7', ...nothing },
+          ],
+        }),
+        'nothingFor',
+      ],
+    ] as const) {
+      const shown = await mount(page, row, lang);
+      try {
+        const said = flat(shown.one('member-agreement-missing'));
+        t.ok(said.startsWith(filled(key)), `${lang} ${page}: ${said}`);
+        t.equal(shown.one('member-agreement'), null, 'no agreement shown');
+      } finally {
+        shown.unmount();
+      }
+    }
+    // A credit note says which sale it goes by.
+    for (const agreement of [{ began: '2026-01-01', ended: null }, null]) {
+      const note = await mount(
+        'ApprovalDetail',
+        approval({
+          distributionSplit: undefined,
+          memberAgreement: { ...sale, original: 'SINV-9', agreement },
+        }),
+        lang
+      );
+      try {
+        const said =
+          flat(note.one('member-agreement')) +
+          flat(note.one('member-agreement-missing'));
+        t.ok(said.includes('SINV-9'), `${lang}: ${said}`);
+        t.notOk(/[{}]/.test(said));
+      } finally {
+        note.unmount();
+      }
+    }
+    const page = await mount(
+      'BatchDetail',
+      batch({
+        distributionSplits: undefined,
+        memberAgreementsMissing: ['SINV-1001', 'SINV-1002'].map((name, i) => ({
+          schemaName: 'SalesInvoice',
+          name,
+          ...sale,
+          ...(i ? { original: 'SINV-9' } : {}),
+        })),
+      }),
+      lang
+    );
+    try {
+      const notes = page.byTest('member-agreement-missing').map((n) => flat(n));
+      t.equal(notes.length, 2, `${lang}: each sale of the batch`);
+      t.deepEqual(
+        notes.map((n) => n.includes('SINV-9')),
+        [false, true],
+        'and the sale a credit note goes by'
+      );
+      t.ok(notes[1].includes('SINV-1002') && notes[1].includes(PARTY));
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('265: a line says what it is for, only when it is set', async (t) => {
+  const purposes = [
+    'member-goods',
+    'member-services',
+    'member-produce',
+    'member-brokering',
+    'member-loan',
+    'others',
+    'fund',
+  ];
+  for (const lang of LANGS) {
+    useSession(lang, 'approver');
+    for (const [row, want] of [
+      ...purposes.map((p) => [
+        { cooperativePurpose: p },
+        words(lang)[`dims.purpose.${p}`],
+      ]),
+      [{ cooperativePurpose: 'a-later-one' }, 'a-later-one'],
+      [{ cooperativePurpose: '' }, ''],
+      [{}, ''],
+    ] as [Record<string, string>, string][]) {
+      const part = await mountPage(
+        path.resolve(pages, '../components/LineDimensions.vue'),
+        { props: { row } }
+      );
+      try {
+        t.equal(
+          flat(part.one('line-purpose')),
+          want,
+          `${lang}: ${row.cooperativePurpose ?? 'none'}`
+        );
+        t.equal(!!part.one('line-dimensions'), !!want, 'no empty line');
+      } finally {
+        part.unmount();
+      }
+    }
   }
   t.end();
 });

@@ -865,6 +865,8 @@ export async function discardTillSale(
     lapsed?: string;
     /** Kept on the discard's record (task lp1: a points sale's return). */
     pointsReturn?: Record<string, unknown>;
+    /** The same (issue 261): a sale on a purchase tax, to ring up again. */
+    taxSale?: Record<string, unknown>;
   }
 ): Promise<{
   discarded: { schemaName: string; name: string }[];
@@ -1011,6 +1013,7 @@ export async function discardTillSale(
         by: input.by,
         reason: input.reason ?? null,
         ...(input.pointsReturn ? { pointsReturn: input.pointsReturn } : {}),
+        ...(input.taxSale ? { taxSale: input.taxSale } : {}),
       },
     });
   });

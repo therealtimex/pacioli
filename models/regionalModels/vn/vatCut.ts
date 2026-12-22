@@ -235,7 +235,10 @@ function draftedBefore(a: Row, b: Row): boolean {
   return x.length !== y.length ? x.length < y.length : x < y;
 }
 
-/** The days a line's goods left on posted shipments; null: not shown. */
+/**
+ * The days a line's goods left on posted shipments, or came on posted
+ * receipts for a bill; null: not shown.
+ */
 export interface ShipmentDays {
   /** The first unit this invoice bills. */
   first: string | null;
@@ -245,15 +248,40 @@ export interface ShipmentDays {
   leftBy: (day: string) => number;
 }
 
-/** An order line's shipments and invoices, as they stand now. */
-async function orderLineMoves(fyo: Fyo, orderItem: string) {
-  const shipped = (await fyo.db.getAllRaw(ModelNameEnum.ShipmentItem, {
+/** The documents that move and bill an order line's goods, by side. */
+const MOVES = {
+  sales: {
+    transfer: ModelNameEnum.Shipment,
+    transferItem: ModelNameEnum.ShipmentItem,
+    invoice: ModelNameEnum.SalesInvoice,
+    invoiceItem: ModelNameEnum.SalesInvoiceItem,
+  },
+  purchase: {
+    transfer: ModelNameEnum.PurchaseReceipt,
+    transferItem: ModelNameEnum.PurchaseReceiptItem,
+    invoice: ModelNameEnum.PurchaseInvoice,
+    invoiceItem: ModelNameEnum.PurchaseInvoiceItem,
+  },
+} as const;
+type MoveSide = keyof typeof MOVES;
+
+const moveSideOf = (invoice: Doc): MoveSide =>
+  invoice.schemaName === ModelNameEnum.PurchaseInvoice ? 'purchase' : 'sales';
+
+/** An order line's shipments (receipts) and invoices, as they stand now. */
+async function orderLineMoves(
+  fyo: Fyo,
+  orderItem: string,
+  side: MoveSide = 'sales'
+) {
+  const of = MOVES[side];
+  const shipped = (await fyo.db.getAllRaw(of.transferItem, {
     fields: ['parent', 'quantity'],
     filters: { orderItem },
   })) as Row[];
   const posted = new Map(
     (
-      (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
+      (await fyo.db.getAllRaw(of.transfer, {
         fields: ['name', 'date', 'returnAgainst'],
         filters: {
           name: ['in', [...new Set(shipped.map((r) => String(r.parent)))]],
@@ -277,14 +305,14 @@ async function orderLineMoves(fyo: Fyo, orderItem: string) {
       ...posted.get(String(r.parent))!,
       quantity: Number(r.quantity),
     }));
-  const billed = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoiceItem, {
+  const billed = (await fyo.db.getAllRaw(of.invoiceItem, {
     fields: ['parent', 'quantity', 'tax', 'description'],
     filters: { orderItem },
   })) as Row[];
   // Not cancelled, and whether posted.
   const live = new Map(
     (
-      (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+      (await fyo.db.getAllRaw(of.invoice, {
         fields: [
           'name',
           'submitted',
@@ -328,7 +356,7 @@ async function orderLineShipped(
   orderItem: string,
   quantity: number
 ): Promise<ShipmentDays> {
-  const moves = await orderLineMoves(fyo, orderItem);
+  const moves = await orderLineMoves(fyo, orderItem, moveSideOf(invoice));
   const { out, billed, live } = moves;
   if (!out.length) return { first: null, last: null, leftBy: () => 0 };
   const self = String(invoice.name ?? '');
@@ -512,14 +540,18 @@ export async function unitsLeftAtCut(
   };
 }
 
-/** The days a sales line's goods left on a posted shipment. */
+/**
+ * The days a sales line's goods left on a posted shipment, or a bill's came
+ * on a posted receipt (issue 261).
+ */
 export async function shipmentDays(
   fyo: Fyo,
   invoice: Doc,
   row: Doc
 ): Promise<ShipmentDays> {
   if (invoice.backReference) {
-    const [s] = (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
+    const { transfer } = MOVES[moveSideOf(invoice)];
+    const [s] = (await fyo.db.getAllRaw(transfer, {
       fields: ['date'],
       filters: {
         name: String(invoice.backReference),
@@ -542,7 +574,7 @@ export async function shipmentDays(
     : { first: null, last: null, leftBy: () => 0 };
 }
 
-/** The day all of a sales line's goods had left, or null. */
+/** The day all of a line's goods had left, or come for a bill; or null. */
 export async function shipmentDay(
   fyo: Fyo,
   invoice: Doc,

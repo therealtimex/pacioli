@@ -42,7 +42,7 @@ import {
   shownFindings,
   shownUnavailable,
 } from '../lib/controlFindings';
-import { documentTypeName } from '../lib/docTypes';
+import { batchKinds, documentTypeName } from '../lib/docTypes';
 import { amt, dateRange, day, when } from '../lib/format';
 import { batchStaleClause } from '../lib/incomeDistribution';
 import { driftWords, itemStateText } from '../lib/drift';
@@ -92,6 +92,7 @@ import VatCutNotice from '../components/VatCutNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
 import DistributionSplitNotice from '../components/DistributionSplitNotice.vue';
+import MemberAgreementNotice from '../components/MemberAgreementNotice.vue';
 import CantPostNow from '../components/CantPostNow.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
 import ApprovalStop from '../components/ApprovalStop.vue';
@@ -423,11 +424,7 @@ const claimsWithout = computed(
       (i) => (i.claimReceipts?.withoutReceipt ?? 0) > 0
     ).length
 );
-const kinds = computed(() =>
-  Object.entries(batch.value?.summary.bySchema ?? {})
-    .map(([k, n]) => `${typeName(k)} × ${n}`)
-    .join(', ')
-);
+const kinds = computed(() => batchKinds(t, batch.value?.summary));
 
 // #17: an opened invoice's lines as entered, from its live document, only
 // while the batch is current and the live hash is the item's (useEntered).
@@ -1211,13 +1208,28 @@ const typeName = (
           />
           <!-- Issue 265: as the single approval's. -->
           <DistributionSplitNotice
-            v-for="s in batch.distributionSplits"
+            v-for="s in (batch.distributionSplits ?? []).filter(
+              (x) => !x.outOfDate
+            )"
             :key="s.name"
             context="batch"
             :name="s.name"
             :year="s.fiscalYear"
+            :not-separable="s.notSeparable"
             :approved="batch.status === 'approved'"
             :reader="reader"
+          />
+          <!-- Issue 265: its sales with a member and no written agreement. -->
+          <MemberAgreementNotice
+            v-for="m in batch.memberAgreementsMissing ?? []"
+            :key="`agreement ${m.name}`"
+            :name="m.name"
+            :party="m.party"
+            :date="m.date"
+            :original="m.original"
+            :income="m.income"
+            :nothing-in="m.nothingIn"
+            :agreement="null"
           />
           <!-- Issue 237: how many items may be duplicates; each is marked. -->
           <Notice

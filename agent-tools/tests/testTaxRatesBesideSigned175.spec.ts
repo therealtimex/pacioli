@@ -156,6 +156,21 @@ for (const c of COUNTRIES) {
         } as DocValueMap)
         .sync();
     }
+    // Vietnam: that account is 1331; a sale's tax is on 33311.
+    const [output] = (await leaf({ accountType: 'Tax' })).filter((n) =>
+      n.startsWith('33311')
+    );
+    const ofSales = output && c.own ? [] : templates;
+    if (output)
+      for (const [i, rate] of (c.own ?? []).entries()) {
+        ofSales.push(`Two Rates ${i}, sales`);
+        await fyo.doc
+          .getNewDoc('Tax', {
+            name: ofSales[i],
+            details: [{ account: output, rate }],
+          } as DocValueMap)
+          .sync();
+      }
     for (const [name, role] of [
       ['Two Buyer', 'Customer'],
       ['Two Seller', 'Supplier'],
@@ -185,7 +200,7 @@ for (const c of COUNTRIES) {
           item: 'Two Item',
           ...(isQuote ? { quantity: 1 } : { transferQuantity: 1 }),
           rate: fyo.pesa(rate),
-          tax: templates[i],
+          tax: (schema === 'PurchaseOrder' ? templates : ofSales)[i],
         } as DocValueMap);
       await doc.sync();
       const name = doc.name!;

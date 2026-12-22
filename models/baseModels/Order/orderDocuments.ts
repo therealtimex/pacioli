@@ -14,9 +14,13 @@ import { ValidationError } from 'fyo/utils/errors';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import type { StockTransfer } from 'models/inventory/StockTransfer';
 import {
-  InvoiceLineAsks,
-  applyLineAsks,
-} from 'models/baseModels/Tax/lineTaxes';
+  chooseLineTaxes,
+  ChooseOptions,
+  ChosenTax,
+  withRows,
+} from 'models/baseModels/Tax/counterpartTax';
+import type { InvoiceLineAsks } from 'models/baseModels/Tax/lineTaxes';
+import { stateDeliveredOn } from 'models/regionalModels/vn/vatCut';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import { parseCalendarDate } from 'utils/dates';
@@ -230,8 +234,9 @@ export async function draftInvoiceFromOrder(
     date?: string;
     lines?: LineAsk[];
     exchangeRate?: number;
-  } & InvoiceLineAsks
-): Promise<DraftedFromOrder> {
+  } & InvoiceLineAsks &
+    Pick<ChooseOptions, 'microDeductsVat'>
+): Promise<DraftedFromOrder & { taxChosen: ChosenTax[] }> {
   const order = await confirmedOrder(fyo, input);
   // verifier-2 r67: the invoice takes its party's currency (Invoice's
   // formula); an order whose currency isn't its party's would make an
@@ -293,7 +298,19 @@ export async function draftInvoiceFromOrder(
     await row.set('rate', line.rate as Money);
     await row.set('tax', line.tax ?? null);
   }
-  await applyLineAsks(invoice, input);
+  const { lineTaxes = [], deliveredOn, microDeductsVat } = input;
+  if (lineTaxes.length)
+    await input.checkLines?.(
+      (invoice.items ?? []).map((r) => String(r.item ?? ''))
+    );
+  // Issue 261: the order's taxes, by the same rule as the invoice drafted
+  // from its receipt or shipment, so both routes give the same.
+  const taxChosen = await chooseLineTaxes(invoice, lineTaxes, {
+    fromOrder: true,
+    deliveredOn,
+    microDeductsVat,
+  });
+  await stateDeliveredOn(invoice, deliveredOn);
   if (order.paymentTermDays) {
     await invoice.set('dueDate', addCalendarDays(date, order.paymentTermDays));
   }
@@ -304,7 +321,10 @@ export async function draftInvoiceFromOrder(
     );
   }
   await invoice.sync();
-  return made(invoice, order);
+  return {
+    ...made(invoice, order),
+    taxChosen: withRows(taxChosen, invoice),
+  };
 }
 
 /** Drafts a Shipment or PurchaseReceipt for an order (what is left, or `lines`). */

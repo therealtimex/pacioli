@@ -1,0 +1,246 @@
+/**
+ * Issue 281 (verdicts v7 and v8): when a cancel is refused and names documents
+ * to cancel first, doing exactly that has to work, to the end. Random stock
+ * histories at mixed prices, each with invoiced sales that stay: every
+ * document's cancel is tried, and every way out a refusal names is carried
+ * out: each step in its order, then the document itself.
+ *
+ * The last six named here are ones in which steps were named that didn't work. FROM and SEEDS ask others: 480 were, under each method. All names and
+ * figures are made up (shared rule 9).
+ */
+import { ModelNameEnum } from 'models/types';
+import test from 'tape';
+import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
+import { draftInvoiceFromStockTransfer } from '../stockLinks';
+import { LaterDocumentsError } from '../stockWorth';
+import { MovementTypeEnum, ValuationMethod } from '../types';
+import { getItem, getStockMovement, getStockTransfer } from './helpers';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const { FROM, SEEDS } = process.env;
+const HISTORIES = SEEDS
+  ? [...Array(Number(SEEDS)).keys()].map((i) => i + Number(FROM ?? 1))
+  : [1, 2, 3, 4, 5, 6, 7, 8, 236, 240, 259, 297, 335, 405];
+const PLACES = ['Bay A', 'Bay B'];
+const PARTY = 'Corvale Parts';
+const day = (n: number) => new Date(2026, 2, n, 12);
+const { MaterialReceipt, MaterialTransfer, Manufacture } = MovementTypeEnum;
+const { PurchaseReceipt, Shipment } = ModelNameEnum;
+
+interface Op {
+  kind: 'receive' | 'enter' | 'ship' | 'bill' | 'shipMade' | 'move' | 'make';
+  on: number;
+  at: string;
+  quantity: number;
+  rate: number;
+}
+
+/** Numbers from 0 to 1, the same ones for the same seed. */
+function numbers(seed: number) {
+  let s = (seed * 2654435761) >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let x = Math.imul(s ^ (s >>> 15), 1 | s);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function history(seed: number): Op[] {
+  const next = numbers(seed);
+  const int = (a: number, b: number) => a + Math.floor(next() * (b - a + 1));
+  const pick = <T>(l: T[]) => l[int(0, l.length - 1)];
+  const n = int(8, 12);
+  const days = [...Array(n).keys()].map((i) => i + 1);
+  // Every other history is posted in another order than it is dated.
+  if (seed % 2)
+    for (let i = 0; i < 3; i++) {
+      const [a, b] = [int(3, n - 1), int(3, n - 1)];
+      [days[a], days[b]] = [days[b], days[a]];
+    }
+  // First two receipts and an invoiced sale, that can't be cancelled again.
+  return days.map((on, i) => {
+    const kind: Op['kind'] =
+      i < 2
+        ? pick(['receive', 'enter'])
+        : i === 2
+        ? 'bill'
+        : pick([
+            'receive',
+            'receive',
+            'enter',
+            'ship',
+            'ship',
+            'ship',
+            'bill',
+            'shipMade',
+            'move',
+            'move',
+            'make',
+          ]);
+    return {
+      kind,
+      on,
+      at: i < 3 ? PLACES[0] : pick([PLACES[0], PLACES[0], PLACES[1]]),
+      quantity: i < 2 ? int(20, 60) : i === 2 ? int(5, 30) : int(1, 50),
+      // Dear and cheap ones, so that value runs short before quantity does.
+      rate: pick([1, 5, 25]) + int(0, 99) / 100,
+    };
+  });
+}
+
+for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
+  const fyo = getTestFyo();
+  setupTestFyo(fyo, `${__filename} ${method}`);
+
+  const post = async (doc: Any) => {
+    await doc.sync();
+    await doc.submit();
+    return doc;
+  };
+  const cancel = async (schemaName: string, name: string) =>
+    (
+      (await fyo.doc.getDoc(schemaName, name, {
+        skipDocumentCache: true,
+      })) as Any
+    ).cancel();
+  const make = async (item: string, op: Op) => {
+    const { kind, at, quantity, rate } = op;
+    const date = day(op.on);
+    const other = PLACES.find((p) => p !== at);
+    const line = { item, quantity, rate };
+    const made = `${item} made`;
+    if (kind === 'enter')
+      return post(
+        await getStockMovement(
+          MaterialReceipt,
+          date,
+          [{ ...line, to: at }],
+          fyo
+        )
+      );
+    if (kind === 'move')
+      return post(
+        await getStockMovement(
+          MaterialTransfer,
+          date,
+          [{ ...line, from: at, to: other }],
+          fyo
+        )
+      );
+    if (kind === 'make')
+      return post(
+        await getStockMovement(
+          Manufacture,
+          date,
+          [
+            { ...line, from: at },
+            { ...line, item: made, to: at },
+          ],
+          fyo
+        )
+      );
+    const doc = await post(
+      await getStockTransfer(
+        kind === 'receive' ? PurchaseReceipt : Shipment,
+        PARTY,
+        date,
+        [
+          {
+            ...line,
+            item: kind === 'shipMade' ? made : item,
+            location: at,
+          },
+        ],
+        fyo
+      )
+    );
+    if (kind === 'bill') {
+      const { name } = await draftInvoiceFromStockTransfer(fyo, {
+        transferType: 'Shipment',
+        transfer: doc.name as string,
+      });
+      await ((await fyo.doc.getDoc('SalesInvoice', name)) as Any).submit();
+    }
+    return doc;
+  };
+
+  test(`${method}: setup`, async (t) => {
+    const settings = (await fyo.doc.getDoc('InventorySettings')) as Any;
+    await settings.setAndSync('valuationMethod', method);
+    for (const name of PLACES)
+      await fyo.doc.getNewDoc('Location', { name }).sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: PARTY,
+        role: 'Both',
+        defaultAccount: 'Debtors',
+      })
+      .sync();
+    t.end();
+  });
+
+  test(`${method}: every way out that a refusal names works`, async (t) => {
+    const count = { done: 0, steps: 0, kept: 0, worth: 0, refused: 0, free: 0 };
+    for (const seed of HISTORIES) {
+      const ops = history(seed);
+      // Each document's cancel is asked of the same history made anew.
+      for (const [asked] of ops.entries()) {
+        const item = `Item ${seed}-${asked}`;
+        for (const name of [item, `${item} made`])
+          await fyo.doc.getNewDoc('Item', getItem(name, 10)).sync();
+        const docs: Any[] = [];
+        for (const op of ops) {
+          // What the stock doesn't allow isn't part of the history.
+          docs.push(await make(item, op).catch(() => null));
+        }
+        const doc = docs[asked];
+        if (!docs[2]) t.fail(`seed ${seed}: no invoiced sale`);
+        if (!doc || ops[asked].kind === 'bill') continue;
+        const said = await cancel(doc.schemaName, doc.name).then(
+          () => null,
+          (e: Error) => e
+        );
+        if (!said) {
+          count.free++;
+          continue;
+        }
+        if (!(said instanceof LaterDocumentsError)) {
+          count.refused++;
+          continue;
+        }
+        const text = `seed ${seed}, document ${asked} of ${JSON.stringify(
+          ops.map((o, i) => (docs[i] ? { ...o, name: docs[i].name } : null))
+        )}`;
+        const steps = [
+          ...said.cancelFirst.map((d) => [d.referenceType, d.referenceName]),
+          [doc.schemaName, doc.name],
+        ];
+        let e: Error | null = null;
+        for (const [schemaName, name] of steps) {
+          e = await cancel(schemaName, name).then(
+            () => null,
+            (x: Error) => x
+          );
+          if (!e) continue;
+          t.fail(`${name} of ${said.message}: ${e.message}; ${text}`);
+          break;
+        }
+        if (e) continue;
+        count.done++;
+        count.steps += said.cancelFirst.length;
+        if (said.keeps.length) count.kept++;
+        if (said.reason === 'STOCK_WORTH_BELOW_ZERO') count.worth++;
+      }
+    }
+    t.comment(`${method}: ${JSON.stringify(count)}`);
+    t.ok(count.done >= 10, `${count.done} ways out carried out`);
+    t.ok(count.kept > 0, `${count.kept} with a document that stays`);
+    t.ok(count.worth > 0, `${count.worth} of issue 208's refusal`);
+    t.ok(count.refused > 0, `${count.refused} refused with no step named`);
+    t.end();
+  });
+
+  closeTestFyo(fyo, `${__filename} ${method}`);
+}

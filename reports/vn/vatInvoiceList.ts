@@ -457,6 +457,35 @@ export async function getVatInvoiceList(
 }
 
 /**
+ * Issue 261: a posted invoice's net and VAT per category (its template's name
+ * where that is no category), in VND, from its own lines.
+ */
+export async function vatPartsOf(
+  fyo: Fyo,
+  invoice: Invoice,
+  vndRate?: string
+): Promise<{ rate: string; net: string; vat: string }[]> {
+  await invoice.loadTaxBase();
+  const { name, party, account, exchangeRate } = invoice;
+  const record = { name, party, account, exchangeRate, date: '' };
+  const parts = await categoryParts(
+    fyo,
+    invoice,
+    record as InvoiceRecord,
+    vndRate
+  );
+  const books = (fyo.singles.SystemSettings?.currency as string) || '';
+  const currency = vndRate === undefined ? books : 'VND';
+  const decimals = getCurrencyMinorUnit(currency)?.decimals ?? 2;
+  const out = (m: Money) => roundHalfAwayFromZero(m, decimals).round(decimals);
+  return parts.map((p) => ({
+    rate: p.rate,
+    net: out(p.base),
+    vat: out(p.tax),
+  }));
+}
+
+/**
  * Base and tax per VAT category from the invoice's items, in the company
  * currency, unrounded. Mirrors Invoice.getTaxItems (a return's amounts are
  * negative; the item discount comes off the base unless it is after tax).

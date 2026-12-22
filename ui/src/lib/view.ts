@@ -127,6 +127,8 @@ export interface DismissedControlFinding extends ControlFinding {
 export interface BatchSummary {
   documents: number;
   bySchema: Record<string, number>;
+  /** Of those, the returns (credit and debit notes, goods sent back), when any. */
+  returns?: Record<string, number>;
   dateRange: { from: string | null; to: string | null };
   accounts: { account: string; debit: string; credit: string }[];
   totals: { debit: string; credit: string };
@@ -488,6 +490,19 @@ export interface Batch {
     name: string;
     fiscalYear: string;
     note: string;
+    /** Posting would refuse it: its own line says why. */
+    outOfDate?: true;
+    notSeparable?: true;
+  }[];
+  /** Issue 265: its sales with a member and no agreement on their day. */
+  memberAgreementsMissing?: {
+    schemaName: string;
+    name: string;
+    party: string;
+    date: string;
+    original?: string;
+    income?: 'party' | 'nobody' | 'several';
+    nothingIn?: string;
   }[];
   /** Task vn12: its opening entries, as a single approval's openingBeside. */
   openingsBeside?: ({ name: string } & OpeningBeside)[];
@@ -700,7 +715,22 @@ export interface Approval {
   /** Issue 287: a bill's VAT in its cost. */
   vatInCost?: VatInCost;
   /** Issue 265: a cooperative's distribution; display only. */
-  distributionSplit?: { fiscalYear: string; note: string };
+  distributionSplit?: {
+    fiscalYear: string;
+    note: string;
+    outOfDate?: true;
+    notSeparable?: true;
+  };
+  /** Issue 265: the agreement a sale with a member counts under, or none. */
+  memberAgreement?: {
+    party: string;
+    /** The sale's day; a credit note's is that of the sale it takes back. */
+    date: string;
+    original?: string;
+    /** A journal entry's income for members, and who it names. */
+    income?: 'party' | 'nobody' | 'several';
+    agreement:{ began: string; ended: string | null } | null;
+  };
   /**
    * Issue 120 SG9a part 2: a Singapore sale whose SRCA-S lines come to
    * S$10,000 or less excluding GST (SGD), for the review's attention;
@@ -886,16 +916,20 @@ export function dimensionsOf(r: Record<string, unknown> | null | undefined): {
   costCenter?: string;
   project?: string;
   donorRestriction?: string;
+  cooperativePurpose?: string;
 } {
   const s = (v: unknown) =>
     typeof v === 'string' && v.trim() ? v.trim() : null;
   const costCenter = s(r?.costCenter);
   const project = s(r?.project);
   const donorRestriction = s(r?.donorRestriction);
+  const cooperativePurpose = s(r?.cooperativePurpose);
   return {
     ...(costCenter ? { costCenter } : {}),
     ...(project ? { project } : {}),
     ...(donorRestriction ? { donorRestriction } : {}),
+    // Issue 265: what a cooperative's line is for, signed only when set.
+    ...(cooperativePurpose ? { cooperativePurpose } : {}),
   };
 }
 
@@ -2899,11 +2933,31 @@ export interface TaxChosen {
   line: number;
   row: string;
   item: string;
+  /** '' when the item has none. */
   itemTax: string;
   tax: string;
-  from: 'counterpart' | 'order' | 'orderCounterpart';
+  /** What it started from (models/baseModels/Tax/counterpartTax.ts). */
+  from:
+    | 'counterpart'
+    | 'order'
+    | 'orderDiffers'
+    | 'orderOnly'
+    | 'orderCounterpart'
+    | 'itemCutEnded'
+    | 'itemCutOutside'
+    | 'itemOrderNoGst'
+    | 'itemOrderOther'
+    | 'itemOrderNone';
   order?: string;
   orderTax?: string;
+  /** Issue 261: the days that keep the order's 8% from being used. */
+  cut?: {
+    through?: string;
+    day: string;
+    received?: string;
+    early?: number;
+    units?: number;
+  };
   note: string;
 }
 

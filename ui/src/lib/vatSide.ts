@@ -8,6 +8,9 @@
  * The server's sentences are English: the page words them itself from the
  * line, the template and the invoice's side (r179's rule: KCT and KKKNT post
  * no VAT, so they name no account), then the owner's way out.
+ *
+ * Issue 261: also a company's own template that posts to the other side's
+ * account, Singapore, and a purchase order asking for its sign-off (`kind`).
  */
 import type { ApiError } from './api';
 
@@ -15,9 +18,20 @@ type T = (key: string, params?: Record<string, string | number>) => string;
 
 /** What the approval carries (agent-tools/vatSide.ts VatWrongSideMark). */
 export interface VatWrongSideMark {
+  /** Left out: the pack's own template, as before issue 261. */
+  kind?: 'pack' | 'code' | 'ownVat' | 'ownGst' | 'order';
   line: number;
+  item?: string;
   tax: string;
-  takes: string;
+  /** The other side's account an own template posts to. */
+  account?: string | null;
+  /** The template to use; null: `fits` has the choice. */
+  takes: string | null;
+  fits?: string[];
+  /** A Vietnamese bill: it may be a customer's own invoice for a return. */
+  customerReturn?: boolean;
+  /** A sale rung up at a till. */
+  till?: boolean;
   sentence?: string;
   ownerSentence?: string;
 }
@@ -25,15 +39,34 @@ export interface VatWrongSideMark {
 /** KCT and KKKNT post no VAT: no account named (r179). */
 const NO_VAT = /^VAT-(KCT|KKKNT)-(OUT|IN)$/;
 
+const KEYS = {
+  code: ['vatSide.salesCode', 'vatSide.purchaseCode'],
+  ownVat: ['vatSide.salesOwnVat', 'vatSide.purchaseOwnVat'],
+  ownGst: ['vatSide.salesOwnGst', 'vatSide.purchaseOwnGst'],
+  order: ['vatSide.salesOrder', 'vatSide.purchaseOrder'],
+} as const;
+
 /** r179's sentence, in the reader's language. */
 export function vatSideSentence(
-  m: Pick<VatWrongSideMark, 'line' | 'tax' | 'takes'>,
+  m: VatWrongSideMark,
   schemaName: string,
   t: T
 ): string {
-  const side = schemaName === 'PurchaseInvoice' ? 'purchase' : 'sales';
-  const key = `vatSide.${side}${NO_VAT.test(m.tax) ? 'NoVat' : ''}`;
-  return t(key, { line: m.line, tax: m.tax, takes: m.takes });
+  const purchase = schemaName.startsWith('Purchase');
+  const key =
+    m.kind && m.kind !== 'pack'
+      ? KEYS[m.kind][purchase ? 1 : 0]
+      : `vatSide.${purchase ? 'purchase' : 'sales'}${
+          NO_VAT.test(m.tax) ? 'NoVat' : ''
+        }`;
+  const takes =
+    m.takes ?? t('vatSide.oneOf', { list: (m.fits ?? []).join(', ') });
+  return t(key, {
+    line: m.line,
+    tax: m.tax,
+    takes,
+    account: m.account ?? '',
+  });
 }
 
 /**
@@ -41,17 +74,22 @@ export function vatSideSentence(
  * rejected and drafted again; one approved before core2 r183 can't post.
  */
 export function vatSideOwnerWords(
-  m: Pick<VatWrongSideMark, 'line' | 'tax' | 'takes'>,
+  m: VatWrongSideMark,
   schemaName: string,
   status: string,
   t: T
 ): string {
-  const out =
-    status === 'approved' ? 'vatSide.wayOutApproved' : 'vatSide.wayOut';
-  return `${vatSideSentence(m, schemaName, t)} ${t(out, {
-    line: m.line,
-    takes: m.takes,
-  })}`;
+  const approved = status === 'approved';
+  const out = m.till
+    ? approved
+      ? 'vatSide.wayOutTillApproved'
+      : 'vatSide.wayOutTill'
+    : `vatSide.wayOut${approved ? 'Approved' : ''}${m.takes ? '' : 'Pick'}`;
+  return [
+    vatSideSentence(m, schemaName, t),
+    t(out, { line: m.line, takes: m.takes ?? '', item: m.item ?? '' }),
+    ...(m.customerReturn ? [t('vatSide.customerReturn')] : []),
+  ].join(' ');
 }
 
 /**
@@ -61,10 +99,10 @@ export function vatSideOwnerWords(
 export function vatSideRefusalWords(err: ApiError, t: T): string | null {
   const d = (err.details ?? {}) as Record<string, unknown>;
   if (d.reason !== 'VAT_TEMPLATE_WRONG_SIDE') return null;
+  const mark = d as unknown as VatWrongSideMark;
   const line = Number(d.line);
-  const tax = typeof d.tax === 'string' ? d.tax : '';
-  const takes = typeof d.takes === 'string' ? d.takes : '';
   const schemaName = typeof d.schemaName === 'string' ? d.schemaName : '';
-  if (!Number.isInteger(line) || !tax || !takes) return null;
-  return vatSideOwnerWords({ line, tax, takes }, schemaName, 'pending', t);
+  const known = mark.takes || (Array.isArray(mark.fits) && mark.fits.length);
+  if (!Number.isInteger(line) || !mark.tax || !known) return null;
+  return vatSideOwnerWords({ ...mark, line }, schemaName, 'pending', t);
 }

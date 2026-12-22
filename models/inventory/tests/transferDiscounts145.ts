@@ -50,6 +50,8 @@ export type Country = {
   item: string;
   location: string;
   tax: string;
+  /** A bill's, where a tax is for one side (Vietnam). */
+  billTax?: string;
   /** The invoice's rate per unit (2 units are invoiced). */
   rate: number;
   accounts: { debtors: string; creditors: string };
@@ -164,7 +166,7 @@ async function postedInvoice(
         item: c.item,
         rate: c.fyo.pesa(c.rate),
         quantity,
-        tax: c.tax,
+        tax: kind === SI ? c.tax : c.billTax ?? c.tax,
         ...kase.line(c),
       },
     ],

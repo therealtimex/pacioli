@@ -21,6 +21,7 @@
  * Batches approve posting only (`submit`). Cancelling stays one approval per
  * document.
  */
+import { memberAgreementOf } from './linePurpose';
 import { openingBeside } from './openings';
 import type { OpeningBesideView } from './viewTypes';
 import { remittanceRefusedWords } from './remittance';
@@ -324,7 +325,7 @@ export function batchHashOf(items: HashedItem[]): string {
 
 /** The batch's earlier drafts counted as posted (posting order). */
 type Projection = {
-  /** Issue 273: its returns of points sales (loadProjected, planReturn). */
+  /** Issues 273, 288: its returns (loadProjected, planReturn). */
   returns: Invoice[];
   foreign: PendingForeignRow[];
   stock: PendingStockEntry[];
@@ -621,6 +622,8 @@ async function updateRow(
 export interface BatchSummary {
   documents: number;
   bySchema: Record<string, number>;
+  /** Of those, the returns (credit and debit notes, goods sent back), when any. */
+  returns?: Record<string, number>;
   dateRange: { from: string | null; to: string | null };
   accounts: { account: string; debit: string; credit: string }[];
   totals: { debit: string; credit: string };
@@ -790,6 +793,7 @@ export async function batchRoundedApart(
 
 export function summarizeBatch(items: BatchItem[]): BatchSummary {
   const bySchema: Record<string, number> = {};
+  const returns: Record<string, number> = {};
   const perAccount = new Map<string, { debit: Units; credit: Units }>();
   const partial: BatchSummary['partial'] = [];
   const unbalanced: BatchSummary['unbalanced'] = [];
@@ -811,6 +815,8 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
 
   for (const item of items) {
     bySchema[item.schemaName] = (bySchema[item.schemaName] ?? 0) + 1;
+    if (item.snapshot.isReturn === true)
+      returns[item.schemaName] = (returns[item.schemaName] ?? 0) + 1;
     const date = (item.snapshot.date as string) ?? null;
     if (date) {
       if (!from || date < from) from = date;
@@ -897,6 +903,7 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
   return {
     documents: items.length,
     bySchema,
+    ...(Object.keys(returns).length ? { returns } : {}),
     dateRange: { from, to },
     accounts,
     totals: { debit: formatUnits(debit), credit: formatUnits(credit) },
@@ -1258,7 +1265,7 @@ export async function requestBatchApproval(
       });
     // core2 r183 (r179's follow-up): an older Vietnamese draft on the other
     // side's VAT template, as request_approval refuses it.
-    const vatWrong = vatWrongSideOf(doc);
+    const vatWrong = await vatWrongSideOf(doc);
     if (vatWrong)
       notPostableDrafts.push({
         field: `documents[${i}].name`,
@@ -1666,6 +1673,46 @@ export function batchIntegrityProblem(
 /* Describe                                                            */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Issue 288: the batch's returns that are their invoice's only one: no other in
+ * the batch, and none ever posted. No other return can have changed what they
+ * come to, so the list needn't work them out again each time it opens. Not
+ * those that give loyalty points back.
+ */
+async function returnsAlone(
+  fyo: Fyo,
+  items: BatchItem[]
+): Promise<Set<string>> {
+  const alone = new Set<string>();
+  for (const schemaName of ['SalesInvoice', 'PurchaseInvoice']) {
+    const of = new Map<string, BatchItem[]>();
+    for (const i of items) {
+      if (i.schemaName !== schemaName || i.consumedAt) continue;
+      const invoice = documentContentOf(i.snapshot)?.returnAgainst as
+        | string
+        | undefined;
+      if (invoice) of.set(invoice, [...(of.get(invoice) ?? []), i]);
+    }
+    const invoices = [...of.keys()];
+    for (let at = 0; at < invoices.length; at += 500)
+      for (const { returnAgainst } of (await fyo.db.getAllRaw(schemaName, {
+        fields: ['returnAgainst'],
+        filters: {
+          returnAgainst: ['in', invoices.slice(at, at + 500)],
+          submitted: true,
+        },
+      })) as { returnAgainst: string }[])
+        of.delete(returnAgainst);
+    for (const [only, ...others] of of.values())
+      if (
+        !others.length &&
+        documentContentOf(only.snapshot)?.returnedPointsValue === undefined
+      )
+        alone.add(only.id);
+  }
+  return alone;
+}
+
 export async function describeBatch(
   fyo: Fyo,
   batch: BatchRecord,
@@ -1739,6 +1786,16 @@ export async function describeBatch(
     schemaName: string;
     name: string;
   } & DistributionSplitNoteView)[] = [];
+  // Issue 265: its sales with a member and no written agreement recorded.
+  const memberAgreementsMissing: {
+    schemaName: string;
+    name: string;
+    party: string;
+    date: string;
+    original?: string;
+    income?: 'party' | 'nobody' | 'several';
+    nothingIn?: string;
+  }[] = [];
   // Issue 254: the invoices posting would refuse now, changed since the
   // request or not, by item id.
   const invoicesRefused = new Map<string, InvoiceRefusal>();
@@ -1782,6 +1839,17 @@ export async function describeBatch(
         ? await distributionSplitNote(doc)
         : null;
       if (split) distributionSplits.push({ schemaName, name, ...split });
+      const sale = undecidedOrApproved ? await memberAgreementOf(doc) : null;
+      if (sale && !sale.agreement)
+        memberAgreementsMissing.push({
+          schemaName,
+          name,
+          party: sale.party,
+          date: sale.date,
+          ...(sale.original ? { original: sale.original } : {}),
+          ...(sale.income ? { income: sale.income } : {}),
+          ...(sale.nothingIn ? { nothingIn: sale.nothingIn } : {}),
+        });
     }
   // Issue 215: only these can be refused now though the request took them.
   const moved =
@@ -1799,6 +1867,10 @@ export async function describeBatch(
       refused,
       asPosting: moved,
     };
+    const alone =
+      options.checkCurrent === 'quick'
+        ? await returnsAlone(fyo, items)
+        : new Set<string>();
     for (const i of items) {
       if (i.consumedAt) continue;
       // Spike 08 r3: a draft with foreign-account lines can go stale with
@@ -1808,8 +1880,9 @@ export async function describeBatch(
         options.checkCurrent === 'quick' &&
         i.sourceHash &&
         !hasForeignRows(pendingForeignRowsOf(fyo, i.snapshot)) &&
-        // Issue 273: what such a return gives depends on the others posted.
-        documentContentOf(i.snapshot)?.returnedPointsValue === undefined &&
+        // Issues 273, 288: what a return comes to depends on its invoice's
+        // others: only one with none can be taken as its rows stand.
+        (!documentContentOf(i.snapshot)?.returnAgainst || alone.has(i.id)) &&
         // #21: a stock document's cost depends on the ledger too.
         !STOCK_SCHEMAS.includes(i.schemaName) &&
         (await sourceHashOf(fyo, i.schemaName, i.name)) === i.sourceHash
@@ -1998,6 +2071,7 @@ export async function describeBatch(
     ...(vatsNotDeducted.length ? { vatsNotDeducted } : {}),
     ...(vatsInCost.length ? { vatsInCost } : {}),
     ...(distributionSplits.length ? { distributionSplits } : {}),
+    ...(memberAgreementsMissing.length ? { memberAgreementsMissing } : {}),
     // Issue 237: how many documents have open control findings; absent
     // with none.
     ...withFindingCount(
@@ -3222,7 +3296,7 @@ export async function decideBatch(
         await assertAccountsEnabledFor(doc, 'id');
         // core2 r183: nor an older Vietnamese draft on the other side's VAT
         // template, in the owner's words.
-        assertVatSideApprovable(doc, 'id');
+        await assertVatSideApprovable(doc, 'id');
         // Issue 245 round 3: nor a payment holding money finer than the
         // company currency.
         await assertPaymentExactApprovable(doc, `Approval batch ${id}`, true);
@@ -3231,14 +3305,14 @@ export async function decideBatch(
     // Task lp1 (follow-ups 28, 29): nor what takes more than its invoice
     // owes, each after the ones before it, as posting reaches it.
     const settles: PendingOutstanding = new Map();
-    // Issue 273: `returns` stays empty: what a points return leaves owed isn't
-    // judged here (countSettled).
     const settling: Projection = { returns: [], foreign: [], stock: [] };
     for (const i of items) {
       const doc = await projected(fyo, settling, () =>
         loadProjected(fyo, i.schemaName, i.name, 'id', settling.returns)
       );
       if (doc.submitted || doc.cancelled) continue;
+      // Issue 288: a refund in the batch takes what its return will come to.
+      planReturn(settling.returns, doc);
       const settled = await projected(fyo, settling, () =>
         settledRefusal(fyo, doc, settles)
       );

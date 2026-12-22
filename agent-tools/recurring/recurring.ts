@@ -260,6 +260,17 @@ async function draftThroughTool(
   return out.reference as { schemaName: string; name: string };
 }
 
+/** Issue 261: a line on the other side's tax, with a recurring one's way out. */
+const TAX_SIDE = 'VAT_TEMPLATE_WRONG_SIDE';
+const taxSideWords = (e: AgentToolError): string =>
+  `${
+    e.message
+  } The period stays due until it is drafted: change the tax of line ${String(
+    e.details?.line
+  )}${
+    e.details?.takes ? ` to ${String(e.details.takes)}` : ''
+  } with update_recurring_template, then call draft_due_recurring again.`;
+
 /**
  * Issue 232 (cash forecast): a sales or purchase invoice run of a
  * template as its draft would be on `date`, in memory: the body parsed by
@@ -487,9 +498,13 @@ export function lastRuns(t: Template): Map<string, Run> {
  * Issue 258: a sale skipped because 8 % VAT had ended stays due: it is tried
  * again each time, until it is drafted (at another tax, or at 8 % when the
  * rate is extended). Its row keeps the last refusal.
+ *
+ * Issue 261: so does one on the other side's tax, drafted month after month
+ * until that was refused: skipped for good, its bill would go missing.
  */
 export const staysDue = (run: Run | undefined): boolean =>
-  run?.outcome === 'skipped' && run.code === VAT_CUT_ENDED;
+  run?.outcome === 'skipped' &&
+  (run.code === VAT_CUT_ENDED || run.code === TAX_SIDE);
 
 /** The periods that are done: drafted, or skipped for good. */
 function donePeriods(t: Template): Set<string> {
@@ -635,6 +650,8 @@ export async function draftPeriod(
       const e = toAgentToolError(err);
       // Lead r43: a disabled account skips with ACCOUNT_DISABLED, whether the
       // draft tool refuses it (its shared message) or core's check does.
+      if (e.details?.coreCode === TAX_SIDE)
+        return skip(TAX_SIDE, taxSideWords(e));
       const code = e.message.includes(DISABLED_MARK)
         ? 'ACCOUNT_DISABLED'
         : (e.details?.draftCode as string) || e.code;
