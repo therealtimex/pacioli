@@ -35,6 +35,7 @@ import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { recordCooperativeMember, setCooperativeCharter } from '../cooperative';
+import { saveCooperativeSplit } from '../cooperativeSplit';
 import { handleViewRequest } from '../viewHttp';
 import { companyToday } from 'models/companyTimeZone';
 import { handleApprovalsRequest, shownStatusOf } from '../approverHttp';
@@ -191,20 +192,47 @@ async function charter(
   } as Any);
 }
 
-const member = (
+/** An official member's written agreement is from the day they join. */
+async function member(
   fyo: Fyo,
   action: string,
   party: string,
   date: string,
   kind?: string
-) =>
-  recordCooperativeMember(fyo, {
+) {
+  const recorded = await recordCooperativeMember(fyo, {
     action,
     party,
     date,
     ...(kind ? { kind } : {}),
     ...owner,
   } as Any);
+  if (action === 'admit' && kind === 'official')
+    await saveCooperativeSplit(
+      fyo,
+      { memberAgreement: { party, began: date } },
+      owner
+    );
+  return recorded;
+}
+
+/** The owner's basis for management costs: here, by revenue. */
+const byRevenue = (fyo: Fyo, withMembers: string, all: string) =>
+  saveCooperativeSplit(
+    fyo,
+    {
+      cooperativeYear: {
+        fiscalYear: '2026',
+        kind: 'management-basis',
+        basis: {
+          numerator: withMembers,
+          denominator: all,
+          words: 'theo doanh thu (synthetic)',
+        },
+      },
+    },
+    owner
+  );
 
 /** The plan's example: A, B, C; 600M with members, 400M with others; 900M costs. */
 async function example() {
@@ -237,6 +265,7 @@ async function example() {
     { account: acc('6422'), debit: '900000000' },
     { account: bank, credit: '900000000' },
   ]);
+  await byRevenue(fyo, '600', '1000');
   return { fyo, h, acc };
 }
 
@@ -380,6 +409,17 @@ test('C4: the draft, stale at posting, then posted once', async (t) => {
   // the decision); then the books change: one more sale to A.
   await h.approve('JournalEntry', draft.name);
   await invoice(fyo, h, 'sales', A, '2026-12-28', 10000000);
+  const moved = await h.refused(
+    'get_income_distribution',
+    { fiscalYear: '2026' },
+    false
+  );
+  t.deepEqual(
+    (moved.details?.pending as Any[]).map((p) => [p.why, p.amount]),
+    [['basis-moved', '-900000000']],
+    'the basis was stated on the books before that sale'
+  );
+  await byRevenue(fyo, '610', '1010');
   const stale = await h.refused('submit_document', {
     schemaName: 'JournalEntry',
     name: draft.name,

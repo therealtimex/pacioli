@@ -63,6 +63,7 @@ import {
   maySharePurpose,
   SideRow,
 } from 'models/regionalModels/vn/cooperativeSides';
+import { add, Q } from 'models/ownership/dayShares';
 import { ModelNameEnum } from 'models/types';
 
 /**
@@ -100,6 +101,15 @@ export interface PendingAmount {
   party: string;
 }
 
+/** A sale's line, and the share of it on the members' side. */
+export interface MemberLine {
+  item: string;
+  account: string;
+  /** In the invoice's currency. */
+  amount: string;
+  members: Q;
+}
+
 export interface YearSides {
   income: bigint;
   /** Income rows alone, which a basis by revenue was stated on. */
@@ -121,6 +131,11 @@ export interface YearSides {
   marks: MarkNotCounted[];
   /** Returns whose copy says otherwise than their original's line. */
   returnsDiffer: string[];
+  /**
+   * Sales to official members with a line on the members' side, all their
+   * lines: use by sales counts what the members' income does, no more.
+   */
+  memberLines: ReadonlyMap<string, MemberLine[]>;
   notSeparable: boolean;
 }
 
@@ -137,10 +152,11 @@ type Placed = CooperativeSide | 'shared' | 'tax' | PendingWhy;
 
 const SIDES: readonly string[] = ['members', 'others', 'fund'];
 const text = (v: unknown) => String(v ?? '');
+const NONE: Q = { n: 0n, d: 1n };
 const NO_SIDES = (): SideAmounts => ({ members: 0n, others: 0n, fund: 0n });
 
 /** A decimal string as whole units of 10^-20, to weigh lines by. */
-function weightOf(decimal: string): bigint {
+export function weightOf(decimal: string): bigint {
   const neg = decimal.startsWith('-');
   const [whole, part = ''] = decimal.replace('-', '').split('.');
   const n = BigInt(`${whole || '0'}${part.slice(0, 20).padEnd(20, '0')}`);
@@ -187,6 +203,7 @@ class YearSplit {
   tax = 0n;
   readonly pending: PendingAmount[] = [];
   readonly returnsDiffer = new Set<string>();
+  readonly memberLines = new Map<string, MemberLine[]>();
 
   constructor(
     private readonly fyo: Fyo,
@@ -275,6 +292,39 @@ class YearSplit {
     return out;
   }
 
+  /** A member's use of the cooperative: the lines on the members' side. */
+  private noteMemberLines(name: string, lines: readonly LinePurpose[]) {
+    const sale = this.saleOf(name);
+    if (
+      !sale ||
+      !(
+        sale.mark === 'internal' ||
+        isOfficialOn(this.members, sale.party, sale.date)
+      )
+    )
+      return;
+    const forMembers = lines.map((l) => ({
+      item: l.item,
+      account: l.account,
+      amount: l.amount,
+      members: l.parts
+        .filter(
+          (p) =>
+            (p.purpose
+              ? this.byPurpose(
+                  p.purpose,
+                  p.from === 'mark',
+                  ModelNameEnum.SalesInvoice,
+                  name
+                )
+              : this.unmarkedSale(name)) === 'members'
+        )
+        .reduce((sum, p) => add(sum, p.share), NONE),
+    }));
+    if (forMembers.some((l) => l.members.n))
+      this.memberLines.set(name, forMembers);
+  }
+
   /** Every income and expense amount of one document, by account. */
   async place(
     type: string,
@@ -285,6 +335,8 @@ class YearSplit {
       ? await this.purposes.of(type, name)
       : [];
     if (lines.some((l) => l.copyDiffers)) this.returnsDiffer.add(name);
+    if (type === (ModelNameEnum.SalesInvoice as string))
+      this.noteMemberLines(name, lines);
     const disposal = this.disposals.get(name);
     const isDisposal =
       !!disposal && type === (ModelNameEnum.JournalEntry as string);
@@ -714,6 +766,7 @@ export async function yearSides(
     unreadable,
     marks: await purposes.notCounted(),
     returnsDiffer: [...split.returnsDiffer].sort((a, b) => a.localeCompare(b)),
+    memberLines: split.memberLines,
     notSeparable,
   };
 }

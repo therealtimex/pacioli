@@ -48,8 +48,12 @@ import {
   CountedInvoice,
   countedMarks,
 } from 'models/cooperative/memberTransaction';
-import type { SideAmounts } from 'models/cooperative/sideShares';
-import { yearSides } from 'models/cooperative/yearSides';
+import {
+  shareByLines,
+  SideAmounts,
+  wholeWeights,
+} from 'models/cooperative/sideShares';
+import { MemberLine, weightOf, yearSides } from 'models/cooperative/yearSides';
 import { namedDistributions } from 'models/cooperative/yearStatements';
 import { fiscalYearOf } from 'models/fiscalYear';
 import { organizationTypeOn } from 'models/organizationType';
@@ -252,8 +256,6 @@ export interface IncomeDistribution {
   fallbacks: DistributionFallback[];
   /** NOT_MEMBER_THAT_DAY's parties, by name. */
   notCounted: DistributionNotCounted[];
-  /** Parties whose returns count on their original's side, not as marked. */
-  returnsMoved: string[];
   words: string[];
   accounts: { retained: string | null; capital: string | null };
 }
@@ -402,7 +404,59 @@ async function yearFigures(
   };
 }
 
-/** Per member, the year's use by the charter's measure, in units. */
+/**
+ * Per member, the year's use by sales, in units: only the lines on the
+ * members' side of the split. Counting a sale from before the member's
+ * agreement would pay too much out by use (issue 265).
+ */
+async function useBySales(
+  fyo: Fyo,
+  charter: CharterChange,
+  sales: ReadonlyMap<string, CountedInvoice>,
+  memberLines: ReadonlyMap<string, MemberLine[]>,
+  dec: number
+): Promise<Map<string, bigint>> {
+  const { useMeasureItemGroup: group, useMeasureAccount: account } = charter;
+  const groups = group ? await itemGroups(fyo) : null;
+  const out = new Map<string, bigint>();
+  for (const [name, lines] of memberLines) {
+    const inv = sales.get(name);
+    if (!inv) continue;
+    const counts = (l: MemberLine) =>
+      (!group || groups?.get(l.item) === group) &&
+      (!account || l.account === account);
+    // In or out, by line, of what the invoice comes to before tax.
+    const parts = lines.flatMap((l) => {
+      const weight = weightOf(l.amount);
+      const { n, d } = counts(l) ? l.members : { n: 0n, d: 1n };
+      return [
+        { weight, share: { n, d } },
+        { weight, share: { n: d - n, d } },
+      ];
+    });
+    const net = netUnits(fyo, inv, dec);
+    const shares = shareByLines(net, wholeWeights(parts));
+    // Lines that cancel out: all of it when every line is a member's.
+    const all = lines.every((l) => counts(l) && l.members.n === l.members.d);
+    const value = shares
+      ? shares.reduce((s, v, i) => (i % 2 ? s : s + v), 0n)
+      : all
+      ? net
+      : 0n;
+    out.set(inv.party, (out.get(inv.party) ?? 0n) + value);
+  }
+  for (const [k, v] of out) if (v <= 0n) out.delete(k);
+  return out;
+}
+
+async function itemGroups(fyo: Fyo): Promise<Map<string, string>> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Item, {
+    fields: ['name', 'itemGroup'],
+  })) as Record<string, unknown>[];
+  return new Map(rows.map((r) => [String(r.name), String(r.itemGroup ?? '')]));
+}
+
+/** Per member, the year's use by marked invoices, in units: for purchases. */
 async function useByMember(
   fyo: Fyo,
   charter: CharterChange,
@@ -422,14 +476,7 @@ async function useByMember(
   if (!inYear.length) return out;
   const limited = !!(charter.useMeasureItemGroup || charter.useMeasureAccount);
   let groups = new Map<string, string>();
-  if (charter.useMeasureItemGroup)
-    groups = new Map(
-      (
-        (await fyo.db.getAllRaw(ModelNameEnum.Item, {
-          fields: ['name', 'itemGroup'],
-        })) as Record<string, unknown>[]
-      ).map((r) => [String(r.name), String(r.itemGroup ?? '')])
-    );
+  if (charter.useMeasureItemGroup) groups = await itemGroups(fyo);
   for (const inv of inYear) {
     const rate = fyo.pesa(String(inv.exchangeRate ?? 1) || '1');
     let value = 0n;
@@ -676,10 +723,12 @@ export async function incomeDistribution(
   const internal = paid.members;
   const external = paid.others;
   // Marked With members, but the party had left, or was an associate, by the
-  // invoice's date: with others (Law 17/2023 Art. 4(1)), and said.
-  const notMembers = [...sales.values(), ...purchases.values()].filter(
-    (r) => r.notMember && r.date >= fromDate && r.date <= toDate
-  );
+  // invoice's date: with others (Law 17/2023 Art. 4(1)), and said. A bill's
+  // mark decides nothing in the split, only use by purchases.
+  const notMembers = [
+    ...sales.values(),
+    ...(charter.useMeasure === 'purchases' ? purchases.values() : []),
+  ].filter((r) => r.notMember && r.date >= fromDate && r.date <= toDate);
   const notCounted = [...new Set(notMembers.map((r) => r.party))]
     .sort((a, b) => a.localeCompare(b))
     .map(
@@ -703,15 +752,6 @@ export async function incomeDistribution(
           .map((r) => ({ kind: r.memberKind, from: r.effectiveFrom })),
       })
     );
-  const returnsMoved = [
-    ...new Set(
-      [...sales.values(), ...purchases.values()]
-        .filter(
-          (r) => r.followsOriginal && r.date >= fromDate && r.date <= toDate
-        )
-        .map((r) => r.party)
-    ),
-  ].sort((a, b) => a.localeCompare(b));
   if (notMembers.length) {
     const amount = notMembers.reduce((s, r) => s + netUnits(fyo, r, dec), 0n);
     fallbacks.push({ code: 'NOT_MEMBER_THAT_DAY', amount });
@@ -781,14 +821,18 @@ export async function incomeDistribution(
   const externalRemainder = fromOut.get('rest') ?? 0n;
 
   // The measures.
-  const use = await useByMember(
-    fyo,
-    charter,
-    charter.useMeasure === 'purchases' ? purchases : sales,
-    fromDate,
-    toDate,
-    dec
-  );
+  const byRatio = by === 'ratio' || by === 'ratio-as-marked';
+  const use =
+    byRatio || charter.useMeasure === 'purchases'
+      ? await useByMember(
+          fyo,
+          charter,
+          charter.useMeasure === 'purchases' ? purchases : sales,
+          fromDate,
+          toDate,
+          dec
+        )
+      : await useBySales(fyo, charter, sales, y.memberLines, dec);
   const capital = await capitalDaysByMember(
     fyo,
     await membersCapitalAccountOf(fyo),
@@ -983,7 +1027,6 @@ export async function incomeDistribution(
     notes,
     fallbacks,
     notCounted,
-    returnsMoved,
     words,
     accounts: {
       retained: await retainedAccount(fyo),
