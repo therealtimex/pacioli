@@ -136,6 +136,11 @@ test('Tax on revenue: the results first, what they leave out, the owner’s cond
       results.includes(money('2210000.00')),
     'VAT 4,480,000 and CIT 2,210,000, as worked out by hand'
   );
+  t.equal(
+    flat(p.byTest('page-back')[0]),
+    '← Tax',
+    'issue 169: its header goes back to Tax, the menu section it is in'
+  );
   const [vat, cit] = p.byTest('revenue-tax-without').map(flat);
   t.equal(
     vat,

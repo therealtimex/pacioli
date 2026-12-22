@@ -2521,6 +2521,8 @@ export interface MemberBusiness {
   minInternalRatio: number | null;
   below: boolean;
   unmarkedInvoices: MemberBusinessInvoice[];
+  /** Issue 265: marked with members, not official on the invoice's date. */
+  notMembers: string[];
   words: string[];
 }
 export interface MemberBusinessAnswer extends MemberBusiness {
@@ -2538,6 +2540,7 @@ export type DistributionStaleFact =
   | { what: 'refused'; code: string; loss?: string; date?: string }
   | { what: 'income'; now: string; was: string }
   | { what: 'fund' | 'member'; name: string; now: string; was: string }
+  | { what: 'membership' | 'returns'; parties: string[] }
   | { what: 'rows'; accounts: string[] };
 export interface DistributionStale {
   kind: 'posted' | 'refused' | 'changed';
@@ -2556,6 +2559,11 @@ export interface DistributionEntryView {
    */
   approval: { id: string; status: string } | null;
   stale: DistributionStale | null;
+  /**
+   * Issue 265: an accountant's ordinary entry the owner named as the year's
+   * distribution (`change`: to withdraw that); absent for Pacioli's own.
+   */
+  named?: { change: string; by: string; reason: string };
 }
 /** A fraction, exact: numerator over denominator. */
 export interface DistributionFraction {
@@ -2612,6 +2620,21 @@ export interface IncomeDistributionView {
   words: string[];
   notes: string[];
   fallbacks: { code: string; amount?: string }[];
+  /**
+   * Issue 265: invoices marked With members whose party wasn't an official
+   * member on their date, and the register's changes for that party (kind
+   * `left`: from their last day). Counted as with others.
+   */
+  notCounted: {
+    party: string;
+    invoices: {
+      schemaName: string;
+      name: string;
+      date: string;
+      amount: string;
+    }[];
+    membership: { kind: string; from: string }[];
+  }[];
 }
 export interface IncomeDistributionPageView {
   fiscalYear: string;
@@ -2626,6 +2649,17 @@ export interface IncomeDistributionPageView {
   distribution: IncomeDistributionView | null;
   refusal: { code: string; message: string; loss?: string } | null;
   entries: DistributionEntryView[];
+  /**
+   * Issue 265: posted entries after the year that take income out of 421,
+   * which the owner can name as its distribution; empty once one is posted.
+   */
+  candidates: {
+    entry: string;
+    date: string;
+    amount: string;
+    to: string[];
+    late: boolean;
+  }[];
 }
 export interface IncomeDistributionAnswer {
   incomeDistribution: IncomeDistributionPageView;

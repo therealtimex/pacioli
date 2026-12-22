@@ -97,6 +97,7 @@ import Card from '../components/ui/Card.vue';
 import Dialog from '../components/ui/Dialog.vue';
 import Label from '../components/ui/Label.vue';
 import Notice from '../components/ui/Notice.vue';
+import CooperativeStatementNote from '../components/CooperativeStatementNote.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
@@ -120,6 +121,7 @@ const period = usePeriod();
  * period's end moves.
  */
 const listType = ref<string | null | undefined>(undefined);
+const listAnswer = ref<object | null>(null);
 const list = useLoad(async () => {
   const out = (
     await api.view<{
@@ -132,6 +134,7 @@ const list = useLoad(async () => {
   ).statutoryForms;
   listType.value =
     out.organizationType === undefined ? undefined : out.organizationType;
+  listAnswer.value = out;
   return out.forms;
 });
 /** The type in force on the period's last day, else today's. */
@@ -789,6 +792,11 @@ async function csv() {
   }
 }
 
+/** Issue 269: the open form's answer, else the list's, when it says it. */
+const coopNote = computed(() => {
+  const a = form.data.value ?? listAnswer.value;
+  return a && 'cooperativeNote' in a ? a : null;
+});
 /**
  * ui r142 (core2 r120, issue 108): the form as a PDF, for an approver (the
  * owner or a named approver; the server refuses a viewer, so a viewer
@@ -1224,6 +1232,11 @@ watch(
             t(dayType === 'tt99' ? 'forms.booksLink.tt99' : 'forms.booksLink')
           }}</router-link
         >
+      </template>
+      <!-- Issue 269 (Product/UX co1 ask 2, S2): read before the form can be
+           exported, so above the actions and from the list's answer. -->
+      <template v-if="coopNote" #notice>
+        <CooperativeStatementNote :data="coopNote" />
       </template>
       <template
         v-if="

@@ -1719,6 +1719,7 @@ export default language({
     'statement.columns.yearly': 'By year',
     'statement.columns.costCenter': 'By cost centre',
     'statement.columns.project': 'By project',
+    'statement.cooperative': 'Cooperatives must use Circular 71/2024 for years from 2025. The statements here follow Circular 133. Don’t file them.',
     'statement.frame': '{title}: scrolls sideways when wider than the page',
     'statement.openLedger': '{amount}: the ledger of {account}, {column}',
     'statement.openPl': '{amount}: the profit and loss behind it, {column}',
@@ -4793,6 +4794,7 @@ export default language({
     'citReturn.from.G1': 'An overpayment on 3334 at 1 January.',
     'citReturn.b4.none': 'No account named: 0. Tick the expense accounts that aren’t deductible above.',
     'citReturn.b4.cash': 'Pacioli doesn’t check purchases of 5 million đồng or more paid in cash. They may not be deductible (Decree 320/2025, Art. 9(1), amended by Decree 441/2026). Ask your accountant.',
+    'citReturn.c2.fund': 'Income put into the indivisible fund is exempt (Decree 320/2025, Art. 4(12)). Pacioli doesn’t fill it in. Ask your accountant.',
     'citReturn.b4.accounts': '(accounts {list})',
     'citReturn.b4.already': '{list} already counted under an earlier account: once in [B4].',
     'citReturn.g2.window': 'Paid for this year from {from} to {to} (the form’s note 3).',
@@ -9573,6 +9575,8 @@ export default language({
     // ui r135 (S4 7): the log's other actions, in words.
     'settings.log.action.withdraw_shareholding': "Shareholding withdrawn",
     'settings.log.action.withdraw_partner_shares': "Partner shares withdrawn",
+    'settings.log.action.name_distribution_entry': "Year’s distribution entry named: {name}",
+    'settings.log.action.withdraw_distribution_entry': "Year’s distribution entry withdrawn: {name}",
     'settings.log.action.withdraw_cooperative_member': "Cooperative member withdrawn: {name}",
     'settings.log.action.withdraw_cooperative_charter': "Charter rules withdrawn",
     'settings.log.action.set_tax_depreciation': "Tax depreciation set",
@@ -10701,6 +10705,8 @@ export default language({
       'a member (internal)',
     'coop.business.external':
       'others (external)',
+    'mb.notMembers':
+      'Counted with others, though marked With members, because they weren’t official members on the invoices’ dates: {parties}. The Income distribution page lists the invoices.',
     'nav.memberBusiness':
       'Business with members',
     'mb.title':
@@ -11015,9 +11021,9 @@ export default language({
     'dist.check.posted':
       '{entry} is already posted. Have your accountant check its split before members are paid from it or the split goes to the tax office.',
     'dist.check.own':
-      'If your accountant’s amounts are already posted as an ordinary journal entry, this year is done. Pacioli doesn’t know that entry is the distribution, so don’t have it drafted again: members would be credited twice.',
+      'If your accountant’s amounts are already posted as an ordinary journal entry, this year is done. Say which entry it was, so that Pacioli doesn’t draft or post another and credit members twice.',
     'dist.check.done':
-      'If your accountant’s amounts for {year} are already posted as an ordinary journal entry, that year is done. Don’t approve or post this one: members would be credited twice.',
+      'If your accountant’s amounts for {year} are already posted as an ordinary journal entry, that year is done. Don’t approve or post this one: members would be credited twice. On the Income distribution page, name that entry, and Pacioli refuses this one.',
     'dist.year':
       'Fiscal year',
     'dist.yearOption':
@@ -11106,6 +11112,74 @@ export default language({
       'Business with members made no income this year once its share of costs is counted, so all of the income after tax is from others.',
     'dist.fb.OTHERS_NO_INCOME':
       'Business with others made no income this year once its share of costs is counted, so all of the income after tax is from members.',
+    'dist.fact.returns':
+      'returns by {parties} now count on the side of the invoice they return',
+    'dist.fact.membership':
+      'business with {parties} now counts as with others, because they weren’t official members on the invoices’ dates',
+    'dist.entry.staleSplit':
+      'Draft {entry}, dated {date}, no longer matches the split between members and others: {fact}. Posting it would be refused.',
+    'dist.entry.postedSplit':
+      'Posted as {entry}, dated {date}. The split between members and others has changed since: {fact}. The posted entry stays as it is.',
+    'dist.approval.staleSplit':
+      'This income distribution no longer matches the split between members and others: {fact}. Posting it would be refused, so it can’t be approved.',
+    'dist.approval.staleSplitApproved':
+      'This income distribution no longer matches the split between members and others: {fact}.',
+    'dist.notCounted.party':
+      '{party}: {invoices}. In the members register: {membership}.',
+    'dist.notCounted.invoice':
+      '{name} of {date}, {amount}',
+    'dist.notCounted.rest':
+      '{count} more, {amount}',
+    'dist.notCounted.since':
+      '{kind} from {date}',
+    'dist.notCounted.left':
+      'last day as a member {date}',
+    'dist.notCounted.never':
+      'not recorded as a member',
+    'dist.notCounted.fix':
+      'If the register is wrong, for example a joining date that is too late, correct it there.',
+    'dist.notCounted.link':
+      'Open the members register',
+    'dist.named.who':
+      'Recorded by {by}: {reason}',
+    'dist.named.none':
+      'You can name it here once it is posted, dated after the year’s end, and takes the income out of account 421. If it is dated within the year, ask your accountant whether it was only provisional.',
+    'dist.named.name':
+      'Name the year’s entry',
+    'dist.named.entry':
+      'Which entry was the year’s distribution?',
+    'dist.named.choose':
+      'Choose an entry',
+    'dist.named.option':
+      '{entry} · {date} · {amount} · to {to}',
+    'dist.named.optionLate':
+      '{entry} · {date} · {amount} · to {to} · more than a year after the year ended',
+    'dist.named.several':
+      'If it was posted in several entries, choose the one that credits the members.',
+    'dist.named.entryMissing':
+      'Choose the entry.',
+    'dist.named.save':
+      'This was the distribution',
+    'dist.named.saved':
+      'Recorded: {entry} was {year}’s distribution. Pacioli won’t draft or post another for that year.',
+    'dist.named.withdraw':
+      'Withdraw this',
+    'dist.named.withdrawWhat':
+      'The entry stays posted, but it no longer counts as {year}’s distribution, so Pacioli can draft one again.',
+    'dist.named.withdrawn':
+      'Withdrawn: {entry} no longer counts as {year}’s distribution. It stays posted.',
+    'dist.check.named':
+      '{entry} was the year’s distribution, by your accountant’s amounts. The figures below are Pacioli’s own, and can differ from it. Don’t pay members or file by them.',
+    'dist.entry.named':
+      '{entry}, dated {date}, was the year’s distribution. It is an ordinary journal entry, not Pacioli’s draft.',
+    'coop.refusal.DISTRIBUTION_ENTRY_UNFIT':
+      '{entry} can’t be the year’s distribution. It must be a posted journal entry dated after {date} that takes income out of account 421, and not a closing entry.',
+    'coop.refusal.DISTRIBUTION_ENTRY_OTHER_YEAR':
+      '{entry} is already recorded as {year}’s distribution. Withdraw that first.',
+    'coop.refusal.DISTRIBUTION_POSTED':
+      'The year’s distribution is already posted ({entries}).',
+    'dist.fb.NOT_MEMBER_THAT_DAY':
+      'Invoices of {amount} before tax are marked With members, but their customer or supplier wasn’t an official member on the invoice’s date. They count as business with others (Art. 4).',
     'dist.fb.NO_MEMBER_SALES':
       'No sales are marked With members this year, so all of the income counts as from others (Art. 85).',
     'dist.fb.NO_USE':

@@ -18,7 +18,7 @@
  * progress", the refusal and "posted entry moved" notes; an entry's warning
  * an attention at the entry. The funds and members tables are unchanged.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import { api, token } from '../lib/useApi';
@@ -40,10 +40,12 @@ import {
   entryLines,
   postedMovedEntry,
   fractionHundredths,
+  notCountedLines,
   refusalWords,
   type IncomeDistributionPageView,
 } from '../lib/incomeDistribution';
 import { errorWords } from '../lib/pageState';
+import DistributionEntryNamed from '../components/DistributionEntryNamed.vue';
 import DistributionSplitNotice from '../components/DistributionSplitNotice.vue';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
@@ -78,11 +80,21 @@ const view = useLoad<IncomeDistributionPageView>(
       )
     ).incomeDistribution
 );
+/** Issue 265: what the owner just recorded about the year's entry. */
+const namedNotice = ref('');
+async function onNamed(words: string) {
+  await view.load();
+  namedNotice.value = words;
+  await nextTick();
+  if (typeof document !== 'undefined')
+    document.getElementById('dist-named-notice')?.focus();
+}
 const allMembers = ref(false);
 const filterText = ref('');
 watch(
   asked,
   () => {
+    namedNotice.value = '';
     allMembers.value = false;
     filterText.value = '';
     void view.load();
@@ -118,7 +130,7 @@ const approvalLine = (a: { id: string; status: string }) => {
 };
 /** Issue 265: the year's distribution, posted already. */
 const postedEntry = computed(
-  () => page.value?.entries.find((e) => e.status === 'posted')?.name
+  () => page.value?.entries.find((e) => e.status === 'posted')
 );
 /** task g113 (d113 FU 7): posted, then the books moved. */
 const postedMoved = computed(() =>
@@ -143,6 +155,11 @@ const fbWords = (f: { code: string; amount?: string }) =>
     byUse: money(d.value?.fromMembersByUse ?? '0'),
     byCapital: money(d.value?.fromMembersByCapital ?? '0'),
   });
+
+/** Issue 265: whose invoices don't count as with members, and why. */
+const notCounted = computed(() =>
+  d.value ? notCountedLines(d.value, t, money, day) : []
+);
 
 /* ---- sums (Product/UX S3-2) ---- */
 const fundsSum = computed(() => {
@@ -241,7 +258,8 @@ const capBasis = (m: Member) =>
     <DistributionSplitNotice
       v-else
       context="page"
-      :posted="postedEntry"
+      :posted="postedEntry?.name"
+      :named="!!postedEntry?.named"
       :reader="session.role === 'viewer'"
     />
 
@@ -271,16 +289,7 @@ const capBasis = (m: Member) =>
           <p v-if="!lines.length" data-test="dist-entry-none">
             {{ t('dist.entry.none') }}
           </p>
-          <!-- Issue 265: the accountant's own entry isn't known as the
-               year's distribution, so "not drafted yet" could mislead. -->
-          <p
-            v-if="!lines.length && session.role !== 'viewer'"
-            class="text-sm"
-            data-test="dist-entry-own"
-          >
-            {{ t('dist.check.own') }}
-          </p>
-          <ul v-else class="space-y-2">
+          <ul v-if="lines.length" class="space-y-2">
             <li
               v-for="l in lines"
               :key="l.entry.name"
@@ -340,6 +349,15 @@ const capBasis = (m: Member) =>
               </component>
             </li>
           </ul>
+          <!-- Issue 265: the accountant's own entry isn't known as the
+               year's distribution until the owner names it, so "not
+               drafted yet" could mislead. -->
+          <DistributionEntryNamed
+            :page="page"
+            :owner="owner"
+            :notice="namedNotice"
+            @saved="onNamed"
+          />
         </Card>
 
         <!-- A refusal takes the figures' place (Product/UX S4-5). -->
@@ -402,6 +420,22 @@ const capBasis = (m: Member) =>
             >
               {{ fbWords(f) }}
             </p>
+            <!-- Issue 265: the invoice or the register may be what is wrong. -->
+            <div
+              v-if="notCounted.length"
+              class="space-y-1 text-sm"
+              data-test="dist-not-counted"
+            >
+              <ul class="list-disc space-y-1 pl-5">
+                <li v-for="n in notCounted" :key="n.party">{{ n.text }}</li>
+              </ul>
+              <p v-if="owner" data-test="dist-not-counted-fix">
+                {{ t('dist.notCounted.fix') }}
+                <RouterLink class="link" to="/members">{{
+                  t('dist.notCounted.link')
+                }}</RouterLink>
+              </p>
+            </div>
           </section>
 
           <!-- The funds: a table from 640 px, labelled cards below (Q5).

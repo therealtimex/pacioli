@@ -68,9 +68,6 @@ export const gstRouteProps = (r: {
 
 type T = (key: string, params?: Record<string, string | number>) => string;
 
-/** A number as shown, its hyphens non-breaking (never as sent). */
-export const shownGst = (n: string) => n.replace(/-/g, '‑');
-
 /** The number as the server stores it: trimmed and uppercased. */
 export const gstToSend = (n: string) => n.trim().toUpperCase();
 
@@ -112,14 +109,10 @@ export function gstSummary(
   choice: GstChoice,
   number: string
 ): string | null {
-  if (choice === 'remove')
-    return t('partyGst.summary.remove', { from: shownGst(from) });
+  if (choice === 'remove') return t('partyGst.summary.remove', { from });
   const to = gstToSend(number);
   if (choice === 'correct' && to)
-    return t('partyGst.summary.correct', {
-      from: shownGst(from),
-      to: shownGst(to),
-    });
+    return t('partyGst.summary.correct', { from, to });
   return null;
 }
 

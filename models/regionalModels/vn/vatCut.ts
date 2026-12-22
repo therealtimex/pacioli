@@ -504,7 +504,7 @@ export async function unitsLeftAtCut(
     others: [...new Set(at8.map((r) => r.name))],
     uncredited: {
       units: Number(uncredited.toFixed(6)),
-      after: room(free + uncredited),
+      after: room(shipped - Math.max(0, claimed - uncredited - byWord)),
       on: [...new Set(onOrder.map((r) => r.name))].filter(
         (name) => total(onOrder.filter((r) => r.name === name)) > 0
       ),

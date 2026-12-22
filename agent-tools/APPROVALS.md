@@ -443,6 +443,8 @@ The answer gives `changed`, `actionId` (the first action recorded, or `null`) an
 | `withdrawCooperativeCharter` | takes back the charter's latest change | `withdraw_cooperative_charter` |
 | `cooperativeMember` | Vietnam, a cooperative: one member admitted, changed or leaving (#113) | `record_cooperative_member` |
 | `withdrawCooperativeMember` | takes back a member's latest change | `withdraw_cooperative_member` |
+| `distributionEntry` | Vietnam, a cooperative: the posted journal entry that was a fiscal year's income distribution, when the accountant's amounts were posted as an ordinary entry (#265): `fiscalYear`, `entry`. It then counts as the year's posted distribution until it is cancelled; the owner only, a Delegate is refused | `name_distribution_entry` |
+| `withdrawDistributionEntry` | takes that back (`change`: its action id); the entry stays posted | `withdraw_distribution_entry` |
 | `scheduleCChoices` | US, a sole proprietor: Schedule C's line F, 471(c) treatment and line J (#172) | `set_schedule_c_choices` |
 | `payee1099` | US: a supplier needs a 1099, or not, with its form, box and TIN (#172). The TIN is write-only: the answer and the action carry its last four at most | `set_party_1099` |
 | `received1099` | US, a sole proprietor: the 1099-NEC and 1099-K forms received, added, changed or removed (#174) | `set_received_1099` |

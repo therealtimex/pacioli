@@ -144,7 +144,7 @@ function refusalFor(invoice: Doc): string | null {
   const name = invoice.name!;
   if (invoice.returnAgainst) return `${name} is itself a credit note`;
   if (invoice.discountAfterTax) {
-    return `${name} applies its discount after tax; credit notes for such invoices are refused until lead decides whether agent tools allow discount after tax (team/core-dev/notes.md, finding 3)`;
+    return `${name} applies its discount after tax; credit notes for such invoices can’t be made by your agent yet. Ask the accountant how to record what is given back`;
   }
   // Task rd2 (#133, the lead's call (a)): a line posted with a negative
   // discount amount (a surcharge, possible before rd2); the core refuses the
@@ -159,8 +159,11 @@ function refusalFor(invoice: Doc): string | null {
   // till sale is returned at the till, in an open session, its loyalty
   // points too. A note made here would name the sale's own session, which
   // has posted (a till sale is submitted only then), and the core refuses
-  // it ("counted for closing"): these words say where to go instead.
+  // it ("counted for closing"): these words say where to go instead. Not to a
+  // till that refuses it too: points in Singapore (task cl1).
   if (invoice.tillSession) {
+    if (invoice.redeemLoyaltyPoints && isSingaporeCompany(invoice.fyo))
+      return `${name} was partly paid with loyalty points, and returns of such sales in Singapore are not supported yet, here or at the till. Ask the accountant how to record what is given back`;
     return `${name} was sold at a till (session ${String(invoice.tillSession)}); return it at the till, in an open session (Till > Sell, Return)${
       invoice.redeemLoyaltyPoints ? ', where its loyalty points go back with the money' : ''
     }`;
@@ -168,7 +171,7 @@ function refusalFor(invoice: Doc): string | null {
   // Issue 201: its points go back with the money, where what they were worth
   // is known. Not in Singapore yet (Invoice.redeemedReturnRefusal).
   if (invoice.redeemLoyaltyPoints) {
-    if (isSingaporeCompany(invoice.fyo)) return `${name} was partly paid with loyalty points, and returns of such sales in Singapore are not supported yet`;
+    if (isSingaporeCompany(invoice.fyo)) return `${name} was partly paid with loyalty points, and returns of such sales in Singapore are not supported yet. Ask the accountant how to record what is given back`;
     if (!(invoice as Invoice).keptLoyaltyValue()) return `it isn't known what the loyalty points on ${name} were worth when it posted, so its return can't be worked out. Ask the accountant how to record what is given back`;
   }
   if (((invoice.pricingRuleDetail as Doc[]) ?? []).length) return `${name} had a pricing rule applied`;

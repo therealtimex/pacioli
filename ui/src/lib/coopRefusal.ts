@@ -99,6 +99,19 @@ function body(
         : null;
     case 'MEMBER_CHANGE_UNDER_CAPITAL':
       return underCapital(d, t, { day, num });
+    // Issue 265: which entry was the year's distribution.
+    case 'DISTRIBUTION_ENTRY_UNFIT':
+      return str(d.entry) && str(d.yearEnd)
+        ? t(key, { entry: String(d.entry), date: day(String(d.yearEnd)) })
+        : null;
+    case 'DISTRIBUTION_ENTRY_OTHER_YEAR':
+      return str(d.entry) && str(d.fiscalYear)
+        ? t(key, { entry: String(d.entry), year: String(d.fiscalYear) })
+        : null;
+    case 'DISTRIBUTION_POSTED':
+      return Array.isArray(d.posted) && d.posted.length
+        ? t(key, { entries: d.posted.map(String).join(', ') })
+        : null;
     case 'ACCOUNT_CLOSED':
       return str(d.account) ? t(key, { account: String(d.account) }) : null;
     case 'CHART_UNKNOWN':

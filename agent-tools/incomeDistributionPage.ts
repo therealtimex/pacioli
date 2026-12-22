@@ -25,10 +25,12 @@ import {
   distributionYear,
   incomeDistribution,
 } from 'models/cooperative/distribution';
+import { namedDistributions } from 'models/cooperative/yearStatements';
 import { fiscalYearOf, statedFiscalYear } from 'models/fiscalYear';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import { listApprovalRecords } from './approvals';
+import { distributionCandidates } from './distributionEntry';
 import { companyCurrency } from './helpers';
 import { distributionView } from './tools/incomeDistribution';
 import type {
@@ -100,6 +102,19 @@ async function entriesOf(
       stale,
     });
   }
+  // Issue 265: the accountant's entry the owner named, while it stands.
+  for (const n of await namedDistributions(fyo, fiscalYear)) {
+    if (n.lapsed) continue;
+    const doc = await fyo.doc.getDoc(ModelNameEnum.JournalEntry, n.entry);
+    out.push({
+      name: n.entry,
+      date: calendarDateString(doc.date) ?? '',
+      status: 'posted',
+      approval: null,
+      stale: null,
+      named: { change: n.change, by: n.approverId, reason: n.reason },
+    });
+  }
   return out;
 }
 
@@ -126,6 +141,7 @@ export async function incomeDistributionPage(
       ...(typeof loss === 'string' ? { loss } : {}),
     };
   }
+  const entries = await entriesOf(fyo, fiscalYear);
   return {
     fiscalYear,
     fromDate,
@@ -138,6 +154,9 @@ export async function incomeDistributionPage(
     note: DISTRIBUTION_PREVIEW_NOTE,
     distribution,
     refusal,
-    entries: await entriesOf(fyo, fiscalYear),
+    entries,
+    candidates: entries.some((e) => e.status === 'posted')
+      ? []
+      : await distributionCandidates(fyo, toDate),
   };
 }

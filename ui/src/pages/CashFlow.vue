@@ -58,6 +58,7 @@ import {
 import Card from '../components/ui/Card.vue';
 import Icon from '../components/ui/Icon.vue';
 import Notice from '../components/ui/Notice.vue';
+import CooperativeStatementNote from '../components/CooperativeStatementNote.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import StatementBar from '../components/StatementBar.vue';
@@ -355,6 +356,7 @@ watch(
             ></Notice
           >
         </template>
+        <CooperativeStatementNote :data="cf.data.value" />
         <StateBlock
           :state="block"
           :rows="8"
