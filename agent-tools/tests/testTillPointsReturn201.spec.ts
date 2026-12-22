@@ -424,7 +424,7 @@ for (const c of COUNTRIES) {
         t.ok(
           points
             ? refused.includes(
-                `${sale} was partly paid with loyalty points, and returns of such sales in Singapore are not supported yet, here or at the till`
+                `${sale} was partly paid with loyalty points, and returns of such sales in Singapore are not supported yet, here or at the till. Ask the accountant how to record what is given back`
               )
             : refused.includes(
                 `${sale} was sold at a till (session ${first}); return it at the till, in an open session`

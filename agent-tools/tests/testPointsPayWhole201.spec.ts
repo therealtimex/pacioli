@@ -210,3 +210,23 @@ test('issue 201: one point less than the whole sale is worked out and posted as 
   await b.fyo.close();
   t.end();
 });
+
+test('issue 201: a sale that comes to less than nothing takes no points, taxed or not', async (t) => {
+  const b = await books('United States');
+  const minus = [{ item: 'A', quantity: 1, rate: b.fyo.pesa(-100) }];
+  const said = await why(() => b.sale(minus, paid(50)));
+  t.ok(said, `refused: ${said}`);
+  // The check on its own, whatever refuses such a sale before it.
+  const doc = b.fyo.doc.getNewDoc('SalesInvoice', {
+    party: 'Member',
+    ...paid(50),
+  }) as Any;
+  doc.netTotal = b.fyo.pesa(-100);
+  t.equal(
+    await why(() => doc.validations.loyaltyPoints(50)),
+    'no need 50 points to purchase this item',
+    'and by the check on the points'
+  );
+  await b.fyo.close();
+  t.end();
+});
