@@ -1036,6 +1036,9 @@ export default language({
     'amounts.discountsLines': 'Rabaty na pozycjach, przed podatkiem',
     'amounts.discountsBothPercent':
       'Rabaty przed podatkiem: na pozycjach i {percent}% od całej faktury',
+    // Task ac1 (issue 253): a line's own discount, as entered.
+    'amounts.lineDiscount': '{item}: rabat',
+    'amounts.lineDiscountEach': '{item}: rabat na jednostkę',
     'amounts.beforeTax': 'Razem przed podatkiem',
     'amounts.tax': 'Podatek',
     'amounts.total': 'Razem',

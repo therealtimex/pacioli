@@ -340,11 +340,20 @@ export function discountProblems(
  * invoice (any way it got there), so every other answer is as before.
  * `applied` is what it takes off, in the invoice's currency, as the
  * invoice now reads it (0 while discounting is off).
+ *
+ * Task ac1 (issue 253): an invoice with discounts on its lines only, taken
+ * after tax (made in the desktop app), says so, as the page can't tell it
+ * from figures that don't agree.
  */
 export function discountView(doc: Doc) {
   const d = doc as DiscountDoc;
-  if (!doc.fieldMap?.discountAmount || !d.hasInvoiceLevelDiscount?.())
-    return {};
+  if (!doc.fieldMap?.discountAmount || !d.hasInvoiceLevelDiscount?.()) {
+    const lines = (doc.items ?? []) as Doc[];
+    return doc.discountAfterTax &&
+      lines.some((r) => r.setItemDiscountAmount || r.itemDiscountPercent)
+      ? { discountAfterTax: true }
+      : {};
+  }
   const byAmount = !!doc.setDiscountAmount;
   return {
     discount: {

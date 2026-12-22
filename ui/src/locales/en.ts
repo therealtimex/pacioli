@@ -951,6 +951,9 @@ export default language({
     'amounts.discountsLines': 'Discounts on the lines, before tax',
     'amounts.discountsBothPercent':
       'Discounts before tax: on the lines, and {percent}% off the whole invoice',
+    // Task ac1 (issue 253): a line's own discount, as entered.
+    'amounts.lineDiscount': '{item}: discount',
+    'amounts.lineDiscountEach': '{item}: discount on each unit',
     'amounts.beforeTax': 'Total before tax',
     'amounts.tax': 'Tax',
     'amounts.total': 'Total',

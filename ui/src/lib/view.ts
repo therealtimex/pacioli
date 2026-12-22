@@ -6,7 +6,7 @@
  * Kept free of Vue and the DOM so `yarn test` can check it under Node.
  */
 import type { RestrictionReleaseFacts } from './restrictions';
-import { sumUnits, toUnits, unitsToString } from './money';
+import { currencyDecimals, sumUnits, toUnits, unitsToString } from './money';
 import {
   isStockSchema,
   stockLines,
@@ -1579,7 +1579,8 @@ export interface DocumentView {
   stockEntries: Record<string, unknown>[];
   /**
    * Issue 245 round 2 (task dw2): the Amounts box, on an invoice with a
-   * discount off the whole invoice or a payment with a write-off; else null.
+   * discount (off the whole invoice or, #253, on its lines alone) or a
+   * payment with a write-off; else null.
    */
   amounts: DocumentAmounts | null;
 }
@@ -1588,7 +1589,7 @@ export interface DocumentView {
 export interface AmountRow {
   /** i18n key of the label. */
   key: string;
-  /** The label's values: `percent` as signed, formatted by the page. */
+  /** The label's values: `percent` as signed, formatted by the page; `item`. */
   params?: Record<string, string>;
   /** A figure, exact (never rounded); absent on a percentage row. */
   amount?: string;
@@ -1638,7 +1639,10 @@ const isSet = (v: unknown) => toUnits(v) !== 0n;
  * points either way, both an amount and a percentage, an unreadable figure,
  * a D of the wrong sign, or an amount the totals don't match.
  */
-function invoiceAmounts(c: Snapshot): DocumentAmounts | null {
+function invoiceAmounts(
+  c: Snapshot,
+  currency: string | null
+): DocumentAmounts | null {
   const page =
     c.discount && typeof c.discount === 'object'
       ? (c.discount as Record<string, unknown>)
@@ -1648,7 +1652,7 @@ function invoiceAmounts(c: Snapshot): DocumentAmounts | null {
   const afterTax = Boolean(page ? page.afterTax : c.discountAfterTax);
   const hasA = isSet(amountIn);
   const hasP = isSet(percentIn);
-  if (!hasA && !hasP) return null;
+  if (!hasA && !hasP) return lineDiscountAmounts(c, currency);
   const a = toUnits(amountIn);
   const p = toUnits(percentIn);
 
@@ -1742,6 +1746,162 @@ function invoiceAmounts(c: Snapshot): DocumentAmounts | null {
     rows: [
       { key: 'amounts.lines', amount: unitsToString(net) },
       ...discountRows,
+      { key: 'amounts.beforeTax', amount: unitsToString(net - d) },
+      { key: 'amounts.tax', amount: unitsToString(tax) },
+      { key: 'amounts.total', amount: unitsToString(grand), total: true },
+    ],
+    fallback: null,
+    unchecked: false,
+  };
+}
+
+const abs = (u: bigint) => (u < 0n ? -u : u);
+const ONE = toUnits('1') as bigint;
+
+/** One line's discount as it is entered, and what it can come to. */
+interface LineDiscount {
+  item: string;
+  /** Off each unit. */
+  each: unknown;
+  percent: unknown;
+  /** Exact, unsigned, before the core rounds it; empty: unreadable. */
+  comesTo: bigint[];
+}
+
+/** The lines with a discount, from a signed snapshot or the view API. */
+function lineDiscounts(c: Snapshot): LineDiscount[] {
+  return rowsOf(c.items).flatMap((r) => {
+    const page =
+      r.discount && typeof r.discount === 'object'
+        ? (r.discount as Record<string, unknown>)
+        : null;
+    const each = page ? page.amount : r.itemDiscountAmount;
+    const percent = page ? page.percent : r.itemDiscountPercent;
+    const hasEach = isSet(each);
+    const hasPercent = isSet(percent);
+    if (!hasEach && !hasPercent) return [];
+    const amount = present(r.amount);
+    const comesTo: (bigint | null)[] = [];
+    if (page) {
+      // The view gives the line after its discount as the core keeps it.
+      const left = present(r.discountedAmount);
+      comesTo.push(
+        amount === null || left === null ? null : abs(amount) - abs(left)
+      );
+    } else {
+      // The snapshot doesn't say which one counts when a line holds both.
+      const quantity = present(r.quantity);
+      const e = toUnits(each);
+      const p = toUnits(percent);
+      if (hasEach)
+        comesTo.push(
+          quantity === null || e === null ? null : abs(e * quantity) / ONE
+        );
+      if (hasPercent)
+        comesTo.push(
+          amount === null || p === null ? null : abs(amount * p) / ONE / 100n
+        );
+    }
+    return [
+      {
+        item: String(r.item ?? ''),
+        each: hasEach ? each : null,
+        percent: hasPercent ? percent : null,
+        comesTo: comesTo.some((x) => x === null) ? [] : (comesTo as bigint[]),
+      },
+    ];
+  });
+}
+
+/** More ways to add up than this isn't worth checking: shown as entered. */
+const MOST_SUMS = 4096;
+
+/**
+ * Task ac1 (#253): an invoice whose only discounts are on its lines: how its
+ * total is reached, as for a discount off the whole invoice. The discount
+ * is what the totals take off (D, as above), shown when it is what the
+ * lines' own discounts come to, each rounded to the currency's smallest
+ * unit as the core rounds it (so within one unit a line). Otherwise each
+ * line's discount is shown as entered, with no arithmetic. Null when no
+ * line has one, or when the totals take none (discounting is off): the
+ * invoice gives no discount then, and reads as one without.
+ */
+function lineDiscountAmounts(
+  c: Snapshot,
+  currency: string | null
+): DocumentAmounts | null {
+  const lines = lineDiscounts(c);
+  if (!lines.length) return null;
+  const asEntered = (fallback: AmountsFallback): DocumentAmounts => ({
+    worked: false,
+    rows: lines.flatMap((l): AmountRow[] => {
+      const params = { item: l.item };
+      const each = toUnits(l.each);
+      const percent = toUnits(l.percent);
+      return [
+        ...(l.each !== null
+          ? [
+              {
+                key: 'amounts.lineDiscountEach',
+                params,
+                amount: each === null ? String(l.each) : unitsToString(each),
+              },
+            ]
+          : []),
+        ...(l.percent !== null
+          ? [
+              {
+                key: 'amounts.lineDiscount',
+                params,
+                percent:
+                  percent === null
+                    ? String(l.percent)
+                    : unitsToString(percent, 0),
+              },
+            ]
+          : []),
+      ];
+    }),
+    fallback,
+    unchecked: fallback !== 'afterTax' && fallback !== 'points',
+  });
+  const net = present(c.netTotal);
+  const grand = present(c.grandTotal);
+  const taxes = rowsOf(c.taxes).map((r) => present(r.amount));
+  const readable =
+    net !== null && grand !== null && taxes.every((u) => u !== null);
+  const tax = (taxes as bigint[]).reduce((x, y) => x + (y ?? 0n), 0n);
+  const d = readable ? net + tax - grand : null;
+  if (d === 0n) return null;
+  if (c.discountAfterTax) return asEntered('afterTax');
+  if (
+    c.redeemLoyaltyPoints ||
+    isSet(c.returnedPointsValue) ||
+    c.loyaltyRedemption ||
+    c.loyaltyReturned
+  )
+    return asEntered('points');
+  if (!readable || d === null) return asEntered('unreadable');
+  if (lines.some((l) => !l.comesTo.length)) return asEntered('unreadable');
+  if (d > 0n === Boolean(c.isReturn)) return asEntered('mismatch');
+  let sums = new Set([0n]);
+  for (const l of lines) {
+    const next = new Set<bigint>();
+    for (const s of sums) for (const x of l.comesTo) next.add(s + x);
+    sums = next;
+    if (sums.size > MOST_SUMS) return asEntered('both');
+  }
+  const slack =
+    (ONE / 10n ** BigInt(currencyDecimals(currency))) * BigInt(lines.length);
+  if (![...sums].some((s) => abs(s - abs(d)) <= slack))
+    return asEntered(
+      lines.some((l) => l.comesTo.length > 1) ? 'both' : 'mismatch'
+    );
+  return {
+    worked: true,
+    rows: [
+      { key: 'amounts.lines', amount: unitsToString(net) },
+      { key: 'amounts.discountsLines', amount: unitsToString(-d) },
       { key: 'amounts.beforeTax', amount: unitsToString(net - d) },
       { key: 'amounts.tax', amount: unitsToString(tax) },
       { key: 'amounts.total', amount: unitsToString(grand), total: true },
@@ -2121,7 +2281,7 @@ export function documentView(
     schemaName === 'Payment'
       ? paymentAmounts(c)
       : schemaName === 'SalesInvoice' || schemaName === 'PurchaseInvoice'
-      ? invoiceAmounts(c)
+      ? invoiceAmounts(c, str(c.currency) ?? companyCurrency)
       : null;
   const moved = amounts?.worked ? MOVED_FIELDS[schemaName] ?? [] : [];
   return {

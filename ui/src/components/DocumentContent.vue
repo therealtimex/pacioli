@@ -204,7 +204,13 @@ const typeName = (
 const amountsFigure = (r: { amount?: string; percent?: string }) =>
   r.amount !== undefined ? amt(r.amount, docCurrency.value) : `${num(r.percent)}%`;
 const amountsLabel = (r: { key: string; params?: Record<string, string> }) =>
-  t(r.key, r.params ? { percent: num(r.params.percent) } : undefined);
+  t(
+    r.key,
+    r.params && {
+      ...r.params,
+      ...(r.params.percent ? { percent: num(r.params.percent) } : {}),
+    }
+  );
 /** Task ga1: a field that is a figure (kept whole, tnum). */
 const isFigure = (key: string) =>
   key.includes('Total') ||
@@ -269,7 +275,7 @@ const isFigure = (key: string) =>
     <slot name="after-fields" />
 
     <!-- Issue 245 round 2 (task dw2, Product/UX dw2-1): how an invoice's
-         total is reached with a discount off the whole invoice, or what a
+         total is reached with a discount (whole-invoice or on lines), or what a
          payment with a write-off settles and moves; worked out from the
          document's own figures (documentAmounts in lib/view.ts), else the
          discount as entered. Below 420 px a long label takes its own line,

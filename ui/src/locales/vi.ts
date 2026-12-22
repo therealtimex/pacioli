@@ -916,6 +916,9 @@ export default language({
     'amounts.discountsLines': 'Chiết khấu trên dòng hàng, trước thuế',
     'amounts.discountsBothPercent':
       'Chiết khấu trước thuế: trên dòng hàng và {percent}% trên cả hóa đơn',
+    // Task ac1 (issue 253): a line's own discount, as entered.
+    'amounts.lineDiscount': '{item}: chiết khấu',
+    'amounts.lineDiscountEach': '{item}: chiết khấu trên mỗi đơn vị',
     'amounts.beforeTax': 'Cộng tiền trước thuế',
     'amounts.tax': 'Thuế',
     'amounts.total': 'Tổng cộng',

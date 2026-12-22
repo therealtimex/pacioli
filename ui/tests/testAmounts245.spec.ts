@@ -330,7 +330,7 @@ test('245 r2 amendment 3: extra precision is kept exactly, never rounded', (t) =
   t.end();
 });
 
-test('245 r2: no box without a whole-invoice discount; the fields as before', (t) => {
+test('245 r2: no box without any discount; the fields as before', (t) => {
   const plain = { ...SALE, discountAmount: '0.00', grandTotal: '109500.00' };
   t.equal(amounts(plain), null, 'no discount');
   t.deepEqual(
@@ -340,8 +340,6 @@ test('245 r2: no box without a whole-invoice discount; the fields as before', (t
     ['field.netTotal', 'field.grandTotal'],
     'Net and Grand total in the grid'
   );
-  const linesOnly = { ...MIXED, discountAmount: '0.00', grandTotal: '1181.60' };
-  t.equal(amounts(linesOnly, 'PLN'), null, 'line discounts only: unchanged');
   const page = {
     ...SALE,
     discountAmount: undefined,
@@ -765,5 +763,273 @@ test('245 r2: a percentage whose totals carry no discount is not worked out', (t
   const a = amounts(pct);
   t.equal(a?.fallback, 'mismatch', 'D = 0: mismatch');
   t.deepEqual(rows(a), [['amounts.discountBefore', '5%']]);
+  t.end();
+});
+
+/* ---- Task ac1 (#253): discounts on the lines alone ---- */
+
+/**
+ * As the core makes it (USD, tax 7.25%): 3 at 33.33 with 7.5% off (7.49925,
+ * rounded to 7.50) and one at 9.99 with nothing off.
+ */
+const LINES: Doc = {
+  ...SALE,
+  name: 'SINV-SYN-253',
+  currency: 'USD',
+  discountAmount: '0.00',
+  items: [
+    {
+      item: 'Beans (sample)',
+      quantity: '3',
+      rate: '33.33',
+      amount: '99.99',
+      itemDiscountAmount: '0.00',
+      itemDiscountPercent: '7.5',
+    },
+    {
+      item: 'Filters (sample)',
+      quantity: '1',
+      rate: '9.99',
+      amount: '9.99',
+      itemDiscountAmount: '0.00',
+      itemDiscountPercent: '0',
+    },
+  ],
+  taxes: [{ account: 'Tax', rate: '7.25', amount: '7.43' }],
+  netTotal: '109.98',
+  grandTotal: '109.91',
+  baseGrandTotal: '109.91',
+};
+const LINES_WORKED = [
+  ['amounts.lines', '109.98'],
+  ['amounts.discountsLines', '-7.50'],
+  ['amounts.beforeTax', '102.48'],
+  ['amounts.tax', '7.43'],
+  ['amounts.total', '109.91', 'total'],
+];
+/** The same as the document page's answer gives it. */
+const LINES_PAGE: Doc = {
+  ...LINES,
+  discountAmount: undefined,
+  discountPercent: undefined,
+  discountAfterTax: undefined,
+  items: [
+    {
+      item: 'Beans (sample)',
+      quantity: 3,
+      amount: '99.99',
+      discount: { percent: 7.5 },
+      discountedAmount: '92.49075',
+    },
+    { item: 'Filters (sample)', quantity: 1, amount: '9.99' },
+  ],
+};
+const line = (o: Doc) => ({
+  item: 'Beans (sample)',
+  quantity: '2',
+  rate: '50.00',
+  amount: '100.00',
+  itemDiscountAmount: '0.00',
+  itemDiscountPercent: '0',
+  ...o,
+});
+
+test('ac1 (issue 253): discounts on the lines alone get the box, from the invoice’s own figures, on an approval and on its page', (t) => {
+  t.deepEqual(rows(amounts(LINES, 'USD')), LINES_WORKED, 'the approval');
+  t.deepEqual(rows(amounts(LINES_PAGE, 'USD')), LINES_WORKED, 'the page');
+  t.notOk(
+    fieldKeys(LINES).some((k) =>
+      ['field.netTotal', 'field.grandTotal'].includes(k)
+    ),
+    'Net and Grand total move into the box'
+  );
+  t.deepEqual(
+    rows(amounts({ ...LINES, schemaName: 'PurchaseInvoice' }, 'USD')),
+    LINES_WORKED,
+    'a bill too'
+  );
+  const back = {
+    ...LINES,
+    isReturn: true,
+    items: [
+      line({
+        quantity: '-2',
+        amount: '-66.66',
+        itemDiscountAmount: '1.11',
+      }),
+    ],
+    taxes: [{ account: 'Tax', amount: '-4.67' }],
+    netTotal: '-66.66',
+    grandTotal: '-69.11',
+  };
+  t.deepEqual(
+    rows(amounts(back, 'USD')),
+    [
+      ['amounts.lines', '-66.66'],
+      ['amounts.discountsLines', '2.22'],
+      ['amounts.beforeTax', '-64.44'],
+      ['amounts.tax', '-4.67'],
+      ['amounts.total', '-69.11', 'total'],
+    ],
+    'a credit note: 1.11 off each of the 2 that come back, signed'
+  );
+  t.end();
+});
+
+const TWO: Doc = { ...LINES, taxes: [], netTotal: '100.00' };
+test('ac1 (issue 253): a line holding an amount and a percentage: right when the total takes one of them, never picked by the page', (t) => {
+  const items = [
+    line({ itemDiscountAmount: '3.00', itemDiscountPercent: '10' }),
+  ];
+  for (const [grandTotal, off] of [
+    ['94.00', '-6.00'],
+    ['90.00', '-10.00'],
+  ])
+    t.deepEqual(
+      rows(amounts({ ...TWO, items, grandTotal }, 'USD'))[1],
+      ['amounts.discountsLines', off],
+      `the total takes ${off}`
+    );
+  const neither = amounts({ ...TWO, items, grandTotal: '92.00' }, 'USD');
+  t.deepEqual(
+    [neither?.fallback, neither?.unchecked, rows(neither)],
+    [
+      'both',
+      true,
+      [
+        ['amounts.lineDiscountEach', '3.00', { item: 'Beans (sample)' }],
+        ['amounts.lineDiscount', '10%', { item: 'Beans (sample)' }],
+      ],
+    ],
+    'neither: both as entered, and said that it can’t be checked'
+  );
+  const many = Array.from({ length: 40 }, (_, i) =>
+    line({
+      itemDiscountAmount: `1.${String(i + 10)}`,
+      itemDiscountPercent: '7',
+    })
+  );
+  t.equal(
+    amounts({ ...TWO, items: many, netTotal: '4000.00', grandTotal: '3.00' })
+      ?.fallback,
+    'both',
+    'forty of them: not tried for ever'
+  );
+  t.end();
+});
+
+test('ac1 (issue 253): what can’t be checked is shown as entered; totals that take no discount give no box', (t) => {
+  const pct = [line({ itemDiscountPercent: '10' })];
+  const read = (o: Doc) => {
+    const a = amounts({ ...TWO, items: pct, grandTotal: '90.00', ...o }, 'USD');
+    return a && [a.worked, a.fallback, a.unchecked];
+  };
+  t.deepEqual(read({}), [true, null, false], '10% off 100.00 is 90.00');
+  t.deepEqual(read({ grandTotal: '89.99' }), [true, null, false], 'a cent');
+  t.deepEqual(read({ grandTotal: '89.98' }), [false, 'mismatch', true], 'two');
+  t.deepEqual(
+    read({ grandTotal: '110.00' }),
+    [false, 'mismatch', true],
+    'the totals add instead'
+  );
+  t.deepEqual(
+    read({ currency: 'VND', grandTotal: '89.00' }),
+    [true, null, false],
+    'đồng: one đồng a line'
+  );
+  t.deepEqual(
+    read({ discountAfterTax: true }),
+    [false, 'afterTax', false],
+    'after tax: expected, not marked'
+  );
+  t.equal(
+    amounts({ ...LINES_PAGE, discountAfterTax: true }, 'USD')?.fallback,
+    'afterTax',
+    'the page’s answer says it too'
+  );
+  t.deepEqual(
+    read({ redeemLoyaltyPoints: true }),
+    [false, 'points', false],
+    'points: likewise'
+  );
+  for (const o of [
+    { grandTotal: 'n/a' },
+    { netTotal: '' },
+    { taxes: [{ account: 'Tax', amount: null }] },
+    { items: [line({ itemDiscountPercent: 'ten' })] },
+    { items: [line({ itemDiscountAmount: '5.00', quantity: null })] },
+  ])
+    t.deepEqual(
+      read(o),
+      [false, 'unreadable', true],
+      `unreadable: ${JSON.stringify(o)}`
+    );
+  t.equal(
+    read({ grandTotal: '100.00' }),
+    null,
+    'discounting is off: no discount is given, so none is shown'
+  );
+  t.equal(read({ items: [line({})] }), null, 'no line has one');
+  t.end();
+});
+
+test('ac1 (issue 253): a line’s discount as entered, said in every language', async (t) => {
+  const was = session.lang;
+  const mixed = {
+    ...TWO,
+    grandTotal: '50.00',
+    items: [
+      line({ itemDiscountPercent: '7.5' }),
+      line({ item: 'Filters (sample)', itemDiscountAmount: '1.10' }),
+    ],
+  };
+  try {
+    for (const [lang, want] of [
+      [
+        'en',
+        [
+          'Beans (sample): discount',
+          '7.5%',
+          'Filters (sample): discount on each unit',
+          '1.10',
+        ],
+      ],
+      [
+        'vi',
+        [
+          'Beans (sample): chiết khấu',
+          '7,5%',
+          'Filters (sample): chiết khấu trên mỗi đơn vị',
+          '1,10',
+        ],
+      ],
+      [
+        'pl',
+        [
+          'Beans (sample): rabat',
+          '7,5%',
+          'Filters (sample): rabat na jednostkę',
+          '1,10',
+        ],
+      ],
+    ] as [typeof session.lang, string[]][]) {
+      session.lang = lang;
+      const html = await renderSfc(
+        path.resolve(__dirname, '../src/components/DocumentContent.vue'),
+        { snapshot: { ...mixed, currency: 'USD' }, lines: false }
+      );
+      const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+      t.ok(
+        want.every((x) => text.includes(x)),
+        `${lang}: ${text.slice(
+          text.indexOf(want[0]),
+          text.indexOf(want[0]) + 140
+        )}`
+      );
+      t.notOk(/\{\w+\}/.test(text), `${lang}: every placeholder filled`);
+    }
+  } finally {
+    session.lang = was;
+  }
   t.end();
 });
