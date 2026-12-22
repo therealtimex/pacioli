@@ -553,6 +553,32 @@ const owner = computed(hasOwnerMenu);
                   >
                 </template>
               </Notice>
+              <!-- Issue 255: a reminder, apart from ready, to the schedules
+                   page at the day, where each account is named. -->
+              <Notice
+                v-if="check.data.value.balancesWithoutSchedule"
+                level="note"
+                data-test="check-no-schedule"
+              >
+                {{
+                  t('close.noSchedule', {
+                    count: String(
+                      check.data.value.balancesWithoutSchedule.count
+                    ),
+                  })
+                }}
+                <template #action>
+                  <router-link
+                    class="link"
+                    :to="{
+                      path: '/schedules',
+                      query: { asOf: check.data.value.toDate },
+                    }"
+                    data-test="check-no-schedule-link"
+                    >{{ t('close.noScheduleLink') }}</router-link
+                  >
+                </template>
+              </Notice>
               <!-- Issue 186: apart from ready, and it stops nothing. -->
               <Notice
                 v-if="ratesCount"

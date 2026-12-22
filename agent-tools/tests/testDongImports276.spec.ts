@@ -3,6 +3,7 @@
  * rate as the bank prints it (vndRate): bills from a CSV import, and drafts
  * made from the lines of a đồng bank statement. All data is made up.
  */
+import { decideApproval } from 'agent-tools/approvals';
 import { decideBatch } from 'agent-tools/batches';
 import { invokeAgentTool } from 'agent-tools/invoke';
 import { approvalsPostingGate } from 'agent-tools/postingGate';
@@ -208,6 +209,28 @@ const importLines = async (account: string, rows: string[]) => {
   return (listed.result as Any).lines.map((l: Any) => l.name) as string[];
 };
 const TOOL = 'create_draft_from_bank_line';
+const approve = async (
+  schemaName: string,
+  name: string,
+  action: 'submit' | 'cancel'
+) => {
+  const r = await write('request_approval', { schemaName, name, action });
+  await decideApproval(
+    fyo,
+    r.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'o',
+      approverKind: 'human',
+      reason: 'issue 276',
+    },
+    TOKEN
+  );
+};
+const cancelEntry = async (name: string) => {
+  await approve('JournalEntry', name, 'cancel');
+  await write('cancel_document', { schemaName: 'JournalEntry', name });
+};
 
 test('a dong bank line, at the rate the bank prints', async (t) => {
   const [line, fee] = await importLines(bank, [
@@ -289,6 +312,69 @@ test('a dong bank line, at the rate the bank prints', async (t) => {
     vndRate: '25400',
   });
   t.equal(await post(paid.draft.name), 1, 'money out posts too');
+
+  // Posted, then cancelled: the line is as good as new, and takes the
+  // bank's rate again.
+  await cancelEntry(paid.draft.name);
+  const cost = {
+    line: fee,
+    type: 'JournalEntry',
+    account: accountName('64227'),
+  };
+  for (const [label, rates, bankCode] of [
+    ['no rate', {}, 'BANK_EXCHANGE_RATE_REQUIRED'],
+    [
+      'exchangeRate',
+      { exchangeRate: '0.000039' },
+      'BANK_EXCHANGE_RATE_NOT_ALLOWED',
+    ],
+  ] as const) {
+    const e = await refused(TOOL, { ...cost, ...rates });
+    t.equal(e.details?.bankCode, bankCode, `after a cancel, ${label}`);
+    t.ok(/give vndRate/.test(e.message), e.message);
+  }
+  const redone = await write(TOOL, { ...cost, vndRate: '25400' });
+  t.ok(redone.created, 'a new draft');
+  t.notEqual(redone.draft.name, paid.draft.name);
+  t.deepEqual(
+    redone.draft.accounts.map((a: Any) => [a.debit, a.credit]).sort(),
+    [
+      ['0.00', '10.00'],
+      ['10.00', '0.00'],
+    ],
+    '254,000 / 25,400'
+  );
+  t.equal(await post(redone.draft.name), 1, 'and it posts');
+  t.end();
+});
+
+test('a line whose entry was cancelled can take a payment instead', async (t) => {
+  const [line] = await importLines(usdBank, ['2026-08-13,-75,parts']);
+  const entry = await write(TOOL, {
+    line,
+    type: 'JournalEntry',
+    account: accountName('64227'),
+  });
+  const payment = { line, type: 'Payment', party: 'US Co' };
+  const e = await refused(TOOL, payment);
+  t.equal(
+    e.details?.bankCode,
+    'BANK_LINE_ALREADY_DRAFTED',
+    'refused while the entry stands'
+  );
+  await approve('JournalEntry', entry.draft.name, 'submit');
+  await write('submit_document', {
+    schemaName: 'JournalEntry',
+    name: entry.draft.name,
+  });
+  t.equal(
+    (await refused(TOOL, payment)).details?.bankCode,
+    'BANK_LINE_ALREADY_DRAFTED',
+    'and once it is posted'
+  );
+  await cancelEntry(entry.draft.name);
+  const made = await write(TOOL, payment);
+  t.deepEqual([made.created, made.line.status], [true, 'Drafted']);
   t.end();
 });
 

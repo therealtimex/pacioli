@@ -151,6 +151,11 @@ export interface PeriodCloseCheck {
     accounts: { account: string; rootType: string; balance: string }[];
   };
   /**
+   * Issue 255: balances in advance no schedule covers at toDate, a reminder
+   * (ready is unchanged); absent when none.
+   */
+  balancesWithoutSchedule?: { count: number; accounts: unknown[] };
+  /**
    * Task vn12 (issue 116): opening stock counted twice, until the entry that
    * takes it out (`entries`, its drafts) posts. Apart from ready.
    */

@@ -1454,6 +1454,7 @@ const typeName = (
                   :total="item.snapshot && contentOf(item.snapshot).grandTotal"
                   :currency="companyCurrency"
                   :settled="Boolean(batch.decision || item.posted)"
+                  :batch="item.position > 1"
                   class="mt-2 ml-0 sm:ml-11"
                 />
                 <!-- Issue 197: points its sale earned that later sales used. -->

@@ -10,6 +10,8 @@ import { linesOf } from './allocationCompany';
 import { Any } from './fa3Company';
 import { M, returnsCompany } from './returnsCompany';
 
+const tokenBefore = process.env.PACIOLI_APPROVER_TOKEN;
+
 type Company = Awaited<ReturnType<typeof returnsCompany>>;
 const inCompany = (
   title: string,
@@ -528,4 +530,10 @@ inCompany('an opening', async (t, c) => {
     [['O', 'reduced', 5 * M]],
     'and so is one dated before it but entered after'
   );
+});
+
+test('restore the token', (t) => {
+  if (tokenBefore === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+  else process.env.PACIOLI_APPROVER_TOKEN = tokenBefore;
+  t.end();
 });

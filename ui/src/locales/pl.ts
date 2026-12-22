@@ -1075,6 +1075,14 @@ export default language({
       'Całe {value} zapłacono punktami, więc zwraca {points}, bez pieniędzy.',
     'pointsBack.givesNone':
       'Zwraca {money}. Pozostałe {value} zapłacono punktami, ale nie wraca żaden punkt: punkty wracają tylko w całości, a ta część nie daje całego punktu. Jeśli z {sale} wróci więcej towaru, zwróć go razem.',
+    'pointsBack.drafted':
+      'W wersji roboczej zwrot obejmował {money} i {points}. Przeliczono go według obecnego stanu pozostałych zwrotów do {sale}.',
+    'pointsBack.draftedInBatch':
+      'W wersji roboczej zwrot obejmował {money} i {points}. Przeliczono go z uwzględnieniem wcześniejszych zwrotów do {sale}, także tych z tej partii.',
+    'pointsBack.now':
+      'To się zmieniło po prośbie o zatwierdzenie: teraz zwrot obejmowałby {money} i {points}. Nie można go zaksięgować, dopóki nie poprosisz ponownie o zatwierdzenie.',
+    'pointsBack.asDrafted':
+      'To dane z wersji roboczej. Zostaną przeliczone przy prośbie o zatwierdzenie.',
     'pointsBack.stays':
       'Cały towar z {sale} wrócił, ale {value} zapłacone punktami ({points}) nie wraca: zmieniono rabat lub podatek na zwrocie, więc towar wyszedł taniej niż przy sprzedaży.',
     'pointsBack.until': 'Ostatni dzień ich użycia: {date}.',
@@ -6028,6 +6036,8 @@ export default language({
     // Issue 186: balances in another currency at no revaluation's rate.
     'close.equityOut': 'Kapitał liczony poza kapitałem własnym na koniec okresu: {count}',
     'close.equityOutLink': 'Zobacz w bilansie',
+    'close.noSchedule': 'Konta z saldem opłaconym lub otrzymanym z góry i bez harmonogramu: {count}. Nadal możesz zamknąć miesiąc.',
+    'close.noScheduleLink': 'Zobacz konta',
     'close.rates.title': 'Salda w innej walucie do sprawdzenia: {count}',
     'close.rates.see': 'Pokaż je',
     'close.rates.help': 'Nie znaleziono dla nich przeszacowania z dnia {date} albo zmieniły się po nim. Jeśli kurs się nie zmienił, nie trzeba nic robić. W przeciwnym razie poproś agenta o ich przeszacowanie.',
@@ -7378,6 +7388,9 @@ export default language({
       'Pozostałe kwoty harmonogramów nie zgadzają się z księgą główną na dzień {date}.',
     'schedules.noTieHelp':
       'Poniżej saldo każdego konta w księdze, pozostała kwota i różnica: zwykle to zapis wprowadzony ręcznie, nie przez harmonogram.',
+    // issue 255 (balances with no schedule), issues 282 and 283.
+    'schedules.without': 'Salda opłacone lub otrzymane z góry bez harmonogramu na dzień {date}',
+    'schedules.changed': 'Harmonogramy zmienione przez anulowanie lub zwrot',
     'schedules.schedule': 'Harmonogram',
     'schedules.months': 'Miesiące',
     'schedules.total': 'Kwota',

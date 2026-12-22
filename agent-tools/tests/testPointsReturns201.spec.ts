@@ -10,48 +10,35 @@ import {
 import * as returnedPoints from 'models/baseModels/Invoice/returnedPoints';
 import { restorePostedPrograms } from 'models/baseModels/Invoice/postedProgram';
 import { adjustingEInvoiceOf } from 'models/einvoice/einvoiceBlock';
-import { redeemableLoyaltyPoints, returnedPointsSpent } from 'models/helpers';
+import { returnedPointsSpent } from 'models/helpers';
 import Database from 'better-sqlite3';
 import { spawnSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { postedLoyaltyValueOnOpen } from 'server/postedLoyaltyValueOnOpen';
-import {
-  closeCore,
-  getFyo,
-  initCore,
-  resolveSetupWizardOptions,
-} from 'server/core';
+import { closeCore, getFyo, initCore } from 'server/core';
 import { outstandingProblems } from 'scripts/books/invoiceOutstanding';
-import setupInstance from 'setup/setupInstance';
-import { allowAllPostingGateForTests, getTestFyo } from 'tests/helpers';
+import { getTestFyo } from 'tests/helpers';
 import {
   decideApproval,
   describeApproval,
-  documentContentOf,
   getApproval,
   requestApproval,
 } from '../approvals';
-import { postUiBatch } from '../approverPost';
-import { decideBatch, getBatchItems, requestBatchApproval } from '../batches';
+import { getBatchItems } from '../batches';
 import { sweep } from '../einvoice/issues';
 import { invokeAgentTool } from '../invoke';
 import { withPointsBack } from '../approvalPointsBack';
 import { pointsBackOf } from '../pointsBack';
 import { getPdfEngine } from '../print/pdfEngine';
 import { printModel } from '../print/printModel';
-import { approvalsPostingGate } from '../postingGate';
-import {
-  closedAtEnd,
-  closingTest as test,
-  sharedAsBefore,
-} from './returnsWithin';
+import { books, gate, signed, TOKEN, why } from './pointsBooks';
+import type { Books } from './pointsBooks';
+import { closingTest as test, sharedAsBefore } from './returnsWithin';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
-
-let seq = 0;
 
 /** The company's today, for what is only said (pointsBack.ts). */
 const realToday = zone.companyToday;
@@ -59,249 +46,6 @@ const itIs = (day: string | null) =>
   Object.assign(zone, {
     companyToday: day ? () => Promise.resolve(day) : realToday,
   });
-
-/** Open for the set-up; `gated` on, it posts only what was approved. */
-let gated = false;
-const gateOfTests = {
-  ...approvalsPostingGate,
-  check: (...a: Any[]) =>
-    ((gated ? approvalsPostingGate : allowAllPostingGateForTests) as Any).check(
-      ...a
-    ),
-  confirmed: (...a: Any[]) =>
-    gated ? (approvalsPostingGate as Any).confirmed(...a) : Promise.resolve(),
-} as typeof approvalsPostingGate;
-
-async function books(country: string, dbPath = ':memory:') {
-  const us = country !== 'Vietnam';
-  const k = us ? 1 : 1000;
-  const fyo = closedAtEnd(getTestFyo({ postingGate: gateOfTests }));
-  await setupInstance(
-    dbPath,
-    await resolveSetupWizardOptions(fyo, {
-      country,
-      companyName: 'Points Co',
-      fiscalYearStart: '2026-01-01',
-    } as Any),
-    fyo
-  );
-  const account = async (name: string, like: string, rootType: string) => {
-    const [found] = (await fyo.db.getAllRaw('Account', {
-      fields: ['name'],
-      filters: { isGroup: false, name: ['like', like] },
-    })) as Any[];
-    if (found) return found.name as string;
-    const [parent] = (await fyo.db.getAllRaw('Account', {
-      fields: ['name'],
-      filters: { isGroup: true, rootType },
-    })) as Any[];
-    const doc = fyo.doc.getNewDoc('Account', {
-      name,
-      rootType,
-      parentAccount: parent.name,
-    } as Any);
-    await doc.sync();
-    return doc.name as string;
-  };
-  const income = await account('Sales', us ? 'Sales' : '5111%', 'Income');
-  const debtors = us ? 'Debtors' : '131 - Phải thu của khách hàng';
-  const expense = await account(
-    'Points given',
-    us ? 'Points given' : '6421%',
-    'Expense'
-  );
-  const other = await account(
-    'Other cost',
-    us ? 'Other cost' : '6422%',
-    'Expense'
-  );
-  const tax = await account(
-    'Tax owed',
-    us ? 'Tax owed' : '33311%',
-    'Liability'
-  );
-  const discount = await account(
-    'Discounts',
-    us ? 'Discounts' : '521%',
-    'Income'
-  );
-  for (const rate of [10, 5, 7.25])
-    await fyo.doc
-      .getNewDoc('Tax', {
-        name: `T${rate}`,
-        details: [{ account: tax, rate }],
-      } as Any)
-      .sync();
-  await fyo.singles.AccountingSettings!.setAndSync({
-    enableDiscounting: true,
-    discountAccount: discount,
-  } as Any);
-  for (const name of ['A', 'B', 'C', 'D'])
-    await fyo.doc
-      .getNewDoc('Item', {
-        name,
-        rate: fyo.pesa(100 * k),
-        for: 'Both',
-        itemType: 'Service',
-        incomeAccount: income,
-      } as Any)
-      .sync();
-  const write = async (tool: string, input: Any) =>
-    (
-      (await invokeAgentTool(fyo, tool, {
-        idempotencyKey: `points-return-${++seq}`,
-        agentId: 'p',
-        reason: 'test',
-        ...input,
-      })) as Any
-    ).result;
-  const club = async (name: string, extra: Any = {}) =>
-    await write('create_loyalty_program', {
-      name,
-      fromDate: '2020-01-01',
-      toDate: '2099-12-31',
-      tiers: [{ name: 'M', pointsPerUnit: 1, minimumSpent: '0.00' }],
-      pointValue: k,
-      expiryDays: 30,
-      expenseAccount: expense,
-      ...extra,
-    });
-  await club('Club');
-
-  const make = async (party: string, extra: Any, date: string) => {
-    const doc = fyo.doc.getNewDoc('SalesInvoice', {
-      party,
-      account: debtors,
-      date: new Date(date),
-      ...extra,
-    } as Any) as Any;
-    await doc.sync();
-    return doc;
-  };
-  let customers = 0;
-  /** A customer who earned `earned` points (000s in VND) on 1 March. */
-  const customer = async (earned: number, program = 'Club') => {
-    const name = `Customer ${++customers}`;
-    await fyo.doc
-      .getNewDoc('Party', {
-        name,
-        role: 'Customer',
-        loyaltyProgram: program,
-        defaultAccount: debtors,
-      } as Any)
-      .sync();
-    const sale = await make(
-      name,
-      {
-        loyaltyProgram: program,
-        items: [
-          { item: 'A', quantity: 1, rate: fyo.pesa(earned), account: income },
-        ],
-      },
-      '2026-03-01'
-    );
-    await sale.submit();
-    return name;
-  };
-  const line = (quantity: number, extra: Any = {}) => ({
-    item: 'A',
-    quantity,
-    rate: fyo.pesa(100 * k),
-    account: income,
-    ...extra,
-  });
-  const draftSale = async (
-    party: string,
-    points: number,
-    items: Any[] = [line(2, { tax: 'T10' })],
-    { date = '2026-03-10', program = 'Club', ...extra }: Any = {}
-  ) => {
-    return await make(
-      party,
-      {
-        loyaltyProgram: program,
-        redeemLoyaltyPoints: true,
-        loyaltyPoints: points,
-        items,
-        ...extra,
-      },
-      date
-    );
-  };
-  const sell = async (...of: Parameters<typeof draftSale>) => {
-    const sale = await draftSale(...of);
-    await sale.submit();
-    return sale;
-  };
-  /** A draft return of `quantities`, by line (0 leaves it out). */
-  const draft = async (
-    sale: Any,
-    quantities?: number[],
-    date = '2026-03-20'
-  ) => {
-    const ret = (await sale.getReturnDoc())!;
-    ret.date = new Date(date);
-    ret.returnReason = 'test';
-    if (quantities) {
-      const by = new Map<string, number>(
-        sale.items.map((row: Any, i: number) => [row.item, quantities[i] ?? 0])
-      );
-      ret.items = ret.items.filter((row: Any) => by.get(row.item));
-      for (const row of ret.items)
-        await row.set('quantity', -by.get(row.item)!);
-      await ret.runFormulas();
-    }
-    await ret.sync();
-    return ret;
-  };
-  const ledger = async (names: string[]) => {
-    const net = new Map<string, number>();
-    for (const r of (await fyo.db.getAllRaw('AccountingLedgerEntry', {
-      fields: ['account', 'debit', 'credit'],
-      filters: { referenceName: ['in', names] },
-    })) as Any[])
-      net.set(
-        r.account,
-        Math.round(
-          ((net.get(r.account) ?? 0) + Number(r.debit) - Number(r.credit)) * 100
-        ) / 100
-      );
-    return net;
-  };
-  const program = async (name = 'Club') => {
-    const doc = (await fyo.doc.getDoc('LoyaltyProgram', name)) as Any;
-    await doc.load();
-    return doc;
-  };
-  const can = async (party: string, on: string) =>
-    await redeemableLoyaltyPoints(fyo, party, on);
-  return {
-    fyo,
-    write,
-    k,
-    us,
-    accounts: { income, debtors, expense, other, tax, discount },
-    customer,
-    club,
-    line,
-    sell,
-    draftSale,
-    draft,
-    ledger,
-    program,
-    can,
-  };
-}
-type Books = Awaited<ReturnType<typeof books>>;
-
-const why = async (fn: () => Promise<unknown>) => {
-  try {
-    await fn();
-    return '';
-  } catch (err) {
-    return (err as Error).message;
-  }
-};
 
 type Case = [
   what: string,
@@ -1356,8 +1100,6 @@ test('issue 201: what stays refused', async (t) => {
   t.end();
 });
 
-const TOKEN = 'synthetic-approver-token-201';
-
 test('issue 201: an agent drafts it, a person approves it, and the cancel', async (t) => {
   itIs('2026-04-10');
   const b = await books('United States');
@@ -1376,6 +1118,7 @@ test('issue 201: an agent drafts it, a person approves it, and the cancel', asyn
       '-105.00',
       {
         sale: sale.name,
+        money: '105.00',
         program: 'Club',
         points: 5,
         value: '5.00',
@@ -1408,18 +1151,7 @@ test('issue 201: an agent drafts it, a person approves it, and the cancel', asyn
       TOKEN
     );
   /** With the gate on, as an agent posts: only what was approved. */
-  const post = async (name: string) => {
-    const was = process.env.PACIOLI_APPROVER_TOKEN;
-    gated = true;
-    process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
-    try {
-      await b.write('submit_document', { schemaName: 'SalesInvoice', name });
-    } finally {
-      gated = false;
-      if (was === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
-      else process.env.PACIOLI_APPROVER_TOKEN = was;
-    }
-  };
+  const post = gate(b).post;
 
   t.ok((await why(() => post(note.name))).length, 'not without an approval');
   const asked = await ask(note.name, 'submit');
@@ -1439,6 +1171,7 @@ test('issue 201: an agent drafts it, a person approves it, and the cancel', asyn
     await facts(id),
     {
       sale: sale.name,
+      money: '105.00',
       program: 'Club',
       points: 5,
       value: '5.00',
@@ -1518,87 +1251,6 @@ test('issue 201: an agent drafts it, a person approves it, and the cancel', asyn
   t.end();
 });
 
-/** Through the real gate: asked for, decided and posted. */
-function gate(b: Books) {
-  const withGate = async <T>(fn: () => Promise<T>) => {
-    const was = process.env.PACIOLI_APPROVER_TOKEN;
-    gated = true;
-    process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
-    try {
-      return await fn();
-    } finally {
-      gated = false;
-      if (was === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
-      else process.env.PACIOLI_APPROVER_TOKEN = was;
-    }
-  };
-  const decision = (verb: 'approve' | 'reject') =>
-    ({
-      decision: verb,
-      approverId: 'Owner',
-      approverKind: 'human',
-      reason: 'read',
-    } as Any);
-  return {
-    withGate,
-    ask: async (name: string, action: 'submit' | 'cancel' = 'submit') => {
-      const r = (await requestApproval(b.fyo, {
-        schemaName: 'SalesInvoice',
-        name,
-        action,
-        agentId: 'p',
-        reason: 'test',
-      } as Any)) as Any;
-      return (r.record ?? r).id as string;
-    },
-    askBatch: async (names: string[]) =>
-      (
-        await requestBatchApproval(b.fyo, {
-          documents: names.map((name) => ({
-            schemaName: 'SalesInvoice',
-            name,
-          })) as Any,
-          agentId: 'p',
-          reason: 'test',
-          key: `points-batch-${++seq}`,
-          draftedBy: 'Dee',
-        })
-      ).batch.id,
-    decide: (id: string, verb: 'approve' | 'reject' = 'approve') =>
-      withGate(() => decideApproval(b.fyo, id, decision(verb), TOKEN)),
-    decideBatch: (id: string) =>
-      withGate(() => decideBatch(b.fyo, id, decision('approve'), TOKEN)),
-    post: (name: string) =>
-      withGate(() =>
-        b.write('submit_document', { schemaName: 'SalesInvoice', name })
-      ),
-    postBatch: (id: string) =>
-      withGate(() => postUiBatch(b.fyo, id, 'Dee')) as Promise<Any>,
-    /** [money, points, value], as stored; and whether it has posted. */
-    figures: async (name: string) => {
-      const doc = (await b.fyo.doc.getDoc('SalesInvoice', name, {
-        skipDocumentCache: true,
-      })) as Any;
-      return {
-        posted: !!doc.submitted,
-        of: [
-          doc.grandTotal.float,
-          Number(doc.loyaltyPoints),
-          Number(doc.postedLoyaltyValue),
-        ],
-      };
-    },
-  };
-}
-const signed = (snapshot: Any) => {
-  const of = documentContentOf(snapshot) as Any;
-  return [
-    Number(of.grandTotal),
-    Number(of.loyaltyPoints),
-    Number(of.returnedPointsValue),
-  ];
-};
-
 test('issue 201: two returns of one sale, approved together or one by one', async (t) => {
   const b = await books('United States');
   const g = gate(b);
@@ -1632,29 +1284,14 @@ test('issue 201: two returns of one sale, approved together or one by one', asyn
 
   // 1 point over two items: each draft alone would give it back.
   const odd = await together(1);
-  const [first, second] = odd.now;
+  t.equal(odd.stopped ?? null, null, 'one point between them: both post');
+  for (const { name, posted, of, signed: was } of odd.now)
+    t.deepEqual([posted, of], [true, was], `${name} posts what was signed`);
   t.deepEqual(
-    [first.posted, first.of],
-    [true, first.signed],
-    'one point between them: the first posts what was signed'
+    odd.now.map(({ of }) => of[1]),
+    [1, 0],
+    'the first gives the point back, the second none (issue 273)'
   );
-  t.deepEqual(
-    [odd.stopped?.name, odd.stopped?.code, second.posted],
-    [second.name, 'APPROVAL_STALE', false],
-    'and the batch stops at the second, which gives none now'
-  );
-  const again = await g.ask(second.name);
-  await g.decide(again);
-  await g.post(second.name);
-  t.deepEqual(
-    await g.figures(second.name),
-    {
-      posted: true,
-      of: signed((await getApproval(b.fyo, again))!.snapshot),
-    },
-    'asked for again, it posts with what is left'
-  );
-  t.equal((await g.figures(second.name)).of[1], 0, 'no point');
 
   const [one, other] = await pair(1);
   const ids = [await g.ask(one), await g.ask(other)];

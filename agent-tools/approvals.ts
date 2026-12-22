@@ -142,6 +142,7 @@ import {
   pricingDriftFacts,
 } from './tools/pricingApply';
 import { customerAccountingNotOverThreshold } from './tools/sgGstF5';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { srcaSNoCustomerGst } from 'models/baseModels/Invoice/invoiceNow';
 import { assertNotOverReturn, assertOverReturnNotApproved } from './overReturn';
 import {
@@ -149,6 +150,7 @@ import {
   assertRedeemedReturnNotApproved,
   assertReturnedPointsUnspent,
 } from './redeemedReturn';
+import { returnsMovedSentence, returnsMovedSince } from './returnsMoved';
 import {
   assertSettlesWhatIsOwed,
   settledAtDecision,
@@ -804,10 +806,46 @@ export async function projectForPosting(doc: Doc): Promise<Doc> {
     doc._setChildDocsIdx();
     doc._setChildDocsParent();
     await doc._applyFormula();
+    // Issue 273: the formulas work out the money and the points a return gives
+    // back; what the points are worth, its save does in validate.
+    await (doc as Partial<Invoice>).keepReturnedPointsValue?.();
   } finally {
     doc._syncing = wasSyncing;
   }
   return doc;
+}
+
+/** Whether a stored document is a return of a sale paid with points. */
+async function givesPointsBack(fyo: Fyo, schemaName: string, name: string) {
+  if (schemaName !== 'SalesInvoice') return false;
+  const [row] = (await fyo.db.getAllRaw(schemaName, {
+    fields: ['returnAgainst', 'redeemLoyaltyPoints', 'tillSession'],
+    filters: { name },
+  })) as Record<string, unknown>[];
+  return !!row?.returnAgainst && !!row.redeemLoyaltyPoints && !row.tillSession;
+}
+
+/**
+ * Issue 273: a return, after those its batch posts before it. Never cached
+ * (getDoc caches what it loads): whoever opens or saves the draft next must
+ * not get this instance.
+ */
+async function loadPlanned(
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  planned: Invoice[]
+): Promise<Doc> {
+  const ret = fyo.doc.getNewDoc(schemaName, { name }, false) as Invoice;
+  await ret.load();
+  ret._plannedBefore = [...planned];
+  return ret;
+}
+
+/** Counts `doc` as posted for its batch's later returns (loadProjected). */
+export function planReturn(planned: Invoice[], doc: Doc): void {
+  const ret = doc as Invoice;
+  if (ret._plannedBefore && !ret.submitted && !ret.cancelled) planned.push(ret);
 }
 
 /** Load a fresh instance and project it (see projectForPosting). */
@@ -815,9 +853,15 @@ export async function loadProjected(
   fyo: Fyo,
   schemaName: string,
   name: string,
-  field = 'name'
+  field = 'name',
+  /** Issue 273: in a batch, the returns of points sales posted before it. */
+  planned?: Invoice[]
 ) {
-  return projectForPosting(await loadPostable(fyo, schemaName, name, field));
+  const doc =
+    planned && (await givesPointsBack(fyo, schemaName, name))
+      ? await loadPlanned(fyo, schemaName, name, planned)
+      : await loadPostable(fyo, schemaName, name, field);
+  return projectForPosting(doc);
 }
 
 /** The snapshot stored on an approval must hash to its contentHash. */
@@ -2874,6 +2918,8 @@ export async function decideApproval(
         12
       )}…, now ${currentHash.slice(0, 12)}…).${einvoiceMovedSentence(
         moved
+      )}${returnsMovedSentence(
+        await returnsMovedSince(doc, approval.requestedAt)
       )} Nothing was approved; the agent must request a new approval for the current content.`,
       {
         field: 'id',
@@ -2892,7 +2938,12 @@ export async function decideApproval(
       await postingOf(doc),
       (a) => fyo.format(fyo.pesa(a), 'Currency')
     );
-    if (difference) throw postsDifferentlyAtDecision(approval, difference);
+    if (difference)
+      throw postsDifferentlyAtDecision(
+        approval,
+        difference,
+        returnsMovedSentence(await returnsMovedSince(doc, approval.requestedAt))
+      );
   }
   // Issue 215 (lead): nor one posting would refuse for goods a later outflow
   // took, as the request refuses it (#63); its cost reads, so only asked.
@@ -3145,7 +3196,9 @@ export function closingStaleAtDecision(
 
 function postsDifferentlyAtDecision(
   approval: ApprovalRecord,
-  d: PostingDifference
+  d: PostingDifference,
+  /** Issue 273: another return of its sale, if that is why. */
+  because: string
 ): AgentToolError {
   if (d.moved && approval.schemaName === 'Payment')
     return new AgentToolError(
@@ -3164,9 +3217,10 @@ function postsDifferentlyAtDecision(
       approval.name
     } posts differently than when approval ${approval.id} was requested: ${
       d.account
-    }${d.party ? ` (${d.party})` : ''} ${d.approved} requested, ${
-      d.now
-    } now. Something it depends on changed after the request (master data such as the write-off account). Nothing was approved; request approval again: a new request takes a fresh preview.`,
+    }${d.party ? ` (${d.party})` : ''} ${d.approved} requested, ${d.now} now.${
+      because ||
+      ' Something it depends on changed after the request (master data such as the write-off account).'
+    } Nothing was approved; request approval again: a new request takes a fresh preview.`,
     { field: 'id', approvalId: approval.id, difference: d }
   );
 }
@@ -3195,6 +3249,8 @@ export async function findCurrentApproval(
      * with a stored posting is used only if they are equal.
      */
     postingNow: () => Promise<PostingLine[]>;
+    /** Issue 273: the document, for what else changed what it posts. */
+    doc?: Doc;
   }
 ): Promise<ApprovalRecord> {
   const { schemaName, name, action, currentContent } = args;
@@ -3317,8 +3373,11 @@ export async function findCurrentApproval(
   // Lead r13 item 1: the first approval (newest first) that verifies and
   // posts what it was approved for. One whose stored posting differs from
   // what the document posts now is passed over and named below.
-  let postsDifferently: { id: string; difference: PostingDifference } | null =
-    null;
+  let postsDifferently: {
+    id: string;
+    requestedAt: string | null;
+    difference: PostingDifference;
+  } | null = null;
   let now: PostingLine[] | null = null;
   // #87 (lead r164): approved under a key today's can't check. Passed over
   // (a newer request may be pending or approved), and refused below with
@@ -3351,7 +3410,11 @@ export async function findCurrentApproval(
         fyo.format(fyo.pesa(a), 'Currency')
       );
       if (difference) {
-        postsDifferently ??= { id: candidate.id, difference };
+        postsDifferently ??= {
+          id: candidate.id,
+          requestedAt: candidate.requestedAt,
+          difference,
+        };
         continue;
       }
     }
@@ -3388,6 +3451,11 @@ export async function findCurrentApproval(
       name,
       approvalId: postsDifferently.id,
       difference: postsDifferently.difference,
+      because: returnsMovedSentence(
+        args.doc
+          ? await returnsMovedSince(args.doc, postsDifferently.requestedAt)
+          : null
+      ),
     });
   }
 
@@ -3424,6 +3492,10 @@ export async function findCurrentApproval(
     stale.snapshot,
     documentContentOf(currentContent)?.einvoice
   );
+  // Issue 273: another return is the reason, so no guess at one.
+  const moved = returnsMovedSentence(
+    args.doc ? await returnsMovedSince(args.doc, stale.requestedAt) : null
+  );
   throw new AgentToolError(
     'APPROVAL_STALE',
     `${schemaName} ${name} would not ${verb} what approval ${stale.id} (${
@@ -3431,12 +3503,13 @@ export async function findCurrentApproval(
     }) covers: the approval is for content ${stale.contentHash.slice(
       0,
       12
-    )}…, the document as it would post now is ${currentHash.slice(
-      0,
-      12
-    )}… (the draft was edited, or master data such as a Tax template changed).${einvoiceMovedSentence(
+    )}…, the document as it would post now is ${currentHash.slice(0, 12)}…${
+      moved
+        ? ''
+        : ' (the draft was edited, or master data such as a Tax template changed)'
+    }.${einvoiceMovedSentence(
       einvoiceMoved
-    )} Call request_approval again for the current content. ${nothing}`,
+    )}${moved} Call request_approval again for the current content. ${nothing}`,
     {
       ...base,
       approvalId: stale.id,
@@ -3459,6 +3532,7 @@ export async function requireCurrentApproval(
     action,
     currentContent: approvalContent(doc, action),
     postingNow: () => postingOf(doc),
+    doc,
   });
 }
 

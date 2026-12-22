@@ -16,6 +16,8 @@ import { linesOf } from './allocationCompany';
 import { Any } from './fa3Company';
 import { M, returnsCompany } from './returnsCompany';
 
+const tokenBefore = process.env.PACIOLI_APPROVER_TOKEN;
+
 const SEEDS = (process.env.AL1_SEEDS ?? '283001,283002,283003,283004')
   .split(',')
   .map(Number);
@@ -198,3 +200,9 @@ for (const seed of SEEDS)
     t.equal(posted(), left(), 'in order: exactly what is left');
     await ties('at the end');
   });
+
+test('restore the token', (t) => {
+  if (tokenBefore === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+  else process.env.PACIOLI_APPROVER_TOKEN = tokenBefore;
+  t.end();
+});
