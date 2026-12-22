@@ -618,7 +618,7 @@ export const PAYMENT_MONEY_LABELS: Record<
     paid: 'Số tiền đã chi',
     // finance-architect (rcp1): "đã tất toán" would say the whole debt is
     // closed, and a payment can settle a part of it.
-    closed: 'Chênh lệch được ghi giảm',
+    closed: 'Chênh lệch ghi giảm',
     settled: 'Tổng công nợ được ghi giảm',
   },
   pl: {
@@ -1696,7 +1696,7 @@ function draw(
       for (const f of m.payment.for) {
         l.need(13);
         l.text(f.referenceName, valueX);
-        l.text(money(f.amount), MARGIN + 300, { right: true });
+        l.text(money(f.amount), valueX + 210, { right: true });
         l.y -= 13;
       }
     }

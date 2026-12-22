@@ -10,6 +10,9 @@
  * - The statement PDF and its CSV: the payment's line is the money, and a
  *   second line closes the difference; the balance runs through both, and
  *   the closing balance, open items and ageing are as before.
+ * - Made through the core, as an older file may hold them: a payment written
+ *   off in full (nothing received; no payment line on the statement) and a
+ *   refund with a write-off, whose two lines add to the customer's balance.
  * - A payment without a write-off: no new key in either model, the same
  *   strings at the same places, and the same CSV as before the task.
  * - A line whose amount isn't the whole payment's (an association's unit
@@ -49,7 +52,7 @@ const W = {
   paid: { en: 'Amount paid', vi: 'Số tiền đã chi', pl: 'Kwota zapłacona' },
   closed: {
     en: 'Difference closed',
-    vi: 'Chênh lệch được ghi giảm',
+    vi: 'Chênh lệch ghi giảm',
     pl: 'Różnica rozliczona',
   },
   settled: {
@@ -391,6 +394,91 @@ for (const co of COMPANIES) {
       ],
       'the CSV'
     );
+  });
+
+  /** A payment of 110,000 made through the core, posted. */
+  const byCore = async (invoice: string, refund: boolean, writeoff: string) => {
+    const doc = (await fyo.doc.getDoc('SalesInvoice', invoice)) as Any;
+    const p = fyo.doc.getNewDoc('Payment', {}, false) as Any;
+    await p.set('party', CUSTOMER);
+    await p.set('paymentType', refund ? 'Pay' : 'Receive');
+    await p.set('date', new Date('2026-05-04T05:00:00Z'));
+    await p.set('paymentMethod', 'Cash');
+    await p.set('account', refund ? cash : doc.account);
+    await p.set('paymentAccount', refund ? doc.account : cash);
+    await p.set('for', [
+      {
+        referenceType: 'SalesInvoice',
+        referenceName: invoice,
+        amount: fyo.pesa(110000),
+      },
+    ]);
+    await p.set('amount', fyo.pesa(110000));
+    await p.set('writeoff', fyo.pesa(writeoff));
+    await p.sync();
+    await post('Payment', p.name);
+    return p.name as string;
+  };
+
+  test(`${id}: written off in full, and a refund with a write-off`, async (t) => {
+    const { n } = co;
+    const cur = (v: string) => `${v} ${co.currency}`;
+    const sale = await tool('create_draft_sales_invoice', {
+      party: CUSTOMER,
+      date: '2026-05-02',
+      items: [{ item: 'Sample Work', quantity: 1, rate: '110000', tax: null }],
+    });
+    await post('SalesInvoice', sale.name);
+    const whole = await byCore(sale.name, false, '110000');
+    const w = await print(whole, 'en');
+    t.deepEqual(
+      ['Amount received', 'Difference closed', 'Total settled'].map((x) =>
+        after(w.texts, x)
+      ),
+      [cur(n.zero), cur(n.settled), cur(n.settled)],
+      'in full: nothing received'
+    );
+
+    const ret = (await (
+      (await fyo.doc.getDoc('SalesInvoice', inn.invoice)) as Any
+    ).getReturnDoc()) as Any;
+    await ret.set('date', new Date('2026-05-04T05:00:00Z'));
+    await ret.set('returnReason', 'Sample reason');
+    await ret.sync();
+    await post('SalesInvoice', ret.name);
+    const refund = await byCore(ret.name, true, '10000');
+    const r = await print(refund, 'en');
+    t.deepEqual(
+      ['Amount paid', 'Difference closed', 'Total settled'].map((x) =>
+        after(r.texts, x)
+      ),
+      [cur(n.moved), cur(n.off), cur(n.settled)],
+      'the refund: the money paid back'
+    );
+
+    const s = await statement(CUSTOMER, '2026-05-01', '2026-05-31', 'en');
+    t.deepEqual(
+      s.model.lines
+        .filter((l: Any) => l.document === whole)
+        .map((l: Any) => [l.kind, l.amount]),
+      [['Difference closed', '-110000.00']],
+      'in full: only the difference on the statement'
+    );
+    const lines = s.model.lines.filter((l: Any) => l.document === refund);
+    t.deepEqual(
+      lines.map((l: Any) => [l.kind, l.amount]),
+      [
+        ['Pay', '100000.00'],
+        ['Difference closed', '10000.00'],
+      ],
+      'the refund: both lines add to the balance'
+    );
+    t.equal(
+      Number(lines[1].balance) - Number(lines[0].balance),
+      10000,
+      'the balance runs through both'
+    );
+    t.equal(s.model.closing, '0.00', 'the closing balance');
   });
 
   test(`${id}: a payment without a write-off reads as before`, async (t) => {

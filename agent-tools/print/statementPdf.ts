@@ -204,7 +204,7 @@ export const STATEMENT_LABELS: Record<StatementLanguage, Labels> = {
       Receive: 'Thu tiền',
       Pay: 'Chi tiền',
       Journal: 'Bút toán',
-      [DIFFERENCE_CLOSED]: 'Chênh lệch được ghi giảm',
+      [DIFFERENCE_CLOSED]: 'Chênh lệch ghi giảm',
     },
     page: 'Trang {n}',
   },
