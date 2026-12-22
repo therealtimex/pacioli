@@ -233,27 +233,24 @@ export class SalesInvoice extends Invoice {
       if (!this.isReturn) {
         await this.loadTaxBase();
         const totalDiscount = this.getTotalDiscount();
-        let baseGrandTotal;
+        // What the points can pay: the goods with their tax, before the points.
+        // #122: the tax rows are less what the discount and the points carve;
+        // the amount before the points is not. Points that pay for the whole
+        // sale carve all its tax, so no tax row is left (issue 201): the carve
+        // comes back then too. Without tax rows the goods keep their sign: a
+        // sale below nothing takes no points.
+        const rows = (this.taxes ?? []) as Doc[];
+        const goods = this.netTotal as Money;
+        const baseGrandTotal = rows
+          .reduce(
+            (sum, row) => sum.add((row.amount as Money).abs()),
+            rows.length ? goods.abs() : goods
+          )
+          .sub(totalDiscount)
+          .add(this.taxBaseState.carve.discount)
+          .add(this.taxBaseState.carve.loyalty);
 
-        if (!this.taxes!.length) {
-          baseGrandTotal = (this.netTotal as Money).sub(totalDiscount);
-        } else {
-          baseGrandTotal = ((this.taxes ?? []) as Doc[])
-            .map((doc) => doc.amount as Money)
-            .reduce((a, b) => {
-              if (this.isReturn) {
-                return a.abs().add(b.abs()).neg();
-              }
-              return a.add(b.abs());
-            }, (this.netTotal as Money).abs())
-            .sub(totalDiscount)
-            // #122: the tax rows are less what the discount and the points
-            // carve; the amount before the points is not.
-            .add(this.taxBaseState.carve.discount)
-            .add(this.taxBaseState.carve.loyalty);
-        }
-
-        if (baseGrandTotal?.lt(loyaltyPoint)) {
+        if (baseGrandTotal.lt(loyaltyPoint)) {
           throw new ValidationError(
             t`no need ${value as number} points to purchase this item`
           );

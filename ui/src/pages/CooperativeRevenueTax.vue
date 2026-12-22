@@ -9,6 +9,7 @@ import { ownerAct } from '../lib/companies';
 import { amt, day, nonZero } from '../lib/format';
 import { quarterName } from '../lib/householdTax';
 import { errorWords } from '../lib/pageState';
+import { reportsBack } from '../lib/reportPage';
 import { documentTypeName } from '../lib/docTypes';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
@@ -340,6 +341,7 @@ function onQuarter(quarter: string) {
   >
     <PageHeader
       :title="t('coopRevenue.title')"
+      :back="reportsBack()"
       :intro="t('coopRevenue.intro')"
     />
     <StateBlock

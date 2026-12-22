@@ -18,6 +18,7 @@ import { day } from '../lib/format';
 import { wordsIn } from '../lib/household';
 import { quarterName } from '../lib/householdTax';
 import { errorWords } from '../lib/pageState';
+import { reportsBack } from '../lib/reportPage';
 import { kindYears, type RevenueTaxView } from '../lib/revenueTax';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
@@ -117,7 +118,11 @@ function onQuarter(quarter: string) {
 
 <template>
   <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="revenue-tax">
-    <PageHeader :title="t('revenueTax.title')" :intro="t('revenueTax.intro')" />
+    <PageHeader
+      :title="t('revenueTax.title')"
+      :back="reportsBack()"
+      :intro="t('revenueTax.intro')"
+    />
     <div v-if="v" class="space-y-1">
       <Label for="revenue-tax-quarter">{{ t('revenueTax.quarter') }}</Label>
       <Select

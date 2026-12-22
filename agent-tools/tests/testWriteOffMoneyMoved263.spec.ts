@@ -516,6 +516,14 @@ test('approved before, posted after: refused, with a reason that is true in each
     ran.stoppedAt.error
   );
   t.doesNotMatch(ran.stoppedAt.error, /Nothing was posted/);
+  // Its refused payment discarded, the old batch has nothing left to post.
+  await tool('discard_draft', { schemaName: 'Payment', name: second });
+  const over = await read('get_batch_approval', { id: batch });
+  t.equal(
+    (over.batch ?? over).effectiveStatus,
+    'lapsed',
+    'the refused payment discarded, the old batch lapses'
+  );
   const third = await draft('S', day, '11000', '1000');
   const waiting = await made(
     async () =>

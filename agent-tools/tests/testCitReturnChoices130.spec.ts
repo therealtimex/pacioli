@@ -727,6 +727,8 @@ test('sweep 12-19 (Q439 FU 7, Q617 FU 2): a POST with no setting names every one
       named.includes('invoiceNowLegacyIdentity') &&
       named.includes('citReturnChoices') &&
       named.includes('cooperativeRevenueChoice') &&
+      named.includes('distributionEntry') &&
+      named.includes('withdrawDistributionEntry') &&
       named.includes('covenants') &&
       named.includes('requireSecondApprover') &&
       named.includes('addEquityGroup') &&
@@ -744,7 +746,11 @@ test('sweep 12-19 (Q439 FU 7, Q617 FU 2): a POST with no setting names every one
     ),
     'not who, why, or a type change’s day'
   );
-  t.equal(named.length, 53, 'the 53 settings, including the cooperative annual choice');
+  t.equal(
+    named.length,
+    55,
+    'the 55 settings, including the cooperative’s distribution entry and its withdrawal'
+  );
 });
 
 closeTestFyo(fyo, __filename);

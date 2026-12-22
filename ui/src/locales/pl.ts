@@ -1844,6 +1844,7 @@ export default language({
     'statement.columns.yearly': 'Według lat',
     'statement.columns.costCenter': 'Według centrów kosztów',
     'statement.columns.project': 'Według projektów',
+    'statement.cooperative': 'Spółdzielnie muszą stosować okólnik 71/2024 za lata od 2025. Sprawozdania tutaj są zgodne z okólnikiem 133. Nie składaj ich.',
     'statement.frame':
       '{title}: przewija się w bok, gdy jest szersze niż strona',
     'statement.openLedger': '{amount}: księga konta {account}, {column}',
@@ -5073,6 +5074,7 @@ export default language({
     'citReturn.from.G1': 'Nadpłata na 3334 na 1 stycznia.',
     'citReturn.b4.none': 'Nie wskazano kont: 0. Zaznacz powyżej konta kosztów, których nie odlicza się.',
     'citReturn.b4.cash': 'Pacioli nie sprawdza zakupów za co najmniej 5 milionów đồngów opłaconych gotówką. Mogą nie być kosztem podatkowym (dekret 320/2025, art. 9 ust. 1, zmieniony dekretem 441/2026). Zapytaj księgowego.',
+    'citReturn.c2.fund': 'Dochód przekazany na fundusz niepodzielny jest zwolniony z podatku (dekret 320/2025, art. 4 ust. 12). Pacioli nie wpisuje tej kwoty. Zapytaj księgowego.',
     'citReturn.b4.accounts': '(konta {list})',
     'citReturn.b4.already': '{list} policzone już pod wcześniejszym kontem: raz w [B4].',
     'citReturn.g2.window': 'Zapłacone za ten rok od {from} do {to} (uwaga 3 do wzoru).',
@@ -10097,6 +10099,8 @@ export default language({
     // ui r135 (S4 7): the log's other actions, in words.
     'settings.log.action.withdraw_shareholding': "Wycofano udziały",
     'settings.log.action.withdraw_partner_shares': "Wycofano udziały wspólników",
+    'settings.log.action.name_distribution_entry': "Wskazano zapis podziału dochodu: {name}",
+    'settings.log.action.withdraw_distribution_entry': "Wycofano zapis podziału dochodu: {name}",
     'settings.log.action.withdraw_cooperative_member': "Wycofano członka spółdzielni: {name}",
     'settings.log.action.withdraw_cooperative_charter': "Wycofano zasady statutu",
     'settings.log.action.set_tax_depreciation': "Ustawiono amortyzację podatkową",
@@ -11280,6 +11284,8 @@ export default language({
       'członkiem (wewnętrzna)',
     'coop.business.external':
       'innymi (zewnętrzna)',
+    'mb.notMembers':
+      'Liczone jako transakcje z innymi, mimo oznaczenia Z członkami, bo w dniach faktur nie byli to członkowie zwyczajni: {parties}. Faktury są wymienione na stronie podziału dochodu.',
     'nav.memberBusiness':
       'Transakcje z członkami',
     'mb.title':
@@ -11594,9 +11600,9 @@ export default language({
     'dist.check.posted':
       '{entry} jest już zaksięgowany. Niech księgowy sprawdzi jego podział, zanim na tej podstawie wypłacisz pieniądze członkom lub przekażesz te kwoty urzędowi skarbowemu.',
     'dist.check.own':
-      'Jeśli kwoty księgowego są już zaksięgowane zwykłym zapisem, ten rok jest gotowy. Pacioli nie wie, że ten zapis to podział dochodu, więc nie zlecaj go ponownie: członkom przypisano by pieniądze dwa razy.',
+      'Jeśli kwoty księgowego są już zaksięgowane zwykłym zapisem, ten rok jest gotowy. Wskaż ten zapis, aby Pacioli nie przygotował ani nie zaksięgował kolejnego i nie przypisał członkom pieniędzy dwa razy.',
     'dist.check.done':
-      'Jeśli kwoty księgowego za rok {year} są już zaksięgowane zwykłym zapisem, ten rok jest gotowy. Nie zatwierdzaj i nie księguj tego zapisu: członkom przypisano by pieniądze dwa razy.',
+      'Jeśli kwoty księgowego za rok {year} są już zaksięgowane zwykłym zapisem, ten rok jest gotowy. Nie zatwierdzaj i nie księguj tego zapisu: członkom przypisano by pieniądze dwa razy. Wskaż tamten zapis na stronie podziału dochodu, a Pacioli odrzuci ten.',
     'dist.year':
       'Rok obrotowy',
     'dist.yearOption':
@@ -11685,6 +11691,74 @@ export default language({
       'Transakcje z członkami nie przyniosły w tym roku dochodu po uwzględnieniu ich części kosztów, więc cały dochód po opodatkowaniu pochodzi od innych.',
     'dist.fb.OTHERS_NO_INCOME':
       'Transakcje z innymi nie przyniosły w tym roku dochodu po uwzględnieniu ich części kosztów, więc cały dochód po opodatkowaniu pochodzi od członków.',
+    'dist.fact.returns':
+      'zwroty ({parties}) liczą się teraz po stronie faktury, której dotyczą',
+    'dist.fact.membership':
+      'transakcje z {parties} liczą się teraz jako transakcje z innymi, bo w dniach faktur nie byli to członkowie zwyczajni',
+    'dist.entry.staleSplit':
+      'Szkic {entry} z dnia {date} nie zgadza się już z podziałem dochodu między członków i innych: {fact}. Jego zaksięgowanie zostałoby odrzucone.',
+    'dist.entry.postedSplit':
+      'Zaksięgowano jako {entry} z dnia {date}. Od tego czasu zmienił się podział dochodu między członków i innych: {fact}. Zaksięgowany zapis pozostaje bez zmian.',
+    'dist.approval.staleSplit':
+      'Ten podział dochodu nie zgadza się już z podziałem między członków i innych: {fact}. Jego zaksięgowanie zostałoby odrzucone, więc nie można go zatwierdzić.',
+    'dist.approval.staleSplitApproved':
+      'Ten podział dochodu nie zgadza się już z podziałem między członków i innych: {fact}.',
+    'dist.notCounted.party':
+      '{party}: {invoices}. W rejestrze członków: {membership}.',
+    'dist.notCounted.invoice':
+      '{name} z dnia {date}, {amount}',
+    'dist.notCounted.rest':
+      'oraz inne ({count}), {amount}',
+    'dist.notCounted.since':
+      '{kind} od {date}',
+    'dist.notCounted.left':
+      'ostatni dzień członkostwa {date}',
+    'dist.notCounted.never':
+      'brak wpisu o członkostwie',
+    'dist.notCounted.fix':
+      'Jeśli rejestr jest błędny, na przykład data przystąpienia jest zbyt późna, popraw go tam.',
+    'dist.notCounted.link':
+      'Otwórz rejestr członków',
+    'dist.named.who':
+      'Zapisane przez: {by}. Powód: {reason}',
+    'dist.named.none':
+      'Możesz go tu wskazać, gdy będzie zaksięgowany, z datą po końcu roku, i zdejmie dochód z konta 421. Jeśli ma datę w ciągu roku, zapytaj księgowego, czy był to tylko zapis tymczasowy.',
+    'dist.named.name':
+      'Wskaż zapis za ten rok',
+    'dist.named.entry':
+      'Który zapis był podziałem dochodu za ten rok?',
+    'dist.named.choose':
+      'Wybierz zapis',
+    'dist.named.option':
+      '{entry} · {date} · {amount} · na {to}',
+    'dist.named.optionLate':
+      '{entry} · {date} · {amount} · na {to} · ponad rok po końcu roku',
+    'dist.named.several':
+      'Jeśli podział zaksięgowano kilkoma zapisami, wybierz ten, który przypisuje pieniądze członkom.',
+    'dist.named.entryMissing':
+      'Wybierz zapis.',
+    'dist.named.save':
+      'To był podział dochodu',
+    'dist.named.saved':
+      'Zapisano: {entry} to podział dochodu za rok {year}. Pacioli nie przygotuje ani nie zaksięguje innego za ten rok.',
+    'dist.named.withdraw':
+      'Wycofaj to',
+    'dist.named.withdrawWhat':
+      'Zapis pozostaje zaksięgowany, ale nie liczy się już jako podział dochodu za rok {year}, więc Pacioli może przygotować nowy.',
+    'dist.named.withdrawn':
+      'Wycofano: {entry} nie liczy się już jako podział dochodu za rok {year}. Pozostaje zaksięgowany.',
+    'dist.check.named':
+      '{entry} to podział dochodu za ten rok, według kwot księgowego. Kwoty poniżej wyliczył Pacioli i mogą się różnić. Nie wypłacaj według nich pieniędzy członkom i nie przekazuj ich urzędowi skarbowemu.',
+    'dist.entry.named':
+      '{entry} z dnia {date} to podział dochodu za ten rok. To zwykły zapis księgowy, a nie szkic Pacioli.',
+    'coop.refusal.DISTRIBUTION_ENTRY_UNFIT':
+      '{entry} nie może być podziałem dochodu za ten rok. Musi to być zaksięgowany zapis z datą po {date}, który zdejmuje dochód z konta 421 i nie jest zapisem zamknięcia.',
+    'coop.refusal.DISTRIBUTION_ENTRY_OTHER_YEAR':
+      '{entry} jest już zapisany jako podział dochodu za rok {year}. Najpierw to wycofaj.',
+    'coop.refusal.DISTRIBUTION_POSTED':
+      'Podział dochodu za ten rok jest już zaksięgowany ({entries}).',
+    'dist.fb.NOT_MEMBER_THAT_DAY':
+      'Faktury na {amount} przed podatkiem są oznaczone Z członkami, ale klient lub dostawca nie był w dniu faktury członkiem zwyczajnym. Liczą się jako transakcje z innymi (art. 4).',
     'dist.fb.NO_MEMBER_SALES':
       'W tym roku żadna sprzedaż nie jest oznaczona Z członkami, więc cały dochód liczy się jako od innych (art. 85).',
     'dist.fb.NO_USE':

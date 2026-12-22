@@ -838,6 +838,10 @@ export function packPrintModel(
           'B01, B02 (bản xem trước, không phải báo cáo đã nộp)'
         ),
       });
+    // Issue 269: a cooperative's follow Circular 133, not its own rule.
+    const cooperative = answer.cooperativeStatements as Words | null;
+    if (cooperative)
+      blocks.push({ kind: 'note', ...both(cooperative.en, cooperative.vi) });
     ((answer.statements as string[]) ?? []).forEach((id) => lineText(id));
     unknownBlocks();
   }
