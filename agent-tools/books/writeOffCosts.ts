@@ -53,6 +53,9 @@ async function isCustomers(
   const settles = (await fyo.db.getAllRaw('PaymentFor', {
     fields: ['referenceType'],
     filters: { parent: p.name as string },
+    // Its first invoice, the same on every read.
+    orderBy: 'idx',
+    order: 'asc',
   })) as { referenceType: string | null }[];
   const of = settles.find((r) => r.referenceType)?.referenceType;
   if (of) return of === ModelNameEnum.SalesInvoice;
