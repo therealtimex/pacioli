@@ -13,79 +13,119 @@
  *   it, and your agent drafts it again with …"), for requests made before
  *   this round;
  * - the approval carries `vatWrongSide` so the page can withhold Approve.
+ * Issue 261: also a company's own template that posts to the other side's
+ * account, Singapore, and a purchase order asking for its sign-off
+ * (models/baseModels/Tax/wrongSide.ts has the rule). A till's sale can't be
+ * updated, so its way out is to discard it and ring it up again.
  * Read-only: nothing here changes the draft.
  */
 import type { Doc } from 'fyo/model/doc';
 import {
-  Invoice,
-  VatWrongSide,
-  vatWrongSide,
-} from 'models/baseModels/Invoice/Invoice';
+  CUSTOMER_RETURN_WORDS,
+  takesWords,
+  WrongSide,
+  wrongSideOf,
+} from 'models/baseModels/Tax/wrongSide';
 import { ModelNameEnum } from 'models/types';
 import { AgentToolError } from './errors';
 
-const INVOICES: string[] = [
+const DOCUMENTS: string[] = [
   ModelNameEnum.SalesInvoice,
   ModelNameEnum.PurchaseInvoice,
+  ModelNameEnum.SalesOrder,
+  ModelNameEnum.PurchaseOrder,
 ];
 
 /** The approval's mark, with the owner's sentence; null when it's fine. */
-export interface VatWrongSideMark extends VatWrongSide {
+export interface VatWrongSideMark extends WrongSide {
+  /** A sale rung up at a till. */
+  till: boolean;
   /** r179's sentence, then the owner's way out (Product/UX words-core2-r183). */
   ownerSentence: string;
 }
 
-export function vatWrongSideOf(doc: Doc): VatWrongSideMark | null {
-  if (!INVOICES.includes(doc.schemaName) || doc.submitted || doc.cancelled)
-    return null;
-  const wrong = vatWrongSide(doc as Invoice);
+const isDraft = (doc: Doc) =>
+  !doc.submitted &&
+  !doc.cancelled &&
+  (doc.schemaName === ModelNameEnum.SalesOrder ||
+  doc.schemaName === ModelNameEnum.PurchaseOrder
+    ? (doc.status ?? 'draft') === 'draft'
+    : true);
+
+const withReturn = (wrong: WrongSide, words: string) =>
+  wrong.customerReturn ? `${words} ${CUSTOMER_RETURN_WORDS}` : words;
+
+export async function vatWrongSideOf(
+  doc: Doc
+): Promise<VatWrongSideMark | null> {
+  if (!DOCUMENTS.includes(doc.schemaName) || !isDraft(doc)) return null;
+  const wrong = await wrongSideOf(doc);
   if (!wrong) return null;
+  const till = Boolean(doc.tillSession);
+  const takes = takesWords(wrong);
   return {
     ...wrong,
-    ownerSentence: `${wrong.sentence} Reject it, and your agent drafts it again with ${wrong.takes}.`,
+    till,
+    ownerSentence: withReturn(
+      wrong,
+      till
+        ? `${wrong.sentence} Reject it, and set ${wrong.item}'s tax to ${takes}. Then discard this sale at the till and ring it up again, with the same day, amount and way of paying.`
+        : `${wrong.sentence} Reject it, and your agent drafts it again with ${takes}.`
+    ),
   };
 }
 
 /** The agent's words at request: what to change, then ask again. */
-export function agentVatSideWords(wrong: VatWrongSide): string {
-  return `${wrong.sentence} Update the draft's line ${wrong.line} to ${wrong.takes}, then ask again.`;
+export function agentVatSideWords(wrong: VatWrongSideMark): string {
+  const takes = takesWords(wrong);
+  return withReturn(
+    wrong,
+    wrong.till
+      ? `${wrong.sentence} A till's sale can't be updated: set ${wrong.item}'s tax to ${takes} (update_item), have the sale discarded at the till and rung up again with the same day, amount and way of paying, then close the till again.`
+      : `${wrong.sentence} Update the draft's line ${wrong.line} to ${takes}, then ask again.`
+  );
 }
 
+const detailsOf = (doc: Doc, wrong: VatWrongSideMark) => ({
+  coreCode: 'VAT_TEMPLATE_WRONG_SIDE',
+  schemaName: doc.schemaName,
+  name: doc.name as string,
+  kind: wrong.kind,
+  side: wrong.side,
+  line: wrong.line,
+  item: wrong.item,
+  tax: wrong.tax,
+  account: wrong.account,
+  takes: wrong.takes,
+  fits: wrong.fits,
+  customerReturn: wrong.customerReturn,
+  till: wrong.till,
+});
+
 /** request_approval: refused before an approval is spent on it. */
-export function assertVatSideRequestable(doc: Doc, field: string): void {
-  const wrong = vatWrongSideOf(doc);
+export async function assertVatSideRequestable(
+  doc: Doc,
+  field: string
+): Promise<void> {
+  const wrong = await vatWrongSideOf(doc);
   if (!wrong) return;
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
     `${field}: ${agentVatSideWords(wrong)} No approval was requested.`,
-    {
-      field,
-      schemaName: doc.schemaName,
-      name: doc.name as string,
-      coreCode: 'VAT_TEMPLATE_WRONG_SIDE',
-      line: wrong.line,
-      tax: wrong.tax,
-      takes: wrong.takes,
-    }
+    { field, ...detailsOf(doc, wrong) }
   );
 }
 
 /** Approving: refused, in the owner's words. */
-export function assertVatSideApprovable(doc: Doc, field: string): void {
-  const wrong = vatWrongSideOf(doc);
+export async function assertVatSideApprovable(
+  doc: Doc,
+  field: string
+): Promise<void> {
+  const wrong = await vatWrongSideOf(doc);
   if (!wrong) return;
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
     `${field}: ${wrong.ownerSentence}`,
-    {
-      field,
-      reason: 'VAT_TEMPLATE_WRONG_SIDE',
-      coreCode: 'VAT_TEMPLATE_WRONG_SIDE',
-      schemaName: doc.schemaName,
-      name: doc.name as string,
-      line: wrong.line,
-      tax: wrong.tax,
-      takes: wrong.takes,
-    }
+    { field, reason: 'VAT_TEMPLATE_WRONG_SIDE', ...detailsOf(doc, wrong) }
   );
 }

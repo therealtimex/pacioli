@@ -1665,7 +1665,13 @@ export async function describeApproval(
       restrictionRelease = await restrictionReleaseFacts(fyo, doc);
     if (a.schemaName === ModelNameEnum.JournalEntry)
       fundTransfer = await fundTransferFacts(fyo, doc);
-    if (open && a.action === 'submit') vatWrongSide = vatWrongSideOf(doc);
+    // Issue 261: and a purchase order's sign-off, while the order is a draft.
+    const openConfirm =
+      current &&
+      a.action === 'confirm' &&
+      !a.consumedAt &&
+      (a.status === 'pending' || a.status === 'approved');
+    if (open || openConfirm) vatWrongSide = await vatWrongSideOf(doc);
     if (open && a.action === 'submit') vatCut = await vatCutNote(doc);
     if (open && a.action === 'submit')
       vatNotDeducted = await vatNotDeductedNote(doc);
@@ -2298,7 +2304,8 @@ export async function requestApproval(
   if (action === 'submit') await assertDimensionsPostable(doc, 'name');
   // core2 r183 (r179's follow-up): an older Vietnamese draft on the other
   // side's VAT template; the core refuses it at submit.
-  if (action === 'submit') assertVatSideRequestable(doc, 'name');
+  // Issue 261: and a purchase order's, before its sign-off is asked for.
+  if (action !== 'cancel') await assertVatSideRequestable(doc, 'name');
   // Issue 245 round 3 (task dw3): a payment holding money finer than the
   // company currency; the core refuses it at submit, and its posting would
   // be signed rounded.
@@ -2902,8 +2909,9 @@ export async function decideApproval(
   }
   // core2 r183: nor an older Vietnamese draft on the other side's VAT
   // template (a request made before r183): its submit is refused.
-  if (input.decision === 'approve' && approval.action === 'submit')
-    assertVatSideApprovable(doc, 'id');
+  // Issue 261: nor a purchase order's sign-off, whose confirm is refused.
+  if (input.decision === 'approve' && approval.action !== 'cancel')
+    await assertVatSideApprovable(doc, 'id');
 
   // #11: the drafter approving their own UI draft (refused for a Delegate,
   // or while a second approver is required).

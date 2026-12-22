@@ -331,7 +331,7 @@ async function ratesOf(fyo: Fyo, tax: string): Promise<string> {
 }
 
 /** The templates of a side, and those whose side isn't known. */
-async function templatesFor(fyo: Fyo, side: TaxSide) {
+export async function templatesFor(fyo: Fyo, side: TaxSide) {
   const names = (
     (await fyo.db.getAllRaw(ModelNameEnum.Tax, {
       fields: ['name'],

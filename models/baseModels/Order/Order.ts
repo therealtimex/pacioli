@@ -32,6 +32,7 @@ import { OrderError } from './orderDocuments';
 import { isVietnamCompany, taxRowKey } from '../Invoice/vietnamInvoice';
 import type { OrderItem } from './OrderItem';
 import { assertLineDimensions } from '../CostCenter/dimensions';
+import { assertTaxSides } from '../Tax/wrongSide';
 
 export type OrderStatus = 'draft' | 'confirmed' | 'closed' | 'cancelled';
 
@@ -213,6 +214,8 @@ export abstract class Order extends Doc {
     // Closing and cancelling don't save the order (orderActions.ts), so they
     // stay open to one saved with a zero line.
     this.assertLineQuantities();
+    // An order already confirmed keeps its lines (orderActions.ts checks what
+    // a confirm or an amendment sets), so an old one is never stuck.
     if (this.hasStatusPermit) {
       return;
     }
@@ -224,6 +227,7 @@ export abstract class Order extends Doc {
         );
       }
       await this.assertPartyCurrency();
+      await assertTaxSides(this);
       return;
     }
     const stored = (await this.fyo.getValue(
@@ -253,6 +257,8 @@ export abstract class Order extends Doc {
     ) {
       await this.assertPartyCurrency();
     }
+    // Issue 261: each line's tax is for this order's side.
+    await assertTaxSides(this);
   }
 
   /**

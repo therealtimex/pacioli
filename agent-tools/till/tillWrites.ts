@@ -29,6 +29,7 @@ import {
   openTillSession,
   recordClosingCount,
 } from 'models/inventory/Point of Sale/tillSessionCore';
+import { takesWords, wrongSidesOf } from 'models/baseModels/Tax/wrongSide';
 import { ModelNameEnum } from 'models/types';
 import { companyToday } from 'models/companyTimeZone';
 import { isSingaporeCompany, SgSalesCode } from 'regional/sg';
@@ -57,7 +58,9 @@ import {
   changedReturnCash,
   changedReturnWords,
   heldPointsReturns,
+  heldTaxSales,
   heldWayOut,
+  inOrder,
   lapsingBatch,
   paidFor,
 } from './heldPointsReturn';
@@ -143,6 +146,7 @@ export const TILL_CODES: Record<string, [string, number]> = {
   RETURN_PREVIEW_NEEDED: ['RETURN_PREVIEW_NEEDED', 409],
   RETURN_PREVIEW_CHANGED: ['RETURN_PREVIEW_CHANGED', 409],
   SESSION_HOLDS_POINTS_RETURN: ['SESSION_HOLDS_POINTS_RETURN', 409],
+  SESSION_HOLDS_TAX_SALE: ['SESSION_HOLDS_TAX_SALE', 409],
   // Core's posting check (8220d3d2): a document of the session, or the
   // closing entry's cash out, posts to a disabled account.
   ACCOUNT_DISABLED: ['ACCOUNT_DISABLED', 409],
@@ -157,6 +161,7 @@ export const TILL_CODES: Record<string, [string, number]> = {
   CUSTOMER_NO_RECEIVABLE: ['CUSTOMER_NO_RECEIVABLE', 409],
   // #120 L17: a Singapore till sale, price or return with an SRCA-S line.
   TILL_CUSTOMER_ACCOUNTING: ['TILL_CUSTOMER_ACCOUNTING', 409],
+  TILL_ITEM_TAX_SIDE: ['TILL_ITEM_TAX_SIDE', 409],
 };
 
 /** A till refusal: the page's code, its status, the core's code kept. */
@@ -618,6 +623,31 @@ function refuseCustomerAccounting(
   );
 }
 
+/**
+ * Issue 261: an item whose tax is for purchases, before payment is taken. The
+ * sale's save refuses it too; this says it for the till, every item at once.
+ */
+async function refuseTaxSide(inv: Doc): Promise<void> {
+  const wrong = await wrongSidesOf(inv);
+  if (!wrong.length) return;
+  const items = [...new Map(wrong.map((w) => [w.item, w])).values()].map(
+    (w) => ({ item: w.item, tax: w.tax, takes: w.takes })
+  );
+  const one = items.length === 1;
+  throw refuse(
+    'TILL_ITEM_TAX_SIDE',
+    `${quotedList(items.map((i) => i.item))} can't be sold yet: ${
+      one ? 'its tax is' : 'their taxes are'
+    } for purchases. ${wrong
+      .filter((w, i) => wrong.findIndex((x) => x.item === w.item) === i)
+      .map((w) => `Set ${w.item}'s tax to ${takesWords(w)}, not ${w.tax}`)
+      .join('. ')} (update_item). The rest of the sale can be rung up without ${
+      one ? 'it' : 'them'
+    }. Nothing was recorded.`,
+    { field: 'lines', items }
+  );
+}
+
 /** The invoice of a sale, built, not saved (in the caller's transaction). */
 async function buildSaleInvoice(
   fyo: Fyo,
@@ -730,6 +760,7 @@ export async function priceSale(
       // #120 L17: refused as the sale would be, so the cashier is stopped
       // before taking payment (the sale's own check stays).
       refuseCustomerAccounting(fyo, inv, { sale: true });
+      await refuseTaxSide(inv);
       await inv.sync();
       refuseTillFreeItems(inv);
       return await pricedOf(fyo, inv, body.coupon);
@@ -897,6 +928,7 @@ export async function recordSale(
         // saved yet: the invoice's save is the sale's first write.
         // Not caught: a pricing rule's free item, added at save (beforeSync).
         refuseCustomerAccounting(fyo, inv, { sale: true });
+        await refuseTaxSide(inv);
         await inv.sync();
         refuseTillFreeItems(inv);
         const total = inv.grandTotal as Money;
@@ -1186,6 +1218,57 @@ async function refuseHeldPointsReturn(
 }
 
 /**
+ * Issue 261: nor one holding a sale on a purchase tax, rung up before the till
+ * refused it. The customer has paid and left, so it is rung up again as it
+ * was: in this session while it is open, else in the next one, since a till
+ * that was counted takes no more sales.
+ */
+async function refuseHeldTaxSale(
+  fyo: Fyo,
+  session: string,
+  s: { status: string; batch: string | null }
+) {
+  const sales = await heldTaxSales(fyo, session);
+  const [sale] = sales;
+  if (!sale) return;
+  const { invoice, item, tax } = sale;
+  const held = inOrder(await heldPointsReturns(fyo, session), sales);
+  const { step, first } = await heldWayOut(fyo, s, invoice, held);
+  const takes = takesWords({ ...sale, side: 'sales' });
+  const fix = `Set ${item}'s tax to ${takes} (update_item)`;
+  const discard = {
+    discard: `discard ${invoice}`,
+    reject: `reject the session's batch and discard ${invoice}`,
+    post: `post the approved batch, which stops at ${invoice}, and discard ${invoice}: that ends the approval`,
+    after: `discard ${String(first)} first, then ${invoice}`,
+    keyReplaced: '',
+  }[step];
+  const cash = sale.paid.find((p) => p.cash)?.amount;
+  const same = 'with the same lines, day and payments';
+  const way =
+    step === 'keyReplaced'
+      ? KEY_REPLACED(invoice, true)
+      : s.status === 'open'
+      ? `${fix}, ${discard}, and ring it up again here ${same}. Then close.`
+      : `${fix}, ${discard}, then close again for a new approval. The till has been counted, so ring the sale up again in the next session, ${same}.${
+          cash
+            ? ` This count is then over by ${cash}, and the next one short by it.`
+            : ''
+        }`;
+  throw refuse(
+    'SESSION_HOLDS_TAX_SALE',
+    `${invoice} can't post: the tax of ${item}, ${tax}, is for purchases. ${way} Nothing was posted.`,
+    {
+      document: invoice,
+      ...sale,
+      status: s.status,
+      step,
+      ...(first ? { first } : {}),
+    }
+  );
+}
+
+/**
  * Task lp1 (#179, #180): an approved session can hold a return of a sale that
  * redeemed points, recorded before the till refused them. It can't post, so
  * the session would never end. The discard rule of lapse.ts applies as it
@@ -1197,6 +1280,9 @@ async function refuseHeldPointsReturn(
  * Issue 192: the same for a return that gave back more than was paid, held
  * since before the till refused it; but not where its approver key was
  * replaced (lapsingBatch).
+ *
+ * Issue 261: the same for a sale on a purchase tax, once posting was refused
+ * for that tax.
  *
  * Not for a cashier's sign-in: it would end an owner's approval.
  */
@@ -1219,7 +1305,10 @@ async function lapseForRedeemedReturn(
   const held = await heldPointsReturns(fyo, session);
   // Issue 192: a return over what was paid too, as it works out now.
   const own = held.find((h) => h.invoice === invoice);
-  if (!own) return undefined;
+  const sales = await heldTaxSales(fyo, session);
+  const sale = sales.find((h) => h.invoice === invoice);
+  const draft = own ?? sale;
+  if (!draft) return undefined;
   if (actor) {
     throw refuse(
       'TILL_SESSION_LOCKED',
@@ -1229,15 +1318,14 @@ async function lapseForRedeemedReturn(
   const lapsing = await lapsingBatch(
     fyo,
     String(s.batch),
-    invoice,
-    !!own.overSale
+    draft
   );
   if (!lapsing) {
     const { step, first } = await heldWayOut(
       fyo,
       { status: 'approved', batch: String(s.batch) },
       invoice,
-      held
+      inOrder(held, sales)
     );
     if (step === 'after')
       throw refuse(
@@ -1251,20 +1339,25 @@ async function lapseForRedeemedReturn(
     if (step === 'keyReplaced')
       throw refuse(
         'TILL_SESSION_LOCKED',
-        `${KEY_REPLACED(invoice, own.overSale)} Nothing was discarded.`
+        `${KEY_REPLACED(
+          invoice,
+          !own || own.overSale
+        )} Nothing was discarded.`
       );
     throw refuse(
       'TILL_SESSION_LOCKED',
       `Till session ${session} is approved, and its batch ${String(
         s.batch
-      )} hasn't been refused at ${invoice} yet. Post the batch: it stops at ${invoice}, a return ${
-        own.stale
-          ? `paid back at another figure: with the other returns of ${own.returnAgainst} as they are now, it gives back ${own.stale.now}`
+      )} hasn't been refused at ${invoice} yet. Post the batch: it stops at ${invoice}, ${
+        !own
+          ? `a sale whose tax, ${String(sale?.tax)}, is for purchases`
+          : own.stale
+          ? `a return paid back at another figure: with the other returns of ${own.returnAgainst} as they are now, it gives back ${own.stale.now}`
           : own.positive
-          ? 'that was saved with a positive quantity'
+          ? 'a return that was saved with a positive quantity'
           : own.overSale
-          ? 'that gave back more than was paid'
-          : 'of a sale paid with loyalty points'
+          ? 'a return that gave back more than was paid'
+          : 'a return of a sale paid with loyalty points'
       }, which can't post. Then discard ${invoice}, and close the session again for a new approval. Nothing was discarded.`
     );
   }
@@ -1922,6 +2015,10 @@ async function closeInTransaction(
 ) {
   const s = await sessionRow(fyo, session);
   await refuseHeldPointsReturn(fyo, session, {
+    status: String(s.status),
+    batch: (s.batch as string) || null,
+  });
+  await refuseHeldTaxSale(fyo, session, {
     status: String(s.status),
     batch: (s.batch as string) || null,
   });

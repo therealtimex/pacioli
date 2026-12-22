@@ -14,7 +14,7 @@ import {
 } from '../src/lib/vatSide';
 import { approvalApproveBlockers, approvalRow } from '../src/lib/view';
 import type { Approval } from '../src/lib/view';
-import { vatWrongSide } from '../../models/baseModels/Invoice/Invoice';
+import { wrongSideOf } from '../../models/baseModels/Tax/wrongSide';
 import { mountPage, settle } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
@@ -185,21 +185,24 @@ async function mount(row: () => Any, lang: Lang) {
   return { page, decided };
 }
 
-test('ui r187 1: the words from line, template and side; en as the core’s sentence; no account for KCT/KKKNT; the two ways out', (t) => {
-  const core = (isSales: boolean, tax: string) =>
-    vatWrongSide({
-      fyo: { singles: { SystemSettings: { countryCode: 'vn' } } },
-      isSales,
+test('ui r187 1: the words from line, template and side; en as the core’s sentence; no account for KCT/KKKNT; the two ways out', async (t) => {
+  const core = async (isSales: boolean, tax: string) =>
+    (await wrongSideOf({
+      schemaName: isSales ? 'SalesInvoice' : 'PurchaseInvoice',
+      fyo: {
+        singles: { SystemSettings: { countryCode: 'vn' } },
+        db: { getAllRaw: async () => [] },
+      },
       // Line 1 on its own side, line 2 on the other.
       items: [{ tax: isSales ? 'VAT-10-OUT' : 'VAT-10-IN' }, { tax }],
-    } as Any)!;
+    } as Any))!;
   for (const [isSales, tax] of [
     [true, 'VAT-10-IN'],
     [true, 'VAT-KCT-IN'],
     [false, 'VAT-8-OUT'],
     [false, 'VAT-KKKNT-OUT'],
   ] as const) {
-    const c = core(isSales, tax);
+    const c = await core(isSales, tax);
     const schema = isSales ? 'SalesInvoice' : 'PurchaseInvoice';
     t.equal(
       vatSideSentence(c, schema, T('en')).replace(/’/g, "'"),
@@ -250,7 +253,6 @@ test('ui r187 1: the words from line, template and side; en as the core’s sent
       `${lang}: the key has words`
     );
   }
-  t.end();
 });
 
 test('ui r187 2: Approve withheld while pending, not once approved; the list row flagged', (t) => {

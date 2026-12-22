@@ -1441,6 +1441,7 @@ export const TILL_REFUSAL_CODES = [
   'SESSION_POSTED',
   'SUPERSEDED',
   'TILL_CUSTOMER_ACCOUNTING',
+  'TILL_ITEM_TAX_SIDE',
   'TILL_NOT_FOUND',
 ] as const;
 /** Codes whose server message names the particulars, shown with the words. */

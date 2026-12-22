@@ -27,6 +27,7 @@ import {
 } from 'models/posting/postingContent';
 import { Order, OrderStatus, withOrderPermit } from './Order';
 import { orderHasPosted, orderProgress } from './orderProgress';
+import { assertTaxSides } from '../Tax/wrongSide';
 import { assertAmendCovered, signOffRequirement } from './orderSignoff';
 
 export type OrderRef = {
@@ -195,6 +196,8 @@ export async function confirmOrder(fyo: Fyo, ref: OrderRef & Who) {
   await order.runFormulas();
   // Before anyone is asked about a total a line at 0 leaves wrong.
   order.assertLineQuantities();
+  // Issue 261: a draft from before orders refused the other side's tax.
+  await assertTaxSides(order);
   // #53: a purchase order above the sign-off threshold is confirmed only
   // with an approval the gate allows (fail closed); below it, a current
   // approval is still used and named (lead r52 D4).
@@ -308,6 +311,12 @@ export async function amendOrder(
       }
     }
     await order.runFormulas();
+    // Issue 261: only the lines whose tax this sets. Another line on the other
+    // side's tax, from before, doesn't stop an amendment.
+    await assertTaxSides(order, (row) => {
+      const before = was.get(row.name as string);
+      return !before || before.tax !== (row.tax || null);
+    });
     await assertAmendCovered(order, was);
     const content = orderContent(order);
     await order.sync();
