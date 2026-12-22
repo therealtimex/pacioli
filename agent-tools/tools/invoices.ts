@@ -73,7 +73,11 @@ import {
 } from '../helpers';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
-import { assertSaleInCut, deliveredOnInput, deliveredOnIssues } from '../vatCut';
+import {
+  assertSaleInCut,
+  deliveredOnInput,
+  deliveredOnIssues,
+} from '../vatCut';
 import { WriteTool } from '../types';
 import { paymentSubmitResult } from './payments';
 import { assertSettlementCovered } from './settlement';
@@ -615,7 +619,8 @@ export async function validateContent(
   });
   if (
     input.invoiceDate !== undefined &&
-    (schemaName !== PURCHASE_INVOICE || !fyo.getField(schemaName, 'invoiceDate'))
+    (schemaName !== PURCHASE_INVOICE ||
+      !fyo.getField(schemaName, 'invoiceDate'))
   )
     issues.push({
       field: 'invoiceDate',

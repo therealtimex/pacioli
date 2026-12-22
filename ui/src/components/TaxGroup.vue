@@ -438,12 +438,7 @@ defineExpose({
     :title="t('settings.group.tax')"
     data-group="tax"
   >
-    <VatCutRow
-      v-if="vatCut"
-      :value="vatCut"
-      :owner="owner"
-      :reload="reload"
-    />
+    <VatCutRow v-if="vatCut" :value="vatCut" :owner="owner" :reload="reload" />
     <SettingsRow
       v-if="microGroup"
       ref="groupRow"

@@ -1691,17 +1691,12 @@ export async function describeBatch(
       if (beside) openingsBeside.push({ name: i.name, ...beside });
     }
   }
-  if (
-    options.vatCuts ??
-    options.checkDisabled ??
-    options.checkCurrent === true
-  )
+  if (options.vatCuts ?? options.checkDisabled ?? options.checkCurrent === true)
     for (const i of items) {
       if (i.consumedAt || !(await fyo.db.exists(i.schemaName, i.name)))
         continue;
       const cut = await vatCutNote(await fyo.doc.getDoc(i.schemaName, i.name));
-      if (cut)
-        vatCuts.push({ schemaName: i.schemaName, name: i.name, ...cut });
+      if (cut) vatCuts.push({ schemaName: i.schemaName, name: i.name, ...cut });
     }
   // Issue 215: only these can be refused now though the request took them.
   const moved =
