@@ -334,7 +334,9 @@ export interface AllocationAboveTotal {
 export interface CancelledSource {
   schedule: string;
   kind: AllocationKind;
+  balanceAccount: string;
   source: { schemaName: string; name: string };
+  /** Still posted for it, as at the date asked. */
   posted: Money;
   draftEntries: string[];
   postedEntries: string[];
@@ -343,14 +345,16 @@ export interface CancelledSource {
 
 async function cancelledSource(
   fyo: Fyo,
-  s: ScheduleRow
+  s: ScheduleRow,
+  asOf?: string
 ): Promise<CancelledSource> {
-  const b = await bookedFor(fyo, s);
+  const b = await bookedFor(fyo, s, asOf);
   const posted = b.postedEntries.join(', ');
   const drafts = b.draftEntries.join(', ');
   return {
     schedule: s.name,
     kind: s.kind,
+    balanceAccount: s.balanceAccount,
     source: { schemaName: s.sourceType, name: s.sourceName },
     posted: b.posted,
     draftEntries: b.draftEntries,
@@ -616,7 +620,7 @@ export async function allocationStates(
       continue;
     }
     if (s.sourceCancelled) {
-      const x = await cancelledSource(fyo, s);
+      const x = await cancelledSource(fyo, s, asOf);
       sourceCancelled.push(x);
       if (x.postedEntries.length) left.set(s.balanceAccount, s.kind);
       continue;
@@ -701,7 +705,14 @@ async function assertHeldAsAt(
   const registered = states.schedules
     .filter((s) => s.schedule.balanceAccount === input.balanceAccount)
     .reduce((a, s) => a.add(s.remaining), fyo.pesa(0))
-    .add(input.total);
+    .add(input.total)
+    // #282: months still posted for a cancelled source took from the
+    // account what it never got; that is not the opening's fault.
+    .sub(
+      states.sourceCancelled
+        .filter((s) => s.balanceAccount === input.balanceAccount)
+        .reduce((a, s) => a.add(s.posted), fyo.pesa(0))
+    );
   const net = await balanceWithBookStart(fyo, input.balanceAccount, asOf);
   const balance = input.kind === 'Deferred Revenue' ? net.neg() : net;
   if (registered.gt(balance)) {
