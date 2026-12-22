@@ -2,8 +2,8 @@
 /**
  * Issues 289 and 291: what changed in this period's return since earlier
  * versions: why, with the invoices, each line before and now, and what to do
- * (finance-architect's words). On the page only: the printed form, the CSV
- * and the HTKK file carry the new figures alone.
+ * (finance-architect's words). On the page only: the printed form and the CSV
+ * carry the new figures alone.
  */
 import { computed, ref } from 'vue';
 import { session, t } from '../lib/session';

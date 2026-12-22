@@ -672,11 +672,7 @@ async function categoryParts(
     (ownCategory &&
       record.returnAgainst &&
       calendarDateString(
-        await fyo.getValue(
-          invoice.schemaName,
-          record.returnAgainst ,
-          'date'
-        )
+        await fyo.getValue(invoice.schemaName, record.returnAgainst, 'date')
       )) ||
     record.day;
   for (const [index, item] of ((invoice.items ?? []) as Doc[]).entries()) {

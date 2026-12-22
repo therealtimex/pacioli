@@ -723,6 +723,11 @@ The minimum distribution (Form 990-PF Part IX) needs the fair value of the found
 | `SALES_ON_OWN_TEMPLATE` | Sales on the company's own template on 33311 whose line isn't clear: not one row at 10%, 8% or 5% (8% only on days it was in force), or VAT held until paid. The clear ones are counted on their line and given in `ownTemplates` (issue 289) | In no line; the books are right, so don't cancel them |
 | `SALES_ON_UNKNOWN_TEMPLATE` | Sales on a template with rows on both sides or on neither | In no line |
 
+  - **What changed since version 0.4.43** (issues 289 and 291, `agent-tools/vatReturnChanges.ts`): when a period's figures differ from what that version showed, `changes` has each line before and now, why, with the documents, and what to do if the period was filed. "Before" is worked out by the old rules from today's books, so it isn't a record of what was filed. The page shows it above the form; the printed form and the CSV have only the new figures.
+    - **More to pay:** a supplementary return for that period (Decree 252/2026 Art. 12(6)(a)).
+    - **Purchase VAT that was missed:** normally [38] of the period in which it is found (Decree 181/2025 Art. 23(6)(b)).
+    - **Both in one period:** the two aren't netted.
+  - **`EARLIER_PERIOD_CHANGED`:** [22] is from the books and an earlier period has changed. Use [43] of the last return filed (`carriedForwardIn`); otherwise the same VAT can be counted twice, in [22] and in [37] or [38].
   - A note is taken off its invoice only within the same return. In another period it is named by itself, with `notes: true`: the difference is then the other way.
   - A sale made at the till can't be cancelled: `till: true`, and the words say to return it at the till within its period.
   - Not named: a bill on a template with rows on both sides (a reverse charge; its VAT on 1331 or 1332 is in [24] and [25], and [23] is what the supplier is paid; what it puts on 33311 isn't in [28], and the ledger tie shows that), a bill at 0%, the foreign contractors (the return handles them), and cancelled documents.

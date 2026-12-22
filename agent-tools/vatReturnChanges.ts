@@ -60,9 +60,13 @@ const causeWords = (c: VatReturnChangeCause): string => {
   const who = namedDocuments(c.documents);
   switch (c.why) {
     case 'ownTemplate':
-      return `sales on the company's own tax templates, ${String(c.net)} before tax and ${String(c.vat)} VAT (${who})`;
+      return `sales on the company's own tax templates, ${String(
+        c.net
+      )} before tax and ${String(c.vat)} VAT (${who})`;
     case 'inputVat':
-      return `purchase VAT on 1332 or held until payment, ${String(c.vat)} (${who})`;
+      return `purchase VAT on 1332 or held until payment, ${String(
+        c.vat
+      )} (${who})`;
     case 'reverseCharge':
       return `bills with a reverse charge, whose value in [23] is now what the supplier is paid (${who})`;
     case 'mixedSale':
@@ -81,9 +85,17 @@ function messageOf(c: Omit<VatReturnChanges, 'message'>): string {
   const first =
     "If this return isn't filed yet, use the new figures. If it is, compare them with the return that was filed: if these invoices were added by hand then, there may be nothing left to correct.";
   const then = {
-    tooLittle: `If they were missing, ${String(amount)} too little VAT was declared for ${period}. Ask the accountant soon about a supplementary return for that period. The extra tax is paid with late-payment interest, and it matters that this is done before the tax office announces an inspection.`,
-    tooMuch: `If this VAT was missing, ${String(amount)} too much was declared as payable for ${period}. Don't file that period again before asking the accountant. Missed purchase VAT is normally declared in the return of the period when it is found, in [38], and before the tax office announces an inspection.`,
-    carried: `The tax to pay for ${period} doesn't change, only the VAT carried forward: ${String(c.carried?.before)} before, ${String(c.carried?.now)} now. If this return is filed, ask the accountant. The difference is normally declared in the return of the period when it is found: [38] if the VAT carried forward goes up, [37] if it goes down.`,
+    tooLittle: `If they were missing, ${String(
+      amount
+    )} too little VAT was declared for ${period}. Ask the accountant soon about a supplementary return for that period. The extra tax is paid with late-payment interest, and it matters that this is done before the tax office announces an inspection.`,
+    tooMuch: `If this VAT was missing, ${String(
+      amount
+    )} too much was declared as payable for ${period}. Don't file that period again before asking the accountant. Missed purchase VAT is normally declared in the return of the period when it is found, in [38], and before the tax office announces an inspection.`,
+    carried: `The tax to pay for ${period} doesn't change, only the VAT carried forward: ${String(
+      c.carried?.before
+    )} before, ${String(
+      c.carried?.now
+    )} now. If this return is filed, ask the accountant. The difference is normally declared in the return of the period when it is found: [38] if the VAT carried forward goes up, [37] if it goes down.`,
     both: 'This period has both missed sales and missed purchase VAT, and they may have to be corrected in different returns. If it is filed, ask the accountant how to correct each.',
   };
   const earlier = `[22] from the books has changed too, because of an earlier period: see ${EARLIER_PERIOD_CHANGED}. What follows is about ${period} alone.`;
@@ -162,7 +174,7 @@ export function vatReturnChanges(
   const payable = own.v40 - before.v40;
   const moved = payable !== ZERO || own.v43 !== before.v43;
   // Never netted, also when the two come to the same.
-  const effect =
+  const effect: VatReturnChanges['effect'] =
     has('ownTemplate', 'mixedSale') && has('inputVat')
       ? 'both'
       : !moved
@@ -178,7 +190,7 @@ export function vatReturnChanges(
     period,
     lines,
     causes,
-    effect: effect ,
+    effect: effect,
     ...(earlier ? { carriedForwardChanged: true as const } : {}),
     ...(effect === 'tooLittle' || effect === 'tooMuch'
       ? { amount: money(payable < ZERO ? -payable : payable) }
