@@ -248,33 +248,38 @@ async function orderLineShipped(
     fields: ['parent', 'quantity'],
     filters: { orderItem },
   })) as Row[];
-  const live = new Set(
+  // Not cancelled, and whether posted.
+  const live = new Map(
     (
       (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
-        fields: ['name'],
+        fields: ['name', 'submitted'],
         filters: {
           name: ['in', [...new Set(billed.map((r) => String(r.parent)))]],
           cancelled: false,
         },
       })) as Row[]
-    ).map((r) => String(r.name))
+    ).map((r) => [String(r.name), Boolean(Number(r.submitted))])
   );
-  const positive = (rows: Row[]) =>
-    rows.reduce((sum, r) => sum + Math.max(0, Number(r.quantity)), 0);
+  // Net of the posted credit notes: goods credited and sent back would
+  // otherwise use up what was shipped twice (here and in `back`). A credit
+  // note still a draft takes nothing off: it may never be posted.
+  const elsewhere = Math.max(
+    0,
+    billed
+      .filter(
+        (r) =>
+          String(r.parent) !== String(invoice.name ?? '') &&
+          (Number(r.quantity) > 0
+            ? live.has(String(r.parent))
+            : live.get(String(r.parent)))
+      )
+      .reduce((sum, r) => sum + Number(r.quantity), 0)
+  );
   // Goods that came back were not delivered: they use up what was shipped.
   const back = shipped
     .filter((r) => posted.has(String(r.parent)) && Number(r.quantity) < 0)
     .reduce((sum, r) => sum - Number(r.quantity), 0);
-  let need =
-    quantity +
-    back +
-    positive(
-      billed.filter(
-        (r) =>
-          String(r.parent) !== String(invoice.name ?? '') &&
-          live.has(String(r.parent))
-      )
-    );
+  let need = quantity + back + elsewhere;
   const out = shipped
     .filter((r) => posted.has(String(r.parent)) && Number(r.quantity) > 0)
     .map((r) => ({

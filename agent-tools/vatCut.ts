@@ -32,7 +32,7 @@ export const VAT_CUT_ENDED = 'VAT_CUT_ENDED';
 export const deliveredOnInput = {
   deliveredOn: s.optional(
     s.date(
-      "Issue 258, a company in Vietnam: the day the goods were delivered or the service completed, YYYY-MM-DD, never the day money was received, for a sale invoiced after the 8% VAT rate ended but delivered while it ran. Give it only when the Human or a document says so; never to get past a refusal. It is written into the 8% lines' descriptions, which the approver signs and the buyer sees. Not after the invoice's date. When the goods left on a posted shipment, its date is used and another is refused. It is recorded only where it decides. On update_draft_invoice give it again to keep it."
+      "Issue 258, a company in Vietnam: the day the goods were delivered or the service completed, YYYY-MM-DD, never the day money was received, for a sale invoiced after the 8% VAT rate ended but delivered while it ran. Give it only when the Human or a document says so; never to get past a refusal. It is written into the 8% lines' descriptions, which the approver signs and the buyer sees. Not after the invoice's date. When the goods left on a posted shipment, its date is used and another is refused. It is recorded only where it decides, and it only keeps a line that is on VAT-8-OUT: if the item has already moved to another rate, give that line's tax as VAT-8-OUT too (items[].tax, or lineTaxes). On update_draft_invoice give it again to keep it."
     )
   ),
 };
@@ -177,7 +177,9 @@ export function recurringCutRefusal(err: unknown): AgentToolError | null {
       p.through
     )} first, since a changed template changes them too; then change the body's tax ${
       p.usual ? `to ${p.usual}, the usual rate, or another template,` : ''
-    } with update_recurring_template and call draft_due_recurring again.`.replace(
+    } with update_recurring_template and call draft_due_recurring again. If the Human says this period's goods or service were delivered by ${String(
+      p.through
+    )}, draft it by hand with create_draft_sales_invoice and deliveredOn. The period still stays due: when draft_due_recurring drafts it after the change, discard that second draft (discard_draft), which closes the period.`.replace(
       'tax  with',
       'tax with'
     ),

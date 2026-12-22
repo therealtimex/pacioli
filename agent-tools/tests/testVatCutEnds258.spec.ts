@@ -449,6 +449,55 @@ test("an order's goods: the shipment's day decides, line by line", async (t) => 
     'goods that came back and left again'
   );
 
+  // 10 left on 20/12 and were billed; 2 came back, were credited and left
+  // again on 28/12; 5 more left on 3/1. The 2 are billed on 5/1.
+  const again = await order(15);
+  const sent = (await fyo.doc.getDoc(
+    'Shipment',
+    await ship(again, '2026-12-20', 10, again.orderItem)
+  )) as Any;
+  const ten10 = await write('draft_invoice_from_order', {
+    order: again.name,
+    date: '2026-12-20',
+    lines: [{ orderItem: again.orderItem, quantity: 10 }],
+  });
+  await post('SalesInvoice', ten10.draft.name);
+  const sentBack = await sent.getReturnDoc();
+  await sentBack.set('date', new Date(2026, 11, 23));
+  await sentBack.items[0].set('quantity', -2);
+  await sentBack.sync();
+  await post('Shipment', sentBack.name);
+  const posted10 = (await fyo.doc.getDoc(
+    'SalesInvoice',
+    ten10.draft.name
+  )) as Any;
+  const credit = await posted10.getReturnDoc();
+  await credit.set('date', new Date(2026, 11, 23));
+  await credit.set('returnReason', 'trả lại hàng');
+  await credit.items[0].set('quantity', -2);
+  await credit.sync();
+  await ship(again, '2026-12-28', 2, again.orderItem);
+  await ship(again, '2027-01-03', 5, again.orderItem);
+  const theTwo = {
+    order: again.name,
+    date: '2027-01-05',
+    lines: [{ orderItem: again.orderItem, quantity: 2 }],
+  };
+  await ended(
+    t,
+    'draft_invoice_from_order',
+    theTwo,
+    'lineTaxes',
+    'a credit note still a draft takes nothing off'
+  );
+  await post('SalesInvoice', credit.name);
+  const two = await write('draft_invoice_from_order', theTwo);
+  t.deepEqual(
+    [two.vatCut.lines[0].day, two.vatCut.lines[0].ended],
+    ['2026-12-28', false],
+    'goods sent back and credited use up the first shipment once'
+  );
+
   // A stated day against the shipment's.
   const other = await order(1);
   await ship(other, '2027-01-04', 1, other.orderItem);
@@ -693,10 +742,10 @@ test('a recurring sale stays due; its other periods go on', async (t) => {
     'December drafted, 2027 skipped'
   );
   t.match(first.skipped[0].message, /update_recurring_template/, 'way out');
-  t.doesNotMatch(
+  t.match(
     first.skipped[0].message,
-    /deliveredOn/,
-    'and not a stated day'
+    /delivered by 2026-12-31, draft it by hand .* discard that second draft/,
+    'and what to do when the Human says it was delivered in time'
   );
   const view = async () =>
     (
@@ -729,6 +778,15 @@ test('a recurring sale stays due; its other periods go on', async (t) => {
     'at 10 % none is lost, and none twice'
   );
   t.deepEqual((await run('2027-03-01')).drafted, [], 'and then done');
+  await write('discard_draft', {
+    schemaName: 'SalesInvoice',
+    name: third.drafted[0].name,
+  });
+  t.deepEqual(
+    [(await run('2027-03-01')).drafted, (await view()).dueAsOf],
+    [[], []],
+    'discarding a second draft closes its period, as the refusal says'
+  );
 
   await make('Mua dịch vụ', 'PurchaseInvoice', {
     party: SUPPLIER,

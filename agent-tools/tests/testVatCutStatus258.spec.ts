@@ -219,8 +219,18 @@ test('the list: items, their group, recurring, orders, quotes, drafts', async (t
 
   const s = (await vatCutStatus(fyo, '2026-12-21'))!;
   t.deepEqual(s.items, [
-    { name: 'Bàn 8', tax: 'VAT-8-OUT', fromGroup: null },
-    { name: 'Ghế nhóm', tax: 'VAT-8-OUT', fromGroup: 'Đồ gỗ' },
+    {
+      name: 'Bàn 8',
+      tax: 'VAT-8-OUT',
+      fromGroup: null,
+      usual: 'VAT-10-OUT',
+    },
+    {
+      name: 'Ghế nhóm',
+      tax: 'VAT-8-OUT',
+      fromGroup: 'Đồ gỗ',
+      usual: 'VAT-10-OUT',
+    },
   ]);
   t.deepEqual(s.itemGroups, [{ name: 'Đồ gỗ', tax: 'VAT-8-OUT' }]);
   t.deepEqual(

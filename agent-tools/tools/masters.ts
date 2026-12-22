@@ -826,7 +826,7 @@ const updateItemInput = s.object({
   tax: s.optional(
     s.nullable(
       s.string({ max: 200 }),
-      "Issue 258: the item's default tax template (get_company_context.taxTemplates), which new documents and the till take; null clears it, and the item then takes its group's. Say to the Human which items change and why before calling."
+      "Issue 258: the item's default tax template (get_company_context.taxTemplates), which new documents and the till take; an item that is sold takes an -OUT template. null clears it, and the item then takes its group's. Say to the Human which items change and why before calling."
     )
   ),
   barcode: s.optional(
