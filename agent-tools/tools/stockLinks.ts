@@ -46,6 +46,7 @@ import {
   assertSaleInCut,
   deliveredOnInput,
   deliveredOnIssues,
+  vatCutShipped,
 } from '../vatCut';
 import { WriteTool } from '../types';
 import { PURCHASE_RECEIPT, serializeStockDocument } from './stock';
@@ -247,7 +248,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
           'idempotencyKey'
         );
         return {
-          result: await fromTransferResult(fyo, doc),
+          result: await fromTransferResult(fyo, doc, lineTaxes),
           reference: call.reference,
         };
       }
@@ -282,7 +283,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
         return doc;
       });
       return {
-        result: await fromTransferResult(fyo, saved),
+        result: await fromTransferResult(fyo, saved, lineTaxes),
         reference: { schemaName: invoiceType, name: saved.name as string },
       };
     },
@@ -290,9 +291,15 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
   return tool;
 }
 
-async function fromTransferResult(fyo: Fyo, doc: Doc) {
+async function fromTransferResult(
+  fyo: Fyo,
+  doc: Doc,
+  lineTaxes?: readonly StatedLineTax[]
+) {
   return {
     ...(await serializeInvoice(fyo, doc)),
+    // Issue 258: goods that left at 8 %, taking their items' new rate.
+    ...(await vatCutShipped(doc, lineTaxes)),
     next: 'request_approval { schemaName, name }, then submit_document once approved',
   };
 }

@@ -18,8 +18,12 @@ import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import {
   VatCutLine,
   VatCutReading,
+  shipmentDay,
+  usualTemplate,
+  vatCutDay,
   vatCutReading,
   vatCutSpans,
+  vatInvoiceDate,
 } from 'models/regionalModels/vn/vatCut';
 import { ModelNameEnum } from 'models/types';
 import type { HouseholdWords as Words } from 'regional/vnHouseholdTax';
@@ -28,6 +32,7 @@ import { AgentToolError, FieldIssue, validationError } from './errors';
 import { s } from './spec';
 
 export const VAT_CUT_ENDED = 'VAT_CUT_ENDED';
+const VAT_CUT_OUT = 'VAT-8-OUT';
 
 export const deliveredOnInput = {
   deliveredOn: s.optional(
@@ -301,6 +306,60 @@ export async function vatCutNote(doc: Doc): Promise<VatCutNote | null> {
 export async function vatCutField(doc: Doc): Promise<{ vatCut?: VatCutNote }> {
   const note = await vatCutNote(doc);
   return note ? { vatCut: note } : {};
+}
+
+/**
+ * An invoice made from a shipment that left while 8 % applied, dated after
+ * it ended, whose lines take the usual rate because their items have moved
+ * to it: nothing refuses that, so the answer says it. Lines whose tax the
+ * caller stated are left alone. Some goods always took the usual rate, so it
+ * only asks.
+ */
+export async function vatCutShipped(
+  doc: Doc,
+  stated: readonly { line: number }[] = []
+): Promise<{
+  vatCutShipped?: { shippedOn: string; lines: number[]; message: string };
+}> {
+  const { fyo } = doc;
+  if (doc.schemaName !== ModelNameEnum.SalesInvoice || !doc.backReference)
+    return {};
+  if (!isVietnamCompany(fyo) || doc.isReturn) return {};
+  const spans = await vatCutSpans(fyo);
+  if (!vatCutDay(spans, vatInvoiceDate(doc)).ended) return {};
+  const usual = usualTemplate(VAT_CUT_OUT);
+  const rows = ((doc.items ?? []) as Doc[])
+    .map((row, i) => ({ row, line: i + 1 }))
+    .filter(
+      ({ row, line }) =>
+        row.tax === usual && !stated.some((x) => x.line === line)
+    );
+  if (!rows.length || !(await fyo.db.exists(ModelNameEnum.Tax, VAT_CUT_OUT)))
+    return {};
+  const shippedOn = await shipmentDay(fyo, doc, rows[0].row);
+  const cut = shippedOn && vatCutDay(spans, shippedOn);
+  if (!cut || !cut.inForce) return {};
+  const lines = rows.map((r) => r.line);
+  const again = lines
+    .map((line) => `{ line: ${line}, tax: "${VAT_CUT_OUT}" }`)
+    .join(', ');
+  return {
+    vatCutShipped: {
+      shippedOn,
+      lines,
+      message: `${rows
+        .map((r) => `line ${r.line}, ${String(r.row.item ?? '')}`)
+        .join(
+          '; '
+        )}: the goods left on ${shippedOn}, while the 8% VAT rate applied (to ${
+        cut.through
+      }), but take ${String(
+        usual
+      )}, their items' tax now. If they were at 8% then, discard this draft and draft it again with lineTaxes [${again}]. Goods that already took ${String(
+        usual
+      )} then stay as they are. If you don't know, ask the Human.`,
+    },
+  };
 }
 
 /**

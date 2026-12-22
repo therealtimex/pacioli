@@ -295,7 +295,7 @@ async function orderLineShipped(
 }
 
 /** The day a sales line's goods left on a posted shipment, or null. */
-async function shipmentDay(
+export async function shipmentDay(
   fyo: Fyo,
   invoice: Doc,
   row: Doc

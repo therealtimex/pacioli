@@ -535,6 +535,65 @@ test("an order's goods: the shipment's day decides, line by line", async (t) => 
   t.end();
 });
 
+test('a December shipment invoiced after its item moved to 10 % says so', async (t) => {
+  const ship1 = async (date: string) => {
+    const d = await write('create_draft_shipment', {
+      party: CUSTOMER,
+      date,
+      items: [
+        { item: 'Kệ 8', quantity: 1, rate: '1000000', location: 'Kho Mẫu' },
+      ],
+    });
+    await post('Shipment', d.name);
+    return d.name as string;
+  };
+  const [december, january] = [
+    await ship1('2026-12-29'),
+    await ship1('2027-01-04'),
+  ];
+  await write('update_item', { name: 'Kệ 8', tax: 'VAT-10-OUT' });
+  const from = (shipment: string, more: Record<string, unknown> = {}) =>
+    write('draft_invoice_from_shipment', {
+      shipment,
+      date: '2027-01-05',
+      ...more,
+    });
+  const late = await from(january);
+  t.notOk('vatCutShipped' in late, 'left in January: nothing said');
+  const first = await from(december);
+  t.equal(first.items[0].tax, 'VAT-10-OUT', "the item's tax now");
+  t.deepEqual(
+    [first.vatCutShipped.shippedOn, first.vatCutShipped.lines],
+    ['2026-12-29', [1]]
+  );
+  t.match(
+    first.vatCutShipped.message,
+    /line 1, Kệ 8: the goods left on 2026-12-29.*discard this draft.*lineTaxes \[\{ line: 1, tax: "VAT-8-OUT" \}\]/
+  );
+  await write('discard_draft', {
+    schemaName: 'SalesInvoice',
+    name: first.name,
+  });
+  const right = await from(december, {
+    lineTaxes: [{ line: 1, tax: 'VAT-8-OUT' }],
+  });
+  t.deepEqual(
+    [right.items[0].tax, right.vatCut.ended, 'vatCutShipped' in right],
+    ['VAT-8-OUT', false, false],
+    'the advice followed: 8 %, and no more to say'
+  );
+  await write('discard_draft', {
+    schemaName: 'SalesInvoice',
+    name: right.name,
+  });
+  const ten = await from(december, {
+    lineTaxes: [{ line: 1, tax: 'VAT-10-OUT' }],
+  });
+  t.notOk('vatCutShipped' in ten, '10 % stated: nothing said');
+  await write('update_item', { name: 'Kệ 8', tax: 'VAT-8-OUT' });
+  t.end();
+});
+
 test('an invoice of 31/12 stays at 8 % whatever is shipped later', async (t) => {
   const o = await order(1);
   await ship(o, '2027-01-04', 1, o.orderItem);
