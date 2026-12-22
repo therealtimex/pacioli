@@ -72,7 +72,11 @@ export interface AccountReconciliation {
   /** Entries after every opening on the account that name no asset. */
   unlinked: UnnamedEntry[];
   unlinkedTotal: Money;
-  /** Entries an opening covers while another asset is in the register. */
+  /**
+   * Entries an opening covers while another asset is in the register. `from`
+   * and `to` are the first and last opening on the account, not the
+   * entries' dates.
+   */
   mixed: {
     from: string;
     to: string;
@@ -441,6 +445,39 @@ export const POSTED_ACTION: Words = {
   vi: 'Với các bút toán đã ghi sổ: chủ doanh nghiệp hoặc người duyệt được chỉ định có thể đối chiếu chúng với tài sản trên trang Sổ tài sản cố định, dù kỳ của chúng đã khóa hay chưa; bản thân các bút toán không thay đổi. Hoặc, nếu kỳ của chúng chưa khóa và chưa có báo cáo đã nộp nào dựa trên chúng, kế toán có thể hủy và ghi lại có tên tài sản. Cho đến khi làm một trong hai việc đó, hoặc kế toán chỉ định cách điều chỉnh, hãy để tài khoản này ở trạng thái chưa đối chiếu.',
 };
 
+/**
+ * The mixed entries' sentence. Task fa6: dated by the entries themselves
+ * (`mixed.from` and `mixed.to` are the openings', never said as theirs).
+ */
+function mixedEntryWords(
+  fyo: Fyo,
+  entries: UnnamedEntry[],
+  language: 'en' | 'vi'
+): string {
+  // By date (unnamedEntries).
+  const first = dayIn(entries[0].date, language);
+  const last = dayIn(entries[entries.length - 1].date, language);
+  const list = entryList(fyo, entries, language);
+  const one = entries.length === 1;
+  if (language === 'en')
+    return `${
+      one
+        ? 'One entry names'
+        : first === last
+        ? `Entries dated ${first} name`
+        : `Entries from ${first} to ${last} name`
+    } no asset (${list}): ${
+      one ? 'it' : 'they'
+    } may be the history of an asset brought in at a later opening, or depreciation of an asset already in use then. Pacioli can't tell which.`;
+  return `${
+    one
+      ? 'Một bút toán'
+      : first === last
+      ? `Các bút toán ngày ${first}`
+      : `Các bút toán từ ngày ${first} đến ngày ${last}`
+  } không ghi tên tài sản nào (${list}): có thể là số đã khấu hao trước khi đưa vào sổ của một tài sản có số dư đầu kỳ muộn hơn, hoặc khấu hao của một tài sản đã đưa vào sử dụng lúc đó. Pacioli không xác định được.`;
+}
+
 function accountWords(
   fyo: Fyo,
   r: AccountReconciliation,
@@ -476,21 +513,7 @@ function accountWords(
       ? `posted entries${after} that name no asset`
       : `các bút toán đã ghi sổ${after} không ghi tên tài sản nào`;
     const mixedWords = r.mixed
-      ? en
-        ? ` Entries from ${d(r.mixed.from)} to ${d(
-            r.mixed.to
-          )} name no asset (${entryList(
-            fyo,
-            r.mixed.entries,
-            language
-          )}): they may be the history of an asset brought in at a later opening, or depreciation of an asset already in use then. Pacioli can't tell which.`
-        : ` Các bút toán từ ngày ${d(r.mixed.from)} đến ngày ${d(
-            r.mixed.to
-          )} không ghi tên tài sản nào (${entryList(
-            fyo,
-            r.mixed.entries,
-            language
-          )}): có thể là số đã khấu hao trước khi đưa vào sổ của một tài sản có số dư đầu kỳ muộn hơn, hoặc khấu hao của một tài sản đã đưa vào sử dụng lúc đó. Pacioli không xác định được.`
+      ? ` ${mixedEntryWords(fyo, r.mixed.entries, language)}`
       : '';
     const list = entryList(fyo, r.unlinked, language);
     const forward = en

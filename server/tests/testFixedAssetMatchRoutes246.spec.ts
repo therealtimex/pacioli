@@ -311,6 +311,7 @@ test('the named approver matches in their own name; the owner takes it back', as
     answer: 'unmatched',
     entry: april,
     account: 'Accumulated Depreciation',
+    match: named.json.match.id,
     note: 'matched the wrong drone, taking back',
     approverId: 'Olu Owner',
     approverKind: 'human',

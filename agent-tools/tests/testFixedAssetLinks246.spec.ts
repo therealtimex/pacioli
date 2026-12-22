@@ -542,6 +542,16 @@ const asset = (code: string, more: Any = {}) => ({
       r.words.en.includes("Pacioli can't tell which") && r.words.en.includes("until that is settled, don't treat it as reconciled"),
       `words: ${r.words.en}`
     );
+    // Task fa6: the entries' own dates, not the openings' (from 2025-12-31).
+    t.deepEqual(
+      [
+        r.words.en.includes('Entries from 2026-01-31 to 2026-03-31 name no asset ('),
+        r.words.vi.includes('Các bút toán từ ngày 31/01/2026 đến ngày 31/03/2026 không ghi tên tài sản nào ('),
+        /2025-12-31|31\/12\/2025/.test(r.words.en + r.words.vi),
+      ],
+      [true, true, false],
+      `dated by the entries: ${r.words.vi}`
+    );
     const e = reg.assets.find((a: Any) => a.asset === 'TS-E');
     t.deepEqual(
       [e.state, /whether any of them is TS-E's, Pacioli can't tell/.test(e.words.en)],

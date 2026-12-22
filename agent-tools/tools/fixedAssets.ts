@@ -367,13 +367,13 @@ export function reconciliationOut(r: AccountReconciliation) {
 
 /** Task fa4: what an unregistered account's row adds to the others'. */
 export function unregisteredOut(x: UnregisteredAccount) {
-  const { en, vi } = x.reconciliation.words;
   return {
     kind: x.reconciliation.kind,
     reason: x.reason,
     registeredFrom: x.registeredFrom,
     registeredAssets: x.registeredAssets,
-    words: { en, vi },
+    // Task fa6: pl too, for the page (the other accounts have en and vi).
+    words: x.reconciliation.words,
   };
 }
 
