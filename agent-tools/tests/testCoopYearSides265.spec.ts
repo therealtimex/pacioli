@@ -2752,6 +2752,20 @@ test('a return of last year’s sale: the member is asked about the sale’s yea
   ]);
   await b.say({ noMemberAgreement: { party: MEMBER, fiscalYear: '2026' } });
   t.deepEqual(await whom(b, '2027'), []);
+
+  // The same for a bill, where use is counted by purchases.
+  const p = await books(false, 'purchases');
+  const bill = await p.invoice('PurchaseInvoice', MEMBER, INPUTS, 50, {
+    date: '2026-12-20',
+    purpose: 'others',
+  });
+  await p.invoice('SalesInvoice', BUYER, INPUTS, 500, { date: '2027-01-03' });
+  const sent = await p.takeBack('PurchaseInvoice', bill, '2027-01-10');
+  t.deepEqual(await whom(p, '2027'), [
+    [MEMBER, '2026', '2026-12-20 2026-12-20', -50, [[sent, bill]]],
+  ]);
+  await p.say({ noMemberAgreement: { party: MEMBER, fiscalYear: '2026' } });
+  t.deepEqual(await whom(p, '2027'), []);
   t.end();
 });
 
