@@ -18,19 +18,8 @@ import { writeOffCashSide } from 'models/baseModels/Payment/writeOff';
 import type { Money } from 'pesa';
 import type { Label } from 'regional/forms/types';
 import type { LedgerEntry } from 'reports/types';
-
-/**
- * What a tax book reads wrong from such a payment, when it also made VAT
- * held until payment due (vat.ts): the write-off going out of cash looked
- * like money paid to the tax office, so `paid` and the period's tax each
- * have it too much; `payable`, the same where the book has no paid row
- * (S1); `refunded`, its mirror on input tax. The closing is right.
- */
-export interface OldWriteOffTax {
-  kind: 'paid' | 'payable' | 'refunded';
-  amount: string;
-  words: Label;
-}
+import { correctedTaxWords } from './correctedTax';
+import type { CorrectedTax } from './correctedTax';
 
 /** What a section, or an account of F01-DNN, has too much on each side. */
 export interface OldWriteOffs {
@@ -100,38 +89,15 @@ export const oldWriteOffFormWords = (
   en: `Account ${account}: debits and credits each include ${amount} that didn't move: differences closed on payments. The balance is right.`,
 });
 
-/**
- * Under a tax book, where a write-off read as tax paid or refunded
- * (finance-architect's words, task wo1).
- */
-export const oldWriteOffTaxWords = (
-  kind: OldWriteOffTax['kind'],
-  amount: string
-): Label =>
-  ({
-    paid: {
-      local: `Số thuế phát sinh và số thuế đã nộp trong kỳ đều bị tính thừa ${amount} do chênh lệch được ghi giảm khi thanh toán, không phải tiền thuế đã nộp. Số cuối kỳ là đúng.`,
-      en: `The period's tax and the tax paid are each ${amount} too high: differences closed on payments. No tax was paid by them. The closing amount is right.`,
-    },
-    payable: {
-      local: `Số thuế phải nộp ở đây bị tính thừa ${amount} do chênh lệch được ghi giảm khi thanh toán. Đừng nộp thuế theo dòng này. Số dư tài khoản thuế là đúng.`,
-      en: `The tax payable here is ${amount} too high: differences closed on payments. Don't pay from this line. The tax account's balance is right.`,
-    },
-    refunded: {
-      local: `Số thuế đầu vào và số thuế đã được hoàn trong kỳ đều bị tính thừa ${amount} do chênh lệch được ghi giảm khi thanh toán, không phải tiền thuế được hoàn. Số cuối kỳ là đúng.`,
-      en: `Input tax and the tax refunded are each ${amount} too high: differences closed on payments. No tax was refunded by them. The closing amount is right.`,
-    },
-  }[kind]);
-
 /** Every line under a section, its amounts as `format` writes them. */
 export const linesUnder = (
-  section: { oldWriteOffs?: OldWriteOffs; oldWriteOffTax?: OldWriteOffTax[] },
+  section: { oldWriteOffs?: OldWriteOffs; correctedTax?: CorrectedTax[] },
   format: (amount: string) => string = (a) => a
 ): Label[] => [
   ...(section.oldWriteOffs
     ? [oldWriteOffWords(format(section.oldWriteOffs.amount))]
     : []),
-  ...(section.oldWriteOffTax ?? []).map((x) =>
-    oldWriteOffTaxWords(x.kind, format(x.amount))
+  ...(section.correctedTax ?? []).map((x) =>
+    correctedTaxWords(x.kind, format(x.amount), x.updatedOn)
   ),
 ];

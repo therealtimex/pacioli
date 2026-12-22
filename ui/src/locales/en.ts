@@ -406,9 +406,10 @@ export default language({
     'signedPosting.movedOut': 'When approval was requested, this payment was to post {whole} out of {account} and {back} back in. It now posts {now} out, once. The balance, the debt settled and the write-off are the same. This approval is stale: ask the agent to request approval again.',
     'signedPosting.movedNone': 'When approval was requested, this payment was to post {whole} in and out of {account}. No money moved, so it now posts nothing there. The balance, the debt settled and the write-off are the same. This approval is stale: ask the agent to request approval again.',
     'books.oldWriteOffs': "Money in and money out each include {amount} that didn't move: differences closed on payments. The balance is right.",
-    'books.oldWriteOffTax.paid': "The period's tax and the tax paid are each {amount} too high: differences closed on payments. No tax was paid by them. The closing amount is right.",
-    'books.oldWriteOffTax.payable': "The tax payable here is {amount} too high: differences closed on payments. Don't pay from this line. The tax account's balance is right.",
-    'books.oldWriteOffTax.refunded': 'Input tax and the tax refunded are each {amount} too high: differences closed on payments. No tax was refunded by them. The closing amount is right.',
+    'books.correctedTax.paid': "Corrected: before this file was updated on {date}, Pacioli showed the period's tax and the tax paid {amount} higher here. The closing amount is the same.",
+    'books.correctedTax.payable': 'Corrected: before this file was updated on {date}, Pacioli showed the tax payable {amount} higher here.',
+    'books.correctedTax.refunded': 'Corrected: before this file was updated on {date}, Pacioli showed the input tax and the tax refunded {amount} higher here. The closing amount is the same.',
+    'books.correctedTax.keep': "Keep any copy you signed. If that year's statements were already filed, ask your accountant to correct and explain it in the books of the year you found it.",
     'signedPosting.roundedApart': 'Shown rounded, so the totals are {difference} apart. The books keep the exact amounts, which balance.',
     'forms.oldWriteOffs': "Account {account}: debits and credits each include {amount} that didn't move: differences closed on payments. The balance is right.",
     'signedPosting.pricingTitle':

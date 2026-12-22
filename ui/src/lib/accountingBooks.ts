@@ -138,8 +138,12 @@ export interface BookSection {
   alsoReads?: { referenceType: string; referenceName: string }[];
   /** Issue 263: too much on each side, from payments posted before it. */
   oldWriteOffs?: { amount: string };
-  /** The same payments, where a tax book reads them as tax paid. */
-  oldWriteOffTax?: { kind: 'paid' | 'payable' | 'refunded'; amount: string }[];
+  /** Issue 279: what a tax book showed too high until `updatedOn`. */
+  correctedTax?: {
+    kind: 'paid' | 'payable' | 'refunded';
+    amount: string;
+    updatedOn: string;
+  }[];
   opening: string;
   debit: string;
   credit: string;
