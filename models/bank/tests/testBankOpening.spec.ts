@@ -512,11 +512,11 @@ test('a draft payment for money out to a customer (a refund) credits the bank an
     party: 'Acme',
   });
   const pay = await fyo.doc.getDoc(ModelNameEnum.Payment, draft.name);
-  // Its paymentType is not asserted: upstream's paymentType formula (no
-  // dependsOn) sets Receive on a customer payment with no invoice reference
-  // whatever is set (notes.md, finding 10). What it posts is checked below,
-  // and matching goes by what it posts.
-  t.equal(pay.account, bank, 'paid from the bank account');
+  t.deepEqual(
+    [pay.paymentType, pay.account],
+    ['Pay', bank],
+    'paid (issue 271), from the bank account'
+  );
   await pay.submit();
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: ['debit', 'credit'],

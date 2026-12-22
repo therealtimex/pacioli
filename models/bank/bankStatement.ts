@@ -690,9 +690,9 @@ async function bankDocuments(
   const foreign = !!(await foreignCurrencyOf(fyo, account));
 
   // A payment's bank movement is what it posted to the bank account (debit −
-  // credit), not what its paymentType says: upstream's paymentType formula
-  // can store Receive on a payment that credits the bank (a party with role
-  // Both and no reference), and a write-off changes the bank amount.
+  // credit), not what its paymentType says: one stored before issue 271 can
+  // be a Receive that credits the bank (a party with role Both and no
+  // reference), and a write-off changes the bank amount.
   const payRows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: ['referenceName', 'debit', 'credit'],
     filters: { account, referenceType: ModelNameEnum.Payment, reverted: false },
@@ -1349,11 +1349,10 @@ async function draftPayment(
     await doc.set('paymentMethod', input.paymentMethod);
   }
 
-  // Both sides are set: upstream's paymentType formula follows the party's
-  // role, and its account defaults then put the bank on both sides of a
-  // movement against the role (money out to a customer, in from a
-  // supplier). The posting follows the accounts (Dr paymentAccount, Cr
-  // account), not paymentType.
+  // Both sides are set, and the payment's type follows them (issue 271,
+  // Payment.getDirection): its account defaults would put the bank on both
+  // sides of a movement against the party's role (money out to a customer,
+  // in from a supplier).
   if (receive) {
     await doc.set('paymentAccount', line.account);
     await doc.set('account', partyAccount);
@@ -1378,10 +1377,14 @@ const PARTY_ROLES: Record<string, string[]> = {
 /**
  * Pacioli (Spike 05 / WP1.4, Spike 04 risk 8): the party's account a draft
  * payment uses, and the party's role checked against it. The account given,
- * else the party's default account, else the first receivable (Customer, or
- * Both with money in) or payable (Supplier, or Both with money out) ledger
- * account. When no account is given, the one chosen must fit the party's
- * role (PARTY_ROLE_MISMATCH); a given one must be receivable or payable.
+ * else the party's default account, else the first receivable (Customer) or
+ * payable (Supplier) ledger account. When no account is given, the one chosen
+ * must fit the party's role (PARTY_ROLE_MISMATCH); a given one must be
+ * receivable or payable.
+ *
+ * Issue 271: a party with both roles needs the account given. Money in may be
+ * a customer's payment or a supplier's refund, and money out the other two;
+ * the bank line doesn't say which, and its default account is only one side's.
  */
 async function partyAccountFor(
   fyo: Fyo,
@@ -1400,12 +1403,16 @@ async function partyAccountFor(
   }
 
   const role = party.role ?? '';
+  if (role === 'Both' && !input.account) {
+    throw new BankError(
+      'BANK_PARTY_SIDE_NEEDED',
+      await partySideQuestion(fyo, input.party, receive)
+    );
+  }
+
   let account = input.account || party.defaultAccount || '';
   if (!account) {
-    const type =
-      role === 'Supplier' || (role === 'Both' && !receive)
-        ? 'Payable'
-        : 'Receivable';
+    const type = role === 'Supplier' ? 'Payable' : 'Receivable';
     const [first] = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
       fields: ['name'],
       filters: { accountType: type, isGroup: false },
@@ -1451,6 +1458,36 @@ async function partyAccountFor(
   }
 
   return account;
+}
+
+/** Issue 271: what to give for a party that is a customer and a supplier. */
+async function partySideQuestion(
+  fyo: Fyo,
+  party: string,
+  receive: boolean
+): Promise<string> {
+  const named = async (accountType: string) =>
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['name'],
+        filters: { accountType, isGroup: false },
+        orderBy: 'name',
+        order: 'asc',
+      })) as { name: string }[]
+    )
+      .map(({ name }) => name)
+      .join(' or ') || `a ${accountType.toLowerCase()} account`;
+  const [customer, supplier] = receive
+    ? ['they paid you or left a deposit', 'they gave you a refund']
+    : ['you gave them a refund', 'you paid them or left a deposit'];
+  return (
+    `${party} is both a customer and a supplier, and the bank line doesn't ` +
+    `say which this money is for. Give the party's account: ` +
+    `${await named('Receivable')} if ${customer} as a customer, ` +
+    `${await named('Payable')} if ${supplier} as a supplier. ` +
+    `If it settles an invoice, draft the payment for that invoice instead ` +
+    `(create_draft_payment): the invoice decides. Nothing was created.`
+  );
 }
 
 async function draftJournalEntry(

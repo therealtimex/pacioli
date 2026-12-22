@@ -607,6 +607,8 @@ test('drafts from unmatched lines: not posted until submitted, then reconciled',
   const pay = await createDraftFromBankLine(fyo, deposit.name, {
     type: 'Payment',
     party: 'Gamma',
+    // A customer and a supplier: which one is given (issue 271).
+    account: 'Debtors',
   });
   t.equal(pay.created, true, 'draft payment');
   t.equal(await ledgerCount(), before, 'drafts post nothing');
