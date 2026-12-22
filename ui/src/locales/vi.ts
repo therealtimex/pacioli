@@ -729,6 +729,17 @@ export default language({
       'Cá nhân cho thuê bất động sản không được khấu trừ thuế GTGT đầu vào.',
     'vatNotDeducted.puts':
       'Chứng từ này ghi {amount} vào tài khoản 133 như thể được khấu trừ. Khoản thuế này phải tính vào chi phí hoặc giá gốc.',
+    'vatNotDeducted.putsMany':
+      '{count} chứng từ trong lô ghi tổng cộng {amount} vào tài khoản 133 như thể được khấu trừ. Khoản thuế này phải tính vào chi phí hoặc giá gốc.',
+    'vatNotDeducted.approved':
+      'Yêu cầu này đã được duyệt, nên hãy bảo trợ lý đừng ghi sổ.',
+    'vatNotDeducted.approvedEntry':
+      'Bút toán đã duyệt không thể sửa hoặc bỏ. Hãy để bút toán được ghi sổ, rồi bảo trợ lý hủy và lập lại, ghi khoản thuế GTGT vào tài khoản chi phí hoặc tài sản thay cho tài khoản 133. Nếu khi đó tháng đã khóa sổ, hoặc bút toán liên quan đến hàng tồn kho, hãy hỏi kế toán trước.',
+    'vatNotDeducted.eachListed': 'Với từng chứng từ được liệt kê:',
+    'vatNotDeducted.receiptsToCheck':
+      'Hãy kiểm tra những phiếu nào đã nhập số hàng này và chỉ hủy các phiếu đó: {names}.',
+    'vatNotDeducted.each':
+      'Hãy từ chối lô này. Sau đó, với từng chứng từ được liệt kê:',
     'vatNotDeducted.incomeTax':
       'Nếu để như vậy, chi phí bị thấp và thuế thu nhập tính ra bị cao.',
     'vatNotDeducted.reject.change':

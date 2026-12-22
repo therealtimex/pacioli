@@ -653,6 +653,35 @@ test('#287: goods whose receipt is still to come, or isn’t tied to the bill', 
     [],
     'another price: not named, the goods’ general words stay'
   );
+  t.equal(typed.vatNotDeducted?.receiptsToCheck, false, 'only one fits');
+
+  // A second receipt alike: which one brought these goods isn't known.
+  const again = () =>
+    c.bill({
+      date: '2026-08-09',
+      items: [goodsLine('1200000', 'VAT-10-IN')],
+    });
+  const twin = await receive(c, '1200000', '2026-08-08');
+  const either = (await again()).vatNotDeducted;
+  t.deepEqual(
+    [either?.receipts, either?.receiptsToCheck],
+    [[loose, twin].sort(), true]
+  );
+  t.ok(either?.message.includes('Ask the owner which ones'), 'not both');
+  t.notOk(either?.message.includes(`cancel ${loose}`), 'nor by name');
+  t.notOk(
+    typed.vatNotDeducted?.message.includes('Ask the owner which one'),
+    'one receipt: no question'
+  );
+  await fromReceipt(c, twin, 'VAT-10-IN');
+  t.deepEqual(
+    (await again()).vatNotDeducted?.receipts,
+    [loose],
+    'one that has a bill isn’t named for another bill'
+  );
+  await c.post('PurchaseReceipt', loose, 'cancel');
+  const left = (await again()).vatNotDeducted;
+  t.deepEqual([left?.receipts, left?.goods], [[], true], 'nor a cancelled one');
 });
 
 test('#287: goods through an order', async (t) => {
@@ -673,6 +702,20 @@ test('#287: goods through an order', async (t) => {
     date: '2026-08-06',
   });
   t.deepEqual(b.vatNotDeducted?.receipts, [r.draft.name]);
+
+  // Cancelled and received again: its units no longer count.
+  await c.discard(b.draft.name);
+  await c.post('PurchaseReceipt', r.draft.name, 'cancel');
+  const second = await c.write('draft_receipt_from_order', {
+    order: o.name,
+    date: '2026-08-07',
+  });
+  await c.post('PurchaseReceipt', second.draft.name);
+  const billed = await c.write('draft_invoice_from_order', {
+    order: o.name,
+    date: '2026-08-08',
+  });
+  t.deepEqual(billed.vatNotDeducted?.receipts, [second.draft.name]);
 });
 
 test('#287: an order delivered in parts: each receipt by its own price', async (t) => {
@@ -905,8 +948,28 @@ test('#287: a draft whose request is approved already', async (t) => {
       { account: '1111', credit: '1100000' },
     ],
   });
-  await approve(JE, e.name);
-  t.equal(await held(JE, e.name), 'DRAFT_IN_APPROVAL', 'an entry stays held');
+  const entry = await approve(JE, e.name);
+  t.ok(
+    entry.vatNotDeducted?.message.includes('let it post, then request'),
+    'an entry can only post first'
+  );
+  t.equal(await held(JE, e.name), 'DRAFT_IN_APPROVAL', 'it stays held');
+  await c.write('submit_document', { schemaName: JE, name: e.name });
+  await c.post(JE, e.name, 'cancel');
+  const right = await c.write('create_draft_journal_entry', {
+    date: '2026-08-05',
+    lines: [
+      { account: '6422', debit: '1100000' },
+      { account: '1111', credit: '1100000' },
+    ],
+  });
+  t.notOk(right.vatNotDeducted);
+  await c.post(JE, right.name);
+  t.deepEqual(
+    await c.balances('133', '642', '111'),
+    { 133: 0, 642: 2200000, 111: -1100000 },
+    'the entry’s cost once, beside the bill’s'
+  );
 });
 
 test('#287: a return says nothing', async (t) => {

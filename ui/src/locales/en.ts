@@ -760,6 +760,16 @@ export default language({
       'An individual landlord can’t deduct the VAT on purchases.',
     'vatNotDeducted.puts':
       'This puts {amount} on account 133 as if it could. That VAT belongs in the cost.',
+    'vatNotDeducted.putsMany':
+      'These {count} documents put {amount} in all on account 133 as if it could. That VAT belongs in the cost.',
+    'vatNotDeducted.approved':
+      'This is approved already, so ask your agent not to post it.',
+    'vatNotDeducted.approvedEntry':
+      'An approved journal entry can’t be changed or discarded. Let it post, then ask your agent to cancel it and draft it again with the VAT on the expense or asset account instead of 133. If its month is closed by then, or it is for goods in stock, ask your accountant first.',
+    'vatNotDeducted.eachListed': 'For each document listed:',
+    'vatNotDeducted.receiptsToCheck':
+      'Check which of these brought these goods, and cancel only those: {names}.',
+    'vatNotDeducted.each': 'Reject this batch. Then, for each document listed:',
     'vatNotDeducted.incomeTax':
       'If it stays there, costs are too low and the income tax comes out too high.',
     'vatNotDeducted.reject.change':

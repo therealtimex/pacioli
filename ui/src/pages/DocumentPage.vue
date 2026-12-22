@@ -64,7 +64,7 @@ import {
   relatedRows,
   type RelatedRecord,
 } from '../lib/related';
-import { requestState, samePrincipal } from '../lib/ownDraft';
+import { approvedToPost, requestState, samePrincipal } from '../lib/ownDraft';
 import OwnDraftActions from '../components/OwnDraftActions.vue';
 import { saveKey } from '../lib/draftForm';
 import { ApiError } from '../lib/api';
@@ -240,6 +240,10 @@ const ownFiles = computed(
 /** Product/UX S2-1: where its requests stand. */
 const requests = computed(() =>
   requestState(doc.data.value?.approvals ?? [], doc.data.value?.batches ?? [])
+);
+/** Issue 287: what works then depends on it. */
+const approvedAlready = computed(() =>
+  approvedToPost(doc.data.value?.approvals ?? [], doc.data.value?.batches ?? [])
 );
 /** One line, before any change, while a request waits (files and links). */
 const waitingLine = computed(
@@ -479,7 +483,8 @@ const printing = printState();
       <!-- Issue 287: VAT on 133 this company can't deduct. -->
       <VatNotDeductedNotice
         v-if="state === 'draft' && vatNotDeducted"
-        :note="vatNotDeducted"
+        :notes="[vatNotDeducted]"
+        :status="approvedAlready ? 'approved' : undefined"
         :currency="session.company?.currency ?? null"
         context="draft"
       />

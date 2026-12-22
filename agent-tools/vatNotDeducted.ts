@@ -73,6 +73,8 @@ export interface VatNotDeductedNote {
   goods: boolean;
   /** Their receipts posted at another price: made again first. */
   receipts: string[];
+  /** Several unbilled receipts fit a line, and not all of them brought it. */
+  receiptsToCheck: boolean;
   /** The recurring template it was drafted from: it needs the change too. */
   template: string | null;
   /** The agent's words. */
@@ -270,7 +272,8 @@ async function receiptsLeftOpen(
   linked: string[]
 ) {
   const { fyo } = doc;
-  if (!goods.length) return [];
+  const none = { receipts: [] as string[], receiptsToCheck: false };
+  if (!goods.length) return none;
   const priced = async (name: string, by: 'gross' | 'net', all: boolean) => {
     const rates = await receiptRatesOf(fyo, name);
     return goods.map((g) => {
@@ -284,21 +287,24 @@ async function receiptsLeftOpen(
     for (const name of linked)
       if ((await priced(name, 'gross', false)).includes(false))
         apart.push(name);
-    return apart.sort();
+    return { receipts: apart.sort(), receiptsToCheck: false };
   }
   const own = (await liveReceipts(fyo, { party: doc.party ?? '' })).filter(
     (r) => !r.backReference
   );
   const out: string[] = [];
+  const fits = goods.map(() => 0);
   for (const { name } of own) {
     const billed = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
       fields: ['name'],
       filters: { backReference: name, cancelled: false },
     })) as unknown[];
     if (billed.length) continue;
-    if ((await priced(name, 'net', true)).includes(true)) out.push(name);
+    const at = await priced(name, 'net', true);
+    if (at.includes(true)) out.push(name);
+    at.forEach((hit, i) => (fits[i] += hit ? 1 : 0));
   }
-  return out.sort();
+  return { receipts: out.sort(), receiptsToCheck: fits.some((n) => n > 1) };
 }
 
 async function fromClaim(doc: Doc): Promise<boolean> {
@@ -354,12 +360,13 @@ const WHO: Record<VatNotDeductedWho, (group: number | null) => string> = {
 const HELD =
   "If a request holds this draft (DRAFT_IN_APPROVAL), don't submit it. A waiting request: the approver rejects it first. An approved one:";
 const HELD_BILL = `${HELD} update_draft_invoice with the same content but another line description takes the approval out of date, and then discard_draft works.`;
-const HELD_ENTRY = `${HELD} nothing can change or discard it now, so tell the owner and leave it unposted.`;
+const HELD_ENTRY = `${HELD} nothing can change or discard it, so tell the owner. With their go-ahead, let it post, then request approval to cancel it, and draft it again. Never post a second entry while the first can still post. If its month is closed by then, or it is for goods in stock, the owner asks the accountant first.`;
 
 function messageOf(n: Omit<VatNotDeductedNote, 'message'>): string {
   const priced =
     'the price including VAT and no tax (tax: null; "VAT-KKKNT-IN", 0%, when the item has a tax of its own)';
   const received = n.receipts.join(', ');
+  const brought = n.receiptsToCheck ? 'those receipts' : received;
   const remade = `${priced}, the same invoiceSeries, invoiceNumber and invoiceDate, and an item whose expense account is this one's`;
   const steps: Record<VatNotDeductedWay, string[]> = {
     change: [
@@ -367,7 +374,12 @@ function messageOf(n: Omit<VatNotDeductedNote, 'message'>): string {
     ],
     again: n.receipts.length
       ? [
-          `Its goods are already in stock from ${received} at another price than the one including VAT, and changing only the bill would leave the difference on 3389. Tell the owner. With their go-ahead, in this order: discard_draft this bill; cancel ${received} and make it again at the price including VAT; make the bill again with ${remade}.`,
+          ...(n.receiptsToCheck
+            ? [
+                `Several unbilled receipts fit these goods: ${received}. Ask the owner which ones brought them: only those are cancelled and made again below.`,
+              ]
+            : []),
+          `Its goods are already in stock from ${brought} at another price than the one including VAT, and changing only the bill would leave the difference on 3389. Tell the owner. With their go-ahead, in this order: discard_draft this bill; cancel ${brought} and receive the goods again at the price including VAT; make the bill again with ${remade}.`,
           'If some of the goods are already sold, or a period is closed or a return filed, the owner asks the accountant first; the shipments since are cancelled before the receipt and made again after it, on their own dates.',
           HELD_BILL,
         ]
@@ -456,7 +468,11 @@ export async function vatNotDeductedNote(
     if (amount.isZero() || amount.isNegative()) return null;
   }
   const linked = bill ? await linkedReceipts(doc as Invoice, goods) : [];
-  const receipts = await receiptsLeftOpen(doc as Invoice, goods, linked);
+  const { receipts, receiptsToCheck } = await receiptsLeftOpen(
+    doc as Invoice,
+    goods,
+    linked
+  );
   const way = !bill
     ? 'entry'
     : receipts.length
@@ -469,6 +485,7 @@ export async function vatNotDeductedNote(
     way,
     goods: receipts.length > 0 || (goods.length > 0 && !linked.length),
     receipts,
+    receiptsToCheck,
     template: await templateOf(doc),
   };
   return { ...note, message: messageOf(note) };

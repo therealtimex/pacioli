@@ -842,6 +842,17 @@ export default language({
       'Osoba fizyczna wynajmująca nieruchomości nie odlicza VAT od zakupów.',
     'vatNotDeducted.puts':
       'Ten dokument księguje {amount} na koncie 133, jakby można go było odliczyć. Ten VAT należy do kosztu.',
+    'vatNotDeducted.putsMany':
+      'Te dokumenty ({count}) księgują razem {amount} na koncie 133, jakby można go było odliczyć. Ten VAT należy do kosztu.',
+    'vatNotDeducted.approved':
+      'To jest już zatwierdzone, więc poproś agenta, aby tego nie księgował.',
+    'vatNotDeducted.approvedEntry':
+      'Zatwierdzonego zapisu księgowego nie można zmienić ani usunąć. Pozwól go zaksięgować, a potem poproś agenta, aby go anulował i przygotował ponownie, z VAT na koncie kosztów lub aktywów zamiast na koncie 133. Jeśli jego miesiąc będzie już zamknięty albo zapis dotyczy towarów w magazynie, najpierw zapytaj księgowego.',
+    'vatNotDeducted.eachListed': 'Dla każdego dokumentu z listy:',
+    'vatNotDeducted.receiptsToCheck':
+      'Sprawdź, które z tych przyjęć dotyczą tych towarów, i anuluj tylko te: {names}.',
+    'vatNotDeducted.each':
+      'Odrzuć tę paczkę. Potem, dla każdego dokumentu z listy:',
     'vatNotDeducted.incomeTax':
       'Jeśli tak zostanie, koszty będą za niskie, a podatek dochodowy za wysoki.',
     'vatNotDeducted.reject.change':

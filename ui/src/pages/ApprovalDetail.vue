@@ -1064,7 +1064,8 @@ usePageTitle(() =>
             <!-- Issue 287: VAT on 133 this company can't deduct. -->
             <VatNotDeductedNotice
               v-if="approval.vatNotDeducted"
-              :note="approval.vatNotDeducted"
+              :notes="[approval.vatNotDeducted]"
+              :status="approval.status"
               :currency="companyCurrency"
               context="approval"
             />

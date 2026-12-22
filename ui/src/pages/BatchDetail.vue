@@ -1183,14 +1183,13 @@ const typeName = (
             context="batch"
             :name="c.name"
           />
-          <!-- Issue 287: as the single approval's. -->
+          <!-- Issue 287: one for all its documents. -->
           <VatNotDeductedNotice
-            v-for="n in batch.vatsNotDeducted"
-            :key="`vat/${n.schemaName}/${n.name}`"
-            :note="n"
+            v-if="batch.vatsNotDeducted?.length"
+            :notes="batch.vatsNotDeducted"
+            :status="batch.status"
             :currency="companyCurrency"
             context="batch"
-            :name="n.name"
           />
           <!-- Task vn12 (issue 116): as the single approval's. -->
           <OpeningBesideNotice

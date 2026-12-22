@@ -498,6 +498,8 @@ export interface VatNotDeducted {
   goods: boolean;
   /** Their receipts posted at another price: made again first. */
   receipts: string[];
+  /** Several unbilled ones fit, and not all of them brought the goods. */
+  receiptsToCheck: boolean;
   /** The recurring template it was drafted from. */
   template: string | null;
 }

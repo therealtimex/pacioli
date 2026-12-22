@@ -1,6 +1,6 @@
 /**
  * Issue 287: where the note on VAT a company can't deduct shows: an approval,
- * a batch (by document) and a draft's own page, the way out in each one's
+ * a batch (one notice for all its documents) and a draft's own page, the way out in each one's
  * words, and the mark in the approvals list. None once posted. All data
  * synthetic.
  */
@@ -11,7 +11,7 @@ import * as download from '../src/lib/download';
 import * as focusHeading from '../src/lib/focusHeading';
 import { approvalRow } from '../src/lib/view';
 import { LANGUAGES } from '../src/locales';
-import { mountPage, settle } from './sfc';
+import { mountPage, settle, textOf } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
 
@@ -65,6 +65,7 @@ const NOTE = {
   way: 'change',
   goods: false,
   receipts: [] as string[],
+  receiptsToCheck: false,
   template: null as string | null,
   message: 'for the agent',
 };
@@ -147,7 +148,13 @@ const batch = (): Any => ({
   },
 });
 
-async function open(file: string, route: string, props: Any, api: Any) {
+async function open(
+  file: string,
+  route: string,
+  props: Any,
+  api: Any,
+  click = false
+) {
   useSession();
   const m = await mountPage(path.join(pages, file), {
     route,
@@ -177,25 +184,38 @@ async function open(file: string, route: string, props: Any, api: Any) {
   });
   await settle(12);
   const text = (id: string) => (m.one(id) ? m.text(id) : null);
+  const each = (id: string) =>
+    m.byTest(id).map((n) => textOf(n).replace(/\s+/g, ' ').trim());
+  if (click) {
+    await m.click('vat-not-deducted-all');
+    await settle(4);
+  }
   const said = m.one('vat-not-deducted') && {
     said: text('vat-not-deducted-said'),
     todo: text('vat-not-deducted-do'),
     goods: text('vat-not-deducted-goods'),
     template: text('vat-not-deducted-template'),
-    name: text('vat-not-deducted-document'),
+    name: text('vat-not-deducted-documents'),
+    notices: m.byTest('vat-not-deducted').length,
+    each: text('vat-not-deducted-each'),
+    more: text('vat-not-deducted-all'),
+    approved: text('vat-not-deducted-approved'),
+    reasons: each('vat-not-deducted-said'),
+    ways: each('vat-not-deducted-do'),
+    lists: each('vat-not-deducted-documents'),
   };
   m.unmount();
   return said;
 }
 const k = (key: string) => w[`vatNotDeducted.${key}`];
-const single = (note?: Any) =>
+const single = (note?: Any, more: Any = {}) =>
   open(
     'ApprovalDetail.vue',
     '/a/APR-9287',
     { id: 'APR-9287' },
     {
       getApproval: async () => ({
-        approval: approval({ vatNotDeducted: note }),
+        approval: approval({ vatNotDeducted: note, ...more }),
       }),
     }
   );
@@ -233,23 +253,146 @@ test('an approval: who, what, and the way out for this draft', async (t) => {
   t.end();
 });
 
-test('a batch names the document', async (t) => {
-  const row = { batch: batch() };
-  const said = await open(
+/** A batch with these notes, one document each. */
+const batchOf = (notes: Any[], click = false, more: Any = {}) => {
+  const row = {
+    batch: {
+      ...batch(),
+      ...more,
+      vatsNotDeducted: notes.map((n, i) => ({
+        ...NOTE,
+        schemaName: 'PurchaseInvoice',
+        name: `PINV-${1001 + i}`,
+        ...n,
+      })),
+    },
+  };
+  return open(
     'BatchDetail.vue',
     '/a/APB-9287',
     { id: 'APB-9287' },
-    { getBatch: async () => row, getBatchItems: async () => row }
+    { getBatch: async () => row, getBatchItems: async () => row },
+    click
   );
+};
+
+test('a batch of one names its document', async (t) => {
+  const said = await batchOf([{ name: DOC.name }]);
   t.deepEqual(
-    [said?.name, said?.todo],
-    [DOC.name, `${k('reject.change')} ${k('ownTax')}`]
+    [said?.name, said?.todo, said?.each],
+    [DOC.name, `${k('reject.change')} ${k('ownTax')}`, null]
+  );
+  t.end();
+});
+
+test('a batch of ten has one notice', async (t) => {
+  const goods = (r: string) => ({ way: 'again', goods: true, receipts: [r] });
+  const ten = Array.from({ length: 10 }, (_, i) =>
+    i === 4 ? goods('PREC-1') : i === 9 ? goods('PREC-2') : {}
+  );
+  const said = await batchOf(ten);
+  t.equal(said?.notices, 1, 'one, not ten');
+  t.ok(/12[.,]000[.,]000/.test(said?.said ?? ''), 'their total');
+  t.ok(said?.said?.includes('These 10 documents'), 'how many');
+  t.equal(said?.each, k('each'), 'the batch is rejected once');
+  t.deepEqual(
+    said?.ways,
+    ['change', 'again'].map((x) => `${k(`draft.${x}`)} ${k('ownTax')}`),
+    'each way out once'
+  );
+  t.equal(said?.goods, k('goods'), 'the receipt’s step once');
+  t.equal(said?.lists[0].match(/PINV-/g)?.length, 8, 'the eight to change');
+  t.ok(said?.lists[1].includes('PINV-1005'), 'the ninth is elsewhere');
+  t.ok(
+    /PINV-1005\. .*PREC-1\D.*PINV-1010\. .*PREC-2/.test(said?.lists[1] ?? ''),
+    'each receipt beside its own bill'
+  );
+  t.notOk(said?.more, 'nothing hidden');
+  t.end();
+});
+
+test('a batch of thirty: ten, then all; no way out is hidden', async (t) => {
+  const notes = Array.from({ length: 30 }, (_, i) =>
+    i === 29 ? { way: 'claim' } : {}
+  );
+  const count = (x: Any) => (x?.lists.join(' ').match(/PINV-/g) ?? []).length;
+  const said = await batchOf(notes);
+  t.equal(count(said), 11, 'ten, and one of the other way');
+  t.equal(said?.ways.length, 2);
+  t.ok(said?.lists[1].includes('PINV-1030'));
+  t.ok(said?.more?.includes('30'), 'the button says how many');
+  const all = await batchOf(notes, true);
+  t.equal(count(all), 30);
+  t.notOk(all?.more, 'then no button');
+  const twelve = await batchOf(notes.slice(0, 12));
+  t.deepEqual([count(twelve), twelve?.more], [12, null], 'two over: shown');
+  t.end();
+});
+
+test('who can’t deduct changes inside a batch: a reason each', async (t) => {
+  const said = await batchOf([{ group: 1 }, {}, {}]);
+  t.equal(said?.reasons.length, 2);
+  t.ok(said?.reasons[0].includes('(tax group 1)'));
+  t.notOk(said?.reasons[0].includes('These'), 'one document: not "these"');
+  t.ok(said?.reasons[1].includes('These 2 documents'));
+  t.end();
+});
+
+test('only a waiting request can be rejected', async (t) => {
+  const approved = { status: 'approved', effectiveStatus: 'approved' };
+  const one = await single(NOTE, approved);
+  t.equal(one?.approved, k('approved'));
+  t.equal(one?.todo, `${k('draft.change')} ${k('ownTax')}`, 'no "Reject it"');
+  t.equal((await single(NOTE))?.approved, null, 'waiting: not said');
+  const two = await batchOf([{}, {}], false, approved);
+  t.deepEqual([two?.approved, two?.each], [k('approved'), k('eachListed')]);
+  const rejected = { status: 'rejected', effectiveStatus: 'rejected' };
+  const over = await batchOf([{}, {}], false, rejected);
+  t.deepEqual([over?.approved, over?.each], [null, k('eachListed')]);
+  t.end();
+});
+
+test('an approved journal entry can only post first', async (t) => {
+  const approved = { status: 'approved', effectiveStatus: 'approved' };
+  const one = await single({ ...NOTE, way: 'entry' }, approved);
+  t.deepEqual([one?.approved, one?.todo], [null, k('approvedEntry')]);
+  // A bill on 242 has the entry's words, but it can be discarded.
+  const on242 = await single({ ...NOTE, way: 'posting' }, approved);
+  t.deepEqual(
+    [on242?.approved, on242?.todo],
+    [k('approved'), k('draft.entry')]
+  );
+  const both = await batchOf([{ way: 'entry' }, {}], false, approved);
+  t.equal(both?.approved, k('approved'), 'for the bill');
+  t.deepEqual(both?.ways, [
+    `${k('draft.change')} ${k('ownTax')}`,
+    k('approvedEntry'),
+  ]);
+  const entries = [{ way: 'entry' }, { way: 'entry' }];
+  const only = await batchOf(entries, false, approved);
+  t.equal(only?.approved, null, 'entries only: not said');
+  t.deepEqual((await batchOf(entries))?.ways, [k('draft.entry')], 'waiting');
+  t.end();
+});
+
+test('several receipts fit: which ones is asked', async (t) => {
+  const said = await single({
+    ...NOTE,
+    way: 'again',
+    goods: true,
+    receipts: ['PREC-1', 'PREC-2'],
+    receiptsToCheck: true,
+  });
+  t.ok(
+    said?.goods?.endsWith(
+      k('receiptsToCheck').replace('{names}', 'PREC-1, PREC-2')
+    )
   );
   t.end();
 });
 
 test('a draft’s own page has nothing to reject, and none once posted', async (t) => {
-  const page = (status: string) =>
+  const page = (status: string, note: Any = NOTE, approvals: Any[] = []) =>
     open(
       'DocumentPage.vue',
       `/doc/${DOC.schemaName}/${DOC.name}`,
@@ -258,8 +401,8 @@ test('a draft’s own page has nothing to reject, and none once posted', async (
         view: async (_token: string, name: string) =>
           name.startsWith('document/')
             ? {
-                document: { ...DOC, status, vatNotDeducted: NOTE },
-                approvals: [],
+                document: { ...DOC, status, vatNotDeducted: note },
+                approvals,
                 batches: [],
               }
             : { rows: [], actions: [] },
@@ -267,6 +410,19 @@ test('a draft’s own page has nothing to reject, and none once posted', async (
     );
   t.equal((await page('Draft'))?.todo, `${k('draft.change')} ${k('ownTax')}`);
   t.notOk(await page('Submitted'), 'posted: none');
+  const entry = { ...NOTE, way: 'entry' };
+  const asked = (o: Any) => [approval({ status: 'approved', ...o })];
+  const todo = async (list: Any[]) => (await page('Draft', entry, list))?.todo;
+  t.equal(
+    await todo(asked({ effectiveStatus: 'approved' })),
+    k('approvedEntry'),
+    'approved already: as its approval says'
+  );
+  t.equal(
+    await todo(asked({ effectiveStatus: 'stale' })),
+    k('draft.entry'),
+    'out of date: it can be discarded'
+  );
   t.end();
 });
 
