@@ -7138,6 +7138,10 @@ export default language({
       'Nie można teraz tu dopasować {entry}: szczegóły poniżej są w obecnym stanie. Przy potwierdzaniu serwer nie odpowiedział, więc dopasowanie mogło zostać zapisane: poszukaj {entry} w sekcji Dopasowane zapisy.',
     'assets.match.noAnswer.backGone':
       'Dopasowanie {entry} zostało cofnięte. Przy cofaniu serwer nie odpowiedział, więc mogło to być Twoje cofnięcie albo w międzyczasie zrobił to ktoś inny.',
+    'assets.match.recorded.gone':
+      '{entry} nie jest już tu na liście zapisów bez środka trwałego. Twoje dopasowanie zostało zapisane, ale teraz się nie liczy: zostało cofnięte albo zmieniły się dane, na których się opierało.',
+    'assets.match.recorded.notNow':
+      'Nie można teraz tu dopasować {entry}: szczegóły poniżej są w obecnym stanie. Twoje dopasowanie zostało zapisane, ale teraz się nie liczy: zostało cofnięte albo zmieniły się dane, na których się opierało.',
     'assets.match.said.matched': 'Dopasowano {entry} do {assets}.',
     'assets.match.said.partial':
       'Dopasowano {allocated} z {entry} do {assets}; {left} nadal bez środka trwałego.',

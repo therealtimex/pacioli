@@ -6738,6 +6738,10 @@ export default language({
       "{entry} can't be matched here now: its details below are as it is now. No answer came when you confirmed, so your match may have been recorded: look for {entry} under Matched entries.",
     'assets.match.noAnswer.backGone':
       'The match of {entry} has been taken back. No answer came when you did it, so it may have been you, or someone else meanwhile.',
+    'assets.match.recorded.gone':
+      "{entry} is no longer listed here as naming no asset. Your match of it was recorded, but it doesn't count now: it was taken back, or something it relied on changed.",
+    'assets.match.recorded.notNow':
+      "{entry} can't be matched here now: its details below are as it is now. Your match of it was recorded, but it doesn't count now: it was taken back, or something it relied on changed.",
     'assets.match.said.matched': 'Matched {entry} to {assets}.',
     'assets.match.said.partial':
       'Matched {allocated} of {entry} to {assets}; {left} still names no asset.',

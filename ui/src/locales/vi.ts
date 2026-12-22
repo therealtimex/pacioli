@@ -6587,6 +6587,10 @@ export default language({
       'Hiện không đối chiếu được {entry} ở đây: chi tiết bên dưới là như hiện tại. Lúc bạn xác nhận, máy chủ không trả lời, nên đối chiếu của bạn có thể đã được ghi nhận: hãy tìm {entry} trong mục Bút toán đã đối chiếu.',
     'assets.match.noAnswer.backGone':
       'Đối chiếu của {entry} đã được hủy. Lúc bạn hủy, máy chủ không trả lời, nên có thể là do bạn, hoặc do người khác hủy trong lúc đó.',
+    'assets.match.recorded.gone':
+      '{entry} không còn trong danh sách chưa ghi tên tài sản ở đây. Đối chiếu của bạn đã được ghi nhận, nhưng hiện không còn được tính: đã bị hủy, hoặc dữ liệu làm căn cứ đã thay đổi.',
+    'assets.match.recorded.notNow':
+      'Hiện không đối chiếu được {entry} ở đây: chi tiết bên dưới là như hiện tại. Đối chiếu của bạn đã được ghi nhận, nhưng hiện không còn được tính: đã bị hủy, hoặc dữ liệu làm căn cứ đã thay đổi.',
     'assets.match.said.matched': 'Đã đối chiếu {entry} cho {assets}.',
     'assets.match.said.partial':
       'Đã đối chiếu {allocated} của {entry} cho {assets}; còn {left} chưa ghi tên tài sản.',
