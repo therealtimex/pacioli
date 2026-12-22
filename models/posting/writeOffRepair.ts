@@ -16,7 +16,9 @@
  * reversal rows are turned the same way, so it still nets to zero.
  *
  * Only that exact shape is repaired. A payment whose rows are already the
- * fixed posting is left as it is (a second run changes nothing). Any other
+ * fixed posting is left as it is (a second run changes nothing), and so is
+ * one posted since issue 263, whose cash row is the money that moved (one
+ * row, or none when all of it was written off). Any other
  * shape (tax rows, a write-off account equal to the cash or party account,
  * edited rows), and a payment whose references exceed its amount (upstream
  * allowed up to amount + write-off), is reported in `notRepaired` and not
@@ -138,6 +140,36 @@ export async function planWriteOffRepair(
   return plan;
 }
 
+/**
+ * Issue 263: the posting since then, tax rows or not: the cash account has
+ * the money that moved and nothing else (no row when nothing moved), the
+ * party's account the whole amount, and another account the write-off.
+ */
+function movedOnce(
+  rows: Row[],
+  p: { C: string; P: string; cashSide: Side; amount: Money; wo: Money }
+): boolean {
+  const only = (account: string, side: Side, value: Money) => {
+    const on = rows.filter((r) => r.account === account);
+    if (value.isZero()) return on.length === 0;
+    const s = on.length === 1 ? sideOf(on[0]) : null;
+    return s?.side === side && s.amount.eq(value);
+  };
+  return (
+    only(p.C, p.cashSide, p.amount.sub(p.wo)) &&
+    only(p.P, other(p.cashSide), p.amount) &&
+    rows.some((r) => {
+      const s = sideOf(r);
+      return (
+        r.account !== p.C &&
+        r.account !== p.P &&
+        s?.side === p.cashSide &&
+        s.amount.eq(p.wo)
+      );
+    })
+  );
+}
+
 /** The row changes for one payment, [] if it is right, or why not. */
 async function planPayment(
   fyo: Fyo,
@@ -198,6 +230,10 @@ async function planPayment(
     })
   );
   const originals = all.filter((r) => !r.reverts);
+  if (movedOnce(originals, { C, P, cashSide, amount, wo })) {
+    return [];
+  }
+
   const shape = `${originals.length} rows`;
   if (originals.length !== 4) {
     return `its ledger rows (${shape}) are neither the upstream write-off posting nor the fixed one; check it by hand`;
