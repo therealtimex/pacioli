@@ -563,7 +563,7 @@ The register counts only the journal lines that name an asset (`fixedAsset`), an
     | `WRONG_SIDE` | A debit on an accumulated depreciation account, or a credit on an account a later asset uses as its asset account. | Check its entries. |
 
   - `registeredFrom` and `registeredAssets`: the earliest later opening, and the assets with one, earliest first;
-  - `words` (en and vi), for the owner. Repeat them as they are.
+  - `words` (en, vi and pl; other accounts have en and vi only), for the owner. Repeat them as they are.
 - **Matching comes after.** `unlinked` is empty here, and `get_fixed_asset_match_candidates` gives no entries for these accounts until an asset on them is in the register at the date read. For `OPENING_LATER` that is from its opening; don't register it again.
 - **An account that is compared** and also has an asset still to come names that asset at the end of its `words`, so nobody registers it twice.
 - **Can't be registered yet:** land (`create_fixed_asset` needs a residual value below cost) and assets still being built. Their accounts stay in the list when they have a fixed asset type; Vietnam's 241 has none, so it isn't listed.
@@ -585,7 +585,7 @@ A person says which assets a posted entry naming no asset belongs to. The entry 
   - Each `lapsed` item (here and in the register's `lapsedMatches`) names its `account`: where the match was made and is taken back, which may no longer be the asset's account.
 - **Recording (a person only):** `POST /api/approvals/fixed-asset-match`:
   - `{ answer: matched, entry, account, fingerprint, entryAmount, allocations: [{ asset, amount }], acknowledge?: [DUPLICATE_PERIOD], note, approverId, approverKind }`;
-  - `{ answer: unmatched, entry, account, match, note, approverId, approverKind }` takes the match back. `match` is its `id`, as read in `matched` or `lapsed`.
+  - `{ answer: unmatched, entry, account, match, note, approverId, approverKind }` takes the match back. `match` is its `id`, as read in `matched` or `lapsed` (with `answer: matched` it is ignored).
     - Only the match named is taken back. The refusals about it come first, before those about its assets and drafts: `MATCH_REQUIRED` (no `match`: a page opened before this rule), `NOTHING_TO_UNDO` (no match stands on the entry and account now; `takenBackBy` and `takenBackAt` say who took back the one named, when it was a match of that entry and account), `MATCH_CHANGED` (409: another match stands now; `standing` has its `id`, `allocations`, `decidedBy`, `decidedAt` and `lapsed`).
     - A match that started or stopped counting since it was read is still the one named, so it is taken back. The answer says what that did: `takesBack`, `lapsed`, and `consequence.assets` (each asset's `bookedBefore` and `bookedAfter`; empty when it counted nothing).
   - The owner's key or a named approver (in their sign-in's name). The agent's key is FORBIDDEN and no agent tool matches (`match_fixed_asset_entry` is refused with the route named). A viewer and a cashier are refused (403). A Delegate is refused (`NEEDS_PERSON`).

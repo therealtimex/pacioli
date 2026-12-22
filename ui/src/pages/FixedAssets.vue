@@ -81,7 +81,9 @@ import {
   unregisteredStateKey,
   type BannerLine,
   type FixedAssetMatchesView,
+  type Held,
   type MatchedRegisterAsset,
+  type MatchSection,
   type ReconciledTieRow,
   type SentAnswer,
   type UnregisteredLine,
@@ -217,6 +219,7 @@ const sending = ref(false);
 /** A Refresh or a date change: a new view; no action owns the page now. */
 function newView() {
   current = 0;
+  held.value = null;
   settling = null;
   retryAsked = false;
 }
@@ -232,6 +235,7 @@ onBeforeUnmount(stopViewGuard);
 function beginSend(): number | null {
   if (sending.value) return null;
   sending.value = true;
+  held.value = null;
   // An earlier Take back still settling is closed, and a running Try again
   // loses the page: they say nothing more.
   settling = null;
@@ -240,6 +244,60 @@ function beginSend(): number | null {
 }
 /** Whether an action still owns the page's status and focus. */
 const isCurrent = (tok: number) => tok !== 0 && tok === current;
+/**
+ * Task fa6: what the page still says of the last send (a refusal that proved
+ * it old, a take back that did something else than the page showed), on its
+ * account's section, which stays for it. One at a time, as sends are. A
+ * reread or Try again never clears it; a form opened or closed there, a new
+ * send, a Refresh or a date change does.
+ */
+const held = ref<Held | null>(null);
+const heldOn = (account: string) =>
+  held.value?.account === account ? held.value : null;
+/** A Take back that got no answer: its match, until a read shows it gone. */
+let unsureBack: { account: string; id: string; entry: string } | null = null;
+function holdOn(account: string, h: Omit<Held, 'account'>) {
+  held.value = { account, ...h };
+}
+function unsureOn(account: string, b: { id: string; entry: string }) {
+  unsureBack = { account, ...b };
+}
+function acted(account: string) {
+  if (held.value?.account === account) held.value = null;
+}
+/** A refused Take back proved this match is gone: its row goes, then read. */
+function matchGone(account: string, id: string) {
+  dropMatch(account, id, true);
+  backDone.value = null;
+  void readBoth();
+}
+/** Take a match out of what the page holds (register lines: lapsed only). */
+function dropMatch(account: string, id: string, fromRegister: boolean) {
+  // Known now: a later answer said what became of it.
+  if (unsureBack?.id === id) unsureBack = null;
+  if (matches.data.value)
+    matches.data.value = withoutTakenBack(matches.data.value, account, id);
+  if (fromRegister && reg.data.value)
+    reg.data.value = registerWithoutTakenBack(reg.data.value, account, id);
+}
+/** After a matches read: a match whose Take back got no answer may be gone. */
+function settleUnsure() {
+  const u = unsureBack;
+  const view = matches.data.value;
+  // One thing is said at a time; the next read says it otherwise.
+  if (!u || !view || held.value) return;
+  const there = view.accounts.some((a) =>
+    [...a.matched, ...a.lapsed].some((m) => m.id === u.id)
+  );
+  if (there) return;
+  unsureBack = null;
+  held.value = {
+    account: u.account,
+    tone: 'done',
+    text: t('assets.match.noAnswer.backGone', { entry: u.entry }),
+    standing: null,
+  };
+}
 interface Settling {
   account: string;
   /** Where its Take back left focus (its form). */
@@ -272,18 +330,7 @@ function answered(
   // section stays until a matches read succeeds. Register lines hold only
   // lapsed matches.
   if (taken && inRegister) keptBack.value = new Set(keptBack.value).add(account);
-  if (taken && matches.data.value)
-    matches.data.value = withoutTakenBack(
-      matches.data.value,
-      account,
-      taken.id
-    );
-  if (taken?.lapsed && reg.data.value)
-    reg.data.value = registerWithoutTakenBack(
-      reg.data.value,
-      account,
-      taken.id
-    );
+  if (taken) dropMatch(account, taken.id, taken.lapsed);
   if (!own) {
     void readBoth();
     return false;
@@ -371,6 +418,13 @@ function retryMatches() {
  * left to review (no Take back claimed: a Refresh closed it).
  */
 function focusAfterRetry() {
+  // Task fa6: a refusal still shown is what the reread was for: focus goes
+  // to it, and no status about lapsed matches is added.
+  if (held.value)
+    return void focusAfterIfStill(
+      `#${sectionId(held.value.account)}-held`,
+      RETRY_FROM
+    );
   const only = servedMatchOnly().find((a) => a.lapsed.length);
   if (only)
     return void focusAfterIfStill(`#${sectionId(only.account)}`, RETRY_FROM);
@@ -407,6 +461,7 @@ watch(
     matchesStale.value = failed && !!matches.data.value;
     if (!failed && keptBack.value.size) keptBack.value = new Set();
     if (failed) retryAsked = false;
+    else settleUnsure();
     const s = settling;
     if (!s || !s.armed) return void trySettleRetry();
     // A Take back settling owns the page's status and focus.
@@ -484,6 +539,7 @@ const matchEvidence = computed(
     matches.loading.value ||
     !!matches.error.value ||
     matchOnly.value.length > 0 ||
+    held.value !== null ||
     backDone.value !== null
 );
 const lines = computed<BannerLine[]>(() =>
@@ -514,7 +570,12 @@ const differs = computed(() =>
 );
 const sections = computed(() =>
   reg.data.value && matches.data.value
-    ? matchSections(reg.data.value, matches.data.value, keptBack.value)
+    ? matchSections(
+        reg.data.value,
+        matches.data.value,
+        keptBack.value,
+        held.value?.account ?? null
+      )
     : []
 );
 /**
@@ -523,8 +584,13 @@ const sections = computed(() =>
  */
 const matchOnly = computed(() => servedMatchOnly());
 /** A section's state sentence: the banner's line, or a match-only one. */
-function sectionLine(account: string, inRegister: boolean): string {
-  if (!inRegister) return t('assets.match.orphan.section', { account });
+function sectionLine(sec: MatchSection): string {
+  const { account } = sec;
+  // Kept for what it holds, with no lapsed match below: no such line.
+  if (!sec.inRegister)
+    return sec.view.lapsed.length
+      ? t('assets.match.orphan.section', { account })
+      : '';
   const l = lineFor(account);
   return l ? lineText(l) : '';
 }
@@ -625,6 +691,7 @@ watch(asOf, () => {
   // A date change closes an open review: its facts are per date.
   openReview.value = null;
   newView();
+  unsureBack = null;
   // The old date's Try again ends with no effect; its error never shows here.
   retryAsked = false;
   retrying.value = false;
@@ -1184,7 +1251,7 @@ watch(asOf, () => {
           :register="reg.data.value"
           :as-of="reg.data.value.asOf"
           :section-id="sec.section"
-          :line="registerStale ? '' : sectionLine(sec.account, sec.inRegister)"
+          :line="registerStale ? '' : sectionLine(sec)"
           :why="
             !registerStale && sec.inRegister ? why(lineFor(sec.account)) : null
           "
@@ -1197,6 +1264,11 @@ watch(asOf, () => {
           :begin-send="beginSend"
           :answered="(tok, x) => answered(tok, sec.account, sec.inRegister, x)"
           :is-current="isCurrent"
+          :held="heldOn(sec.account)"
+          :hold="(h) => holdOn(sec.account, h)"
+          :match-gone="(id) => matchGone(sec.account, id)"
+          :unsure-back="(b) => unsureOn(sec.account, b)"
+          @acted="acted(sec.account)"
         />
       </template>
     </div>

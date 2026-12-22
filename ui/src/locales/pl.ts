@@ -7001,11 +7001,11 @@ export default language({
     'assets.match.refused.OVER_REMAINING':
       'Nic nie zapisano. Kwoty razem przekraczają to, co {entry} zawiera bez środka trwałego ({remaining}).',
     'assets.match.refused.NOT_FOUND':
-      'Nic nie zapisano. Zapis lub środek już nie istnieje: odśwież stronę.',
+      'Nic nie zapisano. Zapis lub środek już nie istnieje.',
     'assets.match.refused.NOT_MATCHABLE':
       'Nic nie zapisano. {entry} nie może być dopasowany (zapis otwarcia albo ręcznie zaksięgowana likwidacja). Zostaw go albo zapytaj księgowego.',
     'assets.match.refused.NOTHING_TO_MATCH':
-      'Nic nie zapisano. {entry} nie zawiera już nic bez środka trwałego: odśwież stronę.',
+      'Nic nie zapisano. {entry} nie zawiera już nic bez środka trwałego.',
     'assets.match.refused.MATCH_EXISTS':
       'Nic nie zapisano. {entry} ma już dopasowanie na tym koncie: najpierw je cofnij, z notatką, a potem dopasuj ponownie.',
     'assets.match.refused.NOT_ON_ACCOUNT':
@@ -7023,9 +7023,34 @@ export default language({
     'assets.match.refused.OVER_DEPRECIATED':
       'Nic nie zapisano. Amortyzacja {asset} przekroczyłaby wartość początkową pomniejszoną o wartość końcową albo spadłaby poniżej tego, co zaksięgowano od rozpoczęcia. Sprawdź kwoty albo najpierw cofnij powiązane dopasowanie.',
     'assets.match.refused.DUPLICATE_PERIOD':
-      'Nic nie zapisano. {asset} ma już zaksięgowaną amortyzację w tym miesiącu ({entries}). Jeśli {entry} nie jest drugim zaksięgowaniem, zaznacz, że sprawdzono, i potwierdź ponownie.',
+      'Nic nie zapisano. {asset} ma już zaksięgowaną amortyzację w tym miesiącu ({entries}).',
     'assets.match.refused.NOTHING_TO_UNDO':
-      'Nic nie zapisano. {entry} nie ma tu dopasowania do cofnięcia: odśwież stronę.',
+      'Nic nie zapisano. Dopasowanie {entry} było już cofnięte ({who}, {when}). {entry} nie ma teraz dopasowania na tym koncie.',
+    'assets.match.refused.nothingThere':
+      'Nic nie zapisano. {entry} nie ma teraz dopasowania na tym koncie.',
+    'assets.match.refused.MATCH_CHANGED':
+      'Nic nie zapisano. Otwarte dopasowanie {entry} było już cofnięte. Nowe dopasowanie {entry}: {assets} ({who}, {when}).',
+    'assets.match.refused.MATCH_REQUIRED':
+      'Nic nie zapisano. Żądanie nie wskazało, które dopasowanie {entry} cofnąć: skopiuj notatkę, załaduj stronę ponownie i cofnij dopasowanie jeszcze raz.',
+    'assets.match.refused.then.lapsed': 'To dopasowanie już się nie liczy.',
+    'assets.match.refused.then.takeBack':
+      'Aby je cofnąć, naciśnij Cofnij przy tym dopasowaniu.',
+    'assets.match.refused.then.trySee':
+      'Naciśnij Spróbuj ponownie, aby je zobaczyć.',
+    'assets.match.refused.then.tick':
+      'Jeśli {entry} nie jest drugim zaksięgowaniem, zaznacz, że sprawdzono, i potwierdź ponownie.',
+    'assets.match.refused.then.tryTick':
+      'Naciśnij Spróbuj ponownie i sprawdź te zapisy, zanim potwierdzisz.',
+    'assets.match.noAnswer.match':
+      'Serwer nie odpowiedział, więc nie wiadomo, czy dopasowanie {entry} zostało zapisane. Naciśnij Odśwież i sprawdź {entry}, zanim spróbujesz ponownie.',
+    'assets.match.noAnswer.back':
+      'Serwer nie odpowiedział, więc nie wiadomo, czy dopasowanie {entry} zostało cofnięte. Naciśnij Odśwież i sprawdź je, zanim spróbujesz ponownie.',
+    'assets.match.noAnswer.gone':
+      '{entry} nie jest już tu na liście zapisów bez środka trwałego. Przy potwierdzaniu serwer nie odpowiedział, więc dopasowanie mogło zostać zapisane: poszukaj {entry} w sekcji Dopasowane zapisy.',
+    'assets.match.noAnswer.notNow':
+      'Nie można teraz tu dopasować {entry}: szczegóły poniżej są w obecnym stanie. Przy potwierdzaniu serwer nie odpowiedział, więc dopasowanie mogło zostać zapisane: poszukaj {entry} w sekcji Dopasowane zapisy.',
+    'assets.match.noAnswer.backGone':
+      'Dopasowanie {entry} zostało cofnięte. Przy cofaniu serwer nie odpowiedział, więc mogło to być Twoje cofnięcie albo w międzyczasie zrobił to ktoś inny.',
     'assets.match.said.matched': 'Dopasowano {entry} do {assets}.',
     'assets.match.said.partial':
       'Dopasowano {allocated} z {entry} do {assets}; {left} nadal bez środka trwałego.',
@@ -7037,6 +7062,11 @@ export default language({
       'Cofnięto dopasowanie {entry}. Znów nie wskazuje środka trwałego.',
     'assets.match.said.backPartial':
       'Cofnięto dopasowanie {amount} z {entry}: ta kwota znów jest bez środka trwałego.',
+    'assets.match.said.backCounting':
+      'Cofnięto dopasowanie {entry}. W chwili cofnięcia znów się liczyło, więc zaksięgowana amortyzacja się zmieniła. {changes}.',
+    'assets.match.said.backStopped':
+      'Cofnięto dopasowanie {entry}. Od otwarcia przestało się liczyć, więc zaksięgowana amortyzacja się nie zmieniła.',
+    'assets.match.said.change': '{name}: z {before} na {after}',
     'assets.match.said.backLapsed':
       'Cofnięto nieaktualne dopasowanie {entry}.',
     'assets.match.matched.title': 'Dopasowane zapisy',

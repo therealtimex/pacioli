@@ -13,6 +13,10 @@
  * - What the review was read from is kept (fingerprint, remaining,
  *   matchability); a fresh read that differs is a conflict, said, with the
  *   fresh facts shown and the note and rows kept (lead's amendments 2, 3).
+ * - Task fa6: a Take back names the match its form was opened on. A refusal
+ *   that proves the page is old rereads both lists and stays in view (at
+ *   the top of the section once its row or review is gone) until the person
+ *   acts. No answer is never worded as "nothing was recorded".
  * - Money is exact (lib/fixedAssetMatches.ts).
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
@@ -30,11 +34,14 @@ import {
   matchedDetails,
   monthOf,
   nextUnresolved,
+  noAnswer,
   partialOf,
+  provesOld,
   prefill,
   readAmount,
   readMark,
   refusalOf,
+  requireDecision,
   reviewKey,
   servedWords,
   sortedHistory,
@@ -44,11 +51,13 @@ import {
   type AccountMatchesView,
   type AllocationRow,
   type CandidateView,
+  type Held,
   type Issue,
   type LapsedView,
   type MatchedDetail,
   type ReadMark,
   type ReconciliationState,
+  type Refusal,
   type SentAnswer,
 } from '../lib/fixedAssetMatches';
 import type { FixedAssetRegister } from '../lib/assets';
@@ -79,7 +88,7 @@ const props = defineProps<{
   sectionId: string;
   /** The state sentence (the banner's line for this account). */
   line: string;
-  why: { text: string; lang: 'en' | 'vi' } | null;
+  why: { text: string; lang: 'en' | 'vi' | 'pl' } | null;
   canDecide: boolean;
   /** The period lock (approvers only); null when none or not read. */
   lockDate: string | null;
@@ -108,9 +117,21 @@ const props = defineProps<{
   beginSend?: () => number | null;
   answered?: (token: number, sent: SentAnswer | null) => boolean;
   isCurrent?: (token: number) => boolean;
+  /**
+   * Task fa6: what the page still says of the last send here. The page
+   * keeps it (and this section) through rereads, until the person opens or
+   * closes a form here (`acted`), sends, refreshes or changes the date.
+   */
+  held?: Held | null;
+  hold?: (h: Omit<Held, 'account'>) => void;
+  /** A refused Take back proved this match is gone: drop it, read again. */
+  matchGone?: (id: string) => void;
+  /** A Take back got no answer: said by the page if a read shows it gone. */
+  unsureBack?: (b: { id: string; entry: string }) => void;
 }>();
 const emit = defineEmits<{
   (e: 'update:open', key: string | null): void;
+  (e: 'acted'): void;
 }>();
 /**
  * fa2b v6 (the lead's await rule): after any await, read again whether an
@@ -152,7 +173,13 @@ interface Form {
   note: string;
   ack: boolean;
   issues: Issue[];
-  refusal: { text: string; field: string | null } | null;
+  /** `then`: the duplicate month's next step, by what the page shows. */
+  refusal: { text: string; field: string | null; then?: 'tick' } | null;
+  /**
+   * Task fa6: a Confirm of this review got no answer, so it may have been
+   * recorded: this review never says "nothing was recorded" as it closes.
+   */
+  unsure: boolean;
   /** The entry changed since it was opened (a conflict, said). */
   changed: boolean;
   /**
@@ -174,6 +201,7 @@ function openEntry(c: CandidateView) {
   const k = key(c.entry);
   if (props.open === k) return closeEntry(c);
   said.value = '';
+  emit('acted');
   if (reviewable(c)) {
     const p = prefill(c, decimals.value);
     form.value = {
@@ -186,6 +214,7 @@ function openEntry(c: CandidateView) {
       ack: false,
       issues: [],
       refusal: null,
+      unsure: false,
       changed: false,
       rechecked: false,
       saving: false,
@@ -197,6 +226,7 @@ function openEntry(c: CandidateView) {
 function closeEntry(c: CandidateView) {
   const k = key(c.entry);
   form.value = null;
+  emit('acted');
   emit('update:open', null);
   void focusAfter(`#${k}-btn`);
 }
@@ -296,7 +326,7 @@ const shownIssues = computed(() =>
 );
 const issueAt = (field: string) =>
   shownIssues.value.find((x) => x.field === field) ??
-  (form.value?.refusal?.field === field ? form.value.refusal : null);
+  (form.value?.refusal?.field === field ? { text: refusalText.value } : null);
 const issueText = (x: Issue | { text: string }) =>
   'text' in x ? x.text : t(x.key, x.params ?? {});
 const issueParams = (x: Issue) => {
@@ -305,6 +335,61 @@ const issueParams = (x: Issue) => {
     if (typeof p[k] === 'string') p[k] = amt(p[k]);
   return p;
 };
+
+/** A refusal in words: who, when and the amounts as the page writes them. */
+function refusalWords(r: Refusal): string {
+  const words = t(r.key, {
+    ...r.params,
+    remaining: r.params.remaining ? amt(String(r.params.remaining)) : '',
+    who: r.who,
+    when: when(r.when),
+    assets: assetsWords(r.standing?.allocations ?? []),
+  });
+  return r.standing?.lapsed
+    ? `${words} ${t('assets.match.refused.then.lapsed')}`
+    : words;
+}
+/**
+ * The review's refusal as it is true now: "tick that you checked" only while
+ * the tick is there (the reread brings it), "press Try again" only while
+ * these rows couldn't be read again.
+ */
+const refusalText = computed(() => {
+  const r = form.value?.refusal;
+  if (!r) return '';
+  const next = !r.then
+    ? ''
+    : dup.value.assets.length
+    ? t('assets.match.refused.then.tick', { entry: form.value!.entry })
+    : props.stale
+    ? t('assets.match.refused.then.tryTick')
+    : '';
+  return next ? `${r.text} ${next}` : r.text;
+});
+/** The held words, and where the match standing now is, if it is shown. */
+const heldText = computed(() => {
+  const h = props.held;
+  if (!h) return '';
+  const shown =
+    h.standing !== null &&
+    [...props.view.matched, ...props.view.lapsed].some(
+      (m) => m.id === h.standing
+    );
+  const next =
+    h.standing === null
+      ? ''
+      : shown
+      ? t('assets.match.refused.then.takeBack')
+      : props.stale
+      ? t('assets.match.refused.then.trySee')
+      : '';
+  return next ? `${h.text} ${next}` : h.text;
+});
+/** Said at the top of the section, by the page (it outlives a reread). */
+function hold(h: Omit<Held, 'account'>) {
+  said.value = props.hold ? '' : h.text;
+  props.hold?.(h);
+}
 
 async function confirm() {
   const f = form.value;
@@ -339,23 +424,45 @@ async function confirm() {
   const s = summary(c, f.rows, decimals.value);
   const matchedTo = assetsWords(f.rows.map((r) => ({ asset: r.asset })));
   try {
-    await api.fixedAssetMatch(
-      token(),
-      matchBody(props.account, c, f.rows, {
-        acknowledged: f.ack,
-        note: f.note,
-        decimals: decimals.value,
-        approverId: session.name,
-      })
+    requireDecision(
+      await api.fixedAssetMatch(
+        token(),
+        matchBody(props.account, c, f.rows, {
+          acknowledged: f.ack,
+          note: f.note,
+          decimals: decimals.value,
+          approverId: session.name,
+        })
+      )
     );
   } catch (err) {
     // Rule 6: the form shows its refusal; focus only if it owns the page.
     props.answered?.(tok, null);
     f.saving = false;
+    // Task fa6: no answer isn't a refusal: it may have been recorded.
+    const unsure = noAnswer(err);
+    const r =
+      !unsure && err instanceof ApiError
+        ? refusalOf(err.code, err.details, c.entry, nameOf)
+        : null;
+    const old = !!r && provesOld('matched', r.reason);
+    const words = unsure
+      ? t('assets.match.noAnswer.match', { entry: c.entry })
+      : r && !r.fallback
+      ? refusalWords(r)
+      : `${t('assets.match.refused.nothing')} ${
+          err instanceof Error ? err.message : String(err)
+        }`;
     // After every await (the lead's rule): still my form? still the owner?
-    if (form.value !== f) return;
-    if (err instanceof ApiError) {
-      const r = refusalOf(err.code, err.details, c.entry, nameOf);
+    if (form.value !== f) {
+      // Another review is open: this one's answer is said above it, and that
+      // review, its text and the focus are left alone.
+      if ((old || unsure) && owns(tok))
+        hold({ tone: 'refused', text: words, standing: null });
+      if (old) void props.reload();
+      return;
+    }
+    if (r) {
       if (r.changed) {
         f.rereading = true;
         await props.reload();
@@ -367,18 +474,33 @@ async function confirm() {
         markChanged(f, now, owns(tok));
         return;
       }
-      f.refusal = {
-        text: r.fallback
-          ? `${t('assets.match.refused.nothing')} ${err.message}`
-          : t(r.key, {
-              ...r.params,
-              remaining: r.params.remaining ? amt(String(r.params.remaining)) : '',
-            }),
-        field: r.field,
-      };
-    } else
-      f.refusal = { text: `${t('assets.match.refused.nothing')} ${String(err)}`, field: null };
+    }
+    if (unsure) f.unsure = true;
+    f.refusal = {
+      text: words,
+      field: r?.field ?? null,
+      ...(r?.reason === 'DUPLICATE_PERIOD' ? { then: 'tick' as const } : {}),
+    };
     if (owns(tok)) void focusAfterIfStill(`#${f.key}-errors`, from);
+    if (!old) return;
+    // The refusal proved these facts old: read them again under it.
+    f.rereading = true;
+    await props.reload();
+    f.rereading = false;
+    // Another send of this review started meanwhile: its answer decides.
+    if (form.value !== f || f.saving) return;
+    const now = byEntry(f.entry);
+    if (now && reviewable(now)) {
+      if (freshness(f.mark, now) === 'changed') markChanged(f, now, false);
+      return;
+    }
+    // Its own earlier Confirm may be what matched it: said, not "nothing".
+    if (f.unsure || !owns(tok))
+      return now ? notNow(f, owns(tok)) : gone(f, owns(tok));
+    form.value = null;
+    if (!now && props.open === f.key) emit('update:open', null);
+    hold({ tone: 'refused', text: words, standing: null });
+    void focusAfterIfStill(`#${props.sectionId}-held`, from);
     return;
   }
   props.answered?.(tok, { from });
@@ -434,7 +556,10 @@ function notNow(f: Form, speak = true) {
   const entry = f.entry;
   form.value = null;
   if (!speak) return;
-  said.value = t('assets.match.said.notNow', { entry });
+  said.value = t(
+    f.unsure ? 'assets.match.noAnswer.notNow' : 'assets.match.said.notNow',
+    { entry }
+  );
   void focusAfterIfStill(`#${key(entry)}-title`, `#${key(entry)}-detail`);
 }
 
@@ -444,7 +569,10 @@ function gone(f: Form, speak = true) {
   form.value = null;
   if (props.open === f.key) emit('update:open', null);
   if (!speak) return;
-  said.value = t('assets.match.said.gone', { entry });
+  said.value = t(
+    f.unsure ? 'assets.match.noAnswer.gone' : 'assets.match.said.gone',
+    { entry }
+  );
   void focusAfterIfStill(`#${props.sectionId}`, `#${key(entry)}-detail`);
 }
 
@@ -491,6 +619,7 @@ function openBack(id: string, entry: string, lapsed: boolean, m?: MatchedDetail)
   const k = matchKey(props.account, id);
   if (back.value?.key === k) return closeBack();
   said.value = '';
+  emit('acted');
   back.value = {
     key: k,
     id,
@@ -508,6 +637,7 @@ function openBack(id: string, entry: string, lapsed: boolean, m?: MatchedDetail)
 function closeBack() {
   const k = back.value?.key;
   back.value = null;
+  emit('acted');
   if (k) void focusAfter(`#${k}-back`);
 }
 async function takeBack() {
@@ -527,31 +657,57 @@ async function takeBack() {
   // Where this action leaves focus: its own form (the one focus rule).
   const from = `#${b.key}-back-form`;
   b.saving = true;
-  let res: { takesBack?: string; lapsed?: boolean };
+  let res: Awaited<ReturnType<typeof api.fixedAssetMatch>>;
   try {
-    res = await api.fixedAssetMatch(token(), {
-      answer: 'unmatched',
-      entry: b.entry,
-      account: props.account,
-      note: b.note.trim(),
-      approverId: session.name,
-      approverKind: 'human',
-    });
+    res = requireDecision(
+      await api.fixedAssetMatch(token(), {
+        answer: 'unmatched',
+        entry: b.entry,
+        account: props.account,
+        // The match this form was opened on, never one looked up now.
+        match: b.id,
+        note: b.note.trim(),
+        approverId: session.name,
+        approverKind: 'human',
+      })
+    );
   } catch (err) {
     props.answered?.(tok, null);
     b.saving = false;
-    // After every await: still my form? (Not mine: mark nothing.)
-    if (back.value !== b) return;
+    const mine = back.value === b;
+    const unsure = noAnswer(err);
     const r =
-      err instanceof ApiError
+      !unsure && err instanceof ApiError
         ? refusalOf(err.code, err.details, b.entry, nameOf)
         : null;
-    b.error =
-      r && !r.fallback
-        ? t(r.key, r.params)
-        : `${t('assets.match.refused.nothing')} ${
-            err instanceof Error ? err.message : String(err)
-          }`;
+    const words = unsure
+      ? t('assets.match.noAnswer.back', { entry: b.entry })
+      : r && !r.fallback
+      ? refusalWords(r)
+      : `${t('assets.match.refused.nothing')} ${
+          err instanceof Error ? err.message : String(err)
+        }`;
+    if (r && provesOld('unmatched', r.reason)) {
+      // That match is gone: its row and form go at once, and never without
+      // a word (it would look accepted) unless a Refresh or a date change
+      // took the page and the form with it.
+      const own = owns(tok);
+      if (mine) back.value = null;
+      if (own || (mine && alive))
+        hold({ tone: 'refused', text: words, standing: r.standing?.id ?? null });
+      props.matchGone?.(b.id);
+      if (own && mine)
+        void focusAfterIfStill(`#${props.sectionId}-held`, from);
+      return;
+    }
+    if (unsure && alive) props.unsureBack?.({ id: b.id, entry: b.entry });
+    // After every await: still my form? (Not mine: mark nothing on it.)
+    if (!mine) {
+      if (unsure && owns(tok))
+        hold({ tone: 'refused', text: words, standing: null });
+      return;
+    }
+    b.error = words;
     if (owns(tok)) void focusAfterIfStill(`#${b.key}-back-error`, from);
     return;
   }
@@ -563,8 +719,30 @@ async function takeBack() {
   // Its own form only: a newer one the owner opened, and its note, stay.
   if (back.value === b) back.value = null;
   if (!owns(tok)) return;
+  const changes = (res.consequence?.assets ?? [])
+    .map((a) =>
+      t('assets.match.said.change', {
+        name: nameOf(a.asset),
+        before: amt(a.bookedBefore),
+        after: amt(a.bookedAfter),
+      })
+    )
+    .join('; ');
+  // Task fa6: whether it counted changed since the form was opened: what it
+  // did now, kept through the reread (a match-only section would go).
+  if (id === b.id && lapsed !== b.lapsed && (lapsed || changes))
+    hold({
+      tone: 'done',
+      text: t(
+        lapsed
+          ? 'assets.match.said.backStopped'
+          : 'assets.match.said.backCounting',
+        { entry: b.entry, changes }
+      ),
+      standing: null,
+    });
   // The form's partial amount is said only of the match it showed.
-  said.value = lapsed
+  else said.value = lapsed
     ? t('assets.match.said.backLapsed', { entry: b.entry })
     : b.partial && id === b.id && lapsed === b.lapsed
     ? t('assets.match.said.backPartial', { entry: b.entry, amount: amt(b.amount) })
@@ -692,6 +870,20 @@ const docLink = (entry: string) => ({
       data-test="match-said"
     >
       {{ said }}
+    </p>
+    <!-- Task fa6: kept until the person acts, whatever is read meanwhile. -->
+    <p
+      v-if="held"
+      :id="`${sectionId}-held`"
+      :class="[
+        'text-sm break-words',
+        held.tone === 'refused' ? 'text-status-danger-fg' : '',
+      ]"
+      :role="held.tone === 'refused' ? 'alert' : 'status'"
+      tabindex="-1"
+      data-test="match-held"
+    >
+      {{ heldText }}
     </p>
 
     <!-- Lapsed matches first (Product/UX S2-3): they never read as ties. -->
@@ -1049,11 +1241,15 @@ const docLink = (entry: string) => ({
                         tabindex="-1"
                         data-test="match-errors"
                       >
-                        <p class="font-semibold">
+                        <!-- Not over "no answer came": it may be recorded. -->
+                        <p
+                          v-if="shownIssues.length || !form.unsure"
+                          class="font-semibold"
+                        >
                           {{ t('assets.match.err.title') }}
                         </p>
                         <p v-if="form.refusal" data-test="match-refusal">
-                          {{ form.refusal.text }}
+                          {{ refusalText }}
                         </p>
                         <ul v-if="shownIssues.length" class="list-disc pl-5">
                           <li v-for="(x, i) in shownIssues" :key="i">

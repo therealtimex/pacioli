@@ -1838,6 +1838,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
             answer: 'unmatched';
             entry: string;
             account: string;
+            /** Task fa6: the id of the match to take back, as read. */
+            match: string;
             note: string;
             approverId: string;
             approverKind: 'human';
@@ -1852,8 +1854,9 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
             bookedBefore: string;
             bookedAfter: string;
           }[];
-          remainingAfter: string;
-          inClosedPeriod: boolean;
+          /** A match only. */
+          remainingAfter?: string;
+          inClosedPeriod?: boolean;
         };
         takesBack?: string;
         lapsed?: boolean;
