@@ -116,7 +116,7 @@ const mark = async (
   return String(row.name);
 };
 const withdraw = (name: string) =>
-  fyo.db.update(COOPERATIVE_MARK, { name: Number(name), withdrawn: true });
+  fyo.db.update(COOPERATIVE_MARK, { name, withdrawn: true });
 /** Each line's parts, as "purpose/source/share". */
 const count = async (document: string, documentType = SALE) =>
   (await (await LinePurposes.read(fyo)).of(documentType, document)).map((l) =>
@@ -224,12 +224,18 @@ test('a return’s line that takes back two lines is shared by quantity', async 
   });
   const doc = await fyo.doc.getDoc(SALE, String(made.name ?? made.draft?.name));
   // One line for all three units, as someone could type it.
-  await doc.set('items', [
-    { item: RICE, rate: fyo.pesa(100), quantity: -3 },
-  ] as unknown as Doc[]);
+  await doc.remove('items', 1);
+  await (doc.items as Doc[])[0].set('quantity', -3);
   await doc.runFormulas();
   await doc.sync();
   await post(SALE, String(doc.name));
+  t.deepEqual(
+    (await postedLines(fyo, SALE, String(doc.name))).map((l) =>
+      Number(l.amount)
+    ),
+    [-300],
+    'one line, for all three'
+  );
   t.deepEqual(await count(String(doc.name)), [
     'member-goods/line/1:3 + others/line/2:3',
   ]);
