@@ -218,6 +218,17 @@ for (const method of METHODS) {
     await wayOut(t, g, sold, said);
   });
 
+  test(`${method}: a sale recorded after the bill, dated before it, goes by itself`, async (t) => {
+    // It took the bill's own units, but wasn't there when the bill was posted.
+    const g = await goods(method);
+    const a = await g.item();
+    const one = await g.receive(lines(a, 10), '2026-08-01');
+    await g.billOf(one, '2026-08-06', { [a]: {} });
+    const later = await g.ship(a, '2026-08-05', 4);
+    t.equal(names(await cancel(g, later)), 'cancelled', 'no bill is named');
+    await g.ties(t, 'after it');
+  });
+
   test(`${method}: a sale recorded after a paid bill can still go`, async (t) => {
     const g = await goods(method);
     const a = await g.item();
