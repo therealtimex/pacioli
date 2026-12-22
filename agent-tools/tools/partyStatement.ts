@@ -34,6 +34,7 @@ import { Money } from 'pesa';
 import { fieldError, validationError } from '../errors';
 import { companyCurrency, loadRaw } from '../helpers';
 import { dateToISO, ledgerDateToISO, moneyToString } from '../money';
+import { formatUnits, parseUnits } from '../decimal';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 import { paymentMoneyOf } from '../paymentMoney';
@@ -573,7 +574,55 @@ export function statementJson(st: PartyStatement) {
   };
 }
 
-/** The statement's lines as CSV (opening, documents, closing), then the ageing. */
+/** #262: the kind of the line that closes a payment's difference. */
+export const DIFFERENCE_CLOSED = 'Difference closed';
+
+/**
+ * #262: the lines as a paper shows them. A payment with a write-off is two:
+ * the money that moved, then the difference closed, with the balance after
+ * each. Both take the sign of the line's own amount (a refund adds to the
+ * balance) and add up to it. One written off in full moved no money, so only
+ * the difference shows. Every other line is the same line; so is one whose
+ * amount isn't the whole payment's (an association's unit statement has a
+ * unit's part of it): which part of the difference is its isn't known.
+ */
+export function linesByMoney<
+  T extends {
+    kind: string;
+    amount: string;
+    balance: string;
+    payment?: PaymentMoney;
+  }
+>(lines: T[]): T[] {
+  return lines.flatMap((l) => {
+    const amount = parseUnits(l.amount);
+    const balance = parseUnits(l.balance);
+    const settled = parseUnits(l.payment?.settled);
+    const off = parseUnits(l.payment?.writtenOff);
+    if (amount === null || balance === null || !settled || !off) return [l];
+    const sign = amount < 0n ? -1n : 1n;
+    if (amount * sign !== settled) return [l];
+    const closed = {
+      ...l,
+      kind: DIFFERENCE_CLOSED,
+      amount: formatUnits(sign * off),
+    };
+    if (settled === off) return [closed];
+    return [
+      {
+        ...l,
+        amount: formatUnits(amount - sign * off),
+        balance: formatUnits(balance - sign * off),
+      },
+      closed,
+    ];
+  });
+}
+
+/**
+ * The statement's lines as CSV (opening, documents, closing), then the
+ * ageing. #262: a payment with a write-off is two rows (linesByMoney).
+ */
 export function statementCsv(st: PartyStatement): string {
   const out = [
     csvLine([
@@ -596,14 +645,14 @@ export function statementCsv(st: PartyStatement): string {
       '',
       '',
     ]),
-    ...st.lines.map((l) =>
+    ...linesByMoney(statementJson(st).lines).map((l) =>
       csvLine([
         l.date,
         l.kind,
         l.name,
         l.against,
-        money(l.amount),
-        money(l.balance),
+        l.amount,
+        l.balance,
         l.foreign?.currency,
         l.foreign?.amount,
       ])
@@ -647,7 +696,7 @@ const statementInput = s.object({
   format: s.optional(
     s.enum(
       ['json', 'csv'] as const,
-      '"json" (default), or "csv": the lines and the ageing as CSV text in `csv` instead.'
+      '"json" (default), or "csv": the lines and the ageing as CSV text in `csv` instead. There a payment with a write-off is two rows with the same document: the money (Receive or Pay), then "Difference closed"; count documents, not rows.'
     )
   ),
 });

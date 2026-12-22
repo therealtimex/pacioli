@@ -596,6 +596,39 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
   },
 };
 
+/**
+ * #262: a payment with a write-off, on the paper the other side keeps. The
+ * write-off can be a balance let go or a bank's fee taken off money the
+ * customer paid in full, so the words are true of both and never say
+ * "written off". Apart from A4_LABELS: a fallback font for any other print
+ * needs no more characters than before.
+ */
+export const PAYMENT_MONEY_LABELS: Record<
+  PrintLanguage,
+  { received: string; paid: string; closed: string; settled: string }
+> = {
+  en: {
+    received: 'Amount received',
+    paid: 'Amount paid',
+    closed: 'Difference closed',
+    settled: 'Total settled',
+  },
+  vi: {
+    received: 'Số tiền đã thu',
+    paid: 'Số tiền đã chi',
+    // finance-architect (rcp1): "đã tất toán" would say the whole debt is
+    // closed, and a payment can settle a part of it.
+    closed: 'Chênh lệch được ghi giảm',
+    settled: 'Tổng công nợ được ghi giảm',
+  },
+  pl: {
+    received: 'Kwota otrzymana',
+    paid: 'Kwota zapłacona',
+    closed: 'Różnica rozliczona',
+    settled: 'Razem rozliczono',
+  },
+};
+
 /** #120 SG6: a line with no Singapore supply code, in its GST cell. */
 const NO_CODE = '\u2014';
 
@@ -679,6 +712,9 @@ function modelTexts(m: PrintModel): { text: string; field: string }[] {
     );
     add(NO_CODE, 'sgTaxInvoice.lines');
   }
+  if (m.payment?.money)
+    for (const text of Object.values(PAYMENT_MONEY_LABELS[m.language ?? 'en']))
+      add(text, 'labels');
   // #59: the labels in its language, so a fallback font must have them too.
   for (const text of labelTexts(labelsOf(m), !!sg)) add(text, 'labels');
   return out;
@@ -1602,11 +1638,40 @@ function draw(
   }
 
   if (m.payment) {
-    l.need(60);
+    // #262: with a write-off, the amount is the money that moved. What closes
+    // the difference and what they settle come apart from it, under the
+    // payment's own facts (a phiếu thu's amount is the cash that entered the
+    // fund). The values move right of the longest label. Without a write-off,
+    // everything is where it always was.
+    const paid = m.payment.money;
+    const words = PAYMENT_MONEY_LABELS[m.language ?? 'en'];
+    const main = !paid
+      ? t.amount
+      : paid.paymentType === 'Pay'
+      ? words.paid
+      : words.received;
+    const amount = (v: string) => `${money(v)} ${m.currency}`;
+    const settles: [string, string][] = paid
+      ? [
+          [words.closed, amount(paid.writtenOff)],
+          [words.settled, amount(paid.settled)],
+        ]
+      : [];
+    const valueX =
+      MARGIN +
+      Math.max(
+        90,
+        ...(paid
+          ? [main, ...settles.map(([label]) => label)].map(
+              (label) => l.width(label, 9) + 12
+            )
+          : [])
+      );
+    l.need(paid ? 90 : 60);
     l.rule();
     l.y -= 14;
     const rows: [string, string | null][] = [
-      [t.amount, `${money(m.payment.amount)} ${m.currency}`],
+      [main, amount(paid?.moved ?? m.payment.amount)],
       [t.method, m.payment.paymentMethod],
       [t.reference, m.payment.referenceId],
       [t.cleared, m.payment.clearanceDate],
@@ -1614,7 +1679,14 @@ function draw(
     for (const [label, value] of rows) {
       if (!value) continue;
       l.text(label, MARGIN, { color: GREY });
-      l.text(value, MARGIN + 90, { bold: label === t.amount });
+      l.text(value, valueX, { bold: label === main });
+      l.y -= 13;
+    }
+    if (settles.length) l.y -= 6;
+    for (const [label, value] of settles) {
+      l.need(13);
+      l.text(label, MARGIN, { color: GREY });
+      l.text(value, valueX);
       l.y -= 13;
     }
     if (m.payment.for.length) {
@@ -1623,7 +1695,7 @@ function draw(
       l.y -= 13;
       for (const f of m.payment.for) {
         l.need(13);
-        l.text(f.referenceName, MARGIN + 90);
+        l.text(f.referenceName, valueX);
         l.text(money(f.amount), MARGIN + 300, { right: true });
         l.y -= 13;
       }
