@@ -44,6 +44,7 @@ import {
   purposesOffered,
 } from './cooperativeSplit';
 import type {
+  MemberAgreementLine,
   SplitAnswerView,
   SplitInterestView,
   SplitQuestionLineView,
@@ -294,6 +295,22 @@ export async function splitInterest(
   if (said && readStatementValue('fund-interest', said.value)) return null;
   const all = known.interest.reduce((s, p) => s + p.amount, 0n);
   return { amount: unitsToString(all, unitDecimals(fyo)) };
+}
+
+/** The members' written agreements, and years with nothing in writing. */
+export async function memberAgreementsView(
+  fyo: Fyo
+): Promise<MemberAgreementLine[]> {
+  if (!fyo.schemaMap[COOPERATIVE_AGREEMENT]) return [];
+  const { written, nothing } = await agreementsInForce(fyo);
+  return [...written, ...nothing]
+    .sort((a, b) => a.began.localeCompare(b.began))
+    .map((a) => ({
+      party: a.party,
+      began: a.began,
+      ended: a.ended || null,
+      nothingIn: nothing.includes(a) ? yearOfNothing(a) : null,
+    }));
 }
 
 /** Rows of a kind in force, the newest first. */

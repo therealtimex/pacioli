@@ -2915,8 +2915,18 @@ export interface CoopMembersAnswer {
   accounts: { membersCapital: string | null; payableToMembers: string | null };
   notes: { preview: string; noMembers: string | null };
 }
+/** Issue 265: a member's written agreement, or a year with nothing written. */
+export interface MemberAgreementLine {
+  party: string;
+  began: string;
+  /** null: still in force. */
+  ended: string | null;
+  /** The fiscal year the owner said nothing is in writing for. */
+  nothingIn: string | null;
+}
 export interface CoopMembersViewAnswer {
   coopMembers: CoopMembersAnswer;
+  agreements: MemberAgreementLine[];
 }
 /** GET /api/view/property-units?date&includeDisabled: propertyUnits. */
 export interface PropertyUnitView {

@@ -17,6 +17,7 @@ import type {
   DistributionStaleFact,
   IncomeDistributionPageView,
   IncomeDistributionView,
+  MemberAgreementLine,
 } from '../../../agent-tools/viewTypes';
 
 export type {
@@ -25,6 +26,7 @@ export type {
   DistributionStaleFact,
   IncomeDistributionPageView,
   IncomeDistributionView,
+  MemberAgreementLine,
 };
 
 type Translate = (
@@ -231,20 +233,44 @@ export function outsideAgreementLines(
       party: n.party,
       invoices: invoiceWords(n.invoices, t, money, day),
       agreements: [
-        ...n.agreements.map((a) =>
-          a.ended
-            ? t('dist.outsideAgreement.fromTo', {
-                began: day(a.began),
-                ended: day(a.ended),
-              })
-            : t('dist.outsideAgreement.from', { began: day(a.began) })
-        ),
+        ...n.agreements.map((a) => agreementDays(a, t, day)),
         ...n.nothingIn.map((year) =>
           t('dist.outsideAgreement.nothing', { year })
         ),
       ].join('; '),
     }),
   }));
+}
+
+/** An agreement's days, for a list of them. */
+const agreementDays = (
+  a: { began: string; ended: string | null },
+  t: Translate,
+  day: (v: string) => string
+) =>
+  a.ended
+    ? t('dist.outsideAgreement.fromTo', {
+        began: day(a.began),
+        ended: day(a.ended),
+      })
+    : t('dist.outsideAgreement.from', { began: day(a.began) });
+
+/** A member's agreements in the register, in one line; '' when none. */
+export function memberAgreementWords(
+  all: readonly MemberAgreementLine[],
+  party: string,
+  t: Translate,
+  day: (v: string) => string
+): string {
+  const agreements = all
+    .filter((a) => a.party === party)
+    .map((a) =>
+      a.nothingIn
+        ? t('dist.outsideAgreement.nothing', { year: a.nothingIn })
+        : agreementDays(a, t, day)
+    )
+    .join('; ');
+  return agreements && t('coop.members.agreement', { agreements });
 }
 
 /** Issue 265: each member's entries that no use counts. */

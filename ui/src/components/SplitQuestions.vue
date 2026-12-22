@@ -5,7 +5,7 @@
  * place of the figures. First a summary of the four questions with their
  * amounts, and one of them open at a time, agreements first; any can be
  * opened, and each is recorded by itself. A closed question keeps what was
- * typed (v-show). Under the summary, quietly, that the year can't be
+ * typed (hidden, not removed). Under the summary, quietly, that the year can't be
  * separated. Nothing is chosen for the owner; an answer the books have
  * moved away from comes back filled in, to look at again. Without `owner`,
  * the questions alone.
@@ -238,7 +238,7 @@ const writeNotSeparable = (): SplitWrite => ({
         </h3>
 
         <div
-          v-show="open === b"
+          :hidden="open !== b"
           :id="blockId(b)"
           class="space-y-4 pb-2 pt-2"
           :data-test="blockId(b)"

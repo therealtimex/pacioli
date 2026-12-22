@@ -200,6 +200,9 @@ const entry = (status: string) => ({
 });
 const year = (entries: Any[] = [], refused = false): Any => ({
   candidates: [],
+  questions: null,
+  interest: null,
+  answers: [],
   fiscalYear: '2026',
   fromDate: '2026-01-01',
   toDate: '2026-12-31',

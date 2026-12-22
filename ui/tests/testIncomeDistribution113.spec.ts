@@ -469,6 +469,9 @@ function ready(over: Partial<IncomeDistributionPageView> = {}) {
     refusal: null,
     entries: [],
     candidates: [],
+    questions: null,
+    interest: null,
+    answers: [],
     distribution: {
       fiscalYear: '2026',
       fromDate: '2026-01-01',
