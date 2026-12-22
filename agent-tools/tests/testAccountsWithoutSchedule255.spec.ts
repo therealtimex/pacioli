@@ -144,8 +144,78 @@ inCompany('a schedule that starts from the balance later', async (t, c) => {
   await paid(c, '2026-03-10', 1);
   t.deepEqual(
     named(await at(c, '2026-03-31')),
-    [['242', 'Prepaid Expense', 11 * M, 'NO_SCHEDULE']],
-    'a balance it does not start from is not explained by it'
+    [['242', 'Prepaid Expense', 11 * M, 'LATER_OTHER_AMOUNT']],
+    'another amount than it starts from'
+  );
+});
+
+inCompany(
+  'March closed late: months by hand, then an opening',
+  async (t, c) => {
+    await paid(c, '2026-01-05', 12);
+    for (const date of ['2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30'])
+      await c.je(date, [
+        { account: '6422', debit: '1000000' },
+        { account: '242', credit: '1000000' },
+      ]);
+    const open = (code: string, openingDate: string, total: string) =>
+      c.write('create_allocation_schedule', {
+        code,
+        kind: 'Prepaid Expense',
+        balanceAccount: '242',
+        targetAccount: '6422',
+        openingDate,
+        total,
+        months: 5,
+      });
+    await open('PB-O', '2026-04-30', '5000000');
+    const [x] = (await at(c, '2026-03-31')).accountsWithoutSchedule as Any[];
+    t.deepEqual(
+      [Number(x.balance), x.reason, x.schedules, x.openingDate],
+      [9 * M, 'LATER_OTHER_AMOUNT', ['PB-O'], '2026-04-30'],
+      'the later schedule is named, though the amount differs'
+    );
+    t.ok(
+      x.words.en.includes('starts later: PB-O (2026-04-30, 5,000,000)') &&
+        x.words.vi.includes('PB-O (30/04/2026, 5.000.000)') &&
+        x.words.pl.includes('PB-O (30.04.2026, 5\u00a0000\u00a0000)'),
+      `${x.words.en} / ${x.words.vi} / ${x.words.pl}`
+    );
+    t.ok(
+      x.words.en.includes("Don't set up another schedule") &&
+        !x.words.en.includes('ask your agent to set up'),
+      'and a second schedule is not asked for'
+    );
+    t.notOk(
+      'balancesWithoutSchedule' in (await close(c, '2026-03-31')),
+      'month end, which says "no schedule", leaves it out'
+    );
+    await open('PB-P', '2026-05-31', '3000000');
+    const [y] = (await at(c, '2026-03-31')).accountsWithoutSchedule as Any[];
+    t.deepEqual(
+      y.schedules,
+      ['PB-O', 'PB-P'],
+      'every later one, not the first'
+    );
+    t.ok(
+      y.words.en.includes(
+        'schedules that start later: PB-O (2026-04-30, 5,000,000), PB-P (2026-05-31, 3,000,000)'
+      ),
+      y.words.en
+    );
+  }
+);
+
+inCompany('the note when one is on the wrong side', async (t, c) => {
+  await c.je('2026-03-06', [
+    { account: '3387', debit: '500000' },
+    { account: '1121-07', credit: '500000' },
+  ]);
+  const v = await at(c, '2026-03-31');
+  t.ok(
+    v.tiesNote.includes('WRONG_SIDE needs its entries checked') &&
+      !v.tiesNote.includes("That isn't an error"),
+    v.tiesNote
   );
 });
 

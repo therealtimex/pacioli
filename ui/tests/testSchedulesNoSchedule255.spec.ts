@@ -178,8 +178,12 @@ test('one a later schedule starts from is a note, not an attention', async (t) =
     }
   };
   t.deepEqual(
-    [await levelOf(LATER), await levelOf(NO_SCHEDULE)],
-    ['note', 'attention']
+    [
+      await levelOf(LATER),
+      await levelOf(NO_SCHEDULE),
+      await levelOf({ ...NO_SCHEDULE, reason: 'LATER_OTHER_AMOUNT' }),
+    ],
+    ['note', 'attention', 'attention']
   );
 });
 
