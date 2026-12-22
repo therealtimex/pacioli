@@ -1481,13 +1481,6 @@ export const createDraftFromBankLineTool: WriteTool = {
       (stored?.counterAccount as string) || null
     );
     const existing = await bankCall(() => getBankLine(fyo, args.line));
-    if (
-      args.type === JOURNAL_ENTRY &&
-      existing.status === 'Unreconciled' &&
-      ledgerAccount
-    ) {
-      await assertTransferNotDrafted(fyo, existing, ledgerAccount);
-    }
     let drafted = false;
     if (existing.status === 'Drafted') {
       const schemaName = existing.payment ? PAYMENT : JOURNAL_ENTRY;
@@ -1515,6 +1508,16 @@ export const createDraftFromBankLineTool: WriteTool = {
           );
         }
       }
+    }
+
+    // Also for a line whose document was cancelled: it stays Drafted.
+    if (
+      args.type === JOURNAL_ENTRY &&
+      existing.status !== 'Reconciled' &&
+      !drafted &&
+      ledgerAccount
+    ) {
+      await assertTransferNotDrafted(fyo, existing, ledgerAccount);
     }
 
     // Issue 276: a line in đồng on books kept in another currency takes the
