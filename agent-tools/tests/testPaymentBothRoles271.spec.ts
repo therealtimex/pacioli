@@ -299,6 +299,37 @@ test('a role changed since: the invoice still decides', async (t) => {
   fyo.doc.removeFromCache('Party', BOTH);
 });
 
+test('with no accounts yet, the invoices decide; when they differ, the accounts do', async (t) => {
+  const bill = await invoice('P', '2026-04-06', '90.00');
+  const sale = await invoice('S', '2026-04-06', '80.00');
+  /** A new payment of these invoices, its accounts still to be given. */
+  const typeOf = async (
+    refs: [string, string][],
+    accounts: Record<string, string> = {}
+  ) => {
+    const p = fyo.doc.getNewDoc('Payment', {}, false) as Any;
+    await p.set('party', BOTH);
+    p.account = accounts.account;
+    p.paymentAccount = accounts.paymentAccount;
+    p.for = undefined;
+    for (const [referenceType, referenceName] of refs)
+      await p.append('for', { referenceType, referenceName });
+    p.account = accounts.account;
+    p.paymentAccount = accounts.paymentAccount;
+    return (await p.getDirection()) ?? null;
+  };
+  const P: [string, string] = ['PurchaseInvoice', bill];
+  const S: [string, string] = ['SalesInvoice', sale];
+  t.equal(await typeOf([P]), 'Pay', 'a purchase: paid out');
+  t.equal(await typeOf([S]), 'Receive', 'a sale: received');
+  t.equal(await typeOf([]), null, 'no invoice: not guessed');
+  t.equal(await typeOf([S, P]), null, 'one of each: not guessed');
+  const out = { account: 'Cash', paymentAccount: 'Creditors' };
+  const into = { account: 'Debtors', paymentAccount: 'Cash' };
+  t.equal(await typeOf([S, P], out), 'Pay', 'one of each, cash goes out');
+  t.equal(await typeOf([P, S], into), 'Receive', 'one of each, cash comes in');
+});
+
 /** One line on the bank statement, and a payment drafted from it. */
 async function bankLine(amount: string, partyAccount?: string) {
   const n = ++seq;
@@ -365,6 +396,10 @@ async function asked(t: Test, amount: string) {
   t.ok(
     /Debtors/.test(err?.message) && /Creditors/.test(err?.message),
     `with both accounts: ${String(err?.message)}`
+  );
+  t.ok(
+    /settles an invoice.*create_draft_payment/.test(err?.message),
+    'and the way for the money of an invoice'
   );
   const [row] = (await fyo.db.getAllRaw('BankStatementLine', {
     fields: ['status', 'payment'],

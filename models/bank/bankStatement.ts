@@ -1485,7 +1485,8 @@ async function partySideQuestion(
     `say which this money is for. Give the party's account: ` +
     `${await named('Receivable')} if ${customer} as a customer, ` +
     `${await named('Payable')} if ${supplier} as a supplier. ` +
-    `Nothing was created.`
+    `If it settles an invoice, draft the payment for that invoice instead ` +
+    `(create_draft_payment): the invoice decides. Nothing was created.`
   );
 }
 
