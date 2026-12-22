@@ -1493,7 +1493,9 @@ export const createDraftFromBankLineTool: WriteTool = {
       const schemaName = existing.payment ? PAYMENT : JOURNAL_ENTRY;
       const name = (existing.payment ?? existing.journalEntry) as string;
       const raw = await loadRaw(fyo, schemaName, name);
-      if (raw) {
+      // A cancelled one isn't its draft any more, as the core has it
+      // (createDraftFromBankLine): the line is drafted again.
+      if (raw && !raw.cancelled) {
         drafted = true;
         const mismatch =
           schemaName !== args.type
