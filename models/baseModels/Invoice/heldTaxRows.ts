@@ -4,6 +4,9 @@
  * and what payments and journal entries moved out of it. The holding account
  * itself says less: Vietnam's 1388 holds other receivables too.
  *
+ * Whether an invoice's tax was held goes by its template's rows as they are
+ * now, as posting a settlement does: a template in use can't be changed.
+ *
  * Live documents only: a cancelled one's ledger rows are reversed and left out
  * by the readers of the ledger.
  */
@@ -53,14 +56,73 @@ async function liveOf(
   );
 }
 
+/**
+ * What `heldTaxMovesOf` gives for the plain invoices among `names`, from their
+ * stored tax rows and without opening each: in the company's currency, with
+ * every tax account they use going to one place in all templates. The others
+ * are left out, and are opened.
+ */
+async function plainMoves(
+  fyo: Fyo,
+  schemaName: string,
+  names: string[],
+  details: Raw[]
+): Promise<Map<string, { returnAgainst: string | null; moves: PlainMove[] }>> {
+  const out = new Map<
+    string,
+    { returnAgainst: string | null; moves: PlainMove[] }
+  >();
+  if (!names.length) return out;
+  const targets = new Map<string, Set<string>>();
+  for (const d of details) {
+    const at = targets.get(String(d.account)) ?? new Set();
+    at.add(String(d.payment_account || ''));
+    targets.set(String(d.account), at);
+  }
+  const books = fyo.singles.SystemSettings?.currency;
+  for (const r of (await fyo.db.getAllRaw(schemaName, {
+    fields: ['name', 'currency', 'exchangeRate', 'returnAgainst'],
+    filters: { name: ['in', names] },
+  })) as Raw[])
+    if (r.currency === books && Number(r.exchangeRate ?? 1) === 1)
+      out.set(String(r.name), {
+        returnAgainst: r.returnAgainst ? String(r.returnAgainst) : null,
+        moves: [],
+      });
+  for (const r of (await fyo.db.getAllRaw(ModelNameEnum.TaxSummary, {
+    fields: ['parent', 'account', 'amount'],
+    filters: { parentSchemaName: schemaName, parent: ['in', names] },
+  })) as Raw[]) {
+    const at = out.get(String(r.parent));
+    if (!at) continue;
+    const account = String(r.account);
+    const to = targets.get(account);
+    // Not in any template any more, or to more than one place.
+    if (to?.size !== 1) {
+      out.delete(String(r.parent));
+      continue;
+    }
+    const [payment_account] = to;
+    if (!payment_account) continue;
+    const amount = fyo.pesa(String(r.amount ?? 0));
+    const move = at.moves.find((m) => m.account === account);
+    if (move) move.amount = move.amount.add(amount);
+    else at.moves.push({ account, payment_account, amount });
+  }
+  return out;
+}
+
+type PlainMove = { account: string; payment_account: string; amount: Money };
+
 export async function heldTaxRows(fyo: Fyo): Promise<HeldTaxRow[]> {
-  const details = (
-    (await fyo.db.getAllRaw(ModelNameEnum.TaxDetail, {
-      fields: ['parent', 'account', 'payment_account'],
-    })) as Raw[]
-  ).filter((d) => d.payment_account && d.payment_account !== d.account);
-  if (!details.length) return [];
-  const templates = [...new Set(details.map((d) => String(d.parent)))];
+  const details = (await fyo.db.getAllRaw(ModelNameEnum.TaxDetail, {
+    fields: ['parent', 'account', 'payment_account'],
+  })) as Raw[];
+  const holding = details.filter(
+    (d) => d.payment_account && d.payment_account !== d.account
+  );
+  if (!holding.length) return [];
+  const templates = [...new Set(holding.map((d) => String(d.parent)))];
   const money = (v: unknown) =>
     fyo.pesa(v === null || v === undefined || v === '' ? 0 : String(v));
   const out: HeldTaxRow[] = [];
@@ -78,9 +140,13 @@ export async function heldTaxRows(fyo: Fyo): Promise<HeldTaxRow[]> {
       schemaName,
       items.map((r) => r.parent)
     );
+    const plain = await plainMoves(fyo, schemaName, [...live.keys()], details);
     for (const [name, date] of live) {
-      const invoice = (await fyo.doc.getDoc(schemaName, name)) as Invoice;
-      for (const move of await heldTaxMovesOf(fyo, invoice)) {
+      const known = plain.get(name);
+      const invoice =
+        known ?? ((await fyo.doc.getDoc(schemaName, name)) as Invoice);
+      for (const move of known?.moves ??
+        (await heldTaxMovesOf(fyo, invoice as Invoice))) {
         if (move.payment_account === move.account || move.amount.isZero())
           continue;
         out.push({

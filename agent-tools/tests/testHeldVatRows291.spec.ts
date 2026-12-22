@@ -5,6 +5,7 @@
  * Synthetic TT133 company, posted directly.
  */
 import test from 'tape';
+import { heldTaxMovesOf } from 'models/baseModels/Invoice/heldTax';
 import { heldTaxRows } from 'models/baseModels/Invoice/heldTaxRows';
 import { ModelNameEnum } from 'models/types';
 import { closeTestFyo, getTestFyo, withReturnReason } from 'tests/helpers';
@@ -315,5 +316,38 @@ test('291: VAT on 1332, by itself, beside 1331 and in a reverse charge', async (
     [0, 2000000, 200000, 200000, 200000],
     'and on 1331'
   );
+});
+
+test('291: read from the stored rows, it is what opening each invoice gives', async (t) => {
+  const rows = (await heldTaxRows(fyo)).filter((r) =>
+    r.schemaName.endsWith('Invoice')
+  );
+  let opened = 0;
+  const getDoc = fyo.doc.getDoc.bind(fyo.doc);
+  fyo.doc.getDoc = ((...args: Parameters<typeof getDoc>) => {
+    opened++;
+    return getDoc(...args);
+  }) as typeof getDoc;
+  const again = await heldTaxRows(fyo).finally(() => {
+    fyo.doc.getDoc = getDoc;
+  });
+  t.equal(opened, 0, 'no invoice in the books’ currency is opened');
+  t.equal(
+    again.filter((r) => r.schemaName.endsWith('Invoice')).length,
+    rows.length
+  );
+  t.ok(rows.length >= 4, `${rows.length} rows, a debit note among them`);
+  const got: Record<string, number> = {};
+  const want: Record<string, number> = {};
+  for (const r of rows)
+    got[`${r.name} ${r.holding} ${r.releasedTo}`] =
+      (got[`${r.name} ${r.holding} ${r.releasedTo}`] ?? 0) + r.amount.float;
+  for (const name of new Set(rows.map((r) => r.name))) {
+    const doc = (await fyo.doc.getDoc('PurchaseInvoice', name)) as Any;
+    for (const m of await heldTaxMovesOf(fyo, doc))
+      if (!m.amount.isZero())
+        want[`${name} ${m.account} ${m.payment_account}`] = m.amount.float;
+  }
+  t.deepEqual(got, want);
 });
 closeTestFyo(fyo, __filename);

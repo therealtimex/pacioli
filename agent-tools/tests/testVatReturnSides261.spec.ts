@@ -10,6 +10,7 @@ import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideApproval } from '../approvals';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { earlierPeriodChanged } from '../vatReturnChanges';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -363,6 +364,14 @@ test('289: a sale with a right line and one on the purchase side', async (t) => 
     brief(both.issues).filter(([code]) => /COUNTED/.test(String(code))),
     [['SALES_ON_PURCHASE_VAT_COUNTED', '1331', [pack], null, 100000, false]],
     'with the VAT it is out by'
+  );
+  t.deepEqual(
+    [
+      await earlierPeriodChanged(fyo, '2026-10-05', [], [], ''),
+      await earlierPeriodChanged(fyo, '2026-10-06', [], [], ''),
+    ],
+    [false, true],
+    'and [22] of a later period is warned of'
   );
 });
 

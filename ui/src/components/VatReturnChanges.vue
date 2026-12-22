@@ -24,7 +24,7 @@ const period = computed(() =>
     t('vatReturn.changes.quarter', { n, year })
   )
 );
-/** Product/UX #289: a long list opens on the key lines. */
+/** Product/UX, issue 289: a long list opens on the key lines. */
 const first = computed(() => changedLinesFirst(props.changes));
 const long = computed(() => first.value.length < props.changes.lines.length);
 const all = ref(false);

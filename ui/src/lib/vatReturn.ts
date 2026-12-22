@@ -116,7 +116,7 @@ export interface VatReturnChanges {
   message: string;
 }
 
-/** Product/UX #289: up to so many changed lines, all are shown. */
+/** Product/UX, issue 289: up to so many changed lines, all are shown. */
 const CHANGED_LINES_SHOWN = 9;
 const KEY_LINES = ['22', '23', '24', '25', '32', '33', '40', '43'];
 

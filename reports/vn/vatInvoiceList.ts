@@ -14,8 +14,11 @@
  * totals equal the ledger exactly. A purchase's VAT is also read from the
  * chart's other input VAT accounts (1332, fixed assets) and from the tax rows
  * that hold it until payment, such as on 1388 (issue 291): it counts on the
- * bill's own date, and its payment moves nothing. The one exception is that loyalty points redeemed on
- * a sale are a way of paying (agent r190; kept by #122 until the
+ * bill's own date, and its payment moves nothing. There are two exceptions.
+ * A sale's line on a company's own template for purchases keeps its VAT here,
+ * under the template's name, though it was posted to 1331 (issue 289); the
+ * return leaves that line out and names it. And loyalty points redeemed on a
+ * sale are a way of paying (agent r190; kept by #122 until the
  * accountant answers H-122-3): their value as posted is added back, so the
  * sale's net is its full amount. On such a sale the list's net is AR − VAT
  * plus the points' value, which is why it no longer reconciles to 131

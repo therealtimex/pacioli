@@ -258,7 +258,7 @@ watch(period, () => {
   <main class="vat-return p-3 sm:p-6 space-y-4" data-test="vat-return">
     <PageHeader :title="t('vatReturn.title')" :back="reportsBack()">
       <template v-if="ret" #actions>
-        <!-- Product/UX #289: whoever exports sees that the figures moved. -->
+        <!-- Product/UX, issue 289: whoever exports sees that the figures moved. -->
         <a
           v-if="ret.changes"
           href="#vat-return-changes"

@@ -7,6 +7,8 @@ import test from 'tape';
 import { ModelNameEnum } from 'models/types';
 import { getVatInvoiceList } from 'reports/vn/vatInvoiceList';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { heldTaxRows } from 'models/baseModels/Invoice/heldTaxRows';
+import { earlierPeriodChanged } from '../vatReturnChanges';
 import { invokeAgentTool } from '../invoke';
 import { dateFromISO } from '../money';
 import { accountName as at, setupVnTestFyo } from './vnFixture';
@@ -259,6 +261,33 @@ test('291 changes: a month after a changed one: "before" is what was shown, the 
     [filed.carriedForwardChanged, filed.carried],
     [undefined, { before: '500000.00', now: '700000.00' }],
     'with the filed [43], nothing of the earlier months'
+  );
+});
+
+test('291 changes: each kind by itself warns of [22], from its day on', async (t) => {
+  const held = await heldTaxRows(fyo);
+  const none = 'no output account';
+  const of = async (others: string[], rows: typeof held, output: string) => {
+    const out = [];
+    for (const day of ['2026-08-05', '2026-08-06', '2026-09-05', '2026-09-07'])
+      out.push(await earlierPeriodChanged(fyo, day, others, rows, output));
+    return out;
+  };
+  t.deepEqual(await of([], [], none), [false, false, false, false], 'nothing');
+  t.deepEqual(
+    await of([], [], at('33311')),
+    [false, true, true, true],
+    'a sale on an own template, on 5 August'
+  );
+  t.deepEqual(
+    await of([at('1332')], [], none),
+    [false, false, false, true],
+    'a bill on 1332, on 5 September'
+  );
+  t.deepEqual(
+    await of([], held, none),
+    [false, false, false, true],
+    'a bill that holds its VAT, on 6 September'
   );
 });
 closeTestFyo(fyo, __filename);
