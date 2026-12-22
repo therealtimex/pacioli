@@ -731,6 +731,38 @@ test('261 till: posted before the update: named by the return, and mended at the
   t.deepEqual(await named(), [], 'and the return has nothing left to name');
 });
 
+test('311 till: rung up before price rules were on: it closes and posts', async (t) => {
+  const settings = fyo.singles.AccountingSettings!;
+  await settings.setAndSync('enablePricingRule', false);
+  const session = await open();
+  const sold = await ring(session, { item: 'Plate', cash: 220000 });
+  cash += 220000;
+  await settings.setAndSync('enablePricingRule', true);
+  const { name } = await tool('create_pricing_rule', {
+    title: 'Plate at 50,000',
+    items: [{ item: 'Plate' }],
+    discount: { kind: 'rate', value: '50000' },
+  });
+  await finish(t, session, '0', 'at the price that was paid');
+  const total = async (invoice: string) =>
+    Number(
+      (await raw(SI, { fields: ['grandTotal'], filters: { name: invoice } }))[0]
+        .grandTotal
+    );
+  t.equal(await total(sold), 220000, 'which its invoice keeps');
+  const next = await open();
+  t.equal(
+    await total(await ring(next, { item: 'Plate', cash: 110000 })),
+    110000,
+    'a new sale has the rule'
+  );
+  cash += 110000;
+  await finish(t, next, '0', 'the drawer ties');
+  await (
+    await fyo.doc.getDoc('PricingRule', name)
+  ).setAndSync('isEnabled', false);
+});
+
 test('261 till: cleanup', async (t) => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   await fyo.close();

@@ -555,6 +555,9 @@ export abstract class Invoice extends Transactional {
     );
   }
 
+  /** Issue 311: while isPricingRuleApplied records the rules it chose. */
+  _choosingRules = false;
+
   /** Issue 213: rows read from the database above zero: they stay so. */
   _storedAboveZero = new WeakSet<Doc>();
 
@@ -5197,7 +5200,18 @@ export abstract class Invoice extends Transactional {
       dependsOn: [],
     },
     isPricingRuleApplied: {
-      formula: async () => {
+      formula: async (changed?: string) => {
+        // Issue 311: a stored draft chooses its rules again only when its
+        // lines or coupons change. Saved or posted as it is, it keeps the
+        // prices that were shown and approved, whatever rule was made since.
+        // Recording a rule below runs the formulas again, from inside this
+        // one: in a save, without `_choosingRules`, that never ended.
+        const asked = changed === 'items' || changed === 'coupons';
+        const again = this.isSyncing && this._choosingRules;
+        if (again || (this.inserted && !asked)) {
+          return;
+        }
+
         if (!this.fyo.singles.AccountingSettings?.enablePricingRule) {
           return false;
         }
@@ -5206,7 +5220,12 @@ export abstract class Invoice extends Transactional {
         await this.clearReplacedRuleDiscounts(pricingRule ?? []);
 
         if (pricingRule) {
-          await this.appendPricingRuleDetail(pricingRule);
+          this._choosingRules = true;
+          try {
+            await this.appendPricingRuleDetail(pricingRule);
+          } finally {
+            this._choosingRules = false;
+          }
           return !!pricingRule;
         } else {
           this.pricingRuleDetail = [];
