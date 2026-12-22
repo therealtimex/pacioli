@@ -7,6 +7,7 @@
  * and the stop. Nothing signed changes. VND, JPY and USD; synthetic (rule 9).
  */
 import type { Fyo } from 'fyo';
+import { Payment } from 'models/baseModels/Payment/Payment';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -19,6 +20,7 @@ import {
 } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { postingOf } from '../postingPreview';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -226,7 +228,36 @@ for (const [country, currency, half, whole, writeoff, unit] of [
       null,
       'a document with no stored posting: not explained'
     );
+    t.equal(
+      await batchRoundedApart(
+        fyo,
+        items,
+        summarizeBatch([payment, off(journal, 'credit')])
+      ),
+      null,
+      'totals further apart than the payments prove: not explained'
+    );
     t.equal(await explained([journal]), null, 'a balanced batch: nothing');
+    // The signed rows are what it posts now, but its exact rows don't
+    // balance either: not rounding.
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    const build = Payment.prototype.buildPosting;
+    Payment.prototype.buildPosting = async function (this: Payment) {
+      const posting = await build.call(this);
+      await posting.debit(cash, fyo.pesa(unit).mul(2));
+      return posting;
+    };
+    try {
+      const doc = await fyo.doc.getDoc('Payment', pay.payment.name, {
+        skipDocumentCache: true,
+      });
+      await red('exact rows that do not balance', [
+        { ...payment, posting: await postingOf(doc) },
+        journal,
+      ]);
+    } finally {
+      Payment.prototype.buildPosting = build;
+    }
 
     await decideBatch(
       fyo,
@@ -279,6 +310,33 @@ for (const [country, currency, half, whole, writeoff, unit] of [
     const list = [{ ...item, posting }];
     t.equal(summarizeBatch(list).balanced, false);
     t.equal(await batchRoundedApart(fyo, list, summarizeBatch(list)), null);
+
+    // Even with exact rows that balance and round a unit apart.
+    const half = fyo.pesa(unit).div(2);
+    const expense = await leaf({ rootType: 'Expense' });
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    const build = Payment.prototype.buildPosting;
+    Payment.prototype.buildPosting = async function (this: Payment) {
+      const posting = await build.call(this);
+      await posting.debit(income, half);
+      await posting.debit(expense, half);
+      await posting.credit(receivable, fyo.pesa(unit));
+      return posting;
+    };
+    try {
+      const doc = await fyo.doc.getDoc('Payment', pay.payment.name, {
+        skipDocumentCache: true,
+      });
+      const rounded = [{ ...item, posting: await postingOf(doc) }];
+      t.equal(summarizeBatch(rounded).balanced, false, 'a unit apart');
+      t.equal(
+        await batchRoundedApart(fyo, rounded, summarizeBatch(rounded)),
+        null,
+        'and not explained'
+      );
+    } finally {
+      Payment.prototype.buildPosting = build;
+    }
   });
 }
 
