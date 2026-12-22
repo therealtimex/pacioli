@@ -193,7 +193,7 @@ export interface AccountWithoutSchedule {
   account: string;
   kind: string;
   balance: string;
-  reason: 'NO_SCHEDULE' | 'STARTS_LATER' | 'WRONG_SIDE';
+  reason: 'NO_SCHEDULE' | 'STARTS_LATER' | 'LATER_OTHER_AMOUNT' | 'WRONG_SIDE';
   words: ServerWords;
 }
 

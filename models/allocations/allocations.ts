@@ -824,7 +824,9 @@ export interface ScheduleState {
 /** Each schedule as at `asOf`, and how they tie to the ledger. */
 export async function allocationStates(
   fyo: Fyo,
-  asOf: string
+  asOf: string,
+  /** False: `withoutSchedule` isn't read, for a caller that has no use for it. */
+  nameOthers = true
 ): Promise<{
   schedules: ScheduleState[];
   ledger: { account: string; balance: Money; remaining: Money }[];
@@ -903,12 +905,9 @@ export async function allocationStates(
     const remaining = on.reduce((a, s) => a.add(s.remaining), fyo.pesa(0));
     ledger.push({ account, balance, remaining });
   }
-  const withoutSchedule = await accountsWithoutSchedule(
-    fyo,
-    asOf,
-    accounts,
-    later
-  );
+  const withoutSchedule = nameOthers
+    ? await accountsWithoutSchedule(fyo, asOf, accounts, later)
+    : [];
   return {
     sourceCancelled,
     returned,
@@ -960,7 +959,7 @@ async function assertHeldAsAt(
   input: Parameters<typeof assertOpeningInLedger>[1],
   asOf: string
 ): Promise<void> {
-  const states = await allocationStates(fyo, asOf);
+  const states = await allocationStates(fyo, asOf, false);
   const registered = states.schedules
     .filter((s) => s.schedule.balanceAccount === input.balanceAccount)
     .reduce((a, s) => a.add(s.remaining), fyo.pesa(0))

@@ -14,7 +14,17 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { AdvanceKind, advanceAccounts } from './advanceAccounts';
 
-export type NoScheduleReason = 'NO_SCHEDULE' | 'STARTS_LATER' | 'WRONG_SIDE';
+export type NoScheduleReason =
+  | 'NO_SCHEDULE'
+  /** A later schedule starts from exactly this balance. */
+  | 'STARTS_LATER'
+  /**
+   * One starts later with another amount, as in a month closed late. Never
+   * said as NO_SCHEDULE: the owner would set up a second one for the same
+   * money (finance-architect, 2026-12-22).
+   */
+  | 'LATER_OTHER_AMOUNT'
+  | 'WRONG_SIDE';
 
 type Language = 'en' | 'vi' | 'pl';
 export interface AccountWithoutSchedule {
@@ -23,10 +33,21 @@ export interface AccountWithoutSchedule {
   /** On the kind's own side: below 0 when it is on the wrong one. */
   balance: Money;
   reason: NoScheduleReason;
-  /** STARTS_LATER: the schedules that start from this balance, and when. */
+  /**
+   * The later schedules: STARTS_LATER, those that start from this balance;
+   * LATER_OTHER_AMOUNT, all on the account. The first one's date.
+   */
   schedules: string[];
   openingDate: string | null;
   words: Record<Language, string>;
+}
+
+interface LaterSchedule {
+  name: string;
+  kind: AdvanceKind;
+  balanceAccount: string;
+  openingDate: string;
+  total: Money;
 }
 
 /** The two charts whose 242 and 3387 are these accounts by Circular. */
@@ -37,10 +58,11 @@ const VIETNAM_CHART = /^Vietnam - Hệ thống tài khoản TT(133|99)$/;
  * company in Vietnam set up before has none, and is on one of the two.
  */
 function onVietnamCodes(fyo: Fyo): boolean {
-  const { chartOfAccounts, country } = fyo.singles.AccountingSettings ?? {};
-  return chartOfAccounts
-    ? VIETNAM_CHART.test(String(chartOfAccounts))
-    : country === 'Vietnam';
+  const settings = fyo.singles.AccountingSettings;
+  const chart = settings?.chartOfAccounts;
+  return chart
+    ? VIETNAM_CHART.test(String(chart))
+    : settings?.country === 'Vietnam';
 }
 
 export async function accountsWithoutSchedule(
@@ -49,13 +71,7 @@ export async function accountsWithoutSchedule(
   /** The accounts the schedules are compared on already. */
   compared: string[],
   /** Schedules brought in with an opening after `asOf`. */
-  later: {
-    name: string;
-    kind: AdvanceKind;
-    balanceAccount: string;
-    openingDate: string;
-    total: Money;
-  }[]
+  later: LaterSchedule[]
 ): Promise<AccountWithoutSchedule[]> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
     fields: [
@@ -89,34 +105,43 @@ export async function accountsWithoutSchedule(
     const net = balances.get(account)!;
     if (net.isZero()) continue;
     const balance = kind === 'Deferred Revenue' ? net.neg() : net;
-    const first = later
+    const after = later
       .filter((s) => s.balanceAccount === account)
-      .map((s) => s.openingDate)
-      .sort()[0];
-    const starting = later.filter(
-      (s) => s.balanceAccount === account && s.openingDate === first
+      .sort(
+        (a, b) =>
+          a.openingDate.localeCompare(b.openingDate) ||
+          a.name.localeCompare(b.name)
+      );
+    const starting = after.filter(
+      (s) => s.openingDate === after[0].openingDate
     );
     const reason: NoScheduleReason = balance.isNegative()
       ? 'WRONG_SIDE'
-      : starting.length &&
-        starting.reduce((a, s) => a.add(s.total), fyo.pesa(0)).eq(balance)
+      : !after.length
+      ? 'NO_SCHEDULE'
+      : starting.reduce((a, s) => a.add(s.total), fyo.pesa(0)).eq(balance)
       ? 'STARTS_LATER'
-      : 'NO_SCHEDULE';
+      : 'LATER_OTHER_AMOUNT';
+    const said =
+      reason === 'STARTS_LATER'
+        ? starting
+        : reason === 'LATER_OTHER_AMOUNT'
+        ? after
+        : [];
     const x = {
       account,
       kind,
       balance,
       reason,
-      schedules:
-        reason === 'STARTS_LATER' ? starting.map((s) => s.name).sort() : [],
-      openingDate: reason === 'STARTS_LATER' ? first : null,
+      schedules: said.map((s) => s.name),
+      openingDate: said[0]?.openingDate ?? null,
     };
     out.push({
       ...x,
       words: {
-        en: wordsOf(fyo, x, asOf, 'en'),
-        vi: wordsOf(fyo, x, asOf, 'vi'),
-        pl: wordsOf(fyo, x, asOf, 'pl'),
+        en: wordsOf(fyo, x, said, asOf, 'en'),
+        vi: wordsOf(fyo, x, said, asOf, 'vi'),
+        pl: wordsOf(fyo, x, said, asOf, 'pl'),
       },
     });
   }
@@ -127,6 +152,7 @@ export async function accountsWithoutSchedule(
 function wordsOf(
   fyo: Fyo,
   x: Omit<AccountWithoutSchedule, 'words'>,
+  said: LaterSchedule[],
   asOf: string,
   l: Language
 ): string {
@@ -150,6 +176,26 @@ function wordsOf(
       pl: `${a} ma na dzień ${on} saldo ${amount}. ${
         many ? `Harmonogramy ${s} zaczynają` : `Harmonogram ${s} zaczyna`
       } się od salda na dzień ${from}, więc nie trzeba nic robić.`,
+    }[l];
+  }
+  if (x.reason === 'LATER_OTHER_AMOUNT') {
+    const on = day(asOf);
+    const list = said
+      .map(
+        (s) => `${s.name} (${day(s.openingDate)}, ${amountIn(fyo, s.total, l)})`
+      )
+      .join(', ');
+    const many = said.length > 1;
+    return {
+      en: `${a} has a balance of ${amount} on ${on}. It already has ${
+        many ? 'schedules that start' : 'a schedule that starts'
+      } later: ${list}. If entries between ${
+        many ? 'these' : 'the two'
+      } days explain the difference, there is nothing to do. If not, ask your accountant. Don't set up another schedule for the same amount.`,
+      vi: `${a} có số dư ${amount} tại ngày ${on}. Tài khoản này đã có lịch phân bổ bắt đầu sau đó: ${list}. Nếu các bút toán giữa những ngày này giải thích được phần chênh lệch thì không cần làm gì. Nếu không, hãy hỏi kế toán. Đừng lập thêm lịch phân bổ cho cùng khoản tiền này.`,
+      pl: `${a} ma na dzień ${on} saldo ${amount}. To konto ma już ${
+        many ? 'harmonogramy, które zaczynają' : 'harmonogram, który zaczyna'
+      } się później: ${list}. Jeśli różnicę wyjaśniają zapisy między tymi dniami, nie trzeba nic robić. Jeśli nie, zapytaj księgowego. Nie twórz kolejnego harmonogramu dla tej samej kwoty.`,
     }[l];
   }
   if (x.reason === 'WRONG_SIDE')

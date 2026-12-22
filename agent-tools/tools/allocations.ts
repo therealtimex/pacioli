@@ -112,7 +112,7 @@ const createInput = s.object({
 });
 
 async function scheduleOut(fyo: Fyo, name: string, asOf = '9999-12-31') {
-  const { schedules } = await allocationStates(fyo, asOf);
+  const { schedules } = await allocationStates(fyo, asOf, false);
   const st = schedules.find((x) => x.schedule.name === name);
   return st ? stateOut(st) : null;
 }
@@ -387,6 +387,8 @@ export function withoutScheduleOut(list: AccountWithoutSchedule[]) {
 
 const TIES_NOTE =
   "The schedules agree with the ledger. `ties` is false only because the accounts in accountsWithoutSchedule have a balance that no schedule covers. That isn't an error: tell the owner once, not every month.";
+const TIES_NOTE_WRONG_SIDE =
+  "The schedules agree with the ledger. `ties` is false only because of the accounts in accountsWithoutSchedule. One with WRONG_SIDE needs its entries checked: tell the owner until it is put right. The others aren't errors: tell the owner once, not every month.";
 
 export async function allocationsView(fyo: Fyo, asOf: string) {
   const r = await allocationStates(fyo, asOf);
@@ -403,7 +405,13 @@ export async function allocationsView(fyo: Fyo, asOf: string) {
       ? {
           accountsWithoutSchedule: withoutScheduleOut(r.withoutSchedule),
           ...(r.ledger.every((l) => l.balance.eq(l.remaining))
-            ? { tiesNote: TIES_NOTE }
+            ? {
+                tiesNote: r.withoutSchedule.some(
+                  (x) => x.reason === 'WRONG_SIDE'
+                )
+                  ? TIES_NOTE_WRONG_SIDE
+                  : TIES_NOTE,
+              }
             : {}),
         }
       : {}),
@@ -416,7 +424,7 @@ export const getAllocationSchedulesTool: ReadTool = {
   name: 'get_allocation_schedules',
   kind: 'read',
   description:
-    "Every prepaid expense and deferred revenue schedule as at a date (#38): its source, total, first month, months, monthly amount, the months ended, scheduledToDate, what is posted, and the remaining balance (total − posted allocations); `ledger`: each balance account's ledger balance next to the schedules' remaining on it, and `ties` when all agree. A schedule whose source document is cancelled is left out of both and named in `sourceCancelled`, with what is still booked for it and words for the owner (#282). It stays listed at every date, as a schedule can't be removed: tell the owner once, and again only while postedEntries or draftEntries isn't empty. Its posted is as at the date; postedEntries, draftEntries and the words cover every date, and postedEntries is empty once what was posted for it is taken back in full. A schedule whose source was returned in all or part, by a return dated up to the date, is named in `returned` with its state, what is left and words for the owner (#283); its remaining is of what is left. A refund booked as a journal entry isn't linked to the source, so it isn't seen. `accountsWithoutSchedule` (#255): accounts for costs or income in advance that have a balance no schedule covers, with the kind, the balance (below 0 on the wrong side), the reason and words for the owner in en, vi and pl. NO_SCHEDULE: ask the owner whether it should be spread, and never set up a schedule unasked. STARTS_LATER: a schedule brought in later starts from it, nothing to do. WRONG_SIDE: its entries need checking. `ties` is false while there is one; `tiesNote` says when that is the only reason, which isn't an error. An account with an unusual name isn't found until a schedule uses it.",
+    "Every prepaid expense and deferred revenue schedule as at a date (#38): its source, total, first month, months, monthly amount, the months ended, scheduledToDate, what is posted, and the remaining balance (total − posted allocations); `ledger`: each balance account's ledger balance next to the schedules' remaining on it, and `ties` when all agree. A schedule whose source document is cancelled is left out of both and named in `sourceCancelled`, with what is still booked for it and words for the owner (#282). It stays listed at every date, as a schedule can't be removed: tell the owner once, and again only while postedEntries or draftEntries isn't empty. Its posted is as at the date; postedEntries, draftEntries and the words cover every date, and postedEntries is empty once what was posted for it is taken back in full. A schedule whose source was returned in all or part, by a return dated up to the date, is named in `returned` with its state, what is left and words for the owner (#283); its remaining is of what is left. A refund booked as a journal entry isn't linked to the source, so it isn't seen. `accountsWithoutSchedule` (#255): accounts for costs or income in advance that have a balance no schedule covers, with the kind, the balance (below 0 on the wrong side), the reason and words for the owner in en, vi and pl. NO_SCHEDULE: ask the owner whether it should be spread, and never set up a schedule unasked. STARTS_LATER: a schedule brought in later starts from it, nothing to do. LATER_OTHER_AMOUNT: `schedules` start later on the account with another amount, as in a month closed late: never set up another one for it. WRONG_SIDE: its entries need checking. `ties` is false while there is one; `tiesNote` says when that is the only reason, and whether anything needs checking. An account with an unusual name isn't found until a schedule uses it.",
   input: listInput,
   async run(ctx, args: InferShape<typeof listInput.shape>) {
     return allocationsView(ctx.fyo, args.asOf);
