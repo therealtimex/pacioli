@@ -1601,7 +1601,7 @@ test('265: an approved distribution posting would refuse: month end names it and
   await invoice('SalesInvoice', BUYER, OTHER, 50 * M);
   const early = await refused(write('discard_draft', old));
   t.equal(
-    early?.details?.reason,
+    early?.details?.draftCode,
     'DRAFT_IN_APPROVAL',
     'not before it is tried'
   );
