@@ -21,7 +21,9 @@
  * In a batch, no document is refused that would post today:
  * - an invoice whose receipt or shipment is an earlier draft of the batch
  *   posts after it, so it is let through (`earlier`);
- * - two returns that fit alone but not together are judged at posting only;
+ * - two returns that fit alone but not together are judged at posting only,
+ *   except of a sale paid with points (issue 273): the later one is worked out
+ *   after the earlier, so it can't be, and posting would stop at it;
  * - a till session's documents are asked for the discount account only: its
  *   sales post before its returns, and one return would hold them all back.
  */
@@ -81,6 +83,15 @@ export async function invoiceRefusal(
     await invoice.validateReturnQuantities();
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
+    const first = (await invoice.plannedReturnsBefore()).map((r) => r.name);
+    if (first.length)
+      return {
+        code: RETURN_PAST_INVOICE,
+        message: `${err.message} This batch posts ${first.join(
+          ', '
+        )} first, which brings back goods of the same sale.`,
+        fix: 'Leave it out of the batch and discard it (discard_draft); draft a return of what is left, if anything is.',
+      };
     return {
       code: RETURN_PAST_INVOICE,
       message: err.message,

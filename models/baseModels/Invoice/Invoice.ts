@@ -1640,11 +1640,16 @@ export abstract class Invoice extends Transactional {
    * Issue 222: the value an earlier return gave back, for a later return's
    * points share (returnedPoints.ts): as it posted, or, a till return not
    * posted yet that its session posts before the later one
-   * (pendingTillReturnsBefore), as it was saved.
+   * (pendingTillReturnsBefore), as it was saved. Issue 273: and one its batch
+   * posts before the later one (_plannedBefore), as it was worked out there.
    */
   valueGivenBefore(): Money | undefined {
     if (this.keepsStoredAmounts) return this.keptLoyaltyValue();
-    if (!this.isReturn || !this.tillSession || !this.redeemsPoints)
+    if (
+      !this.isReturn ||
+      !(this.tillSession || this._plannedBefore) ||
+      !this.redeemsPoints
+    )
       return undefined;
     return postedLoyaltyValueOf(this.fyo, this.postedLoyaltyValue);
   }
@@ -3557,10 +3562,12 @@ export abstract class Invoice extends Transactional {
    *   took what was left, and no longer posted as approved.
    * Another session's first, as they post. A draft outside a till is never
    * counted: it paid nothing back, and posts only once the till's have.
+   * Issue 273: for one a batch previews, those the batch posts before it.
    * Empty for any other document.
    */
   async pendingTillReturnsBefore(original: Invoice): Promise<Invoice[]> {
-    if (!this.isReturn || !this.tillSession || this.submitted) return [];
+    if (!this.isReturn || this.submitted) return [];
+    if (!this.tillSession) return await this.plannedReturnsBefore();
     const rows = (await this.fyo.db.getAllRaw(this.schemaName, {
       fields: ['name', 'tillSession', 'created'],
       filters: {
@@ -3598,6 +3605,26 @@ export abstract class Invoice extends Transactional {
       out.push((await this.fyo.doc.getDoc(this.schemaName, name)) as Invoice);
     }
     return out;
+  }
+
+  /**
+   * Issue 273: the returns of points sales a batch posts before this one, for
+   * a preview of what this one will post (agent-tools/batches.ts). Set on the
+   * batch's own instance only, which is never cached: no save, and no return
+   * outside the batch, sees drafts that haven't posted.
+   */
+  _plannedBefore?: Invoice[];
+
+  /** Those of them of this sale, less any posted since: read as posted. */
+  async plannedReturnsBefore(): Promise<Invoice[]> {
+    if (!this._plannedBefore?.length) return [];
+    const drafts = (await this.fyo.db.getAllRaw(this.schemaName, {
+      fields: ['name'],
+      filters: { returnAgainst: this.returnAgainst!, submitted: false },
+    })) as { name: string }[];
+    return this._plannedBefore.filter((r) =>
+      drafts.some((d) => d.name === r.name)
+    );
   }
 
   /**

@@ -405,6 +405,8 @@ export function pages(b: Books) {
           query: { items: '1', snapshots: '1' },
         })
       ).payload,
+    list: async () =>
+      (await ask({ method: 'GET', query: { kind: 'batch' } })).payload,
     decide: (id: string, approverKind = 'human', decision = 'approve') =>
       ask({
         method: 'POST',

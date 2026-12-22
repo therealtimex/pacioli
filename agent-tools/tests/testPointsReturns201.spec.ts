@@ -1284,29 +1284,14 @@ test('issue 201: two returns of one sale, approved together or one by one', asyn
 
   // 1 point over two items: each draft alone would give it back.
   const odd = await together(1);
-  const [first, second] = odd.now;
+  t.equal(odd.stopped ?? null, null, 'one point between them: both post');
+  for (const { name, posted, of, signed: was } of odd.now)
+    t.deepEqual([posted, of], [true, was], `${name} posts what was signed`);
   t.deepEqual(
-    [first.posted, first.of],
-    [true, first.signed],
-    'one point between them: the first posts what was signed'
+    odd.now.map(({ of }) => of[1]),
+    [1, 0],
+    'the first gives the point back, the second none (issue 273)'
   );
-  t.deepEqual(
-    [odd.stopped?.name, odd.stopped?.code, second.posted],
-    [second.name, 'APPROVAL_STALE', false],
-    'and the batch stops at the second, which gives none now'
-  );
-  const again = await g.ask(second.name);
-  await g.decide(again);
-  await g.post(second.name);
-  t.deepEqual(
-    await g.figures(second.name),
-    {
-      posted: true,
-      of: signed((await getApproval(b.fyo, again))!.snapshot),
-    },
-    'asked for again, it posts with what is left'
-  );
-  t.equal((await g.figures(second.name)).of[1], 0, 'no point');
 
   const [one, other] = await pair(1);
   const ids = [await g.ask(one), await g.ask(other)];

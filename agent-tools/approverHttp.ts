@@ -280,7 +280,7 @@ import { partiesOf } from './approvalOverview';
 import { matchesSearch, searchWords } from './textSearch';
 import { importSourceOf } from './tools/csvImport';
 import { claimReceiptsOf } from './tools/expenseClaims';
-import { withLoyaltyPoints, withPointsBack } from './approvalPointsBack';
+import { batchPointsBackByName, withLoyaltyPoints } from './approvalPointsBack';
 import { batchPointsSpentByName } from './pointsSpent';
 import { withCostsNothing } from './costsNothing';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
@@ -4061,9 +4061,10 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
   // Task pr1: each rate in a shown item's tax rows (not signed either).
   // Issue 197: the batch is judged in the order it posts, all its items.
   const { id, status } = described as { id?: string; status?: string };
-  const spent = id
-    ? await batchPointsSpentByName(fyo, await getBatchItems(fyo, id), status)
-    : new Map<string, PointsSpent>();
+  const all = id ? await getBatchItems(fyo, id) : [];
+  const spent = await batchPointsSpentByName(fyo, all, status);
+  // Issue 273: likewise.
+  const back = await batchPointsBackByName(fyo, all, status);
   for (const item of items as {
     schemaName: string;
     name: string;
@@ -4073,7 +4074,7 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
       Object.assign(
         item,
         await withTaxRates(fyo, { ...item, action: 'submit' }),
-        await withPointsBack(fyo, item),
+        back.has(item.name) ? { pointsBack: back.get(item.name) } : {},
         spent.has(item.name) ? { pointsSpent: spent.get(item.name) } : {}
       );
   return described;

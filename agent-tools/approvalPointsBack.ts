@@ -9,7 +9,8 @@
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ModelNameEnum } from 'models/types';
-import { documentContentOf, loadProjected } from './approvals';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { documentContentOf, loadProjected, planReturn } from './approvals';
 import { moneyToString } from './money';
 import { pointsBackOf } from './pointsBack';
 import { withPointsSpent } from './pointsSpent';
@@ -36,12 +37,57 @@ export async function withLoyaltyPoints(
  */
 export async function withPointsBack(
   fyo: Fyo,
-  approval: {
-    schemaName: string;
-    name: string;
-    snapshot?: Record<string, unknown> | null;
-    status?: string;
+  approval: Asked
+): Promise<{ pointsBack?: PointsBack }> {
+  return await pointsBackAfter(fyo, approval);
+}
+
+interface Asked {
+  schemaName: string;
+  name: string;
+  snapshot?: Record<string, unknown> | null;
+  status?: string;
+}
+
+/**
+ * The same for each return of a batch, by name: each after those the batch
+ * posts before it, as it was signed. `items` in the order it posts them.
+ */
+export async function batchPointsBackByName(
+  fyo: Fyo,
+  items: Asked[],
+  status?: string
+): Promise<Map<string, PointsBack>> {
+  const out = new Map<string, PointsBack>();
+  const planned: Invoice[] = [];
+  for (const i of items) {
+    const { pointsBack } = await pointsBackAfter(
+      fyo,
+      { ...i, status },
+      planned
+    );
+    if (pointsBack) out.set(i.name, pointsBack);
   }
+  return out;
+}
+
+/** And for a batch's agent: one entry for each such return. */
+export async function batchPointsBack(
+  fyo: Fyo,
+  items: Asked[],
+  status?: string
+): Promise<{ pointsBack?: ({ name: string } & PointsBack)[] }> {
+  const back = await batchPointsBackByName(fyo, items, status);
+  return back.size
+    ? { pointsBack: [...back].map(([name, b]) => ({ name, ...b })) }
+    : {};
+}
+
+/** Adds the return to `planned`, for the batch's later ones. */
+async function pointsBackAfter(
+  fyo: Fyo,
+  approval: Asked,
+  planned?: Invoice[]
 ): Promise<{ pointsBack?: PointsBack }> {
   const { schemaName, name, status } = approval;
   const content = documentContentOf(approval.snapshot ?? {}) ?? {};
@@ -59,7 +105,8 @@ export async function withPointsBack(
     value: moneyToString(fyo.pesa(String(worth ?? 0)).abs()),
   });
   const signed = gives(content.grandTotal, content.loyaltyPoints, value);
-  const doc = await loadProjected(fyo, schemaName, name);
+  const doc = await loadProjected(fyo, schemaName, name, 'name', planned);
+  if (planned) planReturn(planned, doc);
   const live = await pointsBackOf(fyo, doc, signed.points);
   if (!live) return {};
   const now = { ...signed, ...(await givesNow(fyo, doc)) };

@@ -58,10 +58,12 @@ import {
   uncheckableWords,
 } from './approvals';
 import type { SignatureCheck } from './approvals';
-import { currentSubmittingBatch, findBatchItemFor } from './batches';
+import { currentSubmittingBatch, findBatchItemFor, getBatch } from './batches';
 import { AgentToolError } from './errors';
 import { einvoiceMovedWords } from './einvoiceApproval';
 import { postingOf, postsDifferentlyError as stale } from './postingPreview';
+import { returnsMovedSentence, returnsMovedSince } from './returnsMoved';
+import type { ReturnsMoved } from './returnsMoved';
 
 export const APPROVALS_GATE_ID = 'agent-approvals';
 
@@ -364,7 +366,11 @@ export const approvalsPostingGate: PostingGate = {
       if (batch.postsDifferently[0]) {
         return deny(
           request,
-          postsDifferentlyError(request, batch.postsDifferently)
+          postsDifferentlyError(
+            request,
+            batch.postsDifferently,
+            await returnsMovedInBatch(fyo, request.doc, batch.postsDifferently)
+          )
         );
       }
       // verify r139 S4: under submit_batch, the words name the batch being
@@ -386,10 +392,29 @@ export const approvalsPostingGate: PostingGate = {
           throw batchError;
         }
       }
-      return deny(request, batchRefusal(error, batch, currentHash));
+      return deny(
+        request,
+        batchRefusal(
+          error,
+          batch,
+          currentHash,
+          null,
+          await returnsMovedInBatch(fyo, request.doc, batch.unedited)
+        )
+      );
     }
   },
 };
+
+/** Issue 273: the other returns that moved since the first of `found` was asked for. */
+async function returnsMovedInBatch(
+  fyo: Fyo,
+  doc: Doc,
+  found: { batchId: string }[]
+): Promise<ReturnsMoved | null> {
+  const batch = found[0] && (await getBatch(fyo, found[0].batchId));
+  return batch ? await returnsMovedSince(doc, batch.requestedAt) : null;
+}
 
 /**
  * #21 (lead r11 item 7): what is approved is what posts, to the account. An
@@ -408,7 +433,8 @@ function postsDifferentlyError(
       approved: string;
       now: string;
     };
-  }[]
+  }[],
+  returnsMoved: ReturnsMoved | null = null
 ): AgentToolError {
   return stale({
     schemaName: request.schemaName,
@@ -416,6 +442,7 @@ function postsDifferentlyError(
     batchIds: postsDifferently.map((p) => p.batchId),
     difference: postsDifferently[0].difference,
     till: ((request.doc as Doc).tillSession as string | undefined) ?? null,
+    because: returnsMovedSentence(returnsMoved),
   });
 }
 
@@ -447,7 +474,9 @@ function batchRefusal(
   },
   currentHash: string,
   /** #87: the till session, when it's a till document (its own batch). */
-  till: string | null = null
+  till: string | null = null,
+  /** Issue 273: the other return that changed what this one gives back. */
+  returnsMoved: ReturnsMoved | null = null
 ): AgentToolError {
   const details = error.details ?? {};
   const label = `${String(details.schemaName)} ${String(details.documentName)}`;
@@ -533,7 +562,9 @@ function batchRefusal(
             } approved, ${d.now} now`
           : ''
       }. ${
-        moved.length
+        returnsMoved
+          ? `${returnsMovedSentence(returnsMoved).trim()} Request it again.`
+          : moved.length
           ? `What its e-invoice prints moved since: ${einvoiceMovedWords(
               moved
             )}. Request it again for what it prints now.`
