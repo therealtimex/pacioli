@@ -6,3 +6,6 @@
   - When only part of a line left by 31 December, it says to invoice that part by itself at 8%.
   - A draft's own page also shows the note on 8% lines that the approval already had.
   - An order shipped on both sides of 31 December: the approval of December's part no longer says "don't approve it" once the rest is drafted.
+  - An invoice can't bill more of an order at 8% than left by 31 December and stayed with the customer. Your agent is told how many units it can have.
+  - Known limit: if goods delivered in January come back, an invoice made from the order for December's part can be refused at 8%. Have your agent make it from December's shipment instead.
+  - Known limit: if goods were invoiced from the order, came back and were credited, an invoice made later from their shipment can still bill them again. Check its quantity before you approve, or have your agent credit them on that invoice too.
