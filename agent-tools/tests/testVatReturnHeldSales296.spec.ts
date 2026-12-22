@@ -6,9 +6,11 @@
  */
 import test from 'tape';
 import { closeTestFyo, getTestFyo, withReturnReason } from 'tests/helpers';
+import { getVatInvoiceList } from 'reports/vn/vatInvoiceList';
 import { taxCalendar } from '../finance/taxCalendar';
 import { invokeAgentTool } from '../invoke';
 import { dateFromISO } from '../money';
+import { earlierPeriodChanged } from '../vatReturnChanges';
 import { updatedAt } from './vatReturnMoment';
 import { accountName as at, setupVnTestFyo } from './vnFixture';
 
@@ -281,5 +283,64 @@ test('296: making such a template says when its VAT is due', async (t) => {
     /in the month of the sale all the same, paid or not/
   );
   t.equal(await make('Not held'), undefined);
+});
+
+test('296: only VAT that goes to 33311 is taken out of a sale', async (t) => {
+  await fyo.doc
+    .getNewDoc('Tax', {
+      name: 'Service charge',
+      details: [{ account: at('3388'), rate: 5, payment_account: at('3387') }],
+    })
+    .sync();
+  const sale = await sell('2026-12-20', 'Service charge', 10 * M);
+  const { rows } = await list('2026-12-20', '2026-12-20');
+  t.deepEqual(
+    rows.map((r: Any) => [r.invoice, Number(r.net) / M, Number(r.vat) / M]),
+    [[sale.name, 10.5, 0]],
+    'a charge held on 3388 for another account isn’t VAT'
+  );
+});
+
+test('296: by the old rules the list is as it was', async (t) => {
+  const august = { fromDate: '2026-08-01', toDate: '2026-08-31' };
+  const { rows } = await getVatInvoiceList(fyo, {
+    kind: 'sales',
+    ...august,
+    asBefore: true,
+  });
+  const row = rows.find((r: Any) => r.invoice === service.name) as Any;
+  t.deepEqual([Number(row.net) / M, Number(row.vat) / M], [22, 0]);
+});
+
+test('296: a held sale before the period is reason enough to warn of [22]', async (t) => {
+  // Before 6 August this company has only a sale on Pacioli's own template.
+  const warned = (schemaName: string, date: string) =>
+    earlierPeriodChanged(
+      fyo,
+      '2026-08-06',
+      [],
+      [
+        {
+          schemaName,
+          name: 'X',
+          date,
+          holding: at('3388'),
+          releasedTo: at('33311'),
+          amount: fyo.pesa(-1),
+          invoice: 'X',
+        },
+      ],
+      at('33311')
+    );
+  t.deepEqual(
+    [
+      await warned('SalesInvoice', '2026-08-05'),
+      await warned('PurchaseInvoice', '2026-08-05'),
+      await warned('SalesInvoice', '2026-08-06'),
+      await warned('Payment', '2026-08-05'),
+    ],
+    [true, true, false, false],
+    'an invoice, before the day; its payment moves nothing'
+  );
 });
 closeTestFyo(fyo, __filename);
