@@ -146,47 +146,101 @@ const keyOf = (documentType: string, document: string) =>
   `${documentType}\n${document}`;
 const WHOLE_LINE: Q = { n: 1n, d: 1n };
 
-/** A stock document's amounts on income and expense accounts, by account. */
+type Rows = Record<string, unknown>[];
+type LinesByDocument = Map<string, PostedLine[]>;
+
+/** Stock documents' amounts on income and expense accounts, by account. */
 async function stockLines(
   fyo: Fyo,
   documentType: string,
-  document: string
-): Promise<PostedLine[]> {
+  document?: string
+): Promise<LinesByDocument> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-    fields: ['account', 'debit', 'credit'],
+    fields: ['referenceName', 'account', 'debit', 'credit'],
     filters: {
       referenceType: documentType,
-      referenceName: document,
+      ...(document === undefined ? {} : { referenceName: document }),
       reverted: false,
     } as never,
-  })) as Record<string, unknown>[];
-  if (!rows.length) return [];
+  })) as Rows;
+  if (!rows.length) return new Map();
   const split = new Set(
     (
       (await fyo.db.getAllRaw(ModelNameEnum.Account, {
         fields: ['name'],
         filters: { rootType: ['in', ['Income', 'Expense']] } as never,
-      })) as Record<string, unknown>[]
+      })) as Rows
     ).map((a) => text(a.name))
   );
   const money = (v: unknown) => fyo.pesa(text(v) || '0');
-  const net = new Map<string, Money>();
+  const documents = new Map<string, Map<string, Money>>();
   for (const r of rows) {
     const account = text(r.account);
     if (!split.has(account)) continue;
+    const name = text(r.referenceName);
+    const net = documents.get(name) ?? new Map<string, Money>();
     net.set(
       account,
       (net.get(account) ?? money(0)).add(money(r.debit)).sub(money(r.credit))
     );
+    documents.set(name, net);
   }
-  return [...net].map(([account, amount]) => ({
-    line: account,
-    account,
-    amount: amount.store,
-    item: '',
-    own: null,
-    units: 0n,
-  }));
+  return new Map(
+    [...documents].map(([name, net]) => [
+      name,
+      [...net].map(([account, amount]) => ({
+        line: account,
+        account,
+        amount: amount.store,
+        item: '',
+        own: null,
+        units: 0n,
+      })),
+    ])
+  );
+}
+
+/** The lines of one stored document, or of all of a type in one read. */
+async function linesByDocument(
+  fyo: Fyo,
+  documentType: string,
+  document?: string
+): Promise<LinesByDocument> {
+  if (STOCK_DOCUMENTS.includes(documentType))
+    return stockLines(fyo, documentType, document);
+  const out: LinesByDocument = new Map();
+  const table = LINE_TABLES[documentType];
+  if (!table) return out;
+  const journal = documentType === (ModelNameEnum.JournalEntry as string);
+  const own = !!fyo.getField(table, LINE_PURPOSE);
+  const rows = (await fyo.db.getAllRaw(table, {
+    fields: [
+      'name',
+      'parent',
+      'account',
+      ...(journal ? ['debit', 'credit'] : ['item', 'amount', 'quantity']),
+      ...(own ? [LINE_PURPOSE] : []),
+    ],
+    ...(document === undefined ? {} : { filters: { parent: document } }),
+    orderBy: 'idx',
+    order: 'asc',
+  })) as Rows;
+  const money = (v: unknown) => fyo.pesa(text(v) || '0');
+  for (const r of rows) {
+    const line = {
+      line: text(r.name),
+      account: text(r.account),
+      amount: (journal ? money(r.debit).sub(money(r.credit)) : money(r.amount))
+        .store,
+      item: text(r.item),
+      own: purposeOrNull(r[LINE_PURPOSE]),
+      units: millionths(Number(r.quantity ?? 0)),
+    };
+    const seen = out.get(text(r.parent));
+    if (seen) seen.push(line);
+    else out.set(text(r.parent), [line]);
+  }
+  return out;
 }
 
 /** The lines of a stored document, in their order. */
@@ -195,33 +249,8 @@ export async function postedLines(
   documentType: string,
   document: string
 ): Promise<PostedLine[]> {
-  if (STOCK_DOCUMENTS.includes(documentType))
-    return stockLines(fyo, documentType, document);
-  const table = LINE_TABLES[documentType];
-  if (!table) return [];
-  const journal = documentType === (ModelNameEnum.JournalEntry as string);
-  const own = !!fyo.getField(table, LINE_PURPOSE);
-  const rows = (await fyo.db.getAllRaw(table, {
-    fields: [
-      'name',
-      'account',
-      ...(journal ? ['debit', 'credit'] : ['item', 'amount', 'quantity']),
-      ...(own ? [LINE_PURPOSE] : []),
-    ],
-    filters: { parent: document },
-    orderBy: 'idx',
-    order: 'asc',
-  })) as Record<string, unknown>[];
-  const money = (v: unknown) => fyo.pesa(text(v) || '0');
-  return rows.map((r) => ({
-    line: text(r.name),
-    account: text(r.account),
-    amount: (journal ? money(r.debit).sub(money(r.credit)) : money(r.amount))
-      .store,
-    item: text(r.item),
-    own: purposeOrNull(r[LINE_PURPOSE]),
-    units: millionths(Number(r.quantity ?? 0)),
-  }));
+  const lines = await linesByDocument(fyo, documentType, document);
+  return lines.get(document) ?? [];
 }
 
 /** Every mark not withdrawn, the newest one of each line. */
@@ -295,25 +324,45 @@ function sharesOf(
 export class LinePurposes {
   private readonly answers = new Map<string, Promise<LinePurpose[]>>();
   private readonly marks = new Map<string, MarkInForce[]>();
+  private readonly lines = new Map<string, Promise<LinesByDocument>>();
 
   private constructor(
     private readonly fyo: Fyo,
-    all: MarkInForce[],
-    private readonly values: LineValues
+    marks: MarkInForce[],
+    private readonly values: LineValues,
+    private readonly all: boolean
   ) {
-    for (const m of all) {
+    for (const m of marks) {
       const k = keyOf(m.documentType, m.document);
       this.marks.set(k, [...(this.marks.get(k) ?? []), m]);
     }
   }
 
-  /** The marks as they are now; make a new one for each calculation. */
-  static async read(fyo: Fyo): Promise<LinePurposes> {
+  /**
+   * The marks as they are now; make a new one for each calculation. `all`:
+   * for one that asks about most documents, as the tables have no index on
+   * a line's document: each is then read once, when first needed.
+   */
+  static async read(fyo: Fyo, scope?: 'all'): Promise<LinePurposes> {
     return new LinePurposes(
       fyo,
       await marksInForce(fyo),
-      await LineValues.read(fyo)
+      await LineValues.read(fyo),
+      scope === 'all'
     );
+  }
+
+  private async linesOf(
+    documentType: string,
+    document: string
+  ): Promise<PostedLine[]> {
+    if (!this.all) return postedLines(this.fyo, documentType, document);
+    let lines = this.lines.get(documentType);
+    if (!lines) {
+      lines = linesByDocument(this.fyo, documentType);
+      this.lines.set(documentType, lines);
+    }
+    return (await lines).get(document) ?? [];
   }
 
   /** What each line of a posted document counts as. */
@@ -332,7 +381,7 @@ export class LinePurposes {
     const out: MarkNotCounted[] = [];
     for (const marks of this.marks.values()) {
       const { documentType, document } = marks[0];
-      const lines = await postedLines(this.fyo, documentType, document);
+      const lines = await this.linesOf(documentType, document);
       const back = !!(await this.originalOf(documentType, document));
       for (const mark of marks) {
         const line = lines.find((l) => l.line === mark.line);
@@ -372,7 +421,7 @@ export class LinePurposes {
     documentType: string,
     document: string
   ): Promise<Purposed[]> {
-    const lines = await postedLines(this.fyo, documentType, document);
+    const lines = await this.linesOf(documentType, document);
     const original = await this.originalOf(documentType, document);
     if (original && STOCK_DOCUMENTS.includes(documentType)) {
       const sent = await this.of(documentType, original);

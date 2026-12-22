@@ -44,7 +44,7 @@ import {
   CountedInvoice,
   countedMarks,
 } from 'models/cooperative/memberTransaction';
-import { soldOn } from 'models/cooperative/shipmentSales';
+import { ShipmentSales } from 'models/cooperative/shipmentSales';
 import {
   payOut,
   shareByLines,
@@ -241,12 +241,16 @@ class YearSplit {
   readonly memberLines = new Map<string, MemberLine[]>();
   readonly leftOut = new Map<string, LeftOut>();
   private checkMembers = true;
+  private readonly shipments: ShipmentSales;
+  private worths?: Promise<Map<string, Map<string, bigint>>>;
 
   constructor(
     private readonly fyo: Fyo,
     private readonly purposes: LinePurposes,
     private readonly list: readonly CostListItem[]
-  ) {}
+  ) {
+    this.shipments = new ShipmentSales(fyo);
+  }
 
   async load(checkMembers: boolean) {
     const { fyo } = this;
@@ -609,6 +613,29 @@ class YearSplit {
     return maySharePurpose(row) ? 'shared' : 'confirm';
   }
 
+  /** What each shipment's goods were worth, by item: every one in one read. */
+  private async shippedWorths(): Promise<Map<string, Map<string, bigint>>> {
+    const out = new Map<string, Map<string, bigint>>();
+    for (const s of (await this.fyo.db.getAllRaw(
+      ModelNameEnum.StockLedgerEntry,
+      {
+        fields: ['referenceName', 'item', 'rate', 'quantity'],
+        filters: { referenceType: ModelNameEnum.Shipment },
+      }
+    )) as Row[]) {
+      const worth = out.get(text(s.referenceName)) ?? new Map<string, bigint>();
+      const value = this.fyo
+        .pesa(text(s.rate) || '0')
+        .mul(Math.abs(Number(s.quantity ?? 0)));
+      worth.set(
+        text(s.item),
+        (worth.get(text(s.item)) ?? 0n) + weightOf(value.store)
+      );
+      out.set(text(s.referenceName), worth);
+    }
+    return out;
+  }
+
   /** The cost of goods sold, on the side of the sale of each item. */
   private async placeShipment(
     { amount, purpose, line }: Pick<Part, 'amount' | 'purpose' | 'line'>,
@@ -622,23 +649,9 @@ class YearSplit {
       line: to === 'sale' ? line : '',
       member,
     });
-    const worth = new Map<string, bigint>();
-    for (const s of (await this.fyo.db.getAllRaw(
-      ModelNameEnum.StockLedgerEntry,
-      {
-        fields: ['item', 'rate', 'quantity'],
-        filters: { referenceType: type, referenceName: name },
-      }
-    )) as Row[]) {
-      const value = this.fyo
-        .pesa(text(s.rate) || '0')
-        .mul(Math.abs(Number(s.quantity ?? 0)));
-      worth.set(
-        text(s.item),
-        (worth.get(text(s.item)) ?? 0n) + weightOf(value.store)
-      );
-    }
-    const sold = await soldOn(this.fyo, name);
+    this.worths ??= this.shippedWorths();
+    const worth = (await this.worths).get(name) ?? new Map<string, bigint>();
+    const sold = await this.shipments.soldOn(name);
     const parts: {
       weight: bigint;
       share: { n: bigint; d: bigint };
@@ -743,7 +756,7 @@ export async function yearSides(
     fyo,
     year.fiscalYear
   );
-  const purposes = await LinePurposes.read(fyo);
+  const purposes = await LinePurposes.read(fyo, 'all');
   const split = new YearSplit(fyo, purposes, values['cost-list']?.items ?? []);
   await split.load(checkMembers);
 

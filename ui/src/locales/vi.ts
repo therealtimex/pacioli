@@ -1195,7 +1195,7 @@ export default language({
     'review.memberAgreement.missingIn':
       '{name}: chưa ghi nhận thỏa thuận bằng văn bản với {party} cho ngày {date}',
     'review.memberAgreement.returned':
-      'Hóa đơn điều chỉnh giảm này là cho {original} ngày {date} và được tính như giao dịch bán đó.',
+      'Hóa đơn này điều chỉnh giảm {original} ngày {date} và được tính như giao dịch bán đó.',
     'review.memberAgreement.rule':
       'Giao dịch chỉ được tính là với thành viên khi có thỏa thuận bằng văn bản với thành viên đó (Luật Hợp tác xã, Điều 4).',
     'review.caNotOverThreshold.title':

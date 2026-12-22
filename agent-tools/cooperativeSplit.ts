@@ -40,7 +40,7 @@ import {
   sideOfPurpose,
   STOCK_DOCUMENTS,
 } from 'models/cooperative/linePurposes';
-import { hasUnbilledGoods } from 'models/cooperative/shipmentSales';
+import { ShipmentSales } from 'models/cooperative/shipmentSales';
 import {
   CostListItem,
   readStatementValue,
@@ -149,6 +149,7 @@ interface CheckedMark {
 
 async function checkMark(
   fyo: Fyo,
+  shipments: ShipmentSales,
   input: PurposeInput,
   at: string
 ): Promise<CheckedMark> {
@@ -205,7 +206,7 @@ async function checkMark(
       }. ${NOTHING}`,
       'NOT_FOUND'
     );
-  await checkCounts(fyo, documentType, document, line.account, at);
+  await checkCounts(fyo, shipments, documentType, document, line.account, at);
   const household = text(input.household).trim();
   if (
     documentType === (ModelNameEnum.SalesInvoice as string) &&
@@ -223,6 +224,7 @@ async function checkMark(
 /** A mark that would change nothing is refused, not recorded. */
 async function checkCounts(
   fyo: Fyo,
+  shipments: ShipmentSales,
   documentType: string,
   document: string,
   account: string,
@@ -240,7 +242,7 @@ async function checkCounts(
     );
   if (
     documentType === (ModelNameEnum.Shipment as string) &&
-    !(await hasUnbilledGoods(fyo, document))
+    !(await shipments.hasUnbilledGoods(document))
   )
     throw refuse(
       `${at}.document`,
@@ -310,10 +312,11 @@ export async function markCooperativePurposes(
   input: { marks: PurposeInput[] } & Who
 ): Promise<CooperativeSplitResult> {
   const checked: CheckedMark[] = [];
+  const shipments = new ShipmentSales(fyo);
   const seen = new Set<string>();
   for (const [i, m] of input.marks.entries()) {
     const at = `cooperativePurposes[${i}]`;
-    const mark = await checkMark(fyo, m, at);
+    const mark = await checkMark(fyo, shipments, m, at);
     const k = `${m.documentType}\n${m.document}\n${m.line}`;
     if (seen.has(k))
       throw fieldError(

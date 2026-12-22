@@ -2413,6 +2413,30 @@ test('the approver of a sale to a member sees the agreement it counts under, or 
     undefined,
     'a brokering fee from a buyer: the buyer needs no agreement'
   );
+
+  // A credit note in a batch says which sale it goes by, and that sale's day.
+  const back = (await (
+    (await fyo.doc.getDoc('SalesInvoice', later)) as Any
+  ).getReturnDoc()) as Any;
+  await back.set('returnReason', 'Trả hàng (synthetic)');
+  await back.set('date', parseCalendarDate('2026-08-10'));
+  await back.sync();
+  const { batch: returns } = await write('request_batch_approval', {
+    documents: [{ schemaName: 'SalesInvoice', name: String(back.name) }],
+  });
+  t.deepEqual(
+    (await call('get_batch_approval', { id: returns.id }))
+      .memberAgreementsMissing,
+    [
+      {
+        schemaName: 'SalesInvoice',
+        name: String(back.name),
+        party: MEMBER,
+        date: '2026-07-10',
+        original: later,
+      },
+    ]
+  );
   t.end();
 });
 

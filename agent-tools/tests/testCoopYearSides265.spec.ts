@@ -1508,6 +1508,141 @@ test('a sale marked With members whose lines are all for others: no agreement is
   t.end();
 });
 
+test('a credit note for part of a sale: only the lines it takes back say whether it is for a member', async (t) => {
+  const b = await books(false);
+  await b.agree('2026-01-01');
+  const doc = b.fyo.doc.getNewDoc('SalesInvoice', {
+    party: MEMBER,
+    account: b.acc('131'),
+    date: parseCalendarDate('2026-05-10'),
+    items: [
+      { item: INPUTS, rate: b.fyo.pesa(M), quantity: 1 },
+      {
+        item: OTHER,
+        rate: b.fyo.pesa(M),
+        quantity: 1,
+        [LINE_PURPOSE]: 'others',
+      },
+    ],
+  } as DocValueMap);
+  await doc.runFormulas();
+  await doc.sync();
+  const sold = await b.post('SalesInvoice', String(doc.name));
+  for (const [item, shown] of [
+    [INPUTS, true],
+    [OTHER, false],
+  ] as const) {
+    const back = (await (
+      (await b.fyo.doc.getDoc('SalesInvoice', sold)) as Any
+    ).getReturnDoc()) as Any;
+    await back.remove('items', item === INPUTS ? 1 : 0);
+    t.equal(back.items.length, 1);
+    t.equal(!!(await memberAgreementOf(back)), shown, item);
+  }
+  t.end();
+});
+
+test('a stock document’s amounts on one account are one line, without what was taken back', async (t) => {
+  const b = await books(true);
+  const location = b.fyo.singles.InventorySettings!.defaultLocation;
+  await b.throughStock('buy', SUPPLIER, INPUTS, 80);
+  await b.throughStock('buy', SUPPLIER, OTHER, 50);
+  const issue = b.fyo.doc.getNewDoc('StockMovement', {
+    movementType: 'MaterialIssue',
+    date: parseCalendarDate('2026-07-01'),
+  } as DocValueMap);
+  for (const [item, rate] of [
+    [INPUTS, 80],
+    [OTHER, 50],
+  ] as const)
+    await issue.append('items', {
+      item,
+      fromLocation: location,
+      quantity: 1,
+      rate: b.fyo.pesa(rate * M),
+      account: b.acc('632'),
+    } as Any);
+  await issue.sync();
+  const lost = await b.post('StockMovement', String(issue.name));
+  const lines = async () =>
+    (await postedLines(b.fyo, 'StockMovement', lost)).map((l) => [
+      l.line,
+      Number(l.amount) / M,
+    ]);
+  t.deepEqual(await lines(), [[b.acc('632'), 130]]);
+  await b.mark('StockMovement', lost, 0, 'others');
+  t.deepEqual(await b.split(), [0, -130, 0]);
+  const that = { schemaName: 'StockMovement', name: lost };
+  const asked = await b.write('request_approval', {
+    ...that,
+    action: 'cancel',
+  });
+  await decideApproval(
+    b.fyo,
+    asked.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    },
+    TOKEN
+  );
+  await b.write('cancel_document', that);
+  t.deepEqual(await lines(), [], 'cancelled: its rows no longer count');
+  const y = await b.read();
+  t.deepEqual(
+    y.marks.map((m) => m.why),
+    ['line'],
+    'and the year says its mark finds nothing'
+  );
+  t.end();
+});
+
+test('a shipment whose invoice leaves out an item, or whose goods have no value, can be marked', async (t) => {
+  const b = await books(true);
+  const location = b.fyo.singles.InventorySettings!.defaultLocation;
+  await b.agree('2026-01-01');
+  await b.throughStock('buy', SUPPLIER, INPUTS, 80);
+  await b.throughStock('buy', SUPPLIER, OTHER, 50);
+  const sent = await b.write('create_draft_shipment', {
+    party: MEMBER,
+    date: '2026-05-10',
+    items: [INPUTS, OTHER].map((item) => ({
+      item,
+      quantity: 1,
+      rate: String(100 * M),
+      location,
+    })),
+  });
+  await b.post('Shipment', sent.name);
+  const bill = await b.write('draft_invoice_from_shipment', {
+    shipment: sent.name,
+  });
+  const invoice = (await b.fyo.doc.getDoc(
+    'SalesInvoice',
+    String(bill.draft?.name ?? bill.name)
+  )) as Any;
+  await invoice.remove('items', 1);
+  await invoice.sync();
+  await b.post('SalesInvoice', String(invoice.name));
+  t.deepEqual(await b.split(), ['sale -50']);
+  await b.mark('Shipment', sent.name, 0, 'others');
+  t.deepEqual(await b.split(), [20, -50, 0], 'the item on no invoice only');
+
+  for (const row of (await b.fyo.db.getAllRaw('StockLedgerEntry', {
+    fields: ['name'],
+    filters: { referenceName: sent.name },
+  })) as Any[])
+    await b.fyo.db.update('StockLedgerEntry', { name: row.name, rate: '0' });
+  t.deepEqual(
+    await b.split(),
+    [100, -130, 0],
+    'no value to share the cost by: all of it goes where the mark says'
+  );
+  t.end();
+});
+
 test('teardown', async (t) => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   for (const fyo of opened) await fyo.close();
