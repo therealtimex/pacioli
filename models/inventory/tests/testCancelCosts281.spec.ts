@@ -11,7 +11,7 @@
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
-import { costsOfCancel } from '../costsTaken';
+import { assertCancelCosts, costsOfCancel, STEPS_ASKED } from '../costsTaken';
 import { draftInvoiceFromStockTransfer } from '../stockLinks';
 import { LaterDocumentsError, TooFewLeftError } from '../stockWorth';
 import { MovementTypeEnum, ValuationMethod } from '../types';
@@ -477,7 +477,8 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     );
     for (const d of [last, two, sheet, made, first]) await cancel(d);
 
-    // The sale before took other goods: only issue 208 names it.
+    // First in, first out, the sale before took other goods: without the later
+    // one there is enough. An average counted the dear ones in both.
     await goods('Zinc');
     await receive(1, 'Zinc', 5, 1);
     const dear = await receive(1, 'Zinc', 5, 10);
@@ -486,8 +487,12 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     const later = await ship(3, 'Zinc', 3);
     const both = await refusal(dear);
     t.equal(both.reason, 'STOCK_WORTH_BELOW_ZERO');
-    t.deepEqual(named(both.cancelFirst), [later.name, early.name]);
-    for (const d of [later, early, dear]) await cancel(d);
+    const steps = fifo ? [later] : [later, early];
+    t.deepEqual(
+      named(both.cancelFirst),
+      steps.map((d) => d.name)
+    );
+    for (const d of [...steps, dear]) await cancel(d);
     t.end();
   });
 
@@ -608,6 +613,196 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     );
     await cancel(open);
     await cancel(first);
+    t.end();
+  });
+
+  /** Two receipts of 50, then a sale that is invoiced and an open one. */
+  const twoPrices = async (
+    name: string,
+    prices: [number, number],
+    sales: ['billed' | 'open', number][]
+  ) => {
+    await goods(name);
+    const receipts = [
+      await receive(1, name, 50, prices[0]),
+      await receive(2, name, 50, prices[1]),
+    ];
+    const made: Record<string, Any> = {};
+    for (const [i, [kind, quantity]] of sales.entries()) {
+      made[kind] = await ship(5 + i, name, quantity);
+      if (kind === 'billed') await bill(made[kind]);
+    }
+    const dear = receipts[prices[0] > prices[1] ? 0 : 1];
+    return { dear, open: made.open, billed: made.billed };
+  };
+  /** A refusal that names no step. */
+  const plain = async (doc: Any): Promise<string> => {
+    try {
+      await cancel(doc);
+    } catch (e) {
+      if (e instanceof LaterDocumentsError) throw e;
+      return (e as Error).message;
+    }
+    throw new Error(`${String(doc.name)} was cancelled`);
+  };
+
+  test(`${method}: no steps are named that can't work: too little value for the one that stays`, async (t) => {
+    const cases: [string, [number, number], ['billed' | 'open', number][]][] = [
+      // Enough goods stay, but the invoiced sale took dear ones.
+      [
+        'Ochre',
+        [5, 25],
+        [
+          ['open', 60],
+          ['billed', 30],
+        ],
+      ],
+      // As it is, too few stay: only its value without the open sale says it.
+      [
+        'Umber',
+        [25, 5],
+        [
+          ['billed', 30],
+          ['open', 40],
+        ],
+      ],
+      // Issue 208's refusal named the open sale here.
+      [
+        'Sienna',
+        [25, 5],
+        [
+          ['open', 40],
+          ['billed', 30],
+        ],
+      ],
+    ];
+    for (const [name, prices, sales] of cases) {
+      const { dear, billed } = await twoPrices(name, prices, sales);
+      const said = await plain(dear);
+      t.match(said, /less than nothing\. Nothing was cancelled\./, name);
+      t.ok(said.includes(`Shipment ${billed.name} was invoiced`), said);
+      t.notOk(/First cancel/.test(said), 'no step');
+    }
+    t.end();
+  });
+
+  test(`${method}: an invoiced sale stays, and by value too the steps work`, async (t) => {
+    const { dear, open, billed } = await twoPrices(
+      'Madder',
+      [5, 25],
+      [
+        ['billed', 10],
+        ['open', 60],
+      ]
+    );
+    const e = await refusal(dear);
+    t.deepEqual(named(e.cancelFirst), [open.name], e.message);
+    t.equal(
+      named(e.keeps).includes(billed.name),
+      !fifo,
+      'an average counts it'
+    );
+    for (const d of [open, dear]) await cancel(d);
+    t.end();
+  });
+
+  test(`${method}: by value, one that took other goods can be in the way too`, async (t) => {
+    await goods('Weld');
+    const dear = await receive(1, 'Weld', 5, 10);
+    await receive(1, 'Weld', 35, 1);
+    const billed = await ship(3, 'Weld', 3);
+    await bill(billed);
+    const one = await ship(3, 'Weld', 2);
+    // First in, first out: only cheap ones, but what is left can't bear it.
+    const two = await ship(3, 'Weld', 6);
+    const e = await refusal(dear);
+    t.deepEqual(named(e.cancelFirst), [two.name, one.name], e.message);
+    t.deepEqual(named(e.keeps), [billed.name]);
+    for (const d of [two, one, dear]) await cancel(d);
+    t.end();
+  });
+
+  test(`${method}: a step that can't be cancelled itself stays`, async (t) => {
+    // Sold and invoiced there, and recorded before the goods were moved: its
+    // goods, or their value, are gone since.
+    for (const [name, rest, rate, sales] of [
+      ['Raffia', 10, 10, 25],
+      ['Ramie', 1, 100, 5],
+    ] as const) {
+      await goods(name);
+      const old = await receive(1, name, 5, rate, B);
+      await receive(1, name, 20, rest, B);
+      const billed = await ship(8, name, sales, B);
+      await bill(billed);
+      const first = await receive(2, name, 40, 10);
+      await receive(2, name, 40, 8);
+      const moved = await move(MaterialTransfer, 4, [
+        { item: name, quantity: 10, from: A, to: B },
+      ]);
+      const open = await ship(5, name, 5);
+      t.deepEqual(
+        named((await refusal(first)).cancelFirst),
+        [open.name, moved.name],
+        'the transfer can go'
+      );
+      // Now the invoiced sale needs what was moved.
+      await cancelAsBefore(old);
+      const e = await refusal(first);
+      t.deepEqual(named(e.cancelFirst), [open.name], e.message);
+      t.ok(
+        e.message.endsWith(
+          `goods of StockMovement ${moved.name} went on into Shipment ${billed.name}, which stays.`
+        ),
+        e.message
+      );
+      for (const d of [open, first]) await cancel(d);
+    }
+    t.end();
+  });
+
+  test(`${method}: who would be short of goods is on the list too`, async (t) => {
+    await goods('Osier');
+    // Moved before the first receipt was recorded; what it took is gone since.
+    const gone = await receive(1, 'Osier', 10, 9);
+    const moved = await move(MaterialTransfer, 3, [
+      { item: 'Osier', quantity: 10, from: A, to: B },
+    ]);
+    const first = await receive(1, 'Osier', 35, 10);
+    await cancelAsBefore(gone);
+    await receive(6, 'Osier', 70, 8);
+    // This one counted what was moved, and there are enough without it.
+    await receive(5, 'Osier', 20, 7, B);
+    const there = await ship(6, 'Osier', 5, B);
+    const sold = await ship(7, 'Osier', 13);
+    const e = await refusal(first);
+    const steps = [sold, there, moved];
+    t.deepEqual(
+      named(e.cancelFirst),
+      steps.map((d) => d.name),
+      e.message
+    );
+    t.ok(
+      e.message.includes('3 later documents short of goods, or with a cost')
+    );
+    for (const d of [...steps, first]) await cancel(d);
+    t.end();
+  });
+
+  test(`${method}: with very many transfers it says that more may follow`, async (t) => {
+    await goods('Sisal');
+    const first = await receive(1, 'Sisal', 200, 10);
+    for (let i = 0; i < STEPS_ASKED; i++)
+      await move(MaterialTransfer, 2, [
+        { item: 'Sisal', quantity: 1, from: A, to: B },
+      ]);
+    const more = /Only the first 30 that brought goods in/;
+    t.notOk(more.test((await refusal(first)).message), 'all were asked');
+    await move(MaterialTransfer, 3, [
+      { item: 'Sisal', quantity: 1, from: A, to: B },
+    ]);
+    const e = await refusal(first);
+    t.equal(e.cancelFirst.length, STEPS_ASKED + 1);
+    t.ok(more.test(e.message), e.message);
     t.end();
   });
 
@@ -917,7 +1112,8 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
         date: new Date(start),
         submitted: true,
         cancelled: false,
-        tillSession: 'TILL-281',
+        // Every other one can be cancelled and made again.
+        ...(i % 2 ? { tillSession: 'TILL-281' } : {}),
         ...stamp(i),
       });
       await entry(
@@ -932,12 +1128,22 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     const took = Date.now() - at;
     t.deepEqual(
       [cancelFirst.length, keeps.length, keeps.at(-1)?.why],
-      [0, SALES, 'TILL_SALE']
+      [SALES / 2, SALES / 2, 'TILL_SALE']
     );
     t.ok(took < 15_000, `${took} ms`);
+    // All of the cancel's questions, asked again without the 10,000.
+    const from = Date.now();
+    const e = await assertCancelCosts(first).then(
+      () => null,
+      (x: LaterDocumentsError) => x
+    );
+    const all = Date.now() - from;
+    t.equal(e?.cancelFirst.length, SALES / 2, e?.message.slice(0, 300));
+    t.ok(all < 30_000, `${all} ms`);
     // Made up in the stock ledger alone.
     await fyo.db.deleteAll(StockLedgerEntry, { item: 'Tea' });
-    await fyo.db.deleteAll(Shipment, { tillSession: 'TILL-281' });
+    const made = [...Array(SALES).keys()].map((i) => `TEA-SHPM-${i}`);
+    await fyo.db.deleteAll(Shipment, { name: ['in', made] });
     t.end();
   });
 

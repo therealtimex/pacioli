@@ -53,27 +53,31 @@ import {
   fromTheirInvoices,
   invoicesBehind,
   labelOf,
+  laterDocuments,
   LaterDocument,
   LaterDocumentsError,
   list,
   rowsAmong,
   Stays,
+  StockDocument,
   TooFewGoodsError,
   TooFewLeftError,
   whyItStays,
   whyTheyStay,
+  WorthBelow,
 } from './stockWorth';
 import { postedBefore } from './stockOrder';
 import type { Transfer } from './Transfer';
 import { ValuationMethod } from './types';
 import {
-  assertCancelKeepsWorth,
+  cancelWorthBelow,
   keyOf,
   LotPart,
   parseLots,
   rawEntries,
   replayRow,
   sourceOf,
+  storedEntries,
   Took,
   Valuer,
   valuedEntries,
@@ -119,8 +123,20 @@ const STOCK: string[] = [
   ModelNameEnum.StockMovement,
 ];
 
+/** A document's id, as the stock ledger's lots have it. */
+const idOf = (d: Omit<StockDocument, 'date'>) =>
+  sourceOf(d.referenceType, d.referenceName);
+
 /** What cancelling `doc`, posted, does to later documents' costs. Reads only. */
-export async function costsOfCancel(doc: Doc): Promise<CancelCosts> {
+export async function costsOfCancel(
+  doc: Doc,
+  of: {
+    /** As if these (`sourceOf`) were cancelled already. */
+    without?: Set<string>;
+    /** Found to stay when their own cancel was asked (`stepsThatFail`). */
+    stay?: Map<string, KeepsWhy>;
+  } = {}
+): Promise<CancelCosts> {
   const none: CancelCosts = { cancelFirst: [], keeps: [] };
   if (!STOCK.includes(doc.schemaName) || !doc.name) return none;
   const { fyo } = doc;
@@ -133,12 +149,17 @@ export async function costsOfCancel(doc: Doc): Promise<CancelCosts> {
       own.filter((r) => Number(r.quantity) * sign > 0).map((r) => r.item)
     );
   const asked = sourceOf(doc.schemaName, doc.name);
-  const { used, returnOf } = await usedLater(fyo, asked, itemsWith(1));
+  const { used, returnOf } = await usedLater(
+    fyo,
+    asked,
+    itemsWith(1),
+    of.without
+  );
   const { lockDate } = await getPeriodLock(fyo);
   const why = new Map<string, KeepsWhy>();
   const stays = await whyTheyStay(fyo, used, lockDate);
   for (const u of used) {
-    const s = stays.get(labelOf(u));
+    const s = stays.get(labelOf(u)) ?? of.stay?.get(u.id);
     if (s) why.set(u.id, s);
   }
   const label = (id: string) => id.replace(':', ' ');
@@ -157,9 +178,9 @@ export async function costsOfCancel(doc: Doc): Promise<CancelCosts> {
     through: u.through.filter((p) => p !== asked && p !== id).map(label),
   });
   const known = new Set(used.map((u) => u.id));
-  const out = (await outflowsWithout(fyo, asked, itemsWith(-1))).filter(
-    (u) => !known.has(u.id)
-  );
+  const out = (
+    await outflowsWithout(fyo, asked, itemsWith(-1), of.without)
+  ).filter((u) => !known.has(u.id));
   return {
     cancelFirst: used
       .filter((u) => !why.has(u.id))
@@ -190,60 +211,287 @@ export function whyItKeeps(k: KeepsCost): string {
 }
 
 /**
- * Refuses a cancel of `doc`, once `cancelFirst` are cancelled, that leaves
- * too few goods for the later documents (issue 194). Those that stay can't
- * give theirs back: cancelling the others first would be for nothing.
+ * Why a cancel of `doc` would leave too few goods for the later documents
+ * (issue 194) once `without` (`sourceOf`) are cancelled, or null.
  */
-async function assertEnoughLeft(
+async function tooFewLeft(
   doc: Doc,
-  cancelFirst: LaterDocument[],
-  keeps: KeepsCost[]
-): Promise<void> {
+  without: Set<string>
+): Promise<ValidationError | null> {
   // By its shape: a transfer's class would be a circle of imports.
   const stock = doc as Partial<Transfer> & Doc;
-  if (typeof stock.assertEnoughLeft !== 'function') return;
-  const first = new Set(
-    cancelFirst.map((d) => sourceOf(d.referenceType, d.referenceName))
-  );
-  const stay = keeps.filter(
-    (k) =>
-      k.why !== 'GOODS_WENT_OUT' &&
-      !first.has(sourceOf(k.referenceType, k.referenceName))
-  );
+  if (typeof stock.assertEnoughLeft !== 'function') return null;
   try {
-    await stock.assertEnoughLeft(first);
+    await stock.assertEnoughLeft(without);
+    return null;
   } catch (e) {
     if (!(e instanceof ValidationError)) throw e;
-    // The stock manager's own words say what to do where nothing of issue
-    // 281 comes into it, and where the stock was below 0 before.
-    if (!(e instanceof TooFewGoodsError) || !(first.size || stay.length))
-      throw new TooFewLeftError(e.message, stay);
-    const { short, item, location, date, later } = e;
-    throw new TooFewLeftError(
-      [
-        `Cancelling ${doc.schemaName} ${String(
-          doc.name
-        )} would leave ${short} too few of ${item} in ${location}${
-          later
-            ? ` for ${later.referenceType} ${later.referenceName} (${date})`
-            : ` on ${date}`
-        }. Nothing was cancelled.`,
-        ...(stay.length
-          ? [
-              `${stay.length > 1 ? 'These stay' : 'This stays'}: ${list(
-                stay.map(whyItKeeps)
-              )}.`,
-            ]
-          : []),
-        ...(first.size
-          ? [
-              'Cancelling the other documents whose cost counted it would not change that.',
-            ]
-          : []),
-        'Leave this document as it is, and ask your accountant.',
-      ].join(' '),
-      stay
-    );
+    return e;
+  }
+}
+
+/**
+ * The later document that would be short by `e`, to cancel first as well;
+ * null when it stays, or there is none.
+ */
+async function shortOne(
+  fyo: Fyo,
+  e: ValidationError,
+  kept: Map<string, string>
+): Promise<LaterDocument | null> {
+  if (!(e instanceof TooFewGoodsError) || !e.later) return null;
+  const it = { ...e.later, date: e.date };
+  const { lockDate } = await getPeriodLock(fyo);
+  if (kept.has(labelOf(it))) return null;
+  if ((await whyTheyStay(fyo, [it], lockDate)).size) return null;
+  const own = (await storedEntries(fyo, [e.item])).filter(
+    (r) => idOf(r) === idOf(it) && r.quantity < 0
+  );
+  return laterDocuments(fyo, own)[0] ?? null;
+}
+
+/**
+ * The refusal for too few goods. Those that stay can't give theirs back:
+ * cancelling the others first would be for nothing.
+ */
+function tooFewError(
+  doc: Doc,
+  e: ValidationError,
+  first: Set<string>,
+  keeps: KeepsCost[]
+): TooFewLeftError {
+  const stay = keeps.filter(
+    (k) => k.why !== 'GOODS_WENT_OUT' && !first.has(idOf(k))
+  );
+  // The stock manager's own words say what to do where nothing of issue 281
+  // comes into it, and where the stock was below 0 before.
+  if (!(e instanceof TooFewGoodsError) || !(first.size || stay.length))
+    return new TooFewLeftError(e.message, stay);
+  const { short, item, location, date, later } = e;
+  return new TooFewLeftError(
+    [
+      `Cancelling ${doc.schemaName} ${String(
+        doc.name
+      )} would leave ${short} too few of ${item} in ${location}${
+        later
+          ? ` for ${later.referenceType} ${later.referenceName} (${date})`
+          : ` on ${date}`
+      }. Nothing was cancelled.`,
+      ...(stay.length
+        ? [
+            `${stay.length > 1 ? 'These stay' : 'This stays'}: ${list(
+              stay.map(whyItKeeps)
+            )}.`,
+          ]
+        : []),
+      ...(first.size
+        ? [
+            'Cancelling the other documents whose cost counted it would not change that.',
+          ]
+        : []),
+      'Leave this document as it is, and ask your accountant.',
+    ].join(' '),
+    stay
+  );
+}
+
+/**
+ * The most steps whose own cancel is asked in advance: only of those that
+ * brought goods in somewhere, as the others' can't fail for their goods.
+ */
+export const STEPS_ASKED = 30;
+
+interface Steps {
+  /** To cancel before `doc`, the latest first; each can be, in this order. */
+  first: LaterDocument[];
+  keeps: KeepsCost[];
+  /** What it would leave worth less than nothing as it is (issue 208). */
+  below: WorthBelow | null;
+  /** One of `first` is there for its goods, not for its cost. */
+  goods: boolean;
+  /** More steps than `STEPS_ASKED`: some may ask for more when it's their turn. */
+  more: boolean;
+}
+
+/** `all`, the latest in the ledger first: goods go from one to the next. */
+async function latestFirst(
+  fyo: Fyo,
+  all: LaterDocument[]
+): Promise<LaterDocument[]> {
+  const items = all.flatMap((d) => d.lines.map((l) => l.item));
+  const at = new Map<string, number>();
+  for (const [i, r] of (await rawEntries(fyo, [...new Set(items)])).entries()) {
+    const id = sourceOf(String(r.referenceType), String(r.referenceName));
+    if (!at.has(id)) at.set(id, i);
+  }
+  const place = (d: LaterDocument) => at.get(idOf(d)) ?? 0;
+  return [...all].sort((a, b) => place(b) - place(a));
+}
+
+/** Those of `all` that brought goods in somewhere. */
+async function broughtIn(
+  fyo: Fyo,
+  all: LaterDocument[]
+): Promise<LaterDocument[]> {
+  const rows = await rowsAmong<{
+    referenceType: string;
+    referenceName: string;
+    quantity: number;
+  }>(
+    fyo,
+    ModelNameEnum.StockLedgerEntry,
+    ['referenceType', 'referenceName', 'quantity'],
+    'referenceName',
+    all.map((d) => d.referenceName)
+  );
+  const ids = new Set(rows.filter((r) => Number(r.quantity) > 0).map(idOf));
+  return all.filter((d) => ids.has(idOf(d)));
+}
+
+/** Who leaves too few goods once `step` is cancelled, by its refusal `e`. */
+async function whoNeeds(
+  fyo: Fyo,
+  step: LaterDocument,
+  e: unknown,
+  without: Set<string>
+): Promise<string> {
+  const of = e instanceof TooFewGoodsError ? e : undefined;
+  if (of?.later) return labelOf({ ...of.later, date: of.date });
+  const items = new Set(of ? [of.item] : step.lines.map((l) => l.item));
+  // On the step's own day the refusal names nobody: the last to take some.
+  const last = (await entriesOf(fyo, items, without))
+    .filter(
+      (r) =>
+        Number(r.quantity) < 0 &&
+        (!of ||
+          (r.location === of.location && String(r.calendarDate) <= of.date))
+    )
+    .map((r) => ({
+      referenceType: String(r.referenceType),
+      referenceName: String(r.referenceName),
+      date: String(r.calendarDate),
+    }))
+    .filter((r) => idOf(r) !== idOf(step))
+    .at(-1);
+  return labelOf(last ?? step);
+}
+
+/**
+ * Asks each of the steps `first` what a cancel of `doc` is asked, with those
+ * before it cancelled: `more` are later documents it needs cancelled as well;
+ * those in `fail` can't be cancelled, and why. `counted`: found by their costs;
+ * who counted those is on the list with them, so that isn't asked again (it
+ * reads the whole ledger).
+ */
+async function stepsThatFail(
+  fyo: Fyo,
+  first: LaterDocument[],
+  counted: LaterDocument[],
+  stay: Map<string, KeepsWhy>,
+  kept: Map<string, string>
+) {
+  const more: LaterDocument[] = [];
+  const fail = new Map<string, KeepsWhy>();
+  const all = await broughtIn(fyo, first);
+  for (const d of all.slice(0, STEPS_ASKED)) {
+    const at = first.indexOf(d);
+    const without = new Set(first.slice(0, at).map(idOf));
+    const step = await fyo.doc.getDoc(d.referenceType, d.referenceName);
+    const below = await cancelWorthBelow(step, without, kept);
+    if (below?.final) {
+      fail.set(idOf(d), { why: 'USED_BY', by: below.by ?? labelOf(d) });
+      continue;
+    }
+    more.push(...(below?.cancelFirst ?? []));
+    if (!counted.some((c) => idOf(c) === idOf(d)))
+      more.push(...(await costsOfCancel(step, { without, stay })).cancelFirst);
+    const e = await tooFewLeft(step, without);
+    if (!e) continue;
+    const short = await shortOne(fyo, e, kept);
+    if (short && !first.some((f) => idOf(f) === idOf(short))) more.push(short);
+    else
+      fail.set(idOf(d), {
+        why: 'USED_BY',
+        by: await whoNeeds(fyo, d, e, without),
+      });
+  }
+  return { more, fail, unasked: all.length > STEPS_ASKED };
+}
+
+/**
+ * What has to be cancelled before `doc`, so that its cancel then goes
+ * through. **One question, asked of the documents left once those are
+ * cancelled**: does it leave enough goods (issue 194), worth nothing less
+ * than 0 (issue 208), and no cost that counted it (issue 281)? By the same
+ * code its cancel runs. What turns up and can be made again joins them, and
+ * all is asked again, until nothing changes. Each of them is asked it too; one
+ * that can't be cancelled stays, as an invoiced one does.
+ *
+ * Refuses when something that stays is in the way: no steps are named that
+ * would be for nothing.
+ */
+async function stepsBefore(doc: Doc): Promise<Steps> {
+  const { fyo } = doc;
+  const stay = new Map<string, KeepsWhy>();
+  const asIs = await cancelWorthBelow(doc);
+  let goods = false;
+  for (;;) {
+    const costs = await costsOfCancel(doc, { stay });
+    const kept = new Map<string, string>();
+    for (const [id, why] of stay) {
+      const [referenceType, referenceName] = partsOf(id);
+      const d = { referenceType, referenceName, date: '', lines: [] };
+      const k = { ...d, cost: fyo.pesa(0), through: [], ...why };
+      kept.set(labelOf(k), whyItKeeps(k));
+    }
+    for (const k of costs.keeps)
+      if (k.why === 'USED_BY') kept.set(labelOf(k), whyItKeeps(k));
+    let first = costs.cancelFirst;
+    // Until nothing more turns up, or a step can't be cancelled.
+    for (;;) {
+      const has = new Set(first.map(idOf));
+      const add = async (more: LaterDocument[]) => {
+        const all = new Map(first.map((d) => [idOf(d), d]));
+        for (const d of more) if (!all.has(idOf(d))) all.set(idOf(d), d);
+        if (all.size > first.length)
+          first = await latestFirst(fyo, [...all.values()]);
+      };
+      const steps = await stepsThatFail(
+        fyo,
+        first,
+        costs.cancelFirst,
+        stay,
+        kept
+      );
+      if (steps.fail.size) {
+        for (const [id, why] of steps.fail) stay.set(id, why);
+        break;
+      }
+      await add(steps.more);
+      const below =
+        has.size || kept.size ? await cancelWorthBelow(doc, has, kept) : asIs;
+      if (below?.final) throw new ValidationError(below.final);
+      await add(below?.cancelFirst ?? []);
+      if (first.length > has.size) continue;
+      const e = await tooFewLeft(doc, has);
+      if (e) {
+        // With no steps the stock manager's words name who would be short.
+        const short = has.size ? await shortOne(fyo, e, kept) : null;
+        if (!short) throw tooFewError(doc, e, has, costs.keeps);
+        goods = true;
+        await add([short]);
+        continue;
+      }
+      if (first.length)
+        await add(
+          (
+            await costsOfCancel(doc, { without: has, stay })
+          ).cancelFirst
+        );
+      if (first.length > has.size) continue;
+      const keeps = costs.keeps.filter((k) => !has.has(idOf(k)));
+      return { first, keeps, below: asIs, goods, more: steps.unasked };
+    }
   }
 }
 
@@ -255,22 +503,45 @@ async function assertEnoughLeft(
  * runs it, and a request asks it before anyone decides.
  *
  * It names documents to cancel first only when that makes this cancel
- * possible: enough has to be left for those that stay.
+ * possible (`stepsBefore`).
  */
 export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
-  const { cancelFirst, keeps } = await costsOfCancel(doc);
-  try {
-    await assertCancelKeepsWorth(doc, cancelFirst);
-  } catch (e) {
-    if (e instanceof LaterDocumentsError) {
-      const first = new Set(e.cancelFirst.map(labelOf));
-      e.keeps = keeps.filter((k) => !first.has(labelOf(k)));
-      await assertEnoughLeft(doc, e.cancelFirst, keeps);
-    } else await assertEnoughLeft(doc, [], keeps);
-    throw e;
-  }
-  await assertEnoughLeft(doc, cancelFirst, keeps);
+  const {
+    first: cancelFirst,
+    keeps,
+    below,
+    goods,
+    more,
+  } = await stepsBefore(doc);
   if (!cancelFirst.length) return keeps;
+  const mayFollow = more
+    ? [
+        `Only the first ${STEPS_ASKED} that brought goods in were looked at in advance: another may ask for more to be cancelled when it is its turn.`,
+      ]
+    : [];
+  if (below) {
+    const all = cancelFirst.map(labelOf);
+    throw new LaterDocumentsError(
+      'STOCK_WORTH_BELOW_ZERO',
+      [
+        `${
+          below.what
+        } The goods went out later at a cost that counted on it. First cancel ${list(
+          all
+        )}${
+          all.length > 1 ? ', in that order' : ''
+        }. Then cancel this one, and post ${
+          all.length > 1 ? 'those again, the earliest first' : 'that one again'
+        }${fromTheirInvoices(
+          all,
+          await invoicesBehind(doc.fyo, cancelFirst)
+        )}.`,
+        ...mayFollow,
+      ].join(' '),
+      cancelFirst,
+      keeps
+    );
+  }
   const { fyo } = doc;
   const n = cancelFirst.length;
   const label = `${doc.schemaName} ${String(doc.name)}`;
@@ -290,7 +561,9 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
     [
       `Cancelling ${label} would leave ${
         n > 1 ? `${n} later documents` : 'a later document'
-      } with a cost that counted it. Nothing was cancelled.`,
+      } ${
+        goods ? 'short of goods, or ' : ''
+      }with a cost that counted it. Nothing was cancelled.`,
       n > 1
         ? `First cancel these, in this order: ${list(costs)}.`
         : `First cancel ${costs[0]}.`,
@@ -305,6 +578,7 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
             'If that is too many to do again, leave this document as it is, and ask your accountant about taking the stock out and bringing it back at the right price.',
           ]
         : []),
+      ...mayFollow,
       ...(keeps.length
         ? [
             `${keeps.length} more ${
@@ -444,12 +718,13 @@ async function worthWithNoGoods(
 async function usedLater(
   fyo: Fyo,
   asked: string,
-  items: Set<string>
+  items: Set<string>,
+  without?: Set<string>
 ): Promise<Walked> {
   if (!items.size) return { used: [], returnOf: new Map() };
   // Again with a manufacture's products, when there are any.
   for (;;) {
-    const found = await walk(fyo, asked, items);
+    const found = await walk(fyo, asked, items, without);
     const reached = await itemsOf(fyo, found.used);
     const more = [...reached].filter((i) => !items.has(i));
     if (!more.length) return found;
@@ -497,15 +772,26 @@ async function returnsAmong(
   );
 }
 
+/** The stock ledger of `items`, as if `without` (`sourceOf`) were cancelled. */
+async function entriesOf(fyo: Fyo, items: Set<string>, without?: Set<string>) {
+  const rows = await rawEntries(fyo, [...items]);
+  if (!without?.size) return rows;
+  return rows.filter(
+    (r) =>
+      !without.has(sourceOf(String(r.referenceType), String(r.referenceName)))
+  );
+}
+
 async function walk(
   fyo: Fyo,
   asked: string,
-  items: Set<string>
+  items: Set<string>,
+  cancelled?: Set<string>
 ): Promise<Walked> {
   const v = new Valuer(fyo);
   const average = v.method === ValuationMethod.MovingAverage;
   const minor = fyo.pesa(1).div(String(10 ** v.decimals));
-  const rows = await rawEntries(fyo, [...items]);
+  const rows = await entriesOf(fyo, items, cancelled);
   const returns = await returnsAmong(fyo, rows);
   const returnOf = new Map<string, string>();
   /** The document asked about, and those that carry its costs. */
@@ -628,10 +914,11 @@ class Exact extends Valuer {
 async function outflowsWithout(
   fyo: Fyo,
   asked: string,
-  items: Set<string>
+  items: Set<string>,
+  cancelled?: Set<string>
 ): Promise<Used[]> {
   if (!items.size) return [];
-  const rows = await rawEntries(fyo, [...items]);
+  const rows = await entriesOf(fyo, items, cancelled);
   const stored = new Valuer(fyo);
   const withIt = new Exact(fyo);
   const without = new Exact(fyo);

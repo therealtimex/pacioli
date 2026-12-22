@@ -60,9 +60,10 @@ import { receiptBilling } from './receiptBilling';
 import type { ReceiptBilling } from './receiptBilling';
 import {
   assertWorthKept,
-  LaterDocument,
   StoredEntry,
+  WorthBelow,
   WorthChange,
+  worthOnCancel,
 } from './stockWorth';
 import { ValuationMethod } from './types';
 
@@ -1113,7 +1114,7 @@ export function negativeStockLayers(
  * valuation order. No costs are worked out again, unless one was posted
  * before values were stored.
  */
-async function storedEntries(
+export async function storedEntries(
   fyo: Fyo,
   items: string[]
 ): Promise<StoredEntry[]> {
@@ -1760,15 +1761,16 @@ export async function assertOutflowsPostable(doc: Doc): Promise<void> {
 }
 
 /**
- * Issue 208: refuses a cancel of `doc` that would leave goods worth less than
- * nothing. Read-only: the cancel runs it, and a request to cancel asks it
- * before anyone decides.
+ * Issue 208: what a cancel of `doc` would leave worth less than nothing, or
+ * null. Reads only.
  */
-export async function assertCancelKeepsWorth(
+export async function cancelWorthBelow(
   doc: Doc,
-  /** Issue 281: what it has to undo first anyway, the latest first. */
-  first: LaterDocument[] = []
-): Promise<void> {
+  /** Issue 281: as if these (`sourceOf`) were cancelled already. */
+  without: Set<string> = new Set(),
+  /** Why others stay, in words (`worthOnCancel`). */
+  kept: Map<string, string> = new Map()
+): Promise<WorthBelow | null> {
   if (
     ![
       ModelNameEnum.Shipment,
@@ -1776,7 +1778,7 @@ export async function assertCancelKeepsWorth(
       ModelNameEnum.StockMovement,
     ].includes(doc.schemaName as ModelNameEnum)
   ) {
-    return;
+    return null;
   }
   const { fyo } = doc;
   const own = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
@@ -1785,20 +1787,16 @@ export async function assertCancelKeepsWorth(
   })) as { item: string; quantity: number }[];
   // Only goods it brought in have a value that its cancel takes away.
   const items = own.filter((r) => Number(r.quantity) > 0).map((r) => r.item);
-  if (!items.length) return;
-  await assertWorthKept(
+  if (!items.length) return null;
+  const entries = await storedEntries(fyo, [...new Set(items)]);
+  return worthOnCancel(
     doc,
-    // With the goods of `first`: the list goes by the ledger's order.
-    await storedEntries(fyo, [
-      ...new Set([
-        ...items,
-        ...first.flatMap((d) => d.lines.map((l) => l.item)),
-      ]),
-    ]),
+    entries.filter(
+      (e) => !without.has(sourceOf(e.referenceType, e.referenceName))
+    ),
     storedCalendarDate(doc.date as Date | string) ?? '',
     decimalsOf(fyo),
-    undefined,
-    first
+    kept
   );
 }
 
