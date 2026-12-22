@@ -2751,10 +2751,6 @@ export async function decideApproval(
   // currency, asked for before its request was refused.
   if (input.decision === 'approve' && approval.action === 'submit')
     await assertPaymentExactApprovable(doc, `Approval ${id}`, false);
-  // Issue 254: nor an invoice posting would refuse, whether it was asked for
-  // before its request was refused or could post then (its account removed).
-  if (input.decision === 'approve' && approval.action === 'submit')
-    await assertInvoiceApprovable(doc, `Approval ${id}`);
   // Issue 201: nor the cancel of one whose points have been used since.
   if (input.decision === 'approve' && approval.action === 'cancel')
     await assertReturnedPointsUnspent(doc, 'id', `Approval ${id}`);
@@ -2768,6 +2764,10 @@ export async function decideApproval(
   const currentContent = approvalContent(doc, approval.action);
   if (input.decision === 'approve')
     await assertPeriodOpenFor(fyo, currentContent, 'id');
+  // Issue 254: nor an invoice posting would refuse, whether it was asked for
+  // before its request was refused or could post then (its account removed).
+  if (input.decision === 'approve' && approval.action === 'submit')
+    await assertInvoiceApprovable(doc, `Approval ${id}`);
   if (input.decision === 'approve')
     await assertPartnersYearOpenFor(
       doc,

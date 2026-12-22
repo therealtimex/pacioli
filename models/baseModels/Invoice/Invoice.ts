@@ -1086,10 +1086,11 @@ export abstract class Invoice extends Transactional {
       this.fyo.singles?.AccountingSettings?.discountAccount
     )
       return null;
+    if (await this.isStoredAsSubmitted()) return null;
     // #122: the posted discount reads the tax base state.
     await this.loadTaxBase();
     const discount = this.getPostedLineAmounts().discount;
-    if (discount.isZero() || (await this.isStoredAsSubmitted())) return null;
+    if (discount.isZero()) return null;
     // A draft not saved yet has no name of its own. A return's discount is
     // signed like its amounts (below zero); a surcharge keeps its sign.
     const what =

@@ -7,7 +7,9 @@
  * - RETURN_PAST_INVOICE: it returns more than is still unreturned
  *   (Invoice.validateReturnQuantities), say after another credit note posted.
  * - INVOICE_SOURCE_GONE: the receipt or shipment it was made from is
- *   cancelled, or isn't posted (invoiceSourceProblem).
+ *   cancelled, or isn't posted (invoiceSourceProblem). No tool drafts an
+ *   invoice from a draft one; if one ever does, asking for the invoice alone
+ *   is refused until its source posts.
  *
  * request_approval, request_batch_approval and the decision to approve
  * either refuse it; a request already waiting, or approved, says so
