@@ -68,6 +68,14 @@ import {
 import { ModelNameEnum } from 'models/types';
 import { parseCalendarDate } from 'utils/dates';
 import type { Who } from './cooperative';
+import {
+  YearDistribution,
+  yearClosedWords,
+  yearDistributions,
+  yearsAgreementReaches,
+  yearsMarksReach,
+  yearsReachedWords,
+} from './coopYearsReached';
 import { AgentToolError, fieldError } from './errors';
 import { recordApproverAction } from './selfApproval';
 
@@ -80,7 +88,21 @@ export interface CooperativeSplitResult {
   changed: boolean;
   actionId: string | null;
   words: string;
+  /** The years with a distribution that it reaches; absent: none. */
+  reaches?: YearDistribution[];
 }
+
+/** A recorded answer, with the years it reaches named. */
+const recorded = (
+  actionId: string,
+  words: string,
+  reaches: YearDistribution[]
+): CooperativeSplitResult => ({
+  changed: true,
+  actionId,
+  words: `${words}${yearsReachedWords(reaches)}`,
+  ...(reaches.length ? { reaches } : {}),
+});
 
 const refuse = (
   field: string,
@@ -533,13 +555,13 @@ export async function markCooperativePurposes(
         } as DocValueMap)
         .sync();
     }
-    return {
-      changed: true,
+    return recorded(
       actionId,
-      words: `Recorded what ${next.length} line${
+      `Recorded what ${next.length} line${
         next.length === 1 ? ' was' : 's were'
       } for. The documents themselves are unchanged.`,
-    };
+      await yearsMarksReach(fyo, next)
+    );
   });
 }
 
@@ -577,11 +599,11 @@ export async function withdrawCooperativePurpose(
       line,
     });
     await withdrawRows(fyo, COOPERATIVE_MARK, rows, input, actionId);
-    return {
-      changed: true,
+    return recorded(
       actionId,
-      words: `Withdrawn. That line of ${document} counts as it did without the mark.`,
-    };
+      `Withdrawn. That line of ${document} counts as it did without the mark.`,
+      await yearsMarksReach(fyo, [{ documentType, document }])
+    );
   });
 }
 
@@ -636,15 +658,19 @@ export async function recordMemberAgreement(
         actionId,
       } as DocValueMap)
       .sync();
-    return {
-      changed: true,
+    return recorded(
       actionId,
-      words: `Recorded ${party}'s written agreement from ${began}${
+      `Recorded ${party}'s written agreement from ${began}${
         ended ? ` to ${ended}` : ''
       }. Sales marked With members count as with members on those days only.`,
-    };
+      await reachedSince(fyo, party, inForce)
+    );
   });
 }
+
+/** The years reached by what was just recorded or taken back. */
+const reachedSince = async (fyo: Fyo, party: string, before: Agreements) =>
+  yearsAgreementReaches(fyo, party, before, await agreementsInForce(fyo));
 
 /** No two rows of a member may share a day, an agreement or "nothing". */
 function checkOverlap(
@@ -722,11 +748,11 @@ export async function recordNoMemberAgreement(
         actionId,
       } as DocValueMap)
       .sync();
-    return {
-      changed: true,
+    return recorded(
       actionId,
-      words: `Recorded that nothing is in writing with ${party} in ${fiscalYear}. Their business counts as with others that year, and not in their use.`,
-    };
+      `Recorded that nothing is in writing with ${party} in ${fiscalYear}. Their business counts as with others that year, and not in their use.`,
+      await reachedSince(fyo, party, inForce)
+    );
   });
 }
 
@@ -736,7 +762,8 @@ export async function withdrawMemberAgreement(
   input: { change: string } & Who
 ): Promise<CooperativeSplitResult> {
   return withDbTransaction(fyo, async () => {
-    const { written, nothing } = await agreementsInForce(fyo);
+    const inForce = await agreementsInForce(fyo);
+    const { written, nothing } = inForce;
     const is = (a: { change: string }) =>
       !!a.change && a.change === input.change;
     const none = nothing.find(is);
@@ -761,15 +788,15 @@ export async function withdrawMemberAgreement(
       input,
       actionId
     );
-    return {
-      changed: true,
+    return recorded(
       actionId,
-      words: none
+      none
         ? `Withdrawn: that nothing is in writing with ${
             found.party
           } in ${yearOfNothing(found)}.`
         : `Withdrawn. ${found.party}'s agreement from ${found.began} no longer counts.`,
-    };
+      await reachedSince(fyo, found.party, inForce)
+    );
   });
 }
 
@@ -813,6 +840,20 @@ async function rowsOfKind(
     .sort((a, b) => Number(b.name) - Number(a.name));
 }
 
+/** An answer about one year alone: not once its distribution is posted. */
+async function checkYearOpen(fyo: Fyo, fiscalYear: string, field: string) {
+  for (const y of await yearDistributions(fyo, fiscalYear)) {
+    const closed = yearClosedWords(y);
+    if (closed)
+      throw refuse(
+        field,
+        y.state === 'named' ? 'DISTRIBUTION_NAMED' : 'DISTRIBUTION_POSTED',
+        closed,
+        { fiscalYear, entry: y.entry }
+      );
+  }
+}
+
 export async function stateCooperativeYear(
   fyo: Fyo,
   input: { fiscalYear: string; statement: YearStatementInput } & Who
@@ -826,6 +867,7 @@ export async function stateCooperativeYear(
       'NOT_A_COOPERATIVE',
       `On ${year.toDate} this company isn't a cooperative, so its income isn't split.`
     );
+  await checkYearOpen(fyo, fiscalYear, 'cooperativeYear.fiscalYear');
   const stored = await valueOf(fyo, { fiscalYear, ...year }, statement);
   return withDbTransaction(fyo, async () => {
     const rows = await rowsOfKind(fyo, fiscalYear, kind);
@@ -853,11 +895,11 @@ export async function stateCooperativeYear(
         actionId,
       })
       .sync();
-    return {
-      changed: true,
+    return recorded(
       actionId,
-      words: `Recorded ${KIND_WORDS[kind]} for ${fiscalYear}.`,
-    };
+      `Recorded ${KIND_WORDS[kind]} for ${fiscalYear}.`,
+      await yearDistributions(fyo, fiscalYear)
+    );
   });
 }
 
@@ -866,6 +908,7 @@ export async function withdrawCooperativeYear(
   input: { fiscalYear: string; kind: ValueKind } & Who
 ): Promise<CooperativeSplitResult> {
   const { fiscalYear, kind } = input;
+  await checkYearOpen(fyo, fiscalYear, 'withdrawCooperativeYear.fiscalYear');
   return withDbTransaction(fyo, async () => {
     const rows = await rowsOfKind(fyo, fiscalYear, kind);
     if (!rows.length)
@@ -885,11 +928,11 @@ export async function withdrawCooperativeYear(
       input,
       actionId
     );
-    return {
-      changed: true,
+    return recorded(
       actionId,
-      words: `Withdrawn: ${KIND_WORDS[kind]} for ${fiscalYear}.`,
-    };
+      `Withdrawn: ${KIND_WORDS[kind]} for ${fiscalYear}.`,
+      await yearDistributions(fyo, fiscalYear)
+    );
   });
 }
 

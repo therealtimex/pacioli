@@ -34,6 +34,7 @@ import {
   CooperativeSplitRequest,
   saveCooperativeSplit,
 } from '../cooperativeSplit';
+import { nameDistributionEntry } from '../distributionEntry';
 import { invokeAgentTool } from '../invoke';
 import { memberAgreementOf } from '../linePurpose';
 import { approvalsPostingGate } from '../postingGate';
@@ -2104,6 +2105,221 @@ test('income from a member by entry is named beside the distribution: it is in n
   await p.post('JournalEntry', more);
   t.deepEqual(await p.use(), { [SECOND]: 10 });
   t.deepEqual((await incomeDistribution(p.fyo, '2026')).entriesNotInUse, []);
+  t.end();
+});
+
+/** The accountant's own entry for 2026, named by the owner. */
+async function nameAccountants(b: Awaited<ReturnType<typeof books>>) {
+  const made = await b.write('create_draft_journal_entry', {
+    date: '2027-02-01',
+    lines: [
+      { account: b.acc('4211'), debit: String(M) },
+      { account: b.acc('3388'), credit: String(M) },
+    ],
+  });
+  const entry = await b.post('JournalEntry', String(made.name));
+  await nameDistributionEntry(b.fyo, {
+    fiscalYear: '2026',
+    entry,
+    ...SAID,
+    approverKind: 'human',
+  });
+  return entry;
+}
+
+/** What each answer of the request says, and the years it names. */
+async function told(
+  b: Awaited<ReturnType<typeof books>>,
+  request: CooperativeSplitRequest
+) {
+  const [answer] = Object.values((await b.say(request)) ?? {});
+  return {
+    words: answer.words,
+    changed: answer.changed,
+    years: (answer.reaches ?? []).map((y) => [y.fiscalYear, y.state, y.entry]),
+  };
+}
+
+test('an answer for a year with a distribution: a draft is named; once posted, the year’s own answers are refused', async (t) => {
+  const b = await books(false);
+  await b.admit(SECOND);
+  const sale = await b.invoice('SalesInvoice', MEMBER, INPUTS, 100);
+  await b.agree('2026-01-01');
+  const drafted = await b.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  const entry = String(drafted.name ?? drafted.draft?.name);
+  const line = await b.lineOf('SalesInvoice', sale, 0);
+  const whole = { fiscalYear: '2026', kind: 'not-separable' as const };
+  const forGoods = { cooperativePurposes: [{ ...line, purpose: 'others' }] };
+
+  const all = async (state: string, own: boolean) => {
+    const again = (await agreementsInForce(b.fyo)).written[0].change;
+    const kinds: [string, CooperativeSplitRequest][] = [
+      ...(own
+        ? ([
+            ['stated', { cooperativeYear: whole }],
+            ['taken back', { withdrawCooperativeYear: whole }],
+          ] as [string, CooperativeSplitRequest][])
+        : []),
+      ['marked', forGoods],
+      ['mark taken back', { withdrawCooperativePurpose: line }],
+      ['agreement taken back', { withdrawMemberAgreement: { change: again } }],
+      ['nothing', { noMemberAgreement: { party: MEMBER, fiscalYear: '2026' } }],
+    ];
+    for (const [what, request] of kinds) {
+      const { words, years } = await told(b, request);
+      t.deepEqual(years, [['2026', state, entry]], `${state}, ${what}`);
+      t.ok(
+        words.includes(
+          state === 'draft'
+            ? `If 2026's draft ${entry} no longer matches`
+            : `already posted (${entry})`
+        ),
+        words
+      );
+      t.notOk(/cancel|take back that/i.test(words), 'never to cancel it');
+    }
+    const [none] = (await agreementsInForce(b.fyo)).nothing;
+    await b.say({ withdrawMemberAgreement: { change: none.change } });
+    const { years } = await told(b, {
+      memberAgreement: { party: MEMBER, began: '2026-01-01' },
+    });
+    t.deepEqual(years, [['2026', state, entry]], `${state}, agreement`);
+  };
+  await all('draft', true);
+  t.deepEqual(
+    (await told(b, { memberAgreement: { party: SECOND, began: '2026-01-01' } }))
+      .years,
+    [],
+    'a member with no business there: no year to name'
+  );
+  t.deepEqual(
+    await told(b, { memberAgreement: { party: MEMBER, began: '2026-01-01' } }),
+    {
+      words: `Nothing changed: that agreement with ${MEMBER} is already recorded.`,
+      changed: false,
+      years: [],
+    }
+  );
+
+  await b.post('JournalEntry', entry);
+  for (const request of [
+    { cooperativeYear: whole },
+    { withdrawCooperativeYear: whole },
+  ]) {
+    const e = await b.say(request).then(
+      () => null,
+      (x: Any) => x
+    );
+    t.equal(e?.details?.reason, 'DISTRIBUTION_POSTED');
+    t.ok(String(e?.message).includes(`already posted (${entry})`));
+    t.notOk(/cancel|take back/i.test(String(e?.message)), String(e?.message));
+  }
+  await all('posted', false);
+  t.equal(
+    await b.refusal({
+      cooperativeYear: { fiscalYear: '2027', kind: 'not-separable' },
+    }),
+    null,
+    'another year is open'
+  );
+  t.end();
+});
+
+test('a year whose distribution the owner named: refused in its own words, and a later return still gets its side', async (t) => {
+  const b = await books(false);
+  const bill = await b.invoice('PurchaseInvoice', SUPPLIER, INPUTS, 80);
+  const entry = await nameAccountants(b);
+  for (const request of [
+    { cooperativeYear: { fiscalYear: '2026', kind: 'not-separable' as const } },
+    {
+      withdrawCooperativeYear: {
+        fiscalYear: '2026',
+        kind: 'not-separable' as const,
+      },
+    },
+  ]) {
+    const e = await b.say(request).then(
+      () => null,
+      (x: Any) => x
+    );
+    t.equal(e?.details?.reason, 'DISTRIBUTION_NAMED');
+    t.ok(String(e?.message).includes(`named ${entry} as 2026's distribution`));
+    t.notOk(/cancel/i.test(String(e?.message)));
+  }
+  await b.takeBack('PurchaseInvoice', bill, '2027-02-10');
+  const next = async () => {
+    const y = await yearSides(
+      b.fyo,
+      { fiscalYear: '2027', fromDate: '2027-01-01', toDate: '2027-12-31' },
+      (v) => BigInt(b.fyo.pesa(String(v ?? 0) || '0').round(0))
+    );
+    return y.sides ? Number(y.sides.members) / M : y.pending.map((p) => p.why);
+  };
+  t.deepEqual(await next(), ['mark'], '2027 waits for what 2026 bought');
+  const { years } = await told(b, {
+    cooperativePurposes: [
+      {
+        ...(await b.lineOf('PurchaseInvoice', bill, 0)),
+        purpose: 'member-goods',
+      },
+    ],
+  });
+  t.deepEqual(years, [['2026', 'named', entry]]);
+  t.equal(await next(), 80, 'marked: 2027 gets its split');
+  t.end();
+});
+
+test('a mark on a sale reaches the year its goods were shipped in; an agreement, a member’s earlier business', async (t) => {
+  const b = await books(true);
+  await b.throughStock('buy', SUPPLIER, INPUTS, 60);
+  const shipped = await b.write('create_draft_shipment', {
+    party: MEMBER,
+    date: '2026-12-30',
+    items: [
+      {
+        item: INPUTS,
+        quantity: 1,
+        rate: String(100 * M),
+        location: b.fyo.singles.InventorySettings!.defaultLocation,
+      },
+    ],
+  });
+  await b.post('Shipment', shipped.name);
+  const made = await b.write('draft_invoice_from_shipment', {
+    shipment: shipped.name,
+  });
+  const name = String(made.draft?.name ?? made.name);
+  const doc = await b.fyo.doc.getDoc('SalesInvoice', name);
+  await doc.setAndSync('date', parseCalendarDate('2027-01-05'));
+  await b.post('SalesInvoice', name);
+  const entry = await nameAccountants(b);
+  t.deepEqual(
+    (
+      await told(b, {
+        cooperativePurposes: [
+          { ...(await b.lineOf('SalesInvoice', name, 0)), purpose: 'others' },
+        ],
+      })
+    ).years,
+    [['2026', 'named', entry]],
+    'the sale is of 2027, its cost of 2026'
+  );
+
+  const early = await books(false);
+  await early.invoice('SalesInvoice', MEMBER, INPUTS, 100);
+  const first = await nameAccountants(early);
+  t.deepEqual(
+    (
+      await told(early, {
+        memberAgreement: { party: MEMBER, began: '2027-01-01' },
+      })
+    ).years,
+    [['2026', 'named', first]],
+    'from 2027 on: 2026’s sale is then outside it'
+  );
   t.end();
 });
 
