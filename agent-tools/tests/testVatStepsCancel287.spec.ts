@@ -163,6 +163,30 @@ for (const method of METHODS) {
     await g.ties(t, 'the stock agrees');
   });
 
+  test(`${method}: a bill with a draft debit note stays, and says why`, async (t) => {
+    const { g, sold, bill } = await start();
+    const draft = withReturnReason((await bill.getReturnDoc()) as Any) as Doc;
+    await draft.sync();
+    const said = String(names(await cancel(g, sold)));
+    t.ok(
+      said.startsWith(`${sold.name!} can't be cancelled while ${bill.name!}`),
+      said
+    );
+    t.ok(said.includes(draft.name!), 'the draft is named');
+    await (await fresh(g, 'PurchaseInvoice', draft.name!)).delete();
+    await wayOut(t, g, sold, await cancel(g, sold));
+  });
+
+  test(`${method}: a sale recorded after the bill is free`, async (t) => {
+    const { g, a, sold, bill } = await start();
+    // Dated before the bill: when each was recorded counts.
+    const later = await g.ship(a, '2026-08-05', 2);
+    t.equal(names(await cancel(g, later)), 'cancelled');
+    const said = await cancel(g, sold);
+    t.deepEqual(names(said), ['BILL_STANDS', bill.name]);
+    await wayOut(t, g, sold, said);
+  });
+
   test(`${method}: a bill of a closed month stays too`, async (t) => {
     const g = await goods(method);
     const a = await g.item();
