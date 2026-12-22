@@ -136,6 +136,10 @@ export interface BookSection {
    * BookSection, agent-tools/books/engine.ts); not shown by the sheet.
    */
   alsoReads?: { referenceType: string; referenceName: string }[];
+  /** Issue 263: too much on each side, from payments posted before it. */
+  oldWriteOffs?: { amount: string };
+  /** The same payments, where a tax book reads them as tax paid. */
+  oldWriteOffTax?: { kind: 'paid' | 'payable' | 'refunded'; amount: string }[];
   opening: string;
   debit: string;
   credit: string;

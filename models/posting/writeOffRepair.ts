@@ -16,8 +16,10 @@
  * reversal rows are turned the same way, so it still nets to zero.
  *
  * Only that exact shape is repaired. A payment whose rows are already the
- * fixed posting is left as it is (a second run changes nothing). Any other
- * shape (tax rows, a write-off account equal to the cash or party account,
+ * fixed posting is left as it is (a second run changes nothing), and so is
+ * one posted since issue 263, whose cash row is the money that moved (one
+ * row, or none when all of it was written off), with VAT rows beside them or
+ * not. Any other shape (upstream's with tax rows, a write-off account equal to the cash or party account,
  * edited rows), and a payment whose references exceed its amount (upstream
  * allowed up to amount + write-off), is reported in `notRepaired` and not
  * touched.
@@ -138,6 +140,46 @@ export async function planWriteOffRepair(
   return plan;
 }
 
+/**
+ * Rows that are already right, tax rows beside them or not: the party's
+ * account has the whole amount once, another account the write-off, and the
+ * cash account either the money that moved and nothing else (since issue
+ * 263; no row when nothing moved), or the whole amount and the write-off
+ * back out of it (WP1.2's posting until then).
+ */
+function alreadyRight(
+  rows: Row[],
+  p: { C: string; P: string; cashSide: Side; amount: Money; wo: Money }
+): boolean {
+  const has = (account: string, expected: [Side, Money][]) => {
+    const on = rows.filter((r) => r.account === account).map(sideOf);
+    const want = expected.filter(([, value]) => !value.isZero());
+    return (
+      on.length === want.length &&
+      want.every(([side, value]) =>
+        on.some((s) => s?.side === side && s.amount.eq(value))
+      )
+    );
+  };
+  return (
+    has(p.P, [[other(p.cashSide), p.amount]]) &&
+    (has(p.C, [[p.cashSide, p.amount.sub(p.wo)]]) ||
+      has(p.C, [
+        [p.cashSide, p.amount],
+        [other(p.cashSide), p.wo],
+      ])) &&
+    rows.some((r) => {
+      const s = sideOf(r);
+      return (
+        r.account !== p.C &&
+        r.account !== p.P &&
+        s?.side === p.cashSide &&
+        s.amount.eq(p.wo)
+      );
+    })
+  );
+}
+
 /** The row changes for one payment, [] if it is right, or why not. */
 async function planPayment(
   fyo: Fyo,
@@ -198,6 +240,10 @@ async function planPayment(
     })
   );
   const originals = all.filter((r) => !r.reverts);
+  if (alreadyRight(originals, { C, P, cashSide, amount, wo })) {
+    return [];
+  }
+
   const shape = `${originals.length} rows`;
   if (originals.length !== 4) {
     return `its ledger rows (${shape}) are neither the upstream write-off posting nor the fixed one; check it by hand`;

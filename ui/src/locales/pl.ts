@@ -426,6 +426,16 @@ export default language({
     'signedPosting.differsTitle': 'Szkic księguje teraz inaczej.',
     'signedPosting.differs':
       '{account}: zatwierdzono {approved}, teraz {now}. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
+    'signedPosting.movedTitle': 'Pacioli księguje teraz tylko pieniądze, które rzeczywiście przepłynęły.',
+    'signedPosting.movedIn': 'W chwili wniosku ta płatność miała zaksięgować {whole} na {account} i {back} z powrotem. Teraz księguje wpływ {now}, jeden raz. Saldo, rozliczone zadłużenie i odpis są takie same. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
+    'signedPosting.movedOut': 'W chwili wniosku ta płatność miała zaksięgować {whole} z {account} i {back} z powrotem. Teraz księguje wypływ {now}, jeden raz. Saldo, rozliczone zadłużenie i odpis są takie same. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
+    'signedPosting.movedNone': 'W chwili wniosku ta płatność miała zaksięgować {whole} jako wpływ i wypływ na {account}. Żadne pieniądze nie przepłynęły, więc teraz nic tam nie księguje. Saldo, rozliczone zadłużenie i odpis są takie same. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
+    'books.oldWriteOffs': 'Wpływy i wypływy zawierają po {amount}, które nie przepłynęły: różnice zamknięte przy płatnościach. Saldo jest prawidłowe.',
+    'books.oldWriteOffTax.paid': 'Podatek za okres i podatek zapłacony są zawyżone o {amount} każdy: różnice zamknięte przy płatnościach. Nie był to zapłacony podatek. Kwota końcowa jest prawidłowa.',
+    'books.oldWriteOffTax.payable': 'Podatek do zapłaty jest tu zawyżony o {amount}: różnice zamknięte przy płatnościach. Nie płać według tej linii. Saldo konta podatkowego jest prawidłowe.',
+    'books.oldWriteOffTax.refunded': 'Podatek naliczony i podatek zwrócony są zawyżone o {amount} każdy: różnice zamknięte przy płatnościach. Nie był to zwrot podatku. Kwota końcowa jest prawidłowa.',
+    'signedPosting.roundedApart': 'Kwoty są tu zaokrąglone, więc sumy różnią się o {difference}. Księgi przechowują dokładne kwoty, które się bilansują.',
+    'forms.oldWriteOffs': 'Konto {account}: obroty Wn i Ma zawierają po {amount}, które nie przepłynęły: różnice zamknięte przy płatnościach. Saldo jest prawidłowe.',
     'signedPosting.pricingTitle':
       'Księgowanie odrzuciłoby ten szkic w obecnej postaci.',
     'signedPosting.pricing':
@@ -480,6 +490,7 @@ export default language({
     'batch.itemState.submitted': 'już zaksięgowany',
     'batch.itemState.changed': 'zmieniony od prośby',
     'batch.itemState.postsDifferently': 'księguje się inaczej',
+    'batch.itemState.moneyMoved': 'księguje teraz tylko rzeczywisty przepływ',
     'batch.itemState.pricingChanged': 'zmiana cennika',
     'batch.itemState.closeOutOfDate': 'zamknięcie nieaktualne',
     'batch.itemState.distributionOutOfDate': 'podział dochodu nieaktualny',

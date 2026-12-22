@@ -538,6 +538,10 @@ export function accountTableCsv(
         ...def.columns.map((c) => l.amounts[c]),
       ])
     ),
+    // Issue 263: under the form.
+    ...(out.oldWriteOffs ?? []).map(({ words }) =>
+      csvLine([`${words.local} / ${words.en}`])
+    ),
   ];
   return `${lines.join('\n')}\n`;
 }

@@ -2100,6 +2100,22 @@ watch(
               </table>
             </Card>
 
+            <!-- Issue 263: under the form, never in its figures. -->
+            <div
+              v-if="form.data.value.oldWriteOffs?.length"
+              class="text-sm space-y-1"
+              data-test="form-old-write-offs"
+            >
+              <p v-for="o in form.data.value.oldWriteOffs" :key="o.account">
+                {{
+                  t('forms.oldWriteOffs', {
+                    account: o.account,
+                    amount: amt(o.amount),
+                  })
+                }}
+              </p>
+            </div>
+
             <!-- Coverage: accounts no line takes, or takes twice, or on one side. -->
             <Card
               id="form-coverage"
