@@ -1,0 +1,220 @@
+/**
+ * Issue 258: the 8 % VAT rate in Settings' Tax group (VatCutRow.vue), the
+ * server mocked, synthetic data only (rule 9).
+ * - its last day, what is still on it by name, at most ten a list;
+ * - the owner's form: a last day and a legal text are needed, the whole
+ *   answer is sent, and a refusal lands on its field; others only read;
+ * - VatCutNotice.vue: the server's words for each line, in the reader's
+ *   language.
+ */
+import test from 'tape';
+import path from 'path';
+import { ApiError } from '../src/lib/api';
+import type { VatCutSettings } from '../src/lib/api';
+import * as build from '../src/lib/build';
+import type { Lang } from '../src/lib/i18n';
+import { LANGUAGES } from '../src/locales';
+import { forgetCompiled, mountPage, settle } from './sfc';
+import { globalsNow, takeBack } from './takeBack';
+import type { GlobalsBefore } from './takeBack';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const ROW = path.resolve(__dirname, '../src/components/VatCutRow.vue');
+const NOTICE = path.resolve(__dirname, '../src/components/VatCutNotice.vue');
+const TOKEN = 'synthetic-owner-key-vt1-258';
+
+let shared: typeof import('../src/lib/session') | null = null;
+let before: GlobalsBefore | null = null;
+function ses() {
+  if (!shared) {
+    before = globalsNow();
+    const g = globalThis as Any;
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en', clipboard: { writeText: async () => {} } },
+      });
+    if (!('window' in g))
+      g.window = {
+        addEventListener() {},
+        removeEventListener() {},
+        matchMedia: () => ({ matches: false }),
+      };
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    shared =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+    before.lang = shared.session.lang;
+  }
+  return shared;
+}
+function as(lang: Lang = 'en') {
+  const s = ses();
+  s.signIn(TOKEN, 'Sample Owner', 'approver', null, 'owner');
+  Object.assign(s.session, { lang });
+}
+const w = (key: string, vars: Record<string, string> = {}) =>
+  (LANGUAGES.find((l) => l.code === 'en')!.messages as Record<string, string>)[
+    key
+  ].replace(/\{(\w+)\}/g, (_m, k: string) => vars[k]);
+
+let posts: Any[] = [];
+let reloads = 0;
+let answer: () => unknown = () => ({});
+const mocks = () => ({
+  'lib/build': { ...build, checkBuild: async () => false },
+  'lib/useApi': {
+    api: {
+      setApprovalSettings: async (_token: string, body: Any) => {
+        posts.push(body);
+        const out = answer();
+        if (out instanceof Error) throw out;
+        return out;
+      },
+    },
+    token: () => TOKEN,
+    handleError: (e: unknown) =>
+      e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
+  },
+});
+const names = (n: number, of: string) =>
+  Array.from({ length: n }, (_x, i) => ({ name: `${of} ${i + 1}` }));
+const VALUE: VatCutSettings = {
+  inForce: true,
+  through: '2026-12-31',
+  basis: '174/2025/NĐ-CP',
+  recorded: [],
+  counts: { items: 12, recurring: 1, orders: 0, quotes: 0, drafts: 0 },
+  items: names(12, 'Bàn'),
+  recurring: [{ name: 'Thuê bàn' }],
+  orders: [],
+  quotes: [],
+  drafts: [],
+};
+async function row(value: VatCutSettings, owner = true) {
+  as();
+  return mountPage(ROW, {
+    mocks: mocks(),
+    props: {
+      value,
+      owner,
+      reload: async () => {
+        reloads++;
+        return true;
+      },
+    },
+  });
+}
+
+test('the row: the last day, and what is still on 8 % by name', async (t) => {
+  let p = await row(VALUE);
+  const items = p.text('vat-cut-still-items');
+  t.ok(items.includes('Bàn 10') && !items.includes('Bàn 11'), 'ten names');
+  t.ok(items.includes(w('vatCutRow.more', { n: '2' }).trim()), 'and 2 more');
+  t.ok(p.text('vat-cut-still-recurring').includes('Thuê bàn'));
+  t.equal(p.one('vat-cut-still-orders'), null, 'an empty list is left out');
+  t.ok(p.text('setting').includes('174/2025'), 'the legal text');
+  p.unmount();
+  p = await row({
+    ...VALUE,
+    counts: { items: 0, recurring: 0, orders: 0, quotes: 0, drafts: 0 },
+  });
+  t.equal(p.text('vat-cut-none'), w('vatCutRow.none'));
+  p.unmount();
+  p = await row(VALUE, false);
+  t.equal(p.one('setting-change'), null, "changing is the owner's only");
+  t.ok(p.one('vat-cut-still-items'), 'others read the list');
+  p.unmount();
+  t.end();
+});
+
+test("the owner's form: what is needed, what is sent, what is refused", async (t) => {
+  const p = await row(VALUE);
+  const type = async (id: string, value: string) => {
+    (p.one(id)!.props.onInput as Any)({ target: { value } });
+    await settle(4);
+  };
+  const save = async (reason = 'Nghị quyết mới') => {
+    await type('setting-reason', reason);
+    (p.one('setting-edit')!.props.onSubmit as Any)({ preventDefault() {} });
+    await settle(8);
+  };
+  posts = [];
+  reloads = 0;
+  await p.click('setting-change');
+  await settle(4);
+  t.ok(p.one('vat-cut-form-0'), 'one empty extension to fill');
+  await type('vat-cut-basis-0', 'Nghị quyết mẫu 999/2026/QH16');
+  await save();
+  t.equal(posts.length, 0, 'no last day: not sent');
+  t.ok(p.text('vat-cut-form-0').includes(w('vatCutRow.need.through')));
+  await type('vat-cut-through-0', '2027-06-30');
+  answer = () =>
+    new ApiError(400, 'VALIDATION_ERROR', 'no', {
+      field: 'vatCutExtensions.cuts[0].through',
+    });
+  await save();
+  t.deepEqual(posts[0]?.vatCutExtensions, {
+    cuts: [{ through: '2027-06-30', basis: 'Nghị quyết mẫu 999/2026/QH16' }],
+  });
+  t.equal(posts[0]?.approverKind, 'human', 'as a Human, with the reason');
+  t.equal(posts[0]?.reason, 'Nghị quyết mới');
+  t.ok(
+    p.text('vat-cut-form-0').includes(w('vatCutRow.wrong.through')),
+    'refused: said at its field'
+  );
+  answer = () => ({
+    vatCutExtensionsRequest: { changed: true, actionId: 'APA-258', words: 'x' },
+  });
+  await save();
+  t.equal(reloads, 1, 'the page reads the settings again');
+  t.ok(p.text('setting-saved').includes('APA-258'));
+  p.unmount();
+  t.end();
+});
+
+test('the notice says each line in the reader’s language', async (t) => {
+  const cut = {
+    side: 'sales',
+    invoiceDate: '2027-01-05',
+    through: '2026-12-31',
+    basis: 'x',
+    ended: false,
+    message: 'en words',
+    lines: [
+      {
+        line: 1,
+        item: 'Bàn',
+        tax: 'VAT-8-OUT',
+        usual: 'VAT-10-OUT',
+        day: '2026-12-30',
+        of: 'stated',
+        ended: false,
+        words: { en: 'en words', vi: 'lời tiếng Việt', pl: 'po polsku' },
+      },
+    ],
+  };
+  as('vi');
+  let p = await mountPage(NOTICE, { mocks: mocks(), props: { cut } });
+  t.equal(p.text('vat-cut-line'), 'lời tiếng Việt');
+  t.equal(p.one('vat-cut-document'), null, 'one invoice: no name');
+  p.unmount();
+  as('en');
+  p = await mountPage(NOTICE, {
+    mocks: mocks(),
+    props: { cut: { ...cut, ended: true }, name: 'SINV-1001' },
+  });
+  t.equal(p.text('vat-cut-document'), 'SINV-1001');
+  t.ok(p.text('vat-cut').includes(w('vatCut.titleEnded')));
+  p.unmount();
+  t.end();
+});
+
+test('teardown', (t) => {
+  t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
+  t.end();
+});
+
+test('cleanup: signed out; the language and the globals as before this spec', (t) => {
+  takeBack(t, before, shared);
+});

@@ -18,6 +18,7 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import type { StatedLineTax } from 'models/baseModels/Tax/lineTaxes';
 import { withDbTransaction } from 'models/dbTransaction';
 import {
   StockLinkError,
@@ -30,7 +31,7 @@ import {
 } from 'models/inventory/invoiceReturnStock';
 import { leftToTransfer } from 'models/inventory/quantities';
 import { stockDatesUpdatedAt } from 'models/inventory/stockOrder';
-import { AgentToolError, AgentToolErrorCode } from '../errors';
+import { AgentToolError, AgentToolErrorCode, validationError } from '../errors';
 import {
   PURCHASE_INVOICE,
   conflict,
@@ -39,7 +40,13 @@ import {
   serializeInvoice,
 } from '../helpers';
 import { INVOICE_OF, TRANSFER_OF, linkedTo } from '../stockLinkView';
+import { checkLinesOf, lineTaxesSpec } from '../lineTaxes';
 import { InferShape, s, writeFields } from '../spec';
+import {
+  assertSaleInCut,
+  deliveredOnInput,
+  deliveredOnIssues,
+} from '../vatCut';
 import { WriteTool } from '../types';
 import { PURCHASE_RECEIPT, serializeStockDocument } from './stock';
 
@@ -204,6 +211,8 @@ const fromTransferInput = (what: 'receipt' | 'shipment') =>
         `The invoice's date, YYYY-MM-DD. Default: the ${what}'s date. The lines keep the ${what}'s rates.`
       )
     ),
+    lineTaxes: lineTaxesSpec(`the ${what}'s lines, in order`),
+    ...(what === 'shipment' ? deliveredOnInput : {}),
   });
 
 function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
@@ -222,8 +231,10 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
       receipt ? 'purchase receipt' : 'shipment'
     } that was not made from an invoice: its lines (item, unit, quantity, rate, batch), linked to it (backReference), posting to the party's default account. It posts nothing: request_approval, the approver approves, then submit_document. The core's refusals keep their code in details.linkCode: NOT_FOUND, NOT_POSTED, ALREADY_LINKED (made from an invoice, or one exists), NOTHING_TO_INVOICE, VALIDATION_ERROR (a return, or the party has no default account).`,
     input,
-    async run(ctx, raw: Record<string, string | undefined>, call) {
+    async run(ctx, args: Record<string, unknown>, call) {
       const { fyo } = ctx;
+      const raw = args as Record<string, string | undefined>;
+      const lineTaxes = args.lineTaxes as StatedLineTax[] | undefined;
       const source = raw[field] as string;
       if (
         call.reference &&
@@ -240,6 +251,13 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
           reference: call.reference,
         };
       }
+      const { deliveredOn } = raw;
+      const issues = await deliveredOnIssues(fyo, {
+        schemaName: invoiceType,
+        date: raw.date,
+        deliveredOn,
+      });
+      if (issues.length) throw validationError(issues);
       const saved = await withDbTransaction(fyo, async () => {
         const drafted = await viaCore(
           () =>
@@ -247,11 +265,21 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
               transferType,
               transfer: source,
               date: raw.date,
+              lineTaxes,
+              checkLines: checkLinesOf(fyo, lineTaxes),
+              deliveredOn,
             }),
           field
         );
         await call.attach(drafted.schemaName, drafted.name);
-        return loadDoc(fyo, drafted.schemaName, drafted.name, 'idempotencyKey');
+        const doc = await loadDoc(
+          fyo,
+          drafted.schemaName,
+          drafted.name,
+          'idempotencyKey'
+        );
+        await assertSaleInCut(doc, { field: () => 'lineTaxes', deliveredOn });
+        return doc;
       });
       return {
         result: await fromTransferResult(fyo, saved),

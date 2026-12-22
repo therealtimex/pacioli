@@ -698,6 +698,77 @@ export default language({
     'flag.unbalancedDocs': 'Có chứng từ không cân',
     'flag.integrity': 'Lỗi toàn vẹn',
     'flag.vatWrongSide': 'Sai mẫu thuế GTGT',
+    'flag.vatCut': 'Hết thuế suất 8%',
+    'vatCut.titleEnded': 'Thuế GTGT 8% sau khi đã hết hiệu lực',
+    'vatCut.titleKept': 'Giữ thuế GTGT 8% trên hóa đơn ghi ngày sau',
+    'vatReturn.cutTitle':
+      'Mức 8% sau khi hết hiệu lực',
+    'vatReturn.cutWhy':
+      'Các hóa đơn này tính thuế 8% và ghi ngày sau ngày cuối của thuế suất đó. Tờ khai tính theo số đã ghi sổ. Hãy hỏi kế toán có cần điều chỉnh trước khi nộp không.',
+    'vatCutRow.title':
+      'Thuế suất GTGT 8%',
+    'vatCutRow.applies':
+      'Áp dụng đến hết ngày {date} ({basis})',
+    'vatCutRow.ended':
+      'Đã hết hiệu lực sau ngày {date} ({basis})',
+    'vatCutRow.help':
+      'Sau ngày đó, hóa đơn bán mới ở mức 8% bị từ chối, trừ khi hàng hoặc dịch vụ đã giao trong thời gian áp dụng. Hóa đơn của nhà cung cấp được giữ nguyên.',
+    'vatCutRow.none':
+      'Không có gì trên sổ đang dùng mức 8%.',
+    'vatCutRow.still':
+      'Vẫn đang dùng mức 8%:',
+    'vatCutRow.list.items':
+      'Mặt hàng ({n}):',
+    'vatCutRow.list.recurring':
+      'Chứng từ định kỳ ({n}):',
+    'vatCutRow.list.orders':
+      'Đơn hàng đang mở ({n}):',
+    'vatCutRow.list.quotes':
+      'Báo giá đang mở ({n}):',
+    'vatCutRow.list.drafts':
+      'Bản nháp ghi ngày sau khi hết hiệu lực ({n}):',
+    'vatCutRow.more':
+      ' và {n} mục khác',
+    'vatCutRow.next':
+      'Hãy hỏi kế toán mỗi mặt hàng sẽ chịu thuế suất nào (thông thường là 10%), rồi bảo trợ lý đổi khi mức 8% đã hết hiệu lực.',
+    'vatCutRow.formHelp':
+      'Chỉ ghi khi Nhà nước đã công bố. Hóa đơn bán trong những ngày đó sẽ được dùng mức 8%. Chứng từ đã lập không thay đổi.',
+    'vatCutRow.cleared':
+      'Không có gia hạn. Khi lưu, phần đã ghi sẽ được bỏ.',
+    'vatCutRow.row':
+      'Lần gia hạn {n}',
+    'vatCutRow.through':
+      'Ngày cuối áp dụng 8%',
+    'vatCutRow.from':
+      'Ngày đầu áp dụng 8% (không bắt buộc)',
+    'vatCutRow.fromHelp':
+      'Để trống nếu không bị gián đoạn: khi đó tính từ ngày liền sau ngày hết hiệu lực.',
+    'vatCutRow.basis':
+      'Nghị quyết hoặc nghị định',
+    'vatCutRow.basisHelp':
+      'Ghi cả số hiệu, ví dụ Nghị định 174/2025/NĐ-CP.',
+    'vatCutRow.add':
+      'Thêm lần gia hạn',
+    'vatCutRow.remove':
+      'Bỏ',
+    'vatCutRow.removeLabel':
+      'Bỏ lần gia hạn {n}',
+    'vatCutRow.need.through':
+      'Hãy nhập ngày cuối.',
+    'vatCutRow.need.basis':
+      'Hãy nhập nghị quyết hoặc nghị định.',
+    'vatCutRow.wrong.from':
+      'Ngày đầu phải sau ngày cuối hiện tại và trong vòng một năm. Hãy kiểm tra năm.',
+    'vatCutRow.wrong.through':
+      'Ngày cuối phải từ ngày đầu trở đi, trong vòng hai năm, và sau ngày cuối hiện tại. Hãy kiểm tra năm.',
+    'vatCutRow.wrong.basis':
+      'Hãy ghi cả số hiệu văn bản.',
+    'vatCutRow.saved':
+      'Đã lưu. Ghi nhận là {id}.',
+    'till.vatCut.title':
+      'Thuế suất 8% đã hết hiệu lực',
+    'till.vatCut.body':
+      'Vẫn đang bán với mức 8%, đã hết hiệu lực sau ngày {date}: {items}. Bạn cứ bán tiếp. Hãy báo chủ: các mặt hàng này cần đổi thuế suất.',
 
     'batch.title': 'Lô {id}',
     'batch.action':
@@ -9209,6 +9280,8 @@ export default language({
     'settings.log.action.match_fixed_asset_entry': 'Đã khớp bút toán với tài sản cố định',
     'settings.log.action.unmatch_fixed_asset_entry': 'Đã hủy khớp bút toán với tài sản cố định',
     'settings.log.action.sign_off_control_findings': 'Đã ký xác nhận các phát hiện kiểm soát',
+    'settings.log.action.set_vat_cut_extensions':
+      'Đã ghi việc gia hạn thuế suất GTGT 8%',
     'settings.log.action.set_tax_filing_frequency': 'Đã đặt tần suất kê khai thuế',
     'settings.log.action.set_cooperative_revenue_choice': 'Đã lưu lựa chọn thuế TNDN trên doanh thu của hợp tác xã',
     'settings.log.action.cashier_create': 'Thêm thu ngân: {name}',

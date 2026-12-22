@@ -180,6 +180,8 @@ import { setFctChoices } from './fctChoices';
 import { addEquityGroup } from './equityGroup';
 import { setFctDeclareByMonth } from './fctDeclareByMonth';
 import { setTaxFilingFrequency } from './taxFilingFrequency';
+import { setVatCutExtensions, vatCutExtensionsInput } from './vatCutExtension';
+import { vatCutSettings } from './vatCutStatus';
 import { setFctTaxForPayment } from './fctTaxForPayment';
 import { setFctTermsByOwner } from './fctTermsOwner';
 import { setRelatedPartyByOwner } from './relatedPartyOwner';
@@ -1310,6 +1312,10 @@ const settingsSpec = s.object({
   // #235 round 4: how often VAT (Vietnam) or GST (Singapore) is filed, on
   // the return's page (agent-tools/taxFilingFrequency.ts). The whole answer
   // each time; [] clears it.
+  // Issue 258: the 8 % VAT rate extended or cut again (Vietnam), with its
+  // legal basis (agent-tools/vatCutExtension.ts); the owner's only, never a
+  // Delegate's. The whole answer each time; [] takes it back.
+  vatCutExtensions: s.optional(vatCutExtensionsInput),
   taxFilingFrequency: s.optional(
     s.object({
       stretches: s.array(
@@ -3188,6 +3194,8 @@ async function handleDrafting(
           ...(await sgCitChoiceSettings(fyo)),
           // Issue 241 round 2: every covenant set in force.
           ...(await covenantSettings(fyo)),
+          // Issue 258: the 8 % VAT rate's end and what is on it (Vietnam).
+          ...(await vatCutSettings(fyo)),
           // core r116: a proposed pair (einvoiceTemplate, einvoiceSeries in
           // the query; an empty one clears), nothing saved; only when asked.
           ...(await einvoicePreviewOf(fyo, request.query)),
@@ -3242,6 +3250,13 @@ async function handleDrafting(
   // accepts a Delegate, so this key refuses one before anything is written.
   if (input.covenants !== undefined && input.approverKind === 'delegate')
     throw delegateRefused();
+  // Issue 258: a tax rate's legal end is the owner's to record, as a Human.
+  if (input.vatCutExtensions !== undefined && input.approverKind === 'delegate')
+    throw new AgentToolError(
+      'OWNER_ONLY',
+      "vatCutExtensions: only the owner records an extension of the 8% VAT rate, with the owner's approver key as a Human; a Delegate can't. Nothing was changed.",
+      { field: 'approverKind', route: 'settings' }
+    );
   // Issue 243 piece 3: a change to the chart is the owner's, as a Human.
   if (input.addEquityGroup === true && input.approverKind === 'delegate')
     throw new AgentToolError(
@@ -3458,6 +3473,11 @@ async function handleDrafting(
       input.taxFilingFrequency === undefined
         ? null
         : await setTaxFilingFrequency(fyo, input.taxFilingFrequency, who);
+    // Issue 258: the 8 % VAT rate's extensions.
+    const vatCutSet =
+      input.vatCutExtensions === undefined
+        ? null
+        : await setVatCutExtensions(fyo, input.vatCutExtensions, who);
     // #109/#111 (task vn11): which payment a contractor's tax entry is for.
     const fctTaxLink =
       input.fctTaxForPayment === undefined
@@ -3675,6 +3695,7 @@ async function handleDrafting(
       ...(fctChoices ? { fctChoicesRequest: fctChoices } : {}),
       ...(fctByMonth ? { fctDeclareByMonthRequest: fctByMonth } : {}),
       ...(filingFrequency ? { taxFilingFrequencyRequest: filingFrequency } : {}),
+      ...(vatCutSet ? { vatCutExtensionsRequest: vatCutSet } : {}),
       ...(fctTaxLink ? { fctTaxForPaymentRequest: fctTaxLink } : {}),
       ...(fctTerms ? { foreignContractorTermsRequest: fctTerms } : {}),
       ...(related ? { relatedPartyRequest: related } : {}),

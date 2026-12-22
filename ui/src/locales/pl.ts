@@ -811,6 +811,77 @@ export default language({
     'flag.unbalancedDocs': 'Niezbilansowany dokument',
     'flag.integrity': 'Problem z integralnością',
     'flag.vatWrongSide': 'Zły szablon VAT',
+    'flag.vatCut': 'VAT 8% już nie działa',
+    'vatCut.titleEnded': 'VAT 8% po końcu tej stawki',
+    'vatCut.titleKept': 'VAT 8% zostaje na późniejszej fakturze',
+    'vatReturn.cutTitle':
+      '8% po końcu stawki',
+    'vatReturn.cutWhy':
+      'Te faktury mają VAT 8% i datę po ostatnim dniu tej stawki. Deklaracja liczy je tak, jak zaksięgowano. Zapytaj księgowego, czy skorygować je przed złożeniem.',
+    'vatCutRow.title':
+      'Stawka VAT 8%',
+    'vatCutRow.applies':
+      'Obowiązuje do {date} ({basis})',
+    'vatCutRow.ended':
+      'Skończyła się {date} ({basis})',
+    'vatCutRow.help':
+      'Po tym dniu nowa sprzedaż z 8% jest odrzucana, chyba że towar lub usługę dostarczono wcześniej. Faktury dostawców zostają takie, jakie są.',
+    'vatCutRow.none':
+      'Nic w księgach nie używa 8%.',
+    'vatCutRow.still':
+      'Nadal z 8%:',
+    'vatCutRow.list.items':
+      'Pozycje ({n}):',
+    'vatCutRow.list.recurring':
+      'Dokumenty cykliczne ({n}):',
+    'vatCutRow.list.orders':
+      'Otwarte zamówienia ({n}):',
+    'vatCutRow.list.quotes':
+      'Otwarte oferty ({n}):',
+    'vatCutRow.list.drafts':
+      'Szkice z datą po jej końcu ({n}):',
+    'vatCutRow.more':
+      ' i jeszcze {n}',
+    'vatCutRow.next':
+      'Zapytaj księgowego, jaką stawkę dostanie każda pozycja (zwykle 10%), a potem poproś agenta o zmianę, gdy 8% się skończy.',
+    'vatCutRow.formHelp':
+      'Zapisz to dopiero, gdy państwo to ogłosi. Pozwala na sprzedaż z 8% w tych dniach. Nie zmienia gotowych dokumentów.',
+    'vatCutRow.cleared':
+      'Bez przedłużenia. Zapis cofnie to, co było zapisane.',
+    'vatCutRow.row':
+      'Przedłużenie {n}',
+    'vatCutRow.through':
+      'Ostatni dzień z 8%',
+    'vatCutRow.from':
+      'Pierwszy dzień z 8% (opcjonalnie)',
+    'vatCutRow.fromHelp':
+      'Zostaw puste, gdy nie ma przerwy: zacznie się dzień po końcu stawki.',
+    'vatCutRow.basis':
+      'Uchwała lub dekret',
+    'vatCutRow.basisHelp':
+      'Z numerem, np. Dekret 174/2025/NĐ-CP.',
+    'vatCutRow.add':
+      'Dodaj przedłużenie',
+    'vatCutRow.remove':
+      'Usuń',
+    'vatCutRow.removeLabel':
+      'Usuń przedłużenie {n}',
+    'vatCutRow.need.through':
+      'Podaj ostatni dzień.',
+    'vatCutRow.need.basis':
+      'Podaj uchwałę lub dekret.',
+    'vatCutRow.wrong.from':
+      'Pierwszy dzień musi być po dotychczasowym ostatnim dniu i w ciągu roku. Sprawdź rok.',
+    'vatCutRow.wrong.through':
+      'Ostatni dzień musi być nie wcześniej niż pierwszy, w ciągu dwóch lat i po dotychczasowym ostatnim dniu. Sprawdź rok.',
+    'vatCutRow.wrong.basis':
+      'Podaj też numer aktu.',
+    'vatCutRow.saved':
+      'Zapisano. Zarejestrowano jako {id}.',
+    'till.vatCut.title':
+      'Stawka 8% już nie obowiązuje',
+    'till.vatCut.body':
+      'Nadal sprzedawane z 8%, które skończyło się {date}: {items}. Możesz sprzedawać dalej. Powiedz właścicielowi: te pozycje potrzebują innej stawki.',
 
     'batch.title': 'Pakiet {id}',
     'batch.action':
@@ -9947,6 +10018,8 @@ export default language({
     'settings.log.action.match_fixed_asset_entry': 'Dopasowano zapis do środka trwałego',
     'settings.log.action.unmatch_fixed_asset_entry': 'Cofnięto dopasowanie zapisu do środka trwałego',
     'settings.log.action.sign_off_control_findings': 'Zatwierdzono ustalenia kontroli',
+    'settings.log.action.set_vat_cut_extensions':
+      'Zapisano przedłużenie stawki VAT 8%',
     'settings.log.action.set_tax_filing_frequency': 'Ustawiono częstotliwość składania deklaracji podatkowych',
     'settings.log.action.set_cooperative_revenue_choice': 'Zapisano wybory dotyczące podatku dochodowego spółdzielni od przychodów',
     'settings.log.action.cashier_create': 'Dodano kasjera: {name}',

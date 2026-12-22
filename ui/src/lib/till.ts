@@ -501,6 +501,8 @@ export interface PricedCart {
   coupon: { code: string; applied: boolean; message: string | null } | null;
   loyalty: { points: number | string; amount: string } | null;
   grandTotal: string;
+  /** Issue 258: items at 8 % VAT after that rate ended (Vietnam). */
+  vatCut?: { through: string; items: string[] };
 }
 
 /**

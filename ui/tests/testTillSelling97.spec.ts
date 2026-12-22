@@ -1461,6 +1461,41 @@ test('issue 77: the till with its scan field and cart apart: the arrows, Escape 
 
 // ui r155 (verifier-2 r115 S3-2): signed out, the language and the globals
 // as before, so the next file isn't a cashier's (testNavSections after it).
+test('issue 258: items still at 8 % VAT after it ended are named with the price, and Sale stays on', async (t) => {
+  const restore = withWindow();
+  let cut: { through: string; items: string[] } | undefined;
+  const page = await mountPage(path.join(pages, 'Till.vue'), {
+    route: '/till',
+    mocks: mocks(
+      'en',
+      tillApi(async () => {
+        const out = pricedAt('115000');
+        return { priced: { ...out.priced, ...(cut ? { vatCut: cut } : {}) } };
+      })
+    ),
+  });
+  try {
+    await scanTea(page);
+    await sleep(450);
+    await settle();
+    t.equal(page.one('till-vat-cut'), null, 'nothing to say: no notice');
+    cut = { through: '2026-12-31', items: ['Sample tea', 'Sample cake'] };
+    await scanTea(page);
+    await sleep(450);
+    await settle();
+    const said = page.text('till-vat-cut');
+    t.ok(said.includes('Sample tea, Sample cake'), 'both items by name');
+    t.ok(said.includes('2026-12-31'), 'and the last day');
+    fire(payOf(page, 'Cash'), 'onInput', { target: { value: '115000' } });
+    await settle();
+    t.notOk(page.one('till-sell')?.props.disabled, 'the sale can go on');
+  } finally {
+    page.unmount();
+    restore();
+  }
+  t.end();
+});
+
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
   takeBack(t, before, shared);
 });

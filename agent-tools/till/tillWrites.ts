@@ -73,6 +73,7 @@ import {
 import { serialized } from '../invoke';
 import { dateFromISO, moneyToString } from '../money';
 import { AgentCallStore, CallHandle, hashRequest } from '../store';
+import { vatCutAtTill } from '../vatCut';
 import { cashierReturnSource } from './tillCashier';
 import type { TillActor } from './tillCashier';
 import type {
@@ -710,6 +711,8 @@ async function pricedOf(fyo: Fyo, inv: Doc, coupon: unknown) {
           }
         : null,
     grandTotal: moneyToString(inv.grandTotal),
+    // Issue 258: the items at 8 % after that rate ended, before payment.
+    ...(await vatCutAtTill(inv)),
   };
 }
 

@@ -102,6 +102,7 @@ import {
 import PointsBackCard from '../components/PointsBackCard.vue';
 import PointsSpentCard from '../components/PointsSpentCard.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
+import VatCutNotice from '../components/VatCutNotice.vue';
 import RestrictionReleaseCard from '../components/RestrictionReleaseCard.vue';
 import DistributionChecks from '../components/DistributionChecks.vue';
 import CoopChecks from '../components/CoopChecks.vue';
@@ -1035,6 +1036,8 @@ usePageTitle(() =>
               :quiet="faQuiet"
               context="approval"
             />
+            <!-- Issue 258: 8 % VAT after that rate ended. Approve stays. -->
+            <VatCutNotice v-if="approval.vatCut" :cut="approval.vatCut" />
             <!-- Task vn12 (issue 116): another opening entry exists, or its
                stock was received by item too. Approve stays. -->
             <OpeningBesideNotice

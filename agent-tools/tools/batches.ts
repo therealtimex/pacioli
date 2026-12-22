@@ -86,6 +86,7 @@ export const requestBatchApprovalTool: WriteTool = {
       result: {
         batch: {
           ...(await describeBatch(fyo, out.batch, {
+            vatCuts: true,
             fixedAssetWarnings: true,
           })),
           // Issue 197: not signed.
@@ -132,6 +133,7 @@ export const getBatchApprovalTool: ReadTool = {
       );
     return {
       ...(await describeBatch(ctx.fyo, batch, {
+        vatCuts: true,
         items: input.includeItems,
         checkCurrent: input.checkCurrent,
         fixedAssetWarnings: true,

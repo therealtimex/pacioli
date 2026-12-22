@@ -729,6 +729,77 @@ export default language({
     'flag.unbalancedDocs': 'Unbalanced document',
     'flag.integrity': 'Integrity problem',
     'flag.vatWrongSide': 'Wrong VAT template',
+    'flag.vatCut': '8% VAT has ended',
+    'vatCut.titleEnded': '8% VAT after the rate ended',
+    'vatCut.titleKept': '8% VAT kept on a later invoice',
+    'vatReturn.cutTitle':
+      '8% after it ended',
+    'vatReturn.cutWhy':
+      'These invoices charge 8% VAT and are dated after that rate’s last day. The return counts them as posted. Ask your accountant whether to correct them before you file.',
+    'vatCutRow.title':
+      '8% VAT rate',
+    'vatCutRow.applies':
+      'Applies to {date} ({basis})',
+    'vatCutRow.ended':
+      'Ended on {date} ({basis})',
+    'vatCutRow.help':
+      'After that day, new sales at 8% are refused unless the goods or service were delivered by then. Suppliers’ bills are kept as issued.',
+    'vatCutRow.none':
+      'Nothing in the books uses 8%.',
+    'vatCutRow.still':
+      'Still on 8%:',
+    'vatCutRow.list.items':
+      'Items ({n}):',
+    'vatCutRow.list.recurring':
+      'Recurring documents ({n}):',
+    'vatCutRow.list.orders':
+      'Open orders ({n}):',
+    'vatCutRow.list.quotes':
+      'Open quotes ({n}):',
+    'vatCutRow.list.drafts':
+      'Drafts dated after it ended ({n}):',
+    'vatCutRow.more':
+      ' and {n} more',
+    'vatCutRow.next':
+      'Ask your accountant which rate each item takes next (10% is the usual one), then tell your agent to change them once 8% has ended.',
+    'vatCutRow.formHelp':
+      'Record this only when the State has published it. It lets sales use 8% on those days. It changes no document already made.',
+    'vatCutRow.cleared':
+      'No extension. Saving takes back what was recorded.',
+    'vatCutRow.row':
+      'Extension {n}',
+    'vatCutRow.through':
+      'Last day at 8%',
+    'vatCutRow.from':
+      'First day at 8% (optional)',
+    'vatCutRow.fromHelp':
+      'Leave empty when there is no gap: it then starts the day after the rate ended.',
+    'vatCutRow.basis':
+      'Resolution or decree',
+    'vatCutRow.basisHelp':
+      'With its number, as in Decree 174/2025/NĐ-CP.',
+    'vatCutRow.add':
+      'Add an extension',
+    'vatCutRow.remove':
+      'Remove',
+    'vatCutRow.removeLabel':
+      'Remove extension {n}',
+    'vatCutRow.need.through':
+      'Give the last day.',
+    'vatCutRow.need.basis':
+      'Give the resolution or decree.',
+    'vatCutRow.wrong.from':
+      'The first day must come after the rate’s last day so far, and within a year. Check the year.',
+    'vatCutRow.wrong.through':
+      'The last day must come on or after the first, within two years of it, and after the rate’s last day so far. Check the year.',
+    'vatCutRow.wrong.basis':
+      'Give the text’s number too.',
+    'vatCutRow.saved':
+      'Saved. Recorded as {id}.',
+    'till.vatCut.title':
+      '8% VAT has ended',
+    'till.vatCut.body':
+      'Still sold at 8%, which ended on {date}: {items}. You can go on selling. Tell the owner: these items need another tax.',
 
     'batch.title': 'Batch {id}',
     'batch.action':
@@ -9425,6 +9496,8 @@ export default language({
     'settings.log.action.match_fixed_asset_entry': 'Fixed asset entry matched',
     'settings.log.action.unmatch_fixed_asset_entry': 'Fixed asset match taken back',
     'settings.log.action.sign_off_control_findings': 'Control findings signed off',
+    'settings.log.action.set_vat_cut_extensions':
+      '8% VAT rate extension recorded',
     'settings.log.action.set_tax_filing_frequency': 'Tax filing frequency set',
     'settings.log.action.set_cooperative_revenue_choice': 'Cooperative revenue tax choices saved',
     'settings.log.action.cashier_create': 'Cashier added: {name}',

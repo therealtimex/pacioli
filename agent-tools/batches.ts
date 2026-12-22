@@ -170,6 +170,7 @@ import {
   assertVatSideApprovable,
   vatWrongSideOf,
 } from './vatSide';
+import { VatCutNote, vatCutNote } from './vatCut';
 import {
   ExportError,
   assertExportPostable,
@@ -1611,6 +1612,8 @@ export async function describeBatch(
      * on an approved batch too, before Post.
      */
     checkDisabled?: boolean;
+    /** Issue 258: name items at 8 % VAT after it ended. Default as above. */
+    vatCuts?: boolean;
     /** Each item's `costsNothing` (issue 208), for the approver's page. */
     costsNothing?: boolean;
     /**
@@ -1639,6 +1642,8 @@ export async function describeBatch(
     accounts: string[];
   }[] = [];
   const openingsBeside: ({ name: string } & OpeningBesideView)[] = [];
+  // Issue 258: as the single approval's vatCut, display only.
+  const vatCuts: ({ schemaName: string; name: string } & VatCutNote)[] = [];
   if (options.checkDisabled ?? options.checkCurrent === true) {
     for (const i of items) {
       if (i.consumedAt || !(await fyo.db.exists(i.schemaName, i.name)))
@@ -1657,6 +1662,18 @@ export async function describeBatch(
       if (beside) openingsBeside.push({ name: i.name, ...beside });
     }
   }
+  if (
+    options.vatCuts ??
+    options.checkDisabled ??
+    options.checkCurrent === true
+  )
+    for (const i of items) {
+      if (i.consumedAt || !(await fyo.db.exists(i.schemaName, i.name)))
+        continue;
+      const cut = await vatCutNote(await fyo.doc.getDoc(i.schemaName, i.name));
+      if (cut)
+        vatCuts.push({ schemaName: i.schemaName, name: i.name, ...cut });
+    }
   // Issue 215: only these can be refused now though the request took them.
   const moved =
     (options.checkCurrent || options.checkDisabled) &&
@@ -1859,6 +1876,7 @@ export async function describeBatch(
       ? { cantPost: cantPostOf(items, refused) }
       : {}),
     ...(openingsBeside.length ? { openingsBeside } : {}),
+    ...(vatCuts.length ? { vatCuts } : {}),
     // Issue 237: how many documents have open control findings; absent
     // with none.
     ...withFindingCount(

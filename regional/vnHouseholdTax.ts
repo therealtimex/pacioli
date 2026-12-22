@@ -47,6 +47,7 @@ import {
   HOUSEHOLD_GAZETTE_CHECKED_ON,
   householdNotFound,
 } from 'regional/vnHousehold';
+import { VN_VAT_CUT } from 'regional/vnVatCut';
 
 export type HouseholdWords = { en: string; vi: string; pl: string };
 
@@ -395,10 +396,11 @@ export const HOUSEHOLD_METHOD_TAKE_BACK = {
  * entered as invoiced with the cut (agent-tools/householdVatCut.ts).
  */
 export const HOUSEHOLD_VAT_CUT = {
-  from: '2025-07-01',
-  through: '2026-12-31',
-  text: 'Decree 174/2025/NĐ-CP, Art. 1 and 2(1), under Resolution 204/2025/QH15 (Công báo No. 895+896, 15/07/2025)',
-  url: G.nd174,
+  // #258: the dates and the basis are the VAT cut's own (regional/vnVatCut.ts).
+  from: VN_VAT_CUT.from,
+  through: VN_VAT_CUT.through,
+  text: VN_VAT_CUT.text,
+  url: VN_VAT_CUT.url,
   kind: 'primary' as const,
 };
 

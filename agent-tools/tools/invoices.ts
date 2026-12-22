@@ -73,6 +73,7 @@ import {
 } from '../helpers';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
+import { assertSaleInCut, deliveredOnInput, deliveredOnIssues } from '../vatCut';
 import { WriteTool } from '../types';
 import { paymentSubmitResult } from './payments';
 import { assertSettlementCovered } from './settlement';
@@ -96,6 +97,7 @@ import {
   ruleExpectation,
 } from './pricingApply';
 import { withDbTransaction } from 'models/dbTransaction';
+import { stateDeliveredOn } from 'models/regionalModels/vn/vatCut';
 import { defaultGstExportFor } from 'models/regionalModels/in/exports';
 import type { GstExportType } from 'models/regionalModels/in/exports';
 import { loyaltyAmountOf, redeemableLoyaltyPoints } from 'models/helpers';
@@ -279,6 +281,7 @@ const salesFields = {
   ),
   // Issue 245 (task dw1): a discount off the whole invoice, before tax.
   ...discountInput,
+  ...deliveredOnInput,
 };
 
 const peppolFields = {
@@ -301,7 +304,17 @@ const peppolFields = {
 // Issue 238: the supplier's own bill number, every country.
 const SUPPLIER_REFERENCE_HELP =
   "Purchase invoices: the number printed on the supplier's own bill (e.g. \"INV-00457\"), stored as typed; null or \"\" clears it. Signed with the approval only when set, so changing it after the request makes the approval stale. Never refused for repeating: the same supplier with the same number (compared as letter and digit runs, leading zeros dropped, so \"INV-00457\", \"inv 457\" and \"A01\"/\"A-1\" meet) is what the duplicate-bill check (issue 237) reports as a finding, never an error (`controlFindings` in this tool's answer, get_control_findings). Not for sales invoices (VALIDATION_ERROR).";
+const invoiceDateInput = {
+  invoiceDate: s.optional(
+    s.nullable(
+      s.date(
+        "Issue 258, a company in Vietnam: the date printed on the supplier's invoice, YYYY-MM-DD, when it isn't `date` (a December invoice entered in January). It decides whether 8% VAT still applied. null clears it."
+      )
+    )
+  ),
+};
 const billFields = {
+  ...invoiceDateInput,
   supplierReference: s.optional(
     s.nullable(s.string({ min: 0, max: 140, description: SUPPLIER_REFERENCE_HELP }))
   ),
@@ -369,6 +382,10 @@ const purchaseInput = s.object({ ...writeFields, ...purchaseFields });
 export interface InvoiceContent {
   /** Issue 238: the supplier's bill number (purchase only); null clears. */
   supplierReference?: string | null;
+  /** Issue 258: the supplier's invoice's own date (Vietnam); null clears. */
+  invoiceDate?: string | null;
+  /** Issue 258: when a sale was delivered (stateDeliveredOn). */
+  deliveredOn?: string;
   receivedByPeppol?: boolean;
   supplierDocumentUuid?: string | null;
   party: string;
@@ -446,6 +463,8 @@ function contentFrom(schemaName: InvoiceSchema, input: Record<string, unknown>):
   const accountField = SIDES[schemaName].accountField;
   return {
     supplierReference: input.supplierReference as string | null | undefined,
+    invoiceDate: input.invoiceDate as string | null | undefined,
+    deliveredOn: input.deliveredOn as string | undefined,
     receivedByPeppol: input.receivedByPeppol as boolean | undefined,
     supplierDocumentUuid: input.supplierDocumentUuid as string | null | undefined,
     party: input.party as string,
@@ -589,7 +608,20 @@ export async function validateContent(
   accountField: string
 ): Promise<LineRate[]> {
   const side = SIDES[schemaName];
-  const issues: FieldIssue[] = [];
+  const issues: FieldIssue[] = await deliveredOnIssues(fyo, {
+    schemaName,
+    date: input.date,
+    deliveredOn: input.deliveredOn,
+  });
+  if (
+    input.invoiceDate !== undefined &&
+    (schemaName !== PURCHASE_INVOICE || !fyo.getField(schemaName, 'invoiceDate'))
+  )
+    issues.push({
+      field: 'invoiceDate',
+      message:
+        "is the date on a supplier's VAT invoice, for a purchase invoice of a company in Vietnam. Leave it out",
+    });
 
   // #45: a due date is not before the invoice's date (the core's rule too).
   if (input.dueDate !== undefined && input.dueDate < input.date) {
@@ -1180,6 +1212,11 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
     await doc.set('exchangeRate', Number(input.exchangeRate));
   }
   await doc.set('date', dateFromISO(input.date));
+  if (input.invoiceDate !== undefined && doc.fieldMap.invoiceDate)
+    await doc.set(
+      'invoiceDate',
+      input.invoiceDate ? dateFromISO(input.invoiceDate) : null
+    );
   if (input.account) {
     await doc.set('account', input.account);
   }
@@ -1274,6 +1311,8 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
     // #90 (agent r219): as given; the core's rules at save.
     if (line.donorRestriction) await row.set('donorRestriction', line.donorRestriction);
   }
+  // Issue 258: on its 8 % lines, when the invoice is dated after that rate.
+  await stateDeliveredOn(doc, input.deliveredOn);
   // #42 P4: each line's dimensions against the core's rules, on its input.
   await checkRowDimensions(fyo, (doc.items as Doc[]) ?? [], 'items');
 
@@ -1432,6 +1471,10 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
         }
         // #42 (lead r122 item 5): a default centre can make two lines alike.
         assertStoredLinesUnique(stored, content.items);
+        await assertSaleInCut(stored, {
+          field: (line) => `items[${line - 1}].tax`,
+          deliveredOn: content.deliveredOn,
+        });
         return stored;
       });
       const name = saved.name as string;
@@ -1537,6 +1580,7 @@ const updateInput = s.object({
   ),
   // Issue 245 (task dw1): sales invoices only (DISCOUNT_SALES_ONLY).
   ...discountInput,
+  ...deliveredOnInput,
 });
 
 export const updateDraftInvoice: WriteTool = {
@@ -1757,6 +1801,11 @@ export const updateDraftInvoice: WriteTool = {
       }
       // #42 (lead r122 item 5): a default centre can make two lines alike.
       assertStoredLinesUnique(stored, content.items);
+      await assertSaleInCut(stored, {
+        field: (line) => `items[${line - 1}].tax`,
+        deliveredOn: content.deliveredOn,
+        kept: 'The draft is unchanged.',
+      });
       return stored;
     });
 

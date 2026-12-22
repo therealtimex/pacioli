@@ -13,7 +13,8 @@
  *   name, e.g. an item's income account) is ACCOUNT_DISABLED too.
  * - A template in a foreign currency is refused at save (lead point 3).
  * - A period with a run (drafted or skipped) is never drafted again by
- *   draft_due_recurring; redraft_recurring_period redoes one, audited.
+ *   draft_due_recurring; redraft_recurring_period redoes one, audited. Issue
+ *   258: except one skipped with VAT_CUT_ENDED, which stays due (staysDue).
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
@@ -21,6 +22,7 @@ import { getPeriodLock } from 'models/closing/periodLock';
 import { withDbTransaction } from 'models/dbTransaction';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
 import { disabledPostingAccounts } from 'models/posting/disabledAccounts';
+import { withoutDeliveredOn } from 'models/regionalModels/vn/vatCut';
 import {
   AgentToolError,
   FieldIssue,
@@ -38,6 +40,7 @@ import {
 } from '../tools/invoices';
 import { createDraftJournalEntryTool } from '../tools/journal';
 import { ToolContext, WriteTool } from '../types';
+import { VAT_CUT_ENDED, recurringCutRefusal, vatCutNote } from '../vatCut';
 import {
   describeSchedule,
   Frequency,
@@ -80,9 +83,12 @@ const NOT_RECURRING: Record<RecurringType, Record<string, string>> = {
     coupons: 'a coupon is used once; not on a recurring document',
     redeemLoyaltyPoints:
       'points are redeemed once; not on a recurring document',
+    // Issue 258: one stated day would keep 8 % for every period to come.
+    deliveredOn: "a delivery day is one document's; not on a recurring one",
   },
   PurchaseInvoice: {
     date: 'each document is dated on its period',
+    invoiceDate: 'each document is dated on its period',
     exchangeRate: FOREIGN_REFUSAL,
   },
   JournalEntry: {
@@ -242,7 +248,11 @@ async function draftThroughTool(
     throw validationError(
       issues.map((i) => ({ ...i, field: i.field ? `body.${i.field}` : 'body' }))
     );
-  const out = await tool.run(ctx, parsed, stubCall(who.key));
+  const out = await tool
+    .run(ctx, parsed, stubCall(who.key))
+    .catch((err: unknown) => {
+      throw recurringCutRefusal(err) ?? err;
+    });
   return out.reference as { schemaName: string; name: string };
 }
 
@@ -439,7 +449,10 @@ export async function bodyFromDocument(
     quantity: Number(r.quantity),
     rate: moneyToString(r.rate),
     tax: r.tax ? String(r.tax) : null,
-    ...(r.description ? { description: String(r.description) } : {}),
+    // Issue 258: without the document's own delivery day.
+    ...(withoutDeliveredOn(r.description)
+      ? { description: withoutDeliveredOn(r.description) }
+      : {}),
   }));
   const accountField =
     type === 'SalesInvoice' ? 'receivableAccount' : 'payableAccount';
@@ -466,15 +479,30 @@ export function lastRuns(t: Template): Map<string, Run> {
   return m;
 }
 
-/** The scheduled dates on or before `asOf` with no run, oldest first. */
+/**
+ * Issue 258: a sale skipped because 8 % VAT had ended stays due: it is tried
+ * again each time, until it is drafted (at another tax, or at 8 % when the
+ * rate is extended). Its row keeps the last refusal.
+ */
+export const staysDue = (run: Run | undefined): boolean =>
+  run?.outcome === 'skipped' && run.code === VAT_CUT_ENDED;
+
+/** The periods that are done: drafted, or skipped for good. */
+function donePeriods(t: Template): Set<string> {
+  return new Set(
+    [...lastRuns(t)].filter(([, r]) => !staysDue(r)).map(([period]) => period)
+  );
+}
+
+/** The scheduled dates on or before `asOf` still to do, oldest first. */
 export function duePeriods(t: Template, asOf: string): string[] {
-  const done = lastRuns(t);
+  const done = donePeriods(t);
   return periodsThrough(t, asOf).filter((p) => !done.has(p));
 }
 
-/** The first scheduled date with no run (overdue or next), or null. */
+/** The first scheduled date still to do (overdue or next), or null. */
 export function nextDue(t: Template): string | null {
-  const done = lastRuns(t);
+  const done = donePeriods(t);
   let after: string | null = null;
   for (let i = 0; i < 10_000; i++) {
     const d = nextAfter(t, after);
@@ -520,6 +548,8 @@ export interface PeriodOutcome {
   name?: string;
   code?: string;
   message?: string;
+  /** Issue 258: what to check on a draft that was made (a bill at 8 %). */
+  warning?: string;
 }
 
 /**
@@ -545,7 +575,7 @@ export async function draftPeriod(
     const fresh = await loadTemplate(fyo, t.name);
     if (!fresh) return null;
     const before = lastRuns(fresh).get(period);
-    if (!options.again && before) return null;
+    if (!options.again && before && !staysDue(before)) return null;
     // A redraft keeps what the period's run was, in its reason.
     const was =
       options.again && before
@@ -556,16 +586,20 @@ export async function draftPeriod(
           })`
         : '';
     const skip = async (code: string, message: string) => {
-      await writeRun(fyo, t.name, {
-        period,
-        outcome: 'skipped',
-        schemaName: null,
-        document: null,
-        code,
-        reason: `${message}${was}`,
-        by: who.agentId,
-        at: null,
-      });
+      // Issue 258: tried again with the same refusal, its row already says so.
+      const same =
+        !options.again && before?.code === code && before.reason === message;
+      if (!same)
+        await writeRun(fyo, t.name, {
+          period,
+          outcome: 'skipped',
+          schemaName: null,
+          document: null,
+          code,
+          reason: `${message}${was}`,
+          by: who.agentId,
+          at: null,
+        });
       return {
         template: t.name,
         period,
@@ -612,12 +646,21 @@ export async function draftPeriod(
       by: who.agentId,
       at: null,
     });
+    const note =
+      t.documentType === 'JournalEntry'
+        ? null
+        : await vatCutNote(
+            await fyo.doc.getDoc(ref.schemaName, ref.name, {
+              skipDocumentCache: true,
+            })
+          );
     return {
       template: t.name,
       period,
       outcome: 'drafted' as const,
       schemaName: ref.schemaName,
       name: ref.name,
+      ...(note ? { warning: note.message } : {}),
     };
   });
 }

@@ -12,6 +12,10 @@ import type { Fyo } from 'fyo';
 import { ValidationError } from 'fyo/utils/errors';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import type { StockTransfer } from 'models/inventory/StockTransfer';
+import {
+  InvoiceLineAsks,
+  applyLineAsks,
+} from 'models/baseModels/Tax/lineTaxes';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import { parseCalendarDate } from 'utils/dates';
@@ -218,7 +222,11 @@ function lineOf(order: Order, orderItem: string) {
 /** Drafts a sales or purchase invoice for an order (what is left, or `lines`). */
 export async function draftInvoiceFromOrder(
   fyo: Fyo,
-  input: OrderRef & { date?: string; lines?: LineAsk[]; exchangeRate?: number }
+  input: OrderRef & {
+    date?: string;
+    lines?: LineAsk[];
+    exchangeRate?: number;
+  } & InvoiceLineAsks
 ): Promise<DraftedFromOrder> {
   const order = await confirmedOrder(fyo, input);
   // verifier-2 r67: the invoice takes its party's currency (Invoice's
@@ -281,6 +289,7 @@ export async function draftInvoiceFromOrder(
     await row.set('rate', line.rate as Money);
     await row.set('tax', line.tax ?? null);
   }
+  await applyLineAsks(invoice, input);
   if (order.paymentTermDays) {
     await invoice.set('dueDate', addCalendarDays(date, order.paymentTermDays));
   }

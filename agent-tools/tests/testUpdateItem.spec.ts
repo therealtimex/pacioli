@@ -85,6 +85,8 @@ test('update_item: rate and description, audited; refusals by field', async (t) 
         itemCode: null,
         // issue 134 (task hh2): the business line, in the audit too.
         businessLine: null,
+        // issue 258: the default tax, in the audit too.
+        tax: null,
       },
       {
         ...accounts,
@@ -94,6 +96,8 @@ test('update_item: rate and description, audited; refusals by field', async (t) 
         itemCode: null,
         // issue 134 (task hh2): the business line, in the audit too.
         businessLine: null,
+        // issue 258: the default tax, in the audit too.
+        tax: null,
       },
       true,
       '12.50',
@@ -134,6 +138,8 @@ test('update_item: rate and description, audited; refusals by field', async (t) 
         itemCode: null,
         // issue 134 (task hh2): the business line, in the audit too.
         businessLine: null,
+        // issue 258: the default tax, in the audit too.
+        tax: null,
       },
       null,
     ],

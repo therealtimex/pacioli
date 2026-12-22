@@ -64,6 +64,10 @@ Some accounts can carry a balance on either side: 131, 331, 333x, 338x and 421. 
 
 The app's tax template has one account per line, used by sales and purchases alike, so there are two sets. Use `-OUT` on sales invoices and `-IN` on purchase invoices.
 
+### The 8% rate ends with 31/12/2026
+
+`VAT-8-OUT` and `VAT-8-IN` belong to the VAT cut of Resolution 204/2025/QH15 and Decree 174/2025/NĐ-CP (01/07/2025 to 31/12/2026). After it, a new sale at `VAT-8-OUT` is refused unless the goods or service were delivered by the last day; suppliers' bills are kept as issued, with a warning. See agent-tools/README.md, "The end of the 8% VAT rate". The owner records an extension in Settings.
+
 ### VAT on an invoice
 
 - **One tax row per rate.** A Vietnam invoice has one row in `taxes` per account and rate, each rounded on its own, as the e-invoice prints it. An invoice with lines at 10% and 8% has two 33311 rows. The ledger still posts one 33311 amount, the sum of the rows. Other countries keep upstream's one row per account.

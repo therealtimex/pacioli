@@ -1,0 +1,402 @@
+/**
+ * Pacioli (#258, task vt1): the end of Vietnam's 8 % VAT rate.
+ *
+ * - `vatCutOn`: whether a day is in the cut: the shipped dates
+ *   (regional/vnVatCut.ts), or an extension the owner recorded with its legal
+ *   basis (TaxFilingChoice `vatCutEnd`, append-only; the latest row is in
+ *   force and holds them all). A cut can start again after a gap, as it did
+ *   on 01/07/2023, so these are spans, not one last day.
+ * - `vatCutFor`: the one rule for the day that decides a document's rate. Its
+ *   own date first: in the cut, nothing else is asked, so a shipment or a
+ *   stated day can only keep 8 %, never take it away. After it, a sale goes by
+ *   the day its goods were delivered (its shipment's, else a stated one); a
+ *   bill by the supplier's invoice date alone.
+ * - `vatCutReading`: an invoice's lines on the pack's 8 % template, dated
+ *   outside the cut.
+ *
+ * A stated day is kept in the line's description (`withDeliveredOn`): signed
+ * with the approval, kept when posted, and seen by the buyer. No field of its
+ * own, so no schema change.
+ *
+ * A preview: which day decides waits for an accountant. Read-only: nothing
+ * here changes, refuses or posts anything. Returns keep the original's rate
+ * and are never judged. Nor is a day before the first cut Pacioli knows:
+ * there were earlier ones.
+ */
+import type { Fyo } from 'fyo';
+import { DateTime } from 'luxon';
+import type { Doc } from 'fyo/model/doc';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
+import { TAX_FILING_CHOICE } from 'models/taxFilingChoices';
+import { ModelNameEnum } from 'models/types';
+import { parseVatTemplateName, vatTemplateName } from 'regional/vn';
+import {
+  VN_VAT_CUT,
+  VN_VAT_CUT_CATEGORY,
+  VN_VAT_USUAL_CATEGORY,
+} from 'regional/vnVatCut';
+import {
+  isCalendarDateString,
+  storedCalendarDate,
+  toCalendarDate,
+} from 'utils/dates';
+
+export const VAT_CUT_END_CHOICE = 'vatCutEnd';
+
+/** Days on which the 8 % rate applies, both included, and the legal text. */
+export interface VatCutSpan {
+  from: string;
+  through: string;
+  basis: string;
+}
+
+export interface VatCutDay extends VatCutSpan {
+  inForce: boolean;
+  /**
+   * The day is after a cut and in none. `from`, `through` and `basis` are
+   * then the last one's before it. Before the first cut: neither.
+   */
+  ended: boolean;
+}
+
+const SHIPPED: VatCutSpan = {
+  from: VN_VAT_CUT.from,
+  through: VN_VAT_CUT.through,
+  basis: VN_VAT_CUT.basis,
+};
+
+/** YYYY-MM-DD, and a day there is (never 2026-02-31). */
+const isDay = (v: unknown): v is string =>
+  isCalendarDateString(v) && DateTime.fromISO(v).isValid;
+
+/** One recorded extension, or null when it can't be read as one. */
+function spanOf(v: unknown): VatCutSpan | null {
+  if (!v || typeof v !== 'object') return null;
+  const { from, through, basis } = v as Record<string, unknown>;
+  return isDay(from) &&
+    isDay(through) &&
+    from > SHIPPED.from &&
+    through >= from &&
+    typeof basis === 'string' &&
+    basis.trim()
+    ? { from, through, basis }
+    : null;
+}
+
+/** The extensions the owner recorded, oldest first; none, or unreadable: []. */
+export async function recordedVatCuts(fyo: Fyo): Promise<VatCutSpan[]> {
+  if (!isVietnamCompany(fyo) || !fyo.schemaMap[TAX_FILING_CHOICE]) return [];
+  const rows = (await fyo.db.getAllRaw(TAX_FILING_CHOICE, {
+    fields: ['name', 'value'],
+    filters: { choice: VAT_CUT_END_CHOICE },
+  })) as { name: unknown; value: unknown }[];
+  // Append-only with autoincrement names: the highest is the latest.
+  const last = rows.sort((a, b) => Number(a.name) - Number(b.name)).pop();
+  if (!last?.value) return [];
+  try {
+    const list = JSON.parse(String(last.value)) as unknown;
+    return (Array.isArray(list) ? list : [])
+      .map(spanOf)
+      .filter((x): x is VatCutSpan => x !== null)
+      .sort((a, b) => (a.from < b.from ? -1 : 1));
+  } catch {
+    return [];
+  }
+}
+
+/** Every span this company has: the shipped one, then those recorded. */
+export async function vatCutSpans(fyo: Fyo): Promise<VatCutSpan[]> {
+  return [SHIPPED, ...(await recordedVatCuts(fyo))];
+}
+
+/** `day` (YYYY-MM-DD) among the spans. */
+export function vatCutDay(spans: VatCutSpan[], day: string): VatCutDay {
+  const hit = spans.find((x) => day >= x.from && day <= x.through);
+  // Not in one: the one that ended last before the day, else the first.
+  const past = spans
+    .filter((x) => x.through < day)
+    .sort((a, b) => (a.through < b.through ? -1 : 1))
+    .pop();
+  return {
+    ...(hit ?? past ?? spans[0]),
+    inForce: Boolean(hit),
+    ended: !hit && Boolean(past),
+  };
+}
+
+/** The cut on `day`, for this company. */
+export async function vatCutOn(fyo: Fyo, day: string): Promise<VatCutDay> {
+  return vatCutDay(await vatCutSpans(fyo), day);
+}
+
+export interface VatRateInput {
+  side: 'sales' | 'purchase';
+  /** The invoice's date; for a bill, the supplier's invoice date. */
+  invoiceDate: string;
+  shipmentDate?: string | null;
+  deliveredOn?: string | null;
+}
+
+export interface VatRateDay extends VatCutDay {
+  /** The day that decides. */
+  day: string;
+  /** What `day` is the date of. */
+  of: 'shipment' | 'stated' | 'invoice';
+}
+
+/** The day that decides the rate, and the cut on it (the rule above). */
+export function vatRateDay(
+  spans: VatCutSpan[],
+  { side, invoiceDate, shipmentDate, deliveredOn }: VatRateInput
+): VatRateDay {
+  const own = vatCutDay(spans, invoiceDate);
+  const at =
+    side === 'sales' && own.ended
+      ? shipmentDate
+        ? { day: shipmentDate, of: 'shipment' as const }
+        : deliveredOn
+        ? { day: deliveredOn, of: 'stated' as const }
+        : null
+      : null;
+  return at
+    ? { ...vatCutDay(spans, at.day), ...at }
+    : { ...own, day: invoiceDate, of: 'invoice' };
+}
+
+/** The same, for this company. */
+export async function vatCutFor(
+  fyo: Fyo,
+  input: VatRateInput
+): Promise<VatRateDay> {
+  return vatRateDay(await vatCutSpans(fyo), input);
+}
+
+const DELIVERED =
+  /\s*\(Đã giao, hoàn thành ngày (\d{2})\/(\d{2})\/(\d{4})\)\s*$/;
+
+/** A description without its delivery day. */
+export const withoutDeliveredOn = (description: unknown): string =>
+  String(description ?? '')
+    .normalize('NFC')
+    .replace(DELIVERED, '');
+
+/** A description ending with the day its goods or service were delivered. */
+export function withDeliveredOn(description: unknown, day: string): string {
+  const [y, m, d] = day.split('-');
+  return `${withoutDeliveredOn(
+    description
+  )} (Đã giao, hoàn thành ngày ${d}/${m}/${y})`.trim();
+}
+
+/** The delivery day a description ends with, or null. */
+export function deliveredOnOf(description: unknown): string | null {
+  const m = DELIVERED.exec(String(description ?? '').normalize('NFC'));
+  const day = m && `${m[3]}-${m[2]}-${m[1]}`;
+  return isDay(day) ? day : null;
+}
+
+/** Whether a tax is the pack's own template of the cut. */
+export const isVatCutTemplate = (tax: unknown): boolean =>
+  typeof tax === 'string' &&
+  parseVatTemplateName(tax)?.category === VN_VAT_CUT_CATEGORY;
+
+/** The usual rate's template of the same side: VAT-8-OUT → VAT-10-OUT. */
+export function usualTemplate(tax: string): string | null {
+  const parsed = parseVatTemplateName(tax);
+  return parsed && vatTemplateName(VN_VAT_USUAL_CATEGORY, parsed.side);
+}
+
+/** An invoice's own day: a bill's is the supplier's invoice date, if given. */
+export function vatInvoiceDate(doc: Doc): string {
+  const own = toCalendarDate(doc.date as Date | string | null) ?? '';
+  if (doc.schemaName !== ModelNameEnum.PurchaseInvoice) return own;
+  return toCalendarDate(doc.invoiceDate as Date | string | null) || own;
+}
+
+type Row = Record<string, unknown>;
+
+/**
+ * The day an order line's goods, as far as this invoice bills them, were
+ * delivered: the posted shipments in order of date, taken by what the line's
+ * invoices bill, this one last. Null when the shipments don't cover it.
+ */
+async function orderLineShipped(
+  fyo: Fyo,
+  invoice: Doc,
+  orderItem: string,
+  quantity: number
+): Promise<string | null> {
+  const shipped = (await fyo.db.getAllRaw(ModelNameEnum.ShipmentItem, {
+    fields: ['parent', 'quantity'],
+    filters: { orderItem },
+  })) as Row[];
+  if (!shipped.length) return null;
+  const posted = new Map(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
+        fields: ['name', 'date'],
+        filters: {
+          name: ['in', [...new Set(shipped.map((r) => String(r.parent)))]],
+          submitted: true,
+          cancelled: false,
+        },
+      })) as Row[]
+    ).map((r) => [String(r.name), storedCalendarDate(r.date as string) ?? ''])
+  );
+  const billed = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoiceItem, {
+    fields: ['parent', 'quantity'],
+    filters: { orderItem },
+  })) as Row[];
+  const live = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+        fields: ['name'],
+        filters: {
+          name: ['in', [...new Set(billed.map((r) => String(r.parent)))]],
+          cancelled: false,
+        },
+      })) as Row[]
+    ).map((r) => String(r.name))
+  );
+  const positive = (rows: Row[]) =>
+    rows.reduce((sum, r) => sum + Math.max(0, Number(r.quantity)), 0);
+  // Goods that came back were not delivered: they use up what was shipped.
+  const back = shipped
+    .filter((r) => posted.has(String(r.parent)) && Number(r.quantity) < 0)
+    .reduce((sum, r) => sum - Number(r.quantity), 0);
+  let need =
+    quantity +
+    back +
+    positive(
+      billed.filter(
+        (r) =>
+          String(r.parent) !== String(invoice.name ?? '') &&
+          live.has(String(r.parent))
+      )
+    );
+  const out = shipped
+    .filter((r) => posted.has(String(r.parent)) && Number(r.quantity) > 0)
+    .map((r) => ({
+      day: posted.get(String(r.parent))!,
+      quantity: Number(r.quantity),
+    }))
+    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  for (const s of out) {
+    need -= s.quantity;
+    if (need <= 1e-9) return s.day;
+  }
+  return null;
+}
+
+/** The day a sales line's goods left on a posted shipment, or null. */
+async function shipmentDay(
+  fyo: Fyo,
+  invoice: Doc,
+  row: Doc
+): Promise<string | null> {
+  if (invoice.backReference) {
+    const [s] = (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
+      fields: ['date'],
+      filters: {
+        name: String(invoice.backReference),
+        submitted: true,
+        cancelled: false,
+      },
+    })) as Row[];
+    if (s) return storedCalendarDate(s.date as string);
+  }
+  return typeof row.orderItem === 'string' && row.orderItem
+    ? orderLineShipped(fyo, invoice, row.orderItem, Number(row.quantity ?? 0))
+    : null;
+}
+
+export interface VatCutLine extends VatRateDay {
+  /** The document's line, from 1. */
+  line: number;
+  item: string;
+  tax: string;
+  /** The usual rate's template, when the company still has it. */
+  usual: string | null;
+  /** The day stated on the line, whether or not it decides. */
+  stated: string | null;
+}
+
+export interface VatCutReading {
+  side: 'sales' | 'purchase';
+  /** The invoice's date, after the cut. */
+  invoiceDate: string;
+  /** The cut that had ended by then. */
+  cut: VatCutSpan;
+  /** Every line on the 8 % template, delivered in the cut or not (`ended`). */
+  lines: VatCutLine[];
+}
+
+/**
+ * An invoice dated after the cut with lines on the 8 % template, and the day
+ * that decides each; null when there is nothing to say.
+ */
+export async function vatCutReading(doc: Doc): Promise<VatCutReading | null> {
+  const { fyo } = doc;
+  const sales = doc.schemaName === ModelNameEnum.SalesInvoice;
+  if (!sales && doc.schemaName !== ModelNameEnum.PurchaseInvoice) return null;
+  if (!isVietnamCompany(fyo) || (doc as Invoice).isReturn) return null;
+  const own = sales ? 'OUT' : 'IN';
+  const rows = ((doc.items ?? []) as Doc[])
+    .map((row, i) => ({ row, line: i + 1, tax: String(row.tax ?? '') }))
+    .filter(
+      (r) =>
+        isVatCutTemplate(r.tax) && parseVatTemplateName(r.tax)?.side === own
+    );
+  if (!rows.length) return null;
+  const invoiceDate = vatInvoiceDate(doc);
+  const spans = await vatCutSpans(fyo);
+  const { ended, from, through, basis } = vatCutDay(spans, invoiceDate);
+  if (!ended) return null;
+  const side = sales ? 'sales' : 'purchase';
+  const lines: VatCutLine[] = [];
+  for (const { row, line, tax } of rows) {
+    const usual = usualTemplate(tax);
+    const stated = sales ? deliveredOnOf(row.description) : null;
+    lines.push({
+      line,
+      item: String(row.item ?? ''),
+      tax,
+      usual:
+        usual && (await fyo.db.exists(ModelNameEnum.Tax, usual)) ? usual : null,
+      stated,
+      ...vatRateDay(spans, {
+        side,
+        invoiceDate,
+        shipmentDate: sales ? await shipmentDay(fyo, doc, row) : null,
+        // A day after the invoice's own can't have been a delivery.
+        deliveredOn: stated && stated <= invoiceDate ? stated : null,
+      }),
+    });
+  }
+  return { side, invoiceDate, cut: { from, through, basis }, lines };
+}
+
+/**
+ * States the day a sale's goods or service were delivered on its 8 % lines,
+ * where it can decide: the invoice is dated after the cut. Not given, a day
+ * already in the description is taken off, so it is always stated for this
+ * draft and never comes along from a copied line. Rows not saved yet.
+ */
+export async function stateDeliveredOn(
+  doc: Doc,
+  deliveredOn: string | undefined
+): Promise<void> {
+  if (doc.schemaName !== ModelNameEnum.SalesInvoice) return;
+  if ((doc as Invoice).isReturn) return;
+  if (!isVietnamCompany(doc.fyo)) return;
+  if (!(await vatCutOn(doc.fyo, vatInvoiceDate(doc))).ended) return;
+  for (const row of (doc.items ?? []) as Doc[]) {
+    if (!isVatCutTemplate(row.tax)) continue;
+    const now = deliveredOn
+      ? withDeliveredOn(row.description, deliveredOn)
+      : withoutDeliveredOn(row.description);
+    if (now !== String(row.description ?? '').normalize('NFC'))
+      await row.set('description', now);
+  }
+}

@@ -26,6 +26,7 @@ import {
   VatVndMissingError,
 } from 'reports/vn/vatInvoiceList';
 import { AgentToolError, fieldError } from '../errors';
+import { VAT_CUT_LISTED_NOTE, vatCutListed } from '../vatCut';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 
@@ -209,8 +210,13 @@ export const getVatInvoiceListTool: ReadTool = {
         toDate: args.toDate,
       })
     );
+    // Issue 258: 8 % invoices dated after the rate ended, by name.
+    const afterCut = await vatCutListed(ctx.fyo, args.kind, list.rows);
+    const cut = afterCut.length
+      ? { vatCut: { note: VAT_CUT_LISTED_NOTE, invoices: afterCut } }
+      : {};
     if (args.format !== 'csv') {
-      return list;
+      return { ...list, ...cut };
     }
     const sales = args.kind === 'sales';
     const who = sales ? 'người mua' : 'người bán';
@@ -299,6 +305,11 @@ export const getVatInvoiceListTool: ReadTool = {
       ])
     );
     const { rows, ...rest } = list;
-    return { ...rest, rowCount: rows.length, csv: `${lines.join('\n')}\n` };
+    return {
+      ...rest,
+      ...cut,
+      rowCount: rows.length,
+      csv: `${lines.join('\n')}\n`,
+    };
   },
 };

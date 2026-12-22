@@ -1357,6 +1357,10 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         taxFilingFrequency?: {
           stretches: { from: string; months: 1 | 3 | 6 }[];
         };
+        /** issue 258: the 8 % VAT rate extended, every extension; [] none. */
+        vatCutExtensions?: {
+          cuts: { from?: string; through: string; basis: string }[];
+        };
         /** issue 109 (task vn11): the months declared by month, all of them. */
         fctDeclareByMonth?: {
           periods: { from: string; stop: string | null }[];
@@ -1627,6 +1631,12 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         };
         /** issue 235 round 4: what saving how often VAT/GST is filed did. */
         taxFilingFrequencyRequest?: {
+          changed: boolean;
+          actionId: string | null;
+          words: string;
+        };
+        /** issue 258: what saving the 8 % VAT rate's extensions did. */
+        vatCutExtensionsRequest?: {
           changed: boolean;
           actionId: string | null;
           words: string;
@@ -2243,7 +2253,29 @@ export interface LateFeeRuleInput {
   item: string;
 }
 
+/** Issue 258: agent-tools/vatCutStatus.ts VatCutStatus, as the page reads it. */
+export interface VatCutSettings {
+  inForce: boolean;
+  through: string;
+  basis: string;
+  recorded: { from: string; through: string; basis: string }[];
+  counts: {
+    items: number;
+    recurring: number;
+    orders: number;
+    quotes: number;
+    drafts: number;
+  };
+  items: { name: string }[];
+  recurring: { name: string }[];
+  orders: { name: string }[];
+  quotes: { name: string }[];
+  drafts: { name: string }[];
+}
+
 export interface ApprovalSettings {
+  /** Issue 258: Vietnam's 8 % VAT rate; absent elsewhere. */
+  vatCut?: VatCutSettings;
   /** ui r186 (core r138): only for a homeowners' or condo association. */
   association?: AssociationSettings;
   requireSecondApprover: boolean;

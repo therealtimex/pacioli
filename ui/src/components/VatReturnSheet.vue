@@ -60,6 +60,10 @@ function sourceWords(i: VatReturnIndicator) {
       : t('vatReturn.source.stated');
   return '';
 }
+/** Issue 258: sales delivered while 8 % applied need no check. */
+const cutToCheck = computed(() =>
+  (props.ret.vatCut?.invoices ?? []).filter((i) => i.ended)
+);
 const secondary = computed(() =>
   props.ret.indicators.filter(isSecondary).map((i) => `[${i.id}]`)
 );
@@ -261,6 +265,24 @@ onBeforeUnmount(() => {
           })
         }}
       </p>
+    </section>
+
+    <section
+      v-if="cutToCheck.length"
+      class="space-y-1"
+      data-test="vat-return-cut"
+    >
+      <h2 class="text-lg font-semibold">{{ t('vatReturn.cutTitle') }}</h2>
+      <p class="text-sm">{{ t('vatReturn.cutWhy') }}</p>
+      <ul class="list-disc space-y-1 pl-5 text-sm">
+        <li
+          v-for="i in cutToCheck"
+          :key="`${i.schemaName}/${i.name}`"
+          class="wrap-anywhere"
+        >
+          {{ i.name }}, {{ i.party }}, {{ day(i.invoiceDate) }}
+        </li>
+      </ul>
     </section>
 
     <section

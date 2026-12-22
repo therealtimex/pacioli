@@ -25,6 +25,10 @@
 import type { Fyo } from 'fyo';
 import { ValidationError } from 'fyo/utils/errors';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import {
+  InvoiceLineAsks,
+  applyLineAsks,
+} from 'models/baseModels/Tax/lineTaxes';
 import { ModelNameEnum } from 'models/types';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
 import type { StockTransfer } from './StockTransfer';
@@ -149,7 +153,7 @@ export async function draftInvoiceFromStockTransfer(
     transferType: 'Shipment' | 'PurchaseReceipt';
     transfer: string;
     date?: string;
-  }
+  } & InvoiceLineAsks
 ): Promise<DraftedLink> {
   const transfer = (await posted(
     fyo,
@@ -213,6 +217,7 @@ export async function draftInvoiceFromStockTransfer(
       )} has no default account (Party.defaultAccount), which the invoice posts to; set it first`
     );
   }
+  await applyLineAsks(invoice, input);
   await invoice.sync();
   return {
     schemaName:

@@ -28,6 +28,7 @@ import { postingContentHash as documentHash } from 'models/posting/postingConten
 import { dateToISO, ledgerDateToISO, moneyToString } from './money';
 import { stockLinksOf } from './stockLinkView';
 import { readTaxRows } from './taxRowRates';
+import { vatCutField } from './vatCut';
 
 export const SALES_INVOICE = 'SalesInvoice';
 export const PAYMENT = 'Payment';
@@ -342,6 +343,10 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
           invoiceNumber: doc.invoiceNumber as string,
         }
       : {}),
+    // Issue 258: the date printed on it, when it was given.
+    ...(doc.schemaName === PURCHASE_INVOICE && doc.invoiceDate
+      ? { invoiceDate: dateToISO(doc.invoiceDate) }
+      : {}),
     // #52 (India sales invoices): the export type (null: not an export)
     // and, for an export, its shipping bill if recorded.
     ...(doc.fieldMap?.gstExport ? await exportFields(fyo, doc) : {}),
@@ -365,6 +370,8 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     netTotal: moneyToString(doc.netTotal),
     taxes,
     grandTotal: moneyToString(doc.grandTotal),
+    // Issue 258: 8 % on an invoice dated after that rate ended (Vietnam).
+    ...(await vatCutField(doc)),
     outstandingAmount: submitted ? moneyToString(doc.outstandingAmount) : null,
     // Issue #5: a foreign-currency invoice's amounts above are in its
     // currency except outstandingAmount (company currency); the company

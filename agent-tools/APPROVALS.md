@@ -427,6 +427,7 @@ The answer gives `changed`, `actionId` (the first action recorded, or `null`) an
 | `fctChoices` | Vietnam: the foreign contractor choices (#128) | `set_fct_choices` |
 | `fctDeclareByMonth` | Vietnam: foreign contractor tax declared by month, and in which months (#109) | `set_fct_declare_by_month` |
 | `taxFilingFrequency` | Vietnam and Singapore: how often VAT or GST is filed, each stretch and the month it starts (#235 round 4) | `set_tax_filing_frequency` |
+| `vatCutExtensions` | Vietnam: the 8% VAT rate extended by the State, every extension with its last day, legal text and, after a gap, its first day (#258); the owner only, a Delegate is refused | `set_vat_cut_extensions` |
 | `fctTaxForPayment` | Vietnam: which payment a posted foreign contractor tax entry is for; posts nothing (#109) | `set_fct_tax_for_payment` |
 | `foreignContractorTerms` | Vietnam: a foreign contractor's tax terms: withheld or not, VAT group, CIT line (and, for the line that covers both, securities transfer or reinsurance), price, treaty relief and the account for tax the company bears (#111). The agent's `set_party_foreign_contractor` sets the same | `set_party_foreign_contractor` |
 | `relatedParty` | Vietnam: a related party, with its relationship and dates (#111); `addParty` adds one that was never a customer or supplier. No agent tool writes it | `set_related_party` |

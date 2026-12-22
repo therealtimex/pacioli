@@ -93,6 +93,10 @@ const READS: Record<string, [number, string]> = {
     `${STORED_FIRST} (calendarDateString)`,
   ],
   'models/regionalModels/in/ShippingBill.ts': [1, `${DATE_FIELD} (billDate)`],
+  'models/regionalModels/vn/vatCut.ts': [
+    2,
+    `${IN_MEMORY} (an invoice's date), and ${DATE_FIELD} (invoiceDate)`,
+  ],
   'models/regionalModels/in/exports.ts': [
     3,
     `${DATE_FIELD} (an LUT's dates); ${IN_MEMORY}`,
