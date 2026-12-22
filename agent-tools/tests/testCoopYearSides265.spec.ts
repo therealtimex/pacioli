@@ -1726,6 +1726,11 @@ test('an entry’s income for members, naming nobody: it waits until the owner n
   t.equal(await ask({ member: MEMBER }), null);
   t.deepEqual(await b.split(), ['agreement 20'], 'named: an agreement next');
   t.equal((await b.read()).pending[0].party, MEMBER);
+  t.deepEqual(
+    await whom(b),
+    [[MEMBER, '2026', '2026-06-10 2026-06-10', 20, [[name, '']]]],
+    'the question names the entry’s day'
+  );
   await b.agree('2026-06-01');
   t.deepEqual(await b.split(), [20, 0, 0]);
   const [first] = await marksInForce(b.fyo);
@@ -2713,6 +2718,38 @@ test('goods of one shipment on two invoices: each goes by its own day', async (t
   t.deepEqual((await whom(b)).length, 1);
   await b.say({ noMemberAgreement: { party: MEMBER, fiscalYear: '2027' } });
   t.deepEqual(await b.split(), [0, 440, 0], '500 and 100, less 160');
+  t.end();
+});
+
+test('goods shipped for a sale of last year are listed beside another sale’s return', async (t) => {
+  const b = await books(true);
+  await b.throughStock('buy', SUPPLIER, INPUTS, 80);
+  const sold = await b.invoice('SalesInvoice', MEMBER, INPUTS, 100, {
+    date: '2026-12-20',
+  });
+  const other = await b.invoice('SalesInvoice', MEMBER, OTHER, 30, {
+    date: '2026-12-21',
+  });
+  await b.invoice('SalesInvoice', BUYER, INPUTS, 500, { date: '2027-01-03' });
+  const doc = (await b.fyo.doc.getDoc('SalesInvoice', sold)) as Any;
+  const goods = (await doc.getStockTransfer()) as Any;
+  await goods.set('date', parseCalendarDate('2027-01-08'));
+  await goods.sync();
+  const shipment = await b.post('Shipment', String(goods.name));
+  const back = await b.takeBack('SalesInvoice', other, '2027-01-10');
+  // Its own invoice isn't in the list, so the shipment is all there is of it.
+  t.deepEqual(await whom(b, '2027'), [
+    [
+      MEMBER,
+      '2026',
+      '2026-12-20 2026-12-21',
+      -110,
+      [
+        [shipment, sold],
+        [back, other],
+      ],
+    ],
+  ]);
   t.end();
 });
 

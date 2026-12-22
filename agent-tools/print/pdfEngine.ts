@@ -39,6 +39,7 @@ import {
 import { PrintLanguage } from './language';
 import { PrintedPoints, PrintModel, PrintParty } from './printModel';
 import type { SgSupplyKind, SgTaxInvoiceLine } from './sgTaxInvoice';
+import { drawVnPaymentPaper, vnPaymentPaperTexts } from './vnPaymentPaperPdf';
 
 export interface RenderOptions {
   /** Folders to look in for extra fonts (`<data>/fonts`). */
@@ -720,6 +721,9 @@ function modelTexts(m: PrintModel): { text: string; field: string }[] {
   if (m.payment?.money)
     for (const text of Object.values(PAYMENT_MONEY_LABELS[m.language ?? 'en']))
       add(text, 'labels');
+  if (m.vnPaymentPaper)
+    for (const text of vnPaymentPaperTexts(m.vnPaymentPaper))
+      add(text, 'labels');
   // #59: the labels in its language, so a fallback font must have them too.
   for (const text of labelTexts(labelsOf(m), !!sg)) add(text, 'labels');
   return out;
@@ -831,7 +835,7 @@ const MARGIN = 42;
 const GREY = rgb(0.4, 0.4, 0.4);
 const LINE = rgb(0.8, 0.8, 0.8);
 
-class Layout {
+export class Layout {
   page!: PDFPage;
   y = 0;
   pages = 0;
@@ -1187,6 +1191,18 @@ function draw(
   const money = (v: string) => formatAmount(v, m.numberStyle);
   const qty = (v: number) => formatQuantity(v, m.numberStyle);
   const right = A4[0] - MARGIN;
+  if (m.vnPaymentPaper) {
+    // Issue 266: a paper of its own; every other payment is drawn below.
+    drawVnPaymentPaper(l, m, m.vnPaymentPaper, {
+      left: MARGIN,
+      right,
+      grey: GREY,
+      money: (v) => `${money(v)} ${m.currency}`,
+      figure: money,
+      labels: { ...t, ...PAYMENT_MONEY_LABELS.vi },
+    });
+    return l;
+  }
   const half = (A4[0] - 2 * MARGIN) / 2 - 10;
   // #120 SG6: a Singapore tax invoice's own rows; null for any other print.
   const sg = m.sgTaxInvoice ?? null;

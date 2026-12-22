@@ -773,6 +773,35 @@ test('265: interest is asked beside the split, and holds nothing up', async (t) 
   t.end();
 });
 
+test('265: after “yes” to interest, the questions it opens don’t take the keyboard', async (t) => {
+  const p = await open(
+    year({ questions: null, interest: { amount: '5000000' } }),
+    { next: [year({ questions: QUESTIONS })] }
+  );
+  const doc = (globalThis as Any).document;
+  const stub = doc.getElementById;
+  const focused: string[] = [];
+  doc.getElementById = (id: string) => ({ focus: () => focused.push(id) });
+  try {
+    const on = p.page.one('split-interest-yes')!.props as On;
+    on.onChange!({});
+    await settle(2);
+    await p.save('split-interest');
+    t.equal(p.sent[0].cooperativeYear.answer, 'yes');
+    t.ok(p.page.one('dist-split-notice'), 'said that it is recorded');
+    t.ok(p.page.byTest('split-toggle').length > 0, 'and the questions came');
+    t.equal(
+      focused[focused.length - 1],
+      'dist-split-notice',
+      'the keyboard is at what was recorded'
+    );
+  } finally {
+    doc.getElementById = stub;
+    p.page.unmount();
+  }
+  t.end();
+});
+
 test('265: what an answer reaches, and a refusal, in the page’s language', async (t) => {
   for (const lang of LANGS) {
     const w = (k: string, p: Record<string, string | number> = {}) =>

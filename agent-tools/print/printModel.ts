@@ -68,6 +68,7 @@ import {
   partyContact,
 } from '../tools/contacts';
 import { vndRateView } from '../vndRate';
+import { VnPaymentPaper, withVnPaymentPaper } from './vnPaymentPaper';
 
 const SALES_ORDER = 'SalesOrder';
 const PURCHASE_ORDER = 'PurchaseOrder';
@@ -283,6 +284,13 @@ export interface PrintModel {
    * (sgTaxInvoice.ts `withSgPaymentReceipt`). Absent from every other print.
    */
   sgPaymentReceipt?: { gstRegistrationNumber: string };
+  /**
+   * Issue 266: a Vietnamese company's payment printed in Vietnamese only:
+   * its paper's title (phiếu thu or phiếu chi for cash alone), the amount in
+   * words, the accounts and who signs (vnPaymentPaper.ts). Absent from every
+   * other print, which is drawn as before.
+   */
+  vnPaymentPaper?: VnPaymentPaper;
 }
 
 /**
@@ -559,7 +567,11 @@ export async function printModel(
     doc,
     await withSgPaymentReceipt(
       fyo,
-      await storedModel(fyo, schemaName, doc, language)
+      await withVnPaymentPaper(
+        fyo,
+        doc,
+        await storedModel(fyo, schemaName, doc, language)
+      )
     ),
     options,
     keepsIssuedAddresses(doc)
