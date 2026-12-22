@@ -5,6 +5,7 @@
  * is held. The figures only; the line for older copies is in
  * testVatShownBefore279. Synthetic companies (rule 9).
  */
+import { dateIn } from 'models/companyTimeZone';
 import test from 'tape';
 import type { Any, Co } from './heldVatCompany';
 import {
@@ -85,6 +86,23 @@ test('S3b: a refund, all or half, with a write-off or not, in the period or late
     ['5000.00', '0.00', '5000.00'],
     'a write-off on the payment and on the refund: nothing left of it'
   );
+});
+
+test('S3b: a refund at the till, the way it was met', async (t) => {
+  // The till dates its refund today, so the year is today's (from July).
+  const today = dateIn(new Date(), 'Asia/Ho_Chi_Minh');
+  const year = Number(today.slice(0, 4)) - (today.slice(5) < '07-01' ? 1 : 0);
+  const [from, to] = [`${year}-07-01`, `${year + 1}-06-30`];
+  const c = await company('micro', from, to, DEDUCTION);
+  const p = await c.pay({ ...at, date: from, held: true });
+  const read = async () => {
+    const b = await c.book('VN-S3b-DNSN', from, to);
+    t.ok(tied(b), 'ties');
+    return out(b);
+  };
+  t.deepEqual(await read(), ['10000.00', '0.00', '10000.00'], 'sold and paid');
+  await c.tillRefund({ of: p, quantity: 2 });
+  t.deepEqual(await read(), ['0.00', '0.00', '0.00'], 'refunded: none paid');
 });
 
 test('S1 and S2a: a refund isn’t tax due or paid', async (t) => {

@@ -2,6 +2,7 @@
  * Issues 263 and 279 (task wo1): synthetic companies that keep VAT held until
  * payment, with their payments, refunds and VAT books, for the specs of both.
  */
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument */
 import type { Fyo } from 'fyo';
 import { VAT_MOVES_NOT_PAID } from 'agent-tools/books/correctedTax';
 import { createSubAccount } from 'models/baseModels/Account/accountCode';
@@ -13,6 +14,7 @@ import { getTestFyo } from 'tests/helpers';
 import { postingWriteOffsTheOldWay } from 'tests/oldWriteOff';
 import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
+import { handleTillRequest } from '../till/tillHttp';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Any = any;
@@ -45,6 +47,8 @@ export interface Co {
     off?: number;
     way?: Way;
   }) => Promise<string>;
+  /** The same at the till: opened, returned, closed, approved, posted. */
+  tillRefund: (o: { of: string; quantity: number }) => Promise<void>;
   /** Posts a journal entry: [account code or name, debit, credit, party]. */
   journal: (
     date: string,
@@ -200,7 +204,7 @@ export async function company(
       await inv.runFormulas();
       await inv.sync();
       await inv.submit();
-      const p = (await inv.getPayment()) as Payment;
+      const p = inv.getPayment() as Payment;
       await p.set('date', new Date(o.date));
       await p.set('paymentMethod', 'Cash');
       await p.set(o.out ? 'account' : 'paymentAccount', acc('1111'));
@@ -214,8 +218,8 @@ export async function company(
       const paid = (await fyo.doc.getDoc('Payment', o.of)) as Payment;
       const { referenceType, referenceName } = paid.for![0];
       const inv = (await fyo.doc.getDoc(
-        referenceType!,
-        referenceName!
+        referenceType as string,
+        referenceName
       )) as Invoice;
       const note = (await inv.getReturnDoc()) as Invoice;
       await note.set('date', new Date(o.date));
@@ -223,7 +227,7 @@ export async function company(
       if (o.part) await note.items![0].set('quantity', -o.part);
       await note.sync();
       await note.submit();
-      const p = (await note.getPayment()) as Payment;
+      const p = note.getPayment() as Payment;
       const sale = referenceType === 'SalesInvoice';
       await p.set('date', new Date(o.date));
       await p.set('paymentMethod', 'Cash');
@@ -233,6 +237,62 @@ export async function company(
       if (o.way === 'old') await postingWriteOffsTheOldWay(() => p.submit());
       else await p.submit();
       return p.name!;
+    },
+    tillRefund: async (o) => {
+      const paid = (await fyo.doc.getDoc('Payment', o.of)) as Payment;
+      const context = { getFyo: () => fyo };
+      const headers = { authorization: `Bearer ${TOKEN}` };
+      const answer = (r: { status: number; payload: Any }) => {
+        if (r.status !== 200) throw new Error(JSON.stringify(r.payload));
+        return r.payload;
+      };
+      let n = 0;
+      const till = async (parts: string[], body: Any) =>
+        answer(
+          (await handleTillRequest(
+            {
+              method: 'POST',
+              parts,
+              body: { idempotencyKey: `till-279-${o.of}-${++n}`, ...body },
+              headers,
+            } as Any,
+            context
+          )) as Any
+        );
+      const session = (
+        await till([], {
+          openedBy: 'Mai',
+          openingCount: [{ denomination: '500000', count: 1 }],
+        })
+      ).session.name as string;
+      await till([session, 'returns'], {
+        draftedBy: 'Mai',
+        returnAgainst: paid.for![0].referenceName,
+        lines: [{ item: 'Thing', quantity: o.quantity }],
+        refundMethod: 'Cash',
+      });
+      const { batch } = await till([session, 'close'], {
+        closingCount: [{ denomination: '10000', count: 39 }],
+        closedBy: 'Mai',
+      });
+      for (const [action, body] of [
+        [
+          'decide',
+          {
+            decision: 'approve',
+            approverId: 'Mai',
+            approverKind: 'human',
+            reason: 'counted',
+          },
+        ],
+        ['post', { postedBy: 'Mai' }],
+      ] as [string, Any][])
+        answer(
+          (await handleApprovalsRequest(
+            { method: 'POST', id: batch.id, action, body, headers } as Any,
+            context
+          )) as Any
+        );
     },
     journal: async (date, lines) => {
       const je = fyo.doc.getNewDoc('JournalEntry', {
