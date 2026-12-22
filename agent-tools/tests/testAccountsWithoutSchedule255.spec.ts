@@ -11,6 +11,7 @@ import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { approvalsPostingGate } from '../postingGate';
+import { getAllocationSchedulesTool } from '../tools/allocations';
 import { allocationCompany } from './allocationCompany';
 import { je, read } from './companyL241';
 import { Any } from './fa3Company';
@@ -111,6 +112,51 @@ inCompany('an account a schedule uses is compared, not named', async (t, c) => {
     [named(w), w.ties, w.tiesNote],
     [[], false, undefined],
     'a second balance on it shows as a difference, as before'
+  );
+});
+
+inCompany('two that start on one day are added up', async (t, c) => {
+  await paid(c, '2026-03-05', 9);
+  for (const [code, total] of [
+    ['PB-O', '4000000'],
+    ['PB-P', '5000000'],
+  ])
+    await c.write('create_allocation_schedule', {
+      code,
+      kind: 'Prepaid Expense',
+      balanceAccount: '242',
+      targetAccount: '6422',
+      openingDate: '2026-04-30',
+      total,
+      months: 10,
+    });
+  const [x] = (await at(c, '2026-03-31')).accountsWithoutSchedule as Any[];
+  t.deepEqual([x.reason, x.schedules], ['STARTS_LATER', ['PB-O', 'PB-P']]);
+});
+
+inCompany('set up as the description says: no month is lost', async (t, c) => {
+  const bill = await paid(c, '2026-04-05', 12);
+  t.deepEqual(named(await at(c, '2026-04-30')).length, 1, 'it is named');
+  await c.write('create_allocation_schedule', {
+    code: 'PB-S',
+    kind: 'Prepaid Expense',
+    sourceType: 'JournalEntry',
+    sourceName: bill,
+    balanceAccount: '242',
+    targetAccount: '6422',
+    months: 12,
+  });
+  const april = await c.allocate('2026-04');
+  t.deepEqual(
+    (april.lines as Any[]).map((l) => [l.schedule, Number(l.amount)]),
+    [['PB-S', M]],
+    'its first month is drafted'
+  );
+  const says = getAllocationSchedulesTool.description;
+  t.ok(
+    says.includes('ask whether part of it has been spread already') &&
+      says.includes('that put it there as the source'),
+    'and the agent is told to give the source'
   );
 });
 

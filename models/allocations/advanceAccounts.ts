@@ -68,7 +68,7 @@ const GROUPS = {
 
 /** Under such a group or name, but not spread over months. */
 const NOT_ADVANCE =
-  /\b(tax|taxes|vat|gst|deposits?|guarantees?|cards?|impuestos?)\b|^dp penjualan/;
+  /\b(tax|taxes|vat|gst|hst|pst|qst|deposits?|guarantees?|cards?|impuestos?)\b|^dp penjualan/;
 
 /** The chart's own name, without its number, to compare. */
 export function plainName(name: string, number?: string | null): string {

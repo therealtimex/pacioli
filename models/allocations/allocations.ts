@@ -486,7 +486,6 @@ export interface ReturnedSource {
   words: PageWords;
 }
 
-/** What to say of a schedule's returns dated up to `asOf`; null: nothing. */
 /** The returns that change it; none when made for the reduced amount. */
 function changedBy(
   s: ScheduleRow,
@@ -498,6 +497,7 @@ function changedBy(
   return e.start.lt(s.total) ? e.before : [];
 }
 
+/** What to say of a schedule's returns dated up to `asOf`; null: nothing. */
 async function returnedSource(
   fyo: Fyo,
   s: ScheduleRow,

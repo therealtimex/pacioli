@@ -93,6 +93,68 @@ for (const how of ['returned', 'cancelled'])
     );
   });
 
+both('only what is posted on its own account counts', async (t, c, sale) => {
+  // Cancelled with two months posted, on the other kind's account.
+  const source = await c.schedule('X', '6000000', 6, {}, !sale);
+  for (const m of ['2026-03', '2026-04']) await c.month(m);
+  await c.knex('JournalEntry').where({ name: source }).update({ cancelled: 1 });
+  await c.knex('AccountingLedgerEntry').where({ referenceName: source }).del();
+  const [account, target] = sale ? ['3387', '5113'] : ['242', '6422'];
+  await c.je('2026-05-12', [
+    { account, [sale ? 'credit' : 'debit']: String(3 * M) },
+    { account: '1121-07', [sale ? 'debit' : 'credit']: String(3 * M) },
+  ]);
+  const said = await c
+    .write('create_allocation_schedule', {
+      code: 'O',
+      kind: sale ? 'Deferred Revenue' : 'Prepaid Expense',
+      openingDate: '2026-05-31',
+      total: String(4 * M),
+      balanceAccount: account,
+      targetAccount: target,
+      months: 3,
+    })
+    .then(() => '')
+    .catch((e: Error) => e.message);
+  t.ok(/holds .* less than the schedules/.test(said), `refused: ${said}`);
+});
+
+for (const [when, june, second, first, expected] of [
+  ['the later day', 1, 1.5, 1.5, [M, '2026-06-30']],
+  ['the opening’s own day', 3, 2, 2.5, [1.5 * M, '2026-05-31']],
+] as const)
+  both(`the largest shortfall is said: ${when}`, async (t, c, sale) => {
+    const a = await c.invoice('2026-03-05', 6);
+    await c.plan('A', a);
+    for (const m of ['2026-03', '2026-04']) await c.month(m);
+    await c.giveBack(a, '2026-05-10', 6);
+    const [account, target] = sale ? ['3387', '5113'] : ['242', '6422'];
+    for (const [date, millions] of [
+      ['2026-05-12', 3],
+      ['2026-06-10', june],
+    ] as const)
+      await c.je(date, [
+        { account, [sale ? 'credit' : 'debit']: String(millions * M) },
+        {
+          account: '1121-07',
+          [sale ? 'debit' : 'credit']: String(millions * M),
+        },
+      ]);
+    const open = (code: string, openingDate: string, millions: number) =>
+      c.write('create_allocation_schedule', {
+        code,
+        kind: sale ? 'Deferred Revenue' : 'Prepaid Expense',
+        openingDate,
+        total: String(millions * M),
+        balanceAccount: account,
+        targetAccount: target,
+        months: 3,
+      });
+    await open('O2', '2026-06-30', second);
+    const { openingAllowance: x } = await open('O1', '2026-05-31', first);
+    t.deepEqual([Number(x.amount), x.asOf], expected);
+  });
+
 both('the forecast after a return', async (t, c) => {
   const planned = async () => {
     const out: [string, string, number][] = [];
