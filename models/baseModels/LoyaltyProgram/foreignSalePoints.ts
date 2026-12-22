@@ -16,6 +16,7 @@ import {
   pointsShareReturned,
   readLoyaltyEntries,
   shortBetween,
+  updatePartyPoints,
 } from '../../helpers';
 import type { LoyaltyRead, PointEntryRow } from '../../helpers';
 import type { LoyaltyProgram } from './LoyaltyProgram';
@@ -147,8 +148,7 @@ export type CorrectedSale = Omit<ForeignSalePoints, 'correction'> & {
 
 /**
  * Writes the correction of `sale`: all its entries, in the caller's
- * transaction. The caller updates the party's points last (updatePartyPoints):
- * the cached contact would keep them if something after that failed. `seen` is the number the owner was shown: null when it is
+ * transaction. `seen` is the number the owner was shown: null when it is
  * another one now, or there is none, and nothing is written.
  */
 export async function correctForeignSale(
@@ -187,6 +187,7 @@ export async function correctForeignSale(
     );
     made.push({ name, invoice, points });
   }
+  await updatePartyPoints(fyo, party);
   return { ...found, correction: { points: seen, entries: made } };
 }
 

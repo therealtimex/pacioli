@@ -59,7 +59,7 @@ const dialog = (sale: ForeignSale, lang?: 'vi') =>
 export default defineEntry({
   id: 'points-correction',
   title: 'Loyalty points: the owner corrects a sale',
-  group: 'Lists',
+  group: 'Sales',
   source: 'PointsCorrection.vue',
   about:
     'Issue 290: the owner corrects the points of one sale in another currency to the program’s rule: the points now, the correction and what is left, then a reason. No number to type. Opened from the sale’s entry on the customer’s points page.',

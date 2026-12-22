@@ -13,7 +13,6 @@
 import type { Fyo } from 'fyo';
 import { correctForeignSale } from 'models/baseModels/LoyaltyProgram/foreignSalePoints';
 import { withDbTransaction } from 'models/dbTransaction';
-import { updatePartyPoints } from 'models/helpers';
 import { AgentToolError } from './errors';
 import { assertDeciderName, recordApproverAction } from './selfApproval';
 
@@ -88,7 +87,6 @@ export async function correctLoyaltyPoints(
         ...(done.earnedNone ? { currencyWasWhy: true } : {}),
       },
     });
-    await updatePartyPoints(fyo, done.party);
     return {
       party: done.party,
       sale: done.sale,
