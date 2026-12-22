@@ -128,6 +128,7 @@ import { getLinkedEntries } from 'fyo/utils/linkedEntries';
 import { orderQuantityProblems } from '../Order/orderChecks';
 import { leftToTransfer } from 'models/inventory/quantities';
 import { invoiceSourceProblem } from 'models/inventory/stockLinkChecks';
+import { DiscountAccountMissingError } from './discountAccount';
 import { addCalendarDays, paymentTermDaysFor } from './dueDate';
 import {
   EXEMPTION_TRIGGERS,
@@ -1068,15 +1069,27 @@ export abstract class Invoice extends Transactional {
    *   reverses the rows it stored.
    * Before, every payment against a posted invoice was refused in a company
    * with no discount account, discount or not.
+   *
+   * Issue 254: buildPosting asks it too, before its round-off row, and so do
+   * the tools before an approval is asked for or given
+   * (agent-tools/invoicePostable.ts).
    */
   async validateDiscountAccount() {
+    const refusal = await this.discountAccountRefusal();
+    if (refusal) throw refusal;
+  }
+
+  /** What validateDiscountAccount throws, or null. Read-only. */
+  async discountAccountRefusal(): Promise<DiscountAccountMissingError | null> {
     if (
       !this.enableDiscounting ||
       this.fyo.singles?.AccountingSettings?.discountAccount
     )
-      return;
+      return null;
+    // #122: the posted discount reads the tax base state.
+    await this.loadTaxBase();
     const discount = this.getPostedLineAmounts().discount;
-    if (discount.isZero() || (await this.isStoredAsSubmitted())) return;
+    if (discount.isZero() || (await this.isStoredAsSubmitted())) return null;
     // A draft not saved yet has no name of its own. A return's discount is
     // signed like its amounts (below zero); a surcharge keeps its sign.
     const what =
@@ -1086,9 +1099,10 @@ export abstract class Invoice extends Transactional {
       this.fyo.getField(this.schemaName, 'discountAmount'),
       this
     );
-    throw new ValidationError(
+    return new DiscountAccountMissingError(
       this.fyo
-        .t`Discount Account is not set: ${what} takes a discount of ${amount}, and it has no account to post to. Set a Discount Account in Settings, or take the discount off.`
+        .t`Discount Account is not set: ${what} takes a discount of ${amount}, and it has no account to post to. Ask your agent to set the discount account, or take the discount off.`,
+      amount
     );
   }
 

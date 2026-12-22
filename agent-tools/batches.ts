@@ -45,6 +45,7 @@ import {
   contentMatches,
   onlyCostMoved,
   cantPostAtDecision,
+  cantPostCode,
   returnOf,
   journalImbalance,
   unbalancedAtDecision,
@@ -164,6 +165,13 @@ import {
   overReturnRefusal,
   savedPositive,
 } from './overReturn';
+import {
+  assertInvoiceApprovable,
+  draftKey,
+  invoiceIssue,
+  invoiceRefusal,
+  InvoiceRefusal,
+} from './invoicePostable';
 import { dimensionRefusal } from './lineDimensions';
 import {
   agentVatSideWords,
@@ -1097,6 +1105,7 @@ export async function requestBatchApproval(
     invoice?: string;
     einvoice?: EInvoiceAdjustError['einvoice'];
   }[] = [];
+  const earlier = new Set<string>();
   for (const [i, d] of documents.entries()) {
     if (!(await fyo.db.exists(d.schemaName, d.name))) {
       notDrafts.push({
@@ -1123,6 +1132,19 @@ export async function requestBatchApproval(
     }
     const content = approvalContent(doc, 'submit');
     await assertPeriodOpenFor(fyo, content, `documents[${i}].name`);
+    // Issue 254: an invoice posting would refuse, as request_approval refuses
+    // it. Before what reads its posting: there may be none to read, and the
+    // documents after it are still to be named.
+    const invoiceRefused = await invoiceIssue(doc, earlier);
+    earlier.add(draftKey(d));
+    if (invoiceRefused) {
+      notPostableDrafts.push({
+        field: `documents[${i}].name`,
+        ...invoiceRefused,
+      });
+      pending.push(...pendingForeignRowsOf(fyo, content));
+      continue;
+    }
     await assertPartnersYearOpenFor(
       doc,
       content,
@@ -1639,12 +1661,19 @@ export async function describeBatch(
     accounts: string[];
   }[] = [];
   const openingsBeside: ({ name: string } & OpeningBesideView)[] = [];
+  // Issue 254: the invoices posting would refuse now, changed since the
+  // request or not, by item id.
+  const invoicesRefused = new Map<string, InvoiceRefusal>();
+  const earlier = new Set<string>();
   if (options.checkDisabled ?? options.checkCurrent === true) {
     for (const i of items) {
       if (i.consumedAt || !(await fyo.db.exists(i.schemaName, i.name)))
         continue;
       const doc = await fyo.doc.getDoc(i.schemaName, i.name);
       if (doc.submitted || doc.cancelled) continue;
+      const invoiceRefused = await invoiceRefusal(doc, earlier);
+      if (invoiceRefused) invoicesRefused.set(i.id, invoiceRefused);
+      earlier.add(draftKey(i));
       const accounts = await disabledPostingAccounts(doc);
       if (accounts.length)
         postsToDisabled.push({
@@ -1855,8 +1884,10 @@ export async function describeBatch(
     submitRefusals: events.submitRefusals,
     ...(stale ? { notCurrent: stale } : {}),
     ...(postsToDisabled.length ? { postsToDisabled } : {}),
-    ...(refused.size && !events.lapsed && batch.status !== 'rejected'
-      ? { cantPost: cantPostOf(items, refused) }
+    ...((refused.size || invoicesRefused.size) &&
+    !events.lapsed &&
+    batch.status !== 'rejected'
+      ? { cantPost: cantPostOf(items, refused, invoicesRefused) }
       : {}),
     ...(openingsBeside.length ? { openingsBeside } : {}),
     // Issue 237: how many documents have open control findings; absent
@@ -2915,15 +2946,17 @@ async function costUnposted(
 
 const cantPostOf = (
   items: BatchItem[],
-  refused: Map<string, string>
+  refused: Map<string, string>,
+  invoices: Map<string, InvoiceRefusal>
 ): CantPost[] =>
   items
-    .filter((i) => refused.has(i.id))
+    .filter((i) => refused.has(i.id) || invoices.has(i.id))
     .map((i) => ({
       schemaName: i.schemaName,
       name: i.name,
-      message: refused.get(i.id)!,
+      message: invoices.get(i.id)?.message ?? refused.get(i.id)!,
       ...returnOf(i.snapshot),
+      ...cantPostCode(invoices.get(i.id)),
     }));
 
 /**
@@ -3041,9 +3074,14 @@ export async function decideBatch(
     // Spike 08 r3 (#35): nothing dated in a closed period can be approved.
     for (const i of items) await assertPeriodOpenFor(fyo, i.snapshot, 'id');
     // Core-task r9: nor anything posting to a disabled account.
+    const earlier = new Set<string>();
     for (const i of items) {
       const doc = await loadProjected(fyo, i.schemaName, i.name, 'id');
       if (!doc.submitted && !doc.cancelled) {
+        // Issue 254: nor an invoice posting would refuse, as at the request.
+        // First: the checks below read its posting.
+        await assertInvoiceApprovable(doc, `Approval batch ${id}`, earlier);
+        earlier.add(draftKey(i));
         // Task lp1 (#179): nor a return of a sale that redeemed points.
         assertRedeemedReturnNotApproved(doc, `Approval batch ${id}`, true);
         // Issue 192: nor a return that gives back more than was paid.

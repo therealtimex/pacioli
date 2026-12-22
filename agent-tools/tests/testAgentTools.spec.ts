@@ -875,7 +875,8 @@ test('WP2.1 credit notes: full and by line, sales and purchase, through the gate
   // A return document built outside the tool (directly on the model, as
   // the desktop app would) cannot over-return: the core refuses it when it
   // is submitted (lead decision 3), before the gate, and submit_document
-  // passes the core's message on.
+  // passes the core's message on. Issue 254: request_approval refuses it
+  // with the same words, so nobody approves it first.
   const extra = fyo.doc.getNewDoc('SalesInvoice', {
     party: 'Agent Customer',
     account: 'Debtors',
@@ -885,8 +886,9 @@ test('WP2.1 credit notes: full and by line, sales and purchase, through the gate
     items: [{ item: 'Agent Widget', quantity: -1, rate: fyo.pesa('333.33'), tax: 'GST-12' }],
   });
   await extra.sync();
-  const xreq = await run('request_approval', { idempotencyKey: k('req'), ...who, schemaName: 'SalesInvoice', name: extra.name });
-  await approve(xreq.approval.id);
+  const xreq = await fails('request_approval', { idempotencyKey: k('req'), ...who, schemaName: 'SalesInvoice', name: extra.name });
+  t.equal(xreq.code, 'BUSINESS_RULE_VIOLATION', 'no approval is requested for it');
+  t.ok(xreq.message.includes('more than is still unreturned'), `it says why: ${xreq.message}`);
   const over = await fails('submit_document', { idempotencyKey: k('submit'), ...who, schemaName: 'SalesInvoice', name: extra.name });
   t.equal(over.code, 'BUSINESS_RULE_VIOLATION', 'over-return refused by the core');
   t.ok(over.message.includes('more than is still unreturned'), `the core names what is left: ${over.message}`);

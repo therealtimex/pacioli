@@ -31,6 +31,7 @@ import { PeriodLockError } from 'models/closing/periodLock';
 import { ClosingError } from 'models/closing/yearEnd';
 import { HouseholdOwnerMoneyError } from 'models/regionalModels/vn/householdOwnerMoney';
 import { RemittanceError } from 'models/regionalModels/vn/profitRemittance';
+import { DiscountAccountMissingError } from 'models/baseModels/Invoice/discountAccount';
 import { GroupAccountError } from 'models/Transactional/groupAccounts';
 import { ExportError } from 'models/regionalModels/in/exports';
 import { DimensionError } from 'models/baseModels/CostCenter/dimensions';
@@ -299,6 +300,10 @@ export function bankToolError(error: BankError, fieldOverride?: string) {
   });
 }
 
+/** Issue 254: the agent's step for a missing discount account. */
+export const SET_DISCOUNT_ACCOUNT =
+  'Set one with update_accounting_settings { discountAccount }.';
+
 /**
  * Translate errors thrown by fyo/models into the agent error contract. The
  * core's own message is kept verbatim: it is the business rule that refused
@@ -504,6 +509,16 @@ export function toAgentToolError(err: unknown): AgentToolError {
       'BUSINESS_RULE_VIOLATION',
       `${message} To fix it, point what names the group at one of its accounts: an item's account with update_item (incomeAccount / expenseAccount), then send the draft's lines again (update_draft_invoice / update_draft_stock_document re-derive each line's account from its item; the tools take no line account); a stock setting with update_inventory_settings; a movement line's own account in update_draft_stock_document. list_group_account_references lists every setting and master that names a group. The draft's approval named the group, so request approval again after the fix.`,
       { ...core, field: 'name', groupAccounts: err.accounts }
+    );
+  }
+
+  // Issue 254: the core tells the owner to ask their agent; the agent is told
+  // with which tool.
+  if (err instanceof DiscountAccountMissingError) {
+    return new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `${message} ${SET_DISCOUNT_ACCOUNT}`,
+      { ...core, discount: err.discount }
     );
   }
 
