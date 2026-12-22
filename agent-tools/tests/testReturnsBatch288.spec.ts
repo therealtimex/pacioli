@@ -5,6 +5,7 @@
  */
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { describeBatch, getBatch, getBatchItems } from '../batches';
+import { invokeAgentTool } from '../invoke';
 import {
   asBefore273,
   books,
@@ -60,7 +61,20 @@ test('issue 288: the sales of the issue', async (t) => {
   const g = gate(b);
   const party = await b.customer(1);
   const example = await threeAt777(b, party);
-  t.deepEqual(await signedIn(b, await g.askBatch(example.names)), IN_ORDER);
+  const first = await g.askBatch(example.names);
+  t.deepEqual(await signedIn(b, first), IN_ORDER);
+  const said = (
+    await invokeAgentTool(b.fyo, 'get_batch_approval', {
+      id: first,
+      includeItems: true,
+    })
+  ).result as Any;
+  t.deepEqual(
+    said.items.map((i: Any) => Number(i.total)),
+    IN_ORDER,
+    'the agent reads the cents that are approved'
+  );
+  t.deepEqual(said.summary.returns, { SalesInvoice: 3 });
   const hashOf = async (id: string) => (await getBatch(b.fyo, id))!.batchHash;
   let moved = 0;
   for (const rate of [7.77, 9.99, 3.33, 10.01, 14.95])
