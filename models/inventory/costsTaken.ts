@@ -237,7 +237,7 @@ async function assertEnoughLeft(
           : []),
         ...(first.size
           ? [
-              'Cancelling the later documents that can be made again first would not change that.',
+              'Cancelling the other documents whose cost counted it would not change that.',
             ]
           : []),
         'Leave this document as it is, and ask your accountant.',

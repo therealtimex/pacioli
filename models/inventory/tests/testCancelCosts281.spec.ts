@@ -525,7 +525,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
           billed.name
         } (2026-03-02). Nothing was cancelled. This stays: Shipment ${
           billed.name
-        } was invoiced (${invoice}). Cancelling the later documents that can be made again first would not change that. Leave this document as it is, and ask your accountant.`
+        } was invoiced (${invoice}). Cancelling the other documents whose cost counted it would not change that. Leave this document as it is, and ask your accountant.`
       );
       t.deepEqual(named(e.keeps), [billed.name]);
     }
