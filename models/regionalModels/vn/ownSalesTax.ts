@@ -3,8 +3,9 @@
  * the template makes it clear. The VAT list and the return 01/GTGT then count
  * the sale as they count one on Pacioli's own template at that rate.
  *
- * Clear is one row, at exactly 10, 8 or 5 %, whose VAT goes straight to the
- * output VAT account the list reads. 8 % also needs a day on which the rate
+ * Clear is one row, at exactly 10, 8 or 5 %, whose VAT goes to the output VAT
+ * account the list reads, straight or once the sale is paid (issue 296): the
+ * return can't wait for the payment (VAT Law Art. 8(1)). 8 % also needs a day on which the rate
  * was in force; a credit note goes by the day of the sale it returns, whose
  * rate it keeps. Anything else is null, and the return asks: 0 %, exempt and
  * not subject to VAT look alike in a template, and another rate has no line.
@@ -46,11 +47,11 @@ export function ownSalesCategories(
       rate: unknown;
     }[];
     const [row] = rows;
+    if (rows.length !== 1) return null;
+    const goesTo = row.payment_account || row.account;
     if (
-      rows.length !== 1 ||
-      row.payment_account ||
-      !vatAccounts.has(row.account) ||
-      (await accountSideOf(fyo, row.account)) !== 'sales'
+      !vatAccounts.has(goesTo) ||
+      (await accountSideOf(fyo, goesTo)) !== 'sales'
     )
       return null;
     return CLEAR.get(Number(row.rate)) ?? null;

@@ -228,11 +228,11 @@ test('289: each clear rate on its line, beside its own notice for the rest', asy
   );
 });
 
-test('289: held VAT is not clear', async (t) => {
-  const held = await sale('2026-09-03', ['Own held', 1000000]);
+test('296: held VAT is on the line for its rate, and nothing is named', async (t) => {
+  await sale('2026-09-03', ['Own held', 1000000]);
   const { lines, named } = await read('2026-09');
-  t.deepEqual(lines, {}, 'on no line');
-  t.equal(named[0]?.[1]?.[0], held, 'and named');
+  t.deepEqual(lines, { 28: 100000, 32: 1000000, 33: 100000, 34: 1000000 });
+  t.deepEqual(named, []);
 });
 
 test('289: a purchase is never on a sales line, nor changed', async (t) => {

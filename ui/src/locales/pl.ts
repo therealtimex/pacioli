@@ -2673,7 +2673,7 @@ export default language({
     'vatReturn.col.label': 'Treść',
     'vatReturn.col.value': 'Kwota',
     'vatReturn.source.ledgerOf':
-      'Z księgi ({accounts} minus 33311 w dniu przed okresem)',
+      'Z księgi ({accounts} minus {output} w dniu przed okresem)',
     'vatReturn.source.ledger': 'Z księgi (1331 minus 33311 w dniu przed okresem)',
     'vatReturn.source.ledger.owner': 'Z twoich ksiąg, z dnia przed okresem',
     'vatReturn.source.stated': 'Jak podano',
@@ -2722,11 +2722,11 @@ export default language({
     'vatReturn.issue.saleAtTill':
       'Sprzedaży z kasy nie można anulować. Jeśli jej okres jeszcze trwa, przyjmij zwrot w kasie i nabij ją ponownie. Jeśli się skończył, zapytaj księgowego.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE':
-      'Te faktury sprzedaży używają własnego szablonu podatku firmy, z którego nie wynika, do których pozycji należą, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jednym wierszem na 33311, ze stawką 10%, 8% lub 5%, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, do których pozycji należą, i dodaj je przed złożeniem.',
+      'Te faktury sprzedaży używają własnego szablonu podatku firmy, z którego nie wynika, do których pozycji należą, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jednym wierszem, z którego VAT trafia na 33311, od razu albo po zapłacie faktury, ze stawką 10%, 8% lub 5%, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, do których pozycji należą, i dodaj je przed złożeniem.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.owner':
       'Te faktury sprzedaży używają własnego szablonu podatku firmy, z którego nie wynika, do których pozycji należą, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jedną stawką 10%, 8% lub 5%, która trafia prosto do VAT od sprzedaży, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, do których pozycji należą, i dodaj je przed złożeniem.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes':
-      'Te korekty sprzedaży używają własnego szablonu podatku firmy, więc ta deklaracja ich nie odejmuje: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jednym wierszem na 33311, ze stawką 10%, 8% lub 5%, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, od których pozycji je odjąć przed złożeniem.',
+      'Te korekty sprzedaży używają własnego szablonu podatku firmy, więc ta deklaracja ich nie odejmuje: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jednym wierszem, z którego VAT trafia na 33311, od razu albo po zapłacie faktury, ze stawką 10%, 8% lub 5%, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, od których pozycji je odjąć przed złożeniem.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes.owner':
       'Te korekty sprzedaży używają własnego szablonu podatku firmy, więc ta deklaracja ich nie odejmuje: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jedną stawką 10%, 8% lub 5%, która trafia prosto do VAT od sprzedaży, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, od których pozycji je odjąć przed złożeniem.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE':

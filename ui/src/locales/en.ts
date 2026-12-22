@@ -2530,7 +2530,7 @@ export default language({
     'vatReturn.col.label': 'Line',
     'vatReturn.col.value': 'Amount',
     'vatReturn.source.ledgerOf':
-      'From the ledger ({accounts} less 33311 the day before the period)',
+      'From the ledger ({accounts} less {output} the day before the period)',
     'vatReturn.source.ledger': 'From the ledger (1331 less 33311 the day before the period)',
     'vatReturn.source.ledger.owner': 'From your books, the day before the period',
     'vatReturn.source.stated': 'As stated',
@@ -2579,11 +2579,11 @@ export default language({
     'vatReturn.issue.saleAtTill':
       'A sale made at the till can’t be cancelled. If its period isn’t over, return it at the till and ring it up again. If it is over, ask your accountant.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE':
-      'These sales use a tax template of the company’s own that doesn’t show which line they belong on, so this return leaves them out: {net} before tax and {vat} VAT. A template is clear only with one row on 33311, at 10%, 8% or 5%, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines they belong on, and add them before you file.',
+      'These sales use a tax template of the company’s own that doesn’t show which line they belong on, so this return leaves them out: {net} before tax and {vat} VAT. A template is clear only with one row whose VAT goes to 33311, at once or when the invoice is paid, at 10%, 8% or 5%, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines they belong on, and add them before you file.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.owner':
       'These sales use a tax template of the company’s own that doesn’t show which line they belong on, so this return leaves them out: {net} before tax and {vat} VAT. A template is clear only with one rate, 10%, 8% or 5%, that goes straight to the VAT on sales, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines they belong on, and add them before you file.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes':
-      'These credit notes use the company’s own tax template, so this return doesn’t take them off: {net} before tax and {vat} VAT. A template is clear only with one row on 33311, at 10%, 8% or 5%, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines to take them off before you file.',
+      'These credit notes use the company’s own tax template, so this return doesn’t take them off: {net} before tax and {vat} VAT. A template is clear only with one row whose VAT goes to 33311, at once or when the invoice is paid, at 10%, 8% or 5%, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines to take them off before you file.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes.owner':
       'These credit notes use the company’s own tax template, so this return doesn’t take them off: {net} before tax and {vat} VAT. A template is clear only with one rate, 10%, 8% or 5%, that goes straight to the VAT on sales, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines to take them off before you file.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE':

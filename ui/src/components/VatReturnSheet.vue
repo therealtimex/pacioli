@@ -14,7 +14,6 @@ import { accountWords, plain } from '../lib/ownerWords';
 import { hasOwnerMenu } from '../lib/nav';
 import { amt, day, today, num } from '../lib/format';
 import {
-  accountCode,
   accountCodes,
   bracketIds,
   indicatorKey,
@@ -56,9 +55,11 @@ const translated = (i: VatReturnIndicator) =>
 function sourceWords(i: VatReturnIndicator) {
   if (i.source === 'ledger') {
     const key = plain('vatReturn.source.ledger');
-    return i.otherAccounts?.length && key === 'vatReturn.source.ledger'
+    return (i.otherAccounts?.length || i.heldOutputAccounts?.length) &&
+      key === 'vatReturn.source.ledger'
       ? t('vatReturn.source.ledgerOf', {
           accounts: accountCodes('1331', i.otherAccounts),
+          output: accountCodes('33311', i.heldOutputAccounts),
         })
       : t(key);
   }
@@ -402,7 +403,12 @@ onBeforeUnmount(() => {
                   <span class="sr-only">{{ t('vatReturn.col.account') }}</span>
                 </th>
                 <th scope="col" class="num" data-side="output">
-                  {{ accountCode(ret.ledger.outputVat.account) }}
+                  {{
+                    accountCodes(
+                      ret.ledger.outputVat.account,
+                      ret.ledger.outputVat.otherAccounts
+                    )
+                  }}
                   · [28]
                 </th>
                 <th scope="col" class="num" data-side="input">
@@ -467,6 +473,7 @@ onBeforeUnmount(() => {
           {{
             [
               ret.ledger.outputVat.account,
+              ...(ret.ledger.outputVat.otherAccounts ?? []),
               ret.ledger.inputVat.account,
               ...(ret.ledger.inputVat.otherAccounts ?? []),
             ].join(' · ')

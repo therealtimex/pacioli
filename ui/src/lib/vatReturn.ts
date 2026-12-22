@@ -28,6 +28,8 @@ export interface VatReturnIndicator {
   source?: string;
   /** [22] from the ledger: the accounts besides 1331 in it (issue 291). */
   otherAccounts?: string[];
+  /** And those that hold sales VAT for 33311 (issue 296). */
+  heldOutputAccounts?: string[];
   /** [22] stated: what the ledger would have given. */
   fromLedger?: string;
   /** [23]–[25] (issue 128): the foreign contractors' part, in VND. */
@@ -36,7 +38,7 @@ export interface VatReturnIndicator {
 
 export interface VatReturnTieSide {
   account: string;
-  /** Issue 291: other input VAT accounts in it (1332, or held on 1388). */
+  /** Issues 291, 296: the others in it (1332, or held on 1388 or 3388). */
   otherAccounts?: string[];
   ledger: string;
   declared28?: string;

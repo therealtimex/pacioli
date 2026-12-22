@@ -70,7 +70,6 @@ test('289 advice: setup', async (t) => {
   for (const [name, details] of [
     ['Own 10', [['33311', 10]]],
     ['Own held', [['33311', 10, '3388']]],
-    ['Until paid', [['3388', 10, '33311']]],
     ['Assets', [['1332', 10]]],
     [
       'Abroad',
@@ -305,22 +304,7 @@ test('289 advice: a sale that holds its VAT isn’t clear, and the return says w
   t.match(
     july.issues.find((i: Any) => i.code === 'SALES_ON_OWN_TEMPLATE')?.message ??
       '',
-    /doesn't show which line.*only with one row on 33311, at 10%, 8% or 5%/
+    /doesn't show which line.*only with one row whose VAT goes to 33311, at once or when the invoice is paid, at 10%, 8% or 5%/
   );
-});
-
-test('296 notice: a sale that holds its VAT until payment is named as left out', async (t) => {
-  const before = await read('2026-07');
-  const sale = await post('Sales', '2026-07-21', 'Until paid', 2000000);
-  const july = await read('2026-07');
-  const figures = (r: Any) => r.indicators.map((i: Any) => [i.id, i.value]);
-  t.deepEqual(figures(july), figures(before), 'on no line of the return');
-  const said = july.issues.find((i: Any) => i.documents?.includes(sale.name));
-  t.deepEqual(
-    [said?.code, Number(said?.net), Number(said?.vat)],
-    ['SALES_ON_OWN_TEMPLATE', 3000000, 300000],
-    'with the other sale of the month, before tax and VAT apart'
-  );
-  t.match(said?.message ?? '', /this return leaves them out: 3000000\.00/);
 });
 closeTestFyo(fyo, __filename);

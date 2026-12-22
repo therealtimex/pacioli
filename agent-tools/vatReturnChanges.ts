@@ -300,7 +300,7 @@ export async function earlierPeriodChanged(
   /** The account Pacioli's own sales templates post to. */
   output: string
 ): Promise<boolean> {
-  if (held.some((r) => r.schemaName === 'PurchaseInvoice' && r.date < day))
+  if (held.some((r) => r.schemaName.endsWith('Invoice') && r.date < day))
     return true;
   const isBefore = (date: unknown) =>
     (calendarDateString(date as string) ?? '') < day;

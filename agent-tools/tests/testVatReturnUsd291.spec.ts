@@ -148,4 +148,30 @@ test('291 USD: a journal entry on 1332 is a difference, not a purchase', async (
   );
   t.equal(r.changes, undefined, 'and no invoice counts otherwise');
 });
+
+test('296 USD: a sale whose VAT is held until payment', async (t) => {
+  await fyo.doc
+    .getNewDoc('Tax', {
+      name: 'Until paid',
+      details: [
+        { account: at('3388'), rate: 10, payment_account: at('33311') },
+      ],
+    })
+    .sync();
+  const before = await read('2026-12');
+  await post('Sales', '2026-12-09', 'Until paid', 20000000);
+  const after = await read('2026-12');
+  t.deepEqual(
+    ['32', '33'].map((id) => line(after, id) - line(before, id)),
+    [20000000, 2000000],
+    'in VND, as entered'
+  );
+  const tie = (r: Any) => Number(r.ledger.outputVat.ledger);
+  t.equal(tie(after) - tie(before), 80, 'the tie in USD');
+  t.equal(
+    after.ledger.outputVat.difference,
+    before.ledger.outputVat.difference,
+    'and it opens no difference'
+  );
+});
 closeTestFyo(fyo, __filename);

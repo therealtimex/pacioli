@@ -1161,6 +1161,28 @@ test('issues 289, 291: what changed since earlier versions', async (t) => {
   t.match(p.text('vat-return-accounts'), /· 1331 - .* · 1332 - X/);
   p.unmount();
 
+  // Issue 296: and the account that holds sales VAT for 33311.
+  const { outputVat } = VAT_RETURN_OCTOBER.ledger;
+  p = await sheet({
+    ...VAT_RETURN_OCTOBER,
+    indicators: VAT_RETURN_OCTOBER.indicators.map((i) =>
+      i.id === '22'
+        ? { ...i, source: 'ledger', heldOutputAccounts: ['3388 - Z'] }
+        : i
+    ),
+    ledger: {
+      ...VAT_RETURN_OCTOBER.ledger,
+      outputVat: { ...outputVat, otherAccounts: ['3388 - Z'] },
+    },
+  });
+  t.match(
+    flat(row(p.root, '22')),
+    /From the ledger \(1331 less 33311 \+ 3388 the day before/
+  );
+  t.match(p.text('vat-return-tie'), /33311 \+ 3388 · \[28\]/);
+  t.match(p.text('vat-return-accounts'), /3388 - Z · 1331 - /);
+  p.unmount();
+
   for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
     for (const effect of [
       'tooLittle',
