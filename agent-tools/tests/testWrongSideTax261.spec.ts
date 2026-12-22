@@ -281,6 +281,24 @@ test('261 B: an order and a quote refuse the other side at the save', async (t) 
   }
 });
 
+test('261 B: a line with no tax: the right side is suggested', async (t) => {
+  const { items } = bill(null);
+  for (const [tool, party, name, takes] of [
+    ['create_draft_purchase_order', 'Supplier A', 'Thing', 'VAT-10-IN'],
+    ['create_draft_sales_order', 'Customer A', 'Other', 'VAT-10-OUT'],
+  ]) {
+    const r = await vn.attempt(tool, {
+      ...bill(null),
+      party,
+      items: [{ ...items[0], item: name }],
+    });
+    t.ok(
+      String(r.message).includes(`pass tax: "${takes}"`),
+      `${tool}: ${String(r.message)}`
+    );
+  }
+});
+
 test('261 B: an amendment, by the lines it sets', async (t) => {
   const order = await vn.write(
     'create_draft_purchase_order',

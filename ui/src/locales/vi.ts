@@ -6181,6 +6181,8 @@ export default language({
     'forms.coverage.leftOut': 'Số liệu không được đưa vào mẫu: {count}',
     'tax.title': 'Mẫu thuế',
     'tax.none.title': 'Chưa có mẫu thuế nào',
+    'tax.tillItems':
+      'Quầy chưa bán được các mặt hàng này: thuế đang đặt cho chúng là loại dùng cho mua vào. Hãy nhờ agent của bạn sửa thuế của từng mặt hàng (update_item):',
     'tax.none.what':
       'Mẫu thuế ghi tài khoản và thuế suất của một loại thuế, để dòng hóa đơn tính được thuế đó. Để thêm, hãy nhờ trợ lý của bạn: cho biết loại thuế, thuế suất và tài khoản ghi nhận.',
     'tax.intro':

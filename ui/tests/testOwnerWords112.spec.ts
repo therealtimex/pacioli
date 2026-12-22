@@ -218,6 +218,59 @@ test('vn12 piece 7: tax templates and the VAT return: the numbers are the accoun
   t.end();
 });
 
+test('issue 261: the VAT return says what an invoice’s tax does to its lines, and links it', async (t) => {
+  const show = async (issue: Record<string, unknown>) => {
+    const p = await mountPage(path.join(src, 'components/VatReturnSheet.vue'), {
+      props: { ret: { ...VAT_RETURN_OCTOBER, issues: [issue] } },
+    });
+    const at = p.one('vat-return-issues');
+    const links = allNodes(at!)
+      .filter((n) => n.tag === 'a')
+      .map((n) => String(n.props.href));
+    const text = flat(at);
+    p.unmount();
+    return { text, links };
+  };
+  const issue = {
+    documents: ['X-1001', 'X-1002'],
+    account: '33311 - Thuế GTGT đầu ra',
+    net: '1000000',
+    vat: '100000',
+    message: 'from the server',
+  };
+  for (const type of ['micro', 'tt133']) {
+    await as(type);
+    for (const code of [
+      'BILLS_ON_SALES_VAT',
+      'BILLS_VAT_NOT_READ',
+      'BILLS_VAT_HELD',
+      'SALES_ON_PURCHASE_VAT',
+      'SALES_ON_PURCHASE_VAT_COUNTED',
+      'SALES_ON_OWN_TEMPLATE',
+      'SALES_ON_UNKNOWN_TEMPLATE',
+    ])
+      for (const notes of [undefined, true]) {
+        const { text, links } = await show({ ...issue, code, notes });
+        const what = `${type} ${code}${notes ? ', notes' : ''}`;
+        t.ok(
+          /100[.,]000/.test(text) &&
+            !/from the server|vatReturn|[{}]/.test(text),
+          `${what}: ${text}`
+        );
+        if (type === 'micro') t.notOk(/33311/.test(text), 'no number');
+        t.deepEqual(
+          links.map((l) => /(Sales|Purchase)Invoice\/(.*)$/.exec(l)?.slice(1)),
+          issue.documents.map((d) => [
+            code.startsWith('BILLS') ? 'Purchase' : 'Sales',
+            d,
+          ]),
+          'each document is linked'
+        );
+      }
+  }
+  t.end();
+});
+
 test('vn12 piece 7: an owner’s VAT return prints with the accounts open, and closes after', async (t) => {
   const g = globalThis as Any;
   const was = g.window;

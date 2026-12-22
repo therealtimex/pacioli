@@ -6690,6 +6690,8 @@ export default language({
     'forms.coverage.leftOut': 'Kwoty pominięte w formularzu: {count}',
     'tax.title': 'Szablony podatków',
     'tax.none.title': 'Nie ma jeszcze szablonów podatków',
+    'tax.tillItems':
+      'Kasa nie może jeszcze sprzedawać tych pozycji: ich podatek jest dla zakupów. Poproś agenta o poprawienie podatku każdej pozycji (update_item):',
     'tax.none.what':
       'Szablon podatku wskazuje konto i stawkę podatku, aby pozycje faktur mogły go naliczać. Aby dodać szablon, poproś swojego agenta: podaj podatek, jego stawkę i konto, na które trafia.',
     'tax.intro':

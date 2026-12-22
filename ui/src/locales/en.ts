@@ -6322,6 +6322,8 @@ export default language({
     'forms.coverage.leftOut': 'Figures left out of the form: {count}',
     'tax.title': 'Tax templates',
     'tax.none.title': 'No tax templates yet',
+    'tax.tillItems':
+      'The till can’t sell these items yet: the tax set on them is for purchases. Have your agent correct each item’s tax (update_item):',
     'tax.none.what':
       'A tax template names a tax’s account and rate, so invoice lines can charge it. To add one, ask your agent: say the tax, its rate and the account it goes to.',
     'tax.intro':

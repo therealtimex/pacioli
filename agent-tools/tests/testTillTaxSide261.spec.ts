@@ -289,6 +289,17 @@ test('261 till: an item on a purchase tax is refused before payment', async (t) 
   const session = await open();
   await setTax(OWN);
   const before = (await raw(SI, { fields: ['name'] })).length;
+  const named = async () => {
+    const { tillItemsOnPurchaseTax } = (
+      await invokeAgentTool(fyo, 'get_company_context', {})
+    ).result as Any;
+    return tillItemsOnPurchaseTax?.map((i: Any) => [i.item, i.tax, i.takes]);
+  };
+  t.deepEqual(
+    await named(),
+    [['Cup', OWN, 'VAT-10-OUT']],
+    'the agent hears of it before a customer does'
+  );
   const lines = [{ item: 'Cup' }, { item: 'Plate' }];
   for (const [what, call] of [
     [
@@ -319,6 +330,7 @@ test('261 till: an item on a purchase tax is refused before payment', async (t) 
   cash += 220000;
   await finish(t, session, '0', 'the rest of the ticket is sold');
   await setTax('VAT-10-OUT');
+  t.equal(await named(), undefined, 'corrected: nothing is named');
 });
 
 test('261 till: in an open session, rung up again as it was', async (t) => {
