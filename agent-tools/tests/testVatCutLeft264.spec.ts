@@ -592,6 +592,36 @@ test('in a batch, and on the draft’s own page', async (t) => {
   t.end();
 });
 
+test('a batch reads the signs as at its request too', async (t) => {
+  clock('2026-12-28T09:00');
+  const name = await item(AT8);
+  const shipment = await shipped(name, DEC);
+  clock('2027-01-05T09:00');
+  const d = await fromShipment(shipment, {
+    lineTaxes: [{ line: 1, tax: AT10 }],
+  });
+  const other = await typed(name);
+  const { batch } = await write('request_batch_approval', {
+    documents: [d.name, other.name].map((n) => ({
+      schemaName: 'SalesInvoice',
+      name: n,
+    })),
+  });
+  const words = batch.vatCutsLeft[0].lines[0].words;
+  t.match(words.en, /was 8% when this approval was requested/);
+  clock('2027-01-05T10:00');
+  await setTax(name, AT10);
+  const again = (
+    await invokeAgentTool(fyo, 'get_batch_approval', { id: batch.id })
+  ).result as Any;
+  t.deepEqual(
+    (again.batch ?? again).vatCutsLeft[0].lines[0].words,
+    words,
+    'the item changed since: the same words'
+  );
+  t.end();
+});
+
 test('nothing on a bill, a credit note or when the read fails', async (t) => {
   const { name, shipment } = await moved();
   const bill = await write('create_draft_purchase_invoice', {
