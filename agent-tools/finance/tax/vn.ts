@@ -23,6 +23,7 @@
  * a document that does; otherwise the company's own (lead, item 10).
  */
 import type { Fyo } from 'fyo';
+import { heldTaxRows } from 'models/baseModels/Invoice/heldTaxRows';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { organizationTypeOn } from 'models/organizationType';
 import {
@@ -55,6 +56,8 @@ import { TaxDoc } from '../../tools/taxLedger';
 import {
   balanceBefore,
   getVatReturnTool,
+  inputVatAccounts,
+  inputVatBefore,
   ledgerTie,
   VAT_RETURN_FORM_FROM,
 } from '../../tools/vatReturn';
@@ -66,11 +69,9 @@ import {
   Correction,
   creditBalance,
   CashSets,
-  creditMovement,
   DateUsed,
   payPartWith,
   refusalCode,
-  heldByDocument,
   heldTaxPairs,
   dayBefore,
   isWeekend,
@@ -224,23 +225,24 @@ export async function vietnam(
   const payrollCodes = vnPayrollAccountsFor(orgType);
   const out = await codeOf(fyo, '33311');
   const inp = await codeOf(fyo, '1331');
+  // 1331, and the chart's other input VAT accounts (1332, issue 291).
+  const inputs = inp ? await inputVatAccounts(fyo, inp) : [];
   const cit = await codeOf(fyo, '3334');
   const pit = await codeOf(fyo, payrollCodes.pit);
   const payable = await codeOf(fyo, payrollCodes.payable);
   // Held VAT (§8.4): an invoice's VAT on a holding account until it is
   // settled. [40] and [24] count it on the invoice's own date, so the
-  // ledger reads count the holding accounts with 33311 and 1331.
-  const pairs = await heldTaxPairs(fyo);
-  const holdOut = pairs
-    .filter((p) => p.releasedTo === out)
-    .map((p) => p.holding);
-  const holdIn = pairs
-    .filter((p) => p.releasedTo === inp)
-    .map((p) => p.holding);
-  const heldSum = async (
-    f: (a: string) => Promise<Units>,
-    accounts: string[]
-  ) => sum(await Promise.all(accounts.map(f)));
+  // ledger reads count the tax rows held for 33311 and 1331 with them. The
+  // rows, not the account: 1388 holds other receivables too (issue 291).
+  const heldRows = (await heldTaxRows(fyo)).filter(
+    (r) => r.releasedTo === out || inputs.includes(r.releasedTo)
+  );
+  /** Debit less credit of the held rows dated in `from`..`to`. */
+  const heldIn = (from: string, to: string, rows = heldRows) =>
+    sum(
+      rows.filter((r) => r.date >= from && r.date <= to).map((r) => u(r.amount))
+    );
+  const heldBefore = (day: string) => heldIn('', dayBefore(day));
 
   // Foreign contractors: the owner's saved list in force (VAT return page)
   // and every party marked as one (get_vat_return's rule).
@@ -382,7 +384,7 @@ export async function vietnam(
         (await heldTaxLines(fyo, doc.name, out))
       )
         continue;
-      const p = payPart(doc, [out], inp);
+      const p = payPart(doc, [out], inputs);
       if (p.pay > ZERO) {
         ownPayments.push({
           ...ref(doc),
@@ -525,7 +527,7 @@ export async function vietnam(
           const tie = await ledgerTie(
             fyo,
             out,
-            [inp],
+            inputs,
             p.from,
             to,
             { output: ZERO, input: ZERO },
@@ -538,21 +540,13 @@ export async function vietnam(
           const carried =
             prevNet !== undefined && prevNet !== null
               ? -prevNet
-              : (await balanceBefore(fyo, inp, p.from)) +
+              : (await inputVatBefore(fyo, inputs, [], p.from)) +
                 (await balanceBefore(fyo, out, p.from)) +
-                (await heldSum(
-                  (a) => balanceBefore(fyo, a, p.from),
-                  [...holdOut, ...holdIn]
-                ));
+                heldBefore(p.from);
           const v22 = carried > ZERO ? carried : ZERO;
-          // Held VAT: the holding accounts' movement (an invoice's VAT on
+          // Held VAT: the held rows' movement (an invoice's VAT on
           // its date; a release moves it to 33311, netting to nothing).
-          const heldNet =
-            (await heldSum(
-              (a) => creditMovement(fyo, a, p.from, to),
-              holdOut
-            )) +
-            (await heldSum((a) => creditMovement(fyo, a, p.from, to), holdIn));
+          const heldNet = -heldIn(p.from, to);
           const amount =
             u(tie.outputVat.ledger) - u(tie.inputVat.ledger) + heldNet - v22;
           prevNet = amount;
@@ -639,11 +633,8 @@ export async function vietnam(
           .slice(0, 10);
       const openingNet =
         -(await balanceBefore(fyo, out, start)) -
-        (await balanceBefore(fyo, inp, start)) -
-        (await heldSum(
-          (a) => balanceBefore(fyo, a, start),
-          [...holdOut, ...holdIn]
-        )) -
+        (await inputVatBefore(fyo, inputs, [], start)) -
+        heldBefore(start) -
         fctOpening;
       const opening =
         openingNet > ZERO
@@ -686,11 +677,10 @@ export async function vietnam(
         accounts: [out, inp],
         balance:
           (await creditBalance(fyo, out, asOf)) +
-          (await creditBalance(fyo, inp, asOf)) +
-          (await heldSum(
-            (a) => creditBalance(fyo, a, asOf),
-            [...holdOut, ...holdIn]
-          )) -
+          sum(
+            await Promise.all(inputs.map((a) => creditBalance(fyo, a, asOf)))
+          ) -
+          heldIn('', asOf) -
           fctVatBalance(),
         unpaid:
           sum(
@@ -703,24 +693,43 @@ export async function vietnam(
             : ZERO),
       });
     }
-    // §8.4: held VAT is listed, already in the return.
-    for (const p of pairs.filter(
-      (x) => x.releasedTo === out || x.releasedTo === inp
+    // §8.4: held VAT is listed, already in the return: what each document's
+    // rows still hold (a settlement's count with the invoice they name).
+    const holdings = new Map<string, string>();
+    for (const p of await heldTaxPairs(fyo))
+      if (p.releasedTo === out || inputs.includes(p.releasedTo))
+        holdings.set(p.holding, p.releasedTo);
+    for (const r of heldRows) holdings.set(r.holding, r.releasedTo);
+    for (const [holding, releasedTo] of [...holdings].sort(([a], [b]) =>
+      a.localeCompare(b)
     )) {
-      ans.coveredAccounts.push(p.holding);
-      const docs = await heldByDocument(fyo, p.holding, asOf);
-      const balance = await creditBalance(fyo, p.holding, asOf);
-      if (balance === ZERO && !docs.length) continue;
-      const output = p.releasedTo === out;
+      ans.coveredAccounts.push(holding);
+      const rows = heldRows.filter(
+        (r) => r.holding === holding && r.date <= asOf
+      );
+      const output = releasedTo === out;
+      const side = output ? -1n : 1n;
+      const documents = new Map<
+        string,
+        { schemaName: string; name: string; held: Units }
+      >();
+      for (const r of rows) {
+        const [schemaName, name] = r.invoice
+          ? [output ? 'SalesInvoice' : 'PurchaseInvoice', r.invoice]
+          : [r.schemaName, r.name];
+        const key = `${schemaName}\u0000${name}`;
+        const at = documents.get(key) ?? { schemaName, name, held: ZERO };
+        at.held += side * u(r.amount);
+        documents.set(key, at);
+      }
+      const docs = [...documents.values()].filter((d) => d.held !== ZERO);
+      if (!docs.length) continue;
       ans.held.push({
-        account: p.holding,
-        releasedTo: p.releasedTo,
+        account: holding,
+        releasedTo,
         side: output ? 'output' : 'input',
-        held: output ? balance : -balance,
-        documents: docs.map((d) => ({
-          ...d,
-          held: output ? d.held : -d.held,
-        })),
+        held: sum(docs.map((d) => d.held)),
+        documents: docs.sort((a, b) => a.name.localeCompare(b.name)),
         inReturn: true,
         note: output
           ? 'held VAT, already in [40]: the VAT return counts it on the invoice’s date, and its payment changes nothing there'
