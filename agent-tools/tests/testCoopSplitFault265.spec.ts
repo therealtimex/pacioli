@@ -42,6 +42,7 @@ import {
   withdrawCooperativeMember,
 } from '../cooperative';
 import {
+  distributionCandidates,
   nameDistributionEntry,
   withdrawDistributionEntry,
 } from '../distributionEntry';
@@ -52,6 +53,8 @@ import {
   DISTRIBUTION_SPLIT_NOTE,
   distributionStaleness,
 } from 'models/cooperative/distribution';
+import { memberRows } from 'models/cooperative/cooperative';
+import { countedMarks } from 'models/cooperative/memberTransaction';
 import { approvalsPostingGate } from '../postingGate';
 import {
   draftIncomeDistributionTool,
@@ -474,11 +477,11 @@ test('a return counts on the side of the invoice it returns, whenever the member
     return {
       ...co,
       sold: sold.name,
-      leave: () =>
+      leave: (date = '2026-06-01') =>
         recordCooperativeMember(fyo, {
           action: 'leave',
           party: SECOND,
-          date: '2026-06-01',
+          date,
           ...who,
         } as Any),
       giveBack: async (date: string) => {
@@ -510,6 +513,8 @@ test('a return counts on the side of the invoice it returns, whenever the member
           leftOut: d.notCounted.length,
           // The Business with members page says the same.
           page: Number(b.revenue.internal) / M,
+          others: Number(b.revenue.external) / M,
+          unmarked: Number(b.revenue.unmarked) / M,
         };
       },
     };
@@ -521,6 +526,8 @@ test('a return counts on the side of the invoice it returns, whenever the member
     b: 0,
     leftOut: 0,
     page: 100,
+    others: 0,
+    unmarked: 0,
   };
 
   const late = await books();
@@ -556,6 +563,95 @@ test('a return counts on the side of the invoice it returns, whenever the member
     'an original with no mark: its return is with others too'
   );
   t.deepEqual(await unmarked.figures(), right, 'nothing comes off the members');
+  const listed = await unmarked.call('get_member_business', {
+    fromDate: '2026-01-01',
+    toDate: '2026-12-31',
+  });
+  t.deepEqual(
+    listed.unmarkedInvoices.map((i: Any) => i.name),
+    [unmarked.sold],
+    'the sale with no mark is listed, its return isn’t'
+  );
+
+  // The leaving is dated before the sale itself: the sale was never with a
+  // member, and its credit note isn't either, but it can be drafted.
+  const never = await books();
+  await never.leave('2026-05-01');
+  const undone = await never.giveBack('2026-06-10');
+  t.equal(undone.mark, 'external', 'drafted and posted, with others');
+  const without = { ...right, leftOut: 1 };
+  t.deepEqual(await never.figures(), without, 'and both sides are right');
+
+  // Rejoined before the return, which is marked as with a member: the reason
+  // is still who was a member when it was sold.
+  await recordCooperativeMember(never.fyo, {
+    action: 'admit',
+    party: SECOND,
+    date: '2026-06-02',
+    kind: 'official',
+    ...who,
+  } as Any);
+  await never.fyo.db.update('SalesInvoice', {
+    name: undone.name,
+    memberTransaction: 'internal',
+  });
+  const counts = (
+    await countedMarks(never.fyo, 'SalesInvoice', await memberRows(never.fyo))
+  ).get(undone.name);
+  t.deepEqual(
+    [counts?.mark, counts?.notMember, counts?.followsOriginal],
+    ['external', true, false]
+  );
+
+  // Approved as with a member, then the register changes: what was signed
+  // stays, the note still posts, and it counts on its original's side.
+  const signed = await books();
+  const note = await signed.write('create_draft_credit_note', {
+    invoiceType: 'SalesInvoice',
+    invoice: signed.sold,
+    returnReason: 'Trả hàng (synthetic)',
+    date: '2026-06-10',
+  });
+  const credit = {
+    schemaName: 'SalesInvoice',
+    name: String(note.name ?? note.draft?.name),
+  };
+  const asked = await signed.write('request_approval', credit);
+  await decideApproval(
+    signed.fyo,
+    asked.approval.id,
+    { decision: 'approve', ...who },
+    APPROVER_TOKEN
+  );
+  await signed.leave('2026-05-01');
+  await signed.write('submit_document', credit);
+  const posted = await signed.fyo.doc.getDoc('SalesInvoice', credit.name);
+  t.ok(posted.submitted, 'it posts');
+  t.equal(posted.memberTransaction, 'internal', 'as it was approved');
+  t.deepEqual(await signed.figures(), without);
+
+  // On the purchase side too: a debit note for a bill from a former member.
+  const bought = await books();
+  await bought.invoice('PurchaseInvoice', SECOND, INPUTS, 40 * M);
+  const [bill] = (await bought.fyo.db.getAllRaw('PurchaseInvoice', {
+    fields: ['name', 'memberTransaction'],
+  })) as Any[];
+  t.equal(bill.memberTransaction, 'internal');
+  await bought.leave('2026-05-01');
+  const debit = await bought.write('create_draft_credit_note', {
+    invoiceType: 'PurchaseInvoice',
+    invoice: bill.name,
+    returnReason: 'Trả hàng (synthetic)',
+    date: '2026-06-10',
+  });
+  const debitName = String(debit.name ?? debit.draft?.name);
+  await bought.post('PurchaseInvoice', debitName);
+  t.equal(
+    (await bought.fyo.doc.getDoc('PurchaseInvoice', debitName))
+      .memberTransaction,
+    'external',
+    'a debit note is drafted and posted with others'
+  );
 
   // A draft from before this rule, with the return on the other side: when
   // only that moved, that is the reason it gives.
@@ -833,6 +929,76 @@ test('the owner names the accountant’s entry: the year is done, and no other i
     ),
     'NOT_FOUND',
     'withdrawn once'
+  );
+  t.end();
+});
+
+test('what can’t be named: another year’s distribution, a closing entry, a year already done, no cooperative', async (t) => {
+  const { fyo, write, post, invoice, acc } = await cooperative(false);
+  const who = {
+    approverId: 'human-1',
+    approverKind: 'human' as const,
+    reason: 'Kế toán đã chia (synthetic)',
+  };
+  const why = (work: Promise<unknown>) =>
+    work.then(
+      () => 'accepted',
+      (e: Any) => String(e.details?.reason ?? e.code)
+    );
+  const entry = async () => {
+    const made = await write('create_draft_journal_entry', {
+      date: '2027-02-01',
+      entryType: 'Journal Entry',
+      userRemark: 'Kế toán (synthetic)',
+      lines: [
+        { account: acc('4211'), debit: String(90 * M) },
+        { account: acc('3388'), credit: String(90 * M) },
+      ],
+    });
+    const name = String(made.name ?? made.draft?.name);
+    await post('JournalEntry', name);
+    return name;
+  };
+  const accountants = await entry();
+  const closing = await entry();
+  await fyo.db.update('JournalEntry', {
+    name: closing,
+    entryType: 'Closing Entry',
+  });
+  fyo.doc.removeFromCache('JournalEntry', closing);
+  await invoice('SalesInvoice', MEMBER, INPUTS, 100 * M);
+  const made = await write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  const own = String(made.name ?? made.draft?.name);
+  await post('JournalEntry', own);
+  t.deepEqual(
+    (await distributionCandidates(fyo, '2025-12-31')).map((c) => c.entry),
+    [accountants],
+    'for another year: neither Pacioli’s own of 2026 nor the closing entry'
+  );
+  t.equal(
+    await why(
+      nameDistributionEntry(fyo, {
+        fiscalYear: '2026',
+        entry: accountants,
+        ...who,
+      })
+    ),
+    'DISTRIBUTION_POSTED',
+    'Pacioli’s own is posted: the year is done'
+  );
+  const firm = await cooperative(false, 'tt133');
+  t.equal(
+    await why(
+      nameDistributionEntry(firm.fyo, {
+        fiscalYear: '2026',
+        entry: 'JV-1001',
+        ...who,
+      })
+    ),
+    'NOT_A_COOPERATIVE'
   );
   t.end();
 });

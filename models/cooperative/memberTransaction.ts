@@ -117,6 +117,7 @@ export async function applyMemberTransaction(doc: Doc): Promise<void> {
   // whose mark is what Pacioli computes for the old party and date: it
   // follows the new ones (verifier-2 r186 S3-1). A mark sent with the
   // change, or an official member's "With others", is the owner's.
+  let kept = false;
   if (mark && doc.inserted) {
     const stored = (
       (await doc.fyo.db.getAllRaw(doc.schemaName, {
@@ -124,6 +125,9 @@ export async function applyMemberTransaction(doc: Doc): Promise<void> {
         filters: { name: String(doc.name) },
       })) as Record<string, unknown>[]
     )[0];
+    // A saved return's mark may be signed, so it stays as it is, though the
+    // register changed since: the return counts on its original's side.
+    kept = !!original && String(stored?.[MEMBER_TRANSACTION] ?? '') === mark;
     if (
       stored &&
       String(stored[MEMBER_TRANSACTION] ?? '') === mark &&
@@ -134,11 +138,14 @@ export async function applyMemberTransaction(doc: Doc): Promise<void> {
       if (mark === due(String(stored.party ?? ''), day(stored.date))) mark = '';
     }
   }
-  if (!mark) {
+  // A new return starts as a copy of its original, mark and all: it takes
+  // the side that counts, not one its original can't have.
+  if (!mark || (original && !doc.inserted)) {
     await doc.set(MEMBER_TRANSACTION, due(party, date));
     return;
   }
   if (
+    !kept &&
     mark === 'internal' &&
     due(party, date) !== 'internal' &&
     !isOfficialOn(rows, party, date)
@@ -341,8 +348,10 @@ export async function memberBusiness(
       if (r.mark === 'internal') internal += net;
       else {
         external += net;
-        if (!r.mark && !r.stored) {
-          unmarked += net;
+        // An unmarked sale's return comes off the unmarked amount too. Only
+        // the sale is listed: the return has a mark of its own.
+        if (!r.mark) unmarked += net;
+        if (!r.mark && !r.stored)
           unmarkedInvoices.push({
             schemaName,
             name: r.name,
@@ -350,7 +359,6 @@ export async function memberBusiness(
             date: r.date,
             netTotal: net.toFixed(2),
           });
-        }
       }
     }
     return { internal, external, unmarked };

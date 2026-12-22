@@ -4,6 +4,8 @@
  * 71/2024: in the answer, the CSV and the PDF. No figure moves, and no other
  * company reads it. Synthetic companies only (rule 9).
  */
+import { createHash } from 'crypto';
+import { companyTodaySync } from 'models/companyTimeZone';
 import test from 'tape';
 import type { Fyo } from 'fyo';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
@@ -11,7 +13,8 @@ import setupInstance from 'setup/setupInstance';
 import { getTestFyo } from 'tests/helpers';
 import { COOPERATIVE_STATEMENT_NOTE } from '../cooperativeStatements';
 import { invokeAgentTool } from '../invoke';
-import { packPrintModel } from '../print/packPdf';
+import { taxIdLabel } from '../print/language';
+import { packPrintModel, renderPack } from '../print/packPdf';
 import { AGENT_TOOLS } from '../registry';
 import { getBalanceSheetTool } from '../tools/statements';
 import { handleViewRequest } from '../viewHttp';
@@ -21,14 +24,18 @@ type Any = any;
 const { en, vi } = COOPERATIVE_STATEMENT_NOTE;
 const opened: Fyo[] = [];
 
-async function company(organizationType: string, year = 2026) {
+async function company(
+  organizationType: string,
+  year = 2026,
+  start = `${year}-01-01`
+) {
   const fyo = getTestFyo({});
   const options = await resolveSetupWizardOptions(fyo, {
     companyName: `HTX Báo Cáo ${opened.length} (synthetic)`,
     bankName: 'NH Mẫu',
     country: 'Vietnam',
     organizationType,
-    fiscalYearStart: `${year}-01-01`,
+    fiscalYearStart: start,
   } as NewCompanyOptions);
   await setupInstance(':memory:', options, fyo);
   opened.push(fyo);
@@ -133,6 +140,43 @@ test('the files: a CSV’s last line and the PDF; the figures are the same', asy
     'the lender pack’s paper, at its statements'
   );
   t.notOk(paper(null).includes(JSON.stringify(vi)), 'and only then');
+  // The tool puts it there itself: its bytes are those of the page drawn here.
+  const drawn = async (cooperativeStatements: unknown) =>
+    createHash('sha256')
+      .update(
+        Buffer.from(
+          (
+            await renderPack(
+              packPrintModel(
+                'lender',
+                { ...answer, cooperativeStatements },
+                {
+                  language: 'vi',
+                  taxIdLabel: taxIdLabel(answer.country, 'vi'),
+                  taxId: null,
+                  today: companyTodaySync(fyo),
+                }
+              )
+            )
+          ).bytes
+        )
+      )
+      .digest('hex');
+  const printed = await read('print_pack', {
+    pack: 'lender',
+    testDate: '2026-12-31',
+  });
+  t.equal(printed.sha256, await drawn(COOPERATIVE_STATEMENT_NOTE));
+  t.notEqual(printed.sha256, await drawn(null), 'print_pack prints it');
+});
+
+test('a fiscal year from July: from the year that starts in 2025', async (t) => {
+  const { read } = await company('cooperative', 2024, '2024-07-01');
+  const said = async (date: string) =>
+    'cooperativeNote' in (await read('get_balance_sheet', { date }));
+  t.notOk(await said('2025-06-30'), 'the year that began in 2024: nothing');
+  t.ok(await said('2025-07-01'), 'the next one: said');
+  t.end();
 });
 
 test('the pages’ views carry it, their CSV too', async (t) => {

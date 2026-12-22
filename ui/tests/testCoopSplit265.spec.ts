@@ -7,6 +7,7 @@ import type { DistributionStale } from '../../agent-tools/viewTypes';
 import { ApiError } from '../src/lib/api';
 import * as agentAccess from '../src/lib/agentAccess';
 import { citReturnCsv } from '../src/lib/citReturn';
+import { coopRefusalWords } from '../src/lib/coopRefusal';
 import * as download from '../src/lib/download';
 import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
@@ -714,6 +715,27 @@ test('265: the owner names the accountant’s entry on the page, and takes it ba
   t.end();
 });
 
+test('265: why an entry can’t be the year’s distribution, in each language', (t) => {
+  for (const lang of LANGS) {
+    const said = coopRefusalWords(
+      new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'Server English', {
+        reason: 'DISTRIBUTION_ENTRY_UNFIT',
+        entry: 'JV-1003',
+        yearEnd: '2026-12-31',
+      }),
+      (key, params) => translate(lang, key, params),
+      { day: (d) => d, num: String }
+    );
+    t.ok(
+      said?.startsWith('JV-1003 ') &&
+        said.includes('2026') &&
+        !/[{}]|Server English/.test(said),
+      `${lang}: ${String(said)}`
+    );
+  }
+  t.end();
+});
+
 test('co1: [B4] says purchases paid in cash aren’t checked, on the sheet and in the CSV', async (t) => {
   const { CIT_RETURN_PAYABLE } = await import('../gallery/sample/citReturn');
   const sheet = path.resolve(__dirname, '../src/components/CitReturnSheet.vue');
@@ -826,6 +848,10 @@ test('270: a cooperative’s return names the exempt fund income beside C2', asy
       .split('\r\n')
       .filter((l) => l.startsWith('note,C2,')).length;
   t.deepEqual([noted(coop), noted(CIT_RETURN_PAYABLE)], [1, 0], 'the CSV');
+  t.ok(
+    citReturnCsv(coop).includes(note.replace(/"/g, '""')),
+    'the CSV: the sentence itself'
+  );
   t.end();
 });
 
