@@ -129,7 +129,7 @@ test("fa1's posted-entry action: the page, who matches, and the accountant's way
   );
   t.ok(
     en.includes(
-      'if their period is still open and nothing filed relies on them, an accountant may cancel them and book them again naming the asset'
+      'if their period is still open and nothing filed relies on them, an accountant may cancel them and book them again naming the asset each is depreciation for on both lines (depreciation expense and accumulated depreciation; split by asset if one covers several)'
     ),
     'en: the conservative way kept'
   );
@@ -153,7 +153,9 @@ test("fa1's posted-entry action: the page, who matches, and the accountant's way
     'vi: the entry never changes'
   );
   t.ok(
-    vi.includes('kế toán có thể hủy và ghi lại có tên tài sản'),
+    vi.includes(
+      'kế toán có thể hủy và ghi lại có tên tài sản mà khoản khấu hao đó thuộc về trên cả hai dòng (chi phí khấu hao và hao mòn lũy kế; tách theo từng tài sản nếu thuộc nhiều tài sản)'
+    ),
     'vi: the conservative way kept'
   );
   t.ok(vi.includes('trạng thái chưa đối chiếu'), 'vi: unreconciled meanwhile');
@@ -186,7 +188,7 @@ test('Q1: the draft warning says discard, then match or correct, then draft agai
       "don't post this draft",
       'First discard it: while it is open, it blocks matching.',
       'the owner or a named approver can match them to the asset on the Fixed asset register page',
-      'an accountant may cancel them and book them again naming the asset, if their period is still open',
+      'an accountant may cancel them and book them again naming the asset each is depreciation for on both lines (depreciation expense and accumulated depreciation; split by asset if one covers several), if their period is still open',
       'Then draft the depreciation again.',
     ]),
     'en: in that order'
@@ -196,7 +198,7 @@ test('Q1: the draft warning says discard, then match or correct, then draft agai
       'đừng ghi sổ bản nháp này',
       'Trước hết hãy hủy bản nháp',
       'chủ doanh nghiệp hoặc người duyệt được chỉ định có thể đối chiếu chúng với tài sản trên trang Sổ tài sản cố định',
-      'kế toán có thể hủy chúng và ghi lại có tên tài sản',
+      'kế toán có thể hủy chúng và ghi lại có tên tài sản mà khoản khấu hao đó thuộc về trên cả hai dòng (chi phí khấu hao và hao mòn lũy kế; tách theo từng tài sản nếu thuộc nhiều tài sản)',
       'Rồi lập lại bản nháp khấu hao.',
     ]),
     'vi: in that order'

@@ -18,10 +18,9 @@
  * (a same-batch draft is marked not posted yet), D (a changed basis never
  * hides the entries naming no asset; "may" when the draft may count them),
  * E (the basis sentence per case, a negative due said exactly), F (the way
- * out: reject, discard, match, draft again). Addendum 1 to the basis-dates
- * answer: with later-dated depreciation drafts naming a warned asset, they
- * are discarded too and the months drafted again in date order; with any
- * posted, an accountant decides first and no simple redraft is promised.
+ * out: reject, discard, match, draft again). Task fa5 (issue 250): drafting
+ * the month again takes depreciation dated later into account, so it is only
+ * named; later drafts are discarded too only when they block a match.
  */
 import { computed, reactive } from 'vue';
 import { RouterLink } from 'vue-router';
@@ -30,7 +29,9 @@ import {
   basisCase,
   beyondAmount,
   entrySplit,
+  dueByDate,
   hasLater,
+  holdsLater,
   laterAssets,
   laterCase,
   listedKinds,
@@ -107,7 +108,10 @@ function basisWords(b: BasisWarning): string {
     date: day(b.date),
     schedule: money(b.schedule),
     booked: money(b.bookedOrDrafted),
-    beyond: c === 'beyond' ? money(beyondAmount(b)) : '',
+    beyond:
+      c === 'beyond' || c === 'laterOver' ? money(beyondAmount(b)) : '',
+    left: money(dueByDate(b)),
+    held: money(b.heldLater ?? '0'),
     inService: b.inServiceDate ? day(b.inServiceDate) : '',
     opening: b.openingDate ? day(b.openingDate) : '',
     disposalDate: b.disposal ? day(b.disposal.date) : '',
@@ -128,8 +132,7 @@ function laterList(es: FixedAssetLaterEntry[]): string {
 }
 /**
  * The way out (Product/UX fa3 answer 2): the later-dated facts, then a
- * "What to do" label and each action on its own line, in the three case
- * paths. Steps are whole sentences; the facts name every warned asset and
+ * "What to do" label and each action on its own line. Steps are whole sentences; the facts name every warned asset and
  * each later entry once (verifier fa3 interim 2, A).
  */
 const wayOut = computed((): { facts: string[]; steps: string[] } => {
@@ -141,44 +144,40 @@ const wayOut = computed((): { facts: string[]; steps: string[] } => {
       entries: laterList(laterEntries(props.warnings, kind)),
     });
   const hasDrafts = laterEntries(props.warnings, 'laterDrafts').length > 0;
+  const hasPosted = laterEntries(props.warnings, 'laterPosted').length > 0;
   // Only listed posted entries are matched; this batch's own drafts are
   // corrected or taken out of the batch (agent-dev fa3 R1; verifier I1).
   const listed = listedKinds(props.warnings);
-  const settle = [
-    ...(listed.posted ? [k(listed.inBatch ? 'matchPosted' : 'match')] : []),
-    ...(listed.inBatch ? [k('batchDrafts')] : []),
-  ];
-  if (later.value === 'posted')
-    return {
-      facts: [
-        fact('factPosted', 'laterPosted'),
-        ...(hasDrafts ? [fact('factAlsoDrafts', 'laterDrafts')] : []),
-      ],
-      steps: [
-        k(`notAsIs.${c}`),
-        k('accountant'),
-        ...(hasDrafts ? [k('alsoDrafts')] : []),
-        ...(listed.inBatch ? [k('batchDrafts')] : []),
-      ],
-    };
+  const discard = later.value === 'discard';
   const self = c === 'draft';
-  if (later.value === 'drafts')
-    return {
-      facts: [fact('factDrafts', 'laterDrafts')],
-      steps: [
-        k(self ? 'rejectLater.draft' : `reject.${c}`),
-        k(self ? 'discardLaterSelf' : 'discardLaterAsk'),
-        ...settle,
-        k('againInOrder'),
-      ],
-    };
+  // Verifier fa5 E1: the later entry may be what is wrong, so it is checked
+  // first, and this draft rejected only if it still isn't right after that.
+  const check = props.warnings.some(
+    (w) => w.code === 'DEPRECIATION_BASIS_CHANGED' && holdsLater(w)
+  );
+  const reject =
+    discard && self ? 'rejectLater.draft' : `reject.${c}`;
   return {
-    facts: [],
+    facts: [
+      ...(hasPosted ? [fact('factPosted', 'laterPosted')] : []),
+      ...(hasDrafts
+        ? [fact(discard ? 'factDrafts' : 'factDraftsCounted', 'laterDrafts')]
+        : []),
+    ],
     steps: [
-      k(`reject.${c}`),
-      k(self ? 'discardSelf' : 'discardAsk'),
-      ...settle,
-      k('again'),
+      ...(check ? [k('checkLater'), k(`ifNotRight.${reject}`)] : [k(reject)]),
+      k(
+        discard
+          ? self
+            ? 'discardLaterSelf'
+            : 'discardLaterAsk'
+          : self
+          ? 'discardSelf'
+          : 'discardAsk'
+      ),
+      ...(listed.posted ? [k(listed.inBatch ? 'matchPosted' : 'match')] : []),
+      ...(listed.inBatch ? [k('batchDrafts')] : []),
+      k(discard ? 'againInOrder' : 'again'),
     ],
   };
 });

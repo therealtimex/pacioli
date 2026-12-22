@@ -199,6 +199,7 @@ test('fa3 lib: the identity Approve compares', (t) => {
     ['drafted', { drafted: '1.00' }],
     ['schedule', { schedule: '1.00' }],
     ['booked or drafted', { bookedOrDrafted: '1.00' }],
+    ['held later', { heldLater: '1.00' }],
     ['date', { date: '2026-05-31' }],
     [
       'reason',
@@ -342,9 +343,26 @@ test('fa3 lib: the disclosure, the groups, the basis case', (t) => {
       basisCase(basis({ due: '0', reason: 'notInService' })),
       basisCase(basis({ reason: 'openingCovers' })),
       basisCase(basis({ reason: 'disposed' })),
+      basisCase(basis({ reason: 'disposalDrafted' })),
+      basisCase(basis({ due: '1000.00', heldLater: '5.00' })),
+      basisCase(basis({ due: '0.00', heldLater: '5.00' })),
+      basisCase(basis({ due: '-0.01', heldLater: '5.00' })),
+      basisCase(basis({ due: '1000.00', heldLater: '0.00' })),
     ],
-    ['needs', 'nothing', 'beyond', 'notInService', 'openingCovers', 'disposed'],
-    'each case; a negative due is beyond, never a need'
+    [
+      'needs',
+      'nothing',
+      'beyond',
+      'notInService',
+      'openingCovers',
+      'disposed',
+      'disposalDrafted',
+      'laterPart',
+      'laterAll',
+      'laterOver',
+      'needs',
+    ],
+    'each case; a negative due is beyond, never a need; what later entries hold is said (issue 250)'
   );
   t.end();
 });
@@ -386,44 +404,40 @@ const settleSteps = (l: Listed) => [
   ...(l.posted ? [l.inBatch ? 'matchPosted' : 'match'] : []),
   ...(l.inBatch ? ['batchDrafts'] : []),
 ];
+type Case = 'none' | 'counted' | 'discard';
+const only = (c: string, l: Listed) => [
+  `reject.${c}`,
+  c === 'draft' ? 'discardSelf' : 'discardAsk',
+  ...settleSteps(l),
+  'again',
+];
 const STEPS = {
-  none: (c: string, _also: boolean, l: Listed) => [
-    `reject.${c}`,
-    c === 'draft' ? 'discardSelf' : 'discardAsk',
-    ...settleSteps(l),
-    'again',
-  ],
-  drafts: (c: string, _also: boolean, l: Listed) => [
+  none: only,
+  // Task fa5 (issue 250): later depreciation is counted; the same steps.
+  counted: only,
+  discard: (c: string, l: Listed) => [
     c === 'draft' ? 'rejectLater.draft' : `reject.${c}`,
     c === 'draft' ? 'discardLaterSelf' : 'discardLaterAsk',
     ...settleSteps(l),
     'againInOrder',
   ],
-  posted: (c: string, alsoDrafts: boolean, l: Listed) => [
-    `notAsIs.${c}`,
-    'accountant',
-    ...(alsoDrafts ? ['alsoDrafts'] : []),
-    ...(l.inBatch ? ['batchDrafts'] : []),
-  ],
 };
 const stepWords = (
   lang: Lang,
-  kase: 'none' | 'drafts' | 'posted',
+  kase: Case,
   c: string,
-  alsoDrafts = false,
   listed: Listed = POSTED
 ) =>
-  STEPS[kase](c, alsoDrafts, listed).map((k) =>
+  STEPS[kase](c, listed).map((k) =>
     plain(words(lang)[`fixedAssetWarning.wayOut.${k}`])
   );
 const hasSteps = (
   text: string,
   lang: Lang,
-  kase: 'none' | 'drafts' | 'posted',
+  kase: Case,
   c: string,
   listed: Listed = POSTED
-) =>
-  stepWords(lang, kase, c, false, listed).every((x) => plain(text).includes(x));
+) => stepWords(lang, kase, c, listed).every((x) => plain(text).includes(x));
 const textOfHtml = (html: string) =>
   plain(
     html
@@ -550,6 +564,26 @@ test('fa3 note: the words, the entries, the disclosure, the way out', async (t) 
   t.end();
 });
 
+test('fa5 note: the condition on rejecting, word for word (en)', (t) => {
+  const w = words('en');
+  t.deepEqual(
+    [
+      'reject.approval',
+      'reject.batch',
+      'reject.draft',
+      'rejectLater.draft',
+    ].map((k) => w[`fixedAssetWarning.wayOut.ifNotRight.${k}`]),
+    [
+      "Only if this draft still isn't right after that, reject this request and go on with the next steps. Rejecting doesn't discard the draft.",
+      "Only if this draft still isn't right after that, reject this batch and go on with the next steps. It returns every document in it and discards none.",
+      "Only if this draft still isn't right after that, go on with the next steps. If it waits for approval, have that request rejected.",
+      "Only if this draft still isn't right after that, go on with the next steps. If it or the later ones wait for approval, have those requests rejected.",
+    ],
+    'each page'
+  );
+  t.end();
+});
+
 test('fa3 note: the basis cases and unavailable, in each language', async (t) => {
   for (const lang of LANGS) {
     const w = words(lang);
@@ -577,6 +611,34 @@ test('fa3 note: the basis cases and unavailable, in each language', async (t) =>
           disposal: { entry: 'JV-1090', date: '2026-04-10' },
         }),
       ],
+      [
+        'disposalDrafted',
+        basis({
+          due: '0',
+          reason: 'disposalDrafted',
+          disposal: { entry: 'JV-1090', date: '2026-04-10' },
+        }),
+      ],
+      [
+        'laterPart',
+        basis({
+          drafted: '2100000.00',
+          due: '700000.00',
+          heldLater: '1300000.00',
+        }),
+      ],
+      [
+        'laterAll',
+        basis({ drafted: '2100000.00', due: '0.00', heldLater: '2000000.00' }),
+      ],
+      [
+        'laterOver',
+        basis({
+          drafted: '2100000.00',
+          due: '-300000.00',
+          heldLater: '2300000.00',
+        }),
+      ],
     ];
     for (const [c, b] of cases) {
       const html = await renderNote(
@@ -594,6 +656,70 @@ test('fa3 note: the basis cases and unavailable, in each language', async (t) =>
         t.ok(
           !text.includes('-2'),
           `${lang}: a negative due said in words, not "-"`
+        );
+      if (c.startsWith('later')) {
+        const digits = text.replace(/[\s.,\u00a0\u202f]/g, '');
+        const said = {
+          laterPart: ['700000', '2000000', '1300000'],
+          laterAll: ['2000000'],
+          laterOver: ['2000000', '300000'],
+        }[c as 'laterPart'];
+        t.ok(
+          said.every((n) => digits.includes(n)) && !/-\d{3}/.test(digits),
+          `${lang} ${c}: what is due, held and left, none negative`
+        );
+        t.equal(
+          textsByTest(html, 'fa-way-out-step')[0],
+          plain(w['fixedAssetWarning.wayOut.checkLater']),
+          `${lang} ${c}: the later entries are checked first (verifier fa5 E1)`
+        );
+        // Lead, fa5: rejected only if it isn't right after that, on each page.
+        for (const context of ['approval', 'batch', 'draft'])
+          for (const discard of [false, true]) {
+            const steps = textsByTest(
+              await renderNote(
+                {
+                  warnings: discard
+                    ? [
+                        b,
+                        unlinked([entry('JV-1001', '1.00')], {
+                          laterDrafts: [MAY],
+                        }),
+                      ]
+                    : [b],
+                  currency: 'VND',
+                  context,
+                },
+                lang
+              ),
+              'fa-way-out-step'
+            );
+            const usual = stepWords(
+              lang,
+              discard ? 'discard' : 'counted',
+              context,
+              discard ? POSTED : NEITHER
+            );
+            const reject =
+              discard && context === 'draft'
+                ? 'rejectLater.draft'
+                : `reject.${context}`;
+            t.deepEqual(
+              steps,
+              [
+                plain(w['fixedAssetWarning.wayOut.checkLater']),
+                plain(w[`fixedAssetWarning.wayOut.ifNotRight.${reject}`]),
+                ...usual.slice(1),
+              ],
+              `${lang} ${c} ${context}${
+                discard ? ', a later draft in the way' : ''
+              }: checked, then rejected only if it still isn't right`
+            );
+          }
+      } else
+        t.notOk(
+          text.includes(plain(w['fixedAssetWarning.wayOut.checkLater'])),
+          `${lang} ${c}: nothing later to check`
         );
     }
     const un = await renderNote(
@@ -695,16 +821,28 @@ test('fa3 lib: later-dated depreciation is part of the identity and picks the wa
   t.equal(laterCase(ONE), 'none', 'none');
   t.equal(
     laterCase([unlinked([], { laterDrafts: [APRIL] }), basis()]),
-    'drafts',
-    'drafts only'
+    'discard',
+    'a later draft blocks the match of the entries: discarded too'
   );
   t.equal(
     laterCase([
       unlinked([], { laterDrafts: [APRIL] }),
       basis({ laterPosted: [MAY] }),
     ]),
-    'posted',
-    'any posted wins'
+    'discard',
+    'also with one posted'
+  );
+  t.deepEqual(
+    [
+      laterCase([basis({ laterDrafts: [APRIL] })]),
+      laterCase([unlinked([], { laterPosted: [MAY] })]),
+      laterCase([
+        unlinked([], { asset: 'TS-A' }),
+        basis({ asset: 'TS-B', laterDrafts: [APRIL] }),
+      ]),
+    ],
+    ['counted', 'counted', 'counted'],
+    'nothing to match, posted, or another asset’s: counted (issue 250)'
   );
   t.end();
 });
@@ -723,16 +861,10 @@ test('fa3 note: the way out is a label and one step per line, in each case, cont
   for (const lang of LANGS) {
     const w = words(lang);
     for (const context of ['approval', 'batch', 'draft']) {
-      const cases: [
-        'none' | 'drafts' | 'posted',
-        FixedAssetWarning[],
-        string[],
-        string[],
-        boolean
-      ][] = [
-        ['none', ONE, [], [], false],
+      const cases: [Case, FixedAssetWarning[], string[], string[]][] = [
+        ['none', ONE, [], []],
         [
-          'drafts',
+          'discard',
           [
             unlinked([entry('JV-1001', '2000000.00')], {
               laterDrafts: [APRIL, MAY],
@@ -740,25 +872,31 @@ test('fa3 note: the way out is a label and one step per line, in each case, cont
           ],
           ['factDrafts'],
           ['JV-1105', 'JV-1107'],
-          false,
         ],
         [
-          'posted',
-          [basis({ laterPosted: [APRIL] })],
+          'discard',
+          [
+            unlinked([entry('JV-1001', '2000000.00')], {
+              laterPosted: [APRIL],
+              laterDrafts: [MAY],
+            }),
+          ],
+          ['factPosted', 'factDrafts'],
+          ['JV-1105', 'JV-1107'],
+        ],
+        [
+          'counted',
+          [
+            unlinked([entry('JV-1001', '2000000.00')], {
+              laterPosted: [APRIL],
+            }),
+          ],
           ['factPosted'],
           ['JV-1105'],
-          false,
-        ],
-        [
-          'posted',
-          [basis({ laterPosted: [APRIL], laterDrafts: [MAY] })],
-          ['factPosted', 'factAlsoDrafts'],
-          ['JV-1105', 'JV-1107'],
-          true,
         ],
       ];
-      for (const [c, ws, facts, names, also] of cases) {
-        const what = `${lang} ${context} ${c}${also ? ' and drafts' : ''}`;
+      for (const [c, ws, facts, names] of cases) {
+        const what = `${lang} ${context} ${c}, ${facts.join(' ')}`;
         const html = await renderNote(
           { warnings: ws, currency: 'VND', context, idBase: 'fa-9' },
           lang
@@ -776,7 +914,7 @@ test('fa3 note: the way out is a label and one step per line, in each case, cont
         );
         t.deepEqual(
           textsByTest(html, 'fa-way-out-step'),
-          stepWords(lang, c, context, also),
+          stepWords(lang, c, context),
           `${what}: each action on its own line, in order`
         );
         const factText = textsByTest(html, 'fa-way-out-fact');
@@ -830,41 +968,48 @@ test("fa3 note: only listed posted entries are matched; this batch's drafts are 
     ['mixed', MIXED, (o = {}) => [unlinked([posted, mine], o)]],
     ['basis only', NEITHER, (o = {}) => [basis(o as Partial<BasisWarning>)]],
   ];
-  const laters: ['none' | 'drafts' | 'posted', Record<string, unknown>][] = [
+  const laters: [Case, Record<string, unknown>][] = [
     ['none', {}],
-    ['drafts', { laterDrafts: [MAY] }],
-    ['posted', { laterPosted: [APRIL] }],
+    ['discard', { laterDrafts: [MAY] }],
+    ['counted', { laterPosted: [APRIL] }],
+    ['counted', { laterPosted: [APRIL], laterDrafts: [MAY] }],
   ];
   for (const lang of LANGS)
     for (const context of ['approval', 'batch', 'draft'])
       for (const [what, listed, make] of listedAs)
-        for (const [c, o] of laters) {
+        for (const [k, o] of laters) {
+          // Drafts block a match only where there is something to match.
+          const c =
+            k === 'none'
+              ? k
+              : listed !== NEITHER && o.laterDrafts
+              ? 'discard'
+              : 'counted';
           const html = await renderNote(
             { warnings: make(o), currency: 'VND', context, idBase: 'fa-8' },
             lang
           );
           const steps = textsByTest(html, 'fa-way-out-step');
-          const want = stepWords(lang, c, context, false, listed);
+          const want = stepWords(lang, c, context, listed);
           t.deepEqual(
             steps,
             want,
             `${lang} ${context} ${what}, later ${c}: ${want.length} steps, in order`
           );
         }
-  const count = (l: Listed, c: 'none' | 'drafts' | 'posted') =>
-    STEPS[c]('batch', false, l).join(' ');
+  const count = (l: Listed, c: Case) => STEPS[c]('batch', l).join(' ');
   t.deepEqual(
     [
       count(NEITHER, 'none'),
       count(IN_BATCH, 'none'),
-      count(MIXED, 'drafts'),
-      count(IN_BATCH, 'posted'),
+      count(MIXED, 'discard'),
+      count(IN_BATCH, 'counted'),
     ],
     [
       'reject.batch discardAsk again',
       'reject.batch discardAsk batchDrafts again',
       'reject.batch discardLaterAsk matchPosted batchDrafts againInOrder',
-      'notAsIs.batch accountant batchDrafts',
+      'reject.batch discardAsk batchDrafts again',
     ],
     'no match step without a listed posted entry; one more step for the batch drafts'
   );
@@ -906,8 +1051,8 @@ test('fa3 note: one later draft naming two warned assets: both named, its amount
   );
   for (const lang of LANGS)
     for (const [kind, c, key] of [
-      ['laterDrafts', 'drafts', 'factDrafts'],
-      ['laterPosted', 'posted', 'factPosted'],
+      ['laterDrafts', 'discard', 'factDrafts'],
+      ['laterPosted', 'counted', 'factPosted'],
     ] as const) {
       const fact = async (ws: FixedAssetWarning[]) =>
         textsByTest(
@@ -974,7 +1119,7 @@ test('fa3 note: a later match is named as matched; the cause names later depreci
       lang
     );
     const text = textOfHtml(html);
-    t.ok(html.includes('data-later="posted"'), `${lang}: the posted case`);
+    t.ok(html.includes('data-later="counted"'), `${lang}: the counted case`);
     const tail = plain(
       w['fixedAssetWarning.laterEntryMatch']
         .split('{amount}')[1]
@@ -1044,7 +1189,7 @@ test('fa3 approval page: a later draft discarded, appearing or posted stops the 
   try {
     await waitFor(() => m.byTest('approve').length > 0);
     const wayOut = () => m.byTest('fa-way-out')[0]?.props['data-later'];
-    t.equal(wayOut(), 'drafts', 'at load: May drafted later');
+    t.equal(wayOut(), 'discard', 'at load: May drafted later');
     type(m, 'reason', 'Checked (synthetic)');
     await settle();
     const status = () => plain(m.text('approve-status'));
@@ -1055,8 +1200,8 @@ test('fa3 approval page: a later draft discarded, appearing or posted stops the 
     const changed = plain(w['fixedAssetWarning.changed.changed']);
     for (const [what, later] of [
       ['May discarded', 'none'],
-      ['April drafted', 'drafts'],
-      ['April posted', 'posted'],
+      ['April drafted', 'discard'],
+      ['April posted', 'counted'],
     ]) {
       await m.click('approve');
       await settle(6);

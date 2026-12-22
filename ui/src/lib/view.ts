@@ -2431,8 +2431,15 @@ export type FixedAssetWarning =
       drafted: string;
       schedule: string;
       bookedOrDrafted: string;
+      /** Task fa5 (issue 250): what entries dated later already hold. */
+      heldLater?: string;
       due: string;
-      reason: 'notInService' | 'openingCovers' | 'disposed' | null;
+      reason:
+        | 'notInService'
+        | 'openingCovers'
+        | 'disposed'
+        | 'disposalDrafted'
+        | null;
       disposal?: { entry: string; date: string };
       inServiceDate?: string;
       openingDate?: string;
