@@ -244,16 +244,27 @@ test('V: the empty register before anything is on its accounts ties, as S09 does
     account: sub.name,
     newName: 'Khấu hao nhà cho thuê (thử)',
   });
+  // And another with no number of its own: its parent's says what it is.
+  // The tool refuses one; an account made another way can lack it.
+  await V.doc
+    .getNewDoc('Account', {
+      name: 'Hao mòn nhà cho thuê không mã (thử)',
+      parentAccount: v.acc('2147'),
+      rootType: 'Asset',
+      isGroup: false,
+    })
+    .sync();
   await v.je('2026-02-28', [
     ['632', 1000000],
-    ['Khấu hao nhà cho thuê (thử)', -1000000],
+    ['Khấu hao nhà cho thuê (thử)', -600000],
+    ['Hao mòn nhà cho thuê không mã (thử)', -400000],
   ]);
   const reg = await v.register('2026-02-28');
   const check = await v.s09('2026-02-28');
   t.deepEqual(
     [reg.assets.length, reg.ledger.ties, check.ties, check.reconciliation],
     [0, true, true, []],
-    'investment property (217, and a renamed sub-account of 2147) is in neither answer'
+    'investment property (217, and 2147’s sub-accounts, one renamed and one with no number) is in neither answer'
   );
   t.deepEqual(unregistered(reg), [], 'no unregistered account');
 });
