@@ -115,7 +115,7 @@ Success is `{ "success": true, "result": ... }`. Failure is `{ "success": false,
 
 **Paying a foreign contractor's tax to the State** (Vietnam, issue 235): draft the VAT as Dr `33311` / Cr bank with `links` naming the voucher that withheld it, and the CIT as its own entry, Dr `3334` / Cr bank, for the owner to name on the CIT quarters page (JOURNAL_RECIPES §7a). Without the link the VAT counts as the company's own.
 
-**Foreign-currency invoices:** a party with a `currency` other than the company's gets invoices in that currency. Give `exchangeRate` (the rate on the contract or declaration; never guess one). To pay one, `create_draft_payment` with the amount in that currency and the payment's `exchangeRate`: it drafts a journal entry that books the exchange gain or loss.
+**Foreign-currency invoices:** a party with a `currency` other than the company's gets invoices in that currency. Give `exchangeRate` (the rate on the contract or declaration; never guess one). To pay one, `create_draft_payment` with the amount in that currency and the payment's `exchangeRate`: it drafts a journal entry that books the exchange gain or loss. For đồng on books kept in another currency, give `vndRate` instead, on the invoice and on its payment: the đồng for one unit of the books' currency, as the bank prints it ("25400").
 
 **Quotes** are offers to a customer and never post: `create_draft_quote`, `update_draft_quote`, `get_quote`, `list_quotes`. When the customer accepts, `convert_quote_to_invoice` makes a draft sales invoice that links back to the quote; it then goes through approval like any other draft.
 

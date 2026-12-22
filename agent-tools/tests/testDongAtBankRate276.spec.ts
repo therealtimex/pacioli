@@ -292,6 +292,51 @@ test('an entry saved before still balances when the book rate has moved', async 
     ['-1113671.29', '1000000.03'],
     'at the new book rate, its own row as saved'
   );
+  const { result } = (await invokeAgentTool(fyo, 'get_cash_flow_statement', {
+    fromDate: '2026-11-10',
+    toDate: '2026-11-10',
+    periodicity: 'none',
+  })) as Any;
+  t.deepEqual(
+    [result.exchangeEffect.total, result.reconciles],
+    ['-113671.26', true],
+    'the cash flow statement finds its difference on the bank account'
+  );
+  t.end();
+});
+
+test('the foreign-debts book reads an advance paid before', async (t) => {
+  const old = await entry(
+    [
+      { account: bank, foreignCredit: 25400000000, exchangeRate: RATE },
+      {
+        account: accountName('331'),
+        debit: money('1000000.03'),
+        party: 'NCC',
+      },
+    ],
+    '2026-11-20'
+  );
+  await post('JournalEntry', old.name);
+  const { result } = (await invokeAgentTool(fyo, 'get_accounting_book', {
+    book: 'VN-S13-DNN',
+    fromDate: '2026-11-20',
+    toDate: '2026-11-20',
+  })) as Any;
+  const row = result.sections
+    .flatMap((s: Any) => s.rows)
+    .find((r: Any) => r.kind === 'entry' && r.cells.voucherNo === old.name);
+  t.deepEqual(
+    [
+      row?.foreignFrom,
+      row?.foreignMissing ?? null,
+      row?.cells.exchangeRate,
+      row?.cells.foreignDebit,
+      row?.cells.debit,
+    ],
+    ['moneyLine', null, '25400', '25400000000', '1000000.03'],
+    'its dong from the bank line, its dollars as saved'
+  );
   t.end();
 });
 
