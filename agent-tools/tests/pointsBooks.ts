@@ -25,7 +25,7 @@ let seq = 0;
 
 /** Open for the set-up; `gated` on, it posts only what was approved. */
 let gated = false;
-const gateOfTests = {
+export const gateOfTests = {
   ...approvalsPostingGate,
   check: (...a: Any[]) =>
     ((gated ? approvalsPostingGate : allowAllPostingGateForTests) as Any).check(
@@ -269,7 +269,10 @@ export const why = async (fn: () => Promise<unknown>) => {
 export const TOKEN = 'synthetic-approver-token-201';
 
 /** Through the real gate: asked for, decided and posted. */
-export function gate(b: Books) {
+export function gate(
+  b: Pick<Books, 'fyo' | 'write'>,
+  schemaName: 'SalesInvoice' | 'PurchaseInvoice' = 'SalesInvoice'
+) {
   const withGate = async <T>(fn: () => Promise<T>) => {
     const was = process.env.PACIOLI_APPROVER_TOKEN;
     gated = true;
@@ -298,7 +301,7 @@ export function gate(b: Books) {
       draftedBy: string | null = null
     ) => {
       const r = (await requestApproval(b.fyo, {
-        schemaName: 'SalesInvoice',
+        schemaName,
         name,
         action,
         agentId: 'p',
@@ -307,17 +310,18 @@ export function gate(b: Books) {
       } as Any)) as Any;
       return (r.record ?? r).id as string;
     },
-    askBatch: async (names: string[]) =>
+    /** Drafted by a person, who posts it too; null: by an agent. */
+    askBatch: async (names: string[], draftedBy: string | null = 'Dee') =>
       (
         await requestBatchApproval(b.fyo, {
           documents: names.map((name) => ({
-            schemaName: 'SalesInvoice',
+            schemaName,
             name,
           })) as Any,
           agentId: 'p',
           reason: 'test',
           key: `points-batch-${++seq}`,
-          draftedBy: 'Dee',
+          draftedBy,
         })
       ).batch.id,
     decide: (id: string, verb: 'approve' | 'reject' = 'approve') =>
@@ -325,14 +329,12 @@ export function gate(b: Books) {
     decideBatch: (id: string) =>
       withGate(() => decideBatch(b.fyo, id, decision('approve'), TOKEN)),
     post: (name: string) =>
-      withGate(() =>
-        b.write('submit_document', { schemaName: 'SalesInvoice', name })
-      ),
+      withGate(() => b.write('submit_document', { schemaName, name })),
     postBatch: (id: string) =>
       withGate(() => postUiBatch(b.fyo, id, 'Dee')) as Promise<Any>,
     /** [money, points, value], as stored; and whether it has posted. */
     figures: async (name: string) => {
-      const doc = (await b.fyo.doc.getDoc('SalesInvoice', name, {
+      const doc = (await b.fyo.doc.getDoc(schemaName, name, {
         skipDocumentCache: true,
       })) as Any;
       return {
@@ -387,7 +389,7 @@ export const inOrder = (b: Books) =>
       ];
 
 /** The approval pages' own requests, as the owner or a Delegate. */
-export function pages(b: Books) {
+export function pages(b: Pick<Books, 'fyo' | 'write'>) {
   const g = gate(b);
   const ask = async (extra: Any) =>
     (await g.withGate(() =>
@@ -435,7 +437,7 @@ export async function storedRows(b: Books, names: string[]) {
   return JSON.stringify(out);
 }
 
-/** As the released version asked for approval: worth and batch order not looked at. */
+/** As v0.4.42 asked for approval: worth and batch order not looked at. */
 export async function asBefore273<T>(run: () => Promise<T>): Promise<T> {
   const proto = Invoice.prototype as Any;
   const own = proto.keepReturnedPointsValue;

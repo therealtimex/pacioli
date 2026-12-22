@@ -140,3 +140,24 @@ export function documentTypeName(
   const k = documentTypeKey(schemaName, content);
   return k ? tr(k) : String(schemaName ?? '');
 }
+
+/** "Sales invoice × 2, Credit note × 3": what a batch holds, for its summary. */
+export function batchKinds(
+  tr: (key: string) => string,
+  summary?: {
+    bySchema?: Record<string, number>;
+    returns?: Record<string, number>;
+  } | null
+): string {
+  return Object.entries(summary?.bySchema ?? {})
+    .flatMap(([schemaName, all]) => {
+      const back = summary?.returns?.[schemaName] ?? 0;
+      return [
+        [documentTypeName(tr, schemaName), all - back],
+        [documentTypeName(tr, schemaName, { isReturn: true }), back],
+      ] as const;
+    })
+    .filter(([, n]) => n > 0)
+    .map(([name, n]) => `${name} × ${n}`)
+    .join(', ');
+}

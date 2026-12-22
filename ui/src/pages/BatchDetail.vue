@@ -42,7 +42,7 @@ import {
   shownFindings,
   shownUnavailable,
 } from '../lib/controlFindings';
-import { documentTypeName } from '../lib/docTypes';
+import { batchKinds, documentTypeName } from '../lib/docTypes';
 import { amt, dateRange, day, when } from '../lib/format';
 import { batchStaleClause } from '../lib/incomeDistribution';
 import { driftWords, itemStateText } from '../lib/drift';
@@ -423,11 +423,7 @@ const claimsWithout = computed(
       (i) => (i.claimReceipts?.withoutReceipt ?? 0) > 0
     ).length
 );
-const kinds = computed(() =>
-  Object.entries(batch.value?.summary.bySchema ?? {})
-    .map(([k, n]) => `${typeName(k)} × ${n}`)
-    .join(', ')
-);
+const kinds = computed(() => batchKinds(t, batch.value?.summary));
 
 // #17: an opened invoice's lines as entered, from its live document, only
 // while the batch is current and the live hash is the item's (useEntered).
