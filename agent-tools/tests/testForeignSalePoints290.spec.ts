@@ -247,7 +247,7 @@ test('issue 290: too few points', async (t) => {
     ];
   };
   const said = [
-    [[0, 1080, -1080, 'EARNED_NONE']],
+    [[0, 1080, null, 'EARNED_NONE']],
     [{ party: none, tooMany: 0, tooFew: 0, used: 0 }],
   ];
   t.deepEqual(await checkFirst(), said, 'to check first, not in the sums');

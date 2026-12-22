@@ -386,14 +386,16 @@ function serializeForeignPoints(fyo: Fyo, read: ForeignSalePointsRead) {
     { party: string; tooMany: number; tooFew: number; used: number }
   >();
   const sales = read.sales.map((f) => {
-    const difference = f.rule ? f.points - f.rule.points : null;
+    // Agent-dev on issue 290: earned none isn't "too few" until checked.
+    const difference =
+      f.rule && !f.earnedNone ? f.points - f.rule.points : null;
     const c = customers.get(f.party) ?? {
       party: f.party,
       tooMany: 0,
       tooFew: 0,
       used: read.usedBy.get(f.party) ?? 0,
     };
-    if (difference && !f.earnedNone) {
+    if (difference) {
       c.tooMany += Math.max(difference, 0);
       c.tooFew += Math.max(-difference, 0);
     }
@@ -443,7 +445,7 @@ export const listForeignSalePointsTool: ReadTool = {
   name: 'list_foreign_sale_points',
   kind: 'read',
   description:
-    "Issue 290: posted sales in another currency whose loyalty points differ from the rule (points and tier go by the sale's total in the books' currency, at its own rate; versions up to 0.4.43 counted the sale's own amount). Each: `total` in its currency, `booksTotal`, `points` from it after what its returns took back (used ones count too), `byRule` what they should be, `difference` (positive: too many, negative: too few), `used` how many of the points too many posted sales have already used, and on which (`usedOn`). `returned`: goods of it came back. `byRule` null with `reason` PROGRAM_CHANGED: the program's tiers have changed since, so it can't be worked out. `reason` EARNED_NONE: it earned no points, maybe for another reason (the program was off then): ask the owner, don't call it too few; it isn't in the customer's sums. `customers` sums them per customer; its `used` counts all of the customer's sales at once, so don't add up the sales' own: a sale's own `used` can be 0 while the customer's isn't, so tell the owner the customer's. Changes nothing, and no tool does: tell the owner, with `note`.",
+    "Issue 290: posted sales in another currency whose loyalty points differ from the rule (points and tier go by the sale's total in the books' currency, at its own rate; versions up to 0.4.43 counted the sale's own amount). Each: `total` in its currency, `booksTotal`, `points` from it after what its returns took back (used ones count too), `byRule` what they should be, `difference` (positive: too many, negative: too few), `used` how many of the points too many posted sales have already used, and on which (`usedOn`). `returned`: goods of it came back. `byRule` null with `reason` PROGRAM_CHANGED: the program's tiers have changed since, so it can't be worked out. `reason` EARNED_NONE: it earned no points, maybe for another reason (the program was off then): ask the owner, don't call it too few; its `difference` is null and it isn't in the customer's sums. `customers` sums them per customer; its `used` counts all of the customer's sales at once, so don't add up the sales' own: a sale's own `used` can be 0 while the customer's isn't, so tell the owner the customer's. Changes nothing, and no tool does: tell the owner, with `note`.",
   input: s.object({
     party: s.optional(
       s.string({ max: 200, description: 'One customer. Default: all.' })
