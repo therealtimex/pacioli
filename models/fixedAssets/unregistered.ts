@@ -75,6 +75,8 @@ export interface LaterAsset {
   openingDate: string | null;
   assetAccount: string;
   accumulatedDepreciationAccount: string;
+  inServiceDate: string;
+  openingAccumulated: Money;
 }
 
 interface ChartRow {
@@ -300,7 +302,7 @@ function unregisteredWords(
       first.name
     } jest już zarejestrowany na tym koncie i wchodzi do ewidencji z bilansem otwarcia ${dayIn(
       day,
-      'vi'
+      'pl'
     )}${
       several
         ? `; inne zarejestrowane środki na tym koncie (${
@@ -372,11 +374,14 @@ function unregisteredWords(
  * an asset whose opening is still to come. Its words then name that asset
  * (the earliest), so nobody registers it twice. They say it may explain the
  * difference only when the ledger is above the register, and the asset uses
- * the account as the same kind: nothing else can come from it.
+ * the account as the same kind; on a depreciation account, only when it also
+ * brings depreciation in and was in use by `asOf`. Nothing else can come from
+ * it. (A cost may be booked before the asset is in use.)
  */
 export function laterAssetWords(
   r: AccountReconciliation,
-  later: LaterAsset[]
+  later: LaterAsset[],
+  asOf: string
 ): Words | null {
   if (!r.words || r.state === 'reconciled') return r.words;
   const coming = laterOn(later, r.account);
@@ -386,7 +391,10 @@ export function laterAssetWords(
   const more = moreAssets(coming.length - 1);
   const day = first.openingDate ?? '';
   const explains =
-    r.difference.isPositive() && kindOn(first, r.account) === r.kind;
+    r.difference.isPositive() &&
+    kindOn(first, r.account) === r.kind &&
+    (r.kind === 'asset' ||
+      (first.openingAccumulated.isPositive() && first.inServiceDate <= asOf));
   const may = explains
     ? {
         en: `, so ${

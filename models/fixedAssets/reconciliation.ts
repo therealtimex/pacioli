@@ -390,9 +390,13 @@ export function amountIn(
   return `${negative ? '-' : ''}${grouped}${tail}`;
 }
 
-/** 2026-03-31 (en) / 31/03/2026 (vi). */
-export const dayIn = (d: string, language: 'en' | 'vi') =>
-  language === 'vi' ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : d;
+/** 2026-03-31 (en) / 31/03/2026 (vi) / 31.03.2026 (pl). */
+export const dayIn = (d: string, language: 'en' | 'vi' | 'pl') =>
+  language === 'en'
+    ? d
+    : [d.slice(8, 10), d.slice(5, 7), d.slice(0, 4)].join(
+        language === 'vi' ? '/' : '.'
+      );
 
 const LISTED = 10;
 

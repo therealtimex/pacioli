@@ -611,7 +611,8 @@ export async function openingStanding(fyo: Fyo) {
   const registered = await fixedAssets(fyo);
   const brought = registered.filter((a) => a.openingDate);
   // Task fa4: as S09, 2147 (investment property) isn't in this register,
-  // unless an asset uses it.
+  // unless an asset uses it. "Uses" is any asset at any date here, unlike the
+  // register's, because this answer has no date of its own.
   const used = new Set(
     registered.flatMap((a) => [
       a.assetAccount,

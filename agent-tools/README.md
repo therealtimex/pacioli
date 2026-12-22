@@ -557,20 +557,20 @@ The register counts only the journal lines that name an asset (`fixedAsset`), an
 
     | `reason` | When | What to do |
     |---|---|---|
-    | `NO_REGISTERED_ASSET` | No asset uses it, at any date. | Register its assets, with an opening if their depreciation so far is already booked. |
+    | `NO_REGISTERED_ASSET` | No asset uses it, at any date. | Register its assets, with an opening if their depreciation so far is already booked, unless they are already registered on another account (read the register as at today: an earlier date leaves out assets with a later opening). Then that account looks wrong, and an accountant corrects it. |
     | `OPENING_LATER` | Its registered assets come into the register at a later opening. | Don't register them again. Register only other assets the account holds. |
     | `CREDIT_BALANCE` | A credit on an asset-type account no asset uses. It may be right: the account may hold accumulated depreciation. | If it does, register the assets with this account as their accumulated depreciation account. Otherwise check its entries. |
     | `WRONG_SIDE` | A debit on an accumulated depreciation account, or a credit on an account a later asset uses as its asset account. | Check its entries. |
 
   - `registeredFrom` and `registeredAssets`: the earliest later opening, and the assets with one, earliest first;
   - `words` (en and vi), for the owner. Repeat them as they are.
-- **Register first, match after.** `unlinked` is empty here, and `get_fixed_asset_match_candidates` gives no entries for these accounts until an asset on them is registered.
+- **Matching comes after.** `unlinked` is empty here, and `get_fixed_asset_match_candidates` gives no entries for these accounts until an asset on them is in the register at the date read. For `OPENING_LATER` that is from its opening; don't register it again.
 - **An account that is compared** and also has an asset still to come names that asset at the end of its `words`, so nobody registers it twice.
-- **Can't be registered yet:** land (`create_fixed_asset` needs a residual value below cost) and assets still being built. Their accounts stay in the list.
+- **Can't be registered yet:** land (`create_fixed_asset` needs a residual value below cost) and assets still being built. Their accounts stay in the list when they have a fixed asset type; Vietnam's 241 has none, so it isn't listed.
 - **Not found:** accounts with no type. That is most accumulated depreciation accounts on the Dutch chart, all on the Hungarian one, two on the Nicaraguan one, and TT99's biological assets (215). On the Canadian chart, and for four Dutch accounts, accumulated depreciation has the type Fixed Asset, so it is listed as `CREDIT_BALANCE`.
 - **`get_household_opening_list`'s** `register-equals-ledger` check counts these accounts in `ledger` and names them in `unregisteredAccounts`, with `words` in en, vi and pl.
 
-### Matching posted entries to assets (#246 round 2)
+#### Matching posted entries to assets (#246 round 2)
 
 A person says which assets a posted entry naming no asset belongs to. The entry stays posted as it is: nothing is edited, cancelled or booked again.
 

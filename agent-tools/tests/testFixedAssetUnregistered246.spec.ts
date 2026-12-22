@@ -29,6 +29,10 @@
  * - T: a TT99 company, against S21-DN's check.
  * - O: books that start with an Opening Entry, read as at the day before;
  *   get_micro_status's opening assets leave 2147 out by the same rule.
+ * - I: 2147 with an asset whose opening is still to come: in neither answer
+ *   until that opening, then compared.
+ * - J: depreciation a later asset can't explain: it brings none in, or it
+ *   isn't in use yet at the date read.
  * - S: a US company on the Standard chart (no S09): the register alone; an
  *   account numbered 2147 there is an account like any other.
  */
@@ -216,6 +220,8 @@ function sameAsS09(t: Any, reg: Any, check: Any, what: string) {
 
 const V = getTestFyo({ postingGate: approvalsPostingGate });
 const O = getTestFyo({ postingGate: approvalsPostingGate });
+const I = getTestFyo({ postingGate: approvalsPostingGate });
+const J = getTestFyo({ postingGate: approvalsPostingGate });
 const S = getTestFyo({ postingGate: approvalsPostingGate });
 const W = getTestFyo({ postingGate: approvalsPostingGate });
 const H = getTestFyo({ postingGate: approvalsPostingGate });
@@ -1047,13 +1053,13 @@ test('E: a disabled account counts, a group doesn’t; the words in pl', async (
       )} ma saldo (7\u00a0000\u00a0000), a nie ma na nim żadnego zarejestrowanego środka trwałego: zarejestruj środki z tego konta (z bilansem otwarcia, jeśli ich dotychczasowe umorzenie jest już zaksięgowane).`,
       `${e.acc(
         '2142-01'
-      )} ma saldo (2\u00a0000\u00a0000). Środek TS-C jest już zarejestrowany na tym koncie i wchodzi do ewidencji z bilansem otwarcia 30/04/2026. Nie rejestruj go ponownie. Jeśli konto obejmuje też inne środki, zarejestruj je.`,
+      )} ma saldo (2\u00a0000\u00a0000). Środek TS-C jest już zarejestrowany na tym koncie i wchodzi do ewidencji z bilansem otwarcia 30.04.2026. Nie rejestruj go ponownie. Jeśli konto obejmuje też inne środki, zarejestruj je.`,
       `${e.acc(
         '2141'
-      )} ma saldo (10\u00a0000\u00a0000). Środek TS-A jest już zarejestrowany na tym koncie i wchodzi do ewidencji z bilansem otwarcia 31/03/2026; inne zarejestrowane środki na tym koncie (2) wejdą z własnym bilansem otwarcia. Nie rejestruj ich ponownie. Jeśli konto obejmuje też inne środki, zarejestruj je.`,
+      )} ma saldo (10\u00a0000\u00a0000). Środek TS-A jest już zarejestrowany na tym koncie i wchodzi do ewidencji z bilansem otwarcia 31.03.2026; inne zarejestrowane środki na tym koncie (2) wejdą z własnym bilansem otwarcia. Nie rejestruj ich ponownie. Jeśli konto obejmuje też inne środki, zarejestruj je.`,
       `${e.acc(
         '2111'
-      )} ma saldo po stronie Ma (1\u00a0000\u00a0000), niewłaściwej dla konta wartości początkowej. Środek TS-A jest już zarejestrowany na tym koncie i wchodzi do ewidencji z bilansem otwarcia 31/03/2026; inne zarejestrowane środki na tym koncie (2) wejdą z własnym bilansem otwarcia. Sprawdź zapisy na tym koncie.`,
+      )} ma saldo po stronie Ma (1\u00a0000\u00a0000), niewłaściwej dla konta wartości początkowej. Środek TS-A jest już zarejestrowany na tym koncie i wchodzi do ewidencji z bilansem otwarcia 31.03.2026; inne zarejestrowane środki na tym koncie (2) wejdą z własnym bilansem otwarcia. Sprawdź zapisy na tym koncie.`,
     ],
     'pl: A, B with one and with several, and the wrong side'
   );
@@ -1143,6 +1149,134 @@ test('O: books that start with an Opening Entry, as at the day before', async (t
   );
 });
 
+test('I: 2147 with an asset whose opening is still to come', async (t) => {
+  const i = await company(I, 'fa4i', true);
+  await i.je(
+    '2026-01-01',
+    [
+      ['217', 50000000],
+      ['2147', -5000000],
+      ['4111', -45000000],
+    ],
+    { entryType: 'Opening Entry' }
+  );
+  await i.write('create_fixed_asset', {
+    ...i.opened('IP-2', '50000000', '2026-03-31', '5000000'),
+    assetAccount: '217',
+    accumulatedDepreciationAccount: '2147',
+  });
+  const before = await i.register('2026-03-30');
+  const checkBefore = await i.s09('2026-03-30');
+  t.deepEqual(
+    [
+      unregistered(before),
+      before.ledger.accumulatedDepreciationAccounts,
+      before.ledger.ties,
+      checkBefore.differences,
+      checkBefore.ties,
+    ],
+    [[], [], true, [], true],
+    'before the opening: 2147 is in neither answer, and both tie'
+  );
+  const at = await i.register('2026-03-31');
+  const checkAt = await i.s09('2026-03-31');
+  t.deepEqual(
+    [
+      unregistered(at),
+      at.ledger.accumulatedDepreciationAccounts.map((r: Any) => [
+        r.account,
+        r.register,
+        r.ledger,
+      ]),
+      at.ledger.ties,
+      checkAt.ties,
+    ],
+    [[], [[i.acc('2147'), '5000000.00', '5000000.00']], true, true],
+    'at the opening: 2147 is compared'
+  );
+  t.deepEqual(
+    (await openingStanding(I))?.assets
+      .filter((a) => a.account === i.acc('2147'))
+      .map((a) => [a.left, a.agrees]),
+    [['0.00', true]],
+    'get_micro_status’s opening assets have no date: 2147 is in from the start'
+  );
+});
+
+test('J: a later asset explains depreciation only if it brings some in and was in use', async (t) => {
+  const j = await company(J, 'fa4j', true);
+  const asset = (code: string, accounts: [string, string], extra: Any) =>
+    j.write('create_fixed_asset', {
+      code,
+      name: `Máy thử ${code}`,
+      cost: '60000000',
+      usefulLifeMonths: 60,
+      assetAccount: accounts[0],
+      accumulatedDepreciationAccount: accounts[1],
+      depreciationExpenseAccount: '6422',
+      ...extra,
+    });
+  await j.je('2026-01-05', [
+    ['2111', 120000000],
+    ['2113', 120000000],
+    ['4111', -240000000],
+  ]);
+  await j.je('2026-02-28', [
+    ['6422', 6000000],
+    ['2141', -3000000],
+    ['2143', -3000000],
+  ]);
+  await asset('TS-A', ['2111', '2141'], { inServiceDate: '2026-01-05' });
+  await asset('TS-B', ['2113', '2143'], { inServiceDate: '2026-01-05' });
+  // In use before the dates read below, with no depreciation to bring in.
+  await asset('TS-C', ['2111', '2141'], {
+    inServiceDate: '2026-03-01',
+    openingDate: '2026-04-30',
+    openingAccumulatedDepreciation: '0',
+    remainingLifeMonths: 60,
+  });
+  // Depreciation to bring in, and in use only from 10 April.
+  await asset('TS-D', ['2113', '2143'], {
+    inServiceDate: '2026-04-10',
+    openingDate: '2026-04-30',
+    openingAccumulatedDepreciation: '1000000',
+    remainingLifeMonths: 59,
+  });
+  const says = async (asOf: string, number: string) => {
+    const { ledger } = await j.register(asOf);
+    const r = [
+      ...ledger.assetAccounts,
+      ...ledger.accumulatedDepreciationAccounts,
+    ].find((x: Any) => x.account === j.acc(number));
+    return [
+      r.difference,
+      r.words.en.includes('may explain'),
+      r.words.vi.includes('có thể giải thích'),
+      r.words.en.endsWith("Don't register it again."),
+    ];
+  };
+  t.deepEqual(
+    await says('2026-04-09', '2141'),
+    ['3000000.00', false, false, true],
+    'TS-C brings no depreciation in: it explains none'
+  );
+  t.deepEqual(
+    await says('2026-04-09', '2143'),
+    ['3000000.00', false, false, true],
+    'TS-D isn’t in use the day before: it explains none'
+  );
+  t.deepEqual(
+    await says('2026-04-10', '2143'),
+    ['3000000.00', true, true, true],
+    'TS-D is in use from this day: it may explain some'
+  );
+  t.deepEqual(
+    await says('2026-04-09', '2113'),
+    ['60000000.00', true, true, true],
+    'a cost may be booked before the asset is in use'
+  );
+});
+
 test('S: the Standard chart: an unregistered asset, then one taken off again', async (t) => {
   const c = await company(S, 'fa4s', false);
   t.equal(
@@ -1188,6 +1322,6 @@ test('S: the Standard chart: an unregistered asset, then one taken off again', a
 });
 
 test('close', async (t) => {
-  for (const fyo of [V, O, S, W, H, C, E, T]) await fyo.close();
+  for (const fyo of [V, O, I, J, S, W, H, C, E, T]) await fyo.close();
   t.end();
 });

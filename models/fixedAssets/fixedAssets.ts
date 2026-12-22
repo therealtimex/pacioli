@@ -1031,7 +1031,7 @@ async function readRegister(
               book,
             });
       // Task fa4 (L-4): an asset still to come may be what is missing.
-      reconciliation.words = laterAssetWords(reconciliation, later);
+      reconciliation.words = laterAssetWords(reconciliation, later, asOf);
       out.push({ account, balance, register, reconciliation });
     }
     return out;
