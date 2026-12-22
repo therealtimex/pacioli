@@ -1019,22 +1019,29 @@ The 8% rate ends with 31/12/2026 (`regional/vnVatCut.ts`; Decree 174/2025/NĐ-CP
 
 ## VAT a company can't deduct (issue 287, Vietnam)
 
-A draft that puts VAT on account 133 carries `vatNotDeducted` when the company can't deduct it on that day: a micro-enterprise in tax group 1 or 2, a household business, a landlord. It is a warning: nothing is refused, and what the draft posts is unchanged. It is on the draft's answer (typed, imported, from an order or a receipt; `warning` on a recurring run, a `VAT_NOT_DEDUCTED` warning on an expense claim), on `get_approval` and on the batch (`vatsNotDeducted`).
+A micro-enterprise in tax group 1 or 2, a household business and a landlord can't deduct the VAT on what they buy: it is part of the cost. The day that counts is a bill's `invoiceDate`, else its date.
 
-- **The day** is a bill's `invoiceDate`, else its date; a journal entry's date.
-- **`amount`** is what goes on 133, in the company's currency. `message` says what to do; `way` is the same as a code:
+**A bill** keeps its lines, its VAT and its total as the supplier printed them. Only its posting differs: each line's account takes its share of the VAT, and nothing goes to 133. So draft it as printed, with its tax (typed, imported, from an order, a receipt, a claim or a recurring template). Don't put the VAT in the price yourself. Fixed assets (211) and prepaid costs (242) are then at the price including VAT.
 
-| `way` | The draft | What works |
+- **Goods made from their receipt** (`draft_invoice_from_receipt`): the VAT goes to where the goods are: the stock, the cost of sales for what is sold, the account they were issued to.
+- **`vatInCost`** says it, on the draft's answer, `get_approval` and the batch (`vatsInCost`): `amount`, `message`, and `left`: goods whose VAT, or a price difference, would stay on goods received not yet invoiced (3389). Clear those before `request_approval`:
+
+| `left[].kind` | What it is | What works |
 | --- | --- | --- |
-| `change` | Typed, recurring, from an order | `update_draft_invoice`: the price including VAT, `tax: null` (or `VAT-KKKNT-IN` when the item has a tax). Keep `orderItem` |
-| `again` | Its VAT is stated (an imported list), or `receipts` isn't empty | `discard_draft`, then draft it again with the same series and number |
-| `claim` | An expense claim's VAT invoice | Discard it, file the claim again for the whole amount without `vatInvoice` |
-| `asset`, `posting` | Its line posts to an asset or another account that isn't an expense | Discard it, then a journal entry at the price including VAT |
-| `entry` | A journal entry | Put the VAT on the cost's own account |
+| `price` | The bill's receipt has another price | Correct the one that differs from the supplier's invoice |
+| `notTied` | The goods came in with receipts this bill wasn't made from | `discard_draft`, then make it from that receipt. With `check`, ask the owner which one |
+| `notReceived` | No receipt is known | Post the bill, then `draft_receipt_from_invoice` |
 
-- **`goods`**: the receipt needs the price including VAT too. **`receipts`** names those posted at another price: cancel them and make them again first, or the difference stays on 3389. With `receiptsToCheck`, several unbilled receipts fit and not all of them brought the goods: ask the owner which. If some of the goods are sold, the owner asks the accountant first.
-- **A request already holds the draft:** don't submit it. A waiting one is rejected by the approver first. Under an approved one, `discard_draft` answers `DRAFT_IN_APPROVAL`: `update_draft_invoice` with another line description takes the approval out of date, and then the discard works. An approved journal entry can't be changed or discarded: with the owner's go-ahead, let it post, cancel it, and draft it again. Never post a second entry while the first can still post, or the cost is there twice.
-- **No note** for groups 3 and 4, a micro-enterprise with no group set, or a company of another type, whose VAT method isn't known.
+- **`earlierYear`**: VAT on goods that left the stock in an earlier financial year. The owner asks the accountant first.
+- **A debit note** does what its bill did, whatever the company is by then. Bills posted before this version stay on 133, and so do their notes.
+- **Cancelling a bill** that changed its goods' cost: as for a receipt, later sales that counted it are cancelled first, or keep their cost and are named (`keepsCost`).
+- **A request from before this version** is refused, as the bill would post something else now (`VAT_IN_COST` in a batch): ask for approval again.
+
+**A journal entry** posts the rows it is given. One that puts VAT on 133 carries `vatNotDeducted` (`vatsNotDeducted` on a batch), a warning: put the VAT on the cost's own account. Customs VAT and a foreign contractor's VAT belong in the cost too.
+
+**Reports:** `get_vat_invoice_list` keeps the VAT as printed and marks it (`vatInCost`). `get_vat_return` leaves it out of [24] and [25], and answers `VAT_RETURN_NOT_BY_DEDUCTION` for a household or a landlord, whose return isn't 01/GTGT.
+
+**Nothing changes** for groups 3 and 4, a micro-enterprise with no group set, or a company of another type, whose VAT method Pacioli doesn't know.
 
 ## Chart of accounts (#7)
 
