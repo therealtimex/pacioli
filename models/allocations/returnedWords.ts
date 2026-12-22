@@ -105,18 +105,26 @@ export function returnedWords(
       return {
         en: `${s} has ${en(x.booked)} booked, ${en(above)} more than the ${en(
           x.left
-        )} left after ${list}, so nothing is drafted for it. If a journal entry has already put this right, leave it. If not, cancel its latest allocations until no more than ${en(
-          x.left
-        )} is booked, then draft those months again. If those months are closed, leave them and ask your accountant to take ${en(
+        )} left after ${list}, so nothing is drafted for it. If a journal entry has already put this right, leave it. If not, ${
+          x.left.isZero()
+            ? 'cancel all its allocations, then draft those months again so that the other schedules get theirs'
+            : `cancel its latest allocations until no more than ${en(
+                x.left
+              )} is booked, then draft those months again`
+        }. If those months are closed, leave them and ask your accountant to take ${en(
           above
         )} back in an open month.`,
         vi: `${s} đã ghi sổ ${vi(x.booked)}, nhiều hơn ${vi(
           above
         )} so với số ${vi(
           x.left
-        )} còn lại sau ${list}, nên không lập thêm phân bổ. Nếu đã có bút toán điều chỉnh việc này, hãy để nguyên. Nếu chưa, hãy hủy các bút toán phân bổ gần nhất cho đến khi số đã ghi không quá ${vi(
-          x.left
-        )}, rồi lập lại phân bổ các tháng đó. Nếu các tháng đó đã khóa sổ, hãy để nguyên và nhờ kế toán ghi giảm ${vi(
+        )} còn lại sau ${list}, nên không lập thêm phân bổ. Nếu đã có bút toán điều chỉnh việc này, hãy để nguyên. Nếu chưa, hãy hủy ${
+          x.left.isZero()
+            ? 'tất cả các bút toán phân bổ của lịch này, rồi lập lại phân bổ các tháng đó cho những lịch còn lại'
+            : `các bút toán phân bổ gần nhất cho đến khi số đã ghi không quá ${vi(
+                x.left
+              )}, rồi lập lại phân bổ các tháng đó`
+        }. Nếu các tháng đó đã khóa sổ, hãy để nguyên và nhờ kế toán ghi giảm ${vi(
           above
         )} trong một tháng còn mở.`,
       };

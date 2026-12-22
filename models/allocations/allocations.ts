@@ -41,6 +41,9 @@
  * - **A return of the source** (task al1, #283) lowers what is spread, from
  *   its month on; sourceReturns.ts has the rule. Both answers name it
  *   (`returned`).
+ * - **An account with a balance and no schedule** (task al1, #255) is named
+ *   (`withoutSchedule`, accountsWithoutSchedule.ts), and the states then
+ *   don't tie: it is a reminder, not an error.
  * - **Brought in part-way** (r6: a balance whose earlier months were booked
  *   before the schedule was registered, e.g. by hand): `openingDate` (a
  *   month's last day) with the remaining amount as `total` and the
@@ -67,6 +70,10 @@ import {
   monthRoom,
 } from 'models/schedules/monthRoom';
 import { ModelNameEnum } from 'models/types';
+import {
+  AccountWithoutSchedule,
+  accountsWithoutSchedule,
+} from './accountsWithoutSchedule';
 import { ReturnedState, returnedWords } from './returnedWords';
 import {
   ReturnEffect,
@@ -820,8 +827,12 @@ export async function allocationStates(
   ties: boolean;
   sourceCancelled: CancelledSource[];
   returned: ReturnedSource[];
+  /** #255: a balance in advance that no schedule here covers. */
+  withoutSchedule: AccountWithoutSchedule[];
 }> {
   const states: ScheduleState[] = [];
+  /** Brought in with an opening after `asOf`. */
+  const later: (ScheduleRow & { openingDate: string })[] = [];
   const sourceCancelled: CancelledSource[] = [];
   const returned: ReturnedSource[] = [];
   // The accounts of schedules with a cancelled source: still compared, as
@@ -834,6 +845,8 @@ export async function allocationStates(
     // (verifier-2 r16).
     const from = s.openingDate ?? s.sourceDate;
     if (from && asOf < from) {
+      const { openingDate } = s;
+      if (openingDate && !s.sourceCancelled) later.push({ ...s, openingDate });
       continue;
     }
     if (s.sourceCancelled) {
@@ -886,12 +899,20 @@ export async function allocationStates(
     const remaining = on.reduce((a, s) => a.add(s.remaining), fyo.pesa(0));
     ledger.push({ account, balance, remaining });
   }
+  const withoutSchedule = await accountsWithoutSchedule(
+    fyo,
+    asOf,
+    accounts,
+    later
+  );
   return {
     sourceCancelled,
     returned,
     schedules: states,
     ledger,
-    ties: ledger.every((l) => l.balance.eq(l.remaining)),
+    withoutSchedule,
+    ties:
+      !withoutSchedule.length && ledger.every((l) => l.balance.eq(l.remaining)),
   };
 }
 
