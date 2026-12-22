@@ -171,20 +171,18 @@ export const correctedTaxWords = (
   amount: string,
   updatedOn: string
 ): Label => {
-  const vi = `Đã sửa: trước khi tệp này được cập nhật ngày ${updatedOn}, Pacioli thể hiện`;
-  const en = `Corrected: before this file was updated on ${updatedOn}, Pacioli showed`;
   const said: Label = {
     paid: {
-      local: `${vi} số thuế phát sinh và số thuế đã nộp trong kỳ cao hơn ${amount}. Số cuối kỳ không đổi.`,
-      en: `${en} the period's tax and the tax paid ${amount} higher here. The closing amount is the same.`,
+      local: `Đã sửa: trước khi Pacioli được cập nhật cho đơn vị này ngày ${updatedOn}, sổ này thể hiện số thuế GTGT phát sinh và số thuế GTGT đã nộp trong kỳ cao hơn ${amount}. Số cuối kỳ không đổi.`,
+      en: `Corrected: before Pacioli was updated for this company on ${updatedOn}, this book showed the period's VAT and the VAT paid ${amount} higher. The closing amount is the same.`,
     },
     payable: {
-      local: `${vi} số thuế phải nộp ở đây cao hơn ${amount}.`,
-      en: `${en} the tax payable ${amount} higher here.`,
+      local: `Đã sửa: trước khi Pacioli được cập nhật cho đơn vị này ngày ${updatedOn}, sổ này thể hiện số thuế GTGT phải nộp cao hơn ${amount}.`,
+      en: `Corrected: before Pacioli was updated for this company on ${updatedOn}, this book showed the VAT payable ${amount} higher.`,
     },
     refunded: {
-      local: `${vi} số thuế đầu vào và số thuế đã được hoàn trong kỳ cao hơn ${amount}. Số cuối kỳ không đổi.`,
-      en: `${en} the input tax and the tax refunded ${amount} higher here. The closing amount is the same.`,
+      local: `Đã sửa: trước khi Pacioli được cập nhật cho đơn vị này ngày ${updatedOn}, sổ này thể hiện số thuế GTGT đầu vào và số thuế GTGT đã được hoàn trong kỳ cao hơn ${amount}. Số cuối kỳ không đổi.`,
+      en: `Corrected: before Pacioli was updated for this company on ${updatedOn}, this book showed the input VAT and the VAT refunded ${amount} higher. The closing amount is the same.`,
     },
   }[kind];
   return {

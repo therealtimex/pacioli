@@ -65,7 +65,7 @@ test('the line says the day in the company’s zone, in words, in the CSV too', 
   t.equal(line.updatedOn, '2031-01-01', 'the day in Vietnam');
   t.equal(
     line.words.en,
-    "Corrected: before this file was updated on 2031-01-01, Pacioli showed the period's tax and the tax paid 10000.00 higher here. The closing amount is the same. Keep any copy you signed. If that year's statements were already filed, ask your accountant to correct and explain it in the books of the year you found it."
+    "Corrected: before Pacioli was updated for this company on 2031-01-01, this book showed the period's VAT and the VAT paid 10000.00 higher. The closing amount is the same. Keep any copy you signed. If that year's statements were already filed, ask your accountant to correct and explain it in the books of the year you found it."
   );
   const { csv } = (
     await invokeAgentTool(c.fyo, 'get_accounting_book', {
@@ -76,7 +76,7 @@ test('the line says the day in the company’s zone, in words, in the CSV too', 
     })
   ).result as Any;
   t.ok(csv.includes(line.words.local), 'the CSV, in Vietnamese');
-  t.ok(csv.includes('Corrected: before this file was updated'), 'and English');
+  t.ok(csv.includes('Corrected: before Pacioli was updated'), 'and English');
 
   await c.fyo.db.delete('PatchRun', VAT_MOVES_NOT_PAID);
   t.deepEqual(

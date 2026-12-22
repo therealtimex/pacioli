@@ -202,6 +202,18 @@ test('S3b: tax really paid is still paid, alone, beside a move, and on one accou
     ['14000.00', '11000.00', '3000.00'],
     'two accounts: the same'
   );
+  // One account again, with no sale: 3,000 paid, 500 more found due.
+  await c.journal('2026-10-22', [
+    [d, 3000, 0],
+    ['1111', 0, 3000],
+    ['811', 500, 0],
+    [d, 0, 500],
+  ]);
+  t.deepEqual(
+    await read(),
+    ['14500.00', '14000.00', '500.00'],
+    'one account, no sale: 3,000 paid, 500 due'
+  );
 });
 
 test('S3b: a typed refund that moves the held VAT back with the cash', async (t) => {
@@ -230,6 +242,16 @@ test('S3b, the input side: a supplier’s refund to us isn’t input tax refunde
   t.deepEqual(await read(), ['10000.00', '0.00', '10000.00'], 'bought');
   await c.refund({ of: p, date: '2026-08-10', part: 1 });
   t.deepEqual(await read(), ['5000.00', '0.00', '5000.00'], 'half back');
+  // Beside income the entry isn't a purchase return, so only the move says
+  // the VAT wasn't refunded (as an older write-off to 711 posted it).
+  const name = async (number: string) => held(c, number);
+  await c.journal('2026-08-12', [
+    ['1111', 1000, 0],
+    ['711', 0, 1000],
+    [await name('1331-02'), 0, 1000],
+    [await name('1331-01'), 1000, 0],
+  ]);
+  t.deepEqual(await read(), ['5000.00', '0.00', '5000.00'], 'only moved');
 });
 
 test('VAT held outside the book’s accounts moves too', async (t) => {
