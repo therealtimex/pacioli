@@ -56,8 +56,9 @@ import {
   livePaymentsOf,
   tillSessionDocumentError,
   uncheckableWords,
+  directionCorrectedSentence,
 } from './approvals';
-import type { SignatureCheck } from './approvals';
+import type { DirectionCorrected, SignatureCheck } from './approvals';
 import { currentSubmittingBatch, findBatchItemFor, getBatch } from './batches';
 import { AgentToolError } from './errors';
 import { einvoiceMovedWords } from './einvoiceApproval';
@@ -470,6 +471,7 @@ function batchRefusal(
         now: string;
       } | null;
       einvoiceMoved?: string[];
+      directionCorrected?: DirectionCorrected | null;
     }[];
   },
   currentHash: string,
@@ -551,6 +553,25 @@ function batchRefusal(
     // r184 (verify r138 S3-1): master data the e-invoice prints moved
     // (a buyer's email, a unit name): that's the cause, not the order.
     const moved = unedited.einvoiceMoved ?? [];
+    // Issue 271: it posts the same; only its direction reads otherwise.
+    const direction = unedited.directionCorrected;
+    if (direction)
+      return new AgentToolError(
+        'APPROVAL_STALE',
+        `${label} isn't what approval batch ${
+          unedited.batchId
+        } covers.${directionCorrectedSentence(
+          direction
+        )} Request it again. Nothing was posted.`,
+        {
+          ...details,
+          field: 'name',
+          batchIds: batch.stale,
+          unedited: true,
+          directionCorrected: direction,
+          currentContentHash: currentHash,
+        }
+      );
     return new AgentToolError(
       'APPROVAL_STALE',
       `${label} wasn't edited, but it posts differently than approved in batch ${
