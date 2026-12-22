@@ -1876,6 +1876,29 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       }>(token, 'POST', 'api/approvals/fixed-asset-match', body),
 
     /**
+     * Issue 290: the owner corrects a foreign sale's points by the number
+     * shown; CONFLICT (POINTS_CHANGED) when it is another one by now.
+     */
+    correctLoyaltyPoints: (
+      token: string,
+      body: {
+        sale: string;
+        points: number;
+        currencyWasWhy?: boolean;
+        reason: string;
+        approverId: string;
+        approverKind: 'human';
+      }
+    ) =>
+      call<{
+        party: string;
+        sale: string;
+        points: number;
+        left: number;
+        actionId: string;
+      }>(token, 'POST', 'api/approvals/loyalty-points-correction', body),
+
+    /**
      * Issue 237 round 3: sign off a period's findings as read (`digest`);
      * CONFLICT (FINDINGS_CHANGED, details.digest) when they changed since.
      */

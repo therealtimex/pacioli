@@ -905,6 +905,9 @@ export const OWNER_ONLY_ACTIONS: Record<string, string> = {
   // #139 (task hh5): a landlord's filing choice and allowance spread.
   set_landlord_year:
     'set_landlord_year is not an agent tool: only the owner chooses whether a landlord files once or twice a year and how the 1-billion allowance is spread over the leases, on the approver surface (POST /api/approvals/settings landlordYear). Agents read them with get_landlord_tax.',
+  // Issue 290: points are the customer's money when used.
+  correct_loyalty_points:
+    "correct_loyalty_points is not an agent tool: only the owner corrects the points of a sale in another currency, on the customer's points page (POST /api/approvals/loyalty-points-correction). Agents name the sales with list_foreign_sale_points.",
   // Issue 241 round 2: a lender's covenants are the owner's agreement.
   set_covenants:
     "set_covenants is not an agent tool: only the owner saves a lender's covenants, as a Human on the approver surface (POST /api/approvals/settings covenants). Agents read them with get_covenants.",

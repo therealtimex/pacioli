@@ -31,9 +31,10 @@ import {
   type CustomerLoyalty,
   type EntryState,
   type ForeignSale,
+  type LoyaltyEntry,
   type LoyaltyProgram,
 } from '../lib/lists';
-import { session, t, tn } from '../lib/session';
+import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import { amt, day, decimalsFor, num, today } from '../lib/format';
 import { pointsWords } from '../lib/points';
 import { api, token } from '../lib/useApi';
@@ -42,6 +43,7 @@ import { useBackLink } from '../lib/backLink';
 import { focusFirstFilter, useListPage, withoutPage } from '../lib/listPage';
 import { errorWords } from '../lib/pageState';
 import { focusAfter } from '../lib/focusHeading';
+import PointsCorrection from '../components/PointsCorrection.vue';
 import Badge from '../components/ui/Badge.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
@@ -117,6 +119,7 @@ const STATE: Record<
   redeemed: { key: 'loyalty.state.redeemed', variant: 'info' },
   later: { key: 'loyalty.state.later', variant: 'default' },
   takenBack: { key: 'loyalty.state.takenBack', variant: 'outline' },
+  corrected: { key: 'loyalty.state.corrected', variant: 'outline' },
   notRedeemable: { key: 'loyalty.state.notRedeemable', variant: 'outline' },
 };
 /** Issue 197: points used that no sale gives any more, and on which sales. */
@@ -132,9 +135,57 @@ const FEW = 5;
 const MORE = 20;
 const foreignUpTo = ref(FEW);
 const foreignSales = computed(() => view.data.value?.c.foreignSales ?? []);
-const foreignShown = computed(() =>
-  foreignSales.value.slice(0, foreignUpTo.value)
+/** One that earned none has no entry to say it beside: said in the notice. */
+const foreignNone = computed(() =>
+  foreignSales.value.filter((f) => f.reason === 'EARNED_NONE')
 );
+const foreignShown = computed(() =>
+  foreignNone.value.slice(0, foreignUpTo.value)
+);
+/** By the entry its points were earned with, its first above 0. */
+const foreignOf = computed(() => {
+  const of = new Map<LoyaltyEntry, ForeignSale>();
+  for (const f of foreignSales.value) {
+    const e = view.data.value?.c.entries.find(
+      (x) => x.invoice === f.invoice && x.points > 0 && !x.correction
+    );
+    if (e) of.set(e, f);
+  }
+  return of;
+});
+/** Only those entries (`?only=foreign`), so that each is easy to reach. */
+const onlyForeign = computed(
+  () => route.query.only === 'foreign' && foreignOf.value.size > 0
+);
+async function toggleForeign() {
+  await router.replace({
+    query: {
+      ...withoutPage(route.query),
+      only: onlyForeign.value ? undefined : 'foreign',
+    },
+  });
+  await focusAfter('#loyalty-entries');
+}
+const owner = computed(() => isOwnerSignIn());
+const correcting = ref('');
+/** As the points are now: read again when they had changed. */
+const correctingSale = computed(
+  () => foreignSales.value.find((f) => f.invoice === correcting.value) ?? null
+);
+const corrected = ref('');
+async function onCorrected(words: string) {
+  correcting.value = '';
+  await view.load({ keep: true });
+  corrected.value = words;
+  await focusAfter('#loyalty-corrected');
+}
+/** Its points had changed: the dialog shows the new number, if there is one. */
+async function onChanged() {
+  const sale = correcting.value;
+  await view.load({ keep: true });
+  if (!correctingSale.value?.correction)
+    await onCorrected(t('loyalty.correct.nothing', { sale }));
+}
 /** Some more, never all at once: on to the first sale it added. */
 async function showMoreForeign() {
   const from = foreignUpTo.value;
@@ -156,7 +207,10 @@ onMounted(view.load);
 watch([asOf, () => props.party], () => void view.load());
 watch(
   () => props.party,
-  () => (foreignUpTo.value = FEW)
+  () => {
+    foreignUpTo.value = FEW;
+    corrected.value = '';
+  }
 );
 /**
  * ui r170 (lead's core2 r168 sweep 1): Worth to the company currency's
@@ -188,7 +242,10 @@ const block = computed(() => {
   return !d.c.program && !d.c.entries.length ? 'empty' : 'ready';
 });
 const { page, shown, total } = useListPage(
-  () => view.data.value?.c.entries ?? [],
+  () =>
+    (view.data.value?.c.entries ?? []).filter(
+      (e) => !onlyForeign.value || foreignOf.value.has(e)
+    ),
   '#loyalty-entries'
 );
 </script>
@@ -326,7 +383,15 @@ const { page, shown, total } = useListPage(
         </Notice>
 
         <!-- Issue 290: points counted on the sale's own amount, before the
-             rule. Read only: nothing changes them by itself. -->
+             rule. The owner corrects each beside its entry. -->
+        <Notice
+          v-if="corrected"
+          id="loyalty-corrected"
+          level="note"
+          tabindex="-1"
+          data-test="loyalty-corrected"
+          >{{ corrected }}</Notice
+        >
         <Notice
           v-if="foreignSales.length"
           level="attention"
@@ -334,7 +399,11 @@ const { page, shown, total } = useListPage(
           data-test="loyalty-foreign"
         >
           <div class="space-y-2 mt-1">
-            <ul class="space-y-2">
+            <p>
+              {{ tn('loyalty.foreign.sales', foreignSales.length) }}
+              {{ t('loyalty.foreign.why') }}
+            </p>
+            <ul v-if="foreignShown.length" class="space-y-2">
               <li
                 v-for="(f, i) in foreignShown"
                 :key="f.invoice"
@@ -358,19 +427,28 @@ const { page, shown, total } = useListPage(
                     }`.trim(),
                   })
                 }}</span
+                >{{ ' ' }} <span>{{ foreignWords(f) }}</span
                 >{{ ' ' }}
-                <span>{{ foreignWords(f) }}</span>
+                <Button
+                  v-if="owner && f.correction"
+                  variant="outline"
+                  size="sm"
+                  :aria-label="t('loyalty.correct.title', { sale: f.invoice })"
+                  data-test="loyalty-correct"
+                  @click="correcting = f.invoice"
+                  >{{ t('loyalty.correct.open') }}</Button
+                >
               </li>
             </ul>
             <Button
-              v-if="foreignSales.length > foreignShown.length"
+              v-if="foreignNone.length > foreignShown.length"
               variant="outline"
               size="sm"
               data-test="loyalty-foreign-more"
               @click="showMoreForeign"
               >{{
                 t('loyalty.foreign.showMore', {
-                  count: num(foreignSales.length - foreignShown.length),
+                  count: num(foreignNone.length - foreignShown.length),
                 })
               }}</Button
             >
@@ -384,9 +462,25 @@ const { page, shown, total } = useListPage(
                 })
               }}
             </p>
-            <p>{{ t('loyalty.foreign.why') }}</p>
             <p>{{ t('loyalty.foreign.accountant') }}</p>
           </div>
+          <template v-if="foreignOf.size" #action>
+            <Button
+              variant="outline"
+              size="sm"
+              :aria-pressed="onlyForeign"
+              aria-controls="loyalty-entries"
+              data-test="loyalty-foreign-only"
+              @click="toggleForeign"
+              >{{
+                t(
+                  onlyForeign
+                    ? 'loyalty.foreign.allEntries'
+                    : 'loyalty.foreign.only'
+                )
+              }}</Button
+            >
+          </template>
         </Notice>
 
         <Card as="div" class="overflow-x-auto">
@@ -440,6 +534,42 @@ const { page, shown, total } = useListPage(
                   >
                     {{ t('loyalty.returnOf', { sale: e.returnOf }) }}
                   </div>
+                  <div
+                    v-if="e.correction && e.correction.total !== e.points"
+                    class="text-sm text-text-muted break-words"
+                    data-test="loyalty-entry-correction"
+                  >
+                    {{
+                      t('loyalty.correct.part', {
+                        document: e.invoice,
+                        total: signed(e.correction.total),
+                      })
+                    }}
+                  </div>
+                  <div
+                    v-if="foreignOf.has(e)"
+                    class="text-sm space-y-1 break-words"
+                    data-test="loyalty-entry-foreign"
+                  >
+                    <p>{{ foreignWords(foreignOf.get(e)!) }}</p>
+                    <Button
+                      v-if="owner && foreignOf.get(e)!.correction"
+                      variant="outline"
+                      size="sm"
+                      :aria-label="
+                        t('loyalty.correct.title', { sale: e.invoice })
+                      "
+                      data-test="loyalty-correct"
+                      @click="correcting = e.invoice"
+                      >{{ t('loyalty.correct.open') }}</Button
+                    >
+                    <p
+                      v-else-if="foreignOf.get(e)!.correction"
+                      class="text-text-muted"
+                    >
+                      {{ t('loyalty.correct.ownerOnly') }}
+                    </p>
+                  </div>
                   <div>
                     <Badge
                       :variant="
@@ -454,7 +584,11 @@ const { page, shown, total } = useListPage(
                     >
                   </div>
                 </td>
-                <td role="cell" class="tnum" :data-label="t('loyalty.date')">
+                <td
+                  role="cell"
+                  class="tnum whitespace-nowrap"
+                  :data-label="t('loyalty.date')"
+                >
                   {{ day(e.date) }}
                 </td>
                 <td
@@ -525,5 +659,11 @@ const { page, shown, total } = useListPage(
         </Pager>
       </div>
     </StateBlock>
+    <PointsCorrection
+      :sale="correctingSale"
+      @close="correcting = ''"
+      @changed="onChanged"
+      @done="onCorrected"
+    />
   </main>
 </template>
