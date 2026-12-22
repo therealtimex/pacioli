@@ -89,13 +89,14 @@ test('issue 281: each reason has its words in each language', async (t) => {
     { why: 'RETURNED' },
     { why: 'USED_BY', by: 'StockMovement SMOV-1010' },
     { why: 'CAME_THROUGH', by: 'StockMovement SMOV-1010' },
+    { why: 'BILL_STANDS', by: 'PurchaseInvoice PINV-1004' },
     { why: 'GOODS_WENT_OUT' },
   ] as Partial<KeepsCostRow>[];
   for (const lang of ['en', 'vi', 'pl'] as const)
     for (const r of why) {
       const text = await said([r], lang);
       t.notOk(/keepsCost\.|[{}]/.test(text), `${lang} ${r.why!}: ${text}`);
-      if (r.by) t.ok(text.includes('SMOV-1010'), 'names the other one');
+      if (r.by) t.ok(text.includes(r.by.split(' ')[1]), 'names the other one');
     }
   t.ok(
     (await said([{ why: 'GOODS_WENT_OUT' }])).includes(

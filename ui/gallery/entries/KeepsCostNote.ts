@@ -63,6 +63,11 @@ export default defineEntry({
           },
           { name: 'SHPM-1006', why: 'RETURNED' },
           { name: 'SHPM-1007', why: 'CLOSED', lockDate: '2026-02-28' },
+          {
+            name: 'SHPM-1008',
+            why: 'BILL_STANDS',
+            by: 'PurchaseInvoice PINV-1004',
+          },
         ]),
     },
     {

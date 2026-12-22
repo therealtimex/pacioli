@@ -18,12 +18,19 @@ import {
   splitNote,
 } from 'models/inventory/receiptBilling';
 import { receiptDiscountParts } from 'models/inventory/receiptDiscount';
+import { LaterDocumentsError } from 'models/inventory/stockWorth';
 import { Any, closeAll } from './vatCompany287';
 import { day, Goods, goods, METHODS, VAT } from './vatGoods287';
 
 const ONE = (item: string, quantity = 10, rate = 100000) => [
   { item, quantity, rate },
 ];
+
+/** What a refused cancel says to cancel first, in its order. */
+const goFirst = (e: unknown) =>
+  e instanceof LaterDocumentsError
+    ? e.cancelFirst.map((d) => d.referenceName)
+    : null;
 
 test('#287: a posted note, one line even, whose rule no longer fits', (t) => {
   // Line 1's VAT is just its discount, so it posted nothing; line 2 posted
@@ -362,10 +369,7 @@ for (const method of METHODS) {
         await doc.cancel();
         t.fail(`${doc.name} was cancelled under the bill`);
       } catch (e) {
-        t.ok(
-          String(e).includes(`Cancel ${bill.name} first, then ${doc.name}`),
-          String(e)
-        );
+        t.deepEqual(goFirst(e), [bill.name], String(e));
       }
     }
     const note = await g.noteOf(bill, '2026-08-06', { [a]: 10 });
@@ -384,10 +388,7 @@ for (const method of METHODS) {
       await moved.cancel();
       t.fail('cancelled under the note');
     } catch (e) {
-      t.ok(
-        String(e).includes(`Cancel ${note.name}, ${bill.name} first`),
-        String(e)
-      );
+      t.deepEqual(goFirst(e), [note.name, bill.name], String(e));
     }
     try {
       await bill.cancel();
@@ -429,7 +430,7 @@ for (const method of METHODS) {
       await back.cancel();
       t.fail('the customer’s return was cancelled under the bill');
     } catch (e) {
-      t.ok(String(e).includes(`Cancel ${bill.name} first`), String(e));
+      t.deepEqual(goFirst(e), [bill.name], String(e));
     }
   });
 

@@ -216,9 +216,13 @@ for (const method of METHODS)
     }
     t.comment(`${method}: ${JSON.stringify(count)}`);
     for (const [k, n] of refusals) t.comment(`${n} × ${k}`);
-    t.ok(count.done >= 10, `${count.done} ways out carried out`);
-    t.ok(count.bills > 0, `${count.bills} with a bill among the steps`);
-    t.ok(count.kept > 0, `${count.kept} with a document that stays`);
+    t.ok(count.done > 0, `${count.done} ways out carried out`);
+    // A few histories picked by hand don't have to hold every kind.
+    if (!SEEDS) {
+      t.ok(count.done >= 10, 'enough of them');
+      t.ok(count.bills > 0, `${count.bills} with a bill among the steps`);
+      t.ok(count.kept > 0, `${count.kept} with a document that stays`);
+    }
     t.end();
   });
 
