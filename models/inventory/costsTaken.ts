@@ -231,23 +231,28 @@ async function tooFewLeft(
 }
 
 /**
- * The later document that would be short by `e`, to cancel first as well;
- * null when it stays, or there is none.
+ * The later documents that would be short by `e`, to cancel first as well:
+ * all up to the first that stays, in one go.
  */
-async function shortOne(
+async function shortOnes(
   fyo: Fyo,
   e: ValidationError,
   kept: Map<string, string>
-): Promise<LaterDocument | null> {
-  if (!(e instanceof TooFewGoodsError) || !e.later) return null;
-  const it = { ...e.later, date: e.date };
+): Promise<LaterDocument[]> {
+  if (!(e instanceof TooFewGoodsError) || !e.allShort.length) return [];
   const { lockDate } = await getPeriodLock(fyo);
-  if (kept.has(labelOf(it))) return null;
-  if ((await whyTheyStay(fyo, [it], lockDate)).size) return null;
-  const own = (await storedEntries(fyo, [e.item])).filter(
-    (r) => idOf(r) === idOf(it) && r.quantity < 0
+  const stays = await whyTheyStay(fyo, e.allShort, lockDate);
+  const end = e.allShort.findIndex(
+    (d) => stays.has(labelOf(d)) || kept.has(labelOf(d))
   );
-  return laterDocuments(fyo, own)[0] ?? null;
+  const open = new Set(
+    (end < 0 ? e.allShort : e.allShort.slice(0, end)).map(idOf)
+  );
+  if (!open.size) return [];
+  const own = (await storedEntries(fyo, [e.item])).filter(
+    (r) => r.quantity < 0 && open.has(idOf(r))
+  );
+  return laterDocuments(fyo, own);
 }
 
 /**
@@ -300,6 +305,8 @@ function tooFewError(
  * brought goods in somewhere, as the others' can't fail for their goods.
  */
 export const STEPS_ASKED = 30;
+/** The most times all is asked again because one more turned up. */
+export const ROUNDS_ASKED = 20;
 
 interface Steps {
   /** To cancel before `doc`, the latest first; each can be, in this order. */
@@ -309,8 +316,8 @@ interface Steps {
   below: WorthBelow | null;
   /** One of `first` is there for its goods, not for its cost. */
   goods: boolean;
-  /** More steps than `STEPS_ASKED`: some may ask for more when it's their turn. */
-  more: boolean;
+  /** Set when not all could be asked in advance: in words. */
+  more?: string;
 }
 
 /** `all`, the latest in the ledger first: goods go from one to the next. */
@@ -407,8 +414,11 @@ async function stepsThatFail(
       more.push(...(await costsOfCancel(step, { without, stay })).cancelFirst);
     const e = await tooFewLeft(step, without);
     if (!e) continue;
-    const short = await shortOne(fyo, e, kept);
-    if (short && !first.some((f) => idOf(f) === idOf(short))) more.push(short);
+    const had = new Set(first.map(idOf));
+    const short = (await shortOnes(fyo, e, kept)).filter(
+      (s) => !had.has(idOf(s))
+    );
+    if (short.length) more.push(...short);
     else
       fail.set(idOf(d), {
         why: 'USED_BY',
@@ -435,6 +445,7 @@ async function stepsBefore(doc: Doc): Promise<Steps> {
   const stay = new Map<string, KeepsWhy>();
   const asIs = await cancelWorthBelow(doc);
   let goods = false;
+  let rounds = 0;
   for (;;) {
     const costs = await costsOfCancel(doc, { stay });
     const kept = new Map<string, string>();
@@ -450,6 +461,12 @@ async function stepsBefore(doc: Doc): Promise<Steps> {
     // Until nothing more turns up, or a step can't be cancelled.
     for (;;) {
       const has = new Set(first.map(idOf));
+      const keeps = costs.keeps.filter((k) => !has.has(idOf(k)));
+      if (++rounds > ROUNDS_ASKED && first.length) {
+        const more =
+          'More may follow: not everything could be looked at in advance.';
+        return { first, keeps, below: asIs, goods, more };
+      }
       const add = async (more: LaterDocument[]) => {
         const all = new Map(first.map((d) => [idOf(d), d]));
         for (const d of more) if (!all.has(idOf(d))) all.set(idOf(d), d);
@@ -475,12 +492,14 @@ async function stepsBefore(doc: Doc): Promise<Steps> {
       if (first.length > has.size) continue;
       const e = await tooFewLeft(doc, has);
       if (e) {
-        // With no steps the stock manager's words name who would be short.
-        const short = has.size ? await shortOne(fyo, e, kept) : null;
-        if (!short || has.has(idOf(short)))
+        // With no steps, and nothing that stays, the stock manager's words
+        // name who would be short.
+        const ask =
+          has.size > 0 || costs.keeps.some((k) => k.why !== 'GOODS_WENT_OUT');
+        await add(ask ? await shortOnes(fyo, e, kept) : []);
+        if (first.length === has.size)
           throw tooFewError(doc, e, has, costs.keeps);
         goods = true;
-        await add([short]);
         continue;
       }
       if (first.length)
@@ -490,8 +509,10 @@ async function stepsBefore(doc: Doc): Promise<Steps> {
           ).cancelFirst
         );
       if (first.length > has.size) continue;
-      const keeps = costs.keeps.filter((k) => !has.has(idOf(k)));
-      return { first, keeps, below: asIs, goods, more: steps.unasked };
+      const more = steps.unasked
+        ? `Only the first ${STEPS_ASKED} that brought goods in were looked at in advance: another may ask for more to be cancelled when it is its turn.`
+        : undefined;
+      return { first, keeps, below: asIs, goods, more };
     }
   }
 }
@@ -515,11 +536,7 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
     more,
   } = await stepsBefore(doc);
   if (!cancelFirst.length) return keeps;
-  const mayFollow = more
-    ? [
-        `Only the first ${STEPS_ASKED} that brought goods in were looked at in advance: another may ask for more to be cancelled when it is its turn.`,
-      ]
-    : [];
+  const mayFollow = more ? [more] : [];
   if (below) {
     const all = cancelFirst.map(labelOf);
     throw new LaterDocumentsError(

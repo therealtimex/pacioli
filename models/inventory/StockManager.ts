@@ -5,11 +5,12 @@ import { Money } from 'pesa';
 import { StockLedgerEntry } from './StockLedgerEntry';
 import { SMDetails, SMIDetails, SMTransferDetails } from './types';
 import { getSerialNumbers } from './helpers';
-import { TooFewGoodsError } from './stockWorth';
+import { StockDocument, TooFewGoodsError } from './stockWorth';
 import { isShort, quantityText, shortBy, Total } from './quantities';
 import { getItemVisibility } from 'models/helpers';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import {
+  LaterEntry,
   decimalsOf,
   splitLotsOverUnits,
   stockQuantityAround,
@@ -360,6 +361,7 @@ export class StockManager {
       const balance = new Total(around.before)
         .add(changeBy(others.all, ownKey))
         .add(-quantity);
+      const start = balance.value;
       for (const later of around.later) {
         balance.add(later.quantity);
         if (isShort(0, balance.value)) {
@@ -375,7 +377,13 @@ export class StockManager {
                 balance.value
               )}: a later-dated entry already uses that stock.`,
             ].join('\n'),
-            { ...of, short: shortBy(0, balance.value), date: later.date, later }
+            {
+              ...of,
+              short: shortBy(0, balance.value),
+              date: later.date,
+              later,
+              allShort: allShort(start, around.later),
+            }
           );
         }
       }
@@ -413,6 +421,29 @@ export class StockManager {
       );
     }
   }
+}
+
+/**
+ * Issue 281: the later documents that are short of goods from `start` on, each
+ * once those before it are cancelled. In one read, as there can be thousands.
+ */
+function allShort(start: number, later: LaterEntry[]): StockDocument[] {
+  const id = (e: LaterEntry) => `${e.referenceType}\u0000${e.referenceName}`;
+  const balance = new Total(start);
+  /** What each document has moved here so far. */
+  const moved = new Map<string, Total>();
+  const out = new Map<string, StockDocument>();
+  for (const e of later) {
+    if (out.has(id(e))) continue;
+    balance.add(e.quantity);
+    const own = moved.get(id(e)) ?? new Total();
+    moved.set(id(e), own.add(e.quantity));
+    if (!isShort(0, balance.value)) continue;
+    const { date, referenceType, referenceName } = e;
+    out.set(id(e), { date, referenceType, referenceName });
+    balance.add(-own.value);
+  }
+  return [...out.values()];
 }
 
 class StockManagerItem {

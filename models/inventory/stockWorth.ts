@@ -111,9 +111,14 @@ export class TooFewGoodsError extends ValidationError {
   date: string;
   /** The later document that would be short, where one is. */
   later?: { referenceType: string; referenceName: string };
+  /** Issue 281: it, and those still short once the ones before are cancelled. */
+  allShort: StockDocument[];
   constructor(
     message: string,
-    of: Pick<TooFewGoodsError, 'short' | 'item' | 'location' | 'date' | 'later'>
+    of: Pick<
+      TooFewGoodsError,
+      'short' | 'item' | 'location' | 'date' | 'later'
+    > & { allShort?: StockDocument[] }
   ) {
     super(message);
     this.short = of.short;
@@ -121,6 +126,7 @@ export class TooFewGoodsError extends ValidationError {
     this.location = of.location;
     this.date = of.date;
     this.later = of.later;
+    this.allShort = of.allShort ?? [];
   }
 }
 
