@@ -1127,6 +1127,8 @@ export default language({
     'field.outstandingIn': 'Pozostało do zapłaty ({currency})',
     'field.currency': 'Waluta',
     'field.exchangeRate': 'Kurs wymiany',
+    // Issue 276: a rate for đồng, as the bank prints it (lib/bankRate).
+    'rate.dongFor': '{rate} VND za 1 {currency}',
     'field.referenceId': 'Identyfikator referencyjny',
     'field.clearanceDate': 'Data rozliczenia',
     'field.writeoff': 'Odpis',

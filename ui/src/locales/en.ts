@@ -1043,6 +1043,8 @@ export default language({
     'field.outstandingIn': 'Still owed ({currency})',
     'field.currency': 'Currency',
     'field.exchangeRate': 'Exchange rate',
+    // Issue 276: a rate for đồng, as the bank prints it (lib/bankRate).
+    'rate.dongFor': '{rate} VND for 1 {currency}',
     'field.referenceId': 'Reference id',
     'field.clearanceDate': 'Clearance date',
     'field.writeoff': 'Write-off',

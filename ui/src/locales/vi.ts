@@ -1007,6 +1007,8 @@ export default language({
     'field.outstandingIn': 'Còn phải thanh toán ({currency})',
     'field.currency': 'Tiền tệ',
     'field.exchangeRate': 'Tỷ giá',
+    // Issue 276: a rate for đồng, as the bank prints it (lib/bankRate).
+    'rate.dongFor': '{rate} đồng cho 1 {currency}',
     'field.referenceId': 'Mã tham chiếu',
     'field.clearanceDate': 'Ngày thanh toán',
     'field.writeoff': 'Xóa nợ',

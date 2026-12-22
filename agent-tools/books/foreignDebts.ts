@@ -30,7 +30,11 @@
  *    foreign currency; else the row is a debt in đồng, outside this book and
  *    counted only in the tie to the party book.
  */
-import { atStoredRate, toBooks } from 'models/baseModels/Invoice/bookRate';
+import {
+  atStoredRate,
+  printedRate,
+  toBooks,
+} from 'models/baseModels/Invoice/bookRate';
 import {
   foreignInvoicePosition,
   isForeignCurrencyDoc,
@@ -46,6 +50,7 @@ import {
 } from 'reports/statements/ledger';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { companyCurrency } from '../helpers';
+import { dongOnForeignBooks } from '../vndRate';
 import { remarksOf } from '../ledgerAccounts';
 import { moneyToString } from '../money';
 import { ledgerRows } from '../tools/statements';
@@ -160,8 +165,13 @@ export async function foreignDebtsBook(
   const decimalsOf = (c: string) => getCurrencyMinorUnit(c)?.decimals ?? 2;
   /** An exact decimal string in `c`'s minor unit (pesa's round). */
   const inCurrency = (v: Money, c: string) => v.round(decimalsOf(c));
-  const rateText = (r: number) =>
-    Number.isFinite(r) && r > 0 ? String(Number(r.toFixed(6))) : '';
+  /** Issue 276: đồng on other books, the đồng for one unit of theirs. */
+  const rateText = (r: number, c: string) => {
+    if (!Number.isFinite(r) || !(r > 0)) return '';
+    return dongOnForeignBooks(fyo, c)
+      ? printedRate(r) ?? String(Number((1 / r).toFixed(2)))
+      : String(Number(r.toFixed(6)));
+  };
   const chart = await chartOf(fyo);
   const codeOrName = (a: string) => chart.code(a) ?? a;
   const day = (e: LedgerEntry) => e.date!.toISOString().slice(0, 10);
@@ -408,7 +418,10 @@ export async function foreignDebtsBook(
     return {
       currency: String(against[0].currency),
       foreign,
-      rate: rateText(net.abs().float / foreign.abs().float),
+      rate: rateText(
+        net.abs().float / foreign.abs().float,
+        String(against[0].currency)
+      ),
     };
   };
 
@@ -458,7 +471,7 @@ export async function foreignDebtsBook(
       return {
         line,
         currency,
-        rate: rateText(netOf(e).abs().float / foreign.float),
+        rate: rateText(netOf(e).abs().float / foreign.float, currency),
       };
     }
     // Money out of the currency: the bank line at its book rate, the
@@ -472,7 +485,11 @@ export async function foreignDebtsBook(
       lineNet(line).isNegative() === netOf(e).isNegative()
     )
       return { missing: 'amountsDiffer' };
-    return { line, currency, rate: rateText(Number(line.exchangeRate)) };
+    return {
+      line,
+      currency,
+      rate: rateText(Number(line.exchangeRate), currency),
+    };
   };
 
   const classify = (e: LedgerEntry): Classified => {
@@ -511,7 +528,7 @@ export async function foreignDebtsBook(
         return row({
           currency: own.currency,
           foreign: own.net,
-          rate: rateText(net.abs().float / own.net.abs().float),
+          rate: rateText(net.abs().float / own.net.abs().float, own.currency),
           from: 'row',
           invoices,
         });
@@ -535,7 +552,7 @@ export async function foreignDebtsBook(
       return row({
         currency,
         foreign: net.isNegative() ? total.neg() : total,
-        rate: rateText(Number(d.exchangeRate)),
+        rate: rateText(Number(d.exchangeRate), currency),
         from: 'invoice',
         invoices: [ofDoc],
       });

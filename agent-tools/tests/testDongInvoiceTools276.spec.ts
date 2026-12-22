@@ -6,6 +6,7 @@
 import { decideBatch } from 'agent-tools/batches';
 import { invokeAgentTool } from 'agent-tools/invoke';
 import { approvalsPostingGate } from 'agent-tools/postingGate';
+import { printModel } from 'agent-tools/print/printModel';
 import { accountName, setupVnTestFyo } from 'agent-tools/tests/vnFixture';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
@@ -49,7 +50,9 @@ async function post(schemaName: string, name: string) {
   await decideBatch(fyo, r.batch.id, decision as Any, TOKEN);
   const done = await write('submit_batch', { batchId: r.batch.id });
   if (!(await fyo.getValue(schemaName, name, 'submitted')))
-    throw new Error(`${name} did not post: ${JSON.stringify(done).slice(0, 900)}`);
+    throw new Error(
+      `${name} did not post: ${JSON.stringify(done).slice(0, 900)}`
+    );
 }
 const lines = (rate: string, tax: string | null = null) => [
   { item: 'X', quantity: 1, rate, tax },
@@ -101,6 +104,11 @@ test('a bill in dong at the bank rate', async (t) => {
   t.deepEqual(
     [pi.currency, pi.vndRate, pi.grandTotal, pi.baseGrandTotal],
     ['VND', '25400', '279400000.00', '11000.00']
+  );
+  t.deepEqual(
+    (await printModel(fyo, 'PurchaseInvoice', pi.name)).dongRate,
+    { rate: '25400', currency: 'USD' },
+    'printed so too'
   );
   const round = await write(
     'create_draft_purchase_invoice',

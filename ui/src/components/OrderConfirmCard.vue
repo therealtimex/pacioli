@@ -13,6 +13,7 @@ import { contentOf, taxRowsByRate, type Approval } from '../lib/view';
 import { signOffCompare } from '../lib/orders';
 import { documentTypeName } from '../lib/docTypes';
 import { t } from '../lib/session';
+import { shownRate } from '../lib/bankRate';
 import { amt, day, num } from '../lib/format';
 import Alert from './ui/Alert.vue';
 import Card from './ui/Card.vue';
@@ -87,7 +88,9 @@ const compare = computed(() =>
       <span v-if="foreign" data-test="confirm-rate">{{
         t('confirm.rate', {
           currency: currency ?? '',
-          rate: c.exchangeRate ? num(c.exchangeRate) : '—',
+          rate: c.exchangeRate
+            ? shownRate(c.exchangeRate, currency, companyCurrency)
+            : '—',
         })
       }}</span>
     </p>

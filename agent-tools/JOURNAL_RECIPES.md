@@ -196,6 +196,8 @@ A general journal or trial balance kept elsewhere (an NKC, a CĐSPS) has VND onl
 
 ### 8f. Settling an invoice in a foreign currency (#5)
 
+An invoice in đồng on books kept in another currency is paid with `vndRate`, the đồng for one unit of the books' currency (#276), from a đồng account or one in the books' currency.
+
 A USD invoice in a VND company (party in USD, `exchangeRate` on the invoice) is paid with `create_draft_payment`: `amount` in USD and the bank advice's `exchangeRate`. It drafts the journal entry; written by hand it is:
 
 ```json

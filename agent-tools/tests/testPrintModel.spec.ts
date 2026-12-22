@@ -960,6 +960,24 @@ test('refusals', async (t) => {
   t.end();
 });
 
+test('issue 276: the rate of a document in VND, as the bank prints it', async (t) => {
+  const model = await printModel(fyo, 'SalesInvoice' as Any, invoice);
+  const out = await getPdfEngine().render(
+    {
+      ...model,
+      currency: 'VND',
+      exchangeRate: 1 / 25400,
+      dongRate: { rate: '25400', currency: 'USD' },
+    },
+    { fontDirs: [] }
+  );
+  t.ok(
+    out.texts.includes('Currency: VND (rate 25,400 VND for 1 USD)'),
+    out.texts.filter((x) => /VND|rate/.test(x)).join(' | ')
+  );
+  t.end();
+});
+
 test('sweep 12-19 (pw1 FU 4): the header’s exchange rate in the company’s number style', async (t) => {
   const model = await printModel(fyo, 'SalesInvoice' as Any, invoice);
   const out = await getPdfEngine().render(
