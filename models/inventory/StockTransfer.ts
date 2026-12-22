@@ -664,10 +664,12 @@ export abstract class StockTransfer extends Transfer {
   }
 
   async _validateHasReturnDocs() {
-    if (!this.name || !this.isCancelled) {
-      return;
-    }
+    if (this.isCancelled) await this.assertNoReturnDocs();
+  }
 
+  /** Refuses while a return of it stands, which has to be cancelled first. */
+  async assertNoReturnDocs() {
+    if (!this.name) return;
     // Pacioli (lead core2-task r9 item 5c): a cancelled return no longer
     // blocks the cancel; a draft or posted one still does.
     const returnDocs = await this.fyo.db.getAll(this.schemaName, {

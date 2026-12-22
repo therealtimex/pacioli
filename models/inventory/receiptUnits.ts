@@ -21,7 +21,7 @@
  * walk over a receipt's units has to keep to the same rule.
  *
  * A bill's split stands on the documents it read (`documents`): none of them
- * can be cancelled under it (assertNoVatSplitReads). One posted after the
+ * can be cancelled under it (vatReaders.ts). One posted after the
  * bill but dated before it was not read: its units' share waits for the next
  * lot, as for a discount.
  */

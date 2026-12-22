@@ -120,9 +120,13 @@ export class PurchaseInvoice extends Invoice {
    * Issue 221: not while a correction of its discount stands, nor a receipt
    * return that went back at the price less its discount.
    */
-  async beforeCancel(): Promise<void> {
+  async assertNothingStands(without?: Set<string>): Promise<void> {
     await assertNoCorrectionStands(this);
-    await assertNoDiscountedReturnStands(this);
+    await assertNoDiscountedReturnStands(this, without);
+    await super.assertNothingStands(without);
+  }
+
+  async beforeCancel(): Promise<void> {
     await super.beforeCancel();
     // Issues 221, 287: later goods went out at a cost that counted it.
     await assertCancelCosts(this);

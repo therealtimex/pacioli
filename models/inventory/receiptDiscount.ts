@@ -24,7 +24,6 @@
  */
 import { toBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
-import { ValidationError } from 'fyo/utils/errors';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
 import { foreignBaseAmounts } from 'models/baseModels/Invoice/foreignInvoice';
@@ -930,83 +929,4 @@ export async function removeDiscountStock(doc: Doc): Promise<void> {
     referenceType: doc.schemaName,
     referenceName: doc.name!,
   });
-}
-
-/**
- * Issue 287 (core-dev S2-1): refuses cancelling a movement, a sale or a
- * return that a posted bill or debit note read to say where its goods were.
- * The bill added its VAT to them there. With the document cancelled, the VAT
- * would stay behind: on a lot that is gone, or on the account of an issue
- * that never was. A discount alone (issue 221) is not checked.
- */
-export async function assertNoVatSplitReads(doc: Doc): Promise<void> {
-  const { fyo } = doc;
-  const cancelling = String(doc.name);
-  if (!receivedNotBilledAccount(fyo) || !isVietnamCompany(fyo)) return;
-  const live = { submitted: true, cancelled: false, vatPostedTo: 'Cost' };
-  const invoices = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
-    fields: ['name', 'backReference', 'returnAgainst'],
-    filters: live,
-  })) as Record<string, string | null>[];
-  const bills = invoices.filter((i) => !i.returnAgainst && i.backReference);
-  if (!bills.length) return;
-  const items = [
-    ...new Set(
-      (
-        (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
-          fields: ['item'],
-          filters: { referenceType: doc.schemaName, referenceName: doc.name! },
-        })) as { item: string }[]
-      ).map((r) => r.item)
-    ),
-  ];
-  if (!items.length) return;
-  const names = invoices.map((i) => i.name!);
-  const times = await postedAt(fyo, [...names, doc.name!]);
-  const mine = times.get(doc.name!) ?? (await stockPostedAt(doc));
-  const reading: string[] = [];
-  for (const bill of bills) {
-    const receipt = bill.backReference!;
-    // The bill, and the notes against it, that posted after the document.
-    const after = [
-      bill,
-      ...invoices.filter((n) => n.returnAgainst === bill.name),
-    ].filter((i) => (times.get(i.name!) ?? '') > mine);
-    if (!after.length || receipt === doc.name) continue;
-    const invoice = (await fyo.doc.getDoc(
-      ModelNameEnum.PurchaseInvoice,
-      bill.name!
-    )) as Invoice;
-    const raised = (await receiptLineDiscounts(invoice))
-      .filter((l) => l.raised && items.includes(l.item))
-      .map((l) => l.item);
-    if (!raised.length) continue;
-    const { documents } = await unitsGone(fyo, receipt, [...new Set(raised)]);
-    if (documents.has(doc.name!))
-      reading.push(...after.map((i) => i.name!).reverse());
-  }
-  if (!reading.length) return;
-  const list = reading.join(', ');
-  throw new ValidationError(
-    `${cancelling} can't be cancelled while ${list} ${
-      reading.length > 1 ? 'stand' : 'stands'
-    }: the VAT on ${
-      reading.length > 1 ? 'them' : 'it'
-    } is part of the goods' cost, and it was put where ${cancelling} says the goods went. Cancel ${list} first${
-      reading.length > 1 ? ', in that order' : ''
-    }, then ${cancelling}. Then record ${
-      reading.length > 1
-        ? 'those that are still right again, the earliest first'
-        : `${list} again, if it is still right`
-    }.`
-  );
-}
-
-/** When a document with no ledger row (a move) posted: its stock entries. */
-async function stockPostedAt(doc: Doc): Promise<string> {
-  const rows = (await doc.fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
-    fields: ['created'],
-    filters: { referenceType: doc.schemaName, referenceName: doc.name! },
-  })) as { created: string }[];
-  return rows.map((r) => String(r.created)).sort()[0] ?? '';
 }

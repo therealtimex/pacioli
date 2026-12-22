@@ -7434,6 +7434,8 @@ export default language({
       'Giữ nguyên vì hàng đã chuyển tiếp vào {by}, là chứng từ được giữ nguyên.',
     'keepsCost.why.CAME_THROUGH':
       'Giữ nguyên vì hàng đã đi qua {by}, là chứng từ được giữ nguyên.',
+    'keepsCost.why.BILL_STANDS':
+      'Giữ nguyên vì thuế GTGT của {by}, là chứng từ được giữ nguyên, đã được tính vào giá hàng theo chứng từ này.',
     'keepsCost.why.GOODS_WENT_OUT':
       'Không phải làm lại gì cho chứng từ này.',
     'keepsCost.showAll':

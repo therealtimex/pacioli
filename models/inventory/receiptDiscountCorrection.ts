@@ -476,7 +476,9 @@ export async function assertNoCorrectionStands(invoice: Doc): Promise<void> {
  * before the invoice went back at the full price and does not stop it.
  */
 export async function assertNoDiscountedReturnStands(
-  invoice: Doc
+  invoice: Doc,
+  /** `sourceOf`: as if these were cancelled already. */
+  without?: Set<string>
 ): Promise<void> {
   const fyo = invoice.fyo;
   if (invoice.get('isReturn')) return;
@@ -496,7 +498,7 @@ export async function assertNoDiscountedReturnStands(
     },
   })) as unknown[];
   if (!split.length) return;
-  await refuseWhileReturnsStand(invoice, invoice, 'invoice');
+  await refuseWhileReturnsStand(invoice, invoice, 'invoice', without);
 }
 
 /**
@@ -526,7 +528,8 @@ export async function assertNoReturnStandsOnCorrection(
 async function refuseWhileReturnsStand(
   invoice: Doc,
   what: Doc,
-  kind: 'invoice' | 'entry'
+  kind: 'invoice' | 'entry',
+  without?: Set<string>
 ): Promise<void> {
   const fyo = invoice.fyo;
   const receipt = invoice.get('backReference') as string | undefined;
@@ -537,7 +540,11 @@ async function refuseWhileReturnsStand(
       fields: ['name', 'date'],
       filters: { returnAgainst: receipt, submitted: true, cancelled: false },
     })) as { name: string; date: Date | string }[]
-  ).filter((r) => day(r.date) >= from);
+  ).filter(
+    (r) =>
+      day(r.date) >= from &&
+      !without?.has(`${ModelNameEnum.PurchaseReceipt}:${r.name}`)
+  );
   if (!returns.length) return;
   const names = returns.map((r) => r.name);
   const whose =

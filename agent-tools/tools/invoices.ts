@@ -33,7 +33,7 @@ import {
   setLineDimensions,
 } from '../lineDimensions';
 import { Fyo } from 'fyo';
-import { costsOfCancel } from 'models/inventory/costsTaken';
+import { keepsOfCancel } from 'models/inventory/costsTaken';
 import { dimensionKey } from 'models/inventory/lineAllocation';
 import { Doc } from 'fyo/model/doc';
 import { Money } from 'pesa';
@@ -2192,7 +2192,7 @@ export const cancelDocument: WriteTool = {
     const program = await redeemedProgramState(fyo, doc);
     // Issue 281: the later documents that keep a cost that counted it, as
     // they are now: a sale made since the approval among them.
-    const { keeps } = await costsOfCancel(doc);
+    const keeps = await keepsOfCancel(doc);
     await call.attach(input.schemaName, input.name);
     try {
       await postOrRefuse(doc, () => doc.cancel());

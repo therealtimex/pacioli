@@ -11,7 +11,7 @@
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
-import { costsOfCancel, KeepsCost } from 'models/inventory/costsTaken';
+import { KeepsCost, keepsOfCancel } from 'models/inventory/costsTaken';
 import {
   invoicesBehind,
   labelOf,
@@ -85,6 +85,13 @@ function because(k: KeepsCost): string {
       return `which stays because its goods went on into ${k.by}`;
     case 'CAME_THROUGH':
       return `which stays because its goods came through ${k.by}`;
+    case 'BILL_STANDS':
+      return `which stays because the VAT on ${
+        k.by
+      }, which stays, was put where it says the goods went (${k.because.replace(
+        /\.$/,
+        ''
+      )})`;
     case 'GOODS_WENT_OUT':
       return 'which would have cost something else without it, and needs nothing done again';
   }
@@ -160,5 +167,5 @@ export async function withKeepsCost(
     skipDocumentCache: true,
   });
   // Once it is cancelled its stock entries are gone: there is nothing to say.
-  return saidKeepsCost(doc, (await costsOfCancel(doc)).keeps);
+  return saidKeepsCost(doc, await keepsOfCancel(doc));
 }

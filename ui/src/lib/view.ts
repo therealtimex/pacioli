@@ -218,6 +218,7 @@ export interface KeepsCostRow {
     | 'INVOICED'
     | 'USED_BY'
     | 'CAME_THROUGH'
+    | 'BILL_STANDS'
     | 'GOODS_WENT_OUT';
   lockDate?: string;
   invoices?: string[];

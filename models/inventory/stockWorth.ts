@@ -72,7 +72,7 @@ export interface LaterDocument extends StockDocument {
  * those to cancel first, the latest first, for who has to do it.
  */
 export class LaterDocumentsError extends ValidationError {
-  reason: 'STOCK_WORTH_BELOW_ZERO' | 'GOODS_USED_LATER';
+  reason: 'STOCK_WORTH_BELOW_ZERO' | 'GOODS_USED_LATER' | 'BILL_STANDS';
   cancelFirst: LaterDocument[];
   /** Those that keep their cost in any case (costsTaken.ts: KeepsCost). */
   keeps: LaterDocument[];

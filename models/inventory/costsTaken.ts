@@ -73,7 +73,9 @@ import {
   whyTheyStay,
   WorthBelow,
 } from './stockWorth';
+import { postedAt } from './receiptBilling';
 import { postedBefore } from './stockOrder';
+import type { StockTransfer } from './StockTransfer';
 import type { Transfer } from './Transfer';
 import { ValuationMethod } from './types';
 import {
@@ -89,6 +91,7 @@ import {
   Valuer,
   valuedEntries,
 } from './valuation';
+import { VatReader, vatReaders, vatReadersMemo } from './vatReaders';
 
 /** Why a later document keeps its cost. */
 export type KeepsWhy =
@@ -97,6 +100,8 @@ export type KeepsWhy =
   | { why: 'USED_BY'; by: string }
   /** What its goods came through stays. */
   | { why: 'CAME_THROUGH'; by: string }
+  /** Issue 287: a bill's VAT was put where it says the goods went. */
+  | { why: 'BILL_STANDS'; by: string; because: string }
   /** The cancelled document took goods out: nothing has to be done again. */
   | { why: 'GOODS_WENT_OUT' };
 
@@ -217,6 +222,10 @@ export function whyItKeeps(k: KeepsCost): string {
       return `goods of ${labelOf(k)} went on into ${k.by}, which stays`;
     case 'CAME_THROUGH':
       return `the goods of ${labelOf(k)} came through ${k.by}, which stays`;
+    case 'BILL_STANDS':
+      return `the VAT on ${k.by}, which stays, was put where ${labelOf(
+        k
+      )} says the goods went (${k.because.replace(/\.$/, '')})`;
     case 'GOODS_WENT_OUT':
       return `nothing has to be done again for ${labelOf(k)}`;
     default:
@@ -311,7 +320,8 @@ function tooFewError(
 
 /**
  * The most steps whose own cancel is asked in advance: only of those that
- * brought goods in somewhere, as the others' can't fail for their goods.
+ * brought goods in somewhere, or value, as the others' can't fail for their
+ * goods. Which bills read a step (vatReaders.ts) is asked of all of them.
  */
 export const STEPS_ASKED = 30;
 
@@ -325,9 +335,18 @@ interface Steps {
   goods: boolean;
   /** More steps than `STEPS_ASKED`: some may ask for more when it's their turn. */
   more: boolean;
+  /** Some of `first` counted `doc`; else they are there for its bills. */
+  counted: boolean;
+  /** Issue 287: the bills among `first`, with what they read. */
+  bills: VatReader[];
 }
 
-/** `all`, the latest in the ledger first: goods go from one to the next. */
+/**
+ * `all`, the latest in the ledger first: goods go from one to the next. A
+ * bill among them goes by when it was posted, whatever its date: after those
+ * posted later, which can have counted it, and before those posted earlier,
+ * which it can have read.
+ */
 async function latestFirst(
   fyo: Fyo,
   all: LaterDocument[]
@@ -339,10 +358,54 @@ async function latestFirst(
     if (!at.has(id)) at.set(id, i);
   }
   const place = (d: LaterDocument) => at.get(idOf(d)) ?? 0;
-  return [...all].sort((a, b) => place(b) - place(a));
+  const bills = all.filter(isBillStep);
+  if (!bills.length) return [...all].sort((a, b) => place(b) - place(a));
+  const posted = await postedTimes(fyo, all);
+  const time = (d: LaterDocument) => posted.get(idOf(d)) ?? '';
+  /** How many of the bills were posted after it. */
+  const under = new Map(
+    all.map((d) => [d, bills.filter((b) => time(b) > time(d)).length])
+  );
+  return [...all].sort(
+    (a, b) =>
+      under.get(a)! - under.get(b)! ||
+      Number(isBillStep(a)) - Number(isBillStep(b)) ||
+      place(b) - place(a)
+  );
 }
 
-/** Those of `all` that brought goods in somewhere. */
+const isBillStep = (d: Pick<StockDocument, 'referenceType'>) =>
+  d.referenceType === ModelNameEnum.PurchaseInvoice;
+
+/** When each of `all` was posted, by `sourceOf`. */
+async function postedTimes(
+  fyo: Fyo,
+  all: LaterDocument[]
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const names = (bills: boolean) =>
+    all.filter((d) => isBillStep(d) === bills).map((d) => d.referenceName);
+  for (const [name, time] of await postedAt(fyo, names(true)))
+    out.set(sourceOf(ModelNameEnum.PurchaseInvoice, name), time);
+  for (const r of await rowsAmong<{
+    referenceType: string;
+    referenceName: string;
+    created: string;
+  }>(
+    fyo,
+    ModelNameEnum.StockLedgerEntry,
+    ['referenceType', 'referenceName', 'created'],
+    'referenceName',
+    names(false)
+  )) {
+    const id = sourceOf(r.referenceType, r.referenceName);
+    const was = out.get(id);
+    if (!was || r.created < was) out.set(id, r.created);
+  }
+  return out;
+}
+
+/** Those of `all` that brought goods in somewhere, or value (a bill). */
 async function broughtIn(
   fyo: Fyo,
   all: LaterDocument[]
@@ -359,7 +422,7 @@ async function broughtIn(
     all.map((d) => d.referenceName)
   );
   const ids = new Set(rows.filter((r) => Number(r.quantity) > 0).map(idOf));
-  return all.filter((d) => ids.has(idOf(d)));
+  return all.filter((d) => isBillStep(d) || ids.has(idOf(d)));
 }
 
 /** Who leaves too few goods once `step` is cancelled, by its refusal `e`. */
@@ -441,6 +504,10 @@ async function stepsThatFail(
  * all is asked again, until nothing changes. Each of them is asked it too; one
  * that can't be cancelled stays, as an invoiced one does.
  *
+ * Issue 287: a bill whose VAT was put where `doc`, or one of them, says the
+ * goods went (vatReaders.ts) goes before that one. Where the bill can't be
+ * cancelled as it is, a step it read stays, and `doc` isn't cancelled.
+ *
  * Refuses when something that stays is in the way: no steps are named that
  * would be for nothing.
  */
@@ -448,6 +515,11 @@ async function stepsBefore(doc: Doc): Promise<Steps> {
   const { fyo } = doc;
   const stay = new Map<string, KeepsWhy>();
   const asIs = await cancelWorthBelow(doc);
+  const memo = vatReadersMemo();
+  const stands = (id: string) => {
+    const why = stay.get(id);
+    return why && 'by' in why ? why.by : undefined;
+  };
   let goods = false;
   for (;;) {
     const costs = await costsOfCancel(doc, { stay });
@@ -470,6 +542,27 @@ async function stepsBefore(doc: Doc): Promise<Steps> {
         if (all.size > first.length)
           first = await latestFirst(fyo, [...all.values()]);
       };
+      const bills = await vatReaders(doc, first, stands, memo);
+      const ofDoc = bills.filter((b) => b.reads.includes(String(doc.name)));
+      // Its own return goes before anything else is named (by its shape).
+      if (ofDoc.length && doc.schemaName === ModelNameEnum.Shipment)
+        await (doc as Doc & Partial<StockTransfer>).assertNoReturnDocs?.();
+      const fixed = bills.filter((b) => b.stays);
+      const under = ofDoc.filter((b) => b.stays);
+      if (under.length) throw billStandsError(doc, under);
+      if (fixed.length) {
+        for (const b of fixed)
+          for (const d of first)
+            if (!isBillStep(d) && b.reads.includes(d.referenceName))
+              stay.set(idOf(d), {
+                why: 'BILL_STANDS',
+                by: labelOf(b),
+                because: b.stays!,
+              });
+        break;
+      }
+      await add(bills);
+      if (first.length > has.size) continue;
       const steps = await stepsThatFail(
         fyo,
         first,
@@ -505,10 +598,47 @@ async function stepsBefore(doc: Doc): Promise<Steps> {
         );
       if (first.length > has.size) continue;
       const keeps = costs.keeps.filter((k) => !has.has(idOf(k)));
-      return { first, keeps, below: asIs, goods, more: steps.unasked };
+      return {
+        first,
+        keeps,
+        below: asIs,
+        goods,
+        more: steps.unasked,
+        counted: costs.cancelFirst.length > 0,
+        bills,
+      };
     }
   }
 }
+
+const standWords = (name: string, bills: VatReader[]) => {
+  const one = bills.length === 1;
+  return `${name} can't be cancelled while ${list(
+    bills.map((b) => b.referenceName)
+  )} ${one ? 'stands' : 'stand'}: the VAT on ${
+    one ? 'it' : 'them'
+  } is part of the goods' cost, and it was put where ${name} says the goods went.`;
+};
+
+/** Issue 287: `bills` read `doc`, and can't be cancelled as they are. */
+const billStandsError = (doc: Doc, bills: VatReader[]) =>
+  new ValidationError(
+    [
+      standWords(String(doc.name), bills),
+      ...new Set(bills.map((b) => b.stays!)),
+      'Nothing was cancelled.',
+    ].join(' ')
+  );
+
+/** Why bills are among the steps, in words. */
+const billsWords = (bills: VatReader[]) =>
+  bills.length
+    ? [
+        `VAT that is part of the goods' cost was put where they had gone, so ${list(
+          bills.map((b) => `${b.referenceName} goes before ${list(b.reads)}`)
+        )}.`,
+      ]
+    : [];
 
 /**
  * Refuses a cancel of `doc` that would leave too few goods for what followed
@@ -527,6 +657,8 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
     below,
     goods,
     more,
+    counted,
+    bills,
   } = await stepsBefore(doc);
   if (!cancelFirst.length) return keeps;
   const mayFollow = more
@@ -551,6 +683,7 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
           all,
           await invoicesBehind(doc.fyo, cancelFirst)
         )}.`,
+        ...billsWords(bills),
         ...mayFollow,
       ].join(' '),
       cancelFirst,
@@ -559,11 +692,15 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
   }
   const { fyo } = doc;
   const n = cancelFirst.length;
+  const used = cancelFirst.filter((d) => !isBillStep(d)).length;
   const label = `${doc.schemaName} ${String(doc.name)}`;
   const all = cancelFirst.map(labelOf);
-  const costs = cancelFirst.map(
-    (d) => `${labelOf(d)} (${d.date}, ${fyo.format(d.cost, 'Currency')})`
+  const costs = cancelFirst.map((d) =>
+    isBillStep(d)
+      ? `${labelOf(d)} (${d.date})`
+      : `${labelOf(d)} (${d.date}, ${fyo.format(d.cost, 'Currency')})`
   );
+  const onlyBills = !counted && !goods;
   const cameIn =
     doc.schemaName === ModelNameEnum.PurchaseReceipt ||
     doc.movementType === 'MaterialReceipt';
@@ -572,13 +709,18 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
     await invoicesBehind(fyo, cancelFirst)
   );
   throw new LaterDocumentsError(
-    'GOODS_USED_LATER',
+    onlyBills ? 'BILL_STANDS' : 'GOODS_USED_LATER',
     [
-      `Cancelling ${label} would leave ${
-        n > 1 ? `${n} later documents` : 'a later document'
-      } ${
-        goods ? 'short of goods, or ' : ''
-      }with a cost that counted it. Nothing was cancelled.`,
+      onlyBills
+        ? `${standWords(
+            String(doc.name),
+            bills.filter((b) => b.reads.includes(String(doc.name)))
+          )} Nothing was cancelled.`
+        : `Cancelling ${label} would leave ${
+            used > 1 ? `${used} later documents` : 'a later document'
+          } ${
+            goods ? 'short of goods, or ' : ''
+          }with a cost that counted it. Nothing was cancelled.`,
       n > 1
         ? `First cancel these, in this order: ${list(costs)}.`
         : `First cancel ${costs[0]}.`,
@@ -588,6 +730,7 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
       n > 1
         ? `Then make the others again, the earliest first, each with its own date${invoices}.`
         : `Then make ${all[0]} again with its own date${invoices}.`,
+      ...(onlyBills ? [] : billsWords(bills)),
       ...(n > 5
         ? [
             'If that is too many to do again, leave this document as it is, and ask your accountant about taking the stock out and bringing it back at the right price.',
@@ -605,6 +748,21 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
     cancelFirst,
     keeps
   );
+}
+
+/**
+ * The later documents that keep their cost if `doc` is cancelled, as its
+ * cancel finds them; or, while it would be refused, as the refusal has them.
+ */
+export async function keepsOfCancel(doc: Doc): Promise<KeepsCost[]> {
+  try {
+    return await assertCancelCosts(doc);
+  } catch (e) {
+    if (e instanceof LaterDocumentsError || e instanceof TooFewLeftError)
+      return e.keeps as KeepsCost[];
+    if (!(e instanceof ValidationError)) throw e;
+    return (await costsOfCancel(doc)).keeps;
+  }
 }
 
 /** A posted outflow that took goods of a document cancelled since. */

@@ -1,0 +1,257 @@
+/**
+ * Issue 287: the posted bills, and debit notes against them, whose VAT is in
+ * the goods' cost and was put where a movement, a sale or a return said the
+ * goods were (receiptUnits.ts). With such a document cancelled under it, the
+ * VAT would stay behind: on a lot that is gone, or on the account of an issue
+ * that never was. So the bill is cancelled first (costsTaken.ts puts it among
+ * the steps), and where it can't be, the document stays too.
+ *
+ * A bill with a discount alone (issue 221) is not among them.
+ */
+import type { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
+import { ValidationError } from 'fyo/utils/errors';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import type { PurchaseInvoice } from 'models/baseModels/PurchaseInvoice/PurchaseInvoice';
+import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
+import { getPeriodLock } from 'models/closing/periodLock';
+import { ModelNameEnum } from 'models/types';
+import { storedCalendarDate } from 'utils/dates';
+import { postedAt } from './receiptBilling';
+import {
+  receiptLineDiscounts,
+  ReceiptLineDiscount,
+  receivedNotBilledAccount,
+} from './receiptDiscount';
+import { unitsGone } from './receiptUnits';
+import { LaterDocument, list, rowsAmong, StockDocument } from './stockWorth';
+import { sourceOf, ValuedEntry, valuedEntries } from './valuation';
+
+export interface VatReader extends LaterDocument {
+  /** The names of those asked about that it read. */
+  reads: string[];
+  /** Why it can't be cancelled as it is, as a sentence; null when it can. */
+  stays: string | null;
+}
+
+/** What one question reads more than once. */
+export interface VatReadersMemo {
+  lines: Map<string, ReceiptLineDiscount[]>;
+  entries: Map<string, ValuedEntry[]>;
+}
+export const vatReadersMemo = (): VatReadersMemo => ({
+  lines: new Map(),
+  entries: new Map(),
+});
+
+type InvoiceRead = Record<
+  'name' | 'date' | 'backReference' | 'returnAgainst',
+  string | null
+>;
+
+/** When each stock document posted: the first of its stock entries. */
+async function stockPostedAt(fyo: Fyo, names: string[]) {
+  const at = new Map<string, string>();
+  const items = new Set<string>();
+  for (const r of await rowsAmong<Record<string, string>>(
+    fyo,
+    ModelNameEnum.StockLedgerEntry,
+    ['referenceName', 'item', 'created'],
+    'referenceName',
+    names
+  )) {
+    items.add(r.item);
+    const was = at.get(r.referenceName);
+    if (!was || r.created < was) at.set(r.referenceName, r.created);
+  }
+  return { at, items };
+}
+
+/**
+ * The bills and notes that read `doc` or one of `steps`, the documents to be
+ * cancelled before it, the latest first. `stay`: those found to stay when
+ * their own cancel was asked, with the document it is because of.
+ */
+export async function vatReaders(
+  doc: Doc,
+  steps: LaterDocument[],
+  stay: (id: string) => string | undefined,
+  memo: VatReadersMemo
+): Promise<VatReader[]> {
+  const { fyo } = doc;
+  if (!receivedNotBilledAccount(fyo) || !isVietnamCompany(fyo)) return [];
+  const invoices = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+    fields: ['name', 'date', 'backReference', 'returnAgainst'],
+    filters: { submitted: true, cancelled: false, vatPostedTo: 'Cost' },
+  })) as unknown as InvoiceRead[];
+  const bills = invoices.filter((i) => !i.returnAgainst && i.backReference);
+  if (!bills.length) return [];
+
+  const isBill = (d: StockDocument) =>
+    d.referenceType === ModelNameEnum.PurchaseInvoice;
+  const asked = [
+    ...(doc.schemaName === ModelNameEnum.PurchaseInvoice ? [] : [doc.name!]),
+    ...steps.filter((d) => !isBill(d)).map((d) => d.referenceName),
+  ];
+  const { at, items } = await stockPostedAt(fyo, asked);
+  if (!at.size) return [];
+  const since = [...at.values()].reduce((a, b) => (a < b ? a : b));
+  const times = await postedAt(
+    fyo,
+    invoices.map((i) => i.name!)
+  );
+  const timeOf = (name: string) => times.get(name) ?? '';
+
+  const out: { at: string; reader: VatReader }[] = [];
+  const lock = await getPeriodLock(fyo);
+  for (const bill of bills) {
+    const receipt = bill.backReference!;
+    const notes = invoices.filter((n) => n.returnAgainst === bill.name);
+    const later = [bill, ...notes].filter((i) => timeOf(i.name!) > since);
+    if (!later.length) continue;
+    const entries = await entriesOf(fyo, items, memo);
+    const mine = new Set(
+      entries
+        .filter(
+          (e) =>
+            e.referenceName === receipt &&
+            e.referenceType === ModelNameEnum.PurchaseReceipt
+        )
+        .map((e) => e.item)
+    );
+    if (!mine.size) continue;
+    const raised = (await linesOf(fyo, bill.name!, memo)).filter(
+      (l) => l.raised && mine.has(l.item)
+    );
+    if (!raised.length) continue;
+
+    // As the ledger is, and as it is once the steps posted after the bill are
+    // cancelled: another sale can then be the one that took the units.
+    const gone = new Set(
+      steps
+        .filter((d) => !isBill(d))
+        .map((d) => d.referenceName)
+        .filter((name) => (at.get(name) ?? '') > timeOf(bill.name!))
+    );
+    const read = new Set<string>();
+    for (const rows of [
+      entries,
+      ...(gone.size ? [entries.filter((e) => !gone.has(e.referenceName))] : []),
+    ]) {
+      const { documents } = await unitsGone(
+        fyo,
+        receipt,
+        [...new Set(raised.map((l) => l.item))],
+        undefined,
+        rows
+      );
+      for (const name of documents) read.add(name);
+    }
+    const readBy = (i: InvoiceRead) =>
+      asked.filter(
+        (name) =>
+          name !== receipt &&
+          read.has(name) &&
+          timeOf(i.name!) > (at.get(name) ?? '')
+      );
+    const without = new Set([
+      ...[...gone].flatMap((name) =>
+        [
+          ModelNameEnum.Shipment,
+          ModelNameEnum.PurchaseReceipt,
+          ModelNameEnum.StockMovement,
+        ].map((type) => sourceOf(type, name))
+      ),
+      ...notes.map((n) => sourceOf(ModelNameEnum.PurchaseInvoice, n.name!)),
+    ]);
+    // Its notes first: with one that stays, the bill stays.
+    let stays: string | null = null;
+    for (const i of [...notes, bill]) {
+      const reads = readBy(i);
+      if (!reads.length) continue;
+      stays ??= await whyItStands(fyo, i, without, lock.lockDate, stay);
+      const own = await linesOf(fyo, i.name!, memo);
+      out.push({
+        at: timeOf(i.name!),
+        reader: {
+          referenceType: ModelNameEnum.PurchaseInvoice,
+          referenceName: i.name!,
+          date: dayOf(i.date),
+          lines: [],
+          // The VAT it put on them.
+          cost: own
+            .filter((l) => l.raised)
+            .reduce((a, l) => a.add(l.vat), fyo.pesa(0)),
+          through: [],
+          reads,
+          stays,
+        },
+      });
+    }
+  }
+  return out
+    .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+    .map((x) => x.reader);
+}
+
+const dayOf = (d: string | null) =>
+  storedCalendarDate(d ?? undefined) ?? String(d ?? '').slice(0, 10);
+
+async function entriesOf(
+  fyo: Fyo,
+  items: Set<string>,
+  memo: VatReadersMemo
+): Promise<ValuedEntry[]> {
+  const key = [...items].sort().join('\u0000');
+  const known = memo.entries.get(key);
+  if (known) return known;
+  const read = await valuedEntries(fyo, undefined, [...items]);
+  memo.entries.set(key, read);
+  return read;
+}
+
+async function linesOf(
+  fyo: Fyo,
+  name: string,
+  memo: VatReadersMemo
+): Promise<ReceiptLineDiscount[]> {
+  const known = memo.lines.get(name);
+  if (known) return known;
+  const lines = await receiptLineDiscounts(
+    (await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, name)) as Invoice
+  );
+  memo.lines.set(name, lines);
+  return lines;
+}
+
+/** Why the bill or note `i` can't be cancelled as it is, or null. */
+async function whyItStands(
+  fyo: Fyo,
+  i: InvoiceRead,
+  without: Set<string>,
+  lockDate: string | null,
+  stay: (id: string) => string | undefined
+): Promise<string | null> {
+  const name = i.name!;
+  if (lockDate && dayOf(i.date) <= lockDate)
+    return `${name} is dated ${dayOf(
+      i.date
+    )}, and the books are closed up to ${lockDate}.`;
+  const by = stay(sourceOf(ModelNameEnum.PurchaseInvoice, name));
+  if (by)
+    return `Cancelling ${name} would leave goods worth less than nothing, because of ${by}.`;
+  const invoice = (await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, name, {
+    skipDocumentCache: true,
+  })) as PurchaseInvoice;
+  const paid = (await invoice.getLinkedPayments())
+    .filter((p) => p.submitted && !p.cancelled)
+    .map((p) => p.name);
+  if (paid.length) return `${name} is paid: cancel ${list(paid)} first.`;
+  try {
+    await invoice.assertNothingStands(without);
+    return null;
+  } catch (e) {
+    if (!(e instanceof ValidationError)) throw e;
+    return e.message;
+  }
+}

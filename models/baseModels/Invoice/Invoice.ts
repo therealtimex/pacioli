@@ -4765,7 +4765,8 @@ export abstract class Invoice extends Transactional {
     await party.updateLoyaltyPoints();
   }
 
-  async _validateHasLinkedReturnInvoices() {
+  /** `without` (`<schema>:<name>`): as if those were cancelled already. */
+  async _validateHasLinkedReturnInvoices(without?: Set<string>) {
     if (!this.name || this.isReturn || this.isQuote) {
       return;
     }
@@ -4773,12 +4774,14 @@ export abstract class Invoice extends Transactional {
     // Pacioli (issue 287): a cancelled note no longer blocks the cancel, as a
     // cancelled return doesn't a receipt's (StockTransfer); a draft or a
     // posted one still does.
-    const returnInvoices = await this.fyo.db.getAll(this.schemaName, {
-      filters: {
-        returnAgainst: this.name,
-        cancelled: false,
-      },
-    });
+    const returnInvoices = (
+      await this.fyo.db.getAll(this.schemaName, {
+        filters: {
+          returnAgainst: this.name,
+          cancelled: false,
+        },
+      })
+    ).filter((r) => !without?.has(`${this.schemaName}:${String(r.name)}`));
 
     if (!returnInvoices.length) {
       return;
@@ -5623,10 +5626,19 @@ export abstract class Invoice extends Transactional {
   }
 
   async beforeCancel(): Promise<void> {
+    await this.assertNothingStands();
+  }
+
+  /**
+   * Refuses while something stands that has to be cancelled before this
+   * invoice. Reads only. `without` (`<schema>:<name>`): as if those were
+   * cancelled already.
+   */
+  async assertNothingStands(without?: Set<string>): Promise<void> {
     await assertInvoiceNowCancellable(this);
     await super.beforeCancel();
     await this._validateStockTransferCancelled();
-    await this._validateHasLinkedReturnInvoices();
+    await this._validateHasLinkedReturnInvoices(without);
     // Issue 201: not when the points it gave back have been used since.
     const spent = await returnedPointsSpentWords(this);
     if (spent) throw new ValidationError(spent);

@@ -4,7 +4,6 @@ import type { SMTransferDetails } from './types';
 import type { TransferItem } from './TransferItem';
 import { createSerialNumbers } from './helpers';
 import { assertCancelCosts } from './costsTaken';
-import { assertNoVatSplitReads } from './receiptDiscount';
 import { documentLineValues, LineValues } from './valuation';
 
 export abstract class Transfer extends Transactional {
@@ -50,7 +49,6 @@ export abstract class Transfer extends Transactional {
 
   async beforeCancel(): Promise<void> {
     await super.beforeCancel();
-    await assertNoVatSplitReads(this);
     await assertCancelCosts(this);
   }
 
