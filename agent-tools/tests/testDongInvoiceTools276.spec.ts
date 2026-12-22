@@ -209,6 +209,12 @@ test('a draft saved with exchangeRate keeps it until it changes', async (t) => {
     exchangeRate: '0.00004',
   });
   t.ok(/^exchangeRate: .*give vndRate/.test(other.message), other.message);
+  const both = await refused('update_draft_invoice', {
+    ...same,
+    ...target,
+    vndRate: '25400',
+  });
+  t.ok(/leave exchangeRate out/.test(both.message), 'both: refused, no guess');
   const { exchangeRate: _was, ...free } = same;
   const moved = await write('update_draft_invoice', {
     ...free,
@@ -280,6 +286,36 @@ test('an order in dong, and its bill', async (t) => {
     [invoice.vndRate, invoice.baseGrandTotal],
     ['25400', '1000000.00'],
     "at the day's rate"
+  );
+  t.end();
+});
+
+test('goods received from a bill in dong come in at its amount', async (t) => {
+  await write('create_item', {
+    name: 'Brick',
+    for: 'Both',
+    itemType: 'Product',
+    tax: null,
+    incomeAccount: accountName('5111'),
+    trackItem: true,
+  });
+  await write('create_location', { name: 'Yard' });
+  const pi = await write(
+    'create_draft_purchase_invoice',
+    bill({
+      vndRate: '25400',
+      items: [{ item: 'Brick', quantity: 4, rate: '6350000000', tax: null }],
+    })
+  );
+  await post('PurchaseInvoice', pi.name);
+  const receipt = await write('draft_receipt_from_invoice', {
+    invoice: pi.name,
+    location: 'Yard',
+  });
+  t.deepEqual(
+    [pi.baseGrandTotal, receipt.posting[0].debit],
+    ['1000000.00', '1000000.00'],
+    '4 at 6.35 billion dong'
   );
   t.end();
 });

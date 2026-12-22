@@ -211,7 +211,7 @@ const TOOL = 'create_draft_from_bank_line';
 
 test('a dong bank line, at the rate the bank prints', async (t) => {
   const [line, fee] = await importLines(bank, [
-    '2026-08-10,25400127,capital',
+    '2026-08-10,25400000127,capital',
     '2026-08-11,-254000,fee',
   ]);
   const entry = {
@@ -246,10 +246,10 @@ test('a dong bank line, at the rate the bank prints', async (t) => {
   t.deepEqual(
     made.draft.accounts.map((a: Any) => [a.debit, a.credit]),
     [
-      ['1000.01', '0.00'],
-      ['0.00', '1000.01'],
+      ['1000000.01', '0.00'],
+      ['0.00', '1000000.01'],
     ],
-    '25,400,127 / 25,400 = 1,000.005, to the cent'
+    '25,400,000,127 / 25,400 = 1,000,000.005, to the cent'
   );
   const again = await write(TOOL, entry);
   t.deepEqual(

@@ -271,6 +271,18 @@ test('price excludes the taxes: grossed up, the borne tax in USD at the rate', a
   t.end();
 });
 
+test('issue 276: billed and paid at 25,400: no exchange difference', async (t) => {
+  const inv = await bill(VND_PARTY, '100000000', '25400');
+  const r = await pay(inv, '100000000', AT);
+  const l = lines(await doc_(r.journalEntry.name));
+  const by = (code: string) => l.filter((x: Any) => x[0] === code);
+  // 100,000,000 / 25,400 = 3,937.01 = 3,543.31 + 196.85 + 196.85.
+  t.deepEqual(by('331')[0].slice(1, 3), ['3937.01', '0.00'], 'the payable');
+  t.deepEqual(by('1121-09')[0].slice(1, 3), ['0.00', '3543.31'], 'the cash');
+  t.equal(l.length, 4, 'and the two taxes, nothing else');
+  t.end();
+});
+
 let usdBill = '';
 test('a USD invoice paid from a VND account at 25,400: one entry, the tax on the đồng', async (t) => {
   const pi = await write('create_draft_purchase_invoice', {

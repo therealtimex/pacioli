@@ -266,4 +266,33 @@ test('a revaluation drafted before still posts, as it was', async (t) => {
   t.end();
 });
 
+test('an entry saved before still balances when the book rate has moved', async (t) => {
+  // Money out, saved with the other row at the rate as it was cut then.
+  const old = await entry(
+    [
+      { account: bank, foreignCredit: 25400000000, exchangeRate: RATE },
+      { account: accountName('64227'), debit: money('1000000.03') },
+    ],
+    '2026-11-10'
+  );
+  const later = await entry(
+    [
+      { account: bank, foreignDebit: 25400000000, exchangeRate: RATE },
+      { account: accountName('4111'), credit: money('1000000') },
+    ],
+    '2026-11-05'
+  );
+  await post('JournalEntry', later.name);
+  const saved = await reopened('JournalEntry', old.name);
+  await post('JournalEntry', saved.name);
+  const rows = await ledger(old.name);
+  t.deepEqual(
+    [rows['1121-09'], rows['64227']],
+    // A third of 2,341,013.86 + 1,000,000.00.
+    ['-1113671.29', '1000000.03'],
+    'at the new book rate, its own row as saved'
+  );
+  t.end();
+});
+
 closeTestFyo(fyo, __filename);
