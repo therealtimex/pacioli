@@ -245,22 +245,12 @@ export interface ShipmentDays {
   leftBy: (day: string) => number;
 }
 
-/**
- * The days an order line's goods, as far as this invoice bills them, were
- * delivered: the posted shipments in order of date, taken by what the line's
- * invoices bill, this one last. Null where the shipments don't cover them.
- */
-async function orderLineShipped(
-  fyo: Fyo,
-  invoice: Doc,
-  orderItem: string,
-  quantity: number
-): Promise<ShipmentDays> {
+/** An order line's shipments and invoices, as they stand now. */
+async function orderLineMoves(fyo: Fyo, orderItem: string) {
   const shipped = (await fyo.db.getAllRaw(ModelNameEnum.ShipmentItem, {
     fields: ['parent', 'quantity'],
     filters: { orderItem },
   })) as Row[];
-  if (!shipped.length) return { first: null, last: null, leftBy: () => 0 };
   const posted = new Map(
     (
       (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
@@ -273,15 +263,21 @@ async function orderLineShipped(
       })) as Row[]
     ).map((r) => [String(r.name), storedCalendarDate(r.date as string) ?? ''])
   );
+  const moves = shipped
+    .filter((r) => posted.has(String(r.parent)))
+    .map((r) => ({
+      day: posted.get(String(r.parent))!,
+      quantity: Number(r.quantity),
+    }));
   const billed = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoiceItem, {
-    fields: ['parent', 'quantity'],
+    fields: ['parent', 'quantity', 'tax', 'description'],
     filters: { orderItem },
   })) as Row[];
   // Not cancelled, and whether posted.
   const live = new Map(
     (
       (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
-        fields: ['name', 'submitted', 'returnAgainst', 'created'],
+        fields: ['name', 'submitted', 'returnAgainst', 'created', 'date'],
         filters: {
           name: ['in', [...new Set(billed.map((r) => String(r.parent)))]],
           cancelled: false,
@@ -289,6 +285,31 @@ async function orderLineShipped(
       })) as Row[]
     ).map((r) => [String(r.name), r])
   );
+  return {
+    out: moves
+      .filter((m) => m.quantity > 0)
+      .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)),
+    returned: moves
+      .filter((m) => m.quantity < 0)
+      .reduce((sum, m) => sum - m.quantity, 0),
+    billed,
+    live,
+  };
+}
+
+/**
+ * The days an order line's goods, as far as this invoice bills them, were
+ * delivered: the posted shipments in order of date, taken by what the line's
+ * invoices bill, this one last. Null where the shipments don't cover them.
+ */
+async function orderLineShipped(
+  fyo: Fyo,
+  invoice: Doc,
+  orderItem: string,
+  quantity: number
+): Promise<ShipmentDays> {
+  const { out, returned, billed, live } = await orderLineMoves(fyo, orderItem);
+  if (!out.length) return { first: null, last: null, leftBy: () => 0 };
   const self = String(invoice.name ?? '');
   // Those drafted before this one, all of them for one not saved yet: a later
   // draft must not move an earlier one onto goods shipped later (issue 264).
@@ -321,19 +342,7 @@ async function orderLineShipped(
   elsewhere = Math.max(0, elsewhere);
   // Goods that came back were not delivered: they use up what was shipped,
   // except those this invoice's own credit notes took back.
-  const back = Math.max(
-    0,
-    shipped
-      .filter((r) => posted.has(String(r.parent)) && Number(r.quantity) < 0)
-      .reduce((sum, r) => sum - Number(r.quantity), 0) - credited
-  );
-  const out = shipped
-    .filter((r) => posted.has(String(r.parent)) && Number(r.quantity) > 0)
-    .map((r) => ({
-      day: posted.get(String(r.parent))!,
-      quantity: Number(r.quantity),
-    }))
-    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  const back = Math.max(0, returned - credited);
   /** The day the line's `n`th unit on this invoice left. */
   const dayOf = (n: number) => {
     let need = n + back + elsewhere;
@@ -353,6 +362,65 @@ async function orderLineShipped(
       const n = Math.min(quantity, shippedBy - back - elsewhere);
       return Math.max(0, Number(n.toFixed(6)));
     },
+  };
+}
+
+/**
+ * How many units of an order's line this draft may bill at 8 % by its
+ * shipments: those that left by `through`, less those the line's other live
+ * invoices have at 8 %, later ones too. `orderLineShipped` leaves later ones
+ * out, so without this an earlier draft could be raised onto units that a
+ * later one already bills at 8 % (issue 264). Not counted: an invoice dated
+ * while the rate applied, which has 8 % by its own date, and units no
+ * shipment covers whose delivery day was stated.
+ */
+export async function unitsLeftAtCut(
+  invoice: Doc,
+  orderItem: string,
+  through: string,
+  spans: VatCutSpan[]
+): Promise<{ units: number; shipped: number; others: string[] }> {
+  const { out, returned, billed, live } = await orderLineMoves(
+    invoice.fyo,
+    orderItem
+  );
+  const total = (rows: { quantity: number }[]) =>
+    rows.reduce((sum, r) => sum + r.quantity, 0);
+  const self = String(invoice.name ?? '');
+  const others = billed.flatMap((r) => {
+    const quantity = Number(r.quantity);
+    const doc = live.get(String(r.parent));
+    if (!doc || doc.name === self) return [];
+    if (quantity < 0 && !Number(doc.submitted)) return [];
+    // A credit note goes with the invoice it credits.
+    const name = quantity < 0 ? String(doc.returnAgainst ?? '') : doc.name;
+    const of = live.get(String(name));
+    const day = of && storedCalendarDate(of.date as string);
+    const cut = isVatCutTemplate(String(r.tax ?? ''));
+    return [
+      {
+        name: String(name),
+        quantity,
+        at8: cut && Boolean(day && vatCutDay(spans, day).ended),
+        stated: deliveredOnOf(r.description),
+      },
+    ];
+  });
+  const own = ((invoice.items ?? []) as Doc[])
+    .filter((r) => r.orderItem === orderItem)
+    .map((r) => ({ quantity: Number(r.quantity) }));
+  const at8 = others.filter((r) => r.at8);
+  const unshipped = total(own) + total(others) - (total(out) - returned);
+  const byWord = Math.max(
+    0,
+    Math.min(total(at8.filter((r) => r.stated)), unshipped)
+  );
+  const shipped = total(out.filter((s) => s.day <= through)) - returned;
+  const units = shipped - Math.max(0, total(at8) - byWord);
+  return {
+    units: Math.max(0, Number(units.toFixed(6))),
+    shipped: Math.max(0, Number(shipped.toFixed(6))),
+    others: [...new Set(at8.map((r) => r.name))],
   };
 }
 

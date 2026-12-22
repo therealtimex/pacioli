@@ -19,6 +19,7 @@ import {
   VatCutLine,
   VatCutReading,
   shipmentDay,
+  unitsLeftAtCut,
   usualTemplate,
   vatCutDay,
   vatCutReading,
@@ -140,7 +141,7 @@ export async function assertSaleInCut(
       },
     ]);
   const ended = reading.lines.filter((l) => l.ended);
-  if (!ended.length) return;
+  if (!ended.length) return assertUnitsLeft(doc, reading, options.field, kept);
   const issues: FieldIssue[] = ended.map((l, i) => ({
     field: options.field(l.line),
     message: `${refusalOf(reading, l, {
@@ -159,12 +160,69 @@ export async function assertSaleInCut(
       of: l.of,
     },
   }));
+  throw cutEnded(issues);
+}
+
+function cutEnded(issues: FieldIssue[]) {
   const err = validationError(issues);
-  throw new AgentToolError(err.code, err.message, {
+  return new AgentToolError(err.code, err.message, {
     ...err.details,
     reason: VAT_CUT_ENDED,
     draftCode: VAT_CUT_ENDED,
   });
+}
+
+/**
+ * Issue 264: each unit that left in time is billed at 8 % once. The day read
+ * for a draft leaves out the drafts made after it, so what those already have
+ * at 8 % is counted here, when it is saved.
+ */
+async function assertUnitsLeft(
+  doc: Doc,
+  reading: VatCutReading,
+  field: (line: number) => string,
+  kept: string
+): Promise<void> {
+  const rows = (doc.items ?? []) as Doc[];
+  const spans = await vatCutSpans(doc.fyo);
+  const asked = new Map<string, { line: VatCutLine; quantity: number }>();
+  for (const line of reading.lines) {
+    const row = rows[line.line - 1];
+    if (line.of !== 'shipment' || !row.orderItem) continue;
+    const key = String(row.orderItem);
+    const quantity = Number(row.quantity) + (asked.get(key)?.quantity ?? 0);
+    asked.set(key, { line: asked.get(key)?.line ?? line, quantity });
+  }
+  const issues: FieldIssue[] = [];
+  for (const [orderItem, { line: l, quantity }] of asked) {
+    const { through } = reading.cut;
+    const left = await unitsLeftAtCut(doc, orderItem, through, spans);
+    if (quantity <= left.units + 1e-6) continue;
+    const rest = l.usual ?? 'another template';
+    issues.push({
+      field: field(l.line),
+      message: `line ${l.line}, ${l.item}: ${
+        left.shipped
+      } units of this order line left by ${through}, the last day of the 8% rate${
+        left.others.length
+          ? `, and ${left.others.join(', ')} already bills some of them at 8%`
+          : ''
+      }. So this draft can have ${
+        left.units
+      } at 8%, not ${quantity}. Bill the rest on an invoice of its own with ${rest}. ${kept}`,
+      code: VAT_CUT_ENDED,
+      params: {
+        line: l.line,
+        item: l.item,
+        tax: l.tax,
+        usual: l.usual,
+        through,
+        units: left.units,
+        others: left.others.join(', '),
+      },
+    });
+  }
+  if (issues.length) throw cutEnded(issues);
 }
 
 /**

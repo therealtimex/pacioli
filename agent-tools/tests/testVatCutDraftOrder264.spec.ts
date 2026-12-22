@@ -223,6 +223,114 @@ test('the first draft changed after the second was made', async (t) => {
   t.end();
 });
 
+/** The first draft's quantity changed, at 8 %: its total, or the refusal. */
+const raise = (name: string, quantity: number, more: Any = {}) =>
+  write('update_draft_invoice', {
+    schemaName: 'SalesInvoice',
+    name,
+    party: CUSTOMER,
+    date: LATE,
+    items: [{ item: 'Kệ 8', quantity, rate: '1000000', tax: 'VAT-8-OUT' }],
+    ...more,
+  }).then(
+    (r: Any) => r.grandTotal as string,
+    (e: Any) => e
+  );
+
+test('the first raised onto units a later one has at 8 %: refused', async (t) => {
+  for (const state of ['a draft', 'approved', 'posted']) {
+    const o = await order([
+      [DEC, 8],
+      [JAN, 2],
+    ]);
+    const [a, b] = [await bill(o, 4), await bill(o, 4)];
+    if (state === 'approved') await approve((await ask('SalesInvoice', b)).id);
+    if (state === 'posted') await post('SalesInvoice', b);
+    const e = await raise(a, 6);
+    t.equal(e.details?.reason, 'VAT_CUT_ENDED', `the later is ${state}`);
+    t.match(
+      e.message,
+      new RegExp(
+        `8 units of this order line left by 2026-12-31.*${b} already bills some.*can have 4 at 8%, not 6.*VAT-10-OUT`
+      )
+    );
+    t.equal(((await doc(a)) as Any).items[0].quantity, 4, 'unchanged');
+    t.equal(await raise(a, 3), '3240000.00', 'lowered: taken');
+    t.equal(await raise(a, 4), '4320000.00', 'and back to its own 4');
+    // Once the later one is gone, its units are free again.
+    if (state !== 'a draft') continue;
+    await discard(b);
+    t.equal(await raise(a, 8), '8640000.00', 'the later discarded: all 8');
+  }
+  t.end();
+});
+
+test('the first raised while the later one is at 10 %: taken', async (t) => {
+  const o = await order([
+    [DEC, 6],
+    [JAN, 4],
+  ]);
+  const a = await bill(o, 5);
+  await bill(o, 4, TEN);
+  t.equal(await raise(a, 6), '6480000.00', 'December’s 6');
+  t.end();
+});
+
+test('a later one at 8 % by its own date, or a stated day', async (t) => {
+  // Dated while the rate applied: it needs none of December’s units.
+  const o = await order([
+    [DEC, 6],
+    [JAN, 4],
+  ]);
+  const a = await bill(o, 6);
+  await write('draft_invoice_from_order', {
+    order: o.name,
+    date: '2026-12-31',
+    lines: [{ orderItem: o.orderItem, quantity: 4 }],
+  });
+  t.equal(await raise(a, 6), '6480000.00', 'saved again: taken');
+
+  // 4 of the 10 are on no shipment; their day was given.
+  const so = await write('create_draft_sales_order', {
+    party: CUSTOMER,
+    date: '2026-12-20',
+    items: [{ item: 'Kệ 8', quantity: 10, rate: '1000000', tax: 'VAT-8-OUT' }],
+  });
+  await write('confirm_order', { order: so.name, reason: 'đồng ý' });
+  const p: Order = {
+    name: so.name,
+    orderItem: so.progress.lines[0].orderItem,
+    shipments: [],
+  };
+  await ship(p, DEC, 6);
+  const six = await bill(p, 6);
+  await write('draft_invoice_from_order', {
+    order: p.name,
+    date: LATE,
+    deliveredOn: '2026-12-31',
+    lines: [{ orderItem: p.orderItem, quantity: 4 }],
+  });
+  t.equal(await raise(six, 6), '6480000.00', 'the shipped 6: still theirs');
+  t.end();
+});
+
+test('a later one’s posted credit note gives its units back', async (t) => {
+  const o = await order([
+    [DEC, 8],
+    [JAN, 2],
+  ]);
+  const [a, b] = [await bill(o, 4), await bill(o, 4)];
+  await post('SalesInvoice', b);
+  const credit = await ((await doc(b)) as Any).getReturnDoc();
+  await credit.set('date', new Date(2027, 0, 6));
+  await credit.set('returnReason', 'lập lại');
+  await credit.sync();
+  t.equal((await raise(a, 6)).details?.reason, 'VAT_CUT_ENDED', 'a draft: no');
+  await post('SalesInvoice', credit.name);
+  t.equal(await raise(a, 8), '8640000.00', 'posted: all 8');
+  t.end();
+});
+
 test('the first discarded: drafted again at 8 % only in order', async (t) => {
   const o = await order([
     [DEC, 6],
