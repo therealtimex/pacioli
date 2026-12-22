@@ -5,6 +5,7 @@ import { Money } from 'pesa';
 import { StockLedgerEntry } from './StockLedgerEntry';
 import { SMDetails, SMIDetails, SMTransferDetails } from './types';
 import { getSerialNumbers } from './helpers';
+import { TooFewGoodsError } from './stockWorth';
 import { isShort, quantityText, shortBy, Total } from './quantities';
 import { getItemVisibility } from 'models/helpers';
 import { roundHalfAwayFromZero } from 'utils/currency';
@@ -59,6 +60,8 @@ export class StockManager {
   details: SMDetails;
 
   isCancelled: boolean;
+  /** Issue 281: a cancel asked as if these (`sourceOf`) were cancelled. */
+  without?: Set<string>;
   fyo: Fyo;
 
   constructor(details: SMDetails, isCancelled: boolean, fyo: Fyo) {
@@ -208,7 +211,11 @@ export class StockManager {
     day: string,
     change: number
   ) {
-    const { later } = await stockQuantityAround(this.fyo, { ...of, date: '' });
+    const { later } = await stockQuantityAround(this.fyo, {
+      ...of,
+      date: '',
+      without: this.without,
+    });
     const balance = new Total();
     const days: { date: string; balance: number }[] = [];
     for (const { date, quantity } of later) {
@@ -295,6 +302,7 @@ export class StockManager {
             batch,
             serialNumber: serialNumbers[0],
             date: day,
+            without: this.without,
           });
     let quantityBefore =
       around?.before ??
@@ -328,8 +336,9 @@ export class StockManager {
 
     const batchMessage = !!batch ? t` in Batch ${batch}` : '';
 
+    const of = { item: details.item, location };
     if ((takesOut || !details.isReturn) && isShort(quantity, quantityBefore)) {
-      throw new ValidationError(
+      throw new TooFewGoodsError(
         [
           t`Insufficient Quantity.`,
           t`Additional quantity (${shortBy(
@@ -338,7 +347,8 @@ export class StockManager {
           )}) required${batchMessage} to make outward transfer of item ${
             details.item
           } from ${location} on ${formattedDate}`,
-        ].join('\n')
+        ].join('\n'),
+        { ...of, short: shortBy(quantity, quantityBefore), date: day }
       );
     }
 
@@ -353,7 +363,7 @@ export class StockManager {
       for (const later of around.later) {
         balance.add(later.quantity);
         if (isShort(0, balance.value)) {
-          throw new ValidationError(
+          throw new TooFewGoodsError(
             [
               t`Insufficient Quantity.`,
               t`Taking ${quantity} of ${
@@ -364,7 +374,8 @@ export class StockManager {
                 0,
                 balance.value
               )}: a later-dated entry already uses that stock.`,
-            ].join('\n')
+            ].join('\n'),
+            { ...of, short: shortBy(0, balance.value), date: later.date, later }
           );
         }
       }

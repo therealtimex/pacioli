@@ -28,7 +28,11 @@ import { ValidationError } from 'fyo/utils/errors';
 import { assertAllocationSourcesLive } from 'models/allocations/allocations';
 import type { Transfer } from 'models/inventory/Transfer';
 import { assertCancelCosts, KeepsCost } from 'models/inventory/costsTaken';
-import { LaterDocumentsError } from 'models/inventory/stockWorth';
+import {
+  LaterDocument,
+  LaterDocumentsError,
+  TooFewLeftError,
+} from 'models/inventory/stockWorth';
 import { assertOutflowsPostable } from 'models/inventory/valuation';
 import { assertCorrectionCurrent } from 'models/inventory/receiptDiscountCorrection';
 import { AgentToolError } from './errors';
@@ -113,7 +117,8 @@ export async function assertDraftPostable(
  * documents with a cost that counted it while they can be made again. Said at
  * the request and at the decision (`what`) too, with the documents to cancel
  * first (`details.cancelFirst`, the latest first) and those that keep their
- * cost in any case (`details.keepsCost`).
+ * cost in any case (`details.keepsCost`). Nor one that leaves too few goods
+ * for what followed, whatever is cancelled first (`TOO_FEW_GOODS_LEFT`).
  */
 export async function assertCancelKeepsStockWorth(
   doc: Doc,
@@ -121,13 +126,9 @@ export async function assertCancelKeepsStockWorth(
   what?: string
 ): Promise<void> {
   try {
-    const keeps = await assertCancelCosts(doc);
-    // Before anyone decides that they keep their cost: the cancel's own check
-    // that enough is left for them (issue 194).
-    if (keeps.length) await quantityLeft(doc);
+    await assertCancelCosts(doc);
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
-    const later = err instanceof LaterDocumentsError ? err : null;
     throw new AgentToolError(
       'BUSINESS_RULE_VIOLATION',
       what
@@ -135,25 +136,28 @@ export async function assertCancelKeepsStockWorth(
         : `${field}: ${err.message} No approval was requested.`,
       {
         field,
-        reason:
-          err instanceof QuantityLeftError
-            ? 'TOO_FEW_GOODS_LEFT'
-            : later?.reason ?? 'STOCK_WORTH_BELOW_ZERO',
+        reason: 'STOCK_WORTH_BELOW_ZERO',
         schemaName: doc.schemaName,
         name: doc.name as string,
-        ...(later ? await laterDetails(doc.fyo, later) : {}),
+        ...(await laterDetails(doc.fyo, err)),
       }
     );
   }
 }
 
-async function laterDetails(fyo: Fyo, later: LaterDocumentsError) {
-  return {
-    cancelFirst: await laterDocumentRows(fyo, later.cancelFirst),
-    ...(later.keeps.length
-      ? { keepsCost: (later.keeps as KeepsCost[]).map(keepsCostRow) }
-      : {}),
-  };
+/** The reason, and the documents, of a refusal that is about later ones. */
+async function laterDetails(fyo: Fyo, err: ValidationError) {
+  const rows = (keeps: LaterDocument[]) =>
+    keeps.length ? { keepsCost: (keeps as KeepsCost[]).map(keepsCostRow) } : {};
+  if (err instanceof TooFewLeftError)
+    return { reason: 'TOO_FEW_GOODS_LEFT', ...rows(err.keeps) };
+  if (err instanceof LaterDocumentsError)
+    return {
+      reason: err.reason,
+      cancelFirst: await laterDocumentRows(fyo, err.cancelFirst),
+      ...rows(err.keeps),
+    };
+  return {};
 }
 
 /**
@@ -161,33 +165,14 @@ async function laterDetails(fyo: Fyo, later: LaterDocumentsError) {
  * it was approved. Any other error stays as it is.
  */
 export async function cancelRefusal(doc: Doc, err: unknown): Promise<unknown> {
-  if (!(err instanceof LaterDocumentsError)) return err;
+  if (!(err instanceof LaterDocumentsError || err instanceof TooFewLeftError))
+    return err;
   return new AgentToolError('BUSINESS_RULE_VIOLATION', err.message, {
     field: 'name',
-    reason: err.reason,
     schemaName: doc.schemaName,
     name: doc.name as string,
     ...(await laterDetails(doc.fyo, err)),
   });
-}
-
-/** The stock manager's refusal of the cancel: too few goods would be left. */
-class QuantityLeftError extends ValidationError {}
-
-async function quantityLeft(doc: Doc): Promise<void> {
-  // By its shape, as in `quantityRefusal`.
-  const stock = doc as Partial<Transfer> & Doc;
-  if (
-    typeof stock._getTransferDetails !== 'function' ||
-    typeof stock._getStockManager !== 'function'
-  )
-    return;
-  try {
-    await stock._getStockManager().validateCancel(stock._getTransferDetails());
-  } catch (err) {
-    if (!(err instanceof ValidationError)) throw err;
-    throw new QuantityLeftError(err.message);
-  }
 }
 
 /** `<schema> <name> can't post as it stands: <the core's words>` */

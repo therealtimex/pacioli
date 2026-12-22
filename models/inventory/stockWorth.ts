@@ -89,6 +89,41 @@ export class LaterDocumentsError extends ValidationError {
   }
 }
 
+/**
+ * Issue 281: the refusal of a cancel that leaves too few goods for later
+ * documents, also once those that can be made again are cancelled. So it
+ * names nothing to cancel first.
+ */
+export class TooFewLeftError extends ValidationError {
+  /** Those that keep their cost in any case (costsTaken.ts: KeepsCost). */
+  keeps: LaterDocument[];
+  constructor(message: string, keeps: LaterDocument[]) {
+    super(message);
+    this.keeps = keeps;
+  }
+}
+
+/** Too few goods for a document, or for a later one if it is cancelled. */
+export class TooFewGoodsError extends ValidationError {
+  short: number;
+  item: string;
+  location: string;
+  date: string;
+  /** The later document that would be short, where one is. */
+  later?: { referenceType: string; referenceName: string };
+  constructor(
+    message: string,
+    of: Pick<TooFewGoodsError, 'short' | 'item' | 'location' | 'date' | 'later'>
+  ) {
+    super(message);
+    this.short = of.short;
+    this.item = of.item;
+    this.location = of.location;
+    this.date = of.date;
+    this.later = of.later;
+  }
+}
+
 interface BelowZero {
   item: string;
   location: string;

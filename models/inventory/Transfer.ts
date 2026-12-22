@@ -51,11 +51,18 @@ export abstract class Transfer extends Transactional {
   async beforeCancel(): Promise<void> {
     await super.beforeCancel();
     await assertNoVatSplitReads(this);
-    const transferDetails = this._getTransferDetails();
+    await assertCancelCosts(this);
+  }
+
+  /**
+   * Refuses a cancel that would leave too few goods for what followed. Issue
+   * 281: `without` (`sourceOf`), as if those were cancelled already.
+   */
+  async assertEnoughLeft(without?: Set<string>): Promise<void> {
     const stockManager = this._getStockManager();
     stockManager.isCancelled = true;
-    await stockManager.validateCancel(transferDetails);
-    await assertCancelCosts(this);
+    stockManager.without = without;
+    await stockManager.validateCancel(this._getTransferDetails());
   }
 
   async afterCancel(): Promise<void> {

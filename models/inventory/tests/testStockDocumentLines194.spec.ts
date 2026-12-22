@@ -110,6 +110,26 @@ async function refused(
   t.equal(await held(item), left, `${what}: ${left} still there`);
 }
 
+/**
+ * The same for a cancel. The check itself is asked: since issue 281 the
+ * cancel names the later documents to cancel first, where that helps.
+ */
+async function refusedCancel(
+  t: test.Test,
+  doc: Doc,
+  item: string,
+  left: number,
+  what: string
+) {
+  await refused(t, () => (doc as Any).assertEnoughLeft(), item, left, what);
+  const cancelled = await doc.cancel().then(
+    () => true,
+    () => false
+  );
+  t.notOk(cancelled, `${what}: the cancel too`);
+  t.equal(await held(item), left, `${what}: nothing was cancelled`);
+}
+
 test('setup', async (t) => {
   for (const name of [A, B])
     await fyo.doc.getNewDoc(ModelNameEnum.Location, { name }).sync();
@@ -299,7 +319,7 @@ test('a receipt with two lines, cancelled', async (t) => {
   ];
   const receipt = await transfer(ModelNameEnum.PurchaseReceipt, 2, two);
   const used = await move(MaterialIssue, 3, [{ item, from: A, quantity: 1 }]);
-  await refused(t, () => receipt.cancel(), item, 5, 'one unit used since');
+  await refusedCancel(t, receipt, item, 5, 'one unit used since');
   await used.cancel();
   await (await fyo.doc.getDoc(receipt.schemaName, receipt.name!)).cancel();
   t.equal(await held(item), 0, 'that undone, it cancels');
@@ -357,7 +377,7 @@ test('serial numbers', async (t) => {
   await move(MaterialIssue, 3, [
     { item: own, from: A, quantity: 1, serialNumber: 'S194-3' },
   ]);
-  await refused(t, () => receipt.cancel(), own, 0, 'its receipt, once used');
+  await refusedCancel(t, receipt, own, 0, 'its receipt, once used');
 });
 
 test('cancelled: each batch, whatever else is in stock', async (t) => {
@@ -368,7 +388,7 @@ test('cancelled: each batch, whatever else is in stock', async (t) => {
   const gone = await move(MaterialIssue, 2, [
     { item, from: A, quantity: 5, batch: 'LOT-4' },
   ]);
-  await refused(t, () => receipt.cancel(), item, 5, 'its batch has gone out');
+  await refusedCancel(t, receipt, item, 5, 'its batch has gone out');
   await gone.cancel();
   await (await fyo.doc.getDoc(receipt.schemaName, receipt.name!)).cancel();
   t.deepEqual(
@@ -386,10 +406,10 @@ test('cancelled: each serial number, at every later date', async (t) => {
   ]);
   const line = { item, quantity: 1, serialNumber: 'S194-6' };
   const away = await move(MaterialTransfer, 3, [{ ...line, from: A, to: B }]);
-  await refused(t, () => receipt.cancel(), item, 2, 'one of its two has left');
+  await refusedCancel(t, receipt, item, 2, 'one of its two has left');
   const back = await move(MaterialTransfer, 5, [{ ...line, from: B, to: A }]);
-  await refused(t, () => receipt.cancel(), item, 3, 'it left and came back');
-  await refused(t, () => away.cancel(), item, 3, 'the trip out, before back');
+  await refusedCancel(t, receipt, item, 3, 'it left and came back');
+  await refusedCancel(t, away, item, 3, 'the trip out, before back');
   await back.cancel();
   await (await fyo.doc.getDoc(away.schemaName, away.name!)).cancel();
   await (await fyo.doc.getDoc(receipt.schemaName, receipt.name!)).cancel();
@@ -453,8 +473,9 @@ test('cancelled: a batch an earlier version left below zero', async (t) => {
 
   await returned.cancel();
   t.equal(await held(item, A, batch), -2, 'a return to the supplier undone');
-  // Enough is left for it (that is asked first); issue 281 asks for the issue
-  // that took its goods to go before it.
+  // Enough is left for it; issue 281 asks for the issue that took its goods
+  // to go before it.
+  await (trip as Any).assertEnoughLeft();
   const why = await again(trip).then(
     () => 'cancelled',
     (e) => (e as Error).message
@@ -483,7 +504,7 @@ test('cancelled: a batch an earlier version left below zero', async (t) => {
   const missing = await receive(4, 5);
   await again(other);
   t.equal(await held(item, A, batch), 0, 'that received, it cancels');
-  await refused(t, () => missing.cancel(), item, 9, 'not the one now needed');
+  await refusedCancel(t, missing, item, 9, 'not the one now needed');
   await gone.cancel();
   t.equal(await held(item, A, batch), 5, 'what took it out always cancels');
   await again(missing);
