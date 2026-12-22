@@ -732,6 +732,7 @@ test('sweep 12-19 (Q439 FU 7, Q617 FU 2): a POST with no setting names every one
       named.includes('cooperativePurposes') &&
       named.includes('withdrawCooperativePurpose') &&
       named.includes('memberAgreement') &&
+      named.includes('noMemberAgreement') &&
       named.includes('withdrawMemberAgreement') &&
       named.includes('cooperativeYear') &&
       named.includes('withdrawCooperativeYear') &&
@@ -754,8 +755,8 @@ test('sweep 12-19 (Q439 FU 7, Q617 FU 2): a POST with no setting names every one
   );
   t.equal(
     named.length,
-    61,
-    'the 61 settings, including the six for how a cooperative’s income is split'
+    62,
+    'the 62 settings, including the seven for how a cooperative’s income is split'
   );
 });
 
