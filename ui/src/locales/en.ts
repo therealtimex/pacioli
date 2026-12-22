@@ -408,7 +408,7 @@ export default language({
     'signedPosting.vatInCostTitle':
       'Pacioli now puts VAT you can’t deduct in the cost.',
     'signedPosting.vatInCost':
-      'When approval was requested, this bill was to post {amount} to {account}. That VAT now goes to what was bought. What you owe the supplier is the same. This approval is stale: ask the agent to request approval again.',
+      'When approval was requested, this bill was to post {amount} to {account}. That VAT now goes into the cost of what was bought. What you owe the supplier is the same. This approval is stale: ask the agent to request approval again.',
     'books.oldWriteOffs': "Money in and money out each include {amount} that didn't move: differences closed on payments. The balance is right.",
     'books.correctedTax.paid': "Corrected: before Pacioli was updated for this company on {date}, this book showed the period's VAT and the VAT paid {amount} higher. The closing amount is the same.",
     'books.correctedTax.payable': 'Corrected: before Pacioli was updated for this company on {date}, this book showed the VAT payable {amount} higher.',
@@ -2470,7 +2470,7 @@ export default language({
     'vatReturn.refused.notByDeduction': "Tax group {group} pays VAT as a percentage of revenue, so this company doesn't file 01/GTGT, the deduction method's return. It files 04/GTGT (the form's name is a preview until an accountant confirms it), which Pacioli doesn't prepare yet.",
     'vatReturn.refused.household': 'A household business can’t use the deduction method, so it doesn’t file 01/GTGT. It declares VAT on 01/CNKD (the form’s name is a preview until an accountant confirms it).',
     'vatReturn.refused.landlord': 'An individual landlord can’t use the deduction method, so 01/GTGT isn’t their return. The VAT on rent is declared on 01/BĐS, on the Rent and tax page.',
-    'vatReturn.vatInCost': '{amount} of VAT is on purchases dated when this company couldn’t deduct it. It is in their cost, so it isn’t in [24] or [25].',
+    'vatReturn.vatInCost': '{amount} of VAT is on purchases dated when this company couldn’t deduct it. It is in their cost, so it isn’t in [24] or [25]. Their value without VAT is in [23].',
     'vatReturn.percentDays': 'From {from} to {to} the company was in tax group {group}, which pays VAT as a percentage of revenue. This return’s figures include those days.',
     'vatReturn.percentDaysAsk': 'Ask an accountant how to declare them before you use this return.',
     'vatReturn.refused.notVietnam': 'The VAT return 01/GTGT is for a Vietnamese company whose chart has 1331 and 33311 (Circular 133 or Circular 99).',

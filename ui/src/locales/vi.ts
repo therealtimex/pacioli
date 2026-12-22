@@ -405,7 +405,7 @@ export default language({
     'signedPosting.vatInCostTitle':
       'Pacioli nay tính thuế GTGT không được khấu trừ vào chi phí hoặc giá gốc.',
     'signedPosting.vatInCost':
-      'Khi gửi duyệt, hóa đơn này sẽ ghi {amount} vào {account}. Khoản thuế đó nay ghi vào thứ đã mua. Số nợ nhà cung cấp không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
+      'Khi gửi duyệt, hóa đơn này sẽ ghi {amount} vào {account}. Khoản thuế đó nay được tính vào chi phí hoặc giá gốc. Số nợ nhà cung cấp không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
     'books.oldWriteOffs': 'Số phát sinh thu và chi đều gồm {amount} không thực thu, thực chi: chênh lệch được ghi giảm khi thanh toán. Số dư là đúng.',
     'books.correctedTax.paid': 'Đã sửa: trước khi Pacioli được cập nhật cho đơn vị này ngày {date}, sổ này thể hiện số thuế GTGT phát sinh và số thuế GTGT đã nộp trong kỳ cao hơn {amount}. Số cuối kỳ không đổi.',
     'books.correctedTax.payable': 'Đã sửa: trước khi Pacioli được cập nhật cho đơn vị này ngày {date}, sổ này thể hiện số thuế GTGT phải nộp cao hơn {amount}.',
@@ -2413,7 +2413,7 @@ export default language({
     'vatReturn.refused.notByDeduction': 'Nhóm thuế {group} nộp thuế GTGT theo tỷ lệ % trên doanh thu nên công ty này không kê khai theo mẫu 01/GTGT của phương pháp khấu trừ. Công ty kê khai theo mẫu 04/GTGT (tên mẫu là bản xem trước, cần kế toán xác nhận). Pacioli chưa lập mẫu này.',
     'vatReturn.refused.household': 'Hộ kinh doanh không áp dụng phương pháp khấu trừ nên không kê khai theo mẫu 01/GTGT mà kê khai thuế GTGT theo mẫu 01/CNKD (tên mẫu là bản xem trước, cần kế toán xác nhận).',
     'vatReturn.refused.landlord': 'Cá nhân cho thuê bất động sản không áp dụng phương pháp khấu trừ nên không kê khai theo mẫu 01/GTGT. Thuế GTGT từ tiền thuê kê khai trên mẫu 01/BĐS, ở trang Tiền thuê và thuế.',
-    'vatReturn.vatInCost': '{amount} thuế GTGT thuộc các hóa đơn mua vào lập trong thời gian công ty không được khấu trừ. Khoản này đã tính vào chi phí hoặc giá gốc nên không có trong [24] và [25].',
+    'vatReturn.vatInCost': '{amount} thuế GTGT thuộc các hóa đơn mua vào lập trong thời gian công ty không được khấu trừ. Khoản này đã tính vào chi phí hoặc giá gốc nên không có trong [24] và [25]. Giá trị chưa có thuế của các hóa đơn này có trong [23].',
     'vatReturn.percentDays': 'Từ {from} đến {to}, công ty thuộc nhóm thuế {group}, nộp thuế GTGT theo tỷ lệ % trên doanh thu. Số liệu của tờ khai này gồm cả những ngày đó.',
     'vatReturn.percentDaysAsk': 'Hãy hỏi kế toán cách kê khai những ngày đó trước khi dùng tờ khai này.',
     'vatReturn.refused.notVietnam': 'Tờ khai thuế GTGT 01/GTGT dành cho công ty Việt Nam có tài khoản 1331 và 33311 trong hệ thống tài khoản (Thông tư 133 hoặc Thông tư 99).',

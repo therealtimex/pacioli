@@ -433,7 +433,7 @@ export default language({
     'signedPosting.vatInCostTitle':
       'Pacioli ujmuje teraz VAT, którego nie można odliczyć, w koszcie.',
     'signedPosting.vatInCost':
-      'W chwili wniosku ta faktura miała zaksięgować {amount} na {account}. Ten VAT trafia teraz do tego, co kupiono. Dług wobec dostawcy jest taki sam. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
+      'W chwili wniosku ta faktura miała zaksięgować {amount} na {account}. Ten VAT wchodzi teraz w koszt zakupu. Dług wobec dostawcy jest taki sam. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
     'books.oldWriteOffs': 'Wpływy i wypływy zawierają po {amount}, które nie przepłynęły: różnice zamknięte przy płatnościach. Saldo jest prawidłowe.',
     'books.correctedTax.paid': 'Poprawiono: przed aktualizacją Pacioli dla tej firmy w dniu {date} ta księga pokazywała VAT za okres i VAT zapłacony wyższe o {amount}. Kwota końcowa jest taka sama.',
     'books.correctedTax.payable': 'Poprawiono: przed aktualizacją Pacioli dla tej firmy w dniu {date} ta księga pokazywała VAT do zapłaty wyższy o {amount}.',
@@ -2609,7 +2609,7 @@ export default language({
     'vatReturn.refused.notByDeduction': 'Grupa podatkowa {group} płaci VAT jako procent przychodu, więc ta firma nie składa 01/GTGT, deklaracji metody odliczeń. Składa 04/GTGT (nazwa formularza to wersja wstępna do potwierdzenia przez księgowego), której Pacioli jeszcze nie przygotowuje.',
     'vatReturn.refused.household': 'Gospodarstwo domowe prowadzące działalność nie stosuje metody odliczeń, więc nie składa 01/GTGT. Deklaruje VAT na formularzu 01/CNKD (nazwa formularza to wersja wstępna do potwierdzenia przez księgowego).',
     'vatReturn.refused.landlord': 'Osoba wynajmująca nie stosuje metody odliczeń, więc nie składa 01/GTGT. VAT od czynszu deklaruje się na 01/BĐS, na stronie Najem i podatki.',
-    'vatReturn.vatInCost': '{amount} VAT dotyczy zakupów z dni, w których firma nie mogła go odliczyć. Jest ujęty w ich koszcie, więc nie ma go w [24] ani [25].',
+    'vatReturn.vatInCost': '{amount} VAT dotyczy zakupów z dni, w których firma nie mogła go odliczyć. Jest ujęty w ich koszcie, więc nie ma go w [24] ani [25]. Ich wartość bez VAT jest w [23].',
     'vatReturn.percentDays': 'Od {from} do {to} firma była w grupie podatkowej {group}, która płaci VAT jako procent przychodu. Kwoty w tej deklaracji obejmują te dni.',
     'vatReturn.percentDaysAsk': 'Zanim użyjesz tej deklaracji, zapytaj księgowego, jak je rozliczyć.',
     'vatReturn.refused.notVietnam': 'Deklaracja VAT 01/GTGT jest dla wietnamskiej firmy, której plan kont ma konta 1331 i 33311 (okólnik 133 lub okólnik 99).',

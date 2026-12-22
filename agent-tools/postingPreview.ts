@@ -457,7 +457,7 @@ export function vatMovedWords(
   v: VatMoved,
   asked: 'approved' | 'requested'
 ): string {
-  return `Pacioli now posts VAT this company can't deduct in the cost. It was ${asked} with ${v.amount} on ${v.account}; that now posts to what was bought. What is owed to the supplier is the same.`;
+  return `Pacioli now posts VAT this company can't deduct in the cost. It was ${asked} with ${v.amount} on ${v.account}; that now goes into the cost of what was bought. What is owed to the supplier is the same.`;
 }
 
 /** The words of a change Pacioli made itself, by document; else null. */
