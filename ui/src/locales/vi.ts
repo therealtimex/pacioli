@@ -851,6 +851,10 @@ export default language({
     'doc.post': 'Phê duyệt sẽ ghi sổ chứng từ nháp này đúng như hiển thị.',
     'doc.lines': 'Dòng sổ cái',
     'doc.linesIn': 'Dòng sổ cái (số tiền theo {currency})',
+    // Task ac1 (issue 253): a line's own discount, in its row.
+    'doc.lineDiscount.off': 'Chiết khấu {how}',
+    'doc.lineDiscount.each': '{amount} trên mỗi đơn vị',
+    'doc.lineDiscount.net': 'Sau chiết khấu',
     'doc.items': 'Hàng hóa, dịch vụ',
     'doc.taxes': 'Thuế',
     'doc.references': 'Thanh toán cho',
@@ -929,9 +933,17 @@ export default language({
     'amounts.discountsLines': 'Chiết khấu trên dòng hàng, trước thuế',
     'amounts.discountsBothPercent':
       'Chiết khấu trước thuế: trên dòng hàng và {percent}% trên cả hóa đơn',
+    // Task ac1 (issue 253): a line's own discount, as entered.
+    'amounts.lineDiscount': '{item}: chiết khấu',
+    'amounts.lineDiscountEach': '{item}: chiết khấu trên mỗi đơn vị',
     'amounts.beforeTax': 'Cộng tiền trước thuế',
     'amounts.tax': 'Thuế',
     'amounts.total': 'Tổng cộng',
+    // Task ac1 (issue 245): a payment with a write-off, named by its figures.
+    'paymentMoney.received': 'thực thu {amount}',
+    'paymentMoney.paid': 'thực chi {amount}',
+    'paymentMoney.writtenOff': 'xóa nợ {amount}',
+    'paymentMoney.settled': 'thanh toán nợ {amount}',
     'amounts.settled': 'Số nợ được thanh toán',
     'amounts.writtenOff': 'Xóa nợ',
     'amounts.received': 'Thực thu',
@@ -5292,6 +5304,8 @@ export default language({
     'home.approval.review': 'Xem và duyệt',
     'home.approval.reviewAll': 'Xem các yêu cầu',
     'home.approval.waitedToday': 'Hôm nay',
+    'home.approval.writtenOff':
+      'Số nợ được thanh toán là {settled}, trong đó xóa nợ {writtenOff}.',
     'home.approval.oldestUnit': 'yêu cầu cũ nhất đã chờ',
     'home.approval.askedUnit': 'yêu cầu cũ nhất được gửi',
     'home.approval.failed':
@@ -6591,6 +6605,10 @@ export default language({
       'Hiện không đối chiếu được {entry} ở đây: chi tiết bên dưới là như hiện tại. Lúc bạn xác nhận, máy chủ không trả lời, nên đối chiếu của bạn có thể đã được ghi nhận: hãy tìm {entry} trong mục Bút toán đã đối chiếu.',
     'assets.match.noAnswer.backGone':
       'Đối chiếu của {entry} đã được hủy. Lúc bạn hủy, máy chủ không trả lời, nên có thể là do bạn, hoặc do người khác hủy trong lúc đó.',
+    'assets.match.recorded.gone':
+      '{entry} không còn trong danh sách chưa ghi tên tài sản ở đây. Đối chiếu của bạn đã được ghi nhận, nhưng hiện không còn được tính: đã bị hủy, hoặc dữ liệu làm căn cứ đã thay đổi.',
+    'assets.match.recorded.notNow':
+      'Hiện không đối chiếu được {entry} ở đây: chi tiết bên dưới là như hiện tại. Đối chiếu của bạn đã được ghi nhận, nhưng hiện không còn được tính: đã bị hủy, hoặc dữ liệu làm căn cứ đã thay đổi.',
     'assets.match.said.matched': 'Đã đối chiếu {entry} cho {assets}.',
     'assets.match.said.partial':
       'Đã đối chiếu {allocated} của {entry} cho {assets}; còn {left} chưa ghi tên tài sản.',
@@ -7034,6 +7052,22 @@ export default language({
       'Khấu hao của {assets} ghi ngày sau bản nháp này đã được ghi sổ ({entries}). Khi lập lại khấu hao tháng, các bút toán đó sẽ được tính đến.',
     'fixedAssetWarning.wayOut.factDraftsCounted':
       'Các bản nháp khấu hao ghi ngày sau bản nháp này có gắn {assets} ({entries}). Khi lập lại khấu hao tháng, các bản nháp đó sẽ được tính đến.',
+    'fixedAssetWarning.wayOut.checkEntries':
+      'Trước hết hãy kiểm tra các khoản không ghi tên tài sản cố định nêu trên là của tài sản nào, hoặc về việc gì.',
+    'fixedAssetWarning.wayOut.ifNotTheirs.approval':
+      'Nếu không khoản nào là khấu hao của {assets} thì có thể phê duyệt bản nháp này.',
+    'fixedAssetWarning.wayOut.ifNotTheirs.batch':
+      'Nếu không khoản nào là khấu hao của {assets} thì lưu ý này không phải là lý do để từ chối lô.',
+    'fixedAssetWarning.wayOut.ifNotTheirs.draft':
+      'Nếu không khoản nào là khấu hao của {assets} thì bản nháp này có thể giữ nguyên.',
+    'fixedAssetWarning.wayOut.ifTheirs.reject.approval':
+      'Nếu có khoản như vậy, hãy từ chối yêu cầu này và làm tiếp các bước sau. Từ chối không hủy bản nháp.',
+    'fixedAssetWarning.wayOut.ifTheirs.reject.batch':
+      'Nếu có khoản như vậy, hãy từ chối lô này và làm tiếp các bước sau. Cả lô được trả lại, không bản nháp nào bị hủy.',
+    'fixedAssetWarning.wayOut.ifTheirs.reject.draft':
+      'Nếu có khoản như vậy, hãy làm tiếp các bước sau. Nếu bản nháp này đang chờ phê duyệt, nhờ từ chối yêu cầu đó.',
+    'fixedAssetWarning.wayOut.ifTheirs.rejectLater.draft':
+      'Nếu có khoản như vậy, hãy làm tiếp các bước sau. Nếu bản nháp này hoặc các bản nháp ghi ngày sau đang chờ phê duyệt, nhờ từ chối các yêu cầu đó.',
     'fixedAssetWarning.wayOut.checkLater':
       'Trước hết hãy kiểm tra các bút toán ghi ngày sau nêu trên: nếu có bút toán ghi thừa thì nhờ sửa, và bản nháp này có thể vẫn đúng.',
     'fixedAssetWarning.wayOut.ifNotRight.reject.approval':

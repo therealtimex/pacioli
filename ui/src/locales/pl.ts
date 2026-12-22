@@ -968,6 +968,10 @@ export default language({
       'Zatwierdzenie księguje ten szkic dokładnie tak, jak go pokazano.',
     'doc.lines': 'Zapisy księgowe',
     'doc.linesIn': 'Zapisy księgowe (kwoty w {currency})',
+    // Task ac1 (issue 253): a line's own discount, in its row.
+    'doc.lineDiscount.off': 'Rabat {how}',
+    'doc.lineDiscount.each': '{amount} na jednostkę',
+    'doc.lineDiscount.net': 'Po rabacie',
     'doc.items': 'Pozycje',
     'doc.taxes': 'Podatki',
     'doc.references': 'Rozliczenie z',
@@ -1049,9 +1053,17 @@ export default language({
     'amounts.discountsLines': 'Rabaty na pozycjach, przed podatkiem',
     'amounts.discountsBothPercent':
       'Rabaty przed podatkiem: na pozycjach i {percent}% od całej faktury',
+    // Task ac1 (issue 253): a line's own discount, as entered.
+    'amounts.lineDiscount': '{item}: rabat',
+    'amounts.lineDiscountEach': '{item}: rabat na jednostkę',
     'amounts.beforeTax': 'Razem przed podatkiem',
     'amounts.tax': 'Podatek',
     'amounts.total': 'Razem',
+    // Task ac1 (issue 245): a payment with a write-off, named by its figures.
+    'paymentMoney.received': 'faktycznie otrzymano {amount}',
+    'paymentMoney.paid': 'faktycznie zapłacono {amount}',
+    'paymentMoney.writtenOff': 'odpisano {amount}',
+    'paymentMoney.settled': 'rozliczono {amount}',
     'amounts.settled': 'Rozliczone zadłużenie',
     'amounts.writtenOff': 'Odpisano',
     'amounts.received': 'Faktycznie otrzymano',
@@ -5725,6 +5737,8 @@ export default language({
     'home.approval.review': 'Sprawdź',
     'home.approval.reviewAll': 'Przejrzyj je',
     'home.approval.waitedToday': 'Dziś',
+    'home.approval.writtenOff':
+      'Rozliczone zadłużenie: {settled}, w tym odpisano {writtenOff}.',
     'home.approval.oldestUnit': 'czeka najstarsza',
     'home.approval.askedUnit': 'wysłano najstarszą',
     'home.approval.failed':
@@ -7142,6 +7156,10 @@ export default language({
       'Nie można teraz tu dopasować {entry}: szczegóły poniżej są w obecnym stanie. Przy potwierdzaniu serwer nie odpowiedział, więc dopasowanie mogło zostać zapisane: poszukaj {entry} w sekcji Dopasowane zapisy.',
     'assets.match.noAnswer.backGone':
       'Dopasowanie {entry} zostało cofnięte. Przy cofaniu serwer nie odpowiedział, więc mogło to być Twoje cofnięcie albo w międzyczasie zrobił to ktoś inny.',
+    'assets.match.recorded.gone':
+      '{entry} nie jest już tu na liście zapisów bez środka trwałego. Twoje dopasowanie zostało zapisane, ale teraz się nie liczy: zostało cofnięte albo zmieniły się dane, na których się opierało.',
+    'assets.match.recorded.notNow':
+      'Nie można teraz tu dopasować {entry}: szczegóły poniżej są w obecnym stanie. Twoje dopasowanie zostało zapisane, ale teraz się nie liczy: zostało cofnięte albo zmieniły się dane, na których się opierało.',
     'assets.match.said.matched': 'Dopasowano {entry} do {assets}.',
     'assets.match.said.partial':
       'Dopasowano {allocated} z {entry} do {assets}; {left} nadal bez środka trwałego.',
@@ -7605,6 +7623,22 @@ export default language({
       'Amortyzacja z datą późniejszą niż ten szkic jest już zaksięgowana dla: {assets} ({entries}). Ponowne sporządzenie miesiąca ją uwzględni.',
     'fixedAssetWarning.wayOut.factDraftsCounted':
       'Szkice amortyzacji z datą późniejszą niż ten wskazują: {assets} ({entries}). Ponowne sporządzenie miesiąca je uwzględni.',
+    'fixedAssetWarning.wayOut.checkEntries':
+      'Najpierw sprawdź, czego dotyczą wymienione wyżej kwoty, które nie wskazują środka trwałego.',
+    'fixedAssetWarning.wayOut.ifNotTheirs.approval':
+      'Jeśli żadna z nich nie jest amortyzacją dla: {assets}, ten szkic można zatwierdzić.',
+    'fixedAssetWarning.wayOut.ifNotTheirs.batch':
+      'Jeśli żadna z nich nie jest amortyzacją dla: {assets}, ta uwaga nie jest powodem do odrzucenia pakietu.',
+    'fixedAssetWarning.wayOut.ifNotTheirs.draft':
+      'Jeśli żadna z nich nie jest amortyzacją dla: {assets}, ten szkic może pozostać bez zmian.',
+    'fixedAssetWarning.wayOut.ifTheirs.reject.approval':
+      'Jeśli któraś jest, odrzuć ten wniosek i przejdź do kolejnych kroków. Odrzucenie nie usuwa szkicu.',
+    'fixedAssetWarning.wayOut.ifTheirs.reject.batch':
+      'Jeśli któraś jest, odrzuć ten pakiet i przejdź do kolejnych kroków. Wraca cały, żaden szkic nie zostaje usunięty.',
+    'fixedAssetWarning.wayOut.ifTheirs.reject.draft':
+      'Jeśli któraś jest, przejdź do kolejnych kroków. Jeśli ten szkic czeka na zatwierdzenie, poproś o odrzucenie wniosku.',
+    'fixedAssetWarning.wayOut.ifTheirs.rejectLater.draft':
+      'Jeśli któraś jest, przejdź do kolejnych kroków. Jeśli ten szkic lub późniejsze czekają na zatwierdzenie, poproś o odrzucenie tych wniosków.',
     'fixedAssetWarning.wayOut.checkLater':
       'Najpierw sprawdź wymienione wyżej późniejsze zapisy: jeśli któryś księguje za dużo, poproś o jego poprawienie, a ten szkic może być prawidłowy.',
     'fixedAssetWarning.wayOut.ifNotRight.reject.approval':

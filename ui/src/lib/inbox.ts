@@ -23,6 +23,7 @@ import type {
   OverviewType,
 } from '../../../agent-tools/viewTypes';
 import { documentTypeKey, documentTypeName } from './docTypes';
+import { paymentText } from './paymentMoney';
 import { shownStatus } from './statusShown';
 import { approvalRow, batchRow } from './view';
 import type { Approval, Batch, ListRow } from './view';
@@ -266,7 +267,9 @@ export function inboxWhat(
   t: Tr,
   tn: Tn,
   r: InboxListRow,
-  money: (amount: string, currency: string) => string
+  money: (amount: string, currency: string) => string,
+  /** Task ac1: a figure without its currency (a payment's second, third). */
+  num: (amount: string, currency: string) => string = money
 ): string {
   if (r.kind === 'single') {
     const w = r.what[0];
@@ -288,7 +291,16 @@ export function inboxWhat(
     .map((x) => {
       const words = countedType(t, tn, x);
       return each && x.total !== null
-        ? `${words} (${money(x.total, x.currency)})`
+        ? `${words} (${
+            x.payment
+              ? paymentText(
+                  t,
+                  x.payment,
+                  (a) => money(a, x.currency),
+                  (a) => num(a, x.currency)
+                )
+              : money(x.total, x.currency)
+          })`
         : words;
     })
     .join(', ');

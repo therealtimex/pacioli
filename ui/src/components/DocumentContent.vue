@@ -12,6 +12,7 @@ import {
   taxRowsByRate,
   type SignedTaxRate,
   type Imbalance,
+  type LineBreakdown,
   type Snapshot,
   type TaxChosen,
 } from '../lib/view';
@@ -203,8 +204,41 @@ const typeName = (
  */
 const amountsFigure = (r: { amount?: string; percent?: string }) =>
   r.amount !== undefined ? amt(r.amount, docCurrency.value) : `${num(r.percent)}%`;
+/** Task ac1: a discounted line's words: what is off it, then what is left. */
+function lineFigures(l: LineBreakdown) {
+  const how = [
+    ...(l.percent !== null ? [`${num(l.percent)}%`] : []),
+    ...(l.each !== null
+      ? [t('doc.lineDiscount.each', { amount: amt(l.each, docCurrency.value) })]
+      : []),
+  ].join(', ');
+  return [
+    {
+      test: 'item-discount',
+      label: t('doc.lineDiscount.off', { how }),
+      figure: l.off === null ? '' : amt(l.off, docCurrency.value),
+      quiet: true,
+    },
+    ...(l.net === null
+      ? []
+      : [
+          {
+            test: 'item-net',
+            label: t('doc.lineDiscount.net'),
+            figure: amt(l.net, docCurrency.value),
+            quiet: false,
+          },
+        ]),
+  ];
+}
 const amountsLabel = (r: { key: string; params?: Record<string, string> }) =>
-  t(r.key, r.params ? { percent: num(r.params.percent) } : undefined);
+  t(
+    r.key,
+    r.params && {
+      ...r.params,
+      ...(r.params.percent ? { percent: num(r.params.percent) } : {}),
+    }
+  );
 /** Task ga1: a field that is a figure (kept whole, tnum). */
 const isFigure = (key: string) =>
   key.includes('Total') ||
@@ -269,7 +303,7 @@ const isFigure = (key: string) =>
     <slot name="after-fields" />
 
     <!-- Issue 245 round 2 (task dw2, Product/UX dw2-1): how an invoice's
-         total is reached with a discount off the whole invoice, or what a
+         total is reached with a discount (whole-invoice or on lines), or what a
          payment with a write-off settles and moves; worked out from the
          document's own figures (documentAmounts in lib/view.ts), else the
          discount as entered. Below 420 px a long label takes its own line,
@@ -729,6 +763,21 @@ const isFigure = (key: string) =>
                 :data-label="t('doc.col.amount')"
               >
                 {{ amt(r.amount, docCurrency) }}
+                <!-- Task ac1 (issue 253, Product/UX S2): the line's own
+                     discount and what it leaves, under what it is off. -->
+                <template v-if="view.lineDiscounts?.[i]"
+                  ><span
+                    v-for="f in lineFigures(view.lineDiscounts[i]!)"
+                    :key="f.test"
+                    class="block text-sm whitespace-normal"
+                    :class="f.quiet ? 'text-text-muted' : ''"
+                    :data-test="f.test"
+                    >{{ f.label
+                    }}<template v-if="f.figure"
+                      >: <span class="whitespace-nowrap">{{ f.figure }}</span></template
+                    ></span
+                  ></template
+                >
               </td>
               <td
                 class="whitespace-nowrap"

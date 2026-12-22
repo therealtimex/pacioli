@@ -26,7 +26,7 @@
  *   is told who links (the agent, or the person who drafted it).
  */
 import { contentOf } from './view';
-import type { Snapshot } from './view';
+import type { PaymentMoney, Snapshot } from './view';
 
 export type RelatedHow =
   | 'settles'
@@ -47,6 +47,8 @@ export interface RelatedRecord {
   date: string | null;
   party: string | null;
   total: string | null;
+  /** Task ac1 (issue 245): a payment with a write-off: what moved, not `total`. */
+  payment?: PaymentMoney;
   currency: string | null;
   isReturn?: boolean;
   kind?: string | null;
@@ -92,6 +94,20 @@ export interface LinkKey {
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null);
 const keyOf = (l: LinkKey) => `${l.schemaName}/${l.name}`;
 
+function readPayment(raw: unknown): { payment?: PaymentMoney } {
+  const p = (raw ?? {}) as Record<string, unknown>;
+  const moved = str(p.moved);
+  const writtenOff = str(p.writtenOff);
+  const settled = str(p.settled);
+  const { paymentType } = p;
+  return (paymentType === 'Receive' || paymentType === 'Pay') &&
+    moved &&
+    writtenOff &&
+    settled
+    ? { payment: { paymentType, moved, writtenOff, settled } }
+    : {};
+}
+
 /** The document view's `related`, kept to what the card reads. */
 export function readRelated(raw: unknown): RelatedRecord[] {
   if (!Array.isArray(raw)) return [];
@@ -119,6 +135,7 @@ export function readRelated(raw: unknown): RelatedRecord[] {
         date: str(o.date),
         party: str(o.party),
         total: str(o.total),
+        ...readPayment(o.payment),
         currency: str(o.currency),
         ...(o.isReturn ? { isReturn: true } : {}),
         kind: str(o.kind),

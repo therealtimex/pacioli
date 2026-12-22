@@ -18,8 +18,9 @@ import type { PaymentMoney } from './viewTypes';
  */
 export function paymentMoneyOf(p: {
   paymentType: unknown;
-  amount: unknown;
-  writeoff: unknown;
+  /** Decimal strings (moneyToString), never a Money: tsc refuses one. */
+  amount: string | null | undefined;
+  writeoff: string | null | undefined;
 }): PaymentMoney | null {
   const { paymentType } = p;
   if (paymentType !== 'Receive' && paymentType !== 'Pay') return null;

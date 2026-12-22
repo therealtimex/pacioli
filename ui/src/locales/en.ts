@@ -885,6 +885,10 @@ export default language({
     'doc.post': 'Approving posts this draft to the ledger exactly as shown.',
     'doc.lines': 'Ledger lines',
     'doc.linesIn': 'Ledger lines (amounts in {currency})',
+    // Task ac1 (issue 253): a line's own discount, in its row.
+    'doc.lineDiscount.off': 'Discount {how}',
+    'doc.lineDiscount.each': '{amount} off each unit',
+    'doc.lineDiscount.net': 'After discount',
     'doc.items': 'Items',
     'doc.taxes': 'Taxes',
     'doc.references': 'Against',
@@ -964,9 +968,17 @@ export default language({
     'amounts.discountsLines': 'Discounts on the lines, before tax',
     'amounts.discountsBothPercent':
       'Discounts before tax: on the lines, and {percent}% off the whole invoice',
+    // Task ac1 (issue 253): a line's own discount, as entered.
+    'amounts.lineDiscount': '{item}: discount',
+    'amounts.lineDiscountEach': '{item}: discount on each unit',
     'amounts.beforeTax': 'Total before tax',
     'amounts.tax': 'Tax',
     'amounts.total': 'Total',
+    // Task ac1 (issue 245): a payment with a write-off, named by its figures.
+    'paymentMoney.received': '{amount} received',
+    'paymentMoney.paid': '{amount} paid',
+    'paymentMoney.writtenOff': '{amount} written off',
+    'paymentMoney.settled': '{amount} settled',
     'amounts.settled': 'Debt settled',
     'amounts.writtenOff': 'Written off',
     'amounts.received': 'Money received',
@@ -5411,6 +5423,8 @@ export default language({
     'home.approval.review': 'Review it',
     'home.approval.reviewAll': 'Review them',
     'home.approval.waitedToday': 'Today',
+    'home.approval.writtenOff':
+      '{settled} is settled, of which {writtenOff} is written off.',
     'home.approval.oldestUnit': 'the oldest has waited',
     'home.approval.askedUnit': 'the oldest was asked',
     'home.approval.failed':
@@ -6742,6 +6756,10 @@ export default language({
       "{entry} can't be matched here now: its details below are as it is now. No answer came when you confirmed, so your match may have been recorded: look for {entry} under Matched entries.",
     'assets.match.noAnswer.backGone':
       'The match of {entry} has been taken back. No answer came when you did it, so it may have been you, or someone else meanwhile.',
+    'assets.match.recorded.gone':
+      "{entry} is no longer listed here as naming no asset. Your match of it was recorded, but it doesn't count now: it was taken back, or something it relied on changed.",
+    'assets.match.recorded.notNow':
+      "{entry} can't be matched here now: its details below are as it is now. Your match of it was recorded, but it doesn't count now: it was taken back, or something it relied on changed.",
     'assets.match.said.matched': 'Matched {entry} to {assets}.',
     'assets.match.said.partial':
       'Matched {allocated} of {entry} to {assets}; {left} still names no asset.',
@@ -7194,6 +7212,22 @@ export default language({
       'Depreciation for {assets} dated after this draft is already posted ({entries}). Drafting the month again takes it into account.',
     'fixedAssetWarning.wayOut.factDraftsCounted':
       'Depreciation drafts dated after this one name {assets} ({entries}). Drafting the month again takes them into account.',
+    'fixedAssetWarning.wayOut.checkEntries':
+      'Check first what the amounts listed above, which name no fixed asset, are for.',
+    'fixedAssetWarning.wayOut.ifNotTheirs.approval':
+      'If none of them is depreciation for {assets}, this draft can be approved.',
+    'fixedAssetWarning.wayOut.ifNotTheirs.batch':
+      'If none of them is depreciation for {assets}, this note is no reason to reject the batch.',
+    'fixedAssetWarning.wayOut.ifNotTheirs.draft':
+      'If none of them is depreciation for {assets}, this draft can stay as it is.',
+    'fixedAssetWarning.wayOut.ifTheirs.reject.approval':
+      "If any of them is, reject this request and go on with the next steps. Rejecting doesn't discard the draft.",
+    'fixedAssetWarning.wayOut.ifTheirs.reject.batch':
+      'If any of them is, reject this batch and go on with the next steps. It returns every document in it and discards none.',
+    'fixedAssetWarning.wayOut.ifTheirs.reject.draft':
+      'If any of them is, go on with the next steps. If this draft waits for approval, have that request rejected.',
+    'fixedAssetWarning.wayOut.ifTheirs.rejectLater.draft':
+      'If any of them is, go on with the next steps. If this draft or the later ones wait for approval, have those requests rejected.',
     'fixedAssetWarning.wayOut.checkLater':
       'Check the later entries named above first: if one of them books too much, have it corrected, and this draft may be right as it is.',
     'fixedAssetWarning.wayOut.ifNotRight.reject.approval':
