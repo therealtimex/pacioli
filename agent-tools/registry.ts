@@ -245,6 +245,7 @@ import {
   importCsvTool,
   setCsvMappingTool,
 } from './tools/csvImport';
+import { sayingCircular71 } from './cooperativeStatements';
 import { EXPENSE_CLAIM_TOOLS } from './tools/expenseClaims';
 import {
   setTillSettingsTool,
@@ -640,14 +641,14 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     listOverdueTool,
     getSetupStatusTool,
     getTrialBalance,
-    getProfitAndLossTool,
-    getBalanceSheetTool,
+    sayingCircular71(getProfitAndLossTool),
+    sayingCircular71(getBalanceSheetTool),
     getGeneralLedgerTool,
     getReturnTaxAuditTool,
     // Task rd2 (#133): line discounts given as an amount, read-only.
     getLineDiscountAuditTool,
-    getCashFlowStatementTool,
-    getChangesInEquityTool,
+    sayingCircular71(getCashFlowStatementTool),
+    sayingCircular71(getChangesInEquityTool),
     // Issue 232: FP&A phase 1, read-only key figures.
     getFinanceKpisTool,
     getCashForecastTool,
@@ -667,7 +668,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getOwnerBriefTool,
     // Issue 241 round 2: the owner's covenant sets, and the lender pack.
     getCovenantsTool,
-    getLenderPackTool,
+    sayingCircular71(getLenderPackTool),
     getBoardSummaryTool,
     printPackTool,
     setStatementClassificationTool,
@@ -682,10 +683,10 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createAllocationScheduleTool,
     getAllocationSchedulesTool,
     createDraftAllocationsTool,
-    getTrialBalanceTT133Tool,
-    listStatutoryFormsTool,
-    getStatutoryFormTool,
-    printStatutoryFormTool,
+    sayingCircular71(getTrialBalanceTT133Tool, { csv: false }),
+    sayingCircular71(listStatutoryFormsTool),
+    sayingCircular71(getStatutoryFormTool),
+    sayingCircular71(printStatutoryFormTool),
     // #108 part 3: the accounting books (sổ kế toán), read-only.
     listAccountingBooksTool,
     getAccountingBookTool,

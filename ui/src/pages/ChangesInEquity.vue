@@ -41,6 +41,7 @@ import {
 } from '../lib/reportPage';
 import Card from '../components/ui/Card.vue';
 import Notice from '../components/ui/Notice.vue';
+import CooperativeStatementNote from '../components/CooperativeStatementNote.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import StatementBar from '../components/StatementBar.vue';
@@ -166,6 +167,7 @@ watch([period, compare], () => void ce.load());
       @set="setBar"
     />
     <FirstYearCompareNote :data="ce.data.value" />
+    <CooperativeStatementNote :data="ce.data.value" />
     <StateBlock
       :state="block"
       :rows="8"

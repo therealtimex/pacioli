@@ -28,6 +28,8 @@ import {
 } from 'reports/vn/trialBalanceTT133';
 import { ValidationError } from 'fyo/utils/errors';
 import { Money } from 'pesa';
+import { oldWriteOffFormWords, oldWriteOffRows } from '../books/oldWriteOffs';
+import { ledgerRows } from '../tools/statements';
 import { getTrialBalance } from '../tools/trialBalance';
 import { moveBookStartOpening } from 'reports/statements/ledger';
 import { accountLineages, formAccountNumbers } from './validate';
@@ -113,6 +115,33 @@ export async function evaluateAccountTable(
     amounts: totals,
     trace: trace('totals', totals),
   });
+  // Issue 263: under the form, never in its figures.
+  const inPeriod = await ledgerRows(ctx.fyo, {}, args.fromDate, args.toDate);
+  const backOut = await oldWriteOffRows(ctx.fyo, inPeriod);
+  const tooMuch = new Map<string, Money>();
+  if (backOut.size) {
+    const lineages = accountLineages(
+      (await ctx.fyo.db.getAllRaw('Account', {
+        fields: ['name', 'accountNumber', 'parentAccount'],
+      })) as Parameters<typeof accountLineages>[0]
+    );
+    for (const e of inPeriod) {
+      const off = backOut.get(e.name);
+      if (!off) continue;
+      const line = rows.find(
+        (r) =>
+          r.level === 1 &&
+          (lineages.get(e.account) ?? [e.account]).includes(r.account)
+      );
+      const code = line?.accountNumber ?? line?.account ?? e.account;
+      tooMuch.set(code, (tooMuch.get(code) ?? ctx.fyo.pesa(0)).add(off));
+    }
+  }
+  const oldWriteOffs = [...tooMuch].sort().map(([account, v]) => ({
+    account,
+    amount: moneyToString(v),
+    words: oldWriteOffFormWords(account, moneyToString(v)),
+  }));
   const money = (v: string) => ctx.fyo.pesa(v);
   const checks = def.checks.map((c) => {
     const [a, b] = c.columns;
@@ -149,6 +178,7 @@ export async function evaluateAccountTable(
     })),
     lines,
     checks,
+    ...(oldWriteOffs.length ? { oldWriteOffs } : {}),
     coverage: null,
     leftOut: [] as never[],
     warnings: [] as never[],

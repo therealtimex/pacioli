@@ -180,6 +180,10 @@ import { setFctChoices } from './fctChoices';
 import { addEquityGroup } from './equityGroup';
 import { setFctDeclareByMonth } from './fctDeclareByMonth';
 import { setTaxFilingFrequency } from './taxFilingFrequency';
+import {
+  nameDistributionEntry,
+  withdrawDistributionEntry,
+} from './distributionEntry';
 import { setVatCutExtensions, vatCutExtensionsInput } from './vatCutExtension';
 import { vatCutSettings } from './vatCutStatus';
 import { setFctTaxForPayment } from './fctTaxForPayment';
@@ -1848,6 +1852,27 @@ const settingsSpec = s.object({
       ),
     })
   ),
+  // Issue 265: the accountant's posted entry was the year's distribution;
+  // the owner only, never a Delegate's.
+  distributionEntry: s.optional(
+    s.object({
+      fiscalYear: s.string({
+        pattern: /^\d{4}$/,
+        patternHint: 'the calendar year the fiscal year begins in, e.g. 2026',
+        description: 'The fiscal year whose distribution it was.',
+      }),
+      entry: s.string({ max: 140, description: 'The posted journal entry.' }),
+    })
+  ),
+  withdrawDistributionEntry: s.optional(
+    s.object({
+      change: s.string({
+        max: 40,
+        description:
+          'The statement to take back (its approver action id, from GET /api/view/income-distribution).',
+      }),
+    })
+  ),
   // #113 C1: withdraw the charter's latest change (by day), recorded.
   withdrawCooperativeCharter: s.optional(
     s.object({
@@ -3270,6 +3295,17 @@ async function handleDrafting(
       "vatCutExtensions: only the owner records an extension of the 8% VAT rate, with the owner's approver key as a Human; a Delegate can't. Nothing was changed.",
       { field: 'approverKind', route: 'settings' }
     );
+  // Issue 265: which entry was the year's distribution is the owner's to say.
+  if (
+    (input.distributionEntry !== undefined ||
+      input.withdrawDistributionEntry !== undefined) &&
+    input.approverKind === 'delegate'
+  )
+    throw new AgentToolError(
+      'OWNER_ONLY',
+      "distributionEntry: only the owner says which entry was the year's distribution, with the owner's approver key as a Human; a Delegate can't. Nothing was changed.",
+      { field: 'approverKind', route: 'settings' }
+    );
   // Issue 243 piece 3: a change to the chart is the owner's, as a Human.
   if (input.addEquityGroup === true && input.approverKind === 'delegate')
     throw new AgentToolError(
@@ -3433,6 +3469,21 @@ async function handleDrafting(
         ? null
         : await withdrawCooperativeMember(fyo, {
             ...input.withdrawCooperativeMember,
+            ...who,
+          });
+    // Issue 265: after the type; a withdrawal first, so one may replace it.
+    const entryWithdrawn =
+      input.withdrawDistributionEntry === undefined
+        ? null
+        : await withdrawDistributionEntry(fyo, {
+            ...input.withdrawDistributionEntry,
+            ...who,
+          });
+    const entryNamed =
+      input.distributionEntry === undefined
+        ? null
+        : await nameDistributionEntry(fyo, {
+            ...input.distributionEntry,
             ...who,
           });
     // #101 part 2: after the type and shareholding (same request may make
@@ -3687,6 +3738,11 @@ async function handleDrafting(
       ...(memberWithdrawn
         ? { withdrawCooperativeMemberRequest: memberWithdrawn }
         : {}),
+      // Issue 265: what the distribution entry's request did, in words.
+      ...(entryNamed ? { distributionEntryRequest: entryNamed } : {}),
+      ...(entryWithdrawn
+        ? { withdrawDistributionEntryRequest: entryWithdrawn }
+        : {}),
       // #105-3a: what the investment value request did, in words.
       ...(valuation ? { investmentValuationRequest: valuation } : {}),
       // #104 P5b: what the Form 1120-H choice did, in words.
@@ -3747,6 +3803,8 @@ async function handleDrafting(
           member?.changed ||
           charterWithdrawn?.changed ||
           memberWithdrawn?.changed ||
+          entryNamed?.changed ||
+          entryWithdrawn?.changed ||
           openingAAA?.changed ||
           payrollCode?.changed ||
           einvoice?.changed ||
@@ -3803,6 +3861,8 @@ async function handleDrafting(
         member?.actionId ??
         charterWithdrawn?.actionId ??
         memberWithdrawn?.actionId ??
+        entryNamed?.actionId ??
+        entryWithdrawn?.actionId ??
         openingAAA?.actionId ??
         payrollCode?.actionId ??
         // agent r208 (verifier r154 S4-1): an einvoice-only POST too.
@@ -3856,6 +3916,8 @@ async function handleDrafting(
         member?.actionId,
         charterWithdrawn?.actionId,
         memberWithdrawn?.actionId,
+        entryNamed?.actionId,
+        entryWithdrawn?.actionId,
         openingAAA?.actionId,
         payrollCode?.actionId,
         einvoice?.actionId,

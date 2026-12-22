@@ -232,12 +232,7 @@ test('a receipt with a write-off clears the receivable', async (t) => {
   const pay = await settle(inv, 50, '2026-03-05');
   t.deepEqual(
     await rows(pay.name!),
-    [
-      `Debtors Cr 1000`,
-      `${bank} Cr 50`,
-      `${bank} Dr 1000`,
-      `${writeOff} Dr 50`,
-    ].sort(),
+    [`Debtors Cr 1000`, `${bank} Dr 950`, `${writeOff} Dr 50`].sort(),
     'Dr cash 950 (1000 − 50), Dr write-off 50, Cr Debtors 1000'
   );
   t.deepEqual(
@@ -263,12 +258,7 @@ test('a payment out with a write-off clears the payable', async (t) => {
   const pay = await settle(inv, 20, '2026-03-06');
   t.deepEqual(
     await rows(pay.name!),
-    [
-      `${bank} Cr 400`,
-      `${bank} Dr 20`,
-      `${writeOff} Cr 20`,
-      `Creditors Dr 400`,
-    ].sort(),
+    [`${bank} Cr 380`, `${writeOff} Cr 20`, `Creditors Dr 400`].sort(),
     'Dr Creditors 400, Cr cash 380 (400 − 20), Cr write-off 20'
   );
   t.deepEqual(

@@ -22,6 +22,7 @@ import type {
   FormDefinition,
 } from 'regional/forms/types';
 import { getCountryInfo } from 'utils/misc';
+import { oldWriteOffFormWords } from '../books/oldWriteOffs';
 import { AgentToolError } from '../errors';
 import type { EvaluatedAccountTable } from '../forms/accountTable';
 import { TOTAL_CODE } from '../forms/accountTable';
@@ -168,7 +169,13 @@ export async function formPrintModel(
           indent: total ? 0 : Math.max(0, l.level - 1),
         };
       }),
-      checks,
+      checks: [
+        ...(out.oldWriteOffs ?? []).map((o) => {
+          const w = oldWriteOffFormWords(o.account, amount(o.amount));
+          return `${w.local} / ${w.en}`;
+        }),
+        ...checks,
+      ],
       pageLabel: PREVIEW_WORDS.page,
     };
   }

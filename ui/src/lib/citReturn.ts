@@ -72,7 +72,14 @@ export interface CitReturn {
   indicators: CitReturnIndicator[];
   result: { kind: 'payable' | 'overpaid' | 'settled'; amount: string };
   loss: string | null;
-  notFilled: { id: string; label: string; why: string; value: null }[];
+  notFilled: {
+    id: string;
+    label: string;
+    why: string;
+    value: null;
+    /** issue 270: C2 of a cooperative, the exemption of its fund. */
+    note?: string;
+  }[];
   appendices: { form: string; filled: boolean; why: string }[];
   provisional: {
     share: {
@@ -465,18 +472,24 @@ export const NOT_FILLED_GROUPS: Record<string, string[]> = {
   treaties: ['C14'],
   realEstate: ['B15', 'D', 'E2', 'G3', 'G4', 'G5'],
 };
-export function notFilledGroups(
-  lines: CitReturn['notFilled']
-): { group: string | null; ids: string[]; why: string }[] {
-  const out: { group: string | null; ids: string[]; why: string }[] = [];
+export function notFilledGroups(lines: CitReturn['notFilled']) {
+  const out: {
+    group: string | null;
+    ids: string[];
+    why: string;
+    noted: boolean;
+  }[] = [];
   const known = new Map<string, string>();
   for (const [g, ids] of Object.entries(NOT_FILLED_GROUPS))
     for (const id of ids) known.set(id, g);
   for (const l of lines) {
     const g = known.get(l.id) ?? null;
-    const at = g ? out.find((x) => x.group === g) : undefined;
+    // A line with a note of its own stands apart, so the note is beside it.
+    const noted = !!l.note;
+    const at =
+      g && !noted ? out.find((x) => x.group === g && !x.noted) : undefined;
     if (at) at.ids.push(l.id);
-    else out.push({ group: g, ids: [l.id], why: l.why });
+    else out.push({ group: g, ids: [l.id], why: l.why, noted });
   }
   return out;
 }
@@ -624,6 +637,9 @@ export function citReturnCsv(c: CitReturn): string {
     [],
     ['notFilled', 'label', 'why'],
     ...c.notFilled.map((n) => [n.id, n.label, n.why]),
+    ...c.notFilled
+      .filter((n) => n.note)
+      .map((n) => ['note', n.id, n.note as string]),
   ];
   return `${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }

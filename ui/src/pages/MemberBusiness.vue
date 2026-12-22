@@ -189,6 +189,15 @@ const unmarked = computed(() => {
             </table>
           </div>
 
+          <!-- Issue 265: why invoices marked with members are with others. -->
+          <p
+            v-if="mb.notMembers?.length"
+            class="text-sm break-words"
+            data-test="member-business-not-members"
+          >
+            {{ t('mb.notMembers', { parties: mb.notMembers.join(', ') }) }}
+          </p>
+
           <section
             v-if="mb.unmarkedInvoices.length"
             class="space-y-2"

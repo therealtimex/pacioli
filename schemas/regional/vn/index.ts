@@ -3,6 +3,7 @@ import AccountingSettings from './AccountingSettings.json';
 import AnnualFiling from './AnnualFiling.json';
 import CitReturnChoice from './CitReturnChoice.json';
 import CooperativeRevenueChoice from './CooperativeRevenueChoice.json';
+import CooperativeYearStatement from './CooperativeYearStatement.json';
 import FctReturnChoice from './FctReturnChoice.json';
 import FixedAsset from './FixedAsset.json';
 import HouseholdOwnerAnswer from './HouseholdOwnerAnswer.json';
@@ -38,6 +39,8 @@ import TaxFilingChoice from './TaxFilingChoice.json';
  * latest per year, rate and day or account).
  * #235 round 4 (task vn12): the VAT filing frequency the owner saved on the
  * VAT return page (TaxFilingChoice, append-only; the latest is in force).
+ * #265 (task co1): what the owner states for a cooperative's year, such as
+ * which entry was its distribution (CooperativeYearStatement).
  */
 export default [
   Invoice,
@@ -48,6 +51,7 @@ export default [
   AnnualFiling,
   CitReturnChoice,
   CooperativeRevenueChoice,
+  CooperativeYearStatement,
   FctReturnChoice,
   HouseholdOwnerAnswer,
   FixedAsset,

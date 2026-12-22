@@ -481,6 +481,30 @@ function checkWords(c: BookCheck) {
               >
             </td>
           </tr>
+          <!-- Issue 263: older payments' write-offs went in and out of cash. -->
+          <tr v-if="s.oldWriteOffs" role="row" data-test="book-old-write-offs">
+            <td role="cell" :colspan="columns.length" class="text-sm">
+              {{
+                t('books.oldWriteOffs', {
+                  amount: bookAmount(s.oldWriteOffs.amount, book.currency),
+                })
+              }}
+            </td>
+          </tr>
+          <tr
+            v-for="x in s.oldWriteOffTax ?? []"
+            :key="x.kind"
+            role="row"
+            data-test="book-old-write-off-tax"
+          >
+            <td role="cell" :colspan="columns.length" class="text-sm">
+              {{
+                t(`books.oldWriteOffTax.${x.kind}`, {
+                  amount: bookAmount(x.amount, book.currency),
+                })
+              }}
+            </td>
+          </tr>
         </tbody>
       </table>
     </Card>

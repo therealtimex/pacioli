@@ -1017,6 +1017,37 @@ test('9b. task d113: a purchasing cooperative’s ratio is of its costs, in each
   t.end();
 });
 
+test('9b. (issue 265) invoices marked with members, counted with others: says whose and why', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    signIn(lang);
+    for (const parties of [['An (synthetic)', 'Bình (synthetic)'], []]) {
+      const page = await mountPage(path.join(pages, 'MemberBusiness.vue'), {
+        route: '/member-business',
+        mocks: viewMocks(() => MB(0, { notMembers: parties })),
+      });
+      try {
+        t.deepEqual(
+          page
+            .byTest('member-business-not-members')
+            .map((n) => textOf(n).trim()),
+          parties.length
+            ? [
+                translate(lang, 'mb.notMembers', {
+                  parties: parties.join(', '),
+                }),
+              ]
+            : [],
+          `${lang}: ${parties.length} parties`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  }
+  signIn('en');
+  t.end();
+});
+
 test('10. the checks: Above first, Within last, four within folded; the charter card’s members line', async (t) => {
   signIn('en');
   const ck = (check: string, status: string, party: string) => ({
