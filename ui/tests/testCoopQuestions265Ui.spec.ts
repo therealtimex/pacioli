@@ -398,7 +398,19 @@ test('265: agreements: nothing chosen for the owner; what each answer sends', as
 test('265: a sale of another year decides: the member is asked about that year, by itself', async (t) => {
   const both = [QUESTIONS.agreements[1], NEXT_YEAR];
   const p = await open(asks({ open: ['agreements'], agreements: both }));
-  const [, next] = p.page.byTest('split-agreement');
+  const [own, next] = p.page.byTest('split-agreement');
+  const name = MEMBERS[1];
+  t.ok(flat(own).includes(translate('en', 'dist.q.agreements.kind', { name })));
+  t.ok(
+    flat(next).includes(
+      translate('en', 'dist.q.agreements.kindIn', { name, year: '2027' })
+    ),
+    'two questions about one member don’t read the same'
+  );
+  const of = (agreements: typeof both) =>
+    blockAmount({ ...QUESTIONS, agreements }, 'agreements');
+  t.equal(of(both), '40000000.00', 'sales, not less the cost of goods');
+  t.equal(of([NEXT_YEAR]), null, 'a cost alone is no business');
   t.ok(
     flat(next).includes(
       translate('en', 'dist.q.agreements.by', {

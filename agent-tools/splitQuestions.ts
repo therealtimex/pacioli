@@ -120,7 +120,7 @@ async function agreementsAsked(
   // January, a return takes back last year's sale. "Nothing in writing" is
   // said for a year, so each year is asked by itself.
   const yearOf = async (date: string) =>
-    year.fromDate <= date && date <= year.toDate
+    !date || (year.fromDate <= date && date <= year.toDate)
       ? year.fiscalYear
       : (await fiscalYearOf(fyo, date)).start.slice(0, 4);
   const asked = new Map<

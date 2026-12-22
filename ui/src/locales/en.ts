@@ -11274,6 +11274,8 @@ export default language({
       'goes by invoice {name} of {date}',
     'dist.q.agreements.kind':
       'What is in writing with {name}?',
+    'dist.q.agreements.kindIn':
+      'What is in writing with {name} for {year}?',
     'dist.q.agreements.written':
       'A written agreement',
     'dist.q.agreements.none':

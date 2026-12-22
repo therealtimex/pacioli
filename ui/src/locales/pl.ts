@@ -11853,6 +11853,8 @@ export default language({
       'według faktury {name} z {date}',
     'dist.q.agreements.kind':
       'Co jest na piśmie z: {name}?',
+    'dist.q.agreements.kindIn':
+      'Co jest na piśmie z: {name}, za rok {year}?',
     'dist.q.agreements.written':
       'Pisemna umowa',
     'dist.q.agreements.none':

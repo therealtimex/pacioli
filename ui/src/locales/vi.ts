@@ -11034,6 +11034,8 @@ export default language({
       'tính theo hóa đơn {name} ngày {date}',
     'dist.q.agreements.kind':
       'Có văn bản gì với {name}?',
+    'dist.q.agreements.kindIn':
+      'Có văn bản gì với {name} cho năm {year}?',
     'dist.q.agreements.written':
       'Có thỏa thuận bằng văn bản',
     'dist.q.agreements.none':

@@ -308,7 +308,12 @@ const writeNotSeparable = (): SplitWrite => ({
               <template v-if="owner">
                 <div class="max-w-md space-y-1">
                   <Label :for="`split-agreed-${i}`">{{
-                    t('dist.q.agreements.kind', { name: a.party })
+                    t(
+                      a.fiscalYear === fiscalYear
+                        ? 'dist.q.agreements.kind'
+                        : 'dist.q.agreements.kindIn',
+                      { name: a.party, year: a.fiscalYear }
+                    )
                   }}</Label>
                   <Select
                     :id="`split-agreed-${i}`"

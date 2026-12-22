@@ -49,12 +49,18 @@ export interface SplitWrite {
 }
 
 /** The amount beside a block in the summary. The lines have none: they are
- * costs and income, whose sum means nothing; each account shows its own. */
+ * costs and income, whose sum means nothing; each account shows its own. For
+ * the same reason the cost of goods shipped isn't in the members' business. */
 export function blockAmount(
   q: SplitQuestionsView,
   b: SplitBlock
 ): string | null {
-  if (b === 'agreements') return addAmounts(q.agreements.map((a) => a.amount));
+  if (b === 'agreements') {
+    const business = q.agreements
+      .flatMap((a) => a.documents)
+      .filter((d) => d.schemaName !== 'Shipment');
+    return business.length ? addAmounts(business.map((d) => d.amount)) : null;
+  }
   if (b === 'lines') return null;
   return (b === 'management' ? q.management : q.tax)?.amount ?? '0';
 }
