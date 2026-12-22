@@ -10,5 +10,6 @@
   - **Bills already posted don't change.** If their VAT is on 133, or held on another account such as 1388, see the steps in [issue 287](https://github.com/therealtimex/pacioli/issues/287), and ask your accountant if the month is closed or you have filed.
   - **The purchase list** keeps the VAT and says that it is in the cost. The VAT return 01/GTGT leaves it out of the deductible VAT, and isn't given to a household or a landlord, as it isn't their return.
   - **Journal entries** post as you write them. One that puts VAT on 133 still gets a warning.
-  - **Known limit:** when a bill dated in December is entered after some of its goods were sold in January, its VAT or discount for those goods counts in December's costs, not January's. Enter December's bills before January's sales, or tell your accountant before you file the year.
+  - **Known limit (#312):** goods a customer sends back can come back without this VAT, when you entered the bill after all of them were sold. If they are still in stock at the year end, ask your accountant.
+  - **Known limit (#301):** when a bill dated in December is entered after some of its goods were sold in January, its VAT or discount for those goods counts in December's costs, not January's. Enter December's bills before January's sales, or tell your accountant before you file the year.
   - **Not covered yet:** a micro-enterprise with no tax group set, and other companies on the direct method. Pacioli doesn't know their VAT method, so their VAT still goes to 133.
