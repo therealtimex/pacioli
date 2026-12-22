@@ -21,8 +21,11 @@ import type { RecountedWhy, VatListResult } from 'reports/vn/vatInvoiceList';
 import { parseUnits, Units, ZERO } from './decimal';
 import { namedDocuments } from './vatReturnSides';
 
-/** A released version that shows the return by the old rules. */
-export const VAT_RULES_BEFORE = '0.4.43';
+/**
+ * The last published version that shows the return by the old rules (0.4.43
+ * has them too, and was never published). Only named to the owner.
+ */
+export const VAT_RULES_BEFORE = '0.4.42';
 
 /** The patch whose run is the moment a file began to count by these rules. */
 export const VAT_RETURN_RULES = 'vatReturnRules289';

@@ -1105,7 +1105,7 @@ test('issues 289, 291: what changed since earlier versions', async (t) => {
   t.equal(changedLines(p).length, 9, 'nine lines: all of them');
   t.equal(p.one('vat-return-changes-count'), null);
   t.match(p.text('vat-return-changes'), /The figures for October 2026/);
-  t.match(p.text('vat-return-changes'), /version 0\.4\.43 would have shown/);
+  t.match(p.text('vat-return-changes'), /version 0\.4\.42 would have shown/);
   t.match(
     p.text('vat-return-changes-now'),
     /1,000,000.* too little VAT was declared for October 2026/
