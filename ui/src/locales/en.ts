@@ -2604,6 +2604,8 @@ export default language({
       'If they were missing, {amount} too much VAT was declared for {period}. Ask your accountant about a supplementary return for that period, and about the tax paid too much.',
     'vatReturn.changes.selfPaid':
       '{amount} of this is VAT that you owe yourself on a purchase, such as a service from abroad. It isn’t in [28]. It can be deducted only if you have declared and paid it. Ask your accountant before you deduct it, or correct a return you filed.',
+    'vatReturn.changes.more':
+      'This period has other changes too, and each may have to be corrected in a different return. If it is filed, ask your accountant soon.',
     'vatReturn.changes.carried':
       'The tax to pay for {period} doesn’t change, only the VAT carried forward: {before} before, {now} now. If this return is filed, ask your accountant. The difference is normally declared in the return of the period when you find it: [38] if the VAT carried forward goes up, [37] if it goes down.',
     'vatReturn.changes.both':

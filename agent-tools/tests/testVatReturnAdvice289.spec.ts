@@ -5,7 +5,11 @@
  * version can have shown are compared. Synthetic TT133 company.
  */
 import test from 'tape';
+import patches from 'backend/patches';
+import { companyTimeZone } from 'models/companyTimeZone';
 import { closeTestFyo, getTestFyo, withReturnReason } from 'tests/helpers';
+import { Version } from 'utils/version';
+import packageJson from '../../package.json';
 import { invokeAgentTool } from '../invoke';
 import { dateFromISO } from '../money';
 import {
@@ -40,6 +44,17 @@ const post = async (
 const read = async (period: string, more: Any = {}) =>
   (await invokeAgentTool(fyo, 'get_vat_return', { period, ...more }))
     .result as Any;
+const DAY = 24 * 3600 * 1000;
+/** After an update tomorrow: month(0) began after it, month(-1) before. */
+async function monthsAfter() {
+  const { timeZone } = await companyTimeZone(fyo);
+  const until = shownUntil(new Date(Date.now() + DAY), timeZone, false);
+  const [y, m] = until.split('-').map(Number);
+  return {
+    month: (n: number) =>
+      new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7),
+  };
+}
 const warned = (r: Any) =>
   r.issues.some((i: Any) => i.code === 'EARLIER_PERIOD_CHANGED');
 const brief = (c: Any) => ({
@@ -55,6 +70,7 @@ test('289 advice: setup', async (t) => {
   for (const [name, details] of [
     ['Own 10', [['33311', 10]]],
     ['Own held', [['33311', 10, '3388']]],
+    ['Until paid', [['3388', 10, '33311']]],
     ['Assets', [['1332', 10]]],
     [
       'Abroad',
@@ -106,6 +122,19 @@ test('289 advice: setup', async (t) => {
     await fyo.doc
       .getNewDoc('Party', { name, role, defaultAccount: at(account) })
       .sync();
+
+  // Nothing changed before the update, only after it: [22] is what the last
+  // return filed has, and nothing is said, however late.
+  await updatedAt(fyo, new Date(Date.now() + DAY).toISOString());
+  const { month } = await monthsAfter();
+  const later = await post('Sales', `${month(0)}-05`, 'Own 10', 1000000);
+  const next = await read(month(1));
+  t.deepEqual(
+    [next.changes, warned(next)],
+    [undefined, false],
+    'a change in a period no earlier version showed'
+  );
+  await later.cancel();
 
   await post('Purchase', '2026-07-03', 'VAT-10-IN', 1000000);
   await post('Purchase', '2026-07-04', 'Assets', 1000000);
@@ -167,6 +196,32 @@ test('291 advice: VAT the company owes itself, on 1332', async (t) => {
   t.notOk(/too much was declared|\[38\]/.test(changes.message));
 });
 
+test('291 advice: other changes beside VAT the company owes itself are said too', async (t) => {
+  const more =
+    /This period has other changes too, and each may have to be corrected in a different return\. If it is filed, ask the accountant soon\./;
+  const october = async () =>
+    (await read('2026-10', { carriedForwardIn: '0' })).changes;
+  const alone = await october();
+  t.deepEqual(
+    [alone.otherChanges, more.test(alone.message)],
+    [undefined, false]
+  );
+  for (const [type, tax] of [
+    ['Purchase', 'Assets'],
+    ['Sales', 'Own 10'],
+  ] as const) {
+    const doc = await post(type, '2026-10-09', tax, 3000000);
+    const both = await october();
+    t.deepEqual(
+      [both.effect, both.amount, both.otherChanges],
+      ['selfPaid', '100000.00', true],
+      `${tax}: the 100,000 alone is VAT the company owes itself`
+    );
+    t.match(both.message, more);
+    await doc.cancel();
+  }
+});
+
 test('291 advice: VAT on imports isn’t in what the supplier is paid', async (t) => {
   const goods = (await read('2026-11', { carriedForwardIn: '0' })).changes;
   t.deepEqual(brief(goods), {
@@ -181,6 +236,19 @@ test('291 advice: VAT on imports isn’t in what the supplier is paid', async (t
     [undefined, [0, 100000], 'tooMuch'],
     'on 1332: [23] as it was, and no VAT on 33311 to ask about'
   );
+});
+
+test('289 advice: a file of an older version still gets the moment', (t) => {
+  // A patch only runs while the app's version isn't above its own
+  // (backend/database/manager.ts).
+  for (const name of [VAT_RETURN_RULES, 'vatMovesNotPaid279']) {
+    const patch = patches.find((p) => p.name === name);
+    t.ok(
+      patch && Version.lte(packageJson.version, patch.version),
+      `${name}: raise its version with package.json's`
+    );
+  }
+  t.end();
 });
 
 test('289 advice: the periods that began before an update', (t) => {
@@ -200,12 +268,8 @@ test('289 advice: the periods that began before an update', (t) => {
 
 test('289 advice: a later period never showed the old figures', async (t) => {
   // The file is updated tomorrow; what follows is dated from that month on.
-  const tomorrow = new Date(Date.now() + 24 * 3600 * 1000);
-  await updatedAt(fyo, tomorrow.toISOString());
-  const until = (await shownBeforeUntil(fyo, false))!;
-  const [y, m] = until.split('-').map(Number);
-  const month = (n: number) =>
-    new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
+  await updatedAt(fyo, new Date(Date.now() + DAY).toISOString());
+  const { month } = await monthsAfter();
   const said = async (period: string) => {
     const r = await read(period);
     return [Boolean(r.changes), warned(r)];
@@ -243,5 +307,20 @@ test('289 advice: a sale that holds its VAT isn’t clear, and the return says w
       '',
     /doesn't show which line.*only with one row on 33311, at 10%, 8% or 5%/
   );
+});
+
+test('296 notice: a sale that holds its VAT until payment is named as left out', async (t) => {
+  const before = await read('2026-07');
+  const sale = await post('Sales', '2026-07-21', 'Until paid', 2000000);
+  const july = await read('2026-07');
+  const figures = (r: Any) => r.indicators.map((i: Any) => [i.id, i.value]);
+  t.deepEqual(figures(july), figures(before), 'on no line of the return');
+  const said = july.issues.find((i: Any) => i.documents?.includes(sale.name));
+  t.deepEqual(
+    [said?.code, Number(said?.net), Number(said?.vat)],
+    ['SALES_ON_OWN_TEMPLATE', 3000000, 300000],
+    'with the other sale of the month, before tax and VAT apart'
+  );
+  t.match(said?.message ?? '', /this return leaves them out: 3000000\.00/);
 });
 closeTestFyo(fyo, __filename);

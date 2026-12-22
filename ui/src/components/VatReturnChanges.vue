@@ -157,6 +157,9 @@ const typeOf = (c: VatReturnChangeCause) =>
         {{ t('vatReturn.changes.earlier', { period }) }}
       </p>
       <p v-if="whatNow" data-test="vat-return-changes-now">{{ whatNow }}</p>
+      <p v-if="changes.otherChanges" data-test="vat-return-changes-more">
+        {{ t('vatReturn.changes.more') }}
+      </p>
     </div>
   </Notice>
 </template>

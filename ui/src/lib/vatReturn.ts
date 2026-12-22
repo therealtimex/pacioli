@@ -117,6 +117,8 @@ export interface VatReturnChanges {
     | 'selfPaid'
     | null;
   amount?: string;
+  /** With `selfPaid`: the period has other changes too. */
+  otherChanges?: true;
   carried?: { before: string; now: string };
   /** [22] differs too, because of an earlier period. */
   carriedForwardChanged?: true;

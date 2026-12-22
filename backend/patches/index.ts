@@ -85,7 +85,9 @@ export default [
   {
     // Pacioli (issues 289 and 291): the time this file began to count own
     // sales templates, 1332 and held VAT in the VAT return. The name is read
-    // in agent-tools/vatReturnChanges.ts.
+    // in agent-tools/vatReturnChanges.ts. A patch that hasn't run only runs
+    // while the app's version (package.json) isn't above its own: raise both
+    // together, or older files lose the comparison without a word.
     name: 'vatReturnRules289',
     version: '0.37.0',
     patch: vatReturnRules,

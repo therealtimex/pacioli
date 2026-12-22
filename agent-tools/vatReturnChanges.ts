@@ -61,6 +61,8 @@ export interface VatReturnChanges {
     | null;
   /** How much [40] changed; for `selfPaid`, how much VAT that is. */
   amount?: string;
+  /** With `selfPaid`: sales, or other input VAT, changed too. */
+  otherChanges?: true;
   /** [43] by this period's own change, when only that changed. */
   carried?: { before: string; now: string };
   /** [22] differs too: an earlier period's change, left out of `effect`. */
@@ -124,6 +126,11 @@ function messageOf(c: Omit<VatReturnChanges, 'message'>): string {
     first,
     ...(c.carriedForwardChanged ? [earlier] : []),
     ...(c.effect ? [then[c.effect]] : []),
+    ...(c.otherChanges
+      ? [
+          'This period has other changes too, and each may have to be corrected in a different return. If it is filed, ask the accountant soon.',
+        ]
+      : []),
   ].join(' ');
 }
 
@@ -195,6 +202,10 @@ export function vatReturnChanges(
   const moved = payable !== ZERO || own.v43 !== before.v43;
   // Never netted, also when the two come to the same.
   const selfPaid = u(lists.purchases.selfPaid);
+  const inputVat = (lists.purchases.otherInputVat ?? []).reduce(
+    (n, r) => n + u(r.vat),
+    ZERO
+  );
   const effect: VatReturnChanges['effect'] =
     selfPaid !== ZERO
       ? 'selfPaid'
@@ -217,6 +228,10 @@ export function vatReturnChanges(
     causes,
     effect: effect,
     ...(earlier ? { carriedForwardChanged: true as const } : {}),
+    ...(effect === 'selfPaid' &&
+    (has('ownTemplate', 'mixedSale') || inputVat !== selfPaid)
+      ? { otherChanges: true as const }
+      : {}),
     ...(effect === 'selfPaid'
       ? { amount: money(selfPaid < ZERO ? -selfPaid : selfPaid) }
       : effect === 'tooLittle' ||

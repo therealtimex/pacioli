@@ -2545,6 +2545,8 @@ export default language({
       'Nếu khi đó còn thiếu, {period} đã khai thừa {amount} thuế GTGT phải nộp. Hãy hỏi kế toán về việc khai bổ sung cho kỳ đó và về số thuế đã nộp thừa.',
     'vatReturn.changes.selfPaid':
       'Trong đó có {amount} là thuế GTGT mà bạn phải tự nộp cho hàng hóa, dịch vụ mua vào, chẳng hạn dịch vụ từ nước ngoài. Số này không có trong [28]. Chỉ được khấu trừ nếu bạn đã khai và nộp số thuế đó. Hãy hỏi kế toán trước khi khấu trừ hoặc sửa tờ khai đã nộp.',
+    'vatReturn.changes.more':
+      'Kỳ này còn có thay đổi khác, và mỗi phần có thể phải khai ở một tờ khai khác nhau. Nếu đã nộp, hãy sớm hỏi kế toán.',
     'vatReturn.changes.carried':
       'Số thuế phải nộp của {period} không đổi, chỉ thay đổi số thuế còn được khấu trừ chuyển kỳ sau: trước là {before}, nay là {now}. Nếu đã nộp tờ khai này, hãy hỏi kế toán. Phần chênh lệch thường được khai ở tờ khai kỳ phát hiện: chỉ tiêu [38] nếu số chuyển kỳ sau tăng, [37] nếu giảm.',
     'vatReturn.changes.both':

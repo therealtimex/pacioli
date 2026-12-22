@@ -70,6 +70,20 @@ export default defineEntry({
         }),
     },
     {
+      id: 'self-paid-more',
+      kind: 'other',
+      label: 'VAT the company owes itself, beside another change',
+      render: () =>
+        block(VAT_RETURN_TOO_LITTLE, {
+          effect: 'selfPaid',
+          otherChanges: true,
+          causes: [
+            { why: 'inputVat', documents: ['PINV-1010'], vat: '1500000.00' },
+            { why: 'reverseCharge', documents: ['PINV-1010'] },
+          ],
+        }),
+    },
+    {
       id: 'carried',
       kind: 'other',
       label: 'Only what is carried forward changes',

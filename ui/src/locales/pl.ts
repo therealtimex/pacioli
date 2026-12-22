@@ -2747,10 +2747,12 @@ export default language({
       'Jeśli ich brakowało, za {period} zadeklarowano o {amount} za dużo VAT. Zapytaj księgowego o korektę deklaracji za ten okres i o nadpłacony podatek.',
     'vatReturn.changes.selfPaid':
       '{amount} z tej kwoty to VAT, który firma sama musi zapłacić od zakupu, na przykład od usługi z zagranicy. Nie ma go w [28]. Można go odliczyć tylko wtedy, gdy został zadeklarowany i zapłacony. Zapytaj księgowego, zanim go odliczysz lub poprawisz złożoną deklarację.',
+    'vatReturn.changes.more':
+      'W tym okresie są też inne zmiany i każdą z nich być może trzeba poprawić w innej deklaracji. Jeśli deklaracja jest już złożona, zapytaj wkrótce księgowego.',
     'vatReturn.changes.carried':
       'Podatek do zapłaty za {period} się nie zmienia, tylko VAT przeniesiony na następny okres: przedtem {before}, teraz {now}. Jeśli ta deklaracja jest złożona, zapytaj księgowego. Różnicę zwykle wykazuje się w deklaracji za okres, w którym ją znaleziono: w [38], jeśli VAT przeniesiony rośnie, w [37], jeśli maleje.',
     'vatReturn.changes.both':
-      'W tym okresie zmienił się i VAT od sprzedaży, i VAT naliczony, a poprawia się je być może w różnych deklaracjach. Jeśli jest złożony, zapytaj księgowego, jak poprawić każdą z tych rzeczy.',
+      'W tym okresie zmienił się zarówno VAT od sprzedaży, jak i VAT naliczony, i być może trzeba je poprawić w różnych deklaracjach. Jeśli deklaracja jest już złożona, zapytaj księgowego, jak poprawić każdą z tych zmian.',
     'vatReturn.changes.title':
       'Kwoty za {period} się zmieniły',
     'vatReturn.changes.link':
