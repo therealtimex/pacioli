@@ -716,10 +716,41 @@ function exactValuer(fyo: Fyo): Valuer {
 }
 
 /**
+ * What `quantity` (below 0) costs in `v`. Under first in, first out, from the
+ * lots it recorded (issue 63), as `apply` takes them: goods dated before them
+ * and entered later are at the head, but aren't the ones it took.
+ */
+function costOf(
+  v: Valuer,
+  key: string,
+  quantity: number,
+  lots?: LotPart[]
+): Money {
+  const s = v.state(key);
+  if (
+    v.method === ValuationMethod.MovingAverage ||
+    !lots?.length ||
+    s.value.isNegative() ||
+    // All that is left costs all it is worth, waiting value too.
+    !(s.quantity.value + quantity > 0) ||
+    isNothing(s.quantity.value + quantity, -quantity)
+  )
+    return v.cost(key, -quantity);
+  const took: Took[] = [];
+  v.states.set(key, v.copyOf(key));
+  v.apply(key, quantity, v.fyo.pesa(0), { lots, took });
+  v.states.set(key, s);
+  const units = took.reduce((a, x) => a + x.quantity, 0);
+  return isShort(-quantity, units)
+    ? v.cost(key, -quantity)
+    : took.reduce((a, x) => a.add(x.value), v.fyo.pesa(0));
+}
+
+/**
  * The later outflows of `items` that would have cost something else if
  * `asked` hadn't taken goods out there, or changed their value as a bill
- * does: the ledger replayed with it and
- * without it, each outflow costed again in both. Not one posted before it.
+ * does: the ledger replayed with it and without it, each outflow costed
+ * again in both. Not one posted before it.
  */
 async function outflowsWithout(
   fyo: Fyo,
@@ -732,6 +763,9 @@ async function outflowsWithout(
   const withIt = exactValuer(fyo);
   const without = exactValuer(fyo);
   const minor = fyo.pesa(1).div(String(10 ** stored.decimals));
+  // A bill moves no goods, so without it each outflow takes the same lots.
+  // Without an outflow, those after it would have taken others.
+  const bill = partsOf(asked)[0] === ModelNameEnum.PurchaseInvoice;
   const places = new Set<string>();
   let own: Record<string, unknown> = {};
   const used = new Map<string, Used>();
@@ -760,10 +794,15 @@ async function outflowsWithout(
       if (id !== asked) without.apply(key, quantity, value, { ...opts, lots });
       continue;
     }
+    const recorded = bill ? lots : undefined;
     const [was, is] = [withIt, without].map((v) => {
-      const cost = v.cost(key, -quantity);
+      const cost = costOf(v, key, quantity, recorded);
       if (v === withIt || id !== asked)
-        v.apply(key, quantity, cost.neg(), { ...opts, costing: true });
+        v.apply(key, quantity, cost.neg(), {
+          ...opts,
+          lots: recorded,
+          costing: true,
+        });
       return cost;
     });
     if (id === asked || !places.has(key) || postedBefore(r, own)) continue;

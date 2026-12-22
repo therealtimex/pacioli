@@ -195,6 +195,25 @@ for (const { method, kind } of CASES) {
     await g.ties(t, 'the stock agrees');
   });
 
+  test(`${method}, ${kind}: goods dated earlier, entered later`, async (t) => {
+    const g = await goods(method, taxGroup);
+    const a = await g.item();
+    const r = await g.receive(ONE(a), '2026-08-02');
+    const bill = await g.billOf(r, '2026-08-03', { [a]: line });
+    const sold = await g.ship(a, '2026-08-05', 4);
+    t.equal((await g.gl(sold))['632'], 4 * each);
+    // Now at the head, though the sale took the bill's goods.
+    await g.receive(ONE(a, 10, 70000), '2026-08-01');
+    t.deepEqual(
+      await tried(g, bill),
+      ['GOODS_USED_LATER', sold.name],
+      'the sale is named by the goods on its record'
+    );
+    await cancel(g, sold);
+    t.equal(await tried(g, bill), 'cancelled');
+    await g.ties(t, 'after the cancel');
+  });
+
   test(`${method}, ${kind}: every unit sold since (issue 292)`, async (t) => {
     const g = await goods(method, taxGroup);
     const a = await g.item();
