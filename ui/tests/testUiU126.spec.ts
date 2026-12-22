@@ -200,11 +200,7 @@ for (const lang of LANGS)
           `${country}, ${form}: the empty state, in words`
         );
         t.notOk(page.one('form-choice'), `${country}, ${form}: no form choice`);
-        t.deepEqual(
-          calls,
-          ['statutory-forms'],
-          `${country}, ${form}: no form read`
-        );
+        t.deepEqual(calls, ['statutory-forms'], `${country}, ${form}: no form read`);
       } finally {
         page.unmount();
       }
@@ -354,10 +350,7 @@ test('task u126 2b: the new words: in en, vi and pl, none left English, no plura
     'tax.none.what',
   ];
   for (const k of keys) {
-    t.notOk(
-      /\.(zero|one|two|few|many|other)$/.test(k),
-      `${k}: not a plural key`
-    );
+    t.notOk(/\.(zero|one|two|few|many|other)$/.test(k), `${k}: not a plural key`);
     const en = translate('en', k);
     t.notEqual(en, k, `${k}: en`);
     for (const lang of ['vi', 'pl'] as Lang[])
@@ -397,8 +390,7 @@ const setValue = async (n: TestNode | undefined, v: string) => {
     const fs = (Array.isArray(h) ? h : [h]).filter(
       (f) => typeof f === 'function'
     );
-    for (const f of fs)
-      (f as (x: unknown) => unknown)({ target: { value: v } });
+    for (const f of fs) (f as (x: unknown) => unknown)({ target: { value: v } });
     if (fs.length) break;
   }
   await settle();
@@ -427,22 +419,16 @@ test('task u126 3a: the invoice line’s CSS: two classes beat .draft-line; Tax 
     'Tax: row 2, column 1'
   );
   t.ok(
-    rule('.draft-line-invoice > .draft-line-wide').includes(
-      'grid-column: 2 / -1;'
-    ),
+    rule('.draft-line-invoice > .draft-line-wide').includes('grid-column: 2 / -1;'),
     'Description: beside Tax'
   );
   t.ok(
-    rule('.draft-line-invoice > .draft-line-remove').includes(
-      'grid-column: 4;'
-    ) &&
+    rule('.draft-line-invoice > .draft-line-remove').includes('grid-column: 4;') &&
       rule('.draft-line-invoice > .draft-line-remove').includes('grid-row: 1;'),
     '×: row 1, last column'
   );
   t.ok(
-    rule('.draft-line-invoice > .draft-line-span').includes(
-      'grid-column: 1 / -1;'
-    ),
+    rule('.draft-line-invoice > .draft-line-span').includes('grid-column: 1 / -1;'),
     'line issues: the whole line'
   );
   const sel = fs.readFileSync(
@@ -471,14 +457,7 @@ test('task u126 3b: the invoice line’s order (Tab): item, quantity, price, tax
     const order = allNodes(line)
       .map((n) => String(n.props['data-test'] ?? ''))
       .filter((x) =>
-        [
-          'inv-item',
-          'inv-qty',
-          'inv-rate',
-          'inv-tax',
-          'inv-desc',
-          'inv-remove',
-        ].includes(x)
+        ['inv-item', 'inv-qty', 'inv-rate', 'inv-tax', 'inv-desc', 'inv-remove'].includes(x)
       );
     t.deepEqual(
       order,
@@ -486,17 +465,12 @@ test('task u126 3b: the invoice line’s order (Tab): item, quantity, price, tax
       'the markup’s order: × after Description'
     );
     const at = (id: string) =>
-      allNodes(p.byTest('inv-line')[0]).find(
-        (n) => n.props['data-test'] === id
-      );
+      allNodes(p.byTest('inv-line')[0]).find((n) => n.props['data-test'] === id);
     await click(at('inv-remove'));
     await setValue(at('inv-item'), 'Sample Consulting (synthetic)');
     await setValue(at('inv-rate'), '100.00');
     await setValue(at('inv-tax'), 'SR');
-    await setValue(
-      p.one('inv-party') ?? undefined,
-      'Sample Customer (synthetic)'
-    );
+    await setValue(p.one('inv-party') ?? undefined, 'Sample Customer (synthetic)');
     refuseWith = new ApiError(400, 'VALIDATION_ERROR', 'server words', {
       reason: 'SG_GST_NOT_REGISTERED',
       field: 'items[0].tax',
@@ -556,15 +530,10 @@ test('task u126 3c (Product/UX SG4 S4-4): after a save, focus goes to the saved 
   try {
     await settle(6);
     const at = (id: string) =>
-      allNodes(p.byTest('inv-line')[0]).find(
-        (n) => n.props['data-test'] === id
-      );
+      allNodes(p.byTest('inv-line')[0]).find((n) => n.props['data-test'] === id);
     await setValue(at('inv-item'), 'Sample Consulting (synthetic)');
     await setValue(at('inv-rate'), '100.00');
-    await setValue(
-      p.one('inv-party') ?? undefined,
-      'Sample Customer (synthetic)'
-    );
+    await setValue(p.one('inv-party') ?? undefined, 'Sample Customer (synthetic)');
     g.document = {
       ...(was ?? {}),
       getElementById: (id: string) =>
@@ -634,25 +603,13 @@ test('task u126 4a: the allocation method’s years, window and write, as the se
   );
   t.deepEqual(
     f({ selectedOn: '2026-09-16' }),
-    [
-      [
-        'selectedOn',
-        'partners.alloc.dateLate',
-        { year: '2025', due: '2026-09-15' },
-      ],
-    ],
+    [['selectedOn', 'partners.alloc.dateLate', { year: '2025', due: '2026-09-15' }]],
     'a day after the due date with extensions'
   );
   t.deepEqual(f({ selectedOn: '2026-09-15' }), [], 'on the due date: in time');
   t.deepEqual(
     f({ selectedOn: '2024-12-31' }),
-    [
-      [
-        'selectedOn',
-        'partners.alloc.dateEarly',
-        { year: '2025', from: '2025-01-01' },
-      ],
-    ],
+    [['selectedOn', 'partners.alloc.dateEarly', { year: '2025', from: '2025-01-01' }]],
     'before the year starts'
   );
   t.deepEqual(
@@ -728,11 +685,7 @@ const PARTNERS = (
   left: [],
   changes,
   allocation,
-  notes: {
-    accounts: 'synthetic',
-    guaranteedPayments: 'synthetic',
-    split: 'synthetic',
-  },
+  notes: { accounts: 'synthetic', guaranteedPayments: 'synthetic', split: 'synthetic' },
 });
 const RECORDED: PartnersSettings['allocation'] = [
   {
@@ -797,24 +750,19 @@ function card(
 /** Today as the card reads it (lib/format's today: a pinned clock too). */
 const appToday = () => {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const fmt =
-    require('../src/lib/format') as typeof import('../src/lib/format');
+  const fmt = require('../src/lib/format') as typeof import('../src/lib/format');
   return fmt.today();
 };
 /** A date as the card writes it (the session's language). */
 const dayOf = (_lang: Lang, iso: string) => {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const fmt =
-    require('../src/lib/format') as typeof import('../src/lib/format');
+  const fmt = require('../src/lib/format') as typeof import('../src/lib/format');
   return fmt.day(iso);
 };
 
 for (const lang of LANGS)
   test(`task u126 4b: the partners card in ${lang}: each recorded year, then any other; none: every year; a reader gets no form`, async (t) => {
-    asOwner(lang, {
-      country: 'United States',
-      organizationType: 'partnership',
-    });
+    asOwner(lang, { country: 'United States', organizationType: 'partnership' });
     const T = (k: string, p?: Any) => translate(lang, k, p);
     let c = await card(PARTNERS(RECORDED), false, []);
     try {
@@ -828,21 +776,12 @@ for (const lang of LANGS)
       t.deepEqual(
         c.byTest('partners-alloc-year').map(flat),
         [
-          `${T('partners.alloc.year.proration', {
-            year: '2026',
-            date: dayOf(lang, '2026-02-10'),
-          })} “Partners’ consent, minute book (synthetic)”`,
-          `${T('partners.alloc.year.interim', {
-            year: '2025',
-          })} “Kept (synthetic)”`,
+          `${T('partners.alloc.year.proration', { year: '2026', date: dayOf(lang, '2026-02-10') })} “Partners’ consent, minute book (synthetic)”`,
+          `${T('partners.alloc.year.interim', { year: '2025' })} “Kept (synthetic)”`,
         ],
         'each recorded year, latest first, with where it is kept'
       );
-      t.equal(
-        flat(c.one('partners-alloc-others')),
-        T('partners.alloc.others'),
-        'then any other year'
-      );
+      t.equal(flat(c.one('partners-alloc-others')), T('partners.alloc.others'), 'then any other year');
       t.notOk(c.one('partners-alloc-open'), 'a reader: no button');
     } finally {
       c.unmount();
@@ -850,26 +789,15 @@ for (const lang of LANGS)
     c = await card(PARTNERS([]), true, []);
     try {
       await settle(4);
-      t.equal(
-        flat(c.one('partners-alloc-none')),
-        T('partners.alloc.none'),
-        'none recorded: every year'
-      );
-      t.equal(
-        flat(c.one('partners-alloc-open')),
-        T('partners.alloc.open'),
-        'the owner: the button'
-      );
+      t.equal(flat(c.one('partners-alloc-none')), T('partners.alloc.none'), 'none recorded: every year');
+      t.equal(flat(c.one('partners-alloc-open')), T('partners.alloc.open'), 'the owner: the button');
     } finally {
       c.unmount();
     }
     c = await card({ ...PARTNERS([]), allocation: undefined }, true, []);
     try {
       await settle(4);
-      t.ok(
-        c.one('partners-alloc-none'),
-        'an older server (no allocation): every year'
-      );
+      t.ok(c.one('partners-alloc-none'), 'an older server (no allocation): every year');
     } finally {
       c.unmount();
     }
@@ -908,13 +836,13 @@ test('task u126 4c: the owner records a method: checked here first, then sent wi
       .map((n) => String(n.props.value));
     t.deepEqual(
       years,
-      allocationYears(appToday(), '2026-01-01').map(String),
+      allocationYears(
+        appToday(),
+        '2026-01-01'
+      ).map(String),
       'the years: this one back to 2025'
     );
-    t.notOk(
-      c.one('partners-alloc-date'),
-      'interim closing (the default): no date field'
-    );
+    t.notOk(c.one('partners-alloc-date'), 'interim closing (the default): no date field');
     await setValue(c.one('partners-alloc-taxyear') ?? undefined, '2025');
     const radio = c.one('partners-alloc-proration')!;
     (radio.props.onChange as () => void)();
@@ -930,17 +858,13 @@ test('task u126 4c: the owner records a method: checked here first, then sent wi
     t.ok(
       allNodes(helpNode).some(
         (n) =>
-          String(n.props.class ?? '')
-            .split(/\s+/)
-            .includes('whitespace-nowrap') &&
+          String(n.props.class ?? '').split(/\s+/).includes('whitespace-nowrap') &&
           flat(n) === dayOf('en', '2026-09-15')
       ),
       'the date kept whole: one nowrap span (Product/UX ask 2 S4-1; task ga8, spans not joiners)'
     );
     const form = c.one('partners-alloc-form')!;
-    await (form.props.onSubmit as (e: unknown) => Promise<void>)({
-      preventDefault() {},
-    });
+    await (form.props.onSubmit as (e: unknown) => Promise<void>)({ preventDefault() {} });
     await settle();
     t.deepEqual(sent, [], 'nothing sent with a field missing');
     t.deepEqual(
@@ -952,13 +876,8 @@ test('task u126 4c: the owner records a method: checked here first, then sent wi
       'the date and the reason, said at their fields'
     );
     await setValue(c.one('partners-alloc-date') ?? undefined, '2026-02-10');
-    await setValue(
-      c.one('partners-alloc-why') ?? undefined,
-      'Partners’ consent, minute book (synthetic)'
-    );
-    await (form.props.onSubmit as (e: unknown) => Promise<void>)({
-      preventDefault() {},
-    });
+    await setValue(c.one('partners-alloc-why') ?? undefined, 'Partners’ consent, minute book (synthetic)');
+    await (form.props.onSubmit as (e: unknown) => Promise<void>)({ preventDefault() {} });
     await settle(3);
     t.deepEqual(
       sent,
@@ -980,10 +899,7 @@ test('task u126 4c: the owner records a method: checked here first, then sent wi
     t.equal(
       flat(c.one('partners-notice')),
       T('partners.alloc.saved', {
-        what: T('partners.alloc.year.proration', {
-          year: '2025',
-          date: dayOf('en', '2026-02-10'),
-        }),
+        what: T('partners.alloc.year.proration', { year: '2025', date: dayOf('en', '2026-02-10') }),
         id: 'APA-0009',
       }),
       'the notice, the form closed'
@@ -992,23 +908,14 @@ test('task u126 4c: the owner records a method: checked here first, then sent wi
     // A refusal: the server's sentence, in English, at the form.
     refuse = true;
     await click(c.one('partners-alloc-open'));
-    await setValue(
-      c.one('partners-alloc-why') ?? undefined,
-      'Kept (synthetic)'
-    );
+    await setValue(c.one('partners-alloc-why') ?? undefined, 'Kept (synthetic)');
     const form2 = c.one('partners-alloc-form')!;
-    await (form2.props.onSubmit as (e: unknown) => Promise<void>)({
-      preventDefault() {},
-    });
+    await (form2.props.onSubmit as (e: unknown) => Promise<void>)({ preventDefault() {} });
     await settle(3);
     const err = c.one('partners-alloc-error');
     t.equal(flat(err), 'Synthetic server sentence.', 'the server’s sentence');
     t.equal(err?.props.lang, 'en', 'marked as English');
-    t.equal(
-      sent[1].partnershipAllocation.selectedOn,
-      undefined,
-      'interim closing: no date sent'
-    );
+    t.equal(sent[1].partnershipAllocation.selectedOn, undefined, 'interim closing: no date sent');
   } finally {
     c.unmount();
   }
@@ -1025,18 +932,11 @@ test('task u126 4c2 (verifier v1 S4-1): a save with no id back says only what wa
   try {
     await settle(4);
     await click(c.one('partners-alloc-open'));
-    await setValue(
-      c.one('partners-alloc-why') ?? undefined,
-      'Kept (synthetic)'
-    );
+    await setValue(c.one('partners-alloc-why') ?? undefined, 'Kept (synthetic)');
     const form = c.one('partners-alloc-form')!;
-    await (form.props.onSubmit as (e: unknown) => Promise<void>)({
-      preventDefault() {},
-    });
+    await (form.props.onSubmit as (e: unknown) => Promise<void>)({ preventDefault() {} });
     await settle(3);
-    const year = String(
-      allocationYears(appToday(), '2026-01-01').find((y) => y === 2026) ?? 2026
-    );
+    const year = String(allocationYears(appToday(), '2026-01-01').find((y) => y === 2026) ?? 2026);
     t.equal(
       flat(c.one('partners-notice')),
       translate('en', 'partners.alloc.savedNoId', {
@@ -1052,33 +952,11 @@ test('task u126 4c2 (verifier v1 S4-1): a save with no id back says only what wa
 
 test('task u126 4d: the allocation words: en, vi and pl each their own, every placeholder kept, no plural-category key', (t) => {
   const keys = [
-    'title',
-    'what',
-    'year.interim',
-    'year.proration',
-    'others',
-    'none',
-    'open',
-    'taxYear',
-    'method',
-    'interim',
-    'proration',
-    'selectedOn',
-    'selectedOnHelp',
-    'whyProration',
-    'whyInterim',
-    'whyHelpProration',
-    'whyHelpInterim',
-    'yearSpan',
-    'save',
-    'cancel',
-    'dateMissing',
-    'dateLate',
-    'dateEarly',
-    'whyMissing',
-    'saved',
-    'savedNoId',
-    'same',
+    'title', 'what', 'year.interim', 'year.proration', 'others', 'none',
+    'open', 'taxYear', 'method', 'interim', 'proration', 'selectedOn',
+    'selectedOnHelp', 'whyProration', 'whyInterim', 'whyHelpProration',
+    'whyHelpInterim', 'yearSpan', 'save', 'cancel', 'dateMissing',
+    'dateLate', 'dateEarly', 'whyMissing', 'saved', 'savedNoId', 'same',
   ].map((k) => `partners.alloc.${k}`);
   t.equal(keys.length, 27, 'the section’s 27 words');
   const en: Record<string, string> = Object.fromEntries(
@@ -1086,10 +964,7 @@ test('task u126 4d: the allocation words: en, vi and pl each their own, every pl
   );
   for (const k of keys) {
     t.notEqual(en[k], k, `${k}: en`);
-    t.notOk(
-      /\.(zero|one|two|few|many|other)$/.test(k),
-      `${k}: not a plural key`
-    );
+    t.notOk(/\.(zero|one|two|few|many|other)$/.test(k), `${k}: not a plural key`);
     const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
     for (const lang of ['vi', 'pl'] as Lang[]) {
       const w = translate(lang, k);
@@ -1109,10 +984,7 @@ test('task u126 4e (Product/UX u126 Q1, B-S3-4): the section only where it can m
   let c = await card(PARTNERS([], one), true, []);
   try {
     await settle(4);
-    t.notOk(
-      c.one('partners-alloc'),
-      'one record, nothing recorded: no section'
-    );
+    t.notOk(c.one('partners-alloc'), 'one record, nothing recorded: no section');
   } finally {
     c.unmount();
   }
@@ -1149,9 +1021,7 @@ test('task u126 4e (Product/UX u126 Q1, B-S3-4): the section only where it can m
       await settle(4);
       t.ok(
         !c.one('partners-alloc') && c.where('data-note', 'split').length === 1,
-        `the register (${
-          changes ? 'one record' : 'shares changed'
-        }): no section, the split bullet`
+        `the register (${changes ? 'one record' : 'shares changed'}): no section, the split bullet`
       );
     } finally {
       c.unmount();
@@ -1171,8 +1041,10 @@ test('task u126 4f (Product/UX u126 B-S2-1, Q3): the form opens on the year with
     await settle(4);
     await click(c.one('partners-alloc-open'));
     const year = String(
-      allNodes(c.one('partners-alloc-taxyear')).find((n) => n.tag === 'select')
-        ?.props.value ?? c.one('partners-alloc-taxyear')?.props.value
+      allNodes(c.one('partners-alloc-taxyear')).find(
+        (n) => n.tag === 'select'
+      )?.props.value ??
+        c.one('partners-alloc-taxyear')?.props.value
     );
     t.equal(year, '2026', 'the latest year with a change of shares');
     t.deepEqual(checked(), ['proration'], '2026 as it is recorded: proration');
@@ -1181,21 +1053,10 @@ test('task u126 4f (Product/UX u126 B-S2-1, Q3): the form opens on the year with
       '2026-02-10',
       'with its date'
     );
-    t.equal(
-      String(c.one('partners-alloc-why')?.props.value ?? ''),
-      '',
-      'the note empty'
-    );
-    await setValue(
-      c.one('partners-alloc-why') ?? undefined,
-      'A note (synthetic)'
-    );
+    t.equal(String(c.one('partners-alloc-why')?.props.value ?? ''), '', 'the note empty');
+    await setValue(c.one('partners-alloc-why') ?? undefined, 'A note (synthetic)');
     await setValue(c.one('partners-alloc-taxyear') ?? undefined, '2025');
-    t.deepEqual(
-      checked(),
-      ['interim-closing'],
-      '2025: as recorded, an interim closing'
-    );
+    t.deepEqual(checked(), ['interim-closing'], '2025: as recorded, an interim closing');
     t.notOk(c.one('partners-alloc-date'), 'no date');
     t.equal(
       String(c.one('partners-alloc-why')?.props.value),
@@ -1215,8 +1076,7 @@ test('task u126 4f (Product/UX u126 B-S2-1, Q3): the form opens on the year with
 
 test('task u126 4f2 (Product/UX u126 Q3): the default year is the latest with a change (the partners’ first record isn’t one); a reopened form starts with no note', async (t) => {
   asOwner('en', { country: 'United States', organizationType: 'partnership' });
-  const yearOf = (c: Any) =>
-    String(c.one('partners-alloc-taxyear')?.props.value);
+  const yearOf = (c: Any) => String(c.one('partners-alloc-taxyear')?.props.value);
   const first = (d: string): PartnersSettings['changes'][number] => ({
     change: 'APA-0003',
     effectiveFrom: d,
@@ -1225,10 +1085,7 @@ test('task u126 4f2 (Product/UX u126 Q3): the default year is the latest with a 
   });
   // A change in 2025 only: 2025, not this year.
   let c = await card(
-    PARTNERS(
-      [],
-      [{ ...first('2025-07-01'), change: 'APA-0004' }, first('2025-01-01')]
-    ),
+    PARTNERS([], [{ ...first('2025-07-01'), change: 'APA-0004' }, first('2025-01-01')]),
     true,
     []
   );
@@ -1236,17 +1093,10 @@ test('task u126 4f2 (Product/UX u126 Q3): the default year is the latest with a 
     await settle(4);
     await click(c.one('partners-alloc-open'));
     t.equal(yearOf(c), '2025', 'a change in 2025: 2025');
-    await setValue(
-      c.one('partners-alloc-why') ?? undefined,
-      'Typed, then cancelled (synthetic)'
-    );
+    await setValue(c.one('partners-alloc-why') ?? undefined, 'Typed, then cancelled (synthetic)');
     await click(c.one('partners-alloc-cancel'));
     await click(c.one('partners-alloc-open'));
-    t.equal(
-      String(c.one('partners-alloc-why')?.props.value ?? ''),
-      '',
-      'reopened: no note'
-    );
+    t.equal(String(c.one('partners-alloc-why')?.props.value ?? ''), '', 'reopened: no note');
   } finally {
     c.unmount();
   }
@@ -1285,14 +1135,9 @@ test('task u126 4g (Product/UX u126 B-S3-2): “Nothing changed” keeps the for
   try {
     await settle(4);
     await click(c.one('partners-alloc-open'));
-    await setValue(
-      c.one('partners-alloc-why') ?? undefined,
-      'A better note (synthetic)'
-    );
+    await setValue(c.one('partners-alloc-why') ?? undefined, 'A better note (synthetic)');
     const form = c.one('partners-alloc-form')!;
-    await (form.props.onSubmit as (e: unknown) => Promise<void>)({
-      preventDefault() {},
-    });
+    await (form.props.onSubmit as (e: unknown) => Promise<void>)({ preventDefault() {} });
     await settle(3);
     t.equal(sent.length, 1, 'sent');
     t.ok(c.one('partners-alloc-form'), 'the form stays open');
@@ -1315,10 +1160,7 @@ test('task u126 4g (Product/UX u126 B-S3-2): “Nothing changed” keeps the for
   c = await card(PARTNERS(RECORDED), true, [], undefined, '2025');
   try {
     await settle(4);
-    t.ok(
-      c.one('partners-alloc-form'),
-      '?focus=partners-allocation&year=2025: the form open'
-    );
+    t.ok(c.one('partners-alloc-form'), '?focus=partners-allocation&year=2025: the form open');
     t.deepEqual(
       ['interim-closing', 'proration'].filter(
         (m) => c.one(`partners-alloc-${m}`)?.props.checked
@@ -1379,12 +1221,8 @@ test('task u126 4h (Product/UX u126 B-S3-3): Form 1065 says how a year with a ch
   const PAGE = path.join(pages, 'Form1065.vue');
   const mount = (allocation: Any, owner = true) => {
     const s = ses();
-    asOwner('en', {
-      country: 'United States',
-      organizationType: 'partnership',
-    });
-    if (!owner)
-      s.signIn(TOKEN, 'Sample Approver', 'approver', null, 'approver');
+    asOwner('en', { country: 'United States', organizationType: 'partnership' });
+    if (!owner) s.signIn(TOKEN, 'Sample Approver', 'approver', null, 'approver');
     return mountPage(PAGE, {
       route: '/form-1065?taxYear=2025',
       mocks: viewMocks(() => ({
@@ -1421,12 +1259,7 @@ test('task u126 4h (Product/UX u126 B-S3-3): Form 1065 says how a year with a ch
     p.unmount();
   }
   p = await mount(
-    {
-      status: 'split',
-      method: 'interim-closing',
-      selectedOn: null,
-      recorded: false,
-    },
+    { status: 'split', method: 'interim-closing', selectedOn: null, recorded: false },
     false
   );
   try {
@@ -1439,12 +1272,7 @@ test('task u126 4h (Product/UX u126 B-S3-3): Form 1065 says how a year with a ch
   } finally {
     p.unmount();
   }
-  p = await mount({
-    status: 'one-part',
-    method: 'interim-closing',
-    selectedOn: null,
-    recorded: false,
-  });
+  p = await mount({ status: 'one-part', method: 'interim-closing', selectedOn: null, recorded: false });
   try {
     await settle(8);
     t.notOk(p.one('form-1065-allocation'), 'one part: nothing said');
