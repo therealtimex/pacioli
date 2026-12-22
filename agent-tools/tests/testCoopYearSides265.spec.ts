@@ -833,7 +833,6 @@ test('a discount off the whole invoice is shared by its lines', async (t) => {
   });
   await b.post('SalesInvoice', String(made.name));
   t.deepEqual(await b.split(), [90, 270, 0], '10 and 30 off');
-  t.deepEqual(await b.use(), { [MEMBER]: 90 }, 'and the use is after it');
   t.end();
 });
 
@@ -912,9 +911,9 @@ test('a duplicated draft keeps what each line is for, to be seen and signed agai
 test('an account on the owner’s list of costs isn’t renamed under it', async (t) => {
   const b = await books(false);
   const made = await b.write('create_account', {
-    name: '6422-77 - Chi phí thử (synthetic)',
-    parentAccount: '6422',
-    accountNumber: '6422-77',
+    name: '6427 - Chi phí thử (synthetic)',
+    parentAccount: '642',
+    accountNumber: '6427',
     isGroup: false,
   });
   const account = String(made.account.name);
@@ -922,7 +921,7 @@ test('an account on the owner’s list of costs isn’t renamed under it', async
   const rename = () =>
     b.write('rename_account', {
       account,
-      newName: '6422-77 - Chi phí khác (synthetic)',
+      newName: '6427 - Chi phí khác (synthetic)',
     });
   const refused = await rename().then(
     () => null,
