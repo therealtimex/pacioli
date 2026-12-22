@@ -479,10 +479,11 @@ function ready(over: Partial<IncomeDistributionPageView> = {}) {
       fromOthers: '38000000',
       basis: {
         revenue: '1000000000',
-        revenueWithMembers: '600000000',
-        costsWithMembers: '0',
-        costsWithOthers: '0',
-        costsSplitByRevenue: '900000000',
+        sharedCosts: '0',
+        incomeTax: '0',
+        beforeTax: { members: '62000000', others: '38000000', fund: '0' },
+        afterTax: { members: '62000000', others: '38000000', fund: '0' },
+        notSeparable: false,
       },
       funds: [
         {
@@ -491,6 +492,7 @@ function ready(over: Partial<IncomeDistributionPageView> = {}) {
           indivisible: true,
           fromMembers: '12400000',
           fromOthers: '3800000',
+          ownIncome: '0',
           amount: '16200000',
         },
         {
@@ -499,6 +501,7 @@ function ready(over: Partial<IncomeDistributionPageView> = {}) {
           indivisible: false,
           fromMembers: '3100000',
           fromOthers: '1900000',
+          ownIncome: '0',
           amount: '5000000',
         },
       ],

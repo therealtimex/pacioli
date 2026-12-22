@@ -729,6 +729,12 @@ test('sweep 12-19 (Q439 FU 7, Q617 FU 2): a POST with no setting names every one
       named.includes('cooperativeRevenueChoice') &&
       named.includes('distributionEntry') &&
       named.includes('withdrawDistributionEntry') &&
+      named.includes('cooperativePurposes') &&
+      named.includes('withdrawCooperativePurpose') &&
+      named.includes('memberAgreement') &&
+      named.includes('withdrawMemberAgreement') &&
+      named.includes('cooperativeYear') &&
+      named.includes('withdrawCooperativeYear') &&
       named.includes('covenants') &&
       named.includes('requireSecondApprover') &&
       named.includes('addEquityGroup') &&

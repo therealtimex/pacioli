@@ -129,6 +129,8 @@ type Part = {
   amount: bigint;
   /** null: nobody gave it a purpose. */
   purpose: CooperativePurpose | null;
+  /** By the owner's mark, not by the line's own field. */
+  marked: boolean;
   line: string;
 };
 type Placed = CooperativeSide | 'shared' | 'tax' | PendingWhy;
@@ -331,34 +333,29 @@ class YearSplit {
     amount: bigint,
     lines: readonly LinePurpose[]
   ): Part[] | null {
-    if (!lines.length) return [{ amount, purpose: null, line: '' }];
+    if (!lines.length)
+      return [{ amount, purpose: null, marked: false, line: '' }];
     const own = lines.filter((l) => l.account === account);
     const parts = (own.length ? own : lines).flatMap((l) =>
       l.parts.map((p) => ({
         weight: weightOf(l.amount),
         share: p.share,
         purpose: p.purpose,
+        marked: p.from === 'mark',
         line: l.line,
       }))
     );
-    // One purpose, or none, for all of it: no weights needed.
-    if (parts.every((p) => p.purpose === parts[0].purpose))
-      return [
-        {
-          amount,
-          purpose: parts[0].purpose,
-          line: parts.length === 1 ? parts[0].line : '',
-        },
-      ];
+    const [first] = parts;
+    if (parts.length === 1) return [{ ...first, amount }];
+    // Line by line, so what is missing names the line to mark.
     const shares = shareByLines(amount, wholeWeights(parts));
-    return (
-      shares &&
-      parts.map((p, i) => ({
-        amount: shares[i],
-        purpose: p.purpose,
-        line: p.line,
-      }))
-    );
+    if (shares) return parts.map((p, i) => ({ ...p, amount: shares[i] }));
+    // The lines cancel out: only one purpose, or none, for all still says.
+    return parts.every(
+      (p) => p.purpose === first.purpose && p.marked === first.marked
+    )
+      ? [{ ...first, amount, line: '' }]
+      : null;
   }
 
   private async placePart(
@@ -369,7 +366,8 @@ class YearSplit {
     name: string
   ) {
     if (p.purpose) {
-      this.put(this.marked(p.purpose, type, name), p, account, type, name);
+      const placed = this.byPurpose(p.purpose, p.marked, type, name);
+      this.put(placed, p, account, type, name);
       return;
     }
     const side = defaultSide(row);
@@ -437,9 +435,10 @@ class YearSplit {
       : 'agreement';
   }
 
-  /** What somebody marked: a sale for members needs an agreement too. */
-  private marked(
+  /** What a line was for: a sale for members needs an agreement too. */
+  private byPurpose(
     purpose: CooperativePurpose,
+    marked: boolean,
     type: string,
     name: string
   ): Placed {
@@ -447,14 +446,18 @@ class YearSplit {
     if (side !== 'members' || type !== (ModelNameEnum.SalesInvoice as string))
       return side;
     const sale = this.saleOf(name);
-    // Not an official member: a brokering fee, or a member's household
-    // marked with a reason. The owner's decision stands.
     if (!sale) return side;
-    // Marked With members, for a party who wasn't one that day.
-    if (sale.notMember && purpose !== 'member-brokering') return 'others';
-    return isOfficialOn(this.members, sale.party, sale.date)
-      ? this.toMember(sale)
-      : side;
+    if (
+      sale.mark === 'internal' ||
+      isOfficialOn(this.members, sale.party, sale.date)
+    )
+      return this.toMember(sale);
+    // Not an official member that day: a brokering fee still counts, and a
+    // member's household when the owner marked it, with a reason. Not one
+    // marked With members, for a party who wasn't a member after all.
+    return purpose === 'member-brokering' || (marked && !sale.notMember)
+      ? side
+      : 'others';
   }
 
   /** By the invoice's own mark, With members or With others. */
@@ -541,7 +544,12 @@ class YearSplit {
     return lines.flatMap((l) =>
       l.parts.map((p) => ({
         side: p.purpose
-          ? this.marked(p.purpose, ModelNameEnum.SalesInvoice, invoice)
+          ? this.byPurpose(
+              p.purpose,
+              p.from === 'mark',
+              ModelNameEnum.SalesInvoice,
+              invoice
+            )
           : this.unmarkedSale(invoice),
         share: { n: l.units * p.share.n, d: all * p.share.d },
       }))

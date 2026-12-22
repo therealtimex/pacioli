@@ -11,25 +11,19 @@ import test from 'tape';
 import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
-import { COOPERATIVE_AGREEMENT } from 'models/cooperative/agreements';
-import {
-  COOPERATIVE_MARK,
-  LINE_PURPOSE,
-  postedLines,
-} from 'models/cooperative/linePurposes';
-import {
-  StatementValues,
-  ValueKind,
-  writeStatementValue,
-} from 'models/cooperative/statementValues';
+import { LINE_PURPOSE, postedLines } from 'models/cooperative/linePurposes';
+import type { ValueKind } from 'models/cooperative/statementValues';
 import { yearSides } from 'models/cooperative/yearSides';
-import { COOP_YEAR_STATEMENT } from 'models/cooperative/yearStatements';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import { getTestFyo } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { decideApproval } from '../approvals';
 import { recordCooperativeMember, setCooperativeCharter } from '../cooperative';
+import {
+  CooperativeSplitRequest,
+  saveCooperativeSplit,
+} from '../cooperativeSplit';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 
@@ -212,43 +206,47 @@ async function books(stock: boolean) {
       made.draft?.name ?? made.name
     );
   };
+  /** What the owner says, saved as the settings route saves it. */
+  const say = (request: CooperativeSplitRequest) =>
+    saveCooperativeSplit(fyo, request, owner);
   const agree = (began: string, ended?: string) =>
-    fyo.doc
-      .getNewDoc(COOPERATIVE_AGREEMENT, {
-        party: MEMBER,
-        began: parseCalendarDate(began),
-        ...(ended ? { ended: parseCalendarDate(ended) } : {}),
-        ...SAID,
-      } as DocValueMap)
-      .sync();
-  const state = <K extends ValueKind>(kind: K, value: StatementValues[K]) =>
-    fyo.doc
-      .getNewDoc(COOP_YEAR_STATEMENT, {
-        fiscalYear: '2026',
-        kind,
-        value: writeStatementValue(kind, value),
-        ...SAID,
-      })
-      .sync();
+    say({ memberAgreement: { party: MEMBER, began, ended } });
+  const state = (kind: ValueKind, given: Record<string, unknown> = {}) =>
+    say({ cooperativeYear: { fiscalYear: '2026', kind, ...given } });
+  const lineOf = async (
+    documentType: string,
+    document: string,
+    at: number
+  ) => ({
+    documentType,
+    document,
+    line: (await postedLines(fyo, documentType, document))[at].line,
+  });
   const mark = async (
     documentType: string,
     document: string,
     at: number,
-    purpose: string
-  ) => {
-    const l = (await postedLines(fyo, documentType, document))[at];
-    await fyo.doc
-      .getNewDoc(COOPERATIVE_MARK, {
-        documentType,
-        document,
-        line: l.line,
-        account: l.account,
-        amount: l.amount,
-        item: l.item,
-        purpose,
-        ...SAID,
-      } as DocValueMap)
-      .sync();
+    purpose: string,
+    household?: string
+  ) =>
+    say({
+      cooperativePurposes: [
+        {
+          ...(await lineOf(documentType, document, at)),
+          purpose,
+          ...(household ? { household } : {}),
+        },
+      ],
+    });
+  /** Why the owner's request is refused, or null when it is saved. */
+  const refusal = async (request: CooperativeSplitRequest) => {
+    try {
+      await say(request);
+      return null;
+    } catch (e) {
+      const { code, details } = e as Any;
+      return String(details?.reason ?? code);
+    }
   };
   const units = (v: unknown) =>
     BigInt(fyo.pesa(String(v ?? 0) || '0').round(0));
@@ -272,10 +270,14 @@ async function books(stock: boolean) {
     fyo,
     acc,
     invoice,
+    post,
     journal,
     throughStock,
+    say,
+    refusal,
     agree,
     state,
+    lineOf,
     mark,
     split,
     read,
@@ -366,10 +368,23 @@ test('a gift for the fund is the fund’s, whole, once the owner says so', async
     ],
   });
   t.deepEqual(await b.split(), [20, 50, 10], 'the entry before the account');
-  await b.state('cost-list', {
-    items: [{ account: b.acc('711'), entry: '', side: 'shared' }],
+  for (const number of ['711', '811', '632'])
+    t.equal(
+      await b.refusal({
+        cooperativeYear: {
+          fiscalYear: '2026',
+          kind: 'cost-list',
+          items: [{ account: b.acc(number), side: 'shared' }],
+        },
+      }),
+      'NOT_SHARED',
+      `${number} can’t be shared`
+    );
+  t.deepEqual(await b.split(), [20, 50, 10], 'a refusal saves nothing');
+  await b.say({
+    withdrawCooperativeYear: { fiscalYear: '2026', kind: 'cost-list' },
   });
-  t.deepEqual(await b.split(), ['confirm 10'], '711 can’t be shared');
+  t.deepEqual(await b.split(), ['confirm 10'], 'withdrawn: asked again');
   t.end();
 });
 
@@ -392,13 +407,13 @@ test('management costs wait for the owner’s basis, and for books that still fi
     numerator: '3',
     denominator: '10',
     words: 'theo doanh thu (synthetic)',
-    revenue: String(200 * M),
-    management: String(10 * M),
   };
-  await b.state('management-basis', basis);
+  await b.state('management-basis', { basis });
   t.deepEqual(await b.split(), [17, 43, 0], '3 and 7');
   await b.journal(b.acc('6422'), b.acc('1121'), 5);
   t.deepEqual(await b.split(), ['basis-moved -15'], 'more costs since');
+  await b.state('management-basis', { basis });
+  t.deepEqual(await b.split(), [15.5, 39.5, 0], 'stated again on them');
   t.end();
 });
 
@@ -406,18 +421,26 @@ test('income tax in the parts the owner states: they must add up to it', async (
   const b = await example();
   await b.journal(b.acc('821'), b.acc('1121'), 10);
   t.deepEqual(await b.split(), ['tax -10']);
-  await b.state('tax', {
-    members: String(4 * M),
-    others: String(7 * M),
-    fund: '0',
+  const parts = (members: number, others: number) => ({
+    fiscalYear: '2026',
+    kind: 'tax' as const,
+    tax: {
+      members: String(members * M),
+      others: String(others * M),
+      fund: '0',
+    },
   });
-  t.deepEqual(await b.split(), ['tax-moved -10'], '11, not 10');
-  await b.state('tax', {
-    members: String(4 * M),
-    others: String(6 * M),
-    fund: '0',
-  });
+  t.equal(
+    await b.refusal({ cooperativeYear: parts(4, 7) }),
+    'TAX_PARTS_DIFFER',
+    '11, not 10'
+  );
+  await b.say({ cooperativeYear: parts(4, 6) });
   t.deepEqual(await b.split(), [16, 44, 0]);
+  await b.say({ cooperativeYear: parts(12, -2) });
+  t.deepEqual(await b.split(), [8, 52, 0], 'a part below zero');
+  await b.journal(b.acc('821'), b.acc('1121'), 1);
+  t.deepEqual(await b.split(), ['tax-moved -11'], 'more tax since');
   t.end();
 });
 
@@ -433,8 +456,90 @@ test('a side below zero, and what can’t be separated', async (t) => {
     [0, 30, 0],
     'never more than the income: others bear it'
   );
-  await b.state('not-separable', {});
+  await b.state('not-separable');
   t.deepEqual(await b.split(), [0, 30, 0], 'all of it from others');
+  t.end();
+});
+
+test('whose sales can be for members, and what the owner can’t say', async (t) => {
+  const b = await example();
+  const toBuyer = await b.invoice('SalesInvoice', BUYER, OTHER, 10);
+  const own = await b.invoice('SalesInvoice', BUYER, OTHER, 1, {
+    purpose: 'member-goods',
+  });
+  t.deepEqual(await b.split(), [20, 61, 0], 'its own field alone: others');
+  const buyers = await b.lineOf('SalesInvoice', toBuyer, 0);
+  const ask = (more: Record<string, string>) =>
+    b.refusal({ cooperativePurposes: [{ ...buyers, ...more } as Any] });
+  t.equal(await ask({ purpose: 'member-goods' }), 'PURPOSE_NOT_MEMBER');
+  t.equal(
+    await ask({ purpose: 'member-goods', household: SUPPLIER }),
+    'PURPOSE_NOT_MEMBER',
+    'nor the household of someone who isn’t a member'
+  );
+  await b.mark('SalesInvoice', toBuyer, 0, 'member-goods', MEMBER);
+  t.deepEqual(await b.split(), [30, 51, 0], 'a member’s household');
+  await b.mark('SalesInvoice', toBuyer, 0, 'member-brokering');
+  t.deepEqual(await b.split(), [30, 51, 0], 'a brokering fee, from anyone');
+  await b.say({ withdrawCooperativePurpose: buyers });
+  t.deepEqual(
+    await b.split(),
+    [20, 61, 0],
+    'withdrawn: the default, not the mark before it'
+  );
+  t.equal(
+    await b.refusal({ withdrawCooperativePurpose: buyers }),
+    'NOT_FOUND',
+    'only once'
+  );
+  t.equal(
+    await b.refusal({
+      cooperativePurposes: [
+        { ...(await b.lineOf('SalesInvoice', own, 0)), purpose: 'others' },
+        { ...buyers, line: 'no-such-line', purpose: 'others' },
+      ],
+    }),
+    'NOT_FOUND'
+  );
+  t.equal(
+    (await b.fyo.db.getAllRaw('CooperativeMark', {})).length,
+    2,
+    'all of a request or none: the first line isn’t marked either'
+  );
+  t.equal(
+    await b.refusal({
+      memberAgreement: { party: MEMBER, began: '2026-06-01' },
+    }),
+    'AGREEMENT_OVERLAPS'
+  );
+  t.equal(
+    await b.refusal({ memberAgreement: { party: BUYER, began: '2026-01-01' } }),
+    'AGREEMENT_NOT_MEMBER'
+  );
+  t.end();
+});
+
+test('a return: its original is marked, never the return', async (t) => {
+  const b = await example();
+  const sold = await b.invoice('SalesInvoice', BUYER, OTHER, 10);
+  const sale = (await b.fyo.doc.getDoc('SalesInvoice', sold)) as Any;
+  const back = await sale.getReturnDoc();
+  await back.sync();
+  await b.post('SalesInvoice', String(back.name));
+  t.deepEqual(await b.split(), [20, 50, 0], 'sold and taken back');
+  t.equal(
+    await b.refusal({
+      cooperativePurposes: [
+        {
+          ...(await b.lineOf('SalesInvoice', String(back.name), 0)),
+          purpose: 'others',
+        },
+      ],
+    }),
+    'PURPOSE_ON_RETURN'
+  );
+  await b.mark('SalesInvoice', sold, 0, 'fund');
+  t.deepEqual(await b.split(), [20, 50, 0], 'both on the original’s side');
   t.end();
 });
 

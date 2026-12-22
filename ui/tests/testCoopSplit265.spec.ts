@@ -154,7 +154,7 @@ const batch = (o: Record<string, unknown> = {}): Any => ({
   ],
   ...o,
 });
-/** The issue's own example, by expense: 70 and 0. */
+/** All of the income from members: 70 and 0. */
 const DISTRIBUTION = {
   fiscalYear: '2026',
   fromDate: '2026-01-01',
@@ -165,10 +165,11 @@ const DISTRIBUTION = {
   fromOthers: '0',
   basis: {
     revenue: '200000000',
-    revenueWithMembers: '100000000',
-    costsWithMembers: '0',
-    costsWithOthers: '130000000',
-    costsSplitByRevenue: '0',
+    sharedCosts: '0',
+    incomeTax: '0',
+    beforeTax: { members: '70000000', others: '0', fund: '0' },
+    afterTax: { members: '70000000', others: '0', fund: '0' },
+    notSeparable: false,
   },
   funds: [],
   fromMembersLeft: '70000000',

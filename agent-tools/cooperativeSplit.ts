@@ -1,0 +1,836 @@
+/**
+ * Pacioli (issue 265, task co1 round 2 step 4): what the owner says so a
+ * cooperative's year can be split by the decree:
+ * - what a posted line was for (`cooperativePurposes`);
+ * - a member's written agreement, by its days (`memberAgreement`);
+ * - for a year (`cooperativeYear`): the parts of income tax, the basis for
+ *   management costs, the list of costs and entries by side, that it can't
+ *   be separated, or whether interest is the indivisible fund's.
+ *
+ * Saved with POST /api/approvals/settings, a Human only (the route refuses
+ * a Delegate first). Each is one approver action and its rows, in one
+ * transaction. The newest counts; an older one is withdrawn, never
+ * rewritten. None of them posts anything or changes a document.
+ */
+import type { Fyo } from 'fyo';
+import type { DocValueMap } from 'fyo/core/types';
+import {
+  agreementsInForce,
+  COOPERATIVE_AGREEMENT,
+  overlapping,
+} from 'models/cooperative/agreements';
+import {
+  COOPERATIVE,
+  isOfficialOn,
+  memberRows,
+} from 'models/cooperative/cooperative';
+import {
+  distributionYear,
+  unitDecimals,
+  unitsToString,
+} from 'models/cooperative/distribution';
+import {
+  COOPERATIVE_MARK,
+  CooperativePurpose,
+  hasLinePurposes,
+  isPurpose,
+  marksInForce,
+  PostedLine,
+  postedLines,
+  sideOfPurpose,
+} from 'models/cooperative/linePurposes';
+import {
+  CostListItem,
+  readStatementValue,
+  StatementValues,
+  ValueKind,
+  writeStatementValue,
+} from 'models/cooperative/statementValues';
+import { yearSides } from 'models/cooperative/yearSides';
+import { COOP_YEAR_STATEMENT } from 'models/cooperative/yearStatements';
+import { withDbTransaction } from 'models/dbTransaction';
+import { organizationTypeOn } from 'models/organizationType';
+import { calendarDateString } from 'models/posting/postingContent';
+import { maySharePurpose } from 'models/regionalModels/vn/cooperativeSides';
+import { ModelNameEnum } from 'models/types';
+import { parseCalendarDate } from 'utils/dates';
+import type { Who } from './cooperative';
+import { AgentToolError, fieldError } from './errors';
+import { recordApproverAction } from './selfApproval';
+
+const NOTHING = 'Nothing was saved.';
+type Row = Record<string, unknown>;
+const text = (v: unknown) => String(v ?? '');
+const day = (v: unknown) => (v ? calendarDateString(v) ?? '' : '');
+
+export interface CooperativeSplitResult {
+  changed: boolean;
+  actionId: string | null;
+  words: string;
+}
+
+const refuse = (
+  field: string,
+  reason: string,
+  message: string,
+  more: Record<string, unknown> = {}
+) =>
+  new AgentToolError('BUSINESS_RULE_VIOLATION', `${message} ${NOTHING}`, {
+    field,
+    reason,
+    ...more,
+  });
+
+const unchanged = (words: string): CooperativeSplitResult => ({
+  changed: false,
+  actionId: null,
+  words: `Nothing changed: ${words}`,
+});
+
+/** Withdraws rows in the caller's transaction; the rows stay. */
+async function withdrawRows(
+  fyo: Fyo,
+  schemaName: string,
+  names: readonly string[],
+  who: Who,
+  actionId: string
+) {
+  for (const name of names)
+    await fyo.db.update(schemaName, {
+      name,
+      withdrawn: true,
+      withdrawnAt: new Date(),
+      withdrawnBy: who.approverId,
+      withdrawnReason: who.reason,
+      withdrawActionId: actionId,
+    });
+}
+
+const action = (
+  fyo: Fyo,
+  name: string,
+  who: Who,
+  detail: Record<string, unknown>
+) =>
+  recordApproverAction(fyo, {
+    action: name,
+    approverId: who.approverId,
+    approverKind: who.approverKind,
+    reason: who.reason,
+    detail,
+  });
+
+/* ------------------------------------------------------------------ */
+/* What a posted line was for                                           */
+/* ------------------------------------------------------------------ */
+
+export interface PurposeInput {
+  documentType: string;
+  document: string;
+  /** The line's row name. */
+  line: string;
+  purpose: string;
+  /** A sale to an official member's household: that member. */
+  household?: string;
+}
+
+interface CheckedMark {
+  documentType: string;
+  document: string;
+  line: PostedLine;
+  purpose: CooperativePurpose;
+  household: string;
+}
+
+async function checkMark(
+  fyo: Fyo,
+  input: PurposeInput,
+  at: string
+): Promise<CheckedMark> {
+  const { documentType, document, purpose } = input;
+  if (!hasLinePurposes(documentType))
+    throw fieldError(
+      `${at}.documentType`,
+      `a line is marked on a sales invoice, a purchase invoice or a journal entry; the cost of a shipment follows its sale. ${NOTHING}`
+    );
+  if (!isPurpose(purpose))
+    throw fieldError(
+      `${at}.purpose`,
+      `"${purpose}" isn't a purpose Pacioli knows. ${NOTHING}`
+    );
+  const invoice = documentType !== (ModelNameEnum.JournalEntry as string);
+  const [doc] = (await fyo.db.getAllRaw(documentType, {
+    fields: ['name', 'date', ...(invoice ? ['party', 'returnAgainst'] : [])],
+    filters: { name: document, submitted: true, cancelled: false },
+  })) as Row[];
+  if (!doc)
+    throw refuse(
+      `${at}.document`,
+      'PURPOSE_NOT_POSTED',
+      `${document} isn't a posted document that stands. On a draft, set the purpose on its line instead.`,
+      { document }
+    );
+  if (doc.returnAgainst)
+    throw refuse(
+      `${at}.document`,
+      'PURPOSE_ON_RETURN',
+      `${document} is a return, and counts as the invoice it returns does. Mark ${text(
+        doc.returnAgainst
+      )} instead.`,
+      { document, original: text(doc.returnAgainst) }
+    );
+  const line = (await postedLines(fyo, documentType, document)).find(
+    (l) => l.line === input.line
+  );
+  if (!line)
+    throw fieldError(
+      `${at}.line`,
+      `${document} has no line "${input.line}". ${NOTHING}`,
+      'NOT_FOUND'
+    );
+  const household = text(input.household).trim();
+  if (
+    documentType === (ModelNameEnum.SalesInvoice as string) &&
+    sideOfPurpose(purpose) === 'members'
+  )
+    await checkMemberSale(fyo, doc, purpose, household, at);
+  else if (household)
+    throw fieldError(
+      `${at}.household`,
+      `only a sale for members names a member's household. ${NOTHING}`
+    );
+  return { documentType, document, line, purpose, household };
+}
+
+/** Official members only, but for brokering, or a member's household. */
+async function checkMemberSale(
+  fyo: Fyo,
+  doc: Row,
+  purpose: CooperativePurpose,
+  household: string,
+  at: string
+) {
+  const rows = await memberRows(fyo);
+  const party = text(doc.party);
+  const on = day(doc.date);
+  if (isOfficialOn(rows, party, on)) {
+    if (household)
+      throw fieldError(
+        `${at}.household`,
+        `${party} is an official member, so leave the household out. ${NOTHING}`
+      );
+    return;
+  }
+  if (household) {
+    if (isOfficialOn(rows, household, on)) return;
+    throw refuse(
+      `${at}.household`,
+      'PURPOSE_NOT_MEMBER',
+      `${household} wasn't an official member on ${on}.`,
+      { party: household, date: on }
+    );
+  }
+  if (purpose === 'member-brokering') return;
+  throw refuse(
+    `${at}.purpose`,
+    'PURPOSE_NOT_MEMBER',
+    `${party} wasn't an official member on ${on}, so this sale can't be for members. If ${party} is of a member's household, name that member.`,
+    { party, date: on }
+  );
+}
+
+/** Marks posted lines, all of them or none, as one approver action. */
+export async function markCooperativePurposes(
+  fyo: Fyo,
+  input: { marks: PurposeInput[] } & Who
+): Promise<CooperativeSplitResult> {
+  const checked: CheckedMark[] = [];
+  const seen = new Set<string>();
+  for (const [i, m] of input.marks.entries()) {
+    const at = `cooperativePurposes[${i}]`;
+    const mark = await checkMark(fyo, m, at);
+    const k = `${m.documentType}\n${m.document}\n${m.line}`;
+    if (seen.has(k))
+      throw fieldError(
+        `${at}.line`,
+        `the same line is marked twice. ${NOTHING}`
+      );
+    seen.add(k);
+    checked.push(mark);
+  }
+  return withDbTransaction(fyo, async () => {
+    const inForce = await marksInForce(fyo);
+    const on = (m: CheckedMark) =>
+      inForce.find(
+        (f) =>
+          f.documentType === m.documentType &&
+          f.document === m.document &&
+          f.line === m.line.line
+      );
+    const same = (m: CheckedMark) => {
+      const f = on(m);
+      return (
+        !!f &&
+        f.purpose === m.purpose &&
+        f.account === m.line.account &&
+        f.amount === m.line.amount &&
+        f.item === m.line.item
+      );
+    };
+    const next = checked.filter((m) => !same(m));
+    if (!next.length) return unchanged('the lines are already marked so.');
+    const actionId = await action(fyo, 'mark_cooperative_purposes', input, {
+      name: [...new Set(next.map((m) => m.document))].join(', '),
+      marks: next.map((m) => ({
+        documentType: m.documentType,
+        document: m.document,
+        line: m.line.line,
+        account: m.line.account,
+        purpose: m.purpose,
+        ...(m.household ? { household: m.household } : {}),
+        ...(on(m) ? { was: on(m)!.purpose } : {}),
+      })),
+    });
+    for (const m of next) {
+      await withdrawRows(
+        fyo,
+        COOPERATIVE_MARK,
+        await markRows(fyo, m.documentType, m.document, m.line.line),
+        input,
+        actionId
+      );
+      await fyo.doc
+        .getNewDoc(COOPERATIVE_MARK, {
+          documentType: m.documentType,
+          document: m.document,
+          line: m.line.line,
+          account: m.line.account,
+          amount: m.line.amount,
+          item: m.line.item,
+          purpose: m.purpose,
+          approverId: input.approverId,
+          reason: input.reason,
+          actionId,
+        } as DocValueMap)
+        .sync();
+    }
+    return {
+      changed: true,
+      actionId,
+      words: `Recorded what ${next.length} line${
+        next.length === 1 ? ' was' : 's were'
+      } for. The documents themselves are unchanged.`,
+    };
+  });
+}
+
+/** Every row in force on one line, so none older comes back. */
+async function markRows(
+  fyo: Fyo,
+  documentType: string,
+  document: string,
+  line: string
+): Promise<string[]> {
+  const rows = (await fyo.db.getAllRaw(COOPERATIVE_MARK, {
+    fields: ['name'],
+    filters: { documentType, document, line, withdrawn: false },
+  })) as Row[];
+  return rows.map((r) => text(r.name));
+}
+
+/** Takes a line's mark back: the line counts as it did without one. */
+export async function withdrawCooperativePurpose(
+  fyo: Fyo,
+  input: { documentType: string; document: string; line: string } & Who
+): Promise<CooperativeSplitResult> {
+  const { documentType, document, line } = input;
+  return withDbTransaction(fyo, async () => {
+    const rows = await markRows(fyo, documentType, document, line);
+    if (!rows.length)
+      throw fieldError(
+        'withdrawCooperativePurpose.line',
+        `that line of ${document} has no mark in force. ${NOTHING}`,
+        'NOT_FOUND'
+      );
+    const actionId = await action(fyo, 'withdraw_cooperative_purpose', input, {
+      name: document,
+      documentType,
+      line,
+    });
+    await withdrawRows(fyo, COOPERATIVE_MARK, rows, input, actionId);
+    return {
+      changed: true,
+      actionId,
+      words: `Withdrawn. That line of ${document} counts as it did without the mark.`,
+    };
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* A member's written agreement                                         */
+/* ------------------------------------------------------------------ */
+
+export async function recordMemberAgreement(
+  fyo: Fyo,
+  input: { party: string; began: string; ended?: string | null } & Who
+): Promise<CooperativeSplitResult> {
+  const party = input.party.trim();
+  const { began } = input;
+  const ended = input.ended ?? '';
+  if (ended && ended < began)
+    throw fieldError(
+      'memberAgreement.ended',
+      `the last day, ${ended}, is before the first, ${began}. ${NOTHING}`
+    );
+  if (!(await memberRows(fyo)).some((r) => r.party === party))
+    throw refuse(
+      'memberAgreement.party',
+      'AGREEMENT_NOT_MEMBER',
+      `${party} isn't in the members register.`,
+      { party }
+    );
+  return withDbTransaction(fyo, async () => {
+    const inForce = await agreementsInForce(fyo);
+    if (
+      inForce.some(
+        (a) => a.party === party && a.began === began && a.ended === ended
+      )
+    )
+      return unchanged(`that agreement with ${party} is already recorded.`);
+    const other = overlapping(inForce, { party, began, ended });
+    if (other)
+      throw refuse(
+        'memberAgreement.began',
+        'AGREEMENT_OVERLAPS',
+        `${party} already has an agreement recorded from ${other.began}${
+          other.ended ? ` to ${other.ended}` : ''
+        }. Withdraw it first, then record this one.`,
+        { party, change: other.change, began: other.began, ended: other.ended }
+      );
+    const actionId = await action(fyo, 'record_member_agreement', input, {
+      name: party,
+      began,
+      ...(ended ? { ended } : {}),
+    });
+    await fyo.doc
+      .getNewDoc(COOPERATIVE_AGREEMENT, {
+        party,
+        began: parseCalendarDate(began),
+        ...(ended ? { ended: parseCalendarDate(ended) } : {}),
+        approverId: input.approverId,
+        reason: input.reason,
+        actionId,
+      } as DocValueMap)
+      .sync();
+    return {
+      changed: true,
+      actionId,
+      words: `Recorded ${party}'s written agreement from ${began}${
+        ended ? ` to ${ended}` : ''
+      }. Sales marked With members count as with members on those days only.`,
+    };
+  });
+}
+
+export async function withdrawMemberAgreement(
+  fyo: Fyo,
+  input: { change: string } & Who
+): Promise<CooperativeSplitResult> {
+  return withDbTransaction(fyo, async () => {
+    const found = (await agreementsInForce(fyo)).find(
+      (a) => !!a.change && a.change === input.change
+    );
+    if (!found)
+      throw fieldError(
+        'withdrawMemberAgreement.change',
+        `"${input.change}" isn't an agreement in force. ${NOTHING}`,
+        'NOT_FOUND'
+      );
+    const actionId = await action(fyo, 'withdraw_member_agreement', input, {
+      name: found.party,
+      change: found.change,
+      began: found.began,
+      ...(found.ended ? { ended: found.ended } : {}),
+    });
+    await withdrawRows(
+      fyo,
+      COOPERATIVE_AGREEMENT,
+      [found.row],
+      input,
+      actionId
+    );
+    return {
+      changed: true,
+      actionId,
+      words: `Withdrawn. ${found.party}'s agreement from ${found.began} no longer counts.`,
+    };
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* A year's statements                                                  */
+/* ------------------------------------------------------------------ */
+
+/** What the owner gives; Pacioli adds the figures a basis was stated on. */
+export type YearStatementInput =
+  | { kind: 'tax'; tax: StatementValues['tax'] }
+  | {
+      kind: 'management-basis';
+      basis: { numerator: string; denominator: string; words: string };
+    }
+  | {
+      kind: 'cost-list';
+      items: { account: string; entry?: string; side: string }[];
+    }
+  | { kind: 'not-separable' }
+  | { kind: 'fund-interest'; answer: 'yes' | 'no' };
+
+const KIND_WORDS: Record<ValueKind, string> = {
+  tax: 'the parts of income tax',
+  'management-basis': 'the basis for management costs',
+  'cost-list': 'the list of costs and entries by side',
+  'not-separable': "that the year can't be separated",
+  'fund-interest': "whether interest is on the indivisible fund's savings",
+};
+
+async function rowsOfKind(
+  fyo: Fyo,
+  fiscalYear: string,
+  kind: ValueKind
+): Promise<{ name: string; value: string }[]> {
+  const rows = (await fyo.db.getAllRaw(COOP_YEAR_STATEMENT, {
+    fields: ['name', 'value'],
+    filters: { fiscalYear, kind, withdrawn: false },
+  })) as Row[];
+  return rows
+    .map((r) => ({ name: text(r.name), value: text(r.value) }))
+    .sort((a, b) => Number(b.name) - Number(a.name));
+}
+
+export async function stateCooperativeYear(
+  fyo: Fyo,
+  input: { fiscalYear: string; statement: YearStatementInput } & Who
+): Promise<CooperativeSplitResult> {
+  const { fiscalYear, statement } = input;
+  const { kind } = statement;
+  const year = await distributionYear(fyo, fiscalYear);
+  if ((await organizationTypeOn(fyo, year.toDate)) !== COOPERATIVE)
+    throw refuse(
+      'cooperativeYear.fiscalYear',
+      'NOT_A_COOPERATIVE',
+      `On ${year.toDate} this company isn't a cooperative, so its income isn't split.`
+    );
+  const stored = await valueOf(fyo, { fiscalYear, ...year }, statement);
+  return withDbTransaction(fyo, async () => {
+    const rows = await rowsOfKind(fyo, fiscalYear, kind);
+    if (rows[0]?.value === stored)
+      return unchanged(`${KIND_WORDS[kind]} for ${fiscalYear} is the same.`);
+    const actionId = await action(fyo, 'state_cooperative_year', input, {
+      name: fiscalYear,
+      kind,
+      value: JSON.parse(stored) as Row,
+    });
+    await withdrawRows(
+      fyo,
+      COOP_YEAR_STATEMENT,
+      rows.map((r) => r.name),
+      input,
+      actionId
+    );
+    await fyo.doc
+      .getNewDoc(COOP_YEAR_STATEMENT, {
+        fiscalYear,
+        kind,
+        value: stored,
+        approverId: input.approverId,
+        reason: input.reason,
+        actionId,
+      })
+      .sync();
+    return {
+      changed: true,
+      actionId,
+      words: `Recorded ${KIND_WORDS[kind]} for ${fiscalYear}.`,
+    };
+  });
+}
+
+export async function withdrawCooperativeYear(
+  fyo: Fyo,
+  input: { fiscalYear: string; kind: ValueKind } & Who
+): Promise<CooperativeSplitResult> {
+  const { fiscalYear, kind } = input;
+  return withDbTransaction(fyo, async () => {
+    const rows = await rowsOfKind(fyo, fiscalYear, kind);
+    if (!rows.length)
+      throw fieldError(
+        'withdrawCooperativeYear.kind',
+        `${KIND_WORDS[kind]} isn't recorded for ${fiscalYear}. ${NOTHING}`,
+        'NOT_FOUND'
+      );
+    const actionId = await action(fyo, 'withdraw_cooperative_year', input, {
+      name: fiscalYear,
+      kind,
+    });
+    await withdrawRows(
+      fyo,
+      COOP_YEAR_STATEMENT,
+      rows.map((r) => r.name),
+      input,
+      actionId
+    );
+    return {
+      changed: true,
+      actionId,
+      words: `Withdrawn: ${KIND_WORDS[kind]} for ${fiscalYear}.`,
+    };
+  });
+}
+
+/** The value to store, checked against the books as they are now. */
+async function valueOf(
+  fyo: Fyo,
+  year: { fiscalYear: string; fromDate: string; toDate: string },
+  s: YearStatementInput
+): Promise<string> {
+  const field = 'cooperativeYear.statement';
+  const write = <K extends ValueKind>(kind: K, value: StatementValues[K]) => {
+    if (!readStatementValue(kind, JSON.stringify(value)))
+      throw fieldError(
+        field,
+        `this isn't ${KIND_WORDS[kind]} as Pacioli reads it. ${NOTHING}`
+      );
+    return writeStatementValue(kind, value);
+  };
+  switch (s.kind) {
+    case 'not-separable':
+      return write(s.kind, {});
+    case 'fund-interest':
+      return write(s.kind, { answer: s.answer });
+    case 'cost-list':
+      return write(s.kind, { items: await checkItems(fyo, year, s.items) });
+    default:
+  }
+  const dec = unitDecimals(fyo);
+  const units = (v: unknown) =>
+    BigInt(
+      fyo
+        .pesa(text(v) || '0')
+        .mul(10 ** dec)
+        .round(0)
+    );
+  const books = await yearSides(fyo, year, units);
+  if (s.kind === 'management-basis')
+    return write(s.kind, {
+      ...s.basis,
+      revenue: unitsToString(books.revenue, dec),
+      management: unitsToString(-books.shared, dec),
+    });
+  const stored = write(s.kind, s.tax);
+  const stated = units(s.tax.members) + units(s.tax.others) + units(s.tax.fund);
+  if (stated !== books.tax)
+    throw refuse(
+      field,
+      'TAX_PARTS_DIFFER',
+      `The three parts add up to ${unitsToString(stated, dec)}, and ${
+        year.fiscalYear
+      }'s income tax in the books (account 821) is ${unitsToString(
+        books.tax,
+        dec
+      )}. They must be the same.`,
+      {
+        stated: unitsToString(stated, dec),
+        incomeTax: unitsToString(books.tax, dec),
+      }
+    );
+  return stored;
+}
+
+async function checkItems(
+  fyo: Fyo,
+  year: { fromDate: string; toDate: string },
+  items: readonly { account: string; entry?: string; side: string }[]
+): Promise<CostListItem[]> {
+  const accounts = new Map(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['name', 'rootType', 'accountNumber', 'parentAccount'],
+      })) as Row[]
+    ).map((a) => [text(a.name), a])
+  );
+  const numbersOf = (name: string) => {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (let a = name; accounts.has(a) && !seen.has(a); ) {
+      seen.add(a);
+      const row = accounts.get(a)!;
+      if (row.accountNumber) out.push(text(row.accountNumber));
+      a = text(row.parentAccount);
+    }
+    return out;
+  };
+  const out: CostListItem[] = [];
+  for (const [i, item] of items.entries()) {
+    const at = `cooperativeYear.statement.items[${i}]`;
+    const { account, side } = item;
+    const entry = text(item.entry);
+    const root = text(accounts.get(account)?.rootType);
+    if (root !== 'Income' && root !== 'Expense')
+      throw fieldError(
+        `${at}.account`,
+        `"${account}" isn't an income or expense account of these books. ${NOTHING}`,
+        'NOT_FOUND'
+      );
+    if (side !== 'shared' && !isPurpose(side))
+      throw fieldError(
+        `${at}.side`,
+        `"${side}" isn't a side Pacioli knows. ${NOTHING}`
+      );
+    if (
+      side === 'shared' &&
+      !maySharePurpose({ numbers: numbersOf(account), root })
+    )
+      throw refuse(
+        `${at}.side`,
+        'NOT_SHARED',
+        `${account} can't be shared between members and others: only costs such as wages can. Give it one side.`,
+        { account }
+      );
+    if (entry) await checkEntry(fyo, year, account, entry, `${at}.entry`);
+    out.push({ account, entry, side });
+  }
+  return out;
+}
+
+/** A listed entry has a row on the account, in the year. */
+async function checkEntry(
+  fyo: Fyo,
+  year: { fromDate: string; toDate: string },
+  account: string,
+  entry: string,
+  field: string
+) {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['date'],
+    filters: {
+      account,
+      referenceType: ModelNameEnum.JournalEntry,
+      referenceName: entry,
+      reverted: false,
+    } as never,
+  })) as Row[];
+  if (
+    !rows.some((r) => {
+      const d = text(r.date).slice(0, 10);
+      return d >= year.fromDate && d <= year.toDate;
+    })
+  )
+    throw fieldError(
+      field,
+      `${entry} has no posted row on ${account} in that year. ${NOTHING}`,
+      'NOT_FOUND'
+    );
+}
+
+/* ------------------------------------------------------------------ */
+/* The settings route's keys                                            */
+/* ------------------------------------------------------------------ */
+
+export const COOPERATIVE_SPLIT_KEYS = [
+  'withdrawCooperativePurpose',
+  'cooperativePurposes',
+  'withdrawMemberAgreement',
+  'memberAgreement',
+  'withdrawCooperativeYear',
+  'cooperativeYear',
+] as const;
+
+export interface CooperativeSplitRequest {
+  cooperativePurposes?: PurposeInput[];
+  withdrawCooperativePurpose?: {
+    documentType: string;
+    document: string;
+    line: string;
+  };
+  memberAgreement?: { party: string; began: string; ended?: string | null };
+  withdrawMemberAgreement?: { change: string };
+  cooperativeYear?: {
+    fiscalYear: string;
+    kind: ValueKind;
+    tax?: StatementValues['tax'];
+    basis?: { numerator: string; denominator: string; words: string };
+    items?: { account: string; entry?: string; side: string }[];
+    answer?: 'yes' | 'no';
+  };
+  withdrawCooperativeYear?: { fiscalYear: string; kind: ValueKind };
+}
+
+/** The kind's own field, and no other's. */
+function statementOf(
+  y: NonNullable<CooperativeSplitRequest['cooperativeYear']>
+): YearStatementInput {
+  const { kind, tax, basis, items, answer } = y;
+  const given = { tax, basis, items, answer };
+  const wants = {
+    tax: 'tax',
+    'management-basis': 'basis',
+    'cost-list': 'items',
+    'fund-interest': 'answer',
+    'not-separable': '',
+  }[kind];
+  for (const [k, v] of Object.entries(given))
+    if ((v !== undefined) !== (k === wants))
+      throw fieldError(
+        `cooperativeYear.${k}`,
+        `${
+          k === wants ? 'give this' : 'leave this out'
+        } for "${kind}". ${NOTHING}`
+      );
+  if (tax) return { kind: 'tax', tax };
+  if (basis) return { kind: 'management-basis', basis };
+  if (items) return { kind: 'cost-list', items };
+  if (answer) return { kind: 'fund-interest', answer };
+  return { kind: 'not-separable' };
+}
+
+/** Saves what the request gives, withdrawals first; null: none of it. */
+export async function saveCooperativeSplit(
+  fyo: Fyo,
+  input: CooperativeSplitRequest,
+  who: Who
+): Promise<Record<string, CooperativeSplitResult> | null> {
+  const out: Record<string, CooperativeSplitResult> = {};
+  const w = input;
+  if (w.withdrawCooperativePurpose)
+    out.withdrawCooperativePurpose = await withdrawCooperativePurpose(fyo, {
+      ...w.withdrawCooperativePurpose,
+      ...who,
+    });
+  if (w.cooperativePurposes)
+    out.cooperativePurposes = await markCooperativePurposes(fyo, {
+      marks: w.cooperativePurposes,
+      ...who,
+    });
+  if (w.withdrawMemberAgreement)
+    out.withdrawMemberAgreement = await withdrawMemberAgreement(fyo, {
+      ...w.withdrawMemberAgreement,
+      ...who,
+    });
+  if (w.memberAgreement)
+    out.memberAgreement = await recordMemberAgreement(fyo, {
+      ...w.memberAgreement,
+      ...who,
+    });
+  if (w.withdrawCooperativeYear)
+    out.withdrawCooperativeYear = await withdrawCooperativeYear(fyo, {
+      ...w.withdrawCooperativeYear,
+      ...who,
+    });
+  if (w.cooperativeYear)
+    out.cooperativeYear = await stateCooperativeYear(fyo, {
+      fiscalYear: w.cooperativeYear.fiscalYear,
+      statement: statementOf(w.cooperativeYear),
+      ...who,
+    });
+  return Object.keys(out).length ? out : null;
+}

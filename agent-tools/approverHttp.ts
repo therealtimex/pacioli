@@ -184,6 +184,12 @@ import {
   nameDistributionEntry,
   withdrawDistributionEntry,
 } from './distributionEntry';
+import { PURPOSES } from 'models/cooperative/linePurposes';
+import { VALUE_KINDS } from 'models/cooperative/statementValues';
+import {
+  COOPERATIVE_SPLIT_KEYS,
+  saveCooperativeSplit,
+} from './cooperativeSplit';
 import { setVatCutExtensions, vatCutExtensionsInput } from './vatCutExtension';
 import { vatCutSettings } from './vatCutStatus';
 import { setFctTaxForPayment } from './fctTaxForPayment';
@@ -1873,6 +1879,98 @@ const settingsSpec = s.object({
       }),
     })
   ),
+  // Issue 265 step 4: what the owner says so a cooperative's year can be
+  // split (agent-tools/cooperativeSplit.ts); the owner only.
+  cooperativePurposes: s.optional(
+    s.array(
+      s.object({
+        documentType: s.enum([
+          'SalesInvoice',
+          'PurchaseInvoice',
+          'JournalEntry',
+        ] as const),
+        document: s.string({ max: 140, description: 'The posted document.' }),
+        line: s.string({ max: 140, description: "The line's row name." }),
+        purpose: s.enum(PURPOSES, 'What the line was for.'),
+        household: s.optional(
+          s.string({
+            max: 140,
+            description:
+              "A sale to an official member's household: that member.",
+          })
+        ),
+      }),
+      { min: 1, max: 500 }
+    )
+  ),
+  withdrawCooperativePurpose: s.optional(
+    s.object({
+      documentType: s.enum([
+        'SalesInvoice',
+        'PurchaseInvoice',
+        'JournalEntry',
+      ] as const),
+      document: s.string({ max: 140 }),
+      line: s.string({ max: 140 }),
+    })
+  ),
+  memberAgreement: s.optional(
+    s.object({
+      party: s.string({ max: 140, description: 'The member.' }),
+      began: s.date("The written agreement's first day."),
+      ended: s.optional(
+        s.nullable(s.date('Its last day, counted; left out while it stands.'))
+      ),
+    })
+  ),
+  withdrawMemberAgreement: s.optional(
+    s.object({
+      change: s.string({
+        max: 40,
+        description: 'The agreement to take back (its approver action id).',
+      }),
+    })
+  ),
+  cooperativeYear: s.optional(
+    s.object({
+      fiscalYear: s.string({
+        pattern: /^\d{4}$/,
+        patternHint: 'the calendar year the fiscal year begins in, e.g. 2026',
+      }),
+      kind: s.enum(VALUE_KINDS, 'What is stated; give its field below.'),
+      tax: s.optional(
+        s.object({
+          members: s.string({ max: 40 }),
+          others: s.string({ max: 40 }),
+          fund: s.string({ max: 40 }),
+        })
+      ),
+      basis: s.optional(
+        s.object({
+          numerator: s.string({ max: 40 }),
+          denominator: s.string({ max: 40 }),
+          words: s.string({ max: 200 }),
+        })
+      ),
+      items: s.optional(
+        s.array(
+          s.object({
+            account: s.string({ max: 140 }),
+            entry: s.optional(s.string({ max: 140 })),
+            side: s.enum([...PURPOSES, 'shared'] as const),
+          }),
+          { max: 500 }
+        )
+      ),
+      answer: s.optional(s.enum(['yes', 'no'] as const)),
+    })
+  ),
+  withdrawCooperativeYear: s.optional(
+    s.object({
+      fiscalYear: s.string({ pattern: /^\d{4}$/, patternHint: 'e.g. 2026' }),
+      kind: s.enum(VALUE_KINDS),
+    })
+  ),
   // #113 C1: withdraw the charter's latest change (by day), recorded.
   withdrawCooperativeCharter: s.optional(
     s.object({
@@ -3306,6 +3404,15 @@ async function handleDrafting(
       "distributionEntry: only the owner says which entry was the year's distribution, with the owner's approver key as a Human; a Delegate can't. Nothing was changed.",
       { field: 'approverKind', route: 'settings' }
     );
+  // Issue 265 step 4: how a cooperative's income is split is the owner's to
+  // say, with their accountant.
+  const splitKey = COOPERATIVE_SPLIT_KEYS.find((k) => input[k] !== undefined);
+  if (splitKey && input.approverKind === 'delegate')
+    throw new AgentToolError(
+      'OWNER_ONLY',
+      `${splitKey}: only the owner says what a cooperative's split goes by, with the owner's approver key as a Human; a Delegate can't. Nothing was changed.`,
+      { field: 'approverKind', route: 'settings' }
+    );
   // Issue 243 piece 3: a change to the chart is the owner's, as a Human.
   if (input.addEquityGroup === true && input.approverKind === 'delegate')
     throw new AgentToolError(
@@ -3486,6 +3593,8 @@ async function handleDrafting(
             ...input.distributionEntry,
             ...who,
           });
+    // Issue 265 step 4: a withdrawal first, so one may replace it.
+    const cooperativeSplit = await saveCooperativeSplit(fyo, input, who);
     // #101 part 2: after the type and shareholding (same request may make
     // the company an S corporation first).
     const openingAAA =
@@ -3742,6 +3851,10 @@ async function handleDrafting(
       ...(entryNamed ? { distributionEntryRequest: entryNamed } : {}),
       ...(entryWithdrawn
         ? { withdrawDistributionEntryRequest: entryWithdrawn }
+        : {}),
+      // Issue 265 step 4: what each did, in words, by its key.
+      ...(cooperativeSplit
+        ? { cooperativeSplitRequest: cooperativeSplit }
         : {}),
       // #105-3a: what the investment value request did, in words.
       ...(valuation ? { investmentValuationRequest: valuation } : {}),
