@@ -5,9 +5,10 @@
  */
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
+import { decideApproval } from '../approvals';
 import { approvalsPostingGate } from '../postingGate';
 import { allocationCompany, linesOf } from './allocationCompany';
-import { Any } from './fa3Company';
+import { APPROVER_TOKEN, Any } from './fa3Company';
 
 const M = 1000000;
 let n = 0;
@@ -112,6 +113,54 @@ inCompany('a month in a draft with another schedule', async (t, c) => {
   );
 });
 
+inCompany('the way out when an approval holds the draft', async (t, c, fyo) => {
+  const source = await c.schedule('PB-1', '12000000', 12);
+  const pending = (await c.allocate('2026-03')).journalEntry.name;
+  const approved = (await c.allocate('2026-04')).journalEntry.name;
+  const request = await c.request(pending);
+  await c.approve(approved);
+  await c.cancel(source);
+  const v = await state(c, '2026-04-30');
+  const [x] = v.sourceCancelled;
+  t.deepEqual(x.draftEntries, [pending, approved].sort(), 'both are named');
+  t.ok(
+    /discard them and draft those months/.test(x.words.en) &&
+      x.words.vi.includes('các bản nháp này'),
+    `as several: ${x.words.en} / ${x.words.vi}`
+  );
+  for (const name of [pending, approved])
+    t.ok(
+      (await refusal(() => c.discard(name))).includes('which would post it'),
+      `${name}: an approval still holds it`
+    );
+  // As the tool's description says: reject the pending one ...
+  await decideApproval(
+    fyo,
+    request,
+    {
+      decision: 'reject',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'the bill was cancelled',
+    },
+    APPROVER_TOKEN
+  );
+  t.equal(await refusal(() => c.discard(pending)), '', 'then it goes');
+  // ... and try to post the approved one, once.
+  t.ok(
+    (
+      await refusal(() =>
+        c.write('submit_document', {
+          schemaName: 'JournalEntry',
+          name: approved,
+        })
+      )
+    ).includes('PB-1'),
+    'refused'
+  );
+  t.equal(await refusal(() => c.discard(approved)), '', 'then it goes too');
+});
+
 inCompany('income in a draft; and an entry that takes back', async (t, c) => {
   const income = await c.schedule('DT-BAD', '12000000', 12, {}, true);
   const cost = await c.schedule('PB-BAD', '12000000', 12);
@@ -185,9 +234,35 @@ inCompany(
       x.words.en.includes(march) && x.words.vi.includes(march),
       `to be cancelled: ${x.words.en} / ${x.words.vi}`
     );
+    // An opening on that account is measured without the month left over.
+    await c.je('2026-02-10', [
+      { account: '242', debit: '6000000' },
+      { account: '1121-07', credit: '6000000' },
+    ]);
+    const opening = (total: string) =>
+      refusal(() =>
+        c.write('create_allocation_schedule', {
+          code: 'PB-OPEN',
+          kind: 'Prepaid Expense',
+          openingDate: '2026-03-31',
+          total,
+          balanceAccount: '242',
+          targetAccount: '6422',
+          months: 6,
+        })
+      );
+    t.ok(
+      (await opening('6000001')).includes('less than the schedules'),
+      'more than the ledger holds is still refused'
+    );
+    t.equal(await opening('6000000'), '', 'what it holds is let in');
     await c.cancel(march);
     const after = await state(c, '2026-03-31');
-    t.deepEqual([after.ledger, after.ties], [[], true], 'after that it ties');
+    t.deepEqual(
+      [after.ledger.map((l: Any) => Number(l.ledger)), after.ties],
+      [[6 * M], true],
+      'after that it ties'
+    );
   }
 );
 

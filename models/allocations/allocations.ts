@@ -366,7 +366,11 @@ async function cancelledSource(
           ? ` Its allocations ${posted} are still posted: ask your accountant to cancel them.`
           : '') +
         (drafts
-          ? ` ${drafts} can't be posted: discard it and draft that month again without ${s.name}.`
+          ? ` ${drafts} can't be posted: discard ${
+              b.draftEntries.length > 1
+                ? 'them and draft those months'
+                : 'it and draft that month'
+            } again, without ${s.name}.`
           : '') +
         ' If the document was made again, set up a new schedule for the new one.',
       vi:
@@ -375,7 +379,11 @@ async function cancelledSource(
           ? ` Các bút toán phân bổ ${posted} vẫn còn trên sổ: hãy nhờ kế toán hủy.`
           : '') +
         (drafts
-          ? ` Không thể ghi sổ ${drafts}: hãy bỏ bản nháp rồi lập lại phân bổ tháng đó, không gồm ${s.name}.`
+          ? ` Không thể ghi sổ ${drafts}: hãy bỏ ${
+              b.draftEntries.length > 1
+                ? 'các bản nháp này rồi lập lại phân bổ các tháng đó'
+                : 'bản nháp này rồi lập lại phân bổ tháng đó'
+            }, không gồm ${s.name}.`
           : '') +
         ' Nếu đã lập lại chứng từ, hãy lập lịch phân bổ mới cho chứng từ mới.',
     },
@@ -798,8 +806,9 @@ export async function assertAllocationSourcesLive(entry: {
     throw new AllocationError(
       'ALLOCATION_SOURCE_CANCELLED',
       `it books an allocation for ${s.name}, but ${s.sourceName}, which ` +
-        `${s.name} spreads, is cancelled. Discard this draft and draft the ` +
-        `month again: every other schedule is drafted, without ${s.name}.`
+        `${s.name} spreads, is cancelled. Discard this draft. If it is a ` +
+        `month's allocations, draft the month again: every other schedule ` +
+        `is drafted, without ${s.name}.`
     );
   }
 }
