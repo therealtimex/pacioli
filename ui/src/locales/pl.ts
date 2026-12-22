@@ -7452,6 +7452,33 @@ export default language({
     'loyalty.state.takenBack': 'Odebrane',
     'loyalty.state.notRedeemable': 'Nie do wymiany',
     'loyalty.returnOf': 'Zwrot do {sale}',
+    'loyalty.basis':
+      'Kwoty i wartość punktu są w walucie ksiąg. Sprzedaż w innej walucie liczy się po jej własnym kursie.',
+    'loyalty.foreign.title':
+      'Punkty za sprzedaż w innej walucie nie zgadzają się z zasadą programu',
+    'loyalty.foreign.amount': '{total} to w księgach {books}.',
+    'loyalty.foreign.points':
+      'Punkty z tej sprzedaży: {points}. Według zasady: {right}.',
+    'loyalty.foreign.unknown':
+      'Poziomy programu zmieniły się po tej sprzedaży, więc nie da się obliczyć, ile punktów powinna dać.',
+    'loyalty.foreign.used':
+      'Wykorzystane punkty z tej różnicy: {count}, na zaksięgowanych sprzedażach. W księgach nie trzeba nic poprawiać: pokazują, ile klient naprawdę zapłacił. Jeśli chcesz odzyskać różnicę od klienta, najpierw zapytaj księgowego.',
+    'loyalty.foreign.failed':
+      'Nie udało się sprawdzić punktów za sprzedaż w innej walucie.',
+    'loyalty.foreign.accountant':
+      'Jeśli księgowy odkłada część przychodu na niewykorzystane punkty, powiedz mu o tych sprzedażach.',
+    'loyalty.foreign.open': 'Otwórz klienta, aby zobaczyć sprzedaże.',
+    'loyalty.foreign.why':
+      'Wcześniejsze wersje liczyły punkty od kwoty w walucie sprzedaży; przyznane punkty nie zmieniają się same.',
+    'loyalty.foreign.left':
+      'Punkty pozostałe z tej sprzedaży po zwrotach: {points}. Według zasady: {right}.',
+    'loyalty.foreign.none':
+      'Ta sprzedaż nie dała punktów; według zasady: {right}. Powód mógł być inny, na przykład program był wtedy wyłączony, więc najpierw to sprawdź.',
+    'loyalty.foreign.showMore': 'Pokaż więcej (pozostało: {count})',
+    'loyalty.foreign.customers.one': '{count} klient',
+    'loyalty.foreign.customers.few': '{count} klientów',
+    'loyalty.foreign.customers.many': '{count} klientów',
+    'loyalty.foreign.customers.other': '{count} klienta',
     'loyalty.pointsLink': 'Punkty lojalnościowe',
     'loyalty.entryCount.one': '{count} wpis',
     'loyalty.entryCount.few': '{count} wpisy',
