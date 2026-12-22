@@ -159,8 +159,11 @@ function refusalFor(invoice: Doc): string | null {
   // till sale is returned at the till, in an open session, its loyalty
   // points too. A note made here would name the sale's own session, which
   // has posted (a till sale is submitted only then), and the core refuses
-  // it ("counted for closing"): these words say where to go instead.
+  // it ("counted for closing"): these words say where to go instead. Not to a
+  // till that refuses it too: points in Singapore (task cl1).
   if (invoice.tillSession) {
+    if (invoice.redeemLoyaltyPoints && isSingaporeCompany(invoice.fyo))
+      return `${name} was partly paid with loyalty points, and returns of such sales in Singapore are not supported yet, here or at the till`;
     return `${name} was sold at a till (session ${String(invoice.tillSession)}); return it at the till, in an open session (Till > Sell, Return)${
       invoice.redeemLoyaltyPoints ? ', where its loyalty points go back with the money' : ''
     }`;
