@@ -273,6 +273,11 @@ test('265: the approval says to have the split checked first; Approve stays', as
       );
       t.ok(actFirst(page), `${lang}: what to do, then why`);
       t.equal(
+        flat(page.one('dist-check-done')),
+        said(lang, 'done').replace('{year}', '2026'),
+        `${lang}: a year the accountant’s entry finished: not this one too`
+      );
+      t.equal(
         page.one('approve')?.props.disabled,
         false,
         `${lang}: Approve stays`
@@ -296,6 +301,11 @@ test('265: the approval says to have the split checked first; Approve stays', as
         [read(page).fact, read(page).act],
         [said('en', 'fact'), act],
         what
+      );
+      t.equal(
+        !!page.one('dist-check-done'),
+        role !== 'viewer',
+        `${what}: the finished year, to who decides`
       );
     } finally {
       page.unmount();
@@ -326,6 +336,11 @@ test('265: a batch names the distribution to be checked', async (t) => {
         ],
         ['JV-0042', said(lang, 'fact'), said(lang, 'batch', 'JV-0042')],
         lang
+      );
+      t.equal(
+        flat(page.one('dist-check-done')),
+        said(lang, 'done').replace('{year}', '2026'),
+        `${lang}: a year the accountant’s entry finished`
       );
       t.ok(actFirst(page), `${lang}: what to do, then why`);
     } finally {

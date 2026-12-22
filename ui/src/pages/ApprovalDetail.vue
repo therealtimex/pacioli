@@ -1058,6 +1058,7 @@ usePageTitle(() =>
             <DistributionSplitNotice
               v-if="approval.distributionSplit"
               context="approval"
+              :year="approval.distributionSplit.fiscalYear"
               :approved="approval.status === 'approved'"
               :reader="reader"
             />

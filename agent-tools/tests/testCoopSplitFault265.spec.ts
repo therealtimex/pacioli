@@ -33,7 +33,10 @@ import { invokeAgentTool } from '../invoke';
 import { handleApprovalsRequest } from '../approverHttp';
 import { DISTRIBUTION_SPLIT_NOTE } from 'models/cooperative/distribution';
 import { approvalsPostingGate } from '../postingGate';
-import { draftIncomeDistributionTool } from '../tools/incomeDistribution';
+import {
+  draftIncomeDistributionTool,
+  getIncomeDistributionTool,
+} from '../tools/incomeDistribution';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -113,7 +116,7 @@ async function cooperative(stock: boolean, organizationType = 'cooperative') {
         trackItem: stock,
         incomeAccount: acc('5111'),
         // A stock item's bill clears the goods received (3389), its default.
-        ...(stock ? {} : { expenseAccount: acc('6422') }),
+        ...(stock ? {} : { expenseAccount: acc('632') }),
       })
       .sync();
 
@@ -252,6 +255,59 @@ test('KNOWN FAULT (issue 265): inputs through stock: 35 and 35, where the decree
   t.end();
 });
 
+test('KNOWN FAULT (finance-architect P3): income that belongs to the indivisible fund is shared among members', async (t) => {
+  const { call, write, post, invoice, acc } = await cooperative(false);
+  await invoice('PurchaseInvoice', SUPPLIER, INPUTS, 80 * M);
+  await invoice('PurchaseInvoice', SUPPLIER, OTHER, 50 * M);
+  await invoice('SalesInvoice', MEMBER, INPUTS, 100 * M);
+  await invoice('SalesInvoice', BUYER, OTHER, 100 * M);
+  const shares = async () => {
+    const d = await call('get_income_distribution', { fiscalYear: '2026' });
+    return {
+      income: Number(d.incomeAfterTax) / M,
+      fund: Number(d.funds[0].amount) / M,
+      members: Number(d.members[0].total) / M,
+      fundAccount: String(d.funds[0].account),
+    };
+  };
+  const before = await shares();
+  const { fundAccount } = before;
+  t.deepEqual(before, { income: 70, fund: 3.5, members: 66.5, fundAccount });
+  const receive = async (account: string) => {
+    const entry = await write('create_draft_journal_entry', {
+      date: '2026-06-10',
+      lines: [
+        { account: acc('1121'), debit: String(10 * M) },
+        { account, credit: String(10 * M) },
+      ],
+    });
+    await post('JournalEntry', entry.name);
+  };
+  let n = 0;
+  for (const [what, account] of [
+    ['a gift for the indivisible fund, on 711', acc('711')],
+    ['proceeds from selling an indivisible asset, on 711', acc('711')],
+    ['interest on the fund’s idle money, on 515', acc('515')],
+  ]) {
+    await receive(account);
+    n += 1;
+    t.deepEqual(
+      await shares(),
+      {
+        income: 70 + 10 * n,
+        fund: 3.5 + 0.5 * n,
+        members: 66.5 + 9.5 * n,
+        fundAccount,
+      },
+      `${what}: 9.5 of its 10 goes to members`
+    );
+  }
+  const posted = await shares();
+  await receive(fundAccount);
+  t.deepEqual(await shares(), posted, 'posted to the fund itself: not shared');
+  t.end();
+});
+
 /** The expense example with the year's distribution drafted. */
 async function drafted() {
   const c = await cooperative(false);
@@ -290,6 +346,8 @@ test('265: the note names the rule, both decrees, what can be wrong and who chec
     'costs directly related to business with members',
     'Decree 113/2024 Art. 20',
     'from 2027-02-01, Decree 440/2026 Art. 24',
+    'if they were posted to an income account Pacioli shares them out',
+    'the year is done',
     'each member can be wrong',
   ])
     t.ok(DISTRIBUTION_SPLIT_NOTE.includes(said), said);
@@ -347,6 +405,17 @@ test('265: the figures, the draft and its approval say not to approve before an 
     SAID,
     'approved, not posted: still said'
   );
+  // Why its words say to leave it unposted: nothing withdraws an approval.
+  try {
+    await write('discard_draft', { schemaName: JE, name: draft.name });
+    t.fail('an approved draft was discarded');
+  } catch (e) {
+    t.equal(
+      (e as Any).details?.draftCode,
+      'DRAFT_IN_APPROVAL',
+      'approved: it can’t be discarded'
+    );
+  }
   await write('submit_document', { schemaName: JE, name: draft.name });
   t.equal(
     (await call('get_approval', { id })).distributionSplit,
@@ -458,8 +527,8 @@ test('265: the way out: rejected, then the accountant’s amounts as an ordinary
     userRemark: 'The accountant’s split of 2026 (synthetic)',
     lines: [
       { account: retained, debit: '70000000' },
-      { account: fund, credit: '20000000' },
-      { account: member, credit: '50000000', party: MEMBER },
+      { account: fund, credit: '3500000' },
+      { account: member, credit: '66500000', party: MEMBER },
     ],
   });
   const again = await write('request_approval', {
@@ -487,6 +556,10 @@ test('265: the way out: rejected, then the accountant’s amounts as an ordinary
       "Once that entry is posted, don't draft this year's distribution again"
     ),
     'the tool says not to'
+  );
+  t.ok(
+    getIncomeDistributionTool.description.includes("don't draft it again"),
+    'so does the one that reads it'
   );
   void call;
   t.end();

@@ -1177,6 +1177,7 @@ const typeName = (
             :key="s.name"
             context="batch"
             :name="s.name"
+            :year="s.fiscalYear"
             :approved="batch.status === 'approved'"
             :reader="reader"
           />

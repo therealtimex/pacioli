@@ -18,19 +18,19 @@ export default defineEntry({
       id: 'default',
       kind: 'default',
       label: 'On the approval',
-      render: () => note({ context: 'approval' }),
+      render: () => note({ context: 'approval', year: '2026' }),
     },
     {
       id: 'approved',
       kind: 'default',
       label: 'Approved, not posted yet',
-      render: () => note({ context: 'approval', approved: true }),
+      render: () => note({ context: 'approval', year: '2026', approved: true }),
     },
     {
       id: 'batch',
       kind: 'default',
       label: 'In a batch: the entry it is about',
-      render: () => note({ context: 'batch', name: 'JV-0042' }),
+      render: () => note({ context: 'batch', year: '2026', name: 'JV-0042' }),
     },
     {
       id: 'page',
@@ -42,13 +42,13 @@ export default defineEntry({
       id: 'reader',
       kind: 'default',
       label: 'Someone who only reads',
-      render: () => note({ context: 'approval', reader: true }),
+      render: () => note({ context: 'approval', year: '2026', reader: true }),
     },
     {
       id: 'long',
       kind: 'long',
       label: 'A long name',
-      render: () => note({ context: 'batch', name: LONG_WORD }),
+      render: () => note({ context: 'batch', year: '2026', name: LONG_WORD }),
     },
   ],
   notApplicable: {

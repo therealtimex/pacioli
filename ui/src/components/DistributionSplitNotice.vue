@@ -16,6 +16,8 @@ const props = defineProps<{
   context: 'page' | 'approval' | 'batch';
   /** In a batch: the distribution it is about. */
   name?: string;
+  /** On an approval: the year it distributes. */
+  year?: string;
   /** Approved, but not posted yet. */
   approved?: boolean;
   /** On the page: the year's entry that is posted already. */
@@ -46,6 +48,9 @@ const act = computed(() =>
       {{ t('dist.preview') }}
     </p>
     <p v-if="!reader" data-test="dist-check-act">{{ act }}</p>
+    <p v-if="year && !reader" data-test="dist-check-done">
+      {{ t('dist.check.done', { year }) }}
+    </p>
     <p data-test="dist-check-fact">{{ t('dist.check.fact') }}</p>
   </Notice>
 </template>

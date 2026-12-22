@@ -10945,19 +10945,21 @@ export default language({
     'dist.check.title':
       'Have your accountant check this split first',
     'dist.check.fact':
-      'Pacioli has split the year’s income between members and others, but not yet by the rule. The rule takes only the costs directly related to business with members off the income from members (Decree 113/2024, Art. 20; from 1 February 2027, Decree 440/2026, Art. 24). Pacioli goes by who each supplier is, and shares other costs out by revenue. So the amounts for the funds and for each member can be wrong.',
+      'Pacioli has split the year’s income between members and others, but not yet by the rule. The rule takes only the costs directly related to business with members off the income from members (Decree 113/2024, Art. 20; from 1 February 2027, Decree 440/2026, Art. 24). Pacioli goes by who each supplier is, and shares other costs out by revenue. So the amounts for the funds and for each member can be wrong. Also, gifts for the indivisible fund, money from selling indivisible assets and interest on the fund belong to that fund (Law 17/2023, Art. 84 and 87). If any of it was posted to an income account, Pacioli shares it out among members too.',
     'dist.check.page':
       'Don’t approve the distribution, or give this split to the tax office, before your accountant has checked it.',
     'dist.check.approval':
-      'Don’t approve this, or give the split to the tax office, before your accountant has checked it. If the split is wrong, reject this request and ask your agent to draft your accountant’s amounts as an ordinary journal entry.',
+      'Don’t approve this, or give the split to the tax office, before your accountant has checked it. If the split is wrong, reject this request and ask your agent to draft your accountant’s amounts as an ordinary journal entry. The General Meeting of members must have passed the amounts you post.',
     'dist.check.batch':
-      'Don’t approve this batch, or give the split to the tax office, before your accountant has checked {entry}. If its split is wrong, reject the batch. Then ask your agent to request the other documents again without it, and to draft your accountant’s amounts as an ordinary journal entry.',
+      'Don’t approve this batch, or give the split to the tax office, before your accountant has checked {entry}. If its split is wrong, reject the batch. Then ask your agent to request the other documents again without it, and to draft your accountant’s amounts as an ordinary journal entry. The General Meeting of members must have passed the amounts you post.',
     'dist.check.approved':
-      'It’s approved but not posted yet. Ask your agent not to post it, and don’t give the split to the tax office, before your accountant has checked it.',
+      'It’s approved but not posted yet. Ask your agent not to post it, alone or with its batch, and don’t give the split to the tax office, before your accountant has checked it. If the split is wrong, it must stay unposted, because an approved draft can’t be discarded. Ask your agent to draft your accountant’s amounts as an ordinary journal entry instead. The General Meeting of members must have passed the amounts you post.',
     'dist.check.posted':
       '{entry} is already posted. Have your accountant check its split before members are paid from it or the split goes to the tax office.',
     'dist.check.own':
       'If your accountant’s amounts are already posted as an ordinary journal entry, this year is done. Pacioli doesn’t know that entry is the distribution, so don’t have it drafted again: members would be credited twice.',
+    'dist.check.done':
+      'If your accountant’s amounts for {year} are already posted as an ordinary journal entry, that year is done. Don’t approve or post this one: members would be credited twice.',
     'dist.year':
       'Fiscal year',
     'dist.yearOption':

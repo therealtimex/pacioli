@@ -11523,19 +11523,21 @@ export default language({
     'dist.check.title':
       'Najpierw niech księgowy sprawdzi, co pochodzi od członków, a co od innych',
     'dist.check.fact':
-      'Pacioli podzielił dochód roku na część od członków i część od innych, ale jeszcze nie według przepisu. Przepis pozwala odjąć od dochodu od członków tylko koszty bezpośrednio związane z działalnością z członkami (dekret 113/2024, art. 20; od 1 lutego 2027 dekret 440/2026, art. 24). Pacioli kieruje się tym, kim jest dostawca, a pozostałe koszty dzieli według przychodów. Dlatego kwoty funduszy i udziały poszczególnych członków mogą być błędne.',
+      'Pacioli podzielił dochód roku na część od członków i część od innych, ale jeszcze nie według przepisu. Przepis pozwala odjąć od dochodu od członków tylko koszty bezpośrednio związane z działalnością z członkami (dekret 113/2024, art. 20; od 1 lutego 2027 dekret 440/2026, art. 24). Pacioli kieruje się tym, kim jest dostawca, a pozostałe koszty dzieli według przychodów. Dlatego kwoty funduszy i udziały poszczególnych członków mogą być błędne. Ponadto darowizny na fundusz niepodzielny, pieniądze ze sprzedaży majątku niepodzielnego i odsetki od tego funduszu należą do funduszu (ustawa 17/2023, art. 84 i 87). Jeśli zaksięgowano je na koncie przychodów, Pacioli dzieli je także między członków.',
     'dist.check.page':
       'Nie zatwierdzaj podziału dochodu i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy.',
     'dist.check.approval':
-      'Nie zatwierdzaj tego i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy. Jeśli podział jest błędny, odrzuć tę prośbę i poproś agenta, aby przygotował kwoty księgowego jako zwykły zapis księgowy.',
+      'Nie zatwierdzaj tego i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy. Jeśli podział jest błędny, odrzuć tę prośbę i poproś agenta, aby przygotował kwoty księgowego jako zwykły zapis księgowy. Księgowane kwoty musi wcześniej przyjąć walne zgromadzenie członków.',
     'dist.check.batch':
-      'Nie zatwierdzaj tej partii i nie przekazuj tych kwot urzędowi skarbowemu, zanim księgowy sprawdzi {entry}. Jeśli podział jest błędny, odrzuć całą partię. Potem poproś agenta, aby ponownie poprosił o zatwierdzenie pozostałych dokumentów bez tego zapisu i przygotował kwoty księgowego jako zwykły zapis księgowy.',
+      'Nie zatwierdzaj tej partii i nie przekazuj tych kwot urzędowi skarbowemu, zanim księgowy sprawdzi {entry}. Jeśli podział jest błędny, odrzuć całą partię. Potem poproś agenta, aby ponownie poprosił o zatwierdzenie pozostałych dokumentów bez tego zapisu i przygotował kwoty księgowego jako zwykły zapis księgowy. Księgowane kwoty musi wcześniej przyjąć walne zgromadzenie członków.',
     'dist.check.approved':
-      'Zapis jest zatwierdzony, ale jeszcze niezaksięgowany. Poproś agenta, aby go nie księgował, i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy.',
+      'Zapis jest zatwierdzony, ale jeszcze niezaksięgowany. Poproś agenta, aby go nie księgował, ani osobno, ani z partią, i nie przekazuj tych kwot urzędowi skarbowemu, zanim sprawdzi je księgowy. Jeśli podział jest błędny, zapis musi pozostać niezaksięgowany, bo zatwierdzonego szkicu nie można odrzucić. Poproś agenta, aby zamiast niego przygotował kwoty księgowego jako zwykły zapis księgowy. Księgowane kwoty musi wcześniej przyjąć walne zgromadzenie członków.',
     'dist.check.posted':
       '{entry} jest już zaksięgowany. Niech księgowy sprawdzi jego podział, zanim na tej podstawie wypłacisz pieniądze członkom lub przekażesz te kwoty urzędowi skarbowemu.',
     'dist.check.own':
       'Jeśli kwoty księgowego są już zaksięgowane zwykłym zapisem, ten rok jest gotowy. Pacioli nie wie, że ten zapis to podział dochodu, więc nie zlecaj go ponownie: członkom przypisano by pieniądze dwa razy.',
+    'dist.check.done':
+      'Jeśli kwoty księgowego za rok {year} są już zaksięgowane zwykłym zapisem, ten rok jest gotowy. Nie zatwierdzaj i nie księguj tego zapisu: członkom przypisano by pieniądze dwa razy.',
     'dist.year':
       'Rok obrotowy',
     'dist.yearOption':

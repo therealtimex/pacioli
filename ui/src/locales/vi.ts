@@ -10704,19 +10704,21 @@ export default language({
     'dist.check.title':
       'Hãy để kế toán của bạn kiểm tra cách tách thu nhập này trước',
     'dist.check.fact':
-      'Pacioli đã tách thu nhập trong năm thành phần từ thành viên và phần từ bên ngoài, nhưng chưa theo đúng quy định. Theo quy định, chỉ chi phí liên quan trực tiếp đến giao dịch với thành viên mới được trừ vào thu nhập từ thành viên (Nghị định 113/2024, Điều 20; từ ngày 01/02/2027 là Nghị định 440/2026, Điều 24). Pacioli lại căn cứ vào nhà cung cấp là ai và chia các chi phí khác theo doanh thu. Vì vậy, số tiền trích vào các quỹ và phần của từng thành viên có thể sai.',
+      'Pacioli đã tách thu nhập trong năm thành phần từ thành viên và phần từ bên ngoài, nhưng chưa theo đúng quy định. Theo quy định, chỉ chi phí liên quan trực tiếp đến giao dịch với thành viên mới được trừ vào thu nhập từ thành viên (Nghị định 113/2024, Điều 20; từ ngày 01/02/2027 là Nghị định 440/2026, Điều 24). Pacioli lại căn cứ vào nhà cung cấp là ai và chia các chi phí khác theo doanh thu. Vì vậy, số tiền trích vào các quỹ và phần của từng thành viên có thể sai. Ngoài ra, khoản tặng cho dành cho quỹ chung không chia, tiền bán tài sản chung không chia và tiền lãi của quỹ này thuộc về quỹ (Luật 17/2023, Điều 84 và Điều 87). Nếu các khoản đó đã được ghi vào tài khoản thu nhập, Pacioli vẫn đem chia cho cả thành viên.',
     'dist.check.page':
       'Đừng duyệt việc phân phối và đừng nộp số liệu tách này cho cơ quan thuế trước khi kế toán của bạn kiểm tra.',
     'dist.check.approval':
-      'Đừng duyệt yêu cầu này và đừng nộp số liệu tách này cho cơ quan thuế trước khi kế toán của bạn kiểm tra. Nếu cách tách sai, hãy từ chối yêu cầu này và bảo trợ lý lập một bút toán thông thường theo số tiền kế toán của bạn đưa ra.',
+      'Đừng duyệt yêu cầu này và đừng nộp số liệu tách này cho cơ quan thuế trước khi kế toán của bạn kiểm tra. Nếu cách tách sai, hãy từ chối yêu cầu này và bảo trợ lý lập một bút toán thông thường theo số tiền kế toán của bạn đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
     'dist.check.batch':
-      'Đừng duyệt lô này và đừng nộp số liệu tách này cho cơ quan thuế trước khi kế toán của bạn kiểm tra {entry}. Nếu cách tách sai, hãy từ chối cả lô. Sau đó bảo trợ lý gửi lại yêu cầu duyệt cho các chứng từ còn lại, không kèm bút toán này, và lập một bút toán thông thường theo số tiền kế toán của bạn đưa ra.',
+      'Đừng duyệt lô này và đừng nộp số liệu tách này cho cơ quan thuế trước khi kế toán của bạn kiểm tra {entry}. Nếu cách tách sai, hãy từ chối cả lô. Sau đó bảo trợ lý gửi lại yêu cầu duyệt cho các chứng từ còn lại, không kèm bút toán này, và lập một bút toán thông thường theo số tiền kế toán của bạn đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
     'dist.check.approved':
-      'Bút toán đã được duyệt nhưng chưa ghi sổ. Hãy bảo trợ lý chưa ghi sổ, và đừng nộp số liệu tách này cho cơ quan thuế, trước khi kế toán của bạn kiểm tra.',
+      'Bút toán đã được duyệt nhưng chưa ghi sổ. Hãy bảo trợ lý chưa ghi sổ bút toán này, dù ghi riêng hay ghi theo lô, và đừng nộp số liệu tách này cho cơ quan thuế, trước khi kế toán của bạn kiểm tra. Nếu cách tách sai, bút toán này không được ghi sổ, và bản nháp đã duyệt thì không hủy được. Hãy bảo trợ lý lập một bút toán thông thường khác theo số tiền kế toán của bạn đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
     'dist.check.posted':
       '{entry} đã được ghi sổ. Hãy để kế toán của bạn kiểm tra cách tách trước khi chi trả cho thành viên theo bút toán này hoặc nộp số liệu tách cho cơ quan thuế.',
     'dist.check.own':
       'Nếu số tiền do kế toán của bạn đưa ra đã được ghi sổ bằng một bút toán thông thường thì năm này đã xong. Pacioli không biết bút toán đó là bút toán phân phối, nên đừng bảo trợ lý lập lại: thành viên sẽ được ghi có hai lần.',
+    'dist.check.done':
+      'Nếu số tiền kế toán của bạn đưa ra cho năm {year} đã được ghi sổ bằng một bút toán thông thường thì năm đó đã xong. Đừng duyệt và đừng ghi sổ bút toán này: thành viên sẽ được ghi có hai lần.',
     'dist.year':
       'Năm tài chính',
     'dist.yearOption':
