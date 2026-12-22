@@ -547,7 +547,10 @@ async function read(
       item: String(row.item ?? ''),
       tax: usual,
       day,
-      of: shipped.first ? ('shipment' as const) : ('stated' as const),
+      // A day no shipment shows is the drafter's word, though part was shipped.
+      of: (part ? shipped.first : shipped.last)
+        ? ('shipment' as const)
+        : ('stated' as const),
       part,
       ...(part ? { quantity: shipped.leftBy(left.through) } : {}),
       sign,

@@ -553,6 +553,37 @@ test('billed before all of it is shipped: part, not silence', async (t) => {
   t.end();
 });
 
+test('part shipped, the whole by a stated day: the drafter’s word', async (t) => {
+  clock('2026-12-28T09:00');
+  const name = await item(AT8);
+  const so = await write('create_draft_sales_order', {
+    party: CUSTOMER,
+    date: '2026-12-20',
+    items: [{ item: name, quantity: 10, rate: '1000000', tax: AT8 }],
+  });
+  await write('confirm_order', { order: so.name, reason: 'đồng ý' });
+  const s = await write('draft_shipment_from_order', {
+    order: so.name,
+    date: '2026-12-30',
+    location: 'Kho Mẫu',
+    lines: [{ orderItem: so.progress.lines[0].orderItem, quantity: 6 }],
+  });
+  await post('Shipment', s.draft.name);
+  clock('2027-01-05T09:00');
+  const d = await write('draft_invoice_from_order', {
+    order: so.name,
+    date: LATE,
+    deliveredOn: LAST,
+    lineTaxes: [{ line: 1, tax: AT10 }],
+  });
+  const note = (await left(d.draft.name))!;
+  const [l] = note.lines;
+  t.deepEqual([l.of, l.day, l.part], ['stated', LAST, false]);
+  t.match(l.words.en, /No shipment in the books shows that day/);
+  t.match(note.message, /same order.* and deliveredOn "2026-12-31"/);
+  t.end();
+});
+
 test('a stated day of delivery, on a line at 10 %', async (t) => {
   const { name } = await moved();
   const d = await typed(name, { deliveredOn: DEC });
