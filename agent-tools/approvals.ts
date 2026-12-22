@@ -2577,7 +2577,9 @@ async function assertConfirmRequestable(doc: Doc): Promise<void> {
       {
         field: 'name',
         coreCode: err.code,
-        ...(err.code === 'RATE_REQUIRED' ? { fix: 'exchangeRate' } : {}),
+        ...(err.code === 'RATE_REQUIRED'
+          ? { fix: err.rateField ?? 'exchangeRate' }
+          : {}),
       }
     );
   }

@@ -477,6 +477,16 @@ async function company(
         'WRITE_OFF_NOT_HERE',
         JSON.stringify(more)
       );
+    // Issue 276: without a write-off, vndRate is said by the books' currency.
+    const alone = await refused(() =>
+      pay('SalesInvoice', invoice, { vndRate: '25400' })
+    );
+    t.ok(
+      alone.message.includes(
+        'vndRate: is only for books kept in another currency; this company keeps its books in VND'
+      ),
+      alone.message
+    );
   });
 
   /* A payment made another way: the model, a bank line, an older file. */

@@ -76,17 +76,18 @@ export async function signOffRequirement(
     return { required: false, threshold: null, companyTotal };
   }
   if (companyTotal === null) {
+    const rateField =
+      order.currency === 'VND' && order.companyCurrency !== 'VND'
+        ? 'vndRate'
+        : 'exchangeRate';
     throw new OrderError(
       'RATE_REQUIRED',
       order.fyo.t`Purchase order ${order.name!} is in ${
         order.currency ?? ''
-      } and has no exchange rate: set the order's rate (${
-        order.currency === 'VND' && order.companyCurrency !== 'VND'
-          ? 'vndRate'
-          : 'exchangeRate'
-      }) so its total can be compared with the sign-off threshold (${moneyString(
+      } and has no exchange rate: set the order's rate (${rateField}) so its total can be compared with the sign-off threshold (${moneyString(
         threshold
-      )} ${order.companyCurrency}).`
+      )} ${order.companyCurrency}).`,
+      rateField
     );
   }
   return {

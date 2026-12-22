@@ -100,9 +100,10 @@ export const requestApproval: WriteTool = {
       });
     } catch (err) {
       // #53 (lead r109): a foreign purchase order with no rate while a
-      // threshold is set is fixed on its exchangeRate (update_draft_order).
+      // threshold is set is fixed on its rate (update_draft_order): vndRate in
+      // đồng on books kept in another currency (issue 276).
       if (err instanceof AgentToolError && err.details?.coreCode === 'RATE_REQUIRED')
-        throw new AgentToolError('VALIDATION_ERROR', err.message, { ...err.details, field: 'exchangeRate' });
+        throw new AgentToolError('VALIDATION_ERROR', err.message, { ...err.details, field: err.details.fix ?? 'exchangeRate' });
       throw err;
     }
 
