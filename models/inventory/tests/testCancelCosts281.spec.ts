@@ -997,6 +997,38 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     t.end();
   });
 
+  test(`${method}: by value, who wasn't asked isn't said to be past doing again (verdict v12)`, async (t) => {
+    await goods('Fern');
+    const go = (on: number, quantity: number, from: string, to: string) =>
+      move(MaterialTransfer, on, [{ item: 'Fern', quantity, from, to }]);
+    const first = await receive(1, 'Fern', 39, 5.61);
+    await receive(2, 'Fern', 52, 1.58);
+    await receive(3, 'Fern', 21, 1.76, B);
+    await bill(await ship(4, 'Fern', 13, B));
+    const moved = await go(5, 18, A, B);
+    await go(6, 20, A, B);
+    await go(7, 26, B, A);
+    await receive(8, 'Fern', 45, 1.53);
+    await bill(await ship(9, 'Fern', 25));
+    await receive(10, 'Fern', 23, 25.92, B);
+    if (fifo) {
+      const { cancelFirst } = await refusal(first);
+      for (const d of cancelFirst)
+        await cancel({ schemaName: d.referenceType, name: d.referenceName });
+      await cancel(first);
+      return t.end();
+    }
+    const said = await plain(first);
+    t.ok(
+      said.endsWith(
+        `The goods went out later at a cost that counted on it: StockMovement ${moved.name}. ${NO_STEPS}`
+      ),
+      said
+    );
+    await cancel(moved);
+    t.end();
+  });
+
   test(`${method}: how a refusal without steps ends`, async (t) => {
     // Below 0 since before: it says what to put right, and no more.
     await goods('Teasel heads', 'Woad balls');

@@ -103,8 +103,8 @@ export type KeepsWhy =
    * nothing else is ever said to stay.
    */
   | { why: 'USED_BY' | 'CAME_THROUGH'; by?: string }
-  /** Issue 287: a bill's VAT was put where it says the goods went. */
-  | { why: 'BILL_STANDS'; by: string; because: string }
+  /** Issue 287: a bill's VAT or discount was put where it says the goods went. */
+  | { why: 'BILL_STANDS'; by: string; puts: string; because: string }
   /** The cancelled document took goods out: nothing has to be done again. */
   | { why: 'GOODS_WENT_OUT' };
 
@@ -265,9 +265,12 @@ export function whyItKeeps(k: KeepsCost): string {
         ? `the goods of ${labelOf(k)} came through ${k.by}, which stays`
         : labelOf(k);
     case 'BILL_STANDS':
-      return `the VAT on ${k.by}, which stays, was put where ${labelOf(
-        k
-      )} says the goods went (${k.because.replace(/\.$/, '')})`;
+      return `the ${k.puts} on ${k.by}, which stays, ${
+        k.puts.includes(' and ') ? 'were' : 'was'
+      } put where ${labelOf(k)} says the goods went (${k.because.replace(
+        /\.$/,
+        ''
+      )})`;
     case 'GOODS_WENT_OUT':
       return `nothing has to be done again for ${labelOf(k)}`;
     default:
@@ -738,6 +741,7 @@ async function search(
               stay.set(idOf(d), {
                 why: 'BILL_STANDS',
                 by: labelOf(b),
+                puts: puts([b]),
                 because: b.stays!,
               });
         break;

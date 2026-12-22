@@ -209,6 +209,44 @@ test('#302: under a paid bill: the payment first, or the accountant', async (t) 
     'Nothing was cancelled',
   ])
     t.ok(said.includes(x), `${x}: ${said}`);
+
+  // Another receipt, that the use would be short without.
+  const h = await goods('FIFO');
+  const b = await h.item();
+  const mine = await h.receive(
+    [{ item: b, quantity: 3, rate: 100000 }],
+    '2026-08-01'
+  );
+  const other = await h.receive(
+    [{ item: b, quantity: 10, rate: 100000 }],
+    '2026-08-02'
+  );
+  await use(h, b, [{ quantity: 5 }]);
+  const paid = await h.billOf(mine, '2026-08-10', {
+    [b]: { tax: null, itemDiscountPercent: 10 },
+  });
+  const cash = (await paid.getPayment()) as Doc;
+  await cash.set('account', h.acc('1111'));
+  await cash.set('paymentAccount', h.acc('331'));
+  await cash.sync();
+  await cash.submit();
+  const refusal = await (
+    await h.fyo.doc.getDoc('PurchaseReceipt', other.name!, {
+      skipDocumentCache: true,
+    })
+  )
+    .cancel()
+    .then(
+      () => '',
+      (e: Error) => e.message
+    );
+  t.ok(
+    refusal.includes(
+      `the discount on PurchaseInvoice ${paid.name!}, which stays, was put where`
+    ),
+    refusal
+  );
+  t.notOk(refusal.includes('VAT'), 'a bill without VAT');
 });
 
 test('#302: a request that would post it elsewhere is refused with why', async (t) => {
