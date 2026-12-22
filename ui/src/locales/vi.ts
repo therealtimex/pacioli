@@ -1127,6 +1127,16 @@ export default language({
       '{value} hàng tồn kho đã có trong số dư đầu kỳ và cũng đã được nhập kho theo từng mặt hàng ({receipts}), nên có thể bị tính hai lần.',
     'openingBeside.step':
       'Nếu là cùng một số dư, đừng phê duyệt: hãy yêu cầu người gửi sửa lại.',
+    'review.memberAgreement.from':
+      'Giao dịch bán này được tính là với thành viên theo thỏa thuận bằng văn bản của {party}, từ ngày {began}.',
+    'review.memberAgreement.fromTo':
+      'Giao dịch bán này được tính là với thành viên theo thỏa thuận bằng văn bản của {party}, từ ngày {began} đến ngày {ended}.',
+    'review.memberAgreement.missing':
+      'Chưa ghi nhận thỏa thuận bằng văn bản với {party} cho ngày {date}',
+    'review.memberAgreement.missingIn':
+      '{name}: chưa ghi nhận thỏa thuận bằng văn bản với {party} cho ngày {date}',
+    'review.memberAgreement.rule':
+      'Giao dịch chỉ được tính là với thành viên khi có thỏa thuận bằng văn bản với thành viên đó (Luật Hợp tác xã, Điều 4).',
     'review.caNotOverThreshold.title':
       'Bên mua kê khai với giá trị không quá 10.000 SGD',
     'review.caNotOverThreshold.factOption':
@@ -8748,6 +8758,13 @@ export default language({
     'dims.costCenter': 'Trung tâm chi phí: {name}',
     'dims.project': 'Dự án: {name}',
     'dims.donorRestriction': 'Hạn chế của nhà tài trợ: {name}',
+    'dims.purpose.member-goods': 'Cho thành viên: cung ứng sản phẩm',
+    'dims.purpose.member-services': 'Cho thành viên: cung ứng dịch vụ',
+    'dims.purpose.member-produce': 'Cho thành viên: bảo quản, chế biến hoặc tiêu thụ sản phẩm của họ',
+    'dims.purpose.member-brokering': 'Cho thành viên: môi giới',
+    'dims.purpose.member-loan': 'Cho thành viên: cho vay nội bộ',
+    'dims.purpose.others': 'Cho giao dịch với bên ngoài',
+    'dims.purpose.fund': 'Cho quỹ chung không chia',
     'nav.dimensions': 'Trung tâm chi phí & dự án',
     'dims.title': 'Trung tâm chi phí và dự án',
     'dims.intro':
@@ -9363,8 +9380,8 @@ export default language({
     'settings.log.action.withdraw_distribution_entry': "Đã rút lại bút toán phân phối của năm: {name}",
     'settings.log.action.mark_cooperative_purposes': "Đã ghi mục đích của các dòng: {name}",
     'settings.log.action.withdraw_cooperative_purpose': "Đã rút lại mục đích của một dòng: {name}",
-    'settings.log.action.record_member_agreement': "Đã ghi hợp đồng bằng văn bản của thành viên: {name}",
-    'settings.log.action.withdraw_member_agreement': "Đã rút lại hợp đồng bằng văn bản của thành viên: {name}",
+    'settings.log.action.record_member_agreement': "Đã ghi thỏa thuận bằng văn bản của thành viên: {name}",
+    'settings.log.action.withdraw_member_agreement': "Đã rút lại thỏa thuận bằng văn bản của thành viên: {name}",
     'settings.log.action.state_cooperative_year': "Đã xác định để tách thu nhập của năm: {name}",
     'settings.log.action.withdraw_cooperative_year': "Đã rút lại nội dung xác định để tách thu nhập của năm: {name}",
     'settings.log.action.withdraw_cooperative_member': "Đã rút thành viên hợp tác xã: {name}",

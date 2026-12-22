@@ -1247,6 +1247,16 @@ export default language({
       'Zapasy o wartości {value} są w bilansie otwarcia, a przyjęto je też na magazyn według pozycji ({receipts}), więc mogą być policzone dwa razy.',
     'openingBeside.step':
       'Jeśli to to samo saldo, nie zatwierdzaj: poproś osobę, która to przesłała, o poprawienie.',
+    'review.memberAgreement.from':
+      'Ta sprzedaż liczy się jako transakcja z członkami na podstawie pisemnej umowy: {party}, od {began}.',
+    'review.memberAgreement.fromTo':
+      'Ta sprzedaż liczy się jako transakcja z członkami na podstawie pisemnej umowy: {party}, od {began} do {ended}.',
+    'review.memberAgreement.missing':
+      'Brak zapisanej pisemnej umowy na {date}: {party}',
+    'review.memberAgreement.missingIn':
+      '{name}: brak zapisanej pisemnej umowy na {date}: {party}',
+    'review.memberAgreement.rule':
+      'Transakcje z członkami liczą się tylko na podstawie pisemnej umowy z członkiem (ustawa o spółdzielniach, art. 4).',
     'review.caNotOverThreshold.title':
       'Rozliczenie przez nabywcę przy kwocie do 10 000 SGD',
     'review.caNotOverThreshold.factOption':
@@ -9412,6 +9422,13 @@ export default language({
     'dims.costCenter': 'Centrum kosztów: {name}',
     'dims.project': 'Projekt: {name}',
     'dims.donorRestriction': 'Ograniczenie darczyńcy: {name}',
+    'dims.purpose.member-goods': 'Dla członków: dostawa towarów',
+    'dims.purpose.member-services': 'Dla członków: usługi',
+    'dims.purpose.member-produce': 'Dla członków: przechowanie, przetworzenie lub sprzedaż ich produktów',
+    'dims.purpose.member-brokering': 'Dla członków: pośrednictwo',
+    'dims.purpose.member-loan': 'Dla członków: pożyczka wewnętrzna',
+    'dims.purpose.others': 'Dla działalności z innymi',
+    'dims.purpose.fund': 'Dla funduszu niepodzielnego',
     'nav.dimensions': 'Centra kosztów i projekty',
     'dims.title': 'Centra kosztów i projekty',
     'dims.intro':

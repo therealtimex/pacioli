@@ -525,6 +525,7 @@ function ready(over: Partial<IncomeDistributionPageView> = {}) {
       notes: [],
       fallbacks: [],
       notCounted: [],
+      outsideAgreement: [],
     },
     ...over,
   } as IncomeDistributionPageView;

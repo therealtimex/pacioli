@@ -51,6 +51,7 @@ import { incomeDistributionPage } from '../incomeDistributionPage';
 import { invokeAgentTool } from '../invoke';
 import { handleApprovalsRequest } from '../approverHttp';
 import {
+  DISTRIBUTION_NOT_SEPARABLE_NOTE,
   DISTRIBUTION_SPLIT_NOTE,
   distributionStaleness,
 } from 'models/cooperative/distribution';
@@ -195,12 +196,13 @@ async function cooperative(
     item: string,
     amount: number,
     /** What its line was for: a bill's cost has no side without it. */
-    purpose?: CooperativePurpose
+    purpose?: CooperativePurpose,
+    date = '2026-05-10'
   ) => {
     const doc = fyo.doc.getNewDoc(schemaName, {
       party,
       account: acc(schemaName === 'SalesInvoice' ? '131' : '331'),
-      date: parseCalendarDate('2026-05-10'),
+      date: parseCalendarDate(date),
       items: [
         {
           item,
@@ -1205,7 +1207,10 @@ test('what isn’t known yet: no figures and no draft, and each amount is named'
 });
 
 /** The fund's shares differ by side, so the two splits pay out differently. */
-async function unlikeShares(fyo: Fyo) {
+async function unlikeShares(
+  fyo: Fyo,
+  useMeasure: 'sales' | 'purchases' = 'sales'
+) {
   await setCooperativeCharter(fyo, {
     date: '2026-02-01',
     kind: 'cooperative',
@@ -1219,12 +1224,88 @@ async function unlikeShares(fyo: Fyo) {
     ],
     useSharePercent: '100',
     externalBasis: 'use',
-    useMeasure: 'sales',
+    useMeasure,
     approverId: 'human-1',
     approverKind: 'human',
     reason: 'Đại hội thành viên (synthetic)',
   } as Any);
 }
+
+test('use by purchases: an old draft is known again, though its use counted bills outside an agreement', async (t) => {
+  const c = await cooperative(false);
+  const { fyo, acc, invoice, say } = c;
+  const SECOND = 'Thành viên B (synthetic)';
+  await unlikeShares(fyo, 'purchases');
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Party, {
+      name: SECOND,
+      role: 'Both',
+      defaultAccount: acc('131'),
+    })
+    .sync();
+  await recordCooperativeMember(fyo, {
+    action: 'admit',
+    party: SECOND,
+    date: '2026-01-01',
+    kind: 'official',
+    approverId: 'human-1',
+    approverKind: 'human',
+    reason: 'Đại hội thành viên (synthetic)',
+  } as Any);
+  await example(c);
+  await invoice('PurchaseInvoice', MEMBER, OTHER, 10 * M, 'others');
+  await invoice(
+    'PurchaseInvoice',
+    SECOND,
+    OTHER,
+    30 * M,
+    'others',
+    '2026-03-10'
+  );
+  await say({ memberAgreement: { party: SECOND, began: '2026-04-01' } });
+  const right = await c.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  const [retained, fund, member] = (right.lines ?? right.accounts).map(
+    (l: Any) => l.account
+  );
+  const staleness = async (fundGets: number, by: [string, number][]) => {
+    const made = await c.write('create_draft_journal_entry', {
+      date: '2027-01-15',
+      referenceNumber: 'Income distribution 2026',
+      lines: [
+        { account: retained, debit: String(30 * M) },
+        { account: fund, credit: String(fundGets * M) },
+        ...by.map(([party, gets]) => ({
+          account: member,
+          credit: String(gets * M),
+          party,
+        })),
+      ],
+    });
+    return distributionStaleness(
+      await fyo.doc.getDoc(ModelNameEnum.JournalEntry, String(made.name)),
+      '2026'
+    );
+  };
+  t.equal(
+    await staleness(4.5, [[MEMBER, 25.5]]),
+    null,
+    '20 and 10; the bill before the agreement isn’t use'
+  );
+  t.deepEqual(
+    (
+      await staleness(6, [
+        [MEMBER, 6],
+        [SECOND, 18],
+      ])
+    )?.fact,
+    { what: 'split' },
+    'the old split: 30 and 0, and both members’ bills as use, 10 to 30'
+  );
+  t.end();
+});
 
 test('a draft made under the old split: refused because Pacioli’s split was corrected, not because the books moved', async (t) => {
   const c = await cooperative(false);
@@ -1532,11 +1613,26 @@ test('265: the note names the rule, both decrees, what can be wrong and who chec
     'costs directly related to business with members',
     'Decree 113/2024 Art. 20',
     'from 2027-02-01, Decree 440/2026 Art. 24',
-    'if they were posted to an income account Pacioli shares them out',
+    'The rules leave these points open',
+    // VN-Q25, Q26, Q30, Q31 and Q33, in words.
+    '(1) Whether management costs',
+    "(2) Whether members' produce",
+    '(3) Whether a loss on one side',
+    '(4) How much income tax each side bears',
+    '(5) How much income is exempt from tax',
     'the year is done',
-    'each member can be wrong',
   ])
     t.ok(DISTRIBUTION_SPLIT_NOTE.includes(said), said);
+  t.notOk(/VN-Q\d/.test(DISTRIBUTION_SPLIT_NOTE), 'in words, not by number');
+  const all = DISTRIBUTION_NOT_SEPARABLE_NOTE;
+  t.ok(
+    /can't be separated/.test(all) &&
+      all.includes('(1) How much income tax each side bears') &&
+      all.includes('(2) How much income is exempt from tax') &&
+      !all.includes('(3)') &&
+      !/management costs|members' produce/.test(all),
+    'a year that can’t be separated: only what still matters'
+  );
   t.end();
 });
 
@@ -1927,6 +2023,198 @@ test('265: the same, approved in a batch: named by the batch, refused with “Di
   );
   await write('discard_draft', old);
   t.equal((await month()).ready, true, 'ready after the discard');
+  t.end();
+});
+
+/** What a refused call names: its first issue's field and code, or null. */
+const issueOf = (work: Promise<unknown>) =>
+  work.then(
+    () => null,
+    (e: Any) => {
+      const [i] = e.details?.issues ?? [];
+      return i ? [i.field, i.code] : [e.code];
+    }
+  );
+
+test('a draft’s line says what it is for: given, shown, changed, and refused where it can’t be', async (t) => {
+  const { fyo, write, call, acc } = await cooperative(false);
+  const own = async (schemaName: string, name: string) =>
+    (await postedLines(fyo, schemaName, name)).map((l) => l.own);
+  const line = (purpose?: string) => ({
+    item: INPUTS,
+    quantity: 1,
+    rate: '1000000',
+    tax: null,
+    ...(purpose ? { cooperativePurpose: purpose } : {}),
+  });
+  const bill = { party: SUPPLIER, date: '2026-05-10' };
+  const made = await write('create_draft_purchase_invoice', {
+    ...bill,
+    items: [line('member-goods'), line()],
+  });
+  const name = String(made.name ?? made.draft?.name);
+  t.deepEqual(await own('PurchaseInvoice', name), ['member-goods', null]);
+  const asked = await write('request_approval', {
+    schemaName: 'PurchaseInvoice',
+    name,
+  });
+  const { snapshot } = await call('get_approval', { id: asked.approval.id });
+  t.equal(
+    snapshot.items[0].cooperativePurpose,
+    'member-goods',
+    'the approver sees it on the line'
+  );
+  t.notOk(
+    'cooperativePurpose' in snapshot.items[1],
+    'and nothing on the other'
+  );
+  const changed = await write('update_draft_invoice', {
+    schemaName: 'PurchaseInvoice',
+    name,
+    ...bill,
+    items: [line('others'), line()],
+  });
+  t.deepEqual(await own('PurchaseInvoice', name), ['others', null]);
+  t.ok(changed.approvalsInvalidated.length, 'the approval no longer holds');
+
+  const sale = (party: string, purpose: string) =>
+    write('create_draft_sales_invoice', {
+      party,
+      date: '2026-05-10',
+      items: [line(purpose)],
+    });
+  const field = 'items[0].cooperativePurpose';
+  for (const purpose of ['member-goods', 'member-produce', 'member-loan'])
+    t.deepEqual(
+      await issueOf(sale(BUYER, purpose)),
+      [field, 'PURPOSE_NOT_MEMBER'],
+      `${purpose}: not to someone who isn’t a member`
+    );
+  t.equal(await issueOf(sale(BUYER, 'member-brokering')), null, 'a fee can');
+  t.equal(await issueOf(sale(MEMBER, 'member-goods')), null, 'to a member');
+
+  const entry = (cash?: string, cost?: string) =>
+    write('create_draft_journal_entry', {
+      date: '2026-05-10',
+      lines: [
+        {
+          account: acc('6422'),
+          debit: '1000000',
+          ...(cost ? { cooperativePurpose: cost } : {}),
+        },
+        {
+          account: acc('1121'),
+          credit: '1000000',
+          ...(cash ? { cooperativePurpose: cash } : {}),
+        },
+      ],
+    });
+  t.deepEqual(await issueOf(entry('others')), [
+    'lines[1].cooperativePurpose',
+    'PURPOSE_NOT_SPLIT',
+  ]);
+  const je = await entry(undefined, 'others');
+  t.deepEqual(await own(JE, String(je.name)), ['others', null]);
+
+  const company = await cooperative(false, 'tt133');
+  t.deepEqual(
+    await issueOf(
+      company.write('create_draft_purchase_invoice', {
+        ...bill,
+        items: [line('others')],
+      })
+    ),
+    [field, 'NOT_A_COOPERATIVE']
+  );
+  t.end();
+});
+
+test('the approver of a sale to a member sees the agreement it counts under, or that there is none', async (t) => {
+  const { fyo, write, call, say } = await cooperative(
+    false,
+    undefined,
+    undefined,
+    false
+  );
+  const draft = async (party: string, date = '2026-05-10') => {
+    const made = await write('create_draft_sales_invoice', {
+      party,
+      date,
+      items: [{ item: INPUTS, quantity: 1, rate: '1000000', tax: null }],
+    });
+    return String(made.name ?? made.draft?.name);
+  };
+  const [first, later, buyers] = [
+    await draft(MEMBER),
+    await draft(MEMBER, '2026-07-10'),
+    await draft(BUYER),
+  ];
+  const documents = [first, later, buyers].map((name) => ({
+    schemaName: 'SalesInvoice',
+    name,
+  }));
+  const ask = async (name: string) =>
+    (await write('request_approval', { schemaName: 'SalesInvoice', name }))
+      .approval.id;
+  const ids = [await ask(first), await ask(later), await ask(buyers)];
+  const { batch } = await write('request_batch_approval', { documents });
+  const shown = async () => ({
+    single: await Promise.all(
+      ids.map(
+        async (id) => (await call('get_approval', { id })).memberAgreement
+      )
+    ),
+    batch: (
+      (await call('get_batch_approval', { id: batch.id }))
+        .memberAgreementsMissing ?? []
+    ).map((m: Any) => m.name),
+  });
+  const none = (date: string) => ({ party: MEMBER, date, agreement: null });
+  t.deepEqual(await shown(), {
+    single: [none('2026-05-10'), none('2026-07-10'), undefined],
+    batch: [first, later],
+  });
+  await say({
+    memberAgreement: {
+      party: MEMBER,
+      began: '2026-05-01',
+      ended: '2026-05-31',
+    },
+  });
+  t.deepEqual(
+    await shown(),
+    {
+      single: [
+        {
+          party: MEMBER,
+          date: '2026-05-10',
+          agreement: { began: '2026-05-01', ended: '2026-05-31' },
+        },
+        none('2026-07-10'),
+        undefined,
+      ],
+      batch: [later],
+    },
+    'recorded since: each by its own day, and the sale to others has none'
+  );
+  t.equal(
+    (await call('get_approval', { id: ids[0] })).effectiveStatus,
+    'pending',
+    'nothing signed changes'
+  );
+  await decideApproval(
+    fyo,
+    ids[1],
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    },
+    APPROVER_TOKEN
+  );
+  await write('submit_document', { schemaName: 'SalesInvoice', name: later });
+  t.pass('none covers it: it is said, not refused');
   t.end();
 });
 

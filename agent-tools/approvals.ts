@@ -181,6 +181,7 @@ import {
   DISTRIBUTION_NOT_SEPARABLE_NOTE,
   DISTRIBUTION_SPLIT_NOTE,
 } from 'models/cooperative/distribution';
+import { saidNotSeparable } from 'models/cooperative/yearSides';
 
 export type DistributionStaleView = DistributionStaleness & {
   fiscalYear: string;

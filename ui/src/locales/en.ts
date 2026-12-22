@@ -1164,6 +1164,16 @@ export default language({
       '{value} of stock is in the opening and was also received item by item ({receipts}), so it may be counted twice.',
     'openingBeside.step':
       'If it’s the same balance, don’t approve: ask whoever sent this to correct it.',
+    'review.memberAgreement.from':
+      'This sale counts as business with members under {party}’s written agreement, from {began}.',
+    'review.memberAgreement.fromTo':
+      'This sale counts as business with members under {party}’s written agreement, from {began} to {ended}.',
+    'review.memberAgreement.missing':
+      'No written agreement with {party} is recorded for {date}',
+    'review.memberAgreement.missingIn':
+      '{name}: no written agreement with {party} is recorded for {date}',
+    'review.memberAgreement.rule':
+      'Business with members counts only under a written agreement with the member (Law on Cooperatives, Art. 4).',
     'review.caNotOverThreshold.title':
       'Customer accounting at S$10,000 or less',
     'review.caNotOverThreshold.factOption':
@@ -8941,6 +8951,13 @@ export default language({
     'dims.costCenter': 'Cost centre: {name}',
     'dims.project': 'Project: {name}',
     'dims.donorRestriction': 'Donor restriction: {name}',
+    'dims.purpose.member-goods': 'For members: goods supplied',
+    'dims.purpose.member-services': 'For members: services',
+    'dims.purpose.member-produce': 'For members: their produce stored, processed or sold',
+    'dims.purpose.member-brokering': 'For members: brokering',
+    'dims.purpose.member-loan': 'For members: internal loan',
+    'dims.purpose.others': 'For business with others',
+    'dims.purpose.fund': 'For the indivisible fund',
     'nav.dimensions': 'Cost centres & projects',
     'dims.title': 'Cost centres and projects',
     'dims.intro':

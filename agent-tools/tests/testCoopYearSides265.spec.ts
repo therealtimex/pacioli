@@ -12,6 +12,7 @@ import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
 import { LINE_PURPOSE, postedLines } from 'models/cooperative/linePurposes';
+import { incomeDistribution } from 'models/cooperative/distribution';
 import type { ValueKind } from 'models/cooperative/statementValues';
 import { yearSides } from 'models/cooperative/yearSides';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
@@ -31,6 +32,7 @@ import { approvalsPostingGate } from '../postingGate';
 type Any = any;
 const TOKEN = 'test-approver-token-coop-sides-265';
 const MEMBER = 'Thành viên A (synthetic)';
+const SECOND = 'Thành viên B (synthetic)';
 const BUYER = 'Khách X (synthetic)';
 const SUPPLIER = 'Nhà cung cấp S (synthetic)';
 const INPUTS = 'Phân bón (synthetic)';
@@ -47,7 +49,10 @@ const SAID = {
 };
 const opened: Fyo[] = [];
 
-async function books(stock: boolean) {
+async function books(
+  stock: boolean,
+  useMeasure: 'sales' | 'purchases' = 'sales'
+) {
   const fyo = getTestFyo({ postingGate: approvalsPostingGate });
   await setupInstance(
     ':memory:',
@@ -88,7 +93,7 @@ async function books(stock: boolean) {
     ],
     useSharePercent: '100',
     externalBasis: 'use',
-    useMeasure: 'sales',
+    useMeasure,
     ...owner,
   } as Any);
   await recordCooperativeMember(fyo, {
@@ -261,6 +266,53 @@ async function books(stock: boolean) {
           .sort((a, b) => a.localeCompare(b));
   };
   const read = () => yearSides(fyo, YEAR, units);
+  /** Each member's use in millions, or why the year isn't known. */
+  const use = async () => {
+    const d = await incomeDistribution(fyo, '2026').catch((e) => e as Any);
+    return d.members
+      ? Object.fromEntries(
+          d.members
+            .filter((m: Any) => m.use)
+            .map((m: Any) => [m.party, Number(m.use) / M])
+        )
+      : [
+          d.code,
+          ...(d.more?.pending ?? []).map(
+            (p: Any) => `${p.why} ${p.party} ${Number(p.amount) / M}`
+          ),
+        ];
+  };
+  /** A member besides MEMBER, from the year's first day. */
+  const admit = async (party: string) => {
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: party,
+        role: 'Both',
+        defaultAccount: acc('131'),
+      })
+      .sync();
+    await recordCooperativeMember(fyo, {
+      action: 'admit',
+      party,
+      date: '2026-01-01',
+      kind: 'official',
+      ...owner,
+    } as Any);
+  };
+  /** A return of all of it, on the day given. */
+  const takeBack = async (
+    schemaName: 'SalesInvoice' | 'PurchaseInvoice',
+    name: string,
+    date: string
+  ) => {
+    const back = (await (
+      (await fyo.doc.getDoc(schemaName, name)) as Any
+    ).getReturnDoc()) as Any;
+    await back.set('returnReason', 'Trả hàng (synthetic)');
+    await back.set('date', parseCalendarDate(date));
+    await back.sync();
+    return post(schemaName, String(back.name));
+  };
   const fund = (
     (await fyo.db.getAllRaw('Account', {
       fields: ['name'],
@@ -281,6 +333,10 @@ async function books(stock: boolean) {
     mark,
     split,
     read,
+    use,
+    admit,
+    takeBack,
+    write,
     fund: String(fund),
   };
 }
@@ -541,6 +597,141 @@ test('a return: its original is marked, never the return', async (t) => {
   );
   await b.mark('SalesInvoice', sold, 0, 'fund');
   t.deepEqual(await b.split(), [20, 50, 0], 'both on the original’s side');
+  t.end();
+});
+
+test('use by purchases: only bills under the member’s written agreement', async (t) => {
+  const b = await books(false, 'purchases');
+  await b.admit(SECOND);
+  await b.invoice('SalesInvoice', BUYER, OTHER, 500);
+  const bill = (party: string, amount: number, date: string) =>
+    b.invoice('PurchaseInvoice', party, OTHER, amount, {
+      purpose: 'others',
+      date,
+    });
+  const before = await bill(MEMBER, 40, '2026-03-10');
+  const after = await bill(MEMBER, 60, '2026-05-10');
+  await b.agree('2026-04-01');
+  // Bought from members to resell: on the others' side, and still use.
+  t.deepEqual(await b.split(), [0, 400, 0], 'the resale is with others');
+  t.deepEqual(await b.use(), { [MEMBER]: 60 }, 'the bill after it began');
+  const d = await incomeDistribution(b.fyo, '2026');
+  t.deepEqual(
+    d.outsideAgreement.map((n) => [
+      n.party,
+      n.invoices.map((i) => [i.name, Number(i.amount) / M]),
+      n.agreements,
+    ]),
+    [[MEMBER, [[before, 40]], [{ began: '2026-04-01', ended: '' }]]],
+    'the one before it is named, with the agreement’s days'
+  );
+  t.ok(d.fallbacks.some((f) => f.code === 'OUTSIDE_AGREEMENT'));
+  t.deepEqual(d.notCounted, [], 'not as someone who wasn’t a member');
+
+  await b.takeBack('PurchaseInvoice', before, '2026-06-01');
+  t.deepEqual(
+    await b.use(),
+    { [MEMBER]: 60 },
+    'a return follows its original: neither counts, whatever its own day'
+  );
+  await bill(MEMBER, 10, '2026-05-11');
+  await b.takeBack('PurchaseInvoice', after, '2026-06-01');
+  t.deepEqual(await b.use(), { [MEMBER]: 10 }, 'and here both do');
+
+  await bill(SECOND, 30, '2026-05-12');
+  t.deepEqual(
+    await b.use(),
+    ['DISTRIBUTION_NOT_KNOWN', `agreement ${SECOND} -30`],
+    'no agreement recorded: not known, never left out quietly'
+  );
+  await b.say({ memberAgreement: { party: SECOND, began: '2026-01-01' } });
+  t.deepEqual(await b.use(), { [MEMBER]: 10, [SECOND]: 30 });
+  t.end();
+});
+
+test('use by sales waits for an agreement even when the year can’t be separated', async (t) => {
+  const b = await books(false);
+  await b.invoice('SalesInvoice', MEMBER, INPUTS, 100);
+  await b.state('not-separable');
+  t.deepEqual(await b.split(), [0, 100, 0], 'the split doesn’t need it');
+  t.deepEqual(
+    await b.use(),
+    ['DISTRIBUTION_NOT_KNOWN', `agreement ${MEMBER} 100`],
+    'sharing it out by use does'
+  );
+  await b.agree('2026-01-01');
+  t.deepEqual(await b.use(), { [MEMBER]: 100 });
+  t.end();
+});
+
+test('a sale to a member’s household: the member is named, and it is their use', async (t) => {
+  const b = await books(false);
+  await b.admit(SECOND);
+  await b.agree('2026-05-10', '2026-05-10');
+  const sold = await b.invoice('SalesInvoice', BUYER, INPUTS, 100);
+  const early = await b.invoice('SalesInvoice', BUYER, INPUTS, 10, {
+    date: '2026-04-10',
+  });
+  const own = await b.invoice('SalesInvoice', MEMBER, INPUTS, 7);
+  const line = await b.lineOf('SalesInvoice', sold, 0);
+  const ask = async (
+    at: Awaited<ReturnType<typeof b.lineOf>>,
+    purpose: string,
+    household?: string
+  ) =>
+    b.refusal({
+      cooperativePurposes: [
+        { ...at, purpose, ...(household ? { household } : {}) } as Any,
+      ],
+    });
+  for (const [purpose, household, what] of [
+    ['member-goods', undefined, 'goods: no member named'],
+    ['member-services', undefined, 'services: no member named'],
+    ['member-goods', 'Không có (synthetic)', 'nobody of that name'],
+    ['member-loan', undefined, 'loans are to official members only'],
+  ] as const)
+    t.equal(await ask(line, purpose, household), 'PURPOSE_NOT_MEMBER', what);
+  for (const purpose of ['others', 'fund', 'member-loan', 'member-brokering'])
+    t.ok(
+      await ask(line, purpose, MEMBER),
+      `${purpose}: a member who isn’t needed is refused`
+    );
+  t.ok(
+    await ask(await b.lineOf('SalesInvoice', own, 0), 'member-goods', MEMBER),
+    'the customer is a member: nobody else is named'
+  );
+  t.equal((await b.fyo.db.getAllRaw('CooperativeMark', {})).length, 0);
+
+  await b.mark('SalesInvoice', sold, 0, 'member-goods', MEMBER);
+  await b.mark('SalesInvoice', early, 0, 'member-goods', MEMBER);
+  t.deepEqual(await b.split(), [107, 10, 0], 'before the agreement: others');
+  t.deepEqual(await b.use(), { [MEMBER]: 107 }, 'in the named member’s use');
+
+  await b.mark('SalesInvoice', sold, 0, 'member-goods', SECOND);
+  t.deepEqual(
+    await b.use(),
+    ['DISTRIBUTION_NOT_KNOWN', `agreement ${SECOND} 100`],
+    'another member named is another mark: that one has no agreement'
+  );
+  await b.say({ memberAgreement: { party: SECOND, began: '2026-01-01' } });
+  t.deepEqual(await b.use(), { [MEMBER]: 7, [SECOND]: 100 });
+
+  await b.takeBack('SalesInvoice', sold, '2026-07-01');
+  t.deepEqual(await b.split(), [7, 10, 0], 'its return: the same side');
+  t.deepEqual(await b.use(), { [MEMBER]: 7 }, 'and the same member');
+  t.end();
+});
+
+test('a resale of produce or a fee is in no member’s use', async (t) => {
+  const b = await books(false);
+  await b.agree('2026-01-01');
+  await b.invoice('SalesInvoice', MEMBER, INPUTS, 10);
+  const resale = await b.invoice('SalesInvoice', BUYER, OTHER, 100);
+  const fee = await b.invoice('SalesInvoice', BUYER, OTHER, 5);
+  await b.mark('SalesInvoice', resale, 0, 'member-produce');
+  await b.mark('SalesInvoice', fee, 0, 'member-brokering');
+  t.deepEqual(await b.split(), [115, 0, 0]);
+  t.deepEqual(await b.use(), { [MEMBER]: 10 });
   t.end();
 });
 

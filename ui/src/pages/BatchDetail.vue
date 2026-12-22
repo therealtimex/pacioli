@@ -90,6 +90,7 @@ import LapsedNote from '../components/LapsedNote.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import DistributionSplitNotice from '../components/DistributionSplitNotice.vue';
+import MemberAgreementNotice from '../components/MemberAgreementNotice.vue';
 import CantPostNow from '../components/CantPostNow.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
 import ApprovalStop from '../components/ApprovalStop.vue';
@@ -1203,6 +1204,15 @@ const typeName = (
             :not-separable="s.notSeparable"
             :approved="batch.status === 'approved'"
             :reader="reader"
+          />
+          <!-- Issue 265: its sales with a member and no written agreement. -->
+          <MemberAgreementNotice
+            v-for="m in batch.memberAgreementsMissing ?? []"
+            :key="`agreement ${m.name}`"
+            :name="m.name"
+            :party="m.party"
+            :date="m.date"
+            :agreement="null"
           />
           <!-- Issue 237: how many items may be duplicates; each is marked. -->
           <Notice
