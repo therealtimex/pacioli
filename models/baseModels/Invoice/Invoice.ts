@@ -24,7 +24,7 @@ import {
   HiddenMap,
 } from 'fyo/model/types';
 import { isPesa } from 'fyo/utils';
-import { DEFAULT_CURRENCY } from 'fyo/utils/consts';
+import { DEFAULT_CURRENCY, DEFAULT_USER } from 'fyo/utils/consts';
 import { ValidationError } from 'fyo/utils/errors';
 import { Transactional } from 'models/Transactional/Transactional';
 import {
@@ -1264,7 +1264,7 @@ export abstract class Invoice extends Transactional {
       if (this.redeemLoyaltyPoints) await this._createLoyaltyPointEntry();
       else await loyaltyPointsForReturn(this);
       await this._updateIsItemsReturned();
-      this.reduceUsedCountOfCoupons();
+      await this.reduceUsedCountOfCoupons();
       await this.updateIsItemsFullyReturned(this);
     }
 
@@ -1329,7 +1329,7 @@ export abstract class Invoice extends Transactional {
     }
 
     if (this.schemaName === ModelNameEnum.SalesInvoice) {
-      this.updateUsedCountOfCoupons();
+      await this.updateUsedCountOfCoupons();
     }
 
     // Issue 201: a return is no use of the program, and a sale returned whole
@@ -1352,7 +1352,7 @@ export abstract class Invoice extends Transactional {
     await this._updateIsItemsReturned();
     // Pacioli (#16): every point entry this document made is reversed.
     await reverseLoyaltyPointsOf(this);
-    this.reduceUsedCountOfCoupons();
+    await this.reduceUsedCountOfCoupons();
 
     if (this.isReturn) {
       if (await makesSaleWhole(this))
@@ -4595,29 +4595,36 @@ export abstract class Invoice extends Transactional {
     return newReturnDoc;
   }
 
-  updateUsedCountOfCoupons() {
-    this.coupons?.map(async (coupon) => {
-      const couponDoc = await this.fyo.doc.getDoc(
-        ModelNameEnum.CouponCode,
-        coupon.coupons
-      );
-
-      await couponDoc.setAndSync({ used: (couponDoc.used as number) + 1 });
-    });
+  async updateUsedCountOfCoupons() {
+    await this._addToCouponUses(1);
   }
-  reduceUsedCountOfCoupons() {
-    if (!this.coupons?.length) {
-      return;
+
+  async reduceUsedCountOfCoupons() {
+    await this._addToCouponUses(-1);
+  }
+
+  /**
+   * Issue 300: awaited by the posting or the cancel it belongs to, so the
+   * count is written with it or not at all; and one row after the other, so
+   * two rows with the same coupon both count. Only the count is written: the
+   * coupon's own checks compare it with its rule as it is today, and a rule
+   * shortened since would have kept the sale from posting or being cancelled.
+   */
+  async _addToCouponUses(change: 1 | -1) {
+    const { db, doc, auth } = this.fyo;
+    for (const { coupons } of this.coupons ?? []) {
+      const name = coupons as string;
+      const coupon = await doc.getDoc(ModelNameEnum.CouponCode, name);
+      const { used } = await db.get(ModelNameEnum.CouponCode, name, 'used');
+      await db.update(ModelNameEnum.CouponCode, {
+        name,
+        used: ((used as number) ?? 0) + change,
+        // So that another copy of the coupon can't be saved over the count.
+        modified: new Date(),
+        modifiedBy: auth.session.user || DEFAULT_USER,
+      });
+      await coupon.load();
     }
-
-    this.coupons?.map(async (coupon) => {
-      const couponDoc = await this.fyo.doc.getDoc(
-        ModelNameEnum.CouponCode,
-        coupon.coupons
-      );
-
-      await couponDoc.setAndSync({ used: (couponDoc.used as number) - 1 });
-    });
   }
 
   async updateUsedCountOfLoyaltyProgram() {
