@@ -67,6 +67,13 @@ import type { DocValueMap } from 'fyo/core/types';
 import { ValidationError } from 'fyo/utils/errors';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { balanceWithBookStart } from 'models/openings/bookStart';
+import {
+  MonthRoom,
+  ScheduleEntry,
+  entriesAfter,
+  monthEndOf,
+  monthRoom,
+} from 'models/schedules/monthRoom';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
@@ -165,10 +172,7 @@ export function isMonthEnd(date: string): boolean {
 }
 
 /** The last day of a month given as YYYY-MM. */
-export function monthEnd(month: string): string {
-  const [y, m] = month.split('-').map(Number);
-  return `${month}-${String(daysIn(y, m)).padStart(2, '0')}`;
-}
+export const monthEnd = monthEndOf;
 
 /** Months of use from the in-service date through `date`, by the rule. */
 export function elapsedMonths(
@@ -521,31 +525,12 @@ export type DepreciationSkip =
   | { reason: 'disposalDrafted'; disposal: { entry: string; date: string } };
 
 /** Depreciation of an asset dated after a month's end (task fa5). */
-export interface LaterDepreciation {
-  entry: string;
-  date: string;
-  /** The entry's net for the asset (expense, debit − credit); never 0. */
-  amount: Money;
-  submitted: boolean;
-  /** A person's valid match of an entry naming no asset. */
-  match: boolean;
-}
+export type LaterDepreciation = ScheduleEntry;
 
-export interface DepreciationDue {
+/** The figures as monthRoom gives them, the opening counted as booked. */
+export interface DepreciationDue extends MonthRoom {
   /** Set: the asset takes nothing this month, and the figures are 0. */
   skip: DepreciationSkip | null;
-  /** Depreciation to the date, by the schedule. */
-  schedule: Money;
-  /** Booked or drafted for it, dated on or before the date. */
-  booked: Money;
-  /** schedule − booked: what is due by the month's own date. */
-  due: Money;
-  /**
-   * What can still be booked in the month without passing the schedule at
-   * the end of any later month that holds depreciation: `due`, or less
-   * when a later entry caught up some of it (≤ 0: the month needs nothing).
-   */
-  missing: Money;
   /** By date, then entry, then the match last; given with a skip too. */
   later: LaterDepreciation[];
   /** The first disposal dated after the date, posted or a draft. */
@@ -575,24 +560,11 @@ function skipOf(
 }
 
 /**
- * Task fa5 (#250): what an asset still needs in the month ending `date`.
- *
- * `due` counts only what is dated up to `date`. Entries dated later may
- * hold their own months (then the month still needs `due`) or a catch-up
- * that includes this one (then booking `due` would book it twice). The
- * schedule tells them apart: at the end of each later month holding an
- * entry, the schedule less everything booked by then is the room left.
- * Between those months the room only grows, so the least of them and `due`
- * is what the month can still take: `missing`.
- *
- * A month's end, not the entry's own date, as a month is charged whole
- * (an April entry dated the 15th is April's). From a later disposal on,
- * posted or a draft, the schedule is held at the disposal's date while
- * entries are still counted to the month's end, those after it included
- * (core-dev's condition C1).
- *
- * This relies on a schedule that never goes down as the date moves on
- * (cumulativeDepreciation); one that could would break the rule.
+ * Task fa5 (#250): what an asset still needs in the month ending `date`, by
+ * the rule monthRoom explains (it relies on a schedule that never goes down:
+ * cumulativeDepreciation). From a later disposal on, posted or a draft, the
+ * schedule is held at the disposal's date while entries are still counted to
+ * the month's end, those after it included (core-dev's condition C1).
  *
  * `except`: an entry to leave out (a draft compared with the rest).
  */
@@ -649,14 +621,7 @@ export async function depreciationDue(
     })),
   ].filter((e) => !e.amount.isZero());
 
-  const later = all
-    .filter((e) => e.date > date)
-    .sort(
-      (x, y) =>
-        x.date.localeCompare(y.date) ||
-        x.entry.localeCompare(y.entry) ||
-        Number(x.match) - Number(y.match)
-    );
+  const later = entriesAfter(all, date);
   const skip = skipOf(asset, date, disposed);
   if (skip)
     return {
@@ -670,25 +635,17 @@ export async function depreciationDue(
       laterPostedDisposal,
     };
 
-  const opening = asset.openingDate ? asset.openingAccumulated : zero;
-  const bookedTo = (t: string) =>
-    all.reduce((sum, e) => (e.date <= t ? sum.add(e.amount) : sum), opening);
-  const schedule = cumulativeDepreciation(fyo, asset, date);
-  const booked = bookedTo(date);
-  const due = schedule.sub(booked);
-  let missing = due;
-  for (const end of new Set(later.map((e) => monthEnd(e.date.slice(0, 7))))) {
-    const stops =
-      laterDisposal && laterDisposal.date < end ? laterDisposal.date : end;
-    const room = cumulativeDepreciation(fyo, asset, stops).sub(bookedTo(end));
-    if (room.lt(missing)) missing = room;
-  }
+  const heldAt = laterDisposal?.date;
+  const room = monthRoom({
+    date,
+    entries: all,
+    opening: asset.openingDate ? asset.openingAccumulated : zero,
+    scheduledTo: (end) =>
+      cumulativeDepreciation(fyo, asset, heldAt && heldAt < end ? heldAt : end),
+  });
   return {
     skip: null,
-    schedule,
-    booked,
-    due,
-    missing,
+    ...room,
     later,
     laterDisposal,
     laterPostedDisposal,
