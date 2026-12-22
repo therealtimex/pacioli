@@ -130,19 +130,24 @@ both('the forecast after a return', async (t, c) => {
   );
 });
 
-both('all returned: named once in the month’s answer', async (t, c) => {
+both('too much booked: named once in the month’s answer', async (t, c) => {
   const a = await c.invoice('2026-03-05', 6);
   await c.plan('A', a);
-  await c.month('2026-03');
-  await c.giveBack(a, '2026-04-10', 6);
-  const x = await c.allocate('2026-05');
+  const march = (await c.month('2026-03')).journalEntry.name as string;
+  for (const m of ['2026-04', '2026-05', '2026-06']) await c.month(m);
+  await c.cancel(march);
+  await c.giveBack(a, '2026-07-10', 4);
+  // March is missing and later months hold more than it: it isn't said to be
+  // covered by them as well, which would ask for something else.
+  const x = await c.allocate('2026-03');
   t.deepEqual(
     [
-      (x.coveredLater ?? []).length,
-      (x.aboveTotal ?? []).length,
-      x.returned.map((y: Any) => y.schedule),
+      x.journalEntry,
+      x.coveredLater,
+      x.aboveTotal,
+      x.returned.map((y: Any) => [y.schedule, y.state]),
     ],
-    [0, 0, ['A']]
+    [null, undefined, undefined, [['A', 'too-much-booked']]]
   );
 });
 
