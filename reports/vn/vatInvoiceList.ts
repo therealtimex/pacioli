@@ -468,16 +468,19 @@ export async function getVatInvoiceList(
       const other = await otherVatOf(invoice, record, ledger, figure);
       for (const { account, amount, held } of other.vat) {
         vat = vat.add(amount);
-        otherInputVat.push({
-          invoice: record.name,
-          account,
-          vat: out(amount),
-          ...(held ? { held } : {}),
-        });
+        // Issue 287: a row that stayed as before on a bill in the cost isn't
+        // in [24], so it isn't named as VAT that is.
+        if (!vatInCost)
+          otherInputVat.push({
+            invoice: record.name,
+            account,
+            vat: out(amount),
+            ...(held ? { held } : {}),
+          });
       }
       owed = other.owed;
       const more = other.vat.reduce((n, v) => n.add(v.amount), zero());
-      if (!more.isZero() && !other.onOutput.isZero())
+      if (!vatInCost && !more.isZero() && !other.onOutput.isZero())
         selfPaid = selfPaid.add(
           more.abs().lt(other.onOutput.abs()) ? more : other.onOutput
         );

@@ -158,6 +158,39 @@ test('#287: a quarter in two groups: only the second one’s VAT counts', async 
   );
 });
 
+test('#287: held VAT that shares its account with another tax isn’t named as deducted', async (t) => {
+  const c = await company('micro', group(2));
+  await c.set(group(3, '2026-08-16'));
+  // On this bill 1388 takes a tax that isn't held for 1331 too, so its rows
+  // stay as they always were.
+  await c.fyo.doc
+    .getNewDoc('Tax', {
+      name: 'Khác 5',
+      details: [{ account: c.acc('1388'), rate: 5 }],
+    })
+    .sync();
+  const { name } = await c.bill({
+    items: [HELD, 'Khác 5', ASSETS].map((tax) => ({ ...LINE, tax })),
+  });
+  await c.post(PI, name);
+  t.deepEqual(await c.balances('133', '1388', '6422'), {
+    133: 0,
+    1388: 150000,
+    6422: 3100000,
+  });
+  await updatedAt(c.fyo);
+  const ret = await c.read('get_vat_return', { period: '2026-08' });
+  t.equal(line(ret, '24'), 0, 'none of it is deducted');
+  t.equal(ret.vatInCost.invoices, 1);
+  const codes = ret.issues.map((i: Any) => i.code);
+  t.notOk(codes.includes('BILLS_VAT_HELD'), codes.join(', '));
+  const list = await c.read('get_vat_invoice_list', {
+    kind: 'purchase',
+    ...AUGUST,
+  });
+  t.equal(list.otherInputVat, undefined);
+});
+
 test('#287: a debit note of a held bill takes its VAT out of the cost', async (t) => {
   const c = await company('household');
   const name = await billed(c, HELD, '2026-08-05');
