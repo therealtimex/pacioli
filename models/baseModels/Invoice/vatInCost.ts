@@ -18,6 +18,7 @@
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
+import { withDbTransaction } from 'models/dbTransaction';
 import { microTaxGroupOn } from 'models/microTaxGroup';
 import { organizationTypeOn } from 'models/organizationType';
 import { ModelNameEnum } from 'models/types';
@@ -180,4 +181,58 @@ export async function vatInCostOf(invoice: Invoice): Promise<VatInCost | null> {
     });
   }
   return rows.size ? { shares, rows } : null;
+}
+
+/**
+ * An older Pacioli has no `vatPostedTo`, and drops the column when it opens a
+ * file. The ledger still says what each bill did: one with VAT on 133 in its
+ * tax rows and no entry there has it in its lines. Finds those posted bills
+ * and fills the field; one with an entry on 133 stays empty, "as before".
+ * No figure and no ledger row changes. Returns the bills filled.
+ */
+export async function restoreVatInCost(fyo: Fyo): Promise<string[]> {
+  if (!isVietnamCompany(fyo)) return [];
+  const { PurchaseInvoice, Account, TaxSummary, AccountingLedgerEntry } =
+    ModelNameEnum;
+  const under133 = (
+    (await fyo.db.getAllRaw(Account, {
+      fields: ['name', 'accountNumber'],
+    })) as { name: string; accountNumber?: string | null }[]
+  )
+    .filter((a) => String(a.accountNumber ?? '').startsWith('133'))
+    .map((a) => a.name);
+  const empty = (
+    (await fyo.db.getAllRaw(PurchaseInvoice, {
+      fields: ['name'],
+      filters: { submitted: true, vatPostedTo: null },
+    })) as { name: string }[]
+  ).map((r) => r.name);
+  if (!under133.length || !empty.length) return [];
+  const account = ['in', under133] as [string, string[]];
+  const onLedger = new Set(
+    (
+      (await fyo.db.getAllRaw(AccountingLedgerEntry, {
+        fields: ['referenceName'],
+        filters: { referenceType: PurchaseInvoice, account },
+      })) as { referenceName: string }[]
+    ).map((r) => r.referenceName)
+  );
+  const vat = new Map<string, Money>();
+  for (const r of (await fyo.db.getAllRaw(TaxSummary, {
+    fields: ['parent', 'amount'],
+    filters: { parentSchemaName: PurchaseInvoice, account },
+  })) as { parent: string; amount?: string | null }[])
+    vat.set(
+      r.parent,
+      (vat.get(r.parent) ?? fyo.pesa(0)).add(fyo.pesa(String(r.amount ?? 0)))
+    );
+  const found = empty
+    .filter((n) => !onLedger.has(n) && !(vat.get(n)?.isZero() ?? true))
+    .sort();
+  if (found.length)
+    await withDbTransaction(fyo, async () => {
+      for (const name of found)
+        await fyo.db.update(PurchaseInvoice, { name, vatPostedTo: 'Cost' });
+    });
+  return found;
 }
