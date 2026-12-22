@@ -14,7 +14,9 @@
  *   link afterwards (the same page stays on screen, one document to
  *   another), it moves to the title, and the page keeps its place;
  * - a status beside the title (the `status` slot: a Badge);
- * - the page's actions (the `actions` slot: Print, CSV, then the primary).
+ * - the page's actions (the `actions` slot: Print, CSV, then the primary);
+ * - what to read before using them (the `notice` slot, issue 269): under the
+ *   title, the actions then below it at every width.
  *
  * Wide, the title, its status and the intro are on the left and the
  * actions on the right. When there isn't room (a phone, the 560 px panel),
@@ -147,7 +149,10 @@ function goBack(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>) {
         ><span aria-hidden="true">←</span>{{ ' ' }}{{ back.label }}</a
       >
     </router-link>
-    <div class="ui-page-header-row" :data-lone="lone || undefined">
+    <div
+      class="ui-page-header-row"
+      :data-lone="(lone && !$slots.notice) || undefined"
+    >
       <div class="ui-page-header-main">
         <div class="ui-page-header-heading">
           <h1 class="ui-page-header-title">
@@ -160,6 +165,9 @@ function goBack(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>) {
         <p v-if="intro || $slots.intro" class="ui-page-header-intro">
           <slot name="intro">{{ intro }}</slot>
         </p>
+      </div>
+      <div v-if="$slots.notice" class="ui-page-header-notice">
+        <slot name="notice" />
       </div>
       <div v-if="$slots.actions" ref="actions" class="ui-page-header-actions">
         <slot name="actions" />
@@ -222,6 +230,10 @@ function goBack(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>) {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+  min-width: 0;
+}
+.ui-page-header-notice {
+  flex: 1 1 100%;
   min-width: 0;
 }
 .ui-page-header-actions {

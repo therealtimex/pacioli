@@ -185,8 +185,14 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
     :class="comparison ? 'rounded-lg border-2 border-border p-4' : ''"
     :data-test="comparison ? 'cit-return-comparison-frame' : 'cit-return-sheet'"
   >
-    <div v-if="comparison" class="space-y-1" data-test="cit-return-comparison-heading">
-      <h2 class="text-lg font-semibold">{{ t('coopRevenue.profitSheetTitle') }}</h2>
+    <div
+      v-if="comparison"
+      class="space-y-1"
+      data-test="cit-return-comparison-heading"
+    >
+      <h2 class="text-lg font-semibold">
+        {{ t('coopRevenue.profitSheetTitle') }}
+      </h2>
       <p class="text-sm">{{ t('coopRevenue.profitSheetHelp') }}</p>
     </div>
     <header class="space-y-1">
@@ -526,7 +532,11 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
       >
     </p>
 
-    <section v-if="!comparison" class="space-y-1" data-test="cit-return-provisional">
+    <section
+      v-if="!comparison"
+      class="space-y-1"
+      data-test="cit-return-provisional"
+    >
       <h2 class="text-lg font-semibold">
         {{ t('citReturn.provisionalTitle') }}
       </h2>
@@ -581,6 +591,13 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
         <li v-for="g in groups" :key="g.ids.join()" :data-ids="g.ids.join(' ')">
           <span class="font-semibold">{{ ids(g.ids) }}</span>
           {{ groupWords(g) }}
+          <!-- Issue 270: a cooperative's exempt income, beside C2. -->
+          <template v-if="g.noted && g.ids[0] === 'C2'"
+            >{{ ' '
+            }}<span data-test="cit-return-c2-fund">{{
+              t('citReturn.c2.fund')
+            }}</span></template
+          >
         </li>
       </ul>
     </section>

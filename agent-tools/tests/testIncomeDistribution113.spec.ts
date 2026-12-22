@@ -741,7 +741,10 @@ async function page(fyo: Fyo, query: Record<string, string> = {}) {
 test('task d113: the page’s read: the figures, the draft, stale with its fact, then posted', async (t) => {
   const { fyo, h, acc } = await example();
   const p0 = await page(fyo, { year: '2026' });
-  const d = await h.read('get_income_distribution', { fiscalYear: '2026' });
+  const { posted, ...d } = await h.read('get_income_distribution', {
+    fiscalYear: '2026',
+  });
+  t.deepEqual(posted, [], 'the tool also says what is posted (issue 265)');
   t.deepEqual(p0.distribution, d, 'the figures, as the tool answers them');
   t.deepEqual(d.fallbacks, [], 'the worked example: no fallback');
   t.deepEqual(

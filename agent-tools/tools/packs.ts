@@ -6,6 +6,7 @@
 import { createHash } from 'crypto';
 import { companyTodaySync } from 'models/companyTimeZone';
 import { PERIOD } from '../budgets/budgets';
+import { cooperativeStatementNote } from '../cooperativeStatements';
 import { fieldError } from '../errors';
 import { taxIdLabel } from '../print/language';
 import { packPrintModel, renderPack } from '../print/packPdf';
@@ -116,6 +117,11 @@ export const printPackTool: ReadTool = {
         testDate: args.testDate,
         lender: args.lender,
       })) as never;
+      // Issue 269: a cooperative's statements, on the paper too.
+      answer.cooperativeStatements = await cooperativeStatementNote(
+        fyo,
+        args.testDate
+      );
     } else answer = await ownerBrief(ctx, { asOf: args.asOf });
     const language = args.language ?? (answer.country === 'vn' ? 'vi' : 'en');
     const taxId =

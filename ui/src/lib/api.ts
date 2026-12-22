@@ -1279,6 +1279,9 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         withdrawCooperativeCharter?: { change: string };
         cooperativeMember?: CoopMemberWrite;
         withdrawCooperativeMember?: { change: string };
+        /** issue 265: the accountant's entry that was the year's distribution. */
+        distributionEntry?: { fiscalYear: string; entry: string };
+        withdrawDistributionEntry?: { change: string };
         /** issue 101 (ui r156): the opening AAA of a fiscal year, stated. */
         sCorpOpeningAAA?: { fiscalYear: string; amount: string | null };
         /** issue 101 (ui r156): a shareholder's payroll code, stated. */

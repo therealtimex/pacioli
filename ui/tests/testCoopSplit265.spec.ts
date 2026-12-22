@@ -1,12 +1,18 @@
+import fs from 'fs';
 import path from 'path';
 import test from 'tape';
+
+import { approvalStaleWords, entryLines } from '../src/lib/incomeDistribution';
+import type { DistributionStale } from '../../agent-tools/viewTypes';
 import { ApiError } from '../src/lib/api';
 import * as agentAccess from '../src/lib/agentAccess';
 import { citReturnCsv } from '../src/lib/citReturn';
+import { coopRefusalWords } from '../src/lib/coopRefusal';
 import * as download from '../src/lib/download';
+import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
-import { mountPage, settle, textOf } from './sfc';
+import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
@@ -180,8 +186,17 @@ const DISTRIBUTION = {
   words: [],
   notes: [],
   fallbacks: [],
+  notCounted: [],
 };
+const entry = (status: string) => ({
+  name: 'JV-0040',
+  date: '2027-01-15',
+  status,
+  approval: null,
+  stale: null,
+});
 const year = (entries: Any[] = [], refused = false): Any => ({
+  candidates: [],
   fiscalYear: '2026',
   fromDate: '2026-01-01',
   toDate: '2026-12-31',
@@ -371,13 +386,6 @@ test('265: a batch names the distribution to be checked', async (t) => {
 });
 
 test('265: the page says it wherever there is a split, and only there', async (t) => {
-  const entry = (status: string) => ({
-    name: 'JV-0040',
-    date: '2027-01-15',
-    status,
-    approval: null,
-    stale: null,
-  });
   const see = async (
     row: Any,
     lang: Lang = 'en',
@@ -406,7 +414,11 @@ test('265: the page says it wherever there is a split, and only there', async (t
     };
     t.deepEqual(
       await see(year(), lang),
-      { ...base, act: said(lang, 'page'), own: said(lang, 'own') },
+      {
+        ...base,
+        act: said(lang, 'page'),
+        own: `${said(lang, 'own')} ${words(lang)['dist.named.none']}`,
+      },
       `${lang}: no entry yet: check first; the accountant’s own entry isn’t known`
     );
     t.deepEqual(
@@ -441,6 +453,289 @@ test('265: the page says it wherever there is a split, and only there', async (t
   t.end();
 });
 
+test('265: the page names whose invoices don’t count as with members, and what the register says', async (t) => {
+  const PARTY = 'Thành viên B (synthetic)';
+  const bill = (n: number) => ({
+    schemaName: 'SalesInvoice',
+    name: `SINV-${n}`,
+    date: '2026-05-10',
+    amount: '1000000',
+  });
+  const row = (membership: Any[], count = 1) => {
+    const r = year();
+    r.distribution = {
+      ...DISTRIBUTION,
+      fallbacks: [{ code: 'NOT_MEMBER_THAT_DAY', amount: `${count}000000` }],
+      notCounted: [
+        {
+          party: PARTY,
+          invoices: Array.from({ length: count }, (_, i) => bill(1001 + i)),
+          membership,
+        },
+      ],
+    };
+    return r;
+  };
+  const see = async (r: Any, lang: Lang, role?: 'viewer') => {
+    const page = await mount('IncomeDistribution', r, lang, role);
+    try {
+      return {
+        note: flat(page.one('dist-fallback')),
+        list: flat(page.one('dist-not-counted')),
+        fix: flat(page.one('dist-not-counted-fix')),
+      };
+    } finally {
+      page.unmount();
+    }
+  };
+  const left = [
+    { kind: 'official', from: '2026-01-01' },
+    { kind: 'left', from: '2026-05-01' },
+  ];
+  for (const lang of LANGS) {
+    const w = words(lang);
+    const got = await see(row(left), lang);
+    t.ok(
+      got.note.startsWith(w['dist.fb.NOT_MEMBER_THAT_DAY'].split('{')[0]),
+      `${lang}: how much`
+    );
+    for (const part of [
+      PARTY,
+      'SINV-1001',
+      w['coop.memberKind.official'],
+      w['dist.notCounted.left'].split('{')[0].trim(),
+      w['dist.notCounted.fix'],
+      w['dist.notCounted.link'],
+    ])
+      t.ok(got.list.includes(part), `${lang}: ${part}`);
+    t.notOk(/[{}]/.test(got.list), `${lang}: every value filled in`);
+  }
+  const viewer = await see(row(left), 'en', 'viewer');
+  t.ok(viewer.list.includes(PARTY), 'a viewer reads who');
+  t.equal(viewer.fix, '', 'but isn’t told to correct the register');
+  t.ok(
+    (await see(row([]), 'en')).list.includes('not recorded as a member'),
+    'never in the register'
+  );
+  const many = (await see(row(left, 7), 'en')).list;
+  t.ok(many.includes('SINV-1005') && !many.includes('SINV-1006'), 'five named');
+  t.ok(many.includes('2 more, '), many);
+  t.deepEqual(
+    await see(year(), 'en'),
+    { note: '', list: '', fix: '' },
+    'nothing left out: nothing said'
+  );
+
+  // A draft or a posted entry that differs only for this says so.
+  const stale: DistributionStale = {
+    kind: 'changed',
+    why: '',
+    fact: { what: 'membership', parties: [PARTY] },
+  };
+  for (const lang of LANGS) {
+    const w = words(lang);
+    const tr = (key: string, p?: Record<string, string | number>) =>
+      translate(lang, key, p);
+    const money = (v: string) => v;
+    const day = (v: string) => v;
+    const lines = entryLines(
+      {
+        fiscalYear: '2026',
+        toDate: '2026-12-31',
+        entries: [
+          { ...entry('posted'), stale },
+          { ...entry('draft'), name: 'JV-0041', stale },
+        ],
+      } as Any,
+      tr,
+      money,
+      day,
+      true
+    );
+    const lead = (key: string) => w[key].split('{date}')[1].split('{fact}')[0];
+    t.ok(lines[0].text.includes(lead('dist.entry.postedSplit')), lines[0].text);
+    t.ok(lines[1].text.includes(lead('dist.entry.staleSplit')), lines[1].text);
+    for (const l of lines) t.ok(l.text.includes(PARTY), `${lang}: who`);
+    const a = approvalStaleWords(
+      { ...stale, fiscalYear: '2026' },
+      tr,
+      money,
+      day
+    );
+    const fact = tr('dist.fact.membership', { parties: PARTY });
+    t.equal(a.text, tr('dist.approval.staleSplit', { fact }), lang);
+    t.equal(a.textApproved, tr('dist.approval.staleSplitApproved', { fact }));
+  }
+  t.end();
+});
+
+test('265: the owner names the accountant’s entry on the page, and takes it back', async (t) => {
+  const candidates = [
+    {
+      entry: 'JV-0042',
+      date: '2027-02-01',
+      amount: '70000000.00',
+      to: ['3388', '4181'],
+      late: false,
+    },
+    {
+      entry: 'JV-0045',
+      date: '2028-02-12',
+      amount: '12500000.00',
+      to: ['353'],
+      late: true,
+    },
+  ];
+  const named = {
+    ...entry('posted'),
+    named: { change: 'APA-7', by: 'Chủ nhiệm (synthetic)', reason: 'Đã chia' },
+  };
+  let row: Any = { ...year([{ ...entry('draft') }]), candidates };
+  let fail: ApiError | null = null;
+  const sent: Any[] = [];
+  const open = async (lang: Lang, role: 'approver' | 'viewer' = 'approver') => {
+    useSession(lang, role);
+    const page = await mountPage(path.join(pages, 'IncomeDistribution.vue'), {
+      route: '/income-distribution?year=2026',
+      mocks: {
+        'lib/useApi': {
+          api: {
+            view: async () => ({ incomeDistribution: row }),
+            setApprovalSettings: async (_: string, body: Any) => {
+              sent.push(body);
+              if (fail) throw fail;
+              row = body.distributionEntry
+                ? year([named])
+                : { ...year(), candidates };
+              return { settings: {}, changed: true, actionId: 'APA-7' };
+            },
+          },
+          token: () => 'synthetic-token',
+          handleError: (e: unknown) => String(e),
+        },
+      },
+    });
+    await settle(8);
+    return page;
+  };
+  type On = Record<string, ((e: unknown) => unknown) | undefined>;
+  const submit = async (page: Page) => {
+    const on = page.one('dist-named-form')!.props as On;
+    await on.onSubmit!({ preventDefault: () => undefined });
+    await settle(8);
+  };
+  const type = (page: Page, id: string, value: string) => {
+    const on = page.one(id)!.props as On;
+    (on.onChange ?? on.onInput)!({ target: { value } });
+  };
+  for (const lang of LANGS) {
+    const w = words(lang);
+    row = { ...year([{ ...entry('draft') }]), candidates };
+    sent.length = 0;
+    const page = await open(lang);
+    try {
+      t.equal(
+        flat(page.one('dist-entry-own')),
+        said(lang, 'own'),
+        `${lang}: said beside a draft too`
+      );
+      await page.click('dist-named-name');
+      await submit(page);
+      t.equal(sent.length, 0, 'nothing sent without an entry and a reason');
+      const list = flat(page.one('dist-named-entry'));
+      t.ok(list.includes('3388, 4181'), `${lang}: where the money went`);
+      t.equal(
+        list.includes(
+          w['dist.named.optionLate'].split('{to}')[1].replace(/^ · /, '')
+        ),
+        true,
+        `${lang}: one from a later year says so`
+      );
+      t.equal(page.byTest('field-error').length, 2, 'both said');
+      type(page, 'dist-named-reason', 'Đã chia');
+      await submit(page);
+      t.equal(sent.length, 0, 'nor with a reason and no entry');
+      type(page, 'dist-named-entry', 'JV-0042');
+      type(page, 'dist-named-reason', ' Đã chia ');
+      await settle(4);
+      fail = new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'English', {
+        reason: 'DISTRIBUTION_POSTED',
+        posted: ['JV-0040'],
+      } as Any);
+      await submit(page);
+      await settle(4);
+      t.ok(
+        flat(page.one('dist-named-error')).startsWith(
+          w['coop.refusal.DISTRIBUTION_POSTED'].replace('{entries}', 'JV-0040')
+        ),
+        `${lang}: a refusal in the page’s language`
+      );
+      fail = null;
+      await submit(page);
+      await settle(8);
+      t.deepEqual(
+        [sent[1].distributionEntry, sent[1].reason, sent[1].approverKind],
+        [{ fiscalYear: '2026', entry: 'JV-0042' }, 'Đã chia', 'human'],
+        `${lang}: sent as the owner’s`
+      );
+      t.ok(
+        flat(page.one('dist-named-notice')).includes('JV-0042'),
+        `${lang}: said when saved`
+      );
+      t.equal(read(page).act, said(lang, 'named', 'JV-0040'), `${lang}: done`);
+      t.ok(flat(page.one('dist-named-who')).includes('Đã chia'));
+      t.notOk(page.one('dist-entry-own'), 'the hint has gone');
+
+      await page.click('dist-named-withdraw');
+      type(page, 'dist-named-reason', 'Nhầm');
+      await settle(4);
+      await submit(page);
+      await settle(8);
+      t.deepEqual(sent[2].withdrawDistributionEntry, { change: 'APA-7' });
+      t.ok(page.one('dist-named-name'), `${lang}: it can be named again`);
+    } finally {
+      page.unmount();
+    }
+  }
+  row = year([named]);
+  const viewer = await open('en', 'viewer');
+  try {
+    t.ok(viewer.one('dist-named-who'), 'a viewer reads who said so');
+    t.notOk(viewer.one('dist-named-withdraw'), 'and can’t take it back');
+  } finally {
+    viewer.unmount();
+  }
+  row = { ...year(), candidates };
+  const reader = await open('en', 'viewer');
+  try {
+    t.notOk(reader.one('dist-named'), 'nor name one');
+  } finally {
+    reader.unmount();
+  }
+  t.end();
+});
+
+test('265: why an entry can’t be the year’s distribution, in each language', (t) => {
+  for (const lang of LANGS) {
+    const said = coopRefusalWords(
+      new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'Server English', {
+        reason: 'DISTRIBUTION_ENTRY_UNFIT',
+        entry: 'JV-1003',
+        yearEnd: '2026-12-31',
+      }),
+      (key, params) => translate(lang, key, params),
+      { day: (d) => d, num: String }
+    );
+    t.ok(
+      said?.startsWith('JV-1003 ') &&
+        said.includes('2026') &&
+        !/[{}]|Server English/.test(said),
+      `${lang}: ${String(said)}`
+    );
+  }
+  t.end();
+});
+
 test('co1: [B4] says purchases paid in cash aren’t checked, on the sheet and in the CSV', async (t) => {
   const { CIT_RETURN_PAYABLE } = await import('../gallery/sample/citReturn');
   const sheet = path.resolve(__dirname, '../src/components/CitReturnSheet.vue');
@@ -458,6 +753,11 @@ test('co1: [B4] says purchases paid in cash aren’t checked, on the sheet and i
         words(lang)['citReturn.b4.cash'],
         lang
       );
+      t.equal(
+        page.byTest('cit-return-b4-cash').length,
+        1,
+        `${lang}: on [B4] only`
+      );
     } finally {
       page.unmount();
     }
@@ -468,6 +768,188 @@ test('co1: [B4] says purchases paid in cash aren’t checked, on the sheet and i
       .some((l) => l.startsWith('notChecked,B4,')),
     'the CSV: beside the indicators'
   );
+  t.end();
+});
+
+test('265: the page names nothing for the owner, even the only entry it could be', async (t) => {
+  useSession('en', 'approver');
+  const page = await mountPage(
+    path.resolve(__dirname, '../src/components/DistributionEntryNamed.vue'),
+    {
+      route: '/income-distribution',
+      props: {
+        owner: true,
+        page: {
+          ...year(),
+          candidates: [
+            {
+              entry: 'JV-0042',
+              date: '2027-02-01',
+              amount: '1.00',
+              to: ['353'],
+              late: false,
+            },
+          ],
+        },
+      },
+    }
+  );
+  try {
+    await page.click('dist-named-name');
+    t.equal(
+      page.one('dist-named-entry')!.props.modelValue ??
+        page.one('dist-named-entry')!.props.value,
+      '',
+      'the owner chooses'
+    );
+    t.ok(page.one('dist-named-several'), 'and is told which of several');
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('270: a cooperative’s return names the exempt fund income beside C2', async (t) => {
+  const { CIT_RETURN_PAYABLE } = await import('../gallery/sample/citReturn');
+  const sheet = path.resolve(__dirname, '../src/components/CitReturnSheet.vue');
+  const note = words('en')['citReturn.c2.fund'];
+  const coop = {
+    ...CIT_RETURN_PAYABLE,
+    notFilled: CIT_RETURN_PAYABLE.notFilled.map((n) =>
+      n.id === 'C2' ? { ...n, note } : n
+    ),
+  };
+  for (const lang of LANGS) {
+    useSession(lang, 'approver');
+    for (const ret of [coop, CIT_RETURN_PAYABLE]) {
+      const page = await mountPage(sheet, {
+        route: '/cit-return',
+        props: { ret },
+      });
+      try {
+        const own = page.where('data-ids', 'C2');
+        if (ret === coop) {
+          t.equal(own.length, 1, `${lang}: C2 on a line of its own`);
+          t.ok(
+            textOf(own[0]).includes(words(lang)['citReturn.c2.fund']),
+            `${lang}: the sentence beside it`
+          );
+        } else {
+          t.equal(own.length, 0, `${lang}: C2 with the others elsewhere`);
+          t.notOk(page.one('cit-return-c2-fund'), `${lang}: nothing said`);
+        }
+      } finally {
+        page.unmount();
+      }
+    }
+  }
+  const noted = (c: typeof coop) =>
+    citReturnCsv(c)
+      .split('\r\n')
+      .filter((l) => l.startsWith('note,C2,')).length;
+  t.deepEqual([noted(coop), noted(CIT_RETURN_PAYABLE)], [1, 0], 'the CSV');
+  t.ok(
+    citReturnCsv(coop).includes(note.replace(/"/g, '""')),
+    'the CSV: the sentence itself'
+  );
+  t.end();
+});
+
+test('269: a cooperative’s statement says the rule it follows, in the owner’s language', async (t) => {
+  const file = path.resolve(
+    __dirname,
+    '../src/components/CooperativeStatementNote.vue'
+  );
+  for (const lang of LANGS) {
+    useSession(lang, 'viewer');
+    for (const [data, there] of [
+      [{ cooperativeNote: 'English' }, true],
+      [{ total: '0' }, false],
+      [null, false],
+    ] as const) {
+      const page = await mountPage(file, { route: '/', props: { data } });
+      try {
+        const note = page.one('cooperative-statement-note');
+        t.equal(
+          flat(note),
+          there ? words(lang)['statement.cooperative'] : '',
+          `${lang}: ${there ? 'said' : 'nothing'}`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  }
+  for (const name of [
+    'BalanceSheet',
+    'ProfitAndLoss',
+    'CashFlow',
+    'ChangesInEquity',
+    'StatutoryForms',
+  ])
+    t.equal(
+      fs
+        .readFileSync(path.join(pages, `${name}.vue`), 'utf8')
+        .split('<CooperativeStatementNote ').length,
+      2,
+      `${name}: above its figures`
+    );
+  t.end();
+});
+
+test('269: Statutory forms: the warning comes before Save as PDF, even while the form loads', async (t) => {
+  const summary = {
+    id: 'VN-B01a-DNN',
+    country: 'Vietnam',
+    name: { local: 'Mẫu B01a-DNN', en: 'Form B01a-DNN' },
+    basis: 'Thông tư 133/2016/TT-BTC',
+    kind: 'position',
+    status: 'preview',
+    statusNote: null,
+    applies: true,
+    columns: [],
+  };
+  for (const lang of LANGS)
+    for (const said of [true, false]) {
+      useSession(lang, 'approver');
+      const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+        route: '/forms?form=VN-B01a-DNN&from=2026-01-01&to=2026-12-31',
+        mocks: {
+          'lib/useApi': {
+            api: {
+              view: (_: string, name: string) =>
+                name === 'statutory-forms'
+                  ? Promise.resolve({
+                      statutoryForms: {
+                        count: 1,
+                        forms: [summary],
+                        organizationType: said ? 'cooperative' : 'tt133',
+                        ...(said ? { cooperativeNote: 'English' } : {}),
+                      },
+                    })
+                  : new Promise(() => undefined),
+            },
+            token: () => 'synthetic-token',
+            handleError: String,
+          },
+        },
+      });
+      try {
+        await settle(8);
+        const nodes = allNodes(page.root);
+        const pdf = nodes.indexOf(page.one('form-pdf')!);
+        const note = page.one('cooperative-statement-note');
+        t.ok(pdf > 0, `${lang}: Save as PDF is there while it loads`);
+        if (said)
+          t.ok(
+            !!note && nodes.indexOf(note) < pdf,
+            `${lang}: the warning before it`
+          );
+        else t.notOk(note, `${lang}: nothing to a company`);
+      } finally {
+        page.unmount();
+      }
+    }
   t.end();
 });
 

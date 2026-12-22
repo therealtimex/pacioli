@@ -28,6 +28,7 @@ import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { postingWriteOffsTheOldWay } from 'tests/oldWriteOff';
 import { VN_CHART } from 'tests/vietnam';
 import { decideApproval, documentHash, getApproval } from '../approvals';
 import { decideBatch } from '../batches';
@@ -748,10 +749,12 @@ async function company(
   test('core: a posted payment already holding 29000.5 (an older file) is cancelled as it stands', async (t) => {
     const invoice = await sale();
     const r = await pay('SalesInvoice', invoice, { writeoff: '29000' });
-    await approve('Payment', r.payment.name);
-    await tool('submit_document', {
-      schemaName: 'Payment',
-      name: r.payment.name,
+    await postingWriteOffsTheOldWay(async () => {
+      await approve('Payment', r.payment.name);
+      await tool('submit_document', {
+        schemaName: 'Payment',
+        name: r.payment.name,
+      });
     });
     // As an older file holds it: the payment and its rows at 29000.5.
     await fyo.db.update('Payment', {
@@ -1173,6 +1176,9 @@ function legacyBlock(
     /** An exact write-off; for VND odd, against half a đồng (D-1). */
     writeoffExact: string;
     shown: string;
+    /** The signed cash row with the write-off, and how far apart the rows. */
+    shownMoved: string;
+    signedApart: string;
     currency: string;
     decimals: number;
     /** The exact parts named for `rest` and `other` (below what is owed). */
@@ -1407,7 +1413,7 @@ function legacyBlock(
         name: r.payment.name,
       });
     }
-    const full = `exactly ${f.grand}, the full balance of ${name} from an older file, to settle it in full`;
+    const full = `exactly ${f.grand}, the full balance of ${name}, to settle it in full`;
     const parts = (p: string[]) =>
       p.length
         ? `${full}, or an exact part of it, such as ${p.join(
@@ -1465,7 +1471,7 @@ function legacyBlock(
     }
   });
 
-  test(`legacy ${label}: a write-off finer than the currency is refused; an exact one (${f.writeoffExact}) on the full settlement is taken: the signed rows balance, the ledger is exact`, async (t) => {
+  test(`legacy ${label}: a write-off finer than the currency is refused; an exact one (${f.writeoffExact}) on the full settlement is taken: the signed rows at most one unit apart, the ledger exact`, async (t) => {
     const name = await legacy();
     t.equal(
       issueOf(
@@ -1481,23 +1487,30 @@ function legacyBlock(
       writeoff: f.writeoffExact,
     });
     const approval = await approve('Payment', r.payment.name);
-    // postingOf writes the cash row gross (Dr the amount, Cr the write-off)
-    // beside the write-off Dr and the receivable Cr: the amount rounds the
-    // same on both sides, so the signed rows balance. For VND, half a đồng
-    // with an odd write-off is the case that showed it (lead's addendum 1
-    // to reading decision 1).
+    // Issue 263: the cash row is the money that moved, no longer the whole
+    // amount with the write-off on its other side. Each signed row is still
+    // rounded on its own (half to even), so for VND half a đồng with an odd
+    // write-off reads Dr 1,000,000 and Dr 1 against Cr 1,000,000: 1 đồng
+    // apart. A known exception, the lead's answer A of 2026-12-22 (it
+    // replaces addendum 1 to reading decision 1): only an older file holds
+    // such an amount (testFinerThanCurrency263), and the ledger below is
+    // exact and balanced.
     const rows = approval.posting as Any[];
     const side = (k: 'debit' | 'credit') =>
       rows.reduce(
         (sum: bigint, l: Any) => sum + (parseUnits(String(l[k])) ?? 0n),
         0n
       );
-    t.equal(side('debit'), side('credit'), 'the signed rows balance');
+    t.equal(
+      formatUnits(side('debit') - side('credit')),
+      exact(f.signedApart),
+      `the signed rows: ${f.signedApart} apart`
+    );
     const signedCash = rows.find((l: Any) => l.account === c.cash);
     t.deepEqual(
       [exact(signedCash.debit), exact(signedCash.credit)],
-      [exact(f.shown), exact(f.writeoffExact)],
-      `signed cash row: Dr ${f.shown} (the amount rounded, the accepted legacy exception), Cr ${f.writeoffExact}`
+      [exact(f.shownMoved), exact('0')],
+      `signed cash row: Dr ${f.shownMoved}, the money that moved, rounded`
     );
     await tool('submit_document', {
       schemaName: 'Payment',
@@ -1518,12 +1531,92 @@ function legacyBlock(
     t.equal(await owed(name), exact('0'), 'settled');
   });
 
+  test(`legacy ${label}: with an exact write-off, nothing refuses it: alone and in a batch, asked for, approved and posted`, async (t) => {
+    const make = async () => {
+      const name = await legacy();
+      const r = await receipt(name, {
+        amount: f.grand,
+        writeoff: f.writeoffExact,
+      });
+      return { name, pay: r.payment.name as string };
+    };
+    const human = {
+      decision: 'approve' as const,
+      approverId: 'human-1',
+      approverKind: 'human' as const,
+      reason: 'checked',
+    };
+    const posted = async (p: { name: string; pay: string }, how: string) => {
+      const rows = await ledger(p.pay);
+      t.equal(
+        formatUnits(
+          Object.values(rows).reduce((a, v) => a + (parseUnits(v) ?? 0n), 0n)
+        ),
+        exact('0'),
+        `${how}: the ledger balances exactly`
+      );
+      t.equal(await owed(p.name), exact('0'), `${how}: settled`);
+    };
+
+    const one = await make();
+    const { approval } = await tool('request_approval', {
+      schemaName: 'Payment',
+      name: one.pay,
+    });
+    const shown = async () => {
+      const got = await T.read('get_approval', { id: approval.id });
+      const a = got.approval ?? got;
+      return [a.status, a.postsDifferently ?? null, a.cantPost ?? null];
+    };
+    t.deepEqual(await shown(), ['pending', null, null], 'alone: asked for');
+    await decideApproval(fyo, approval.id, human, TOKEN);
+    t.deepEqual(await shown(), ['approved', null, null], 'alone: approved');
+    await tool('submit_document', { schemaName: 'Payment', name: one.pay });
+    await posted(one, 'alone');
+
+    const two = await make();
+    const { batch } = await tool('request_batch_approval', {
+      documents: [{ schemaName: 'Payment', name: two.pay }],
+    });
+    const batchShown = async () => {
+      const b = (await T.read('get_batch_approval', { id: batch.id })) as Any;
+      const x = b.batch ?? b;
+      return {
+        status: x.effectiveStatus,
+        cantPost: x.cantPost ?? null,
+        notCurrent: x.notCurrent ?? [],
+        balanced: x.summary.balanced,
+        unbalanced: x.summary.unbalanced,
+        rounded: x.roundedApart?.difference ?? null,
+      };
+    };
+    const asked = await batchShown();
+    const none = f.signedApart === '0';
+    t.deepEqual(
+      asked,
+      {
+        status: 'pending',
+        cantPost: null,
+        notCurrent: [],
+        balanced: none,
+        unbalanced: [],
+        rounded: none ? null : `${f.signedApart}.00`,
+      },
+      'batch: asked for; the totals apart are proved to be rounding'
+    );
+    await decideBatch(fyo, batch.id, human, TOKEN);
+    t.equal((await batchShown()).status, 'approved', 'batch: approved');
+    const out = await tool('submit_batch', { batchId: batch.id });
+    t.ok(out.complete, 'batch: posted');
+    await posted(two, 'batch');
+  });
+
   test(`legacy ${label}: a partial draft is refused at request and decision naming the full settlement`, async (t) => {
     const name = await legacy();
     const partial = await draft(name, f.rest, [f.rest]);
     const full = `exactly ${
       f.grand
-    }, the full balance of ${name} from an older file, to settle it in full, or an exact part of it, such as ${f.restParts.join(
+    }, the full balance of ${name}, to settle it in full, or an exact part of it, such as ${f.restParts.join(
       ' or '
     )}, which leaves the rest outstanding`;
     const one = await refused(() =>
@@ -1635,7 +1728,7 @@ function legacyBlock(
         f.grand
       }, the full balance of ${
         note.name
-      } from an older file, to settle it in full, or an exact part of it, such as ${f.restParts.join(
+      }, to settle it in full, or an exact part of it, such as ${f.restParts.join(
         ' or '
       )}, which leaves the rest outstanding. No approval was requested.`,
       'the words name the balance as a positive amount, the full settlement first'
@@ -1782,7 +1875,7 @@ function legacyBlock(
     t.equal(r.details?.outstanding, f.grand, 'the row names what is owed');
     t.ok(
       r.message.includes(
-        `The amount ${f.grand} allocated to ${name} has more decimals than ${f.currency} has (${f.decimals}), so this payment can't post exactly. Discard it (discard_draft) and draft it again with exactly ${f.grand}, the full balance of ${name} from an older file, to settle it in full`
+        `The amount ${f.grand} allocated to ${name} has more decimals than ${f.currency} has (${f.decimals}), so this payment can't post exactly. Discard it (discard_draft) and draft it again with exactly ${f.grand}, the full balance of ${name}, to settle it in full`
       ),
       'the row: the full settlement named'
     );
@@ -1922,6 +2015,8 @@ legacyBlock(
     writeoffFiner: '0.005',
     writeoffExact: '0.77',
     shown: '10.78',
+    shownMoved: '10.01',
+    signedApart: '0',
     currency: 'USD',
     decimals: 2,
     restParts: ['5.77', '5.78'],
@@ -1959,6 +2054,8 @@ legacyBlock(
     twoAmount: '1000001',
     // postingOf rounds with pesa's round: half to even.
     shown: '1000000.00',
+    shownMoved: '1000000',
+    signedApart: '1',
   }
 );
 

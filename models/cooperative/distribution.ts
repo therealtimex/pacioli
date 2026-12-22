@@ -45,7 +45,11 @@ import {
   percentWords,
   WHOLE,
 } from 'models/cooperative/cooperative';
-import { MEMBER_TRANSACTION } from 'models/cooperative/memberTransaction';
+import {
+  CountedInvoice,
+  countedMarks,
+} from 'models/cooperative/memberTransaction';
+import { namedDistributions } from 'models/cooperative/yearStatements';
 import { fiscalYearOf } from 'models/fiscalYear';
 import { organizationTypeOn } from 'models/organizationType';
 import {
@@ -72,7 +76,7 @@ export const RETAINED_LEAF = '4211';
  * on the draft and on its approval, until it does.
  */
 export const DISTRIBUTION_SPLIT_NOTE =
-  "Don't approve this distribution, or give its split to the tax office, before an accountant has checked the split between members and others. The rule takes only the costs directly related to business with members off the income from members (Decree 113/2024 Art. 20; from 2027-02-01, Decree 440/2026 Art. 24). Pacioli doesn't follow it yet: it goes by who each supplier is and shares other costs out by revenue, so the amounts for the funds and for each member can be wrong. Gifts for the indivisible fund, income from selling indivisible assets the State helped pay for, and interest on the fund belong to that fund (Law 17/2023 Art. 84 and 87), but if they were posted to an income account Pacioli shares them out among members too. For another indivisible asset sold, ask the accountant. If the accountant's amounts for the year are already posted as an ordinary journal entry, the year is done: don't draft, approve or post another distribution, or members are credited twice.";
+  "Don't approve this distribution, or give its split to the tax office, before an accountant has checked the split between members and others. The rule takes only the costs directly related to business with members off the income from members (Decree 113/2024 Art. 20; from 2027-02-01, Decree 440/2026 Art. 24). Pacioli doesn't follow it yet: it goes by who each supplier is and shares other costs out by revenue, so the amounts for the funds and for each member can be wrong. Gifts for the indivisible fund, income from selling indivisible assets the State helped pay for, and interest on the fund belong to that fund (Law 17/2023 Art. 84 and 87), but if they were posted to an income account Pacioli shares them out among members too. For another indivisible asset sold, ask the accountant. If the accountant's amounts for the year are already posted as an ordinary journal entry, the year is done: don't draft, approve or post another distribution, or members are credited twice. The owner can name that entry on the Income distribution page, and Pacioli then refuses another.";
 export const DISTRIBUTION_PREVIEW_NOTE =
   DISTRIBUTION_SPLIT_NOTE +
   " A preview until a Vietnamese accountant has reviewed it: costs that aren't marked are split by the year's revenue ratio, capital is counted by days held, and labour contribution isn't counted (Law on Cooperatives 2023, Art. 86).";
@@ -171,7 +175,9 @@ export interface DistributionMember {
  * task d113 (Product/UX S3-5): a fallback that changes the figures, to
  * word beside the line it changes. MEMBERS_NO_INCOME / OTHERS_NO_INCOME:
  * all of the income is the other side's; NO_MEMBER_SALES: no sales marked
- * With members; UNNAMED_CAPITAL: capital on rows naming no member
+ * With members; NOT_MEMBER_THAT_DAY: invoices marked With members whose
+ * party wasn't an official member on their date (`amount` before tax),
+ * counted as with others; UNNAMED_CAPITAL: capital on rows naming no member
  * (`amount`); NO_USE / NO_CAPITAL: the members' share goes by the other
  * measure; OTHERS_BY_USE / OTHERS_BY_CAPITAL: income from others goes by
  * that measure, not the charter's.
@@ -181,12 +187,30 @@ export interface DistributionFallback {
     | 'MEMBERS_NO_INCOME'
     | 'OTHERS_NO_INCOME'
     | 'NO_MEMBER_SALES'
+    | 'NOT_MEMBER_THAT_DAY'
     | 'UNNAMED_CAPITAL'
     | 'NO_USE'
     | 'NO_CAPITAL'
     | 'OTHERS_BY_USE'
     | 'OTHERS_BY_CAPITAL';
   amount?: bigint;
+}
+
+/**
+ * Issue 265: a party whose invoices are marked With members but who wasn't
+ * an official member on their dates, with the members register's changes
+ * for them (`left`: from their last day), so the owner can see which of the
+ * two is wrong.
+ */
+export interface DistributionNotCounted {
+  party: string;
+  invoices: {
+    schemaName: string;
+    name: string;
+    date: string;
+    amount: bigint;
+  }[];
+  membership: { kind: string; from: string }[];
 }
 
 export interface IncomeDistribution {
@@ -220,6 +244,10 @@ export interface IncomeDistribution {
   notes: string[];
   /** task d113 (Product/UX S3-5): the notes' fallbacks, as codes. */
   fallbacks: DistributionFallback[];
+  /** NOT_MEMBER_THAT_DAY's parties, by name. */
+  notCounted: DistributionNotCounted[];
+  /** Parties whose returns count on their original's side, not as marked. */
+  returnsMoved: string[];
   words: string[];
   accounts: { retained: string | null; capital: string | null };
 }
@@ -262,22 +290,26 @@ async function closingEntryNames(fyo: Fyo): Promise<Set<string>> {
   return new Set(rows.map((r) => String(r.name)));
 }
 
-async function invoiceMarks(
-  fyo: Fyo,
-  schemaName: string
-): Promise<Map<string, string>> {
-  if (!fyo.getField(schemaName, MEMBER_TRANSACTION)) return new Map();
-  const rows = (await fyo.db.getAllRaw(schemaName, {
-    fields: ['name', MEMBER_TRANSACTION],
-    filters: { submitted: true, cancelled: false },
-  })) as Record<string, unknown>[];
-  return new Map(
-    rows.map((r) => [String(r.name), String(r[MEMBER_TRANSACTION] ?? '')])
+/** An invoice's amount before tax in the company's currency, in units. */
+const netUnits = (fyo: Fyo, r: CountedInvoice, dec: number): bigint =>
+  unitsOf(
+    fyo,
+    inBooks(
+      fyo.pesa(String(r.netTotal ?? 0)),
+      Number(r.exchangeRate ?? 1) || 1
+    ),
+    dec
   );
-}
 
 /** The year's income after tax and its internal/external basis, in units. */
-async function yearFigures(fyo: Fyo, from: string, to: string, dec: number) {
+async function yearFigures(
+  fyo: Fyo,
+  sales: Map<string, CountedInvoice>,
+  purchases: Map<string, CountedInvoice>,
+  from: string,
+  to: string,
+  dec: number
+) {
   const roots = new Map(
     (
       (await fyo.db.getAllRaw(ModelNameEnum.Account, {
@@ -286,8 +318,6 @@ async function yearFigures(fyo: Fyo, from: string, to: string, dec: number) {
     ).map((r) => [String(r.name), String(r.rootType)])
   );
   const closing = await closingEntryNames(fyo);
-  const sales = await invoiceMarks(fyo, ModelNameEnum.SalesInvoice);
-  const purchases = await invoiceMarks(fyo, ModelNameEnum.PurchaseInvoice);
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: [
       'account',
@@ -315,12 +345,15 @@ async function yearFigures(fyo: Fyo, from: string, to: string, dec: number) {
     const net = unitsOf(fyo, r.debit, dec) - unitsOf(fyo, r.credit, dec);
     if (root === 'Income') {
       revenue -= net;
-      if (type === ModelNameEnum.SalesInvoice && sales.get(ref) === 'internal')
+      if (
+        type === ModelNameEnum.SalesInvoice &&
+        sales.get(ref)?.mark === 'internal'
+      )
         internalRevenue -= net;
     } else {
       costs += net;
       if (type === ModelNameEnum.PurchaseInvoice) {
-        const mark = purchases.get(ref);
+        const mark = purchases.get(ref)?.mark;
         if (mark === 'internal') internalCosts += net;
         else if (mark === 'external') externalCosts += net;
       }
@@ -340,6 +373,7 @@ async function yearFigures(fyo: Fyo, from: string, to: string, dec: number) {
 async function useByMember(
   fyo: Fyo,
   charter: CharterChange,
+  marks: Map<string, CountedInvoice>,
   from: string,
   to: string,
   dec: number
@@ -349,19 +383,9 @@ async function useByMember(
       ? ModelNameEnum.PurchaseInvoice
       : ModelNameEnum.SalesInvoice;
   const out = new Map<string, bigint>();
-  if (!fyo.getField(schemaName, MEMBER_TRANSACTION)) return out;
-  const invoices = (await fyo.db.getAllRaw(schemaName, {
-    fields: ['name', 'party', 'date', 'netTotal', 'exchangeRate'],
-    filters: {
-      submitted: true,
-      cancelled: false,
-      [MEMBER_TRANSACTION]: 'internal',
-    },
-  })) as Record<string, unknown>[];
-  const inYear = invoices.filter((r) => {
-    const d = day(r.date);
-    return d >= from && d <= to;
-  });
+  const inYear = [...marks.values()].filter(
+    (r) => r.mark === 'internal' && r.date >= from && r.date <= to
+  );
   if (!inYear.length) return out;
   const limited = !!(charter.useMeasureItemGroup || charter.useMeasureAccount);
   let groups = new Map<string, string>();
@@ -376,16 +400,11 @@ async function useByMember(
   for (const inv of inYear) {
     const rate = Number(inv.exchangeRate ?? 1) || 1;
     let value = 0n;
-    if (!limited)
-      value = unitsOf(
-        fyo,
-        inBooks(fyo.pesa(String(inv.netTotal ?? 0)), rate),
-        dec
-      );
+    if (!limited) value = netUnits(fyo, inv, dec);
     else {
       const lines = (await fyo.db.getAllRaw(`${schemaName}Item`, {
         fields: ['item', 'account', 'amount'],
-        filters: { parent: String(inv.name) },
+        filters: { parent: inv.name },
       })) as Record<string, unknown>[];
       for (const l of lines) {
         if (
@@ -405,8 +424,7 @@ async function useByMember(
         );
       }
     }
-    const party = String(inv.party ?? '');
-    out.set(party, (out.get(party) ?? 0n) + value);
+    out.set(inv.party, (out.get(inv.party) ?? 0n) + value);
   }
   for (const [k, v] of out) if (v <= 0n) out.delete(k);
   return out;
@@ -527,7 +545,9 @@ function byWeights(total: bigint, weights: Map<string, bigint>) {
  */
 export async function incomeDistribution(
   fyo: Fyo,
-  fiscalYear: string
+  fiscalYear: string,
+  /** As figured before issue 265's check: only to say why a draft is stale. */
+  asMarked = false
 ): Promise<IncomeDistribution> {
   const { fromDate, toDate } = await distributionYear(fyo, fiscalYear);
   const yearWords = yearWordsOf(fiscalYear, fromDate, toDate);
@@ -549,7 +569,15 @@ export async function incomeDistribution(
       { field: 'fiscalYear', date: toDate }
     );
 
-  const y = await yearFigures(fyo, fromDate, toDate, dec);
+  const rows = await memberRows(fyo);
+  const checked = asMarked ? null : rows;
+  const sales = await countedMarks(fyo, ModelNameEnum.SalesInvoice, checked);
+  const purchases = await countedMarks(
+    fyo,
+    ModelNameEnum.PurchaseInvoice,
+    checked
+  );
+  const y = await yearFigures(fyo, sales, purchases, fromDate, toDate, dec);
   const P = y.incomeAfterTax;
   if (P < 0n)
     throw new DistributionError(
@@ -604,8 +632,61 @@ export async function incomeDistribution(
     ]);
   const internal = split.get('internal') ?? 0n;
   const external = split.get('external') ?? 0n;
-  if (!y.internalRevenue) fallbacks.push({ code: 'NO_MEMBER_SALES' });
-  if (!y.internalRevenue)
+  // Marked With members, but the party had left, or was an associate, by the
+  // invoice's date: with others (Law 17/2023 Art. 4(1)), and said.
+  const notMembers = [...sales.values(), ...purchases.values()].filter(
+    (r) => r.notMember && r.date >= fromDate && r.date <= toDate
+  );
+  const notCounted = [...new Set(notMembers.map((r) => r.party))]
+    .sort((a, b) => a.localeCompare(b))
+    .map(
+      (party): DistributionNotCounted => ({
+        party,
+        invoices: notMembers
+          .filter((r) => r.party === party)
+          .sort(
+            (a, b) =>
+              a.date.localeCompare(b.date) || a.name.localeCompare(b.name)
+          )
+          .map((r) => ({
+            schemaName: r.schemaName,
+            name: r.name,
+            date: r.date,
+            amount: netUnits(fyo, r, dec),
+          })),
+        membership: rows
+          .filter((r) => r.party === party)
+          .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom))
+          .map((r) => ({ kind: r.memberKind, from: r.effectiveFrom })),
+      })
+    );
+  const returnsMoved = [
+    ...new Set(
+      [...sales.values(), ...purchases.values()]
+        .filter(
+          (r) => r.followsOriginal && r.date >= fromDate && r.date <= toDate
+        )
+        .map((r) => r.party)
+    ),
+  ].sort((a, b) => a.localeCompare(b));
+  if (notMembers.length) {
+    const amount = notMembers.reduce((s, r) => s + netUnits(fyo, r, dec), 0n);
+    fallbacks.push({ code: 'NOT_MEMBER_THAT_DAY', amount });
+    notes.push(
+      `Invoices of ${fmt(
+        amount
+      )} before tax are marked as business with members, but their party (${notCounted
+        .map((n) => n.party)
+        .join(
+          ', '
+        )}) wasn't an official member on the invoice's date, so they count as business with others (Art. 4). If the members register is wrong, the owner corrects it there.`
+    );
+  }
+  const noSales =
+    !y.internalRevenue &&
+    ![...sales.values()].some((r) => notMembers.includes(r));
+  if (noSales) fallbacks.push({ code: 'NO_MEMBER_SALES' });
+  if (noSales)
     notes.push(
       'No sales are marked as business with members this year, so all income counts as income from others (Art. 85).'
     );
@@ -645,8 +726,14 @@ export async function incomeDistribution(
   const externalRemainder = fromOut.get('rest') ?? 0n;
 
   // The measures.
-  const rows = await memberRows(fyo);
-  const use = await useByMember(fyo, charter, fromDate, toDate, dec);
+  const use = await useByMember(
+    fyo,
+    charter,
+    charter.useMeasure === 'purchases' ? purchases : sales,
+    fromDate,
+    toDate,
+    dec
+  );
   const capital = await capitalDaysByMember(
     fyo,
     await membersCapitalAccountOf(fyo),
@@ -839,6 +926,8 @@ export async function incomeDistribution(
     members,
     notes,
     fallbacks,
+    notCounted,
+    returnsMoved,
     words,
     accounts: {
       retained: await retainedAccount(fyo),
@@ -919,7 +1008,10 @@ export async function cooperativeDistributionYear(
   return fiscalYear;
 }
 
-/** Posted distributions of `fiscalYear` other than `except`. */
+/**
+ * Posted distributions of `fiscalYear` other than `except`: Pacioli's own,
+ * and the accountant's entry the owner named (issue 265).
+ */
 export async function postedDistributions(
   fyo: Fyo,
   fiscalYear: string,
@@ -933,7 +1025,12 @@ export async function postedDistributions(
       cancelled: false,
     },
   })) as { name: string }[];
-  return rows.map((r) => String(r.name)).filter((n) => n !== except);
+  const named = (await namedDistributions(fyo, fiscalYear))
+    .filter((n) => !n.lapsed)
+    .map((n) => n.entry);
+  return [...new Set([...rows.map((r) => String(r.name)), ...named])].filter(
+    (n) => n !== except
+  );
 }
 
 /**
@@ -970,6 +1067,10 @@ export type DistributionStaleFact =
   | { what: 'refused'; code: string; loss?: string; date?: string }
   | { what: 'income'; now: string; was: string }
   | { what: 'fund' | 'member'; name: string; now: string; was: string }
+  /** Right but for issue 265's check of who was a member. */
+  | { what: 'membership'; parties: string[] }
+  /** Right but for returns now counted on their original's side. */
+  | { what: 'returns'; parties: string[] }
   | { what: 'rows'; accounts: string[] };
 
 /**
@@ -1000,9 +1101,6 @@ export async function distributionStaleness(
   fiscalYear: string
 ): Promise<DistributionStaleness | null> {
   const fyo = doc.fyo;
-  const dec = unitDecimals(fyo);
-  const fmt = (u: bigint) =>
-    fyo.format(fyo.pesa(unitsToString(u < 0n ? -u : u, dec)), 'Currency');
   const posted = await postedDistributions(fyo, fiscalYear, String(doc.name));
   if (posted.length)
     return {
@@ -1030,6 +1128,40 @@ export async function distributionStaleness(
       },
     };
   }
+  const stale = await rowsDiffer(doc, now);
+  if (!stale || !(now.notCounted.length || now.returnsMoved.length))
+    return stale;
+  // Drafted before membership was checked, or before the register changed:
+  // nothing else moved, so that is the reason to give (issue 265).
+  const asMarked = await incomeDistribution(fyo, fiscalYear, true);
+  if (await rowsDiffer(doc, asMarked)) return stale;
+  const parties = now.notCounted.map((n) => n.party);
+  if (!parties.length)
+    return {
+      kind: 'changed',
+      why: `the split between members and others changed: returns by ${now.returnsMoved.join(
+        ', '
+      )} now count on the side of the invoice they return`,
+      fact: { what: 'returns', parties: now.returnsMoved },
+    };
+  return {
+    kind: 'changed',
+    why: `the split between members and others changed: business with ${parties.join(
+      ', '
+    )} now counts as with others, because they weren't official members on the invoices' dates`,
+    fact: { what: 'membership', parties },
+  };
+}
+
+/** How the entry's rows differ from the distribution `now`, or null. */
+async function rowsDiffer(
+  doc: Doc,
+  now: IncomeDistribution
+): Promise<DistributionStaleness | null> {
+  const fyo = doc.fyo;
+  const dec = now.decimals;
+  const fmt = (u: bigint) =>
+    fyo.format(fyo.pesa(unitsToString(u < 0n ? -u : u, dec)), 'Currency');
   const changed = (
     why: string,
     fact: DistributionStaleFact

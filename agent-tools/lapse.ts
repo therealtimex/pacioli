@@ -49,6 +49,7 @@ import {
   ClosingError,
   vnCloseDrafts,
 } from 'models/closing/yearEnd';
+import { MONEY_MOVED } from './postingPreview';
 import { currentOrigin, originOf } from './selfApproval';
 
 /** The draft's submit content as it would post now, or null if it can't. */
@@ -256,6 +257,7 @@ export async function discardCovers(
     const item = await getBatchItem(fyo, i.name);
     const moved =
       state === 'posts differently' ||
+      state === MONEY_MOVED ||
       (state === 'changed' &&
         item !== null &&
         (await rowsUnchanged(fyo, item)));
