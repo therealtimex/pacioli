@@ -5,3 +5,4 @@
   - If a period has an entry like this from before Pacioli was updated for your company, one line under the book says by how much its older copies were too high, and the day of that update. Keep any copy you signed. If that year's statements were already filed, ask your accountant to correct and explain it in the books of the year you found it.
   - If you paid or filed from the older figures, compare them with your return and your payment slips. If you paid too much VAT, ask your accountant how to get it back or set it off.
   - Known limit: if VAT was held on an account outside 33311 and 133, and no tax names that account any more, an old refund still shows as VAT paid.
+  - Known limit: a typed entry that moves held VAT and also records a sale or a purchase still reads as before.
