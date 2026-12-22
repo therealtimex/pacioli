@@ -23,6 +23,7 @@
 import type { Fyo } from 'fyo';
 import { Money } from 'pesa';
 import { companyToday } from 'models/companyTimeZone';
+import { goneGoodsAmounts } from 'models/inventory/goneGoods';
 import {
   stockBalance,
   stockLedger,
@@ -522,6 +523,14 @@ export async function householdIncomeSettlement(
     // A bill's discount (issue 221) lowers what came in; nothing went out.
     if (e.quantity < 0) r.out = r.out.sub(e.valueChange);
     else r.in = r.in.add(e.valueChange);
+  }
+  // Issues 287, 221: a bill's part for goods that had left this year is in
+  // what came in and in what went out, as in [10a].
+  for (const g of await goneGoodsAmounts(fyo, yearStart, asOf)) {
+    if (g.leftOn < yearStart) continue;
+    const r = row(g.item);
+    r.in = r.in.add(g.amount);
+    r.out = r.out.add(g.amount);
   }
   const bRows = [...byItem]
     .filter(([, r]) =>

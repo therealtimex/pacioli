@@ -31,6 +31,7 @@ import type { Money } from 'pesa';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import { MovementTypeEnum } from './types';
 import { decimalsOf, receiptLotsLeft, valuedEntries } from './valuation';
+import type { ValuedEntry } from './valuation';
 
 /** Units still in stock, in the lot a movement made at another location. */
 export interface MovedUnits {
@@ -42,12 +43,24 @@ export interface MovedUnits {
   left: number;
 }
 
+export interface UnitsOut {
+  date: string;
+  location: string;
+  units: number;
+}
+
 export interface UnitsGone {
   moved: MovedUnits[];
   /** Per `item\u0000batch`, what was issued to each account, in order. */
   issued: Map<string, { account: string; units: number }[]>;
   /** Per `item\u0000batch`, units used in production. */
   made: Map<string, number>;
+  /**
+   * Per `item\u0000batch`, the units that were sold, issued or used, by the
+   * place and day they left the stock, the first to leave first. Those that
+   * a customer brought back are not in it.
+   */
+  out: Map<string, UnitsOut[]>;
   /** The documents that moved, issued, sold or brought back its units. */
   documents: Set<string>;
 }
@@ -59,16 +72,21 @@ export async function unitsGone(
   fyo: Fyo,
   receipt: string,
   items: string[],
-  toDate = '9999-12-31'
+  toDate = '9999-12-31',
+  /** `valuedEntries` of these items, or more, to `toDate` or later. */
+  read?: ValuedEntry[]
 ): Promise<UnitsGone> {
   const own = `${ModelNameEnum.PurchaseReceipt}:${receipt}`;
   const out: UnitsGone = {
     moved: [],
     issued: new Map(),
     made: new Map(),
+    out: new Map(),
     documents: new Set(),
   };
-  const entries = await valuedEntries(fyo, toDate, items);
+  const entries = read
+    ? read.filter((e) => e.date <= toDate && items.includes(e.item))
+    : await valuedEntries(fyo, toDate, items);
   const movements = await movementsOf(fyo, [
     ...new Set(
       entries
@@ -85,6 +103,22 @@ export async function unitsGone(
     `${e.item}\u0000${e.location}\u0000${e.batch}`;
   const add = (m: Map<string, number>, k: string, n: number) =>
     m.set(k, round((m.get(k) ?? 0) + n));
+  // Which lot each of `out.out` left, for what a customer brings back.
+  const lotOf = new Map<UnitsOut, string>();
+  const leaves = (key: string, lot: string, e: ValuedEntry, units: number) => {
+    const x = { date: e.date, location: e.location, units };
+    lotOf.set(x, lot);
+    out.out.set(key, [...(out.out.get(key) ?? []), x]);
+  };
+  const comesBack = (key: string, lot: string, units: number) => {
+    let rest = units;
+    for (const x of [...(out.out.get(key) ?? [])].reverse()) {
+      if (rest <= 0 || lotOf.get(x) !== lot) continue;
+      const take = Math.min(rest, x.units);
+      x.units = round(x.units - take);
+      rest = round(rest - take);
+    }
+  };
   // What the movement's last outward line carries to its inward one.
   const carried = new Map<string, number>();
 
@@ -106,6 +140,7 @@ export async function unitsGone(
           const lot = `${place}\u0000${l.source}`;
           const back = Math.min(l.quantity, sold.get(lot) ?? 0);
           if (back) out.documents.add(e.referenceName);
+          if (back) comesBack(key, lot, back);
           add(sold, lot, -back);
           add(held, lot, back);
         }
@@ -141,6 +176,8 @@ export async function unitsGone(
       add(held, lot, -units);
       out.documents.add(e.referenceName);
       if (e.referenceType === ModelNameEnum.Shipment) add(sold, lot, units);
+      if (movement?.type !== MovementTypeEnum.MaterialTransfer)
+        leaves(key, lot, e, units);
       if (!movement) continue;
       if (movement.type === MovementTypeEnum.MaterialTransfer) {
         add(carried, `${e.referenceName}\u0000${key}`, units);

@@ -1,0 +1,324 @@
+/**
+ * Issues 287, 221: what a supplier's bill put on the cost of goods that had
+ * already left the stock when it came. A bill adds its VAT to the goods of its
+ * receipt, or takes its discount off them (receiptDiscount.ts): the part for
+ * units still there goes on the stock, the rest on the cost of goods sold or
+ * the accounts the units were issued to. A debit note does the opposite.
+ *
+ * The accounting books ask two things of a posted document:
+ *
+ * - `goneGoodsCosts`: how much of what it put on each account is the cost of
+ *   goods. In the ledger it stands against what is owed to the supplier, as
+ *   a service would.
+ * - `goneGoodsAmounts`: for which item, from which place, and on which day its
+ *   goods left. A stock book of the period in which goods both left and were
+ *   billed has the whole price in what came in and in what went out.
+ *
+ * Read-only: what each document posted stays as it is.
+ */
+import type { Fyo } from 'fyo';
+import type { Money } from 'pesa';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
+import { ModelNameEnum } from 'models/types';
+import { roundHalfAwayFromZero } from 'utils/currency';
+import { storedCalendarDate } from 'utils/dates';
+import { noteBackParts } from './receiptBilling';
+import {
+  receiptDiscountParts,
+  receivedNotBilledAccount,
+  splitPosted,
+} from './receiptDiscount';
+import { debitNotesLess } from './receiptDiscountCorrection';
+import { unitsGone } from './receiptUnits';
+import { decimalsOf, valuedEntries } from './valuation';
+import type { ValuedEntry } from './valuation';
+
+const round = (n: number) => Math.round(n * 1e6) / 1e6;
+const dayOf = (d: unknown) =>
+  storedCalendarDate(d as Date | string) ?? String(d ?? '').slice(0, 10);
+
+/**
+ * Account → what a posted purchase invoice or debit note put on it for goods
+ * already gone, signed as a debit. Lines of its own on that account are not
+ * in it.
+ */
+export async function goneGoodsCosts(
+  doc: Invoice
+): Promise<Map<string, Money>> {
+  const { fyo } = doc;
+  const out = new Map<string, Money>();
+  const account = receivedNotBilledAccount(fyo);
+  if (!account || !isVietnamCompany(fyo)) return out;
+  if (!doc.items?.some((l) => l.account === account)) return out;
+  const { sold, issued } = await splitPosted(doc, account);
+  const cost = fyo.singles.InventorySettings?.costOfGoodsSold as string;
+  if (cost && !sold.isZero()) out.set(cost, sold);
+  // A discount alone goes to the cost of goods sold only (issue 221).
+  if (doc.vatPostedTo === 'Cost')
+    for (const x of issued) out.set(x.account, x.amount);
+  return out;
+}
+
+export interface GoneGoodsAmount {
+  referenceType: string;
+  referenceName: string;
+  /** The document's day. */
+  date: string;
+  item: string;
+  /** Where the goods left the stock from, and when. */
+  location: string;
+  leftOn: string;
+  /** What the document added to their cost; below zero when it lowered it. */
+  amount: Money;
+}
+
+interface Posted {
+  referenceType: string;
+  referenceName: string;
+  date: string;
+  /** A debit note takes back what a bill did, so it is counted apart. */
+  note: boolean;
+  receipt: string;
+  parts: { key: string; item: string; units: number; amount: Money }[];
+}
+
+/**
+ * Of the purchase invoices, debit notes and discount corrections dated from
+ * `fromDate` to `toDate`, what each put on goods that were gone, by the place
+ * and day the goods left. Several bills of one receipt take its gone units in
+ * the order they left. Units whose way can't be followed (gone before Pacioli
+ * recorded lots, issue 63) are not in it.
+ */
+export async function goneGoodsAmounts(
+  fyo: Fyo,
+  fromDate: string,
+  toDate: string
+): Promise<GoneGoodsAmount[]> {
+  const account = receivedNotBilledAccount(fyo);
+  if (!account || !isVietnamCompany(fyo)) return [];
+  const all = await documentsOf(fyo, account, toDate);
+  const receipts = new Set(
+    all.filter((d) => d.date >= fromDate).map((d) => d.receipt)
+  );
+  if (!receipts.size) return [];
+  const decimals = decimalsOf(fyo);
+  const read: ValuedEntry[] = await valuedEntries(fyo, toDate);
+  const out: GoneGoodsAmount[] = [];
+  for (const receipt of receipts) {
+    // Units of the receipt that its earlier bills, or notes, were for.
+    const billed = new Map<string, number>();
+    const noted = new Map<string, number>();
+    for (const { load, date } of all.filter((d) => d.receipt === receipt)) {
+      const doc = await load();
+      if (!doc.parts.length) continue;
+      const taken = doc.note ? noted : billed;
+      const { out: gone } = await unitsGone(
+        fyo,
+        receipt,
+        [...new Set(doc.parts.map((p) => p.item))],
+        date,
+        read
+      );
+      for (const p of doc.parts) {
+        let skip = taken.get(p.key) ?? 0;
+        taken.set(p.key, round(skip + p.units));
+        let rest = p.units;
+        let given = fyo.pesa(0);
+        for (const x of gone.get(p.key) ?? []) {
+          const passed = Math.min(skip, x.units);
+          skip = round(skip - passed);
+          const take = Math.min(rest, round(x.units - passed));
+          if (!(take > 0)) continue;
+          rest = round(rest - take);
+          const amount = rest
+            ? roundHalfAwayFromZero(
+                p.amount.mul(String(take)).div(String(p.units)),
+                decimals
+              )
+            : p.amount.sub(given);
+          given = given.add(amount);
+          if (date < fromDate || amount.isZero()) continue;
+          out.push({
+            referenceType: doc.referenceType,
+            referenceName: doc.referenceName,
+            date,
+            item: p.item,
+            location: x.location,
+            leftOn: x.date,
+            amount,
+          });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+interface Found {
+  date: string;
+  created: string;
+  receipt: string;
+  load: () => Promise<Posted>;
+}
+
+interface InvoiceRead {
+  name: string;
+  date: string;
+  account: string;
+  backReference: string | null;
+  returnAgainst: string | null;
+  vatPostedTo: string | null;
+}
+
+/** The documents up to `toDate` that posted to goods gone, in order. */
+async function documentsOf(
+  fyo: Fyo,
+  account: string,
+  toDate: string
+): Promise<Found[]> {
+  const settings = fyo.singles.InventorySettings;
+  const cost = String(settings?.costOfGoodsSold ?? '');
+  const live = { submitted: true, cancelled: false };
+  const invoices = (
+    (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+      fields: [
+        'name',
+        'date',
+        'account',
+        'backReference',
+        'returnAgainst',
+        'vatPostedTo',
+      ],
+      filters: live,
+    })) as unknown as InvoiceRead[]
+  ).map((r) => ({ ...r, day: dayOf(r.date) }));
+  const byName = new Map(invoices.map((i) => [i.name, i]));
+  const receiptOfInvoice = (name: string) => {
+    const i = byName.get(name);
+    return (
+      (i?.returnAgainst
+        ? byName.get(i.returnAgainst)?.backReference
+        : i?.backReference) ?? null
+    );
+  };
+  const mine = invoices.filter(
+    (i) => i.day <= toDate && receiptOfInvoice(i.name)
+  );
+
+  // Only those with a ledger row that can be for goods gone.
+  const first = new Map<string, string>();
+  const candidates = new Set<string>();
+  if (mine.length)
+    for (const r of (await fyo.db.getAllRaw(
+      ModelNameEnum.AccountingLedgerEntry,
+      {
+        fields: ['referenceName', 'account', 'created'],
+        filters: {
+          referenceType: ModelNameEnum.PurchaseInvoice,
+          reverted: false,
+        },
+      }
+    )) as Record<string, string>[]) {
+      const i = byName.get(r.referenceName);
+      if (!i) continue;
+      const at = first.get(i.name);
+      if (!at || r.created < at) first.set(i.name, r.created);
+      const other =
+        i.vatPostedTo === 'Cost' &&
+        ![account, settings?.stockInHand, i.account].includes(r.account);
+      if (r.account === cost || other) candidates.add(i.name);
+    }
+
+  const keyOf = (item: string, batch: string) => `${item}\u0000${batch}`;
+  const billParts = (
+    parts: Awaited<ReturnType<typeof receiptDiscountParts>>
+  ): Posted['parts'] =>
+    parts
+      .filter((p) => !p.sold.isZero())
+      .map((p) => ({
+        key: keyOf(p.item, p.batch),
+        item: p.item,
+        units: round((p.units * p.sold.float) / p.discount.float),
+        amount: p.sold.neg(),
+      }));
+
+  const out: Found[] = mine
+    .filter((i) => candidates.has(i.name))
+    .map((i) => ({
+      date: i.day,
+      created: first.get(i.name) ?? '',
+      receipt: receiptOfInvoice(i.name)!,
+      load: async () => {
+        const doc = (await fyo.doc.getDoc(
+          ModelNameEnum.PurchaseInvoice,
+          i.name
+        )) as Invoice;
+        const head = {
+          referenceType: ModelNameEnum.PurchaseInvoice as string,
+          referenceName: i.name,
+          date: i.day,
+          receipt: receiptOfInvoice(i.name)!,
+          note: Boolean(i.returnAgainst),
+        };
+        if (!head.note)
+          return { ...head, parts: billParts(await receiptDiscountParts(doc)) };
+        const back = await noteBackParts(doc);
+        return {
+          ...head,
+          parts: back
+            .filter((p) => !p.toSales.isZero())
+            .map((p) => ({
+              key: keyOf(
+                p.item,
+                p.batch || (doc.items?.[p.index]?.batch as string) || ''
+              ),
+              item: p.item,
+              units: round(
+                p.rated -
+                  back
+                    .filter((x) => x.index === p.index)
+                    .reduce((a, x) => a + x.stockUnits, 0)
+              ),
+              amount: p.toSales,
+            })),
+        };
+      },
+    }));
+
+  // Issue 221: entries that correct an invoice posted before it.
+  for (const j of (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['name', 'date', 'created', 'discountCorrectionOf'],
+    filters: { ...live, discountCorrectionOf: ['!=', ''] },
+  })) as Record<string, string | null>[]) {
+    const invoice = j.discountCorrectionOf;
+    const receipt = invoice && receiptOfInvoice(invoice);
+    if (!receipt || dayOf(j.date) > toDate) continue;
+    const head = {
+      referenceType: ModelNameEnum.JournalEntry as string,
+      referenceName: j.name!,
+      date: dayOf(j.date),
+      receipt,
+      note: false,
+    };
+    out.push({
+      date: head.date,
+      created: String(j.created ?? ''),
+      receipt,
+      load: async () => {
+        const doc = (await fyo.doc.getDoc(
+          ModelNameEnum.PurchaseInvoice,
+          invoice
+        )) as Invoice;
+        const parts = await receiptDiscountParts(doc, {
+          storedIn: { schemaName: head.referenceType, name: j.name! },
+          less: await debitNotesLess(fyo, invoice),
+        });
+        return { ...head, parts: billParts(parts) };
+      },
+    });
+  }
+  return out.sort((a, b) =>
+    `${a.date}\u0000${a.created}` < `${b.date}\u0000${b.created}` ? -1 : 1
+  );
+}

@@ -352,6 +352,11 @@ export const VN_S2D_HKD: AccountingBookDefinition = {
       'Chênh lệch giá xuất (bình quân gia quyền cả kỳ − giá trên sổ cái)',
       "Issue price difference (the period's weighted average − the ledger's)"
     ),
+    vatInCost: L(
+      'Thuế GTGT tính vào giá gốc',
+      "VAT included in the goods' cost"
+    ),
+    discount: L('Chiết khấu trên hóa đơn', 'Discount on the invoice'),
   },
   headings: {
     item: L(

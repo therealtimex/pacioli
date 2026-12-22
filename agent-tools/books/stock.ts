@@ -15,7 +15,11 @@
  *   A later change of that value with no quantity (a supplier's bill whose
  *   discount or VAT is in the goods' cost, issues 221 and 287) is in column
  *   3 on a row of its own, below zero when it lowers it, and so in the
- *   average.
+ *   average. When some of the goods left earlier in the same period, the
+ *   row has their part too, and the ledger's cost of what went out counts
+ *   it. The part for goods that left before the period is not in the book.
+ *   Its note says what it is.
+ * - **In a day:** goods in, then such changes, then goods out.
  * - **Out:** at the period's weighted average, the form's column 1
  *   formula: (opening value + value in) / (opening quantity + quantity
  *   in), "tính riêng cho từng loại"; each row's value is its quantity ×
@@ -30,8 +34,12 @@
  * - **The tie:** the ledger's closing stock (the book's closing plus the
  *   differences) = the stock accounts' balance (stockValueTie).
  */
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { goneGoodsAmounts } from 'models/inventory/goneGoods';
+import { receiptLineAmounts } from 'models/inventory/receiptDiscount';
 import { stockLedger, stockValueTie } from 'models/inventory/stockReads';
 import { decimalsOf } from 'models/inventory/valuation';
+import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import type { AccountingBookDefinition } from 'regional/books/types';
 import type { Label } from 'regional/forms/types';
@@ -60,6 +68,20 @@ interface Movement {
   quantity: number;
   /** The ledger's value, signed like the quantity. */
   value: Money;
+  /** Of it, a bill's change for goods that had left in the period. */
+  gone?: Money;
+}
+
+/** In a day: goods in, changes of value, goods out. */
+const rank = (m: Movement) => (m.quantity > 0 ? 0 : m.quantity < 0 ? 2 : 1);
+
+/** Which of the two a bill changed its goods' cost by. */
+async function valueChange(doc: Invoice) {
+  const lines = await receiptLineAmounts(doc);
+  return {
+    vat: lines.some((l) => l.raised),
+    discount: lines.some((l) => !l.beforeDiscount.eq(l.posted.sub(l.vat))),
+  };
 }
 
 export async function stockBook(
@@ -101,6 +123,24 @@ export async function stockBook(
     moves.set(k, m);
   }
 
+  for (const g of await goneGoodsAmounts(fyo, args.fromDate, args.toDate)) {
+    if (g.leftOn < args.fromDate) continue;
+    const k = keyOf(g.item, g.location);
+    const m = moves.get(k) ?? new Map<string, Movement>();
+    const d = `${g.date}\u0000${g.referenceType}\u0000${g.referenceName}`;
+    const x = m.get(d) ?? {
+      date: g.date,
+      referenceType: g.referenceType,
+      referenceName: g.referenceName,
+      quantity: 0,
+      value: zero(),
+    };
+    x.value = x.value.add(g.amount);
+    x.gone = (x.gone ?? zero()).add(g.amount);
+    m.set(d, x);
+    moves.set(k, m);
+  }
+
   const items = [...new Set([...opening.keys(), ...moves.keys()])].map(
     (k) => k.split('\u0000')[0]
   );
@@ -120,6 +160,33 @@ export async function stockBook(
     remarks.get(`${m.referenceType}:${m.referenceName}`) ??
     DOCUMENT_WORDS[m.referenceType] ??
     m.referenceType;
+
+  // What a row with a value and no quantity is, for its note.
+  const notes = new Map<string, string>();
+  for (const m of all) {
+    if (m.quantity !== 0 || notes.has(m.referenceName) || !def.stockRows)
+      continue;
+    const { vatInCost, discount } = def.stockRows;
+    const why =
+      m.referenceType === ModelNameEnum.PurchaseInvoice
+        ? await valueChange(
+            (await fyo.doc.getDoc(
+              ModelNameEnum.PurchaseInvoice,
+              m.referenceName
+            )) as Invoice
+          )
+        : // A correction of a discount (issue 221) is the only other one.
+          {
+            vat: false,
+            discount: m.referenceType === ModelNameEnum.JournalEntry,
+          };
+    notes.set(
+      m.referenceName,
+      [why.vat && vatInCost.local, why.discount && discount.local]
+        .filter(Boolean)
+        .join('; ')
+    );
+  }
 
   const blank = (): Record<string, string> =>
     Object.fromEntries(def.columns.map((c) => [c.key, '']));
@@ -146,8 +213,12 @@ export async function stockBook(
     const list = [...(moves.get(k)?.values() ?? [])]
       .filter((m) => m.quantity !== 0 || !m.value.isZero())
       .sort((a, b) =>
-        `${a.date}\u0000${a.referenceType}\u0000${a.referenceName}`.localeCompare(
-          `${b.date}\u0000${b.referenceType}\u0000${b.referenceName}`
+        `${a.date}\u0000${rank(a)}\u0000${a.referenceType}\u0000${
+          a.referenceName
+        }`.localeCompare(
+          `${b.date}\u0000${rank(b)}\u0000${b.referenceType}\u0000${
+            b.referenceName
+          }`
         )
       );
     if (!list.length && o.quantity === 0 && o.value.isZero()) continue;
@@ -200,7 +271,8 @@ export async function stockBook(
         if (m.quantity) {
           c.unitPrice = price(m.value, m.quantity);
           c.inQuantity = qty(m.quantity);
-        }
+        } else c.note = notes.get(m.referenceName) ?? '';
+        if (m.gone) ledgerOut = ledgerOut.add(m.gone);
         c.inValue = money(m.value);
         onHand += m.quantity;
         onHandValue = onHandValue.add(m.value);

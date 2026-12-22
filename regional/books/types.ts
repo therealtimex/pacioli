@@ -496,7 +496,12 @@ export interface AccountingBookDefinition {
    * between the book's weighted-average cost of what went out and the
    * ledger's (shown, not hidden).
    */
-  stockRows?: { priceDifference: Label };
+  stockRows?: {
+    priceDifference: Label;
+    /** Issues 287, 221: the note of a bill's row that has no quantity. */
+    vatInCost: Label;
+    discount: Label;
+  };
   /**
    * The section heading's words ("Tài khoản", "Đối tượng", "Loại quỹ"; a
    * revenue book's "Địa điểm kinh doanh" and "Ngành nghề"; a stock book's

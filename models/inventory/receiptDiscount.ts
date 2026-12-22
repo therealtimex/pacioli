@@ -543,7 +543,7 @@ function moveOut(
 export async function splitPosted(
   doc: Invoice,
   account: string
-): Promise<{ total: Money; issued: IssuedAmount[] }> {
+): Promise<{ total: Money; issued: IssuedAmount[]; sold: Money }> {
   const { fyo } = doc;
   const zero = fyo.pesa(0);
   const decimals = decimalsOf(fyo);
@@ -598,7 +598,9 @@ export async function splitPosted(
       ? []
       : [{ account: k, amount }];
   });
-  return { total: less(account).neg(), issued };
+  // On the cost of goods sold, besides lines of its own there.
+  const sold = less(String(settings?.costOfGoodsSold));
+  return { total: less(account).neg(), issued, sold };
 }
 
 /**

@@ -14,6 +14,10 @@
  *   that row's kind, the last share the rest; with no other side, the
  *   map's fallback. A cost whose kind is not one of the book's (S2c-HKD
  *   has no "other") is in a section of its own, not lost.
+ * - **A supplier's bill for goods already sold or issued** (issues 221, 287)
+ *   puts its VAT or discount for them on a cost account against what is owed
+ *   to the supplier. That part is the goods' cost: it takes the kind of a
+ *   posting against the stock account (models/inventory/goneGoods.ts).
  * - **Left out**, as the trial balance it ties to leaves them: closing
  *   entries, and an opening entry that starts the books on the period's
  *   first day (core2 r127's one book-start rule).
@@ -32,7 +36,10 @@ import {
 } from 'reports/statements/ledger';
 import { LedgerEntry } from 'reports/types';
 import { roundHalfAwayFromZero } from 'utils/currency';
+import { goneGoodsCosts } from 'models/inventory/goneGoods';
 import { decimalsOf } from 'models/inventory/valuation';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { ModelNameEnum } from 'models/types';
 import {
   incomePit,
   incomeYearInTable,
@@ -142,6 +149,33 @@ export async function costsBook(
     lines.set(k, line);
     costs.set(kind, lines);
   };
+  // Issues 221, 287: what a document put on the cost of goods already gone.
+  const settings = fyo.singles.InventorySettings;
+  const stockAccount = String(settings?.stockInHand ?? '');
+  const notBilled = settings?.stockReceivedButNotBilled;
+  const corrections = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+        fields: ['name'],
+        filters: { discountCorrectionOf: ['!=', ''] },
+      })) as { name: string }[]
+    ).map((r) => r.name)
+  );
+  const goodsIn = async (head: LedgerEntry, rows: LedgerEntry[]) => {
+    if (head.referenceType === ModelNameEnum.JournalEntry)
+      return corrections.has(head.referenceName) ? 'all' : null;
+    if (
+      head.referenceType !== ModelNameEnum.PurchaseInvoice ||
+      !rows.some((r) => r.account === notBilled)
+    )
+      return null;
+    return goneGoodsCosts(
+      (await fyo.doc.getDoc(
+        ModelNameEnum.PurchaseInvoice,
+        head.referenceName
+      )) as Invoice
+    );
+  };
   for (const k of [...byVoucher.keys()].sort()) {
     const rows = byVoucher.get(k)!;
     const head = rows[0];
@@ -164,7 +198,12 @@ export async function costsBook(
           r.account,
           (byAccount.get(r.account) ?? zero()).add(netOf(r))
         );
-    for (const [account, net] of byAccount) {
+    const goods = byAccount.size ? await goodsIn(head, rows) : null;
+    for (const [account, posted] of byAccount) {
+      const ofGoods = goods === 'all' ? posted : goods?.get(account) ?? zero();
+      if (!ofGoods.isZero())
+        addCost(kindOf(account, stockAccount), head, ofGoods);
+      const net = posted.sub(ofGoods);
       if (net.isZero()) continue;
       // The other side: credits for a cost, debits for a cost lowered.
       const others = rows
