@@ -496,6 +496,27 @@ test('261 C: a bill or a sale on an own template of the other side', async (t) =
   t.deepEqual(await vat(vn, own.name), { 33311: -100000 }, 'a sale on 33311');
 });
 
+test('261 C: an account with no number goes by the group above it', async (t) => {
+  const child = 'VAT on vans';
+  await vn.fyo.doc
+    .getNewDoc('Account', {
+      name: child,
+      parentAccount: await account(vn, '133'),
+      rootType: 'Asset',
+      accountType: 'Tax',
+      isGroup: false,
+    })
+    .sync();
+  const tax = await template(vn, 'Own child', [[child, 10]]);
+  const s = await vn.attempt('create_draft_sales_invoice', sale(tax));
+  t.ok(
+    String(s.message).startsWith(
+      `Line 1's tax, ${tax}, posts to ${child}, the VAT on purchases.`
+    ),
+    String(s.message)
+  );
+});
+
 test('261 C: a draft from before, asked for, waiting and approved', async (t) => {
   const make = async () =>
     (

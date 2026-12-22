@@ -536,7 +536,8 @@ export async function chooseLineTaxes(
     const itemOther = await otherSide(itemTax);
     // No order's line, or the two agree on a tax for this side.
     if (!itemOther && (orderTax === null || orderTax === itemTax)) continue;
-    const at = orderTax ? await withMovedOn(row) : ctx;
+    // A sale's own match turns on that day too, without a tax on the order.
+    const at = orderTax || ctx.side === 'sales' ? await withMovedOn(row) : ctx;
 
     const refuse = (reason: NoCounterpart, why: string) =>
       needed.push({
@@ -569,7 +570,7 @@ export async function chooseLineTaxes(
         await use(itemTax, 'itemOrderNone');
         continue;
       }
-      const found = await counterpartOf(fyo, itemTax, ctx);
+      const found = await counterpartOf(fyo, itemTax, at);
       if ('tax' in found) await use(found.tax, 'counterpart');
       else refuse(found.reason, found.why);
       continue;
@@ -578,14 +579,19 @@ export async function chooseLineTaxes(
     if (await otherSide(orderTax)) {
       const found = await counterpartOf(fyo, orderTax, at);
       if ('tax' in found) {
-        // The item's own: as if the order had agreed it, nothing to say.
-        if (found.tax !== itemTax) await use(found.tax, 'orderCounterpart');
+        // The item's own: as if the order had agreed it, nothing to say. A row
+        // drafted from the order still has the order's.
+        if (found.tax === itemTax) await row.set('tax', itemTax);
+        else await use(found.tax, 'orderCounterpart');
       } else if (itemFits) await use(itemTax, 'itemOrderOther');
       else refuse(found.reason, found.why);
       continue;
     }
 
     if (itemOther && (await taxSideOf(fyo, orderTax)) === null) {
+      // Agreed for this very line, and not known to be wrong (a reverse
+      // charge, the VAT on imports): the bill from the order keeps it.
+      if (fromOrder) continue;
       refuse(
         'ORDER_SIDE_UNKNOWN',
         "Pacioli doesn't know whether that is for sales or for purchases"
