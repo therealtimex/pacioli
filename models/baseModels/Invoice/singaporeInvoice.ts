@@ -90,7 +90,7 @@ export async function sgGstRefusal(doc: Invoice): Promise<SgGstError | null> {
     );
   }
 
-  if (await registered(doc.fyo)) return null;
+  if (await sgGstRegistered(doc.fyo)) return null;
   for (const { i, tax } of lines) {
     if (!SG_CHARGING_CODES.includes(tax as SgGstCode)) continue;
     return new SgGstError(
@@ -124,7 +124,7 @@ export function notRegisteredWords(tax: SgGstCode): string {
  * SG5's field: a GST registration number is stored. Read from the database,
  * as SG5 reads it (agent-tools/sgIdentifiers.ts), not the cached single.
  */
-async function registered(fyo: Fyo): Promise<boolean> {
+export async function sgGstRegistered(fyo: Fyo): Promise<boolean> {
   const rows = (await fyo.db.getSingleValues({
     fieldname: 'gstRegistrationNumber',
     parent: ModelNameEnum.AccountingSettings,

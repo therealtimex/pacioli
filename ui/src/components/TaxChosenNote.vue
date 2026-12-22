@@ -1,0 +1,37 @@
+<script setup lang="ts">
+/**
+ * Issue 256: the taxes Pacioli chose on an invoice drafted from a receipt or
+ * a shipment, because the item's own tax is for the other side. One line
+ * each: what was chosen, from what, and what to check it against. Read from
+ * the recorded call; not part of what is signed.
+ */
+import { t } from '../lib/session';
+import type { TaxChosen } from '../lib/view';
+import Notice from './ui/Notice.vue';
+
+const props = defineProps<{ chosen?: TaxChosen[]; schemaName: string }>();
+const words = (c: TaxChosen) => {
+  const side = props.schemaName === 'PurchaseInvoice' ? 'bill' : 'sale';
+  return t(`taxChosen.${c.from}.${side}`, {
+    line: String(c.line),
+    item: c.item,
+    tax: c.tax,
+    itemTax: c.itemTax,
+    order: c.order ?? '',
+    orderTax: c.orderTax ?? '',
+  });
+};
+</script>
+
+<template>
+  <Notice
+    v-if="chosen?.length"
+    level="attention"
+    :title="t('taxChosen.title')"
+    data-test="tax-chosen"
+  >
+    <p v-for="c in chosen" :key="c.row" data-test="tax-chosen-line">
+      {{ words(c) }}
+    </p>
+  </Notice>
+</template>

@@ -40,6 +40,16 @@ export function categoryRate(category: VatCategory): number {
   return Number.isNaN(rate) ? 0 : rate;
 }
 
+/**
+ * Issue 256: the categories that belong to the goods, so that an item's
+ * template for one side may stand for the other side's
+ * (models/baseModels/Tax/counterpartTax.ts). 0 and KKKNT belong to the deal
+ * (goods exported at 0% were normally bought with VAT). KCT isn't here:
+ * goods can be KCT for one seller and not for another; adding 'KCT' to this
+ * line is all it takes once an accountant says it carries.
+ */
+export const VAT_CATEGORIES_OF_GOODS: readonly VatCategory[] = ['10', '8', '5'];
+
 export const VN_DATE_FORMAT = 'dd/MM/yyyy';
 
 export async function createVietnamRecords(fyo: Fyo) {

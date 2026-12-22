@@ -30,7 +30,12 @@ import {
 } from 'models/inventory/invoiceReturnStock';
 import { leftToTransfer } from 'models/inventory/quantities';
 import { stockDatesUpdatedAt } from 'models/inventory/stockOrder';
-import { AgentToolError, AgentToolErrorCode } from '../errors';
+import type {
+  ChosenTax,
+  StatedLineTax,
+} from 'models/baseModels/Tax/counterpartTax';
+import { toCalendarDate } from 'utils/dates';
+import { AgentToolError, AgentToolErrorCode, validationError } from '../errors';
 import {
   PURCHASE_INVOICE,
   conflict,
@@ -39,7 +44,10 @@ import {
   serializeInvoice,
 } from '../helpers';
 import { INVOICE_OF, TRANSFER_OF, linkedTo } from '../stockLinkView';
+import { lineTaxesSpec, lineTaxIssues, viaLineTaxes } from '../lineTaxes';
+import { microGroupOnDeducts } from '../micro';
 import { InferShape, s, writeFields } from '../spec';
+import { chosenIn, withNotes } from '../taxChosen';
 import { WriteTool } from '../types';
 import { PURCHASE_RECEIPT, serializeStockDocument } from './stock';
 
@@ -204,7 +212,16 @@ const fromTransferInput = (what: 'receipt' | 'shipment') =>
         `The invoice's date, YYYY-MM-DD. Default: the ${what}'s date. The lines keep the ${what}'s rates.`
       )
     ),
+    lineTaxes: lineTaxesSpec(
+      `the ${what}'s lines with an item and a quantity, in order`
+    ),
   });
+
+/** The items of the invoice's lines, as StockTransfer.getInvoice takes them. */
+const invoicedItems = (transfer: Doc) =>
+  ((transfer.items as Doc[] | undefined) ?? [])
+    .filter((r) => r.item && r.quantity)
+    .map((r) => String(r.item));
 
 function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
   const receipt = transferType === PURCHASE_RECEIPT;
@@ -220,11 +237,27 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
       receipt ? 'purchase' : 'sales'
     } invoice for a posted ${
       receipt ? 'purchase receipt' : 'shipment'
-    } that was not made from an invoice: its lines (item, unit, quantity, rate, batch), linked to it (backReference), posting to the party's default account. It posts nothing: request_approval, the approver approves, then submit_document. The core's refusals keep their code in details.linkCode: NOT_FOUND, NOT_POSTED, ALREADY_LINKED (made from an invoice, or one exists), NOTHING_TO_INVOICE, VALIDATION_ERROR (a return, or the party has no default account).`,
+    } that was not made from an invoice: its lines (item, unit, quantity, rate, batch), linked to it (backReference), posting to the party's default account. It posts nothing: request_approval, the approver approves, then submit_document. The core's refusals keep their code in details.linkCode: NOT_FOUND, NOT_POSTED, ALREADY_LINKED (made from an invoice, or one exists), NOTHING_TO_INVOICE, VALIDATION_ERROR (a return, or the party has no default account). Issue 256: an item has one tax template, and in Vietnam and Singapore a template is for sales or for purchases. When the item's is for ${
+      receipt ? 'sales' : 'purchases'
+    }, the line takes the one ${
+      receipt ? 'purchase' : 'sales'
+    } template of the same rate and kind, or its order line's tax, and the answer says so in taxChosen (tell the Human; the approver sees it too). When none or several fit, it is refused with details.reason LINE_TAX_NEEDED and, per line, why and what fits: ${
+      receipt
+        ? "look at the supplier's invoice"
+        : 'check which tax the sale takes'
+    }, then call again with lineTaxes. The item is never changed.`,
     input,
-    async run(ctx, raw: Record<string, string | undefined>, call) {
+    async run(
+      ctx,
+      raw: Record<string, unknown> & {
+        date?: string;
+        lineTaxes?: StatedLineTax[];
+      },
+      call
+    ) {
       const { fyo } = ctx;
       const source = raw[field] as string;
+      const lineTaxes = raw.lineTaxes ?? [];
       if (
         call.reference &&
         (await loadRaw(fyo, invoiceType, call.reference.name))
@@ -236,25 +269,58 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
           'idempotencyKey'
         );
         return {
-          result: await fromTransferResult(fyo, doc),
+          // Saved with the draft: not worked out again, since the item or the
+          // order may have changed since.
+          result: await fromTransferResult(
+            fyo,
+            doc,
+            chosenIn(call.checkpointed)
+          ),
           reference: call.reference,
         };
       }
-      const saved = await withDbTransaction(fyo, async () => {
-        const drafted = await viaCore(
-          () =>
-            draftInvoiceFromStockTransfer(fyo, {
-              transferType,
-              transfer: source,
-              date: raw.date,
-            }),
-          field
+      // A receipt or shipment that isn't there is the core's to refuse.
+      if (lineTaxes.length && (await loadRaw(fyo, transferType, source))) {
+        const transfer = await loadDoc(fyo, transferType, source, field);
+        const transferDate =
+          toCalendarDate(transfer.date as Date | string) ?? '';
+        const issues = await lineTaxIssues(
+          fyo,
+          invoicedItems(transfer),
+          lineTaxes,
+          {
+            schemaName: invoiceType,
+            date: raw.date ?? transferDate,
+            party: transfer.party as string,
+            ...(receipt ? {} : { shipmentDate: transferDate }),
+          }
         );
+        if (issues.length) throw validationError(issues);
+      }
+      let chosen: ChosenTax[] = [];
+      const saved = await withDbTransaction(fyo, async () => {
+        const drafted = await viaLineTaxes(
+          () =>
+            viaCore(
+              () =>
+                draftInvoiceFromStockTransfer(fyo, {
+                  transferType,
+                  transfer: source,
+                  date: raw.date,
+                  lineTaxes,
+                  microDeductsVat: (date) => microGroupOnDeducts(fyo, date),
+                }),
+              field
+            ),
+          lineTaxes
+        );
+        chosen = drafted.taxChosen;
         await call.attach(drafted.schemaName, drafted.name);
+        if (chosen.length) await call.checkpoint({ taxChosen: chosen });
         return loadDoc(fyo, drafted.schemaName, drafted.name, 'idempotencyKey');
       });
       return {
-        result: await fromTransferResult(fyo, saved),
+        result: await fromTransferResult(fyo, saved, chosen),
         reference: { schemaName: invoiceType, name: saved.name as string },
       };
     },
@@ -262,9 +328,10 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
   return tool;
 }
 
-async function fromTransferResult(fyo: Fyo, doc: Doc) {
+async function fromTransferResult(fyo: Fyo, doc: Doc, chosen: ChosenTax[]) {
   return {
     ...(await serializeInvoice(fyo, doc)),
+    ...(chosen.length ? { taxChosen: withNotes(doc.schemaName, chosen) } : {}),
     next: 'request_approval { schemaName, name }, then submit_document once approved',
   };
 }

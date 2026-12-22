@@ -349,6 +349,7 @@ import type * as Hd from './tools/hoaDelinquency';
 import type { ClosingEntry } from 'models/statements/closingEntries';
 import { equityOutsideEquity } from './equityOutsideEquity';
 import { withFixedAssetWarnings } from './fixedAssetDraftWarnings';
+import { withTaxChosen } from './taxChosen';
 
 /**
  * #77 (lead r141): viewTypes declares the statement answers again, import
@@ -4677,6 +4678,8 @@ async function documentView(
   } else {
     document = {
       ...(await serializeInvoice(fyo, doc)),
+      // Issue 256: a tax Pacioli chose, from the recorded call.
+      ...(await withTaxChosen(fyo, { schemaName, name })),
       // Posted journal entries that settle it (WP10), names sorted.
       settledBy: await settlingJournalEntries(fyo, schemaName, name),
       // #69 (lead r128, S1-2): the payments, credit notes, journal lines

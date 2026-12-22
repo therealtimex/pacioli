@@ -14,7 +14,9 @@
  * - **From a receipt or a shipment** (posted, not made from an invoice): the
  *   invoice for its lines (item, unit, quantity, rate, batch), linked to it,
  *   at its rates (a date change would re-price lines from the item master).
- *   Refused when an invoice made from it exists (draft or posted).
+ *   Refused when an invoice made from it exists (draft or posted). Issue
+ *   256: a line whose item's tax is the other side's takes the tax stated
+ *   for it, else the one counterpart (Tax/counterpartTax.ts), else refuses.
  *
  * Quantities and values agree: a tracked item's purchase invoice line goes
  * to its expense account, which is "Stock Received But Not Billed" (Item's
@@ -25,6 +27,12 @@
 import type { Fyo } from 'fyo';
 import { ValidationError } from 'fyo/utils/errors';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import {
+  chooseLineTaxes,
+  ChosenTax,
+  CounterpartContext,
+  StatedLineTax,
+} from 'models/baseModels/Tax/counterpartTax';
 import { ModelNameEnum } from 'models/types';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
 import type { StockTransfer } from './StockTransfer';
@@ -149,8 +157,11 @@ export async function draftInvoiceFromStockTransfer(
     transferType: 'Shipment' | 'PurchaseReceipt';
     transfer: string;
     date?: string;
+    /** Issue 256: taxes stated for the invoice's lines, from 1. */
+    lineTaxes?: StatedLineTax[];
+    microDeductsVat?: CounterpartContext['microDeductsVat'];
   }
-): Promise<DraftedLink> {
+): Promise<DraftedLink & { taxChosen: ChosenTax[] }> {
   const transfer = (await posted(
     fyo,
     input.transferType,
@@ -213,8 +224,19 @@ export async function draftInvoiceFromStockTransfer(
       )} has no default account (Party.defaultAccount), which the invoice posts to; set it first`
     );
   }
+  const taxChosen = await chooseLineTaxes(invoice, input.lineTaxes ?? [], {
+    microDeductsVat: input.microDeductsVat,
+    ...(input.transferType === 'Shipment'
+      ? { shipmentDate: toCalendarDate(transfer.date as Date | string) ?? '' }
+      : {}),
+  });
   await invoice.sync();
   return {
+    // A row has its name once it is saved.
+    taxChosen: taxChosen.map((c) => ({
+      ...c,
+      row: String(invoice.items?.[c.line - 1]?.name ?? ''),
+    })),
     schemaName:
       input.transferType === 'Shipment'
         ? ModelNameEnum.SalesInvoice

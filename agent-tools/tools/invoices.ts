@@ -57,6 +57,11 @@ import {
   MemberTransaction,
 } from 'models/cooperative/memberTransaction';
 import { organizationTypeOn } from 'models/organizationType';
+import {
+  counterpartOf,
+  taxSideOf,
+  TaxSide,
+} from 'models/baseModels/Tax/counterpartTax';
 import { ModelNameEnum } from 'models/types';
 import {
   JOURNAL_ENTRY,
@@ -71,6 +76,7 @@ import {
   serializeInvoice,
   serializeJournalEntry,
 } from '../helpers';
+import { microGroupOnDeducts } from '../micro';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
@@ -556,6 +562,79 @@ async function itemDefaultTax(fyo: Fyo, item: Record<string, unknown>) {
   return (group?.tax as string) || null;
 }
 
+/**
+ * What is wrong with a line's tax, or null: none given though its item has a
+ * default (the core would put it back), or a template that doesn't exist.
+ * The typed invoices and the ones drafted from a receipt or a shipment
+ * (issue 256) check it here alike.
+ */
+export async function lineTaxIssue(
+  fyo: Fyo,
+  field: string,
+  itemName: string,
+  tax: string | null | undefined,
+  invoice: {
+    schemaName: string;
+    date: string;
+    /** A sale's shipment, when it is drafted from one. */
+    shipmentDate?: string;
+    party?: string | null;
+    currency?: string | null;
+  }
+): Promise<FieldIssue | null> {
+  if (tax)
+    return (await fyo.db.exists('Tax', tax))
+      ? null
+      : {
+          field,
+          message: `Tax template "${tax}" does not exist; see get_company_context.taxTemplates`,
+        };
+  if (tax !== null) return null;
+  const item = await loadRaw(fyo, 'Item', itemName);
+  const defaultTax = item && (await itemDefaultTax(fyo, item));
+  if (!defaultTax) return null;
+  // Issue 256: the other side's default is no template to pass here.
+  const side = schemaSide(invoice.schemaName);
+  const taxSide = taxSideOf(fyo, defaultTax);
+  const other = taxSide !== null && taxSide !== side;
+  const found = other
+    ? await counterpartOf(fyo, defaultTax, {
+        side,
+        date: invoice.date,
+        shipmentDate: invoice.shipmentDate,
+        party: invoice.party,
+        currency: invoice.currency,
+        microDeductsVat: (date) => microGroupOnDeducts(fyo, date),
+      })
+    : null;
+  const takes = found && 'tax' in found ? found.tax : null;
+  const carries = `Item "${itemName}" carries default tax template "${defaultTax}", which `;
+  const kind = side === 'sales' ? 'sale' : 'purchase';
+  return {
+    field,
+    message: !other
+      ? `${carries}the core applies to every line of this item; pass tax: "${defaultTax}" (or another template) explicitly`
+      : `${carries}is for ${
+          side === 'sales' ? 'purchases' : 'sales'
+        }; for this ${kind}, pass tax: ${
+          takes ? `"${takes}" (or another template)` : `a ${side} template`
+        } explicitly`,
+    // Sweep 12-19 (PUX SG9b S4-3): the page words it from the code.
+    code: !other
+      ? 'ITEM_DEFAULT_TAX'
+      : `ITEM_DEFAULT_TAX_${side === 'sales' ? 'SALE' : 'PURCHASE'}${
+          takes ? '' : '_NONE'
+        }`,
+    params: {
+      item: itemName,
+      tax: defaultTax,
+      ...(takes ? { takes } : {}),
+    },
+  };
+}
+
+const schemaSide = (schemaName: string): TaxSide =>
+  schemaName === PURCHASE_INVOICE ? 'purchase' : 'sales';
 
 /**
  * #113 C5 (task m113): `memberTransaction` given for a company without the
@@ -796,18 +875,18 @@ export async function validateContent(
     // the receipt or shipment (draft_receipt_from_invoice ...).
 
 
-    const defaultTax = await itemDefaultTax(fyo, item);
-    if (line.tax === null && defaultTax) {
-      issues.push({
-        field: `${path}.tax`,
-        message: `Item "${line.item}" carries default tax template "${defaultTax}", which the core applies to every line of this item; pass tax: "${defaultTax}" (or another template) explicitly`,
-        // Sweep 12-19 (PUX SG9b S4-3): the page words it from the code.
-        code: 'ITEM_DEFAULT_TAX',
-        params: { item: line.item, tax: defaultTax },
-      });
-    } else if (line.tax && !(await fyo.db.exists('Tax', line.tax))) {
-      issues.push({ field: `${path}.tax`, message: `Tax template "${line.tax}" does not exist; see get_company_context.taxTemplates` });
-    }
+    const taxIssue = await lineTaxIssue(
+      fyo,
+      `${path}.tax`,
+      line.item,
+      line.tax,
+      {
+        schemaName,
+        date: input.date,
+        party: input.party,
+      }
+    );
+    if (taxIssue) issues.push(taxIssue);
   }
 
   // #14: a line's rate is stated, or comes from the price list; never from

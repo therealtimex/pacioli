@@ -201,6 +201,14 @@ export async function microTaxGroupOn(fyo: Fyo, asOf: string) {
 }
 
 /**
+ * Issue 256: whether the micro-enterprise deducts its input VAT on a day
+ * (tax groups 3 and 4). False with no group in force: it isn't known.
+ */
+export async function microGroupOnDeducts(fyo: Fyo, asOf: string) {
+  return (await microTaxGroupOn(fyo, asOf)).inForce?.vat === 'deduction';
+}
+
+/**
  * tools r147 (lead, on verifier-2's r146 probe): the first day a tax group
  * may apply from, and why. Circular 58's groups apply from the company's
  * first fiscal year under it (one starting on or after 2026-07-01; before,

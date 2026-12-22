@@ -637,6 +637,12 @@ export interface ApprovalView {
   /** Issue 237: "control findings unavailable: <code>", when unread. */
   controlFindingsUnavailable?: string;
   /**
+   * Issue 256: the taxes Pacioli chose on an invoice drafted from a receipt
+   * or a shipment, from the recorded call (taxChosen.ts). Not in
+   * contentHash, the snapshot or the signature. Absent with none.
+   */
+  taxChosen?: TaxChosenView[];
+  /**
    * Task fa3 (#246): depreciation this draft may book twice, read live
    * (fixedAssetDraftWarnings.ts). Not in contentHash, the snapshot or the
    * signature; never stale, never a refusal. Absent with nothing to say;
@@ -868,6 +874,12 @@ export interface BatchItemView extends DocumentFacts {
   /** Issue 237: "control findings unavailable: <code>", when unread. */
   controlFindingsUnavailable?: string;
   /**
+   * Issue 256: the taxes Pacioli chose on an invoice drafted from a receipt
+   * or a shipment, from the recorded call (taxChosen.ts). Not in
+   * contentHash, the snapshot or the signature. Absent with none.
+   */
+  taxChosen?: TaxChosenView[];
+  /**
    * Task fa3 (#246): depreciation this draft may book twice, read live
    * (fixedAssetDraftWarnings.ts). Not in contentHash, the snapshot or the
    * signature; never stale, never a refusal. Absent with nothing to say;
@@ -878,6 +890,22 @@ export interface BatchItemView extends DocumentFacts {
   fixedAssetWarningsCheckedAt?: string;
   /** Task fa3: the whole document couldn't be checked (a safe code). */
   fixedAssetWarningsUnavailable?: { code: string };
+}
+
+/** Issue 256: a line's tax Pacioli chose, and what it started from. */
+export interface TaxChosenView {
+  /** The line now, from 1. */
+  line: number;
+  /** The line's row name. */
+  row: string;
+  item: string;
+  itemTax: string;
+  tax: string;
+  from: 'counterpart' | 'order' | 'orderCounterpart';
+  order?: string;
+  orderTax?: string;
+  /** The agent's words, in English. */
+  note: string;
 }
 
 /** Task fa3 (#246): an entry naming no asset, as a warning lists it. */

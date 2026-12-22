@@ -130,6 +130,7 @@ import {
 } from 'models/inventory/Point of Sale/tillSessionCore';
 import { saidCostsNothing, withCostsNothing } from './costsNothing';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
+import { withTaxChosen } from './taxChosen';
 import { CHECKED_TYPES, withControlFindings } from './controls/findings';
 import { batchFixedAssetWarnings } from './fixedAssetDraftWarnings';
 import { journalScope } from './controls/journal';
@@ -1920,6 +1921,12 @@ export async function describeBatch(
               ...(discounts.get(i.id) ?? {}),
               // Issue 237: its open control findings, when it has any.
               ...(findings.get(i.id) ?? {}),
+              // Issue 256: a tax Pacioli chose, from the recorded call.
+              ...(await withTaxChosen(fyo, {
+                schemaName: i.schemaName,
+                name: i.name,
+                action: batch.action,
+              })),
               // Task fa3 (#246): depreciation booked twice, when it may.
               ...(assetWarnings?.byItem.get(i.id) ?? {}),
             }))

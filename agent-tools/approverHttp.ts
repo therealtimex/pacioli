@@ -278,6 +278,7 @@ import { withLoyaltyPoints, withPointsBack } from './approvalPointsBack';
 import { batchPointsSpentByName } from './pointsSpent';
 import { withCostsNothing } from './costsNothing';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
+import { withTaxChosen } from './taxChosen';
 import { findingRead, withControlFindings } from './controls/findings';
 import { approvalFixedAssetWarnings } from './fixedAssetDraftWarnings';
 import { withTaxRates } from './approvalTaxRates';
@@ -2988,6 +2989,7 @@ export async function handleApprovalsRequest(
               ...(await withCostsNothing(fyo, out.record)),
               // Issue 221: why a purchase invoice posts to stock and 632.
               ...(await withReceiptDiscount(fyo, out.record)),
+              ...(await withTaxChosen(fyo, out.record)),
               // Issue 237: open control findings; information only.
               ...(await withControlFindings(fyo, out.record)),
               // Task fa3 (#246): depreciation booked twice, read after the
@@ -3025,6 +3027,8 @@ export async function handleApprovalsRequest(
               ...(await withCostsNothing(fyo, record)),
               // Issue 221: why a purchase invoice posts to stock and 632.
               ...(await withReceiptDiscount(fyo, record)),
+              // Issue 256: a tax Pacioli chose, from the recorded call.
+              ...(await withTaxChosen(fyo, record)),
               // Issue 237: open control findings, outside what is signed:
               // one appearing after the request never makes it stale.
               ...(await withControlFindings(fyo, record)),

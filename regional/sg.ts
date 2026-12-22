@@ -171,6 +171,19 @@ export function sgGstCodeRate(code: SgGstCode): number {
 }
 
 /**
+ * Issue 256: the kinds of supply both sides have a code for, by side. Every
+ * other code depends on the deal, so it has no counterpart
+ * (models/baseModels/Tax/counterpartTax.ts).
+ */
+export const SG_GST_KINDS: Record<
+  'standard' | 'exempt',
+  Record<SgGstSide, readonly SgGstCode[]>
+> = {
+  standard: { sales: ['SR'], purchase: ['TX'] },
+  exempt: { sales: ['ES33', 'ESN33'], purchase: ['EP'] },
+};
+
+/**
  * The template's rows as the pack makes them, in order: one row on the
  * side's GST account at the code's rate; for a two-sided code (SG9b),
  * GST-Input at +9% then GST-Output at -9%.
