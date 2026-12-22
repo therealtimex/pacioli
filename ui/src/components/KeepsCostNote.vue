@@ -67,7 +67,7 @@ const unsent = computed(() => total.value - props.rows.length);
     <component
       :is="quiet ? 'div' : Notice"
       :level="quiet ? undefined : 'attention'"
-      :class="quiet ? 'mt-1 ml-[1.375rem] text-sm text-text-muted' : ''"
+      :class="quiet ? 'mt-1 ml-5 text-sm text-text-muted' : ''"
     >
       <div class="space-y-2">
         <template v-if="!quiet">
