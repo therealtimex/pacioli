@@ -1,0 +1,82 @@
+{
+  "name": "CooperativeYearStatement",
+  "label": "Cooperative Year Statement",
+  "naming": "autoincrement",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "fiscalYear",
+      "label": "Fiscal Year",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "kind",
+      "label": "Kind",
+      "fieldtype": "Select",
+      "required": true,
+      "readOnly": true,
+      "description": "Pacioli (issue 265): what the owner states for a cooperative's year, one row each, never rewritten; only withdrawn.",
+      "options": [
+        {
+          "value": "distribution-entry",
+          "label": "This entry was the year's distribution"
+        }
+      ]
+    },
+    {
+      "fieldname": "entry",
+      "label": "Journal Entry",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Decided by",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver action",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawn",
+      "label": "Withdrawn",
+      "fieldtype": "Check",
+      "default": false,
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawnBy",
+      "label": "Withdrawn by",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawnReason",
+      "label": "Why it was withdrawn",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "withdrawActionId",
+      "label": "Withdrawal action",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["fiscalYear", "kind", "entry"],
+  "keywordFields": ["fiscalYear", "approverId"]
+}

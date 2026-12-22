@@ -398,6 +398,16 @@ export default language({
     'signedPosting.differsTitle': 'Chứng từ nháp giờ ghi sổ khác.',
     'signedPosting.differs':
       '{account}: đã duyệt {approved}, hiện tại {now}. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
+    'signedPosting.movedTitle': 'Pacioli nay chỉ ghi sổ số tiền thực thu, thực chi.',
+    'signedPosting.movedIn': 'Khi gửi duyệt, khoản thanh toán này sẽ ghi {whole} vào {account} rồi ghi {back} ra lại. Nay chỉ ghi một lần {now} vào. Số dư, số nợ được thanh toán và khoản xóa nợ không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
+    'signedPosting.movedOut': 'Khi gửi duyệt, khoản thanh toán này sẽ ghi {whole} ra khỏi {account} rồi ghi {back} vào lại. Nay chỉ ghi một lần {now} ra. Số dư, số nợ được thanh toán và khoản xóa nợ không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
+    'signedPosting.movedNone': 'Khi gửi duyệt, khoản thanh toán này sẽ ghi {whole} vào và ra {account}. Không có tiền thực thu, thực chi, nên nay không ghi gì vào tài khoản đó. Số dư, số nợ được thanh toán và khoản xóa nợ không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
+    'books.oldWriteOffs': 'Số phát sinh thu và chi đều gồm {amount} không thực thu, thực chi: chênh lệch được ghi giảm khi thanh toán. Số dư là đúng.',
+    'books.oldWriteOffTax.paid': 'Số thuế phát sinh và số thuế đã nộp trong kỳ đều bị tính thừa {amount} do chênh lệch được ghi giảm khi thanh toán, không phải tiền thuế đã nộp. Số cuối kỳ là đúng.',
+    'books.oldWriteOffTax.payable': 'Số thuế phải nộp ở đây bị tính thừa {amount} do chênh lệch được ghi giảm khi thanh toán. Đừng nộp thuế theo dòng này. Số dư tài khoản thuế là đúng.',
+    'books.oldWriteOffTax.refunded': 'Số thuế đầu vào và số thuế đã được hoàn trong kỳ đều bị tính thừa {amount} do chênh lệch được ghi giảm khi thanh toán, không phải tiền thuế được hoàn. Số cuối kỳ là đúng.',
+    'signedPosting.roundedApart': 'Số tiền ở đây đã làm tròn nên hai cột tổng lệch nhau {difference}. Sổ ghi đúng số lẻ và vẫn cân.',
+    'forms.oldWriteOffs': 'Tài khoản {account}: số phát sinh Nợ và Có đều gồm {amount} không thực thu, thực chi: chênh lệch được ghi giảm khi thanh toán. Số dư là đúng.',
     'signedPosting.pricingTitle':
       'Ở trạng thái này, bản nháp sẽ bị từ chối khi ghi sổ.',
     'signedPosting.pricing':
@@ -443,6 +453,7 @@ export default language({
     'batch.itemState.submitted': 'đã ghi sổ',
     'batch.itemState.changed': 'đã thay đổi kể từ khi yêu cầu',
     'batch.itemState.postsDifferently': 'ghi sổ khác với khi duyệt',
+    'batch.itemState.moneyMoved': 'nay chỉ ghi số tiền thực thu, thực chi',
     'batch.itemState.pricingChanged': 'giá đã thay đổi',
     'batch.itemState.closeOutOfDate': 'bút toán kết chuyển đã lỗi thời',
     'batch.itemState.distributionOutOfDate': 'bản phân phối thu nhập đã lỗi thời',
@@ -1657,6 +1668,7 @@ export default language({
     'statement.columns.yearly': 'Theo năm',
     'statement.columns.costCenter': 'Theo trung tâm chi phí',
     'statement.columns.project': 'Theo dự án',
+    'statement.cooperative': 'Hợp tác xã phải áp dụng Thông tư 71/2024 cho các năm tài chính từ 2025. Các báo cáo ở đây theo Thông tư 133. Đừng nộp các báo cáo này.',
     'statement.frame': '{title}: cuộn ngang khi rộng hơn trang',
     'statement.openLedger': '{amount}: sổ cái của {account}, {column}',
     'statement.openPl':
@@ -4668,6 +4680,7 @@ export default language({
     'citReturn.from.G1': 'Số nộp thừa trên 3334 tại ngày 1 tháng 1.',
     'citReturn.b4.none': 'Chưa chọn tài khoản nào: 0. Đánh dấu ở trên các tài khoản chi phí không được trừ.',
     'citReturn.b4.cash': 'Pacioli không kiểm tra các khoản mua từ 5 triệu đồng trở lên trả bằng tiền mặt. Các khoản này có thể không được trừ (Nghị định 320/2025, Điều 9 khoản 1, được Nghị định 441/2026 sửa đổi). Hãy hỏi kế toán của bạn.',
+    'citReturn.c2.fund': 'Phần thu nhập hình thành quỹ chung không chia được miễn thuế (Nghị định 320/2025, Điều 4 khoản 12). Pacioli không điền số này. Hãy hỏi kế toán của bạn.',
     'citReturn.b4.accounts': '(tài khoản {list})',
     'citReturn.b4.already': '{list} đã tính theo tài khoản trước: chỉ tính một lần vào [B4].',
     'citReturn.g2.window': 'Số nộp cho năm này từ {from} đến {to} (ghi chú 3 của mẫu).',
@@ -9346,6 +9359,8 @@ export default language({
     // ui r135 (S4 7): the log's other actions, in words.
     'settings.log.action.withdraw_shareholding': "Đã rút thông tin sở hữu cổ phần",
     'settings.log.action.withdraw_partner_shares': "Đã rút tỷ lệ góp của thành viên",
+    'settings.log.action.name_distribution_entry': "Đã chỉ ra bút toán phân phối của năm: {name}",
+    'settings.log.action.withdraw_distribution_entry': "Đã rút lại bút toán phân phối của năm: {name}",
     'settings.log.action.withdraw_cooperative_member': "Đã rút thành viên hợp tác xã: {name}",
     'settings.log.action.withdraw_cooperative_charter': "Đã rút quy định của Điều lệ",
     'settings.log.action.set_tax_depreciation': "Đã đặt khấu hao thuế",
@@ -10449,6 +10464,8 @@ export default language({
       'thành viên (nội bộ)',
     'coop.business.external':
       'bên ngoài (không phải thành viên)',
+    'mb.notMembers':
+      'Được tính là giao dịch với bên ngoài dù đánh dấu Với thành viên, vì vào ngày hóa đơn không phải là thành viên chính thức: {parties}. Trang Phân phối thu nhập liệt kê các hóa đơn này.',
     'nav.memberBusiness':
       'Giao dịch với thành viên',
     'mb.title':
@@ -10759,13 +10776,13 @@ export default language({
     'dist.check.batch':
       'Đừng duyệt lô này và đừng nộp số liệu tách này cho cơ quan thuế trước khi kế toán của bạn kiểm tra {entry}. Nếu cách tách sai, hãy từ chối cả lô. Sau đó bảo trợ lý gửi lại yêu cầu duyệt cho các chứng từ còn lại, không kèm bút toán này, và lập một bút toán thông thường theo số tiền kế toán của bạn đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
     'dist.check.approved':
-      'Bút toán đã được duyệt nhưng chưa ghi sổ. Hãy bảo trợ lý chưa ghi sổ bút toán này, dù ghi riêng hay ghi theo lô, và đừng nộp số liệu tách này cho cơ quan thuế, trước khi kế toán của bạn kiểm tra. Nếu cách tách sai, đừng ghi sổ bút toán này. Cứ để nguyên, vì bản nháp đã duyệt thì không hủy được. Hãy bảo trợ lý lập một bút toán thông thường khác theo số tiền kế toán của bạn đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
+      'Bút toán đã được duyệt nhưng chưa ghi sổ. Hãy bảo trợ lý khoan ghi sổ bút toán này, dù ghi riêng hay ghi theo lô, và đừng nộp số liệu tách này cho cơ quan thuế, trước khi kế toán của bạn kiểm tra. Nếu cách tách sai, đừng ghi sổ bút toán này. Cứ để nguyên, vì bản nháp đã duyệt thì không hủy được. Hãy bảo trợ lý lập một bút toán thông thường khác theo số tiền kế toán của bạn đưa ra. Số tiền ghi sổ phải là số đã được Đại hội thành viên thông qua.',
     'dist.check.posted':
       '{entry} đã được ghi sổ. Hãy để kế toán của bạn kiểm tra cách tách trước khi chi trả cho thành viên theo bút toán này hoặc nộp số liệu tách cho cơ quan thuế.',
     'dist.check.own':
-      'Nếu số tiền do kế toán của bạn đưa ra đã được ghi sổ bằng một bút toán thông thường thì năm này đã xong. Pacioli không biết bút toán đó là bút toán phân phối, nên đừng bảo trợ lý lập lại: thành viên sẽ được ghi có hai lần.',
+      'Nếu số tiền do kế toán của bạn đưa ra đã được ghi sổ bằng một bút toán thông thường thì năm này đã xong. Hãy cho biết đó là bút toán nào, để Pacioli không lập hay ghi sổ thêm bút toán khác và ghi Có cho thành viên hai lần.',
     'dist.check.done':
-      'Nếu số tiền kế toán của bạn đưa ra cho năm {year} đã được ghi sổ bằng một bút toán thông thường thì năm đó đã xong. Đừng duyệt và đừng ghi sổ bút toán này: thành viên sẽ được ghi có hai lần.',
+      'Nếu số tiền kế toán của bạn đưa ra cho năm {year} đã được ghi sổ bằng một bút toán thông thường thì năm đó đã xong. Đừng duyệt và đừng ghi sổ bút toán này: thành viên sẽ được ghi có hai lần. Hãy chỉ ra bút toán đó trên trang Phân phối thu nhập, Pacioli sẽ từ chối bút toán này.',
     'dist.year':
       'Năm tài chính',
     'dist.yearOption':
@@ -10854,6 +10871,74 @@ export default language({
       'Giao dịch với thành viên không có thu nhập trong năm khi tính phần chi phí của nó, nên toàn bộ thu nhập sau thuế là từ bên ngoài.',
     'dist.fb.OTHERS_NO_INCOME':
       'Giao dịch với bên ngoài không có thu nhập trong năm khi tính phần chi phí của nó, nên toàn bộ thu nhập sau thuế là từ thành viên.',
+    'dist.fact.returns':
+      'hàng trả lại của {parties} nay được tính cùng bên với hóa đơn gốc',
+    'dist.fact.membership':
+      'giao dịch với {parties} nay được tính là giao dịch với bên ngoài, vì vào ngày hóa đơn họ không phải là thành viên chính thức',
+    'dist.entry.staleSplit':
+      'Bản nháp {entry}, ngày {date}, không còn khớp với cách tách thu nhập giữa thành viên và bên ngoài: {fact}. Nếu ghi sổ sẽ bị từ chối.',
+    'dist.entry.postedSplit':
+      'Đã ghi sổ: {entry}, ngày {date}. Cách tách thu nhập giữa thành viên và bên ngoài đã thay đổi từ đó: {fact}. Bút toán đã ghi sổ vẫn giữ nguyên.',
+    'dist.approval.staleSplit':
+      'Bản phân phối thu nhập này không còn khớp với cách tách thu nhập giữa thành viên và bên ngoài: {fact}. Nếu ghi sổ sẽ bị từ chối, nên không thể phê duyệt.',
+    'dist.approval.staleSplitApproved':
+      'Bản phân phối thu nhập này không còn khớp với cách tách thu nhập giữa thành viên và bên ngoài: {fact}.',
+    'dist.notCounted.party':
+      '{party}: {invoices}. Trong sổ thành viên: {membership}.',
+    'dist.notCounted.invoice':
+      '{name} ngày {date}, {amount}',
+    'dist.notCounted.rest':
+      '{count} hóa đơn khác, {amount}',
+    'dist.notCounted.since':
+      '{kind} từ {date}',
+    'dist.notCounted.left':
+      'ngày cuối là thành viên {date}',
+    'dist.notCounted.never':
+      'chưa được ghi là thành viên',
+    'dist.notCounted.fix':
+      'Nếu sổ thành viên sai, ví dụ ngày gia nhập ghi quá muộn, hãy sửa tại đó.',
+    'dist.notCounted.link':
+      'Mở sổ thành viên',
+    'dist.named.who':
+      '{by} đã ghi nhận: {reason}',
+    'dist.named.none':
+      'Bạn có thể chỉ ra bút toán đó tại đây khi bút toán đã ghi sổ, có ngày sau ngày kết thúc năm và ghi Nợ tài khoản 421. Nếu bút toán có ngày trong năm, hãy hỏi kế toán xem đó có phải chỉ là tạm trích hay không.',
+    'dist.named.name':
+      'Chỉ ra bút toán của năm',
+    'dist.named.entry':
+      'Bút toán nào là bút toán phân phối của năm?',
+    'dist.named.choose':
+      'Chọn một bút toán',
+    'dist.named.option':
+      '{entry} · {date} · {amount} · ghi Có {to}',
+    'dist.named.optionLate':
+      '{entry} · {date} · {amount} · ghi Có {to} · hơn một năm sau ngày kết thúc năm',
+    'dist.named.several':
+      'Nếu phân phối được ghi sổ bằng nhiều bút toán, hãy chọn bút toán ghi Có cho thành viên.',
+    'dist.named.entryMissing':
+      'Hãy chọn bút toán.',
+    'dist.named.save':
+      'Đây là bút toán phân phối',
+    'dist.named.saved':
+      'Đã ghi nhận: {entry} là bút toán phân phối của năm {year}. Pacioli sẽ không lập hay ghi sổ bút toán phân phối nào khác cho năm đó.',
+    'dist.named.withdraw':
+      'Rút lại',
+    'dist.named.withdrawWhat':
+      'Bút toán vẫn được giữ trên sổ, nhưng không còn được tính là bút toán phân phối của năm {year}, nên Pacioli có thể lập lại.',
+    'dist.named.withdrawn':
+      'Đã rút lại: {entry} không còn được tính là bút toán phân phối của năm {year}. Bút toán vẫn được giữ trên sổ.',
+    'dist.check.named':
+      '{entry} là bút toán phân phối của năm, theo số tiền kế toán của bạn đưa ra. Các số bên dưới là do Pacioli tính và có thể khác. Đừng chi trả cho thành viên hay nộp cho cơ quan thuế theo các số này.',
+    'dist.entry.named':
+      '{entry}, ngày {date}, là bút toán phân phối của năm. Đây là bút toán thông thường, không phải bản nháp của Pacioli.',
+    'coop.refusal.DISTRIBUTION_ENTRY_UNFIT':
+      '{entry} không thể là bút toán phân phối của năm. Đó phải là bút toán đã ghi sổ, có ngày sau {date}, ghi Nợ tài khoản 421 và không phải là bút toán kết chuyển.',
+    'coop.refusal.DISTRIBUTION_ENTRY_OTHER_YEAR':
+      '{entry} đã được ghi nhận là bút toán phân phối của năm {year}. Hãy rút lại trước.',
+    'coop.refusal.DISTRIBUTION_POSTED':
+      'Bút toán phân phối của năm đã được ghi sổ ({entries}).',
+    'dist.fb.NOT_MEMBER_THAT_DAY':
+      'Có hóa đơn đánh dấu Với thành viên, tổng cộng {amount} chưa thuế, nhưng vào ngày hóa đơn khách hàng hoặc nhà cung cấp không phải là thành viên chính thức. Các hóa đơn này được tính là giao dịch với bên ngoài (Điều 4).',
     'dist.fb.NO_MEMBER_SALES':
       'Năm nay không có doanh thu nào đánh dấu Với thành viên, nên toàn bộ thu nhập được tính là từ bên ngoài (Điều 85).',
     'dist.fb.NO_USE':

@@ -58,6 +58,7 @@ import {
 } from '../lib/reportPage';
 import Card from '../components/ui/Card.vue';
 import Notice from '../components/ui/Notice.vue';
+import CooperativeStatementNote from '../components/CooperativeStatementNote.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import CsvButton from '../components/CsvButton.vue';
@@ -267,6 +268,7 @@ watch(
           /> </template
       ></Notice>
     </template>
+    <CooperativeStatementNote :data="bs.data.value" />
     <StateBlock
       :state="block"
       :rows="8"

@@ -317,6 +317,16 @@ export function memberStatusOn(
   return status;
 }
 
+/** An official member on `day`: only business with one is with members (Art. 4). */
+export function isOfficialOn(
+  rows: MemberRow[],
+  party: string,
+  day: string
+): boolean {
+  const status = memberStatusOn(rows, party, day);
+  return !!status && 'kind' in status && status.kind === 'official';
+}
+
 /** The members on `day`, in the order first admitted. */
 export function membersOn(
   rows: MemberRow[],

@@ -246,6 +246,7 @@ export function postingDifference(
   donorRestriction?: string;
   approved: string;
   now: string;
+  moved?: MoneyMoved;
 } | null {
   const now = hasDimensions(approved) ? current : withoutDimensions(current);
   const key = lineKey;
@@ -272,9 +273,145 @@ export function postingDifference(
       ...(l.donorRestriction ? { donorRestriction: l.donorRestriction } : {}),
       approved: side(x),
       now: side(y),
+      ...moneyMovedOnly(approved, now, format),
     };
   }
   return null;
+}
+
+/** Debit less credit over lines, exactly. */
+const apart = (lines: { debit?: unknown; credit?: unknown }[]) =>
+  lines.reduce((a, l) => a + u(l.debit) - u(l.credit), ZERO);
+
+/**
+ * Issue 263 (the lead's terms of 2026-12-22): how far apart (debit less
+ * credit) a payment's signed rows are, when that is proved to be rounding
+ * and nothing else; null otherwise, or when anything can't be read.
+ *
+ * A payment with a write-off, on an invoice that owes a fraction of the
+ * currency's smallest unit, posts exact rows that balance; the signed rows
+ * are rounded one by one, so they can be a unit apart (Dr 999,999.5 and
+ * Dr 1 against Cr 1,000,000.5 read 1,000,000 and 1 against 1,000,000).
+ * Proved from what the payment posts now: its exact rows balance to zero,
+ * and rounded they are the signed rows, each one. Beside the approval, not
+ * in it: nothing signed, no hash and no check of the gate reads this.
+ */
+export async function roundedApart(
+  fyo: Doc['fyo'],
+  item: { schemaName: string; name: string; posting?: PostingLine[] | null }
+): Promise<Units | null> {
+  if (item.schemaName !== 'Payment' || !item.posting) return null;
+  const off = apart(item.posting);
+  if (off === ZERO) return null;
+  try {
+    const doc = await fyo.doc.getDoc('Payment', item.name, {
+      skipDocumentCache: true,
+    });
+    const writeOff = doc.writeoff;
+    if (!isPesa(writeOff) || writeOff.isZero()) return null;
+    const exact = await (
+      doc as unknown as {
+        getPosting(): Promise<{
+          entries: { debit?: unknown; credit?: unknown }[];
+        } | null>;
+      }
+    ).getPosting();
+    if (!exact?.entries.length) return null;
+    const stored = (v: unknown) => (isPesa(v) ? v.store : v ?? '0');
+    const total = exact.entries.map((e) => ({
+      debit: stored(e.debit),
+      credit: stored(e.credit),
+    }));
+    if (
+      total.some(
+        (e) => parseUnits(e.debit) === null || parseUnits(e.credit) === null
+      ) ||
+      apart(total) !== ZERO
+    )
+      return null;
+    return postingDifference(item.posting, await postingOf(doc)) ? null : off;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Issue 263: a payment with a write-off, approved while Pacioli put its
+ * whole amount through the cash account and the write-off back out of it.
+ */
+export interface MoneyMoved {
+  account: string;
+  /** Money in (a receipt) or out. */
+  way: 'in' | 'out';
+  /** As approved: the whole amount, and the write-off back. */
+  whole: string;
+  back: string;
+  /** What moved, posted once; null when nothing did (written off in full). */
+  now: string | null;
+}
+
+/**
+ * The only thing that changed is that the money now moves once: with one
+ * line's two sides netted, every approved line is the line posted now. A
+ * changed write-off account or tax row beside it fails this, and keeps the
+ * general words.
+ */
+function moneyMovedOnly(
+  approved: PostingLine[],
+  now: PostingLine[],
+  format: (amount: string) => string
+): { moved?: MoneyMoved } {
+  const both = approved.filter(
+    (l) => u(l.debit) !== ZERO && u(l.credit) !== ZERO
+  );
+  const after = new Map(now.map((l) => [lineKey(l), l]));
+  const line = both.find((l) => {
+    const n = after.get(lineKey(l));
+    return !n || u(n.debit) === ZERO || u(n.credit) === ZERO;
+  });
+  if (!line) return {};
+  const net = u(line.debit) - u(line.credit);
+  const rest = approved.filter((l) => l !== line);
+  const same = rest.every((l) => {
+    const n = after.get(lineKey(l));
+    return n && u(n.debit) === u(l.debit) && u(n.credit) === u(l.credit);
+  });
+  const n = after.get(lineKey(line));
+  const netted = n ? u(n.debit) - u(n.credit) === net : net === ZERO;
+  if (!same || !netted || after.size !== rest.length + (n ? 1 : 0)) return {};
+  // Written off in full, both sides are equal: which came first isn't
+  // known, and nothing is said of it.
+  const way = net < ZERO ? 'out' : 'in';
+  const [whole, back] =
+    way === 'in' ? [line.debit, line.credit] : [line.credit, line.debit];
+  return {
+    moved: {
+      account: line.account,
+      way,
+      whole: format(whole),
+      back: format(back),
+      now: n ? format(way === 'in' ? n.debit : n.credit) : null,
+    },
+  };
+}
+
+/** A batch item's state when that is all that changed (batches.ts). */
+export const MONEY_MOVED = 'posts only the money that moved';
+
+/** Why, for the person deciding or posting: `asked` "approved" or "requested". */
+export function moneyMovedWords(
+  m: MoneyMoved,
+  asked: 'approved' | 'requested'
+): string {
+  const was = !m.now
+    ? `${m.whole} in and out of ${m.account}`
+    : m.way === 'in'
+    ? `${m.whole} into ${m.account} and ${m.back} back out`
+    : `${m.whole} out of ${m.account} and ${m.back} back in`;
+  const is = m.now
+    ? `it now posts ${m.now} ${m.way}, once`
+    : `no money moved, so it now posts nothing on ${m.account}`;
+  return `Pacioli now posts only the money that moved. It was ${asked} as ${was}; ${is}. The balance, the debt settled and the write-off are the same.`;
 }
 
 /** A stored posting (JSON text); null when absent or not a list. */
@@ -316,6 +453,34 @@ export function postsDifferentlyError(args: {
     : args.approvalId
     ? 'request approval again: a new request takes a fresh preview.'
     : 'request the batch again: a new request takes fresh previews.';
+  const details = {
+    field: 'name',
+    schemaName: args.schemaName,
+    documentName: args.name,
+    ...(args.approvalId
+      ? { approvalId: args.approvalId }
+      : { batchIds: args.batchIds ?? [] }),
+    difference: d,
+  };
+  if (d.moved && args.schemaName === 'Payment')
+    return new AgentToolError(
+      'APPROVAL_STALE',
+      `Payment ${
+        args.name
+      } posts differently than approved in ${where}. ${moneyMovedWords(
+        d.moved,
+        'approved'
+      )} ${
+        args.approvalId
+          ? `Nothing was posted; ${again}`
+          : `This payment wasn't posted; what the batch posted before it stays posted; ${
+              args.till
+                ? again
+                : 'request a new batch of the documents not posted yet: a new request takes fresh previews.'
+            }`
+      }`,
+      details
+    );
   return new AgentToolError(
     'APPROVAL_STALE',
     `${args.schemaName} ${
@@ -325,15 +490,7 @@ export function postsDifferentlyError(args: {
     } approved, ${
       d.now
     } now. Something it depends on changed after the request (a stock entry posted before it, master data). Nothing was posted; ${again}`,
-    {
-      field: 'name',
-      schemaName: args.schemaName,
-      documentName: args.name,
-      ...(args.approvalId
-        ? { approvalId: args.approvalId }
-        : { batchIds: args.batchIds ?? [] }),
-      difference: d,
-    }
+    details
   );
 }
 
