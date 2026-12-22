@@ -8050,9 +8050,9 @@ export default language({
     'keepsCost.why.CLOSED':
       'Pozostaje, bo księgi są zamknięte do {date} włącznie.',
     'keepsCost.why.USED_BY':
-      'Pozostaje, bo jego towar trafił dalej do dokumentu {by}, który pozostaje.',
+      'Zachowuje swój koszt, bo jego towar trafił dalej do dokumentu {by}, który pozostaje.',
     'keepsCost.why.CAME_THROUGH':
-      'Pozostaje, bo jego towar przeszedł przez dokument {by}, który pozostaje.',
+      'Zachowuje swój koszt, bo jego towar przeszedł przez dokument {by}, który pozostaje.',
     'keepsCost.why.GOODS_WENT_OUT':
       'Nie trzeba go wprowadzać ponownie.',
     'keepsCost.showAll':

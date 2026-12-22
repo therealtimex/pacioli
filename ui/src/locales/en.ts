@@ -7633,9 +7633,9 @@ export default language({
     'keepsCost.why.CLOSED':
       'It stays because the books are closed up to {date}.',
     'keepsCost.why.USED_BY':
-      'It stays because its goods went on into {by}, which stays.',
+      'It keeps its cost because its goods went on into {by}, which stays.',
     'keepsCost.why.CAME_THROUGH':
-      'It stays because its goods came through {by}, which stays.',
+      'It keeps its cost because its goods came through {by}, which stays.',
     'keepsCost.why.GOODS_WENT_OUT':
       'Nothing has to be done again for it.',
     'keepsCost.showAll':

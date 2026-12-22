@@ -99,7 +99,7 @@ test('issue 281: each reason has its words in each language', async (t) => {
     }
   for (const none of ['USED_BY', 'CAME_THROUGH'] as const)
     t.notOk(
-      /It stays/.test(await said([{ why: none }])),
+      /because/.test(await said([{ why: none }])),
       `${none}, the other one not named: no reason is said`
     );
   t.ok(

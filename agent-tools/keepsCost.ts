@@ -80,9 +80,13 @@ function because(k: KeepsCost): string {
     case 'CLOSED':
       return `which stays because the books are closed up to ${k.lockDate}`;
     case 'USED_BY':
-      return k.by ? `which stays because its goods went on into ${k.by}` : '';
+      return k.by
+        ? `which keeps its cost because its goods went on into ${k.by}, which stays`
+        : '';
     case 'CAME_THROUGH':
-      return k.by ? `which stays because its goods came through ${k.by}` : '';
+      return k.by
+        ? `which keeps its cost because its goods came through ${k.by}, which stays`
+        : '';
     case 'GOODS_WENT_OUT':
       return 'which would have cost something else without it, and needs nothing done again';
   }

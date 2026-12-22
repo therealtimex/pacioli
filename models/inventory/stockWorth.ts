@@ -580,9 +580,14 @@ export async function worthOnCancel(
   // Without those that can go it may be enough: that is asked again.
   const open = cancelFirst.filter((d, i) => !whys[i]);
   if (open.length) return { what, cancelFirst: open };
+  // Only of one that was asked and stays: that it can't be done again.
+  const why = whys[0] ?? '';
+  const said = stays.has(labelOf(cancelFirst[0]))
+    ? staysWords(why)
+    : `The goods went out later at a cost that counted on it: ${why}.`;
   return {
     what,
-    final: `${what} ${staysWords(whys[0] ?? '')} ${NO_STEPS}`,
+    final: `${what} ${said} ${NO_STEPS}`,
     by: cancelFirst[0],
     cancelFirst: [],
   };
