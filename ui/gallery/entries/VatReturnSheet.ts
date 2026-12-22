@@ -5,6 +5,8 @@ import type { VatReturn } from '../../src/lib/vatReturn';
 import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
 import {
+  VAT_RETURN_CHANGED,
+  VAT_RETURN_TOO_LITTLE,
   VAT_RETURN_NOTHING,
   VAT_RETURN_USD_FCT,
   VAT_RETURN_OCTOBER,
@@ -39,6 +41,19 @@ export default defineEntry({
   about:
     'Vietnam’s VAT return 01/GTGT, a preview (issue 109): the form’s indicators [21]–[43] in its own order with their printed labels, the lines from a secondary source marked, what the books don’t tell, and the tie to 33311 and 1331 with each difference named by its entry.',
   states: [
+    {
+      id: 'changed-long',
+      kind: 'other',
+      label:
+        'Changed since earlier versions: twelve lines, both kinds, and an earlier period (issues 289, 291)',
+      render: () => sheet(VAT_RETURN_CHANGED),
+    },
+    {
+      id: 'changed-too-little',
+      kind: 'other',
+      label: 'Changed since earlier versions: a missed sale, nine lines',
+      render: () => sheet(VAT_RETURN_TOO_LITTLE),
+    },
     {
       id: 'usd-fct',
       kind: 'other',

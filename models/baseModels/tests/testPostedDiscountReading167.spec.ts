@@ -179,8 +179,10 @@ const COUNTRIES: Country[] = [
       ]),
     // Master, discounting off: 1,134,400 at 10% and 1,098,594 at 0%.
     want: [
-      ['Probe Cash', '375000', '0'],
-      ['Probe Std', '1120369', '112037'],
+      // Probe Std, a company's own template at 10%: at its rate (issue 289).
+      // So is Probe Cash, whose VAT waits for the payment (issue 296): its
+      // 375,000 is 340,909 and 34,091.
+      ['10', '1461278', '146128'],
       ['Probe Zero', '1112625', '0'],
       ['Probe In', '446636', '44664'],
     ],

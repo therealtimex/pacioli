@@ -47,6 +47,8 @@ import type { Fyo } from 'fyo';
 import { MICRO_GROUPS } from 'regional/vnMicro';
 import { microSpans } from '../books/microSpans';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import { HeldTaxRow, heldTaxRows } from 'models/baseModels/Invoice/heldTaxRows';
+import { accountSideOf } from 'models/baseModels/Tax/taxSide';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import {
   getVatInvoiceList,
@@ -60,6 +62,13 @@ import { ledgerDateToISO } from '../money';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 import { VAT_CUT_LISTED_NOTE, vatCutListed } from '../vatCut';
+import {
+  EARLIER_PERIOD_CHANGED,
+  EARLIER_PERIOD_CHANGED_WORDS,
+  earlierPeriodChanged,
+  shownBeforeUntil,
+  vatReturnChanges,
+} from '../vatReturnChanges';
 import { vatSideIssues } from '../vatReturnSides';
 import {
   DocumentVnd,
@@ -168,6 +177,38 @@ function stated(name: string, value: string | undefined): Units | null {
   return v;
 }
 
+/** Issue 289: what the return counts from the company's own sales templates. */
+function countedOwnTemplates(
+  sales: VatListResult,
+  format: (v: Units) => string
+) {
+  const found = new Map<
+    string,
+    { rate: string; documents: string[]; net: Units; vat: Units }
+  >();
+  for (const r of sales.rows) {
+    if (!r.ownTemplate) continue;
+    const at = found.get(r.ownTemplate) ?? {
+      rate: r.rate,
+      documents: [],
+      net: ZERO,
+      vat: ZERO,
+    };
+    at.documents.push(r.invoice);
+    at.net += u(r.net);
+    at.vat += u(r.vat);
+    found.set(r.ownTemplate, at);
+  }
+  return [...found].map(([template, { rate, documents, net, vat }]) => ({
+    template,
+    rate,
+    lines: rate === '5' ? ['30', '31'] : ['32', '33'],
+    documents,
+    net: format(net),
+    vat: format(vat),
+  }));
+}
+
 /** The list's total VAT and net for some categories. */
 function sum(list: VatListResult, rates: string[]) {
   let net = ZERO;
@@ -181,6 +222,52 @@ function sum(list: VatListResult, rates: string[]) {
     }
   return { net, vat, invoices };
 }
+
+/** The lines worked out from the two lists and what was stated. */
+function returnFigures(
+  purchases: VatListResult,
+  sales: VatListResult,
+  st: Record<
+    'v22' | 'v37' | 'v38' | 'v39a' | 'v40b' | 'v42' | 'fctBase' | 'fctVat',
+    Units
+  >
+) {
+  const bought = sum(
+    purchases,
+    purchases.byRate.map((r) => r.rate)
+  );
+  const v23 = bought.net + st.fctBase;
+  const v24 = bought.vat + st.fctVat;
+  const v25 = v24;
+  const tenAndEight = sum(sales, ['10', '8']);
+  const five = sum(sales, ['5']);
+  const v26 = sum(sales, ['KCT']).net;
+  const v29 = sum(sales, ['0']).net;
+  const v30 = five.net;
+  const v31 = five.vat;
+  const v32 = tenAndEight.net;
+  const v33 = tenAndEight.vat;
+  const v32a = sum(sales, ['KKKNT']).net;
+  // [32b] and [34a] aren't in the books.
+  const v27 = v29 + v30 + v32 + v32a;
+  const v28 = v31 + v33;
+  const v34 = v26 + v27;
+  const v35 = v28;
+  const v36 = v35 - v25;
+  const x = v36 - st.v22 + st.v37 - st.v38 - st.v39a;
+  const v40a = x >= ZERO ? x : ZERO;
+  const v40 = v40a - st.v40b;
+  const v41 = x < ZERO ? -x : ZERO;
+  const v43 = v41 - st.v42;
+  return {
+    v22: st.v22,
+    ...{ v23, v24, v25, v26, v27, v28, v29, v30, v31, v32, v32a, v33, v34 },
+    ...{ v35, v36, v40a, v40, v41, v43 },
+  };
+}
+
+/** "1332" of "1332 - Thuế …". */
+const codeOfName = (name: string) => name.split(' - ')[0].trim();
 
 interface LedgerRow {
   account: string;
@@ -207,11 +294,69 @@ export async function balanceBefore(
   return b;
 }
 
-/** The period's 33311 / 1331 movements, invoices apart from other entries. */
+/** Input VAT not yet set off before a day: the accounts' and the held rows'. */
+export async function inputVatBefore(
+  fyo: Fyo,
+  inputs: string[],
+  held: HeldTaxRow[],
+  fromDate: string
+): Promise<Units> {
+  let b = ZERO;
+  for (const account of inputs)
+    b += await balanceBefore(fyo, account, fromDate);
+  for (const r of held) if (r.date < fromDate) b += u(r.amount);
+  return b;
+}
+
+/** Of [22]'s figure: the accounts besides 1331 that hold part of it. */
+async function otherInputsBefore(
+  fyo: Fyo,
+  others: string[],
+  held: HeldTaxRow[],
+  fromDate: string
+): Promise<string[]> {
+  const found = new Set<string>();
+  for (const account of others)
+    if ((await balanceBefore(fyo, account, fromDate)) !== ZERO)
+      found.add(account);
+  const holding = new Map<string, Units>();
+  for (const r of held)
+    if (r.date < fromDate)
+      holding.set(r.holding, (holding.get(r.holding) ?? ZERO) + u(r.amount));
+  for (const [account, amount] of holding)
+    if (amount !== ZERO) found.add(account);
+  return [...found].sort();
+}
+
+/**
+ * The chart's input VAT accounts, 1331 first: 1332 (fixed assets) and any
+ * account below them too (issue 291).
+ */
+export async function inputVatAccounts(
+  fyo: Fyo,
+  inp: string
+): Promise<string[]> {
+  const leaves = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { isGroup: false, rootType: 'Asset' },
+  })) as { name: string }[];
+  const others: string[] = [];
+  for (const { name } of leaves)
+    if (name !== inp && (await accountSideOf(fyo, name)) === 'purchase')
+      others.push(name);
+  return [inp, ...others.sort()];
+}
+
+/**
+ * The period's 33311 / 1331 movements, invoices apart from other entries.
+ * `inputs` are the input VAT accounts, 1331 first. `held` are the tax rows
+ * that hold input VAT until payment (issue 291): a bill's counts on its date,
+ * and what a settlement moves from there is no difference.
+ */
 export async function ledgerTie(
   fyo: Fyo,
   out: string,
-  inp: string,
+  inputs: string[],
   fromDate: string,
   toDate: string,
   declared: { output: Units; input: Units },
@@ -220,8 +365,11 @@ export async function ledgerTie(
   // issue 111 (task vn11), books in another currency: the entries whose VAT
   // withheld is in [24]. What they credit 33311 is expected on 1331, as the
   // VND books' [24] already expects it.
-  fctInReturn: Set<string> | null = null
+  fctInReturn: Set<string> | null = null,
+  held: HeldTaxRow[] = []
 ) {
+  const [inp] = inputs;
+  const isInput = new Set(inputs);
   const rows = (
     (await fyo.db.getAllRaw('AccountingLedgerEntry', {
       fields: [
@@ -232,7 +380,7 @@ export async function ledgerTie(
         'referenceName',
         'date',
       ],
-      filters: { account: ['in', [out, inp]], reverted: false } as never,
+      filters: { account: ['in', [out, ...inputs]], reverted: false } as never,
     })) as unknown as LedgerRow[]
   ).filter((r) => {
     const d = ledgerDateToISO(r.date) ?? '';
@@ -266,6 +414,20 @@ export async function ledgerTie(
     const key = `${r.referenceType}\u0000${r.referenceName}`;
     byDoc.set(key, [...(byDoc.get(key) ?? []), r]);
   }
+  // The held rows: a bill's VAT comes in, a settlement's goes out again.
+  const released = new Map<string, Units>();
+  const heldIn = held.filter((r) => r.date >= fromDate && r.date <= toDate);
+  const releasedOut = new Map<string, Units>();
+  for (const r of heldIn) {
+    // Issue 296: a sale's VAT held for 33311, credit less debit.
+    const output = r.releasedTo === out;
+    if (output) outputLedger -= u(r.amount);
+    else inputLedger += u(r.amount);
+    if (isInvoice(r.schemaName)) continue;
+    const key = `${r.schemaName}\u0000${r.name}`;
+    const of = output ? releasedOut : released;
+    of.set(key, (of.get(key) ?? ZERO) + u(r.amount));
+  }
   const settlements: Record<string, unknown>[] = [];
   const differences: Record<string, unknown>[] = [];
   const fct: Record<string, unknown>[] = [];
@@ -279,6 +441,15 @@ export async function ledgerTie(
       if (r.account === out) outNet += u(r.credit) - u(r.debit);
       else inNet += u(r.debit) - u(r.credit);
     }
+    // Issue 291: what it moved from the held rows is in both.
+    inNet += released.get(key) ?? ZERO;
+    outNet -= releasedOut.get(key) ?? ZERO;
+    if (
+      (released.has(key) || releasedOut.has(key)) &&
+      inNet === ZERO &&
+      outNet === ZERO
+    )
+      continue;
     // agent r186: the parties on the document's payable lines.
     const parties = new Set(
       (
@@ -334,7 +505,7 @@ export async function ledgerTie(
       let paid = ZERO;
       let received = ZERO;
       for (const r of all) {
-        if (r.account === out || r.account === inp) continue;
+        if (r.account === out || isInput.has(r.account)) continue;
         if (!moneyAccounts.has(r.account)) settles = false;
         if (refund ? u(r.credit) > ZERO : u(r.debit) > ZERO) settles = false;
         paid += u(r.credit);
@@ -360,6 +531,17 @@ export async function ledgerTie(
       inputLedger -= inNet;
     } else differences.push(row);
   }
+  const others = [
+    ...new Set([
+      ...rows.map((r) => r.account).filter((a) => a !== inp && isInput.has(a)),
+      ...heldIn.filter((r) => r.releasedTo !== out).map((r) => r.holding),
+    ]),
+  ].sort();
+  const heldOutput = [
+    ...new Set(
+      heldIn.filter((r) => r.releasedTo === out).map((r) => r.holding)
+    ),
+  ].sort();
   const outDiff = outputLedger - declared.output;
   const input = declared.input + fctExpected;
   const inDiff = inputLedger - input;
@@ -367,12 +549,15 @@ export async function ledgerTie(
     ties: outDiff === ZERO && inDiff === ZERO,
     outputVat: {
       account: out,
+      ...(heldOutput.length ? { otherAccounts: heldOutput } : {}),
       ledger: money(outputLedger),
       declared28: money(declared.output),
       difference: money(outDiff),
     },
     inputVat: {
       account: inp,
+      // Issue 291: the others that moved, and those that hold it.
+      ...(others.length ? { otherAccounts: others } : {}),
       ledger: money(inputLedger),
       declared24: money(input),
       difference: money(inDiff),
@@ -409,7 +594,7 @@ export const getVatReturnTool: ReadTool = {
   name: 'get_vat_return',
   kind: 'read',
   description:
-    'Vietnam (#109, preview): the VAT return 01/GTGT (deduction method, Circular 89/2026/TT-BTC form, periods from 2026-07) for a month ("YYYY-MM") or a quarter ("YYYY-Qn"), read-only, from the VAT lists (get_vat_invoice_list) and the ledger. Refused (VAT_RETURN_NOT_BY_DEDUCTION) when a micro-enterprise is in tax group 1 or 2 all period: it pays VAT as a % of revenue and files 04/GTGT. When only part of the period is in group 1 or 2, the return is given and `percentOfRevenueDays` names those days: the figures include them, so say so and send the owner to an accountant. `indicators` by the form\'s numbers, each with its Vietnamese label and value: [21] nothing bought or sold; [22] carried forward in (carriedForwardIn, else the ledger: 1331 less 33311 the day before, when more than zero); [23]/[24] purchases and their VAT (every purchase invoice; the VAT is what was posted to 1331); [25] deductible = [24] (the books carry input VAT on 1331 only when deducted); [26] KCT sales; [29] 0%; [30]/[31] 5%; [32]/[33] 10% and 8% (8% with its reduced tax: the form has no 8% line; basis "secondary", parts apart in `reducedRate`); [32a] KKKNT; [27], [28], [34], [35], [36] by the printed formulas; [37], [38], [39a], [40b], [42] as stated, else 0; [40a]/[40] payable or [41]/[43] to carry forward. `notFilled` names what the books don\'t tell ([23a]/[24a] imports, [32b], [34a], and any of [37]/[38]/[39a]/[40b] not stated). `ledger` ties [28] to 33311 and [24] to 1331 over the period, leaving out entries that only settle VAT (offset with 1331, payment from bank or cash; listed) and naming each other entry as a difference (`ties` false). `fctContractors` (agent r186, optional, as get_fct_return’s `contractors`): their VAT withheld goes into [23] (get_fct_return’s (7)) and [24]/[25] ((9)) in the month withheld, `ofWhichFct` on those lines and `fctInput` (basis "secondary": Circular 89/2026’s notes on it are unread; deductible with the payment voucher), and their entries’ 33311 is left out of the [28] tie (`ledger.fct`); FCT_VAT_NOT_ON_1331 when their entries’ 1331 isn’t that VAT, FCT_UNDECIDED for a contractor not yet decided. `issues`: sales with no VAT category (left out of every line); and, by document, the invoices whose tax template puts them on the wrong lines or on none (issue 261; the figures aren’t changed, so tell the owner): BILLS_ON_SALES_VAT (VAT on 33311: too much in [23], none in [24]), BILLS_VAT_NOT_READ (on 1332), BILLS_VAT_HELD (held until paid, on 1388), SALES_ON_PURCHASE_VAT and SALES_ON_PURCHASE_VAT_COUNTED (on 1331), SALES_ON_OWN_TEMPLATE and SALES_ON_UNKNOWN_TEMPLATE (in no line; don’t cancel a sale that is right in the books). Each has `documents`, `vat`, `net` where left out, and `notes: true` for credit or debit notes of another period’s invoices, where the difference is the other way. `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese TT133 companies only (BUSINESS_RULE_VIOLATION, details.reason VAT_RETURN_NOT_VIETNAM_TT133, otherwise); on foreign-currency books the form reads each invoice in VND (as entered or at its recorded VND rate), ledger ties in the books currency, and [22] defaults to 0 unless carriedForwardIn is stated in VND. Missing document rates: VALIDATION_ERROR, reason VND_RATE_MISSING; record them with set_vnd_rates; changed rates and sources are in vndFrom.documents; a period before 2026-07: BUSINESS_RULE_VIOLATION, details.reason VAT_RETURN_FORM_NOT_VERIFIED. #128 (task fc1): `fctContractors` not passed is the owner’s list saved on the VAT return page (for the period’s year, or the nearest earlier year saved); `choices.fctContractors` says which (argument, saved with savedFor, savedOn and actionId, or none); a saved party since deleted is left out with issue FCT_SAVED_CONTRACTOR_GONE; `fctCandidates` lists the parties marked as foreign contractors, those with VAT withheld on their payable in the period and those in use, with their stored terms (`notDecided` names the missing ones).',
+    'Vietnam (#109, preview): the VAT return 01/GTGT (deduction method, Circular 89/2026/TT-BTC form, periods from 2026-07) for a month ("YYYY-MM") or a quarter ("YYYY-Qn"), read-only, from the VAT lists (get_vat_invoice_list) and the ledger. Refused (VAT_RETURN_NOT_BY_DEDUCTION) when a micro-enterprise is in tax group 1 or 2 all period: it pays VAT as a % of revenue and files 04/GTGT. When only part of the period is in group 1 or 2, the return is given and `percentOfRevenueDays` names those days: the figures include them, so say so and send the owner to an accountant. `indicators` by the form\'s numbers, each with its Vietnamese label and value: [21] nothing bought or sold; [22] carried forward in (carriedForwardIn, else the ledger: 1331, 1332 and held input VAT less 33311 the day before, when more than zero); [23]/[24] purchases and their VAT (every purchase invoice; the VAT is what was posted to 1331 or 1332, and what a bill holds until it is paid, such as on 1388, in the bill\'s month: issue 291); [25] deductible = [24] (the books carry input VAT on 1331 and 1332 only when deducted); [26] KCT sales; [29] 0%; [30]/[31] 5%; [32]/[33] 10% and 8% (8% with its reduced tax: the form has no 8% line; basis "secondary", parts apart in `reducedRate`); [32a] KKKNT; [27], [28], [34], [35], [36] by the printed formulas; [37], [38], [39a], [40b], [42] as stated, else 0; [40a]/[40] payable or [41]/[43] to carry forward. `notFilled` names what the books don\'t tell ([23a]/[24a] imports, [32b], [34a], and any of [37]/[38]/[39a]/[40b] not stated). `ledger` ties [28] to 33311 and [24] to 1331 over the period, leaving out entries that only settle VAT (offset with 1331, payment from bank or cash; listed) and naming each other entry as a difference (`ties` false). `fctContractors` (agent r186, optional, as get_fct_return’s `contractors`): their VAT withheld goes into [23] (get_fct_return’s (7)) and [24]/[25] ((9)) in the month withheld, `ofWhichFct` on those lines and `fctInput` (basis "secondary": Circular 89/2026’s notes on it are unread; deductible with the payment voucher), and their entries’ 33311 is left out of the [28] tie (`ledger.fct`); FCT_VAT_NOT_ON_1331 when their entries’ 1331 isn’t that VAT, FCT_UNDECIDED for a contractor not yet decided. `issues`: sales with no VAT category (left out of every line); and, by document, the invoices whose tax template puts them on the wrong lines or on none (issue 261; the figures aren’t changed, so tell the owner): BILLS_ON_SALES_VAT (VAT on 33311: too much in [23], none in [24]), BILLS_VAT_HELD (held until paid, such as on 1388: counted, but it may be held for another reason), SALES_ON_PURCHASE_VAT and SALES_ON_PURCHASE_VAT_COUNTED (on 1331), SALES_ON_OWN_TEMPLATE and SALES_ON_UNKNOWN_TEMPLATE (in no line; don’t cancel a sale that is right in the books). `changes` (issues 289 and 291), only for a period that began before this file was updated from version 0.4.43 or earlier, when it differs from what that version showed: the `lines` before and now, the `causes` with their documents, `effect` (tooLittle, tooMuch, tooMuchSales, carried, both, selfPaid: VAT the company owes itself, deductible only once declared and paid; `otherChanges` when the period has others beside it; `paidMonthToo` when a sale’s VAT was held, so the month it was paid may need correcting too) and a `message` with what to do; it is never a record of what was filed, so ask the owner what they filed. `ownTemplates`: the sales on the company’s own templates that are on a line, by template, with their documents. `otherAccounts`, on [22] and on `ledger.inputVat`: the accounts besides 1331 that are in the figure (1332, or the one that holds VAT until payment). A sale whose VAT is held until the customer pays (issue 296, such as on 3388) counts in its own month in the same way: `heldOutputAccounts` on [22] and `otherAccounts` on `ledger.outputVat` name that account. `issues` also has EARLIER_PERIOD_CHANGED ([22] from the books can hold VAT that an earlier filed return left out: pass the filed [43] as carriedForwardIn). Each of the issues on wrong lines has `documents`, `vat`, `net` where left out, and `notes: true` for credit or debit notes of another period’s invoices, where the difference is the other way. `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese TT133 companies only (BUSINESS_RULE_VIOLATION, details.reason VAT_RETURN_NOT_VIETNAM_TT133, otherwise); on foreign-currency books the form reads each invoice in VND (as entered or at its recorded VND rate), ledger ties in the books currency, and [22] defaults to 0 unless carriedForwardIn is stated in VND. Missing document rates: VALIDATION_ERROR, reason VND_RATE_MISSING; record them with set_vnd_rates; changed rates and sources are in vndFrom.documents; a period before 2026-07: BUSINESS_RULE_VIOLATION, details.reason VAT_RETURN_FORM_NOT_VERIFIED. #128 (task fc1): `fctContractors` not passed is the owner’s list saved on the VAT return page (for the period’s year, or the nearest earlier year saved); `choices.fctContractors` says which (argument, saved with savedFor, savedOn and actionId, or none); a saved party since deleted is left out with issue FCT_SAVED_CONTRACTOR_GONE; `fctCandidates` lists the parties marked as foreign contractors, those with VAT withheld on their payable in the period and those in use, with their stored terms (`notDecided` names the missing ones).',
   input: vatReturnInput,
   async run(ctx, args: VatReturnArgs) {
     const { fyo } = ctx;
@@ -594,12 +779,32 @@ export const getVatReturnTool: ReadTool = {
       ? await readList('purchase', true)
       : purchases;
 
+    // Issue 291: the input VAT accounts, and the tax rows held for them.
+    const inputs = await inputVatAccounts(fyo, inAccount.name);
+    const allHeld = await heldTaxRows(fyo);
+    const held = allHeld.filter((r) => inputs.includes(r.releasedTo));
+    // Issue 296: and the sales' VAT held for 33311.
+    const heldOut = allHeld.filter((r) => r.releasedTo === outAccount.name);
+
     // [22]
     const net22 =
-      (await balanceBefore(fyo, inAccount.name, p.fromDate)) +
+      (await inputVatBefore(fyo, inputs, [...held, ...heldOut], p.fromDate)) +
       (await balanceBefore(fyo, outAccount.name, p.fromDate));
     const fromLedger22 = !foreignBooks && net22 > ZERO ? net22 : ZERO;
     const v22 = st[22] ?? fromLedger22;
+    const others22 =
+      foreignBooks || st[22] !== null
+        ? []
+        : await otherInputsBefore(fyo, inputs.slice(1), held, p.fromDate);
+    const heldOut22 =
+      foreignBooks || st[22] !== null
+        ? []
+        : await otherInputsBefore(fyo, [], heldOut, p.fromDate);
+    // What earlier versions had here: 1331 alone, nothing held.
+    const old22 =
+      (await inputVatBefore(fyo, inputs.slice(0, 1), [], p.fromDate)) +
+      (await balanceBefore(fyo, outAccount.name, p.fromDate));
+    const before22 = st[22] ?? (!foreignBooks && old22 > ZERO ? old22 : ZERO);
 
     // agent r186 (lead's answer B(i)): the VAT withheld for the named
     // foreign contractors, from get_fct_return, month by month.
@@ -673,14 +878,49 @@ export const getVatReturnTool: ReadTool = {
       }
     }
 
-    // Purchases
-    const allPurchases = sum(
-      purchases,
-      purchases.byRate.map((r) => r.rate)
-    );
-    const v23 = allPurchases.net + fctBase;
-    const v24 = allPurchases.vat + fctVat;
-    const v25 = v24;
+    const stated0 = {
+      v22,
+      v37: st[37] ?? ZERO,
+      v38: st[38] ?? ZERO,
+      v39a: st['39a'] ?? ZERO,
+      v40b: st['40b'] ?? ZERO,
+      v42: st[42] ?? ZERO,
+      fctBase,
+      fctVat,
+    };
+    const figures = returnFigures(purchases, sales, stated0);
+    const { v23, v24, v25 } = figures;
+    // Issues 289 and 291: what earlier versions showed, where it differs.
+    const until = await shownBeforeUntil(fyo, args.period.includes('Q'));
+    const before =
+      until && p.fromDate < until && (sales.recounted || purchases.recounted)
+        ? {
+            purchases: await getVatInvoiceList(fyo, {
+              kind: 'purchase',
+              ...range,
+              asBefore: true,
+            }),
+            sales: await getVatInvoiceList(fyo, {
+              kind: 'sales',
+              ...range,
+              asBefore: true,
+            }),
+          }
+        : null;
+    const changes = before
+      ? vatReturnChanges(
+          args.period,
+          returnFigures(before.purchases, before.sales, {
+            ...stated0,
+            v22: before22,
+          }),
+          // This period's own change: with the [22] shown before.
+          returnFigures(purchases, sales, { ...stated0, v22: before22 }),
+          figures,
+          { purchases, sales },
+          money
+        )
+      : null;
     const withoutVat = purchases.byRate
       .filter((r) => u(r.vat) === ZERO)
       .map((r) => ({
@@ -689,34 +929,12 @@ export const getVatReturnTool: ReadTool = {
         net: money(u(r.net)),
       }));
 
-    // Sales
-    const kct = sum(sales, ['KCT']);
-    const zero = sum(sales, ['0']);
-    const five = sum(sales, ['5']);
     const ten = sum(sales, ['10']);
     const eight = sum(sales, ['8']);
-    const kkknt = sum(sales, ['KKKNT']);
     const none = sum(sales, ['none']);
-    const v26 = kct.net;
-    const v29 = zero.net;
-    const v30 = five.net;
-    const v31 = five.vat;
-    const v32 = ten.net + eight.net;
-    const v33 = ten.vat + eight.vat;
-    const v32a = kkknt.net;
-    const v32b = ZERO;
-    const v34a = ZERO;
-    const v27 = v29 + v30 + v32 + v32a - v32b;
-    const v28 = v31 + v33;
-    const v34 = v26 + v27 + v34a;
-    const v35 = v28;
-    const v36 = v35 - v25;
-    const v37 = st[37] ?? ZERO;
-    const v38 = st[38] ?? ZERO;
-    const v39a = st['39a'] ?? ZERO;
-    const x = v36 - v22 + v37 - v38 - v39a;
-    const v40a = x >= ZERO ? x : ZERO;
-    const v40b = st['40b'] ?? ZERO;
+    const { v26, v27, v28, v29, v30, v31, v32, v32a, v33, v34 } = figures;
+    const { v35, v36, v40a, v40, v41, v43 } = figures;
+    const { v37, v38, v39a, v40b, v42 } = stated0;
     if (v40b > v40a)
       throw fieldError(
         'investmentOffset',
@@ -724,9 +942,6 @@ export const getVatReturnTool: ReadTool = {
           v40a
         )} (the form: [40b] ≤ [40a])`
       );
-    const v40 = v40a - v40b;
-    const v41 = x < ZERO ? -x : ZERO;
-    const v42 = st[42] ?? ZERO;
     if (v42 > v41)
       throw fieldError(
         'refundRequested',
@@ -734,7 +949,6 @@ export const getVatReturnTool: ReadTool = {
           v41
         )} (the form: [42] ≤ [41])`
       );
-    const v43 = v41 - v42;
     const v21 =
       sales.rows.length === 0 &&
       purchases.rows.length === 0 &&
@@ -773,7 +987,11 @@ export const getVatReturnTool: ReadTool = {
         // r182 (verifier r136 S3-2): when the ledger's figure isn't the last
         // return's [43].
         ...(!foreignBooks && st[22] === null
-          ? { caveat: LEDGER_22_CAVEAT }
+          ? {
+              caveat: LEDGER_22_CAVEAT,
+              ...(others22.length ? { otherAccounts: others22 } : {}),
+              ...(heldOut22.length ? { heldOutputAccounts: heldOut22 } : {}),
+            }
           : {}),
       }),
       line('23', 'Giá trị hàng hóa, dịch vụ mua vào', v23, fctPart(fctBase)),
@@ -891,7 +1109,25 @@ export const getVatReturnTool: ReadTool = {
         })),
     ];
 
+    const ownTemplates = countedOwnTemplates(sales, money);
+
     const issues: Record<string, unknown>[] = [];
+    if (
+      !foreignBooks &&
+      st[22] === null &&
+      until &&
+      (await earlierPeriodChanged(
+        fyo,
+        p.fromDate < until ? p.fromDate : until,
+        inputs.slice(1),
+        [...held, ...heldOut],
+        outAccount.name
+      ))
+    )
+      issues.push({
+        code: EARLIER_PERIOD_CHANGED,
+        message: EARLIER_PERIOD_CHANGED_WORDS,
+      });
     if (none.invoices)
       issues.push({
         code: 'SALES_WITHOUT_VAT_CATEGORY',
@@ -909,13 +1145,13 @@ export const getVatReturnTool: ReadTool = {
     // Issue 261 (289, 291): invoices whose tax template puts them on the wrong
     // lines, or on none. Named, never recomputed.
     issues.push(
-      ...(await vatSideIssues(fyo, { purchases, sales }, money, fctNamed))
+      ...(await vatSideIssues(fyo, { purchases, sales }, money, fctNamed, held))
     );
 
     const tie = await ledgerTie(
       fyo,
       outAccount.name,
-      inAccount.name,
+      inputs,
       p.fromDate,
       p.toDate,
       {
@@ -934,7 +1170,8 @@ export const getVatReturnTool: ReadTool = {
                 })
               )
           )
-        : null
+        : null,
+      [...held, ...heldOut]
     );
     // agent r186: a withholding for an unnamed party looks like a foreign
     // contractor's VAT; say how to name it.
@@ -944,11 +1181,15 @@ export const getVatReturnTool: ReadTool = {
     if (!tie.ties)
       issues.push({
         code: 'LEDGER_DIFFERS',
-        message: `The ledger differs from the return: 33311 ${
-          tie.outputVat.ledger
-        } against [28] ${tie.outputVat.declared28}, 1331 ${
-          tie.inputVat.ledger
-        } against [24] ${
+        message: `The ledger differs from the return: ${[
+          '33311',
+          ...(tie.outputVat.otherAccounts ?? []).map(codeOfName),
+        ].join(' + ')} ${tie.outputVat.ledger} against [28] ${
+          tie.outputVat.declared28
+        }, ${[
+          '1331',
+          ...(tie.inputVat.otherAccounts ?? []).map(codeOfName),
+        ].join(' + ')} ${tie.inputVat.ledger} against [24] ${
           tie.inputVat.declared24
         }; the entries in ledger.differences are on those accounts but not on an invoice in the VAT lists.${
           partyWithheld.length
@@ -1095,6 +1336,9 @@ export const getVatReturnTool: ReadTool = {
       ...(afterCut.length
         ? { vatCut: { note: VAT_CUT_LISTED_NOTE, invoices: afterCut } }
         : {}),
+      // Issue 289: the company's own sales templates, counted by their rate.
+      ...(ownTemplates.length ? { ownTemplates } : {}),
+      ...(changes ? { changes } : {}),
       purchasesWithoutVat: withoutVat,
       // agent r186 (lead's answer B(i)): FCT VAT as input, secondary.
       fctInput: fctList.length

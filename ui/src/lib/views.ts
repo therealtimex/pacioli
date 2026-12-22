@@ -563,6 +563,8 @@ export interface VatListView {
     taxId: string | null;
     isReturn: boolean;
     rate: string;
+    /** Issue 289: the company's own template the rate was read from. */
+    ownTemplate?: string;
     net: string;
     vat: string;
     foreignBasis?: {
