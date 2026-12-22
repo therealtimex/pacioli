@@ -190,7 +190,7 @@ async function linesAsked(
     const purposes = (targets[0]?.purposes ?? []).filter((x) =>
       targets.every((l) =>
         l.purposes.some(
-          (y) => y.purpose === x.purpose && `${y.names}` === `${x.names}`
+          (y) => y.purpose === x.purpose && y.names.join() === x.names.join()
         )
       )
     );

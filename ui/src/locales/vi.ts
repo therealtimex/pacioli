@@ -11122,9 +11122,9 @@ export default language({
     'dist.a.mark':
       '{document}, tài khoản {account}, {amount}: {purpose}',
     'dist.a.markMember':
-      '{document}, {account}, {amount}: {purpose} (thành viên: {name})',
+      '{document}, tài khoản {account}, {amount}: {purpose} (thành viên: {name})',
     'dist.a.markHousehold':
-      '{document}, {account}, {amount}: {purpose} (hộ gia đình của {name})',
+      '{document}, tài khoản {account}, {amount}: {purpose} (hộ gia đình của {name})',
     'dist.a.unreadable':
       'Pacioli không đọc được câu trả lời này cho năm {year}, nên không tính đến.',
     'dist.a.tax':

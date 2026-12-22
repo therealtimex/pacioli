@@ -11941,9 +11941,9 @@ export default language({
     'dist.a.mark':
       '{document}, konto {account}, {amount}: {purpose}',
     'dist.a.markMember':
-      '{document}, {account}, {amount}: {purpose} (członek: {name})',
+      '{document}, konto {account}, {amount}: {purpose} (członek: {name})',
     'dist.a.markHousehold':
-      '{document}, {account}, {amount}: {purpose} (gospodarstwo domowe członka: {name})',
+      '{document}, konto {account}, {amount}: {purpose} (gospodarstwo domowe członka: {name})',
     'dist.a.unreadable':
       'Pacioli nie może odczytać tej odpowiedzi za {year}, więc się nie liczy.',
     'dist.a.tax':
