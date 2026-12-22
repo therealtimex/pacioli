@@ -1314,6 +1314,22 @@ test('fa6 page: a Match that was refused is answered: if the entry then goes, th
   }
 });
 
+test('fa6 page: a Match that was recorded is answered: taken back and reviewed again, if the entry then goes, the page says nothing was recorded', async (t) => {
+  const { m, s } = await open();
+  try {
+    await review(m, 'JV-1007');
+    s.post = async () => ({ match: { id: 'x', action: 'matched' } });
+    await send(m.one('match-form'));
+    // Taken back meanwhile by somebody: listed as before.
+    await review(m, 'JV-1007', 'Ghi chú khác (synthetic)');
+    wrote(s);
+    await press(m.one('refresh'));
+    t.match(m.text('match-said'), /Nothing was recorded/);
+  } finally {
+    m.unmount();
+  }
+});
+
 test('fa6 page: no answer, then a second Confirm is refused: the first may still have been recorded', async (t) => {
   const { m, s } = await open();
   try {

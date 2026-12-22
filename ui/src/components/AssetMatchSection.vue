@@ -455,9 +455,8 @@ async function confirm() {
       !unsure && err instanceof ApiError
         ? refusalOf(err.code, err.details, c.entry, nameOf)
         : null;
-    // An answer to this one says nothing of an earlier one that got none.
-    if (unsure) unanswered.add(key(c.entry));
-    else if (!before) unanswered.delete(key(c.entry));
+    // A refusal answers this one, not an earlier one that got no answer.
+    if (!unsure && !before) unanswered.delete(key(c.entry));
     const old = !!r && provesOld('matched', r.reason);
     const words = unsure
       ? t('assets.match.noAnswer.match', { entry: c.entry })
