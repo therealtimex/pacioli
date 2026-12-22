@@ -2722,9 +2722,13 @@ export default language({
     'vatReturn.issue.saleAtTill':
       'Sprzedaży z kasy nie można anulować. Jeśli jej okres jeszcze trwa, przyjmij zwrot w kasie i nabij ją ponownie. Jeśli się skończył, zapytaj księgowego.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE':
-      'Te faktury sprzedaży używają własnego szablonu podatku firmy, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, do których pozycji należą, i dodaj je przed złożeniem.',
+      'Te faktury sprzedaży używają własnego szablonu podatku firmy, z którego nie wynika, do których pozycji należą, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jednym wierszem na 33311, ze stawką 10%, 8% lub 5%, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, do których pozycji należą, i dodaj je przed złożeniem.',
+    'vatReturn.issue.SALES_ON_OWN_TEMPLATE.owner':
+      'Te faktury sprzedaży używają własnego szablonu podatku firmy, z którego nie wynika, do których pozycji należą, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jedną stawką 10%, 8% lub 5%, która trafia prosto do VAT od sprzedaży, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, do których pozycji należą, i dodaj je przed złożeniem.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes':
-      'Te korekty sprzedaży używają własnego szablonu podatku firmy, więc ta deklaracja ich nie odejmuje: {net} przed podatkiem i {vat} VAT. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, od których pozycji je odjąć przed złożeniem.',
+      'Te korekty sprzedaży używają własnego szablonu podatku firmy, więc ta deklaracja ich nie odejmuje: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jednym wierszem na 33311, ze stawką 10%, 8% lub 5%, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, od których pozycji je odjąć przed złożeniem.',
+    'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes.owner':
+      'Te korekty sprzedaży używają własnego szablonu podatku firmy, więc ta deklaracja ich nie odejmuje: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jedną stawką 10%, 8% lub 5%, która trafia prosto do VAT od sprzedaży, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, od których pozycji je odjąć przed złożeniem.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE':
       'Te faktury sprzedaży używają szablonu podatku, którego ta deklaracja nie zna, więc je pomija: {net} przed podatkiem i {vat} VAT. Zapytaj księgowego, do których pozycji należą, i dodaj je przed złożeniem.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':
@@ -2739,10 +2743,14 @@ export default language({
       'Jeśli ich brakowało, za {period} zadeklarowano o {amount} za mało VAT. Zapytaj wkrótce księgowego o korektę deklaracji za ten okres. Dodatkowy podatek płaci się z odsetkami za zwłokę i ważne jest, by zrobić to, zanim urząd skarbowy zapowie kontrolę.',
     'vatReturn.changes.tooMuch':
       'Jeśli tego VAT brakowało, za {period} zadeklarowano o {amount} za dużo podatku do zapłaty. Nie składaj tego okresu ponownie, zanim zapytasz księgowego. Pominięty VAT naliczony zwykle wykazuje się w deklaracji za okres, w którym go znaleziono, w polu [38], zanim urząd skarbowy zapowie kontrolę.',
+    'vatReturn.changes.tooMuchSales':
+      'Jeśli ich brakowało, za {period} zadeklarowano o {amount} za dużo VAT. Zapytaj księgowego o korektę deklaracji za ten okres i o nadpłacony podatek.',
+    'vatReturn.changes.selfPaid':
+      '{amount} z tej kwoty to VAT, który firma sama musi zapłacić od zakupu, na przykład od usługi z zagranicy. Nie ma go w [28]. Można go odliczyć tylko wtedy, gdy został zadeklarowany i zapłacony. Zapytaj księgowego, zanim go odliczysz lub poprawisz złożoną deklarację.',
     'vatReturn.changes.carried':
       'Podatek do zapłaty za {period} się nie zmienia, tylko VAT przeniesiony na następny okres: przedtem {before}, teraz {now}. Jeśli ta deklaracja jest złożona, zapytaj księgowego. Różnicę zwykle wykazuje się w deklaracji za okres, w którym ją znaleziono: w [38], jeśli VAT przeniesiony rośnie, w [37], jeśli maleje.',
     'vatReturn.changes.both':
-      'W tym okresie pominięto i sprzedaż, i VAT naliczony, a poprawia się je być może w różnych deklaracjach. Jeśli jest złożony, zapytaj księgowego, jak poprawić każdą z tych rzeczy.',
+      'W tym okresie zmienił się i VAT od sprzedaży, i VAT naliczony, a poprawia się je być może w różnych deklaracjach. Jeśli jest złożony, zapytaj księgowego, jak poprawić każdą z tych rzeczy.',
     'vatReturn.changes.title':
       'Kwoty za {period} się zmieniły',
     'vatReturn.changes.link':
@@ -2767,8 +2775,10 @@ export default language({
       'Sprzedaż na twoich własnych szablonach podatku: {net} przed podatkiem, {vat} VAT.',
     'vatReturn.changes.why.inputVat':
       'VAT naliczony na 1332 lub wstrzymany do zapłaty faktury: {vat}.',
+    'vatReturn.changes.why.inputVat.owner':
+      'VAT naliczony od środków trwałych lub wstrzymany do zapłaty faktury: {vat}.',
     'vatReturn.changes.why.reverseCharge':
-      'Faktury z odwrotnym obciążeniem: ich wartość w [23] to teraz kwota płacona dostawcy.',
+      'Faktury z VAT, którego nie płaci się dostawcy: ich wartość w [23] to teraz kwota płacona dostawcy.',
     'vatReturn.changes.why.mixedSale':
       'Sprzedaż z pozycją na podatku od zakupów: pozostałe pozycje zachowują teraz własny VAT.',
     'vatReturn.issue.ledgerDiffers': 'Księga różni się od deklaracji: zobacz uzgodnienie z księgą.',

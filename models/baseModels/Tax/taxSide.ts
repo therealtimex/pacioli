@@ -43,6 +43,29 @@ export function sideInName(fyo: Fyo, tax: unknown): TaxSide | null {
   return isSingaporeCompany(fyo) ? sgGstCodeSide(tax) : null;
 }
 
+/** VAT on imports, paid at customs: owed, and not to the supplier. */
+export const IMPORT_VAT_ACCOUNT = '33312';
+
+/** Whether an account's number, or a group's above it, starts with `code`. */
+export async function isUnderCode(
+  fyo: Fyo,
+  account: string,
+  code: string
+): Promise<boolean> {
+  const seen = new Set<string>();
+  let at = account;
+  while (at && !seen.has(at)) {
+    seen.add(at);
+    const [row] = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['parentAccount', 'accountNumber'],
+      filters: { name: at },
+    })) as { parentAccount?: string | null; accountNumber?: string | null }[];
+    if (String(row?.accountNumber ?? '').startsWith(code)) return true;
+    at = row?.parentAccount ?? '';
+  }
+  return false;
+}
+
 /** The side a VAT account is on: its own, or that of a group above it. */
 export async function accountSideOf(
   fyo: Fyo,

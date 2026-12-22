@@ -109,7 +109,7 @@ export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
         notes ? NOTES : fixSale
       }`;
     case 'SALES_ON_OWN_TEMPLATE':
-      return `${who} use the company's own tax template, so ${left}. They are right in the books, so don't cancel them. ${add}`;
+      return `${who} use a tax template of the company's own that doesn't show which line they belong on, so ${left}. A template is clear only with one row on 33311, at 10%, 8% or 5%, and 8% only on days when it applied. They are right in the books, so don't cancel them. ${add}`;
     case 'SALES_ON_UNKNOWN_TEMPLATE':
       return `${who} use a tax template this return doesn't know, so ${left}. ${add}`;
   }

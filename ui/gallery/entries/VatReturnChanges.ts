@@ -40,6 +40,36 @@ export default defineEntry({
         }),
     },
     {
+      id: 'too-much-sales',
+      kind: 'other',
+      label: 'A credit note alone: a return for its own month',
+      render: () =>
+        block(VAT_RETURN_TOO_LITTLE, {
+          effect: 'tooMuchSales',
+          causes: [
+            {
+              why: 'ownTemplate',
+              documents: ['SINV-1021'],
+              net: '-10000000.00',
+              vat: '-1000000.00',
+            },
+          ],
+        }),
+    },
+    {
+      id: 'self-paid',
+      kind: 'other',
+      label: 'VAT the company owes itself, on fixed assets',
+      render: () =>
+        block(VAT_RETURN_TOO_LITTLE, {
+          effect: 'selfPaid',
+          causes: [
+            { why: 'inputVat', documents: ['PINV-1010'], vat: '1000000.00' },
+            { why: 'reverseCharge', documents: ['PINV-1010'] },
+          ],
+        }),
+    },
+    {
       id: 'carried',
       kind: 'other',
       label: 'Only what is carried forward changes',

@@ -350,4 +350,24 @@ test('291: read from the stored rows, it is what opening each invoice gives', as
   }
   t.deepEqual(got, want);
 });
+
+test('291: one account held for two: each bill by its own template', async (t) => {
+  await fyo.doc
+    .getNewDoc('Tax', {
+      name: 'Held assets',
+      details: [{ account: at('1388'), rate: 10, payment_account: at('1332') }],
+    })
+    .sync();
+  const van = await bill('2026-08-20', 3000000, 'Held assets');
+  const desk = await bill('2026-08-21', 1000000);
+  const rows = await heldTaxRows(fyo);
+  t.deepEqual(
+    [van, desk].map((d) =>
+      rows
+        .filter((r) => r.name === d.name)
+        .map((r) => [r.releasedTo, r.amount.float])
+    ),
+    [[[at('1332'), 300000]], [[at('1331'), 100000]]]
+  );
+});
 closeTestFyo(fyo, __filename);

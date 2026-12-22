@@ -6,6 +6,7 @@ import fixRoundOffAccount from './fixRoundOffAccount';
 import testPatch from './testPatch';
 import updateSchemas from './updateSchemas';
 import vatMovesNotPaid from './vatMovesNotPaid';
+import vatReturnRules from './vatReturnRules';
 import setPaymentReferenceType from './setPaymentReferenceType';
 import fixLedgerDateTime from './v0_21_0/fixLedgerDateTime';
 import fixItemHSNField from './fixItemHSNField';
@@ -80,5 +81,13 @@ export default [
     name: 'vatMovesNotPaid279',
     version: '0.37.0',
     patch: vatMovesNotPaid,
+  },
+  {
+    // Pacioli (issues 289 and 291): the time this file began to count own
+    // sales templates, 1332 and held VAT in the VAT return. The name is read
+    // in agent-tools/vatReturnChanges.ts.
+    name: 'vatReturnRules289',
+    version: '0.37.0',
+    patch: vatReturnRules,
   },
 ] as Patch[];

@@ -12,8 +12,10 @@
 import type { Fyo } from 'fyo';
 import type { HeldTaxRow } from 'models/baseModels/Invoice/heldTaxRows';
 import { taxSideOf } from 'models/baseModels/Tax/taxSide';
+import { companyTimeZone, dateIn } from 'models/companyTimeZone';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ownSalesCategories } from 'models/regionalModels/vn/ownSalesTax';
+import { ModelNameEnum } from 'models/types';
 import { parseVatTemplateName } from 'regional/vn';
 import type { RecountedWhy, VatListResult } from 'reports/vn/vatInvoiceList';
 import { parseUnits, Units, ZERO } from './decimal';
@@ -21,6 +23,9 @@ import { namedDocuments } from './vatReturnSides';
 
 /** A released version that shows the return by the old rules. */
 export const VAT_RULES_BEFORE = '0.4.43';
+
+/** The patch whose run is the moment a file began to count by these rules. */
+export const VAT_RETURN_RULES = 'vatReturnRules289';
 
 export const EARLIER_PERIOD_CHANGED = 'EARLIER_PERIOD_CHANGED';
 export const EARLIER_PERIOD_CHANGED_WORDS =
@@ -40,12 +45,21 @@ export interface VatReturnChanges {
   lines: { id: string; before: string; now: string }[];
   causes: VatReturnChangeCause[];
   /**
-   * What it means if the period is filed: [40] went up, went down, only [43]
-   * changed, or sales and input VAT were both missed. Null: [40] and [43] are
-   * as they were.
+   * What it means if the period is filed: [40] went up; went down, by input
+   * VAT or by sales alone (a credit note); only [43] changed; or sales and
+   * input VAT both did. `selfPaid`: some of the input VAT is owed by the
+   * company itself, so whether it can be deducted comes first. Null: [40] and
+   * [43] are as they were.
    */
-  effect: 'tooLittle' | 'tooMuch' | 'carried' | 'both' | null;
-  /** How much [40] changed. */
+  effect:
+    | 'tooLittle'
+    | 'tooMuch'
+    | 'tooMuchSales'
+    | 'carried'
+    | 'both'
+    | 'selfPaid'
+    | null;
+  /** How much [40] changed; for `selfPaid`, how much VAT that is. */
   amount?: string;
   /** [43] by this period's own change, when only that changed. */
   carried?: { before: string; now: string };
@@ -68,7 +82,7 @@ const causeWords = (c: VatReturnChangeCause): string => {
         c.vat
       )} (${who})`;
     case 'reverseCharge':
-      return `bills with a reverse charge, whose value in [23] is now what the supplier is paid (${who})`;
+      return `bills with VAT that isn't paid to the supplier, whose value in [23] is now what the supplier is paid (${who})`;
     case 'mixedSale':
       return `sales with a line on a tax for purchases, whose other lines now keep their own VAT (${who})`;
   }
@@ -91,12 +105,18 @@ function messageOf(c: Omit<VatReturnChanges, 'message'>): string {
     tooMuch: `If this VAT was missing, ${String(
       amount
     )} too much was declared as payable for ${period}. Don't file that period again before asking the accountant. Missed purchase VAT is normally declared in the return of the period when it is found, in [38], and before the tax office announces an inspection.`,
+    tooMuchSales: `If they were missing, ${String(
+      amount
+    )} too much VAT was declared for ${period}. Ask the accountant about a supplementary return for that period, and about the tax paid too much.`,
+    selfPaid: `${String(
+      amount
+    )} of this is VAT that the company owes itself on a purchase, such as a service from abroad. It isn't in [28]. It can be deducted only if the company has declared and paid it. Ask the accountant before deducting it, or correcting a return that was filed.`,
     carried: `The tax to pay for ${period} doesn't change, only the VAT carried forward: ${String(
       c.carried?.before
     )} before, ${String(
       c.carried?.now
     )} now. If this return is filed, ask the accountant. The difference is normally declared in the return of the period when it is found: [38] if the VAT carried forward goes up, [37] if it goes down.`,
-    both: 'This period has both missed sales and missed purchase VAT, and they may have to be corrected in different returns. If it is filed, ask the accountant how to correct each.',
+    both: 'This period has changes in both sales and purchase VAT, and they may have to be corrected in different returns. If it is filed, ask the accountant how to correct each.',
   };
   const earlier = `[22] from the books has changed too, because of an earlier period: see ${EARLIER_PERIOD_CHANGED}. What follows is about ${period} alone.`;
   return [
@@ -174,15 +194,20 @@ export function vatReturnChanges(
   const payable = own.v40 - before.v40;
   const moved = payable !== ZERO || own.v43 !== before.v43;
   // Never netted, also when the two come to the same.
+  const selfPaid = u(lists.purchases.selfPaid);
   const effect: VatReturnChanges['effect'] =
-    has('ownTemplate', 'mixedSale') && has('inputVat')
+    selfPaid !== ZERO
+      ? 'selfPaid'
+      : has('ownTemplate', 'mixedSale') && has('inputVat')
       ? 'both'
       : !moved
       ? null
       : payable > ZERO
       ? 'tooLittle'
       : payable < ZERO
-      ? 'tooMuch'
+      ? has('inputVat')
+        ? 'tooMuch'
+        : 'tooMuchSales'
       : 'carried';
   const earlier = now.v22 !== before.v22;
   const out = {
@@ -192,7 +217,11 @@ export function vatReturnChanges(
     causes,
     effect: effect,
     ...(earlier ? { carriedForwardChanged: true as const } : {}),
-    ...(effect === 'tooLittle' || effect === 'tooMuch'
+    ...(effect === 'selfPaid'
+      ? { amount: money(selfPaid < ZERO ? -selfPaid : selfPaid) }
+      : effect === 'tooLittle' ||
+        effect === 'tooMuch' ||
+        effect === 'tooMuchSales'
       ? { amount: money(payable < ZERO ? -payable : payable) }
       : {}),
     ...(effect === 'carried'
@@ -200,6 +229,47 @@ export function vatReturnChanges(
       : {}),
   };
   return { ...out, message: messageOf(out) };
+}
+
+/**
+ * The first day after the periods an earlier version can have shown: those
+ * that began before `updated`, by months or by quarters.
+ */
+export function shownUntil(
+  updated: Date,
+  timeZone: string,
+  quarterly: boolean
+): string {
+  const [y, m] = dateIn(updated, timeZone).split('-').map(Number);
+  const next = quarterly ? Math.floor((m - 1) / 3) * 3 + 4 : m + 1;
+  return next > 12
+    ? `${y + 1}-01-01`
+    : `${y}-${String(next).padStart(2, '0')}-01`;
+}
+
+/**
+ * That day for this file. Null: none, as the file was made with these rules
+ * (nothing was posted before they came).
+ */
+export async function shownBeforeUntil(
+  fyo: Fyo,
+  quarterly: boolean
+): Promise<string | null> {
+  const [run] = (await fyo.db.getAllRaw(ModelNameEnum.PatchRun, {
+    fields: ['created'],
+    filters: { name: VAT_RETURN_RULES },
+  })) as { created?: string }[];
+  const updated = run?.created ? new Date(run.created) : null;
+  if (!updated || Number.isNaN(updated.getTime())) return null;
+  const [first] = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['created'],
+    orderBy: 'created',
+    order: 'asc',
+    limit: 1,
+  })) as { created?: string }[];
+  if (!first?.created || !(new Date(first.created) < updated)) return null;
+  const { timeZone } = await companyTimeZone(fyo);
+  return shownUntil(updated, timeZone, quarterly);
 }
 
 /**

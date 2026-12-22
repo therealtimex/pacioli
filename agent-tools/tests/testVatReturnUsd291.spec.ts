@@ -7,6 +7,7 @@ import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { invokeAgentTool } from '../invoke';
 import { dateFromISO } from '../money';
+import { updatedAt } from './vatReturnMoment';
 import { accountName as at, setupVnTestFyo } from './vnFixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -35,8 +36,11 @@ const post = async (
   await doc.submit();
   return doc.name as string;
 };
-const read = async (period: string) =>
-  (await invokeAgentTool(fyo, 'get_vat_return', { period })).result as Any;
+const read = async (period: string) => {
+  await updatedAt(fyo);
+  return (await invokeAgentTool(fyo, 'get_vat_return', { period }))
+    .result as Any;
+};
 const line = (r: Any, id: string) =>
   Number(r.indicators.find((i: Any) => i.id === id).value);
 

@@ -127,7 +127,7 @@ function issueWords(i: VatReturnIssue) {
   // Issue 261: the documents are linked below the words.
   const side = sideIssueKey(i);
   if (side) {
-    const words = t(side, {
+    const words = t(plain(side), {
       account: accountWords(i.account ?? ''),
       net: amt(i.net ?? '0', props.ret.currency),
       vat: amt(i.vat ?? '0', props.ret.currency),

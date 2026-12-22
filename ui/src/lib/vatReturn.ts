@@ -108,7 +108,14 @@ export interface VatReturnChanges {
   period: string;
   lines: { id: string; before: string; now: string }[];
   causes: VatReturnChangeCause[];
-  effect: 'tooLittle' | 'tooMuch' | 'carried' | 'both' | null;
+  effect:
+    | 'tooLittle'
+    | 'tooMuch'
+    | 'tooMuchSales'
+    | 'carried'
+    | 'both'
+    | 'selfPaid'
+    | null;
   amount?: string;
   carried?: { before: string; now: string };
   /** [22] differs too, because of an earlier period. */

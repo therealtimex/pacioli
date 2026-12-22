@@ -38,8 +38,10 @@ import { ValidationError } from 'fyo/utils/errors';
 import { heldTaxMovesOf } from 'models/baseModels/Invoice/heldTax';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
-  accountSideOf,
+  IMPORT_VAT_ACCOUNT,
   TaxSide,
+  accountSideOf,
+  isUnderCode,
   taxSideOf,
 } from 'models/baseModels/Tax/taxSide';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
@@ -167,6 +169,11 @@ export interface VatListResult {
   otherInputVat?: OtherInputVat[];
   /** Issues 289, 291: the invoices the rules before them counted otherwise. */
   recounted?: { invoice: string; why: RecountedWhy }[];
+  /**
+   * Of `otherInputVat`, what the company owes itself on 33311 (a reverse
+   * charge): deductible only once it is declared and paid.
+   */
+  selfPaid?: string;
   rows: VatListRow[];
   /** Per category, in the order 10, 8, 5, 0, KCT, KKKNT, none. */
   byRate: VatListTotal[];
@@ -311,6 +318,7 @@ export async function getVatInvoiceList(
       : undefined;
   const otherVatOf = sales || !now ? null : await inputVatOf(fyo, vatAccounts);
   const otherInputVat: OtherInputVat[] = [];
+  let selfPaid = zero();
   const taxIds = new Map<string, string | null>();
   const result: VatListRow[] = [];
   const totals = new Map<
@@ -411,6 +419,11 @@ export async function getVatInvoiceList(
         });
       }
       owed = other.owed;
+      const more = other.vat.reduce((n, v) => n.add(v.amount), zero());
+      if (!more.isZero() && !other.onOutput.isZero())
+        selfPaid = selfPaid.add(
+          more.abs().lt(other.onOutput.abs()) ? more : other.onOutput
+        );
       if (other.vat.length)
         recounted.push({ invoice: record.name, why: 'inputVat' });
       if (!owed.isZero())
@@ -506,6 +519,7 @@ export async function getVatInvoiceList(
     ].sort(),
     ...(otherInputVat.length ? { otherInputVat } : {}),
     ...(recounted.length ? { recounted } : {}),
+    ...(selfPaid.isZero() ? {} : { selfPaid: out(selfPaid) }),
     ...(vnd
       ? {
           vndFrom: {
@@ -537,7 +551,9 @@ export async function getVatInvoiceList(
  * Issue 291: a bill's input VAT besides what is on `vatAccounts`: on the
  * chart's other input VAT accounts, as posted, and in the tax rows that hold
  * it until payment (the rows, as the account may hold other money). `owed` is
- * what its rows below zero put on the output VAT account (a reverse charge).
+ * what its rows below zero put on the output VAT account (a reverse charge,
+ * also given as `onOutput`) or on 33312 (VAT on imports): the supplier isn't
+ * paid it.
  */
 async function inputVatOf(fyo: Fyo, vatAccounts: Set<string>) {
   const sides = new Map<string, TaxSide | null>();
@@ -545,6 +561,12 @@ async function inputVatOf(fyo: Fyo, vatAccounts: Set<string>) {
     if (!sides.has(account))
       sides.set(account, await accountSideOf(fyo, account));
     return sides.get(account) ?? null;
+  };
+  const imports = new Map<string, boolean>();
+  const isImport = async (account: string) => {
+    if (!imports.has(account))
+      imports.set(account, await isUnderCode(fyo, account, IMPORT_VAT_ACCOUNT));
+    return imports.get(account)!;
   };
   const isInput = async (account: string) =>
     vatAccounts.has(account) || (await sideOf(account)) === 'purchase';
@@ -606,18 +628,20 @@ async function inputVatOf(fyo: Fyo, vatAccounts: Set<string>) {
         )
           add(move.account, move.amount, true);
     let owed = zero;
-    for (const row of (invoice.taxes ?? []) as Doc[])
-      if (
-        Number(row.rate) < 0 &&
-        (await sideOf(String(row.account))) === 'sales'
-      )
-        owed = owed.sub(
-          inList(
-            String(row.account),
-            inBooks(row.amount as Money, record.exchangeRate || 1)
-          )
-        );
-    return { vat, owed };
+    let onOutput = zero;
+    for (const row of (invoice.taxes ?? []) as Doc[]) {
+      if (!(Number(row.rate) < 0)) continue;
+      const account = String(row.account);
+      const reverse = (await sideOf(account)) === 'sales';
+      if (!reverse && !(await isImport(account))) continue;
+      const amount = inList(
+        account,
+        inBooks(row.amount as Money, record.exchangeRate || 1)
+      );
+      owed = owed.sub(amount);
+      if (reverse) onOutput = onOutput.sub(amount);
+    }
+    return { vat, owed, onOutput };
   };
 }
 

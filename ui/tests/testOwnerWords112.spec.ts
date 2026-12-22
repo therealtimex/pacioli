@@ -8,7 +8,10 @@
 import path from 'path';
 import test from 'tape';
 import { LANGUAGES } from '../src/locales';
-import { VAT_RETURN_OCTOBER } from '../gallery/sample/vatReturn';
+import {
+  VAT_RETURN_CHANGED,
+  VAT_RETURN_OCTOBER,
+} from '../gallery/sample/vatReturn';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 
@@ -269,6 +272,16 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
         );
       }
   }
+  // Issue 291: what changed since an earlier version.
+  for (const type of ['micro', 'tt133']) {
+    await as(type);
+    const p = await mountPage(path.join(src, 'components/VatReturnSheet.vue'), {
+      props: { ret: VAT_RETURN_CHANGED },
+    });
+    const why = p.text('vat-return-changes-why');
+    t.equal(/1332/.test(why), type !== 'micro', `${type}: ${why}`);
+    p.unmount();
+  }
   const sale = { ...issue, code: 'SALES_ON_PURCHASE_VAT' };
   const words = /made at the till can’t be cancelled.*return it at the till/;
   t.match((await show({ ...sale, till: true })).text, words, 'a till’s sale');
@@ -524,7 +537,9 @@ test('vn12 piece 7: the plain words, in every language, name no ledger, trial ba
     const m = messages as Record<string, string>;
     for (const k of [...OWNER_WORDED, 'nav.stockLedger']) {
       const own = m[`${k}.owner`];
-      t.ok(own && !banned.test(own), `${code} ${k}: ${own}`);
+      // A credit note is a document the owner makes, not a ledger's credit.
+      const words = own?.replace(/\bcredit notes?\b/gi, '');
+      t.ok(words && !banned.test(words), `${code} ${k}: ${own}`);
       t.deepEqual(
         (own ?? '').match(/\{\w+\}/g) ?? [],
         (m[k] ?? '').match(/\{\w+\}/g) ?? [],

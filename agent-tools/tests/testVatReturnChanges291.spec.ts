@@ -11,6 +11,7 @@ import { heldTaxRows } from 'models/baseModels/Invoice/heldTaxRows';
 import { earlierPeriodChanged } from '../vatReturnChanges';
 import { invokeAgentTool } from '../invoke';
 import { dateFromISO } from '../money';
+import { updatedAt } from './vatReturnMoment';
 import { accountName as at, setupVnTestFyo } from './vnFixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -38,9 +39,11 @@ const post = async (
   await doc.submit();
   return doc.name as string;
 };
-const read = async (period: string, more: Any = {}) =>
-  (await invokeAgentTool(fyo, 'get_vat_return', { period, ...more }))
+const read = async (period: string, more: Any = {}) => {
+  await updatedAt(fyo);
+  return (await invokeAgentTool(fyo, 'get_vat_return', { period, ...more }))
     .result as Any;
+};
 const line = (r: Any, id: string) =>
   Number(r.indicators.find((i: Any) => i.id === id).value);
 const warned = (r: Any) =>

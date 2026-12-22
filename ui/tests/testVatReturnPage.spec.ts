@@ -1162,7 +1162,14 @@ test('issues 289, 291: what changed since earlier versions', async (t) => {
   p.unmount();
 
   for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
-    for (const effect of ['tooLittle', 'tooMuch', 'carried', 'both'] as const) {
+    for (const effect of [
+      'tooLittle',
+      'tooMuch',
+      'tooMuchSales',
+      'carried',
+      'both',
+      'selfPaid',
+    ] as const) {
       p = await sheet(
         {
           ...VAT_RETURN_TOO_LITTLE,

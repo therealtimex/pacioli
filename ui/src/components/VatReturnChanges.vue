@@ -8,6 +8,7 @@
 import { computed, ref } from 'vue';
 import { session, t } from '../lib/session';
 import { amt } from '../lib/format';
+import { plain } from '../lib/ownerWords';
 import {
   changedLinesFirst,
   vatPeriodWords,
@@ -44,7 +45,10 @@ const whatNow = computed(() => {
   });
 });
 const causeWords = (c: VatReturnChangeCause) =>
-  t(`vatReturn.changes.why.${c.why}`, { net: money(c.net), vat: money(c.vat) });
+  t(plain(`vatReturn.changes.why.${c.why}`), {
+    net: money(c.net),
+    vat: money(c.vat),
+  });
 const typeOf = (c: VatReturnChangeCause) =>
   c.why === 'inputVat' || c.why === 'reverseCharge'
     ? 'PurchaseInvoice'

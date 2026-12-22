@@ -2579,9 +2579,13 @@ export default language({
     'vatReturn.issue.saleAtTill':
       'A sale made at the till can’t be cancelled. If its period isn’t over, return it at the till and ring it up again. If it is over, ask your accountant.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE':
-      'These sales use the company’s own tax template, so this return leaves them out: {net} before tax and {vat} VAT. They are right in the books, so don’t cancel them. Ask your accountant which lines they belong on, and add them before you file.',
+      'These sales use a tax template of the company’s own that doesn’t show which line they belong on, so this return leaves them out: {net} before tax and {vat} VAT. A template is clear only with one row on 33311, at 10%, 8% or 5%, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines they belong on, and add them before you file.',
+    'vatReturn.issue.SALES_ON_OWN_TEMPLATE.owner':
+      'These sales use a tax template of the company’s own that doesn’t show which line they belong on, so this return leaves them out: {net} before tax and {vat} VAT. A template is clear only with one rate, 10%, 8% or 5%, that goes straight to the VAT on sales, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines they belong on, and add them before you file.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes':
-      'These credit notes use the company’s own tax template, so this return doesn’t take them off: {net} before tax and {vat} VAT. They are right in the books, so don’t cancel them. Ask your accountant which lines to take them off before you file.',
+      'These credit notes use the company’s own tax template, so this return doesn’t take them off: {net} before tax and {vat} VAT. A template is clear only with one row on 33311, at 10%, 8% or 5%, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines to take them off before you file.',
+    'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes.owner':
+      'These credit notes use the company’s own tax template, so this return doesn’t take them off: {net} before tax and {vat} VAT. A template is clear only with one rate, 10%, 8% or 5%, that goes straight to the VAT on sales, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines to take them off before you file.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE':
       'These sales use a tax template this return doesn’t know, so it leaves them out: {net} before tax and {vat} VAT. Ask your accountant which lines they belong on, and add them before you file.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':
@@ -2596,10 +2600,14 @@ export default language({
       'If they were missing, {amount} too little VAT was declared for {period}. Ask your accountant soon about a supplementary return for that period. The extra tax is paid with late-payment interest, and it matters that this is done before the tax office announces an inspection.',
     'vatReturn.changes.tooMuch':
       'If this VAT was missing, {amount} too much was declared as payable for {period}. Don’t file that period again before you ask your accountant. Missed purchase VAT is normally declared in the return of the period when you find it, in [38], and before the tax office announces an inspection.',
+    'vatReturn.changes.tooMuchSales':
+      'If they were missing, {amount} too much VAT was declared for {period}. Ask your accountant about a supplementary return for that period, and about the tax paid too much.',
+    'vatReturn.changes.selfPaid':
+      '{amount} of this is VAT that you owe yourself on a purchase, such as a service from abroad. It isn’t in [28]. It can be deducted only if you have declared and paid it. Ask your accountant before you deduct it, or correct a return you filed.',
     'vatReturn.changes.carried':
       'The tax to pay for {period} doesn’t change, only the VAT carried forward: {before} before, {now} now. If this return is filed, ask your accountant. The difference is normally declared in the return of the period when you find it: [38] if the VAT carried forward goes up, [37] if it goes down.',
     'vatReturn.changes.both':
-      'This period has both missed sales and missed purchase VAT, and they may have to be corrected in different returns. If it is filed, ask your accountant how to correct each.',
+      'This period has changes in both sales and purchase VAT, and they may have to be corrected in different returns. If it is filed, ask your accountant how to correct each.',
     'vatReturn.changes.title':
       'The figures for {period} have changed',
     'vatReturn.changes.link':
@@ -2624,8 +2632,10 @@ export default language({
       'Sales on your own tax templates: {net} before tax, {vat} VAT.',
     'vatReturn.changes.why.inputVat':
       'Purchase VAT on 1332, or held until the bill is paid: {vat}.',
+    'vatReturn.changes.why.inputVat.owner':
+      'Purchase VAT on fixed assets, or held until the bill is paid: {vat}.',
     'vatReturn.changes.why.reverseCharge':
-      'Bills with a reverse charge: their value in [23] is now what the supplier is paid.',
+      'Bills with VAT that isn’t paid to the supplier: their value in [23] is now what the supplier is paid.',
     'vatReturn.changes.why.mixedSale':
       'Sales with a line on a tax for purchases: their other lines now keep their own VAT.',
     'vatReturn.issue.ledgerDiffers': 'The ledger differs from the return: see the tie to the ledger.',
