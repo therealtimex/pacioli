@@ -964,8 +964,15 @@ async function foreignSettlement(
   const inVnd = !!account && vndOnForeignBooks(fyo, currency, account.currency);
   // Issue 276: or from an account in the books' currency.
   const dong = vndOnForeignBooks(fyo, currency, 'VND');
-  if (args.vndRate && account && !dong)
-    issues.push(vndRateNotHere(company, args.cashAccount, account.currency));
+  if (args.vndRate && !dong)
+    issues.push(
+      company === 'VND'
+        ? vndRateNotHere(company, args.cashAccount, account?.currency)
+        : {
+            field: 'vndRate',
+            message: `is only for an invoice in VND, or one in ${company} paid from a VND account; ${args.invoice} is in ${currency}: give exchangeRate`,
+          }
+    );
   if (dong && args.vndRate && args.exchangeRate) {
     const disagree = vndRatesDisagree(args.vndRate, args.exchangeRate, company);
     if (disagree) issues.push(disagree);

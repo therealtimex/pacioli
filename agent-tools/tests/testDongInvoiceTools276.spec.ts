@@ -8,6 +8,7 @@ import { invokeAgentTool } from 'agent-tools/invoke';
 import { approvalsPostingGate } from 'agent-tools/postingGate';
 import { printModel } from 'agent-tools/print/printModel';
 import { accountName, setupVnTestFyo } from 'agent-tools/tests/vnFixture';
+import { signOffRequirement } from 'models/baseModels/Order/orderSignoff';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 
@@ -450,6 +451,141 @@ test('revalued at the rate the bank prints', async (t) => {
     /1 USD = 26\.?000 VND/.test(r.journalEntry.userRemark),
     r.journalEntry.userRemark
   );
+  t.end();
+});
+
+test('large payments in dong post to the cent', async (t) => {
+  // 1,000,000 USD at 25,400: the rate cut to 11 decimals gave 1,000,000.03.
+  const dong = { vndRate: '25400', items: lines('25400000000') };
+  const usd = { items: lines('1000000') };
+  for (const [party, more, amount, cashAccount] of [
+    ['NCC', dong, '25400000000', accountName('1121-02')],
+    ['NCC', dong, '25400000000', bank],
+    ['US Co', usd, '1000000', bank],
+  ] as const) {
+    const pi = await write(
+      'create_draft_purchase_invoice',
+      bill({ ...more, date: '2026-09-01' }, party)
+    );
+    await post('PurchaseInvoice', pi.name);
+    const p = await write('create_draft_payment', {
+      invoiceType: 'PurchaseInvoice',
+      invoice: pi.name,
+      amount,
+      date: '2026-09-02',
+      cashAccount,
+      paymentMethod: 'Cash',
+      vndRate: '25400',
+    });
+    const rows = p.journalEntry.accounts;
+    t.equal(rows[0].debit, '1000000.00', `${party}: what is settled`);
+    if (cashAccount !== bank)
+      t.deepEqual(
+        rows.map((l: Any) => l.credit),
+        ['0.00', '1000000.00'],
+        `${party}, from the dollar account: the same, no exchange line`
+      );
+    await post('JournalEntry', p.journalEntry.name);
+    const left = await fyo.getValue(
+      'PurchaseInvoice',
+      pi.name,
+      'outstandingAmount'
+    );
+    t.equal((left as Any).round(2), '0.00', `${party}: nothing left owed`);
+  }
+  t.end();
+});
+
+test('vndRate for a bill in euro: said by its currency', async (t) => {
+  const pi = await write(
+    'create_draft_purchase_invoice',
+    bill({ exchangeRate: '1.08', items: lines('1000') }, 'EU Co')
+  );
+  await post('PurchaseInvoice', pi.name);
+  const e = await refused('create_draft_payment', {
+    invoiceType: 'PurchaseInvoice',
+    invoice: pi.name,
+    amount: '1000',
+    date: '2026-08-20',
+    cashAccount: bank,
+    paymentMethod: 'Cash',
+    vndRate: '25400',
+  });
+  t.ok(
+    e.message.includes(
+      `vndRate: is only for an invoice in VND, or one in USD paid from a VND account; ${pi.name} is in EUR: give exchangeRate`
+    ),
+    e.message
+  );
+  t.end();
+});
+
+test('an order draft saved with exchangeRate keeps it until it changes', async (t) => {
+  const order = {
+    party: 'NCC',
+    date: '2026-08-06',
+    items: lines('100000000'),
+  };
+  const made = await write('create_draft_purchase_order', {
+    ...order,
+    vndRate: '25400',
+  });
+  const { name } = made.order ?? made;
+  // As the tools saved it before issue 276.
+  await fyo.db.update('PurchaseOrder', { name, exchangeRate: 0.000039 });
+  fyo.doc.removeFromCache('PurchaseOrder', name);
+  const kept = await write('update_draft_order', {
+    ...order,
+    name,
+    exchangeRate: '0.000039',
+  });
+  t.equal((kept.order ?? kept).exchangeRate, 0.000039, 'the same rate again');
+  const other = await refused('update_draft_order', {
+    ...order,
+    name,
+    exchangeRate: '0.00004',
+  });
+  t.ok(/^exchangeRate: .*give vndRate/.test(other.message), other.message);
+
+  await fyo.db.update('PurchaseOrder', { name, exchangeRate: null });
+  fyo.doc.removeFromCache('PurchaseOrder', name);
+  await fyo.singles.AccountingSettings!.setAndSync(
+    'purchaseOrderApprovalAbove',
+    fyo.pesa(5000)
+  );
+  const doc = (await fyo.doc.getDoc('PurchaseOrder', name)) as Any;
+  const none = await signOffRequirement(doc).catch((e: Error) => e);
+  t.ok(
+    /set the order's rate \(vndRate\)/.test(String(none)),
+    `without a rate: ${String(none)}`
+  );
+  t.end();
+});
+
+test("a party's account: its own currency or the books', no third", async (t) => {
+  const euro = (
+    await write('create_account', {
+      name: 'Payables in euro',
+      parentAccount: await fyo.getValue('Account', payable, 'parentAccount'),
+      isGroup: false,
+      accountType: 'Payable',
+      accountNumber: '331-EUR',
+      currency: 'EUR',
+    })
+  ).account.name;
+  const e = await refused('update_party_account', {
+    party: 'NCC',
+    account: euro,
+  });
+  t.ok(
+    e.message.includes(`"${euro}" is in EUR; NCC is in VND`),
+    `a dong supplier: ${String(e.message)}`
+  );
+  const own = await write('update_party_account', {
+    party: 'EU Co',
+    account: euro,
+  });
+  t.equal(own.defaultAccount, euro, 'a euro supplier takes it');
   t.end();
 });
 

@@ -182,6 +182,7 @@ import {
   vatWrongSideOf,
 } from './vatSide';
 import { VatCutNote, vatCutNote } from './vatCut';
+import { VatNotDeductedNote, vatNotDeductedNote } from './vatNotDeducted';
 import { VatCutLeft, vatCutLeft } from './vatCutLeft';
 import {
   ExportError,
@@ -1705,6 +1706,11 @@ export async function describeBatch(
   const vatCuts: ({ schemaName: string; name: string } & VatCutNote)[] = [];
   // Issue 264: as the single approval's vatCutLeft.
   const vatCutsLeft: ({ schemaName: string; name: string } & VatCutLeft)[] = [];
+  // Issue 287: as the single approval's vatNotDeducted.
+  const vatsNotDeducted: ({
+    schemaName: string;
+    name: string;
+  } & VatNotDeductedNote)[] = [];
   // Issue 265: as the single approval's distributionSplit, display only.
   const undecidedOrApproved =
     batch.status === 'pending' || batch.status === 'approved';
@@ -1755,6 +1761,8 @@ export async function describeBatch(
       if (cut) vatCuts.push({ schemaName, name, ...cut });
       const left = await vatCutLeft(doc, batch.requestedAt);
       if (left) vatCutsLeft.push({ schemaName, name, ...left });
+      const vat = await vatNotDeductedNote(doc);
+      if (vat) vatsNotDeducted.push({ schemaName, name, ...vat });
       const split = undecidedOrApproved
         ? await distributionSplitNote(doc)
         : null;
@@ -1978,6 +1986,7 @@ export async function describeBatch(
     ...(openingsBeside.length ? { openingsBeside } : {}),
     ...(vatCuts.length ? { vatCuts } : {}),
     ...(vatCutsLeft.length ? { vatCutsLeft } : {}),
+    ...(vatsNotDeducted.length ? { vatsNotDeducted } : {}),
     ...(distributionSplits.length ? { distributionSplits } : {}),
     ...(memberAgreementsMissing.length ? { memberAgreementsMissing } : {}),
     // Issue 237: how many documents have open control findings; absent

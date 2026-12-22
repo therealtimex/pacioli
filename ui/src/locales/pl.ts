@@ -829,8 +829,60 @@ export default language({
     'flag.vatWrongSide': 'Zły szablon VAT',
     'flag.vatCut': 'VAT 8% już nie działa',
     'flag.vatCutLeft': 'Możliwe, że VAT 8%',
+    'flag.vatNotDeducted': 'VAT nie do odliczenia',
     'vatCut.titleEnded': 'VAT 8% po końcu tej stawki',
     'vatCut.titleKept': 'VAT 8% zostaje na późniejszej fakturze',
+    'vatNotDeducted.title':
+      'VAT, którego nie można odliczyć',
+    'vatNotDeducted.who.micro':
+      'Firma płaci VAT jako procent przychodu (grupa {group}), więc nie odlicza VAT od zakupów.',
+    'vatNotDeducted.who.household':
+      'Działalność gospodarstwa domowego nie odlicza VAT od zakupów.',
+    'vatNotDeducted.who.landlord':
+      'Osoba fizyczna wynajmująca nieruchomości nie odlicza VAT od zakupów.',
+    'vatNotDeducted.puts':
+      'Ten dokument księguje {amount} na koncie 133, jakby można go było odliczyć. Ten VAT należy do kosztu.',
+    'vatNotDeducted.putsMany':
+      'Te dokumenty ({count}) księgują razem {amount} na koncie 133, jakby można go było odliczyć. Ten VAT należy do kosztu.',
+    'vatNotDeducted.approved':
+      'To jest już zatwierdzone, więc poproś agenta, aby tego nie księgował.',
+    'vatNotDeducted.approvedEntry':
+      'Zatwierdzonego zapisu księgowego nie można zmienić ani usunąć. Pozwól go zaksięgować, a potem poproś agenta, aby go anulował i przygotował ponownie, z VAT na koncie kosztów lub aktywów zamiast na koncie 133. Jeśli jego miesiąc będzie już zamknięty albo zapis dotyczy towarów w magazynie, najpierw zapytaj księgowego.',
+    'vatNotDeducted.eachListed': 'Dla każdego dokumentu z listy:',
+    'vatNotDeducted.receiptsToCheck':
+      'Sprawdź, które z tych przyjęć dotyczą tych towarów, i anuluj tylko te: {names}.',
+    'vatNotDeducted.each':
+      'Odrzuć tę paczkę. Potem, dla każdego dokumentu z listy:',
+    'vatNotDeducted.incomeTax':
+      'Jeśli tak zostanie, koszty będą za niskie, a podatek dochodowy za wysoki.',
+    'vatNotDeducted.reject.change':
+      'Odrzuć i poproś agenta o zmianę na cenę z VAT, bez podatku.',
+    'vatNotDeducted.reject.again':
+      'Odrzuć i poproś agenta, aby usunął ten szkic i przygotował nowy z tym samym numerem faktury, w cenie z VAT i bez podatku.',
+    'vatNotDeducted.reject.claim':
+      'Odrzuć i poproś agenta, aby usunął tę fakturę i ponownie złożył rozliczenie na całą zapłaconą kwotę, bez danych faktury VAT. Fakturę dołącz jako dowód wydatku.',
+    'vatNotDeducted.reject.asset':
+      'Odrzuć i poproś agenta, aby usunął ten szkic i ujął środek trwały zapisem księgowym w cenie z VAT. Wartość w rejestrze też musi zawierać VAT.',
+    'vatNotDeducted.reject.entry':
+      'Odrzuć i poproś agenta, aby ujął VAT na koncie kosztów lub aktywów zamiast na koncie 133. W przypadku towarów w magazynie najpierw zapytaj księgowego.',
+    'vatNotDeducted.ownTax':
+      'Jeśli pozycja ma własny podatek, użyj VAT-KKKNT-IN (0%).',
+    'vatNotDeducted.goods':
+      'Przyjęcie towarów też musi być w cenie z VAT. Jeśli przyjęcie zaksięgowano bez VAT, najpierw je anuluj i wprowadź ponownie. Jeśli część towarów już sprzedano, najpierw zapytaj księgowego.',
+    'vatNotDeducted.receipts':
+      'Już przyjęte: {names}.',
+    'vatNotDeducted.template':
+      'Powstał z szablonu cyklicznego {name}: poproś agenta o zmianę także szablonu, inaczej następny będzie taki sam.',
+    'vatNotDeducted.draft.change':
+      'Poproś agenta o zmianę na cenę z VAT, bez podatku.',
+    'vatNotDeducted.draft.again':
+      'Poproś agenta, aby usunął ten szkic i przygotował nowy z tym samym numerem faktury, w cenie z VAT i bez podatku.',
+    'vatNotDeducted.draft.claim':
+      'Poproś agenta, aby usunął tę fakturę i ponownie złożył rozliczenie na całą zapłaconą kwotę, bez danych faktury VAT. Fakturę dołącz jako dowód wydatku.',
+    'vatNotDeducted.draft.asset':
+      'Poproś agenta, aby usunął ten szkic i ujął środek trwały zapisem księgowym w cenie z VAT. Wartość w rejestrze też musi zawierać VAT.',
+    'vatNotDeducted.draft.entry':
+      'Poproś agenta, aby ujął VAT na koncie kosztów lub aktywów zamiast na koncie 133. W przypadku towarów w magazynie najpierw zapytaj księgowego.',
     'vatCutLeft.title': 'VAT 10% na towary lub usługi dostarczone, gdy obowiązywało 8%',
     'vatCutLeft.approval':
       'Sprawdź, jaką stawkę miały te towary lub usługi w dniu dostawy. Jeśli 10%, ta uwaga nie jest powodem do odrzucenia: niektóre towary i usługi nigdy nie miały 8%. Jeśli 8%, klient zapłaciłby za dużo VAT: odrzuć tę prośbę i poproś agenta, aby przygotował fakturę ponownie z 8%.',
