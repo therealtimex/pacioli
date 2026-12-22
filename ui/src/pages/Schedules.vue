@@ -100,9 +100,11 @@ const block = computed(() =>
       data: view.error.value ? null : view.data.value,
       error: view.error.value,
     },
+    // Issue 282: with every source cancelled, an account may still not tie.
     !view.data.value?.schedules.length &&
-      !without.value.length &&
-      !changed.value.length
+      view.data.value?.ties !== false &&
+      !changed.value.length &&
+      !without.value.length
   )
 );
 const refresh = () =>

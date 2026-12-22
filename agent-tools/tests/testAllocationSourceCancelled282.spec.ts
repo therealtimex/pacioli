@@ -324,3 +324,77 @@ inCompany('named only in the months it covered', async (t, c) => {
   t.deepEqual(namesOf(await c.allocate('2026-05')), ['PB-1'], 'its last month');
   t.deepEqual(namesOf(await c.allocate('2026-06')), [], 'after it');
 });
+
+/** Posted for a source cancelled later, as an older file can hold it. */
+async function cancelledBefore(c: Company, source: string) {
+  await c.knex('JournalEntry').where({ name: source }).update({ cancelled: 1 });
+  await c.knex('AccountingLedgerEntry').where({ referenceName: source }).del();
+}
+
+inCompany('what was posted, taken back by an entry', async (t, c) => {
+  const source = await c.schedule('PB-1', '12000000', 12);
+  const march = (await c.allocate('2026-03')).journalEntry.name;
+  await c.post(march);
+  await cancelledBefore(c, source);
+  const some = await c.byHandOn('PB-1', '2026-04-10', -400000, true);
+  const [x] = (await state(c, '2026-04-30')).sourceCancelled;
+  t.deepEqual(
+    [x.posted, x.postedEntries, x.words.en.includes('still posted')],
+    ['600000.00', [march, some].sort(), true],
+    'in part: the entries are still named'
+  );
+  await c.byHandOn('PB-1', '2026-04-20', -600000, true);
+  const v = await state(c, '2026-04-30');
+  const [y] = v.sourceCancelled;
+  t.deepEqual(
+    [y.posted, y.postedEntries, v.ties],
+    ['0.00', [], true],
+    'in full'
+  );
+  t.notOk(
+    y.words.en.includes('still posted') || y.words.vi.includes('vẫn còn'),
+    `nothing is asked any more: ${y.words.en} / ${y.words.vi}`
+  );
+  const [z] = (await state(c, '2026-03-31')).sourceCancelled;
+  t.deepEqual(
+    [z.posted, z.postedEntries],
+    ['1000000.00', []],
+    'nor on a date before it was taken back; posted is as at that date'
+  );
+});
+
+inCompany('dates, income on its own side, the forecast', async (t, c) => {
+  const source = await c.schedule('DT-1', '12000000', 12, {}, true);
+  await c.schedule('PB-9', '12000000', 12);
+  for (const month of ['2026-03', '2026-04'])
+    await c.post((await c.allocate(month)).journalEntry.name);
+  const forecast = async () => {
+    const f = await c.read('get_cash_forecast', {
+      asOf: '2026-04-30',
+      horizon: '12months',
+    });
+    const names = JSON.stringify(f).match(/"referenceName":"(DT-1|PB-9)"/g);
+    return [...new Set(names ?? [])].map((m) => m.slice(17, -1)).sort();
+  };
+  t.deepEqual(await forecast(), ['DT-1', 'PB-9'], 'both are left out of cash');
+  await cancelledBefore(c, source);
+  t.deepEqual(await forecast(), ['PB-9'], 'then only the live one');
+  const at = async (asOf: string) => {
+    const v = await state(c, asOf);
+    return [
+      ((v.sourceCancelled ?? []) as Any[]).map((x) => Number(x.posted)),
+      (v.ledger as Any[])
+        .filter((l) => l.account.startsWith('3387'))
+        .map((l) => Number(l.ledger)),
+    ];
+  };
+  t.deepEqual(await at('2026-02-28'), [[], []], 'not named before its source');
+  t.deepEqual(
+    [await at('2026-03-31'), await at('2026-04-30')],
+    [
+      [[M], [-M]],
+      [[2 * M], [-2 * M]],
+    ],
+    'posted as at each date; income taken with nothing behind it is below 0'
+  );
+});
