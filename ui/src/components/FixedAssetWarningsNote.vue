@@ -21,6 +21,10 @@
  * out: reject, discard, match, draft again). Task fa5 (issue 250): drafting
  * the month again takes depreciation dated later into account, so it is only
  * named; later drafts are discarded too only when they block a match.
+ * Task ac1 (issue 246, Product/UX's v0.4.38 check, P1): entries naming no
+ * asset may be for something else, so when they are all the note warns of,
+ * they are checked first: the draft can be approved if none of them is this
+ * asset's depreciation, and rejected only if one is.
  */
 import { computed, reactive } from 'vue';
 import { RouterLink } from 'vue-router';
@@ -135,7 +139,12 @@ function laterList(es: FixedAssetLaterEntry[]): string {
  * "What to do" label and each action on its own line. Steps are whole sentences; the facts name every warned asset and
  * each later entry once (verifier fa3 interim 2, A).
  */
-const wayOut = computed((): { facts: string[]; steps: string[] } => {
+const wayOut = computed((): {
+  facts: string[];
+  /** Before the steps: what to check, and when nothing is to be done. */
+  first: string[];
+  steps: string[];
+} => {
   const c = props.context;
   const k = (key: string) => t(`fixedAssetWarning.wayOut.${key}`);
   const fact = (key: string, kind: 'laterDrafts' | 'laterPosted') =>
@@ -157,6 +166,15 @@ const wayOut = computed((): { facts: string[]; steps: string[] } => {
   );
   const reject =
     discard && self ? 'rejectLater.draft' : `reject.${c}`;
+  // Task ac1: only the entries naming no asset are in question, each as far
+  // as it isn't matched yet; never the later ones named above, which are
+  // this asset's. A changed basis is a fault of its own: no approving then.
+  const onlyUnnamed = props.warnings.every(
+    (w) => w.code === 'UNLINKED_DEPRECIATION' && w.secondTime
+  );
+  const assets = [
+    ...new Set(groups.value.flatMap((g) => g.unlinked.flatMap((u) => u.assets))),
+  ].join(', ');
   return {
     facts: [
       ...(hasPosted ? [fact('factPosted', 'laterPosted')] : []),
@@ -164,8 +182,18 @@ const wayOut = computed((): { facts: string[]; steps: string[] } => {
         ? [fact(discard ? 'factDrafts' : 'factDraftsCounted', 'laterDrafts')]
         : []),
     ],
+    first: onlyUnnamed
+      ? [
+          k('checkEntries'),
+          t(`fixedAssetWarning.wayOut.ifNotTheirs.${c}`, { assets }),
+        ]
+      : [],
     steps: [
-      ...(check ? [k('checkLater'), k(`ifNotRight.${reject}`)] : [k(reject)]),
+      ...(onlyUnnamed
+        ? [k(`ifTheirs.${reject}`)]
+        : check
+        ? [k('checkLater'), k(`ifNotRight.${reject}`)]
+        : [k(reject)]),
       k(
         discard
           ? self
@@ -399,6 +427,18 @@ const quietAttrs = computed(() =>
           data-test="fa-way-out-label"
         >
           {{ t('fixedAssetWarning.wayOut.label') }}
+        </p>
+        <!-- Task ac1 (Product/UX S3): the way that ends here stands apart
+             from the steps for the other. -->
+        <p
+          v-for="(step, i) in wayOut.first"
+          :key="`first-${i}`"
+          class="mb-2 break-words"
+          :class="i ? 'font-medium' : ''"
+          data-test="fa-way-out-step"
+          data-first
+        >
+          {{ step }}
         </p>
         <ol
           class="list-decimal space-y-1 break-words pl-5"

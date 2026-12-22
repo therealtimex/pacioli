@@ -725,13 +725,36 @@ const batchAgain = (s: Settle) =>
     ? { en: ', and request the batch again', vi: ', và yêu cầu duyệt lại lô' }
     : { en: '', vi: '' };
 
-/** Neither later drafts nor later posted depreciation. */
-function wayOutWords(s: Settle): Words {
+/**
+ * Task ac1 (#246, Product/UX's v0.4.38 check, P1): entries naming no asset
+ * may be for something else, so they are checked before anything is
+ * rejected. Ends in its condition, as fa5's `first` does. Only what names
+ * no asset is in question: depreciation dated later, named beside it, is
+ * this asset's.
+ */
+const checkEntriesFirst = (asset: string): Words => ({
+  en: `First check what the entries naming no asset are for (of one matched in part, what is not matched): if none of them is ${asset}'s depreciation, this warning is no reason to reject the request. If any of them is:`,
+  vi: `Trước hết hãy kiểm tra các bút toán không ghi tên tài sản là của khoản nào (bút toán đã đối chiếu một phần thì xét phần chưa đối chiếu): nếu không có bút toán nào là khấu hao của ${asset} thì cảnh báo này không phải là lý do để từ chối yêu cầu. Nếu có:`,
+});
+
+/**
+ * Neither later drafts nor later posted depreciation. `first`: what to
+ * check before the way out, ending in its condition.
+ */
+function wayOutWords(s: Settle, first: Words | null = null): Words {
   const then = settleThen(s);
   const again = batchAgain(s);
   return {
-    en: `To settle it: reject the request; have this draft discarded (while it is open, it blocks matching)${then.en}; then draft the month again${again.en}.`,
-    vi: `Cách xử lý: từ chối yêu cầu; cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu)${then.vi}; rồi lập lại khấu hao tháng${again.vi}.`,
+    en: `${
+      first?.en ?? 'To settle it:'
+    } reject the request; have this draft discarded (while it is open, it blocks matching)${
+      then.en
+    }; then draft the month again${again.en}.`,
+    vi: `${
+      first?.vi ?? 'Cách xử lý:'
+    } từ chối yêu cầu; cho hủy bản nháp này (khi bản nháp còn mở, không thể đối chiếu)${
+      then.vi
+    }; rồi lập lại khấu hao tháng${again.vi}.`,
   };
 }
 
@@ -919,8 +942,13 @@ function unlinkedWords(
           en: `What is booked or drafted for ${asset.name} to the draft's date changed since this draft was worked out (DEPRECIATION_BASIS_CHANGED), so whether this draft already counts any of these entries, Pacioli can't tell; the month drafted again is checked against them.`,
           vi: `Số đã ghi sổ hoặc lập nháp cho ${asset.name} đến ngày của bản nháp đã thay đổi từ lúc lập bản nháp này (DEPRECIATION_BASIS_CHANGED), nên Pacioli không biết bản nháp này đã tính các bút toán trên hay chưa; khi lập lại khấu hao tháng, bản nháp mới sẽ được kiểm tra với chúng.`,
         },
-    ((s) => laterWords(fyo, asset, later, s, wayOutWords(s)) ?? wayOutWords(s))(
-      settleListed(posted.length > 0, drafts.length > 0)
+    ((s, first) => {
+      const plain = wayOutWords(s, first);
+      return laterWords(fyo, asset, later, s, plain, first) ?? plain;
+    })(
+      settleListed(posted.length > 0, drafts.length > 0),
+      // A changed basis is a fault of its own: checking these isn't enough.
+      secondTime ? checkEntriesFirst(asset.name) : null
     )
   );
   return {

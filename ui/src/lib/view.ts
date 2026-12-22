@@ -6,7 +6,7 @@
  * Kept free of Vue and the DOM so `yarn test` can check it under Node.
  */
 import type { RestrictionReleaseFacts } from './restrictions';
-import { sumUnits, toUnits, unitsToString } from './money';
+import { currencyDecimals, sumUnits, toUnits, unitsToString } from './money';
 import {
   isStockSchema,
   stockLines,
@@ -24,6 +24,7 @@ import type {
 import type {
   DocumentFacts,
   Overview,
+  PaymentMoney,
   PaymentSettleView as PaymentSettle,
   ReplacementView as Replacement,
 } from '../../../agent-tools/viewTypes';
@@ -303,6 +304,7 @@ export interface BatchItem {
  */
 export type {
   DocumentFacts,
+  PaymentMoney,
   PaymentSettleView as PaymentSettle,
   ReplacementView as Replacement,
 } from '../../../agent-tools/viewTypes';
@@ -1618,6 +1620,8 @@ export interface DocumentView {
   totals: { debit: string; credit: string };
   balanced: boolean;
   items: Record<string, unknown>[];
+  /** Task ac1: each discounted line's own figures, in `items`' order. */
+  lineDiscounts: (LineBreakdown | null)[] | null;
   taxes: Record<string, unknown>[];
   references: Record<string, unknown>[];
   /** i18n key when the lines are not the complete ledger effect. */
@@ -1632,7 +1636,8 @@ export interface DocumentView {
   stockEntries: Record<string, unknown>[];
   /**
    * Issue 245 round 2 (task dw2): the Amounts box, on an invoice with a
-   * discount off the whole invoice or a payment with a write-off; else null.
+   * discount (off the whole invoice or, issue 253, on its lines alone) or a
+   * payment with a write-off; else null.
    */
   amounts: DocumentAmounts | null;
 }
@@ -1641,7 +1646,7 @@ export interface DocumentView {
 export interface AmountRow {
   /** i18n key of the label. */
   key: string;
-  /** The label's values: `percent` as signed, formatted by the page. */
+  /** The label's values: `percent` as signed, formatted by the page; `item`. */
   params?: Record<string, string>;
   /** A figure, exact (never rounded); absent on a percentage row. */
   amount?: string;
@@ -1691,7 +1696,10 @@ const isSet = (v: unknown) => toUnits(v) !== 0n;
  * points either way, both an amount and a percentage, an unreadable figure,
  * a D of the wrong sign, or an amount the totals don't match.
  */
-function invoiceAmounts(c: Snapshot): DocumentAmounts | null {
+function invoiceAmounts(
+  c: Snapshot,
+  currency: string | null
+): DocumentAmounts | null {
   const page =
     c.discount && typeof c.discount === 'object'
       ? (c.discount as Record<string, unknown>)
@@ -1701,7 +1709,7 @@ function invoiceAmounts(c: Snapshot): DocumentAmounts | null {
   const afterTax = Boolean(page ? page.afterTax : c.discountAfterTax);
   const hasA = isSet(amountIn);
   const hasP = isSet(percentIn);
-  if (!hasA && !hasP) return null;
+  if (!hasA && !hasP) return lineDiscountAmounts(c, currency);
   const a = toUnits(amountIn);
   const p = toUnits(percentIn);
 
@@ -1803,6 +1811,274 @@ function invoiceAmounts(c: Snapshot): DocumentAmounts | null {
     unchecked: false,
   };
 }
+
+const abs = (u: bigint) => (u < 0n ? -u : u);
+const ONE = toUnits('1') as bigint;
+
+/** One line's discount as it is entered, and what it can come to. */
+interface LineDiscount {
+  /** Its place among the document's lines. */
+  index: number;
+  item: string;
+  /** Off each unit. */
+  each: unknown;
+  percent: unknown;
+  /** Exact, unsigned, before the core rounds it; empty: unreadable. */
+  comesTo: bigint[];
+}
+
+/** The lines with a discount, from a signed snapshot or the view API. */
+function lineDiscounts(c: Snapshot): LineDiscount[] {
+  return rowsOf(c.items).flatMap((r, index) => {
+    const page =
+      r.discount && typeof r.discount === 'object'
+        ? (r.discount as Record<string, unknown>)
+        : null;
+    const each = page ? page.amount : r.itemDiscountAmount;
+    const percent = page ? page.percent : r.itemDiscountPercent;
+    const hasEach = isSet(each);
+    const hasPercent = isSet(percent);
+    if (!hasEach && !hasPercent) return [];
+    const amount = present(r.amount);
+    const comesTo: (bigint | null)[] = [];
+    if (page) {
+      // The view gives the line after its discount as the core keeps it.
+      const left = present(r.discountedAmount);
+      comesTo.push(
+        amount === null || left === null ? null : abs(amount) - abs(left)
+      );
+    } else {
+      // The snapshot doesn't say which one counts when a line holds both.
+      const quantity = present(r.quantity);
+      const e = toUnits(each);
+      const p = toUnits(percent);
+      if (hasEach)
+        comesTo.push(
+          quantity === null || e === null ? null : abs(e * quantity) / ONE
+        );
+      if (hasPercent)
+        comesTo.push(
+          amount === null || p === null ? null : abs(amount * p) / ONE / 100n
+        );
+    }
+    return [
+      {
+        index,
+        item: String(r.item ?? ''),
+        each: hasEach ? each : null,
+        percent: hasPercent ? percent : null,
+        comesTo: comesTo.some((x) => x === null) ? [] : (comesTo as bigint[]),
+      },
+    ];
+  });
+}
+
+/** More ways to add up than this isn't worth checking: shown as entered. */
+const MOST_SUMS = 4096;
+
+/**
+ * Task ac1 (issue 253): an invoice whose only discounts are on its lines: how its
+ * total is reached, as for a discount off the whole invoice. The discount
+ * is what the totals take off (D, as above), shown when it is what the
+ * lines' own discounts come to, each rounded to the currency's smallest
+ * unit as the core rounds it (so within one unit a line). Otherwise each
+ * line's discount is shown as entered, with no arithmetic. Null when no
+ * line has one, or when the totals take none (discounting is off): the
+ * invoice gives no discount then, and reads as one without.
+ */
+function lineDiscountAmounts(
+  c: Snapshot,
+  currency: string | null
+): DocumentAmounts | null {
+  const lines = lineDiscounts(c);
+  if (!lines.length) return null;
+  const asEntered = (fallback: AmountsFallback): DocumentAmounts => ({
+    worked: false,
+    rows: lines.flatMap((l): AmountRow[] => {
+      const params = { item: l.item };
+      const each = toUnits(l.each);
+      const percent = toUnits(l.percent);
+      return [
+        ...(l.each !== null
+          ? [
+              {
+                key: 'amounts.lineDiscountEach',
+                params,
+                amount: each === null ? String(l.each) : unitsToString(each),
+              },
+            ]
+          : []),
+        ...(l.percent !== null
+          ? [
+              {
+                key: 'amounts.lineDiscount',
+                params,
+                percent:
+                  percent === null
+                    ? String(l.percent)
+                    : unitsToString(percent, 0),
+              },
+            ]
+          : []),
+      ];
+    }),
+    fallback,
+    unchecked: fallback !== 'afterTax' && fallback !== 'points',
+  });
+  const net = present(c.netTotal);
+  const grand = present(c.grandTotal);
+  const taxes = rowsOf(c.taxes).map((r) => present(r.amount));
+  const readable =
+    net !== null && grand !== null && taxes.every((u) => u !== null);
+  const tax = (taxes as bigint[]).reduce((x, y) => x + (y ?? 0n), 0n);
+  const d = readable ? net + tax - grand : null;
+  if (d === 0n) return null;
+  if (c.discountAfterTax || c.lineDiscountsAfterTax)
+    return asEntered('afterTax');
+  if (
+    c.redeemLoyaltyPoints ||
+    isSet(c.returnedPointsValue) ||
+    c.loyaltyRedemption ||
+    c.loyaltyReturned
+  )
+    return asEntered('points');
+  if (!readable || d === null) return asEntered('unreadable');
+  if (lines.some((l) => !l.comesTo.length)) return asEntered('unreadable');
+  if (d > 0n === Boolean(c.isReturn)) return asEntered('mismatch');
+  let sums = new Set([0n]);
+  for (const l of lines) {
+    const next = new Set<bigint>();
+    for (const s of sums) for (const x of l.comesTo) next.add(s + x);
+    sums = next;
+    if (sums.size > MOST_SUMS) return asEntered('both');
+  }
+  const slack =
+    (ONE / 10n ** BigInt(currencyDecimals(currency))) * BigInt(lines.length);
+  if (![...sums].some((s) => abs(s - abs(d)) <= slack))
+    return asEntered(
+      lines.some((l) => l.comesTo.length > 1) ? 'both' : 'mismatch'
+    );
+  return {
+    worked: true,
+    rows: [
+      { key: 'amounts.lines', amount: unitsToString(net) },
+      { key: 'amounts.discountsLines', amount: unitsToString(-d) },
+      { key: 'amounts.beforeTax', amount: unitsToString(net - d) },
+      { key: 'amounts.tax', amount: unitsToString(tax) },
+      { key: 'amounts.total', amount: unitsToString(grand), total: true },
+    ],
+    fallback: null,
+    unchecked: false,
+  };
+}
+
+/** A discounted line's own figures (Product/UX ac1 S2), for its row. */
+export interface LineBreakdown {
+  /** As entered: a percentage, or an amount off each unit; null: not so. */
+  percent: string | null;
+  each: string | null;
+  /** What it takes off the line, signed; null: only what was entered. */
+  off: string | null;
+  /** The line after it. */
+  net: string | null;
+}
+
+/** Half away from zero, as the core rounds each line's discount. */
+function roundTo(u: bigint, unit: bigint): bigint {
+  const up = ((abs(u) + unit / 2n) / unit) * unit;
+  return u < 0n ? -up : up;
+}
+
+/**
+ * Which of its figures each line takes, when exactly one way makes them add
+ * up to `target`; else null. A line has two only when it holds an amount
+ * and a percentage, and the signed content doesn't say which one counts.
+ */
+function onlyWay(options: bigint[][], target: bigint): bigint[] | null {
+  let ways = new Map<bigint, bigint[] | null>([[0n, []]]);
+  for (const line of options) {
+    const next = new Map<bigint, bigint[] | null>();
+    for (const [sum, way] of ways)
+      for (const x of new Set(line))
+        next.set(sum + x, next.has(sum + x) || !way ? null : [...way, x]);
+    ways = next;
+    if (ways.size > MOST_SUMS) return null;
+  }
+  return ways.get(target) ?? null;
+}
+
+/**
+ * Task ac1 (issue 253, Product/UX S2): each discounted line's discount and
+ * what the line comes to, by its place in `items`. The figures are shown
+ * only when, to the unit, the lines' discounts add up to the box's and the
+ * lines after them to its total before tax; else what was entered is, with
+ * no arithmetic. Null when no line has one or the totals take none.
+ */
+function lineBreakdowns(
+  c: Snapshot,
+  amounts: DocumentAmounts | null,
+  currency: string | null
+): (LineBreakdown | null)[] | null {
+  const lines = amounts ? lineDiscounts(c) : [];
+  if (!amounts || !lines.length) return null;
+  const items = rowsOf(c.items);
+  const unit = ONE / 10n ** BigInt(currencyDecimals(currency));
+  const options = lines.map((l) => l.comesTo.map((x) => roundTo(x, unit)));
+  const row = (key: string) => {
+    const r = amounts.rows.find((x) => x.key === key);
+    return r ? toUnits(r.amount) : null;
+  };
+  const gross = items.map((r) => present(r.amount));
+  let offs: bigint[] | null = null;
+  if (
+    amounts.worked &&
+    options.every((o) => o.length) &&
+    gross.every((g) => g !== null) &&
+    (gross as bigint[]).reduce((x, y) => x + y, 0n) === row('amounts.lines')
+  ) {
+    const own = row('amounts.discountsLines');
+    const all = row('amounts.discountsBothPercent');
+    if (own !== null) offs = onlyWay(options, abs(own));
+    else if (all !== null && lines.every((l) => l.comesTo.length === 1)) {
+      // The whole invoice's percentage is off what the lines leave, before
+      // their rounding (Invoice.getInvoiceDiscountAmount).
+      const left =
+        abs(row('amounts.lines') ?? 0n) -
+        lines.reduce((x, l) => x + l.comesTo[0], 0n);
+      const p = toUnits(c.discountPercent ?? pageDiscount(c)?.percent) ?? 0n;
+      const whole = roundTo((left * p) / ONE / 100n, unit);
+      const mine = options.map((o) => o[0]);
+      if (mine.reduce((x, y) => x + y, whole) === abs(all)) offs = mine;
+    }
+  }
+  const out: (LineBreakdown | null)[] = items.map(() => null);
+  lines.forEach((l, i) => {
+    const off = offs ? offs[i] : null;
+    // With both entered: the one the total takes.
+    const both = options[i].length === 2 && off !== null;
+    const each = l.each !== null && !(both && options[i][0] !== off);
+    const percent = l.percent !== null && !(both && options[i][1] !== off);
+    const plain = (v: unknown, pad?: number) => {
+      const u = toUnits(v);
+      return u === null ? String(v) : unitsToString(u, pad);
+    };
+    const g = gross[l.index];
+    const sign = c.isReturn ? -1n : 1n;
+    out[l.index] = {
+      percent: percent ? plain(l.percent, 0) : null,
+      each: each ? plain(l.each) : null,
+      off: off === null ? null : unitsToString(-sign * off),
+      net: off === null || g === null ? null : unitsToString(g - sign * off),
+    };
+  });
+  return out;
+}
+
+/** The page answer's discount off the whole invoice. */
+const pageDiscount = (c: Snapshot) =>
+  c.discount && typeof c.discount === 'object'
+    ? (c.discount as Record<string, unknown>)
+    : null;
 
 /**
  * Issue 245 round 2: a payment with a write-off: the debt it settles
@@ -2174,8 +2450,11 @@ export function documentView(
     schemaName === 'Payment'
       ? paymentAmounts(c)
       : schemaName === 'SalesInvoice' || schemaName === 'PurchaseInvoice'
-      ? invoiceAmounts(c)
+      ? invoiceAmounts(c, str(c.currency) ?? companyCurrency)
       : null;
+  const lineDiscounted = schemaName.endsWith('Invoice')
+    ? lineBreakdowns(c, amounts, str(c.currency) ?? companyCurrency)
+    : null;
   const moved = amounts?.worked ? MOVED_FIELDS[schemaName] ?? [] : [];
   return {
     schemaName,
@@ -2188,6 +2467,7 @@ export function documentView(
     totals: { debit: unitsToString(debit), credit: unitsToString(credit) },
     balanced: debit === credit,
     items,
+    lineDiscounts: lineDiscounted,
     taxes,
     references,
     partial,
@@ -2249,6 +2529,8 @@ export interface DocumentSummaryLine {
   total: string | null;
   /** Set when the total is in a currency other than the company's. */
   currency: string | null;
+  /** Task ac1 (issue 245): a payment with a write-off, the server's figures. */
+  payment?: PaymentMoney;
   /**
    * i18n key of a qualifier the document's name doesn't already say: a
    * cancellation. r24: a return, a payment's direction and a movement's

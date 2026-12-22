@@ -16,6 +16,7 @@ import { computed } from 'vue';
 import { lineParts, type DocumentSummaryLine } from '../lib/view';
 import { t } from '../lib/session';
 import { amt, day } from '../lib/format';
+import PaymentMoney from './PaymentMoney.vue';
 
 const props = defineProps<{
   line: DocumentSummaryLine;
@@ -64,9 +65,14 @@ const agentTitle = computed(() =>
   {{ ' ' }}
   <!-- Totals line up on the right, before "Show content". -->
   <span
-    class="ml-auto num whitespace-nowrap font-medium"
+    class="ml-auto num font-medium"
+    :class="line.payment ? '' : 'whitespace-nowrap'"
     data-test="doc-amount"
-    >{{ total }}</span
+    ><PaymentMoney
+      v-if="line.payment"
+      :payment="line.payment"
+      :currency="line.currency"
+    /><template v-else>{{ total }}</template></span
   >
 </template>
 

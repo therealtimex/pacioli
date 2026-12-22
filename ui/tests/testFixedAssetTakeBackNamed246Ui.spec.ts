@@ -1297,6 +1297,112 @@ test('fa6 page: no answer to a Match, then another date: a review opened there s
   }
 });
 
+const saidOf = (m: Any) =>
+  m.byTest('match-said').length ? m.text('match-said') : '';
+const NOTHING = /[Nn]othing was recorded/;
+/** A Match of JV-1007 whose answer the test gives when it likes. */
+async function inFlight(m: Any, s: Rig, then: () => void = () => wrote(s)) {
+  await review(m, 'JV-1007');
+  let ok: () => void = noop;
+  s.post = () =>
+    new Promise((y) => {
+      ok = () => {
+        then();
+        y({ match: { id: 'written-0001', action: 'matched' } });
+      };
+    });
+  await send(m.one('match-form'));
+  return async () => {
+    ok();
+    await settle(40);
+  };
+}
+
+test('ac1 page: a Match recorded while its review was closed and opened again: the page says it is matched, never that nothing was recorded', async (t) => {
+  for (const refresh of [false, true]) {
+    const { m, s } = await open();
+    try {
+      const answer = await inFlight(m, s);
+      await press(within(row(m, 'JV-1007'), 'match-review')[0]);
+      await review(m, 'JV-1007', 'Ghi chú khác (synthetic)');
+      if (refresh) await press(m.one('refresh'));
+      focused.length = 0;
+      await answer();
+      t.match(saidOf(m), /^Matched JV-1007 to /, `refresh ${refresh}: said`);
+      t.notOk(NOTHING.test(saidOf(m) + held(m)), 'no false claim');
+      t.equal(m.byTest('match-form').length, 0, 'its second review is closed');
+      t.ok(item(m, 'JV-1007'), 'and it is under Matched entries');
+      if (refresh)
+        t.deepEqual(
+          last(),
+          { sel: `#${sectionId(A2141)}-said`, from: last().from },
+          'the line is brought into view'
+        );
+    } finally {
+      m.unmount();
+    }
+  }
+});
+
+test('ac1 page: a Match recorded while another entry’s review is open: that review and its note stay', async (t) => {
+  for (const refresh of [false, true]) {
+    const { m, s } = await open();
+    try {
+      const answer = await inFlight(m, s);
+      await press(within(row(m, 'JV-1007'), 'match-review')[0]);
+      await review(m, 'JV-1005', 'Ghi chú khác (synthetic)');
+      if (refresh) await press(m.one('refresh'));
+      await answer();
+      t.equal(m.byTest('match-form').length, 1, `refresh ${refresh}: open`);
+      t.equal(
+        noteOf(m.one('match-note')),
+        'Ghi chú khác (synthetic)',
+        'with its note'
+      );
+      t.notOk(NOTHING.test(saidOf(m) + held(m)), 'no false claim');
+    } finally {
+      m.unmount();
+    }
+  }
+});
+
+test('ac1 page: a Match recorded after the date changed: a review opened there closes with what became of it', async (t) => {
+  const cases: [string, (s: Rig) => void, RegExp][] = [
+    ['it stands', (s) => wrote(s), /^Matched JV-1007 to /],
+    [
+      'taken back since, and matched by someone else',
+      (s) => {
+        wrote(s);
+        const a = accountOf(s);
+        a.matched[a.matched.length - 1].id = 'someone-0002';
+      },
+      /^JV-1007 is no longer listed here .* Your match of it was recorded, but it doesn't count now/,
+    ],
+    [
+      'lapsed since: listed, not to be matched here',
+      (s) => {
+        const e = accountOf(s).entries.find((x) => x.entry === 'JV-1007')!;
+        Object.assign(e, { matchable: false, notMatchable: 'MATCH_LAPSED' });
+      },
+      /^JV-1007 can't be matched here now.* Your match of it was recorded, but it doesn't count now/,
+    ],
+  ];
+  for (const [name, then, words] of cases) {
+    const { m, s } = await open();
+    try {
+      const answer = await inFlight(m, s, () => then(s));
+      await m.router.push('/assets?asOf=2026-11-30');
+      await settle(24);
+      await review(m, 'JV-1007', 'Ghi chú khác (synthetic)');
+      await answer();
+      t.match(saidOf(m), words, name);
+      t.notOk(NOTHING.test(saidOf(m) + held(m)), 'no false claim');
+    } finally {
+      m.unmount();
+    }
+  }
+});
+
 test('fa6 page: a Match that was refused is answered: if the entry then goes, the page says nothing was recorded', async (t) => {
   const { m, s } = await open();
   try {
@@ -1318,7 +1424,12 @@ test('fa6 page: a Match that was recorded is answered: taken back and reviewed a
   const { m, s } = await open();
   try {
     await review(m, 'JV-1007');
-    s.post = async () => ({ match: { id: 'x', action: 'matched' } });
+    s.post = async () => {
+      // As the server lists it: every decision, this one too.
+      const { history } = accountOf(s);
+      history.push({ ...clone(history[0]), id: 'x', entry: 'JV-1007' });
+      return { match: { id: 'x', action: 'matched' } };
+    };
     await send(m.one('match-form'));
     // Taken back meanwhile by somebody: listed as before.
     await review(m, 'JV-1007', 'Ghi chú khác (synthetic)');
@@ -1651,6 +1762,8 @@ test('fa6: words in en, vi and pl name everything they are given', (t) => {
     ['refused.then.tryTick', []],
     ['noAnswer.match', ['JV-1']],
     ['noAnswer.back', ['JV-1']],
+    ['recorded.gone', ['JV-1']],
+    ['recorded.notNow', ['JV-1']],
     ['noAnswer.gone', ['JV-1']],
     ['noAnswer.notNow', ['JV-1']],
     ['noAnswer.backGone', ['JV-1']],

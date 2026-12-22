@@ -137,6 +137,12 @@ const props = defineProps<{
    * section made anew for another date, must not say "nothing was recorded".
    */
   unanswered?: Set<string>;
+  /**
+   * Task ac1: matches the server recorded from here, by review key, with the
+   * line that says so. The page's, for the same reason: a review of the same
+   * entry opened before the answer must not close with "nothing was recorded".
+   */
+  recorded?: Map<string, { id: string; text: string }>;
   /** Goes up when a Refresh or Try again has read both lists. */
   looked?: number;
   /** Where that shows what became of the send: brought into view. */
@@ -204,6 +210,26 @@ let saidUnsure = false;
 watch(said, () => (saidUnsure = false), { flush: 'sync' });
 const unanswered = props.unanswered ?? new Set<string>();
 const isUnsure = (entry: string) => unanswered.has(key(entry));
+const recorded =
+  props.recorded ?? new Map<string, { id: string; text: string }>();
+/**
+ * Task ac1: what a review that closes by itself says of the entry. A match
+ * recorded from here is said while it stands in this view; one taken back or
+ * lapsed since was recorded too, but is never said as standing.
+ */
+function closedWords(entry: string, how: 'gone' | 'notNow') {
+  const r = recorded.get(key(entry));
+  if (r)
+    return props.view.matched.some((m) => m.id === r.id)
+      ? r.text
+      : t(`assets.match.recorded.${how}`, { entry });
+  return t(
+    isUnsure(entry)
+      ? `assets.match.noAnswer.${how}`
+      : `assets.match.said.${how}`,
+    { entry }
+  );
+}
 const cand = computed(() => (form.value ? byEntry(form.value.entry) : undefined));
 /** Who may open a review on an entry (else Details). */
 const reviewable = (c: CandidateView) =>
@@ -215,6 +241,9 @@ function openEntry(c: CandidateView) {
   if (props.open === k) return closeEntry(c);
   said.value = '';
   emit('acted');
+  // This view already knows what became of an earlier match from here.
+  const r = recorded.get(k);
+  if (r && props.view.history.some((h) => h.id === r.id)) recorded.delete(k);
   if (reviewable(c)) {
     const p = prefill(c, decimals.value);
     form.value = {
@@ -433,8 +462,9 @@ async function confirm() {
   const order = props.view.entries.map((e) => e.entry);
   const s = summary(c, f.rows, decimals.value);
   const matchedTo = assetsWords(f.rows.map((r) => ({ asset: r.asset })));
+  let id: string;
   try {
-    requireDecision(
+    const res = requireDecision(
       await api.fixedAssetMatch(
         token(),
         matchBody(props.account, c, f.rows, {
@@ -445,6 +475,7 @@ async function confirm() {
         })
       )
     );
+    id = res.match.id;
   } catch (err) {
     // Rule 6: the form shows its refusal; focus only if it owns the page.
     props.answered?.(tok, null);
@@ -516,16 +547,7 @@ async function confirm() {
     void focusAfterIfStill(`#${props.sectionId}-held`, from);
     return;
   }
-  unanswered.delete(key(c.entry));
-  props.answered?.(tok, { from });
-  f.saving = false;
-  // Its own review only: a newer one the owner opened, and its text, stay.
-  if (form.value === f) {
-    form.value = null;
-    if (props.open === f.key) emit('update:open', null);
-  }
-  if (!owns(tok)) return;
-  said.value = s.partial
+  const words = s.partial
     ? t('assets.match.said.partial', {
         entry: c.entry,
         allocated: amt(s.allocated),
@@ -533,6 +555,25 @@ async function confirm() {
         left: amt(s.left),
       })
     : t('assets.match.said.matched', { entry: c.entry, assets: matchedTo });
+  unanswered.delete(key(c.entry));
+  recorded.set(key(c.entry), { id, text: words });
+  props.answered?.(tok, { from });
+  f.saving = false;
+  // Its own review, or this entry's opened again meanwhile (task ac1): it is
+  // matched now. A review of another entry, and its text, stay.
+  const again = !!form.value && form.value !== f && form.value.key === f.key;
+  if (form.value === f || again) {
+    form.value = null;
+    if (props.open === f.key) emit('update:open', null);
+  }
+  if (!owns(tok)) {
+    // The page moved on (a Refresh), but this closed a review: say why.
+    if (!again) return;
+    said.value = words;
+    void focusAfterIfStill(`#${props.sectionId}-said`, from);
+    return;
+  }
+  said.value = words;
   await props.reload();
   if (!owns(tok)) return;
   const next = nextUnresolved(order, props.view.entries, c.entry);
@@ -570,12 +611,8 @@ function notNow(f: Form, speak = true) {
   const entry = f.entry;
   form.value = null;
   if (!speak) return;
-  const unsure = isUnsure(entry);
-  said.value = t(
-    unsure ? 'assets.match.noAnswer.notNow' : 'assets.match.said.notNow',
-    { entry }
-  );
-  saidUnsure = unsure;
+  said.value = closedWords(entry, 'notNow');
+  saidUnsure = isUnsure(entry);
   void focusAfterIfStill(`#${key(entry)}-title`, `#${key(entry)}-detail`);
 }
 
@@ -585,12 +622,8 @@ function gone(f: Form, speak = true) {
   form.value = null;
   if (props.open === f.key) emit('update:open', null);
   if (!speak) return;
-  const unsure = isUnsure(entry);
-  said.value = t(
-    unsure ? 'assets.match.noAnswer.gone' : 'assets.match.said.gone',
-    { entry }
-  );
-  saidUnsure = unsure;
+  said.value = closedWords(entry, 'gone');
+  saidUnsure = isUnsure(entry);
   void focusAfterIfStill(`#${props.sectionId}`, `#${key(entry)}-detail`);
 }
 

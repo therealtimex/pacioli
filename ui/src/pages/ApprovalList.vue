@@ -85,6 +85,7 @@ import Card from '../components/ui/Card.vue';
 import Button from '../components/ui/Button.vue';
 import Select from '../components/ui/Select.vue';
 import StatusBadge from '../components/StatusBadge.vue';
+import PaymentMoney from '../components/PaymentMoney.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -376,7 +377,7 @@ async function clearFilters() {
 
 const money = (amount: string, currency: string) =>
   `${amt(amount, currency)} ${currency}`;
-const what = (r: InboxListRow) => inboxWhat(t, tn, r, money);
+const what = (r: InboxListRow) => inboxWhat(t, tn, r, money, amt);
 const who = (r: InboxListRow) => inboxWho(t, r.overview);
 /** S3 4: a till closing with no sales has each type's own total instead. */
 const totalOf = (r: InboxListRow) =>
@@ -726,10 +727,15 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
                   <p
                     v-if="totalOf(r)"
                     :id="`${rowLinkId(r.id)}-total`"
-                    class="font-semibold tabular-nums whitespace-nowrap"
+                    class="font-semibold tabular-nums"
+                    :class="r.overview.payment ? '' : 'whitespace-nowrap'"
                     data-test="row-total"
                   >
-                    {{ totalOf(r) }}
+                    <PaymentMoney
+                      v-if="r.overview.payment"
+                      :payment="r.overview.payment"
+                      :currency="r.overview.total?.currency ?? null"
+                    /><template v-else>{{ totalOf(r) }}</template>
                   </p>
                 </div>
                 <p class="text-sm text-text-muted mt-1 break-words">

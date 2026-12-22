@@ -449,7 +449,7 @@ function approvalCard(w: Waiting): HomeCard | null {
   if (!count) return null;
   const o = w.oldest;
   const money = (a: string, c: string) => `${amt(a, c)} ${c}`;
-  const what = o ? inboxWhat(t, tn, o, money) : '';
+  const what = o ? inboxWhat(t, tn, o, money, amt) : '';
   const who = o ? inboxWho(t, o.overview) : '';
   const asked = o ? when(o.requestedAt) : '';
   const about = (one: boolean) =>
@@ -465,12 +465,21 @@ function approvalCard(w: Waiting): HomeCard | null {
   if (count === 1) {
     const total = o?.overview.total;
     const docs = o?.kind === 'batch' ? o.overview.documents : 0;
+    // Task ac1 (issue 245): with a write-off the figure is the money that moved;
+    // what was settled and written off follows in the words.
+    const paid = o?.overview.payment;
+    const rest = paid
+      ? ` ${t('home.approval.writtenOff', {
+          settled: amt(paid.settled, total?.currency),
+          writtenOff: amt(paid.writtenOff, total?.currency),
+        })}`
+      : '';
     return {
       key: 'approval',
       icon: 'seal-check',
       title: t('home.approval.oneTitle'),
       figure: total
-        ? amt(total.amount, total.currency)
+        ? amt(paid ? paid.moved : total.amount, total.currency)
         : docs
         ? String(docs)
         : '',
@@ -479,7 +488,7 @@ function approvalCard(w: Waiting): HomeCard | null {
         : docs
         ? tn('home.approval.documents', docs)
         : '',
-      detail: about(true) + changed,
+      detail: about(true) + rest + changed,
       action: t('home.approval.review'),
       to: o ? { name: 'detail', params: { id: o.id } } : { name: 'list' },
     };

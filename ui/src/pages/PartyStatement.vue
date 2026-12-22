@@ -74,6 +74,7 @@ import PageHeader from '../components/ui/PageHeader.vue';
 import Pager from '../components/ui/Pager.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import Tabs from '../components/ui/Tabs.vue';
+import { paymentText } from '../lib/paymentMoney';
 import CsvButton from '../components/CsvButton.vue';
 import PdfFrame from '../components/PdfFrame.vue';
 import PdfPrint from '../components/PdfPrint.vue';
@@ -607,6 +608,12 @@ const csv = async () =>
                       class="block text-xs text-text-muted tnum"
                       data-test="statement-foreign"
                       >{{ amt(l.foreign.amount, l.foreign.currency) }}</span
+                    >
+                    <span
+                      v-if="l.payment"
+                      class="block text-xs text-text-muted tnum"
+                      data-test="statement-payment"
+                      >{{ paymentText(t, l.payment, (a) => amt(a, cur)) }}</span
                     >
                   </td>
                   <td
