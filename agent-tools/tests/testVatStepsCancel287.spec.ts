@@ -12,6 +12,8 @@ import {
   assertCancelCosts,
   KeepsCost,
   keepsOfCancel,
+  MOST_STEPS,
+  TOO_MANY_STEPS,
 } from 'models/inventory/costsTaken';
 import { setPeriodLock } from 'models/closing/periodLock';
 import { LaterDocumentsError, NO_STEPS } from 'models/inventory/stockWorth';
@@ -145,6 +147,30 @@ for (const method of METHODS) {
     const bill = await g.billOf(one, '2026-08-02', { [a]: {} });
     const said = await cancel(g, other);
     t.deepEqual(names(said), ['GOODS_USED_LATER', bill.name, sold.name]);
+    await wayOut(t, g, other, said);
+  });
+
+  test(`${method}: the bill counts among the ${MOST_STEPS} that are named`, async (t) => {
+    const g = await goods(method);
+    const a = await g.item();
+    const one = await g.receive(lines(a, 3), '2026-08-01');
+    const other = await g.receive(lines(a, 100), '2026-08-02');
+    const sold = await g.ship(a, '2026-08-05', 5);
+    const bill = await g.billOf(one, '2026-08-06', { [a]: {} });
+    // With the sale and its bill, one more than are named.
+    const later: Doc[] = [];
+    while (later.length < MOST_STEPS - 1)
+      later.unshift(await g.ship(a, '2026-08-07', 1));
+    const over = await cancel(g, other);
+    t.ok(over?.message.endsWith(TOO_MANY_STEPS), over?.message.slice(0, 300));
+    t.equal(names(await cancel(g, later.shift()!)), 'cancelled');
+    const said = await cancel(g, other);
+    t.deepEqual(names(said), [
+      'GOODS_USED_LATER',
+      ...later.map((d) => d.name),
+      bill.name,
+      sold.name,
+    ]);
     await wayOut(t, g, other, said);
   });
 
