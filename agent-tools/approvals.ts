@@ -114,6 +114,7 @@ import {
   vatWrongSideOf,
 } from './vatSide';
 import { VatCutNote, vatCutNote } from './vatCut';
+import { VatNotDeductedNote, vatNotDeductedNote } from './vatNotDeducted';
 import { VatCutLeft, vatCutLeft } from './vatCutLeft';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
 import {
@@ -1624,6 +1625,7 @@ export async function describeApproval(
   // Issue 258: 8 % lines dated after that rate ended (display only: neither
   // hashed nor signed, and approving stays possible).
   let vatCut: VatCutNote | null = null;
+  let vatNotDeducted: VatNotDeductedNote | null = null;
   // Issue 264: goods that left at 8 %, on lines at 10 % (display only too).
   let cutLeft: VatCutLeft | null = null;
   // Issue 265: a cooperative's distribution, its split to be checked first.
@@ -1709,6 +1711,8 @@ export async function describeApproval(
       fundTransfer = await fundTransferFacts(fyo, doc);
     if (open && a.action === 'submit') vatWrongSide = vatWrongSideOf(doc);
     if (open && a.action === 'submit') vatCut = await vatCutNote(doc);
+    if (open && a.action === 'submit')
+      vatNotDeducted = await vatNotDeductedNote(doc);
     if (open && a.action === 'submit')
       cutLeft = await vatCutLeft(doc, a.requestedAt);
     if (open && a.action === 'submit')
@@ -1857,6 +1861,7 @@ export async function describeApproval(
       : {}),
     ...(vatWrongSide ? { vatWrongSide } : {}),
     ...(vatCut ? { vatCut } : {}),
+    ...(vatNotDeducted ? { vatNotDeducted } : {}),
     ...(cutLeft ? { vatCutLeft: cutLeft } : {}),
     ...(distributionSplit ? { distributionSplit } : {}),
     ...(remittance.remittancePaidEarly

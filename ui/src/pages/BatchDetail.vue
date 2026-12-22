@@ -89,6 +89,7 @@ import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
+import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
 import DistributionSplitNotice from '../components/DistributionSplitNotice.vue';
 import CantPostNow from '../components/CantPostNow.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
@@ -1181,6 +1182,14 @@ const typeName = (
             :left="c"
             context="batch"
             :name="c.name"
+          />
+          <!-- Issue 287: one for all its documents. -->
+          <VatNotDeductedNotice
+            v-if="batch.vatsNotDeducted?.length"
+            :notes="batch.vatsNotDeducted"
+            :status="batch.status"
+            :currency="companyCurrency"
+            context="batch"
           />
           <!-- Task vn12 (issue 116): as the single approval's. -->
           <OpeningBesideNotice

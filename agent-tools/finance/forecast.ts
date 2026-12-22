@@ -514,7 +514,8 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
   // Non-cash: allocations and depreciation, by month end.
   const monthEnds = monthEndsAfter(asOf, end);
   for (const s of await allocationSchedules(fyo)) {
-    if (s.sourceCancelled) continue; // Issue 282: nothing left to spread.
+    // Issues 282, 283: nothing left to spread.
+    if (s.sourceCancelled || s.returns?.stopped) continue;
     for (const me of monthEnds) {
       const amount = allocatedTo(fyo, s, me).sub(
         allocatedTo(fyo, s, previousMonthEnd(me))

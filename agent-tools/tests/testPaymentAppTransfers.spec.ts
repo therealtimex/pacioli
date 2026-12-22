@@ -300,6 +300,59 @@ test('bank first: the bank line drafts the transfer; the Venmo side finds it', a
   );
 });
 
+for (const [kind, amount] of [
+  ['Payment', '61.25'],
+  ['JournalEntry', '62.75'],
+] as const)
+  test(`a line whose ${kind} was cancelled can't draft a transfer again (issue 276)`, async (t) => {
+    await bankCsv('Checking', [`2026-03-05,${amount},DEPOSIT EXAMPLE ${kind}`]);
+    const line = (await lineOf('Checking', null, amount)).name;
+    const { draft } = await tool('create_draft_from_bank_line', {
+      line,
+      type: kind,
+      ...(kind === 'Payment'
+        ? { party: 'Example Customer D' }
+        : { account: 'Payment App Fees' }),
+    });
+    const name = kind === 'Payment' ? draft.payment.name : draft.name;
+    await submit(kind, name);
+    await (await fyo.doc.getDoc(kind, name)).cancel();
+
+    // The other side drafts it as a transfer.
+    await bankCsv('PayPal', [
+      `2026-03-05,-${amount},WITHDRAWAL EXAMPLE ${kind}`,
+    ]);
+    const other = (await lineOf('PayPal', null, `-${amount}`)).name;
+    const je = (
+      await tool('create_draft_from_bank_line', {
+        line: other,
+        type: 'JournalEntry',
+        account: 'Checking',
+      })
+    ).draft.name;
+    const again = async () => {
+      const e = await refusal('create_draft_from_bank_line', {
+        line,
+        type: 'JournalEntry',
+        account: 'PayPal',
+      });
+      return [e.details?.bankCode, e.details?.name, e.details?.posted];
+    };
+    t.deepEqual(
+      await again(),
+      ['BANK_TRANSFER_ALREADY_DRAFTED', je, false],
+      'refused while the other side has it as a draft'
+    );
+    await submit('JournalEntry', je);
+    t.deepEqual(
+      await again(),
+      ['BANK_TRANSFER_ALREADY_DRAFTED', je, true],
+      'and once it is posted'
+    );
+    await tool('reconcile_bank_line', { line, journalEntry: je });
+    t.equal(await status(line), 'Reconciled', 'it is matched to that one');
+  });
+
 test('lines reconciled as before #92 still clear their document on their account', async (t) => {
   await bankCsv('Checking', [
     '2026-01-12,75.00,Zelle payment from Example Customer D Conf# ab12cd34',

@@ -708,6 +708,8 @@ export interface ApprovalView {
   vatCut?: VatCutNoteView;
   /** Issue 264: 10 % lines whose goods left at 8 %. Display only. */
   vatCutLeft?: VatCutLeftView;
+  /** Issue 287: VAT on 133 this company can't deduct. Display only. */
+  vatNotDeducted?: VatNotDeductedView;
   /** Issue 265: a cooperative's distribution draft. Display only. */
   distributionSplit?: DistributionSplitNoteView;
   /**
@@ -751,6 +753,29 @@ export interface VatCutLeftView {
 export interface DistributionSplitNoteView {
   fiscalYear: string;
   note: string;
+}
+
+/** Issue 287: agent-tools/vatNotDeducted.ts VatNotDeductedNote. */
+export interface VatNotDeductedView {
+  who: 'micro' | 'household' | 'landlord';
+  /** The micro-enterprise's tax group on the day, else null. */
+  group: number | null;
+  /** What it puts on 133, in the company's currency. */
+  amount: string;
+  /** The income tax is on profit, so it comes out too high. */
+  incomeTax: boolean;
+  /** The way out that works for this draft. */
+  way: 'change' | 'again' | 'claim' | 'asset' | 'posting' | 'entry';
+  /** It bills goods, not all in stock at the price including VAT. */
+  goods: boolean;
+  /** Their receipts posted at another price: made again first. */
+  receipts: string[];
+  /** The recurring template it was drafted from. */
+  template: string | null;
+  /** The day whose rule applies. */
+  date: string;
+  /** The agent's words. */
+  message: string;
 }
 
 /** Issue 258: agent-tools/vatCut.ts VatCutNote. */
@@ -1222,6 +1247,11 @@ export interface BatchView {
   vatCuts?: ({ schemaName: string; name: string } & VatCutNoteView)[];
   /** Issue 264: as vatCutLeft, by document. Display only. */
   vatCutsLeft?: ({ schemaName: string; name: string } & VatCutLeftView)[];
+  /** Issue 287: as vatNotDeducted, by document. Display only. */
+  vatsNotDeducted?: ({
+    schemaName: string;
+    name: string;
+  } & VatNotDeductedView)[];
   /** Issue 265: its cooperative distributions. Display only. */
   distributionSplits?: ({
     schemaName: string;

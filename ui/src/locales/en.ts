@@ -747,8 +747,59 @@ export default language({
     'flag.vatWrongSide': 'Wrong VAT template',
     'flag.vatCut': '8% VAT has ended',
     'flag.vatCutLeft': '8% VAT may have applied',
+    'flag.vatNotDeducted': 'VAT can’t be deducted',
     'vatCut.titleEnded': '8% VAT after the rate ended',
     'vatCut.titleKept': '8% VAT kept on a later invoice',
+    'vatNotDeducted.title':
+      'VAT you can’t deduct',
+    'vatNotDeducted.who.micro':
+      'This company pays VAT as a percentage of revenue (tax group {group}), so it can’t deduct the VAT on purchases.',
+    'vatNotDeducted.who.household':
+      'A household business can’t deduct the VAT on purchases.',
+    'vatNotDeducted.who.landlord':
+      'An individual landlord can’t deduct the VAT on purchases.',
+    'vatNotDeducted.puts':
+      'This puts {amount} on account 133 as if it could. That VAT belongs in the cost.',
+    'vatNotDeducted.putsMany':
+      'These {count} documents put {amount} in all on account 133 as if it could. That VAT belongs in the cost.',
+    'vatNotDeducted.approved':
+      'This is approved already, so ask your agent not to post it.',
+    'vatNotDeducted.approvedEntry':
+      'An approved journal entry can’t be changed or discarded. Let it post, then ask your agent to cancel it and draft it again with the VAT on the expense or asset account instead of 133. If its month is closed by then, or it is for goods in stock, ask your accountant first.',
+    'vatNotDeducted.eachListed': 'For each document listed:',
+    'vatNotDeducted.receiptsToCheck':
+      'Check which of these brought these goods, and cancel only those: {names}.',
+    'vatNotDeducted.each': 'Reject this batch. Then, for each document listed:',
+    'vatNotDeducted.incomeTax':
+      'If it stays there, costs are too low and the income tax comes out too high.',
+    'vatNotDeducted.reject.change':
+      'Reject it, and ask your agent to change it to the price including VAT, with no tax.',
+    'vatNotDeducted.reject.again':
+      'Reject it, and ask your agent to discard this draft and make a new one with the same invoice number, at the price including VAT and with no tax.',
+    'vatNotDeducted.reject.claim':
+      'Reject it, and ask your agent to discard this bill and file the claim again for the whole amount paid, without the VAT invoice details. Attach the invoice as its receipt.',
+    'vatNotDeducted.reject.asset':
+      'Reject it, and ask your agent to discard this draft and record the asset with a journal entry, at the price including VAT. The asset’s cost in the register includes the VAT too.',
+    'vatNotDeducted.reject.entry':
+      'Reject it, and ask your agent to put the VAT on the expense or asset account instead of 133. For goods in stock, ask your accountant first.',
+    'vatNotDeducted.ownTax':
+      'If the item has a tax of its own, use VAT-KKKNT-IN (0%).',
+    'vatNotDeducted.goods':
+      'The goods must be received at the price including VAT too. If their receipt is already posted without it, cancel that receipt and record it again first. If some of the goods are already sold, ask your accountant first.',
+    'vatNotDeducted.receipts':
+      'Already received: {names}.',
+    'vatNotDeducted.template':
+      'It comes from the recurring template {name}: ask your agent to change that too, or the next one is the same.',
+    'vatNotDeducted.draft.change':
+      'Ask your agent to change it to the price including VAT, with no tax.',
+    'vatNotDeducted.draft.again':
+      'Ask your agent to discard this draft and make a new one with the same invoice number, at the price including VAT and with no tax.',
+    'vatNotDeducted.draft.claim':
+      'Ask your agent to discard this bill and file the claim again for the whole amount paid, without the VAT invoice details. Attach the invoice as its receipt.',
+    'vatNotDeducted.draft.asset':
+      'Ask your agent to discard this draft and record the asset with a journal entry, at the price including VAT. The asset’s cost in the register includes the VAT too.',
+    'vatNotDeducted.draft.entry':
+      'Ask your agent to put the VAT on the expense or asset account instead of 133. For goods in stock, ask your accountant first.',
     'vatCutLeft.title': '10% VAT on goods delivered while 8% applied',
     'vatCutLeft.approval':
       'Check which rate these had when they were delivered. If it was 10%, this note is no reason to reject: some goods and services never had 8%. If it was 8%, the customer would pay too much VAT: reject this request and ask your agent to draft the invoice again at 8%.',
@@ -5603,6 +5654,8 @@ export default language({
     // Issue 186: balances in another currency at no revaluation's rate.
     'close.equityOut': "Capital counted outside equity at the period's end: {count}",
     'close.equityOutLink': 'See it on the Balance Sheet',
+    'close.noSchedule': 'Accounts with a balance paid or received in advance and no schedule: {count}. You can still close the month.',
+    'close.noScheduleLink': 'See the accounts',
     'close.rates.title': 'Balances in another currency to check: {count}',
     'close.rates.see': 'See them',
     'close.rates.help': 'No revaluation dated {date} was found for these, or they changed after it. If an exchange rate hasn’t changed, there’s nothing to do. Otherwise, ask your agent to revalue them.',
@@ -6899,6 +6952,9 @@ export default language({
       "The schedules' remaining amounts do not tie to the ledger as at {date}.",
     'schedules.noTieHelp':
       "Each balance account's ledger balance, the schedules' remaining and the difference are below: usually an entry posted to the account by hand, not through a schedule.",
+    // issue 255 (balances with no schedule), issues 282 and 283.
+    'schedules.without': 'Balances paid or received in advance with no schedule, as at {date}',
+    'schedules.changed': 'Schedules changed by a cancellation or a return',
     'schedules.schedule': 'Schedule',
     'schedules.months': 'Months',
     'schedules.total': 'Total',

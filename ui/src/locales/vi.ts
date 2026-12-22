@@ -716,8 +716,60 @@ export default language({
     'flag.vatWrongSide': 'Sai mẫu thuế GTGT',
     'flag.vatCut': 'Hết thuế suất 8%',
     'flag.vatCutLeft': 'Có thể phải là 8%',
+    'flag.vatNotDeducted': 'Thuế GTGT không khấu trừ',
     'vatCut.titleEnded': 'Thuế GTGT 8% sau khi đã hết hiệu lực',
     'vatCut.titleKept': 'Giữ thuế GTGT 8% trên hóa đơn ghi ngày sau',
+    'vatNotDeducted.title':
+      'Thuế GTGT không được khấu trừ',
+    'vatNotDeducted.who.micro':
+      'Công ty nộp thuế GTGT theo tỷ lệ % trên doanh thu (nhóm {group}) nên không được khấu trừ thuế GTGT đầu vào.',
+    'vatNotDeducted.who.household':
+      'Hộ kinh doanh không được khấu trừ thuế GTGT đầu vào.',
+    'vatNotDeducted.who.landlord':
+      'Cá nhân cho thuê bất động sản không được khấu trừ thuế GTGT đầu vào.',
+    'vatNotDeducted.puts':
+      'Chứng từ này ghi {amount} vào tài khoản 133 như thể được khấu trừ. Khoản thuế này phải tính vào chi phí hoặc giá gốc.',
+    'vatNotDeducted.putsMany':
+      '{count} chứng từ trong lô ghi tổng cộng {amount} vào tài khoản 133 như thể được khấu trừ. Khoản thuế này phải tính vào chi phí hoặc giá gốc.',
+    'vatNotDeducted.approved':
+      'Yêu cầu này đã được duyệt, nên hãy bảo trợ lý đừng ghi sổ.',
+    'vatNotDeducted.approvedEntry':
+      'Bút toán đã duyệt không thể sửa hoặc bỏ. Hãy để bút toán được ghi sổ, rồi bảo trợ lý hủy và lập lại, ghi khoản thuế GTGT vào tài khoản chi phí hoặc tài sản thay cho tài khoản 133. Nếu khi đó tháng đã khóa sổ, hoặc bút toán liên quan đến hàng tồn kho, hãy hỏi kế toán trước.',
+    'vatNotDeducted.eachListed': 'Với từng chứng từ được liệt kê:',
+    'vatNotDeducted.receiptsToCheck':
+      'Hãy kiểm tra những phiếu nào đã nhập số hàng này và chỉ hủy các phiếu đó: {names}.',
+    'vatNotDeducted.each':
+      'Hãy từ chối lô này. Sau đó, với từng chứng từ được liệt kê:',
+    'vatNotDeducted.incomeTax':
+      'Nếu để như vậy, chi phí bị thấp và thuế thu nhập tính ra bị cao.',
+    'vatNotDeducted.reject.change':
+      'Hãy từ chối và bảo trợ lý sửa lại theo giá đã gồm thuế GTGT, không chọn thuế.',
+    'vatNotDeducted.reject.again':
+      'Hãy từ chối và bảo trợ lý bỏ bản nháp này, rồi lập bản mới với cùng số hóa đơn, theo giá đã gồm thuế GTGT và không chọn thuế.',
+    'vatNotDeducted.reject.claim':
+      'Hãy từ chối và bảo trợ lý bỏ hóa đơn nháp này, rồi lập lại đề nghị thanh toán theo toàn bộ số tiền đã trả, không nhập thông tin hóa đơn GTGT. Đính kèm hóa đơn làm chứng từ.',
+    'vatNotDeducted.reject.asset':
+      'Hãy từ chối và bảo trợ lý bỏ bản nháp này, rồi ghi tài sản bằng một bút toán theo giá đã gồm thuế GTGT. Nguyên giá trong sổ tài sản cũng phải gồm thuế.',
+    'vatNotDeducted.reject.entry':
+      'Hãy từ chối và bảo trợ lý ghi khoản thuế GTGT vào tài khoản chi phí hoặc tài sản thay cho tài khoản 133. Với hàng tồn kho, hãy hỏi kế toán trước.',
+    'vatNotDeducted.ownTax':
+      'Nếu mặt hàng có thuế riêng, dùng VAT-KKKNT-IN (0%).',
+    'vatNotDeducted.goods':
+      'Hàng hóa cũng phải nhập kho theo giá đã gồm thuế GTGT. Nếu phiếu nhập kho đã ghi sổ theo giá chưa thuế, hãy hủy phiếu đó và lập lại trước. Nếu đã bán một phần hàng, hãy hỏi kế toán trước.',
+    'vatNotDeducted.receipts':
+      'Đã nhập kho: {names}.',
+    'vatNotDeducted.template':
+      'Chứng từ này lập từ mẫu định kỳ {name}: hãy bảo trợ lý sửa cả mẫu đó, nếu không lần sau sẽ lại như vậy.',
+    'vatNotDeducted.draft.change':
+      'Hãy bảo trợ lý sửa lại theo giá đã gồm thuế GTGT, không chọn thuế.',
+    'vatNotDeducted.draft.again':
+      'Hãy bảo trợ lý bỏ bản nháp này, rồi lập bản mới với cùng số hóa đơn, theo giá đã gồm thuế GTGT và không chọn thuế.',
+    'vatNotDeducted.draft.claim':
+      'Hãy bảo trợ lý bỏ hóa đơn nháp này, rồi lập lại đề nghị thanh toán theo toàn bộ số tiền đã trả, không nhập thông tin hóa đơn GTGT. Đính kèm hóa đơn làm chứng từ.',
+    'vatNotDeducted.draft.asset':
+      'Hãy bảo trợ lý bỏ bản nháp này, rồi ghi tài sản bằng một bút toán theo giá đã gồm thuế GTGT. Nguyên giá trong sổ tài sản cũng phải gồm thuế.',
+    'vatNotDeducted.draft.entry':
+      'Hãy bảo trợ lý ghi khoản thuế GTGT vào tài khoản chi phí hoặc tài sản thay cho tài khoản 133. Với hàng tồn kho, hãy hỏi kế toán trước.',
     'vatCutLeft.title': 'Thuế GTGT 10% cho hàng hóa, dịch vụ đã giao khi còn áp dụng 8%',
     'vatCutLeft.approval':
       'Hãy kiểm tra thuế suất của hàng hóa, dịch vụ này khi giao. Nếu là 10%, ghi chú này không phải là lý do để từ chối: một số hàng hóa, dịch vụ không được giảm còn 8%. Nếu là 8%, khách sẽ trả thừa thuế GTGT: hãy từ chối yêu cầu này và bảo trợ lý lập lại hóa đơn với mức 8%.',
@@ -5469,6 +5521,8 @@ export default language({
     // Issue 186: balances in another currency at no revaluation's rate.
     'close.equityOut': 'Vốn bị tính ngoài vốn chủ sở hữu vào cuối kỳ: {count}',
     'close.equityOutLink': 'Xem trên Bảng cân đối kế toán',
+    'close.noSchedule': 'Số tài khoản có số dư trả trước hoặc nhận trước nhưng chưa có lịch phân bổ: {count}. Bạn vẫn có thể khóa sổ tháng.',
+    'close.noScheduleLink': 'Xem các tài khoản',
     'close.rates.title': 'Số dư ngoại tệ cần kiểm tra: {count}',
     'close.rates.see': 'Xem danh sách',
     'close.rates.help': 'Không tìm thấy bút toán đánh giá lại ngày {date} cho các số dư này, hoặc chúng đã thay đổi sau bút toán đó. Nếu tỷ giá không thay đổi thì không cần làm gì. Nếu có, hãy nhờ agent của bạn đánh giá lại.',
@@ -6746,6 +6800,9 @@ export default language({
       'Số còn lại của các lịch phân bổ không khớp với sổ cái tại ngày {date}.',
     'schedules.noTieHelp':
       'Bên dưới là số dư sổ cái, số còn lại theo lịch và chênh lệch của từng tài khoản: thường do bút toán ghi tay vào tài khoản, không qua lịch phân bổ.',
+    // issue 255 (balances with no schedule), issues 282 and 283.
+    'schedules.without': 'Số dư trả trước hoặc nhận trước chưa có lịch phân bổ tại ngày {date}',
+    'schedules.changed': 'Lịch phân bổ thay đổi do chứng từ bị hủy hoặc trả lại',
     'schedules.schedule': 'Lịch phân bổ',
     'schedules.months': 'Các tháng',
     'schedules.total': 'Tổng số',

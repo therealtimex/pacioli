@@ -442,6 +442,32 @@ export function askedAgainWords(
   return why ? `${asked} ${why}` : asked;
 }
 
+/** Issue 287: an approved request, single or in a batch, can still post it. */
+export function approvedToPost(
+  approvals: {
+    action?: string;
+    status: string;
+    effectiveStatus?: string;
+    posted?: unknown;
+  }[],
+  batches: { status: string; effectiveStatus?: string }[] = []
+): boolean {
+  return (
+    approvals.some(
+      (a) =>
+        (a.action ?? 'submit') === 'submit' &&
+        !a.posted &&
+        a.status === 'approved' &&
+        (a.effectiveStatus ?? 'approved') === 'approved'
+    ) ||
+    batches.some(
+      (b) =>
+        b.status === 'approved' &&
+        ['approved', 'partly-posted'].includes(b.effectiveStatus ?? 'approved')
+    )
+  );
+}
+
 /**
  * Issue 231 part 2 (Product/UX S2-1): where a draft's own requests stand,
  * for its drafter's page: `waiting` while one can still post it (pending,
