@@ -89,8 +89,10 @@ export async function invoiceRefusal(
         code: RETURN_PAST_INVOICE,
         message: `${err.message} This batch posts ${first.join(
           ', '
-        )} first, which brings back goods of the same sale.`,
-        fix: 'Leave it out of the batch and discard it (discard_draft); draft a return of what is left, if anything is.',
+        )} first, which brings back goods of the same sale. Take ${String(
+          doc.name
+        )} out of the batch.`,
+        fix: 'Discard it (discard_draft); draft a return of what is left, if anything is. Then ask for the batch again.',
       };
     return {
       code: RETURN_PAST_INVOICE,

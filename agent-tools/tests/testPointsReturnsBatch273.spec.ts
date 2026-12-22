@@ -323,8 +323,9 @@ test('issue 273: returns that together bring back more than was sold', async (t)
   const no = await why(() => askAsAgent(b, two));
   t.ok(
     no.includes('more than is still unreturned') &&
-      no.includes(`This batch posts ${two[0]} first`),
-    `refused, naming the other: ${no}`
+      no.includes(`This batch posts ${two[0]} first`) &&
+      no.includes(`Take ${two[1]} out of the batch.`),
+    `refused, naming the other and what to take out: ${no}`
   );
   for (const name of two)
     t.notOk((await g.figures(name)).posted, 'nothing posted');
@@ -420,7 +421,8 @@ test('issue 273: a return posted since leaves too little for the batch', async (
   const no = await why(() => g.decideBatch(id));
   t.ok(
     no.includes(`${names[1]} returns more than is still unreturned`) &&
-      no.includes(`This batch posts ${names[0]} first`),
+      no.includes(`This batch posts ${names[0]} first`) &&
+      no.includes(`Take ${names[1]} out of the batch.`),
     `the decision names the one it posts first: ${no}`
   );
   for (const name of names)
