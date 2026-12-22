@@ -672,6 +672,23 @@ test("get_unit_ledger: the unit's statement and #45's CSV", async (t) => {
     ],
     'ac1 (#245): a payment’s three figures only where the unit has all of it'
   );
+  const { csv } = await read('get_unit_ledger', {
+    unit: 'Unit 105',
+    format: 'csv',
+  });
+  t.deepEqual(
+    csv
+      .split('\n')
+      .map((l: string) => l.split(','))
+      .filter((c: string[]) => /^(Receive|Difference closed)$/.test(c[1]))
+      .map((c: string[]) => [c[1], c[4]]),
+    [
+      ['Receive', '-600.00'],
+      ['Receive', '-290.00'],
+      ['Difference closed', '-10.00'],
+    ],
+    'rcp1 (#262): the CSV says the money where the unit has the whole payment'
+  );
   const plain = await read('get_unit_ledger', { unit: 'Unit 104' });
   t.equal(
     plain.statement,
