@@ -2520,6 +2520,34 @@ export default language({
     'vatReturn.issue.noCategory': 'Sales invoices with no VAT category, {net}: left out of every line. Give each its category (VAT-…-OUT), or ask your accountant which line it belongs on.',
     'vatReturn.formula.positive': 'given as a positive amount',
     'vatReturn.notOver': 'This period ends {date}; figures can still change.',
+    'vatReturn.issue.BILLS_ON_SALES_VAT':
+      'These bills put purchase VAT on {account}, so [24] is {vat} too low and [23] {vat} too high. If this return isn’t filed yet, have each one cancelled and recorded again with a purchase tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed or the month is closed, ask your accountant before changing anything.',
+    'vatReturn.issue.BILLS_ON_SALES_VAT.notes':
+      'These debit notes put purchase VAT on {account}, so [24] is {vat} too high and [23] {vat} too low. They return bills of another period with the same tax, so ask your accountant before changing anything.',
+    'vatReturn.issue.BILLS_VAT_NOT_READ':
+      'These bills put purchase VAT on {account}, which this return doesn’t read, so [24] is {vat} too low and [23] {vat} too high. They are right in the books, so don’t cancel them. Correct both lines with your accountant before you file.',
+    'vatReturn.issue.BILLS_VAT_NOT_READ.notes':
+      'These debit notes put purchase VAT on {account}, which this return doesn’t read, so [24] is {vat} too high and [23] {vat} too low. They are right in the books, so don’t cancel them. Correct both lines with your accountant before you file.',
+    'vatReturn.issue.BILLS_VAT_HELD':
+      'These bills hold purchase VAT on {account} until it is paid: {vat}. This return counts it in [23] and not in [24], now or when it is paid. Ask your accountant which return it belongs in, and correct both lines before you file.',
+    'vatReturn.issue.BILLS_VAT_HELD.notes':
+      'These debit notes take back purchase VAT held on {account}: {vat}. This return takes it off [23] and not off [24]. Ask your accountant which return it belongs in, and correct both lines before you file.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT':
+      'These sales put their VAT on {account}, so this return leaves them out: {net} before tax and {vat} VAT. If it isn’t filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. Otherwise ask your accountant before you file or change anything.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT.notes':
+      'These credit notes put sales VAT on {account}, so this return doesn’t take them off: {net} before tax and {vat} VAT. They return sales of another period with the same tax, so ask your accountant before changing anything.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED':
+      'These sales put their VAT on {account}, so [28] is {vat} too low, and the sales before tax, [30] or [32], {vat} too high. If this return isn’t filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. Otherwise ask your accountant before you file or change anything.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED.notes':
+      'These credit notes put sales VAT on {account}, so [28] is {vat} too high, and the sales before tax, [30] or [32], {vat} too low. They return sales of another period with the same tax, so ask your accountant before changing anything.',
+    'vatReturn.issue.SALES_ON_OWN_TEMPLATE':
+      'These sales use the company’s own tax template, so this return leaves them out: {net} before tax and {vat} VAT. They are right in the books, so don’t cancel them. Ask your accountant which lines they belong on, and add them before you file.',
+    'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes':
+      'These credit notes use the company’s own tax template, so this return doesn’t take them off: {net} before tax and {vat} VAT. They are right in the books, so don’t cancel them. Ask your accountant which lines to take them off before you file.',
+    'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE':
+      'These sales use a tax template this return doesn’t know, so it leaves them out: {net} before tax and {vat} VAT. Ask your accountant which lines they belong on, and add them before you file.',
+    'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':
+      'These credit notes use a tax template this return doesn’t know, so it doesn’t take them off: {net} before tax and {vat} VAT. Ask your accountant which lines to take them off before you file.',
     'vatReturn.issue.ledgerDiffers': 'The ledger differs from the return: see the tie to the ledger.',
     'vatReturn.issue.ledgerDiffers.owner': 'The return doesn’t match your books: see “Does it match your books?”.',
     // issue 99 (task 99): Schedule C.

@@ -19,6 +19,7 @@ import {
   indicatorKey,
   isSecondary,
   notFilledKey,
+  sideIssueKey,
   type VatReturn,
   type VatReturnIndicator,
   type VatReturnIssue,
@@ -108,6 +109,14 @@ function issueWords(i: VatReturnIssue) {
   if (i.code === 'FCT_UNDECIDED') return t('vatReturn.issue.fctUndecided', { parties: (i.parties ?? []).join(', ') });
   if (i.code === 'FCT_SAVED_CONTRACTOR_GONE')
     return t('fct.issue.contractorGone', { parties: (i.parties ?? []).join(', ') });
+  // Issue 261: the documents are linked below the words.
+  const side = sideIssueKey(i);
+  if (side)
+    return t(side, {
+      account: i.account ?? '',
+      net: amt(i.net ?? '0', props.ret.currency),
+      vat: amt(i.vat ?? '0', props.ret.currency),
+    });
   if (i.code === 'LEDGER_DIFFERS') return t(plain('vatReturn.issue.ledgerDiffers'));
   return i.message;
 }
@@ -526,7 +535,7 @@ onBeforeUnmount(() => {
     >
       <h2 class="text-lg font-semibold">{{ t('vatReturn.issuesTitle') }}</h2>
       <ul class="list-disc space-y-1 pl-5 text-sm">
-        <li v-for="i in ret.issues" :key="i.code" :data-code="i.code">
+        <li v-for="(i, n) in ret.issues" :key="`${i.code} ${n}`" :data-code="i.code">
           {{ issueWords(i) }}
           <span
             v-if="i.invoices?.length"

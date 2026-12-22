@@ -2461,6 +2461,34 @@ export default language({
     'vatReturn.issue.noCategory': 'Hóa đơn bán chưa có loại thuế GTGT, {net}: không tính vào chỉ tiêu nào. Hãy gán loại thuế cho từng hóa đơn (VAT-…-OUT), hoặc hỏi kế toán hóa đơn thuộc chỉ tiêu nào.',
     'vatReturn.formula.positive': 'ghi số dương',
     'vatReturn.notOver': 'Kỳ này kết thúc ngày {date}; số liệu còn có thể thay đổi.',
+    'vatReturn.issue.BILLS_ON_SALES_VAT':
+      'Các hóa đơn mua này ghi thuế GTGT đầu vào sang {account}, nên chỉ tiêu [24] thấp hơn {vat} và chỉ tiêu [23] cao hơn {vat}. Nếu chưa nộp tờ khai này, hãy hủy từng hóa đơn và ghi lại với mẫu thuế mua vào. Hóa đơn nào đã thanh toán thì hủy các khoản thanh toán trước và ghi lại sau. Nếu đã nộp tờ khai hoặc đã khóa kỳ, hãy hỏi kế toán trước khi thay đổi.',
+    'vatReturn.issue.BILLS_ON_SALES_VAT.notes':
+      'Các chứng từ trả lại hàng mua này ghi thuế GTGT đầu vào sang {account}, nên chỉ tiêu [24] cao hơn {vat} và chỉ tiêu [23] thấp hơn {vat}. Chúng trả lại hàng của hóa đơn kỳ khác có cùng mẫu thuế, nên hãy hỏi kế toán trước khi thay đổi.',
+    'vatReturn.issue.BILLS_VAT_NOT_READ':
+      'Các hóa đơn mua này ghi thuế GTGT đầu vào sang {account}, tài khoản mà tờ khai này không đọc, nên chỉ tiêu [24] thấp hơn {vat} và chỉ tiêu [23] cao hơn {vat}. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy cùng kế toán sửa hai chỉ tiêu này trước khi nộp.',
+    'vatReturn.issue.BILLS_VAT_NOT_READ.notes':
+      'Các chứng từ trả lại hàng mua này ghi thuế GTGT đầu vào sang {account}, tài khoản mà tờ khai này không đọc, nên chỉ tiêu [24] cao hơn {vat} và chỉ tiêu [23] thấp hơn {vat}. Các chứng từ này đã đúng trên sổ, nên đừng hủy. Hãy cùng kế toán sửa hai chỉ tiêu này trước khi nộp.',
+    'vatReturn.issue.BILLS_VAT_HELD':
+      'Các hóa đơn mua này treo thuế GTGT đầu vào trên {account} cho đến khi thanh toán: {vat}. Tờ khai này tính số đó vào chỉ tiêu [23] mà không tính vào [24], cả bây giờ lẫn khi thanh toán. Hãy hỏi kế toán số thuế này thuộc tờ khai kỳ nào và sửa hai chỉ tiêu trước khi nộp.',
+    'vatReturn.issue.BILLS_VAT_HELD.notes':
+      'Các chứng từ trả lại hàng mua này giảm thuế GTGT đầu vào đang treo trên {account}: {vat}. Tờ khai này trừ số đó khỏi chỉ tiêu [23] mà không trừ khỏi [24]. Hãy hỏi kế toán số thuế này thuộc tờ khai kỳ nào và sửa hai chỉ tiêu trước khi nộp.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT':
+      'Các hóa đơn bán này ghi thuế GTGT đầu ra sang {account}, nên tờ khai này chưa tính: {net} chưa thuế và {vat} thuế GTGT. Nếu chưa nộp tờ khai và chưa phát hành hóa đơn điện tử cho các hóa đơn này, hãy hủy và ghi lại với mẫu thuế bán ra. Nếu không, hãy hỏi kế toán trước khi nộp hoặc thay đổi.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT.notes':
+      'Các hóa đơn điều chỉnh giảm này ghi thuế GTGT đầu ra sang {account}, nên tờ khai này chưa trừ: {net} chưa thuế và {vat} thuế GTGT. Chúng điều chỉnh hóa đơn bán của kỳ khác có cùng mẫu thuế, nên hãy hỏi kế toán trước khi thay đổi.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED':
+      'Các hóa đơn bán này ghi thuế GTGT đầu ra sang {account}, nên chỉ tiêu [28] thấp hơn {vat}, còn doanh thu chưa thuế, [30] hoặc [32], cao hơn {vat}. Nếu chưa nộp tờ khai này và chưa phát hành hóa đơn điện tử cho các hóa đơn này, hãy hủy và ghi lại với mẫu thuế bán ra. Nếu không, hãy hỏi kế toán trước khi nộp hoặc thay đổi.',
+    'vatReturn.issue.SALES_ON_PURCHASE_VAT_COUNTED.notes':
+      'Các hóa đơn điều chỉnh giảm này ghi thuế GTGT đầu ra sang {account}, nên chỉ tiêu [28] cao hơn {vat}, còn doanh thu chưa thuế, [30] hoặc [32], thấp hơn {vat}. Chúng điều chỉnh hóa đơn bán của kỳ khác có cùng mẫu thuế, nên hãy hỏi kế toán trước khi thay đổi.',
+    'vatReturn.issue.SALES_ON_OWN_TEMPLATE':
+      'Các hóa đơn bán này dùng mẫu thuế riêng của công ty nên tờ khai này chưa tính: {net} chưa thuế và {vat} thuế GTGT. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy hỏi kế toán chúng thuộc chỉ tiêu nào và bổ sung trước khi nộp.',
+    'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes':
+      'Các hóa đơn điều chỉnh giảm này dùng mẫu thuế riêng của công ty nên tờ khai này chưa trừ: {net} chưa thuế và {vat} thuế GTGT. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy hỏi kế toán cần trừ vào chỉ tiêu nào trước khi nộp.',
+    'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE':
+      'Các hóa đơn bán này dùng mẫu thuế mà tờ khai này không nhận ra nên chưa tính: {net} chưa thuế và {vat} thuế GTGT. Hãy hỏi kế toán chúng thuộc chỉ tiêu nào và bổ sung trước khi nộp.',
+    'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':
+      'Các hóa đơn điều chỉnh giảm này dùng mẫu thuế mà tờ khai này không nhận ra nên chưa trừ: {net} chưa thuế và {vat} thuế GTGT. Hãy hỏi kế toán cần trừ vào chỉ tiêu nào trước khi nộp.',
     'vatReturn.issue.ledgerDiffers': 'Sổ cái chênh lệch với tờ khai: xem phần đối chiếu sổ cái.',
     'vatReturn.issue.ledgerDiffers.owner': 'Tờ khai không khớp với sổ của bạn: xem phần “Có khớp với sổ của bạn không?”.',
     'vatReturn.notFilled.37': 'Không có trong sổ sách: ghi 0.',
