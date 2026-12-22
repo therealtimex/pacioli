@@ -1413,7 +1413,7 @@ function legacyBlock(
         name: r.payment.name,
       });
     }
-    const full = `exactly ${f.grand}, the full balance of ${name} from an older file, to settle it in full`;
+    const full = `exactly ${f.grand}, the full balance of ${name}, to settle it in full`;
     const parts = (p: string[]) =>
       p.length
         ? `${full}, or an exact part of it, such as ${p.join(
@@ -1616,7 +1616,7 @@ function legacyBlock(
     const partial = await draft(name, f.rest, [f.rest]);
     const full = `exactly ${
       f.grand
-    }, the full balance of ${name} from an older file, to settle it in full, or an exact part of it, such as ${f.restParts.join(
+    }, the full balance of ${name}, to settle it in full, or an exact part of it, such as ${f.restParts.join(
       ' or '
     )}, which leaves the rest outstanding`;
     const one = await refused(() =>
@@ -1728,7 +1728,7 @@ function legacyBlock(
         f.grand
       }, the full balance of ${
         note.name
-      } from an older file, to settle it in full, or an exact part of it, such as ${f.restParts.join(
+      }, to settle it in full, or an exact part of it, such as ${f.restParts.join(
         ' or '
       )}, which leaves the rest outstanding. No approval was requested.`,
       'the words name the balance as a positive amount, the full settlement first'
@@ -1875,7 +1875,7 @@ function legacyBlock(
     t.equal(r.details?.outstanding, f.grand, 'the row names what is owed');
     t.ok(
       r.message.includes(
-        `The amount ${f.grand} allocated to ${name} has more decimals than ${f.currency} has (${f.decimals}), so this payment can't post exactly. Discard it (discard_draft) and draft it again with exactly ${f.grand}, the full balance of ${name} from an older file, to settle it in full`
+        `The amount ${f.grand} allocated to ${name} has more decimals than ${f.currency} has (${f.decimals}), so this payment can't post exactly. Discard it (discard_draft) and draft it again with exactly ${f.grand}, the full balance of ${name}, to settle it in full`
       ),
       'the row: the full settlement named'
     );
