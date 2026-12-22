@@ -38,6 +38,9 @@
  *   month is drafted for it, an entry booking for it can't be posted
  *   (assertAllocationSourcesLive), the states leave it out, and both answers
  *   name it (`sourceCancelled`).
+ * - **A return of the source** (task al1, #283) lowers what is spread, from
+ *   its month on; sourceReturns.ts has the rule. Both answers name it
+ *   (`returned`).
  * - **Brought in part-way** (r6: a balance whose earlier months were booked
  *   before the schedule was registered, e.g. by hand): `openingDate` (a
  *   month's last day) with the remaining amount as `total` and the
@@ -64,6 +67,15 @@ import {
   monthRoom,
 } from 'models/schedules/monthRoom';
 import { ModelNameEnum } from 'models/types';
+import { ReturnedState, returnedWords } from './returnedWords';
+import {
+  ReturnEffect,
+  SourceReturn,
+  leftAt,
+  returnEffects,
+  sourcesWithReturns,
+  spreadAfterReturns,
+} from './sourceReturns';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import {
@@ -101,6 +113,10 @@ export interface ScheduleRow {
   sourceDate: string;
   /** Task al1 (#282): it has a source, and that is cancelled. */
   sourceCancelled: boolean;
+  /** When it was made (ms). */
+  created: number;
+  /** Task al1 (#283): what returns of its source did; unset when none. */
+  returns?: ReturnEffect;
 }
 
 const money = (fyo: Fyo, v: unknown) =>
@@ -127,13 +143,23 @@ export function monthsEnded(
 }
 
 /** The monthly amount; the last month takes the rest. */
-export function monthlyAmount(fyo: Fyo, s: ScheduleRow): Money {
+export function monthlyAmount(fyo: Fyo, s: ScheduleRow, asOf?: string): Money {
+  if (s.returns)
+    return spreadAfterReturns(fyo, s, s.returns, decimals(fyo), asOf).monthly;
   return roundHalfAwayFromZero(s.total.div(String(s.months)), decimals(fyo));
 }
 
 /** Allocated by the schedule to `date`: never more than its total. */
-export function allocatedTo(fyo: Fyo, s: ScheduleRow, date: string): Money {
+export function allocatedTo(
+  fyo: Fyo,
+  s: ScheduleRow,
+  date: string,
+  /** Only the returns dated up to then (#283); all of them without it. */
+  asOf?: string
+): Money {
   const k = monthsEnded(s.startMonth, s.months, date);
+  if (s.returns)
+    return spreadAfterReturns(fyo, s, s.returns, decimals(fyo), asOf).to[k];
   if (k >= s.months) {
     return s.total;
   }
@@ -155,6 +181,7 @@ export async function allocationSchedules(fyo: Fyo): Promise<ScheduleRow[]> {
       'balanceAccount',
       'targetAccount',
       'openingDate',
+      'created',
     ],
   })) as Record<string, unknown>[];
   // The sources' dates, one query per source type.
@@ -175,9 +202,10 @@ export async function allocationSchedules(fyo: Fyo): Promise<ScheduleRow[]> {
       if (!d.cancelled) live.add(`${String(type)}|${String(d.name)}`);
     }
   }
-  return rows
+  const schedules: ScheduleRow[] = rows
     .map((r) => ({
       name: String(r.name),
+      created: new Date(r.created as string).getTime() || 0,
       kind: r.kind as AllocationKind,
       sourceType: r.sourceType ? String(r.sourceType) : '',
       sourceName: r.sourceName ? String(r.sourceName) : '',
@@ -198,6 +226,9 @@ export async function allocationSchedules(fyo: Fyo): Promise<ScheduleRow[]> {
         !live.has(`${String(r.sourceType)}|${String(r.sourceName)}`),
     }))
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const effects = await returnEffects(fyo, schedules);
+  for (const s of schedules) s.returns = effects.get(s.name);
+  return schedules;
 }
 
 interface Booked {
@@ -387,6 +418,134 @@ async function cancelledSource(
   };
 }
 
+/** Task al1 (#283): its source was returned, in all or part. */
+export interface ReturnedSource {
+  schedule: string;
+  kind: AllocationKind;
+  balanceAccount: string;
+  source: { schemaName: string; name: string };
+  state: ReturnedState;
+  returns: SourceReturn[];
+  givenBack: Money;
+  /** What it spreads in all after them. */
+  left: Money;
+  /** As at the date asked. */
+  posted: Money;
+  /** Drafts to discard: made before the return, and not right after it. */
+  draftEntries: string[];
+  words: Words;
+}
+
+/** What to say of a schedule's returns dated up to `asOf`; null: nothing. */
+async function returnedSource(
+  fyo: Fyo,
+  s: ScheduleRow,
+  asOf = '9999-12-31'
+): Promise<ReturnedSource | null> {
+  const e = s.returns;
+  if (!e) return null;
+  const stopped = e.stopped && e.stopped.date <= asOf ? e.stopped : null;
+  const given = e.given.filter((r) => r.date <= asOf);
+  // Made for the reduced amount already: there is nothing to say.
+  const limited = !given.length && e.start.lt(s.total) ? e.before : [];
+  const returns = stopped?.returns ?? (given.length ? given : limited);
+  if (!returns.length) return null;
+  const entries = await entriesOf(fyo, s);
+  const sum = (es: ScheduleEntry[]) =>
+    es.reduce((a, x) => a.add(x.amount), fyo.pesa(0));
+  const posted = sum(entries.filter((x) => x.submitted && x.date <= asOf));
+  const left = leftAt(fyo, e, asOf);
+  const state: ReturnedState = stopped
+    ? 'stopped'
+    : posted.gt(left)
+    ? 'too-much-booked'
+    : left.isZero()
+    ? 'nothing-left'
+    : 'reduced';
+  const spread = spreadAfterReturns(fyo, s, e, decimals(fyo), asOf);
+  const first = returns[0].date.slice(0, 7);
+  // A month before the return keeps its amount, so its draft may stay,
+  // unless they would book more than is left.
+  const every = state !== 'reduced' || sum(entries).gt(left);
+  const open = entries.filter(
+    (x) => !x.submitted && (every || x.date.slice(0, 7) >= first)
+  );
+  const made = open.length
+    ? ((await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+        fields: ['name', 'created'],
+        filters: { name: ['in', open.map((x) => x.entry)] },
+      })) as Record<string, unknown>[])
+    : [];
+  const draftEntries = made
+    .filter((d) => new Date(d.created as string).getTime() < e.entered)
+    .map((d) => String(d.name))
+    .sort();
+  const givenBack = returns.reduce((a, r) => a.add(r.amount), fyo.pesa(0));
+  // A return dated after its last month leaves no month to change.
+  const ended = monthsEnded(s.startMonth, s.months, monthEndOf(first));
+  return {
+    schedule: s.name,
+    kind: s.kind,
+    balanceAccount: s.balanceAccount,
+    source: { schemaName: s.sourceType, name: s.sourceName },
+    state,
+    returns,
+    givenBack,
+    left,
+    posted,
+    draftEntries,
+    words: returnedWords(fyo, {
+      schedule: s.name,
+      source: s.sourceName,
+      returns: returns.map((r) => r.name),
+      amount: givenBack,
+      state,
+      left,
+      booked: posted,
+      monthly: spread.monthly,
+      from:
+        monthsEnded(s.startMonth, s.months + 1, monthEndOf(first)) > s.months &&
+        ended === s.months
+          ? null
+          : spread.from,
+      newer: stopped?.newer ?? null,
+      drafts: draftEntries,
+    }),
+  };
+}
+
+/**
+ * What a new schedule on this source and account may spread when it has
+ * posted returns, else null: what is left of the source, less what stopped
+ * schedules on it have booked and what the others spread.
+ */
+export async function leftForSchedule(
+  fyo: Fyo,
+  source: { type: string; name: string; account: string; prepaid: boolean }
+): Promise<{ left: Money; others: string[] } | null> {
+  const on = (await sourcesWithReturns(fyo, source.type, [source.name]))
+    .get(source.name)
+    ?.call(null, source.prepaid, source.account);
+  if (!on || !on.returns.some((r) => r.live && r.amount.isPositive()))
+    return null;
+  let left = on.returns.reduce((a, r) => a.sub(r.amount), on.posted);
+  const others = (await allocationSchedules(fyo)).filter(
+    (s) =>
+      s.sourceType === source.type &&
+      s.sourceName === source.name &&
+      s.balanceAccount === source.account
+  );
+  for (const s of others)
+    left = left.sub(
+      s.returns?.stopped
+        ? (await bookedFor(fyo, s)).posted
+        : s.returns
+        ? leftAt(fyo, s.returns)
+        : s.total
+    );
+  return { left, others: others.map((s) => s.name) };
+}
+
 /**
  * How far it is above its total, and the way back. Rounding alone (before
  * the total was a cap) passes it by less than half a minor unit a month; a
@@ -458,6 +617,7 @@ export async function draftMonthlyAllocations(
   coveredLater: CoveredAllocation[];
   aboveTotal: AllocationAboveTotal[];
   sourceCancelled: CancelledSource[];
+  returned: ReturnedSource[];
   journalEntry: string | null;
 }> {
   if (!/^\d{4}-\d{2}$/.test(month)) {
@@ -472,14 +632,22 @@ export async function draftMonthlyAllocations(
   const coveredLater: CoveredAllocation[] = [];
   const aboveTotal: AllocationAboveTotal[] = [];
   const sourceCancelled: CancelledSource[] = [];
+  const returned: ReturnedSource[] = [];
   for (const s of schedules) {
+    // Such a schedule is named in the months it covered, not in every month
+    // after.
+    const covers =
+      monthsEnded(s.startMonth, s.months, date) > 0 &&
+      monthsEnded(s.startMonth, s.months + 1, date) <= s.months;
     if (s.sourceCancelled) {
-      // Named in the months it covered, not in every month after.
-      const ended = monthsEnded(s.startMonth, s.months, date);
-      const last = monthsEnded(s.startMonth, s.months + 1, date) > s.months;
-      if (ended > 0 && !last)
-        sourceCancelled.push(await cancelledSource(fyo, s));
+      if (covers) sourceCancelled.push(await cancelledSource(fyo, s));
       continue;
+    }
+    const back = await returnedSource(fyo, s);
+    if (back) {
+      if (covers || back.returns.some((x) => x.date.startsWith(month)))
+        returned.push(back);
+      if (back.state !== 'reduced') continue;
     }
     const d = await allocationDue(fyo, s, date);
     // Not `due` below 0: a cost booked early is that too, and is right.
@@ -541,6 +709,7 @@ export async function draftMonthlyAllocations(
       coveredLater,
       aboveTotal,
       sourceCancelled,
+      returned,
       journalEntry: null,
     };
   }
@@ -593,6 +762,7 @@ export async function draftMonthlyAllocations(
     coveredLater,
     aboveTotal,
     sourceCancelled,
+    returned,
     journalEntry: entry.name!,
   };
 }
@@ -615,9 +785,11 @@ export async function allocationStates(
   ledger: { account: string; balance: Money; remaining: Money }[];
   ties: boolean;
   sourceCancelled: CancelledSource[];
+  returned: ReturnedSource[];
 }> {
   const states: ScheduleState[] = [];
   const sourceCancelled: CancelledSource[] = [];
+  const returned: ReturnedSource[] = [];
   // The accounts of schedules with a cancelled source: still compared, as
   // months booked by hand (naming no schedule) may be left on them.
   const left = new Map<string, AllocationKind>();
@@ -636,13 +808,23 @@ export async function allocationStates(
       left.set(s.balanceAccount, s.kind);
       continue;
     }
+    // #283: it took over from one a return stopped, and counts from then.
+    if (s.returns?.from && asOf < s.returns.from) continue;
     const b = await bookedFor(fyo, s, asOf);
+    const back = await returnedSource(fyo, s, asOf);
+    if (back) returned.push(back);
+    const stopped = back?.state === 'stopped';
+    // After a return never below 0: what is booked past what is left is not
+    // expected on the account.
+    const rest = (s.returns ? leftAt(fyo, s.returns, asOf) : s.total).sub(
+      b.posted
+    );
     states.push({
       schedule: s,
-      monthly: monthlyAmount(fyo, s),
-      allocatedToDate: allocatedTo(fyo, s, asOf),
+      monthly: stopped ? fyo.pesa(0) : monthlyAmount(fyo, s, asOf),
+      allocatedToDate: stopped ? b.posted : allocatedTo(fyo, s, asOf, asOf),
       posted: b.posted,
-      remaining: s.total.sub(b.posted),
+      remaining: stopped || (back && rest.isNegative()) ? fyo.pesa(0) : rest,
       monthsEnded: monthsEnded(s.startMonth, s.months, asOf),
     });
   }
@@ -667,6 +849,7 @@ export async function allocationStates(
   }
   return {
     sourceCancelled,
+    returned,
     schedules: states,
     ledger,
     ties: ledger.every((l) => l.balance.eq(l.remaining)),
@@ -724,6 +907,16 @@ async function assertHeldAsAt(
       states.sourceCancelled
         .filter((s) => s.balanceAccount === input.balanceAccount)
         .reduce((a, s) => a.add(s.posted), fyo.pesa(0))
+    )
+    // #283: and so did what is booked past what a return left.
+    .sub(
+      states.returned
+        .filter(
+          (s) =>
+            s.state === 'too-much-booked' &&
+            s.balanceAccount === input.balanceAccount
+        )
+        .reduce((a, s) => a.add(s.posted.sub(s.left)), fyo.pesa(0))
     );
   const net = await balanceWithBookStart(fyo, input.balanceAccount, asOf);
   const balance = input.kind === 'Deferred Revenue' ? net.neg() : net;
@@ -796,7 +989,7 @@ export async function assertAllocationSourcesLive(entry: {
   if (!lines.length) return;
   const { fyo } = entry;
   for (const s of await allocationSchedules(fyo)) {
-    if (!s.sourceCancelled) continue;
+    if (!s.sourceCancelled && !s.returns) continue;
     const net = lines
       .filter(
         (l) => l.allocationSchedule === s.name && l.account === s.targetAccount
@@ -807,6 +1000,10 @@ export async function assertAllocationSourcesLive(entry: {
       );
     const booked = s.kind === 'Prepaid Expense' ? net : net.neg();
     if (!booked.isPositive()) continue;
+    if (!s.sourceCancelled) {
+      await assertWithinReturns(fyo, s, booked);
+      continue;
+    }
     throw new AllocationError(
       'ALLOCATION_SOURCE_CANCELLED',
       `it books an allocation for ${s.name}, but ${s.sourceName}, which ` +
@@ -815,6 +1012,36 @@ export async function assertAllocationSourcesLive(entry: {
         `is drafted, without ${s.name}.`
     );
   }
+}
+
+/**
+ * Task al1 (#283): refuses posting `booking` for a schedule its source's
+ * return stopped, or past what the returns leave (no later month would
+ * correct it): ALLOCATION_SOURCE_RETURNED.
+ */
+async function assertWithinReturns(
+  fyo: Fyo,
+  s: ScheduleRow,
+  booking: Money
+): Promise<void> {
+  const back = await returnedSource(fyo, s);
+  if (!back) return;
+  const after = (await bookedFor(fyo, s)).posted.add(booking);
+  if (back.state !== 'stopped' && !after.gt(back.left)) return;
+  const names = back.returns.map((r) => r.name).join(', ');
+  throw new AllocationError(
+    'ALLOCATION_SOURCE_RETURNED',
+    back.state === 'stopped'
+      ? `it books an allocation for ${s.name}, which has stopped since ` +
+        `${names} returned part of ${s.sourceName}. Discard this draft. If ` +
+        `it is a month's allocations, draft the month again: every other ` +
+        `schedule is drafted, without ${s.name}.`
+      : `it takes ${s.name} to ${after.round(decimals(fyo))}, more than the ` +
+        `${back.left.round(decimals(fyo))} left after ${names} returned ` +
+        `part or all of ${s.sourceName}. Discard this draft. If it is a ` +
+        `month's allocations, draft the month again: ${s.name} gets only ` +
+        `what is left.`
+  );
 }
 
 /**

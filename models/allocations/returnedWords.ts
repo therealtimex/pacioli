@@ -1,0 +1,120 @@
+/**
+ * Task al1 (#283): what is said of a schedule whose source was returned in
+ * all or part (en, vi: finance-architect's words, 2026-12-22).
+ */
+import type { Fyo } from 'fyo';
+import { monthIn } from 'models/fixedAssets/laterDepreciationWords';
+import { Words, amountIn } from 'models/fixedAssets/reconciliation';
+import type { Money } from 'pesa';
+
+export type ReturnedState =
+  /** Taken off: it spreads what is left. */
+  | 'reduced'
+  /** Everything is returned, and no more is booked than that leaves. */
+  | 'nothing-left'
+  /** It can't be told how much is its own: the owner decides. */
+  | 'stopped'
+  /** More is booked than is left. */
+  | 'too-much-booked';
+
+export function returnedWords(
+  fyo: Fyo,
+  x: {
+    schedule: string;
+    source: string;
+    returns: string[];
+    amount: Money;
+    state: ReturnedState;
+    left: Money;
+    booked: Money;
+    monthly: Money;
+    /** The month `monthly` starts; null when no month is left. */
+    from: string | null;
+    newer: string | null;
+    /** Drafts made before the return, for a month it changed. */
+    drafts: string[];
+  }
+): Words {
+  const { schedule: s, source, state, newer } = x;
+  const list = x.returns.join(', ');
+  const say = (l: 'en' | 'vi') => (m: Money) => amountIn(fyo, m, l);
+  const [en, vi] = [say('en'), say('vi')];
+  const several = x.drafts.length > 1;
+  const drafts = x.drafts.length
+    ? {
+        en: ` ${x.drafts.join(', ')} ${
+          several ? 'were' : 'was'
+        } drafted before the return: discard ${
+          several ? 'them and draft those months' : 'it and draft that month'
+        } again.`,
+        vi: ` ${several ? 'Các bản nháp' : 'Bản nháp'} ${x.drafts.join(
+          ', '
+        )} được lập trước khi trả lại: hãy bỏ ${
+          several
+            ? 'các bản nháp này rồi lập lại phân bổ các tháng đó'
+            : 'bản nháp này rồi lập lại phân bổ tháng đó'
+        }.`,
+      }
+    : { en: '', vi: '' };
+  const body = ((): Words => {
+    if (state === 'stopped' && newer)
+      return {
+        en: `${s} has stopped: ${newer} was made on ${source} after ${list}, and spreads what was left. What is already posted for ${s} stays.`,
+        vi: `${s} đã dừng: ${newer} được lập cho ${source} sau ${list} và phân bổ phần còn lại. Các tháng đã ghi sổ của ${s} được giữ nguyên.`,
+      };
+    if (state === 'stopped')
+      return {
+        en: `${s} has stopped: ${list} gave back ${en(
+          x.amount
+        )} of ${source}, and Pacioli can't tell how much of that belongs to ${s}. What is already posted stays. Decide how much ${s} still has to spread, then ask your agent to set up a new schedule for that amount.`,
+        vi: `${s} đã dừng: ${list} đã trả lại ${vi(
+          x.amount
+        )} của ${source}, nhưng Pacioli không biết bao nhiêu trong đó thuộc về ${s}. Các tháng đã ghi sổ được giữ nguyên. Hãy xác định ${s} còn phải phân bổ bao nhiêu, rồi nhờ trợ lý lập lịch phân bổ mới cho số đó.`,
+      };
+    if (state === 'too-much-booked') {
+      const above = x.booked.sub(x.left);
+      return {
+        en: `${s} has ${en(x.booked)} booked, ${en(above)} more than the ${en(
+          x.left
+        )} left after ${list}, so nothing is drafted for it. If a journal entry has already put this right, leave it. If not, cancel its latest allocations until no more than ${en(
+          x.left
+        )} is booked, then draft those months again. If those months are closed, leave them and ask your accountant to take ${en(
+          above
+        )} back in an open month.`,
+        vi: `${s} đã ghi sổ ${vi(x.booked)}, nhiều hơn ${vi(
+          above
+        )} so với số ${vi(
+          x.left
+        )} còn lại sau ${list}, nên không lập thêm phân bổ. Nếu đã có bút toán điều chỉnh việc này, hãy để nguyên. Nếu chưa, hãy hủy các bút toán phân bổ gần nhất cho đến khi số đã ghi không quá ${vi(
+          x.left
+        )}, rồi lập lại phân bổ các tháng đó. Nếu các tháng đó đã khóa sổ, hãy để nguyên và nhờ kế toán ghi giảm ${vi(
+          above
+        )} trong một tháng còn mở.`,
+      };
+    }
+    if (state === 'nothing-left')
+      return {
+        en: `${list} gave back ${en(
+          x.amount
+        )} of ${source}, so nothing is left for ${s} to spread and nothing more is drafted for it.`,
+        vi: `${list} đã trả lại ${vi(
+          x.amount
+        )} của ${source}, nên ${s} không còn gì để phân bổ và không được lập thêm.`,
+      };
+    return {
+      en: `${list} gave back ${en(
+        x.amount
+      )} of ${source}, so ${s} now spreads ${en(x.left)} in all${
+        x.from ? `: ${en(x.monthly)} a month from ${monthIn(x.from, 'en')}` : ''
+      }. If the service has ended, don't approve these months: tell your accountant.`,
+      vi: `${list} đã trả lại ${vi(
+        x.amount
+      )} của ${source}, nên ${s} nay phân bổ tổng cộng ${vi(x.left)}${
+        x.from
+          ? `: mỗi tháng ${vi(x.monthly)}, từ tháng ${monthIn(x.from, 'vi')}`
+          : ''
+      }. Nếu dịch vụ đã chấm dứt, đừng duyệt các tháng này mà hãy báo cho kế toán.`,
+    };
+  })();
+  return { en: body.en + drafts.en, vi: body.vi + drafts.vi };
+}
