@@ -18,6 +18,7 @@ import {
   type PointsSpent,
   type TaxChosen,
   type VatCutLeft,
+  type VatNotDeducted,
   type VatCutNote,
 } from '../lib/view';
 import { documentEnteredUnits } from '../lib/catalog';
@@ -63,7 +64,7 @@ import {
   relatedRows,
   type RelatedRecord,
 } from '../lib/related';
-import { requestState, samePrincipal } from '../lib/ownDraft';
+import { approvedToPost, requestState, samePrincipal } from '../lib/ownDraft';
 import OwnDraftActions from '../components/OwnDraftActions.vue';
 import { saveKey } from '../lib/draftForm';
 import { ApiError } from '../lib/api';
@@ -78,6 +79,7 @@ import PointsSpentCard from '../components/PointsSpentCard.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
 import TaxChosenNote from '../components/TaxChosenNote.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
+import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
 import { isVietnam } from '../lib/vatReturn';
 import type { EInvoiceOne } from '../lib/einvoices';
 
@@ -107,6 +109,10 @@ const vatCut = computed(
 );
 const vatCutLeft = computed(
   () => doc.data.value?.document?.vatCutLeft as VatCutLeft | undefined
+);
+/** Issue 287: the VAT it puts on 133, which this company can't deduct. */
+const vatNotDeducted = computed(
+  () => doc.data.value?.document?.vatNotDeducted as VatNotDeducted | undefined
 );
 /** Issue 201: the loyalty points a return gives back; none once cancelled. */
 const pointsBack = computed(() => {
@@ -234,6 +240,10 @@ const ownFiles = computed(
 /** Product/UX S2-1: where its requests stand. */
 const requests = computed(() =>
   requestState(doc.data.value?.approvals ?? [], doc.data.value?.batches ?? [])
+);
+/** Issue 287: what works then depends on it. */
+const approvedAlready = computed(() =>
+  approvedToPost(doc.data.value?.approvals ?? [], doc.data.value?.batches ?? [])
 );
 /** One line, before any change, while a request waits (files and links). */
 const waitingLine = computed(
@@ -468,6 +478,14 @@ const printing = printState();
       <VatCutNotice
         v-if="state === 'draft' && vatCutLeft"
         :left="vatCutLeft"
+        context="draft"
+      />
+      <!-- Issue 287: VAT on 133 this company can't deduct. -->
+      <VatNotDeductedNotice
+        v-if="state === 'draft' && vatNotDeducted"
+        :notes="[vatNotDeducted]"
+        :status="approvedAlready ? 'approved' : undefined"
+        :currency="session.company?.currency ?? null"
         context="draft"
       />
       <Notice v-if="state === 'cancelled'" level="note">{{

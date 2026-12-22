@@ -297,7 +297,7 @@ export async function draftInvoiceFromOrder(
   if (!invoice.account) {
     throw new OrderError(
       'VALIDATION_ERROR',
-      `${order.party!} has no default account (Party.defaultAccount), which the invoice posts to; set it first `
+      `${order.party!} has no default account (Party.defaultAccount), which the invoice posts to; set it first`
     );
   }
   await invoice.sync();

@@ -80,7 +80,11 @@ export async function signOffRequirement(
       'RATE_REQUIRED',
       order.fyo.t`Purchase order ${order.name!} is in ${
         order.currency ?? ''
-      } and has no exchange rate: set the order's rate (exchangeRate) so its total can be compared with the sign-off threshold (${moneyString(
+      } and has no exchange rate: set the order's rate (${
+        order.currency === 'VND' && order.companyCurrency !== 'VND'
+          ? 'vndRate'
+          : 'exchangeRate'
+      }) so its total can be compared with the sign-off threshold (${moneyString(
         threshold
       )} ${order.companyCurrency}).`
     );

@@ -41,6 +41,7 @@ import {
 import { createDraftJournalEntryTool } from '../tools/journal';
 import { ToolContext, WriteTool } from '../types';
 import { VAT_CUT_ENDED, recurringCutRefusal, vatCutNote } from '../vatCut';
+import { vatNotDeductedNote } from '../vatNotDeducted';
 import {
   describeSchedule,
   Frequency,
@@ -648,21 +649,23 @@ export async function draftPeriod(
       by: who.agentId,
       at: null,
     });
-    const note =
-      t.documentType === 'JournalEntry'
-        ? null
-        : await vatCutNote(
-            await fyo.doc.getDoc(ref.schemaName, ref.name, {
-              skipDocumentCache: true,
-            })
-          );
+    const drafted = await fyo.doc.getDoc(ref.schemaName, ref.name, {
+      skipDocumentCache: true,
+    });
+    const notes = [
+      t.documentType === 'JournalEntry' ? null : await vatCutNote(drafted),
+      // Issue 287.
+      await vatNotDeductedNote(drafted),
+    ].filter((n): n is NonNullable<typeof n> => n !== null);
     return {
       template: t.name,
       period,
       outcome: 'drafted' as const,
       schemaName: ref.schemaName,
       name: ref.name,
-      ...(note ? { warning: note.message } : {}),
+      ...(notes.length
+        ? { warning: notes.map((n) => n.message).join(' ') }
+        : {}),
     };
   });
 }
