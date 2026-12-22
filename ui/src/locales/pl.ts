@@ -431,9 +431,10 @@ export default language({
     'signedPosting.movedOut': 'W chwili wniosku ta płatność miała zaksięgować {whole} z {account} i {back} z powrotem. Teraz księguje wypływ {now}, jeden raz. Saldo, rozliczone zadłużenie i odpis są takie same. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
     'signedPosting.movedNone': 'W chwili wniosku ta płatność miała zaksięgować {whole} jako wpływ i wypływ na {account}. Żadne pieniądze nie przepłynęły, więc teraz nic tam nie księguje. Saldo, rozliczone zadłużenie i odpis są takie same. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
     'books.oldWriteOffs': 'Wpływy i wypływy zawierają po {amount}, które nie przepłynęły: różnice zamknięte przy płatnościach. Saldo jest prawidłowe.',
-    'books.oldWriteOffTax.paid': 'Podatek za okres i podatek zapłacony są zawyżone o {amount} każdy: różnice zamknięte przy płatnościach. Nie był to zapłacony podatek. Kwota końcowa jest prawidłowa.',
-    'books.oldWriteOffTax.payable': 'Podatek do zapłaty jest tu zawyżony o {amount}: różnice zamknięte przy płatnościach. Nie płać według tej linii. Saldo konta podatkowego jest prawidłowe.',
-    'books.oldWriteOffTax.refunded': 'Podatek naliczony i podatek zwrócony są zawyżone o {amount} każdy: różnice zamknięte przy płatnościach. Nie był to zwrot podatku. Kwota końcowa jest prawidłowa.',
+    'books.correctedTax.paid': 'Poprawiono: przed aktualizacją Pacioli dla tej firmy w dniu {date} ta księga pokazywała VAT za okres i VAT zapłacony wyższe o {amount}. Kwota końcowa jest taka sama.',
+    'books.correctedTax.payable': 'Poprawiono: przed aktualizacją Pacioli dla tej firmy w dniu {date} ta księga pokazywała VAT do zapłaty wyższy o {amount}.',
+    'books.correctedTax.refunded': 'Poprawiono: przed aktualizacją Pacioli dla tej firmy w dniu {date} ta księga pokazywała VAT naliczony i VAT zwrócony wyższe o {amount}. Kwota końcowa jest taka sama.',
+    'books.correctedTax.keep': 'Zachowaj podpisany egzemplarz. Jeśli sprawozdanie za ten rok już złożono, poproś księgowego o korektę z objaśnieniem w księgach roku, w którym wykryto błąd.',
     'signedPosting.roundedApart': 'Kwoty są tu zaokrąglone, więc sumy różnią się o {difference}. Księgi przechowują dokładne kwoty, które się bilansują.',
     'forms.oldWriteOffs': 'Konto {account}: obroty Wn i Ma zawierają po {amount}, które nie przepłynęły: różnice zamknięte przy płatnościach. Saldo jest prawidłowe.',
     'signedPosting.pricingTitle':

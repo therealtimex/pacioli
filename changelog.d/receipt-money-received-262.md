@@ -1,4 +1,0 @@
-### Fixed
-
-- **A receipt says what the customer paid when part was written off** (Refs #262). For 100,000 received on an invoice of 110,000, with 10,000 written off, the printed receipt said 110,000. It now says "Amount received 100,000", and apart from it "Difference closed 10,000" and "Total settled 110,000". The payment slip to a supplier does the same, and a statement of account shows the money and the difference as two lines, in the PDF and the CSV. Your books, balances and invoices were right and don't change, and a payment with nothing written off prints as before.
-  - **If you have already sent such a receipt, slip or statement, print it again and send the new one.** To find them, open the general ledger for your write-off account: each payment listed there is one, and any journal entries there are not. If you have changed the write-off account in Settings, look in the earlier account too.

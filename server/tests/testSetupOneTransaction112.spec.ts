@@ -276,10 +276,14 @@ async function digest(
         table === 'SingleValue' &&
         ['instanceId', 'deviceId', 'chartOfAccounts'].includes(String(r.fieldname))
       ) return false;
-      // Issue 184 adds one patch record too, and nothing else.
+      // Issues 184 and 279 add one patch record each, and nothing else.
       return !(
         table === 'PatchRun' &&
-        ['invoiceNowStored120', 'stockDatesByDay184'].includes(String(r.name))
+        [
+          'invoiceNowStored120',
+          'stockDatesByDay184',
+          'vatMovesNotPaid279',
+        ].includes(String(r.name))
       );
     });
     const lines = kept
