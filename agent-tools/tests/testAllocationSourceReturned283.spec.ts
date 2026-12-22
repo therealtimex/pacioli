@@ -83,9 +83,9 @@ for (const sale of [false, true])
       const x = await c.at('2026-05-31');
       t.equal(x.ties, true, 'taken back by hand: it ties');
       t.ok(
-        /already put this right, leave it/.test(x.returned[0].words.en) &&
-          x.returned[0].words.vi.includes('hãy để nguyên'),
-        'and the words say to leave it'
+        /already agrees .* nothing to correct/.test(x.returned[0].words.en) &&
+          x.returned[0].words.vi.includes('không cần điều chỉnh gì'),
+        'and the words say that nothing is left to correct'
       );
       await c.takeBack(r2);
       t.deepEqual(
