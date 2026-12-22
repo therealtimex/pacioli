@@ -136,6 +136,10 @@ inCompany('a schedule that starts from the balance later', async (t, c) => {
       x.words.vi.includes('30/04/2026'),
     x.words.en
   );
+  t.notOk(
+    'balancesWithoutSchedule' in (await close(c, '2026-03-31')),
+    'month end does not remind of it: there is nothing to do'
+  );
   t.deepEqual(named(await at(c, '2026-04-30')), [], 'from then on, nothing');
   await paid(c, '2026-03-10', 1);
   t.deepEqual(

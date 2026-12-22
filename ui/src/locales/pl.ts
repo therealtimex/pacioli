@@ -5937,6 +5937,8 @@ export default language({
     // Issue 186: balances in another currency at no revaluation's rate.
     'close.equityOut': 'Kapitał liczony poza kapitałem własnym na koniec okresu: {count}',
     'close.equityOutLink': 'Zobacz w bilansie',
+    'close.noSchedule': 'Konta z saldem opłaconym lub otrzymanym z góry i bez harmonogramu: {count}. Nadal możesz zamknąć miesiąc.',
+    'close.noScheduleLink': 'Zobacz konta',
     'close.rates.title': 'Salda w innej walucie do sprawdzenia: {count}',
     'close.rates.see': 'Pokaż je',
     'close.rates.help': 'Nie znaleziono dla nich przeszacowania z dnia {date} albo zmieniły się po nim. Jeśli kurs się nie zmienił, nie trzeba nic robić. W przeciwnym razie poproś agenta o ich przeszacowanie.',
@@ -7287,6 +7289,9 @@ export default language({
       'Pozostałe kwoty harmonogramów nie zgadzają się z księgą główną na dzień {date}.',
     'schedules.noTieHelp':
       'Poniżej saldo każdego konta w księdze, pozostała kwota i różnica: zwykle to zapis wprowadzony ręcznie, nie przez harmonogram.',
+    // issue 255 (balances with no schedule), issues 282 and 283.
+    'schedules.without': 'Salda opłacone lub otrzymane z góry bez harmonogramu na dzień {date}',
+    'schedules.changed': 'Harmonogramy zmienione przez anulowanie lub zwrot',
     'schedules.schedule': 'Harmonogram',
     'schedules.months': 'Miesiące',
     'schedules.total': 'Kwota',

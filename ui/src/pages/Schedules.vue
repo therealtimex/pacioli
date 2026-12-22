@@ -15,18 +15,28 @@
  * attention right above the schedules. The whole table, no Pager (its
  * figures are every schedule's); cards while the content is under 52 rem
  * (Product/UX ga7 S4-1).
+ *
+ * issue 255: above the schedules, and also when there are none: the accounts
+ * for costs or income in advance that hold a balance and have no schedule. It
+ * is a reminder, so the schedules can agree beside it. issues 282 and 283:
+ * the schedules a cancelled or returned source stopped or changed, in the
+ * server's words.
  */
 import WholeText from '../components/WholeText.vue';
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   allocationKind,
+  changedSchedules,
   lastMonth,
+  needsLooking,
+  schedulesAgree,
   scheduleTie,
+  serverWords,
   unpostedAllocation,
   type AllocationsView,
 } from '../lib/assets';
-import { t } from '../lib/session';
+import { session, t } from '../lib/session';
 import { amt, day, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -63,6 +73,21 @@ const view = useLoad(
     ).allocations
 );
 const tie = computed(() => (view.data.value ? scheduleTie(view.data.value) : []));
+/** issue 255 and issues 282, 283: what is said above the schedules. */
+const without = computed(() =>
+  (view.data.value?.accountsWithoutSchedule ?? []).map((x) => ({
+    account: x.account,
+    ...serverWords(x.words, session.lang),
+  }))
+);
+const changed = computed(() =>
+  view.data.value
+    ? changedSchedules(view.data.value).map((x) => ({
+        schedule: x.schedule,
+        ...serverWords(x.words, session.lang),
+      }))
+    : []
+);
 const kind = (k: string) => {
   const x = allocationKind(k);
   return x.labelKey ? t(x.label) : x.label;
@@ -75,7 +100,9 @@ const block = computed(() =>
       data: view.error.value ? null : view.data.value,
       error: view.error.value,
     },
-    !view.data.value?.schedules.length
+    !view.data.value?.schedules.length &&
+      !without.value.length &&
+      !changed.value.length
   )
 );
 const refresh = () =>
@@ -121,10 +148,19 @@ watch(asOf, () => void view.load());
         /></span>
       </template>
       <div v-if="view.data.value" class="space-y-4">
-        <Alert v-if="view.data.value.ties" tone="ok" data-test="schedules-ties">
+        <Alert
+          v-if="
+            view.data.value.schedules.length && schedulesAgree(view.data.value)
+          "
+          tone="ok"
+          data-test="schedules-ties"
+        >
           {{ t('schedules.ties', { date: day(view.data.value.asOf) }) }}
         </Alert>
-        <Notice v-else level="attention" data-test="schedules-no-tie"
+        <Notice
+          v-else-if="!schedulesAgree(view.data.value)"
+          level="attention"
+          data-test="schedules-no-tie"
           ><template #title
             ><WholeText
               :text="
@@ -133,7 +169,60 @@ watch(asOf, () => void view.load());
           >{{ t('schedules.noTieHelp') }}</Notice
         >
 
-        <Card as="div" class="overflow-x-auto">
+        <Notice
+          v-if="without.length"
+          :level="needsLooking(view.data.value) ? 'attention' : 'note'"
+          data-test="schedules-without"
+          ><template #title
+            ><WholeText
+              :text="
+                t('schedules.without', { date: day(view.data.value.asOf) })
+              "
+          /></template>
+          <ul class="space-y-2">
+            <li
+              v-for="x in without"
+              :key="x.account"
+              :lang="x.lang"
+              class="break-words"
+              data-test="schedules-without-line"
+            >
+              {{ x.text }}
+            </li>
+          </ul>
+        </Notice>
+        <Notice
+          v-if="changed.length"
+          level="attention"
+          data-test="schedules-changed"
+          ><template #title>{{ t('schedules.changed') }}</template>
+          <ul class="space-y-2">
+            <li
+              v-for="x in changed"
+              :key="x.schedule"
+              :lang="x.lang"
+              class="break-words"
+              data-test="schedules-changed-line"
+            >
+              {{ x.text }}
+            </li>
+          </ul>
+        </Notice>
+        <p
+          v-if="!view.data.value.schedules.length"
+          class="text-text-muted"
+          data-test="schedules-none-below"
+        >
+          <WholeText
+            :text="t('schedules.none', { date: day(view.data.value.asOf) })"
+          />
+        </p>
+
+        <Card
+          v-if="view.data.value.schedules.length"
+          as="div"
+          class="overflow-x-auto"
+        >
           <table
             class="tbl tbl-cards tbl-cards-content"
             role="table"
@@ -263,7 +352,7 @@ watch(asOf, () => void view.load());
           </table>
         </Card>
 
-        <section class="space-y-2" data-test="schedules-tie">
+        <section v-if="tie.length" class="space-y-2" data-test="schedules-tie">
           <h2 class="text-lg font-semibold">{{ t('schedules.tie.title') }}</h2>
           <Card as="div" class="overflow-x-auto">
             <table class="tbl tbl-cards" role="table">
