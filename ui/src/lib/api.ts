@@ -1814,6 +1814,52 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       }>(token, 'POST', 'api/approvals/control-finding-answer', body),
 
     /**
+     * Task fa2b (issue 246 round 2b): match a posted entry naming no asset
+     * to fixed assets, or take a match back; the owner or a named approver,
+     * in their sign-in's name, as a person (never a Delegate). Records one
+     * decision; posts nothing and changes no entry.
+     */
+    fixedAssetMatch: (
+      token: string,
+      body:
+        | {
+            answer: 'matched';
+            entry: string;
+            account: string;
+            fingerprint: string;
+            entryAmount: string;
+            allocations: { asset: string; amount: string }[];
+            acknowledge?: string[];
+            note: string;
+            approverId: string;
+            approverKind: 'human';
+          }
+        | {
+            answer: 'unmatched';
+            entry: string;
+            account: string;
+            note: string;
+            approverId: string;
+            approverKind: 'human';
+          }
+    ) =>
+      call<{
+        match: { id: string; action: 'matched' | 'unmatched' };
+        consequence?: {
+          assets: {
+            asset: string;
+            amount: string;
+            bookedBefore: string;
+            bookedAfter: string;
+          }[];
+          remainingAfter: string;
+          inClosedPeriod: boolean;
+        };
+        takesBack?: string;
+        lapsed?: boolean;
+      }>(token, 'POST', 'api/approvals/fixed-asset-match', body),
+
+    /**
      * Issue 237 round 3: sign off a period's findings as read (`digest`);
      * CONFLICT (FINDINGS_CHANGED, details.digest) when they changed since.
      */

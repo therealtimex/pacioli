@@ -382,6 +382,7 @@ export const matchedOut = (m: MatchedEntry) => ({
 export const lapsedOut = (m: LapsedEntry) => ({
   id: m.id,
   entry: m.entry,
+  account: m.account,
   date: m.date,
   reason: m.reason,
   reasonAsset: m.reasonAsset,
@@ -551,7 +552,12 @@ const candidatesInput = s.object({
   ),
 });
 
-const contentOut = (c: EntryContent) => ({
+/**
+ * Task fa2b (issue 246 round 2b, lead's amendment 9): every line field the
+ * fingerprint covers is served, so a person sees what they confirm; the
+ * two fund dimensions are null when the line has none.
+ */
+export const contentOut = (c: EntryContent) => ({
   date: c.date,
   entryType: c.entryType,
   userRemark: c.userRemark,
@@ -565,6 +571,8 @@ const contentOut = (c: EntryContent) => ({
     party: l.party || null,
     costCenter: l.costCenter || null,
     project: l.project || null,
+    donorRestriction: l.donorRestriction || null,
+    allocationSchedule: l.allocationSchedule || null,
     fixedAsset: l.fixedAsset || null,
   })),
   fingerprint: c.fingerprint,
@@ -580,6 +588,7 @@ export async function matchCandidatesView(
     asOf: input.asOf,
     accounts: accounts.map((a) => ({
       account: a.account,
+      inRegister: a.inRegister,
       state: a.state,
       entries: a.candidates.map((c) => ({
         schemaName: c.schemaName,
@@ -632,7 +641,7 @@ export const getFixedAssetMatchCandidatesTool: ReadTool = {
   name: 'get_fixed_asset_match_candidates',
   kind: 'read',
   description:
-    "Task fa2 (#246): the posted entries on each accumulated depreciation account that name no asset, as at a date, for a person to match to registered assets; and the matches already decided. Per entry: what it holds naming no asset (`remaining`, credit − debit on the account, net: the match is per entry and account, not per line), its posted lines and `fingerprint` (a match must send them back as read), whether it can be matched (`notMatchable`: NOT_JOURNAL_ENTRY, OPENING_ENTRY, HAND_BOOKED_DISPOSAL, MATCH_EXISTS, MATCH_LAPSED), the eligible assets with their schedule for the entry's month, what is booked for them, room under the cap and any `duplicate` (depreciation already booked that month), the ineligible ones with a reason (BEFORE_OPENING, BEFORE_IN_SERVICE, ASSET_DISPOSED, DEPRECIATION_DRAFT_PENDING), and Pacioli's `fit`: exact, split (one entry for several assets' month), reversal, ambiguous (several assets fit: Pacioli can't tell which, nothing proposed) or none. A proposal is a suggestion only: nothing counts until the owner or a named approver confirms a match (POST /api/approvals/fixed-asset-match); never present it as decided. `matched` lists the valid matches, `lapsed` those that no longer count (the entry was cancelled or changed, or an asset's opening, account or disposal moved) with words to repeat, and `history` every decision.",
+    "Task fa2 (#246): the posted entries on each accumulated depreciation account that name no asset, as at a date, for a person to match to registered assets; and the matches already decided. Per entry: what it holds naming no asset (`remaining`, credit − debit on the account, net: the match is per entry and account, not per line), its posted lines and `fingerprint` (a match must send them back as read), whether it can be matched (`notMatchable`: NOT_JOURNAL_ENTRY, OPENING_ENTRY, HAND_BOOKED_DISPOSAL, MATCH_EXISTS, MATCH_LAPSED), the eligible assets with their schedule for the entry's month, what is booked for them, room under the cap and any `duplicate` (depreciation already booked that month), the ineligible ones with a reason (BEFORE_OPENING, BEFORE_IN_SERVICE, ASSET_DISPOSED, DEPRECIATION_DRAFT_PENDING), and Pacioli's `fit`: exact, split (one entry for several assets' month), reversal, ambiguous (several assets fit: Pacioli can't tell which, nothing proposed) or none. A proposal is a suggestion only: nothing counts until the owner or a named approver confirms a match (POST /api/approvals/fixed-asset-match); never present it as decided. `matched` lists the valid matches, `lapsed` those that no longer count (the entry was cancelled or changed, or an asset's opening, account or disposal moved) with words to repeat, and `history` every decision. Each lapsed match names its `account` (where it was made and is taken back). `inRegister: false` marks an account the register as at the date doesn't list (no asset in that register view uses it) that is served only for its lapsed matches: `state` is null there (no tie state: never read it as reconciled or as a tie), with no entries; such accounts come after the register's, by account name.",
   input: candidatesInput,
   async run(ctx, args: InferShape<typeof candidatesInput.shape>) {
     return matchCandidatesView(ctx.fyo, args);

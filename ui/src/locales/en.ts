@@ -6382,7 +6382,7 @@ export default language({
       'Fixed assets as at a date: cost, accumulated depreciation, net book value, and how the register ties to the ledger.',
     'assets.intro.owner': 'What the business owns and uses for years, as at a date: what it cost, how much has been written off, what is left, and whether this list matches your books.',
     'assets.asOf': 'As at',
-    'assets.none': 'No fixed assets in the register as at {date}.',
+    'assets.none': 'No fixed assets appear in this register view as at {date}.',
     'assets.ties': 'The register ties to the ledger as at {date}.',
     'assets.noTie': 'The register does not tie to the ledger as at {date}.',
     'assets.noTieHelp':
@@ -6403,6 +6403,294 @@ export default language({
     'assets.tie.register': 'Register',
     'assets.tie.asset': 'Asset account',
     'assets.tie.accumulated': 'Accumulated depreciation account',
+    // Task fa2b (issue 246 round 2b): matching posted entries naming no asset.
+    'assets.match.banner.agreesTitle':
+      "The register agrees with the ledger as at {date}, but it can't be relied on yet.",
+    'assets.match.state.reconciled': 'Ties',
+    'assets.match.state.assetDiffers': "Doesn't tie",
+    'assets.match.state.unreconciled': "Doesn't tie: entries name no asset",
+    'assets.match.state.contradicted': "Doesn't tie",
+    'assets.match.state.indeterminate': "Agrees, but can't be relied on",
+    'assets.match.line.asset':
+      "{account}: the register's cost differs from the ledger by {difference}.",
+    'assets.match.line.unreconciled':
+      '{account}: the register differs from the ledger by {difference}, exactly what posted entries naming no asset hold.',
+    'assets.match.line.contradicted':
+      "{account}: the register differs from the ledger by {difference}, and entries naming no asset don't explain it.",
+    'assets.match.line.indeterminate':
+      '{account}: the ledger and the register agree, but entries naming no asset make it unclear which asset holds what.',
+    'assets.match.line.lapsed.one': '{count} match no longer counts.',
+    'assets.match.line.lapsed.other': '{count} matches no longer count.',
+    'assets.match.reviewLink.one': 'Review {count} entry naming no asset',
+    'assets.match.reviewLink.other': 'Review {count} entries naming no asset',
+    'assets.match.why': 'Why',
+    'assets.match.loadFailed':
+      "The entries naming no asset and the matches couldn't be checked.",
+    'assets.match.retry': 'Try again',
+    'assets.match.section.title':
+      '{account}: entries naming no asset and matches',
+    'assets.match.entries.title': 'Entries naming no asset',
+    'assets.match.col.date': 'Date',
+    'assets.match.col.entry': 'Entry',
+    'assets.match.col.remaining': 'Not yet matched',
+    'assets.match.col.suggestion': "Pacioli's suggestion",
+    'assets.match.col.action': 'Review',
+    'assets.match.fit.exact': "Fits {asset}'s schedule for {month}",
+    'assets.match.fit.split': 'The {month} schedule of {count} assets',
+    'assets.match.fit.reversal': 'Reverses an entry of {asset}',
+    'assets.match.fit.ambiguous':
+      "{count} assets fit: Pacioli can't tell which",
+    'assets.match.fit.none': 'No schedule fits',
+    'assets.match.mixed':
+      "Dated before a later asset's opening: it may be that asset's history.",
+    'assets.match.not.OPENING_ENTRY':
+      "The opening entry that starts the books: the assets' history, held by their openings. It isn't matched.",
+    'assets.match.not.HAND_BOOKED_DISPOSAL':
+      "It credits a fixed asset account, so it looks like a disposal, which can't be matched yet. Leave it, or ask an accountant.",
+    'assets.match.not.NOT_JOURNAL_ENTRY':
+      'Only journal entries can be matched.',
+    'assets.match.not.MATCH_LAPSED':
+      'Its match no longer counts: take that match back first, then review it again.',
+    'assets.match.not.partial':
+      'Partly matched: {matched} to {assets}. {remaining} still names no asset. To change it, take that match back and match the whole entry again.',
+    'assets.match.noEligible':
+      'No asset on {account} can take it: see why in Details.',
+    'assets.match.review': 'Review',
+    'assets.match.details': 'Details',
+    'assets.match.close': 'Close',
+    'assets.match.confirm': 'Confirm match',
+    'assets.match.saving': 'Saving…',
+    'assets.match.cancel': 'Cancel',
+    'assets.match.takeBack': 'Take back',
+    'assets.match.review.title': 'Review {entry}',
+    'assets.match.review.detailsTitle': '{entry}: details',
+    'assets.match.review.reference': 'reference {ref} of {date}',
+    'assets.match.review.asPosted': 'As posted',
+    'assets.match.review.debit': 'debit {amount}',
+    'assets.match.review.credit': 'credit {amount}',
+    'assets.match.review.scope':
+      "A match is about what {entry} holds on {account} naming no asset: {amount}, net of its lines there. The entry itself doesn't change; Pacioli checks it and its posted record again when you confirm.",
+    'assets.match.review.partial':
+      'Partly matched: {left} will still name no asset and stays listed.',
+    'assets.match.review.suggestion':
+      "Pacioli's suggestion, filled in for you to check. Nothing counts until you confirm.",
+    'assets.match.review.ambiguous':
+      "{assets} fit equally. Pacioli can't tell which, so nothing is filled in.",
+    'assets.match.review.none':
+      "No schedule fits this amount. Each asset's schedule for {month} is shown to help; choose only what you know.",
+    'assets.match.review.matchTo': 'Match to',
+    'assets.match.review.asset': 'Asset {n}',
+    'assets.match.review.amount': 'Amount {n}',
+    'assets.match.review.choose': 'Choose an asset',
+    'assets.match.review.option': '{name} ({asset}): {month} schedule {amount}',
+    'assets.match.review.remove': 'Remove asset {n}',
+    'assets.match.review.removeShort': 'Remove',
+    'assets.match.review.add': 'Add another asset',
+    'assets.match.review.notOffered.one': 'Not offered ({count})',
+    'assets.match.review.notOffered.other': 'Not offered ({count})',
+    'assets.match.review.duplicate':
+      '{name} already has depreciation booked for {month}: {entries}.',
+    'assets.match.review.recheck': 'I checked {entry} as it is now.',
+    'assets.match.review.byMatch': 'a match',
+    'assets.match.review.duplicateCheck':
+      'I checked: {entry} is not a second booking of {month} for these assets.',
+    'assets.match.review.closed':
+      "{date} is in a closed period. Nothing is posted and {entry} doesn't change, but the register for that period will read differently from any copy made before.",
+    'assets.match.review.note': 'Note: why, and what shows it',
+    'assets.match.review.noteHelp':
+      'At least {min} characters. It is kept with the match.',
+    'assets.match.review.yourName':
+      "Recorded as {name}'s own decision. You or a named approver can take it back.",
+    'assets.match.review.suggestionOnly': "Pacioli's suggestion (not decided):",
+    'assets.match.review.eligibleLine':
+      '{name}: {month} schedule {schedule}; booked {booked}; net book value {nbv}',
+    'assets.match.posted.party': 'party {v}',
+    'assets.match.posted.costCenter': 'cost centre {v}',
+    'assets.match.posted.project': 'project {v}',
+    'assets.match.posted.donorRestriction': 'donor restriction {v}',
+    'assets.match.posted.allocationSchedule': 'allocation schedule {v}',
+    'assets.match.posted.fixedAsset': 'asset {v}',
+    'assets.match.sum.now': 'Naming no asset now',
+    'assets.match.sum.allocated': 'Allocated here',
+    'assets.match.sum.left': 'Left naming no asset after this',
+    'assets.match.impact.title': 'What changes for {name}',
+    'assets.match.impact.accumulated':
+      'Accumulated depreciation at {date}: {before} → {after}',
+    'assets.match.impact.nbv': 'Net book value: {before} → {after}',
+    'assets.match.impact.booked':
+      'Depreciation booked in all: {before} → {after} (most it can take: {cap})',
+    'assets.match.impact.schedule': 'Its schedule for {month}: {amount}',
+    'assets.match.err.title':
+      'Nothing was recorded yet. Fix these, then confirm again:',
+    'assets.match.err.asset': 'Choose an asset.',
+    'assets.match.err.twice':
+      'This asset is already in another row: give one amount per asset.',
+    'assets.match.err.notEligible':
+      "This asset can't take the entry now: choose another.",
+    'assets.match.err.noLonger':
+      "{name} can't take this entry any more: choose another asset or remove the row.",
+    'assets.match.err.shape':
+      'Type the amount in digits, with a point before any decimals (at most {n}): for example 2000000 or -2000000.',
+    'assets.match.err.decimals':
+      'At most {n} decimals in the company currency.',
+    'assets.match.err.zero':
+      '0 matches nothing: give an amount, or remove the row.',
+    'assets.match.err.signDepreciation':
+      '{entry} books depreciation, so each amount is positive.',
+    'assets.match.err.signReversal':
+      '{entry} reverses depreciation, so each amount is negative (with a minus sign).',
+    'assets.match.err.overCap':
+      "This would bring {name}'s depreciation to {after}, more than its cost less residual value ({cap}).",
+    'assets.match.err.belowFloor':
+      'This would take off more than the depreciation booked for {name} after its start ({booked}).',
+    'assets.match.err.over':
+      'These add up to {total}, more than the {remaining} that {entry} holds naming no asset.',
+    'assets.match.err.acknowledge':
+      "Tick that you checked the month's other entries, or remove that asset.",
+    'assets.match.err.recheck':
+      'Tick that you checked {entry} as it is now: it changed since you opened it.',
+    'assets.match.err.changedStale':
+      "{entry}'s new details couldn't be loaded: press Try again above first, then check it before you confirm.",
+    'assets.match.err.note':
+      'Say why, and what shows it, in at least {min} characters.',
+    'assets.match.refused.nothing': 'Nothing was recorded.',
+    'assets.match.refused.nameMismatch':
+      "Nothing was recorded. The owner's sign-in records decisions as {name}, the name the owner set. Decide as {name}, or let the other person use their own named approver sign-in.",
+    'assets.match.refused.forbidden':
+      'Nothing was recorded. Only the owner or a named approver can match entries or take matches back.',
+    'assets.match.refused.changed':
+      "{entry} changed since you opened it: Pacioli's posted record of it is different now, or it was matched or cancelled meanwhile. What is shown below is as it is now: check it before you confirm again.",
+    'assets.match.refused.changedStale':
+      "{entry} changed since you opened it, and its new details couldn't be loaded. Nothing was recorded. What is shown below may be out of date: press Try again above, then check it before you confirm.",
+    'assets.match.refused.NEEDS_PERSON':
+      "Nothing was recorded. A match is a person's review: the owner or a named approver records it.",
+    'assets.match.refused.NOTE_TOO_SHORT':
+      'Nothing was recorded. Say why, and what shows it, in at least 10 characters.',
+    'assets.match.refused.REQUIRED':
+      'Nothing was recorded. Read the entry again and give at least one asset and amount.',
+    'assets.match.refused.UNKNOWN_ACKNOWLEDGEMENT':
+      'Nothing was recorded. Only the duplicate-month warning can be accepted: reload the page and try again.',
+    'assets.match.refused.NOT_EXACT_MONEY':
+      'Nothing was recorded. An amount has more decimals than the company currency: correct it.',
+    'assets.match.refused.ZERO_AMOUNT':
+      'Nothing was recorded. An amount of 0 matches nothing: give an amount or remove the row.',
+    'assets.match.refused.DUPLICATE_ASSET':
+      'Nothing was recorded. {asset} is given twice: one amount per asset.',
+    'assets.match.refused.MIXED_SIGNS':
+      'Nothing was recorded. Every amount takes the sign of {entry}: positive for depreciation, negative for a reversal.',
+    'assets.match.refused.OVER_REMAINING':
+      'Nothing was recorded. The amounts add up to more than {entry} holds naming no asset ({remaining}).',
+    'assets.match.refused.NOT_FOUND':
+      'Nothing was recorded. The entry or an asset no longer exists: reload the page.',
+    'assets.match.refused.NOT_MATCHABLE':
+      "Nothing was recorded. {entry} can't be matched (an opening entry or a disposal booked by hand). Leave it, or ask an accountant.",
+    'assets.match.refused.NOTHING_TO_MATCH':
+      'Nothing was recorded. {entry} holds nothing naming no asset now: reload the page.',
+    'assets.match.refused.MATCH_EXISTS':
+      'Nothing was recorded. {entry} already has a match on this account: take it back first, with a note, then match it again.',
+    'assets.match.refused.NOT_ON_ACCOUNT':
+      "Nothing was recorded. {asset}'s accumulated depreciation is on another account: choose an asset on this one.",
+    'assets.match.refused.BEFORE_OPENING':
+      "Nothing was recorded. {asset} was brought in with an opening that already covers {entry}'s date: that is its history, not depreciation after it.",
+    'assets.match.refused.BEFORE_IN_SERVICE':
+      'Nothing was recorded. {asset} was not yet in use on the date of {entry}.',
+    'assets.match.refused.ASSET_DISPOSED':
+      "Nothing was recorded. {asset} has a posted disposal, which a match can't change. Cancel the disposal first, or ask an accountant.",
+    'assets.match.refused.DEPRECIATION_DRAFT_PENDING':
+      'Nothing was recorded. {asset} has depreciation in a draft not posted ({drafts}). Post or discard it first: otherwise that draft would book the same month twice.',
+    'assets.match.refused.ASSET_DRAFT_PENDING':
+      'Nothing was recorded. {asset} is in a draft not posted ({drafts}), such as its disposal. Post or discard it first.',
+    'assets.match.refused.OVER_DEPRECIATED':
+      "Nothing was recorded. This would take {asset}'s depreciation beyond its cost less residual value, or below what is booked for it after its start. Check the amounts, or take back the related match first.",
+    'assets.match.refused.DUPLICATE_PERIOD':
+      "Nothing was recorded. {asset} already has depreciation booked that month ({entries}). If {entry} isn't a second booking, tick that you checked and confirm again.",
+    'assets.match.refused.NOTHING_TO_UNDO':
+      'Nothing was recorded. {entry} has no match here to take back: reload the page.',
+    'assets.match.said.matched': 'Matched {entry} to {assets}.',
+    'assets.match.said.partial':
+      'Matched {allocated} of {entry} to {assets}; {left} still names no asset.',
+    'assets.match.said.gone':
+      '{entry} is no longer listed here: it was cancelled, matched, or now names its asset. Nothing was recorded.',
+    'assets.match.said.notNow':
+      "{entry} changed meanwhile and can't be matched here now: its details below are as it is now. Nothing was recorded.",
+    'assets.match.said.back':
+      'Took back the match of {entry}. It names no asset again.',
+    'assets.match.said.backPartial':
+      'Took back the match of {amount} on {entry}: that amount names no asset again.',
+    'assets.match.said.backLapsed':
+      'Took back the match of {entry}, which no longer counted.',
+    'assets.match.matched.title': 'Matched entries',
+    'assets.match.matched.by': 'Matched by {who} on {when}',
+    'assets.match.matched.partial': 'Partial: {left} still names no asset',
+    'assets.match.matched.duplicate': 'Duplicate month accepted',
+    'assets.match.matched.closedBadge': 'Closed period',
+    'assets.match.matched.closed':
+      'Matched in a closed period: the register for that period reads differently from copies made before.',
+    'assets.match.back.note': 'Why take it back? At least 10 characters.',
+    'assets.match.back.send': 'Take back match',
+    'assets.match.history.title.one': 'Earlier decisions ({count})',
+    'assets.match.history.title.other': 'Earlier decisions ({count})',
+    'assets.match.history.matched':
+      '{when}, {who}: matched {entry} to {assets}',
+    'assets.match.history.unmatched':
+      '{when}, {who}: took back the match of {entry}',
+    'assets.match.lapsed.title': 'Matches that no longer count',
+    'assets.match.lapsed.current':
+      'Whether a match still counts is checked against the books as they are now, not as at the date above: this list is current.',
+    'assets.match.lapsed.stale':
+      "This list may be out of date: it couldn't be checked against the books just now. Whether a match still counts is checked against the books as they are now, not as at the date above. Try again to check it.",
+    'assets.match.lapsed.nowAmount':
+      'Now {amount} of {entry} names no asset on {account}.',
+    'assets.match.lapsed.nowCancelled':
+      '{entry} holds nothing on {account} now: it was cancelled.',
+    'assets.match.lapsed.nowNotListed':
+      "{entry} isn't listed as naming no asset on {account} at this date.",
+    'assets.match.lapsed.cancelled':
+      'The match of {entry} to {assets} on {account} no longer counts: {entry} was cancelled. It counts for no asset now. The owner or a named approver can take the match back to clear this.',
+    'assets.match.lapsed.changed':
+      'The match of {entry} to {assets} on {account} no longer counts: what {entry} holds on {account} changed since it was matched. It is listed as naming no asset again; review it, and match it again if it is still theirs.',
+    'assets.match.lapsed.assetRemoved':
+      'The match of {entry} to {assets} on {account} no longer counts: {asset} is no longer in the register. The owner or a named approver can take the match back to clear this.',
+    'assets.match.lapsed.notOnAccount':
+      "The match of {entry} to {assets} on {account} no longer counts: {asset}'s accumulated depreciation account is no longer {account}. The owner or a named approver can take the match back to clear this.",
+    'assets.match.lapsed.beforeOpening':
+      "The match of {entry} to {assets} on {account} no longer counts: {asset}'s opening now covers {date}, so counting the entry too would count it twice. The owner or a named approver can take the match back to clear this.",
+    'assets.match.lapsed.beforeInService':
+      'The match of {entry} to {assets} on {account} no longer counts: {asset} is now put in use after {date}. The owner or a named approver can take the match back to clear this.',
+    'assets.match.lapsed.afterDisposal':
+      "The match of {entry} to {assets} on {account} no longer counts: {entry} is dated after {asset}'s disposal. The owner or a named approver can take the match back to clear this.",
+    'assets.match.sources.title': 'Where its depreciation comes from',
+    'assets.match.sources.split':
+      'Opening {opening} · Entries naming it {linked} · Matched by a person {matched}',
+    'assets.match.sources.match':
+      '{entry} ({date}): {amount}, matched by {who}',
+    'assets.match.sources.lapsed':
+      'A match of {entry} to this asset no longer counts.',
+    'assets.match.sources.see': 'See {account}',
+    'assets.match.orphan.title':
+      "Lapsed matches on accounts this register doesn't list",
+    'assets.match.orphan.line':
+      '{account}: no asset in this register view uses this account.',
+    'assets.match.orphan.section':
+      'No asset in this register view uses {account}. The lapsed matches below no longer count in the books now. The owner or a named approver can take them back.',
+    'assets.match.checking': 'Checking for matches that no longer count…',
+    'assets.match.backDone':
+      'Match taken back. No lapsed matches remain to review here.',
+    'assets.match.backTaken': 'Match taken back.',
+    'assets.match.checkedNone': 'No lapsed matches to review here.',
+    'assets.match.backStale':
+      "Match taken back. The list of lapsed matches couldn't be refreshed, so it may not be complete. Try again.",
+    'assets.match.ineligible.BEFORE_OPENING':
+      '{name}: brought in with an opening on {date}; this entry is part of that history.',
+    'assets.match.ineligible.BEFORE_IN_SERVICE':
+      '{name}: put in use on {date}, after this entry.',
+    'assets.match.ineligible.ASSET_DISPOSED':
+      "{name}: has a posted disposal ({date}); a match can't change it.",
+    'assets.match.ineligible.DEPRECIATION_DRAFT_PENDING':
+      '{name}: has depreciation in a draft not posted; post or discard it first.',
+    'assets.match.ineligible.ASSET_DRAFT_PENDING':
+      '{name}: is in a draft not posted, such as its disposal; post or discard it first.',
+    'assets.match.ineligible.unknown': "{name}: can't take this entry.",
     'assets.status.notInService': 'Not in service',
     'assets.status.inService': 'In service',
     'assets.status.fullyDepreciated': 'Fully depreciated',

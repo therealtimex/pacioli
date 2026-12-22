@@ -772,6 +772,85 @@ async function openingCompany(fyo: Fyo, prefix: string, openingAccumulated: stri
 }
 
 /* ================================================================== */
+/* F (fa2b v2, the verifier's v1 S2): a lapsed match on an account no  */
+/* asset uses any more is still served, and can be taken back         */
+/* ================================================================== */
+for (const how of ['notOnAccount', 'assetRemoved'] as const) {
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  let c: Awaited<ReturnType<typeof company>>;
+  let entry = '';
+  const read = (input: Any = {}) =>
+    c.read('get_fixed_asset_match_candidates', { asOf: '2026-03-31', ...input });
+
+  test(`F ${how}: the sole asset on 2141 matched, then ${how === 'notOnAccount' ? 'moved to 2142' : 'removed'}`, async (t) => {
+    c = await company(fyo, `fa2b-${how}`);
+    await c.je('2026-01-02', [{ account: '1121-07', debit: '500000000' }, { account: '4111', credit: '500000000' }]);
+    await c.je('2026-03-01', [{ account: '2111', debit: '120000000' }, { account: '1121-07', credit: '120000000' }]);
+    await c.write('create_fixed_asset', asset('TS-SOLO'));
+    entry = await c.je('2026-03-31', dep('2000000'), { userRemark: 'Khấu hao tháng 3 (synthetic)' });
+    await c.match('2026-03-31', entry, [{ asset: 'TS-SOLO', amount: '2000000' }]);
+    t.deepEqual((await c.candidates('2026-03-31')).matched.map((m: Any) => m.entry), [entry], 'a valid match on 2141');
+    const doc = await fyo.doc.getDoc('FixedAsset', 'TS-SOLO');
+    if (how === 'notOnAccount') await doc.setAndSync({ accumulatedDepreciationAccount: c.acc('2142') });
+    else await doc.delete();
+    const reg = await c.register('2026-03-31');
+    t.notOk(
+      reg.ledger.accumulatedDepreciationAccounts.some((r: Any) => r.account === c.acc('2141')),
+      'the register as at the date no longer lists 2141 (its tie: fa4, not this round)'
+    );
+  });
+
+  test(`F ${how}: the verifier's probe, fixed: 2141 is served for its lapsed match, with its account and history`, async (t) => {
+    const v = await read();
+    const a = v.accounts.find((x: Any) => x.account === c.acc('2141'));
+    t.ok(a, '2141 is served');
+    t.deepEqual(
+      [a.inRegister, a.state, a.entries, a.matched],
+      [false, null, [], []],
+      'not in the register: no tie state, no entries, no valid match'
+    );
+    t.deepEqual(
+      a.lapsed.map((l: Any) => [l.entry, l.account, l.reason, l.reasonAsset, l.assets]),
+      [[entry, c.acc('2141'), how, 'TS-SOLO', ['TS-SOLO']]],
+      `the lapsed match names 2141 and the reason ${how}`
+    );
+    t.deepEqual(a.history.map((h: Any) => [h.entry, h.account, h.action]), [[entry, c.acc('2141'), 'matched']], 'its history');
+    t.equal(v.accounts.indexOf(a), v.accounts.length - 1, 'after the register’s accounts');
+    t.ok(v.accounts.slice(0, -1).every((x: Any) => x.inRegister === true && x.state !== null), 'the register’s accounts: inRegister, with a state');
+    t.ok(v.accounts.some((x: Any) => x.lapsed.some((l: Any) => l.entry === entry)), 'the lapsed match is in the read');
+    const byAccount = await read({ account: c.acc('2141') });
+    t.deepEqual(byAccount.accounts.map((x: Any) => x.account), [c.acc('2141')], 'an account filter for 2141 serves it');
+    if (how === 'notOnAccount') {
+      const line = await c.line('2026-03-31', 'TS-SOLO');
+      t.deepEqual(
+        line.lapsedMatches.map((l: Any) => [l.entry, l.account]),
+        [[entry, c.acc('2141')]],
+        'the register line’s lapsed match names 2141, not the asset’s account now (2142)'
+      );
+      t.equal(line.accounts.accumulated, c.acc('2142'), 'the asset is on 2142 now');
+      const byAsset = await read({ asset: 'TS-SOLO' });
+      t.deepEqual(byAsset.accounts.map((x: Any) => x.account), [c.acc('2142')], 'an asset filter keeps its meaning: the asset’s account now');
+    }
+  });
+
+  test(`F ${how}: Take back on 2141 goes through; then 2141 is no longer served`, async (t) => {
+    const before = await c.rows();
+    const back: Any = await c.unmatch(entry);
+    t.deepEqual([back.match.action, back.match.account, back.match.entry], ['unmatched', c.acc('2141'), entry], 'taken back on 2141');
+    t.equal(await c.rows(), before + 1, 'one row added (insert-only)');
+    const v = await read();
+    t.notOk(v.accounts.some((x: Any) => x.account === c.acc('2141')), 'no lapsed match left: 2141 not served');
+    t.notOk(v.accounts.some((x: Any) => x.lapsed.length), 'nothing lapsed anywhere');
+    const err = await c.refused(c.unmatch(entry));
+    t.equal(err.details.reason, 'NOTHING_TO_UNDO', 'a second take-back: NOTHING_TO_UNDO');
+  });
+
+  test(`F ${how}: close`, async () => {
+    await fyo.close();
+  });
+}
+
+/* ================================================================== */
 /* D-unit: the lapse rules                                             */
 /* ================================================================== */
 test('assetLapse: each reason', (t) => {
