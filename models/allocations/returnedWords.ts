@@ -36,8 +36,16 @@ export function returnedWords(
     rest: Money | null;
     /** Brought in with an opening. */
     opening: boolean;
-    /** Its account, when that agrees with the schedules already. */
-    agrees: string | null;
+    account: string;
+    target: string;
+    /** The account less what its schedules expect, over all dates. */
+    differs: Money;
+    /** It differs by exactly what is booked too much: nothing taken back. */
+    untouched: boolean;
+    /** The most it was ahead of its months at a month's end since then. */
+    most: Money;
+    /** How far it is ahead on the day asked. */
+    ahead: Money;
     /** Drafts made before the return, for a month it changed. */
     drafts: string[];
   }
@@ -65,6 +73,11 @@ export function returnedWords(
         }.`,
       }
     : { en: '', vi: '' };
+  /** The months were booked in full, and then taken back by hand. */
+  const undo = {
+    en: 'ask your accountant to cancel those entries and the allocations of the same months, then draft those months and every month after them again.',
+    vi: 'hãy nhờ kế toán hủy các bút toán đó cùng các bút toán phân bổ của những tháng đó, rồi lập lại phân bổ các tháng đó và mọi tháng sau.',
+  };
   const body = ((): Words => {
     if (state === 'stopped' && newer && rest === null)
       return {
@@ -104,38 +117,76 @@ export function returnedWords(
       };
     if (state === 'too-much-booked') {
       const above = x.booked.sub(x.left);
-      if (x.agrees)
-        return {
-          en: `${s} has ${en(x.booked)} booked, ${en(above)} more than the ${en(
-            x.left
-          )} left after ${list}, so nothing is drafted for it. ${
-            x.agrees
-          } already agrees with the schedules, so there is nothing to correct.`,
-          vi: `${s} đã ghi sổ ${vi(x.booked)}, nhiều hơn ${vi(
-            above
-          )} so với số ${vi(
-            x.left
-          )} còn lại sau ${list}, nên không lập thêm phân bổ. ${
-            x.agrees
-          } đã khớp với các lịch phân bổ, nên không cần điều chỉnh gì.`,
-        };
-      return {
+      const said = {
         en: `${s} has ${en(x.booked)} booked, ${en(above)} more than the ${en(
           x.left
-        )} left after ${list}, so nothing is drafted for it. If a journal entry has already put this right, leave it. If not, cancel its latest allocations until no more than ${en(
-          x.left
-        )} is booked, then draft those months again. If those months are closed, leave them and ask your accountant to take ${en(
-          above
-        )} back in an open month.`,
+        )} left after ${list}, so nothing is drafted for it.`,
         vi: `${s} đã ghi sổ ${vi(x.booked)}, nhiều hơn ${vi(
           above
         )} so với số ${vi(
           x.left
-        )} còn lại sau ${list}, nên không lập thêm phân bổ. Nếu đã có bút toán điều chỉnh việc này, hãy để nguyên. Nếu chưa, hãy hủy các bút toán phân bổ gần nhất cho đến khi số đã ghi không quá ${vi(
+        )} còn lại sau ${list}, nên không lập thêm phân bổ.`,
+      };
+      if (x.differs.isZero())
+        return {
+          en: `${said.en} ${x.account} already agrees with the schedules, so there is nothing to correct.`,
+          vi: `${said.vi} ${x.account} đã khớp với các lịch phân bổ, nên không cần điều chỉnh gì.`,
+        };
+      // The way back when nothing was taken back by hand.
+      const way = {
+        en: `ancel its latest allocations until no more than ${en(
+          x.left
+        )} is booked, then draft those months again. If those months are closed, leave them and ask your accountant to take ${en(
+          above
+        )} back in an open month.`,
+        vi: `ãy hủy các bút toán phân bổ gần nhất cho đến khi số đã ghi không quá ${vi(
           x.left
         )}, rồi lập lại phân bổ các tháng đó. Nếu các tháng đó đã khóa sổ, hãy để nguyên và nhờ kế toán ghi giảm ${vi(
           above
         )} trong một tháng còn mở.`,
+      };
+      if (x.untouched)
+        return {
+          en: `${said.en} C${way.en}`,
+          vi: `${said.vi} H${way.vi}`,
+        };
+      const by = x.differs.abs();
+      if (x.differs.isNegative())
+        return {
+          en: `${said.en} ${x.account} is ${en(
+            by
+          )} below what the schedules expect. If journal entries have already taken part of it back, ask your accountant to take back only the ${en(
+            by
+          )} that is missing. If none have, c${way.en}`,
+          vi: `${said.vi} ${x.account} đang thấp hơn ${vi(
+            by
+          )} so với số các lịch phân bổ còn lại. Nếu đã có bút toán ghi giảm lại một phần, hãy nhờ kế toán chỉ ghi giảm thêm ${vi(
+            by
+          )} còn thiếu. Nếu chưa có, h${way.vi}`,
+        };
+      return {
+        en: `${said.en} ${x.account} is ${en(
+          by
+        )} above what the schedules expect. If journal entries have already taken back what was too much, ${
+          undo.en
+        } If those months are closed, leave them, and ask your accountant to move ${en(
+          by
+        )} from ${x.account} to ${
+          x.target
+        } over the months ${s} has left. If there are no such entries, c${
+          way.en
+        }`,
+        vi: `${said.vi} ${x.account} đang cao hơn ${vi(
+          by
+        )} so với số các lịch phân bổ còn lại. Nếu đã có bút toán ghi giảm phần thừa, ${
+          undo.vi
+        } Nếu các tháng đó đã khóa sổ, hãy để nguyên và nhờ kế toán chuyển ${vi(
+          by
+        )} từ ${x.account} sang ${
+          x.target
+        } trong các tháng còn lại của ${s}. Nếu không có bút toán nào như vậy, h${
+          way.vi
+        }`,
       };
     }
     if (state === 'nothing-left')
@@ -170,5 +221,86 @@ export function returnedWords(
       }. Nếu dịch vụ đã chấm dứt, đừng duyệt các tháng này mà hãy báo cho kế toán.`,
     };
   })();
-  return { en: body.en + drafts.en, vi: body.vi + drafts.vi };
+  const twice = ((): Words => {
+    if (state !== 'reduced') return { en: '', vi: '' };
+    if (x.most.isPositive() && x.differs.isPositive()) {
+      const n = x.most.gt(x.differs) ? x.differs : x.most;
+      return {
+        en: ` ${s} had ${en(
+          x.most
+        )} more posted than its months came to, so Pacioli drafts less until that is made up. ${
+          x.account
+        } is ${en(
+          n
+        )} above what the schedules expect. If journal entries have already taken back what was too much, it is being corrected twice: ${
+          undo.en
+        } If those months are closed, leave them, and ask your accountant to move ${en(
+          n
+        )} from ${x.account} to ${
+          x.target
+        } in the months when less is drafted. If there are no such entries, there is nothing to correct for ${s}.`,
+        vi: ` ${s} từng ghi sổ nhiều hơn ${vi(
+          x.most
+        )} so với số phải phân bổ, nên Pacioli lập ít hơn cho đến khi bù đủ. ${
+          x.account
+        } đang cao hơn ${vi(
+          n
+        )} so với số các lịch phân bổ còn lại. Nếu đã có bút toán ghi giảm phần thừa, khoản này đang bị điều chỉnh hai lần: ${
+          undo.vi
+        } Nếu các tháng đó đã khóa sổ, hãy để nguyên và nhờ kế toán chuyển ${vi(
+          n
+        )} từ ${x.account} sang ${
+          x.target
+        } trong những tháng được lập ít hơn. Nếu không có bút toán nào như vậy, ${s} không cần điều chỉnh gì.`,
+      };
+    }
+    if (x.ahead.isPositive() && x.differs.isZero())
+      return {
+        en: ` ${s} has ${en(
+          x.ahead
+        )} more posted than its months come to, so Pacioli drafts less until that is made up. Don't take it back with a journal entry: it would be corrected twice.`,
+        vi: ` ${s} đã ghi sổ nhiều hơn ${vi(
+          x.ahead
+        )} so với số phải phân bổ đến nay, nên Pacioli lập ít hơn cho đến khi bù đủ. Đừng ghi giảm bằng bút toán khác, vì khoản này sẽ bị điều chỉnh hai lần.`,
+      };
+    return { en: '', vi: '' };
+  })();
+  return {
+    en: body.en + twice.en + drafts.en,
+    vi: body.vi + twice.vi + drafts.vi,
+  };
+}
+
+/**
+ * #282: what is still posted for a schedule whose source is cancelled, by
+ * how the account stands: `posted` in all, `differs` from the others.
+ */
+export function stillPostedWords(
+  fyo: Fyo,
+  account: string,
+  entries: string,
+  posted: Money,
+  differs: Money
+): Words {
+  if (differs.isZero())
+    return {
+      en: ` Its allocations ${entries} stay posted. ${account} already agrees with the other schedules, so there is nothing to correct.`,
+      vi: ` Các bút toán phân bổ ${entries} được giữ nguyên trên sổ. ${account} đã khớp với các lịch còn lại, nên không cần điều chỉnh gì.`,
+    };
+  const en = amountIn(fyo, differs.abs(), 'en');
+  const vi = amountIn(fyo, differs.abs(), 'vi');
+  if (differs.eq(posted.neg()))
+    return {
+      en: ` Its allocations ${entries} are still posted: ask your accountant to cancel them, then draft those months again so that the other schedules get theirs.`,
+      vi: ` Các bút toán phân bổ ${entries} vẫn còn trên sổ: hãy nhờ kế toán hủy, rồi lập lại phân bổ các tháng đó cho những lịch còn lại.`,
+    };
+  if (differs.isNegative())
+    return {
+      en: ` Its allocations ${entries} are still posted, and ${account} is ${en} below what the other schedules still have to spread. If journal entries have already taken part of them back, ask your accountant to take back only the ${en} that is missing. If none have, ask your accountant to cancel these allocations, then draft those months again so that the other schedules get theirs.`,
+      vi: ` Các bút toán phân bổ ${entries} vẫn còn trên sổ, và ${account} đang thấp hơn ${vi} so với số các lịch còn lại phải phân bổ. Nếu đã có bút toán ghi giảm lại một phần, hãy nhờ kế toán chỉ ghi giảm thêm ${vi} còn thiếu. Nếu chưa có, hãy nhờ kế toán hủy các bút toán phân bổ này, rồi lập lại phân bổ các tháng đó cho những lịch còn lại.`,
+    };
+  return {
+    en: ` Its allocations ${entries} are still posted. If journal entries have already taken them back, leave them. If not, ask your accountant to cancel them, then draft those months again so that the other schedules get theirs. ${account} is ${en} above what the other schedules still have to spread: ask your accountant what that is.`,
+    vi: ` Các bút toán phân bổ ${entries} vẫn còn trên sổ. Nếu đã có bút toán ghi giảm lại các khoản này, hãy để nguyên. Nếu chưa, hãy nhờ kế toán hủy, rồi lập lại phân bổ các tháng đó cho những lịch còn lại. ${account} đang cao hơn ${vi} so với số các lịch còn lại phải phân bổ: hãy hỏi kế toán đó là khoản gì.`,
+  };
 }

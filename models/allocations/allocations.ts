@@ -67,7 +67,11 @@ import {
   monthRoom,
 } from 'models/schedules/monthRoom';
 import { ModelNameEnum } from 'models/types';
-import { ReturnedState, returnedWords } from './returnedWords';
+import {
+  ReturnedState,
+  returnedWords,
+  stillPostedWords,
+} from './returnedWords';
 import {
   ReturnEffect,
   SourceReturn,
@@ -410,30 +414,9 @@ async function cancelledSource(
     ? await accountDiffers(fyo, s.balanceAccount, s.kind)
     : fyo.pesa(0);
   const postedEntries = differs.isZero() ? [] : b.postedEntries;
-  const stillPosted = {
-    en: !posted
-      ? ''
-      : differs.isZero()
-      ? ` Its allocations ${posted} stay posted. ${s.balanceAccount} already agrees with the other schedules, so there is nothing to correct.`
-      : ` Its allocations ${posted} are still posted, and ${
-          s.balanceAccount
-        } doesn't agree with the other schedules yet: it differs by ${amountIn(
-          fyo,
-          differs.abs(),
-          'en'
-        )}. If journal entries have taken some of them back, ask your accountant to correct only the rest. If not, ask your accountant to cancel them, then draft those months again so that the other schedules get theirs.`,
-    vi: !posted
-      ? ''
-      : differs.isZero()
-      ? ` Các bút toán phân bổ ${posted} được giữ nguyên trên sổ. ${s.balanceAccount} đã khớp với các lịch còn lại, nên không cần điều chỉnh gì.`
-      : ` Các bút toán phân bổ ${posted} vẫn còn trên sổ, và ${
-          s.balanceAccount
-        } chưa khớp với các lịch còn lại: chênh lệch ${amountIn(
-          fyo,
-          differs.abs(),
-          'vi'
-        )}. Nếu đã có bút toán ghi giảm lại một phần, hãy nhờ kế toán chỉ điều chỉnh phần còn thiếu. Nếu chưa, hãy nhờ kế toán hủy các bút toán này, rồi lập lại phân bổ các tháng đó cho những lịch còn lại.`,
-  };
+  const stillPosted = posted
+    ? stillPostedWords(fyo, s.balanceAccount, posted, all, differs)
+    : { en: '', vi: '' };
   const drafts = b.draftEntries.join(', ');
   const several = b.draftEntries.length > 1;
   const draftWords = {
@@ -489,7 +472,9 @@ export interface ReturnedSource {
 async function returnedSource(
   fyo: Fyo,
   s: ScheduleRow,
-  asOf = '9999-12-31'
+  asOf = '9999-12-31',
+  /** The day the words are read for: a month drafted asks for all dates. */
+  day = asOf
 ): Promise<ReturnedSource | null> {
   const e = s.returns;
   if (!e) return null;
@@ -529,6 +514,30 @@ async function returnedSource(
     .filter((d) => new Date(d.created as string).getTime() < e.entered)
     .map((d) => String(d.name))
     .sort();
+  // #283: months the old version booked in full, and an owner may have
+  // taken the excess back by hand: how far ahead it was at a month's end
+  // since the return, at the most, and how far it is on `day`.
+  const bookedBy = (d: string) =>
+    sum(entries.filter((x) => x.submitted && x.date <= d));
+  const aheadOn = (d: string) => bookedBy(d).sub(allocatedTo(fyo, s, d, asOf));
+  const largest = (a: Money, b: Money) => (b.gt(a) ? b : a);
+  const zero = fyo.pesa(0);
+  const since = new Set(
+    entries
+      .filter((x) => x.submitted && x.date <= asOf)
+      .map((x) => monthEndOf(x.date.slice(0, 7)))
+      .filter((d) => d >= returns[0].date)
+  );
+  const partly = state === 'reduced';
+  const most = partly ? [...since].map(aheadOn).reduce(largest, zero) : zero;
+  const ahead = partly ? largest(aheadOn(day), zero) : zero;
+  const differs =
+    state === 'too-much-booked' || most.isPositive()
+      ? await accountDiffers(fyo, s.balanceAccount, s.kind)
+      : zero;
+  const aboveInAll = sum(entries.filter((x) => x.submitted)).sub(
+    leftAt(fyo, e)
+  );
   const givenBack = returns.reduce((a, r) => a.add(r.amount), fyo.pesa(0));
   // A return dated after its last month leaves no month to change.
   const ended = monthsEnded(s.startMonth, s.months, monthEndOf(first));
@@ -560,11 +569,12 @@ async function returnedSource(
       newer: stopped?.newer ?? [],
       rest: stopped?.newer.length ? await outsideSchedules(fyo, s) : null,
       opening: Boolean(s.openingDate),
-      agrees:
-        state === 'too-much-booked' &&
-        (await accountDiffers(fyo, s.balanceAccount, s.kind)).isZero()
-          ? s.balanceAccount
-          : null,
+      account: s.balanceAccount,
+      target: s.targetAccount,
+      differs,
+      untouched: differs.eq(aboveInAll.neg()),
+      most,
+      ahead,
       drafts: draftEntries,
     }),
   };
@@ -731,7 +741,7 @@ export async function draftMonthlyAllocations(
       if (covers) sourceCancelled.push(await cancelledSource(fyo, s));
       continue;
     }
-    const back = await returnedSource(fyo, s);
+    const back = await returnedSource(fyo, s, undefined, date);
     if (back) {
       if (covers || back.returns.some((x) => x.date.startsWith(month)))
         returned.push(back);
