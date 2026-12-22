@@ -195,6 +195,8 @@ export interface MemberBusiness {
   below: boolean;
   /** Invoices with no mark, counted as external (Art. 85.1). */
   unmarkedInvoices: MemberBusinessInvoice[];
+  /** Marked with members, but not official members on the invoice's date. */
+  notMembers: string[];
   words: string[];
 }
 
@@ -410,6 +412,7 @@ export async function memberBusiness(
     minInternalRatio: min,
     below,
     unmarkedInvoices,
+    notMembers: [...notMembers].sort((a, b) => a.localeCompare(b)),
     words,
   };
 }

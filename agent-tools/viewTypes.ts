@@ -2477,6 +2477,8 @@ export interface MemberBusiness {
   minInternalRatio: number | null;
   below: boolean;
   unmarkedInvoices: MemberBusinessInvoice[];
+  /** Issue 265: marked with members, not official on the invoice's date. */
+  notMembers: string[];
   words: string[];
 }
 export interface MemberBusinessAnswer extends MemberBusiness {
@@ -2607,7 +2609,13 @@ export interface IncomeDistributionPageView {
    * Issue 265: posted entries after the year that take income out of 421,
    * which the owner can name as its distribution; empty once one is posted.
    */
-  candidates: { entry: string; date: string; amount: string }[];
+  candidates: {
+    entry: string;
+    date: string;
+    amount: string;
+    to: string[];
+    late: boolean;
+  }[];
 }
 export interface IncomeDistributionAnswer {
   incomeDistribution: IncomeDistributionPageView;

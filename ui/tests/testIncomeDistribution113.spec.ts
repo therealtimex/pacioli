@@ -82,7 +82,7 @@ test('1. every new key in every language, the same placeholders', (t) => {
     t.deepEqual(wrong, [], `${l.code}: all there`);
     if (l.code !== 'en')
       t.ok(
-        keys.filter((k) => m[k] === en[k] && k !== 'dist.named.option')
+        keys.filter((k) => m[k] === en[k] && !k.startsWith('dist.named.option'))
           .length <= 1,
         `${l.code}: translated (only the year and entry options are the same)`
       );

@@ -17,8 +17,20 @@ const PAGE: Page = {
   currency: 'VND',
   entries: [],
   candidates: [
-    { entry: 'JV-0042', date: '2027-02-01', amount: '70000000.00' },
-    { entry: 'JV-0045', date: '2027-02-12', amount: '12500000.00' },
+    {
+      entry: 'JV-0042',
+      date: '2027-02-01',
+      amount: '70000000.00',
+      to: ['3388', '4181'],
+      late: false,
+    },
+    {
+      entry: 'JV-0045',
+      date: '2028-02-12',
+      amount: '12500000.00',
+      to: ['353'],
+      late: true,
+    },
   ],
 };
 const named = (reason: string): Page => ({

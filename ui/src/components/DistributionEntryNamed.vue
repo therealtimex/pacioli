@@ -37,6 +37,15 @@ const posted = computed(() =>
   props.page.entries.some((e) => e.status === 'posted')
 );
 
+/** The entry, its day and amount, the accounts it credits, and how late. */
+const optionWords = (c: IncomeDistributionPageView['candidates'][number]) =>
+  t(c.late ? 'dist.named.optionLate' : 'dist.named.option', {
+    entry: c.entry,
+    date: day(c.date),
+    amount: amt(c.amount, props.page.currency),
+    to: c.to.join(', '),
+  });
+
 /** The form that is open: naming an entry, or taking one back. */
 const open = ref<'name' | 'withdraw' | null>(null);
 const entry = ref('');
@@ -51,8 +60,8 @@ async function focus(id: string) {
 }
 async function start(what: 'name' | 'withdraw') {
   open.value = what;
-  entry.value =
-    props.page.candidates.length === 1 ? props.page.candidates[0].entry : '';
+  // Never chosen for them: another entry can look the same.
+  entry.value = '';
   reason.value = '';
   tried.value = false;
   error.value = null;
@@ -156,6 +165,7 @@ async function save() {
             id="dist-named-entry"
             v-model="entry"
             :aria-invalid="tried && !entry ? true : undefined"
+            aria-describedby="dist-named-several"
             data-test="dist-named-entry"
           >
             <option value="">{{ t('dist.named.choose') }}</option>
@@ -164,15 +174,16 @@ async function save() {
               :key="c.entry"
               :value="c.entry"
             >
-              {{
-                t('dist.named.option', {
-                  entry: c.entry,
-                  date: day(c.date),
-                  amount: amt(c.amount, page.currency),
-                })
-              }}
+              {{ optionWords(c) }}
             </option>
           </Select>
+          <p
+            id="dist-named-several"
+            class="text-sm text-text-muted"
+            data-test="dist-named-several"
+          >
+            {{ t('dist.named.several') }}
+          </p>
           <FieldError v-if="tried && !entry" field="distNamedEntry">{{
             t('dist.named.entryMissing')
           }}</FieldError>

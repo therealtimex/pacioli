@@ -766,6 +766,8 @@ export interface MemberBusinessView {
   minInternalRatio: number | null;
   below: boolean;
   /** Product/UX S3-3: each with its party, day and amount before tax. */
+  /** Issue 265: marked with members, not official on the invoice's date. */
+  notMembers?: string[];
   unmarkedInvoices: {
     schemaName: string;
     name: string;

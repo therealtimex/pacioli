@@ -569,8 +569,20 @@ test('265: the page names whose invoices don’t count as with members, and what
 
 test('265: the owner names the accountant’s entry on the page, and takes it back', async (t) => {
   const candidates = [
-    { entry: 'JV-0042', date: '2027-02-01', amount: '70000000.00' },
-    { entry: 'JV-0045', date: '2027-02-12', amount: '12500000.00' },
+    {
+      entry: 'JV-0042',
+      date: '2027-02-01',
+      amount: '70000000.00',
+      to: ['3388', '4181'],
+      late: false,
+    },
+    {
+      entry: 'JV-0045',
+      date: '2028-02-12',
+      amount: '12500000.00',
+      to: ['353'],
+      late: true,
+    },
   ];
   const named = {
     ...entry('posted'),
@@ -628,6 +640,15 @@ test('265: the owner names the accountant’s entry on the page, and takes it ba
       await page.click('dist-named-name');
       await submit(page);
       t.equal(sent.length, 0, 'nothing sent without an entry and a reason');
+      const list = flat(page.one('dist-named-entry'));
+      t.ok(list.includes('3388, 4181'), `${lang}: where the money went`);
+      t.equal(
+        list.includes(
+          w['dist.named.optionLate'].split('{to}')[1].replace(/^ · /, '')
+        ),
+        true,
+        `${lang}: one from a later year says so`
+      );
       t.equal(page.byTest('field-error').length, 2, 'both said');
       type(page, 'dist-named-entry', 'JV-0042');
       type(page, 'dist-named-reason', ' Đã chia ');
@@ -721,6 +742,44 @@ test('co1: [B4] says purchases paid in cash aren’t checked, on the sheet and i
       .some((l) => l.startsWith('notChecked,B4,')),
     'the CSV: beside the indicators'
   );
+  t.end();
+});
+
+test('265: the page names nothing for the owner, even the only entry it could be', async (t) => {
+  useSession('en', 'approver');
+  const page = await mountPage(
+    path.resolve(__dirname, '../src/components/DistributionEntryNamed.vue'),
+    {
+      route: '/income-distribution',
+      props: {
+        owner: true,
+        page: {
+          ...year(),
+          candidates: [
+            {
+              entry: 'JV-0042',
+              date: '2027-02-01',
+              amount: '1.00',
+              to: ['353'],
+              late: false,
+            },
+          ],
+        },
+      },
+    }
+  );
+  try {
+    await page.click('dist-named-name');
+    t.equal(
+      page.one('dist-named-entry')!.props.modelValue ??
+        page.one('dist-named-entry')!.props.value,
+      '',
+      'the owner chooses'
+    );
+    t.ok(page.one('dist-named-several'), 'and is told which of several');
+  } finally {
+    page.unmount();
+  }
   t.end();
 });
 

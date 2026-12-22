@@ -616,6 +616,16 @@ test('sales marked With members, all to a former member: the reason is given, no
   const codes = d.fallbacks.map((f: Any) => f.code);
   t.ok(codes.includes('NOT_MEMBER_THAT_DAY'), codes.join(', '));
   t.notOk(codes.includes('NO_MEMBER_SALES'), 'one is marked');
+  t.deepEqual(
+    (
+      await call('get_member_business', {
+        fromDate: '2026-01-01',
+        toDate: '2026-12-31',
+      })
+    ).notMembers,
+    [SECOND],
+    'the Business with members page names them too'
+  );
   t.end();
 });
 
@@ -649,11 +659,36 @@ test('the owner names the accountant’s entry: the year is done, and no other i
   const accountants = await entry('2027-02-01', '4211', '3388');
   const other = await entry('2027-02-02', '1111', '3388');
   const early = await entry('2026-12-31', '4211', '3388');
+  const funds = await entry('2027-02-01', '4211', '353');
+  const loss = await entry('2027-02-01', '4211', '911');
+  const muchLater = await entry('2028-02-01', '4211', '353');
   const page = () => incomeDistributionPage(fyo, '2026');
   t.deepEqual(
     (await page()).candidates,
-    [{ entry: accountants, date: '2027-02-01', amount: `${90 * M}.00` }],
-    'only what comes after the year and out of 421 is offered'
+    [
+      {
+        entry: accountants,
+        date: '2027-02-01',
+        amount: `${90 * M}.00`,
+        to: ['3388'],
+        late: false,
+      },
+      {
+        entry: funds,
+        date: '2027-02-01',
+        amount: `${90 * M}.00`,
+        to: ['353'],
+        late: false,
+      },
+      {
+        entry: muchLater,
+        date: '2028-02-01',
+        amount: `${90 * M}.00`,
+        to: ['353'],
+        late: true,
+      },
+    ],
+    'after the year and out of 421, with where it went; a loss from 911 isn’t'
   );
   const refused = async (work: Promise<unknown>) =>
     work.then(
@@ -666,6 +701,7 @@ test('the owner names the accountant’s entry: the year is done, and no other i
     [other, 'DISTRIBUTION_ENTRY_UNFIT'],
     [early, 'DISTRIBUTION_ENTRY_UNFIT'],
     [draft, 'DISTRIBUTION_ENTRY_UNFIT'],
+    [loss, 'DISTRIBUTION_ENTRY_UNFIT'],
     ['JV-nowhere', 'NOT_FOUND'],
   ])
     t.equal(await refused(name('2026', e)), why, `${e}: ${why}`);
@@ -707,6 +743,17 @@ test('the owner names the accountant’s entry: the year is done, and no other i
     { what: 'posted', entries: [accountants] },
     'Pacioli’s own draft can’t post any more'
   );
+  const cancelled = async (name: string) => {
+    const doc = { schemaName: 'JournalEntry', name };
+    const asked = await write('request_approval', { ...doc, action: 'cancel' });
+    await decideApproval(
+      fyo,
+      asked.approval.id,
+      { decision: 'approve', ...who },
+      APPROVER_TOKEN
+    );
+    await write('cancel_document', doc);
+  };
   const again = () =>
     refused(
       write('draft_income_distribution', {
@@ -716,23 +763,13 @@ test('the owner names the accountant’s entry: the year is done, and no other i
     );
   t.equal(await again(), 'DISTRIBUTION_POSTED', 'no second draft');
 
+  // A year posted in several entries: the funds' one cancelled, the
+  // members' one named and standing.
+  await cancelled(funds);
+  t.equal(await again(), 'DISTRIBUTION_POSTED', 'the year stays closed');
+
   // Cancelled: the statement lapses by itself, read each time.
-  const cancel = {
-    schemaName: 'JournalEntry',
-    name: accountants,
-    action: 'cancel',
-  };
-  const asked = await write('request_approval', cancel);
-  await decideApproval(
-    fyo,
-    asked.approval.id,
-    { decision: 'approve', ...who },
-    APPROVER_TOKEN
-  );
-  await write('cancel_document', {
-    schemaName: 'JournalEntry',
-    name: accountants,
-  });
+  await cancelled(accountants);
   t.equal(
     (await page()).entries.some((e) => e.name === accountants),
     false,

@@ -10405,6 +10405,8 @@ export default language({
       'thành viên (nội bộ)',
     'coop.business.external':
       'bên ngoài (không phải thành viên)',
+    'mb.notMembers':
+      'Được tính là giao dịch với bên ngoài dù đánh dấu Với thành viên, vì vào ngày hóa đơn không phải là thành viên chính thức: {parties}. Trang Phân phối thu nhập liệt kê các hóa đơn này.',
     'nav.memberBusiness':
       'Giao dịch với thành viên',
     'mb.title':
@@ -10719,7 +10721,7 @@ export default language({
     'dist.check.posted':
       '{entry} đã được ghi sổ. Hãy để kế toán của bạn kiểm tra cách tách trước khi chi trả cho thành viên theo bút toán này hoặc nộp số liệu tách cho cơ quan thuế.',
     'dist.check.own':
-      'Nếu số tiền do kế toán của bạn đưa ra đã được ghi sổ bằng một bút toán thông thường thì năm này đã xong. Hãy cho biết đó là bút toán nào, để Pacioli không lập hay ghi sổ thêm bút toán phân phối khác: thành viên sẽ được ghi có hai lần.',
+      'Nếu số tiền do kế toán của bạn đưa ra đã được ghi sổ bằng một bút toán thông thường thì năm này đã xong. Hãy cho biết đó là bút toán nào, để Pacioli không lập hay ghi sổ thêm bút toán khác và ghi Có cho thành viên hai lần.',
     'dist.check.done':
       'Nếu số tiền kế toán của bạn đưa ra cho năm {year} đã được ghi sổ bằng một bút toán thông thường thì năm đó đã xong. Đừng duyệt và đừng ghi sổ bút toán này: thành viên sẽ được ghi có hai lần. Hãy chỉ ra bút toán đó trên trang Phân phối thu nhập, Pacioli sẽ từ chối bút toán này.',
     'dist.year':
@@ -10841,7 +10843,7 @@ export default language({
     'dist.named.who':
       '{by} đã ghi nhận: {reason}',
     'dist.named.none':
-      'Bạn có thể chỉ ra bút toán đó tại đây khi bút toán đã ghi sổ, có ngày sau ngày kết thúc năm và lấy thu nhập ra khỏi tài khoản 421.',
+      'Bạn có thể chỉ ra bút toán đó tại đây khi bút toán đã ghi sổ, có ngày sau ngày kết thúc năm và ghi Nợ tài khoản 421. Nếu bút toán có ngày trong năm, hãy hỏi kế toán xem đó có phải chỉ là tạm trích hay không.',
     'dist.named.name':
       'Chỉ ra bút toán của năm',
     'dist.named.entry':
@@ -10849,7 +10851,11 @@ export default language({
     'dist.named.choose':
       'Chọn một bút toán',
     'dist.named.option':
-      '{entry} · {date} · {amount}',
+      '{entry} · {date} · {amount} · ghi Có {to}',
+    'dist.named.optionLate':
+      '{entry} · {date} · {amount} · ghi Có {to} · hơn một năm sau ngày kết thúc năm',
+    'dist.named.several':
+      'Nếu phân phối được ghi sổ bằng nhiều bút toán, hãy chọn bút toán ghi Có cho thành viên.',
     'dist.named.entryMissing':
       'Hãy chọn bút toán.',
     'dist.named.save':
@@ -10867,7 +10873,7 @@ export default language({
     'dist.entry.named':
       '{entry}, ngày {date}, là bút toán phân phối của năm. Đây là bút toán thông thường, không phải bản nháp của Pacioli.',
     'coop.refusal.DISTRIBUTION_ENTRY_UNFIT':
-      '{entry} không thể là bút toán phân phối của năm. Đó phải là bút toán đã ghi sổ, có ngày sau {date}, lấy thu nhập ra khỏi tài khoản 421 và không phải là bút toán kết chuyển.',
+      '{entry} không thể là bút toán phân phối của năm. Đó phải là bút toán đã ghi sổ, có ngày sau {date}, ghi Nợ tài khoản 421 và không phải là bút toán kết chuyển.',
     'coop.refusal.DISTRIBUTION_ENTRY_OTHER_YEAR':
       '{entry} đã được ghi nhận là bút toán phân phối của năm {year}. Hãy rút lại trước.',
     'coop.refusal.DISTRIBUTION_POSTED':

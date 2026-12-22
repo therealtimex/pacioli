@@ -10646,6 +10646,8 @@ export default language({
       'a member (internal)',
     'coop.business.external':
       'others (external)',
+    'mb.notMembers':
+      'Counted with others, though marked With members, because they weren’t official members on the invoices’ dates: {parties}. The Income distribution page lists the invoices.',
     'nav.memberBusiness':
       'Business with members',
     'mb.title':
@@ -10960,7 +10962,7 @@ export default language({
     'dist.check.posted':
       '{entry} is already posted. Have your accountant check its split before members are paid from it or the split goes to the tax office.',
     'dist.check.own':
-      'If your accountant’s amounts are already posted as an ordinary journal entry, this year is done. Say which entry it was, so that Pacioli doesn’t draft or post another: members would be credited twice.',
+      'If your accountant’s amounts are already posted as an ordinary journal entry, this year is done. Say which entry it was, so that Pacioli doesn’t draft or post another and credit members twice.',
     'dist.check.done':
       'If your accountant’s amounts for {year} are already posted as an ordinary journal entry, that year is done. Don’t approve or post this one: members would be credited twice. On the Income distribution page, name that entry, and Pacioli refuses this one.',
     'dist.year':
@@ -11082,7 +11084,7 @@ export default language({
     'dist.named.who':
       'Recorded by {by}: {reason}',
     'dist.named.none':
-      'You can name it here once it is posted, dated after the year’s end, and takes the income out of account 421.',
+      'You can name it here once it is posted, dated after the year’s end, and takes the income out of account 421. If it is dated within the year, ask your accountant whether it was only provisional.',
     'dist.named.name':
       'Name the year’s entry',
     'dist.named.entry':
@@ -11090,7 +11092,11 @@ export default language({
     'dist.named.choose':
       'Choose an entry',
     'dist.named.option':
-      '{entry} · {date} · {amount}',
+      '{entry} · {date} · {amount} · to {to}',
+    'dist.named.optionLate':
+      '{entry} · {date} · {amount} · to {to} · more than a year after the year ended',
+    'dist.named.several':
+      'If it was posted in several entries, choose the one that credits the members.',
     'dist.named.entryMissing':
       'Choose the entry.',
     'dist.named.save':

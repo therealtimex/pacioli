@@ -11224,6 +11224,8 @@ export default language({
       'członkiem (wewnętrzna)',
     'coop.business.external':
       'innymi (zewnętrzna)',
+    'mb.notMembers':
+      'Liczone jako transakcje z innymi, mimo oznaczenia Z członkami, bo w dniach faktur nie byli to członkowie zwyczajni: {parties}. Faktury są wymienione na stronie podziału dochodu.',
     'nav.memberBusiness':
       'Transakcje z członkami',
     'mb.title':
@@ -11538,7 +11540,7 @@ export default language({
     'dist.check.posted':
       '{entry} jest już zaksięgowany. Niech księgowy sprawdzi jego podział, zanim na tej podstawie wypłacisz pieniądze członkom lub przekażesz te kwoty urzędowi skarbowemu.',
     'dist.check.own':
-      'Jeśli kwoty księgowego są już zaksięgowane zwykłym zapisem, ten rok jest gotowy. Wskaż ten zapis, aby Pacioli nie przygotował ani nie zaksięgował kolejnego: członkom przypisano by pieniądze dwa razy.',
+      'Jeśli kwoty księgowego są już zaksięgowane zwykłym zapisem, ten rok jest gotowy. Wskaż ten zapis, aby Pacioli nie przygotował ani nie zaksięgował kolejnego i nie przypisał członkom pieniędzy dwa razy.',
     'dist.check.done':
       'Jeśli kwoty księgowego za rok {year} są już zaksięgowane zwykłym zapisem, ten rok jest gotowy. Nie zatwierdzaj i nie księguj tego zapisu: członkom przypisano by pieniądze dwa razy. Wskaż tamten zapis na stronie podziału dochodu, a Pacioli odrzuci ten.',
     'dist.year':
@@ -11660,7 +11662,7 @@ export default language({
     'dist.named.who':
       'Zapisane przez: {by}. Powód: {reason}',
     'dist.named.none':
-      'Możesz go tu wskazać, gdy będzie zaksięgowany, z datą po końcu roku, i zdejmie dochód z konta 421.',
+      'Możesz go tu wskazać, gdy będzie zaksięgowany, z datą po końcu roku, i zdejmie dochód z konta 421. Jeśli ma datę w ciągu roku, zapytaj księgowego, czy był to tylko zapis tymczasowy.',
     'dist.named.name':
       'Wskaż zapis za ten rok',
     'dist.named.entry':
@@ -11668,7 +11670,11 @@ export default language({
     'dist.named.choose':
       'Wybierz zapis',
     'dist.named.option':
-      '{entry} · {date} · {amount}',
+      '{entry} · {date} · {amount} · na {to}',
+    'dist.named.optionLate':
+      '{entry} · {date} · {amount} · na {to} · ponad rok po końcu roku',
+    'dist.named.several':
+      'Jeśli podział zaksięgowano kilkoma zapisami, wybierz ten, który przypisuje pieniądze członkom.',
     'dist.named.entryMissing':
       'Wybierz zapis.',
     'dist.named.save':

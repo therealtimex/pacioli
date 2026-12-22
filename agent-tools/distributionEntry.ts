@@ -36,6 +36,10 @@ export interface DistributionCandidate {
   date: string;
   /** What it takes out of the undistributed income (421). */
   amount: string;
+  /** The numbers of the accounts it credits, for the owner to tell it by. */
+  to: string[];
+  /** Dated more than a year after the year's end: another year's, likely. */
+  late: boolean;
 }
 
 export interface DistributionEntryResult {
@@ -60,19 +64,25 @@ const refuse = (
 /**
  * Posted journal entries dated after the year that take income out of the
  * undistributed income (421 and its accounts), closing entries and Pacioli's
- * own distributions left out: what the owner can name.
+ * own distributions left out, and a loss moved from 911: what the owner can
+ * name. Others can fit too (the next year's provisional fund money, a gift
+ * to the indivisible fund), so the accounts credited are shown and the owner
+ * chooses.
  */
 export async function distributionCandidates(
   fyo: Fyo,
   toDate: string
 ): Promise<DistributionCandidate[]> {
-  const accounts = (
-    (await fyo.db.getAllRaw(ModelNameEnum.Account, {
-      fields: ['name', 'accountNumber'],
-    })) as Record<string, unknown>[]
-  )
-    .filter((a) => String(a.accountNumber ?? '').startsWith('421'))
-    .map((a) => String(a.name));
+  const numbers = new Map(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['name', 'accountNumber'],
+      })) as Record<string, unknown>[]
+    ).map((a) => [String(a.name), String(a.accountNumber ?? '')])
+  );
+  const accounts = [...numbers]
+    .filter(([, number]) => number.startsWith('421'))
+    .map(([name]) => name);
   if (!accounts.length) return [];
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: ['referenceName', 'debit', 'credit'],
@@ -102,15 +112,44 @@ export async function distributionCandidates(
     if (doc.entryType === 'Closing Entry' || distributionYearOf(doc)) continue;
     const date = calendarDateString(doc.date) ?? '';
     if (date <= toDate) continue;
+    const to = await creditedNumbers(fyo, entry, numbers);
+    if (to.length && to.every((n) => n.startsWith('911'))) continue;
     out.push({
       entry,
       date,
       amount: moneyToString(amount),
+      to,
+      late: date > yearLater(toDate),
     });
   }
   return out.sort(
     (a, b) => a.date.localeCompare(b.date) || a.entry.localeCompare(b.entry)
   );
+}
+
+/** The same day a year later, as a date's text. */
+const yearLater = (day: string) =>
+  `${Number(day.slice(0, 4)) + 1}${day.slice(4)}`;
+
+/** The numbers (else names) of the accounts an entry credits, but 421's. */
+async function creditedNumbers(
+  fyo: Fyo,
+  entry: string,
+  numbers: Map<string, string>
+): Promise<string[]> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['account', 'credit'],
+    filters: {
+      referenceType: ModelNameEnum.JournalEntry,
+      referenceName: entry,
+      reverted: false,
+    } as never,
+  })) as Record<string, unknown>[];
+  const to = rows
+    .filter((r) => fyo.pesa(String(r.credit ?? 0)).isPositive())
+    .map((r) => numbers.get(String(r.account)) || String(r.account))
+    .filter((n) => !n.startsWith('421'));
+  return [...new Set(to)].sort((a, b) => a.localeCompare(b));
 }
 
 /** Records that `entry` was the year's distribution. The owner's only. */
