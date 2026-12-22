@@ -10485,8 +10485,8 @@ test('ui r23: every document type in words, en/vi/pl; nothing shows a schema nam
     ],
     [
       'Hóa đơn bán hàng',
-      'Phiếu thu',
-      'Phiếu chi',
+      'Thu tiền',
+      'Chi tiền',
       'Bút toán',
       'Phiếu nhập kho mua hàng',
       'Phiếu xuất kho',

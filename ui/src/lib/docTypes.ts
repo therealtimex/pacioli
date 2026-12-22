@@ -1,6 +1,6 @@
 /**
  * r23: a document's type in words (#1, verifier-2's r33 note): "Sales
- * invoice SINV-1001", "Phiếu thu PAY-1002", "Material receipt SMOV-1001",
+ * invoice SINV-1001", "Thu tiền PAY-1002", "Material receipt SMOV-1001",
  * never the schema name. The name comes from the type and, where the
  * content says more, from its own fields (the stored snapshot on an
  * approval, the document view on its page):

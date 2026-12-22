@@ -14,8 +14,9 @@ import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import {
   assertCancelCosts,
   costsOfCancel,
+  MOST_STEPS,
   ROUNDS_ASKED,
-  STEPS_ASKED,
+  TOO_MANY_STEPS,
 } from '../costsTaken';
 import { draftInvoiceFromStockTransfer } from '../stockLinks';
 import { LaterDocumentsError, NO_STEPS, TooFewLeftError } from '../stockWorth';
@@ -795,21 +796,109 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     t.end();
   });
 
-  test(`${method}: with very many transfers it says that more may follow`, async (t) => {
+  test(`${method}: ${MOST_STEPS} documents to cancel first are named, one more isn't`, async (t) => {
     await goods('Sisal');
     const first = await receive(1, 'Sisal', 200, 10);
-    for (let i = 0; i < STEPS_ASKED; i++)
-      await move(MaterialTransfer, 2, [
-        { item: 'Sisal', quantity: 1, from: A, to: B },
-      ]);
-    const more = /Only the first 30 that brought goods in/;
-    t.notOk(more.test((await refusal(first)).message), 'all were asked');
-    await move(MaterialTransfer, 3, [
-      { item: 'Sisal', quantity: 1, from: A, to: B },
+    const moved: Any[] = [];
+    const add = async () =>
+      moved.unshift(
+        await move(MaterialTransfer, 2, [
+          { item: 'Sisal', quantity: 1, from: A, to: B },
+        ])
+      );
+    for (let i = 0; i <= MOST_STEPS; i++) await add();
+    const e = await tooFew(first);
+    t.equal(
+      e.message,
+      `Cancelling PurchaseReceipt ${first.name} would leave later documents short of goods, or with a cost that counted it. Nothing was cancelled. More than 50 later documents depend on it, so Pacioli didn't work out steps. Ask your accountant before you cancel or change anything.`
+    );
+    await cancel(moved.shift());
+    const { cancelFirst, message } = await refusal(first);
+    t.deepEqual(
+      named(cancelFirst),
+      moved.map((d) => d.name),
+      message
+    );
+    for (const d of [...moved, first]) await cancel(d);
+    t.end();
+  });
+
+  test(`${method}: many rounds of a place emptied and filled again (verdict v11)`, async (t) => {
+    for (const K of [10, 40]) {
+      const name = `Osier ${K}`;
+      await goods(name);
+      const first = await receive(1, name, 5 * K + 10, 10);
+      await receive(1, name, 5 * K + 10, 12);
+      for (let k = 0; k < K; k++) {
+        const on = 2 * k + 2;
+        await move(MaterialTransfer, on, [
+          { item: name, quantity: 5, from: A, to: B },
+        ]);
+        await ship(on, name, k ? 6 : 5, B);
+        await receive(on + 1, name, 3, 30, B);
+        await ship(on + 1, name, 2, B);
+      }
+      if (K === 40) {
+        const e = await tooFew(first);
+        t.ok(e.message.endsWith(TOO_MANY_STEPS), e.message);
+        // Something that stays is in the way: however many were cancelled.
+        const billed = await ship(2 * K + 4, name, 5 * K + 20);
+        await bill(billed);
+        const { message } = await tooFew(first);
+        t.ok(message.endsWith(NO_STEPS), message);
+        continue;
+      }
+      const { cancelFirst } = await refusal(first);
+      t.equal(cancelFirst.length, fifo ? 2 * K : 3 * K);
+      for (const d of cancelFirst)
+        await cancel(await fyo.doc.getDoc(d.referenceType, d.referenceName));
+      await cancel(first);
+    }
+    t.end();
+  });
+
+  test(`${method}: a step that can't be cancelled, last on the list: the list isn't named`, async (t) => {
+    await goods('Seagrass');
+    const first = await receive(1, 'Seagrass', 200, 10);
+    const gone = await receive(1, 'Seagrass', 1, 10, B);
+    const billed = await ship(5, 'Seagrass', 1, B);
+    await bill(billed);
+    // The invoiced sale didn't count it, but needs it since the other went.
+    await move(MaterialTransfer, 2, [
+      { item: 'Seagrass', quantity: 1, from: A, to: B },
     ]);
+    await cancelAsBefore(gone);
+    // Cancelled before it, so that it is asked last.
+    for (let i = 0; i < 5; i++)
+      await move(MaterialTransfer, 3, [
+        { item: 'Seagrass', quantity: 1, from: A, to: B },
+      ]);
+    const { message } = await tooFew(first);
+    t.ok(message.includes(`Shipment ${billed.name}`), message);
+    t.ok(message.endsWith(NO_STEPS), message);
+    t.end();
+  });
+
+  test(`${method}: a place emptied and filled again: who counted a step changes on the way`, async (t) => {
+    await goods('Rattan');
+    const first = await receive(1, 'Rattan', 50, 10);
+    await receive(2, 'Rattan', 50, 12);
+    const moved = await move(MaterialTransfer, 3, [
+      { item: 'Rattan', quantity: 20, from: A, to: B },
+    ]);
+    const all = await ship(4, 'Rattan', 20, B);
+    await receive(5, 'Rattan', 40, 30, B);
+    const next = await ship(6, 'Rattan', 10, B);
     const e = await refusal(first);
-    t.equal(e.cancelFirst.length, STEPS_ASKED + 1);
-    t.ok(more.test(e.message), e.message);
+    // With the sale of all 20 cancelled they are there again for the next
+    // one, and an average counts them.
+    const steps = fifo ? [all, moved] : [next, all, moved];
+    t.deepEqual(
+      named(e.cancelFirst),
+      steps.map((d) => d.name),
+      e.message
+    );
+    for (const d of [...steps, first]) await cancel(d);
     t.end();
   });
 
@@ -881,7 +970,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     t.end();
   });
 
-  test(`${method}: a way through a document that isn't short: none found, and none denied`, async (t) => {
+  test(`${method}: a way through a document that isn't short itself`, async (t) => {
     await goods('Bulrush');
     await receive(1, 'Bulrush', 56, 10);
     const second = await receive(2, 'Bulrush', 44, 10);
@@ -889,8 +978,15 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
       { item: 'Bulrush', quantity: 31, from: A, to: B },
     ]);
     await bill(await ship(4, 'Bulrush', 37));
-    const e = await tooFew(second);
-    t.ok(e.message.endsWith(NO_STEPS), e.message);
+    if (fifo) {
+      // Not found, and not denied.
+      const e = await tooFew(second);
+      t.ok(e.message.endsWith(NO_STEPS), e.message);
+    } else {
+      // The average cost of the transfer counted the receipt.
+      const e = await refusal(second);
+      t.deepEqual(named(e.cancelFirst), [moved.name], e.message);
+    }
     for (const d of [moved, second]) await cancel(d);
     t.end();
   });
@@ -917,7 +1013,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     t.end();
   });
 
-  test(`${method}: asked again at most so many times, and it says so`, async (t) => {
+  test(`${method}: a list that doesn't get through in so many rounds is never named`, async (t) => {
     const names = [...Array(ROUNDS_ASKED + 5).keys()].map((i) => `Bead ${i}`);
     await goods(...names);
     const all = async (on: number, schema: 'Shipment' | 'PurchaseReceipt') =>
@@ -937,26 +1033,37 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     await cancelAsBefore(gone);
     await receive(4, names[0], 5, 8);
     await ship(5, names[0], 5);
-    const e = await refusal(again);
-    t.ok(e.message.includes('More may follow: not everything'), e.message);
-    t.ok(e.cancelFirst.length >= ROUNDS_ASKED, `${e.cancelFirst.length} named`);
+    const e = await cancel(again).then(
+      () => null,
+      (x: Error) => x
+    );
+    const message = e?.message ?? 'it was cancelled';
+    t.notOk(e instanceof LaterDocumentsError, message);
+    t.ok(message.endsWith(NO_STEPS), message);
     t.end();
   });
 
-  test(`${method}: nothing counted it and too few are left: the stock manager's words`, async (t) => {
+  test(`${method}: nothing counted it and too few are left: who is short goes first`, async (t) => {
     await goods('Wick');
     const first = await receive(1, 'Wick', 10, 10);
     const sold = await ship(2, 'Wick', 10);
     await cancelAsBefore(first);
     // Entered again after the sale was, so its cost didn't count it.
     const again = await receive(1, 'Wick', 10, 10);
-    const e = await tooFew(again);
-    t.ok(
-      e.message.includes(
-        `would leave Shipment ${sold.name} (2026-03-02) short`
-      ) && e.message.endsWith(NO_STEPS),
-      e.message
-    );
+    // Before, only that it would be short was said. "Found no steps" may be
+    // said only where they were looked for, and this one works.
+    const e = await refusal(again);
+    t.deepEqual(named(e.cancelFirst), [sold.name], e.message);
+    for (const d of [sold, again]) await cancel(d);
+    // The same with an invoice: looked for, and none found.
+    const once = await receive(3, 'Wick', 10, 10);
+    const billed = await ship(4, 'Wick', 10);
+    await cancelAsBefore(once);
+    const last = await receive(3, 'Wick', 10, 10);
+    await bill(billed);
+    const none = (await tooFew(last)).message;
+    t.ok(none.includes(`would leave Shipment ${billed.name} `), none);
+    t.ok(none.endsWith(NO_STEPS), none);
     t.end();
   });
 
@@ -1166,6 +1273,8 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
       const found = await costsOfCancel(await fresh(first));
       t.deepEqual(found.cancelFirst, [], 'nothing to do first');
       t.deepEqual(sold(found), [[later.name, fifo ? 700 : 676.92, went]], name);
+      const keeps = await assertCancelCosts(await fresh(first));
+      t.deepEqual(sold({ keeps }), sold(found), 'the cancel says it too');
       await cancel(first);
     }
 
@@ -1268,14 +1377,14 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
       [SALES / 2, SALES / 2, 'TILL_SALE']
     );
     t.ok(took < 15_000, `${took} ms`);
-    // All of the cancel's questions, asked again without the 10,000.
+    // All of the cancel's questions: too many to name.
     const from = Date.now();
     const e = await assertCancelCosts(first).then(
       () => null,
-      (x: LaterDocumentsError) => x
+      (x: Error) => x
     );
     const all = Date.now() - from;
-    t.equal(e?.cancelFirst.length, SALES / 2, e?.message.slice(0, 300));
+    t.ok(e?.message.endsWith(TOO_MANY_STEPS), e?.message.slice(0, 300));
     t.ok(all < 30_000, `${all} ms`);
     // Made up in the stock ledger alone.
     await fyo.db.deleteAll(StockLedgerEntry, { item: 'Tea' });
@@ -1359,10 +1468,10 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     const from = Date.now();
     const e = await assertCancelCosts(first).then(
       () => null,
-      (x: LaterDocumentsError) => x
+      (x: Error) => x
     );
     const took = Date.now() - from;
-    t.equal(e?.cancelFirst.length, SALES + 1, e?.message.slice(0, 300));
+    t.ok(e?.message.endsWith(TOO_MANY_STEPS), e?.message.slice(0, 300));
     t.ok(took < 10_000, `${took} ms`);
     // Made up in the stock ledger alone.
     await fyo.db.deleteAll(StockLedgerEntry, { item: 'Rice' });

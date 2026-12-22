@@ -75,13 +75,15 @@ async function stockPostedAt(fyo: Fyo, names: string[]) {
 /**
  * The bills and notes that read `doc` or one of `steps`, the documents to be
  * cancelled before it, the latest first. `stay`: those found to stay when
- * their own cancel was asked, with the document it is because of.
+ * their own cancel was asked, with the document it is because of. `base`
+ * (`sourceOf`): as if these were cancelled before all of it.
  */
 export async function vatReaders(
   doc: Doc,
   steps: LaterDocument[],
   stay: (id: string) => string | undefined,
-  memo: VatReadersMemo
+  memo: VatReadersMemo,
+  base = new Set<string>()
 ): Promise<VatReader[]> {
   const { fyo } = doc;
   if (!receivedNotBilledAccount(fyo) || !isVietnamCompany(fyo)) return [];
@@ -89,7 +91,10 @@ export async function vatReaders(
     fields: ['name', 'date', 'backReference', 'returnAgainst'],
     filters: { submitted: true, cancelled: false, vatPostedTo: 'Cost' },
   })) as unknown as InvoiceRead[];
-  const bills = invoices.filter((i) => !i.returnAgainst && i.backReference);
+  const stand = invoices.filter(
+    (i) => !base.has(sourceOf(ModelNameEnum.PurchaseInvoice, i.name!))
+  );
+  const bills = stand.filter((i) => !i.returnAgainst && i.backReference);
   if (!bills.length) return [];
 
   const isBill = (d: StockDocument) =>
@@ -100,6 +105,11 @@ export async function vatReaders(
   ];
   const { at, items } = await stockPostedAt(fyo, asked);
   if (!at.size) return [];
+  // The first ':' ends the type; a name can have one.
+  const before = [...base]
+    .filter((id) => !id.startsWith(`${ModelNameEnum.PurchaseInvoice}:`))
+    .map((id) => id.slice(id.indexOf(':') + 1));
+  const goneAt = new Map([...(await stockPostedAt(fyo, before)).at, ...at]);
   const since = [...at.values()].reduce((a, b) => (a < b ? a : b));
   const times = await postedAt(
     fyo,
@@ -111,7 +121,7 @@ export async function vatReaders(
   const lock = await getPeriodLock(fyo);
   for (const bill of bills) {
     const receipt = bill.backReference!;
-    const notes = invoices.filter((n) => n.returnAgainst === bill.name);
+    const notes = stand.filter((n) => n.returnAgainst === bill.name);
     const later = [bill, ...notes].filter((i) => timeOf(i.name!) > since);
     if (!later.length) continue;
     const entries = await entriesOf(fyo, items, memo);
@@ -133,10 +143,9 @@ export async function vatReaders(
     // As the ledger is, and as it is once the steps posted after the bill are
     // cancelled: another sale can then be the one that took the units.
     const gone = new Set(
-      steps
-        .filter((d) => !isBill(d))
-        .map((d) => d.referenceName)
-        .filter((name) => (at.get(name) ?? '') > timeOf(bill.name!))
+      [...goneAt.keys()].filter(
+        (name) => name !== doc.name && goneAt.get(name)! > timeOf(bill.name!)
+      )
     );
     const its = [...new Set(raised.map((l) => l.item))].sort();
     const trace = async (rows: ValuedEntry[]) =>
@@ -158,6 +167,7 @@ export async function vatReaders(
           timeOf(i.name!) > (at.get(name) ?? '')
       );
     const without = new Set([
+      ...base,
       ...[...gone].flatMap((name) =>
         [
           ModelNameEnum.Shipment,
