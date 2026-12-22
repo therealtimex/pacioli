@@ -16,6 +16,7 @@ import {
   Invoice,
 } from 'models/baseModels/Invoice/Invoice';
 import { agreementsInForce } from 'models/cooperative/agreements';
+import { membersCapitalAccountOf } from 'models/cooperative/cooperative';
 import {
   LINE_PURPOSE,
   marksInForce,
@@ -1562,17 +1563,21 @@ test('a stock document’s amounts on one account are one line, without what was
     movementType: 'MaterialIssue',
     date: parseCalendarDate('2026-07-01'),
   } as DocValueMap);
-  for (const [item, rate] of [
-    [INPUTS, 80],
-    [OTHER, 50],
-  ] as const)
+  // Each on a cost centre of its own, so the ledger keeps two rows on 632.
+  for (const [item, rate, costCenter] of [
+    [INPUTS, 80, 'Kho A (synthetic)'],
+    [OTHER, 50, 'Kho B (synthetic)'],
+  ] as const) {
+    await b.fyo.doc.getNewDoc('CostCenter', { name: costCenter }).sync();
     await issue.append('items', {
       item,
       fromLocation: location,
       quantity: 1,
       rate: b.fyo.pesa(rate * M),
       account: b.acc('632'),
+      costCenter,
     } as Any);
+  }
   await issue.sync();
   const lost = await b.post('StockMovement', String(issue.name));
   const lines = async () =>
@@ -1580,6 +1585,10 @@ test('a stock document’s amounts on one account are one line, without what was
       l.line,
       Number(l.amount) / M,
     ]);
+  const rows = await b.fyo.db.getAllRaw('AccountingLedgerEntry', {
+    filters: { referenceName: lost, account: b.acc('632') },
+  });
+  t.equal(rows.length, 2, 'two posted rows');
   t.deepEqual(await lines(), [[b.acc('632'), 130]]);
   await b.mark('StockMovement', lost, 0, 'others');
   t.deepEqual(await b.split(), [0, -130, 0]);
@@ -1863,6 +1872,18 @@ test('an entry’s income for members, with several parties', async (t) => {
   t.deepEqual(await b.split(), ['several 20'], 'nothing saved');
   await b.mark('JournalEntry', mixed, 2, 'others');
   t.deepEqual(await b.split(), [20, 20, 0]);
+
+  // One outside their agreement, one with none recorded: no agreement to
+  // record puts both on one side.
+  const c = await books(false);
+  await c.admit(SECOND);
+  await c.agree('2025-01-01', '2025-12-31');
+  const apart = await income(c, 'member-services', [
+    [MEMBER, 15],
+    [SECOND, 5],
+  ]);
+  await c.post('JournalEntry', apart);
+  t.deepEqual(await c.split(), ['several 20']);
   t.end();
 });
 
@@ -2558,6 +2579,228 @@ test('the page asks what the split waits for, and answered through it, gives the
     'all taken back'
   );
   t.deepEqual((await asked(b)).page.answers, []);
+  t.end();
+});
+
+/**
+ * Goods of 80 shipped to `party` on a day, each sold for 100 on an invoice
+ * of its own day: made from the shipment, or from their order when there is
+ * more than one. And 500 from others, so the year has something to share.
+ */
+async function shipped(
+  b: Awaited<ReturnType<typeof books>>,
+  party: string,
+  date: string,
+  invoiced: string[]
+) {
+  const location = String(b.fyo.singles.InventorySettings!.defaultLocation);
+  await b.journal(b.acc('1121'), b.acc('5111'), 500);
+  const items = [INPUTS, OTHER].slice(0, invoiced.length);
+  for (const item of items) await b.throughStock('buy', SUPPLIER, item, 80);
+  const goods = items.map((item) => ({
+    item,
+    quantity: 1,
+    rate: String(100 * M),
+  }));
+  const nameOf = (made: Any) => String(made.draft?.name ?? made.name);
+  let order = '';
+  if (items.length > 1) {
+    order = nameOf(
+      await b.write('create_draft_sales_order', {
+        party,
+        date,
+        items: goods.map((g) => ({ ...g, tax: null })),
+      })
+    );
+    await b.write('confirm_order', { order });
+  }
+  const shipment = nameOf(
+    order
+      ? await b.write('draft_shipment_from_order', { order, date, location })
+      : await b.write('create_draft_shipment', {
+          party,
+          date,
+          items: goods.map((g) => ({ ...g, location })),
+        })
+  );
+  await b.post('Shipment', shipment);
+  const invoices: string[] = [];
+  for (const [i, on] of invoiced.entries()) {
+    const name = nameOf(
+      order
+        ? await b.write('draft_invoice_from_order', { order, date: on })
+        : await b.write('draft_invoice_from_shipment', { shipment })
+    );
+    const doc = (await b.fyo.doc.getDoc('SalesInvoice', name)) as Any;
+    if (i + 1 < invoiced.length) await doc.remove('items', 1);
+    await doc.set('date', parseCalendarDate(on));
+    await doc.sync();
+    invoices.push(await b.post('SalesInvoice', name));
+  }
+  return { shipment, invoices };
+}
+
+/** Whom the page asks about, for which year, over which days, by what. */
+const whom = async (b: Awaited<ReturnType<typeof books>>, year = '2026') =>
+  ((await incomeDistributionPage(b.fyo, year)).questions?.agreements ?? []).map(
+    (a) => [
+      a.party,
+      a.fiscalYear,
+      `${a.first} ${a.last}`,
+      Number(a.amount) / M,
+      a.documents.map((d) => [d.name, d.by?.name ?? '']),
+    ]
+  );
+
+test('a member’s goods through stock: one question, about that member, and it can be answered', async (t) => {
+  const b = await books(true);
+  const one = await shipped(b, MEMBER, '2026-05-10', ['2026-05-10']);
+  t.deepEqual(await b.split(), ['agreement -80', 'agreement 100']);
+  t.deepEqual(
+    (await b.read()).pending
+      .map((p) => [p.documentType, p.party, p.agreedOn, p.invoice])
+      .sort(([x], [y]) => String(x).localeCompare(String(y))),
+    [
+      ['SalesInvoice', MEMBER, '2026-05-10', undefined],
+      ['Shipment', MEMBER, '2026-05-10', one.invoices[0]],
+    ],
+    'the cost is its sale’s member’s'
+  );
+  t.deepEqual(await whom(b), [
+    [MEMBER, '2026', '2026-05-10 2026-05-10', 100, [[one.invoices[0], '']]],
+  ]);
+  await b.agree('2026-01-01');
+  t.deepEqual(await b.split(), [20, 500, 0]);
+  t.end();
+});
+
+test('shipped in December, invoiced in January: the member is asked about the invoice’s year', async (t) => {
+  for (const written of [true, false]) {
+    const b = await books(true);
+    const late = await shipped(b, MEMBER, '2026-12-30', ['2027-01-05']);
+    const day = '2027-01-05 2027-01-05';
+    const asks = [
+      [MEMBER, '2027', day, -80, [[late.shipment, late.invoices[0]]]],
+    ];
+    t.deepEqual(await whom(b), asks);
+    if (written) await b.agree('2027-01-01');
+    else {
+      await b.say({ noMemberAgreement: { party: MEMBER, fiscalYear: '2026' } });
+      t.deepEqual(await whom(b), asks, '2026 isn’t the year of that sale');
+      await b.say({ noMemberAgreement: { party: MEMBER, fiscalYear: '2027' } });
+    }
+    t.deepEqual(await whom(b), [], 'answered');
+    t.deepEqual(
+      await b.split(),
+      written ? [-80, 500, 0] : [0, 420, 0],
+      written ? 'a member’s cost' : 'with others'
+    );
+  }
+  t.end();
+});
+
+test('goods of one shipment on two invoices: each goes by its own day', async (t) => {
+  const b = await books(true);
+  const { shipment, invoices } = await shipped(b, MEMBER, '2026-12-30', [
+    '2026-12-31',
+    '2027-01-05',
+  ]);
+  t.deepEqual(await whom(b), [
+    [MEMBER, '2026', '2026-12-31 2026-12-31', 100, [[invoices[0], '']]],
+    [MEMBER, '2027', '2027-01-05 2027-01-05', -80, [[shipment, invoices[1]]]],
+  ]);
+  await b.say({ noMemberAgreement: { party: MEMBER, fiscalYear: '2026' } });
+  t.deepEqual((await whom(b)).length, 1);
+  await b.say({ noMemberAgreement: { party: MEMBER, fiscalYear: '2027' } });
+  t.deepEqual(await b.split(), [0, 440, 0], '500 and 100, less 160');
+  t.end();
+});
+
+test('a household’s goods through stock: the member the owner named is asked about', async (t) => {
+  const b = await books(true);
+  const { invoices } = await shipped(b, BUYER, '2026-12-30', ['2027-01-05']);
+  await b.mark('SalesInvoice', invoices[0], 0, 'member-goods', MEMBER);
+  t.deepEqual(
+    (await whom(b)).map(([party, year]) => [party, year]),
+    [[MEMBER, '2027']]
+  );
+  // The customer turns out to be a member too: then it is their own sale.
+  await recordCooperativeMember(b.fyo, {
+    action: 'admit',
+    party: BUYER,
+    date: '2026-01-01',
+    kind: 'official',
+    ...SAID,
+    approverKind: 'human',
+  } as Any);
+  t.deepEqual(
+    (await whom(b)).map(([party, year]) => [party, year]),
+    [[BUYER, '2027']]
+  );
+  t.end();
+});
+
+test('a return of last year’s sale: the member is asked about the sale’s year', async (t) => {
+  const b = await books(false);
+  const sale = await b.invoice('SalesInvoice', MEMBER, INPUTS, 100, {
+    date: '2026-12-20',
+  });
+  await b.invoice('SalesInvoice', BUYER, INPUTS, 500, { date: '2027-01-03' });
+  const back = await b.takeBack('SalesInvoice', sale, '2027-01-10');
+  t.deepEqual(await whom(b, '2027'), [
+    [MEMBER, '2026', '2026-12-20 2026-12-20', -100, [[back, sale]]],
+  ]);
+  await b.say({ noMemberAgreement: { party: MEMBER, fiscalYear: '2026' } });
+  t.deepEqual(await whom(b, '2027'), []);
+  t.end();
+});
+
+test('members’ use that decides nothing asks for no agreement', async (t) => {
+  for (const apart of [true, false]) {
+    const b = await books(false, 'purchases');
+    await setCooperativeCharter(b.fyo, {
+      date: '2026-01-02',
+      kind: 'cooperative',
+      funds: [
+        {
+          name: 'Quỹ chung không chia (synthetic)',
+          fromMembersPercent: '5',
+          fromOthersPercent: '5',
+          indivisible: true,
+        },
+      ],
+      useSharePercent: '60',
+      externalBasis: 'capital',
+      useMeasure: 'purchases',
+      approverKind: 'human',
+      ...SAID,
+    } as Any);
+    const paid = await b.write('create_draft_journal_entry', {
+      date: '2026-01-05',
+      lines: [
+        { account: b.acc('1121'), debit: String(10 * M) },
+        {
+          account: await membersCapitalAccountOf(b.fyo),
+          credit: String(10 * M),
+          party: MEMBER,
+        },
+      ],
+    });
+    await b.post('JournalEntry', String(paid.name));
+    await b.invoice('SalesInvoice', BUYER, INPUTS, 500);
+    await b.invoice('PurchaseInvoice', MEMBER, INPUTS, 50, {
+      purpose: 'others',
+    });
+    await b.journal(b.acc('821'), b.acc('3334'), 20);
+    if (!apart) await b.state('not-separable');
+    t.deepEqual(
+      (await asked(b)).open,
+      apart ? ['agreements', 'tax'] : ['tax'],
+      apart
+        ? '60% of members’ income goes by use'
+        : 'all of it is from others, which goes by capital'
+    );
+  }
   t.end();
 });
 

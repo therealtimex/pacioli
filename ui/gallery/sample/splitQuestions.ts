@@ -64,6 +64,7 @@ export const QUESTIONS: SplitQuestionsView = {
   agreements: [
     {
       party: MEMBERS[0],
+      fiscalYear: '2026',
       amount: '100000000.00',
       first: '2026-02-10',
       last: '2026-11-03',
@@ -84,6 +85,7 @@ export const QUESTIONS: SplitQuestionsView = {
     },
     {
       party: MEMBERS[1],
+      fiscalYear: '2026',
       amount: '40000000.00',
       first: '2026-06-01',
       last: '2026-06-01',
@@ -102,6 +104,24 @@ export const QUESTIONS: SplitQuestionsView = {
   tax: { amount: '16000000.00', moved: false },
   shareable: ['632 - Giá vốn hàng bán'],
   members: MEMBERS,
+};
+
+/** Goods shipped in December, invoiced in January: 2027 decides. */
+export const NEXT_YEAR: SplitQuestionsView['agreements'][number] = {
+  party: MEMBERS[1],
+  fiscalYear: '2027',
+  amount: '-80000000.00',
+  first: '2027-01-05',
+  last: '2027-01-05',
+  documents: [
+    {
+      schemaName: 'Shipment',
+      name: 'SHPM-1007',
+      date: '2026-12-30',
+      amount: '-80000000.00',
+      by: { schemaName: 'SalesInvoice', name: 'SINV-1058', date: '2027-01-05' },
+    },
+  ],
 };
 
 export const statement = (

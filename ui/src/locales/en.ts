@@ -11270,6 +11270,8 @@ export default language({
       'Record only an agreement you have in writing, with the dates written in it. If it was signed after business it should cover, ask your accountant first.',
     'dist.q.agreements.business':
       'Documents: {count} · {amount} · from {first} to {last}',
+    'dist.q.agreements.by':
+      'goes by invoice {name} of {date}',
     'dist.q.agreements.kind':
       'What is in writing with {name}?',
     'dist.q.agreements.written':

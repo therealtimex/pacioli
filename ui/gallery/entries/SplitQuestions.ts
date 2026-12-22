@@ -9,7 +9,12 @@ import { LONG_WORD } from '../demo';
 import { answered, refused, WAITING } from '../sampleApi';
 import type { Answers } from '../sampleApi';
 import { SAMPLE_NAMES } from '../sample/settings';
-import { QUESTIONS, SAVED, statement } from '../sample/splitQuestions';
+import {
+  NEXT_YEAR,
+  QUESTIONS,
+  SAVED,
+  statement,
+} from '../sample/splitQuestions';
 import { defineEntry } from '../types';
 
 const only = (
@@ -71,6 +76,24 @@ export default defineEntry({
         {
           act: [
             ['#split-agreed-0', 'written'],
+            ['#split-agreed-1', 'none'],
+          ],
+        }
+      ),
+    },
+    {
+      id: 'next-year',
+      kind: 'other',
+      label: 'Shipped in December, invoiced in January: asked about 2027',
+      render: view(
+        { setApprovalSettings: SAVED },
+        {
+          questions: {
+            ...only('agreements'),
+            agreements: [QUESTIONS.agreements[1], NEXT_YEAR],
+          },
+          act: [
+            '[data-test=split-agreement]:last-child summary',
             ['#split-agreed-1', 'none'],
           ],
         }

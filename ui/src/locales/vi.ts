@@ -11030,6 +11030,8 @@ export default language({
       'Chỉ ghi nhận thỏa thuận bạn có bằng văn bản, với ngày ghi trong văn bản. Nếu văn bản được ký sau giao dịch mà nó cần áp dụng, hãy hỏi kế toán trước.',
     'dist.q.agreements.business':
       'Số chứng từ: {count} · {amount} · từ {first} đến {last}',
+    'dist.q.agreements.by':
+      'tính theo hóa đơn {name} ngày {date}',
     'dist.q.agreements.kind':
       'Có văn bản gì với {name}?',
     'dist.q.agreements.written':

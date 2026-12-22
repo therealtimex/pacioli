@@ -35,6 +35,7 @@ import {
 } from 'models/cooperative/statementValues';
 import { PendingAmount } from 'models/cooperative/yearSides';
 import { COOP_YEAR_STATEMENT } from 'models/cooperative/yearStatements';
+import { fiscalYearOf } from 'models/fiscalYear';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import { YearReach } from './coopYearsReached';
@@ -107,25 +108,59 @@ class Documents {
 
 /** The members with business, but no agreement recorded, and that business. */
 async function agreementsAsked(
+  fyo: Fyo,
+  year: Year,
   waits: readonly PendingAmount[],
   documents: Documents,
   money: (n: bigint) => string
 ): Promise<SplitQuestionsView['agreements']> {
-  const byMember = new Map<string, Map<string, PendingAmount>>();
+  const isShipment = (p: PendingAmount) =>
+    p.documentType === (ModelNameEnum.Shipment as string);
+  // The day can be in another year: goods shipped in December are invoiced in
+  // January, a return takes back last year's sale. "Nothing in writing" is
+  // said for a year, so each year is asked by itself.
+  const yearOf = async (date: string) =>
+    year.fromDate <= date && date <= year.toDate
+      ? year.fiscalYear
+      : (await fiscalYearOf(fyo, date)).start.slice(0, 4);
+  const asked = new Map<
+    string,
+    { party: string; fiscalYear: string; waits: PendingAmount[] }
+  >();
   for (const p of waits) {
-    const theirs = byMember.get(p.party) ?? new Map<string, PendingAmount>();
-    byMember.set(p.party, theirs);
-    // The cost of a sale's goods waits with it, but is no business of its own.
-    if (p.documentType === (ModelNameEnum.Shipment as string)) continue;
-    const k = `${p.documentType}\n${p.document}`;
-    const seen = theirs.get(k);
-    theirs.set(k, { ...p, amount: (seen?.amount ?? 0n) + p.amount });
+    const { party } = p;
+    const fiscalYear = await yearOf(p.agreedOn ?? '');
+    const k = `${fiscalYear}\n${party}`;
+    const one = asked.get(k) ?? { party, fiscalYear, waits: [] };
+    one.waits.push(p);
+    asked.set(k, one);
   }
   const out: SplitQuestionsView['agreements'] = [];
-  for (const [party, theirs] of byMember) {
-    const rows = [];
-    for (const { documentType, document, amount } of theirs.values())
-      rows.push({
+  for (const { party, fiscalYear, waits: theirs } of asked.values()) {
+    const invoiceOf = async (p: PendingAmount) =>
+      p.invoice ?? (await documents.original(p.documentType, p.document));
+    const billed = new Set<string>();
+    for (const p of theirs) if (!isShipment(p)) billed.add(await invoiceOf(p));
+    const rows = new Map<
+      string,
+      { p: PendingAmount; invoice: string; amount: bigint }
+    >();
+    for (const p of theirs) {
+      const invoice = await invoiceOf(p);
+      // The cost of a sale's goods waits with it, and is no business of its
+      // own; but it is all there is when the sale is in another year.
+      if (isShipment(p) && billed.has(invoice)) continue;
+      const k = `${p.documentType}\n${p.document}\n${invoice}`;
+      const amount = (rows.get(k)?.amount ?? 0n) + p.amount;
+      rows.set(k, { p, invoice, amount });
+    }
+    const shown = [];
+    for (const { p, invoice, amount } of rows.values()) {
+      const { documentType, document } = p;
+      const schemaName = isShipment(p)
+        ? ModelNameEnum.SalesInvoice
+        : documentType;
+      shown.push({
         schemaName: documentType,
         name: document,
         date: await documents.date(documentType, document),
@@ -134,19 +169,28 @@ async function agreementsAsked(
           documentType === (ModelNameEnum.PurchaseInvoice as string)
             ? -amount
             : amount,
+        ...(invoice === document
+          ? {}
+          : { by: { schemaName, name: invoice, date: p.agreedOn ?? '' } }),
       });
-    rows.sort(
+    }
+    shown.sort(
       (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name)
     );
+    const days = theirs.map((p) => p.agreedOn ?? '').sort();
     out.push({
       party,
-      amount: money(rows.reduce((s, r) => s + r.amount, 0n)),
-      first: rows[0]?.date ?? '',
-      last: rows[rows.length - 1]?.date ?? '',
-      documents: rows.map((r) => ({ ...r, amount: money(r.amount) })),
+      fiscalYear,
+      amount: money(shown.reduce((s, r) => s + r.amount, 0n)),
+      first: days[0],
+      last: days[days.length - 1],
+      documents: shown.map((r) => ({ ...r, amount: money(r.amount) })),
     });
   }
-  return out.sort((a, b) => a.party.localeCompare(b.party));
+  return out.sort(
+    (a, b) =>
+      a.party.localeCompare(b.party) || a.fiscalYear.localeCompare(b.fiscalYear)
+  );
 }
 
 /** One amount to give a side, by the line or lines that are marked for it. */
@@ -232,6 +276,8 @@ export async function splitQuestions(
   // Never the same document twice: sales wait in the split, and use waits for
   // bills, or for the sales of a year that can't be separated.
   const agreements = await agreementsAsked(
+    fyo,
+    year,
     [...y.pending.filter((p) => p.why === 'agreement'), ...e.useWaits],
     documents,
     money

@@ -2787,9 +2787,12 @@ export interface SplitQuestionLineView {
 /** Issue 265: what the owner still has to say; `open`: which of the four. */
 export interface SplitQuestionsView {
   open: ('agreements' | 'lines' | 'management' | 'tax')[];
+  /** By member, and by the fiscal year of the days an agreement must cover. */
   agreements: {
     party: string;
+    fiscalYear: string;
     amount: string;
+    /** The first and last of those days. */
     first: string;
     last: string;
     documents: {
@@ -2797,6 +2800,8 @@ export interface SplitQuestionsView {
       name: string;
       date: string;
       amount: string;
+      /** It goes by this invoice: a return's, or a shipment's sale. */
+      by?: { schemaName: string; name: string; date: string };
     }[];
   }[];
   lines: SplitQuestionLineView[];

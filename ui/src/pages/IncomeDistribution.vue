@@ -111,8 +111,9 @@ async function onSplit(answer: SplitSaved, back = false) {
   await view.load({ keep: true });
   splitNotice.value = savedWords(answer, back, t);
   splitDone.value = asking && !!d.value;
-  // While questions are left, SplitQuestions keeps the keyboard by them.
-  if (page.value?.questions && !back) return;
+  // While questions are left, SplitQuestions keeps the keyboard by them; not
+  // when they only come now, as after "yes" to the interest question.
+  if (asking && page.value?.questions && !back) return;
   await nextTick();
   if (typeof document !== 'undefined')
     document.getElementById('dist-split-notice')?.focus();

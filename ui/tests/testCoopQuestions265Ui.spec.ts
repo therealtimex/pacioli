@@ -5,6 +5,7 @@ import { ApiError } from '../src/lib/api';
 import { COOPERATIVE } from '../src/lib/cooperative';
 import { coopRefusalWords } from '../src/lib/coopRefusal';
 import * as focusHeading from '../src/lib/focusHeading';
+import { day } from '../src/lib/format';
 import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 import {
@@ -30,6 +31,7 @@ import {
   line,
   LINES,
   MEMBERS,
+  NEXT_YEAR,
   QUESTIONS,
   statement,
 } from '../gallery/sample/splitQuestions';
@@ -388,6 +390,39 @@ test('265: agreements: nothing chosen for the owner; what each answer sends', as
   t.deepEqual(p.sent[1].noMemberAgreement, {
     party: MEMBERS[1],
     fiscalYear: '2026',
+  });
+  p.page.unmount();
+  t.end();
+});
+
+test('265: a sale of another year decides: the member is asked about that year, by itself', async (t) => {
+  const both = [QUESTIONS.agreements[1], NEXT_YEAR];
+  const p = await open(asks({ open: ['agreements'], agreements: both }));
+  const [, next] = p.page.byTest('split-agreement');
+  t.ok(
+    flat(next).includes(
+      translate('en', 'dist.q.agreements.by', {
+        name: 'SINV-1058',
+        date: day('2027-01-05'),
+      })
+    ),
+    flat(next)
+  );
+  await p.type('split-agreed', 'none', 1);
+  t.equal(p.page.byTest('split-nothing').length, 1, 'only that one');
+  t.equal(
+    flat(p.page.one('split-nothing')).startsWith(
+      translate('en', 'dist.q.agreements.noneWhat', {
+        name: MEMBERS[1],
+        year: '2027',
+      })
+    ),
+    true
+  );
+  await p.save('split-agree-1');
+  t.deepEqual(p.sent[0].noMemberAgreement, {
+    party: MEMBERS[1],
+    fiscalYear: '2027',
   });
   p.page.unmount();
   t.end();

@@ -115,6 +115,21 @@ export interface PendingAmount {
   /** The line's row name, where there is one. */
   line: string;
   party: string;
+  /** Why `agreement`: the day it is read on, its sale's or its bill's. */
+  agreedOn?: string;
+  /** The same, on a shipment: the invoice its goods were sold on. */
+  invoice?: string;
+}
+
+/** Where a waiting amount is, and what says whose it is. */
+interface WaitsAt {
+  line: string;
+  /** The member a mark names. */
+  member: string;
+  /** The day of an entry, which is no sale. */
+  date?: string;
+  /** The invoice a shipment's goods were sold on. */
+  invoice?: string;
 }
 
 /** A sale's line, and the shares of it that are a member's use. */
@@ -596,7 +611,12 @@ class YearSplit {
       this.noteInterest(p, account, ModelNameEnum.JournalEntry, name);
     this.put(
       found.side,
-      { amount, line: p.line, member: found.parties.join(', ') },
+      {
+        amount,
+        line: p.line,
+        member: found.parties.join(', '),
+        date: entry.date,
+      },
       account,
       ModelNameEnum.JournalEntry,
       name
@@ -605,7 +625,7 @@ class YearSplit {
 
   private put(
     placed: Placed,
-    p: Pick<Part, 'amount' | 'line' | 'member'>,
+    p: { amount: bigint } & WaitsAt,
     account: string,
     type: string,
     name: string
@@ -623,17 +643,24 @@ class YearSplit {
     account: string,
     documentType: string,
     document: string,
-    at: { line: string; member: string } = { line: '', member: '' }
+    at: WaitsAt = { line: '', member: '' }
   ) {
     if (!amount) return;
+    const sale = this.saleOf(at.invoice || document);
+    const waiting = { why, amount, account, documentType, document };
+    if (why !== 'agreement') {
+      const party = at.member || (sale?.party ?? '');
+      this.pending.push({ ...waiting, line: at.line, party });
+      return;
+    }
+    // Whose agreement, and on which day, as byPurpose reads it.
+    const customer = sale && this.toOfficial(sale) ? sale.party : '';
     this.pending.push({
-      why,
-      amount,
-      account,
-      documentType,
-      document,
+      ...waiting,
       line: at.line,
-      party: at.member || (this.saleOf(document)?.party ?? ''),
+      party: customer || at.member || (sale?.party ?? ''),
+      agreedOn: sale?.date ?? at.date ?? '',
+      ...(at.invoice ? { invoice: sale?.name ?? at.invoice } : {}),
     });
   }
 
@@ -749,9 +776,10 @@ class YearSplit {
     const type: string = ModelNameEnum.Shipment;
     // Goods on no invoice: where the owner put them, else not known.
     const unbilled: Placed = purpose ? sideOfPurpose(purpose) : 'sale';
-    const at = (to: Placed, member: string) => ({
+    const at = (to: Placed, member: string, invoice: string) => ({
       line: to === 'sale' ? line : '',
       member,
+      invoice,
     });
     this.worths ??= this.shippedWorths();
     const worth = (await this.worths).get(name) ?? new Map<string, bigint>();
@@ -761,6 +789,7 @@ class YearSplit {
       share: { n: bigint; d: bigint };
       to: Placed;
       member: string;
+      invoice: string;
     }[] = [];
     for (const u of sold) {
       const all = sold
@@ -774,25 +803,38 @@ class YearSplit {
           share: { n: u.units * to.share.n, d: all * to.share.d },
           to: to.side,
           member: to.member,
+          // The agreement is asked for by the sale: its member and its day.
+          invoice: to.side === 'agreement' ? u.invoice ?? '' : '',
         });
     }
     const only = parts[0];
     if (
       only &&
-      parts.every((p) => p.to === only.to && p.member === only.member)
+      parts.every(
+        (p) =>
+          p.to === only.to &&
+          p.member === only.member &&
+          p.invoice === only.invoice
+      )
     ) {
-      const { to, member } = only;
-      this.put(to, { amount, ...at(to, member) }, account, type, name);
+      const { to, member, invoice } = only;
+      this.put(to, { amount, ...at(to, member, invoice) }, account, type, name);
       return;
     }
     const shares = shareByLines(amount, wholeWeights(parts));
     if (!shares)
-      this.put(unbilled, { amount, ...at(unbilled, '') }, account, type, name);
+      this.put(
+        unbilled,
+        { amount, ...at(unbilled, '', '') },
+        account,
+        type,
+        name
+      );
     else
       parts.forEach((p, i) =>
         this.put(
           p.to,
-          { amount: shares[i], ...at(p.to, p.member) },
+          { amount: shares[i], ...at(p.to, p.member, p.invoice) },
           account,
           type,
           name

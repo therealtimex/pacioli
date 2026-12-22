@@ -81,19 +81,22 @@ watch(
 
 /* ---- 1. agreements ---- */
 type Agreed = { kind: string; began: string; ended: string; tried: boolean };
+/** A member can be asked about twice: a sale of another year may decide. */
+type Asked = SplitQuestionsView['agreements'][number];
+const keyOf = (a: Asked) => `${a.fiscalYear} ${a.party}`;
 const agreed = reactive<Record<string, Agreed>>({});
-const agreedOf = (party: string): Agreed =>
-  (agreed[party] ??= { kind: '', began: '', ended: '', tried: false });
+const agreedOf = (a: Asked): Agreed =>
+  (agreed[keyOf(a)] ??= { kind: '', began: '', ended: '', tried: false });
 const endsBefore = (a: Agreed) => !!a.ended && !!a.began && a.ended < a.began;
-function writeAgreement(party: string): SplitWrite | null {
-  const { kind, began, ended } = agreedOf(party);
-  if (kind === 'none')
-    return { noMemberAgreement: { party, fiscalYear: props.fiscalYear } };
-  if (kind !== 'written' || !began || endsBefore(agreedOf(party))) return null;
+function writeAgreement(a: Asked): SplitWrite | null {
+  const { party, fiscalYear } = a;
+  const { kind, began, ended } = agreedOf(a);
+  if (kind === 'none') return { noMemberAgreement: { party, fiscalYear } };
+  if (kind !== 'written' || !began || endsBefore(agreedOf(a))) return null;
   return { memberAgreement: { party, began, ended: ended || null } };
 }
-function savedAgreement(party: string, answer: SplitSaved) {
-  delete agreed[party];
+function savedAgreement(a: Asked, answer: SplitSaved) {
+  delete agreed[keyOf(a)];
   saved(answer);
 }
 
@@ -252,7 +255,7 @@ const writeNotSeparable = (): SplitWrite => ({
             </p>
             <section
               v-for="(a, i) in questions.agreements"
-              :key="a.party"
+              :key="keyOf(a)"
               class="space-y-2 border-t border-border pt-3"
               data-test="split-agreement"
               :data-party="a.party"
@@ -276,7 +279,7 @@ const writeNotSeparable = (): SplitWrite => ({
                 <ul class="space-y-1 pt-1">
                   <li
                     v-for="x in a.documents"
-                    :key="`${x.schemaName} ${x.name}`"
+                    :key="`${x.schemaName} ${x.name} ${x.by?.name ?? ''}`"
                     class="flex flex-wrap justify-between gap-x-4"
                   >
                     <span
@@ -288,6 +291,14 @@ const writeNotSeparable = (): SplitWrite => ({
                           params: { schemaName: x.schemaName, name: x.name },
                         }"
                         >{{ x.name }}</RouterLink
+                      ><template v-if="x.by"
+                        >:
+                        {{
+                          t('dist.q.agreements.by', {
+                            name: x.by.name,
+                            date: day(x.by.date),
+                          })
+                        }}</template
                       ></span
                     >
                     <span class="tnum">{{ money(x.amount) }}</span>
@@ -301,7 +312,7 @@ const writeNotSeparable = (): SplitWrite => ({
                   }}</Label>
                   <Select
                     :id="`split-agreed-${i}`"
-                    v-model="agreedOf(a.party).kind"
+                    v-model="agreedOf(a).kind"
                     data-test="split-agreed"
                   >
                     <option value="">{{ t('dist.q.choose') }}</option>
@@ -309,12 +320,12 @@ const writeNotSeparable = (): SplitWrite => ({
                       {{ t('dist.q.agreements.written') }}
                     </option>
                     <option value="none">
-                      {{ t('dist.q.agreements.none', { year: fiscalYear }) }}
+                      {{ t('dist.q.agreements.none', { year: a.fiscalYear }) }}
                     </option>
                   </Select>
                 </div>
                 <div
-                  v-if="agreedOf(a.party).kind === 'written'"
+                  v-if="agreedOf(a).kind === 'written'"
                   class="grid max-w-md gap-3 sm:grid-cols-2"
                 >
                   <div class="space-y-1">
@@ -323,10 +334,10 @@ const writeNotSeparable = (): SplitWrite => ({
                     }}</Label>
                     <DateField
                       :id="`split-began-${i}`"
-                      v-model="agreedOf(a.party).began"
+                      v-model="agreedOf(a).began"
                       blank-when-invalid
                       :error="
-                        agreedOf(a.party).tried && !agreedOf(a.party).began
+                        agreedOf(a).tried && !agreedOf(a).began
                           ? t('dist.q.missing')
                           : null
                       "
@@ -339,10 +350,10 @@ const writeNotSeparable = (): SplitWrite => ({
                     }}</Label>
                     <DateField
                       :id="`split-ended-${i}`"
-                      v-model="agreedOf(a.party).ended"
+                      v-model="agreedOf(a).ended"
                       optional
                       :error="
-                        endsBefore(agreedOf(a.party))
+                        endsBefore(agreedOf(a))
                           ? t('dist.q.agreements.order')
                           : null
                       "
@@ -351,24 +362,24 @@ const writeNotSeparable = (): SplitWrite => ({
                   </div>
                 </div>
                 <p
-                  v-else-if="agreedOf(a.party).kind === 'none'"
+                  v-else-if="agreedOf(a).kind === 'none'"
                   class="max-w-prose text-sm"
                   data-test="split-nothing"
                 >
                   {{
                     t('dist.q.agreements.noneWhat', {
                       name: a.party,
-                      year: fiscalYear,
+                      year: a.fiscalYear,
                     })
                   }}
                   {{ t('dist.q.costsToo') }}
                 </p>
                 <SplitRecord
-                  v-if="agreedOf(a.party).kind"
+                  v-if="agreedOf(a).kind"
                   :id="`split-agree-${i}`"
-                  :write="() => writeAgreement(a.party)"
-                  @tried="agreedOf(a.party).tried = true"
-                  @saved="(x) => savedAgreement(a.party, x)"
+                  :write="() => writeAgreement(a)"
+                  @tried="agreedOf(a).tried = true"
+                  @saved="(x) => savedAgreement(a, x)"
                 />
               </template>
             </section>

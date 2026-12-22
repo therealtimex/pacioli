@@ -657,6 +657,7 @@ async function useByMember(
         document: inv.name,
         line: '',
         party: inv.party,
+        agreedOn: inv.agreedOn,
       });
     if (under !== 'covered') continue;
     out.set(inv.party, (out.get(inv.party) ?? 0n) + value);

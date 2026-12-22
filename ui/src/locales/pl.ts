@@ -11849,6 +11849,8 @@ export default language({
       'Zapisz tylko umowę, którą masz na piśmie, z datami w niej podanymi. Jeśli podpisano ją po działalności, którą ma obejmować, najpierw zapytaj księgowego.',
     'dist.q.agreements.business':
       'Dokumenty: {count} · {amount} · od {first} do {last}',
+    'dist.q.agreements.by':
+      'według faktury {name} z {date}',
     'dist.q.agreements.kind':
       'Co jest na piśmie z: {name}?',
     'dist.q.agreements.written':
