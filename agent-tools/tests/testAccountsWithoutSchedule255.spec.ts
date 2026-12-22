@@ -149,6 +149,79 @@ inCompany('a schedule that starts from the balance later', async (t, c) => {
   );
 });
 
+inCompany(
+  'a later schedule on an account not known by its code',
+  async (t, c) => {
+    await c.je('2026-03-05', [
+      { account: '1386', debit: '6000000' },
+      { account: '1121-07', credit: '6000000' },
+    ]);
+    t.deepEqual(named(await at(c, '2026-03-31')), [], '1386 alone: not known');
+    await c.write('create_allocation_schedule', {
+      code: 'PB-K',
+      kind: 'Prepaid Expense',
+      balanceAccount: '1386',
+      targetAccount: '6422',
+      openingDate: '2026-04-30',
+      total: '6000000',
+      months: 6,
+    });
+    t.deepEqual(
+      named(await at(c, '2026-03-31')),
+      [['1386', 'Prepaid Expense', 6 * M, 'STARTS_LATER']],
+      'known from the schedule that starts from it'
+    );
+  }
+);
+
+inCompany('a later schedule whose source is cancelled', async (t, c) => {
+  const source = await paid(c, '2026-01-05', 12);
+  await c.write('create_allocation_schedule', {
+    code: 'PB-1',
+    kind: 'Prepaid Expense',
+    sourceType: 'JournalEntry',
+    sourceName: source,
+    openingDate: '2026-02-28',
+    total: '12000000',
+    balanceAccount: '242',
+    targetAccount: '6422',
+    months: 12,
+  });
+  t.equal(
+    ((await at(c, '2026-01-31')).accountsWithoutSchedule as Any[])[0].reason,
+    'STARTS_LATER',
+    'while its source stands, it explains the balance'
+  );
+  await c.cancel(source);
+  await paid(c, '2026-01-10', 12);
+  t.deepEqual(
+    named(await at(c, '2026-01-31')),
+    [['242', 'Prepaid Expense', 12 * M, 'NO_SCHEDULE']],
+    'cancelled, it explains nothing: the new amount has no schedule'
+  );
+});
+
+inCompany('a difference and an account with no schedule', async (t, c) => {
+  await c.schedule('PB-1', '12000000', 12);
+  await c.je('2026-03-06', [
+    { account: '1121-07', debit: '6000000' },
+    { account: '3387', credit: '6000000' },
+  ]);
+  const v = await at(c, '2026-03-31');
+  t.deepEqual(
+    [named(v).length, v.ties, typeof v.tiesNote],
+    [1, false, 'string'],
+    'the schedules agree, and the note says so'
+  );
+  await paid(c, '2026-03-20', 5);
+  const w = await at(c, '2026-03-31');
+  t.deepEqual(
+    [named(w).length, w.ties, w.tiesNote],
+    [1, false, undefined],
+    'then they do not, and no note says that they do'
+  );
+});
+
 inCompany('a balance on the wrong side; put right', async (t, c) => {
   await c.je('2026-03-31', [
     { account: '6422', debit: '500000' },
