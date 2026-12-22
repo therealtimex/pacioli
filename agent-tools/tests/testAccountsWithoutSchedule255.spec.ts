@@ -206,6 +206,35 @@ inCompany(
   }
 );
 
+inCompany('the wrong side comes before a later schedule', async (t, c) => {
+  await c.je('2026-03-31', [
+    { account: '6422', debit: '500000' },
+    { account: '242', credit: '500000' },
+  ]);
+  await paid(c, '2026-04-10', 12);
+  await c.write('create_allocation_schedule', {
+    code: 'PB-O',
+    kind: 'Prepaid Expense',
+    balanceAccount: '242',
+    targetAccount: '6422',
+    openingDate: '2026-04-30',
+    total: '11500000',
+    months: 10,
+  });
+  const [x] = (await at(c, '2026-03-31')).accountsWithoutSchedule as Any[];
+  t.deepEqual(
+    [x.reason, x.schedules, x.openingDate],
+    ['WRONG_SIDE', [], null],
+    'its entries need checking, whatever starts later'
+  );
+  const m = await close(c, '2026-03-31');
+  t.deepEqual(
+    (m.balancesWithoutSchedule?.accounts as Any[])?.map((a) => a.reason),
+    ['WRONG_SIDE'],
+    'and month end names it'
+  );
+});
+
 inCompany('the note when one is on the wrong side', async (t, c) => {
   await c.je('2026-03-06', [
     { account: '3387', debit: '500000' },
