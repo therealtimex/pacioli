@@ -4,12 +4,18 @@
  *
  * A payment settles `amount` with the party (its `for` rows add up to it);
  * `writeoff` is the part of it that does not move through the bank, so the
- * money is `amountPaid = amount − writeoff`. `Payment.getPosting` debits
- * `paymentAccount` and credits `account` by `amount`. The write-off then
- * takes `writeoff` off the cash side and puts it on the write-off account:
+ * money is `amountPaid = amount − writeoff`. The posting moves the cash
+ * account once, by that money, and puts the write-off on its account:
  *
- * - cash is `paymentAccount` (a receipt): Cr cash, Dr write-off (an expense);
- * - cash is `account` (a payment out): Dr cash, Cr write-off.
+ * - cash is `paymentAccount` (a receipt): Dr cash `amountPaid`, Dr write-off
+ *   (an expense), Cr party `amount`;
+ * - cash is `account` (a payment out): Dr party `amount`, Cr cash
+ *   `amountPaid`, Cr write-off.
+ *
+ * Written off in full, no money moved and cash has no row. Until issue 263
+ * the whole `amount` went through cash and the write-off came back out of
+ * it (Dr cash `amount`, Cr cash `writeoff`): the same balance, both
+ * movements too high. Payments posted so keep their rows.
  *
  * The party's account moves by the full `amount`, so after a fully allocated
  * payment the invoice's outstanding and the party's ledger balance are both 0.

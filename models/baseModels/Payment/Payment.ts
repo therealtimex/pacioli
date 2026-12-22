@@ -523,17 +523,18 @@ export class Payment extends Transactional {
       .writeOffAccount as string;
 
     // Pacioli (Spike 05 / WP1.2): the write-off comes off the cash side
-    // (./writeOff.ts); the party's account keeps the full amount.
+    // (./writeOff.ts); the party's account keeps the full amount. Issue 263:
+    // off the cash row itself, so cash moves once, by what moved.
     const cash = await writeOffCashSide(this.fyo, {
       account,
       paymentAccount,
       paymentType: this.paymentType,
     });
     if (cash === 'paymentAccount') {
-      await posting.credit(paymentAccount, writeoff);
+      await posting.takeOff('debit', paymentAccount, writeoff);
       await posting.debit(writeOffAccount, writeoff);
     } else {
-      await posting.debit(account, writeoff);
+      await posting.takeOff('credit', account, writeoff);
       await posting.credit(writeOffAccount, writeoff);
     }
   }

@@ -67,6 +67,8 @@ const ITEM_STATES: Record<string, string> = {
   submitted: 'submitted',
   changed: 'changed',
   'posts differently': 'postsDifferently',
+  // Issue 263: a payment approved with its write-off through cash.
+  'posts only the money that moved': 'moneyMoved',
   'pricing changed': 'pricingChanged',
   // core r125b (issue 118): a year-end close gone out of date.
   'close out of date': 'closeOutOfDate',

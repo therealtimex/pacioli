@@ -255,7 +255,18 @@ test('a cooperative: the same two rates, and its own rules if it farms; no figur
   }
   t.deepEqual(said(await c.read()), ['lower', 15, null], 'Art. 2(1)(d)');
   t.notOk(own(await c.read('10')), 'at 10% it is already answered');
-  t.notOk(own(await (await company(o)).read()), 'not to a company');
+  const firm = await company(o);
+  t.notOk(own(await firm.read()), 'not to a company');
+  // Issue 270: C2, beside the line, with no figure.
+  const c2 = (r: Any) => r.notFilled.find((n: Any) => n.id === 'C2');
+  const said270 = c2(await c.read());
+  t.equal(
+    said270.note,
+    'Income put into the indivisible fund is exempt (Decree 320/2025, Art. 4(12)). Pacioli doesn’t fill it in. Ask your accountant.',
+    'a cooperative: its fund’s income is exempt'
+  );
+  t.equal(said270.value, null, 'no figure');
+  t.notOk('note' in c2(await firm.read()), 'nothing to a company');
 });
 
 test('exchange differences left out of the year before: it can’t tell', async (t) => {

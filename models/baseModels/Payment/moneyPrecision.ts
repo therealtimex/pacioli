@@ -145,7 +145,7 @@ export function againstLegacy<T extends InexactValue>(
  * What to give instead, after "with" or "as": the exact values nearest it
  * ("29000 or 29001"); against a legacy balance, its full settlement first,
  * then any exact part of it ("exactly 1000000.5, the full balance of
- * SINV-1001 from an older file, to settle it in full, or an exact part of
+ * SINV-1001, to settle it in full, or an exact part of
  * it, such as 999999 or 1000000, which leaves the rest outstanding"). The
  * words hold either way round: a return's balance is owed to the party.
  */
@@ -154,7 +154,7 @@ export function insteadWords(
   currency: string
 ): string {
   if (!x.legacy) return nearestWords(x as InexactValue, currency);
-  const full = `exactly ${x.legacy.outstanding}, the full balance of ${x.legacy.invoice} from an older file, to settle it in full`;
+  const full = `exactly ${x.legacy.outstanding}, the full balance of ${x.legacy.invoice}, to settle it in full`;
   const [a, b] = x.nearest;
   if (!a) return full;
   return `${full}, or an exact part of it, such as ${

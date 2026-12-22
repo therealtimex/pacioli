@@ -33,6 +33,7 @@ import {
   serializeJournalEntry,
 } from '../helpers';
 import { InferShape, s, writeFields } from '../spec';
+import { moneyTooPrecise } from '../paymentPrecision';
 import { WriteTool } from '../types';
 import { DraftLine, createDraftJournalEntry } from './imports';
 import { resolveParty } from './journal';
@@ -62,7 +63,7 @@ const input = s.object({
       amount: s.optional(
         s.money({
           description:
-            'How much of it to settle; default its whole outstanding. Less than the outstanding only when partial payments are enabled.',
+            'How much of it to settle; default its whole outstanding. No finer than the company currency (issue 275), unless it is exactly the whole outstanding. Less than the outstanding only when partial payments are enabled.',
         })
       ),
     }),
@@ -264,6 +265,23 @@ export const createDraftSettlementTool: WriteTool = {
       const amount = inv.amount !== undefined ? units(inv.amount) : outstanding;
       if (amount <= ZERO) {
         add('.amount', 'must be more than 0');
+        continue;
+      }
+      // Issue 275: nothing finer than the currency, which would leave the
+      // invoice owing a fraction of its smallest unit; unless that is
+      // exactly what it still owes.
+      const tooPrecise =
+        inv.amount !== undefined
+          ? moneyTooPrecise(
+              fyo,
+              'amount',
+              inv.amount,
+              fyo.pesa(formatUnits(outstanding)),
+              inv.name
+            )
+          : null;
+      if (tooPrecise) {
+        issues.push({ ...tooPrecise, field: `${path}.amount` });
         continue;
       }
       if (amount > outstanding) {
