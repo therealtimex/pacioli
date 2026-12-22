@@ -21,7 +21,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { session, t, isOwnerSignIn } from '../lib/session';
-import { day, today } from '../lib/format';
+import { amt, day, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import {
@@ -35,6 +35,7 @@ import {
   vatReturnCsv,
   vatReturnFileName,
   vatNotTheirsKey,
+  isNotByDeduction,
   vatPeriodTo,
   vatReturnRefusalKey,
   type Declares,
@@ -222,7 +223,7 @@ const microGroup = useLoad<
  * would say the return isn't the company's, or say nothing.
  */
 const percentDays = computed(() => ret.value?.percentOfRevenueDays ?? []);
-const NOT_BY_DEDUCTION = 'vatReturn.refused.notByDeduction';
+const notByDeduction = computed(() => isNotByDeduction(refused.value));
 const notTheirs = computed(() =>
   vatNotTheirsKey(
     hidden.value,
@@ -315,7 +316,7 @@ watch(period, () => {
       </div>
     </div>
     <Notice
-      v-if="refused !== NOT_BY_DEDUCTION"
+      v-if="!notByDeduction"
       level="attention"
       data-test="vat-return-preview"
       >{{ t('vatReturn.preview') }}</Notice
@@ -339,7 +340,7 @@ watch(period, () => {
       <p class="mt-1">{{ t('vatReturn.percentDaysAsk') }}</p>
     </Notice>
     <Notice
-      v-else-if="notTheirs && refused !== NOT_BY_DEDUCTION"
+      v-else-if="notTheirs && !notByDeduction"
       level="note"
       data-test="vat-return-not-theirs"
       >{{
@@ -354,11 +355,16 @@ watch(period, () => {
       }}</Notice
     >
 
+    <!-- issue 287: purchases dated when the company couldn't deduct. -->
+    <Notice v-if="ret?.vatInCost" level="note" data-test="vat-return-in-cost">{{
+      t('vatReturn.vatInCost', { amount: amt(ret.vatInCost.vat) })
+    }}</Notice>
+
     <!-- issue 116 (task vn12): where the VAT on revenue is worked out. -->
     <p
       v-if="
         hidden === 'micro' &&
-        refused !== NOT_BY_DEDUCTION &&
+        !notByDeduction &&
         (percentDays.length || notTheirs)
       "
     >
@@ -409,7 +415,7 @@ watch(period, () => {
         refusedWords
       }}</Notice>
       <!-- After the sentence it goes with (Product/UX vn12-9 S4-1). -->
-      <p v-if="hidden === 'micro' && refused === NOT_BY_DEDUCTION" class="mt-2">
+      <p v-if="hidden === 'micro' && notByDeduction" class="mt-2">
         <router-link
           :to="{ name: 'revenue-tax', query: { quarter: revenueQuarter } }"
           class="link"

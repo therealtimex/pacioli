@@ -570,9 +570,12 @@ export interface VatListView {
       foreignNet: string;
       exchangeRate: string;
     };
+    /** issue 287: this VAT is in the purchase's cost, not on 1331. */
+    vatInCost?: boolean;
   }[];
   byRate: { rate: string; invoices: number; net: string; vat: string }[];
   total: { invoices: number; net: string; vat: string };
+  vatInCost?: { invoices: number; net: string; vat: string };
 }
 
 export interface AgentAction {

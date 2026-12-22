@@ -96,6 +96,13 @@ const block = computed(() =>
 const rate = (r: string) =>
   /^\d+$/.test(r) ? `${r}%` : r === 'none' ? t('vat.rate.none') : r;
 
+/** issue 287: purchases whose VAT is in the cost: every one, some or none. */
+const inCost = computed(() => {
+  const list = vat.data.value;
+  if (!list?.vatInCost) return null;
+  return list.vatInCost.invoices === list.total.invoices ? 'all' : 'some';
+});
+
 onMounted(vat.load);
 watch([kind, period], () => void vat.load());
 // Another period starts at page 1: PeriodPicker drops `page` (task gp2).
@@ -147,8 +154,17 @@ watch([kind, period], () => void vat.load());
         :aria-labelledby="`vat-kind-${kind}`"
         class="space-y-4"
       >
-        <Notice level="note" data-test="vat-accounts">{{
-          t('vat.accounts', { accounts: vat.data.value.vatAccounts.join(', ') })
+        <Notice v-if="inCost !== 'all'" level="note" data-test="vat-accounts">{{
+          t('vat.accounts', {
+            accounts: vat.data.value.vatAccounts.join(', '),
+          })
+        }}</Notice>
+        <Notice v-if="inCost" level="note" data-test="vat-in-cost">{{
+          inCost === 'all'
+            ? t('vat.inCostAll')
+            : t('vat.inCostSome', {
+                amount: amt(vat.data.value.vatInCost?.vat),
+              })
         }}</Notice>
         <Card as="div" class="overflow-x-auto box-hug">
           <table class="tbl" data-test="vat-rates">
@@ -283,6 +299,12 @@ watch([kind, period], () => void vat.load());
                 </td>
                 <td class="num" :data-label="t('vat.col.vat')">
                   {{ amt(r.vat) }}
+                  <span
+                    v-if="r.vatInCost && inCost === 'some'"
+                    class="block text-xs text-text-muted"
+                    data-test="vat-row-in-cost"
+                    >{{ t('vat.inCostRow') }}</span
+                  >
                 </td>
               </tr>
             </tbody>

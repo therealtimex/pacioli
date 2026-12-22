@@ -189,6 +189,10 @@ function vnNumber(text: string): string {
   }`;
 }
 
+/** Issue 287: the note of a purchase whose VAT can't be deducted. */
+const VAT_IN_COST_CSV =
+  'Không được khấu trừ thuế GTGT, đã tính vào chi phí hoặc giá gốc';
+
 const RATE_TITLE: Record<string, string> = {
   KCT: 'Hàng hóa, dịch vụ không chịu thuế GTGT (KCT)',
   KKKNT: 'Hàng hóa, dịch vụ không kê khai, tính nộp thuế GTGT (KKKNT)',
@@ -199,7 +203,7 @@ export const getVatInvoiceListTool: ReadTool = {
   name: 'get_vat_invoice_list',
   kind: 'read',
   description:
-    'For a Vietnamese company keeping its books in another currency, this list is in VND from each invoice (as entered in VND, otherwise at its recorded VND rate); missing rates refuse the list with VND_RATE_MISSING and the invoices to complete with set_vnd_rates. vndFrom.documents names sources and changed rate history. On VND books the ledger figures are unchanged. Bảng kê hóa đơn bán ra (kind "sales") or mua vào ("purchase") for fromDate..toDate (both inclusive, by posting date), from the live ledger: one row per submitted, uncancelled invoice and VAT category on it (10, 8, 5, 0, KCT, KKKNT; none for lines with no VAT template), with series, number, invoice date, party and tax code; credit and debit notes count negative (isReturn). `vat` is the invoice\'s movement on the side\'s VAT account (33311 for sales, 1331 for purchases) and `net` its movement on the party account less `vat`, so the totals equal the ledger exactly; an invoice with several rates has its posted VAT split by category from its lines. A rate whose stated VAT has a foreign basis gives it as `foreignBasis` { currency, foreignNet, exchangeRate }. `byRate` and `total` give invoices, net and VAT. format "csv" gives the rows grouped by rate in the Bảng kê columns (STT, series, number, date, tax code, name, description, net, rate as a fraction, VAT, currency, note), as the vat-list import reads them; a foreign basis is written in the description as "1,25 EUR * Tỷ giá 27.000 VND/EUR".',
+    'For a Vietnamese company keeping its books in another currency, this list is in VND from each invoice (as entered in VND, otherwise at its recorded VND rate); missing rates refuse the list with VND_RATE_MISSING and the invoices to complete with set_vnd_rates. vndFrom.documents names sources and changed rate history. On VND books the ledger figures are unchanged. Bảng kê hóa đơn bán ra (kind "sales") or mua vào ("purchase") for fromDate..toDate (both inclusive, by posting date), from the live ledger: one row per submitted, uncancelled invoice and VAT category on it (10, 8, 5, 0, KCT, KKKNT; none for lines with no VAT template), with series, number, invoice date, party and tax code; credit and debit notes count negative (isReturn). `vat` is the invoice\'s movement on the side\'s VAT account (33311 for sales, 1331 for purchases) and `net` its movement on the party account less `vat`, so the totals equal the ledger exactly; a purchase whose VAT the company couldn\'t deduct (issue 287: posted to its cost, nothing on 1331) is listed with the VAT its supplier printed and `vatInCost` true, and the result\'s `vatInCost` { invoices, net, vat } adds those up: leave it out when comparing `total.vat` with 1331; an invoice with several rates has its posted VAT split by category from its lines. A rate whose stated VAT has a foreign basis gives it as `foreignBasis` { currency, foreignNet, exchangeRate }. `byRate` and `total` give invoices, net and VAT. format "csv" gives the rows grouped by rate in the Bảng kê columns (STT, series, number, date, tax code, name, description, net, rate as a fraction, VAT, currency, note), as the vat-list import reads them; a foreign basis is written in the description as "1,25 EUR * Tỷ giá 27.000 VND/EUR".',
   input: listInput,
   async run(ctx, args: InferShape<typeof listInput.shape>) {
     checkDates(args.fromDate, args.toDate);
@@ -280,9 +284,11 @@ export const getVatInvoiceListTool: ReadTool = {
             rateCell(r.rate),
             r.vat,
             b ? b.currency : list.currency,
-            r.isReturn
-              ? `Hàng ${sales ? 'bán' : 'mua'} trả lại (${r.invoice})`
-              : r.invoice,
+            `${
+              r.isReturn
+                ? `Hàng ${sales ? 'bán' : 'mua'} trả lại (${r.invoice})`
+                : r.invoice
+            }${r.vatInCost ? `. ${VAT_IN_COST_CSV}` : ''}`,
           ])
         );
       }

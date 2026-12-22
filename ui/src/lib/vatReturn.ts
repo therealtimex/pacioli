@@ -85,6 +85,8 @@ export interface VatReturnIssue {
 export interface VatReturn extends VatFctPart {
   /** issue 116: days in tax group 1 or 2, which the figures include. */
   percentOfRevenueDays?: { fromDate: string; toDate: string; group: number }[];
+  /** issue 287: purchases whose VAT is in the cost, not in [24] and [25]. */
+  vatInCost?: { invoices: number; net: string; vat: string };
   preview: string;
   form: string;
   source?: Record<string, string>;
@@ -295,8 +297,22 @@ export const VAT_RETURN_REFUSALS: Record<string, string> = {
 export function vatReturnRefusalKey(err: unknown): string | null {
   const d = (err as { details?: { reason?: unknown } } | null)?.details;
   const reason = typeof d?.reason === 'string' ? d.reason : '';
+  // issue 287: a household or a landlord has no tax group; its own form.
+  const type = (d as { organizationType?: unknown } | undefined)
+    ?.organizationType;
+  if (
+    reason === 'VAT_RETURN_NOT_BY_DEDUCTION' &&
+    (type === 'household' || type === 'landlord')
+  )
+    return `vatReturn.refused.${type}`;
   return VAT_RETURN_REFUSALS[reason] ?? null;
 }
+
+/** True for the refusals saying 01/GTGT isn't the company's return. */
+export const isNotByDeduction = (key: string | null) =>
+  key === 'vatReturn.refused.notByDeduction' ||
+  key === 'vatReturn.refused.household' ||
+  key === 'vatReturn.refused.landlord';
 
 /** An indicator's own words (en/pl translations of the printed label). */
 export const indicatorKey = (id: string) => `vatReturn.line.${id}`;

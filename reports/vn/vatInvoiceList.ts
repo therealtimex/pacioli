@@ -24,6 +24,12 @@
  * difference left goes to the category with the largest amount, so the
  * categories still add up to the ledger. An invoice-level discount (the net
  * left beyond rounding) is first spread over the categories by base.
+ *
+ * Issue 287: a purchase whose VAT was posted to its cost, as the company
+ * couldn't deduct it, posts nothing to 1331. It keeps its place here with the
+ * VAT its tax rows hold (the supplier's own), marked `vatInCost`, and `net`
+ * is the rest of its total. `vatInCost` of the result adds those up: the VAT
+ * less it is what 1331 moved by.
  */
 import { fromBooks, inBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
@@ -96,6 +102,8 @@ export interface VatListRow {
    * basis, that basis as printed on the invoice. Absent otherwise.
    */
   foreignBasis?: VatForeignBasis;
+  /** Issue 287: the VAT is in the purchase's cost, not on 1331. */
+  vatInCost?: true;
 }
 
 export interface VatForeignBasis {
@@ -125,6 +133,8 @@ export interface VatListResult {
   /** Per category, in the order 10, 8, 5, 0, KCT, KKKNT, none. */
   byRate: VatListTotal[];
   total: { invoices: number; net: string; vat: string };
+  /** Issue 287: of `total`, the purchases with their VAT in the cost. */
+  vatInCost?: { invoices: number; net: string; vat: string };
 }
 
 const CATEGORY_ORDER = [...VAT_CATEGORIES, 'none'] as string[];
@@ -139,6 +149,7 @@ interface InvoiceRecord {
   invoiceSeries?: string | null;
   invoiceNumber?: string | null;
   invoiceDate?: string | null;
+  vatPostedTo?: string | null;
 }
 
 interface Part {
@@ -218,6 +229,7 @@ export async function getVatInvoiceList(
         'account',
         'returnAgainst',
         'exchangeRate',
+        ...(sales ? [] : ['vatPostedTo']),
         ...(hasVnFields
           ? ['invoiceSeries', 'invoiceNumber', 'invoiceDate']
           : []),
@@ -248,6 +260,7 @@ export async function getVatInvoiceList(
     string,
     { invoices: number; net: Money; vat: Money }
   >();
+  const inCost = { invoices: 0, net: zero(), vat: zero() };
 
   for (const record of invoices) {
     // From the ledger: the party account and the VAT accounts.
@@ -327,7 +340,27 @@ export async function getVatInvoiceList(
           )
         );
     }
+    // Issue 287: nothing went to 1331; the VAT is what the bill's rows hold.
+    const vatInCost = record.vatPostedTo === 'Cost';
+    if (vatInCost)
+      vat = ((invoice.taxes ?? []) as Doc[])
+        .filter((row) => vatAccounts.has(String(row.account)))
+        .reduce((sum, row) => {
+          const amount = row.amount as Money;
+          return sum.add(
+            round(
+              figure
+                ? toVnd(fyo, amount, String(figure.rate))
+                : inBooks(amount, record.exchangeRate || 1)
+            )
+          );
+        }, zero());
     const net = gross.sub(vat);
+    if (vatInCost) {
+      inCost.invoices += 1;
+      inCost.net = inCost.net.add(net);
+      inCost.vat = inCost.vat.add(vat);
+    }
     const parts = await categoryParts(fyo, invoice, record, figure?.rate);
     const split = allocate(parts, net, vat, round);
 
@@ -354,6 +387,7 @@ export async function getVatInvoiceList(
         net: out(part.base),
         vat: out(part.tax),
         ...(part.foreignBasis ? { foreignBasis: part.foreignBasis } : {}),
+        ...(vatInCost ? { vatInCost: true as const } : {}),
       });
       const t = totals.get(part.rate) ?? {
         invoices: 0,
@@ -410,6 +444,15 @@ export async function getVatInvoiceList(
         [...totals.values()].reduce((a, t) => a.add(t.vat), fyo.pesa(0))
       ),
     },
+    ...(inCost.invoices
+      ? {
+          vatInCost: {
+            invoices: inCost.invoices,
+            net: out(inCost.net),
+            vat: out(inCost.vat),
+          },
+        }
+      : {}),
   };
 }
 

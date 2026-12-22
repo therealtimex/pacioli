@@ -425,3 +425,90 @@ test('issue 116: a VAT return with days in group 1 or 2 names them, whichever gr
   }
   t.end();
 });
+
+test('issue 287: the VAT return page says a household’s and a landlord’s own form', async (t) => {
+  for (const lang of LANGS)
+    for (const type of ['household', 'landlord'] as const) {
+      signedIn({ lang, type });
+      const { page } = await open(
+        'VatReturn.vue',
+        '/vat-return?period=2027-02',
+        {
+          'vat-return': new ApiError(409, 'BUSINESS_RULE_VIOLATION', 'no', {
+            reason: 'VAT_RETURN_NOT_BY_DEDUCTION',
+            organizationType: type,
+          }),
+        }
+      );
+      t.equal(
+        squash(page.text('vat-return-refused')),
+        wordsOf(lang)[`vatReturn.refused.${type}`],
+        `${lang} ${type}`
+      );
+      t.notOk(page.one('vat-return-not-theirs'), 'not said twice');
+      t.notOk(page.one('vat-return-preview'), 'nothing to review');
+      page.unmount();
+    }
+  t.end();
+});
+
+test('issue 287: the purchase list says which VAT is in the cost', async (t) => {
+  const row = (invoice: string, vatInCost?: boolean) => ({
+    invoice,
+    date: '2027-02-03',
+    invoiceSeries: null,
+    invoiceNumber: null,
+    invoiceDate: null,
+    party: 'NCC',
+    taxId: null,
+    isReturn: false,
+    rate: '10',
+    net: '1000000',
+    vat: '100000',
+    ...(vatInCost ? { vatInCost } : {}),
+  });
+  const of = (rows: Any[], inCost: number) => ({
+    kind: 'purchase',
+    fromDate: '2027-02-01',
+    toDate: '2027-02-28',
+    currency: 'VND',
+    vatAccounts: ['1331'],
+    rows,
+    byRate: [],
+    total: { invoices: rows.length, net: '0', vat: '0' },
+    ...(inCost
+      ? { vatInCost: { invoices: inCost, net: '0', vat: '100000' } }
+      : {}),
+  });
+  for (const lang of LANGS) {
+    signedIn({ lang });
+    const words = wordsOf(lang);
+    for (const [list, said, accounts, marked] of [
+      [of([row('A', true)], 1), 'vat.inCostAll', false, 0],
+      [of([row('A', true), row('B')], 1), 'vat.inCostSome', true, 1],
+      [of([row('B')], 0), null, true, 0],
+    ] as [Any, string | null, boolean, number][]) {
+      const { page } = await open('Vat.vue', '/vat?kind=purchase', {
+        'vat-invoices': { vatInvoices: list },
+      });
+      const text = page.one('vat-in-cost') ? page.text('vat-in-cost') : null;
+      t.equal(
+        text === null
+          ? null
+          : squash(text).replace(/\d[\d.,\s]*\d/, '{amount}'),
+        said && squash(words[said]),
+        `${lang}: ${said}`
+      );
+      t.equal(!!page.one('vat-accounts'), accounts, `${lang}: the account`);
+      t.equal(
+        allNodes(page.root).filter(
+          (n: Any) => n.props?.['data-test'] === 'vat-row-in-cost'
+        ).length,
+        marked,
+        `${lang}: the rows marked`
+      );
+      page.unmount();
+    }
+  }
+  t.end();
+});
