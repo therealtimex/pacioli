@@ -59,6 +59,7 @@ import { amt } from '../lib/format';
 import { errorWords } from '../lib/pageState';
 import { reportState, reportsBack } from '../lib/reportPage';
 import Notice from '../components/ui/Notice.vue';
+import VatMethodNote from '../components/VatMethodNote.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import Button from '../components/ui/Button.vue';
@@ -380,6 +381,10 @@ const fields = [
           @click="print"
           >{{ t('vatReturn.print') }}</Button
         >
+      </template>
+      <!-- issue 287: read before Download and Print. -->
+      <template v-if="cit?.vatMethodNotSaved" #notice>
+        <VatMethodNote about="cit" :before="cit.vatMethodNotSaved.before" />
       </template>
     </PageHeader>
     <Notice v-if="!hidden" level="attention" data-test="cit-quarters-preview">{{

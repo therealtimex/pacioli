@@ -145,8 +145,12 @@ export interface VatReturn extends VatFctPart {
   changes?: VatReturnChanges;
   /** issue 116: days in tax group 1 or 2, which the figures include. */
   percentOfRevenueDays?: { fromDate: string; toDate: string; group: number }[];
+  /** issue 287: days on the direct method, which the figures include too. */
+  directMethodDays?: { fromDate: string; toDate: string }[];
   /** issue 287: purchases whose VAT is in the cost, not in [24] and [25]. */
   vatInCost?: { invoices: number; net: string; vat: string };
+  /** issue 287: the owner hasn't saved the VAT method. */
+  vatMethodNotSaved?: { message: string; before?: string };
   preview: string;
   form: string;
   source?: Record<string, string>;
@@ -380,6 +384,12 @@ export function vatReturnRefusalKey(err: unknown): string | null {
     (type === 'household' || type === 'landlord')
   )
     return `vatReturn.refused.${type}`;
+  // Or its VAT method decides it.
+  if (
+    reason === 'VAT_RETURN_NOT_BY_DEDUCTION' &&
+    (d as { vatMethod?: unknown }).vatMethod === 'direct'
+  )
+    return 'vatReturn.refused.direct';
   return VAT_RETURN_REFUSALS[reason] ?? null;
 }
 
@@ -387,7 +397,8 @@ export function vatReturnRefusalKey(err: unknown): string | null {
 export const isNotByDeduction = (key: string | null) =>
   key === 'vatReturn.refused.notByDeduction' ||
   key === 'vatReturn.refused.household' ||
-  key === 'vatReturn.refused.landlord';
+  key === 'vatReturn.refused.landlord' ||
+  key === 'vatReturn.refused.direct';
 
 /** An indicator's own words (en/pl translations of the printed label). */
 export const indicatorKey = (id: string) => `vatReturn.line.${id}`;

@@ -276,6 +276,9 @@ const citChoices = ref<ApprovalSettings['citReturnChoices'] | null>(null);
 const taxDep = ref<ApprovalSettings['taxDepreciation'] | null>(null);
 /** Issue 258: the 8 % VAT rate and what is on it (Vietnam). */
 const vatCut = ref<ApprovalSettings['vatCut'] | null>(null);
+/** Issue 287: the VAT method, and what the last change of it leaves. */
+const vatMethod = ref<ApprovalSettings['vatMethod'] | null>(null);
+const inputVatChange = ref<ApprovalSettings['inputVatChange'] | null>(null);
 /** issue 120 (task cs1): Singapore's Form C-S lists (null: not Singapore). */
 const sgCit = ref<{
   lists: NonNullable<ApprovalSettings['sgCitChoices']>;
@@ -283,7 +286,11 @@ const sgCit = ref<{
 } | null>(null);
 /** Issue 241: every lender's covenants (an empty list: none saved). */
 const covenantSets = ref<CovenantSet[]>([]);
-const taxGroup = ref<{ openStatus(): void; openGroup(): void } | null>(null);
+const taxGroup = ref<{
+  openStatus(): void;
+  openGroup(): void;
+  openMethod(): void;
+} | null>(null);
 const draftsRow = ref<{ start(): void } | null>(null);
 const cardRow = ref<{ start(): void } | null>(null);
 const einvRow = ref<{ start(): void } | null>(null);
@@ -690,6 +697,8 @@ async function load(): Promise<boolean> {
     citChoices.value = s.settings.citReturnChoices ?? null;
     taxDep.value = s.settings.taxDepreciation ?? null;
     vatCut.value = s.settings.vatCut ?? null;
+    vatMethod.value = s.settings.vatMethod ?? null;
+    inputVatChange.value = s.settings.inputVatChange ?? null;
     sgCit.value = s.settings.sgCitChoices
       ? {
           lists: s.settings.sgCitChoices,
@@ -838,6 +847,7 @@ const sections = computed<string[]>(() => {
       citShown.value ||
       taxDep.value ||
       vatCut.value ||
+      vatMethod.value ||
       sgCit.value
     ),
     'set-owners-title': !!(
@@ -860,6 +870,8 @@ defineExpose({ hasEdits, focusChange, sections });
 async function focusRowFor(key: string) {
   if (key === 'zone') await focusZone();
   if (key === 'tax-group') await focusTaxGroup();
+  if (key === 'vat-method')
+    await focusRow('vat-method', () => taxGroup.value?.openMethod());
   if (key === 'einvoice') await focusEInvoice();
   if (key === 'card-clearing') await focusCardClearing();
   if (key === 's-corp-aaa') await focusAAA();
@@ -900,6 +912,7 @@ async function focusRowFor(key: string) {
 const FOCUS_ROWS: Record<string, string> = {
   zone: '[data-row=time-zone]',
   'tax-group': '[data-row=tax-group]',
+  'vat-method': '[data-row=vat-method]',
   einvoice: '[data-row=einvoice]',
   'card-clearing': '[data-row=card-clearing]',
   's-corp-aaa': '[data-row=s-corp-aaa]',
@@ -2101,6 +2114,8 @@ function zoneChange(a: ApproverAction): string {
           :cit="citShown"
           :tax-dep="taxDep"
           :vat-cut="vatCut"
+          :vat-method="vatMethod"
+          :input-vat-change="inputVatChange"
           :s-corp="orgType === 's-corp'"
           :sg-cit="sgCit"
           :owner="isOwnerSignIn()"

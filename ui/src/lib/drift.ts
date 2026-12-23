@@ -71,6 +71,7 @@ const ITEM_STATES: Record<string, string> = {
   'posts only the money that moved': 'moneyMoved',
   // Issue 287: a bill approved with VAT on 133 that can't be deducted.
   "posts VAT that can't be deducted in the cost": 'vatInCost',
+  'posts its VAT to be deducted': 'vatDeducted',
   // Issue 302: a bill approved with all of a discount off 632.
   'takes its discount off where the goods went': 'discountMoved',
   'pricing changed': 'pricingChanged',

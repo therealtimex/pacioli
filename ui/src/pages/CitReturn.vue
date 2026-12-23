@@ -72,6 +72,7 @@ import { errorWords } from '../lib/pageState';
 import { reportState, reportsBack } from '../lib/reportPage';
 import Alert from '../components/ui/Alert.vue';
 import Notice from '../components/ui/Notice.vue';
+import VatMethodNote from '../components/VatMethodNote.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import Button from '../components/ui/Button.vue';
@@ -654,6 +655,10 @@ onBeforeUnmount(donePrinting);
           @click="print"
           >{{ t('vatReturn.print') }}</Button
         >
+      </template>
+      <!-- issue 287: read before Download and Print. -->
+      <template v-if="ret?.vatMethodNotSaved" #notice>
+        <VatMethodNote about="cit" :before="ret.vatMethodNotSaved.before" />
       </template>
     </PageHeader>
     <Notice v-if="!hidden" level="attention" data-test="cit-return-preview">{{

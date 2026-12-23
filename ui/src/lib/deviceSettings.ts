@@ -61,6 +61,7 @@ export function nonOwnerSettingsQuery(
 export const SETTINGS_FOCUS_KEYS: readonly string[] = [
   'zone',
   'tax-group',
+  'vat-method',
   'einvoice',
   'card-clearing',
   's-corp-aaa',

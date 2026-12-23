@@ -30,6 +30,8 @@ export interface CitQuarter {
 }
 
 export interface CitQuarters {
+  /** issue 287: the owner hasn't saved the VAT method. */
+  vatMethodNotSaved?: { message: string; before?: string };
   preview: string;
   year: number;
   currency: string;

@@ -58,6 +58,8 @@ export interface CitReturnIssue {
   [k: string]: unknown;
 }
 export interface CitReturn {
+  /** issue 287: the owner hasn't saved the VAT method. */
+  vatMethodNotSaved?: { message: string; before?: string };
   ledger?: CitLedger;
   vndFrom?: CitVndSource;
   q1SetAside?: string;

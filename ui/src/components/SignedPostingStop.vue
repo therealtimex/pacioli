@@ -124,6 +124,15 @@ const vatInCost = computed(() =>
     ? diff.value?.vatInCost ?? null
     : null
 );
+/** The owner's own change of the VAT method, not an update of Pacioli. */
+const ownMethod = computed(
+  () => props.approval.vatInCost?.who === 'direct'
+);
+const vatDeducted = computed(() =>
+  props.approval.schemaName === 'PurchaseInvoice'
+    ? diff.value?.vatDeducted ?? null
+    : null
+);
 /** Issue 302: its discount comes off where the goods went. */
 const discountMoved = computed(() =>
   props.approval.schemaName === 'PurchaseInvoice'
@@ -152,12 +161,31 @@ const diffAccount = computed(() =>
     v-else-if="state === 'differs' && vatInCost"
     data-test="posts-vat-in-cost"
   >
-    <strong>{{ t('signedPosting.vatInCostTitle') }}</strong>
+    <strong>{{
+      t(
+        ownMethod
+          ? 'signedPosting.vatDirectTitle'
+          : 'signedPosting.vatInCostTitle'
+      )
+    }}</strong>
     {{ ' ' }}
     {{
       t('signedPosting.vatInCost', {
         account: vatInCost.account,
         amount: vatInCost.amount.replace(/\s/g, '\u00a0'),
+      })
+    }}
+  </div>
+  <div
+    v-else-if="state === 'differs' && vatDeducted"
+    data-test="posts-vat-deducted"
+  >
+    <strong>{{ t('signedPosting.vatDeductedTitle') }}</strong>
+    {{ ' ' }}
+    {{
+      t('signedPosting.vatDeducted', {
+        account: vatDeducted.account,
+        amount: vatDeducted.amount.replace(/\s/g, '\u00a0'),
       })
     }}
   </div>

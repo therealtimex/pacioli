@@ -547,7 +547,36 @@ export function bankAccountInUse(a: BankAccountView): boolean {
 /** Not zero, or not a number (shown rather than hidden). */
 const nonZero = (v: unknown) => toUnits(v) !== 0n;
 
+/** Issue 287: agent-tools/purchaseVatCheck.ts, as get_purchase_vat_check. */
+export interface PurchaseVatRow {
+  schemaName: string;
+  name: string;
+  date: string;
+  party: string | null;
+  kinds: ('cost' | 'goods' | 'asset' | 'prepaid' | 'entry')[];
+  amount: string;
+  notes: string[];
+  closed: boolean;
+  /** An entry that moved this much more than its purchases have to move. */
+  tooMuch?: true;
+}
+export interface PurchaseVatView {
+  toCost: { rows: PurchaseVatRow[]; total: string };
+  toDeduct: { rows: PurchaseVatRow[]; total: string };
+  balance133: string;
+  /** What entries moved too much from 133 to the cost. */
+  movedTooMuch?: string;
+  /** One of `toCost` is dated before this financial year. */
+  earlierYear?: true;
+  /** The same of `toDeduct`. */
+  earlierYearToDeduct?: true;
+  /** 133 also has VAT from before this day: see the check's file. */
+  earlierVatBefore?: string;
+}
+
 export interface VatListView {
+  /** issue 287: the owner hasn't saved the VAT method. */
+  vatMethodNotSaved?: { message: string; before?: string };
   kind: 'sales' | 'purchase';
   fromDate: string;
   toDate: string;

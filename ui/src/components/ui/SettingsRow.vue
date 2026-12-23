@@ -11,7 +11,7 @@
  *   said politely; with an `error` it stays open and says why. With
  *   `fieldError` (the page says why at a field: task set3, set1 FU 6) it
  *   stays open too, with no Alert and no "Saved", the reason kept; the
- *   page focuses the field. Cancel
+ *   page focuses the field. `noReason`: the row asks for none. Cancel
  *   closes it and drops the edits. `readOnly` (a viewer): no Change.
  * - `agent`: read only, "Set by your agent"; `to` and `linkLabel` link
  *   where it is managed.
@@ -71,6 +71,8 @@ const props = withDefaults(
      * reason's own refusal still shows when it's empty too.
      */
     check?: () => boolean;
+    /** change: no reason is asked (issue 287: a first choice). */
+    noReason?: boolean;
     /** change: this sign-in can't change it. */
     readOnly?: boolean;
     /** change: open when it first shows (a page that opens one row). */
@@ -97,6 +99,7 @@ const props = withDefaults(
     fieldError: false,
     saved: '',
     check: undefined,
+    noReason: false,
     readOnly: false,
     startOpen: false,
     focusChecked: '',
@@ -179,7 +182,7 @@ function save() {
   tried.value = true;
   busy.value = false;
   if (props.check && !props.check()) return;
-  if (!reason.value.trim()) {
+  if (!props.noReason && !reason.value.trim()) {
     void focusAfter(`#${id('reason')}`);
     return;
   }
@@ -312,7 +315,7 @@ defineExpose({ start, close: () => shut(false) });
         >{{ t('settingsRow.busy') }}</Notice
       >
       <slot />
-      <div class="ui-setting-field">
+      <div v-if="!noReason" class="ui-setting-field">
         <Label :for="id('reason')">{{ t('settings.reason') }}</Label>
         <Textarea
           :id="id('reason')"

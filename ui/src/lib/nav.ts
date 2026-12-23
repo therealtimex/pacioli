@@ -216,6 +216,14 @@ const REPORTS: Link[] = [
     part: 'tax',
     about: 'nav.about.vatReturn',
   },
+  // issue 287: purchases whose VAT isn't where the VAT method puts it.
+  {
+    to: '/purchase-vat',
+    key: 'nav.purchaseVat',
+    vietnam: true,
+    part: 'tax',
+    about: 'nav.about.purchaseVat',
+  },
   // issue 109 (task vn11): the contractor tax return 01/NTNN, by month.
   {
     to: '/contractor-return',
@@ -1089,6 +1097,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   bank: 'bank.title',
   vat: 'vat.title',
   'vat-return': 'vatReturn.title',
+  'purchase-vat': 'purchaseVat.title',
   'gst-f5-return': 'gstF5.title',
   // issue 120 (task inf0, lic): the owner confirms older invoices' UEN.
   'invoicenow-confirm': 'invoiceNowConfirm.title',
@@ -1303,6 +1312,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   // Task ga6 (Product/UX ga6 Q6): a three-column statement.
   'member-business': '48',
   'vat-return': '48',
+  'purchase-vat': '72',
   'contractor-return': '48',
   'cit-quarters': '48',
   'cit-return': '48',

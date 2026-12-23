@@ -11,6 +11,8 @@
  * - Household tax status (task 112): change, the same call as the
  *   Household page's form had (`householdTaxStatus`); the page keeps its
  *   status line and links here (one editor, two ways in).
+ * - VAT method (issue 287): change (VatMethodRow), for a company whose type
+ *   or tax group doesn't decide it.
  * - CIT return choices (task set2): open, to the CIT return, only where the
  *   menu shows that page (Vietnam, not a household: a household files no
  *   CIT, S2-2).
@@ -52,8 +54,9 @@ import Label from './ui/Label.vue';
 import SettingsGroup from './ui/SettingsGroup.vue';
 import SettingsRow from './ui/SettingsRow.vue';
 import SgCitListsRow from './SgCitListsRow.vue';
+import InputVatChangeNote from './InputVatChangeNote.vue';
 import VatCutRow from './VatCutRow.vue';
-
+import VatMethodRow from './VatMethodRow.vue';
 
 const props = defineProps<{
   microGroup: MicroTaxGroupSettings | null;
@@ -79,6 +82,10 @@ const props = defineProps<{
   } | null;
   /** issue 258: Vietnam's 8 % VAT rate; null: no row. */
   vatCut?: ApprovalSettings['vatCut'] | null;
+  /** issue 287: the VAT method; null: the type or the tax group decides. */
+  vatMethod?: ApprovalSettings['vatMethod'] | null;
+  /** issue 287: since the company last stopped or started deducting VAT. */
+  inputVatChange?: ApprovalSettings['inputVatChange'] | null;
   owner: boolean;
   /** After a save, the page reads the settings again. */
   reload: () => Promise<boolean>;
@@ -92,9 +99,12 @@ const any = computed(
       props.cit ||
       props.taxDep ||
       props.vatCut ||
+      props.vatMethod ||
       props.sgCit
     )
 );
+
+const methodRow = ref<{ start(): void } | null>(null);
 
 /* ------------------------------------------------------------ tax group */
 const groupRow = ref<{ start(): void } | null>(null);
@@ -428,6 +438,7 @@ const taxDepTo = computed(() => {
 defineExpose({
   openStatus: () => statusRow.value?.start(),
   openGroup: () => groupRow.value?.start(),
+  openMethod: () => methodRow.value?.start(),
 });
 </script>
 
@@ -438,6 +449,17 @@ defineExpose({
     :title="t('settings.group.tax')"
     data-group="tax"
   >
+    <VatMethodRow
+      v-if="vatMethod"
+      ref="methodRow"
+      :value="vatMethod"
+      :owner="owner"
+      :reload="reload"
+    >
+      <template v-if="inputVatChange" #after
+        ><InputVatChangeNote :change="inputVatChange"
+      /></template>
+    </VatMethodRow>
     <VatCutRow v-if="vatCut" :value="vatCut" :owner="owner" :reload="reload" />
     <SettingsRow
       v-if="microGroup"
@@ -464,6 +486,9 @@ defineExpose({
           microGroupLine
         }}</span></template
       >
+      <template v-if="inputVatChange && !vatMethod" #body
+        ><InputVatChangeNote :change="inputVatChange"
+      /></template>
       <fieldset class="space-y-2">
         <legend class="text-sm font-medium mb-1">
           {{ t('settings.microGroup.choose') }}
@@ -521,6 +546,9 @@ defineExpose({
       @open="openStatus"
       @save="saveStatus"
     >
+      <template v-if="inputVatChange && !vatMethod && !microGroup" #body
+        ><InputVatChangeNote :change="inputVatChange"
+      /></template>
       <!-- issue 112 (task vn12): the two methods side by side. -->
       <template #help>
         {{ t('settings.household.what') }}

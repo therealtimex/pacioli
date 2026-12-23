@@ -262,6 +262,85 @@ test('task ga4: a failed read is StateBlock’s error, in words without the code
   }
 });
 
+test('issue 287: a return whose VAT method isn’t saved says so before Download and Print', async (t) => {
+  signIn();
+  const sample = await import('../gallery/sample/citReturn');
+  const cit = (v: string) =>
+    v === 'cit-return'
+      ? { citReturn: sample.CIT_RETURN_PAYABLE }
+      : v === 'cit-return-choices'
+      ? { citReturnChoices: null, cooperativeRevenueMethodAttested: false }
+      : v === 'accounts'
+      ? { accounts: [] }
+      : {};
+  const cases: [string, string, string, string, (v: string) => unknown][] = [
+    ...(['VatReturn.vue', 'CitQuarters.vue'] as const).map((file) => {
+      const p = PAGES.find((x) => x.file === file)!;
+      const vat = file === 'VatReturn.vue';
+      return [
+        file,
+        p.route,
+        vat ? 'vatReturn' : 'citQuarters',
+        vat ? 'vat-return-print' : 'cit-quarters-print',
+        p.answer,
+      ] as [string, string, string, string, (v: string) => unknown];
+    }),
+    [
+      'CitReturn.vue',
+      '/cit-return?year=2026',
+      'citReturn',
+      'cit-return-print',
+      cit,
+    ],
+  ];
+  for (const [file, route, key, print, answer] of cases)
+    for (const before of [undefined, '2026-10-15', null]) {
+      const { api } = stubApi((v) => {
+        const a = answer(v) as Record<string, unknown>;
+        if (!a?.[key] || before === null) return a;
+        return {
+          ...a,
+          [key]: {
+            ...(a[key] as object),
+            vatMethodNotSaved: { message: 'm', ...(before ? { before } : {}) },
+          },
+        };
+      });
+      const m = await mountPage(path.join(pages, file), {
+        route,
+        mocks: mocks(api),
+      });
+      try {
+        await settle(10);
+        t.ok(m.one(print), `${file}: Print`);
+        const said = flat(m.one('vat-method-not-saved'));
+        if (before === null) {
+          t.equal(said, '', `${file}: saved, no line`);
+          continue;
+        }
+        t.ok(
+          m.before('vat-method-not-saved', print),
+          `${file}: read before Print`
+        );
+        t.ok(
+          headerHas(m.root, 'vat-method-not-saved'),
+          `${file}: in the header`
+        );
+        const about = file === 'VatReturn.vue' ? 'vat' : 'cit';
+        t.ok(
+          said.startsWith(
+            before
+              ? en(`vatMethodRow.noteBefore.${about}`).replace('{date}', before)
+              : en(`vatMethodRow.note.${about}`)
+          ),
+          said
+        );
+      } finally {
+        m.unmount();
+      }
+    }
+});
+
 test('task ga4: the preview is an attention, first under the bar or the header, above every figure; CSV and Print in the header with a form', async (t) => {
   signIn();
   const cases: [string, string, string, string, string][] = [

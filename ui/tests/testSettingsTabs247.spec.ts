@@ -824,6 +824,22 @@ test('issue 247 words: en, vi and pl say every line; no plural-looking key', (t)
   t.end();
 });
 
+test('issue 287: every row Settings can open by a link is one it lets a link open', (t) => {
+  const card = read('components/CompanySettings.vue');
+  const rows = /const FOCUS_ROWS[^{]*\{([\s\S]*?)\n\};/.exec(card)?.[1] ?? '';
+  const keys = [...rows.matchAll(/^ {2}'?([a-z-]+)'?:/gm)].map((m) => m[1]);
+  t.ok(keys.includes('vat-method'), 'the VAT method’s row');
+  const list = read('lib/deviceSettings.ts');
+  const allowed =
+    /SETTINGS_FOCUS_KEYS[^=]*= \[([\s\S]*?)\];/.exec(list)?.[1] ?? '';
+  t.deepEqual(
+    [...allowed.matchAll(/'([a-z-]+)'/g)].map((m) => m[1]).sort(),
+    [...keys].sort(),
+    'the same rows in both'
+  );
+  t.end();
+});
+
 test('issue 247 links into Settings’ rows: the owner’s only', (t) => {
   for (const f of ['pages/CitReturn.vue', 'pages/CitQuarters.vue'])
     t.ok(

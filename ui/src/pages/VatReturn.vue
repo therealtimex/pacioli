@@ -47,6 +47,7 @@ import { reportState, reportsBack } from '../lib/reportPage';
 import Button from '../components/ui/Button.vue';
 import Label from '../components/ui/Label.vue';
 import Notice from '../components/ui/Notice.vue';
+import VatMethodNote from '../components/VatMethodNote.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
 import WholeText from '../components/WholeText.vue';
@@ -226,6 +227,8 @@ const microGroup = useLoad<
  * would say the return isn't the company's, or say nothing.
  */
 const percentDays = computed(() => ret.value?.percentOfRevenueDays ?? []);
+/** Issue 287: the same for the period's days on the direct method. */
+const directDays = computed(() => ret.value?.directMethodDays ?? []);
 const notByDeduction = computed(() => isNotByDeduction(refused.value));
 const notTheirs = computed(() =>
   vatNotTheirsKey(
@@ -276,6 +279,10 @@ watch(period, () => {
           @click="print"
           >{{ t('vatReturn.print') }}</Button
         >
+      </template>
+      <!-- issue 287: read before Download and Print. -->
+      <template v-if="ret?.vatMethodNotSaved" #notice>
+        <VatMethodNote about="vat" :before="ret.vatMethodNotSaved.before" />
       </template>
     </PageHeader>
 
@@ -334,7 +341,7 @@ watch(period, () => {
       >{{ t('vatReturn.preview') }}</Notice
     >
     <Notice
-      v-if="percentDays.length"
+      v-if="percentDays.length || directDays.length"
       level="attention"
       data-test="vat-return-percent-days"
     >
@@ -345,6 +352,20 @@ watch(period, () => {
               from: day(d.fromDate),
               to: day(d.toDate),
               group: String(d.group),
+            })
+          "
+        />
+      </p>
+      <p
+        v-for="d in directDays"
+        :key="d.fromDate"
+        data-test="vat-return-direct-days"
+      >
+        <WholeText
+          :text="
+            t('vatReturn.directDays', {
+              from: day(d.fromDate),
+              to: day(d.toDate),
             })
           "
         />

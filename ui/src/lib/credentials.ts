@@ -118,6 +118,8 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'income-distribution',
   'vat',
   'vat-return',
+  // issue 287: posted purchases whose VAT is in the wrong place.
+  'purchase-vat',
   // issue 120 SG7: Singapore's GST F5 return reads like Vietnam's.
   'gst-f5-return',
   // issue 111 (task vn11): the marked contractors and their terms only.
@@ -427,6 +429,7 @@ const VIEW_WORDS: Record<string, string> = {
   'fixed-assets': 'nav.assets',
   'vat-invoices': 'nav.vat',
   'vat-return': 'nav.vatReturn',
+  'purchase-vat': 'nav.purchaseVat',
   'gst-f5': 'nav.gstF5',
   // issue 235 round 4: read with the VAT return or GST F5 page.
   'tax-filing': 'taxFiling.title',

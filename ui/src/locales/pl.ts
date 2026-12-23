@@ -430,6 +430,11 @@ export default language({
     'signedPosting.movedIn': 'W chwili wniosku ta płatność miała zaksięgować {whole} na {account} i {back} z powrotem. Teraz księguje wpływ {now}, jeden raz. Saldo, rozliczone zadłużenie i odpis są takie same. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
     'signedPosting.movedOut': 'W chwili wniosku ta płatność miała zaksięgować {whole} z {account} i {back} z powrotem. Teraz księguje wypływ {now}, jeden raz. Saldo, rozliczone zadłużenie i odpis są takie same. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
     'signedPosting.movedNone': 'W chwili wniosku ta płatność miała zaksięgować {whole} jako wpływ i wypływ na {account}. Żadne pieniądze nie przepłynęły, więc teraz nic tam nie księguje. Saldo, rozliczone zadłużenie i odpis są takie same. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
+    'signedPosting.vatDirectTitle':
+      'Metoda VAT w Ustawieniach to teraz metoda bezpośrednia, więc ten VAT wchodzi w koszt.',
+    'signedPosting.vatDeductedTitle': 'Firma może teraz odliczyć ten VAT.',
+    'signedPosting.vatDeducted':
+      'W chwili wniosku VAT z tej faktury był w koszcie. Metoda VAT lub grupa podatkowa w Ustawieniach się zmieniła, więc {amount} trafia teraz na {account}. Dług wobec dostawcy jest taki sam. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
     'signedPosting.vatInCostTitle':
       'Pacioli ujmuje teraz VAT, którego nie można odliczyć, w koszcie.',
     'signedPosting.discountMovedTitle': 'Rabat idzie teraz za towarem',
@@ -505,6 +510,7 @@ export default language({
     'batch.itemState.moneyMoved': 'księguje teraz tylko rzeczywisty przepływ',
     'batch.itemState.discountMoved':
       'odejmuje teraz rabat tam, dokąd trafił towar',
+    'batch.itemState.vatDeducted': 'księguje teraz swój VAT do odliczenia',
     'batch.itemState.vatInCost':
       'księguje teraz swój VAT w koszcie',
     'batch.itemState.pricingChanged': 'zmiana cennika',
@@ -853,6 +859,8 @@ export default language({
       'Działalność gospodarstwa domowego nie odlicza VAT od zakupów.',
     'vatNotDeducted.who.landlord':
       'Osoba fizyczna wynajmująca nieruchomości nie odlicza VAT od zakupów.',
+    'vatNotDeducted.who.direct':
+      'Firma rozlicza VAT metodą bezpośrednią, więc nie odlicza VAT od zakupów.',
     'vatNotDeducted.puts':
       'Ten dokument księguje {amount} na koncie 133, jakby można go było odliczyć. Ten VAT należy do kosztu.',
     'vatNotDeducted.putsMany':
@@ -920,6 +928,122 @@ export default language({
       'Pokaż wszystkie ({n})',
     'vatCutRow.fewer':
       'Pokaż mniej',
+    'vatMethodRow.title': 'Metoda rozliczania VAT',
+    'vatMethodRow.notSaved':
+      'Nie zapisano. Zakupy są księgowane tak, jakby firma odliczała VAT.',
+    'vatMethodRow.saved': '{method}, od {date}.',
+    'vatMethodRow.savedNow': 'Zapisano: {method}, od {date}.',
+    'vatMethodRow.name.deduction': 'Metoda odliczenia',
+    'vatMethodRow.name.direct': 'Metoda bezpośrednia',
+    'vatMethodRow.option.deduction':
+      'Metoda odliczenia. Od VAT ze sprzedaży odejmuje się VAT z zakupów.',
+    'vatMethodRow.option.direct':
+      'Metoda bezpośrednia. VAT to procent od przychodu. VAT z zakupów jest częścią kosztu.',
+    'vatMethodRow.choose': 'Wybierz metodę rozliczania VAT',
+    'vatMethodRow.notSure':
+      'Nie masz pewności? Sprawdź ostatnią deklarację VAT: formularz 01/GTGT to metoda odliczenia, a 04/GTGT to metoda bezpośrednia. Jeśli firma nie złożyła jeszcze żadnej, zapytaj księgowego.',
+    'vatMethodRow.required': 'Wybierz jedną z dwóch metod.',
+    'vatMethodRow.from': 'Obowiązuje od',
+    'vatMethodRow.january':
+      'Zmiana zwykle obowiązuje od 1 stycznia. Uzgodnij dzień z księgowym.',
+    'vatMethodRow.firstDay':
+      'Firma wcześniej stosowała drugą metodę? Wybierz dzień, od którego obowiązuje ta.',
+    'vatMethodRow.wrongDay':
+      'Wybierz {date} albo pierwszy dzień późniejszego miesiąca.',
+    'vatMethodRow.firstReason': 'Pierwszy wybór metody VAT',
+    'vatMethodRow.months.direct':
+      'To zmienia deklarację VAT za {months}: Pacioli nie sporządzi już formularza 01/GTGT za te miesiące.',
+    'vatMethodRow.months.deduction':
+      'To zmienia deklarację VAT za {months}: Pacioli sporządzi formularz 01/GTGT za te miesiące.',
+    'vatMethodRow.filed':
+      'Jeśli za któryś z tych miesięcy złożono 01/GTGT, przed zapisaniem zapytaj księgowego.',
+    'vatMethodRow.filedPurchases':
+      'Jeśli VAT z tych zakupów był w złożonej deklaracji 01/GTGT, przed zapisaniem zapytaj księgowego.',
+    'vatMethodRow.left':
+      'Do {date} nie odliczono {amount} VAT. Kwota powinna być równa [43] z ostatniej deklaracji. Zapytaj księgowego, gdzie ją ująć.',
+    'vatMethodRow.started':
+      'VAT od zakupów sprzed {date} zostaje w ich koszcie, także dla towarów w magazynie. Nie można go odliczyć.',
+    'vatMethodRow.noteBefore.vat':
+      'Metoda VAT nie jest zapisana dla dni przed {date}. Są liczone tak, jakby firma odliczała VAT.',
+    'vatMethodRow.noteBefore.cit':
+      'Metoda VAT nie jest zapisana dla dni przed {date}. Jeśli firma stosowała wtedy metodę bezpośrednią, VAT od jej zakupów należy do kosztów, a ten podatek może być zawyżony.',
+    'vatMethodRow.note.vat': 'Sporządzono tak, jakby firma odliczała VAT.',
+    'vatMethodRow.note.cit':
+      'Jeśli firma rozlicza VAT metodą bezpośrednią, VAT z zakupów należy do kosztów, a ten podatek może być za wysoki.',
+    'nav.purchaseVat': 'VAT z zakupów do sprawdzenia',
+    'nav.about.purchaseVat':
+      'Zaksięgowane zakupy, których VAT jest w złym miejscu dla tej metody.',
+    'purchaseVat.title': 'VAT z zakupów do sprawdzenia',
+    'purchaseVat.intro':
+      'Dla księgowego: zaksięgowane zakupy, których VAT nie jest tam, gdzie umieszcza go metoda VAT. Nic nie zmienia się samo.',
+    'purchaseVat.none':
+      'VAT każdego zaksięgowanego zakupu jest we właściwym miejscu.',
+    'purchaseVat.toCost': 'VAT do przeniesienia w koszty',
+    'purchaseVat.balance': 'Na koncie 133 jest teraz {amount}.',
+    'purchaseVat.lower':
+      'Na koncie 133 jest mniej niż na tej liście. Część już przeniesiono lub rozliczono zapisem niepowiązanym z zakupem. Sprawdź to najpierw, aby niczego nie przenieść dwa razy.',
+    'purchaseVat.earlier':
+      'Na koncie 133 jest też VAT sprzed {date}, więc saldo nie pokazuje, co już przeniesiono. Poszukaj zapisów niepowiązanych z zakupem, aby niczego nie przenieść dwa razy.',
+    'purchaseVat.steps': 'Co zrobić',
+    'purchaseVat.askFirst':
+      'Najpierw trzy pytania: czy złożono deklarację 01/GTGT za ten miesiąc lub kwartał? Czy miesiąc jest zamknięty? Czy złożono zeznanie podatkowe za ten rok? Jeśli choć raz odpowiedź brzmi „tak”, decyduje księgowy i niczego się nie anuluje.',
+    'purchaseVat.again':
+      'Trzy razy „nie”: anuluj fakturę (najpierw jej płatności i faktury korygujące; przyjęcie zostaje) i zapisz ją ponownie tak, jak wystawił ją dostawca, z jej datami. VAT trafi wtedy w koszt.',
+    'purchaseVat.entry':
+      'W przeciwnym razie księgowy robi zapis w otwartym miesiącu: po stronie Ma konta 1331, powiązany z zakupem, który wtedy znika z listy.',
+    'purchaseVat.earlierYear':
+      'Koszt wcześniejszego roku obrotowego nie jest po prostu kosztem tego roku. Księgowy może skorygować zeznanie za tamten rok.',
+    'purchaseVat.step.cost':
+      'po stronie Wn konta kosztów, na które trafił zakup.',
+    'purchaseVat.step.goods':
+      'część już sprzedana: Wn 632. Reszta: wydaj towar z magazynu i przyjmij ponownie w cenie z VAT, oba razy z kontem 1331; nigdy zapisem na koncie zapasów. Dokumentu magazynowego nie można powiązać. Lista odejmuje go sama, od najstarszej faktury.',
+    'purchaseVat.step.asset':
+      'po stronie Wn konta środka trwałego, na które trafił zakup. Potem wprowadź VAT jako osobny środek trwały, z tym samym pierwszym dniem i okresem.',
+    'purchaseVat.step.prepaid':
+      'Wn 242. Potem utwórz z tego zapisu drugi harmonogram.',
+    'purchaseVat.step.entry':
+      'po stronie Wn konta, na które trafił koszt, z powiązaniem do tego zapisu. Dla towarów: jak w punkcie o towarach.',
+    'purchaseVat.kind.cost': 'Usługi i koszty',
+    'purchaseVat.kind.goods': 'Towary',
+    'purchaseVat.kind.asset': 'Środek trwały',
+    'purchaseVat.kind.prepaid': 'Koszt rozliczany w czasie',
+    'purchaseVat.kind.entry': 'Zapis księgowy',
+    'purchaseVat.toDeduct': 'VAT do przeniesienia z kosztu',
+    'purchaseVat.deductAgain':
+      'Te faktury zaksięgowano, gdy zapisana była inna metoda. Trzy razy „nie”: anuluj każdą i zapisz ją ponownie. VAT trafi wtedy na konto 133. W przeciwnym razie księgowy decyduje, czy ten VAT można jeszcze odliczyć, i robi zapis w otwartym miesiącu: po stronie Wn konta 1331, powiązany z zakupem, który wtedy znika z listy.',
+    'purchaseVat.tooMuch': 'przeniesiono za dużo',
+    'purchaseVat.debitBack':
+      'Zapis oznaczony „przeniesiono za dużo”: przeniósł o tyle więcej, niż wymagają teraz powiązane z nim zakupy, na przykład dlatego, że jeden z nich zwrócono. Najpierw sprawdź, czy zapis nie przeniósł też VAT z zakupu, z którym nie jest powiązany. Jeśli tak, niczego nie zmieniaj, także przy tamtym zakupie, i powiedz o tym księgowemu: trzeba powiązać oba zakupy. Jeśli nie, a trzy odpowiedzi dla miesiąca tego zapisu brzmią „nie”, anuluj zapis i zrób go ponownie, jeśli nadal jest coś do przeniesienia. W przeciwnym razie księgowy robi zapis odwrotny w otwartym miesiącu, na pokazaną kwotę i na koncie użytym w tamtym zapisie: po stronie Wn konta 1331, powiązany z tamtym zapisem, który wtedy znika z listy. Lista nie pokazuje towarów wydanych z magazynu i przyjętych ponownie po cenie z VAT. Jeśli metodę VAT lub grupę podatkową później poprawiono, powiedz o nich księgowemu.',
+    'purchaseVat.creditBack':
+      'Zapis oznaczony „przeniesiono za dużo”: przeniósł o tyle więcej, niż wymagają teraz powiązane z nim zakupy, na przykład dlatego, że jeden z nich zwrócono. Najpierw sprawdź, czy zapis nie przeniósł też VAT z zakupu, z którym nie jest powiązany. Jeśli tak, niczego nie zmieniaj, także przy tamtym zakupie, i powiedz o tym księgowemu: trzeba powiązać oba zakupy. Jeśli nie, a trzy odpowiedzi dla miesiąca tego zapisu brzmią „nie”, anuluj zapis i zrób go ponownie, jeśli nadal jest coś do przeniesienia. W przeciwnym razie księgowy robi zapis odwrotny w otwartym miesiącu, na pokazaną kwotę i na koncie użytym w tamtym zapisie: po stronie Ma konta 1331, powiązany z tamtym zapisem, który wtedy znika z listy.',
+    'purchaseVat.document': 'Dokument',
+    'purchaseVat.date': 'Data',
+    'purchaseVat.supplier': 'Dostawca',
+    'purchaseVat.what': 'Co to było',
+    'purchaseVat.vat': 'VAT',
+    'purchaseVat.total': 'Razem',
+    'purchaseVat.closed': 'Miesiąc zamknięty',
+    'purchaseVat.lessNote': 'po odjęciu faktury korygującej',
+    'vatMethodRow.purchases.direct.one':
+      '{count} zaksięgowany zakup zachowa VAT ({amount}) na koncie 133. Po zapisaniu znajdziesz go w Raportach: „VAT z zakupów do sprawdzenia”.',
+    'vatMethodRow.purchases.direct.few':
+      '{count} zaksięgowane zakupy zachowają VAT ({amount}) na koncie 133. Po zapisaniu znajdziesz je w Raportach: „VAT z zakupów do sprawdzenia”.',
+    'vatMethodRow.purchases.direct.many':
+      '{count} zaksięgowanych zakupów zachowa VAT ({amount}) na koncie 133. Po zapisaniu znajdziesz je w Raportach: „VAT z zakupów do sprawdzenia”.',
+    'vatMethodRow.purchases.direct.other':
+      '{count} zaksięgowanego zakupu zachowa VAT ({amount}) na koncie 133. Po zapisaniu znajdziesz je w Raportach: „VAT z zakupów do sprawdzenia”.',
+    'vatMethodRow.purchases.deduction.one':
+      '{count} zaksięgowany zakup zachowa VAT ({amount}) w koszcie. Po zapisaniu znajdziesz go w Raportach: „VAT z zakupów do sprawdzenia”.',
+    'vatMethodRow.purchases.deduction.few':
+      '{count} zaksięgowane zakupy zachowają VAT ({amount}) w koszcie. Po zapisaniu znajdziesz je w Raportach: „VAT z zakupów do sprawdzenia”.',
+    'vatMethodRow.purchases.deduction.many':
+      '{count} zaksięgowanych zakupów zachowa VAT ({amount}) w koszcie. Po zapisaniu znajdziesz je w Raportach: „VAT z zakupów do sprawdzenia”.',
+    'vatMethodRow.purchases.deduction.other':
+      '{count} zaksięgowanego zakupu zachowa VAT ({amount}) w koszcie. Po zapisaniu znajdziesz je w Raportach: „VAT z zakupów do sprawdzenia”.',
+    'purchaseVat.count.one': '{count} dokument, {amount} VAT.',
+    'purchaseVat.count.few': '{count} dokumenty, {amount} VAT.',
+    'purchaseVat.count.many': '{count} dokumentów, {amount} VAT.',
+    'purchaseVat.count.other': '{count} dokumentu, {amount} VAT.',
     'vatCutRow.title':
       'Stawka VAT 8%',
     'vatCutRow.applies':
@@ -2660,8 +2784,12 @@ export default language({
     'vatReturn.refused.notByDeduction': 'Grupa podatkowa {group} płaci VAT jako procent przychodu, więc ta firma nie składa 01/GTGT, deklaracji metody odliczeń. Składa 04/GTGT (nazwa formularza to wersja wstępna do potwierdzenia przez księgowego), której Pacioli jeszcze nie przygotowuje.',
     'vatReturn.refused.household': 'Gospodarstwo domowe prowadzące działalność nie stosuje metody odliczeń, więc nie składa 01/GTGT. Deklaruje VAT na formularzu 01/CNKD (nazwa formularza to wersja wstępna do potwierdzenia przez księgowego).',
     'vatReturn.refused.landlord': 'Osoba wynajmująca nie stosuje metody odliczeń, więc nie składa 01/GTGT. VAT od czynszu deklaruje się na 01/BĐS, na stronie Najem i podatki.',
+    'vatReturn.refused.direct':
+      'Firma rozlicza VAT metodą bezpośrednią, więc nie składa 01/GTGT, deklaracji metody odliczeń. Składa 04/GTGT (nazwa formularza to wersja wstępna do potwierdzenia przez księgowego), której Pacioli jeszcze nie przygotowuje.',
     'vatReturn.vatInCost': '{amount} VAT dotyczy zakupów z dni, w których firma nie mogła go odliczyć. Jest ujęty w ich koszcie, więc nie ma go w [24] ani [25]. Ich wartość bez VAT jest w [23].',
     'vatReturn.percentDays': 'Od {from} do {to} firma była w grupie podatkowej {group}, która płaci VAT jako procent przychodu. Kwoty w tej deklaracji obejmują te dni.',
+    'vatReturn.directDays':
+      'Od {from} do {to} firma rozliczała VAT metodą bezpośrednią. Kwoty w tej deklaracji obejmują te dni.',
     'vatReturn.percentDaysAsk': 'Zanim użyjesz tej deklaracji, zapytaj księgowego, jak je rozliczyć.',
     'vatReturn.refused.notVietnam': 'Deklaracja VAT 01/GTGT jest dla wietnamskiej firmy, której plan kont ma konta 1331 i 33311 (okólnik 133 lub okólnik 99).',
     'vatReturn.notTheirs.microNoGroup': 'Do tego okresu nie ma zastosowania żadna grupa podatkowa: grupy 1 i 2 płacą VAT jako procent przychodu (04/GTGT), grupy 3 i 4 metodą odliczeń (01/GTGT, odczytywana tutaj). Nazwy formularzy to wersja wstępna do potwierdzenia przez księgowego.',
@@ -10518,6 +10646,7 @@ export default language({
     'settings.log.action.withdraw_cooperative_year': "Wycofano ustalenia do podziału dochodu roku: {name}",
     'settings.log.action.withdraw_cooperative_member': "Wycofano członka spółdzielni: {name}",
     'settings.log.action.withdraw_cooperative_charter': "Wycofano zasady statutu",
+    'settings.log.action.set_vat_method': "Ustawiono metodę VAT",
     'settings.log.action.set_tax_depreciation': "Ustawiono amortyzację podatkową",
     'settings.log.action.set_shareholding': "Ustawiono udziały",
     'settings.log.action.set_sg_cit_choices': "Ustawiono listy kont do formularza C-S",

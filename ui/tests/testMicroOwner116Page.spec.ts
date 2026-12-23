@@ -426,6 +426,48 @@ test('issue 116: a VAT return with days in group 1 or 2 names them, whichever gr
   t.end();
 });
 
+test('issue 287: the VAT return page and the direct method: all of the period, or some days', async (t) => {
+  const refusal = {
+    'vat-return': new ApiError(409, 'BUSINESS_RULE_VIOLATION', 'no', {
+      reason: 'VAT_RETURN_NOT_BY_DEDUCTION',
+      vatMethod: 'direct',
+    }),
+  };
+  for (const lang of LANGS) {
+    signedIn({ lang, type: 'tt133' });
+    const { page } = await open(
+      'VatReturn.vue',
+      '/vat-return?period=2027-02',
+      refusal
+    );
+    t.equal(
+      squash(page.text('vat-return-refused')),
+      wordsOf(lang)['vatReturn.refused.direct'],
+      `${lang}: no tax group without a number`
+    );
+    t.notOk(page.one('vat-return-preview'), `${lang}: nothing to review`);
+    page.unmount();
+  }
+  const sample = (await import('../gallery/sample/vatReturn')) as Any;
+  const ret = Object.values(sample).find(
+    (v: Any) => v && typeof v === 'object' && v.form === '01/GTGT'
+  ) as Any;
+  signedIn({ type: 'tt133' });
+  const { page } = await open('VatReturn.vue', '/vat-return?period=2027-02', {
+    'vat-return': {
+      vatReturn: {
+        ...ret,
+        directMethodDays: [{ fromDate: '2027-02-15', toDate: '2027-02-28' }],
+      },
+    },
+  });
+  const said = squash(page.text('vat-return-percent-days'));
+  t.ok(said.includes('From 2027-02-15 to 2027-02-28 the company was on'), said);
+  t.ok(said.includes(wordsOf('en')['vatReturn.percentDaysAsk']));
+  page.unmount();
+  t.end();
+});
+
 test('issue 287: the VAT return page says a household’s and a landlord’s own form', async (t) => {
   for (const lang of LANGS)
     for (const type of ['household', 'landlord'] as const) {

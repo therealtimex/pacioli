@@ -402,6 +402,12 @@ export default language({
     'signedPosting.movedIn': 'Khi gửi duyệt, khoản thanh toán này sẽ ghi {whole} vào {account} rồi ghi {back} ra lại. Nay chỉ ghi một lần {now} vào. Số dư, số nợ được thanh toán và khoản xóa nợ không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
     'signedPosting.movedOut': 'Khi gửi duyệt, khoản thanh toán này sẽ ghi {whole} ra khỏi {account} rồi ghi {back} vào lại. Nay chỉ ghi một lần {now} ra. Số dư, số nợ được thanh toán và khoản xóa nợ không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
     'signedPosting.movedNone': 'Khi gửi duyệt, khoản thanh toán này sẽ ghi {whole} vào và ra {account}. Không có tiền thực thu, thực chi, nên nay không ghi gì vào tài khoản đó. Số dư, số nợ được thanh toán và khoản xóa nợ không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
+    'signedPosting.vatDirectTitle':
+      'Phương pháp tính thuế GTGT trong Cài đặt nay là trực tiếp, nên khoản thuế này vào chi phí hoặc giá gốc.',
+    'signedPosting.vatDeductedTitle':
+      'Công ty nay được khấu trừ khoản thuế GTGT này.',
+    'signedPosting.vatDeducted':
+      'Khi gửi duyệt, thuế GTGT của hóa đơn này nằm trong chi phí hoặc giá gốc. Phương pháp tính thuế hoặc nhóm thuế trong Cài đặt đã thay đổi, nên {amount} nay ghi vào {account}. Số nợ nhà cung cấp không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
     'signedPosting.vatInCostTitle':
       'Pacioli nay tính thuế GTGT không được khấu trừ vào chi phí hoặc giá gốc.',
     'signedPosting.discountMovedTitle': 'Chiết khấu nay đi theo hàng',
@@ -468,6 +474,7 @@ export default language({
     'batch.itemState.moneyMoved': 'nay chỉ ghi số tiền thực thu, thực chi',
     'batch.itemState.discountMoved':
       'nay trừ chiết khấu theo nơi hàng đã đến',
+    'batch.itemState.vatDeducted': 'nay ghi thuế GTGT để được khấu trừ',
     'batch.itemState.vatInCost':
       'nay ghi thuế GTGT vào chi phí hoặc giá gốc',
     'batch.itemState.pricingChanged': 'giá đã thay đổi',
@@ -740,6 +747,8 @@ export default language({
       'Hộ kinh doanh không được khấu trừ thuế GTGT đầu vào.',
     'vatNotDeducted.who.landlord':
       'Cá nhân cho thuê bất động sản không được khấu trừ thuế GTGT đầu vào.',
+    'vatNotDeducted.who.direct':
+      'Công ty tính thuế GTGT theo phương pháp trực tiếp nên không được khấu trừ thuế GTGT đầu vào.',
     'vatNotDeducted.puts':
       'Chứng từ này ghi {amount} vào tài khoản 133 như thể được khấu trừ. Khoản thuế này phải tính vào chi phí hoặc giá gốc.',
     'vatNotDeducted.putsMany':
@@ -807,6 +816,107 @@ export default language({
       'Xem tất cả {n}',
     'vatCutRow.fewer':
       'Thu gọn',
+    'vatMethodRow.title': 'Phương pháp tính thuế GTGT',
+    'vatMethodRow.notSaved':
+      'Chưa lưu. Hóa đơn mua vào đang được ghi như thể công ty được khấu trừ thuế GTGT.',
+    'vatMethodRow.saved': '{method}, từ ngày {date}.',
+    'vatMethodRow.savedNow': 'Đã lưu: {method}, từ ngày {date}.',
+    'vatMethodRow.name.deduction': 'Phương pháp khấu trừ',
+    'vatMethodRow.name.direct': 'Phương pháp trực tiếp',
+    'vatMethodRow.option.deduction':
+      'Phương pháp khấu trừ. Lấy thuế GTGT bán ra trừ thuế GTGT mua vào.',
+    'vatMethodRow.option.direct':
+      'Phương pháp trực tiếp. Thuế GTGT tính theo tỷ lệ % trên doanh thu. Thuế GTGT mua vào tính vào chi phí hoặc giá gốc.',
+    'vatMethodRow.choose': 'Chọn phương pháp tính thuế GTGT',
+    'vatMethodRow.notSure':
+      'Chưa rõ? Xem tờ khai thuế GTGT gần nhất: mẫu 01/GTGT là phương pháp khấu trừ, mẫu 04/GTGT là phương pháp trực tiếp. Nếu chưa nộp tờ khai nào, hãy hỏi kế toán.',
+    'vatMethodRow.required': 'Hãy chọn một trong hai phương pháp.',
+    'vatMethodRow.from': 'Áp dụng từ ngày',
+    'vatMethodRow.january':
+      'Thông thường, phương pháp mới áp dụng từ ngày 1 tháng 1. Hãy hỏi kế toán về ngày này.',
+    'vatMethodRow.firstDay':
+      'Trước đây công ty dùng phương pháp kia? Hãy chọn ngày bắt đầu áp dụng phương pháp này.',
+    'vatMethodRow.wrongDay':
+      'Hãy chọn ngày {date}, hoặc ngày đầu của một tháng sau đó.',
+    'vatMethodRow.firstReason': 'Chọn phương pháp tính thuế GTGT lần đầu',
+    'vatMethodRow.months.direct':
+      'Việc này làm thay đổi tờ khai thuế GTGT kỳ {months}: Pacioli không còn lập mẫu 01/GTGT cho các tháng đó.',
+    'vatMethodRow.months.deduction':
+      'Việc này làm thay đổi tờ khai thuế GTGT kỳ {months}: Pacioli lập mẫu 01/GTGT cho các tháng đó.',
+    'vatMethodRow.filed':
+      'Nếu đã nộp tờ khai 01/GTGT cho một trong các tháng này, hãy hỏi kế toán trước khi lưu.',
+    'vatMethodRow.filedPurchases':
+      'Nếu đã kê khai thuế GTGT của các chứng từ mua này trên tờ khai 01/GTGT, hãy hỏi kế toán trước khi lưu.',
+    'vatMethodRow.left':
+      'Còn {amount} thuế GTGT chưa khấu trừ hết đến ngày {date}. Số này phải bằng chỉ tiêu [43] trên tờ khai cuối cùng. Hãy hỏi kế toán về cách xử lý.',
+    'vatMethodRow.started':
+      'Thuế GTGT của hàng hóa, dịch vụ mua trước ngày {date} vẫn nằm trong chi phí hoặc giá gốc, kể cả hàng còn tồn kho. Khoản này không được khấu trừ.',
+    'vatMethodRow.noteBefore.vat':
+      'Chưa lưu phương pháp tính thuế GTGT cho thời gian trước ngày {date}. Thời gian đó được tính như thể công ty được khấu trừ thuế GTGT.',
+    'vatMethodRow.noteBefore.cit':
+      'Chưa lưu phương pháp tính thuế GTGT cho thời gian trước ngày {date}. Nếu khi đó công ty tính thuế GTGT theo phương pháp trực tiếp, thuế GTGT mua vào thuộc chi phí, và số thuế này có thể đang cao hơn mức đúng.',
+    'vatMethodRow.note.vat': 'Lập như thể công ty được khấu trừ thuế GTGT.',
+    'vatMethodRow.note.cit':
+      'Nếu công ty tính thuế GTGT theo phương pháp trực tiếp, thuế GTGT mua vào thuộc chi phí, và số thuế này có thể đang cao hơn mức đúng.',
+    'nav.purchaseVat': 'Thuế GTGT mua vào cần kiểm tra',
+    'nav.about.purchaseVat':
+      'Chứng từ mua đã ghi sổ có thuế GTGT chưa đúng chỗ theo phương pháp tính thuế.',
+    'purchaseVat.title': 'Thuế GTGT mua vào cần kiểm tra',
+    'purchaseVat.intro':
+      'Dành cho kế toán: chứng từ mua đã ghi sổ có thuế GTGT chưa đúng chỗ theo phương pháp tính thuế. Pacioli không tự sửa gì.',
+    'purchaseVat.none':
+      'Mọi chứng từ mua đã ghi sổ đều có thuế GTGT đúng chỗ.',
+    'purchaseVat.toCost': 'Thuế GTGT cần chuyển vào chi phí hoặc giá gốc',
+    'purchaseVat.balance': 'Tài khoản 133 hiện có {amount}.',
+    'purchaseVat.lower':
+      'Số dư tài khoản 133 thấp hơn tổng danh sách này. Một phần đã được chuyển hoặc bù trừ bằng bút toán chưa liên kết với chứng từ mua. Hãy kiểm tra trước để không chuyển hai lần.',
+    'purchaseVat.earlier':
+      'Tài khoản 133 còn có thuế GTGT của thời gian trước ngày {date}, nên số dư không cho biết khoản nào đã được chuyển. Hãy tìm các bút toán chưa liên kết với chứng từ mua để không chuyển hai lần.',
+    'purchaseVat.steps': 'Cách xử lý',
+    'purchaseVat.askFirst':
+      'Trước hết, ba câu hỏi: đã nộp tờ khai 01/GTGT của tháng hoặc quý đó chưa? Tháng đó đã khóa sổ chưa? Đã nộp quyết toán thuế thu nhập của năm đó chưa? Nếu có một câu trả lời là “rồi”, kế toán quyết định và không hủy chứng từ nào.',
+    'purchaseVat.again':
+      'Nếu cả ba đều chưa: hủy hóa đơn (hủy thanh toán và chứng từ trả lại hàng mua trước; phiếu nhập kho giữ nguyên), rồi ghi lại đúng như hóa đơn của nhà cung cấp, với ngày của nó. Thuế GTGT khi đó vào chi phí hoặc giá gốc.',
+    'purchaseVat.entry':
+      'Trường hợp còn lại, kế toán ghi một bút toán vào tháng chưa khóa sổ: ghi Có 1331 và liên kết với chứng từ mua. Chứng từ đó sẽ ra khỏi danh sách.',
+    'purchaseVat.earlierYear':
+      'Chi phí của năm tài chính trước không đương nhiên là chi phí của năm nay. Kế toán có thể khai bổ sung cho năm đó.',
+    'purchaseVat.step.cost': 'ghi Nợ tài khoản chi phí đã dùng.',
+    'purchaseVat.step.goods':
+      'phần đã bán: ghi Nợ 632. Phần còn lại: xuất kho rồi nhập lại theo giá có thuế GTGT, cả hai đối ứng 1331; không ghi bút toán thẳng vào tài khoản kho. Phiếu kho không liên kết được. Danh sách tự trừ, hóa đơn cũ nhất trước.',
+    'purchaseVat.step.asset':
+      'ghi Nợ tài khoản tài sản đã dùng. Sau đó ghi phần thuế này thành một tài sản riêng, cùng ngày bắt đầu và thời gian khấu hao.',
+    'purchaseVat.step.prepaid':
+      'ghi Nợ 242. Sau đó lập lịch phân bổ thứ hai từ bút toán đó.',
+    'purchaseVat.step.entry':
+      'ghi Nợ tài khoản đã ghi chi phí, và liên kết với bút toán đó. Nếu là hàng hóa, làm theo cách xử lý hàng hóa.',
+    'purchaseVat.kind.cost': 'Chi phí, dịch vụ',
+    'purchaseVat.kind.goods': 'Hàng hóa',
+    'purchaseVat.kind.asset': 'Tài sản cố định',
+    'purchaseVat.kind.prepaid': 'Chi phí trả trước',
+    'purchaseVat.kind.entry': 'Bút toán',
+    'purchaseVat.toDeduct':
+      'Thuế GTGT cần chuyển ra khỏi chi phí',
+    'purchaseVat.deductAgain':
+      'Các hóa đơn này được ghi khi đang lưu phương pháp khác. Nếu cả ba đều chưa: hủy từng hóa đơn rồi ghi lại. Thuế GTGT khi đó vào tài khoản 133. Trường hợp còn lại, kế toán quyết định thuế này còn được khấu trừ hay không và ghi một bút toán vào tháng chưa khóa sổ: ghi Nợ 1331 và liên kết với chứng từ mua. Chứng từ đó sẽ ra khỏi danh sách.',
+    'purchaseVat.tooMuch': 'đã chuyển thừa',
+    'purchaseVat.debitBack':
+      'Với bút toán ghi “đã chuyển thừa”: bút toán đã chuyển nhiều hơn số thuế nay cần chuyển của các chứng từ mua liên kết, ví dụ vì đã trả lại hàng. Trước hết, hãy xem bút toán có chuyển cả thuế của chứng từ mua chưa liên kết không. Nếu có, chưa thay đổi gì, kể cả với chứng từ mua đó, và báo kế toán: cần liên kết cả hai chứng từ. Nếu không, và cả ba câu trả lời cho tháng của bút toán đều là “chưa”, hủy bút toán, rồi ghi lại nếu vẫn còn thuế cần chuyển. Trường hợp còn lại, kế toán ghi bút toán ngược lại vào tháng chưa khóa sổ, theo đúng số tiền hiển thị và trên tài khoản mà bút toán đó đã dùng: ghi Nợ 1331 và liên kết với bút toán đó. Khi đó, bút toán không còn trong danh sách. Hàng đã xuất kho rồi nhập lại theo giá có thuế không có trong danh sách này. Nếu phương pháp tính thuế GTGT hoặc nhóm thuế đã được sửa lại sau đó, hãy báo kế toán về số hàng này.',
+    'purchaseVat.creditBack':
+      'Với bút toán ghi “đã chuyển thừa”: bút toán đã chuyển nhiều hơn số thuế nay cần chuyển của các chứng từ mua liên kết, ví dụ vì đã trả lại hàng. Trước hết, hãy xem bút toán có chuyển cả thuế của chứng từ mua chưa liên kết không. Nếu có, chưa thay đổi gì, kể cả với chứng từ mua đó, và báo kế toán: cần liên kết cả hai chứng từ. Nếu không, và cả ba câu trả lời cho tháng của bút toán đều là “chưa”, hủy bút toán, rồi ghi lại nếu vẫn còn thuế cần chuyển. Trường hợp còn lại, kế toán ghi bút toán ngược lại vào tháng chưa khóa sổ, theo đúng số tiền hiển thị và trên tài khoản mà bút toán đó đã dùng: ghi Có 1331 và liên kết với bút toán đó. Khi đó, bút toán không còn trong danh sách.',
+    'purchaseVat.document': 'Chứng từ',
+    'purchaseVat.date': 'Ngày',
+    'purchaseVat.supplier': 'Nhà cung cấp',
+    'purchaseVat.what': 'Nội dung',
+    'purchaseVat.vat': 'Thuế GTGT',
+    'purchaseVat.total': 'Tổng cộng',
+    'purchaseVat.closed': 'Đã khóa sổ',
+    'purchaseVat.lessNote': 'đã trừ chứng từ trả lại hàng mua',
+    'vatMethodRow.purchases.direct.other':
+      '{count} chứng từ mua đã ghi sổ vẫn để thuế GTGT ({amount}) ở tài khoản 133. Sau khi lưu, xem danh sách tại “Thuế GTGT mua vào cần kiểm tra” trong Báo cáo.',
+    'vatMethodRow.purchases.deduction.other':
+      '{count} chứng từ mua đã ghi sổ vẫn để thuế GTGT ({amount}) trong chi phí hoặc giá gốc. Sau khi lưu, xem danh sách tại “Thuế GTGT mua vào cần kiểm tra” trong Báo cáo.',
+    'purchaseVat.count.other': '{count} chứng từ, {amount} thuế GTGT.',
     'vatCutRow.title':
       'Thuế suất GTGT 8%',
     'vatCutRow.applies':
@@ -2464,8 +2574,12 @@ export default language({
     'vatReturn.refused.notByDeduction': 'Nhóm thuế {group} nộp thuế GTGT theo tỷ lệ % trên doanh thu nên công ty này không kê khai theo mẫu 01/GTGT của phương pháp khấu trừ. Công ty kê khai theo mẫu 04/GTGT (tên mẫu là bản xem trước, cần kế toán xác nhận). Pacioli chưa lập mẫu này.',
     'vatReturn.refused.household': 'Hộ kinh doanh không áp dụng phương pháp khấu trừ nên không kê khai theo mẫu 01/GTGT mà kê khai thuế GTGT theo mẫu 01/CNKD (tên mẫu là bản xem trước, cần kế toán xác nhận).',
     'vatReturn.refused.landlord': 'Cá nhân cho thuê bất động sản không áp dụng phương pháp khấu trừ nên không kê khai theo mẫu 01/GTGT. Thuế GTGT từ tiền thuê kê khai trên mẫu 01/BĐS, ở trang Tiền thuê và thuế.',
+    'vatReturn.refused.direct':
+      'Công ty tính thuế GTGT theo phương pháp trực tiếp nên không kê khai theo mẫu 01/GTGT của phương pháp khấu trừ. Công ty kê khai theo mẫu 04/GTGT (tên mẫu là bản xem trước, cần kế toán xác nhận). Pacioli chưa lập mẫu này.',
     'vatReturn.vatInCost': '{amount} thuế GTGT thuộc các hóa đơn mua vào lập trong thời gian công ty không được khấu trừ. Khoản này đã tính vào chi phí hoặc giá gốc nên không có trong [24] và [25]. Giá trị chưa có thuế của các hóa đơn này có trong [23].',
     'vatReturn.percentDays': 'Từ {from} đến {to}, công ty thuộc nhóm thuế {group}, nộp thuế GTGT theo tỷ lệ % trên doanh thu. Số liệu của tờ khai này gồm cả những ngày đó.',
+    'vatReturn.directDays':
+      'Từ {from} đến {to}, công ty tính thuế GTGT theo phương pháp trực tiếp. Số liệu của tờ khai này gồm cả những ngày đó.',
     'vatReturn.percentDaysAsk': 'Hãy hỏi kế toán cách kê khai những ngày đó trước khi dùng tờ khai này.',
     'vatReturn.refused.notVietnam': 'Tờ khai thuế GTGT 01/GTGT dành cho công ty Việt Nam có tài khoản 1331 và 33311 trong hệ thống tài khoản (Thông tư 133 hoặc Thông tư 99).',
     'vatReturn.notTheirs.microNoGroup': 'Không có nhóm thuế nào áp dụng cho kỳ này: nhóm 1 và nhóm 2 nộp thuế GTGT theo tỷ lệ % trên doanh thu (04/GTGT), nhóm 3 và nhóm 4 theo phương pháp khấu trừ (01/GTGT, đọc ở đây). Tên các mẫu là bản xem trước, cần kế toán xác nhận.',
@@ -9774,6 +9888,7 @@ export default language({
     'settings.log.action.withdraw_cooperative_year': "Đã rút lại nội dung xác định để tách thu nhập của năm: {name}",
     'settings.log.action.withdraw_cooperative_member': "Đã rút thành viên hợp tác xã: {name}",
     'settings.log.action.withdraw_cooperative_charter': "Đã rút quy định của Điều lệ",
+    'settings.log.action.set_vat_method': "Đã đặt phương pháp tính thuế GTGT",
     'settings.log.action.set_tax_depreciation': "Đã đặt khấu hao thuế",
     'settings.log.action.set_shareholding': "Đã đặt sở hữu cổ phần",
     'settings.log.action.set_sg_cit_choices': "Đã đặt danh sách tài khoản cho Form C-S",

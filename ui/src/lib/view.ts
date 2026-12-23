@@ -537,7 +537,7 @@ export interface VatCutLeft {
 
 /** Issue 287: the server's note (agent-tools/vatNotDeducted.ts). */
 export interface VatNotDeducted {
-  who: 'micro' | 'household' | 'landlord';
+  who: 'micro' | 'household' | 'landlord' | 'direct';
   /** The micro-enterprise's tax group on the day, else null. */
   group: number | null;
   /** What the entry puts on 133, in the company's currency. */
@@ -550,7 +550,7 @@ export interface VatNotDeducted {
 
 /** Issue 287: a bill's VAT in its cost (agent-tools/vatInCost.ts). */
 export interface VatInCost {
-  who: 'micro' | 'household' | 'landlord';
+  who: 'micro' | 'household' | 'landlord' | 'direct';
   group: number | null;
   /** The bill's VAT, in the company's currency. */
   amount: string;
@@ -954,6 +954,8 @@ export interface PostingDifference {
   };
   /** Issue 287: a bill's VAT left this account under 133 for the cost. */
   vatInCost?: { account: string; amount: string };
+  /** Issue 287: the other way round, since the VAT method was changed. */
+  vatDeducted?: { account: string; amount: string };
   /** Issue 302: its discount left the cost of goods sold for these. */
   discountMoved?: { account: string; amount: string; to: string[] };
 }

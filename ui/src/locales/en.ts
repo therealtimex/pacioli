@@ -405,6 +405,11 @@ export default language({
     'signedPosting.movedIn': 'When approval was requested, this payment was to post {whole} into {account} and {back} back out. It now posts {now} in, once. The balance, the debt settled and the write-off are the same. This approval is stale: ask the agent to request approval again.',
     'signedPosting.movedOut': 'When approval was requested, this payment was to post {whole} out of {account} and {back} back in. It now posts {now} out, once. The balance, the debt settled and the write-off are the same. This approval is stale: ask the agent to request approval again.',
     'signedPosting.movedNone': 'When approval was requested, this payment was to post {whole} in and out of {account}. No money moved, so it now posts nothing there. The balance, the debt settled and the write-off are the same. This approval is stale: ask the agent to request approval again.',
+    'signedPosting.vatDirectTitle':
+      'The VAT method in Settings is now direct, so this VAT goes into the cost.',
+    'signedPosting.vatDeductedTitle': 'This company can now deduct this VAT.',
+    'signedPosting.vatDeducted':
+      'When approval was requested, this bill’s VAT was in the cost. Since the VAT method or tax group in Settings was changed, {amount} goes to {account}. What you owe the supplier is the same. This approval is stale: ask the agent to request approval again.',
     'signedPosting.vatInCostTitle':
       'Pacioli now puts VAT you can’t deduct in the cost.',
     'signedPosting.discountMovedTitle': 'The discount now follows the goods',
@@ -474,6 +479,7 @@ export default language({
     'batch.itemState.moneyMoved': 'now posts only the money that moved',
     'batch.itemState.discountMoved':
       'now takes its discount off where the goods went',
+    'batch.itemState.vatDeducted': 'now posts its VAT to be deducted',
     'batch.itemState.vatInCost':
       'now posts its VAT in the cost',
     'batch.itemState.pricingChanged': 'pricing changed',
@@ -771,6 +777,8 @@ export default language({
       'A household business can’t deduct the VAT on purchases.',
     'vatNotDeducted.who.landlord':
       'An individual landlord can’t deduct the VAT on purchases.',
+    'vatNotDeducted.who.direct':
+      'This company is on the direct VAT method, so it can’t deduct the VAT on purchases.',
     'vatNotDeducted.puts':
       'This puts {amount} on account 133 as if it could. That VAT belongs in the cost.',
     'vatNotDeducted.putsMany':
@@ -837,6 +845,110 @@ export default language({
       'Show all {n}',
     'vatCutRow.fewer':
       'Show fewer',
+    'vatMethodRow.title': 'VAT method',
+    'vatMethodRow.notSaved':
+      'Not saved. Purchases are posted as if the company deducts VAT.',
+    'vatMethodRow.saved': '{method}, from {date}.',
+    'vatMethodRow.savedNow': 'Saved: {method}, from {date}.',
+    'vatMethodRow.name.deduction': 'Deduction',
+    'vatMethodRow.name.direct': 'Direct',
+    'vatMethodRow.option.deduction':
+      'Deduction. VAT on purchases is taken off VAT on sales.',
+    'vatMethodRow.option.direct':
+      'Direct. VAT is a percentage of revenue. VAT on purchases is part of the cost.',
+    'vatMethodRow.choose': 'Choose the VAT method',
+    'vatMethodRow.notSure':
+      'Not sure? Look at your last VAT return: form 01/GTGT is deduction, 04/GTGT is direct. If you haven’t filed one yet, ask your accountant.',
+    'vatMethodRow.required': 'Choose one of the two.',
+    'vatMethodRow.from': 'Applies from',
+    'vatMethodRow.january':
+      'A change normally starts on 1 January. Check the day with your accountant.',
+    'vatMethodRow.firstDay':
+      'Did the company use the other method earlier? Choose the day this one began.',
+    'vatMethodRow.wrongDay':
+      'Choose {date}, or the first day of a later month.',
+    'vatMethodRow.firstReason': 'First choice of the VAT method',
+    'vatMethodRow.months.direct':
+      'This changes the VAT return for {months}: form 01/GTGT isn’t given for those months any more.',
+    'vatMethodRow.months.deduction':
+      'This changes the VAT return for {months}: form 01/GTGT is given for those months.',
+    'vatMethodRow.filed':
+      'If you have filed 01/GTGT for one of these months, ask your accountant before you save.',
+    'vatMethodRow.filedPurchases':
+      'If you have filed 01/GTGT with the VAT of these purchases, ask your accountant before you save.',
+    'vatMethodRow.left':
+      '{amount} of VAT was not deducted by {date}. It should equal [43] of your last return. Ask your accountant where it goes.',
+    'vatMethodRow.started':
+      'VAT on what you bought before {date} stays in its cost, also for goods still in stock. It can’t be deducted.',
+    'vatMethodRow.noteBefore.vat':
+      'The VAT method isn’t saved for the days before {date}. They are counted as if this company deducts VAT.',
+    'vatMethodRow.noteBefore.cit':
+      'The VAT method isn’t saved for the days before {date}. If this company was on the direct method then, the VAT on its purchases belongs in the costs, and this tax may be too high.',
+    'vatMethodRow.note.vat': 'Made as if this company deducts VAT.',
+    'vatMethodRow.note.cit':
+      'If this company is on the direct VAT method, the VAT on its purchases belongs in the costs, and this tax may be too high.',
+    'nav.purchaseVat': 'Purchase VAT to check',
+    'nav.about.purchaseVat':
+      'Posted purchases whose VAT is in the wrong place for your VAT method.',
+    'purchaseVat.title': 'Purchase VAT to check',
+    'purchaseVat.intro':
+      'For your accountant: posted purchases whose VAT isn’t where your VAT method puts it. Nothing is changed by itself.',
+    'purchaseVat.none': 'Every posted purchase has its VAT in the right place.',
+    'purchaseVat.toCost': 'VAT to move into the cost',
+    'purchaseVat.balance': 'Account 133 now has {amount}.',
+    'purchaseVat.lower':
+      'Account 133 has less than this list. Some of it was already moved or set off by an entry that isn’t linked to its purchase. Check that first, so that nothing is moved twice.',
+    'purchaseVat.earlier':
+      'Account 133 also has VAT from before {date}, so its balance doesn’t show what was already moved. Look for entries that aren’t linked to a purchase, so that nothing is moved twice.',
+    'purchaseVat.steps': 'What to do',
+    'purchaseVat.askFirst':
+      'First three questions: was the 01/GTGT of its month or quarter filed? Is the month closed? Is that year’s income tax return filed? With one yes, your accountant decides, and nothing is cancelled.',
+    'purchaseVat.again':
+      'Three times no: cancel the bill (its payments and debit notes first; its receipt stays), and record it again as the supplier printed it, with its own dates. The VAT then goes into the cost.',
+    'purchaseVat.entry':
+      'Otherwise your accountant makes an entry in an open month. It credits 1331 and is linked to the purchase, which takes it off this list.',
+    'purchaseVat.earlierYear':
+      'A cost of an earlier financial year isn’t simply a cost of this year. Your accountant may correct that year’s return.',
+    'purchaseVat.step.cost': 'debit the cost account it went to.',
+    'purchaseVat.step.goods':
+      'for the part already sold, debit 632. For the rest, take the goods out of stock and bring them in again at the price with VAT, both against 1331; never an entry on a stock account. A stock movement can’t be linked. It comes off this list by itself, the oldest bill first.',
+    'purchaseVat.step.asset':
+      'debit the asset account it went to. Then register the VAT as an asset of its own, with the same first day and life.',
+    'purchaseVat.step.prepaid':
+      'debit 242. Then make a second schedule from that entry.',
+    'purchaseVat.step.entry':
+      'debit the account its cost went to, and link that entry. For goods, follow the step for goods.',
+    'purchaseVat.kind.cost': 'Services and costs',
+    'purchaseVat.kind.goods': 'Goods',
+    'purchaseVat.kind.asset': 'Fixed asset',
+    'purchaseVat.kind.prepaid': 'Prepaid cost',
+    'purchaseVat.kind.entry': 'Journal entry',
+    'purchaseVat.toDeduct': 'VAT to move out of the cost',
+    'purchaseVat.deductAgain':
+      'These bills were posted while another method was saved. Three times no: cancel each bill and record it again. Its VAT then goes to account 133. Otherwise your accountant decides whether it can still be deducted, and makes an entry in an open month. It debits 1331 and is linked to the purchase, which takes it off this list.',
+    'purchaseVat.tooMuch': 'moved too much',
+    'purchaseVat.debitBack':
+      'For a journal entry marked “moved too much”: it moved this much more than its linked purchases need now, for example because one was sent back. First check whether it also moved the VAT of a purchase it isn’t linked to. If it did, change nothing, not for that purchase either, and tell your accountant: both have to be linked. If not, and the three answers are no for the entry’s own month, cancel the entry, and make it again if something is still to be moved. Otherwise your accountant makes the opposite entry in an open month, for the amount shown and on the account that entry used. It debits 1331 and is linked to that entry, which takes it off this list. Goods taken out of stock and brought in again at the price with VAT aren’t listed. If your VAT method or tax group was put right since, tell your accountant about them.',
+    'purchaseVat.creditBack':
+      'For a journal entry marked “moved too much”: it moved this much more than its linked purchases need now, for example because one was sent back. First check whether it also moved the VAT of a purchase it isn’t linked to. If it did, change nothing, not for that purchase either, and tell your accountant: both have to be linked. If not, and the three answers are no for the entry’s own month, cancel the entry, and make it again if something is still to be moved. Otherwise your accountant makes the opposite entry in an open month, for the amount shown and on the account that entry used. It credits 1331 and is linked to that entry, which takes it off this list.',
+    'purchaseVat.document': 'Document',
+    'purchaseVat.date': 'Date',
+    'purchaseVat.supplier': 'Supplier',
+    'purchaseVat.what': 'What it was',
+    'purchaseVat.vat': 'VAT',
+    'purchaseVat.total': 'Total',
+    'purchaseVat.closed': 'Month closed',
+    'purchaseVat.lessNote': 'less debit note',
+    'vatMethodRow.purchases.direct.one':
+      '{count} posted purchase keeps its VAT ({amount}) on account 133. After you save, it is listed under “Purchase VAT to check” in Reports.',
+    'vatMethodRow.purchases.direct.other':
+      '{count} posted purchases keep their VAT ({amount}) on account 133. After you save, they are listed under “Purchase VAT to check” in Reports.',
+    'vatMethodRow.purchases.deduction.one':
+      '{count} posted purchase keeps its VAT ({amount}) in its cost. After you save, it is listed under “Purchase VAT to check” in Reports.',
+    'vatMethodRow.purchases.deduction.other':
+      '{count} posted purchases keep their VAT ({amount}) in their cost. After you save, they are listed under “Purchase VAT to check” in Reports.',
+    'purchaseVat.count.one': '{count} document, {amount} of VAT.',
+    'purchaseVat.count.other': '{count} documents, {amount} of VAT.',
     'vatCutRow.title':
       '8% VAT rate',
     'vatCutRow.applies':
@@ -2521,8 +2633,12 @@ export default language({
     'vatReturn.refused.notByDeduction': "Tax group {group} pays VAT as a percentage of revenue, so this company doesn't file 01/GTGT, the deduction method's return. It files 04/GTGT (the form's name is a preview until an accountant confirms it), which Pacioli doesn't prepare yet.",
     'vatReturn.refused.household': 'A household business can’t use the deduction method, so it doesn’t file 01/GTGT. It declares VAT on 01/CNKD (the form’s name is a preview until an accountant confirms it).',
     'vatReturn.refused.landlord': 'An individual landlord can’t use the deduction method, so 01/GTGT isn’t their return. The VAT on rent is declared on 01/BĐS, on the Rent and tax page.',
+    'vatReturn.refused.direct':
+      'This company is on the direct VAT method, so it doesn’t file 01/GTGT, the deduction method’s return. It files 04/GTGT (the form’s name is a preview until an accountant confirms it), which Pacioli doesn’t prepare yet.',
     'vatReturn.vatInCost': '{amount} of VAT is on purchases dated when this company couldn’t deduct it. It is in their cost, so it isn’t in [24] or [25]. Their value without VAT is in [23].',
     'vatReturn.percentDays': 'From {from} to {to} the company was in tax group {group}, which pays VAT as a percentage of revenue. This return’s figures include those days.',
+    'vatReturn.directDays':
+      'From {from} to {to} the company was on the direct VAT method. This return’s figures include those days.',
     'vatReturn.percentDaysAsk': 'Ask an accountant how to declare them before you use this return.',
     'vatReturn.refused.notVietnam': 'The VAT return 01/GTGT is for a Vietnamese company whose chart has 1331 and 33311 (Circular 133 or Circular 99).',
     'vatReturn.notTheirs.microNoGroup': 'No tax group applies to this period: groups 1 and 2 pay VAT as a percentage of revenue (04/GTGT), groups 3 and 4 by deduction (01/GTGT, read here). The form names are a preview until an accountant confirms them.',
@@ -9990,6 +10106,7 @@ export default language({
     'settings.log.action.withdraw_cooperative_year': "Withdrawn for splitting the year’s income: {name}",
     'settings.log.action.withdraw_cooperative_member': "Cooperative member withdrawn: {name}",
     'settings.log.action.withdraw_cooperative_charter': "Charter rules withdrawn",
+    'settings.log.action.set_vat_method': "VAT method set",
     'settings.log.action.set_tax_depreciation': "Tax depreciation set",
     'settings.log.action.set_shareholding': "Shareholding set",
     'settings.log.action.set_sg_cit_choices': "Form C-S account lists set",

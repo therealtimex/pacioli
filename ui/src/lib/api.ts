@@ -1155,6 +1155,19 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         )}&einvoiceSeries=${encodeURIComponent(pair.series)}`
       ),
 
+    /** issue 287: what saving a VAT method would change; saves nothing. */
+    vatMethodPreview: (
+      token: string,
+      v: { method: string; effectiveFrom: string }
+    ) =>
+      call<{ settings: ApprovalSettings }>(
+        token,
+        'GET',
+        `api/approvals/settings?vatMethod=${encodeURIComponent(
+          v.method
+        )}&vatMethodFrom=${encodeURIComponent(v.effectiveFrom)}`
+      ),
+
     /**
      * ui r180 (agent r208; Product/UX r156 S3-3): the company's party names
      * matching `text` (anywhere, any case; empty: the first ones), for the
@@ -1380,6 +1393,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         vatCutExtensions?: {
           cuts: { from?: string; through: string; basis: string }[];
         };
+        /** issue 287: the VAT method, from a day. */
+        vatMethod?: { method: string; effectiveFrom: string };
         /** issue 109 (task vn11): the months declared by month, all of them. */
         fctDeclareByMonth?: {
           periods: { from: string; stop: string | null }[];
@@ -2350,7 +2365,31 @@ export interface VatCutSettings {
   drafts: { name: string }[];
 }
 
+/** Issue 287: agent-tools/vatMethod.ts vatMethodSettings, as the page reads it. */
+export interface VatMethodSettings {
+  asOf: string;
+  earliestFrom: string;
+  method: 'deduction' | 'direct' | null;
+  effectiveFrom: string | null;
+}
+/** Issue 287: agent-tools/purchaseVatCheck.ts vatMethodPreview. */
+export interface VatMethodPreview {
+  method: 'deduction' | 'direct';
+  effectiveFrom: string;
+  months: string[];
+  purchases: { count: number; vat: string };
+}
+/** Issue 287: agent-tools/purchaseVatCheck.ts inputVatChange. */
+export interface InputVatChange {
+  left?: { date: string; amount: string };
+  startedOn?: string;
+}
+
 export interface ApprovalSettings {
+  /** Issue 287: absent where the type or the tax group decides. */
+  vatMethod?: VatMethodSettings;
+  vatMethodPreview?: VatMethodPreview;
+  inputVatChange?: InputVatChange;
   /** Issue 258: Vietnam's 8 % VAT rate; absent elsewhere. */
   vatCut?: VatCutSettings;
   /** ui r186 (core r138): only for a homeowners' or condo association. */

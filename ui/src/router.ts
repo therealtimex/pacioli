@@ -37,6 +37,7 @@ import ProfitAndLoss from './pages/ProfitAndLoss.vue';
 import BalanceSheet from './pages/BalanceSheet.vue';
 import GeneralLedger from './pages/GeneralLedger.vue';
 import Vat from './pages/Vat.vue';
+import PurchaseVat from './pages/PurchaseVat.vue';
 import VatReturn from './pages/VatReturn.vue';
 import GstF5Return from './pages/GstF5Return.vue';
 import InvoiceNowConfirm from './pages/InvoiceNowConfirm.vue';
@@ -185,6 +186,8 @@ export const router = createRouter({
     { path: '/vat', name: 'vat', component: Vat },
     // issue 109 (ui r141): Vietnam's VAT return 01/GTGT, a preview.
     { path: '/vat-return', name: 'vat-return', component: VatReturn },
+    // issue 287: purchases whose VAT isn't where the VAT method puts it.
+    { path: '/purchase-vat', name: 'purchase-vat', component: PurchaseVat },
     // issue 120 SG7: Singapore's GST F5 return, a preview.
     { path: '/gst-f5-return', name: 'gst-f5-return', component: GstF5Return },
     // issue 120 (task inf0, lic): the owner confirms older invoices' UEN,

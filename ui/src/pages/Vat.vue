@@ -39,6 +39,7 @@ import { INVOICE_PAGE_SIZE, invoiceCountWords } from '../lib/invoiceCount';
 import Tabs from '../components/ui/Tabs.vue';
 import Card from '../components/ui/Card.vue';
 import Notice from '../components/ui/Notice.vue';
+import VatMethodNote from '../components/VatMethodNote.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Pager from '../components/ui/Pager.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
@@ -166,6 +167,11 @@ watch([kind, period], () => void vat.load());
                 amount: amt(vat.data.value.vatInCost?.vat),
               })
         }}</Notice>
+        <VatMethodNote
+          v-if="vat.data.value.vatMethodNotSaved"
+          about="vat"
+          :before="vat.data.value.vatMethodNotSaved.before"
+        />
         <Card as="div" class="overflow-x-auto box-hug">
           <table class="tbl" data-test="vat-rates">
             <thead>
