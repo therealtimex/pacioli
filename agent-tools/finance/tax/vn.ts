@@ -115,6 +115,16 @@ export interface Tie {
 }
 
 export interface CountryAnswer {
+  /** Issue 293, Vietnam: purchases not paid by bank, by VAT period. */
+  notByBank?: {
+    period: string;
+    bills: number;
+    /** VAT that may not be deductible, and that can be deducted again. */
+    off: string;
+    back: string;
+    /** Bills whose period or payment the books can't tell. */
+    toCheck: number;
+  }[];
   obligations: Obligation[];
   filingDates: Record<string, unknown>[];
   ties: Tie[];
@@ -512,28 +522,26 @@ export async function vietnam(
       // [22] is the previous period's [43]: its own net, credit negative.
       // undefined: no listed period before; null: its figure is unknown.
       let prevNet: Units | null | undefined;
-      // Issue 293: purchases not paid by bank, beside each period's VAT.
-      const cashKeys = periods.map((p) => p.key);
-      const cashViews = await vatNotByBankIn(fyo, cashKeys);
-      const notByBank = (key: string) => {
-        const v = cashViews[cashKeys.indexOf(key)];
-        return v &&
-          (v.off.rows.length || v.back.rows.length || v.toCheck.length)
-          ? {
-              notByBank: {
-                bills: new Set(
-                  [...v.off.rows, ...v.back.rows, ...v.toCheck].map(
-                    (r) => r.bill
-                  )
-                ).size,
+      // Issue 293: purchases not paid by bank, by period; in no amount.
+      const byBank = await vatNotByBankIn(
+        fyo,
+        periods.map((p) => p.key)
+      );
+      ans.notByBank = periods.flatMap((p, k) => {
+        const v = byBank[k];
+        const rows = v ? [...v.off.rows, ...v.back.rows, ...v.toCheck] : [];
+        return v && rows.length
+          ? [
+              {
+                period: p.key,
+                bills: new Set(rows.map((r) => r.bill)).size,
                 off: v.off.total,
                 back: v.back.total,
                 toCheck: new Set(v.toCheck.map((r) => r.bill)).size,
-                note: 'Purchases of 5 million đồng or more not paid by bank; in none of these amounts. get_vat_return lists them.',
               },
-            }
-          : {};
-      };
+            ]
+          : [];
+      });
       for (const p of periods) {
         const ended = p.to <= asOf;
         const base = {
@@ -590,10 +598,7 @@ export async function vietnam(
                 v22 > ZERO ? `(${v22})` : '(0)'
               }`,
               date,
-              extra: {
-                ...(ended ? {} : { soFar: true, to }),
-                ...notByBank(p.key),
-              },
+              extra: ended ? {} : { soFar: true, to },
             })
           );
           continue;
@@ -647,7 +652,6 @@ export async function vietnam(
             method: 'returnTool',
             source: `get_vat_return ${p.key} [${amount > ZERO ? '40' : '43'}]`,
             date,
-            extra: notByBank(p.key),
           })
         );
       }

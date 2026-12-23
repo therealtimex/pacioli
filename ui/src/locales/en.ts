@@ -8119,6 +8119,17 @@ export default language({
       'under 5 million only because of a debit note',
     'notByBank.reason.olderRule':
       'from before the 5 million rule, so an older limit may apply',
+    'notByBank.show': 'Show bills',
+    'notByBank.hide': 'Hide bills',
+    'notByBank.count.paidInCash': 'Bills paid in cash: {count}',
+    'notByBank.count.pastDue': 'Past due and not paid by bank: {count}',
+    'notByBank.count.paidByBankLater': 'Paid by bank after the due date: {count}',
+    'notByBank.count.noDueDate': 'Without a due date: {count}',
+    'notByBank.count.otherAccount': 'Settled through another account: {count}',
+    'notByBank.count.writtenOff': 'Partly written off: {count}',
+    'notByBank.count.paymentNamesNoBill': 'With a payment that names no bill: {count}',
+    'notByBank.count.debitNote': 'Under 5 million only because of a debit note: {count}',
+    'notByBank.count.olderRule': 'An older limit may apply: {count}',
     'cashCost.title':
       'Paying this in cash may cost you tax',
     'cashCost.both':

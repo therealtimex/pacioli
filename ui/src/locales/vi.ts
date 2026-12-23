@@ -7949,6 +7949,17 @@ export default language({
       'dưới 5 triệu chỉ vì có phiếu giảm trừ',
     'notByBank.reason.olderRule':
       'có trước quy định 5 triệu, nên có thể áp dụng mức cũ',
+    'notByBank.show': 'Hiện các hóa đơn',
+    'notByBank.hide': 'Ẩn các hóa đơn',
+    'notByBank.count.paidInCash': 'Hóa đơn trả bằng tiền mặt: {count}',
+    'notByBank.count.pastDue': 'Quá hạn và chưa trả qua ngân hàng: {count}',
+    'notByBank.count.paidByBankLater': 'Trả qua ngân hàng sau hạn: {count}',
+    'notByBank.count.noDueDate': 'Không có hạn thanh toán: {count}',
+    'notByBank.count.otherAccount': 'Thanh toán qua tài khoản khác: {count}',
+    'notByBank.count.writtenOff': 'Được xóa nợ một phần: {count}',
+    'notByBank.count.paymentNamesNoBill': 'Có khoản trả không ghi hóa đơn: {count}',
+    'notByBank.count.debitNote': 'Dưới 5 triệu chỉ vì có phiếu giảm trừ: {count}',
+    'notByBank.count.olderRule': 'Có thể áp dụng mức cũ: {count}',
     'cashCost.title':
       'Trả bằng tiền mặt có thể làm bạn mất quyền lợi về thuế',
     'cashCost.both':

@@ -8566,6 +8566,17 @@ export default language({
       'poniżej 5 milionów tylko dzięki korekcie',
     'notByBank.reason.olderRule':
       'sprzed zasady 5 milionów, więc może obowiązywać starszy limit',
+    'notByBank.show': 'Pokaż faktury',
+    'notByBank.hide': 'Ukryj faktury',
+    'notByBank.count.paidInCash': 'Faktury zapłacone gotówką: {count}',
+    'notByBank.count.pastDue': 'Po terminie i niezapłacone przelewem: {count}',
+    'notByBank.count.paidByBankLater': 'Zapłacone przelewem po terminie: {count}',
+    'notByBank.count.noDueDate': 'Bez terminu płatności: {count}',
+    'notByBank.count.otherAccount': 'Rozliczone przez inne konto: {count}',
+    'notByBank.count.writtenOff': 'Częściowo odpisane: {count}',
+    'notByBank.count.paymentNamesNoBill': 'Z płatnością bez wskazanej faktury: {count}',
+    'notByBank.count.debitNote': 'Poniżej 5 milionów tylko dzięki korekcie: {count}',
+    'notByBank.count.olderRule': 'Może obowiązywać starszy limit: {count}',
     'cashCost.title':
       'Zapłata gotówką może kosztować Cię podatek',
     'cashCost.both':

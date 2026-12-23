@@ -30,6 +30,18 @@ export const rowWords = (r: NotByBankRow, t: T): string =>
     why: reasonWords(r, t),
   });
 
+/** How many bills for each reason, in words. */
+export function reasonCounts(rows: NotByBankRow[], t: T): string {
+  const bills = new Map<string, Set<string>>();
+  for (const r of rows)
+    bills.set(r.reason, (bills.get(r.reason) ?? new Set()).add(r.bill));
+  return [...bills]
+    .map(([reason, names]) =>
+      t(`notByBank.count.${reason}`, { count: String(names.size) })
+    )
+    .join('; ');
+}
+
 /** The unpaid bills without a due date, said once for all of them. */
 export function toCheckParts(view: NotByBank) {
   const undated = (r: NotByBankRow) =>

@@ -651,6 +651,142 @@ test('293: before the payment', async (t) => {
   t.end();
 });
 
+test('293: write-offs, refunds, old bills and a micro-enterprise', async (t) => {
+  const c = await make(null, deduction, false);
+  const k = kit(c);
+  await c.fyo.singles.AccountingSettings!.setAndSync(
+    'enablePartialPayment',
+    true
+  );
+  const update = (schema: string, name: string, values: Any) =>
+    c.fyo.db.update(schema, { name, ...values });
+  const due = { dueDate: '2026-10-20' };
+
+  const off = await k.bill(await k.supplier(), 5e6, '2026-08-05', due);
+  const written = await k.pay(off, 5.5e6, '2026-09-10');
+  await update('Payment', written, { writeoff: '550000' });
+  t.same(
+    await k.vat('2026-09', [off]),
+    [
+      'off 4950000 450000 paidInCash 2026-09-10',
+      'check 550000 50000 writtenOff 2026-09-10',
+    ],
+    'a write-off is apart from the cash'
+  );
+
+  // Ten million paid in cash, a fifth sent back and refunded in cash.
+  const back = await k.bill(await k.supplier(), 0, '2026-08-05', {
+    ...due,
+    ...k.five(2e6),
+  });
+  await k.pay(back, 11e6, '2026-09-10');
+  const sent = await k.note(back, '2026-09-12');
+  await k.pay(sent, 2.2e6, '2026-09-13');
+  t.same(
+    await k.vat('2026-09', [back]),
+    ['off 8800000 800000 paidInCash 2026-09-13'],
+    'cash given back for a debit note comes off the cash'
+  );
+
+  // An advance used for the bill leaves nothing that names no bill.
+  const party = await k.supplier();
+  const used = await k.bill(party, 5e6, '2026-08-05', {
+    dueDate: '2026-09-15',
+  });
+  const own = { account: c.acc('331'), party };
+  await k.entry('2026-08-01', [
+    { ...own, debit: '1000000' },
+    { account: c.acc('1121'), credit: '1000000' },
+  ]);
+  await k.entry('2026-09-02', [
+    { ...own, debit: '1000000', against: k.against(used) },
+    { ...own, credit: '1000000' },
+  ]);
+  t.same(
+    await k.vat('2026-09', [used]),
+    [
+      'off 4500000 409091 pastDue 2026-09-15',
+      'check 1000000 90909 otherAccount 2026-09-02',
+    ],
+    'an advance used for the bill: that part to check, the rest past due'
+  );
+
+  const old = await k.bill(await k.supplier(), 5e6, '2026-08-05', due);
+  const paid = await k.pay(old, 5.5e6, '2026-09-10');
+  await update(PI, old, { invoiceDate: '2025-12-14' });
+  t.same(
+    [await k.vat('2026-09', [old]), await k.cost(YEAR, [old])],
+    [
+      ['off 5500000 500000 paidInCash 2026-09-10'],
+      ['check 5500000 5000000 olderRule 2026-09-10'],
+    ],
+    'December 14, 2025: the VAT rule holds, the income tax one not yet'
+  );
+  await update(PI, old, { invoiceDate: '2025-06-30' });
+  t.same(
+    await k.vat('2026-09', [old]),
+    ['check 5500000 500000 olderRule 2026-09-10'],
+    'June 30, 2025: neither'
+  );
+  const early = await k.bill(await k.supplier(), 5e6, '2026-05-05', {
+    dueDate: '2026-05-10',
+  });
+  await k.pay(early, 5.5e6, '2026-06-19', '1121');
+  t.same(
+    await k.vat('2026-06', [early]),
+    ['check 5500000 500000 olderRule 2026-06-19'],
+    'paid by bank before June 20, 2026: whether it comes back is to check'
+  );
+  t.ok(paid, 'posted');
+
+  const micro = await make('micro', group(4), false);
+  const m = kit(micro);
+  const name = await m.bill(await m.supplier(), 5e6, '2026-08-05');
+  await m.pay(name, 5.5e6, '2026-08-06');
+  t.same(
+    [await m.vat('2026-08', [name]), await m.cost(YEAR, [name])],
+    [
+      ['off 5500000 500000 paidInCash 2026-08-06'],
+      ['off 5500000 5000000 paidInCash 2026-08-06'],
+    ],
+    'a micro-enterprise that deducts VAT and pays on income: both'
+  );
+  t.end();
+});
+
+test('293: a bill in another currency, and books in one', async (t) => {
+  const c = await make(null, deduction, false);
+  const k = kit(c);
+  const party = 'NCC USD';
+  await c.write('create_party', {
+    name: party,
+    role: 'Supplier',
+    currency: 'USD',
+  });
+  const name = await k.draft(party, 200, '2026-08-05', {
+    exchangeRate: '25000',
+    payableAccount: c.acc('331'),
+    dueDate: '2026-10-20',
+  });
+  await k.submit(PI, name);
+  const doc = (await c.doc(PI, name)) as Any;
+  t.equal(doc.baseGrandTotal.round(0), '5500000', '220 USD are 5,500,000 đồng');
+  t.same(
+    await k.vat('2026-10', [name]),
+    ['off 5500000 500000 pastDue 2026-10-20'],
+    'the limit and the VAT are in đồng'
+  );
+  const saved = c.fyo.singles.SystemSettings!.currency;
+  (c.fyo.singles.SystemSettings as Any).currency = 'USD';
+  t.equal(
+    (await vatNotByBank(c.fyo, '2026-10', TODAY))!.unread,
+    'currency',
+    'books not in đồng: it says it didn’t look'
+  );
+  (c.fyo.singles.SystemSettings as Any).currency = saved;
+  t.end();
+});
+
 test('close', async (t) => {
   await closeAll();
   t.end();

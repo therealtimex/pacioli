@@ -227,6 +227,15 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
       amount: money(x.amount),
       note: 'paid beyond every amount owed: a credit on the account, never cash',
     })),
+    // Issue 293: named by VAT period; in none of the amounts here.
+    ...(ans.notByBank?.length
+      ? {
+          notByBank: {
+            periods: ans.notByBank,
+            note: 'Purchases of 5 million đồng or more, VAT included, not paid by bank: `off` is VAT that may not be deductible, `back` VAT that can be deducted again. No amount of this calendar counts them. get_vat_return lists the bills.',
+          },
+        }
+      : {}),
     filingDates: ans.filingDates,
     // §4.5, §8.4: held tax by holding account; its amounts as money.
     held: ans.held.map((h) => ({

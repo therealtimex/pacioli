@@ -7,6 +7,7 @@ import test from 'tape';
 import { decideApproval } from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
 import { vatNotByBank } from '../notByBank';
+import { handleViewRequest } from '../viewHttp';
 import { Any, closeAll, LINE, make, PI, TOKEN } from './vatCompany287';
 
 test('293: the answers', async (t) => {
@@ -118,6 +119,37 @@ test('293: the answers', async (t) => {
     'beside B4, with the year before apart'
   );
   t.equal(await figures(), before, 'no figure of either return changed');
+
+  const calendar = await c.read('get_tax_calendar', {
+    asOf: '2026-12-31',
+    horizon: '12months',
+    vatFrequency: 'monthly',
+  });
+  t.same(
+    calendar.notByBank?.periods,
+    [
+      {
+        period: '2026-08',
+        bills: 1,
+        off: '500000',
+        back: '0',
+        toCheck: 0,
+      },
+    ],
+    'on the tax calendar, by VAT period'
+  );
+  const draftPage = (
+    (await handleViewRequest(
+      {
+        method: 'GET',
+        route: 'document',
+        params: { schemaName: 'Payment', name: two.payment.name },
+        headers: { authorization: `Bearer ${TOKEN}` },
+      } as Any,
+      { getFyo: () => c.fyo } as Any
+    )) as Any
+  ).payload.document;
+  t.equal(Number(draftPage.cashCost?.vat), 600000, 'on the draft’s own page');
   t.end();
 });
 

@@ -12,9 +12,16 @@ import {
 import { defineEntry } from '../types';
 
 const show =
-  (views: NotByBank[], of: 'vat' | 'cost' = 'vat', lang?: 'vi' | 'pl') =>
+  (
+    views: NotByBank[],
+    of: 'vat' | 'cost' = 'vat',
+    lang?: 'vi' | 'pl',
+    opened = false
+  ) =>
   () =>
-    as({ ...SIGNED_IN.vnOwner, lang }, () => h(NotByBankNotice, { views, of }));
+    as({ ...SIGNED_IN.vnOwner, lang }, () =>
+      h(NotByBankNotice, { views, of, opened })
+    );
 const YEARS = [CASH_YEAR, CASH_YEAR_BEFORE];
 
 export default defineEntry({
@@ -23,7 +30,7 @@ export default defineEntry({
   group: 'Document',
   source: 'NotByBankNotice.vue',
   about:
-    'In Vietnam: purchases of 5 million đồng or more that weren’t paid by bank may not be deductible (issue 293). Above 01/GTGT with their VAT, and under 03/TNDN with their cost. It changes no figure; what the books can’t tell stands apart and is never added up. The first five of each group, then the rest.',
+    'In Vietnam: purchases of 5 million đồng or more that weren’t paid by bank may not be deductible (issue 293). Above 01/GTGT with their VAT, folded to its sums until “Show bills”, and under 03/TNDN with their cost. It changes no figure; what the books can’t tell stands apart and is never added up. The first five of each group, then the rest.',
   states: [
     {
       id: 'default',
@@ -41,7 +48,7 @@ export default defineEntry({
       id: 'many',
       kind: 'long',
       label: 'Many bills',
-      render: show([NOT_BY_BANK_MANY]),
+      render: show([NOT_BY_BANK_MANY], 'vat', undefined, true),
     },
     {
       id: 'vi',

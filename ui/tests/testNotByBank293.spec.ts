@@ -6,7 +6,7 @@
 import fs from 'fs';
 import path from 'path';
 import test from 'tape';
-import { createSSRApp, h } from 'vue';
+import { createSSRApp, h, nextTick } from 'vue';
 import type { DefineComponent } from 'vue';
 import { renderToString } from '@vue/server-renderer';
 import {
@@ -24,11 +24,12 @@ import { translate } from '../src/lib/i18n';
 import {
   cashCostWords,
   hasNotByBank,
+  reasonCounts,
   reasonWords,
   sumCashCosts,
 } from '../src/lib/notByBank';
 import { LANGUAGES } from '../src/locales';
-import { loadSfc } from './sfc';
+import { loadSfc, mountSfc } from './sfc';
 
 const src = (file: string) => path.resolve(__dirname, '../src', file);
 const load = (name: string) =>
@@ -61,6 +62,7 @@ test('293: the VAT return names three groups, each with its own sum', async (t) 
   const { html, links, text } = await shown(NotByBankNotice, {
     views: [NOT_BY_BANK],
     of: 'vat',
+    opened: true,
   });
   t.ok(text.includes('VAT that may not be deductible: 1,500,000'), 'off');
   t.ok(text.includes('VAT that can be deducted again: 500,000'), 'back');
@@ -75,10 +77,42 @@ test('293: the VAT return names three groups, each with its own sum', async (t) 
   t.end();
 });
 
+test('293: above the VAT return the bills are folded, the sums are not', async (t) => {
+  const { text, links } = await shown(NotByBankNotice, {
+    views: [NOT_BY_BANK],
+    of: 'vat',
+  });
+  t.equal(links.length, 0, 'no bill yet');
+  t.ok(
+    text.includes('VAT that may not be deductible: 1,500,000') &&
+      text.includes(
+        'Bills paid in cash: 2; Past due and not paid by bank: 1'
+      ) &&
+      text.includes('VAT that can be deducted again: 500,000') &&
+      text.includes('Pacioli can’t tell the period: 1'),
+    'the sums and how many bills for each reason'
+  );
+  t.ok(text.includes('Give this list to your accountant'), 'and what to do');
+  const page = mountSfc(src('components/NotByBankNotice.vue'), {
+    views: [NOT_BY_BANK],
+    of: 'vat',
+  });
+  t.equal(page.byTest('not-by-bank-toggle')!.props['aria-expanded'], false);
+  t.ok(page.byTest('not-by-bank-sums'), 'folded');
+  page.click('not-by-bank-toggle');
+  await nextTick();
+  t.equal(page.byTest('not-by-bank-toggle')!.props['aria-expanded'], true);
+  t.notOk(page.byTest('not-by-bank-sums'), 'opened: the bills instead');
+  t.ok(page.byTest('amount'), 'each with its amount');
+  page.unmount();
+  t.end();
+});
+
 test('293: many bills are five and a button', async (t) => {
   const { text, items } = await shown(NotByBankNotice, {
     views: [NOT_BY_BANK_MANY],
     of: 'vat',
+    opened: true,
   });
   t.equal(items, 5 + 1 + 2 + 1, 'five of the 48');
   t.ok(text.includes('Show the other 43'), 'and how many are left');
@@ -163,6 +197,11 @@ test('293: every reason has its words in each language', (t) => {
     'olderRule',
   ] as const;
   for (const { code } of LANGUAGES) {
+    const counts = reasonCounts(
+      reasons.map((reason) => ({ ...NOT_BY_BANK.toCheck[0], reason })),
+      (k, p) => translate(code, k, p)
+    );
+    t.notOk(/notByBank\.|[{}]/.test(counts), `${code}: counted too`);
     const words = reasons.map((reason) =>
       reasonWords(
         { ...NOT_BY_BANK.toCheck[0], reason, method: 'Bank' },
