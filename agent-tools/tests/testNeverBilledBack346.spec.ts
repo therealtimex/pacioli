@@ -361,4 +361,19 @@ for (const method of METHODS)
     }
   });
 
+test('another account than 3389 since: an older return put nothing on goods gone', async (t) => {
+  const { g, r, bill, back } = await start(FIFO);
+  await bill(10, '2026-12-02');
+  await g.ship((r.items as Any[])[0].item, '2026-12-03', 2);
+  const sent = (await back(4, '2026-12-04')) as Any;
+  const read = async (account = '3389') => [
+    await sent.carriedOn(g.acc(account)),
+    (await gonePartsOf(g.fyo, r.name!)).filter((p) => p.sentBack),
+  ];
+  t.deepEqual(await read(), [[], []]);
+  const settings = await g.fyo.doc.getDoc('InventorySettings');
+  await settings.setAndSync({ stockReceivedButNotBilled: g.acc('3388') });
+  t.deepEqual(await read('3388'), [[], []], 'its row on 3389 is no cost');
+});
+
 test('close', closeAll);

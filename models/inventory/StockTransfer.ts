@@ -25,6 +25,7 @@ import { addIssuedAmount, receiptLineDiscounts } from './receiptDiscount';
 import type { IssuedAmount } from './receiptUnits';
 import { vatInCostOf } from 'models/baseModels/Invoice/vatInCost';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
+import { withNeverBilled } from './neverBilledBack';
 import { leftToTransfer } from './quantities';
 import { transferPastInvoiceProblems } from './stockLinkChecks';
 import { Transfer } from './Transfer';
@@ -441,6 +442,7 @@ export abstract class StockTransfer extends Transfer {
     const { fyo } = this;
     const settings = fyo.singles.InventorySettings;
     if (this.submitted && !this._lineValues) {
+      if (!(await withNeverBilled(fyo, [this.name!])).size) return [];
       const rows = (await fyo.db.getAllRaw(
         ModelNameEnum.AccountingLedgerEntry,
         {

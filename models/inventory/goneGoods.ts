@@ -38,6 +38,7 @@ import {
 import { debitNotesLess } from './receiptDiscountCorrection';
 import { keptGoods } from './keptVat';
 import type { OutPart } from './keptVat';
+import { withNeverBilled } from './neverBilledBack';
 import { outOf, stockPlace } from './receiptEvents';
 import { sameTarget, unitsGone } from './receiptUnits';
 import type { IssuedAmount, UnitsOut } from './receiptUnits';
@@ -466,7 +467,7 @@ async function goodsReturns(
   receipts?: Set<string>
 ): Promise<Found[]> {
   const type = ModelNameEnum.PurchaseReceipt;
-  const mine = (
+  const all = (
     (await fyo.db.getAllRaw(type, {
       fields: ['name', 'date', 'returnAgainst'],
       filters: { submitted: true, cancelled: false, returnAgainst: ['!=', ''] },
@@ -474,6 +475,11 @@ async function goodsReturns(
   ).filter(
     (r) => r.returnAgainst && (!receipts || receipts.has(r.returnAgainst))
   );
+  const marked = await withNeverBilled(
+    fyo,
+    all.map((r) => r.name)
+  );
+  const mine = all.filter((r) => marked.has(r.name));
   if (!mine.length) return [];
   const settings = fyo.singles.InventorySettings;
   const stock = [account, settings?.stockInHand];

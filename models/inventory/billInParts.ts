@@ -326,9 +326,10 @@ const isMade = (place: string) => place.startsWith('["made"');
 
 /**
  * Per outflow (`outOf`), the units each bill of `receipt` is for, by the rule,
- * and those that a goods return put a part of a bill on: document, then `item\u0000batch`. At average cost a sale takes a part of the
- * bills before it, so its units aren't billed one after another. Without the
- * goods of which that can't be told.
+ * and those that a goods return put a part of a bill on: document, then
+ * `item\u0000batch`. At average cost a sale takes a part of the bills before
+ * it, so its units aren't billed one after another. Without the goods of which
+ * that can't be told.
  */
 export async function goneByRule(
   fyo: Fyo,

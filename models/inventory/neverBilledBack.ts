@@ -8,6 +8,7 @@
  * without its lots, an earlier bill that isn't where the rule puts it, or a
  * cancelled one whose VAT a sale has kept.
  */
+import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
@@ -26,7 +27,12 @@ import type { ReceiptDiscountPart } from './receiptDiscount';
 import { receiptEvents, stockPlace } from './receiptEvents';
 import { unitsGone } from './receiptUnits';
 import type { UnitsGone } from './receiptUnits';
-import { decimalsOf, sourceOf, valuationMethodOf } from './valuation';
+import {
+  decimalsOf,
+  parseLots,
+  sourceOf,
+  valuationMethodOf,
+} from './valuation';
 
 const round = (n: number) => Math.round(n * 1e6) / 1e6;
 const total = (list: number[]) => round(list.reduce((a, n) => a + n, 0));
@@ -37,6 +43,30 @@ interface Story {
   open: number;
   /** What the bills put on the goods, for each unit billed. */
   each: Money;
+}
+
+/**
+ * Of these posted goods returns, those with units that no bill was for: only
+ * they can have put a part of a bill on goods sold or used. Another row of a
+ * return, such as one on 3389 when the company uses another since, isn't.
+ */
+export async function withNeverBilled(
+  fyo: Fyo,
+  names: string[]
+): Promise<Set<string>> {
+  if (!names.length) return new Set();
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['referenceName', 'lots'],
+    filters: {
+      referenceType: ModelNameEnum.PurchaseReceipt,
+      referenceName: ['in', names],
+    },
+  })) as { referenceName: string; lots: string | null }[];
+  return new Set(
+    rows
+      .filter((r) => (parseLots(r.lots) ?? []).some((l) => (l.never ?? 0) > 0))
+      .map((r) => r.referenceName)
+  );
 }
 
 export class NeverBilled {

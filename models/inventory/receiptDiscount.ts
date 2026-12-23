@@ -381,7 +381,8 @@ export async function receiptOf(invoice: Invoice): Promise<string | null> {
 
 /**
  * Units of `receipt` that went back to the supplier, by item, place and batch:
- * before `invoice` posted, or up to the day `asOf`.
+ * before `invoice` posted, or up to the day `asOf`. Stock and ledger rows are
+ * stamped by one clock, so the two times compare (as in receiptEvents.ts).
  */
 async function sentBack(
   invoice: Invoice,
