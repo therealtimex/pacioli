@@ -562,6 +562,11 @@ function onceWayOut(
     return made
       ? `${name} was made from ${made}, so the invoice is entered: don't enter it again.`
       : "Check the number on the supplier's invoice; if it is right, don't enter it again.";
+  // Not left to the core, which may bill a receipt again (a debit note's
+  // units): never with the number that has billed it.
+  const same = found.find((f) => f.backReference === receipt);
+  if (same)
+    return `${same.name} was made from ${receipt} with this number, so the invoice is entered: don't enter it again. If the supplier has billed these goods anew, that invoice has a number of its own.`;
   if (mayBePart)
     return `${found
       .map((f) => `${f.name} was made from ${String(f.backReference)}`)
@@ -602,9 +607,7 @@ export async function assertVatInvoiceOnce(
     invoiceNumber,
     except
   );
-  // Billed from this receipt already: the core's to refuse (ALREADY_LINKED).
-  if (!found.length || found.some((f) => receipt && f.backReference === receipt))
-    return {};
+  if (!found.length) return {};
   const mayBePart =
     !!receipt && areParts([...found, { backReference: receipt }]);
   if (!part || !mayBePart)

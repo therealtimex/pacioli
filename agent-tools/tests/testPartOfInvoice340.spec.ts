@@ -213,10 +213,16 @@ test('no way past the once-only check', async (t) => {
   await c.discard(typed.name);
   const a = await billOf(c, r1, PART);
   t.equal(a.partOfInvoice, undefined, 'the first one, flag or not: a bill');
+  const twice = await refused(() => billOf(c, r1, PART));
+  t.ok(
+    twice?.code === 'CONFLICT' &&
+      twice.message.includes(`${a.name} was made from ${r1} with this number`),
+    `the same receipt and number twice: ${twice?.message}`
+  );
   t.equal(
-    (await refused(() => billOf(c, r1, PART)))?.details?.linkCode,
+    (await refused(() => billOf(c, r1, {})))?.details?.linkCode,
     'ALREADY_LINKED',
-    'the same receipt twice: refused as ever'
+    'without the number: the core refuses, as ever'
   );
   const e = await refused(() =>
     c.write('create_draft_purchase_invoice', {
@@ -254,6 +260,23 @@ test('no way past the once-only check', async (t) => {
     await duplicates(c),
     [['exact', [a.name, b.name, old.name]]],
     'nor is a second bill of the same receipt a part'
+  );
+  // As when the core lets a receipt be billed again: the number still can't.
+  const again = await billOf(c, await receive(c, 1), {});
+  await c.fyo.db.update(PI, { name: again.name, backReference: r1 });
+  const later = await refused(() =>
+    c.write('update_draft_invoice', {
+      schemaName: PI,
+      name: again.name,
+      party: 'NCC',
+      date: DATE,
+      items: [{ item: 'Hàng', quantity: 1, rate: '100000', tax: 'VAT-10-IN' }],
+      ...PART,
+    })
+  );
+  t.ok(
+    later?.code === 'CONFLICT' && /don't enter it again/.test(later.message),
+    `its number isn't taken a second time: ${later?.message}`
   );
 });
 
