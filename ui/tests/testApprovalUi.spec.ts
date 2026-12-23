@@ -9525,13 +9525,16 @@ test('ui r15: the report and list views through the UI client, on a real server'
 
   // Tax templates: one added and changed, with its history.
   const fyo = getFyo();
+  // The accounts come by the millisecond they were made in, so any of them can
+  // be the first: none may be one that a tax can't post to.
+  const noTax = ['Payable', 'Bank', 'Cash', 'Stock Received But Not Billed'];
   const liab = (
     (await fyo.db.getAllRaw('Account', {
       fields: ['name'],
       filters: {
         isGroup: false,
         rootType: 'Liability',
-        accountType: ['not in', ['Payable', 'Bank', 'Cash']],
+        accountType: ['not in', noTax],
       } as never,
       limit: 1,
     })) as { name: string }[]

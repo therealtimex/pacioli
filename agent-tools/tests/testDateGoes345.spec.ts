@@ -356,6 +356,17 @@ test('two accounts in another currency', async (t) => {
     ),
     'both are, and the difference goes after the later day'
   );
+  const no = await draft('2026-07-10', [
+    { account: usd, foreignCredit: '1', exchangeRate: '26000' },
+    { account: eur, foreignDebit: '1', exchangeRate: '26000' },
+  ]).then(
+    () => 'drafted',
+    (e: Error) => e.message
+  );
+  t.ok(
+    no.includes(`${usd} has entries up to 2026-07-12`) && !no.includes(eur),
+    `the refusal names the entry’s first account: ${no}`
+  );
   t.end();
 });
 

@@ -32,15 +32,27 @@ test('issue 345: directly above the decision, for who decides', (t) => {
 });
 
 test('issue 345: every account, and the words in three languages', (t) => {
-  for (const [lang, keep, twice] of [
-    ['en', '“Keep this document”', 'corrected twice'],
-    ['vi', '“Giữ chứng từ này”', 'sửa hai lần'],
-    ['pl', '„Zachowaj ten dokument”', 'dwa razy'],
+  for (const [lang, keep, twice, usd, eur] of [
+    [
+      'en',
+      '“Keep this document”',
+      'corrected twice',
+      '2026-07-12',
+      '2026-07-15',
+    ],
+    ['vi', '“Giữ chứng từ này”', 'sửa hai lần', '2026-07-12', '2026-07-15'],
+    ['pl', '„Zachowaj ten dokument”', 'dwa razy', '12.07.2026', '15.07.2026'],
   ] as const) {
     const tt = (key: string, params?: Record<string, string | number>) =>
       translate(lang, key, params);
     const text = dateGoesAbove(D, tt);
-    t.ok(text.includes('USD') && text.includes('EUR'), `${lang}: ${text}`);
+    for (const [account, latest] of [
+      ['USD', usd],
+      ['EUR', eur],
+    ]) {
+      const said = tt('dateGoes.upTo', { account, date: latest });
+      t.ok(text.includes(said), `${lang}: ${said}`);
+    }
     t.ok(text.includes(keep), 'names the button as it is');
     t.ok(text.includes(twice), 'and why not to approve the cancel too');
     t.notOk(/[{}]/.test(text) || text.includes('for the agent'), 'filled in');
