@@ -64,6 +64,7 @@ export const YEAR_START_SINCE: PeriodCloseCheck = {
       {
         ...TWICE,
         kind: 'wrong',
+        stillToMove: undefined,
         since: 'entry',
         by: [entry(1012, '2027-02-10', '-500000')],
       },
@@ -74,7 +75,37 @@ export const YEAR_START_LATER: PeriodCloseCheck = {
   ...YEAR_START_TWICE,
   yearStart: {
     missing: [],
-    onToDate: [{ ...TWICE, kind: 'wrong', since: 'laterYearStart', by: [] }],
+    onToDate: [
+      {
+        ...TWICE,
+        kind: 'wrong',
+        stillToMove: undefined,
+        since: 'laterYearStart',
+        by: [],
+      },
+    ],
+  },
+};
+/** This start evened out the older one, and its own year changed after. */
+export const YEAR_START_EVENED: PeriodCloseCheck = {
+  ...YEAR_START_TWICE,
+  fromDate: '2028-01-01',
+  toDate: '2028-01-31',
+  yearStart: {
+    missing: [],
+    onToDate: [
+      YEAR_START_LATER.yearStart!.onToDate![0],
+      {
+        fiscalYearEnd: '2027-12-31',
+        date: '2028-01-01',
+        kind: 'wrong',
+        moved: '-200000',
+        right: '400000',
+        stillToMove: '100000',
+        evened: '500000',
+        entries: [entry(1021, '2028-01-01', '-200000')],
+      },
+    ],
   },
 };
 /** Not moved at all: the month is ready, and it is still to do. */

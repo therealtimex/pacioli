@@ -12,6 +12,7 @@ import type { NotReady } from '../../agent-tools/closeReasons';
 import {
   CHECK_READY,
   YEAR_START_ASK,
+  YEAR_START_EVENED,
   YEAR_START_LATER,
   YEAR_START_LOSS,
   YEAR_START_MISSING,
@@ -222,6 +223,16 @@ test('issue 349: not ready is never without an open item', (t) => {
     ['unnamed'],
     'not even when the check gives none'
   );
+  t.deepEqual(
+    checkItems({
+      ...notReady('drafts'),
+      notReady: ['drafts', 'somethingNew' as NotReady],
+    })
+      .filter((i) => !i.ok)
+      .map((i) => i.key),
+    ['drafts', 'unnamed'],
+    'a reason without a name, beside one that has one'
+  );
   t.ok(
     checkItems(CHECK_READY).every((i) => i.ok),
     'none when it is ready'
@@ -379,6 +390,114 @@ test('issue 349: ready, with something to read first', async (t) => {
     (await shown('MonthEnd', later, 'en')).notice,
     '',
     'a year that begins after the month isn’t this month’s'
+  );
+  t.end();
+});
+
+test('issue 349: what is left to move, when a part of it is explained', async (t) => {
+  const evened = await shown('MonthEnd', YEAR_START_EVENED, 'en');
+  t.ok(
+    evened.notice.includes(
+      'JV-1021 moved a loss of 200,000 from 4212 to 4211. The right amount is 400,000. 500,000 of the difference has evened out with another year’s start. 100,000 still has to go to 4211.'
+    ),
+    evened.notice
+  );
+  t.ok(
+    /^Not ready to close .* Open: 1\.$/.test(evened.ready),
+    'one of the two is still to correct: not the corrected-later state'
+  );
+  t.ok(
+    evened.todo.includes('the year start of 2028-01-01') &&
+      !evened.todo.includes('2027-01-01'),
+    `the draft is for that start alone: ${evened.todo}`
+  );
+  t.equal(evened.mayClose, '');
+
+  const row = YEAR_START_TWICE.yearStart!.onToDate![0];
+  const part: PeriodCloseCheck = {
+    ...YEAR_START_TWICE,
+    yearStart: {
+      missing: [],
+      onToDate: [
+        {
+          ...row,
+          stillToMove: '-200000',
+          byMoved: '-300000',
+          by: [{ name: 'JV-1015', date: '2027-02-10', amount: '-300000' }],
+        },
+      ],
+    },
+  };
+  const m = await shown('MonthEnd', part, 'en');
+  t.ok(
+    m.notice.includes(
+      'After this period, JV-1015 moved a loss of 300,000 from 4212 to 4211. 200,000 has to go back to 4212.'
+    ),
+    m.notice
+  );
+  t.equal(m.links.length, 3, 'that entry is a link too');
+  t.ok(
+    /reopened/.test((await shown('MonthEnd', part, 'en', '2027-01-01')).todo),
+    'closed to exactly the start’s day: reopen first'
+  );
+  t.end();
+});
+
+test('issue 349: an entry to ask about, only while it is of use', async (t) => {
+  const entries = [{ name: 'JV-1009', date: '2027-03-10', amount: '50000' }];
+  const at = async (
+    month: [string, string],
+    yearStart: Partial<NonNullable<PeriodCloseCheck['yearStart']>>,
+    more: Partial<PeriodCloseCheck> = {}
+  ) => {
+    const check: PeriodCloseCheck = {
+      ...CHECK_READY,
+      ...more,
+      fromDate: month[0],
+      toDate: month[1],
+      yearStart: { missing: [], ...yearStart },
+    };
+    const m = await shown('MonthEnd', check, 'en');
+    const home = (await shown('Home', check, 'en')).close;
+    return [
+      m.notice.includes('JV-1009'),
+      /is ready to close/.test(home),
+      m.todo !== '',
+    ];
+  };
+  const [feb, mar, apr] = [
+    ['2027-02-01', '2027-02-28'],
+    ['2027-03-01', '2027-03-31'],
+    ['2027-04-01', '2027-04-30'],
+  ] as [string, string][];
+  const also = { alsoMoved: [{ date: '2027-01-01', entries }] };
+  t.deepEqual(
+    [await at(feb, also), await at(mar, also), await at(apr, also)],
+    [
+      [false, true, false],
+      [true, false, false],
+      [false, true, false],
+    ],
+    'beside a right start: in its own month alone'
+  );
+  const ask = { askAccountant: [{ date: '2027-01-01', entries }] };
+  t.deepEqual(
+    [await at(feb, ask), await at(mar, ask), await at(apr, ask)],
+    [
+      [false, true, false],
+      [true, false, false],
+      [true, false, false],
+    ],
+    'the start still open: from its day on'
+  );
+  t.deepEqual(
+    await at(
+      feb,
+      { ...ask, onToDate: YEAR_START_TWICE.yearStart!.onToDate },
+      { ready: false, notReady: ['yearStart'] }
+    ),
+    [true, false, false],
+    'and when that start blocks: asked first, nothing to draft yet'
   );
   t.end();
 });

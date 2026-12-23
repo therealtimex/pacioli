@@ -6527,6 +6527,8 @@ export default language({
     'close.yearStart.sinceEntry': 'Po tym okresie poprawiono to zapisem {entries}, więc w księgach nie trzeba nic zmieniać. Błędny był tylko podział między 4211 i 4212, nie zysk. Jeśli bilans za ten okres został już złożony, zapytaj księgowego.',
     'close.yearStart.sinceLater': 'Zapis na początku późniejszego roku już to poprawił: zostaw zapisy bez zmian. Błędny był tylko podział między 4211 i 4212, nie zysk. Jeśli bilans za ten okres został już złożony, zapytaj księgowego.',
     'close.yearStart.ask': '{entries}: kwota przeniesiona między 4212 i 4211 w roku od {date}. Pacioli nie wie, czy to wynik zeszłego roku. Zapytaj księgowego.',
+    'close.yearStart.evened': '{amount} z tej różnicy wyrównał już zapis na początek innego roku.',
+    'close.yearStart.byMoved': 'Po tym okresie przeniesiono z 4212 na 4211: {amount} ({entries}).',
     'close.yearStart.moreLoss': 'Na 4211 trzeba jeszcze przenieść stratę {amount}.',
     'close.yearStart.backLoss': 'Z powrotem na 4212 trzeba przenieść stratę {amount}.',
     'close.yearStart.filed': 'Jeśli sprawozdanie finansowe za rok, który zaczyna się {dates}, jest już złożone, najpierw zapytaj księgowego: korekta może należeć do roku, w którym wykryto błąd.',

@@ -4,6 +4,7 @@ import type { PeriodCloseCheck } from '../../src/lib/periodClose';
 import { as, SIGNED_IN } from '../as';
 import {
   YEAR_START_ASK,
+  YEAR_START_EVENED,
   YEAR_START_LATER,
   YEAR_START_LOSS,
   YEAR_START_MISSING,
@@ -56,6 +57,12 @@ export default defineEntry({
       kind: 'other',
       label: 'Set right by a later year',
       render: show(YEAR_START_LATER),
+    },
+    {
+      id: 'evened',
+      kind: 'other',
+      label: 'Evened out an older year, then changed',
+      render: show(YEAR_START_EVENED),
     },
     {
       id: 'missing',

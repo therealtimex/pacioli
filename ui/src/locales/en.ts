@@ -6148,6 +6148,8 @@ export default language({
     'close.yearStart.sinceEntry': 'It was set right after this period by {entries}, so there is nothing to correct in the books. Only the split between 4211 and 4212 was wrong, not the profit. If you have handed in a balance sheet for this period, ask your accountant.',
     'close.yearStart.sinceLater': 'The start of a later year has set it right: leave the entries as they are. Only the split between 4211 and 4212 was wrong, not the profit. If you have handed in a balance sheet for this period, ask your accountant.',
     'close.yearStart.ask': 'Between 4212 and 4211, an amount was moved by {entries} in the year from {date}. Pacioli can’t tell whether that is last year’s result. Ask your accountant.',
+    'close.yearStart.evened': '{amount} of the difference has evened out with another year’s start.',
+    'close.yearStart.byMoved': 'After this period, {entries} moved {amount} from 4212 to 4211.',
     'close.yearStart.moreLoss': 'A loss of {amount} still has to go to 4211.',
     'close.yearStart.backLoss': 'A loss of {amount} has to go back to 4212.',
     'close.yearStart.filed': 'If the financial statements of the year that starts on {dates} are filed already, ask your accountant first: the correction may belong in the year the error is found.',

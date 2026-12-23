@@ -17,6 +17,7 @@ import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { knexOf } from './dbFailures';
 import { setupVnTestFyo } from './vnFixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -202,10 +203,18 @@ const onDay = (check: Any): unknown[][] =>
     o.kind,
     o.moved,
     o.right,
-    o.stillToMove,
+    o.off,
     o.entries.map((e: Any) => e.date),
     o.since,
     o.by?.map((e: Any) => e.date),
+  ]);
+/** What is still to move today, and why it isn't all that was off. */
+const left = (check: Any): unknown[][] =>
+  (check.yearStart.onToDate ?? []).map((o: Any) => [
+    o.date,
+    o.stillToMove,
+    o.evened,
+    o.byMoved,
   ]);
 /** The year starts it names. */
 const offOn = (check: Any): string[] =>
@@ -1579,6 +1588,104 @@ scenario(
       [jan.ready, offOn(jan)],
       [false, ['2026-01-01', '2027-01-01']],
       'January 2027: both'
+    );
+  }
+);
+
+scenario(
+  'ysaevenedpart',
+  'issue 349: a start that evened out an older one, then corrected itself',
+  async (t, c) => {
+    await doubled(c);
+    await c.year(
+      'Y26',
+      ['2026-05-10', '2026-06-10'],
+      '500000',
+      '200000',
+      CODES
+    );
+    await c.postClose('2026-12-31');
+    await c.hand('2027-01-01', -300000, 'WHOLE');
+    await c.correct('2026-12-31', 100000);
+    const closing = await c.close('2026-12-31');
+    await c.post(c.names(closing).slice(0, -1));
+    const jan = await c.check('2027-01-01', '2027-01-31');
+    t.deepEqual(
+      [jan.ready, left(jan), jan.yearStart.wrong.map((w: Any) => w.evened)],
+      [
+        false,
+        [
+          ['2026-01-01', undefined, undefined, undefined],
+          ['2027-01-01', '100000.00', '600000.00', undefined],
+        ],
+        ['600000.00'],
+      ],
+      '100,000 is still to move, not 700,000; 600,000 evened out 2026'
+    );
+    t.deepEqual(
+      c.start(closing),
+      ['100000.00', 'profit'],
+      'the same as the draft'
+    );
+    await c.post(c.names(closing).slice(-1));
+    t.equal((await c.check('2027-01-01', '2027-01-31')).ready, true, 'ready');
+  }
+);
+
+scenario(
+  'ysapart',
+  'issue 349: a part moved after the period, the rest still to move',
+  async (t, c) => {
+    await c.closeWithout('2025-12-31');
+    await c.hand('2026-01-01', 500000);
+    await c.hand('2026-01-12', 100000, 'REST');
+    await c.correct('2025-12-31', 10000);
+    const closing = await c.close('2025-12-31');
+    await c.post(c.names(closing).slice(0, -1));
+    const early = await c.check('2026-01-01', '2026-01-05');
+    t.deepEqual(
+      [early.ready, onDay(early).map((x) => x[3]), left(early)],
+      [
+        false,
+        ['110000.00'],
+        [['2026-01-01', '10000.00', undefined, '100000.00']],
+      ],
+      'off by 110,000 then; 100,000 went on 12 January, 10,000 is left'
+    );
+    t.deepEqual(c.start(closing), ['10000.00', 'profit'], 'as drafted');
+  }
+);
+
+scenario(
+  'ysatb',
+  'issue 349: books that don’t balance are a reason with a name',
+  async (t, c) => {
+    t.equal(
+      (await c.check('2025-03-01', '2025-03-31')).notReady,
+      undefined,
+      'balanced: none'
+    );
+    // A file damaged outside Pacioli, which writes no such row itself.
+    const knex = await knexOf(c.fyo);
+    const rows = (await knex('AccountingLedgerEntry')) as Any[];
+    const one = rows.find(
+      (r) => String(r.date).startsWith('2025-03-10') && Number(r.debit) > 0
+    );
+    t.equal(
+      await knex('AccountingLedgerEntry').where({ name: one.name }).del(),
+      1
+    );
+    const check = await c.check('2025-03-01', '2025-03-31');
+    t.deepEqual(
+      [check.ready, check.notReady],
+      [false, ['trialBalance']],
+      'one row gone: not ready, and why'
+    );
+    await knex('AccountingLedgerEntry').insert(one);
+    t.equal(
+      (await c.check('2025-03-01', '2025-03-31')).ready,
+      true,
+      'put back: ready'
     );
   }
 );

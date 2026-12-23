@@ -62,6 +62,8 @@ export interface OpenYearStart {
   date: string;
   /** Still to move from 4212 to 4211; negative: moved too much. */
   amount: Money;
+  /** Of the difference, what another year start has evened out. */
+  evened: Money;
   /**
    * `missing`: nothing moved. `wrong`: moved, not the right amount.
    * `unsure`: `others` may be this year start; an accountant knows.
@@ -346,6 +348,7 @@ const openYearStart = (d: YearStartDay, amount: Money): OpenYearStart => ({
   fiscalYearEnd: d.fiscalYearEnd,
   date: d.date,
   amount,
+  evened: d.diff.sub(d.rest),
   kind: d.others.length ? 'unsure' : d.entries.length ? 'wrong' : 'missing',
   moved: d.moved,
   need: d.need,

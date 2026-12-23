@@ -6004,6 +6004,8 @@ export default language({
     'close.yearStart.sinceEntry': 'Sau kỳ này, {entries} đã sửa lại cho đúng, nên không cần sửa gì trong sổ nữa. Chỉ có cách chia giữa 4211 và 4212 là sai, không phải lợi nhuận. Nếu bạn đã nộp báo cáo tình hình tài chính của kỳ này, hãy hỏi kế toán.',
     'close.yearStart.sinceLater': 'Bút toán đầu năm của một năm sau đã sửa lại cho đúng: hãy giữ nguyên các bút toán. Chỉ có cách chia giữa 4211 và 4212 là sai, không phải lợi nhuận. Nếu bạn đã nộp báo cáo tình hình tài chính của kỳ này, hãy hỏi kế toán.',
     'close.yearStart.ask': '{entries} chuyển một khoản giữa 4212 và 4211 trong năm bắt đầu từ {date}. Pacioli không biết đó có phải là kết quả năm trước hay không. Hãy hỏi kế toán.',
+    'close.yearStart.evened': 'Trong phần chênh lệch, {amount} đã được bù trừ với bút toán đầu năm của một năm khác.',
+    'close.yearStart.byMoved': 'Sau kỳ này, {entries} đã chuyển {amount} từ 4212 sang 4211.',
     'close.yearStart.moreLoss': 'Còn phải chuyển khoản lỗ {amount} sang 4211.',
     'close.yearStart.backLoss': 'Cần chuyển khoản lỗ {amount} trở lại 4212.',
     'close.yearStart.filed': 'Nếu báo cáo tài chính của năm bắt đầu từ ngày {dates} đã nộp, hãy hỏi kế toán trước: việc sửa có thể thuộc về năm phát hiện sai sót.',

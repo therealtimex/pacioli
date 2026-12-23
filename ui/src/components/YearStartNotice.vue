@@ -35,7 +35,9 @@ const title = computed(() =>
     : 'close.yearStart.title'
 );
 /** Something is still to draft. */
-const toDraft = computed(() => rows.value.filter((r) => !r.since));
+const toDraft = computed(() =>
+  rows.value.filter((r) => !r.since && !found.value.unsure.includes(r.date))
+);
 const dates = computed(() => toDraft.value.map((r) => day(r.date)).join(', '));
 const negative = (v: string) => v.trim().startsWith('-');
 const money = (v: string) =>
@@ -48,7 +50,7 @@ const result = (v: string) =>
  * else back to 4212; a loss is called one (finance-architect, issue 349).
  */
 const toGo = (r: YearStartWrong) => {
-  const loss = negative(r.stillToMove);
+  const loss = negative(r.stillToMove ?? '');
   const on = Number(r.right) !== 0 && loss === negative(r.right);
   if (on) return loss ? 'close.yearStart.moreLoss' : 'close.yearStart.more';
   return loss ? 'close.yearStart.back' : 'close.yearStart.backLoss';
@@ -67,7 +69,20 @@ const what = (r: YearStartWrong) =>
           moved: result(r.moved),
           right: result(r.right),
         }),
-        ...(r.since ? [] : [t(toGo(r), { amount: money(r.stillToMove) })]),
+        ...(r.evened
+          ? [t('close.yearStart.evened', { amount: money(r.evened) })]
+          : []),
+        ...(r.byMoved
+          ? [
+              t('close.yearStart.byMoved', {
+                entries: names(r.by ?? []),
+                amount: result(r.byMoved),
+              }),
+            ]
+          : []),
+        ...(r.stillToMove
+          ? [t(toGo(r), { amount: money(r.stillToMove) })]
+          : []),
       ].join(' ');
 const after = (r: YearStartWrong) =>
   r.since === 'entry'

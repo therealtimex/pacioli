@@ -193,12 +193,16 @@ export interface YearStartWrong {
   kind?: 'missing' | 'wrong' | 'unsure';
   moved: string;
   right: string;
-  /** Negative: too much was moved. */
-  stillToMove: string;
+  /** What a draft would move today; not there with `since`. */
+  stillToMove?: string;
+  /** Of the difference, what another year's start has evened out. */
+  evened?: string;
   entries: YearStartEntry[];
   /** Set right after the period: by `by`, or by a later year start. */
   since?: 'entry' | 'laterYearStart';
+  /** Entries after the period; without `since` they moved a part, `byMoved`. */
   by?: YearStartEntry[];
+  byMoved?: string;
 }
 export interface YearStartCheck {
   /** What was wrong on the period's last day: why it isn't ready. */
@@ -219,9 +223,11 @@ export function yearStartNotes(c: PeriodCloseCheck): {
   blocks: YearStartWrong[];
   notes: YearStartWrong[];
   ask: { date: string; entries: YearStartEntry[] }[];
+  /** The starts nothing can be drafted for before the accountant's word. */
+  unsure: string[];
 } {
   const y = c.yearStart;
-  if (!y) return { blocks: [], notes: [], ask: [] };
+  if (!y) return { blocks: [], notes: [], ask: [], unsure: [] };
   const last = addDays(c.toDate, 1);
   const blocks = y.onToDate ?? [];
   const said = new Set(blocks.map((b) => b.date));
@@ -245,7 +251,22 @@ export function yearStartNotes(c: PeriodCloseCheck): {
           entries: [],
         })),
     ].sort((a, b) => a.date.localeCompare(b.date)),
-    ask: [...near(y.askAccountant), ...near(y.alsoMoved)],
+    ask: [
+      // Still open: from the day of its first entry on.
+      ...(y.askAccountant ?? []).filter(
+        (a) => said.has(a.date) || a.entries.some((e) => e.date <= c.toDate)
+      ),
+      // The start is right all the same: only in the entry's own period.
+      ...(y.alsoMoved ?? [])
+        .map((a) => ({
+          ...a,
+          entries: a.entries.filter(
+            (e) => e.date >= c.fromDate && e.date <= c.toDate
+          ),
+        }))
+        .filter((a) => a.entries.length > 0),
+    ],
+    unsure: (y.askAccountant ?? []).map((a) => a.date),
   };
 }
 

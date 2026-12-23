@@ -1671,9 +1671,11 @@ export async function yearStartStates(
    * Issue 349: with `wrongOn`, each year start that is off by the entries
    * dated up to `asOf`, never empty then. `since`: what has set it right
    * after that day, so nothing is left to draft: an entry of the same year
-   * (`by`), or a later year start.
+   * (`by`), or a later year start. Without `since`, `by` moved a part.
    */
   onDay: (OpenYearStart & {
+    /** Still to move as the books are today: what would be drafted. */
+    left: Money;
     since: 'entry' | 'laterYearStart' | null;
     by: YearStartMove[];
   })[];
@@ -1696,8 +1698,13 @@ export async function yearStartStates(
       : ('laterYearStart' as const);
     return {
       ...o,
+      left: now.rest,
+      evened: now.diff.sub(now.rest),
       since,
-      by: since === 'entry' ? now.entries.filter((e) => e.date > asOf) : [],
+      by:
+        since === 'laterYearStart'
+          ? []
+          : now.entries.filter((e) => e.date > asOf),
     };
   });
   return {
