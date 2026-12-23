@@ -89,22 +89,17 @@ export async function openAfterNote(
   const own = new Set(
     (note.items ?? []).filter((l) => l.account === account).map(keyOf)
   );
-  let keys = [...(await unitsIn(fyo, bills, account)).keys()];
+  let keys = [...(await unitsIn(fyo, bills, type, account)).keys()];
   if (!bills.length) {
     const { bills: all, notes } = await documentsOf(fyo, receipt);
     const others = notes.filter((n) => n !== note.name);
     if (all.length < 2 || !others.length) return null;
-    const noted = await unitsIn(fyo, others, account);
+    const noted = await unitsIn(fyo, others, type, account);
     keys = [...own].filter((k) => noted.has(k));
   }
   if (!keys.length) return null;
-  const now = await receiptBilling(fyo, receipt, EVERY_DAY);
-  const open = new Map<string, number>();
-  for (const key of keys) {
-    const s = now.get(key);
-    open.set(key, s ? units(s.unbilled + s.noted) : 0);
-  }
-  return { bills, units: open };
+  const open = await openUnits(fyo, receipt, account);
+  return { bills, units: new Map(keys.map((k) => [k, open.get(k) ?? 0])) };
 }
 
 /** Refuses to cancel a debit note while its units are billed again. */
@@ -155,6 +150,39 @@ export interface BillableAgain {
 const WITHOUT =
   "Enter the bill without the receipt and don't receive the goods again; if its VAT can't be deducted, ask the accountant about what stays on goods received, not yet invoiced";
 
+const inMixed = (receipt: string, item: string) =>
+  `${item}: ${receipt} has bills with VAT or a discount on these goods and bills without, so Pacioli can't tell what a new bill adds to them. ${WITHOUT}`;
+
+/**
+ * The items (and batches) for which some of these bills put VAT or a discount
+ * on the goods and some nothing. What a note of the one took off can't be told
+ * from the other's then, so a new bill's part would go on goods that have it.
+ */
+async function mixedIn(
+  fyo: Fyo,
+  bills: string[],
+  account: string
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (bills.length < 2) return out;
+  const seen = new Map<string, boolean>();
+  for (const name of bills) {
+    const bill = (await fyo.doc.getDoc(type, name)) as Invoice;
+    const on = new Set(
+      (await receiptLineDiscounts(bill)).map((l) =>
+        keyOf(bill.items?.[l.index] ?? {})
+      )
+    );
+    for (const l of bill.items ?? []) {
+      if (l.account !== account) continue;
+      const key = keyOf(l);
+      if (seen.has(key) && seen.get(key) !== on.has(key)) out.add(key);
+      seen.set(key, on.has(key));
+    }
+  }
+  return out;
+}
+
 /** For a bill of more goods than are left to bill. */
 const TOO_MANY =
   "If the quantity isn't what the supplier's bill says, correct it. If a debit note took goods off an earlier bill, enter that note first. If these goods are billed already, discard the draft. If the supplier billed more than came in, don't post it for less: ask the supplier or the accountant";
@@ -185,9 +213,14 @@ export async function billableAgain(
     of.add(String(Number(r.rate ?? 0)));
     rates.set(keyOf(r), of);
   }
+  const account = receivedNotBilledAccount(fyo);
+  if (!account) return out;
+  const open = await openUnits(fyo, receipt, account);
+  const { bills } = await documentsOf(fyo, receipt);
+  const mixed = await mixedIn(fyo, bills, account);
   for (const [key, s] of await receiptBilling(fyo, receipt, EVERY_DAY)) {
-    const open = units(s.unbilled + s.noted);
-    if (!(open > 0)) continue;
+    const n = open.get(key) ?? 0;
+    if (!(n > 0)) continue;
     if (s.never > 0) out.refused.push(inPart(receipt, itemOf(key)));
     else if ((rates.get(key)?.size ?? 0) > 1)
       out.refused.push(
@@ -195,7 +228,9 @@ export async function billableAgain(
           key
         )}: ${receipt} has it at more than one price, so Pacioli can't tell which units a new bill is for. ${WITHOUT}`
       );
-    else out.units.set(key, open);
+    else if (mixed.has(key) || n > units(s.unbilled + s.noted))
+      out.refused.push(inMixed(receipt, itemOf(key)));
+    else out.units.set(key, n);
   }
   return out;
 }
@@ -257,17 +292,50 @@ export async function draftNotesOf(
   ).map((n) => n.name);
 }
 
-/** Units by item and batch on `account` in these invoices; none for others. */
+/**
+ * Per item and batch, the units of `receipt` that no bill is for now: those
+ * that came in, less those sent back, less those billed but for what debit
+ * notes took off. Counted from the documents: `receiptBilling` works out what
+ * a unit cost, and there a note on a bill without VAT looks like goods sent
+ * back once another bill of the receipt had VAT. `except`: the one that asks.
+ */
+export async function openUnits(
+  fyo: Fyo,
+  receipt: string,
+  account: string,
+  except?: string
+): Promise<Map<string, number>> {
+  const { bills, notes } = await documentsOf(fyo, receipt, except);
+  const returns = (
+    (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
+      fields: ['name'],
+      filters: { returnAgainst: receipt, ...standing },
+    })) as { name: string }[]
+  ).map((r) => r.name);
+  const came = await unitsIn(fyo, [receipt], ModelNameEnum.PurchaseReceipt);
+  const back = await unitsIn(fyo, returns, ModelNameEnum.PurchaseReceipt);
+  const billed = await unitsIn(fyo, bills, type, account);
+  const noted = await unitsIn(fyo, notes, type, account);
+  return new Map(
+    [...came].map(([key, n]) => {
+      const kept = Math.max(0, (billed.get(key) ?? 0) - (noted.get(key) ?? 0));
+      return [key, Math.max(0, units(n - (back.get(key) ?? 0) - kept))];
+    })
+  );
+}
+
+/** Units by item and batch in these documents; `account`: of its lines. */
 async function unitsIn(
   fyo: Fyo,
   names: string[],
-  account: string
+  schemaName: string,
+  account?: string
 ): Promise<Map<string, number>> {
   const out = new Map<string, number>();
   if (!names.length) return out;
-  for (const l of (await fyo.db.getAllRaw(`${type}Item`, {
+  for (const l of (await fyo.db.getAllRaw(`${schemaName}Item`, {
     fields: ['item', 'batch', 'quantity'],
-    filters: { parent: ['in', names], account },
+    filters: { parent: ['in', names], ...(account ? { account } : {}) },
   })) as { item: string; batch: string | null; quantity: number }[])
     out.set(
       keyOf(l),
@@ -306,8 +374,10 @@ export async function anotherBillProblem(
     schemaName: type,
     name: invoice.name,
   });
-  const billed = await unitsIn(fyo, bills, account);
-  const noted = await unitsIn(fyo, notes, account);
+  const open = await openUnits(fyo, receipt, account, invoice.name);
+  const billed = await unitsIn(fyo, bills, type, account);
+  const noted = await unitsIn(fyo, notes, type, account);
+  const mixed = onGoods.size ? await mixedIn(fyo, bills, account) : null;
   const by = bills.join(', ');
   for (const key of new Set(mine.map(keyOf))) {
     const s = billing.get(key);
@@ -335,17 +405,23 @@ export async function anotherBillProblem(
         return `it bills ${asked} of ${item}, and ${receipt} has ${left} left to bill: ${s.received} came in, and ${before} are billed by ${by}. ${TOO_MANY}`;
       continue;
     }
-    const open = units(s.unbilled + s.noted);
-    if (asked > open)
-      return `it bills ${asked} of ${item}, and ${receipt} has ${open} left that no bill is for (billed before by ${by}). ${TOO_MANY}`;
+    const n = open.get(key) ?? 0;
+    if (asked > n)
+      return `it bills ${asked} of ${item}, and ${receipt} has ${n} left that no bill is for (billed before by ${by}). ${TOO_MANY}`;
     if (
       onGoods.has(key) &&
       !(s.never > 0) &&
-      asked < open &&
+      (mixed?.has(key) || n > units(s.unbilled + s.noted))
+    )
+      return `it can't post: ${inMixed(receipt, item)}`;
+    if (
+      onGoods.has(key) &&
+      !(s.never > 0) &&
+      asked < n &&
       s.unbilled > 0 &&
       (await isPartGone(fyo, receipt, key, s.received))
     )
-      return `it bills ${asked} of ${item}, and a debit note took off ${open}, and some of the goods are still in stock and some are gone, so Pacioli can't tell which ones this bill is for. Bill all ${open} only if the supplier's bill is for ${open}. If it is for ${asked}, enter it without the receipt, don't receive the goods again, and ask the accountant about what stays on goods received, not yet invoiced`;
+      return `it bills ${asked} of ${item}, and a debit note took off ${n}, and some of the goods are still in stock and some are gone, so Pacioli can't tell which ones this bill is for. Bill all ${n} only if the supplier's bill is for ${n}. If it is for ${asked}, enter it without the receipt, don't receive the goods again, and ask the accountant about what stays on goods received, not yet invoiced`;
   }
   return null;
 }

@@ -32,7 +32,7 @@ import type { Money } from 'pesa';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { vatDayOf, vatInCostOf } from 'models/baseModels/Invoice/vatInCost';
 import { fiscalYearOf, previousFiscalYear } from 'models/fiscalYear';
-import { billedAgainBy } from 'models/inventory/billedAgain';
+import { billedAgainBy, openUnits } from 'models/inventory/billedAgain';
 import {
   billUnits,
   EVERY_DAY,
@@ -41,6 +41,7 @@ import {
 import {
   receiptDiscountParts,
   receiptLineAmounts,
+  receivedNotBilledAccount,
 } from 'models/inventory/receiptDiscount';
 import { receiptRatesOf } from 'models/inventory/valuation';
 import { ModelNameEnum } from 'models/types';
@@ -309,6 +310,8 @@ async function openReceipts(doc: Invoice, line: GoodsLine): Promise<string[]> {
   const key = `${line.item}\u0000${line.batch}`;
   const rows = (schemaName: string, parents: string[]) =>
     unitsOn(fyo, line, schemaName, parents);
+  const account = receivedNotBilledAccount(fyo);
+  if (!account) return [];
   const receipts = (await liveReceipts(fyo, { party: doc.party ?? '' }))
     .filter((r) => !r.backReference)
     .map((r) => r.name);
@@ -335,7 +338,7 @@ async function openReceipts(doc: Invoice, line: GoodsLine): Promise<string[]> {
   for (const [receipt, all] of received) {
     const own = bills.filter((b) => b.backReference === receipt);
     if (!own.length) continue;
-    // Only these can have some open: the replay is asked for no other.
+    // Only these can have some open: no other is asked.
     const billed = own.reduce(
       (a, b) =>
         notes
@@ -347,8 +350,8 @@ async function openReceipts(doc: Invoice, line: GoodsLine): Promise<string[]> {
       0
     );
     if (billed >= all) continue;
-    const s = (await receiptBilling(fyo, receipt, EVERY_DAY)).get(key);
-    if (s && s.unbilled + s.noted > 0) out.push(receipt);
+    const open = await openUnits(fyo, receipt, account);
+    if ((open.get(key) ?? 0) > 0) out.push(receipt);
   }
   return out.sort();
 }

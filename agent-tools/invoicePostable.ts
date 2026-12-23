@@ -44,8 +44,7 @@ export interface InvoiceRefusal {
   code: string;
   /** Posting's own words. */
   message: string;
-  /** What the agent does about it. */
-  /** What to do; '' when the message says it. */
+  /** What the agent does about it; '' when the message says it. */
   fix: string;
   /** DISCOUNT_ACCOUNT_MISSING: the discount, formatted. */
   discount?: string;

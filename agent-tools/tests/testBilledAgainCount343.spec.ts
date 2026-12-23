@@ -26,11 +26,13 @@ const start = async (method: Any, kind: Any, quantity = 10, billed = 10) => {
     [{ item: a, quantity, rate: 100000 }],
     '2026-12-01'
   )) as Doc;
-  const bill = (await g.billOf(r, '2026-12-02', {
-    [a]: { quantity: billed },
-  })) as Invoice;
+  const bill = (
+    billed
+      ? await g.billOf(r, '2026-12-02', { [a]: { quantity: billed } })
+      : null
+  ) as Invoice;
   /** Another bill, as the core posts it. */
-  const again = (units: number, date: string, item = a) =>
+  const again = (units: number, date: string, item = a, line: Any = {}) =>
     g.post(
       'PurchaseInvoice',
       {
@@ -46,6 +48,7 @@ const start = async (method: Any, kind: Any, quantity = 10, billed = 10) => {
           rate: 100000,
           tax: VAT,
           quantity: units,
+          ...line,
         },
       ]
     ) as Promise<Doc>;
@@ -172,6 +175,130 @@ test('in parts, where VAT is deducted: a note and units never billed', async (t)
   t.equal((await x.g.balances('3389'))['3389'] ?? 0, 0, 'all of it is billed');
 });
 
+/** Drafts the goods return of a debit note, and posts it. */
+const sendBackFor = async (g: Any, note: Doc) => {
+  const d = await g.write('draft_stock_return_for_note', {
+    invoiceType: 'PurchaseInvoice',
+    note: note.name,
+    date: '2026-12-08',
+  });
+  const [made] = d.drafts as { name: string }[];
+  await (await g.fyo.doc.getDoc('PurchaseReceipt', made.name)).submit();
+};
+const NONE = { tax: null };
+
+for (const method of METHODS) {
+  test(`${method}: bills with and without VAT, a note on each: both go back`, async (t) => {
+    for (const first of [{}, NONE]) {
+      const x = await start(method, 'household', 10, 0);
+      const with1 = (await x.again(5, '2026-12-02', x.a, first)) as Invoice;
+      const with2 = (await x.again(
+        5,
+        '2026-12-03',
+        x.a,
+        first === NONE ? {} : NONE
+      )) as Invoice;
+      const one = await x.g.noteOf(with1, '2026-12-04', { [x.a]: 2 });
+      const two = await x.g.noteOf(with2, '2026-12-05', { [x.a]: 2 });
+      t.equal(await said(() => sendBackFor(x.g, one)), '');
+      t.equal(await said(() => sendBackFor(x.g, two)), '', 'the other too');
+      const now = await x.g.balances('331', '1561', '3389');
+      t.deepEqual(
+        [now['331'], now['1561'], now['3389'] ?? 0],
+        // At average cost 20,000 of a unit's VAT stays on 3389, as before
+        // issue 343 (to repair with issue 346).
+        method === 'FIFO' ? [-630000, 630000, 0] : [-630000, 610000, 20000]
+      );
+    }
+  });
+
+  test(`${method}: VAT, then a new bill without: its note's goods go back`, async (t) => {
+    const x = await start(method, 'household');
+    await x.g.noteOf(x.bill, '2026-12-03', { [x.a]: 4 });
+    const second = (await x.again(4, '2026-12-04', x.a, NONE)) as Invoice;
+    const two = await x.g.noteOf(second, '2026-12-05', { [x.a]: 4 });
+    t.equal(await said(() => sendBackFor(x.g, two)), '');
+    const now = await x.g.balances('331', '1561', '3389');
+    t.deepEqual(
+      [now['331'], now['1561'], now['3389'] ?? 0],
+      [-660000, 660000, 0]
+    );
+  });
+
+  test(`${method}: the other units billed after a note: its goods go back`, async (t) => {
+    const x = await start(method, 'household', 10, 5);
+    const note = await x.g.noteOf(x.bill, '2026-12-03', { [x.a]: 2 });
+    await x.again(5, '2026-12-04', x.a, NONE);
+    t.equal(await said(() => sendBackFor(x.g, note)), '');
+    t.equal((await x.g.balances('3389'))['3389'] ?? 0, 0);
+  });
+
+  test(`${method}: a third bill beside one with VAT and one without`, async (t) => {
+    const x = await start(method, 'household');
+    await x.g.noteOf(x.bill, '2026-12-03', { [x.a]: 4 });
+    const second = (await x.again(4, '2026-12-04', x.a, NONE)) as Invoice;
+    await x.g.noteOf(second, '2026-12-05', { [x.a]: 4 });
+    const why =
+      /has bills with VAT or a discount on these goods and bills without/;
+    const tool = await said(x.draft);
+    t.ok(why.test(tool), tool);
+    const core = await said(() => x.again(4, '2026-12-08'));
+    t.ok(why.test(core), core);
+    // What the refusal says to do, to its end.
+    const d = await x.g.write('create_draft_purchase_invoice', {
+      party: 'NCC',
+      date: '2026-12-08',
+      items: [{ item: x.a, quantity: 4, rate: '100000', tax: VAT }],
+    });
+    t.deepEqual(
+      d.vatInCost?.left?.map((l: Any) => [l.kind, l.receipts]),
+      [['billed', [x.r.name]]],
+      'typed without the receipt: it finds the goods'
+    );
+    t.ok(
+      /don't receive the goods again/.test(d.vatInCost?.message),
+      'not twice'
+    );
+  });
+}
+
+test('VAT deducted, a discount on one bill only: both notes go back', async (t) => {
+  const x = await start('FIFO', 'tt133', 10, 0);
+  const less = { itemDiscountPercent: 10 };
+  const one = (await x.again(5, '2026-12-02', x.a, less)) as Invoice;
+  const two = (await x.again(5, '2026-12-03')) as Invoice;
+  for (const [bill, date] of [
+    [one, '2026-12-04'],
+    [two, '2026-12-05'],
+  ] as const)
+    t.equal(
+      await said(async () =>
+        sendBackFor(x.g, await x.g.noteOf(bill, date, { [x.a]: 2 }))
+      ),
+      ''
+    );
+  const now = await x.g.balances('1561', '3389');
+  t.deepEqual([now['1561'], now['3389'] ?? 0], [570000, 0]);
+});
+
+test('its receipt is cancelled: the draft is still to be discarded', async (t) => {
+  const x = await start('FIFO', 'tt133', 10, 0);
+  const d = await x.draft();
+  await (await x.g.fyo.doc.getDoc('PurchaseReceipt', x.r.name)).cancel();
+  const why = await said(() =>
+    x.g.write('request_approval', {
+      schemaName: 'PurchaseInvoice',
+      name: d.name,
+    })
+  );
+  t.ok(
+    /which is cancelled.*Discard it \(discard_draft\), or draft one for/.test(
+      why
+    ),
+    why
+  );
+});
+
 test('two items: each is counted by itself', async (t) => {
   const g = (await goods('FIFO', 'tt133')) as Any;
   const [a, b] = [(await g.item()) as string, (await g.item()) as string];
@@ -207,16 +334,7 @@ for (const kind of ['tt133', 'household'] as const)
       const one = await x.g.noteOf(x.bill, '2026-12-03', { [x.a]: 4 });
       const second = (await x.again(4, '2026-12-04')) as Invoice;
       const two = await x.g.noteOf(second, '2026-12-05', { [x.a]: 4 });
-      const back = async (note: Doc) => {
-        const d = await x.g.write('draft_stock_return_for_note', {
-          invoiceType: 'PurchaseInvoice',
-          note: note.name,
-          date: '2026-12-08',
-        });
-        const [made] = d.drafts as { name: string }[];
-        const doc = await x.g.fyo.doc.getDoc('PurchaseReceipt', made.name);
-        await doc.submit();
-      };
+      const back = (note: Doc) => sendBackFor(x.g, note);
       const [first, then] =
         order === 'the old note first' ? [one, two] : [two, one];
       t.equal(await said(() => back(first)), '', 'the first posts');
