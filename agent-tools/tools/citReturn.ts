@@ -32,6 +32,7 @@
  */
 import { taxDeadline } from 'regional/vnTaxDeadlines';
 import { parseUnits, roundHalfAwayFromZero, Units, ZERO } from '../decimal';
+import { costNotByBank } from '../notByBank';
 import { AgentToolError } from '../errors';
 import { joinWords, lateBills } from '../lateBills';
 import { wrongAmountList } from '../wrongAmounts';
@@ -124,11 +125,12 @@ export function citI1(p: {
 }
 
 /**
- * Task co1 (finance-architect's reading of Decree 441/2026): Pacioli marks
- * no purchase paid in cash, so [B4] can be too low. Said with [B4] always.
+ * Task co1 (finance-architect's reading of Decree 441/2026): Pacioli adds
+ * no purchase paid in cash, so [B4] can be too low. Said with [B4] always;
+ * issue 293 names the ones it finds beside it.
  */
 export const CIT_CASH_NOT_CHECKED =
-  "Pacioli doesn't check purchases of 5 million đồng or more paid in cash. They may not be deductible (Decree 320/2025 Art. 9(1), amended by Decree 441/2026). Ask your accountant.";
+  "Purchases of 5 million đồng or more paid in cash may not be deductible (Decree 320/2025 Art. 9(1), amended by Decree 441/2026). Pacioli names those it finds and doesn't add them. It can't see cash paid into the supplier's own bank account. Ask your accountant.";
 
 /**
  * Issue 270: income a cooperative puts into its indivisible fund is exempt.
@@ -425,6 +427,11 @@ export const getCitReturnTool: ReadTool = {
       u(b02.out.lines.find((l) => l.code === code)?.amounts?.current);
     const b02Name = read.name;
     const a1 = line(read.profitLine);
+
+    const [cashInYear, cashYearBefore] = await costNotByBank(fyo, [
+      { fromDate: from, toDate: to },
+      { fromDate: `${y - 1}-01-01`, toDate: `${y - 1}-12-31` },
+    ]);
 
     // B4: the named accounts' net expense in the year (no closing entries).
     const named = [...new Set(chosen.nonDeductibleAccounts ?? [])];
@@ -735,6 +742,10 @@ export const getCitReturnTool: ReadTool = {
               ? {}
               : { note: 'No accounts named in nonDeductibleAccounts: 0.' }),
             notChecked: CIT_CASH_NOT_CHECKED,
+            // Issue 293: named beside it, in no figure. The year before
+            // too: goods bought then may be a cost of this year.
+            notByBank: cashInYear,
+            notByBankYearBefore: cashYearBefore,
           }
         ),
         ind(

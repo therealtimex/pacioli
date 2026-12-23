@@ -48,6 +48,7 @@ import { recordSubmitRefusal } from '../lapse';
 import { AgentToolError, fieldError, toAgentToolError } from '../errors';
 import { loadDoc } from '../helpers';
 import { batchPointsBack } from '../approvalPointsBack';
+import { batchCashCosts } from '../notByBank';
 import { batchPointsSpent } from '../pointsSpent';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
@@ -100,6 +101,8 @@ export const requestBatchApprovalTool: WriteTool = {
           })),
           // Issue 197: not signed.
           ...(await batchPointsSpent(fyo, items, out.batch.status)),
+          // Issue 293: bills paid in cash; read live, not signed.
+          ...(await batchCashCosts(fyo, items, out.batch.status)),
           // Issue 273: what each return of a points sale gives back.
           ...(await batchPointsBack(fyo, items, out.batch.status)),
           // Issue 259: what posting may refuse, tried one by one.
@@ -150,6 +153,8 @@ export const getBatchApprovalTool: ReadTool = {
         fixedAssetWarnings: true,
       })),
       ...(await batchPointsSpent(ctx.fyo, items, batch.status)),
+      // Issue 293: bills paid in cash; read live, not signed.
+      ...(await batchCashCosts(ctx.fyo, items, batch.status)),
       ...(await batchPointsBack(ctx.fyo, items, batch.status)),
       // Issue 259: tried again only when asked, as polling needn't.
       ...(input.checkCurrent

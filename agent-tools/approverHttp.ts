@@ -302,6 +302,7 @@ import { withCostsNothing } from './costsNothing';
 import { withKeepsCost } from './keepsCost';
 import { withDiscountGoes } from './discountGoes';
 import { withDateGoes } from './dateGoes';
+import { batchCashCosts, withCashCost } from './notByBank';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
 import { withTaxChosen } from './taxChosen';
 import { findingRead, withControlFindings } from './controls/findings';
@@ -3224,6 +3225,8 @@ export async function handleApprovalsRequest(
               ...(await withDiscountGoes(fyo, out.record)),
               // Issue 345: its date is taken once it is cancelled.
               ...(await withDateGoes(fyo, out.record)),
+              // Issue 293: bills it pays in cash; live, not signed.
+              ...(await withCashCost(fyo, out.record)),
               // Issue 221: why a purchase invoice posts to stock and 632.
               ...(await withReceiptDiscount(fyo, out.record)),
               ...(await withTaxChosen(fyo, out.record)),
@@ -3271,6 +3274,8 @@ export async function handleApprovalsRequest(
               ...(await withDiscountGoes(fyo, record)),
               // Issue 345: its date is taken once it is cancelled.
               ...(await withDateGoes(fyo, record)),
+              // Issue 293: bills it pays in cash; live, not signed.
+              ...(await withCashCost(fyo, record)),
               // Issue 221: why a purchase invoice posts to stock and 632.
               ...(await withReceiptDiscount(fyo, record)),
               // Issue 256: a tax Pacioli chose, from the recorded call.
@@ -4303,6 +4308,8 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
   const spent = await batchPointsSpentByName(fyo, all, status);
   // Issue 273: likewise.
   const back = await batchPointsBackByName(fyo, all, status);
+  // Issue 293: likewise, of all its items, not only the page shown.
+  Object.assign(described as unknown as object, await batchCashCosts(fyo, all, status));
   const plannedBefore = returnsPlannedIn(fyo, all);
   for (const item of items as {
     schemaName: string;

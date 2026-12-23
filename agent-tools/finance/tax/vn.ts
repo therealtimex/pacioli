@@ -46,6 +46,7 @@ import { taxDeadline } from 'regional/vnTaxDeadlines';
 import { ZERO, Units } from '../../decimal';
 import { AgentToolError } from '../../errors';
 import { returnDeadline } from '../../returnDeadline';
+import { vatNotByBankIn } from '../../notByBank';
 import { readCitQuarters } from '../../tools/citQuarters';
 import {
   citI1,
@@ -511,6 +512,28 @@ export async function vietnam(
       // [22] is the previous period's [43]: its own net, credit negative.
       // undefined: no listed period before; null: its figure is unknown.
       let prevNet: Units | null | undefined;
+      // Issue 293: purchases not paid by bank, beside each period's VAT.
+      const cashKeys = periods.map((p) => p.key);
+      const cashViews = await vatNotByBankIn(fyo, cashKeys);
+      const notByBank = (key: string) => {
+        const v = cashViews[cashKeys.indexOf(key)];
+        return v &&
+          (v.off.rows.length || v.back.rows.length || v.toCheck.length)
+          ? {
+              notByBank: {
+                bills: new Set(
+                  [...v.off.rows, ...v.back.rows, ...v.toCheck].map(
+                    (r) => r.bill
+                  )
+                ).size,
+                off: v.off.total,
+                back: v.back.total,
+                toCheck: new Set(v.toCheck.map((r) => r.bill)).size,
+                note: 'Purchases of 5 million đồng or more not paid by bank; in none of these amounts. get_vat_return lists them.',
+              },
+            }
+          : {};
+      };
       for (const p of periods) {
         const ended = p.to <= asOf;
         const base = {
@@ -567,7 +590,10 @@ export async function vietnam(
                 v22 > ZERO ? `(${v22})` : '(0)'
               }`,
               date,
-              extra: ended ? {} : { soFar: true, to },
+              extra: {
+                ...(ended ? {} : { soFar: true, to }),
+                ...notByBank(p.key),
+              },
             })
           );
           continue;
@@ -621,6 +647,7 @@ export async function vietnam(
             method: 'returnTool',
             source: `get_vat_return ${p.key} [${amount > ZERO ? '40' : '43'}]`,
             date,
+            extra: notByBank(p.key),
           })
         );
       }

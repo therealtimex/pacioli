@@ -40,6 +40,7 @@ import { withDbTransaction } from 'models/dbTransaction';
 import { recordNumberSeriesDiscard } from 'models/numberSeriesDiscard';
 import { Money } from 'pesa';
 import { documentHash } from '../approvals';
+import { withCashCost } from '../notByBank';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import {
   AgentToolError,
@@ -263,6 +264,11 @@ export async function draftResult(fyo: Fyo, payment: Doc) {
       outstandingAmount: moneyToString(invoice.outstandingAmount),
       status: await noteStatus(fyo, invoice.schemaName, invoice),
     },
+    // Issue 293: what paying this bill in cash may cost; never a refusal.
+    ...(await withCashCost(fyo, {
+      schemaName: PAYMENT,
+      name: payment.name as string,
+    })),
     postedToLedger: false,
   };
 }
