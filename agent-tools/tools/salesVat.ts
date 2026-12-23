@@ -33,7 +33,7 @@ const ASK: Record<SaleVatAsk, string> = {
 const before = ({ day, taxpayer }: OnRevenueSince) =>
   taxpayer
     ? `The books don't know when the goods of a row with \`since\` ${day} were delivered. Ask the owner. Before that day the business was of another type: change nothing, and the accountant says who gives the invoice for that sale, and with which VAT.`
-    : `The books don't know when the goods of a row with \`since\` ${day} were delivered, or its service completed. Ask the owner. If it was before that day, when the company still deducted VAT, its VAT is right: leave the sale as it is, and draft no entry. It stays on this list. Its VAT belongs on the return for the period of delivery: the owner tells the accountant.`;
+    : `The books don't know when the goods of a row with \`since\` ${day} were delivered, or its service completed. Ask the owner. If it was before that day, when the company still deducted VAT, its VAT is right: leave the sale as it is, and draft no entry. It stays on this list. The owner asks the accountant whether its VAT belongs on the return for the period of delivery.`;
 const OWN_VAT =
   "The VAT the company does owe, its percentage of the full price, is a second entry: debit 511, credit 33311. This list doesn't work it out.";
 const ITEMS =
@@ -58,7 +58,7 @@ const csvNote = ({ ask, since }: SalesVatRow) =>
         )}: hỏi kế toán ai lập hóa đơn.`
       : `Nếu đã giao hàng trước ngày ${dmy(
           since.day
-        )} thì thuế này đúng, thuộc tờ khai của kỳ giao hàng.`
+        )} thì thuế này đúng. Hỏi kế toán xem thuế có thuộc tờ khai của kỳ giao hàng không.`
     : '';
 
 const csvRow = (r: SalesVatRow) =>

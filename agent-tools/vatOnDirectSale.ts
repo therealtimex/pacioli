@@ -382,7 +382,7 @@ export const askAccountant = (
 export const deliveredBefore = (since: OnRevenueSince, keep: string): string =>
   since.taxpayer
     ? `Ask the owner first whether the goods were delivered, or the service completed, before ${since.day}, when the business was of another type. If so, change nothing and ${WHO_INVOICES}.`
-    : `Ask the owner first whether the goods were delivered, or the service completed, before ${since.day}, when the company still deducted VAT. If so, this VAT is right: ${keep}, give that day as deliveredOn, and tell the owner that this VAT belongs on the return for the period of delivery, for their accountant. The rest is only for a sale delivered from ${since.day} on.`;
+    : `Ask the owner first whether the goods were delivered, or the service completed, before ${since.day}, when the company still deducted VAT. If so, this VAT is right: ${keep}, give that day as deliveredOn, and tell the owner to ask their accountant whether this VAT belongs on the return for the period of delivery. The rest is only for a sale delivered from ${since.day} on.`;
 
 /** For the agent, in order. */
 function stepsOf(n: Omit<VatOnDirectSaleNote, 'steps' | 'message'>, doc: Doc) {

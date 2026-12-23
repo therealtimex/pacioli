@@ -829,7 +829,7 @@ export default language({
     'vatOnSale.booksMany':
       'These {count} invoices book {amount} in all as VAT owed (33311).',
     'vatOnSale.since':
-      'If the goods were delivered, or the service completed, before {day}, when you still deducted VAT, this VAT is right. Keep it, and ask your agent to put that day on the invoice. This VAT belongs on the return for the period of delivery: tell your accountant.',
+      'If the goods were delivered, or the service completed, before {day}, when you still deducted VAT, this VAT is right. Keep it, and ask your agent to put that day on the invoice. Ask your accountant whether this VAT belongs on the return for the period of delivery.',
     'vatOnSale.sinceTaxpayer':
       'If the goods were delivered, or the service completed, before {day}, when your business was of another type, ask your accountant who gives the invoice for this sale, and with which VAT.',
     'vatOnSale.askMethod':
@@ -1043,7 +1043,7 @@ export default language({
     'salesVat.itemGroup':
       'Its group {group} has a tax too: your agent makes this item again without a group, at this price.',
     'salesVat.since':
-      'If a sale’s goods were delivered, or its service completed, before {day}, when you still deducted VAT, its VAT is right: leave the sale as it is. It stays on this list. Its VAT belongs on the return for the period of delivery: tell your accountant.',
+      'If a sale’s goods were delivered, or its service completed, before {day}, when you still deducted VAT, its VAT is right: leave the sale as it is. It stays on this list. Ask your accountant whether its VAT belongs on the return for the period of delivery.',
     'salesVat.sinceTaxpayer':
       'If a sale’s goods were delivered, or its service completed, before {day}, when your business was of another type, leave the sale as it is. Ask your accountant who gives the invoice for it, and with which VAT.',
     'salesVat.askedTitle':

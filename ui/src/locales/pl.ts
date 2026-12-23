@@ -922,7 +922,7 @@ export default language({
     'vatOnSale.booksMany':
       'Te faktury ({count}) księgują razem {amount} jako VAT należny (33311).',
     'vatOnSale.since':
-      'Jeśli towar wydano lub usługę wykonano przed {day}, gdy VAT był jeszcze odliczany, ten VAT jest prawidłowy. Zostaw go i poproś agenta, aby wpisał ten dzień na fakturze. Ten VAT należy do deklaracji za okres wydania: powiedz o tym księgowemu.',
+      'Jeśli towar wydano lub usługę wykonano przed {day}, gdy VAT był jeszcze odliczany, ten VAT jest prawidłowy. Zostaw go i poproś agenta, aby wpisał ten dzień na fakturze. Zapytaj księgowego, czy ten VAT należy do deklaracji za okres wydania.',
     'vatOnSale.sinceTaxpayer':
       'Jeśli towar wydano lub usługę wykonano przed {day}, gdy firma miała inną formę, zapytaj księgowego, kto wystawia fakturę za tę sprzedaż i z jakim VAT.',
     'vatOnSale.askMethod':
@@ -1148,7 +1148,7 @@ export default language({
     'salesVat.itemGroup':
       'Grupa {group} też ma podatek: agent tworzy tę pozycję ponownie bez grupy, w tej cenie.',
     'salesVat.since':
-      'Jeśli towar z danej sprzedaży wydano lub usługę wykonano przed {day}, gdy VAT był jeszcze odliczany, jej VAT jest prawidłowy: zostaw ją bez zmian. Pozostanie na tej liście. Ten VAT należy do deklaracji za okres wydania: powiedz o tym księgowemu.',
+      'Jeśli towar z danej sprzedaży wydano lub usługę wykonano przed {day}, gdy VAT był jeszcze odliczany, jej VAT jest prawidłowy: zostaw ją bez zmian. Pozostanie na tej liście. Zapytaj księgowego, czy ten VAT należy do deklaracji za okres wydania.',
     'salesVat.sinceTaxpayer':
       'Jeśli towar z danej sprzedaży wydano lub usługę wykonano przed {day}, gdy firma miała inną formę, zostaw tę sprzedaż bez zmian. Zapytaj księgowego, kto wystawia za nią fakturę i z jakim VAT.',
     'salesVat.askedTitle':

@@ -46,7 +46,7 @@ const VAT_CUT_OUT = 'VAT-8-OUT';
 export const deliveredOnInput = {
   deliveredOn: s.optional(
     s.date(
-      "Issue 258, a company in Vietnam: the day the goods were delivered or the service completed, YYYY-MM-DD, never the day money was received, for a sale invoiced after the 8% VAT rate ended but delivered while it ran. Give it only when the Human or a document says so; never to get past a refusal. It is written into the 8% lines' descriptions, which the approver signs and the buyer sees. Not after the invoice's date. When the goods left on a posted shipment, its date is used and another is refused. Issue 321: it is written as well on a line with VAT when the company paid VAT another way on that day than on the invoice's date: as a percentage of revenue, or by deduction. It is recorded only where it decides; when it isn't, the answer says so (`deliveredOnNotKept`). When its VAT belongs on an earlier return, the answer says that (`deliveredOnReturn`): tell the Human its message. At 8% it only keeps a line that is on VAT-8-OUT: if the item has already moved to another rate, give that line's tax as VAT-8-OUT too (items[].tax, or lineTaxes). On update_draft_invoice give it again to keep it; without it, the day is taken off and the answer says so (`deliveredOnRemoved`)."
+      "Issue 258, a company in Vietnam: the day the goods were delivered or the service completed, YYYY-MM-DD, never the day money was received, for a sale invoiced after the 8% VAT rate ended but delivered while it ran. Give it only when the Human or a document says so; never to get past a refusal. It is written into the 8% lines' descriptions, which the approver signs and the buyer sees. Not after the invoice's date. When the goods left on a posted shipment, its date is used and another is refused. Issue 321: it is written as well on a line with VAT when the company paid VAT another way on that day than on the invoice's date: as a percentage of revenue, or by deduction. It is recorded only where it decides; when it isn't, the answer says so (`deliveredOnNotKept`). When its VAT may belong on an earlier return, the answer says to ask the accountant (`deliveredOnReturn`): tell the Human its message. At 8% it only keeps a line that is on VAT-8-OUT: if the item has already moved to another rate, give that line's tax as VAT-8-OUT too (items[].tax, or lineTaxes). On update_draft_invoice give it again to keep it; without it, the day is taken off and the answer says so (`deliveredOnRemoved`)."
     )
   ),
 };
@@ -285,9 +285,9 @@ export async function deliveredOnSaid(
       : {}),
     ...(days.length
       ? {
-          deliveredOnReturn: `This VAT is right, and it belongs on the VAT return for the period of delivery (${days.join(
+          deliveredOnReturn: `This VAT is right. Pacioli puts it in the period of the invoice's date (${date}), a period in which the company may no longer make the VAT return it is for. Tell the owner to ask their accountant whether it belongs on the return for the period of delivery (${days.join(
             ', '
-          )}). Pacioli puts it in the period of the invoice's date (${date}), a period in which the company may no longer make that return. Tell the owner to tell their accountant.`,
+          )}).`,
         }
       : {}),
   };

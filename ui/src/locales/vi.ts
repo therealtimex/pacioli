@@ -795,7 +795,7 @@ export default language({
     'vatOnSale.booksMany':
       '{count} hóa đơn này ghi tổng cộng {amount} vào thuế GTGT phải nộp (33311).',
     'vatOnSale.since':
-      'Nếu hàng đã giao hoặc dịch vụ đã hoàn thành trước ngày {day}, khi bạn còn khấu trừ thuế GTGT, thì số thuế này đúng. Hãy giữ nguyên và bảo trợ lý ghi ngày giao lên hóa đơn. Số thuế này thuộc tờ khai của kỳ giao hàng: hãy báo cho kế toán.',
+      'Nếu hàng đã giao hoặc dịch vụ đã hoàn thành trước ngày {day}, khi bạn còn khấu trừ thuế GTGT, thì số thuế này đúng. Hãy giữ nguyên và bảo trợ lý ghi ngày giao lên hóa đơn. Hãy hỏi kế toán xem số thuế này có thuộc tờ khai của kỳ giao hàng không.',
     'vatOnSale.sinceTaxpayer':
       'Nếu hàng đã giao hoặc dịch vụ đã hoàn thành trước ngày {day}, khi cơ sở của bạn còn thuộc loại hình khác, hãy hỏi kế toán xem ai lập hóa đơn cho lần bán này và ghi thuế GTGT thế nào.',
     'vatOnSale.askMethod':
@@ -1006,7 +1006,7 @@ export default language({
     'salesVat.itemGroup':
       'Nhóm {group} cũng có thuế: trợ lý tạo lại mặt hàng này không thuộc nhóm nào, theo giá này.',
     'salesVat.since':
-      'Nếu hàng của một lần bán đã giao, hoặc dịch vụ đã hoàn thành, trước ngày {day}, khi bạn còn khấu trừ thuế GTGT, thì thuế của lần bán đó đúng: hãy để nguyên. Hóa đơn đó vẫn nằm trong danh sách này. Số thuế này thuộc tờ khai của kỳ giao hàng: hãy báo cho kế toán.',
+      'Nếu hàng của một lần bán đã giao, hoặc dịch vụ đã hoàn thành, trước ngày {day}, khi bạn còn khấu trừ thuế GTGT, thì thuế của lần bán đó đúng: hãy để nguyên. Hóa đơn đó vẫn nằm trong danh sách này. Hãy hỏi kế toán xem số thuế này có thuộc tờ khai của kỳ giao hàng không.',
     'salesVat.sinceTaxpayer':
       'Nếu hàng của một lần bán đã giao, hoặc dịch vụ đã hoàn thành, trước ngày {day}, khi cơ sở của bạn còn thuộc loại hình khác, hãy để nguyên lần bán đó. Hãy hỏi kế toán xem ai lập hóa đơn cho lần bán đó và ghi thuế GTGT thế nào.',
     'salesVat.askedTitle':

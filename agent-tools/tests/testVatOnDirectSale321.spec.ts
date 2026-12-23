@@ -210,8 +210,10 @@ test('#321: delivered before the change, invoiced after it: the day the agent gi
     t.notOk(given.vatOnDirectSale, 'its VAT is right');
     t.notOk(given.deliveredOnNotKept);
     t.ok(
-      given.deliveredOnReturn?.includes(`period of delivery (${day})`),
-      'and which return it belongs on'
+      given.deliveredOnReturn?.includes(
+        `ask their accountant whether it belongs on the return for the period of delivery (${day})`
+      ),
+      'and which return it belongs on is asked, not said'
     );
 
     // Saved again without the day, it isn't kept from before.
