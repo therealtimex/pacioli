@@ -339,20 +339,32 @@ export function yearStartsOff(ledger: YearStartLedger, days: YearStartDay[]) {
 }
 
 /** What is still to move, oldest first. */
-export function openYearStartsOf(days: YearStartDay[]): OpenYearStart[] {
-  return days
-    .filter((d) => !d.rest.isZero())
-    .map((d) => ({
-      fiscalYearEnd: d.fiscalYearEnd,
-      date: d.date,
-      amount: d.rest,
-      kind: d.others.length ? 'unsure' : d.entries.length ? 'wrong' : 'missing',
-      moved: d.moved,
-      need: d.need,
-      entries: d.entries,
-      others: d.others,
-    }));
-}
+export const openYearStartsOf = (days: YearStartDay[]): OpenYearStart[] =>
+  days.filter((d) => !d.rest.isZero()).map((d) => openYearStart(d, d.rest));
+
+const openYearStart = (d: YearStartDay, amount: Money): OpenYearStart => ({
+  fiscalYearEnd: d.fiscalYearEnd,
+  date: d.date,
+  amount,
+  kind: d.others.length ? 'unsure' : d.entries.length ? 'wrong' : 'missing',
+  moved: d.moved,
+  need: d.need,
+  entries: d.entries,
+  others: d.others,
+});
+
+/**
+ * Issue 349: the year starts up to `asOf` that aren't right by the entries
+ * dated up to it (`days` asked with the same `asOf`). By `diff`: `rest`
+ * leaves out what was evened after that day.
+ */
+export const yearStartsOffOn = (
+  days: YearStartDay[],
+  asOf: string
+): OpenYearStart[] =>
+  days
+    .filter((d) => d.date <= asOf && !d.diff.isZero())
+    .map((d) => openYearStart(d, d.diff));
 
 /** Years whose difference a later year start has evened out: left alone. */
 export const evenedYearStartsOf = (days: YearStartDay[]): YearStartDay[] =>

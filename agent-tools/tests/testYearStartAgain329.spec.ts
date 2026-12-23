@@ -196,6 +196,20 @@ function company(tag: string, codes = CODES) {
 }
 type Company = ReturnType<typeof company>;
 
+/** Issue 349: what was wrong on the period's last day. */
+const onDay = (check: Any): unknown[][] =>
+  (check.yearStart.onToDate ?? []).map((o: Any) => [
+    o.kind,
+    o.moved,
+    o.right,
+    o.stillToMove,
+    o.entries.map((e: Any) => e.date),
+    o.since,
+    o.by?.map((e: Any) => e.date),
+  ]);
+/** The year starts it names. */
+const offOn = (check: Any): string[] =>
+  (check.yearStart.onToDate ?? []).map((o: Any) => o.date);
 const reason = (e: Any) => e?.details?.closingCode ?? e?.message ?? e;
 
 /** One made-up company of Circular 133, a calendar year from 2025. */
@@ -612,10 +626,26 @@ scenario(
       [true, { missing: [] }],
       'exactly 600,000 on 12 January: silent'
     );
-    t.equal(
-      (await c.check('2026-01-01', '2026-01-05')).ready,
-      false,
-      'on 5 January 4211 has 500,000: not ready'
+    const early = await c.check('2026-01-01', '2026-01-05');
+    t.equal(early.ready, false, 'on 5 January 4211 has 500,000: not ready');
+    t.deepEqual(
+      [early.notReady, early.yearStart.wrong, onDay(early)],
+      [
+        ['yearStart'],
+        undefined,
+        [
+          [
+            'wrong',
+            '500000.00',
+            '600000.00',
+            '100000.00',
+            ['2026-01-01'],
+            'entry',
+            ['2026-01-10', '2026-01-12'],
+          ],
+        ],
+      ],
+      'issue 349: it says why, and that the entries of 10 and 12 January set it right'
     );
   }
 );
@@ -712,6 +742,24 @@ scenario(
       [false, [], [['2026-01-01', '1200000.00', '600000.00', '-600000.00', 2]]],
       'January is not ready'
     );
+    t.deepEqual(
+      [jan.notReady, onDay(jan)],
+      [
+        ['yearStart'],
+        [
+          [
+            'wrong',
+            '1200000.00',
+            '600000.00',
+            '-600000.00',
+            ['2026-01-01', '2026-01-01'],
+            undefined,
+            undefined,
+          ],
+        ],
+      ],
+      'issue 349: last year’s result is the only reason, still to correct'
+    );
     t.equal(
       (await c.check('2025-12-01', '2025-12-31')).ready,
       true,
@@ -735,6 +783,12 @@ scenario(
     await lock(null);
     const back = await c.only('2025-12-31');
     t.deepEqual(c.start(back), ['600000.00', 'loss'], '600,000 back');
+    t.ok(
+      /statements of the year that starts on 2026-01-01 are filed already, ask/.test(
+        back.yearStart.notes.join()
+      ),
+      'issue 349: the year whose books the entry is in'
+    );
     await c.post(c.names(back));
     const after = await c.check('2026-01-01', '2026-01-31');
     t.deepEqual(
@@ -830,10 +884,32 @@ scenario(
       [true, undefined, ['2026-01-01', '2027-01-01']],
       'January 2027 is ready'
     );
-    t.equal(
-      (await c.check('2026-12-01', '2026-12-31')).ready,
-      false,
-      'December 2026 is not: 4211 was wrong then'
+    const dec = await c.check('2026-12-01', '2026-12-31');
+    t.equal(dec.ready, false, 'December 2026 is not: 4211 was wrong then');
+    t.deepEqual(
+      [dec.notReady, dec.yearStart.wrong, onDay(dec), offOn(dec)],
+      [
+        ['yearStart'],
+        undefined,
+        [
+          [
+            'wrong',
+            '1200000.00',
+            '600000.00',
+            '-600000.00',
+            ['2026-01-01', '2026-01-01'],
+            'laterYearStart',
+            [],
+          ],
+        ],
+        ['2026-01-01'],
+      ],
+      'issue 349: the reason, and that the next year start has set it right'
+    );
+    t.deepEqual(
+      [jan27.notReady, jan27.yearStart.onToDate],
+      [undefined, undefined],
+      'none on a month that is ready'
     );
     await c.correct('2025-12-31', 10000);
     const again = await c.postClose('2025-12-31');
@@ -907,6 +983,17 @@ scenario(
     await c.postClose('2026-12-31');
     // 4212's whole balance: 300,000 less 600,000 and the 40,000.
     await c.hand('2027-01-01', -340000, 'WHOLE');
+    const dec = await c.check('2026-12-01', '2026-12-31');
+    t.deepEqual(
+      [
+        dec.ready,
+        dec.notReady,
+        onDay(dec).map((x) => [x[0], x[5]]),
+        offOn(dec),
+      ],
+      [false, ['yearStart'], [['unsure', 'laterYearStart']], ['2026-01-01']],
+      'issue 349: December 2026 names the year evened later, not the next one'
+    );
     const { ready, yearStart } = await c.check('2027-01-01', '2027-01-31');
     t.deepEqual(
       [
@@ -1458,3 +1545,40 @@ test('cleanup', (t) => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   t.end();
 });
+
+scenario(
+  'ysaclosed',
+  'issue 349: the next year closed too: its start hadn’t come yet',
+  async (t, c) => {
+    await doubled(c);
+    await c.year(
+      'Y26',
+      ['2026-05-10', '2026-06-10'],
+      '500000',
+      '200000',
+      CODES
+    );
+    // No year start of 2027 is drafted while the older one is wrong.
+    await c.postClose('2026-12-31');
+    const row = (more: unknown[]) => [
+      'wrong',
+      '1200000.00',
+      '600000.00',
+      '-600000.00',
+      ['2026-01-01', '2026-01-01'],
+      ...more,
+    ];
+    const dec = await c.check('2026-12-01', '2026-12-31');
+    t.deepEqual(
+      [dec.ready, offOn(dec), onDay(dec)],
+      [false, ['2026-01-01'], [row([undefined, undefined])]],
+      'December 2026: 1 January 2026 alone'
+    );
+    const jan = await c.check('2027-01-01', '2027-01-31');
+    t.deepEqual(
+      [jan.ready, offOn(jan)],
+      [false, ['2026-01-01', '2027-01-01']],
+      'January 2027: both'
+    );
+  }
+);

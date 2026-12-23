@@ -113,6 +113,7 @@ import {
   yearStartDays,
   yearStartLedger,
   yearStartsOff,
+  yearStartsOffOn,
 } from 'models/closing/yearStarts';
 import type {
   OpenYearStart,
@@ -1666,6 +1667,16 @@ export async function yearStartStates(
   /** The first days with entries that count. */
   posted: string[];
   wrongOn: boolean;
+  /**
+   * Issue 349: with `wrongOn`, each year start that is off by the entries
+   * dated up to `asOf`, never empty then. `since`: what has set it right
+   * after that day, so nothing is left to draft: an entry of the same year
+   * (`by`), or a later year start.
+   */
+  onDay: (OpenYearStart & {
+    since: 'entry' | 'laterYearStart' | null;
+    by: YearStartMove[];
+  })[];
 } | null> {
   const ys = await yearStartAccounts(fyo);
   if (!ys) return null;
@@ -1673,14 +1684,29 @@ export async function yearStartStates(
   const ledger = await ledgerOf(fyo, ys);
   const days = yearStartDays(ledger, { years });
   const then = yearStartDays(ledger, { years, asOf });
+  const wrongOn =
+    !yearStartsOff(ledger, then).isZero() &&
+    !openYearStartsOf(then).some((o) => o.kind === 'unsure');
+  const onDay = (wrongOn ? yearStartsOffOn(then, asOf) : []).map((o) => {
+    const now = days.find((d) => d.date === o.date)!;
+    const since = !now.rest.isZero()
+      ? null
+      : now.diff.isZero()
+      ? ('entry' as const)
+      : ('laterYearStart' as const);
+    return {
+      ...o,
+      since,
+      by: since === 'entry' ? now.entries.filter((e) => e.date > asOf) : [],
+    };
+  });
   return {
     open: openYearStartsOf(days),
     evened: evenedYearStartsOf(days),
     beside: days.filter((d) => d.rest.isZero() && d.others.length > 0),
     posted: days.filter((d) => d.entries.length).map((d) => d.date),
-    wrongOn:
-      !yearStartsOff(ledger, then).isZero() &&
-      !openYearStartsOf(then).some((o) => o.kind === 'unsure'),
+    wrongOn,
+    onDay,
   };
 }
 

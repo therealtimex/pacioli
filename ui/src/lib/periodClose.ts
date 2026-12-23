@@ -9,6 +9,7 @@
  * a change will do before it is sent.
  */
 import type { DistributionStale } from '../../../agent-tools/viewTypes';
+import type { NotReady } from '../../../agent-tools/closeReasons';
 import type { LateBill, WrongAmountList } from './view';
 
 export interface PeriodLockChange {
@@ -33,8 +34,10 @@ export interface PeriodCloseCheck {
   fromDate: string;
   toDate: string;
   currency: string;
-  /** Nothing open, and the trial balance balances. */
+  /** Nothing open, the trial balance balances, 4211 is right (Vietnam). */
   ready: boolean;
+  /** Issue 349: why not, each by its name; absent when ready. */
+  notReady?: NotReady[];
   /**
    * Issue 237: the period's open control findings, per rule, when there are
    * any; a reminder that never changes `ready`.
@@ -137,6 +140,8 @@ export interface PeriodCloseCheck {
       changedSince: string | null;
     }[];
   } | null;
+  /** Issues 329, 349: Vietnam, last year's result from 4212 to 4211. */
+  yearStart?: YearStartCheck;
   /**
    * v121 (issue 124): a company in Vietnam: what the period's statements
    * leave out (B02 over the period, B01 at its end). Apart from `ready`.
@@ -172,6 +177,85 @@ export interface PeriodCloseCheck {
     amount: string | null;
     entries: string[];
   };
+}
+
+export interface YearStartEntry {
+  name: string;
+  date: string;
+  /** From 4212 to 4211; negative: a loss, or moved back. */
+  amount: string;
+}
+/** A year start that is missing, or that moved another amount. */
+export interface YearStartWrong {
+  fiscalYearEnd: string;
+  date: string;
+  /** `unsure`: with another entry that may belong to it. */
+  kind?: 'missing' | 'wrong' | 'unsure';
+  moved: string;
+  right: string;
+  /** Negative: too much was moved. */
+  stillToMove: string;
+  entries: YearStartEntry[];
+  /** Set right after the period: by `by`, or by a later year start. */
+  since?: 'entry' | 'laterYearStart';
+  by?: YearStartEntry[];
+}
+export interface YearStartCheck {
+  /** What was wrong on the period's last day: why it isn't ready. */
+  onToDate?: YearStartWrong[];
+  /** As the books stand today, of any year. */
+  missing: { fiscalYearEnd: string; date: string; amount: string }[];
+  wrong?: YearStartWrong[];
+  askAccountant?: { date: string; entries: YearStartEntry[] }[];
+  alsoMoved?: { date: string; entries: YearStartEntry[] }[];
+}
+
+/**
+ * What the page says of the year starts: `blocks`, why the period isn't
+ * ready; `notes`, what is still to do or to ask about one to the day after
+ * the period, though the period is ready.
+ */
+export function yearStartNotes(c: PeriodCloseCheck): {
+  blocks: YearStartWrong[];
+  notes: YearStartWrong[];
+  ask: { date: string; entries: YearStartEntry[] }[];
+} {
+  const y = c.yearStart;
+  if (!y) return { blocks: [], notes: [], ask: [] };
+  const last = addDays(c.toDate, 1);
+  const blocks = y.onToDate ?? [];
+  const said = new Set(blocks.map((b) => b.date));
+  const near = <T extends { date: string }>(rows: T[] | undefined) =>
+    (rows ?? []).filter((r) => r.date <= last);
+  return {
+    blocks,
+    notes: [
+      ...near(y.wrong)
+        .filter((r) => !said.has(r.date))
+        .map((w) => ({ ...w, kind: 'wrong' as const })),
+      ...near(y.missing)
+        .filter((r) => !said.has(r.date))
+        .map((m) => ({
+          fiscalYearEnd: m.fiscalYearEnd,
+          date: m.date,
+          kind: 'missing' as const,
+          moved: '0',
+          right: m.amount,
+          stillToMove: m.amount,
+          entries: [],
+        })),
+    ].sort((a, b) => a.date.localeCompare(b.date)),
+    ask: [...near(y.askAccountant), ...near(y.alsoMoved)],
+  };
+}
+
+/**
+ * Ready, with a notice to read first (Product/UX, issue 312): never an all
+ * clear, on Month end or on Home.
+ */
+export function readFirst(c: PeriodCloseCheck): boolean {
+  const { notes, ask } = yearStartNotes(c);
+  return !!c.wrongAmounts?.count || notes.length + ask.length > 0;
 }
 
 export interface StatementWarning {
@@ -294,13 +378,18 @@ export function lockBody(
   };
 }
 
-/** The check's items, in the order to clear them, with how many are open. */
+/**
+ * The check's items, in the order to clear them, with how many are open.
+ * Issue 349: when the period isn't ready, one of them is always open. Last
+ * year's result is there only when it isn't right; `unnamed` is a reason this
+ * page has no name for.
+ */
 export function checkItems(c: PeriodCloseCheck): {
-  key: string;
+  key: NotReady | 'unnamed';
   count: number;
   ok: boolean;
 }[] {
-  return [
+  const items: { key: NotReady | 'unnamed'; count: number; ok: boolean }[] = [
     { key: 'drafts', count: c.drafts.count, ok: c.drafts.count === 0 },
     {
       key: 'approvals',
@@ -318,6 +407,31 @@ export function checkItems(c: PeriodCloseCheck): {
       ok: !!c.trialBalance?.balanced,
     },
   ];
+  if (c.notReady?.includes('yearStart'))
+    items.push({ key: 'yearStart', count: 1, ok: false });
+  const open = new Set<string>(items.filter((i) => !i.ok).map((i) => i.key));
+  if (
+    c.ready === false &&
+    (!open.size || (c.notReady ?? []).some((k) => !open.has(k)))
+  )
+    items.push({ key: 'unnamed', count: 1, ok: false });
+  return items;
+}
+
+/**
+ * Product/UX (issue 349): the only thing open is a year start that was set
+ * right after the period. There is nothing to do in it: it is there to
+ * review, and the owner may close.
+ */
+export function correctedLater(c: PeriodCloseCheck): boolean {
+  const open = checkItems(c).filter((i) => !i.ok);
+  const { blocks } = yearStartNotes(c);
+  return (
+    open.length === 1 &&
+    open[0].key === 'yearStart' &&
+    blocks.length > 0 &&
+    blocks.every((b) => !!b.since)
+  );
 }
 
 /** The lock history newest first, a page at a time (`shown` entries). */

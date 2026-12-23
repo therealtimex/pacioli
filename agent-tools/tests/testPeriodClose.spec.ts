@@ -531,6 +531,11 @@ test('the pre-close check for the second half', async (t) => {
   });
   t.equal(check.ready, false, 'not ready');
   t.deepEqual(
+    check.notReady,
+    ['drafts', 'approvals', 'bank'],
+    'issue 349: and why, each by its name'
+  );
+  t.deepEqual(
     check.drafts.documents.map((d: Any) => d.name).sort(),
     [docs.draftOct, docs.pendingNov].sort(),
     'the two drafts dated in it'

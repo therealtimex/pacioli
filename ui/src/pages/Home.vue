@@ -50,7 +50,7 @@ import { ApiError, LIST_LIMIT } from '../lib/api';
 import { useLoad } from '../lib/useLoad';
 import { inboxRow, inboxWhat, inboxWho } from '../lib/inbox';
 import type { InboxListRow } from '../lib/inbox';
-import { checkItems } from '../lib/periodClose';
+import { checkItems, correctedLater, readFirst } from '../lib/periodClose';
 import type { PeriodCloseCheck } from '../lib/periodClose';
 import type { OverdueView } from '../lib/statement';
 import {
@@ -538,12 +538,15 @@ function closeCard(c: PeriodCloseCheck): HomeCard {
   const open = checkItems(c).filter((i) => !i.ok);
   const count = open.reduce((n, i) => n + i.count, 0);
   const month = openMonthWords.value;
+  /** Issue 349: only something to review, corrected after the month. */
+  const later = correctedLater(c);
   const named = open.map((i) =>
-    i.key === 'trialBalance'
-      ? t(plain('home.close.item.trialBalance'))
+    i.key === 'trialBalance' || i.key === 'yearStart' || i.key === 'unnamed'
+      ? t(plain(`home.close.item.${i.key}${later ? 'Since' : ''}`))
       : tn(`home.close.item.${i.key}`, i.count)
   );
   const what = listNames(named, pack(session.lang).locale);
+  const review = !count && readFirst(c);
   const behindWords = behind.value
     ? `${t('home.close.behind', { month: openMonthLead.value })} `
     : '';
@@ -552,12 +555,20 @@ function closeCard(c: PeriodCloseCheck): HomeCard {
     icon: 'calendar-check',
     title: count
       ? t('home.close.title', { month })
-      : t('home.close.ready', { month: openMonthLead.value }),
+      : t(review ? 'home.close.review' : 'home.close.ready', {
+          month: openMonthLead.value,
+        }),
     figure: count ? String(count) : '',
-    unit: count ? tn('home.close.unit', count) : '',
+    unit: later
+      ? t('home.close.unitReview')
+      : count
+      ? tn('home.close.unit', count)
+      : '',
     detail:
       behindWords +
-      (count ? t('home.close.open', { what }) : t('home.close.readyDetail')),
+      (count
+        ? t(later ? 'home.close.toReview' : 'home.close.open', { what })
+        : t(review ? 'home.close.reviewDetail' : 'home.close.readyDetail')),
     action: t('home.close.action'),
     to: {
       name: 'month-end',

@@ -22,6 +22,7 @@
  */
 import LateBillsNotice from '../components/LateBillsNotice.vue';
 import WrongAmountsNotice from '../components/WrongAmountsNotice.vue';
+import YearStartNotice from '../components/YearStartNotice.vue';
 import LinkedText from '../components/LinkedText.vue';
 import WholeText from '../components/WholeText.vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
@@ -29,6 +30,8 @@ import { useRoute } from 'vue-router';
 import { ApiError, isTokenRefusal } from '../lib/api';
 import {
   checkItems,
+  correctedLater,
+  readFirst,
   closeDefault,
   historyPage,
   lockBody,
@@ -187,6 +190,16 @@ const notPostingOf = (approvalId: string) =>
         day
       ),
     }));
+/** Issue 349: only something to review, corrected after the period. */
+const later = computed(
+  () => !!check.data.value && correctedLater(check.data.value)
+);
+const itemKey = (key: string) =>
+  plain(
+    key === 'yearStart' && later.value
+      ? 'close.item.yearStartSince'
+      : `close.item.${key}`
+  );
 const reviewFirst = computed(
   () => !!check.data.value && !check.data.value.ready && openCount.value > 0
 );
@@ -199,6 +212,8 @@ const LIST_OF: Record<string, string> = {
   approvals: 'check-approvals-title',
   bank: 'check-bank-title',
   trialBalance: 'check-tb',
+  yearStart: 'check-year-start',
+  unnamed: 'check-items',
 };
 const toList = (key: string) => void focusAfter(`#${LIST_OF[key]}`);
 /**
@@ -318,7 +333,9 @@ const reasonBox = ref<{ focus(): void } | null>(null);
 
 /** Issue 312 (Product/UX): no all clear above goods with a wrong amount. */
 const readyKey = computed(() =>
-  check.data.value?.wrongAmounts?.count ? 'close.readyReview' : 'close.ready'
+  check.data.value && readFirst(check.data.value)
+    ? 'close.readyReview'
+    : 'close.ready'
 );
 const current = computed(() => lock.value?.lockDate ?? null);
 const target = computed<string | null>(() => {
@@ -491,13 +508,19 @@ const owner = computed(hasOwnerMenu);
               <Notice v-else level="attention" data-test="check-ready"
                 ><WholeText
                   :text="
-                    t('close.notReady', {
+                    t(later ? 'close.needsReview' : 'close.notReady', {
                       from: day(check.data.value.fromDate),
                       to: day(check.data.value.toDate),
                       count: openCount,
                     })
                   "
               /></Notice>
+              <!-- Issue 349: last year's result, first: it can be the reason. -->
+              <YearStartNotice
+                :check="check.data.value"
+                :lock="current"
+                :may-close="later && reviewFirst && !alreadyClosed"
+              />
               <!-- v121 (issue 124): what the statements leave out, under ready. -->
               <template v-if="check.data.value.statementCompleteness">
                 <Notice
@@ -626,7 +649,11 @@ const owner = computed(hasOwnerMenu);
                 data-test="check-decide"
               >
                 <Button data-test="close-review-open" @click="reviewOpen">
-                  {{ tn('close.reviewOpen', openCount) }}
+                  {{
+                    later
+                      ? t('close.reviewSince')
+                      : tn('close.reviewOpen', openCount)
+                  }}
                 </Button>
                 <Button
                   variant="outline"
@@ -656,7 +683,7 @@ const owner = computed(hasOwnerMenu);
                     data-test="check-item-link"
                     @click="toList(i.key)"
                   >
-                    {{ t(plain(`close.item.${i.key}`), { count: i.count }) }}
+                    {{ t(itemKey(i.key), { count: i.count }) }}
                   </button>
                 </li>
                 <!-- Issue 237 round 3: a reminder; ready doesn't change. -->
@@ -1193,9 +1220,12 @@ const owner = computed(hasOwnerMenu);
           tone="warn"
           data-test="close-confirm-open"
         >
-          <p>{{ t('close.confirm.stillOpen', { count: openCount }) }}</p>
-          <p class="mt-2">{{ t('close.confirm.openList') }}</p>
-          <ul class="list-disc pl-5">
+          <p v-if="later">{{ t('close.confirm.since') }}</p>
+          <template v-else>
+            <p>{{ t('close.confirm.stillOpen', { count: openCount }) }}</p>
+            <p class="mt-2">{{ t('close.confirm.openList') }}</p>
+          </template>
+          <ul v-if="!later" class="list-disc pl-5">
             <li
               v-for="i in openItems"
               :key="i.key"
