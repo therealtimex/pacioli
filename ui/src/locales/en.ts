@@ -8180,6 +8180,8 @@ export default language({
       'VAT that can’t be deducted because of cash isn’t a deductible cost either.',
     'notByBank.limits':
       'This is how the books stand today. Pacioli reads which account the money left. It can’t see cash paid into the supplier’s own bank account, which counts as cash, or a due date in the contract that differs from the bill’s. Some cash purchases from people in disadvantaged areas are allowed for income tax. Purchases entered only as a journal entry aren’t listed.',
+    'notByBank.limitsHousehold':
+      'This is how the books stand today. Pacioli reads which account the money left. It can’t see cash paid into the supplier’s own bank account, which counts as cash. Purchases entered only as a journal entry aren’t listed.',
     'notByBank.unread':
       'Pacioli names purchases not paid by bank only in books kept in đồng, so these weren’t checked.',
     'notByBank.reason.paidInCash':
@@ -8200,6 +8202,8 @@ export default language({
       'under 5 million only because of a debit note',
     'notByBank.reason.olderRule':
       'from before the 5 million rule, so an older limit may apply',
+    'notByBank.reason.householdRule':
+      'from before the rule of 5 March 2026, and the decree doesn’t say whether it counts for the whole year',
     'notByBank.namesNoBill': 'Cash, or money that may have been cash, paid to a supplier without naming a bill: {count}. It may be for a purchase of 5 million đồng or more that isn’t shown as paid.',
     'notByBank.namesNoBillRow': '{party}: {amount} in cash, last on {on} ({documents}).',
     'notByBank.namesNoBillUnclear': '{party}: {amount}, last on {on}, at least partly from an account that doesn’t say cash or bank ({documents}).',
@@ -8214,6 +8218,7 @@ export default language({
     'notByBank.count.paymentNamesNoBill': 'With a payment that names no bill: {count}',
     'notByBank.count.debitNote': 'Under 5 million only because of a debit note: {count}',
     'notByBank.count.olderRule': 'An older limit may apply: {count}',
+    'notByBank.count.householdRule': 'From before 5 March 2026: {count}',
     'home.payByBank.title.one': '{count} bill to pay by bank',
     'home.payByBank.title.other': '{count} bills to pay by bank',
     'home.payByBank.unit': 'next bank-payment deadline',
@@ -8254,6 +8259,8 @@ export default language({
       '{cost} may not count as a cost for income tax: a supplier’s bills of one day come to 5 million đồng or more.',
     'cashCost.check':
       'Ask your accountant about the bills below: an older limit may apply, or only a debit note brings them under 5 million.',
+    'cashCost.checkHousehold':
+      'Ask your accountant about the bills below: they are from before the rule of 5 March 2026, and the decree doesn’t say whether it counts for the whole year, or only a debit note brings them under 5 million.',
     'cashCost.transfer':
       'If this hasn’t been paid yet, a transfer from the business’s bank account to the supplier’s account keeps it deductible. Cash paid into the supplier’s account counts as cash.',
     'cashCost.transferHousehold':

@@ -136,7 +136,9 @@ export function cashCostWords(costs: CashCost[], t: T): string[] {
       : all.cost
       ? [t('cashCost.cost', { cost: amt(all.cost, 'VND') })]
       : []),
-    ...(all.bills.some((b) => b.check) ? [t('cashCost.check')] : []),
+    ...(all.bills.some((b) => b.check)
+      ? [t(all.household ? 'cashCost.checkHousehold' : 'cashCost.check')]
+      : []),
     t(`cashCost.transfer${who}`),
     ...(all.paidBefore ? [t(`cashCost.part${who}`)] : []),
   ];

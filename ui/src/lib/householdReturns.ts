@@ -6,7 +6,7 @@
  * Pure types and helpers for HouseholdReturnsCard.
  */
 import type { HouseholdTaxStatusValue, Words3 } from './household';
-import type { WrongAmountList } from './view';
+import type { NotByBank, WrongAmountList } from './view';
 
 export type ReturnForm =
   | '01/TKN-CNKD'
@@ -269,6 +269,8 @@ export interface HouseholdIncomeSettlement {
   notes: ReturnNote[];
   /** Issue 312: the note of the same key, by line and with links. */
   wrongAmounts?: WrongAmountList;
+  /** Issue 293: big purchases paid in cash: the year's, then last year's. */
+  notByBank?: NotByBank[];
   band?: { percent: string; basis: string };
   lines?: SettlementLine[];
   refundCodes?: string[];

@@ -37,6 +37,7 @@ import { session, t } from '../lib/session';
 import { amt, day, when } from '../lib/format';
 import { wordsIn } from '../lib/household';
 import { percentText, quarterOfDay } from '../lib/householdTax';
+import { hasNotByBank } from '../lib/notByBank';
 import {
   CNKD_DRAWN,
   NOTE_PLACES,
@@ -61,6 +62,7 @@ import Notice from './ui/Notice.vue';
 import Label from './ui/Label.vue';
 import Select from './ui/Select.vue';
 import WholeText from './WholeText.vue';
+import NotByBankNotice from './NotByBankNotice.vue';
 import WrongAmountsNotice from './WrongAmountsNotice.vue';
 
 const props = withDefaults(
@@ -1209,6 +1211,12 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
               ><WholeText :text="w(n.words)"
             /></Notice>
             <WrongAmountsNotice v-if="qttWrong" :list="qttWrong" />
+            <NotByBankNotice
+              v-if="qtt.notByBank?.some(hasNotByBank)"
+              :views="qtt.notByBank"
+              of="cost"
+              household
+            />
 
             <table
               class="tbl hh-qtt"

@@ -40,6 +40,7 @@ import {
   RETURNS_NEXT,
   RETURNS_NO_QTT,
   RETURNS_QTT,
+  RETURNS_QTT_CASH,
   RETURNS_QTT_LOSS,
   RETURNS_REFUND,
   RETURNS_UNDER,
@@ -799,6 +800,23 @@ test('issue 136 (task hh4): 01/CNKD’s provisional PIT and 30% block; 02/CNKD-T
     '[10a]–[10e] indented under [10]'
   );
   t.notOk(m.one('household-returns-qtt-line10'), 'no payment closed for less');
+  // Issue 293: big purchases paid in cash, above the form, open.
+  t.notOk(m.one('not-by-bank'), 'no big purchase in cash: no list');
+  const inCash = await card(RETURNS_QTT_CASH);
+  const list = flat(inCash.one('not-by-bank')!);
+  t.ok(
+    list.includes('Paid in cash in 2026, may not be deductible') &&
+      list.includes('PINV-1051') &&
+      !list.includes('VAT that can’t be deducted') &&
+      !list.includes('disadvantaged') &&
+      !list.includes('due date in the contract'),
+    `the bills, and no word about VAT or due dates: ${list}`
+  );
+  t.ok(
+    inCash.before('not-by-bank', 'household-returns-qtt'),
+    'above the figures'
+  );
+  inCash.unmount();
   // Issue 272: what payments closed for less put in the costs, under [10e].
   const note = (key: string, en: string) => ({
     key,

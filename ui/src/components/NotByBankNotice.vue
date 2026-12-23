@@ -30,6 +30,8 @@ const props = defineProps<{
   opened?: boolean;
   /** From Home: opens on the bills to pay by bank. */
   toPay?: boolean;
+  /** A household's costs: it deducts no VAT. */
+  household?: boolean;
 }>();
 /**
  * Above 01/GTGT the bills are folded, or the form's figures are a screen away
@@ -197,10 +199,12 @@ const money = (r: NotByBankRow) => amt(r[props.of] ?? '0', 'VND');
           </template>
         </FirstFive>
       </section>
-      <p v-if="of === 'cost'" class="mt-3 text-sm">
+      <p v-if="of === 'cost' && !household" class="mt-3 text-sm">
         {{ t('notByBank.lostVat') }}
       </p>
-      <p class="mt-3 text-sm">{{ t('notByBank.limits') }}</p>
+      <p class="mt-3 text-sm">
+        {{ t(household ? 'notByBank.limitsHousehold' : 'notByBank.limits') }}
+      </p>
     </template>
   </Notice>
 </template>

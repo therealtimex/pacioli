@@ -8010,6 +8010,8 @@ export default language({
       'Thuế GTGT không được khấu trừ vì trả tiền mặt cũng không được tính vào chi phí được trừ.',
     'notByBank.limits':
       'Đây là số liệu trên sổ sách hôm nay. Pacioli xem tiền đi ra từ tài khoản nào. Pacioli không thấy được việc nộp tiền mặt vào tài khoản của nhà cung cấp (vẫn bị coi là trả tiền mặt), hoặc hạn thanh toán trong hợp đồng khác với trên hóa đơn. Một số khoản mua bằng tiền mặt của người dân ở vùng khó khăn vẫn được chấp nhận khi tính thuế thu nhập. Khoản mua chỉ ghi bằng bút toán không có trong danh sách.',
+    'notByBank.limitsHousehold':
+      'Đây là số liệu trên sổ sách hôm nay. Pacioli xem tiền đi ra từ tài khoản nào. Pacioli không thấy được việc nộp tiền mặt vào tài khoản của nhà cung cấp (vẫn bị coi là trả tiền mặt). Khoản mua chỉ ghi bằng bút toán không có trong danh sách.',
     'notByBank.unread':
       'Pacioli chỉ nêu các khoản mua không trả qua ngân hàng khi sổ sách ghi bằng đồng, nên các khoản này chưa được kiểm tra.',
     'notByBank.reason.paidInCash':
@@ -8030,6 +8032,8 @@ export default language({
       'dưới 5 triệu chỉ vì có phiếu giảm trừ',
     'notByBank.reason.olderRule':
       'có trước quy định 5 triệu, nên có thể áp dụng mức cũ',
+    'notByBank.reason.householdRule':
+      'trước ngày quy định có hiệu lực (05/03/2026), và nghị định không nói rõ có áp dụng cho cả năm hay không',
     'notByBank.namesNoBill': 'Tiền mặt, hoặc khoản có thể là tiền mặt, trả nhà cung cấp mà không ghi hóa đơn nào: {count}. Có thể là trả cho một khoản mua từ 5 triệu đồng trở lên mà sổ sách chưa ghi là đã trả.',
     'notByBank.namesNoBillRow': '{party}: {amount} bằng tiền mặt, lần cuối ngày {on} ({documents}).',
     'notByBank.namesNoBillUnclear': '{party}: {amount}, lần cuối ngày {on}, ít nhất một phần từ tài khoản không cho biết là tiền mặt hay ngân hàng ({documents}).',
@@ -8044,6 +8048,7 @@ export default language({
     'notByBank.count.paymentNamesNoBill': 'Có khoản trả không ghi hóa đơn: {count}',
     'notByBank.count.debitNote': 'Dưới 5 triệu chỉ vì có phiếu giảm trừ: {count}',
     'notByBank.count.olderRule': 'Có thể áp dụng mức cũ: {count}',
+    'notByBank.count.householdRule': 'Trước ngày 05/03/2026: {count}',
     'home.payByBank.title.other': '{count} hóa đơn cần chuyển khoản',
     'home.payByBank.unit': 'hạn chuyển khoản gần nhất',
     'home.payByBank.late': 'Quá hạn: {count}.',
@@ -8083,6 +8088,8 @@ export default language({
       '{cost} có thể không được tính vào chi phí được trừ khi tính thuế thu nhập: hóa đơn của một nhà cung cấp trong một ngày cộng lại từ 5 triệu đồng trở lên.',
     'cashCost.check':
       'Hãy hỏi kế toán về các hóa đơn dưới đây: có thể áp dụng mức cũ, hoặc chỉ nhờ phiếu giảm trừ mà tổng xuống dưới 5 triệu.',
+    'cashCost.checkHousehold':
+      'Hãy hỏi kế toán về các hóa đơn dưới đây: có trước ngày quy định có hiệu lực (05/03/2026), và nghị định không nói rõ có áp dụng cho cả năm hay không, hoặc chỉ nhờ phiếu giảm trừ mà tổng xuống dưới 5 triệu.',
     'cashCost.transfer':
       'Nếu khoản này chưa trả, hãy chuyển khoản từ tài khoản ngân hàng của doanh nghiệp sang tài khoản của nhà cung cấp để vẫn được khấu trừ thuế và tính vào chi phí được trừ. Nộp tiền mặt vào tài khoản của nhà cung cấp vẫn bị coi là trả tiền mặt.',
     'cashCost.transferHousehold':

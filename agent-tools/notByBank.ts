@@ -47,6 +47,11 @@ export const LIMIT = 5_000_000;
 /** The day the limit holds from: VAT, and the tax on income. */
 export const VAT_LIMIT_FROM = '2025-07-01';
 export const COST_LIMIT_FROM = '2025-12-15';
+/**
+ * A household's costs: Decree 68/2026 Art. 6(1), in force from this day. It
+ * doesn't say whether that counts for the whole year 2026.
+ */
+export const HOUSEHOLD_COST_LIMIT_FROM = '2026-03-05';
 /** VAT comes back for a bank payment from this day (Decree 144/2026). */
 export const VAT_BACK_FROM = '2026-06-20';
 
@@ -55,6 +60,9 @@ export const SOON_DAYS = 14;
 
 export const NOT_BY_BANK_LIMITS =
   "As the books stand today; no figure of the return is changed by this. Pacioli reads which account the money left. It can't see cash paid into the supplier's own bank account (that counts as cash), or a due date in the contract that differs from the bill's. Some cash purchases from households or persons in a disadvantaged area are allowed for the tax on income. Purchases entered only as a journal entry aren't named.";
+/** The same for a household's costs: due dates don't matter to them. */
+export const NOT_BY_BANK_LIMITS_HOUSEHOLD =
+  "As the books stand today; no figure of the return is changed by this. Pacioli reads which account the money left. It can't see cash paid into the supplier's own bank account (that counts as cash). Purchases entered only as a journal entry aren't named.";
 
 const { PurchaseInvoice, Payment, JournalEntry } = ModelNameEnum;
 
@@ -738,10 +746,19 @@ function vatOfBill(
 }
 
 /** Doubt about the whole purchase goes before any reason but a debit note's. */
-const doubted = (f: Found, older: boolean, notes: boolean): Found =>
-  !f.by && (older || notes)
-    ? { ...f, group: 'toCheck', reason: older ? 'olderRule' : 'debitNote' }
+const doubted = (f: Found, before: Before | null, notes: boolean): Found =>
+  !f.by && (before || notes)
+    ? { ...f, group: 'toCheck', reason: before ?? 'debitNote' }
     : f;
+
+/** Why a purchase before the limit is to check. */
+type Before = 'olderRule' | 'householdRule';
+const beforeLimit = (day: string, from: string): Before | null =>
+  day >= from
+    ? null
+    : from === HOUSEHOLD_COST_LIMIT_FROM
+    ? 'householdRule'
+    : 'olderRule';
 
 function rowOf(at: At, f: Found, amounts: Partial<NotByBankRow>): NotByBankRow {
   const { bill } = at;
@@ -980,7 +997,7 @@ function vatOf(
           save(at, raw, range.toDate, false);
           continue;
         }
-        const f = doubted(raw, older, notes);
+        const f = doubted(raw, older ? 'olderRule' : null, notes);
         const vat = f.vat ?? at.vatOf(f.amount);
         rows[f.group].push(rowOf(at, f, { vat: vat.round(0) }));
         if (f.group !== 'toCheck') sums[f.group] = sums[f.group].add(vat);
@@ -1086,17 +1103,24 @@ const unread = (): NotByBankView => ({
   note: "Pacioli names purchases not paid by bank only in books kept in đồng, so these weren't checked.",
 });
 
-/** Whether what is bought that day is a cost against the tax on income. */
-async function paysOnIncome(fyo: Fyo, day: string): Promise<boolean> {
+/**
+ * From which day the limit holds for the cost of what is bought that day; null
+ * when it is no cost against a tax on income.
+ */
+async function costLimitOn(fyo: Fyo, day: string): Promise<string | null> {
   const type = await organizationTypeOn(fyo, day);
-  if (type === 'landlord') return false;
+  if (type === 'landlord') return null;
   if (type === 'household')
-    return (
-      (await householdTaxStatusOn(fyo, day)).inForce?.status === 'taxableIncome'
-    );
-  if (type === 'micro')
-    return (await microTaxGroupOn(fyo, day)).inForce?.cit === 'taxableIncome';
-  return true;
+    return (await householdTaxStatusOn(fyo, day)).inForce?.status ===
+      'taxableIncome'
+      ? HOUSEHOLD_COST_LIMIT_FROM
+      : null;
+  if (
+    type === 'micro' &&
+    (await microTaxGroupOn(fyo, day)).inForce?.cit !== 'taxableIncome'
+  )
+    return null;
+  return COST_LIMIT_FROM;
 }
 
 /**
@@ -1111,11 +1135,11 @@ export async function costNotByBank(
   const books = await booksFor(fyo);
   if (!books) return years.map(() => null);
   if (books === 'currency') return years.map(unread);
-  const onIncome = new Map<string, boolean>();
+  const limits = new Map<string, string | null>();
   for (const { bills } of books.groups)
-    if (!onIncome.has(bills[0].day))
-      onIncome.set(bills[0].day, await paysOnIncome(fyo, bills[0].day));
-  return years.map((year) => costOf(fyo, books, year, today, onIncome));
+    if (!limits.has(bills[0].day))
+      limits.set(bills[0].day, await costLimitOn(fyo, bills[0].day));
+  return years.map((year) => costOf(fyo, books, year, today, limits));
 }
 
 function costOf(
@@ -1123,7 +1147,7 @@ function costOf(
   books: Books,
   year: Range,
   today: string,
-  onIncome: Map<string, boolean>
+  limits: Map<string, string | null>
 ): NotByBankView {
   const asOf = year.toDate < today ? year.toDate : today;
   const off: NotByBankRow[] = [];
@@ -1138,7 +1162,8 @@ function costOf(
         (p) => p.kind !== 'bank' && p.on <= asOf && within(p.on, year)
       );
       if (!parts.length) continue;
-      if (!onIncome.get(bill.day)) continue;
+      const from = limits.get(bill.day);
+      if (!from) continue;
       const cash = parts.filter((p) => p.kind === 'cash');
       const found: Found[] = [
         {
@@ -1168,7 +1193,7 @@ function costOf(
       ];
       for (const raw of found) {
         if (!raw.amount.gt(0)) continue;
-        const f = doubted(raw, bill.day < COST_LIMIT_FROM, notes);
+        const f = doubted(raw, beforeLimit(bill.day, from), notes);
         const cost = f.amount.sub(at.vatOf(f.amount));
         (f.group === 'off' ? off : toCheck).push(
           rowOf(at, f, { cost: cost.round(0) })
@@ -1183,7 +1208,7 @@ function costOf(
     off: { rows: off.sort(inOrder), total: total.round(0) },
     back: { rows: [], total: '0' },
     toCheck: toCheck.sort(inOrder),
-    ...namesNoBill(fyo, books, year, asOf, (bill) => !!onIncome.get(bill.day)),
+    ...namesNoBill(fyo, books, year, asOf, (bill) => !!limits.get(bill.day)),
     note: NOT_BY_BANK_LIMITS,
   };
 }
@@ -1351,16 +1376,12 @@ async function cashCostOf(
     if (!at.total.gt(0)) continue;
     const amount = lesser(wanted, at.total);
     const itsVat = at.vatOf(amount);
-    const itsCost = (await paysOnIncome(fyo, bill.day))
-      ? amount.sub(itsVat)
-      : null;
+    const from = await costLimitOn(fyo, bill.day);
+    const itsCost = from ? amount.sub(itsVat) : null;
     if (itsVat.isZero() && !itsCost) continue;
     const check =
-      bill.day < COST_LIMIT_FROM
-        ? ('olderRule' as const)
-        : underByNotes(fyo, bill.group, at.day)
-        ? ('debitNote' as const)
-        : null;
+      beforeLimit(bill.day, from ?? COST_LIMIT_FROM) ??
+      (underByNotes(fyo, bill.group, at.day) ? ('debitNote' as const) : null);
     if ((await organizationTypeOn(fyo, bill.day)) === 'household')
       household = true;
     if (at.paid('cash').gt(0)) paidBefore = true;
@@ -1415,9 +1436,11 @@ function cashNote(view: Omit<CashCostView, 'note'>): string {
     ...(lost.length ? [`Paid like this, ${lost.join(', and ')}.`] : []),
     ...(check.length
       ? [
-          `An accountant should check ${check.join(
-            ', '
-          )}: an older limit may apply, or only a debit note brings the purchase under 5 million.`,
+          `An accountant should check ${check.join(', ')}: ${
+            view.household
+              ? "it is from before the rule of 5 March 2026 and the decree doesn't say whether it counts for the whole year"
+              : 'an older limit may apply'
+          }, or only a debit note brings the purchase under 5 million.`,
         ]
       : []),
     `If this hasn't been paid yet, a transfer from the business's bank account to the supplier's account ${keeps}. Cash paid into the supplier's account counts as cash.`,

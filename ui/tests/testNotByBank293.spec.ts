@@ -213,6 +213,20 @@ test('293: before the payment', async (t) => {
       .includes('stays a deductible cost'),
     'also when part was paid before'
   );
+  const early = cashCostWords(
+    [
+      {
+        ...CASH_COST_HOUSEHOLD,
+        bills: [{ ...CASH_COST_HOUSEHOLD.bills[0], check: 'householdRule' }],
+      },
+    ],
+    en
+  ).join(' ');
+  t.ok(
+    early.includes('before the rule of 5 March 2026') &&
+      !early.includes('older limit'),
+    'a household’s earlier bill: why to ask'
+  );
 
   const many = await shown(CashCostNotice, { costs: CASH_COSTS_MANY });
   t.equal(sumCashCosts(CASH_COSTS_MANY).vat, '4800000', 'a batch is added up');
@@ -231,6 +245,10 @@ test('293: every reason has its words in each language', (t) => {
     'paymentNamesNoBill',
     'debitNote',
     'olderRule',
+    'householdRule',
+    'dueSoon',
+    'offTwicePastDue',
+    'offTwiceCash',
   ] as const;
   for (const { code } of LANGUAGES) {
     const counts = reasonCounts(

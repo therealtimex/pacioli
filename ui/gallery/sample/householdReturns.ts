@@ -4,6 +4,7 @@
  * Thử 135, Nhỏ Thử, Hoàn Thử: agent-tools/tests/testHouseholdReturns135),
  * the words and figures as the server gives them. Bank numbers are fake.
  */
+import { CASH_YEAR } from './notByBank';
 import type { HouseholdReturnsCard } from '../../src/lib/householdReturns';
 
 export const RETURNS_CROSSING: HouseholdReturnsCard = {
@@ -4072,6 +4073,11 @@ export const RETURNS_INCOME_Q3: HouseholdReturnsCard = {
 };
 
 /** issue 136: a mixed year with a loss (PIT on revenue to June, the income method from July): [11] negative, [13] 0, [20] overpaid. */
+/** Issue 293: with big purchases paid in cash. */
+export const RETURNS_QTT_CASH: HouseholdReturnsCard = {
+  ...RETURNS_QTT,
+  settlement: { ...RETURNS_QTT.settlement!, notByBank: [CASH_YEAR] },
+};
 export const RETURNS_QTT_LOSS: HouseholdReturnsCard = {
   year: 2026,
   tableYears: [2026, 2027],

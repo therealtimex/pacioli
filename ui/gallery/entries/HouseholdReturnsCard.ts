@@ -17,6 +17,7 @@ import {
   RETURNS_NEXT,
   RETURNS_NO_QTT,
   RETURNS_QTT,
+  RETURNS_QTT_CASH,
   RETURNS_QTT_LOSS,
   RETURNS_REFUND,
   RETURNS_UNDER,
@@ -364,6 +365,12 @@ export default defineEntry({
       kind: 'other',
       label: 'The settlement with a figure that doesn’t tie: the attention',
       render: () => card(QTT_NO_TIE),
+    },
+    {
+      id: 'settlement-cash',
+      kind: 'other',
+      label: 'issue 293: big purchases paid in cash, above the form',
+      render: () => card(RETURNS_QTT_CASH),
     },
     {
       id: 'settlement-viewer',

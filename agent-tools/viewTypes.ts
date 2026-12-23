@@ -1092,7 +1092,9 @@ export type NotByBankReason =
   /** A debit note takes off VAT that came off already, and why it had. */
   | 'offTwicePastDue'
   | 'offTwiceCash'
-  | 'olderRule';
+  | 'olderRule'
+  /** A household's, from before 5 March 2026. */
+  | 'householdRule';
 
 export interface NotByBankRow {
   bill: string;
@@ -1204,7 +1206,7 @@ export interface CashCostView {
     cost: string | null;
     /** The supplier's other bills of that day, counted with it. */
     sameDay: string[];
-    check?: 'debitNote' | 'olderRule';
+    check?: 'debitNote' | 'olderRule' | 'householdRule';
   }[];
   /** Of the bills not to check; null for none. */
   vat: string | null;

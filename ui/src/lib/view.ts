@@ -735,7 +735,8 @@ export type NotByBankReason =
   | 'debitNote'
   | 'offTwicePastDue'
   | 'offTwiceCash'
-  | 'olderRule';
+  | 'olderRule'
+  | 'householdRule';
 export interface NotByBankRow {
   bill: string;
   party: string;
@@ -821,7 +822,7 @@ export interface CashCost {
     vat: string | null;
     cost: string | null;
     sameDay: string[];
-    check?: 'debitNote' | 'olderRule';
+    check?: 'debitNote' | 'olderRule' | 'householdRule';
   }[];
   vat: string | null;
   cost: string | null;

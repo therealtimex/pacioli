@@ -8627,6 +8627,8 @@ export default language({
       'VAT, którego nie można odliczyć z powodu zapłaty gotówką, też nie jest kosztem podatkowym.',
     'notByBank.limits':
       'Tak wyglądają księgi dzisiaj. Pacioli sprawdza, z którego konta wyszły pieniądze. Nie widzi gotówki wpłaconej na konto dostawcy, która liczy się jako gotówka, ani terminu z umowy, który różni się od terminu na fakturze. Niektóre zakupy za gotówkę od osób z obszarów w trudnej sytuacji są dozwolone przy podatku dochodowym. Zakupów zapisanych tylko jako zapis w dzienniku nie ma na liście.',
+    'notByBank.limitsHousehold':
+      'Tak wyglądają księgi dzisiaj. Pacioli sprawdza, z którego konta wyszły pieniądze. Nie widzi gotówki wpłaconej na konto dostawcy, która liczy się jako gotówka. Zakupów zapisanych tylko jako zapis w dzienniku nie ma na liście.',
     'notByBank.unread':
       'Pacioli wymienia zakupy nieopłacone przelewem tylko w księgach prowadzonych w đồngach, więc tutaj ich nie sprawdza.',
     'notByBank.reason.paidInCash':
@@ -8647,6 +8649,8 @@ export default language({
       'poniżej 5 milionów tylko dzięki korekcie',
     'notByBank.reason.olderRule':
       'sprzed zasady 5 milionów, więc może obowiązywać starszy limit',
+    'notByBank.reason.householdRule':
+      'sprzed wejścia w życie przepisu (5 marca 2026), a dekret nie mówi, czy obowiązuje za cały rok',
     'notByBank.namesNoBill': 'Gotówka lub kwota, która mogła być gotówką, dla dostawcy bez wskazanej faktury: {count}. Może dotyczyć zakupu za co najmniej 5 milionów đồngów, który nie jest oznaczony jako zapłacony.',
     'notByBank.namesNoBillRow': '{party}: {amount} gotówką, ostatnio {on} ({documents}).',
     'notByBank.namesNoBillUnclear': '{party}: {amount}, ostatnio {on}, przynajmniej częściowo z konta, które nie mówi, czy to gotówka, czy bank ({documents}).',
@@ -8661,6 +8665,7 @@ export default language({
     'notByBank.count.paymentNamesNoBill': 'Z płatnością bez wskazanej faktury: {count}',
     'notByBank.count.debitNote': 'Poniżej 5 milionów tylko dzięki korekcie: {count}',
     'notByBank.count.olderRule': 'Może obowiązywać starszy limit: {count}',
+    'notByBank.count.householdRule': 'Sprzed 5 marca 2026: {count}',
     'home.payByBank.title.one': '{count} faktura do zapłaty przelewem',
     'home.payByBank.title.few': '{count} faktury do zapłaty przelewem',
     'home.payByBank.title.many': '{count} faktur do zapłaty przelewem',
@@ -8703,6 +8708,8 @@ export default language({
       '{cost} może nie być kosztem w podatku dochodowym: faktury jednego dostawcy z jednego dnia wynoszą razem co najmniej 5 milionów đồngów.',
     'cashCost.check':
       'Zapytaj księgowego o faktury poniżej: może obowiązywać starszy limit albo tylko korekta obniża je poniżej 5 milionów.',
+    'cashCost.checkHousehold':
+      'Zapytaj księgowego o faktury poniżej: są sprzed wejścia w życie przepisu (5 marca 2026), a dekret nie mówi, czy obowiązuje za cały rok, albo tylko korekta obniża je poniżej 5 milionów.',
     'cashCost.transfer':
       'Jeśli jeszcze nie zapłacono, przelew z konta firmy na konto dostawcy zachowuje prawo do odliczenia. Wpłata gotówki na konto dostawcy liczy się jako gotówka.',
     'cashCost.transferHousehold':

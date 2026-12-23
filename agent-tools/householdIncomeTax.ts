@@ -59,6 +59,7 @@ import { incomePit, pitReduction } from './householdIncomePit';
 import { householdOpeningList } from './householdOpeningList';
 import { householdTax, quarterOf, requireTaxYear } from './householdTax';
 import { joinWords, lateBills } from './lateBills';
+import { costNotByBank, NOT_BY_BANK_LIMITS_HOUSEHOLD } from './notByBank';
 import { wrongAmountList } from './wrongAmounts';
 import { moneyToString } from './money';
 import { AgentCallStore } from './store';
@@ -712,6 +713,17 @@ export async function householdIncomeSettlement(
     notes,
     // The page's own notice says it, with links; the note is for agents.
     ...(wrong ? { wrongAmounts: wrong } : {}),
+    /** Issue 293: big purchases paid in cash, this year's and last's. */
+    notByBank: (
+      await costNotByBank(
+        fyo,
+        [
+          { fromDate: yearStart, toDate: yearEnd },
+          { fromDate: `${year - 1}-01-01`, toDate: `${year - 1}-12-31` },
+        ],
+        day
+      )
+    ).flatMap((v) => (v ? { ...v, note: NOT_BY_BANK_LIMITS_HOUSEHOLD } : [])),
   };
 }
 
