@@ -46,8 +46,10 @@
  * day, on 4211 and 4212 only, of 4212's balance at the end of the year
  * before; none when that is zero. The close drafts it last (one batch
  * approval covers it); `yearStartOnly` drafts it alone for a year closed
- * without it, oldest first. It posts only at 4212's balance as it stands
- * then (CLOSING_YEAR_START_STALE). While it is posted, the closing entries
+ * without it, oldest first. Issue 329: the entries of that day together
+ * move that balance (models/closing/yearStarts.ts), so a year closed again
+ * gets one for the difference, or none. It posts only at what is still to
+ * move then (CLOSING_YEAR_START_STALE). While it is posted, the closing entries
  * of the year before, and any earlier year start, aren't cancelled
  * (CLOSING_YEAR_START_POSTED). Other charts never get one.
  * A household business gets none either (issue 138, Q-111-b: Circular
@@ -103,8 +105,22 @@ import {
 import { loadClassification } from 'models/statements/classification';
 import type { PartnerType } from 'models/partnership/partners';
 import { formatOwnerAmount, fromCents } from 'regional/forms/us990';
-import { remarkDate, remarkPair } from 'utils/remarks';
+import { remarkAmount, remarkDate, remarkPair } from 'utils/remarks';
 import { REMARK_WORDS } from 'utils/remarkWords';
+import {
+  evenedYearStartsOf,
+  openYearStartsOf,
+  yearStartDays,
+  yearStartLedger,
+  yearStartsOff,
+} from 'models/closing/yearStarts';
+import type {
+  OpenYearStart,
+  YearStartDay,
+  YearStartLedger,
+  YearStartMove,
+  YearStartQuestion,
+} from 'models/closing/yearStarts';
 
 export const CLOSING_ENTRY_TYPE = 'Closing Entry';
 
@@ -465,6 +481,19 @@ export interface YearStartPlan {
   to: string;
   /** Not drafted, and why: an earlier year start missing, or a locked day. */
   skipped?: { code: string; message: string };
+  /** Issue 329: entries of that day moved this already; `amount` is the rest. */
+  before?: {
+    amount: Money;
+    entries: string[];
+    /** What they should have moved. */
+    right: Money;
+    /** The part of the difference a later year start has evened out. */
+    evened: Money;
+  };
+  /** Entries left out at the accountant's word. */
+  notYearStart?: string[];
+  /** The rest goes back, and 4211 is in debit only because of distributions. */
+  overDistributed?: boolean;
 }
 
 /** Net debit − credit per account over live rows, by calendar day. */
@@ -1589,88 +1618,249 @@ export async function yearStartEntryNames(
 
 /**
  * The years closed in Pacioli (posted closing entries on a fiscal year's
- * last day) whose next fiscal year has no posted year start although 4212
- * ended them non-zero, oldest first, each with its amount once the earlier
- * ones are posted.
+ * last day), and `also` (the one being closed), oldest first, each with the
+ * next year's first and last day. Issue 138: none for a household; its
+ * amount stays on 4212 for the next one.
  */
-export async function missingYearStarts(
+async function closedYears(
   fyo: Fyo,
-  options: { before?: string } = {}
-): Promise<{ fiscalYearEnd: string; date: string; amount: Money }[]> {
-  const ys = await yearStartAccounts(fyo);
-  if (!ys) return [];
-  const ends = new Set<string>();
-  for (const name of await closingEntryNames(fyo)) {
-    const [row] = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
-      fields: ['date'],
-      filters: { name },
-    })) as Record<string, unknown>[];
-    const day = calendarDateString(row?.date);
-    if (day && (await isFiscalYearEnd(fyo, day))) ends.add(day);
+  also?: string
+): Promise<YearStartQuestion['years']> {
+  const ends = new Set<string>(also ? [also] : []);
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['date', 'submitted', 'cancelled'],
+    filters: { entryType: CLOSING_ENTRY_TYPE },
+  })) as Record<string, unknown>[];
+  const days = new Set<string>();
+  for (const r of rows) {
+    const day = calendarDateString(r.date);
+    if (day && r.submitted && !r.cancelled) days.add(day);
   }
-  const out: { fiscalYearEnd: string; date: string; amount: Money }[] = [];
-  let pending = fyo.pesa(0);
-  for (const end of [...ends].sort()) {
-    const date = addDays(end, 1);
-    if (options.before && date >= options.before) break;
-    // Issue 138: none for a household; its amount stays for the next one.
+  for (const day of days) if (await isFiscalYearEnd(fyo, day)) ends.add(day);
+  const out: YearStartQuestion['years'] = [];
+  for (const fiscalYearEnd of [...ends].sort()) {
+    const date = addDays(fiscalYearEnd, 1);
     if (await householdOn(fyo, date)) continue;
-    if ((await yearStartEntryNames(fyo, { date })).length) continue;
-    const amount = (await balanceBefore(fyo, ys.from.name, date)).sub(pending);
-    if (amount.isZero()) continue;
-    out.push({ fiscalYearEnd: end, date, amount });
-    pending = pending.add(amount);
+    const until = (await fiscalYearOf(fyo, date)).end;
+    out.push({ fiscalYearEnd, date, until });
+  }
+  return out;
+}
+
+const ledgerOf = (fyo: Fyo, ys: YearStartAccounts) =>
+  yearStartLedger(fyo, { from: ys.from.name, to: ys.to.name });
+
+/**
+ * Issue 329: every closed year's start, for month end. Null on any chart
+ * but a Vietnamese 421 one. `wrongOn`: 4211 is wrong on `asOf`, by entries
+ * that surely count. `evened`: a later year start took the difference along.
+ */
+export async function yearStartStates(
+  fyo: Fyo,
+  asOf: string
+): Promise<{
+  open: OpenYearStart[];
+  evened: YearStartDay[];
+  /** Right, with another entry that moves between the two as well. */
+  beside: YearStartDay[];
+  /** The first days with entries that count. */
+  posted: string[];
+  wrongOn: boolean;
+} | null> {
+  const ys = await yearStartAccounts(fyo);
+  if (!ys) return null;
+  const years = await closedYears(fyo);
+  const ledger = await ledgerOf(fyo, ys);
+  const days = yearStartDays(ledger, { years });
+  const then = yearStartDays(ledger, { years, asOf });
+  return {
+    open: openYearStartsOf(days),
+    evened: evenedYearStartsOf(days),
+    beside: days.filter((d) => d.rest.isZero() && d.others.length > 0),
+    posted: days.filter((d) => d.entries.length).map((d) => d.date),
+    wrongOn:
+      !yearStartsOff(ledger, then).isZero() &&
+      !openYearStartsOf(then).some((o) => o.kind === 'unsure'),
+  };
+}
+
+const cents = (m: Money) => formatOwnerAmount(BigInt(m.mul(100).round(0)));
+
+/** "JV-1 of 2027-01-10 moves 600,000", for each entry. */
+const movesWords = (moves: YearStartMove[]) =>
+  moves
+    .map((m) => `${m.name} of ${m.date} moves ${cents(m.amount)}`)
+    .join(', ');
+
+const unsureWords = (o: { date: string; others: YearStartMove[] }) =>
+  `The year start of ${o.date} (4212 → 4211) can't be worked out: ${movesWords(
+    o.others
+  )} from 4212 to 4211, and Pacioli can't tell whether that is last year's result. Ask the accountant.`;
+
+/** Drafts of that day on 4211 and 4212 alone, made by hand too. */
+async function waitingYearStarts(
+  fyo: Fyo,
+  ys: YearStartAccounts,
+  date: string
+): Promise<string[]> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['name', 'date', 'entryType', 'submitted', 'cancelled'],
+  })) as Record<string, unknown>[];
+  const out: string[] = [];
+  for (const r of rows) {
+    if (r.submitted || r.cancelled || r.entryType === 'Opening Entry') continue;
+    if (calendarDateString(r.date) !== date) continue;
+    const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+      fields: ['account'],
+      filters: { parent: String(r.name) },
+    })) as { account: string }[];
+    const used = new Set(lines.map((l) => l.account));
+    if (used.size === 2 && used.has(ys.from.name) && used.has(ys.to.name))
+      out.push(String(r.name));
   }
   return out;
 }
 
 /**
- * The year start after the fiscal year ending `toDate`, or null when 4212
- * ends it at zero. In the close (`inClose`), an earlier year start missing
- * or a locked first day leaves it out (`skipped`); alone (yearStartOnly),
- * they refuse.
+ * Whether 4211 would be in debit after `back` leaves it, and only because
+ * of what else was taken from it since `date` (a distribution).
+ */
+function distributedMore(
+  rows: { name: string; date: string; net: Money }[],
+  moves: YearStartMove[],
+  date: string,
+  back: Money
+): boolean {
+  const starts = new Set(moves.filter((m) => m.alone).map((m) => m.name));
+  let credit = back.neg();
+  let taken = back.sub(back);
+  for (const r of rows) {
+    credit = credit.sub(r.net);
+    if (r.date >= date && r.net.isPositive() && !starts.has(r.name))
+      taken = taken.add(r.net);
+  }
+  return credit.isNegative() && !credit.add(taken).isNegative();
+}
+
+/**
+ * The year start after the fiscal year ending `toDate`: what is still to
+ * move, or null when nothing is. In the close (`inClose`), whatever stops it
+ * leaves it out (`skipped`); alone (yearStartOnly), it refuses.
  */
 async function planYearStart(
   fyo: Fyo,
   ys: YearStartAccounts,
   toDate: string,
-  options: { extra: Money; inClose: boolean }
+  options: { extra: Money; inClose: boolean; notYearStart?: string[] }
 ): Promise<YearStartPlan | null> {
   const date = addDays(toDate, 1);
   if (await householdOn(fyo, date)) return null;
-  const balance = (await balanceBefore(fyo, ys.from.name, date)).add(
-    options.extra
-  );
-  if (balance.isZero()) return null;
-  const plan: YearStartPlan = {
-    date,
-    amount: balance,
-    direction: balance.isNegative() ? 'loss' : 'profit',
-    from: ys.from.name,
-    to: ys.to.name,
-  };
+  const years = await closedYears(fyo, toDate);
+  const ledger = await ledgerOf(fyo, ys);
+  const notYearStart = options.notYearStart ?? [];
+  const until = years.find((y) => y.date === date)?.until ?? date;
+  for (const name of notYearStart) {
+    const move = ledger.moves.find((m) => m.name === name);
+    if (!move || !(move.date >= date && move.date <= until))
+      throw new ClosingError(
+        'CLOSING_YEAR_START_NOT_AN_ENTRY',
+        `${name} is no posted entry between 4212 and 4211 dated ${date} to ${until}. Nothing was drafted.`,
+        { field: 'notYearStart' }
+      );
+    if (!canBeLeftOut(move, date))
+      throw new ClosingError(
+        'CLOSING_YEAR_START_NOT_AN_ENTRY',
+        `${name} is dated ${date}, the fiscal year's first day, with 4212 and 4211 alone: such an entry always counts as the year start. If it is something else, have the accountant correct or cancel it. Nothing was drafted.`,
+        { field: 'notYearStart' }
+      );
+  }
+  // As the books are, then with this close's result on 4212.
+  const was = yearStartDays(ledger, { years, notYearStart });
+  const days = yearStartDays(ledger, {
+    years,
+    notYearStart,
+    extra: { fiscalYearEnd: toDate, amount: options.extra },
+  });
+  const day = days.find((d) => d.date === date);
+  if (!day) return null;
   const refuse = (code: string, message: string, more = {}) => {
-    if (options.inClose) {
-      plan.skipped = { code, message };
-      return plan;
-    }
+    if (options.inClose) return { ...plan, skipped: { code, message } };
     throw new ClosingError(code, message, { field: 'toDate', ...more });
   };
+  const planOf = (amount: Money): YearStartPlan => ({
+    date,
+    amount,
+    direction: amount.isNegative() ? 'loss' : 'profit',
+    from: ys.from.name,
+    to: ys.to.name,
+    ...(day.entries.length
+      ? {
+          before: {
+            amount: day.moved,
+            entries: day.entries.map((e) => e.name),
+            right: day.need,
+            evened: day.diff.sub(day.rest),
+          },
+        }
+      : {}),
+    ...(notYearStart.length ? { notYearStart } : {}),
+  });
+  const plan = planOf(day.rest);
 
-  const earlier = await missingYearStarts(fyo, { before: date });
+  const open = openYearStartsOf(was);
+  const earlier = open.filter((o) => o.date < date);
   if (earlier.length) {
+    // Nothing of this year's to move: no word about the earlier ones.
+    if (options.inClose && day.rest.isZero()) return null;
+    const unsure = earlier.find((o) => o.kind === 'unsure');
+    if (unsure)
+      return refuse('CLOSING_YEAR_START_UNSURE', unsureWords(unsure), {
+        entries: unsure.others.map((m) => m.name),
+      });
+    const wrong = earlier.filter((o) => o.kind === 'wrong');
+    const one = earlier.length === 1;
     return refuse(
       'CLOSING_YEAR_START_EARLIER_MISSING',
       `The year start of ${date} (4212 → 4211) waits for an earlier one: ${earlier
         .map((m) => `${m.date} (${m.amount.toString()})`)
-        .join(', ')} ${
-        earlier.length === 1 ? 'is' : 'are'
-      } missing. Draft and post ${
-        earlier.length === 1 ? 'it' : 'them'
-      } first, oldest first ${missingYearStartWords(earlier).tool}.`,
+        .join(', ')} ${one ? 'is' : 'are'} ${
+        !wrong.length
+          ? 'missing'
+          : wrong.length === earlier.length
+          ? 'still to move, or back when negative'
+          : 'missing or still to move'
+      }. Draft and post ${one ? 'it' : 'them'} first, oldest first ${
+        missingYearStartWords(earlier).tool
+      }.`,
       { missing: earlier.map((m) => m.date) }
     );
   }
+  if (plan.amount.isZero()) return null;
+  if (day.others.length)
+    return refuse(
+      'CLOSING_YEAR_START_UNSURE',
+      `${unsureWords(
+        day
+      )} If it is something else, draft the year start with yearStartOnly and notYearStart naming it.`,
+      { entries: day.others.map((m) => m.name) }
+    );
+
+  if (
+    plan.amount.isNegative() &&
+    day.entries.length &&
+    distributedMore(ledger.rows4211, ledger.moves, date, plan.amount.neg())
+  )
+    plan.overDistributed = true;
+
+  const waiting = await waitingYearStarts(fyo, ys, date);
+  if (waiting.length)
+    return refuse(
+      'CLOSING_DRAFT_EXISTS',
+      `The year start of ${date} is already drafted (${waiting.join(
+        ', '
+      )}): post or discard it first.`,
+      { drafts: waiting }
+    );
   const { lockDate } = await getPeriodLock(fyo);
   if (lockDate && date <= lockDate) {
     return refuse(
@@ -1681,16 +1871,82 @@ async function planYearStart(
   return plan;
 }
 
+/** Said on the draft and in its remark, so the approver reads it. */
+export const OVER_DISTRIBUTED = {
+  vi: 'đã phân phối nhiều hơn lãi năm trước hiện nay, hãy hỏi kế toán',
+  en: "More was distributed than last year's profit now is. Ask your accountant.",
+};
+
+/**
+ * Issue 329: the remark of an entry for the difference, in Vietnamese with
+ * its English copy: what was moved, by which entry, and the right amount.
+ */
+function restRemark(
+  fyo: Fyo,
+  ys: YearStartPlan
+): { remark: string; remarkEn: string } {
+  const { amount, entries, right, evened } = ys.before!;
+  const back = ys.amount.isNegative();
+  const names = entries.join(', ');
+  const currency = String(fyo.singles.SystemSettings?.currency ?? 'VND');
+  const say = (lang: 'vi' | 'en', m: Money) =>
+    `${m.isNegative() ? '-' : ''}${remarkAmount(
+      lang,
+      m.abs().round(2),
+      currency
+    )}`;
+  const left = ys.notYearStart?.join(', ');
+  return {
+    remark: `Kết chuyển bổ sung kết quả năm trước từ ${
+      back ? '4211 về 4212' : '4212 sang 4211'
+    }, đầu năm tài chính ${ys.date}: đã kết chuyển ${say(
+      'vi',
+      amount
+    )} (${names}), số đúng là ${say('vi', right)}${
+      evened.isZero()
+        ? ''
+        : `; phần chênh ${say(
+            'vi',
+            evened.abs()
+          )} đã được bù trừ giữa các năm nên giữ nguyên`
+    }${ys.overDistributed ? `; ${OVER_DISTRIBUTED.vi}` : ''}${
+      left ? `; không tính ${left}` : ''
+    }`,
+    remarkEn: `Last year's result, the difference, from ${
+      back ? '4211 back to 4212' : '4212 to 4211'
+    }, start of the fiscal year ${ys.date}: ${say(
+      'en',
+      amount
+    )} was moved already (${names}), the right amount is ${say('en', right)}${
+      evened.isZero()
+        ? ''
+        : `; ${say(
+            'en',
+            evened.abs()
+          )} of the difference has evened out between the years and is left as it is`
+    }${left ? `; ${left} not counted` : ''}${
+      ys.overDistributed ? `. ${OVER_DISTRIBUTED.en}` : ''
+    }`,
+  };
+}
+
 function yearStartDraft(fyo: Fyo, ys: YearStartPlan): ClosingDraftPlan {
   const zero = fyo.pesa(0);
   const abs = ys.amount.isNegative() ? ys.amount.neg() : ys.amount;
   const profit = ys.direction === 'profit';
+  const left = ys.notYearStart?.join(', ');
   return {
     purpose: 'yearStart',
     date: ys.date,
-    remark: `Kết chuyển ${
-      profit ? 'lãi' : 'lỗ'
-    } chưa phân phối từ 4212 sang 4211, đầu năm tài chính ${ys.date}`,
+    ...(ys.before
+      ? restRemark(fyo, ys)
+      : {
+          remark: `Kết chuyển ${
+            profit ? 'lãi' : 'lỗ'
+          } chưa phân phối từ 4212 sang 4211, đầu năm tài chính ${ys.date}${
+            left ? `; không tính ${left}` : ''
+          }`,
+        }),
     // A profit: Nợ 4212 / Có 4211; a loss: Nợ 4211 / Có 4212.
     lines: profit
       ? [
@@ -1706,13 +1962,14 @@ function yearStartDraft(fyo: Fyo, ys: YearStartPlan): ClosingDraftPlan {
 
 /**
  * yearStartOnly: the year start after the fiscal year ending `toDate`,
- * alone, for a year closed without it. Refused when the year isn't closed,
- * when one exists for that day, when an earlier one is missing, or when the
- * day is locked; CLOSING_NOTHING_TO_CLOSE when 4212 ended the year at zero.
+ * alone, for a year closed without it, or for what the posted ones of that
+ * day lack. Refused when the year isn't closed, when nothing is left to
+ * move, when an earlier one is missing, or when the day is locked;
+ * CLOSING_NOTHING_TO_CLOSE when 4212 ended the year at zero.
  */
 export async function planYearStartOnly(
   fyo: Fyo,
-  input: { toDate: string }
+  input: { toDate: string; notYearStart?: string[] }
 ): Promise<ClosingPlan> {
   const { fromDate, toDate } = await fiscalYearEndingOn(fyo, input.toDate);
   const accounts = await accountInfo(fyo);
@@ -1744,14 +2001,6 @@ export async function planYearStartOnly(
       { field: 'toDate', drafts }
     );
   }
-  const posted = await yearStartEntryNames(fyo, { date });
-  if (posted.length) {
-    throw new ClosingError(
-      'CLOSING_DRAFT_EXISTS',
-      `The year start of ${date} is already posted (${posted.join(', ')}).`,
-      { field: 'toDate', posted }
-    );
-  }
   if (!(await closingEntryNames(fyo, { date: toDate })).length) {
     throw new ClosingError(
       'CLOSING_YEAR_START_NOT_CLOSED',
@@ -1762,8 +2011,30 @@ export async function planYearStartOnly(
   const plan = await planYearStart(fyo, ys, toDate, {
     extra: fyo.pesa(0),
     inClose: false,
+    notYearStart: input.notYearStart,
   });
   if (!plan) {
+    const day = yearStartDays(await ledgerOf(fyo, ys), {
+      years: await closedYears(fyo),
+      notYearStart: input.notYearStart,
+    }).find((d) => d.date === date);
+    const posted = day?.entries.map((e) => e.name) ?? [];
+    if (day && !day.diff.isZero())
+      throw new ClosingError(
+        'CLOSING_YEAR_START_EVENED',
+        `The entries of ${date} moved ${cents(day.moved)} from 4212 to 4211${
+          posted.length ? ` (${posted.join(', ')})` : ''
+        }, and ${cents(
+          day.need
+        )} is right. A later year start has moved the difference along, so 4211 is right from that day: nothing is drafted. If the figures of the year in between must be corrected, ask the accountant.`,
+        { field: 'toDate', posted }
+      );
+    if (posted.length)
+      throw new ClosingError(
+        'CLOSING_DRAFT_EXISTS',
+        `The year start of ${date} is already posted (${posted.join(', ')}).`,
+        { field: 'toDate', posted }
+      );
     throw new ClosingError(
       'CLOSING_NOTHING_TO_CLOSE',
       `4212 ends the year ${fromDate}..${toDate} at zero: there is nothing to move to 4211.`,
@@ -1890,9 +2161,53 @@ function missingYearStartWords(
 }
 
 /**
- * At posting (JournalEntry.beforeSubmit): a year start moves 4212's whole
- * balance as it stands before its day, and only once every earlier one is
- * posted. Otherwise CLOSING_YEAR_START_STALE: draft it again.
+ * Entries of the first day with 4212 and 4211 alone always count; one of a
+ * later day, or with other accounts, doesn't when the accountant says so.
+ */
+const canBeLeftOut = (m: YearStartMove, date: string) =>
+  !m.alone || m.date > date;
+
+/**
+ * Issue 329: whether `add`, a year start about to post, is what is still to
+ * move on its day, with every earlier one right. Entries its own remark
+ * leaves out (the accountant's word) aren't counted.
+ */
+function yearStartFits(
+  ledger: YearStartLedger,
+  q: {
+    years: YearStartQuestion['years'];
+    add: YearStartMove;
+    remark: string;
+  }
+): { fits: boolean; left: Money; day: YearStartDay; earlier: OpenYearStart[] } {
+  const { years, add } = q;
+  const said = new Set(
+    (q.remark.split('; không tính ')[1] ?? '').split(', ').map((n) => n.trim())
+  );
+  const notYearStart = ledger.moves
+    .filter((m) => said.has(m.name) && canBeLeftOut(m, add.date))
+    .map((m) => m.name);
+  const on = (days: YearStartDay[]) => days.find((d) => d.date === add.date)!;
+  const was = yearStartDays(ledger, { years, notYearStart });
+  const day = on(was);
+  const earlier = openYearStartsOf(was).filter((o) => o.date < add.date);
+  const after = on(yearStartDays(ledger, { years, notYearStart, add }));
+  return {
+    fits:
+      !earlier.length &&
+      !day.rest.isZero() &&
+      // Only what has evened out stays.
+      after.diff.eq(day.diff.sub(day.rest)),
+    left: day.rest,
+    day,
+    earlier,
+  };
+}
+
+/**
+ * At posting (JournalEntry.beforeSubmit): a year start moves what is still
+ * to move of 4212's balance before its day, and only once every earlier one
+ * is posted. Otherwise CLOSING_YEAR_START_STALE: draft it again.
  */
 export async function assertYearStartPostable(doc: Doc): Promise<void> {
   if (doc.entryType !== CLOSING_ENTRY_TYPE) return;
@@ -1912,10 +2227,18 @@ export async function assertYearStartPostable(doc: Doc): Promise<void> {
       )}. Discard it (discard_draft). Nothing was posted.`,
       { field: 'name', since: householdYearStartWords(date) }
     );
-  const balance = await balanceBefore(fyo, ys.from.name, date);
   const moved = movedOutOf4212(doc, ys.from.name, fyo);
-  const earlier = await missingYearStarts(fyo, { before: date });
-  if (!moved.eq(balance) || earlier.length) {
+  const { fits, left, day, earlier } = yearStartFits(await ledgerOf(fyo, ys), {
+    years: await closedYears(fyo, addDays(date, -1)),
+    add: {
+      name: String(doc.name),
+      date,
+      amount: moved,
+      alone: true,
+    },
+    remark: String(doc.userRemark ?? ''),
+  });
+  if (!fits) {
     // core2 r170b (Product/UX words-r173; agent-dev's r216 S4): while the
     // year's result is still a draft, nothing posted to 4212: say so. Out
     // of date, in Product/UX's split sentence; current, it posts first
@@ -1984,19 +2307,33 @@ export async function assertYearStartPostable(doc: Doc): Promise<void> {
           ...missingMore,
         }
       );
+    if (day.others.length && !day.rest.isZero())
+      throw new ClosingError(
+        'CLOSING_YEAR_START_STALE',
+        `Year start ${String(
+          doc.name
+        )} can't be posted: since it was drafted, ${movesWords(
+          day.others
+        )} from 4212 to 4211 as well. If that is last year's result, discard this draft; if not, draft it again (create_draft_closing_entries with yearStartOnly and notYearStart naming it). Ask the accountant. Nothing was posted.`,
+        { field: 'name', entries: day.others.map((m) => m.name) }
+      );
     throw new ClosingError(
       'CLOSING_YEAR_START_STALE',
-      `Year start ${String(doc.name)} moves ${formatOwnerAmount(
-        BigInt(moved.mul(100).round(0))
-      )} out of 4212, but 4212 stands at ${formatOwnerAmount(
-        BigInt(balance.mul(100).round(0))
-      )} before ${date}${
+      `Year start ${String(doc.name)} moves ${cents(moved)} out of 4212, but ${
+        day.entries.length
+          ? `${cents(left)} is still to move on ${date}: ${movesWords(
+              day.entries
+            )} already`
+          : `4212 stands at ${cents(left)} before ${date}`
+      }${
         earlier.length
-          ? `, and an earlier year start is missing (${earlier
-              .map((m) => m.date)
-              .join(', ')})`
+          ? `, and an earlier year start is ${
+              earlier.some((m) => m.kind === 'missing')
+                ? 'missing'
+                : 'still to be put right'
+            } (${earlier.map((m) => m.date).join(', ')})`
           : ''
-      }. Something posted to 4212 since it was drafted: discard it and draft it again (create_draft_closing_entries with yearStartOnly). Nothing was posted.`,
+      }. Something posted since it was drafted: discard it and draft it again if anything is left to move (create_draft_closing_entries with yearStartOnly). Nothing was posted.`,
       { field: 'name' }
     );
   }

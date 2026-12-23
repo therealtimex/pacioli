@@ -487,6 +487,65 @@ test('C4: the draft, stale at posting, then posted once', async (t) => {
   t.end();
 });
 
+test('issue 329: the note when 4211 has the wrong amount, or an uncertain one', async (t) => {
+  const { h } = await example();
+  const close = await h.write('create_draft_closing_entries', {
+    toDate: '2026-12-31',
+  });
+  for (const e of close.entries as Any[])
+    if (e.purpose === 'yearStart')
+      await h.write('discard_draft', {
+        schemaName: 'JournalEntry',
+        name: e.journalEntry.name,
+      });
+    else await h.post('JournalEntry', e.journalEntry.name);
+  const hand = async (date: string, amount: string) => {
+    const { name } = await h.write('create_draft_journal_entry', {
+      date,
+      userRemark: 'synthetic, by hand',
+      lines: [
+        { account: '4212', debit: amount },
+        { account: '4211', credit: amount },
+      ],
+    });
+    await h.post('JournalEntry', name);
+    return name as string;
+  };
+  const note = async () =>
+    (
+      (
+        await h.write('draft_income_distribution', {
+          fiscalYear: '2026',
+          date: '2027-02-15',
+        })
+      ).notes as string[]
+    ).find((n) => n.includes('year start for 2027-01-01'));
+
+  const part = await hand('2027-01-01', '20000000');
+  const wrong = await note();
+  t.ok(
+    wrong?.includes(
+      "moved 20000000.00, not last year's result, 100000000.00"
+    ) && wrong.includes(part),
+    `wrong: ${wrong}`
+  );
+  const later = await hand('2027-01-10', '30000000');
+  const unsure = await note();
+  t.ok(
+    unsure?.includes("isn't certain") &&
+      unsure.includes(later) &&
+      unsure.includes('ask the accountant first'),
+    `uncertain: ${unsure}`
+  );
+  const start = await h.write('create_draft_closing_entries', {
+    toDate: '2026-12-31',
+    yearStartOnly: true,
+    notYearStart: [later],
+  });
+  await h.post('JournalEntry', start.drafts[0].name);
+  t.equal(await note(), undefined, 'the right amount moved: no note');
+});
+
 test('C4: a member’s share changing after the draft is stale too', async (t) => {
   const { fyo, h, acc } = await example();
   const draft = await h.write('draft_income_distribution', {

@@ -36,11 +36,14 @@ import {
   closingPack,
   draftClosingEntries,
   isFiscalYearEnd,
-  missingYearStarts,
+  yearStartStates,
   unneededYearStarts,
+  OVER_DISTRIBUTED,
   planYearEndClosing,
   planYearStartOnly,
 } from 'models/closing/yearEnd';
+import type { YearStartPlan } from 'models/closing/yearEnd';
+import type { OpenYearStart, YearStartMove } from 'models/closing/yearStarts';
 import { calendarDateString } from 'models/posting/postingContent';
 import { bookStartOpeningRowsOn } from 'reports/statements/ledger';
 import {
@@ -260,7 +263,7 @@ export const getPeriodCloseCheckTool: ReadTool = {
   name: 'get_period_close_check',
   kind: 'read',
   description:
-    "Before a period is closed (locked): what is still open in fromDate..toDate (both inclusive). `drafts`: unposted sales and purchase invoices, payments and journal entries dated in it. `openApprovals`: single approvals and approval batches still pending, or approved and not posted yet, for documents dated in it. `distributionsNotPosting` (issue 265), only when there are any: approved income distributions among them that posting would refuse now (name, date, approvalId, and `stale.why`), so each keeps the period not ready. To end one listed here: submit_document (it is refused), then discard_draft (its approval lapses). Never do that with a distribution that isn't listed: it would post. `unreconciledBankLines`: statement lines dated in it not reconciled yet (Unreconciled or Drafted). `trialBalance`: whether the ledger balances for the period, as posted (`balanced`), with get_trial_balance's totals as it shows them (an Opening Entry that starts the books on fromDate in the opening, not the period) and, when there is one, `openingEntries`, those entries ({ name, date }); the check and what closing drafts don't depend on that split. `lock`: the books are closed up to `lockDate` (null: not locked), and the last change. When toDate is a fiscal year's last day, `yearEnd` gives the year (`fiscalYearStart`, `fiscalYearEnd`; `otherLength: true` when it is a first fiscal year that isn't 12 months, named by both dates), its posted closing entries and closing drafts, and `foreignInvoicesNotRevalued`: the open foreign-currency invoices at that day that no revaluation of invoices dated that day has covered yet (schemaName, name, party, currency, owed in its currency), a reminder to run create_draft_revaluation { invoices: true } before the documents dated after it (it does not change `ready`), and, when there are any, `foreignAccountsNotRevalued`: every foreign-currency account (bank, cash, deposit, loan, receivable or payable) with a balance in its currency at that day that isn't at the rate of a revaluation dated that day: account, currency, foreignBalance, bookBalance (debit positive), `liability` (true for a loan or a payable: a negative balance is what is owed), and `changedSince`, the revaluation that covered it when entries dated on or before that day have moved it since. With `changedSince` null, no revaluation was found at that day: say that, not that one is missing, because an account already at the closing rate leaves no entry (create_draft_revaluation drafts nothing when nothing changes), and then there is nothing to do. It doesn't change `ready` either. `ready` is true when nothing is open and the trial balance balances. #124: `statementCompleteness` (a company in Vietnam whose own statements apply): the profit statement over the period (VN-B02-DNN on Circular 133, VN-B02-DN on Circular 99) and the position statement at toDate (VN-B01a-DNN, VN-B01-DN) are read, and each account one of them leaves out (its `leftOut`) with a non-zero figure is a warning: form, account, label, amount (debit positive), on B02 `profitEffect` (how much higher B02's profit is than the books' income less expenses, so the B01/B02 gap it explains: 611's purchases not allocated, for one), and `words` (local, English) with the way out (allocate or close the account first). `complete` is false while there is one; `unread` names a statement that couldn't be read for the period. It does not change `ready`: report both, and with ready true and warnings say that nothing is open but the profit can't be relied on yet. A warning clears once the account's figure is resolved. `openingStock` (Vietnam, #116), only while the opening's stock is wrong in the books because it was also received item by item: `state` twice (nothing takes it out yet: create_draft_opening_stock_offset) or waiting (`entries` are drafted and not posted), and the `amount`; or changed (`entries` took out another amount than the opening holds now, so the stock isn't the items' value: `note` gives the figures and the way out). `date` is the day the correcting entry is dated: correct it before that day is closed, or the books must be reopened first. It doesn't change `ready`. Issue 231: `missingSourceFiles`, when there are any: the source files attached to documents dated in the period (not cancelled) that aren't in the company's sources/ folder or no longer match their hash ({ count, files: schemaName, name, date, fileName, sha256 }); opening the company puts one back when a backup kept it. `sourceFilesNotKept`, the same shape: files there that no backup keeps yet (backups/sources/), so the backups alone wouldn't bring them back; the next backup (opening the company) keeps them. Neither changes `ready`. Issue 237: `openControlFindings` ({ count, rules: count per rule }) when the period has open control findings (get_control_findings lists them), or `controlFindingsUnavailable` ('control findings unavailable: <code>') when they could not be read; a reminder, never a block: neither changes `ready`, and the rest of the answer is as without them. Issue 243: `equityOutsideEquity` ({ count, equityGroup, accounts }) when accounts that are equity by name (share capital, reserves and surplus, …) are kept under another root and have a balance at toDate, so the balance sheet counts it as debt or as an asset: each with its balance and a `sentence` giving the way out (a journal entry to an equity account, made by the accountant; with `equityGroup` false the chart has no Equity group yet). A reminder: `ready` is unchanged. `costOfSalesType` ({ count, accounts }) when a chart's cost of sales has no type Cost of Goods Sold (or a loss on selling fixed assets has it) and an amount in the period: the period's stock days and gross margin leave it out (or count it); each with its `sentence` (the way out). A reminder too. Issue 255: `balancesWithoutSchedule` ({ count, accounts }) when an account for costs or income in advance has a balance at toDate that no schedule covers, as get_allocation_schedules lists them in accountsWithoutSchedule (without those a later schedule already explains or covers, unless the balance is on the wrong side): the reason, and words for the owner. It can be right as it is, so tell the owner once; `ready` is unchanged. Issue 301 (Vietnam): `lateBills` ({ count, bills }) when a supplier's bill dated in the period, or whose goods left in it, has a part in its own year's costs that belongs to a later year's: each with its `amount`, `state` (open: draft_late_bill_entries drafts what moves it; waiting: drafted, not posted; incomplete: one of the entries was cancelled; olderVersion: an older Pacioli posted one without the goods' value, so cancel them and draft again; accountant: goods Pacioli can't move) and `words` for the owner. Do it before either year is closed or its return is filed; `ready` is unchanged. Lists give at most 500 entries each; the counts are complete. Read-only. Order of the year end: post everything dated in the year, revalue (create_draft_revaluation, with invoices: true for open foreign invoices) before posting documents dated after the year end that settle them, check, close (create_draft_closing_entries), then the approver locks.",
+    "Before a period is closed (locked): what is still open in fromDate..toDate (both inclusive). `drafts`: unposted sales and purchase invoices, payments and journal entries dated in it. `openApprovals`: single approvals and approval batches still pending, or approved and not posted yet, for documents dated in it. `distributionsNotPosting` (issue 265), only when there are any: approved income distributions among them that posting would refuse now (name, date, approvalId, and `stale.why`), so each keeps the period not ready. To end one listed here: submit_document (it is refused), then discard_draft (its approval lapses). Never do that with a distribution that isn't listed: it would post. `unreconciledBankLines`: statement lines dated in it not reconciled yet (Unreconciled or Drafted). `trialBalance`: whether the ledger balances for the period, as posted (`balanced`), with get_trial_balance's totals as it shows them (an Opening Entry that starts the books on fromDate in the opening, not the period) and, when there is one, `openingEntries`, those entries ({ name, date }); the check and what closing drafts don't depend on that split. `lock`: the books are closed up to `lockDate` (null: not locked), and the last change. When toDate is a fiscal year's last day, `yearEnd` gives the year (`fiscalYearStart`, `fiscalYearEnd`; `otherLength: true` when it is a first fiscal year that isn't 12 months, named by both dates), its posted closing entries and closing drafts, and `foreignInvoicesNotRevalued`: the open foreign-currency invoices at that day that no revaluation of invoices dated that day has covered yet (schemaName, name, party, currency, owed in its currency), a reminder to run create_draft_revaluation { invoices: true } before the documents dated after it (it does not change `ready`), and, when there are any, `foreignAccountsNotRevalued`: every foreign-currency account (bank, cash, deposit, loan, receivable or payable) with a balance in its currency at that day that isn't at the rate of a revaluation dated that day: account, currency, foreignBalance, bookBalance (debit positive), `liability` (true for a loan or a payable: a negative balance is what is owed), and `changedSince`, the revaluation that covered it when entries dated on or before that day have moved it since. With `changedSince` null, no revaluation was found at that day: say that, not that one is missing, because an account already at the closing rate leaves no entry (create_draft_revaluation drafts nothing when nothing changes), and then there is nothing to do. It doesn't change `ready` either. `ready` is true when nothing is open and the trial balance balances. Issue 329 (Vietnam), `yearStart` beside `missing`: `wrong`, a year start (4212 to 4211) whose posted entries together don't move last year's result: moved, right, stillToMove (negative: too much was moved), entries; `ready` is false when 4211 is wrong for it on toDate, and create_draft_closing_entries with yearStartOnly drafts the difference. Reminders that don't change `ready`: `askAccountant`, entries between 4212 and 4211 that may or may not be last year's result; `alsoMoved`, such entries beside a year start that is right; `evened`, a wrong one that a later year start has set right: leave it. #124: `statementCompleteness` (a company in Vietnam whose own statements apply): the profit statement over the period (VN-B02-DNN on Circular 133, VN-B02-DN on Circular 99) and the position statement at toDate (VN-B01a-DNN, VN-B01-DN) are read, and each account one of them leaves out (its `leftOut`) with a non-zero figure is a warning: form, account, label, amount (debit positive), on B02 `profitEffect` (how much higher B02's profit is than the books' income less expenses, so the B01/B02 gap it explains: 611's purchases not allocated, for one), and `words` (local, English) with the way out (allocate or close the account first). `complete` is false while there is one; `unread` names a statement that couldn't be read for the period. It does not change `ready`: report both, and with ready true and warnings say that nothing is open but the profit can't be relied on yet. A warning clears once the account's figure is resolved. `openingStock` (Vietnam, #116), only while the opening's stock is wrong in the books because it was also received item by item: `state` twice (nothing takes it out yet: create_draft_opening_stock_offset) or waiting (`entries` are drafted and not posted), and the `amount`; or changed (`entries` took out another amount than the opening holds now, so the stock isn't the items' value: `note` gives the figures and the way out). `date` is the day the correcting entry is dated: correct it before that day is closed, or the books must be reopened first. It doesn't change `ready`. Issue 231: `missingSourceFiles`, when there are any: the source files attached to documents dated in the period (not cancelled) that aren't in the company's sources/ folder or no longer match their hash ({ count, files: schemaName, name, date, fileName, sha256 }); opening the company puts one back when a backup kept it. `sourceFilesNotKept`, the same shape: files there that no backup keeps yet (backups/sources/), so the backups alone wouldn't bring them back; the next backup (opening the company) keeps them. Neither changes `ready`. Issue 237: `openControlFindings` ({ count, rules: count per rule }) when the period has open control findings (get_control_findings lists them), or `controlFindingsUnavailable` ('control findings unavailable: <code>') when they could not be read; a reminder, never a block: neither changes `ready`, and the rest of the answer is as without them. Issue 243: `equityOutsideEquity` ({ count, equityGroup, accounts }) when accounts that are equity by name (share capital, reserves and surplus, …) are kept under another root and have a balance at toDate, so the balance sheet counts it as debt or as an asset: each with its balance and a `sentence` giving the way out (a journal entry to an equity account, made by the accountant; with `equityGroup` false the chart has no Equity group yet). A reminder: `ready` is unchanged. `costOfSalesType` ({ count, accounts }) when a chart's cost of sales has no type Cost of Goods Sold (or a loss on selling fixed assets has it) and an amount in the period: the period's stock days and gross margin leave it out (or count it); each with its `sentence` (the way out). A reminder too. Issue 255: `balancesWithoutSchedule` ({ count, accounts }) when an account for costs or income in advance has a balance at toDate that no schedule covers, as get_allocation_schedules lists them in accountsWithoutSchedule (without those a later schedule already explains or covers, unless the balance is on the wrong side): the reason, and words for the owner. It can be right as it is, so tell the owner once; `ready` is unchanged. Issue 301 (Vietnam): `lateBills` ({ count, bills }) when a supplier's bill dated in the period, or whose goods left in it, has a part in its own year's costs that belongs to a later year's: each with its `amount`, `state` (open: draft_late_bill_entries drafts what moves it; waiting: drafted, not posted; incomplete: one of the entries was cancelled; olderVersion: an older Pacioli posted one without the goods' value, so cancel them and draft again; accountant: goods Pacioli can't move) and `words` for the owner. Do it before either year is closed or its return is filed; `ready` is unchanged. Lists give at most 500 entries each; the counts are complete. Read-only. Order of the year end: post everything dated in the year, revalue (create_draft_revaluation, with invoices: true for open foreign invoices) before posting documents dated after the year end that settle them, check, close (create_draft_closing_entries), then the approver locks.",
   input: checkInput,
   // ga7 (#157): one ledger read for the check's seven trial balances (its
   // own and the B02/B01 reads behind statementCompleteness).
@@ -351,14 +354,20 @@ export async function periodCloseCheck(
   // core r100: Vietnam (TT133, TT99) only: closed years with no year start.
   const pack = (await closingPack(fyo)).kind;
   const unneeded = await unneededYearStarts(fyo);
+  const starts = await yearStartStates(fyo, args.toDate);
+  const ofKind = (kind: OpenYearStart['kind']) =>
+    (starts?.open ?? []).filter((o) => o.kind === kind);
   const yearStart =
     pack === 'TT133' || pack === 'TT99'
       ? {
-          missing: (await missingYearStarts(fyo)).map((m) => ({
+          missing: ofKind('missing').map((m) => ({
             fiscalYearEnd: m.fiscalYearEnd,
             date: m.date,
             amount: moneyToString(m.amount),
           })),
+          // Issue 329: moved, not the right amount, and what an accountant
+          // has to say; each absent with none.
+          ...yearStartFindings(starts),
           // Issue 138: a household's drafts of one, not needed any more.
           ...(unneeded.length ? { notNeeded: unneeded } : {}),
         }
@@ -423,6 +432,8 @@ export async function periodCloseCheck(
       drafts.length === 0 &&
       openCount === 0 &&
       lines.length === 0 &&
+      // Issue 329: 4211 is wrong on toDate.
+      !starts?.wrongOn &&
       !!trialBalance?.balanced,
     drafts: { count: drafts.length, documents: drafts.slice(0, LIST_LIMIT) },
     openApprovals: {
@@ -633,10 +644,99 @@ const closingInput = s.object({
   ),
   yearStartOnly: s.optional(
     s.boolean(
-      "Vietnam (TT133, Circular 99): draft only the year start after the fiscal year ending toDate (4212 → 4211, dated the next day), for a year closed without it. Oldest first: refused while an earlier one is missing (get_period_close_check `yearStart.missing`), when the year isn't closed, or when the day is locked. A household business has no year start: refused."
+      "Vietnam (TT133, Circular 99): draft only the year start after the fiscal year ending toDate (4212 → 4211, dated the next day), for a year closed without it, or the difference when what was posted that day isn't last year's result any more (get_period_close_check `yearStart.wrong`). Oldest first: refused while an earlier one is missing (get_period_close_check `yearStart.missing`), when the year isn't closed, or when the day is locked. A household business has no year start: refused."
     )
   ),
+  notYearStart: s.optional(
+    s.array(s.string({ max: 200 }), {
+      min: 1,
+      max: 20,
+      description:
+        "With yearStartOnly, only at the accountant's word: posted entries between 4212 and 4211 in the new year that are NOT last year's result, so the year start is drafted without counting them: of a later day, or with other accounts. One of the first day with those two accounts alone always counts, so it is refused. Its remark names them for the approver.",
+    })
+  ),
 });
+
+type YearStarts = Awaited<ReturnType<typeof yearStartStates>>;
+
+/** Issue 329: month end's findings on the posted year starts. */
+function yearStartFindings(starts: YearStarts) {
+  if (!starts) return {};
+  const entries = (moves: YearStartMove[]) =>
+    moves.map((m) => ({
+      name: m.name,
+      date: m.date,
+      amount: moneyToString(m.amount),
+    }));
+  const wrong = starts.open
+    .filter((o) => o.kind === 'wrong')
+    .map((o) => ({
+      fiscalYearEnd: o.fiscalYearEnd,
+      date: o.date,
+      moved: moneyToString(o.moved),
+      right: moneyToString(o.need),
+      stillToMove: moneyToString(o.amount),
+      entries: entries(o.entries),
+    }));
+  const ask = starts.open
+    .filter((o) => o.kind === 'unsure')
+    .map((o) => ({
+      fiscalYearEnd: o.fiscalYearEnd,
+      date: o.date,
+      moved: moneyToString(o.moved),
+      stillToMove: moneyToString(o.amount),
+      entries: entries(o.others),
+    }));
+  const also = starts.beside.map((d) => ({
+    fiscalYearEnd: d.fiscalYearEnd,
+    date: d.date,
+    moved: moneyToString(d.moved),
+    entries: entries(d.others),
+    words: `${d.others
+      .map((m) => m.name)
+      .join(
+        ', '
+      )} moves an amount from 4212 to 4211 as well. If that is last year's result too, it is moved twice: ask the accountant.`,
+  }));
+  const evened = starts.evened.map((d) => ({
+    fiscalYearEnd: d.fiscalYearEnd,
+    date: d.date,
+    moved: moneyToString(d.moved),
+    right: moneyToString(d.need),
+    entries: entries(d.entries),
+  }));
+  return {
+    ...(wrong.length ? { wrong } : {}),
+    ...(ask.length ? { askAccountant: ask } : {}),
+    ...(also.length ? { alsoMoved: also } : {}),
+    ...(evened.length ? { evened } : {}),
+  };
+}
+
+const FILED_NOTE =
+  "If the year's financial statements are filed already, ask your accountant first: the correction may belong in the year the error is found.";
+
+/** What was moved before, the new entry, and the two together. */
+function yearStartRest(plan: YearStartPlan) {
+  if (!plan.before) return {};
+  const notes = [FILED_NOTE];
+  if (plan.overDistributed) notes.unshift(OVER_DISTRIBUTED.en);
+  return {
+    before: {
+      moved: moneyToString(plan.before.amount),
+      entries: plan.before.entries,
+      together: moneyToString(plan.before.amount.add(plan.amount)),
+      // Left as it is: a later year start has set 4211 right for it.
+      ...(plan.before.evened.isZero()
+        ? {}
+        : {
+            right: moneyToString(plan.before.right),
+            evened: moneyToString(plan.before.evened.abs()),
+          }),
+    },
+    notes,
+  };
+}
 
 export const createDraftClosingEntriesTool: WriteTool = {
   name: 'create_draft_closing_entries',
@@ -676,6 +776,11 @@ export const createDraftClosingEntriesTool: WriteTool = {
       };
     }
 
+    if (args.notYearStart && !args.yearStartOnly)
+      throw fieldError(
+        'notYearStart',
+        'notYearStart goes with yearStartOnly: true. Nothing was drafted.'
+      );
     // Issue 170: a sole proprietor's own accounts on first use, in one
     // transaction with the drafts (a refused close makes none of them).
     const { plan, names } = await withDbTransaction(fyo, async () => {
@@ -689,7 +794,10 @@ export const createDraftClosingEntriesTool: WriteTool = {
           });
         });
       const plan = args.yearStartOnly
-        ? await planYearStartOnly(fyo, { toDate: args.toDate })
+        ? await planYearStartOnly(fyo, {
+            toDate: args.toDate,
+            notYearStart: args.notYearStart,
+          })
         : await planYearEndClosing(fyo, {
             toDate: args.toDate,
             retainedEarningsAccount: args.retainedEarningsAccount ?? null,
@@ -779,7 +887,7 @@ export const createDraftClosingEntriesTool: WriteTool = {
                 to: plan.yearStart.to,
                 ...(plan.yearStart.skipped
                   ? { skipped: plan.yearStart.skipped }
-                  : {}),
+                  : yearStartRest(plan.yearStart)),
               },
             }
           : {}),

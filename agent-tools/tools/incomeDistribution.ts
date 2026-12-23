@@ -26,9 +26,10 @@ import {
 } from 'models/cooperative/distribution';
 import type { SideAmounts } from 'models/cooperative/sideShares';
 import { withDbTransaction } from 'models/dbTransaction';
+import { yearStartEntryNames, yearStartStates } from 'models/closing/yearEnd';
 import { fiscalYearOf } from 'models/fiscalYear';
-import { ModelNameEnum } from 'models/types';
 import { AgentToolError } from '../errors';
+import { moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { createDraftJournalEntryTool } from './journal';
@@ -163,12 +164,32 @@ const refuse = (code: string, message: string, more = {}) =>
     ...more,
   });
 
-async function yearStartPosted(fyo: Fyo, day: string): Promise<boolean> {
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
-    fields: ['name', 'date'],
-    filters: { entryType: 'Closing Entry', submitted: true, cancelled: false },
-  })) as Record<string, unknown>[];
-  return rows.some((r) => String(r.date).slice(0, 10) === day);
+/** Issue 329: what the year start of `day` still lacks, for the note. */
+async function yearStartNote(fyo: Fyo, day: string): Promise<string | null> {
+  const states = await yearStartStates(fyo, day);
+  const open = states?.open.find((o) => o.date === day);
+  if (open?.kind === 'wrong')
+    return `The year start for ${day} (4212 to 4211) moved ${moneyToString(
+      open.moved
+    )}, not last year's result, ${moneyToString(open.need)} (${open.entries
+      .map((e) => e.name)
+      .join(
+        ', '
+      )}): this entry debits 4211, so correct the year start first (create_draft_closing_entries with yearStartOnly).`;
+  if (open?.kind === 'unsure')
+    return `The year start for ${day} (4212 to 4211) isn't certain: ${open.others
+      .map((e) => `${e.name} of ${e.date}`)
+      .join(
+        ', '
+      )} moves an amount between them too. This entry debits 4211: ask the accountant first.`;
+  // Posted by the close, or by hand on that day: nothing to say.
+  if (
+    !open &&
+    (states?.posted.includes(day) ||
+      (await yearStartEntryNames(fyo, { date: day })).length)
+  )
+    return null;
+  return `The year start for ${day} (4212 to 4211) isn't posted yet: this entry debits 4211, which holds the year's income after tax once it is.`;
 }
 
 export const draftIncomeDistributionTool: WriteTool = {
@@ -205,10 +226,10 @@ export const draftIncomeDistributionTool: WriteTool = {
 
     const notes = [...d.notes];
     const nextStart = (await fiscalYearOf(fyo, date)).start;
-    if (nextStart > d.toDate && !(await yearStartPosted(fyo, nextStart)))
-      notes.push(
-        `The year start for ${nextStart} (4212 to 4211) isn't posted yet: this entry debits 4211, which holds the year's income after tax once it is.`
-      );
+    if (nextStart > d.toDate) {
+      const note = await yearStartNote(fyo, nextStart);
+      if (note) notes.push(note);
+    }
 
     // Task lr1: the remark in the company's language; en1: and its English
     // copy, whose figure is in en form (d.words has the company's).
