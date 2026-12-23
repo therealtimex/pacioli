@@ -159,6 +159,7 @@ import {
 import { LINKED_TYPES } from 'models/baseModels/JournalEntry/journalLinks';
 import { foreignContractorsView } from './fctTermsOwner';
 import { relatedPartiesView } from './relatedPartyOwner';
+import { lateBillOf } from './lateBills';
 import { vndRatesView } from './vndRateOwner';
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
@@ -4751,6 +4752,11 @@ async function documentView(
   // its lines settle, its bank line; the entries that link this record).
   if (LINKED_TYPES.includes(schemaName))
     document.related = await relatedRecordsOf(fyo, schemaName, name, doc);
+  // Issue 301: its part in another year's costs, and what to do about it.
+  if (schemaName === 'PurchaseInvoice' && doc.submitted && !doc.cancelled) {
+    const late = await lateBillOf(fyo, name);
+    if (late) document.lateBill = late;
+  }
   // #22, lead tools-task r12: where import_csv made it from (mapping,
   // source number, when); read-only, outside the signed content.
   document.importSource = await importSourceOf(fyo, schemaName, name);
@@ -4874,13 +4880,22 @@ async function documentHistory(
     return Number.isNaN(+d) ? null : d.toISOString();
   };
   const out: Event[] = [];
-  const [call] = (await fyo.db.getAllRaw(AGENT_TOOL_CALL, {
-    fields: ['agentId', 'created'],
-    filters: { referenceType: schemaName, referenceName: name, status: 'completed' },
-    orderBy: 'created',
-    order: 'asc',
-    limit: 1,
-  })) as Record<string, unknown>[];
+  const callFor = async (referenceName: string) =>
+    (
+      (await fyo.db.getAllRaw(AGENT_TOOL_CALL, {
+        fields: ['agentId', 'created'],
+        filters: { referenceType: schemaName, referenceName, status: 'completed' },
+        orderBy: 'created',
+        order: 'asc',
+        limit: 1,
+      })) as Record<string, unknown>[]
+    )[0];
+  // Issue 301: one call drafts the whole set, and names the first of it.
+  const after =
+    schemaName === 'JournalEntry'
+      ? ((await fyo.getValue(schemaName, name, 'yearMoveAfter')) as string | null)
+      : null;
+  const call = await callFor(after || name);
   if (call) {
     out.push({ at: iso(call.created), event: 'drafted', by: String(call.agentId), ref: null });
   } else {

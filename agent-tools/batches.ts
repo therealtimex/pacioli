@@ -175,6 +175,7 @@ import {
   undone,
 } from './postingTrial';
 import { withDbTransaction } from 'models/dbTransaction';
+import { rehearsingYearMove } from 'models/inventory/yearMoveEntries';
 import {
   assertRedeemedReturnNotApproved,
   discardedPointsReturns,
@@ -430,6 +431,10 @@ export async function batchPostingNotes(
       fyo,
       async () => {
         const before: Projection = { returns: [], foreign: [], stock: [] };
+        // Issue 301: entries that post together are tried as a set.
+        const names = items
+          .filter((i) => i.schemaName === 'JournalEntry')
+          .map((i) => i.name);
         for (const [index, item] of items.entries()) {
           const what = `${item.schemaName} ${item.name}`;
           try {
@@ -445,7 +450,7 @@ export async function batchPostingNotes(
             );
             if (doc.submitted || doc.cancelled) continue;
             const refusal = await projected(fyo, before, () =>
-              rehearse(fyo, item, '')
+              rehearsingYearMove(fyo, names, () => rehearse(fyo, item, ''))
             ).catch((error) => {
               note(index, failed(error), NOT_TRIED);
               return null;

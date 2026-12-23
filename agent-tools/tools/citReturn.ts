@@ -33,6 +33,7 @@
 import { taxDeadline } from 'regional/vnTaxDeadlines';
 import { parseUnits, roundHalfAwayFromZero, Units, ZERO } from '../decimal';
 import { AgentToolError } from '../errors';
+import { joinWords, lateBills } from '../lateBills';
 import { dateToISO } from '../money';
 import { InferShape, s } from '../spec';
 import { ReadTool, ToolContext } from '../types';
@@ -648,6 +649,15 @@ export const getCitReturnTool: ReadTool = {
     for (const i of (quarters as { issues: Record<string, unknown>[] }).issues)
       if (fromQuarters.has(String(i.code)))
         issues.push({ ...i, from: 'get_cit_quarters' });
+
+    // Issue 301: bills whose part for goods is in another year's costs.
+    const late = await lateBills(fyo, from, to);
+    if (late.length)
+      issues.push({
+        code: 'LATE_BILL_OTHER_YEAR',
+        bills: late,
+        message: joinWords(late.map((x) => x.words)).en,
+      });
 
     if (figures) issues.push(...citVndIssues(figures));
     const books = { basis: figures ? 'documentsVND' : 'books' };

@@ -8,6 +8,7 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import setupInstance from 'setup/setupInstance';
 import { getTestFyo } from 'tests/helpers';
+import type { PostingGate } from 'models/posting/gate';
 import { MICRO_GROUPS } from 'regional/vnMicro';
 import { resolveSetupWizardOptions } from 'server/core';
 import { decideApproval } from '../approvals';
@@ -28,12 +29,14 @@ export async function make(
   organizationType: string | null,
   settings?: Any,
   /** False: documents post without an approval, for the posting's specs. */
-  gated = true
+  gated: boolean | PostingGate = true
 ) {
   process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
   const micro = organizationType === 'micro';
   const fyo = getTestFyo(
-    gated ? { postingGate: approvalsPostingGate } : undefined
+    gated
+      ? { postingGate: gated === true ? approvalsPostingGate : gated }
+      : undefined
   );
   opened.push(fyo);
   await setupInstance(

@@ -437,6 +437,7 @@ import {
   listGroupAccountReferencesTool,
 } from './tools/groupAccounts';
 import { draftReceiptDiscountCorrectionTool } from './tools/receiptDiscountCorrection';
+import { draftLateBillEntriesTool } from './tools/lateBill';
 import {
   batchesOfTool,
   serialsOfTool,
@@ -573,6 +574,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getReceivedNotBilledTool,
     // Issue 221: an old purchase invoice's discount, cleared from 3389.
     draftReceiptDiscountCorrectionTool,
+    // Issue 301: a bill entered after its goods left in a later year.
+    draftLateBillEntriesTool,
     // #21: till sessions, read-only.
     listTillSessionsTool,
     getTillSessionTool,

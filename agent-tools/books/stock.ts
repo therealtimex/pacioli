@@ -36,6 +36,10 @@
  */
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { goneGoodsAmounts } from 'models/inventory/goneGoods';
+import {
+  yearMoveAmounts,
+  YEAR_MOVE_OF,
+} from 'models/inventory/yearMoveEntries';
 import { receiptLineAmounts } from 'models/inventory/receiptDiscount';
 import { stockLedger, stockValueTie } from 'models/inventory/stockReads';
 import { decimalsOf } from 'models/inventory/valuation';
@@ -123,7 +127,11 @@ export async function stockBook(
     moves.set(k, m);
   }
 
-  for (const g of await goneGoodsAmounts(fyo, args.fromDate, args.toDate)) {
+  for (const g of [
+    ...(await goneGoodsAmounts(fyo, args.fromDate, args.toDate)),
+    // Issue 301: and the entries that move a bill's part to a later year.
+    ...(await yearMoveAmounts(fyo, args.fromDate, args.toDate)),
+  ]) {
     const k = keyOf(g.item, g.location);
     const m = moves.get(k) ?? new Map<string, Movement>();
     const d = `${g.date}\u0000${g.referenceType}\u0000${g.referenceName}`;
@@ -166,19 +174,26 @@ export async function stockBook(
     if (m.quantity !== 0 || notes.has(m.referenceName) || !def.stockRows)
       continue;
     const { vatInCost, discount } = def.stockRows;
-    const why =
+    // An entry that moves a bill's part (issue 301) is about that bill.
+    const bill =
       m.referenceType === ModelNameEnum.PurchaseInvoice
-        ? await valueChange(
-            (await fyo.doc.getDoc(
-              ModelNameEnum.PurchaseInvoice,
-              m.referenceName
-            )) as Invoice
-          )
-        : // A correction of a discount (issue 221) is the only other one.
-          {
-            vat: false,
-            discount: m.referenceType === ModelNameEnum.JournalEntry,
-          };
+        ? m.referenceName
+        : m.referenceType === ModelNameEnum.JournalEntry
+        ? ((await fyo.getValue(
+            ModelNameEnum.JournalEntry,
+            m.referenceName,
+            YEAR_MOVE_OF
+          )) as string | null)
+        : null;
+    const why = bill
+      ? await valueChange(
+          (await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, bill)) as Invoice
+        )
+      : // A correction of a discount (issue 221) is the only other one.
+        {
+          vat: false,
+          discount: m.referenceType === ModelNameEnum.JournalEntry,
+        };
     notes.set(
       m.referenceName,
       [why.vat && vatInCost.local, why.discount && discount.local]
@@ -209,8 +224,10 @@ export async function stockBook(
   for (const k of keys) {
     const [item, location] = k.split('\u0000');
     const o = opening.get(k) ?? { quantity: 0, value: zero() };
-    const list = [...(moves.get(k)?.values() ?? [])]
-      .filter((m) => m.quantity !== 0 || !m.value.isZero())
+    const every = [...(moves.get(k)?.values() ?? [])];
+    const shown = (m: Movement) => m.quantity !== 0 || !m.value.isZero();
+    const list = every
+      .filter(shown)
       .sort((a, b) =>
         `${a.date}\u0000${rank(a)}\u0000${a.referenceType}\u0000${
           a.referenceName
@@ -259,7 +276,10 @@ export async function stockBook(
     let onHandValue = o.value;
     let outQuantity = 0;
     let outValue = zero();
-    let ledgerOut = zero();
+    // What changed only the cost of goods gone (issue 301) has no row.
+    let ledgerOut = every
+      .filter((m) => !shown(m) && m.gone)
+      .reduce((a, m) => a.add(m.gone!), zero());
     for (const m of list) {
       const c = blank();
       c.voucherNo = m.referenceName;

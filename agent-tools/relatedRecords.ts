@@ -31,6 +31,7 @@ import { Fyo } from 'fyo';
 import { journalEntriesLinkedTo } from 'models/baseModels/JournalEntry/journalLinks';
 import { journalLinksOf } from 'models/baseModels/JournalEntry/journalLinks';
 import type { Doc } from 'fyo/model/doc';
+import { liveYearMoves } from 'models/inventory/yearMoveEntries';
 import { ModelNameEnum } from 'models/types';
 import { moneyToString } from './money';
 import { paymentMoneyOf } from './paymentMoney';
@@ -44,7 +45,9 @@ export type RelatedHow =
   | 'bankLine'
   | 'corrects'
   | 'linkedHere'
-  | 'correctedBy';
+  | 'correctedBy'
+  | 'movesPartOf'
+  | 'partMovedBy';
 
 export interface RelatedRecord {
   schemaName: string;
@@ -242,6 +245,25 @@ export async function relatedRecordsOf(
           'corrects'
         )
       );
+    // Issue 301: the bill whose part it moves, and the entry it follows.
+    if (doc.yearMoveOf)
+      out.push(
+        await describeRecord(
+          fyo,
+          ModelNameEnum.PurchaseInvoice,
+          String(doc.yearMoveOf),
+          'movesPartOf'
+        )
+      );
+    if (doc.yearMoveAfter)
+      out.push(
+        await describeRecord(
+          fyo,
+          ModelNameEnum.JournalEntry,
+          String(doc.yearMoveAfter),
+          'linked'
+        )
+      );
     for (const [i, line] of ((doc.accounts as Doc[]) ?? []).entries()) {
       if (!line.referenceType || !line.referenceName) continue;
       const line1 = typeof line.idx === 'number' ? line.idx + 1 : i + 1;
@@ -294,6 +316,10 @@ export async function relatedRecordsOf(
     out.push(
       await describeRecord(fyo, ModelNameEnum.JournalEntry, entry, 'linkedHere')
     );
+  if (schemaName === ModelNameEnum.JournalEntry && doc?.yearMoveOf)
+    for (const x of await liveYearMoves(fyo, String(doc.yearMoveOf)))
+      if (x.after === name)
+        out.push(await describeRecord(fyo, schemaName, x.name, 'linkedHere'));
   if (schemaName === ModelNameEnum.PurchaseInvoice) {
     const corrections = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
       fields: ['name'],
@@ -308,6 +334,15 @@ export async function relatedRecordsOf(
           ModelNameEnum.JournalEntry,
           c.name,
           'correctedBy'
+        )
+      );
+    for (const x of await liveYearMoves(fyo, name))
+      out.push(
+        await describeRecord(
+          fyo,
+          ModelNameEnum.JournalEntry,
+          x.name,
+          'partMovedBy'
         )
       );
   }

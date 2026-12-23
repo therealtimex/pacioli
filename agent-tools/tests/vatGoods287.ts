@@ -6,6 +6,7 @@
  */
 import type test from 'tape';
 import type { DocValueMap } from 'fyo/core/types';
+import type { PostingGate } from 'models/posting/gate';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { draftInvoiceFromStockTransfer } from 'models/inventory/stockLinks';
@@ -23,12 +24,13 @@ export const METHODS = ['FIFO', 'MovingAverage'] as const;
  */
 export async function goods(
   method: typeof METHODS[number],
-  taxGroup: number | 'household' = 2
+  taxGroup: number | 'household' = 2,
+  gate: false | PostingGate = false
 ) {
   const c: Company =
     taxGroup === 'household'
-      ? await make('household', status('taxableIncome'), false)
-      : await make('micro', group(taxGroup), false);
+      ? await make('household', status('taxableIncome'), gate)
+      : await make('micro', group(taxGroup), gate);
   const { fyo } = c;
   const set = async (schemaName: string, value: DocValueMap) =>
     (await fyo.doc.getDoc(schemaName)).setAndSync(value);

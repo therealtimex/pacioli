@@ -108,6 +108,11 @@ export async function createDraftJournalEntry(
      */
     discountCorrectionOf?: string;
     /**
+     * Issue 301: the bill whose part the entry moves to a later year, and the
+     * entry it follows. Only draft_late_bill_entries passes it.
+     */
+    yearMove?: { of: string; after?: string };
+    /**
      * #111 piece D (task vn11): a payment from a VND account on books kept
      * in another currency: the rate as given, đồng per one unit of the
      * books' currency. Only create_draft_payment passes it.
@@ -150,6 +155,14 @@ export async function createDraftJournalEntry(
       : {}),
     ...(args.discountCorrectionOf
       ? { discountCorrectionOf: args.discountCorrectionOf }
+      : {}),
+    ...(args.yearMove
+      ? {
+          yearMoveOf: args.yearMove.of,
+          ...(args.yearMove.after
+            ? { yearMoveAfter: args.yearMove.after }
+            : {}),
+        }
       : {}),
     accounts: args.lines.map((l) => {
       const debitSide =

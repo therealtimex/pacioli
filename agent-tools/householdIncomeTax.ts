@@ -24,6 +24,7 @@ import type { Fyo } from 'fyo';
 import { Money } from 'pesa';
 import { companyToday } from 'models/companyTimeZone';
 import { goneGoodsAmounts } from 'models/inventory/goneGoods';
+import { yearMoveAmounts } from 'models/inventory/yearMoveEntries';
 import {
   stockBalance,
   stockLedger,
@@ -57,6 +58,7 @@ import {
 import { incomePit, pitReduction } from './householdIncomePit';
 import { householdOpeningList } from './householdOpeningList';
 import { householdTax, quarterOf, requireTaxYear } from './householdTax';
+import { joinWords, lateBills } from './lateBills';
 import { moneyToString } from './money';
 import { AgentCallStore } from './store';
 import { getCurrencyMinorUnit } from 'utils/currency';
@@ -88,6 +90,7 @@ export type HouseholdSettlementNote =
   | 'settlementDue'
   | 'taxCodeMissing'
   | 'inProgress'
+  | 'lateBills'
   | 'notCovered';
 
 const WRITE_OFF_NOTES: Record<WriteOffCostKind, HouseholdSettlementNote> = {
@@ -297,6 +300,10 @@ export async function householdIncomeSettlement(
     note('mixedYear', HOUSEHOLD_INCOME_WORDS.mixedYear, {
       year: String(year),
     });
+
+  // Issue 301: bills whose part for goods is in another year's costs.
+  const late = await lateBills(fyo, yearStart, yearEnd);
+  if (late.length) note('lateBills', joinWords(late.map((x) => x.words)));
 
   // Section A from S2c-HKD over the year (to today while it runs).
   const { book, revenue, kinds, costs, outside, income } =
@@ -526,7 +533,11 @@ export async function householdIncomeSettlement(
   }
   // Issues 287, 221: a bill's part for goods that had left this year is in
   // what came in and in what went out, as in [10a].
-  for (const g of await goneGoodsAmounts(fyo, yearStart, asOf)) {
+  for (const g of [
+    ...(await goneGoodsAmounts(fyo, yearStart, asOf)),
+    // Issue 301: and the entries that move such a part to a later year.
+    ...(await yearMoveAmounts(fyo, yearStart, asOf)),
+  ]) {
     const r = row(g.item);
     r.in = r.in.add(g.amount);
     r.out = r.out.add(g.amount);

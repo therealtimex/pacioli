@@ -516,6 +516,24 @@ export const REMARK_WORDS = {
       `Korekta rabatu z faktury ${invoice} na towar przyjęty dokumentem ${receipt}: zmniejszenie wartości towaru w magazynie i kosztu towaru sprzedanego`,
   } as Words<(invoice: string, receipt: string) => string>,
 
+  /** Issue 301: a bill's part for goods that left in a later year. */
+  lateBill: {
+    first: {
+      vi: (bill: string, on: string) =>
+        `Đưa phần của ${bill} thuộc về hàng xuất kho từ ngày ${on} ra khỏi chi phí của năm này. Bút toán tiếp theo ghi phần đó vào năm hàng xuất kho.`,
+      pl: (bill: string, on: string) =>
+        `Wyłącza z kosztów tego roku część dokumentu ${bill} dotyczącą towaru wydanego od ${on}. Następny zapis ujmuje ją w roku wydania.`,
+    } as Words<(bill: string, on: string) => string>,
+    later: {
+      vi: (bill: string, from: string, on: string, first: string) =>
+        `Phần của ${bill} (ngày ${from}) thuộc về hàng xuất kho từ ngày ${on}. Đi cùng ${first}, bút toán đưa phần đó ra khỏi năm của hóa đơn.`,
+      pl: (bill: string, from: string, on: string, first: string) =>
+        `Część dokumentu ${bill} (z ${from}) dotycząca towaru wydanego od ${on}. Należy do niej zapis ${first}, który wyłącza ją z roku faktury.`,
+    } as Words<
+      (bill: string, from: string, on: string, first: string) => string
+    >,
+  },
+
   /** B6 a bank line with no description. */
   bankLine: {
     vi: (name: string) => `Dòng sao kê ${name}`,

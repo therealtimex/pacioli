@@ -85,7 +85,7 @@ export const RULE_SET = [
     version: RULE_VERSION,
     settings: { ...JE_SETTINGS, roundUnit: { ...JE_SETTINGS.roundUnit } },
     description:
-      'Posted journal entries of origin manual (create_draft_journal_entry) or unknown with no outgoing support: no link to a record that is not a journal entry, no line naming a document, no discountCorrectionOf, no bank line naming it, no stored source file. Markers: ' +
+      'Posted journal entries of origin manual (create_draft_journal_entry) or unknown with no outgoing support: no link to a record that is not a journal entry, no line naming a document, no discountCorrectionOf or yearMoveOf, no bank line naming it, no stored source file. Markers: ' +
       MARKERS.join(', ') +
       '.',
   },

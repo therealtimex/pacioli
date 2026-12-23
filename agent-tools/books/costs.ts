@@ -159,7 +159,15 @@ export async function costsBook(
         fields: ['name'],
         filters: { discountCorrectionOf: ['!=', ''] },
       })) as { name: string }[]
-    ).map((r) => r.name)
+    )
+      .concat(
+        // Issue 301: and those that move such a part to a later year.
+        (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+          fields: ['name'],
+          filters: { yearMoveOf: ['!=', ''] },
+        })) as { name: string }[]
+      )
+      .map((r) => r.name)
   );
   const goodsIn = async (head: LedgerEntry, rows: LedgerEntry[]) => {
     if (head.referenceType === ModelNameEnum.JournalEntry)

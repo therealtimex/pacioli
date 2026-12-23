@@ -11,6 +11,11 @@
 import type { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import {
+  postingYearMove,
+  YEAR_MOVE_AFTER,
+  YEAR_MOVE_OF,
+} from 'models/inventory/yearMoveEntries';
+import {
   POSTABLE_SCHEMAS,
   approvalContent,
   contentMatches,
@@ -20,6 +25,7 @@ import {
 } from '../approvals';
 import {
   AGENT_APPROVAL_BATCH,
+  BatchItem,
   MAX_BATCH_DOCUMENTS,
   batchIntegrityProblem,
   batchSignatureCheck,
@@ -36,7 +42,7 @@ import {
   runInBatch,
 } from '../batches';
 import { approverToken, assertApproverCompany } from '../approvals';
-import { lapseOf } from '../approvalEvents';
+import { lapseOf, SUBMIT_REFUSAL_CODES } from '../approvalEvents';
 import { credentialRevokedAt } from '../personCredential';
 import { recordSubmitRefusal } from '../lapse';
 import { AgentToolError, fieldError, toAgentToolError } from '../errors';
@@ -124,7 +130,7 @@ export const getBatchApprovalTool: ReadTool = {
   name: 'get_batch_approval',
   kind: 'read',
   description:
-    'One approval batch: status (pending, approved, rejected), effectiveStatus (adds stale, partly-posted, posted, invalid, lapsed, and unverifiable: approved with an approver key replaced since, so it posts nothing until a new batch is requested and approved), the summary the approver saw (counts, debit and credit per account, date range), the batch hash, the decision (with `signatureCheck`: valid, invalid, earlierKey or noKey), how many documents are posted, `cantPost` (with `checkCurrent`: the documents posting would refuse now, and why: goods gone, or left worth less than nothing; an invoice with a `code`: DISCOUNT_ACCOUNT_MISSING, RETURN_PAST_INVOICE or INVOICE_SOURCE_GONE), `submitRefusals` (submits of its drafts refused by a core or tool rule, with codes) and `lapsed` (one of its drafts was discarded after such a refusal: the batch posts none of its other drafts, which need a new batch). `pointsSpent` (issue 197; read live, not signed; a warning, never a refusal): each credit note of a sale whose earned points later sales used, judged in the order submit_batch posts, after the points the drafts before it earn, use or take back. Each listed item (includeItems) carries the `taxChosen` of get_approval (issue 256; not signed): a tax Pacioli chose, to tell the Human. Task fa3 (#246; read live, not signed, never stale, never a refusal): `fixedAssetWarningsIn` { documents, names } counts the unposted drafts whose depreciation may be booked twice, and `fixedAssetWarningsUnavailableIn` those that could not be checked (never count them as free); each listed item (includeItems) carries the `fixedAssetWarnings` of get_approval (unposted drafts of the same batch naming no asset are listed with `inBatch` true) or `fixedAssetWarningsUnavailable`. Repeat the current `words` to the owner and read get_batch_approval again immediately before any decision is made on the batch. On a payment with a write-off, `overview.payment` (also `byType[].payment` and an item\'s `payment`) is { paymentType, moved, writtenOff, settled }: `total` is the debt settled; say `moved`, never `total`, as what was received or paid. Issue 265: `distributionSplits`, the documents with get_approval\'s `distributionSplit`: tell the Human each `note` before asking for a decision, and never approve or post past it on your own (submit_batch posts them too). Issue 263: with `checkCurrent`, `staleBecause` "posts only the money that moved" is get_approval\'s `postsDifferently.moved`: request a new batch. `roundedApart` { difference }: `summary.balanced` is false by payments\' rounding alone, which the server proved; it isn\'t a fault. Without it, a batch that doesn\'t balance must be explained before anyone approves. Issue 273: `pointsBack` lists each return of a sale paid with loyalty points in the batch, with get_approval\'s `pointsBack` (`drafted` and `now` too), worked out in the order submit_batch posts: the returns of a sale before it in the batch count as posted. Issue 288: a listed item\'s `total` (includeItems) is what is approved, and for a credit or debit note can be a cent apart from get_document\'s draft: tell the Human this one. `summary.returns` counts the returns in `summary.bySchema`, by document type; left out when there are none.' +
+    "One approval batch: status (pending, approved, rejected), effectiveStatus (adds stale, partly-posted, posted, invalid, lapsed, and unverifiable: approved with an approver key replaced since, so it posts nothing until a new batch is requested and approved), the summary the approver saw (counts, debit and credit per account, date range), the batch hash, the decision (with `signatureCheck`: valid, invalid, earlierKey or noKey), how many documents are posted, `cantPost` (with `checkCurrent`: the documents posting would refuse now, and why: goods gone, or left worth less than nothing; an invoice with a `code`: DISCOUNT_ACCOUNT_MISSING, RETURN_PAST_INVOICE or INVOICE_SOURCE_GONE), `submitRefusals` (submits of its drafts refused by a core or tool rule, with codes) and `lapsed` (one of its drafts was discarded after such a refusal: the batch posts none of its other drafts, which need a new batch). `pointsSpent` (issue 197; read live, not signed; a warning, never a refusal): each credit note of a sale whose earned points later sales used, judged in the order submit_batch posts, after the points the drafts before it earn, use or take back. Each listed item (includeItems) carries the `taxChosen` of get_approval (issue 256; not signed): a tax Pacioli chose, to tell the Human. Task fa3 (#246; read live, not signed, never stale, never a refusal): `fixedAssetWarningsIn` { documents, names } counts the unposted drafts whose depreciation may be booked twice, and `fixedAssetWarningsUnavailableIn` those that could not be checked (never count them as free); each listed item (includeItems) carries the `fixedAssetWarnings` of get_approval (unposted drafts of the same batch naming no asset are listed with `inBatch` true) or `fixedAssetWarningsUnavailable`. Repeat the current `words` to the owner and read get_batch_approval again immediately before any decision is made on the batch. On a payment with a write-off, `overview.payment` (also `byType[].payment` and an item's `payment`) is { paymentType, moved, writtenOff, settled }: `total` is the debt settled; say `moved`, never `total`, as what was received or paid. Issue 265: `distributionSplits`, the documents with get_approval's `distributionSplit`: tell the Human each `note` before asking for a decision, and never approve or post past it on your own (submit_batch posts them too). Issue 263: with `checkCurrent`, `staleBecause` \"posts only the money that moved\" is get_approval's `postsDifferently.moved`: request a new batch. `roundedApart` { difference }: `summary.balanced` is false by payments' rounding alone, which the server proved; it isn't a fault. Without it, a batch that doesn't balance must be explained before anyone approves. Issue 273: `pointsBack` lists each return of a sale paid with loyalty points in the batch, with get_approval's `pointsBack` (`drafted` and `now` too), worked out in the order submit_batch posts: the returns of a sale before it in the batch count as posted. Issue 288: a listed item's `total` (includeItems) is what is approved, and for a credit or debit note can be a cent apart from get_document's draft: tell the Human this one. `summary.returns` counts the returns in `summary.bySchema`, by document type; left out when there are none." +
     ` Issue 259: \`postingMayRefuse\` and \`postingNotesSkipped\` are request_batch_approval's, given with \`checkCurrent\` while the batch waits (leave it out when you only poll): what posting may refuse, tried now, or that more than ${POSTING_NOTES_LIMIT} documents weren't tried one by one. Tell the Human before a decision.`,
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
@@ -203,7 +209,7 @@ export const submitBatchTool: WriteTool = {
   name: 'submit_batch',
   kind: 'write',
   description:
-    'Post the drafts of an approved batch, in the order they were requested, each through the posting gate exactly like submit_document. Documents already posted from this batch are skipped, so calling again (with a new idempotencyKey) continues where an earlier call stopped. It stops at the first document the core or the gate refuses (for example one edited after the request, APPROVAL_STALE) and reports it in stoppedAt; everything before it stays posted. Use limit to post a large batch in parts.',
+    'Post the drafts of an approved batch, in the order they were requested, each through the posting gate exactly like submit_document. Documents already posted from this batch are skipped, so calling again (with a new idempotencyKey) continues where an earlier call stopped. It stops at the first document the core or the gate refuses (for example one edited after the request, APPROVAL_STALE) and reports it in stoppedAt; everything before it stays posted. Use limit to post a large batch in parts (entries that belong together, as draft_late_bill_entries makes them, post whole, also past the limit).',
   input: submitInput,
   async run(ctx, input: InferShape<typeof submitInput.shape>, call) {
     const batch = await getBatch(ctx.fyo, input.batchId);
@@ -227,6 +233,39 @@ export const submitBatchTool: WriteTool = {
     };
   },
 };
+
+/** Thrown to take back a set of which one stopped; never leaves this file. */
+class SetStopped extends Error {}
+
+/** Issue 301: each unposted item that belongs to a set, with its set. */
+async function yearMoveSets(
+  fyo: Fyo,
+  items: BatchItem[]
+): Promise<Map<string, BatchItem[]>> {
+  const rows = (await fyo.db.getAllRaw('JournalEntry', {
+    fields: ['name', 'date', YEAR_MOVE_OF, YEAR_MOVE_AFTER],
+    filters: { [YEAR_MOVE_OF]: ['!=', ''] },
+  })) as Record<string, string | null>[];
+  const out = new Map<string, BatchItem[]>();
+  if (!rows.length) return out;
+  const byName = new Map(rows.map((r) => [r.name, r]));
+  const sets = new Map<string, BatchItem[]>();
+  for (const x of items) {
+    const row =
+      x.schemaName === 'JournalEntry' && !x.consumedAt && byName.get(x.name);
+    if (!row) continue;
+    const of = row[YEAR_MOVE_OF]!;
+    sets.set(of, [...(sets.get(of) ?? []), x]);
+  }
+  // The first entry before those that follow it, whatever the batch's order.
+  const later = (x: BatchItem) =>
+    byName.get(x.name)![YEAR_MOVE_AFTER] ? 1 : 0;
+  for (const set of sets.values()) {
+    set.sort((a, b) => later(a) - later(b));
+    for (const x of set) out.set(x.id, set);
+  }
+  return out;
+}
 
 /**
  * Post the drafts of an approved batch in order, each through the posting
@@ -343,19 +382,19 @@ export async function postApprovedBatch(
   let alreadyPosted = 0;
   let stoppedAt: Stop | null = null;
 
-  for (const item of items) {
-    if (item.consumedAt) {
-      alreadyPosted++;
-      continue;
-    }
-    if (input.limit && posted.length >= input.limit) break;
-
+  /** Posts one, or says why the batch stops there; what it wrote is kept. */
+  type Stopped = {
+    stop: Stop;
+    refused?: { doc: Doc; error: unknown };
+    /** Issue 301: the rest of its set, refused with it. */
+    others?: BatchItem[];
+  };
+  const postOne = async (item: BatchItem): Promise<Stopped | null> => {
     let doc: Doc;
     try {
       doc = await loadDoc(fyo, item.schemaName, item.name, 'name');
     } catch (error) {
-      stoppedAt = stop(item, error);
-      break;
+      return { stop: stop(item, error) };
     }
 
     if (doc.submitted && !doc.cancelled) {
@@ -380,31 +419,25 @@ export async function postApprovedBatch(
           approvalId: single?.id ?? null,
         });
       }
-      continue;
+      return null;
     }
 
     let ref: string | null;
     try {
       ref = await runInBatch(batch.id, () => submitChecked(fyo, doc));
     } catch (error) {
-      stoppedAt = stop(item, error);
-      // Lead's discard rule: a core or tool refusal under the batch is
-      // recorded on it, so the draft can be discarded (lapse.ts).
-      await recordSubmitRefusal(fyo, doc, error, {
-        agentId: by.agentId,
-        key: by.key,
-      });
-      break;
+      return { stop: stop(item, error), refused: { doc, error } };
     }
     if (!ref) {
-      stoppedAt = stop(
-        item,
-        new AgentToolError(
-          'EXECUTION_ERROR',
-          `${item.schemaName} ${item.name}: submit() returned without an approval from the posting gate. Investigate before continuing.`
-        )
-      );
-      break;
+      return {
+        stop: stop(
+          item,
+          new AgentToolError(
+            'EXECUTION_ERROR',
+            `${item.schemaName} ${item.name}: submit() returned without an approval from the posting gate. Investigate before continuing.`
+          )
+        ),
+      };
     }
     await consumeApprovalRef(fyo, ref, by);
     if (ref === item.id)
@@ -415,6 +448,91 @@ export async function postApprovedBatch(
         name: item.name,
         approvalId: ref,
       });
+    return null;
+  };
+
+  /** Issue 301: entries that belong together, in one transaction. */
+  const postSet = async (set: BatchItem[]): Promise<Stopped | null> => {
+    const names = set.map((x) => x.name);
+    const before = [posted.length, postedElsewhere.length];
+    const at: { stopped: Stopped | null } = { stopped: null };
+    try {
+      await postingYearMove(fyo, names, async () => {
+        for (const x of set) {
+          at.stopped = await postOne(x);
+          if (at.stopped) throw new SetStopped();
+        }
+      });
+      return null;
+    } catch (error) {
+      posted.length = before[0];
+      postedElsewhere.length = before[1];
+      const { stop: why, refused } = at.stopped ?? {
+        stop: stop(set[0], error),
+        refused: { error },
+      };
+      // What it wrote is taken back, so the draft is read again.
+      const doc = await loadDoc(fyo, why.schemaName, why.name, 'name');
+      const discard = SUBMIT_REFUSAL_CODES.includes(why.code)
+        ? ` If they are not to post, discard them in this order: ${[...names]
+            .reverse()
+            .join(', ')}.`
+        : '';
+      return {
+        stop: {
+          ...why,
+          error:
+            names.length > 1
+              ? `${why.error} That refused ${why.name}, and ${names.join(
+                  ' and '
+                )} post together: none did.${discard}`
+              : why.error,
+        },
+        ...(refused ? { refused: { doc, error: refused.error } } : {}),
+        others: set.filter((x) => x.name !== why.name),
+      };
+    }
+  };
+
+  const sets = await yearMoveSets(fyo, items);
+  const done = new Set<string>();
+  for (const item of items) {
+    if (item.consumedAt) {
+      alreadyPosted++;
+      continue;
+    }
+    if (done.has(item.id)) continue;
+    if (input.limit && posted.length >= input.limit) break;
+
+    const set = sets.get(item.id);
+    for (const x of set ?? []) done.add(x.id);
+    const stopped = set ? await postSet(set) : await postOne(item);
+    if (!stopped) continue;
+    stoppedAt = stopped.stop;
+    // Lead's discard rule: a core or tool refusal under the batch is
+    // recorded on it, so the draft can be discarded (lapse.ts).
+    if (stopped.refused) {
+      const { doc, error } = stopped.refused;
+      const caller = { agentId: by.agentId, key: by.key };
+      await recordSubmitRefusal(fyo, doc, error, caller);
+      // Issue 301: a set is refused whole, so each of its drafts can be
+      // discarded, the later one first.
+      for (const x of stopped.others ?? []) {
+        const other = await loadDoc(fyo, x.schemaName, x.name, 'name');
+        const e = toAgentToolError(error);
+        await recordSubmitRefusal(
+          fyo,
+          other,
+          new AgentToolError(
+            e.code,
+            `${x.name} posts together with ${stoppedAt.name}, which was refused: ${e.message}`,
+            e.details
+          ),
+          caller
+        );
+      }
+    }
+    break;
   }
 
   // Remaining: drafts of this batch not posted yet (an item whose
