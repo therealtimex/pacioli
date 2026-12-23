@@ -6,6 +6,7 @@
   - **At another price than before,** the goods keep the old one. What is left on goods received, not yet invoiced (3389), is for your accountant.
   - **You see it before you approve:** the page names the goods receipt, the goods billed again and the debit notes.
   - **Cancel in the other order:** the debit note can only be cancelled after the new bill is.
-  - **Goods billed again are kept:** a goods return made from the old debit note leaves them out.
+  - **Goods billed again are kept:** a goods return made from the old debit note leaves them out. With a debit note for the new bill too, the same goods go back only once.
   - **Still refused, and Pacioli says what to do:** when part of the delivery was never billed, when a debit note of that bill is still a draft, or when the new bill, with such VAT or a discount, is for only some of the goods while some are in stock and some have left. Don't receive the goods again for that bill.
+  - **Never more than there is to bill,** also when you deduct the VAT: a bill made from a goods receipt that has other bills is refused when it is for more goods than the debit note took off and you kept. Without a debit note, it is refused when all bills together are for more than came in.
   - **A new bill you entered without the goods receipt** stays as it is. If its VAT can't be deducted, ask your accountant whether some of it is left on goods received, not yet invoiced (3389).

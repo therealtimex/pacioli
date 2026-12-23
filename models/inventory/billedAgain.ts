@@ -68,31 +68,39 @@ export async function billsAfterNote(
 }
 
 /**
- * A debit note's goods that its supplier billed again: per item and batch of
- * those bills, the units of the receipt that no bill is for now. Null when
- * there is no later bill.
+ * Per item and batch of `note`, the units of its receipt that no bill is for
+ * now, when the goods were billed more than once: by `bills` after the note,
+ * or, with none after it, by its own bill after another note. Else null.
  */
 export async function openAfterNote(
   fyo: Fyo,
   note: Invoice
 ): Promise<{ bills: string[]; units: Map<string, number> } | null> {
+  const account = receivedNotBilledAccount(fyo);
   const bills = await billsAfterNote(fyo, note);
-  if (!bills.length) return null;
+  if (!account || note.schemaName !== type || !note.returnAgainst) return null;
+  if (!isVietnamCompany(fyo)) return null;
   const receipt = (await fyo.getValue(
     type,
-    note.returnAgainst!,
+    note.returnAgainst,
     'backReference'
-  )) as string;
+  )) as string | null;
+  if (!receipt) return null;
+  const own = new Set(
+    (note.items ?? []).filter((l) => l.account === account).map(keyOf)
+  );
+  let keys = [...(await unitsIn(fyo, bills, account)).keys()];
+  if (!bills.length) {
+    const { bills: all, notes } = await documentsOf(fyo, receipt);
+    const others = notes.filter((n) => n !== note.name);
+    if (all.length < 2 || !others.length) return null;
+    const noted = await unitsIn(fyo, others, account);
+    keys = [...own].filter((k) => noted.has(k));
+  }
+  if (!keys.length) return null;
   const now = await receiptBilling(fyo, receipt, EVERY_DAY);
-  const lines = (await fyo.db.getAllRaw(`${type}Item`, {
-    fields: ['item', 'batch'],
-    filters: {
-      parent: ['in', bills],
-      account: receivedNotBilledAccount(fyo),
-    },
-  })) as { item: string; batch: string | null }[];
   const open = new Map<string, number>();
-  for (const key of lines.map(keyOf)) {
+  for (const key of keys) {
     const s = now.get(key);
     open.set(key, s ? units(s.unbilled + s.noted) : 0);
   }
@@ -245,10 +253,34 @@ export async function draftNotesOf(
   ).map((n) => n.name);
 }
 
+/** Units by item and batch on `account` in these invoices; none for others. */
+async function unitsIn(
+  fyo: Fyo,
+  names: string[],
+  account: string
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!names.length) return out;
+  for (const l of (await fyo.db.getAllRaw(`${type}Item`, {
+    fields: ['item', 'batch', 'quantity'],
+    filters: { parent: ['in', names], account },
+  })) as { item: string; batch: string | null; quantity: number }[])
+    out.set(
+      keyOf(l),
+      units((out.get(keyOf(l)) ?? 0) + Math.abs(Number(l.quantity ?? 0)))
+    );
+  return out;
+}
+
 /**
  * Why `invoice` can't be another bill of its receipt; null when it can, or is
- * the only one. Only for lines whose VAT or discount goes on the goods: a
- * bill without either clears 3389 at the receipt's price, whatever it is for.
+ * the only one.
+ *
+ * Its units, on every line: with a debit note of the item, no more than are
+ * open now; without one, no more than came in less what was billed before.
+ * What went back doesn't count there: a supplier may bill it all, and give a
+ * debit note later. Which units they are matters only for lines whose VAT or
+ * discount goes on the goods: others clear 3389 at the receipt's price.
  */
 export async function anotherBillProblem(
   fyo: Fyo,
@@ -258,39 +290,51 @@ export async function anotherBillProblem(
   const account = receivedNotBilledAccount(fyo);
   if (invoice.schemaName !== type || invoice.returnAgainst) return null;
   if (!receipt || !account || !isVietnamCompany(fyo)) return null;
-  const { bills } = await documentsOf(fyo, receipt, invoice.name);
+  const { bills, notes } = await documentsOf(fyo, receipt, invoice.name);
   if (!bills.length) return null;
-  const its = new Set(
+  const mine = (invoice.items ?? []).filter((l) => l.account === account);
+  const onGoods = new Set(
     (await receiptLineDiscounts(invoice)).map((l) =>
       keyOf(invoice.items?.[l.index] ?? {})
     )
   );
-  if (!its.size) return null;
   const billing = await receiptBilling(fyo, receipt, EVERY_DAY, {
     schemaName: type,
     name: invoice.name,
   });
-  for (const key of its) {
+  const billed = await unitsIn(fyo, bills, account);
+  const noted = await unitsIn(fyo, notes, account);
+  const by = bills.join(', ');
+  for (const key of new Set(mine.map(keyOf))) {
     const s = billing.get(key);
     if (!s) continue;
     const item = itemOf(key);
-    if (s.never > 0) {
-      // A delivery billed in parts, without a note's units among them, posts
-      // as it did before (issue 346).
-      if (!(units(s.unbilled + s.noted - s.never) > 0)) continue;
+    // A delivery billed in parts, without a note's units among them, posts as
+    // it did before (issue 346).
+    if (
+      onGoods.has(key) &&
+      s.never > 0 &&
+      units(s.unbilled + s.noted - s.never) > 0
+    )
       return `it can't post: ${inPart(receipt, item)}`;
-    }
     const asked = units(
-      (invoice.items ?? [])
-        .filter((l) => l.account === account && keyOf(l) === key)
+      mine
+        .filter((l) => keyOf(l) === key)
         .reduce((a, l) => a + Math.abs(Number(l.quantity ?? 0)), 0)
     );
+    if (!noted.has(key)) {
+      const before = billed.get(key) ?? 0;
+      const left = Math.max(0, units(s.received - before));
+      if (asked > left && before > 0)
+        return `it bills ${asked} of ${item}, and ${receipt} has ${left} left to bill: ${s.received} came in, and ${before} are billed by ${by}. Change the quantity, or discard the draft if its goods are billed already`;
+      continue;
+    }
     const open = units(s.unbilled + s.noted);
     if (asked > open)
-      return `it bills ${asked} of ${item}, and ${receipt} has ${open} that a debit note took off and that didn't go back (billed before by ${bills.join(
-        ', '
-      )})`;
+      return `it bills ${asked} of ${item}, and ${receipt} has ${open} that a debit note took off and that didn't go back (billed before by ${by})`;
     if (
+      onGoods.has(key) &&
+      !(s.never > 0) &&
       asked < open &&
       s.unbilled > 0 &&
       (await isPartGone(fyo, receipt, key, s.received))

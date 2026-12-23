@@ -276,11 +276,15 @@ export async function draftStockReturnForInvoiceReturn(
       quantity: q(w.quantity - goes),
       message: `${q(w.quantity - goes)} of ${w.item}${
         w.batch ? ` (batch ${w.batch})` : ''
-      } are billed again (${again!.bills.join(
-        ', '
-      )}), so they don't go back for ${
-        input.creditNote
-      }; if they do go back, enter a debit note for the new bill first`,
+      } ${
+        again!.bills.length
+          ? `are billed again (${again!.bills.join(
+              ', '
+            )}), so they don't go back for ${
+              input.creditNote
+            }; if they do go back, enter a debit note for the new bill first`
+          : `went back already, or a bill is for them, so they don't go back for ${input.creditNote}`
+      }`,
     });
     w.quantity = goes;
     if (!goes) wanted.delete(k);
