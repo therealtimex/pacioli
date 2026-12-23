@@ -7877,6 +7877,8 @@ export default language({
     'stock.col.valueChange': 'Zmiana wartości',
     'stock.entry.discountInStock':
       'Rabat z faktury zakupu na towar nadal w magazynie',
+    'stock.entry.notedInStock':
+      'Faktura korygująca zakupu za towar nadal w magazynie: zachowuje on swoją wartość',
     'controlFindings.title': 'Możliwy duplikat',
     'controlFindings.billExact': 'Wygląda na tę samą fakturę co {others}: {what}.',
     'controlFindings.billLikely': 'Może to być ta sama faktura co {others}: ten sam dostawca i ta sama kwota, daty najwyżej tydzień od siebie.',
@@ -8167,9 +8169,17 @@ export default language({
     'receiptDiscount.correctionRow':
       "{item} w {location}: {inStock} mniej na {left} z {units} szt. nadal w magazynie, {sold} mniej w koszcie towaru sprzedanego",
     'receiptDiscount.note':
-      "Ta nota obciążeniowa przyjmuje z powrotem {rated} jednostek otrzymanych z {receipt} po cenie z przyjęcia: nie wróciły one do dostawcy po cenie pomniejszonej o rabat. Rozlicza więc towary otrzymane, a niezafakturowane po pełnej cenie, a ich rabat wraca do ich kosztu: {where}.",
+      "Ta faktura korygująca zakupu przyjmuje z powrotem {rated} jednostek otrzymanych z {receipt} po cenie z przyjęcia: nie wróciły one do dostawcy po cenie pomniejszonej o rabat. Rozlicza więc towary otrzymane, a niezafakturowane po pełnej cenie, a ich rabat wraca do ich kosztu: {where}.",
     'receiptDiscount.notePosted':
-      "Ta nota obciążeniowa przyjęła z powrotem {rated} jednostek otrzymanych z {receipt} po cenie z przyjęcia: nie wróciły one do dostawcy po cenie pomniejszonej o rabat. Rozliczyła więc towary otrzymane, a niezafakturowane po pełnej cenie, a ich rabat wrócił do ich kosztu: {where}.",
+      "Ta faktura korygująca zakupu przyjęła z powrotem {rated} jednostek otrzymanych z {receipt} po cenie z przyjęcia: nie wróciły one do dostawcy po cenie pomniejszonej o rabat. Rozliczyła więc towary otrzymane, a niezafakturowane po pełnej cenie, a ich rabat wrócił do ich kosztu: {where}.",
+    'receiptDiscount.noteFor':
+      'Ta faktura korygująca zakupu dotyczy towarów otrzymanych z {receipt}.',
+    'receiptDiscount.noteForPosted':
+      'Ta faktura korygująca zakupu dotyczyła towarów otrzymanych z {receipt}.',
+    'receiptDiscount.noteStays':
+      'Jednostki z tej faktury korygującej, które są jeszcze w magazynie: {noted}. Zachowują tam swoją wartość, dopóki nie wrócą do dostawcy, a do tego czasu konto towarów otrzymanych, a niezafakturowanych (3389) wykazuje tę wartość.',
+    'receiptDiscount.noteStaysPosted':
+      'Jednostki z tej faktury korygującej, które przy jej księgowaniu były jeszcze w magazynie: {noted}. Zachowują tam swoją wartość, dopóki nie wrócą do dostawcy, a do tego czasu konto towarów otrzymanych, a niezafakturowanych (3389) wykazuje tę wartość.',
     'receiptDiscount.noteAtNet':
       "{atNet} jej jednostek wróciło już do dostawcy po cenie pomniejszonej o rabat, więc są przyjmowane z powrotem po tej cenie.",
     'receiptDiscount.whereStock':
@@ -8185,7 +8195,7 @@ export default language({
     'receiptDiscount.returnRow':
       "{item}: {unbilled} niezafakturowanych po {rate}, {billed} zafakturowanych po {net}",
     'receiptDiscount.back':
-      "{back} rabatu dotyczy jednostek już odesłanych do dostawcy: zostaje na towarach otrzymanych, a niezafakturowanych, aż nota obciążeniowa przyjmie je z powrotem.",
+      "{back} rabatu dotyczy jednostek już odesłanych do dostawcy: zostaje na towarach otrzymanych, a niezafakturowanych, aż faktura korygująca zakupu przyjmie je z powrotem.",
     'receiptDiscount.preview':
       "Wersja wstępna: zastosowanie zasad wietnamskich w tej sprawie jest jeszcze potwierdzane (VN-Q12).",
     'receiptDiscount.vatBill':
@@ -8193,9 +8203,9 @@ export default language({
     'receiptDiscount.vatBillPosted':
       'VAT z tej faktury, pomniejszony o ewentualny rabat, jest częścią kosztu towaru przyjętego dokumentem {receipt}. Koszt zmienił się tak: {where}.',
     'receiptDiscount.vatNote':
-      'Ta nota obciążeniowa przyjmuje z powrotem {rated} jednostek otrzymanych z {receipt}, a z nimi VAT, który ich faktura dodała do kosztu. Zmiana kosztu: {where}.',
+      'Ta faktura korygująca zakupu przyjmuje z powrotem {rated} jednostek otrzymanych z {receipt}, a z nimi VAT, który ich faktura dodała do kosztu. Zmiana kosztu: {where}.',
     'receiptDiscount.vatNotePosted':
-      'Ta nota obciążeniowa przyjęła z powrotem {rated} jednostek otrzymanych z {receipt}, a z nimi VAT, który ich faktura dodała do kosztu. Koszt zmienił się tak: {where}.',
+      'Ta faktura korygująca zakupu przyjęła z powrotem {rated} jednostek otrzymanych z {receipt}, a z nimi VAT, który ich faktura dodała do kosztu. Koszt zmienił się tak: {where}.',
     'receiptDiscount.vatNoteAtNet':
       '{atNet} jej jednostek wróciło już do dostawcy po cenie z tym VAT, więc są przyjmowane z powrotem po tej cenie.',
     'receiptDiscount.vatInStock':
@@ -8215,7 +8225,7 @@ export default language({
     'receiptDiscount.notExpense':
       "{account} nie jest kontem kosztów. Jeśli ten koszt jest rozkładany na miesiące albo wchodzi w skład środka trwałego, harmonogram ani wartość środka nie zmienią się same: zapytaj księgowego.",
     'receiptDiscount.vatBack':
-      '{back} dotyczy jednostek już odesłanych do dostawcy: zostaje na towarach otrzymanych, a niezafakturowanych, aż nota obciążeniowa przyjmie je z powrotem.',
+      '{back} dotyczy jednostek już odesłanych do dostawcy: zostaje na towarach otrzymanych, a niezafakturowanych, aż faktura korygująca zakupu przyjmie je z powrotem.',
     'receiptDiscount.vatReturn':
       'Ten zwrot odsyła towary otrzymane z {receipt}, których faktura dodała swój VAT do ich kosztu. Najpierw wracają jednostki jeszcze niezafakturowane, po cenie z przyjęcia; potem zafakturowane, po cenie z VAT:',
     'receiptDiscount.vatReturnPosted':

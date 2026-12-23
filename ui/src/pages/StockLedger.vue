@@ -397,6 +397,12 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
                     data-test="stock-entry-what"
                     >{{ t('stock.entry.discountInStock') }}</span
                   >
+                  <span
+                    v-else-if="e.what === 'notedInStock'"
+                    class="block text-xs text-text-muted"
+                    data-test="stock-entry-what"
+                    >{{ t('stock.entry.notedInStock') }}</span
+                  >
                 </td>
               </tr>
             </tbody>

@@ -351,17 +351,17 @@ test(
         })) as Any
       ).receiptDiscount;
     const split = (x: Any) =>
-      x?.rows.map((w: Any) => [w.atNet, w.rated, w.inStock, w.sold]);
+      x?.rows.map((w: Any) => [w.atNet, w.rated, w.noted, w.inStock, w.sold]);
     let n = await ofNote();
     t.equal(n?.kind, 'note', 'the note: its own note');
     t.deepEqual(
       split(n),
-      [[1, 2, '20000.00', '0.00']],
-      "drafted: 1 went back at net; 2 at the receipt's rate, their 20,000 back onto the 7 still in stock"
+      [[1, 0, 2, '0.00', '0.00']],
+      'drafted: 1 went back at net; 2 are still in stock, and keep their value until they go back (issue 323)'
     );
     await note.submit();
     n = await ofNote();
-    t.deepEqual(split(n), [[1, 2, '20000.00', '0.00']], 'posted: the same');
+    t.deepEqual(split(n), [[1, 0, 2, '0.00', '0.00']], 'posted: the same');
     t.equal(n?.posted, true, 'said as done');
     t.notOk(
       (

@@ -7453,6 +7453,8 @@ export default language({
     'stock.col.valueChange': 'Value in or out',
     'stock.entry.discountInStock':
       "The purchase invoice's discount on goods still in stock",
+    'stock.entry.notedInStock':
+      'A debit note for goods still in stock: they keep their value',
     'controlFindings.title': 'This may be a duplicate',
     'controlFindings.billExact': 'It looks like the same bill as {others}: {what}.',
     'controlFindings.billLikely': 'It may be the same bill as {others}: the same supplier and total, dated no more than a week apart.',
@@ -7741,6 +7743,14 @@ export default language({
       "This debit note takes back {rated} of the units received with {receipt} at the receipt's price: they didn't go back to the supplier at the price less the discount. So it clears goods received not yet invoiced at the full price, and their discount goes back onto what they cost: {where}.",
     'receiptDiscount.notePosted':
       "This debit note took back {rated} of the units received with {receipt} at the receipt's price: they hadn't gone back to the supplier at the price less the discount. So it cleared goods received not yet invoiced at the full price, and their discount went back onto what they cost: {where}.",
+    'receiptDiscount.noteFor':
+      'This debit note is for goods received with {receipt}.',
+    'receiptDiscount.noteForPosted':
+      'This debit note was for goods received with {receipt}.',
+    'receiptDiscount.noteStays':
+      '{noted} of its units are still in stock. They keep their value there until they go back to the supplier, and goods received not yet invoiced (3389) holds that value until then.',
+    'receiptDiscount.noteStaysPosted':
+      '{noted} of its units were still in stock when it posted. They keep their value there until they go back to the supplier, and goods received not yet invoiced (3389) holds that value until then.',
     'receiptDiscount.noteAtNet':
       "{atNet} of its units went back to the supplier at the price less the discount already, so they are taken back at that price.",
     'receiptDiscount.whereStock':

@@ -211,6 +211,42 @@ test("issue 221 S3: a receipt return's units, as not yet invoiced and invoiced, 
       !noteBoth.includes('at the price less the discount already'),
     `posted, both places, an item's units counted once: ${noteBoth}`
   );
+  // Issue 323: units still in stock keep their value.
+  const stays = { ...noteRow, atNet: 0, rated: 0, inStock: '0.00' };
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    for (const posted of [false, true]) {
+      const all = await said(
+        {
+          receipt: 'PREC-SYN-1',
+          posted,
+          kind: 'note',
+          rows: [
+            { ...stays, noted: 2 },
+            { ...stays, location: 'Store', noted: 3 },
+          ],
+        },
+        lang
+      );
+      t.ok(
+        all.includes('PREC-SYN-1') && all.includes('5') && !/[{}]/.test(all),
+        `${lang}: 5 units still in stock: ${all}`
+      );
+      t.notOk(
+        /(^|\D)0(\D|$)/.test(all.replace(/VN-Q12|PREC-SYN-1/g, '')),
+        'no 0 of them'
+      );
+    }
+  const someStay = await said({
+    receipt: 'PREC-SYN-1',
+    posted: false,
+    kind: 'note',
+    rows: [{ ...noteRow, atNet: 0, rated: 1, noted: 2 }],
+  });
+  t.ok(
+    someStay.startsWith('This debit note takes back 1 of the units') &&
+      someStay.includes('2 of its units are still in stock.'),
+    `one sold, two in stock: ${someStay}`
+  );
   const withBack = await said({
     ...base,
     rows: [{ ...row, back: '20000.00', sold: '20000.00' }],

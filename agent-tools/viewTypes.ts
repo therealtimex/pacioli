@@ -120,6 +120,8 @@ export interface ReceiptDiscount {
     /** A note's units taken back at net, and at the receipt's rate. */
     atNet?: number;
     rated?: number;
+    /** Issue 323: a note's units still in stock there: they keep their value. */
+    noted?: number;
     /** A return's units as not yet invoiced and as invoiced, and rates. */
     unbilled?: number;
     billed?: number;

@@ -7293,6 +7293,8 @@ export default language({
     'stock.col.valueChange': 'Giá trị nhập/xuất',
     'stock.entry.discountInStock':
       'Chiết khấu của hóa đơn mua hàng trên hàng còn tồn kho',
+    'stock.entry.notedInStock':
+      'Chứng từ trả lại hàng mua cho hàng còn tồn kho: hàng giữ nguyên giá trị',
     'controlFindings.title': 'Có thể bị trùng',
     'controlFindings.billExact': 'Có vẻ là cùng một hóa đơn với {others}: {what}.',
     'controlFindings.billLikely': 'Có thể là cùng một hóa đơn với {others}: cùng nhà cung cấp và tổng tiền, ngày cách nhau không quá một tuần.',
@@ -7577,9 +7579,17 @@ export default language({
     'receiptDiscount.correctionRow':
       "{item} tại {location}: trừ {inStock} vào {left} trên {units} đơn vị còn tồn kho, trừ {sold} vào giá vốn hàng bán",
     'receiptDiscount.note':
-      "Hóa đơn điều chỉnh giảm này nhận lại {rated} đơn vị hàng nhận theo {receipt} theo giá của phiếu nhập: số hàng đó chưa được trả lại nhà cung cấp theo giá đã trừ chiết khấu. Vì vậy hóa đơn tất toán hàng đã nhận chưa có hóa đơn theo giá đầy đủ, và chiết khấu của chúng được cộng lại vào giá trị hàng: {where}.",
+      "Chứng từ trả lại hàng mua này nhận lại {rated} đơn vị hàng nhận theo {receipt} theo giá của phiếu nhập: số hàng đó chưa được trả lại nhà cung cấp theo giá đã trừ chiết khấu. Vì vậy hóa đơn tất toán hàng đã nhận chưa có hóa đơn theo giá đầy đủ, và chiết khấu của chúng được cộng lại vào giá trị hàng: {where}.",
     'receiptDiscount.notePosted':
-      "Hóa đơn điều chỉnh giảm này đã nhận lại {rated} đơn vị hàng nhận theo {receipt} theo giá của phiếu nhập: số hàng đó chưa được trả lại nhà cung cấp theo giá đã trừ chiết khấu. Vì vậy hóa đơn đã tất toán hàng đã nhận chưa có hóa đơn theo giá đầy đủ, và chiết khấu của chúng đã được cộng lại vào giá trị hàng: {where}.",
+      "Chứng từ trả lại hàng mua này đã nhận lại {rated} đơn vị hàng nhận theo {receipt} theo giá của phiếu nhập: số hàng đó chưa được trả lại nhà cung cấp theo giá đã trừ chiết khấu. Vì vậy hóa đơn đã tất toán hàng đã nhận chưa có hóa đơn theo giá đầy đủ, và chiết khấu của chúng đã được cộng lại vào giá trị hàng: {where}.",
+    'receiptDiscount.noteFor':
+      'Chứng từ trả lại hàng mua này dành cho hàng nhận theo {receipt}.',
+    'receiptDiscount.noteForPosted':
+      'Chứng từ trả lại hàng mua này đã ghi cho hàng nhận theo {receipt}.',
+    'receiptDiscount.noteStays':
+      '{noted} đơn vị vẫn còn trong kho. Số hàng này giữ nguyên giá trị trong kho cho đến khi được trả lại nhà cung cấp, và trong thời gian đó, tài khoản hàng đã nhận chưa có hóa đơn (3389) giữ khoản giá trị này.',
+    'receiptDiscount.noteStaysPosted':
+      '{noted} đơn vị vẫn còn trong kho khi chứng từ được ghi sổ. Số hàng này giữ nguyên giá trị trong kho cho đến khi được trả lại nhà cung cấp, và trong thời gian đó, tài khoản hàng đã nhận chưa có hóa đơn (3389) giữ khoản giá trị này.',
     'receiptDiscount.noteAtNet':
       "{atNet} đơn vị đã được trả lại nhà cung cấp theo giá đã trừ chiết khấu, nên được nhận lại theo giá đó.",
     'receiptDiscount.whereStock':
@@ -7595,7 +7605,7 @@ export default language({
     'receiptDiscount.returnRow':
       "{item}: {unbilled} chưa có hóa đơn theo giá {rate}, {billed} đã có hóa đơn theo giá {net}",
     'receiptDiscount.back':
-      "{back} của khoản chiết khấu là trên hàng đã trả lại nhà cung cấp: khoản này nằm lại ở hàng đã nhận chưa có hóa đơn cho đến khi hóa đơn điều chỉnh giảm nhận lại số hàng đó.",
+      "{back} của khoản chiết khấu là trên hàng đã trả lại nhà cung cấp: khoản này nằm lại ở hàng đã nhận chưa có hóa đơn cho đến khi chứng từ trả lại hàng mua nhận lại số hàng đó.",
     'receiptDiscount.preview':
       "Bản xem trước: cách áp dụng quy định Việt Nam cho trường hợp này vẫn đang được xác nhận (VN-Q12).",
     'receiptDiscount.vatBill':
@@ -7603,9 +7613,9 @@ export default language({
     'receiptDiscount.vatBillPosted':
       'Thuế GTGT của hóa đơn này, sau khi trừ chiết khấu nếu có, được tính vào giá gốc của hàng nhận theo {receipt}. Giá gốc đã thay đổi: {where}.',
     'receiptDiscount.vatNote':
-      'Hóa đơn điều chỉnh giảm này nhận lại {rated} đơn vị hàng nhận theo {receipt}, cùng với thuế GTGT mà hóa đơn mua đã tính vào giá gốc. Giá gốc thay đổi: {where}.',
+      'Chứng từ trả lại hàng mua này nhận lại {rated} đơn vị hàng nhận theo {receipt}, cùng với thuế GTGT mà hóa đơn mua đã tính vào giá gốc. Giá gốc thay đổi: {where}.',
     'receiptDiscount.vatNotePosted':
-      'Hóa đơn điều chỉnh giảm này đã nhận lại {rated} đơn vị hàng nhận theo {receipt}, cùng với thuế GTGT mà hóa đơn mua đã tính vào giá gốc. Giá gốc đã thay đổi: {where}.',
+      'Chứng từ trả lại hàng mua này đã nhận lại {rated} đơn vị hàng nhận theo {receipt}, cùng với thuế GTGT mà hóa đơn mua đã tính vào giá gốc. Giá gốc đã thay đổi: {where}.',
     'receiptDiscount.vatNoteAtNet':
       '{atNet} đơn vị đã được trả lại nhà cung cấp theo giá đã gồm khoản thuế đó, nên được nhận lại theo giá đó.',
     'receiptDiscount.vatInStock':
@@ -7625,7 +7635,7 @@ export default language({
     'receiptDiscount.notExpense':
       "{account} không phải là tài khoản chi phí. Nếu khoản này đang được phân bổ theo tháng, hoặc là một phần của tài sản, thì lịch phân bổ hoặc nguyên giá tài sản không tự thay đổi: hãy hỏi kế toán.",
     'receiptDiscount.vatBack':
-      '{back} là của hàng đã trả lại nhà cung cấp: khoản này nằm lại ở hàng đã nhận chưa có hóa đơn cho đến khi hóa đơn điều chỉnh giảm nhận lại số hàng đó.',
+      '{back} là của hàng đã trả lại nhà cung cấp: khoản này nằm lại ở hàng đã nhận chưa có hóa đơn cho đến khi chứng từ trả lại hàng mua nhận lại số hàng đó.',
     'receiptDiscount.vatReturn':
       'Phiếu trả hàng này trả lại hàng nhận theo {receipt}, mà hóa đơn của nó đã tính thuế GTGT vào giá gốc. Hàng chưa có hóa đơn được trả trước, theo giá của phiếu nhập; sau đó đến hàng đã có hóa đơn, theo giá đã gồm thuế:',
     'receiptDiscount.vatReturnPosted':

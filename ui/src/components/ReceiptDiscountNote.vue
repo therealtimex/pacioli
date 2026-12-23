@@ -18,6 +18,9 @@
  *
  * Issue 302: with units that were issued to an account, or made into other
  * goods still in stock, a discount too is said place by place.
+ *
+ * Issue 323: a debit note's units still in stock keep their value until they
+ * go back, so none of its amounts are for them. It says how many there are.
  */
 import { computed } from 'vue';
 import { amt } from '../lib/format';
@@ -41,6 +44,10 @@ const once = (field: 'rated' | 'atNet') => {
   for (const r of props.discount.rows) seen.set(r.item, r[field] ?? 0);
   return [...seen.values()].reduce((a, n) => a + n, 0);
 };
+/** Issue 323: a debit note's units still in stock, over all places. */
+const noted = computed(() =>
+  props.discount.rows.reduce((a, r) => a + (r.noted ?? 0), 0)
+);
 /** Issue 302: some of it is on an account, or on goods made of the units. */
 const elsewhere = computed(() =>
   props.discount.rows.some((r) => r.issued?.length || r.made?.length)
@@ -104,6 +111,10 @@ const lead = computed(() => {
       }${posted()}`,
       { receipt: props.discount.receipt }
     );
+  if (props.discount.kind === 'note' && !once('rated'))
+    return t(`receiptDiscount.noteFor${posted()}`, {
+      receipt: props.discount.receipt,
+    });
   if (props.discount.vat)
     return t(
       `receiptDiscount.${
@@ -161,6 +172,13 @@ const lead = computed(() => {
   <div data-test="receipt-discount">
     <Notice level="note">
       <p data-test="receipt-discount-lead">{{ lead }}</p>
+      <p
+        v-if="discount.kind === 'note' && noted"
+        class="mt-1 text-sm"
+        data-test="receipt-discount-noted"
+      >
+        {{ t(`receiptDiscount.noteStays${posted()}`, { noted }) }}
+      </p>
       <p
         v-if="discount.kind === 'note' && once('atNet')"
         class="mt-1 text-sm"

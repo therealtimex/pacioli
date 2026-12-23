@@ -197,6 +197,7 @@ async function withNote(
         sold: moneyToString(p.toSales),
         atNet: p.atNet,
         rated: p.rated,
+        ...(p.noted ? { noted: p.noted } : {}),
         ...wentToView(p),
       })),
     },

@@ -199,6 +199,8 @@ export interface ReceiptDiscount {
     made?: { item: string; location: string; left: number; amount: string }[];
     atNet?: number;
     rated?: number;
+    /** Issue 323: a note's units still in stock there: they keep their value. */
+    noted?: number;
     unbilled?: number;
     billed?: number;
     rate?: string;
