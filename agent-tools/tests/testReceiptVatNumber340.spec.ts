@@ -14,7 +14,8 @@
  * Synthetic companies; all names and figures are made up (rule 9).
  */
 import test from 'tape';
-import { closeAll, make } from './vatCompany287';
+import { handleApprovalsRequest } from '../approverHttp';
+import { closeAll, make, TOKEN } from './vatCompany287';
 
 type Any = any;
 const PI = 'PurchaseInvoice';
@@ -338,6 +339,91 @@ test('no number: the answers say when a bill looks like another', async (t) => {
   t.ok(
     seen(again).some(([rule]: Any) => rule === 'DUPLICATE_BILL'),
     'a second bill from a receipt says so too'
+  );
+});
+
+test('a double bill, cancelled and drafted again: the first bill is still named', async (t) => {
+  const c: Any = await make('tt133', deducts);
+  const b = await billOf(c, await receive(c));
+  await c.post(PI, b.name);
+  const others = (d: Any) =>
+    (d.controlFindings ?? []).map((f: Any) => [f.strength, f.others]);
+  const page = async (name: string) => {
+    const asked = await c.write('request_approval', { schemaName: PI, name });
+    const r = (await handleApprovalsRequest(
+      {
+        method: 'GET',
+        id: asked.approval.id,
+        headers: { authorization: `Bearer ${TOKEN}` },
+      } as Any,
+      { getFyo: () => c.fyo } as Any
+    )) as Any;
+    return others(r.payload.approval);
+  };
+  const first = [['likely', [b.name]]];
+  const second = (await fromList(c)).documents[0];
+  t.deepEqual(others(second), first, 'the list names the receipt’s bill');
+  await c.post(PI, second.name);
+  await c.post(PI, second.name, 'cancel');
+  const third = (await fromList(c)).documents[0];
+  t.deepEqual(
+    [third.replacesCancelled, others(third)],
+    [second.name, first],
+    'the cancelled bill, and the one still in the books'
+  );
+  t.deepEqual(await page(third.name), first, 'the approval names it too');
+  const { findings } = await c.read('get_control_findings', {
+    fromDate: '2026-08-01',
+    toDate: '2026-08-31',
+    status: 'all',
+  });
+  t.deepEqual(
+    findings.map((f: Any) => [
+      f.strength,
+      f.status,
+      f.subject.map((s: Any) => s.name),
+    ]),
+    [
+      ['exact', 'resolved', [second.name, third.name]],
+      ['likely', 'open', [b.name, third.name]],
+    ],
+    'the check: one matter is settled, the other is open'
+  );
+  await c.post(PI, b.name, 'cancel');
+  t.deepEqual(
+    await page(third.name),
+    [],
+    'nothing to say once only the new bill is left'
+  );
+});
+
+test('two live bills with one number: named once, by the number', async (t) => {
+  const c: Any = await make('tt133', deducts);
+  const bill = () => c.bill({ supplierReference: 'HD-77' });
+  const one = await bill();
+  const two = await bill();
+  t.deepEqual(
+    (two.controlFindings ?? []).map((f: Any) => [f.strength, f.others]),
+    [['exact', [one.name]]],
+    'not also as a bill that looks like it'
+  );
+});
+
+test('two equal parts of one invoice are no double bill, also after a cancel', async (t) => {
+  const c: Any = await make('tt133', deducts);
+  const vat = { ...VAT, invoiceDate: DATE };
+  const one = await billOf(c, await receive(c), vat);
+  await c.post(PI, one.name);
+  const receipt = await receive(c);
+  const part = { ...vat, partOfInvoice: true };
+  const wrong = await billOf(c, receipt, part);
+  await c.post(PI, wrong.name);
+  await c.post(PI, wrong.name, 'cancel');
+  const two = await billOf(c, receipt, part);
+  t.deepEqual(
+    [two.invoiceNumber, two.controlFindings],
+    [one.invoiceNumber, undefined],
+    'each has a goods receipt of its own'
   );
 });
 

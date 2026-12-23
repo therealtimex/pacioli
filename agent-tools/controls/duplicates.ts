@@ -14,7 +14,8 @@
  *   - the supplier's bill number (#238's supplierBillKey: tax id, else the
  *     party, + the number as compared), for a bill with no e-invoice key.
  *   Bills sharing a key are joined transitively.
- * - likely, for bills in no exact group: the same supplier (party, or two
+ * - likely, for bills in no exact group, and for the one live bill of a
+ *   resolved one: the same supplier (party, or two
  *   parties with the same tax id), the same currency and grand total in it,
  *   seller's dates at most 7 days apart, and not when both name purchase
  *   receipts (or orders) and those differ. Joined transitively.
@@ -432,20 +433,26 @@ function billFindings(bills: Bill[]): Finding[] {
   bills.forEach((b, i) =>
     b.keys.forEach((k) => byKey.set(k.key, [...(byKey.get(k.key) ?? []), i]))
   );
+  const isLive = (i: number) =>
+    !['cancelled', 'returned'].includes(billState(bills[i]));
   const exactJoins: [number, number][] = [];
   for (const [key, all] of byKey) {
     // Issue 340: the parts of one invoice repeat nothing: the first stands
     // for them all.
-    const live = all.filter(
-      (i) => !['cancelled', 'returned'].includes(billState(bills[i]))
-    );
+    const live = all.filter(isLive);
     const parts =
       key.startsWith('einvoice:') && areParts(live.map((i) => bills[i]));
     const idx = parts ? all.filter((i) => !live.slice(1).includes(i)) : all;
     for (let j = 1; j < idx.length; j++) exactJoins.push([idx[0], idx[j]]);
   }
   const exact = groupsOf(bills.length, exactJoins);
-  const inExact = new Set(exact.flat());
+  // A settled group's one live bill is compared like any other: it can still
+  // repeat a bill without the key, such as one made from a goods receipt.
+  const inExact = new Set(
+    exact.flatMap((g) =>
+      g.filter(isLive).length > 1 ? g : g.filter((i) => !isLive(i))
+    )
+  );
 
   // Likely: only bills with the same currency and total can match.
   const bucket = new Map<string, number[]>();
