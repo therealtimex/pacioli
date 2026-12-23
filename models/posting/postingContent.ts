@@ -58,6 +58,9 @@ import { invoiceNowContent } from 'models/baseModels/Invoice/invoiceNow';
  * 12. (issue 301) an entry that moves a bill's part to a later year: +
  *    `yearMoveOf` and `yearMoveAfter` (models/inventory/yearMoveEntries.ts).
  *    Only when set, not shaped, as einvoice.
+ * 13. (issue 340) a Vietnamese VAT invoice's own key: + `invoiceSeries` and
+ *    `invoiceNumber`, on a bill or a sale. Only when set, not shaped, as
+ *    einvoice.
  * Content recorded in an earlier shape is checked in that shape:
  * postingContentInShapeOf drops the listed fields the stored snapshot
  * lacks, and only those (agent-tools/approvals.ts contentMatches).
@@ -251,6 +254,13 @@ function invoiceContent(doc: Doc): PostingContent {
     ...(doc.supplierReference
       ? { supplierReference: str(doc.supplierReference) }
       : {}),
+    // Pacioli (issue 340): the series and number of a Vietnamese VAT invoice,
+    // as stored (the tools and imports store them without spaces, in
+    // capitals, the number without leading zeros), only when set, as
+    // supplierReference: which invoice the bill, or a sale issued elsewhere,
+    // is. Not shaped fields: one set after approval must show.
+    ...(doc.invoiceSeries ? { invoiceSeries: str(doc.invoiceSeries) } : {}),
+    ...(doc.invoiceNumber ? { invoiceNumber: str(doc.invoiceNumber) } : {}),
     makeAutoPayment: bool(doc.makeAutoPayment),
     makeAutoStockTransfer: bool(doc.makeAutoStockTransfer),
     discountAmount: money(doc.discountAmount),

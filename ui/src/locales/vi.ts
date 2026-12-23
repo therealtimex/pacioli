@@ -16,6 +16,8 @@ export default language({
     'field.receivedByPeppol': 'Nhận qua Peppol',
     'field.supplierDocumentUuid': 'UUID chứng từ nhà cung cấp',
     'field.supplierReference': 'Số hóa đơn của nhà cung cấp',
+    'field.invoiceSeries': 'Ký hiệu hóa đơn GTGT',
+    'field.invoiceNumber': 'Số hóa đơn GTGT',
     'field.documentUuid': 'UUID chứng từ',
     'invoiceNow.identityIndividual': 'Cá nhân (NA trong tệp)',
     'invoiceNow.identityMissing': 'Chưa lưu',

@@ -406,7 +406,7 @@ const purchaseFields = {
     s.string({
       max: 40,
       description:
-        "Issue 242, a company in Vietnam: the series (ký hiệu) of the seller's VAT invoice, with or without the template digit (1C26TAA or C26TAA). Stored without spaces, in capitals. Give it with invoiceNumber. A bill already in the books for the same seller's tax code, series (either way) and number, from a list, e-invoice XML, a receipt or typed, is refused as CONFLICT with details.document; a cancelled one doesn't count. Leave both out when the bill has no VAT invoice.",
+        "Issue 242, a company in Vietnam: the series (ký hiệu) of the seller's VAT invoice, with or without the template digit (1C26TAA or C26TAA). Stored without spaces, in capitals. Give it with invoiceNumber. A bill already in the books for the same seller's tax code, series (either way) and number, from a list, e-invoice XML, a receipt or typed, is refused as CONFLICT with details.document; a cancelled one doesn't count. Leave both out when the bill has no VAT invoice. Signed with the approval only when set (issue 340), as invoiceNumber is, so changing either after the request makes the approval stale.",
     })
   ),
   invoiceNumber: s.optional(

@@ -17,6 +17,8 @@ export default language({
     'field.receivedByPeppol': 'Received through Peppol',
     'field.supplierDocumentUuid': 'Supplier document UUID',
     'field.supplierReference': 'Supplier’s bill number',
+    'field.invoiceSeries': 'VAT invoice series (ký hiệu)',
+    'field.invoiceNumber': 'VAT invoice number (số hóa đơn)',
     'field.documentUuid': 'Document UUID',
     'invoiceNow.identityIndividual': 'Individual (NA in the file)',
     'invoiceNow.identityMissing': 'Not recorded',

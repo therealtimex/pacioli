@@ -2586,6 +2586,10 @@ export function documentView(
     // only when set).
     if (schemaName === 'PurchaseInvoice')
       field('field.supplierReference', c.supplierReference);
+    // Issue 340: the VAT invoice's series and number, as signed (in the
+    // content only when set), on a bill or a sale issued elsewhere.
+    field('field.invoiceSeries', c.invoiceSeries);
+    field('field.invoiceNumber', c.invoiceNumber);
 
     if (c.isReturn) field('field.returnAgainst', c.returnAgainst ?? '—');
     // task rsn: a note's reason, as signed (in the content only when set;

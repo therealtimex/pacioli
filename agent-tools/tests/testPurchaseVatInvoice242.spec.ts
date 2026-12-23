@@ -147,9 +147,10 @@ test('typed with its VAT invoice: stored as the imports store it', async (t) => 
   const doc = await fyo.doc.getDoc('PurchaseInvoice', out.name);
   const content = postingContent(doc);
   t.ok(
-    !JSON.stringify(content).includes('1C26TKK') &&
+    content.invoiceSeries === '1C26TKK' &&
+      content.invoiceNumber === '100' &&
       contentHashOf(content) === out.contentHash,
-    'they post nothing: the approval content leaves them out'
+    'signed as stored, since issue 340'
   );
 });
 
