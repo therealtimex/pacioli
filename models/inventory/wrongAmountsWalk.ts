@@ -49,6 +49,14 @@ export interface Walked {
   /** Units there at the end. */
   left: { place: string; piece: Piece }[];
   joint: string[][];
+  /** At average cost: what is right on the cost, by the goods it is for. */
+  costs: {
+    kind: 'right' | 'whole';
+    goods: string;
+    account: string;
+    year: string;
+    amount: number;
+  }[];
 }
 
 interface Sale {
@@ -110,7 +118,7 @@ export async function walk(
   later: (a: string, b: string) => Promise<string>,
   average: boolean
 ): Promise<Walked> {
-  const out: Walked = { gone: [], left: [], joint: [] };
+  const out: Walked = { gone: [], left: [], joint: [], costs: [] };
   const at = new Map<string, Piece[]>();
   const came = new Map<string, number>();
   const carried = new Map<string, Piece[]>();
@@ -198,7 +206,13 @@ export async function walk(
     .sort((a, b) => (isEarlier(a, b) ? -1 : 1));
   type Paper = typeof papers[number];
   const turn = (x: Paper) =>
-    x.isNote ? credit(x) : 'isAgain' in x ? again(x) : put(x as Paper & Put);
+    x.g.notesRead && (x.isNote || 'isAgain' in x)
+      ? undefined
+      : x.isNote
+      ? credit(x)
+      : 'isAgain' in x
+      ? again(x)
+      : put(x as Paper & Put);
   for (const e of rows) {
     while (papers.length && isEarlier(papers[0], e))
       await turn(papers.shift()!);
@@ -474,6 +488,7 @@ export async function walk(
   ) {
     add(leadOf(goods)![kind].cost, `${account}\u0000${year}`, amount);
     add(costs[kind], JSON.stringify([goods, account]), amount);
+    out.costs.push({ kind, goods, account, year, amount });
   }
 
   /** Units of a receipt still here, by place. */

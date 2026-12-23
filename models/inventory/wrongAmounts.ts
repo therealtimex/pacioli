@@ -59,6 +59,7 @@ import type {
 } from './wrongAmountsParts';
 import { cancelledBills, postedOf, readLines } from './wrongAmountsRead';
 export { hasMixedReturn } from './wrongAmountsRead';
+import { putNotesRight, readNotes } from './wrongAmountsNotes';
 import { walk } from './wrongAmountsWalk';
 import type { Walked } from './wrongAmountsWalk';
 export type { CantTell, WrongAmounts } from './wrongAmountsParts';
@@ -188,6 +189,7 @@ export async function wrongAmounts(
     items.has(e.item)
   );
   await readLines(fyo, receipts, items, byName, yearOf, average);
+  await readNotes(fyo, receipts, entries, toDate, yearOf);
   const walked = await walk(fyo, entries, receipts, later, average);
 
   // What the bills and notes put on goods gone, where those left.
@@ -231,7 +233,10 @@ export async function wrongAmounts(
     add(r.cost, `${to}\u0000${left > from ? left : from}`, amount);
   }
   await postedOf(fyo, receipts, account, followed, byName, yearOf);
-  for (const r of receipts.values()) rightOf(r, average ? null : walked);
+  for (const r of receipts.values()) {
+    rightOf(r, average ? null : walked);
+    putNotesRight(r, walked, average);
+  }
   return result(fyo, receipts, walked, average);
 }
 
@@ -250,7 +255,8 @@ function rightOf(r: Receipt, walked: Walked | null): void {
     const up = g.lines.reduce((a, l) => a + l.up, 0);
     if (!up) continue;
     const unbilled = near(units - billed);
-    if (unbilled < 0 || unbilled > g.sent) r.cant ??= 'partlyBilled';
+    if (!g.notesRead && (unbilled < 0 || unbilled > g.sent))
+      r.cant ??= 'partlyBilled';
     if (
       walked &&
       g.lines.length > 1 &&
@@ -259,6 +265,7 @@ function rightOf(r: Receipt, walked: Walked | null): void {
       const each = new Set(g.lines.map((_, i) => near(perUnit(key, i))));
       if (each.size > 1) r.cant ??= 'lines';
     }
+    if (g.notesRead) continue;
     const noted = near(g.noted.back + g.noted.here);
     r.rightOpen +=
       near(g.sent - unbilled - noted) * (walked ? perUnit(key, 0) : eachOf(g));

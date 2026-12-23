@@ -127,6 +127,16 @@ export interface Goods {
   notes: { date: string; created: string; units: number }[];
   /** Units its notes credited, and of those, by day, what was where. */
   noted: { back: number; here: number; gone: number };
+  /** Instead of `noted`, where that can't be told by day (issue 348). */
+  notesRead?: NotesRead;
+}
+
+/** Issue 348: what debit notes left, from what they posted. */
+export interface NotesRead {
+  /** Units still in stock, off goods received, not yet invoiced. */
+  here: number;
+  /** Units gone, off the cost. */
+  off: { account: string; year: string; units: number }[];
 }
 
 export interface Right {
