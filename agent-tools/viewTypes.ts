@@ -829,6 +829,8 @@ export interface ApprovalView {
   vatOnDirectSale?: VatOnDirectSaleView;
   /** Issue 287: a bill's VAT that is part of its cost. Display only. */
   vatInCost?: VatInCostView;
+  /** Issue 330: VAT a sale kept from a cancelled bill. Display only. */
+  keptVat?: KeptVatView;
   /** Issue 265: a cooperative's distribution draft. Display only. */
   distributionSplit?: DistributionSplitNoteView;
   /** Issue 265: a sale that counts with a member. Display only. */
@@ -971,6 +973,18 @@ export interface VatInCostView {
   earlierYear: string | null;
   /** The agent's words. */
   message: string;
+}
+
+/** Issue 330: agent-tools/keptVatNote.ts, on the bill entered again. */
+export interface KeptVatView {
+  /** The cancelled bills, and the documents that kept their VAT. */
+  bills: string[];
+  documents: { schemaName: string; name: string }[];
+  /** What this bill puts back on the goods in stock; null for nothing. */
+  amount: string | null;
+  /** For some goods it can't be told: posted as for any other bill. */
+  unknown: boolean;
+  words: { en: string; vi: string; pl: string };
 }
 
 /** Issue 258: agent-tools/vatCut.ts VatCutNote. */
@@ -1568,6 +1582,8 @@ export interface BatchView {
   } & VatOnDirectSaleView)[];
   /** Issue 287: as vatInCost, by document. Display only. */
   vatsInCost?: ({ schemaName: string; name: string } & VatInCostView)[];
+  /** Issue 330: as keptVat, by document. Display only. */
+  keptVats?: ({ schemaName: string; name: string } & KeptVatView)[];
   /** Issue 265: its cooperative distributions. Display only. */
   distributionSplits?: ({
     schemaName: string;

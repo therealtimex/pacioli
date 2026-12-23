@@ -30,6 +30,7 @@ import { refundedAmong } from './refunds';
 import { stockLinksOf } from './stockLinkView';
 import { readTaxRows } from './taxRowRates';
 import { vatCutField } from './vatCut';
+import { keptVatField } from './keptVatNote';
 import { vatInCostField } from './vatInCost';
 import { vatOnDirectSaleField } from './vatOnDirectSale';
 import { vatNotDeductedField } from './vatNotDeducted';
@@ -404,6 +405,8 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     ...(await vatInCostField(doc)),
     // Issue 321: VAT on a sale of a company that pays it on revenue.
     ...(await vatOnDirectSaleField(doc)),
+    // Issue 330: VAT that a sale kept from its receipt's cancelled bill.
+    ...(await keptVatField(doc)),
     outstandingAmount: submitted ? moneyToString(doc.outstandingAmount) : null,
     // Issue #5: a foreign-currency invoice's amounts above are in its
     // currency except outstandingAmount (company currency); the company

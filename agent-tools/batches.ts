@@ -23,7 +23,7 @@
  */
 import { memberAgreementOf } from './linePurpose';
 import { openingBeside } from './openings';
-import type { OpeningBesideView } from './viewTypes';
+import type { KeptVatView, OpeningBesideView } from './viewTypes';
 import { remittanceRefusedWords } from './remittance';
 import { AsyncLocalStorage } from 'async_hooks';
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
@@ -223,6 +223,7 @@ import {
   vatWrongSideOf,
 } from './vatSide';
 import { VatCutNote, vatCutNote } from './vatCut';
+import { keptVatNote } from './keptVatNote';
 import { VatInCostNote, vatInCostNote } from './vatInCost';
 import { VatNotDeductedNote, vatNotDeductedNote } from './vatNotDeducted';
 import { VatOnDirectSaleNote, vatOnDirectSaleNote } from './vatOnDirectSale';
@@ -1983,6 +1984,8 @@ export async function describeBatch(
   // Issue 287: as the single approval's vatInCost.
   const vatsInCost: ({ schemaName: string; name: string } & VatInCostNote)[] =
     [];
+  // Issue 330: as the single approval's keptVat.
+  const keptVats: ({ schemaName: string; name: string } & KeptVatView)[] = [];
   // Issue 265: as the single approval's distributionSplit, display only.
   const undecidedOrApproved =
     batch.status === 'pending' || batch.status === 'approved';
@@ -2041,6 +2044,8 @@ export async function describeBatch(
       if (onSale) vatsOnDirectSales.push({ schemaName, name, ...onSale });
       const inCost = await vatInCostNote(doc);
       if (inCost) vatsInCost.push({ schemaName, name, ...inCost });
+      const kept = await keptVatNote(doc);
+      if (kept) keptVats.push({ schemaName, name, ...kept });
       const split = undecidedOrApproved
         ? await distributionSplitNote(doc)
         : null;
@@ -2287,6 +2292,7 @@ export async function describeBatch(
     ...(vatsNotDeducted.length ? { vatsNotDeducted } : {}),
     ...(vatsOnDirectSales.length ? { vatsOnDirectSales } : {}),
     ...(vatsInCost.length ? { vatsInCost } : {}),
+    ...(keptVats.length ? { keptVats } : {}),
     ...(distributionSplits.length ? { distributionSplits } : {}),
     ...(memberAgreementsMissing.length ? { memberAgreementsMissing } : {}),
     // Issue 237: how many documents have open control findings; absent

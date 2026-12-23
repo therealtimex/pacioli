@@ -34,6 +34,7 @@ import {
   splitPosted,
 } from './receiptDiscount';
 import { debitNotesLess } from './receiptDiscountCorrection';
+import type { OutPart } from './keptVat';
 import { unitsGone } from './receiptUnits';
 import type { UnitsOut } from './receiptUnits';
 import { postedBefore } from './stockOrder';
@@ -107,7 +108,14 @@ interface Posted {
   /** A debit note takes units of its invoice back: it bills none. */
   note: boolean;
   receipt: string;
-  parts: { key: string; item: string; units: number; amount: Money }[];
+  parts: {
+    key: string;
+    item: string;
+    units: number;
+    amount: Money;
+    /** Issue 330: what each outflow gets, when the bill says it itself. */
+    outs?: OutPart[];
+  }[];
 }
 
 /**
@@ -200,11 +208,25 @@ async function walk(
         returns
       );
       for (const p of doc.parts) {
+        for (const x of p.outs ?? [])
+          out.push({
+            referenceType: doc.referenceType,
+            referenceName: doc.referenceName,
+            date: d.date,
+            created: d.created,
+            item: p.item,
+            batch: p.key.split('\u0000')[1],
+            out: x.out,
+            units: x.units,
+            before: 0,
+            amount: x.amount,
+          });
         const own = `${doc.invoice}\u0000${p.key}`;
         const before = (doc.note ? noted.get(own) : billed.get(p.key)) ?? 0;
         if (doc.note) noted.set(own, round(before + p.units));
         else billed.set(p.key, round(before + p.units));
         if (!doc.note && !begins.has(own)) begins.set(own, before);
+        if (p.outs) continue;
         let skip = doc.note ? round(before + (begins.get(own) ?? 0)) : before;
         // `units` comes from amounts: a hair off is all of them.
         const isRest = (n: number) => n > 1e-4;
@@ -344,18 +366,31 @@ async function documentsOf(
         ![account, settings?.stockInHand, i.account].includes(r.account);
       if (r.account === cost || other) candidates.add(i.name);
     }
+  // Issue 330: one that follows a cancelled bill may have amounts on goods
+  // gone that make nothing together, or VAT of the other on an account.
+  if (mine.length)
+    for (const r of (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+      fields: ['backReference'],
+      filters: { cancelled: true, vatPostedTo: 'Cost' },
+    })) as { backReference: string | null }[])
+      for (const i of mine)
+        if (!i.returnAgainst && i.backReference === r.backReference)
+          candidates.add(i.name);
 
   const keyOf = (item: string, batch: string) => `${item}\u0000${batch}`;
   const billParts = (
     parts: Awaited<ReturnType<typeof receiptDiscountParts>>
   ): Posted['parts'] =>
     parts
-      .filter((p) => !p.sold.isZero())
+      .filter((p) => p.outs?.length || !p.sold.isZero())
       .map((p) => ({
         key: keyOf(p.item, p.batch),
         item: p.item,
-        units: round((p.units * p.sold.float) / p.discount.float),
+        units: p.outs
+          ? round(p.units - p.left)
+          : round((p.units * p.sold.float) / p.discount.float),
         amount: p.sold.neg(),
+        ...(p.outs ? { outs: p.outs } : {}),
       }));
 
   const out: Found[] = mine
