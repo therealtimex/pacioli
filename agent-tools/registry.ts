@@ -277,6 +277,7 @@ import {
   getTrialBalanceTT133Tool,
   getVatInvoiceListTool,
 } from './tools/vnReports';
+import { getPurchaseVatCheckTool } from './tools/purchaseVat';
 import { getVatReturnTool } from './tools/vatReturn';
 import { getGstF5ReturnTool } from './tools/sgGstF5';
 import { getSgGstListingsTool } from './tools/sgGstListings';
@@ -736,6 +737,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getLandlordTaxTool,
     getVatInvoiceListTool,
     getVatReturnTool,
+    // Issue 287: purchases whose VAT isn't where the method puts it.
+    getPurchaseVatCheckTool,
     // #120 SG7: Singapore's GST F5 return, read-only (preview).
     getGstF5ReturnTool,
     getSgGstListingsTool,

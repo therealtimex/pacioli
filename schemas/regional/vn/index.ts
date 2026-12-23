@@ -16,6 +16,7 @@ import Party from './Party.json';
 import PurchaseInvoiceItem from './PurchaseInvoiceItem.json';
 import SalesInvoice from './SalesInvoice.json';
 import SalesInvoiceItem from './SalesInvoiceItem.json';
+import VatMethod from './VatMethod.json';
 import VndRate from './VndRate.json';
 import VndStatementRate from './VndStatementRate.json';
 import TaxFilingChoice from './TaxFilingChoice.json';
@@ -63,6 +64,7 @@ export default [
   CitReturnChoice,
   CooperativeAgreement,
   CooperativeMark,
+  VatMethod,
   CooperativeRevenueChoice,
   CooperativeYearStatement,
   FctReturnChoice,

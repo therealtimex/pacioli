@@ -2,8 +2,8 @@
  * Pacioli (issue 287, task wo1): a journal entry draft that puts VAT on
  * account 133 as VAT to deduct, in a company that can't deduct it on the
  * entry's date: a micro-enterprise paying VAT as a percentage of revenue (tax
- * groups 1 and 2), a household business, a landlord. That VAT belongs in the
- * cost.
+ * groups 1 and 2), a household business, a landlord, a company on the direct
+ * method. That VAT belongs in the cost.
  *
  * A purchase invoice needs no such note: its VAT is posted to its lines
  * (models/baseModels/Invoice/vatInCost.ts, and vatInCost.ts here for what is
@@ -14,21 +14,20 @@
  * it, nothing is refused, and what the draft posts is as before.
  *
  * A company whose VAT method isn't known gets no note: a micro-enterprise
- * with no group set on the day, and companies of other types.
+ * with no group set on the day, and another company that hasn't saved it.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import type { Money } from 'pesa';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
-import { organizationTypeOn } from 'models/organizationType';
 import { ModelNameEnum } from 'models/types';
+import { whoCannotDeductOn } from 'models/vatMethod';
 import { householdTaxStatusOn } from './household';
-import { microTaxGroupOn } from './micro';
 import { dateToISO, moneyToString } from './money';
 
 /** Who can't deduct input VAT, and what follows from it. */
 export interface NoDeduction {
-  who: 'micro' | 'household' | 'landlord';
+  who: 'micro' | 'household' | 'landlord' | 'direct';
   /** The micro-enterprise's tax group on the day (1 or 2), else null. */
   group: number | null;
   /** The income tax is on profit, so a cost left out makes it too high. */
@@ -51,17 +50,15 @@ export async function noDeductionOn(
   fyo: Fyo,
   day: string
 ): Promise<NoDeduction | null> {
-  const type = await organizationTypeOn(fyo, day);
-  if (type === 'micro') {
-    const row = (await microTaxGroupOn(fyo, day)).inForce;
-    if (!row || row.vat === 'deduction') return null;
+  const by = await whoCannotDeductOn(fyo, day);
+  if (!by) return null;
+  if (by.who === 'micro')
     return {
       who: 'micro',
-      group: row.group,
-      incomeTax: row.cit === 'taxableIncome',
+      group: by.group.group,
+      incomeTax: by.group.cit === 'taxableIncome',
     };
-  }
-  if (type === 'household') {
+  if (by.who === 'household') {
     const status = (await householdTaxStatusOn(fyo, day)).inForce?.status;
     return {
       who: 'household',
@@ -69,9 +66,7 @@ export async function noDeductionOn(
       incomeTax: status === 'taxableIncome',
     };
   }
-  if (type === 'landlord')
-    return { who: 'landlord', group: null, incomeTax: false };
-  return null;
+  return { who: by.who, group: null, incomeTax: by.who === 'direct' };
 }
 
 /** The accounts under 133 among these. */
@@ -104,6 +99,7 @@ const WHO: Record<NoDeduction['who'], (group: number | null) => string> = {
     )})`,
   household: () => 'This is a household business',
   landlord: () => 'This is a landlord',
+  direct: () => 'This company is on the direct VAT method',
 };
 
 /** "This is a household business, so it can't deduct the VAT on purchases." */

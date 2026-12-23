@@ -422,6 +422,7 @@ The answer gives `changed`, `actionId` (the first action recorded, or `null`) an
 | `companyContact` | the company's contact details (#129) | `set_company_contact` |
 | `einvoice` | Vietnam: the e-invoice template and series (#114) | `set_einvoice_settings` |
 | `microTaxGroup` | Vietnam, a micro-enterprise: its tax group from a day (#116) | `set_micro_tax_group` |
+| `vatMethod` | Vietnam, any other company (not a micro-enterprise, a household business or a landlord): its VAT method from a day, `deduction` or `direct` (#287) | `set_vat_method` |
 | `microBusinessKinds` | Vietnam, a micro-enterprise: the kind of business of each business line, for a year (#116) | `set_micro_business_kinds` |
 | `cooperativeRevenueChoice` | Vietnam, a cooperative: year-specific attestation of revenue-method eligibility, business-line kind and exemption reason/basis, and identified 515 interest vouchers (#216) | `set_cooperative_revenue_choice` |
 | `householdTaxStatus` | Vietnam, a household business: its tax status from a day (#112) | `set_household_tax_status` |

@@ -248,6 +248,7 @@ export function postingDifference(
   now: string;
   moved?: MoneyMoved;
   vatInCost?: VatMoved;
+  vatDeducted?: VatMoved;
   discountMoved?: DiscountMoved;
 } | null {
   const now = hasDimensions(approved) ? current : withoutDimensions(current);
@@ -277,6 +278,7 @@ export function postingDifference(
       now: side(y),
       ...moneyMovedOnly(approved, now, format),
       ...vatMovedOnly(approved, now, format),
+      ...vatDeductedOnly(approved, now, format),
       ...discountMovedOnly(approved, now, format),
     };
   }
@@ -452,6 +454,19 @@ function vatMovedOnly(
 }
 
 /**
+ * The other way round (part 2b): it was in the cost, and goes to 133, since
+ * the owner saved the deduction method.
+ */
+function vatDeductedOnly(
+  approved: PostingLine[],
+  now: PostingLine[],
+  format: (amount: string) => string
+): { vatDeducted?: VatMoved } {
+  const { vatInCost } = vatMovedOnly(now, approved, format);
+  return vatInCost ? { vatDeducted: vatInCost } : {};
+}
+
+/**
  * Issue 302: a purchase invoice asked for while the discount on goods that had
  * left their warehouse came off the cost of goods sold, all of it.
  */
@@ -525,19 +540,38 @@ export function vatMovedWords(
   v: VatMoved,
   asked: 'approved' | 'requested'
 ): string {
-  return `Pacioli now posts VAT this company can't deduct in the cost. It was ${asked} with ${v.amount} on ${v.account}; that now goes into the cost of what was bought. What is owed to the supplier is the same.`;
+  return `VAT this company can't deduct goes into the cost. Since then, Pacioli was updated, or the VAT method or tax group in Settings was changed. It was ${asked} with ${v.amount} on ${v.account}; that now goes into the cost of what was bought. What is owed to the supplier is the same.`;
 }
 
-/** The words of a change Pacioli made itself, by document; else null. */
+/** A batch item's state when that is what changed (batches.ts). */
+export const VAT_DEDUCTED = 'posts its VAT to be deducted';
+
+/** Why, for the person deciding or posting. */
+export function vatDeductedWords(
+  v: VatMoved,
+  asked: 'approved' | 'requested'
+): string {
+  return `The company can now deduct this bill's VAT: the VAT method or tax group in Settings was changed since. It was ${asked} with the VAT in the cost; ${v.amount} now goes to ${v.account}. What is owed to the supplier is the same.`;
+}
+
+/**
+ * The words of a change Pacioli made itself, or the owner made in Settings, by
+ * document; else null.
+ */
 export function ownChangeWords(
   schemaName: string,
-  d: Pick<PostingDifference, 'moved' | 'vatInCost' | 'discountMoved'>,
+  d: Pick<
+    PostingDifference,
+    'moved' | 'vatInCost' | 'vatDeducted' | 'discountMoved'
+  >,
   asked: 'approved' | 'requested'
 ): string | null {
   if (d.moved && schemaName === 'Payment')
     return moneyMovedWords(d.moved, asked);
   if (d.vatInCost && schemaName === 'PurchaseInvoice')
     return vatMovedWords(d.vatInCost, asked);
+  if (d.vatDeducted && schemaName === 'PurchaseInvoice')
+    return vatDeductedWords(d.vatDeducted, asked);
   if (d.discountMoved && schemaName === 'PurchaseInvoice')
     return discountMovedWords(d.discountMoved, asked);
   return null;

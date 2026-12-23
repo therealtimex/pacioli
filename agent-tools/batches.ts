@@ -212,6 +212,7 @@ import {
   orRefusal,
   parsePosting,
   MONEY_MOVED,
+  VAT_DEDUCTED,
   VAT_IN_COST,
   DISCOUNT_MOVED,
   postingDifference,
@@ -2954,6 +2955,8 @@ async function itemState(
       ? MONEY_MOVED
       : differs.vatInCost && item.schemaName === ModelNameEnum.PurchaseInvoice
       ? VAT_IN_COST
+      : differs.vatDeducted && item.schemaName === ModelNameEnum.PurchaseInvoice
+      ? VAT_DEDUCTED
       : differs.discountMoved &&
         item.schemaName === ModelNameEnum.PurchaseInvoice
       ? DISCOUNT_MOVED

@@ -2,9 +2,9 @@
  * Pacioli (issue 287): the input VAT of a company that can't deduct it.
  *
  * A micro-enterprise paying VAT as a percentage of revenue (Circular 58/2026,
- * tax groups 1 and 2), a household business and an individual landlord don't
- * deduct the VAT on what they buy (VAT Law 48/2024, Art. 11 and 12): it is
- * part of the cost. Their bill keeps its lines, tax rows and total as the
+ * tax groups 1 and 2), a household business, an individual landlord and a
+ * company on the direct method don't deduct the VAT on what they buy (VAT Law
+ * 48/2024, Art. 11 and 12): it is part of the cost. Their bill keeps its lines, tax rows and total as the
  * supplier printed them; only the posting differs. Each line is debited with
  * its share of the VAT, and no row goes to 133, nor is held for it until the
  * bill is paid: paying it moves none (heldTax.ts).
@@ -15,14 +15,14 @@
  *   and never changed. Empty is "posted as before": to 133. A return follows its
  *   bill, whatever the company is by then.
  * - **A company whose method isn't known** posts as before: a
- *   micro-enterprise with no group in force on the day, any other type.
+ *   micro-enterprise with no group in force on the day, or another company
+ *   that hasn't saved its VAT method (models/vatMethod.ts decides).
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { withDbTransaction } from 'models/dbTransaction';
-import { microTaxGroupOn } from 'models/microTaxGroup';
-import { organizationTypeOn } from 'models/organizationType';
 import { ModelNameEnum } from 'models/types';
+import { whoCannotDeductOn } from 'models/vatMethod';
 import type { Money } from 'pesa';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
@@ -32,17 +32,10 @@ import type { Invoice } from './Invoice';
 import { isVietnamCompany } from './vietnamInvoice';
 
 /** True when the company is known not to deduct input VAT on the day. */
-export async function cannotDeductVatOn(
+export const cannotDeductVatOn = async (
   fyo: Fyo,
   day: string
-): Promise<boolean> {
-  if (!isVietnamCompany(fyo)) return false;
-  const type = await organizationTypeOn(fyo, day);
-  if (type === 'household' || type === 'landlord') return true;
-  if (type !== 'micro') return false;
-  const group = (await microTaxGroupOn(fyo, day)).inForce;
-  return !!group && group.vat !== 'deduction';
-}
+): Promise<boolean> => !!(await whoCannotDeductOn(fyo, day));
 
 /** The day the bill's VAT arose. */
 export const vatDayOf = (invoice: Doc): string | null =>
@@ -130,6 +123,16 @@ async function deductibleRows(invoice: Invoice): Promise<Set<number>> {
       ours.has(String(r.account)) || held(String(r.account)) ? [i] : []
     )
   );
+}
+
+/** The accounts under 133, and those that hold VAT for one until payment. */
+export async function inputVatOn(fyo: Fyo) {
+  const ours = await under133(fyo);
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.TaxDetail, {
+    fields: ['parent', 'account', 'payment_account'],
+  })) as TaxTarget[];
+  const holding = rows.filter((d) => heldFor(d, ours)).map((d) => d.account);
+  return { ours, holding: new Set(holding) };
 }
 
 export interface VatInCost {
@@ -224,15 +227,9 @@ export async function vatInCostOf(invoice: Invoice): Promise<VatInCost | null> {
  */
 export async function restoreVatInCost(fyo: Fyo): Promise<string[]> {
   if (!isVietnamCompany(fyo)) return [];
-  const { PurchaseInvoice, TaxDetail, TaxSummary, AccountingLedgerEntry } =
-    ModelNameEnum;
-  const ours = await under133(fyo);
-  const holding = (
-    (await fyo.db.getAllRaw(TaxDetail, {
-      fields: ['parent', 'account', 'payment_account'],
-    })) as TaxTarget[]
-  ).filter((d) => heldFor(d, ours));
-  const accounts = [...new Set([...ours, ...holding.map((d) => d.account)])];
+  const { PurchaseInvoice, TaxSummary, AccountingLedgerEntry } = ModelNameEnum;
+  const { ours, holding } = await inputVatOn(fyo);
+  const accounts = [...new Set([...ours, ...holding])];
   const empty = (
     (await fyo.db.getAllRaw(PurchaseInvoice, {
       fields: ['name'],

@@ -813,7 +813,7 @@ export interface MemberAgreementView {
 
 /** Issue 287: agent-tools/vatNotDeducted.ts VatNotDeductedNote. */
 export interface VatNotDeductedView {
-  who: 'micro' | 'household' | 'landlord';
+  who: 'micro' | 'household' | 'landlord' | 'direct';
   /** The micro-enterprise's tax group on the day, else null. */
   group: number | null;
   /** The income tax is on profit, so it comes out too high. */
@@ -830,7 +830,7 @@ export interface VatNotDeductedView {
 
 /** Issue 287: agent-tools/vatInCost.ts VatInCostNote. */
 export interface VatInCostView {
-  who: 'micro' | 'household' | 'landlord';
+  who: 'micro' | 'household' | 'landlord' | 'direct';
   group: number | null;
   incomeTax: boolean;
   /** The day whose rule applies: the bill's own invoice date, else its date. */

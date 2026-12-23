@@ -69,6 +69,7 @@
  *   GET /api/view/vat-return?period&carriedForwardIn&adjustmentDown
  *       &adjustmentUp&takenOver&investmentOffset&refundRequested
  *                                                get_vat_return (#109)
+ *   GET /api/view/purchase-vat?format              get_purchase_vat_check (#287)
  *   GET /api/view/invoicenow-older-identity?party  #120 inf0 (lic): one
  *                                                party's older invoices whose
  *                                                UEN the owner confirms
@@ -517,6 +518,8 @@ export const VIEW_ROUTES = [
   'vat-invoices',
   // #109 (lead r182 addendum): the VAT, PIT and CIT pages.
   'vat-return',
+  // Issue 287: purchases whose VAT isn't where the VAT method puts it.
+  'purchase-vat',
   'pit-return',
   'cit-quarters',
   // #109 part 3 (agent r184): 03/TNDN.
@@ -1582,6 +1585,10 @@ const vatQuery = s.object({
 // #109 (lead r182 addendum): the tools' own inputs, as text.
 const amountParam = (what: string) =>
   s.optional(s.string({ max: 40, description: what }));
+const purchaseVatQuery = s.object({
+  format: s.optional(s.enum(['json', 'csv'], 'json, the default, or csv.')),
+});
+
 const vatReturnQuery = s.object({
   period: s.string({ max: 7, description: 'YYYY-MM or YYYY-Qn.' }),
   carriedForwardIn: amountParam('[22]'),
@@ -3455,6 +3462,17 @@ const ROUTES: Record<
       query
     );
     return { vatReturn: await read(fyo, 'get_vat_return', defined(q)) };
+  },
+
+  // Issue 287: the tool's answer as it is; csv for the page's download.
+  async 'purchase-vat'(fyo, query) {
+    const q = parse<InferShape<typeof purchaseVatQuery.shape>>(
+      purchaseVatQuery,
+      query
+    );
+    return {
+      purchaseVat: await read(fyo, 'get_purchase_vat_check', defined(q)),
+    };
   },
 
   // #120 SG7: the tool's answer as it is; a refusal is the tool's envelope,

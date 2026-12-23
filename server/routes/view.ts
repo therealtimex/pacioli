@@ -118,6 +118,8 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'vat-invoices': '/api/view/vat-invoices',
   // #109 (lead r182 addendum): the VAT, PIT and CIT pages.
   'vat-return': '/api/view/vat-return',
+  // Issue 287: purchases whose VAT isn't where the VAT method puts it.
+  'purchase-vat': '/api/view/purchase-vat',
   'pit-return': '/api/view/pit-return',
   'cit-quarters': '/api/view/cit-quarters',
   'cit-return': '/api/view/cit-return',

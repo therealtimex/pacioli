@@ -755,8 +755,8 @@ test('sweep 12-19 (Q439 FU 7, Q617 FU 2): a POST with no setting names every one
   );
   t.equal(
     named.length,
-    62,
-    'the 62 settings, including the seven for how a cooperative’s income is split'
+    63,
+    'the 63 settings, including the VAT method and the seven for how a cooperative’s income is split'
   );
 });
 

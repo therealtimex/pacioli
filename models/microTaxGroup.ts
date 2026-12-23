@@ -115,6 +115,28 @@ export async function microTaxGroupOn(fyo: Fyo, asOf: string) {
 }
 
 /**
+ * The start of the books: the first day of the fiscal year that holds the
+ * earlier of the first live ledger row and the year the company was set up for.
+ */
+export async function booksFromDay(
+  fyo: Fyo,
+  /** With no year set up. */
+  otherwise: string = TT58_FIRST_FISCAL_YEAR_START
+): Promise<string> {
+  const setup =
+    toCalendarDate(
+      (await fyo.getValue('AccountingSettings', 'fiscalYearStart')) as
+        | Date
+        | string
+    ) ?? otherwise;
+  const posted = await booksStartDate(fyo);
+  return await fiscalYearStartOn(
+    fyo,
+    posted !== null && posted < setup ? posted : setup
+  );
+}
+
+/**
  * tools r147 (lead, on verifier-2's r146 probe): the first day a tax group
  * may apply from, and why. Circular 58's groups apply from the company's
  * first fiscal year under it (one starting on or after 2026-07-01; before,
@@ -133,17 +155,7 @@ export async function microGroupEarliestFrom(fyo: Fyo): Promise<{
     holding < TT58_FIRST_FISCAL_YEAR_START
       ? await nextFiscalYearStartOn(fyo, holding)
       : holding;
-  const setup =
-    toCalendarDate(
-      (await fyo.getValue('AccountingSettings', 'fiscalYearStart')) as
-        | Date
-        | string
-    ) ?? tt58From;
-  const posted = await booksStartDate(fyo);
-  const booksFrom = await fiscalYearStartOn(
-    fyo,
-    posted !== null && posted < setup ? posted : setup
-  );
+  const booksFrom = await booksFromDay(fyo, tt58From);
   return {
     from: booksFrom > tt58From ? booksFrom : tt58From,
     tt58From,

@@ -421,7 +421,7 @@ test('#287: a request from before: refused with the reason, then asked again', a
   const err = await refused(() => decide(waiting.id));
   t.equal(err?.code, 'APPROVAL_STALE', 'a waiting one can’t be approved');
   t.ok(
-    err?.message.includes("VAT this company can't deduct in the cost"),
+    err?.message.includes("VAT this company can't deduct goes into the cost"),
     err?.message
   );
   t.ok(err?.message.includes('request approval again'));
@@ -471,7 +471,7 @@ test('#287: a request from before: refused with the reason, then asked again', a
     const stop = await refused(submit(name));
     t.equal(stop?.code, 'APPROVAL_STALE', name);
     t.ok(
-      stop?.message.includes("VAT this company can't deduct in the cost"),
+      stop?.message.includes("VAT this company can't deduct goes into the cost"),
       stop?.message
     );
   }

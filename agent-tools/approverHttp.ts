@@ -136,6 +136,11 @@ import {
 } from 'models/companyTimeZone';
 import { microTaxGroupSettings, setMicroTaxGroup } from './micro';
 import {
+  setVatMethod,
+  vatMethodPreviewOf,
+  vatMethodSettings,
+} from './vatMethod';
+import {
   microBusinessKindsSettings,
   setMicroBusinessKinds,
 } from './microRevenueTax';
@@ -1130,6 +1135,20 @@ const settingsSpec = s.object({
       }),
       effectiveFrom: s.date(
         'The day it takes effect (any day: the tax methods change under tax law); earlier days keep the group before it. The company must be micro on that day.'
+      ),
+    })
+  ),
+  // Issue 287: the VAT method of a company whose type or tax group doesn't
+  // decide it, dated (agent-tools/vatMethod.ts); the owner's only.
+  vatMethod: s.optional(
+    s.object({
+      method: s.string({
+        max: 40,
+        description:
+          'deduction (return 01/GTGT) or direct (return 04/GTGT; VAT on purchases goes into the cost). VAT Law 48/2024 Art. 11 and 12.',
+      }),
+      effectiveFrom: s.date(
+        'The day it takes effect: the start of the books or the first of a month. Nothing already posted changes.'
       ),
     })
   ),
@@ -2628,6 +2647,8 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'vat-invoices',
   // #109 (lead r182 addendum): the tax pages read like the VAT lists.
   'vat-return',
+  // Issue 287: posted purchases whose VAT is in the wrong place.
+  'purchase-vat',
   'pit-return',
   'cit-quarters',
   'cit-return',
@@ -3367,6 +3388,7 @@ async function handleDrafting(
           agentDraftsFor: await agentDraftsFor(fyo),
           ...(await organizationTypeSettings(fyo)),
           ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
+          ...(await vatMethodSettings(fyo, await companyToday(fyo))),
           ...(await microBusinessKindsSettings(fyo, await companyToday(fyo))),
           ...(await cooperativeRevenueChoiceSettings(fyo, await companyToday(fyo))),
           ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
@@ -3404,6 +3426,13 @@ async function handleDrafting(
           // core r116: a proposed pair (einvoiceTemplate, einvoiceSeries in
           // the query; an empty one clears), nothing saved; only when asked.
           ...(await einvoicePreviewOf(fyo, request.query)),
+          // Issue 287: what a proposed VAT method would change of what is
+          // there (vatMethod, vatMethodFrom in the query), nothing saved.
+          ...(await vatMethodPreviewOf(
+            fyo,
+            request.query,
+            await companyToday(fyo)
+          )),
         })),
         // agent r208 (Product/UX r156 S3-3): party names for suggestions,
         // only when asked (?parties=<text>; empty text: the first names).
@@ -3545,6 +3574,11 @@ async function handleDrafting(
       input.microTaxGroup === undefined
         ? null
         : await setMicroTaxGroup(fyo, { ...input.microTaxGroup, ...who });
+    // Issue 287: after the type, as the group is.
+    const vatMethod =
+      input.vatMethod === undefined
+        ? null
+        : await setVatMethod(fyo, { ...input.vatMethod, ...who });
     // Task vn12 (issue 116, piece 4): after the type, as the group is.
     const businessKinds =
       input.microBusinessKinds === undefined
@@ -3851,6 +3885,7 @@ async function handleDrafting(
         agentDraftsFor: await agentDraftsFor(fyo),
         ...(await organizationTypeSettings(fyo)),
         ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
+        ...(await vatMethodSettings(fyo, await companyToday(fyo))),
         ...(await microBusinessKindsSettings(fyo, await companyToday(fyo))),
         ...(await cooperativeRevenueChoiceSettings(fyo, await companyToday(fyo))),
         ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
@@ -3969,6 +4004,7 @@ async function handleDrafting(
           draftsFor?.changed ||
           orgType?.changed ||
           taxGroup?.changed ||
+          vatMethod?.changed ||
           // Sweep 12-19 item 40: a kinds-only save said false.
           businessKinds?.changed ||
           cooperativeRevenueChoice?.changed ||
@@ -4028,6 +4064,7 @@ async function handleDrafting(
         draftsFor?.actionId ??
         orgType?.actionId ??
         taxGroup?.actionId ??
+        vatMethod?.actionId ??
         businessKinds?.actionId ??
         cooperativeRevenueChoice?.actionId ??
         taxStatus?.actionId ??
@@ -4083,6 +4120,7 @@ async function handleDrafting(
         draftsFor?.actionId,
         orgType?.actionId,
         taxGroup?.actionId,
+        vatMethod?.actionId,
         businessKinds?.actionId,
         cooperativeRevenueChoice?.actionId,
         taxStatus?.actionId,

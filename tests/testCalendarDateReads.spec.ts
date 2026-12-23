@@ -115,6 +115,7 @@ const READS: Record<string, [number, string]> = {
   ],
   'reports/AccountReport.ts': [1, `${DATE_FIELD} (fiscal year start, end)`],
   'utils/dates.ts': [1, 'storedCalendarDate, for a moment'],
+  'models/vatMethod.ts': [1, `${DATE_FIELD} (effectiveFrom)`],
 };
 
 /**

@@ -1,0 +1,48 @@
+{
+  "name": "VatMethod",
+  "label": "VAT Method",
+  "naming": "autoincrement",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "effectiveFrom",
+      "label": "Effective From",
+      "fieldtype": "Date",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "method",
+      "label": "Method",
+      "fieldtype": "Select",
+      "required": true,
+      "readOnly": true,
+      "options": [
+        { "value": "deduction", "label": "Deduction" },
+        { "value": "direct", "label": "Direct" }
+      ]
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Set By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["effectiveFrom", "method", "approverId"],
+  "keywordFields": ["method", "approverId"]
+}

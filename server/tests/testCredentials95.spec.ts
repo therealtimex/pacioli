@@ -369,6 +369,8 @@ const VIEWER_ALLOWED = new Set([
     'vat-invoices',
     // #109 (lead r182 addendum).
     'vat-return',
+    // Issue 287: the accountant's list of purchase VAT, read only.
+    'purchase-vat',
     'pit-return',
     'cit-quarters',
     'cit-return',

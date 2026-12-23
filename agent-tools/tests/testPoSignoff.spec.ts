@@ -293,7 +293,9 @@ test('the approver surface: GET and POST /api/approvals/settings set and clear i
   // task set1 (issue 129): the Company group's profile rides along; its
   // own spec is testCompanyProfile129.
   // Issue 258: so does the 8 % VAT rate (testVatCutStatus258).
-  const { company, vatCut, ...settingsRead } = got.payload.settings;
+  // Issue 287: and the VAT method, not saved yet (testVatMethod287).
+  const { company, vatCut, vatMethod, ...settingsRead } = got.payload.settings;
+  t.equal(vatMethod?.method, null, 'and the VAT method, not saved');
   t.equal(vatCut?.through, '2026-12-31', "and the 8 % rate's last day");
   t.equal(company?.countryCode, 'vn', 'and the company, for the Company group');
   t.deepEqual(
