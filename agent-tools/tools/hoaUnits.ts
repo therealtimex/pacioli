@@ -90,6 +90,8 @@ export interface UnitLedgerTieView {
   unitsOutstanding: string;
   noUnitOutstanding: string;
   unappliedReceipts: string;
+  /** Issue 334: owed or paid back without an invoice; "0.00" when none. */
+  withoutInvoice: string;
   balance: string;
   ties: boolean;
 }
@@ -595,7 +597,7 @@ export const getUnitLedgerTool: ReadTool = {
   name: 'get_unit_ledger',
   kind: 'read',
   description:
-    "#104 P3a: a unit's ledger: each posted invoice naming it (and each credit note against one), with the unit owner billed, billed, paid and outstanding; after a sale, both unit owners' rows, each with that owner's dates (unitOwnerFrom, unitOwnerUntil). `tie`: for each receivable account these invoices post to, all units' outstanding plus invoices naming no unit, less receipts not yet applied, equals the account's balance (`ties`). As the figures stand now. #104 P4: with fromDate, toDate or format, also `statement`: #45's statement of the unit (get_party_statement's shape, party = the unit): the opening balance, each invoice, credit note, the part of each payment that settles the unit's invoices (for a payment with a write-off that part is the debt settled, not money received; a line has `payment` { paymentType, moved, writtenOff, settled } only when the whole payment is the unit's: then `moved` is the money) and journal lines naming them, with a running balance, the closing balance and the ageing as at toDate; format csv adds `csv`, #45's CSV.",
+    "#104 P3a: a unit's ledger: each posted invoice naming it (and each credit note against one), with the unit owner billed, billed, paid and outstanding; after a sale, both unit owners' rows, each with that owner's dates (unitOwnerFrom, unitOwnerUntil). `tie`: for each receivable account these invoices post to, all units' outstanding, plus invoices naming no unit, plus `withoutInvoice` (what unit owners owe that no invoice shows: a charge or opening amount entered without one, a returned payment, a refund that names no note), less `unappliedReceipts` (receipts and other credits that name no invoice), equals the account's balance (`ties`). Both are added up per unit owner and never below 0; lines that name no owner count too, together. When `withoutInvoice` isn't 0.00, no unit's ledger shows it: find what it is and tell the owner. As the figures stand now. #104 P4: with fromDate, toDate or format, also `statement`: #45's statement of the unit (get_party_statement's shape, party = the unit): the opening balance, each invoice, credit note, the part of each payment that settles the unit's invoices (for a payment with a write-off that part is the debt settled, not money received; a line has `payment` { paymentType, moved, writtenOff, settled } only when the whole payment is the unit's: then `moved` is the money) and journal lines naming them, with a running balance, the closing balance and the ageing as at toDate; format csv adds `csv`, #45's CSV.",
   input: ledgerInput,
   async run(
     ctx,
@@ -643,31 +645,40 @@ export const getUnitLedgerTool: ReadTool = {
     const tie: UnitLedgerTieView[] = [];
     for (const a of accounts) {
       const t = await receivableTie(fyo, a);
+      const without = t.withoutInvoice.isZero()
+        ? null
+        : grouped(t.withoutInvoice);
       const parts = `Units' outstanding ${grouped(
         t.unitsOutstanding
-      )} + invoices that name no unit ${grouped(
-        t.noUnitOutstanding
-      )} − receipts not yet applied ${grouped(t.unappliedReceipts)}`;
+      )} + invoices that name no unit ${grouped(t.noUnitOutstanding)}${
+        without ? ` + owed or paid back without an invoice ${without}` : ''
+      } − receipts and other credits not yet applied ${grouped(
+        t.unappliedReceipts
+      )}`;
       // core r140 (#104 follow-up; ui-dev's S3, Product/UX agreed): no "="
       // when the figures don't tie (words-104f F2).
       const sum = t.unitsOutstanding
         .add(t.noUnitOutstanding)
+        .add(t.withoutInvoice)
         .sub(t.unappliedReceipts);
-      const words = t.ties
+      const said = t.ties
         ? `${parts} = ${grouped(t.balance)}, the balance of ${t.account}.`
         : `${parts} is ${grouped(sum)}, not ${grouped(
             t.balance
           )}, the balance of ${t.account}: a difference of ${grouped(
             sum.sub(t.balance).abs()
-          )}. Usually an entry on ${
-            t.account
-          } that isn't an invoice or a receipt explains it, such as a journal entry.`;
+          )}. The payments and entries on this account don't explain it. What an invoice shows as outstanding may be wrong. Don't post an entry to remove the difference: tell the owner, whose accountant corrects it.`;
+      // Issue 334 (finance-architect, S2): it agrees, but no unit shows it.
+      const words = without
+        ? `${said} No unit's ledger shows the ${without} owed or paid back without an invoice, and the delinquent units leave it out. It can be a charge or an opening balance entered without an invoice, a payment that the bank returned (its invoice still shows as paid), a refund that isn't matched with its credit note, or an amount moved to this owner from another one. Find which it is and tell the owner.`
+        : said;
       tie.push({
         words,
         account: t.account,
         unitsOutstanding: moneyToString(t.unitsOutstanding),
         noUnitOutstanding: moneyToString(t.noUnitOutstanding),
         unappliedReceipts: moneyToString(t.unappliedReceipts),
+        withoutInvoice: moneyToString(t.withoutInvoice),
         balance: moneyToString(t.balance),
         ties: t.ties,
       });

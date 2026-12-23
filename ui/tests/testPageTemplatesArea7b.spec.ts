@@ -399,6 +399,7 @@ const ledgerOf = (n: number, ties: boolean) => ({
       unitsOutstanding: '500.00',
       noUnitOutstanding: '0.00',
       unappliedReceipts: '0.00',
+      withoutInvoice: '0.00',
       balance: ties ? '500.00' : '525.00',
       ties,
     },

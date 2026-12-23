@@ -274,6 +274,7 @@ const LEDGER = (ties: boolean): UnitLedgerAnswer =>
         unitsOutstanding: '500.00',
         noUnitOutstanding: '30.00',
         unappliedReceipts: '10.00',
+        withoutInvoice: '0.00',
         balance: ties ? '520.00' : '525.00',
         ties,
       },
@@ -948,6 +949,7 @@ test('ui r186 4: a unit’s ledger: owner words, credit note, the tie under “A
     tt('unitLedger.tie', {
       units: '$500.00',
       noUnit: '$30.00',
+      without: '',
       unapplied: '$10.00',
       balance: '$520.00',
       account: '1200 - Assessments Receivable',
@@ -959,6 +961,7 @@ test('ui r186 4: a unit’s ledger: owner words, credit note, the tie under “A
     tt('unitLedger.tieOff', {
       units: '$500.00',
       noUnit: '$30.00',
+      without: '',
       unapplied: '$10.00',
       balance: '$525.00',
       account: '1200 - Assessments Receivable',
@@ -967,6 +970,41 @@ test('ui r186 4: a unit’s ledger: owner words, credit note, the tie under “A
     }),
     'not tied: the sum, the balance and a difference of 5.00'
   );
+  const older: Any = { ...LEDGER(true).tie[0] };
+  delete older.withoutInvoice;
+  t.equal(
+    tieWords(older, tt, money),
+    tieWords(LEDGER(true).tie[0], tt, money),
+    'an answer without the figure (issue 334) reads as none'
+  );
+  // Issue 334: owed, but in no unit's ledger: in the sum, and said after it.
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    const w = T(lang);
+    const amount = '$25.00';
+    const without = w('unitLedger.tie.without', { amount });
+    const note = w('unitLedger.tie.withoutNote', { amount });
+    t.ok(without.includes(amount) && note.includes(amount), lang);
+    const x = { ...LEDGER(true).tie[0], withoutInvoice: '25.00' };
+    const agrees = tieWords({ ...x, balance: '545.00' }, w, money);
+    t.ok(
+      agrees.includes(`$30.00${without} − `) && agrees.endsWith(` ${note}`),
+      `${lang}: ${agrees}`
+    );
+    t.equal(
+      tieWords({ ...x, balance: '550.00', ties: false }, w, money),
+      `${w('unitLedger.tieOff', {
+        units: '$500.00',
+        noUnit: '$30.00',
+        without,
+        unapplied: '$10.00',
+        balance: '$550.00',
+        account: '1200 - Assessments Receivable',
+        sum: '$545.00',
+        diff: '$5.00',
+      })} ${note}`,
+      `${lang}: with a difference too`
+    );
+  }
   t.end();
 });
 

@@ -3380,6 +3380,8 @@ export interface UnitLedgerTieView {
   unitsOutstanding: string;
   noUnitOutstanding: string;
   unappliedReceipts: string;
+  /** Issue 334: owed or paid back without an invoice; "0.00" when none. */
+  withoutInvoice: string;
   balance: string;
   ties: boolean;
 }

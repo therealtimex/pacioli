@@ -390,13 +390,14 @@ test("the unit's ledger: both owners after the sale; the tie to 1110", async (t)
     ledger.tie,
     [
       {
-        words: `Units' outstanding 1,250.00 + invoices that name no unit 50.00 − receipts not yet applied 250.00 = 1,050.00, the balance of ${acc(
+        words: `Units' outstanding 1,250.00 + invoices that name no unit 50.00 − receipts and other credits not yet applied 250.00 = 1,050.00, the balance of ${acc(
           '1110'
         )}.`,
         account: acc('1110'),
         unitsOutstanding: '1250.00',
         noUnitOutstanding: '50.00',
         unappliedReceipts: '250.00',
+        withoutInvoice: '0.00',
         balance: '1050.00',
         ties: true,
       },
@@ -793,14 +794,12 @@ test("core r140 (#104's follow-up): the tie words when the figures don't tie; th
   t.deepEqual(
     [off.ties, off.words],
     [
-      false,
-      `Units' outstanding 1,250.00 + invoices that name no unit 50.00 − receipts not yet applied 250.00 is 1,050.00, not 1,150.00, the balance of ${acc(
+      true,
+      `Units' outstanding 1,250.00 + invoices that name no unit 50.00 − receipts and other credits not yet applied 150.00 = 1,150.00, the balance of ${acc(
         '1110'
-      )}: a difference of 100.00. Usually an entry on ${acc(
-        '1110'
-      )} that isn't an invoice or a receipt explains it, such as a journal entry.`,
+      )}.`,
     ],
-    "no '=' when the figures don't tie (words-104f F2, Product/UX Q2)"
+    "issue 334: the entry counts; it takes from the same owner's 250.00 on account"
   );
   await post([
     {

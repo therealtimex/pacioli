@@ -533,24 +533,32 @@ export function tieWords(
   t: T,
   money: (v: string) => string
 ): string {
+  // Issue 334: owed, but in no unit's ledger; "0.00" (an older server: none).
+  const owed = toUnits(x.withoutInvoice ?? '') ?? 0n;
+  const amount = money(unitsToString(owed));
   const params = {
+    without: owed ? t('unitLedger.tie.without', { amount }) : '',
     units: money(x.unitsOutstanding),
     noUnit: money(x.noUnitOutstanding),
     unapplied: money(x.unappliedReceipts),
     balance: money(x.balance),
     account: x.account,
   };
-  if (x.ties) return t('unitLedger.tie', params);
+  const note = owed ? ` ${t('unitLedger.tie.withoutNote', { amount })}` : '';
+  if (x.ties) return t('unitLedger.tie', params) + note;
   const sum =
     (toUnits(x.unitsOutstanding) ?? 0n) +
-    (toUnits(x.noUnitOutstanding) ?? 0n) -
+    (toUnits(x.noUnitOutstanding) ?? 0n) +
+    owed -
     (toUnits(x.unappliedReceipts) ?? 0n);
   const diff = (toUnits(x.balance) ?? 0n) - sum;
-  return t('unitLedger.tieOff', {
-    ...params,
-    sum: money(unitsToString(sum)),
-    diff: money(unitsToString(diff < 0n ? -diff : diff)),
-  });
+  return (
+    t('unitLedger.tieOff', {
+      ...params,
+      sum: money(unitsToString(sum)),
+      diff: money(unitsToString(diff < 0n ? -diff : diff)),
+    }) + note
+  );
 }
 
 /* ------------------------------------------------------------------ */

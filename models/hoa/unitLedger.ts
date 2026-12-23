@@ -8,10 +8,13 @@
  *   owners' rows show, each with their own outstanding (plan Q2). A credit
  *   note carries its invoice's unit (Invoice.getReturnDoc copies it).
  * - **The tie:** for a receivable account, the units' outstanding plus the
- *   invoices naming no unit, less receipts not yet applied to an invoice,
- *   equals the account's balance. Figures are as they stand now.
+ *   invoices naming no unit, plus what is owed or paid back without an
+ *   invoice, less receipts and other credits not yet applied, equals the
+ *   account's balance. Figures are as they stand now.
+ * - **What names no invoice** (issue 334) is read from the payments and
+ *   journal entries, never from the ledger rows: "balance less invoices"
+ *   would always agree and check nothing.
  */
-import { inBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
 import type { Money } from 'pesa';
 import { ModelNameEnum } from 'models/types';
@@ -37,7 +40,6 @@ interface InvoiceRow {
   returnAgainst: string | null;
   baseGrandTotal: unknown;
   outstandingAmount: unknown;
-  exchangeRate: unknown;
 }
 
 async function postedInvoices(fyo: Fyo): Promise<InvoiceRow[]> {
@@ -51,7 +53,6 @@ async function postedInvoices(fyo: Fyo): Promise<InvoiceRow[]> {
       'returnAgainst',
       'baseGrandTotal',
       'outstandingAmount',
-      'exchangeRate',
     ],
     filters: { submitted: true, cancelled: false },
   })) as unknown as InvoiceRow[];
@@ -61,12 +62,12 @@ async function postedInvoices(fyo: Fyo): Promise<InvoiceRow[]> {
  * Billed, paid and outstanding. A credit note's own row shows what it
  * credits (billed, negative) and nothing paid; its invoice's paid leaves
  * out what credit notes took. So over a unit's rows, billed − paid =
- * outstanding.
+ * outstanding. The core keeps the outstanding amount in the books' currency,
+ * so a foreign invoice's needs no rate here either (issue 334).
  */
 function figures(fyo: Fyo, r: InvoiceRow, credited?: Money) {
-  const rate = Number(r.exchangeRate) || 1;
   const billed = fyo.pesa(String(r.baseGrandTotal ?? 0));
-  const outstanding = inBooks(fyo.pesa(String(r.outstandingAmount ?? 0)), rate);
+  const outstanding = fyo.pesa(String(r.outstandingAmount ?? 0));
   if (r.returnAgainst) return { billed, outstanding, paid: fyo.pesa(0) };
   return {
     billed,
@@ -115,15 +116,91 @@ export interface ReceivableTie {
   account: string;
   unitsOutstanding: Money;
   noUnitOutstanding: Money;
+  /** Unit owners' credits that name no invoice; never below 0. */
   unappliedReceipts: Money;
+  /** What unit owners owe that no invoice shows; never below 0. */
+  withoutInvoice: Money;
   /** The account's balance from its posted rows (debit − credit). */
   balance: Money;
   ties: boolean;
 }
 
 /**
- * The tie for one receivable account: units' outstanding + invoices with
- * no unit − receipts not applied = the account's balance.
+ * Issue 334: what is on a receivable account and names no invoice. Read from
+ * the posted payments, on either side of the account (a refund has it as
+ * `paymentAccount`), and the posted journal entries' lines on it. A
+ * settlement or a refund's tie (issue 317) has one such line, so it takes
+ * away what the receipt or the refund added.
+ *
+ * Added up for each owner, so a charge taken back leaves nothing, and one
+ * owner's credit doesn't hide what another owes. Lines without a party count
+ * together, as one owner.
+ */
+async function namingNoInvoice(
+  fyo: Fyo,
+  account: string
+): Promise<{ unappliedReceipts: Money; withoutInvoice: Money }> {
+  const zero = fyo.pesa(0);
+  const money = (v: unknown) => fyo.pesa(String(v ?? 0));
+  const credits = new Map<string, Money>();
+  const add = (party: string | null, credit: Money) =>
+    credits.set(party ?? '', (credits.get(party ?? '') ?? zero).add(credit));
+
+  const payments = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
+    fields: ['name', 'party', 'amount', 'account', 'paymentAccount'],
+    filters: { submitted: true, cancelled: false },
+  })) as {
+    name: string;
+    party: string | null;
+    amount: unknown;
+    account: string;
+    paymentAccount: string;
+  }[];
+  const refs = (await fyo.db.getAllRaw(ModelNameEnum.PaymentFor, {
+    fields: ['parent', 'amount'],
+  })) as { parent: string; amount: unknown }[];
+  const named = new Map<string, Money>();
+  for (const r of refs)
+    named.set(r.parent, (named.get(r.parent) ?? zero).add(money(r.amount)));
+  for (const p of payments) {
+    const left = money(p.amount).sub(named.get(p.name) ?? zero);
+    if (p.account === account) add(p.party, left);
+    if (p.paymentAccount === account) add(p.party, left.neg());
+  }
+
+  const entries = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+        fields: ['name'],
+        filters: { submitted: true, cancelled: false },
+      })) as { name: string }[]
+    ).map((e) => e.name)
+  );
+  const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+    fields: ['parent', 'party', 'debit', 'credit', 'referenceName'],
+    filters: { account },
+  })) as {
+    parent: string;
+    party: string | null;
+    debit: unknown;
+    credit: unknown;
+    referenceName: string | null;
+  }[];
+  for (const l of lines)
+    if (!l.referenceName && entries.has(l.parent))
+      add(l.party, money(l.credit).sub(money(l.debit)));
+
+  let unappliedReceipts = zero;
+  let withoutInvoice = zero;
+  for (const credit of credits.values())
+    if (credit.isNegative()) withoutInvoice = withoutInvoice.sub(credit);
+    else unappliedReceipts = unappliedReceipts.add(credit);
+  return { unappliedReceipts, withoutInvoice };
+}
+
+/**
+ * The tie for one receivable account: units' outstanding + invoices with no
+ * unit + owed without an invoice − credits not applied = its balance.
  */
 export async function receivableTie(
   fyo: Fyo,
@@ -138,29 +215,10 @@ export async function receivableTie(
     if (r.propertyUnit) unitsOutstanding = unitsOutstanding.add(outstanding);
     else noUnitOutstanding = noUnitOutstanding.add(outstanding);
   }
-  const payments = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
-    fields: ['name', 'amount', 'paymentType', 'account'],
-    filters: { submitted: true, cancelled: false, account },
-  })) as { name: string; amount: unknown; paymentType: string }[];
-  const refs = (await fyo.db.getAllRaw(ModelNameEnum.PaymentFor, {
-    fields: ['parent', 'amount'],
-  })) as { parent: string; amount: unknown }[];
-  const applied = new Map<string, Money>();
-  for (const r of refs)
-    applied.set(
-      r.parent,
-      (applied.get(r.parent) ?? zero).add(fyo.pesa(String(r.amount ?? 0)))
-    );
-  let unappliedReceipts = zero;
-  for (const p of payments) {
-    const left = fyo
-      .pesa(String(p.amount ?? 0))
-      .sub(applied.get(p.name) ?? zero);
-    unappliedReceipts =
-      p.paymentType === 'Receive'
-        ? unappliedReceipts.add(left)
-        : unappliedReceipts.sub(left);
-  }
+  const { unappliedReceipts, withoutInvoice } = await namingNoInvoice(
+    fyo,
+    account
+  );
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: ['debit', 'credit'],
     filters: { account, reverted: false },
@@ -177,9 +235,11 @@ export async function receivableTie(
     unitsOutstanding,
     noUnitOutstanding,
     unappliedReceipts,
+    withoutInvoice,
     balance,
     ties: unitsOutstanding
       .add(noUnitOutstanding)
+      .add(withoutInvoice)
       .sub(unappliedReceipts)
       .eq(balance),
   };
