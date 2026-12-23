@@ -1,0 +1,131 @@
+import type { CashCost, NotByBank, NotByBankRow } from '../../src/lib/view';
+
+/** Issue 293: agent-tools/notByBank.ts. Made-up bills and amounts. */
+const row = (n: number, more: Partial<NotByBankRow> = {}): NotByBankRow => ({
+  bill: `PINV-${1050 + n}`,
+  party: 'Công ty Mẫu An Bình',
+  taxId: '0109990009',
+  invoiceNumber: String(120 + n),
+  day: '2026-08-05',
+  dueDate: '2026-09-15',
+  total: '5500000',
+  amount: '5500000',
+  vat: '500000',
+  cost: '5000000',
+  reason: 'paidInCash',
+  on: '2026-09-10',
+  paidBy: [{ schemaName: 'Payment', name: `PAY-${1100 + n}` }],
+  ...more,
+});
+const none = { rows: [], total: '0' };
+
+export const NOT_BY_BANK: NotByBank = {
+  from: '2026-09-01',
+  to: '2026-09-30',
+  off: {
+    rows: [
+      row(1),
+      row(2, { reason: 'pastDue', on: '2026-09-15', paidBy: [] }),
+      row(3, { invoiceNumber: null, method: 'Transfer' }),
+    ],
+    total: '1500000',
+  },
+  back: {
+    rows: [row(4, { reason: 'paidByBankLater', on: '2026-09-20' })],
+    total: '500000',
+  },
+  toCheck: [
+    row(5, {
+      reason: 'otherAccount',
+      account: '3388 - Phải trả, phải nộp khác',
+    }),
+    row(6, { reason: 'debitNote', amount: '4400000', vat: '400000' }),
+    row(7, {
+      reason: 'noDueDate',
+      dueDate: null,
+      on: '2026-09-02',
+      paidBy: [],
+    }),
+  ],
+  note: '',
+};
+/** A month with many bills. */
+export const NOT_BY_BANK_MANY: NotByBank = {
+  ...NOT_BY_BANK,
+  off: {
+    rows: Array.from({ length: 48 }, (_, k) => row(k + 10)),
+    total: '24000000',
+  },
+};
+export const CASH_YEAR: NotByBank = {
+  from: '2026-01-01',
+  to: '2026-12-31',
+  off: { rows: [row(1), row(3)], total: '10000000' },
+  back: none,
+  toCheck: [NOT_BY_BANK.toCheck[0]],
+  note: '',
+};
+export const CASH_YEAR_BEFORE: NotByBank = {
+  from: '2025-01-01',
+  to: '2025-12-31',
+  off: {
+    rows: [row(0, { day: '2025-12-20', dueDate: null, on: '2025-12-21' })],
+    total: '5000000',
+  },
+  back: none,
+  toCheck: [],
+  note: '',
+};
+export const NOT_IN_DONG: NotByBank = {
+  from: '',
+  to: '',
+  off: none,
+  back: none,
+  toCheck: [],
+  unread: 'currency',
+  note: '',
+};
+
+export const CASH_COST: CashCost = {
+  bills: [
+    {
+      bill: 'PINV-1051',
+      party: 'Công ty Mẫu An Bình',
+      day: '2026-08-05',
+      invoiceNumber: '121',
+      total: '4400000',
+      amount: '4400000',
+      vat: '400000',
+      cost: '4000000',
+      sameDay: ['PINV-1052'],
+    },
+  ],
+  vat: '400000',
+  cost: '4000000',
+  household: false,
+  paidBefore: false,
+  note: '',
+};
+export const CASH_COST_PART: CashCost = {
+  ...CASH_COST,
+  bills: [{ ...CASH_COST.bills[0], sameDay: [], check: 'olderRule' }],
+  vat: null,
+  cost: null,
+  paidBefore: true,
+};
+export const CASH_COST_HOUSEHOLD: CashCost = {
+  ...CASH_COST,
+  bills: [{ ...CASH_COST.bills[0], vat: null, cost: '4400000' }],
+  vat: null,
+  cost: '4400000',
+  household: true,
+  paidBefore: true,
+};
+/** A batch that pays many bills. */
+export const CASH_COSTS_MANY: CashCost[] = Array.from(
+  { length: 12 },
+  (_, k) => ({
+    ...CASH_COST,
+    bills: [{ ...CASH_COST.bills[0], bill: `PINV-${1070 + k}`, sameDay: [] }],
+  })
+);

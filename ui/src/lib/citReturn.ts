@@ -15,6 +15,7 @@ import { wholeDong } from './pitReturn';
 import { toUnits } from './money';
 import type { TaxDeadline } from './taxDue';
 import type { CitExemption } from './citQuarters';
+import type { NotByBank } from './view';
 import { hiddenChartTypeOf } from './organizationType';
 
 /** The first year Circular 89/2026's 03/TNDN finalises (the view's floor). */
@@ -44,6 +45,9 @@ export interface CitReturnIndicator {
   note?: string;
   /** B4: what Pacioli doesn't check (purchases paid in cash). */
   notChecked?: string;
+  /** B4, issue 293: paid in cash in the year, and in the one before. */
+  notByBank?: NotByBank | null;
+  notByBankYearBefore?: NotByBank | null;
   /** G2: the payments counted, and the window they're counted in. */
   payments?: CitReturnPayment[];
   window?: { from: string; to: string; note: string };

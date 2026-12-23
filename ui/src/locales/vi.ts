@@ -5213,7 +5213,7 @@ export default language({
     'citReturn.from.A1': 'Lấy từ chỉ tiêu {line} của {form} (lợi nhuận trước thuế).',
     'citReturn.from.G1': 'Số nộp thừa trên 3334 tại ngày 1 tháng 1.',
     'citReturn.b4.none': 'Chưa chọn tài khoản nào: 0. Đánh dấu ở trên các tài khoản chi phí không được trừ.',
-    'citReturn.b4.cash': 'Pacioli không kiểm tra các khoản mua từ 5 triệu đồng trở lên trả bằng tiền mặt. Các khoản này có thể không được trừ (Nghị định 320/2025, Điều 9 khoản 1, được Nghị định 441/2026 sửa đổi). Hãy hỏi kế toán của bạn.',
+    'citReturn.b4.cash': 'Các khoản mua từ 5 triệu đồng trở lên trả bằng tiền mặt có thể không được trừ (Nghị định 320/2025, Điều 9 khoản 1, được Nghị định 441/2026 sửa đổi). Pacioli nêu tên các khoản tìm thấy và không cộng vào đây. Hãy hỏi kế toán của bạn.',
     'citReturn.c2.fund': 'Phần thu nhập hình thành quỹ chung không chia được miễn thuế (Nghị định 320/2025, Điều 4 khoản 12). Pacioli không điền số này. Hãy hỏi kế toán của bạn.',
     'citReturn.b4.accounts': '(tài khoản {list})',
     'citReturn.b4.already': '{list} đã tính theo tài khoản trước: chỉ tính một lần vào [B4].',
@@ -7895,6 +7895,86 @@ export default language({
     'partOfInvoice.together': 'Tổng cộng là {amount}, đã gồm thuế GTGT.',
     'partOfInvoice.compare':
       'Hãy đối chiếu với hóa đơn của nhà cung cấp trước khi duyệt. Nếu ít hơn, có thể còn thiếu một lần giao hàng; nếu nhiều hơn, đừng duyệt.',
+    'notByBank.title':
+      'Các khoản mua từ 5 triệu đồng trở lên (gồm thuế GTGT) không trả qua ngân hàng',
+    'notByBank.unchanged':
+      'Số liệu trên tờ khai không thay đổi. Hãy đưa danh sách này cho kế toán trước khi dùng tờ khai.',
+    'notByBank.off.vat':
+      'Thuế GTGT có thể không được khấu trừ: {amount}',
+    'notByBank.off.cost':
+      'Trả bằng tiền mặt trong năm {year}, có thể không được trừ: {amount}',
+    'notByBank.off.costBefore':
+      'Trả bằng tiền mặt trong năm {year}: {amount}. Nếu hàng hóa, tài sản hoặc chi phí trả trước này đến năm {next} mới thành chi phí, phần đó cũng thuộc về đây; với tài sản, là mọi năm có trích khấu hao.',
+    'notByBank.back':
+      'Thuế GTGT được khấu trừ lại: {amount}',
+    'notByBank.toCheck':
+      'Cần kiểm tra, không cộng vào',
+    'notByBank.toCheckYear':
+      'Cần kiểm tra cho năm {year}, không cộng vào',
+    'notByBank.undated':
+      'Chưa trả và không có hạn thanh toán, nên Pacioli không biết thuộc kỳ nào: {count}',
+    'notByBank.row':
+      '{bill} ngày {day}, {party}: {why}.',
+    'notByBank.rowNumbered':
+      '{bill} (hóa đơn {number}) ngày {day}, {party}: {why}.',
+    'notByBank.itsVat':
+      'Thuế GTGT {amount}',
+    'notByBank.itsCost':
+      'Chi phí {amount}',
+    'notByBank.method':
+      '(phương thức trên phiếu trả là {method})',
+    'notByBank.showAll':
+      'Hiện {count} khoản còn lại',
+    'notByBank.lostVat':
+      'Thuế GTGT không được khấu trừ vì trả tiền mặt cũng không được tính vào chi phí được trừ.',
+    'notByBank.limits':
+      'Đây là số liệu trên sổ sách hôm nay. Pacioli xem tiền đi ra từ tài khoản nào. Pacioli không thấy được việc nộp tiền mặt vào tài khoản của nhà cung cấp (vẫn bị coi là trả tiền mặt), hoặc hạn thanh toán trong hợp đồng khác với trên hóa đơn. Một số khoản mua bằng tiền mặt của người dân ở vùng khó khăn vẫn được chấp nhận khi tính thuế thu nhập.',
+    'notByBank.unread':
+      'Pacioli chỉ nêu các khoản mua không trả qua ngân hàng khi sổ sách ghi bằng đồng, nên các khoản này chưa được kiểm tra.',
+    'notByBank.reason.paidInCash':
+      'trả bằng tiền mặt ngày {on}',
+    'notByBank.reason.pastDue':
+      'đến hạn ngày {due} và chưa trả qua ngân hàng',
+    'notByBank.reason.paidByBankLater':
+      'trả qua ngân hàng ngày {on}, sau hạn thanh toán',
+    'notByBank.reason.noDueDate':
+      'không có hạn thanh toán, nên không biết thuộc kỳ nào',
+    'notByBank.reason.otherAccount':
+      'thanh toán ngày {on} qua {account}, tài khoản không cho biết là tiền mặt hay ngân hàng',
+    'notByBank.reason.writtenOff':
+      'được xóa nợ một phần ngày {on}',
+    'notByBank.reason.paymentNamesNoBill':
+      'đến hạn ngày {due}; có một khoản trả cho nhà cung cấp này không ghi hóa đơn nào và có thể là cho hóa đơn này',
+    'notByBank.reason.debitNote':
+      'dưới 5 triệu chỉ vì có phiếu giảm trừ',
+    'notByBank.reason.olderRule':
+      'có trước quy định 5 triệu, nên có thể áp dụng mức cũ',
+    'cashCost.title':
+      'Trả bằng tiền mặt có thể làm bạn mất quyền lợi về thuế',
+    'cashCost.both':
+      'Thuế GTGT {vat} có thể không được khấu trừ, và {cost} có thể không được tính vào chi phí được trừ khi tính thuế thu nhập: hóa đơn của một nhà cung cấp trong một ngày cộng lại từ 5 triệu đồng trở lên.',
+    'cashCost.vat':
+      'Thuế GTGT {vat} có thể không được khấu trừ: hóa đơn của một nhà cung cấp trong một ngày cộng lại từ 5 triệu đồng trở lên.',
+    'cashCost.cost':
+      '{cost} có thể không được tính vào chi phí được trừ khi tính thuế thu nhập: hóa đơn của một nhà cung cấp trong một ngày cộng lại từ 5 triệu đồng trở lên.',
+    'cashCost.check':
+      'Hãy hỏi kế toán về các hóa đơn dưới đây: có thể áp dụng mức cũ, hoặc chỉ nhờ phiếu giảm trừ mà tổng xuống dưới 5 triệu.',
+    'cashCost.transfer':
+      'Nếu khoản này chưa trả, hãy chuyển khoản từ tài khoản ngân hàng của doanh nghiệp sang tài khoản của nhà cung cấp để vẫn được khấu trừ thuế và tính vào chi phí được trừ. Nộp tiền mặt vào tài khoản của nhà cung cấp vẫn bị coi là trả tiền mặt.',
+    'cashCost.transferHousehold':
+      'Nếu khoản này chưa trả, hãy chuyển khoản từ tài khoản ngân hàng của hộ kinh doanh sang tài khoản của nhà cung cấp để vẫn được tính vào chi phí được trừ. Nộp tiền mặt vào tài khoản của nhà cung cấp vẫn bị coi là trả tiền mặt.',
+    'cashCost.part':
+      'Chỉ phần trả bằng chuyển khoản mới được khấu trừ. Phần đã trả tiền mặt không được khấu trừ lại.',
+    'cashCost.partHousehold':
+      'Chỉ phần trả bằng chuyển khoản mới được tính vào chi phí được trừ. Phần đã trả tiền mặt không được tính lại.',
+    'cashCost.bill':
+      '{bill} ngày {day}, {party}: {amount} bằng tiền mặt.',
+    'cashCost.sameDay':
+      'Tính chung với {bills} cùng ngày.',
+    'citReturn.b4.cashSeen':
+      'Trả bằng tiền mặt trong năm {year}: {amount}, chưa gồm ở đây.',
+    'citReturn.b4.cashList':
+      'Xem các hóa đơn',
     'dateGoes.title': 'Sau khi hủy, không thể nhập lại bút toán này vào đúng ngày của nó',
     'dateGoes.upTo': '{account} đã có bút toán đến ngày {date}.',
     'dateGoes.filed':

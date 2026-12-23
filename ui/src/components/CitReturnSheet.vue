@@ -15,6 +15,7 @@ import { markLink } from '../lib/relatedParties';
 import { relatedYearLink } from '../lib/relatedYear';
 import { amt, day, today } from '../lib/format';
 import { formatAmount } from '../lib/money';
+import { hasNotByBank } from '../lib/notByBank';
 import { provisionalShortWords } from '../lib/taxDue';
 import { RouterLink } from 'vue-router';
 import { exemptionIssueWords } from '../lib/citQuarters';
@@ -35,6 +36,7 @@ import {
 } from '../lib/citReturn';
 import CitExchangeOmission from './CitExchangeOmission.vue';
 import LateBillsNotice from './LateBillsNotice.vue';
+import NotByBankNotice from './NotByBankNotice.vue';
 import WrongAmountsNotice from './WrongAmountsNotice.vue';
 import WholeText from './WholeText.vue';
 import Badge from './ui/Badge.vue';
@@ -55,6 +57,19 @@ const percent = (v: number) =>
       session.lang
     ),
   });
+/** Issue 293: paid in cash this year and the year before, beside [B4]. */
+const cashViews = computed(() => {
+  const b4 = props.ret.indicators.find((i) => i.id === 'B4');
+  return [b4?.notByBank, b4?.notByBankYearBefore].flatMap((v) => v ?? []);
+});
+const cashFound = computed(() => cashViews.value.filter(hasNotByBank));
+function toCash() {
+  const heading = document.querySelector<HTMLElement>(
+    '[data-test="not-by-bank-heading"]'
+  );
+  heading?.closest('.ui-notice')?.scrollIntoView({ block: 'start' });
+  heading?.focus({ preventScroll: true });
+}
 /** C7a and C8a are percents; every other indicator an amount. */
 function shown(i: CitReturnIndicator) {
   if (i.value === null) return '—';
@@ -358,6 +373,21 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
                   data-test="cit-return-b4-cash"
                   >{{ t('citReturn.b4.cash') }}</span
                 >
+                <!-- Issue 293: what was found, beside the value. -->
+                <span
+                  v-if="cashFound.length && !comparison"
+                  class="block text-sm mt-1"
+                  data-test="cit-return-b4-found"
+                  ><span class="block font-semibold">{{
+                    t('citReturn.b4.cashSeen', {
+                      year: String(ret.year),
+                      amount: money(i.notByBank?.off.total),
+                    })
+                  }}</span
+                  ><button type="button" class="link" @click="toCash">
+                    {{ t('citReturn.b4.cashList') }}
+                  </button></span
+                >
               </template>
               <!-- [G2]: the payments counted, and their window. -->
               <template v-if="i.id === 'G2' && i.window">
@@ -415,6 +445,13 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
         </tbody>
       </table>
     </Card>
+
+    <!-- Issue 293: the bills [B4]'s sentence is about. -->
+    <NotByBankNotice
+      v-if="cashFound.length && !comparison"
+      :views="cashViews"
+      of="cost"
+    />
     <p class="text-xs text-text-muted" data-test="cit-return-source">
       {{ t('citReturn.source') }}
     </p>

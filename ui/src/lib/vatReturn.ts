@@ -11,6 +11,7 @@ import { monthWords } from './controlFindings';
 import { isSingapore, sgTaxesForSide } from './sgGst';
 import type { VatFctPart } from './fctChoices';
 import type { TaxDeadline } from './taxDue';
+import type { NotByBank } from './view';
 
 /** One indicator ("chỉ tiêu") of the form, by its printed number. */
 export interface VatReturnIndicator {
@@ -147,6 +148,8 @@ export interface VatReturn extends VatFctPart {
   percentOfRevenueDays?: { fromDate: string; toDate: string; group: number }[];
   /** issue 287: days on the direct method, which the figures include too. */
   directMethodDays?: { fromDate: string; toDate: string }[];
+  /** issue 293: purchases not paid by bank; in no figure. */
+  notByBank?: NotByBank | null;
   /** issue 287: purchases whose VAT is in the cost, not in [24] and [25]. */
   vatInCost?: { invoices: number; net: string; vat: string };
   /** issue 287: the owner hasn't saved the VAT method. */

@@ -161,6 +161,7 @@ import { LINKED_TYPES } from 'models/baseModels/JournalEntry/journalLinks';
 import { foreignContractorsView } from './fctTermsOwner';
 import { relatedPartiesView } from './relatedPartyOwner';
 import { lateBillOf } from './lateBills';
+import { withCashCost } from './notByBank';
 import { vndRatesView } from './vndRateOwner';
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
@@ -4769,6 +4770,8 @@ async function documentView(
     const late = await lateBillOf(fyo, name);
     if (late) document.lateBill = late;
   }
+  // Issue 293: a draft that pays bills in cash, and what it may cost.
+  Object.assign(document, await withCashCost(fyo, { schemaName, name }));
   // #22, lead tools-task r12: where import_csv made it from (mapping,
   // source number, when); read-only, outside the signed content.
   document.importSource = await importSourceOf(fyo, schemaName, name);

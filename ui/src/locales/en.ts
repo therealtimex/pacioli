@@ -5336,7 +5336,7 @@ export default language({
     'citReturn.from.A1': 'From {form} line {line} (the profit before tax).',
     'citReturn.from.G1': 'An overpayment on 3334 at 1 January.',
     'citReturn.b4.none': 'No account named: 0. Tick the expense accounts that aren’t deductible above.',
-    'citReturn.b4.cash': 'Pacioli doesn’t check purchases of 5 million đồng or more paid in cash. They may not be deductible (Decree 320/2025, Art. 9(1), amended by Decree 441/2026). Ask your accountant.',
+    'citReturn.b4.cash': 'Purchases of 5 million đồng or more paid in cash may not be deductible (Decree 320/2025, Art. 9(1), amended by Decree 441/2026). Pacioli names those it finds and doesn’t add them here. Ask your accountant.',
     'citReturn.c2.fund': 'Income put into the indivisible fund is exempt (Decree 320/2025, Art. 4(12)). Pacioli doesn’t fill it in. Ask your accountant.',
     'citReturn.b4.accounts': '(accounts {list})',
     'citReturn.b4.already': '{list} already counted under an earlier account: once in [B4].',
@@ -8065,6 +8065,86 @@ export default language({
     'partOfInvoice.together': 'Together they come to {amount}, VAT included.',
     'partOfInvoice.compare':
       'Compare this with the supplier’s invoice before you approve. If it is less, a delivery may still be missing; if it is more, don’t approve.',
+    'notByBank.title':
+      'Purchases of 5 million đồng or more, VAT included, not paid by bank',
+    'notByBank.unchanged':
+      'The form’s figures aren’t changed. Give this list to your accountant before you use the return.',
+    'notByBank.off.vat':
+      'VAT that may not be deductible: {amount}',
+    'notByBank.off.cost':
+      'Paid in cash in {year}, may not be deductible: {amount}',
+    'notByBank.off.costBefore':
+      'Paid in cash in {year}: {amount}. If these goods, assets or prepaid costs only became a cost in {next}, that part belongs here too; for an asset, in every year it is depreciated.',
+    'notByBank.back':
+      'VAT that can be deducted again: {amount}',
+    'notByBank.toCheck':
+      'To check, not added up',
+    'notByBank.toCheckYear':
+      'To check for {year}, not added up',
+    'notByBank.undated':
+      'Unpaid, without a due date, so Pacioli can’t tell the period: {count}',
+    'notByBank.row':
+      '{bill} of {day}, {party}: {why}.',
+    'notByBank.rowNumbered':
+      '{bill} (invoice {number}) of {day}, {party}: {why}.',
+    'notByBank.itsVat':
+      'VAT {amount}',
+    'notByBank.itsCost':
+      'Cost {amount}',
+    'notByBank.method':
+      '(the payment’s method says {method})',
+    'notByBank.showAll':
+      'Show the other {count}',
+    'notByBank.lostVat':
+      'VAT that can’t be deducted because of cash isn’t a deductible cost either.',
+    'notByBank.limits':
+      'This is how the books stand today. Pacioli reads which account the money left. It can’t see cash paid into the supplier’s own bank account, which counts as cash, or a due date in the contract that differs from the bill’s. Some cash purchases from people in disadvantaged areas are allowed for income tax.',
+    'notByBank.unread':
+      'Pacioli names purchases not paid by bank only in books kept in đồng, so these weren’t checked.',
+    'notByBank.reason.paidInCash':
+      'paid in cash on {on}',
+    'notByBank.reason.pastDue':
+      'due on {due} and not paid by bank',
+    'notByBank.reason.paidByBankLater':
+      'paid by bank on {on}, after its due date',
+    'notByBank.reason.noDueDate':
+      'no due date, so the period isn’t known',
+    'notByBank.reason.otherAccount':
+      'settled on {on} through {account}, which doesn’t say cash or bank',
+    'notByBank.reason.writtenOff':
+      'partly written off on {on}',
+    'notByBank.reason.paymentNamesNoBill':
+      'due on {due}; a payment to this supplier names no bill and may be for this one',
+    'notByBank.reason.debitNote':
+      'under 5 million only because of a debit note',
+    'notByBank.reason.olderRule':
+      'from before the 5 million rule, so an older limit may apply',
+    'cashCost.title':
+      'Paying this in cash may cost you tax',
+    'cashCost.both':
+      'VAT of {vat} may not be deductible, and {cost} may not count as a cost for income tax: a supplier’s bills of one day come to 5 million đồng or more.',
+    'cashCost.vat':
+      'VAT of {vat} may not be deductible: a supplier’s bills of one day come to 5 million đồng or more.',
+    'cashCost.cost':
+      '{cost} may not count as a cost for income tax: a supplier’s bills of one day come to 5 million đồng or more.',
+    'cashCost.check':
+      'Ask your accountant about the bills below: an older limit may apply, or only a debit note brings them under 5 million.',
+    'cashCost.transfer':
+      'If this hasn’t been paid yet, a transfer from the business’s bank account to the supplier’s account keeps it deductible. Cash paid into the supplier’s account counts as cash.',
+    'cashCost.transferHousehold':
+      'If this hasn’t been paid yet, a transfer from the business’s bank account to the supplier’s account keeps it a deductible cost. Cash paid into the supplier’s account counts as cash.',
+    'cashCost.part':
+      'Only the part paid by transfer stays deductible. The part already paid in cash doesn’t become deductible again.',
+    'cashCost.partHousehold':
+      'Only the part paid by transfer stays a deductible cost. The part already paid in cash doesn’t become deductible again.',
+    'cashCost.bill':
+      '{bill} of {day}, {party}: {amount} in cash.',
+    'cashCost.sameDay':
+      'Counted together with {bills} of the same day.',
+    'citReturn.b4.cashSeen':
+      'Paid in cash in {year}: {amount}, not included here.',
+    'citReturn.b4.cashList':
+      'See the bills',
     'dateGoes.title': 'Once cancelled, this entry can’t be entered again on its date',
     'dateGoes.upTo': '{account} has entries up to {date}.',
     'dateGoes.filed':

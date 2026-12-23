@@ -5647,7 +5647,7 @@ export default language({
     'citReturn.from.A1': 'Z wiersza {line} {form} (zysk przed opodatkowaniem).',
     'citReturn.from.G1': 'Nadpłata na 3334 na 1 stycznia.',
     'citReturn.b4.none': 'Nie wskazano kont: 0. Zaznacz powyżej konta kosztów, których nie odlicza się.',
-    'citReturn.b4.cash': 'Pacioli nie sprawdza zakupów za co najmniej 5 milionów đồngów opłaconych gotówką. Mogą nie być kosztem podatkowym (dekret 320/2025, art. 9 ust. 1, zmieniony dekretem 441/2026). Zapytaj księgowego.',
+    'citReturn.b4.cash': 'Zakupy za co najmniej 5 milionów đồngów opłacone gotówką mogą nie być kosztem podatkowym (dekret 320/2025, art. 9 ust. 1, zmieniony dekretem 441/2026). Pacioli wymienia te, które znajdzie, i nie dolicza ich tutaj. Zapytaj księgowego.',
     'citReturn.c2.fund': 'Dochód przekazany na fundusz niepodzielny jest zwolniony z podatku (dekret 320/2025, art. 4 ust. 12). Pacioli nie wpisuje tej kwoty. Zapytaj księgowego.',
     'citReturn.b4.accounts': '(konta {list})',
     'citReturn.b4.already': '{list} policzone już pod wcześniejszym kontem: raz w [B4].',
@@ -8512,6 +8512,86 @@ export default language({
     'partOfInvoice.together': 'Razem dają {amount} z VAT.',
     'partOfInvoice.compare':
       'Przed zatwierdzeniem porównaj to z fakturą dostawcy. Jeśli kwota jest niższa, może brakować jeszcze jednej dostawy; jeśli wyższa, nie zatwierdzaj.',
+    'notByBank.title':
+      'Zakupy za co najmniej 5 milionów đồngów z VAT, nieopłacone przelewem',
+    'notByBank.unchanged':
+      'Kwoty w deklaracji się nie zmieniają. Przekaż tę listę księgowemu, zanim użyjesz deklaracji.',
+    'notByBank.off.vat':
+      'VAT, którego być może nie można odliczyć: {amount}',
+    'notByBank.off.cost':
+      'Zapłacone gotówką w {year}, mogą nie być kosztem podatkowym: {amount}',
+    'notByBank.off.costBefore':
+      'Zapłacone gotówką w {year}: {amount}. Jeśli te towary, środki trwałe lub koszty rozliczane w czasie stały się kosztem dopiero w {next}, ta część też należy tutaj; przy środku trwałym w każdym roku amortyzacji.',
+    'notByBank.back':
+      'VAT, który można znowu odliczyć: {amount}',
+    'notByBank.toCheck':
+      'Do sprawdzenia, niedoliczone',
+    'notByBank.toCheckYear':
+      'Do sprawdzenia za {year}, niedoliczone',
+    'notByBank.undated':
+      'Niezapłacone i bez terminu płatności, więc Pacioli nie wie, który to okres: {count}',
+    'notByBank.row':
+      '{bill} z {day}, {party}: {why}.',
+    'notByBank.rowNumbered':
+      '{bill} (faktura {number}) z {day}, {party}: {why}.',
+    'notByBank.itsVat':
+      'VAT {amount}',
+    'notByBank.itsCost':
+      'Koszt {amount}',
+    'notByBank.method':
+      '(forma płatności mówi: {method})',
+    'notByBank.showAll':
+      'Pokaż pozostałe ({count})',
+    'notByBank.lostVat':
+      'VAT, którego nie można odliczyć z powodu zapłaty gotówką, też nie jest kosztem podatkowym.',
+    'notByBank.limits':
+      'Tak wyglądają księgi dzisiaj. Pacioli sprawdza, z którego konta wyszły pieniądze. Nie widzi gotówki wpłaconej na konto dostawcy, która liczy się jako gotówka, ani terminu z umowy, który różni się od terminu na fakturze. Niektóre zakupy za gotówkę od osób z obszarów w trudnej sytuacji są dozwolone przy podatku dochodowym.',
+    'notByBank.unread':
+      'Pacioli wymienia zakupy nieopłacone przelewem tylko w księgach prowadzonych w đồngach, więc tutaj ich nie sprawdza.',
+    'notByBank.reason.paidInCash':
+      'zapłacono gotówką {on}',
+    'notByBank.reason.pastDue':
+      'termin {due}, niezapłacone przelewem',
+    'notByBank.reason.paidByBankLater':
+      'zapłacono przelewem {on}, po terminie',
+    'notByBank.reason.noDueDate':
+      'brak terminu płatności, więc nie wiadomo, który to okres',
+    'notByBank.reason.otherAccount':
+      'rozliczono {on} przez konto {account}, które nie mówi, czy to gotówka, czy bank',
+    'notByBank.reason.writtenOff':
+      'częściowo odpisano {on}',
+    'notByBank.reason.paymentNamesNoBill':
+      'termin {due}; płatność dla tego dostawcy nie wskazuje faktury i może dotyczyć tej',
+    'notByBank.reason.debitNote':
+      'poniżej 5 milionów tylko dzięki korekcie',
+    'notByBank.reason.olderRule':
+      'sprzed zasady 5 milionów, więc może obowiązywać starszy limit',
+    'cashCost.title':
+      'Zapłata gotówką może kosztować Cię podatek',
+    'cashCost.both':
+      'VAT {vat} może nie podlegać odliczeniu, a {cost} może nie być kosztem w podatku dochodowym: faktury jednego dostawcy z jednego dnia wynoszą razem co najmniej 5 milionów đồngów.',
+    'cashCost.vat':
+      'VAT {vat} może nie podlegać odliczeniu: faktury jednego dostawcy z jednego dnia wynoszą razem co najmniej 5 milionów đồngów.',
+    'cashCost.cost':
+      '{cost} może nie być kosztem w podatku dochodowym: faktury jednego dostawcy z jednego dnia wynoszą razem co najmniej 5 milionów đồngów.',
+    'cashCost.check':
+      'Zapytaj księgowego o faktury poniżej: może obowiązywać starszy limit albo tylko korekta obniża je poniżej 5 milionów.',
+    'cashCost.transfer':
+      'Jeśli jeszcze nie zapłacono, przelew z konta firmy na konto dostawcy zachowuje prawo do odliczenia. Wpłata gotówki na konto dostawcy liczy się jako gotówka.',
+    'cashCost.transferHousehold':
+      'Jeśli jeszcze nie zapłacono, przelew z konta firmy na konto dostawcy pozwala zaliczyć to do kosztów. Wpłata gotówki na konto dostawcy liczy się jako gotówka.',
+    'cashCost.part':
+      'Do odliczenia pozostaje tylko część zapłacona przelewem. Część zapłacona gotówką nie wraca do odliczenia.',
+    'cashCost.partHousehold':
+      'Kosztem pozostaje tylko część zapłacona przelewem. Część zapłacona gotówką nie wraca do kosztów.',
+    'cashCost.bill':
+      '{bill} z {day}, {party}: {amount} gotówką.',
+    'cashCost.sameDay':
+      'Liczone razem z {bills} z tego samego dnia.',
+    'citReturn.b4.cashSeen':
+      'Zapłacone gotówką w {year}: {amount}, niedoliczone tutaj.',
+    'citReturn.b4.cashList':
+      'Zobacz faktury',
     'dateGoes.title': 'Po anulowaniu nie można wprowadzić tego zapisu ponownie z jego datą',
     'dateGoes.upTo': 'Na koncie {account} są zapisy do {date}.',
     'dateGoes.filed':

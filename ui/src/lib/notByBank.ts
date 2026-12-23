@@ -1,0 +1,83 @@
+/**
+ * Issue 293: the words for purchases of 5 million đồng or more that weren't
+ * paid by bank (agent-tools/notByBank.ts): a row of the lists beside the
+ * returns, and what paying in cash may cost, above the decision.
+ */
+import { amt, day } from './format';
+import type { CashCost, NotByBank, NotByBankRow } from './view';
+
+type T = (key: string, params?: Record<string, string | number>) => string;
+
+/** Why the row is there, in the owner's words. */
+export function reasonWords(r: NotByBankRow, t: T): string {
+  const words = t(`notByBank.reason.${r.reason}`, {
+    on: day(r.on),
+    due: day(r.dueDate ?? r.on),
+    account: r.account ?? '',
+  });
+  return r.method
+    ? `${words} ${t('notByBank.method', { method: r.method })}`
+    : words;
+}
+
+/** The bill, whose it is, and why; its amount apart. */
+export const rowWords = (r: NotByBankRow, t: T): string =>
+  t(r.invoiceNumber ? 'notByBank.rowNumbered' : 'notByBank.row', {
+    bill: r.bill,
+    number: r.invoiceNumber ?? '',
+    party: r.party,
+    day: day(r.day),
+    why: reasonWords(r, t),
+  });
+
+/** The unpaid bills without a due date, said once for all of them. */
+export function toCheckParts(view: NotByBank) {
+  const undated = (r: NotByBankRow) =>
+    r.reason === 'noDueDate' && !r.paidBy.length;
+  return {
+    rows: view.toCheck.filter((r) => !undated(r)),
+    undated: view.toCheck.filter(undated),
+  };
+}
+
+export const hasNotByBank = (v: NotByBank | null | undefined): boolean =>
+  !!v &&
+  (!!v.unread || v.off.rows.length + v.back.rows.length + v.toCheck.length > 0);
+
+/** One document's costs, or a whole batch's, added up. */
+export function sumCashCosts(costs: CashCost[]) {
+  const sum = (key: 'vat' | 'cost') => {
+    const whole = costs.reduce((a, c) => a + BigInt(c[key] ?? '0'), 0n);
+    return whole > 0n ? String(whole) : null;
+  };
+  return {
+    bills: costs.flatMap((c) => c.bills),
+    vat: sum('vat'),
+    cost: sum('cost'),
+    household: costs.some((c) => c.household),
+    paidBefore: costs.some((c) => c.paidBefore),
+  };
+}
+
+/** The sentences above the decision. */
+export function cashCostWords(costs: CashCost[], t: T): string[] {
+  const all = sumCashCosts(costs);
+  const who = all.household ? 'Household' : '';
+  return [
+    ...(all.vat && all.cost
+      ? [
+          t('cashCost.both', {
+            vat: amt(all.vat, 'VND'),
+            cost: amt(all.cost, 'VND'),
+          }),
+        ]
+      : all.vat
+      ? [t('cashCost.vat', { vat: amt(all.vat, 'VND') })]
+      : all.cost
+      ? [t('cashCost.cost', { cost: amt(all.cost, 'VND') })]
+      : []),
+    ...(all.bills.some((b) => b.check) ? [t('cashCost.check')] : []),
+    t(`cashCost.transfer${who}`),
+    ...(all.paidBefore ? [t(`cashCost.part${who}`)] : []),
+  ];
+}

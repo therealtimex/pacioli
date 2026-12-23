@@ -572,6 +572,8 @@ export interface Batch {
   /** Issue 340: its VAT invoices entered in parts; display only. */
   partsOfInvoices?: PartOfInvoice[];
   keptVats?: KeptVat[];
+  /** Issue 293: bills its payments pay in cash (not signed). */
+  cashCosts?: { schemaName: string; name: string; cashCost: CashCost }[];
   /** Issue 265: its cooperative distributions, the split to be checked. */
   distributionSplits?: {
     schemaName: string;
@@ -701,6 +703,64 @@ export interface DateGoes {
   date: string;
   accounts: { account: string; latest: string }[];
   replacement: string | null;
+  note: string;
+}
+
+/** Issue 293: agent-tools/notByBank.ts, purchases not paid by bank. */
+export type NotByBankReason =
+  | 'paidInCash'
+  | 'pastDue'
+  | 'paidByBankLater'
+  | 'noDueDate'
+  | 'otherAccount'
+  | 'writtenOff'
+  | 'paymentNamesNoBill'
+  | 'debitNote'
+  | 'olderRule';
+export interface NotByBankRow {
+  bill: string;
+  party: string;
+  taxId: string | null;
+  invoiceNumber: string | null;
+  day: string;
+  dueDate: string | null;
+  total: string;
+  amount: string;
+  vat?: string;
+  cost?: string;
+  reason: NotByBankReason;
+  on: string;
+  paidBy: { schemaName: string; name: string }[];
+  method?: string;
+  account?: string;
+}
+export interface NotByBank {
+  from: string;
+  to: string;
+  off: { rows: NotByBankRow[]; total: string };
+  back: { rows: NotByBankRow[]; total: string };
+  toCheck: NotByBankRow[];
+  unread?: 'currency';
+  note: string;
+}
+/** Issue 293: what paying bills in cash may cost, before the payment. */
+export interface CashCost {
+  bills: {
+    bill: string;
+    party: string;
+    day: string;
+    invoiceNumber: string | null;
+    total: string;
+    amount: string;
+    vat: string | null;
+    cost: string | null;
+    sameDay: string[];
+    check?: 'debitNote' | 'olderRule';
+  }[];
+  vat: string | null;
+  cost: string | null;
+  household: boolean;
+  paidBefore: boolean;
   note: string;
 }
 
@@ -985,6 +1045,8 @@ export interface Approval {
   discountGoes?: { bill: string; note: string };
   /** Issue 345: once cancelled, it can't be entered again on its date. */
   dateGoes?: DateGoes;
+  /** Issue 293: bills it pays in cash (not signed). */
+  cashCost?: CashCost;
   receiptDiscount?: ReceiptDiscount;
   /** Issue 256: the taxes Pacioli chose on it (not signed). */
   taxChosen?: TaxChosen[];

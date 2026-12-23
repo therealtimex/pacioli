@@ -1,0 +1,112 @@
+<script setup lang="ts">
+/**
+ * Issue 293: purchases of 5 million đồng or more that weren't paid by bank,
+ * beside 01/GTGT (their VAT) or 03/TNDN (their cost). They change no figure:
+ * the owner gives the list to the accountant. What the books can't tell is
+ * apart, and never added up.
+ */
+import { computed } from 'vue';
+import { amt } from '../lib/format';
+import { hasNotByBank, rowWords, toCheckParts } from '../lib/notByBank';
+import { t } from '../lib/session';
+import type { NotByBank, NotByBankRow } from '../lib/view';
+import FirstFive from './FirstFive.vue';
+import LinkedText from './LinkedText.vue';
+import Notice from './ui/Notice.vue';
+
+const props = defineProps<{
+  /** One period's, or a year's and the year before's. */
+  views: NotByBank[];
+  of: 'vat' | 'cost';
+}>();
+const year = (v: NotByBank) => v.from.slice(0, 4);
+const groups = computed(() =>
+  props.views.flatMap((v, k) => {
+    const key = props.of === 'vat' ? 'vat' : k ? 'costBefore' : 'cost';
+    const params = (total: string) => ({
+      amount: amt(total, 'VND'),
+      year: year(v),
+      next: String(Number(year(v)) + 1),
+    });
+    const { rows, undated } = toCheckParts(v);
+    const out: { id: string; title: string; rows: NotByBankRow[] }[] = [
+      {
+        id: `off${k}`,
+        title: t(`notByBank.off.${key}`, params(v.off.total)),
+        rows: v.off.rows,
+      },
+      {
+        id: `back${k}`,
+        title: t('notByBank.back', params(v.back.total)),
+        rows: v.back.rows,
+      },
+      {
+        id: `check${k}`,
+        title: t(
+          props.of === 'vat' ? 'notByBank.toCheck' : 'notByBank.toCheckYear',
+          params('0')
+        ),
+        rows,
+      },
+      {
+        id: `undated${k}`,
+        title: t('notByBank.undated', { count: String(undated.length) }),
+        rows: undated,
+      },
+    ];
+    return out.filter((g) => g.rows.length);
+  })
+);
+const documents = (r: NotByBankRow) => [
+  { schemaName: 'PurchaseInvoice', name: r.bill },
+];
+const money = (r: NotByBankRow) => amt(r[props.of] ?? '0', 'VND');
+</script>
+
+<template>
+  <Notice v-if="views[0]?.unread" level="note" data-test="not-by-bank-unread">{{
+    t('notByBank.unread')
+  }}</Notice>
+  <Notice
+    v-else-if="views.some(hasNotByBank)"
+    level="attention"
+    data-test="not-by-bank"
+  >
+    <template #title
+      ><span tabindex="-1" data-test="not-by-bank-heading">{{
+        t('notByBank.title')
+      }}</span></template
+    >
+    <p>{{ t('notByBank.unchanged') }}</p>
+    <section v-for="g in groups" :key="g.id" class="mt-3" :data-group="g.id">
+      <component
+        :is="g.id.startsWith('undated') ? 'details' : 'div'"
+        class="space-y-1"
+      >
+        <component
+          :is="g.id.startsWith('undated') ? 'summary' : 'p'"
+          class="font-semibold"
+          >{{ g.title }}</component
+        >
+        <FirstFive :items="g.rows">
+          <template #default="{ item }">
+            <LinkedText
+              :text="rowWords(item, t)"
+              :documents="documents(item)"
+            />
+            {{ ' '
+            }}<span class="whitespace-nowrap" data-test="amount">{{
+              t(of === 'vat' ? 'notByBank.itsVat' : 'notByBank.itsCost', {
+                amount: money(item),
+              })
+            }}</span>
+          </template>
+        </FirstFive>
+      </component>
+    </section>
+    <p v-if="of === 'cost'" class="mt-3 text-sm">
+      {{ t('notByBank.lostVat') }}
+    </p>
+    <p class="mt-3 text-sm">{{ t('notByBank.limits') }}</p>
+  </Notice>
+</template>

@@ -23,6 +23,7 @@ import {
   type LateBill,
   type VatInCost,
   type VatNotDeducted,
+  type CashCost,
   type VatOnDirectSale,
   type VatCutNote,
 } from '../lib/view';
@@ -89,6 +90,7 @@ import LateBillsNotice from '../components/LateBillsNotice.vue';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
+import CashCostNotice from '../components/CashCostNotice.vue';
 import VatOnDirectSaleNotice from '../components/VatOnDirectSaleNotice.vue';
 import { isVietnam } from '../lib/vatReturn';
 import type { EInvoiceOne } from '../lib/einvoices';
@@ -127,6 +129,10 @@ const lateBill = computed(
 );
 const vatInCost = computed(
   () => doc.data.value?.document?.vatInCost as VatInCost | undefined
+);
+/** Issue 293: what paying bills of 5 million đồng or more in cash may cost. */
+const cashCost = computed(
+  () => doc.data.value?.document?.cashCost as CashCost | undefined
 );
 /** Issue 287: the VAT it puts on 133, which this company can't deduct. */
 const vatNotDeducted = computed(
@@ -533,6 +539,11 @@ const printing = printState();
         :status="approvedAlready ? 'approved' : undefined"
         :currency="session.company?.currency ?? null"
         context="draft"
+      />
+      <!-- Issue 293: bills it pays in cash, while a bank still can. -->
+      <CashCostNotice
+        v-if="state === 'draft' && cashCost"
+        :costs="[cashCost]"
       />
       <LateBillsNotice v-if="lateBill" :bills="[lateBill]" own />
       <!-- Issue 321: VAT on a sale, though it is paid on revenue. -->

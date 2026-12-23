@@ -98,6 +98,7 @@ import ReceiptDiscountNote from '../components/ReceiptDiscountNote.vue';
 import ControlFindingsNote from '../components/ControlFindingsNote.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
 import NoticeAbove from '../components/NoticeAbove.vue';
+import CashCostNotice from '../components/CashCostNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { partsAbove } from '../lib/partOfInvoice';
 import { dateGoesAbove } from '../lib/dateGoes';
@@ -1402,6 +1403,11 @@ usePageTitle(() =>
               v-if="!approval.decision && !reader && approval.dateGoes"
               :title="t('dateGoes.title')"
               :text="dateGoesAbove(approval.dateGoes, t)"
+            />
+            <!-- Issue 293: what paying these bills in cash may cost. -->
+            <CashCostNotice
+              v-if="!approval.decision && !reader && approval.cashCost"
+              :costs="[approval.cashCost]"
             />
             <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
             <DecidePanel

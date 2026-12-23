@@ -1,0 +1,198 @@
+/**
+ * Issue 293: what the returns, the approval and the draft's page say about
+ * purchases of 5 million đồng or more not paid by bank. Rendered on the
+ * server; the bills are the gallery's, made up.
+ */
+import fs from 'fs';
+import path from 'path';
+import test from 'tape';
+import { createSSRApp, h } from 'vue';
+import type { DefineComponent } from 'vue';
+import { renderToString } from '@vue/server-renderer';
+import {
+  CASH_COST,
+  CASH_COST_HOUSEHOLD,
+  CASH_COST_PART,
+  CASH_COSTS_MANY,
+  CASH_YEAR,
+  CASH_YEAR_BEFORE,
+  NOT_BY_BANK,
+  NOT_BY_BANK_MANY,
+  NOT_IN_DONG,
+} from '../gallery/sample/notByBank';
+import { translate } from '../src/lib/i18n';
+import {
+  cashCostWords,
+  hasNotByBank,
+  reasonWords,
+  sumCashCosts,
+} from '../src/lib/notByBank';
+import { LANGUAGES } from '../src/locales';
+import { loadSfc } from './sfc';
+
+const src = (file: string) => path.resolve(__dirname, '../src', file);
+const load = (name: string) =>
+  loadSfc(src(`components/${name}.vue`)) as DefineComponent;
+const NotByBankNotice = load('NotByBankNotice');
+const CashCostNotice = load('CashCostNotice');
+const en = (key: string, params?: Record<string, string | number>) =>
+  translate('en', key, params);
+
+async function shown(component: DefineComponent, props: object) {
+  const links: string[] = [];
+  const app = createSSRApp({ render: () => h(component, props) });
+  app.component('RouterLink', {
+    props: ['to'],
+    setup(p: Record<string, unknown>, { slots }) {
+      links.push((p.to as { params: { name: string } }).params.name);
+      return () => h('a', slots.default?.());
+    },
+  });
+  const html = await renderToString(app);
+  const text = html
+    .replace(/<!--.*?-->/g, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&#39;/g, "'")
+    .replace(/[\u2060\s]+/g, ' ');
+  return { html, links, text, items: (html.match(/<li/g) ?? []).length };
+}
+
+test('293: the VAT return names three groups, each with its own sum', async (t) => {
+  const { html, links, text } = await shown(NotByBankNotice, {
+    views: [NOT_BY_BANK],
+    of: 'vat',
+  });
+  t.ok(text.includes('VAT that may not be deductible: 1,500,000'), 'off');
+  t.ok(text.includes('VAT that can be deducted again: 500,000'), 'back');
+  t.ok(text.includes('To check, not added up'), 'to check has no sum');
+  t.ok(text.includes('figures aren’t changed'), 'no figure changes');
+  t.equal(links.length, 7, 'every bill is a link');
+  t.ok(
+    text.includes('PINV-1051 (invoice 121)') && text.includes('Mẫu An Bình'),
+    'with its number and supplier'
+  );
+  t.ok(/<details[^>]*>[^]*PINV-1057/.test(html), 'undated bills are folded');
+  t.end();
+});
+
+test('293: many bills are five and a button', async (t) => {
+  const { text, items } = await shown(NotByBankNotice, {
+    views: [NOT_BY_BANK_MANY],
+    of: 'vat',
+  });
+  t.equal(items, 5 + 1 + 2 + 1, 'five of the 48');
+  t.ok(text.includes('Show the other 43'), 'and how many are left');
+  t.end();
+});
+
+test('293: beside the costs, two years', async (t) => {
+  const { text } = await shown(NotByBankNotice, {
+    views: [CASH_YEAR, CASH_YEAR_BEFORE],
+    of: 'cost',
+  });
+  t.ok(
+    text.includes('Paid in cash in 2026, may not be deductible: 10,000,000'),
+    'the year'
+  );
+  t.ok(
+    text.includes('Paid in cash in 2025: 5,000,000. If these goods') &&
+      text.includes('only became a cost in 2026'),
+    'the year before, with its condition'
+  );
+  t.ok(text.includes('isn’t a deductible cost either'), 'the VAT lost');
+  t.end();
+});
+
+test('293: nothing to name, and books not in đồng', async (t) => {
+  const empty = {
+    ...NOT_BY_BANK,
+    off: { rows: [], total: '0' },
+    back: { rows: [], total: '0' },
+    toCheck: [],
+  };
+  t.notOk(hasNotByBank(empty) || hasNotByBank(null), 'nothing');
+  t.equal(
+    (await shown(NotByBankNotice, { views: [empty], of: 'vat' })).text.trim(),
+    '',
+    'no notice'
+  );
+  t.ok(
+    (
+      await shown(NotByBankNotice, { views: [NOT_IN_DONG], of: 'vat' })
+    ).text.includes('weren’t checked'),
+    'and it says when it didn’t look'
+  );
+  t.end();
+});
+
+test('293: before the payment', async (t) => {
+  const one = await shown(CashCostNotice, { costs: [CASH_COST] });
+  t.ok(
+    one.text.includes('VAT of 400,000') && one.text.includes('4,000,000 may'),
+    'what it may cost'
+  );
+  t.ok(one.text.includes('a transfer from'), 'and what to do instead');
+  t.notOk(one.text.includes('Only the part'), 'nothing was paid before');
+  t.same(one.links, ['PINV-1051', 'PINV-1052'], 'the bill and its day’s other');
+
+  const part = cashCostWords([CASH_COST_PART], en).join(' ');
+  t.ok(part.includes('Ask your accountant'), 'an old bill: to check');
+  t.notOk(part.includes('VAT of'), 'without a figure');
+  t.ok(part.includes('Only the part paid by transfer'), 'part paid before');
+
+  const home = cashCostWords([CASH_COST_HOUSEHOLD], en).join(' ');
+  t.notOk(home.includes('VAT'), 'a household hears nothing about VAT');
+  t.ok(home.includes('4,400,000 may not count'), 'only its cost');
+
+  const many = await shown(CashCostNotice, { costs: CASH_COSTS_MANY });
+  t.equal(sumCashCosts(CASH_COSTS_MANY).vat, '4800000', 'a batch is added up');
+  t.equal(many.items, 5, 'and lists five');
+  t.end();
+});
+
+test('293: every reason has its words in each language', (t) => {
+  const reasons = [
+    'paidInCash',
+    'pastDue',
+    'paidByBankLater',
+    'noDueDate',
+    'otherAccount',
+    'writtenOff',
+    'paymentNamesNoBill',
+    'debitNote',
+    'olderRule',
+  ] as const;
+  for (const { code } of LANGUAGES) {
+    const words = reasons.map((reason) =>
+      reasonWords(
+        { ...NOT_BY_BANK.toCheck[0], reason, method: 'Bank' },
+        (k, p) => translate(code, k, p)
+      )
+    );
+    t.notOk(
+      words.some((w) => w.includes('notByBank.') || /[{}]/.test(w)),
+      code
+    );
+    t.equal(new Set(words).size, reasons.length, `${code}: each its own`);
+  }
+  t.end();
+});
+
+test('293: the notice stands right above the decision', (t) => {
+  for (const page of ['ApprovalDetail', 'BatchDetail']) {
+    const text = fs.readFileSync(src(`pages/${page}.vue`), 'utf8');
+    const notice = text.indexOf('<CashCostNotice');
+    const panel = text.indexOf('<DecidePanel');
+    t.ok(notice > 0 && notice < panel, `${page}: before the panel`);
+    t.notOk(
+      /<NoticeAbove/.test(text.slice(notice, panel)),
+      `${page}: nothing between`
+    );
+  }
+  const sheet = fs.readFileSync(src('components/VatReturnSheet.vue'), 'utf8');
+  t.ok(
+    sheet.indexOf('<NotByBankNotice') < sheet.indexOf('"vat-return-lines"'),
+    '01/GTGT: before the figures'
+  );
+  t.end();
+});

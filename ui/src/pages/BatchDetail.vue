@@ -118,6 +118,7 @@ import ReceiptDiscountNote from '../components/ReceiptDiscountNote.vue';
 import ControlFindingsNote from '../components/ControlFindingsNote.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
 import NoticeAbove from '../components/NoticeAbove.vue';
+import CashCostNotice from '../components/CashCostNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { partsAbove } from '../lib/partOfInvoice';
 import RefundCheckAbove from '../components/RefundCheckAbove.vue';
@@ -1854,6 +1855,16 @@ const typeName = (
               :title="t('keptVat.title')"
               :text="t('keptVat.above')"
               target="kept-vat-heading"
+            />
+            <!-- Issue 293: bills the batch pays in cash. -->
+            <CashCostNotice
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.cashCosts?.length
+              "
+              :costs="batch.cashCosts.map((c) => c.cashCost)"
             />
             <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
             <DecidePanel

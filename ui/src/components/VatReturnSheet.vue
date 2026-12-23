@@ -28,6 +28,7 @@ import {
 import { vatFctShown } from '../lib/fctChoices';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
+import NotByBankNotice from './NotByBankNotice.vue';
 import TaxDueLine from './TaxDueLine.vue';
 import VatReturnChanges from './VatReturnChanges.vue';
 
@@ -223,6 +224,14 @@ onBeforeUnmount(() => {
       v-if="ret.changes"
       :changes="ret.changes"
       :currency="ret.currency"
+    />
+
+    <!-- Issue 293: read before the figures, which it doesn't change. -->
+    <NotByBankNotice
+      v-if="ret.notByBank"
+      :views="[ret.notByBank]"
+      of="vat"
+      class="vat-return-no-print"
     />
 
     <Card as="div" class="overflow-x-auto">
@@ -585,7 +594,11 @@ onBeforeUnmount(() => {
     >
       <h2 class="text-lg font-semibold">{{ t('vatReturn.issuesTitle') }}</h2>
       <ul class="list-disc space-y-1 pl-5 text-sm">
-        <li v-for="(i, n) in ret.issues" :key="`${i.code} ${n}`" :data-code="i.code">
+        <li
+          v-for="(i, n) in ret.issues"
+          :key="`${i.code} ${n}`"
+          :data-code="i.code"
+        >
           {{ issueWords(i) }}
           <span
             v-if="invoicesOf(i).length"
