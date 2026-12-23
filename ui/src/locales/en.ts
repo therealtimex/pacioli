@@ -8008,6 +8008,11 @@ export default language({
       'Don’t correct it with a journal entry: the stock account would no longer match the stock.',
     'keepsCost.yearEnd':
       'If goods will be left at the year end, ask your accountant whether to take the stock out and bring it back at its right prices.',
+    'beforeItsBill.title': 'Dated before a bill that was entered earlier',
+    'beforeItsBill.above':
+      'If you post this, goods from a supplier’s bill can have a wrong cost: {bills}.',
+    'beforeItsBill.see': 'See the details',
+    'beforeItsBill.more': 'and {count} more',
     'costsNothing.below':
       '{item} at {location} goes out at a cost of 0: the stock there is worth less than nothing ({worth}).',
     'costsNothing.belowPosted':

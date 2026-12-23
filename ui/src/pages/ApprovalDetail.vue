@@ -95,6 +95,8 @@ import KeepsCostNote from '../components/KeepsCostNote.vue';
 import ReceiptDiscountNote from '../components/ReceiptDiscountNote.vue';
 import ControlFindingsNote from '../components/ControlFindingsNote.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
+import NoticeAbove from '../components/NoticeAbove.vue';
+import { billsAbove } from '../lib/beforeItsBill';
 import RefundCheckAbove from '../components/RefundCheckAbove.vue';
 import RefundCheckNote from '../components/RefundCheckNote.vue';
 import TaxChosenNote from '../components/TaxChosenNote.vue';
@@ -106,6 +108,7 @@ import {
 import PointsBackCard from '../components/PointsBackCard.vue';
 import PointsSpentCard from '../components/PointsSpentCard.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
+import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
@@ -1075,6 +1078,14 @@ usePageTitle(() =>
               :quiet="faQuiet"
               context="approval"
             />
+            <!-- Issue 326: dated before a bill that was entered earlier. -->
+            <BeforeItsBillNotice
+              v-if="
+                approval.beforeItsBill &&
+                approval.decision?.decision !== 'reject'
+              "
+              :bills="approval.beforeItsBill"
+            />
             <!-- Issue 258: 8 % VAT after that rate ended. Approve stays. -->
             <VatCutNotice v-if="approval.vatCut" :cut="approval.vatCut" />
             <!-- Issue 264: goods that left at 8 %, on lines at 10 %. -->
@@ -1334,6 +1345,15 @@ usePageTitle(() =>
             <RefundCheckAbove
               v-if="!approval.decision && !reader"
               :documents="[approval]"
+            />
+            <!-- Issue 326: the notice is far from here on a wide screen. -->
+            <NoticeAbove
+              v-if="
+                !approval.decision && !reader && approval.beforeItsBill?.length
+              "
+              :title="t('beforeItsBill.title')"
+              :text="billsAbove(approval.beforeItsBill, t)"
+              target="before-its-bill-heading"
             />
             <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
             <DecidePanel

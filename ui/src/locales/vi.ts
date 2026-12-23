@@ -7843,6 +7843,11 @@ export default language({
       'Đừng sửa bằng bút toán: tài khoản hàng tồn kho sẽ không còn khớp với hàng trong kho.',
     'keepsCost.yearEnd':
       'Nếu cuối năm vẫn còn hàng tồn, hãy hỏi kế toán của bạn xem có nên xuất hết hàng rồi nhập lại theo đúng giá không.',
+    'beforeItsBill.title': 'Có ngày trước hóa đơn đã nhập trước đó',
+    'beforeItsBill.above':
+      'Nếu ghi sổ, hàng của hóa đơn mua hàng có thể bị sai giá vốn: {bills}.',
+    'beforeItsBill.see': 'Xem chi tiết',
+    'beforeItsBill.more': 'và {count} chứng từ khác',
     'costsNothing.below':
       '{item} tại {location} xuất với giá vốn 0: giá trị tồn kho ở đó đang âm ({worth}).',
     'costsNothing.belowPosted':

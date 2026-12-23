@@ -88,6 +88,7 @@ import ClosingReason from '../components/ClosingReason.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
+import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
@@ -112,6 +113,8 @@ import CostsNothingNote from '../components/CostsNothingNote.vue';
 import ReceiptDiscountNote from '../components/ReceiptDiscountNote.vue';
 import ControlFindingsNote from '../components/ControlFindingsNote.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
+import NoticeAbove from '../components/NoticeAbove.vue';
+import { billsAbove } from '../lib/beforeItsBill';
 import RefundCheckAbove from '../components/RefundCheckAbove.vue';
 import RefundCheckNote from '../components/RefundCheckNote.vue';
 import { tiesRefund } from '../lib/refunds';
@@ -1171,6 +1174,11 @@ const typeName = (
               {{ batch.requestReason }}
             </p>
           </Card>
+          <!-- Issue 326: as the single approval's, one row per bill. -->
+          <BeforeItsBillNotice
+            v-if="batch.beforeItsBill"
+            :bills="batch.beforeItsBill"
+          />
           <!-- Issue 258: as the single approval's. -->
           <VatCutNotice
             v-for="c in batch.vatCuts"
@@ -1781,6 +1789,18 @@ const typeName = (
               v-if="!batch.decision && !reader && !superseded"
               :documents="batch.items ?? []"
               batch
+            />
+            <!-- Issue 326: the notice is far from here on a wide screen. -->
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.beforeItsBill?.length
+              "
+              :title="t('beforeItsBill.title')"
+              :text="billsAbove(batch.beforeItsBill, t)"
+              target="before-its-bill-heading"
             />
             <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
             <DecidePanel

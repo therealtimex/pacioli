@@ -227,6 +227,22 @@ export interface KeepsCostRow {
   invoices?: string[];
   by?: string;
 }
+/** Issue 326: agent-tools/viewTypes.ts BeforeItsBill. */
+export interface BeforeItsBill {
+  bill: string;
+  billDate: string;
+  date: string;
+  amount: string | null;
+  accounts: { account: string; amount: string }[];
+  noneLeft: boolean;
+  again?: boolean;
+  why?: string;
+  goesBack?: boolean;
+  waits?: boolean;
+  words: { en: string; vi: string; pl: string };
+  /** In a batch: the documents dated before the bill. */
+  documents?: { schemaName: string; name: string }[];
+}
 export interface CostsNothingRow {
   item: string;
   location: string;
@@ -311,6 +327,8 @@ export interface BatchItem {
   pointsSpent?: PointsSpent;
   /** Issue 208: goods out at a cost of 0, and why, read live. */
   costsNothing?: CostsNothingRow[];
+  /** Issue 326: bills entered earlier and dated later, read live. */
+  beforeItsBill?: BeforeItsBill[];
   receiptDiscount?: ReceiptDiscount;
   /** Issue 256: the taxes Pacioli chose on it (not signed). */
   taxChosen?: TaxChosen[];
@@ -484,6 +502,8 @@ export interface Batch {
   cantPost?: CantPost[];
   /** Issue 258: its documents with 8 % VAT after that rate ended. */
   vatCuts?: ({ schemaName: string; name: string } & VatCutNote)[];
+  /** Issue 326: its documents dated before a bill, one row per bill. */
+  beforeItsBill?: BeforeItsBill[];
   /** Issue 264: its documents with goods that left at 8 %, now at 10 %. */
   vatCutsLeft?: ({ schemaName: string; name: string } & VatCutLeft)[];
   /** Issue 287: its documents with VAT on 133 this company can't deduct. */
@@ -847,6 +867,8 @@ export interface Approval {
   pointsSpent?: PointsSpent;
   /** Issue 208: goods out at a cost of 0, and why, read live. */
   costsNothing?: CostsNothingRow[];
+  /** Issue 326: bills entered earlier and dated later, read live. */
+  beforeItsBill?: BeforeItsBill[];
   /** Issue 281: what a cancel leaves at a cost that counted it, read live. */
   keepsCost?: KeepsCostRow[];
   keepsCostCount?: number;

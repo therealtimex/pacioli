@@ -13,6 +13,7 @@ import {
 } from '../lib/views';
 import {
   journalParty,
+  type BeforeItsBill,
   type CostsNothingRow,
   type PointsBack,
   type PointsSpent,
@@ -81,6 +82,7 @@ import PointsBackCard from '../components/PointsBackCard.vue';
 import PointsSpentCard from '../components/PointsSpentCard.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
 import TaxChosenNote from '../components/TaxChosenNote.vue';
+import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import LateBillsNotice from '../components/LateBillsNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
@@ -144,6 +146,10 @@ const pointsBack = computed(() => {
 const pointsSpent = computed(
   () =>
     doc.data.value?.document.loyaltyPointsSpent as PointsSpent | undefined
+);
+/** Issue 326: bills entered earlier and dated later than this draft. */
+const beforeItsBill = computed(
+  () => doc.data.value?.document.beforeItsBill as BeforeItsBill[] | undefined
 );
 /** Issue 208: goods a stock document takes out at a cost of 0, and why. */
 const costsNothing = computed(
@@ -490,6 +496,11 @@ const printing = printState();
         v-if="state === 'draft'"
         :chosen="taxChosen"
         :schema-name="schemaName"
+      />
+      <!-- Issue 326: dated before a bill that was entered earlier. -->
+      <BeforeItsBillNotice
+        v-if="state === 'draft' && beforeItsBill"
+        :bills="beforeItsBill"
       />
       <!-- Issues 258, 264: 8 % after that rate ended; goods that left at 8 %,
            on lines at 10 %. As on the approval. -->
