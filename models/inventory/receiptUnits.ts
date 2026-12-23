@@ -363,7 +363,10 @@ async function madeOf(
   return out;
 }
 
-const sameTarget = (a: IssuedTo, b: { [k in keyof IssuedTo]: string | null }) =>
+export const sameTarget = (
+  a: IssuedTo,
+  b: { [k in keyof IssuedTo]: string | null }
+) =>
   a.account === b.account &&
   a.costCenter === b.costCenter &&
   a.project === b.project;
@@ -394,7 +397,7 @@ interface MovementRead {
  * The issue's line an entry is from. An issue may have an item twice, for two
  * accounts or cost centres: its entries come in the order of its lines.
  */
-function issuedOf(movement: MovementRead, e: ValuedEntry) {
+export function issuedOf(movement: MovementRead, e: ValuedEntry) {
   const mine = movement.lines.filter(
     (l) => l.item === e.item && l.location === e.location && l.batch === e.batch
   );
@@ -407,7 +410,7 @@ function issuedOf(movement: MovementRead, e: ValuedEntry) {
   };
 }
 
-async function movementsOf(
+export async function movementsOf(
   fyo: Fyo,
   names: string[]
 ): Promise<Map<string, MovementRead>> {

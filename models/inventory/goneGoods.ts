@@ -35,8 +35,8 @@ import {
 } from './receiptDiscount';
 import { debitNotesLess } from './receiptDiscountCorrection';
 import type { OutPart } from './keptVat';
-import { unitsGone } from './receiptUnits';
-import type { UnitsOut } from './receiptUnits';
+import { sameTarget, unitsGone } from './receiptUnits';
+import type { IssuedAmount, UnitsOut } from './receiptUnits';
 import { postedBefore } from './stockOrder';
 import { decimalsOf, valuedEntries } from './valuation';
 import type { ValuedEntry } from './valuation';
@@ -113,6 +113,9 @@ interface Posted {
     item: string;
     units: number;
     amount: Money;
+    /** Of `amount`: on accounts units were issued to, and on goods made. */
+    issued?: IssuedAmount[];
+    made?: Money;
     /** Issue 330: what each outflow gets, when the bill says it itself. */
     outs?: OutPart[];
   }[];
@@ -190,11 +193,15 @@ async function walk(
   const read: ValuedEntry[] = await valuedEntries(fyo);
   const out: GonePart[] = [];
   for (const receipt of receipts) {
-    // Units of the receipt that its earlier bills were for, where each bill's
-    // own begin, and how many of those its earlier notes were for.
-    const billed = new Map<string, number>();
-    const begins = new Map<string, number>();
-    const noted = new Map<string, number>();
+    // Per outflow, its units that bills were for so far; those of each bill,
+    // and of these, those its notes were for.
+    const billed: Taken = new Map();
+    const byBill = new Map<string, Taken>();
+    const byNotes = new Map<string, Taken>();
+    const at = (all: Map<string, Taken>, k: string) => {
+      if (!all.has(k)) all.set(k, new Map());
+      return all.get(k)!;
+    };
     for (const d of all.filter((x) => x.receipt === receipt)) {
       const doc = await d.load();
       if (!doc.parts.length) continue;
@@ -222,47 +229,154 @@ async function walk(
             amount: x.amount,
           });
         const own = `${doc.invoice}\u0000${p.key}`;
-        const before = (doc.note ? noted.get(own) : billed.get(p.key)) ?? 0;
-        if (doc.note) noted.set(own, round(before + p.units));
-        else billed.set(p.key, round(before + p.units));
-        if (!doc.note && !begins.has(own)) begins.set(own, before);
-        if (p.outs) continue;
-        let skip = doc.note ? round(before + (begins.get(own) ?? 0)) : before;
-        // `units` comes from amounts: a hair off is all of them.
-        const isRest = (n: number) => n > 1e-4;
-        let rest = p.units;
-        let given = fyo.pesa(0);
-        for (const x of gone.get(p.key) ?? []) {
-          const passed = Math.min(skip, x.units);
-          skip = round(skip - passed);
-          const take = Math.min(rest, round(x.units - passed));
-          if (!(take > 0) || !isRest(rest)) continue;
-          rest = round(rest - take);
-          const amount = isRest(rest)
-            ? roundHalfAwayFromZero(
-                p.amount.mul(String(take)).div(String(p.units)),
-                decimals
-              )
-            : p.amount.sub(given);
-          given = given.add(amount);
-          if (amount.isZero()) continue;
-          out.push({
-            referenceType: doc.referenceType,
-            referenceName: doc.referenceName,
-            date: d.date,
-            created: d.created,
-            item: p.item,
-            batch: p.key.split('\u0000')[1],
-            out: x,
-            units: take,
-            before: passed,
-            amount,
-          });
+        const bill = at(byBill, own);
+        if (p.outs) {
+          for (const x of doc.note ? [] : p.outs)
+            for (const m of [billed, bill]) take(m, idOf(x.out), x.units);
+          continue;
         }
+        const taken = doc.note ? at(byNotes, own) : billed;
+        const placed = placeAsPosted(p, gone.get(p.key) ?? [], taken, {
+          of: doc.note ? bill : undefined,
+          smallest: 1 / 10 ** decimals,
+        });
+        for (const x of placed) {
+          take(taken, idOf(x.out), x.units);
+          if (!doc.note) take(bill, idOf(x.out), x.units);
+        }
+        for (const [share, amount] of placed.length
+          ? amountsOf(placed, decimals)
+          : [])
+          if (!amount.isZero())
+            out.push({
+              referenceType: doc.referenceType,
+              referenceName: doc.referenceName,
+              date: d.date,
+              created: d.created,
+              item: p.item,
+              batch: p.key.split('\u0000')[1],
+              out: share.out,
+              units: share.units,
+              before: share.before,
+              amount,
+            });
       }
     }
   }
   return out;
+}
+
+/** Units per outflow (`idOf`). */
+type Taken = Map<string, number>;
+const idOf = (x: UnitsOut) => `${x.row}\u0000${x.lot}`;
+const take = (m: Taken, id: string, n: number) =>
+  m.set(id, round((m.get(id) ?? 0) + n));
+
+interface Placed {
+  out: UnitsOut;
+  units: number;
+  before: number;
+  /** Which account's amount it is a part of, and that amount. */
+  group: number;
+  whole: Money;
+}
+
+/**
+ * Issue 346: the units gone that a posted part is for, as it posted: each
+ * account's amount on units that went to that account, so that a customer's
+ * return, or the year move, takes it off where it is. Within one account, the
+ * units that left first and that no earlier bill was for; a note takes those
+ * of its bill. When none is left (before issue 346 a second bill could put its
+ * part on units that the first was for), on the same units again.
+ */
+function placeAsPosted(
+  p: Posted['parts'][number],
+  gone: UnitsOut[],
+  taken: Taken,
+  by: { of?: Taken; smallest: number }
+): Placed[] {
+  const whole = Math.abs(p.amount.float);
+  if (!whole) return [];
+  // `units` comes from amounts: off by less than one of the smallest unit.
+  const slack = (p.units * by.smallest) / whole + 1e-4;
+  const near = (n: number) =>
+    Math.abs(n - Math.round(n)) < slack ? Math.round(n) : round(n);
+  const unitsOf = (m: Money) => near((p.units * Math.abs(m.float)) / whole);
+  const issuedTo = (x: IssuedAmount) => (o: UnitsOut) =>
+    typeof o.went !== 'string' && sameTarget(o.went, x);
+  const made = (o: UnitsOut) => o.went === 'made';
+  const sold = (o: UnitsOut) => o.went === 'sold';
+
+  const groups: {
+    amount: Money;
+    units: number;
+    /** Where it went, the likeliest first. */
+    to: ((o: UnitsOut) => boolean)[];
+  }[] = [];
+  let rest = p.amount;
+  let left = p.units;
+  const add = (amount: Money, to: ((o: UnitsOut) => boolean)[]) => {
+    if (amount.isZero()) return;
+    rest = rest.sub(amount);
+    const units = rest.isZero() ? left : Math.min(left, unitsOf(amount));
+    left = round(left - units);
+    groups.push({ amount, units, to });
+  };
+  // Goods made may have been issued, or sold, since.
+  for (const x of p.issued ?? []) add(x.amount, [issuedTo(x), made]);
+  if (p.made) add(p.made, [made]);
+  add(rest, [made, sold]);
+
+  const out: Placed[] = [];
+  const here: Taken = new Map();
+  groups.forEach((g, group) => {
+    let need = g.units;
+    const put = (o: UnitsOut, most: number, before: number) => {
+      const units = Math.min(need, round(most));
+      if (!(units > 1e-4)) return;
+      need = round(need - units);
+      take(here, idOf(o), units);
+      out.push({ out: o, units, before, group, whole: g.amount });
+    };
+    const used = (o: UnitsOut) =>
+      round((taken.get(idOf(o)) ?? 0) + (here.get(idOf(o)) ?? 0));
+    const free = (o: UnitsOut) => {
+      const n = used(o);
+      put(o, o.units - n, Math.min(n, o.units));
+    };
+    for (const is of g.to) {
+      if (by.of)
+        for (const o of gone.filter(is))
+          put(o, Math.min(o.units, by.of.get(idOf(o)) ?? 0) - used(o), used(o));
+      gone.filter(is).forEach(free);
+    }
+    const again = gone.filter((o) => g.to.some((is) => is(o)));
+    if (!again.length) gone.forEach(free);
+    for (const o of again.length ? again : gone) put(o, o.units, 0);
+  });
+  // In the order they left.
+  const order = (x: Placed) => gone.indexOf(x.out);
+  return out.sort((a, b) => order(a) - order(b));
+}
+
+/** Each one's part of its account's amount; the last takes the rest. */
+function amountsOf(placed: Placed[], decimals: number): [Placed, Money][] {
+  return placed.map((x, i) => {
+    const same = placed.filter((y) => y.group === x.group);
+    const units = same.reduce((a, y) => a + y.units, 0);
+    const part = (y: Placed) =>
+      roundHalfAwayFromZero(
+        x.whole.mul(String(y.units)).div(String(units)),
+        decimals
+      );
+    const isLast = placed.lastIndexOf(same[same.length - 1]) === i;
+    return [
+      x,
+      isLast
+        ? same.slice(0, -1).reduce((a, y) => a.sub(part(y)), x.whole)
+        : part(x),
+    ];
+  });
 }
 
 interface Found {
@@ -378,6 +492,13 @@ async function documentsOf(
           candidates.add(i.name);
 
   const keyOf = (item: string, batch: string) => `${item}\u0000${batch}`;
+  const wentTo = (
+    p: { issued?: IssuedAmount[]; made?: { amount: Money }[] },
+    signed: (m: Money) => Money
+  ) => ({
+    issued: p.issued?.map((x) => ({ ...x, amount: signed(x.amount) })),
+    made: p.made?.reduce((a, x) => a.add(signed(x.amount)), fyo.pesa(0)),
+  });
   const billParts = (
     parts: Awaited<ReturnType<typeof receiptDiscountParts>>
   ): Posted['parts'] =>
@@ -390,6 +511,7 @@ async function documentsOf(
           ? round(p.units - p.left)
           : round((p.units * p.sold.float) / p.discount.float),
         amount: p.sold.neg(),
+        ...wentTo(p, (m) => m.neg()),
         ...(p.outs ? { outs: p.outs } : {}),
       }));
 
@@ -433,6 +555,7 @@ async function documentsOf(
                     .reduce((a, x) => a + x.stockUnits, 0)
               ),
               amount: p.toSales,
+              ...wentTo(p, (m) => m),
             })),
         };
       },
