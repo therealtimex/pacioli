@@ -369,4 +369,83 @@ for (const method of METHODS) {
   });
 }
 
+for (const method of METHODS)
+  test(`${method}: goods in two places, some sent back before the bill`, async (t) => {
+    const second = 'Kho 2';
+    const two = (g: Any) => [
+      { quantity: 5, rate: 100000, location: String(g.location) },
+      { quantity: 5, rate: 100000, location: second },
+    ];
+    const run = async (back: number, n: number, late = false) => {
+      const g = (await goods(method, 'household')) as Any;
+      const a = (await g.item()) as string;
+      const r = (await g.post(
+        'PurchaseReceipt',
+        { party: 'NCC', date: goodsDay('2026-12-01') },
+        two(g).map((l) => ({ item: a, ...l }))
+      )) as Doc;
+      const send = () =>
+        g.post(
+          'PurchaseReceipt',
+          {
+            party: 'NCC',
+            date: goodsDay('2026-12-02'),
+            returnAgainst: r.name,
+          },
+          [{ item: a, location: g.location, quantity: -back, rate: 100000 }]
+        );
+      if (!late) await send();
+      const bill = (await g.post(
+        'PurchaseInvoice',
+        {
+          party: 'NCC',
+          date: goodsDay('2026-12-05'),
+          account: g.acc('331'),
+          backReference: r.name,
+        },
+        [
+          {
+            item: a,
+            account: g.acc('3389'),
+            rate: 100000,
+            tax: 'VAT-10-IN',
+            quantity: n,
+          },
+        ]
+      )) as Doc;
+      const split = async () =>
+        (await receiptDiscountParts(bill as Invoice)).map((p) => [
+          p.location === second ? 2 : 1,
+          p.units,
+          p.inStock.neg().float,
+          p.sold.neg().float,
+        ]);
+      return { g, a, split, send };
+    };
+    const all = await run(3, 7);
+    t.deepEqual(await all.g.balances('632', '1561', '3389'), {
+      '632': 0,
+      '1561': 770000,
+      '3389': 0,
+    });
+    t.equal(await all.g.worth(all.a, all.g.location), 220000);
+    t.equal(await all.g.worth(all.a, second), 550000);
+    t.deepEqual(await all.split(), [
+      [1, 2, 20000, 0],
+      [2, 5, 50000, 0],
+    ]);
+    // A part of them: the first place has 2 to bill.
+    const some = await run(3, 5);
+    t.deepEqual(await some.split(), [
+      [1, 2, 20000, 0],
+      [2, 3, 30000, 0],
+    ]);
+    // What goes back after the bill doesn't change how it is read.
+    const late = await run(3, 5, true);
+    const posted = await late.split();
+    t.deepEqual(posted, [[1, 5, 50000, 0]]);
+    await late.send();
+    t.deepEqual(await late.split(), posted, 'read as it posted');
+  });
+
 test('close', closeAll);

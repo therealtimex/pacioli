@@ -374,6 +374,44 @@ export async function receiptOf(invoice: Invoice): Promise<string | null> {
   return name;
 }
 
+/**
+ * Units of `receipt` that went back to the supplier, by item, place and batch:
+ * before `invoice` posted, or up to the day `asOf`.
+ */
+async function sentBack(
+  invoice: Invoice,
+  receipt: string,
+  asOf?: string
+): Promise<Map<string, number>> {
+  const { fyo } = invoice;
+  const out = new Map<string, number>();
+  const type = ModelNameEnum.PurchaseReceipt;
+  const returns = (await fyo.db.getAllRaw(type, {
+    fields: ['name'],
+    filters: { returnAgainst: receipt, submitted: true, cancelled: false },
+  })) as { name: string }[];
+  if (!returns.length) return out;
+  const before =
+    !asOf && (invoice.submitted || invoice.cancelled)
+      ? (await postedAt(fyo, [invoice.name!])).get(invoice.name!)
+      : undefined;
+  for (const e of (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['item', 'location', 'batch', 'quantity', 'date', 'created'],
+    filters: {
+      referenceType: type,
+      referenceName: ['in', returns.map((r) => r.name)],
+    },
+  })) as Record<string, unknown>[]) {
+    if (before && String(e.created ?? '') >= before) continue;
+    if (asOf && (storedCalendarDate(e.date as string) ?? '') > asOf) continue;
+    const key = `${String(e.item)}\u0000${String(e.location)}\u0000${
+      (e.batch as string) || ''
+    }`;
+    out.set(key, units((out.get(key) ?? 0) - Number(e.quantity ?? 0)));
+  }
+  return out;
+}
+
 export async function receiptDiscountParts(
   invoice: Invoice,
   /**
@@ -415,6 +453,19 @@ export async function receiptDiscountParts(
   const keyOf = (item: string, location: string, batch: string) =>
     `${item}\u0000${location}\u0000${batch}`;
 
+  // Issue 346: what went back to the supplier isn't there to bill.
+  const sent = await sentBack(invoice, receipt, opts.asOf);
+  const net = rows.map((r) => {
+    const quantity = Number(r.quantity ?? 0);
+    const key = keyOf(
+      String(r.item),
+      String(r.location),
+      (r.batch as string) || ''
+    );
+    const off = Math.min(Math.max(0, quantity), sent.get(key) ?? 0);
+    if (off) sent.set(key, units(sent.get(key)! - off));
+    return units(quantity - off);
+  });
   // How much of each receipt row earlier lines of this invoice billed.
   const billed = rows.map(() => 0);
   const parts: ReceiptDiscountPart[] = [];
@@ -425,11 +476,11 @@ export async function receiptDiscountParts(
     if (!whole) continue;
     let rest = whole;
     const mine: { location: string; batch: string; units: number }[] = [];
-    rows.forEach((r, i) => {
+    const bill = (r: Record<string, unknown>, i: number, quantity: number) => {
       if (rest <= 0 || String(r.item) !== line.item) return;
       const rBatch = (r.batch as string) || '';
       if (batch && rBatch !== batch) return;
-      const free = Number(r.quantity ?? 0) - billed[i];
+      const free = units(quantity - billed[i]);
       if (free <= 0) return;
       const take = Math.min(rest, free);
       billed[i] += take;
@@ -440,7 +491,10 @@ export async function receiptDiscountParts(
       if (at) at.units += take;
       else
         mine.push({ location: String(r.location), batch: rBatch, units: take });
-    });
+    };
+    rows.forEach((r, i) => bill(r, i, net[i]));
+    // Billed beyond what is left: on the rows as they came in.
+    rows.forEach((r, i) => bill(r, i, Number(r.quantity ?? 0)));
     // Units the receipt doesn't have (billed more than received) go with
     // its last place: their discount is a price difference there too.
     if (rest > 0 && mine.length) mine[mine.length - 1].units += rest;
