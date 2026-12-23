@@ -2114,6 +2114,8 @@ export default language({
     'linkedRecords.how.bankLine': 'From the bank',
     'linkedRecords.how.linkedHere': 'Linked from',
     'linkedRecords.how.correctedBy': 'Discount corrected by',
+    'linkedRecords.how.movesPartOf': 'Moves to a later year a part of',
+    'linkedRecords.how.partMovedBy': 'Part moved to a later year by',
     'linkedRecords.total': 'total {amount}',
     'linkedRecords.totalWord': 'total',
     'linkedRecords.col.how': 'How',
@@ -5931,6 +5933,7 @@ export default language({
     // Issue 186: balances in another currency at no revaluation's rate.
     'close.equityOut': "Capital counted outside equity at the period's end: {count}",
     'close.equityOutLink': 'See it on the Balance Sheet',
+    'lateBills.title': 'Bills with a part in the wrong year’s costs: {count}. It stops nothing here, but correct it before a return for either year is filed.',
     'close.noSchedule': 'Accounts with a balance paid or received in advance and no schedule: {count}. You can still close the month.',
     'close.noScheduleLink': 'See the accounts',
     'close.rates.title': 'Balances in another currency to check: {count}',

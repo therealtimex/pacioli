@@ -2259,6 +2259,8 @@ export default language({
     'linkedRecords.how.bankLine': 'Z banku',
     'linkedRecords.how.linkedHere': 'Powiązany z',
     'linkedRecords.how.correctedBy': 'Rabat korygowany przez',
+    'linkedRecords.how.movesPartOf': 'Przenosi na późniejszy rok część',
+    'linkedRecords.how.partMovedBy': 'Część przeniesiona na późniejszy rok przez',
     'linkedRecords.total': 'razem {amount}',
     'linkedRecords.totalWord': 'razem',
     'linkedRecords.col.how': 'Powiązanie',
@@ -6293,6 +6295,7 @@ export default language({
     // Issue 186: balances in another currency at no revaluation's rate.
     'close.equityOut': 'Kapitał liczony poza kapitałem własnym na koniec okresu: {count}',
     'close.equityOutLink': 'Zobacz w bilansie',
+    'lateBills.title': 'Faktury, których część jest w kosztach niewłaściwego roku: {count}. Niczego tu nie blokuje, ale popraw to przed złożeniem zeznania za którykolwiek z tych lat.',
     'close.noSchedule': 'Konta z saldem opłaconym lub otrzymanym z góry i bez harmonogramu: {count}. Nadal możesz zamknąć miesiąc.',
     'close.noScheduleLink': 'Zobacz konta',
     'close.rates.title': 'Salda w innej walucie do sprawdzenia: {count}',

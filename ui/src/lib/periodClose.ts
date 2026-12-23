@@ -9,6 +9,7 @@
  * a change will do before it is sent.
  */
 import type { DistributionStale } from '../../../agent-tools/viewTypes';
+import type { LateBill } from './view';
 
 export interface PeriodLockChange {
   auditRecord: string;
@@ -155,6 +156,8 @@ export interface PeriodCloseCheck {
    * (ready is unchanged); absent when none.
    */
   balancesWithoutSchedule?: { count: number; accounts: unknown[] };
+  /** Issue 301: bills with a part in another year's costs; a reminder. */
+  lateBills?: { count: number; bills: LateBill[] };
   /**
    * Task vn12 (issue 116): opening stock counted twice, until the entry that
    * takes it out (`entries`, its drafts) posts. Apart from ready.

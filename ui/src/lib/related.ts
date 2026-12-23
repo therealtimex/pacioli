@@ -35,7 +35,10 @@ export type RelatedHow =
   | 'linked'
   | 'bankLine'
   | 'linkedHere'
-  | 'correctedBy';
+  | 'correctedBy'
+  /** Issue 301: an entry that moves a bill's part to a later year. */
+  | 'movesPartOf'
+  | 'partMovedBy';
 
 export interface RelatedRecord {
   schemaName: string;
@@ -60,10 +63,12 @@ export const RELATION_ORDER: RelatedHow[] = [
   'settles',
   'revalues',
   'corrects',
+  'movesPartOf',
   'linked',
   'bankLine',
   'linkedHere',
   'correctedBy',
+  'partMovedBy',
 ];
 
 /** The rows an approval signs: the lines' references and the links. */
@@ -301,7 +306,7 @@ export function relatedHint(opts: {
   | null {
   if (opts.schemaName !== 'JournalEntry' || !opts.draft) return null;
   const outgoing = opts.records.some(
-    (r) => r.how !== 'linkedHere' && r.how !== 'correctedBy'
+    (r) => !['linkedHere', 'correctedBy', 'partMovedBy'].includes(r.how)
   );
   if (outgoing || linesRelate(opts.content)) return null;
   const d = opts.drafter;

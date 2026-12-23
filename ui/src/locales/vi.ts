@@ -2056,6 +2056,8 @@ export default language({
     'linkedRecords.how.bankLine': 'Từ ngân hàng',
     'linkedRecords.how.linkedHere': 'Được liên kết từ',
     'linkedRecords.how.correctedBy': 'Chiết khấu được điều chỉnh bởi',
+    'linkedRecords.how.movesPartOf': 'Chuyển sang năm sau một phần của',
+    'linkedRecords.how.partMovedBy': 'Một phần được chuyển sang năm sau bởi',
     'linkedRecords.total': 'tổng {amount}',
     'linkedRecords.totalWord': 'tổng',
     'linkedRecords.col.how': 'Quan hệ',
@@ -5796,6 +5798,7 @@ export default language({
     // Issue 186: balances in another currency at no revaluation's rate.
     'close.equityOut': 'Vốn bị tính ngoài vốn chủ sở hữu vào cuối kỳ: {count}',
     'close.equityOutLink': 'Xem trên Bảng cân đối kế toán',
+    'lateBills.title': 'Số hóa đơn có một phần nằm sai năm trong chi phí: {count}. Bạn vẫn làm tiếp được, nhưng hãy sửa trước khi nộp tờ khai của một trong hai năm.',
     'close.noSchedule': 'Số tài khoản có số dư trả trước hoặc nhận trước nhưng chưa có lịch phân bổ: {count}. Bạn vẫn có thể khóa sổ tháng.',
     'close.noScheduleLink': 'Xem các tài khoản',
     'close.rates.title': 'Số dư ngoại tệ cần kiểm tra: {count}',

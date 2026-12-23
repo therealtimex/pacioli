@@ -548,6 +548,14 @@ export interface VatNotDeducted {
   template: string | null;
 }
 
+/** Issue 301: a bill's part in another year's costs (agent-tools/lateBills.ts). */
+export interface LateBill {
+  document: string;
+  state: 'open' | 'waiting' | 'incomplete' | 'olderVersion' | 'accountant';
+  entries: string[];
+  words: { en: string; vi: string; pl: string };
+}
+
 /** Issue 287: a bill's VAT in its cost (agent-tools/vatInCost.ts). */
 export interface VatInCost {
   who: 'micro' | 'household' | 'landlord' | 'direct';

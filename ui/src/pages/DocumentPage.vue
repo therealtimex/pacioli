@@ -18,6 +18,7 @@ import {
   type PointsSpent,
   type TaxChosen,
   type VatCutLeft,
+  type LateBill,
   type VatInCost,
   type VatNotDeducted,
   type VatCutNote,
@@ -80,6 +81,7 @@ import PointsSpentCard from '../components/PointsSpentCard.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
 import TaxChosenNote from '../components/TaxChosenNote.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
+import LateBillsNotice from '../components/LateBillsNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
 import { isVietnam } from '../lib/vatReturn';
@@ -113,6 +115,10 @@ const vatCutLeft = computed(
   () => doc.data.value?.document?.vatCutLeft as VatCutLeft | undefined
 );
 /** Issue 287: a bill's VAT that is part of the cost. */
+/** Issue 301: its part in another year's costs. */
+const lateBill = computed(
+  () => doc.data.value?.document?.lateBill as LateBill | undefined
+);
 const vatInCost = computed(
   () => doc.data.value?.document?.vatInCost as VatInCost | undefined
 );
@@ -502,6 +508,7 @@ const printing = printState();
         :currency="session.company?.currency ?? null"
         context="draft"
       />
+      <LateBillsNotice v-if="lateBill" :bills="[lateBill]" own />
       <Notice v-if="state === 'cancelled'" level="note">{{
         t('docPage.cancelled')
       }}</Notice>

@@ -20,6 +20,7 @@
  * counts, at most 500 each). The history: Pager 25 with a count
  * (Product/UX ga7 Q6), instead of Show more.
  */
+import LateBillsNotice from '../components/LateBillsNotice.vue';
 import LinkedText from '../components/LinkedText.vue';
 import WholeText from '../components/WholeText.vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
@@ -579,6 +580,12 @@ const owner = computed(hasOwnerMenu);
                   >
                 </template>
               </Notice>
+              <!-- Issue 301: a reminder too. -->
+              <LateBillsNotice
+                v-if="check.data.value.lateBills"
+                :bills="check.data.value.lateBills.bills"
+                :count="check.data.value.lateBills.count"
+              />
               <!-- Issue 186: apart from ready, and it stops nothing. -->
               <Notice
                 v-if="ratesCount"

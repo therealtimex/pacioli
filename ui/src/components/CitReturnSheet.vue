@@ -18,6 +18,7 @@ import { formatAmount } from '../lib/money';
 import { provisionalShortWords } from '../lib/taxDue';
 import { RouterLink } from 'vue-router';
 import { exemptionIssueWords } from '../lib/citQuarters';
+import type { LateBill } from '../lib/view';
 import { referenceLink } from '../lib/views';
 import {
   aroundList,
@@ -33,6 +34,7 @@ import {
   type CitReturnIssue,
 } from '../lib/citReturn';
 import CitExchangeOmission from './CitExchangeOmission.vue';
+import LateBillsNotice from './LateBillsNotice.vue';
 import WholeText from './WholeText.vue';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
@@ -112,9 +114,15 @@ function provisionalWords(i: CitReturnIssue) {
  */
 const issues = computed(() =>
   props.ret.issues.filter((i) =>
-    !['CIT_LOSS_YEAR', 'CIT_EXCHANGE_LEFT_OUT', 'VND_RATE_CHANGED'].includes(i.code) &&
+    !['CIT_LOSS_YEAR', 'CIT_EXCHANGE_LEFT_OUT', 'VND_RATE_CHANGED', 'LATE_BILL_OTHER_YEAR'].includes(i.code) &&
     (!props.comparison || !['CIT_PROVISIONAL_SHORT', 'CIT_PAID_AFTER_FILING_DEADLINE'].includes(i.code))
   )
+);
+/** Issue 301: bills with a part in another year's costs, said above. */
+const lateBills = computed(
+  () =>
+    (props.ret.issues.find((i) => i.code === 'LATE_BILL_OTHER_YEAR')?.bills ??
+      []) as LateBill[]
 );
 function issueWords(i: CitReturnIssue) {
   if (i.code === 'FCT_SAVED_PAYMENT_GONE')
@@ -250,6 +258,7 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
       {{ t('citReturn.loss', { amount: money(ret.loss) }) }}
     </p>
 
+    <LateBillsNotice v-if="lateBills.length" :bills="lateBills" />
     <CitExchangeOmission
       v-if="ret.vndFrom?.excluded.length"
       :rows="ret.vndFrom.excluded"
