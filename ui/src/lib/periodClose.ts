@@ -165,6 +165,8 @@ export interface PeriodCloseCheck {
   lateBills?: { count: number; bills: LateBill[] };
   /** Receipts with a bill's part in the wrong place; a reminder. */
   wrongAmounts?: WrongAmountList;
+  /** Issue 353: invoices whose payments moved held VAT wrongly; a reminder. */
+  heldTaxWrong?: { count: number; invoices: HeldTaxWrong[] };
   /**
    * Task vn12 (issue 116): opening stock counted twice, until the entry that
    * takes it out (`entries`, its drafts) posts. Apart from ready.
@@ -278,7 +280,25 @@ export function yearStartNotes(c: PeriodCloseCheck): {
  */
 export function readFirst(c: PeriodCloseCheck): boolean {
   const { notes, ask } = yearStartNotes(c);
-  return !!c.wrongAmounts?.count || notes.length + ask.length > 0;
+  return (
+    !!c.wrongAmounts?.count ||
+    !!c.heldTaxWrong?.count ||
+    notes.length + ask.length > 0
+  );
+}
+
+/** agent-tools/heldTaxWrong.ts; the amounts as text. */
+export interface HeldTaxWrong {
+  schemaName: string;
+  name: string;
+  held: string;
+  account: string;
+  moved: string;
+  right: string;
+  amount: string;
+  debit: string;
+  credit: string;
+  settledBy: { schemaName: string; name: string; date: string }[];
 }
 
 export interface StatementWarning {

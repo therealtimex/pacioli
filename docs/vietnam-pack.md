@@ -191,7 +191,7 @@ A line on a receivable or payable account can name a submitted invoice in `refer
 - **The party's outstanding** leaves out a referenced line, because the invoice now holds that amount. So the outstanding still equals the party's ledger balance on 131 and 331.
 - **The approval content** includes `referenceType` and `referenceName` only on lines that have them, so no other entry's hash changes.
 - **The invoice lists the entry** among its payments (`getLinkedPayments`, `schemaName: "JournalEntry"`).
-- **Cancelling the invoice** is refused while a live entry settles it (`INVOICE_SETTLED_BY_JOURNAL_ENTRY`): cancel the entry first.
+- **Cancelling the invoice** is refused while a live entry settles it (`INVOICE_SETTLED_BY_JOURNAL_ENTRY`): cancel the entry first. Issue 353: so it is while linked entries that correct its held VAT move something in total (`INVOICE_HELD_TAX_CORRECTED`): cancel the entry, or reverse it with another one linked to the invoice.
 - **The amounts are checked** against the invoice's stored outstanding at save, and again at submit. If the invoice was paid in between, submit is refused and the entry stays a draft.
 - **The return repair** (`repairReturnPostings`) counts these lines when it rebuilds an invoice's outstanding amount, just as it counts payments.
 

@@ -149,11 +149,13 @@ export interface PendingForeignRow {
    * Issue 229: not a foreign-account row (`account` is ''), so no balance
    * counts it: a company-currency invoice's settlement (`settled`, what it
    * takes, positive) or a held-tax move (`held`), of `settles`, for
-   * models/baseModels/Invoice/heldTax.ts.
+   * models/baseModels/Invoice/heldTax.ts. Issue 353: `linked`, the lines of an
+   * entry linked to that invoice alone, which may correct its held tax.
    */
-  kind?: 'settled' | 'held';
+  kind?: 'settled' | 'held' | 'linked';
   settled?: Money;
   held?: { payment_account: string; account: string; amount: Money };
+  linked?: Record<string, unknown>[];
 }
 
 const pendingRows = new WeakMap<Fyo, PendingForeignRow[]>();
@@ -184,6 +186,7 @@ export function pendingForeignRowsOf(
   return [
     ...foreignRowsOf(fyo, lines, date, reference),
     ...pendingHeldRowsOf(fyo, lines, date, reference),
+    ...pendingLinkedRowsOf(fyo, content, lines, date, reference),
   ];
 }
 
@@ -255,6 +258,32 @@ function pendingHeldRowsOf(
     }
   }
   return rows;
+}
+
+/** Issue 353: a journal entry linked to one invoice, with its lines. */
+function pendingLinkedRowsOf(
+  fyo: Fyo,
+  content: Record<string, unknown>,
+  lines: Record<string, unknown>[],
+  date: string,
+  reference: { schemaName: string; name: string }
+): PendingForeignRow[] {
+  const links = (
+    (content.links ?? []) as { linkedType: string; linkedName: string }[]
+  ).filter(
+    (l) =>
+      l.linkedType === ModelNameEnum.SalesInvoice ||
+      l.linkedType === ModelNameEnum.PurchaseInvoice
+  );
+  if (links.length !== 1) return [];
+  const [{ linkedType: schemaName, linkedName: name }] = links;
+  return [
+    {
+      ...noRow(date, reference, { schemaName, name }, fyo),
+      kind: 'linked',
+      linked: lines,
+    },
+  ];
 }
 
 /** Issue 229: a payment's settlements and its held-tax rows. */

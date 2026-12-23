@@ -4,6 +4,7 @@
  * after. Also a charge that isn't VAT, which isn't called VAT. Synthetic TT133
  * company, posted directly.
  */
+import { getVatInvoiceList } from 'reports/vn/vatInvoiceList';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, withReturnReason } from 'tests/helpers';
 import { invokeAgentTool } from '../invoke';
@@ -276,13 +277,27 @@ test('299: VAT and a charge in one template: only the VAT is VAT', async (t) => 
       [21 * M, 2 * M],
       `${name}: 2 of VAT to add; the 1 of charge is in the amount before tax`
     );
-    const list = (await invokeAgentTool(fyo, 'get_vat_invoice_list', {
-      kind: 'sales',
-      fromDate: `${period}-01`,
-      toDate: `${period}-28`,
-    })) as Any;
-    t.notOk('splitAnew' in list.result, 'for the return alone');
   }
+});
+
+test('299: the VAT list tool gives nothing that is for the return', async (t) => {
+  await sell(fyo, '2098-05-05', ['VAT-10-OUT', 20], ['Charge10', 10]);
+  const range = {
+    kind: 'sales' as const,
+    fromDate: '2098-05-01',
+    toDate: '2098-05-31',
+  };
+  t.equal(
+    (await getVatInvoiceList(fyo, range)).splitAnew?.length,
+    1,
+    'the list has the sale'
+  );
+  const list = (await invokeAgentTool(
+    fyo,
+    'get_vat_invoice_list',
+    range
+  )) as Any;
+  t.notOk('splitAnew' in list.result, 'the tool’s answer doesn’t');
 });
 
 test('299: beside held VAT, a charge may be VAT or not: said so', async (t) => {

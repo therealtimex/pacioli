@@ -2923,6 +2923,8 @@ export default language({
       'These debit notes put purchase VAT on {account}, so [24] and [25] are {vat} too high and [23] {vat} too low. They return bills of another period with the same tax, so ask your accountant before changing anything.',
     'vatReturn.issue.BILLS_VAT_HELD':
       'These bills hold purchase VAT on {account} until it is paid: {vat}. This return counts it in [24] and [25] in the bill’s month, because a purchase on credit can be deducted before it is paid. If a payment is past its due date, or the VAT is held for another reason, ask your accountant before you file.',
+    'vatReturn.issue.BILLS_VAT_MOVED_WRONG':
+      'These bills are paid, but their payments moved another amount than their VAT from {account}: {vat} is right. This return counts that in [24] and [25] in the bill’s month, so its lines are right. The books aren’t: Month end names each bill and says how to put it right.',
     'vatReturn.issue.BILLS_OWE_VAT':
       'These bills carry VAT that you have to pay to the tax office yourself, such as on a service from abroad. This return already deducts {vat} of it, in [24] and [25], but none of that VAT is in [28], so the books differ from this return. It can be deducted only if you have declared and paid it. Ask your accountant before you file.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':
@@ -6203,6 +6205,11 @@ export default language({
     'close.equityOut': "Capital counted outside equity at the period's end: {count}",
     'close.equityOutLink': 'See it on the Balance Sheet',
     'lateBills.title': 'Bills with a part in the wrong year’s costs: {count}. It stops nothing here, but correct it before a return for either year is filed.',
+    'close.heldVat.title': 'Invoices whose payments moved the wrong amount of held VAT: {count}. It stops nothing here.',
+    'close.heldVat.row': '{invoice}: its payments and entries moved {moved} of VAT from {held} to {account}, but {right} is right. The entry, if one is needed: {amount}, debit {debit}, credit {credit}.',
+    'close.heldVat.first': 'If an entry was made for this already without a link to the invoice, cancel that entry first. If its month is locked, your accountant reverses it with a new entry, also without a link.',
+    'close.heldVat.again': 'Then cancel the invoice’s last payment, or the entry that settled it, and enter it again with the same date and amount.',
+    'close.heldVat.entry': 'If the month is locked, the year’s financial statements are filed or the payment is matched to the bank, your accountant makes the entry named above instead, an entry of its own that is linked to the invoice. Without the link, the VAT return can count it wrongly.',
     'wrongAmounts.title': "Goods whose bill has VAT or a discount in the wrong place in the books, or that Pacioli can't check: {count}. It stops nothing here.",
     'close.noSchedule': 'Accounts with a balance paid or received in advance and no schedule: {count}. You can still close the month.',
     'close.noScheduleLink': 'See the accounts',

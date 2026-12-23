@@ -21,6 +21,7 @@
  * (Product/UX ga7 Q6), instead of Show more.
  */
 import LateBillsNotice from '../components/LateBillsNotice.vue';
+import HeldTaxWrongNotice from '../components/HeldTaxWrongNotice.vue';
 import WrongAmountsNotice from '../components/WrongAmountsNotice.vue';
 import YearStartNotice from '../components/YearStartNotice.vue';
 import LinkedText from '../components/LinkedText.vue';
@@ -617,6 +618,11 @@ const owner = computed(hasOwnerMenu);
               <WrongAmountsNotice
                 v-if="check.data.value.wrongAmounts"
                 :list="check.data.value.wrongAmounts"
+              />
+              <HeldTaxWrongNotice
+                v-if="check.data.value.heldTaxWrong"
+                :list="check.data.value.heldTaxWrong"
+                :currency="check.data.value.currency"
               />
               <!-- Issue 186: apart from ready, and it stops nothing. -->
               <Notice

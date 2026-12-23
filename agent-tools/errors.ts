@@ -486,7 +486,10 @@ export function toAgentToolError(err: unknown): AgentToolError {
       {
         ...core,
         field:
-          err.code === 'INVOICE_SETTLED_BY_JOURNAL_ENTRY' ? 'name' : 'lines',
+          err.code === 'INVOICE_SETTLED_BY_JOURNAL_ENTRY' ||
+          err.code === 'INVOICE_HELD_TAX_CORRECTED'
+            ? 'name'
+            : 'lines',
       }
     );
   }
@@ -766,6 +769,8 @@ export const JOURNAL_REFERENCE_CODES: Record<string, AgentToolErrorCode> = {
   JOURNAL_REFUND_ACCOUNT: 'VALIDATION_ERROR',
   JOURNAL_REFUND_DATE: 'VALIDATION_ERROR',
   INVOICE_SETTLED_BY_JOURNAL_ENTRY: 'CONFLICT',
+  // Issue 353: an entry corrects its held tax, and still stands.
+  INVOICE_HELD_TAX_CORRECTED: 'CONFLICT',
 };
 
 function foreignCurrencyToolError(

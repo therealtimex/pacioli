@@ -846,7 +846,7 @@ async function heldOutputVatOf(fyo: Fyo, vatAccounts: Set<string>) {
       return out;
     const inList = inListMoney(fyo, movementOf(fyo, ledger), record, figure);
     // Issue 299: its own VAT, also beside a charge below zero on that account.
-    for (const move of await heldTaxMovesOf(fyo, invoice, own))
+    for (const move of await heldTaxMovesOf(fyo, invoice, !own))
       if (
         vatAccounts.has(move.payment_account) &&
         !vatAccounts.has(move.account) &&
@@ -909,7 +909,7 @@ async function inputVatOf(fyo: Fyo, vatAccounts: Set<string>) {
     if (
       ((invoice.items ?? []) as Doc[]).some((i) => holding.has(String(i.tax)))
     )
-      for (const move of await heldTaxMovesOf(fyo, invoice, true))
+      for (const move of await heldTaxMovesOf(fyo, invoice))
         if (
           (await isInput(move.payment_account)) &&
           !(await isInput(move.account))

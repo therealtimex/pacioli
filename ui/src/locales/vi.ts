@@ -2854,6 +2854,8 @@ export default language({
       'Các chứng từ trả lại hàng mua này ghi thuế GTGT đầu vào sang {account}, nên chỉ tiêu [24] và [25] thừa {vat}, còn chỉ tiêu [23] thiếu {vat}. Chúng trả lại hàng của hóa đơn kỳ khác có cùng mẫu thuế, nên hãy hỏi kế toán trước khi thay đổi.',
     'vatReturn.issue.BILLS_VAT_HELD':
       'Các hóa đơn mua này treo thuế GTGT đầu vào trên {account} cho đến khi thanh toán: {vat}. Tờ khai này tính số thuế đó vào chỉ tiêu [24] và [25] của kỳ có hóa đơn, vì hàng mua trả chậm được khấu trừ trước khi thanh toán. Nếu đã quá hạn thanh toán, hoặc thuế được treo vì lý do khác, hãy hỏi kế toán trước khi nộp.',
+    'vatReturn.issue.BILLS_VAT_MOVED_WRONG':
+      'Các hóa đơn mua này đã thanh toán, nhưng các lần thanh toán đã chuyển từ {account} một số khác với thuế GTGT của hóa đơn: số đúng là {vat}. Tờ khai này tính số thuế đó vào chỉ tiêu [24] và [25] của kỳ có hóa đơn, nên các chỉ tiêu là đúng. Sổ sách thì chưa đúng: trang Khóa sổ cuối kỳ nêu từng hóa đơn và cách sửa.',
     'vatReturn.issue.BILLS_OWE_VAT':
       'Các hóa đơn mua vào này có thuế GTGT mà bạn phải tự nộp cho cơ quan thuế, chẳng hạn cho dịch vụ từ nước ngoài. Tờ khai này đã khấu trừ {vat} trong số thuế đó ở chỉ tiêu [24] và [25], nhưng số thuế đó không có trong [28], nên sổ sách lệch với tờ khai. Chỉ được khấu trừ nếu bạn đã khai và nộp số thuế đó. Hãy hỏi kế toán trước khi nộp tờ khai.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':
@@ -6059,6 +6061,11 @@ export default language({
     'close.equityOut': 'Vốn bị tính ngoài vốn chủ sở hữu vào cuối kỳ: {count}',
     'close.equityOutLink': 'Xem trên Bảng cân đối kế toán',
     'lateBills.title': 'Số hóa đơn có một phần nằm sai năm trong chi phí: {count}. Bạn vẫn làm tiếp được, nhưng hãy sửa trước khi nộp tờ khai của một trong hai năm.',
+    'close.heldVat.title': 'Số hóa đơn có thuế GTGT chờ thanh toán đã bị chuyển sai khi thanh toán: {count}. Bạn vẫn làm tiếp được.',
+    'close.heldVat.row': '{invoice}: các lần thanh toán và bút toán đã chuyển {moved} thuế GTGT từ {held} sang {account}, nhưng số đúng là {right}. Bút toán, nếu cần: {amount}, Nợ {debit}, Có {credit}.',
+    'close.heldVat.first': 'Nếu trước đây đã có bút toán điều chỉnh việc này mà không liên kết với hóa đơn, hãy hủy bút toán đó trước. Nếu tháng của bút toán đó đã khóa, kế toán ghi một bút toán đảo lại, cũng không liên kết.',
+    'close.heldVat.again': 'Sau đó hủy lần thanh toán cuối cùng của hóa đơn, hoặc bút toán đã thanh toán hóa đơn, rồi nhập lại với cùng ngày và cùng số tiền.',
+    'close.heldVat.entry': 'Nếu tháng đã khóa, báo cáo tài chính của năm đó đã nộp hoặc khoản thanh toán đã khớp với ngân hàng, thì kế toán ghi bút toán nêu trên thay vào đó: một bút toán riêng, có liên kết với hóa đơn. Nếu không liên kết, tờ khai thuế GTGT có thể tính sai số thuế này.',
     'wrongAmounts.title': 'Số mục có thuế GTGT hoặc chiết khấu của hóa đơn mua hàng nằm sai chỗ trong sổ, hoặc chưa kiểm tra được: {count}. Bạn vẫn làm tiếp được.',
     'close.noSchedule': 'Số tài khoản có số dư trả trước hoặc nhận trước nhưng chưa có lịch phân bổ: {count}. Bạn vẫn có thể khóa sổ tháng.',
     'close.noScheduleLink': 'Xem các tài khoản',

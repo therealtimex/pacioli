@@ -120,6 +120,7 @@ import { SalesInvoice } from '../SalesInvoice/SalesInvoice';
 import { SalesInvoiceItem } from '../SalesInvoiceItem/SalesInvoiceItem';
 import { PricingRuleItem } from '../PricingRuleItem/PricingRuleItem';
 import { assertNotSettledByJournalEntry } from '../JournalEntry/journalReference';
+import { assertNoHeldTaxCorrection } from './heldTax';
 import { getLinkedEntries } from 'fyo/utils/linkedEntries';
 import { orderQuantityProblems } from '../Order/orderChecks';
 import { leftToTransfer } from 'models/inventory/quantities';
@@ -5678,6 +5679,8 @@ export abstract class Invoice extends Transactional {
     // Pacioli (Spike 06 WP10): a journal entry that settles it is cancelled
     // first (its other lines are not this invoice's to reverse).
     await assertNotSettledByJournalEntry(this);
+    // Issue 353: nor while an entry corrects what moved of its held tax.
+    await assertNoHeldTaxCorrection(this);
     // Pacioli (#38): not while a schedule spreading it has posted allocations.
     await assertNoPostedAllocations(this);
     // Pacioli (#114 round 2): not while its e-invoice is issued or may be.

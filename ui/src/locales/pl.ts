@@ -3097,6 +3097,8 @@ export default language({
       'Te korekty zakupu księgują VAT naliczony na {account}, więc [24] i [25] są za wysokie o {vat}, a [23] za niskie o {vat}. Dotyczą faktur z innego okresu z tym samym podatkiem, więc zapytaj księgowego, zanim cokolwiek zmienisz.',
     'vatReturn.issue.BILLS_VAT_HELD':
       'Te faktury zakupu wstrzymują VAT naliczony na {account} do czasu zapłaty: {vat}. Ta deklaracja liczy go w [24] i [25] w miesiącu faktury, bo zakup z odroczoną płatnością można odliczyć przed zapłatą. Jeśli termin płatności minął albo VAT wstrzymano z innego powodu, zapytaj księgowego przed złożeniem.',
+    'vatReturn.issue.BILLS_VAT_MOVED_WRONG':
+      'Te faktury zakupu są zapłacone, ale płatności przeniosły z {account} inną kwotę niż ich VAT: prawidłowa kwota to {vat}. Ta deklaracja liczy ją w [24] i [25] w miesiącu faktury, więc jej pozycje są prawidłowe. Księgi nie są: Zamknięcie miesiąca podaje każdą z tych faktur i sposób poprawienia.',
     'vatReturn.issue.BILLS_OWE_VAT':
       'Te faktury zakupu zawierają VAT, który firma sama musi zapłacić urzędowi skarbowemu, na przykład od usługi z zagranicy. Ta deklaracja odlicza już {vat} z tego VAT, w [24] i [25], ale nie ma go w [28], więc księgi różnią się od deklaracji. Można go odliczyć tylko wtedy, gdy został zadeklarowany i zapłacony. Zapytaj księgowego przed złożeniem.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':
@@ -6583,6 +6585,11 @@ export default language({
     'close.equityOut': 'Kapitał liczony poza kapitałem własnym na koniec okresu: {count}',
     'close.equityOutLink': 'Zobacz w bilansie',
     'lateBills.title': 'Faktury, których część jest w kosztach niewłaściwego roku: {count}. Niczego tu nie blokuje, ale popraw to przed złożeniem zeznania za którykolwiek z tych lat.',
+    'close.heldVat.title': 'Faktury, w których płatności błędnie przeniosły VAT wstrzymany do zapłaty: {count}. Niczego tu nie blokuje.',
+    'close.heldVat.row': '{invoice}: płatności i zapisy przeniosły {moved} VAT z {held} na {account}, a prawidłowa kwota to {right}. Zapis, jeśli jest potrzebny: {amount}, Wn {debit}, Ma {credit}.',
+    'close.heldVat.first': 'Jeśli wprowadzono już zapis korygujący bez powiązania z fakturą, najpierw go anuluj. Jeśli jego miesiąc jest zablokowany, księgowy odwraca go nowym zapisem, też bez powiązania.',
+    'close.heldVat.again': 'Potem anuluj ostatnią płatność tej faktury albo zapis, który ją rozliczył, i wprowadź to ponownie z tą samą datą i kwotą.',
+    'close.heldVat.entry': 'Jeśli miesiąc jest zablokowany, sprawozdanie finansowe za ten rok jest złożone albo płatność jest uzgodniona z bankiem, księgowy wprowadza zamiast tego zapis podany wyżej: osobny zapis powiązany z fakturą. Bez powiązania deklaracja VAT może policzyć ten VAT błędnie.',
     'wrongAmounts.title': 'Pozycje, w których VAT lub rabat z faktury zakupu jest w księgach w niewłaściwym miejscu albo nie można tego sprawdzić: {count}. Niczego tu nie blokuje.',
     'close.noSchedule': 'Konta z saldem opłaconym lub otrzymanym z góry i bez harmonogramu: {count}. Nadal możesz zamknąć miesiąc.',
     'close.noScheduleLink': 'Zobacz konta',

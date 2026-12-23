@@ -8,6 +8,8 @@
  * - Bills that hold their VAT until they are paid (1388): counted in the bill's
  *   month, and named while any of it is held, as it may be held for a reason
  *   that isn't the payment (issue 291). VAT on 1332 is counted like 1331's.
+ *   One that is paid, whose payments moved something else than its VAT (issue
+ *   353), has a code of its own: it doesn't wait for a payment.
  * - Bills with VAT the company owes itself (rows on both sides, a reverse
  *   charge): in [24], not in [28] (issue 297).
  * - Sales whose VAT is on an input VAT account.
@@ -28,10 +30,12 @@ import { refKey } from 'models/regionalModels/vn/vndFigures';
 import { parseVatTemplateName } from 'regional/vn';
 import { vatPartsOf, VatListResult } from 'reports/vn/vatInvoiceList';
 import { formatUnits, parseUnits, Units, ZERO } from './decimal';
+import { heldTaxWrong } from './heldTaxWrong';
 
 export type VatSideCode =
   | 'BILLS_ON_SALES_VAT'
   | 'BILLS_VAT_HELD'
+  | 'BILLS_VAT_MOVED_WRONG'
   | 'BILLS_OWE_VAT'
   | 'SALES_ON_PURCHASE_VAT'
   | 'SALES_ON_PURCHASE_VAT_COUNTED'
@@ -110,6 +114,8 @@ export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
       }`;
     case 'BILLS_VAT_HELD':
       return `${who} hold purchase VAT on ${account} until it is paid: ${vat}. This return counts it in [24] and [25] in the bill's month, because a purchase on credit can be deducted before it is paid. If a payment is past its due date, or the VAT is held for another reason, ask your accountant before you file.`;
+    case 'BILLS_VAT_MOVED_WRONG':
+      return `${who} are paid, but their payments moved another amount than their VAT from ${account}: ${vat} is right. This return counts that in [24] and [25] in the bill's month, so its lines are right. The books aren't: the month's check (get_period_close_check) names each bill and says how to put it right.`;
     case 'BILLS_OWE_VAT':
       return notes
         ? `${who} take back VAT that the company has to pay to the tax office itself. ${vat} of it is taken off [24] and [25] but not off [28]. They return bills of another period, so ask the accountant before changing anything.`
@@ -217,7 +223,9 @@ async function effectOf(
 function heldRowsOf(
   list: VatListResult,
   held: HeldTaxRow[],
-  leaveOut: Set<string>
+  leaveOut: Set<string>,
+  /** Issue 353: paid in full by the end of the period, and still not right. */
+  paidWrong: Set<string>
 ): Row[] {
   const left = new Map<string, Units>();
   for (const r of held)
@@ -243,7 +251,9 @@ function heldRowsOf(
       );
     })
     .map((o) => ({
-      code: 'BILLS_VAT_HELD',
+      code: paidWrong.has(o.invoice)
+        ? 'BILLS_VAT_MOVED_WRONG'
+        : 'BILLS_VAT_HELD',
       account: o.account,
       document: o.invoice,
       of: o.invoice,
@@ -414,9 +424,20 @@ export async function vatSideIssues(
   contractors: Set<string> = new Set(),
   held: HeldTaxRow[] = []
 ): Promise<VatSideIssue[]> {
+  const { toDate } = lists.purchases;
+  const paidWrong = held.length
+    ? (await heldTaxWrong(fyo, toDate)).filter((w) =>
+        w.settledBy.every((s) => s.date <= toDate)
+      )
+    : [];
   const rows = [
     ...(await rowsOf(fyo, lists.purchases, contractors)),
-    ...heldRowsOf(lists.purchases, held, contractors),
+    ...heldRowsOf(
+      lists.purchases,
+      held,
+      contractors,
+      new Set(paidWrong.map((w) => w.name))
+    ),
     ...(await selfOwedRowsOf(fyo, lists.purchases)),
     ...(await rowsOf(fyo, lists.sales, new Set())),
   ];

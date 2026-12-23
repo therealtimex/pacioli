@@ -16,7 +16,7 @@ import type { Fyo } from 'fyo';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
-import { heldTaxMovesOf } from './heldTax';
+import { heldTaxCorrections, heldTaxMovesOf } from './heldTax';
 import type { Invoice } from './Invoice';
 
 export interface HeldTaxRow {
@@ -34,6 +34,8 @@ export interface HeldTaxRow {
    * before issue 229.
    */
   invoice: string | null;
+  /** An entry that corrects what was moved (issue 353), not a settlement. */
+  correction?: true;
 }
 
 type Raw = Record<string, unknown>;
@@ -160,7 +162,7 @@ export async function heldTaxRows(fyo: Fyo): Promise<HeldTaxRow[]> {
       const invoice =
         known ?? ((await fyo.doc.getDoc(schemaName, name)) as Invoice);
       for (const move of known?.moves ??
-        (await heldTaxMovesOf(fyo, invoice as Invoice, true))) {
+        (await heldTaxMovesOf(fyo, invoice as Invoice))) {
         if (move.payment_account === move.account || move.amount.isZero())
           continue;
         out.push({
@@ -255,5 +257,20 @@ export async function heldTaxRows(fyo: Fyo): Promise<HeldTaxRow[]> {
       invoice: String(l.heldTaxOf),
     });
   }
+  // Issue 353: and the entries that correct what the settlements moved.
+  for (const c of await heldTaxCorrections(fyo))
+    out.push({
+      schemaName: ModelNameEnum.JournalEntry,
+      name: c.name,
+      date: c.date,
+      holding: c.account,
+      releasedTo: c.payment_account,
+      amount:
+        c.invoice.schemaName === ModelNameEnum.SalesInvoice
+          ? c.amount
+          : c.amount.neg(),
+      invoice: c.invoice.name,
+      correction: true,
+    });
   return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }

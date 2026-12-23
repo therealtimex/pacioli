@@ -39,10 +39,13 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
+import { calendarDateString } from 'models/posting/postingContent';
+import type { QueryFilter } from 'utils/db/types';
 import {
   pendingHeldOf,
   pendingSettlements,
 } from '../JournalEntry/foreignCurrency';
+import { JournalReferenceError } from '../JournalEntry/journalReference';
 import type { Invoice } from './Invoice';
 import { foreignBaseAmounts, foreignInvoicePosition } from './foreignInvoice';
 import { vatInCostOf } from './vatInCost';
@@ -95,16 +98,16 @@ export function ownPartOfHeld(
  *
  * An account whose items go to more than one place (some to a payment
  * account and some staying, or to two payment accounts) has its posted
- * tax split in proportion to its items' amounts, rounded; when all of it
- * moves, the last part takes the rest, so the parts are what was posted.
+ * tax split as `ownPartOfHeld` has it, rounded; when all of it moves, the
+ * last part takes the rest, so the parts are what was posted.
  *
- * `own`, for what only reads the invoice's tax, such as the VAT return: each
- * part as `ownPartOfHeld` has it. A settlement doesn't use it.
+ * `inProportion`: as versions before issue 353 split it, only to say what
+ * they showed.
  */
 export async function heldTaxMovesOf(
   fyo: Fyo,
   refDoc: Invoice,
-  own = false
+  inProportion = false
 ): Promise<HeldTaxMove[]> {
   const zero = fyo.pesa(0);
   const items = new Map<string, Map<string, { rate: number; amount: Money }>>();
@@ -163,7 +166,7 @@ export async function heldTaxMovesOf(
       const amount =
         allMove && i === targets.length - 1
           ? left
-          : own
+          : !inProportion
           ? roundToCompanyMinorUnit(fyo, ownPartOfHeld(held, whole, part, size))
           : whole.isZero()
           ? zero
@@ -174,6 +177,160 @@ export async function heldTaxMovesOf(
   }
 
   return moves;
+}
+
+export type HeldTaxCorrection = {
+  /** The journal entry and its posting date, `YYYY-MM-DD`. */
+  name: string;
+  date: string;
+  invoice: { schemaName: string; name: string };
+  payment_account: string;
+  account: string;
+  /** What it moved to the payment account, as a settlement of the invoice. */
+  amount: Money;
+};
+
+/**
+ * Issue 353: what an entry's lines move of an invoice's held tax, by hand;
+ * null when they do anything else. They are on the two accounts of one of the
+ * invoice's `moves` alone, come to nothing, and settle no invoice.
+ */
+export function heldTaxCorrectionOf(
+  fyo: Fyo,
+  schemaName: string,
+  moves: HeldTaxMove[],
+  lines: Record<string, unknown>[]
+): Pick<HeldTaxCorrection, 'payment_account' | 'account' | 'amount'> | null {
+  const credits = new Map<string, Money>();
+  for (const l of lines) {
+    if (l.referenceType || l.referenceName || l.heldTaxOf) return null;
+    const account = String(l.account);
+    credits.set(
+      account,
+      (credits.get(account) ?? fyo.pesa(0))
+        .add(money(fyo, l.credit))
+        .sub(money(fyo, l.debit))
+    );
+  }
+  const pair = moves.find(
+    (m) =>
+      m.payment_account !== m.account &&
+      credits.has(m.payment_account) &&
+      credits.has(m.account)
+  );
+  if (!pair || credits.size !== 2) return null;
+  const credit = credits.get(pair.payment_account)!;
+  if (credit.isZero() || !credit.add(credits.get(pair.account)!).isZero())
+    return null;
+  return {
+    payment_account: pair.payment_account,
+    account: pair.account,
+    amount: schemaName === ModelNameEnum.SalesInvoice ? credit : credit.neg(),
+  };
+}
+
+const INVOICES = [
+  ModelNameEnum.SalesInvoice,
+  ModelNameEnum.PurchaseInvoice,
+] as string[];
+
+/**
+ * Issue 353: the posted journal entries that correct what an invoice's
+ * settlements moved of its held tax (`heldTaxCorrectionOf`), each linked to
+ * that invoice and no other (issue 231); a link to its payment beside it is
+ * fine. The settlement that pays the rest, the VAT return and the month's
+ * check all read them here. Also for an invoice with a return, as the ledger
+ * keeps the entry; a settlement of it keeps its share and doesn't read the
+ * entry (`heldTaxParts`), so nothing is corrected twice. None for a return
+ * itself, or for an invoice cancelled, or deleted since.
+ */
+export async function heldTaxCorrections(
+  fyo: Fyo,
+  only?: { schemaName: string; name: string }
+): Promise<HeldTaxCorrection[]> {
+  const linksOf = async (filters: QueryFilter) =>
+    (await fyo.db.getAllRaw('JournalEntryLink', {
+      fields: ['parent', 'linkedType', 'linkedName'],
+      filters: { linkedType: ['in', INVOICES], ...filters },
+    })) as Row[];
+  const found = await linksOf(only ? { linkedName: only.name } : {});
+  const parents = [...new Set(found.map((l) => String(l.parent)))];
+  if (!parents.length) return [];
+  const linked = new Map<string, Row[]>();
+  for (const l of only ? await linksOf({ parent: ['in', parents] }) : found) {
+    const of = linked.get(String(l.parent)) ?? [];
+    of.push(l);
+    linked.set(String(l.parent), of);
+  }
+  const live = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['name', 'date'],
+    filters: { name: ['in', parents], submitted: true, cancelled: false },
+    orderBy: ['date', 'name'],
+    order: 'asc',
+  })) as Row[];
+  const linesOf = new Map<string, Row[]>();
+  for (const l of live.length
+    ? ((await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+        fields: [
+          'parent',
+          'account',
+          'debit',
+          'credit',
+          'referenceType',
+          'referenceName',
+          'heldTaxOf',
+        ],
+        filters: { parent: ['in', live.map((e) => String(e.name))] },
+      })) as Row[])
+    : []) {
+    const of = linesOf.get(String(l.parent)) ?? [];
+    of.push(l);
+    linesOf.set(String(l.parent), of);
+  }
+  // Read before any invoice loads: one that is deleted since can't be loaded.
+  const standing = new Set<string>();
+  for (const schemaName of INVOICES) {
+    const names = found
+      .filter((l) => l.linkedType === schemaName)
+      .map((l) => String(l.linkedName));
+    if (!names.length) continue;
+    for (const r of (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name', 'returnAgainst'],
+      filters: {
+        name: ['in', [...new Set(names)]],
+        submitted: true,
+        cancelled: false,
+      },
+    })) as Row[])
+      if (!r.returnAgainst) standing.add(`${schemaName}:${String(r.name)}`);
+  }
+  const out: HeldTaxCorrection[] = [];
+  for (const entry of live) {
+    const name = String(entry.name);
+    const lines = linesOf.get(name) ?? [];
+    // Most linked entries do something else: known before any invoice loads.
+    if (new Set(lines.map((l) => l.account)).size !== 2) continue;
+    const [link, ...more] = linked.get(name) ?? [];
+    if (!link || more.length) continue;
+    const of = {
+      schemaName: String(link.linkedType),
+      name: String(link.linkedName),
+    };
+    if (only && of.schemaName !== only.schemaName) continue;
+    if (!standing.has(`${of.schemaName}:${of.name}`)) continue;
+    const invoice = (await fyo.doc.getDoc(of.schemaName, of.name)) as Invoice;
+    const moves = await heldTaxMovesOf(fyo, invoice);
+    if (!moves.length) continue;
+    const moved = heldTaxCorrectionOf(fyo, of.schemaName, moves, lines);
+    if (moved)
+      out.push({
+        name,
+        date: calendarDateString(entry.date as string) ?? '',
+        invoice: of,
+        ...moved,
+      });
+  }
+  return out;
 }
 
 /** The settling document, left out of what the invoice's settlements moved. */
@@ -194,15 +351,17 @@ const isSelf = (self: SettlingDoc, schemaName: string, name: unknown) =>
   !!self.name && self.schemaName === schemaName && self.name === name;
 
 /**
- * What the invoice's live settlements other than `self` moved, per
- * (payment account, tax account), posted and pending in a batch; null when
+ * What the invoice's live settlements other than `self` moved, and the entries
+ * that correct them (issue 353), per (payment account, tax account), posted
+ * and pending in a batch; `moves` is what settling it in full moves. Null when
  * a payment posted before issue 229 settles it with other invoices, so its
  * part isn't known.
  */
 export async function heldTaxMoved(
   fyo: Fyo,
   invoice: { schemaName: string; name: string },
-  self: SettlingDoc
+  self: SettlingDoc,
+  moves: HeldTaxMove[]
 ): Promise<Map<string, Money> | null> {
   const moved = new Map<string, Money>();
   const add = (paymentAccount: string, account: string, amount: Money) => {
@@ -316,18 +475,56 @@ export async function heldTaxMoved(
     );
   }
 
+  for (const c of await heldTaxCorrections(fyo, invoice)) {
+    if (!isSelf(self, ModelNameEnum.JournalEntry, c.name)) {
+      add(c.payment_account, c.account, c.amount);
+    }
+  }
+
   // Pending in a batch, before this one.
   for (const p of pendingHeldOf(fyo, invoice)) {
-    if (p.held && !isSelf(self, p.reference.schemaName, p.reference.name)) {
-      add(p.held.payment_account, p.held.account, p.held.amount);
+    if (isSelf(self, p.reference.schemaName, p.reference.name)) continue;
+    const held = p.linked
+      ? heldTaxCorrectionOf(fyo, invoice.schemaName, moves, p.linked)
+      : p.held;
+    if (held) {
+      add(held.payment_account, held.account, held.amount);
     }
   }
 
   return moved;
 }
 
+/**
+ * Issue 353: an invoice isn't cancelled while entries that correct its held
+ * tax still move something in total: that would stay on the tax account with
+ * no invoice. An entry in a locked month is reversed by another linked one.
+ */
+export async function assertNoHeldTaxCorrection(invoice: Invoice) {
+  if (!invoice.name) return;
+  const { fyo, schemaName, name } = invoice;
+  const entries = await heldTaxCorrections(fyo, { schemaName, name });
+  const total = new Map<string, Money>();
+  for (const e of entries) {
+    const key = pairKey(e.payment_account, e.account);
+    total.set(key, (total.get(key) ?? fyo.pesa(0)).add(e.amount));
+  }
+  if ([...total.values()].every((m) => m.isZero())) return;
+  const one = entries.length === 1;
+  throw new JournalReferenceError(
+    'INVOICE_HELD_TAX_CORRECTED',
+    `Cannot cancel ${name}: ${entries.map((e) => e.name).join(', ')} ${
+      one ? 'corrects' : 'correct'
+    } its tax held until payment. Cancel ${
+      one ? 'that entry' : 'those entries'
+    } first. If the month is locked, reverse ${
+      one ? 'it' : 'them'
+    } with a new entry linked to ${name}.`
+  );
+}
+
 /** A return, or an invoice with a live return. */
-async function hasReturns(fyo: Fyo, refDoc: Invoice): Promise<boolean> {
+export async function hasReturns(fyo: Fyo, refDoc: Invoice): Promise<boolean> {
   if (refDoc.returnAgainst) {
     return true;
   }
@@ -417,7 +614,8 @@ export async function heldTaxParts(
       ? await heldTaxMoved(
           fyo,
           { schemaName: refDoc.schemaName, name: refDoc.name! },
-          self
+          self,
+          moves
         )
       : null;
   const parts: HeldTaxMove[] = [];
