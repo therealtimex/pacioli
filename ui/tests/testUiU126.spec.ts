@@ -342,6 +342,56 @@ for (const lang of LANGS)
     t.end();
   });
 
+for (const lang of LANGS)
+  test(`316: a tax's page in ${lang} says how each order stands`, async (t) => {
+    asOwner(lang, { country: 'United States' });
+    const states = ['draft', 'confirmed', 'closed', 'cancelled'];
+    const page = await mountPage(path.join(pages, 'TaxTemplates.vue'), {
+      route: '/tax-templates',
+      mocks: viewMocks(() => ({
+        taxTemplates: {
+          templates: [
+            {
+              name: 'Sample Tax (synthetic)',
+              totalRate: 5,
+              details: [{ account: 'Sample Tax Payable', rate: 5 }],
+              usedBy: states.map((status, i) => ({
+                schemaName: i % 2 ? 'PurchaseOrder' : 'SalesOrder',
+                name: `ORD-${i}`,
+                status,
+              })),
+              lineCount: 4,
+              defaultFor: [],
+              frozen: true,
+              reserved: false,
+            },
+          ],
+        },
+      })),
+    });
+    try {
+      await settle(6);
+      await click(page.one('tax-open'));
+      await settle(6);
+      const text = flat(page.one('tax-details'));
+      const said = states.map((s, i) =>
+        text.includes(`ORD-${i} (${tr(lang)(`tax.status.${s}`)})`)
+      );
+      t.deepEqual(said, [true, true, true, true], text);
+      t.notOk(/tax\.status/.test(text), 'in words');
+      t.deepEqual(
+        allNodes(page.root)
+          .map((n) => String(n.props?.href ?? ''))
+          .filter((h) => h.includes('ORD-')),
+        states.map((_, i) => `/orders/ORD-${i}`),
+        'each opens the order’s own page'
+      );
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+
 test('task u126 2b: the new words: in en, vi and pl, none left English, no plural-category key', (t) => {
   const keys = [
     'forms.none.title',

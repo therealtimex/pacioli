@@ -6459,6 +6459,8 @@ export default language({
     'tax.kind.TaxTemplateChanged': 'Changed:',
     'tax.status.draft': 'draft',
     'tax.status.posted': 'posted',
+    'tax.status.confirmed': 'confirmed',
+    'tax.status.closed': 'closed',
     'tax.status.cancelled': 'cancelled',
     'tax.status.missing': 'missing',
     'contacts.title': 'Contacts & leads',

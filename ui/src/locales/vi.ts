@@ -6317,6 +6317,8 @@ export default language({
     'tax.kind.TaxTemplateChanged': 'Sửa:',
     'tax.status.draft': 'nháp',
     'tax.status.posted': 'đã ghi sổ',
+    'tax.status.confirmed': 'đã xác nhận',
+    'tax.status.closed': 'đã đóng',
     'tax.status.cancelled': 'đã hủy',
     'tax.status.missing': 'không tìm thấy',
     'contacts.title': 'Liên hệ & khách tiềm năng',

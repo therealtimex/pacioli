@@ -6826,6 +6826,8 @@ export default language({
     'tax.kind.TaxTemplateChanged': 'Zmieniono:',
     'tax.status.draft': 'szkic',
     'tax.status.posted': 'zaksięgowany',
+    'tax.status.confirmed': 'potwierdzone',
+    'tax.status.closed': 'zamknięte',
     'tax.status.cancelled': 'anulowany',
     'tax.status.missing': 'brak',
     'contacts.title': 'Kontakty i leady',

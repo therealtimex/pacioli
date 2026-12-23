@@ -122,7 +122,8 @@ export interface TaxRowOut {
 export interface TaxUse {
   schemaName: string;
   name: string;
-  status: 'draft' | 'posted' | 'cancelled' | 'missing';
+  /** An order never posts: it has its own, confirmed or closed among them. */
+  status: 'draft' | 'posted' | 'confirmed' | 'closed' | 'cancelled' | 'missing';
 }
 
 export interface TaxTemplateOut {
@@ -212,6 +213,25 @@ async function rowsOf(fyo: Fyo, names: string[]) {
   return out;
 }
 
+/**
+ * Issue 316: an order has no `submitted` or `cancelled` column to read, and
+ * says how it stands in `status`.
+ */
+async function statusOf(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<TaxUse['status']> {
+  const posts = Boolean(fyo.schemaMap[schemaName]?.isSubmittable);
+  const [doc] = (await fyo.db.getAllRaw(schemaName, {
+    fields: posts ? ['submitted', 'cancelled'] : ['status'],
+    filters: { name },
+  })) as Record<string, unknown>[];
+  if (!doc) return 'missing';
+  if (!posts) return doc.status as TaxUse['status'];
+  return doc.cancelled ? 'cancelled' : doc.submitted ? 'posted' : 'draft';
+}
+
 /** The document lines that name `name`, and the masters that default to it. */
 export async function taxTemplateUsage(fyo: Fyo, name: string) {
   const { lines, masters } = taxLinks(fyo);
@@ -231,20 +251,10 @@ export async function taxTemplateUsage(fyo: Fyo, name: string) {
         )
       )
         continue;
-      const parent = (await fyo.db.getAllRaw(r.parentSchemaName, {
-        fields: ['name', 'submitted', 'cancelled'],
-        filters: { name: r.parent },
-      })) as Record<string, unknown>[];
       usedBy.push({
         schemaName: r.parentSchemaName,
         name: r.parent,
-        status: !parent[0]
-          ? 'missing'
-          : parent[0].cancelled
-          ? 'cancelled'
-          : parent[0].submitted
-          ? 'posted'
-          : 'draft',
+        status: await statusOf(fyo, r.parentSchemaName, r.parent),
       });
     }
   }
@@ -861,8 +871,12 @@ export const updateTaxTemplateTool: WriteTool = {
     // A used template refuses new rows, except an empty jurisdiction (or
     // type) filled in (lead r20), as the core does.
     if (before.frozen && change === 'change') {
-      const posted = before.usedBy.filter((u) => u.status !== 'draft');
-      const drafts = before.usedBy.filter((u) => u.status === 'draft');
+      const orders = before.usedBy.filter(
+        (u) => !fyo.schemaMap[u.schemaName]?.isSubmittable
+      );
+      const others = before.usedBy.filter((u) => !orders.includes(u));
+      const posted = others.filter((u) => u.status !== 'draft');
+      const drafts = others.filter((u) => u.status === 'draft');
       throw new AgentToolError(
         'CONFLICT',
         `template: "${name}" is named on ${
@@ -872,6 +886,7 @@ export const updateTaxTemplateTool: WriteTool = {
             ? `${posted.length} posted or cancelled document(s)`
             : '',
           drafts.length ? `${drafts.length} draft(s)` : '',
+          orders.length ? `${orders.length} order(s)` : '',
         ]
           .filter(Boolean)
           .join(', ')}${

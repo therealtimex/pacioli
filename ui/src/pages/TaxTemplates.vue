@@ -20,6 +20,7 @@ import {
   type AuditChange,
   type TaxTemplate,
 } from '../lib/reports';
+import { isOrderSchema } from '../lib/orders';
 import { t } from '../lib/session';
 import { accountWords, plain } from '../lib/ownerWords';
 import { api, handleError, token } from '../lib/useApi';
@@ -79,6 +80,8 @@ async function toggle(name: string) {
 const docRoute = (u: { schemaName: string; name: string }) =>
   u.schemaName === 'SalesQuote'
     ? { name: 'quote', params: { name: u.name } }
+    : isOrderSchema(u.schemaName)
+    ? { name: 'order', params: { name: u.name } }
     : { name: 'document', params: { schemaName: u.schemaName, name: u.name } };
 </script>
 
