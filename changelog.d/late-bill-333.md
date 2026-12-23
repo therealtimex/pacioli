@@ -7,5 +7,5 @@
   - **What is posted stays as it is.** If you had one of these cases before this version, ask your accountant to check the cost of sales and the stock before you close the year.
   - **Still wrong:**
     - A sale stayed with a cancelled bill's VAT in its cost, some of its goods came back, and you then enter the bill again (first in, first out). Their cost can be off until all of them are sold.
-    - After the bill, you enter a customer's return dated before goods that had gone out by then (first in, first out). The cost of the next sales can be off until all of them are sold.
+    - After the bill, you enter a customer's return dated before goods that had gone out by then (first in, first out). If you also entered a sale dated so, or a customer had already brought goods back before the bill, the cost of the next sales can be off until all of them are sold.
     - You approve a sale that Pacioli warned you about without the steps it names. With average cost, a part of the VAT can then stay in stock with no goods left: ask your accountant.
