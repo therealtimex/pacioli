@@ -25,6 +25,7 @@ import {
   UNTAKEN_OPTIONAL,
 } from '../gallery/sample/microOwner';
 import { overByCapitalAlone } from '../src/lib/microOwner';
+import { pageTimers } from './pageTimers';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -308,13 +309,15 @@ test('issue 116: the size warning: figures, what Pacioli doesn’t know, and the
 test('issue 116: the books wait for the size, not for long; a late one goes under them', async (t) => {
   signedIn();
   let answer: (v: unknown) => void = () => {};
+  const timers = pageTimers();
+  timers.start();
   const slow = await booksPage(
     UNTAKEN,
     new Promise((r) => (answer = r)) as unknown
   );
   t.notOk(slow.page.one('book-list'), 'the books wait');
-  await new Promise((r) => setTimeout(r, 1600));
-  await settle(4);
+  await timers.past(4);
+  timers.stop();
   t.ok(slow.page.one('book-list'), 'then show without it');
   answer({ microSize: SIZE_ANY });
   for (let i = 0; i < 4; i++) await settle(2);

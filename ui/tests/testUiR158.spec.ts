@@ -37,6 +37,7 @@ import {
 } from './settingsRowDriver';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
+import { pageTimers } from './pageTimers';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
 
@@ -1668,6 +1669,7 @@ async function previewCard(
   answer: (pair: { template: string; series: string }) => Promise<unknown>,
   owner = true
 ) {
+  timers.start();
   const reads: { template: string; series: string }[] = [];
   const api = {
     einvoicePreview: async (
@@ -1692,10 +1694,13 @@ async function previewCard(
   return { card, reads };
 }
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/** Past the card's pause (300 ms), then the answer. */
-const paused = async () => {
-  await wait(360);
-  await settle(6);
+/** Past the card's pause (300 ms), however long it takes, then the answer. */
+const timers = pageTimers();
+const paused = () => timers.past();
+/** Nothing is asked: well above the pause, as there is no read to wait for. */
+const quiet = async () => {
+  await wait(900);
+  await paused();
 };
 const answered = (p: EInvoicePreview) => async () => ({
   settings: { requireSecondApprover: false, einvoicePreview: p },
@@ -1718,7 +1723,7 @@ test('ui r160 2: the card reads the preview after the owner’s first change, af
   try {
     await openRow(card, 'einv-settings');
     await settle(4);
-    await paused();
+    await quiet();
     t.deepEqual(
       [reads.length, flat(card.one('einv-settings-preview'))],
       [0, ''],
@@ -2266,7 +2271,7 @@ test('ui r160 4: a late answer for an older pair is dropped; a failed read: no l
 
   const viewer = await previewCard(PAIR, answered(pv()), false);
   try {
-    await paused();
+    await quiet();
     t.deepEqual(
       [viewer.reads.length, !!viewer.card.one('einv-settings-preview')],
       [0, false],
@@ -2282,6 +2287,7 @@ test('set3 P3b v2 (Product/UX P3b S3-1): a refused field’s words are said once
     const T = tr(lang);
     signIn(lang);
     const mount = async (refusal: Error) => {
+      timers.start();
       const api = {
         einvoicePreview: async (
           _tk: string,
@@ -2394,5 +2400,6 @@ test('set3 P3b v2 (Product/UX P3b S3-1): a refused field’s words are said once
 });
 
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
+  timers.stop();
   takeBack(t, before, shared);
 });

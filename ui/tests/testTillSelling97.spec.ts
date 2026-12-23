@@ -24,6 +24,7 @@ import { toUnits } from '../src/lib/money';
 import { amt } from '../src/lib/format';
 import { allNodes, mountPage, mountSfc, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
+import { pageTimers } from './pageTimers';
 import { globalsNow, takeBack } from './takeBack';
 
 const pages = path.resolve(__dirname, '../src/pages');
@@ -103,6 +104,8 @@ const same = (a: string[], b: string[]) =>
 /** An amount as the page reads (page.text collapses spaces, NBSP too). */
 const A = (v: string) => amt(v, 'VND').replace(/\s+/g, ' ').trim();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** The page's pauses (300 ms before pricing, 250 before a search). */
+const timers = pageTimers();
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -174,6 +177,7 @@ function fire(node: TestNode | undefined, event: string, arg: unknown) {
 }
 type Page = Awaited<ReturnType<typeof mountPage>>;
 async function scanTea(page: Page) {
+  timers.start();
   const scan = page.where('id', 'till-scan')[0];
   fire(scan, 'onInput', { target: { value: '123456' } });
   await settle();
@@ -347,7 +351,7 @@ test('#97 item 1: a live total from the first item, the last pricing wins, Sale 
       payOf(page, 'Cash'),
       'the payment fields show while the sale has lines, before any total'
     );
-    await sleep(450);
+    await timers.past();
     t.equal(asked.length, 1, 'priced without Total (F4)');
     t.ok(page.one('till-sell')?.props.disabled, 'Sale waits while pricing');
     asked[0].d.resolve(pricedAt('115000'));
@@ -365,9 +369,9 @@ test('#97 item 1: a live total from the first item, the last pricing wins, Sale 
       'the last total stays on screen while it updates'
     );
     t.ok(page.one('till-updating'), 'marked as updating');
-    await sleep(450);
+    await timers.past();
     await scanTea(page);
-    await sleep(450);
+    await timers.past();
     t.equal(asked.length, 3, 'each change priced once, debounced');
     asked[2].d.resolve(pricedAt('345000'));
     await settle();
@@ -404,7 +408,7 @@ test('#97 item 2: on a phone the total and Sale stay in a bar at the bottom', as
   try {
     t.notOk(page.one('till-paybar'), 'no bar for an empty sale');
     await scanTea(page);
-    await sleep(450);
+    await timers.past();
     await settle();
     const bar = page.one('till-paybar');
     t.ok(bar, 'the bar shows while the sale has lines');
@@ -446,7 +450,7 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
     });
     try {
       await scanTea(page);
-      await sleep(450);
+      await timers.past();
       await settle();
       const quick = page
         .byTest('till-quick')
@@ -489,7 +493,7 @@ test('#97 item 4: cash first, the other methods one tap away with the rest fille
   });
   try {
     await scanTea(page);
-    await sleep(450);
+    await timers.past();
     await settle();
     t.deepEqual(
       page.byTest('till-pay').map((n) => n.props['data-method']),
@@ -929,7 +933,7 @@ for (const path3 of ['quick', 'typed', 'rest'] as const) {
     });
     try {
       await scanTea(page);
-      await sleep(450);
+      await timers.past();
       await settle();
       if (path3 === 'quick') await page.clickWhere('data-amount', '50000');
       else if (path3 === 'typed')
@@ -951,7 +955,7 @@ for (const path3 of ['quick', 'typed', 'rest'] as const) {
       await removeAll(page);
       total = '110000';
       await scanTea(page);
-      await sleep(450);
+      await timers.past();
       await settle();
       t.equal(
         payOf(page, 'Cash')?.props.value ?? '',
@@ -986,7 +990,7 @@ test('#97 v2: Clear sale empties the sale and its payment for a customer who wal
   });
   try {
     await scanTea(page);
-    await sleep(450);
+    await timers.past();
     await settle();
     fire(payOf(page, 'Cash'), 'onInput', { target: { value: '200000' } });
     await settle();
@@ -994,7 +998,7 @@ test('#97 v2: Clear sale empties the sale and its payment for a customer who wal
     t.equal(page.byTest('till-cart-line').length, 0, 'no lines');
     t.notOk(page.one('till-paybar'), 'no bar');
     await scanTea(page);
-    await sleep(450);
+    await timers.past();
     await settle();
     t.equal(
       payOf(page, 'Cash')?.props.value ?? '',
@@ -1027,7 +1031,7 @@ test('#97 v2 S3 1 and S3 4: after Sale from the bar, its done line stays in the 
   })) as unknown as Document['getElementById'];
   try {
     await scanTea(page);
-    await sleep(450);
+    await timers.past();
     await settle();
     await page.clickWhere('data-amount', '200000');
     focused.length = 0;
@@ -1073,7 +1077,8 @@ test('#97 v2 S3 2: a total that can’t be priced says why, in the bar too', asy
   });
   try {
     await scanTea(page);
-    await sleep(450);
+    await sleep(900); // nothing is asked: well above the page's pause
+    await timers.past();
     await settle();
     t.equal(asked, 0, 'nothing sent without a customer');
     t.notOk(page.one('till-updating'), 'not "Updating the total…"');
@@ -1400,8 +1405,9 @@ test('issue 77: the till with its scan field and cart apart: the arrows, Escape 
     await settle();
   };
   const find = async () => {
+    timers.start();
     fire(scan(), 'onInput', { target: { value: 'sample' } });
-    await sleep(350);
+    await timers.past();
     await settle();
   };
   const chosen = () =>
@@ -1427,7 +1433,7 @@ test('issue 77: the till with its scan field and cart apart: the arrows, Escape 
         .flatMap((l) => allNodes(l))
         .filter((n) => n.tag === 'input').length;
     t.equal(typed(), 1, 'only the quantity is typed at this till');
-    await sleep(450);
+    await timers.past();
     await settle();
     await page.clickWhere('data-amount', '115000');
     t.notOk(scan().props.disabled, 'the field is on');
@@ -1476,12 +1482,12 @@ test('issue 258: items still at 8 % VAT after it ended are named with the price,
   });
   try {
     await scanTea(page);
-    await sleep(450);
+    await timers.past();
     await settle();
     t.equal(page.one('till-vat-cut'), null, 'nothing to say: no notice');
     cut = { through: '2026-12-31', items: ['Sample tea', 'Sample cake'] };
     await scanTea(page);
-    await sleep(450);
+    await timers.past();
     await settle();
     const said = page.text('till-vat-cut');
     t.ok(said.includes('Sample tea, Sample cake'), 'both items by name');
@@ -1497,5 +1503,6 @@ test('issue 258: items still at 8 % VAT after it ended are named with the price,
 });
 
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
+  timers.stop();
   takeBack(t, before, shared);
 });
