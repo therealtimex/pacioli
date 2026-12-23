@@ -56,6 +56,12 @@ export interface UnitsOut {
   date: string;
   location: string;
   units: number;
+  /** Issue 301: the document that took them, and the lot they were in. */
+  referenceType: string;
+  referenceName: string;
+  lot: string;
+  /** Where they went. Those issued without an account count as sold. */
+  went: 'sold' | 'made' | IssuedTo;
 }
 
 /** An account units were issued to, as the issue's line has it. */
@@ -141,17 +147,32 @@ async function lotUnits(
     `${e.item}\u0000${e.location}\u0000${e.batch}`;
   const add = (m: Map<string, number>, k: string, n: number) =>
     m.set(k, round((m.get(k) ?? 0) + n));
-  // Which lot each of `out.out` left, for what a customer brings back.
-  const lotOf = new Map<UnitsOut, string>();
-  const leaves = (key: string, lot: string, e: ValuedEntry, units: number) => {
-    const x = { date: e.date, location: e.location, units };
-    lotOf.set(x, lot);
+  // The place and lot each of `out.out` left, for what a customer brings back.
+  const leftFrom = new Map<UnitsOut, string>();
+  const leaves = (
+    key: string,
+    from: string,
+    lot: string,
+    e: ValuedEntry,
+    units: number,
+    went: UnitsOut['went']
+  ) => {
+    const x: UnitsOut = {
+      date: e.date,
+      location: e.location,
+      units,
+      referenceType: e.referenceType,
+      referenceName: e.referenceName,
+      lot,
+      went,
+    };
+    leftFrom.set(x, from);
     out.out.set(key, [...(out.out.get(key) ?? []), x]);
   };
-  const comesBack = (key: string, lot: string, units: number) => {
+  const comesBack = (key: string, from: string, units: number) => {
     let rest = units;
     for (const x of [...(out.out.get(key) ?? [])].reverse()) {
-      if (rest <= 0 || lotOf.get(x) !== lot) continue;
+      if (rest <= 0 || leftFrom.get(x) !== from) continue;
       const take = Math.min(rest, x.units);
       x.units = round(x.units - take);
       rest = round(rest - take);
@@ -214,19 +235,22 @@ async function lotUnits(
       add(held, lot, -units);
       out.documents.add(e.referenceName);
       if (e.referenceType === ModelNameEnum.Shipment) add(sold, lot, units);
-      if (movement?.type !== MovementTypeEnum.MaterialTransfer)
-        leaves(key, lot, e, units);
-      if (!movement) continue;
-      if (movement.type === MovementTypeEnum.MaterialTransfer) {
+      const leave = (went: UnitsOut['went']) =>
+        leaves(key, lot, l.source, e, units, went);
+      if (!movement) {
+        leave('sold');
+      } else if (movement.type === MovementTypeEnum.MaterialTransfer) {
         add(carried, `${e.referenceName}\u0000${key}`, units);
       } else if (movement.type === MovementTypeEnum.MaterialIssue) {
         const to = issuedOf(movement, e);
+        leave(to.account ? { ...to, account: to.account } : 'sold');
         const list = out.issued.get(key) ?? [];
         const same = list.find((x) => sameTarget(x, to));
         if (same) same.units = round(same.units + units);
         else if (to.account) list.push({ ...to, account: to.account, units });
         out.issued.set(key, list);
       } else {
+        leave('made');
         const same = used.find(
           (x) => x.key === key && x.movement === e.referenceName
         );
