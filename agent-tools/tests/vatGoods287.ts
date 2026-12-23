@@ -19,17 +19,19 @@ export const VAT = 'VAT-10-IN';
 export const METHODS = ['FIFO', 'MovingAverage'] as const;
 
 /**
- * A micro-enterprise (group 2), or a household on the income method, whose
- * documents post as they are submitted.
+ * A micro-enterprise (group 2), a household on the income method, or 'tt133',
+ * a company that deducts VAT. Their documents post as they are submitted.
  */
 export async function goods(
   method: typeof METHODS[number],
-  taxGroup: number | 'household' = 2,
+  taxGroup: number | 'household' | 'tt133' = 2,
   gate: false | PostingGate = false
 ) {
   const c: Company =
     taxGroup === 'household'
       ? await make('household', status('taxableIncome'), gate)
+      : taxGroup === 'tt133'
+      ? await make('tt133', undefined, gate)
       : await make('micro', group(taxGroup), gate);
   const { fyo } = c;
   const set = async (schemaName: string, value: DocValueMap) =>

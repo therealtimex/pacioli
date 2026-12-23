@@ -34,6 +34,7 @@ import { taxDeadline } from 'regional/vnTaxDeadlines';
 import { parseUnits, roundHalfAwayFromZero, Units, ZERO } from '../decimal';
 import { AgentToolError } from '../errors';
 import { joinWords, lateBills } from '../lateBills';
+import { wrongAmountList } from '../wrongAmounts';
 import { dateToISO } from '../money';
 import { InferShape, s } from '../spec';
 import { ReadTool, ToolContext } from '../types';
@@ -657,6 +658,21 @@ export const getCitReturnTool: ReadTool = {
         code: 'LATE_BILL_OTHER_YEAR',
         bills: late,
         message: joinWords(late.map((x) => x.words)).en,
+      });
+
+    // Issue 312: the year's costs have a bill's part that isn't theirs.
+    const wrong = await wrongAmountList(fyo, to, {
+      isReturn: true,
+      costOnly: true,
+    });
+    if (wrong)
+      issues.push({
+        code: 'WRONG_AMOUNTS_ON_GOODS',
+        ...wrong,
+        message: joinWords([
+          ...wrong.lines.map((x) => x.words),
+          ...(wrong.advice ? [wrong.advice] : []),
+        ]).en,
       });
 
     if (figures) issues.push(...citVndIssues(figures));

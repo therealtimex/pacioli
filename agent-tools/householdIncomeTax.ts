@@ -59,6 +59,7 @@ import { incomePit, pitReduction } from './householdIncomePit';
 import { householdOpeningList } from './householdOpeningList';
 import { householdTax, quarterOf, requireTaxYear } from './householdTax';
 import { joinWords, lateBills } from './lateBills';
+import { wrongAmountList } from './wrongAmounts';
 import { moneyToString } from './money';
 import { AgentCallStore } from './store';
 import { getCurrencyMinorUnit } from 'utils/currency';
@@ -91,6 +92,7 @@ export type HouseholdSettlementNote =
   | 'taxCodeMissing'
   | 'inProgress'
   | 'lateBills'
+  | 'wrongAmounts'
   | 'notCovered';
 
 const WRITE_OFF_NOTES: Record<WriteOffCostKind, HouseholdSettlementNote> = {
@@ -304,6 +306,16 @@ export async function householdIncomeSettlement(
   // Issue 301: bills whose part for goods is in another year's costs.
   const late = await lateBills(fyo, yearStart, yearEnd);
   if (late.length) note('lateBills', joinWords(late.map((x) => x.words)));
+  // Issue 312: receipts whose books have a bill's part in the wrong place.
+  const wrong = await wrongAmountList(fyo, yearEnd, { isReturn: true });
+  if (wrong)
+    note(
+      'wrongAmounts',
+      joinWords([
+        ...wrong.lines.map((x) => x.words),
+        ...(wrong.advice ? [wrong.advice] : []),
+      ])
+    );
 
   // Section A from S2c-HKD over the year (to today while it runs).
   const { book, revenue, kinds, costs, outside, income } =
@@ -698,6 +710,8 @@ export async function householdIncomeSettlement(
     },
     checks,
     notes,
+    // The page's own notice says it, with links; the note is for agents.
+    ...(wrong ? { wrongAmounts: wrong } : {}),
   };
 }
 
