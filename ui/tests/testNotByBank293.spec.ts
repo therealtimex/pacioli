@@ -16,6 +16,7 @@ import {
   CASH_COSTS_MANY,
   CASH_YEAR,
   CASH_YEAR_BEFORE,
+  IN_TIME,
   NOT_BY_BANK,
   NOT_BY_BANK_MANY,
   NOT_IN_DONG,
@@ -27,6 +28,7 @@ import {
   reasonCounts,
   reasonWords,
   sumCashCosts,
+  unnamedWords,
 } from '../src/lib/notByBank';
 import { LANGUAGES } from '../src/locales';
 import { loadSfc, mountSfc } from './sfc';
@@ -265,6 +267,96 @@ test('293: the notice stands right above the decision', (t) => {
   t.ok(
     sheet.indexOf('<NotByBankNotice') < sheet.indexOf('"vat-return-lines"'),
     '01/GTGT: before the figures'
+  );
+  t.end();
+});
+
+test('293: what a bank payment still saves comes first', async (t) => {
+  const { text: raw, links } = await shown(NotByBankNotice, {
+    views: [IN_TIME],
+    of: 'vat',
+    toPay: true,
+  });
+  // A date is an element of its own, which leaves a space behind it.
+  const text = raw.replace(/ ([.,;])/g, '$1');
+  const at = (words: string) => {
+    const i = text.indexOf(words);
+    t.ok(i >= 0, words);
+    return i;
+  };
+  const order = [
+    at('Still in time to pay by bank: 2. VAT that may come off: 1,000,000'),
+    at('if you pay these bills by bank by 2026-09-30, no VAT comes off'),
+    at(
+      'due on 2026-09-10 and not paid by bank. Draft PAY-1190 pays it by bank.'
+    ),
+    at(
+      'due on 2026-10-02; pay it by bank by then. It is due after this return’s period. If it isn’t paid by bank in time, its VAT comes off a later return. Draft PAY-1191 pays it in cash. The VAT on what you pay in cash can’t be deducted.'
+    ),
+    at('May already be paid, so check before you pay. Not added up: 1'),
+    at('due on 2026-09-25; pay it by bank by then. A payment to this supplier'),
+    at('VAT that may not be deductible: 500,000'),
+    at(
+      'goods sent back on 2026-09-12. This return takes 200,000 of VAT off for them, but that VAT may already have come off because the bill was past due'
+    ),
+    at(
+      'Ask your accountant before you file, so that it doesn’t come off twice'
+    ),
+  ];
+  t.same(
+    order,
+    [...order].sort((a, b) => a - b),
+    'in this order'
+  );
+  t.equal(
+    text.split('It is due after').length,
+    2,
+    'only the one due after the period'
+  );
+  t.ok(
+    links.includes('PAY-1190') && links.includes('PAY-1191'),
+    'the drafts are links'
+  );
+  const soonOnly = { ...IN_TIME.inTime!, rows: IN_TIME.inTime!.rows.slice(1) };
+  const none = await shown(NotByBankNotice, {
+    views: [{ ...IN_TIME, inTime: soonOnly }],
+    of: 'vat',
+    toPay: true,
+  });
+  t.notOk(none.text.includes('Past due: if you pay'), 'with none past due');
+  const only = {
+    ...NOT_BY_BANK,
+    off: { rows: [], total: '0' },
+    back: { rows: [], total: '0' },
+    toCheck: [],
+    inTime: IN_TIME.inTime,
+  };
+  t.ok(hasNotByBank(only), 'the notice is there for it alone');
+  const folded = await shown(NotByBankNotice, { views: [IN_TIME], of: 'vat' });
+  t.ok(
+    /: 1; Due soon: 1\s+May already be paid.*: 1\s+Due soon: 1\s/.test(
+      folded.text
+    ) && folded.links.length === 0,
+    'folded without the way from Home'
+  );
+  t.end();
+});
+
+test('293: money from an account that doesn’t say isn’t called cash', async (t) => {
+  const [paid] = CASH_YEAR.namesNoBill!;
+  const say = (unclear?: true) =>
+    LANGUAGES.map(({ code }) =>
+      unnamedWords({ ...paid, unclear }, (key, params) =>
+        translate(code, key, params)
+      )
+    );
+  t.ok(say()[0].includes('5,500,000 in cash, last on'), 'from the till');
+  t.ok(
+    say(true)[0].includes('from an account that doesn’t say cash or bank'),
+    'from 113'
+  );
+  say().forEach((words, i) =>
+    t.notEqual(words, say(true)[i], `${LANGUAGES[i].code}: not the same`)
   );
   t.end();
 });

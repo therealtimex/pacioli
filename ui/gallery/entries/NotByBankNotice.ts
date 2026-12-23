@@ -5,6 +5,7 @@ import { as, SIGNED_IN } from '../as';
 import {
   CASH_YEAR,
   CASH_YEAR_BEFORE,
+  IN_TIME,
   NOT_BY_BANK,
   NOT_BY_BANK_MANY,
   NOT_IN_DONG,
@@ -37,6 +38,12 @@ export default defineEntry({
       kind: 'default',
       label: 'On the VAT return',
       render: show([NOT_BY_BANK]),
+    },
+    {
+      id: 'in-time',
+      kind: 'other',
+      label: 'Still in time to pay by bank',
+      render: show([IN_TIME], 'vat', undefined, true),
     },
     {
       id: 'cost',

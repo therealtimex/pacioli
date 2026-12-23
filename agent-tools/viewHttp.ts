@@ -161,7 +161,7 @@ import { LINKED_TYPES } from 'models/baseModels/JournalEntry/journalLinks';
 import { foreignContractorsView } from './fctTermsOwner';
 import { relatedPartiesView } from './relatedPartyOwner';
 import { lateBillOf } from './lateBills';
-import { withCashCost } from './notByBank';
+import { payByBankNow, withCashCost } from './notByBank';
 import { vndRatesView } from './vndRateOwner';
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
@@ -497,6 +497,8 @@ export const VIEW_ROUTES = [
   // and its size against Decree 80's limits.
   'micro-untaken',
   'micro-size',
+  // Issue 293: big purchases a bank payment can still save, for Home.
+  'pay-by-bank',
   // Issue 237 round 3: the period's control findings, their answers and
   // sign-offs, for the findings page (Product/UX 237 r3 S3-4: a viewer reads
   // it too, with no forms).
@@ -2861,6 +2863,12 @@ const ROUTES: Record<
   async 'micro-size'(fyo, query) {
     parse(noQuery, query);
     return { microSize: await microSize(fyo) };
+  },
+
+  // Issue 293: null with nothing to pay by bank in time.
+  async 'pay-by-bank'(fyo, query) {
+    parse(noQuery, query);
+    return { payByBank: await payByBankNow(fyo) };
   },
 
   // #112 (task vn12): the income tax by each method, side by side; a year

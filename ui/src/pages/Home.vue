@@ -53,6 +53,7 @@ import type { InboxListRow } from '../lib/inbox';
 import { checkItems, correctedLater, readFirst } from '../lib/periodClose';
 import type { PeriodCloseCheck } from '../lib/periodClose';
 import type { OverdueView } from '../lib/statement';
+import type { PayByBank } from '../lib/view';
 import {
   bankFact,
   cashInBank,
@@ -153,6 +154,7 @@ const reads = reactive({
   overdue: blank<OverdueView>(),
   household: blank<HouseholdView>(),
   microSize: blank<MicroSize | null>(),
+  payByBank: blank<PayByBank | null>(),
 });
 /** What waits for approval: the count, the changed ones, the oldest. */
 function readWaiting() {
@@ -300,6 +302,21 @@ function readMicroSize() {
     async () =>
       (await api.view<{ microSize: MicroSize | null }>(token(), 'micro-size'))
         .microSize
+  );
+}
+
+/** Issue 293: big purchases a bank payment can still save, in Vietnam. */
+function readPayByBank() {
+  if (company.data.value?.country !== 'Vietnam') {
+    reads.payByBank.state = 'ok';
+    reads.payByBank.data = null;
+    return Promise.resolve();
+  }
+  return readInto(
+    reads.payByBank,
+    async () =>
+      (await api.view<{ payByBank: PayByBank | null }>(token(), 'pay-by-bank'))
+        .payByBank
   );
 }
 
@@ -578,6 +595,27 @@ function closeCard(c: PeriodCloseCheck): HomeCard {
   };
 }
 
+/** Bills to pay by bank before their VAT comes off, past due first. */
+function payByBankCard(p: PayByBank): HomeCard {
+  const parts = [
+    p.late ? t('home.payByBank.late', { count: p.late }) : '',
+    p.soon ? t('home.payByBank.soon', { count: p.soon }) : '',
+    t('home.payByBank.vat', { amount: amt(p.total, 'VND') }),
+    p.drafted ? t('home.payByBank.drafted', { count: p.drafted }) : '',
+  ];
+  return {
+    key: 'payByBank',
+    icon: 'bank',
+    title: tn('home.payByBank.title', p.late + p.soon),
+    figure: day(p.payBy),
+    unit: t('home.payByBank.unit'),
+    detail: parts.filter(Boolean).join(' '),
+    action: t('home.payByBank.action'),
+    to: { name: 'vat-return', query: { period: p.period, bills: 'pay' } },
+    tone: 'attention',
+  };
+}
+
 const cards = computed<HomeCard[]>(() => {
   const out: HomeCard[] = [];
   if (agentCard.value)
@@ -596,6 +634,7 @@ const cards = computed<HomeCard[]>(() => {
     if (a) out.push(a);
   }
   if (reads.close.data) out.push(closeCard(reads.close.data));
+  if (reads.payByBank.data) out.push(payByBankCard(reads.payByBank.data));
   const n = next.value;
   if (n && n.days >= 0 && n.days <= RETURN_CARD_DAYS)
     out.push({
@@ -672,7 +711,12 @@ const cards = computed<HomeCard[]>(() => {
   return orderCards(out);
 });
 
-type NeedRead = 'close' | 'overdue' | 'household' | 'microSize';
+type NeedRead =
+  | 'close'
+  | 'overdue'
+  | 'household'
+  | 'microSize'
+  | 'payByBank';
 /**
  * The reads Try again is asking again: still named in the line (with the
  * button loading) until they answer, so Needs you never says "Nothing
@@ -681,7 +725,9 @@ type NeedRead = 'close' | 'overdue' | 'household' | 'microSize';
 const retryingKeys = ref<NeedRead[]>([]);
 /** The reads that failed, in words, for the one "couldn't check" line. */
 const failed = computed(() =>
-  (['close', 'overdue', 'household', 'microSize'] as const).filter(
+  (
+    ['close', 'overdue', 'household', 'microSize', 'payByBank'] as const
+  ).filter(
     (k) => reads[k].state === 'failed' || retryingKeys.value.includes(k)
   )
 );
@@ -694,7 +740,7 @@ const failedWords = computed(() =>
 const retrying = ref(false);
 async function retryFailed() {
   const keys = [...failed.value];
-  const go = { close: readClose, overdue: readOverdue, household: readHousehold, microSize: readMicroSize };
+  const go = { close: readClose, overdue: readOverdue, household: readHousehold, microSize: readMicroSize, payByBank: readPayByBank };
   retryingKeys.value = keys;
   retrying.value = true;
   try {
@@ -754,7 +800,7 @@ const accessSettled = ref(false);
 const needsState = computed<'loading' | 'error' | 'ready'>(() => {
   const waiting = session.role === 'viewer' ? 'ok' : reads.waiting.state;
   if (waiting === 'failed') return 'error';
-  const all = [waiting, reads.close.state, reads.overdue.state, reads.household.state, reads.microSize.state];
+  const all = [waiting, reads.close.state, reads.overdue.state, reads.household.state, reads.microSize.state, reads.payByBank.state];
   if (
     !companySettled.value ||
     !accessSettled.value ||
@@ -850,7 +896,12 @@ async function loadNeeds(companyRead: Promise<unknown> = Promise.resolve()) {
   await Promise.all([
     ...steps,
     companyRead.then(() =>
-      Promise.all([readClose(), readHousehold(), readMicroSize()])
+      Promise.all([
+        readClose(),
+        readHousehold(),
+        readMicroSize(),
+        readPayByBank(),
+      ])
     ),
   ]);
 }

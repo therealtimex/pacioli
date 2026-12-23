@@ -109,6 +109,8 @@ interface Setup {
   household?: boolean;
   /** issue 116: a micro-enterprise, and what its size read answers. */
   micro?: unknown;
+  /** Issue 293: a Vietnamese company, and what its pay-by-bank read answers. */
+  payByBank?: unknown;
   /** Issue 168 (task cur2): the company's currency is no longer in use. */
   withdrawn?: Record<string, unknown> | null;
   /** The credential signed in (default the owner's key). */
@@ -132,7 +134,7 @@ async function home(o: Setup = {}) {
   const company = {
     companyName: 'Sample Trading (sample)',
     currency: 'USD',
-    country: 'United States',
+    country: o.payByBank !== undefined ? 'Vietnam' : 'United States',
     organizationType: o.household
       ? 'household'
       : o.micro !== undefined
@@ -207,6 +209,8 @@ async function home(o: Setup = {}) {
                 account('1030 Payroll (sample)', '0'),
               ],
             }
+          : route === 'pay-by-bank'
+          ? { payByBank: o.payByBank }
           : route === 'micro-size'
           ? { microSize: o.micro }
           : route === 'household'
@@ -866,6 +870,69 @@ test('issue 116: a micro-enterprise over the size limits has a card; within them
   t.ok(
     failed.page.text('home-unchecked').includes(EN('home.unchecked.microSize')),
     'a failed read is said, not silent'
+  );
+  failed.page.unmount();
+  t.end();
+});
+
+test('293: big bills to pay by bank before their VAT comes off', async (t) => {
+  const pay = {
+    period: '2026-09',
+    late: 1,
+    soon: 2,
+    total: '1500000',
+    payBy: '2026-09-25',
+    drafted: 0,
+  };
+  const both = await home({ payByBank: pay });
+  const card = both.card('payByBank');
+  const said = flat(card);
+  t.ok(
+    said.includes('3 bills to pay by bank') &&
+      said.includes('2026-09-25') &&
+      said.includes('next bank-payment deadline') &&
+      said.includes(
+        'Past due: 1. Due soon: 2. VAT that may come off: 1,500,000 đồng.'
+      ) &&
+      !said.includes('draft'),
+    `both counts, the VAT and the next day: ${said}`
+  );
+  t.ok(said.includes('Review bills'), 'one action');
+  const cards = both.cards();
+  t.ok(
+    cards.indexOf('payByBank') === cards.indexOf('close') + 1,
+    `after month end: ${cards.join(', ')}`
+  );
+  const html = JSON.stringify(card, (k, v) =>
+    k === 'parent' || k === 'parentNode' ? undefined : v
+  );
+  t.ok(/vat-return\?period=2026-09&bills=pay/.test(html), 'to those bills');
+  both.page.unmount();
+  const one = await home({
+    payByBank: { ...pay, late: 0, soon: 1, drafted: 1 },
+  });
+  const single = flat(one.card('payByBank'));
+  t.ok(
+    single.includes('1 bill to pay by bank') &&
+      !single.includes('Past due') &&
+      single.includes('With a draft bank payment: 1.'),
+    `one, with a draft: ${single}`
+  );
+  one.page.unmount();
+  const nothing = await home({ payByBank: null });
+  t.same(
+    [nothing.cards().includes('payByBank'), nothing.reads['pay-by-bank']],
+    [false, 1],
+    'nothing to do: read, no card'
+  );
+  nothing.page.unmount();
+  const abroad = await home({});
+  t.equal(abroad.reads['pay-by-bank'], undefined, 'elsewhere: not read');
+  abroad.page.unmount();
+  const failed = await home({ payByBank: pay, fail: ['pay-by-bank'] });
+  t.ok(
+    failed.page.text('home-unchecked').includes(EN('home.unchecked.payByBank')),
+    'a failed read is said'
   );
   failed.page.unmount();
   t.end();

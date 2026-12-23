@@ -1080,6 +1080,8 @@ export interface DateGoesView {
 export type NotByBankReason =
   | 'paidInCash'
   | 'pastDue'
+  /** Not due yet, or due today: named before its VAT is lost. */
+  | 'dueSoon'
   | 'paidByBankLater'
   /** To check: which period, or whether it was paid by bank, isn't known. */
   | 'noDueDate'
@@ -1087,6 +1089,9 @@ export type NotByBankReason =
   | 'writtenOff'
   | 'paymentNamesNoBill'
   | 'debitNote'
+  /** A debit note takes off VAT that came off already, and why it had. */
+  | 'offTwicePastDue'
+  | 'offTwiceCash'
   | 'olderRule';
 
 export interface NotByBankRow {
@@ -1113,6 +1118,16 @@ export interface NotByBankRow {
   method?: string;
   /** The account that doesn't say whether it was cash or bank. */
   account?: string;
+  /** Paid by bank by this day, the part keeps its VAT. */
+  payBy?: string;
+  /** The supplier was paid for no bill: it may have been for this one. */
+  maybePaid?: true;
+  /** Drafts that pay the bill, and from what. */
+  drafts?: {
+    schemaName: string;
+    name: string;
+    kind: 'cash' | 'bank' | 'unknown';
+  }[];
 }
 
 export interface NotByBankView {
@@ -1124,6 +1139,19 @@ export interface NotByBankView {
   back: { rows: NotByBankRow[]; total: string };
   /** Never added up. */
   toCheck: NotByBankRow[];
+  /**
+   * Only in the running period, with one: what a bank payment still saves.
+   * First the bills past due in it (`late`), then those not due yet (`soon`).
+   * One that may be paid already is in `rows`, not in the figures.
+   */
+  inTime?: {
+    rows: NotByBankRow[];
+    late: number;
+    soon: number;
+    total: string;
+    /** The first day to pay by; null when all may be paid already. */
+    payBy: string | null;
+  };
   /** Cash to a supplier of such a purchase, for no bill; absent with none. */
   namesNoBill?: {
     party: string;
@@ -1131,10 +1159,25 @@ export interface NotByBankView {
     /** The last of them. */
     on: string;
     paidBy: { schemaName: string; name: string }[];
+    /** Of an account that doesn't say cash or bank, such as 113. */
+    unclear?: true;
   }[];
   /** Nothing was read: the books aren't in đồng. */
   unread?: 'currency';
   note: string;
+}
+
+/** For Home: `inTime` of the running VAT period, by the saved frequency. */
+export interface PayByBankView {
+  /** As get_vat_return takes it. */
+  period: string;
+  late: number;
+  soon: number;
+  total: string;
+  /** The next day to pay by. */
+  payBy: string;
+  /** Of these bills, those a draft pays by bank already. */
+  drafted: number;
 }
 
 export interface CashCostView {

@@ -14,6 +14,7 @@ export function reasonWords(r: NotByBankRow, t: T): string {
     on: day(r.on),
     due: day(r.dueDate ?? r.on),
     account: r.account ?? '',
+    amount: amt(r.vat ?? '0', 'VND'),
   });
   return r.method
     ? `${words} ${t('notByBank.method', { method: r.method })}`
@@ -29,6 +30,21 @@ export const rowWords = (r: NotByBankRow, t: T): string =>
     day: day(r.day),
     why: reasonWords(r, t),
   });
+
+/**
+ * After a bill still in time: when it may be paid already, that a later
+ * return is the one at stake, and the drafts that pay it.
+ */
+export function inTimeWords(r: NotByBankRow, to: string, t: T): string[] {
+  const later = r.reason === 'dueSoon' && !!r.payBy && r.payBy > to;
+  return [
+    ...(r.maybePaid ? [t('notByBank.maybePaid')] : []),
+    ...(later ? [t('notByBank.laterReturn')] : []),
+    ...(r.drafts ?? []).map((d) =>
+      t(`notByBank.draft.${d.kind}`, { document: d.name })
+    ),
+  ];
+}
 
 /** How many bills for each reason, in words. */
 export function reasonCounts(rows: NotByBankRow[], t: T): string {
@@ -56,6 +72,7 @@ export const hasNotByBank = (v: NotByBank | null | undefined): boolean =>
   !!v &&
   (!!v.unread ||
     v.off.rows.length + v.back.rows.length + v.toCheck.length > 0 ||
+    !!v.inTime?.rows.length ||
     !!v.namesNoBill?.length);
 
 /** Cash to a supplier that names no bill, with its payments. */
@@ -63,7 +80,7 @@ export const unnamedWords = (
   r: NonNullable<NotByBank['namesNoBill']>[number],
   t: T
 ): string =>
-  t('notByBank.namesNoBillRow', {
+  t(r.unclear ? 'notByBank.namesNoBillUnclear' : 'notByBank.namesNoBillRow', {
     party: r.party,
     amount: amt(r.amount, 'VND'),
     on: day(r.on),

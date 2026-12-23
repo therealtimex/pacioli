@@ -726,12 +726,15 @@ export interface DateGoes {
 export type NotByBankReason =
   | 'paidInCash'
   | 'pastDue'
+  | 'dueSoon'
   | 'paidByBankLater'
   | 'noDueDate'
   | 'otherAccount'
   | 'writtenOff'
   | 'paymentNamesNoBill'
   | 'debitNote'
+  | 'offTwicePastDue'
+  | 'offTwiceCash'
   | 'olderRule';
 export interface NotByBankRow {
   bill: string;
@@ -749,6 +752,24 @@ export interface NotByBankRow {
   paidBy: { schemaName: string; name: string }[];
   method?: string;
   account?: string;
+  /** Paid by bank by this day, the part keeps its VAT. */
+  payBy?: string;
+  /** The supplier was paid for no bill: it may have been for this one. */
+  maybePaid?: true;
+  drafts?: {
+    schemaName: string;
+    name: string;
+    kind: 'cash' | 'bank' | 'unknown';
+  }[];
+}
+/** Issue 293, for Home: PayByBankView of agent-tools/viewTypes.ts. */
+export interface PayByBank {
+  period: string;
+  late: number;
+  soon: number;
+  total: string;
+  payBy: string;
+  drafted: number;
 }
 export interface NotByBank {
   from: string;
@@ -756,6 +777,14 @@ export interface NotByBank {
   off: { rows: NotByBankRow[]; total: string };
   back: { rows: NotByBankRow[]; total: string };
   toCheck: NotByBankRow[];
+  /** What a bank payment still saves; only in the running period. */
+  inTime?: {
+    rows: NotByBankRow[];
+    late: number;
+    soon: number;
+    total: string;
+    payBy: string | null;
+  };
   /** Cash to a supplier of such a purchase, for no bill; absent with none. */
   namesNoBill?: {
     party: string;
@@ -763,6 +792,8 @@ export interface NotByBank {
     /** The last of them. */
     on: string;
     paidBy: { schemaName: string; name: string }[];
+    /** Of an account that doesn't say cash or bank. */
+    unclear?: true;
   }[];
   unread?: 'currency';
   note: string;

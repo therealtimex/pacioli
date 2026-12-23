@@ -459,6 +459,7 @@ watch(period, () => {
       <VatReturnSheet
         v-if="ret"
         :ret="ret"
+        :to-pay="route.query.bills === 'pay'"
         @choose-contractor="(party) => fctSection?.focusParty(party)"
       />
     </StateBlock>

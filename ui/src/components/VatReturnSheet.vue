@@ -32,7 +32,11 @@ import NotByBankNotice from './NotByBankNotice.vue';
 import TaxDueLine from './TaxDueLine.vue';
 import VatReturnChanges from './VatReturnChanges.vue';
 
-const props = defineProps<{ ret: VatReturn }>();
+const props = defineProps<{
+  ret: VatReturn;
+  /** From Home: on to the bills to pay by bank. */
+  toPay?: boolean;
+}>();
 /**
  * issue 128 (task fc1): the page's Foreign contractors section is asked to
  * open at a supplier (the tie's "choose the contractor above").
@@ -234,6 +238,7 @@ onBeforeUnmount(() => {
       v-if="ret.notByBank"
       :views="[ret.notByBank]"
       of="vat"
+      :to-pay="toPay"
       class="vat-return-no-print"
     />
 

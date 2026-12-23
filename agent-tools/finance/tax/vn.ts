@@ -47,6 +47,7 @@ import { ZERO, Units } from '../../decimal';
 import { AgentToolError } from '../../errors';
 import { returnDeadline } from '../../returnDeadline';
 import { vatNotByBankIn } from '../../notByBank';
+import type { NotByBankView } from '../../viewTypes';
 import { readCitQuarters } from '../../tools/citQuarters';
 import {
   citI1,
@@ -126,6 +127,8 @@ export interface CountryAnswer {
     toCheck: number;
     /** Suppliers with cash that names no bill. */
     namesNoBill?: number;
+    /** The running period: what a bank payment still saves. */
+    inTime?: Omit<NonNullable<NotByBankView['inTime']>, 'rows'>;
   }[];
   obligations: Obligation[];
   filingDates: Record<string, unknown>[];
@@ -532,7 +535,14 @@ export async function vietnam(
       );
       ans.notByBank = periods.flatMap((p, k) => {
         const v = byBank[k];
-        const rows = v ? [...v.off.rows, ...v.back.rows, ...v.toCheck] : [];
+        const rows = v
+          ? [
+              ...v.off.rows,
+              ...v.back.rows,
+              ...v.toCheck,
+              ...(v.inTime?.rows ?? []),
+            ]
+          : [];
         const unnamed = v?.namesNoBill?.length ?? 0;
         return v && rows.length + unnamed
           ? [
@@ -543,6 +553,16 @@ export async function vietnam(
                 back: v.back.total,
                 toCheck: new Set(v.toCheck.map((r) => r.bill)).size,
                 ...(unnamed ? { namesNoBill: unnamed } : {}),
+                ...(v.inTime
+                  ? {
+                      inTime: {
+                        late: v.inTime.late,
+                        soon: v.inTime.soon,
+                        total: v.inTime.total,
+                        payBy: v.inTime.payBy,
+                      },
+                    }
+                  : {}),
               },
             ]
           : [];

@@ -6,6 +6,7 @@
 import test from 'tape';
 import { costNotByBank, vatNotByBank, withCashCost } from '../notByBank';
 import type { NotByBankView } from '../viewTypes';
+import { deduction, kit, NEXT, TODAY, YEAR } from './notByBankKit';
 import {
   Any,
   closeAll,
@@ -16,125 +17,6 @@ import {
   PI,
   status,
 } from './vatCompany287';
-
-const deduction = {
-  vatMethod: { method: 'deduction', effectiveFrom: '2026-01-01' },
-};
-const YEAR = { fromDate: '2026-01-01', toDate: '2026-12-31' };
-const NEXT = { fromDate: '2027-01-01', toDate: '2027-12-31' };
-const TODAY = '2026-12-31';
-
-function kit(c: Company) {
-  let n = 0;
-  const submit = async (schemaName: string, name: string) => {
-    await (await c.doc(schemaName, name)).submit();
-    return name;
-  };
-  const cancel = async (schemaName: string, name: string) =>
-    void (await (await c.doc(schemaName, name)).cancel());
-  const supplier = async (taxId?: string) => {
-    const name = `NCC ${++n}`;
-    await c.write('create_party', {
-      name,
-      role: 'Supplier',
-      ...(taxId ? { taxId } : {}),
-    });
-    return name;
-  };
-  /** `net` before 10% VAT. */
-  const draft = async (party: string, net: number, date: string, more = {}) =>
-    (
-      await c.bill({
-        party,
-        date,
-        items: [{ ...LINE, rate: String(net) }],
-        ...more,
-      })
-    ).name as string;
-  const bill = async (party: string, net: number, date: string, more = {}) =>
-    submit(PI, await draft(party, net, date, more));
-  const pays = async (
-    invoice: string,
-    amount: number,
-    date: string,
-    from = '1111',
-    more: Any = {}
-  ) => {
-    const r = await c.write('create_draft_payment', {
-      invoiceType: PI,
-      invoice,
-      amount: String(amount),
-      date,
-      cashAccount: c.acc(from),
-      paymentMethod: from.startsWith('111') ? 'Cash' : 'Bank',
-      ...(from.startsWith('111')
-        ? {}
-        : { referenceId: `CK${++n}`, clearanceDate: date }),
-      ...more,
-    });
-    return r.payment.name as string;
-  };
-  const pay = async (...a: Parameters<typeof pays>) =>
-    submit('Payment', await pays(...a));
-  /** A bill of five, and a note for one of them. */
-  const five = (rate: number) => ({
-    items: [{ ...LINE, quantity: 5, rate: String(rate) }],
-  });
-  const note = async (invoice: string, date: string) =>
-    submit(
-      PI,
-      (
-        await c.write('create_draft_credit_note', {
-          invoiceType: PI,
-          invoice,
-          date,
-          returnReason: 'mẫu',
-          lines: [{ item: LINE.item, quantity: 1 }],
-        })
-      ).name
-    );
-  const entry = async (date: string, lines: Any[]) =>
-    submit(
-      'JournalEntry',
-      (await c.write('create_draft_journal_entry', { date, lines })).name
-    );
-  const against = (name: string) => ({ schemaName: PI, name });
-  const vat = async (period: string, bills: string[], today = TODAY) =>
-    short(await vatNotByBank(c.fyo, period, today), bills, 'vat');
-  const cost = async (year: Any, bills: string[], today = TODAY) =>
-    short((await costNotByBank(c.fyo, [year], today))[0], bills, 'cost');
-  return {
-    submit,
-    cancel,
-    supplier,
-    draft,
-    bill,
-    pays,
-    pay,
-    five,
-    note,
-    entry,
-    against,
-    vat,
-    cost,
-  };
-}
-
-/** `off 5500000 500000 paidInCash 2026-08-10`, of these bills only. */
-function short(
-  view: NotByBankView | null,
-  bills: string[],
-  of: 'vat' | 'cost'
-) {
-  const line = (g: string) => (r: Any) =>
-    `${g} ${Number(r.amount)} ${Number(r[of])} ${r.reason} ${r.on}`;
-  const mine = (rows: Any[]) => rows.filter((r) => bills.includes(r.bill));
-  return [
-    ...mine(view!.off.rows).map(line('off')),
-    ...mine(view!.back.rows).map(line('back')),
-    ...mine(view!.toCheck).map(line('check')),
-  ];
-}
 
 test('293: the period, and each đồng once', async (t) => {
   const c = await make(null, deduction, false);
@@ -713,8 +595,11 @@ test('293: write-offs, refunds, old bills and a micro-enterprise', async (t) => 
   await k.pay(less, 2.2e6, '2026-10-07', '1121');
   t.same(
     await k.vat('2026-10', [late]),
-    ['back 8800000 800000 paidByBankLater 2026-10-05'],
-    'no more comes back than the bill still is'
+    [
+      'back 8800000 800000 paidByBankLater 2026-10-05',
+      'check 2200000 200000 offTwicePastDue 2026-10-06',
+    ],
+    'no more comes back than the bill still is; what went back came off twice'
   );
 
   // One entry pays from the till and from the bank: which part is which?
@@ -888,6 +773,47 @@ test('293: cash that names no bill, and the day in the books', async (t) => {
     { account: transit.name!, credit: '5500000' },
   ]);
   t.equal((await year(moving)).length, 1, 'from 113, which doesn’t say: yes');
+  const till = await k.supplier();
+  await k.bill(till, 5e6, '2026-08-05');
+  await cash(till, '2026-08-20');
+  const both = (await costNotByBank(c.fyo, [YEAR], TODAY))[0]!.namesNoBill!;
+  t.same(
+    [moving, till].map((x) => both.find((r) => r.party === x)!.unclear),
+    [true, undefined],
+    'and it isn’t called cash; from the till it is'
+  );
+  await cash(till, '2026-08-22', '1121', 1000000);
+  const opening = await k.supplier();
+  await k.bill(opening, 5e6, '2026-08-05');
+  await c.fyo.db.update('JournalEntry', {
+    name: await cash(opening, '2026-08-20'),
+    entryType: 'Opening Entry',
+  });
+  t.same(
+    [(await year(till)).map((r) => r[0]), await year(opening)],
+    [[5500000], []],
+    'the cash alone, not what a bank paid too; an opening entry isn’t cash'
+  );
+  // Paid in July from 113, in the books in August.
+  const early = await k.bill(await k.supplier(), 5e6, '2026-08-05', {
+    invoiceDate: '2026-07-20',
+    dueDate: '2026-12-31',
+  });
+  const { party } = await c.doc('PurchaseInvoice', early);
+  await k.entry('2026-07-25', [
+    {
+      account: c.acc('331'),
+      party,
+      debit: '5500000',
+      against: k.against(early),
+    },
+    { account: transit.name!, credit: '5500000' },
+  ]);
+  t.same(
+    await k.vat('2026-08', [early]),
+    ['check 5500000 500000 otherAccount 2026-07-25'],
+    'to check on August’s return, with the payment’s own day'
+  );
 
   const settled = await k.supplier();
   const done = await k.bill(settled, 5e6, '2026-08-05', {

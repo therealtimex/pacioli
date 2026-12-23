@@ -6,7 +6,7 @@
 import test from 'tape';
 import { decideApproval } from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
-import { vatNotByBank } from '../notByBank';
+import { payByBankNow, vatNotByBank } from '../notByBank';
 import { handleViewRequest } from '../viewHttp';
 import { Any, closeAll, LINE, make, PI, TOKEN } from './vatCompany287';
 
@@ -135,6 +135,14 @@ test('293: the answers', async (t) => {
         back: '0',
         toCheck: 0,
       },
+      {
+        period: '2026-12',
+        bills: 1,
+        off: '0',
+        back: '0',
+        toCheck: 0,
+        inTime: { late: 0, soon: 1, total: '600000', payBy: '2026-12-31' },
+      },
     ],
     'on the tax calendar, by VAT period'
   );
@@ -205,9 +213,16 @@ test('293: many bills, the books read once', async (t) => {
   const start = Date.now();
   const view = (await vatNotByBank(c.fyo, '2026-08', '2026-12-31'))!;
   const took = Date.now() - start;
+  const before = reads;
+  const again = Date.now();
+  const home = (await payByBankNow(c.fyo, '2026-08-15'))!;
+  const tookHome = Date.now() - again;
+  const readsHome = reads - before;
   db.getAllRaw = read;
+  t.equal(home.soon, 5001, 'for Home: every bill due soon');
+  t.ok(readsHome < 20, `in ${readsHome} reads (${tookHome} ms)`);
   t.equal(view.off.rows.length, 5001, 'every bill is named');
-  t.ok(reads < 20, `in ${reads} reads, not one per bill (${took} ms)`);
+  t.ok(before < 20, `in ${before} reads, not one per bill (${took} ms)`);
   t.end();
 });
 

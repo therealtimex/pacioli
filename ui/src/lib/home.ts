@@ -129,6 +129,7 @@ export const CARD_ORDER = [
   'agent',
   'approval',
   'close',
+  'payByBank',
   'return',
   'threshold',
   'microSize',

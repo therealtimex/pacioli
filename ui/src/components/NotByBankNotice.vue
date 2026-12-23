@@ -5,10 +5,12 @@
  * the owner gives the list to the accountant. What the books can't tell is
  * apart, and never added up.
  */
-import { computed, ref } from 'vue';
-import { amt } from '../lib/format';
+import { computed, onMounted, ref } from 'vue';
+import { focusAfter } from '../lib/focusHeading';
+import { amt, day } from '../lib/format';
 import {
   hasNotByBank,
+  inTimeWords,
   reasonCounts,
   rowWords,
   toCheckParts,
@@ -26,12 +28,18 @@ const props = defineProps<{
   of: 'vat' | 'cost';
   /** Starts with the bills shown. */
   opened?: boolean;
+  /** From Home: opens on the bills to pay by bank. */
+  toPay?: boolean;
 }>();
 /**
  * Above 01/GTGT the bills are folded, or the form's figures are a screen away
  * (Product/UX). Beside the costs the list is under the form: open.
  */
-const open = ref(props.opened || props.of === 'cost');
+const open = ref(props.opened || props.toPay || props.of === 'cost');
+onMounted(() => {
+  if (props.toPay && props.views.some((v) => v.inTime))
+    void focusAfter('[data-test=not-by-bank-in-time]');
+});
 const year = (v: NotByBank) => v.from.slice(0, 4);
 const groups = computed(() =>
   props.views.flatMap((v, k) => {
@@ -42,7 +50,32 @@ const groups = computed(() =>
       next: String(Number(year(v)) + 1),
     });
     const { rows, undated } = toCheckParts(v);
-    const out: { id: string; title: string; rows: NotByBankRow[] }[] = [
+    const late = v.inTime?.rows.find((r) => r.reason === 'pastDue');
+    // Apart, so that the bills to pay are as many as on Home's card.
+    const toPay = v.inTime?.rows.filter((r) => !r.maybePaid) ?? [];
+    const maybe = v.inTime?.rows.filter((r) => r.maybePaid) ?? [];
+    const out: {
+      id: string;
+      title: string;
+      rows: NotByBankRow[];
+      note?: string;
+    }[] = [
+      {
+        id: `inTime${k}`,
+        title: t('notByBank.inTime', {
+          ...params(v.inTime?.total ?? '0'),
+          count: String(toPay.length),
+        }),
+        rows: toPay,
+        ...(late?.payBy
+          ? { note: t('notByBank.lateNote', { last: day(late.payBy) }) }
+          : {}),
+      },
+      {
+        id: `maybePaid${k}`,
+        title: t('notByBank.maybePaidTitle', { count: String(maybe.length) }),
+        rows: maybe,
+      },
       {
         id: `off${k}`,
         title: t(`notByBank.off.${key}`, params(v.off.total)),
@@ -74,7 +107,10 @@ const groups = computed(() =>
 const unnamed = computed(() => props.views.flatMap((v) => v.namesNoBill ?? []));
 const documents = (r: NotByBankRow) => [
   { schemaName: 'PurchaseInvoice', name: r.bill },
+  ...(r.drafts ?? []),
 ];
+const words = (r: NotByBankRow) =>
+  [rowWords(r, t), ...inTimeWords(r, props.views[0].to, t)].join(' ');
 const money = (r: NotByBankRow) => amt(r[props.of] ?? '0', 'VND');
 </script>
 
@@ -124,14 +160,16 @@ const money = (r: NotByBankRow) => amt(r[props.of] ?? '0', 'VND');
           <component
             :is="g.id.startsWith('undated') ? 'summary' : 'p'"
             class="font-semibold"
+            :tabindex="g.id.startsWith('inTime') ? -1 : undefined"
+            :data-test="
+              g.id.startsWith('inTime') ? 'not-by-bank-in-time' : undefined
+            "
             >{{ g.title }}</component
           >
+          <p v-if="g.note" data-test="not-by-bank-late">{{ g.note }}</p>
           <FirstFive :items="g.rows">
             <template #default="{ item }">
-              <LinkedText
-                :text="rowWords(item, t)"
-                :documents="documents(item)"
-              />
+              <LinkedText :text="words(item)" :documents="documents(item)" />
               {{ ' '
               }}<span class="whitespace-nowrap" data-test="amount">{{
                 t(of === 'vat' ? 'notByBank.itsVat' : 'notByBank.itsCost', {

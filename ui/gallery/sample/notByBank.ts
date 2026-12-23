@@ -49,6 +49,52 @@ export const NOT_BY_BANK: NotByBank = {
   ],
   note: '',
 };
+/** The running month: what a bank payment still saves, and sent-back goods. */
+export const IN_TIME: NotByBank = {
+  ...NOT_BY_BANK,
+  off: { rows: [row(1)], total: '500000' },
+  toCheck: [
+    row(8, {
+      reason: 'offTwicePastDue',
+      on: '2026-09-12',
+      amount: '2200000',
+      vat: '200000',
+      paidBy: [{ schemaName: 'PurchaseInvoice', name: 'PINV-1090' }],
+    }),
+  ],
+  inTime: {
+    rows: [
+      row(2, {
+        reason: 'pastDue',
+        dueDate: '2026-09-10',
+        on: '2026-09-10',
+        payBy: '2026-09-30',
+        paidBy: [],
+        drafts: [{ schemaName: 'Payment', name: 'PAY-1190', kind: 'bank' }],
+      }),
+      row(3, {
+        reason: 'dueSoon',
+        dueDate: '2026-09-25',
+        on: '2026-09-25',
+        payBy: '2026-09-25',
+        paidBy: [],
+        maybePaid: true,
+      }),
+      row(4, {
+        reason: 'dueSoon',
+        dueDate: '2026-10-02',
+        on: '2026-10-02',
+        payBy: '2026-10-02',
+        paidBy: [],
+        drafts: [{ schemaName: 'Payment', name: 'PAY-1191', kind: 'cash' }],
+      }),
+    ],
+    late: 1,
+    soon: 1,
+    total: '1000000',
+    payBy: '2026-09-30',
+  },
+};
 /** A month with many bills. */
 export const NOT_BY_BANK_MANY: NotByBank = {
   ...NOT_BY_BANK,
