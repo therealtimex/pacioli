@@ -2258,31 +2258,37 @@ export async function pricingRuleCandidates(
  * the line under its minimum lost its code and stayed the invoice's rule.
  * An item with no rate of its own (no price list or master rate) is judged
  * on the line's rate, which a rate rule has replaced: give such items one.
+ *
+ * Issue 313: the same for every line of the item. Each line counts at its own
+ * rate, so two lines at different typed rates don't meet different limits.
  */
 export async function pricingRuleBasis(
   doc: Invoice,
   line: InvoiceItem
 ): Promise<{ quantity: number; amount: Money }> {
-  const quantity = (doc.items ?? [])
-    .filter((i) => !i.isFreeItem && i.item === line.item)
-    .reduce((sum, i) => sum + (i.quantity ?? 0), 0);
+  const master = line.item
+    ? await doc.fyo.getValue(ModelNameEnum.Item, line.item, 'rate')
+    : undefined;
+  const listed =
+    doc.fyo.singles.AccountingSettings?.enablePriceList && doc.priceList;
 
-  let rate: Money | undefined;
-  if (doc.fyo.singles.AccountingSettings?.enablePriceList && doc.priceList) {
-    rate = await getItemRateFromPriceList(line, doc.priceList);
+  let quantity = 0;
+  let amount: Money | undefined;
+  for (const own of doc.items ?? []) {
+    if (own.isFreeItem || own.item !== line.item) {
+      continue;
+    }
+    let rate = listed
+      ? await getItemRateFromPriceList(own, doc.priceList as string)
+      : undefined;
+    if (!rate?.float) {
+      rate = isPesa(master) && master.float ? master : own.rate;
+    }
+    quantity += own.quantity ?? 0;
+    const sum = (rate ?? doc.fyo.pesa(0)).mul(own.quantity ?? 0);
+    amount = amount ? amount.add(sum) : sum;
   }
-  if (!rate?.float && line.item) {
-    const master = await doc.fyo.getValue(
-      ModelNameEnum.Item,
-      line.item,
-      'rate'
-    );
-    rate = isPesa(master) ? master : undefined;
-  }
-  if (!rate?.float) {
-    rate = line.rate ?? doc.fyo.pesa(0);
-  }
-  return { quantity, amount: rate.mul(quantity) };
+  return { quantity, amount: amount ?? doc.fyo.pesa(0) };
 }
 
 export async function getPricingRule(

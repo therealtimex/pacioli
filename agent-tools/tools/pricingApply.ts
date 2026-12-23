@@ -343,8 +343,9 @@ export async function pricingDriftFacts(
     const name = d.referenceName as string;
     if (!item || !name || seen.has(item)) continue;
     seen.add(item);
-    const row = rows.find((r) => r.item === item);
-    if (!row) continue;
+    // Issue 313: a rule is for every line of its item.
+    const own = rows.filter((r) => r.item === item && !r.isFreeItem);
+    if (!own.length) continue;
     if (!(await fyo.db.exists('PricingRule', name))) {
       drift.push(
         line(`pricing rule ${name} on ${item} no longer exists`, {
@@ -384,7 +385,7 @@ export async function pricingDriftFacts(
       continue;
     }
     const effect = effectOf(rule);
-    const now =
+    const carries = (row: Doc) =>
       effect?.kind === 'rate'
         ? (row.rate as Money).eq(fyo.pesa(effect.value))
         : effect?.kind === 'percentage'
@@ -394,7 +395,7 @@ export async function pricingDriftFacts(
             fyo.pesa(effect.value)
           )
         : false;
-    if (!now) {
+    if (!own.every(carries)) {
       drift.push(
         line(
           `pricing rule ${name} on ${item} is now ${
@@ -409,7 +410,7 @@ export async function pricingDriftFacts(
     // before any rule, not the line's amount after this rule's own rate.
     const basis = await pricingRuleBasis(
       doc as unknown as Invoice,
-      row as unknown as InvoiceItem
+      own[0] as unknown as InvoiceItem
     );
     if (
       !canApplyPricingRule(rule, doc.date as Date, basis.quantity, basis.amount)

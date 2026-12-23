@@ -5216,10 +5216,10 @@ export abstract class Invoice extends Transactional {
         // lines or coupons change. Saved or posted as it is, it keeps the
         // prices that were shown and approved, whatever rule was made since.
         // Recording a rule below runs the formulas again, from inside this
-        // one: in a save, without `_choosingRules`, that never ended.
+        // one: without `_choosingRules` rules were recorded twice (313), and
+        // in a save that never ended.
         const asked = changed === 'items' || changed === 'coupons';
-        const again = this.isSyncing && this._choosingRules;
-        if (again || (this.inserted && !asked)) {
+        if (this._choosingRules || (this.inserted && !asked)) {
           return;
         }
 
@@ -5931,7 +5931,15 @@ export abstract class Invoice extends Transactional {
       this.items = this.items.filter((item) => !item.isFreeItem);
     }
 
+    // Issue 313: once for each item, from all its lines, as its rule is
+    // chosen. By line, an item on two lines gave the goods twice.
+    const given = new Set<string>();
     for (const item of this.items) {
+      if (!item.item || given.has(item.item)) {
+        continue;
+      }
+      given.add(item.item);
+
       const pricingRuleDetailForItem = this.pricingRuleDetail?.filter(
         (doc) => doc.referenceItem === item.item
       );
@@ -5954,11 +5962,12 @@ export abstract class Invoice extends Transactional {
         continue;
       }
 
+      const { quantity, amount } = await pricingRuleBasis(this, item);
       const canApplyPRLOnItem = canApplyPricingRule(
         pricingRuleDoc,
         this.date as Date,
-        item.quantity as number,
-        item.amount as Money
+        quantity,
+        amount
       );
 
       if (!canApplyPRLOnItem) {
@@ -5969,7 +5978,7 @@ export abstract class Invoice extends Transactional {
 
       if (pricingRuleDoc.isRecursive) {
         roundFreeItemQuantity =
-          (item.quantity as number) / (pricingRuleDoc.recurseEvery as number);
+          quantity / (pricingRuleDoc.recurseEvery as number);
       }
 
       if (pricingRuleDoc.roundFreeItemQty) {
@@ -5977,6 +5986,11 @@ export abstract class Invoice extends Transactional {
           roundFreeItemQuantity,
           'floor'
         );
+      }
+
+      // Too few for the first free one: none yet.
+      if (pricingRuleDoc.isRecursive && roundFreeItemQuantity <= 0) {
+        continue;
       }
 
       if (roundFreeItemQuantity <= 0) {
@@ -6053,15 +6067,6 @@ export abstract class Invoice extends Transactional {
 
     for (const item of this.items) {
       if (item.isFreeItem) {
-        continue;
-      }
-
-      const duplicatePricingRule = this.pricingRuleDetail?.filter(
-        (pricingrule: PricingRuleDetail) =>
-          pricingrule.referenceItem == item.item
-      );
-
-      if (duplicatePricingRule && duplicatePricingRule?.length >= 2) {
         continue;
       }
 
