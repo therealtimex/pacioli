@@ -7895,6 +7895,14 @@ export default language({
     'partOfInvoice.together': 'Tổng cộng là {amount}, đã gồm thuế GTGT.',
     'partOfInvoice.compare':
       'Hãy đối chiếu với hóa đơn của nhà cung cấp trước khi duyệt. Nếu ít hơn, có thể còn thiếu một lần giao hàng; nếu nhiều hơn, đừng duyệt.',
+    'dateGoes.title': 'Sau khi hủy, không thể nhập lại bút toán này vào đúng ngày của nó',
+    'dateGoes.upTo': '{account} đã có bút toán đến ngày {date}.',
+    'dateGoes.filed':
+      'Nếu đã nộp tờ khai hoặc báo cáo có các số này, hãy hỏi kế toán trước.',
+    'dateGoes.replaced':
+      '{replacement} được soạn để thay bút toán này. Chỉ một trong hai được giữ lại trong sổ, nếu không số tiền sẽ bị tính hai lần. Nếu giữ chứng từ này thì không được ghi sổ {replacement}, hoặc phải hủy nó nếu đã ghi sổ.',
+    'dateGoes.above':
+      'Nếu chưa, phần lớn sai sót có thể sửa bằng một bút toán mới: hãy nhờ agent của bạn soạn, và để yêu cầu này chờ. Khi bút toán đó đã ghi sổ, hãy chọn “{keep}”: nếu vẫn hủy thì sai sót sẽ bị sửa hai lần.',
     'discountGoes.title': 'Chiết khấu trước thuế',
     'discountGoes.above':
       'Hóa đơn này có chiết khấu trước thuế. Hiện Pacioli chưa nhập lại được khoản chiết khấu đó. Hãy hỏi kế toán trước khi duyệt.',

@@ -1,6 +1,7 @@
 import { h } from 'vue';
 import NoticeAbove from '../../src/components/NoticeAbove.vue';
 import { billsAbove } from '../../src/lib/beforeItsBill';
+import { dateGoesAbove } from '../../src/lib/dateGoes';
 import { t } from '../../src/lib/session';
 import type { BeforeItsBill } from '../../src/lib/view';
 import { LONG_WORD } from '../demo';
@@ -44,6 +45,28 @@ export default defineEntry({
         h(NoticeAbove, {
           title: t('discountGoes.title'),
           text: t('discountGoes.above'),
+        }),
+    },
+    {
+      id: 'date',
+      kind: 'other',
+      label: 'A cancel: two accounts with later entries (issue 345)',
+      render: () =>
+        h(NoticeAbove, {
+          title: t('dateGoes.title'),
+          text: dateGoesAbove(
+            {
+              entry: 'JV-1003',
+              date: '2026-07-05',
+              accounts: [
+                { account: '1121-82 - USD', latest: '2026-07-12' },
+                { account: '1121-83 - EUR', latest: '2026-07-15' },
+              ],
+              replacement: null,
+              note: '',
+            },
+            t
+          ),
         }),
     },
     {

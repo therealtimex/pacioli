@@ -695,6 +695,15 @@ export interface VatOnDirectSale {
   }[];
 }
 
+/** Issue 345: agent-tools/dateGoes.ts, on the cancel of a journal entry. */
+export interface DateGoes {
+  entry: string;
+  date: string;
+  accounts: { account: string; latest: string }[];
+  replacement: string | null;
+  note: string;
+}
+
 /** Issue 340: a VAT invoice entered in parts (agent-tools/partOfInvoice.ts). */
 export interface PartOfInvoice {
   series: string;
@@ -974,6 +983,8 @@ export interface Approval {
   keepsCostCount?: number;
   /** Issue 335: its discount before tax can't be entered again. */
   discountGoes?: { bill: string; note: string };
+  /** Issue 345: once cancelled, it can't be entered again on its date. */
+  dateGoes?: DateGoes;
   receiptDiscount?: ReceiptDiscount;
   /** Issue 256: the taxes Pacioli chose on it (not signed). */
   taxChosen?: TaxChosen[];

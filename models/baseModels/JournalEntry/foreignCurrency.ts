@@ -1153,9 +1153,40 @@ export async function validateForeignCurrency(entry: ForeignCurrencyEntry) {
 export async function assertForeignLinesInDateOrder(
   entry: ForeignCurrencyEntry
 ) {
+  const [later] = await laterForeignEntries(entry);
+  if (later) {
+    throw new ForeignCurrencyError(
+      'FOREIGN_LINE_BACKDATED',
+      `${entry.name ?? 'Journal entry'}: ${later.account} has entries up to ` +
+        `${later.latest}; a ${later.currency} line dated ` +
+        `${later.date} would change the book rate they were posted at. Post ` +
+        `foreign-currency entries in date order per account.`
+    );
+  }
+}
+
+interface LaterForeign {
+  account: string;
+  currency: string;
+  /** The entry's own day, and that of the account's latest row. */
+  date: string;
+  latest: string;
+}
+
+/**
+ * The foreign-currency accounts an entry has a foreign amount on, that hold
+ * live rows of a later day: it can't be posted on its date. Issue 345: also
+ * asked before a cancel, as the entry then can't be entered again. `without`:
+ * a journal entry about to be cancelled, whose rows don't count.
+ */
+export async function laterForeignEntries(
+  entry: ForeignCurrencyEntry,
+  without?: string
+): Promise<LaterForeign[]> {
   const fyo = entry.fyo;
   const date = toCalendarDate(entry.date as Date | string) ?? '';
   const checked = new Set<string>();
+  const later: LaterForeign[] = [];
   for (const line of (entry.accounts ?? []) as Line[]) {
     if (line.isExchangeDifference || line.fxAdjustment || !line.account) {
       continue;
@@ -1176,22 +1207,19 @@ export async function assertForeignLinesInDateOrder(
         (r) =>
           !(
             r.referenceType === entry.schemaName &&
-            r.referenceName === entry.name
+            (r.referenceName === entry.name || r.referenceName === without)
           )
       )
       .map((r) => String(r.date).slice(0, 10))
       .sort()
       .pop();
     if (latest && date < latest) {
-      throw new ForeignCurrencyError(
-        'FOREIGN_LINE_BACKDATED',
-        `${entry.name ?? 'Journal entry'}: ${account} has entries up to ` +
-          `${latest}; a ${String(line.currency ?? 'foreign')} line dated ` +
-          `${date} would change the book rate they were posted at. Post ` +
-          `foreign-currency entries in date order per account.`
-      );
+      const currency = String(line.currency ?? 'foreign');
+      later.push({ account, currency, date, latest });
     }
   }
+
+  return later;
 }
 
 /** Refuses a posting by another document to a foreign-currency account. */

@@ -301,6 +301,7 @@ import { withBeforeItsBill } from './beforeItsBill';
 import { withCostsNothing } from './costsNothing';
 import { withKeepsCost } from './keepsCost';
 import { withDiscountGoes } from './discountGoes';
+import { withDateGoes } from './dateGoes';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
 import { withTaxChosen } from './taxChosen';
 import { findingRead, withControlFindings } from './controls/findings';
@@ -3221,6 +3222,8 @@ export async function handleApprovalsRequest(
               ...(await withKeepsCost(fyo, out.record)),
               // Issue 335: its discount can't be entered again.
               ...(await withDiscountGoes(fyo, out.record)),
+              // Issue 345: its date is taken once it is cancelled.
+              ...(await withDateGoes(fyo, out.record)),
               // Issue 221: why a purchase invoice posts to stock and 632.
               ...(await withReceiptDiscount(fyo, out.record)),
               ...(await withTaxChosen(fyo, out.record)),
@@ -3266,6 +3269,8 @@ export async function handleApprovalsRequest(
               ...(await withKeepsCost(fyo, record)),
               // Issue 335: its discount can't be entered again.
               ...(await withDiscountGoes(fyo, record)),
+              // Issue 345: its date is taken once it is cancelled.
+              ...(await withDateGoes(fyo, record)),
               // Issue 221: why a purchase invoice posts to stock and 632.
               ...(await withReceiptDiscount(fyo, record)),
               // Issue 256: a tax Pacioli chose, from the recorded call.

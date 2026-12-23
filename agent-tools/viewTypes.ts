@@ -822,6 +822,8 @@ export interface ApprovalView {
   keepsCostNote?: string;
   /** Issue 335: a cancelled bill's discount before tax. Display only. */
   discountGoes?: DiscountGoesView;
+  /** Issue 345: a cancelled entry's date is taken. Display only. */
+  dateGoes?: DateGoesView;
   /**
    * Issue 221: why the purchase invoice posts to stock and the cost of goods
    * sold (approvalReceiptDiscount.ts). Display only beside the signed
@@ -1036,6 +1038,18 @@ export interface PartOfInvoiceView {
 /** Issue 335: agent-tools/discountGoes.ts, on the cancel of a bill. */
 export interface DiscountGoesView {
   bill: string;
+  /** What the agent is told; the page has the owner's words. */
+  note: string;
+}
+
+/** Issue 345: agent-tools/dateGoes.ts, on the cancel of a journal entry. */
+export interface DateGoesView {
+  entry: string;
+  date: string;
+  /** Its accounts in another currency with entries of a later day. */
+  accounts: { account: string; latest: string }[];
+  /** The entry the agent named to replace it, unless gone or cancelled. */
+  replacement: string | null;
   /** What the agent is told; the page has the owner's words. */
   note: string;
 }

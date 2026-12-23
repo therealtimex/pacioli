@@ -100,6 +100,7 @@ import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
 import NoticeAbove from '../components/NoticeAbove.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { partsAbove } from '../lib/partOfInvoice';
+import { dateGoesAbove } from '../lib/dateGoes';
 import RefundCheckAbove from '../components/RefundCheckAbove.vue';
 import RefundCheckNote from '../components/RefundCheckNote.vue';
 import TaxChosenNote from '../components/TaxChosenNote.vue';
@@ -1395,6 +1396,12 @@ usePageTitle(() =>
               v-if="!approval.decision && !reader && approval.discountGoes"
               :title="t('discountGoes.title')"
               :text="t('discountGoes.above')"
+            />
+            <!-- Issue 345: a cancelled entry can't be entered on its date. -->
+            <NoticeAbove
+              v-if="!approval.decision && !reader && approval.dateGoes"
+              :title="t('dateGoes.title')"
+              :text="dateGoesAbove(approval.dateGoes, t)"
             />
             <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
             <DecidePanel

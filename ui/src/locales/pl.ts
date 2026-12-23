@@ -8512,6 +8512,14 @@ export default language({
     'partOfInvoice.together': 'Razem dają {amount} z VAT.',
     'partOfInvoice.compare':
       'Przed zatwierdzeniem porównaj to z fakturą dostawcy. Jeśli kwota jest niższa, może brakować jeszcze jednej dostawy; jeśli wyższa, nie zatwierdzaj.',
+    'dateGoes.title': 'Po anulowaniu nie można wprowadzić tego zapisu ponownie z jego datą',
+    'dateGoes.upTo': 'Na koncie {account} są zapisy do {date}.',
+    'dateGoes.filed':
+      'Jeśli złożono już deklarację lub sprawozdanie z tymi kwotami, najpierw zapytaj księgowego.',
+    'dateGoes.replaced':
+      '{replacement} ma zastąpić ten zapis. W księgach może pozostać tylko jeden z nich, inaczej kwota zostanie policzona dwa razy. Jeśli zachowasz ten dokument, {replacement} nie może zostać zaksięgowany, a jeśli już jest zaksięgowany, trzeba go anulować.',
+    'dateGoes.above':
+      'W przeciwnym razie większość błędów można poprawić nowym zapisem: poproś agenta o jego przygotowanie i zostaw ten wniosek jako oczekujący. Gdy ten zapis zostanie zaksięgowany, wybierz „{keep}”: razem z anulowaniem błąd zostałby skorygowany dwa razy.',
     'discountGoes.title': 'Rabat przed podatkiem',
     'discountGoes.above':
       'Ta faktura ma rabat przed podatkiem. Pacioli nie pozwala jeszcze wprowadzić go ponownie. Zanim zatwierdzisz, zapytaj księgowego.',

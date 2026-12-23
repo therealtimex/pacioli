@@ -8065,6 +8065,14 @@ export default language({
     'partOfInvoice.together': 'Together they come to {amount}, VAT included.',
     'partOfInvoice.compare':
       'Compare this with the supplier’s invoice before you approve. If it is less, a delivery may still be missing; if it is more, don’t approve.',
+    'dateGoes.title': 'Once cancelled, this entry can’t be entered again on its date',
+    'dateGoes.upTo': '{account} has entries up to {date}.',
+    'dateGoes.filed':
+      'If a return or report with these figures is filed, ask your accountant first.',
+    'dateGoes.replaced':
+      '{replacement} is to replace this entry. Only one of the two may stay in the books, or the amount counts twice. If you keep this document, {replacement} must not be posted, or has to be cancelled if it is posted already.',
+    'dateGoes.above':
+      'Otherwise a new entry can correct most mistakes: ask your agent for one, and leave this request waiting. Once that entry is posted, choose “{keep}”: with the cancel too, the mistake would be corrected twice.',
     'discountGoes.title': 'Discount before tax',
     'discountGoes.above':
       "This bill has a discount before tax. Pacioli can't enter that discount again yet. Ask your accountant before you approve.",
