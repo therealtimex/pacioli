@@ -2,7 +2,7 @@
 /**
  * Tax templates (#8), read-only (GET /api/view/tax-templates): each
  * template's rows (account and rate), total rate, where it is used, item
- * defaults, and whether it is frozen (used on a posted document) or
+ * defaults, and whether it is frozen (used on a document, and which) or
  * reserved (a Vietnam VAT name, or in a Singapore company a GST code's
  * template as setup makes it, issue 120, that the system keeps). Opening one
  * shows the
@@ -139,7 +139,7 @@ const docRoute = (u: { schemaName: string; name: string }) =>
               t('tax.total', { rate: rateText(tpl.totalRate) })
             }}</Badge>
             <Badge v-if="tpl.frozen" variant="warning" data-test="tax-frozen">{{
-              t('tax.frozen')
+              t(`tax.frozen.${tpl.frozenBy ?? 'document'}`)
             }}</Badge>
             <Badge v-if="tpl.reserved" variant="outline">{{
               t('tax.reserved')
@@ -160,7 +160,7 @@ const docRoute = (u: { schemaName: string; name: string }) =>
           <p class="text-sm text-text-muted">
             {{
               t('tax.usedBy', {
-                count: tpl.usedBy.length,
+                count: tpl.documentCount,
                 lines: tpl.lineCount,
               })
             }}<template v-if="tpl.defaultFor.length"
@@ -197,6 +197,18 @@ const docRoute = (u: { schemaName: string; name: string }) =>
                   >
                 </li>
               </ul>
+              <p
+                v-if="tpl.usedBy.length < tpl.documentCount"
+                class="text-sm text-text-muted mt-1"
+                data-test="tax-used-cut"
+              >
+                {{
+                  t('list.cut', {
+                    shown: tpl.usedBy.length,
+                    count: tpl.documentCount,
+                  })
+                }}
+              </p>
             </div>
             <div>
               <h3 class="font-semibold text-sm">{{ t('tax.history') }}</h3>

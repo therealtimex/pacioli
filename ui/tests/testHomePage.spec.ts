@@ -96,6 +96,10 @@ interface Setup {
   fail?: string[];
   refuse?: string[];
   approvals?: number;
+  batches?: number;
+  /** Issue 332: how many of `approvals` changed, and how many wait in all. */
+  changed?: number;
+  waiting?: number;
   keyInUseAt?: string | null;
   others?: boolean;
   differs?: number;
@@ -228,17 +232,26 @@ async function home(o: Setup = {}) {
           ? { actions: [] }
           : {}
       ),
-    listBatches: () => answer('waiting', () => ({ batches: [] })),
+    listBatches: () =>
+      answer('waiting', () => ({
+        batches: Array.from({ length: o.batches ?? 0 }, (_, i) => ({
+          id: `APB-${i + 1}`,
+          effectiveStatus: 'pending',
+        })),
+      })),
     listApprovals: () =>
       answer('approvals', () => ({
         approvals: Array.from({ length: o.approvals ?? 0 }, (_, i) => ({
           name: `APR-${i + 1}`,
-          effectiveStatus: 'pending',
+          effectiveStatus: i < (o.changed ?? 0) ? 'stale' : 'pending',
         })),
       })),
     listInbox: () =>
-      o.oldest
-        ? Promise.resolve({ requests: [o.oldest] })
+      o.oldest || o.waiting
+        ? Promise.resolve({
+            requests: o.oldest ? [o.oldest] : [],
+            waitingCount: o.waiting,
+          })
         : Promise.reject(new Error('no inbox (sample)')),
     agentAccess: () =>
       answer('agentAccess', () => ({
@@ -399,6 +412,31 @@ test('task hm6: Needs you in Product/UX’s order; the band, its warnings and li
     `two differ: counted (${flat(two.item('bank'))})`
   );
   two.page.unmount();
+  t.end();
+});
+
+test('issue 332: more wait than one read gives: Home says how many in all', async (t) => {
+  const said = async (o: Setup) => {
+    const h = await home(o);
+    const words = flat(h.card('approval'));
+    h.page.unmount();
+    return words;
+  };
+  const cut = await said({ approvals: 500, changed: 3, waiting: 620 });
+  t.ok(cut.includes('620 requests waiting'), cut);
+  t.notOk(cut.includes('500'), 'not the number read');
+  t.ok(cut.includes('At least 3 of them changed since the request.'), cut);
+  const many = await said({ batches: 500, approvals: 2, waiting: 530 });
+  t.ok(many.includes('530 requests waiting'), `batches too: ${many}`);
+  const whole = await said({ approvals: 499, changed: 3, waiting: 499 });
+  t.ok(whole.includes('499 single approvals waiting'), whole);
+  t.ok(whole.includes('3 of them changed since the request.'), whole);
+  t.notOk(whole.includes('At least'), 'all were read');
+  const odd = await said({ approvals: 2, oldest: {} });
+  t.ok(
+    odd.includes('2 single approvals waiting'),
+    `the oldest can't be read: the count stays (${odd})`
+  );
   t.end();
 });
 

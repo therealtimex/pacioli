@@ -48,6 +48,7 @@ import Badge from '../components/ui/Badge.vue';
 import Button from '../components/ui/Button.vue';
 import ListSearchBox from '../components/ListSearchBox.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
+import Notice from '../components/ui/Notice.vue';
 import Pager from '../components/ui/Pager.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import Tabs from '../components/ui/Tabs.vue';
@@ -123,6 +124,8 @@ const { page, shown: onPage, total } = useListPage(
   () => orders.data.value?.orders ?? [],
   '#orders-panel'
 );
+/** Issue 332: the view counts them all and gives at most 500. */
+const all = computed(() => orders.data.value?.count ?? total.value);
 /** StateBlock's state: a failure, still loading, nothing here, or rows. */
 const block = computed(() => {
   if (orders.error.value) return 'error';
@@ -373,8 +376,15 @@ const refresh = () =>
             </tbody>
           </table>
           <Pager :total="total" :page="page" class="mt-4">
-            <template #count>{{ tn('orders.count', total) }}</template>
+            <template #count>{{ tn('orders.count', all) }}</template>
           </Pager>
+          <Notice
+            v-if="all > total"
+            level="note"
+            class="mt-2"
+            data-test="orders-cut"
+            >{{ t('list.cut', { shown: total, count: all }) }}</Notice
+          >
         </StateBlock>
       </div>
     </div>

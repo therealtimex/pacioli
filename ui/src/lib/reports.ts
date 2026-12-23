@@ -929,10 +929,13 @@ export interface TaxTemplate {
     rate: number;
   }[];
   totalRate: number;
+  /** The first 50 of `documentCount` (issue 332). */
   usedBy: { schemaName: string; name: string; status: string }[];
+  documentCount: number;
   lineCount: number;
   defaultFor: unknown[];
   frozen: boolean;
+  frozenBy: 'posted' | 'order' | 'document' | null;
   reserved: boolean;
 }
 

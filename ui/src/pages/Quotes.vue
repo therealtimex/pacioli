@@ -107,6 +107,8 @@ const { page, shown, total } = useListPage(
   () => quotes.data.value?.quotes ?? [],
   '#quotes-panel'
 );
+/** Issue 332: the view counts them all and gives at most 500. */
+const all = computed(() => quotes.data.value?.count ?? total.value);
 /** StateBlock's state: a failure, still loading, nothing here, or rows. */
 const block = computed(() => {
   if (quotes.error.value) return 'error';
@@ -317,7 +319,7 @@ const refresh = () =>
             </tbody>
           </table>
           <Pager :total="total" :page="page" class="mt-4">
-            <template #count>{{ tn('quotes.count', total) }}</template>
+            <template #count>{{ tn('quotes.count', all) }}</template>
           </Pager>
           <Notice
             v-if="quotes.data.value?.truncated"

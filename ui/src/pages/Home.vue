@@ -46,7 +46,7 @@ import { amt, day, num, today, when } from '../lib/format';
 import { isHousehold } from '../lib/household';
 import type { HouseholdView } from '../lib/household';
 import { api, handleError, token } from '../lib/useApi';
-import { ApiError } from '../lib/api';
+import { ApiError, LIST_LIMIT } from '../lib/api';
 import { useLoad } from '../lib/useLoad';
 import { inboxRow, inboxWhat, inboxWho } from '../lib/inbox';
 import type { InboxListRow } from '../lib/inbox';
@@ -142,6 +142,8 @@ interface Waiting {
   batches: number;
   singles: number;
   changed: number;
+  /** Issue 332: how many wait in all, when the lists read were cut; else 0. */
+  all: number;
   /** The oldest request, as the inbox lists it (oldest first). */
   oldest: InboxListRow | null;
 }
@@ -155,12 +157,15 @@ const reads = reactive({
 /** What waits for approval: the count, the changed ones, the oldest. */
 function readWaiting() {
   return readInto(reads.waiting, async () => {
-    const [b, a, oldest] = await Promise.all([
+    const [b, a, inbox] = await Promise.all([
       api.listBatches(token(), 'pending'),
       api.listApprovals(token(), 'pending'),
       api
         .listInbox(token(), { waiting: true, order: 'asc', limit: 1, offset: 0 })
-        .then((x) => (x.requests[0] ? inboxRow(x.requests[0]) : null))
+        .then((x) => ({
+          all: x.waitingCount,
+          oldest: x.requests[0] ? inboxRow(x.requests[0]) : null,
+        }))
         .catch(() => null),
     ]);
     // #86 S4 (lead r173): how many of them changed since the request; ui
@@ -173,7 +178,11 @@ function readWaiting() {
       batches: b.batches.length,
       singles: a.approvals.length,
       changed,
-      oldest,
+      all:
+        Math.max(b.batches.length, a.approvals.length) >= LIST_LIMIT
+          ? inbox?.all ?? 0
+          : 0,
+      oldest: inbox?.oldest ?? null,
     };
   });
 }
@@ -459,9 +468,11 @@ function approvalCard(w: Waiting): HomeCard | null {
           `home.approval.${one ? 'one' : 'oldest'}${who ? 'Detail' : 'DetailNoParty'}`,
           { what, who, when: asked }
         );
-  const changed = w.changed
-    ? ` ${tn('home.approval.changed', w.changed)}`
-    : '';
+  const changed = !w.changed
+    ? ''
+    : w.all
+    ? ` ${t('home.approval.changedAtLeast', { count: w.changed })}`
+    : ` ${tn('home.approval.changed', w.changed)}`;
   if (count === 1) {
     const total = o?.overview.total;
     const docs = o?.kind === 'batch' ? o.overview.documents : 0;
@@ -501,7 +512,9 @@ function approvalCard(w: Waiting): HomeCard | null {
   return {
     key: 'approval',
     icon: 'seal-check',
-    title: t('home.waitingCount', { what: parts.join(t('list.and')) }),
+    title: w.all
+      ? tn('inbox.pager.waiting', w.all)
+      : t('home.waitingCount', { what: parts.join(t('list.and')) }),
     figure:
       days === null
         ? ''

@@ -36,6 +36,7 @@ import Card from '../components/ui/Card.vue';
 import FilterBar from '../components/ui/FilterBar.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
+import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Pager from '../components/ui/Pager.vue';
 import Select from '../components/ui/Select.vue';
@@ -122,6 +123,8 @@ const { page, shown, total } = useListPage(
   () => leads.data.value?.leads ?? [],
   '#leads-list'
 );
+/** Issue 332: the view counts them all and gives at most 500. */
+const all = computed(() => leads.data.value?.count ?? total.value);
 const leadsState = computed(() => {
   if (leads.error.value) return 'error';
   if (!leads.data.value) return 'loading';
@@ -427,8 +430,15 @@ const leadsState = computed(() => {
               </tbody>
             </table>
             <Pager :total="total" :page="page" class="mt-4">
-              <template #count>{{ tn('contacts.leadCount', total) }}</template>
+              <template #count>{{ tn('contacts.leadCount', all) }}</template>
             </Pager>
+            <Notice
+              v-if="all > total"
+              level="note"
+              class="mt-2"
+              data-test="leads-cut"
+              >{{ t('list.cut', { shown: total, count: all }) }}</Notice
+            >
           </div>
         </StateBlock>
       </template>

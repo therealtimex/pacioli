@@ -100,6 +100,7 @@ export default language({
     'list.emptyPending': 'Nothing is waiting for your approval.',
     'list.col.status': 'Status',
     'list.refresh': 'Refresh',
+    'list.cut': 'Showing {shown} of {count}.',
 
     'filter.approved': 'Approved',
     'filter.rejected': 'Rejected',
@@ -5967,6 +5968,8 @@ export default language({
     'home.approval.documents.other': 'documents',
     'home.approval.waited.one': '{count} day',
     'home.approval.waited.other': '{count} days',
+    'home.approval.changedAtLeast':
+      'At least {count} of them changed since the request.',
     'home.approval.changed.one': '{count} of them changed since the request.',
     'home.approval.changed.other': '{count} of them changed since the request.',
     'home.close.title': 'Close {month}',
@@ -6752,7 +6755,9 @@ export default language({
       "The tax templates invoice lines name: each row's account and rate, where a template is used, and its changes. Read-only here.",
     'tax.intro.owner': 'The tax rates used on invoice lines, where each is used, and its changes. You can only read them here.',
     'tax.total': 'Total {rate}',
-    'tax.frozen': 'Frozen: used on a posted document',
+    'tax.frozen.posted': 'Frozen: used on a posted document',
+    'tax.frozen.order': 'Frozen: used on a confirmed order',
+    'tax.frozen.document': 'Frozen: used on a document',
     'tax.reserved': 'Reserved name',
     'tax.usedBy': 'Documents using it: {count} (lines: {lines})',
     'tax.defaultFor': 'Default for items: {count}',

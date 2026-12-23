@@ -54,6 +54,9 @@ import type {
 
 export { ApiError, isTokenRefusal } from './apiError';
 
+/** The most requests or batches one read of them gives (listApprovals). */
+export const LIST_LIMIT = 500;
+
 /** Issue 231 part 2: the calls on your own draft's source files. */
 export interface OwnSourceBody {
   draftedBy: string;
@@ -853,19 +856,22 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         )
       ).waitingCount,
 
-    /** `selfApproved: true` lists self-approvals only (#11). */
+    /**
+     * `selfApproved: true` lists self-approvals only (#11). At most
+     * LIST_LIMIT, as listApprovals.
+     */
     listBatches: (token: string, status?: string, selfApproved?: boolean) =>
       call<{ batches: Batch[] }>(
         token,
         'GET',
-        `api/approvals?kind=batch&limit=500${listQuery(status, selfApproved)}`
+        `api/approvals?kind=batch&limit=${LIST_LIMIT}${listQuery(status, selfApproved)}`
       ),
 
     listApprovals: (token: string, status?: string, selfApproved?: boolean) =>
       call<{ approvals: Approval[] }>(
         token,
         'GET',
-        `api/approvals?limit=500${listQuery(status, selfApproved)}`
+        `api/approvals?limit=${LIST_LIMIT}${listQuery(status, selfApproved)}`
       ),
 
     /**

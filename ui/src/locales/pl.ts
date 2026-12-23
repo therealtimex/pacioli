@@ -108,6 +108,7 @@ export default language({
     'list.emptyPending': 'Nic nie czeka na Twoje zatwierdzenie.',
     'list.col.status': 'Status',
     'list.refresh': 'Odśwież',
+    'list.cut': 'Pokazano {shown} z {count}.',
 
     'filter.approved': 'Zatwierdzone',
     'filter.rejected': 'Odrzucone',
@@ -6316,6 +6317,8 @@ export default language({
     'home.approval.waited.few': '{count} dni',
     'home.approval.waited.many': '{count} dni',
     'home.approval.waited.other': '{count} dnia',
+    'home.approval.changedAtLeast':
+      'Zmienionych od wniosku co najmniej: {count}.',
     'home.approval.changed.one': 'Zmieniona od wniosku: {count}.',
     'home.approval.changed.few': 'Zmienione od wniosku: {count}.',
     'home.approval.changed.many': 'Zmienionych od wniosku: {count}.',
@@ -7150,7 +7153,9 @@ export default language({
       'Szablony podatków podawane w pozycjach faktur: konto i stawka każdego wiersza, gdzie szablon jest używany, i jego zmiany. Tutaj tylko do odczytu.',
     'tax.intro.owner': 'Stawki podatku używane w pozycjach faktur, gdzie każda jest używana i jak się zmieniała. Tutaj tylko do odczytu.',
     'tax.total': 'Razem {rate}',
-    'tax.frozen': 'Zamrożony: użyty w zaksięgowanym dokumencie',
+    'tax.frozen.posted': 'Zamrożony: użyty w zaksięgowanym dokumencie',
+    'tax.frozen.order': 'Zamrożony: użyty w potwierdzonym zamówieniu',
+    'tax.frozen.document': 'Zamrożony: użyty w dokumencie',
     'tax.reserved': 'Nazwa zastrzeżona',
     'tax.usedBy': 'Dokumenty z nim: {count} (pozycje: {lines})',
     'tax.defaultFor': 'Domyślny dla towarów: {count}',

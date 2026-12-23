@@ -131,12 +131,19 @@ export interface TaxTemplateOut {
   details: TaxRowOut[];
   /** The rates added up. */
   totalRate: number;
-  /** Document lines that name it, by document; capped at 50 documents. */
+  /** The documents whose lines name it; the first 50 of `documentCount`. */
   usedBy: TaxUse[];
+  /** Issue 332: how many documents name it, those not in `usedBy` too. */
+  documentCount: number;
   /** How many document lines name it, all documents counted. */
   lineCount: number;
   /** True when a line names it: its rows can no longer change. */
   frozen: boolean;
+  /**
+   * Why (issue 332): a posted document names it; else a confirmed order; else
+   * another one (a draft, a quote, a cancelled document). Null: not frozen.
+   */
+  frozenBy: 'posted' | 'order' | 'document' | null;
   /** Items and item groups that take it as their default. */
   defaultFor: { schemaName: string; name: string }[];
   /**
@@ -147,6 +154,10 @@ export interface TaxTemplateOut {
 }
 
 const USED_BY_CAP = 50;
+/** Documents whose status is read in one query. */
+const READ_AT_ONCE = 500;
+/** Submitted like an invoice, but it posts nothing. */
+const QUOTE = ModelNameEnum.SalesQuote as string;
 
 /* ------------------------------------------------------------------ */
 /* Reading                                                             */
@@ -214,28 +225,53 @@ async function rowsOf(fyo: Fyo, names: string[]) {
 }
 
 /**
- * Issue 316: an order has no `submitted` or `cancelled` column to read, and
- * says how it stands in `status`.
+ * How the documents stand, in one read for each kind. Issue 316: an order has
+ * no `submitted` or `cancelled` column to read, and says it in `status`.
  */
-async function statusOf(
+async function usesOf(
   fyo: Fyo,
-  schemaName: string,
-  name: string
-): Promise<TaxUse['status']> {
-  const posts = Boolean(fyo.schemaMap[schemaName]?.isSubmittable);
-  const [doc] = (await fyo.db.getAllRaw(schemaName, {
-    fields: posts ? ['submitted', 'cancelled'] : ['status'],
-    filters: { name },
-  })) as Record<string, unknown>[];
-  if (!doc) return 'missing';
-  if (!posts) return doc.status as TaxUse['status'];
-  return doc.cancelled ? 'cancelled' : doc.submitted ? 'posted' : 'draft';
+  documents: { schemaName: string; name: string }[]
+): Promise<TaxUse[]> {
+  const found = new Map<string, TaxUse['status']>();
+  for (const schemaName of new Set(documents.map((d) => d.schemaName))) {
+    const posts = Boolean(fyo.schemaMap[schemaName]?.isSubmittable);
+    const rows = (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name', ...(posts ? ['submitted', 'cancelled'] : ['status'])],
+      filters: {
+        name: [
+          'in',
+          documents
+            .filter((d) => d.schemaName === schemaName)
+            .map((d) => d.name),
+        ],
+      } as never,
+    })) as Record<string, unknown>[];
+    for (const r of rows)
+      found.set(
+        documentKey(schemaName, String(r.name)),
+        !posts
+          ? (r.status as TaxUse['status'])
+          : r.cancelled
+          ? 'cancelled'
+          : r.submitted
+          ? 'posted'
+          : 'draft'
+      );
+  }
+  return documents.map(({ schemaName, name }) => ({
+    schemaName,
+    name,
+    status: found.get(documentKey(schemaName, name)) ?? 'missing',
+  }));
 }
+
+const documentKey = (schemaName: string, name: string) =>
+  `${schemaName}\u0000${name}`;
 
 /** The document lines that name `name`, and the masters that default to it. */
 export async function taxTemplateUsage(fyo: Fyo, name: string) {
   const { lines, masters } = taxLinks(fyo);
-  const usedBy: TaxUse[] = [];
+  const documents = new Map<string, { schemaName: string; name: string }>();
   let lineCount = 0;
   for (const { schemaName, field } of lines) {
     const rows = (await fyo.db.getAllRaw(schemaName, {
@@ -243,20 +279,27 @@ export async function taxTemplateUsage(fyo: Fyo, name: string) {
       filters: { [field]: name },
     })) as { parent: string; parentSchemaName: string }[];
     lineCount += rows.length;
-    for (const r of rows) {
-      if (
-        usedBy.length >= USED_BY_CAP ||
-        usedBy.some(
-          (u) => u.schemaName === r.parentSchemaName && u.name === r.parent
-        )
-      )
-        continue;
-      usedBy.push({
+    for (const r of rows)
+      documents.set(documentKey(r.parentSchemaName, r.parent), {
         schemaName: r.parentSchemaName,
         name: r.parent,
-        status: await statusOf(fyo, r.parentSchemaName, r.parent),
       });
-    }
+  }
+  // Issue 332: all are counted and only the first are listed. The reason is
+  // looked for among all of them, until a posted one is found.
+  const all = [...documents.values()];
+  const usedBy: TaxUse[] = [];
+  let frozenBy: TaxTemplateOut['frozenBy'] = all.length ? 'document' : null;
+  for (
+    let at = 0;
+    at < all.length && frozenBy !== 'posted';
+    at += READ_AT_ONCE
+  ) {
+    const uses = await usesOf(fyo, all.slice(at, at + READ_AT_ONCE));
+    if (!at) usedBy.push(...uses.slice(0, USED_BY_CAP));
+    if (uses.some((u) => u.status === 'posted' && u.schemaName !== QUOTE))
+      frozenBy = 'posted';
+    else if (uses.some((u) => u.status === 'confirmed')) frozenBy = 'order';
   }
   const defaultFor: { schemaName: string; name: string }[] = [];
   for (const { schemaName, field } of masters) {
@@ -266,7 +309,13 @@ export async function taxTemplateUsage(fyo: Fyo, name: string) {
     })) as { name: string }[];
     defaultFor.push(...rows.map((r) => ({ schemaName, name: r.name })));
   }
-  return { usedBy, lineCount, defaultFor };
+  return {
+    usedBy,
+    documentCount: all.length,
+    lineCount,
+    frozenBy,
+    defaultFor,
+  };
 }
 
 const total = (rows: TaxRowOut[]) =>
@@ -322,7 +371,7 @@ export const getTaxTemplatesTool: ReadTool = {
   name: 'get_tax_templates',
   kind: 'read',
   description:
-    'The tax templates: each with its rows (account and code, payment account, rate), the total rate, the documents whose lines name it (usedBy, lineCount), the items and item groups that default to it, and `frozen` (a used template cannot change; make a new one). With `name`, that one only (NOT_FOUND on name).',
+    'The tax templates: each with its rows (account and code, payment account, rate), the total rate, the documents whose lines name it (`usedBy`: the first 50; `documentCount` and `lineCount` count them all), the items and item groups that default to it, and `frozen` (a used template cannot change; make a new one; `frozenBy`: `posted`, a posted document names it; `order`, a confirmed order; `document`, another one, such as a draft). With `name`, that one only (NOT_FOUND on name).',
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     const { fyo } = ctx;
@@ -890,7 +939,7 @@ export const updateTaxTemplateTool: WriteTool = {
         ]
           .filter(Boolean)
           .join(', ')}${
-          before.usedBy.length >= USED_BY_CAP ? ', and more' : ''
+          before.documentCount > before.usedBy.length ? ', and more' : ''
         }). Posted invoices and their payments read their template again, so its rows cannot change (an empty jurisdiction may only be filled in); create a new template with create_tax_template and use it on new lines (update_draft_invoice for drafts).`,
         {
           field: 'template',

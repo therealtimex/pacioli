@@ -99,6 +99,7 @@ export default language({
     'list.emptyPending': 'Không có gì đang chờ bạn phê duyệt.',
     'list.col.status': 'Trạng thái',
     'list.refresh': 'Làm mới',
+    'list.cut': 'Đang hiển thị {shown} trong số {count}.',
 
     'filter.approved': 'Đã duyệt',
     'filter.rejected': 'Đã từ chối',
@@ -5836,6 +5837,8 @@ export default language({
       'Pacioli chưa đọc được những gì đang chờ bạn duyệt. Không có gì bị thay đổi.',
     'home.approval.documents.other': 'chứng từ',
     'home.approval.waited.other': '{count} ngày',
+    'home.approval.changedAtLeast':
+      'Trong đó ít nhất {count} yêu cầu đã thay đổi từ khi xin duyệt.',
     'home.approval.changed.other':
       'Trong đó {count} yêu cầu đã thay đổi từ khi xin duyệt.',
     'home.close.title': 'Khoá sổ {month}',
@@ -6600,7 +6603,9 @@ export default language({
       'Các mẫu thuế dùng trên dòng hóa đơn: tài khoản và thuế suất từng dòng, nơi sử dụng và lịch sử thay đổi. Ở đây chỉ để xem.',
     'tax.intro.owner': 'Các mức thuế dùng trên dòng hóa đơn, nơi sử dụng và lịch sử thay đổi. Ở đây chỉ để xem.',
     'tax.total': 'Tổng {rate}',
-    'tax.frozen': 'Đã khóa: dùng trên chứng từ đã ghi sổ',
+    'tax.frozen.posted': 'Đã khóa: dùng trên chứng từ đã ghi sổ',
+    'tax.frozen.order': 'Đã khóa: dùng trên đơn hàng đã xác nhận',
+    'tax.frozen.document': 'Đã khóa: dùng trên chứng từ',
     'tax.reserved': 'Tên dành riêng',
     'tax.usedBy': 'Chứng từ sử dụng: {count} (dòng: {lines})',
     'tax.defaultFor': 'Mặc định cho mặt hàng: {count}',
