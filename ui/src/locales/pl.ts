@@ -8445,6 +8445,9 @@ export default language({
       'Nie poprawiaj tego zapisem księgowym: konto zapasów przestałoby się zgadzać z zapasami.',
     'keepsCost.yearEnd':
       'Jeśli na koniec roku towar zostanie w magazynie, zapytaj księgowego, czy wydać cały zapas i przyjąć go z powrotem po właściwych cenach.',
+    'keptVat.above':
+      'VAT może zostać policzony w koszcie sprzedaży dwa razy. Przed zatwierdzeniem zapytaj księgowego.',
+    'keptVat.title': 'VAT z anulowanej faktury',
     'beforeItsBill.title': 'Data wcześniejsza niż faktura wprowadzona wcześniej',
     'beforeItsBill.above':
       'Po zaksięgowaniu towar z faktury od dostawcy może mieć błędny koszt: {bills}.',

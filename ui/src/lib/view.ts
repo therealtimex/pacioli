@@ -227,6 +227,17 @@ export interface KeepsCostRow {
   invoices?: string[];
   by?: string;
 }
+/** Issue 330: agent-tools/viewTypes.ts KeptVatView. */
+export interface KeptVat {
+  bills: string[];
+  documents: { schemaName: string; name: string }[];
+  amount: string | null;
+  unknown: boolean;
+  words: { en: string; vi: string; pl: string };
+  /** In a batch: the bill it is about. */
+  schemaName?: string;
+  name?: string;
+}
 /** Issue 326: agent-tools/viewTypes.ts BeforeItsBill. */
 export interface BeforeItsBill {
   bill: string;
@@ -512,6 +523,7 @@ export interface Batch {
   vatsOnDirectSales?: ({ schemaName: string; name: string } & VatOnDirectSale)[];
   /** Issue 287: its bills whose VAT is in the cost. */
   vatsInCost?: ({ schemaName: string; name: string } & VatInCost)[];
+  keptVats?: KeptVat[];
   /** Issue 265: its cooperative distributions, the split to be checked. */
   distributionSplits?: {
     schemaName: string;
@@ -778,6 +790,8 @@ export interface Approval {
   vatOnDirectSale?: VatOnDirectSale;
   /** Issue 287: a bill's VAT in its cost. */
   vatInCost?: VatInCost;
+  /** Issue 330: VAT a sale kept from a cancelled bill; display only. */
+  keptVat?: KeptVat;
   /** Issue 265: a cooperative's distribution; display only. */
   distributionSplit?: {
     fiscalYear: string;

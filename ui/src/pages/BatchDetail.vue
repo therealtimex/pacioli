@@ -90,6 +90,7 @@ import LapsedNote from '../components/LapsedNote.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
+import KeptVatNotice from '../components/KeptVatNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
 import VatOnDirectSaleAbove from '../components/VatOnDirectSaleAbove.vue';
@@ -1195,6 +1196,10 @@ const typeName = (
             :name="c.name"
           />
           <!-- Issue 287: bills whose VAT is part of the cost. -->
+          <KeptVatNotice
+            v-if="batch.keptVats?.length"
+            :notes="batch.keptVats"
+          />
           <VatInCostNotice
             v-if="batch.vatsInCost?.length"
             :notes="batch.vatsInCost"
@@ -1801,6 +1806,18 @@ const typeName = (
               :title="t('beforeItsBill.title')"
               :text="billsAbove(batch.beforeItsBill, t)"
               target="before-its-bill-heading"
+            />
+            <!-- Issue 330: as issue 326's, when VAT can count twice. -->
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.keptVats?.some((n) => n.unknown)
+              "
+              :title="t('keptVat.title')"
+              :text="t('keptVat.above')"
+              target="kept-vat-heading"
             />
             <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
             <DecidePanel

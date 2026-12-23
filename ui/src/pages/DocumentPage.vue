@@ -14,6 +14,7 @@ import {
 import {
   journalParty,
   type BeforeItsBill,
+  type KeptVat,
   type CostsNothingRow,
   type PointsBack,
   type PointsSpent,
@@ -85,6 +86,7 @@ import TaxChosenNote from '../components/TaxChosenNote.vue';
 import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import LateBillsNotice from '../components/LateBillsNotice.vue';
+import KeptVatNotice from '../components/KeptVatNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
 import VatOnDirectSaleNotice from '../components/VatOnDirectSaleNotice.vue';
@@ -146,6 +148,10 @@ const pointsBack = computed(() => {
 const pointsSpent = computed(
   () =>
     doc.data.value?.document.loyaltyPointsSpent as PointsSpent | undefined
+);
+/** Issue 330: VAT a sale kept from its receipt's cancelled bill. */
+const keptVat = computed(
+  () => doc.data.value?.document.keptVat as KeptVat | undefined
 );
 /** Issue 326: bills entered earlier and dated later than this draft. */
 const beforeItsBill = computed(
@@ -510,6 +516,8 @@ const printing = printState();
         :left="vatCutLeft"
         context="draft"
       />
+      <!-- Issue 330: VAT a sale kept from a cancelled bill. -->
+      <KeptVatNotice v-if="state === 'draft' && keptVat" :notes="[keptVat]" />
       <!-- Issue 287: a bill's VAT that is part of the cost. -->
       <VatInCostNotice
         v-if="state === 'draft' && vatInCost"
