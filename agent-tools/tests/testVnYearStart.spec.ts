@@ -796,13 +796,16 @@ test('other countries: the close, its drafts and its batch byte for byte as befo
     'r164: fiscalYearStart'
   );
   const { fiscalYearStart: _added, ...yearEndBefore } = check.yearEnd ?? {};
+  // Issue 349 added why it isn't ready, by name.
+  const { notReady, ...checkBefore } = check;
+  t.deepEqual(notReady, ['drafts', 'approvals'], 'issue 349: notReady');
   const record = JSON.stringify(
     {
       close,
       batchHash: req.batch.batchHash ?? null,
       items: req.batch.documents ?? req.batch.items ?? null,
       lines: await Promise.all(draftNames(close).map((n) => U.jeRows(n))),
-      check: { ...check, yearEnd: yearEndBefore },
+      check: { ...checkBefore, yearEnd: yearEndBefore },
     },
     null,
     1
