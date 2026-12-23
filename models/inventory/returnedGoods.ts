@@ -154,14 +154,11 @@ export async function billedSince(doc: Doc): Promise<BilledSince | null> {
   if (!receipts.size) return null;
 
   const returns = await returnedShipments(fyo);
-  const parts: GonePart[] = [];
-  for (const receipt of receipts)
-    for (const p of await gonePartsOf(fyo, receipt, returns))
-      if (
-        p.out.referenceType === ModelNameEnum.Shipment &&
-        p.out.referenceName === shipment
-      )
-        parts.push(p);
+  const parts: GonePart[] = (await gonePartsOf(fyo, receipts, returns)).filter(
+    (p) =>
+      p.out.referenceType === ModelNameEnum.Shipment &&
+      p.out.referenceName === shipment
+  );
 
   const decimals = decimalsOf(fyo);
   const take = (id: string, quantity: number): Money => {

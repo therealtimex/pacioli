@@ -148,14 +148,16 @@ export async function goneGoodsAmounts(
 /** Issue 301: the same for one receipt, by outflow, whatever the dates. */
 export async function gonePartsOf(
   fyo: Fyo,
-  receipt: string,
+  /** Several in one call: each call reads the company's stock once. */
+  receipt: string | Set<string>,
   /** Issue 312: `unitsGone`. */
   returns?: Map<string, string>
 ): Promise<GonePart[]> {
   const account = receivedNotBilledAccount(fyo);
   if (!account || !isVietnamCompany(fyo)) return [];
-  const all = await documentsOf(fyo, account);
-  return await walk(fyo, all, new Set([receipt]), returns);
+  const receipts = typeof receipt === 'string' ? new Set([receipt]) : receipt;
+  const all = await documentsOf(fyo, account, receipts);
+  return await walk(fyo, all, receipts, returns);
 }
 
 /** The same for every receipt of the company. */
@@ -174,6 +176,8 @@ async function walk(
   receipts: Set<string>,
   returns?: Map<string, string>
 ): Promise<GonePart[]> {
+  // Nothing to walk: the stock isn't read.
+  if (!all.length) return [];
   const decimals = decimalsOf(fyo);
   const read: ValuedEntry[] = await valuedEntries(fyo);
   const out: GonePart[] = [];
@@ -261,7 +265,12 @@ interface InvoiceRead {
 }
 
 /** The documents that posted to goods gone, in the order they were posted. */
-async function documentsOf(fyo: Fyo, account: string): Promise<Found[]> {
+async function documentsOf(
+  fyo: Fyo,
+  account: string,
+  /** Only those of these receipts; default all. */
+  receipts?: Set<string>
+): Promise<Found[]> {
   const settings = fyo.singles.InventorySettings;
   const cost = String(settings?.costOfGoodsSold ?? '');
   const live = { submitted: true, cancelled: false };
@@ -288,7 +297,10 @@ async function documentsOf(fyo: Fyo, account: string): Promise<Found[]> {
         : i?.backReference) ?? null
     );
   };
-  const mine = invoices.filter((i) => receiptOfInvoice(i.name));
+  const mine = invoices.filter((i) => {
+    const of = receiptOfInvoice(i.name);
+    return of && (!receipts || receipts.has(of));
+  });
 
   // Only those with a ledger row that can be for goods gone.
   const taxed = new Set(
@@ -311,6 +323,9 @@ async function documentsOf(fyo: Fyo, account: string): Promise<Found[]> {
         filters: {
           referenceType: ModelNameEnum.PurchaseInvoice,
           reverted: false,
+          ...(receipts
+            ? { referenceName: ['in', mine.map((i) => i.name)] }
+            : {}),
         },
       }
     )) as Record<string, string>[]) {
@@ -400,7 +415,7 @@ async function documentsOf(fyo: Fyo, account: string): Promise<Found[]> {
   for (const j of corrections) {
     const invoice = j.discountCorrectionOf;
     const receipt = invoice && receiptOfInvoice(invoice);
-    if (!receipt) continue;
+    if (!receipt || (receipts && !receipts.has(receipt))) continue;
     const head = {
       referenceType: ModelNameEnum.JournalEntry as string,
       referenceName: j.name!,
