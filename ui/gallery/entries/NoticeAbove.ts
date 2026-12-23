@@ -37,6 +37,16 @@ export default defineEntry({
       render: () => above([1, 2, 3, 4, 5, 6, 7].map((n) => `PINV-100${n}`)),
     },
     {
+      id: 'alone',
+      kind: 'other',
+      label: 'The sentence is all there is: no jump (issue 335)',
+      render: () =>
+        h(NoticeAbove, {
+          title: t('discountGoes.title'),
+          text: t('discountGoes.above'),
+        }),
+    },
+    {
       id: 'focus',
       kind: 'focus',
       label: 'Focus on the jump',

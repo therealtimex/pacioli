@@ -1383,6 +1383,12 @@ usePageTitle(() =>
               :text="t('keptVat.above')"
               target="kept-vat-heading"
             />
+            <!-- Issue 335: a cancelled bill's discount can't come back yet. -->
+            <NoticeAbove
+              v-if="!approval.decision && !reader && approval.discountGoes"
+              :title="t('discountGoes.title')"
+              :text="t('discountGoes.above')"
+            />
             <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
             <DecidePanel
               v-if="!approval.decision && !reader"

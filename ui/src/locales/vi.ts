@@ -7882,6 +7882,9 @@ export default language({
       'Đừng sửa bằng bút toán: tài khoản hàng tồn kho sẽ không còn khớp với hàng trong kho.',
     'keepsCost.yearEnd':
       'Nếu cuối năm vẫn còn hàng tồn, hãy hỏi kế toán của bạn xem có nên xuất hết hàng rồi nhập lại theo đúng giá không.',
+    'discountGoes.title': 'Chiết khấu trước thuế',
+    'discountGoes.above':
+      'Hóa đơn này có chiết khấu trước thuế. Hiện Pacioli chưa nhập lại được khoản chiết khấu đó. Hãy hỏi kế toán trước khi duyệt.',
     'keptVat.above':
       'Thuế GTGT có thể bị tính hai lần vào giá vốn hàng bán. Hãy hỏi kế toán trước khi duyệt.',
     'keptVat.title': 'Thuế GTGT của hóa đơn đã hủy',

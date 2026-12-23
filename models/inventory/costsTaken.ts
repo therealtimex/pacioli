@@ -54,6 +54,11 @@ import { getPeriodLock } from 'models/closing/periodLock';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
+import {
+  discountGoes,
+  hasDiscountBeforeTax,
+  withDiscountBeforeTax,
+} from './billDiscount';
 import { isNothing, isShort, SHORT } from './quantities';
 import {
   addLine,
@@ -885,6 +890,17 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
         )}: this can't be cancelled while there is one.`,
       ]
     : [];
+  // Issue 335: a discount that can't be entered again, on this bill or on one
+  // of those to cancel first.
+  const ownDiscount = hasDiscountBeforeTax(doc);
+  const discounts = [
+    ...(ownDiscount ? [String(doc.name)] : []),
+    ...(await withDiscountBeforeTax(
+      doc.fyo,
+      cancelFirst.filter(isBillStep).map((d) => d.referenceName)
+    )),
+  ];
+  const discountWords = discounts.length ? [discountGoes(discounts)] : [];
   if (below) {
     const all = cancelFirst.map(labelOf);
     throw new LaterDocumentsError(
@@ -902,6 +918,7 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
           all,
           await invoicesBehind(doc.fyo, cancelFirst)
         )}.`,
+        ...discountWords,
         ...billsWords(bills),
       ].join(' '),
       cancelFirst,
@@ -943,12 +960,17 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
       n > 1
         ? `First cancel these, in this order: ${list(costs)}.`
         : `First cancel ${costs[0]}.`,
-      `Then cancel this one. ${
-        cameIn ? 'If the goods did come' : 'If it did happen'
-      }, make it again as it should be.`,
+      `Then cancel this one.${
+        ownDiscount
+          ? ''
+          : ` ${
+              cameIn ? 'If the goods did come' : 'If it did happen'
+            }, make it again as it should be.`
+      }`,
       n > 1
         ? `Then make the others again, the earliest first, each with its own date${invoices}.`
         : `Then make ${all[0]} again with its own date${invoices}.`,
+      ...discountWords,
       ...(onlyBills ? [] : billsWords(bills)),
       ...(n > 5
         ? [

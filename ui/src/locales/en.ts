@@ -8051,6 +8051,9 @@ export default language({
       'Don’t correct it with a journal entry: the stock account would no longer match the stock.',
     'keepsCost.yearEnd':
       'If goods will be left at the year end, ask your accountant whether to take the stock out and bring it back at its right prices.',
+    'discountGoes.title': 'Discount before tax',
+    'discountGoes.above':
+      "This bill has a discount before tax. Pacioli can't enter that discount again yet. Ask your accountant before you approve.",
     'keptVat.above':
       'VAT can count twice in the cost of sales. Ask your accountant before you approve.',
     'keptVat.title': 'VAT of a cancelled bill',

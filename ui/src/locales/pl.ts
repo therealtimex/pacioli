@@ -8499,6 +8499,9 @@ export default language({
       'Nie poprawiaj tego zapisem księgowym: konto zapasów przestałoby się zgadzać z zapasami.',
     'keepsCost.yearEnd':
       'Jeśli na koniec roku towar zostanie w magazynie, zapytaj księgowego, czy wydać cały zapas i przyjąć go z powrotem po właściwych cenach.',
+    'discountGoes.title': 'Rabat przed podatkiem',
+    'discountGoes.above':
+      'Ta faktura ma rabat przed podatkiem. Pacioli nie pozwala jeszcze wprowadzić go ponownie. Zanim zatwierdzisz, zapytaj księgowego.',
     'keptVat.above':
       'VAT może zostać policzony w koszcie sprzedaży dwa razy. Przed zatwierdzeniem zapytaj księgowego.',
     'keptVat.title': 'VAT z anulowanej faktury',

@@ -820,6 +820,8 @@ export interface ApprovalView {
   /** How many there are, when `keepsCost` is only the first 100. */
   keepsCostCount?: number;
   keepsCostNote?: string;
+  /** Issue 335: a cancelled bill's discount before tax. Display only. */
+  discountGoes?: DiscountGoesView;
   /**
    * Issue 221: why the purchase invoice posts to stock and the cost of goods
    * sold (approvalReceiptDiscount.ts). Display only beside the signed
@@ -1013,6 +1015,13 @@ export interface VatInCostView {
   earlierYear: string | null;
   /** The agent's words. */
   message: string;
+}
+
+/** Issue 335: agent-tools/discountGoes.ts, on the cancel of a bill. */
+export interface DiscountGoesView {
+  bill: string;
+  /** What the agent is told; the page has the owner's words. */
+  note: string;
 }
 
 /** Issue 330: agent-tools/keptVatNote.ts, on the bill entered again. */

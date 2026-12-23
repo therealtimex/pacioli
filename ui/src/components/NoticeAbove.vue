@@ -11,13 +11,16 @@ import Notice from './ui/Notice.vue';
 const props = defineProps<{
   title: string;
   text: string;
-  /** The `data-test` of the notice's title, which has a tabindex. */
-  target: string;
+  /**
+   * The `data-test` of the notice's title, which has a tabindex. None when
+   * the sentence is all there is (issue 335).
+   */
+  target?: string;
 }>();
 
 function jump() {
   const heading = document.querySelector<HTMLElement>(
-    `[data-test="${props.target}"]`
+    `[data-test="${props.target ?? ''}"]`
   );
   heading?.closest('.ui-notice')?.scrollIntoView({ block: 'center' });
   heading?.focus({ preventScroll: true });
@@ -28,6 +31,7 @@ function jump() {
   <Notice level="attention" :title="title" data-test="notice-above">
     <p class="break-words">{{ text }}</p>
     <button
+      v-if="target"
       type="button"
       class="link"
       data-test="notice-above-jump"

@@ -934,6 +934,8 @@ export interface Approval {
   /** Issue 281: what a cancel leaves at a cost that counted it, read live. */
   keepsCost?: KeepsCostRow[];
   keepsCostCount?: number;
+  /** Issue 335: its discount before tax can't be entered again. */
+  discountGoes?: { bill: string; note: string };
   receiptDiscount?: ReceiptDiscount;
   /** Issue 256: the taxes Pacioli chose on it (not signed). */
   taxChosen?: TaxChosen[];
