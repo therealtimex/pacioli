@@ -2291,9 +2291,16 @@ export async function pricingRuleBasis(
   return { quantity, amount: amount ?? doc.fyo.pesa(0) };
 }
 
+/**
+ * The price rule of each line. Issue 322: a line that wants its own item's
+ * rule names it (`only`) and gets that item's first entry, in the order of the
+ * lines, without working out the rules of the whole sale. By item, not by
+ * line: a rule can be for one unit only, and an item's lines share one rule.
+ */
 export async function getPricingRule(
   doc: Invoice,
-  couponName?: string
+  couponName?: string,
+  only?: string
 ): Promise<ApplicablePricingRules[] | undefined> {
   if (
     !doc.fyo.singles.AccountingSettings?.enablePricingRule ||
@@ -2308,7 +2315,7 @@ export async function getPricingRule(
   const pricingRules: ApplicablePricingRules[] = [];
 
   for (const item of doc.items) {
-    if (item.isFreeItem) {
+    if (item.isFreeItem || (only !== undefined && item.item !== only)) {
       continue;
     }
 
@@ -2359,6 +2366,9 @@ export async function getPricingRule(
       applyOnItem: item.item as string,
       pricingRule: filtered[0],
     });
+    if (only !== undefined) {
+      break;
+    }
   }
 
   return pricingRules;

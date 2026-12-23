@@ -5852,11 +5852,15 @@ export abstract class Invoice extends Transactional {
   ) {
     await this.set('pricingRuleDetail', null);
 
-    for (const doc of applicablePricingRule) {
-      await this.append('pricingRuleDetail', {
-        referenceName: doc.pricingRule.name,
-        referenceItem: doc.applyOnItem,
-      });
+    // Issue 322: all rows at once. Each append runs the formulas of every line.
+    if (applicablePricingRule.length) {
+      await this.set(
+        'pricingRuleDetail',
+        applicablePricingRule.map((doc) => ({
+          referenceName: doc.pricingRule.name as string,
+          referenceItem: doc.applyOnItem,
+        }))
+      );
     }
   }
 

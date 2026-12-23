@@ -641,7 +641,9 @@ export abstract class InvoiceItem extends Doc {
         }
 
         const applicablePricingRules = await getPricingRule(
-          this.parentdoc as SalesInvoice
+          this.parentdoc as SalesInvoice,
+          undefined,
+          this.item as string
         );
 
         const itemRule = applicablePricingRules?.find(
