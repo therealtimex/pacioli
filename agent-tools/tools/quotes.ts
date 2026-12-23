@@ -23,6 +23,7 @@ import { Doc } from 'fyo/model/doc';
 import { Money } from 'pesa';
 import { fieldError } from '../errors';
 import { withDbTransaction } from 'models/dbTransaction';
+import { saleDay } from 'models/regionalModels/vn/deliveryDay';
 import {
   SALES_INVOICE,
   companyCurrency,
@@ -39,7 +40,7 @@ import { readTaxRows } from '../taxRowRates';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { checkLinesOf, lineTaxesSpec } from '../lineTaxes';
 import { InferShape, s, writeFields } from '../spec';
-import { assertSaleInCut, deliveredOnInput } from '../vatCut';
+import { assertSaleInCut, deliveredOnInput, deliveredOnSaid } from '../vatCut';
 import { matchesSearch, searchWords } from '../textSearch';
 import { ReadTool, WriteTool } from '../types';
 import {
@@ -400,7 +401,7 @@ export const convertQuoteToInvoice: WriteTool = {
   name: 'convert_quote_to_invoice',
   kind: 'write',
   description:
-    "Create a DRAFT sales invoice from a quote: the quote's customer and lines, with their stated rates, taxes and descriptions, and the invoice's `quote` field linking back. Posts nothing; to post it, request_approval (or a batch), then submit_document. Refused with CONFLICT if a draft or posted invoice from this quote exists, unless allowAnother. The result gives the invoice and the quote's totals; totalsDiffer lists any total the invoice computes differently (a tax template changed since the quote).",
+    "Create a DRAFT sales invoice from a quote: the quote's customer and lines, with their stated rates, taxes and descriptions, and the invoice's `quote` field linking back. Posts nothing; to post it, request_approval (or a batch), then submit_document. Refused with CONFLICT if a draft or posted invoice from this quote exists, unless allowAnother. The result gives the invoice and the quote's totals; totalsDiffer lists any total the invoice computes differently (a tax template changed since the quote). Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees.",
   input: convertInput,
   async run(ctx, input: InferShape<typeof convertInput.shape>, call) {
     const { fyo } = ctx;
@@ -415,7 +416,10 @@ export const convertQuoteToInvoice: WriteTool = {
         );
         const quote = await loadDoc(fyo, SALES_QUOTE, input.quote, 'quote');
         return {
-          result: await convertResult(fyo, doc, quote),
+          result: {
+            ...(await convertResult(fyo, doc, quote)),
+            ...(await deliveredOnSaid(doc, input.deliveredOn)),
+          },
           reference: call.reference,
         };
       }
@@ -483,8 +487,16 @@ export const convertQuoteToInvoice: WriteTool = {
     // Issue 258: a tax stated for a line, instead of the quote's.
     await checkLinesOf(
       fyo,
-      input.lineTaxes
-    )(content.items.map((line) => line.item));
+      input.lineTaxes,
+      content.date
+    )(
+      content.items.map((line) => line.item),
+      // A quote ships nothing: the stated day, else the invoice's.
+      () =>
+        Promise.resolve(
+          saleDay({ invoiceDate: content.date, deliveredOn: input.deliveredOn })
+        )
+    );
     for (const { line, tax } of input.lineTaxes ?? [])
       content.items[line - 1].tax = tax;
     const { deliveredOn } = input;
@@ -524,7 +536,10 @@ export const convertQuoteToInvoice: WriteTool = {
     const name = saved.name as string;
 
     return {
-      result: await convertResult(fyo, saved, quote),
+      result: {
+        ...(await convertResult(fyo, saved, quote)),
+        ...(await deliveredOnSaid(saved, deliveredOn)),
+      },
       reference: { schemaName: SALES_INVOICE, name },
     };
   },

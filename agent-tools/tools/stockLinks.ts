@@ -50,6 +50,7 @@ import {
   assertSaleInCut,
   deliveredOnInput,
   deliveredOnIssues,
+  deliveredOnSaid,
   vatCutShipped,
 } from '../vatCut';
 import { WriteTool } from '../types';
@@ -251,7 +252,11 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
       receipt
         ? "look at the supplier's invoice"
         : 'check which tax the sale takes'
-    }, then call again with lineTaxes. The item is never changed.`,
+    }, then call again with lineTaxes. The item is never changed.${
+      receipt
+        ? ''
+        : ' Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees.'
+    }`,
     input,
     async run(ctx, args: Record<string, unknown>, call) {
       const { fyo } = ctx;
@@ -275,7 +280,8 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
             fyo,
             doc,
             chosenIn(call.checkpointed),
-            lineTaxes
+            lineTaxes,
+            raw.deliveredOn
           ),
           reference: call.reference,
         };
@@ -336,7 +342,13 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
         return doc;
       });
       return {
-        result: await fromTransferResult(fyo, saved, chosen, lineTaxes),
+        result: await fromTransferResult(
+          fyo,
+          saved,
+          chosen,
+          lineTaxes,
+          deliveredOn
+        ),
         reference: { schemaName: invoiceType, name: saved.name as string },
       };
     },
@@ -348,10 +360,12 @@ async function fromTransferResult(
   fyo: Fyo,
   doc: Doc,
   chosen: ChosenTax[],
-  lineTaxes: readonly StatedLineTax[]
+  lineTaxes: readonly StatedLineTax[],
+  deliveredOn?: string
 ) {
   return {
     ...(await serializeInvoice(fyo, doc)),
+    ...(await deliveredOnSaid(doc, deliveredOn)),
     ...(chosen.length ? { taxChosen: withNotes(doc.schemaName, chosen) } : {}),
     // Issue 258: goods that left at 8 %, taking the usual rate now.
     ...(await vatCutShipped(doc, lineTaxes)),

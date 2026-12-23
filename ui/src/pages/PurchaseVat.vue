@@ -5,6 +5,7 @@
  * puts it on their day: on account 133 though it couldn't be deducted, or in
  * the cost though it can. What to do is said once per kind, above the rows.
  * Nothing is changed from here. What was moved comes off the list by itself.
+ * Issue 321: its sales side in a section of its own (SalesVatSection.vue).
  */
 import { computed, onMounted } from 'vue';
 import { amt, day } from '../lib/format';
@@ -14,31 +15,35 @@ import { reportState, reportsBack } from '../lib/reportPage';
 import { t, tn } from '../lib/session';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
-import type { PurchaseVatView } from '../lib/views';
+import type { PurchaseVatView, SalesVatView } from '../lib/views';
 import CsvButton from '../components/CsvButton.vue';
 import PurchaseVatTable from '../components/PurchaseVatTable.vue';
+import SalesVatSection from '../components/SalesVatSection.vue';
 import Alert from '../components/ui/Alert.vue';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Pager from '../components/ui/Pager.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 
-const read = async (query: Record<string, string>) =>
-  (
-    await api.view<{ purchaseVat: PurchaseVatView & { csv?: string } }>(
-      token(),
-      'purchase-vat',
-      query
-    )
-  ).purchaseVat;
+const read = async (query: Record<string, string>) => {
+  const { purchaseVat, salesVat } = await api.view<{
+    purchaseVat: PurchaseVatView & { csv?: string };
+    salesVat?: SalesVatView;
+  }>(token(), 'purchase-vat', query);
+  return { ...purchaseVat, sales: salesVat };
+};
 const view = useLoad(() => read({}));
 const csv = async () => (await read({ format: 'csv' })).csv;
 onMounted(view.load);
 
 const toCost = computed(() => view.data.value?.toCost ?? null);
 const toDeduct = computed(() => view.data.value?.toDeduct ?? null);
+const sales = computed(() => view.data.value?.sales ?? null);
 const none = computed(
-  () => !toCost.value?.rows.length && !toDeduct.value?.rows.length
+  () =>
+    !toCost.value?.rows.length &&
+    !toDeduct.value?.rows.length &&
+    !sales.value?.rows.length
 );
 const block = computed(() =>
   reportState({ data: view.data.value, error: view.error.value })
@@ -81,7 +86,7 @@ const earlier = computed(() => view.data.value?.earlierVatBefore);
       :back="reportsBack()"
     >
       <template v-if="view.data.value && !none" #actions>
-        <CsvButton :fetch-csv="csv" file-name="purchase-vat.csv" />
+        <CsvButton :fetch-csv="csv" file-name="vat-to-check.csv" />
       </template>
     </PageHeader>
     <StateBlock
@@ -184,6 +189,7 @@ const earlier = computed(() => view.data.value?.earlierVatBefore);
             test="purchase-vat-deduct-rows"
           />
         </section>
+        <SalesVatSection v-if="sales?.rows.length" :sales="sales" />
       </div>
     </StateBlock>
   </main>

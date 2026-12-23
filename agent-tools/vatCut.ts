@@ -14,10 +14,18 @@
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
+import {
+  outputVatTaxes,
+  paidAnotherWay,
+  saleVatOn,
+} from 'models/regionalModels/vn/deliveryDay';
 import {
   VatCutLine,
   VatCutReading,
+  deliveredOnOf,
+  saleLineDay,
   shipmentDay,
   unitsLeftAtCut,
   usualTemplate,
@@ -38,7 +46,7 @@ const VAT_CUT_OUT = 'VAT-8-OUT';
 export const deliveredOnInput = {
   deliveredOn: s.optional(
     s.date(
-      "Issue 258, a company in Vietnam: the day the goods were delivered or the service completed, YYYY-MM-DD, never the day money was received, for a sale invoiced after the 8% VAT rate ended but delivered while it ran. Give it only when the Human or a document says so; never to get past a refusal. It is written into the 8% lines' descriptions, which the approver signs and the buyer sees. Not after the invoice's date. When the goods left on a posted shipment, its date is used and another is refused. It is recorded only where it decides, and it only keeps a line that is on VAT-8-OUT: if the item has already moved to another rate, give that line's tax as VAT-8-OUT too (items[].tax, or lineTaxes). On update_draft_invoice give it again to keep it."
+      "Issue 258, a company in Vietnam: the day the goods were delivered or the service completed, YYYY-MM-DD, never the day money was received, for a sale invoiced after the 8% VAT rate ended but delivered while it ran. Give it only when the Human or a document says so; never to get past a refusal. It is written into the 8% lines' descriptions, which the approver signs and the buyer sees. Not after the invoice's date. When the goods left on a posted shipment, its date is used and another is refused. Issue 321: it is written as well on a line with VAT when the company paid VAT another way on that day than on the invoice's date: as a percentage of revenue, or by deduction. It is recorded only where it decides; when it isn't, the answer says so (`deliveredOnNotKept`). When its VAT belongs on an earlier return, the answer says that (`deliveredOnReturn`): tell the Human its message. At 8% it only keeps a line that is on VAT-8-OUT: if the item has already moved to another rate, give that line's tax as VAT-8-OUT too (items[].tax, or lineTaxes). On update_draft_invoice give it again to keep it; without it, the day is taken off and the answer says so (`deliveredOnRemoved`)."
     )
   ),
 };
@@ -121,25 +129,26 @@ export async function assertSaleInCut(
   }
 ): Promise<void> {
   if (doc.schemaName !== ModelNameEnum.SalesInvoice) return;
-  const reading = await vatCutReading(doc);
-  if (!reading) return;
   const { deliveredOn, mayState = true, kept = 'Nothing was saved.' } = options;
-  const other = reading.lines.find(
-    (l) => deliveredOn && l.of === 'shipment' && l.day !== deliveredOn
-  );
-  if (other)
-    throw validationError([
+  const reading = await vatCutReading(doc);
+  const shippedOn = (line: number, item: string, day: string) =>
+    validationError([
       {
         field: 'deliveredOn',
-        message: `line ${other.line}, ${
-          other.item
-        }: its goods left on a posted shipment dated ${
-          other.day
-        }, so that day is used, not ${String(
+        message: `line ${line}, ${item}: its goods left on a posted shipment dated ${day}, so that day is used, not ${String(
           deliveredOn
-        )}. Leave deliveredOn out. ${kept}`,
+        )}. Leave deliveredOn out; lines that need that day go on an invoice of their own. ${kept}`,
       },
     ]);
+  const other = reading?.lines.find(
+    (l) => deliveredOn && l.of === 'shipment' && l.day !== deliveredOn
+  );
+  if (other) throw shippedOn(other.line, other.item, other.day);
+  // Issue 321: the same around a change of how VAT is paid.
+  if (deliveredOn)
+    for (const { line, row, day } of await otherShipments(doc, deliveredOn))
+      throw shippedOn(line, String(row.item ?? ''), day);
+  if (!reading) return;
   const ended = reading.lines.filter((l) => l.ended);
   if (!ended.length) return assertUnitsLeft(doc, reading, options.field, kept);
   const issues: FieldIssue[] = ended.map((l, i) => ({
@@ -161,6 +170,152 @@ export async function assertSaleInCut(
     },
   }));
   throw cutEnded(issues);
+}
+
+/**
+ * Lines with VAT whose posted shipment has another day than the stated one,
+ * where one of the two could decide whether the sale has VAT.
+ */
+async function otherShipments(doc: Doc, deliveredOn: string) {
+  if (!isVietnamCompany(doc.fyo) || (doc as Invoice).isReturn) return [];
+  const rows = (doc.items ?? []) as Doc[];
+  const date = vatInvoiceDate(doc);
+  const withVat = await outputVatTaxes(
+    doc.fyo,
+    rows.map((row) => row.tax)
+  );
+  const out: { line: number; row: Doc; day: string }[] = [];
+  for (const [i, row] of rows.entries()) {
+    if (!withVat.has(String(row.tax ?? ''))) continue;
+    const day = await shipmentDay(doc.fyo, doc, row);
+    if (!day || day === deliveredOn) continue;
+    if (
+      (await paidAnotherWay(doc.fyo, deliveredOn, date)) ||
+      (await paidAnotherWay(doc.fyo, deliveredOn, day))
+    )
+      out.push({ line: i + 1, row, day });
+  }
+  return out;
+}
+
+/** The days of delivery on a sale's lines, before an update replaces them. */
+export const deliveredOnLines = (doc: Doc): (string | null)[] =>
+  doc.schemaName === ModelNameEnum.SalesInvoice
+    ? ((doc.items ?? []) as Doc[]).map((row) => deliveredOnOf(row.description))
+    : [];
+
+/**
+ * Issue 321 (agent-dev): an update without `deliveredOn` takes the day off,
+ * and the sale is then judged by the invoice's date. Said, and first in the
+ * note's steps, so that nobody takes VAT off that is right.
+ */
+export function deliveredOnRemoved<
+  T extends { vatOnDirectSale?: { steps: string[]; message: string } }
+>(
+  result: T,
+  before: (string | null)[],
+  doc: Doc,
+  deliveredOn: string | undefined
+): T & {
+  deliveredOnRemoved?: { lines: number[]; days: string[]; message: string };
+} {
+  const now = new Set(deliveredOnLines(doc));
+  const lines = before.flatMap((day, i) =>
+    day && !now.has(day) ? [i + 1] : []
+  );
+  if (deliveredOn || !lines.length) return result;
+  const days = [...new Set(lines.map((l) => String(before[l - 1])))];
+  const message = `The day of delivery ${days.join(
+    ', '
+  )} was on this draft (line ${lines.join(
+    ', '
+  )}), and it can decide the VAT. It was taken off, because deliveredOn wasn't given again. If it still holds, call update_draft_invoice again with it before anything else.`;
+  const note = result.vatOnDirectSale;
+  return {
+    ...result,
+    ...(note
+      ? {
+          vatOnDirectSale: {
+            ...note,
+            message: `${message} ${note.message}`,
+            steps: [message, ...note.steps],
+          },
+        }
+      : {}),
+    deliveredOnRemoved: { lines, days, message },
+  };
+}
+
+/**
+ * Issue 321: a stated day is never dropped without a word, and VAT of an
+ * earlier period than the invoice's is never left out of both returns: also
+ * when a posted shipment says the day, and none was given.
+ */
+export async function deliveredOnSaid(
+  doc: Doc,
+  deliveredOn: string | undefined
+): Promise<{
+  deliveredOnNotKept?: { lines: number[]; message: string };
+  deliveredOnReturn?: string;
+}> {
+  if (doc.schemaName !== ModelNameEnum.SalesInvoice) return {};
+  if (!isVietnamCompany(doc.fyo) || (doc as Invoice).isReturn) return {};
+  const rows = (doc.items ?? []) as Doc[];
+  const lines = rows.flatMap((row, i) =>
+    !deliveredOn || deliveredOnOf(row.description) === deliveredOn
+      ? []
+      : [i + 1]
+  );
+  const where =
+    lines.length === rows.length
+      ? 'this invoice'
+      : `line${lines.length > 1 ? 's' : ''} ${lines.join(', ')}`;
+  const date = vatInvoiceDate(doc);
+  const days = await earlierPeriodDays(doc, date);
+  return {
+    ...(lines.length
+      ? {
+          deliveredOnNotKept: {
+            lines,
+            message: `deliveredOn ${String(
+              deliveredOn
+            )} isn't written on ${where}. It is only kept on a line at 8% invoiced after that rate ended, and on a line with VAT when the company paid VAT another way on that day than on the invoice's date. If the customer should see the day, write it in the line's description.`,
+          },
+        }
+      : {}),
+    ...(days.length
+      ? {
+          deliveredOnReturn: `This VAT is right, and it belongs on the VAT return for the period of delivery (${days.join(
+            ', '
+          )}). Pacioli puts it in the period of the invoice's date (${date}), a period in which the company may no longer make that return. Tell the owner to tell their accountant.`,
+        }
+      : {}),
+  };
+}
+
+/**
+ * The days a sale's lines with VAT were delivered on, by a posted shipment or
+ * as stated, while the company still deducted VAT and no longer did on the
+ * invoice's date.
+ */
+async function earlierPeriodDays(doc: Doc, date: string): Promise<string[]> {
+  const rows = (doc.items ?? []) as Doc[];
+  const withVat = await outputVatTaxes(
+    doc.fyo,
+    rows.map((row) => row.tax)
+  );
+  const days = new Set<string>();
+  for (const row of rows)
+    if (withVat.has(String(row.tax ?? '')))
+      days.add((await saleLineDay(doc, row)).day);
+  const out: string[] = [];
+  for (const day of [...days].sort())
+    if (
+      (await paidAnotherWay(doc.fyo, day, date)) &&
+      (await saleVatOn(doc.fyo, day, date)) === 'owed'
+    )
+      out.push(day);
+  return out;
 }
 
 function cutEnded(issues: FieldIssue[]) {

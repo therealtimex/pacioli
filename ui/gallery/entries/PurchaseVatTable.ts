@@ -44,7 +44,7 @@ const show =
 
 export default defineEntry({
   id: 'purchase-vat-table',
-  title: 'Purchase VAT to check',
+  title: 'VAT to check: purchases',
   group: 'Statements',
   source: 'PurchaseVatTable.vue',
   about:

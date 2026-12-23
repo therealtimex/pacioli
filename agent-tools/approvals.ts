@@ -118,6 +118,7 @@ import {
 import { VatCutNote, vatCutNote } from './vatCut';
 import { VatInCostNote, vatInCostNote } from './vatInCost';
 import { VatNotDeductedNote, vatNotDeductedNote } from './vatNotDeducted';
+import { VatOnDirectSaleNote, vatOnDirectSaleNote } from './vatOnDirectSale';
 import { VatCutLeft, vatCutLeft } from './vatCutLeft';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
 import {
@@ -1692,6 +1693,8 @@ export async function describeApproval(
   // hashed nor signed, and approving stays possible).
   let vatCut: VatCutNote | null = null;
   let vatNotDeducted: VatNotDeductedNote | null = null;
+  // Issue 321: a sale's VAT where VAT is paid on revenue (display only too).
+  let vatOnDirectSale: VatOnDirectSaleNote | null = null;
   // Issue 287: a bill's VAT that is part of its cost (display only too).
   let vatInCost: VatInCostNote | null = null;
   // Issue 264: goods that left at 8 %, on lines at 10 % (display only too).
@@ -1789,6 +1792,8 @@ export async function describeApproval(
     if (open && a.action === 'submit') vatCut = await vatCutNote(doc);
     if (open && a.action === 'submit')
       vatNotDeducted = await vatNotDeductedNote(doc);
+    if (open && a.action === 'submit')
+      vatOnDirectSale = await vatOnDirectSaleNote(doc);
     if (open && a.action === 'submit') vatInCost = await vatInCostNote(doc);
     if (open && a.action === 'submit')
       cutLeft = await vatCutLeft(doc, a.requestedAt);
@@ -1941,6 +1946,7 @@ export async function describeApproval(
     ...(vatWrongSide ? { vatWrongSide } : {}),
     ...(vatCut ? { vatCut } : {}),
     ...(vatNotDeducted ? { vatNotDeducted } : {}),
+    ...(vatOnDirectSale ? { vatOnDirectSale } : {}),
     ...(vatInCost ? { vatInCost } : {}),
     ...(cutLeft ? { vatCutLeft: cutLeft } : {}),
     ...(distributionSplit ? { distributionSplit } : {}),

@@ -488,6 +488,8 @@ export interface Batch {
   vatCutsLeft?: ({ schemaName: string; name: string } & VatCutLeft)[];
   /** Issue 287: its documents with VAT on 133 this company can't deduct. */
   vatsNotDeducted?: ({ schemaName: string; name: string } & VatNotDeducted)[];
+  /** Issue 321: its sales with VAT though it is paid on revenue. */
+  vatsOnDirectSales?: ({ schemaName: string; name: string } & VatOnDirectSale)[];
   /** Issue 287: its bills whose VAT is in the cost. */
   vatsInCost?: ({ schemaName: string; name: string } & VatInCost)[];
   /** Issue 265: its cooperative distributions, the split to be checked. */
@@ -559,6 +561,32 @@ export interface LateBill {
   state: 'open' | 'waiting' | 'incomplete' | 'olderVersion' | 'accountant';
   entries: string[];
   words: { en: string; vi: string; pl: string };
+}
+
+/** Issue 321: the server's note (agent-tools/vatOnDirectSale.ts). */
+export interface VatOnDirectSale {
+  who: 'micro' | 'household' | 'landlord' | 'direct';
+  /** The VAT it books on 33311, in the company's currency. */
+  amount: string;
+  /** The number of the VAT invoice the customer has already. */
+  issued: string | null;
+  /** The day that decides: of delivery when it is known. */
+  date: string;
+  /** Only the accountant can say which VAT it has: change nothing. */
+  ask: 'askMethod' | 'askTaxpayer' | null;
+  /** In the year after the change, when the day of delivery isn't known. */
+  since: { day: string; taxpayer: boolean } | null;
+  /** The till session it was sold in. */
+  till: string | null;
+  /** The recurring template it was drafted from. */
+  template: string | null;
+  /** Its items whose tax puts VAT on every sale; `group`: with one too. */
+  items: {
+    item: string;
+    group: string | null;
+    priceLists: string[];
+    pricingRules: string[];
+  }[];
 }
 
 /** Issue 287: a bill's VAT in its cost (agent-tools/vatInCost.ts). */
@@ -726,6 +754,8 @@ export interface Approval {
   vatCutLeft?: VatCutLeft;
   /** Issue 287: VAT on 133 this company can't deduct; display only. */
   vatNotDeducted?: VatNotDeducted;
+  /** Issue 321: a sale's VAT though it is paid on revenue; display only. */
+  vatOnDirectSale?: VatOnDirectSale;
   /** Issue 287: a bill's VAT in its cost. */
   vatInCost?: VatInCost;
   /** Issue 265: a cooperative's distribution; display only. */
@@ -1643,6 +1673,7 @@ export function approvalRow(a: Approval): ListRow {
   if (a.vatCut?.ended) flags.push('flag.vatCut');
   if (a.vatCutLeft) flags.push('flag.vatCutLeft');
   if (a.vatNotDeducted) flags.push('flag.vatNotDeducted');
+  if (a.vatOnDirectSale) flags.push('flag.vatOnDirectSale');
   if (a.vatInCost?.left.some((l) => l.kind !== 'notReceived'))
     flags.push('flag.vatInCostLeft');
   return {

@@ -31,6 +31,7 @@ import { stockLinksOf } from './stockLinkView';
 import { readTaxRows } from './taxRowRates';
 import { vatCutField } from './vatCut';
 import { vatInCostField } from './vatInCost';
+import { vatOnDirectSaleField } from './vatOnDirectSale';
 import { vatNotDeductedField } from './vatNotDeducted';
 import { vndRateView } from './vndRate';
 
@@ -401,6 +402,8 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     ...(await vatCutField(doc)),
     // Issue 287: VAT a company can't deduct is in the bill's cost.
     ...(await vatInCostField(doc)),
+    // Issue 321: VAT on a sale of a company that pays it on revenue.
+    ...(await vatOnDirectSaleField(doc)),
     outstandingAmount: submitted ? moneyToString(doc.outstandingAmount) : null,
     // Issue #5: a foreign-currency invoice's amounts above are in its
     // currency except outstandingAmount (company currency); the company

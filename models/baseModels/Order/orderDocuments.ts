@@ -20,7 +20,7 @@ import {
   withRows,
 } from 'models/baseModels/Tax/counterpartTax';
 import type { InvoiceLineAsks } from 'models/baseModels/Tax/lineTaxes';
-import { stateDeliveredOn } from 'models/regionalModels/vn/vatCut';
+import { saleLineDay, stateDeliveredOn } from 'models/regionalModels/vn/vatCut';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import { parseCalendarDate } from 'utils/dates';
@@ -301,7 +301,8 @@ export async function draftInvoiceFromOrder(
   const { lineTaxes = [], deliveredOn, microDeductsVat } = input;
   if (lineTaxes.length)
     await input.checkLines?.(
-      (invoice.items ?? []).map((r) => String(r.item ?? ''))
+      (invoice.items ?? []).map((r) => String(r.item ?? '')),
+      (i) => saleLineDay(invoice, invoice.items![i], deliveredOn)
     );
   // Issue 261: the order's taxes, by the same rule as the invoice drafted
   // from its receipt or shipment, so both routes give the same.

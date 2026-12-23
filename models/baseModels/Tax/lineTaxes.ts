@@ -3,6 +3,7 @@
  * document (an order, a shipment, a receipt), which has no lines of its own
  * to give. Refs #256, #258.
  */
+import type { SaleDay } from 'models/regionalModels/vn/deliveryDay';
 
 /** A tax stated for a line, instead of the source document's or the item's. */
 export interface StatedLineTax {
@@ -23,7 +24,11 @@ export interface InvoiceLineAsks {
    * line that doesn't exist is refused here or by the caller: it is skipped
    * below.
    */
-  checkLines?: (items: string[]) => Promise<void>;
+  checkLines?: (
+    items: string[],
+    /** Issue 321: a sale line's day, by its index (saleDay). */
+    dayOf: (index: number) => Promise<SaleDay>
+  ) => Promise<void>;
   /** Issue 258: when a sale's goods or service were delivered. */
   deliveredOn?: string;
 }

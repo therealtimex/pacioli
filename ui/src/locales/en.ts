@@ -765,6 +765,8 @@ export default language({
     'flag.vatCut': '8% VAT has ended',
     'flag.vatCutLeft': '8% VAT may have applied',
     'flag.vatNotDeducted': 'VAT can’t be deducted',
+    'flag.vatOnDirectSale':
+      'VAT added to a sale',
     'flag.vatInCostLeft':
       'Leaves an amount on 3389',
     'vatCut.titleEnded': '8% VAT after the rate ended',
@@ -795,6 +797,54 @@ export default language({
       'It comes from the recurring template {name}: ask your agent to change that too, or the next one is the same.',
     'vatNotDeducted.draft.entry':
       'Ask your agent to put the VAT on the expense or asset account instead of 133. For goods in stock, ask your accountant first.',
+    'vatOnSale.title':
+      'VAT added to a sale',
+    'vatOnSale.see':
+      'See what to do',
+    'vatOnSale.who.direct':
+      'This company is on the direct VAT method, so VAT isn’t added to its prices and a sale has no VAT line.',
+    'vatOnSale.who.micro':
+      'In this company’s tax group, VAT is a percentage of revenue, so it isn’t added to the price and a sale has no VAT line.',
+    'vatOnSale.who.household':
+      'You pay VAT as a percentage of revenue, so it isn’t added to the price and a sale has no VAT line.',
+    'vatOnSale.books':
+      'This invoice books {amount} as VAT owed (33311).',
+    'vatOnSale.booksMany':
+      'These {count} invoices book {amount} in all as VAT owed (33311).',
+    'vatOnSale.since':
+      'If the goods were delivered, or the service completed, before {day}, when you still deducted VAT, this VAT is right. Keep it, and ask your agent to put that day on the invoice. This VAT belongs on the return for the period of delivery: tell your accountant.',
+    'vatOnSale.sinceTaxpayer':
+      'If the goods were delivered, or the service completed, before {day}, when your business was of another type, ask your accountant who gives the invoice for this sale, and with which VAT.',
+    'vatOnSale.askMethod':
+      'Delivered or completed on {day}, when you paid VAT as a percentage of revenue, but invoiced after you began to deduct VAT. Before you change anything, ask your accountant whether this sale’s VAT is a percentage of revenue or the rate on the invoice.',
+    'vatOnSale.askTaxpayer':
+      'Delivered or completed on {day}, but invoiced after a change to or from a household business or a landlord. Before you change anything, ask your accountant who gives the invoice for this sale, and with which VAT.',
+    'vatOnSale.askMethodMany':
+      'Delivered or completed when you paid VAT as a percentage of revenue, but invoiced after you began to deduct VAT. Before you change anything, ask your accountant whether the VAT on these sales is a percentage of revenue or the rate on the invoice.',
+    'vatOnSale.askTaxpayerMany':
+      'Delivered or completed before a change to or from a household business or a landlord, but invoiced after it. Before you change anything, ask your accountant who gives the invoice for these sales, and with which VAT.',
+    'vatOnSale.documentDay':
+      '{name}, delivered {day}',
+    'vatOnSale.issued':
+      'The customer already has invoice {number}. Ask your accountant before you decide: that invoice has to be put right first, and the VAT on it may have to be paid.',
+    'vatOnSale.issuedMany':
+      'For these, the customer already has an invoice. Ask your accountant before you decide: that invoice has to be put right first, and the VAT on it may have to be paid.',
+    'vatOnSale.document':
+      '{name}, invoice {number}',
+    'vatOnSale.reject':
+      'If the customer already has an invoice with VAT, ask your accountant first. If not, reject this, and ask your agent to enter the sale without a tax, at the full price the customer pays.',
+    'vatOnSale.change':
+      'If the customer already has an invoice with VAT, ask your accountant first. If not, ask your agent to enter the sale without a tax, at the full price the customer pays.',
+    'vatOnSale.items':
+      'The item has a tax of its own: your agent takes it off first, and sets the item’s price to that full price. That also changes the price at the till.',
+    'vatOnSale.itemsGroup':
+      'In the item’s group there is a tax too, which your agent can’t change: your agent makes the item again without a group, at that full price, and sells that one from now on.',
+    'vatOnSale.prices':
+      'A price list or pricing rule has an amount for this item too: your agent raises it by the same tax.',
+    'vatOnSale.till':
+      'Till sales are paid and counted, so don’t reject the session for this. Approve it, and give your accountant the list “{list}” in Reports.',
+    'vatOnSale.tillItems':
+      'Ask your agent to take the tax off the items sold and set their price to what the customer pays, so that the next sales are right.',
     'vatInCost.title':
       'VAT in the cost',
     'vatInCost.is':
@@ -887,13 +937,13 @@ export default language({
     'vatMethodRow.note.vat': 'Made as if this company deducts VAT.',
     'vatMethodRow.note.cit':
       'If this company is on the direct VAT method, the VAT on its purchases belongs in the costs, and this tax may be too high.',
-    'nav.purchaseVat': 'Purchase VAT to check',
+    'nav.purchaseVat': 'VAT to check',
     'nav.about.purchaseVat':
-      'Posted purchases whose VAT is in the wrong place for your VAT method.',
-    'purchaseVat.title': 'Purchase VAT to check',
+      'Posted purchases and sales whose VAT isn’t right for how you pay VAT.',
+    'purchaseVat.title': 'VAT to check',
     'purchaseVat.intro':
-      'For your accountant: posted purchases whose VAT isn’t where your VAT method puts it. Nothing is changed by itself.',
-    'purchaseVat.none': 'Every posted purchase has its VAT in the right place.',
+      'For your accountant: posted purchases and sales whose VAT isn’t right for how you pay VAT. Nothing is changed by itself.',
+    'purchaseVat.none': 'There is no posted purchase or sale with VAT to check.',
     'purchaseVat.toCost': 'VAT to move into the cost',
     'purchaseVat.balance': 'Account 133 now has {amount}.',
     'purchaseVat.lower':
@@ -902,7 +952,7 @@ export default language({
       'Account 133 also has VAT from before {date}, so its balance doesn’t show what was already moved. Look for entries that aren’t linked to a purchase, so that nothing is moved twice.',
     'purchaseVat.steps': 'What to do',
     'purchaseVat.askFirst':
-      'First three questions: was the 01/GTGT of its month or quarter filed? Is the month closed? Is that year’s income tax return filed? With one yes, your accountant decides, and nothing is cancelled.',
+      'First three questions: was the VAT return of its month or quarter filed? Is the month closed? Is that year’s income tax return filed? With one yes, your accountant decides, and nothing is cancelled.',
     'purchaseVat.again':
       'Three times no: cancel the bill (its payments and debit notes first; its receipt stays), and record it again as the supplier printed it, with its own dates. The VAT then goes into the cost.',
     'purchaseVat.entry':
@@ -940,15 +990,71 @@ export default language({
     'purchaseVat.closed': 'Month closed',
     'purchaseVat.lessNote': 'less debit note',
     'vatMethodRow.purchases.direct.one':
-      '{count} posted purchase keeps its VAT ({amount}) on account 133. After you save, it is listed under “Purchase VAT to check” in Reports.',
+      '{count} posted purchase keeps its VAT ({amount}) on account 133. After you save, it is listed under “VAT to check” in Reports.',
     'vatMethodRow.purchases.direct.other':
-      '{count} posted purchases keep their VAT ({amount}) on account 133. After you save, they are listed under “Purchase VAT to check” in Reports.',
+      '{count} posted purchases keep their VAT ({amount}) on account 133. After you save, they are listed under “VAT to check” in Reports.',
     'vatMethodRow.purchases.deduction.one':
-      '{count} posted purchase keeps its VAT ({amount}) in its cost. After you save, it is listed under “Purchase VAT to check” in Reports.',
+      '{count} posted purchase keeps its VAT ({amount}) in its cost. After you save, it is listed under “VAT to check” in Reports.',
     'vatMethodRow.purchases.deduction.other':
-      '{count} posted purchases keep their VAT ({amount}) in their cost. After you save, they are listed under “Purchase VAT to check” in Reports.',
+      '{count} posted purchases keep their VAT ({amount}) in their cost. After you save, they are listed under “VAT to check” in Reports.',
     'purchaseVat.count.one': '{count} document, {amount} of VAT.',
     'purchaseVat.count.other': '{count} documents, {amount} of VAT.',
+    'salesVat.title':
+      'Sales with VAT added',
+    'salesVat.why':
+      'On their day you paid VAT as a percentage of revenue, so this VAT isn’t owed in this way.',
+    'salesVat.askFirst':
+      'First three questions for each sale: does the customer have an invoice with VAT? Was the VAT return of its month or quarter filed? Is the month closed? With one yes, your accountant decides, and nothing is cancelled.',
+    'salesVat.again':
+      'Three times no, and not sold at the till: cancel the sale (its payments and credit notes first). Record it again without a tax, at the full price the customer paid, and then its payment.',
+    'salesVat.entry':
+      'Otherwise your accountant can make an entry in an open month of the same financial year: debit 33311, credit 511, for the VAT shown. It is linked to the sale, which takes it off this list.',
+    'salesVat.entrySession':
+      'For a till session one entry is enough, linked to any one of its sales.',
+    'salesVat.ownVat':
+      'The VAT you do owe, your percentage of the full price, is a second entry: debit 511, credit 33311.',
+    'salesVat.issued':
+      'If the customer has an invoice with VAT, make no entry yet. That invoice has to be put right first, and the VAT on it may have to be paid.',
+    'salesVat.earlierYear':
+      'If the sale’s financial year has ended, your accountant decides how that year’s return is corrected.',
+    'salesVat.items':
+      'These items still put VAT on the next sale. Ask your agent to take the tax off and set the price to what the customer pays. An amount in a price list or a pricing rule goes up by the same tax.',
+    'salesVat.item':
+      '{item}: without {tax}, at {rate}',
+    'salesVat.itemNoPrice':
+      '{item}: without {tax}',
+    'salesVat.itemGroup':
+      'Its group {group} has a tax too: your agent makes this item again without a group, at this price.',
+    'salesVat.since':
+      'If a sale’s goods were delivered, or its service completed, before {day}, when you still deducted VAT, its VAT is right: leave the sale as it is. It stays on this list. Its VAT belongs on the return for the period of delivery: tell your accountant.',
+    'salesVat.sinceTaxpayer':
+      'If a sale’s goods were delivered, or its service completed, before {day}, when your business was of another type, leave the sale as it is. Ask your accountant who gives the invoice for it, and with which VAT.',
+    'salesVat.askedTitle':
+      'Ask your accountant first',
+    'salesVat.others':
+      'The other sales',
+    'salesVat.othersSteps':
+      'What to do with the other sales',
+    'salesVat.askRow':
+      'ask your accountant first',
+    'salesVat.customer':
+      'Customer',
+    'salesVat.session':
+      'Till session {name}',
+    'salesVat.hasInvoice':
+      'customer has invoice {number}',
+    'salesVat.lessNote':
+      'less credit note',
+    'salesVat.yearEnded':
+      'Financial year ended',
+    'salesVat.count.one':
+      '{count} row, {amount} of VAT.',
+    'salesVat.count.other':
+      '{count} rows, {amount} of VAT.',
+    'salesVat.sales.one':
+      '{count} sale; an entry can link',
+    'salesVat.sales.other':
+      '{count} sales; an entry can link',
     'vatCutRow.title':
       '8% VAT rate',
     'vatCutRow.applies':
@@ -10640,6 +10746,10 @@ export default language({
       'Item {item} has the tax template {tax} by default, which is for sales. For this purchase, choose a purchase tax template.',
     'draft.lineRefusal.itemDefaultTaxSaleNone':
       'Item {item} has the tax template {tax} by default, which is for purchases. For this sale, choose a sales tax template.',
+    'draft.lineRefusal.itemTaxOnRevenue':
+      'Item {item} has the tax template {tax} of its own, but you pay VAT as a percentage of revenue, so a sale has no VAT line. Don’t choose another tax. Ask your agent to take the tax off this item and set its price to what the customer pays. That also changes its price at the till.',
+    'draft.lineRefusal.itemTaxOnRevenueGroup':
+      'Item {item} sells with the tax template {tax}, and its item group {group} has a tax your agent can’t change, but you pay VAT as a percentage of revenue, so a sale has no VAT line. Don’t choose another tax. Ask your agent to make this item again without a group, at the price the customer pays.',
     'draft.lineRefusal.itemDefaultTax':
       'Item {item} has the tax template {tax} by default, and the books put it on every line of this item. Choose {tax}, or another tax template, for this line.',
     'draft.lineRefusal.discountsOff': 'Pricing rule {rule} gives this item a discount, but discounts are off in this company’s accounting settings, so this line can’t be saved. Ask your agent to turn discounts on, with a discount account, or to disable the rule.',

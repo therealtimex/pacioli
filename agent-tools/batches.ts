@@ -205,6 +205,7 @@ import {
 import { VatCutNote, vatCutNote } from './vatCut';
 import { VatInCostNote, vatInCostNote } from './vatInCost';
 import { VatNotDeductedNote, vatNotDeductedNote } from './vatNotDeducted';
+import { VatOnDirectSaleNote, vatOnDirectSaleNote } from './vatOnDirectSale';
 import { VatCutLeft, vatCutLeft } from './vatCutLeft';
 import {
   ExportError,
@@ -1954,6 +1955,11 @@ export async function describeBatch(
     schemaName: string;
     name: string;
   } & VatNotDeductedNote)[] = [];
+  // Issue 321: as the single approval's vatOnDirectSale.
+  const vatsOnDirectSales: ({
+    schemaName: string;
+    name: string;
+  } & VatOnDirectSaleNote)[] = [];
   // Issue 287: as the single approval's vatInCost.
   const vatsInCost: ({ schemaName: string; name: string } & VatInCostNote)[] =
     [];
@@ -2011,6 +2017,8 @@ export async function describeBatch(
       if (left) vatCutsLeft.push({ schemaName, name, ...left });
       const vat = await vatNotDeductedNote(doc);
       if (vat) vatsNotDeducted.push({ schemaName, name, ...vat });
+      const onSale = await vatOnDirectSaleNote(doc);
+      if (onSale) vatsOnDirectSales.push({ schemaName, name, ...onSale });
       const inCost = await vatInCostNote(doc);
       if (inCost) vatsInCost.push({ schemaName, name, ...inCost });
       const split = undecidedOrApproved
@@ -2247,6 +2255,7 @@ export async function describeBatch(
     ...(vatCuts.length ? { vatCuts } : {}),
     ...(vatCutsLeft.length ? { vatCutsLeft } : {}),
     ...(vatsNotDeducted.length ? { vatsNotDeducted } : {}),
+    ...(vatsOnDirectSales.length ? { vatsOnDirectSales } : {}),
     ...(vatsInCost.length ? { vatsInCost } : {}),
     ...(distributionSplits.length ? { distributionSplits } : {}),
     ...(memberAgreementsMissing.length ? { memberAgreementsMissing } : {}),

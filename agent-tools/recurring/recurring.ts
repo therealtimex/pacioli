@@ -43,6 +43,7 @@ import { ToolContext, WriteTool } from '../types';
 import { VAT_CUT_ENDED, recurringCutRefusal, vatCutNote } from '../vatCut';
 import { vatInCostNote } from '../vatInCost';
 import { vatNotDeductedNote } from '../vatNotDeducted';
+import { vatOnDirectSaleNote } from '../vatOnDirectSale';
 import {
   describeSchedule,
   Frequency,
@@ -671,10 +672,14 @@ export async function draftPeriod(
       skipDocumentCache: true,
     });
     const inCost = await vatInCostNote(drafted);
+    // Its steps with it: this answer is where the agent gets them.
+    const onSale = await vatOnDirectSaleNote(drafted);
     const notes = [
       t.documentType === 'JournalEntry' ? null : await vatCutNote(drafted),
       // Issue 287: VAT on 133, or a bill that leaves something on 3389.
       await vatNotDeductedNote(drafted),
+      // Issue 321: VAT on a sale of a company that pays it on revenue.
+      onSale && { message: [onSale.message, ...onSale.steps].join(' ') },
       inCost?.left.length || inCost?.earlierYear ? inCost : null,
     ].filter((n): n is NonNullable<typeof n> => n !== null);
     return {

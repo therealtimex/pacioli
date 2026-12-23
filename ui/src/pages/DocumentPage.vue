@@ -21,6 +21,7 @@ import {
   type LateBill,
   type VatInCost,
   type VatNotDeducted,
+  type VatOnDirectSale,
   type VatCutNote,
 } from '../lib/view';
 import { documentEnteredUnits } from '../lib/catalog';
@@ -84,6 +85,7 @@ import VatCutNotice from '../components/VatCutNotice.vue';
 import LateBillsNotice from '../components/LateBillsNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
+import VatOnDirectSaleNotice from '../components/VatOnDirectSaleNotice.vue';
 import { isVietnam } from '../lib/vatReturn';
 import type { EInvoiceOne } from '../lib/einvoices';
 
@@ -125,6 +127,11 @@ const vatInCost = computed(
 /** Issue 287: the VAT it puts on 133, which this company can't deduct. */
 const vatNotDeducted = computed(
   () => doc.data.value?.document?.vatNotDeducted as VatNotDeducted | undefined
+);
+/** Issue 321: its VAT, though this company pays VAT on revenue. */
+const vatOnDirectSale = computed(
+  () =>
+    doc.data.value?.document?.vatOnDirectSale as VatOnDirectSale | undefined
 );
 /** Issue 201: the loyalty points a return gives back; none once cancelled. */
 const pointsBack = computed(() => {
@@ -509,6 +516,14 @@ const printing = printState();
         context="draft"
       />
       <LateBillsNotice v-if="lateBill" :bills="[lateBill]" own />
+      <!-- Issue 321: VAT on a sale, though it is paid on revenue. -->
+      <VatOnDirectSaleNotice
+        v-if="state === 'draft' && vatOnDirectSale"
+        :notes="[vatOnDirectSale]"
+        :status="approvedAlready ? 'approved' : undefined"
+        :currency="session.company?.currency ?? null"
+        context="draft"
+      />
       <Notice v-if="state === 'cancelled'" level="note">{{
         t('docPage.cancelled')
       }}</Notice>

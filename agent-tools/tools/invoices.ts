@@ -85,8 +85,20 @@ import {
   assertSaleInCut,
   deliveredOnInput,
   deliveredOnIssues,
+  deliveredOnLines,
+  deliveredOnRemoved,
+  deliveredOnSaid,
 } from '../vatCut';
 import { WriteTool } from '../types';
+import { noDeductionOn } from '../vatNotDeducted';
+import {
+  ASK_ITEM,
+  askAccountant,
+  deliveredBefore,
+  itemStep,
+  itemsWithVat,
+  whyNoVat,
+} from '../vatOnDirectSale';
 import { paymentSubmitResult } from './payments';
 import { assertSettlementCovered } from './settlement';
 import {
@@ -109,7 +121,13 @@ import {
   ruleExpectation,
 } from './pricingApply';
 import { withDbTransaction } from 'models/dbTransaction';
-import { stateDeliveredOn } from 'models/regionalModels/vn/vatCut';
+import {
+  onRevenueSince,
+  saleDay,
+  saleVatOn,
+} from 'models/regionalModels/vn/deliveryDay';
+import type { SaleDay } from 'models/regionalModels/vn/deliveryDay';
+import { shipmentDay, stateDeliveredOn } from 'models/regionalModels/vn/vatCut';
 import { defaultGstExportFor } from 'models/regionalModels/in/exports';
 import type { GstExportType } from 'models/regionalModels/in/exports';
 import { loyaltyAmountOf, redeemableLoyaltyPoints } from 'models/helpers';
@@ -405,6 +423,8 @@ export interface InvoiceContent {
   invoiceDate?: string | null;
   /** Issue 258: when a sale was delivered (stateDeliveredOn). */
   deliveredOn?: string;
+  /** Issue 321: an item's posted shipment's day, on a draft of one. */
+  shippedOn?: Map<string, string>;
   receivedByPeppol?: boolean;
   supplierDocumentUuid?: string | null;
   party: string;
@@ -601,6 +621,18 @@ async function itemDefaultTax(fyo: Fyo, item: Record<string, unknown>) {
   return (group?.tax as string) || null;
 }
 
+/** A sale's date and a line's day; `known`: not only the invoice's date. */
+export interface SaleOn {
+  date: string;
+  day: string;
+  known: boolean;
+}
+export const saleOf = (day: SaleDay, date: string): SaleOn => ({
+  date,
+  day: day.day,
+  known: day.of !== 'invoice',
+});
+
 /**
  * What is wrong with a line's tax, or null: none given though its item has a
  * default (the core would put it back), or a template that doesn't exist.
@@ -618,9 +650,13 @@ export async function lineTaxIssue(
     date: string;
     /** A sale's shipment, when it is drafted from one. */
     shipmentDate?: string;
+    /** Issue 321: the day stated for a sale. */
+    deliveredOn?: string;
     party?: string | null;
     currency?: string | null;
-  }
+  },
+  /** A sale's date and its line's day, for an order's or a quote's lines. */
+  saleOn?: SaleOn
 ): Promise<FieldIssue | null> {
   if (tax)
     return (await fyo.db.exists('Tax', tax))
@@ -634,6 +670,40 @@ export async function lineTaxIssue(
   const defaultTax = item && (await itemDefaultTax(fyo, item));
   if (!defaultTax) return null;
   const carries = `Item "${itemName}" carries default tax template "${defaultTax}", which `;
+  // Issue 321: no template fits where VAT is paid on revenue.
+  const sale =
+    invoice && schemaSide(invoice.schemaName) === 'sales'
+      ? saleOf(saleDay({ ...invoice, invoiceDate: invoice.date }), invoice.date)
+      : saleOn;
+  const vat = sale ? await saleVatOn(fyo, sale.day, sale.date) : 'owed';
+  const [withVat] = vat === 'owed' ? [] : await itemsWithVat(fyo, [itemName]);
+  // Which VAT it has isn't ours to say.
+  if (sale && withVat && (vat === 'askMethod' || vat === 'askTaxpayer'))
+    return {
+      field,
+      message: `${carries}the core applies to every line of this item. ${askAccountant(
+        vat,
+        sale
+      )} Don't change the item for this sale.`,
+    };
+  const who = sale && withVat ? await noDeductionOn(fyo, sale.day) : null;
+  const since =
+    sale && who && !sale.known ? await onRevenueSince(fyo, sale.date) : null;
+  if (who && withVat)
+    return {
+      field,
+      message: `${carries}the core applies to every line of this item. ${whyNoVat(
+        who
+      )} Don't name another template. ${
+        since ? `${deliveredBefore(since, 'name the tax on the line')} ` : ''
+      }${ASK_ITEM} ${itemStep(withVat)}`,
+      code: withVat.group ? 'ITEM_TAX_ON_REVENUE_GROUP' : 'ITEM_TAX_ON_REVENUE',
+      params: {
+        item: itemName,
+        tax: defaultTax,
+        ...(withVat.group ? { group: withVat.group } : {}),
+      },
+    };
   if (!invoice)
     return {
       field,
@@ -972,6 +1042,8 @@ export async function validateContent(
       {
         schemaName,
         date: input.date,
+        shipmentDate: input.shippedOn?.get(line.item),
+        deliveredOn: input.deliveredOn,
         party: input.party,
       }
     );
@@ -1565,7 +1637,7 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
     name: isSales ? 'create_draft_sales_invoice' : 'create_draft_purchase_invoice',
     kind: 'write',
     description: isSales
-      ? "Create a DRAFT sales invoice (posts nothing). Rate and tax are required per line; the result shows the computed net total, taxes, grand total and contentHash. To post it: request_approval, wait for the approver, then submit_document. Issue 245: a discount off the whole invoice, before tax, is discountAmount or discountPercent (discounts must be on for the company; a discount after tax is refused, DISCOUNT_AFTER_TAX_NOT_HERE); the answer's `discount` shows it."
+      ? "Create a DRAFT sales invoice (posts nothing). Rate and tax are required per line; the result shows the computed net total, taxes, grand total and contentHash. To post it: request_approval, wait for the approver, then submit_document. Issue 245: a discount off the whole invoice, before tax, is discountAmount or discountPercent (discounts must be on for the company; a discount after tax is refused, DISCOUNT_AFTER_TAX_NOT_HERE); the answer's `discount` shows it. Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees."
       : 'Create a DRAFT purchase invoice (supplier bill; posts nothing). Rate and tax are required per line; the result shows the computed totals and contentHash. To post it: request_approval, wait for the approver, then submit_document. Issue 237: when the bill looks like another (a possible duplicate), the answer has `controlFindings` (each: rule, strength, the other documents, what matched, reason in en/vi): a warning, never a refusal; tell the Human. Absent when there is none. When the check could not run, `controlFindingsUnavailable` ("control findings unavailable: <code>") instead: the draft is saved all the same; say the check did not run. Issue 287, Vietnam: the answer may carry `vatInCost` (this company can\'t deduct the bill\'s VAT, so it is part of the cost; keep the lines and the VAT as the supplier printed them): tell the Human its message, and act on its `left` before request_approval.',
     input: isSales ? salesInput : purchaseInput,
     async run(ctx, input: Record<string, unknown>, call) {
@@ -1575,7 +1647,16 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
         const existing = await loadRaw(fyo, schemaName, call.reference.name);
         if (existing) {
           const doc = await loadDoc(fyo, schemaName, call.reference.name, 'idempotencyKey');
-          return { result: await serializeInvoice(fyo, doc), reference: call.reference };
+          return {
+            result: {
+              ...(await serializeInvoice(fyo, doc)),
+              ...(await deliveredOnSaid(
+                doc,
+                input.deliveredOn as string | undefined
+              )),
+            },
+            reference: call.reference,
+          };
         }
       }
 
@@ -1629,6 +1710,7 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
       return {
         result: {
           ...(await serializeInvoice(fyo, saved)),
+          ...(await deliveredOnSaid(saved, content.deliveredOn)),
           rates: withRuleEffects(rates, content),
           // Issue 237: a warning, never a refusal; absent with none.
           ...(await withControlFindings(fyo, { schemaName, name })),
@@ -1740,7 +1822,7 @@ export const updateDraftInvoice: WriteTool = {
   name: 'update_draft_invoice',
   kind: 'write',
   description:
-    "Replace the content of a DRAFT sales or purchase invoice (party, date, all lines, and issue 245's discount off the whole invoice: give discountAmount or discountPercent again to keep it; left out, the discount is removed). Posts nothing. Any approval for the previous content becomes stale (listed in approvalsInvalidated); request a new approval before submitting. For a purchase invoice the answer has `controlFindings` when it looks like another bill (issue 237), or `controlFindingsUnavailable` when the check could not run, as create_draft_purchase_invoice does. Issue 287, Vietnam: the answer may carry `vatInCost` (this company can't deduct the bill's VAT, so it is part of the cost; keep the lines and the VAT as the supplier printed them): tell the Human its message, and act on its `left` before request_approval.",
+    "Replace the content of a DRAFT sales or purchase invoice (party, date, all lines, and issue 245's discount off the whole invoice: give discountAmount or discountPercent again to keep it; left out, the discount is removed). Posts nothing. Any approval for the previous content becomes stale (listed in approvalsInvalidated); request a new approval before submitting. For a purchase invoice the answer has `controlFindings` when it looks like another bill (issue 237), or `controlFindingsUnavailable` when the check could not run, as create_draft_purchase_invoice does. Issue 287, Vietnam: the answer may carry `vatInCost` (this company can't deduct the bill's VAT, so it is part of the cost; keep the lines and the VAT as the supplier printed them): tell the Human its message, and act on its `left` before request_approval. Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees.",
   input: updateInput,
   async run(ctx, input: InferShape<typeof updateInput.shape>, call) {
     const { fyo } = ctx;
@@ -1772,8 +1854,17 @@ export const updateDraftInvoice: WriteTool = {
 
     const content = contentFrom(schemaName, input as Record<string, unknown>);
     if (doc.currency === 'VND') content.storedRate = Number(doc.exchangeRate);
+    // Issue 321: where the goods of this draft left on a posted shipment.
+    if (schemaName === SALES_INVOICE && (doc.order || doc.backReference)) {
+      content.shippedOn = new Map();
+      for (const row of (doc.items ?? []) as Doc[]) {
+        const day = await shipmentDay(fyo, doc, row);
+        if (day) content.shippedOn.set(String(row.item), day);
+      }
+    }
     const rates = await validateContent(fyo, schemaName, content, 'account');
     const hashBefore = documentHash(doc);
+    const daysBefore = deliveredOnLines(doc);
 
     // #47 (lead r68): a draft made from an order keeps its order and each
     // line's order line while the line stays the same item; anything else
@@ -1978,7 +2069,13 @@ export const updateDraftInvoice: WriteTool = {
 
     return {
       result: {
-        ...(await serializeInvoice(fyo, saved)),
+        ...deliveredOnRemoved(
+          await serializeInvoice(fyo, saved),
+          daysBefore,
+          saved,
+          content.deliveredOn
+        ),
+        ...(await deliveredOnSaid(saved, content.deliveredOn)),
         changed: hashBefore !== hashAfter,
         approvalsInvalidated,
         rates: withRuleEffects(rates, content),

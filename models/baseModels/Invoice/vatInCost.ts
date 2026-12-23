@@ -149,6 +149,18 @@ export interface VatInCost {
  */
 export async function vatInCostOf(invoice: Invoice): Promise<VatInCost | null> {
   if (!(await vatGoesToCost(invoice))) return null;
+  const rows = await deductibleRows(invoice);
+  return rows.size ? await taxRowShares(invoice, rows) : null;
+}
+
+/**
+ * The shares of these tax rows (by index), as above; also a sale's (issue
+ * 321). Null when none of them can be shared.
+ */
+export async function taxRowShares(
+  invoice: Invoice,
+  rows: Set<number>
+): Promise<VatInCost | null> {
   // What the lines and the tax rows post, in the company's currency
   // (PurchaseInvoice.buildPosting).
   await invoice.loadTaxBase();
@@ -163,8 +175,6 @@ export async function vatInCostOf(invoice: Invoice): Promise<VatInCost | null> {
       (r, j) => fx?.taxes[j] ?? r.amount!.mul(rate)
     ),
   };
-  const rows = await deductibleRows(invoice);
-  if (!rows.size) return null;
   const { fyo } = invoice;
   const zero = fyo.pesa(0);
   const items = invoice.items ?? [];

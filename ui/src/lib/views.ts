@@ -581,6 +581,36 @@ export interface PurchaseVatView {
   earlierVatBefore?: string;
 }
 
+/** Issue 321: agent-tools/salesVatCheck.ts, as get_sales_vat_check. */
+export interface SalesVatRow {
+  schemaName: string;
+  name: string;
+  date: string;
+  party: string | null;
+  amount: string;
+  notes: string[];
+  closed: boolean;
+  earlierYear: boolean;
+  /** The number of the VAT invoice the customer has. */
+  issued: string | null;
+  /** Only the accountant can say which VAT it has. */
+  ask: 'askMethod' | 'askTaxpayer' | null;
+  /** In the year after the change, when the day of delivery isn't known. */
+  since: { day: string; taxpayer: boolean } | null;
+  /** A till session's: how many, and the one an entry can link. */
+  sales?: { count: number; link: string };
+}
+export interface SalesVatView {
+  rows: SalesVatRow[];
+  total: string;
+  items: {
+    item: string;
+    tax: string;
+    group: string | null;
+    fullRate: string | null;
+  }[];
+}
+
 export interface VatListView {
   /** issue 287: the owner hasn't saved the VAT method. */
   vatMethodNotSaved?: { message: string; before?: string };

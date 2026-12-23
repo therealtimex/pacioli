@@ -70,6 +70,7 @@
  *       &adjustmentUp&takenOver&investmentOffset&refundRequested
  *                                                get_vat_return (#109)
  *   GET /api/view/purchase-vat?format              get_purchase_vat_check (#287)
+ *                                                  and get_sales_vat_check (#321)
  *   GET /api/view/invoicenow-older-identity?party  #120 inf0 (lic): one
  *                                                party's older invoices whose
  *                                                UEN the owner confirms
@@ -3466,13 +3467,24 @@ const ROUTES: Record<
   },
 
   // Issue 287: the tool's answer as it is; csv for the page's download.
+  // Issue 321: the sales side beside it, on the same page and in one file.
   async 'purchase-vat'(fyo, query) {
     const q = parse<InferShape<typeof purchaseVatQuery.shape>>(
       purchaseVatQuery,
       query
     );
+    const purchaseVat = await read(fyo, 'get_purchase_vat_check', defined(q));
+    const salesVat = await read(fyo, 'get_sales_vat_check', defined(q));
+    if (q.format !== 'csv') return { purchaseVat, salesVat };
+    const [bills, sales] = [purchaseVat, salesVat] as {
+      rowCount: number;
+      csv: string;
+    }[];
     return {
-      purchaseVat: await read(fyo, 'get_purchase_vat_check', defined(q)),
+      purchaseVat: {
+        rowCount: bills.rowCount + sales.rowCount,
+        csv: `${bills.csv}${sales.csv}`,
+      },
     };
   },
 

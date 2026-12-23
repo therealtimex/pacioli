@@ -735,6 +735,8 @@ export default language({
     'flag.vatCut': 'Hết thuế suất 8%',
     'flag.vatCutLeft': 'Có thể phải là 8%',
     'flag.vatNotDeducted': 'Thuế GTGT không khấu trừ',
+    'flag.vatOnDirectSale':
+      'Hóa đơn bán ra có thuế GTGT',
     'flag.vatInCostLeft':
       'Để lại số dư trên 3389',
     'vatCut.titleEnded': 'Thuế GTGT 8% sau khi đã hết hiệu lực',
@@ -766,6 +768,54 @@ export default language({
       'Chứng từ này lập từ mẫu định kỳ {name}: hãy bảo trợ lý sửa cả mẫu đó, nếu không lần sau sẽ lại như vậy.',
     'vatNotDeducted.draft.entry':
       'Hãy bảo trợ lý ghi khoản thuế GTGT vào tài khoản chi phí hoặc tài sản thay cho tài khoản 133. Với hàng tồn kho, hãy hỏi kế toán trước.',
+    'vatOnSale.title':
+      'Hóa đơn bán ra có cộng thuế GTGT',
+    'vatOnSale.see':
+      'Xem cách xử lý',
+    'vatOnSale.who.direct':
+      'Công ty tính thuế GTGT theo phương pháp trực tiếp nên giá bán không cộng thêm thuế và hóa đơn bán ra không có dòng thuế GTGT.',
+    'vatOnSale.who.micro':
+      'Theo nhóm thuế của công ty, thuế GTGT tính theo tỷ lệ % trên doanh thu nên giá bán không cộng thêm thuế và hóa đơn bán ra không có dòng thuế GTGT.',
+    'vatOnSale.who.household':
+      'Hộ, cá nhân kinh doanh nộp thuế GTGT theo tỷ lệ % trên doanh thu nên giá bán không cộng thêm thuế và hóa đơn bán ra không có dòng thuế GTGT.',
+    'vatOnSale.books':
+      'Hóa đơn này ghi {amount} vào thuế GTGT phải nộp (33311).',
+    'vatOnSale.booksMany':
+      '{count} hóa đơn này ghi tổng cộng {amount} vào thuế GTGT phải nộp (33311).',
+    'vatOnSale.since':
+      'Nếu hàng đã giao hoặc dịch vụ đã hoàn thành trước ngày {day}, khi bạn còn khấu trừ thuế GTGT, thì số thuế này đúng. Hãy giữ nguyên và bảo trợ lý ghi ngày giao lên hóa đơn. Số thuế này thuộc tờ khai của kỳ giao hàng: hãy báo cho kế toán.',
+    'vatOnSale.sinceTaxpayer':
+      'Nếu hàng đã giao hoặc dịch vụ đã hoàn thành trước ngày {day}, khi cơ sở của bạn còn thuộc loại hình khác, hãy hỏi kế toán xem ai lập hóa đơn cho lần bán này và ghi thuế GTGT thế nào.',
+    'vatOnSale.askMethod':
+      'Hàng giao hoặc dịch vụ hoàn thành ngày {day}, khi bạn còn nộp thuế GTGT theo tỷ lệ % trên doanh thu, nhưng hóa đơn lập sau khi bạn chuyển sang khấu trừ thuế. Trước khi thay đổi, hãy hỏi kế toán xem thuế GTGT của lần bán này tính theo tỷ lệ % trên doanh thu hay theo thuế suất trên hóa đơn.',
+    'vatOnSale.askTaxpayer':
+      'Hàng giao hoặc dịch vụ hoàn thành ngày {day}, nhưng hóa đơn lập sau khi chuyển giữa công ty và hộ kinh doanh hoặc cá nhân cho thuê. Trước khi thay đổi, hãy hỏi kế toán xem ai lập hóa đơn cho lần bán này và ghi thuế GTGT thế nào.',
+    'vatOnSale.askMethodMany':
+      'Hàng giao hoặc dịch vụ hoàn thành khi bạn còn nộp thuế GTGT theo tỷ lệ % trên doanh thu, nhưng hóa đơn lập sau khi bạn chuyển sang khấu trừ thuế. Trước khi thay đổi, hãy hỏi kế toán xem thuế GTGT của các lần bán này tính theo tỷ lệ % trên doanh thu hay theo thuế suất trên hóa đơn.',
+    'vatOnSale.askTaxpayerMany':
+      'Hàng giao hoặc dịch vụ hoàn thành trước khi chuyển giữa công ty và hộ kinh doanh hoặc cá nhân cho thuê, nhưng hóa đơn lập sau đó. Trước khi thay đổi, hãy hỏi kế toán xem ai lập hóa đơn cho các lần bán này và ghi thuế GTGT thế nào.',
+    'vatOnSale.documentDay':
+      '{name}, giao ngày {day}',
+    'vatOnSale.issued':
+      'Khách đã nhận hóa đơn số {number}. Hãy hỏi kế toán trước khi quyết định: phải điều chỉnh hoặc thay thế hóa đơn đó trước, và có thể vẫn phải nộp số thuế ghi trên hóa đơn.',
+    'vatOnSale.issuedMany':
+      'Với các chứng từ này, khách đã nhận hóa đơn. Hãy hỏi kế toán trước khi quyết định: phải điều chỉnh hoặc thay thế hóa đơn đó trước, và có thể vẫn phải nộp số thuế ghi trên hóa đơn.',
+    'vatOnSale.document':
+      '{name}, hóa đơn số {number}',
+    'vatOnSale.reject':
+      'Nếu khách đã nhận hóa đơn có thuế GTGT, hãy hỏi kế toán trước. Nếu chưa, hãy từ chối và bảo trợ lý nhập lại không có thuế, theo đúng tổng số tiền khách trả.',
+    'vatOnSale.change':
+      'Nếu khách đã nhận hóa đơn có thuế GTGT, hãy hỏi kế toán trước. Nếu chưa, hãy bảo trợ lý nhập lại không có thuế, theo đúng tổng số tiền khách trả.',
+    'vatOnSale.items':
+      'Mặt hàng có thuế riêng: trợ lý bỏ thuế đó trước và đặt giá mặt hàng bằng tổng số tiền đó. Giá tại quầy cũng thay đổi theo.',
+    'vatOnSale.itemsGroup':
+      'Nhóm của mặt hàng cũng có thuế mà trợ lý không đổi được: trợ lý tạo lại mặt hàng không thuộc nhóm nào, theo giá đủ khách trả, và từ nay bán mặt hàng mới đó.',
+    'vatOnSale.prices':
+      'Bảng giá hoặc chính sách giá cũng có số tiền cho mặt hàng này: trợ lý tăng số tiền đó thêm đúng phần thuế.',
+    'vatOnSale.till':
+      'Khách đã trả tiền và quầy đã kiểm đếm tiền, nên đừng từ chối ca bán hàng vì lý do này. Hãy duyệt, rồi đưa cho kế toán danh sách “{list}” trong Báo cáo.',
+    'vatOnSale.tillItems':
+      'Hãy bảo trợ lý bỏ thuế của các mặt hàng đã bán và đặt giá bằng số tiền khách trả, để các lần bán sau đúng.',
     'vatInCost.title':
       'Thuế GTGT tính vào chi phí hoặc giá gốc',
     'vatInCost.is':
@@ -858,14 +908,14 @@ export default language({
     'vatMethodRow.note.vat': 'Lập như thể công ty được khấu trừ thuế GTGT.',
     'vatMethodRow.note.cit':
       'Nếu công ty tính thuế GTGT theo phương pháp trực tiếp, thuế GTGT mua vào thuộc chi phí, và số thuế này có thể đang cao hơn mức đúng.',
-    'nav.purchaseVat': 'Thuế GTGT mua vào cần kiểm tra',
+    'nav.purchaseVat': 'Thuế GTGT cần kiểm tra',
     'nav.about.purchaseVat':
-      'Chứng từ mua đã ghi sổ có thuế GTGT chưa đúng chỗ theo phương pháp tính thuế.',
-    'purchaseVat.title': 'Thuế GTGT mua vào cần kiểm tra',
+      'Chứng từ mua và bán đã ghi sổ có thuế GTGT chưa đúng với cách tính thuế của bạn.',
+    'purchaseVat.title': 'Thuế GTGT cần kiểm tra',
     'purchaseVat.intro':
-      'Dành cho kế toán: chứng từ mua đã ghi sổ có thuế GTGT chưa đúng chỗ theo phương pháp tính thuế. Pacioli không tự sửa gì.',
+      'Dành cho kế toán: chứng từ mua và bán đã ghi sổ có thuế GTGT chưa đúng với cách tính thuế của bạn. Pacioli không tự sửa gì.',
     'purchaseVat.none':
-      'Mọi chứng từ mua đã ghi sổ đều có thuế GTGT đúng chỗ.',
+      'Không có chứng từ mua hoặc bán đã ghi sổ nào cần kiểm tra thuế GTGT.',
     'purchaseVat.toCost': 'Thuế GTGT cần chuyển vào chi phí hoặc giá gốc',
     'purchaseVat.balance': 'Tài khoản 133 hiện có {amount}.',
     'purchaseVat.lower':
@@ -874,7 +924,7 @@ export default language({
       'Tài khoản 133 còn có thuế GTGT của thời gian trước ngày {date}, nên số dư không cho biết khoản nào đã được chuyển. Hãy tìm các bút toán chưa liên kết với chứng từ mua để không chuyển hai lần.',
     'purchaseVat.steps': 'Cách xử lý',
     'purchaseVat.askFirst':
-      'Trước hết, ba câu hỏi: đã nộp tờ khai 01/GTGT của tháng hoặc quý đó chưa? Tháng đó đã khóa sổ chưa? Đã nộp quyết toán thuế thu nhập của năm đó chưa? Nếu có một câu trả lời là “rồi”, kế toán quyết định và không hủy chứng từ nào.',
+      'Trước hết, ba câu hỏi: đã nộp tờ khai thuế GTGT của tháng hoặc quý đó chưa? Tháng đó đã khóa sổ chưa? Đã nộp quyết toán thuế thu nhập của năm đó chưa? Nếu có một câu trả lời là “rồi”, kế toán quyết định và không hủy chứng từ nào.',
     'purchaseVat.again':
       'Nếu cả ba đều chưa: hủy hóa đơn (hủy thanh toán và chứng từ trả lại hàng mua trước; phiếu nhập kho giữ nguyên), rồi ghi lại đúng như hóa đơn của nhà cung cấp, với ngày của nó. Thuế GTGT khi đó vào chi phí hoặc giá gốc.',
     'purchaseVat.entry':
@@ -913,10 +963,62 @@ export default language({
     'purchaseVat.closed': 'Đã khóa sổ',
     'purchaseVat.lessNote': 'đã trừ chứng từ trả lại hàng mua',
     'vatMethodRow.purchases.direct.other':
-      '{count} chứng từ mua đã ghi sổ vẫn để thuế GTGT ({amount}) ở tài khoản 133. Sau khi lưu, xem danh sách tại “Thuế GTGT mua vào cần kiểm tra” trong Báo cáo.',
+      '{count} chứng từ mua đã ghi sổ vẫn để thuế GTGT ({amount}) ở tài khoản 133. Sau khi lưu, xem danh sách tại “Thuế GTGT cần kiểm tra” trong Báo cáo.',
     'vatMethodRow.purchases.deduction.other':
-      '{count} chứng từ mua đã ghi sổ vẫn để thuế GTGT ({amount}) trong chi phí hoặc giá gốc. Sau khi lưu, xem danh sách tại “Thuế GTGT mua vào cần kiểm tra” trong Báo cáo.',
+      '{count} chứng từ mua đã ghi sổ vẫn để thuế GTGT ({amount}) trong chi phí hoặc giá gốc. Sau khi lưu, xem danh sách tại “Thuế GTGT cần kiểm tra” trong Báo cáo.',
     'purchaseVat.count.other': '{count} chứng từ, {amount} thuế GTGT.',
+    'salesVat.title':
+      'Hóa đơn bán ra có cộng thuế GTGT',
+    'salesVat.why':
+      'Vào ngày bán, bạn nộp thuế GTGT theo tỷ lệ % trên doanh thu nên không phải nộp số thuế này theo cách đó.',
+    'salesVat.askFirst':
+      'Trước hết, ba câu hỏi cho từng lần bán: khách đã nhận hóa đơn có thuế GTGT chưa? Đã nộp tờ khai thuế GTGT của tháng hoặc quý đó chưa? Tháng đó đã khóa sổ chưa? Nếu có một câu trả lời là “rồi”, kế toán quyết định và không hủy chứng từ nào.',
+    'salesVat.again':
+      'Nếu cả ba là “chưa” và không phải bán tại quầy: hủy hóa đơn bán ra (hủy các khoản thanh toán và chứng từ trả lại trước). Nhập lại không có thuế, theo đúng tổng số tiền khách đã trả, rồi nhập lại khoản thanh toán.',
+    'salesVat.entry':
+      'Nếu không, kế toán có thể lập bút toán trong một tháng còn mở của cùng năm tài chính: Nợ 33311, Có 511, bằng số thuế hiển thị. Bút toán được liên kết với hóa đơn bán ra, nhờ đó hóa đơn không còn trong danh sách.',
+    'salesVat.entrySession':
+      'Với một ca bán hàng, chỉ cần một bút toán, liên kết với một hóa đơn bất kỳ của ca.',
+    'salesVat.ownVat':
+      'Số thuế GTGT thực sự phải nộp, theo tỷ lệ % trên tổng số tiền bán, là một bút toán khác: Nợ 511, Có 33311.',
+    'salesVat.issued':
+      'Nếu khách đã nhận hóa đơn có thuế GTGT, chưa lập bút toán nào. Phải điều chỉnh hoặc thay thế hóa đơn đó trước, và có thể vẫn phải nộp số thuế ghi trên hóa đơn.',
+    'salesVat.earlierYear':
+      'Nếu năm tài chính của lần bán đã kết thúc, kế toán quyết định cách điều chỉnh quyết toán của năm đó.',
+    'salesVat.items':
+      'Các mặt hàng này vẫn cộng thuế GTGT vào lần bán sau. Hãy bảo trợ lý bỏ thuế và đặt giá bằng số tiền khách trả. Số tiền trong bảng giá hoặc chính sách giá cũng tăng thêm đúng phần thuế.',
+    'salesVat.item':
+      '{item}: không có {tax}, giá {rate}',
+    'salesVat.itemNoPrice':
+      '{item}: không có {tax}',
+    'salesVat.itemGroup':
+      'Nhóm {group} cũng có thuế: trợ lý tạo lại mặt hàng này không thuộc nhóm nào, theo giá này.',
+    'salesVat.since':
+      'Nếu hàng của một lần bán đã giao, hoặc dịch vụ đã hoàn thành, trước ngày {day}, khi bạn còn khấu trừ thuế GTGT, thì thuế của lần bán đó đúng: hãy để nguyên. Hóa đơn đó vẫn nằm trong danh sách này. Số thuế này thuộc tờ khai của kỳ giao hàng: hãy báo cho kế toán.',
+    'salesVat.sinceTaxpayer':
+      'Nếu hàng của một lần bán đã giao, hoặc dịch vụ đã hoàn thành, trước ngày {day}, khi cơ sở của bạn còn thuộc loại hình khác, hãy để nguyên lần bán đó. Hãy hỏi kế toán xem ai lập hóa đơn cho lần bán đó và ghi thuế GTGT thế nào.',
+    'salesVat.askedTitle':
+      'Hỏi kế toán trước',
+    'salesVat.others':
+      'Các lần bán còn lại',
+    'salesVat.othersSteps':
+      'Cách xử lý các lần bán còn lại',
+    'salesVat.askRow':
+      'hỏi kế toán trước',
+    'salesVat.customer':
+      'Khách hàng',
+    'salesVat.session':
+      'Ca bán hàng {name}',
+    'salesVat.hasInvoice':
+      'khách đã nhận hóa đơn số {number}',
+    'salesVat.lessNote':
+      'đã trừ chứng từ hàng bán bị trả lại',
+    'salesVat.yearEnded':
+      'Năm tài chính đã kết thúc',
+    'salesVat.count.other':
+      '{count} dòng, {amount} thuế GTGT.',
+    'salesVat.sales.other':
+      '{count} hóa đơn; bút toán có thể liên kết',
     'vatCutRow.title':
       'Thuế suất GTGT 8%',
     'vatCutRow.applies':
@@ -10418,6 +10520,10 @@ export default language({
       'Mặt hàng {item} có mẫu thuế mặc định là {tax}, dùng cho bán ra. Với lần mua này, hãy chọn một mẫu thuế mua vào.',
     'draft.lineRefusal.itemDefaultTaxSaleNone':
       'Mặt hàng {item} có mẫu thuế mặc định là {tax}, dùng cho mua vào. Với lần bán này, hãy chọn một mẫu thuế bán ra.',
+    'draft.lineRefusal.itemTaxOnRevenue':
+      'Mặt hàng {item} có mẫu thuế riêng {tax}, nhưng bạn nộp thuế GTGT theo tỷ lệ % trên doanh thu nên hóa đơn bán ra không có dòng thuế GTGT. Đừng chọn mẫu thuế khác. Hãy nhờ agent bỏ thuế của mặt hàng này và đặt giá bằng số tiền khách trả. Giá tại quầy cũng thay đổi theo.',
+    'draft.lineRefusal.itemTaxOnRevenueGroup':
+      'Mặt hàng {item} bán với mẫu thuế {tax}, và nhóm hàng {group} có thuế mà trợ lý không đổi được, nhưng bạn nộp thuế GTGT theo tỷ lệ % trên doanh thu nên hóa đơn bán ra không có dòng thuế GTGT. Đừng chọn mẫu thuế khác. Hãy nhờ agent tạo lại mặt hàng này không thuộc nhóm nào, theo giá khách trả.',
     'draft.lineRefusal.itemDefaultTax':
       'Mặt hàng {item} có mẫu thuế mặc định {tax}, và sổ sách áp dụng mẫu này cho mọi dòng của mặt hàng. Hãy chọn {tax}, hoặc một mẫu thuế khác, cho dòng này.',
     'draft.lineRefusal.discountsOff': 'Chính sách giá {rule} giảm giá cho mặt hàng này, nhưng giảm giá đang tắt trong cài đặt kế toán của công ty, nên không lưu được dòng này. Hãy nhờ agent bật giảm giá, kèm một tài khoản chiết khấu, hoặc ngừng dùng chính sách giá này.',

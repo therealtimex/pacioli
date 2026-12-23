@@ -14,6 +14,7 @@ import type { Fyo } from 'fyo';
 import { SgGstError } from 'models/baseModels/Invoice/singaporeInvoice';
 import { LineTaxNeededError } from 'models/baseModels/Tax/counterpartTax';
 import type { StatedLineTax } from 'models/baseModels/Tax/lineTaxes';
+import type { SaleDay } from 'models/regionalModels/vn/deliveryDay';
 import {
   AgentToolError,
   FieldIssue,
@@ -21,7 +22,7 @@ import {
   validationError,
 } from './errors';
 import { s } from './spec';
-import { lineTaxIssue } from './tools/invoices';
+import { lineTaxIssue, saleOf } from './tools/invoices';
 
 /**
  * `linesFrom`: which lines are counted, in the caller's words; `leftOut`:
@@ -54,7 +55,9 @@ export async function lineTaxIssues(
   fyo: Fyo,
   items: readonly string[],
   stated: readonly StatedLineTax[],
-  invoice?: Parameters<typeof lineTaxIssue>[4]
+  invoice?: Parameters<typeof lineTaxIssue>[4],
+  /** A sale's date, and a line's day by its index (saleDay). */
+  sale?: { date: string; dayOf: (index: number) => Promise<SaleDay> }
 ): Promise<FieldIssue[]> {
   const issues: FieldIssue[] = [];
   const seen = new Set<number>();
@@ -76,7 +79,8 @@ export async function lineTaxIssues(
       `lineTaxes[${i}].tax`,
       item,
       tax,
-      invoice
+      invoice,
+      sale && saleOf(await sale.dayOf(line - 1), sale.date)
     );
     if (issue) issues.push(issue);
   }
@@ -85,9 +89,23 @@ export async function lineTaxIssues(
 
 /** The core's `checkLines` for these taxes: refuses on their own fields. */
 export const checkLinesOf =
-  (fyo: Fyo, stated: readonly StatedLineTax[] | undefined) =>
-  async (items: string[]): Promise<void> => {
-    const issues = await lineTaxIssues(fyo, items, stated ?? []);
+  (
+    fyo: Fyo,
+    stated: readonly StatedLineTax[] | undefined,
+    /** A sale's date. */
+    saleOn?: string
+  ) =>
+  async (
+    items: string[],
+    dayOf: (index: number) => Promise<SaleDay>
+  ): Promise<void> => {
+    const issues = await lineTaxIssues(
+      fyo,
+      items,
+      stated ?? [],
+      undefined,
+      saleOn ? { date: saleOn, dayOf } : undefined
+    );
     if (issues.length) throw validationError(issues);
   };
 

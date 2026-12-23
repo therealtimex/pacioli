@@ -84,7 +84,7 @@ async function deductibleAmong(fyo: Fyo, accounts: unknown[]) {
   );
 }
 
-async function templateOf(doc: Doc): Promise<string | null> {
+export async function templateOf(doc: Doc): Promise<string | null> {
   const rows = (await doc.fyo.db.getAllRaw('RecurringRun', {
     fields: ['parent'],
     filters: { referenceType: doc.schemaName, document: doc.name ?? '' },

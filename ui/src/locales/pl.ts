@@ -847,6 +847,8 @@ export default language({
     'flag.vatCut': 'VAT 8% już nie działa',
     'flag.vatCutLeft': 'Możliwe, że VAT 8%',
     'flag.vatNotDeducted': 'VAT nie do odliczenia',
+    'flag.vatOnDirectSale':
+      'VAT doliczony do sprzedaży',
     'flag.vatInCostLeft':
       'Zostawia kwotę na 3389',
     'vatCut.titleEnded': 'VAT 8% po końcu tej stawki',
@@ -878,6 +880,54 @@ export default language({
       'Powstał z szablonu cyklicznego {name}: poproś agenta o zmianę także szablonu, inaczej następny będzie taki sam.',
     'vatNotDeducted.draft.entry':
       'Poproś agenta, aby ujął VAT na koncie kosztów lub aktywów zamiast na koncie 133. W przypadku towarów w magazynie najpierw zapytaj księgowego.',
+    'vatOnSale.title':
+      'VAT doliczony do sprzedaży',
+    'vatOnSale.see':
+      'Zobacz, co zrobić',
+    'vatOnSale.who.direct':
+      'Firma rozlicza VAT metodą bezpośrednią, więc nie dolicza VAT do cen, a faktura sprzedaży nie ma wiersza VAT.',
+    'vatOnSale.who.micro':
+      'W grupie podatkowej tej firmy VAT jest procentem od przychodu, więc nie dolicza się go do ceny, a faktura sprzedaży nie ma wiersza VAT.',
+    'vatOnSale.who.household':
+      'Płacisz VAT jako procent od przychodu, więc nie dolicza się go do ceny, a faktura sprzedaży nie ma wiersza VAT.',
+    'vatOnSale.books':
+      'Ta faktura księguje {amount} jako VAT należny (33311).',
+    'vatOnSale.booksMany':
+      'Te faktury ({count}) księgują razem {amount} jako VAT należny (33311).',
+    'vatOnSale.since':
+      'Jeśli towar wydano lub usługę wykonano przed {day}, gdy VAT był jeszcze odliczany, ten VAT jest prawidłowy. Zostaw go i poproś agenta, aby wpisał ten dzień na fakturze. Ten VAT należy do deklaracji za okres wydania: powiedz o tym księgowemu.',
+    'vatOnSale.sinceTaxpayer':
+      'Jeśli towar wydano lub usługę wykonano przed {day}, gdy firma miała inną formę, zapytaj księgowego, kto wystawia fakturę za tę sprzedaż i z jakim VAT.',
+    'vatOnSale.askMethod':
+      'Towar wydano lub usługę wykonano {day}, gdy VAT był płacony jako procent od przychodu, ale fakturę wystawiono po przejściu na odliczanie VAT. Zanim coś zmienisz, zapytaj księgowego, czy VAT od tej sprzedaży to procent od przychodu, czy stawka z faktury.',
+    'vatOnSale.askTaxpayer':
+      'Towar wydano lub usługę wykonano {day}, ale fakturę wystawiono po przejściu ze spółki na działalność gospodarstwa domowego lub wynajem, albo odwrotnie. Zanim coś zmienisz, zapytaj księgowego, kto wystawia fakturę za tę sprzedaż i z jakim VAT.',
+    'vatOnSale.askMethodMany':
+      'Towar wydano lub usługę wykonano, gdy VAT był płacony jako procent od przychodu, ale fakturę wystawiono po przejściu na odliczanie VAT. Zanim coś zmienisz, zapytaj księgowego, czy VAT od tych sprzedaży to procent od przychodu, czy stawka z faktury.',
+    'vatOnSale.askTaxpayerMany':
+      'Towar wydano lub usługę wykonano przed przejściem ze spółki na działalność gospodarstwa domowego lub wynajem, albo odwrotnie, ale fakturę wystawiono po nim. Zanim coś zmienisz, zapytaj księgowego, kto wystawia fakturę za te sprzedaże i z jakim VAT.',
+    'vatOnSale.documentDay':
+      '{name}, wydano {day}',
+    'vatOnSale.issued':
+      'Klient ma już fakturę {number}. Zanim zdecydujesz, zapytaj księgowego: najpierw trzeba poprawić tę fakturę, a wykazany na niej VAT być może trzeba zapłacić.',
+    'vatOnSale.issuedMany':
+      'W tych przypadkach klient ma już fakturę. Zanim zdecydujesz, zapytaj księgowego: najpierw trzeba poprawić tę fakturę, a wykazany na niej VAT być może trzeba zapłacić.',
+    'vatOnSale.document':
+      '{name}, faktura {number}',
+    'vatOnSale.reject':
+      'Jeśli klient ma już fakturę z VAT, najpierw zapytaj księgowego. Jeśli nie, odrzuć i poproś agenta o wprowadzenie sprzedaży bez podatku, w pełnej cenie, którą płaci klient.',
+    'vatOnSale.change':
+      'Jeśli klient ma już fakturę z VAT, najpierw zapytaj księgowego. Jeśli nie, poproś agenta o wprowadzenie sprzedaży bez podatku, w pełnej cenie, którą płaci klient.',
+    'vatOnSale.items':
+      'Pozycja ma własny podatek: agent najpierw go usuwa i ustawia jej cenę na tę pełną cenę. Zmienia to także cenę w kasie.',
+    'vatOnSale.itemsGroup':
+      'Grupa tej pozycji też ma podatek, którego agent nie może zmienić: agent tworzy pozycję ponownie bez grupy, w tej pełnej cenie, i odtąd sprzedaje tę nową.',
+    'vatOnSale.prices':
+      'Cennik lub reguła cenowa też ma kwotę dla tej pozycji: agent podnosi ją o ten sam podatek.',
+    'vatOnSale.till':
+      'Sprzedaże z kasy są już zapłacone, a kasa jest policzona, więc nie odrzucaj z tego powodu tej sesji. Zatwierdź ją i przekaż księgowemu listę „{list}” z Raportów.',
+    'vatOnSale.tillItems':
+      'Poproś agenta, aby usunął podatek ze sprzedanych pozycji i ustawił ich cenę na kwotę, którą płaci klient, żeby następne sprzedaże były prawidłowe.',
     'vatInCost.title':
       'VAT w koszcie',
     'vatInCost.is':
@@ -970,14 +1020,14 @@ export default language({
     'vatMethodRow.note.vat': 'Sporządzono tak, jakby firma odliczała VAT.',
     'vatMethodRow.note.cit':
       'Jeśli firma rozlicza VAT metodą bezpośrednią, VAT z zakupów należy do kosztów, a ten podatek może być za wysoki.',
-    'nav.purchaseVat': 'VAT z zakupów do sprawdzenia',
+    'nav.purchaseVat': 'VAT do sprawdzenia',
     'nav.about.purchaseVat':
-      'Zaksięgowane zakupy, których VAT jest w złym miejscu dla tej metody.',
-    'purchaseVat.title': 'VAT z zakupów do sprawdzenia',
+      'Zaksięgowane zakupy i sprzedaże, których VAT nie pasuje do sposobu płacenia VAT.',
+    'purchaseVat.title': 'VAT do sprawdzenia',
     'purchaseVat.intro':
-      'Dla księgowego: zaksięgowane zakupy, których VAT nie jest tam, gdzie umieszcza go metoda VAT. Nic nie zmienia się samo.',
+      'Dla księgowego: zaksięgowane zakupy i sprzedaże, których VAT nie pasuje do sposobu, w jaki płacisz VAT. Nic nie zmienia się samo.',
     'purchaseVat.none':
-      'VAT każdego zaksięgowanego zakupu jest we właściwym miejscu.',
+      'Nie ma zaksięgowanego zakupu ani sprzedaży z VAT do sprawdzenia.',
     'purchaseVat.toCost': 'VAT do przeniesienia w koszty',
     'purchaseVat.balance': 'Na koncie 133 jest teraz {amount}.',
     'purchaseVat.lower':
@@ -986,7 +1036,7 @@ export default language({
       'Na koncie 133 jest też VAT sprzed {date}, więc saldo nie pokazuje, co już przeniesiono. Poszukaj zapisów niepowiązanych z zakupem, aby niczego nie przenieść dwa razy.',
     'purchaseVat.steps': 'Co zrobić',
     'purchaseVat.askFirst':
-      'Najpierw trzy pytania: czy złożono deklarację 01/GTGT za ten miesiąc lub kwartał? Czy miesiąc jest zamknięty? Czy złożono zeznanie podatkowe za ten rok? Jeśli choć raz odpowiedź brzmi „tak”, decyduje księgowy i niczego się nie anuluje.',
+      'Najpierw trzy pytania: czy złożono deklarację VAT za ten miesiąc lub kwartał? Czy miesiąc jest zamknięty? Czy złożono zeznanie podatkowe za ten rok? Jeśli choć raz odpowiedź brzmi „tak”, decyduje księgowy i niczego się nie anuluje.',
     'purchaseVat.again':
       'Trzy razy „nie”: anuluj fakturę (najpierw jej płatności i faktury korygujące; przyjęcie zostaje) i zapisz ją ponownie tak, jak wystawił ją dostawca, z jej datami. VAT trafi wtedy w koszt.',
     'purchaseVat.entry':
@@ -1025,25 +1075,89 @@ export default language({
     'purchaseVat.closed': 'Miesiąc zamknięty',
     'purchaseVat.lessNote': 'po odjęciu faktury korygującej',
     'vatMethodRow.purchases.direct.one':
-      '{count} zaksięgowany zakup zachowa VAT ({amount}) na koncie 133. Po zapisaniu znajdziesz go w Raportach: „VAT z zakupów do sprawdzenia”.',
+      '{count} zaksięgowany zakup zachowa VAT ({amount}) na koncie 133. Po zapisaniu znajdziesz go w Raportach: „VAT do sprawdzenia”.',
     'vatMethodRow.purchases.direct.few':
-      '{count} zaksięgowane zakupy zachowają VAT ({amount}) na koncie 133. Po zapisaniu znajdziesz je w Raportach: „VAT z zakupów do sprawdzenia”.',
+      '{count} zaksięgowane zakupy zachowają VAT ({amount}) na koncie 133. Po zapisaniu znajdziesz je w Raportach: „VAT do sprawdzenia”.',
     'vatMethodRow.purchases.direct.many':
-      '{count} zaksięgowanych zakupów zachowa VAT ({amount}) na koncie 133. Po zapisaniu znajdziesz je w Raportach: „VAT z zakupów do sprawdzenia”.',
+      '{count} zaksięgowanych zakupów zachowa VAT ({amount}) na koncie 133. Po zapisaniu znajdziesz je w Raportach: „VAT do sprawdzenia”.',
     'vatMethodRow.purchases.direct.other':
-      '{count} zaksięgowanego zakupu zachowa VAT ({amount}) na koncie 133. Po zapisaniu znajdziesz je w Raportach: „VAT z zakupów do sprawdzenia”.',
+      '{count} zaksięgowanego zakupu zachowa VAT ({amount}) na koncie 133. Po zapisaniu znajdziesz je w Raportach: „VAT do sprawdzenia”.',
     'vatMethodRow.purchases.deduction.one':
-      '{count} zaksięgowany zakup zachowa VAT ({amount}) w koszcie. Po zapisaniu znajdziesz go w Raportach: „VAT z zakupów do sprawdzenia”.',
+      '{count} zaksięgowany zakup zachowa VAT ({amount}) w koszcie. Po zapisaniu znajdziesz go w Raportach: „VAT do sprawdzenia”.',
     'vatMethodRow.purchases.deduction.few':
-      '{count} zaksięgowane zakupy zachowają VAT ({amount}) w koszcie. Po zapisaniu znajdziesz je w Raportach: „VAT z zakupów do sprawdzenia”.',
+      '{count} zaksięgowane zakupy zachowają VAT ({amount}) w koszcie. Po zapisaniu znajdziesz je w Raportach: „VAT do sprawdzenia”.',
     'vatMethodRow.purchases.deduction.many':
-      '{count} zaksięgowanych zakupów zachowa VAT ({amount}) w koszcie. Po zapisaniu znajdziesz je w Raportach: „VAT z zakupów do sprawdzenia”.',
+      '{count} zaksięgowanych zakupów zachowa VAT ({amount}) w koszcie. Po zapisaniu znajdziesz je w Raportach: „VAT do sprawdzenia”.',
     'vatMethodRow.purchases.deduction.other':
-      '{count} zaksięgowanego zakupu zachowa VAT ({amount}) w koszcie. Po zapisaniu znajdziesz je w Raportach: „VAT z zakupów do sprawdzenia”.',
+      '{count} zaksięgowanego zakupu zachowa VAT ({amount}) w koszcie. Po zapisaniu znajdziesz je w Raportach: „VAT do sprawdzenia”.',
     'purchaseVat.count.one': '{count} dokument, {amount} VAT.',
     'purchaseVat.count.few': '{count} dokumenty, {amount} VAT.',
     'purchaseVat.count.many': '{count} dokumentów, {amount} VAT.',
     'purchaseVat.count.other': '{count} dokumentu, {amount} VAT.',
+    'salesVat.title':
+      'Sprzedaże z doliczonym VAT',
+    'salesVat.why':
+      'W ich dniu VAT był płacony jako procent od przychodu, więc ten VAT nie jest w ten sposób należny.',
+    'salesVat.askFirst':
+      'Najpierw trzy pytania o każdą sprzedaż: czy klient ma fakturę z VAT? Czy złożono deklarację VAT za ten miesiąc lub kwartał? Czy miesiąc jest zamknięty? Jeśli choć raz odpowiedź brzmi „tak”, decyduje księgowy i niczego się nie anuluje.',
+    'salesVat.again':
+      'Trzy razy „nie” i nie jest to sprzedaż z kasy: anuluj sprzedaż (najpierw jej płatności i faktury korygujące). Zapisz ją ponownie bez podatku, w pełnej cenie, którą zapłacił klient, a potem jej płatność.',
+    'salesVat.entry':
+      'W przeciwnym razie księgowy może zrobić zapis w otwartym miesiącu tego samego roku obrotowego: Wn 33311, Ma 511, na pokazaną kwotę VAT. Zapis jest powiązany ze sprzedażą, która wtedy znika z listy.',
+    'salesVat.entrySession':
+      'Dla sesji kasy wystarczy jeden zapis, powiązany z dowolną jej sprzedażą.',
+    'salesVat.ownVat':
+      'VAT, który naprawdę trzeba zapłacić, czyli procent od pełnej ceny, to drugi zapis: Wn 511, Ma 33311.',
+    'salesVat.issued':
+      'Jeśli klient ma fakturę z VAT, nie rób jeszcze żadnego zapisu. Najpierw trzeba poprawić tę fakturę, a wykazany na niej VAT być może trzeba zapłacić.',
+    'salesVat.earlierYear':
+      'Jeśli rok obrotowy sprzedaży już się skończył, księgowy decyduje, jak poprawić zeznanie za ten rok.',
+    'salesVat.items':
+      'Te pozycje nadal doliczają VAT do następnej sprzedaży. Poproś agenta, aby usunął podatek i ustawił cenę na kwotę, którą płaci klient. Kwotę w cenniku lub regule cenowej też podnosi się o ten podatek.',
+    'salesVat.item':
+      '{item}: bez {tax}, cena {rate}',
+    'salesVat.itemNoPrice':
+      '{item}: bez {tax}',
+    'salesVat.itemGroup':
+      'Grupa {group} też ma podatek: agent tworzy tę pozycję ponownie bez grupy, w tej cenie.',
+    'salesVat.since':
+      'Jeśli towar z danej sprzedaży wydano lub usługę wykonano przed {day}, gdy VAT był jeszcze odliczany, jej VAT jest prawidłowy: zostaw ją bez zmian. Pozostanie na tej liście. Ten VAT należy do deklaracji za okres wydania: powiedz o tym księgowemu.',
+    'salesVat.sinceTaxpayer':
+      'Jeśli towar z danej sprzedaży wydano lub usługę wykonano przed {day}, gdy firma miała inną formę, zostaw tę sprzedaż bez zmian. Zapytaj księgowego, kto wystawia za nią fakturę i z jakim VAT.',
+    'salesVat.askedTitle':
+      'Najpierw zapytaj księgowego',
+    'salesVat.others':
+      'Pozostałe sprzedaże',
+    'salesVat.othersSteps':
+      'Co zrobić z pozostałymi sprzedażami',
+    'salesVat.askRow':
+      'najpierw zapytaj księgowego',
+    'salesVat.customer':
+      'Klient',
+    'salesVat.session':
+      'Sesja kasy {name}',
+    'salesVat.hasInvoice':
+      'klient ma fakturę {number}',
+    'salesVat.lessNote':
+      'po odjęciu faktury korygującej',
+    'salesVat.yearEnded':
+      'Rok obrotowy zakończony',
+    'salesVat.count.one':
+      '{count} wiersz, {amount} VAT.',
+    'salesVat.count.few':
+      '{count} wiersze, {amount} VAT.',
+    'salesVat.count.many':
+      '{count} wierszy, {amount} VAT.',
+    'salesVat.count.other':
+      '{count} wiersza, {amount} VAT.',
+    'salesVat.sales.one':
+      '{count} sprzedaż; zapis można powiązać z',
+    'salesVat.sales.few':
+      '{count} sprzedaże; zapis można powiązać z',
+    'salesVat.sales.many':
+      '{count} sprzedaży; zapis można powiązać z',
+    'salesVat.sales.other':
+      '{count} sprzedaży; zapis można powiązać z',
     'vatCutRow.title':
       'Stawka VAT 8%',
     'vatCutRow.applies':
@@ -11189,6 +11303,10 @@ export default language({
       'Pozycja {item} ma domyślnie szablon podatku {tax}, który jest sprzedażowy. Do tego zakupu wybierz szablon zakupowy.',
     'draft.lineRefusal.itemDefaultTaxSaleNone':
       'Pozycja {item} ma domyślnie szablon podatku {tax}, który jest zakupowy. Do tej sprzedaży wybierz szablon sprzedażowy.',
+    'draft.lineRefusal.itemTaxOnRevenue':
+      'Pozycja {item} ma własny szablon podatku {tax}, ale płacisz VAT jako procent od przychodu, więc faktura sprzedaży nie ma wiersza VAT. Nie wybieraj innego podatku. Poproś agenta, aby usunął podatek z tej pozycji i ustawił jej cenę na kwotę, którą płaci klient. Zmienia to także cenę w kasie.',
+    'draft.lineRefusal.itemTaxOnRevenueGroup':
+      'Pozycja {item} jest sprzedawana z szablonem podatku {tax}, a jej grupa {group} ma podatek, którego agent nie może zmienić, ale płacisz VAT jako procent od przychodu, więc faktura sprzedaży nie ma wiersza VAT. Nie wybieraj innego podatku. Poproś agenta, aby utworzył tę pozycję ponownie bez grupy, w cenie, którą płaci klient.',
     'draft.lineRefusal.itemDefaultTax':
       'Pozycja {item} ma domyślny szablon podatku {tax}, który księgi stosują do każdego wiersza tej pozycji. Wybierz dla tego wiersza {tax} albo inny szablon podatku.',
     'draft.lineRefusal.discountsOff': 'Reguła cenowa {rule} daje rabat na ten towar lub usługę, ale rabaty są wyłączone w ustawieniach księgowych firmy, więc tego wiersza nie można zapisać. Poproś agenta o włączenie rabatów, z kontem rabatów, albo o wyłączenie reguły.',

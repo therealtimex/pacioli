@@ -109,6 +109,8 @@ import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
+import VatOnDirectSaleAbove from '../components/VatOnDirectSaleAbove.vue';
+import VatOnDirectSaleNotice from '../components/VatOnDirectSaleNotice.vue';
 import DistributionSplitNotice from '../components/DistributionSplitNotice.vue';
 import MemberAgreementNotice from '../components/MemberAgreementNotice.vue';
 import RestrictionReleaseCard from '../components/RestrictionReleaseCard.vue';
@@ -1097,6 +1099,14 @@ usePageTitle(() =>
               :currency="companyCurrency"
               context="approval"
             />
+            <!-- Issue 321: VAT on a sale, though it is paid on revenue. -->
+            <VatOnDirectSaleNotice
+              v-if="approval.vatOnDirectSale"
+              :notes="[approval.vatOnDirectSale]"
+              :status="approval.status"
+              :currency="companyCurrency"
+              context="approval"
+            />
             <!-- Task vn12 (issue 116): another opening entry exists, or its
                stock was received by item too. Approve stays. -->
             <OpeningBesideNotice
@@ -1313,6 +1323,12 @@ usePageTitle(() =>
               :cant-post="!!approval.vatWrongSide"
               :replayed="replayed"
               :next="next"
+            />
+            <!-- Issue 321: the notice may be out of sight from here. -->
+            <VatOnDirectSaleAbove
+              v-if="!approval.decision && !reader && approval.vatOnDirectSale"
+              :notes="[approval.vatOnDirectSale]"
+              :currency="companyCurrency"
             />
             <!-- Issue 317: what to check about a refund, before deciding. -->
             <RefundCheckAbove

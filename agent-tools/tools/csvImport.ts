@@ -57,6 +57,7 @@ import { findImportRecord, writeImportRecord } from '../imports/records';
 import { CallHandle } from '../store';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
+import { vatOnDirectSalesField } from '../vatOnDirectSale';
 import {
   createDraftPurchaseInvoice,
   createDraftSalesInvoice,
@@ -401,7 +402,7 @@ export const importCsvTool: WriteTool = {
   kind: 'write',
   logRequest: logCsvRequest,
   description:
-    'Import a CSV file (#22) with a saved mapping (set_csv_mapping): each row makes one document of the mapping’s type through the tool that makes it (Party: create_party; Item: create_item; SalesInvoice / PurchaseInvoice: the draft tools, rows with the same `invoice` making one invoice), so a row is held to the same rules. Invoices are drafts, listed in `drafts` for request_batch_approval; one whose header fields differ between rows, or dated in a closed period (PERIOD_LOCKED), is refused. All or nothing: if any row is refused, nothing is kept and the refusals come back by line (`rows`, each with its issues). dryRun runs every row and rolls it all back. The same row again (in any file) creates nothing (`existing`); a row repeated in the file is `repeated`. Refused before any row: an unknown mapping (NOT_FOUND), an empty file, a mapped column the header lacks, more than 2,000 rows. The log keeps the file as its SHA-256; columns the mapping does not read are listed in `unreadColumns` and kept nowhere.',
+    'Import a CSV file (#22) with a saved mapping (set_csv_mapping): each row makes one document of the mapping’s type through the tool that makes it (Party: create_party; Item: create_item; SalesInvoice / PurchaseInvoice: the draft tools, rows with the same `invoice` making one invoice), so a row is held to the same rules. Invoices are drafts, listed in `drafts` for request_batch_approval; one whose header fields differ between rows, or dated in a closed period (PERIOD_LOCKED), is refused. All or nothing: if any row is refused, nothing is kept and the refusals come back by line (`rows`, each with its issues). dryRun runs every row and rolls it all back. The same row again (in any file) creates nothing (`existing`); a row repeated in the file is `repeated`. Issue 321, Vietnam: `vatOnDirectSale` (drafts with VAT though the company pays it as a percentage of revenue): tell the Human its message and act on its `steps` before request_batch_approval. Refused before any row: an unknown mapping (NOT_FOUND), an empty file, a mapped column the header lacks, more than 2,000 rows. The log keeps the file as its SHA-256; columns the mapping does not read are listed in `unreadColumns` and kept nowhere.',
   input: importInput,
   async run(ctx, input: ImportArgs, call) {
     const { fyo } = ctx;
@@ -633,6 +634,13 @@ export const importCsvTool: WriteTool = {
         }
       );
     }
+    // Invoices are drafts: request_batch_approval for them, then
+    // submit_batch.
+    const drafts = INVOICE_TYPES.includes(type)
+      ? report.flatMap((x) =>
+          x.status === 'created' && x.document ? [x.document] : []
+        )
+      : [];
     return {
       result: {
         mapping: mapping.name,
@@ -643,11 +651,9 @@ export const importCsvTool: WriteTool = {
         documents: report
           .filter((x) => x.status === 'created')
           .map((x) => x.document),
-        // Invoices are drafts: request_batch_approval for them, then
-        // submit_batch.
-        drafts: INVOICE_TYPES.includes(type)
-          ? report.filter((x) => x.status === 'created').map((x) => x.document)
-          : [],
+        drafts,
+        // Issue 321: VAT on sales of a company that pays it on revenue.
+        ...(await vatOnDirectSalesField(fyo, drafts)),
         unreadColumns: unreadColumns(mapping, header),
       },
     };

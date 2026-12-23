@@ -515,6 +515,12 @@ const LINE_WORDS: Record<string, [string, string[]]> = {
   ],
   // Sweep 12-19 (PUX SG9b S4-3): not the agent's "pass tax: …".
   ITEM_DEFAULT_TAX: ['draft.lineRefusal.itemDefaultTax', ['item', 'tax']],
+  // Issue 321: no tax fits: this company pays VAT on revenue.
+  ITEM_TAX_ON_REVENUE: ['draft.lineRefusal.itemTaxOnRevenue', ['item', 'tax']],
+  ITEM_TAX_ON_REVENUE_GROUP: [
+    'draft.lineRefusal.itemTaxOnRevenueGroup',
+    ['item', 'tax', 'group'],
+  ],
   // Issue 256: the item's default is the other side's.
   ITEM_DEFAULT_TAX_PURCHASE: [
     'draft.lineRefusal.itemDefaultTaxPurchase',

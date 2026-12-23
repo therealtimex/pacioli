@@ -41,6 +41,8 @@ import {
   storedCalendarDate,
   toCalendarDate,
 } from 'utils/dates';
+import { outputVatTaxes, paidAnotherWay, saleDay } from './deliveryDay';
+import type { SaleDay } from './deliveryDay';
 
 export const VAT_CUT_END_CHOICE = 'vatCutEnd';
 
@@ -583,6 +585,20 @@ export async function shipmentDay(
   return (await shipmentDays(fyo, invoice, row)).last;
 }
 
+/** The day of a sale's line (deliveryDay.ts `saleDay`). */
+export async function saleLineDay(
+  invoice: Doc,
+  row: Doc,
+  /** Given to a tool, and maybe not on the line. */
+  deliveredOn: string | null = deliveredOnOf(row.description)
+): Promise<SaleDay> {
+  return saleDay({
+    invoiceDate: vatInvoiceDate(invoice),
+    shipmentDate: await shipmentDay(invoice.fyo, invoice, row),
+    deliveredOn,
+  });
+}
+
 export interface VatCutLine extends VatRateDay {
   /** The document's line, from 1. */
   line: number;
@@ -650,10 +666,17 @@ export async function vatCutReading(doc: Doc): Promise<VatCutReading | null> {
 }
 
 /**
- * States the day a sale's goods or service were delivered on its 8 % lines,
- * where it can decide: the invoice is dated after the cut. Not given, a day
- * already in the description is taken off, so it is always stated for this
- * draft and never comes along from a copied line. Rows not saved yet.
+ * States the day a sale's goods or service were delivered on the lines it
+ * can decide, once on each. Rows not saved yet.
+ *
+ * - **Its 8 % lines,** when the invoice is dated after the cut.
+ * - **Its lines with VAT** (issue 321), when the company paid VAT another way
+ *   on that day than on the invoice's: on revenue or by deduction.
+ *
+ * Not given, a day already in such a line's description is taken off, so it is
+ * always stated for this draft and never comes along from a copied line. Any
+ * other line stays as it is, and the tools say that the day isn't kept
+ * (agent-tools/vatCut.ts `deliveredOnSaid`).
  */
 export async function stateDeliveredOn(
   doc: Doc,
@@ -662,9 +685,22 @@ export async function stateDeliveredOn(
   if (doc.schemaName !== ModelNameEnum.SalesInvoice) return;
   if ((doc as Invoice).isReturn) return;
   if (!isVietnamCompany(doc.fyo)) return;
-  if (!(await vatCutOn(doc.fyo, vatInvoiceDate(doc))).ended) return;
-  for (const row of (doc.items ?? []) as Doc[]) {
-    if (!isVatCutTemplate(row.tax)) continue;
+  const date = vatInvoiceDate(doc);
+  const { ended } = await vatCutOn(doc.fyo, date);
+  const rows = (doc.items ?? []) as Doc[];
+  const withVat = await outputVatTaxes(
+    doc.fyo,
+    rows.map((row) => row.tax)
+  );
+  const decides = async (day: string | null | undefined) =>
+    !!day && (await paidAnotherWay(doc.fyo, day, date));
+  const given = await decides(deliveredOn);
+  for (const row of rows) {
+    const inCut = ended && isVatCutTemplate(row.tax);
+    const around =
+      withVat.has(String(row.tax ?? '')) &&
+      (given || (await decides(deliveredOnOf(row.description))));
+    if (!inCut && !around) continue;
     const now = deliveredOn
       ? withDeliveredOn(row.description, deliveredOn)
       : withoutDeliveredOn(row.description);

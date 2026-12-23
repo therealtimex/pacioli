@@ -91,6 +91,8 @@ import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
+import VatOnDirectSaleAbove from '../components/VatOnDirectSaleAbove.vue';
+import VatOnDirectSaleNotice from '../components/VatOnDirectSaleNotice.vue';
 import DistributionSplitNotice from '../components/DistributionSplitNotice.vue';
 import MemberAgreementNotice from '../components/MemberAgreementNotice.vue';
 import CantPostNow from '../components/CantPostNow.vue';
@@ -1200,6 +1202,14 @@ const typeName = (
             :currency="companyCurrency"
             context="batch"
           />
+          <!-- Issue 321: one for all its sales. -->
+          <VatOnDirectSaleNotice
+            v-if="batch.vatsOnDirectSales?.length"
+            :notes="batch.vatsOnDirectSales"
+            :status="batch.status"
+            :currency="companyCurrency"
+            context="batch"
+          />
           <!-- Task vn12 (issue 116): as the single approval's. -->
           <OpeningBesideNotice
             v-for="o in batch.openingsBeside"
@@ -1759,6 +1769,12 @@ const typeName = (
               :drafted-by="batch.draftedBy"
               :replayed="replayed"
               :next="batch.needsSecondApprover && !next ? null : next"
+            />
+            <!-- Issue 321: the notice may be out of sight from here. -->
+            <VatOnDirectSaleAbove
+              v-if="!batch.decision && !reader && !superseded"
+              :notes="batch.vatsOnDirectSales ?? []"
+              :currency="companyCurrency"
             />
             <!-- Issue 317: the refunds to check, before deciding. -->
             <RefundCheckAbove

@@ -71,6 +71,7 @@ import { WriteTool } from '../types';
 import { AGENT_TOOL_CALL } from '../store';
 import { VatCutNote, vatCutField } from '../vatCut';
 import { VatInCostNote, vatInCostField } from '../vatInCost';
+import { vatOnDirectSalesField } from '../vatOnDirectSale';
 import { MAX_IMPORT_CONTENT, companyDecimals } from './imports';
 
 type Side = 'sales' | 'purchase';
@@ -1089,6 +1090,8 @@ async function importVatInvoices(
     })),
     documents,
     drafts,
+    // Issue 321: VAT on sales of a company that pays it on revenue.
+    ...(await vatOnDirectSalesField(fyo, drafts)),
   };
 }
 
@@ -1557,7 +1560,7 @@ function checkedVatList(content: string, delimiter = ','): VatInvoice[] {
 export const importSalesInvoicesTool: WriteTool = {
   name: 'import_sales_invoices',
   kind: 'write',
-  description: `Import issued sales e-invoices as DRAFT sales invoices, from e-invoice XML (meInvoice; layout einvoice-xml, e.g. series 1C26TXX) or a sales invoice list (layout vat-list). Lines go to account (default 5113), the receivable to 131. ${COMMON_DESCRIPTION}`,
+  description: `Import issued sales e-invoices as DRAFT sales invoices, from e-invoice XML (meInvoice; layout einvoice-xml, e.g. series 1C26TXX) or a sales invoice list (layout vat-list). Lines go to account (default 5113), the receivable to 131. Issue 321: \`vatOnDirectSale\` in the answer (a company that pays VAT as a percentage of revenue issued invoices with VAT): tell the Human its message and act on its \`steps\` before request_batch_approval. ${COMMON_DESCRIPTION}`,
   input: salesInput,
   async run(ctx, input: InferShape<typeof salesInput.shape>, call) {
     let invoices: VatInvoice[];

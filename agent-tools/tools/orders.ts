@@ -93,9 +93,11 @@ import {
   assertSaleInCut,
   deliveredOnInput,
   deliveredOnIssues,
+  deliveredOnSaid,
   vatCutField,
 } from '../vatCut';
 import { vatInCostField } from '../vatInCost';
+import { vatOnDirectSaleField } from '../vatOnDirectSale';
 import { matchesSearch, searchWords } from '../textSearch';
 import { ReadTool, ToolContext, WriteTool } from '../types';
 import { InvoiceContent, lineSpec, validateContent } from './invoices';
@@ -963,7 +965,8 @@ async function madeResult(
     name: string;
     lines: unknown[];
     taxChosen?: ChosenTax[];
-  }
+  },
+  deliveredOn?: string
 ) {
   return {
     draft: { schemaName: made.schemaName, name: made.name },
@@ -980,12 +983,20 @@ async function madeResult(
           await loadDoc(fyo, made.schemaName, made.name, 'order')
         )
       : {
+          ...(await deliveredOnSaid(
+            await loadDoc(fyo, made.schemaName, made.name, 'order'),
+            deliveredOn
+          )),
           // Issue 258: 8 % on an invoice dated after that rate ended.
           ...(await vatCutField(
             await loadDoc(fyo, made.schemaName, made.name, 'order')
           )),
           // Issue 287: VAT a company can't deduct is in the bill's cost.
           ...(await vatInCostField(
+            await loadDoc(fyo, made.schemaName, made.name, 'order')
+          )),
+          // Issue 321: VAT on a sale of a company that pays it on revenue.
+          ...(await vatOnDirectSaleField(
             await loadDoc(fyo, made.schemaName, made.name, 'order')
           )),
         }),
@@ -1043,6 +1054,17 @@ function fromOrderTool(
             ...(chosen.length
               ? { taxChosen: withNotes(call.reference.schemaName, chosen) }
               : {}),
+            ...(isStockSchema(call.reference.schemaName)
+              ? {}
+              : await deliveredOnSaid(
+                  await loadDoc(
+                    fyo,
+                    call.reference.schemaName,
+                    call.reference.name,
+                    'order'
+                  ),
+                  args.deliveredOn as string | undefined
+                )),
             order: await orderView(fyo, ref, false),
           },
           reference: call.reference,
@@ -1098,7 +1120,12 @@ function fromOrderTool(
         throw orderError(err, 'order', rateNotTaken);
       }
       return {
-        result: await madeResult(fyo, ref, made),
+        result: await madeResult(
+          fyo,
+          ref,
+          made,
+          args.deliveredOn as string | undefined
+        ),
         reference: { schemaName: made.schemaName, name: made.name },
       };
     },
@@ -1124,7 +1151,7 @@ const rateOf = (a: Record<string, unknown>) =>
 
 export const draftInvoiceFromOrderTool = fromOrderTool(
   'draft_invoice_from_order',
-  "#47: draft the sales or purchase invoice for a confirmed order: what is left to bill on every line, or the lines and quantities given. The order's rates and taxes, its terms and its payment terms (the due date). Issue 261: a tax of the order's that is for the other side, or an 8% that had ended for the goods received, is replaced as in draft_invoice_from_receipt, and taxChosen says so: tell the Human. Linked to the order (order, each line's orderItem); it goes through the approval as usual, and past the order's quantity it is refused at the request and at posting (ORDER_QUANTITY_REFUSED). Refused: a draft, closed or cancelled order, a line of another order, more than is left. #61: an order whose currency isn't the company's takes exchangeRate, the day's rate (refused without it: VALIDATION_ERROR on exchangeRate, reason EXCHANGE_RATE_REQUIRED; never the order's own rate); a rate on an order in the company's currency is refused; an order whose currency isn't its party's can't be invoiced from (BUSINESS_RULE_VIOLATION, reason CURRENCY_MISMATCH: amend the order, or invoice it by hand).",
+  "#47: draft the sales or purchase invoice for a confirmed order: what is left to bill on every line, or the lines and quantities given. The order's rates and taxes, its terms and its payment terms (the due date). Issue 261: a tax of the order's that is for the other side, or an 8% that had ended for the goods received, is replaced as in draft_invoice_from_receipt, and taxChosen says so: tell the Human. Linked to the order (order, each line's orderItem); it goes through the approval as usual, and past the order's quantity it is refused at the request and at posting (ORDER_QUANTITY_REFUSED). Refused: a draft, closed or cancelled order, a line of another order, more than is left. #61: an order whose currency isn't the company's takes exchangeRate, the day's rate (refused without it: VALIDATION_ERROR on exchangeRate, reason EXCHANGE_RATE_REQUIRED; never the order's own rate); a rate on an order in the company's currency is refused; an order whose currency isn't its party's can't be invoiced from (BUSINESS_RULE_VIOLATION, reason CURRENCY_MISMATCH: amend the order, or invoice it by hand). Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees.",
   [SALES_ORDER, PURCHASE_ORDER],
   async (fyo, a, ref) => {
     const lineTaxes = a.lineTaxes as StatedLineTax[] | undefined;
@@ -1146,7 +1173,11 @@ export const draftInvoiceFromOrderTool = fromOrderTool(
           lines: asks(a),
           exchangeRate: rateOf(a),
           lineTaxes,
-          checkLines: checkLinesOf(fyo, lineTaxes),
+          checkLines: checkLinesOf(
+            fyo,
+            lineTaxes,
+            ref.schemaName === SALES_ORDER ? (a.date as string) : undefined
+          ),
           deliveredOn,
           microDeductsVat: (date) => microGroupOnDeducts(fyo, date),
         }),

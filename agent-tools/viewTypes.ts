@@ -820,6 +820,8 @@ export interface ApprovalView {
   vatCutLeft?: VatCutLeftView;
   /** Issue 287: VAT on 133 this company can't deduct. Display only. */
   vatNotDeducted?: VatNotDeductedView;
+  /** Issue 321: a sale's VAT where VAT is paid on revenue. Display only. */
+  vatOnDirectSale?: VatOnDirectSaleView;
   /** Issue 287: a bill's VAT that is part of its cost. Display only. */
   vatInCost?: VatInCostView;
   /** Issue 265: a cooperative's distribution draft. Display only. */
@@ -907,6 +909,38 @@ export interface VatNotDeductedView {
   template: string | null;
   /** The agent's words. */
   message: string;
+}
+
+/** Issue 321: agent-tools/vatOnDirectSale.ts VatOnDirectSaleNote. */
+export interface VatOnDirectSaleView {
+  who: 'micro' | 'household' | 'landlord' | 'direct';
+  /** The micro-enterprise's tax group on the day, else null. */
+  group: number | null;
+  /** The day whose rule applies. */
+  date: string;
+  /** The VAT it books on 3331, in the company's currency. */
+  amount: string;
+  /** The number of the VAT invoice the customer has already. */
+  issued: string | null;
+  /** The till session it was sold in. */
+  till: string | null;
+  /** The recurring template it was drafted from. */
+  template: string | null;
+  /** What the customer pays, in the invoice's currency. */
+  total: string;
+  lines: { line: number; item: string; tax: string; fullRate: string }[];
+  items: {
+    item: string;
+    tax: string;
+    group: string | null;
+    rate: string | null;
+    fullRate: string | null;
+    priceLists: string[];
+    pricingRules: string[];
+  }[];
+  /** The agent's words, and what it does. */
+  message: string;
+  steps: string[];
 }
 
 /** Issue 287: agent-tools/vatInCost.ts VatInCostNote. */
@@ -1485,6 +1519,11 @@ export interface BatchView {
     schemaName: string;
     name: string;
   } & VatNotDeductedView)[];
+  /** Issue 321: as vatOnDirectSale, by document. Display only. */
+  vatsOnDirectSales?: ({
+    schemaName: string;
+    name: string;
+  } & VatOnDirectSaleView)[];
   /** Issue 287: as vatInCost, by document. Display only. */
   vatsInCost?: ({ schemaName: string; name: string } & VatInCostView)[];
   /** Issue 265: its cooperative distributions. Display only. */
