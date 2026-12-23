@@ -1047,6 +1047,8 @@ A micro-enterprise in tax group 1 or 2, a household business and a landlord can'
 
 - **`earlierYear`**: VAT on goods that left the stock in an earlier financial year. The owner asks the accountant first.
 - **A debit note** does what its bill did, whatever the company is by then. Bills posted before this version stay on 133, and so do their notes.
+- **Its units still in stock** (issue 323) keep their value until they go back to the supplier. The note credits 3389 with all of it, and `noted` says how many there are, place by place (`receiptDiscount` on `get_approval`). They go back first, at that value. If the supplier bills them again, the bill clears it, and only a difference in VAT or discount goes on the goods. A difference in price stays on 3389.
+- **A bill and a debit note go by what is entered** (issue 324), not by dates: goods entered as sent back count as gone, also when the bill is dated before that day.
 - **Cancelling a bill** that changed its goods' cost: as for a receipt, later sales that counted it are cancelled first, or keep their cost and are named (`keepsCost`).
 - **A request from before this version** is refused, as the bill would post something else now (`VAT_IN_COST` in a batch): ask for approval again.
 
@@ -1056,7 +1058,8 @@ A micro-enterprise in tax group 1 or 2, a household business and a landlord can'
 - **`receiptDiscount`** on `get_approval` shows it: of `sold`, `issued` is on accounts and `made` is on goods made. `notExpense` marks an account such as 242 or 2411: a schedule or an asset made from it doesn't change by itself, so tell the owner to ask the accountant.
 - **Known limit, goods of one item from several receipts** (issue 305: average cost, or moved together): the oldest count as sold first, for the discount and for the VAT above. So a part can reach the cost of sales too early or too late; once all is sold, the total is right. Draft the bill before the goods are sold, used or moved if you can. Before the year is filed, tell the owner to give the accountant a list of such bills whose goods are partly still in stock.
 - **Known limit, one item on two lines of a receipt** (issue 305), first in, first out: both lines' discount and VAT go on the last units, so the first ones sold cost too little or too much until all are sold.
-- **Known limit, goods a customer sends back** (issue 312): they can come back at the receipt's price, without the bill's VAT or discount, when the bill was entered after all were sold, or is dated before the sale but was entered after it, or when a debit note was entered before its goods went back. Once they are sold again, the total is right. If they are in stock at the year end, tell the owner to ask the accountant.
+- **Goods a customer sends back** (issue 312) come back at what their sale posted, and what bills and notes have put on those units since. **Known limit:** goods made of the units, sold before the bill and sent back after it, come back without its VAT or discount.
+- **Known limit, a document dated before a bill or debit note entered earlier** (issue 326): a sale, or goods sent back to the supplier, then leaves the bill's part on the other goods. Enter the documents of one receipt in the order of their dates; on the same day the bill, then the debit note, then its goods' return right after it.
 - **Bills posted before this version** keep their rows, and so do their debit notes. A sale, use or move that such a bill read is cancelled after the bill, as for the VAT.
 - **A request from before this version** is refused when the bill would post something else now (`discountMoved` in `postsDifferently`): ask for approval again.
 
