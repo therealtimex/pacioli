@@ -12,6 +12,7 @@ import {
   reasonCounts,
   rowWords,
   toCheckParts,
+  unnamedWords,
 } from '../lib/notByBank';
 import { t } from '../lib/session';
 import type { NotByBank, NotByBankRow } from '../lib/view';
@@ -69,6 +70,8 @@ const groups = computed(() =>
     return out.filter((g) => g.rows.length);
   })
 );
+/** Cash that names no bill: by supplier, and never added up. */
+const unnamed = computed(() => props.views.flatMap((v) => v.namesNoBill ?? []));
 const documents = (r: NotByBankRow) => [
   { schemaName: 'PurchaseInvoice', name: r.bill },
 ];
@@ -97,6 +100,9 @@ const money = (r: NotByBankRow) => amt(r[props.of] ?? '0', 'VND');
           <template v-if="!g.id.startsWith('undated')"
             ><br />{{ reasonCounts(g.rows, t) }}</template
           >
+        </li>
+        <li v-if="unnamed.length" class="font-semibold">
+          {{ t('notByBank.namesNoBill', { count: String(unnamed.length) }) }}
         </li>
       </ul>
       <button
@@ -135,6 +141,23 @@ const money = (r: NotByBankRow) => amt(r[props.of] ?? '0', 'VND');
             </template>
           </FirstFive>
         </component>
+      </section>
+      <section
+        v-if="unnamed.length"
+        class="mt-3 space-y-1"
+        data-group="names-no-bill"
+      >
+        <p class="font-semibold">
+          {{ t('notByBank.namesNoBill', { count: String(unnamed.length) }) }}
+        </p>
+        <FirstFive :items="unnamed">
+          <template #default="{ item }">
+            <LinkedText
+              :text="unnamedWords(item, t)"
+              :documents="item.paidBy"
+            />
+          </template>
+        </FirstFive>
       </section>
       <p v-if="of === 'cost'" class="mt-3 text-sm">
         {{ t('notByBank.lostVat') }}

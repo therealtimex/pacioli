@@ -63,6 +63,17 @@ export const CASH_YEAR: NotByBank = {
   off: { rows: [row(1), row(3)], total: '10000000' },
   back: none,
   toCheck: [NOT_BY_BANK.toCheck[0]],
+  namesNoBill: [
+    {
+      party: 'Công ty Mẫu An Bình',
+      amount: '5500000',
+      on: '2026-08-20',
+      paidBy: [
+        { schemaName: 'JournalEntry', name: 'JV-1201' },
+        { schemaName: 'Payment', name: 'PAY-1202' },
+      ],
+    },
+  ],
   note: '',
 };
 export const CASH_YEAR_BEFORE: NotByBank = {

@@ -378,12 +378,15 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
                   v-if="cashFound.length && !comparison"
                   class="block text-sm mt-1"
                   data-test="cit-return-b4-found"
-                  ><span class="block font-semibold">{{
-                    t('citReturn.b4.cashSeen', {
-                      year: String(ret.year),
-                      amount: money(i.notByBank?.off.total),
-                    })
-                  }}</span
+                  ><span
+                    v-if="i.notByBank?.off.rows.length"
+                    class="block font-semibold"
+                    >{{
+                      t('citReturn.b4.cashSeen', {
+                        year: String(ret.year),
+                        amount: money(i.notByBank?.off.total),
+                      })
+                    }}</span
                   ><button type="button" class="link" @click="toCash">
                     {{ t('citReturn.b4.cashList') }}
                   </button></span

@@ -5219,7 +5219,7 @@ export default language({
     'citReturn.from.A1': 'Lấy từ chỉ tiêu {line} của {form} (lợi nhuận trước thuế).',
     'citReturn.from.G1': 'Số nộp thừa trên 3334 tại ngày 1 tháng 1.',
     'citReturn.b4.none': 'Chưa chọn tài khoản nào: 0. Đánh dấu ở trên các tài khoản chi phí không được trừ.',
-    'citReturn.b4.cash': 'Các khoản mua từ 5 triệu đồng trở lên trả bằng tiền mặt có thể không được trừ (Nghị định 320/2025, Điều 9 khoản 1, được Nghị định 441/2026 sửa đổi). Pacioli nêu tên các khoản tìm thấy và không cộng vào đây. Hãy hỏi kế toán của bạn.',
+    'citReturn.b4.cash': 'Các khoản mua từ 5 triệu đồng trở lên trả bằng tiền mặt có thể không được trừ (Nghị định 320/2025, Điều 9 khoản 1, được Nghị định 441/2026 sửa đổi). Pacioli nêu tên các khoản tìm thấy và không cộng vào đây; khoản mua chỉ ghi bằng bút toán thì Pacioli không tìm thấy. Hãy hỏi kế toán của bạn.',
     'citReturn.c2.fund': 'Phần thu nhập hình thành quỹ chung không chia được miễn thuế (Nghị định 320/2025, Điều 4 khoản 12). Pacioli không điền số này. Hãy hỏi kế toán của bạn.',
     'citReturn.b4.accounts': '(tài khoản {list})',
     'citReturn.b4.already': '{list} đã tính theo tài khoản trước: chỉ tính một lần vào [B4].',
@@ -7946,7 +7946,7 @@ export default language({
     'notByBank.lostVat':
       'Thuế GTGT không được khấu trừ vì trả tiền mặt cũng không được tính vào chi phí được trừ.',
     'notByBank.limits':
-      'Đây là số liệu trên sổ sách hôm nay. Pacioli xem tiền đi ra từ tài khoản nào. Pacioli không thấy được việc nộp tiền mặt vào tài khoản của nhà cung cấp (vẫn bị coi là trả tiền mặt), hoặc hạn thanh toán trong hợp đồng khác với trên hóa đơn. Một số khoản mua bằng tiền mặt của người dân ở vùng khó khăn vẫn được chấp nhận khi tính thuế thu nhập.',
+      'Đây là số liệu trên sổ sách hôm nay. Pacioli xem tiền đi ra từ tài khoản nào. Pacioli không thấy được việc nộp tiền mặt vào tài khoản của nhà cung cấp (vẫn bị coi là trả tiền mặt), hoặc hạn thanh toán trong hợp đồng khác với trên hóa đơn. Một số khoản mua bằng tiền mặt của người dân ở vùng khó khăn vẫn được chấp nhận khi tính thuế thu nhập. Khoản mua chỉ ghi bằng bút toán không có trong danh sách.',
     'notByBank.unread':
       'Pacioli chỉ nêu các khoản mua không trả qua ngân hàng khi sổ sách ghi bằng đồng, nên các khoản này chưa được kiểm tra.',
     'notByBank.reason.paidInCash':
@@ -7967,6 +7967,8 @@ export default language({
       'dưới 5 triệu chỉ vì có phiếu giảm trừ',
     'notByBank.reason.olderRule':
       'có trước quy định 5 triệu, nên có thể áp dụng mức cũ',
+    'notByBank.namesNoBill': 'Tiền mặt trả nhà cung cấp mà không ghi hóa đơn nào: {count}. Có thể là trả cho một khoản mua từ 5 triệu đồng trở lên mà sổ sách chưa ghi là đã trả.',
+    'notByBank.namesNoBillRow': '{party}: {amount} bằng tiền mặt, lần cuối ngày {on} ({documents}).',
     'notByBank.show': 'Hiện các hóa đơn',
     'notByBank.hide': 'Ẩn các hóa đơn',
     'notByBank.count.paidInCash': 'Hóa đơn trả bằng tiền mặt: {count}',

@@ -754,6 +754,14 @@ export interface NotByBank {
   off: { rows: NotByBankRow[]; total: string };
   back: { rows: NotByBankRow[]; total: string };
   toCheck: NotByBankRow[];
+  /** Cash to a supplier of such a purchase, for no bill; absent with none. */
+  namesNoBill?: {
+    party: string;
+    amount: string;
+    /** The last of them. */
+    on: string;
+    paidBy: { schemaName: string; name: string }[];
+  }[];
   unread?: 'currency';
   note: string;
 }

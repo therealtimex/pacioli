@@ -138,6 +138,19 @@ test('293: the answers', async (t) => {
     ],
     'on the tax calendar, by VAT period'
   );
+  const later = await c.read('get_tax_calendar', {
+    asOf: '2027-01-31',
+    horizon: '12months',
+    vatFrequency: 'monthly',
+  });
+  t.same(
+    later.notByBank?.periods.map((p: Any) => [p.period, p.off]),
+    [
+      ['2026-08', '500000'],
+      ['2026-12', '600000'],
+    ],
+    'as at the calendar’s own day, whatever today is: past due by then'
+  );
   const draftPage = (
     (await handleViewRequest(
       {

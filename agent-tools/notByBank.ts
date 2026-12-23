@@ -11,6 +11,9 @@
  *   Cash paid by the due date takes it off in the payment's own period. Each
  *   đồng comes off once.
  * - A cost is named in the year the cash was paid.
+ * - Without a due date, a bill's own period is that of its day in the books:
+ *   the return that has its VAT.
+ * - Cash to such a supplier that names no bill is apart (`namesNoBill`).
  * - What the books can't tell is `toCheck`, with the reason, never added up.
  *
  * Everything is as the books stand today: posted documents that aren't
@@ -44,7 +47,7 @@ export const COST_LIMIT_FROM = '2025-12-15';
 export const VAT_BACK_FROM = '2026-06-20';
 
 export const NOT_BY_BANK_LIMITS =
-  "As the books stand today; no figure of the return is changed by this. Pacioli reads which account the money left. It can't see cash paid into the supplier's own bank account (that counts as cash), or a due date in the contract that differs from the bill's. Some cash purchases from households or persons in a disadvantaged area are allowed for the tax on income.";
+  "As the books stand today; no figure of the return is changed by this. Pacioli reads which account the money left. It can't see cash paid into the supplier's own bank account (that counts as cash), or a due date in the contract that differs from the bill's. Some cash purchases from households or persons in a disadvantaged area are allowed for the tax on income. Purchases entered only as a journal entry aren't named.";
 
 const { PurchaseInvoice, Payment, JournalEntry } = ModelNameEnum;
 
@@ -68,6 +71,8 @@ interface Bill {
   taxId: string | null;
   number: string | null;
   day: string;
+  /** The day in the books: the return its VAT is on. */
+  booked: string;
   due: string | null;
   total: Money;
   /** That could be deducted; zero when it is in the cost. */
@@ -99,13 +104,17 @@ async function kindsOfAccounts(fyo: Fyo) {
     fields: ['name', 'accountNumber', 'accountType'],
   })) as Raw[];
   const kinds = new Map<string, Kind>();
+  const transit = new Set<string>();
   const payable = new Set<string>();
   for (const r of rows) {
     const number = str(r.accountNumber);
     const type = str(r.accountType);
     if (type === 'Payable') payable.add(str(r.name));
     // 113 is money on its way: from cash or from a bank, it doesn't say.
-    if (number.startsWith('113')) continue;
+    if (number.startsWith('113')) {
+      transit.add(str(r.name));
+      continue;
+    }
     if (type === 'Cash' || (!type && number.startsWith('111')))
       kinds.set(str(r.name), 'cash');
     if (type === 'Bank' || (!type && number.startsWith('112')))
@@ -113,8 +122,18 @@ async function kindsOfAccounts(fyo: Fyo) {
   }
   return {
     payable,
+    transit,
     of: (account: unknown): Kind => kinds.get(str(account)) ?? 'unknown',
   };
+}
+
+interface LoosePart {
+  party: string;
+  on: string;
+  amount: Money;
+  /** The money left a cash account, or one that doesn't say. */
+  cash: boolean;
+  by: { schemaName: string; name: string };
 }
 
 interface Books {
@@ -122,6 +141,8 @@ interface Books {
   byName: Map<string, Bill>;
   /** Paid to a supplier up to a day for no bill, less what was used since. */
   loose: (groupKey: string, day: string) => Money;
+  /** Of it, what may have been cash, in a stretch of days. */
+  looseCash: (groupKey: string, range: Range) => LoosePart[];
   kindOf: (account: unknown) => Kind;
 }
 
@@ -174,6 +195,7 @@ async function read(fyo: Fyo, drafts = new Set<string>()): Promise<Books> {
       taxId: parties.get(party) ?? null,
       number: str(r.invoiceNumber) || str(r.supplierReference) || null,
       day,
+      booked: dayOf(r.date),
       due: due && due < day ? day : due,
       total: money(r.baseGrandTotal),
       vat: zero,
@@ -195,6 +217,7 @@ async function read(fyo: Fyo, drafts = new Set<string>()): Promise<Books> {
     groups: big,
     byName: kept,
     loose: () => zero,
+    looseCash: () => [],
     kindOf: accounts.of,
   };
   if (!big.length) return books;
@@ -220,10 +243,10 @@ async function read(fyo: Fyo, drafts = new Set<string>()): Promise<Books> {
     if (!bill || paid.amount.isZero()) return;
     bill.parts.push({ ...paid, on: paid.on < bill.day ? bill.day : paid.on });
   };
-  const loose = new Map<string, { on: string; amount: Money }[]>();
-  const addLoose: Loose = (party, on, amount) => {
-    const key = payer(party);
-    loose.set(key, [...(loose.get(key) ?? []), { on, amount }]);
+  const loose = new Map<string, LoosePart[]>();
+  const addLoose: Loose = (part) => {
+    const key = payer(part.party);
+    loose.set(key, [...(loose.get(key) ?? []), part]);
   };
   await addPayments(fyo, accounts.of, add, addLoose);
   await addEntries(
@@ -237,6 +260,8 @@ async function read(fyo: Fyo, drafts = new Set<string>()): Promise<Books> {
     (loose.get(key) ?? [])
       .filter((l) => l.on <= day)
       .reduce((a, l) => a.add(l.amount), zero);
+  books.looseCash = (key, range) =>
+    (loose.get(key) ?? []).filter((l) => l.cash && within(l.on, range));
   return books;
 }
 
@@ -276,7 +301,7 @@ async function addVat(
 }
 
 type Add = (name: string, part: Part) => void;
-type Loose = (party: string, on: string, amount: Money) => void;
+type Loose = (part: LoosePart) => void;
 
 async function addPayments(
   fyo: Fyo,
@@ -351,14 +376,24 @@ async function addPayments(
       });
     }
     if (p.party && whole.gt(named))
-      loose(str(p.party), on, whole.sub(named).mul(pays ? 1 : -1));
+      loose({
+        party: str(p.party),
+        on,
+        amount: whole.sub(named).mul(pays ? 1 : -1),
+        cash: kind !== 'bank',
+        by,
+      });
   }
 }
 
 /** Journal lines that name a bill, and those that name only the supplier. */
 async function addEntries(
   fyo: Fyo,
-  accounts: { payable: Set<string>; of: (account: unknown) => Kind },
+  accounts: {
+    payable: Set<string>;
+    transit: Set<string>;
+    of: (account: unknown) => Kind;
+  },
   billOf: (name: string) => Bill | undefined,
   add: Add,
   loose: Loose
@@ -404,6 +439,15 @@ async function addEntries(
   for (const [name, rows] of lines) {
     const entry = entries.get(name)!;
     const on = dayOf(entry.date);
+    // The money's side of a line: every line against it but exchange rows.
+    const against = (r: Raw) =>
+      rows.filter(
+        (o) =>
+          !o.fxAdjustment &&
+          !o.isExchangeDifference &&
+          !exchange.has(str(o.account)) &&
+          (net(r).gt(0) ? net(o).lt(0) : net(o).gt(0))
+      );
     for (const r of rows) {
       const bill =
         r.referenceType === PurchaseInvoice
@@ -411,7 +455,19 @@ async function addEntries(
           : undefined;
       if (!bill || r.account !== bill.account) {
         if (r.party && !r.referenceName && accounts.payable.has(str(r.account)))
-          loose(str(r.party), on, net(r));
+          loose({
+            party: str(r.party),
+            on,
+            amount: net(r),
+            cash:
+              entry.entryType !== 'Opening Entry' &&
+              against(r).some(
+                (o) =>
+                  accounts.of(o.account) === 'cash' ||
+                  accounts.transit.has(str(o.account))
+              ),
+            by: { schemaName: JournalEntry, name },
+          });
         continue;
       }
       if (r.fxAdjustment || r.isExchangeDifference) continue;
@@ -423,14 +479,7 @@ async function addEntries(
           : null;
       const amount =
         foreign && !foreign.isZero() ? foreign.mul(bill.rate) : net(r);
-      // The money's side: every line against this one but exchange rows.
-      const others = rows.filter(
-        (o) =>
-          !o.fxAdjustment &&
-          !o.isExchangeDifference &&
-          !exchange.has(str(o.account)) &&
-          (net(r).gt(0) ? net(o).lt(0) : net(o).gt(0))
-      );
+      const others = against(r);
       const kinds = new Set(others.map((o) => accounts.of(o.account)));
       const kind: Kind =
         entry.entryType !== 'Opening Entry' && kinds.size === 1
@@ -545,9 +594,9 @@ function vatOfBill(
 
   if (!bill.due) {
     // Cash in the bill's own period: that period, whenever it was due.
-    if (within(bill.day, period)) {
+    if (within(bill.booked, period)) {
       inCash('off', 'paidInCash');
-      rest('noDueDate', bill.day);
+      rest('noDueDate', bill.booked);
     } else inCash('toCheck', 'noDueDate');
   } else if (bill.due > period.toDate || bill.due >= today)
     inCash('off', 'paidInCash');
@@ -668,7 +717,7 @@ function vatOf(
     const notes = underByNotes(fyo, group, asOf);
     for (const bill of group.bills) {
       const at = new At(fyo, bill, asOf);
-      if (bill.day > asOf || !at.vat.gt(0) || !at.total.gt(0)) continue;
+      if (bill.booked > asOf || !at.vat.gt(0) || !at.total.gt(0)) continue;
       for (const raw of vatOfBill(fyo, books, at, range, today)) {
         const f = doubted(raw, bill.day < VAT_LIMIT_FROM, notes);
         const vat = at.vatOf(f.amount);
@@ -683,8 +732,64 @@ function vatOf(
     off: { rows: rows.off.sort(inOrder), total: sums.off.round(0) },
     back: { rows: rows.back.sort(inOrder), total: sums.back.round(0) },
     toCheck: rows.toCheck.sort(inOrder),
+    ...namesNoBill(
+      fyo,
+      books,
+      range,
+      asOf,
+      (bill) =>
+        bill.vat.gt(0) &&
+        // Said already of its bill.
+        !rows.toCheck.some(
+          (r) => r.bill === bill.name && r.reason === 'paymentNamesNoBill'
+        )
+    ),
     note: NOT_BY_BANK_LIMITS,
   };
+}
+
+/**
+ * Cash of the period to a supplier that names no bill, while such a bill of
+ * theirs (`counts`) isn't paid: it may be for that one. By supplier, and only
+ * what wasn't used for a bill since.
+ */
+function namesNoBill(
+  fyo: Fyo,
+  books: Books,
+  range: Range,
+  asOf: string,
+  counts: (bill: Bill) => boolean
+): Pick<NotByBankView, 'namesNoBill'> {
+  const keys = new Set(
+    books.groups
+      .filter((g) =>
+        g.bills.some((b) => counts(b) && new At(fyo, b, asOf).unpaid().gt(0))
+      )
+      .map((g) => g.key)
+  );
+  const found: NonNullable<NotByBankView['namesNoBill']> = [];
+  for (const key of keys) {
+    const parts = books.looseCash(key, {
+      fromDate: range.fromDate,
+      toDate: asOf,
+    });
+    const amount = lesser(
+      parts.reduce((a, p) => a.add(p.amount), fyo.pesa(0)),
+      books.loose(key, asOf)
+    );
+    if (!amount.gt(0)) continue;
+    const paid = parts.filter((p) => p.amount.gt(0));
+    found.push({
+      party: paid[0].party,
+      amount: amount.round(0),
+      on: paid.map((p) => p.on).sort()[paid.length - 1],
+      paidBy: paid.map((p) => p.by),
+    });
+  }
+  found.sort(
+    (a, b) => a.on.localeCompare(b.on) || a.party.localeCompare(b.party)
+  );
+  return found.length ? { namesNoBill: found } : {};
 }
 
 const unread = (): NotByBankView => ({
@@ -794,6 +899,7 @@ function costOf(
     off: { rows: off.sort(inOrder), total: total.round(0) },
     back: { rows: [], total: '0' },
     toCheck: toCheck.sort(inOrder),
+    ...namesNoBill(fyo, books, year, asOf, (bill) => !!onIncome.get(bill.day)),
     note: NOT_BY_BANK_LIMITS,
   };
 }

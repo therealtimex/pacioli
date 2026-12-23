@@ -820,6 +820,123 @@ test('293: write-offs, refunds, old bills and a micro-enterprise', async (t) => 
   t.end();
 });
 
+test('293: cash that names no bill, and the day in the books', async (t) => {
+  const c = await make(null, deduction, false);
+  const k = kit(c);
+  const cash = (party: string, date: string, from = '1111', amount = 5500000) =>
+    k.entry(date, [
+      { account: c.acc('331'), party, debit: String(amount) },
+      { account: c.acc(from), credit: String(amount) },
+    ]);
+  const unnamed = (v: NotByBankView | null, party: string) =>
+    (v!.namesNoBill ?? [])
+      .filter((r) => r.party === party)
+      .map((r) => [Number(r.amount), r.on, r.paidBy.map((p) => p.name)]);
+  const year = async (party: string, y: Any = YEAR) =>
+    unnamed((await costNotByBank(c.fyo, [y], TODAY))[0], party);
+  const month = async (party: string, period: string) =>
+    unnamed(await vatNotByBank(c.fyo, period, TODAY), party);
+
+  for (const [dueDate, what] of [
+    ['2026-09-10', 'past due'],
+    [undefined, 'no due date'],
+    ['2027-01-20', 'due next year'],
+  ]) {
+    const party = await k.supplier();
+    const bill = await k.bill(
+      party,
+      5e6,
+      '2026-08-05',
+      dueDate ? { dueDate } : {}
+    );
+    const entry = await cash(party, '2026-08-20');
+    t.same(
+      await year(party),
+      [[5500000, '2026-08-20', [entry]]],
+      `${what}: beside the costs, with its entry`
+    );
+    t.same(await k.cost(YEAR, [bill]), [], `${what}: called no bill’s`);
+    const aug = await k.vat('2026-08', [bill]);
+    t.equal(
+      aug.length + (await month(party, '2026-08')).length,
+      1,
+      `${what}: once on August’s VAT return`
+    );
+  }
+
+  const byBank = await k.supplier();
+  await k.bill(byBank, 5e6, '2026-08-05');
+  await cash(byBank, '2026-08-20', '1121');
+  t.same(await year(byBank), [], 'from a bank account: no');
+
+  const moving = await k.supplier();
+  await k.bill(moving, 5e6, '2026-08-05');
+  const transit = c.fyo.doc.getNewDoc('Account', {
+    name: '1131 mẫu',
+    label: '1131 mẫu',
+    rootType: 'Asset',
+    parentAccount: await c.fyo.getValue(
+      'Account',
+      c.acc('1111'),
+      'parentAccount'
+    ),
+    accountNumber: '1131',
+  } as Any);
+  await transit.sync();
+  await k.entry('2026-08-20', [
+    { account: c.acc('331'), party: moving, debit: '5500000' },
+    { account: transit.name!, credit: '5500000' },
+  ]);
+  t.equal((await year(moving)).length, 1, 'from 113, which doesn’t say: yes');
+
+  const settled = await k.supplier();
+  const done = await k.bill(settled, 5e6, '2026-08-05', {
+    dueDate: '2026-10-20',
+  });
+  await k.pay(done, 5.5e6, '2026-08-10', '1121');
+  await cash(settled, '2026-08-20', '1111', 300000);
+  t.same(await year(settled), [], 'their large bill is paid by bank: no');
+
+  const small = await k.supplier();
+  await k.bill(small, 1e6, '2026-08-05');
+  await cash(small, '2026-08-20', '1111', 1100000);
+  t.same(await year(small), [], 'no purchase reaches the limit: no');
+
+  const ahead = await k.supplier();
+  await cash(ahead, '2026-07-20');
+  const after = await k.bill(ahead, 5e6, '2026-08-05', {
+    dueDate: '2026-08-31',
+  });
+  t.equal((await year(ahead)).length, 1, 'paid before the bill: yes');
+  await k.entry('2026-08-06', [
+    {
+      account: c.acc('331'),
+      party: ahead,
+      debit: '5500000',
+      against: k.against(after),
+    },
+    { account: c.acc('331'), party: ahead, credit: '5500000' },
+  ]);
+  t.same(await year(ahead), [], 'then used for the bill: the bill says it');
+
+  // Invoice of August, in the books in October: its VAT is on October's.
+  const late = await k.bill(await k.supplier(), 5e6, '2026-10-05', {
+    invoiceDate: '2026-08-25',
+  });
+  t.same(
+    [await k.vat('2026-08', [late]), await k.vat('2026-10', [late])],
+    [[], ['check 5500000 500000 noDueDate 2026-10-05']],
+    'no due date, unpaid: beside the return that has its VAT'
+  );
+  await k.pay(late, 5.5e6, '2026-10-06');
+  t.same(
+    [await k.vat('2026-08', [late]), await k.vat('2026-10', [late])],
+    [[], ['off 5500000 500000 paidInCash 2026-10-06']],
+    'and paid in cash in that month: certain, once'
+  );
+  t.end();
+});
+
 test('293: a bill in another currency, and books in one', async (t) => {
   const c = await make(null, deduction, false);
   const k = kit(c);

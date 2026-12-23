@@ -54,7 +54,21 @@ export function toCheckParts(view: NotByBank) {
 
 export const hasNotByBank = (v: NotByBank | null | undefined): boolean =>
   !!v &&
-  (!!v.unread || v.off.rows.length + v.back.rows.length + v.toCheck.length > 0);
+  (!!v.unread ||
+    v.off.rows.length + v.back.rows.length + v.toCheck.length > 0 ||
+    !!v.namesNoBill?.length);
+
+/** Cash to a supplier that names no bill, with its payments. */
+export const unnamedWords = (
+  r: NonNullable<NotByBank['namesNoBill']>[number],
+  t: T
+): string =>
+  t('notByBank.namesNoBillRow', {
+    party: r.party,
+    amount: amt(r.amount, 'VND'),
+    on: day(r.on),
+    documents: r.paidBy.map((p) => p.name).join(', '),
+  });
 
 /** One document's costs, or a whole batch's, added up. */
 export function sumCashCosts(costs: CashCost[]) {

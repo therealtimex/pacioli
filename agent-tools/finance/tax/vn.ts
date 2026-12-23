@@ -124,6 +124,8 @@ export interface CountryAnswer {
     back: string;
     /** Bills whose period or payment the books can't tell. */
     toCheck: number;
+    /** Suppliers with cash that names no bill. */
+    namesNoBill?: number;
   }[];
   obligations: Obligation[];
   filingDates: Record<string, unknown>[];
@@ -525,12 +527,14 @@ export async function vietnam(
       // Issue 293: purchases not paid by bank, by period; in no amount.
       const byBank = await vatNotByBankIn(
         fyo,
-        periods.map((p) => p.key)
+        periods.map((p) => p.key),
+        asOf
       );
       ans.notByBank = periods.flatMap((p, k) => {
         const v = byBank[k];
         const rows = v ? [...v.off.rows, ...v.back.rows, ...v.toCheck] : [];
-        return v && rows.length
+        const unnamed = v?.namesNoBill?.length ?? 0;
+        return v && rows.length + unnamed
           ? [
               {
                 period: p.key,
@@ -538,6 +542,7 @@ export async function vietnam(
                 off: v.off.total,
                 back: v.back.total,
                 toCheck: new Set(v.toCheck.map((r) => r.bill)).size,
+                ...(unnamed ? { namesNoBill: unnamed } : {}),
               },
             ]
           : [];

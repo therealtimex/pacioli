@@ -5342,7 +5342,7 @@ export default language({
     'citReturn.from.A1': 'From {form} line {line} (the profit before tax).',
     'citReturn.from.G1': 'An overpayment on 3334 at 1 January.',
     'citReturn.b4.none': 'No account named: 0. Tick the expense accounts that aren’t deductible above.',
-    'citReturn.b4.cash': 'Purchases of 5 million đồng or more paid in cash may not be deductible (Decree 320/2025, Art. 9(1), amended by Decree 441/2026). Pacioli names those it finds and doesn’t add them here. Ask your accountant.',
+    'citReturn.b4.cash': 'Purchases of 5 million đồng or more paid in cash may not be deductible (Decree 320/2025, Art. 9(1), amended by Decree 441/2026). Pacioli names those it finds and doesn’t add them here; it can’t find one entered only as a journal entry. Ask your accountant.',
     'citReturn.c2.fund': 'Income put into the indivisible fund is exempt (Decree 320/2025, Art. 4(12)). Pacioli doesn’t fill it in. Ask your accountant.',
     'citReturn.b4.accounts': '(accounts {list})',
     'citReturn.b4.already': '{list} already counted under an earlier account: once in [B4].',
@@ -8116,7 +8116,7 @@ export default language({
     'notByBank.lostVat':
       'VAT that can’t be deducted because of cash isn’t a deductible cost either.',
     'notByBank.limits':
-      'This is how the books stand today. Pacioli reads which account the money left. It can’t see cash paid into the supplier’s own bank account, which counts as cash, or a due date in the contract that differs from the bill’s. Some cash purchases from people in disadvantaged areas are allowed for income tax.',
+      'This is how the books stand today. Pacioli reads which account the money left. It can’t see cash paid into the supplier’s own bank account, which counts as cash, or a due date in the contract that differs from the bill’s. Some cash purchases from people in disadvantaged areas are allowed for income tax. Purchases entered only as a journal entry aren’t listed.',
     'notByBank.unread':
       'Pacioli names purchases not paid by bank only in books kept in đồng, so these weren’t checked.',
     'notByBank.reason.paidInCash':
@@ -8137,6 +8137,8 @@ export default language({
       'under 5 million only because of a debit note',
     'notByBank.reason.olderRule':
       'from before the 5 million rule, so an older limit may apply',
+    'notByBank.namesNoBill': 'Cash paid to a supplier without naming a bill: {count}. It may be for a purchase of 5 million đồng or more that isn’t shown as paid.',
+    'notByBank.namesNoBillRow': '{party}: {amount} in cash, last on {on} ({documents}).',
     'notByBank.show': 'Show bills',
     'notByBank.hide': 'Hide bills',
     'notByBank.count.paidInCash': 'Bills paid in cash: {count}',

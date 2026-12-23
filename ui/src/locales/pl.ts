@@ -5653,7 +5653,7 @@ export default language({
     'citReturn.from.A1': 'Z wiersza {line} {form} (zysk przed opodatkowaniem).',
     'citReturn.from.G1': 'Nadpłata na 3334 na 1 stycznia.',
     'citReturn.b4.none': 'Nie wskazano kont: 0. Zaznacz powyżej konta kosztów, których nie odlicza się.',
-    'citReturn.b4.cash': 'Zakupy za co najmniej 5 milionów đồngów opłacone gotówką mogą nie być kosztem podatkowym (dekret 320/2025, art. 9 ust. 1, zmieniony dekretem 441/2026). Pacioli wymienia te, które znajdzie, i nie dolicza ich tutaj. Zapytaj księgowego.',
+    'citReturn.b4.cash': 'Zakupy za co najmniej 5 milionów đồngów opłacone gotówką mogą nie być kosztem podatkowym (dekret 320/2025, art. 9 ust. 1, zmieniony dekretem 441/2026). Pacioli wymienia te, które znajdzie, i nie dolicza ich tutaj; nie znajdzie zakupu zapisanego tylko jako zapis w dzienniku. Zapytaj księgowego.',
     'citReturn.c2.fund': 'Dochód przekazany na fundusz niepodzielny jest zwolniony z podatku (dekret 320/2025, art. 4 ust. 12). Pacioli nie wpisuje tej kwoty. Zapytaj księgowego.',
     'citReturn.b4.accounts': '(konta {list})',
     'citReturn.b4.already': '{list} policzone już pod wcześniejszym kontem: raz w [B4].',
@@ -8563,7 +8563,7 @@ export default language({
     'notByBank.lostVat':
       'VAT, którego nie można odliczyć z powodu zapłaty gotówką, też nie jest kosztem podatkowym.',
     'notByBank.limits':
-      'Tak wyglądają księgi dzisiaj. Pacioli sprawdza, z którego konta wyszły pieniądze. Nie widzi gotówki wpłaconej na konto dostawcy, która liczy się jako gotówka, ani terminu z umowy, który różni się od terminu na fakturze. Niektóre zakupy za gotówkę od osób z obszarów w trudnej sytuacji są dozwolone przy podatku dochodowym.',
+      'Tak wyglądają księgi dzisiaj. Pacioli sprawdza, z którego konta wyszły pieniądze. Nie widzi gotówki wpłaconej na konto dostawcy, która liczy się jako gotówka, ani terminu z umowy, który różni się od terminu na fakturze. Niektóre zakupy za gotówkę od osób z obszarów w trudnej sytuacji są dozwolone przy podatku dochodowym. Zakupów zapisanych tylko jako zapis w dzienniku nie ma na liście.',
     'notByBank.unread':
       'Pacioli wymienia zakupy nieopłacone przelewem tylko w księgach prowadzonych w đồngach, więc tutaj ich nie sprawdza.',
     'notByBank.reason.paidInCash':
@@ -8584,6 +8584,8 @@ export default language({
       'poniżej 5 milionów tylko dzięki korekcie',
     'notByBank.reason.olderRule':
       'sprzed zasady 5 milionów, więc może obowiązywać starszy limit',
+    'notByBank.namesNoBill': 'Gotówka dla dostawcy bez wskazanej faktury: {count}. Może dotyczyć zakupu za co najmniej 5 milionów đồngów, który nie jest oznaczony jako zapłacony.',
+    'notByBank.namesNoBillRow': '{party}: {amount} gotówką, ostatnio {on} ({documents}).',
     'notByBank.show': 'Pokaż faktury',
     'notByBank.hide': 'Ukryj faktury',
     'notByBank.count.paidInCash': 'Faktury zapłacone gotówką: {count}',

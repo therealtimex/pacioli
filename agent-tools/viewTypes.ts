@@ -1119,6 +1119,14 @@ export interface NotByBankView {
   back: { rows: NotByBankRow[]; total: string };
   /** Never added up. */
   toCheck: NotByBankRow[];
+  /** Cash to a supplier of such a purchase, for no bill; absent with none. */
+  namesNoBill?: {
+    party: string;
+    amount: string;
+    /** The last of them. */
+    on: string;
+    paidBy: { schemaName: string; name: string }[];
+  }[];
   /** Nothing was read: the books aren't in đồng. */
   unread?: 'currency';
   note: string;

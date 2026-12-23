@@ -130,7 +130,7 @@ export function citI1(p: {
  * issue 293 names the ones it finds beside it.
  */
 export const CIT_CASH_NOT_CHECKED =
-  "Purchases of 5 million đồng or more paid in cash may not be deductible (Decree 320/2025 Art. 9(1), amended by Decree 441/2026). Pacioli names those it finds and doesn't add them. It can't see cash paid into the supplier's own bank account. Ask your accountant.";
+  "Purchases of 5 million đồng or more paid in cash may not be deductible (Decree 320/2025 Art. 9(1), amended by Decree 441/2026). Pacioli names those it finds and doesn't add them. It can't see cash paid into the supplier's own bank account, or a purchase entered only as a journal entry. Ask your accountant.";
 
 /**
  * Issue 270: income a cooperative puts into its indivisible fund is exempt.

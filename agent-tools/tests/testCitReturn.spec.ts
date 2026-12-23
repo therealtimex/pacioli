@@ -253,7 +253,7 @@ test('get_cit_return 2026 at a stated 17%: C8/C8a', async (t) => {
   ] as const)
     t.equal(
       ret.indicators.find((i: Any) => i.id === 'B4').notChecked,
-      "Purchases of 5 million đồng or more paid in cash may not be deductible (Decree 320/2025 Art. 9(1), amended by Decree 441/2026). Pacioli names those it finds and doesn't add them. It can't see cash paid into the supplier's own bank account. Ask your accountant.",
+      "Purchases of 5 million đồng or more paid in cash may not be deductible (Decree 320/2025 Art. 9(1), amended by Decree 441/2026). Pacioli names those it finds and doesn't add them. It can't see cash paid into the supplier's own bank account, or a purchase entered only as a journal entry. Ask your accountant.",
       when
     );
 });

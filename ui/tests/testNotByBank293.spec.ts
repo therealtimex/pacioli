@@ -159,6 +159,32 @@ test('293: nothing to name, and books not in đồng', async (t) => {
   t.end();
 });
 
+test('293: cash that names no bill', async (t) => {
+  const cost = await shown(NotByBankNotice, { views: [CASH_YEAR], of: 'cost' });
+  t.ok(
+    cost.text.includes('without naming a bill: 1') &&
+      cost.text.includes('Công ty Mẫu An Bình: 5,500,000 in cash, last on'),
+    'the supplier, the amount and the day'
+  );
+  t.ok(
+    cost.links.includes('JV-1201') && cost.links.includes('PAY-1202'),
+    'each payment is a link'
+  );
+  const only = {
+    ...CASH_YEAR,
+    off: { rows: [], total: '0' },
+    toCheck: [],
+  };
+  t.ok(hasNotByBank(only), 'the notice is there for it alone');
+  t.ok(
+    (await shown(NotByBankNotice, { views: [only], of: 'vat' })).text.includes(
+      'without naming a bill: 1'
+    ),
+    'said above the VAT return too, folded'
+  );
+  t.end();
+});
+
 test('293: before the payment', async (t) => {
   const one = await shown(CashCostNotice, { costs: [CASH_COST] });
   t.ok(
