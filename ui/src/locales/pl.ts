@@ -8732,6 +8732,8 @@ export default language({
     'till.ownerRunAddCashier': 'Dodaj kasjera',
     'till.ownerRunDismiss': 'Rozumiem',
     'till.clear': 'Wyczyść sprzedaż',
+    'till.total.new': 'Nowa kwota',
+    'till.total.before': 'Poprzednia kwota',
     'till.total.needCustomer': 'Wybierz klienta, aby zobaczyć sumę.',
     'till.total.fixLines':
       'Popraw zaznaczone wyżej pozycje, aby zobaczyć sumę.',

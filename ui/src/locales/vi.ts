@@ -8076,6 +8076,8 @@ export default language({
     'till.ownerRunAddCashier': 'Thêm thu ngân',
     'till.ownerRunDismiss': 'Đã hiểu',
     'till.clear': 'Xóa lượt bán',
+    'till.total.new': 'Tổng mới',
+    'till.total.before': 'Tổng trước đó',
     'till.total.needCustomer': 'Hãy chọn khách hàng để xem tổng tiền.',
     'till.total.fixLines':
       'Hãy sửa các dòng được đánh dấu ở trên để xem tổng tiền.',

@@ -25,6 +25,8 @@ defineProps<{
   /** Still due or the change; null before pricing. */
   status: string | null;
   saleError: string;
+  /** Issue 341: the total changed when Sale was pressed: marked as new. */
+  newTotal?: boolean;
   /** The last sale's done line; null: none. */
   done: string | null;
   canSell: boolean;
@@ -38,7 +40,7 @@ const emit = defineEmits<{ (e: 'sell'): void }>();
     <template v-if="hasCart">
       <div class="min-w-0">
         <div class="text-xs text-text-muted">
-          {{ t('till.receipt.total') }}
+          {{ newTotal ? t('till.total.new') : t('till.receipt.total') }}
         </div>
         <div
           v-if="total !== null && !(why && !updating)"

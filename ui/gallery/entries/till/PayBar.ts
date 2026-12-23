@@ -13,6 +13,7 @@ type Bar = Partial<{
   why: string;
   status: string | null;
   saleError: string;
+  newTotal: boolean;
   done: string | null;
   canSell: boolean;
   sending: boolean;
@@ -137,6 +138,13 @@ export default defineEntry({
           hasCart: false,
           saleError: SALE_REFUSED,
         }),
+    },
+    {
+      id: 'new-total',
+      kind: 'other',
+      label: 'The total changed as Sale was pressed: nothing recorded',
+      render: () =>
+        bar({ newTotal: true, saleError: t('till.refusal.PRICE_CHANGED') }),
     },
     {
       id: 'long',

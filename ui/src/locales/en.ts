@@ -8259,6 +8259,8 @@ export default language({
     'till.ownerRunAddCashier': 'Add a cashier',
     'till.ownerRunDismiss': 'Got it',
     'till.clear': 'Clear sale',
+    'till.total.new': 'New total',
+    'till.total.before': 'Previous total',
     'till.total.needCustomer': 'Choose a customer to see the total.',
     'till.total.fixLines': 'Fix the lines marked above to see the total.',
     'till.total.retry':

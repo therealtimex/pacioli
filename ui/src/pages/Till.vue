@@ -402,6 +402,23 @@ const pricing = ref(false);
 const paid = ref<Record<string, string>>({});
 const issues = ref<CartIssue[]>([]);
 const saleError = ref('');
+/**
+ * Issue 341: Sale was refused because the total had changed; the total that
+ * was shown then. Apart from saleError, which the pricing that follows
+ * empties: that nothing was recorded is said until the sale changes or Sale
+ * is pressed again.
+ */
+const changedFrom = ref<string | null>(null);
+const notRecorded = computed(() =>
+  changedFrom.value === null ? '' : t('till.refusal.PRICE_CHANGED')
+);
+/** The total beside it is another one: marked as new, with the one before. */
+const newTotal = computed(
+  () =>
+    changedFrom.value !== null &&
+    !!priced.value &&
+    !isZero(minus(priced.value.grandTotal, changedFrom.value))
+);
 const lastSale = ref<SaleResult | null>(null);
 const receipt = ref<InstanceType<typeof ReceiptPrint> | null>(null);
 /** A return's refund: what its payments give back. */
@@ -450,6 +467,7 @@ function cancelPricing() {
 }
 watch(saleKey, () => {
   cancelPricing();
+  changedFrom.value = null;
   if (!cart.value.length) {
     priceSeq++;
     priced.value = null;
@@ -741,6 +759,8 @@ async function sell(print: boolean) {
   if (!sess.value || !till.value || !priced.value || !pay.value) return;
   if (!canSell.value) return;
   saleError.value = '';
+  changedFrom.value = null;
+  const shown = priced.value.grandTotal;
   sending.value = true;
   let sold = false;
   try {
@@ -754,7 +774,7 @@ async function sell(print: boolean) {
         lines: cartBody(cart.value, till.value.canChangeRate),
         payments: paymentsBody(paidList.value, pay.value.change, till.value.methods),
         cashTendered: cashTendered(paidList.value, till.value.methods),
-        expectedGrandTotal: priced.value.grandTotal,
+        expectedGrandTotal: shown,
         ...(paper.value.on
           ? {
               paperReceipt: paper.value.number.trim() || undefined,
@@ -779,13 +799,13 @@ async function sell(print: boolean) {
       void receipt.value?.print();
     }
   } catch (err) {
-    saleError.value = handleError(err);
     // The total moved since it was shown (a price, a coupon's use, points):
     // the customer is shown the new one before anything is recorded.
     if (err instanceof ApiError && err.code === 'PRICE_CHANGED') {
+      changedFrom.value = shown;
       priced.value = null;
       void price('auto');
-    }
+    } else saleError.value = handleError(err);
   } finally {
     sending.value = false;
   }
@@ -1432,10 +1452,23 @@ const payWords = computed(() => {
                       pt-1
                     "
                   >
-                    <dt>{{ t('till.receipt.total') }}</dt>
+                    <dt data-test="till-grand-total-label">
+                      {{
+                        newTotal ? t('till.total.new') : t('till.receipt.total')
+                      }}
+                    </dt>
                     <dd data-test="till-grand-total">
                       {{ amt(priced.grandTotal, cur) }}
                     </dd>
+                  </div>
+                  <!-- Issue 341: the total the customer was told before. -->
+                  <div
+                    v-if="newTotal && changedFrom !== null"
+                    class="flex justify-between gap-4 text-text-muted"
+                    data-test="till-total-before"
+                  >
+                    <dt>{{ t('till.total.before') }}</dt>
+                    <dd>{{ amt(changedFrom, cur) }}</dd>
                   </div>
                 </dl>
                 <Alert
@@ -1479,6 +1512,13 @@ const payWords = computed(() => {
                   @sell="sell"
                   @clear="clearSale"
                 />
+                <!-- Issue 341: what became of pressing Sale, right under it. -->
+                <Alert
+                  v-if="notRecorded"
+                  tone="error"
+                  data-test="till-total-changed"
+                  >{{ notRecorded }}</Alert
+                >
                 <HelpText>{{ t('till.draftsOnly') }}</HelpText>
               </template>
               <Alert
@@ -1501,7 +1541,8 @@ const payWords = computed(() => {
             :updating="updating"
             :why="totalWhy"
             :status="pay ? payWords : null"
-            :sale-error="saleError"
+            :sale-error="[notRecorded, saleError].filter(Boolean).join(' ')"
+            :new-total="newTotal"
             :done="lastSale ? doneWords : null"
             :can-sell="canSell"
             :sending="sending"
