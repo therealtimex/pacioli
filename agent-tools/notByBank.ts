@@ -57,6 +57,8 @@ interface Part {
   /** Never before the bill's own day. */
   on: string;
   kind: Kind;
+  /** The payment's own day, where `on` is a later one: see inBooks. */
+  paidOn?: string;
   /** Below zero for money the supplier gave back. */
   amount: Money;
   by: { schemaName: string; name: string };
@@ -557,7 +559,18 @@ const periodOf = (day: string, kind: 'month' | 'quarter') =>
       : `${day.slice(0, 4)}-Q${Math.ceil(Number(day.slice(5, 7)) / 3)}`
   );
 
-/** What the period's VAT return would name of one bill. */
+/**
+ * The bill as the VAT returns see it: its VAT is on the return of its day in
+ * the books, so what was paid before counts from that day.
+ */
+const inBooks = (bill: Bill): Bill => ({
+  ...bill,
+  parts: bill.parts.map((p) =>
+    p.on < bill.booked ? { ...p, on: bill.booked, paidOn: p.on } : p
+  ),
+});
+
+/** What the period's VAT return would name of one bill, as `inBooks`. */
 function vatOfBill(
   fyo: Fyo,
   books: Books,
@@ -575,7 +588,7 @@ function vatOfBill(
     bill.parts.filter((p) => p.kind === kind && p.on > before && p.on <= asOf);
   const last = (parts: Part[]) =>
     parts
-      .map((p) => p.on)
+      .map((p) => p.paidOn ?? p.on)
       .sort()
       .pop() ?? bill.day;
   const cash = inPeriod('cash');
@@ -592,20 +605,22 @@ function vatOfBill(
     });
   };
 
-  if (!bill.due) {
+  // Due before it was in the books: it comes off on its first return.
+  const due = bill.due && bill.due < bill.booked ? bill.booked : bill.due;
+  if (!bill.due || !due) {
     // Cash in the bill's own period: that period, whenever it was due.
     if (within(bill.booked, period)) {
       inCash('off', 'paidInCash');
       rest('noDueDate', bill.booked);
     } else inCash('toCheck', 'noDueDate');
-  } else if (bill.due > period.toDate || bill.due >= today)
+  } else if (due > period.toDate || bill.due >= today)
     inCash('off', 'paidInCash');
-  else if (within(bill.due, period)) {
+  else if (within(due, period)) {
     inCash('off', 'paidInCash');
     rest('pastDue', bill.due);
   } else {
     // It came off when due; what a bank pays now comes back.
-    const dueEnd = periodOf(bill.due, period.kind).toDate;
+    const dueEnd = periodOf(due, period.kind).toDate;
     const paidSince = (['bank', 'cash', 'unknown'] as const).reduce(
       (a, kind) => a.add(at.paid(kind, before)).sub(at.paid(kind, dueEnd)),
       fyo.pesa(0)
@@ -630,7 +645,7 @@ function vatOfBill(
       group: 'toCheck',
       reason: p.why!,
       amount: lesser(p.amount, at.total),
-      on: p.on,
+      on: p.paidOn ?? p.on,
       parts: [p],
     });
   return found;
@@ -716,7 +731,7 @@ function vatOf(
   for (const group of books.groups) {
     const notes = underByNotes(fyo, group, asOf);
     for (const bill of group.bills) {
-      const at = new At(fyo, bill, asOf);
+      const at = new At(fyo, inBooks(bill), asOf);
       if (bill.booked > asOf || !at.vat.gt(0) || !at.total.gt(0)) continue;
       for (const raw of vatOfBill(fyo, books, at, range, today)) {
         const f = doubted(raw, bill.day < VAT_LIMIT_FROM, notes);

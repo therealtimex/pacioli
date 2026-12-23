@@ -934,6 +934,95 @@ test('293: cash that names no bill, and the day in the books', async (t) => {
     [[], ['off 5500000 500000 paidInCash 2026-10-06']],
     'and paid in cash in that month: certain, once'
   );
+
+  // Two large bills; the cash is used for one, the other stays unpaid.
+  const two = await k.supplier();
+  const one = await k.bill(two, 5e6, '2026-08-05', { dueDate: '2027-01-20' });
+  await k.bill(two, 5e6, '2026-08-05', { dueDate: '2027-01-20' });
+  await cash(two, '2026-08-10');
+  t.equal((await year(two)).length, 1, 'two bills, the cash names neither');
+  await k.entry('2026-08-12', [
+    {
+      account: c.acc('331'),
+      party: two,
+      debit: '5500000',
+      against: k.against(one),
+    },
+    { account: c.acc('331'), party: two, credit: '5500000' },
+  ]);
+  t.same(await year(two), [], 'used for one: nothing is left for the other');
+  t.end();
+});
+
+test('293: paid or due before the bill is in the books', async (t) => {
+  const c = await make(null, deduction, false);
+  const k = kit(c);
+  await c.write('update_accounting_settings', { enablePartialPayment: true });
+  const months = ['2026-08', '2026-09', '2026-10', '2026-11'];
+  const each = (bill: string) =>
+    Promise.all(months.map((m) => k.vat(m, [bill])));
+  /** Invoice of 25 August, in the books on 5 October. */
+  const late = async (dueDate?: string) => {
+    const name = await k.bill(await k.supplier(), 5e6, '2026-10-05', {
+      invoiceDate: '2026-08-25',
+      ...(dueDate && dueDate >= '2026-10-05' ? { dueDate } : {}),
+    });
+    // Pacioli refuses a due date before the day in the books; a file from
+    // Frappe Books can have one.
+    if (dueDate && dueDate < '2026-10-05')
+      await c.fyo.db.update(PI, { name, dueDate });
+    return name;
+  };
+
+  for (const dueDate of [undefined, '2026-10-20', '2026-09-20', '2026-12-31']) {
+    const bill = await late(dueDate);
+    await k.pay(bill, 5.5e6, '2026-08-26');
+    t.same(
+      await each(bill),
+      [[], [], ['off 5500000 500000 paidInCash 2026-08-26'], []],
+      `due ${
+        dueDate ?? 'on no day'
+      }: on October’s return, with the day it was paid`
+    );
+    t.equal(
+      (await k.cost(YEAR, [bill])).length,
+      1,
+      `due ${dueDate ?? 'on no day'}: once beside the year’s costs`
+    );
+  }
+
+  const half = await late();
+  await k.pay(half, 2.75e6, '2026-08-26');
+  await k.pay(half, 2.75e6, '2026-10-06');
+  t.same(
+    await each(half),
+    [[], [], ['off 5500000 500000 paidInCash 2026-10-06'], []],
+    'half before, half after: both, the last day named'
+  );
+
+  const unpaid = await late('2026-09-20');
+  t.same(
+    await each(unpaid),
+    [[], [], ['off 5500000 500000 pastDue 2026-09-20'], []],
+    'due before it was booked, unpaid: off on its first return'
+  );
+  await k.pay(unpaid, 5.5e6, '2026-11-10', '1121');
+  t.same(
+    (await each(unpaid)).slice(2),
+    [
+      ['off 5500000 500000 pastDue 2026-09-20'],
+      ['back 5500000 500000 paidByBankLater 2026-11-10'],
+    ],
+    'then paid by bank: back in November'
+  );
+
+  const byBank = await late('2026-09-20');
+  await k.pay(byBank, 5.5e6, '2026-09-25', '1121');
+  t.same(
+    await each(byBank),
+    [[], [], [], []],
+    'paid by bank before its first return: nothing to say'
+  );
   t.end();
 });
 
