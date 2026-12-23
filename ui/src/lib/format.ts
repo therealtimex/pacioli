@@ -23,6 +23,13 @@ export function amt(
   return formatAmount(value, decimalsFor(code), session.lang, { blankZero });
 }
 
+/** `amt`, naming the currency when it isn't the books' own (issue 318). */
+export function amtNamed(value: unknown, currency: string | null | undefined) {
+  const books = session.company?.currency;
+  const text = amt(value, currency);
+  return currency && books && currency !== books ? `${text} ${currency}` : text;
+}
+
 /** A signed balance (debit positive) as "1,234 Dr" / "1,234 Cr"; zero as "0". */
 export function drcr(balance: unknown, currency?: string | null) {
   const u = toUnits(balance);

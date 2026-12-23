@@ -25,7 +25,7 @@ import {
   entryTypeKey,
   paymentTypeKey,
 } from '../lib/docTypes';
-import { shownRate } from '../lib/bankRate';
+import { lineRate, shownRate } from '../lib/bankRate';
 import { amt, day, num } from '../lib/format';
 import { chosenOnLine } from '../lib/taxChosen';
 import Alert from './ui/Alert.vue';
@@ -476,7 +476,7 @@ const isFigure = (key: string) =>
                 role="cell"
                 :data-label="t('doc.col.rate')"
               >
-                {{ shownRate(l.rate, l.currency, companyCurrency) }}
+                {{ lineRate(l.rate, l.currency, companyCurrency) }}
               </td>
             </tr>
           </tbody>

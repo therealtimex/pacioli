@@ -1284,7 +1284,9 @@ type DraftArgs = InferShape<typeof draftInput.shape>;
 async function checkDraftArgs(
   fyo: Fyo,
   args: DraftArgs,
-  lineAccount: string | null = null
+  lineAccount: string | null = null,
+  /** Set for a line on an account in another currency. */
+  lineCurrency: string | null = null
 ): Promise<string | undefined> {
   const issues: FieldIssue[] = [];
   const onlyFor = (field: keyof DraftArgs, type: string) => {
@@ -1316,7 +1318,10 @@ async function checkDraftArgs(
           field: 'party',
           message: `Party "${args.party}" does not exist`,
         });
-      else assertCompanyCurrency(fyo, party.currency, 'party');
+      // Issue 318: no payment can be drafted from a foreign line, for any
+      // party; the core's refusal says what to draft instead.
+      else if (!lineCurrency)
+        assertCompanyCurrency(fyo, party.currency, 'party');
     }
     if (
       args.paymentMethod &&
@@ -1687,7 +1692,8 @@ export const createDraftFromBankLineTool: WriteTool = {
     const ledgerAccount = await checkDraftArgs(
       fyo,
       args,
-      (stored?.counterAccount as string) || null
+      (stored?.counterAccount as string) || null,
+      (stored?.currency as string) || null
     );
     const existing = await bankCall(() => getBankLine(fyo, args.line));
     let drafted = false;

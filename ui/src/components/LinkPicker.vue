@@ -22,7 +22,7 @@ import {
   type RelatedRecord,
 } from '../lib/related';
 import { session, t } from '../lib/session';
-import { amt, day } from '../lib/format';
+import { amt, amtNamed, day } from '../lib/format';
 import { documentTypeName } from '../lib/docTypes';
 import { paymentText } from '../lib/paymentMoney';
 import { api, handleError, token } from '../lib/useApi';
@@ -71,7 +71,7 @@ const facts = (r: RelatedRecord) => {
     r.payment
       ? paymentText(t, r.payment, (a) => amt(a, r.currency))
       : f.total !== null
-      ? amt(f.total, f.currency)
+      ? amtNamed(f.total, f.currency)
       : '',
   ]
     .filter(Boolean)

@@ -164,6 +164,7 @@ import {
 import type { BatchBill, BatchOutflow } from './beforeItsBill';
 import { saidCostsNothing, withCostsNothing } from './costsNothing';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
+import { withForeignLines } from './foreignLines';
 import { withTaxChosen } from './taxChosen';
 import { CHECKED_TYPES, withControlFindings } from './controls/findings';
 import { batchFixedAssetWarnings } from './fixedAssetDraftWarnings';
@@ -2393,6 +2394,8 @@ export async function describeBatch(
               ...(discounts.get(i.id) ?? {}),
               // Issue 237: its open control findings, when it has any.
               ...(findings.get(i.id) ?? {}),
+              // Issue 318: its lines in another currency, from the snapshot.
+              ...withForeignLines(fyo, i),
               // Issue 256: a tax Pacioli chose, from the recorded call.
               ...(await withTaxChosen(fyo, {
                 schemaName: i.schemaName,

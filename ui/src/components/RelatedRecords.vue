@@ -17,7 +17,7 @@
 import { computed } from 'vue';
 import type { RelatedRow } from '../lib/related';
 import { t } from '../lib/session';
-import { amt, day } from '../lib/format';
+import { amt, amtNamed, day } from '../lib/format';
 import { documentTypeName } from '../lib/docTypes';
 import { paymentText } from '../lib/paymentMoney';
 import Badge from './ui/Badge.vue';
@@ -71,7 +71,7 @@ const money = (r: RelatedRow) =>
     : r.payment
     ? paymentText(t, r.payment, (a) => amt(a, r.currency))
     : t('linkedRecords.total', {
-        amount: amt(r.amount.value, r.amount.currency),
+        amount: amtNamed(r.amount.value, r.amount.currency),
       });
 /** Product/UX S4-1 (screens round): no "Party or remark" column when no row has one. */
 const anyDetail = computed(() => props.rows.some((r) => Boolean(r.detail)));
@@ -196,7 +196,7 @@ const meta = (r: RelatedRow) =>
               ><span class="text-text-muted">{{
                 t('linkedRecords.totalWord')
               }}</span>
-              {{ amt(r.amount.value, r.amount.currency) }}</template
+              {{ amtNamed(r.amount.value, r.amount.currency) }}</template
             >
             <template v-else-if="r.amount">{{
               amt(r.amount.value, r.amount.currency)

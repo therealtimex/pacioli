@@ -61,7 +61,8 @@ export interface RelatedRecord {
   date: string | null;
   party: string | null;
   /** The record's own total (an invoice's grand total, a payment's amount,
-   * an entry's debits, a bank line's amount), in `currency`. */
+   * an entry's debits, a bank line's amount), in `currency`: a bank line on
+   * an account in another currency has its own amount there (issue 318). */
   total: string | null;
   /** Task ac1 (#245): a payment with a write-off: what moved, not `total`. */
   payment?: PaymentMoney;
@@ -203,7 +204,7 @@ export async function describeRecord(
   }
   if (schemaName === BANK_LINE) {
     const [r] = (await fyo.db.getAllRaw(BANK_LINE, {
-      fields: ['date', 'amount', 'currency', 'counterparty'],
+      fields: ['date', 'amount', 'foreignAmount', 'currency', 'counterparty'],
       filters: { name },
     })) as Record<string, unknown>[];
     if (!r) return missing;
@@ -212,7 +213,11 @@ export async function describeRecord(
       status: 'posted',
       date: iso(r.date),
       party: (r.counterparty as string) || null,
-      total: moneyToString(fyo.pesa((r.amount as string) ?? 0)),
+      // Issue 318: a line on an account in another currency has its amount
+      // there; `amount` is 0.
+      total: moneyToString(
+        fyo.pesa(((r.currency ? r.foreignAmount : r.amount) as string) ?? 0)
+      ),
       currency: (r.currency as string) || company,
     };
   }
@@ -435,12 +440,15 @@ export async function linkCandidates(
     if (fields.amount && figure !== null) {
       const stored = (v: string) => fyo.pesa(v).store;
       const abs = figure.replace(/^-/, '');
-      tries.push({
-        [fields.amount]:
-          schemaName === BANK_LINE
-            ? ['in', [stored(abs), stored(`-${abs}`)]]
-            : stored(figure),
-      });
+      if (schemaName !== BANK_LINE)
+        tries.push({ [fields.amount]: stored(figure) });
+      else if (Number(abs) !== 0)
+        // Issue 318: a line on an account in another currency has its amount
+        // in `foreignAmount`, a number, and 0 in `amount`: 0 finds no line.
+        tries.push(
+          { [fields.amount]: ['in', [stored(abs), stored(`-${abs}`)]] },
+          { foreignAmount: ['in', [Number(abs), -Number(abs)]] }
+        );
     }
   }
   const found = new Map<string, string>();

@@ -1491,6 +1491,23 @@ export default language({
     'field.exchangeRate': 'Kurs wymiany',
     // Issue 276: a rate for đồng, as the bank prints it (lib/bankRate).
     'rate.dongFor': '{rate} VND za 1 {currency}',
+    'rate.for': '{rate} {books} za 1 {currency}',
+    // Issue 318: an approval's lines in another currency.
+    'foreignLines.title': 'Kwoty w innej walucie',
+    'foreignLines.titleCancel':
+      'Kwoty w innej walucie, tak jak zaksięgował je zapis',
+    'foreignLines.line': '{account}: {amount} po kursie {rate} daje {worked}.',
+    'foreignLines.noRate':
+      '{account}: {amount}, wpisane jako {entered}; bez podanego kursu.',
+    'foreignLines.will': 'Zostanie zaksięgowane jako {posted}.',
+    'foreignLines.posted': 'Zaksięgowano jako {posted}.',
+    'foreignLines.would': 'Byłoby zaksięgowane jako {posted}.',
+    'foreignLines.gain': 'Dodatnia różnica kursowa w tym zapisie: {amount}.',
+    'foreignLines.loss': 'Ujemna różnica kursowa w tym zapisie: {amount}.',
+    'foreignLines.rounding': 'Różnica z zaokrąglenia w tym zapisie: {amount}.',
+    'foreignLines.why':
+      'Kwota, która wychodzi z konta w innej walucie albo spłaca dług lub fakturę w innej walucie, jest księgowana po kursie, jaki ma w Twoich księgach.',
+    'foreignLines.more': 'i jeszcze {n}',
     'field.referenceId': 'Identyfikator referencyjny',
     'field.clearanceDate': 'Data rozliczenia',
     'field.writeoff': 'Odpis',

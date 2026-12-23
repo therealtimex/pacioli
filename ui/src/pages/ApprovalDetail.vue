@@ -12,6 +12,7 @@ import {
   approvalImbalance,
   approvalOutOfDate,
   contentOf,
+  foreignLinesState,
   hasWriteOff,
   cantPostWarning,
   disabledWarning,
@@ -65,6 +66,7 @@ import Button from '../components/ui/Button.vue';
 import DecidePanel from '../components/DecidePanel.vue';
 import DecisionRecord from '../components/DecisionRecord.vue';
 import DocumentContent from '../components/DocumentContent.vue';
+import ForeignLinesNote from '../components/ForeignLinesNote.vue';
 import SourceFiles from '../components/SourceFiles.vue';
 import ClaimReceiptsNote from '../components/ClaimReceiptsNote.vue';
 import { SOURCE_DOCUMENTS, signedSources } from '../lib/sources';
@@ -1209,6 +1211,19 @@ usePageTitle(() =>
                 </template>
               </DocumentContent>
             </template>
+            <!-- Issue 318: the bank's amount and the rate, as signed. -->
+            <ForeignLinesNote
+              v-if="approval.foreignLines"
+              :lines="approval.foreignLines"
+              :currency="companyCurrency"
+              :state="
+                foreignLinesState(
+                  approval.effectiveStatus ?? approval.status,
+                  Boolean(approval.posted)
+                )
+              "
+              :cancel="approval.action === 'cancel'"
+            />
             <!-- Issue 231: what the entry is related to; the rows this
                approval signs are marked, the others said not to be. -->
             <RelatedRecords

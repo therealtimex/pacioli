@@ -1277,6 +1277,14 @@ export interface DraftResult {
   created: boolean;
 }
 
+/** The rate a foreign line's entry takes, as the bank prints it (#276). */
+function rateToGive(fyo: Fyo, currency: string): string {
+  const company = companyCurrency(fyo);
+  return currency === 'VND'
+    ? `vndRate, the đồng for one ${company} as the bank prints it`
+    : `exchangeRate, the ${company} for one ${currency} as the bank prints it`;
+}
+
 /**
  * Turns an unmatched line into a draft Payment or JournalEntry. The draft
  * posts only through submit (the posting gate). Idempotent: a line already
@@ -1312,8 +1320,9 @@ export async function createDraftFromBankLine(
       'BANK_FOREIGN_LINE_NEEDS_JOURNAL',
       `Bank line ${line.name} is in ${line.currency}: only a journal entry, ` +
         `which records the ${line.currency} amount, can post to ` +
-        `${line.account}. Draft type JournalEntry with the rate (and the ` +
-        `party on a receivable or payable account). Nothing was created.`
+        `${line.account}. Draft type JournalEntry with account and ` +
+        `${rateToGive(fyo, line.currency)} (and the party on a receivable ` +
+        `or payable account). Nothing was created.`
     );
   }
 

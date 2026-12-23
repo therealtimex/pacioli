@@ -305,6 +305,7 @@ import { withTaxChosen } from './taxChosen';
 import { findingRead, withControlFindings } from './controls/findings';
 import { approvalFixedAssetWarnings } from './fixedAssetDraftWarnings';
 import { withTaxRates } from './approvalTaxRates';
+import { withForeignLines } from './foreignLines';
 import { bearerOf } from './http';
 import {
   getPeriodLock,
@@ -3209,6 +3210,7 @@ export async function handleApprovalsRequest(
             approval: await serialized(async () => ({
               ...(await describeApproval(fyo, out.record)),
               ...(await withTaxRates(fyo, out.record)),
+              ...withForeignLines(fyo, out.record),
               // Issues 201, 197: what it does to loyalty points, likewise.
               ...(await withLoyaltyPoints(fyo, out.record)),
               ...(await withCostsNothing(fyo, out.record)),
@@ -3251,6 +3253,7 @@ export async function handleApprovalsRequest(
               claimReceipts: await claimReceiptsOf(fyo, record.schemaName, record.name),
               // Task pr1: each rate in its tax rows; outside what is signed.
               ...(await withTaxRates(fyo, record)),
+              ...withForeignLines(fyo, record),
               // Issues 201, 197: what it does to loyalty points, likewise.
               ...(await withLoyaltyPoints(fyo, record)),
               ...(await withCostsNothing(fyo, record)),

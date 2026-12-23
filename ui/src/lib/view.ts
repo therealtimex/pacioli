@@ -313,6 +313,39 @@ export interface SignedTaxRate {
   rates: { rate: number; base: string | null; amount: string }[] | null;
 }
 
+/**
+ * Issue 318: a signed journal entry's lines on an account in another
+ * currency (the server's agent-tools/foreignLines.ts).
+ */
+export interface ForeignLine {
+  account: string;
+  currency: string;
+  /** In `currency`; minus for a credit. */
+  amount: string;
+  rate: { perOne: string; in: string; of: string } | null;
+  worked?: string;
+  entered?: string;
+  /** Only when it isn't `worked` or `entered`. */
+  posted?: string;
+}
+export interface ForeignLines {
+  lines: ForeignLine[];
+  exchange: { kind: 'gain' | 'loss' | 'rounding'; amount: string } | null;
+}
+/**
+ * Whether a foreign line's other amount is posted, will be, or would have
+ * been (rejected, replaced, or no longer what the draft posts).
+ */
+export function foreignLinesState(
+  status: string | null | undefined,
+  posted: boolean
+): 'will' | 'posted' | 'would' {
+  if (posted) return 'posted';
+  return ['pending', 'approved', 'partly-posted'].includes(status ?? '')
+    ? 'will'
+    : 'would';
+}
+
 export interface BatchItem {
   id?: string;
   position: number;
@@ -332,6 +365,8 @@ export interface BatchItem {
   claimReceipts?: ClaimReceipts | null;
   /** Task pr1: its tax rows' rates, when a row mixes them (not signed). */
   taxRates?: SignedTaxRate[];
+  /** Issue 318: its signed lines in another currency, from the server. */
+  foreignLines?: ForeignLines;
   /** Issue 201: what a return gives back in loyalty points, read live. */
   pointsBack?: PointsBack;
   /** Issue 197: earned points later sales used, read live. */
@@ -885,6 +920,8 @@ export interface Approval {
   claimReceipts?: ClaimReceipts | null;
   /** Task pr1: its tax rows' rates, when a row mixes them (not signed). */
   taxRates?: SignedTaxRate[];
+  /** Issue 318: its signed lines in another currency, from the server. */
+  foreignLines?: ForeignLines;
   /** Issue 201: what a return gives back in loyalty points, read live. */
   pointsBack?: PointsBack;
   /** Issue 197: earned points later sales used, read live. */

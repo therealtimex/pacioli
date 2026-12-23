@@ -17,6 +17,41 @@ export function printedRate(rate: unknown): string | null {
   return printed.replace(/\.?0+$/, '');
 }
 
+/** "25,900 VND for 1 USD": `perOne` `in` for 1 `of`. */
+export function rateInWords(rate: {
+  perOne: string;
+  in: string;
+  of: string;
+}): string {
+  return rate.in === 'VND'
+    ? t('rate.dongFor', { rate: num(rate.perOne), currency: rate.of })
+    : t('rate.for', {
+        rate: num(rate.perOne),
+        books: rate.in,
+        currency: rate.of,
+      });
+}
+
+/**
+ * Issue 318: a journal entry line's rate, always in words; '' for none. One
+ * that no printed đồng rate gives stays the books' amount of one đồng.
+ */
+export function lineRate(
+  rate: unknown,
+  currency: string | null | undefined,
+  booksCurrency: string | null | undefined
+): string {
+  if (!(Number(rate ?? 0) > 0)) return '';
+  if (!currency || !booksCurrency) return num(rate);
+  const printed =
+    currency === 'VND' && booksCurrency !== 'VND' ? printedRate(rate) : null;
+  return rateInWords(
+    printed
+      ? { perOne: printed, in: currency, of: booksCurrency }
+      : { perOne: String(rate), in: booksCurrency, of: currency }
+  );
+}
+
 /** A document's rate in words or as a number; '' for none. */
 export function shownRate(
   rate: unknown,

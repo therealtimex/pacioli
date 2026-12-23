@@ -16,6 +16,7 @@ import {
   closesStaleWayOutKeys,
   isHouseholdYearStart,
   contentOf,
+  foreignLinesState,
   hasWriteOff,
   documentSummary,
   postingNotice,
@@ -75,6 +76,7 @@ import { couponShortWords } from '../lib/couponUses';
 import DecidePanel from '../components/DecidePanel.vue';
 import DecisionRecord from '../components/DecisionRecord.vue';
 import DocumentContent from '../components/DocumentContent.vue';
+import ForeignLinesNote from '../components/ForeignLinesNote.vue';
 import type { EnteredUnit } from '../lib/catalog';
 import { fetchEntered } from '../lib/useEntered';
 import SourceFiles from '../components/SourceFiles.vue';
@@ -1570,6 +1572,22 @@ const typeName = (
                   :quiet="faQuiet"
                   :id-base="`fa-${item.position}`"
                   context="batch"
+                  class="mt-2 ml-0 sm:ml-11"
+                />
+                <!-- Issue 318: the bank's amount and the rate, also while its
+                   lines are closed: the first three, then how many more. -->
+                <ForeignLinesNote
+                  v-if="item.foreignLines"
+                  :lines="item.foreignLines"
+                  :currency="companyCurrency"
+                  :state="
+                    foreignLinesState(
+                      batch.effectiveStatus ?? batch.status,
+                      Boolean(item.posted)
+                    )
+                  "
+                  :cancel="batch.action === 'cancel'"
+                  :limit="open.has(item.position) ? null : 3"
                   class="mt-2 ml-0 sm:ml-11"
                 />
                 <!-- Issue 231 (Product/UX S3-5): a journal entry's related

@@ -1330,6 +1330,23 @@ export default language({
     'field.exchangeRate': 'Tỷ giá',
     // Issue 276: a rate for đồng, as the bank prints it (lib/bankRate).
     'rate.dongFor': '{rate} đồng cho 1 {currency}',
+    'rate.for': '{rate} {books} cho 1 {currency}',
+    // Issue 318: an approval's lines in another currency.
+    'foreignLines.title': 'Số tiền bằng loại tiền khác',
+    'foreignLines.titleCancel':
+      'Số tiền bằng loại tiền khác, như bút toán đã ghi',
+    'foreignLines.line': '{account}: {amount}, tỷ giá {rate}, thành {worked}.',
+    'foreignLines.noRate':
+      '{account}: {amount}, nhập là {entered}; không có tỷ giá.',
+    'foreignLines.will': 'Sẽ ghi sổ {posted}.',
+    'foreignLines.posted': 'Đã ghi sổ {posted}.',
+    'foreignLines.would': 'Nếu được ghi sổ thì là {posted}.',
+    'foreignLines.gain': 'Lãi tỷ giá trong bút toán này: {amount}.',
+    'foreignLines.loss': 'Lỗ tỷ giá trong bút toán này: {amount}.',
+    'foreignLines.rounding': 'Chênh lệch làm tròn trong bút toán này: {amount}.',
+    'foreignLines.why':
+      'Số tiền ra khỏi tài khoản bằng loại tiền khác, hoặc trả một khoản nợ hay hóa đơn bằng loại tiền khác, được ghi theo tỷ giá đang có trên sổ của bạn.',
+    'foreignLines.more': 'và {n} dòng nữa',
     'field.referenceId': 'Mã tham chiếu',
     'field.clearanceDate': 'Ngày thanh toán',
     'field.writeoff': 'Xóa nợ',

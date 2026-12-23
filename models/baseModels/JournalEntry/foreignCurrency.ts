@@ -711,7 +711,7 @@ function num(value: unknown): number {
 
 /** A line's foreign amount (positive) and side, or null. */
 function foreignSide(
-  line: Line
+  line: Pick<Line, 'foreignDebit' | 'foreignCredit'>
 ): { side: 'debit' | 'credit'; amount: number } | null {
   const fd = num(line.foreignDebit);
   const fc = num(line.foreignCredit);
@@ -724,6 +724,26 @@ function foreignSide(
   }
 
   return null;
+}
+
+/**
+ * A foreign line's side and amount as it posts: positive, rounded to its own
+ * currency. Null when it has none. Issue 318: an approval shows it too.
+ */
+export function foreignMovement(
+  fyo: Fyo,
+  line: Pick<Line, 'currency' | 'foreignDebit' | 'foreignCredit'>
+): { side: 'debit' | 'credit'; amount: Money } | null {
+  const movement = foreignSide(line);
+  return (
+    movement && {
+      side: movement.side,
+      amount: roundHalfAwayFromZero(
+        fyo.pesa(String(movement.amount)),
+        currencyDecimals(line.currency as string)
+      ),
+    }
+  );
 }
 
 async function exchangeAccount(
@@ -806,7 +826,7 @@ export async function applyForeignCurrency(
     }
 
     const account = line.account!;
-    const movement = foreignSide(line);
+    const movement = foreignMovement(fyo, line);
     if (!movement) {
       continue; // validate() reports it
     }
@@ -837,10 +857,7 @@ export async function applyForeignCurrency(
       line,
       key,
       side: movement.side,
-      amount: roundHalfAwayFromZero(
-        fyo.pesa(String(movement.amount)),
-        currencyDecimals(line.currency)
-      ),
+      amount: movement.amount,
       rate,
       stated,
     });

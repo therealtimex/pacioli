@@ -193,6 +193,29 @@ export interface ApprovalTaxRate {
   rates: { rate: number; base: string | null; amount: string }[] | null;
 }
 
+/** Issue 318: one signed line on an account in another currency. */
+export interface ForeignLineView {
+  account: string;
+  currency: string;
+  /** In `currency`; minus for a credit (money out of a bank account). */
+  amount: string;
+  /** `perOne` `in` for 1 `of`, as the bank prints it; null when none. */
+  rate: { perOne: string; in: string; of: string } | null;
+  /** The amount at the rate, in the books' currency; absent without a rate. */
+  worked?: string;
+  /** Without a rate: the books' amount the entry gives instead. */
+  entered?: string;
+  /** What the line posts, only when it isn't `worked` or `entered`. */
+  posted?: string;
+}
+
+/** Issue 318: a signed journal entry's foreign lines (foreignLines.ts). */
+export interface ForeignLinesView {
+  lines: ForeignLineView[];
+  /** The entry's own exchange line; null when it has none. */
+  exchange: { kind: 'gain' | 'loss' | 'rounding'; amount: string } | null;
+}
+
 /** What a submit approval posts, per account and party (signed). */
 export interface PostingLine {
   account: string;
@@ -766,6 +789,11 @@ export interface ApprovalView {
    */
   taxRates?: ApprovalTaxRate[];
   /**
+   * Issue 318: a journal entry's lines in another currency, read from the
+   * signed snapshot (foreignLines.ts). Display only, as `taxRates`.
+   */
+  foreignLines?: ForeignLinesView;
+  /**
    * Issue 201: what a return gives back in loyalty points
    * (approvalPointsBack.ts). Display only beside the signed figures. Absent
    * on any other document.
@@ -1199,6 +1227,11 @@ export interface BatchItemView extends DocumentFacts {
    * the posting or the signature.
    */
   taxRates?: ApprovalTaxRate[];
+  /**
+   * Issue 318: a journal entry's lines in another currency, read from the
+   * signed snapshot (foreignLines.ts). Display only, as `taxRates`.
+   */
+  foreignLines?: ForeignLinesView;
   /**
    * Issue 201: what a return gives back in loyalty points
    * (approvalPointsBack.ts). Display only beside the signed figures. Absent

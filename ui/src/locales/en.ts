@@ -1375,6 +1375,23 @@ export default language({
     'field.exchangeRate': 'Exchange rate',
     // Issue 276: a rate for đồng, as the bank prints it (lib/bankRate).
     'rate.dongFor': '{rate} VND for 1 {currency}',
+    'rate.for': '{rate} {books} for 1 {currency}',
+    // Issue 318: an approval's lines in another currency.
+    'foreignLines.title': 'Amounts in another currency',
+    'foreignLines.titleCancel':
+      'Amounts in another currency, as the entry posted them',
+    'foreignLines.line': '{account}: {amount} at {rate} gives {worked}.',
+    'foreignLines.noRate':
+      '{account}: {amount}, entered as {entered}; no rate was given.',
+    'foreignLines.will': 'It will post at {posted}.',
+    'foreignLines.posted': 'It posted at {posted}.',
+    'foreignLines.would': 'It would have posted at {posted}.',
+    'foreignLines.gain': 'Exchange gain in this entry: {amount}.',
+    'foreignLines.loss': 'Exchange loss in this entry: {amount}.',
+    'foreignLines.rounding': 'Rounding difference in this entry: {amount}.',
+    'foreignLines.why':
+      'What leaves an account in another currency, or pays off a debt or an invoice in one, is posted at the rate it has in your books.',
+    'foreignLines.more': 'and {n} more',
     'field.referenceId': 'Reference id',
     'field.clearanceDate': 'Clearance date',
     'field.writeoff': 'Write-off',
