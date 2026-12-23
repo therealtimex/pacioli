@@ -316,4 +316,36 @@ test('#302: a request that would post it elsewhere is refused with why', async (
   t.equal(state.staleBecause, 'takes its discount off where the goods went');
 });
 
+test('issue 346: goods sold since, a bill with VAT in the cost: no word of a discount', async (t) => {
+  const g = (await goods('FIFO', 'household')) as Any;
+  const { a, r } = await ten(g);
+  const d = await draftInvoiceFromStockTransfer(g.fyo, {
+    transferType: 'PurchaseReceipt',
+    transfer: r.name!,
+    date: '2026-08-10',
+  });
+  const bill = (await g.fyo.doc.getDoc(PI, d.name)) as Invoice;
+  await (bill.items as Doc[])[0].set('tax', 'VAT-10-IN');
+  await bill.sync();
+  const { approval } = await g.write('request_approval', {
+    schemaName: PI,
+    name: bill.name,
+  });
+  await g.ship(a, '2026-08-04', 4);
+  const seen = await g.read('get_approval', { id: approval.id });
+  t.equal(seen.effectiveStatus, 'stale');
+  t.equal(seen.postsDifferently?.discountMoved, undefined);
+  let stop: Any = null;
+  try {
+    const by = { approverId: 'Chủ', approverKind: 'human', reason: 'ok' };
+    const decision = { decision: 'approve', ...by } as Any;
+    await decideApproval(g.fyo, approval.id, decision, TOKEN);
+  } catch (e) {
+    stop = e;
+  }
+  t.equal(stop?.code, 'APPROVAL_STALE');
+  t.notOk(/discount/.test(stop?.message ?? 'discount'), stop?.message);
+  t.ok(/request approval again/.test(stop?.message ?? ''), 'what to do');
+});
+
 test('close', closeAll);

@@ -480,7 +480,10 @@ export interface DiscountMoved {
 
 /**
  * Less comes off 632, that much more comes off other accounts, and no other
- * line changed. Told by the account's number in its name, as the VAT is.
+ * line changed. Told by the account's number in its name, as the VAT is. Only
+ * where the approved posting had a discount on 632: when goods were sold since,
+ * a bill's VAT that isn't deducted goes there and off the stock, which is the
+ * same change (issue 346).
  */
 function discountMovedOnly(
   approved: PostingLine[],
@@ -499,11 +502,17 @@ function discountMovedOnly(
       );
   const changed = [...less].filter(([, v]) => v !== ZERO);
   const from = changed.filter(([a]) => /^632\d*\b/.test(a));
+  const offIt = (account: string) =>
+    approved.reduce(
+      (n, l) => (l.account === account ? n + u(l.credit) - u(l.debit) : n),
+      ZERO
+    );
   const to = changed.filter(([a]) => !/^632\d*\b/.test(a));
   if (
     from.length !== 1 ||
     !to.length ||
     from[0][1] <= ZERO ||
+    offIt(from[0][0]) < from[0][1] ||
     to.some(([, v]) => v >= ZERO) ||
     changed.reduce((a, [, v]) => a + v, ZERO) !== ZERO
   )
