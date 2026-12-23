@@ -2,9 +2,10 @@
 /**
  * Issue 348: plain sequences around one debit note. 12 units come in, some are
  * billed, sold and brought back; the note takes the bill off, some go back to
- * the supplier, one may be sold, and the rest is billed. After every step the
- * stock's value is what 1561 has; at the end every unit has its own cost.
- * Synthetic (shared rule 9). SWEEP=all runs every sequence, not one in eight.
+ * the supplier, one may be sold, and the rest is billed, in one to three bills.
+ * After every step the stock's value is what 1561 has; at the end every unit
+ * has its own cost. Synthetic (shared rule 9). It runs one sequence in 24;
+ * SWEEP=k/n runs others: each n-th one, from the k-th.
  */
 import test from 'tape';
 import type { Doc } from 'fyo/model/doc';
@@ -24,11 +25,17 @@ interface Sequence {
   returned: number;
   /** Sold before the last bill. */
   soldThen: number;
+  /** In how many bills the rest comes. */
+  bills: number;
 }
-// The verifier's: 1561 had 110,000 and the stock 103,334 after the last bill.
-const ALL: Sequence[] = [
-  { billed: 4, sold: 12, back: 2, oneByOne: false, returned: 1, soldThen: 0 },
+const some = { oneByOne: false, soldThen: 0 };
+// The verifier's: 1561 had 110,000 and the stock 103,334 after the last bill;
+// and 50,000 stayed on 3389.
+const PINNED: Sequence[] = [
+  { ...some, billed: 4, sold: 12, back: 2, returned: 1, bills: 1 },
+  { ...some, billed: 3, sold: 12, back: 4, returned: 3, bills: 2 },
 ];
+const ALL: Sequence[] = [];
 for (const billed of [1, 3, 4, 6])
   for (const sold of [2, 5, 8, 12])
     for (const back of [0, 1, 2, 4])
@@ -37,9 +44,13 @@ for (const billed of [1, 3, 4, 6])
           const there = UNITS - sold + back;
           for (const returned of new Set([1, Math.min(billed, there)]))
             if (back <= sold && returned && returned + soldThen <= there)
-              ALL.push({ billed, sold, back, oneByOne, returned, soldThen });
+              for (const bills of [1, 2, 3])
+                ALL.push({
+                  ...{ billed, sold, back, oneByOne, returned, soldThen },
+                  bills,
+                });
         }
-const every = process.env.SWEEP === 'all' ? 1 : 8;
+const [mod, every] = (process.env.SWEEP ?? '0/24').split('/').map(Number);
 
 for (const method of METHODS)
   for (const kind of ['household', 'tt133'] as const)
@@ -55,12 +66,14 @@ for (const method of METHODS)
       };
       const off: string[] = [];
       let refused = 0;
-      const mine = ALL.filter(
-        (s, i) =>
-          i % every === 0 &&
+      const mine = [
+        ...PINNED,
+        ...ALL.filter((_, i) => i % every === mod),
+      ].filter(
+        (s) =>
           // Known, and named by Month end: with a discount, goods that go back
           // until none are left leave a part of it on 1561.
-          (kind !== 'tt133' || UNITS - s.sold + s.back > s.returned)
+          kind !== 'tt133' || UNITS - s.sold + s.back > s.returned
       );
       for (const [i, s] of mine.entries()) {
         // A new company now and then: a short stock ledger is read fast.
@@ -125,8 +138,13 @@ for (const method of METHODS)
         await tied('back to the supplier');
         if (s.soldThen) await g.ship(a, '2026-12-07', s.soldThen);
         await tied('the sale');
-        await bill(UNITS - s.returned, '2026-12-08');
-        await tied('the last bill');
+        let rest = UNITS - s.returned;
+        for (let k = s.bills; k > 0; k--) {
+          const units = k === 1 ? rest : Math.floor(rest / k);
+          rest -= units;
+          await bill(units, '2026-12-08');
+          await tied(k === 1 ? 'the last bill' : 'a bill before it');
+        }
         const left = UNITS - s.sold + s.back - s.returned - s.soldThen;
         const [stock, open] = await now();
         if (method === 'FIFO' && Math.abs(stock - start[0] - left * each) > 12)

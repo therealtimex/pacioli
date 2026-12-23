@@ -699,6 +699,12 @@ export class BillParts {
           placed.unshift({ units: r.units, billed: take, ...at });
           r.billed += take / r.units;
           r.by = [...(r.by ?? []), { day: this.day, billed: take / r.units }];
+        } else if (r.billed < 0) {
+          // Short of what noted goods took back with them (takeNoted): the
+          // part is for more units than are there, so it isn't split.
+          placed.unshift({ units: take, billed: take, ...at });
+          r.billed += take / r.units;
+          r.by = [...(r.by ?? []), { day: this.day, billed: take / r.units }];
         } else {
           placed.unshift({
             units: take,
