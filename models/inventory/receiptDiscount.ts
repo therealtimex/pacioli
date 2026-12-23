@@ -44,8 +44,10 @@ import {
   shareOff,
 } from './receiptBilling';
 import type { ReceiptBilling } from './receiptBilling';
+import { billedAgainBy } from './billedAgain';
 import { keptVat, partsByKept, placeKey } from './keptVat';
 import type { KeptVat, OutPart } from './keptVat';
+import { goneSince, loweredByNotes } from './loweredByNotes';
 import { inGoodsMade, shareGone, unitsGone } from './receiptUnits';
 import type { IssuedAmount, MadeAmount } from './receiptUnits';
 
@@ -298,8 +300,9 @@ export function within(want: Money, left: Money): Money {
  * - `left` (u): units of the receipt's lot still there after every posted
  *   entry (`receiptLotsLeft`), at most q, less what earlier lines of this
  *   invoice took. Not less what an earlier invoice of the receipt took: a
- *   receipt has one (draftInvoiceFromStockTransfer refuses a second). If two
- *   are ever allowed, each would put its discount or VAT on the same units.
+ *   second one is only for units that a debit note took off (issue 343,
+ *   billedAgain.ts), and what the first put on those is on 3389 since. For
+ *   any other units both would put their discount or VAT on the same ones.
  * - `inStock` (h) = round(d × u ÷ q): Cr 1561, and a value-only stock entry
  *   of −h on the lot's last u units; `sold` (g) = d − h: Cr 632.
  *
@@ -548,6 +551,11 @@ export async function receiptDiscountParts(
   };
   // Issues 287, 302: it follows the units that left the receipt's lot.
   const follow = await unitsGone(fyo, receipt, items, opts.asOf);
+  // Issue 343: and what debit notes took off goes back where they took it.
+  const lowered = opts.asOf
+    ? null
+    : await loweredByNotes(fyo, receipt, items, follow, invoice.name);
+  const since = lowered && goneSince(follow, lowered);
   const moved: ReceiptDiscountPart[] = [];
   for (const [i, p] of parts.entries()) {
     const own = byKept.get(p);
@@ -591,24 +599,53 @@ export async function receiptDiscountParts(
     }
     p.sold = p.discount.sub(p.inStock).sub(p.back);
     const here = keepNoted(p.index, p.left);
-    const away = keepNoted(
-      p.index,
-      units(p.units - p.left - Math.max(0, gone))
-    );
+    const rest = units(p.units - p.left - Math.max(0, gone));
+    // Issue 343: noted units that have left since took their part with them,
+    // so what is on the units gone is for the others, and goes where those are.
+    const later = Math.min(noted.get(p.index)?.units ?? 0, rest);
+    const others = units(rest - later);
+    const forOthers =
+      later > 0 ? round(p.sold.mul(String(others)).div(String(rest))) : p.sold;
+    const away = keepNoted(p.index, rest);
     p.inStock = p.inStock.sub(here);
     p.sold = p.sold.sub(away);
     p.back = p.back.add(here).add(away);
+    const itemAndBatch = `${p.item}\u0000${p.batch}`;
     const { issued, made } = shareGone(
       fyo,
-      follow,
-      `${p.item}\u0000${p.batch}`,
-      units(p.units - p.left - Math.max(0, gone)),
-      p.sold
+      lowered ?? follow,
+      itemAndBatch,
+      others,
+      forOthers
     );
+    if (later > 0) {
+      // Another price than the note's: the difference is on these.
+      const more = shareGone(
+        fyo,
+        since ?? follow,
+        itemAndBatch,
+        later,
+        p.sold.sub(forOthers)
+      );
+      for (const x of more.issued) addIssuedAmount(issued, x);
+      made.push(...more.made);
+    }
     if (issued.length) p.issued = issued;
     if (made.length) p.made = made;
   }
   return [...parts.filter((p) => p.units && !isEmpty(p)), ...moved];
+}
+
+/** `x` on the same account, cost centre and project, else as its own. */
+function addIssuedAmount(list: IssuedAmount[], x: IssuedAmount): void {
+  const same = list.find(
+    (y) =>
+      y.account === x.account &&
+      y.costCenter === x.costCenter &&
+      y.project === x.project
+  );
+  if (same) same.amount = same.amount.add(x.amount);
+  else list.push(x);
 }
 
 /** Issue 330: a line without VAT or discount that has nothing to fill. */
@@ -794,11 +831,18 @@ export async function splitPosted(
  *
  * Issue 287: signed. VAT that a bill added to the goods makes it less than
  * nothing; an entry of 0 says a bill added just what its discount took off.
+ *
+ * Issue 343: with several bills, the bills' discount less the debit notes',
+ * per unit billed and not noted, whatever their dates. `before`: when the
+ * return that asks posted: it counts what had posted by then, so that a later
+ * bill changes nothing that is read of it. A receipt with one bill by then
+ * is read as it always was.
  */
 export async function receiptDiscountPerUnit(
   fyo: Fyo,
   receipt: string,
-  upTo: string
+  upTo: string,
+  before?: string
 ): Promise<Map<string, Money>> {
   const out = new Map<string, Money>();
   if (!receivedNotBilledAccount(fyo) || !isVietnamCompany(fyo)) return out;
@@ -817,14 +861,52 @@ export async function receiptDiscountPerUnit(
     settings?.stockInHand as string,
     settings?.costOfGoodsSold as string,
   ].filter(Boolean);
-  const sums = new Map<string, { discount: Money; units: number }>();
-  for (const row of invoices) {
-    if (row.returnAgainst) continue;
+  type Sum = { discount: Money; units: number };
+  const sums = new Map<string, Sum>();
+  const { bills, notes } = await severalBills(
+    fyo,
+    invoices.filter((row) => !row.returnAgainst),
+    before
+  );
+  // Issue 343: what notes took off and no later bill has yet, by item.
+  const off = new Map<string, Sum>();
+  const move = (from: Map<string, Sum>, key: string, count: number) => {
+    const at = from.get(key);
+    if (!at || !(count > 0)) return null;
+    const take = Math.min(count, at.units);
+    const discount =
+      take >= at.units
+        ? at.discount
+        : at.discount.mul(String(take)).div(String(at.units));
+    at.units = units(at.units - take);
+    at.discount = at.discount.sub(discount);
+    return { discount, units: take };
+  };
+  const add = (to: Map<string, Sum>, key: string, x: Sum | null) => {
+    if (!x) return;
+    const at = to.get(key) ?? { discount: fyo.pesa(0), units: 0 };
+    at.discount = at.discount.add(x.discount);
+    at.units += x.units;
+    to.set(key, at);
+  };
+  for (const row of bills) {
     const name = String(row.name);
+    if (notes.has(name)) {
+      const note = (await fyo.doc.getDoc(
+        ModelNameEnum.PurchaseInvoice,
+        name
+      )) as Invoice;
+      for (const line of await receiptLineDiscounts(note)) {
+        const batch = (note.items?.[line.index]?.batch as string) || '';
+        const key = `${line.item}\u0000${batch}`;
+        add(off, key, move(sums, key, Math.abs(line.quantity)));
+      }
+      continue;
+    }
     const day =
       storedCalendarDate(row.date as Date | string) ??
       String(row.date ?? '').slice(0, 10);
-    if (day > upTo) continue;
+    if (day > upTo && !notes.size) continue;
     const split = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
       fields: ['name'],
       filters: {
@@ -846,7 +928,25 @@ export async function receiptDiscountPerUnit(
     const inCost = row.vatPostedTo === 'Cost';
     // Issue 302: all of it may have gone to accounts the goods were used on.
     const onGoods = row.discountPostedTo === 'Goods';
-    if (!split.length && !corrected.length && !inCost && !onGoods) continue;
+    // Issue 343: a bill that puts nothing on the goods leaves the units it is
+    // for as they are, with what the first bill put on them.
+    const asTheyAre = async () => {
+      if (!notes.size) return;
+      const bill = (await fyo.doc.getDoc(
+        ModelNameEnum.PurchaseInvoice,
+        name
+      )) as Invoice;
+      const account = receivedNotBilledAccount(fyo);
+      for (const l of bill.items ?? []) {
+        if (l.account !== account) continue;
+        const key = `${l.item ?? ''}\u0000${(l.batch as string) || ''}`;
+        add(sums, key, move(off, key, Number(l.quantity ?? 0)));
+      }
+    };
+    if (!split.length && !corrected.length && !inCost && !onGoods) {
+      await asTheyAre();
+      continue;
+    }
     const invoice = (await fyo.doc.getDoc(
       ModelNameEnum.PurchaseInvoice,
       name
@@ -859,20 +959,58 @@ export async function receiptDiscountPerUnit(
       !corrected.length &&
       !onGoods &&
       !lines.some((l) => l.raised)
-    )
+    ) {
+      await asTheyAre();
       continue;
+    }
     for (const line of lines) {
       const batch = (invoice.items?.[line.index]?.batch as string) || '';
       const key = `${line.item}\u0000${batch}`;
-      const at = sums.get(key) ?? { discount: fyo.pesa(0), units: 0 };
-      at.discount = at.discount.add(line.discount);
-      at.units += Math.abs(line.quantity);
-      sums.set(key, at);
+      const count = Math.abs(line.quantity);
+      move(off, key, count);
+      add(sums, key, { discount: line.discount, units: count });
     }
   }
   for (const [key, at] of sums)
     if (at.units) out.set(key, at.discount.div(String(at.units)));
   return out;
+}
+
+/**
+ * Issue 343: what `receiptDiscountPerUnit` reads: a receipt's one bill, as
+ * before; or, when several had posted by `before`, all of those and their
+ * debit notes (`notes`: which rows are notes), in the order they posted. None
+ * by then: the first one, though it posted later, as with one bill.
+ */
+async function severalBills(
+  fyo: Fyo,
+  bills: Record<string, unknown>[],
+  before?: string
+): Promise<{ bills: Record<string, unknown>[]; notes: Set<string> }> {
+  const none = new Set<string>();
+  if (bills.length < 2) return { bills, notes: none };
+  const nameOf = (x: Record<string, unknown>) => String(x.name);
+  const notes = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+    fields: ['name'],
+    filters: {
+      returnAgainst: ['in', bills.map(nameOf)],
+      submitted: true,
+      cancelled: false,
+    },
+  })) as Record<string, unknown>[];
+  const times = await postedAt(fyo, [...bills, ...notes].map(nameOf));
+  const at = (x: Record<string, unknown>) => times.get(nameOf(x)) ?? '';
+  const inOrder = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+    at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0;
+  const known = (x: Record<string, unknown>) => !before || at(x) < before;
+  const sorted = [...bills].sort(inOrder);
+  if (sorted.filter(known).length < 2)
+    return { bills: sorted.slice(0, 1), notes: none };
+  // Without a note between them, each is for units of its own: added up.
+  return {
+    bills: [...bills, ...notes].filter(known).sort(inOrder),
+    notes: new Set(notes.filter(known).map(nameOf)),
+  };
 }
 
 /**
@@ -919,7 +1057,14 @@ async function storedSplit(
       : discountOnGoods(bill)
       ? (await splitPosted(bill, receivedNotBilledAccount(fyo)!)).issued
       : []);
-  if (!split.length && !issued.length && !parts.some((p) => p.even)) return [];
+  if (
+    !split.length &&
+    !issued.length &&
+    !parts.some((p) => p.even) &&
+    // Issue 343: all of it is on 3389, against what a debit note left there.
+    !(bill && (await billedAgainBy(bill)))
+  )
+    return [];
   const apartAt = new Set(
     apart.map((p) => placeKey(p.item, p.location, p.batch))
   );

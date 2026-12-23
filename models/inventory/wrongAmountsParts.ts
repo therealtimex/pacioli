@@ -95,7 +95,7 @@ export interface Piece {
   owner?: string;
 }
 
-interface Put {
+export interface Put {
   bill: string;
   date: string;
   created: string;
@@ -122,6 +122,8 @@ export interface Goods {
   lines: Line[];
   /** Units sent back to the supplier. */
   sent: number;
+  /** Bills for units that a debit note opened again (issue 343). */
+  again: Put[];
   notes: { date: string; created: string; units: number }[];
   /** Units its notes credited, and of those, by day, what was where. */
   noted: { back: number; here: number; gone: number };

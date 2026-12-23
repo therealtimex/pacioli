@@ -41,6 +41,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
+import { openAfterNote } from './billedAgain';
 import { inStockOrder, stockDatesUpdatedAt } from './stockOrder';
 import {
   DraftedLink,
@@ -204,14 +205,22 @@ export async function draftStockReturnForInvoiceReturn(
       filters: { backReference: input.creditNote, cancelled: false },
     })) as Raw[]
   ).filter((r) => str(r.returnAgainst));
+  const drafted = new Map<string, number>();
   if (earlier.length) {
+    const posted = new Set(
+      earlier.filter((e) => Number(e.submitted)).map((e) => str(e.name))
+    );
     for (const r of (await fyo.db.getAllRaw(`${transferType}Item`, {
-      fields: ['item', 'batch', 'quantity', 'costCenter', 'project'],
+      fields: ['parent', 'item', 'batch', 'quantity', 'costCenter', 'project'],
       filters: { parent: ['in', earlier.map((e) => str(e.name))] },
     })) as Raw[]) {
       // What an earlier return took back comes off the line with the same
       // dimensions first, then off the item's other lines.
       let back = -Number(r.quantity ?? 0);
+      if (!posted.has(str(r.parent))) {
+        const k = `${str(r.item)}\u0000${str(r.batch)}`;
+        drafted.set(k, q((drafted.get(k) ?? 0) + back));
+      }
       const exact = wanted.get(
         wantedKey(str(r.item), str(r.batch), {
           costCenter: str(r.costCenter),
@@ -249,6 +258,33 @@ export async function draftStockReturnForInvoiceReturn(
 
   const sources = await sourcesOf(fyo, input.invoiceType, invoice);
   const notReturned: NotReturned[] = [];
+  // Issue 343: goods the supplier billed again since are kept.
+  const again = sales ? null : await openAfterNote(fyo, note);
+  for (const [k, w] of again ? wanted : []) {
+    const key = `${w.item}\u0000${w.batch}`;
+    const open = again!.units.get(key);
+    if (open === undefined) continue;
+    const goes = Math.max(
+      0,
+      Math.min(w.quantity, q(open - (drafted.get(key) ?? 0)))
+    );
+    again!.units.set(key, q(open - goes));
+    if (goes === w.quantity) continue;
+    notReturned.push({
+      item: w.item,
+      batch: w.batch || null,
+      quantity: q(w.quantity - goes),
+      message: `${q(w.quantity - goes)} of ${w.item}${
+        w.batch ? ` (batch ${w.batch})` : ''
+      } are billed again (${again!.bills.join(
+        ', '
+      )}), so they don't go back for ${
+        input.creditNote
+      }; if they do go back, enter a debit note for the new bill first`,
+    });
+    w.quantity = goes;
+    if (!goes) wanted.delete(k);
+  }
   const picked = new Map<string, { source: Source; lines: SourceLine[] }>();
   for (const w of wanted.values()) {
     if (w.serial) {

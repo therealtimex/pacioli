@@ -1,0 +1,360 @@
+/**
+ * Issue 343: a supplier's new bill for units that a debit note took off.
+ *
+ * The new bill's VAT or discount is worked out against what the note left on
+ * goods received, not yet invoiced (3389). Without the note, both bills would
+ * be for the same units, so the note is cancelled after the new bill, never
+ * before it.
+ */
+import type { Fyo } from 'fyo';
+import { ValidationError } from 'fyo/utils/errors';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
+import { ModelNameEnum } from 'models/types';
+import { EVERY_DAY, postedAt, receiptBilling } from './receiptBilling';
+import {
+  receiptLineDiscounts,
+  receivedNotBilledAccount,
+} from './receiptDiscount';
+import { receiptLotsLeft, sourceOf } from './valuation';
+
+const standing = { submitted: true, cancelled: false };
+const type = ModelNameEnum.PurchaseInvoice;
+const units = (n: number) => Math.round(n * 1000) / 1000;
+const keyOf = (l: { item?: unknown; batch?: unknown }) =>
+  `${String(l.item ?? '')}\u0000${String(l.batch || '')}`;
+const itemOf = (key: string) => key.split('\u0000')[0];
+
+/**
+ * The bills made from `note`'s receipt that posted after it and have one of
+ * its items (and batches), the latest first.
+ */
+export async function billsAfterNote(
+  fyo: Fyo,
+  note: Invoice,
+  without?: Set<string>
+): Promise<string[]> {
+  const account = receivedNotBilledAccount(fyo);
+  if (!note.returnAgainst || !account || !isVietnamCompany(fyo)) return [];
+  if (note.schemaName !== type) return [];
+  const [source] = (await fyo.db.getAllRaw(type, {
+    fields: ['backReference'],
+    filters: { name: note.returnAgainst },
+  })) as { backReference: string | null }[];
+  if (!source?.backReference) return [];
+  const bills = (
+    (await fyo.db.getAllRaw(type, {
+      fields: ['name', 'returnAgainst'],
+      filters: { backReference: source.backReference, ...standing },
+    })) as { name: string; returnAgainst: string | null }[]
+  )
+    .filter((b) => !b.returnAgainst && b.name !== note.returnAgainst)
+    .map((b) => b.name)
+    .filter((name) => !without?.has(sourceOf(type, name)));
+  if (!bills.length) return [];
+  const times = await postedAt(fyo, [note.name!, ...bills]);
+  const at = times.get(note.name!) ?? '';
+  const its = new Set(
+    (note.items ?? []).filter((l) => l.account === account).map(keyOf)
+  );
+  const lines = (await fyo.db.getAllRaw(`${type}Item`, {
+    fields: ['parent', 'item', 'batch'],
+    filters: { parent: ['in', bills], account },
+  })) as { parent: string; item: string; batch: string | null }[];
+  return bills
+    .filter((name) => (times.get(name) ?? '') > at)
+    .filter((name) => lines.some((l) => l.parent === name && its.has(keyOf(l))))
+    .sort((a, b) => ((times.get(a) ?? '') < (times.get(b) ?? '') ? 1 : -1));
+}
+
+/**
+ * A debit note's goods that its supplier billed again: per item and batch of
+ * those bills, the units of the receipt that no bill is for now. Null when
+ * there is no later bill.
+ */
+export async function openAfterNote(
+  fyo: Fyo,
+  note: Invoice
+): Promise<{ bills: string[]; units: Map<string, number> } | null> {
+  const bills = await billsAfterNote(fyo, note);
+  if (!bills.length) return null;
+  const receipt = (await fyo.getValue(
+    type,
+    note.returnAgainst!,
+    'backReference'
+  )) as string;
+  const now = await receiptBilling(fyo, receipt, EVERY_DAY);
+  const lines = (await fyo.db.getAllRaw(`${type}Item`, {
+    fields: ['item', 'batch'],
+    filters: {
+      parent: ['in', bills],
+      account: receivedNotBilledAccount(fyo),
+    },
+  })) as { item: string; batch: string | null }[];
+  const open = new Map<string, number>();
+  for (const key of lines.map(keyOf)) {
+    const s = now.get(key);
+    open.set(key, s ? units(s.unbilled + s.noted) : 0);
+  }
+  return { bills, units: open };
+}
+
+/** Refuses to cancel a debit note while its units are billed again. */
+export async function assertNotBilledAgain(
+  note: Invoice,
+  without?: Set<string>
+): Promise<void> {
+  const bills = await billsAfterNote(note.fyo, note, without);
+  if (!bills.length) return;
+  throw new ValidationError(
+    note.fyo
+      .t`${note.name!} can't be cancelled while its goods are billed again. Cancel ${bills.join(
+      ', '
+    )} first.`
+  );
+}
+
+/** A receipt's posted bills and debit notes, but `except`. */
+async function documentsOf(fyo: Fyo, receipt: string, except?: string) {
+  const bills = (
+    (await fyo.db.getAllRaw(type, {
+      fields: ['name', 'returnAgainst'],
+      filters: { backReference: receipt, ...standing },
+    })) as { name: string; returnAgainst: string | null }[]
+  )
+    .filter((b) => !b.returnAgainst && b.name !== except)
+    .map((b) => b.name);
+  const notes = bills.length
+    ? (
+        (await fyo.db.getAllRaw(type, {
+          fields: ['name'],
+          filters: { returnAgainst: ['in', bills], ...standing },
+        })) as { name: string }[]
+      ).map((n) => n.name)
+    : [];
+  return { bills, notes };
+}
+
+/** What a new bill of a receipt can be for (`billableAgain`). */
+export interface BillableAgain {
+  /** Units by item and batch (`item\u0000batch`). */
+  units: Map<string, number>;
+  /** Per item with units open that a new bill can't take: why. */
+  refused: string[];
+}
+
+/** For a bill that can't be made from its receipt: the goods are in already. */
+const WITHOUT =
+  "Enter the bill without the receipt and don't receive the goods again; if its VAT can't be deducted, ask the accountant about what stays on goods received, not yet invoiced";
+
+const inPart = (receipt: string, item: string) =>
+  `${item}: part of ${receipt} was never billed, so Pacioli can't tell which units a new bill is for. ${WITHOUT}`;
+
+/**
+ * The units of `receipt`, billed before, that a new bill can be for: those a
+ * posted debit note took off and that didn't go back. None outside a Vietnam
+ * company that keeps goods received, not yet invoiced.
+ *
+ * Not for an item with units that were never billed: the bill would go on
+ * those first, and its VAT or discount on goods that a bill is still to come
+ * for (issue 346). Nor for one the receipt has at two prices (issue 337).
+ */
+export async function billableAgain(
+  fyo: Fyo,
+  receipt: string
+): Promise<BillableAgain> {
+  const out: BillableAgain = { units: new Map(), refused: [] };
+  const rates = new Map<string, Set<string>>();
+  for (const r of (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceiptItem, {
+    fields: ['item', 'batch', 'rate'],
+    filters: { parent: receipt },
+  })) as { item: string; batch: string | null; rate: string }[]) {
+    const of = rates.get(keyOf(r)) ?? new Set<string>();
+    of.add(String(Number(r.rate ?? 0)));
+    rates.set(keyOf(r), of);
+  }
+  for (const [key, s] of await receiptBilling(fyo, receipt, EVERY_DAY)) {
+    const open = units(s.unbilled + s.noted);
+    if (!(open > 0)) continue;
+    if (s.never > 0) out.refused.push(inPart(receipt, itemOf(key)));
+    else if ((rates.get(key)?.size ?? 0) > 1)
+      out.refused.push(
+        `${itemOf(
+          key
+        )}: ${receipt} has it at more than one price, so Pacioli can't tell which units a new bill is for. ${WITHOUT}`
+      );
+    else out.units.set(key, open);
+  }
+  return out;
+}
+
+/**
+ * Whether some of a receipt's units, but for those sent back, are in stock and
+ * some have left its place.
+ */
+async function isPartGone(
+  fyo: Fyo,
+  receipt: string,
+  key: string,
+  received: number
+): Promise<boolean> {
+  const here = (
+    await receiptLotsLeft(
+      fyo,
+      [itemOf(key)],
+      sourceOf(ModelNameEnum.PurchaseReceipt, receipt)
+    )
+  )
+    .filter((x) => keyOf(x) === key)
+    .reduce((a, x) => a + x.left, 0);
+  if (!(units(here) > 0)) return false;
+  const returns = (
+    (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
+      fields: ['name'],
+      filters: { returnAgainst: receipt, ...standing },
+    })) as { name: string }[]
+  ).map((r) => r.name);
+  const back = returns.length
+    ? (
+        (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceiptItem, {
+          fields: ['item', 'batch', 'quantity'],
+          filters: { parent: ['in', returns] },
+        })) as { item: string; batch: string | null; quantity: number }[]
+      )
+        .filter((l) => keyOf(l) === key)
+        .reduce((a, l) => a + Math.abs(Number(l.quantity ?? 0)), 0)
+    : 0;
+  return units(here) < units(received - back);
+}
+
+/** The drafts of debit notes against `bills`. */
+export async function draftNotesOf(
+  fyo: Fyo,
+  bills: string[]
+): Promise<string[]> {
+  if (!bills.length) return [];
+  return (
+    (await fyo.db.getAllRaw(type, {
+      fields: ['name'],
+      filters: {
+        returnAgainst: ['in', bills],
+        submitted: false,
+        cancelled: false,
+      },
+    })) as { name: string }[]
+  ).map((n) => n.name);
+}
+
+/**
+ * Why `invoice` can't be another bill of its receipt; null when it can, or is
+ * the only one. Only for lines whose VAT or discount goes on the goods: a
+ * bill without either clears 3389 at the receipt's price, whatever it is for.
+ */
+export async function anotherBillProblem(
+  fyo: Fyo,
+  invoice: Invoice
+): Promise<string | null> {
+  const receipt = invoice.backReference;
+  const account = receivedNotBilledAccount(fyo);
+  if (invoice.schemaName !== type || invoice.returnAgainst) return null;
+  if (!receipt || !account || !isVietnamCompany(fyo)) return null;
+  const { bills } = await documentsOf(fyo, receipt, invoice.name);
+  if (!bills.length) return null;
+  const its = new Set(
+    (await receiptLineDiscounts(invoice)).map((l) =>
+      keyOf(invoice.items?.[l.index] ?? {})
+    )
+  );
+  if (!its.size) return null;
+  const billing = await receiptBilling(fyo, receipt, EVERY_DAY, {
+    schemaName: type,
+    name: invoice.name,
+  });
+  for (const key of its) {
+    const s = billing.get(key);
+    if (!s) continue;
+    const item = itemOf(key);
+    if (s.never > 0) {
+      // A delivery billed in parts, without a note's units among them, posts
+      // as it did before (issue 346).
+      if (!(units(s.unbilled + s.noted - s.never) > 0)) continue;
+      return `it can't post: ${inPart(receipt, item)}`;
+    }
+    const asked = units(
+      (invoice.items ?? [])
+        .filter((l) => l.account === account && keyOf(l) === key)
+        .reduce((a, l) => a + Math.abs(Number(l.quantity ?? 0)), 0)
+    );
+    const open = units(s.unbilled + s.noted);
+    if (asked > open)
+      return `it bills ${asked} of ${item}, and ${receipt} has ${open} that a debit note took off and that didn't go back (billed before by ${bills.join(
+        ', '
+      )})`;
+    if (
+      asked < open &&
+      s.unbilled > 0 &&
+      (await isPartGone(fyo, receipt, key, s.received))
+    )
+      return `it bills ${asked} of ${item}, and a debit note took off ${open}, and some of the goods are still in stock and some are gone, so Pacioli can't tell which ones this bill is for. Bill all ${open} only if the supplier's bill is for ${open}. If it is for ${asked}, enter it without the receipt, don't receive the goods again, and ask the accountant about what stays on goods received, not yet invoiced`;
+  }
+  return null;
+}
+
+/** Issue 343: what a bill bills again. */
+export interface BilledAgain {
+  receipt: string;
+  units: { item: string; quantity: number }[];
+  /** The debit notes that took these units off, the oldest first. */
+  notes: string[];
+  /** Bills after such a note, before this one. */
+  before: string[];
+}
+
+/** What `invoice` bills again from its receipt; null when nothing. */
+export async function billedAgainBy(
+  invoice: Invoice
+): Promise<BilledAgain | null> {
+  const { fyo } = invoice;
+  const receipt = invoice.backReference;
+  const account = receivedNotBilledAccount(fyo);
+  if (invoice.schemaName !== type || invoice.returnAgainst) return null;
+  if (!receipt || !account || !isVietnamCompany(fyo)) return null;
+  const { bills, notes } = await documentsOf(fyo, receipt, invoice.name);
+  if (!notes.length) return null;
+  const mine = (invoice.items ?? []).filter((l) => l.account === account);
+  const its = new Set(mine.map(keyOf));
+  const names = [...bills, ...notes];
+  const having = new Set(
+    (
+      (await fyo.db.getAllRaw(`${type}Item`, {
+        fields: ['parent', 'item', 'batch'],
+        filters: { parent: ['in', names], account },
+      })) as { parent: string; item: string; batch: string | null }[]
+    )
+      .filter((l) => its.has(keyOf(l)))
+      .map((l) => l.parent)
+  );
+  const times = await postedAt(fyo, [...names, invoice.name ?? '']);
+  const at = (name: string) => times.get(name) ?? '';
+  const own = invoice.submitted ? at(invoice.name!) : '';
+  const earlier = (list: string[]) =>
+    list
+      .filter((n) => having.has(n) && (!own || at(n) < own))
+      .sort((a, b) => (at(a) < at(b) ? -1 : 1));
+  const off = earlier(notes);
+  if (!off.length) return null;
+  const quantities = new Map<string, number>();
+  for (const l of mine) {
+    const item = String(l.item ?? '');
+    quantities.set(
+      item,
+      units((quantities.get(item) ?? 0) + Number(l.quantity ?? 0))
+    );
+  }
+  return {
+    receipt,
+    units: [...quantities].map(([item, quantity]) => ({ item, quantity })),
+    notes: off,
+    before: earlier(bills).filter((b) => at(b) > at(off[0])),
+  };
+}

@@ -7,13 +7,14 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { postedAt } from './receiptBilling';
+import { decimalsOf } from './valuation';
 import {
   receiptLineAmounts,
   receiptLineDiscounts,
   receivedNotBilledAccount,
   splitPosted,
 } from './receiptDiscount';
-import { add, dayOf, goodsKey, near } from './wrongAmountsParts';
+import { add, dayOf, goodsKey, near, unitsOf } from './wrongAmountsParts';
 import type { Goods, InvoiceRead, Line, Receipt } from './wrongAmountsParts';
 
 /**
@@ -126,6 +127,7 @@ export async function readLines(
       batch,
       lines: [],
       sent: 0,
+      again: [],
       notes: [],
       noted: { back: 0, here: 0, gone: 0 },
     };
@@ -143,7 +145,26 @@ export async function readLines(
     ])
   );
   for (const r of receipts.values()) {
-    for (const name of r.bills) {
+    for (const n of r.notes) {
+      const rows = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoiceItem, {
+        fields: ['item', 'batch', 'quantity'],
+        filters: { parent: n.name },
+      })) as Record<string, string | number | null>[];
+      for (const l of rows) {
+        const g = r.goods.get(goodsKey(String(l.item), String(l.batch ?? '')));
+        g?.notes.push({
+          date: n.date,
+          created: times.get(n.name) ?? '',
+          units: Math.abs(Number(l.quantity ?? 0)),
+        });
+      }
+    }
+    // As they were posted: a later one can be for units noted since.
+    const inOrder = [...r.bills].sort((a, b) => {
+      const [x, y] = [times.get(a) ?? '', times.get(b) ?? ''];
+      return x < y ? -1 : x > y ? 1 : 0;
+    });
+    for (const name of inOrder) {
       const bill = (await fyo.doc.getDoc(
         ModelNameEnum.PurchaseInvoice,
         name
@@ -172,31 +193,28 @@ export async function readLines(
           continue;
         }
         used.add(line);
-        line.billed = near(line.billed + quantity);
         const up = -(ups.get(index)?.float ?? 0);
-        line.up += up;
-        line.puts.push({
+        const put = {
           bill: name,
           units: quantity,
           date: byName.get(name)!.date,
           created: times.get(name) ?? '',
           up,
-        });
+        };
+        // Issue 343: all were billed, so it is for those of a debit note.
+        const billed = g.lines.reduce((a, x) => a + x.billed, 0);
+        if (g.notes.length && near(billed) >= unitsOf(g)) {
+          g.again.push(put);
+          // Its part of a unit is another than the first bill's.
+          const cents = 10 ** -decimalsOf(fyo) * (quantity / line.billed + 1);
+          if (Math.abs(up - (line.up / line.billed) * quantity) > cents)
+            r.cant ??= 'price';
+          continue;
+        }
+        line.billed = near(line.billed + quantity);
+        line.up += up;
+        line.puts.push(put);
         if (year > line.year) line.year = year;
-      }
-    }
-    for (const n of r.notes) {
-      const rows = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoiceItem, {
-        fields: ['item', 'batch', 'quantity'],
-        filters: { parent: n.name },
-      })) as Record<string, string | number | null>[];
-      for (const l of rows) {
-        const g = r.goods.get(goodsKey(String(l.item), String(l.batch ?? '')));
-        g?.notes.push({
-          date: n.date,
-          created: times.get(n.name) ?? '',
-          units: Math.abs(Number(l.quantity ?? 0)),
-        });
       }
     }
   }

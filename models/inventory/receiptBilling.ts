@@ -60,6 +60,11 @@ export interface ReceiptBilling {
   perUnit: Money;
   received: number;
   unbilled: number;
+  /**
+   * Issue 343: of `unbilled`, those that no bill was ever for. The others are
+   * units a debit note took off after they had left. It only goes down.
+   */
+  never: number;
   atNet: number;
   /**
    * Issue 323: billed units that a debit note took back while they were still
@@ -188,7 +193,12 @@ export async function receiptBilling(
   if (!account || !isVietnamCompany(fyo)) return out;
   const rates = await receiptRatesOf(fyo, receipt);
   if (!rates.size) return out;
-  const perUnitNow = await receiptDiscountPerUnit(fyo, receipt, upTo);
+  const perUnitNow = await receiptDiscountPerUnit(
+    fyo,
+    receipt,
+    upTo,
+    postedBefore
+  );
   const zero = fyo.pesa(0);
   for (const [k, r] of rates)
     out.set(k, {
@@ -196,6 +206,7 @@ export async function receiptBilling(
       perUnit: perUnitNow.get(k) ?? zero,
       received: r.received,
       unbilled: r.received,
+      never: r.received,
       atNet: 0,
       noted: 0,
       notedOff: zero,
@@ -266,7 +277,12 @@ export async function receiptBilling(
     if (e.date > upTo) continue;
     if (postedBefore && !(e.posted && e.posted < postedBefore)) continue;
     if (e.kind === 'return') {
-      const perUnit = await receiptDiscountPerUnit(fyo, receipt, e.date);
+      const perUnit = await receiptDiscountPerUnit(
+        fyo,
+        receipt,
+        e.date,
+        e.posted || undefined
+      );
       for (const [k, q, value, marked] of await returnedOf(fyo, e.name)) {
         const s = out.get(k);
         if (!s) continue;
@@ -299,6 +315,7 @@ export async function receiptBilling(
       for (const [k, q] of await billedOf(fyo, e.name, account)) {
         const s = out.get(k);
         if (!s) continue;
+        s.never = Math.max(0, units(s.never - q));
         const now = billUnits(fyo, s, q);
         const then = saw?.get(k);
         const gone = then ? billUnits(fyo, then, q).beyond : now.beyond;
@@ -312,10 +329,24 @@ export async function receiptBilling(
       const read = splits.get(e.name) ?? (await noteSplit(e, lines));
       splits.set(e.name, read);
       seen?.notes.set(e.name, read.rated);
+      // Issue 343: of goods that no bill put VAT or a discount on, a note
+      // posted nothing that says so: its units are open again too.
+      const nothingOn = lines.some((l) => l.perUnit === 0 && !l.even)
+        ? await receiptDiscountPerUnit(
+            fyo,
+            receipt,
+            EVERY_DAY,
+            e.posted || undefined
+          )
+        : null;
       for (const [i, l] of lines.entries()) {
         const s = out.get(l.key);
         if (!s) continue;
-        const [rated, noted] = [read.rated[i], read.noted[i]];
+        const noted = read.noted[i];
+        const rated =
+          nothingOn && !nothingOn.has(l.key)
+            ? units(l.units - noted)
+            : read.rated[i];
         s.atNet = Math.max(0, units(s.atNet - (l.units - rated - noted)));
         s.noted = units(s.noted + noted);
         s.notedOff = s.notedOff.add(shareOff(fyo, l.off, noted, l.units));
@@ -326,6 +357,7 @@ export async function receiptBilling(
         s.unbilled = units(s.unbilled + rated - stock - cost);
       }
     }
+    for (const s of out.values()) s.never = Math.min(s.never, s.unbilled);
   }
   return out;
 

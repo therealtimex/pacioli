@@ -17,11 +17,14 @@
  *   came from. A transfer drafted from the invoice copies them; an
  *   invoice whose lines of the item carry none is unchanged.
  * - An invoice made from a receipt or shipment posts only while that
- *   document is posted.
+ *   document is posted; another bill of a receipt, only for units a debit
+ *   note took off (issue 343, billedAgain.ts).
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
+import { anotherBillProblem } from './billedAgain';
 import { dimensionKey } from './lineAllocation';
 import { isShort, leftToTransfer } from './quantities';
 
@@ -197,5 +200,6 @@ export async function invoiceSourceProblem(
   if (!row.submitted) {
     return `it was made from ${transferType} ${source}, which is not posted`;
   }
-  return null;
+  // Issue 343: another bill of a receipt takes only what a note took off.
+  return await anotherBillProblem(fyo, doc as Invoice);
 }

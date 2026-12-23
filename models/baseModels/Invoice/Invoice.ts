@@ -123,6 +123,7 @@ import { assertNotSettledByJournalEntry } from '../JournalEntry/journalReference
 import { getLinkedEntries } from 'fyo/utils/linkedEntries';
 import { orderQuantityProblems } from '../Order/orderChecks';
 import { leftToTransfer } from 'models/inventory/quantities';
+import { assertNotBilledAgain } from 'models/inventory/billedAgain';
 import { invoiceSourceProblem } from 'models/inventory/stockLinkChecks';
 import { DiscountAccountMissingError } from './discountAccount';
 import { addCalendarDays, paymentTermDaysFor } from './dueDate';
@@ -5669,6 +5670,8 @@ export abstract class Invoice extends Transactional {
     await super.beforeCancel();
     await this._validateStockTransferCancelled(without);
     await this._validateHasLinkedReturnInvoices(without);
+    // Issue 343: not a debit note whose units are billed again.
+    await assertNotBilledAgain(this, without);
     // Issue 201: not when the points it gave back have been used since.
     const spent = await returnedPointsSpentWords(this);
     if (spent) throw new ValidationError(spent);

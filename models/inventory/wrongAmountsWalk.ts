@@ -141,6 +141,14 @@ export async function walk(
     .flatMap((r) =>
       [...r.goods].flatMap(([goods, g]) => [
         ...g.notes.map((n) => ({ ...n, up: 0, isNote: true, r, goods, g })),
+        ...g.again.map((x) => ({
+          ...x,
+          isNote: false,
+          isAgain: true,
+          r,
+          goods,
+          g,
+        })),
         ...(average
           ? g.lines
               .flatMap((l) => l.puts)
@@ -156,7 +164,8 @@ export async function walk(
     )
     .sort((a, b) => (isEarlier(a, b) ? -1 : 1));
   type Paper = typeof papers[number];
-  const turn = (x: Paper) => (x.isNote ? credit(x) : put(x));
+  const turn = (x: Paper) =>
+    x.isNote ? credit(x) : 'isAgain' in x ? again(x) : put(x);
   for (const e of rows) {
     while (papers.length && isEarlier(papers[0], e))
       await turn(papers.shift()!);
@@ -591,6 +600,36 @@ export async function walk(
     };
     for (const [account, most] of issuedOf(r, goods)) lower(account, most);
     lower(cost, rest);
+  }
+
+  /**
+   * Issue 343: a new bill for units of a debit note. Those that had left go
+   * back on the accounts it lowered; those still here kept their value.
+   */
+  async function again(x: Paper) {
+    const { r, g, goods } = x;
+    let rest = Math.min(x.units, g.noted.gone);
+    const here = near(x.units - rest);
+    if (here > g.noted.here) r.cant ??= 'partlyBilled';
+    g.noted.gone = near(g.noted.gone - rest);
+    g.noted.here = Math.max(0, near(g.noted.here - here));
+    const year = await later(x.date, x.date);
+    const lowered = new Map<string, number>();
+    for (const y of out.gone)
+      if (y.credit && y.receipt === r.name && y.goods === goods && y.account)
+        add(lowered, y.account, -y.units);
+    for (const [account, most] of lowered) {
+      const k = Math.min(rest, most);
+      if (!(k > 0)) continue;
+      rest = near(rest - k);
+      if (average) {
+        const lead = leadOf(goods)!;
+        for (const to of [lead.right, lead.whole])
+          add(to.cost, `${account}\u0000${year}`, eachOf(g) * k);
+      }
+      const of = { receipt: r.name, goods, line: 0, owned: false };
+      out.gone.push({ ...of, units: k, account, year, credit: true });
+    }
   }
 
   function lineOf(p: Piece, goods: string): Line | undefined {

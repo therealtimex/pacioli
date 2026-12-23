@@ -14,7 +14,9 @@
  * - **From a receipt or a shipment** (posted, not made from an invoice): the
  *   invoice for its lines (item, unit, quantity, rate, batch), linked to it,
  *   at its rates (a date change would re-price lines from the item master).
- *   Refused when an invoice made from it exists (draft or posted). Issue
+ *   Refused when an invoice made from it exists (draft or posted), but for
+ *   a receipt's units that a posted debit note took off: the supplier bills
+ *   those again (issue 343, billedAgain.ts). Issue
  *   256: a line whose item's tax is the other side's takes the tax stated
  *   for it, else the one counterpart (Tax/counterpartTax.ts), else refuses.
  *
@@ -37,6 +39,7 @@ import type { InvoiceLineAsks } from 'models/baseModels/Tax/lineTaxes';
 import { stateDeliveredOn } from 'models/regionalModels/vn/vatCut';
 import { ModelNameEnum } from 'models/types';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
+import { billableAgain, draftNotesOf } from './billedAgain';
 import type { StockTransfer } from './StockTransfer';
 
 export class StockLinkError extends ValidationError {
@@ -152,6 +155,12 @@ export async function draftStockTransferFromInvoice(
   };
 }
 
+interface InvoiceRow {
+  name: string;
+  submitted?: unknown;
+  returnAgainst?: string | null;
+}
+
 /** The invoice for a posted Shipment or PurchaseReceipt not made from one. */
 export async function draftInvoiceFromStockTransfer(
   fyo: Fyo,
@@ -163,7 +172,7 @@ export async function draftInvoiceFromStockTransfer(
     /** Issue 340: the supplier's VAT invoice, as stored (Vietnam). */
     vatInvoice?: { series?: string; number?: string; date?: string };
   } & Pick<InvoiceLineAsks, 'lineTaxes' | 'deliveredOn'>
-): Promise<DraftedLink & { taxChosen: ChosenTax[] }> {
+): Promise<DraftedLink & { taxChosen: ChosenTax[]; notBilled?: string[] }> {
   const transfer = (await posted(
     fyo,
     input.transferType,
@@ -188,17 +197,10 @@ export async function draftInvoiceFromStockTransfer(
       ? ModelNameEnum.SalesInvoice
       : ModelNameEnum.PurchaseInvoice;
   const existing = (await fyo.db.getAllRaw(invoiceType, {
-    fields: ['name', 'submitted'],
+    fields: ['name', 'submitted', 'returnAgainst'],
     filters: { backReference: input.transfer, cancelled: false },
-  })) as { name: string; submitted?: unknown }[];
-  if (existing.length) {
-    throw new StockLinkError(
-      'ALREADY_LINKED',
-      `${input.transfer} is invoiced already by ${existing
-        .map((e) => `${e.name}${e.submitted ? '' : ' (draft)'}`)
-        .join(', ')}`
-    );
-  }
+  })) as unknown as InvoiceRow[];
+  const again = await againOf(fyo, input.transfer, invoiceType, existing);
   const invoice = await transfer.getInvoice();
   if (!invoice || !(invoice.items ?? []).length) {
     throw new StockLinkError(
@@ -228,6 +230,7 @@ export async function draftInvoiceFromStockTransfer(
       await row.set('rate', rate);
     }
   }
+  if (again) await onlyAgain(invoice, again.units);
   if (!invoice.account) {
     throw new StockLinkError(
       'VALIDATION_ERROR',
@@ -236,12 +239,14 @@ export async function draftInvoiceFromStockTransfer(
       )} has no default account (Party.defaultAccount), which the invoice posts to; set it first`
     );
   }
-  const taxChosen = await chooseLineTaxes(invoice, input.lineTaxes ?? [], {
+  let taxChosen = await chooseLineTaxes(invoice, input.lineTaxes ?? [], {
     microDeductsVat: input.microDeductsVat,
     ...(input.transferType === 'Shipment'
       ? { shipmentDate: toCalendarDate(transfer.date as Date | string) ?? '' }
       : {}),
   });
+  // After the taxes, which are stated by the receipt's lines.
+  if (again) taxChosen = await withoutEmpty(invoice, taxChosen);
   // After the taxes: an 8 % Pacioli chose takes its delivery day too.
   await stateDeliveredOn(invoice, input.deliveredOn);
   await invoice.sync();
@@ -257,5 +262,74 @@ export async function draftInvoiceFromStockTransfer(
       item,
       quantity,
     })),
+    ...(again?.refused.length ? { notBilled: again.refused } : {}),
   };
+}
+
+/**
+ * Issue 343: null when no invoice was made from the transfer yet; what a new
+ * bill of a receipt can be for when one was; else refuses.
+ */
+async function againOf(
+  fyo: Fyo,
+  transfer: string,
+  invoiceType: string,
+  existing: InvoiceRow[]
+) {
+  const bills = existing.filter((e) => !e.returnAgainst);
+  if (!bills.length) return null;
+  const already = `${transfer} is invoiced already by ${bills
+    .map((e) => `${e.name}${e.submitted ? '' : ' (draft)'}`)
+    .join(', ')}`;
+  const refuse = (why?: string) =>
+    new StockLinkError('ALREADY_LINKED', why ? `${already}. ${why}` : already);
+  if (
+    invoiceType !== ModelNameEnum.PurchaseInvoice ||
+    bills.some((e) => !e.submitted)
+  )
+    throw refuse();
+  const drafts = await draftNotesOf(
+    fyo,
+    bills.map((b) => b.name)
+  );
+  const can = await billableAgain(fyo, transfer);
+  if (!can.units.size) throw refuse(can.refused.join('. '));
+  if (drafts.length)
+    throw refuse(
+      `Post or discard the draft debit note ${drafts.join(
+        ', '
+      )} first: it changes what a new bill can be for`
+    );
+  return can;
+}
+
+/** The invoice's lines, at most the units given for each item and batch. */
+async function onlyAgain(invoice: Invoice, units: Map<string, number>) {
+  const left = new Map(units);
+  for (const row of invoice.items ?? []) {
+    const key = `${String(row.item)}\u0000${row.batch || ''}`;
+    const take = Math.min(Number(row.quantity ?? 0), left.get(key) ?? 0);
+    left.set(key, (left.get(key) ?? 0) - take);
+    if (take === Number(row.quantity ?? 0)) continue;
+    const { rate } = row;
+    row.quantity = take;
+    row.transferQuantity = take;
+    if (rate) await row.set('rate', rate);
+  }
+}
+
+/** Without the lines that have nothing to bill; what was chosen, by line. */
+async function withoutEmpty(
+  invoice: Invoice,
+  chosen: ChosenTax[]
+): Promise<ChosenTax[]> {
+  const was = [...(invoice.items ?? [])];
+  for (let i = was.length - 1; i >= 0; i--)
+    if (!was[i].quantity) await invoice.remove('items', i);
+  return chosen
+    .filter((c) => was[c.line - 1]?.quantity)
+    .map((c) => ({
+      ...c,
+      line: (invoice.items ?? []).indexOf(was[c.line - 1]) + 1,
+    }));
 }
