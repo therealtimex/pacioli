@@ -9,6 +9,13 @@
  * At asking there is no approval yet, so a copy of each document is submitted
  * up to the point where the gate would be asked, where it always stops.
  *
+ * Issue 328: a cancel likewise, by the code that cancels later. What the core
+ * refuses only after the gate (its afterCancel) is found at approving, so
+ * nothing said at asking promises that it will go through.
+ *
+ * A trial ends as a real posting does, with its `submit:` or `cancel:` event:
+ * nothing may listen to one of these and write.
+ *
  * Nothing loaded before or during a trial may be used after it: what it
  * changed is gone (models/dbTransaction.ts empties the document cache).
  */
@@ -17,6 +24,7 @@ import type { Doc } from 'fyo/model/doc';
 import Observable from 'fyo/utils/observable';
 import { clearPostedReadingCaches } from 'models/baseModels/Invoice/Invoice';
 import { withDbTransaction } from 'models/dbTransaction';
+import { leaveCancelWaiting } from './cancelWords';
 import { AgentToolError, toAgentToolError } from './errors';
 import { runAsApprover } from './selfApproval';
 
@@ -137,6 +145,7 @@ export async function undone<T>(
 
 /** The reason given when posting has no code of its own. */
 export const NO_CODE = 'POSTING_WOULD_REFUSE';
+const NO_CANCEL_CODE = 'CANCEL_WOULD_REFUSE';
 
 export type PostingRefusal = {
   schemaName: string;
@@ -156,14 +165,15 @@ type DraftRef = { schemaName: string; name: string };
 function refusalOf(
   item: { schemaName: string; name: string },
   error: { code: string; error: string; details: unknown },
-  outcome: string
+  outcome: string,
+  tried: 'posting' | 'cancel' = 'posting'
 ): PostingRefusal {
   if (error.code === 'EXECUTION_ERROR')
     throw new AgentToolError(
       'EXECUTION_ERROR',
-      `Trying the posting of ${item.schemaName} ${item.name} failed: ${sentence(
-        error.error
-      )} ${outcome}`.trim(),
+      `Trying the ${tried} of ${item.schemaName} ${
+        item.name
+      } failed: ${sentence(error.error)} ${outcome}`.trim(),
       {
         ...(error.details as Record<string, unknown> | null),
         schemaName: item.schemaName,
@@ -183,22 +193,28 @@ function refusalOf(
     schemaName: item.schemaName,
     name: item.name,
     // The more precise one, when posting gives both.
-    reason: text(details.reason) ?? coreCode ?? NO_CODE,
+    reason:
+      text(details.reason) ??
+      coreCode ??
+      (tried === 'cancel' ? NO_CANCEL_CODE : NO_CODE),
     ...(coreCode ? { coreCode } : {}),
-    message: error.error,
+    // Without the tools' names, when the refusal gives it so: a page shows it.
+    message: text(details.words) ?? error.error,
   };
 }
 
 const asRefusal = (
   item: { schemaName: string; name: string },
   error: unknown,
-  outcome: string
+  outcome: string,
+  tried?: 'posting' | 'cancel'
 ) => {
   const e = toAgentToolError(error);
   return refusalOf(
     item,
     { code: e.code, error: e.message, details: e.details },
-    outcome
+    outcome,
+    tried
   );
 };
 
@@ -346,9 +362,11 @@ class ReachedTheGate extends Error {}
 export async function rehearse(
   fyo: Fyo,
   item: { schemaName: string; name: string },
-  outcome = NOT_ASKED
+  outcome = NOT_ASKED,
+  action: 'submit' | 'cancel' = 'submit'
 ): Promise<PostingRefusal | null> {
   const { assertSubmittable } = await import('./tools/invoices');
+  const { assertNoPostedInvoiceFrom } = await import('./stockLinkView');
   const copy: Doc = fyo.doc.getNewDoc(
     item.schemaName,
     { name: item.name },
@@ -358,13 +376,24 @@ export async function rehearse(
   copy._checkPostingGate = () => Promise.reject(new ReachedTheGate());
   await fyo.db.savepoint('pacioli_rehearsal');
   try {
-    await assertSubmittable(fyo, copy);
-    await copy.trigger('beforeSubmit');
-    await copy.setAndSync('submitted', true);
+    if (action === 'cancel') {
+      await assertNoPostedInvoiceFrom(fyo, copy);
+      await copy.trigger('beforeCancel');
+      await copy.setAndSync('cancelled', true);
+    } else {
+      await assertSubmittable(fyo, copy);
+      await copy.trigger('beforeSubmit');
+      await copy.setAndSync('submitted', true);
+    }
   } catch (error) {
     return error instanceof ReachedTheGate
       ? null
-      : asRefusal(item, error, outcome);
+      : asRefusal(
+          item,
+          error,
+          outcome,
+          action === 'cancel' ? 'cancel' : 'posting'
+        );
   } finally {
     await fyo.db.rollbackToSavepoint('pacioli_rehearsal');
     forgetDocuments(fyo);
@@ -444,5 +473,127 @@ export async function assertWouldPost(
       schemaName: item.schemaName,
       name: item.name,
     }
+  );
+}
+
+/** A document that a refused cancel names, and whether it is still a draft. */
+type InTheWay = DraftRef & { status: 'draft' | 'posted' };
+
+/**
+ * The documents made from this one, or its returns, that the refusal names.
+ * The core says only their numbers; a draft can't be cancelled, only
+ * discarded, so which it is decides what to do.
+ */
+async function inTheWay(
+  fyo: Fyo,
+  item: DraftRef,
+  message: string
+): Promise<InTheWay[]> {
+  const named = new Set(message.split(/[\s,;:()]+|\.(?=\s|$)/));
+  const out: InTheWay[] = [];
+  for (const schemaName of [
+    'SalesInvoice',
+    'PurchaseInvoice',
+    'Shipment',
+    'PurchaseReceipt',
+  ])
+    for (const link of ['returnAgainst', 'backReference']) {
+      const field = fyo.getField(schemaName, link) as
+        | { target?: string }
+        | undefined;
+      if (field?.target !== item.schemaName) continue;
+      for (const row of (await fyo.db.getAllRaw(schemaName, {
+        fields: ['name', 'submitted'],
+        filters: { [link]: item.name, cancelled: false },
+        orderBy: 'name',
+        order: 'asc',
+      })) as { name: string; submitted: unknown }[])
+        if (named.has(row.name) && !out.some((d) => d.name === row.name))
+          out.push({
+            schemaName,
+            name: row.name,
+            status: Number(row.submitted) ? 'posted' : 'draft',
+          });
+    }
+  return out;
+}
+
+/** What to do about them first, with the tool for each; '' for none. */
+const clearTheWay = (docs: InTheWay[]) =>
+  docs
+    .map(({ schemaName, name, status }) =>
+      status === 'draft'
+        ? `discard the draft ${schemaName} ${name} (discard_draft { schemaName: "${schemaName}", name: "${name}" })`
+        : `cancel ${schemaName} ${name} (request_approval { schemaName: "${schemaName}", name: "${name}", action: "cancel" })`
+    )
+    .join(', and ');
+
+const cancelDetails = (field: string, r: PostingRefusal, docs: InTheWay[]) => ({
+  field,
+  action: 'cancel',
+  reason: r.reason,
+  ...(r.coreCode ? { coreCode: r.coreCode } : {}),
+  schemaName: r.schemaName,
+  name: r.name,
+  ...(docs.length ? { inTheWay: docs } : {}),
+  postingRefused: { message: sentence(r.message) },
+});
+
+/**
+ * Issue 328: `assertApprovedPosts` for a cancel. `cancelChecked` is all that
+ * cancel_document asks: the checks for payments, an e-invoice, used points and
+ * later costs, which also run before this to say what to do, are the core's or
+ * the gate's own. Always as the agent's: a page never asks for a cancel, so no
+ * cancel has a `draftedBy` (else this needs runAsApprover, as a posting does).
+ */
+export async function assertApprovedCancels(
+  fyo: Fyo,
+  approval: { id: string; schemaName: string; name: string }
+): Promise<void> {
+  const { loadDoc } = await import('./helpers');
+  const { cancelChecked } = await import('./tools/invoices');
+  const refusal = await undone(fyo, async () => {
+    try {
+      const doc = await loadDoc(fyo, approval.schemaName, approval.name, 'id');
+      await cancelChecked(fyo, doc);
+      return null;
+    } catch (error) {
+      return asRefusal(approval, error, NOT_APPROVED, 'cancel');
+    }
+  });
+  if (!refusal) return;
+  const docs = await inTheWay(fyo, approval, refusal.message);
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    `Approval ${approval.id} can't be approved: cancelling ${
+      approval.schemaName
+    } ${approval.name} would be refused. ${sentence(
+      refusal.message
+    )} ${leaveCancelWaiting(clearTheWay(docs) || undefined)}`,
+    cancelDetails('id', refusal, docs)
+  );
+}
+
+/** Issue 328: `assertWouldPost` for a cancel, as far as the gate. */
+export async function assertWouldCancel(
+  fyo: Fyo,
+  item: { schemaName: string; name: string }
+): Promise<void> {
+  const refusal = await undone(
+    fyo,
+    () => rehearse(fyo, item, NOT_ASKED, 'cancel'),
+    NOT_ASKED
+  );
+  if (!refusal) return;
+  const docs = await inTheWay(fyo, item, refusal.message);
+  const step = clearTheWay(docs);
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    `name: cancelling ${item.schemaName} ${
+      item.name
+    } would be refused. ${sentence(refusal.message)} ${NOT_ASKED}${
+      step ? ` First ${step}, then ask again.` : ''
+    }`,
+    cancelDetails('name', refusal, docs)
   );
 }

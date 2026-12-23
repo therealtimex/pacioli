@@ -1485,6 +1485,10 @@ test('issue 201: a cancel asked for before its sale got its program back', async
     ).cancelled;
 
   const [waiting, approved] = [await overwritten(), await overwritten()];
+  // With uses of its own, or approving finds that the cancel would be refused
+  // (issue 328).
+  await b.fyo.db.update('LoyaltyProgram', { name: 'Gold', used: 2 });
+  b.fyo.doc.removeFromCache('LoyaltyProgram', 'Gold');
   const asked = await g.ask(waiting, 'cancel');
   const given = await g.ask(approved, 'cancel');
   await g.decide(given);

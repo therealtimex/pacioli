@@ -15882,9 +15882,9 @@ test('#86 (lead r165): a draft whose pricing or loyalty redemption changed since
           plain(html).includes(
             translate(lang, 'signedPosting.pricing', { why: why.join('; ') })
           ) &&
-          !plain(html).includes(translate(lang, 'signedPosting.same')) &&
+          !plain(html).includes(translate(lang, 'signedPosting.sameContent')) &&
           (html.match(/data-test="signed-posting-line"/g) ?? []).length === 2,
-        `${lang}: why, stale, ask the agent to update it; the signed rows, not "still posts exactly this"`
+        `${lang}: why, stale, ask the agent to update it; the signed rows, not "unchanged since the request"`
       );
       const fresh = await renderSigned({ approval: base });
       t.notOk(/pricing-drift/.test(fresh), `${lang}: fresh: no warning`);
@@ -16127,9 +16127,9 @@ test('ui r36: what a single approval signed it posts, on its detail; a draft tha
       t.ok(
         /data-state="same"/.test(same) &&
           (same.match(/data-test="signed-posting-line"/g) ?? []).length === 2 &&
-          plain(same).includes(translate(lang, 'signedPosting.same')) &&
+          plain(same).includes(translate(lang, 'signedPosting.sameContent')) &&
           !same.includes('posts-differently'),
-        `${lang}: the signed rows, "still posts exactly this", no warning`
+        `${lang}: the signed rows, "unchanged since the request", no warning`
       );
       const differs = await renderSigned(
         approval({
@@ -16150,7 +16150,7 @@ test('ui r36: what a single approval signed it posts, on its detail; a draft tha
               now: 'Cr $125.00',
             })
           ) &&
-          !plain(differs).includes(translate(lang, 'signedPosting.same')),
+          !plain(differs).includes(translate(lang, 'signedPosting.sameContent')),
         `${lang}: posts differently: the account, approved and now, stale, ask again`
       );
       const old = await renderSigned(approval({ posting: null }));
@@ -35582,13 +35582,11 @@ test("lead r173: #86 S4 Home counts changed requests; #87 S4 the till header and
       t.deepEqual(
         [
           unverifiable.includes(words),
-          unverifiable.includes(tl('signedPosting.same')),
           invalid.includes(words),
-          approved.includes(tl('signedPosting.same')),
           approved.includes(words),
         ],
-        [true, false, true, true, false],
-        `${lang}: can't post (an earlier key, or invalid): the content line; one that posts: "still posts exactly this"`
+        [true, true, true],
+        `${lang}: the tick says only that the content hasn't changed, whether or not it can post (issue 331)`
       );
 
       // #87 S3: the till batch asked again (a real batch, its view given

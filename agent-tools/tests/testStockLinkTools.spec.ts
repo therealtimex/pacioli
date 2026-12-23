@@ -495,25 +495,17 @@ async function cancel(schemaName: string, name: string) {
   );
   return write('cancel_document', { schemaName, name });
 }
-/** A cancel approved, then refused by cancel_document. */
+/** Refused by cancel_document, and when it is asked for (issue 328). */
 async function cancelRefused(schemaName: string, name: string) {
-  const req = await write('request_approval', {
+  const asked = await fails('request_approval', {
     schemaName,
     name,
     action: 'cancel',
   });
-  await decideApproval(
-    fyo,
-    req.approval.id,
-    {
-      decision: 'approve',
-      approverId: 'human-1',
-      approverKind: 'human',
-      reason: 'sent back',
-    },
-    APPROVER_TOKEN
-  );
-  return fails('cancel_document', { schemaName, name });
+  const refused = await fails('cancel_document', { schemaName, name });
+  if (asked.details.postingRefused?.message !== refused.details.words)
+    throw new Error(`Asked for: ${asked.message}`);
+  return refused;
 }
 
 test('verifier-2 r50 (P4, P4s): an invoice made from a since-cancelled receipt or shipment does not post', async (t) => {

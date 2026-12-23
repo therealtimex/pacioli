@@ -144,7 +144,9 @@ for (const method of ['FIFO', 'MovingAverage']) {
       ['BUSINESS_RULE_VIOLATION', 'id', 'GOODS_USED_LATER']
     );
     t.ok(
-      decided.message.endsWith('Nothing was approved; reject it.'),
+      decided.message.endsWith(
+        "Nothing was approved. Don't reject it for this: put that right first, then approve this same request."
+      ),
       decided.message
     );
 

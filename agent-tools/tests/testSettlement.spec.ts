@@ -354,15 +354,15 @@ test('an advance and a final receipt settle two invoices; cancelling reopens the
     'the trial balance still balances'
   );
 
-  // Even with an approved cancel, the core keeps a settled invoice.
-  const creq = await run('request_approval', {
+  // Its cancel isn't approved (issue 328), and the core refuses it as well.
+  const asked = await fails('request_approval', {
     idempotencyKey: k('r'),
     ...who,
     schemaName: 'SalesInvoice',
     name: a.name,
     action: 'cancel',
   });
-  await decide(creq.approval.id);
+  t.equal(asked.details.reason, 'INVOICE_SETTLED_BY_JOURNAL_ENTRY');
   const refused = await fails('cancel_document', {
     idempotencyKey: k('c'),
     ...who,

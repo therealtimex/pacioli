@@ -419,7 +419,6 @@ export default language({
     'signedPosting.col.debit': 'Wn',
     'signedPosting.col.credit': 'Ma',
     'signedPosting.col.total': 'Razem',
-    'signedPosting.same': 'Szkic nadal księguje dokładnie to.',
     'signedPosting.sameContent':
       'Szkic nie zmienił się od wniosku: to nadal jego pozycje.',
     'signedPosting.partyNote':
@@ -1564,6 +1563,13 @@ export default language({
     'decide.postOtherFirst': 'Jeśli czeka na inny dokument, najpierw zaksięguj tamten, potem zatwierdź ponownie. W przeciwnym razie wróć i odrzuć.',
     'decide.refusalReasonOnApprove': 'Ten powód dotyczy odrzucenia. Napisz, dlaczego zatwierdzasz.',
     'decide.wouldRefuse': 'Nie można zaksięgować: {reason}',
+    // Issue 328: a cancel, tried before it is approved.
+    'decide.tryingCancel': 'Sprawdzanie, czy da się anulować. Przy tysiącach dokumentów może to potrwać kilka minut; nie zamykaj tej strony.',
+    'decide.cancelRefused': 'Nie można anulować: {document}. {reason} Nic nie zostało zatwierdzone.',
+    'decide.cancelDiscardFirst': 'Poproś agenta, aby najpierw usunął każdy z wymienionych szkiców: {documents}.',
+    'decide.cancelCancelFirst': 'Poproś agenta, aby najpierw anulował każdy z wymienionych zaksięgowanych dokumentów: {documents}.',
+    'decide.cancelLeaveWaiting': 'Wróć i zostaw ten wniosek jako oczekujący. Gdy to zostanie naprawione, zatwierdź ten sam wniosek.',
+    'decide.keepIsFinal': 'Jeśli najpierw trzeba załatwić coś innego, zostaw ten wniosek jako oczekujący. Jeśli wybierzesz „Zachowaj ten dokument”, nie będzie można ponownie poprosić o jego anulowanie.',
     'decide.reading': 'Połączenie zostało przerwane, zanim przyszła odpowiedź. Sprawdzanie, co zostało zdecydowane; może to potrwać kilka minut.',
     'decide.noAnswer': 'Pacioli nie odpowiada, więc nie wiadomo jeszcze, czy zapadła decyzja w sprawie {id}. Być może nadal nad tym pracuje. Sprawdź ponownie, zanim zrobisz cokolwiek innego.',
     'decide.stillWaiting': 'Nie zapadła żadna decyzja: {id} nadal czeka. Możesz wysłać ponownie albo wrócić.',

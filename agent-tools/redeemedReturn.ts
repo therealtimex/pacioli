@@ -10,6 +10,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { returnedPointsSpentWords } from 'models/helpers';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
+import { leaveCancelWaiting } from './cancelWords';
 import { AgentToolError } from './errors';
 import { moneyToString } from './money';
 import { notPostable } from './outflowsPostable';
@@ -72,7 +73,7 @@ export async function assertReturnedPointsUnspent(
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
     what
-      ? `${what} can't be approved: ${words} Nothing was approved; reject it.`
+      ? `${what} can't be approved: ${words} ${leaveCancelWaiting()}`
       : `${field}: ${words} No approval was requested.`,
     {
       field,

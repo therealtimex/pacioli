@@ -225,9 +225,12 @@ const find = (o: Any, line: string): Any => {
   });
 
   test('Vietnam: the source cannot be cancelled while its allocations are posted', async (t) => {
-    await approve(src.quarter, 'cancel');
-    const err = await refused('cancel_document', { schemaName: 'JournalEntry', name: src.quarter });
-    t.ok(/PB-2026-02/.test(err.message) && /cancel them first/.test(err.message), `refused, naming the schedule (${err.code})`);
+    // Issue 328: when it is asked for, too.
+    for (const err of [
+      await refused('request_approval', { schemaName: 'JournalEntry', name: src.quarter, action: 'cancel' }),
+      await refused('cancel_document', { schemaName: 'JournalEntry', name: src.quarter }),
+    ])
+      t.ok(/PB-2026-02/.test(err.message) && /cancel them first/.test(err.message), `refused, naming the schedule (${err.code})`);
   });
 
   test('cleanup: Vietnam', async () => {

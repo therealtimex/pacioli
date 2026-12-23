@@ -376,7 +376,12 @@ test('pin 4: the closing entries aren’t cancelled while their year start is po
   const closing = (await Y.closingEntryNames(a, {
     date: '2029-12-31',
   })) as string[];
-  await approveCancel(closing[0]);
+  const asked = await A.refused(() => approveCancel(closing[0]));
+  t.equal(
+    (asked as Any)?.details?.reason,
+    'CLOSING_YEAR_START_POSTED',
+    'refused when it is asked for (issue 328)'
+  );
   const doc = await a.doc.getDoc('JournalEntry', closing[0], {
     skipDocumentCache: true,
   });
@@ -389,7 +394,12 @@ test('pin 4: the closing entries aren’t cancelled while their year start is po
   const starts = (await Y.yearStartEntryNames(a, {
     date: '2028-01-01',
   })) as string[];
-  await approveCancel(starts[0]);
+  const asked2 = await A.refused(() => approveCancel(starts[0]));
+  t.equal(
+    (asked2 as Any)?.details?.reason,
+    'CLOSING_YEAR_START_POSTED',
+    'refused when it is asked for (issue 328)'
+  );
   const earlier = await a.doc.getDoc('JournalEntry', starts[0], {
     skipDocumentCache: true,
   });

@@ -393,8 +393,6 @@ export default language({
     'signedPosting.col.debit': 'Debit',
     'signedPosting.col.credit': 'Credit',
     'signedPosting.col.total': 'Total',
-    'signedPosting.same': 'The draft still posts exactly this.',
-    // #87 S4 (lead r173): over "It doesn't post as it stands": the content.
     'signedPosting.sameContent':
       'The draft is unchanged since the request: these are still its lines.',
     'signedPosting.partyNote':
@@ -1450,6 +1448,13 @@ export default language({
     'decide.postOtherFirst': 'If it waits for another document, post that one first, then approve again. Otherwise go back and reject.',
     'decide.refusalReasonOnApprove': 'That reason is for rejecting. Say why you approve.',
     'decide.wouldRefuse': 'It can’t be posted: {reason}',
+    // Issue 328: a cancel, tried before it is approved.
+    'decide.tryingCancel': 'Checking that it can be cancelled. With thousands of documents this can take several minutes; keep this page open.',
+    'decide.cancelRefused': '{document} can’t be cancelled: {reason} Nothing was approved.',
+    'decide.cancelDiscardFirst': 'Ask your agent to discard each draft listed here first: {documents}.',
+    'decide.cancelCancelFirst': 'Ask your agent to cancel each posted document listed here first: {documents}.',
+    'decide.cancelLeaveWaiting': 'Go back and leave this request waiting. Once that is put right, approve this same request.',
+    'decide.keepIsFinal': 'If something else must go first, leave this request waiting. If you choose “Keep this document”, its cancellation can’t be asked for again.',
     'decide.reading': 'The connection ended before the answer came. Reading what was decided; this can take several minutes.',
     'decide.noAnswer': 'No answer from Pacioli, so it isn’t known yet whether {id} was decided. It may still be working on it. Check again before you do anything else.',
     'decide.stillWaiting': 'Nothing was decided: {id} is still waiting. You can send it again, or go back.',

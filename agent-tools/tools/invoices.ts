@@ -2192,6 +2192,26 @@ export async function submitChecked(
   return approvalRefFor(doc, 'submit') ?? null;
 }
 
+/**
+ * Issue 328: cancels a posted document: the one way for cancel_document and
+ * for the trial at approving, so that they can't differ. The gate is asked by
+ * the core inside cancel(), before anything is written.
+ */
+export async function cancelChecked(
+  fyo: Fyo,
+  doc: Doc,
+  beforeCancel: () => Promise<void> = () => Promise.resolve()
+): Promise<void> {
+  // verifier-2 r51: not a receipt or shipment a posted invoice was made from.
+  await assertNoPostedInvoiceFrom(fyo, doc);
+  await beforeCancel();
+  try {
+    await postOrRefuse(doc, () => doc.cancel());
+  } catch (error) {
+    throw await cancelRefusal(doc, error);
+  }
+}
+
 /** A payment's invoice outstanding as it stands, before a submit or cancel. */
 async function paymentInvoiceOutstanding(fyo: Fyo, doc: Doc): Promise<Money | null> {
   if (doc.schemaName !== PAYMENT) return null;
@@ -2321,10 +2341,6 @@ export const cancelDocument: WriteTool = {
       );
     }
 
-    // verifier-2 r51: not a receipt or shipment a posted invoice was made from.
-    await assertNoPostedInvoiceFrom(fyo, doc);
-    // The approval check is the posting gate, asked by the core inside
-    // cancel() before the cancellation is written.
     const outstandingBefore = await paymentInvoiceOutstanding(fyo, doc);
     // agent r214 (#82 S4 2, Product/UX): a redemption's cancel says what
     // its program is now, so the agent needn't read it again.
@@ -2332,12 +2348,7 @@ export const cancelDocument: WriteTool = {
     // Issue 281: the later documents that keep a cost that counted it, as
     // they are now: a sale made since the approval among them.
     const keeps = await keepsOfCancel(doc);
-    await call.attach(input.schemaName, input.name);
-    try {
-      await postOrRefuse(doc, () => doc.cancel());
-    } catch (error) {
-      throw await cancelRefusal(doc, error);
-    }
+    await cancelChecked(fyo, doc, () => call.attach(input.schemaName, input.name));
 
     const approvalId = approvalRefFor(doc, 'cancel');
     const cancelled = await loadDoc(fyo, input.schemaName, input.name, 'name');

@@ -217,16 +217,17 @@ export async function assertNoPostedInvoiceFrom(fyo: Fyo, doc: Doc) {
     name,
     status: 'Posted',
   }));
+  const why = `${doc.schemaName} ${String(
+    doc.name
+  )} has a posted ${invoiceType} made from it (${names.join(
+    ', '
+  )}); cancelling it would leave that invoice billing goods ${
+    doc.schemaName === 'Shipment' ? 'taken back' : 'sent back'
+  }.`;
   throw new AgentToolError(
     'CONFLICT',
-    `${doc.schemaName} ${String(
-      doc.name
-    )} has a posted ${invoiceType} made from it (${names.join(
-      ', '
-    )}); cancelling it would leave that invoice billing goods ${
-      doc.schemaName === 'Shipment' ? 'taken back' : 'sent back'
-    }. Cancel the invoice first (request_approval action "cancel", then cancel_document). Nothing was cancelled.`,
-    { field: 'name', invoices: posted }
+    `${why} Cancel the invoice first (request_approval action "cancel", then cancel_document). Nothing was cancelled.`,
+    { field: 'name', invoices: posted, words: why }
   );
 }
 

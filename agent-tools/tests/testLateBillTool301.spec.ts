@@ -19,6 +19,7 @@ import { lateBillOf } from '../lateBills';
 import { relatedRecordsOf } from '../relatedRecords';
 import { Any, closeAll } from './vatCompany287';
 import { day, Goods, goods, METHODS } from './vatGoods287';
+import { undone } from '../postingTrial';
 
 const TOOL = 'draft_late_bill_entries';
 const BILLS = {
@@ -653,6 +654,13 @@ for (const m of METHODS)
       );
       t.notOk(/accountant/.test(first), 'with a way out');
       t.deepEqual(await books(), posted, 'nothing changed');
+      // Issue 328: tried and undone, as at approving; the real ones follow.
+      t.equal(
+        await undone(g.fyo, () => cancel('JournalEntry', two)),
+        'cancelled'
+      );
+      t.deepEqual(await books(), posted, 'nothing is left of the trial');
+      t.equal(await cancel('Shipment', sale.name!), first, 'nor is it counted');
       t.equal(await cancel('JournalEntry', two), 'cancelled');
       t.match(await cancel('Shipment', sale.name!), new RegExp(one));
       t.equal(await cancel('JournalEntry', one), 'cancelled');

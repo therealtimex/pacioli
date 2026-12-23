@@ -35,6 +35,7 @@ import {
 } from 'models/inventory/stockWorth';
 import { assertOutflowsPostable } from 'models/inventory/valuation';
 import { assertCorrectionCurrent } from 'models/inventory/receiptDiscountCorrection';
+import { leaveCancelWaiting } from './cancelWords';
 import { AgentToolError } from './errors';
 import { keepsCostRow, laterDocumentRows } from './keepsCost';
 
@@ -132,7 +133,7 @@ export async function assertCancelKeepsStockWorth(
     throw new AgentToolError(
       'BUSINESS_RULE_VIOLATION',
       what
-        ? `${what} can't be approved: ${err.message} Nothing was approved; reject it.`
+        ? `${what} can't be approved: ${err.message} ${leaveCancelWaiting()}`
         : `${field}: ${err.message} No approval was requested.`,
       {
         field,

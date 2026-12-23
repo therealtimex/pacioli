@@ -275,7 +275,7 @@ test('an invoice naming a unit bills its unit owner on the invoice date', async 
     [
       'UNIT_OWNER_MISMATCH',
       'party',
-      "Unit 101's owner on 2026-03-01 is Avery Lane, not Jordan Price. Bill Avery Lane, or, if Jordan Price owned it by then, record the change of owner on Unit 101 first.",
+      "Unit 101's owner on 2026-03-01 is Avery Lane, not Jordan Price. Bill Avery Lane. Or, if Jordan Price was already the owner on that date, record the change of owner on Unit 101 first.",
     ],
     'UNIT_OWNER_MISMATCH (W5)'
   );

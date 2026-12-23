@@ -967,8 +967,8 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
         );
         t.notOk(
           m.byTest('signed-posting-same').length ||
-            flatText(m.root).includes(T('signedPosting.same')),
-          `${status}: never “the draft still posts exactly this”`
+            flatText(m.root).includes(T('signedPosting.sameContent')),
+          `${status}: never “the draft is unchanged since the request”`
         );
         // ui r185 (Product/UX's v0.4.16 check): nor “Approving posts this
         // draft … exactly as shown”.

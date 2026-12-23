@@ -391,7 +391,6 @@ export default language({
     'signedPosting.col.debit': 'Nợ',
     'signedPosting.col.credit': 'Có',
     'signedPosting.col.total': 'Tổng',
-    'signedPosting.same': 'Chứng từ nháp vẫn ghi sổ đúng như trên.',
     'signedPosting.sameContent':
       'Chứng từ nháp không đổi từ khi xin duyệt: đây vẫn là các dòng của nó.',
     'signedPosting.partyNote':
@@ -1403,6 +1402,13 @@ export default language({
     'decide.postOtherFirst': 'Nếu phải chờ một chứng từ khác, hãy ghi sổ chứng từ đó trước rồi duyệt lại. Nếu không, hãy quay lại và từ chối.',
     'decide.refusalReasonOnApprove': 'Lý do này là để từ chối. Hãy viết lý do duyệt.',
     'decide.wouldRefuse': 'Không ghi sổ được: {reason}',
+    // Issue 328: a cancel, tried before it is approved.
+    'decide.tryingCancel': 'Đang kiểm tra xem có hủy được không. Nếu có hàng nghìn chứng từ, việc này có thể mất vài phút; hãy giữ trang này mở.',
+    'decide.cancelRefused': 'Không hủy được {document}: {reason} Chưa có gì được duyệt.',
+    'decide.cancelDiscardFirst': 'Trước tiên, hãy yêu cầu agent bỏ từng bản nháp trong danh sách này: {documents}.',
+    'decide.cancelCancelFirst': 'Trước tiên, hãy yêu cầu agent hủy từng chứng từ đã ghi sổ trong danh sách này: {documents}.',
+    'decide.cancelLeaveWaiting': 'Hãy quay lại và để yêu cầu này chờ. Khi đã xử lý xong việc đó, hãy duyệt chính yêu cầu này.',
+    'decide.keepIsFinal': 'Nếu cần xử lý việc khác trước, hãy để yêu cầu này chờ. Nếu chọn “Giữ chứng từ này”, không thể xin hủy chứng từ này lần nữa.',
     'decide.reading': 'Kết nối bị ngắt trước khi có câu trả lời. Đang đọc xem đã quyết định gì; việc này có thể mất vài phút.',
     'decide.noAnswer': 'Pacioli chưa trả lời, nên chưa biết {id} đã được quyết định hay chưa. Có thể vẫn đang xử lý. Hãy kiểm tra lại trước khi làm việc khác.',
     'decide.stillWaiting': 'Chưa có quyết định nào: {id} vẫn đang chờ. Bạn có thể gửi lại hoặc quay lại.',

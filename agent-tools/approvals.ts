@@ -101,7 +101,12 @@ import {
   outflowRefusal,
   quantityRefusal,
 } from './outflowsPostable';
-import { assertApprovedPosts, assertWouldPost } from './postingTrial';
+import {
+  assertApprovedCancels,
+  assertApprovedPosts,
+  assertWouldCancel,
+  assertWouldPost,
+} from './postingTrial';
 import {
   assertInvoiceApprovable,
   assertInvoiceRequestable,
@@ -2351,6 +2356,25 @@ async function assertExportRequestable(doc: Doc): Promise<void> {
   }
 }
 
+/** The same content was rejected: why it isn't asked for again, and what to do. */
+function rejectedBefore(a: ApprovalRecord): AgentToolError {
+  const what = `${a.schemaName} ${a.name}`;
+  const cancel = a.action === 'cancel';
+  return new AgentToolError(
+    'APPROVAL_REJECTED',
+    `name: ${
+      cancel ? `the cancel of ${what}` : `${what} with this exact content`
+    } was rejected in ${a.id} by ${a.approverId ?? 'the approver'} (${
+      a.decisionReason ?? 'no reason given'
+    }). ${
+      cancel
+        ? "It can't be asked for again. Tell the owner."
+        : 'Change the draft before asking again, or, if nothing in it is wrong, discard it and make it again.'
+    }`,
+    { field: 'name', approvalId: a.id, contentHash: a.contentHash }
+  );
+}
+
 export async function requestApproval(
   fyo: Fyo,
   args: {
@@ -2421,6 +2445,23 @@ export async function requestApproval(
   if (replacement) await assertReplacement(fyo, doc, action, replacement);
 
   if (action === 'cancel') {
+    // Issue 328: a rejected one first. What stands in its way now is not to be
+    // cleared for a request that can't be made.
+    const same = (
+      await listApprovalRecords(fyo, {
+        schemaName: args.schemaName,
+        name: args.name,
+        action,
+      })
+    ).filter(
+      (a) => a.contentHash === contentHashOf(approvalContent(doc, action))
+    );
+    const rejected = same.find((a) => a.status === 'rejected');
+    if (
+      rejected &&
+      !same.some((a) => a.status === 'pending' || a.status === 'approved')
+    )
+      throw rejectedBefore(rejected);
     const payments = await livePaymentsOf(fyo, doc);
     if (payments.length)
       throw livePaymentsError(args.schemaName, args.name, payments);
@@ -2522,6 +2563,12 @@ export async function requestApproval(
       schemaName: args.schemaName,
       name: args.name,
     });
+  // Issue 328: and whatever else the core would refuse to cancel.
+  if (action === 'cancel')
+    await assertWouldCancel(fyo, {
+      schemaName: args.schemaName,
+      name: args.name,
+    });
   const contentHash = contentHashOf(content);
   // #101 part 3 (agent r203b2): a shareholder distribution's checks, shown
   // with the request; null for any other document. Imported here, not at
@@ -2601,19 +2648,7 @@ export async function requestApproval(
   }
 
   const rejected = sameContent.find((a) => a.status === 'rejected');
-  if (rejected) {
-    throw new AgentToolError(
-      'APPROVAL_REJECTED',
-      `name: ${args.schemaName} ${
-        args.name
-      } with this exact content was rejected in ${rejected.id} by ${
-        rejected.approverId ?? 'the approver'
-      } (${
-        rejected.decisionReason ?? 'no reason given'
-      }). Change the draft before asking again.`,
-      { field: 'name', approvalId: rejected.id, contentHash }
-    );
-  }
+  if (rejected) throw rejectedBefore(rejected);
 
   const superseded: string[] = [];
   for (const a of existing) {
@@ -3174,6 +3209,9 @@ export async function decideApproval(
     // Issue 259: kept only if it posts, tried with this very approval.
     if (target === 'approved' && approval.action === 'submit')
       await assertApprovedPosts(fyo, approval);
+    // Issue 328: and a cancel only if it can be made.
+    if (target === 'approved' && approval.action === 'cancel')
+      await assertApprovedCancels(fyo, approval);
   });
 
   return { record: (await getApproval(fyo, id))!, replayed: false };

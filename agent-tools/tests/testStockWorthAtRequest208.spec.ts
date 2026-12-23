@@ -146,7 +146,9 @@ test('a cancel asked for, and one approved, before the goods went out', async (t
   t.ok(
     atDecision.code === 'BUSINESS_RULE_VIOLATION' &&
       atDecision.message.includes('less than nothing') &&
-      atDecision.message.endsWith('Nothing was approved; reject it.'),
+      atDecision.message.endsWith(
+        "Nothing was approved. Don't reject it for this: put that right first, then approve this same request."
+      ),
     `the decision: ${atDecision.message}`
   );
 

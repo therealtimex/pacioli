@@ -712,7 +712,16 @@ test('cancel: a gift invoice whose restriction has since been released is refuse
     })
   ).journalEntry.name as string;
   await postJournals([rel]);
-  await approveOne(SI, campGift, 'cancel');
+  const asked = await refusedTool('request_approval', {
+    schemaName: SI,
+    name: campGift,
+    action: 'cancel',
+  });
+  t.equal(
+    asked.details?.reason,
+    'RESTRICTION_EXCEEDED',
+    'refused when it is asked for (issue 328)'
+  );
   const doc = await getDoc(SI, campGift);
   const e = await refused(() => doc.cancel());
   t.deepEqual(

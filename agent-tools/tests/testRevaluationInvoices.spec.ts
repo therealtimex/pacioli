@@ -324,12 +324,15 @@ test('guards after the revaluation', async (t) => {
     lines: [{ item: 'Export Service', quantity: 1 }],
   });
   t.equal(note.details?.coreCode, 'FOREIGN_RETURN_AFTER_SETTLEMENT', 'a credit note after the revaluation: refused');
-  const req = await write('request_approval', {
+  const asked = await refused('request_approval', {
     schemaName: 'PurchaseInvoice',
     name: docs.pi,
     action: 'cancel',
   });
-  await decideApproval(fyo, req.approval.id, approve, APPROVER_TOKEN);
+  t.ok(
+    asked.message.includes(docs.r2),
+    `nor is its cancel approved (issue 328): ${asked.message}`
+  );
   const cancel = await refused('cancel_document', { schemaName: 'PurchaseInvoice', name: docs.pi });
   t.ok(
     cancel.message.includes(docs.r2),

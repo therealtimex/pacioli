@@ -589,7 +589,15 @@ export function toAgentToolError(err: unknown): AgentToolError {
         ? 'VALIDATION_ERROR'
         : 'BUSINESS_RULE_VIOLATION',
       message,
-      { ...core, reason: err.code, field: err.field }
+      {
+        ...core,
+        reason: err.code,
+        field: err.field,
+        // Issue 331: what records a change of owner; the words are also a page's.
+        ...(err.code === 'UNIT_OWNER_MISMATCH'
+          ? { tool: 'record_unit_owner' }
+          : {}),
+      }
     );
   }
 

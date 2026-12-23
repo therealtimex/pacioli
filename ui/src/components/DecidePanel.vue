@@ -187,11 +187,10 @@ watch(
     wasRefused.value = false;
   }
 );
-/** Approving tries the posting first; a cancel or a sign-off posts nothing. */
+/** Approving tries the posting, or the cancel, first; a sign-off has none. */
 const triesPosting = computed(
   () =>
     choice.value === 'approve' &&
-    !props.cancel &&
     (props.confirm.kind === 'batch' ||
       !['PurchaseOrder', 'Budget'].includes(props.confirm.schemaName))
 );
@@ -202,6 +201,13 @@ const triesPosting = computed(
 function goBack() {
   choice.value = null;
   if (!refusedToPost.value) return;
+  // Issue 328: a refused cancel is left waiting. A rejected one can't be
+  // asked for again, so nothing is filled in for that.
+  if (props.cancel) {
+    refusedToPost.value = '';
+    error.value = '';
+    return;
+  }
   reason.value = refusedToPost.value.slice(0, 2000);
   refusedToPost.value = '';
   wasRefused.value = true;
@@ -841,6 +847,14 @@ async function send() {
           >
             {{ t('decide.confirmReason', { reason: input?.reason ?? '' }) }}
           </p>
+          <!-- Issue 328: said before a cancel is rejected, which is final. -->
+          <p
+            v-if="cancel && choice === 'reject' && !decidedElsewhere"
+            class="font-semibold"
+            data-test="confirm-keep-final"
+          >
+            {{ t('decide.keepIsFinal') }}
+          </p>
           <p
             v-if="triesPosting || unanswered"
             role="status"
@@ -848,7 +862,15 @@ async function send() {
             data-test="confirm-trying"
           >
             {{
-              sending ? t(unanswered ? 'decide.reading' : 'decide.trying') : ''
+              sending
+                ? t(
+                    unanswered
+                      ? 'decide.reading'
+                      : cancel
+                      ? 'decide.tryingCancel'
+                      : 'decide.trying'
+                  )
+                : ''
             }}
           </p>
           <Alert

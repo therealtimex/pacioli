@@ -237,14 +237,7 @@ test('259: a batch says which document it is', async (t) => {
   page.unmount();
 });
 
-test('259: a cancellation posts nothing new, so nothing is said', async (t) => {
-  const page = await panel(() => new Promise(() => undefined), {
-    cancel: true,
-    confirm: { kind: 'single', schemaName: 'SalesInvoice', name: 'SINV-1' },
-  });
-  await page.click('approve');
-  t.equal(page.byTest('confirm-trying').length, 0, 'no line');
-  page.unmount();
+test('259: another error is no refusal of a posting', (t) => {
   t.equal(postingRefusedOf(new Error('x')), null, 'another error is not it');
   t.equal(
     postingRefusedOf(
@@ -253,6 +246,86 @@ test('259: a cancellation posts nothing new, so nothing is said', async (t) => {
     null,
     'nor another refusal that names a document'
   );
+  t.end();
+});
+
+const CANCEL = {
+  cancel: true,
+  confirm: { kind: 'single', schemaName: 'Shipment', name: 'SHPM-1' },
+};
+const cancelRefused = (
+  inTheWay?: { schemaName: string; name: string; status: string }[]
+) =>
+  new ApiError(422, 'BUSINESS_RULE_VIOLATION', `the server's words`, {
+    action: 'cancel',
+    schemaName: 'Shipment',
+    name: 'SHPM-1',
+    ...(inTheWay ? { inTheWay } : {}),
+    postingRefused: { message: 'It has an invoice.' },
+  });
+
+test('328: a cancel that is refused is left waiting, not rejected', async (t) => {
+  let answer: (error: Error) => void = () => undefined;
+  const page = await panel(
+    () =>
+      new Promise((_, reject) => {
+        answer = reject;
+      }),
+    CANCEL
+  );
+  await page.click('approve');
+  t.equal(page.byTest('confirm-keep-final').length, 0, 'only at a rejection');
+  const sent = page.click('confirm-send');
+  await settle(4);
+  t.match(page.text('confirm-trying'), /^Checking that it can be cancelled\./);
+  answer(
+    cancelRefused([
+      { schemaName: 'SalesInvoice', name: 'SINV-1', status: 'posted' },
+      { schemaName: 'Shipment', name: 'SHPM-2', status: 'draft' },
+    ])
+  );
+  await sent;
+  await settle(6);
+  t.equal(
+    page.text('confirm-error'),
+    'Shipment SHPM-1 can’t be cancelled: It has an invoice. Nothing was approved. Ask your agent to discard each draft listed here first: Shipment SHPM-2. Ask your agent to cancel each posted document listed here first: Sales invoice SINV-1. Go back and leave this request waiting. Once that is put right, approve this same request.'
+  );
+  t.equal(page.byTest('confirm-send').length, 0, 'the one way on is back');
+  const reason = () =>
+    page.one('reason')?.props.value ?? page.one('reason')?.props.modelValue;
+  const written = reason();
+  const looks = () =>
+    ['approve', 'reject'].map((id) => page.one(id)?.props['data-variant']);
+  await page.click('confirm-cancel');
+  await settle(4);
+  t.equal(reason(), written, 'no reason is filled in for a rejection');
+  t.deepEqual(looks(), ['destructive', 'outline'], 'nor is it the next step');
+  await page.click('approve');
+  await settle(4);
+  t.deepEqual(
+    [page.byTest('confirm-error').length, page.byTest('confirm-send').length],
+    [0, 1],
+    'it can be approved again'
+  );
+  page.unmount();
+});
+
+test('328: before a cancel is rejected, the page says that it is final', async (t) => {
+  const page = await panel(() => new Promise(() => undefined), CANCEL);
+  await page.click('quick-reason-keep');
+  await page.click('reject');
+  t.equal(
+    page.text('confirm-keep-final'),
+    'If something else must go first, leave this request waiting. If you choose “Keep this document”, its cancellation can’t be asked for again.'
+  );
+  page.unmount();
+
+  const draft = await panel(() => new Promise(() => undefined), {
+    quickReasons: ['decide.quick.keep'],
+  });
+  await draft.click('reject');
+  t.equal(draft.byTest('confirm-keep-final').length, 0, 'not for a draft');
+  draft.unmount();
 });
 
 test('259: no answer: the page reads what was decided before anything else', async (t) => {

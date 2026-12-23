@@ -469,6 +469,8 @@ test('#46: outside the tools, the functions that post directly are the known one
       'agent-tools/approverPost.ts:postUiBatch -> postApprovedBatch',
       // Trying what is being approved, then undoing it (issue 259).
       'agent-tools/postingTrial.ts:post -> postApprovedBatch',
+      // cancel_document's one way to cancel, which approving also tries (issue 328).
+      'agent-tools/tools/invoices.ts:cancelChecked -> fyo/model/doc.ts:cancel',
       'agent-tools/tools/invoices.ts:submitChecked -> fyo/model/doc.ts:submit',
       // `yarn server:trace`, a dev check on a temp company; no route.
       'server/tools/importTrace.ts:exercise -> decideApproval',

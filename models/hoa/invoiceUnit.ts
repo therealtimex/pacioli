@@ -29,7 +29,7 @@ export async function assertUnitOwner(doc: Doc): Promise<void> {
   if (owner !== party)
     throw new HoaError(
       'UNIT_OWNER_MISMATCH',
-      `${unit}'s owner on ${date} is ${owner}, not ${party}. Bill ${owner}, or, if ${party} owned it by then, record the change of owner on ${unit} first.`,
+      `${unit}'s owner on ${date} is ${owner}, not ${party}. Bill ${owner}. Or, if ${party} was already the owner on that date, record the change of owner on ${unit} first.`,
       'party'
     );
 }

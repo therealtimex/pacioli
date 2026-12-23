@@ -27,16 +27,6 @@ import LineDimensions from './LineDimensions.vue';
 const props = defineProps<{ approval: Approval; currency?: string | null }>();
 
 const state = computed(() => signedPostingState(props.approval));
-/**
- * #87 S4 (lead r173): an approval that can't post (an earlier key, or a
- * signature failing) says "It doesn't post as it stands" below; the check
- * mark speaks of the content then, not of posting.
- */
-const sameWords = computed(() =>
-  ['unverifiable', 'invalid'].includes(props.approval.effectiveStatus ?? '')
-    ? t('signedPosting.sameContent')
-    : t('signedPosting.same')
-);
 const lines = computed(() => props.approval.posting ?? []);
 const total = (side: 'debit' | 'credit') =>
   unitsToString(
@@ -178,7 +168,7 @@ const diff = computed(() => props.approval.postsDifferently ?? null);
         class="text-sm text-status-success-fg"
         data-test="signed-posting-same"
       >
-        ✓ {{ sameWords }}
+        ✓ {{ t('signedPosting.sameContent') }}
       </p>
     </template>
   </Card>
