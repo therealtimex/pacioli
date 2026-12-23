@@ -131,11 +131,11 @@ for (const method of METHODS) {
 
   test(`billed again, ${method}: what a bill of the core may be for`, async (t) => {
     const some = await noted(method, 0, 2, 6);
-    t.ok(
-      /part of PREC-\d+ was never billed/.test(
-        (await refusal(() => some.again(2))) ?? ''
-      ),
-      '6 of 10 billed: another bill would go on the other 4'
+    t.equal(await refusal(() => some.again(2)), null);
+    t.deepEqual(
+      await some.g.balances('1561', '3389'),
+      { '1561': 1080000, '3389': -420000 },
+      'issue 348: 6 of 10 billed: another bill is for 2 of the other 4'
     );
     const all = await noted(method, 10, 4);
     t.ok(
@@ -146,13 +146,13 @@ for (const method of METHODS) {
     );
     const mixed = await noted(method, 8, 4);
     t.deepEqual(await mixed.count(), { unbilled: 2, noted: 2, never: 0 });
-    t.ok(
-      /Bill all 4 only if the supplier's bill is for 4\. If it is for 3,/.test(
-        (await refusal(() => mixed.again(3))) ?? ''
-      ),
-      'some still here and some gone'
+    t.equal(await refusal(() => mixed.again(3)), null);
+    t.deepEqual(
+      await mixed.g.balances('632', '1561', '3389'),
+      { '632': 880000, '1561': 220000, '3389': -110000 },
+      'issue 348: the 2 that are gone, and 1 of those here'
     );
-    t.equal(await refusal(() => mixed.again(4)), null);
+    t.equal(await refusal(() => mixed.again(1)), null);
     await mixed.g.ties(t, 'all 4');
   });
 

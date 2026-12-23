@@ -238,8 +238,9 @@ async function walk(
         returns
       );
       // Issue 346: one bill alone is read as before.
-      const alone = d.bill && !(await hasOtherBill(fyo, receipt, d.bill));
-      const byRule = alone ? undefined : d.bill ?? d.back;
+      const its = d.bill ?? d.noteOf;
+      const alone = its && !(await hasOtherBill(fyo, receipt, its));
+      const byRule = alone ? undefined : d.bill ?? d.back ?? d.note;
       // Of all its goods: the next document may be for others.
       if (byRule)
         rule ??= await goneByRule(fyo, receipt, await itemsOf(fyo, receipt));
@@ -454,6 +455,9 @@ interface Found {
   bill?: string;
   /** Issue 346: the name of a goods return. */
   back?: string;
+  /** Issue 348: the name of a debit note, and its bill's. */
+  note?: string;
+  noteOf?: string;
   load: () => Promise<Posted>;
 }
 
@@ -740,7 +744,9 @@ async function documentsOf(
       created: first.get(i.name) ?? '',
       upTo: LAST_DAY,
       receipt: receiptOfInvoice(i.name)!,
-      ...(i.returnAgainst ? {} : { bill: i.name }),
+      ...(i.returnAgainst
+        ? { note: i.name, noteOf: i.returnAgainst }
+        : { bill: i.name }),
       load: async () => {
         const doc = (await fyo.doc.getDoc(
           ModelNameEnum.PurchaseInvoice,

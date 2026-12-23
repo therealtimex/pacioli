@@ -17,6 +17,8 @@
  * Units that no bill was for may go back to the supplier with a part of a bill
  * on them (at average cost every unit has one). It is for units that stay, so
  * it goes to their places by the same rule.
+ *
+ * A debit note takes a bill off units again (issue 348).
  */
 
 /**
@@ -54,10 +56,34 @@ export type UnitEvent = { day?: string } & (
       /** The return's name. */
       of?: string;
     }
-  /** Back to the supplier: units that a bill was for, with their part of it. */
-  | { kind: 'billedBack'; place: string; units: number; apart?: boolean }
-  /** `of`: the bill's name. */
-  | { kind: 'bill'; units: number; of?: string }
+  /**
+   * Back to the supplier: units that a bill was for, with their part of it.
+   * `noted`: a debit note took them off it while they were here (issue 323),
+   * so they go first, each with a whole unit's part.
+   */
+  | {
+      kind: 'billedBack';
+      place: string;
+      units: number;
+      apart?: boolean;
+      noted?: boolean;
+    }
+  /**
+   * `of`: the bill's name. `again`: of its units, those that a debit note took
+   * off after they had gone.
+   */
+  | { kind: 'bill'; units: number; of?: string; again?: number }
+  /**
+   * Issue 348: a debit note for units that are gone. `posted`: of a posted
+   * one, how many it took off each account, and off goods made. Units still in
+   * stock keep their part until they go back (issue 323): no event.
+   */
+  | {
+      kind: 'note';
+      units: number;
+      of?: string;
+      posted?: { issued: Map<string, number>; made: number };
+    }
 );
 
 /** Units next to each other in a lot, each `billed` (0 to 1) of a unit. */
@@ -136,6 +162,8 @@ export class BillParts {
   private received = new Map<string, number>();
   /** Units that the bills so far are for. */
   billed = 0;
+  /** A posted note took more off goods sold than any bill had put there. */
+  unsure = false;
   /** At average cost: what each document changed at a location, by its day. */
   private changes: {
     day: string;
@@ -185,6 +213,8 @@ export class BillParts {
         this.addReceived(e.place, -e.units);
         const took = this.take(e.place, e.units, e.apart);
         const carried = total(took.map((r) => r.units * r.billed));
+        // They go at the receipt's price: what is short stays with the others.
+        if (carried < 0) this.putBack(e.place, carried);
         if (!(carried > 0)) return null;
         if (!e.old) return this.place(carried);
         if (this.average) this.putBack(e.place, carried);
@@ -192,7 +222,8 @@ export class BillParts {
       }
       case 'billedBack':
         this.addReceived(e.place, -e.units);
-        this.take(e.place, e.units, e.apart);
+        if (e.noted) this.takeNoted(e.place, e.units);
+        else this.take(e.place, e.units, e.apart);
         this.billed = round(Math.max(0, this.billed - e.units));
         return null;
       case 'out': {
@@ -222,6 +253,8 @@ export class BillParts {
       }
       case 'bill':
         return this.bill(e.units);
+      case 'note':
+        return this.unbill(e.units, e.posted);
     }
   }
 
@@ -384,6 +417,53 @@ export class BillParts {
     return total(mine.map((x) => x.billed));
   }
 
+  /**
+   * Units that go with a whole unit's part of a bill, those that have one
+   * first. Where they have less, the goods left there are short of it, as the
+   * stock's value is: they went back at what the note credited.
+   */
+  private takeNoted(place: string, units: number) {
+    if (!this.average) {
+      const runs = this.stock.get(place) ?? [];
+      const rest = runs.filter((r) => !(r.billed > 0));
+      this.stock.set(
+        place,
+        runs.filter((r) => r.billed > 0)
+      );
+      const took = this.takeFirst(place, units);
+      const left = round(units - total(took.map((r) => r.units)));
+      const kept = this.stock.get(place)!;
+      // In the lot's order again.
+      this.stock.set(
+        place,
+        runs.filter((r) => rest.includes(r) || kept.includes(r))
+      );
+      if (left > 0) took.push(...this.takeFirst(place, left));
+      const short = round(
+        total(took.map((r) => r.units)) -
+          total(took.map((r) => r.units * r.billed))
+      );
+      if (short > 0)
+        this.waiting.set(locationOf(place), [
+          ...(this.waiting.get(locationOf(place)) ?? []),
+          { day: this.day, billed: -short },
+        ]);
+      return;
+    }
+    const took = this.takeFirst(place, units);
+    const mine = total(took.map((r) => r.units));
+    const rest = this.at(place);
+    const left = total(rest.map((r) => r.units));
+    const more = mine - total(took.map((r) => r.units * r.billed));
+    const billed = left ? more : 0;
+    for (const r of rest) r.billed -= billed / left;
+    this.change(
+      place,
+      -mine,
+      -total(took.map((r) => r.units * r.billed)) - billed
+    );
+  }
+
   private takeFirst(place: string, units: number, apart = false): Run[] {
     const out: Run[] = [];
     const runs = this.stock.get(place) ?? [];
@@ -410,6 +490,63 @@ export class BillParts {
     const placed = this.place(asked);
     this.billed = round(before + total(unitsOf(placed)));
     return placed;
+  }
+
+  /**
+   * Issue 348: a debit note takes its units off those gone that a bill is for:
+   * issued ones first, then those in goods made, then sold ones, and of each
+   * the ones that left first. No more than have a part of a bill.
+   */
+  private unbill(
+    asked: number,
+    posted?: { issued: Map<string, number>; made: number }
+  ): PlacedBill {
+    const out: PlacedBill = { stock: new Map(), gone: new Map() };
+    let left = asked;
+    const places = [...this.gone.keys()].sort(
+      (a, b) =>
+        rankOf({ place: a, inStock: false }) -
+        rankOf({ place: b, inStock: false })
+    );
+    const take = (place: string, most: number): number => {
+      let mine = Math.min(most, left);
+      const at = out.gone.get(place) ?? {
+        units: 0,
+        outs: new Map<string, number>(),
+      };
+      for (const x of this.gone.get(place) ?? []) {
+        const units = round(Math.min(mine, x.billed));
+        if (!(units > 0)) continue;
+        x.billed = round(x.billed - units);
+        mine = round(mine - units);
+        left = round(left - units);
+        at.units = round(at.units + units);
+        at.outs.set(x.by, round((at.outs.get(x.by) ?? 0) + units));
+        out.gone.set(place, at);
+      }
+      return mine;
+    };
+    if (posted) {
+      for (const [place, units] of posted.issued) take(place, units);
+      let made = posted.made;
+      for (const p of places.filter((x) => x.startsWith(MADE)))
+        made = take(p, made);
+      // Its amount on goods sold: goods made may have been sold, too.
+      const sold = [...posted.issued.values()].reduce(
+        (n, k) => round(n - k),
+        round(asked - posted.made)
+      );
+      const there = [...this.gone]
+        .filter(([p]) => p === SOLD || p.startsWith(MADE))
+        .reduce((n, [, outs]) => n + total(outs.map((x) => x.billed)), 0);
+      if (sold > there + 1e-3) this.unsure = true;
+      for (const p of [...places].reverse())
+        if (!posted.issued.has(p)) take(p, left);
+    }
+    // What it took where nothing is left, as notes did before issue 348.
+    for (const p of places) take(p, left);
+    this.billed = round(Math.max(0, this.billed - total(unitsOf(out))));
+    return out;
   }
 
   private place(asked: number): PlacedBill {

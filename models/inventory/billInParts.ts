@@ -13,7 +13,13 @@ import { BillParts, madePlace, SOLD } from './billParts';
 import { keptGoods } from './keptVat';
 import type { PlacedBill, UnitEvent } from './billParts';
 import { issuedPlace, receiptEvents, stockPlaceOf } from './receiptEvents';
-import { receivedNotBilledAccount } from './receiptDiscount';
+import { billUnits, EVERY_DAY, receiptBilling } from './receiptBilling';
+import type { ReceiptBilling } from './receiptBilling';
+import {
+  receiptDiscountParts,
+  receiptLineDiscounts,
+  receivedNotBilledAccount,
+} from './receiptDiscount';
 import type {
   PlacedAmount,
   ReceiptDiscountPart,
@@ -61,10 +67,19 @@ export async function partsBesideBills(
   const events = await receiptEvents(fyo, receipt, items, {
     except: invoice.name,
     toDate,
+    notes: true,
   });
   const kept = await keptGoods(invoice, receipt);
-  const beside = (key: string) =>
-    !kept.has(key) && Boolean(events.get(key)?.some((e) => e.kind === 'bill'));
+  const byUnits = new Set<string>();
+  for (const [key, own] of events) {
+    if (kept.has(key) || !own.some((e) => e.kind === 'bill')) continue;
+    if (
+      !own.some((e) => e.kind === 'note') ||
+      (await isByUnits(invoice, receipt, key, events))
+    )
+      byUnits.add(key);
+  }
+  const beside = (key: string) => byUnits.has(key);
   const wanted = new Map(lines.map((l) => [l.index, l]));
   if (!lines.some((l) => beside(keyOf(invoice.items?.[l.index] ?? {}))))
     return out;
@@ -226,7 +241,7 @@ export function partsOf(
 }
 
 /** Of the units gone, those this bill is for, in the order of places. */
-function onlyPlaced(gone: UnitsGone, key: string, placed: PlacedBill) {
+export function onlyPlaced(gone: UnitsGone, key: string, placed: PlacedBill) {
   const at = (place: string) => placed.gone.get(place)?.units ?? 0;
   const issued = (gone.issued.get(key) ?? []).map((x) => ({
     ...x,
@@ -258,6 +273,7 @@ export async function inPartsUnknown(
   const items = [...new Set(keys.map((k) => k.split('\u0000')[0]))];
   const events = await receiptEvents(fyo, receipt, items, {
     except: invoice.name,
+    notes: true,
   });
   for (const key of keys) {
     const own = events.get(key);
@@ -319,14 +335,61 @@ export async function isAsPlaced(
     if (!used && issued.length && ![...placed.gone.keys()].some(isMade))
       return false;
   }
-  return true;
+  return !story.unsure;
 }
 
 const isMade = (place: string) => place.startsWith('["made"');
 
 /**
+ * Issue 348: whether a new bill beside a debit note goes by the units: those
+ * without a part of a bill, wherever they are, and last the noted ones still
+ * in stock, which have theirs. For these it clears what the note left on goods
+ * received, not yet invoiced. Not when the books don't tell the units, or the
+ * bill has another VAT or discount for noted ones (issue 343 puts the
+ * difference on the goods, loweredByNotes.ts).
+ */
+export async function isByUnits(
+  invoice: Invoice,
+  receipt: string,
+  key: string,
+  events?: Map<string, UnitEvent[]>,
+  /** `receiptBilling` without `invoice`, when it was read already. */
+  billing?: Map<string, ReceiptBilling>
+): Promise<boolean> {
+  const { fyo } = invoice;
+  const [item] = key.split('\u0000');
+  const except = invoice.name;
+  events ??= await receiptEvents(fyo, receipt, [item], { except, notes: true });
+  const own = events.get(key);
+  if (!own) return false;
+  const stored = async (name: string) =>
+    receiptDiscountParts(
+      (await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, name)) as Invoice
+    );
+  if (!(await isAsPlaced(fyo, own, key, stored))) return false;
+  billing ??= await receiptBilling(fyo, receipt, EVERY_DAY, {
+    schemaName: invoice.schemaName,
+    name: except,
+  });
+  const s = billing.get(key);
+  if (!s) return false;
+  const asked = (invoice.items ?? [])
+    .filter((l) => keyOf(l) === key)
+    .reduce((a, l) => a + Math.abs(Number(l.quantity ?? 0)), 0);
+  const { noted, off } = billUnits(fyo, { ...s }, asked);
+  if (!(noted > 0)) return true;
+  const its = (await receiptLineDiscounts(invoice))
+    .filter((l) => keyOf(invoice.items?.[l.index] ?? {}) === key)
+    .reduce((a, l) => a.add(l.discount), fyo.pesa(0));
+  // To the smallest amount of the currency: `off` is rounded.
+  const other = its.mul(String(noted)).div(String(asked)).sub(off).abs();
+  return other.float <= 10 ** -decimalsOf(fyo);
+}
+
+/**
  * Per outflow (`outOf`), the units each bill of `receipt` is for, by the rule,
- * and those that a goods return put a part of a bill on: document, then
+ * and those that a goods return put a part of a bill on, or that a debit note
+ * took one off: document, then
  * `item\u0000batch`. At average cost a sale takes a part of the bills before
  * it, so its units aren't billed one after another. Without the goods of which
  * that can't be told.
@@ -336,14 +399,16 @@ export async function goneByRule(
   receipt: string,
   items: string[]
 ): Promise<Map<string, Map<string, Map<string, number>>>> {
-  const events = await receiptEvents(fyo, receipt, items);
+  const events = await receiptEvents(fyo, receipt, items, { notes: true });
   const out = new Map<string, Map<string, Map<string, number>>>();
   for (const [key, own] of events) {
     const parts = new BillParts(valuationMethodOf(fyo));
+    if (BillParts.of(valuationMethodOf(fyo), own).parts.unsure) continue;
     for (const e of own) {
       const placed = parts.add(e);
-      if ((e.kind !== 'bill' && e.kind !== 'returned') || !placed || !e.of)
+      if (e.kind !== 'bill' && e.kind !== 'returned' && e.kind !== 'note')
         continue;
+      if (!placed || !e.of) continue;
       const outs = new Map<string, number>();
       for (const g of placed.gone.values())
         for (const [by, n] of g.outs) outs.set(by, (outs.get(by) ?? 0) + n);

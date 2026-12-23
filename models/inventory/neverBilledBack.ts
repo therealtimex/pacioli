@@ -4,9 +4,12 @@
  * invoiced. What they carry of a bill's VAT or discount is for units that
  * stay, so it goes to their places, by the rule for a bill (billParts.ts).
  *
- * As before where that can't be told: a debit note of the receipt, an outflow
- * without its lots, an earlier bill that isn't where the rule puts it, or a
- * cancelled one whose VAT a sale has kept.
+ * Units that a debit note took off a bill while they were here go back before
+ * them, with their part of it (issues 323, 348).
+ *
+ * As before where that can't be told: an outflow without its lots, an earlier
+ * bill that isn't where the rule puts it, or a cancelled one whose VAT a sale
+ * has kept.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -41,6 +44,7 @@ interface Story {
   parts: BillParts;
   /** Units that came in, less those billed and those sent back before. */
   open: number;
+  reopened: number;
   /** What the bills put on the goods, for each unit billed. */
   each: Money;
 }
@@ -88,6 +92,11 @@ export class NeverBilled {
     return story ? Math.max(0, Math.min(quantity, story.open)) : 0;
   }
 
+  /** Units gone that a debit note took off their bill, and no bill is for. */
+  async reopened(key: string): Promise<number> {
+    return (await this.story(key))?.reopened ?? 0;
+  }
+
   /** They go back as before after all. */
   forget(key: string) {
     this.stories.set(key, Promise.resolve(null));
@@ -102,6 +111,8 @@ export class NeverBilled {
     index: number;
     key: string;
     location: string;
+    /** Units that a debit note took off their bill, which go first. */
+    noted: number;
     never: number;
     billed: number;
     carried: Money | null;
@@ -114,6 +125,12 @@ export class NeverBilled {
       day: storedCalendarDate(this.doc.date as Date) ?? undefined,
       apart: true,
     };
+    story.parts.add({
+      kind: 'billedBack',
+      units: line.noted,
+      noted: true,
+      ...from,
+    });
     const placed = story.parts.add({
       kind: 'returned',
       units: line.never,
@@ -165,7 +182,10 @@ export class NeverBilled {
     if (!receivedNotBilledAccount(fyo)) return null;
     const [item] = key.split('\u0000');
     const events = (
-      await receiptEvents(fyo, this.receipt, [item], { except: this.doc.name })
+      await receiptEvents(fyo, this.receipt, [item], {
+        except: this.doc.name,
+        notes: true,
+      })
     ).get(key);
     const bills = (events ?? []).flatMap((e) =>
       e.kind === 'bill' && e.of ? [e.of] : []
@@ -188,9 +208,14 @@ export class NeverBilled {
     const { parts } = BillParts.of(valuationMethodOf(fyo), events);
     const sum = (kind: UnitEvent['kind']) =>
       total(events.filter((e) => e.kind === kind).map((e) => e.units));
+    const again = events.reduce(
+      (a, e) => a + (e.kind === 'bill' ? e.again ?? 0 : 0),
+      0
+    );
     return {
       parts,
-      open: round(sum('in') - sum('returned') - sum('bill')),
+      open: round(sum('in') - sum('returned') - sum('bill') + again),
+      reopened: round(sum('note') - again),
       each: all.div(String(sum('bill'))),
     };
   }

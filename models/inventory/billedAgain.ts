@@ -12,13 +12,14 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { ModelNameEnum } from 'models/types';
 import { EVERY_DAY, postedAt, receiptBilling } from './receiptBilling';
-import { inPartsUnknown } from './billInParts';
+import { inPartsUnknown, isByUnits } from './billInParts';
 import { keptGoods } from './keptVat';
 import {
   receiptDiscountParts,
   receiptLineDiscounts,
   receivedNotBilledAccount,
 } from './receiptDiscount';
+import { receiptEvents } from './receiptEvents';
 import { receiptLotsLeft, sourceOf } from './valuation';
 
 const standing = { submitted: true, cancelled: false };
@@ -193,17 +194,16 @@ async function mixedIn(
 const TOO_MANY =
   "If the quantity isn't what the supplier's bill says, correct it. If a debit note took goods off an earlier bill, enter that note first. If these goods are billed already, discard the draft. If the supplier billed more than came in, don't post it for less: ask the supplier or the accountant";
 
-const inPart = (receipt: string, item: string) =>
-  `${item}: part of ${receipt} was never billed, so Pacioli can't tell which units a new bill is for. ${WITHOUT}`;
+const atAnother = (receipt: string, item: string) =>
+  `${item}: a debit note took off some of ${receipt}, others were never billed, and this bill is for both at another VAT or discount than the first bill's. ${WITHOUT}`;
 
 /**
  * The units of `receipt`, billed before, that a new bill can be for: those no
- * bill was for yet (issue 346), or those a posted debit note took off; less
+ * bill was for yet (issue 346), and those a posted debit note took off; less
  * those that went back. None outside a Vietnam company that keeps goods
  * received, not yet invoiced.
  *
- * Not for an item with both: which of them a bill is for can't be told (issue
- * 348). Nor for one the receipt has at two prices (issue 337).
+ * Not for an item that the receipt has at two prices (issue 337).
  */
 export async function billableAgain(
   fyo: Fyo,
@@ -228,9 +228,7 @@ export async function billableAgain(
   for (const [key, s] of await receiptBilling(fyo, receipt, EVERY_DAY)) {
     const n = open.get(key) ?? 0;
     if (!(n > 0)) continue;
-    if (s.never > 0 && noted.has(key))
-      out.refused.push(inPart(receipt, itemOf(key)));
-    else if ((rates.get(key)?.size ?? 0) > 1)
+    if ((rates.get(key)?.size ?? 0) > 1)
       out.refused.push(
         `${itemOf(
           key
@@ -388,18 +386,23 @@ export async function anotherBillProblem(
   const noted = await unitsIn(fyo, notes, type, account);
   const mixed = onGoods.size ? await mixedIn(fyo, bills, account) : null;
   const by = bills.join(', ');
+  // One replay of the receipt for all lines beside a debit note.
+  let events: ReturnType<typeof receiptEvents> | undefined;
+  const eventsOf = () =>
+    (events ??= receiptEvents(
+      fyo,
+      receipt,
+      [...new Set(mine.map((l) => String(l.item ?? '')))],
+      { except: invoice.name, notes: true }
+    ));
+  const inStoryUnknown = (key: string) =>
+    inPartsUnknown(invoice, receipt, [key], async (name) =>
+      receiptDiscountParts((await fyo.doc.getDoc(type, name)) as Invoice)
+    );
   for (const key of new Set(mine.map(keyOf))) {
     const s = billing.get(key);
     if (!s) continue;
     const item = itemOf(key);
-    // A delivery billed in parts, without a note's units among them, posts as
-    // it did before (issue 346).
-    if (
-      onGoods.has(key) &&
-      s.never > 0 &&
-      units(s.unbilled + s.noted - s.never) > 0
-    )
-      return `it can't post: ${inPart(receipt, item)}`;
     const asked = units(
       mine
         .filter((l) => keyOf(l) === key)
@@ -416,9 +419,7 @@ export async function anotherBillProblem(
         asked <= left &&
         // Issue 330: a sale kept a cancelled bill's VAT. It posts as before.
         !(await keptGoods(invoice, receipt, true)).has(key) &&
-        (await inPartsUnknown(invoice, receipt, [key], async (name) =>
-          receiptDiscountParts((await fyo.doc.getDoc(type, name)) as Invoice)
-        ))
+        (await inStoryUnknown(key))
       )
         return `it can't post: ${inStory(receipt, item, by)}`;
       if (asked > left && before > 0)
@@ -430,13 +431,22 @@ export async function anotherBillProblem(
       return `it bills ${asked} of ${item}, and ${receipt} has ${n} left that no bill is for (billed before by ${by}). ${TOO_MANY}`;
     if (
       onGoods.has(key) &&
-      !(s.never > 0) &&
       (mixed?.has(key) || n > units(s.unbilled + s.noted))
     )
       return `it can't post: ${inMixed(receipt, item)}`;
+    // Issue 348: by the units, where the books tell them.
+    const byUnits =
+      onGoods.has(key) &&
+      (await isByUnits(invoice, receipt, key, await eventsOf(), billing));
+    if (onGoods.has(key) && s.never > 0 && !byUnits)
+      return `it can't post: ${
+        (await inStoryUnknown(key))
+          ? inStory(receipt, item, by)
+          : atAnother(receipt, item)
+      }`;
     if (
       onGoods.has(key) &&
-      !(s.never > 0) &&
+      !byUnits &&
       asked < n &&
       s.unbilled > 0 &&
       (await isPartGone(fyo, receipt, key, s.received))

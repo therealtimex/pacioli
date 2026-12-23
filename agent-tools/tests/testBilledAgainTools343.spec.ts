@@ -147,7 +147,7 @@ test("goods still in stock: the approval doesn't say they went back", async (t) 
   }
 });
 
-test('a receipt billed in part: the rest; beside a note, or a draft note: refused, saying what to do', async (t) => {
+test('a receipt billed in part: the rest, also beside a note; a draft note: refused, saying what to do', async (t) => {
   const part = await start('FIFO', 'household', { quantity: 6 });
   const rest = await part.draft();
   t.deepEqual(
@@ -158,10 +158,11 @@ test('a receipt billed in part: the rest; beside a note, or a draft note: refuse
   t.notOk(rest.billedAgain, 'none of them is billed again');
   const both = await start('FIFO', 'household', { quantity: 6 });
   await both.g.noteOf(both.bill, '2026-12-05', { [both.a]: 2 });
-  t.ok(
-    /never billed.*Enter the bill without the receipt/.test(
-      await said(() => both.draft())
-    )
+  const open348 = await both.draft();
+  t.deepEqual(
+    (open348.items ?? open348.lines).map((l: Any) => Number(l.quantity)),
+    [6],
+    'issue 348: 4 never billed, and the 2 the note took off'
   );
   const x = await start('FIFO');
   await x.g.noteOf(x.bill, '2026-12-05', { [x.a]: 4 });
@@ -285,17 +286,19 @@ const leftIn = (d: Any) =>
   (d.vatInCost?.left ?? []).map((l: Any) => [l.kind, l.receipts, l.amount]);
 
 test("refused from the receipt, then entered without it: the goods don't come in twice", async (t) => {
-  for (const [label, billed, noted, again, why] of [
-    ['some of the units', 10, 5, 4, /Bill all 5 only if .* If it is for 4,/],
-    ['a part never billed', 6, 2, 2, /part of PREC-\d+ was never billed/],
+  for (const [label, noted, again, why] of [
+    ['two prices', 2, 4, /has it at more than one price/],
   ] as const) {
     const g = (await goods('FIFO', 'household')) as Any;
     const a = (await g.item()) as string;
     const r = (await g.receive(
-      [{ item: a, quantity: 10, rate: 100000 }],
+      [
+        { item: a, quantity: 5, rate: 100000 },
+        { item: a, quantity: 5, rate: 120000 },
+      ],
       '2026-12-01'
     )) as Doc;
-    const bill = await g.billOf(r, '2026-12-02', { [a]: { quantity: billed } });
+    const bill = await g.billOf(r, '2026-12-02', { [a]: {} });
     await g.ship(a, '2026-12-03', 7);
     await g.noteOf(bill, '2026-12-05', { [a]: noted });
     const refused = await said(async () => {

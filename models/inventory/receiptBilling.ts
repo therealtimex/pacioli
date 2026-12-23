@@ -44,6 +44,7 @@ import {
   receiptOf,
   receivedNotBilledAccount,
 } from './receiptDiscount';
+import { NoteFrom } from './noteUnits';
 import { inGoodsMade, shareGone, unitsGone } from './receiptUnits';
 import type { IssuedAmount, MadeAmount } from './receiptUnits';
 import {
@@ -792,9 +793,11 @@ export async function noteBackParts(note: Invoice): Promise<NoteBackPart[]> {
   // took it from there. One posted before that took it off the cost of goods
   // sold, so it goes back there.
   const onGoods = discountOnGoods(invoice);
+  const items = [...new Set(discounts.map((d) => d.item))];
   const follow = discounts.some((d) => d.raised || onGoods)
-    ? await unitsGone(fyo, receipt, [...new Set(discounts.map((d) => d.item))])
+    ? await unitsGone(fyo, receipt, items)
     : null;
+  const from = follow && new NoteFrom(note, receipt, follow, items);
   const decimals = decimalsOf(fyo);
   const round = (m: Money) => roundHalfAwayFromZero(m, decimals);
   const zero = fyo.pesa(0);
@@ -913,11 +916,11 @@ export async function noteBackParts(note: Invoice): Promise<NoteBackPart[]> {
         toStock: zero,
         toSales: rest,
       });
-      if (raised && want > 0) {
+      if (raised && from && want > 0) {
         const last = parts[parts.length - 1];
         const { issued, made } = shareGone(
           fyo,
-          raised,
+          await from.of(keyOf(item, batch), want),
           keyOf(item, batch),
           want,
           rest

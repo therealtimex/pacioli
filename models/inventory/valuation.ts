@@ -261,7 +261,10 @@ export function splitLotsOverUnits(
   for (const l of lots ?? []) {
     for (let i = 0; i < l.quantity; i++) {
       if (i < (l.noted ?? 0)) noted.add(units.length);
-      if (l.never !== undefined) never.set(units.length, i < l.never ? 1 : 0);
+      // As a return takes them: the noted ones, these, the billed ones.
+      const after = i - (l.noted ?? 0);
+      if (l.never !== undefined)
+        never.set(units.length, after >= 0 && after < l.never ? 1 : 0);
       units.push(l.source);
     }
   }
@@ -1892,41 +1895,53 @@ export async function documentLineValues(
         // Issue 346: units that no bill was for, at the receipt's price.
         const goesApart = async (
           all: number,
-          before: { cost: Money; billed: number }
+          before: { cost: Money; noted: number; off: Money }
         ) => {
           const story = neverBilledOf(rate.receipt);
-          const never = await story.of(rateKey, all);
+          // Issue 348: those a debit note took off a bill go first, as noted.
+          const { noted } = before;
+          const rest = Math.round((all - noted) * 1e6) / 1e6;
+          const never = await story.of(rateKey, rest);
           if (!never) return null;
-          const billed = Math.round((all - never) * 1e6) / 1e6;
+          const billed = Math.round((rest - never) * 1e6) / 1e6;
           const fifo = v.method === ValuationMethod.FIFO;
           const atPrice = v.round(
             rate.rate
               .mul(quantityText(never))
               .add(net.mul(quantityText(billed)))
           );
-          const cost = fifo ? v.lotHeadValue(key, lot, all, 0, true) : atPrice;
+          const own = fifo
+            ? v.lotHeadValue(key, lot, rest, noted, true)
+            : atPrice;
+          const cost = own.add(
+            v.round(rate.rate.mul(quantityText(noted))).sub(before.off)
+          );
           // A bill dated after it: not at its price yet.
-          const known = fifo || billed === before.billed;
+          const open = unbilled - (await story.reopened(rateKey));
+          const known =
+            fifo || billed === Math.max(0, rest - Math.max(0, open));
           const sent = known
             ? await story.send({
                 index,
                 key: rateKey,
                 location: line.toLocation!,
+                noted,
                 never,
                 billed,
-                carried: fifo ? cost.sub(atPrice) : null,
+                carried: fifo ? own.sub(atPrice) : null,
               })
             : null;
           if (!sent) story.forget(rateKey);
           if (!sent || (!sent.parts.length && cost.eq(before.cost)))
             return null;
-          if (fifo) return { cost, billed, never, parts: sent.parts };
+          const counts = { billed: billed + noted, never };
+          if (fifo) return { cost, ...counts, parts: sent.parts };
           const { leaves, parts } = lessItsPlace(sent, line.toLocation!);
-          return { cost: cost.add(leaves), billed, never, parts };
+          return { cost: cost.add(leaves), ...counts, parts };
         };
         const goesBack = async () => {
           const before = takeBack(-qty);
-          const apart = before.noted ? null : await goesApart(-qty, before);
+          const apart = await goesApart(-qty, before);
           return { ...before, ...apart, apart };
         };
         let goes: Awaited<ReturnType<typeof goesBack>> | undefined;
@@ -2003,11 +2018,17 @@ export async function documentLineValues(
         // goods still in stock) goes back at what the units taken from it
         // are worth, so 3389 takes back what the invoice cleared.
         const { cost, billed, noted, off, apart } = goes ?? (await goesBack());
-        const lots: LotPart[] = noted
-          ? [{ source: lot, quantity: -qty, noted }]
-          : apart
-          ? [{ source: lot, quantity: -qty, never: apart.never }]
-          : [];
+        const lots: LotPart[] =
+          noted || apart
+            ? [
+                {
+                  source: lot,
+                  quantity: -qty,
+                  ...(noted ? { noted } : {}),
+                  ...(apart ? { never: apart.never } : {}),
+                },
+              ]
+            : [];
         v.apply(key, qty, cost.neg(), { lot, lots, costing: true });
         value.out = cost;
         if (apart) {

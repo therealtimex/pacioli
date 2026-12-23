@@ -365,13 +365,20 @@ test('a second bill of the receipt is for the units after the first’s', async 
     sections[0].filter((x) => x[1] !== null).map((x) => x[1]),
     [30000, 40000, 70000]
   );
-  // The second's note takes back the second's units, not the first's.
+  // Its note is for the 3 in stock, which keep their VAT until they go back
+  // (issue 323), and the first 2 that are gone (issue 348): those left in
+  // August, so this month's goods keep theirs.
   await g.noteOf(two, '2026-09-07', { [a]: 5 });
   const after = (await stock(g, SEPTEMBER)).sections[0];
   t.deepEqual(
     after.filter((x) => x[1] !== null).map((x) => x[1]),
-    // Issue 323: its 3 in stock keep their VAT until they go back.
-    [30000, 40000, -10000, 60000]
+    [30000, 40000, 70000]
+  );
+  const [difference, closing] = after.slice(-2);
+  t.deepEqual(
+    [difference[2], closing[3], (await g.balances('1561'))['1561']],
+    [0, 330000, 330000],
+    'it closes at what the ledger has'
   );
   t.ok(ties);
 });

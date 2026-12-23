@@ -136,11 +136,11 @@ test('a return before the bill: those left are still never billed', async (t) =>
   ).get(`${x.a}\u0000`)!;
   t.deepEqual([never, unbilled], [3, 3], '10 in, 3 billed, 4 back');
   await x.g.noteOf(x.bill, '2026-12-05', { [x.a]: 2 });
-  t.ok(
-    /part of PREC-\d+ was never billed/.test(
-      await said(() => x.again(2, '2026-12-06'))
-    ),
-    'so a bill beside the note is refused'
+  t.equal(await said(() => x.again(2, '2026-12-06')), '');
+  t.deepEqual(
+    await x.g.balances('1561', '3389'),
+    { '1561': 650000, '3389': -320000 },
+    'issue 348: a bill beside the note is for 2 of those'
   );
 });
 
@@ -406,18 +406,37 @@ test('two items: the draft has what can be billed of each', async (t) => {
     name: d.name,
   });
   await x.g.noteOf(bill, '2026-12-06', { [x.b]: 1 });
-  const without = await x.draft();
+  const both = await x.draft();
   t.deepEqual(
-    (without.items ?? without.lines).map((l: Any) => l.item),
+    (both.items ?? both.lines).map((l: Any) => [l.item, Number(l.quantity)]),
+    [
+      [x.b, 3],
+      [x.a, 4],
+    ],
+    'issue 348: and those a note took off'
+  );
+});
+
+test('an item that a new bill can’t be for is left out, and the draft says it', async (t) => {
+  const x = await received((a, b) => [
+    { item: b, quantity: 5, rate: 100000 },
+    { item: b, quantity: 5, rate: 120000 },
+    { item: a, quantity: 10, rate: 100000 },
+  ]);
+  const bill = await x.g.billOf(x.r, '2026-12-02', { [x.a]: {}, [x.b]: {} });
+  await x.g.noteOf(bill, '2026-12-05', { [x.a]: 4, [x.b]: 2 });
+  const d = await x.draft();
+  t.deepEqual(
+    (d.items ?? d.lines).map((l: Any) => l.item),
     [x.a],
     'no empty line'
   );
-  t.equal(without.notBilled?.length, 1, 'and it says what it left out');
+  t.equal(d.notBilled?.length, 1, 'and it says what it left out');
   t.ok(
-    String(without.notBilled?.[0]).startsWith(
-      `${x.b}: part of ${x.r.name!} was`
+    String(d.notBilled?.[0]).startsWith(
+      `${x.b}: ${x.r.name!} has it at more than one price`
     ),
-    without.notBilled?.[0]
+    d.notBilled?.[0]
   );
 });
 

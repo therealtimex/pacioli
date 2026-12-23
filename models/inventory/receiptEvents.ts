@@ -17,6 +17,7 @@ import { receivedNotBilledAccount } from './receiptDiscount';
 import { issuedOf, movementsOf } from './receiptUnits';
 import type { IssuedTo } from './receiptUnits';
 import { MovementTypeEnum } from './types';
+import { noteUnits } from './noteUnits';
 import { returnedShipments } from './returnedGoods';
 import { sourceOf, valuedEntries } from './valuation';
 
@@ -40,15 +41,20 @@ export const issuedPlace = (to: IssuedTo) =>
 
 /**
  * Per `item\u0000batch` of `receipt`, its units' events. Not in it when they
- * can't be told: an outflow without its lots, or a debit note of these goods
- * (issue 343 refuses a bill in parts beside one). `except`: the document that asks; `toDate`: only
- * what is dated so far.
+ * can't be told: an outflow without its lots, a debit note whose amounts don't
+ * say its units, or without `notes` any debit note of these goods. `except`:
+ * the document that asks; `toDate`: only what is dated so far.
  */
 export async function receiptEvents(
   fyo: Fyo,
   receipt: string,
   items: string[],
-  opts: { except?: string; toDate?: string } = {}
+  opts: {
+    except?: string;
+    toDate?: string;
+    /** Issue 348: with its debit notes, instead of not telling. */
+    notes?: boolean;
+  } = {}
 ): Promise<Map<string, UnitEvent[]>> {
   const account = receivedNotBilledAccount(fyo);
   const out = new Map<string, UnitEvent[]>();
@@ -71,12 +77,23 @@ export async function receiptEvents(
         !(opts.toDate && dayOf(b.date) > opts.toDate)
     )
     .map((b) => (days.set(b.name, dayOf(b.date)), b.name));
+  const notes: string[] = [];
   if (bills.length) {
-    const notes = (await fyo.db.getAllRaw(type, {
-      fields: ['name'],
+    const found = (await fyo.db.getAllRaw(type, {
+      fields: ['name', 'date'],
       filters: { returnAgainst: ['in', bills], ...standing },
-    })) as { name: string }[];
-    for (const n of notes)
+    })) as { name: string; date: string }[];
+    if (opts.notes)
+      notes.push(
+        ...found
+          .filter(
+            (n) =>
+              n.name !== opts.except &&
+              !(opts.toDate && dayOf(n.date) > opts.toDate)
+          )
+          .map((n) => (days.set(n.name, dayOf(n.date)), n.name))
+      );
+    for (const n of opts.notes ? [] : found)
       for (const [key] of await billedOf(fyo, n.name, account))
         unknown.add(key);
   }
@@ -92,7 +109,7 @@ export async function receiptEvents(
         .map((e) => e.referenceName)
     ),
   ]);
-  const times = await postedAt(fyo, bills);
+  const times = await postedAt(fyo, [...bills, ...notes]);
   const returns = await returnedShipments(fyo);
   const steps: { at: string; run: () => void | Promise<void> }[] = [];
   /** Places where a bill's entry says which units it is for. */
@@ -112,6 +129,8 @@ export async function receiptEvents(
   const held = new Map<string, number>();
   const sold = new Map<string, number>();
   const open = new Map<string, number>();
+  /** Issue 348: gone, and off their bill by a debit note. */
+  const reopened = new Map<string, number>();
   const carried = new Map<string, { place: string; units: number }[]>();
   const add = (m: Map<string, number>, k: string, n: number) =>
     m.set(k, round((m.get(k) ?? 0) + n));
@@ -126,8 +145,40 @@ export async function receiptEvents(
         for (const [key, units] of await billedOf(fyo, name, account)) {
           if (!out.has(key)) continue;
           const day = days.get(name);
-          tell(key, { kind: 'bill', units, of: name, day });
-          add(open, key, -units);
+          if (!notes.length) {
+            tell(key, { kind: 'bill', units, of: name, day });
+            add(open, key, -units);
+            continue;
+          }
+          // As receiptBilling.billUnits: those without a part of a bill first.
+          const never = Math.min(units, Math.max(0, open.get(key) ?? 0));
+          const again = Math.min(units - never, reopened.get(key) ?? 0);
+          add(open, key, -never);
+          add(reopened, key, -again);
+          const placed = { units: never + again, again };
+          tell(key, { kind: 'bill', ...placed, of: name, day });
+        }
+      },
+    });
+  for (const name of notes)
+    steps.push({
+      at: times.get(name) ?? '',
+      run: async () => {
+        const told = await noteUnits(fyo, name);
+        // Of a bill that put nothing on the goods, it posted nothing there.
+        for (const [key] of await billedOf(fyo, name, account))
+          if (!told.has(key)) unknown.add(key);
+        for (const [key, n] of told) {
+          if (n.unknown) unknown.add(key);
+          const { gone: units, issued, made } = n;
+          tell(key, {
+            kind: 'note',
+            units,
+            of: name,
+            posted: { issued, made },
+            day: days.get(name),
+          });
+          add(reopened, key, units);
         }
       },
     });
@@ -189,8 +240,15 @@ export async function receiptEvents(
       if (e.lot) {
         // A return to the supplier: units without a bill first.
         if (sourceOf(ModelNameEnum.PurchaseReceipt, e.lot) !== own) return;
-        const never = Math.min(-e.quantity, Math.max(0, open.get(key) ?? 0));
-        const billed = round(-e.quantity - never);
+        // Those a note took off come first, with their part (issue 323).
+        const noted = notes.length
+          ? (e.lots ?? []).reduce((a, l) => a + (l.noted ?? 0), 0)
+          : 0;
+        const never = Math.min(
+          round(Math.max(0, -e.quantity - noted)),
+          Math.max(0, open.get(key) ?? 0)
+        );
+        const billed = round(-e.quantity - noted - never);
         const marked = e.lots?.some((l) => l.never !== undefined);
         const from = {
           place: at(own),
@@ -199,6 +257,7 @@ export async function receiptEvents(
         };
         const old = !marked;
         const of = e.referenceName;
+        tell(key, { kind: 'billedBack', units: noted, noted: true, ...from });
         tell(key, { kind: 'returned', units: never, old, of, ...from });
         tell(key, { kind: 'billedBack', units: billed, ...from });
         add(held, id(own), e.quantity);

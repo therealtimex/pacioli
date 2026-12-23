@@ -248,6 +248,8 @@ export async function draftInvoiceFromStockTransfer(
   // After the taxes, which are stated by the receipt's lines.
   if (again) {
     taxChosen = await withoutEmpty(invoice, taxChosen);
+    // The amounts are still those of all the receipt's units (issue 348).
+    await invoice.runFormulas();
     // Issue 346: whose units a further bill is for has to be known.
     const problem = await anotherBillProblem(fyo, invoice);
     if (problem) throw again.refuse(problem.replace(/^it can't post: /, ''));
