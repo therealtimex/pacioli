@@ -46,7 +46,12 @@ import {
 } from './receiptDiscount';
 import { inGoodsMade, shareGone, unitsGone } from './receiptUnits';
 import type { IssuedAmount, MadeAmount } from './receiptUnits';
-import { decimalsOf, receiptLotsLeft, receiptRatesOf } from './valuation';
+import {
+  decimalsOf,
+  parseLots,
+  receiptLotsLeft,
+  receiptRatesOf,
+} from './valuation';
 
 export interface ReceiptBilling {
   /** The receipt's rate per unit (its stock entries). */
@@ -56,6 +61,56 @@ export interface ReceiptBilling {
   received: number;
   unbilled: number;
   atNet: number;
+  /**
+   * Issue 323: billed units that a debit note took back while they were still
+   * in stock. They keep their value there until they go back, and the note
+   * credited 3389 with all of it: `notedOff` is their discount in it (signed,
+   * less than nothing for VAT).
+   */
+  noted: number;
+  notedOff: Money;
+  /**
+   * Issue 324: units that went back at the receipt's rate though a bill was
+   * for them too: what it put on them is on goods left in stock (the bill
+   * came first), or on the cost of goods sold (it came after them, and an
+   * older Pacioli counted them as sold).
+   */
+  onStock: number;
+  onCost: number;
+}
+
+/** Of `off`, what is for `take` of its `of` units. */
+export function shareOff(
+  fyo: Fyo,
+  off: Money,
+  take: number,
+  of: number
+): Money {
+  if (!(take > 0) || !(of > 0)) return fyo.pesa(0);
+  if (take >= of) return off;
+  return roundHalfAwayFromZero(
+    off.mul(String(take)).div(String(of)),
+    decimalsOf(fyo)
+  );
+}
+
+/**
+ * What `quantity` units billed now are, and takes them off `s`: units not
+ * billed yet, then noted ones that the supplier bills again (issue 323), and
+ * `beyond` the rest, which went back at net.
+ */
+export function billUnits(
+  fyo: Fyo,
+  s: ReceiptBilling,
+  quantity: number
+): { beyond: number; noted: number; off: Money } {
+  const fresh = Math.min(quantity, Math.max(0, s.unbilled));
+  const noted = Math.min(units(quantity - fresh), s.noted);
+  const off = shareOff(fyo, s.notedOff, noted, s.noted);
+  s.unbilled = units(s.unbilled - fresh);
+  s.noted = units(s.noted - noted);
+  s.notedOff = s.notedOff.sub(off);
+  return { beyond: units(quantity - fresh - noted), noted, off };
 }
 
 /** Units, rounded off money's leftovers (a thousandth of a unit). */
@@ -79,14 +134,29 @@ export interface ReplaySeen {
 interface Event {
   date: string;
   created: string;
+  /** When it posted: the replay goes by it (issue 324). */
+  posted: string;
   kind: 'return' | 'invoice' | 'note';
   name: string;
 }
 
+/** Every document, whatever its date. */
+export const EVERY_DAY = '9999-12-31';
+
+/** What the replay worked out for a posted note: units per line, in order. */
+interface NoteRead {
+  rated: number[];
+  noted: number[];
+}
+
 /**
  * Per `item\u0000batch`, the receipt's units after every posted document
- * dated on or before `upTo`, but `exclude` (the document being posted).
- * Empty outside a Vietnam company keeping 3389.
+ * dated on or before `upTo`, but `exclude` (the document being posted), in
+ * the order they posted. Empty outside a Vietnam company keeping 3389.
+ *
+ * Issue 324: a bill and a note ask for `EVERY_DAY`: what is entered counts,
+ * not its date. Until then they asked for their own day, and one posted so is
+ * read so, where what it posted says it.
  */
 /** How many replays ran (receiptBilling calls): tests pin it linear. */
 export const replayRuns = { count: 0 };
@@ -110,7 +180,7 @@ export async function receiptBilling(
    * the replays nested for one reading share it, and each note's
    * draft-state replay runs once: linear in the notes, not doubling.
    */
-  splits: Map<string, number[]> = new Map()
+  splits: Map<string, NoteRead> = new Map()
 ): Promise<Map<string, ReceiptBilling>> {
   replayRuns.count++;
   const out = new Map<string, ReceiptBilling>();
@@ -127,6 +197,10 @@ export async function receiptBilling(
       received: r.received,
       unbilled: r.received,
       atNet: 0,
+      noted: 0,
+      notedOff: zero,
+      onStock: 0,
+      onCost: 0,
     });
   const skip = (schemaName: string, name: unknown) =>
     exclude?.schemaName === schemaName && exclude.name === String(name);
@@ -141,6 +215,7 @@ export async function receiptBilling(
     events.push({
       date: dayOf(r.date),
       created: String(r.created ?? ''),
+      posted: '',
       kind: 'return',
       name: String(r.name),
     });
@@ -156,6 +231,7 @@ export async function receiptBilling(
     events.push({
       date: dayOf(i.date),
       created: String(i.created ?? ''),
+      posted: '',
       kind: 'invoice',
       name: String(i.name),
     });
@@ -169,117 +245,192 @@ export async function receiptBilling(
       events.push({
         date: dayOf(n.date),
         created: String(n.created ?? ''),
+        posted: '',
         kind: 'note',
         name: String(n.name),
       });
     }
-  events.sort((a, b) =>
-    a.date !== b.date
-      ? a.date < b.date
-        ? -1
-        : 1
-      : a.created < b.created
-      ? -1
-      : a.created > b.created
-      ? 1
-      : 0
+  const times = await postedAt(
+    fyo,
+    events.map((e) => e.name)
   );
+  for (const e of events) e.posted = times.get(e.name) ?? '';
+  const order = (e: Event) => [e.posted || e.created, e.date, e.created];
+  events.sort((a, b) => {
+    const [x, y] = [order(a), order(b)];
+    const i = x.findIndex((v, n) => v !== y[n]);
+    return i < 0 ? 0 : x[i] < y[i] ? -1 : 1;
+  });
 
-  const posted = postedBefore
-    ? await postedAt(
-        fyo,
-        events.map((e) => e.name)
-      )
-    : undefined;
   for (const e of events) {
-    if (e.date > upTo) break;
-    if (posted && !((posted.get(e.name) ?? '\uffff') < (postedBefore ?? '')))
-      continue;
+    if (e.date > upTo) continue;
+    if (postedBefore && !(e.posted && e.posted < postedBefore)) continue;
     if (e.kind === 'return') {
       const perUnit = await receiptDiscountPerUnit(fyo, receipt, e.date);
-      for (const [k, q, value] of await returnedOf(fyo, e.name)) {
+      for (const [k, q, value, marked] of await returnedOf(fyo, e.name)) {
         const s = out.get(k);
         if (!s) continue;
         const p = perUnit.get(k) ?? zero;
-        const atRate = s.rate.mul(String(q));
+        const off = s.rate.mul(String(q)).sub(value);
+        // Issue 323: noted units go back first. One that the note of was
+        // cancelled since is a billed one that went back.
+        const noted = Math.min(q, s.noted, marked);
+        const its = shareOff(fyo, s.notedOff, noted, s.noted);
+        const rest = units(q - noted);
         // Issue 287: billed at the receipt's own rate (its VAT is as much as
         // its discount), the value can't tell them: units not yet billed go
         // back first.
-        const billed = p.isZero()
+        const told = p.isZero()
           ? perUnit.has(k)
-            ? Math.max(0, units(q - s.unbilled))
+            ? Math.max(0, units(rest - s.unbilled))
             : 0
-          : Math.min(q, Math.max(0, units(atRate.sub(value).float / p.float)));
-        s.unbilled = Math.max(0, units(s.unbilled - (q - billed)));
+          : Math.max(0, units(off.sub(its).float / p.float));
+        const billed = Math.min(rest, Math.max(told, units(marked - noted)));
+        const atRate = units(rest - billed);
+        s.noted = units(s.noted - noted);
+        s.notedOff = s.notedOff.sub(its);
+        s.onStock = units(s.onStock + Math.max(0, atRate - s.unbilled));
+        s.unbilled = Math.max(0, units(s.unbilled - atRate));
         s.atNet = units(s.atNet + billed);
       }
     } else if (e.kind === 'invoice') {
       const beyond = new Map<string, number>();
+      const saw = await billSaw(e);
       for (const [k, q] of await billedOf(fyo, e.name, account)) {
         const s = out.get(k);
         if (!s) continue;
-        const taken = Math.min(q, s.unbilled);
-        s.unbilled = units(s.unbilled - taken);
-        s.atNet = units(s.atNet + q - taken);
-        beyond.set(k, units(q - taken));
+        const now = billUnits(fyo, s, q);
+        const then = saw?.get(k);
+        const gone = then ? billUnits(fyo, then, q).beyond : now.beyond;
+        s.atNet = units(s.atNet + Math.min(gone, now.beyond));
+        s.onCost = units(s.onCost + Math.max(0, now.beyond - gone));
+        beyond.set(k, gone);
       }
       seen?.invoices.set(e.name, beyond);
     } else {
       const lines = await noteLines(fyo, e.name);
-      const known = splits.get(e.name);
-      const rated = known ?? (await noteSplit(e, lines));
-      splits.set(e.name, rated);
-      seen?.notes.set(e.name, rated);
+      const read = splits.get(e.name) ?? (await noteSplit(e, lines));
+      splits.set(e.name, read);
+      seen?.notes.set(e.name, read.rated);
       for (const [i, l] of lines.entries()) {
         const s = out.get(l.key);
         if (!s) continue;
-        s.atNet = Math.max(0, units(s.atNet - (l.units - rated[i])));
-        s.unbilled = units(s.unbilled + rated[i]);
+        const [rated, noted] = [read.rated[i], read.noted[i]];
+        s.atNet = Math.max(0, units(s.atNet - (l.units - rated - noted)));
+        s.noted = units(s.noted + noted);
+        s.notedOff = s.notedOff.add(shareOff(fyo, l.off, noted, l.units));
+        const stock = Math.min(rated, s.onStock);
+        const cost = Math.min(units(rated - stock), s.onCost);
+        s.onStock = units(s.onStock - stock);
+        s.onCost = units(s.onCost - cost);
+        s.unbilled = units(s.unbilled + rated - stock - cost);
       }
     }
   }
   return out;
 
-  async function noteSplit(e: Event, lines: NoteLine[]): Promise<number[]> {
+  /** What was posted before `e` and dated after it: it may not have seen it. */
+  function unseen(e: Event) {
+    return events.some(
+      (x) => x !== e && x.posted && x.posted < e.posted && x.date > e.date
+    );
+  }
+
+  /** The receipt as `e` found it, going by its own day (before issue 324). */
+  function byDay(e: Event) {
+    return receiptBilling(
+      fyo,
+      receipt,
+      e.date,
+      { schemaName: ModelNameEnum.PurchaseInvoice, name: e.name },
+      undefined,
+      e.posted,
+      splits
+    );
+  }
+
+  /**
+   * Issue 324: the receipt as an older Pacioli's bill saw it, when that says
+   * what the bill posted and all that was entered doesn't; else nothing.
+   */
+  async function billSaw(e: Event) {
+    if (!unseen(e)) return undefined;
+    const bill = (await fyo.doc.getDoc(
+      ModelNameEnum.PurchaseInvoice,
+      e.name
+    )) as Invoice;
+    const lines = await receiptLineDiscounts(bill);
+    if (!lines.length) return undefined;
+    const { total } = await splitPosted(bill, account!);
+    const kept = lines.reduce((a, l) => a.add(l.discount), total);
+    const near = (state: Map<string, ReceiptBilling>) => {
+      const copy = new Map([...state].map(([k, s]) => [k, { ...s }]));
+      const want = lines.reduce((a, l) => {
+        const s = copy.get(keyOf(l.item, bill.items?.[l.index]?.batch));
+        return s ? a.add(keptOf(fyo, s, l)) : a;
+      }, zero);
+      return want.sub(kept).abs().lte(lines.length);
+    };
+    if (near(out)) return undefined;
+    return await byDay(e);
+  }
+
+  async function noteSplit(e: Event, lines: NoteLine[]): Promise<NoteRead> {
     const done = await notePosted(fyo, e.name);
+    const here = new Map(done.noted);
+    const noted = lines.map((l) => {
+      const n = Math.min(l.units, here.get(l.key) ?? 0);
+      here.set(l.key, units((here.get(l.key) ?? 0) - n));
+      return n;
+    });
+    const others = lines.map((l, i) => ({
+      ...l,
+      units: units(l.units - noted[i]),
+    }));
     // Which lines its cost-of-goods-sold debit was for is told by the
     // rule, from the state its draft saw (not what posted after it).
-    const saw = async () => {
-      const at = (await postedAt(fyo, [e.name])).get(e.name);
-      if (!at) return out;
-      return receiptBilling(
-        fyo,
-        receipt,
-        e.date,
-        { schemaName: ModelNameEnum.PurchaseInvoice, name: e.name },
-        undefined,
-        at,
-        splits
-      );
-    };
     // Needed only when two or more lines could have taken it.
     const inStock = new Map(done.stock);
-    const could = lines.filter((l) => {
+    const could = others.filter((l) => {
       const r = Math.min(l.units, Math.max(0, inStock.get(l.key) ?? 0));
       inStock.set(l.key, units((inStock.get(l.key) ?? 0) - r));
       return l.perUnit !== 0 && r < l.units;
     }).length;
-    const state =
-      (Math.abs(done.sales) > lines.length && could > 1) || byRule(lines)
-        ? await saw()
-        : out;
-    return splitNote(lines, done, (k) => state.get(k)?.atNet ?? 0);
+    const rules = [out];
+    if (
+      e.posted &&
+      unseen(e) &&
+      ((Math.abs(done.sales) > lines.length && could > 1) || byRule(lines))
+    )
+      rules.push(await byDay(e));
+    const rated = splitNote(
+      others,
+      done,
+      ...rules.map((state) => (k: string) => state.get(k)?.atNet ?? 0)
+    );
+    return { rated, noted };
   }
+}
+
+/** What a bill's line keeps on 3389 of its discount: takes it off `s`. */
+export function keptOf(
+  fyo: Fyo,
+  s: ReceiptBilling,
+  line: { quantity: number; discount: Money }
+): Money {
+  const q = Math.abs(line.quantity);
+  const { beyond, off } = billUnits(fyo, s, q);
+  return shareOff(fyo, line.discount, beyond, q).add(off);
 }
 
 /** A receipt return's units and stock value out, per item and batch. */
 async function returnedOf(
   fyo: Fyo,
   name: string
-): Promise<[string, number, Money][]> {
-  const by = new Map<string, { q: number; v: Money }>();
+): Promise<[string, number, Money, number][]> {
+  const by = new Map<string, { q: number; v: Money; noted: number }>();
   for (const r of (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
-    fields: ['item', 'batch', 'quantity', 'value'],
+    fields: ['item', 'batch', 'quantity', 'value', 'lots'],
     filters: {
       referenceType: ModelNameEnum.PurchaseReceipt,
       referenceName: name,
@@ -288,12 +439,14 @@ async function returnedOf(
     const q = Number(r.quantity);
     if (!(q < 0)) continue;
     const k = keyOf(String(r.item), r.batch);
-    const at = by.get(k) ?? { q: 0, v: fyo.pesa(0) };
+    const at = by.get(k) ?? { q: 0, v: fyo.pesa(0), noted: 0 };
+    // Issue 323: how many of them a note had taken back.
+    for (const l of parseLots(r.lots) ?? []) at.noted += l.noted ?? 0;
     at.q += -q;
     at.v = at.v.add(fyo.pesa(String(r.value ?? 0)).abs());
     by.set(k, at);
   }
-  return [...by].map(([k, x]) => [k, x.q, x.v]);
+  return [...by].map(([k, x]) => [k, x.q, x.v, x.noted]);
 }
 
 /** An invoice's units on 3389, per item and batch. */
@@ -344,8 +497,14 @@ export async function postedAt(
 export async function notePosted(
   fyo: Fyo,
   name: string
-): Promise<{ stock: Map<string, number>; sales: number }> {
+): Promise<{
+  stock: Map<string, number>;
+  sales: number;
+  /** Issue 323: units it left in stock as they were. */
+  noted: Map<string, number>;
+}> {
   const stock = new Map<string, number>();
+  const noted = new Map<string, number>();
   let inStock = 0;
   let onMade = 0;
   for (const e of (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
@@ -357,10 +516,12 @@ export async function notePosted(
   })) as Record<string, unknown>[]) {
     if (Number(e.quantity ?? 0) !== 0) continue;
     const k = keyOf(String(e.item), e.batch);
-    const lots = JSON.parse(String(e.lots ?? '[]')) as {
-      source: string;
-      quantity: number;
-    }[];
+    const lots = parseLots(e.lots) ?? [];
+    const left = lots.reduce((a, l) => a + (l.noted ?? 0), 0);
+    if (left) {
+      noted.set(k, units((noted.get(k) ?? 0) + left));
+      continue;
+    }
     // Issue 302: on goods made of its units, which had left the stock.
     if ((await inGoodsMade(fyo, [lots[0]?.source])).size) {
       onMade += Number(e.value ?? 0);
@@ -375,7 +536,7 @@ export async function notePosted(
   // Issues 287, 302: a note may post to the accounts the goods were issued to
   // as well. `sales`: all of it but the stock.
   const split = await noteSplitPosted(fyo, name);
-  if (split.vat) return { stock, sales: split.total.float - inStock };
+  if (split.vat) return { stock, sales: split.total.float - inStock, noted };
   const cost = fyo.singles.InventorySettings?.costOfGoodsSold as string;
   const sales = (
     (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
@@ -389,7 +550,7 @@ export async function notePosted(
     })) as Record<string, unknown>[]
   ).reduce((a, r) => a + Number(r.debit ?? 0) - Number(r.credit ?? 0), 0);
   const issued = split.issued.reduce((a, x) => a + x.amount.float, 0);
-  return { stock, sales: sales + issued + onMade };
+  return { stock, sales: sales + issued + onMade, noted };
 }
 
 /** `splitPosted` of a note; `vat`: its VAT is in the cost (issue 287). */
@@ -423,9 +584,10 @@ async function noteSplitPosted(fyo: Fyo, name: string) {
  * units at net.
  */
 export function splitNote(
-  lines: Omit<NoteLine, 'item'>[],
+  lines: Omit<NoteLine, 'item' | 'off'>[],
   posted: { stock: Map<string, number>; sales: number },
-  atNetOf: (key: string) => number
+  /** The first that adds up to what it posted; the last if none does. */
+  ...rules: ((key: string) => number)[]
 ): number[] {
   const near = (a: number, b: number) => Math.abs(a - b) <= lines.length;
   const inStock = new Map(posted.stock);
@@ -437,13 +599,18 @@ export function splitNote(
   const cap = lines.map((l, i) => units(l.units - rated[i]));
   const of = (g: number[]) =>
     g.reduce((a, x, i) => a + x * lines[i].perUnit, 0);
-  const left = new Map<string, number>();
-  const rule = lines.map((l, i) => {
-    const p = left.has(l.key) ? left.get(l.key)! : atNetOf(l.key);
-    const atNet = Math.min(l.units, Math.max(0, p));
-    left.set(l.key, units(p - atNet));
-    return Math.min(cap[i], Math.max(0, units(l.units - atNet - rated[i])));
-  });
+  const byState = (atNetOf: (key: string) => number) => {
+    const left = new Map<string, number>();
+    return lines.map((l, i) => {
+      const p = left.has(l.key) ? left.get(l.key)! : atNetOf(l.key);
+      const atNet = Math.min(l.units, Math.max(0, p));
+      left.set(l.key, units(p - atNet));
+      return Math.min(cap[i], Math.max(0, units(l.units - atNet - rated[i])));
+    });
+  };
+  const all = rules.map(byState);
+  const rule =
+    all.find((g) => near(posted.sales, of(g))) ?? all[all.length - 1];
   // Issue 287: a line with nothing per unit posted nothing to read back.
   const add = (g: number[]) =>
     rated.map((r, i) => units(r + (lines[i].even ? rule[i] : g[i])));
@@ -468,6 +635,8 @@ export interface NoteLine {
   units: number;
   /** The discount per unit, less the VAT added to the goods (issue 287). */
   perUnit: number;
+  /** The same of all its units, as the books have it. */
+  off: Money;
   /** Issue 287: those two are equal, so `perUnit` is 0 though both are there. */
   even?: boolean;
 }
@@ -501,6 +670,7 @@ export async function noteLines(fyo: Fyo, name: string): Promise<NoteLine[]> {
       item: String(item.item),
       units: n,
       perUnit: d && n ? d.discount.float / Number(item.quantity) : 0,
+      off: d && n ? d.discount.neg() : fyo.pesa(0),
       ...(d && d.discount.isZero() ? { even: true } : {}),
     });
   }
@@ -511,10 +681,16 @@ export async function noteLines(fyo: Fyo, name: string): Promise<NoteLine[]> {
  * Issue 221 S3: what a debit note against an invoice made from a receipt
  * takes back at the receipt's rate, per line and place: its units beyond
  * those already gone back at net (`atNet`). Their discount (`extra`) is
- * credited to 3389 with the line, and debited back to stock for the units
- * the receipt's lot still holds there (`toStock`, a value-only entry raising
- * the lot's first lowered units: Valuer.raise), to the cost of goods sold
- * for the rest (`toSales`).
+ * credited to 3389 with the line, and debited to the cost of goods sold
+ * (`toSales`).
+ *
+ * Issue 323: units still in stock keep their value until they go back
+ * (`noted`): the note credits 3389 with all of it, as for `atNet`. Before
+ * that it took their discount or VAT off the lot (`toStock`, a value-only
+ * entry raising its first lowered units: Valuer.raise), and a sale between
+ * the note and the goods' return went out at the wrong cost. Only units that
+ * went back at the receipt's rate though the bill was for them still do that
+ * (`onStock`).
  * Empty when the invoice's discount wasn't split (posted before issue 221,
  * or none). A posted note's is what it posted.
  */
@@ -535,6 +711,11 @@ export interface NoteBackPart {
   even?: boolean;
   /** Issue 287: the lot of units moved to `location`; else the receipt's. */
   lot?: string;
+  /**
+   * Issue 323: units still in stock at `location`. They keep their value
+   * until they go back, and none of this row's amounts are for them.
+   */
+  noted?: number;
   /** Issue 302: of `toSales`, what goes to accounts units were issued to. */
   issued?: IssuedAmount[];
   /** Issue 302: of `toSales`, what goes on goods in stock made of its units. */
@@ -557,8 +738,7 @@ export async function noteBackParts(note: Invoice): Promise<NoteBackPart[]> {
   if (!billParts.length) return [];
   if (note.submitted || note.cancelled) return storedNoteBack(note, receipt);
 
-  const day = dayOf(note.date);
-  const billing = await receiptBilling(fyo, receipt, day, {
+  const billing = await receiptBilling(fyo, receipt, EVERY_DAY, {
     schemaName: note.schemaName,
     name: note.name,
   });
@@ -568,12 +748,7 @@ export async function noteBackParts(note: Invoice): Promise<NoteBackPart[]> {
   // sold, so it goes back there.
   const onGoods = discountOnGoods(invoice);
   const follow = discounts.some((d) => d.raised || onGoods)
-    ? await unitsGone(
-        fyo,
-        receipt,
-        [...new Set(discounts.map((d) => d.item))],
-        day
-      )
+    ? await unitsGone(fyo, receipt, [...new Set(discounts.map((d) => d.item))])
     : null;
   const decimals = decimalsOf(fyo);
   const round = (m: Money) => roundHalfAwayFromZero(m, decimals);
@@ -589,31 +764,64 @@ export async function noteBackParts(note: Invoice): Promise<NoteBackPart[]> {
     if (!s || !n) continue;
     const atNet = Math.min(n, s.atNet);
     s.atNet = units(s.atNet - atNet);
-    const rated = units(n - atNet);
+    const onStock = Math.min(units(n - atNet), s.onStock);
+    const onCost = Math.min(units(n - atNet - onStock), s.onCost);
     // Issue 287: signed; less than nothing takes the VAT back off the goods.
     const mine = discounts.find((x) => x.index === index);
     const d = mine?.discount.neg();
-    if (!rated || !d) continue;
+    if (atNet >= n || !d) continue;
     const raised = mine?.raised || onGoods ? follow : null;
     const even = d.isZero() ? { even: true } : {};
-    s.unbilled = units(s.unbilled + rated);
-    const extra = rated >= n ? d : round(d.mul(String(rated)).div(String(n)));
-    // Where the lot still holds units, by place; the rest went to sales.
-    let want = rated;
     let given = zero;
     const places: { location: string; left: number; lot?: string }[] = [
-      ...(await receiptLotsLeft(fyo, [item], lot, day)).filter(
+      ...(await receiptLotsLeft(fyo, [item], lot)).filter(
         (p) => p.batch === batch && p.left > 0
       ),
       ...(raised?.moved ?? []).filter((p) => p.key === keyOf(item, batch)),
     ];
-    const parts: NoteBackPart[] = [];
+    // Issue 323: those still here, but for what earlier notes left here.
+    let taken = units(s.noted + onStock);
+    let open = units(n - atNet - onStock - onCost);
+    const stays: { location: string; units: number; lot?: string }[] = [];
+    for (const p of places) {
+      const before = Math.min(taken, p.left);
+      taken = units(taken - before);
+      const here = Math.min(open, units(p.left - before));
+      if (!(here > 0)) continue;
+      open = units(open - here);
+      stays.push({ location: p.location, units: here, lot: p.lot });
+    }
+    const noted = stays.reduce((a, p) => units(a + p.units), 0);
+    const rated = units(n - atNet - noted);
+    s.onStock = units(s.onStock - onStock);
+    s.onCost = units(s.onCost - onCost);
+    s.noted = units(s.noted + noted);
+    s.unbilled = units(s.unbilled + open);
+    const extra = shareOff(fyo, d, rated, n);
+    // Where the lot still holds units, by place; the rest went to sales.
+    let want = onStock;
+    const parts: NoteBackPart[] = stays.map((p) => ({
+      index,
+      item,
+      location: p.location,
+      batch,
+      receipt,
+      units: n,
+      atNet,
+      rated,
+      extra,
+      stockUnits: 0,
+      toStock: zero,
+      toSales: zero,
+      noted: p.units,
+      ...(p.lot ? { lot: p.lot } : {}),
+    }));
     for (const p of places) {
       if (want <= 0) break;
       const take = Math.min(want, p.left);
       want = units(want - take);
       const toStock =
-        want <= 0
+        want <= 0 && onStock >= rated
           ? extra.sub(given)
           : round(extra.mul(String(take)).div(String(rated)));
       given = given.add(toStock);
@@ -635,6 +843,7 @@ export async function noteBackParts(note: Invoice): Promise<NoteBackPart[]> {
       });
     }
     const rest = extra.sub(given);
+    want = units(want + onCost + open);
     if (!rest.isZero() || !parts.length) {
       const location =
         String(
@@ -726,11 +935,8 @@ async function storedNoteBack(
     fields: ['item', 'location', 'batch', 'value', 'lots'],
     filters: { referenceType: note.schemaName, referenceName: note.name! },
   })) as Record<string, unknown>[];
-  const lotsOf = (e: Record<string, unknown>) =>
-    JSON.parse(String(e.lots ?? '[]')) as {
-      source: string;
-      quantity: number;
-    }[];
+  const lotsOf = (e: Record<string, unknown>) => parseLots(e.lots) ?? [];
+  const stays = all.filter((e) => lotsOf(e)[0]?.noted);
   const madeLots = await inGoodsMade(
     fyo,
     all.map((e) => lotsOf(e)[0]?.source)
@@ -745,7 +951,9 @@ async function storedNoteBack(
       left: lotsOf(e).reduce((a, l) => a + l.quantity, 0),
       amount: fyo.pesa(String(e.value ?? 0)),
     }));
-  const entries = all.filter((e) => !madeLots.has(lotsOf(e)[0]?.source));
+  const entries = all.filter(
+    (e) => !madeLots.has(lotsOf(e)[0]?.source) && !stays.includes(e)
+  );
   // Issues 287, 302: and the accounts its units were issued to.
   const posted = await noteSplitPosted(fyo, note.name!);
   if (posted.vat)
@@ -767,8 +975,42 @@ async function storedNoteBack(
   );
   const out: NoteBackPart[] = [];
   let salesLeft = sales;
+  const here = stays.map((e) => ({
+    key: keyOf(String(e.item), e.batch),
+    location: String(e.location),
+    lot: lotsOf(e)[0],
+    units: lotsOf(e)[0].noted!,
+  }));
   for (const [i, l] of lines.entries()) {
     const [, n, r] = rated[i] ?? [l.key, l.units, 0];
+    let open = units(n - r);
+    const own: NoteBackPart[] = [];
+    for (const h of here.filter((x) => x.key === l.key)) {
+      const noted = Math.min(open, h.units);
+      if (!(noted > 0)) continue;
+      h.units = units(h.units - noted);
+      open = units(open - noted);
+      own.push({
+        index: i,
+        item: l.item,
+        location: h.location,
+        batch: l.key.split('\u0000')[1],
+        receipt,
+        units: n,
+        atNet: 0,
+        rated: r,
+        extra: zero,
+        stockUnits: 0,
+        toStock: zero,
+        toSales: zero,
+        noted,
+        ...(h.lot.source === `${ModelNameEnum.PurchaseReceipt}:${receipt}`
+          ? {}
+          : { lot: h.lot.source }),
+      });
+    }
+    for (const p of own) p.atNet = open;
+    out.push(...own);
     if (!r) continue;
     const mine = entries.filter((e) => String(e.item) === l.item);
     for (const e of mine) {
@@ -780,7 +1022,7 @@ async function storedNoteBack(
         batch: (e.batch as string) || '',
         receipt,
         units: n,
-        atNet: units(n - r),
+        atNet: open,
         rated: r,
         extra: zero,
         stockUnits: lots.reduce((a, x) => a + x.quantity, 0),
@@ -802,7 +1044,7 @@ async function storedNoteBack(
         batch: '',
         receipt,
         units: n,
-        atNet: units(n - r),
+        atNet: open,
         rated: r,
         extra: zero,
         stockUnits: 0,
@@ -832,7 +1074,9 @@ export async function writeNoteStock(
   await writeMadeStock(doc, parts, (m) => m);
   for (const p of parts) {
     // Issue 287: one of 0 still takes the units' mark off (Valuer.raise).
-    if ((p.toStock.isZero() && !p.even) || !p.stockUnits) continue;
+    // Issue 323: it says which units stay, and changes nothing of theirs.
+    const quantity = p.noted ?? p.stockUnits;
+    if ((p.toStock.isZero() && !p.even && !p.noted) || !quantity) continue;
     await doc.fyo.doc
       .getNewDoc(ModelNameEnum.StockLedgerEntry, {
         date: doc.date,
@@ -846,7 +1090,8 @@ export async function writeNoteStock(
         lots: JSON.stringify([
           {
             source: p.lot ?? `${ModelNameEnum.PurchaseReceipt}:${p.receipt}`,
-            quantity: p.stockUnits,
+            quantity,
+            ...(p.noted ? { noted: p.noted } : {}),
           },
         ]),
         referenceType: doc.schemaName,

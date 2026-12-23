@@ -90,6 +90,8 @@ export interface GonePart {
   item: string;
   batch: string;
   out: UnitsOut;
+  /** When it was posted. */
+  created: string;
   /** Its units there, and how many of the outflow's come before them. */
   units: number;
   before: number;
@@ -146,12 +148,14 @@ export async function goneGoodsAmounts(
 /** Issue 301: the same for one receipt, by outflow, whatever the dates. */
 export async function gonePartsOf(
   fyo: Fyo,
-  receipt: string
+  receipt: string,
+  /** Issue 312: `unitsGone`. */
+  returns?: Map<string, string>
 ): Promise<GonePart[]> {
   const account = receivedNotBilledAccount(fyo);
   if (!account || !isVietnamCompany(fyo)) return [];
   const all = await documentsOf(fyo, account);
-  return await walk(fyo, all, new Set([receipt]));
+  return await walk(fyo, all, new Set([receipt]), returns);
 }
 
 /** The same for every receipt of the company. */
@@ -167,7 +171,8 @@ export async function allGoneParts(fyo: Fyo): Promise<GonePart[]> {
 async function walk(
   fyo: Fyo,
   all: Found[],
-  receipts: Set<string>
+  receipts: Set<string>,
+  returns?: Map<string, string>
 ): Promise<GonePart[]> {
   const decimals = decimalsOf(fyo);
   const read: ValuedEntry[] = await valuedEntries(fyo);
@@ -187,7 +192,8 @@ async function walk(
         [...new Set(doc.parts.map((p) => p.item))],
         d.upTo,
         // As the document found them.
-        () => Promise.resolve(read.filter((e) => postedBefore({ ...e }, d)))
+        () => Promise.resolve(read.filter((e) => postedBefore({ ...e }, d))),
+        returns
       );
       for (const p of doc.parts) {
         const own = `${doc.invoice}\u0000${p.key}`;
@@ -218,6 +224,7 @@ async function walk(
             referenceType: doc.referenceType,
             referenceName: doc.referenceName,
             date: d.date,
+            created: d.created,
             item: p.item,
             batch: p.key.split('\u0000')[1],
             out: x,
@@ -237,7 +244,7 @@ interface Found {
   date: string;
   /** When it was posted. */
   created: string;
-  /** A bill looks at all that was posted; the others up to their own day. */
+  /** A bill or note looks at all that was posted; a correction to its day. */
   upTo: string;
   receipt: string;
   load: () => Promise<Posted>;
@@ -341,7 +348,7 @@ async function documentsOf(fyo: Fyo, account: string): Promise<Found[]> {
     .map((i) => ({
       date: i.day,
       created: first.get(i.name) ?? '',
-      upTo: i.returnAgainst ? i.day : LAST_DAY,
+      upTo: LAST_DAY,
       receipt: receiptOfInvoice(i.name)!,
       load: async () => {
         const doc = (await fyo.doc.getDoc(

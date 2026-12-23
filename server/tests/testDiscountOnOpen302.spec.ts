@@ -192,6 +192,7 @@ test('opened again: marked from the rows, and nothing else', async (t) => {
   await closeAll();
 });
 
+// Issue 323: but for units still in stock, which keep it until they go back.
 test('a debit note puts it back where its bill took it from', async (t) => {
   // As documents post here, without an approval: the posting's own test.
   const fyo = getTestFyo();
@@ -215,14 +216,12 @@ test('a debit note puts it back where its bill took it from', async (t) => {
   };
   t.deepEqual(await noteOn(names.used), {
     331: 900000,
-    3389: -1000000,
-    1561: 60000,
+    3389: -940000,
     6422: 40000,
   });
   t.deepEqual(await noteOn(names.stock), {
     331: 900000,
-    3389: -1000000,
-    1561: 100000,
+    3389: -900000,
   });
 });
 

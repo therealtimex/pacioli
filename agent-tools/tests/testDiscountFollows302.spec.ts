@@ -76,7 +76,11 @@ for (const method of METHODS) {
     t.equal(await g.worth(b), 297000);
     await g.ties(t, 'billed');
     const note = await g.noteOf(bill, '2026-08-12', { [a]: 10 });
-    t.deepEqual(await g.gl(bill, note), {}, 'its note takes it all back');
+    t.deepEqual(
+      await g.gl(bill, note),
+      { '1561': -3000, '3389': 3000 },
+      'its note takes it back, but for the 3 in stock (issue 323)'
+    );
     t.equal(await g.worth(b), 300000);
     await g.ties(t, 'noted');
   });
@@ -177,7 +181,11 @@ test('#302: VAT in the cost, then its debit note: the same cost centres', async 
   t.deepEqual(Object.keys(await byCentre(g, plain)), ['']);
   const back = await g.noteOf(plain, '2026-08-12', { [a]: 10 });
   t.deepEqual(Object.keys(await byCentre(g, back)), ['']);
-  t.deepEqual(await g.gl(plain, back), {}, 'and all of it is back');
+  t.deepEqual(
+    await g.gl(plain, back),
+    { '1561': 60000, '3389': -60000 },
+    'and all of it is back, but for the 6 in stock (issue 323)'
+  );
 });
 
 test('#302: under a paid bill: the payment first, or the accountant', async (t) => {

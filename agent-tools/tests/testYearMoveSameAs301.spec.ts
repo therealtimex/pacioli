@@ -153,24 +153,50 @@ for (const m of METHODS)
       t.equal(moved, 1, 'one set of three');
     });
 
-    test(`#301 ${m}, ${kind}: a debit note entered late is in its own year`, async (t) => {
-      // It takes its amount off the goods in stock on its own day, whatever
-      // left since: 31 December is right, and nothing has to be moved. The
-      // sale before it keeps its cost, and later ones even that out.
+    test(`#301 ${m}, ${kind}: a debit note entered after goods left in the next year`, async (t) => {
+      // Issue 323: the 6 in stock keep their value, and 3389 has it. The 4
+      // sold lose the bill's part, in the year they left: its entries move it.
       const each = off ? 90000 : 110000;
-      const { g, a, moved } = await company(m, [
+      const { g, a, moved, receipts } = await company(m, [
         { kind: 'receive', id: 'A', date: '2026-12-01', units: 10 },
         { kind: 'bill', of: 'A', date: '2026-12-10', units: 10, off },
         { kind: 'sell', date: '2027-01-03', units: 4 },
         { kind: 'note', of: 'A', date: '2026-12-30', units: 10 },
       ]);
-      t.equal(moved, 0);
+      t.equal(moved, 1);
       const x = await books(g, a);
-      t.equal(x['2026 1561'], 1000000, 'the goods at their price');
+      t.equal(
+        x['2026 1561'],
+        400000 + 6 * each,
+        '31 December: 4 at their price, 6 as they were'
+      );
+      t.equal(x['2026 3389'], -(400000 + 6 * each), 'and 3389 has the same');
       t.equal(x['2026 632'], undefined, "and no cost in the bill's year");
-      t.equal(x['2027 632'], 4 * each);
+      t.equal(x['2027 632'], 400000);
       await g.ship(a, '2027-02-01', 6);
-      t.equal((await books(g, a))['2027 632'], 1000000, 'evened out');
+      t.equal((await books(g, a))['2027 632'], 400000 + 6 * each);
+      // None went back: the supplier bills them again, and all is in the cost.
+      await g.post(
+        'PurchaseInvoice',
+        {
+          party: 'NCC',
+          date: day('2027-02-02'),
+          account: g.acc('331'),
+          backReference: receipts.get('A')!.name,
+        },
+        [
+          {
+            item: a,
+            account: g.acc('3389'),
+            quantity: 10,
+            rate: 100000,
+            ...(off ? { itemDiscountPercent: off } : { tax: 'VAT-10-IN' }),
+          },
+        ]
+      );
+      const end = await books(g, a);
+      t.equal(end['2027 632'], 10 * each, 'billed again: as if never noted');
+      t.equal((end['2026 3389'] ?? 0) + (end['2027 3389'] ?? 0), 0);
     });
   }
 

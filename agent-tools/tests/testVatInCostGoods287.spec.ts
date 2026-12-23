@@ -216,15 +216,15 @@ for (const method of METHODS) {
     await g.ties(t, 'after the note');
   });
 
-  test(`${method}: the note alone takes the VAT off the goods again`, async (t) => {
+  test(`${method}: the note alone leaves the goods as they are`, async (t) => {
     const a = await g.item();
     const r = await g.receive(ONE(a), '2026-08-01');
     const bill = await g.billOf(r, '2026-08-05', { [a]: {} });
     const note = await g.noteOf(bill, '2026-08-07', { [a]: 2 });
     t.deepEqual(
       await g.gl(note),
-      { 331: 220000, 3389: -200000, 1561: -20000 },
-      '2 are received and not billed again, at the receipt’s price'
+      { 331: 220000, 3389: -220000 },
+      '2 still in stock keep their VAT until they go back (issue 323)'
     );
     await g.ties(t, 'after the note');
     const s = await g.item();
@@ -303,7 +303,7 @@ for (const method of METHODS) {
     docs.push(await g.sendBack(r, a, '2026-08-06', 5, 110000));
     t.deepEqual(await state(), [0, 1], '4 not billed go back first, then 1');
     docs.push(await g.noteOf(bill, '2026-08-07', { [a]: 3 }));
-    t.deepEqual(await state(), [2, 0], '1 of the 3 was back; 2 to bill again');
+    t.deepEqual(await state(), [0, 0], '1 of the 3 was back; 2 stay (323)');
     docs.push(await g.sendBack(r, a, '2026-08-08', 3, 110000));
     t.deepEqual(await state(), [0, 1]);
     docs.push(await g.noteOf(bill, '2026-08-09', { [a]: 1 }));
@@ -375,14 +375,21 @@ for (const method of METHODS) {
     const note = await g.noteOf(bill, '2026-08-06', { [a]: 10 });
     t.deepEqual(
       await g.gl(note),
-      { 1561: -70000, 6422: -20000, 632: -10000, 3389: -1000000, 331: 1100000 },
-      'a note for all of it undoes just that'
+      { 6422: -20000, 632: -10000, 3389: -1070000, 331: 1100000 },
+      'a note for all of it undoes that, but for the 7 in stock (issue 323)'
     );
     const state = (await receiptBilling(g.fyo, r.name!, '2026-12-31')).get(
       `${a}\u0000`
     )!;
-    t.deepEqual([state.unbilled, state.atNet], [10, 0], 'and reads as all 10');
-    t.deepEqual([await g.worth(a), await g.worth(a, 'Kho 2')], before);
+    t.deepEqual(
+      [state.unbilled, state.atNet, state.noted, state.notedOff.float],
+      [3, 0, 7, -70000],
+      'and reads as all 10'
+    );
+    t.deepEqual(
+      [await g.worth(a), await g.worth(a, 'Kho 2')],
+      [440000, 330000]
+    );
     await g.ties(t, 'after the note');
     try {
       await moved.cancel();
@@ -631,17 +638,17 @@ for (const method of METHODS) {
           steps.push(`bill ${qs.join('+')}`);
         } else if (roll < 0.4 && p.held) {
           const n = 1 + upTo(p.held - 1);
-          const unbilled =
-            (await receiptBilling(g.fyo, r.name!, '2026-12-31')).get(
-              `${items[k]}\u0000`
-            )?.unbilled ?? 0;
+          const { unbilled, noted } = (
+            await receiptBilling(g.fyo, r.name!, '2026-12-31')
+          ).get(`${items[k]}\u0000`)!;
           try {
             docs.push(await g.sendBack(r, items[k], next(), n, kinds[k].rate));
           } catch (e) {
             // Moving average refuses a return worth more than the stock (a
             // rule from before this issue): only so, and by the right amount.
             const takes =
-              kinds[k].rate * n - kinds[k].off * Math.max(0, n - unbilled);
+              kinds[k].rate * n -
+              kinds[k].off * (n - Math.min(n - Math.min(n, noted), unbilled));
             const [stated, worth] = [...String(e).matchAll(/₫ ([\d.]+)/g)].map(
               (m) => Number(m[1].replace(/\./g, ''))
             );
@@ -691,14 +698,20 @@ for (const method of METHODS) {
           steps.push(`sell ${n} of ${k}`);
         } else continue;
         // Received and not billed at the receipt's rate, less what the bill
-        // changed on units back with the supplier and not yet on a note.
+        // changed on units back with the supplier and not yet on a note, or
+        // on units on a note and not yet back (issue 323).
         const state = await receiptBilling(g.fyo, r.name!, '2026-12-31');
         let want = 0;
         let bounds = '';
         per.forEach((q, i) => {
           const waiting = state.get(`${items[i]}\u0000`)?.atNet ?? 0;
           const open = q.billed - q.noted;
-          want -= kinds[i].rate * (10 - q.back - open) + kinds[i].off * waiting;
+          const stay = state.get(`${items[i]}\u0000`)?.noted ?? 0;
+          want -=
+            kinds[i].rate * (10 - q.back - open) +
+            kinds[i].off * (waiting - stay);
+          if (stay > Math.min(q.noted, 10 - q.back))
+            bounds += ` ${i}: ${stay} noted and here`;
           if (
             waiting < Math.max(0, open - (10 - q.back)) ||
             waiting > Math.min(q.back, open)

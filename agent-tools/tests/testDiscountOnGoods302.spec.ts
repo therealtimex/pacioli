@@ -207,6 +207,15 @@ const mark = async (g: Goods, d: Doc) =>
     })) as Any[]
   )[0].discountPostedTo;
 
+/** Units of an item still in stock, everywhere. */
+const unitsOf = async (g: Goods, item: string) =>
+  (
+    (await g.fyo.db.getAllRaw('StockLedgerEntry', {
+      fields: ['quantity'],
+      filters: { item },
+    })) as Any[]
+  ).reduce((n: number, r) => n + Number(r.quantity), 0);
+
 for (const method of METHODS) {
   for (const [what, before, to] of CASES)
     test(`#302 ${method}: ${what}`, async (t) => {
@@ -244,12 +253,22 @@ for (const method of METHODS) {
       );
 
       const note = await g.noteOf(bill, '2026-08-12', { [a]: 10 });
+      const here = await unitsOf(g, a);
       t.deepEqual(
         await g.gl(bill, note),
-        {},
-        'a debit note for all of it puts it back where it was'
+        here ? { '1561': -10000 * here, '3389': 10000 * here } : {},
+        'a debit note for all of it puts it back where it was, but for the units still in stock (issue 323)'
       );
-      t.deepEqual(await worths(g), stock, 'the stock too, item by item');
+      t.deepEqual(
+        await worths(g),
+        Object.fromEntries(
+          Object.entries(stock).map(([k, v]) => [
+            k,
+            k.startsWith(`${a} `) ? Number(v) * 0.9 : v,
+          ])
+        ),
+        'the stock too, item by item'
+      );
       await (await again(g, note)).cancel();
 
       for (const d of [...docs].reverse())
@@ -278,7 +297,12 @@ for (const method of METHODS) {
         'and is read so'
       );
       const note = await g.noteOf(bill, '2026-08-12', { [a]: 10 });
-      t.deepEqual(await g.gl(bill, note), {}, 'its debit note goes to 632');
+      const here = await unitsOf(g, a);
+      t.deepEqual(
+        await g.gl(bill, note),
+        { '1561': -10000 * here, '3389': 10000 * here },
+        'its debit note goes to 632, but for the units still in stock'
+      );
       await (await again(g, note)).cancel();
       t.ok(
         (await refusal(g, docs[docs.length - 1])).includes(bill.name!),
@@ -298,9 +322,8 @@ test('#302: goods used after the bill: a debit note goes to their account', asyn
   const note = await g.noteOf(bill, '2026-08-12', { [a]: 10 });
   t.deepEqual(await g.gl(note), {
     '331': 900000,
-    '3389': -1000000,
+    '3389': -940000,
     '6422': 40000,
-    '1561': 60000,
   });
   t.equal(await refusal(g, issue).then((m) => m.includes(note.name!)), true);
   await g.ties(t, 'noted');

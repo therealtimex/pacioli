@@ -347,6 +347,53 @@ async function whyItStands(
   } catch (e) {
     if (!(e instanceof ValidationError)) throw e;
     // Issue 301: this one names the entries to cancel first, in order.
-    return { why: e.message, told: e instanceof YearMoveError };
+    if (e instanceof YearMoveError) return { why: e.message, told: true };
+    return (
+      (await afterItsReturns(fyo, invoice, without, lockDate)) ?? {
+        why: e.message,
+      }
+    );
   }
+}
+
+/**
+ * Issue 323: what to do first when only the goods' returns made from a debit
+ * note keep it from being cancelled, a draft of one too; else null.
+ */
+async function afterItsReturns(
+  fyo: Fyo,
+  invoice: PurchaseInvoice,
+  without: Set<string>,
+  lockDate: string | null
+): Promise<Stands | null> {
+  if (!invoice.returnAgainst) return null;
+  const type = ModelNameEnum.PurchaseReceipt;
+  const returns = (
+    (await fyo.db.getAllRaw(type, {
+      fields: ['name', 'submitted', 'date'],
+      filters: { backReference: invoice.name!, cancelled: false },
+      orderBy: 'name',
+      order: 'desc',
+    })) as { name: string; submitted: unknown; date: string }[]
+  ).filter((r) => !without.has(sourceOf(type, r.name)));
+  const closed = (day: string) => !!lockDate && dayOf(day) <= lockDate;
+  if (!returns.length || returns.some((r) => r.submitted && closed(r.date)))
+    return null;
+  try {
+    await invoice.assertNothingStands(
+      new Set([...without, ...returns.map((r) => sourceOf(type, r.name))])
+    );
+  } catch (e) {
+    if (!(e instanceof ValidationError)) throw e;
+    return null;
+  }
+  const steps = returns.map((r) =>
+    r.submitted ? `cancel ${r.name}` : `discard the draft ${r.name}`
+  );
+  return {
+    why: `The goods' return was made from ${invoice.name!}. First ${list(
+      steps
+    )}, then cancel ${invoice.name!}, then this one.`,
+    told: true,
+  };
 }

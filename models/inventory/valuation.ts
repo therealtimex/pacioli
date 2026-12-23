@@ -56,10 +56,12 @@ import {
   stockEntriesInOrder,
 } from './stockOrder';
 import { receiptDiscountPerUnit } from './receiptDiscount';
-import { receiptBilling } from './receiptBilling';
+import { EVERY_DAY, receiptBilling, shareOff } from './receiptBilling';
 import type { ReceiptBilling } from './receiptBilling';
+import { billedSince } from './returnedGoods';
 import {
   assertWorthKept,
+  list,
   StoredEntry,
   WorthBelow,
   WorthChange,
@@ -164,6 +166,12 @@ export interface LotPart {
   quantity: number;
   /** Issue 301: on a value-only row of an entry that moves a year's part. */
   year?: YearMark;
+  /**
+   * Issue 323: of these units, those a debit note took back while they were
+   * in stock. On the note's row (quantity 0) they keep their value; on the
+   * row of their return to the supplier they go at it.
+   */
+  noted?: number;
 }
 
 /**
@@ -203,19 +211,24 @@ export function splitLotsOverUnits(
   quantities: number[]
 ): (LotPart[] | null)[] {
   const units: string[] = [];
+  const noted = new Set<number>();
   for (const l of lots ?? []) {
-    for (let i = 0; i < l.quantity; i++) units.push(l.source);
+    for (let i = 0; i < l.quantity; i++) {
+      if (i < (l.noted ?? 0)) noted.add(units.length);
+      units.push(l.source);
+    }
   }
   let at = 0;
   return quantities.map((q) => {
     const mine = units.slice(at, at + Math.abs(q));
-    at += Math.abs(q);
     const out: LotPart[] = [];
-    for (const source of mine) {
-      const last = out[out.length - 1];
+    for (const [i, source] of mine.entries()) {
+      let last = out[out.length - 1];
       if (last?.source === source) last.quantity += 1;
-      else out.push({ source, quantity: 1 });
+      else out.push((last = { source, quantity: 1 }));
+      if (noted.has(at + i)) last.noted = (last.noted ?? 0) + 1;
     }
+    at += Math.abs(q);
     return out.length ? out : null;
   });
 }
@@ -584,12 +597,30 @@ export class Valuer {
    * Issue 221: what `quantity` units taken from the head of `lot`'s layers
    * are worth (as `apply` takes them for a linked purchase return), rounded.
    */
-  lotHeadValue(key: string, lot: string, quantity: number): Money {
+  lotHeadValue(
+    key: string,
+    lot: string,
+    quantity: number,
+    /** Issue 323: without so many billed units, taken before them. */
+    noted = 0
+  ): Money {
     let left = quantity;
     let total = this.fyo.pesa(0);
-    for (const l of this.state(key).layers) {
+    let before = noted;
+    for (const x of this.state(key).layers) {
       if (isNothing(left, quantity)) break;
-      if (l.source !== lot || l.quantity <= 0) continue;
+      if (x.source !== lot || x.quantity <= 0) continue;
+      let l = x;
+      if (before > 0 && x.lowered) {
+        const gone = takeOf(before, x.quantity);
+        before -= gone;
+        if (gone === x.quantity) continue;
+        l = {
+          ...x,
+          quantity: x.quantity - gone,
+          value: x.value.sub(this.share(x.value, gone, x.quantity)),
+        };
+      }
       const take = takeOf(left, l.quantity);
       total = total.add(
         take === l.quantity ? l.value : this.share(l.value, take, l.quantity)
@@ -723,6 +754,11 @@ export class Valuer {
       };
       // A linked purchase return: its receipt's lot first (lead r10).
       if (opts.lot) {
+        // Issue 323: of it, billed units that a debit note took back.
+        let noted = opts.lots?.find((x) => x.source === opts.lot)?.noted ?? 0;
+        if (noted > 0)
+          for (const l of s.layers.filter((x) => x.source === opts.lot))
+            if (l.lowered) noted -= takeFrom(l, noted);
         for (const l of s.layers.filter((x) => x.source === opts.lot)) {
           takeFrom(l, Infinity);
         }
@@ -786,7 +822,8 @@ export class Valuer {
       // Issue 221: a value-only entry. No units move, so it stays out of the
       // gap and of settle.
       if (opts.lots.some((l) => l.year)) this.moveYear(s, opts.lots, value);
-      else this.lower(s, opts.lots, value, opts.note);
+      else if (!opts.lots.some((l) => l.noted))
+        this.lower(s, opts.lots, value, opts.note);
     }
     s.quantity.add(quantity);
     s.value = s.value.add(value);
@@ -1483,11 +1520,15 @@ export async function documentLineValues(
   // Issue 221: what purchase invoices took off those lots per unit after the
   // shipment posted (their discount on goods still in stock).
   const loweredSince = await lotLoweredSince(doc);
+  // Issue 312: and what bills and notes put on the units that were sold.
+  const since = await billedSince(doc);
   // Issue 221: lots a value-only entry lowered.
   const loweredLots = new Set(
     others
       .filter((e) => e.quantity === 0)
-      .flatMap((e) => (e.lots ?? []).map((l) => l.source))
+      // Issue 323: units a debit note left in stock keep their value.
+      .flatMap((e) => (e.lots ?? []).filter((l) => !l.noted))
+      .map((l) => l.source)
   );
   const receiptRates = rates;
   // Issue 221: per receipt, its invoices' discount per unit (moving average).
@@ -1510,6 +1551,20 @@ export async function documentLineValues(
         })
       );
     return billings.get(receipt)!;
+  };
+  // Issue 323: and the units that a debit note left in stock, whatever its
+  // date: they go back at what it credited 3389 with.
+  const notes = new Map<string, Map<string, ReceiptBilling>>();
+  const notedOf = async (receipt: string) => {
+    if (!notes.has(receipt))
+      notes.set(
+        receipt,
+        await receiptBilling(fyo, receipt, EVERY_DAY, {
+          schemaName: doc.schemaName,
+          name: doc.name,
+        })
+      );
+    return notes.get(receipt)!;
   };
   // Per receipt item (and batch): units returned against the receipt
   // already, and by this document's earlier lines (moving average).
@@ -1542,12 +1597,18 @@ export async function documentLineValues(
         // once per line.
         const less = back.reduce(
           (a, l) =>
-            a.add(
-              (loweredSince.get(l.source) ?? zero).mul(quantityText(l.quantity))
-            ),
+            since?.has(l.source)
+              ? a
+              : a.add(
+                  (loweredSince.get(l.source) ?? zero).mul(
+                    quantityText(l.quantity)
+                  )
+                ),
           zero
         );
-        const inValue = inwardValue(line, qty).sub(v.round(less));
+        const inValue = inwardValue(line, qty)
+          .sub(v.round(less))
+          .add(since?.take(key, back) ?? zero);
         v.apply(key, qty, inValue, { source: ownSource, lots: back });
         value.in = inValue;
         if (back.length) value.lots = back;
@@ -1586,10 +1647,16 @@ export async function documentLineValues(
           v.method === ValuationMethod.MovingAverage
             ? (await billingOf(rate.receipt)).get(rateKey)?.unbilled ?? 0
             : 0;
-        const takeBack = (n: number) => {
+        const its = (await notedOf(rate.receipt)).get(rateKey);
+        const takeBack = (all: number) => {
+          const noted = Math.min(all, its?.noted ?? 0);
+          const off = its
+            ? shareOff(fyo, its.notedOff, noted, its.noted)
+            : zero;
+          const n = all - noted;
           const atRate = v.round(rate.rate.mul(quantityText(n)));
           const head = loweredLots.has(lot)
-            ? v.lotHeadValue(key, lot, n)
+            ? v.lotHeadValue(key, lot, n, noted)
             : atRate;
           const fromLot = perUnit.isZero()
             ? 0
@@ -1616,7 +1683,14 @@ export async function documentLineValues(
                     .add(net.mul(quantityText(billed)))
                 )
               : head;
-          return { cost, billed };
+          return {
+            cost: cost.add(
+              v.round(rate.rate.mul(quantityText(noted))).sub(off)
+            ),
+            billed: billed + noted,
+            noted,
+            off,
+          };
         };
         if (v.method === ValuationMethod.MovingAverage) {
           // Lead r11 decision 2 (ERPNext's check): up to the receipt's
@@ -1635,10 +1709,22 @@ export async function documentLineValues(
           // verifier-2 r35 item 1: at the receipt's rate it must not take
           // more value than the location holds, or the stock goes negative
           // (a credit at zero quantity) and the next issue breaks the tie.
-          const returned = takeBack(-qty).cost;
+          const goes = takeBack(-qty);
+          const returned = goes.cost;
           const onHand = v.state(key).value;
           if (returned.gt(onHand)) {
             const fmt = (m: Money) => fyo.format(m, 'Currency');
+            const way = goes.noted
+              ? await notedWayOut(fyo, rate.receipt, date)
+              : null;
+            if (way)
+              throw new ValidationError(
+                `Row ${index + 1}: ${-qty} of ${line.item} goes back at ${fmt(
+                  returned
+                )}, more than the ${fmt(onHand)} of stock at ${
+                  line.toLocation
+                } on ${date}. Nothing was posted. ${way}`
+              );
             throw new ValidationError(
               `Row ${index + 1}: ${-qty} of ${line.item} at ${
                 rate.receipt
@@ -1678,14 +1764,20 @@ export async function documentLineValues(
         // Issue 221: a lot a purchase invoice lowered (its discount on
         // goods still in stock) goes back at what the units taken from it
         // are worth, so 3389 takes back what the invoice cleared.
-        const { cost, billed } = takeBack(-qty);
-        v.apply(key, qty, cost.neg(), { lot, costing: true });
+        const { cost, billed, noted, off } = takeBack(-qty);
+        const lots = noted ? [{ source: lot, quantity: -qty, noted }] : [];
+        v.apply(key, qty, cost.neg(), { lot, lots, costing: true });
         value.out = cost;
+        if (its && noted) {
+          value.lots = lots;
+          its.noted -= noted;
+          its.notedOff = its.notedOff.sub(off);
+        }
         value.lot = rate.receipt;
         const state = (await billingOf(rate.receipt)).get(rateKey);
         if (state) {
           state.unbilled = Math.max(0, state.unbilled - (-qty - billed));
-          state.atNet += billed;
+          state.atNet += billed - noted;
         }
         value.receiptSplit = {
           unbilled: -qty - billed,
@@ -1750,7 +1842,12 @@ export async function documentLineValues(
         });
       }
     }
-    await assertWorthKept(doc, others, date, v.decimals, changes);
+    const noted = lines.findIndex((_, i) => out[i].lots?.some((l) => l.noted));
+    await assertWorthKept(doc, others, date, v.decimals, changes, async () =>
+      noted < 0 || !out[noted].lot
+        ? null
+        : await notedWayOut(fyo, out[noted].lot!, date)
+    );
   }
   return out;
 
@@ -2049,6 +2146,40 @@ async function earlierReturnsOf(doc: Doc): Promise<Map<string, number>> {
   return out;
 }
 
+/**
+ * Issue 323: noted units go back at what their note credited, also on a day
+ * before the bill put its VAT on the goods. With too little there to take it
+ * from, that is refused: what to do then, or null when no bill is dated later.
+ */
+async function notedWayOut(
+  fyo: Fyo,
+  receipt: string,
+  date: string
+): Promise<string | null> {
+  const names = async (filters: Record<string, unknown>) =>
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+        fields: ['name', 'date', 'returnAgainst'],
+        filters: { ...filters, submitted: true, cancelled: false } as never,
+        orderBy: 'name',
+        order: 'asc',
+      })) as { name: string; date: string; returnAgainst: string | null }[]
+    ).map((x) => ({ ...x, day: storedCalendarDate(x.date) ?? '' }));
+  const later = (await names({ backReference: receipt })).filter(
+    (b) => !b.returnAgainst && b.day > date
+  );
+  if (!later.length) return null;
+  const bills = later.map((b) => b.name);
+  const day = later.reduce((a, b) => (b.day > a ? b.day : a), '');
+  const notes = (await names({ returnAgainst: ['in', bills] })).map(
+    (n) => n.name
+  );
+  if (!notes.length) return null;
+  return `Units on debit note ${list(notes)} go back with what bill ${list(
+    bills
+  )} put on them, and that bill is dated later. Draft the return dated on that bill's day (${day}) or later; if there is a draft of it already, discard that first. If the goods have to be shown as gone before that day, ask your accountant.`;
+}
+
 /** Up to `quantity` from `lots` (taken in order; what is taken is removed). */
 function takeLots(lots: LotPart[] | undefined, quantity: number): LotPart[] {
   const out: LotPart[] = [];
@@ -2057,7 +2188,11 @@ function takeLots(lots: LotPart[] | undefined, quantity: number): LotPart[] {
     if (isNothing(rest, quantity)) break;
     const q = Math.min(l.quantity, rest);
     if (q <= 0) continue;
-    out.push({ source: l.source, quantity: q });
+    out.push({
+      source: l.source,
+      quantity: q,
+      ...(l.noted ? { noted: Math.min(l.noted, q) } : {}),
+    });
     l.quantity -= q;
     rest -= q;
   }

@@ -107,10 +107,15 @@ export async function unitsGone(
   items: string[],
   toDate = '9999-12-31',
   /** `valuedEntries` of the items asked for, or more, to `toDate` or later. */
-  read: ReadEntries = (its) => valuedEntries(fyo, toDate, its)
+  read: ReadEntries = (its) => valuedEntries(fyo, toDate, its),
+  /**
+   * Issue 312: each customer's return, with its shipment. What comes back is
+   * then taken off that shipment's units in `out`, else off the last one's.
+   */
+  returns?: Map<string, string>
 ): Promise<UnitsGone> {
   const lot = `${ModelNameEnum.PurchaseReceipt}:${receipt}`;
-  return await lotUnits(fyo, lot, items, toDate, read);
+  return await lotUnits(fyo, lot, items, toDate, read, returns);
 }
 
 export type ReadEntries = (items: string[]) => Promise<ValuedEntry[]>;
@@ -121,7 +126,8 @@ async function lotUnits(
   own: string,
   items: string[],
   toDate: string,
-  read: ReadEntries
+  read: ReadEntries,
+  returns?: Map<string, string>
 ): Promise<UnitsGone> {
   const out: UnitsGone = {
     moved: [],
@@ -172,9 +178,18 @@ async function lotUnits(
     leftFrom.set(x, from);
     out.out.set(key, [...(out.out.get(key) ?? []), x]);
   };
-  const comesBack = (key: string, from: string, units: number) => {
+  const comesBack = (
+    key: string,
+    from: string,
+    units: number,
+    shipment?: string
+  ) => {
     let rest = units;
-    for (const x of [...(out.out.get(key) ?? [])].reverse()) {
+    const last = [...(out.out.get(key) ?? [])].reverse();
+    const own = (x: UnitsOut) => x.referenceName === shipment;
+    for (const x of shipment
+      ? [...last.filter(own), ...last.filter((y) => !own(y))]
+      : last) {
       if (rest <= 0 || leftFrom.get(x) !== from) continue;
       const take = Math.min(rest, x.units);
       x.units = round(x.units - take);
@@ -202,7 +217,7 @@ async function lotUnits(
           const lot = `${place}\u0000${l.source}`;
           const back = Math.min(l.quantity, sold.get(lot) ?? 0);
           if (back) out.documents.add(e.referenceName);
-          if (back) comesBack(key, lot, back);
+          if (back) comesBack(key, lot, back, returns?.get(e.referenceName));
           add(sold, lot, -back);
           add(held, lot, back);
         }

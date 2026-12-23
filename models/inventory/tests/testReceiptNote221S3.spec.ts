@@ -30,6 +30,7 @@ import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
+import { asBefore323 } from './noteBefore323';
 
 let fyo: Fyo;
 const day = (d: string) => new Date(`${d}T00:00:00`);
@@ -174,7 +175,7 @@ async function noteOf(i: Invoice, date: string, n: number) {
   await note.set('date', day(date));
   await (note.items as Doc[])[0].set('quantity', -n);
   await note.sync();
-  await note.submit();
+  await asBefore323(note).submit();
   return note;
 }
 /** 3389, 1561, 632 and 331 over `docs`. */
@@ -439,7 +440,7 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
     await note.set('date', day('2026-10-04'));
     for (const l of note.items as Doc[]) await l.set('quantity', -2);
     await note.sync();
-    await note.submit();
+    await asBefore323(note).submit();
     t.deepEqual(
       await gl(note.name!),
       { 331: 360000, 3389: -390000, 1561: 30000 },
@@ -470,7 +471,7 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
     await note2.remove('items', yAt);
     await (note2.items as Doc[])[0].set('quantity', -1);
     await note2.sync();
-    await note2.submit();
+    await asBefore323(note2).submit();
     t.deepEqual(
       await gl(note2.name!),
       { 331: 90000, 3389: -100000, 1561: 10000 },
@@ -610,7 +611,7 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
     await note.set('date', day('2026-05-08'));
     for (const l of note.items as Doc[]) await l.set('quantity', -2);
     await note.sync();
-    await note.submit();
+    await asBefore323(note).submit();
     t.deepEqual(
       await gl(note.name!),
       { 331: 360000, 3389: -390000, 1561: 30000 },
@@ -655,7 +656,7 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
     );
     await (n2.items as Doc[])[0].set('quantity', -1);
     await n2.sync();
-    await n2.submit();
+    await asBefore323(n2).submit();
     t.deepEqual(
       await gl(n2.name!),
       { 331: 90000, 3389: -100000, 1561: 10000 },
@@ -669,7 +670,7 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
     );
     await (n3.items as Doc[])[0].set('quantity', -1);
     await n3.sync();
-    await n3.submit();
+    await asBefore323(n3).submit();
     t.deepEqual(
       await gl(n3.name!),
       { 331: 90000, 3389: -90000 },
@@ -797,7 +798,7 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
     await (note.items as Doc[])[0].set('quantity', -4);
     await (note.items as Doc[])[1].set('quantity', -3);
     await note.sync();
-    await note.submit();
+    await asBefore323(note).submit();
     t.deepEqual(
       await gl(note.name!),
       { 331: 630000, 3389: -680000, 1561: 10000, 632: 40000 },
@@ -856,7 +857,7 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
       for (const l of note.items as Doc[]) await l.set('quantity', -1);
       await note.sync();
       const start = Date.now();
-      await note.submit();
+      await asBefore323(note).submit();
       slowest = Math.max(slowest, Date.now() - start);
       docs.push(note);
       const g = await gl(note.name!);
@@ -1167,7 +1168,7 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
             await note.set('date', day(next()));
             await lines(note, qs, (l, q) => l.set('quantity', -q));
             await note.sync();
-            await note.submit();
+            await asBefore323(note).submit();
             docs.push(note);
             reads.push({ doc: note, first: await readOf(note) });
             qs.forEach((q, k) => (x.per[k].noted += q));

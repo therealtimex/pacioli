@@ -510,13 +510,17 @@ export async function assertWorthKept(
   entries: StoredEntry[],
   date: string,
   decimals: number,
-  changes: WorthChange[]
+  changes: WorthChange[],
+  /** What to do instead of the steps below, if there is something (323). */
+  wayOut?: () => Promise<string | null>
 ): Promise<void> {
   const { fyo } = doc;
   const below = firstBelowZero(fyo, doc, entries, date, decimals, changes);
   if (!below || (await isTillSale(fyo, doc))) return;
   const what = worthWords(doc, below, false);
   const leave = `Leave this one as a draft, and ${ACCOUNTANT}`;
+  const way = await wayOut?.();
+  if (way) throw new ValidationError(`${what} ${way}`);
   const names = new Map<string, StockDocument>();
   for (const e of below.outflows) names.set(labelOf(e), e);
   if (!names.size) throw new ValidationError(`${what} ${DEARER} ${leave}`);

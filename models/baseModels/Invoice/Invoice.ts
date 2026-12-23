@@ -5667,7 +5667,7 @@ export abstract class Invoice extends Transactional {
   async assertNothingStands(without?: Set<string>): Promise<void> {
     await assertInvoiceNowCancellable(this);
     await super.beforeCancel();
-    await this._validateStockTransferCancelled();
+    await this._validateStockTransferCancelled(without);
     await this._validateHasLinkedReturnInvoices(without);
     // Issue 201: not when the points it gave back have been used since.
     const spent = await returnedPointsSpentWords(this);
@@ -5700,9 +5700,11 @@ export abstract class Invoice extends Transactional {
     }
   }
 
-  async _validateStockTransferCancelled() {
+  async _validateStockTransferCancelled(without?: Set<string>) {
     const schemaName = this.stockTransferSchemaName;
-    const transfers = await this._getLinkedStockTransferNames(false);
+    const transfers = (await this._getLinkedStockTransferNames(false)).filter(
+      ({ name }) => !without?.has(`${schemaName}:${name}`)
+    );
     if (!transfers?.length) {
       return;
     }

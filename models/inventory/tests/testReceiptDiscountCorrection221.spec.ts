@@ -537,22 +537,22 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
     });
     await back.sync();
     await back.submit();
-    // Issue 184's one stock order (by day): the shipment (11-15) comes
-    // before the correction (11-20), which lowered the lot after it: the 2
-    // come back at their lowered cost, 90,000 each.
+    // Issue 312: they come back at what their shipment posted. The
+    // correction, posted before it, had put all of the discount on the stock
+    // and nothing on the units sold, so there is none of theirs to take.
     t.deepEqual(
       await gl(back.name!),
-      { '1561': 180000, '632': -180000 },
-      'in the stock order the correction came after the shipment: they come back lowered, 90,000 each'
+      { '1561': 200000, '632': -200000 },
+      'they come back at what they went out at, 100,000 each'
     );
     await agree(t, 'returned');
     t.equal(
       await costOf(await ship(item, '2026-11-30', 8)),
-      680000,
-      'the 8 cost what stock holds: 680,000'
+      700000,
+      'the 8 cost what stock holds: 700,000'
     );
     t.equal(
-      (await gl(shipped.name!))['632'] - 180000 + 680000,
+      (await gl(shipped.name!))['632'] - 200000 + 700000,
       900000,
       'the cost of goods sold of all 10: 900,000, the price after the discount'
     );

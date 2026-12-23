@@ -32,6 +32,8 @@ export interface StockLedgerRow {
   balanceValue: Money;
   referenceType: string;
   referenceName: string;
+  /** Issue 323: a debit note's entry for units still in stock: how many. */
+  noted?: number;
 }
 
 export { valuationMethodOf } from './valuation';
@@ -41,6 +43,8 @@ async function valuedEntries(
   fyo: Fyo,
   toDate: string
 ): Promise<StockLedgerRow[]> {
+  const notedOf = (e: { quantity: number; lots?: { noted?: number }[] }) =>
+    e.quantity ? 0 : (e.lots ?? []).reduce((a, l) => a + (l.noted ?? 0), 0);
   return (await storedValues(fyo, toDate)).map((e) => ({
     date: e.date,
     item: e.item,
@@ -53,6 +57,7 @@ async function valuedEntries(
     balanceValue: e.balanceValue,
     referenceType: e.referenceType,
     referenceName: e.referenceName,
+    ...(notedOf(e) ? { noted: notedOf(e) } : {}),
   }));
 }
 

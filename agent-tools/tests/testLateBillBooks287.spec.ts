@@ -315,8 +315,9 @@ test('two bills of one receipt, and a debit note', async (t) => {
     await g.noteOf(one, '2026-08-20', { [a]: 5 });
     t.deepEqual(
       (await end())[0],
-      [1050000, 735000, null],
-      `${method}: 5 of the 10 without their VAT`
+      // Issue 323: 3 of the 5 are in stock and keep it until they go back.
+      [1080000, 756000, null],
+      `${method}: 2 of the 5, sold, without their VAT`
     );
     const book = await costs(g, 'VN-S2b-DNSN');
     t.ok(book.ties);
@@ -369,7 +370,8 @@ test('a second bill of the receipt is for the units after the first’s', async 
   const after = (await stock(g, SEPTEMBER)).sections[0];
   t.deepEqual(
     after.filter((x) => x[1] !== null).map((x) => x[1]),
-    [30000, 40000, -40000, 30000]
+    // Issue 323: its 3 in stock keep their VAT until they go back.
+    [30000, 40000, -10000, 60000]
   );
   t.ok(ties);
 });

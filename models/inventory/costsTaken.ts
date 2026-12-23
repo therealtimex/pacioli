@@ -76,6 +76,7 @@ import {
 } from './stockWorth';
 import { postedAt } from './receiptBilling';
 import { postedBefore } from './stockOrder';
+import { returnsWithPartOf } from './returnedGoods';
 import type { StockTransfer } from './StockTransfer';
 import type { Transfer } from './Transfer';
 import { ValuationMethod } from './types';
@@ -196,14 +197,23 @@ export async function costsOfCancel(
     );
   const asked = sourceOf(doc.schemaName, doc.name);
   const bill = isBill(doc);
-  const items = bill ? new Set(own.map((r) => r.item)) : itemsWith(1);
+  // Issue 312: a bill can have put all of it on goods that were sold.
+  const took = bill ? await returnsWithPartOf(fyo, doc.name) : [];
+  const items = bill
+    ? new Set([...own, ...took].map((r) => r.item))
+    : itemsWith(1);
   const { used, returnOf } = await usedLater(
     fyo,
     asked,
     items,
     of.without,
     bill
-      ? await countedBill(fyo, asked, items, of.without, of.known)
+      ? new Set([
+          ...(await countedBill(fyo, asked, items, of.without, of.known)),
+          ...took
+            .filter((t) => !of.without?.has(t.id))
+            .map((t) => atPlace(t.id, t.key)),
+        ])
       : undefined,
     of.known
   );
