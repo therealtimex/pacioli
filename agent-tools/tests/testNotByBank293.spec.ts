@@ -688,6 +688,72 @@ test('293: write-offs, refunds, old bills and a micro-enterprise', async (t) => 
     'cash given back for a debit note comes off the cash'
   );
 
+  // Paid mostly by bank; the part in cash was given back in cash.
+  const undone = await k.bill(await k.supplier(), 0, '2026-08-05', {
+    ...due,
+    ...k.five(2e6),
+  });
+  await k.pay(undone, 8.8e6, '2026-09-09', '1121');
+  await k.pay(undone, 2.2e6, '2026-09-10');
+  const undoing = await k.note(undone, '2026-09-12');
+  await k.pay(undoing, 2.2e6, '2026-09-13');
+  t.same(
+    [await k.vat('2026-09', [undone]), await k.cost(YEAR, [undone])],
+    [[], []],
+    'all the cash given back: nothing was paid in cash'
+  );
+
+  // Past due in September, paid by bank in October, then a fifth sent back.
+  const late = await k.bill(await k.supplier(), 0, '2026-08-05', {
+    dueDate: '2026-09-15',
+    ...k.five(2e6),
+  });
+  await k.pay(late, 11e6, '2026-10-05', '1121');
+  const less = await k.note(late, '2026-10-06');
+  await k.pay(less, 2.2e6, '2026-10-07', '1121');
+  t.same(
+    await k.vat('2026-10', [late]),
+    ['back 8800000 800000 paidByBankLater 2026-10-05'],
+    'no more comes back than the bill still is'
+  );
+
+  // One entry pays from the till and from the bank: which part is which?
+  const payee = await k.supplier();
+  const mixed = await k.bill(payee, 5e6, '2026-08-05', due);
+  const entry = await k.entry('2026-09-10', [
+    {
+      account: c.acc('331'),
+      party: payee,
+      debit: '5500000',
+      against: k.against(mixed),
+    },
+    { account: c.acc('1111'), credit: '3000000' },
+    { account: c.acc('1121'), credit: '2500000' },
+  ]);
+  const toCheck = ['check 5500000 500000 otherAccount 2026-09-10'];
+  t.same(
+    await k.vat('2026-09', [mixed]),
+    toCheck,
+    'an entry with cash and bank on its other side: to check'
+  );
+  const lines = (await c.fyo.db.getAllRaw('JournalEntryAccount', {
+    fields: ['name', 'account'],
+    filters: { parent: entry },
+  })) as Any[];
+  const bank = lines.find((l) => l.account === c.acc('1121'));
+  await update('JournalEntryAccount', bank.name, { account: c.acc('1111') });
+  t.same(
+    await k.vat('2026-09', [mixed]),
+    ['off 5500000 500000 paidInCash 2026-09-10'],
+    'only cash there: cash'
+  );
+  await update('JournalEntry', entry, { entryType: 'Opening Entry' });
+  t.same(
+    await k.vat('2026-09', [mixed]),
+    toCheck,
+    'an opening entry doesn’t say how it was paid'
+  );
+
   // An advance used for the bill leaves nothing that names no bill.
   const party = await k.supplier();
   const used = await k.bill(party, 5e6, '2026-08-05', {

@@ -177,6 +177,13 @@ test('293: before the payment', async (t) => {
   const home = cashCostWords([CASH_COST_HOUSEHOLD], en).join(' ');
   t.notOk(home.includes('VAT'), 'a household hears nothing about VAT');
   t.ok(home.includes('4,400,000 may not count'), 'only its cost');
+  t.ok(home.includes('keeps it a deductible cost'), 'and how to keep it');
+  t.ok(
+    cashCostWords([{ ...CASH_COST_HOUSEHOLD, paidBefore: true }], en)
+      .join(' ')
+      .includes('stays a deductible cost'),
+    'also when part was paid before'
+  );
 
   const many = await shown(CashCostNotice, { costs: CASH_COSTS_MANY });
   t.equal(sumCashCosts(CASH_COSTS_MANY).vat, '4800000', 'a batch is added up');
