@@ -8,15 +8,17 @@
  * - Bills that hold their VAT until they are paid (1388): counted in the bill's
  *   month, and named while any of it is held, as it may be held for a reason
  *   that isn't the payment (issue 291). VAT on 1332 is counted like 1331's.
+ * - Bills with VAT the company owes itself (rows on both sides, a reverse
+ *   charge): in [24], not in [28] (issue 297).
  * - Sales whose VAT is on an input VAT account.
  * - Sales on the company's own template, when its rate or account doesn't make
  *   the line clear: in no line. The others are counted (issue 289,
  *   models/regionalModels/vn/ownSalesTax.ts).
  *
  * A note is taken off its invoice only within the same return: in a later one
- * it is named by itself, with what it does there. Left out: templates with
- * rows on both sides (a reverse charge), bills at 0% (they post nothing), and
- * the foreign contractors, whom the return handles by themselves.
+ * it is named by itself, with what it does there. Left out: bills at 0% (they
+ * post nothing), and the foreign contractors, whom the return handles by
+ * themselves (except for VAT the company owes itself).
  */
 import type { Fyo } from 'fyo';
 import type { HeldTaxRow } from 'models/baseModels/Invoice/heldTaxRows';
@@ -30,6 +32,7 @@ import { formatUnits, parseUnits, Units, ZERO } from './decimal';
 export type VatSideCode =
   | 'BILLS_ON_SALES_VAT'
   | 'BILLS_VAT_HELD'
+  | 'BILLS_OWE_VAT'
   | 'SALES_ON_PURCHASE_VAT'
   | 'SALES_ON_PURCHASE_VAT_COUNTED'
   | 'SALES_ON_OWN_TEMPLATE'
@@ -100,6 +103,10 @@ export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
       }`;
     case 'BILLS_VAT_HELD':
       return `${who} hold purchase VAT on ${account} until it is paid: ${vat}. This return counts it in [24] and [25] in the bill's month, because a purchase on credit can be deducted before it is paid. If a payment is past its due date, or the VAT is held for another reason, ask your accountant before you file.`;
+    case 'BILLS_OWE_VAT':
+      return notes
+        ? `${who} take back VAT that the company has to pay to the tax office itself. ${vat} of it is taken off [24] and [25] but not off [28]. They return bills of another period, so ask the accountant before changing anything.`
+        : `${who} carry VAT that the company has to pay to the tax office itself, such as on a service from abroad. This return already deducts ${vat} of it, in [24] and [25], but none of that VAT is in [28]. It can be deducted only if the company has declared and paid it. Ask the accountant before the return is filed.`;
     case 'SALES_ON_PURCHASE_VAT':
       return `${who} put sales VAT on ${account}, so ${left}. ${
         notes ? NOTES : fixSale
@@ -169,6 +176,11 @@ function heldRowsOf(
     if (r.invoice)
       left.set(r.invoice, (left.get(r.invoice) ?? ZERO) + u(r.amount));
   const party = new Map(list.rows.map((r) => [r.invoice, r]));
+  // VAT the company owes itself has advice of its own.
+  const selfOwed = new Map((list.selfOwed ?? []).map((o) => [o.invoice, o]));
+  // What it holds besides that is named as on any other bill.
+  const vatOf = (o: { invoice: string; account: string; vat: string }) =>
+    u(selfOwed.get(o.invoice)?.heldElse?.[o.account] ?? o.vat);
   return (list.otherInputVat ?? [])
     .filter((o) => {
       const row = party.get(o.invoice);
@@ -177,6 +189,7 @@ function heldRowsOf(
         o.held &&
         row &&
         !row.isReturn &&
+        vatOf(o) !== ZERO &&
         !leaveOut.has(row.party) &&
         left.get(o.invoice)
       );
@@ -187,9 +200,35 @@ function heldRowsOf(
       document: o.invoice,
       of: o.invoice,
       net: ZERO,
-      vat: u(o.vat),
+      vat: vatOf(o),
       till: false,
     }));
+}
+
+/**
+ * Issue 297: bills with VAT the company owes itself, as in [24]. A foreign
+ * contractor's too: the return handles the VAT withheld from them, not what
+ * the bill's template puts in [24].
+ */
+async function selfOwedRowsOf(fyo: Fyo, list: VatListResult): Promise<Row[]> {
+  const row = new Map(list.rows.map((r) => [r.invoice, r]));
+  const out: Row[] = [];
+  for (const { invoice, vat } of list.selfOwed ?? []) {
+    const listed = row.get(invoice);
+    if (!listed) continue;
+    const of = listed.isReturn
+      ? await fyo.getValue('PurchaseInvoice', invoice, 'returnAgainst')
+      : null;
+    out.push({
+      code: 'BILLS_OWE_VAT',
+      document: invoice,
+      of: (of as string) || invoice,
+      net: ZERO,
+      vat: u(vat),
+      till: false,
+    });
+  }
+  return out;
 }
 
 const refKeyOf = (invoice: string, tax: string) =>
@@ -317,6 +356,7 @@ export async function vatSideIssues(
   const rows = [
     ...(await rowsOf(fyo, lists.purchases, contractors)),
     ...heldRowsOf(lists.purchases, held, contractors),
+    ...(await selfOwedRowsOf(fyo, lists.purchases)),
     ...(await rowsOf(fyo, lists.sales, new Set())),
   ];
   const groups = new Map<string, Row[]>();

@@ -248,6 +248,7 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
     for (const code of [
       'BILLS_ON_SALES_VAT',
       'BILLS_VAT_HELD',
+      'BILLS_OWE_VAT',
       'SALES_ON_PURCHASE_VAT',
       'SALES_ON_PURCHASE_VAT_COUNTED',
       'SALES_ON_OWN_TEMPLATE',

@@ -1210,6 +1210,8 @@ test('issues 289, 291: what changed since earlier versions', async (t) => {
         /[{}]|vatReturn\./,
         `${lang} ${effect}: whole words`
       );
+      // Issue 296: the month the customer paid, only when it was held.
+      t.equal(!!p.text('vat-return-changes-paid'), effect === 'both');
       p.unmount();
     }
   }

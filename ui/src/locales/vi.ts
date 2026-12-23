@@ -2854,6 +2854,10 @@ export default language({
       'Các chứng từ trả lại hàng mua này ghi thuế GTGT đầu vào sang {account}, nên chỉ tiêu [24] và [25] thừa {vat}, còn chỉ tiêu [23] thiếu {vat}. Chúng trả lại hàng của hóa đơn kỳ khác có cùng mẫu thuế, nên hãy hỏi kế toán trước khi thay đổi.',
     'vatReturn.issue.BILLS_VAT_HELD':
       'Các hóa đơn mua này treo thuế GTGT đầu vào trên {account} cho đến khi thanh toán: {vat}. Tờ khai này tính số thuế đó vào chỉ tiêu [24] và [25] của kỳ có hóa đơn, vì hàng mua trả chậm được khấu trừ trước khi thanh toán. Nếu đã quá hạn thanh toán, hoặc thuế được treo vì lý do khác, hãy hỏi kế toán trước khi nộp.',
+    'vatReturn.issue.BILLS_OWE_VAT':
+      'Các hóa đơn mua vào này có thuế GTGT mà bạn phải tự nộp cho cơ quan thuế, chẳng hạn cho dịch vụ từ nước ngoài. Tờ khai này đã khấu trừ {vat} trong số thuế đó ở chỉ tiêu [24] và [25], nhưng số thuế đó không có trong [28], nên sổ sách lệch với tờ khai. Chỉ được khấu trừ nếu bạn đã khai và nộp số thuế đó. Hãy hỏi kế toán trước khi nộp tờ khai.',
+    'vatReturn.issue.BILLS_OWE_VAT.notes':
+      'Các chứng từ trả lại hàng mua này ghi giảm thuế GTGT mà bạn phải tự nộp cho cơ quan thuế. Tờ khai này đã trừ {vat} trong số thuế đó khỏi [24] và [25] nhưng không trừ khỏi [28], nên sổ sách lệch với tờ khai. Chúng trả lại hàng của hóa đơn kỳ khác, nên hãy hỏi kế toán trước khi thay đổi.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT':
       'Các hóa đơn bán này ghi thuế GTGT đầu ra sang {account}, nên tờ khai này chưa tính: {net} chưa thuế và {vat} thuế GTGT. Nếu chưa nộp tờ khai và chưa phát hành hóa đơn điện tử cho các hóa đơn này, hãy hủy và ghi lại với mẫu thuế bán ra. Hóa đơn nào đã thu tiền thì hủy các khoản thu trước và ghi lại sau. Nếu đã nộp tờ khai, đã khóa kỳ hoặc đã phát hành hóa đơn điện tử, hãy hỏi kế toán trước khi nộp hoặc thay đổi.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT.notes':
@@ -2889,7 +2893,7 @@ export default language({
     'vatReturn.changes.tooMuchSales':
       'Nếu khi đó còn thiếu, {period} đã khai thừa {amount} thuế GTGT phải nộp. Hãy hỏi kế toán về việc khai bổ sung cho kỳ đó và về số thuế đã nộp thừa.',
     'vatReturn.changes.selfPaid':
-      'Trong đó có {amount} là thuế GTGT mà bạn phải tự nộp cho hàng hóa, dịch vụ mua vào, chẳng hạn dịch vụ từ nước ngoài. Số này không có trong [28]. Chỉ được khấu trừ nếu bạn đã khai và nộp số thuế đó. Hãy hỏi kế toán trước khi khấu trừ hoặc sửa tờ khai đã nộp.',
+      'Trong đó có {amount} là thuế GTGT mà bạn phải tự nộp cho cơ quan thuế đối với hàng hóa, dịch vụ mua vào, chẳng hạn dịch vụ từ nước ngoài. Số này không có trong [28]. Chỉ được khấu trừ nếu bạn đã khai và nộp số thuế đó. Hãy hỏi kế toán trước khi khấu trừ hoặc sửa tờ khai đã nộp.',
     'vatReturn.changes.more':
       'Kỳ này còn có thay đổi khác, và mỗi phần có thể phải khai ở một tờ khai khác nhau. Nếu đã nộp, hãy sớm hỏi kế toán.',
     'vatReturn.changes.paidMonth':

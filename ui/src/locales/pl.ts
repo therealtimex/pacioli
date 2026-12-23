@@ -3097,6 +3097,10 @@ export default language({
       'Te korekty zakupu księgują VAT naliczony na {account}, więc [24] i [25] są za wysokie o {vat}, a [23] za niskie o {vat}. Dotyczą faktur z innego okresu z tym samym podatkiem, więc zapytaj księgowego, zanim cokolwiek zmienisz.',
     'vatReturn.issue.BILLS_VAT_HELD':
       'Te faktury zakupu wstrzymują VAT naliczony na {account} do czasu zapłaty: {vat}. Ta deklaracja liczy go w [24] i [25] w miesiącu faktury, bo zakup z odroczoną płatnością można odliczyć przed zapłatą. Jeśli termin płatności minął albo VAT wstrzymano z innego powodu, zapytaj księgowego przed złożeniem.',
+    'vatReturn.issue.BILLS_OWE_VAT':
+      'Te faktury zakupu zawierają VAT, który firma sama musi zapłacić urzędowi skarbowemu, na przykład od usługi z zagranicy. Ta deklaracja odlicza już {vat} z tego VAT, w [24] i [25], ale nie ma go w [28], więc księgi różnią się od deklaracji. Można go odliczyć tylko wtedy, gdy został zadeklarowany i zapłacony. Zapytaj księgowego przed złożeniem.',
+    'vatReturn.issue.BILLS_OWE_VAT.notes':
+      'Te korekty zakupu cofają VAT, który firma sama musi zapłacić urzędowi skarbowemu. Od [24] i [25] odjęto {vat} z tego VAT, ale nie od [28], więc księgi różnią się od deklaracji. Dotyczą faktur z innego okresu, więc zapytaj księgowego, zanim cokolwiek zmienisz.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT':
       'Te faktury sprzedaży księgują VAT należny na {account}, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. Jeśli nie jest jeszcze złożona i nie wystawiono dla nich e-faktury, zleć ich anulowanie i ponowne ujęcie z podatkiem sprzedaży. Jeśli któraś jest zapłacona, najpierw anuluje się jej płatności, a potem ujmuje je ponownie. Jeśli deklaracja jest złożona, miesiąc zamknięty albo wystawiono e-fakturę, zapytaj księgowego, zanim złożysz deklarację lub cokolwiek zmienisz.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT.notes':
@@ -3132,7 +3136,7 @@ export default language({
     'vatReturn.changes.tooMuchSales':
       'Jeśli ich brakowało, za {period} zadeklarowano o {amount} za dużo VAT. Zapytaj księgowego o korektę deklaracji za ten okres i o nadpłacony podatek.',
     'vatReturn.changes.selfPaid':
-      '{amount} z tej kwoty to VAT, który firma sama musi zapłacić od zakupu, na przykład od usługi z zagranicy. Nie ma go w [28]. Można go odliczyć tylko wtedy, gdy został zadeklarowany i zapłacony. Zapytaj księgowego, zanim go odliczysz lub poprawisz złożoną deklarację.',
+      '{amount} z tej kwoty to VAT, który firma sama musi zapłacić urzędowi skarbowemu od zakupu, na przykład od usługi z zagranicy. Nie ma go w [28]. Można go odliczyć tylko wtedy, gdy został zadeklarowany i zapłacony. Zapytaj księgowego, zanim go odliczysz lub poprawisz złożoną deklarację.',
     'vatReturn.changes.more':
       'W tym okresie są też inne zmiany i każdą z nich być może trzeba poprawić w innej deklaracji. Jeśli deklaracja jest już złożona, zapytaj wkrótce księgowego.',
     'vatReturn.changes.paidMonth':

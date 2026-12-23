@@ -2923,6 +2923,10 @@ export default language({
       'These debit notes put purchase VAT on {account}, so [24] and [25] are {vat} too high and [23] {vat} too low. They return bills of another period with the same tax, so ask your accountant before changing anything.',
     'vatReturn.issue.BILLS_VAT_HELD':
       'These bills hold purchase VAT on {account} until it is paid: {vat}. This return counts it in [24] and [25] in the bill’s month, because a purchase on credit can be deducted before it is paid. If a payment is past its due date, or the VAT is held for another reason, ask your accountant before you file.',
+    'vatReturn.issue.BILLS_OWE_VAT':
+      'These bills carry VAT that you have to pay to the tax office yourself, such as on a service from abroad. This return already deducts {vat} of it, in [24] and [25], but none of that VAT is in [28], so the books differ from this return. It can be deducted only if you have declared and paid it. Ask your accountant before you file.',
+    'vatReturn.issue.BILLS_OWE_VAT.notes':
+      'These debit notes take back VAT that you have to pay to the tax office yourself. {vat} of it is taken off [24] and [25] but not off [28], so the books differ from this return. They return bills of another period, so ask your accountant before changing anything.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT':
       'These sales put their VAT on {account}, so this return leaves them out: {net} before tax and {vat} VAT. If it isn’t filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed, the month is closed or an e-invoice was issued, ask your accountant before you file or change anything.',
     'vatReturn.issue.SALES_ON_PURCHASE_VAT.notes':
@@ -2958,7 +2962,7 @@ export default language({
     'vatReturn.changes.tooMuchSales':
       'If they were missing, {amount} too much VAT was declared for {period}. Ask your accountant about a supplementary return for that period, and about the tax paid too much.',
     'vatReturn.changes.selfPaid':
-      '{amount} of this is VAT that you owe yourself on a purchase, such as a service from abroad. It isn’t in [28]. It can be deducted only if you have declared and paid it. Ask your accountant before you deduct it, or correct a return you filed.',
+      '{amount} of this is VAT that you have to pay to the tax office yourself on a purchase, such as a service from abroad. It isn’t in [28]. It can be deducted only if you have declared and paid it. Ask your accountant before you deduct it, or correct a return you filed.',
     'vatReturn.changes.more':
       'This period has other changes too, and each may have to be corrected in a different return. If it is filed, ask your accountant soon.',
     'vatReturn.changes.paidMonth':

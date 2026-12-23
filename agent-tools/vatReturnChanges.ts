@@ -120,7 +120,7 @@ function messageOf(c: Omit<VatReturnChanges, 'message'>): string {
     )} too much VAT was declared for ${period}. Ask the accountant about a supplementary return for that period, and about the tax paid too much.`,
     selfPaid: `${String(
       amount
-    )} of this is VAT that the company owes itself on a purchase, such as a service from abroad. It isn't in [28]. It can be deducted only if the company has declared and paid it. Ask the accountant before deducting it, or correcting a return that was filed.`,
+    )} of this is VAT that the company has to pay to the tax office itself on a purchase, such as a service from abroad. It isn't in [28]. It can be deducted only if the company has declared and paid it. Ask the accountant before deducting it, or correcting a return that was filed.`,
     carried: `The tax to pay for ${period} doesn't change, only the VAT carried forward: ${String(
       c.carried?.before
     )} before, ${String(

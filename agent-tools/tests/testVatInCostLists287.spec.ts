@@ -172,4 +172,65 @@ test('#287: a late bill from before it deducted, in a period by deduction', asyn
   );
 });
 
+test('#297: VAT the company owes itself is named only when it is deducted', async (t) => {
+  const c = await make('micro', group(2));
+  await c.set(group(3, '2026-08-16'));
+  await c.fyo.doc
+    .getNewDoc('Tax', {
+      name: 'Abroad',
+      details: [
+        { account: c.acc('1331'), rate: 10 },
+        { account: c.acc('33311'), rate: -10 },
+      ],
+    })
+    .sync();
+  const items = [
+    { item: 'Dịch vụ', quantity: 1, rate: '1000000', tax: 'Abroad' },
+  ];
+  const cost = await c.bill({ items });
+  await c.post(PI, cost.name);
+  const named = async (period = '2026-08') => {
+    const ret = await c.read('get_vat_return', {
+      period,
+      carriedForwardIn: '0',
+    });
+    return [
+      Number(line(ret, '24')),
+      ret.issues
+        .filter((i: Any) => /BILLS_OWE_VAT|LEDGER_DIFFERS/.test(i.code))
+        .map((i: Any) => [i.code, i.documents ?? []]),
+    ];
+  };
+  t.deepEqual(
+    await named(),
+    [0, [['LEDGER_DIFFERS', []]]],
+    'in the cost: this return doesn’t deduct it, so it doesn’t say so'
+  );
+  const deducted = await c.bill({ items, date: '2026-08-20' });
+  await c.post(PI, deducted.name);
+  t.deepEqual(
+    await named(),
+    [
+      100000,
+      [
+        ['BILLS_OWE_VAT', [deducted.name]],
+        ['LEDGER_DIFFERS', []],
+      ],
+    ],
+    'only the deducted one, and the ledger’s note stays for the other'
+  );
+  const note = await c.write('create_draft_credit_note', {
+    invoiceType: PI,
+    invoice: cost.name,
+    date: '2026-09-10',
+    returnReason: 'trả lại',
+  });
+  await c.post(PI, note.name);
+  t.deepEqual(
+    await named('2026-09'),
+    [0, [['LEDGER_DIFFERS', []]]],
+    'its debit note follows the bill, though the company deducts by then'
+  );
+});
+
 test.onFinish(closeAll);

@@ -187,7 +187,9 @@ test('261 D: templates', async (t) => {
 test('261 D: nothing is named for what is right', async (t) => {
   await post('PurchaseInvoice', '2026-07-05', [['VAT-10-IN', 1000000]]);
   await post('PurchaseInvoice', '2026-07-05', [['Own in', 1000000]]);
-  await post('PurchaseInvoice', '2026-07-05', [['Reverse', 1000000]]);
+  const owing = await post('PurchaseInvoice', '2026-07-05', [
+    ['Reverse', 1000000],
+  ]);
   await post('PurchaseInvoice', '2026-07-05', [['Own zero', 1000000]]);
   await post('SalesInvoice', '2026-07-06', [['VAT-10-OUT', 1000000]]);
   const gone = await post('PurchaseInvoice', '2026-07-07', [
@@ -195,7 +197,11 @@ test('261 D: nothing is named for what is right', async (t) => {
   ]);
   await approved('PurchaseInvoice', gone, 'cancel');
   const { issues } = await read('2026-07');
-  t.deepEqual(brief(issues), [], 'and not for a cancelled bill');
+  t.deepEqual(
+    brief(issues).map(([code, , documents]: Any) => [code, documents]),
+    [['BILLS_OWE_VAT', [owing]]],
+    'only the VAT the company owes itself (issue 297); not a cancelled bill'
+  );
 });
 
 test('261 D: bills, by where their VAT is', async (t) => {

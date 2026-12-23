@@ -283,6 +283,14 @@ test('296: making such a template says when its VAT is due', async (t) => {
     /in the month of the sale all the same, paid or not/
   );
   t.equal(await make('Not held'), undefined);
+  const { result } = (await invokeAgentTool(fyo, 'update_tax_template', {
+    idempotencyKey: 'issue-296-not-held-now-held',
+    agentId: 'agent',
+    reason: 'issue 296',
+    template: 'Not held',
+    details: [{ account: '3388', rate: '10', paymentAccount: '33311' }],
+  })) as Any;
+  t.match(result.note ?? '', /in the month of the sale all the same/);
 });
 
 test('296: only VAT that goes to 33311 is taken out of a sale', async (t) => {

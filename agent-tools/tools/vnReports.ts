@@ -208,7 +208,8 @@ export const getVatInvoiceListTool: ReadTool = {
   input: listInput,
   async run(ctx, args: InferShape<typeof listInput.shape>) {
     checkDates(args.fromDate, args.toDate);
-    const list = await core(() =>
+    // `selfOwed` is for the VAT return, which names these bills (issue 297).
+    const { selfOwed: _, ...list } = await core(() =>
       getVatInvoiceList(ctx.fyo, {
         kind: args.kind,
         fromDate: args.fromDate,

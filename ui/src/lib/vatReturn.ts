@@ -314,6 +314,7 @@ export function vatPeriodTo(period: string): string {
 const SIDE_CODES = [
   'BILLS_ON_SALES_VAT',
   'BILLS_VAT_HELD',
+  'BILLS_OWE_VAT',
   'SALES_ON_PURCHASE_VAT',
   'SALES_ON_PURCHASE_VAT_COUNTED',
   'SALES_ON_OWN_TEMPLATE',

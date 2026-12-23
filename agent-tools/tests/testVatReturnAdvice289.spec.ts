@@ -190,7 +190,7 @@ test('291 advice: VAT the company owes itself, on 1332', async (t) => {
   });
   t.match(
     changes.message,
-    /100000\.00 of this is VAT that the company owes itself.*deducted only if the company has declared and paid it/
+    /100000\.00 of this is VAT that the company has to pay to the tax office itself.*deducted only if the company has declared and paid it/
   );
   t.notOk(/too much was declared|\[38\]/.test(changes.message));
 });

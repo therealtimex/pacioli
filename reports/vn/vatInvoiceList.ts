@@ -41,6 +41,7 @@ import { fromBooks, inBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
+import { foreignBaseAmounts } from 'models/baseModels/Invoice/foreignInvoice';
 import { heldTaxMovesOf } from 'models/baseModels/Invoice/heldTax';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { vatInCostOf } from 'models/baseModels/Invoice/vatInCost';
@@ -149,6 +150,16 @@ export type RecountedWhy =
   | 'reverseCharge'
   | 'mixedSale';
 
+export interface SelfOwedVat {
+  invoice: string;
+  vat: string;
+  credited: string;
+  /** A line of it owes more than it deducts (half of it in the cost). */
+  partly?: true;
+  /** What it also holds until payment and doesn't owe itself, by account. */
+  heldElse?: Record<string, string>;
+}
+
 export interface Recounted {
   invoice: string;
   why: RecountedWhy;
@@ -190,6 +201,12 @@ export interface VatListResult {
    * charge): deductible only once it is declared and paid.
    */
   selfPaid?: string;
+  /**
+   * Issue 297: the bills with VAT the company owes itself (a row below zero
+   * on 33311), how much of it is in their VAT, and what those rows put on
+   * 33311, in the books' currency.
+   */
+  selfOwed?: SelfOwedVat[];
   rows: VatListRow[];
   /** Per category, in the order 10, 8, 5, 0, KCT, KKKNT, none. */
   byRate: VatListTotal[];
@@ -345,6 +362,7 @@ export async function getVatInvoiceList(
   const heldOn = new Set<string>();
   const otherInputVat: OtherInputVat[] = [];
   let selfPaid = zero();
+  const selfOwed: SelfOwedVat[] = [];
   const taxIds = new Map<string, string | null>();
   const result: VatListRow[] = [];
   const totals = new Map<
@@ -479,6 +497,35 @@ export async function getVatInvoiceList(
           });
       }
       owed = other.owed;
+      // Issue 287: one in the cost isn't in [24], so nothing is deducted yet.
+      if (
+        !vatInCost &&
+        other.deducted &&
+        !vat.isZero() &&
+        !other.onOutput.isZero()
+      ) {
+        const owes = round(other.onOutput.mul(other.deducted));
+        const heldElse = other.vat
+          .filter((v) => v.held)
+          .map((v) => {
+            const own = other.heldOwn.get(v.account) ?? 0;
+            return [v.account, out(round(v.amount.mul(1 - own)))];
+          });
+        selfOwed.push({
+          invoice: record.name,
+          vat: out(vat.abs().lt(owes.abs()) ? vat : owes),
+          credited: String(other.credited.store),
+          ...(other.deducted < 1 ? { partly: true as const } : {}),
+          ...(heldElse.length
+            ? {
+                heldElse: Object.fromEntries(heldElse) as Record<
+                  string,
+                  string
+                >,
+              }
+            : {}),
+        });
+      }
       const more = other.vat.reduce((n, v) => n.add(v.amount), zero());
       if (!vatInCost && !more.isZero() && !other.onOutput.isZero())
         selfPaid = selfPaid.add(
@@ -595,6 +642,7 @@ export async function getVatInvoiceList(
     ...(otherInputVat.length ? { otherInputVat } : {}),
     ...(recounted.length ? { recounted } : {}),
     ...(selfPaid.isZero() ? {} : { selfPaid: out(selfPaid) }),
+    ...(selfOwed.length ? { selfOwed } : {}),
     ...(vnd
       ? {
           vndFrom: {
@@ -768,21 +816,90 @@ async function inputVatOf(fyo: Fyo, vatAccounts: Set<string>) {
           add(move.account, move.amount, true);
     let owed = zero;
     let onOutput = zero;
-    for (const row of (invoice.taxes ?? []) as Doc[]) {
+    let credited = zero;
+    // As posted: each row of a bill in another currency is rounded.
+    const posted = invoice.isMultiCurrency
+      ? foreignBaseAmounts(invoice).taxes
+      : null;
+    for (const [j, row] of ((invoice.taxes ?? []) as Doc[]).entries()) {
       if (!(Number(row.rate) < 0)) continue;
       const account = String(row.account);
       const reverse = (await sideOf(account)) === 'sales';
       if (!reverse && !(await isImport(account))) continue;
-      const amount = inList(
-        account,
-        inBooks(row.amount as Money, record.exchangeRate || 1)
-      );
+      const booked = inBooks(row.amount as Money, record.exchangeRate || 1);
+      const amount = inList(account, booked);
       owed = owed.sub(amount);
-      if (reverse) onOutput = onOutput.sub(amount);
+      if (!reverse) continue;
+      onOutput = onOutput.sub(amount);
+      credited = credited.sub(posted?.[j] ?? booked);
     }
-    return { vat, owed, onOutput };
+    return {
+      vat,
+      owed,
+      onOutput,
+      credited,
+      ...(onOutput.isZero()
+        ? { deducted: 0, heldOwn: new Map<string, number>() }
+        : await selfOwedShares(invoice, isInput, sideOf)),
+    };
   };
 }
+
+/**
+ * Issue 297: line by line, how much of the VAT that a bill owes itself is in
+ * its input VAT (1: all of it), and by account, how much of what it holds
+ * until payment is that VAT. Shares, for the amounts as posted.
+ */
+async function selfOwedShares(
+  invoice: Invoice,
+  isInput: (account: string) => Promise<boolean>,
+  sideOf: (account: string) => Promise<TaxSide | null>
+) {
+  let owes = 0;
+  let deducts = 0;
+  const holds = new Map<string, { all: number; own: number }>();
+  const taxItems = await invoice.getTaxItems();
+  let next = 0;
+  for (const item of (invoice.items ?? []) as Doc[]) {
+    if (!item.tax) continue;
+    const rows = ((await invoice.getTax(item.tax as string)) as Doc).details as
+      | Doc[]
+      | undefined;
+    let mine = 0;
+    let input = 0;
+    const held: [string, number][] = [];
+    for (const { details, taxAmount } of taxItems.slice(
+      next,
+      (next += rows?.length ?? 0)
+    )) {
+      const amount = Math.abs(taxAmount.float);
+      const { account, rate, payment_account: later } = details;
+      if (rate < 0) {
+        if ((await sideOf(account)) === 'sales') mine += amount;
+      } else if (await isInput(account)) input += amount;
+      else if (later && (await isInput(later))) held.push([account, amount]);
+    }
+    let left = Math.max(mine - input, 0);
+    for (const [account, amount] of held) {
+      const own = Math.min(left, amount);
+      left -= own;
+      const at = holds.get(account) ?? { all: 0, own: 0 };
+      holds.set(account, { all: at.all + amount, own: at.own + own });
+    }
+    owes += mine;
+    deducts += mine - left;
+  }
+  return {
+    deducted: share(deducts, owes),
+    heldOwn: new Map(
+      [...holds].map(([account, h]) => [account, share(h.own, h.all)])
+    ),
+  };
+}
+
+/** `part` of `all`, 0 to 1; exactly 1 when they are the same amount. */
+const share = (part: number, all: number): number =>
+  !all ? 0 : Math.abs(all - part) < all * 1e-9 ? 1 : part / all;
 
 /**
  * Issue 261: a posted invoice's net and VAT per category (its template's name

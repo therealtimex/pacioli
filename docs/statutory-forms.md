@@ -718,6 +718,7 @@ The minimum distribution (Form 990-PF Part IX) needs the fair value of the found
 |---|---|---|
 | `BILLS_ON_SALES_VAT` | Bills whose VAT is on 33311 | [23] too high, and [24] and [25] too low, by the VAT |
 | `BILLS_VAT_HELD` | Bills that still hold VAT until they are paid, such as on 1388 | Counted in [23], [24] and [25] of the bill's month (Decree 181/2025 Art. 23(5) and 26(2)(g), as replaced by Decree 144/2026); its payment moves nothing. Named because VAT can be held for another reason |
+| `BILLS_OWE_VAT` | Bills with VAT the company owes itself, such as a service from abroad: a template with 1331 or 1332 at 10% and 33311 at -10% (issue 297) | In [24] and [25], not in [28]. Deductible only once it is declared and paid: the VAT Law 48/2024 Art. 14(2)(a) and Decree 181/2025 Art. 25 ask for the tax payment voucher. `vat` is the part of it that this return deducts. When these bills are the whole difference from the ledger, this takes the place of `LEDGER_DIFFERS`, unless one owes more than it deducts (a template with half of the VAT in the cost). VAT that such a bill holds until payment for another line is still named as `BILLS_VAT_HELD`. A foreign contractor's bills too: the return handles only the VAT withheld from them. Not a bill whose VAT is in its cost (issue 287): it isn't in [24] |
 | `SALES_ON_PURCHASE_VAT` | Sales on the company's own template on 1331 | In no line |
 | `SALES_ON_PURCHASE_VAT_COUNTED` | Sales on a `VAT-…-IN` template | [28] too low, and [30] or [32] too high, by the VAT |
 | `SALES_ON_OWN_TEMPLATE` | Sales on the company's own template on 33311 whose line isn't clear: not one row at 10%, 8% or 5% (8% only on days it was in force). VAT held until the customer pays, such as on 3388, counts in the month of the sale and its payment moves nothing (issue 296; VAT Law Art. 8(1)). Property sold before it is handed over: its VAT has its own dates (Decree 181/2025, Art. 16(5)). The return goes by the date of the invoice, whatever the template. The clear ones are counted on their line and given in `ownTemplates` (issue 289) | In no line; the books are right, so don't cancel them |
@@ -730,7 +731,8 @@ The minimum distribution (Form 990-PF Part IX) needs the fair value of the found
   - **`EARLIER_PERIOD_CHANGED`:** [22] is from the books and an earlier period has changed. Use [43] of the last return filed (`carriedForwardIn`); otherwise the same VAT can be counted twice, in [22] and in [37] or [38].
   - A note is taken off its invoice only within the same return. In another period it is named by itself, with `notes: true`: the difference is then the other way.
   - A sale made at the till can't be cancelled: `till: true`, and the words say to return it at the till within its period.
-  - Not named: a bill on a template with rows on both sides (a reverse charge; its VAT on 1331 or 1332 is in [24] and [25], and [23] is what the supplier is paid; what it puts on 33311 isn't in [28], and the ledger tie shows that), a bill at 0%, the foreign contractors (the return handles them), and cancelled documents.
+  - A bill on a template with rows on both sides (a reverse charge) has its VAT on 1331 or 1332 in [24] and [25], and [23] is what the supplier is paid. What it puts on 33311 isn't in [28]: `BILLS_OWE_VAT` names it, whoever the supplier is (issue 297), and the ledger tie shows it.
+  - Not named: a bill at 0%, the foreign contractors' other bills (the return handles the VAT withheld from them), and cancelled documents.
 
 ### FCT VAT in [23]/[24]/[25] (agent r186), secondary
 
