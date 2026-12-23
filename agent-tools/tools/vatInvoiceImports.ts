@@ -35,6 +35,7 @@ import { recordNumberSeriesDiscard } from 'models/numberSeriesDiscard';
 import { parseCsv } from 'models/bank/csv';
 import { InvoiceTaxError } from 'models/baseModels/Invoice/vietnamInvoice';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { storedOrganizationType } from 'models/organizationType';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { VatCategory, vatTemplateName } from 'regional/vn';
 import { parseBankAmount } from '../imports/bankLayouts';
@@ -45,6 +46,7 @@ import {
   parseUnits,
   roundHalfAwayFromZero,
 } from '../decimal';
+import { PERSONAL_TAX_CODE_TYPES, taxCodeOf } from '../companyProfile';
 import { AgentToolError, fieldError } from '../errors';
 import { PURCHASE_INVOICE, SALES_INVOICE, companyCurrency } from '../helpers';
 import {
@@ -59,6 +61,8 @@ import {
   normalizeSeries,
   seriesKey,
   areParts,
+  isOwnTaxCode,
+  plainTaxCode,
   vatInvoiceKey,
   parseEInvoiceXml,
   parseVatList,
@@ -73,7 +77,11 @@ import { AGENT_TOOL_CALL } from '../store';
 import { Unavailable, withControlFindings } from '../controls/findings';
 import type { DocumentFinding } from '../controls/findings';
 import { VatCutNote, vatCutField } from '../vatCut';
-import { existingInvoices, loadParties } from '../vatInvoicesInBooks';
+import {
+  PartyIndex,
+  existingInvoices,
+  loadParties,
+} from '../vatInvoicesInBooks';
 import { VatInCostNote, vatInCostField } from '../vatInCost';
 import { vatOnDirectSalesField } from '../vatOnDirectSale';
 import { MAX_IMPORT_CONTENT, companyDecimals } from './imports';
@@ -171,7 +179,7 @@ const salesInput = s.object({
     s.string({
       max: 20,
       description:
-        "The company's tax code. XML invoices from another seller are refused.",
+        "The company's tax code, when none is saved in Pacioli: ask the Human, never take it from the files. Another seller's invoice is refused, a branch's (the company's ten digits and three more) is not. With a code saved, that one is compared; a household business that now uses its owner's personal number may give its older tax code here, for older invoices.",
     })
   ),
   account: s.optional(
@@ -528,6 +536,12 @@ async function importVatInvoices(
     parties
   );
   const dryRun = Boolean(input.dryRun);
+  const own =
+    side === 'sales'
+      ? await ownTaxCodes(fyo, input.sellerTaxId, invoices, parties)
+      : [];
+  const personalNote = own.length ? await personalNumberNote(fyo) : '';
+  const fromSeller: VatInvoice[] = [];
 
   const resolve = (code: string, field: string) => {
     const res = resolveAccountCode(index, code.trim());
@@ -651,18 +665,37 @@ async function importVatInvoices(
     }
     if (
       side === 'sales' &&
-      input.sellerTaxId &&
       inv.sellerTaxId !== undefined &&
-      inv.sellerTaxId !== input.sellerTaxId
+      !own.some((code) => isOwnTaxCode(code, inv.sellerTaxId!))
     ) {
       refuse(
         'not-our-invoice',
-        `the seller's tax code is ${inv.sellerTaxId || 'missing'}, not ${
-          input.sellerTaxId
+        `the seller's tax code is ${
+          inv.sellerTaxId || 'missing'
+        }, not ${own.join(
+          ' or '
+        )}: not a sale of this company. If it is a supplier's invoice, enter it as a purchase.${
+          PERSONAL.test(plainTaxCode(inv.sellerTaxId)) && OLDER.test(own[0])
+            ? personalNote
+            : ''
         }`
       );
       continue;
     }
+    // Under an older code given by the agent, the household as the buyer
+    // means a supplier's invoice.
+    if (
+      own[1] &&
+      isOwnTaxCode(own[1], inv.sellerTaxId ?? '') &&
+      own.some((code) => isOwnTaxCode(code, inv.taxId))
+    ) {
+      refuse(
+        'not-our-invoice',
+        `the buyer is this household (${inv.taxId}), so ${own[1]} is a supplier's tax code, not its older one: enter the invoice as a purchase.`
+      );
+      continue;
+    }
+    if (side === 'sales') fromSeller.push(inv);
     if (inv.kind === 'adjustment') {
       refuse(
         'adjustment',
@@ -676,23 +709,37 @@ async function importVatInvoices(
     // list that has since lost its unit declaration still finds it
     // (existing). A list declared in another currency is refused even so:
     // it contradicts the amounts the books hold.
-    const sourceKey = `${side === 'sales' ? 'self' : inv.taxId}|${seriesKey(
-      inv.series
-    )}|${inv.number}`;
-    const record = await findImportRecord(fyo, cfg.source, sourceKey);
+    const branch = side === 'sales' ? branchOf(own, inv.sellerTaxId) : '';
+    const invoiceKey = `${seriesKey(inv.series)}|${inv.number}`;
+    const sourceKey = `${
+      side === 'purchase' ? inv.taxId : branch ? `self-${branch}` : 'self'
+    }|${invoiceKey}`;
+    let record = await findImportRecord(fyo, cfg.source, sourceKey);
+    // Before issue 339 a branch's was recorded as the company's.
+    if (!record && branch) {
+      const old = await findImportRecord(fyo, cfg.source, `self|${invoiceKey}`);
+      if (
+        old &&
+        (await fyo.db.exists(old.schemaName, old.name)) &&
+        (await soldTo(fyo, old.name, inv, parties))
+      )
+        record = old;
+    }
     // lead r65: for a seller's (purchase) invoice, once only skips a
     // cancelled invoice (from the record or the books), so the corrected
     // one can be re-entered; the new draft names it (replacesCancelled). A
-    // draft or a posted one still counts. The sales import is unchanged.
+    // draft or a posted one still counts. A cancelled sale stays out of the
+    // way only when it was to another customer (issue 339: a supplier's
+    // invoice taken for a sale): the same invoice isn't drafted again.
     const reenter = side === 'purchase';
     const recorded =
       record && (await fyo.db.exists(record.schemaName, record.name))
         ? record.name
         : null;
     const recordCancelled =
-      reenter &&
       recorded &&
-      Number(await fyo.getValue(record!.schemaName, recorded, 'cancelled'))
+      Number(await fyo.getValue(record!.schemaName, recorded, 'cancelled')) &&
+      (reenter || !(await soldTo(fyo, recorded, inv, parties)))
         ? recorded
         : null;
     const indexKey = vatInvoiceKey(inv.taxId, inv.series, inv.number);
@@ -1000,6 +1047,13 @@ async function importVatInvoices(
     }
   }
 
+  // Issue 339: only the invoices that are in the books now, or would be.
+  const out = new Set([...refused, ...conflicts].map((x) => x.source));
+  const notes = sellerNotes(
+    own,
+    fromSeller.filter((inv) => !out.has(where(inv)))
+  );
+
   return {
     dryRun,
     invoices: invoices.length,
@@ -1021,6 +1075,7 @@ async function importVatInvoices(
     })),
     documents,
     drafts,
+    ...(notes.length ? { sellerNotes: notes } : {}),
     // Issue 321: VAT on sales of a company that pays it on revenue.
     ...(await vatOnDirectSalesField(fyo, drafts)),
   };
@@ -1440,13 +1495,135 @@ function addTotals(
 }
 
 const COMMON_DESCRIPTION =
-  "E-invoice XML is booked one line per printed line (HHDVu: its name and amount before VAT, quantity 1), so the core's bound is ±1 đồng per printed line; an XML invoice whose lines cannot be booked one by one (a commercial discount line, lines that do not add up to the VAT summary by rate) is booked one line per rate instead and listed in linesPerRate with the reason. A list (vat-list) is booked one line per VAT rate. Each line has the pack's VAT template, and the series, number and date go in invoiceSeries, invoiceNumber and invoiceDate. The VAT printed per rate is passed to the core as stated (one tax row per rate, statedAmount); the core accepts it within its bounds (±1 đồng per invoice line at that rate) and posts it exactly. For a USD/EUR invoice converted on a VND list, the row's stated original amount and rate go with it as the basis (foreignNet, foreignCurrency, foreignExchangeRate), and the core bounds the VAT by that basis; a converted row whose amount or rate cannot be read is refused (basis-missing). The core's refusals (STATED_VAT_*) are listed per invoice as reason stated-vat with coreCode, never adjusted. Also refused and listed: adjustment invoices, invoices whose amounts are in a foreign currency (a USD/EUR invoice on a list whose declared unit is the company currency, such as a Bảng kê \"Đơn vị tiền: Đồng Việt Nam (VND)\", is booked at the list's amounts, its stated original amount and rate in the notes, and listed in convertedOnList; Pacioli never converts), rows with no rate whose VAT fits no single rate (a row with VAT but no rate takes the one rate of 10, 8 or 5 that gives its VAT exactly; listed in ratesInferred), rows with no rate and no VAT unless blankRate says their category, unreadable rows. A dated row with amounts whose series or number can't be read refuses the whole list, dry runs included. Replaced and cancelled invoices are skipped. Missing parties are created from the tax code and name (createParties). Idempotent per party tax code, series and number: an invoice already in the books counts as existing (a cancelled one doesn't: it is entered again, and the row names it in replacesCancelled), and one the source now describes differently (its date, its net or VAT per rate, or the foreign basis of its VAT) is listed under conflicts, never as existing. `byRate` gives invoices, net and VAT per category. Posts nothing: request_batch_approval { documents: drafts }, then submit_batch.";
+  "E-invoice XML is booked one line per printed line (HHDVu: its name and amount before VAT, quantity 1), so the core's bound is ±1 đồng per printed line; an XML invoice whose lines cannot be booked one by one (a commercial discount line, lines that do not add up to the VAT summary by rate) is booked one line per rate instead and listed in linesPerRate with the reason. A list (vat-list) is booked one line per VAT rate. Each line has the pack's VAT template, and the series, number and date go in invoiceSeries, invoiceNumber and invoiceDate. The VAT printed per rate is passed to the core as stated (one tax row per rate, statedAmount); the core accepts it within its bounds (±1 đồng per invoice line at that rate) and posts it exactly. For a USD/EUR invoice converted on a VND list, the row's stated original amount and rate go with it as the basis (foreignNet, foreignCurrency, foreignExchangeRate), and the core bounds the VAT by that basis; a converted row whose amount or rate cannot be read is refused (basis-missing). The core's refusals (STATED_VAT_*) are listed per invoice as reason stated-vat with coreCode, never adjusted. Also refused and listed: adjustment invoices, invoices whose amounts are in a foreign currency (a USD/EUR invoice on a list whose declared unit is the company currency, such as a Bảng kê \"Đơn vị tiền: Đồng Việt Nam (VND)\", is booked at the list's amounts, its stated original amount and rate in the notes, and listed in convertedOnList; Pacioli never converts), rows with no rate whose VAT fits no single rate (a row with VAT but no rate takes the one rate of 10, 8 or 5 that gives its VAT exactly; listed in ratesInferred), rows with no rate and no VAT unless blankRate says their category, unreadable rows. A dated row with amounts whose series or number can't be read refuses the whole list, dry runs included. Replaced and cancelled invoices are skipped. Missing parties are created from the tax code and name (createParties). Idempotent per party tax code, series and number: an invoice already in the books counts as existing (a cancelled purchase invoice doesn't: it is entered again, and the row names it in replacesCancelled; a cancelled sale does, unless it was to another customer), and one the source now describes differently (its date, its net or VAT per rate, or the foreign basis of its VAT) is listed under conflicts, never as existing. `byRate` gives invoices, net and VAT per category. Posts nothing: request_batch_approval { documents: drafts }, then submit_batch.";
+
+/**
+ * Issue 339: the tax codes whose invoices are the company's own sales: the
+ * one saved in Pacioli, else the one given. Without either, an invoice that
+ * names its seller can't be told from a supplier's: refused, and asked for.
+ */
+async function ownTaxCodes(
+  fyo: Fyo,
+  given: string | undefined,
+  invoices: VatInvoice[],
+  parties: PartyIndex
+): Promise<string[]> {
+  const saved = plainTaxCode((await taxCodeOf(fyo))?.value ?? '');
+  const other = plainTaxCode(given ?? '');
+  if (!saved && !other) {
+    if (invoices.some((i) => i.sellerTaxId !== undefined))
+      throw fieldError(
+        'sellerTaxId',
+        "Pacioli doesn't know this company's tax code, so it can't tell the company's own invoices from a supplier's. Nothing was imported. Ask the Human for it, don't take it from the files: then save it with update_accounting_settings (taxCode), or give it here as sellerTaxId."
+      );
+    return [];
+  }
+  if (!saved) return [other];
+  if (!other || isOwnTaxCode(saved, other)) return [saved];
+  // A household's older code, from before the owner's personal number (1 July
+  // 2025): never one that a party in the books has.
+  if (PERSONAL.test(saved) && OLDER.test(other)) {
+    const party = [...parties.byTaxId].find(
+      ([code]) => isOwnTaxCode(code, other) || isOwnTaxCode(other, code)
+    );
+    if (party)
+      throw fieldError(
+        'sellerTaxId',
+        `${other} is the tax code of ${party[1].name} in these books, so it isn't this household's older one. Nothing was imported. A supplier's invoice is a purchase.`
+      );
+    return [saved, other];
+  }
+  throw fieldError(
+    'sellerTaxId',
+    `the company's tax code saved in Pacioli is ${saved}, not ${other}. Nothing was imported. Leave sellerTaxId out; if the saved one is wrong, ask the Human.${
+      PERSONAL.test(other) ? await personalNumberNote(fyo) : ''
+    }`
+  );
+}
+
+/** A household's tax code since 1 July 2025: its owner's personal number. */
+const PERSONAL = /^\d{12}$/;
+/** What the tax office gave before: ten digits, or three more for a location. */
+const OLDER = /^\d{10}(\d{3})?$/;
+const OLDER_ENDED = '2025-06-30';
+
+/** Issue 339: a household whose saved code is still the older one. */
+async function personalNumberNote(fyo: Fyo): Promise<string> {
+  const type = (await storedOrganizationType(fyo)) ?? '';
+  return PERSONAL_TAX_CODE_TYPES.includes(type)
+    ? " If this is the owner's personal number, which has been a household's tax code since 1 July 2025, ask the Human and save it with update_accounting_settings (taxCode)."
+    : '';
+}
+
+/**
+ * Issue 339: what the Human should hear about whose invoices came in: those
+ * under a household's older code, and a branch's.
+ */
+function sellerNotes(own: string[], taken: VatInvoice[]): string[] {
+  const by = new Map<string, VatInvoice[]>();
+  for (const inv of taken) {
+    const code = plainTaxCode(inv.sellerTaxId ?? '');
+    by.set(code, [...(by.get(code) ?? []), inv]);
+  }
+  const from = (n: number) => (n === 1 ? '1 invoice is' : `${n} invoices are`);
+  const notes: string[] = [];
+  for (const [code, list] of by) {
+    if (own[1] && isOwnTaxCode(own[1], code)) {
+      const late = list.some((i) => (i.date ?? '') > OLDER_ENDED);
+      notes.push(
+        `${from(
+          list.length
+        )} from tax code ${code}, given as this household's older one. Tell the Human, who knows it from the old tax registration.${
+          late ? ' It ended on 30 June 2025.' : ''
+        }`
+      );
+    } else if (branchOf(own, code))
+      notes.push(
+        `${from(
+          list.length
+        )} from branch ${code}. If it files its own VAT return, tell the Human before you go on.`
+      );
+  }
+  return notes;
+}
+
+/** Issue 339: a branch numbers its invoices itself, beside the company's. */
+function branchOf(own: string[], sellerTaxId: string | undefined): string {
+  const code = plainTaxCode(sellerTaxId ?? '');
+  return code.length === 13 && !own.includes(code) ? code.slice(10) : '';
+}
+
+/** Issue 339: whether a cancelled sale was to this invoice's customer. */
+async function soldTo(
+  fyo: Fyo,
+  name: string,
+  inv: VatInvoice,
+  parties: PartyIndex
+): Promise<boolean> {
+  const party = String(await fyo.getValue(SALES_INVOICE, name, 'party'));
+  const taxId = plainTaxCode(parties.byName.get(party)?.taxId ?? '');
+  return (
+    (taxId !== '' && taxId === plainTaxCode(inv.taxId)) ||
+    principalKey(party) === principalKey(inv.partyName)
+  );
+}
 
 // Validate the entire file before either importer can create parties or drafts.
-function checkedVatList(content: string, delimiter = ','): VatInvoice[] {
-  const { invoices, badRows: issues } = parseVatList(
-    parseCsv(content, delimiter)
-  );
+function checkedVatList(
+  content: string,
+  side: Side,
+  delimiter = ','
+): VatInvoice[] {
+  const {
+    invoices,
+    badRows: issues,
+    purchaseHeading,
+  } = parseVatList(parseCsv(content, delimiter), side);
+  if (purchaseHeading)
+    throw fieldError(
+      'content',
+      `this is a list of purchases: it names the seller and no buyer ("${purchaseHeading}"). Nothing was imported. As sales, every supplier would become a customer. Use import_purchase_invoices.`
+    );
   // Only identifier errors have a ten-row limit. Report every line of
   // every conflicting invoice, even in a file that also has bad IDs.
   const conflicts = issues.filter((r) => r.conflict);
@@ -1500,7 +1677,7 @@ function checkedVatList(content: string, delimiter = ','): VatInvoice[] {
 export const importSalesInvoicesTool: WriteTool = {
   name: 'import_sales_invoices',
   kind: 'write',
-  description: `Import issued sales e-invoices as DRAFT sales invoices, from e-invoice XML (meInvoice; layout einvoice-xml, e.g. series 1C26TXX) or a sales invoice list (layout vat-list). Lines go to account (default 5113), the receivable to 131. Issue 321: \`vatOnDirectSale\` in the answer (a company that pays VAT as a percentage of revenue issued invoices with VAT): tell the Human its message and act on its \`steps\` before request_batch_approval. ${COMMON_DESCRIPTION}`,
+  description: `Import issued sales e-invoices as DRAFT sales invoices, from e-invoice XML (meInvoice; layout einvoice-xml, e.g. series 1C26TXX) or a sales invoice list (layout vat-list). Only invoices this company issued: the seller is compared with the company's tax code, another seller's invoice is refused (not-our-invoice), and so is a list of purchases. sellerNotes in the answer (invoices under a household's older code, or a branch's): tell the Human before request_batch_approval. A supplier's XML file is a purchase: enter it with create_draft_purchase_invoice, with its series and number. Lines go to account (default 5113), the receivable to 131. Issue 321: \`vatOnDirectSale\` in the answer (a company that pays VAT as a percentage of revenue issued invoices with VAT): tell the Human its message and act on its \`steps\` before request_batch_approval. ${COMMON_DESCRIPTION}`,
   input: salesInput,
   async run(ctx, input: InferShape<typeof salesInput.shape>, call) {
     let invoices: VatInvoice[];
@@ -1511,7 +1688,7 @@ export const importSalesInvoicesTool: WriteTool = {
     } else {
       if (!input.content)
         throw fieldError('content', 'layout vat-list needs content');
-      invoices = checkedVatList(input.content, input.delimiter);
+      invoices = checkedVatList(input.content, 'sales', input.delimiter);
     }
     const result = await importVatInvoices(
       ctx.fyo,
@@ -1530,7 +1707,7 @@ export const importPurchaseInvoicesTool: WriteTool = {
   description: `Import purchase invoices from the tax portal's purchase invoice list, or a Bảng kê mua vào (layout vat-list, CSV), as DRAFT purchase invoices. Lines go to the supplier's account from accounts [{ taxId, account }], else account; the payable to 331, VAT to 1331. Issue 340: a drafted row with controlFindings looks like a bill that is in the books already, often one made from a goods receipt without its series and number. Tell the Human before request_approval; if it is the same invoice, discard_draft this row's draft, and don't draft it again. An invoice in the books in several bills, one for each delivery, is compared with their sum and named in parts. ${COMMON_DESCRIPTION}`,
   input: purchaseInput,
   async run(ctx, input: InferShape<typeof purchaseInput.shape>, call) {
-    const invoices = checkedVatList(input.content, input.delimiter);
+    const invoices = checkedVatList(input.content, 'purchase', input.delimiter);
     const result = await importVatInvoices(
       ctx.fyo,
       'purchase',

@@ -6,6 +6,7 @@
  *
  *   yarn rta:check [--dir <rta dir>] [--db <company file>] [--only 15,16,17,18,23]
  *                  [--sales-account <code>] [--purchase-account <code>]
+ *                  [--seller-tax-id <the company's tax code>]
  *                  [--through 2026-MM] [--bank <currency>=<code> …]
  *                  [--blank-rate KCT|KKKNT|0]
  *
@@ -945,6 +946,23 @@ interface VatImport {
   drafts: { schemaName: string; name: string }[];
 }
 
+/**
+ * Issue 339: whose sales the folder holds, from outside the files, or the
+ * check would prove nothing: --seller-tax-id, else `sellerTaxId` in
+ * expected.json. Without either the import uses the code saved in the books,
+ * and refuses when there is none.
+ */
+function seller(): { sellerTaxId?: string } {
+  const file = path.join(DIR, 'expected.json');
+  const given =
+    flag('seller-tax-id') ??
+    (fs.existsSync(file)
+      ? (JSON.parse(fs.readFileSync(file, 'utf8')) as { sellerTaxId?: string })
+          .sellerTaxId
+      : undefined);
+  return given ? { sellerTaxId: given } : {};
+}
+
 async function invariant17(fyo2026: Fyo | undefined) {
   const expectedFile = path.join(DIR, 'expected.json');
   const sales = findFiles(path.join(DIR, 'source', '2026'), /\.xml$/i);
@@ -980,6 +998,7 @@ async function invariant17(fyo2026: Fyo | undefined) {
   const purchaseAccount = flag('purchase-account') ?? '64227';
   const s: VatImport = await tool(fyo, 'import_sales_invoices', {
     layout: 'einvoice-xml',
+    ...seller(),
     account: salesAccount,
     files: sales.map((f) => ({
       name: path.basename(f),
@@ -1090,6 +1109,7 @@ async function invariant17(fyo2026: Fyo | undefined) {
     reimport: async (f) => {
       const s2 = await tool(f, 'import_sales_invoices', {
         layout: 'einvoice-xml',
+        ...seller(),
         account: salesAccount,
         files: sales.map((x) => ({
           name: path.basename(x),
@@ -1434,6 +1454,7 @@ async function invariant23() {
   if (xml.length)
     await vatImport('sales e-invoices', 'import_sales_invoices', {
       layout: 'einvoice-xml',
+      ...seller(),
       account: salesAccount,
       files: xml.map((f) => ({
         name: path.basename(f),
@@ -1451,6 +1472,7 @@ async function invariant23() {
   for (const f of lists('sales-lists'))
     await vatImport(path.basename(f), 'import_sales_invoices', {
       layout: 'vat-list',
+      ...seller(),
       account: salesAccount,
       content: csvOf(f),
       ...blankRate,

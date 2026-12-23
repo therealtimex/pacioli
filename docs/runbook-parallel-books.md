@@ -71,7 +71,7 @@ Work through the month in date order. Foreign-currency lines dated before the ac
 2. **Convert** what the tools can't read:
    - Vietcombank's `.xls` (Excel 97–2003), `.xlsx` and CSV statements are read as exported (`layout: "vcb"`);
    - convert other `.xlsx` files (payroll, purchase lists) to CSV with `yarn xlsx:csv`.
-3. **Import sales.** `import_sales_invoices` with `layout: "einvoice-xml"`. Pass the revenue account, the leaf account when the revenue account has sub-accounts. The VAT printed on each invoice is kept per rate. A refused invoice is listed with the reason: fix the cause, never the figures.
+3. **Import sales.** `import_sales_invoices` with `layout: "einvoice-xml"`. Only the invoices the company issued: a supplier's is refused. The company's tax code has to be saved in Pacioli first (`update_accounting_settings` with `taxCode`). Pass the revenue account, the leaf account when the revenue account has sub-accounts. The VAT printed on each invoice is kept per rate. A refused invoice is listed with the reason: fix the cause, never the figures.
 4. **Import purchases.** `import_purchase_invoices` with `layout: "vat-list"` and an expense account per supplier (`accounts: [{ taxId, account }]`). A USD or EUR row on a list that states its amounts in VND is booked at the list's VND amounts and reported in `convertedOnList`. Check those rows against the invoices.
 5. **Bank.**
    - VND accounts: `import_bank_statement` with `layout: "vcb"` (Vietcombank) or a `mapping`, then `suggest_matches` and `reconcile_bank_line`. Unmatched lines become draft payments or journal entries with `create_draft_from_bank_line`.
@@ -132,6 +132,7 @@ yarn rta:check --dir $BOOKS --db <a copy of the company file> \
   - that re-importing every source creates nothing.
 - Give `--bank` when the chart has more than one VND bank or cash-equivalent account.
 - Give `--sales-account` when the revenue account has sub-accounts.
+- Give `--seller-tax-id`, the company's tax code, or write it into `expected.json` as `sellerTaxId`. Take it from the tax registration, not from the XML files.
 - `--blank-rate` sets the category of purchase rows with no rate and no VAT.
 - Give `--only 23`: with `--db` the default set also runs 15–18, and 15 compares the opening against a fresh rebuild, so it fails on a copy (17 is then skipped). Without `--only`, the run exits 1 on books that pass.
 - Its output contains the company's figures, so print it to the terminal only.

@@ -1,5 +1,6 @@
 {
-  "_comment": "Synthetic (rule 9). Q3 2026 VAT totals for rta:check invariant 17; vatCarriedForward = inputVat - outputVat.",
+  "_comment": "Synthetic (rule 9). Q3 2026 VAT totals for rta:check invariant 17; vatCarriedForward = inputVat - outputVat. sellerTaxId: whose sales the XML files are (made up).",
+  "sellerTaxId": "9900000999",
   "q3_2026": {
     "sales": 3613001,
     "outputVat": 354752,

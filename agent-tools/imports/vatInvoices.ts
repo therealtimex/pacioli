@@ -183,6 +183,22 @@ export function areParts(
   );
 }
 
+/** Issue 339: a tax code without its spaces, dots and hyphens. */
+export const plainTaxCode = (code: string) => code.replace(/[\s.-]/g, '');
+
+/**
+ * Issue 339: whether `code` is this company's. A branch has the company's ten
+ * digits and three more, and its invoices are the company's; the books of a
+ * branch (thirteen digits) hold its own invoices only.
+ */
+export function isOwnTaxCode(own: string, code: string): boolean {
+  const [a, b] = [plainTaxCode(own), plainTaxCode(code)];
+  if (!a || !b) return false;
+  return (
+    a === b || (/^\d{10}$/.test(a) && /^\d{13}$/.test(b) && b.startsWith(a))
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* VAT invoice list                                                    */
 /* ------------------------------------------------------------------ */
@@ -204,20 +220,53 @@ const COLUMN_RULES: [key: string, test: (h: string) => boolean][] = [
 ];
 const REQUIRED = ['series', 'number', 'date', 'taxId', 'net', 'vat'];
 
+/** Issue 339: whose column it is, by its (folded) heading. */
+const OF_SELLER =
+  /\b(nguoi|ben|don vi) ban\b|\bnguoi xuat hang\b|\bnha cung cap\b|\bncc\b/;
+const OF_BUYER =
+  /\b(nguoi|ben|don vi) mua\b|\bnguoi nhan hang\b|\bkhach hang\b/;
+const TAX_CODE = /ma so thue|\bmst\b/;
+
 export interface VatListResult {
   invoices: VatInvoice[];
   columns: Record<string, number>;
   /** The unit the list declares above its header, e.g. `VND`; null if none. */
   amountsCurrency: string | null;
+  /**
+   * Issue 339, a list read as sales: the heading that says it is a list of
+   * purchases (it names the seller and no buyer).
+   */
+  purchaseHeading?: string;
   badRows: { row: number; message: string; conflict?: true }[];
 }
 
-export function parseVatList(grid: string[][]): VatListResult {
+export function parseVatList(
+  grid: string[][],
+  side: 'sales' | 'purchase' = 'purchase'
+): VatListResult {
   // The header: the first row with a tax-code column and a series column
   // (in it or the row below, for two-row headers).
   let h = -1;
   let columns: Record<string, number> = {};
+  let sellerTaxColumn = -1;
+  let purchaseHeading: string | undefined;
   const match = (heads: string[]) => {
+    if (side === 'purchase') return matchAll(heads);
+    // Issue 339: on a sales list the party is the buyer. The seller's
+    // columns, if it has any, are the company's own and are compared with it.
+    const sellers = heads.map((x) => OF_SELLER.test(x) && !OF_BUYER.test(x));
+    const others = matchAll(heads.map((x, i) => (sellers[i] ? '' : x)));
+    const found = others ?? matchAll(heads);
+    if (!found) return null;
+    sellerTaxColumn = heads.findIndex((x, i) => sellers[i] && TAX_CODE.test(x));
+    const named = heads.find(
+      (x, i) => sellers[i] && (TAX_CODE.test(x) || /\bten\b/.test(x))
+    );
+    if (named && !heads.some((x) => OF_BUYER.test(x)))
+      if (!others || !('name' in others)) purchaseHeading = named;
+    return found;
+  };
+  const matchAll = (heads: string[]) => {
     const found: Record<string, number> = {};
     const used = new Set<number>();
     for (const [key, test] of COLUMN_RULES) {
@@ -264,6 +313,22 @@ export function parseVatList(grid: string[][]): VatListResult {
   }
 
   const amountsCurrency = declaredUnit(grid.slice(0, h));
+  if (side === 'sales') {
+    const heads = [...grid[h], ...(grid[h + 1] ?? [])].map((x) => x ?? '');
+    // As the file writes it, not folded.
+    const seller = heads.find((x) => OF_SELLER.test(fold(x)));
+    // A Bảng kê whose title says so, with headings that name neither. By
+    // whole rows: a comma in a title may split it over two cells.
+    const title = heads.some((x) => OF_BUYER.test(fold(x)))
+      ? undefined
+      : grid
+          .slice(0, h)
+          .map((r) => r.join(' ').trim())
+          .find(
+            (x) => /\bmua vao\b/.test(fold(x)) && !/\bban ra\b/.test(fold(x))
+          );
+    purchaseHeading = purchaseHeading ? seller ?? purchaseHeading : title;
+  }
   const cell = (r: string[], key: string) =>
     key in columns ? (r[columns[key]] ?? '').trim() : '';
   const byKey = new Map<string, VatInvoice>();
@@ -325,7 +390,14 @@ export function parseVatList(grid: string[][]): VatListResult {
       vat,
     };
 
-    const key = `${taxId}|${seriesKey(fullSeries)}|${normalizeNumber(number)}`;
+    // Issue 339: a company and its branches may use one series and number.
+    const seller =
+      sellerTaxColumn >= 0
+        ? (r[sellerTaxColumn] ?? '').replace(/\s/g, '')
+        : undefined;
+    const key = `${seller ?? ''}|${taxId}|${seriesKey(
+      fullSeries
+    )}|${normalizeNumber(number)}`;
     const existing = byKey.get(key);
     if (existing) {
       existing.rows!.push(row);
@@ -356,6 +428,7 @@ export function parseVatList(grid: string[][]): VatListResult {
       date,
       taxId,
       partyName: cell(r, 'name').replace(/\s+/g, ' '),
+      ...(seller === undefined ? {} : { sellerTaxId: seller }),
       description: cell(r, 'description').replace(/\s+/g, ' '),
       currency,
       ...(amountsCurrency ? { amountsCurrency } : {}),
@@ -380,7 +453,13 @@ export function parseVatList(grid: string[][]): VatListResult {
       badRows.push({ row, message, conflict: true });
   }
   if (conflicts.size) badRows.sort((a, b) => a.row - b.row);
-  return { invoices: [...byKey.values()], columns, amountsCurrency, badRows };
+  return {
+    invoices: [...byKey.values()],
+    columns,
+    amountsCurrency,
+    ...(purchaseHeading ? { purchaseHeading } : {}),
+    badRows,
+  };
 }
 
 /**

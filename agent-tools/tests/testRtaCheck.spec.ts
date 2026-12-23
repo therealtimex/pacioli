@@ -121,6 +121,32 @@ test('rta:check on synthetic data: invariants 15–18 pass', (t) => {
   t.end();
 });
 
+test('rta:check: whose sales the folder holds (issue 339)', (t) => {
+  const OWN = '9900000999';
+  const args = ['--sales-account', '51131', '--only', '15,16,17'];
+  const unknown = mutated('expected.json', (text) =>
+    text.replace(`"sellerTaxId": "${OWN}",`, '')
+  );
+  t.ok(
+    /^\[17\] .* FAIL .*sellerTaxId: .*tax code/m.test(
+      check(unknown, ...args).out
+    ),
+    'not said: asked for, not taken from the files'
+  );
+  const said = check(unknown, ...args, '--seller-tax-id', OWN);
+  t.ok(/^\[17\] .* PASS/m.test(said.out), 'said as an option');
+  const other = mutated(
+    path.join('source', '2026', 'einvoice', '1C26TXX_0000001.xml'),
+    (text) => text.replace(`<MST>${OWN}</MST>`, '<MST>0109990009</MST>')
+  );
+  const refused = check(other, ...args);
+  t.ok(
+    refused.status !== 0 && /not-our-invoice/.test(refused.out),
+    'another seller’s file: refused, and listed'
+  );
+  t.end();
+});
+
 test('rta:check: the FX file is checked against CĐSPS', (t) => {
   const FX = path.join('derived', 'fx-opening-2026.json');
   // The file's VND balance must be CĐSPS's: 1 đồng more is a FAIL.
