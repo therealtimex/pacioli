@@ -10,6 +10,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { gonePartsOf } from 'models/inventory/goneGoods';
 import { draftInvoiceFromStockTransfer } from 'models/inventory/stockLinks';
 import { receiptDiscountParts } from 'models/inventory/receiptDiscount';
+import { wrongAmounts } from 'models/inventory/wrongAmounts';
 import { Any, closeAll } from './vatCompany287';
 import { day as goodsDay, goods, METHODS } from './vatGoods287';
 
@@ -272,6 +273,31 @@ for (const method of METHODS) {
     t.deepEqual(await x.now(), before);
   });
 }
+
+for (const method of METHODS)
+  test(`${method}: the list of goods in the wrong place, with a sale entered late`, async (t) => {
+    const x = await start(method);
+    await x.bill(4, '2026-12-05');
+    await x.bill(4, '2026-12-06');
+    await x.sell(5, '2026-12-03');
+    await x.bill(2, '2026-12-08');
+    const [sold, stock, open] = await x.now('632', '1561', '3389');
+    t.deepEqual(
+      [sold, stock, open],
+      method === 'FIFO' ? [520000, 580000, 0] : [520000, 580000, 0]
+    );
+    // As with one bill: what the 5 cost lacks is named, with its amount.
+    const [w, ...more] = await wrongAmounts(x.g.fyo);
+    t.deepEqual([w?.cant, more.length], [null, 0]);
+    t.deepEqual(
+      [w.cost.map((c) => c.amount.float), w.stock[0].right.float],
+      [[sold - 550000], 550000]
+    );
+    // Once all is sold there is nothing to name.
+    await x.sell(5, '2026-12-20');
+    t.deepEqual(await x.now('632', '1561', '3389'), [1100000, 0, 0]);
+    t.deepEqual(await wrongAmounts(x.g.fyo), []);
+  });
 
 /** One receipt with the same goods on several lines, and one bill made of it. */
 const oneBill = async (

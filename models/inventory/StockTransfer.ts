@@ -21,7 +21,8 @@ import { Money } from 'pesa';
 import { TargetField } from 'schemas/types';
 import { SerialNumber } from './SerialNumber';
 import { StockTransferItem, invoiceLineOf } from './StockTransferItem';
-import { receiptLineDiscounts } from './receiptDiscount';
+import { addIssuedAmount, receiptLineDiscounts } from './receiptDiscount';
+import type { IssuedAmount } from './receiptUnits';
 import { vatInCostOf } from 'models/baseModels/Invoice/vatInCost';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
 import { leftToTransfer } from './quantities';
@@ -350,7 +351,23 @@ export abstract class StockTransfer extends Transfer {
       )) as string;
 
       if (this.isReturn) {
-        await posting.debit(stockReceivedButNotBilled, amount);
+        // Issue 346: what they carried of a bill goes to the goods it is for.
+        const carried = await this.carriedOn(stockReceivedButNotBilled);
+        await posting.debit(
+          stockReceivedButNotBilled,
+          carried.reduce((a, x) => a.sub(x.amount), amount)
+        );
+        // Less than nothing for a discount.
+        for (const { account, amount: part, ...dims } of carried)
+          if (part.isNegative())
+            await posting.credit(
+              account,
+              part.neg(),
+              undefined,
+              undefined,
+              dims
+            );
+          else await posting.debit(account, part, undefined, undefined, dims);
         await posting.credit(stockInHand, amount);
       } else {
         await posting.debit(stockInHand, amount);
@@ -416,6 +433,61 @@ export abstract class StockTransfer extends Transfer {
     return list;
   }
 
+  /**
+   * Issue 346: what a goods return puts on goods sold or used, by account. Of
+   * a posted one, what it posted there.
+   */
+  async carriedOn(receivedNotBilled: string): Promise<IssuedAmount[]> {
+    const { fyo } = this;
+    const settings = fyo.singles.InventorySettings;
+    if (this.submitted && !this._lineValues) {
+      const rows = (await fyo.db.getAllRaw(
+        ModelNameEnum.AccountingLedgerEntry,
+        {
+          fields: ['account', 'debit', 'credit', 'costCenter', 'project'],
+          filters: {
+            referenceType: this.schemaName,
+            referenceName: this.name!,
+            reverted: false,
+          },
+        }
+      )) as Record<string, string | null>[];
+      return rows
+        .filter(
+          (r) =>
+            ![receivedNotBilled, settings?.stockInHand].includes(r.account!)
+        )
+        .map((r) => ({
+          account: r.account!,
+          costCenter: r.costCenter,
+          project: r.project,
+          amount: fyo
+            .pesa(String(r.debit ?? 0))
+            .sub(fyo.pesa(String(r.credit ?? 0))),
+        }));
+    }
+    const values =
+      this._lineValues ??
+      (await documentLineValues(this, this._getTransferDetails()));
+    const out: IssuedAmount[] = [];
+    const zero = fyo.pesa(0);
+    for (const p of values.flatMap((v) => v.carried ?? [])) {
+      const issued = p.issued ?? [];
+      const made = (p.made ?? []).reduce((a, x) => a.add(x.amount), zero);
+      const sold = issued.reduce((a, x) => a.sub(x.amount), p.sold.sub(made));
+      for (const x of issued)
+        addIssuedAmount(out, { ...x, amount: x.amount.neg() });
+      if (!sold.isZero())
+        addIssuedAmount(out, {
+          account: settings?.costOfGoodsSold as string,
+          costCenter: null,
+          project: null,
+          amount: sold.neg(),
+        });
+    }
+    return out.filter((x) => !x.amount.isZero());
+  }
+
   async getPostingAmount(): Promise<Money> {
     const zero = this.fyo.pesa(0);
     const posted = await postedEntryValues(this);
@@ -433,9 +505,17 @@ export abstract class StockTransfer extends Transfer {
     const values =
       this._lineValues ??
       (await documentLineValues(this, this._getTransferDetails()));
+    // Issue 346: less what goes back on goods in stock (signed as a credit).
+    const onStock = values
+      .flatMap((v) => v.carried ?? [])
+      .reduce(
+        (a, p) =>
+          (p.made ?? []).reduce((b, x) => b.add(x.amount), a.add(p.inStock)),
+        zero
+      );
     return values.reduce(
       (a, v) => a.add((outward ? v.out : v.in) ?? zero),
-      zero
+      onStock
     );
   }
 

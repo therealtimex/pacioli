@@ -31,6 +31,7 @@ import { goneByRule, hasOtherBill } from './billInParts';
 import { noteBackParts, postedAt } from './receiptBilling';
 import {
   receiptDiscountParts,
+  receiptDiscountPerUnit,
   receivedNotBilledAccount,
   splitPosted,
 } from './receiptDiscount';
@@ -41,7 +42,12 @@ import { outOf, stockPlace } from './receiptEvents';
 import { sameTarget, unitsGone } from './receiptUnits';
 import type { IssuedAmount, UnitsOut } from './receiptUnits';
 import { postedBefore } from './stockOrder';
-import { decimalsOf, valuedEntries } from './valuation';
+import {
+  decimalsOf,
+  parseLots,
+  receiptRatesOf,
+  valuedEntries,
+} from './valuation';
 import type { ValuedEntry } from './valuation';
 
 const LAST_DAY = '9999-12-31';
@@ -100,6 +106,8 @@ export interface GonePart {
   units: number;
   before: number;
   amount: Money;
+  /** Issue 346: put there by a goods return of this receipt. */
+  sentBack?: string;
 }
 
 interface Posted {
@@ -215,7 +223,7 @@ async function walk(
       return all.get(k)!;
     };
     const own = all.filter((x) => x.receipt === receipt);
-    let rule: Awaited<ReturnType<typeof goneByRule>> | null | undefined;
+    let rule: Awaited<ReturnType<typeof goneByRule>> | undefined;
     for (const d of own) {
       const doc = await d.load();
       if (!doc.parts.length) continue;
@@ -229,18 +237,14 @@ async function walk(
         returns
       );
       // Issue 346: one bill alone is read as before.
-      if (
-        d.bill &&
-        rule === undefined &&
-        !(await hasOtherBill(fyo, receipt, d.bill))
-      )
-        rule = null;
-      if (d.bill && rule === undefined)
-        // Of all its goods: the next bill may be for others.
-        rule = await goneByRule(fyo, receipt, await itemsOf(fyo, receipt));
+      const alone = d.bill && !(await hasOtherBill(fyo, receipt, d.bill));
+      const byRule = alone ? undefined : d.bill ?? d.back;
+      // Of all its goods: the next document may be for others.
+      if (byRule)
+        rule ??= await goneByRule(fyo, receipt, await itemsOf(fyo, receipt));
       // Issue 330: posted as before, it is read as before.
       const kept =
-        d.bill && rule
+        d.bill && byRule
           ? await keptGoods(
               (await fyo.doc.getDoc(
                 ModelNameEnum.PurchaseInvoice,
@@ -274,8 +278,8 @@ async function walk(
         const placed = placeAsPosted(p, gone.get(p.key) ?? [], taken, {
           of: doc.note ? bill : undefined,
           rule:
-            d.bill && !kept?.has(p.key)
-              ? rule?.get(d.bill)?.get(p.key)
+            byRule && !kept?.has(p.key)
+              ? rule?.get(byRule)?.get(p.key)
               : undefined,
           smallest: 1 / 10 ** decimals,
         });
@@ -297,6 +301,7 @@ async function walk(
               out: share.out,
               units: share.units,
               before: share.before,
+              ...(d.back ? { sentBack: receipt } : {}),
               amount,
             });
       }
@@ -446,7 +451,155 @@ interface Found {
   receipt: string;
   /** Its name, for a bill: not a note, nor a correction. */
   bill?: string;
+  /** Issue 346: the name of a goods return. */
+  back?: string;
   load: () => Promise<Posted>;
+}
+
+/**
+ * Issue 346: returns to the supplier whose goods carried a part of a bill that
+ * is for goods sold or used (neverBilledBack.ts).
+ */
+async function goodsReturns(
+  fyo: Fyo,
+  account: string,
+  receipts?: Set<string>
+): Promise<Found[]> {
+  const type = ModelNameEnum.PurchaseReceipt;
+  const mine = (
+    (await fyo.db.getAllRaw(type, {
+      fields: ['name', 'date', 'returnAgainst'],
+      filters: { submitted: true, cancelled: false, returnAgainst: ['!=', ''] },
+    })) as { name: string; date: string; returnAgainst: string | null }[]
+  ).filter(
+    (r) => r.returnAgainst && (!receipts || receipts.has(r.returnAgainst))
+  );
+  if (!mine.length) return [];
+  const settings = fyo.singles.InventorySettings;
+  const stock = [account, settings?.stockInHand];
+  const posted = new Map<string, { created: string; rows: IssuedAmount[] }>();
+  for (const r of (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: [
+      'referenceName',
+      'account',
+      'debit',
+      'credit',
+      'costCenter',
+      'project',
+      'created',
+    ],
+    filters: {
+      referenceType: type,
+      referenceName: ['in', mine.map((r) => r.name)],
+      reverted: false,
+    },
+  })) as Record<string, string | null>[]) {
+    if (stock.includes(r.account!)) continue;
+    const at = posted.get(r.referenceName!) ?? { created: '', rows: [] };
+    at.created = r.created!;
+    at.rows.push({
+      account: r.account!,
+      costCenter: r.costCenter,
+      project: r.project,
+      amount: fyo
+        .pesa(String(r.debit ?? 0))
+        .sub(fyo.pesa(String(r.credit ?? 0))),
+    });
+    posted.set(r.referenceName!, at);
+  }
+  return mine
+    .filter((r) => posted.has(r.name))
+    .map((r) => {
+      const { created, rows } = posted.get(r.name)!;
+      const date = dayOf(r.date);
+      const receipt = r.returnAgainst!;
+      return {
+        date,
+        created,
+        upTo: LAST_DAY,
+        receipt,
+        back: r.name,
+        load: async () => ({
+          referenceType: type,
+          referenceName: r.name,
+          date,
+          receipt,
+          invoice: r.name,
+          note: false,
+          parts: await returnParts(fyo, r.name, receipt, created, rows),
+        }),
+      };
+    });
+}
+
+/** What each of its goods has of `rows`, what it posted on goods gone. */
+async function returnParts(
+  fyo: Fyo,
+  name: string,
+  receipt: string,
+  created: string,
+  rows: IssuedAmount[]
+): Promise<Posted['parts']> {
+  const zero = fyo.pesa(0);
+  const cost = fyo.singles.InventorySettings?.costOfGoodsSold;
+  const perUnit = await receiptDiscountPerUnit(fyo, receipt, LAST_DAY, created);
+  const rates = await receiptRatesOf(fyo, receipt);
+  // Its goods left at more than they clear 3389 with: that is on goods gone.
+  const over = new Map<string, Money>();
+  for (const e of (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['item', 'batch', 'quantity', 'value', 'lots'],
+    filters: {
+      referenceType: ModelNameEnum.PurchaseReceipt,
+      referenceName: name,
+    },
+  })) as Record<string, string | null>[]) {
+    const key = `${e.item!}\u0000${e.batch ?? ''}`;
+    const never = (parseLots(e.lots) ?? []).reduce(
+      (a, l) => a + (l.never ?? 0),
+      0
+    );
+    const units = -Number(e.quantity);
+    const rate = rates.get(key)?.rate ?? zero;
+    const off = perUnit.get(key) ?? zero;
+    over.set(
+      key,
+      (over.get(key) ?? zero)
+        .sub(fyo.pesa(String(e.value ?? 0)))
+        .sub(rate.mul(String(units)))
+        .add(off.mul(String(units > 0 ? round(units - never) : 0)))
+    );
+  }
+  const total = rows.reduce((a, x) => a.add(x.amount), zero);
+  const parts = [...over].filter(
+    ([key, amount]) => perUnit.has(key) && amount.abs().gte(1)
+  );
+  let rest = total;
+  return parts.map(([key, its], i) => {
+    const amount =
+      i === parts.length - 1
+        ? rest
+        : roundHalfAwayFromZero(its, decimalsOf(fyo));
+    rest = rest.sub(amount);
+    const each = perUnit.get(key)!;
+    return {
+      key,
+      item: key.split('\u0000')[0],
+      units: each.isZero() ? 0 : round(Math.abs(amount.float / each.float)),
+      amount,
+      issued: rows
+        .filter((x) => x.account !== cost)
+        .map((x) => ({
+          ...x,
+          amount:
+            parts.length === 1
+              ? x.amount
+              : roundHalfAwayFromZero(
+                  x.amount.mul(amount.div(total)),
+                  decimalsOf(fyo)
+                ),
+        })),
+    };
+  });
 }
 
 interface InvoiceRead {
@@ -620,6 +773,8 @@ async function documentsOf(
         };
       },
     }));
+
+  out.push(...(await goodsReturns(fyo, account, receipts)));
 
   // Issue 221: entries that correct an invoice posted before it.
   const corrections = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {

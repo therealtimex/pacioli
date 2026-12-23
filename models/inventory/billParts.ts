@@ -39,10 +39,23 @@ export type UnitEvent = { day?: string } & (
       /** The document that brings them back. */
       with?: string;
     }
-  /** Back to the supplier: units that no bill was for. */
-  | { kind: 'returned'; place: string; units: number }
+  /**
+   * Back to the supplier: units that no bill was for. `apart`: those without a
+   * part of a bill first, not simply the lot's first. `old`: before issue 346
+   * what they carried of a bill went off with them, onto goods received, not
+   * yet invoiced; at average cost it stayed on the goods there.
+   */
+  | {
+      kind: 'returned';
+      place: string;
+      units: number;
+      apart?: boolean;
+      old?: boolean;
+      /** The return's name. */
+      of?: string;
+    }
   /** Back to the supplier: units that a bill was for, with their part of it. */
-  | { kind: 'billedBack'; place: string; units: number }
+  | { kind: 'billedBack'; place: string; units: number; apart?: boolean }
   /** `of`: the bill's name. */
   | { kind: 'bill'; units: number; of?: string }
 );
@@ -170,13 +183,16 @@ export class BillParts {
         return null;
       case 'returned': {
         this.addReceived(e.place, -e.units);
-        const took = this.take(e.place, e.units);
+        const took = this.take(e.place, e.units, e.apart);
         const carried = total(took.map((r) => r.units * r.billed));
-        return carried > 0 ? this.place(carried) : null;
+        if (!(carried > 0)) return null;
+        if (!e.old) return this.place(carried);
+        if (this.average) this.putBack(e.place, carried);
+        return null;
       }
       case 'billedBack':
         this.addReceived(e.place, -e.units);
-        this.take(e.place, e.units);
+        this.take(e.place, e.units, e.apart);
         this.billed = round(Math.max(0, this.billed - e.units));
         return null;
       case 'out': {
@@ -303,9 +319,17 @@ export class BillParts {
     return units > 0 ? total(then.map((c) => c.billed)) / units : null;
   }
 
+  /** At average cost: a part of a bill that stays on the goods there. */
+  private putBack(place: string, billed: number) {
+    const rest = this.at(place);
+    const left = total(rest.map((r) => r.units));
+    for (const r of rest) r.billed += billed / left;
+    if (left) this.change(place, 0, billed);
+  }
+
   /** The first units to leave a place. */
-  private take(place: string, units: number): Run[] {
-    if (!this.average) return this.takeByDay(place, units);
+  private take(place: string, units: number, apart = false): Run[] {
+    if (!this.average) return this.takeByDay(place, units, apart);
     const part = this.partOnDay(place);
     const out = this.takeFirst(place, units);
     if (part !== null) {
@@ -331,8 +355,8 @@ export class BillParts {
    * stock's value does (Valuer.settle, Valuer.cost): the next goods to come
    * in take it, or the last to leave.
    */
-  private takeByDay(place: string, units: number): Run[] {
-    const out = this.takeFirst(place, units);
+  private takeByDay(place: string, units: number, apart: boolean): Run[] {
+    const out = this.takeFirst(place, units, apart);
     const waits = [...(this.waiting.get(locationOf(place)) ?? [])];
     for (const r of out) {
       const later = (r.by ?? []).filter((x) => x.day > this.day);
@@ -360,18 +384,24 @@ export class BillParts {
     return total(mine.map((x) => x.billed));
   }
 
-  private takeFirst(place: string, units: number): Run[] {
+  private takeFirst(place: string, units: number, apart = false): Run[] {
     const out: Run[] = [];
-    const kept: Run[] = [];
+    const runs = this.stock.get(place) ?? [];
     let left = units;
-    for (const r of this.stock.get(place) ?? []) {
+    const takeFrom = (r: Run) => {
       const take = Math.min(left, r.units);
+      if (!(take > 0)) return;
       left = round(left - take);
-      if (take > 0) out.push({ ...r, units: take });
-      if (round(r.units - take) > 0)
-        kept.push({ ...r, units: round(r.units - take) });
-    }
-    this.stock.set(place, kept);
+      out.push({ ...r, units: take });
+      r.units = round(r.units - take);
+    };
+    // As Valuer.toSendBack has them.
+    if (apart) runs.filter((r) => !(r.billed > 0)).forEach(takeFrom);
+    runs.forEach(takeFrom);
+    this.stock.set(
+      place,
+      runs.filter((r) => r.units > 0)
+    );
     return out;
   }
 

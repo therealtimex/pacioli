@@ -91,6 +91,11 @@ export interface ReceiptDiscount {
    * note's where it takes off.
    */
   vat?: true;
+  /**
+   * Issue 346: what a return puts on the cost of goods sold or used, as an
+   * amount. It is for units that no return took back.
+   */
+  carried?: string;
   rows: {
     item: string;
     location: string;

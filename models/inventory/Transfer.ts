@@ -4,6 +4,7 @@ import type { SMTransferDetails } from './types';
 import type { TransferItem } from './TransferItem';
 import { createSerialNumbers } from './helpers';
 import { assertCancelCosts } from './costsTaken';
+import { writeDiscountStock } from './receiptDiscount';
 import { documentLineValues, LineValues } from './valuation';
 
 export abstract class Transfer extends Transactional {
@@ -44,6 +45,9 @@ export abstract class Transfer extends Transactional {
       lots: values[i]?.lots ?? null,
     }));
     await this._getStockManager().createTransfers(transferDetails);
+    // Issue 346: what goods sent back carried of a bill.
+    const carried = values.flatMap((v) => v.carried ?? []);
+    if (carried.length) await writeDiscountStock(this, carried);
     this._lineValues = undefined;
   }
 

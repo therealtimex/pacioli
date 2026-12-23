@@ -25,6 +25,7 @@ import type {
   Goods,
   Line,
   Piece,
+  Put,
   Receipt,
 } from './wrongAmountsParts';
 
@@ -68,6 +69,12 @@ interface Pool {
   /** When the last entry that can change the average was posted. */
   latest: number;
 }
+/** Issue 346: what units that no bill was for had on them. */
+interface Carried {
+  g: Goods;
+  up: number;
+  whole: Map<string, number>;
+}
 const emptyPool = (): Pool => ({
   units: 0,
   base: 0,
@@ -109,6 +116,19 @@ export async function walk(
       })) as { name: string; returnAgainst: string | null }[]
     ).map((s) => [s.name, s.returnAgainst])
   );
+  /** Each goods return, with the receipt it returns. */
+  const returned = new Map(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
+        fields: ['name', 'returnAgainst'],
+        filters: {
+          submitted: true,
+          cancelled: false,
+          returnAgainst: ['!=', ''],
+        },
+      })) as { name: string; returnAgainst: string | null }[]
+    ).map((r) => [r.name, r.returnAgainst])
+  );
   const movements = await movementsOf(fyo, entries);
   const cost = String(fyo.singles.InventorySettings?.costOfGoodsSold ?? '');
   const cant = (pieces: Piece[], why: CantTell) => {
@@ -129,6 +149,11 @@ export async function walk(
       add(back, pairOf(e, m.accounts.get(e.name)), e.quantity);
   }
   const pools = new Map<string, Pool>();
+  /** At average cost: of what is right on the cost, each goods' part. */
+  const costs = {
+    right: new Map<string, number>(),
+    whole: new Map<string, number>(),
+  };
   const rows = average ? entries : asOneRow(entries, movements);
   const poolAt = (place: string) => {
     const p = pools.get(place) ?? emptyPool();
@@ -165,7 +190,7 @@ export async function walk(
     .sort((a, b) => (isEarlier(a, b) ? -1 : 1));
   type Paper = typeof papers[number];
   const turn = (x: Paper) =>
-    x.isNote ? credit(x) : 'isAgain' in x ? again(x) : put(x);
+    x.isNote ? credit(x) : 'isAgain' in x ? again(x) : put(x as Paper & Put);
   for (const e of rows) {
     while (papers.length && isEarlier(papers[0], e))
       await turn(papers.shift()!);
@@ -176,14 +201,19 @@ export async function walk(
     at.set(place, here);
     const value = e.value.float;
     if (!e.quantity) {
-      if (e.referenceType !== ModelNameEnum.PurchaseInvoice) continue;
-      const bill = [...receipts.values()].find(
-        (r) =>
-          r.bills.includes(e.referenceName) ||
-          r.notes.some((n) => n.name === e.referenceName)
+      // Issue 346: a goods return's too, which takes it off 3389.
+      const sentBack = e.referenceType === ModelNameEnum.PurchaseReceipt;
+      if (!sentBack && e.referenceType !== ModelNameEnum.PurchaseInvoice)
+        continue;
+      const bill = [...receipts.values()].find((r) =>
+        sentBack
+          ? r.name === returned.get(e.referenceName)
+          : r.bills.includes(e.referenceName) ||
+            r.notes.some((n) => n.name === e.referenceName)
       );
       if (!bill) continue;
       add(bill.booked, place, value);
+      if (sentBack) bill.open -= value;
       bill.rows++;
       continue;
     }
@@ -421,6 +451,18 @@ export async function walk(
     return out;
   }
 
+  /** Right on the cost, at average cost; what it is for is kept by goods. */
+  function addCost(
+    kind: 'right' | 'whole',
+    goods: string,
+    account: string,
+    year: string,
+    amount: number
+  ) {
+    add(leadOf(goods)![kind].cost, `${account}\u0000${year}`, amount);
+    add(costs[kind], JSON.stringify([goods, account]), amount);
+  }
+
   /** Units of a receipt still here, by place. */
   function there(r: Receipt, goods: string): [string, number][] {
     const [item, batch] = goods.split('\u0000');
@@ -448,10 +490,17 @@ export async function walk(
   }
 
   /** Average cost: a bill's part goes on what is here, the rest on the cost. */
-  async function put(x: Paper) {
+  async function put(x: Paper & Put) {
     const { r, g, goods } = x;
     const units = g.lines.reduce((a, l) => a + l.units, 0);
     const billed = g.lines.reduce((a, l) => a + l.billed, 0);
+    const year = await later(x.date, x.date);
+    // Issue 346: a further bill, by the rule for those.
+    const puts = g.lines.flatMap((l) => l.puts);
+    const upTo = puts.filter((p) => p.bill === x.bill || isEarlier(p, x));
+    const further = upTo.some((p) => p.bill !== x.bill);
+    if (further && !g.notes.length && isAlone(r.name, goods))
+      return byRule({ r, g, goods, year }, x.up, upTo, upAt, 'right');
     let rest = x.units;
     const each = x.up / x.units;
     for (const [place, n] of there(r, goods)) {
@@ -460,16 +509,113 @@ export async function walk(
       rest = near(rest - k);
     }
     rest = near(rest - Math.max(0, near(g.sent - (units - billed))));
-    const year = await later(x.date, x.date);
-    const lead = leadOf(goods)!;
     const onCost = (account: string, most: number) => {
       const k = Math.min(rest, most);
       if (!(k > 0)) return;
       rest = near(rest - k);
-      add(lead.right.cost, `${account}\u0000${year}`, each * k);
+      addCost('right', goods, account, year, each * k);
     };
     for (const [account, most] of issuedOf(r, goods)) onCost(account, most);
     onCost(cost, rest);
+  }
+
+  /**
+   * Issue 346: at average cost units that no bill was for have a part of one
+   * on them. It stays when they go back to the supplier, for the units that
+   * lack it. Whose it is can be told where the receipt's goods are alone.
+   */
+  function carriedBy(e: ValuedEntry, g: Goods, never: number): Carried | null {
+    const pool = poolAt(placeOf(e));
+    const goods = goodsKey(e.item, e.batch);
+    const whole = [...pool.whole.values()].reduce((a, n) => a + n, 0);
+    if (!pool.units || (near(pool.up) === 0 && near(whole) === 0)) return null;
+    if (!isAlone(e.lot, goods)) {
+      cantGoods(goods, 'partlyBilled');
+      return null;
+    }
+    const part = never / pool.units;
+    return { g, up: pool.up * part, whole: partOf(pool.whole, part) };
+  }
+
+  /** What they carried, to the places that have less than one bill's part. */
+  async function spread(e: ValuedEntry, { g, up, whole }: Carried) {
+    const goods = goodsKey(e.item, e.batch);
+    const year = await later(e.date, e.date);
+    const of = { r: receipts.get(e.lot)!, g, goods, year };
+    const puts = g.lines.flatMap((l) => l.puts);
+    const before = puts.filter((x) => isEarlier(x, e));
+    byRule(of, up, before, upAt, 'right');
+    const all = [...whole.values()].reduce((a, n) => a + n, 0);
+    const wholeAt = (place: string) => {
+      const p = poolAt(place).whole;
+      return {
+        has: [...p.values()].reduce((a, n) => a + n, 0),
+        add: (n: number) => add(p, year, n),
+      };
+    };
+    byRule(of, all, puts, wholeAt, 'whole');
+  }
+
+  /** Of the bills' part by day, what a place has. */
+  function upAt(place: string) {
+    const p = poolAt(place);
+    return { has: p.up, add: (n: number) => (p.up += n) };
+  }
+
+  /**
+   * Issue 346: `amount` brings each place to where one bill for all units of
+   * `bills` would have it. A place with more keeps it, the others get less.
+   */
+  function byRule(
+    {
+      r,
+      g,
+      goods,
+      year,
+    }: { r: Receipt; g: Goods; goods: string; year: string },
+    amount: number,
+    bills: Put[],
+    onStock: (place: string) => { has: number; add: (n: number) => void },
+    kind: 'right' | 'whole'
+  ) {
+    const billed = near(bills.reduce((a, x) => a + x.units, 0));
+    if (near(amount) === 0 || !billed) return;
+    const each = bills.reduce((a, x) => a + x.up, 0) / billed;
+    const unbilled = near(
+      unitsOf(g) - g.lines.reduce((a, l) => a + l.billed, 0)
+    );
+    // `sent` has these already: of the units a bill is for, those kept.
+    let rest = near(billed - Math.max(0, near(g.sent - unbilled)));
+    const lacks: { n: number; add: (n: number) => void }[] = [];
+    const at = (most: number, has: number, put: (n: number) => void) => {
+      const n = Math.max(0, Math.min(rest, most));
+      rest = near(rest - n);
+      const lack = (n * each - has) * Math.sign(amount);
+      if (lack > 0) lacks.push({ n: lack, add: put });
+    };
+    for (const [place, n] of there(r, goods)) {
+      const s = onStock(place);
+      at(n, s.has, s.add);
+    }
+    const onCost = (account: string, most: number) => {
+      const has = costs[kind].get(JSON.stringify([goods, account])) ?? 0;
+      at(most, has, (n) => addCost(kind, goods, account, year, n));
+    };
+    for (const [account, n] of issuedOf(r, goods)) onCost(account, n);
+    onCost(cost, rest);
+    const all = lacks.reduce((a, x) => a + x.n, 0);
+    for (const x of lacks) x.add((amount * x.n) / all);
+  }
+
+  /** Whether no other goods are in the average of the receipt's. */
+  function isAlone(receipt: string, goods: string): boolean {
+    return [...at].every(([place, pieces]) => {
+      const [item, , batch] = place.split('\u0000');
+      return (
+        goodsKey(item, batch) !== goods ||
+        pieces.every((p) => !(p.units > 0) || p.receipt === receipt)
+      );
+    });
   }
 
   /** `went` at average cost: the price and the bills' part of the pool. */
@@ -494,6 +640,7 @@ export async function walk(
     );
     const took: Pool = { ...emptyPool(), units };
     const change = sign === 1 ? -1 : 1;
+    let carries: Carried | null = null;
     if (sign === -1 && pair) {
       const was = moving.get(pair);
       if (!was?.units) return cantGoods(goods, 'unclear');
@@ -530,6 +677,12 @@ export async function walk(
         const mine = paid(g.sent) - paid(near(g.sent - units));
         took.up = billed ? (up / billed) * mine : 0;
         if (billed) took.whole = partOf(wholeOf(g), mine / billed);
+        const never = near(units - mine);
+        if (never > 0 && !g.notes.length) carries = carriedBy(e, g, never);
+        if (carries) {
+          took.up += carries.up;
+          for (const [y, n] of carries.whole) add(took.whole, y, n);
+        }
       }
       took.latest = latest;
     } else {
@@ -540,6 +693,7 @@ export async function walk(
       took.whole = partOf(pool.whole, part);
     }
     addPool(pool, took, change);
+    if (carries) await spread(e, carries);
     if (sale && sign === 1) addPool(sale.took, took);
     if (account === 'moved' || (pair && sign === 1)) {
       const k = pair ?? `${e.referenceName}\u0000${goods}`;
@@ -556,10 +710,10 @@ export async function walk(
       const year = await later(e.date, e.date);
       add(r.cost, `${account}\u0000${year}`, sign * extra);
       if (pair) return;
-      add(r.right.cost, `${account}\u0000${year}`, sign * took.up);
+      addCost('right', goods, account, year, sign * took.up);
       // In the later of the bill's year and the year they left.
       for (const [y, n] of took.whole)
-        add(r.whole.cost, `${account}\u0000${y > year ? y : year}`, sign * n);
+        addCost('whole', goods, account, y > year ? y : year, sign * n);
     }
   }
 
@@ -638,13 +792,21 @@ export async function walk(
 
   /** A unit's part of the bills that come before `e`, or after it, by day. */
   function upBy(p: Piece, e: ValuedEntry, before: boolean): number {
-    const l = lineOf(p, goodsKey(e.item, e.batch));
-    if (!l?.billed) return 0;
+    const goods = goodsKey(e.item, e.batch);
+    const l = lineOf(p, goods);
+    // The average knows no lines.
+    const lines = average
+      ? receipts.get(p.receipt)?.goods.get(goods)?.lines
+      : l;
+    const all = [lines ?? []].flat();
+    const billed = all.reduce((a, x) => a + x.billed, 0);
+    if (!billed) return 0;
     if (p.up !== undefined) return before ? p.up : 0;
     return (
-      l.puts
+      all
+        .flatMap((x) => x.puts)
         .filter((x) => isEarlier(x, e) === before)
-        .reduce((a, x) => a + x.up, 0) / l.billed
+        .reduce((a, x) => a + x.up, 0) / billed
     );
   }
 

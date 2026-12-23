@@ -283,7 +283,10 @@ export async function receiptBilling(
         e.date,
         e.posted || undefined
       );
-      for (const [k, q, value, marked] of await returnedOf(fyo, e.name)) {
+      for (const [k, q, value, marked, never] of await returnedOf(
+        fyo,
+        e.name
+      )) {
         const s = out.get(k);
         if (!s) continue;
         const p = perUnit.get(k) ?? zero;
@@ -301,7 +304,10 @@ export async function receiptBilling(
             ? Math.max(0, units(rest - s.unbilled))
             : 0
           : Math.max(0, units(off.sub(its).float / p.float));
-        const billed = Math.min(rest, Math.max(told, units(marked - noted)));
+        const billed =
+          never === null
+            ? Math.min(rest, Math.max(told, units(marked - noted)))
+            : Math.max(0, units(rest - never));
         const atRate = units(rest - billed);
         s.noted = units(s.noted - noted);
         s.notedOff = s.notedOff.sub(its);
@@ -459,8 +465,11 @@ export function keptOf(
 async function returnedOf(
   fyo: Fyo,
   name: string
-): Promise<[string, number, Money, number][]> {
-  const by = new Map<string, { q: number; v: Money; noted: number }>();
+): Promise<[string, number, Money, number, number | null][]> {
+  const by = new Map<
+    string,
+    { q: number; v: Money; noted: number; never: number | null }
+  >();
   for (const r of (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
     fields: ['item', 'batch', 'quantity', 'value', 'lots'],
     filters: {
@@ -471,14 +480,18 @@ async function returnedOf(
     const q = Number(r.quantity);
     if (!(q < 0)) continue;
     const k = keyOf(String(r.item), r.batch);
-    const at = by.get(k) ?? { q: 0, v: fyo.pesa(0), noted: 0 };
+    const at = by.get(k) ?? { q: 0, v: fyo.pesa(0), noted: 0, never: null };
     // Issue 323: how many of them a note had taken back.
-    for (const l of parseLots(r.lots) ?? []) at.noted += l.noted ?? 0;
+    // Issue 346: and how many no bill was for, when it says so.
+    for (const l of parseLots(r.lots) ?? []) {
+      at.noted += l.noted ?? 0;
+      if (l.never !== undefined) at.never = (at.never ?? 0) + l.never;
+    }
     at.q += -q;
     at.v = at.v.add(fyo.pesa(String(r.value ?? 0)).abs());
     by.set(k, at);
   }
-  return [...by].map(([k, x]) => [k, x.q, x.v, x.noted]);
+  return [...by].map(([k, x]) => [k, x.q, x.v, x.noted, x.never]);
 }
 
 /** An invoice's units on 3389, per item and batch. */

@@ -21,6 +21,9 @@
  *
  * Issue 323: a debit note's units still in stock keep their value until they
  * go back, so none of its amounts are for them. It says how many there are.
+ *
+ * Issue 346: goods that no bill was for carry a part of one that is for units
+ * the company keeps. When some of those are gone, it goes to their cost.
  */
 import { computed } from 'vue';
 import { amt } from '../lib/format';
@@ -221,10 +224,22 @@ const lead = computed(() => {
           }}
         </li>
       </ul>
+      <p
+        v-if="discount.kind === 'return' && discount.carried"
+        class="mt-1 text-sm"
+        data-test="receipt-discount-carried"
+      >
+        {{
+          t(
+            `receiptDiscount.${
+              discount.vat ? 'vatCarried' : 'carried'
+            }${posted()}`,
+            { amount: amt(discount.carried, currency) }
+          )
+        }}
+      </p>
       <ul
-        v-else-if="
-          !discount.kind && (discount.corrects || discount.rows.length > 1)
-        "
+        v-if="!discount.kind && (discount.corrects || discount.rows.length > 1)"
         class="mt-1 list-disc pl-4 text-sm"
         data-test="receipt-discount-rows"
       >

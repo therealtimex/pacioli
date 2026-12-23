@@ -67,6 +67,23 @@ export default defineEntry({
         ]),
     },
     {
+      id: 'carried',
+      kind: 'other',
+      label: 'Goods never billed go back, some billed ones sold',
+      render: () =>
+        note({ vat: true, kind: 'return', carried: '20000.00' }, [
+          {
+            ...row,
+            units: 4,
+            left: 0,
+            unbilled: 4,
+            billed: 0,
+            rate: '100000.00',
+            net: '110000.00',
+          } as typeof row,
+        ]),
+    },
+    {
       id: 'long',
       kind: 'long',
       label: 'Long names (wraps at 390)',

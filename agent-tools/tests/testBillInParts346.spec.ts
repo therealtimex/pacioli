@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return */
 /**
  * Issue 346: a supplier bills one delivery in parts, and goods are sold, used,
- * moved and brought back in between. After each bill every place has what the
- * rule says, the posted bill reads as its draft did, and once all is billed
- * each unit has its VAT once, wherever it is. Synthetic (shared rule 9).
+ * moved, brought back and sent back to the supplier in between. After each
+ * bill every place has what the rule says, the posted bill reads as its draft
+ * did, and once all is billed each unit has its VAT once, wherever it is; the
+ * list of goods in the wrong place names none. Synthetic (shared rule 9).
  */
 import test from 'tape';
 import type { Doc } from 'fyo/model/doc';
@@ -14,6 +15,7 @@ import {
   receiptDiscountParts,
 } from 'models/inventory/receiptDiscount';
 import { receiptEvents } from 'models/inventory/receiptEvents';
+import { wrongAmounts } from 'models/inventory/wrongAmounts';
 import { Any, closeAll } from './vatCompany287';
 import { day as goodsDay, goods, METHODS } from './vatGoods287';
 
@@ -29,25 +31,38 @@ const random = (from: number) => {
 const [first, end] = (process.env.HISTORIES ?? '1-12').split('-').map(Number);
 const methods = METHODS.filter((m) => m === (process.env.METHOD ?? m));
 
-const told = (parts: ReceiptDiscountPart[]) =>
-  parts
-    .filter((p) => p.units)
-    .map((p) =>
-      JSON.stringify([
-        p.index,
-        p.left ? p.location : '',
-        p.lot ?? '',
-        p.units,
-        p.left,
-        ...[p.discount, p.inStock, p.sold, p.back].map((m) => m.float),
-        (p.issued ?? []).map((x) => [x.account, x.amount.float]),
-      ])
-    )
-    .sort();
+/** Rows for goods that are gone, added up: a posted bill may have them apart. */
+const told = (parts: ReceiptDiscountPart[]) => {
+  const rows = new Map<string, number[]>();
+  for (const p of parts.filter((x) => x.units)) {
+    const key = JSON.stringify([p.index, p.left ? p.location : '', p.lot]);
+    const amounts = [p.units, p.left].concat(
+      [p.discount, p.inStock, p.sold, p.back].map((m) => m.float)
+    );
+    const was = rows.get(key);
+    rows.set(key, was ? was.map((n, i) => n + amounts[i]) : amounts);
+  }
+  const issued = parts.flatMap((p) =>
+    (p.issued ?? []).map((x) => [x.account, x.amount.float])
+  );
+  return [...[...rows].map((r) => JSON.stringify(r)), ...issued].sort();
+};
 
-for (const method of methods)
-  test(`${method}: billed in parts, each unit has its VAT once`, async (t) => {
-    const g = (await goods(method, 'household')) as Any;
+/** What a bill puts on each unit: its VAT, or a discount off it. */
+const KINDS = [
+  { kind: 'household', what: 'VAT', up: 10000, line: {} },
+  {
+    kind: 'tt133',
+    what: 'discount',
+    up: -10000,
+    line: { itemDiscountPercent: 10 },
+  },
+] as const;
+
+const runs = methods.flatMap((method) => KINDS.map((k) => ({ method, ...k })));
+for (const { method, kind, what, up, line } of runs)
+  test(`${method}: billed in parts, each unit has its ${what} once`, async (t) => {
+    const g = (await goods(method, kind)) as Any;
     let was: Record<string, number> = {};
     for (let k = first; k <= end; k++) {
       const r = random(k);
@@ -71,6 +86,7 @@ for (const method of methods)
       )) as Doc;
       const said: string[] = [];
       let toBill = 10;
+      let sent = 0;
       const bill = async (day: string, n: number) => {
         toBill -= n;
         said.push(`bill ${n}`);
@@ -86,6 +102,7 @@ for (const method of methods)
           rate: 100000,
           tax: 'VAT-10-IN',
           quantity: n,
+          ...line,
         });
         await doc.sync();
         const draft = told(await receiptDiscountParts(doc));
@@ -102,7 +119,7 @@ for (const method of methods)
           parts
             .places()
             .filter(is)
-            .reduce((n, p) => n + p.units * 100000 + p.billed * 10000, 0);
+            .reduce((n, p) => n + p.units * 100000 + p.billed * up, 0);
         const now = await g.balances('632', '6422', '1561');
         const of = (n: string) => (now[n] ?? 0) - (was[n] ?? 0);
         const got = [
@@ -134,6 +151,20 @@ for (const method of methods)
         const n = upTo(3);
         if (toBill && r() < 0.35) {
           await bill(day, Math.min(toBill, 1 + upTo(5)));
+          continue;
+        }
+        // Every second history has goods that no bill was for sent back.
+        if (k % 2 === 0 && toBill && r() < 0.25) {
+          const units = Math.min(n, toBill);
+          try {
+            await g.sendBack(receipt, a, day, units);
+          } catch {
+            continue; // Not so many there.
+          }
+          toBill -= units;
+          sent += units;
+          said.push(`send back ${units}`);
+          await check();
           continue;
         }
         const from = sold.find((s) => s.left > 0);
@@ -184,10 +215,17 @@ for (const method of methods)
       const all = places.reduce((n, p) => n + p.billed, 0);
       t.ok(
         !uneven.length &&
-          Math.abs(all - 10) < 1e-3 &&
+          Math.abs(all - (10 - sent)) < 1e-3 &&
           Math.abs((now['3389'] ?? 0) - (was['3389'] ?? 0)) < 1,
         `${k}: ${said.join(', ')}: every unit once, 3389 at 0`
       );
+      const named = (await wrongAmounts(g.fyo)).filter((w) =>
+        w.receipts.includes(receipt.name!)
+      );
+      if (!late && named.some((w) => !w.cant))
+        t.fail(`${k}: ${said.join(', ')}: named ${JSON.stringify(named)}`);
+      if (named.length)
+        t.comment(`${k}: ${said.join(', ')}: ${named[0].cant ?? 'an amount'}`);
       // What is left sells at its one cost.
       for (const at of [g.location, 'Kho 2'] as string[]) {
         const left = places
@@ -197,7 +235,7 @@ for (const method of methods)
           const before = (await g.balances('632'))['632'] ?? 0;
           await g.ship(a, '2026-12-20', 1, at);
           const cost = ((await g.balances('632'))['632'] ?? 0) - before;
-          if (!late && Math.abs(cost - 110000) > 4)
+          if (!late && Math.abs(cost - 100000 - up) > 4)
             t.fail(`${k}: ${said.join(', ')}: one from ${at} costs ${cost}`);
         }
       }

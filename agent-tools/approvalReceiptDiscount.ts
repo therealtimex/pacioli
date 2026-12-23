@@ -14,6 +14,7 @@ import {
   ReceiptDiscountPart,
   receiptDiscountParts,
   receiptLineAmounts,
+  receivedNotBilledAccount,
 } from 'models/inventory/receiptDiscount';
 import type { IssuedAmount, MadeAmount } from 'models/inventory/receiptUnits';
 import {
@@ -255,12 +256,19 @@ async function withReceiptReturn(
     });
   }
   if (!rows.length) return {};
+  // Issue 346: what they carried of a bill, for goods sold or used.
+  const account = receivedNotBilledAccount(fyo);
+  const carried = (account ? await doc.carriedOn(account) : []).reduce(
+    (a, x) => a.add(x.amount),
+    fyo.pesa(0)
+  );
   return {
     receiptDiscount: {
       receipt: String(doc.returnAgainst),
       posted: Boolean(doc.submitted),
       kind: 'return',
       ...(vat ? { vat: true as const } : {}),
+      ...(carried.isZero() ? {} : { carried: moneyToString(carried.abs()) }),
       rows,
     },
   };

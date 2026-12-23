@@ -41,7 +41,7 @@ export const issuedPlace = (to: IssuedTo) =>
 /**
  * Per `item\u0000batch` of `receipt`, its units' events. Not in it when they
  * can't be told: an outflow without its lots, or a debit note of these goods
- * (issue 343 refuses a bill in parts beside one). `except`: the bill that asks; `toDate`: only
+ * (issue 343 refuses a bill in parts beside one). `except`: the document that asks; `toDate`: only
  * what is dated so far.
  */
 export async function receiptEvents(
@@ -81,9 +81,10 @@ export async function receiptEvents(
         unknown.add(key);
   }
 
-  const entries = (await valuedEntries(fyo, opts.toDate, items)).filter(
-    (e) => e.quantity
+  const all = (await valuedEntries(fyo, opts.toDate, items)).filter(
+    (e) => e.referenceName !== opts.except
   );
+  const entries = all.filter((e) => e.quantity);
   const movements = await movementsOf(fyo, [
     ...new Set(
       entries
@@ -94,6 +95,18 @@ export async function receiptEvents(
   const times = await postedAt(fyo, bills);
   const returns = await returnedShipments(fyo);
   const steps: { at: string; run: () => void | Promise<void> }[] = [];
+  /** Places where a bill's entry says which units it is for. */
+  const named = new Set<string>();
+  for (const e of all)
+    for (const l of e.quantity ? [] : e.lots ?? [])
+      if (l.at)
+        steps.push({
+          at: e.created,
+          run: () => {
+            const place = stockPlace(e.location, l.source);
+            named.add(`${e.item}\u0000${e.batch}\u0000${place}`);
+          },
+        });
 
   /** Units in stock by place, sold by place, and billed so far. */
   const held = new Map<string, number>();
@@ -178,8 +191,15 @@ export async function receiptEvents(
         if (sourceOf(ModelNameEnum.PurchaseReceipt, e.lot) !== own) return;
         const never = Math.min(-e.quantity, Math.max(0, open.get(key) ?? 0));
         const billed = round(-e.quantity - never);
-        const from = { place: at(own), day: e.date };
-        tell(key, { kind: 'returned', units: never, ...from });
+        const marked = e.lots?.some((l) => l.never !== undefined);
+        const from = {
+          place: at(own),
+          day: e.date,
+          apart: marked || named.has(id(own)),
+        };
+        const old = !marked;
+        const of = e.referenceName;
+        tell(key, { kind: 'returned', units: never, old, of, ...from });
         tell(key, { kind: 'billedBack', units: billed, ...from });
         add(held, id(own), e.quantity);
         add(open, key, -never);

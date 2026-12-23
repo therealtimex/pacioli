@@ -194,10 +194,12 @@ export async function wrongAmounts(
   const cost = String(fyo.singles.InventorySettings?.costOfGoodsSold ?? '');
   const followed = new Map<string, Map<string, number>>();
   for (const p of parts) {
-    const r = receipts.get(receiptOf(p.referenceName) ?? '');
+    const r = receipts.get(p.sentBack ?? receiptOf(p.referenceName) ?? '');
     if (!r) continue;
     r.rows++;
     const amount = p.amount.float;
+    // Issue 346: a goods return took it off 3389.
+    if (p.sentBack) r.open -= amount;
     const { went } = p.out;
     const isMoved = (key: string) =>
       r.moved.set(
@@ -216,6 +218,13 @@ export async function wrongAmounts(
       const place = placeOf({ item, location: p.out.location, batch });
       add(r.booked, place, amount);
       isMoved(place);
+      continue;
+    }
+    // It is in the return's own year, for goods of an earlier one too.
+    const billed = r.goods.get(goodsKey(p.item, p.batch))?.lines ?? [];
+    const years = [left, ...billed.map((l) => l.year)].sort();
+    if (p.sentBack && !average) {
+      add(r.cost, `${to}\u0000${years[years.length - 1]}`, amount);
       continue;
     }
     if (left > from) isMoved(`${to}\u0000${left}`);

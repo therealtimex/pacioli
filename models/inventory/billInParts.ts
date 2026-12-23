@@ -101,10 +101,11 @@ export async function partsBesideBills(
 }
 
 /** What one line of `asked` units puts in each place. */
-function partsOf(
+export function partsOf(
   fyo: Fyo,
   receipt: string,
-  line: ReceiptLineDiscount,
+  line: Pick<ReceiptLineDiscount, 'index' | 'row' | 'item' | 'discount'> &
+    Partial<ReceiptLineDiscount>,
   placed: PlacedBill,
   by: {
     key: string;
@@ -267,7 +268,7 @@ export async function inPartsUnknown(
 }
 
 /** Whether each bill in `events` posted where the rule puts it. */
-async function isAsPlaced(
+export async function isAsPlaced(
   fyo: Fyo,
   events: UnitEvent[],
   key: string,
@@ -324,8 +325,8 @@ async function isAsPlaced(
 const isMade = (place: string) => place.startsWith('["made"');
 
 /**
- * Per outflow (`outOf`), the units each bill of `receipt` is for, by the rule:
- * bill, then `item\u0000batch`. At average cost a sale takes a part of the
+ * Per outflow (`outOf`), the units each bill of `receipt` is for, by the rule,
+ * and those that a goods return put a part of a bill on: document, then `item\u0000batch`. At average cost a sale takes a part of the
  * bills before it, so its units aren't billed one after another. Without the
  * goods of which that can't be told.
  */
@@ -340,7 +341,8 @@ export async function goneByRule(
     const parts = new BillParts(valuationMethodOf(fyo));
     for (const e of own) {
       const placed = parts.add(e);
-      if (e.kind !== 'bill' || !placed || !e.of) continue;
+      if ((e.kind !== 'bill' && e.kind !== 'returned') || !placed || !e.of)
+        continue;
       const outs = new Map<string, number>();
       for (const g of placed.gone.values())
         for (const [by, n] of g.outs) outs.set(by, (outs.get(by) ?? 0) + n);

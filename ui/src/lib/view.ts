@@ -185,6 +185,8 @@ export interface ReceiptDiscount {
   kind?: 'note' | 'return';
   /** Issue 287: its VAT is in the goods' cost, less any discount. */
   vat?: true;
+  /** Issue 346: what a return puts on the cost of goods sold or used. */
+  carried?: string;
   rows: {
     item: string;
     location: string;

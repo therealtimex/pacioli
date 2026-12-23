@@ -345,6 +345,51 @@ test('issue 287: the VAT of a bill, added to what its goods cost', async (t) => 
   }
 });
 
+test('issue 346: what a return puts on goods sold or used', async (t) => {
+  const back = {
+    receipt: 'PREC-SYN-1',
+    posted: false,
+    kind: 'return' as const,
+    carried: '20000.00',
+    rows: [
+      {
+        ...row,
+        units: 4,
+        left: 0,
+        discount: '0',
+        inStock: '0',
+        sold: '0',
+        unbilled: 4,
+        billed: 0,
+        rate: '100000.00',
+        net: '110000.00',
+      },
+    ],
+  };
+  const vat = await said({ ...back, vat: true });
+  t.ok(
+    /20,000.* of this goes to the cost of the goods sold or used: it is VAT/.test(
+      vat
+    ),
+    vat
+  );
+  const off = await said({ ...back, posted: true });
+  t.ok(/This took .*20,000.* off the cost of the goods sold/.test(off), off);
+  const without = await said({ ...back, carried: undefined });
+  t.notOk(without.includes('sold or used'), without);
+  for (const lang of ['vi', 'pl'] as const)
+    for (const posted of [false, true])
+      for (const more of [{}, { vat: true as const }]) {
+        const other = await said({ ...back, ...more, posted }, lang);
+        t.ok(
+          other.includes('20') &&
+            !other.includes('receiptDiscount.') &&
+            !/[{}]/.test(other),
+          other
+        );
+      }
+});
+
 test('issue 302: a discount on goods used, made into others, and sold', async (t) => {
   // 100,000 on 10 units: 3 in stock, 4 used, 2 made into others, 1 sold.
   const discount = {

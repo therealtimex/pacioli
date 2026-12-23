@@ -744,7 +744,7 @@ export async function receiptDiscountParts(
 }
 
 /** `x` on the same account, cost centre and project, else as its own. */
-function addIssuedAmount(list: IssuedAmount[], x: IssuedAmount): void {
+export function addIssuedAmount(list: IssuedAmount[], x: IssuedAmount): void {
   const same = list.find(
     (y) =>
       y.account === x.account &&

@@ -8081,6 +8081,14 @@ export default language({
       '{cleared} is in the cost of these goods already: the debit note left it there. For that part, this bill only clears goods received not yet invoiced (3389).',
     'receiptDiscount.cleared':
       '{cleared} of the discount is off the cost of these goods already: the debit note left it so. For that part, this invoice only clears goods received not yet invoiced (3389).',
+    'receiptDiscount.vatCarried':
+      '{amount} of this goes to the cost of the goods sold or used: it is VAT of the units you keep, which the goods sent back carried.',
+    'receiptDiscount.vatCarriedPosted':
+      '{amount} of this went to the cost of the goods sold or used: it is VAT of the units you kept, which the goods sent back carried.',
+    'receiptDiscount.carried':
+      'This takes {amount} off the cost of the goods sold or used: it is discount on the units you keep, which the goods sent back carried.',
+    'receiptDiscount.carriedPosted':
+      'This took {amount} off the cost of the goods sold or used: it is discount on the units you kept, which the goods sent back carried.',
     'receiptDiscount.vatReturn':
       'This return sends back goods received with {receipt}, whose bill added its VAT to what they cost. Units not yet invoiced go back first, at the receipt’s price; then invoiced ones, at the price with their VAT:',
     'receiptDiscount.vatReturnPosted':

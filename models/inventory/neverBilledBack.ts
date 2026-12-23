@@ -1,0 +1,187 @@
+/**
+ * Issue 346: goods that no bill was for go back to the supplier. They leave at
+ * the receipt's price, which is what they stand at on goods received, not yet
+ * invoiced. What they carry of a bill's VAT or discount is for units that
+ * stay, so it goes to their places, by the rule for a bill (billParts.ts).
+ *
+ * As before where that can't be told: a debit note of the receipt, an outflow
+ * without its lots, an earlier bill that isn't where the rule puts it, or a
+ * cancelled one whose VAT a sale has kept.
+ */
+import type { Doc } from 'fyo/model/doc';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
+import { roundHalfAwayFromZero } from 'utils/currency';
+import { storedCalendarDate } from 'utils/dates';
+import { isAsPlaced, partsOf } from './billInParts';
+import { BillParts } from './billParts';
+import type { UnitEvent } from './billParts';
+import { keptGoods } from './keptVat';
+import {
+  receiptDiscountParts,
+  receivedNotBilledAccount,
+} from './receiptDiscount';
+import type { ReceiptDiscountPart } from './receiptDiscount';
+import { receiptEvents, stockPlace } from './receiptEvents';
+import { unitsGone } from './receiptUnits';
+import type { UnitsGone } from './receiptUnits';
+import { decimalsOf, sourceOf, valuationMethodOf } from './valuation';
+
+const round = (n: number) => Math.round(n * 1e6) / 1e6;
+const total = (list: number[]) => round(list.reduce((a, n) => a + n, 0));
+
+interface Story {
+  parts: BillParts;
+  /** Units that came in, less those billed and those sent back before. */
+  open: number;
+  /** What the bills put on the goods, for each unit billed. */
+  each: Money;
+}
+
+export class NeverBilled {
+  private readonly stories = new Map<string, Promise<Story | null>>();
+  private gone?: Promise<UnitsGone>;
+
+  constructor(
+    private readonly doc: Doc,
+    private readonly receipt: string,
+    private readonly items: string[]
+  ) {}
+
+  /**
+   * Of `quantity` units of `key` (`item\u0000batch`), how many no bill was
+   * for; 0 when they go back as before.
+   */
+  async of(key: string, quantity: number): Promise<number> {
+    const story = await this.story(key);
+    return story ? Math.max(0, Math.min(quantity, story.open)) : 0;
+  }
+
+  /** They go back as before after all. */
+  forget(key: string) {
+    this.stories.set(key, Promise.resolve(null));
+  }
+
+  /**
+   * Takes them out of the story: where the part they carry goes. `carried`:
+   * its value where the stock says it (first in, first out). Null when the
+   * two disagree.
+   */
+  async send(line: {
+    index: number;
+    key: string;
+    location: string;
+    never: number;
+    billed: number;
+    carried: Money | null;
+  }): Promise<{ carried: Money; parts: ReceiptDiscountPart[] } | null> {
+    const { fyo } = this.doc;
+    const story = (await this.story(line.key))!;
+    const own = sourceOf(ModelNameEnum.PurchaseReceipt, this.receipt);
+    const from = {
+      place: stockPlace(line.location, own),
+      day: storedCalendarDate(this.doc.date as Date) ?? undefined,
+      apart: true,
+    };
+    const placed = story.parts.add({
+      kind: 'returned',
+      units: line.never,
+      ...from,
+    });
+    story.parts.add({ kind: 'billedBack', units: line.billed, ...from });
+    story.open = round(story.open - line.never);
+    const units = placed
+      ? total([
+          ...[...placed.stock.values()].map((s) => s.units),
+          ...[...placed.gone.values()].map((g) => g.units),
+        ])
+      : 0;
+    const carried =
+      line.carried ??
+      roundHalfAwayFromZero(story.each.mul(String(units)), decimalsOf(fyo));
+    if (!placed || carried.isZero())
+      return carried.isZero() ? { carried, parts: [] } : null;
+    this.gone ??= unitsGone(fyo, this.receipt, this.items);
+    const parts = partsOf(
+      fyo,
+      this.receipt,
+      {
+        index: line.index,
+        row: String(this.doc.name ?? ''),
+        item: line.key.split('\u0000')[0],
+        discount: carried.neg(),
+      },
+      placed,
+      {
+        key: line.key,
+        asked: units,
+        gone: await this.gone,
+        fifo: valuationMethodOf(fyo) === 'FIFO',
+        location: line.location,
+      }
+    );
+    return { carried, parts };
+  }
+
+  private story(key: string): Promise<Story | null> {
+    const own = this.stories.get(key) ?? this.read(key);
+    this.stories.set(key, own);
+    return own;
+  }
+
+  private async read(key: string): Promise<Story | null> {
+    const { fyo } = this.doc;
+    if (!receivedNotBilledAccount(fyo)) return null;
+    const [item] = key.split('\u0000');
+    const events = (
+      await receiptEvents(fyo, this.receipt, [item], { except: this.doc.name })
+    ).get(key);
+    const bills = (events ?? []).flatMap((e) =>
+      e.kind === 'bill' && e.of ? [e.of] : []
+    );
+    if (!events || !bills.length) return null;
+    const load = async (name: string) =>
+      (await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, name)) as Invoice;
+    let all = fyo.pesa(0);
+    for (const name of bills) {
+      const bill = await load(name);
+      if ((await keptGoods(bill, this.receipt)).has(key)) return null;
+      for (const p of await receiptDiscountParts(bill))
+        if (`${p.item}\u0000${p.batch}` === key)
+          all = all.sub(p.discount).add(p.back);
+    }
+    if (all.isZero()) return null;
+    const stored = async (name: string) =>
+      receiptDiscountParts(await load(name));
+    if (!(await isAsPlaced(fyo, events, key, stored))) return null;
+    const { parts } = BillParts.of(valuationMethodOf(fyo), events);
+    const sum = (kind: UnitEvent['kind']) =>
+      total(events.filter((e) => e.kind === kind).map((e) => e.units));
+    return {
+      parts,
+      open: round(sum('in') - sum('returned') - sum('bill')),
+      each: all.div(String(sum('bill'))),
+    };
+  }
+}
+
+/**
+ * At average cost what is for the units that stay at the goods' own place
+ * simply doesn't leave with them: the rest of the parts, and what they leave
+ * with on top of the receipt's price.
+ */
+export function lessItsPlace(
+  { carried, parts }: { carried: Money; parts: ReceiptDiscountPart[] },
+  location: string
+): { leaves: Money; parts: ReceiptDiscountPart[] } {
+  let leaves = carried;
+  const zero = carried.sub(carried);
+  const others = parts.map((p) => {
+    if (p.lot || p.location !== location || p.inStock.isZero()) return p;
+    leaves = leaves.add(p.inStock);
+    const discount = p.discount.sub(p.inStock);
+    return { ...p, discount, inStock: zero, left: 0, placed: undefined };
+  });
+  return { leaves, parts: others.filter((p) => !p.discount.isZero()) };
+}
