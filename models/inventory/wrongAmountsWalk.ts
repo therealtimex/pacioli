@@ -1,0 +1,818 @@
+/**
+ * Follows every unit of the receipts through the stock, by day, for
+ * wrongAmounts.ts: which are gone and where to, and what is left. Read-only.
+ */
+import type { Fyo } from 'fyo';
+import { ModelNameEnum } from 'models/types';
+import { MovementTypeEnum } from './types';
+import { decimalsOf, sourceOf } from './valuation';
+import type { ValuedEntry } from './valuation';
+import { movementsOf } from './wrongAmountsMoves';
+import {
+  add,
+  eachOf,
+  goodsKey,
+  isEarlier,
+  near,
+  ownerOf,
+  placeOf,
+  priceOf,
+  take,
+  unitsOf,
+} from './wrongAmountsParts';
+import type {
+  CantTell,
+  Goods,
+  Line,
+  Piece,
+  Receipt,
+} from './wrongAmountsParts';
+
+export interface Walked {
+  /** Units gone (less than 0: come back), by receipt, goods and line. */
+  gone: {
+    receipt: string;
+    goods: string;
+    line: number;
+    units: number;
+    up?: number;
+    whole?: number;
+    /** Another receipt's units (`owner`). */
+    owned: boolean;
+    /** Null: back to the supplier. */
+    account: string | null;
+    year: string;
+    /** Units that a debit note took off the cost. */
+    credit?: boolean;
+  }[];
+  /** Units there at the end. */
+  left: { place: string; piece: Piece }[];
+  joint: string[][];
+}
+
+interface Sale {
+  entry: ValuedEntry;
+  pieces: Piece[];
+  /** At average cost: what it took from the pool. */
+  took: Pool;
+}
+
+/** At average cost: a place's units, their price and the bills' part. */
+interface Pool {
+  units: number;
+  base: number;
+  /** As this version posts by day: a bill's part from the bill's day on. */
+  up: number;
+  /** The true average: from the receipt on. By the bill's year. */
+  whole: Map<string, number>;
+  /** When the last entry that can change the average was posted. */
+  latest: number;
+}
+const emptyPool = (): Pool => ({
+  units: 0,
+  base: 0,
+  up: 0,
+  whole: new Map(),
+  latest: 0,
+});
+const partOf = (m: Map<string, number>, part: number) =>
+  new Map([...m].map(([k, n]) => [k, n * part]));
+const addPool = (p: Pool, x: Pool, part = 1) => {
+  const same =
+    p.units && Math.abs(p.base / p.units - x.base / x.units) < 1e-6 * p.base;
+  if (!same) p.latest = Math.max(p.latest, x.latest);
+  p.units = near(p.units + x.units * part);
+  p.base += x.base * part;
+  p.up += x.up * part;
+  for (const [year, n] of x.whole) add(p.whole, year, n * part);
+};
+
+/** Follows every unit of the receipts through the stock, by day. */
+export async function walk(
+  fyo: Fyo,
+  entries: ValuedEntry[],
+  receipts: Map<string, Receipt>,
+  later: (a: string, b: string) => Promise<string>,
+  average: boolean
+): Promise<Walked> {
+  const out: Walked = { gone: [], left: [], joint: [] };
+  const at = new Map<string, Piece[]>();
+  const came = new Map<string, number>();
+  const carried = new Map<string, Piece[]>();
+  const sold = new Map<string, Piece[]>();
+  const sales = new Map<string, Sale>();
+  const against = new Map(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
+        fields: ['name', 'returnAgainst'],
+        filters: { submitted: true, cancelled: false },
+      })) as { name: string; returnAgainst: string | null }[]
+    ).map((s) => [s.name, s.returnAgainst])
+  );
+  const movements = await movementsOf(fyo, entries);
+  const cost = String(fyo.singles.InventorySettings?.costOfGoodsSold ?? '');
+  const cant = (pieces: Piece[], why: CantTell) => {
+    for (const p of pieces) {
+      const r = receipts.get(p.receipt);
+      if (r) r.cant ??= why;
+    }
+  };
+  // Units taken out and brought back on one day, on one account: an accountant
+  // gives them another value so. They stay, at what they came back at.
+  const back = new Map<string, number>();
+  const kept = new Map<string, Piece[]>();
+  const pairOf = (e: ValuedEntry, account: string | undefined) =>
+    JSON.stringify([e.date, placeOf(e), account]);
+  for (const e of entries) {
+    const m = movements.get(e.referenceName);
+    if (e.quantity > 0 && m?.type === MovementTypeEnum.MaterialReceipt)
+      add(back, pairOf(e, m.accounts.get(e.name)), e.quantity);
+  }
+  const pools = new Map<string, Pool>();
+  const rows = average ? entries : asOneRow(entries, movements);
+  const poolAt = (place: string) => {
+    const p = pools.get(place) ?? emptyPool();
+    pools.set(place, p);
+    return p;
+  };
+  const moving = new Map<string, Pool>();
+  // Bills and debit notes among the entries, by day.
+  const papers = [...receipts.values()]
+    .flatMap((r) =>
+      [...r.goods].flatMap(([goods, g]) => [
+        ...g.notes.map((n) => ({ ...n, up: 0, isNote: true, r, goods, g })),
+        ...(average
+          ? g.lines
+              .flatMap((l) => l.puts)
+              .map((x) => ({
+                ...x,
+                isNote: false,
+                r,
+                goods,
+                g,
+              }))
+          : []),
+      ])
+    )
+    .sort((a, b) => (isEarlier(a, b) ? -1 : 1));
+  type Paper = typeof papers[number];
+  const turn = (x: Paper) => (x.isNote ? credit(x) : put(x));
+  for (const e of rows) {
+    while (papers.length && isEarlier(papers[0], e))
+      await turn(papers.shift()!);
+    const place = placeOf(e);
+    const goods = goodsKey(e.item, e.batch);
+    const source = sourceOf(e.referenceType, e.referenceName);
+    const here = at.get(place) ?? [];
+    at.set(place, here);
+    const value = e.value.float;
+    if (!e.quantity) {
+      if (e.referenceType !== ModelNameEnum.PurchaseInvoice) continue;
+      const bill = [...receipts.values()].find(
+        (r) =>
+          r.bills.includes(e.referenceName) ||
+          r.notes.some((n) => n.name === e.referenceName)
+      );
+      if (!bill) continue;
+      add(bill.booked, place, value);
+      bill.rows++;
+      continue;
+    }
+    const movement =
+      e.referenceType === ModelNameEnum.StockMovement
+        ? movements.get(e.referenceName)
+        : undefined;
+    if (e.quantity > 0) {
+      if (e.referenceType === ModelNameEnum.PurchaseReceipt) {
+        const r = receipts.get(e.referenceName);
+        // By units: a line with serial numbers has a row for each.
+        const k = `${e.referenceName}\u0000${goods}`;
+        let line = 0;
+        let before = came.get(k) ?? 0;
+        const lines = r?.goods.get(goods)?.lines ?? [];
+        add(came, k, e.quantity);
+        while (line < lines.length - 1 && before >= lines[line].units)
+          before = near(before - lines[line++].units);
+        here.push({
+          receipt: e.referenceName,
+          line,
+          source,
+          units: e.quantity,
+          price: value / e.quantity,
+        });
+        comesIn(e, value);
+        continue;
+      }
+      if (e.referenceType === ModelNameEnum.Shipment) {
+        const from = sold.get(
+          `${against.get(e.referenceName) ?? ''}\u0000${place}`
+        );
+        const back: Piece[] = [];
+        let short = e.quantity;
+        for (const l of e.lots ?? []) {
+          const t = take(from ?? [], l.quantity, (p) => p.source === l.source);
+          back.push(...t.out);
+          short = near(short - l.quantity + t.short);
+        }
+        if (average && short > 0) {
+          const t = take(from ?? [], short, () => true);
+          back.push(...t.out);
+          short = t.short;
+        }
+        // Of a sale from before lots were recorded.
+        if (short > 0)
+          here.push({
+            receipt: '',
+            line: 0,
+            source,
+            units: short,
+            price: value / e.quantity,
+          });
+        // Which of the credited units these are isn't followed.
+        cant(
+          back.filter(
+            (p) => receipts.get(p.receipt)?.goods.get(goods)?.noted.gone
+          ),
+          'returned'
+        );
+        const sale = sales.get(
+          `${against.get(e.referenceName) ?? ''}\u0000${place}`
+        );
+        const mixed =
+          !average && sale && isMixed(sale) ? atAverage(sale, back) : back;
+        if (average && short > 0) cantGoods(goods, 'noLots');
+        if (mixed !== back)
+          out.joint.push(
+            [...sale!.pieces, ...back]
+              .map(ownerOf)
+              .filter((n) => receipts.has(n))
+          );
+        for (const p of mixed) here.push({ ...p });
+        await went(e, mixed, value, -1, cost);
+        continue;
+      }
+      const account = movement?.accounts.get(e.name);
+      const pair = pairOf(e, account);
+      if (movement?.type === MovementTypeEnum.MaterialReceipt) {
+        const t = take(kept.get(pair) ?? [], e.quantity, () => true);
+        const units = near(e.quantity - t.short);
+        const part = units / e.quantity;
+        if (units) {
+          for (const p of t.out) here.push({ ...p, source });
+          const its = { ...e, quantity: units };
+          await went(its, t.out, value * part, -1, account ?? cost, pair);
+        }
+        if (t.short > 0) {
+          const price = value / e.quantity;
+          here.push({ receipt: '', line: 0, source, units: t.short, price });
+          comesIn({ ...e, quantity: t.short }, value * (1 - part));
+        }
+        continue;
+      }
+      const queue = carried.get(`${e.referenceName}\u0000${goods}`) ?? [];
+      const t = take(queue, e.quantity, () => true);
+      for (const p of t.out) here.push({ ...p, source });
+      const from = moving.get(`${e.referenceName}\u0000${goods}`);
+      if (from?.units) addPool(poolAt(place), from, e.quantity / from.units);
+      else comesIn(e, value);
+      if (t.short > 0)
+        here.push({
+          receipt: '',
+          line: 0,
+          source,
+          units: t.short,
+          price: value / e.quantity,
+        });
+      continue;
+    }
+
+    const wants = -e.quantity;
+    if (e.lot) {
+      const lot = sourceOf(ModelNameEnum.PurchaseReceipt, e.lot);
+      const t = take(here, wants, (p) => p.source === lot);
+      const g = receipts.get(e.lot)?.goods.get(goods);
+      if (g) {
+        g.sent = near(g.sent + wants);
+        // Those a note left here go first, at what it credited 3389 with.
+        const noted = Math.min(g.noted.here, wants);
+        g.noted.here = near(g.noted.here - noted);
+        g.noted.back = near(g.noted.back + noted);
+        // They go at the bill's cost; a mixture stays with the others.
+        if (t.out.some((p) => p.up !== undefined)) cant(t.out, 'returned');
+      }
+      // Average cost takes others' units when its own are used up.
+      if (t.short > 0 && average) {
+        take(here, t.short, () => true);
+        if (g?.notes.length) cantGoods(goods, 'returned');
+      } else if (t.short > 0) cant([{ receipt: e.lot } as Piece], 'unclear');
+      await went(e, t.out, value, 1, null);
+      continue;
+    }
+    if (!e.lots?.length) {
+      cant(here, 'noLots');
+      if (average) cantGoods(goods, 'noLots');
+      take(here, wants, () => true);
+      continue;
+    }
+    const pieces: Piece[] = [];
+    let missing = 0;
+    for (const l of e.lots) {
+      const t = take(here, l.quantity, (p) => p.source === l.source);
+      pieces.push(...t.out);
+      // At average cost two may have recorded the same goods, when one was
+      // entered late: the rest is of the first goods there, as in Valuer.
+      if (t.short > 0 && average) missing = near(missing + t.short);
+      else if (t.short > 0) cant([...here, ...t.out], 'unclear');
+    }
+    if (missing) pieces.push(...take(here, missing, () => true).out);
+    if (movement?.type === MovementTypeEnum.MaterialTransfer) {
+      const k = `${e.referenceName}\u0000${goods}`;
+      carried.set(k, [...(carried.get(k) ?? []), ...pieces]);
+      // Its value goes with the units, the bills' part too.
+      await went(e, pieces, value, 1, 'moved');
+      continue;
+    }
+    if (movement && movement.type !== MovementTypeEnum.MaterialIssue) {
+      cant(pieces, 'made');
+      if (average) cantGoods(goods, 'made');
+      continue;
+    }
+    if (e.referenceType === ModelNameEnum.Shipment) {
+      const k = `${e.referenceName}\u0000${place}`;
+      sold.set(k, [...(sold.get(k) ?? []), ...pieces.map((p) => ({ ...p }))]);
+      const sale = sales.get(k) ?? { entry: e, pieces: [], took: emptyPool() };
+      sale.pieces.push(...pieces.map((p) => ({ ...p })));
+      sales.set(k, sale);
+    }
+    const account = movement ? movement.accounts.get(e.name) ?? cost : cost;
+    const pair = pairOf(e, account);
+    const again = movement ? Math.min(wants, back.get(pair) ?? 0) : 0;
+    if (again > 0) {
+      add(back, pair, -again);
+      const stay = take(pieces, again, () => true).out;
+      kept.set(pair, [...(kept.get(pair) ?? []), ...stay]);
+      const its = { ...e, quantity: -again };
+      await went(its, stay, (value * again) / wants, 1, account, pair);
+    }
+    const rest = near(wants - again);
+    if (rest > 0) {
+      const gone = pieces.filter((p) => p.units > 0);
+      const its = { ...e, quantity: -rest };
+      await went(its, gone, (value * rest) / wants, 1, account);
+    }
+  }
+  for (const x of papers) await turn(x);
+  for (const [place, pieces] of at)
+    for (const piece of pieces)
+      if (piece.units > 0) out.left.push({ place, piece });
+  if (average) {
+    for (const [place, p] of pools) {
+      const [item, , batch] = place.split('\u0000');
+      const r = leadOf(goodsKey(item, batch));
+      if (!r) continue;
+      const { units, base } = p;
+      r.right.stock.set(place, { units, base, amount: p.up });
+      const amount = [...p.whole.values()].reduce((a, n) => a + n, 0);
+      r.whole.stock.set(place, { units, base, amount });
+    }
+    // An average is of all receipts of the goods.
+    const of = new Map<string, string[]>();
+    for (const r of receipts.values())
+      for (const k of r.goods.keys()) of.set(k, [...(of.get(k) ?? []), r.name]);
+    out.joint.push(...of.values());
+  }
+  return out;
+
+  /** The receipt that the average's amounts are counted for. */
+  function leadOf(goods: string): Receipt | undefined {
+    return [...receipts.values()].find((r) => r.goods.has(goods));
+  }
+
+  function cantGoods(goods: string, why: CantTell) {
+    const r = leadOf(goods);
+    if (r) r.cant ??= why;
+  }
+
+  function comesIn(e: ValuedEntry, base: number) {
+    const latest = Date.parse(e.created);
+    const goods = goodsKey(e.item, e.batch);
+    const isReceipt = e.referenceType === ModelNameEnum.PurchaseReceipt;
+    const g = isReceipt
+      ? receipts.get(e.referenceName)?.goods.get(goods)
+      : undefined;
+    const whole = g ? partOf(wholeOf(g), e.quantity / unitsOf(g)) : new Map();
+    const units = e.quantity;
+    addPool(poolAt(placeOf(e)), { units, base, up: 0, whole, latest });
+  }
+
+  /** The bills' part of a receipt's goods, by the bills' years. */
+  function wholeOf(g: Goods): Map<string, number> {
+    const out = new Map<string, number>();
+    for (const l of g.lines) if (l.up) add(out, l.year, l.up);
+    return out;
+  }
+
+  /** Units of a receipt still here, by place. */
+  function there(r: Receipt, goods: string): [string, number][] {
+    const [item, batch] = goods.split('\u0000');
+    const found: [string, number][] = [];
+    for (const [place, pieces] of at) {
+      const [i, , b] = place.split('\u0000');
+      if (i !== item || b !== batch) continue;
+      const n = pieces.reduce(
+        (a, p) => (p.receipt === r.name ? a + p.units : a),
+        0
+      );
+      if (n > 0) found.push([place, near(n)]);
+    }
+    return found;
+  }
+
+  /** Units of it issued to each account. */
+  function issuedOf(r: Receipt, goods: string): Map<string, number> {
+    const issued = new Map<string, number>();
+    for (const x of out.gone)
+      if (x.receipt === r.name && x.goods === goods && x.units > 0)
+        if (x.account && x.account !== cost && !x.credit)
+          add(issued, x.account, x.units);
+    return issued;
+  }
+
+  /** Average cost: a bill's part goes on what is here, the rest on the cost. */
+  async function put(x: Paper) {
+    const { r, g, goods } = x;
+    const units = g.lines.reduce((a, l) => a + l.units, 0);
+    const billed = g.lines.reduce((a, l) => a + l.billed, 0);
+    let rest = x.units;
+    const each = x.up / x.units;
+    for (const [place, n] of there(r, goods)) {
+      const k = Math.min(rest, n);
+      poolAt(place).up += each * k;
+      rest = near(rest - k);
+    }
+    rest = near(rest - Math.max(0, near(g.sent - (units - billed))));
+    const year = await later(x.date, x.date);
+    const lead = leadOf(goods)!;
+    const onCost = (account: string, most: number) => {
+      const k = Math.min(rest, most);
+      if (!(k > 0)) return;
+      rest = near(rest - k);
+      add(lead.right.cost, `${account}\u0000${year}`, each * k);
+    };
+    for (const [account, most] of issuedOf(r, goods)) onCost(account, most);
+    onCost(cost, rest);
+  }
+
+  /** `went` at average cost: the price and the bills' part of the pool. */
+  async function wentAverage(
+    e: ValuedEntry,
+    pieces: Piece[],
+    value: number,
+    sign: 1 | -1,
+    account: string | null,
+    pair?: string
+  ) {
+    const goods = goodsKey(e.item, e.batch);
+    const r = leadOf(goods);
+    if (!r) return;
+    const pool = poolAt(placeOf(e));
+    const units = Math.abs(e.quantity);
+    const latest = Date.parse(e.created);
+    const sale = sales.get(
+      `${
+        sign === 1 ? e.referenceName : against.get(e.referenceName) ?? ''
+      }\u0000${placeOf(e)}`
+    );
+    const took: Pool = { ...emptyPool(), units };
+    const change = sign === 1 ? -1 : 1;
+    if (sign === -1 && pair) {
+      const was = moving.get(pair);
+      if (!was?.units) return cantGoods(goods, 'unclear');
+      took.base = (was.base * units) / was.units;
+      took.up = (was.up * units) / was.units;
+      took.whole = partOf(was.whole, units / was.units);
+      took.latest = latest;
+    } else if (sign === -1) {
+      if (!sale?.took.units) return cantGoods(goods, 'noLots');
+      took.base = (sale.took.base * units) / sale.took.units;
+      took.whole = partOf(sale.took.whole, units / sale.took.units);
+      took.up =
+        (sale.took.up * units) / sale.took.units +
+        // Later bills find the units here.
+        pieces.reduce(
+          (a, p) =>
+            a + p.units * (upBy(p, e, true) - upBy(p, sale.entry, true)),
+          0
+        );
+      took.latest = latest;
+    } else if (account === null) {
+      const g = receipts.get(e.lot)?.goods.get(goods);
+      // Of a receipt without a bill: as it was stored.
+      took.base = g ? units * priceOf(g) : Math.abs(value);
+      if (g) {
+        const all = g.lines.reduce((a, l) => a + l.units, 0);
+        const billed = g.lines.reduce((a, l) => a + l.billed, 0);
+        const paid = (n: number) => Math.max(0, near(n - (all - billed)));
+        const up = g.lines
+          .flatMap((l) => l.puts)
+          .filter((x) => isEarlier(x, e))
+          .reduce((a, x) => a + x.up, 0);
+        // `sent` has these already.
+        const mine = paid(g.sent) - paid(near(g.sent - units));
+        took.up = billed ? (up / billed) * mine : 0;
+        if (billed) took.whole = partOf(wholeOf(g), mine / billed);
+      }
+      took.latest = latest;
+    } else {
+      if (pool.latest > latest) cantGoods(goods, 'late');
+      const part = pool.units ? units / pool.units : 0;
+      took.base = pool.base * part;
+      took.up = pool.up * part;
+      took.whole = partOf(pool.whole, part);
+    }
+    addPool(pool, took, change);
+    if (sale && sign === 1) addPool(sale.took, took);
+    if (account === 'moved' || (pair && sign === 1)) {
+      const k = pair ?? `${e.referenceName}\u0000${goods}`;
+      const on = moving.get(k) ?? emptyPool();
+      addPool(on, { ...took, latest });
+      moving.set(k, on);
+    }
+    const extra = Math.abs(value) - took.base;
+    r.rows++;
+    add(r.booked, placeOf(e), -sign * extra);
+    if (account === null) (receipts.get(e.lot) ?? r).open += sign * extra;
+    else if (account === 'moved') moved(e, r, extra);
+    else {
+      const year = await later(e.date, e.date);
+      add(r.cost, `${account}\u0000${year}`, sign * extra);
+      if (pair) return;
+      add(r.right.cost, `${account}\u0000${year}`, sign * took.up);
+      // In the later of the bill's year and the year they left.
+      for (const [y, n] of took.whole)
+        add(r.whole.cost, `${account}\u0000${y > year ? y : year}`, sign * n);
+    }
+  }
+
+  /**
+   * A debit note's units: those sent back already, then those still here,
+   * which keep their value until they go back. Only the rest lowers the cost,
+   * of issued units first.
+   */
+  async function credit(n: Paper) {
+    const { r, g, goods } = n;
+    const units = g.lines.reduce((a, l) => a + l.units, 0);
+    const billed = g.lines.reduce((a, l) => a + l.billed, 0);
+    const back = Math.min(
+      n.units,
+      Math.max(0, near(g.sent - (units - billed) - g.noted.back))
+    );
+    const left = there(r, goods).reduce((a, [, k]) => a + k, 0);
+    const here = Math.min(
+      near(n.units - back),
+      Math.max(0, near(left - g.noted.here))
+    );
+    let rest = near(n.units - back - here);
+    g.noted.back = near(g.noted.back + back);
+    g.noted.here = near(g.noted.here + here);
+    g.noted.gone = near(g.noted.gone + rest);
+    const year = await later(n.date, n.date);
+    const lower = (account: string, most: number) => {
+      const k = Math.min(rest, most);
+      if (!(k > 0)) return;
+      rest = near(rest - k);
+      if (average) {
+        const lead = leadOf(goods)!;
+        for (const x of [lead.right, lead.whole])
+          add(x.cost, `${account}\u0000${year}`, -eachOf(g) * k);
+      }
+      const of = { receipt: r.name, goods, line: 0, owned: false };
+      out.gone.push({ ...of, units: -k, account, year, credit: true });
+    };
+    for (const [account, most] of issuedOf(r, goods)) lower(account, most);
+    lower(cost, rest);
+  }
+
+  function lineOf(p: Piece, goods: string): Line | undefined {
+    return receipts.get(p.receipt)?.goods.get(goods)?.lines[p.line];
+  }
+
+  /** A unit's part of the bills that come before `e`, or after it, by day. */
+  function upBy(p: Piece, e: ValuedEntry, before: boolean): number {
+    const l = lineOf(p, goodsKey(e.item, e.batch));
+    if (!l?.billed) return 0;
+    if (p.up !== undefined) return before ? p.up : 0;
+    return (
+      l.puts
+        .filter((x) => isEarlier(x, e) === before)
+        .reduce((a, x) => a + x.up, 0) / l.billed
+    );
+  }
+
+  /** Whether the sale took units of different cost. */
+  function isMixed({ entry, pieces }: Sale): boolean {
+    const costs = pieces.map((p) => p.price + upBy(p, entry, true));
+    return costs.some((c) => Math.abs(c - costs[0]) > 1e-6);
+  }
+
+  /**
+   * Issue 312's rule: the sale's cost by unit, and each lot's bills since.
+   * What the goods cost has all bills in the sale's average: `whole`.
+   */
+  function atAverage({ entry, pieces }: Sale, back: Piece[]): Piece[] {
+    const units = pieces.reduce((a, p) => a + p.units, 0);
+    const price = pieces.reduce((a, p) => a + p.units * p.price, 0) / units;
+    const up =
+      pieces.reduce((a, p) => a + p.units * upBy(p, entry, true), 0) / units;
+    const goods = goodsKey(entry.item, entry.batch);
+    const allOf = (p: Piece) => {
+      const l = lineOf(p, goods);
+      return p.whole ?? p.up ?? (l?.billed ? l.up / l.billed : 0);
+    };
+    const whole = pieces.reduce((a, p) => a + p.units * allOf(p), 0) / units;
+    const owner = pieces.find((p) => receipts.has(ownerOf(p)));
+    return back.map((p) => ({
+      ...p,
+      price,
+      up: up + upBy(p, entry, false),
+      whole,
+      owner: receipts.has(p.receipt) ? undefined : owner && ownerOf(owner),
+    }));
+  }
+
+  /**
+   * An outflow (`sign` 1) or a customer's return (-1) of `pieces`: what its
+   * value has besides their price is of the bills. `account`: null when they
+   * go back to the supplier, 'moved' when they stay in stock. `pair`: they are
+   * taken out and brought back, so none are gone.
+   */
+  async function went(
+    e: ValuedEntry,
+    pieces: Piece[],
+    value: number,
+    sign: 1 | -1,
+    account: string | null,
+    pair?: string
+  ) {
+    const place = placeOf(e);
+    const goods = goodsKey(e.item, e.batch);
+    const base = pieces.reduce((a, p) => a + p.units * p.price, 0);
+    const extra = Math.abs(value) - base;
+    const of = new Map<string, number>();
+    for (const p of pieces) {
+      const owner = ownerOf(p);
+      const r = receipts.get(owner);
+      if (!r) continue;
+      const l = lineOf(p, goods);
+      const each = p.up ?? (l?.billed ? l.up / l.billed : 0);
+      add(of, owner, p.units * each);
+      if (account !== 'moved' && !pair)
+        out.gone.push({
+          receipt: owner,
+          goods,
+          line: p.owner ? 0 : p.line,
+          units: sign * p.units,
+          up: p.up,
+          whole: p.whole,
+          owned: Boolean(p.owner),
+          account,
+          year: await later(e.date, e.date),
+        });
+    }
+    if (average) return wentAverage(e, pieces, value, sign, account, pair);
+    const least = 10 ** -decimalsOf(fyo) * (pieces.length + 1);
+    if (!of.size && Math.abs(extra) <= least) return;
+    const shares = of.size ? split(of, extra) : behind(place, goods, extra);
+    if (!of.size && !shares) {
+      // Before v0.4.48 a debit note for goods that had left could take its
+      // amount off another receipt's: these left at another price than theirs.
+      for (const r of receipts.values())
+        if (r.goods.has(goods)) r.cant ??= 'unclear';
+      return;
+    }
+    if (!shares) out.joint.push([...of.keys()]);
+    let first = true;
+    for (const name of (shares ?? of).keys()) {
+      const r = receipts.get(name)!;
+      r.rows++;
+      const x = shares ? shares.get(name)! : first ? extra : 0;
+      first = false;
+      add(r.booked, place, -sign * x);
+      if (account === null) r.open += sign * x;
+      else if (account === 'moved') moved(e, r, x);
+      else
+        add(r.cost, `${account}\u0000${await later(e.date, e.date)}`, sign * x);
+    }
+
+    /**
+     * Units of receipts that aren't read take out what the others left behind
+     * in the place, or a part of it: by receipt, when `extra` isn't more.
+     */
+    function behind(
+      place: string,
+      goods: string,
+      extra: number
+    ): Map<string, number> | null {
+      if (sign === -1) return null;
+      const left = new Map<string, number>();
+      let sum = 0;
+      for (const r of receipts.values()) {
+        if (!r.goods.has(goods)) continue;
+        const its = (at.get(place) ?? []).filter((p) => ownerOf(p) === r.name);
+        const right = its.reduce((n, p) => {
+          const l = lineOf(p, goods);
+          return n + p.units * (p.up ?? (l?.billed ? l.up / l.billed : 0));
+        }, 0);
+        const rest = (r.booked.get(place) ?? 0) - right;
+        if (Math.abs(rest) <= least) continue;
+        left.set(r.name, rest);
+        sum += rest;
+      }
+      if (!left.size || sum * extra <= 0) return null;
+      if (Math.abs(sum - extra) <= least + left.size) return left;
+      if (Math.abs(extra) > Math.abs(sum)) return null;
+      // Whose part it is can't be told: they are one line from here on.
+      if (left.size > 1) out.joint.push([...left.keys()]);
+      return new Map([...left].map(([name, n]) => [name, (n * extra) / sum]));
+    }
+  }
+
+  /** The part moved with the units is on the stock where they came in. */
+  function moved(e: ValuedEntry, r: Receipt, x: number) {
+    const to = entries.find(
+      (y) =>
+        y.quantity > 0 &&
+        y.referenceType === e.referenceType &&
+        y.referenceName === e.referenceName &&
+        y.item === e.item &&
+        y.batch === e.batch
+    );
+    if (to) add(r.booked, placeOf(to), x);
+    else r.cant ??= 'unclear';
+  }
+}
+
+/**
+ * Goods with serial numbers have a row for each unit, all at the average of
+ * their document's line: one row here, so that its value is of its units.
+ */
+function asOneRow(
+  entries: ValuedEntry[],
+  movements: Awaited<ReturnType<typeof movementsOf>>
+): ValuedEntry[] {
+  const out: ValuedEntry[] = [];
+  const at = new Map<string, number>();
+  for (const e of entries) {
+    const isReceipt = e.referenceType === ModelNameEnum.PurchaseReceipt;
+    if (!e.serialNumber || !e.quantity || isReceipt) {
+      out.push(e);
+      continue;
+    }
+    const key = JSON.stringify([
+      e.referenceType,
+      e.referenceName,
+      placeOf(e),
+      e.quantity > 0,
+      movements.get(e.referenceName)?.accounts.get(e.name),
+    ]);
+    const i = at.get(key);
+    if (i === undefined) {
+      at.set(key, out.push(e) - 1);
+      continue;
+    }
+    const was = out[i];
+    out[i] = {
+      ...was,
+      quantity: near(was.quantity + e.quantity),
+      value: was.value.add(e.value),
+      lots: was.lots && e.lots && [...was.lots, ...e.lots],
+    };
+  }
+  return out;
+}
+
+/**
+ * What of `extra` is each receipt's: with one, all; with more, those that
+ * have their whole part in it, if just one choice of them gives `extra`.
+ */
+export function split(
+  of: Map<string, number>,
+  extra: number
+): Map<string, number> | null {
+  const all = [...of];
+  if (all.length === 1) return new Map([[all[0][0], extra]]);
+  const with_ = all.filter(([, x]) => Math.abs(x) > 0.5);
+  if (with_.length > 10) return null;
+  const fits: Map<string, number>[] = [];
+  for (let bits = 0; bits < 1 << with_.length; bits++) {
+    const chosen = with_.filter((_, i) => bits & (1 << i));
+    const sum = chosen.reduce((a, [, x]) => a + x, 0);
+    if (Math.abs(sum - extra) > 1 + chosen.length * 0.5) continue;
+    const m = new Map(all.map(([name]) => [name, 0]));
+    for (const [name, x] of chosen) m.set(name, x);
+    const [first] = chosen[0] ?? all[0];
+    m.set(first, m.get(first)! + extra - sum);
+    fits.push(m);
+  }
+  return fits.length === 1 ? fits[0] : null;
+}
