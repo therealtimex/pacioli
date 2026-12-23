@@ -37,6 +37,18 @@ const waits: BeforeItsBill = {
     pl: 'Dokumenty z datą wcześniejszą niż faktura PINV-1002 z 08/12/2026, która jest w tym pakiecie przed nimi: 7. Poproś agenta AI o ponowne zgłoszenie pakietu z tymi dokumentami przed fakturą. W przeciwnym razie część faktury może zostać w niewłaściwym miejscu.',
   },
 };
+/** Issue 333. */
+const passed: BeforeItsBill = {
+  ...dated,
+  date: '2026-12-10',
+  billDate: '2026-12-05',
+  amount: '12000',
+  passed: true,
+  words: {
+    ...dated.words,
+    en: `This document is dated 10/12/2026, before goods that had already gone out or come back when bill ${dated.bill} of 05/12/2026 was entered. If you post this document now, its cost lacks 12,000 đồng of the bill's VAT, and the stock is too high by that amount. Don't approve or post it yet. Have your agent cancel the bill, then ask for a new approval of this document and post it, and then enter the bill again with the same date and VAT, the supplier's bill number and the file. If Pacioli names another document to cancel first, follow its steps, and enter the bill last. The bill gets a new number in Pacioli.`,
+  },
+};
 /** An account may have any name; a document's number is never this long. */
 const long = dated.words.en.replace('632 - Giá vốn hàng bán', LONG_WORD);
 const note = (bills: BeforeItsBill[], lang: 'en' | 'vi' = 'en') =>
@@ -68,6 +80,12 @@ export default defineEntry({
       kind: 'other',
       label: 'In Vietnamese',
       render: () => note([dated], 'vi'),
+    },
+    {
+      id: 'passed',
+      kind: 'other',
+      label: 'Dated after the bill, before goods it counted (issue 333)',
+      render: () => note([passed]),
     },
     {
       id: 'long',

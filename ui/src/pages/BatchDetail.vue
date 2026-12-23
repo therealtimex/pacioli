@@ -118,7 +118,7 @@ import ReceiptDiscountNote from '../components/ReceiptDiscountNote.vue';
 import ControlFindingsNote from '../components/ControlFindingsNote.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
 import NoticeAbove from '../components/NoticeAbove.vue';
-import { billsAbove } from '../lib/beforeItsBill';
+import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import RefundCheckAbove from '../components/RefundCheckAbove.vue';
 import RefundCheckNote from '../components/RefundCheckNote.vue';
 import { tiesRefund } from '../lib/refunds';
@@ -1829,7 +1829,7 @@ const typeName = (
                 !superseded &&
                 batch.beforeItsBill?.length
               "
-              :title="t('beforeItsBill.title')"
+              :title="t(titleKey(batch.beforeItsBill))"
               :text="billsAbove(batch.beforeItsBill, t)"
               target="before-its-bill-heading"
             />

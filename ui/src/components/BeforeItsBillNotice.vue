@@ -6,7 +6,7 @@
  * (agent-tools/beforeItsBill.ts). Display only: the person can still approve.
  */
 import { ref } from 'vue';
-import { SHOWN } from '../lib/beforeItsBill';
+import { SHOWN, titleKey } from '../lib/beforeItsBill';
 import { focusAfter } from '../lib/focusHeading';
 import { session, t } from '../lib/session';
 import type { BeforeItsBill } from '../lib/view';
@@ -34,7 +34,7 @@ const words = (b: BeforeItsBill) => b.words[session.lang] ?? b.words.en;
   <Notice v-if="bills.length" level="attention" data-test="before-its-bill">
     <template #title
       ><span tabindex="-1" data-test="before-its-bill-heading">{{
-        t('beforeItsBill.title')
+        t(titleKey(bills))
       }}</span></template
     >
     <div

@@ -9,7 +9,7 @@ import test from 'tape';
 import { createSSRApp, h } from 'vue';
 import type { DefineComponent } from 'vue';
 import { renderToString } from '@vue/server-renderer';
-import { billsAbove } from '../src/lib/beforeItsBill';
+import { billsAbove, titleKey } from '../src/lib/beforeItsBill';
 import { t as words } from '../src/lib/session';
 import type { BeforeItsBill } from '../src/lib/view';
 import { allNodes, loadSfc, mountPage, settle, textOf } from './sfc';
@@ -109,6 +109,15 @@ test('issue 326: the sentence above the decision names the bills', (t) => {
   t.ok(
     of('A', 'B', 'C', 'D', 'E', 'F', 'G').endsWith('A, B, C, D, E and 2 more.')
   );
+  t.end();
+});
+
+test('issue 333: a draft dated after its bill has its own title', async (t) => {
+  const passed = { ...row, passed: true } as BeforeItsBill;
+  const its = 'Dated before goods that were entered earlier';
+  t.ok((await shown([passed])).text.includes(its));
+  t.notOk((await shown([passed, row])).text.includes(its), 'both: the first');
+  t.equal(words(titleKey([passed])), its);
   t.end();
 });
 

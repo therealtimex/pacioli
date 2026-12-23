@@ -8503,6 +8503,7 @@ export default language({
       'VAT może zostać policzony w koszcie sprzedaży dwa razy. Przed zatwierdzeniem zapytaj księgowego.',
     'keptVat.title': 'VAT z anulowanej faktury',
     'beforeItsBill.title': 'Data wcześniejsza niż faktura wprowadzona wcześniej',
+    'beforeItsBill.titlePassed': 'Data wcześniejsza niż ruch towaru wprowadzony wcześniej',
     'beforeItsBill.above':
       'Po zaksięgowaniu towar z faktury od dostawcy może mieć błędny koszt: {bills}.',
     'beforeItsBill.see': 'Zobacz szczegóły',

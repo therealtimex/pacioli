@@ -249,6 +249,7 @@ export interface BeforeItsBill {
   again?: boolean;
   why?: string;
   goesBack?: boolean;
+  passed?: boolean;
   waits?: boolean;
   words: { en: string; vi: string; pl: string };
   /** In a batch: the documents dated before the bill. */

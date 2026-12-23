@@ -98,7 +98,7 @@ import ReceiptDiscountNote from '../components/ReceiptDiscountNote.vue';
 import ControlFindingsNote from '../components/ControlFindingsNote.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
 import NoticeAbove from '../components/NoticeAbove.vue';
-import { billsAbove } from '../lib/beforeItsBill';
+import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import RefundCheckAbove from '../components/RefundCheckAbove.vue';
 import RefundCheckNote from '../components/RefundCheckNote.vue';
 import TaxChosenNote from '../components/TaxChosenNote.vue';
@@ -1372,7 +1372,7 @@ usePageTitle(() =>
               v-if="
                 !approval.decision && !reader && approval.beforeItsBill?.length
               "
-              :title="t('beforeItsBill.title')"
+              :title="t(titleKey(approval.beforeItsBill))"
               :text="billsAbove(approval.beforeItsBill, t)"
               target="before-its-bill-heading"
             />

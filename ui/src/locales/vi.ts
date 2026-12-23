@@ -7886,6 +7886,7 @@ export default language({
       'Thuế GTGT có thể bị tính hai lần vào giá vốn hàng bán. Hãy hỏi kế toán trước khi duyệt.',
     'keptVat.title': 'Thuế GTGT của hóa đơn đã hủy',
     'beforeItsBill.title': 'Có ngày trước hóa đơn đã nhập trước đó',
+    'beforeItsBill.titlePassed': 'Có ngày trước hàng xuất hoặc trả lại đã nhập trước đó',
     'beforeItsBill.above':
       'Nếu ghi sổ, hàng của hóa đơn mua hàng có thể bị sai giá vốn: {bills}.',
     'beforeItsBill.see': 'Xem chi tiết',

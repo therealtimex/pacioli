@@ -8055,6 +8055,7 @@ export default language({
       'VAT can count twice in the cost of sales. Ask your accountant before you approve.',
     'keptVat.title': 'VAT of a cancelled bill',
     'beforeItsBill.title': 'Dated before a bill that was entered earlier',
+    'beforeItsBill.titlePassed': 'Dated before goods that were entered earlier',
     'beforeItsBill.above':
       'If you post this, goods from a supplier’s bill can have a wrong cost: {bills}.',
     'beforeItsBill.see': 'See the details',
