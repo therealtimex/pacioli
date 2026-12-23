@@ -8,8 +8,8 @@
  * value-only stock entry on the same units (valuation.ts YearMark), so stock
  * and ledger agree on every day.
  *
- * A debit note takes its amount off the goods of its own day (goneGoods.ts), so
- * it has nothing in another year.
+ * Since issue 324 a debit note goes by what is entered too, not by its day: one
+ * entered after goods left in a later year is moved the same way.
  *
  * `yearMovePlan` works the pair out. Read-only: the bill stays as posted.
  */

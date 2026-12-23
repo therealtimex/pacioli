@@ -7579,9 +7579,9 @@ export default language({
     'receiptDiscount.correctionRow':
       "{item} tại {location}: trừ {inStock} vào {left} trên {units} đơn vị còn tồn kho, trừ {sold} vào giá vốn hàng bán",
     'receiptDiscount.note':
-      "Chứng từ trả lại hàng mua này nhận lại {rated} đơn vị hàng nhận theo {receipt} theo giá của phiếu nhập: số hàng đó chưa được trả lại nhà cung cấp theo giá đã trừ chiết khấu. Vì vậy hóa đơn tất toán hàng đã nhận chưa có hóa đơn theo giá đầy đủ, và chiết khấu của chúng được cộng lại vào giá trị hàng: {where}.",
+      "Chứng từ trả lại hàng mua này nhận lại {rated} đơn vị hàng nhận theo {receipt} theo giá của phiếu nhập: số hàng đó chưa được trả lại nhà cung cấp theo giá đã trừ chiết khấu. Vì vậy chứng từ tất toán hàng đã nhận chưa có hóa đơn theo giá đầy đủ, và chiết khấu của chúng được cộng lại vào giá trị hàng: {where}.",
     'receiptDiscount.notePosted':
-      "Chứng từ trả lại hàng mua này đã nhận lại {rated} đơn vị hàng nhận theo {receipt} theo giá của phiếu nhập: số hàng đó chưa được trả lại nhà cung cấp theo giá đã trừ chiết khấu. Vì vậy hóa đơn đã tất toán hàng đã nhận chưa có hóa đơn theo giá đầy đủ, và chiết khấu của chúng đã được cộng lại vào giá trị hàng: {where}.",
+      "Chứng từ trả lại hàng mua này đã nhận lại {rated} đơn vị hàng nhận theo {receipt} theo giá của phiếu nhập: số hàng đó chưa được trả lại nhà cung cấp theo giá đã trừ chiết khấu. Vì vậy chứng từ đã tất toán hàng đã nhận chưa có hóa đơn theo giá đầy đủ, và chiết khấu của chúng đã được cộng lại vào giá trị hàng: {where}.",
     'receiptDiscount.noteFor':
       'Chứng từ trả lại hàng mua này dành cho hàng nhận theo {receipt}.',
     'receiptDiscount.noteForPosted':

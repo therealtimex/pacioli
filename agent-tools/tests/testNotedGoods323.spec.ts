@@ -791,7 +791,9 @@ for (const method of METHODS) {
       t.ok(
         said.includes(
           `First ${posted ? 'cancel' : 'discard the draft'} ${back.name!}, ` +
-            `then cancel ${note.name!}, then this one.`
+            `then cancel ${note.name!}, then this one. If this one did ` +
+            `happen, make it again first. Then make the debit note again, ` +
+            `and its goods' return right after it, each with its own date.`
         ),
         said
       );

@@ -393,7 +393,7 @@ async function afterItsReturns(
   return {
     why: `The goods' return was made from ${invoice.name!}. First ${list(
       steps
-    )}, then cancel ${invoice.name!}, then this one.`,
+    )}, then cancel ${invoice.name!}, then this one. If this one did happen, make it again first. Then make the debit note again, and its goods' return right after it, each with its own date.`,
     told: true,
   };
 }
