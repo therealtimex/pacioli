@@ -59,6 +59,8 @@ export interface UnitsOut {
   /** Issue 301: the document that took them, and the lot they were in. */
   referenceType: string;
   referenceName: string;
+  /** Its stock ledger row. */
+  row: string;
   lot: string;
   /** Where they went. Those issued without an account count as sold. */
   went: 'sold' | 'made' | IssuedTo;
@@ -163,6 +165,7 @@ async function lotUnits(
       units,
       referenceType: e.referenceType,
       referenceName: e.referenceName,
+      row: e.name,
       lot,
       went,
     };

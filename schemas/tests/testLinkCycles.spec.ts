@@ -56,6 +56,8 @@ const ALLOWED: Record<string, string> = {
   SalesInvoice:
     'returnAgainst: a return points at the posted invoice it returns.',
   Shipment: 'returnAgainst: a return points at the posted shipment it returns.',
+  JournalEntry:
+    "yearMoveAfter (#301): a set's later entry points at its first, and the first follows none: JournalEntry.validate refuses an entry that follows itself or one that follows another (assertOneYearMove; testYearMoveEntries301).",
 };
 
 type Field = {

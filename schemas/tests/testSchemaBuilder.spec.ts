@@ -40,8 +40,9 @@ test('Field Counts', function (t) {
   // + remarkEn (Pacioli's English copy of its remark); issue 221:
   // + discountCorrectionOf (the purchase invoice a correction is of); #111
   // piece D (task vn11): + vndRate (a payment's rate from a VND account, as
-  // given); issue 231: + links (the records it is linked to).
-  t.equal(appSchemaMap.JournalEntry.fields?.length, 17);
+  // given); issue 231: + links (the records it is linked to); issue 301:
+  // + yearMoveOf, yearMoveAfter (a bill's part moved to a later year).
+  t.equal(appSchemaMap.JournalEntry.fields?.length, 19);
   // #37: JournalEntryAccount + fixedAsset; #38: + allocationSchedule;
   // #42: + costCenter, project; #90: + donorRestriction; issue 229:
   // + heldTaxOfType, heldTaxOf, heldTaxFrom (generated held-tax lines).

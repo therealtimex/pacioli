@@ -7,6 +7,9 @@
  *    had then: by their stored moment, then as posted. Their costs were
  *    worked out in it;
  * 2. entries posted since, as posted. They hold their day and no time.
+ * Before both: the second entry of a pair that moves a bill's part to a later
+ * year (issue 301). It gives units their value back before they leave that
+ * day, though it is posted after they did.
  *
  * The stored text can't tell the two apart (on a computer in UTC they look
  * the same), so the update's time does: when the patch below ran in this
@@ -23,6 +26,24 @@ export const STOCK_DATES_BY_DAY = 'stockDatesByDay184';
 
 type Row = Record<string, unknown>;
 export type InOrder<T> = T & { calendarDate: string };
+
+/** Issue 301 (valuation's YearMark), as stored or read. */
+const givesBack = (r: Row): boolean => {
+  if (Number(r.quantity ?? 0) !== 0) return false;
+  let lots = r.lots;
+  if (typeof lots === 'string') {
+    if (!lots.includes('"year"')) return false;
+    try {
+      lots = JSON.parse(lots);
+    } catch {
+      return false;
+    }
+  }
+  return (
+    Array.isArray(lots) &&
+    lots.some((l: { year?: { part?: string } }) => l.year?.part === 'second')
+  );
+};
 
 const ms = (v: unknown) =>
   v instanceof Date ? v.getTime() : Date.parse(String(v ?? ''));
@@ -46,6 +67,7 @@ export function inStockOrder<T extends Row>(
         r,
         i,
         day: storedCalendarDate(r.date as string) ?? '',
+        first: givesBack(r) ? 0 : 1,
         group: r.pending ? 2 : since ? 1 : 0,
         // Old rows, and pending ones, stay as given.
         at: since && !r.pending ? at : 0,
@@ -54,6 +76,7 @@ export function inStockOrder<T extends Row>(
     .sort(
       (a, b) =>
         (a.day < b.day ? -1 : a.day > b.day ? 1 : 0) ||
+        a.first - b.first ||
         a.group - b.group ||
         a.at - b.at ||
         a.i - b.i
@@ -84,7 +107,9 @@ export async function stockEntriesInOrder(
   filters: QueryFilter = {}
 ): Promise<InOrder<Row>[]> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
-    fields: [...new Set([...fields, 'name', 'date', 'created'])],
+    fields: [
+      ...new Set([...fields, 'name', 'date', 'created', 'quantity', 'lots']),
+    ],
     filters,
     orderBy: ['date', 'created', 'name'],
     order: 'asc',

@@ -123,6 +123,8 @@ interface Layer {
    * only: a debit note takes its units from these first.
    */
   lowered?: boolean;
+  /** Issue 301: the first entry (YearMark) that changed it. In memory only. */
+  movedBy?: string;
 }
 
 interface KeyState {
@@ -160,6 +162,26 @@ export interface Took {
 export interface LotPart {
   source: string;
   quantity: number;
+  /** Issue 301: on a value-only row of an entry that moves a year's part. */
+  year?: YearMark;
+}
+
+/**
+ * Issue 301: a bill's part for goods that left in a later year is moved there
+ * by two entries. The first changes the value of exactly the units that
+ * leave later: `after` of their lot leave before them. The second, dated in
+ * the later year, changes the same units back before any leaves on its day.
+ * Stored in the row's `lots`, which an older Pacioli keeps.
+ */
+export interface YearMark {
+  /** The first entry's name, on the rows of both. */
+  move: string;
+  /** The bill or debit note: an older Pacioli drops the entry's link to it. */
+  of?: string;
+  part: 'first' | 'second';
+  /** The day these units left, for the stock books. */
+  left?: string;
+  after?: number;
 }
 
 export const parseLots = (value: unknown): LotPart[] | undefined => {
@@ -763,7 +785,8 @@ export class Valuer {
     } else if (opts.lots?.length) {
       // Issue 221: a value-only entry. No units move, so it stays out of the
       // gap and of settle.
-      this.lower(s, opts.lots, value, opts.note);
+      if (opts.lots.some((l) => l.year)) this.moveYear(s, opts.lots, value);
+      else this.lower(s, opts.lots, value, opts.note);
     }
     s.quantity.add(quantity);
     s.value = s.value.add(value);
@@ -852,6 +875,77 @@ export class Valuer {
       });
     });
     this.level(s);
+  }
+
+  /**
+   * Issue 301: a value-only entry of a pair (YearMark). The first changes
+   * units inside their lot, the second only those the first changed. What
+   * finds no units waits as in `lower`, so the stock's value still adds up.
+   */
+  moveYear(s: KeyState, lots: LotPart[], value: Money) {
+    const zero = this.fyo.pesa(0);
+    const parts = lots.filter((l) => l.quantity > 0 && l.year);
+    const units = parts.reduce((a, l) => a + l.quantity, 0);
+    if (!units) return;
+    let given = zero;
+    parts.forEach((part, pi) => {
+      const mark = part.year!;
+      const partValue =
+        pi === parts.length - 1
+          ? value.sub(given)
+          : this.share(value, part.quantity, units);
+      given = given.add(partValue);
+      let skip = mark.part === 'first' ? mark.after ?? 0 : 0;
+      let want = part.quantity;
+      const mine: Layer[] = [];
+      for (let i = 0; i < s.layers.length; i++) {
+        if (isNothing(want, part.quantity)) break;
+        const l = s.layers[i];
+        if (l.source !== part.source || l.quantity <= 0) continue;
+        if (mark.part === 'second' && l.movedBy !== mark.move) continue;
+        if (skip > 0 && !isNothing(skip, part.quantity)) {
+          const passed = takeOf(skip, l.quantity);
+          skip -= passed;
+          if (passed === l.quantity) continue;
+          this.splitOff(s, i, passed);
+          continue;
+        }
+        const take = takeOf(want, l.quantity);
+        if (take < l.quantity) this.splitOff(s, i, take);
+        mine.push(s.layers[i]);
+        want -= take;
+      }
+      const found = isNothing(want, part.quantity)
+        ? part.quantity
+        : part.quantity - want;
+      const here = !mine.length
+        ? zero
+        : found === part.quantity
+        ? partValue
+        : this.share(partValue, found, part.quantity);
+      s.waiting = s.waiting.add(partValue.sub(here));
+      let put = zero;
+      mine.forEach((l, j) => {
+        const p =
+          j === mine.length - 1
+            ? here.sub(put)
+            : this.share(here, l.quantity, found);
+        l.value = l.value.add(p);
+        if (mark.part === 'first') l.movedBy = mark.move;
+        else delete l.movedBy;
+        put = put.add(p);
+      });
+    });
+    this.level(s);
+  }
+
+  /** Splits `quantity` units off the head of layer `i`, as layer `i`. */
+  private splitOff(s: KeyState, i: number, quantity: number) {
+    const l = s.layers[i];
+    const value = this.share(l.value, quantity, l.quantity);
+    s.layers.splice(i, 0, { ...l, quantity, value });
+    l.quantity -= quantity;
+    l.value = l.value.sub(value);
   }
 
   /**
@@ -2088,6 +2182,9 @@ async function lotLoweredSince(doc: Doc): Promise<Map<string, Money>> {
   for (const r of rows.slice(after + 1)) {
     if (Number(r.quantity) !== 0) continue;
     const lots = parseLots(r.lots) ?? [];
+    // Issue 301: what the one entry of a pair changes, the other changes back,
+    // and no sale's cost is different for them.
+    if (lots.some((l) => l.year)) continue;
     const units = lots.reduce((a, l) => a + l.quantity, 0);
     if (!units) continue;
     const perUnit = readMoney(fyo, r, 'value').neg().div(quantityText(units));

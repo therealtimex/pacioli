@@ -26,6 +26,7 @@ import {
   assertNoCorrectionStands,
   assertNoDiscountedReturnStands,
 } from 'models/inventory/receiptDiscountCorrection';
+import { assertNoYearMoveStands } from 'models/inventory/yearMoveEntries';
 
 interface GoneTo {
   account: string;
@@ -163,6 +164,8 @@ export class PurchaseInvoice extends Invoice {
    */
   async assertNothingStands(without?: Set<string>): Promise<void> {
     await assertNoCorrectionStands(this);
+    // Issue 301: nor while entries move a part of it to a later year.
+    await assertNoYearMoveStands(this);
     await assertNoDiscountedReturnStands(this, without);
     await super.assertNothingStands(without);
   }

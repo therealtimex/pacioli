@@ -15,6 +15,14 @@ import {
   removeCorrectionStock,
   writeCorrectionStock,
 } from 'models/inventory/receiptDiscountCorrection';
+import {
+  assertOneYearMove,
+  assertYearMoveCancelOrder,
+  assertYearMoveCurrent,
+  assertYearMoveDeleteOrder,
+  removeYearMoveStock,
+  writeYearMoveStock,
+} from 'models/inventory/yearMoveEntries';
 import { validateFixedAssetLines } from 'models/fixedAssets/fixedAssets';
 import { Fyo, t } from 'fyo';
 import {
@@ -74,6 +82,8 @@ export class JournalEntry extends Transactional {
   /** Pacioli (Spike 04 r2 item 10): set on a revaluation draft. */
   revaluationBasis?: string;
   discountCorrectionOf?: string;
+  yearMoveOf?: string;
+  yearMoveAfter?: string;
   /**
    * Task en1: Pacioli's English copy of the remark it wrote, for a company
    * whose remark language isn't en. userRemark stays the record.
@@ -114,6 +124,8 @@ export class JournalEntry extends Transactional {
    */
   async beforeDelete(): Promise<void> {
     await super.beforeDelete();
+    // Issue 301: a draft that follows it goes first.
+    await assertYearMoveDeleteOrder(this);
     if (this.name) await releasePayrollRunsOf(this.fyo, this.name);
   }
 
@@ -220,6 +232,8 @@ export class JournalEntry extends Transactional {
       await validateJournalReferences(this);
       // Issue 221: one correction of an invoice's discount per invoice.
       await assertOneCorrection(this);
+      // Issue 301: one set of entries per bill.
+      await assertOneYearMove(this);
       // Item 10: also when a revaluation is written as submitted without
       // submit() (beforeSubmit is the usual place).
       if (this.submitted) {
@@ -254,6 +268,8 @@ export class JournalEntry extends Transactional {
     // Issue 221: a correction of an invoice's discount posts only for the
     // split as it is at its day.
     await assertCorrectionCurrent(this);
+    // Issue 301: with the rest of its set, for what the bill has to move now.
+    await assertYearMoveCurrent(this);
   }
 
   async afterSubmit() {
@@ -263,6 +279,8 @@ export class JournalEntry extends Transactional {
     await updateJournalParties(this);
     // Issue 221: a correction's value-only stock entries.
     await writeCorrectionStock(this);
+    // Issue 301: the same for a bill's part moved to a later year.
+    await writeYearMoveStock(this);
   }
 
   // Pacioli (#38): not while a schedule spreading it has posted allocations.
@@ -279,6 +297,8 @@ export class JournalEntry extends Transactional {
     // Issue 221 (verdict v29): not a discount correction while a receipt
     // return that went back at the price less its discount stands.
     await assertNoReturnStandsOnCorrection(this);
+    // Issue 301: a later year's entry goes before the first.
+    await assertYearMoveCancelOrder(this);
   }
 
   async afterCancel() {
@@ -287,11 +307,14 @@ export class JournalEntry extends Transactional {
     await updateJournalParties(this);
     // Issue 221: a correction's stock entries go with it.
     await removeCorrectionStock(this);
+    await removeYearMoveStock(this);
   }
 
   hidden: HiddenMap = {
     householdOwnerMoney: () => !this.householdOwnerMoney,
     discountCorrectionOf: () => !this.discountCorrectionOf,
+    yearMoveOf: () => !this.yearMoveOf,
+    yearMoveAfter: () => !this.yearMoveAfter,
     referenceNumber: () =>
       !(this.referenceNumber || !(this.isSubmitted || this.isCancelled)),
     referenceDate: () =>

@@ -31,6 +31,7 @@ import { unitsGone } from './receiptUnits';
 import { MovementTypeEnum } from './types';
 import { LaterDocument, list, rowsAmong, StockDocument } from './stockWorth';
 import { sourceOf, ValuedEntry, valuedEntries } from './valuation';
+import { YearMoveError } from './yearMoveEntries';
 
 export interface VatReader extends LaterDocument {
   /** The names of those asked about that it read. */
@@ -345,6 +346,7 @@ async function whyItStands(
     return null;
   } catch (e) {
     if (!(e instanceof ValidationError)) throw e;
-    return { why: e.message };
+    // Issue 301: this one names the entries to cancel first, in order.
+    return { why: e.message, told: e instanceof YearMoveError };
   }
 }

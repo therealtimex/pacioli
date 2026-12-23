@@ -200,6 +200,20 @@ export async function validateJournalLinks(entry: Doc): Promise<void> {
       );
     }
 
+    // Issue 301: the same for the bill whose part it moves to a later year,
+    // and for the entry it follows.
+    if (
+      (type === ModelNameEnum.PurchaseInvoice && entry.yearMoveOf === name) ||
+      (type === ModelNameEnum.JournalEntry && entry.yearMoveAfter === name)
+    ) {
+      throw new JournalLinkError(
+        'JOURNAL_LINK_CORRECTS',
+        `${label}: the entry moves a part of a bill to a later year, which ` +
+          `already relates it to ${words}; it isn't linked a second time.`,
+        i
+      );
+    }
+
     const line = settled.get(k);
     if (line !== undefined) {
       throw new JournalLinkError(

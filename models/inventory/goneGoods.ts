@@ -35,6 +35,7 @@ import {
 } from './receiptDiscount';
 import { debitNotesLess } from './receiptDiscountCorrection';
 import { unitsGone } from './receiptUnits';
+import type { UnitsOut } from './receiptUnits';
 import { postedBefore } from './stockOrder';
 import { decimalsOf, valuedEntries } from './valuation';
 import type { ValuedEntry } from './valuation';
@@ -81,6 +82,20 @@ export interface GoneGoodsAmount {
   amount: Money;
 }
 
+/** Issue 301: a document's part for the units one outflow took. */
+export interface GonePart {
+  referenceType: string;
+  referenceName: string;
+  date: string;
+  item: string;
+  batch: string;
+  out: UnitsOut;
+  /** Its units there, and how many of the outflow's come before them. */
+  units: number;
+  before: number;
+  amount: Money;
+}
+
 interface Posted {
   referenceType: string;
   referenceName: string;
@@ -115,9 +130,48 @@ export async function goneGoodsAmounts(
     all.filter((d) => inTime(d.date)).map((d) => d.receipt)
   );
   if (!receipts.size) return [];
+  return (await walk(fyo, all, receipts))
+    .filter((p) => inTime(p.date) && inTime(p.out.date))
+    .map((p) => ({
+      referenceType: p.referenceType,
+      referenceName: p.referenceName,
+      date: p.date,
+      item: p.item,
+      location: p.out.location,
+      leftOn: p.out.date,
+      amount: p.amount,
+    }));
+}
+
+/** Issue 301: the same for one receipt, by outflow, whatever the dates. */
+export async function gonePartsOf(
+  fyo: Fyo,
+  receipt: string
+): Promise<GonePart[]> {
+  const account = receivedNotBilledAccount(fyo);
+  if (!account || !isVietnamCompany(fyo)) return [];
+  const all = await documentsOf(fyo, account);
+  return await walk(fyo, all, new Set([receipt]));
+}
+
+/** The same for every receipt of the company. */
+export async function allGoneParts(fyo: Fyo): Promise<GonePart[]> {
+  const account = receivedNotBilledAccount(fyo);
+  if (!account || !isVietnamCompany(fyo)) return [];
+  const all = await documentsOf(fyo, account);
+  if (!all.length) return [];
+  return await walk(fyo, all, new Set(all.map((d) => d.receipt)));
+}
+
+/** What each document of these receipts put on units gone, by outflow. */
+async function walk(
+  fyo: Fyo,
+  all: Found[],
+  receipts: Set<string>
+): Promise<GonePart[]> {
   const decimals = decimalsOf(fyo);
   const read: ValuedEntry[] = await valuedEntries(fyo);
-  const out: GoneGoodsAmount[] = [];
+  const out: GonePart[] = [];
   for (const receipt of receipts) {
     // Units of the receipt that its earlier bills were for, where each bill's
     // own begin, and how many of those its earlier notes were for.
@@ -125,7 +179,6 @@ export async function goneGoodsAmounts(
     const begins = new Map<string, number>();
     const noted = new Map<string, number>();
     for (const d of all.filter((x) => x.receipt === receipt)) {
-      const { date } = d;
       const doc = await d.load();
       if (!doc.parts.length) continue;
       const { out: gone } = await unitsGone(
@@ -160,14 +213,16 @@ export async function goneGoodsAmounts(
               )
             : p.amount.sub(given);
           given = given.add(amount);
-          if (!inTime(date) || !inTime(x.date) || amount.isZero()) continue;
+          if (amount.isZero()) continue;
           out.push({
             referenceType: doc.referenceType,
             referenceName: doc.referenceName,
-            date,
+            date: d.date,
             item: p.item,
-            location: x.location,
-            leftOn: x.date,
+            batch: p.key.split('\u0000')[1],
+            out: x,
+            units: take,
+            before: passed,
             amount,
           });
         }

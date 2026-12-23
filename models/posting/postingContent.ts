@@ -55,6 +55,9 @@ import { invoiceNowContent } from 'models/baseModels/Invoice/invoiceNow';
  * 11. (issue 265) a Vietnamese cooperative's line: + `cooperativePurpose`, on
  *    an invoice's items and a journal entry's accounts: whom it was for.
  *    Only when set, not shaped, as einvoice.
+ * 12. (issue 301) an entry that moves a bill's part to a later year: +
+ *    `yearMoveOf` and `yearMoveAfter` (models/inventory/yearMoveEntries.ts).
+ *    Only when set, not shaped, as einvoice.
  * Content recorded in an earlier shape is checked in that shape:
  * postingContentInShapeOf drops the listed fields the stored snapshot
  * lacks, and only those (agent-tools/approvals.ts contentMatches).
@@ -385,6 +388,10 @@ function journalEntryContent(doc: Doc): PostingContent {
     ...(doc.householdOwnerMoney
       ? { householdOwnerMoney: str(doc.householdOwnerMoney) }
       : {}),
+    // Issue 301: the bill whose part it moves to a later year, and the entry
+    // it follows, only when set: an approval can't pass to another bill.
+    ...(doc.yearMoveOf ? { yearMoveOf: str(doc.yearMoveOf) } : {}),
+    ...(doc.yearMoveAfter ? { yearMoveAfter: str(doc.yearMoveAfter) } : {}),
     accounts: rows(doc.accounts).map((row) => ({
       account: str(row.account),
       debit: money(row.debit),

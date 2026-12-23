@@ -183,6 +183,24 @@
       "description": "Issue 221 (Vietnam): set by draft_receipt_discount_correction. The purchase invoice, posted before its discount before tax was taken off stock and the cost of goods sold, whose discount this entry clears from goods received not yet invoiced. At submit the split is worked out again; one that no longer matches is refused (RECEIPT_DISCOUNT_STALE)."
     },
     {
+      "fieldname": "yearMoveOf",
+      "label": "Moves Part Of",
+      "fieldtype": "Link",
+      "target": "PurchaseInvoice",
+      "readOnly": true,
+      "section": "References",
+      "description": "Issue 301 (Vietnam): set by the tool that drafts it. The purchase invoice or debit note whose part for goods that left in a later year this entry moves there. Worked out again at submit; one that no longer matches is refused (YEAR_MOVE_STALE)."
+    },
+    {
+      "fieldname": "yearMoveAfter",
+      "label": "Follows",
+      "fieldtype": "Link",
+      "target": "JournalEntry",
+      "readOnly": true,
+      "section": "References",
+      "description": "Issue 301 (Vietnam): on the entry of the later year, the entry of the purchase invoice's own year. They post together, and this one is cancelled first."
+    },
+    {
       "fieldname": "tillSession",
       "label": "Till Session",
       "fieldtype": "Link",
