@@ -264,7 +264,11 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
       receipt ? 'purchase' : 'sales'
     } invoice for a posted ${
       receipt ? 'purchase receipt' : 'shipment'
-    } that was not made from an invoice: its lines (item, unit, quantity, rate, batch), linked to it (backReference), posting to the party's default account. It posts nothing: request_approval, the approver approves, then submit_document. The core's refusals keep their code in details.linkCode: NOT_FOUND, NOT_POSTED, ALREADY_LINKED (made from an invoice, or one exists), NOTHING_TO_INVOICE, VALIDATION_ERROR (a return, or the party has no default account). Issues 256 and 261: goods that came from an order take its line's tax, not the item's. An item has one tax template, and in Vietnam and Singapore a template is for sales or for purchases; a tax for ${
+    } that was not made from an invoice: its lines (item, unit, quantity, rate, batch), linked to it (backReference), posting to the party's default account. It posts nothing: request_approval, the approver approves, then submit_document. The core's refusals keep their code in details.linkCode: NOT_FOUND, NOT_POSTED, ALREADY_LINKED (made from an invoice, or one exists${
+      receipt
+        ? "; the message says when some of it can or can't be billed again"
+        : ''
+    }), NOTHING_TO_INVOICE, VALIDATION_ERROR (a return, or the party has no default account). Issues 256 and 261: goods that came from an order take its line's tax, not the item's. An item has one tax template, and in Vietnam and Singapore a template is for sales or for purchases; a tax for ${
       receipt ? 'sales' : 'purchases'
     } is replaced by the one ${
       receipt ? 'purchase' : 'sales'
@@ -274,7 +278,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
         : 'check which tax the sale takes'
     }, then call again with lineTaxes. The item is never changed.${
       receipt
-        ? " Issue 340, Vietnam: give the supplier's VAT invoice with it, `invoiceSeries`, `invoiceNumber` and `invoiceDate`, as printed: without them the same invoice can be entered again from a list, a claim or by hand. One that is in the books already is refused as CONFLICT, saying what to do. `controlFindings` when the bill looks like another: tell the Human."
+        ? " Issue 343, Vietnam: when the supplier bills units again that a posted debit note took off, call this for the same receipt with the new bill's own series and number: the draft has just those units at the receipt's price, and `billedAgain` names the receipt, the units and the notes (tell the Human). `notBilled`: items left out, and why. At another price, the goods keep the old one and the difference stays on goods received, not yet invoiced: tell the Human that the accountant puts it right. Issue 340, Vietnam: give the supplier's VAT invoice with it, `invoiceSeries`, `invoiceNumber` and `invoiceDate`, as printed: without them the same invoice can be entered again from a list, a claim or by hand. One that is in the books already is refused as CONFLICT, saying what to do. `controlFindings` when the bill looks like another: tell the Human."
         : ' Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees.'
     }`,
     input,
@@ -335,6 +339,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
         ? await vatInvoiceOf(fyo, source, raw, args.partOfInvoice === true)
         : undefined;
       let chosen: ChosenTax[] = [];
+      let notBilled: string[] | undefined;
       const saved = await withDbTransaction(fyo, async () => {
         const drafted = await viaLineTaxes(
           () =>
@@ -354,6 +359,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
           lineTaxes
         );
         chosen = drafted.taxChosen;
+        notBilled = drafted.notBilled;
         await call.attach(drafted.schemaName, drafted.name);
         if (chosen.length) await call.checkpoint({ taxChosen: chosen });
         const doc = await loadDoc(
@@ -375,6 +381,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
             lineTaxes,
             deliveredOn
           )),
+          ...(notBilled ? { notBilled } : {}),
           // Issue 340: as a typed bill's (237): a warning, never a refusal.
           ...(await withControlFindings(fyo, {
             schemaName: invoiceType,
@@ -507,7 +514,7 @@ export const draftStockReturnForNote: WriteTool = {
   name: 'draft_stock_return_for_note',
   kind: 'write',
   description:
-    "#61: after a credit or debit note for stocked goods is posted, draft its goods return: one DRAFT return per shipment (or receipt) that delivered the returned invoice, the latest first, each against its source (returnAgainst) and at its cost (a customer return comes back at its shipment's cost, a purchase return goes out at its receipt's rate). Each is capped at what its source delivered less earlier returns, drafts included. Returns `drafts` (each as a stock document, `returnAgainst` and `isReturn`), `notReturned` (what can't go back, each with its message: a line invoiced and never delivered, a part beyond what was delivered, an item with serial numbers) and `warnings` (OTHER_RETURNS: returns made against those sources by hand, from no note; if one was for this note's goods, the two take them back twice, and only the Human can tell before approving). A call resumed after an interruption (resumed: true) gives its drafts, latest first, with notReturned and warnings null: not repeated, so check the note against get_stock_ledger and other returns of its sources before approving. It posts nothing: request_approval (or request_batch_approval), the approver approves, then submit_document. Refused, with nothing drafted (the core's code in details.linkCode): NOT_FOUND; NOT_POSTED (the note is a draft or cancelled: CONFLICT); ALREADY_RETURNED (its goods are drafted or returned already: CONFLICT); NOTHING_TO_RETURN (no stocked lines, or nothing delivered to return: BUSINESS_RULE_VIOLATION); VALIDATION_ERROR (an invoice that returns none: BUSINESS_RULE_VIOLATION).",
+    "#61: after a credit or debit note for stocked goods is posted, draft its goods return: one DRAFT return per shipment (or receipt) that delivered the returned invoice, the latest first, each against its source (returnAgainst) and at its cost (a customer return comes back at its shipment's cost, a purchase return goes out at its receipt's rate). Each is capped at what its source delivered less earlier returns, drafts included. Returns `drafts` (each as a stock document, `returnAgainst` and `isReturn`), `notReturned` (what can't go back, each with its message: a line invoiced and never delivered, a part beyond what was delivered, units the supplier billed again since, an item with serial numbers) and `warnings` (OTHER_RETURNS: returns made against those sources by hand, from no note; if one was for this note's goods, the two take them back twice, and only the Human can tell before approving). A call resumed after an interruption (resumed: true) gives its drafts, latest first, with notReturned and warnings null: not repeated, so check the note against get_stock_ledger and other returns of its sources before approving. It posts nothing: request_approval (or request_batch_approval), the approver approves, then submit_document. Refused, with nothing drafted (the core's code in details.linkCode): NOT_FOUND; NOT_POSTED (the note is a draft or cancelled: CONFLICT); ALREADY_RETURNED (its goods are drafted or returned already: CONFLICT); NOTHING_TO_RETURN (no stocked lines, or nothing delivered to return: BUSINESS_RULE_VIOLATION); VALIDATION_ERROR (an invoice that returns none: BUSINESS_RULE_VIOLATION).",
   input: noteReturnInput,
   async run(ctx, raw: InferShape<typeof noteReturnInput.shape>, call) {
     const { fyo } = ctx;

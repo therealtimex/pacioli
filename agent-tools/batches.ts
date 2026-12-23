@@ -24,6 +24,7 @@
 import { memberAgreementOf } from './linePurpose';
 import { openingBeside } from './openings';
 import type {
+  BilledAgainView,
   KeptVatView,
   OpeningBesideView,
   PartOfInvoiceView,
@@ -242,6 +243,7 @@ import {
   vatWrongSideOf,
 } from './vatSide';
 import { VatCutNote, vatCutNote } from './vatCut';
+import { billedAgainNote } from './billedAgainNote';
 import { keptVatNote } from './keptVatNote';
 import { VatInCostNote, vatInCostNote } from './vatInCost';
 import { partOfInvoiceNote } from './partOfInvoice';
@@ -2008,6 +2010,11 @@ export async function describeBatch(
   const partsOfInvoices: PartOfInvoiceView[] = [];
   // Issue 330: as the single approval's keptVat.
   const keptVats: ({ schemaName: string; name: string } & KeptVatView)[] = [];
+  // Issue 343: as the single approval's billedAgain.
+  const billedAgains: ({
+    schemaName: string;
+    name: string;
+  } & BilledAgainView)[] = [];
   // Issue 265: as the single approval's distributionSplit, display only.
   const undecidedOrApproved =
     batch.status === 'pending' || batch.status === 'approved';
@@ -2071,6 +2078,8 @@ export async function describeBatch(
         partsOfInvoices.push(part);
       const kept = await keptVatNote(doc);
       if (kept) keptVats.push({ schemaName, name, ...kept });
+      const again = await billedAgainNote(doc);
+      if (again) billedAgains.push({ schemaName, name, ...again });
       const split = undecidedOrApproved
         ? await distributionSplitNote(doc)
         : null;
@@ -2341,6 +2350,7 @@ export async function describeBatch(
     ...(vatsInCost.length ? { vatsInCost } : {}),
     ...(partsOfInvoices.length ? { partsOfInvoices } : {}),
     ...(keptVats.length ? { keptVats } : {}),
+    ...(billedAgains.length ? { billedAgains } : {}),
     ...(distributionSplits.length ? { distributionSplits } : {}),
     ...(memberAgreementsMissing.length ? { memberAgreementsMissing } : {}),
     // Issue 237: how many documents have open control findings; absent

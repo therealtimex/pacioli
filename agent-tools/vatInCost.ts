@@ -13,7 +13,14 @@
  *   - `notTied`: the goods came in with receipts this bill wasn't made from
  *     (an order's bill, a typed one), at another price than the one with VAT;
  *   - `notReceived`: no receipt is known: it has to come in at the price with
- *     VAT, as one made from this bill does.
+ *     VAT, as one made from this bill does;
+ *   - `billed` (issue 343): a receipt of these goods has a bill, and units
+ *     that no bill is for now: they mustn't come in again;
+ *   - `noted` (issue 343): the same for a receipt that was made from its bill:
+ *     `units` that a debit note took off and that didn't go back. Such a
+ *     receipt has the VAT in its price, so this bill clears them by itself;
+ *   - `priceAgain` (issue 343): goods billed again after a debit note, at
+ *     another price than their receipt: they keep their first price.
  * - `earlierYear`: VAT on goods that left in an earlier financial year. It
  *   would be this year's cost, so the owner asks the accountant.
  *
@@ -25,6 +32,12 @@ import type { Money } from 'pesa';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { vatDayOf, vatInCostOf } from 'models/baseModels/Invoice/vatInCost';
 import { fiscalYearOf, previousFiscalYear } from 'models/fiscalYear';
+import { billedAgainBy } from 'models/inventory/billedAgain';
+import {
+  billUnits,
+  EVERY_DAY,
+  receiptBilling,
+} from 'models/inventory/receiptBilling';
 import {
   receiptDiscountParts,
   receiptLineAmounts,
@@ -36,7 +49,9 @@ import { NoDeduction, noDeductionOn, whyNoDeduction } from './vatNotDeducted';
 
 export interface VatLeft {
   item: string;
-  kind: 'price' | 'notTied' | 'notReceived';
+  kind: 'price' | 'priceAgain' | 'notTied' | 'billed' | 'noted' | 'notReceived';
+  /** `noted`: how many of them. */
+  units?: number;
   receipts: string[];
   /** Several receipts fit, and not all of them brought the goods. */
   check: boolean;
@@ -203,11 +218,171 @@ async function otherReceipts(
   };
 }
 
+/** Units of `line`'s goods on each of these documents. */
+async function unitsOn(
+  fyo: Fyo,
+  line: GoodsLine,
+  schemaName: string,
+  parents: string[]
+): Promise<Map<string, number>> {
+  const by = new Map<string, number>();
+  if (!parents.length) return by;
+  for (const l of (await fyo.db.getAllRaw(schemaName, {
+    fields: ['parent', 'batch', 'quantity'],
+    filters: { item: line.item, parent: ['in', parents] },
+  })) as { parent: string; batch: string | null; quantity: unknown }[])
+    if ((l.batch || '') === line.batch)
+      by.set(
+        l.parent,
+        (by.get(l.parent) ?? 0) + Math.abs(Number(l.quantity ?? 0))
+      );
+  return by;
+}
+
+/** Posted returns of these documents: each with the one it returns. */
+async function returnsOf(fyo: Fyo, schemaName: string, names: string[]) {
+  if (!names.length) return [];
+  return (await fyo.db.getAllRaw(schemaName, {
+    fields: ['name', 'returnAgainst'],
+    filters: { returnAgainst: ['in', names], ...LIVE },
+  } as never)) as { name: string; returnAgainst: string }[];
+}
+
+/**
+ * Issue 343: the supplier's receipts made from their bill, with units of a
+ * line's goods that a debit note took off and that didn't go back.
+ */
+async function notedReceipts(doc: Invoice, line: GoodsLine) {
+  const { fyo } = doc;
+  const receipts = (await liveReceipts(fyo, { party: doc.party ?? '' })).filter(
+    (r) => r.backReference
+  );
+  const received = await unitsOn(
+    fyo,
+    line,
+    'PurchaseReceiptItem',
+    receipts.map((r) => r.name)
+  );
+  const own = receipts.filter((r) => received.has(r.name));
+  const bills = [...new Set(own.map((r) => String(r.backReference)))];
+  const notes = await returnsOf(fyo, ModelNameEnum.PurchaseInvoice, bills);
+  if (!notes.length) return null;
+  const names = own.map((r) => r.name);
+  const backs = await returnsOf(fyo, ModelNameEnum.PurchaseReceipt, names);
+  const noted = await unitsOn(
+    fyo,
+    line,
+    'PurchaseInvoiceItem',
+    notes.map((n) => n.name)
+  );
+  const back = await unitsOn(
+    fyo,
+    line,
+    'PurchaseReceiptItem',
+    backs.map((r) => r.name)
+  );
+  const out = { receipts: [] as string[], units: 0 };
+  for (const bill of bills) {
+    const of = own.filter((r) => r.backReference === bill).map((r) => r.name);
+    const off = notes
+      .filter((n) => n.returnAgainst === bill)
+      .reduce((a, n) => a + (noted.get(n.name) ?? 0), 0);
+    const gone = backs
+      .filter((r) => of.includes(r.returnAgainst))
+      .reduce((a, r) => a + (back.get(r.name) ?? 0), 0);
+    const here = of.reduce((a, name) => a + (received.get(name) ?? 0), 0);
+    const open = Math.round((Math.min(off, here) - gone) * 1000) / 1000;
+    if (!(open > 0)) continue;
+    out.receipts.push(...of);
+    out.units += open;
+  }
+  return out.receipts.length ? { ...out, receipts: out.receipts.sort() } : null;
+}
+
+/**
+ * Issue 343: the supplier's receipts of a line's goods that have a posted bill
+ * and units that no bill is for now (never billed, or taken off by a debit
+ * note and not sent back). This bill may be for those.
+ */
+async function openReceipts(doc: Invoice, line: GoodsLine): Promise<string[]> {
+  const { fyo } = doc;
+  const key = `${line.item}\u0000${line.batch}`;
+  const rows = (schemaName: string, parents: string[]) =>
+    unitsOn(fyo, line, schemaName, parents);
+  const receipts = (await liveReceipts(fyo, { party: doc.party ?? '' }))
+    .filter((r) => !r.backReference)
+    .map((r) => r.name);
+  const received = await rows('PurchaseReceiptItem', receipts);
+  if (!received.size) return [];
+  const type = ModelNameEnum.PurchaseInvoice;
+  const bills = (
+    (await fyo.db.getAllRaw(type, {
+      fields: ['name', 'backReference', 'returnAgainst'],
+      filters: { backReference: ['in', [...received.keys()]], ...LIVE },
+    } as never)) as {
+      name: string;
+      backReference: string;
+      returnAgainst: string | null;
+    }[]
+  ).filter((b) => !b.returnAgainst);
+  const names = bills.map((b) => b.name);
+  const notes = await returnsOf(fyo, type, names);
+  const units = await rows('PurchaseInvoiceItem', [
+    ...names,
+    ...notes.map((n) => n.name),
+  ]);
+  const out: string[] = [];
+  for (const [receipt, all] of received) {
+    const own = bills.filter((b) => b.backReference === receipt);
+    if (!own.length) continue;
+    // Only these can have some open: the replay is asked for no other.
+    const billed = own.reduce(
+      (a, b) =>
+        notes
+          .filter((n) => n.returnAgainst === b.name)
+          .reduce(
+            (x, n) => x - (units.get(n.name) ?? 0),
+            a + (units.get(b.name) ?? 0)
+          ),
+      0
+    );
+    if (billed >= all) continue;
+    const s = (await receiptBilling(fyo, receipt, EVERY_DAY)).get(key);
+    if (s && s.unbilled + s.noted > 0) out.push(receipt);
+  }
+  return out.sort();
+}
+
+/**
+ * Issue 343: of `amount`, what a bill at another price leaves on 3389 for
+ * goods billed again: its noted units have their VAT or discount there since
+ * their debit note.
+ */
+async function leftAgain(
+  doc: Invoice,
+  receipt: string,
+  key: string,
+  amount: Money
+): Promise<Money> {
+  const s = (
+    await receiptBilling(doc.fyo, receipt, EVERY_DAY, {
+      schemaName: doc.schemaName,
+      name: doc.name,
+    })
+  ).get(key);
+  if (!s) return amount;
+  const quantity = (doc.items ?? [])
+    .filter((l) => `${l.item ?? ''}\u0000${(l.batch as string) || ''}` === key)
+    .reduce((a, l) => a + Math.abs(Number(l.quantity ?? 0)), 0);
+  return amount.add(billUnits(doc.fyo, s, quantity).off);
+}
+
 /** What the bill leaves on 3389, per item and batch. */
 async function leftOf(doc: Invoice): Promise<VatLeft[]> {
   const out: VatLeft[] = [];
   const seen = new Set<string>();
   const byKey = new Map<string, GoodsLine>();
+  const again = Boolean(await billedAgainBy(doc));
   for (const l of await receiptLineAmounts(doc)) {
     if (l.vat.isZero() || l.raised) continue;
     const row = doc.items?.[l.index];
@@ -216,12 +391,17 @@ async function leftOf(doc: Invoice): Promise<VatLeft[]> {
     if (l.open) {
       if (seen.has(key)) continue;
       seen.add(key);
+      const { receipt } = l.open;
+      const amount = again
+        ? await leftAgain(doc, receipt, key, l.open.amount)
+        : l.open.amount;
+      if (again && amount.isZero()) continue;
       out.push({
         item: l.item,
-        kind: 'price',
-        receipts: [l.open.receipt],
+        kind: again ? 'priceAgain' : 'price',
+        receipts: [receipt],
         check: false,
-        amount: moneyToString(l.open.amount),
+        amount: moneyToString(amount),
       });
       continue;
     }
@@ -257,15 +437,19 @@ async function leftOf(doc: Invoice): Promise<VatLeft[]> {
   }
   for (const line of byKey.values()) {
     const found = await otherReceipts(doc, line);
-    if (!found)
+    if (!found) {
+      const receipts = await openReceipts(doc, line);
+      const noted = receipts.length ? null : await notedReceipts(doc, line);
       out.push({
         item: line.item,
-        kind: 'notReceived',
-        receipts: [],
+        kind: receipts.length ? 'billed' : noted ? 'noted' : 'notReceived',
         check: false,
         amount: null,
+        receipts,
+        ...noted,
       });
-    else if (found.receipts.length)
+    }
+    if (found?.receipts.length)
       out.push({ item: line.item, kind: 'notTied', ...found });
   }
   return out;
@@ -307,6 +491,20 @@ function leftWords(l: VatLeft): string {
     : 'a difference would stay on goods received not yet invoiced (3389)';
   if (l.kind === 'price')
     return `${l.item}: receipt ${names} has another price than this bill, so ${stays}, and the VAT isn't added to the goods. Check both against the supplier's invoice. The bill is wrong: correct it with update_draft_invoice. The receipt is wrong: tell the owner; with their go-ahead discard this bill, cancel the receipt, receive the goods again at the invoice's price, and make the bill from the new receipt with draft_invoice_from_receipt. ${SOLD_FIRST}`;
+  if (l.kind === 'priceAgain')
+    return `${
+      l.item
+    }: this bill has another price than ${names}. If the supplier's bill says so, keep it: don't cancel the receipt. The goods keep their first price, and ${
+      l.amount ?? 'a difference'
+    } stays on goods received not yet invoiced (3389): tell the Human, and ask the accountant where it goes.`;
+  if (l.kind === 'noted')
+    return `${l.item}: the goods came in with ${names}, and a debit note took ${
+      l.units ?? 0
+    } of them off their bill. If this bill is for those, don't receive the goods again. At the first bill's price nothing else is needed; at another price the difference stays on goods received not yet invoiced (3389), for the accountant. Only if these goods came in another delivery that isn't recorded yet, receive them from this bill with draft_receipt_from_invoice once it is posted.`;
+  if (l.kind === 'billed')
+    return `${l.item}: ${names} ${
+      l.receipts.length > 1 ? 'have' : 'has'
+    } a bill already, and units that no bill is for now. If this bill is for those, don't receive the goods again. Its VAT isn't added to them: once it is posted, ask the accountant about what stays on goods received not yet invoiced (3389). Only if these goods came in another delivery that isn't recorded yet, receive them from this bill with draft_receipt_from_invoice once it is posted.`;
   if (l.kind === 'notReceived')
     return `${l.item}: no receipt is known. Once this bill is posted, receive the goods from it with draft_receipt_from_invoice: that takes the price with VAT. A receipt at the price without VAT would leave the VAT on 3389.`;
   if (l.receipts.length === 1)
@@ -360,7 +558,9 @@ export async function vatInCostNote(doc: Doc): Promise<VatInCostNote | null> {
         note.amount
       } posts to the cost, not to 133.`,
       ...left.map(leftWords),
-      ...(left.some((l) => l.kind !== 'notReceived') ? [AGAIN] : []),
+      ...(left.some((l) => l.kind === 'price' || l.kind === 'notTied')
+        ? [AGAIN]
+        : []),
       ...(note.earlierYear
         ? [
             `${note.earlierYear} of the VAT is on goods that left in an earlier financial year, and this bill puts it in this year's cost. Tell the owner to ask the accountant before it is approved.`,

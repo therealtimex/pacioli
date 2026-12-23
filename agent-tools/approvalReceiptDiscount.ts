@@ -9,6 +9,7 @@
  */
 import type { Fyo } from 'fyo';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { billedAgainBy } from 'models/inventory/billedAgain';
 import {
   ReceiptDiscountPart,
   receiptDiscountParts,
@@ -66,7 +67,9 @@ async function discountOf(
   if (doc.isReturn) return withNote(doc);
   const parts = await receiptDiscountParts(doc);
   if (!parts.length) return {};
-  return view(parts, Boolean(doc.submitted));
+  // Issue 343: a bill for units of a debit note has none that went back.
+  const again = Boolean(await billedAgainBy(doc));
+  return view(parts, Boolean(doc.submitted), undefined, again);
 }
 
 /**
@@ -140,7 +143,8 @@ export const wentToView = (p: {
 function view(
   parts: ReceiptDiscountPart[],
   posted: boolean,
-  corrects?: string
+  corrects?: string,
+  again = false
 ): { receiptDiscount: ReceiptDiscount } {
   return {
     receiptDiscount: {
@@ -156,7 +160,9 @@ function view(
         discount: moneyToString(p.discount),
         inStock: moneyToString(p.inStock),
         sold: moneyToString(p.sold),
-        ...(p.back && !p.back.isZero() ? { back: moneyToString(p.back) } : {}),
+        ...(p.back && !p.back.isZero()
+          ? { [again ? 'cleared' : 'back']: moneyToString(p.back) }
+          : {}),
         ...wentToView(p),
       })),
     },

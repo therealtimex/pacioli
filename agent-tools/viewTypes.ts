@@ -104,6 +104,11 @@ export interface ReceiptDiscount {
     /** Issue 221 S3: on units already gone back: stays on 3389. */
     back?: string;
     /**
+     * Issue 343: in the goods' cost already, as a debit note left it there:
+     * it clears what that note put on 3389.
+     */
+    cleared?: string;
+    /**
      * Issues 287, 302: of `sold`, what goes to accounts units were issued to.
      * `notExpense`: the account isn't an expense (242, 2411, 154), so what was
      * made of its balance, a schedule or an asset, doesn't follow by itself.
@@ -879,6 +884,8 @@ export interface ApprovalView {
   vatInCost?: VatInCostView;
   /** Issue 330: VAT a sale kept from a cancelled bill. Display only. */
   keptVat?: KeptVatView;
+  /** Issue 343: units billed again after a debit note. Display only. */
+  billedAgain?: BilledAgainView;
   /** Issue 265: a cooperative's distribution draft. Display only. */
   distributionSplit?: DistributionSplitNoteView;
   /** Issue 265: a sale that counts with a member. Display only. */
@@ -1010,7 +1017,15 @@ export interface VatInCostView {
   /** Goods that would leave something on 3389, each with its way out. */
   left: {
     item: string;
-    kind: 'price' | 'notTied' | 'notReceived';
+    kind:
+      | 'price'
+      | 'priceAgain'
+      | 'notTied'
+      | 'billed'
+      | 'noted'
+      | 'notReceived';
+    /** `noted`: units a debit note took off (issue 343). */
+    units?: number;
     receipts: string[];
     /** Several receipts fit, and not all of them brought the goods. */
     check: boolean;
@@ -1132,6 +1147,17 @@ export interface CashCostView {
   paidBefore: boolean;
   /** What the agent is told; the page has the owner's words. */
   note: string;
+}
+
+/** Issue 343: agent-tools/billedAgainNote.ts, on a bill after a debit note. */
+export interface BilledAgainView {
+  receipt: string;
+  units: { item: string; quantity: number }[];
+  /** The debit notes that took these units off, the oldest first. */
+  notes: string[];
+  /** Bills after such a note, before this one. */
+  before: string[];
+  words: { en: string; vi: string; pl: string };
 }
 
 /** Issue 330: agent-tools/keptVatNote.ts, on the bill entered again. */
@@ -1760,6 +1786,8 @@ export interface BatchView {
   vatsInCost?: ({ schemaName: string; name: string } & VatInCostView)[];
   /** Issue 330: as keptVat, by document. Display only. */
   keptVats?: ({ schemaName: string; name: string } & KeptVatView)[];
+  /** Issue 343: as billedAgain, by document. Display only. */
+  billedAgains?: ({ schemaName: string; name: string } & BilledAgainView)[];
   /** Issue 265: its cooperative distributions. Display only. */
   distributionSplits?: ({
     schemaName: string;
