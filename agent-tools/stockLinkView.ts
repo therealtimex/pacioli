@@ -232,6 +232,13 @@ export async function assertNoPostedInvoiceFrom(fyo: Fyo, doc: Doc) {
 }
 
 /**
+ * Issue 343: whether `invoiceSourceProblem`'s text has its own way on. That of
+ * another bill of a receipt does: discarding could lose a supplier's bill.
+ */
+export const saysWhatToDo = (problem: string) =>
+  !problem.includes(' was made from ');
+
+/**
  * Submit (submit_document, a batch): a linked receipt or shipment still
  * within its invoice, and an invoice made from one still backed by it.
  */
@@ -240,7 +247,11 @@ export async function assertTransferWithinInvoice(fyo: Fyo, doc: Doc) {
   if (source) {
     throw new AgentToolError(
       'BUSINESS_RULE_VIOLATION',
-      `${doc.schemaName} ${source}. Nothing was posted: discard the invoice, or draft one for what was received or shipped.`,
+      `${doc.schemaName} ${source}. Nothing was posted${
+        saysWhatToDo(source)
+          ? ''
+          : ': discard the invoice, or draft one for what was received or shipped'
+      }.`,
       { field: 'name', issues: [{ field: 'name', message: source }] }
     );
   }

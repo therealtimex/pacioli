@@ -139,7 +139,7 @@ for (const method of METHODS) {
     );
     const all = await noted(method, 10, 4);
     t.ok(
-      /bills 5 of .* has 4 that a debit note took off/.test(
+      /bills 5 of .* has 4 left that no bill is for/.test(
         (await refusal(() => all.again(5))) ?? ''
       ),
       'not more than the note took off'

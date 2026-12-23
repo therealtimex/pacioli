@@ -155,6 +155,10 @@ export interface BillableAgain {
 const WITHOUT =
   "Enter the bill without the receipt and don't receive the goods again; if its VAT can't be deducted, ask the accountant about what stays on goods received, not yet invoiced";
 
+/** For a bill of more goods than are left to bill. */
+const TOO_MANY =
+  "If the quantity isn't what the supplier's bill says, correct it. If a debit note took goods off an earlier bill, enter that note first. If these goods are billed already, discard the draft. If the supplier billed more than came in, don't post it for less: ask the supplier or the accountant";
+
 const inPart = (receipt: string, item: string) =>
   `${item}: part of ${receipt} was never billed, so Pacioli can't tell which units a new bill is for. ${WITHOUT}`;
 
@@ -325,13 +329,15 @@ export async function anotherBillProblem(
     if (!noted.has(key)) {
       const before = billed.get(key) ?? 0;
       const left = Math.max(0, units(s.received - before));
+      // `before` is 0 when the others have no line of it on 3389: then this is
+      // its first bill, which isn't counted.
       if (asked > left && before > 0)
-        return `it bills ${asked} of ${item}, and ${receipt} has ${left} left to bill: ${s.received} came in, and ${before} are billed by ${by}. Change the quantity, or discard the draft if its goods are billed already`;
+        return `it bills ${asked} of ${item}, and ${receipt} has ${left} left to bill: ${s.received} came in, and ${before} are billed by ${by}. ${TOO_MANY}`;
       continue;
     }
     const open = units(s.unbilled + s.noted);
     if (asked > open)
-      return `it bills ${asked} of ${item}, and ${receipt} has ${open} that a debit note took off and that didn't go back (billed before by ${by})`;
+      return `it bills ${asked} of ${item}, and ${receipt} has ${open} left that no bill is for (billed before by ${by}). ${TOO_MANY}`;
     if (
       onGoods.has(key) &&
       !(s.never > 0) &&

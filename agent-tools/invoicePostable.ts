@@ -35,7 +35,7 @@ import { invoiceSourceProblem } from 'models/inventory/stockLinkChecks';
 import { ModelNameEnum } from 'models/types';
 import { AgentToolError, SET_DISCOUNT_ACCOUNT } from './errors';
 import { notPostable } from './outflowsPostable';
-import { TRANSFER_OF } from './stockLinkView';
+import { saysWhatToDo, TRANSFER_OF } from './stockLinkView';
 
 export const RETURN_PAST_INVOICE = 'RETURN_PAST_INVOICE';
 export const INVOICE_SOURCE_GONE = 'INVOICE_SOURCE_GONE';
@@ -45,6 +45,7 @@ export interface InvoiceRefusal {
   /** Posting's own words. */
   message: string;
   /** What the agent does about it. */
+  /** What to do; '' when the message says it. */
   fix: string;
   /** DISCOUNT_ACCOUNT_MISSING: the discount, formatted. */
   discount?: string;
@@ -105,7 +106,9 @@ export async function invoiceRefusal(
     ? {
         code: INVOICE_SOURCE_GONE,
         message: `${source}.`,
-        fix: 'Discard it (discard_draft), or draft one for what was received or shipped.',
+        fix: saysWhatToDo(source)
+          ? ''
+          : 'Discard it (discard_draft), or draft one for what was received or shipped.',
       }
     : null;
 }
@@ -120,6 +123,9 @@ async function sourceProblem(doc: Doc, earlier?: EarlierDrafts) {
   };
   return earlier.has(draftKey(source)) ? null : problem;
 }
+
+const withFix = (doc: Doc, r: InvoiceRefusal) =>
+  [notPostable(doc, r.message), r.fix].filter(Boolean).join(' ');
 
 const details = (doc: Doc, r: InvoiceRefusal, field: string) => ({
   field,
@@ -138,7 +144,7 @@ export async function assertInvoiceRequestable(
   if (!r) return;
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
-    `${field}: ${notPostable(doc, r.message)} ${r.fix}${
+    `${field}: ${withFix(doc, r)}${
       r.discount ? ' Then ask for approval again.' : ''
     } No approval was requested.`,
     details(doc, r, field)
@@ -153,7 +159,7 @@ export async function invoiceIssue(
   const r = await invoiceRefusal(doc, earlier);
   return r
     ? {
-        message: `${notPostable(doc, r.message)} ${r.fix}`,
+        message: withFix(doc, r),
         coreCode: r.code,
       }
     : null;

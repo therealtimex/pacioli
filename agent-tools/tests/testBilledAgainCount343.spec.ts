@@ -7,6 +7,7 @@ import test from 'tape';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { billedAgainBy } from 'models/inventory/billedAgain';
+import { EVERY_DAY, receiptBilling } from 'models/inventory/receiptBilling';
 import { Any, closeAll } from './vatCompany287';
 import { day, goods, METHODS, VAT } from './vatGoods287';
 
@@ -71,18 +72,18 @@ for (const kind of ['tt133', 'household'] as const)
           date: '2026-12-08',
           items: [{ item: x.a, quantity: 7, rate: '100000', tax: VAT }],
         }),
-      /bills 7 of .* has 4 that a debit note took off/,
+      /bills 7 of .* has 4 left that no bill is for/,
     ],
     [
       'the goods go back',
       async (x: Any) => x.g.sendBack(x.r, x.a, '2026-12-07', 4),
-      /bills 4 of .* has 0 that a debit note took off/,
+      /bills 4 of .* has 0 left that no bill is for/,
     ],
     [
       'the debit note is cancelled',
       async (x: Any, _d: Any, note: Doc) =>
         (await fresh(x.g, note.name!)).cancel(),
-      /bills 4 of .* has 0 left to bill: 10 came in, and 10 are billed by PINV-\d+\. Change the quantity, or discard the draft/,
+      /bills 4 of .* has 0 left to bill: 10 came in, and 10 are billed by PINV-\d+\. If the quantity isn't what the supplier's bill says, correct it\. If a debit note took goods off an earlier bill, enter that note first\./,
     ],
   ] as const)
     test(`${kind}: the draft of a new bill, then ${label}`, async (t) => {
@@ -98,12 +99,47 @@ for (const kind of ['tt133', 'household'] as const)
         })
       );
       t.ok(why.test(asked), `no approval: ${asked}`);
+      t.ok(/don't post it for less/.test(asked), 'and what to do');
+      t.notOk(
+        /draft one for what was received|Discard it/.test(asked),
+        'not to discard a bill the supplier did send'
+      );
       const posted = await said(async () =>
         (await fresh(x.g, d.name)).submit()
       );
       t.ok(why.test(posted), `nor does the core post it: ${posted}`);
       t.deepEqual(await x.g.balances('331', '3389', '1561'), before);
     });
+
+for (const kind of ['tt133', 'household'] as const)
+  test(`${kind}: the debit note is cancelled: entered again, the same draft posts`, async (t) => {
+    const x = await start('FIFO', kind);
+    const note = await x.g.noteOf(x.bill, '2026-12-05', { [x.a]: 4 });
+    const d = await x.draft();
+    await (await fresh(x.g, note.name!)).cancel();
+    const submit = () => said(async () => (await fresh(x.g, d.name)).submit());
+    t.ok(/enter that note first/.test(await submit()));
+    await x.g.noteOf(x.bill, '2026-12-06', { [x.a]: 4 });
+    t.equal(await submit(), '');
+    const now = await x.g.balances('331', '3389');
+    t.deepEqual([now['331'], now['3389'] ?? 0], [-1100000, 0]);
+  });
+
+test('a return before the bill: those left are still never billed', async (t) => {
+  const x = await start('FIFO', 'household', 10, 3);
+  await x.g.sendBack(x.r, x.a, '2026-12-03', 4);
+  const { never, unbilled } = (
+    await receiptBilling(x.g.fyo, x.r.name!, EVERY_DAY)
+  ).get(`${x.a}\u0000`)!;
+  t.deepEqual([never, unbilled], [3, 3], '10 in, 3 billed, 4 back');
+  await x.g.noteOf(x.bill, '2026-12-05', { [x.a]: 2 });
+  t.ok(
+    /part of PREC-\d+ was never billed/.test(
+      await said(() => x.again(2, '2026-12-06'))
+    ),
+    'so a bill beside the note is refused'
+  );
+});
 
 for (const kind of ['tt133', 'household'] as const)
   for (const method of METHODS)
@@ -128,7 +164,9 @@ test('in parts, where VAT is deducted: a note and units never billed', async (t)
   const x = await start('FIFO', 'tt133', 10, 6);
   await x.g.noteOf(x.bill, '2026-12-05', { [x.a]: 2 });
   t.ok(
-    /bills 7 of .* has 6 that/.test(await said(() => x.again(7, '2026-12-06')))
+    /bills 7 of .* has 6 left that no bill is for/.test(
+      await said(() => x.again(7, '2026-12-06'))
+    )
   );
   t.equal(await said(() => x.again(6, '2026-12-06')), '');
   t.equal((await x.g.balances('3389'))['3389'] ?? 0, 0, 'all of it is billed');
