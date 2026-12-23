@@ -75,7 +75,7 @@ import {
   WorthBelow,
 } from './stockWorth';
 import { postedAt } from './receiptBilling';
-import { postedBefore } from './stockOrder';
+import { enteredAt, postedBefore } from './stockOrder';
 import { returnsWithPartOf } from './returnedGoods';
 import type { StockTransfer } from './StockTransfer';
 import type { Transfer } from './Transfer';
@@ -1273,7 +1273,7 @@ async function walk(
   for (const r of rows) {
     const id = sourceOf(String(r.referenceType), String(r.referenceName));
     const took: Took[] = [];
-    const s = v.state(
+    const s = v.balance(
       keyOf(String(r.item), String(r.location), (r.batch as string) || '')
     );
     const waited = s.waiting;
@@ -1393,9 +1393,10 @@ function costOf(
   v: Valuer,
   key: string,
   quantity: number,
-  lots?: LotPart[]
+  lots?: LotPart[],
+  entered?: number
 ): Money {
-  const s = v.state(key);
+  const s = v.state(key, entered);
   if (
     v.method === ValuationMethod.MovingAverage ||
     !lots?.length ||
@@ -1404,14 +1405,14 @@ function costOf(
     !(s.quantity.value + quantity > 0) ||
     isNothing(s.quantity.value + quantity, -quantity)
   )
-    return v.cost(key, -quantity);
+    return v.cost(key, -quantity, entered);
   const took: Took[] = [];
-  v.states.set(key, v.copyOf(key));
-  v.apply(key, quantity, v.fyo.pesa(0), { lots, took });
+  v.states.set(key, v.copyOf(key, entered));
+  v.apply(key, quantity, v.fyo.pesa(0), { lots, took, entered });
   v.states.set(key, s);
   const units = took.reduce((a, x) => a + x.quantity, 0);
   return isShort(-quantity, units)
-    ? v.cost(key, -quantity)
+    ? v.cost(key, -quantity, entered)
     : took.reduce((a, x) => a.add(x.value), v.fyo.pesa(0));
 }
 
@@ -1449,8 +1450,10 @@ async function outflowsWithout(
       lot?: string;
       lots?: LotPart[];
       note?: boolean;
+      entered?: number;
     } = {
       source: id,
+      entered: enteredAt(r),
       lot: lot ? sourceOf(ModelNameEnum.PurchaseReceipt, lot) : undefined,
       // Issue 287: a bill's own entry may raise its goods too (markNotes).
       note: r.note as boolean | undefined,
@@ -1467,7 +1470,7 @@ async function outflowsWithout(
     }
     const recorded = bill ? lots : undefined;
     const [was, is] = [withIt, without].map((v) => {
-      const cost = costOf(v, key, quantity, recorded);
+      const cost = costOf(v, key, quantity, recorded, opts.entered);
       if (v === withIt || id !== asked)
         v.apply(key, quantity, cost.neg(), {
           ...opts,

@@ -403,11 +403,7 @@ export function judged(method: Any): void {
     test(`${method as string}: ${name}`, async (t) => {
       const got = await run(method, units, rate, steps);
       const right = await run(method, units, rate, steps, true);
-      // A bill for some of the goods, then a sale of a part, first in, first
-      // out: what the kept sale took is spread over the goods left by their
-      // value, 483 đồng off by unit until all are sold.
-      const spread = name === '5 of the 10, then 1 more sold';
-      const off = spread ? 500 : units === 10 ? 0 : 1;
+      const off = units === 10 ? 0 : 1;
       t.ok(
         ACCOUNTS.every((k) => Math.abs(got.books[k] - right.books[k]) <= off),
         `as the judge: ${JSON.stringify(got.books)} / ${JSON.stringify(

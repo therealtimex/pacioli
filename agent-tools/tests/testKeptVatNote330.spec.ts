@@ -546,6 +546,40 @@ for (const m of METHODS)
       }
   });
 
+test('a sale under a bill with VAT and one that corrected it: both are named', async (t) => {
+  const g = await goods('FIFO', 'household');
+  const [a, b] = [await g.item(), await g.item()];
+  const r = await g.receive([LINE(a)], '2026-12-01');
+  const other = await g.receive([LINE(b)], '2026-12-01');
+  const first = await g.billOf(r, '2026-12-03', { [a]: {} });
+  await invoiced(g, a, '2026-12-05', 4);
+  await cancel(g, first);
+  const sale = await g.post(
+    'Shipment',
+    { party: 'KH', date: new Date('2026-12-06T00:00') },
+    [a, b].map((item) => ({
+      item,
+      location: g.location,
+      quantity: 2,
+      rate: 150000,
+    }))
+  );
+  await g.billOf(await again(g, r), '2026-12-03', { [a]: { tax: null } });
+  await g.billOf(other, '2026-12-03', { [b]: {} });
+  try {
+    await (await fresh(g, 'Shipment', sale.name!)).cancel();
+    t.fail('cancelled');
+  } catch (e) {
+    const { message } = e as Error;
+    t.ok(
+      message.includes(
+        "stand: the VAT and correction of a cancelled bill's VAT on them changed the goods' cost, and it was put where"
+      ),
+      message
+    );
+  }
+});
+
 test('the note: on the draft, its request and its approval', async (t) => {
   const g = await goods('FIFO', 'household');
   const a = await g.item();

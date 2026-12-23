@@ -51,6 +51,7 @@ import {
   Total,
 } from './quantities';
 import {
+  enteredAt,
   inStockOrder,
   stockDatesUpdatedAt,
   stockEntriesInOrder,
@@ -127,6 +128,22 @@ interface Layer {
   lowered?: boolean;
   /** Issue 301: the first entry (YearMark) that changed it. In memory only. */
   movedBy?: string;
+}
+
+/**
+ * Issue 333: a value-only entry not on its lots yet. A bill's amount was
+ * split when it was entered: what the goods gone by then had of it went to
+ * their cost, the rest is for the goods there. So its lots take it just
+ * before the first row, in the order of days, that was entered after it. A
+ * row dated later but entered before it, up to there, doesn't meet an amount
+ * that its cost doesn't have, and leaves none on goods that aren't its own.
+ * The stock's value counts it from its own day.
+ */
+interface Held {
+  entered: number;
+  lots: LotPart[];
+  value: Money;
+  note?: boolean;
 }
 
 interface KeyState {
@@ -481,6 +498,8 @@ export class Valuer {
   method: ValuationMethod;
   decimals: number;
   states = new Map<string, KeyState>();
+  /** By key, in the order they were entered. */
+  held = new Map<string, Held[]>();
 
   constructor(fyo: Fyo) {
     this.fyo = fyo;
@@ -492,7 +511,30 @@ export class Valuer {
     return roundHalfAwayFromZero(v, this.decimals);
   }
 
-  state(key: string): KeyState {
+  /**
+   * A key's state, for a row entered at `entered` (as a number; default now):
+   * the value-only entries entered before it are on their lots.
+   */
+  state(key: string, entered?: number): KeyState {
+    const s = this.balance(key);
+    const held = this.held.get(key);
+    if (!held) return s;
+    const now = (h: Held) => !(Number(entered) < h.entered);
+    const rest = held.filter((h) => !now(h));
+    for (const h of held) if (now(h)) this.lower(s, h.lots, h.value, h.note);
+    if (rest.length) this.held.set(key, rest);
+    else this.held.delete(key);
+    return s;
+  }
+
+  /** Every key's state, with nothing held. */
+  settled(): Map<string, KeyState> {
+    for (const key of [...this.held.keys()]) this.state(key);
+    return this.states;
+  }
+
+  /** Its quantity and value; the lots may lack what is held. */
+  balance(key: string): KeyState {
     let s = this.states.get(key);
     if (!s) {
       s = {
@@ -513,13 +555,17 @@ export class Valuer {
   }
 
   /** The cost of taking `quantity` out, by the method (not applied). */
-  cost(key: string, quantity: number): Money {
-    const s = this.state(key);
+  cost(key: string, quantity: number, entered?: number): Money {
+    const s = this.state(key, entered);
     const zero = this.fyo.pesa(0);
+    const worth = (this.held.get(key) ?? []).reduce(
+      (a, h) => a.sub(h.value),
+      s.value
+    );
     const held = s.quantity.value;
     // Stock worth less than 0 (an older version's) goes out at 0, the last
     // unit too: what is below 0 waits for the next goods (issue 208).
-    if (quantity <= 0 || held <= 0 || s.value.isNegative()) {
+    if (quantity <= 0 || held <= 0 || worth.isNegative()) {
       return zero;
     }
     if (takeOf(quantity, held) === held) {
@@ -527,10 +573,10 @@ export class Valuer {
       // stock manager refuses it). Rounded: what later outflows hold was set
       // aside to a fraction of a cent (reserve), so what is left may have one
       // (issue 187).
-      return this.round(s.value);
+      return this.round(worth);
     }
     if (this.method === ValuationMethod.MovingAverage) {
-      return this.round(this.share(s.value, quantity, held));
+      return this.round(this.share(worth, quantity, held));
     }
     let left = quantity;
     let total = zero;
@@ -546,9 +592,13 @@ export class Valuer {
   }
 
   /** Why taking `quantity` out costs 0, where value below 0 is why (208). */
-  whyNothing(key: string, quantity: number): WhyNothing | null {
-    const s = this.state(key);
-    if (s.quantity.value <= 0 || !this.cost(key, quantity).isZero())
+  whyNothing(
+    key: string,
+    quantity: number,
+    entered?: number
+  ): WhyNothing | null {
+    const s = this.state(key, entered);
+    if (s.quantity.value <= 0 || !this.cost(key, quantity, entered).isZero())
       return null;
     if (s.value.isNegative()) return { reason: 'BELOW_ZERO', worth: s.value };
     // A quantity so small that its cost rounds to 0 isn't what made up.
@@ -631,8 +681,8 @@ export class Valuer {
   }
 
   /** A copy of `key`'s state (its layers copied too). */
-  copyOf(key: string): KeyState {
-    const s = this.state(key);
+  copyOf(key: string, entered?: number): KeyState {
+    const s = this.state(key, entered);
     return {
       quantity: s.quantity.copy(),
       value: s.value,
@@ -685,9 +735,17 @@ export class Valuer {
       note?: boolean;
       /** Issue 281: filled with what an outflow takes, by who put it there. */
       took?: Took[];
+      /** When it was entered; default now (a draft). */
+      entered?: number;
     } = {}
   ): LotPart[] {
-    const s = this.state(key);
+    // A year's pair (issue 301) names units by their place on its own day.
+    const holds =
+      !quantity &&
+      Boolean(opts.lots?.length) &&
+      !Number.isNaN(Number(opts.entered)) &&
+      !opts.lots?.some((l) => l.year || l.noted);
+    const s = holds ? this.balance(key) : this.state(key, opts.entered);
     const taken: LotPart[] = [];
     if (quantity > 0) {
       // Lead r12 item 2: units back into the lots they were taken from
@@ -821,7 +879,21 @@ export class Valuer {
     } else if (opts.lots?.length) {
       // Issue 221: a value-only entry. No units move, so it stays out of the
       // gap and of settle.
-      if (opts.lots.some((l) => l.year)) this.moveYear(s, opts.lots, value);
+      if (holds)
+        this.held.set(
+          key,
+          [
+            ...(this.held.get(key) ?? []),
+            {
+              entered: Number(opts.entered),
+              lots: opts.lots,
+              value,
+              note: opts.note,
+            },
+          ].sort((a, b) => a.entered - b.entered)
+        );
+      else if (opts.lots.some((l) => l.year))
+        this.moveYear(s, opts.lots, value);
       else if (!opts.lots.some((l) => l.noted))
         this.lower(s, opts.lots, value, opts.note);
     }
@@ -1162,7 +1234,7 @@ export function replayRow(
   } else if (quantity > 0) {
     value = v.round(readMoney(v.fyo, r, 'rate').mul(quantityText(quantity)));
   } else {
-    value = v.cost(key, -quantity).neg();
+    value = v.cost(key, -quantity, enteredAt(r)).neg();
   }
   const lot = (r.lot as string) || '';
   // A customer return's lots put back; #63: an outflow's lots taken.
@@ -1173,6 +1245,7 @@ export function replayRow(
     lots,
     note: r.note as boolean | undefined,
     took,
+    entered: enteredAt(r),
   });
   return { item, location, batch, quantity, key, value, lot, lots };
 }
@@ -1219,7 +1292,7 @@ export interface StockLots {
 export async function stockLots(fyo: Fyo): Promise<StockLots[]> {
   const v = new Valuer(fyo);
   for (const r of await rawEntries(fyo)) replayRow(v, r);
-  return [...v.states].map(([key, s]) => ({
+  return [...v.settled()].map(([key, s]) => ({
     key,
     quantity: s.quantity.exact,
     gap: s.gap.exact,
@@ -1256,7 +1329,7 @@ export function negativeStockLayers(
     replayRow(v, { ...r, lots: own[i] ? JSON.stringify(own[i]) : null })
   );
   const out: NegativeStockLayer[] = [];
-  for (const [key, s] of v.states) {
+  for (const [key, s] of v.settled()) {
     const quantity = s.layers.reduce((a, l) => a + l.quantity, 0);
     if (quantity <= 0 || !s.value.isNegative()) continue;
     const [item, location, batch] = key.split('\u0000');
@@ -1324,7 +1397,7 @@ export async function valuedEntries(
     if (r.calendarDate > toDate) break;
     const { item, location, batch, quantity, key, value, lot, lots } =
       replayRow(v, r);
-    const s = v.state(key);
+    const s = v.balance(key);
     out.push({
       name: String(r.name),
       created: String(r.created ?? ''),
@@ -1428,6 +1501,7 @@ export async function documentLineValues(
       lot: e.lot ? sourceOf(ModelNameEnum.PurchaseReceipt, e.lot) : undefined,
       lots: e.lots,
       note: e.note,
+      entered: enteredAt(e),
     });
   }
   // #63 (lead r47, by the record), FIFO only: a later-dated outflow posted
@@ -1900,7 +1974,7 @@ export async function costsNothingOf(doc: Doc): Promise<CostsNothing[]> {
         Number(r.value ?? 1) === 0
       ) {
         const key = keyOf(item, location, (r.batch as string) || '');
-        const why = v.whyNothing(key, quantity);
+        const why = v.whyNothing(key, quantity, enteredAt(r));
         if (why) taken.push({ item, location, quantity, ...why, worth: null });
       }
       replayRow(v, r);
@@ -1951,7 +2025,7 @@ export async function itemsOnceBelowZero(fyo: Fyo): Promise<Set<string>> {
   const v = new Valuer(fyo);
   for (const r of await rawEntries(fyo)) replayRow(v, r);
   return new Set(
-    [...v.states]
+    [...v.settled()]
       .filter(([, s]) => s.wasBelow)
       .map(([key]) => key.split('\u0000')[0])
   );

@@ -84,6 +84,12 @@ export function inStockOrder<T extends Row>(
     .map(({ r, day }) => ({ ...r, calendarDate: day }));
 }
 
+/** When a row was entered, as a number; undefined for a draft's. */
+export function enteredAt(r: object): number | undefined {
+  const at = ms((r as { created?: unknown }).created);
+  return Number.isNaN(at) ? undefined : at;
+}
+
 /**
  * Whether `a` was posted before `b` (rows with `created`), whatever their
  * dates. Not when either time can't be read.
