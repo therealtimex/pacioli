@@ -971,10 +971,15 @@ function postMoves(
           );
       const rest = amount.sub(taken);
       if (!rest.isZero() && !(rate > 0)) {
+        const currency = line.currency!;
+        const shown = (m: Money) =>
+          `${m.round(currencyDecimals(currency))} ${currency}`;
         throw new ForeignCurrencyError(
           'EXCHANGE_RATE_REQUIRED',
-          `${line.account!}: the line takes more than the ${line.currency!} ` +
-            `balance; give exchangeRate for the rest.`
+          `${line.account!}: the line is for ${shown(amount)}, more than ` +
+            `the account's balance of ${shown(available)} in the posted ` +
+            `entries. If an earlier entry is missing or still a draft, post ` +
+            `it first. Otherwise give exchangeRate, the rate of the whole line.`
         );
       }
 

@@ -179,17 +179,31 @@ export class JournalEntry extends Transactional {
   formulas: FormulaMap = {
     exchangeDifference: {
       formula: async () => {
+        const run = ++this._linesRun;
+        this._linesRefusal = undefined;
         if (await this.isStoredAsSubmitted()) {
           return;
         }
 
-        const difference = await applyForeignCurrency(this);
-        // Issue 229: and the lines moving a settled invoice's held tax.
-        await applyHeldTaxLines(this);
-        return difference;
+        try {
+          const difference = await applyForeignCurrency(this);
+          // Issue 229: and the lines moving a settled invoice's held tax.
+          await applyHeldTaxLines(this);
+          return difference;
+        } catch (error) {
+          // Issue 342: a formula's error is dropped, so validate throws it. An
+          // older run that ends late says nothing about the lines as they are.
+          if (run === this._linesRun) {
+            this._linesRefusal = { error };
+          }
+        }
       },
     },
   };
+
+  /** Issue 342: why the last run of the formula couldn't set the lines. */
+  _linesRefusal?: { error: unknown };
+  _linesRun = 0;
 
   async isStoredAsSubmitted() {
     if (!this.name || !(await this.fyo.db.exists(this.schemaName, this.name))) {
@@ -204,6 +218,14 @@ export class JournalEntry extends Transactional {
   }
 
   async validate() {
+    // Issue 342: before the totals, which don't balance without the lines.
+    if (this._linesRefusal) {
+      // These two name the cause better.
+      await validateForeignCurrency(this);
+      await assertForeignLinesInDateOrder(this);
+      throw this._linesRefusal.error;
+    }
+
     await super.validate();
     // #42 P2: the lines' cost centres and projects.
     await assertLineDimensions(this);
