@@ -1200,17 +1200,29 @@ test('issue 201: an agent drafts it, a person approves it, and the cancel', asyn
     'the cancel says it takes 5 back'
   );
   const later = await b.sell(party, 5, [b.line(1)], { date: '2026-03-25' });
+  const refused = await why(() => decide(cancelId));
   t.ok(
-    (await why(() => decide(cancelId))).includes(
-      `5 of the points it gave back were used on ${later.name}`
-    ),
+    refused.includes(`5 of the points it gave back were used on ${later.name}`),
     'used since the request: the cancel can’t be approved'
+  );
+  // Issue 328: a rejected cancel can't be asked for again.
+  t.ok(
+    refused.endsWith(
+      `Nothing was approved. Don't reject it for this: put that right first, then approve this same request.`
+    ),
+    'and nobody is told to reject it'
   );
   t.ok(
     (await why(() => ask(note.name, 'cancel'))).includes(
       'No approval was requested'
     ),
     'nor asked for again'
+  );
+  await later.cancel();
+  t.equal(
+    await why(() => decide(cancelId)),
+    '',
+    'with that sale cancelled, the same request is approved'
   );
 
   t.ok(
