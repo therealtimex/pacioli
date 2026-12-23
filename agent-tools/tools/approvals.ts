@@ -20,6 +20,7 @@ import {
   requestApproval as requestApprovalRecord,
 } from '../approvals';
 import { withLoyaltyPoints } from '../approvalPointsBack';
+import { withBeforeItsBill } from '../beforeItsBill';
 import { withCostsNothing } from '../costsNothing';
 import { withKeepsCost } from '../keepsCost';
 import { withTaxRates } from '../approvalTaxRates';
@@ -116,6 +117,8 @@ export const requestApproval: WriteTool = {
       // Issues 201, 197: what it does to loyalty points, likewise.
       ...(await withLoyaltyPoints(fyo, out.record)),
       ...(await withCostsNothing(fyo, out.record)),
+      // Issue 326: a bill entered earlier and dated later; not signed.
+      ...(await withBeforeItsBill(fyo, out.record)),
       // Issue 281: the later documents a cancel leaves at their cost.
       ...(await withKeepsCost(fyo, out.record)),
       // Task fa3 (#246): depreciation booked twice; read live, not signed.
@@ -170,6 +173,8 @@ export const getApprovalTool: ReadTool = {
       // Issues 201, 197: what it does to loyalty points, likewise.
       ...(await withLoyaltyPoints(ctx.fyo, record)),
       ...(await withCostsNothing(ctx.fyo, record)),
+      // Issue 326: a bill entered earlier and dated later; not signed.
+      ...(await withBeforeItsBill(ctx.fyo, record)),
       // Issue 281: the later documents a cancel leaves at their cost.
       ...(await withKeepsCost(ctx.fyo, record)),
       // Task fa3 (#246): depreciation booked twice; read live, not signed.

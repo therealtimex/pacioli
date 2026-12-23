@@ -92,10 +92,16 @@ import { documentFacts, overviewOf, paymentSettles } from './approvalOverview';
 import { DriftFact, DriftLine, pricingDriftFacts } from './tools/pricingApply';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
+import { ValidationError } from 'fyo/utils/errors';
+import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { storedCalendarDate } from 'utils/dates';
 import { returnsMovedSentence, returnsMovedSince } from './returnsMoved';
 import type { ReturnsMoved } from './returnsMoved';
-import type { BatchView, DistributionSplitNoteView } from './viewTypes';
+import type {
+  BatchView,
+  BeforeItsBillInBatch,
+  DistributionSplitNoteView,
+} from './viewTypes';
 import {
   assertDeciderName,
   assertSelfApprovalAllowed,
@@ -123,10 +129,18 @@ import {
   costsNothingIn,
   decimalsOf,
   itemsOnceBelowZero,
+  keyOf,
   pendingStockEntriesOf,
   PendingStockEntry,
+  sourceOf,
+  valuedEntries,
   withPendingStockEntries,
 } from 'models/inventory/valuation';
+import { laterBills } from 'models/inventory/lateOutflow';
+import {
+  receiptDiscountParts,
+  receiptOf,
+} from 'models/inventory/receiptDiscount';
 import {
   TillHeader,
   TillSection,
@@ -142,6 +156,12 @@ import {
   sessionDocuments,
   tillPaymentProblems,
 } from 'models/inventory/Point of Sale/tillSessionCore';
+import {
+  beforeItsBillInBatch,
+  outsOf,
+  takenBeforeBills,
+} from './beforeItsBill';
+import type { BatchBill, BatchOutflow } from './beforeItsBill';
 import { saidCostsNothing, withCostsNothing } from './costsNothing';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
 import { withTaxChosen } from './taxChosen';
@@ -2170,6 +2190,15 @@ export async function describeBatch(
     options.items && options.costsNothing
       ? await receiptDiscountsIn(fyo, items)
       : new Map<string, Awaited<ReturnType<typeof withReceiptDiscount>>>();
+  // Issue 326: stock drafts dated before a bill entered earlier; as above.
+  const beforeBills =
+    options.items &&
+    options.costsNothing &&
+    batch.status !== 'rejected' &&
+    batch.action === 'submit' &&
+    !events.lapsed
+      ? await beforeBillsIn(fyo, items)
+      : [];
   // Issue 237: open control findings per item, read live; information only
   // (not in batchHash, never a condition of posting).
   const findings = options.items
@@ -2254,6 +2283,7 @@ export async function describeBatch(
     ...(openingsBeside.length ? { openingsBeside } : {}),
     ...(vatCuts.length ? { vatCuts } : {}),
     ...(vatCutsLeft.length ? { vatCutsLeft } : {}),
+    ...(beforeBills.length ? { beforeItsBill: beforeBills } : {}),
     ...(vatsNotDeducted.length ? { vatsNotDeducted } : {}),
     ...(vatsOnDirectSales.length ? { vatsOnDirectSales } : {}),
     ...(vatsInCost.length ? { vatsInCost } : {}),
@@ -3200,6 +3230,109 @@ async function receiptDiscountsIn(
     );
   }
   return out;
+}
+
+/**
+ * Issue 326: a batch's stock drafts dated before a supplier's bill that is
+ * posted, or that waits earlier in the batch. Costing them is slow, so first
+ * one look for any such bill.
+ */
+async function beforeBillsIn(
+  fyo: Fyo,
+  all: BatchItem[]
+): Promise<BeforeItsBillInBatch[]> {
+  if (!isVietnamCompany(fyo)) return [];
+  const items = [...all]
+    .filter((i) => !i.consumedAt)
+    .sort((a, b) => a.position - b.position);
+  const contentOf = (i: BatchItem) => documentContentOf(i.snapshot ?? {}) ?? {};
+  const dayOf = (i: BatchItem) =>
+    storedCalendarDate(contentOf(i).date as string) ?? '';
+  const stock = items.filter((i) => STOCK_SCHEMAS.includes(i.schemaName));
+  if (!stock.length) return [];
+  const first = stock.map(dayOf).reduce((a, d) => (d < a ? d : a));
+  const waiting = items.filter(
+    (i) =>
+      i.schemaName === ModelNameEnum.PurchaseInvoice &&
+      dayOf(i) > first &&
+      stock.some((x) => x.position > i.position)
+  );
+  const goods = stock.flatMap((i) =>
+    ((contentOf(i).items ?? []) as { item?: string }[]).map((l) =>
+      String(l.item)
+    )
+  );
+  if (!waiting.length && !(await laterBills(fyo, goods, first)).size) return [];
+
+  const drafts: BatchOutflow[] = [];
+  const bills: BatchBill[] = [];
+  const pending: PendingStockEntry[] = [];
+  const after = async <T>(run: () => Promise<T>) =>
+    await withPendingStockEntries(fyo, [...pending], run);
+  for (const i of items) {
+    const isStock = STOCK_SCHEMAS.includes(i.schemaName);
+    if (!isStock && !waiting.includes(i)) continue;
+    if (!(await fyo.db.exists(i.schemaName, i.name))) continue;
+    const doc = await after(() => loadProjected(fyo, i.schemaName, i.name));
+    if (doc.submitted || doc.cancelled) continue;
+    if (!isStock) {
+      const bill = doc as Invoice;
+      const receipt = bill.isReturn ? null : await receiptOf(bill);
+      const { asked } = await orNothing(() =>
+        after(() => receiptDiscountParts(bill))
+      );
+      if (receipt && asked?.some((p) => !p.discount.isZero()))
+        bills.push({
+          bill: i.name,
+          billDate: dayOf(i),
+          source: sourceOf(ModelNameEnum.PurchaseReceipt, receipt),
+          after: drafts.length,
+        });
+      continue;
+    }
+    // One that can't go out as it is: its own refusal says why.
+    const { asked: entries } = await orNothing(() =>
+      after(() => pendingStockEntriesOf(doc))
+    );
+    if (!entries?.length) continue;
+    if (entries.some((e) => e.quantity < 0))
+      drafts.push({
+        schemaName: i.schemaName,
+        name: i.name,
+        date: entries[0].date,
+        taken: await after(() => takenBeforeBills(doc, entries)),
+        ...outsOf(doc, entries),
+      });
+    pending.push(...entries);
+  }
+  // Read once, and only when a later draft takes such goods too.
+  let left: Map<string, { units: number; lastOut: string }> | undefined;
+  return await beforeItsBillInBatch(fyo, drafts, bills, async (key, date) => {
+    if (!left) {
+      left = new Map();
+      for (const e of await after(() =>
+        valuedEntries(fyo, '9999-12-31', [...new Set(goods)])
+      )) {
+        const k = keyOf(e.item, e.location, e.batch);
+        const at = left.get(k) ?? { units: 0, lastOut: '' };
+        at.units += e.quantity;
+        if (e.quantity < 0 && e.date > at.lastOut) at.lastOut = e.date;
+        left.set(k, at);
+      }
+    }
+    const at = left.get(key);
+    return !at || (at.units <= 1e-6 && at.lastOut <= date);
+  });
+}
+
+/** What `run` gives, or nothing where the core refuses. */
+async function orNothing<T>(run: () => Promise<T>): Promise<{ asked?: T }> {
+  try {
+    return { asked: await run() };
+  } catch (err) {
+    if (err instanceof ValidationError) return {};
+    throw err;
+  }
 }
 
 /**

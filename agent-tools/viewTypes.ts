@@ -767,6 +767,11 @@ export interface ApprovalView {
    */
   costsNothing?: CostsNothingRow[];
   /**
+   * Issue 326: supplier's bills entered earlier and dated later than this
+   * stock draft, and what of them stays in the wrong place. Display only.
+   */
+  beforeItsBill?: BeforeItsBill[];
+  /**
    * Issue 281, a stock document's cancel that can still happen: the later
    * documents that keep a cost that counted it (keepsCost.ts), and what to
    * tell the Human. Display only.
@@ -1182,6 +1187,11 @@ export interface BatchItemView extends DocumentFacts {
    */
   costsNothing?: CostsNothingRow[];
   /**
+   * Issue 326: supplier's bills entered earlier and dated later than this
+   * stock draft, and what of them stays in the wrong place. Display only.
+   */
+  beforeItsBill?: BeforeItsBill[];
+  /**
    * Issue 281, a stock document's cancel that can still happen: the later
    * documents that keep a cost that counted it (keepsCost.ts), and what to
    * tell the Human. Display only.
@@ -1417,6 +1427,36 @@ export interface KeepsCostRow extends LaterDocumentRow {
   by?: string;
 }
 
+/** Issue 326: one bill of `beforeItsBill` (beforeItsBill.ts). */
+export interface BeforeItsBill {
+  bill: string;
+  billDate: string;
+  /** The document's own day. */
+  date: string;
+  /**
+   * What of the bill then stays in the wrong place: VAT above zero, a
+   * discount below. Null when it can't be worked out.
+   */
+  amount: string | null;
+  /** Too low by so much on each account; below zero: too high. */
+  accounts: { account: string; amount: string }[];
+  /** No units are left where it stays. */
+  noneLeft: boolean;
+  /** The bill can be cancelled and entered again, which puts it right. */
+  again?: boolean;
+  /** Why not. */
+  why?: string;
+  /** A return of a debit note's units: date it on the bill's day or later. */
+  goesBack?: boolean;
+  /** In a batch: the bill isn't posted yet, and waits before the document. */
+  waits?: boolean;
+  words: { en: string; vi: string; pl: string };
+}
+/** In a batch: one per bill, with its documents dated before it. */
+export interface BeforeItsBillInBatch extends BeforeItsBill {
+  documents: { schemaName: string; name: string }[];
+}
+
 /** Issue 208: one item and place of `costsNothing`. */
 export interface CostsNothingRow {
   item: string;
@@ -1512,6 +1552,8 @@ export interface BatchView {
   cantPost?: CantPostView[];
   /** Issue 258: its documents at 8 % after that rate ended. Display only. */
   vatCuts?: ({ schemaName: string; name: string } & VatCutNoteView)[];
+  /** Issue 326: as an approval's, one per bill. Display only. */
+  beforeItsBill?: BeforeItsBillInBatch[];
   /** Issue 264: as vatCutLeft, by document. Display only. */
   vatCutsLeft?: ({ schemaName: string; name: string } & VatCutLeftView)[];
   /** Issue 287: as vatNotDeducted, by document. Display only. */

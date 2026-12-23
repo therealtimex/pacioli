@@ -64,6 +64,7 @@ import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { typeRootProblem } from '../accountTypeRoots';
 import { stockLinksOf, transferPastInvoice } from '../stockLinkView';
+import { beforeItsBillIn } from '../beforeItsBill';
 import { costsNothingIn } from '../costsNothing';
 import { outflowWarnings } from '../outflowsPostable';
 import { resolveAccountRef } from '../imports/accounts';
@@ -721,6 +722,8 @@ export async function serializeStockDocument(fyo: Fyo, doc: Doc) {
   return {
     // Issue 208: why its cost is 0.
     ...(await costsNothingIn(doc)),
+    // Issue 326: dated before a bill that is in the books already.
+    ...(await beforeItsBillIn(doc)),
     schemaName: doc.schemaName,
     name,
     status: doc.cancelled ? 'Cancelled' : submitted ? 'Posted' : 'Draft',
@@ -841,7 +844,7 @@ function createStockTool(schemaName: StockSchema): WriteTool {
       movement
         ? ' A material receipt on the day of an opening entry that already holds stock returns `openingStock`: read its `note`, the same stock may now be counted twice.'
         : ''
-    } To post it: request_approval, wait for the approver, then submit_document.`,
+    } \`beforeItsBill\` (Vietnam) when goods go out on a day before a supplier's bill that is posted already: tell the owner its \`words\` before you ask for approval. To post it: request_approval, wait for the approver, then submit_document.`,
     input,
     async run(ctx, raw: Record<string, unknown>, call) {
       const { fyo } = ctx;

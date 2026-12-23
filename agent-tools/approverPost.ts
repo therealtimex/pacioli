@@ -20,6 +20,7 @@ import {
   getApproval,
 } from './approvals';
 import { withLoyaltyPoints } from './approvalPointsBack';
+import { withBeforeItsBill } from './beforeItsBill';
 import { withCostsNothing } from './costsNothing';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
 import { withTaxChosen } from './taxChosen';
@@ -110,6 +111,8 @@ export async function requestFromUi(
       // Issues 201, 197: what it does to loyalty points, likewise.
       ...(await withLoyaltyPoints(fyo, out.record)),
       ...(await withCostsNothing(fyo, out.record)),
+      // Issue 326: a bill entered earlier and dated later; not signed.
+      ...(await withBeforeItsBill(fyo, out.record)),
       // Issue 221: why a purchase invoice posts to stock and 632.
       ...(await withReceiptDiscount(fyo, out.record)),
       ...(await withTaxChosen(fyo, out.record)),

@@ -297,6 +297,7 @@ import {
   withLoyaltyPoints,
 } from './approvalPointsBack';
 import { batchPointsSpentByName } from './pointsSpent';
+import { withBeforeItsBill } from './beforeItsBill';
 import { withCostsNothing } from './costsNothing';
 import { withKeepsCost } from './keepsCost';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
@@ -3211,6 +3212,8 @@ export async function handleApprovalsRequest(
               // Issues 201, 197: what it does to loyalty points, likewise.
               ...(await withLoyaltyPoints(fyo, out.record)),
               ...(await withCostsNothing(fyo, out.record)),
+              // Issue 326: a bill entered earlier and dated later; not signed.
+              ...(await withBeforeItsBill(fyo, out.record)),
               // Issue 281: the later documents a cancel leaves at their cost.
               ...(await withKeepsCost(fyo, out.record)),
               // Issue 221: why a purchase invoice posts to stock and 632.
@@ -3251,6 +3254,8 @@ export async function handleApprovalsRequest(
               // Issues 201, 197: what it does to loyalty points, likewise.
               ...(await withLoyaltyPoints(fyo, record)),
               ...(await withCostsNothing(fyo, record)),
+              // Issue 326: a bill entered earlier and dated later; not signed.
+              ...(await withBeforeItsBill(fyo, record)),
               // Issue 281: the later documents a cancel leaves at their cost.
               ...(await withKeepsCost(fyo, record)),
               // Issue 221: why a purchase invoice posts to stock and 632.

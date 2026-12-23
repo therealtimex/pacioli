@@ -47,7 +47,7 @@ export interface LateBill {
   words: HouseholdWords;
 }
 
-const ddmmyyyy = (d: string) =>
+export const ddmmyyyy = (d: string) =>
   `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 
 const RAISED: HouseholdWords = {
@@ -95,7 +95,7 @@ export const joinWords = (xs: HouseholdWords[]): HouseholdWords => ({
 });
 
 /** An amount with its currency, as each language writes it. */
-function amountIn(fyo: Fyo, m: Money): HouseholdWords {
+export function amountIn(fyo: Fyo, m: Money): HouseholdWords {
   const currency = companyCurrency(fyo);
   const value = moneyToString(m);
   if (currency !== 'VND')
