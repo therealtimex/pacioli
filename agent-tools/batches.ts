@@ -176,6 +176,7 @@ import {
 } from './postingTrial';
 import { withDbTransaction } from 'models/dbTransaction';
 import { rehearsingYearMove } from 'models/inventory/yearMoveEntries';
+import { KeptRows, RawRow } from './keptRows';
 import {
   assertRedeemedReturnNotApproved,
   discardedPointsReturns,
@@ -700,15 +701,20 @@ export async function getBatch(
   );
 }
 
+/** The batch's rows as they are stored, in the order of their positions. */
+async function batchRows(fyo: Fyo, batch: string): Promise<RawRow[]> {
+  const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
+    fields: ITEM_FIELDS,
+    filters: { batch },
+  })) as RawRow[];
+  return rows.sort((a, b) => Number(a.position) - Number(b.position));
+}
+
 export async function getBatchItems(
   fyo: Fyo,
   batch: string
 ): Promise<BatchItem[]> {
-  const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
-    fields: ITEM_FIELDS,
-    filters: { batch },
-  })) as Record<string, unknown>[];
-  return rows.map(rowToItem).sort((a, b) => a.position - b.position);
+  return (await batchRows(fyo, batch)).map(rowToItem);
 }
 
 export async function listBatches(
@@ -1808,6 +1814,36 @@ export function batchIntegrityProblem(
   if (bad)
     return `the content stored for ${bad.schemaName} ${bad.name} does not hash to its content hash`;
   return null;
+}
+
+/**
+ * All that `batchIntegrityProblem` reads of a row, and its name and source. Not
+ * the `consumed` fields: each posting writes them, and the check doesn't read
+ * them.
+ */
+const CHECKED_FIELDS = ITEM_FIELDS.filter((f) => !f.startsWith('consumed'));
+
+/** The rows of the batch last found whole, for each open company. */
+const lastWhole = new WeakMap<Fyo, KeptRows>();
+
+/**
+ * `batchIntegrityProblem` of the batch as it is stored now. Issue 303: all its
+ * rows are read each time, and hashed unless each value is the one that was
+ * last found whole (keptRows.ts).
+ */
+export async function storedBatchProblem(
+  fyo: Fyo,
+  batch: BatchRecord
+): Promise<string | null> {
+  const rows = await batchRows(fyo, batch.id);
+  const head = [batch.id, batch.itemCount, batch.batchHash];
+  let kept = lastWhole.get(fyo);
+  if (kept?.same(head, rows)) return null;
+  const problem = batchIntegrityProblem(batch, rows.map(rowToItem));
+  if (!kept) lastWhole.set(fyo, (kept = new KeptRows(CHECKED_FIELDS)));
+  if (problem) kept.drop();
+  else kept.keep(head, rows);
+  return problem;
 }
 
 /* ------------------------------------------------------------------ */
@@ -3886,10 +3922,7 @@ export async function findBatchItemFor(
       continue;
     }
     const check = batchSignatureCheck(token, batch);
-    const integrity = batchIntegrityProblem(
-      batch,
-      await getBatchItems(fyo, batch.id)
-    );
+    const integrity = await storedBatchProblem(fyo, batch);
     if (check && uncheckable(check) && !integrity) {
       uncheckableBatches.push({ batchId: batch.id, check });
       continue;
