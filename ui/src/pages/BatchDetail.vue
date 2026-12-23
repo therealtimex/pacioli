@@ -93,6 +93,7 @@ import LapsedNote from '../components/LapsedNote.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
+import BilledAgainNotice from '../components/BilledAgainNotice.vue';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
@@ -1211,6 +1212,11 @@ const typeName = (
           <KeptVatNotice
             v-if="batch.keptVats?.length"
             :notes="batch.keptVats"
+          />
+          <!-- Issue 343: units a debit note took off, billed again. -->
+          <BilledAgainNotice
+            v-if="batch.billedAgains?.length"
+            :notes="batch.billedAgains"
           />
           <VatInCostNotice
             v-if="batch.vatsInCost?.length"

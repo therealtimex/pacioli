@@ -849,6 +849,12 @@ export default language({
       '{item} đã nhập kho theo {receipts}, mà một hóa đơn chỉ lập được từ một phiếu nhập kho. Một khoản chênh lệch sẽ nằm lại ở hàng đã nhận chưa có hóa đơn (3389). Hãy bảo trợ lý hủy các phiếu này, lập lại theo giá đã gồm thuế GTGT, rồi lập lại hóa đơn. Nếu đã bán một phần hàng, hãy hỏi kế toán trước.',
     'vatInCost.notReceived':
       '{item}: chưa có phiếu nhập kho. Khi hóa đơn này đã ghi sổ, hãy bảo trợ lý lập phiếu nhập kho từ hóa đơn, để hàng nhập kho theo giá đã gồm thuế GTGT.',
+    'vatInCost.billed':
+      '{item}: phiếu nhập kho {receipts} đã có hóa đơn, và còn số hàng hiện chưa thuộc hóa đơn nào. Nếu hóa đơn này là cho số hàng đó, đừng nhập kho lần nữa. Thuế GTGT của hóa đơn này không được cộng vào giá gốc của hàng: khi hóa đơn đã ghi sổ, hãy hỏi kế toán về số tiền nằm lại ở hàng đã nhận chưa có hóa đơn (3389). Nếu hàng về trong một lần giao khác chưa được ghi, hãy bảo trợ lý lập phiếu nhập kho từ hóa đơn này sau khi ghi sổ.',
+    'vatInCost.noted':
+      '{item}: hàng đã nhập kho theo {receipts}, và chứng từ trả lại hàng mua đã trừ {units} đơn vị khỏi hóa đơn của phiếu đó. Nếu hóa đơn này là cho số hàng đó, đừng nhập kho lần nữa. Nếu cùng giá với hóa đơn đầu tiên thì không cần làm gì thêm. Nếu khác giá, khoản chênh lệch nằm lại ở hàng đã nhận chưa có hóa đơn (3389): hãy hỏi kế toán cách xử lý. Nếu hàng về trong một lần giao khác chưa được ghi, hãy bảo trợ lý lập phiếu nhập kho từ hóa đơn này sau khi ghi sổ.',
+    'vatInCost.priceAgain':
+      '{item}: hóa đơn này có giá khác phiếu nhập kho {receipts}. Nếu hóa đơn của nhà cung cấp ghi như vậy, hãy giữ nguyên. Hàng giữ giá ban đầu, và {amount} nằm lại ở hàng đã nhận chưa có hóa đơn (3389): hãy hỏi kế toán cách xử lý số này.',
     'vatInCost.earlierYear':
       '{amount} thuế GTGT là của hàng đã xuất kho trong năm tài chính trước. Hóa đơn này sẽ tính số đó vào chi phí năm nay. Hãy hỏi kế toán trước khi ghi sổ.',
     'vatInCost.reject':
@@ -7838,6 +7844,18 @@ export default language({
       "{account} không phải là tài khoản chi phí. Nếu khoản này đang được phân bổ theo tháng, hoặc là một phần của tài sản, thì lịch phân bổ hoặc nguyên giá tài sản không tự thay đổi: hãy hỏi kế toán.",
     'receiptDiscount.vatBack':
       '{back} là của hàng đã trả lại nhà cung cấp: khoản này nằm lại ở hàng đã nhận chưa có hóa đơn cho đến khi chứng từ trả lại hàng mua nhận lại số hàng đó.',
+    'receiptDiscount.vatBillNone':
+      'Thuế GTGT của hóa đơn này, sau khi trừ chiết khấu nếu có, được tính vào giá gốc của hàng nhận theo {receipt}. Giá gốc của hàng không thay đổi.',
+    'receiptDiscount.vatBillNonePosted':
+      'Thuế GTGT của hóa đơn này, sau khi trừ chiết khấu nếu có, được tính vào giá gốc của hàng nhận theo {receipt}. Giá gốc của hàng không thay đổi.',
+    'receiptDiscount.none':
+      'Chiết khấu của hóa đơn này là trên hàng nhận theo {receipt}. Giá gốc của hàng không thay đổi.',
+    'receiptDiscount.nonePosted':
+      'Chiết khấu của hóa đơn này là trên hàng nhận theo {receipt}. Giá gốc của hàng không thay đổi.',
+    'receiptDiscount.vatCleared':
+      '{cleared} đã nằm trong giá gốc của số hàng này từ trước: chứng từ trả lại hàng mua đã giữ nguyên khoản đó. Với phần này, hóa đơn chỉ tất toán hàng đã nhận chưa có hóa đơn (3389).',
+    'receiptDiscount.cleared':
+      '{cleared} của khoản chiết khấu đã được trừ vào giá gốc của số hàng này từ trước: chứng từ trả lại hàng mua đã giữ nguyên khoản đó. Với phần này, hóa đơn chỉ tất toán hàng đã nhận chưa có hóa đơn (3389).',
     'receiptDiscount.vatReturn':
       'Phiếu trả hàng này trả lại hàng nhận theo {receipt}, mà hóa đơn của nó đã tính thuế GTGT vào giá gốc. Hàng chưa có hóa đơn được trả trước, theo giá của phiếu nhập; sau đó đến hàng đã có hóa đơn, theo giá đã gồm thuế:',
     'receiptDiscount.vatReturnPosted':

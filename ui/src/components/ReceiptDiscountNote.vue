@@ -33,10 +33,12 @@ const props = defineProps<{
   discount: ReceiptDiscount;
   currency: string | null;
 }>();
-const total = (field: 'inStock' | 'sold' | 'back') =>
+const total = (field: 'inStock' | 'sold' | 'back' | 'cleared') =>
   unitsToString(sumUnits(props.discount.rows.map((r) => r[field] ?? '0')));
 /** Issue 221 S3: an invoice's discount on units already sent back. */
 const back = computed(() => (props.discount.kind ? '0' : total('back')));
+/** Issue 343: what a debit note left in the goods' cost, as an amount. */
+const cleared = computed(() => (props.discount.kind ? '0' : total('cleared')));
 const posted = () => (props.discount.posted ? 'Posted' : '');
 /** Issue 221 S3: units counted once per item (a note's rows are by place). */
 const once = (field: 'rated' | 'atNet') => {
@@ -115,6 +117,18 @@ const lead = computed(() => {
     return t(`receiptDiscount.noteFor${posted()}`, {
       receipt: props.discount.receipt,
     });
+  // Issue 343: all of it clears what a debit note left.
+  if (
+    !props.discount.corrects &&
+    Number(cleared.value) !== 0 &&
+    !vatWhere.value
+  )
+    return t(
+      `receiptDiscount.${
+        props.discount.vat ? 'vatBillNone' : 'none'
+      }${posted()}`,
+      { receipt: props.discount.receipt }
+    );
   if (props.discount.vat)
     return t(
       `receiptDiscount.${
@@ -243,6 +257,17 @@ const lead = computed(() => {
           discount.vat
             ? t('receiptDiscount.vatBack', { back: backAmount })
             : t('receiptDiscount.back', { back: amt(back, currency) })
+        }}
+      </p>
+      <p
+        v-if="Number(cleared) !== 0"
+        class="mt-1 text-sm"
+        data-test="receipt-discount-cleared"
+      >
+        {{
+          t(`receiptDiscount.${discount.vat ? 'vatCleared' : 'cleared'}`, {
+            cleared: amt(cleared.replace(/^-/, ''), currency),
+          })
         }}
       </p>
       <p

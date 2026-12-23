@@ -64,9 +64,15 @@ function leftText(l: Left): string {
   const words = {
     item: l.item,
     receipts: l.receipts.join(', '),
+    units: String(l.units ?? 0),
     amount: l.amount ? amt(l.amount.replace(/^-/, ''), props.currency) : '',
   };
   if (l.kind === 'notReceived') return t('vatInCost.notReceived', words);
+  // Issue 343: a receipt with units that no bill is for now; and goods billed
+  // again at another price.
+  if (l.kind === 'billed') return t('vatInCost.billed', words);
+  if (l.kind === 'noted') return t('vatInCost.noted', words);
+  if (l.kind === 'priceAgain') return t('vatInCost.priceAgain', words);
   if (l.kind === 'price')
     return t(
       l.amount?.startsWith('-') ? 'vatInCost.priceLess' : 'vatInCost.priceMore',
@@ -94,9 +100,11 @@ const said = (n: Named) => [
 ];
 /** The bills with something to do; the rest are right as they are. */
 const open = computed(() => props.notes.filter((n) => said(n).length));
-/** Not for goods still to come: that bill posts as it is. */
+/** Only what is put right before it posts. */
 const stops = computed(() =>
-  open.value.some((n) => n.left.some((l) => l.kind !== 'notReceived'))
+  open.value.some((n) =>
+    n.left.some((l) => l.kind === 'price' || l.kind === 'notTied')
+  )
 );
 const first = computed(() =>
   !stops.value

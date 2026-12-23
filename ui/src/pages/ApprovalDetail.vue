@@ -115,6 +115,7 @@ import PointsSpentCard from '../components/PointsSpentCard.vue';
 import OpeningBesideNotice from '../components/OpeningBesideNotice.vue';
 import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
+import BilledAgainNotice from '../components/BilledAgainNotice.vue';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
@@ -1104,6 +1105,11 @@ usePageTitle(() =>
             <KeptVatNotice
               v-if="approval.keptVat"
               :notes="[approval.keptVat]"
+            />
+            <!-- Issue 343: units a debit note took off, billed again. -->
+            <BilledAgainNotice
+              v-if="approval.billedAgain"
+              :notes="[approval.billedAgain]"
             />
             <!-- Issue 287: a bill's VAT that is part of the cost. -->
             <VatInCostNotice

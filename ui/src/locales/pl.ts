@@ -976,6 +976,12 @@ export default language({
       '{item}: towar przyjęto dokumentami {receipts}, a fakturę można utworzyć tylko z jednego przyjęcia. Różnica zostałaby na towarach otrzymanych, a niezafakturowanych (3389). Poproś agenta, aby anulował te przyjęcia, wprowadził je ponownie w cenie z VAT i ponownie przygotował fakturę. Jeśli część towarów już sprzedano, najpierw zapytaj księgowego.',
     'vatInCost.notReceived':
       '{item}: nie ma jeszcze przyjęcia. Gdy ta faktura będzie zaksięgowana, poproś agenta o utworzenie z niej przyjęcia, aby towar wszedł do magazynu w cenie z VAT.',
+    'vatInCost.billed':
+      '{item}: przyjęcie {receipts} ma już fakturę oraz jednostki, których teraz nie obejmuje żadna faktura. Jeśli ta faktura dotyczy właśnie ich, nie przyjmuj towaru ponownie. Jej VAT nie jest dodawany do kosztu towaru: po zaksięgowaniu zapytaj księgowego o kwotę, która zostaje na towarach otrzymanych, a niezafakturowanych (3389). Jeśli towar przyszedł w innej dostawie, której jeszcze nie ujęto, po zaksięgowaniu poproś agenta o utworzenie przyjęcia z tej faktury.',
+    'vatInCost.noted':
+      '{item}: towar przyjęto dokumentem {receipts}, a faktura korygująca zakupu odjęła od jego faktury tyle jednostek: {units}. Jeśli ta faktura dotyczy właśnie ich, nie przyjmuj towaru ponownie. Przy cenie z pierwszej faktury nic więcej nie trzeba robić. Przy innej cenie różnica zostaje na towarach otrzymanych, a niezafakturowanych (3389): zapytaj księgowego, gdzie ją ująć. Jeśli towar przyszedł w innej dostawie, której jeszcze nie ujęto, po zaksięgowaniu poproś agenta o utworzenie przyjęcia z tej faktury.',
+    'vatInCost.priceAgain':
+      '{item}: ta faktura ma inną cenę niż przyjęcie {receipts}. Jeśli tak jest na fakturze dostawcy, zostaw ją bez zmian. Towar zachowuje pierwszą cenę, a {amount} zostaje na towarach otrzymanych, a niezafakturowanych (3389): zapytaj księgowego, gdzie ująć tę kwotę.',
     'vatInCost.earlierYear':
       '{amount} VAT dotyczy towarów, które opuściły magazyn we wcześniejszym roku obrotowym. Ta faktura ujęłaby tę kwotę w kosztach bieżącego roku. Zapytaj księgowego, zanim zostanie zaksięgowana.',
     'vatInCost.reject':
@@ -8455,6 +8461,18 @@ export default language({
       "{account} nie jest kontem kosztów. Jeśli ten koszt jest rozkładany na miesiące albo wchodzi w skład środka trwałego, harmonogram ani wartość środka nie zmienią się same: zapytaj księgowego.",
     'receiptDiscount.vatBack':
       '{back} dotyczy jednostek już odesłanych do dostawcy: zostaje na towarach otrzymanych, a niezafakturowanych, aż faktura korygująca zakupu przyjmie je z powrotem.',
+    'receiptDiscount.vatBillNone':
+      'VAT z tej faktury, pomniejszony o ewentualny rabat, jest częścią kosztu towaru przyjętego dokumentem {receipt}. Koszt towaru się nie zmienia.',
+    'receiptDiscount.vatBillNonePosted':
+      'VAT z tej faktury, pomniejszony o ewentualny rabat, jest częścią kosztu towaru przyjętego dokumentem {receipt}. Koszt towaru się nie zmienił.',
+    'receiptDiscount.none':
+      'Rabat z tej faktury dotyczy towarów przyjętych dokumentem {receipt}. Koszt towaru się nie zmienia.',
+    'receiptDiscount.nonePosted':
+      'Rabat z tej faktury dotyczy towarów przyjętych dokumentem {receipt}. Koszt towaru się nie zmienił.',
+    'receiptDiscount.vatCleared':
+      '{cleared} jest już w koszcie tych towarów: faktura korygująca zakupu to tam zostawiła. W tej części faktura tylko rozlicza towary otrzymane, a niezafakturowane (3389).',
+    'receiptDiscount.cleared':
+      '{cleared} rabatu jest już odjęte od kosztu tych towarów: faktura korygująca zakupu tak to zostawiła. W tej części faktura tylko rozlicza towary otrzymane, a niezafakturowane (3389).',
     'receiptDiscount.vatReturn':
       'Ten zwrot odsyła towary otrzymane z {receipt}, których faktura dodała swój VAT do ich kosztu. Najpierw wracają jednostki jeszcze niezafakturowane, po cenie z przyjęcia; potem zafakturowane, po cenie z VAT:',
     'receiptDiscount.vatReturnPosted':

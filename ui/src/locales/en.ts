@@ -882,6 +882,12 @@ export default language({
       '{item} came in with {receipts}, and a bill can be made from only one receipt. A difference would stay on goods received not yet invoiced (3389). Ask your agent to cancel these receipts, record them again at the price including VAT, and make the bill again. If some of the goods are already sold, ask your accountant first.',
     'vatInCost.notReceived':
       '{item}: no receipt is recorded yet. Once this bill is posted, ask your agent to make the receipt from it, so the goods come in at the price including VAT.',
+    'vatInCost.billed':
+      '{item}: receipt {receipts} has a bill already, and units that no bill is for now. If this bill is for those, don’t receive the goods again. Its VAT isn’t added to them: once it is posted, ask your accountant about what stays on goods received not yet invoiced (3389). If these goods came in another delivery that isn’t recorded yet, ask your agent to make the receipt from this bill once it is posted.',
+    'vatInCost.noted':
+      '{item}: the goods came in with {receipts}, and a debit note took {units} of them off their bill. If this bill is for those, don’t receive the goods again. At the first bill’s price nothing else is needed. At another price, the difference stays on goods received not yet invoiced (3389): ask your accountant where it goes. If these goods came in another delivery that isn’t recorded yet, ask your agent to make the receipt from this bill once it is posted.',
+    'vatInCost.priceAgain':
+      '{item}: this bill has another price than receipt {receipts}. If the supplier’s bill says so, keep it. The goods keep their first price, and {amount} stays on goods received not yet invoiced (3389): ask your accountant where it goes.',
     'vatInCost.earlierYear':
       '{amount} of the VAT is on goods that left the stock in an earlier financial year. This bill would put it in this year’s cost. Ask your accountant before it is posted.',
     'vatInCost.reject':
@@ -8008,6 +8014,18 @@ export default language({
       "{account} isn't an expense account. If this cost is being spread over months, or is part of an asset, the schedule or the asset doesn't change by itself: ask your accountant.",
     'receiptDiscount.vatBack':
       '{back} is on units already sent back to the supplier: it stays on goods received not yet invoiced until the debit note takes them back.',
+    'receiptDiscount.vatBillNone':
+      'This bill’s VAT is part of what the goods received with {receipt} cost, less any discount on it. It changes nothing in their cost.',
+    'receiptDiscount.vatBillNonePosted':
+      'This bill’s VAT is part of what the goods received with {receipt} cost, less any discount on it. It changed nothing in their cost.',
+    'receiptDiscount.none':
+      'This invoice’s discount is on goods received with {receipt}. It changes nothing in what they cost.',
+    'receiptDiscount.nonePosted':
+      'This invoice’s discount is on goods received with {receipt}. It changed nothing in what they cost.',
+    'receiptDiscount.vatCleared':
+      '{cleared} is in the cost of these goods already: the debit note left it there. For that part, this bill only clears goods received not yet invoiced (3389).',
+    'receiptDiscount.cleared':
+      '{cleared} of the discount is off the cost of these goods already: the debit note left it so. For that part, this invoice only clears goods received not yet invoiced (3389).',
     'receiptDiscount.vatReturn':
       'This return sends back goods received with {receipt}, whose bill added its VAT to what they cost. Units not yet invoiced go back first, at the receipt’s price; then invoiced ones, at the price with their VAT:',
     'receiptDiscount.vatReturnPosted':

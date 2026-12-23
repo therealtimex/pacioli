@@ -55,6 +55,9 @@ const EVERY: Partial<VatInCost> = {
       receipts: ['PREC-1002', 'PREC-1003'],
     }),
     left({ item: 'Cups', kind: 'notReceived', receipts: [], amount: null }),
+    left({ item: 'Sencha', kind: 'billed', amount: null }),
+    left({ item: 'Assam', kind: 'noted', amount: null, units: 5 }),
+    left({ item: 'Matcha', kind: 'priceAgain', amount: '55000.00' }),
   ],
   earlierYear: '480000.00',
 };

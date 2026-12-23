@@ -376,6 +376,20 @@ test('a bill: its VAT is in the cost, and only what needs someone', async (t) =>
     [c('notReceived', { item: 'Tea' }), null],
     'still to come: it posts as it is'
   );
+  // Issue 343: for the accountant; nothing to put right before it posts.
+  const open343 = await says({ kind: 'billed', amount: null });
+  t.deepEqual(
+    [open343?.left[0], open343?.first],
+    [c('billed', { item: 'Tea', receipts: 'PREC-1001' }), null]
+  );
+  const noted343 = await says({ kind: 'noted', amount: null, units: 5 });
+  t.deepEqual(
+    [noted343?.left[0], noted343?.first],
+    [c('noted', { item: 'Tea', receipts: 'PREC-1001', units: '5' }), null]
+  );
+  const again343 = await says({ kind: 'priceAgain', amount: '55000.00' });
+  t.ok(/55[.,]000 stays on/.test(plain(again343?.left[0])));
+  t.equal(again343?.first, null);
   t.equal((await says({}, APPROVED))?.first, c('approved'));
   const earlier = (await note({ earlierYear: '480000.00' })).cost;
   t.ok(/480[.,]000.*earlier financial year/.test(earlier?.left[0] ?? ''));

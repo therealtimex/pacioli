@@ -194,6 +194,8 @@ export interface ReceiptDiscount {
     inStock: string;
     sold: string;
     back?: string;
+    /** Issue 343: in the goods' cost already, since a debit note. */
+    cleared?: string;
     /** Issues 287, 302: of `sold`, on accounts units were issued to. */
     issued?: { account: string; amount: string; notExpense?: true }[];
     /** Issue 302: of `sold`, on goods in stock made of the units. */
@@ -233,6 +235,17 @@ export interface KeptVat {
   documents: { schemaName: string; name: string }[];
   amount: string | null;
   unknown: boolean;
+  words: { en: string; vi: string; pl: string };
+  /** In a batch: the bill it is about. */
+  schemaName?: string;
+  name?: string;
+}
+/** Issue 343: agent-tools/viewTypes.ts BilledAgainView. */
+export interface BilledAgain {
+  receipt: string;
+  units: { item: string; quantity: number }[];
+  notes: string[];
+  before: string[];
   words: { en: string; vi: string; pl: string };
   /** In a batch: the bill it is about. */
   schemaName?: string;
@@ -574,6 +587,7 @@ export interface Batch {
   keptVats?: KeptVat[];
   /** Issue 293: bills its payments pay in cash (not signed). */
   cashCosts?: { schemaName: string; name: string; cashCost: CashCost }[];
+  billedAgains?: BilledAgain[];
   /** Issue 265: its cooperative distributions, the split to be checked. */
   distributionSplits?: {
     schemaName: string;
@@ -781,7 +795,15 @@ export interface VatInCost {
   /** Goods that would leave something on 3389. */
   left: {
     item: string;
-    kind: 'price' | 'notTied' | 'notReceived';
+    kind:
+      | 'price'
+      | 'priceAgain'
+      | 'notTied'
+      | 'billed'
+      | 'noted'
+      | 'notReceived';
+    /** `noted`: units a debit note took off (issue 343). */
+    units?: number;
     receipts: string[];
     /** Several receipts fit, and not all of them brought the goods. */
     check: boolean;
@@ -945,6 +967,7 @@ export interface Approval {
   vatInCost?: VatInCost;
   /** Issue 330: VAT a sale kept from a cancelled bill; display only. */
   keptVat?: KeptVat;
+  billedAgain?: BilledAgain;
   /** Issue 265: a cooperative's distribution; display only. */
   distributionSplit?: {
     fiscalYear: string;
@@ -1890,7 +1913,7 @@ export function approvalRow(a: Approval): ListRow {
   if (a.vatCutLeft) flags.push('flag.vatCutLeft');
   if (a.vatNotDeducted) flags.push('flag.vatNotDeducted');
   if (a.vatOnDirectSale) flags.push('flag.vatOnDirectSale');
-  if (a.vatInCost?.left.some((l) => l.kind !== 'notReceived'))
+  if (a.vatInCost?.left.some((l) => l.kind === 'price' || l.kind === 'notTied'))
     flags.push('flag.vatInCostLeft');
   return {
     id: a.id,
