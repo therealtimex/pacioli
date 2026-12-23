@@ -195,7 +195,6 @@ export async function allGoneParts(fyo: Fyo): Promise<GonePart[]> {
   return await walk(fyo, all, new Set(all.map((d) => d.receipt)), notes);
 }
 
-/** What each document of these receipts put on units gone, by outflow. */
 /** The goods `receipt` brought in. */
 async function itemsOf(fyo: Fyo, receipt: string): Promise<string[]> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceiptItem, {
@@ -205,6 +204,7 @@ async function itemsOf(fyo: Fyo, receipt: string): Promise<string[]> {
   return [...new Set(rows.map((r) => r.item))];
 }
 
+/** What each document of these receipts put on units gone, by outflow. */
 async function walk(
   fyo: Fyo,
   all: Found[],
