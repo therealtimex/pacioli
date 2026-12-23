@@ -443,7 +443,10 @@ export class BillParts {
         total(took.map((r) => r.units)) -
           total(took.map((r) => r.units * r.billed))
       );
-      if (short > 0)
+      const there = this.at(place);
+      const n = total(there.map((r) => r.units));
+      if (short > 0 && n) for (const r of there) r.billed -= short / n;
+      else if (short > 0)
         this.waiting.set(locationOf(place), [
           ...(this.waiting.get(locationOf(place)) ?? []),
           { day: this.day, billed: -short },
