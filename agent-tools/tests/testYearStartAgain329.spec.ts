@@ -892,6 +892,43 @@ scenario(
 );
 
 scenario(
+  'ysaevenaside',
+  'an evened year with an entry nobody counted: the reminder is still given',
+  async (t, c) => {
+    await doubled(c);
+    const aside = await c.hand('2026-03-10', 40000, 'ASIDE');
+    await c.year(
+      'Y26',
+      ['2026-05-10', '2026-06-10'],
+      '500000',
+      '200000',
+      CODES
+    );
+    await c.postClose('2026-12-31');
+    // 4212's whole balance: 300,000 less 600,000 and the 40,000.
+    await c.hand('2027-01-01', -340000, 'WHOLE');
+    const { ready, yearStart } = await c.check('2027-01-01', '2027-01-31');
+    t.deepEqual(
+      [
+        ready,
+        yearStart.wrong,
+        yearStart.askAccountant,
+        yearStart.evened?.map((x: Any) => x.date),
+        yearStart.alsoMoved?.map((a: Any) => [a.date, a.entries[0].name]),
+      ],
+      [
+        true,
+        undefined,
+        undefined,
+        ['2026-01-01', '2027-01-01'],
+        [['2026-01-01', aside]],
+      ],
+      'both years evened out, and the entry of 10 March is still named'
+    );
+  }
+);
+
+scenario(
   'ysatwo',
   'an older year corrected when the next one is closed too',
   async (t, c) => {
