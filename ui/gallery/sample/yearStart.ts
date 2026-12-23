@@ -103,6 +103,7 @@ export const YEAR_START_EVENED: PeriodCloseCheck = {
         right: '400000',
         stillToMove: '100000',
         evened: '500000',
+        own: '300000',
         entries: [entry(1021, '2028-01-01', '-200000')],
       },
     ],

@@ -195,8 +195,10 @@ export interface YearStartWrong {
   right: string;
   /** What a draft would move today; not there with `since`. */
   stillToMove?: string;
-  /** Of the difference, what another year's start has evened out. */
+  /** Of the difference, what another year's start has evened out… */
   evened?: string;
+  /** …and what was then moved for this start alone. */
+  own?: string;
   entries: YearStartEntry[];
   /** Set right after the period: by `by`, or by a later year start. */
   since?: 'entry' | 'laterYearStart';

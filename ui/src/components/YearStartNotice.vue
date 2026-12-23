@@ -63,15 +63,13 @@ const what = (r: YearStartWrong) =>
         right: result(r.right),
       })
     : [
-        t('close.yearStart.wrong', {
+        t('close.yearStart.moved', {
           date: day(r.date),
           entries: names(r.entries),
           moved: result(r.moved),
-          right: result(r.right),
         }),
-        ...(r.evened
-          ? [t('close.yearStart.evened', { amount: money(r.evened) })]
-          : []),
+        ...(r.own ? [t('close.yearStart.own', { own: result(r.own) })] : []),
+        t('close.yearStart.right', { right: result(r.right) }),
         ...(r.byMoved
           ? [
               t('close.yearStart.byMoved', {

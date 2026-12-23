@@ -398,7 +398,7 @@ test('issue 349: what is left to move, when a part of it is explained', async (t
   const evened = await shown('MonthEnd', YEAR_START_EVENED, 'en');
   t.ok(
     evened.notice.includes(
-      'JV-1021 moved a loss of 200,000 from 4212 to 4211. The right amount is 400,000. 500,000 of the difference has evened out with another year’s start. 100,000 still has to go to 4211.'
+      'JV-1021 moved a loss of 200,000 from 4212 to 4211. This also evened out another year’s start; for this year’s start alone, 300,000 was moved. The right amount is 400,000. 100,000 still has to go to 4211.'
     ),
     evened.notice
   );

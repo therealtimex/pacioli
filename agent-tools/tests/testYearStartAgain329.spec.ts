@@ -1592,45 +1592,61 @@ scenario(
   }
 );
 
-scenario(
-  'ysaevenedpart',
-  'issue 349: a start that evened out an older one, then corrected itself',
-  async (t, c) => {
-    await doubled(c);
-    await c.year(
-      'Y26',
-      ['2026-05-10', '2026-06-10'],
-      '500000',
-      '200000',
-      CODES
-    );
-    await c.postClose('2026-12-31');
-    await c.hand('2027-01-01', -300000, 'WHOLE');
-    await c.correct('2026-12-31', 100000);
-    const closing = await c.close('2026-12-31');
-    await c.post(c.names(closing).slice(0, -1));
-    const jan = await c.check('2027-01-01', '2027-01-31');
-    t.deepEqual(
-      [jan.ready, left(jan), jan.yearStart.wrong.map((w: Any) => w.evened)],
-      [
-        false,
+for (const [tag, older, whole, evened, moved] of [
+  // 2025's result moved twice: 4212's whole balance is a loss.
+  ['ysaevenedpart', 'moved twice', -300000, '600000.00', '-300000.00'],
+  ['ysaevenedgap', 'missing', 900000, '-600000.00', '900000.00'],
+] as const)
+  scenario(
+    tag,
+    `issue 349: a start that evened out an older one (${older}), its own year corrected since`,
+    async (t, c) => {
+      if (whole < 0) await doubled(c);
+      else await c.closeWithout('2025-12-31');
+      await c.year(
+        'Y26',
+        ['2026-05-10', '2026-06-10'],
+        '500000',
+        '200000',
+        CODES
+      );
+      await c.postClose('2026-12-31');
+      await c.hand('2027-01-01', whole, 'WHOLE');
+      await c.correct('2026-12-31', 100000);
+      const closing = await c.close('2026-12-31');
+      await c.post(c.names(closing).slice(0, -1));
+      const jan = await c.check('2027-01-01', '2027-01-31');
+      const last = jan.yearStart.onToDate.slice(-1)[0];
+      t.deepEqual(
+        [jan.ready, left(jan)],
         [
-          ['2026-01-01', undefined, undefined, undefined],
-          ['2027-01-01', '100000.00', '600000.00', undefined],
+          false,
+          [
+            ['2026-01-01', undefined, undefined, undefined],
+            ['2027-01-01', '100000.00', evened, undefined],
+          ],
         ],
-        ['600000.00'],
-      ],
-      '100,000 is still to move, not 700,000; 600,000 evened out 2026'
-    );
-    t.deepEqual(
-      c.start(closing),
-      ['100000.00', 'profit'],
-      'the same as the draft'
-    );
-    await c.post(c.names(closing).slice(-1));
-    t.equal((await c.check('2027-01-01', '2027-01-31')).ready, true, 'ready');
-  }
-);
+        '100,000 is still to move, whatever evened out'
+      );
+      t.deepEqual(
+        [last.moved, last.own, last.right],
+        [moved, '300000.00', '400000.00'],
+        'for this start alone 300,000: with the 100,000 it is 400,000'
+      );
+      t.deepEqual(
+        jan.yearStart.wrong.map((w: Any) => [w.stillToMove, w.evened, w.own]),
+        [['100000.00', evened, '300000.00']],
+        'the same as the books stand today'
+      );
+      t.deepEqual(
+        c.start(closing),
+        ['100000.00', 'profit'],
+        'the same as the draft'
+      );
+      await c.post(c.names(closing).slice(-1));
+      t.equal((await c.check('2027-01-01', '2027-01-31')).ready, true, 'ready');
+    }
+  );
 
 scenario(
   'ysapart',
