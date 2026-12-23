@@ -824,6 +824,8 @@ export interface ApprovalView {
   discountGoes?: DiscountGoesView;
   /** Issue 345: a cancelled entry's date is taken. Display only. */
   dateGoes?: DateGoesView;
+  /** Issue 293: what paying these bills in cash may cost. Display only. */
+  cashCost?: CashCostView;
   /**
    * Issue 221: why the purchase invoice posts to stock and the cost of goods
    * sold (approvalReceiptDiscount.ts). Display only beside the signed
@@ -1050,6 +1052,84 @@ export interface DateGoesView {
   accounts: { account: string; latest: string }[];
   /** The entry the agent named to replace it, unless gone or cancelled. */
   replacement: string | null;
+  /** What the agent is told; the page has the owner's words. */
+  note: string;
+}
+
+/** Issue 293: agent-tools/notByBank.ts. Money in whole đồng. */
+export type NotByBankReason =
+  | 'paidInCash'
+  | 'pastDue'
+  | 'paidByBankLater'
+  /** To check: which period, or whether it was paid by bank, isn't known. */
+  | 'noDueDate'
+  | 'otherAccount'
+  | 'writtenOff'
+  | 'paymentNamesNoBill'
+  | 'debitNote'
+  | 'olderRule';
+
+export interface NotByBankRow {
+  bill: string;
+  party: string;
+  taxId: string | null;
+  invoiceNumber: string | null;
+  /** The VAT invoice's date, else the bill's. */
+  day: string;
+  dueDate: string | null;
+  /** With VAT, less its debit notes. */
+  total: string;
+  /** The part in question, with VAT. */
+  amount: string;
+  /** On a VAT return: the part's VAT. */
+  vat?: string;
+  /** Beside the costs: the part as it is in them. */
+  cost?: string;
+  reason: NotByBankReason;
+  /** The payment's day, the due date, or the bill's day. */
+  on: string;
+  paidBy: { schemaName: string; name: string }[];
+  /** The payment's method, when it says otherwise than its account. */
+  method?: string;
+  /** The account that doesn't say whether it was cash or bank. */
+  account?: string;
+}
+
+export interface NotByBankView {
+  from: string;
+  to: string;
+  /** May not be deductible. */
+  off: { rows: NotByBankRow[]; total: string };
+  /** VAT that can be deducted again. */
+  back: { rows: NotByBankRow[]; total: string };
+  /** Never added up. */
+  toCheck: NotByBankRow[];
+  /** Nothing was read: the books aren't in đồng. */
+  unread?: 'currency';
+  note: string;
+}
+
+export interface CashCostView {
+  bills: {
+    bill: string;
+    party: string;
+    day: string;
+    invoiceNumber: string | null;
+    total: string;
+    /** Paid in cash by this document. */
+    amount: string;
+    vat: string | null;
+    cost: string | null;
+    /** The supplier's other bills of that day, counted with it. */
+    sameDay: string[];
+    check?: 'debitNote' | 'olderRule';
+  }[];
+  /** Of the bills not to check; null for none. */
+  vat: string | null;
+  cost: string | null;
+  household: boolean;
+  /** Part of a bill was paid in cash before. */
+  paidBefore: boolean;
   /** What the agent is told; the page has the owner's words. */
   note: string;
 }
