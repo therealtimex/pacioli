@@ -396,7 +396,11 @@ async function planOutstanding(
       available = available.sub(applied);
       outstanding = outstanding.sub(applied);
 
-      const refunded = await allocatedPayments(fyo, schemaName, ret.name, true);
+      // Issue 317: a journal entry can refund a note too, or tie its refund;
+      // its settlement of a note is below zero.
+      const refunded = (
+        await allocatedPayments(fyo, schemaName, ret.name, true)
+      ).sub(await journalSettlements(fyo, schemaName, ret.name));
       record(schemaName, ret, refunded.sub(total.sub(applied)));
     }
 

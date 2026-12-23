@@ -110,6 +110,9 @@ import CostsNothingNote from '../components/CostsNothingNote.vue';
 import ReceiptDiscountNote from '../components/ReceiptDiscountNote.vue';
 import ControlFindingsNote from '../components/ControlFindingsNote.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
+import RefundCheckAbove from '../components/RefundCheckAbove.vue';
+import RefundCheckNote from '../components/RefundCheckNote.vue';
+import { tiesRefund } from '../lib/refunds';
 import TaxChosenNote from '../components/TaxChosenNote.vue';
 import {
   batchWarningIdentity,
@@ -1452,6 +1455,13 @@ const typeName = (
                   :written-off="hasWriteOff(item.snapshot)"
                   class="mt-2 ml-0 sm:ml-11"
                 />
+                <!-- Issue 317: other refunds that could be this one. -->
+                <RefundCheckNote
+                  v-if="item.refundChecks?.length"
+                  :checks="item.refundChecks"
+                  :currency="companyCurrency"
+                  class="mt-2 ml-0 sm:ml-11"
+                />
                 <!-- Issue 201: the loyalty points a return gives back. -->
                 <PointsBackCard
                   v-if="item.pointsBack"
@@ -1537,6 +1547,7 @@ const typeName = (
                 <RelatedRecords
                   v-if="
                     item.schemaName === 'JournalEntry' &&
+                    !tiesRefund(item.refundChecks) &&
                     itemRelated(item).length
                   "
                   :rows="itemRelated(item)"
@@ -1547,7 +1558,10 @@ const typeName = (
                 />
                 <!-- Each invoice is a link of its own. -->
                 <SettlesList
-                  v-else-if="settlesOf(batch.summary, item).length"
+                  v-else-if="
+                    !tiesRefund(item.refundChecks) &&
+                    settlesOf(batch.summary, item).length
+                  "
                   :settles="settlesOf(batch.summary, item)"
                   :entry-party="journalParty(item.snapshot)"
                   :party-shown="
@@ -1746,9 +1760,16 @@ const typeName = (
               :replayed="replayed"
               :next="batch.needsSecondApprover && !next ? null : next"
             />
+            <!-- Issue 317: the refunds to check, before deciding. -->
+            <RefundCheckAbove
+              v-if="!batch.decision && !reader && !superseded"
+              :documents="batch.items ?? []"
+              batch
+            />
             <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
             <DecidePanel
-              v-else-if="
+              v-if="
+                !batch.decision &&
                 !reader &&
                 !batch.supersededBy &&
                 batch.effectiveStatus !== 'superseded'

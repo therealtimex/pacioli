@@ -991,6 +991,8 @@ test('design #77 (the Human, 12-13): scrollbars are thin everywhere; what scroll
       // issue 205 (task vn10): the statutory forms' interest accounts.
       'src/components/LoanInterestAccounts.vue:max-h-48',
       'src/components/MenuDrawer.vue:app-menu',
+      // issue 317 (task rf1): the refunds to check above a batch's decision.
+      'src/components/RefundCheckAbove.vue:refund-above-list',
       'src/components/ReviewLayout.vue:review-aside',
       // issue 120 (task cs1): Settings' Form C-S account lists, one box each.
       'src/components/SgCitListsRow.vue:sg-cit-box',
@@ -999,7 +1001,7 @@ test('design #77 (the Human, 12-13): scrollbars are thin everywhere; what scroll
       'src/pages/CitReturn.vue:max-h-48',
       'src/pages/CitReturn.vue:max-h-64',
     ],
-    "scroll-reveal: the sidebar, the Menu panel, a document's side panel, a dialog's body, the CIT return's two lists in a box, the statutory forms' interest accounts, Singapore's Form C-S lists in Settings, a lender's covenant accounts and the till's search results"
+    "scroll-reveal: the sidebar, the Menu panel, a document's side panel, a dialog's body, the CIT return's two lists in a box, the statutory forms' interest accounts, Singapore's Form C-S lists in Settings, a lender's covenant accounts, the refunds to check above a decision and the till's search results"
   );
 
   const hiding: string[] = [];

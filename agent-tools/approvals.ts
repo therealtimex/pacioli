@@ -160,10 +160,13 @@ import {
 } from './settledSince';
 import {
   documentFacts,
+  entryRefunds,
   overviewOf,
   paymentSettles,
   replacementFacts,
 } from './approvalOverview';
+import { refundChecks } from './refunds';
+import { assertRefundNotTied } from 'models/baseModels/JournalEntry/journalRefunds';
 import type {
   ApprovalView,
   DistributionCheckView,
@@ -2017,6 +2020,11 @@ export async function describeApproval(
     ...(checkPosting && a.action === 'submit' && a.schemaName === 'Payment'
       ? { settles: await paymentSettles(fyo, a.snapshot ?? {}, a.name) }
       : {}),
+    // Issue 317: a journal entry on a credit or debit note, the same way; and
+    // what is told about any refund before it posts.
+    ...(checkPosting && a.action === 'submit'
+      ? await refundParts(fyo, a.schemaName, a.name, a.snapshot ?? {})
+      : {}),
     // #70 (lead r128, S2-1): kind, total, parties, dates, posted, from the
     // signed snapshot; a read shape only.
     overview: overviewOf(
@@ -2029,6 +2037,30 @@ export async function describeApproval(
       ],
       { companyCurrency: companyCurrencyOf(fyo), action: a.action }
     ),
+  };
+}
+
+/**
+ * Issue 317: a refund's part of an approval or a batch's document: what a
+ * journal entry takes of a note (`settles`, as a payment's), and what to
+ * check before deciding. Empty for every other document. `batch`: the
+ * documents that wait with it.
+ */
+export async function refundParts(
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  snapshot: Record<string, unknown>,
+  batch: { schemaName: string; name: string }[] = []
+): Promise<Pick<ApprovalView, 'settles' | 'refundChecks'>> {
+  const settles =
+    schemaName === 'JournalEntry'
+      ? await entryRefunds(fyo, documentContentOf(snapshot) ?? {}, name)
+      : [];
+  const checks = await refundChecks(fyo, { schemaName, name }, batch);
+  return {
+    ...(settles.length ? { settles } : {}),
+    ...(checks.length ? { refundChecks: checks } : {}),
   };
 }
 
@@ -2385,6 +2417,9 @@ export async function requestApproval(
     // core's beforeCancel refuses it, BANK_DOCUMENT_RECONCILED): say so now
     // rather than ask an approver for a cancel that cannot happen.
     await assertNotClearedByBankLine(doc);
+    // Issue 317: nor a refund that a journal entry ties to its note.
+    if (doc.schemaName === 'Payment' || doc.schemaName === 'JournalEntry')
+      await assertRefundNotTied(doc);
     // #114 round 2 (D): an issued, or maybe issued, e-invoice: the core's
     // cancel refuses it (EINVOICE_ISSUED / EINVOICE_PENDING), so say so now.
     await assertCancellableEInvoice(doc);

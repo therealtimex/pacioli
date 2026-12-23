@@ -66,6 +66,32 @@ export default defineEntry({
         }),
     },
     {
+      id: 'refund',
+      kind: 'other',
+      label: 'Issue 317: the rest of a credit note, refunded in part before',
+      render: () =>
+        h(PaymentSettlesCard, {
+          settles: [
+            row({
+              name: 'SINV-1010',
+              isReturn: true,
+              outstandingNow: '300.00',
+              thisPayment: '300.00',
+              outstandingAfter: '0.00',
+              refundedBefore: [
+                {
+                  schemaName: 'Payment',
+                  name: 'PAY-1007',
+                  date: '2026-06-12',
+                  amount: '200.00',
+                  tiedBy: 'JV-1012',
+                },
+              ],
+            }),
+          ],
+        }),
+    },
+    {
       id: 'draft',
       kind: 'other',
       label: 'An invoice not posted yet',

@@ -386,7 +386,7 @@ const tone = {
 /** A document's status in words; one the views don't list, as given. */
 const statusWords = (s: string) => {
   // ui r140: an order's own states ('draft', 'confirmed', …) in its words.
-  const k = documentStatusKey(s) ?? orderStatusKey(s);
+  const k = documentStatusKey(s, props.schemaName) ?? orderStatusKey(s);
   return k ? t(k) : s;
 };
 /**

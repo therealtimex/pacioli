@@ -26,6 +26,7 @@ import type {
   Overview,
   PaymentMoney,
   PaymentSettleView as PaymentSettle,
+  RefundCheckView,
   ReplacementView as Replacement,
 } from '../../../agent-tools/viewTypes';
 
@@ -335,6 +336,8 @@ export interface BatchItem {
   isReturn?: boolean;
   /** #70 B: a payment's invoices, with what each owes now (read live). */
   settles?: PaymentSettle[];
+  /** Issue 317: what to check about a refund, read live. */
+  refundChecks?: RefundCheckView[];
 }
 
 /**
@@ -839,6 +842,8 @@ export interface Approval {
   replacement?: Replacement | null;
   /** #70 B: a payment's invoices (the detail only). */
   settles?: PaymentSettle[];
+  /** Issue 317: what to check about a refund, read live. */
+  refundChecks?: RefundCheckView[];
   /**
    * issue 101 part 3 (agent r203b2): a shareholder distribution's checks as
    * at the request; display only, absent on any other approval.
@@ -2774,7 +2779,10 @@ export function journalSettles(
     const ref = lineReference(r);
     if (!ref) continue;
     const { name: invoice, schemaName: type } = ref;
-    const side = type === 'SalesInvoice' ? r.credit : r.debit;
+    // Issue 317: a credit or debit note's line is on the other side.
+    const [own, other] =
+      type === 'SalesInvoice' ? [r.credit, r.debit] : [r.debit, r.credit];
+    const side = toUnits(own ?? '0') ? own : other;
     const units = toUnits(side ?? '0');
     out.push({
       schemaName: 'JournalEntry',

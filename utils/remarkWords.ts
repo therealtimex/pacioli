@@ -407,6 +407,13 @@ export const REMARK_WORDS = {
       `Rozlicza ${names} kwotą z konta ${party}`,
   } as Words<(names: string, party: string) => string>,
 
+  /** Issue 317: a refund posted on account, tied to its note. */
+  refundTie: {
+    vi: (refund: string, note: string) =>
+      `${refund} là khoản hoàn tiền của ${note}`,
+    pl: (refund: string, note: string) => `${refund} to zwrot do ${note}`,
+  } as Words<(refund: string, note: string) => string>,
+
   /** A19 a shareholder distribution. */
   shareholderDistribution: {
     vi: (party: string) => `Chia lợi nhuận cho cổ đông ${party}`,

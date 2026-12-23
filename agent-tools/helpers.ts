@@ -26,6 +26,7 @@ import { AgentToolError, fieldError } from './errors';
 // as undefined. postingContentHash is approvals' documentHash, unchanged.
 import { postingContentHash as documentHash } from 'models/posting/postingContent';
 import { dateToISO, ledgerDateToISO, moneyToString } from './money';
+import { refundedAmong } from './refunds';
 import { stockLinksOf } from './stockLinkView';
 import { readTaxRows } from './taxRowRates';
 import { vatCutField } from './vatCut';
@@ -96,6 +97,25 @@ export function docStatus(doc: Doc | Record<string, unknown>): string {
   if (!outstanding || outstanding.isZero()) return 'Paid';
   if (grandTotal && outstanding.eq(grandTotal)) return 'Unpaid';
   return 'PartlyPaid';
+}
+
+/**
+ * Issue 317: docStatus, and `Refunded` for a credit or debit note with
+ * nothing left to pay or get back that a payment or journal entry settled.
+ * One only taken off its invoice stays `Applied`; one that still owes any is
+ * `RefundDue`, also after a part.
+ */
+export async function noteStatus(
+  fyo: Fyo,
+  schemaName: string,
+  doc: Doc | Record<string, unknown>
+): Promise<string> {
+  const status = docStatus(doc);
+  if (status !== 'Applied') return status;
+  const name = String(doc.name);
+  return (await refundedAmong(fyo, schemaName, [name])).has(name)
+    ? 'Refunded'
+    : status;
 }
 
 export async function ledgerEntriesFor(
@@ -289,7 +309,7 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
   return {
     schemaName: doc.schemaName,
     name: doc.name as string,
-    status: docStatus(doc),
+    status: await noteStatus(fyo, doc.schemaName, doc),
     submitted,
     documentUuid: (doc.documentUuid as string) || null,
     ...invoiceNowContent(doc),

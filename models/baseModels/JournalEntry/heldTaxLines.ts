@@ -58,7 +58,7 @@ async function settledByEntry(
         continue;
       }
       const invoice = (await fyo.doc.getDoc(schemaName, name)) as Invoice;
-      if (!invoice.submitted || invoice.cancelled || invoice.returnAgainst) {
+      if (!invoice.submitted || invoice.cancelled) {
         continue;
       }
       found = { invoice, settled: fyo.pesa(0) };
@@ -70,7 +70,10 @@ async function settledByEntry(
     const credit = found.invoice.isMultiCurrency
       ? n(line.foreignCredit).sub(n(line.foreignDebit))
       : (line.credit as Money).sub(line.debit as Money);
-    found.settled = found.settled.add(sales ? credit : credit.neg());
+    // Issue 317: a note's line is on the other side; its held tax has its own
+    // sign (heldTaxMovesOf), so what is settled counts up here too.
+    const lowers = sales === !found.invoice.returnAgainst;
+    found.settled = found.settled.add(lowers ? credit : credit.neg());
   }
   return settled;
 }

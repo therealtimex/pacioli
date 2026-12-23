@@ -24,6 +24,7 @@ import {
 import { ForeignCurrencyError } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { JournalPartyError } from 'models/baseModels/JournalEntry/journalParty';
 import { JournalReferenceError } from 'models/baseModels/JournalEntry/journalReference';
+import { RefundTiedError } from 'models/baseModels/JournalEntry/journalRefunds';
 import { JournalLinkError } from 'models/baseModels/JournalEntry/journalLinks';
 import { BankError } from 'models/bank/errors';
 import { PostingRefusedError } from 'models/posting/gate';
@@ -490,6 +491,15 @@ export function toAgentToolError(err: unknown): AgentToolError {
     );
   }
 
+  // Issue 317: a refund cancelled before the entry that ties it to its note.
+  if (err instanceof RefundTiedError) {
+    return new AgentToolError('CONFLICT', message, {
+      ...core,
+      field: 'name',
+      ties: err.ties,
+    });
+  }
+
   // Issue 231: a journal entry's linked records, on `links` (or the row).
   if (err instanceof JournalLinkError) {
     return new AgentToolError(
@@ -743,6 +753,10 @@ export const JOURNAL_REFERENCE_CODES: Record<string, AgentToolErrorCode> = {
   JOURNAL_REFERENCE_RETURN: 'BUSINESS_RULE_VIOLATION',
   JOURNAL_REFERENCE_EXCEEDS_OUTSTANDING: 'BUSINESS_RULE_VIOLATION',
   JOURNAL_REFERENCE_PARTIAL: 'BUSINESS_RULE_VIOLATION',
+  // Issue 317: the refund a tie names (all else about it is a rule's too).
+  JOURNAL_REFUND_PARTY: 'VALIDATION_ERROR',
+  JOURNAL_REFUND_ACCOUNT: 'VALIDATION_ERROR',
+  JOURNAL_REFUND_DATE: 'VALIDATION_ERROR',
   INVOICE_SETTLED_BY_JOURNAL_ENTRY: 'CONFLICT',
 };
 

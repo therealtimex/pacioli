@@ -238,7 +238,7 @@ For purchase invoices the sides are reversed: the amount on account is credited,
 
 **Limits of the first step:**
 - company-currency invoices only;
-- no returns;
+- a credit or debit note only with `refund` (9b);
 - **an invoice whose tax has a payment account** (a tax template row with `paymentAccount`, e.g. tax withheld) is settled too: the core adds two generated lines per payment account that move the entry's part of the tax (`heldTaxOf`, `heldTaxFrom`; issue 229), as a payment does. Don't write them yourself: they are rebuilt each time the entry is saved. It was refused before (`JOURNAL_REFERENCE_PAYMENT_ACCOUNT_TAX`);
 - with partial payments off, each invoice is settled in full.
 - **An advance that came as a Payment** (not a journal entry) stays "unallocated" on the payment's side after a settlement uses it. The party's balance is still right, but the payment itself is not marked as used. Referencing a payment from a settlement line is planned, not yet built.
@@ -259,8 +259,31 @@ For purchase invoices the sides are reversed: the amount on account is credited,
 ```
 
 - **For a supplier's bill** let go, the sides are reversed: Dr 331 against the bill, Cr the account the gain goes to.
+- **A credit or debit note** can't be written off this way: tie its refund (9b), or ask the accountant.
 - **Which account** is the accountant's call: a bad debt may go to a provision rather than 811. Ask the owner when it isn't clear.
 - **US nonprofits:** the donor letter counts such an entry as written off. Until the owner says on the Donors page whether it was a fee or a forgiven amount, letters for that gift are held.
+
+### 9b. A refund booked on account, tied to its credit note (issue 317)
+
+A refund posted without naming its credit note leaves the note at `RefundDue`, though the customer's balance is right. Ask the owner that the refund was this note's, then:
+
+```json
+{ "party": "Công ty A", "refund": { "schemaName": "Payment", "name": "PAY-1004" },
+  "invoices": [{ "schemaName": "SalesInvoice", "name": "SINV-1012" }] }
+```
+
+`create_draft_settlement` drafts the tie, which moves no money:
+
+| Account / party | Debit | Credit | Against |
+|---|---|---|---|
+| 131 / Công ty A | 1,180,000 | | SINV-1012 |
+| 131 / Công ty A | | 1,180,000 | (on account) |
+
+For a supplier's debit note the sides are reversed: Dr 331 on account, Cr 331 against the note.
+- **The amount** defaults to the smaller of what the note still owes and what of the refund isn't tied yet.
+- **Posted,** the note says `Refunded` with the refund's own number and date. The balance and every other account stay; 131's debit and credit turnover both rise by the amount.
+- **Held tax** (a tax template row with `paymentAccount`) moves on the tie's date, as for a settlement.
+- **Never refund a second time to clear the note.** If the money already left, tie it.
 
 ## 10. A sole proprietor's contributions and draws (United States)
 

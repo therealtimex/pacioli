@@ -19,13 +19,41 @@
  * invoices on that account, less what other unposted settlement drafts of
  * the party already take from it. The tool refuses to take more
  * (INSUFFICIENT_ON_ACCOUNT), so it never invents a credit. The same check runs again at submit_document / submit_batch, in case the amount on account went in between. First step (core):
- * company-currency invoices, no returns.
+ * company-currency invoices.
+ *
+ * Issue 317: with `refund` it ties a refund already posted on account to one
+ * credit or debit note (`draftTie`): the same two lines with the sides
+ * turned, and the refund linked. What makes a tie is the core's to judge
+ * (JournalEntry/journalRefunds.ts), at the save and again at posting.
  */
 import { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
-import { moneyToString } from '../money';
+import { isForeignCurrencyDoc } from 'models/baseModels/Invoice/foreignInvoice';
+import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
+import {
+  isRefundProblem,
+  postedRefund,
+  RefundRef,
+} from 'models/baseModels/JournalEntry/journalRefunds';
+import { dateToISO, moneyToString } from '../money';
 import { Units, ZERO, formatUnits, parseUnits } from '../decimal';
-import { AgentToolError, FieldIssue, validationError } from '../errors';
+import {
+  AgentToolError,
+  FieldIssue,
+  JOURNAL_REFERENCE_CODES,
+  validationError,
+} from '../errors';
+import {
+  noteAmountIssue,
+  noteForeign,
+  noteNeedsRefund,
+  noteNothingLeft,
+  noteNotPosted,
+  noteOwes,
+  withheldTaxWords,
+} from '../noteRefusals';
+import { refundChecks, refundWarnings } from '../refunds';
+import type { CallHandle } from '../store';
 import {
   JOURNAL_ENTRY,
   loadDoc,
@@ -49,7 +77,26 @@ const input = s.object({
     description:
       'The party whose invoices are settled, by name or tax code (MST).',
   }),
-  date: s.date('Date of the settlement entry, YYYY-MM-DD.'),
+  date: s.optional(
+    s.date(
+      "Date of the settlement entry, YYYY-MM-DD. Required, except with `refund`: then the default is the later of the note's and the refund's dates, and it can't be before either (JOURNAL_REFUND_DATE)."
+    )
+  ),
+  refund: s.optional(
+    s.object(
+      {
+        schemaName: s.enum(
+          ['Payment', JOURNAL_ENTRY] as const,
+          'What the refund was posted as.'
+        ),
+        name: s.string({
+          max: 200,
+          description: 'The posted refund, e.g. "PAY-1004".',
+        }),
+      },
+      'Issue 317: a refund already posted on account, to tie to one credit or debit note. `invoices` then holds exactly that note, and no money moves.'
+    )
+  ),
   invoices: s.array(
     s.object({
       schemaName: s.enum(
@@ -63,11 +110,16 @@ const input = s.object({
       amount: s.optional(
         s.money({
           description:
-            'How much of it to settle; default its whole outstanding. No finer than the company currency (issue 275), unless it is exactly the whole outstanding. Less than the outstanding only when partial payments are enabled.',
+            "How much of it to settle; default its whole outstanding. With `refund`: how much of the refund was for the note, above zero; default the smaller of what the note still owes and what of the refund isn't tied yet. No finer than the company currency (issue 275), unless it is exactly the whole outstanding. Less than the outstanding only when partial payments are enabled.",
         })
       ),
     }),
-    { min: 1, max: 200, description: 'The posted invoices to settle.' }
+    {
+      min: 1,
+      max: 200,
+      description:
+        'The posted invoices to settle; with `refund`, the one credit or debit note.',
+    }
   ),
   referenceNumber: s.optional(
     s.string({ max: 140, description: 'Voucher number, if any.' })
@@ -164,7 +216,7 @@ export const createDraftSettlementTool: WriteTool = {
   name: 'create_draft_settlement',
   kind: 'write',
   description:
-    "Settle a party's posted invoices from an amount already on its account (an advance, a payment or receipt booked on account, a bank fee on the bank's supplier account), so the invoices show Paid. Drafts a journal entry that moves no money and nets to zero on the party's receivable or payable account: one line on account, one line per invoice `against` it. Refused with BUSINESS_RULE_VIOLATION, details.settlementCode INSUFFICIENT_ON_ACCOUNT, when the party's ledger on the account does not hold that much beyond its invoices' outstanding (less other unposted settlement drafts): it never invents a credit. Company-currency invoices only, no returns. The amount defaults to each invoice's outstanding; less only when partial payments are enabled. Posts nothing: request_approval or request_batch_approval, then submit; cancelling the entry reopens the invoices.",
+    "Settle a party's posted invoices from an amount already on its account (an advance, a payment or receipt booked on account, a bank fee on the bank's supplier account), so the invoices show Paid. With `refund`, it ties a refund already posted on account to one credit or debit note: `invoices` holds that note, no money moves, and the note then shows Refunded with the refund's own number. A tie is refused when the refund isn't posted, is another party's or on another account, went the other way or moved no money, or has less left than asked (JOURNAL_REFUND_NOT_POSTED, _PARTY, _ACCOUNT, _DIRECTION, _LEFT), and when the note has nothing left or less than asked (NOTE_NOTHING_LEFT, NOTE_AMOUNT_TOO_HIGH, NOTE_PART_NOT_ALLOWED). Tie only a refund the owner says was for that note, never on a guess; `warnings` (TIE_MAY_BE_DEPOSIT, OTHER_REFUND_ON_ACCOUNT, OTHER_REFUND_NOT_POSTED, TIE_MOVES_TAX_LATER) go to the owner before request_approval. The refund can't be cancelled before its tie. Without `refund`, drafts a journal entry that moves no money and nets to zero on the party's receivable or payable account: one line on account, one line per invoice `against` it. Refused with BUSINESS_RULE_VIOLATION, details.settlementCode INSUFFICIENT_ON_ACCOUNT, when the party's ledger on the account does not hold that much beyond its invoices' outstanding (less other unposted settlement drafts): it never invents a credit. Company-currency invoices only; a credit or debit note needs `refund` (NOTE_NEEDS_REFUND). The amount defaults to each invoice's outstanding; less only when partial payments are enabled. Posts nothing: request_approval or request_batch_approval, then submit; cancelling the entry reopens the invoices.",
   input,
   async run(ctx, args: Input, call) {
     const { fyo } = ctx;
@@ -188,6 +240,12 @@ export const createDraftSettlementTool: WriteTool = {
     const party = await resolveParty(fyo, args.party);
     if (!party.ok)
       throw validationError([{ field: 'party', message: party.message }]);
+    if (args.refund) return draftTie(fyo, args, args.refund, party.name, call);
+    const { date } = args;
+    if (!date)
+      throw validationError([
+        { field: 'date', message: 'is required without `refund`' },
+      ]);
 
     const schemaName = args.invoices[0].schemaName;
     const sales = schemaName === 'SalesInvoice';
@@ -241,11 +299,9 @@ export const createDraftSettlementTool: WriteTool = {
         );
         continue;
       }
-      if (row.isReturn) {
-        add(
-          '.name',
-          `${inv.name} is a return; returns are not settled this way yet`
-        );
+      // Issue 317: `isReturn` isn't stored; the invoice it returns is.
+      if (row.returnAgainst) {
+        issues.push(noteNeedsRefund(`${path}.name`, inv.schemaName, inv.name));
         continue;
       }
       if (company && row.currency && row.currency !== company) {
@@ -370,7 +426,7 @@ export const createDraftSettlementTool: WriteTool = {
     }
 
     const name = await createDraftJournalEntry(fyo, {
-      date: args.date,
+      date,
       entryType: 'Journal Entry',
       referenceNumber: args.referenceNumber ?? null,
       referenceDate: null,
@@ -413,6 +469,174 @@ export const createDraftSettlementTool: WriteTool = {
     };
   },
 };
+
+/**
+ * Issue 317: the entry that ties a posted refund to one credit or debit note.
+ * It checks what the core checks, first, so the agent reads the whole answer
+ * at once; the core has the last word when the draft is saved.
+ */
+async function draftTie(
+  fyo: Fyo,
+  args: Input,
+  refund: RefundRef,
+  party: string,
+  call: CallHandle
+) {
+  if (args.invoices.length !== 1)
+    throw validationError([
+      {
+        field: 'invoices',
+        message:
+          'with `refund`, give exactly one credit or debit note. A refund of two notes is tied by one call for each',
+      },
+    ]);
+  const [{ schemaName, name, amount: given }] = args.invoices;
+  const field = 'invoices[0].name';
+  const refuse = (issue: FieldIssue) => validationError([issue]);
+  const row = await loadRaw(fyo, schemaName, name);
+  if (!row)
+    throw refuse({ field, message: `${schemaName} "${name}" does not exist` });
+  if (row.party !== party)
+    throw refuse({
+      field,
+      message: `${name} is ${String(row.party)}'s, not ${party}'s`,
+    });
+  if (!row.returnAgainst)
+    throw refuse({
+      field,
+      code: 'NOT_A_NOTE',
+      message: `${name} is an invoice; \`refund\` ties a refund to a credit or debit note. To settle an invoice from the amount on account, leave \`refund\` out`,
+      params: { invoice: name },
+    });
+  if (isForeignCurrencyDoc(fyo, row.currency))
+    throw refuse(noteForeign(field, name));
+  if (!row.submitted || row.cancelled)
+    throw refuse(
+      noteNotPosted(field, schemaName, name, Boolean(row.cancelled))
+    );
+  const owed = noteOwes(moneyToString(row.outstandingAmount));
+  if (!owed)
+    throw refuse(
+      await noteNothingLeft(
+        fyo,
+        field,
+        schemaName,
+        name,
+        String(row.returnAgainst)
+      )
+    );
+
+  const sales = schemaName === 'SalesInvoice';
+  const account = String(row.account);
+  const posted = await postedRefund(fyo, refund, { account, party, sales });
+  if (isRefundProblem(posted)) throw refundRefused(posted.code, posted.message);
+  const left = units(moneyToString(posted.left));
+  if (left <= ZERO)
+    throw refundRefused(
+      'JOURNAL_REFUND_LEFT',
+      `nothing of ${refund.name} is left to tie.`
+    );
+
+  const amount = given !== undefined ? units(given) : owed < left ? owed : left;
+  const amountField = 'invoices[0].amount';
+  if (amount <= ZERO)
+    throw refuse({ field: amountField, message: 'must be more than 0' });
+  const tooPrecise =
+    given !== undefined
+      ? moneyTooPrecise(fyo, 'amount', given, fyo.pesa(formatUnits(owed)), name)
+      : null;
+  if (tooPrecise) throw refuse({ ...tooPrecise, field: amountField });
+  if (amount > left)
+    throw refundRefused(
+      'JOURNAL_REFUND_LEFT',
+      `only ${formatUnits(left)} of ${
+        refund.name
+      } isn't tied yet, less than ${formatUnits(amount)}.`
+    );
+  // A tie that takes all that is left of its refund may cover a part: that
+  // money has moved already.
+  const issue = await noteAmountIssue(
+    fyo,
+    { schemaName, name, party, owed },
+    amount,
+    { field: amountField, part: amount === left }
+  );
+  if (issue) throw refuse(issue);
+
+  const noteDate = dateToISO(row.date) ?? '';
+  const earliest = noteDate > posted.date ? noteDate : posted.date;
+  const date = args.date ?? earliest;
+  if (date < earliest)
+    throw validationError([
+      {
+        field: 'date',
+        code: 'JOURNAL_REFUND_DATE',
+        message: `The tie can't be dated before ${
+          date < noteDate ? `${name} (${noteDate})` : ''
+        }${date < noteDate && date < posted.date ? ' or ' : ''}${
+          date < posted.date ? `${refund.name} (${posted.date})` : ''
+        }. Leave date out for ${earliest}.`,
+      },
+    ]);
+
+  // A customer's refund stands on the account as a debit: the line on account
+  // credits it, and the note's line debits what was owed back. A supplier's
+  // is the reverse.
+  const entry = await createDraftJournalEntry(fyo, {
+    date,
+    entryType: 'Journal Entry',
+    referenceNumber: args.referenceNumber ?? null,
+    referenceDate: null,
+    ...(args.userRemark != null
+      ? { userRemark: args.userRemark }
+      : remarkPair(fyo, (language) =>
+          language === 'en'
+            ? `${refund.name} was the refund of ${name}`
+            : REMARK_WORDS.refundTie[language](refund.name, name)
+        )),
+    links: [{ linkedType: refund.schemaName, linkedName: refund.name }],
+    lines: [
+      { account, amount: sales ? -amount : amount, party },
+      {
+        account,
+        amount: sales ? amount : -amount,
+        party,
+        against: { schemaName, name },
+      },
+    ],
+  });
+  await call.attach(JOURNAL_ENTRY, entry);
+  const doc = await loadDoc(fyo, JOURNAL_ENTRY, entry, 'idempotencyKey');
+  const warnings = refundWarnings(
+    await refundChecks(fyo, { schemaName: JOURNAL_ENTRY, name: entry }),
+    companyCurrency(fyo)
+  );
+  const tax =
+    amount < owed ? await withheldTaxWords(fyo, schemaName, party) : null;
+  if (tax) warnings.push({ code: 'REST_MAY_BE_WITHHELD_TAX', message: tax });
+  return {
+    result: {
+      ...(await serializeJournalEntry(fyo, doc)),
+      ties: {
+        refund: { ...refund, date: posted.date },
+        note: { schemaName, name },
+        amount: formatUnits(amount),
+        owedBack: formatUnits(owed),
+        owedBackAfterPosting: formatUnits(owed - amount),
+        refundLeft: formatUnits(left - amount),
+      },
+      ...(warnings.length ? { warnings } : {}),
+    },
+    reference: { schemaName: JOURNAL_ENTRY, name: entry },
+  };
+}
+
+const refundRefused = (code: string, message: string) =>
+  new AgentToolError(
+    JOURNAL_REFERENCE_CODES[code] ?? 'BUSINESS_RULE_VIOLATION',
+    `refund: ${message} Nothing was drafted.`,
+    { field: 'refund', coreCode: code }
+  );
 
 /**
  * At posting (submit_document, submit_batch): a settlement must still be

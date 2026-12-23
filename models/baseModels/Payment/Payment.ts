@@ -40,6 +40,7 @@ import {
   isStoredAsSubmitted,
 } from './paymentReferences';
 import { assertPaymentExact } from './moneyPrecision';
+import { assertRefundNotTied } from '../JournalEntry/journalRefunds';
 
 type AccountTypeMap = Record<AccountTypeEnum, string[] | undefined>;
 
@@ -667,6 +668,12 @@ export class Payment extends Transactional {
         }
       }
     }
+  }
+
+  // Issue 317: not a refund that a journal entry ties to its note.
+  async beforeCancel() {
+    await super.beforeCancel();
+    await assertRefundNotTied(this);
   }
 
   async afterCancel() {

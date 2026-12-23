@@ -508,7 +508,7 @@ for (const c of [
           t,
           await refusal(() => askAll(docs)),
           cn,
-          /owes nothing more after/,
+          /has nothing left to refund after/,
           'its payment cancelled since, the note only lowers the sale'
         );
       }
@@ -523,11 +523,11 @@ for (const c of [
         ])
       ),
       back,
-      /owes nothing more/,
+      /has nothing left to refund/,
       'two refunds of one note'
     );
     await post(P, r1);
-    refused(t, await refusal(() => ask(P, r2)), back, /nothing more/, 'refund');
+    refused(t, await refusal(() => ask(P, r2)), back, /nothing left/, 'refund');
     t.equal(await owes(back), 0, 'refunded once');
   });
 

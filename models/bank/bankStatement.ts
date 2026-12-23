@@ -1240,6 +1240,11 @@ export type DraftInput =
        */
       account?: string;
       paymentMethod?: string;
+      /**
+       * Issue 317: the credit or debit note the line refunds, on `account`.
+       * The caller has checked it; the payment checks it again as it saves.
+       */
+      note?: { schemaName: string; name: string };
     }
   | {
       type: 'JournalEntry';
@@ -1361,6 +1366,15 @@ async function draftPayment(
     await doc.set('paymentAccount', partyAccount);
   }
 
+  if (input.note) {
+    await doc.set('for', [
+      {
+        referenceType: input.note.schemaName,
+        referenceName: input.note.name,
+        amount: line.amount.abs(),
+      },
+    ]);
+  }
   await doc.set('amount', line.amount.abs());
   await doc.set('referenceId', line.reference || line.name);
   await doc.set('referenceDate', line.date);

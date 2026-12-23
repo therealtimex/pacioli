@@ -14,6 +14,7 @@ import { postingContent } from 'models/posting/postingContent';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { dateToISO } from './money';
 import { paymentMoneyOf } from './paymentMoney';
+import { refundsOf, tiedRefundOf } from './refunds';
 import type {
   DocumentFacts,
   Overview,
@@ -332,10 +333,60 @@ export async function paymentSettles(
     filters: { name: payment },
   })) as Record<string, unknown>[];
   const paymentPosted = Boolean(pay?.submitted) && !pay?.cancelled;
+  return settleRows(
+    fyo,
+    rowsOf(content.for).map((row) => ({
+      schemaName: text(row.referenceType),
+      name: text(row.referenceName),
+      amount: units(row.amount) ?? ZERO,
+    })),
+    paymentPosted,
+    { schemaName: 'Payment', name: payment }
+  );
+}
+
+/**
+ * Issue 317: the same for a journal entry's lines on a credit or debit note,
+ * which tie a refund to it or are the refund. [] for every other entry.
+ */
+export async function entryRefunds(
+  fyo: Fyo,
+  content: Record<string, unknown>,
+  entry: string
+): Promise<PaymentSettleView[]> {
+  const takes: Parameters<typeof settleRows>[1] = [];
+  for (const line of rowsOf(content.accounts)) {
+    const schemaName = text(line.referenceType);
+    const name = text(line.referenceName);
+    if (!schemaName || !name || !INVOICES.includes(schemaName)) continue;
+    if (!(await fyo.getValue(schemaName, name, 'returnAgainst'))) continue;
+    const net = (units(line.debit) ?? ZERO) - (units(line.credit) ?? ZERO);
+    takes.push({ schemaName, name, amount: net < ZERO ? -net : net });
+  }
+  if (!takes.length) return [];
+  const [doc] = (await fyo.db.getAllRaw('JournalEntry', {
+    fields: ['submitted', 'cancelled'],
+    filters: { name: entry },
+  })) as Record<string, unknown>[];
+  const rows = await settleRows(
+    fyo,
+    takes,
+    Boolean(doc?.submitted) && !doc?.cancelled,
+    { schemaName: 'JournalEntry', name: entry }
+  );
+  return (await tiedRefundOf(fyo, entry))
+    ? rows.map((r) => ({ ...r, ties: true as const }))
+    : rows;
+}
+
+async function settleRows(
+  fyo: Fyo,
+  takes: { schemaName: string | null; name: string | null; amount: Units }[],
+  paymentPosted: boolean,
+  self: { schemaName: string; name: string }
+): Promise<PaymentSettleView[]> {
   const out: PaymentSettleView[] = [];
-  for (const row of rowsOf(content.for)) {
-    const schemaName = text(row.referenceType);
-    const name = text(row.referenceName);
+  for (const { schemaName, name, amount: thisPayment } of takes) {
     if (!schemaName || !name || !INVOICES.includes(schemaName)) continue;
     const [inv] = (await fyo.db.getAllRaw(schemaName, {
       fields: [
@@ -346,12 +397,16 @@ export async function paymentSettles(
         'outstandingAmount',
         'submitted',
         'cancelled',
+        'returnAgainst',
       ],
       filters: { name },
     })) as Record<string, unknown>[];
-    const thisPayment = units(row.amount) ?? ZERO;
     const live = inv && Boolean(inv.submitted) && !inv.cancelled;
-    const now = live ? units(inv.outstandingAmount) ?? ZERO : null;
+    // Issue 317: what a note owes is stored below zero, as it is owed back.
+    // Read as an invoice's, a refund of all of it seemed to pay it twice.
+    const isReturn = Boolean(inv?.returnAgainst);
+    const stored = live ? units(inv.outstandingAmount) ?? ZERO : null;
+    const now = stored !== null && isReturn ? -stored : stored;
     out.push({
       schemaName,
       name,
@@ -382,6 +437,12 @@ export async function paymentSettles(
         now !== null && !paymentPosted && thisPayment > now
           ? formatUnits(thisPayment - now)
           : null,
+      ...(isReturn
+        ? {
+            isReturn: true as const,
+            refundedBefore: await refundsOf(fyo, schemaName, name, self),
+          }
+        : {}),
     });
   }
   return out;

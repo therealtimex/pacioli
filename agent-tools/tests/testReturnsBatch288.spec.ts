@@ -561,12 +561,16 @@ test('issue 288: the last return and its refund in one batch', async (t) => {
       })) as Any
     ).batch.id as string;
   const high = await pay(names[2], 3.34, 'Pay');
-  const owes = /owes only .*3\.33 after the documents before it in this batch/;
+  const owes =
+    /has only .*3\.33 left to refund after the documents before it in this batch/;
   const over = await why(() => ask(high));
   t.ok(owes.test(over), `a cent too high: refused when asked for: ${over}`);
   const old = await asBefore273(() => ask(high));
   const no = await why(() => g.decideBatch(old));
-  t.ok(/owes only .*3\.33/.test(no), `one asked for before says so: ${no}`);
+  t.ok(
+    /has only .*3\.33 left to refund/.test(no),
+    `one asked for before says so: ${no}`
+  );
 
   const id = await ask(await pay(names[2], 3.33, 'Pay'));
   await g.decideBatch(id);

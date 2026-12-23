@@ -284,7 +284,7 @@ The routes return the agent tools' results; `format=csv` (default `json`) gives 
   - **`stillOwed`:** its outstanding, as a positive figure (null for a draft).
   - **`owedTies`:** whether the base grand total less every settlement equals `stillOwed`. On a foreign invoice the check is in its currency, against `foreignOutstanding`. Null for a draft.
   - **`daysOverdue`:** the days past its due date (else its date, as `list_overdue` ages) as at `asOf`. Null when nothing is owed or it isn't past due.
-  - **A credit note also gives `appliedToOriginal`** `{ name, amount }`. Its `settlements` are its refunds, and `owedTies` checks |total| − applied − refunds = what is owed back.
+  - **A credit note also gives `appliedToOriginal`** `{ name, amount }`. Its `settlements` are its refunds (issue 317: a refund tied afterwards is the refund's own row, its number and date, with `tiedBy`, the journal entry that ties it), and `owedTies` checks |total| − applied − refunds = what is owed back.
 - **`history`** (#69), oldest first, each `{ at, event, by, ref }`:
   - `drafted`: by the first agent call that named it, else the person who drafted it in the UI, else unknown (`by` null);
   - for each single approval and batch: `requested` (with `effectiveStatus`, so an unused or lapsed one says so), `approved` or `rejected`, then `posted`, `cancelled` (a cancel's) or `confirmed` (#53). `ref` is the APR or APB.

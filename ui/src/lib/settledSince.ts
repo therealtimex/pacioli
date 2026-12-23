@@ -32,9 +32,15 @@ export function settledRefusalWords(err: ApiError, t: T): string | null {
   const nothing = cancelled || d.nothingLeft === true;
   if (!cancelled && (!amount || !owes)) return null;
 
+  // Issue 317: a tie whose refund went, and a refund of a credit or debit
+  // note, in words of their own.
+  const tie = d.refund === true;
+  const own = tie ? 'settled.tie' : d.isReturn ? 'settled.refund' : 'settled';
   const why = cancelled
-    ? 'settled.cancelled'
-    : `settled.${nothing ? 'nothing' : 'only'}${d.afterOthers ? 'After' : ''}`;
+    ? `${tie ? own : 'settled'}.cancelled`
+    : `${own}.${nothing ? 'nothing' : 'only'}${
+        d.afterOthers && !tie ? 'After' : ''
+      }`;
   const then = d.part
     ? nothing
       ? 'settled.without'

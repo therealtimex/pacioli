@@ -62,6 +62,7 @@ import {
 } from './foreignCurrency';
 import { updateJournalParties, validateJournalParties } from './journalParty';
 import { applyHeldTaxLines } from './heldTaxLines';
+import { assertRefundNotTied } from './journalRefunds';
 import { assertJournalLinksKept, validateJournalLinks } from './journalLinks';
 import {
   assertGrantCommitmentCancel,
@@ -286,6 +287,8 @@ export class JournalEntry extends Transactional {
   // Pacioli (#38): not while a schedule spreading it has posted allocations.
   async beforeCancel() {
     await super.beforeCancel();
+    // Issue 317: not a refund that a tie names as a note's.
+    await assertRefundNotTied(this);
     await assertNoPostedAllocations(this);
     // #90: not when a restriction it gave to has since been used.
     await assertRestrictionCancelAllowed(this);

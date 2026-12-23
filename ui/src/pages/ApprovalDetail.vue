@@ -95,6 +95,8 @@ import KeepsCostNote from '../components/KeepsCostNote.vue';
 import ReceiptDiscountNote from '../components/ReceiptDiscountNote.vue';
 import ControlFindingsNote from '../components/ControlFindingsNote.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
+import RefundCheckAbove from '../components/RefundCheckAbove.vue';
+import RefundCheckNote from '../components/RefundCheckNote.vue';
 import TaxChosenNote from '../components/TaxChosenNote.vue';
 import {
   changeKind,
@@ -986,6 +988,12 @@ usePageTitle(() =>
               :settles="approval.settles"
               :written-off="hasWriteOff(approval.snapshot)"
             />
+            <!-- Issue 317: other refunds that could be this one, read live. -->
+            <RefundCheckNote
+              v-if="approval.refundChecks?.length"
+              :checks="approval.refundChecks"
+              :currency="companyCurrency"
+            />
             <!-- ui r172 (core2 r169, #90 P5): a release, what it does. -->
             <RestrictionReleaseCard
               v-if="approval.restrictionRelease"
@@ -1306,9 +1314,14 @@ usePageTitle(() =>
               :replayed="replayed"
               :next="next"
             />
+            <!-- Issue 317: what to check about a refund, before deciding. -->
+            <RefundCheckAbove
+              v-if="!approval.decision && !reader"
+              :documents="[approval]"
+            />
             <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
             <DecidePanel
-              v-else-if="!reader"
+              v-if="!approval.decision && !reader"
               :id="approval.id"
               :status="approval.status"
               :blockers="blockers"

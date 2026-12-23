@@ -29,7 +29,12 @@
  * (`JOURNAL_REFERENCE_PAYMENT_ACCOUNT_TAX`), so a foreign-currency one,
  * which a payment can't settle, couldn't be settled at all.
  *
- * Refused, with a code (no returns, no Payment references):
+ * Issue 317: a credit or debit note takes a line in two cases only, a tie of
+ * a refund posted on account and a refund that moves the money itself. Its
+ * outstanding is below zero, so its line is on the other side and its amounts
+ * are judged by rules of their own (`assertNoteSettled`, journalRefunds.ts).
+ *
+ * Refused, with a code (no Payment references):
  * - `JOURNAL_REFERENCE_INCOMPLETE`: only one of the two fields is set;
  * - `JOURNAL_REFERENCE_TYPE`: not a SalesInvoice or PurchaseInvoice;
  * - `JOURNAL_REFERENCE_FOREIGN_CURRENCY`: a line on a foreign-currency
@@ -39,7 +44,11 @@
  *   the payment's rate;
  * - `JOURNAL_REFERENCE_NOT_FOUND`: no such invoice;
  * - `JOURNAL_REFERENCE_NOT_POSTED`: a draft or cancelled invoice;
- * - `JOURNAL_REFERENCE_RETURN`: a return (credit or debit note);
+ * - `JOURNAL_REFERENCE_RETURN`: a return (credit or debit note), in an entry
+ *   that is neither a tie nor its refund, or one in a foreign currency;
+ * - `JOURNAL_REFUND_*`: the refund a tie names isn't posted, is another
+ *   party's or on another account, moved no money or the other way, has less
+ *   left than the tie takes, or is dated after the tie;
  * - `JOURNAL_REFERENCE_ACCOUNT` / `JOURNAL_REFERENCE_PARTY`: the line is not
  *   on the invoice's receivable or payable account with the invoice's party;
  * - `JOURNAL_REFERENCE_SIDE`: the line does not lower the outstanding (a
@@ -60,6 +69,7 @@
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
+import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { foreignInvoicePosition } from '../Invoice/foreignInvoice';
@@ -69,6 +79,14 @@ import {
   PendingOutstanding,
 } from '../Payment/pendingOutstanding';
 import { foreignCurrencyOf, pendingSettlements } from './foreignCurrency';
+import {
+  cashRefundProblem,
+  isRefundProblem,
+  movesCash,
+  PostedRefund,
+  RefundProblem,
+  tiedRefund,
+} from './journalRefunds';
 
 export class JournalReferenceError extends ValidationError {
   code: string;
@@ -146,6 +164,7 @@ export function journalReferences(
 
 type RawInvoice = {
   name: string;
+  date?: string;
   party?: string;
   account?: string;
   currency?: string;
@@ -163,6 +182,7 @@ async function loadInvoice(
   const [row] = (await fyo.db.getAllRaw(schemaName, {
     fields: [
       'name',
+      'date',
       'party',
       'account',
       'currency',
@@ -176,6 +196,160 @@ async function loadInvoice(
   return row;
 }
 
+/** Issue 317: a line against a credit or debit note, by itself. */
+function assertNoteLine(
+  entry: Doc,
+  line: Doc,
+  schemaName: string,
+  note: RawInvoice
+) {
+  const fyo = entry.fyo;
+  const label = lineLabel(entry, line);
+  const company = fyo.singles.SystemSettings?.currency;
+  if (
+    line.currency ||
+    (note.currency && company && note.currency !== company)
+  ) {
+    throw new JournalReferenceError(
+      'JOURNAL_REFERENCE_RETURN',
+      `${label}: ${note.name} is a return of ${String(note.returnAgainst)} ` +
+        `in ${String(line.currency || note.currency)}. An invoice in a ` +
+        `foreign currency is returned before any payment, so nothing is ` +
+        `owed back on it.`
+    );
+  }
+  if (line.account !== note.account) {
+    throw new JournalReferenceError(
+      'JOURNAL_REFERENCE_ACCOUNT',
+      `${label}: ${note.name} is on ${String(note.account)}; the line must ` +
+        `be on that account.`
+    );
+  }
+  if ((line.party ?? null) !== (note.party ?? null)) {
+    throw new JournalReferenceError(
+      'JOURNAL_REFERENCE_PARTY',
+      `${label}: ${note.name} is ${String(note.party)}'s; the line must ` +
+        `name that party.`
+    );
+  }
+
+  const sales = schemaName === ModelNameEnum.SalesInvoice;
+  const settles = settledAmount(fyo, schemaName, line);
+  const other =
+    ((sales ? line.credit : line.debit) as Money | undefined) ?? fyo.pesa(0);
+  if (!settles.isNegative() || !other.isZero()) {
+    throw new JournalReferenceError(
+      'JOURNAL_REFERENCE_SIDE',
+      `${label}: a line against a ${sales ? 'credit' : 'debit'} note lowers ` +
+        `what is still to be ${sales ? 'paid back' : 'got back'}, so it ` +
+        `takes a ${sales ? 'debit' : 'credit'} only.`
+    );
+  }
+}
+
+/**
+ * Issue 317: what the entry's lines take of a note, against what it still
+ * owes, and the entry around them. `pending`: what the note will owe after
+ * the documents before this one in a batch; null when that isn't known.
+ */
+async function assertNoteSettled(
+  entry: Doc,
+  ref: { schemaName: string; name: string; amount: Money },
+  note: RawInvoice,
+  notes: Set<string>,
+  pending: Money | null | undefined
+) {
+  const fyo = entry.fyo;
+  const zero = fyo.pesa(0);
+  const sales = ref.schemaName === ModelNameEnum.SalesInvoice;
+  const name = entry.name ?? 'Journal entry';
+  const back = sales ? 'pay back' : 'get back';
+  const takes = ref.amount.neg();
+  const amount = fyo.format(takes, 'Currency');
+  const refuse = (problem: RefundProblem) => {
+    const error = new JournalReferenceError(
+      problem.code,
+      `${name}: ${problem.message}`
+    );
+    if (problem.left) {
+      const left = problem.left.amount;
+      error.exceeds = {
+        invoice: problem.left.refund,
+        amount,
+        owes: fyo.format(left, 'Currency'),
+        nothingLeft: left.isZero(),
+        currency: String(fyo.singles.SystemSettings?.currency ?? ''),
+        takes: takes.store,
+        left: left.store,
+        refund: true,
+      };
+    }
+    throw error;
+  };
+
+  if (pending !== null) {
+    const stored = pending ?? fyo.pesa(note.outstandingAmount ?? 0);
+    const owed = stored.isNegative() ? stored.neg() : zero;
+    if (takes.gt(owed)) {
+      const left = fyo.format(owed, 'Currency');
+      const error = new JournalReferenceError(
+        'JOURNAL_REFERENCE_EXCEEDS_OUTSTANDING',
+        owed.isZero()
+          ? `${name}: ${ref.name} has nothing left to ${back}.`
+          : `${name}: ${amount} is more than the ${left} still to ${back} ` +
+            `on ${ref.name}.`
+      );
+      error.exceeds = {
+        invoice: ref.name,
+        amount,
+        owes: left,
+        nothingLeft: owed.isZero(),
+        currency: String(fyo.singles.SystemSettings?.currency ?? ''),
+        takes: takes.store,
+        left: owed.store,
+      };
+      throw error;
+    }
+  }
+
+  let refund: PostedRefund | null = null;
+  if (await movesCash(entry)) {
+    const problem = await cashRefundProblem(entry, notes, {
+      name: ref.name,
+      sales,
+    });
+    if (problem) refuse(problem);
+  } else {
+    const tied = await tiedRefund(
+      entry,
+      {
+        name: ref.name,
+        date: calendarDateString(note.date) ?? '',
+        account: String(note.account),
+        party: String(note.party),
+        sales,
+      },
+      takes
+    );
+    if (isRefundProblem(tied)) return refuse(tied);
+    refund = tied;
+  }
+
+  if (pending === null || fyo.singles.AccountingSettings?.enablePartialPayment)
+    return;
+  const owed = (pending ?? fyo.pesa(note.outstandingAmount ?? 0)).neg();
+  // The setting is for money still to move. A tied refund has moved already:
+  // one that is used up here may cover a part, or it could never be tied.
+  if (takes.lt(owed) && !refund?.left.eq(takes)) {
+    throw new JournalReferenceError(
+      'JOURNAL_REFERENCE_PARTIAL',
+      `${name}: ${amount} is only part of the ` +
+        `${fyo.format(owed, 'Currency')} on ${ref.name}, and partial ` +
+        `payments are off. Take the whole amount, or enable partial payments.`
+    );
+  }
+}
+
 /**
  * Validates the entry's references against the stored invoices. The caller
  * runs it only for an entry not stored as submitted.
@@ -187,6 +361,8 @@ export async function validateJournalReferences(
   const fyo = entry.fyo;
   const companyCurrency = fyo.singles.SystemSettings?.currency;
   const invoices = new Map<string, RawInvoice>();
+  /** Issue 317: the notes among them, judged by their own rules. */
+  const notes = new Set<string>();
 
   for (const line of (entry.accounts ?? []) as Doc[]) {
     const schemaName = line.referenceType as string | undefined;
@@ -247,11 +423,9 @@ export async function validateJournalReferences(
     }
 
     if (invoice.returnAgainst) {
-      throw new JournalReferenceError(
-        'JOURNAL_REFERENCE_RETURN',
-        `${label}: ${name} is a return of ${invoice.returnAgainst}; a ` +
-          `journal entry cannot settle a return yet.`
-      );
+      assertNoteLine(entry, line, schemaName, invoice);
+      notes.add(key);
+      continue;
     }
 
     const foreignInvoice = Boolean(
@@ -413,6 +587,10 @@ export async function validateJournalReferences(
     }
     const invoice = invoices.get(`${ref.schemaName}:${ref.name}`)!;
     const pending = before?.get(outstandingKey(ref.schemaName, ref.name));
+    if (notes.has(refKey)) {
+      await assertNoteSettled(entry, ref, invoice, notes, pending);
+      continue;
+    }
     if (pending === null) continue;
     const outstanding = pending ?? fyo.pesa(invoice.outstandingAmount ?? 0);
     const amount = fyo.format(ref.amount, 'Currency');

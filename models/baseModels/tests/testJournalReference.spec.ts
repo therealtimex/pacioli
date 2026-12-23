@@ -625,8 +625,9 @@ test('refused: account, party, side, invoice state, return, currency, incomplete
   await refused(
     t,
     [cash(1000000), cr(1000000, against(SI, ret))],
-    'JOURNAL_REFERENCE_RETURN',
-    'a return'
+    // Issue 317: a return can take a line, a debit (testJournalRefund317).
+    'JOURNAL_REFERENCE_SIDE',
+    'a credit against a return'
   );
   await refused(
     t,

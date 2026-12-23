@@ -223,8 +223,8 @@ function outstandingTool(schemaName: typeof SALES_INVOICE | typeof PURCHASE_INVO
     name: sales ? 'list_outstanding_invoices' : 'list_outstanding_purchase_invoices',
     kind: 'read',
     description: sales
-      ? 'Submitted, uncancelled sales invoices with a non-zero outstanding amount (unpaid or partly paid; money customers owe), oldest first, with the total outstanding.'
-      : 'Submitted, uncancelled purchase invoices with a non-zero outstanding amount (unpaid or partly paid; money owed to suppliers), oldest first, with the total outstanding.',
+      ? 'Submitted, uncancelled sales invoices with a non-zero outstanding amount (unpaid or partly paid; money customers owe), oldest first, with the total outstanding. A credit note with a refund still due (`isReturn`, status RefundDue) is listed too, below zero: money to pay back with create_draft_payment, or to tie to a refund already posted with create_draft_settlement { refund }.'
+      : 'Submitted, uncancelled purchase invoices with a non-zero outstanding amount (unpaid or partly paid; money owed to suppliers), oldest first, with the total outstanding. A debit note with a refund still due (`isReturn`, status RefundDue) is listed too, below zero: money to get back, recorded with create_draft_payment, or to tie to a refund already posted with create_draft_settlement { refund }.',
     input: outstandingInput,
     async run(ctx, input: InferShape<typeof outstandingInput.shape>) {
       const { fyo } = ctx;
@@ -282,6 +282,7 @@ function outstandingTool(schemaName: typeof SALES_INVOICE | typeof PURCHASE_INVO
           date: dateToISO(r.date),
           grandTotal: moneyToString(r.baseGrandTotal ?? r.grandTotal),
           outstandingAmount: moneyToString(r.outstandingAmount),
+          // Only what still owes any is listed, so never `Refunded`.
           status: docStatus(r as unknown as Doc),
           isReturn: Boolean(r.returnAgainst),
           ...(foreign.has(r.name as string) ? { foreign: foreign.get(r.name as string) } : {}),

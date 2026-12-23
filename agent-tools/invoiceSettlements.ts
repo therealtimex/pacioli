@@ -51,6 +51,7 @@ import { Units, ZERO, abs, formatUnits, parseUnits } from './decimal';
 import { dateToISO, moneyToString } from './money';
 import { describeApproval, getApproval } from './approvals';
 import { describeBatch, getBatch } from './batches';
+import { tiedRefundOf } from './refunds';
 import type {
   InvoiceSettlementsView,
   SettlementView,
@@ -161,6 +162,25 @@ async function journalRowsFor(fyo: Fyo, schemaName: string, name: string) {
     if (entry) out.push({ entry, line });
   }
   return out;
+}
+
+/** Issue 317: a tied refund's own date, number and method. */
+async function refundRow(
+  fyo: Fyo,
+  { schemaName, name }: { schemaName: string; name: string }
+): Promise<Omit<Settlement, 'amount'>> {
+  const payment = schemaName === 'Payment';
+  const [doc] = (await fyo.db.getAllRaw(schemaName, {
+    fields: ['date', ...(payment ? ['paymentMethod'] : [])],
+    filters: { name },
+  })) as Row[];
+  return {
+    date: dateToISO(doc?.date),
+    kind: payment ? 'payment' : 'journal',
+    schemaName,
+    name,
+    method: (doc?.paymentMethod as string) || null,
+  };
 }
 
 /** What paying or settling `note` took off it (refunds, journal lines). */
@@ -277,8 +297,19 @@ export async function invoiceSettlements(
     const inForeign = foreign
       ? { foreignAmount: formatUnits(isReturn ? abs(foreignNet) : foreignNet) }
       : {};
-    if (live(j.entry)) settlements.push({ ...row, kind, ...inForeign });
-    else if (draft(j.entry))
+    if (live(j.entry)) {
+      // Issue 317: a tie moves no money, so the row is the refund's own.
+      const refund = isReturn ? await tiedRefundOf(fyo, row.name) : null;
+      settlements.push(
+        refund
+          ? {
+              ...(await refundRow(fyo, refund)),
+              amount: row.amount,
+              tiedBy: row.name,
+            }
+          : { ...row, kind, ...inForeign }
+      );
+    } else if (draft(j.entry))
       waitingPayments.push({
         ...row,
         kind,

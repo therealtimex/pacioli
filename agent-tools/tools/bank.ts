@@ -95,7 +95,17 @@ import {
 } from '../helpers';
 import { dateToISO, moneyToString } from '../money';
 import { owedToEmployee, show } from '../claims/claims';
-import { parseUnits, ZERO } from '../decimal';
+import { parseUnits, Units, ZERO } from '../decimal';
+import {
+  noteAmountIssue,
+  noteForeign,
+  noteNotPosted,
+  noteNothingLeft,
+  noteOwes,
+  noteWord,
+} from '../noteRefusals';
+import { notesToRefund, refundChecks, refundWarnings } from '../refunds';
+import { isForeignCurrencyDoc } from 'models/baseModels/Invoice/foreignInvoice';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { documentRate, vndRateInput } from '../vndRate';
@@ -1208,7 +1218,7 @@ const draftInput = s.object({
   }),
   type: s.enum(
     [PAYMENT, JOURNAL_ENTRY] as const,
-    'Payment: money from a customer / to a supplier, on account (not against an invoice; to pay an invoice use create_draft_payment instead); company-currency lines only. JournalEntry: any other movement (bank charges, interest, transfers), against `account`; the only type for a line on a foreign-currency account.'
+    'Payment: money from a customer / to a supplier, on account (not against an invoice; to pay an invoice use create_draft_payment instead), or the refund of a credit or debit note when `invoice` names it; company-currency lines only. JournalEntry: any other movement (bank charges, interest, transfers), against `account`; the only type for a line on a foreign-currency account.'
   ),
   party: s.optional(
     s.string({
@@ -1228,6 +1238,19 @@ const draftInput = s.object({
     s.string({
       max: 200,
       description: 'type Payment: e.g. "Bank", "Transfer".',
+    })
+  ),
+  invoiceType: s.optional(
+    s.enum(
+      ['SalesInvoice', 'PurchaseInvoice'] as const,
+      'type Payment, with `invoice`: SalesInvoice for a credit note (money out to a customer), PurchaseInvoice for a debit note (money in from a supplier).'
+    )
+  ),
+  invoice: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'Issue 317, type Payment: the credit or debit note this line refunds, e.g. "SINV-1012". Only a note that still owes a refund, and at least the line\'s amount; never an invoice. Give it when the line is a note\'s refund, so the line has one draft and it names the note.',
     })
   ),
   account: s.optional(
@@ -1271,6 +1294,13 @@ async function checkDraftArgs(
   };
   onlyFor('partyAccount', PAYMENT);
   onlyFor('paymentMethod', PAYMENT);
+  onlyFor('invoiceType', PAYMENT);
+  onlyFor('invoice', PAYMENT);
+  if (!args.invoice !== !args.invoiceType)
+    issues.push({
+      field: args.invoice ? 'invoiceType' : 'invoice',
+      message: 'give both invoiceType and invoice, or neither',
+    });
   onlyFor('account', JOURNAL_ENTRY);
   onlyFor('entryType', JOURNAL_ENTRY);
   onlyFor('exchangeRate', JOURNAL_ENTRY);
@@ -1439,6 +1469,185 @@ async function moreThanOwed(fyo: Fyo, entry: string, party: string) {
   return out;
 }
 
+/**
+ * Issue 317: the credit or debit note a line refunds, once it can: the
+ * party's, posted, in the company currency, the money going its way, and
+ * owing back at least the line's amount.
+ */
+async function noteOfLine(
+  fyo: Fyo,
+  line: BankLine,
+  args: DraftArgs,
+  partyAccount: string | undefined
+): Promise<{ schemaName: string; name: string; account: string } | null> {
+  if (!args.invoice || !args.invoiceType) return null;
+  const { invoice: name, invoiceType: schemaName } = args;
+  const field = 'invoice';
+  const refuse = (issue: FieldIssue) => validationError([issue]);
+  const row = await loadRaw(fyo, schemaName, name);
+  if (!row)
+    throw refuse({ field, message: `${schemaName} "${name}" does not exist` });
+  if (!row.returnAgainst)
+    throw refuse({
+      field,
+      code: 'NOT_A_NOTE',
+      message: `${name} is an invoice; a bank line names only a credit or debit note. To pay an invoice use create_draft_payment, then reconcile_bank_line. Nothing was created.`,
+      params: { invoice: name },
+    });
+  if (row.party !== args.party)
+    throw refuse({
+      field,
+      message: `${name} is ${String(row.party)}'s, not ${String(
+        args.party
+      )}'s. Nothing was created.`,
+    });
+  if (isForeignCurrencyDoc(fyo, row.currency))
+    throw refuse(noteForeign(field, name));
+  if (!row.submitted || row.cancelled)
+    throw refuse(
+      noteNotPosted(field, schemaName, name, Boolean(row.cancelled))
+    );
+  const account = String(row.account);
+  if (partyAccount && partyAccount !== account)
+    throw refuse({
+      field: 'partyAccount',
+      message: `${name} is on ${account}; leave partyAccount out. Nothing was created.`,
+    });
+  const sales = schemaName === 'SalesInvoice';
+  if (line.amount.isPositive() === sales)
+    throw refuse({
+      field,
+      code: 'NOTE_WRONG_DIRECTION',
+      message: sales
+        ? `bank line ${line.name} is money in, and a credit note is paid back with money out. Nothing was created.`
+        : `bank line ${line.name} is money out, and a debit note is got back with money in. Nothing was created.`,
+      params: { note: name },
+    });
+  const owed = noteOwes(moneyToString(row.outstandingAmount));
+  if (!owed)
+    throw refuse(
+      await noteNothingLeft(
+        fyo,
+        field,
+        schemaName,
+        name,
+        String(row.returnAgainst)
+      )
+    );
+  const issue = await noteAmountIssue(
+    fyo,
+    { schemaName, name, party: String(row.party), owed },
+    parseUnits(moneyToString(line.amount.abs())) ?? ZERO,
+    { field }
+  );
+  if (issue) throw refuse(issue);
+  return { schemaName, name, account };
+}
+
+/** The note a draft payment names; null for one on account. */
+async function noteNamedBy(fyo: Fyo, payment: string): Promise<string | null> {
+  const [row] = (await fyo.db.getAllRaw('PaymentFor', {
+    fields: ['referenceName'],
+    filters: { parent: payment },
+  })) as { referenceName?: string }[];
+  return row?.referenceName ?? null;
+}
+
+/**
+ * Issue 317: what a line's draft says about refunds: the other refunds it
+ * could be; and, naming no note, the party's notes it may refund, with the
+ * two calls that make it so, and a payment that is this line's already.
+ */
+async function lineRefundWarnings(
+  fyo: Fyo,
+  line: BankLine,
+  args: DraftArgs,
+  draft: { schemaName: string; name: string }
+) {
+  const checks = await refundChecks(fyo, draft);
+  const currency = companyCurrency(fyo);
+  const out = refundWarnings(checks, currency);
+  const notes = notesToRefund(checks);
+  if (notes.length) {
+    const list = notes
+      .map((n) => `${n.name} (${currency} ${n.amount})`)
+      .join(', ');
+    const [first] = notes;
+    const again =
+      draft.schemaName === PAYMENT
+        ? `discard_draft { schemaName: "${PAYMENT}", name: "${draft.name}" }, then create_draft_from_bank_line { line: "${line.name}", type: "${PAYMENT}", party: "${first.party}", invoiceType: "${first.schemaName}", invoice }`
+        : `post this draft, then create_draft_settlement { party: "${first.party}", refund: { schemaName: "${draft.schemaName}", name: "${draft.name}" }, invoices: [{ schemaName: "${first.schemaName}", name }] }`;
+    out.push({
+      code: 'NOTES_TO_REFUND',
+      message: `This draft names no ${noteWord(first.schemaName)}, and ${
+        first.party
+      } has some still to refund: ${list}. Ask the owner whether this line is the refund of one. If it is: ${again}.`,
+    });
+  }
+  // A payment on a note with the line's amount, not cleared by a line yet.
+  if (draft.schemaName === PAYMENT && !args.invoice && args.party) {
+    const amount = parseUnits(moneyToString(line.amount.abs())) ?? ZERO;
+    for (const p of await paymentsOnNotes(fyo, args.party, draft.name))
+      if (p.amount === amount && p.receives === line.amount.isPositive())
+        out.push({
+          code: 'LINE_MAY_BE_POSTED_REFUND',
+          message: `${p.name} of ${p.date ?? 'no date'} already refunds ${
+            p.note
+          } with this line's amount. If this line is that payment: discard_draft { schemaName: "${PAYMENT}", name: "${
+            draft.name
+          }" }, then reconcile_bank_line { line: "${line.name}", payment: "${
+            p.name
+          }" }.`,
+        });
+  }
+  return out;
+}
+
+async function paymentsOnNotes(fyo: Fyo, party: string, except: string) {
+  const payments = (await fyo.db.getAllRaw(PAYMENT, {
+    fields: ['name', 'date', 'amount', 'paymentType'],
+    filters: { party, submitted: true, cancelled: false },
+  })) as Record<string, unknown>[];
+  const out: {
+    name: string;
+    date: string | null;
+    amount: Units;
+    receives: boolean;
+    note: string;
+  }[] = [];
+  for (const p of payments) {
+    const name = String(p.name);
+    if (name === except) continue;
+    const [row] = (await fyo.db.getAllRaw('PaymentFor', {
+      fields: ['referenceType', 'referenceName'],
+      filters: { parent: name },
+    })) as { referenceType?: string; referenceName?: string }[];
+    if (
+      !row?.referenceType ||
+      !row.referenceName ||
+      !(await fyo.getValue(
+        row.referenceType,
+        row.referenceName,
+        'returnAgainst'
+      ))
+    )
+      continue;
+    const cleared = (await fyo.db.getAllRaw(BANK_LINE, {
+      fields: ['name'],
+      filters: { payment: name, status: 'Reconciled' },
+    })) as unknown[];
+    if (cleared.length) continue;
+    out.push({
+      name,
+      date: dateToISO(p.date),
+      amount: parseUnits(String(p.amount ?? 0)) ?? ZERO,
+      receives: row.referenceType === 'PurchaseInvoice',
+      note: row.referenceName,
+    });
+  }
+  return out;
+}
+
 async function describeDraft(fyo: Fyo, schemaName: string, name: string) {
   const doc = await loadDoc(fyo, schemaName, name, 'line');
   return schemaName === PAYMENT
@@ -1450,7 +1659,7 @@ export const createDraftFromBankLineTool: WriteTool = {
   name: 'create_draft_from_bank_line',
   kind: 'write',
   description:
-    "For a bank line nothing matches: create a DRAFT Payment (type Payment, on account, for a party) or JournalEntry (type JournalEntry, bank against `account`, with `party` on a receivable or payable account, or on an untyped asset or liability account such as 141) for the line's date and amount. A line on a foreign-currency account takes type JournalEntry only (BANK_FOREIGN_LINE_NEEDS_JOURNAL), with the `exchangeRate` printed on the bank advice (BANK_EXCHANGE_RATE_REQUIRED; Pacioli never picks one; a line in VND on books kept in another currency takes `vndRate` instead) and a company-currency `account` (BANK_COUNTER_ACCOUNT_FOREIGN: book a transfer between foreign accounts with create_draft_journal_entry and reconcile the line to it); a company-currency line takes no rate (BANK_EXCHANGE_RATE_NOT_ALLOWED). Posts nothing; the line becomes Drafted. To finish: request_approval for the draft, the approver approves it, submit_document, then reconcile_bank_line { line, payment | journalEntry }. A line that already has a draft returns that draft (created: false); asking for a different kind of draft is refused (CONFLICT). #96: a journal entry paying a claimant on an untyped liability (3388, a reimbursement payable) more than is owed to them there (posted, less other draft payments) comes with a MORE_THAN_OWED warning; it is still drafted.",
+    "For a bank line nothing matches: create a DRAFT Payment (type Payment, on account, for a party) or JournalEntry (type JournalEntry, bank against `account`, with `party` on a receivable or payable account, or on an untyped asset or liability account such as 141) for the line's date and amount. A line on a foreign-currency account takes type JournalEntry only (BANK_FOREIGN_LINE_NEEDS_JOURNAL), with the `exchangeRate` printed on the bank advice (BANK_EXCHANGE_RATE_REQUIRED; Pacioli never picks one; a line in VND on books kept in another currency takes `vndRate` instead) and a company-currency `account` (BANK_COUNTER_ACCOUNT_FOREIGN: book a transfer between foreign accounts with create_draft_journal_entry and reconcile the line to it); a company-currency line takes no rate (BANK_EXCHANGE_RATE_NOT_ALLOWED). Posts nothing; the line becomes Drafted. To finish: request_approval for the draft, the approver approves it, submit_document, then reconcile_bank_line { line, payment | journalEntry }. A line that already has a draft returns that draft (created: false); asking for a different kind of draft, or for another note than it names, is refused (CONFLICT, BANK_LINE_ALREADY_DRAFTED). Issue 317: when the line is the refund of a credit or debit note, give invoiceType and invoice (type Payment): the draft then settles the note. Without them, `warnings` say when the party has notes still to refund (NOTES_TO_REFUND), when a posted payment on a note is probably this line (LINE_MAY_BE_POSTED_REFUND), and which other refunds could be this one (MAYBE_REFUNDED_ALREADY, OTHER_REFUND_ON_ACCOUNT, OTHER_REFUND_NOT_POSTED, NOTE_REFUNDED_SAME_AMOUNT): ask the owner before request_approval. #96: a journal entry paying a claimant on an untyped liability (3388, a reimbursement payable) more than is owed to them there (posted, less other draft payments) comes with a MORE_THAN_OWED warning; it is still drafted.",
   input: draftInput,
   async run(ctx, args: DraftArgs, call) {
     const { fyo } = ctx;
@@ -1490,11 +1699,22 @@ export const createDraftFromBankLineTool: WriteTool = {
       // (createDraftFromBankLine): the line is drafted again.
       if (raw && !raw.cancelled) {
         drafted = true;
+        // Issue 317: asked again with a note, the old draft isn't an answer.
+        const names =
+          args.invoice && schemaName === PAYMENT
+            ? await noteNamedBy(fyo, name)
+            : null;
         const mismatch =
           schemaName !== args.type
             ? `it is a ${schemaName}`
             : schemaName === PAYMENT && raw.party !== args.party
             ? `it is for party ${String(raw.party)}`
+            : args.invoice && names !== args.invoice
+            ? `it names ${names ?? 'no credit or debit note'}. ${
+                raw.submitted
+                  ? `It is posted: tie it to ${args.invoice} with create_draft_settlement { refund }`
+                  : `To draft the line against ${args.invoice}, first discard_draft { schemaName: "${PAYMENT}", name: "${name}" }, then call this again`
+              }`
             : null;
         if (mismatch) {
           throw conflict(
@@ -1527,6 +1747,10 @@ export const createDraftFromBankLineTool: WriteTool = {
         ? lineRate(fyo, existing, args)
         : args.exchangeRate;
 
+    const note =
+      drafted || existing.currency
+        ? null
+        : await noteOfLine(fyo, existing, args, ledgerAccount);
     const result = await bankCall(() =>
       createDraftFromBankLine(
         fyo,
@@ -1535,8 +1759,11 @@ export const createDraftFromBankLineTool: WriteTool = {
           ? {
               type: 'Payment',
               party: args.party!,
-              account: ledgerAccount,
+              account: note?.account ?? ledgerAccount,
               paymentMethod: args.paymentMethod,
+              ...(note
+                ? { note: { schemaName: note.schemaName, name: note.name } }
+                : {}),
             }
           : {
               type: 'JournalEntry',
@@ -1561,6 +1788,8 @@ export const createDraftFromBankLineTool: WriteTool = {
         [line.description]
       ))
         warnings.push({ code: 'MAY_BE_OWNERS_MONEY', message });
+    for (const w of await lineRefundWarnings(fyo, existing, args, result))
+      warnings.push({ ...w });
 
     return {
       result: {

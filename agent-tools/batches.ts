@@ -73,6 +73,7 @@ import {
   distributionSplitNote,
   distributionStaleView,
   notDraftedAgain,
+  refundParts,
 } from './approvals';
 import { einvoiceMovedWords } from './einvoiceApproval';
 import {
@@ -1018,6 +1019,8 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
     for (const l of lines) {
       if (!l.referenceName) continue;
       const sales = l.referenceType === 'SalesInvoice';
+      // Issue 317: a credit or debit note's line is on the other side.
+      const [own, other] = sales ? [l.credit, l.debit] : [l.debit, l.credit];
       settles.push({
         schemaName: item.schemaName,
         name: item.name,
@@ -1026,9 +1029,7 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
           name: String(l.referenceName),
         },
         party: (l.party as string) || null,
-        amount: formatUnits(
-          parseUnits(String((sales ? l.credit : l.debit) ?? '0')) ?? ZERO
-        ),
+        amount: formatUnits(u(own) || u(other)),
       });
     }
   }
@@ -2288,6 +2289,16 @@ export async function describeBatch(
                     ),
                   }
                 : {}),
+              // Issue 317: a refund, with the others that wait beside it.
+              ...(i.consumedAt
+                ? {}
+                : await refundParts(
+                    fyo,
+                    i.schemaName,
+                    i.name,
+                    i.snapshot ?? {},
+                    items.filter((x) => x.id !== i.id && !x.consumedAt)
+                  )),
               contentHash: i.contentHash,
               posted: i.consumedAt
                 ? {

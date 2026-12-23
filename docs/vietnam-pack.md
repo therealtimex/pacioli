@@ -203,7 +203,7 @@ A line is refused with a code if:
 | `JOURNAL_REFERENCE_TYPE`                               | the reference is not a sales or purchase invoice                                                             |
 | `JOURNAL_REFERENCE_NOT_FOUND`                          | the invoice does not exist                                                                                   |
 | `JOURNAL_REFERENCE_NOT_POSTED`                         | the invoice is a draft or cancelled                                                                          |
-| `JOURNAL_REFERENCE_RETURN`                             | the invoice is a return (not supported yet)                                                                  |
+| `JOURNAL_REFERENCE_RETURN`                             | the invoice is a return, and the entry neither ties a refund to it nor is the refund itself (see below)      |
 | `JOURNAL_REFERENCE_FOREIGN_CURRENCY`                   | the invoice is not in the company currency, or the line is on a foreign-currency account (not supported yet) |
 | `JOURNAL_REFERENCE_ACCOUNT`, `JOURNAL_REFERENCE_PARTY` | the line is not on the invoice's own receivable or payable account, with the invoice's party                 |
 | `JOURNAL_REFERENCE_SIDE`                               | the line does not lower the outstanding amount (a sales invoice needs a credit, a purchase invoice a debit)  |
@@ -211,6 +211,13 @@ A line is refused with a code if:
 | `JOURNAL_REFERENCE_PARTIAL`                            | partial payments are off and the lines add up to less than the outstanding (the same rule as for a payment)  |
 
 A line cannot reference a Payment yet.
+
+**A credit or debit note** (issue 317) owes money back, so its line is on the other side: Dr 131 against a credit note, Cr 331 against a debit note. Two entries may have one:
+
+- **A tie:** a refund posted on account is said to be this note's. One line on account, one line against the note for the same amount, and one link (`links`), the refund. No money moves: the balance of 131 or 331 stays, and its debit and credit turnover for the period (B02a, sổ chi tiết 131/331) both rise by the amount, as with any set-off on one account.
+- **The refund itself,** from a foreign-currency bank account: the entry's other lines are bank or cash lines, for the whole of what the note's lines take.
+
+A tie is refused if the refund isn't posted (`JOURNAL_REFUND_NOT_POSTED`), is another party's (`JOURNAL_REFUND_PARTY`), is on another account (`JOURNAL_REFUND_ACCOUNT`), went the other way (`JOURNAL_REFUND_DIRECTION`), has less left than the tie takes (`JOURNAL_REFUND_LEFT`), or if the tie is dated before the note or the refund (`JOURNAL_REFUND_DATE`). A tied refund can't be cancelled before its tie (`JOURNAL_REFUND_TIED`).
 
 ### A payment is checked again at submit (Spike 06)
 

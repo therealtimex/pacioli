@@ -24,6 +24,7 @@ import Badge from './ui/Badge.vue';
 import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
 import StatusBadge from './StatusBadge.vue';
+import TiedBy from './TiedBy.vue';
 
 const props = defineProps<{
   s: Settlements;
@@ -122,6 +123,7 @@ const owed = computed(() => {
                 >{{ typeName(r.schemaName, r.kind) }}
                 <span class="id">{{ r.name }}</span></router-link
               >
+              <TiedBy v-if="r.tiedBy" :name="r.tiedBy" />
             </td>
             <td
               class="cell-remark"

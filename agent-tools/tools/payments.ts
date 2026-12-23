@@ -3,6 +3,9 @@
  *
  * - SalesInvoice → paymentType Receive: money comes in from the customer.
  * - PurchaseInvoice → paymentType Pay: money goes out to the supplier.
+ * - Issue 317: a posted credit or debit note that still owes a refund, the
+ *   other way round: a credit note pays the customer back, a debit note
+ *   receives the money back.
  *
  * The draft posts nothing and does not change the invoice's outstanding
  * amount. Like every other posting it is posted by submit_document after an
@@ -50,12 +53,21 @@ import {
   PURCHASE_INVOICE,
   SALES_INVOICE,
   serializeJournalEntry,
-  docStatus,
   ledgerEntriesFor,
   loadDoc,
   loadRaw,
+  noteStatus,
 } from '../helpers';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
+import {
+  noteAmountIssue,
+  noteForeign,
+  noteNotPosted,
+  noteNothingLeft,
+  noteOwes,
+  withheldTaxWords,
+} from '../noteRefusals';
+import { refundChecks, refundWarnings } from '../refunds';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { disabledAccountMessage } from '../imports/accounts';
@@ -99,9 +111,13 @@ const input = s.object({
   ...writeFields,
   invoiceType: s.enum(
     [SALES_INVOICE, PURCHASE_INVOICE] as const,
-    'SalesInvoice: money received from a customer. PurchaseInvoice: money paid to a supplier.'
+    'SalesInvoice: money received from a customer, or for a credit note paid back to them. PurchaseInvoice: money paid to a supplier, or for a debit note got back from them.'
   ),
-  invoice: s.string({ max: 200, description: 'Submitted invoice name, e.g. "SINV-1001" or "PINV-1001".' }),
+  invoice: s.string({
+    max: 200,
+    description:
+      'Submitted invoice name, e.g. "SINV-1001" or "PINV-1001"; or a posted credit or debit note that still owes a refund (status RefundDue). `amount` is then the refund, above zero, though the note\'s outstandingAmount is below zero in the lists.',
+  }),
   amount: s.money({
     positive: true,
     description:
@@ -208,7 +224,10 @@ export async function paymentSubmitResult(fyo: Fyo, payment: Doc, outstandingBef
     return { payment: posted, invoice: null };
   }
   const outstandingAfter = invoice.outstandingAmount as Money;
-  const amount = payment.amount as Money;
+  // Issue 317: a note's outstanding is below zero, so a refund raises it.
+  const amount = invoice.returnAgainst
+    ? (payment.amount as Money).neg()
+    : (payment.amount as Money);
   return {
     payment: posted,
     invoice: {
@@ -221,7 +240,7 @@ export async function paymentSubmitResult(fyo: Fyo, payment: Doc, outstandingBef
         outstandingBefore ?? (payment.cancelled ? outstandingAfter.sub(amount) : outstandingAfter.add(amount))
       ),
       outstandingAfter: moneyToString(outstandingAfter),
-      status: docStatus(invoice),
+      status: await noteStatus(fyo, invoice.schemaName, invoice),
     },
   };
 }
@@ -242,7 +261,7 @@ export async function draftResult(fyo: Fyo, payment: Doc) {
       name: invoice.name as string,
       grandTotal: moneyToString(invoice.grandTotal),
       outstandingAmount: moneyToString(invoice.outstandingAmount),
-      status: docStatus(invoice),
+      status: await noteStatus(fyo, invoice.schemaName, invoice),
     },
     postedToLedger: false,
   };
@@ -339,7 +358,7 @@ export const createDraftPayment: WriteTool = {
   name: 'create_draft_payment',
   kind: 'write',
   description:
-    'Create a DRAFT payment against one submitted invoice: invoiceType SalesInvoice receives money from the customer, PurchaseInvoice pays the supplier. Posts nothing and leaves the outstanding amount unchanged until it is approved and posted with submit_document. Partial amounts need enablePartialPayment. Issue 245: `writeoff` settles part of `amount` without money (a fee taken off, a small balance let go): the invoice is settled by `amount`, the money moved is `amount` − `writeoff` (`amountPaid` in the answer), and the rest posts to the writeOffAccount. Vietnam (#111 P4, preview): paying a supplier marked as a foreign contractor (set_party_foreign_contractor) drafts ONE journal entry holding the payment and the foreign contractor tax withheld (Dr payable `amount` / Cr cash, Cr 3331 VAT, Cr 3334 CIT; a price that excludes the taxes is grossed up, base / (1 − VAT% − CIT%), and the tax this company bears is debited to the party\'s account), so neither posts without the other; `payment` is null, `journalEntry` the voucher, and `fct` the figures with `summary` lines. When the tax can\'t be drafted without guessing (a default missing, books not in VND, paid from a foreign-currency account, a date before the rates, no 3331/3334 account), the payment is drafted alone and `fct.drafted` is false with `reason` and `message`. A foreign invoice\'s tax is in VND at exchangeRate.',
+    'Create a DRAFT payment against one submitted invoice: invoiceType SalesInvoice receives money from the customer, PurchaseInvoice pays the supplier. Issue 317: `invoice` can be a credit or debit note that still owes a refund: a credit note (SalesInvoice) pays the customer back, a debit note (PurchaseInvoice) receives the money back from the supplier; refused when nothing is left (NOTE_NOTHING_LEFT), for more than is left (NOTE_AMOUNT_TOO_HIGH), and for a part while partial payments are off (NOTE_PART_NOT_ALLOWED). If the refund is already posted and names no note, don\'t draft it again: tie it with create_draft_settlement { refund }. `warnings` name every other refund that could be this one (MAYBE_REFUNDED_ALREADY, OTHER_REFUND_ON_ACCOUNT, OTHER_REFUND_NOT_POSTED): tell the owner and ask before request_approval, never decide it yourself. Posts nothing and leaves the outstanding amount unchanged until it is approved and posted with submit_document. Partial amounts need enablePartialPayment. Issue 245: `writeoff` settles part of `amount` without money (a fee taken off, a small balance let go): the invoice is settled by `amount`, the money moved is `amount` − `writeoff` (`amountPaid` in the answer), and the rest posts to the writeOffAccount. Vietnam (#111 P4, preview): paying a supplier marked as a foreign contractor (set_party_foreign_contractor) drafts ONE journal entry holding the payment and the foreign contractor tax withheld (Dr payable `amount` / Cr cash, Cr 3331 VAT, Cr 3334 CIT; a price that excludes the taxes is grossed up, base / (1 − VAT% − CIT%), and the tax this company bears is debited to the party\'s account), so neither posts without the other; `payment` is null, `journalEntry` the voucher, and `fct` the figures with `summary` lines. When the tax can\'t be drafted without guessing (a default missing, books not in VND, paid from a foreign-currency account, a date before the rates, no 3331/3334 account), the payment is drafted alone and `fct.drafted` is false with `reason` and `message`. A foreign invoice\'s tax is in VND at exchangeRate.',
   input,
   async run(ctx, args: Input, call) {
     const { fyo } = ctx;
@@ -348,7 +367,11 @@ export const createDraftPayment: WriteTool = {
       const doc = await loadDoc(fyo, PAYMENT, call.reference.name, 'idempotencyKey');
       const fct = await resumedFct(fyo, args);
       return {
-        result: { ...(await draftResult(fyo, doc)), ...(fct ? { fct } : {}) },
+        result: {
+          ...(await draftResult(fyo, doc)),
+          ...(fct ? { fct } : {}),
+          ...(await resumedRefund(fyo, args, call.reference)),
+        },
         reference: call.reference,
       };
     }
@@ -357,15 +380,29 @@ export const createDraftPayment: WriteTool = {
       const doc = await loadDoc(fyo, JOURNAL_ENTRY, call.reference.name, 'idempotencyKey');
       const fct = await resumedFct(fyo, args, doc);
       return {
-        result: { ...(await foreignDraftResult(fyo, doc, args)), ...(fct ? { fct } : {}) },
+        result: {
+          ...(await foreignDraftResult(fyo, doc, args)),
+          ...(fct ? { fct } : {}),
+          ...(await resumedRefund(fyo, args, call.reference)),
+        },
         reference: call.reference,
       };
     }
 
     const issues: FieldIssue[] = [];
-    const invoice = await loadRaw(fyo, args.invoiceType, args.invoice);
-    if (!invoice) {
+    const stored = await loadRaw(fyo, args.invoiceType, args.invoice);
+    if (!stored) {
       throw validationError([{ field: 'invoice', message: `${args.invoiceType} "${args.invoice}" does not exist` }]);
+    }
+    // Issue 317: a credit or debit note. What it owes is stored below zero;
+    // from here on it reads above it, as an invoice's does.
+    const isNote = Boolean(stored.returnAgainst);
+    const invoice = isNote
+      ? { ...stored, outstandingAmount: fyo.pesa(formatUnits(noteOwes(moneyToString(stored.outstandingAmount)))) }
+      : stored;
+    if (isNote) {
+      const refusal = await noteRefusal(fyo, args, stored);
+      if (refusal) throw validationError([refusal]);
     }
 
     // Issue 245: a write-off is checked before anything else is drafted.
@@ -388,10 +425,6 @@ export const createDraftPayment: WriteTool = {
       });
     }
 
-    if (invoice.isReturn || invoice.returnAgainst) {
-      issues.push({ field: 'invoice', message: 'return invoices are not supported by create_draft_payment' });
-    }
-
     const outstanding = invoice.outstandingAmount as Money;
     const amount = fyo.pesa(args.amount);
     // Issue 245 round 3: finer than the company currency, it would be
@@ -409,6 +442,18 @@ export const createDraftPayment: WriteTool = {
         issues.push({ field: 'invoice', message: `${args.invoiceType} "${args.invoice}" has nothing outstanding` });
       } else if (amountTooPrecise) {
         // Named above.
+      } else if (isNote) {
+        const issue = await noteAmountIssue(
+          fyo,
+          {
+            schemaName: args.invoiceType,
+            name: args.invoice,
+            party: String(invoice.party),
+            owed: parseUnits(moneyToString(outstanding))!,
+          },
+          parseUnits(args.amount)!
+        );
+        if (issue) issues.push(issue);
       } else if (amount.gt(outstanding)) {
         issues.push({
           field: 'amount',
@@ -474,10 +519,11 @@ export const createDraftPayment: WriteTool = {
 
     // Receive: account = receivable (from), paymentAccount = cash (to).
     // Pay:     account = cash (from),       paymentAccount = payable (to).
-    const pay = args.invoiceType === PURCHASE_INVOICE;
+    // Issue 317: a note's refund goes the other way on both sides.
+    const pay = paysOut(args, invoice);
 
     // #111 P4: a foreign contractor's payment and tax, in one voucher.
-    const fct = pay
+    const fct = pay && !isNote
       ? await fctPlanFor(fyo, {
           party: invoice.party as string,
           date: args.date,
@@ -598,11 +644,73 @@ export const createDraftPayment: WriteTool = {
     }
 
     return {
-      result: { ...(await draftResult(fyo, saved)), ...(fct ? { fct } : {}) },
+      result: {
+        ...(await draftResult(fyo, saved)),
+        ...(fct ? { fct } : {}),
+        ...(isNote ? await refundAnswer(fyo, args, invoice, { schemaName: PAYMENT, name }) : {}),
+      },
       reference: { schemaName: PAYMENT, name },
     };
   },
 };
+
+/**
+ * Whether the money goes out: to a supplier for its invoice, and (issue 317)
+ * back to a customer for a credit note.
+ */
+const paysOut = (args: Input, invoice: Record<string, unknown>) =>
+  (args.invoiceType === PURCHASE_INVOICE) !== Boolean(invoice.returnAgainst);
+
+/** Issue 317: why a note can't be refunded at all, before the rest is read. */
+async function noteRefusal(
+  fyo: Fyo,
+  args: Input,
+  note: Record<string, unknown>
+): Promise<FieldIssue | null> {
+  const { invoiceType, invoice: name } = args;
+  if (isForeignCurrencyDoc(fyo, note.currency)) return noteForeign('invoice', name);
+  if (!note.submitted || note.cancelled)
+    return noteNotPosted('invoice', invoiceType, name, Boolean(note.cancelled));
+  if (!noteOwes(moneyToString(note.outstandingAmount)))
+    return noteNothingLeft(fyo, 'invoice', invoiceType, name, String(note.returnAgainst));
+  if (!args.writeoff) return null;
+  if (invoiceType === SALES_INVOICE)
+    return writeOffNotHere(
+      `${name} is a credit note: writing off part of what you owe ${String(note.party)} isn't possible here. Refund the amount paid, and ask your accountant about the rest. Nothing was saved.`
+    );
+  const tax = await withheldTaxWords(fyo, invoiceType, String(note.party));
+  return tax ? writeOffNotHere(`${tax} Draft the amount you got back. Nothing was saved.`) : null;
+}
+
+/** Issue 317: what a refund's answer adds: its warnings, and the tax left. */
+async function refundAnswer(
+  fyo: Fyo,
+  args: Input,
+  note: Record<string, unknown>,
+  draft: { schemaName: string; name: string }
+) {
+  const warnings = refundWarnings(await refundChecks(fyo, draft), companyCurrency(fyo));
+  const left = noteOwesAfter(note, args.amount);
+  const tax = left ? await withheldTaxWords(fyo, args.invoiceType, String(note.party)) : null;
+  if (tax) warnings.push({ code: 'REST_MAY_BE_WITHHELD_TAX', message: tax });
+  return warnings.length ? { warnings } : {};
+}
+
+const noteOwesAfter = (note: Record<string, unknown>, amount: string) =>
+  parseUnits(moneyToString(note.outstandingAmount))! > parseUnits(amount)!;
+
+/** The same for a call sent again; nothing once the draft is posted. */
+async function resumedRefund(
+  fyo: Fyo,
+  args: Input,
+  draft: { schemaName: string; name: string }
+) {
+  const note = await loadRaw(fyo, args.invoiceType, args.invoice);
+  if (!note?.returnAgainst) return {};
+  if (await fyo.getValue(draft.schemaName, draft.name, 'submitted')) return {};
+  const owed = formatUnits(noteOwes(moneyToString(note.outstandingAmount)));
+  return refundAnswer(fyo, args, { ...note, outstandingAmount: fyo.pesa(owed) }, draft);
+}
 
 /**
  * #111 P4: the `fct` block of a resumed call, from the invoice and the
@@ -613,7 +721,7 @@ async function resumedFct(fyo: Fyo, args: Input, voucher?: Doc) {
   if (args.invoiceType !== PURCHASE_INVOICE) return null;
   const invoice = await loadRaw(fyo, args.invoiceType, args.invoice);
   const account = await loadRaw(fyo, 'Account', args.cashAccount);
-  if (!invoice || !account) return null;
+  if (!invoice || !account || invoice.returnAgainst) return null;
   const foreign = isForeignCurrencyDoc(fyo, invoice.currency);
   const inVnd =
     foreign && vndOnForeignBooks(fyo, String(invoice.currency), account.currency);
@@ -758,11 +866,12 @@ async function vndAccountSettlement(
   call: CallHandle
 ) {
   const company = companyCurrency(fyo);
-  const pay = args.invoiceType === PURCHASE_INVOICE;
+  const pay = paysOut(args, invoice);
+  const isNote = Boolean(invoice.returnAgainst);
   const vnd = vndRateOf(fyo, args.vndRate!);
   const books = parseUnits(args.amount)!;
   const dong = vnd.dong(books);
-  const fct = pay
+  const fct = pay && !isNote
     ? await fctPlanFor(fyo, {
         party: invoice.party as string,
         date: args.date,
@@ -822,6 +931,7 @@ async function vndAccountSettlement(
       ...(await foreignDraftResult(fyo, doc, args)),
       vndRate: args.vndRate,
       ...(block ? { fct: block } : {}),
+      ...(isNote ? await refundAnswer(fyo, args, invoice, { schemaName: JOURNAL_ENTRY, name }) : {}),
     },
     reference: { schemaName: JOURNAL_ENTRY, name },
   };
@@ -902,9 +1012,6 @@ async function foreignSettlement(
       field: 'invoice',
       message: `${args.invoiceType} "${args.invoice}" is ${invoice.cancelled ? 'cancelled' : 'a draft'}; only submitted invoices can be paid`,
     });
-  }
-  if (invoice.isReturn || invoice.returnAgainst) {
-    issues.push({ field: 'invoice', message: 'return invoices are not supported by create_draft_payment' });
   }
   if (!args.vndRate && dongOnForeignBooks(fyo, currency)) {
     // Issue 276: paid at the bank's rate, as the invoice was made. Beside

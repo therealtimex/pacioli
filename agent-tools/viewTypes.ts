@@ -384,6 +384,83 @@ export interface PaymentSettleView {
   outstandingAfter: string | null;
   /** Not posted: what it pays beyond what's owed now; else null. */
   overpayment: string | null;
+  /**
+   * Issue 317: a credit or debit note, so the figures are what is still to
+   * pay or get back, above zero as an invoice's are. Absent on an invoice.
+   */
+  isReturn?: true;
+  /** A journal entry that ties a refund to the note: it moves no money. */
+  ties?: true;
+  /** A note: what paid it back before this, posted. */
+  refundedBefore?: RefundBeforeView[];
+}
+
+/** Issue 317: what paid a note back, by the refund's own number and date. */
+export interface RefundBeforeView {
+  schemaName: string;
+  name: string;
+  date: string | null;
+  amount: string;
+  /** The journal entry that ties it to the note; null when it names it. */
+  tiedBy: string | null;
+}
+
+/** Issue 317: another refund to the same party that could be this one. */
+export interface OtherRefundView {
+  schemaName: string;
+  name: string;
+  date: string | null;
+  amount: string;
+  /** Posted and tied in part: what isn't tied yet. */
+  left: string | null;
+  state: 'posted' | 'drafted' | 'waiting' | 'approved' | 'inBatch';
+  /** A draft entry that ties a refund: it moves no money. */
+  tie: boolean;
+  /** Posted, of this amount: the note it already refunded. */
+  note: string | null;
+}
+
+/**
+ * Issue 317: what is told about a refund that isn't posted yet
+ * (agent-tools/refunds.ts). Read live; not signed, never a refusal.
+ */
+export interface RefundCheckView {
+  /**
+   * `refund`: names its note. `tie`: ties a refund posted before. `onAccount`:
+   * pays a party back that has notes, and names none.
+   */
+  kind: 'refund' | 'tie' | 'onAccount';
+  /** A customer's (credit notes); else a supplier's (debit notes). */
+  sales: boolean;
+  party: string;
+  account: string;
+  noteType: string;
+  note: string | null;
+  amount: string;
+  /** Unpaid invoices aside, the account owes back less than the notes say. */
+  strong: boolean;
+  owed: string;
+  notesOwe: string;
+  others: OtherRefundView[];
+  /** `onAccount`: the party's notes still to refund; may be none. */
+  notes: { name: string; amount: string }[];
+  /** `tie`: the refund it ties. */
+  tie: {
+    schemaName: string;
+    name: string;
+    date: string | null;
+    /** What the account still owes that no other note explains. */
+    unexplained: string | null;
+    /** Tax held until payment that moves later than it fell due. */
+    heldTax: { amount: string; date: string; insteadOf: string } | null;
+  } | null;
+  /**
+   * A foreign contractor's debit note refunded in part: what is left, which
+   * may be the tax withheld from it. Null for every other refund.
+   */
+  restMayBeTax: string | null;
+  /** Something to check before deciding: said above the decision too. */
+  toCheck: boolean;
 }
 
 /** The document a cancel's agent names; unsigned, read live. */
@@ -665,6 +742,8 @@ export interface ApprovalView {
   distributionChecks?: DistributionCheckView[];
   /** #70 B: a payment's invoices (the detail only). */
   settles?: PaymentSettleView[];
+  /** Issue 317: a refund not posted yet (the detail only); absent: none. */
+  refundChecks?: RefundCheckView[];
   /** #96: an expense claim's receipt lines (the detail only). */
   claimReceipts?: ClaimReceiptsView | null;
   /**
@@ -1034,6 +1113,8 @@ export interface BatchItemView extends DocumentFacts {
   name: string;
   /** #70 B: a payment item's invoices. */
   settles?: PaymentSettleView[];
+  /** Issue 317: a refund not posted yet; absent: none. */
+  refundChecks?: RefundCheckView[];
   contentHash: string;
   posted: PostedView | null;
   /** With `?snapshots=1`. */
@@ -1504,6 +1585,11 @@ export interface SettlementView {
   amount: string;
   /** A foreign invoice: the same in its currency. */
   foreignAmount?: string;
+  /**
+   * Issue 317: a note's refund that names no note: the journal entry that
+   * ties it. The row is the refund's own (number, date, method).
+   */
+  tiedBy?: string;
 }
 
 /** A draft that would settle it, with its newest open approval. */

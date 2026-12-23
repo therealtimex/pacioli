@@ -369,7 +369,7 @@ export interface DocumentViewPayload {
   document: Record<string, unknown> & {
     schemaName: string;
     name: string;
-    /** Draft, Submitted, Cancelled, or an invoice's Paid / Unpaid / PartlyPaid / Applied / RefundDue. */
+    /** Draft, Submitted, Cancelled, or an invoice's Paid / Unpaid / PartlyPaid / Applied / RefundDue / Refunded. */
     status: string;
     ledgerEntries?: DocumentLedgerEntry[];
   } & FixedAssetWarningsRead;
@@ -421,13 +421,20 @@ export const DOCUMENT_STATUSES = [
   'PartlyPaid',
   'Applied',
   'RefundDue',
+  'Refunded',
 ] as const;
 const STATUS_ALIASES: Record<string, string> = { Posted: 'Submitted' };
-export function documentStatusKey(status: string): string | null {
+/** Issue 317: a debit note's refund is money to receive, in other words. */
+const SUPPLIER_WORDS = ['RefundDue', 'Refunded'];
+export function documentStatusKey(
+  status: string,
+  schemaName?: string
+): string | null {
   const s = STATUS_ALIASES[status] ?? status;
-  return (DOCUMENT_STATUSES as readonly string[]).includes(s)
-    ? `docStatus.${s}`
-    : null;
+  if (!(DOCUMENT_STATUSES as readonly string[]).includes(s)) return null;
+  return schemaName === 'PurchaseInvoice' && SUPPLIER_WORDS.includes(s)
+    ? `docStatus.${s}.supplier`
+    : `docStatus.${s}`;
 }
 
 export interface BankStatementView {

@@ -3834,6 +3834,52 @@ test('ui r4: settlements, from the stored summary and the document', (t) => {
     mine,
     'the same from the document view’s `against` lines'
   );
+  // Issue 317: a note's line is on the other side, and was shown as 0.00.
+  const ties = {
+    schemaName: 'JournalEntry',
+    name: 'JV-TIE',
+    accounts: [
+      {
+        account: 'Debtors',
+        party: 'Blue Door Café',
+        debit: '590.00',
+        credit: '0.00',
+        referenceType: 'SalesInvoice',
+        referenceName: 'SINV-1010',
+      },
+      {
+        account: 'Creditors',
+        party: 'Harbor Consulting',
+        debit: '0.00',
+        credit: '118.00',
+        referenceType: 'PurchaseInvoice',
+        referenceName: 'PINV-1004',
+      },
+    ],
+  };
+  const tied = summarizeBatch([
+    {
+      position: 1,
+      schemaName: 'JournalEntry',
+      name: 'JV-TIE',
+      snapshot: ties,
+    },
+  ] as unknown as ServerBatchItem[]) as unknown as BatchSummary;
+  for (const [where, rows] of [
+    [
+      'the batch summary',
+      settlesOf(tied, { schemaName: 'JournalEntry', name: 'JV-TIE' }),
+    ],
+    ['the document page', journalSettles(ties)],
+  ] as const)
+    t.deepEqual(
+      rows.map((x) => [x.invoice.name, x.amount]),
+      [
+        ['SINV-1010', '590.00'],
+        ['PINV-1004', '118.00'],
+      ],
+      `${where}: what an entry takes of a credit and a debit note`
+    );
   t.deepEqual(journalSettles(other), [], 'no against lines: none');
   t.deepEqual(
     journalSettles({ schemaName: 'SalesInvoice', name: 'SINV-1' }),

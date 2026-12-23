@@ -25,4 +25,6 @@ export type ExceedsOutstanding = {
   currency: string;
   takes: string;
   left: string;
+  /** Issue 317: `invoice` is the refund a tie names, not an invoice. */
+  refund?: true;
 };

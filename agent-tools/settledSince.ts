@@ -49,6 +49,10 @@ export type SettledRefusal = {
   currency?: string;
   takes?: string;
   left?: string;
+  /** Issue 317: `invoice` is a credit or debit note. */
+  isReturn?: true;
+  /** Issue 317: `invoice` is the refund a tie names. */
+  refund?: true;
 };
 
 const INVOICES: string[] = [
@@ -88,6 +92,46 @@ async function cancelledAmong(
   return null;
 }
 
+const isNote = async (fyo: Fyo, r: { schemaName: string; name: string }) =>
+  INVOICES.includes(r.schemaName) &&
+  !!(await fyo.getValue(r.schemaName, r.name, 'returnAgainst'));
+
+/** Issue 317: the refund a tie names, when it was cancelled. */
+async function cancelledRefund(fyo: Fyo, doc: Doc): Promise<string | null> {
+  for (const link of (doc.links ?? []) as Doc[])
+    if (
+      link.linkedType &&
+      link.linkedName &&
+      (await fyo.getValue(
+        String(link.linkedType),
+        String(link.linkedName),
+        'cancelled'
+      ))
+    )
+      return String(link.linkedName);
+  return null;
+}
+
+/** What is left of `what`, in a sentence that began with it. */
+function leftWords(r: {
+  nothingLeft: boolean;
+  owes: string;
+  isReturn?: boolean;
+  refund?: boolean;
+}): string {
+  if (r.refund)
+    return r.nothingLeft
+      ? 'of which nothing is left to tie'
+      : `of which only ${r.owes} isn't tied yet`;
+  if (r.isReturn)
+    return r.nothingLeft
+      ? 'which has nothing left to refund'
+      : `which has only ${r.owes} left to refund`;
+  return r.nothingLeft
+    ? 'which owes nothing more'
+    : `which owes only ${r.owes}`;
+}
+
 /** Why posting `doc` now, after `before`, would be refused for its invoice. */
 export async function settledRefusal(
   fyo: Fyo,
@@ -98,7 +142,11 @@ export async function settledRefusal(
   const refs = settledBy(doc);
   if (!refs.length) return null;
   const label = `${doc.schemaName} ${String(doc.name)}`;
-  const part = holdsMore(doc, refs);
+  // An entry on a note is all of it: a tie, or the refund itself (issue 317).
+  const onNote = await isNote(fyo, refs[0]);
+  const part = onNote
+    ? new Set(refs.map((r) => outstandingKey(r.schemaName, r.name))).size > 1
+    : holdsMore(doc, refs);
   try {
     if (doc.schemaName === ModelNameEnum.Payment)
       await assertReferencesWithinOutstanding(doc, before);
@@ -111,7 +159,10 @@ export async function settledRefusal(
     )
       throw err;
     if (err.exceeds) {
-      const { invoice, amount, owes, nothingLeft } = err.exceeds;
+      const { invoice, amount, refund } = err.exceeds;
+      const ref = refs.find((r) => r.name === invoice);
+      const isReturn = !refund && !!ref && (await isNote(fyo, ref));
+      const verb = refund ? 'ties' : isReturn ? 'refunds' : 'settles';
       const inBatch = refs.some(
         (r) =>
           r.name === invoice && before.has(outstandingKey(r.schemaName, r.name))
@@ -120,13 +171,19 @@ export async function settledRefusal(
         ...err.exceeds,
         part,
         ...(inBatch ? { afterOthers: true as const } : {}),
-        words: `${label} settles ${amount} of ${invoice}, which ${
-          nothingLeft ? 'owes nothing more' : `owes only ${owes}`
-        }${inBatch ? ' after the documents before it in this batch' : ''}.`,
+        ...(isReturn ? { isReturn: true as const } : {}),
+        words: `${label} ${verb} ${amount} of ${invoice}, ${leftWords({
+          ...err.exceeds,
+          isReturn,
+        })}${inBatch ? ' after the documents before it in this batch' : ''}.`,
       };
     }
     if (!err.code.endsWith('_NOT_POSTED')) return null;
-    const invoice = await cancelledAmong(fyo, refs);
+    const refund =
+      err.code === 'JOURNAL_REFUND_NOT_POSTED'
+        ? await cancelledRefund(fyo, doc)
+        : null;
+    const invoice = refund ?? (await cancelledAmong(fyo, refs));
     if (!invoice) return null;
     const owes = fyo.format(fyo.pesa(0), 'Currency');
     return {
@@ -135,8 +192,11 @@ export async function settledRefusal(
       owes,
       nothingLeft: true,
       cancelled: true,
-      part,
-      words: `${label} settles ${invoice}, which was cancelled.`,
+      part: refund ? false : part,
+      ...(refund ? { refund: true as const } : {}),
+      words: `${label} ${
+        refund ? 'ties' : 'settles'
+      } ${invoice}, which was cancelled.`,
     };
   }
 }
@@ -289,6 +349,8 @@ export function settledAtDecision(
       nothingLeft: r.nothingLeft,
       ...(r.cancelled ? { cancelled: true } : {}),
       ...(r.afterOthers ? { afterOthers: true } : {}),
+      ...(r.isReturn ? { isReturn: true } : {}),
+      ...(r.refund ? { refund: true } : {}),
       ...(r.takes
         ? { currency: r.currency, takes: r.takes, left: r.left }
         : {}),
