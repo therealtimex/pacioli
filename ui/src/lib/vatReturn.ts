@@ -85,6 +85,12 @@ export interface VatReturnIssue {
   documents?: string[];
   account?: string;
   vat?: string;
+  /** Issue 299: a charge that isn't VAT, and what earlier versions counted. */
+  charge?: string;
+  netBefore?: string;
+  vatBefore?: string;
+  /** The totals are the same, on other lines of the return. */
+  linesOnly?: true;
   notes?: true;
   /** One of these sales was made at the till. */
   till?: true;
@@ -99,7 +105,12 @@ export interface VatReturnIssue {
 
 /** Issues 289, 291: why a line isn't what earlier versions showed. */
 export interface VatReturnChangeCause {
-  why: 'ownTemplate' | 'inputVat' | 'reverseCharge' | 'mixedSale';
+  why:
+    | 'ownTemplate'
+    | 'inputVat'
+    | 'reverseCharge'
+    | 'mixedSale'
+    | 'besideCharge';
   documents: string[];
   net?: string;
   vat?: string;
@@ -319,11 +330,16 @@ const SIDE_CODES = [
   'SALES_ON_PURCHASE_VAT_COUNTED',
   'SALES_ON_OWN_TEMPLATE',
   'SALES_ON_UNKNOWN_TEMPLATE',
+  'SALES_WITH_CHARGE',
+  'SALES_BESIDE_HELD_VAT',
+  'SALES_BESIDE_CHARGE',
 ];
-/** The words' key; of a note whose invoice is in another period, its own. */
+/** The words' key; `.notes`: of a note whose invoice is in another period. */
 export const sideIssueKey = (i: VatReturnIssue): string | null =>
   SIDE_CODES.includes(i.code)
-    ? `vatReturn.issue.${i.code}${i.notes ? '.notes' : ''}`
+    ? `vatReturn.issue.${i.code}${
+        i.notes ? '.notes' : i.linesOnly ? '.lines' : ''
+      }`
     : null;
 
 /**

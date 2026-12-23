@@ -284,6 +284,7 @@ async function digest(
           'stockDatesByDay184',
           'vatMovesNotPaid279',
           'vatReturnRules289',
+          'vatReturnRules299',
         ].includes(String(r.name))
       );
     });

@@ -5,7 +5,9 @@
  * itself says less: Vietnam's 1388 holds other receivables too.
  *
  * Whether an invoice's tax was held goes by its template's rows as they are
- * now, as posting a settlement does: a template in use can't be changed.
+ * now, as posting a settlement does: a template in use can't be changed. An
+ * invoice's row is its own tax (issue 299), also where a charge below zero on
+ * the same account makes a settlement move something else.
  *
  * Live documents only: a cancelled one's ledger rows are reversed and left out
  * by the readers of the ledger.
@@ -158,7 +160,7 @@ export async function heldTaxRows(fyo: Fyo): Promise<HeldTaxRow[]> {
       const invoice =
         known ?? ((await fyo.doc.getDoc(schemaName, name)) as Invoice);
       for (const move of known?.moves ??
-        (await heldTaxMovesOf(fyo, invoice as Invoice))) {
+        (await heldTaxMovesOf(fyo, invoice as Invoice, true))) {
         if (move.payment_account === move.account || move.amount.isZero())
           continue;
         out.push({

@@ -105,6 +105,8 @@ export interface VatListInput {
   kind: VatListKind;
   /** Internal: the books view for reconciliation. */
   books?: boolean;
+  /** Internal: only these invoices. */
+  only?: Set<string>;
 }
 
 export interface VatListRow {
@@ -149,6 +151,18 @@ export type RecountedWhy =
   | 'inputVat'
   | 'reverseCharge'
   | 'mixedSale';
+
+/** A sale's lines in the return, per rate, by the rule before issue 299 and now. */
+export interface SplitAnew {
+  invoice: string;
+  lines: {
+    rate: string;
+    netBefore: string;
+    vatBefore: string;
+    net: string;
+    vat: string;
+  }[];
+}
 
 export interface SelfOwedVat {
   invoice: string;
@@ -196,6 +210,11 @@ export interface VatListResult {
   otherInputVat?: OtherInputVat[];
   /** Issues 289, 291: the invoices the rules before them counted otherwise. */
   recounted?: Recounted[];
+  /**
+   * Issue 299: the sales whose lines in the return had another value or VAT
+   * until then, such as one beside a line with a charge that isn't VAT.
+   */
+  splitAnew?: SplitAnew[];
   /**
    * Of `otherInputVat`, what the company owes itself on 33311 (a reverse
    * charge): deductible only once it is declared and paid.
@@ -322,7 +341,12 @@ export async function getVatInvoiceList(
     })) as unknown as InvoiceRecord[]
   )
     .map((r) => ({ ...r, day: calendarDateString(r.date) ?? '' }))
-    .filter((r) => r.day >= fromDate && r.day <= toDate)
+    .filter(
+      (r) =>
+        r.day >= fromDate &&
+        r.day <= toDate &&
+        (!input.only || input.only.has(r.name))
+    )
     .sort((a, b) =>
       a.day === b.day ? (a.name < b.name ? -1 : 1) : a.day < b.day ? -1 : 1
     );
@@ -342,6 +366,7 @@ export async function getVatInvoiceList(
   const ownCategory =
     sales && now ? ownSalesCategories(fyo, vatAccounts) : undefined;
   const recounted: Recounted[] = [];
+  const splitAnew: SplitAnew[] = [];
   const wrongSide = new Map<string, boolean>();
   const onInputVat =
     sales && now
@@ -469,6 +494,7 @@ export async function getVatInvoiceList(
     }
     // Issue 296: a sale's VAT held until it is paid is VAT of the sale.
     let held: true | undefined;
+    let heldVat = zero();
     for (const { account, amount } of (await heldVatOf?.(
       invoice,
       record,
@@ -476,6 +502,7 @@ export async function getVatInvoiceList(
       figure
     )) ?? []) {
       vat = vat.add(amount);
+      heldVat = heldVat.add(amount);
       heldOn.add(account);
       held = true;
     }
@@ -549,7 +576,9 @@ export async function getVatInvoiceList(
       record,
       figure?.rate,
       ownCategory,
-      onInputVat
+      onInputVat,
+      !now,
+      sales && now ? vatAccounts : undefined
     );
     // Issue 289 (verifier): a sale's line whose VAT went to 1331 keeps it
     // apart, so the sale's other lines are what they are. On Pacioli's own
@@ -562,16 +591,57 @@ export async function getVatInvoiceList(
         why: 'ownTemplate',
         ...(held ? { held } : {}),
       });
-    let apart = zero();
-    for (const part of parts) {
-      if (!part.onInputVat) continue;
-      if (part.rate === part.template) apart = apart.add(round(part.tax));
-      else {
-        part.base = part.base.add(part.tax);
-        part.tax = zero();
+    const splitOf = (of: Part[], net: Money, vat: Money) => {
+      let apart = zero();
+      for (const part of of) {
+        if (!part.onInputVat) continue;
+        if (part.rate === part.template) apart = apart.add(round(part.tax));
+        else {
+          part.base = part.base.add(part.tax);
+          part.tax = zero();
+        }
       }
+      return allocate(of, net.sub(apart), vat.add(apart), round);
+    };
+    const split = splitOf(parts, net, vat);
+    // Issue 299: what the rule before it gave. Pacioli's own templates alone
+    // give the same by both.
+    if (
+      sales &&
+      now &&
+      parts.length > 1 &&
+      ((invoice.items ?? []) as Doc[]).some(
+        (i) => i.tax && !parseVatTemplateName(String(i.tax))
+      )
+    ) {
+      // The VAT it holds too: what its payment moves.
+      const heldWas = held
+        ? (await heldVatOf!(invoice, record, ledger, figure, false)).reduce(
+            (n, h) => n.add(h.amount),
+            zero()
+          )
+        : heldVat;
+      const more = heldWas.sub(heldVat);
+      const lines = changedLines(
+        splitOf(
+          await categoryParts(
+            fyo,
+            invoice,
+            record,
+            figure?.rate,
+            ownCategory,
+            onInputVat,
+            true
+          ),
+          net.sub(more),
+          vat.add(more)
+        ),
+        split,
+        out,
+        zero
+      );
+      if (lines) splitAnew.push({ invoice: record.name, lines });
     }
-    const split = allocate(parts, net.sub(apart), vat.add(apart), round);
 
     if (!taxIds.has(record.party)) {
       taxIds.set(
@@ -641,6 +711,7 @@ export async function getVatInvoiceList(
     ].sort(),
     ...(otherInputVat.length ? { otherInputVat } : {}),
     ...(recounted.length ? { recounted } : {}),
+    ...(splitAnew.length ? { splitAnew } : {}),
     ...(selfPaid.isZero() ? {} : { selfPaid: out(selfPaid) }),
     ...(selfOwed.length ? { selfOwed } : {}),
     ...(vnd
@@ -677,6 +748,33 @@ export async function getVatInvoiceList(
         }
       : {}),
   };
+}
+
+/** The return's lines of one sale, by two rules; null when they are the same. */
+function changedLines(
+  before: Part[],
+  now: Part[],
+  out: (m: Money) => string,
+  zero: () => Money
+): SplitAnew['lines'] | null {
+  const sum = (parts: Part[], rate: string, key: 'base' | 'tax') =>
+    out(
+      parts
+        .filter((p) => p.rate === rate)
+        .reduce((n, p) => n.add(p[key]), zero())
+    );
+  const lines = (VAT_CATEGORIES as readonly string[])
+    .filter((rate) => [...before, ...now].some((p) => p.rate === rate))
+    .map((rate) => ({
+      rate,
+      netBefore: sum(before, rate, 'base'),
+      vatBefore: sum(before, rate, 'tax'),
+      net: sum(now, rate, 'base'),
+      vat: sum(now, rate, 'tax'),
+    }));
+  return lines.some((l) => l.netBefore !== l.net || l.vatBefore !== l.vat)
+    ? lines
+    : null;
 }
 
 /** The templates with a row that holds its tax until payment. */
@@ -737,7 +835,9 @@ async function heldOutputVatOf(fyo: Fyo, vatAccounts: Set<string>) {
     invoice: Invoice,
     record: InvoiceRecord,
     ledger: LedgerSides,
-    figure: DocumentVnd | undefined
+    figure: DocumentVnd | undefined,
+    /** Its own VAT; false: as before issue 299, in proportion. */
+    own = true
   ) => {
     const out: { account: string; amount: Money }[] = [];
     if (
@@ -745,7 +845,8 @@ async function heldOutputVatOf(fyo: Fyo, vatAccounts: Set<string>) {
     )
       return out;
     const inList = inListMoney(fyo, movementOf(fyo, ledger), record, figure);
-    for (const move of await heldTaxMovesOf(fyo, invoice))
+    // Issue 299: its own VAT, also beside a charge below zero on that account.
+    for (const move of await heldTaxMovesOf(fyo, invoice, own))
       if (
         vatAccounts.has(move.payment_account) &&
         !vatAccounts.has(move.account) &&
@@ -808,7 +909,7 @@ async function inputVatOf(fyo: Fyo, vatAccounts: Set<string>) {
     if (
       ((invoice.items ?? []) as Doc[]).some((i) => holding.has(String(i.tax)))
     )
-      for (const move of await heldTaxMovesOf(fyo, invoice))
+      for (const move of await heldTaxMovesOf(fyo, invoice, true))
         if (
           (await isInput(move.payment_account)) &&
           !(await isInput(move.account))
@@ -941,12 +1042,23 @@ async function categoryParts(
   record: InvoiceRecord,
   vndRate?: string,
   ownCategory?: OwnSalesCategory,
-  onInputVat?: (tax: string) => Promise<boolean>
+  onInputVat?: (tax: string) => Promise<boolean>,
+  /** As before issue 299: a rate's tax rows, whichever line they are of. */
+  byRateOnly = false,
+  /**
+   * A sale's accounts for VAT: a charge that isn't VAT (it goes to none of
+   * them, now or on payment) stays with its line (issue 299).
+   */
+  vatOn?: Set<string>
 ): Promise<Part[]> {
   const rate = vndRate ?? record.exchangeRate ?? 1;
   const convert = (m: Money) =>
     vndRate === undefined ? inBooks(m, rate) : toVnd(fyo, m, vndRate);
   const parts = new Map<string, Part>();
+  /** The parts whose lines are in each tax row (one per account and rate). */
+  const partsOf = new Map<string, Set<string>>();
+  const rowKey = (account: unknown, r: unknown) =>
+    JSON.stringify([account, Number(r ?? 0)]);
   const taxItems = await invoice.getTaxItems();
   let next = 0;
   const state = invoice.taxBaseState;
@@ -979,6 +1091,18 @@ async function categoryParts(
           base = taxItem.fullAmount;
         }
 
+        const { account, payment_account: later } = taxItem.details;
+        const at = rowKey(account, taxItem.details.rate);
+        partsOf.set(at, (partsOf.get(at) ?? new Set()).add(key));
+        if (
+          vatOn &&
+          !wrong &&
+          !vatOn.has(account) &&
+          !(later && vatOn.has(later))
+        ) {
+          base = base.add(taxItem.taxAmount);
+          continue;
+        }
         tax = tax.add(taxItem.taxAmount);
       }
     } else {
@@ -1030,7 +1154,25 @@ async function categoryParts(
   const covered = [...byRate.keys()].every(
     (r) => numeric.filter((p) => Number(p.rate) === r).length === 1
   );
-  if (rows.length && covered) {
+  if (!byRateOnly) {
+    // Issue 299: a part has its rows' tax as posted when they are its alone.
+    // On a row it shares with another template's lines, it keeps its own.
+    const keyOf = new Map([...parts].map(([key, part]) => [part, key]));
+    for (const part of numeric) {
+      const key = keyOf.get(part)!;
+      const mine = rows.filter((row) =>
+        partsOf.get(rowKey(row.account, row.rate))?.has(key)
+      );
+      const alone = mine.every(
+        (row) => partsOf.get(rowKey(row.account, row.rate))!.size === 1
+      );
+      if (mine.length && alone)
+        part.tax = mine.reduce(
+          (sum, row) => sum.add(convert(row.amount as Money)),
+          zeroOf(fyo)
+        );
+    }
+  } else if (rows.length && covered) {
     for (const part of numeric) {
       const r = Number(part.rate);
       if (!Number.isNaN(r) && r > 0) {

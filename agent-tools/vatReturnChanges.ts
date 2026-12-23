@@ -16,9 +16,15 @@ import { companyTimeZone, dateIn } from 'models/companyTimeZone';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ownSalesCategories } from 'models/regionalModels/vn/ownSalesTax';
 import { ModelNameEnum } from 'models/types';
+import { dayBefore } from 'models/vatMethod';
 import { parseVatTemplateName } from 'regional/vn';
-import type { RecountedWhy, VatListResult } from 'reports/vn/vatInvoiceList';
-import { parseUnits, Units, ZERO } from './decimal';
+import type {
+  RecountedWhy,
+  SplitAnew,
+  VatListResult,
+} from 'reports/vn/vatInvoiceList';
+import { getVatInvoiceList } from 'reports/vn/vatInvoiceList';
+import { formatUnits, parseUnits, Units, ZERO } from './decimal';
 import { namedDocuments } from './vatReturnSides';
 
 /**
@@ -30,12 +36,16 @@ export const VAT_RULES_BEFORE = '0.4.42';
 /** The patch whose run is the moment a file began to count by these rules. */
 export const VAT_RETURN_RULES = 'vatReturnRules289';
 
+/** And by issue 299's: each line of a sale has its own template's tax. */
+export const VAT_SPLIT_RULES = 'vatReturnRules299';
+
 export const EARLIER_PERIOD_CHANGED = 'EARLIER_PERIOD_CHANGED';
 export const EARLIER_PERIOD_CHANGED_WORDS =
   'An earlier period has changed. In [22], use [43] of the last return you filed (carriedForwardIn), not the figure from the books. Otherwise the same VAT can be counted twice, here and in [37] or [38].';
 
 export interface VatReturnChangeCause {
-  why: RecountedWhy;
+  /** `besideCharge`: issue 299's sales, when none of the others says it. */
+  why: RecountedWhy | 'besideCharge';
   documents: string[];
   net?: string;
   vat?: string;
@@ -95,6 +105,8 @@ const causeWords = (c: VatReturnChangeCause): string => {
       return `bills with VAT that isn't paid to the supplier, whose value in [23] is now what the supplier is paid (${who})`;
     case 'mixedSale':
       return `sales with a line on a tax for purchases, whose other lines now keep their own VAT (${who})`;
+    case 'besideCharge':
+      return `sales with more than one tax template, each line of which now has its own value and VAT (${who})`;
   }
 };
 
@@ -196,6 +208,15 @@ export function vatReturnChanges(
     if (at) at.documents.push(invoice);
     else causes.push({ why, documents: [invoice] });
   }
+  const told = new Set(lists.sales.recounted?.map((r) => r.invoice));
+  const split = (lists.sales.splitAnew ?? []).filter(
+    (s) => !told.has(s.invoice)
+  );
+  if (split.length)
+    causes.push({
+      why: 'besideCharge',
+      documents: split.map((s) => s.invoice),
+    });
   const ownSales = lists.sales.rows.filter((r) => r.ownTemplate);
   const total = (rows: object[], key: string) =>
     money(rows.reduce((n, r) => n + u((r as Figures)[key]), ZERO));
@@ -209,8 +230,9 @@ export function vatReturnChanges(
       c.vat = total(lists.purchases.otherInputVat ?? [], 'vat');
   }
 
-  const has = (...whys: RecountedWhy[]) =>
+  const has = (...whys: VatReturnChangeCause['why'][]) =>
     causes.some((c) => whys.includes(c.why));
+  const salesToo = has('ownTemplate', 'mixedSale', 'besideCharge');
   const payable = own.v40 - before.v40;
   const moved = payable !== ZERO || own.v43 !== before.v43;
   // Never netted, also when the two come to the same.
@@ -222,7 +244,7 @@ export function vatReturnChanges(
   const effect: VatReturnChanges['effect'] =
     selfPaid !== ZERO
       ? 'selfPaid'
-      : has('ownTemplate', 'mixedSale') && has('inputVat')
+      : salesToo && has('inputVat')
       ? 'both'
       : !moved
       ? null
@@ -234,8 +256,7 @@ export function vatReturnChanges(
         : 'tooMuchSales'
       : 'carried';
   const otherChanges =
-    effect === 'selfPaid' &&
-    (has('ownTemplate', 'mixedSale') || inputVat !== selfPaid);
+    effect === 'selfPaid' && (salesToo || inputVat !== selfPaid);
   const earlier = now.v22 !== before.v22;
   const out = {
     version: VAT_RULES_BEFORE,
@@ -285,11 +306,12 @@ export function shownUntil(
  */
 export async function shownBeforeUntil(
   fyo: Fyo,
-  quarterly: boolean
+  quarterly: boolean,
+  rules = VAT_RETURN_RULES
 ): Promise<string | null> {
   const [run] = (await fyo.db.getAllRaw(ModelNameEnum.PatchRun, {
     fields: ['created'],
-    filters: { name: VAT_RETURN_RULES },
+    filters: { name: rules },
   })) as { created?: string }[];
   const updated = run?.created ? new Date(run.created) : null;
   if (!updated || Number.isNaN(updated.getTime())) return null;
@@ -376,4 +398,116 @@ export async function earlierPeriodChanged(
     }
   }
   return false;
+}
+
+/**
+ * Issue 299: the sales that versions before it counted wrongly in this return,
+ * with what their lines in it were and are. Those that `changes` names are told
+ * there: its lines hold their difference. Null: none, or their figures come to
+ * the same on every line (a sale and its credit note).
+ */
+export function salesSplitAnew(
+  sales: VatListResult,
+  changes: VatReturnChanges | null,
+  money: (v: Units) => string = formatUnits
+) {
+  const told = new Set(changes?.causes.flatMap((c) => c.documents));
+  const rows = (sales.splitAnew ?? []).filter((s) => !told.has(s.invoice));
+  if (!movedLines(rows)) return null;
+  const total = (key: 'netBefore' | 'vatBefore' | 'net' | 'vat') =>
+    money(rows.flatMap((s) => s.lines).reduce((n, l) => n + u(l[key]), ZERO));
+  const documents = rows.map((s) => s.invoice);
+  const out = {
+    code: 'SALES_BESIDE_CHARGE',
+    documents,
+    netBefore: total('netBefore'),
+    vatBefore: total('vatBefore'),
+    net: total('net'),
+    vat: total('vat'),
+  };
+  if (out.netBefore === out.net && out.vatBefore === out.vat)
+    return {
+      ...out,
+      linesOnly: true as const,
+      message: `Earlier versions of Pacioli put part of ${namedDocuments(
+        documents
+      )} on the wrong lines of this return. The totals are the same: ${
+        out.net
+      } before tax and ${
+        out.vat
+      } VAT. If this period is filed, compare each line with the return that was filed, and ask the accountant whether to correct it.`,
+    };
+  return {
+    ...out,
+    message: `Earlier versions of Pacioli counted ${namedDocuments(
+      documents
+    )} wrongly in this return: ${out.netBefore} before tax and ${
+      out.vatBefore
+    } VAT. Now it is ${out.net} and ${
+      out.vat
+    }. If this period is filed, compare it with the return that was filed, and ask the accountant whether to correct it. If VAT was carried forward in [43], check the returns after it too.`,
+  };
+}
+
+/** Whether the lines of these sales, added up by rate, are other than before. */
+function movedLines(rows: SplitAnew[]): boolean {
+  const off = new Map<string, [Units, Units]>();
+  for (const l of rows.flatMap((s) => s.lines)) {
+    const [net, vat] = off.get(l.rate) ?? [ZERO, ZERO];
+    off.set(l.rate, [
+      net + u(l.net) - u(l.netBefore),
+      vat + u(l.vat) - u(l.vatBefore),
+    ]);
+  }
+  return [...off.values()].some(([net, vat]) => vat !== ZERO || net !== ZERO);
+}
+
+/**
+ * Whether such a sale before `day` has other VAT in the return now, so the
+ * [43] that was filed isn't what the books give for [22].
+ */
+export async function earlierSplitAnew(
+  fyo: Fyo,
+  day: string
+): Promise<boolean> {
+  const own = (
+    (await fyo.db.getAllRaw('Tax', { fields: ['name'] })) as { name: string }[]
+  )
+    .map((t) => t.name)
+    .filter((name) => !parseVatTemplateName(name));
+  if (!own.length) return false;
+  const parents = (
+    (await fyo.db.getAllRaw('SalesInvoiceItem', {
+      fields: ['parent'],
+      filters: { tax: ['in', own] },
+    })) as { parent: string }[]
+  ).map((l) => l.parent);
+  if (!parents.length) return false;
+  const taxes = new Map<string, Set<string>>();
+  const names = [...new Set(parents)];
+  // In groups: SQLite takes a limited number of values in one query.
+  for (let i = 0; i < names.length; i += 500)
+    for (const l of (await fyo.db.getAllRaw('SalesInvoiceItem', {
+      fields: ['parent', 'tax'],
+      filters: { parent: ['in', names.slice(i, i + 500)] },
+    })) as { parent: string; tax?: string | null }[])
+      taxes.set(
+        l.parent,
+        (taxes.get(l.parent) ?? new Set<string>()).add(l.tax ?? '')
+      );
+  const only = new Set(
+    [...taxes].filter(([, of]) => of.size > 1).map(([name]) => name)
+  );
+  if (!only.size) return false;
+  const { splitAnew = [] } = await getVatInvoiceList(fyo, {
+    kind: 'sales',
+    fromDate: '0001-01-01',
+    toDate: dayBefore(day),
+    only,
+  });
+  // Each by itself: a sale and its credit note can be in two returns.
+  return splitAnew.some(
+    (s) =>
+      s.lines.reduce((n, l) => n + u(l.vat) - u(l.vatBefore), ZERO) !== ZERO
+  );
 }

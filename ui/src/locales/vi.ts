@@ -2880,6 +2880,18 @@ export default language({
       'Các hóa đơn bán này dùng mẫu thuế mà tờ khai này không nhận ra nên chưa tính: {net} chưa thuế và {vat} thuế GTGT. Hãy hỏi kế toán chúng thuộc chỉ tiêu nào và bổ sung trước khi nộp.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':
       'Các hóa đơn điều chỉnh giảm này dùng mẫu thuế mà tờ khai này không nhận ra nên chưa trừ: {net} chưa thuế và {vat} thuế GTGT. Hãy hỏi kế toán cần trừ vào chỉ tiêu nào trước khi nộp.',
+    'vatReturn.issue.SALES_WITH_CHARGE':
+      'Các hóa đơn bán này có khoản thu thêm không phải thuế GTGT, nên tờ khai bỏ qua các dòng đó: {net}, và khoản thu thêm {charge}. Hãy hỏi kế toán các dòng này thuộc chỉ tiêu nào. Khoản thu hộ không nằm trong giá tính thuế, còn phụ thu mà bạn được hưởng thì có, và có thể phải chịu thuế GTGT.',
+    'vatReturn.issue.SALES_WITH_CHARGE.notes':
+      'Các hóa đơn điều chỉnh giảm này có khoản thu thêm không phải thuế GTGT, nên tờ khai không trừ các dòng đó: {net}, và khoản thu thêm {charge}. Hãy hỏi kế toán cần trừ các dòng đó vào chỉ tiêu nào. Khoản thu hộ không nằm trong giá tính thuế, còn phụ thu mà bạn được hưởng thì có, và có thể phải chịu thuế GTGT.',
+    'vatReturn.issue.SALES_BESIDE_HELD_VAT':
+      'Các hóa đơn bán này có khoản thuế hoặc khoản thu thêm trên {account}, là tài khoản bạn cũng dùng để treo thuế GTGT, nên Pacioli không biết đó có phải thuế GTGT không. Tờ khai bỏ qua các dòng đó: {net}, và {charge} trên tài khoản này. Trước khi nộp, hãy hỏi kế toán đó có phải thuế GTGT không và các dòng này thuộc chỉ tiêu nào.',
+    'vatReturn.issue.SALES_BESIDE_HELD_VAT.notes':
+      'Các hóa đơn điều chỉnh giảm này có khoản thuế hoặc khoản thu thêm trên {account}, là tài khoản bạn cũng dùng để treo thuế GTGT, nên Pacioli không biết đó có phải thuế GTGT không. Tờ khai không trừ các dòng đó: {net}, và {charge} trên tài khoản này. Trước khi nộp, hãy hỏi kế toán đó có phải thuế GTGT không và cần trừ các dòng đó vào chỉ tiêu nào.',
+    'vatReturn.issue.SALES_BESIDE_CHARGE':
+      'Các phiên bản Pacioli trước đã tính sai các hóa đơn bán này trong tờ khai: {netBefore} chưa thuế và {vatBefore} thuế GTGT. Nay là {net} và {vat}. Nếu bạn đã nộp tờ khai kỳ này, hãy so với tờ khai đã nộp và hỏi kế toán có cần khai bổ sung không. Nếu có thuế chuyển kỳ sau ở chỉ tiêu [43], hãy kiểm tra cả các tờ khai sau đó.',
+    'vatReturn.issue.SALES_BESIDE_CHARGE.lines':
+      'Các phiên bản Pacioli trước đã ghi một phần của các hóa đơn bán này vào sai chỉ tiêu trong tờ khai. Tổng số không đổi: {net} chưa thuế và {vat} thuế GTGT. Nếu bạn đã nộp tờ khai kỳ này, hãy so từng chỉ tiêu với tờ khai đã nộp và hỏi kế toán có cần khai bổ sung không.',
     'vatReturn.issue.EARLIER_PERIOD_CHANGED':
       'Một kỳ trước đã thay đổi. Ở chỉ tiêu [22], hãy dùng chỉ tiêu [43] của tờ khai gần nhất đã nộp, không dùng số trên sổ. Nếu không, cùng một số thuế có thể bị tính hai lần, ở đây và ở [37] hoặc [38].',
     'vatReturn.changes.what':
@@ -2932,6 +2944,8 @@ export default language({
       'Hóa đơn mua vào có thuế GTGT không trả cho nhà cung cấp: giá trị ở [23] nay là số trả cho nhà cung cấp.',
     'vatReturn.changes.why.mixedSale':
       'Hóa đơn bán ra có dòng dùng thuế đầu vào: các dòng còn lại nay giữ đúng thuế của mình.',
+    'vatReturn.changes.why.besideCharge':
+      'Hóa đơn bán ra dùng nhiều mẫu thuế: mỗi dòng hàng nay có đúng doanh thu và thuế GTGT của mình.',
     'vatReturn.issue.ledgerDiffers': 'Sổ cái chênh lệch với tờ khai: xem phần đối chiếu sổ cái.',
     'vatReturn.issue.ledgerDiffers.owner': 'Tờ khai không khớp với sổ của bạn: xem phần “Có khớp với sổ của bạn không?”.',
     'vatReturn.notFilled.37': 'Không có trong sổ sách: ghi 0.',

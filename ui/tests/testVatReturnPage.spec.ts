@@ -1183,6 +1183,66 @@ test('issues 289, 291: what changed since earlier versions', async (t) => {
   t.match(p.text('vat-return-accounts'), /3388 - Z · 1331 - /);
   p.unmount();
 
+  // Issue 299: what earlier versions counted for these sales, and what it is.
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    p = await sheet(
+      {
+        ...VAT_RETURN_TOO_LITTLE,
+        issues: [
+          {
+            code: 'SALES_BESIDE_CHARGE',
+            documents: ['SINV-1201'],
+            netBefore: '10666667.00',
+            vatBefore: '-1000000.00',
+            net: '10000000.00',
+            vat: '1000001.00',
+            message: 'from the server',
+          },
+        ],
+        changes: {
+          ...VAT_RETURN_TOO_LITTLE.changes!,
+          causes: [{ why: 'besideCharge', documents: ['SINV-1201'] }],
+        },
+      },
+      lang
+    );
+    const said = flat(p.root).replace(/[.,\s\u00a0\u202f]/g, '');
+    t.ok(
+      ['10666667', '1000000', '10000000', '1000001'].every((n) =>
+        said.includes(n)
+      ),
+      `${lang}: the value before and now, and the VAT now`
+    );
+    t.doesNotMatch(flat(p.root), /from the server|[{}]|vatReturn\./, lang);
+    t.match(flat(p.root), /SINV-1201/, 'linked');
+    p.unmount();
+    p = await sheet(
+      {
+        ...VAT_RETURN_TOO_LITTLE,
+        issues: [
+          {
+            code: 'SALES_BESIDE_CHARGE',
+            documents: ['SINV-1201'],
+            net: '123456789.00',
+            vat: '10500000.00',
+            linesOnly: true,
+            message: 'from the server',
+          },
+        ],
+      },
+      lang
+    );
+    t.equal(
+      flat(p.root)
+        .replace(/[.,\s\u00a0\u202f]/g, '')
+        .split('123456789').length,
+      2,
+      `${lang}: the same total is said once`
+    );
+    t.doesNotMatch(flat(p.root), /from the server|[{}]|vatReturn\./, lang);
+    p.unmount();
+  }
+
   for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
     for (const effect of [
       'tooLittle',

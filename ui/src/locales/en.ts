@@ -2949,6 +2949,18 @@ export default language({
       'These sales use a tax template this return doesn’t know, so it leaves them out: {net} before tax and {vat} VAT. Ask your accountant which lines they belong on, and add them before you file.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':
       'These credit notes use a tax template this return doesn’t know, so it doesn’t take them off: {net} before tax and {vat} VAT. Ask your accountant which lines to take them off before you file.',
+    'vatReturn.issue.SALES_WITH_CHARGE':
+      'These sales have a charge that isn’t VAT, so this return leaves those lines out: {net}, and {charge} of charge. Ask your accountant which lines they belong on. Money you collect for others isn’t part of your price, but a surcharge of your own is, and it can need VAT.',
+    'vatReturn.issue.SALES_WITH_CHARGE.notes':
+      'These credit notes have a charge that isn’t VAT, so this return doesn’t take those lines off: {net}, and {charge} of charge. Ask your accountant which lines to take them off. Money you collect for others isn’t part of your price, but a surcharge of your own is, and it can need VAT.',
+    'vatReturn.issue.SALES_BESIDE_HELD_VAT':
+      'These sales have a tax or charge on {account}, where you also hold VAT, so Pacioli can’t tell whether it is VAT. This return leaves those lines out: {net}, and {charge} on that account. Ask your accountant before you file whether it is VAT, and which lines they belong on.',
+    'vatReturn.issue.SALES_BESIDE_HELD_VAT.notes':
+      'These credit notes have a tax or charge on {account}, where you also hold VAT, so Pacioli can’t tell whether it is VAT. This return doesn’t take those lines off: {net}, and {charge} on that account. Ask your accountant before you file whether it is VAT, and which lines to take them off.',
+    'vatReturn.issue.SALES_BESIDE_CHARGE':
+      'Earlier versions of Pacioli counted these sales wrongly in this return: {netBefore} before tax and {vatBefore} VAT. Now it is {net} and {vat}. If you have filed this period, compare it with the return you filed, and ask your accountant whether to correct it. If VAT was carried forward in [43], check the returns after it too.',
+    'vatReturn.issue.SALES_BESIDE_CHARGE.lines':
+      'Earlier versions of Pacioli put part of these sales on the wrong lines of this return. The totals are the same: {net} before tax and {vat} VAT. If you have filed this period, compare each line with the return you filed, and ask your accountant whether to correct it.',
     'vatReturn.issue.EARLIER_PERIOD_CHANGED':
       'An earlier period has changed. In [22], use [43] of the last return you filed, not the figure from the books. Otherwise the same VAT can be counted twice, here and in [37] or [38].',
     'vatReturn.changes.what':
@@ -3001,6 +3013,8 @@ export default language({
       'Bills with VAT that isn’t paid to the supplier: their value in [23] is now what the supplier is paid.',
     'vatReturn.changes.why.mixedSale':
       'Sales with a line on a tax for purchases: their other lines now keep their own VAT.',
+    'vatReturn.changes.why.besideCharge':
+      'Sales with more than one tax template: each line of the sale now has its own value and VAT.',
     'vatReturn.issue.ledgerDiffers': 'The ledger differs from the return: see the tie to the ledger.',
     'vatReturn.issue.ledgerDiffers.owner': 'The return doesn’t match your books: see “Does it match your books?”.',
     // issue 99 (task 99): Schedule C.

@@ -133,6 +133,9 @@ function issueWords(i: VatReturnIssue) {
       account: accountWords(i.account ?? ''),
       net: amt(i.net ?? '0', props.ret.currency),
       vat: amt(i.vat ?? '0', props.ret.currency),
+      charge: amt(i.charge ?? '0', props.ret.currency),
+      netBefore: amt(i.netBefore ?? '0', props.ret.currency),
+      vatBefore: amt(i.vatBefore ?? '0', props.ret.currency),
     });
     return i.till ? `${words} ${t('vatReturn.issue.saleAtTill')}` : words;
   }

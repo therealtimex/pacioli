@@ -1,0 +1,8 @@
+### Fixed
+
+- **The VAT return gives each line of a sale its own tax** (Vietnam; Refs #299). When a sale had VAT on one line and a charge that isn’t VAT on another, such as money you collect for others, the return gave the line with VAT part of the charge. It can happen only with a tax template of your own.
+  - **Which periods:** months and quarters from July 2026 with such a sale, if you made the return with an earlier version. For periods from before this update, the return now names these sales, with what earlier versions counted and what is right.
+  - **In which direction:** the sales before tax were too high, in [27], or in [26] for sales not subject to VAT. The VAT in [28] was right or too low, even below zero, so the return could show too little tax to pay, or too much to carry forward in [43]. With a charge below zero, or on a credit note, it was the other way round.
+  - **If you filed such a period already:** compare it with the return you filed, and ask your accountant soon whether to correct it. Tax that was declared too low can cost late-payment interest. If VAT was carried forward in [43], check the returns after it too.
+  - **VAT you hold until payment,** on an account that also has a charge below zero on the same invoice: the return now has the invoice’s own VAT. Before, it could be too high or too low, in [28] for a sale and in [24] for a bill, and [22] of later months could be too high or too low as well. The return doesn’t name these bills and months, so if you have such an invoice, compare them with what you filed.
+  - A charge that isn’t VAT is no longer called VAT in the return’s notes, except on a tax template that the return doesn’t know.

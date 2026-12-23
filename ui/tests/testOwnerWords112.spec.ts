@@ -241,6 +241,7 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
     account: '33311 - Thuế GTGT đầu ra',
     net: '1000000',
     vat: '100000',
+    charge: '100000',
     message: 'from the server',
   };
   for (const type of ['micro', 'tt133']) {
@@ -253,6 +254,8 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
       'SALES_ON_PURCHASE_VAT_COUNTED',
       'SALES_ON_OWN_TEMPLATE',
       'SALES_ON_UNKNOWN_TEMPLATE',
+      'SALES_WITH_CHARGE',
+      'SALES_BESIDE_HELD_VAT',
     ])
       for (const notes of [undefined, true]) {
         // A debit note takes held VAT off by itself: nothing to say.

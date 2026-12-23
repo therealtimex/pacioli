@@ -3123,6 +3123,18 @@ export default language({
       'Te faktury sprzedaży używają szablonu podatku, którego ta deklaracja nie zna, więc je pomija: {net} przed podatkiem i {vat} VAT. Zapytaj księgowego, do których pozycji należą, i dodaj je przed złożeniem.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':
       'Te korekty sprzedaży używają szablonu podatku, którego ta deklaracja nie zna, więc ich nie odejmuje: {net} przed podatkiem i {vat} VAT. Zapytaj księgowego, od których pozycji je odjąć przed złożeniem.',
+    'vatReturn.issue.SALES_WITH_CHARGE':
+      'Te faktury sprzedaży mają opłatę, która nie jest VAT-em, więc ta deklaracja pomija te pozycje: {net} i {charge} opłaty. Zapytaj księgowego, do których pól należą. Kwoty pobierane dla innych nie są częścią ceny, ale własna dopłata tak, i może podlegać VAT.',
+    'vatReturn.issue.SALES_WITH_CHARGE.notes':
+      'Te korekty sprzedaży mają opłatę, która nie jest VAT-em, więc ta deklaracja nie odejmuje tych pozycji: {net} i {charge} opłaty. Zapytaj księgowego, od których pól je odjąć. Kwoty pobierane dla innych nie są częścią ceny, ale własna dopłata tak, i może podlegać VAT.',
+    'vatReturn.issue.SALES_BESIDE_HELD_VAT':
+      'Te faktury sprzedaży mają podatek lub opłatę na {account}, gdzie wstrzymujesz też VAT, więc Pacioli nie wie, czy to VAT. Ta deklaracja pomija te pozycje: {net} i {charge} na tym koncie. Przed złożeniem zapytaj księgowego, czy to VAT i do których pól należą.',
+    'vatReturn.issue.SALES_BESIDE_HELD_VAT.notes':
+      'Te korekty sprzedaży mają podatek lub opłatę na {account}, gdzie wstrzymujesz też VAT, więc Pacioli nie wie, czy to VAT. Ta deklaracja nie odejmuje tych pozycji: {net} i {charge} na tym koncie. Przed złożeniem zapytaj księgowego, czy to VAT i od których pól je odjąć.',
+    'vatReturn.issue.SALES_BESIDE_CHARGE':
+      'Wcześniejsze wersje Pacioli źle liczyły te faktury sprzedaży w tej deklaracji: {netBefore} przed podatkiem i {vatBefore} VAT. Teraz jest {net} i {vat}. Jeśli deklaracja za ten okres została złożona, porównaj ją z tymi kwotami i zapytaj księgowego, czy trzeba ją skorygować. Jeśli VAT przeniesiono w [43], sprawdź też późniejsze deklaracje.',
+    'vatReturn.issue.SALES_BESIDE_CHARGE.lines':
+      'Wcześniejsze wersje Pacioli umieściły część tych faktur sprzedaży w złych polach tej deklaracji. Sumy są takie same: {net} przed podatkiem i {vat} VAT. Jeśli deklaracja za ten okres została złożona, porównaj z nią każde pole i zapytaj księgowego, czy trzeba ją skorygować.',
     'vatReturn.issue.EARLIER_PERIOD_CHANGED':
       'Zmienił się wcześniejszy okres. W polu [22] użyj pola [43] z ostatnio złożonej deklaracji, a nie kwoty z ksiąg. Inaczej ten sam VAT może zostać policzony dwa razy: tutaj i w [37] lub [38].',
     'vatReturn.changes.what':
@@ -3175,6 +3187,8 @@ export default language({
       'Faktury z VAT, którego nie płaci się dostawcy: ich wartość w [23] to teraz kwota płacona dostawcy.',
     'vatReturn.changes.why.mixedSale':
       'Sprzedaż z pozycją na podatku od zakupów: pozostałe pozycje zachowują teraz własny VAT.',
+    'vatReturn.changes.why.besideCharge':
+      'Faktury sprzedaży z więcej niż jednym szablonem podatku: każda pozycja faktury ma teraz własną wartość i własny VAT.',
     'vatReturn.issue.ledgerDiffers': 'Księga różni się od deklaracji: zobacz uzgodnienie z księgą.',
     'vatReturn.issue.ledgerDiffers.owner': 'Deklaracja nie zgadza się z twoimi księgami: zobacz „Czy zgadza się z twoimi księgami?”.',
     'vatReturn.notFilled.37': 'Brak w księgach: 0.',

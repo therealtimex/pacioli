@@ -64,6 +64,26 @@ export function roundToCompanyMinorUnit(fyo: Fyo, amount: Money): Money {
 }
 
 /**
+ * Issue 299: a target's own tax among an account's items, `part`, with its
+ * share of what rounding left between the items (`whole`) and what was posted
+ * (`held`), by the items' `size` (the sum without their signs). For items of
+ * one sign that is `held` split in proportion. With a charge below zero beside
+ * a tax, `whole` can be nothing or next to it, and a proportion of it nothing
+ * or many times the tax.
+ */
+export function ownPartOfHeld(
+  held: Money,
+  whole: Money,
+  part: Money,
+  size: Money
+): Money {
+  if (size.isZero()) return size;
+  return whole.abs().eq(size)
+    ? held.mul(part).div(whole)
+    : part.add(held.sub(whole).mul(part.abs()).div(size));
+}
+
+/**
  * Issue 191: what settling `refDoc` in full moves, per (payment account,
  * tax account): the tax the invoice posted on that account, its rows as
  * its posting credits them (in the company currency), not the template's
@@ -77,10 +97,14 @@ export function roundToCompanyMinorUnit(fyo: Fyo, amount: Money): Money {
  * account and some staying, or to two payment accounts) has its posted
  * tax split in proportion to its items' amounts, rounded; when all of it
  * moves, the last part takes the rest, so the parts are what was posted.
+ *
+ * `own`, for what only reads the invoice's tax, such as the VAT return: each
+ * part as `ownPartOfHeld` has it. A settlement doesn't use it.
  */
 export async function heldTaxMovesOf(
   fyo: Fyo,
-  refDoc: Invoice
+  refDoc: Invoice,
+  own = false
 ): Promise<HeldTaxMove[]> {
   const zero = fyo.pesa(0);
   const items = new Map<string, Map<string, { rate: number; amount: Money }>>();
@@ -128,6 +152,10 @@ export async function heldTaxMovesOf(
       (sum, e) => sum.add(e.amount),
       zero
     );
+    const size = [...byTarget.values()].reduce(
+      (sum, e) => sum.add(e.amount.abs()),
+      zero
+    );
     const allMove = !byTarget.has('');
     let left = held;
     for (const [i, payment_account] of targets.entries()) {
@@ -135,6 +163,8 @@ export async function heldTaxMovesOf(
       const amount =
         allMove && i === targets.length - 1
           ? left
+          : own
+          ? roundToCompanyMinorUnit(fyo, ownPartOfHeld(held, whole, part, size))
           : whole.isZero()
           ? zero
           : roundToCompanyMinorUnit(fyo, held.mul(part).div(whole));

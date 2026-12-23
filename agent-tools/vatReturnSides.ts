@@ -36,7 +36,9 @@ export type VatSideCode =
   | 'SALES_ON_PURCHASE_VAT'
   | 'SALES_ON_PURCHASE_VAT_COUNTED'
   | 'SALES_ON_OWN_TEMPLATE'
-  | 'SALES_ON_UNKNOWN_TEMPLATE';
+  | 'SALES_ON_UNKNOWN_TEMPLATE'
+  | 'SALES_WITH_CHARGE'
+  | 'SALES_BESIDE_HELD_VAT';
 
 export type VatSideIssue = {
   code: VatSideCode;
@@ -45,8 +47,13 @@ export type VatSideIssue = {
   documents: string[];
   /** Before tax; sales left out only. */
   net?: string;
-  /** The VAT concerned, above zero. */
-  vat: string;
+  /** The VAT concerned, above zero; absent for a charge that isn't VAT. */
+  vat?: string;
+  /**
+   * Instead of `vat` (issue 299): SALES_WITH_CHARGE, a charge that isn't VAT;
+   * SALES_BESIDE_HELD_VAT, a tax or charge that may be VAT or not.
+   */
+  charge?: string;
   /** One of these sales was made at the till, which can't be cancelled. */
   till?: true;
   /** These are notes whose invoices are in another return: the reverse. */
@@ -86,7 +93,7 @@ const NOTES =
 /** The sentence, in English (the page has it in the session's language). */
 export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
   const who = namedDocuments(i.documents);
-  const { account = '', net = '', vat, notes } = i;
+  const { account = '', net = '', vat = '', charge = '', notes } = i;
   const [low, high] = notes ? ['high', 'low'] : ['low', 'high'];
   // [25] is [24], and it sets the tax to pay.
   const lines = `[24] and [25] are ${vat} too ${low} and [23] ${vat} too ${high}`;
@@ -119,7 +126,40 @@ export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
       return `${who} use a tax template of the company's own that doesn't show which line they belong on, so ${left}. A template is clear only with one row whose VAT goes to 33311, at once or when the invoice is paid, at 10%, 8% or 5%, and 8% only on days when it applied. They are right in the books, so don't cancel them. ${add}`;
     case 'SALES_ON_UNKNOWN_TEMPLATE':
       return `${who} use a tax template this return doesn't know, so ${left}. ${add}`;
+    case 'SALES_WITH_CHARGE':
+      return `${who} have a charge that isn't VAT, so this return ${
+        notes ? "doesn't take those lines off" : 'leaves those lines out'
+      }: ${net}, and ${charge} of charge. Ask the accountant which lines they belong on. Money collected for others isn't part of the price, but a surcharge of the company's own is, and it can need VAT.`;
+    case 'SALES_BESIDE_HELD_VAT':
+      return `${who} have a tax or charge on ${account}, where the company also holds VAT, so Pacioli can't tell whether it is VAT. This return ${
+        notes ? "doesn't take those lines off" : 'leaves those lines out'
+      }: ${net}, and ${charge} on that account. Ask the accountant before the return is filed whether it is VAT, and which lines ${
+        notes ? 'to take them off' : 'they belong on'
+      }.`;
   }
+}
+
+/**
+ * Whether an account is known not to be for VAT, by its number: its own, or
+ * that of the group above it. One in 333 without a number can be for VAT.
+ */
+async function isNotVat(fyo: Fyo, account: string): Promise<boolean> {
+  const seen = new Set<string>();
+  for (let at = account; at && !seen.has(at); ) {
+    seen.add(at);
+    const [row] = (await fyo.db.getAllRaw('Account', {
+      fields: ['parentAccount', 'accountNumber'],
+      filters: { name: at },
+    })) as { parentAccount?: string | null; accountNumber?: string | null }[];
+    const number = String(row?.accountNumber ?? '');
+    if (number)
+      return (
+        !/^(133|3331)/.test(number) &&
+        (at === account || (number.length > 2 && number !== '333'))
+      );
+    at = row?.parentAccount ?? '';
+  }
+  return false;
 }
 
 /** What a template does to the return on this side of the books; null: fine. */
@@ -133,7 +173,9 @@ interface Effect {
 async function effectOf(
   fyo: Fyo,
   tax: string,
-  sales: boolean
+  sales: boolean,
+  /** The accounts of Pacioli's own templates on this side. */
+  vatAccounts: string[]
 ): Promise<Effect[]> {
   const pack = parseVatTemplateName(tax);
   const side = await taxSideOf(fyo, tax);
@@ -158,9 +200,15 @@ async function effectOf(
   if (sales) {
     if (pack) return [];
     const own = side === 'sales' || !rows.length;
-    return [
-      { code: own ? 'SALES_ON_OWN_TEMPLATE' : 'SALES_ON_UNKNOWN_TEMPLATE', on },
-    ];
+    if (own) return [{ code: 'SALES_ON_OWN_TEMPLATE', on }];
+    const all = rows.flatMap((r) => [r.account, r.payment_account ?? '']);
+    for (const account of all.filter(Boolean))
+      if (!(await isNotVat(fyo, account)))
+        return [{ code: 'SALES_ON_UNKNOWN_TEMPLATE', on }];
+    // A sale of the period holds its VAT there until it is paid.
+    return on.some((account) => vatAccounts.includes(account))
+      ? [{ code: 'SALES_BESIDE_HELD_VAT', account: on.join(', '), on }]
+      : [{ code: 'SALES_WITH_CHARGE', on }];
   }
   return [];
 }
@@ -238,7 +286,11 @@ const LEFT_OUT: VatSideCode[] = [
   'SALES_ON_PURCHASE_VAT',
   'SALES_ON_OWN_TEMPLATE',
   'SALES_ON_UNKNOWN_TEMPLATE',
+  'SALES_WITH_CHARGE',
+  'SALES_BESIDE_HELD_VAT',
 ];
+/** Their amount isn't called VAT. */
+const CHARGES: VatSideCode[] = ['SALES_WITH_CHARGE', 'SALES_BESIDE_HELD_VAT'];
 
 /** One list's documents with a template that has such an effect. */
 async function rowsOf(
@@ -268,7 +320,7 @@ async function rowsOf(
   );
   const effects = new Map<string, Effect[]>();
   for (const tax of new Set([...taxesOf.values()].flatMap((t) => [...t])))
-    effects.set(tax, await effectOf(fyo, tax, sales));
+    effects.set(tax, await effectOf(fyo, tax, sales, list.vatAccounts));
 
   const vnd = new Map(
     (list.vndFrom?.documents ?? []).map((d) => [refKey(d), d])
@@ -313,13 +365,22 @@ async function rowsOf(
         // Its only template and account: the VAT as posted.
         const [only] = on;
         const alone = on.length === 1 && taxesOf.get(document)?.size === 1;
+        // One with a charge that isn't VAT too: the VAT as the list has it.
+        const listed =
+          code === 'SALES_ON_OWN_TEMPLATE'
+            ? list.rows.find((r) => r.invoice === document && r.rate === tax)
+            : undefined;
         out.push({
           code,
           account,
           document,
           of,
-          net: u(part?.net),
-          vat: alone ? -(posted.get(only) ?? ZERO) : u(part?.vat),
+          net: u(listed?.net ?? part?.net),
+          vat: listed
+            ? u(listed.vat)
+            : alone
+            ? -(posted.get(only) ?? ZERO)
+            : u(part?.vat),
           till,
         });
         continue;
@@ -388,7 +449,7 @@ export async function vatSideIssues(
       ...(account ? { account } : {}),
       documents: [...new Set(named.map((r) => r.document))],
       ...(LEFT_OUT.includes(code) ? { net: total('net') } : {}),
-      vat: total('vat'),
+      [CHARGES.includes(code) ? 'charge' : 'vat']: total('vat'),
       ...(notes ? { notes: true as const } : {}),
       ...(!notes &&
       code.startsWith('SALES_ON_PURCHASE_VAT') &&

@@ -7,6 +7,7 @@ import testPatch from './testPatch';
 import updateSchemas from './updateSchemas';
 import vatMovesNotPaid from './vatMovesNotPaid';
 import vatReturnRules from './vatReturnRules';
+import vatReturnRules299 from './vatReturnRules299';
 import setPaymentReferenceType from './setPaymentReferenceType';
 import fixLedgerDateTime from './v0_21_0/fixLedgerDateTime';
 import fixItemHSNField from './fixItemHSNField';
@@ -91,5 +92,13 @@ export default [
     name: 'vatReturnRules289',
     version: '0.37.0',
     patch: vatReturnRules,
+  },
+  {
+    // Pacioli (issue 299): the time this file began to give each line of a
+    // sale its own template's tax in the VAT return. Read and kept up like
+    // the one above.
+    name: 'vatReturnRules299',
+    version: '0.37.0',
+    patch: vatReturnRules299,
   },
 ] as Patch[];
