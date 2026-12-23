@@ -40,9 +40,26 @@ export function inTimeWords(r: NotByBankRow, to: string, t: T): string[] {
   return [
     ...(r.maybePaid ? [t('notByBank.maybePaid')] : []),
     ...(later ? [t('notByBank.laterReturn')] : []),
-    ...(r.drafts ?? []).map((d) =>
-      t(`notByBank.draft.${d.kind}`, { document: d.name })
-    ),
+    ...(r.drafts ?? []).flatMap((d) => [
+      t(
+        `notByBank.${d.posted ? 'posted' : d.part ? 'draftPart' : 'draft'}.${
+          d.kind
+        }`,
+        {
+          document: d.name,
+          amount: amt(d.amount, 'VND'),
+          date: day(d.date),
+        }
+      ),
+      ...(d.late && d.kind !== 'cash'
+        ? [
+            t('notByBank.paysLate', {
+              date: day(d.date),
+              by: day(r.payBy),
+            }),
+          ]
+        : []),
+    ]),
   ];
 }
 

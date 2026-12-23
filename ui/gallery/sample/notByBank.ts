@@ -70,7 +70,16 @@ export const IN_TIME: NotByBank = {
         on: '2026-09-10',
         payBy: '2026-09-30',
         paidBy: [],
-        drafts: [{ schemaName: 'Payment', name: 'PAY-1190', kind: 'bank' }],
+        drafts: [
+          {
+            schemaName: 'Payment',
+            name: 'PAY-1190',
+            kind: 'bank',
+            amount: '5500000',
+            date: '2026-09-16',
+          },
+        ],
+        drafted: true,
       }),
       row(3, {
         reason: 'dueSoon',
@@ -86,7 +95,15 @@ export const IN_TIME: NotByBank = {
         on: '2026-10-02',
         payBy: '2026-10-02',
         paidBy: [],
-        drafts: [{ schemaName: 'Payment', name: 'PAY-1191', kind: 'cash' }],
+        drafts: [
+          {
+            schemaName: 'Payment',
+            name: 'PAY-1191',
+            kind: 'cash',
+            amount: '5500000',
+            date: '2026-09-16',
+          },
+        ],
       }),
     ],
     late: 1,

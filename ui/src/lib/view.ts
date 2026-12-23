@@ -760,7 +760,18 @@ export interface NotByBankRow {
     schemaName: string;
     name: string;
     kind: 'cash' | 'bank' | 'unknown';
+    /** Đồng of this bill it pays. */
+    amount: string;
+    date: string;
+    /** Less than is open. */
+    part?: true;
+    /** Dated after `payBy`. */
+    late?: true;
+    /** Posted already, with a date after today. */
+    posted?: true;
   }[];
+  /** Bank payments entered already pay all that is open, in time. */
+  drafted?: true;
 }
 /** Issue 293, for Home: PayByBankView of agent-tools/viewTypes.ts. */
 export interface PayByBank {

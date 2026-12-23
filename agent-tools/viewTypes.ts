@@ -1122,12 +1122,23 @@ export interface NotByBankRow {
   payBy?: string;
   /** The supplier was paid for no bill: it may have been for this one. */
   maybePaid?: true;
-  /** Drafts that pay the bill, and from what. */
+  /** Drafts, and payments dated later, that pay the bill, and from what. */
   drafts?: {
     schemaName: string;
     name: string;
     kind: 'cash' | 'bank' | 'unknown';
+    /** Đồng of this bill it pays. */
+    amount: string;
+    date: string;
+    /** Less than is open. */
+    part?: true;
+    /** Dated after `payBy`. */
+    late?: true;
+    /** Posted already, with a date after today. */
+    posted?: true;
   }[];
+  /** Bank payments entered already pay all that is open, in time. */
+  drafted?: true;
 }
 
 export interface NotByBankView {

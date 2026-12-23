@@ -103,6 +103,12 @@ interface Range {
 }
 
 const dayOf = (v: unknown) => dateToISO(v) ?? '';
+/** Due on the invoice's own day at the earliest. */
+const dueOf = (r: Raw): string | null => {
+  const day = dayOf(r.invoiceDate || r.date);
+  const due = r.dueDate ? dayOf(r.dueDate) : null;
+  return due && due < day ? day : due;
+};
 const str = (v: unknown) => String(v ?? '');
 const lesser = (a: Money, b: Money) => (a.lt(b) ? a : b);
 const within = (day: string, r: Range) => day >= r.fromDate && day <= r.toDate;
@@ -136,6 +142,8 @@ async function kindsOfAccounts(fyo: Fyo) {
   };
 }
 
+type Accounts = Awaited<ReturnType<typeof kindsOfAccounts>>;
+
 interface LoosePart {
   party: string;
   on: string;
@@ -154,7 +162,7 @@ interface Books {
   loose: (groupKey: string, day: string) => Money;
   /** Of it, what may have been cash, in a stretch of days. */
   looseCash: (groupKey: string, range: Range) => LoosePart[];
-  kindOf: (account: unknown) => Kind;
+  accounts: Accounts;
 }
 
 /** The purchases that reach the limit. `drafts`: bills not posted yet. */
@@ -199,7 +207,6 @@ async function read(fyo: Fyo, drafts = new Set<string>()): Promise<Books> {
     const key = `${day}\n${payer(party)}`;
     const group = groups.get(key) ?? { key: payer(party), bills: [] };
     groups.set(key, group);
-    const due = r.dueDate ? dayOf(r.dueDate) : null;
     const bill: Bill = {
       name: str(r.name),
       party,
@@ -207,7 +214,7 @@ async function read(fyo: Fyo, drafts = new Set<string>()): Promise<Books> {
       number: str(r.invoiceNumber) || str(r.supplierReference) || null,
       day,
       booked: dayOf(r.date),
-      due: due && due < day ? day : due,
+      due: dueOf(r),
       total: money(r.baseGrandTotal),
       vat: zero,
       account: str(r.account),
@@ -229,7 +236,7 @@ async function read(fyo: Fyo, drafts = new Set<string>()): Promise<Books> {
     byName: kept,
     loose: () => zero,
     looseCash: () => [],
-    kindOf: accounts.of,
+    accounts,
   };
   if (!big.length) return books;
 
@@ -315,11 +322,31 @@ async function addVat(
 type Add = (name: string, part: Part) => void;
 type Loose = (part: LoosePart) => void;
 
+/** The lines of these documents only, 500 at a time; null for all there are. */
+async function linesOf(
+  fyo: Fyo,
+  schemaName: string,
+  parents: string[] | null,
+  fields: string[]
+): Promise<Raw[]> {
+  const some = async (filters?: { parent: ['in', string[]] }) =>
+    (await fyo.db.getAllRaw(schemaName, {
+      fields: ['parent', ...fields],
+      ...(filters ? { filters } : {}),
+    })) as Raw[];
+  if (!parents) return await some();
+  const lines: Raw[] = [];
+  for (let i = 0; i < parents.length; i += 500)
+    lines.push(...(await some({ parent: ['in', parents.slice(i, i + 500)] })));
+  return lines;
+}
+
 async function addPayments(
   fyo: Fyo,
   kindOf: (account: unknown) => Kind,
   add: Add,
-  loose: Loose
+  loose: Loose,
+  submitted = true
 ) {
   const methods = new Map(
     (
@@ -340,12 +367,15 @@ async function addPayments(
       'amount',
       'writeoff',
     ],
-    filters: { submitted: true, cancelled: false },
+    filters: { submitted, cancelled: false },
   })) as Raw[];
   const rows = new Map<string, Raw[]>();
-  for (const r of (await fyo.db.getAllRaw('PaymentFor', {
-    fields: ['parent', 'referenceType', 'referenceName', 'amount'],
-  })) as Raw[])
+  for (const r of await linesOf(
+    fyo,
+    'PaymentFor',
+    submitted ? null : payments.map((p) => str(p.name)),
+    ['referenceType', 'referenceName', 'amount']
+  ))
     rows.set(str(r.parent), [...(rows.get(str(r.parent)) ?? []), r]);
   for (const p of payments) {
     const pays = p.paymentType === 'Pay';
@@ -402,20 +432,17 @@ async function addPayments(
 /** Journal lines that name a bill, and those that name only the supplier. */
 async function addEntries(
   fyo: Fyo,
-  accounts: {
-    payable: Set<string>;
-    transit: Set<string>;
-    of: (account: unknown) => Kind;
-  },
+  accounts: Accounts,
   billOf: (name: string) => Bill | undefined,
   add: Add,
-  loose: Loose
+  loose: Loose,
+  submitted = true
 ) {
   const entries = new Map(
     (
       (await fyo.db.getAllRaw(JournalEntry, {
         fields: ['name', 'date', 'entryType'],
-        filters: { submitted: true, cancelled: false },
+        filters: { submitted, cancelled: false },
       })) as Raw[]
     ).map((r) => [str(r.name), r])
   );
@@ -429,9 +456,11 @@ async function addEntries(
     ].filter(Boolean)
   );
   const lines = new Map<string, Raw[]>();
-  for (const r of (await fyo.db.getAllRaw('JournalEntryAccount', {
-    fields: [
-      'parent',
+  for (const r of await linesOf(
+    fyo,
+    'JournalEntryAccount',
+    submitted ? null : [...entries.keys()],
+    [
       'account',
       'party',
       'debit',
@@ -443,8 +472,8 @@ async function addEntries(
       'referenceName',
       'fxAdjustment',
       'isExchangeDifference',
-    ],
-  })) as Raw[])
+    ]
+  ))
     if (entries.has(str(r.parent)))
       lines.set(str(r.parent), [...(lines.get(str(r.parent)) ?? []), r]);
   const net = (r: Raw) =>
@@ -543,7 +572,7 @@ class At {
     return left.gt(0) ? left : this.fyo.pesa(0);
   }
   vatOf(amount: Money): Money {
-    return this.vat.isZero()
+    return this.vat.isZero() || this.total.isZero()
       ? this.vat
       : this.fyo.pesa(this.vat.mul(amount).div(this.total).round(0));
   }
@@ -562,6 +591,8 @@ interface Found {
   /** The day it is named by: the payment's, the due date, or the bill's. */
   on: string;
   parts?: Part[];
+  /** Where it isn't the bill's average: what debit notes take off. */
+  vat?: Money;
   /** The debit notes, where they are the reason. */
   by?: Part['by'][];
 }
@@ -645,12 +676,17 @@ function vatOfBill(
       .sub(at.paid('bank'))
       .sub(at.paid('unknown'))
       .sub(wasDue ? zero : at.unpaid());
-    const twice = off.sub(kept.gt(0) ? lesser(kept, off) : zero);
-    const sent = notes.reduce((a, n) => a.add(n.total), zero);
+    const stays = kept.gt(0) ? lesser(kept, off) : zero;
+    const sum = (of: 'total' | 'vat') =>
+      notes.reduce((a, n) => a.add(n[of]), zero);
+    // By the VAT itself: what was sent back may have had none, or all of it.
+    const vat = lesser(then.vatOf(off).sub(at.vatOf(stays)), sum('vat'));
+    if (!vat.gt(0)) return;
     add({
       group: 'toCheck',
       reason: unpaidOff.gt(0) ? 'offTwicePastDue' : 'offTwiceCash',
-      amount: lesser(twice, sent),
+      amount: lesser(off.sub(stays), sum('total')),
+      vat,
       on: notes.map((n) => n.on).sort()[notes.length - 1],
       by: notes.map((n) => ({ schemaName: PurchaseInvoice, name: n.name })),
     });
@@ -740,86 +776,53 @@ async function booksFor(fyo: Fyo): Promise<Books | 'currency' | null> {
   return await read(fyo);
 }
 
-type Drafts = Map<string, NonNullable<NotByBankRow['drafts']>>;
+type Drafts = Map<string, Part[]>;
 
-/** The lines of these documents only, 500 at a time. */
-async function linesOf(
-  fyo: Fyo,
-  schemaName: string,
-  parents: string[],
-  fields: string[]
-): Promise<Raw[]> {
-  const lines: Raw[] = [];
-  for (let i = 0; i < parents.length; i += 500)
-    lines.push(
-      ...((await fyo.db.getAllRaw(schemaName, {
-        fields: ['parent', ...fields],
-        filters: { parent: ['in', parents.slice(i, i + 500)] },
-      })) as Raw[])
-    );
-  return lines;
+/**
+ * The drafts that pay a purchase bill, by bill: read as posted payments are,
+ * so a refund is none, and what a write-off closes isn't paid.
+ */
+async function draftsThatPay(fyo: Fyo, books: Books): Promise<Drafts> {
+  const drafts: Drafts = new Map();
+  const add: Add = (bill, p) =>
+    void drafts.set(bill, [...(drafts.get(bill) ?? []), p]);
+  const none = () => undefined;
+  await addPayments(fyo, books.accounts.of, add, none, false);
+  await addEntries(
+    fyo,
+    books.accounts,
+    (name) => books.byName.get(name),
+    add,
+    none,
+    false
+  );
+  return drafts;
 }
 
-/** The drafts that pay a purchase bill, by bill. */
-async function draftsThatPay(
-  fyo: Fyo,
-  kindOf: (account: unknown) => Kind
-): Promise<Drafts> {
-  const drafts: Drafts = new Map();
-  const add = (bill: unknown, schemaName: string, name: string, kind: Kind) => {
-    const of = drafts.get(str(bill)) ?? [];
-    if (!of.some((d) => d.schemaName === schemaName && d.name === name))
-      drafts.set(str(bill), [...of, { schemaName, name, kind }]);
-  };
-  const notPosted = { submitted: false, cancelled: false };
-  const payments = new Map(
-    (
-      (await fyo.db.getAllRaw(Payment, {
-        fields: ['name', 'account'],
-        filters: { ...notPosted, paymentType: 'Pay' },
-      })) as Raw[]
-    ).map((p) => [str(p.name), kindOf(p.account)])
-  );
-  if (payments.size)
-    for (const r of await linesOf(
-      fyo,
-      'PaymentFor',
-      [...payments.keys()],
-      ['referenceType', 'referenceName']
-    ))
-      if (r.referenceType === PurchaseInvoice)
-        add(
-          r.referenceName,
-          Payment,
-          str(r.parent),
-          payments.get(str(r.parent))!
-        );
-  const entries = (await fyo.db.getAllRaw(JournalEntry, {
-    fields: ['name'],
-    filters: notPosted,
-  })) as Raw[];
-  const lines = await linesOf(
-    fyo,
-    'JournalEntryAccount',
-    entries.map((r) => str(r.name)),
-    ['account', 'debit', 'referenceType', 'referenceName']
-  );
-  const pays = (r: Raw) => fyo.pesa(str(r.debit ?? 0)).gt(0);
-  for (const r of lines) {
-    if (r.referenceType !== PurchaseInvoice || !pays(r)) continue;
-    const from = new Set(
-      lines
-        .filter((o) => o.parent === r.parent && !pays(o))
-        .map((o) => kindOf(o.account))
-    );
-    add(
-      r.referenceName,
-      JournalEntry,
-      str(r.parent),
-      from.size === 1 ? [...from][0] : 'unknown'
-    );
-  }
-  return drafts;
+/** The parts of one bill, by document: what each pays, and from what. */
+function paying(fyo: Fyo, parts: Part[], open: Money, payBy: string) {
+  const by = new Map<string, Part[]>();
+  for (const p of parts)
+    if (p.why !== 'writtenOff')
+      by.set(p.by.name, [...(by.get(p.by.name) ?? []), p]);
+  return [...by.values()].flatMap((of) => {
+    const amount = of.reduce((a, p) => a.add(p.amount), fyo.pesa(0));
+    // One document pays a bill from one kind of account, or doesn't say.
+    const { by: document, kind, on, paidOn } = of[0];
+    const date = paidOn ?? on;
+    return amount.gt(0)
+      ? [
+          {
+            ...document,
+            kind,
+            amount,
+            date,
+            ...(amount.lt(open) ? { part: true as const } : {}),
+            ...(date > payBy ? { late: true as const } : {}),
+          },
+        ]
+      : [];
+  });
 }
 
 /** The purchases to name beside the VAT return of a month or a quarter. */
@@ -839,23 +842,24 @@ function lastSoon(range: Range, today: string): string {
 
 /**
  * Whether any bill's due date makes it past due in the running period, or due
- * soon: most often none does, and the books needn't be read. A bill entered
- * after its due date is past due from the day it was entered. By dates alone:
- * `outstandingAmount` is 0 already for a payment dated after today.
+ * soon: most often none does, and the books needn't be read. The days as
+ * `read` and `vatOfBill` have them: due on the invoice's day at the earliest,
+ * and past due from the day in the books. By dates alone: `outstandingAmount`
+ * is 0 already for a payment dated after today.
  */
 async function anyDue(fyo: Fyo, range: Range, today: string): Promise<boolean> {
   const bills = (await fyo.db.getAllRaw(PurchaseInvoice, {
-    fields: ['date', 'dueDate', 'returnAgainst'],
+    fields: ['date', 'invoiceDate', 'dueDate', 'returnAgainst'],
     filters: { submitted: true, cancelled: false },
   })) as Raw[];
   const last = lastSoon(range, today);
-  return bills.some(
-    (r) =>
-      r.dueDate &&
-      !r.returnAgainst &&
-      dayOf(r.dueDate) <= last &&
-      (dayOf(r.dueDate) >= range.fromDate || dayOf(r.date) >= range.fromDate)
-  );
+  return bills.some((r) => {
+    if (!r.dueDate || r.returnAgainst) return false;
+    const due = dueOf(r)!;
+    return (
+      due <= last && (due >= range.fromDate || dayOf(r.date) >= range.fromDate)
+    );
+  });
 }
 
 /**
@@ -877,9 +881,7 @@ export async function payByBankNow(
   const found = (await vatNotByBank(fyo, period, today))?.inTime;
   if (!found?.payBy) return null;
   const { late, soon, total, payBy } = found;
-  const drafted = found.rows.filter(
-    (r) => !r.maybePaid && r.drafts?.some((d) => d.kind === 'bank')
-  ).length;
+  const drafted = found.rows.filter((r) => !r.maybePaid && r.drafted).length;
   return { period, late, soon, total, payBy, drafted };
 }
 
@@ -895,7 +897,7 @@ export async function vatNotByBankIn(
     books !== 'currency' &&
     books.groups.length &&
     periods.some((p) => within(today, vatPeriod(p)))
-      ? await draftsThatPay(fyo, books.kindOf)
+      ? await draftsThatPay(fyo, books)
       : (new Map() as Drafts);
   return periods.map((p) =>
     !books
@@ -931,13 +933,27 @@ function vatOf(
   };
   const save = (at: At, f: Found, payBy: string, maybePaid: boolean) => {
     const vat = at.vatOf(f.amount);
-    const paying = drafts.get(at.bill.name);
+    // Posted payments of a later day too: the bill isn't paid yet.
+    const after = at.bill.parts.filter((p) => p.on > asOf);
+    const pays = [
+      ...paying(fyo, after, f.amount, payBy).map((p) => ({
+        ...p,
+        posted: true as const,
+      })),
+      ...paying(fyo, drafts.get(at.bill.name) ?? [], f.amount, payBy),
+    ];
+    const inTimeByBank = pays
+      .filter((p) => p.kind === 'bank' && !p.late)
+      .reduce((a, p) => a.add(p.amount), fyo.pesa(0));
     inTime.rows.push(
       rowOf(at, f, {
         vat: vat.round(0),
         payBy,
         ...(maybePaid ? { maybePaid } : {}),
-        ...(paying ? { drafts: paying } : {}),
+        ...(pays.length
+          ? { drafts: pays.map((p) => ({ ...p, amount: p.amount.round(0) })) }
+          : {}),
+        ...(inTimeByBank.gte(f.amount) ? { drafted: true as const } : {}),
       })
     );
     if (maybePaid) return;
@@ -949,9 +965,11 @@ function vatOf(
     const notes = underByNotes(fyo, group, asOf);
     for (const bill of group.bills) {
       const at = new At(fyo, inBooks(bill), asOf);
-      if (bill.booked > asOf || !at.vat.gt(0) || !at.total.gt(0)) continue;
+      // One with nothing left may still have a debit note to name.
+      if (bill.booked > asOf || !bill.vat.gt(0)) continue;
       const older = bill.day < VAT_LIMIT_FROM;
       for (const raw of vatOfBill(fyo, books, at, range, today)) {
+        if (!raw.vat && !at.vat.gt(0)) continue;
         // Past due in the running period: a bank payment still saves it.
         if (
           running &&
@@ -963,12 +981,12 @@ function vatOf(
           continue;
         }
         const f = doubted(raw, older, notes);
-        const vat = at.vatOf(f.amount);
+        const vat = f.vat ?? at.vatOf(f.amount);
         rows[f.group].push(rowOf(at, f, { vat: vat.round(0) }));
         if (f.group !== 'toCheck') sums[f.group] = sums[f.group].add(vat);
       }
       const amount = at.unpaid();
-      if (!running || older || !amount.gt(0)) continue;
+      if (!running || older || !amount.gt(0) || !at.vat.gt(0)) continue;
       if (!bill.due || bill.due < today || bill.due > lastDue) continue;
       save(
         at,

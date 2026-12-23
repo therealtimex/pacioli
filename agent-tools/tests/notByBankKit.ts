@@ -70,7 +70,12 @@ export function kit(c: Company) {
   const five = (rate: number) => ({
     items: [{ ...LINE, quantity: 5, rate: String(rate) }],
   });
-  const note = async (invoice: string, date: string) =>
+  const note = async (
+    invoice: string,
+    date: string,
+    quantity = 1,
+    item = LINE.item
+  ) =>
     submit(
       PI,
       (
@@ -79,7 +84,7 @@ export function kit(c: Company) {
           invoice,
           date,
           returnReason: 'mẫu',
-          lines: [{ item: LINE.item, quantity: 1 }],
+          lines: [{ item, quantity }],
         })
       ).name
     );

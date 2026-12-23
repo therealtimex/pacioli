@@ -894,7 +894,7 @@ test('293: big bills to pay by bank before their VAT comes off', async (t) => {
       said.includes(
         'Past due: 1. Due soon: 2. VAT that may come off: 1,500,000 đồng.'
       ) &&
-      !said.includes('draft'),
+      !said.includes('already entered'),
     `both counts, the VAT and the next day: ${said}`
   );
   t.ok(said.includes('Review bills'), 'one action');
@@ -915,7 +915,7 @@ test('293: big bills to pay by bank before their VAT comes off', async (t) => {
   t.ok(
     single.includes('1 bill to pay by bank') &&
       !single.includes('Past due') &&
-      single.includes('With a draft bank payment: 1.'),
+      single.includes('A bank payment is already entered for: 1.'),
     `one, with a draft: ${single}`
   );
   one.page.unmount();

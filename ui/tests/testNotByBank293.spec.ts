@@ -27,10 +27,11 @@ import {
   hasNotByBank,
   reasonCounts,
   reasonWords,
+  inTimeWords,
   sumCashCosts,
   unnamedWords,
 } from '../src/lib/notByBank';
-import { LANGUAGES } from '../src/locales';
+import { Lang, LANGUAGES } from '../src/locales';
 import { loadSfc, mountSfc } from './sfc';
 
 const src = (file: string) => path.resolve(__dirname, '../src', file);
@@ -297,7 +298,7 @@ test('293: what a bank payment still saves comes first', async (t) => {
     at('due on 2026-09-25; pay it by bank by then. A payment to this supplier'),
     at('VAT that may not be deductible: 500,000'),
     at(
-      'goods sent back on 2026-09-12. This return takes 200,000 of VAT off for them, but that VAT may already have come off because the bill was past due'
+      'goods sent back on 2026-09-12. Of the VAT that this return takes off for them, 200,000 may already have come off because the bill was past due'
     ),
     at(
       'Ask your accountant before you file, so that it doesn’t come off twice'
@@ -339,6 +340,46 @@ test('293: what a bank payment still saves comes first', async (t) => {
     ) && folded.links.length === 0,
     'folded without the way from Home'
   );
+  t.end();
+});
+
+test('293: what already pays a bill: how much, and when', (t) => {
+  const [row] = IN_TIME.inTime!.rows;
+  const [draft] = row.drafts!;
+  const say = (more: Partial<typeof draft>, code = 'en') =>
+    inTimeWords(
+      { ...row, drafts: [{ ...draft, ...more }] },
+      '2026-09-30',
+      (key, params) => translate(code as Lang, key, params)
+    ).join(' ');
+  t.equal(
+    say({ part: true, amount: '1000000' }),
+    'Draft PAY-1190 pays only 1,000,000 of it by bank.',
+    'a part'
+  );
+  t.equal(
+    say({ late: true, date: '2026-10-01' }),
+    'Draft PAY-1190 pays it by bank. It is dated 2026-10-01, but this bill should be paid by bank by 2026-09-30.',
+    'too late'
+  );
+  t.equal(
+    say({ posted: true, date: '2026-09-25' }),
+    'PAY-1190, posted with the date 2026-09-25, pays 5,500,000 by bank.',
+    'posted already'
+  );
+  t.notOk(
+    say({ kind: 'cash', late: true }).includes('should be paid'),
+    'in cash the day doesn’t matter'
+  );
+  for (const { code } of LANGUAGES) {
+    const all = (['bank', 'cash', 'unknown'] as const).flatMap((kind) => [
+      say({ kind }, code),
+      say({ kind, part: true }, code),
+      say({ kind, posted: true }, code),
+    ]);
+    t.equal(new Set(all).size, 9, `${code}: each its own`);
+    t.notOk(/notByBank\.|[{}]/.test(all.join(' ')), `${code}: all worded`);
+  }
   t.end();
 });
 
