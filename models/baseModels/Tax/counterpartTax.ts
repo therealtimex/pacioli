@@ -37,6 +37,7 @@ import {
   shipmentDays,
   vatCutDay,
   vatCutSpans,
+  vatInvoiceDate,
   vatRateDay,
 } from 'models/regionalModels/vn/vatCut';
 import { ModelNameEnum } from 'models/types';
@@ -489,7 +490,8 @@ export async function chooseLineTaxes(
   const { fyo } = invoice;
   const ctx: CounterpartContext = {
     side: invoice.isSales ? 'sales' : 'purchase',
-    date: toCalendarDate(invoice.date as Date | string) ?? '',
+    // Issue 340: a bill's is the date on the supplier's invoice, if given.
+    date: vatInvoiceDate(invoice),
     party: invoice.party,
     currency: invoice.currency,
     ...more,

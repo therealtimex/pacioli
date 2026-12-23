@@ -160,6 +160,8 @@ export async function draftInvoiceFromStockTransfer(
     transfer: string;
     date?: string;
     microDeductsVat?: CounterpartContext['microDeductsVat'];
+    /** Issue 340: the supplier's VAT invoice, as stored (Vietnam). */
+    vatInvoice?: { series?: string; number?: string; date?: string };
   } & Pick<InvoiceLineAsks, 'lineTaxes' | 'deliveredOn'>
 ): Promise<DraftedLink & { taxChosen: ChosenTax[] }> {
   const transfer = (await posted(
@@ -207,6 +209,13 @@ export async function draftInvoiceFromStockTransfer(
   const date =
     input.date ?? toCalendarDate(transfer.date as Date | string) ?? '';
   await invoice.set('date', parseCalendarDate(date));
+  // Issue 340: before the taxes, which go by the supplier's invoice's date.
+  const { series, number, date: printed } = input.vatInvoice ?? {};
+  if (series && number) {
+    await invoice.set('invoiceSeries', series);
+    await invoice.set('invoiceNumber', number);
+  }
+  if (printed) await invoice.set('invoiceDate', parseCalendarDate(printed));
   // A date change re-prices invoice lines from the item master (upstream's
   // rate formula): keep the receipt's or shipment's rates.
   const sourceRows = (transfer.items ?? []).filter((r) => r.item && r.quantity);

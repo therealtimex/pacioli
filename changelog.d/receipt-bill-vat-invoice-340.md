@@ -1,0 +1,5 @@
+### Fixed
+
+- **Vietnam: a supplier's e-invoice can no longer be entered a second time beside the bill made from its goods receipt** (Refs #340). The bill made from a receipt had no place for the VAT invoice's series and number, so the same invoice could come in again from the purchase list, an expense receipt or by hand, and its cost, VAT and debt were in the books twice. Your agent now gives such a bill its series, number and printed date, and any second entry finds it. If the invoice was entered first, making the bill from the receipt is refused, and the answer says what to do. The printed date also decides the VAT: which return it is in, whether it is deducted and whether the 8% rate still applies.
+  - **Bills posted before this update don't get a number.** When an imported row looks like one of them (the same supplier and total, at most seven days apart), your agent is told to ask you first.
+  - **One invoice for several deliveries** can't be entered in parts yet. Your agent tells you when it finds one.

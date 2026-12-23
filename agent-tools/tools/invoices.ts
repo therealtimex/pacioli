@@ -351,6 +351,23 @@ const invoiceDateInput = {
     )
   ),
 };
+/** Issue 242: the seller's VAT invoice, as the imports store it (#240). */
+export const vatInvoiceInput = {
+  invoiceSeries: s.optional(
+    s.string({
+      max: 40,
+      description:
+        "Issue 242, a company in Vietnam: the series (ký hiệu) of the seller's VAT invoice, with or without the template digit (1C26TAA or C26TAA). Stored without spaces, in capitals. Give it with invoiceNumber. A bill already in the books for the same seller's tax code, series (either way) and number, from a list, an expense receipt, a goods receipt or typed, is refused as CONFLICT with details.document; a cancelled one doesn't count. Leave both out when the bill has no VAT invoice (update_draft_invoice then keeps what the draft has). Signed with the approval only when set (issue 340), as invoiceNumber is, so changing either after the request makes the approval stale.",
+    })
+  ),
+  invoiceNumber: s.optional(
+    s.string({
+      max: 40,
+      description:
+        'Issue 242: the number (số hóa đơn) of that VAT invoice, with invoiceSeries. Leading zeros are dropped (0000100 is 100).',
+    })
+  ),
+};
 const billFields = {
   ...invoiceDateInput,
   supplierReference: s.optional(
@@ -401,21 +418,7 @@ const purchaseFields = {
       MEMBER_TRANSACTION_HELP
     )
   ),
-  // Issue 242: the seller's VAT invoice, as the imports store it (#240).
-  invoiceSeries: s.optional(
-    s.string({
-      max: 40,
-      description:
-        "Issue 242, a company in Vietnam: the series (ký hiệu) of the seller's VAT invoice, with or without the template digit (1C26TAA or C26TAA). Stored without spaces, in capitals. Give it with invoiceNumber. A bill already in the books for the same seller's tax code, series (either way) and number, from a list, e-invoice XML, a receipt or typed, is refused as CONFLICT with details.document; a cancelled one doesn't count. Leave both out when the bill has no VAT invoice. Signed with the approval only when set (issue 340), as invoiceNumber is, so changing either after the request makes the approval stale.",
-    })
-  ),
-  invoiceNumber: s.optional(
-    s.string({
-      max: 40,
-      description:
-        'Issue 242: the number (số hóa đơn) of that VAT invoice, with invoiceSeries. Leading zeros are dropped (0000100 is 100).',
-    })
-  ),
+  ...vatInvoiceInput,
 };
 
 const salesInput = s.object({ ...writeFields, ...salesFields });
@@ -540,17 +543,38 @@ function contentFrom(schemaName: InvoiceSchema, input: Record<string, unknown>):
   };
 }
 
+/** Issue 340: what to do about the bill that has the VAT invoice already. */
+async function onceWayOut(
+  fyo: Fyo,
+  schemaName: InvoiceSchema,
+  found: string,
+  receipt?: string
+): Promise<string> {
+  const row = await loadRaw(fyo, schemaName, found);
+  const made = row?.backReference ? String(row.backReference) : null;
+  if (made)
+    return receipt
+      ? `${found} was made from ${made}, not from ${receipt}. Check the number on the supplier's invoice. If the one invoice is for both, tell the Human: Pacioli can't enter it in two parts yet.`
+      : `${found} was made from ${made}, so the invoice is entered: don't enter it again.`;
+  if (!receipt) return "Check the number on the supplier's invoice; if it is right, don't enter it again.";
+  if (Number(row?.submitted))
+    return `${found} is posted and wasn't made from a receipt, so the goods of ${receipt} may be in the books twice. Don't draft a second bill: tell the Human, whose accountant decides how to put it right.`;
+  return `${found} is a draft that wasn't made from a receipt. If it is the bill for ${receipt}, discard_draft it, then call this again: a bill made from the receipt settles the goods received.`;
+}
+
 /**
  * Issue 242: refused when the books already hold the party's VAT invoice
  * (as the imports, #240); `except`, a draft moving to the party.
  */
-async function assertVatInvoiceOnce(
+export async function assertVatInvoiceOnce(
   fyo: Fyo,
   schemaName: InvoiceSchema,
   party: string,
   invoiceSeries: string,
   invoiceNumber: string,
-  except?: string
+  except?: string,
+  /** The goods receipt the bill is made from (issue 340). */
+  receipt?: string
 ) {
   const found = await vatInvoiceInBooks(
     fyo,
@@ -563,7 +587,12 @@ async function assertVatInvoiceOnce(
   if (found)
     throw new AgentToolError(
       'CONFLICT',
-      `the books already hold ${found} for ${party}'s VAT invoice ${invoiceSeries} ${invoiceNumber}; nothing was saved`,
+      `the books already hold ${found} for ${party}'s VAT invoice ${invoiceSeries} ${invoiceNumber}; nothing was saved. ${await onceWayOut(
+        fyo,
+        schemaName,
+        found,
+        receipt
+      )}`,
       { field: 'invoiceNumber', document: found, invoiceSeries, invoiceNumber }
     );
 }
@@ -573,10 +602,10 @@ async function assertVatInvoiceOnce(
  * company's, both or neither. Normalizes them in `input` (as #240 stores
  * them); the once-only check is vatInvoiceInBooks, before saving.
  */
-function vatInvoiceIssues(
+export function vatInvoiceIssues(
   fyo: Fyo,
   schemaName: InvoiceSchema,
-  input: InvoiceContent
+  input: Pick<InvoiceContent, 'invoiceSeries' | 'invoiceNumber'>
 ): FieldIssue[] {
   const given = {
     invoiceSeries:
@@ -590,6 +619,15 @@ function vatInvoiceIssues(
   };
   if (given.invoiceSeries === undefined && given.invoiceNumber === undefined)
     return [];
+  // Issue 340: on a sale it would stop the e-invoice Pacioli issues.
+  if (schemaName !== PURCHASE_INVOICE)
+    return (['invoiceSeries', 'invoiceNumber'] as const)
+      .filter((f) => given[f] !== undefined)
+      .map((field) => ({
+        field,
+        message:
+          "is the supplier's VAT invoice's, for a purchase invoice. Leave it out",
+      }));
   if (!fyo.getField(schemaName, 'invoiceSeries'))
     return (['invoiceSeries', 'invoiceNumber'] as const)
       .filter((f) => given[f] !== undefined)
@@ -1749,6 +1787,7 @@ export const createDraftPurchaseInvoice = createDraftTool(PURCHASE_INVOICE);
 const updateInput = s.object({
   ...peppolFields,
   ...billFields,
+  ...vatInvoiceInput,
   ...writeFields,
   schemaName: s.enum([SALES_INVOICE, PURCHASE_INVOICE] as const, 'Type of the draft invoice to change.'),
   name: s.string({ max: 200, description: 'Draft invoice name, e.g. "SINV-1001".' }),
@@ -2027,16 +2066,20 @@ export const updateDraftInvoice: WriteTool = {
       });
     }
 
-    // Issue 242 (verifier S3): a bill with its seller's VAT invoice moved
-    // to another seller who already has that invoice is refused.
-    const series = doc.fieldMap.invoiceSeries ? doc.invoiceSeries : null;
-    const number = doc.fieldMap.invoiceNumber ? doc.invoiceNumber : null;
+    // Issue 242 (verifier S3) and 340: a VAT invoice given to the draft, or
+    // moved with it to another seller, is refused when it is in the books.
+    const had = {
+      series: doc.fieldMap.invoiceSeries ? String(doc.invoiceSeries ?? '') : '',
+      number: doc.fieldMap.invoiceNumber ? String(doc.invoiceNumber ?? '') : '',
+    };
+    const series = content.invoiceSeries ?? had.series;
+    const number = content.invoiceNumber ?? had.number;
     if (
-      typeof series === 'string' &&
       series &&
-      typeof number === 'string' &&
       number &&
-      content.party !== doc.party
+      (content.party !== doc.party ||
+        series !== had.series ||
+        number !== had.number)
     )
       await assertVatInvoiceOnce(
         fyo,
@@ -2044,7 +2087,8 @@ export const updateDraftInvoice: WriteTool = {
         content.party,
         series,
         number,
-        input.name
+        input.name,
+        (doc.backReference as string | null) ?? undefined
       );
 
     await applyContent(fyo, doc, content);

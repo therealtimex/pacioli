@@ -69,6 +69,8 @@ import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { AGENT_TOOL_CALL } from '../store';
+import { Unavailable, withControlFindings } from '../controls/findings';
+import type { DocumentFinding } from '../controls/findings';
 import { VatCutNote, vatCutField } from '../vatCut';
 import { VatInCostNote, vatInCostField } from '../vatInCost';
 import { vatOnDirectSalesField } from '../vatOnDirectSale';
@@ -665,6 +667,9 @@ async function importVatInvoices(
     /** Issue 258: its 8 % VAT is dated after the rate ended. */
     vatCut?: VatCutNote;
     vatInCost?: VatInCostNote;
+    /** Issue 340: it looks like another bill (controlFindings, 237). */
+    controlFindings?: DocumentFinding[];
+    controlFindingsUnavailable?: Unavailable['controlFindingsUnavailable'];
   }[] = [];
   const linesPerRate: {
     source: string;
@@ -1058,6 +1063,15 @@ async function importVatInvoices(
   const drafts: { schemaName: string; name: string }[] = [];
   for (const d of documents) {
     if (!d.name) continue;
+    // Issue 340: a row that looks like a bill entered without its number.
+    if (d.created && side === 'purchase')
+      Object.assign(
+        d,
+        await withControlFindings(fyo, {
+          schemaName: cfg.schemaName,
+          name: d.name,
+        })
+      );
     const row = (await fyo.db.get(cfg.schemaName, d.name, [
       'submitted',
       'cancelled',
@@ -1587,7 +1601,7 @@ export const importSalesInvoicesTool: WriteTool = {
 export const importPurchaseInvoicesTool: WriteTool = {
   name: 'import_purchase_invoices',
   kind: 'write',
-  description: `Import purchase invoices from the tax portal's purchase invoice list, or a Bảng kê mua vào (layout vat-list, CSV), as DRAFT purchase invoices. Lines go to the supplier's account from accounts [{ taxId, account }], else account; the payable to 331, VAT to 1331. ${COMMON_DESCRIPTION}`,
+  description: `Import purchase invoices from the tax portal's purchase invoice list, or a Bảng kê mua vào (layout vat-list, CSV), as DRAFT purchase invoices. Lines go to the supplier's account from accounts [{ taxId, account }], else account; the payable to 331, VAT to 1331. Issue 340: a drafted row with controlFindings looks like a bill that is in the books already, often one made from a goods receipt without its series and number. Tell the Human before request_approval; if it is the same invoice, discard_draft this row's draft, and don't draft it again. ${COMMON_DESCRIPTION}`,
   input: purchaseInput,
   async run(ctx, input: InferShape<typeof purchaseInput.shape>, call) {
     const invoices = checkedVatList(input.content, input.delimiter);

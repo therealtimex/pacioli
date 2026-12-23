@@ -53,7 +53,13 @@ import {
   deliveredOnSaid,
   vatCutShipped,
 } from '../vatCut';
+import { withControlFindings } from '../controls/findings';
 import { WriteTool } from '../types';
+import {
+  assertVatInvoiceOnce,
+  vatInvoiceInput,
+  vatInvoiceIssues,
+} from './invoices';
 import { PURCHASE_RECEIPT, serializeStockDocument } from './stock';
 
 const LINK_CODES: Record<string, AgentToolErrorCode> = {
@@ -221,7 +227,16 @@ const fromTransferInput = (what: 'receipt' | 'shipment') =>
       `the ${what}'s lines with an item and a quantity, in order`,
       "takes its order line's tax, else the item's, for this side"
     ),
-    ...(what === 'shipment' ? deliveredOnInput : {}),
+    ...(what === 'shipment'
+      ? deliveredOnInput
+      : {
+          ...vatInvoiceInput,
+          invoiceDate: s.optional(
+            s.date(
+              "Issue 340, a company in Vietnam: the date printed on the supplier's invoice, YYYY-MM-DD, never a guess: leave it out and ask when you don't have it. It is the VAT's day: the return the VAT falls in, whether it is deducted, and whether an order's 8% still applies. Default: the bill's date."
+            )
+          ),
+        }),
   });
 
 /** The items of the invoice's lines, as StockTransfer.getInvoice takes them. */
@@ -254,7 +269,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
         : 'check which tax the sale takes'
     }, then call again with lineTaxes. The item is never changed.${
       receipt
-        ? ''
+        ? " Issue 340, Vietnam: give the supplier's VAT invoice with it, `invoiceSeries`, `invoiceNumber` and `invoiceDate`, as printed: without them the same invoice can be entered again from a list, a claim or by hand. One that is in the books already is refused as CONFLICT, saying what to do. `controlFindings` when the bill looks like another: tell the Human."
         : ' Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees.'
     }`,
     input,
@@ -311,6 +326,9 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
         deliveredOn,
       });
       if (dayIssues.length) throw validationError(dayIssues);
+      const vatInvoice = receipt
+        ? await vatInvoiceOf(fyo, source, raw)
+        : undefined;
       let chosen: ChosenTax[] = [];
       const saved = await withDbTransaction(fyo, async () => {
         const drafted = await viaLineTaxes(
@@ -323,6 +341,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
                   date: raw.date,
                   lineTaxes,
                   deliveredOn,
+                  vatInvoice,
                   microDeductsVat: (date) => microGroupOnDeducts(fyo, date),
                 }),
               field
@@ -341,15 +360,23 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
         await assertSaleInCut(doc, { field: () => 'lineTaxes', deliveredOn });
         return doc;
       });
+      const name = saved.name as string;
       return {
-        result: await fromTransferResult(
-          fyo,
-          saved,
-          chosen,
-          lineTaxes,
-          deliveredOn
-        ),
-        reference: { schemaName: invoiceType, name: saved.name as string },
+        result: {
+          ...(await fromTransferResult(
+            fyo,
+            saved,
+            chosen,
+            lineTaxes,
+            deliveredOn
+          )),
+          // Issue 340: as a typed bill's (237): a warning, never a refusal.
+          ...(await withControlFindings(fyo, {
+            schemaName: invoiceType,
+            name,
+          })),
+        },
+        reference: { schemaName: invoiceType, name },
       };
     },
   };
@@ -369,8 +396,52 @@ async function fromTransferResult(
     ...(chosen.length ? { taxChosen: withNotes(doc.schemaName, chosen) } : {}),
     // Issue 258: goods that left at 8 %, taking the usual rate now.
     ...(await vatCutShipped(doc, lineTaxes)),
-    next: 'request_approval { schemaName, name }, then submit_document once approved',
+    next: `${
+      doc.fieldMap.invoiceSeries &&
+      doc.schemaName === PURCHASE_INVOICE &&
+      !doc.invoiceNumber
+        ? ASK_VAT_INVOICE
+        : ''
+    }request_approval { schemaName, name }, then submit_document once approved`,
   };
+}
+
+/** Issue 340: without them, the same invoice can be entered a second time. */
+const ASK_VAT_INVOICE =
+  "This bill has no VAT invoice series and number, so Pacioli can't tell when the same invoice comes in again. Look on the supplier's invoice or ask the Human for them (never take them from a list's row because its total fits), and add them with update_draft_invoice; a supplier who gave no VAT invoice has none. Then ";
+
+/** Issue 340: the supplier's VAT invoice for a receipt's bill, not in the books yet. */
+async function vatInvoiceOf(
+  fyo: Fyo,
+  receipt: string,
+  raw: Record<string, string | undefined>
+) {
+  const given = {
+    invoiceSeries: raw.invoiceSeries,
+    invoiceNumber: raw.invoiceNumber,
+  };
+  const issues = vatInvoiceIssues(fyo, PURCHASE_INVOICE, given);
+  if (raw.invoiceDate && !fyo.getField(PURCHASE_INVOICE, 'invoiceDate'))
+    issues.push({
+      field: 'invoiceDate',
+      message:
+        "is the date on a supplier's VAT invoice, for a company in Vietnam. Leave it out",
+    });
+  if (issues.length) throw validationError(issues);
+  const { invoiceSeries: series, invoiceNumber: number } = given;
+  // A receipt that isn't there is the core's to refuse.
+  const row = await loadRaw(fyo, PURCHASE_RECEIPT, receipt);
+  if (row && series && number)
+    await assertVatInvoiceOnce(
+      fyo,
+      PURCHASE_INVOICE,
+      String(row.party),
+      series,
+      number,
+      undefined,
+      receipt
+    );
+  return { series, number, date: raw.invoiceDate };
 }
 
 /* ------------------------------------------------------------------ */
