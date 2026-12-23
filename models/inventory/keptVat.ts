@@ -260,7 +260,7 @@ const zero = (fyo: Fyo) => fyo.pesa(0);
  * place from the first that left to now, and only sold, issued or brought
  * back by customers; else null.
  */
-function atItsPlace(
+export function atItsPlace(
   fyo: Fyo,
   here: ValuedEntry[],
   lot: string

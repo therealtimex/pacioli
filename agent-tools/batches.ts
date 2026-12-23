@@ -133,10 +133,18 @@ import {
   pendingStockEntriesOf,
   PendingStockEntry,
   sourceOf,
+  valuationMethodOf,
+  ValuedEntry,
   valuedEntries,
   withPendingStockEntries,
 } from 'models/inventory/valuation';
+import { ValuationMethod } from 'models/inventory/types';
 import { laterBills } from 'models/inventory/lateOutflow';
+import {
+  maybePassed,
+  standsBeforeCounted,
+  wentLater,
+} from 'models/inventory/passedOutflow';
 import {
   receiptDiscountParts,
   receiptOf,
@@ -159,6 +167,7 @@ import {
 import {
   beforeItsBillInBatch,
   outsOf,
+  passedByBills,
   takenBeforeBills,
 } from './beforeItsBill';
 import type { BatchBill, BatchOutflow } from './beforeItsBill';
@@ -3297,21 +3306,34 @@ async function beforeBillsIn(
   const stock = items.filter((i) => STOCK_SCHEMAS.includes(i.schemaName));
   if (!stock.length) return [];
   const first = stock.map(dayOf).reduce((a, d) => (d < a ? d : a));
-  const waiting = items.filter(
-    (i) =>
-      i.schemaName === ModelNameEnum.PurchaseInvoice &&
-      dayOf(i) > first &&
-      stock.some((x) => x.position > i.position)
-  );
   const goods = stock.flatMap((i) =>
     ((contentOf(i).items ?? []) as { item?: string }[]).map((l) =>
       String(l.item)
     )
   );
-  if (!waiting.length && !(await laterBills(fyo, goods, first)).size) return [];
+  const between = items.filter(
+    (i) =>
+      i.schemaName === ModelNameEnum.PurchaseInvoice &&
+      stock.some((x) => x.position > i.position)
+  );
+  // Issue 333: one dated before them all matters where goods of a later day
+  // are entered before it.
+  const isLater =
+    between.some((i) => dayOf(i) <= first) &&
+    (stock.some((x) => dayOf(x) > first) ||
+      (await wentLater(fyo, goods, first)));
+  const waiting = between.filter((i) => isLater || dayOf(i) > first);
+  if (
+    !waiting.length &&
+    !(await laterBills(fyo, goods, first)).size &&
+    !(await maybePassed(fyo, goods, first))
+  )
+    return [];
 
   const drafts: BatchOutflow[] = [];
   const bills: BatchBill[] = [];
+  const average = valuationMethodOf(fyo) === ValuationMethod.MovingAverage;
+  let posted: ValuedEntry[] | undefined;
   const pending: PendingStockEntry[] = [];
   const after = async <T>(run: () => Promise<T>) =>
     await withPendingStockEntries(fyo, [...pending], run);
@@ -3333,6 +3355,7 @@ async function beforeBillsIn(
           billDate: dayOf(i),
           source: sourceOf(ModelNameEnum.PurchaseReceipt, receipt),
           after: drafts.length,
+          entries: pending.length,
         });
       continue;
     }
@@ -3341,19 +3364,35 @@ async function beforeBillsIn(
       after(() => pendingStockEntriesOf(doc))
     );
     if (!entries?.length) continue;
-    if (entries.some((e) => e.quantity < 0))
+    if (entries.some((e) => e.quantity < 0)) {
+      if (bills.length)
+        posted ??= await valuedEntries(fyo, '9999-12-31', [...new Set(goods)]);
+      const passedWaiting = bills
+        .filter((b) =>
+          standsBeforeCounted(
+            entries,
+            b,
+            [...posted!, ...pending.slice(0, b.entries)],
+            pending.slice(b.entries),
+            average
+          )
+        )
+        .map((b) => b.bill);
       drafts.push({
         schemaName: i.schemaName,
         name: i.name,
         date: entries[0].date,
         taken: await after(() => takenBeforeBills(doc, entries)),
+        passed: await after(() => passedByBills(doc, entries)),
+        passedWaiting,
         ...outsOf(doc, entries),
       });
+    }
     pending.push(...entries);
   }
   // Read once, and only when a later draft takes such goods too.
   let left: Map<string, { units: number; lastOut: string }> | undefined;
-  return await beforeItsBillInBatch(fyo, drafts, bills, async (key, date) => {
+  const isLastOut = async (key: string, date: string) => {
     if (!left) {
       left = new Map();
       for (const e of await after(() =>
@@ -3368,7 +3407,8 @@ async function beforeBillsIn(
     }
     const at = left.get(key);
     return !at || (at.units <= 1e-6 && at.lastOut <= date);
-  });
+  };
+  return await beforeItsBillInBatch(fyo, drafts, bills, isLastOut);
 }
 
 /** What `run` gives, or nothing where the core refuses. */

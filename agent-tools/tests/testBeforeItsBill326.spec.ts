@@ -472,13 +472,15 @@ for (const m of METHODS) {
         documents.push({ schemaName: 'Shipment', name: d.name });
       }
       const { batch } = await g.write('request_batch_approval', { documents });
-      t.deepEqual(
-        ((await http(g, batch.id)).batch.beforeItsBill ?? []).map(
-          (b: Any) => b.amount
-        ),
-        said,
-        name
-      );
+      const seen = (await http(g, batch.id)).batch.beforeItsBill ?? [];
+      const of = (passed: boolean) =>
+        seen
+          .filter((b: Any) => Boolean(b.passed) === passed)
+          .map((b: Any) => b.amount);
+      t.deepEqual(of(false), said, name);
+      // Issue 333: the sale of the 20th stands before one the bill counted.
+      const passed = m === 'MovingAverage' && name === 'a posted sale after it';
+      t.equal(of(true).length, passed ? 1 : 0, `${name}: passed`);
     }
   });
 

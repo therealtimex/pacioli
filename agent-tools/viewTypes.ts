@@ -1507,6 +1507,11 @@ export interface BeforeItsBill {
   why?: string;
   /** A return of a debit note's units: date it on the bill's day or later. */
   goesBack?: boolean;
+  /**
+   * Issue 333: dated after the bill, before goods that had left or come back
+   * by then.
+   */
+  passed?: boolean;
   /** In a batch: the bill isn't posted yet, and waits before the document. */
   waits?: boolean;
   words: { en: string; vi: string; pl: string };

@@ -15,6 +15,8 @@ import { getPeriodLock } from 'models/closing/periodLock';
 import { fiscalYearStartOn } from 'models/fiscalYear';
 import { lateOutflows } from 'models/inventory/lateOutflow';
 import type { LateOutflow } from 'models/inventory/lateOutflow';
+import { passedOutflows } from 'models/inventory/passedOutflow';
+import type { PassedOutflow } from 'models/inventory/passedOutflow';
 import { receivedNotBilledAccount } from 'models/inventory/receiptDiscount';
 import { keyOf, pendingStockEntriesOf } from 'models/inventory/valuation';
 import type { PendingStockEntry } from 'models/inventory/valuation';
@@ -158,6 +160,72 @@ const GOES_BACK: HouseholdWords = {
   en: "This return is dated {date}, before bill {bill} of {billDate}. Draft it again, dated on the bill's day or later. Otherwise goods of this receipt that you sell after it can get a wrong cost, and the cost of sales can stay wrong until they are all sold. If the goods have to be shown as gone before that day, ask your accountant.",
   vi: 'Phiếu trả hàng này có ngày {date}, trước ngày {billDate} của hóa đơn {bill}. Hãy soạn lại với ngày của hóa đơn hoặc muộn hơn. Nếu không, hàng của phiếu nhập này bán sau đó có thể có giá vốn sai, và giá vốn hàng bán có thể sai cho đến khi bán hết. Nếu hàng phải được ghi là đã xuất trước ngày đó, hãy hỏi kế toán.',
   pl: 'Ten zwrot ma datę {date}, wcześniejszą niż faktura {bill} z {billDate}. Przygotuj go ponownie z datą faktury lub późniejszą. W przeciwnym razie towar z tego przyjęcia sprzedany później może mieć błędny koszt, a koszt sprzedaży może pozostać błędny, aż wszystko zostanie sprzedane. Jeśli towar musi być wykazany jako wydany przed tym dniem, zapytaj księgowego.',
+};
+type OneOrMany = Record<'one' | 'many', HouseholdWords>;
+/**
+ * Issue 333: dated after the bill, before goods that had gone out or come
+ * back when it was entered.
+ */
+const PASSED: OneOrMany = {
+  one: {
+    en: 'This document is dated {date}, before goods that had already gone out or come back when bill {bill} of {billDate} was entered.',
+    vi: 'Chứng từ này có ngày {date}, trước ngày xuất hoặc trả lại của hàng đã ghi sổ khi nhập hóa đơn {bill} ngày {billDate}.',
+    pl: 'Ten dokument ma datę {date}, wcześniejszą niż wydanie lub zwrot towaru zapisane już przy wprowadzaniu faktury {bill} z {billDate}.',
+  },
+  many: {
+    en: '{count} documents of this batch are dated before goods that had already gone out or come back when bill {bill} of {billDate} was entered.',
+    vi: 'Lô này có {count} chứng từ có ngày trước ngày xuất hoặc trả lại của hàng đã ghi sổ khi nhập hóa đơn {bill} ngày {billDate}.',
+    pl: 'Dokumenty z tego pakietu z datą wcześniejszą niż wydanie lub zwrot towaru zapisane już przy wprowadzaniu faktury {bill} z {billDate}: {count}.',
+  },
+};
+const LACKS: OneOrMany = {
+  one: {
+    en: "If you post this document now, its cost lacks {amount} of the bill's VAT, and the stock is too high by that amount.",
+    vi: 'Nếu ghi sổ chứng từ này ngay, giá vốn của chứng từ thiếu {amount} thuế GTGT của hóa đơn, và giá trị tồn kho cao hơn đúng số đó.',
+    pl: 'Jeśli zaksięgujesz ten dokument teraz, w jego koszcie zabraknie {amount} VAT z tej faktury, a wartość zapasów będzie o tyle za wysoka.',
+  },
+  many: {
+    en: "If you post them now, their cost lacks {amount} of the bill's VAT, and the stock is too high by that amount.",
+    vi: 'Nếu ghi sổ các chứng từ này ngay, giá vốn của chúng thiếu {amount} thuế GTGT của hóa đơn, và giá trị tồn kho cao hơn đúng số đó.',
+    pl: 'Jeśli zaksięgujesz je teraz, w ich koszcie zabraknie {amount} VAT z tej faktury, a wartość zapasów będzie o tyle za wysoka.',
+  },
+};
+const CAN_BE_WRONG: OneOrMany = {
+  one: {
+    en: "If you post this document now, its cost, or the cost of later sales of these goods, can be wrong. Pacioli can't work out the amount.",
+    vi: 'Nếu ghi sổ chứng từ này ngay, giá vốn của chứng từ, hoặc của các lần bán sau của hàng này, có thể sai. Pacioli không tính được số tiền.',
+    pl: 'Jeśli zaksięgujesz ten dokument teraz, jego koszt albo koszt późniejszej sprzedaży tego towaru może być błędny. Pacioli nie potrafi obliczyć kwoty.',
+  },
+  many: {
+    en: "If you post them now, their cost, or the cost of later sales of these goods, can be wrong. Pacioli can't work out the amount.",
+    vi: 'Nếu ghi sổ các chứng từ này ngay, giá vốn của chúng, hoặc của các lần bán sau của hàng này, có thể sai. Pacioli không tính được số tiền.',
+    pl: 'Jeśli zaksięgujesz je teraz, ich koszt albo koszt późniejszej sprzedaży tego towaru może być błędny. Pacioli nie potrafi obliczyć kwoty.',
+  },
+};
+const FIRST: OneOrMany = {
+  one: {
+    en: "Don't approve or post it yet. Have your agent cancel the bill, then ask for a new approval of this document and post it, and then enter the bill again with the same date and VAT, the supplier's bill number and the file. If Pacioli names another document to cancel first, follow its steps, and enter the bill last. The bill gets a new number in Pacioli.",
+    vi: 'Chưa duyệt và chưa ghi sổ chứng từ này. Hãy yêu cầu trợ lý AI hủy hóa đơn, xin duyệt lại rồi ghi sổ chứng từ này, sau đó nhập lại hóa đơn với cùng ngày, cùng thuế GTGT, số hóa đơn của nhà cung cấp và tệp hóa đơn. Nếu Pacioli nêu chứng từ khác cần hủy trước, hãy làm theo các bước được nêu và nhập hóa đơn sau cùng. Hóa đơn sẽ có số mới trong Pacioli.',
+    pl: 'Nie zatwierdzaj ani nie księguj go jeszcze. Poproś agenta AI, aby anulował fakturę, potem ponownie poprosił o zatwierdzenie tego dokumentu i go zaksięgował, a na końcu wprowadził fakturę ponownie z tą samą datą i tym samym VAT, numerem od dostawcy i plikiem. Jeśli Pacioli wskaże inny dokument do wcześniejszego anulowania, wykonaj podane kroki, a fakturę wprowadź jako ostatnią. Faktura dostanie w Pacioli nowy numer.',
+  },
+  many: {
+    en: "Don't approve or post them yet. Have your agent cancel the bill, then ask for a new approval of these documents and post them, and then enter the bill again with the same date and VAT, the supplier's bill number and the file. If Pacioli names another document to cancel first, follow its steps, and enter the bill last. The bill gets a new number in Pacioli.",
+    vi: 'Chưa duyệt và chưa ghi sổ các chứng từ này. Hãy yêu cầu trợ lý AI hủy hóa đơn, xin duyệt lại rồi ghi sổ các chứng từ này, sau đó nhập lại hóa đơn với cùng ngày, cùng thuế GTGT, số hóa đơn của nhà cung cấp và tệp hóa đơn. Nếu Pacioli nêu chứng từ khác cần hủy trước, hãy làm theo các bước được nêu và nhập hóa đơn sau cùng. Hóa đơn sẽ có số mới trong Pacioli.',
+    pl: 'Nie zatwierdzaj ani nie księguj ich jeszcze. Poproś agenta AI, aby anulował fakturę, potem ponownie poprosił o zatwierdzenie tych dokumentów i je zaksięgował, a na końcu wprowadził fakturę ponownie z tą samą datą i tym samym VAT, numerem od dostawcy i plikiem. Jeśli Pacioli wskaże inny dokument do wcześniejszego anulowania, wykonaj podane kroki, a fakturę wprowadź jako ostatnią. Faktura dostanie w Pacioli nowy numer.',
+  },
+};
+/** The same while the bill waits earlier in the batch. */
+const PASSED_WAITS: OneOrMany = {
+  one: {
+    en: 'This document is dated {date}, before goods that have already gone out or come back. Bill {bill} of {billDate} comes earlier in this batch. Have your agent request the batch again, with this document before the bill. Otherwise the cost of this document, or of later sales of these goods, can be wrong.',
+    vi: 'Chứng từ này có ngày {date}, trước ngày xuất hoặc trả lại của hàng đã nhập trước đó. Hóa đơn {bill} ngày {billDate} lại đứng trước trong lô này. Hãy yêu cầu trợ lý AI gửi lại lô, xếp chứng từ này trước hóa đơn. Nếu không, giá vốn của chứng từ này, hoặc của các lần bán sau của hàng này, có thể sai.',
+    pl: 'Ten dokument ma datę {date}, wcześniejszą niż zapisane już wydanie lub zwrot towaru. Faktura {bill} z {billDate} jest w tym pakiecie przed nim. Poproś agenta AI o ponowne zgłoszenie pakietu z tym dokumentem przed fakturą. W przeciwnym razie koszt tego dokumentu albo późniejszej sprzedaży tego towaru może być błędny.',
+  },
+  many: {
+    en: '{count} documents of this batch are dated before goods that have already gone out or come back. Bill {bill} of {billDate} comes earlier in this batch. Have your agent request the batch again, with these documents before the bill. Otherwise the cost of these documents, or of later sales of these goods, can be wrong.',
+    vi: 'Lô này có {count} chứng từ có ngày trước ngày xuất hoặc trả lại của hàng đã nhập trước đó. Hóa đơn {bill} ngày {billDate} lại đứng trước trong lô này. Hãy yêu cầu trợ lý AI gửi lại lô, xếp các chứng từ này trước hóa đơn. Nếu không, giá vốn của các chứng từ này, hoặc của các lần bán sau của hàng này, có thể sai.',
+    pl: 'Dokumenty z tego pakietu z datą wcześniejszą niż zapisane już wydanie lub zwrot towaru: {count}. Faktura {bill} z {billDate} jest w tym pakiecie przed nimi. Poproś agenta AI o ponowne zgłoszenie pakietu z tymi dokumentami przed fakturą. W przeciwnym razie koszt tych dokumentów albo późniejszej sprzedaży tego towaru może być błędny.',
+  },
 };
 const REASON: Record<BillStays['why'], HouseholdWords> = {
   DISCOUNT: {
@@ -336,8 +404,84 @@ async function noteOf(
   };
 }
 
-const byBillOf = (parts: Taken[]) => {
-  const out = new Map<string, Taken[]>();
+/** Issue 333: what one draft lacks of one bill, with the account it goes to. */
+interface Passed extends PassedOutflow {
+  account: string;
+}
+
+/** For a draft that stands before what bills dated before it counted. */
+export async function passedByBills(
+  doc: Doc,
+  entries: PendingStockEntry[]
+): Promise<Passed[]> {
+  const found = await passedOutflows(doc.fyo, entries);
+  if (!found.length || !(await openDays(doc.fyo))(entries[0].date)) return [];
+  return found.map((x) => ({ ...x, account: accountOf(doc, x) }));
+}
+
+/** One bill's note, on one draft or on several of a batch. */
+async function passedNoteOf(
+  fyo: Fyo,
+  parts: Passed[],
+  about: { date: string; count: number }
+): Promise<BeforeItsBill> {
+  const { bill, billDate } = parts[0];
+  const { date, count } = about;
+  const its = count > 1 ? 'many' : 'one';
+  const alone = parts.every((x) => x.alone);
+  const known = alone && parts.every((x) => x.amount?.isPositive());
+  const to = new Map<string, Money>();
+  if (known)
+    for (const x of parts)
+      to.set(x.account, (to.get(x.account) ?? fyo.pesa(0)).add(x.amount!));
+  const total = [...to.values()].reduce((a, m) => a.add(m), fyo.pesa(0));
+  const stays = await whyBillStays(fyo, bill);
+  const again = alone && !stays;
+  const year = billDate.slice(0, 4);
+  return {
+    bill,
+    billDate,
+    date,
+    amount: known ? moneyToString(total) : null,
+    accounts: [...to].map(([account, m]) => ({
+      account,
+      amount: moneyToString(m),
+    })),
+    noneLeft: false,
+    passed: true,
+    again,
+    ...(stays ? { why: stays.why } : {}),
+    words: joinWords([
+      fillReturnWords(PASSED[its], {
+        bill,
+        date: ddmmyyyy(date),
+        billDate: ddmmyyyy(billDate),
+        count: String(count),
+      }),
+      ...(known
+        ? [
+            fillReturnWords(LACKS[its], { amount: amountIn(fyo, total) }),
+            ...[...to].map(([account, m]) =>
+              fillReturnWords(TOO_LOW, { account, amount: amountIn(fyo, m) })
+            ),
+          ]
+        : again
+        ? [CAN_BE_WRONG[its]]
+        : [NO_AMOUNT]),
+      ...(again
+        ? [FIRST[its]]
+        : known && stays
+        ? [CAN_POST[its], fillReturnWords(STAY, { reason: reasonOf(stays) })]
+        : []),
+      ...((known || again) && year < companyTodaySync(fyo).slice(0, 4)
+        ? [fillReturnWords(FILED, { year })]
+        : []),
+    ]),
+  };
+}
+
+const byBillOf = <T extends { bill: string }>(parts: T[]) => {
+  const out = new Map<string, T[]>();
   for (const x of parts) out.set(x.bill, [...(out.get(x.bill) ?? []), x]);
   return out;
 };
@@ -365,6 +509,10 @@ export interface BatchOutflow {
   name: string;
   date: string;
   taken: Taken[];
+  /** Issue 333: and of bills dated before it. */
+  passed: Passed[];
+  /** Waiting bills of the batch that it stands so with. */
+  passedWaiting: string[];
   /** The goods it takes out, by place (`keyOf`) and lot (`sourceOf`). */
   outs: { key: string; source: string; account: string }[];
   /** They go on to another place or into others: not gone yet. */
@@ -442,6 +590,8 @@ export interface BatchBill {
   source: string;
   /** How many of the batch's stock drafts come before it. */
   after: number;
+  /** And how many of their stock entries. */
+  entries: number;
 }
 
 /** A batch's notes: one line per bill, with the drafts it is about. */
@@ -494,6 +644,30 @@ export async function beforeItsBillInBatch(
       }),
     });
   }
+  for (const b of bills) {
+    const so = drafts.filter(
+      (d) => d.passedWaiting.includes(b.bill) && isOpen(d.date)
+    );
+    if (!so.length) continue;
+    const date = firstDay(so);
+    out.push({
+      bill: b.bill,
+      billDate: b.billDate,
+      date,
+      amount: null,
+      accounts: [],
+      noneLeft: false,
+      passed: true,
+      waits: true,
+      documents: named(so),
+      words: fillReturnWords(PASSED_WAITS[so.length > 1 ? 'many' : 'one'], {
+        bill: b.bill,
+        billDate: ddmmyyyy(b.billDate),
+        date: ddmmyyyy(date),
+        count: String(so.length),
+      }),
+    });
+  }
   const note = async (
     of: BatchOutflow[],
     bill: string,
@@ -525,6 +699,15 @@ export async function beforeItsBillInBatch(
     // Goods that go back are said one by one: each needs another day.
     for (const d of drafts.filter(has(bill, true))) await note([d], bill, true);
   }
+  // Issue 333: one bill is cancelled once, for all of them.
+  for (const [bill, parts] of byBillOf(drafts.flatMap((d) => d.passed))) {
+    const of = drafts.filter((d) => d.passed.some((x) => x.bill === bill));
+    const about = { date: firstDay(of), count: of.length };
+    out.push({
+      ...(await passedNoteOf(fyo, parts, about)),
+      documents: named(of),
+    });
+  }
   return out;
 }
 
@@ -533,7 +716,13 @@ export async function beforeItsBillIn(doc: Doc): Promise<SaidBeforeItsBill> {
   if (!STOCK.includes(doc.schemaName) || doc.submitted || doc.cancelled)
     return {};
   try {
-    const rows = await beforeItsBillOf(doc, await pendingStockEntriesOf(doc));
+    const entries = await pendingStockEntriesOf(doc);
+    const rows = await beforeItsBillOf(doc, entries);
+    const passed = byBillOf(await passedByBills(doc, entries));
+    for (const parts of passed.values()) {
+      const about = { date: entries[0].date, count: 1 };
+      rows.push(await passedNoteOf(doc.fyo, parts, about));
+    }
     return rows.length ? { beforeItsBill: rows } : {};
   } catch (err) {
     // Its goods can't go out as it is: its own refusal says why.
