@@ -48,7 +48,6 @@ import {
   SgGstCode,
 } from 'regional/sg';
 import { parseVatTemplateName, VAT_CATEGORIES_OF_GOODS } from 'regional/vn';
-import { toCalendarDate } from 'utils/dates';
 
 /** Why no template was chosen for a line. */
 export type NoCounterpart =

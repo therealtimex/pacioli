@@ -32,6 +32,7 @@ import { readTaxRows } from './taxRowRates';
 import { vatCutField } from './vatCut';
 import { keptVatField } from './keptVatNote';
 import { vatInCostField } from './vatInCost';
+import { partOfInvoiceField } from './partOfInvoice';
 import { vatOnDirectSaleField } from './vatOnDirectSale';
 import { vatNotDeductedField } from './vatNotDeducted';
 import { vndRateView } from './vndRate';
@@ -403,6 +404,8 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     ...(await vatCutField(doc)),
     // Issue 287: VAT a company can't deduct is in the bill's cost.
     ...(await vatInCostField(doc)),
+    // Issue 340: one VAT invoice, a bill for each delivery.
+    ...(await partOfInvoiceField(doc)),
     // Issue 321: VAT on a sale of a company that pays it on revenue.
     ...(await vatOnDirectSaleField(doc)),
     // Issue 330: VAT that a sale kept from its receipt's cancelled bill.

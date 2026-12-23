@@ -569,6 +569,8 @@ export interface Batch {
   vatsOnDirectSales?: ({ schemaName: string; name: string } & VatOnDirectSale)[];
   /** Issue 287: its bills whose VAT is in the cost. */
   vatsInCost?: ({ schemaName: string; name: string } & VatInCost)[];
+  /** Issue 340: its VAT invoices entered in parts; display only. */
+  partsOfInvoices?: PartOfInvoice[];
   keptVats?: KeptVat[];
   /** Issue 265: its cooperative distributions, the split to be checked. */
   distributionSplits?: {
@@ -667,6 +669,14 @@ export interface VatOnDirectSale {
   }[];
 }
 
+/** Issue 340: a VAT invoice entered in parts (agent-tools/partOfInvoice.ts). */
+export interface PartOfInvoice {
+  series: string;
+  number: string;
+  parts: string[];
+  together: string | null;
+  currency: string;
+}
 /** Issue 287: a bill's VAT in its cost (agent-tools/vatInCost.ts). */
 export interface VatInCost {
   who: 'micro' | 'household' | 'landlord' | 'direct';
@@ -834,6 +844,8 @@ export interface Approval {
   vatNotDeducted?: VatNotDeducted;
   /** Issue 321: a sale's VAT though it is paid on revenue; display only. */
   vatOnDirectSale?: VatOnDirectSale;
+  /** Issue 340: the other bills of its VAT invoice; display only. */
+  partOfInvoice?: PartOfInvoice;
   /** Issue 287: a bill's VAT in its cost. */
   vatInCost?: VatInCost;
   /** Issue 330: VAT a sale kept from a cancelled bill; display only. */

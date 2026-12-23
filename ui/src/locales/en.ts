@@ -8053,6 +8053,12 @@ export default language({
       'Don’t correct it with a journal entry: the stock account would no longer match the stock.',
     'keepsCost.yearEnd':
       'If goods will be left at the year end, ask your accountant whether to take the stock out and bring it back at its right prices.',
+    'partOfInvoice.title': 'One invoice for several deliveries',
+    'partOfInvoice.is':
+      'VAT invoice {series} {number} is entered in parts, one for each delivery: {parts}.',
+    'partOfInvoice.together': 'Together they come to {amount}, VAT included.',
+    'partOfInvoice.compare':
+      'Compare this with the supplier’s invoice before you approve. If it is less, a delivery may still be missing; if it is more, don’t approve.',
     'discountGoes.title': 'Discount before tax',
     'discountGoes.above':
       "This bill has a discount before tax. Pacioli can't enter that discount again yet. Ask your accountant before you approve.",

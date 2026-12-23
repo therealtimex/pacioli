@@ -8501,6 +8501,12 @@ export default language({
       'Nie poprawiaj tego zapisem księgowym: konto zapasów przestałoby się zgadzać z zapasami.',
     'keepsCost.yearEnd':
       'Jeśli na koniec roku towar zostanie w magazynie, zapytaj księgowego, czy wydać cały zapas i przyjąć go z powrotem po właściwych cenach.',
+    'partOfInvoice.title': 'Jedna faktura na kilka dostaw',
+    'partOfInvoice.is':
+      'Faktura VAT {series} {number} jest wprowadzona w częściach, po jednej na każdą dostawę: {parts}.',
+    'partOfInvoice.together': 'Razem dają {amount} z VAT.',
+    'partOfInvoice.compare':
+      'Przed zatwierdzeniem porównaj to z fakturą dostawcy. Jeśli kwota jest niższa, może brakować jeszcze jednej dostawy; jeśli wyższa, nie zatwierdzaj.',
     'discountGoes.title': 'Rabat przed podatkiem',
     'discountGoes.above':
       'Ta faktura ma rabat przed podatkiem. Pacioli nie pozwala jeszcze wprowadzić go ponownie. Zanim zatwierdzisz, zapytaj księgowego.',

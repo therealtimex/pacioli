@@ -206,11 +206,14 @@ export async function draftInvoiceFromStockTransfer(
       `${input.transfer} has no lines to invoice`
     );
   }
-  const date =
-    input.date ?? toCalendarDate(transfer.date as Date | string) ?? '';
-  await invoice.set('date', parseCalendarDate(date));
-  // Issue 340: before the taxes, which go by the supplier's invoice's date.
   const { series, number, date: printed } = input.vatInvoice ?? {};
+  const received = toCalendarDate(transfer.date as Date | string) ?? '';
+  // Issue 340: the VAT's return goes by the bill's date, and there is nothing
+  // to deduct before the supplier's invoice: the later of the two.
+  const date =
+    input.date ?? (printed && printed > received ? printed : received);
+  await invoice.set('date', parseCalendarDate(date));
+  // Before the taxes, which go by the supplier's invoice's date.
   if (series && number) {
     await invoice.set('invoiceSeries', series);
     await invoice.set('invoiceNumber', number);

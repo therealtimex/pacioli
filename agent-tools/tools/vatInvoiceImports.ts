@@ -58,6 +58,7 @@ import {
   normalizeNumber,
   normalizeSeries,
   seriesKey,
+  areParts,
   vatInvoiceKey,
   parseEInvoiceXml,
   parseVatList,
@@ -72,6 +73,7 @@ import { AGENT_TOOL_CALL } from '../store';
 import { Unavailable, withControlFindings } from '../controls/findings';
 import type { DocumentFinding } from '../controls/findings';
 import { VatCutNote, vatCutField } from '../vatCut';
+import { existingInvoices, loadParties } from '../vatInvoicesInBooks';
 import { VatInCostNote, vatInCostField } from '../vatInCost';
 import { vatOnDirectSalesField } from '../vatOnDirectSale';
 import { MAX_IMPORT_CONTENT, companyDecimals } from './imports';
@@ -380,119 +382,11 @@ async function ensureItem(
   return cfg.item;
 }
 
-interface PartyIndex {
-  byTaxId: Map<string, { name: string; role: string }>;
-  names: Set<string>;
-  byName: Map<string, { name: string; role: string; taxId: string }>;
-}
-
-async function loadParties(fyo: Fyo): Promise<PartyIndex> {
-  const rows = (await fyo.db.getAllRaw('Party', {
-    fields: ['name', 'role', 'taxId'],
-  })) as {
-    name: string;
-    role: string;
-    taxId: string | null;
-  }[];
-  const index: PartyIndex = {
-    byTaxId: new Map(),
-    names: new Set(),
-    byName: new Map(),
-  };
-  for (const r of rows) {
-    index.names.add(r.name);
-    index.byName.set(r.name, {
-      name: r.name,
-      role: r.role,
-      taxId: (r.taxId ?? '').trim(),
-    });
-    if (r.taxId?.trim())
-      index.byTaxId.set(r.taxId.trim(), { name: r.name, role: r.role });
-  }
-  return index;
-}
-
-/** Existing invoices by series, number and party tax code. */
-async function existingInvoices(
-  fyo: Fyo,
-  schemaName: string,
-  parties: PartyIndex
-) {
-  const rows = (await fyo.db.getAllRaw(schemaName, {
-    fields: ['name', 'party', 'invoiceSeries', 'invoiceNumber', 'cancelled'],
-  })) as {
-    name: string;
-    party: string;
-    invoiceSeries: string | null;
-    invoiceNumber: string | null;
-    cancelled: unknown;
-  }[];
-  const out = new Map<string, string>();
-  // lead r65: a cancelled invoice posts nothing and may be re-entered; it
-  // is only remembered, so the new draft can name what it replaces.
-  const cancelled = new Map<string, string>();
-  for (const r of rows) {
-    if (!r.invoiceSeries || !r.invoiceNumber) continue;
-    const taxId = parties.byName.get(r.party)?.taxId ?? '';
-    // Stored rows as they are, compared normalized: an older row in another
-    // case still blocks a new draft of it (vatcase brief), and one typed
-    // with leading zeros (issue 242).
-    const key = vatInvoiceKey(taxId, r.invoiceSeries, r.invoiceNumber);
-    if (Number(r.cancelled)) cancelled.set(key, r.name);
-    else out.set(key, r.name);
-  }
-  return { live: out, cancelled };
-}
-
-/**
- * Issue 242: the bill in the books with this party's VAT invoice, by the
- * once-only key (a cancelled one doesn't count, as for an import); null when
- * there is none. Without a tax code, the party's own bills only. `except`:
- * a draft moved to this party is not its own duplicate (verifier S3).
- */
-export async function vatInvoiceInBooks(
-  fyo: Fyo,
-  schemaName: string,
-  party: string,
-  series: string,
-  number: string,
-  except?: string
-): Promise<string | null> {
-  const parties = await loadParties(fyo);
-  const taxIdOf = (p: string) => parties.byName.get(p)?.taxId ?? '';
-  const taxId = taxIdOf(party).replace(/\s/g, '');
-  const rows = (await fyo.db.getAllRaw(schemaName, {
-    fields: ['name', 'party', 'invoiceSeries', 'invoiceNumber', 'cancelled'],
-    ...(taxId ? {} : { filters: { party } }),
-  })) as {
-    name: string;
-    party: string;
-    invoiceSeries: string | null;
-    invoiceNumber: string | null;
-    cancelled: unknown;
-  }[];
-  const key = vatInvoiceKey(taxId, series, number);
-  return (
-    rows.find(
-      (r) =>
-        r.name !== except &&
-        r.invoiceSeries &&
-        r.invoiceNumber &&
-        !Number(r.cancelled) &&
-        vatInvoiceKey(
-          taxId ? taxIdOf(r.party) : '',
-          r.invoiceSeries,
-          r.invoiceNumber
-        ) === key
-    )?.name ?? null
-  );
-}
-
-/** What differs between an existing invoice and the source. */
+/** What differs between an existing invoice (its parts together) and the source. */
 async function differences(
   fyo: Fyo,
   schemaName: string,
-  name: string,
+  names: string[],
   inv: VatInvoice,
   lines: { category: VatCategory; net: Units; vat: Units }[],
   side: Side,
@@ -503,19 +397,26 @@ async function differences(
    */
   basis: ForeignBasis | { reason: string; message: string } | null | undefined
 ): Promise<string[]> {
-  const doc = await fyo.doc.getDoc(schemaName, name, {
-    skipDocumentCache: true,
-  });
-  const problems: string[] = [];
-  if (inv.date && dateToISO(doc.invoiceDate ?? doc.date) !== inv.date) {
-    problems.push(
-      `date is ${String(dateToISO(doc.invoiceDate ?? doc.date))}, source says ${
-        inv.date
-      }`
+  const docs: Doc[] = [];
+  for (const name of names)
+    docs.push(
+      await fyo.doc.getDoc(schemaName, name, { skipDocumentCache: true })
     );
+  const parts = docs.length > 1;
+  // The parts' foreign amounts aren't added up: not compared.
+  if (parts) basis = undefined;
+  const problems: string[] = [];
+  for (const doc of docs) {
+    const day = dateToISO(doc.invoiceDate ?? doc.date);
+    if (inv.date && day !== inv.date)
+      problems.push(
+        `${parts ? `${String(doc.name)}'s ` : ''}date is ${String(
+          day
+        )}, source says ${inv.date}`
+      );
   }
   const have = new Map<string, Units>();
-  for (const row of (doc.items as Doc[]) ?? []) {
+  for (const row of docs.flatMap((d) => (d.items as Doc[]) ?? [])) {
     const tax = (row.tax as string) || '';
     have.set(
       tax,
@@ -540,17 +441,23 @@ async function differences(
     );
 
   // The VAT per rate (as posted: the stated VAT), and its foreign basis.
-  const taxRows = new Map<number, Doc>();
-  for (const row of (doc.taxes as Doc[]) ?? []) {
-    taxRows.set(Number(row.rate), row);
+  const taxRows = new Map<number, { row: Doc; amount: Units }>();
+  for (const row of docs.flatMap((d) => (d.taxes as Doc[]) ?? [])) {
+    const rate = Number(row.rate);
+    const amount = parseUnits(moneyToString(row.amount)) ?? ZERO;
+    // One bill has one row for each rate; the parts' are added up.
+    const before = parts ? taxRows.get(rate)?.amount ?? ZERO : ZERO;
+    taxRows.set(rate, { row, amount: before + amount });
   }
   const show = (u: Units) => formatUnits(u, 0);
   for (const l of lines) {
     const rate = Number(l.category);
     if (!(rate > 0) || l.vat === ZERO) continue;
-    const row = taxRows.get(rate);
+    const { row, amount: got } = taxRows.get(rate) ?? {
+      row: null,
+      amount: ZERO,
+    };
     taxRows.delete(rate);
-    const got = row ? parseUnits(moneyToString(row.amount)) ?? ZERO : ZERO;
     if (got !== l.vat) {
       problems.push(
         `VAT at ${rate}% is ${show(got)}, source says ${show(l.vat)}`
@@ -578,8 +485,7 @@ async function differences(
       );
     }
   }
-  for (const [rate, row] of taxRows) {
-    const amount = parseUnits(moneyToString(row.amount)) ?? ZERO;
+  for (const [rate, { amount }] of taxRows) {
     if (amount !== ZERO)
       problems.push(
         `the invoice has VAT at ${rate}% (${show(amount)}) the source does not`
@@ -653,10 +559,14 @@ async function importVatInvoices(
     series: string;
     number: string;
     document: string;
+    /** Issue 340: the parts it is in the books in, compared together. */
+    parts?: string[];
     differences: string[];
   }[] = [];
   const documents: {
     name: string | null;
+    /** Issue 340: all its parts, `name` the last, when it is in several. */
+    parts?: string[];
     created: boolean;
     series: string;
     number: string;
@@ -786,10 +696,13 @@ async function importVatInvoices(
         ? recorded
         : null;
     const indexKey = vatInvoiceKey(inv.taxId, inv.series, inv.number);
+    const known = existing.get(indexKey) ?? [];
     const found =
       (recorded && !recordCancelled ? recorded : null) ??
-      existing.get(indexKey) ??
+      known.at(-1)?.name ??
       null;
+    // Issue 340: an invoice for several deliveries, compared together.
+    const parts = areParts(known) ? known.map((k) => k.name).sort() : null;
     const replacesCancelled =
       found || !reenter
         ? null
@@ -853,7 +766,7 @@ async function importVatInvoices(
       const diff = await differences(
         fyo,
         cfg.schemaName,
-        found,
+        parts ?? [found],
         inv,
         cat.lines,
         side,
@@ -869,6 +782,7 @@ async function importVatInvoices(
           series: inv.series,
           number: inv.number,
           document: found,
+          ...(parts ? { parts } : {}),
           differences: diff,
         });
         continue;
@@ -877,6 +791,7 @@ async function importVatInvoices(
       if (converted) convertedOnList.push(converted);
       documents.push({
         name: found,
+        ...(parts ? { parts } : {}),
         created: false,
         series: inv.series,
         number: inv.number,
@@ -884,7 +799,7 @@ async function importVatInvoices(
         lines: (
           (await fyo.db.getAllRaw(`${cfg.schemaName}Item`, {
             fields: ['name'],
-            filters: { parent: found },
+            filters: { parent: ['in', parts ?? [found]] } as never,
           })) as unknown[]
         ).length,
       });
@@ -1072,15 +987,17 @@ async function importVatInvoices(
           name: d.name,
         })
       );
-    const row = (await fyo.db.get(cfg.schemaName, d.name, [
-      'submitted',
-      'cancelled',
-    ])) as {
-      submitted?: unknown;
-      cancelled?: unknown;
-    };
-    if (!row.submitted && !row.cancelled)
-      drafts.push({ schemaName: cfg.schemaName, name: d.name });
+    for (const name of d.parts ?? [d.name]) {
+      const row = (await fyo.db.get(cfg.schemaName, name, [
+        'submitted',
+        'cancelled',
+      ])) as {
+        submitted?: unknown;
+        cancelled?: unknown;
+      };
+      if (!row.submitted && !row.cancelled)
+        drafts.push({ schemaName: cfg.schemaName, name });
+    }
   }
 
   return {
@@ -1310,6 +1227,15 @@ export async function draftPurchaseVatInvoice(
       ...(refused.coreCode ? { coreCode: refused.coreCode } : {}),
     });
   const doc = out.documents[0];
+  // Issue 340: a claim is settled against one bill.
+  if (doc?.parts)
+    throw new AgentToolError(
+      'CONFLICT',
+      `the books already hold ${doc.parts.join(
+        ' and '
+      )} for ${taxId} ${series} ${number}, one for each delivery: a claim can't be settled against several bills. Tell the Human`,
+      { field: 'number', document: doc.name, documents: doc.parts }
+    );
   if (!doc?.name)
     throw new AgentToolError(
       'EXECUTION_ERROR',
@@ -1601,7 +1527,7 @@ export const importSalesInvoicesTool: WriteTool = {
 export const importPurchaseInvoicesTool: WriteTool = {
   name: 'import_purchase_invoices',
   kind: 'write',
-  description: `Import purchase invoices from the tax portal's purchase invoice list, or a Bảng kê mua vào (layout vat-list, CSV), as DRAFT purchase invoices. Lines go to the supplier's account from accounts [{ taxId, account }], else account; the payable to 331, VAT to 1331. Issue 340: a drafted row with controlFindings looks like a bill that is in the books already, often one made from a goods receipt without its series and number. Tell the Human before request_approval; if it is the same invoice, discard_draft this row's draft, and don't draft it again. ${COMMON_DESCRIPTION}`,
+  description: `Import purchase invoices from the tax portal's purchase invoice list, or a Bảng kê mua vào (layout vat-list, CSV), as DRAFT purchase invoices. Lines go to the supplier's account from accounts [{ taxId, account }], else account; the payable to 331, VAT to 1331. Issue 340: a drafted row with controlFindings looks like a bill that is in the books already, often one made from a goods receipt without its series and number. Tell the Human before request_approval; if it is the same invoice, discard_draft this row's draft, and don't draft it again. An invoice in the books in several bills, one for each delivery, is compared with their sum and named in parts. ${COMMON_DESCRIPTION}`,
   input: purchaseInput,
   async run(ctx, input: InferShape<typeof purchaseInput.shape>, call) {
     const invoices = checkedVatList(input.content, input.delimiter);

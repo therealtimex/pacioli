@@ -168,6 +168,21 @@ export function vatInvoiceKey(
   )}`;
 }
 
+/**
+ * Issue 340: whether live bills with one key are the parts of one invoice:
+ * several, each made from a goods receipt of its own.
+ */
+export function areParts(
+  bills: readonly { backReference?: string | null }[]
+): boolean {
+  const receipts = bills.map((b) => b.backReference || null);
+  return (
+    bills.length > 1 &&
+    !receipts.includes(null) &&
+    new Set(receipts).size === bills.length
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* VAT invoice list                                                    */
 /* ------------------------------------------------------------------ */

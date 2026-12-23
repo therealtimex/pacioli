@@ -34,7 +34,7 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { supplierBillKey } from '../billNumber';
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
-import { vatInvoiceKey } from '../imports/vatInvoices';
+import { areParts, vatInvoiceKey } from '../imports/vatInvoices';
 import { partyStatement } from '../tools/partyStatement';
 
 export const DUPLICATE_BILL = 'DUPLICATE_BILL';
@@ -103,6 +103,8 @@ interface Bill {
   cancelled: boolean;
   keys: { kind: KeyKind; key: string }[];
   receipts: Set<string>;
+  /** The receipt it was made from. */
+  backReference: string | null;
   order: string;
   returned: Units;
   returnedBy: string[];
@@ -309,6 +311,7 @@ async function loadBills(
       cancelled: !!Number(r.cancelled),
       keys,
       receipts: receipts.get(name) ?? new Set(),
+      backReference: str(r.backReference) || null,
       order: str(r.order),
       returned: ret?.total ?? ZERO,
       returnedBy: ret?.by ?? [],
@@ -430,8 +433,17 @@ function billFindings(bills: Bill[]): Finding[] {
     b.keys.forEach((k) => byKey.set(k.key, [...(byKey.get(k.key) ?? []), i]))
   );
   const exactJoins: [number, number][] = [];
-  for (const idx of byKey.values())
+  for (const [key, all] of byKey) {
+    // Issue 340: the parts of one invoice repeat nothing: the first stands
+    // for them all.
+    const live = all.filter(
+      (i) => !['cancelled', 'returned'].includes(billState(bills[i]))
+    );
+    const parts =
+      key.startsWith('einvoice:') && areParts(live.map((i) => bills[i]));
+    const idx = parts ? all.filter((i) => !live.slice(1).includes(i)) : all;
     for (let j = 1; j < idx.length; j++) exactJoins.push([idx[0], idx[j]]);
+  }
   const exact = groupsOf(bills.length, exactJoins);
   const inExact = new Set(exact.flat());
 

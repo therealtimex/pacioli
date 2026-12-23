@@ -23,7 +23,11 @@
  */
 import { memberAgreementOf } from './linePurpose';
 import { openingBeside } from './openings';
-import type { KeptVatView, OpeningBesideView } from './viewTypes';
+import type {
+  KeptVatView,
+  OpeningBesideView,
+  PartOfInvoiceView,
+} from './viewTypes';
 import { remittanceRefusedWords } from './remittance';
 import { AsyncLocalStorage } from 'async_hooks';
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
@@ -240,6 +244,7 @@ import {
 import { VatCutNote, vatCutNote } from './vatCut';
 import { keptVatNote } from './keptVatNote';
 import { VatInCostNote, vatInCostNote } from './vatInCost';
+import { partOfInvoiceNote } from './partOfInvoice';
 import { VatNotDeductedNote, vatNotDeductedNote } from './vatNotDeducted';
 import { VatOnDirectSaleNote, vatOnDirectSaleNote } from './vatOnDirectSale';
 import { VatCutLeft, vatCutLeft } from './vatCutLeft';
@@ -1999,6 +2004,8 @@ export async function describeBatch(
   // Issue 287: as the single approval's vatInCost.
   const vatsInCost: ({ schemaName: string; name: string } & VatInCostNote)[] =
     [];
+  // Issue 340: as the single approval's partOfInvoice, once an invoice.
+  const partsOfInvoices: PartOfInvoiceView[] = [];
   // Issue 330: as the single approval's keptVat.
   const keptVats: ({ schemaName: string; name: string } & KeptVatView)[] = [];
   // Issue 265: as the single approval's distributionSplit, display only.
@@ -2059,6 +2066,9 @@ export async function describeBatch(
       if (onSale) vatsOnDirectSales.push({ schemaName, name, ...onSale });
       const inCost = await vatInCostNote(doc);
       if (inCost) vatsInCost.push({ schemaName, name, ...inCost });
+      const part = await partOfInvoiceNote(doc);
+      if (part && !partsOfInvoices.some((p) => p.parts.includes(name)))
+        partsOfInvoices.push(part);
       const kept = await keptVatNote(doc);
       if (kept) keptVats.push({ schemaName, name, ...kept });
       const split = undecidedOrApproved
@@ -2329,6 +2339,7 @@ export async function describeBatch(
     ...(vatsNotDeducted.length ? { vatsNotDeducted } : {}),
     ...(vatsOnDirectSales.length ? { vatsOnDirectSales } : {}),
     ...(vatsInCost.length ? { vatsInCost } : {}),
+    ...(partsOfInvoices.length ? { partsOfInvoices } : {}),
     ...(keptVats.length ? { keptVats } : {}),
     ...(distributionSplits.length ? { distributionSplits } : {}),
     ...(memberAgreementsMissing.length ? { memberAgreementsMissing } : {}),

@@ -44,6 +44,7 @@ import {
 import { INVOICE_OF, TRANSFER_OF, linkedTo } from '../stockLinkView';
 import { lineTaxesSpec, lineTaxIssues, viaLineTaxes } from '../lineTaxes';
 import { microGroupOnDeducts } from '../micro';
+import { dateToISO } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { chosenIn, withNotes } from '../taxChosen';
 import {
@@ -57,6 +58,7 @@ import { withControlFindings } from '../controls/findings';
 import { WriteTool } from '../types';
 import {
   assertVatInvoiceOnce,
+  partOfInvoiceInput,
   vatInvoiceInput,
   vatInvoiceIssues,
 } from './invoices';
@@ -220,7 +222,9 @@ const fromTransferInput = (what: 'receipt' | 'shipment') =>
     }),
     date: s.optional(
       s.date(
-        `The invoice's date, YYYY-MM-DD. Default: the ${what}'s date. The lines keep the ${what}'s rates.`
+        `The invoice's date, YYYY-MM-DD. Default: the ${what}'s date${
+          what === 'receipt' ? ', or invoiceDate when that is later' : ''
+        }. The lines keep the ${what}'s rates.`
       )
     ),
     lineTaxes: lineTaxesSpec(
@@ -231,9 +235,10 @@ const fromTransferInput = (what: 'receipt' | 'shipment') =>
       ? deliveredOnInput
       : {
           ...vatInvoiceInput,
+          ...partOfInvoiceInput,
           invoiceDate: s.optional(
             s.date(
-              "Issue 340, a company in Vietnam: the date printed on the supplier's invoice, YYYY-MM-DD, never a guess: leave it out and ask when you don't have it. It is the VAT's day: the return the VAT falls in, whether it is deducted, and whether an order's 8% still applies. Default: the bill's date."
+              "Issue 340, a company in Vietnam: the date printed on the supplier's invoice, YYYY-MM-DD, never a guess: leave it out and ask when you don't have it. It decides whether the VAT is deducted and whether 8% still applies. The return the VAT is in goes by the bill's own `date`, which without one is the later of this date and the receipt's. Default: the bill's date."
             )
           ),
         }),
@@ -327,7 +332,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
       });
       if (dayIssues.length) throw validationError(dayIssues);
       const vatInvoice = receipt
-        ? await vatInvoiceOf(fyo, source, raw)
+        ? await vatInvoiceOf(fyo, source, raw, args.partOfInvoice === true)
         : undefined;
       let chosen: ChosenTax[] = [];
       const saved = await withDbTransaction(fyo, async () => {
@@ -396,6 +401,7 @@ async function fromTransferResult(
     ...(chosen.length ? { taxChosen: withNotes(doc.schemaName, chosen) } : {}),
     // Issue 258: goods that left at 8 %, taking the usual rate now.
     ...(await vatCutShipped(doc, lineTaxes)),
+    ...datedBeforeInvoice(doc),
     next: `${
       doc.fieldMap.invoiceSeries &&
       doc.schemaName === PURCHASE_INVOICE &&
@@ -406,6 +412,18 @@ async function fromTransferResult(
   };
 }
 
+/** Issue 340: a bill dated before the supplier's invoice was made. */
+function datedBeforeInvoice(doc: Doc): { dateNote?: string } {
+  if (doc.schemaName !== PURCHASE_INVOICE || !doc.invoiceDate) return {};
+  const own = dateToISO(doc.date) ?? '';
+  const printed = dateToISO(doc.invoiceDate) ?? '';
+  return own < printed && own.slice(0, 7) !== printed.slice(0, 7)
+    ? {
+        dateNote: `The bill is dated ${own}, before the supplier's invoice (${printed}). If the company deducts VAT and the two dates are in different VAT periods, the VAT is deducted a period too early. Tell the Human, and unless there is a reason, date the bill ${printed} with update_draft_invoice.`,
+      }
+    : {};
+}
+
 /** Issue 340: without them, the same invoice can be entered a second time. */
 const ASK_VAT_INVOICE =
   "This bill has no VAT invoice series and number, so Pacioli can't tell when the same invoice comes in again. Look on the supplier's invoice or ask the Human for them (never take them from a list's row because its total fits), and add them with update_draft_invoice; a supplier who gave no VAT invoice has none. Then ";
@@ -414,7 +432,8 @@ const ASK_VAT_INVOICE =
 async function vatInvoiceOf(
   fyo: Fyo,
   receipt: string,
-  raw: Record<string, string | undefined>
+  raw: Record<string, string | undefined>,
+  part: boolean
 ) {
   const given = {
     invoiceSeries: raw.invoiceSeries,
@@ -431,17 +450,18 @@ async function vatInvoiceOf(
   const { invoiceSeries: series, invoiceNumber: number } = given;
   // A receipt that isn't there is the core's to refuse.
   const row = await loadRaw(fyo, PURCHASE_RECEIPT, receipt);
-  if (row && series && number)
-    await assertVatInvoiceOnce(
-      fyo,
-      PURCHASE_INVOICE,
-      String(row.party),
-      series,
-      number,
-      undefined,
-      receipt
-    );
-  return { series, number, date: raw.invoiceDate };
+  const others =
+    row && series && number
+      ? await assertVatInvoiceOnce(
+          fyo,
+          PURCHASE_INVOICE,
+          String(row.party),
+          series,
+          number,
+          { receipt, part, date: raw.invoiceDate }
+        )
+      : {};
+  return { series, number, date: raw.invoiceDate ?? others.date };
 }
 
 /* ------------------------------------------------------------------ */

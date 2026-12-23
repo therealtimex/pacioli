@@ -119,6 +119,7 @@ import ControlFindingsNote from '../components/ControlFindingsNote.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
 import NoticeAbove from '../components/NoticeAbove.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
+import { partsAbove } from '../lib/partOfInvoice';
 import RefundCheckAbove from '../components/RefundCheckAbove.vue';
 import RefundCheckNote from '../components/RefundCheckNote.vue';
 import { tiesRefund } from '../lib/refunds';
@@ -1833,6 +1834,15 @@ const typeName = (
               :text="billsAbove(batch.beforeItsBill, t)"
               target="before-its-bill-heading"
             />
+            <!-- Issue 340: one VAT invoice, a bill for each delivery. -->
+            <template v-if="!batch.decision && !reader && !superseded">
+              <NoticeAbove
+                v-for="p in batch.partsOfInvoices ?? []"
+                :key="p.parts[0]"
+                :title="t('partOfInvoice.title')"
+                :text="partsAbove(p, t)"
+              />
+            </template>
             <!-- Issue 330: as issue 326's, when VAT can count twice. -->
             <NoticeAbove
               v-if="

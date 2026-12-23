@@ -2116,7 +2116,8 @@ function helper(
     execFile(
       process.execPath,
       [HELPER, ...args],
-      { env: { ...base, ...env } },
+      // The manifest is over 1 MiB, where execFile stops reading by default.
+      { env: { ...base, ...env }, maxBuffer: 64 * 1024 * 1024 },
       (e, stdout, stderr) =>
         resolve({
           status: e ? (typeof e.code === 'number' ? e.code : 1) : 0,

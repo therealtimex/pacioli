@@ -23,7 +23,11 @@
  */
 import { memberAgreementOf } from './linePurpose';
 import { openingBeside } from './openings';
-import type { KeptVatView, OpeningBesideView } from './viewTypes';
+import type {
+  KeptVatView,
+  OpeningBesideView,
+  PartOfInvoiceView,
+} from './viewTypes';
 import { assertRemittanceRequestable, remittanceMarks } from './remittance';
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { Fyo } from 'fyo';
@@ -123,6 +127,7 @@ import {
 import { VatCutNote, vatCutNote } from './vatCut';
 import { keptVatNote } from './keptVatNote';
 import { VatInCostNote, vatInCostNote } from './vatInCost';
+import { partOfInvoiceNote } from './partOfInvoice';
 import { VatNotDeductedNote, vatNotDeductedNote } from './vatNotDeducted';
 import { VatOnDirectSaleNote, vatOnDirectSaleNote } from './vatOnDirectSale';
 import { VatCutLeft, vatCutLeft } from './vatCutLeft';
@@ -1703,6 +1708,8 @@ export async function describeApproval(
   let vatOnDirectSale: VatOnDirectSaleNote | null = null;
   // Issue 287: a bill's VAT that is part of its cost (display only too).
   let vatInCost: VatInCostNote | null = null;
+  // Issue 340: the other bills of its VAT invoice (display only too).
+  let partOfInvoice: PartOfInvoiceView | null = null;
   // Issue 330: VAT a sale kept from a cancelled bill (display only too).
   let kept: KeptVatView | null = null;
   // Issue 264: goods that left at 8 %, on lines at 10 % (display only too).
@@ -1803,6 +1810,8 @@ export async function describeApproval(
     if (open && a.action === 'submit')
       vatOnDirectSale = await vatOnDirectSaleNote(doc);
     if (open && a.action === 'submit') vatInCost = await vatInCostNote(doc);
+    if (open && a.action === 'submit')
+      partOfInvoice = await partOfInvoiceNote(doc);
     if (open && a.action === 'submit') kept = await keptVatNote(doc);
     if (open && a.action === 'submit')
       cutLeft = await vatCutLeft(doc, a.requestedAt);
@@ -1957,6 +1966,7 @@ export async function describeApproval(
     ...(vatNotDeducted ? { vatNotDeducted } : {}),
     ...(vatOnDirectSale ? { vatOnDirectSale } : {}),
     ...(vatInCost ? { vatInCost } : {}),
+    ...(partOfInvoice ? { partOfInvoice } : {}),
     ...(kept ? { keptVat: kept } : {}),
     ...(cutLeft ? { vatCutLeft: cutLeft } : {}),
     ...(distributionSplit ? { distributionSplit } : {}),

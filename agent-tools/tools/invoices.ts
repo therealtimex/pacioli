@@ -114,7 +114,8 @@ import { recordSubmitRefusal } from '../lapse';
 import { assertNotTillDocument } from '../till/tillWall';
 import { disabledAccountMessage } from '../imports/accounts';
 import { normalizeNumber, normalizeSeries } from '../imports/vatInvoices';
-import { vatInvoiceInBooks } from './vatInvoiceImports';
+import { areParts } from '../imports/vatInvoices';
+import { KeyedInvoice, vatInvoicesInBooks } from '../vatInvoicesInBooks';
 import { priceListIssue, priceListRateFor } from './priceLists';
 import {
   codesByRule,
@@ -368,6 +369,13 @@ export const vatInvoiceInput = {
     })
   ),
 };
+export const partOfInvoiceInput = {
+  partOfInvoice: s.optional(
+    s.boolean(
+      "Issue 340: true when the supplier's one VAT invoice shows several deliveries, each with a goods receipt, and this bill, made from one of them, is another part of it. Only when you see that on the invoice or the Human says so, never to get past a CONFLICT. Needed once, when the bill first gets the invoice's number. The answer's `partOfInvoice` names all the parts and what they come to together: repeat it to the Human, who compares it with the paper."
+    )
+  ),
+};
 const billFields = {
   ...invoiceDateInput,
   supplierReference: s.optional(
@@ -544,27 +552,34 @@ function contentFrom(schemaName: InvoiceSchema, input: Record<string, unknown>):
 }
 
 /** Issue 340: what to do about the bill that has the VAT invoice already. */
-async function onceWayOut(
-  fyo: Fyo,
-  schemaName: InvoiceSchema,
-  found: string,
-  receipt?: string
-): Promise<string> {
-  const row = await loadRaw(fyo, schemaName, found);
-  const made = row?.backReference ? String(row.backReference) : null;
-  if (made)
-    return receipt
-      ? `${found} was made from ${made}, not from ${receipt}. Check the number on the supplier's invoice. If the one invoice is for both, tell the Human: Pacioli can't enter it in two parts yet.`
-      : `${found} was made from ${made}, so the invoice is entered: don't enter it again.`;
-  if (!receipt) return "Check the number on the supplier's invoice; if it is right, don't enter it again.";
-  if (Number(row?.submitted))
-    return `${found} is posted and wasn't made from a receipt, so the goods of ${receipt} may be in the books twice. Don't draft a second bill: tell the Human, whose accountant decides how to put it right.`;
-  return `${found} is a draft that wasn't made from a receipt. If it is the bill for ${receipt}, discard_draft it, then call this again: a bill made from the receipt settles the goods received.`;
+function onceWayOut(
+  found: KeyedInvoice[],
+  receipt: string | undefined,
+  mayBePart: boolean
+): string {
+  const [{ name, backReference: made }] = found;
+  if (!receipt)
+    return made
+      ? `${name} was made from ${made}, so the invoice is entered: don't enter it again.`
+      : "Check the number on the supplier's invoice; if it is right, don't enter it again.";
+  if (mayBePart)
+    return `${found
+      .map((f) => `${f.name} was made from ${String(f.backReference)}`)
+      .join(
+        ', '
+      )}, not from ${receipt}. Check the number on the supplier's invoice. If that one invoice shows both deliveries, or the Human says so, call again with partOfInvoice: true.`;
+  const other = found.find((f) => !f.backReference) ?? found[0];
+  return Number(other.submitted)
+    ? `${other.name} is posted and wasn't made from a receipt, so the goods of ${receipt} may be in the books twice. Don't draft a second bill: tell the Human, whose accountant decides how to put it right.`
+    : `${other.name} is a draft that wasn't made from a receipt. If it is the bill for ${receipt}, discard_draft it, then call this again: a bill made from the receipt settles the goods received.`;
 }
 
 /**
  * Issue 242: refused when the books already hold the party's VAT invoice
- * (as the imports, #240); `except`, a draft moving to the party.
+ * (as the imports, #240); `except`, a draft moving to the party. Issue 340:
+ * except as another part of it, `part`: a bill from a receipt of its own,
+ * beside bills that all are. Returns the date printed on the invoice as its
+ * other parts have it: one invoice has one date.
  */
 export async function assertVatInvoiceOnce(
   fyo: Fyo,
@@ -572,11 +587,14 @@ export async function assertVatInvoiceOnce(
   party: string,
   invoiceSeries: string,
   invoiceNumber: string,
-  except?: string,
-  /** The goods receipt the bill is made from (issue 340). */
-  receipt?: string
-) {
-  const found = await vatInvoiceInBooks(
+  {
+    except,
+    receipt,
+    part,
+    date,
+  }: { except?: string; receipt?: string; part?: boolean; date?: string } = {}
+): Promise<{ date?: string }> {
+  const found = await vatInvoicesInBooks(
     fyo,
     schemaName,
     party,
@@ -584,23 +602,45 @@ export async function assertVatInvoiceOnce(
     invoiceNumber,
     except
   );
-  if (found)
+  // Billed from this receipt already: the core's to refuse (ALREADY_LINKED).
+  if (!found.length || found.some((f) => receipt && f.backReference === receipt))
+    return {};
+  const mayBePart =
+    !!receipt && areParts([...found, { backReference: receipt }]);
+  if (!part || !mayBePart)
     throw new AgentToolError(
       'CONFLICT',
-      `the books already hold ${found} for ${party}'s VAT invoice ${invoiceSeries} ${invoiceNumber}; nothing was saved. ${await onceWayOut(
-        fyo,
-        schemaName,
+      `the books already hold ${found
+        .map((f) => f.name)
+        .join(
+          ', '
+        )} for ${party}'s VAT invoice ${invoiceSeries} ${invoiceNumber}; nothing was saved. ${onceWayOut(
         found,
-        receipt
+        receipt,
+        mayBePart
       )}`,
-      { field: 'invoiceNumber', document: found, invoiceSeries, invoiceNumber }
+      {
+        field: 'invoiceNumber',
+        document: found[0].name,
+        ...(found.length > 1 ? { documents: found.map((f) => f.name) } : {}),
+        invoiceSeries,
+        invoiceNumber,
+      }
     );
+  const dated = found.find((f) => f.invoiceDate);
+  const printed = dated ? dateToISO(dated.invoiceDate) ?? undefined : undefined;
+  if (dated && printed && date && date !== printed)
+    throw fieldError(
+      'invoiceDate',
+      `${dated.name}, another part of this invoice, has ${printed}, and one invoice has one date. Check it on the supplier's invoice`
+    );
+  return { date: printed };
 }
 
 /**
  * Issue 242: the seller's VAT invoice on a typed bill: a Vietnamese
  * company's, both or neither. Normalizes them in `input` (as #240 stores
- * them); the once-only check is vatInvoiceInBooks, before saving.
+ * them); the once-only check is assertVatInvoiceOnce, before saving.
  */
 export function vatInvoiceIssues(
   fyo: Fyo,
@@ -1788,6 +1828,7 @@ const updateInput = s.object({
   ...peppolFields,
   ...billFields,
   ...vatInvoiceInput,
+  ...partOfInvoiceInput,
   ...writeFields,
   schemaName: s.enum([SALES_INVOICE, PURCHASE_INVOICE] as const, 'Type of the draft invoice to change.'),
   name: s.string({ max: 200, description: 'Draft invoice name, e.g. "SINV-1001".' }),
@@ -2080,16 +2121,23 @@ export const updateDraftInvoice: WriteTool = {
       (content.party !== doc.party ||
         series !== had.series ||
         number !== had.number)
-    )
-      await assertVatInvoiceOnce(
+    ) {
+      const own = dateToISO(doc.invoiceDate) ?? undefined;
+      const { date } = await assertVatInvoiceOnce(
         fyo,
         schemaName,
         content.party,
         series,
         number,
-        input.name,
-        (doc.backReference as string | null) ?? undefined
+        {
+          except: input.name,
+          receipt: (doc.backReference as string | null) ?? undefined,
+          part: input.partOfInvoice,
+          date: content.invoiceDate ?? own,
+        }
       );
+      if (date && !content.invoiceDate) content.invoiceDate = date;
+    }
 
     await applyContent(fyo, doc, content);
     if (fromOrder)

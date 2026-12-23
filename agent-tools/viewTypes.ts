@@ -869,6 +869,8 @@ export interface ApprovalView {
   vatNotDeducted?: VatNotDeductedView;
   /** Issue 321: a sale's VAT where VAT is paid on revenue. Display only. */
   vatOnDirectSale?: VatOnDirectSaleView;
+  /** Issue 340: the other bills of its VAT invoice. Display only. */
+  partOfInvoice?: PartOfInvoiceView;
   /** Issue 287: a bill's VAT that is part of its cost. Display only. */
   vatInCost?: VatInCostView;
   /** Issue 330: VAT a sale kept from a cancelled bill. Display only. */
@@ -1014,6 +1016,20 @@ export interface VatInCostView {
   /** VAT on goods that left in an earlier financial year. */
   earlierYear: string | null;
   /** The agent's words. */
+  message: string;
+}
+
+/** Issue 340: agent-tools/partOfInvoice.ts, on a part of a VAT invoice. */
+export interface PartOfInvoiceView {
+  party: string;
+  series: string;
+  number: string;
+  /** All its bills, this one too. */
+  parts: string[];
+  /** What they come to, with VAT; null when they aren't in one currency. */
+  together: string | null;
+  currency: string;
+  /** For the agent. */
   message: string;
 }
 
@@ -1644,6 +1660,8 @@ export interface BatchView {
     schemaName: string;
     name: string;
   } & VatOnDirectSaleView)[];
+  /** Issue 340: as partOfInvoice, one for each VAT invoice. Display only. */
+  partsOfInvoices?: PartOfInvoiceView[];
   /** Issue 287: as vatInCost, by document. Display only. */
   vatsInCost?: ({ schemaName: string; name: string } & VatInCostView)[];
   /** Issue 330: as keptVat, by document. Display only. */

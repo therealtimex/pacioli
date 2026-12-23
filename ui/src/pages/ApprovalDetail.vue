@@ -99,6 +99,7 @@ import ControlFindingsNote from '../components/ControlFindingsNote.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
 import NoticeAbove from '../components/NoticeAbove.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
+import { partsAbove } from '../lib/partOfInvoice';
 import RefundCheckAbove from '../components/RefundCheckAbove.vue';
 import RefundCheckNote from '../components/RefundCheckNote.vue';
 import TaxChosenNote from '../components/TaxChosenNote.vue';
@@ -1382,6 +1383,12 @@ usePageTitle(() =>
               :title="t('keptVat.title')"
               :text="t('keptVat.above')"
               target="kept-vat-heading"
+            />
+            <!-- Issue 340: one VAT invoice, a bill for each delivery. -->
+            <NoticeAbove
+              v-if="!approval.decision && !reader && approval.partOfInvoice"
+              :title="t('partOfInvoice.title')"
+              :text="partsAbove(approval.partOfInvoice, t)"
             />
             <!-- Issue 335: a cancelled bill's discount can't come back yet. -->
             <NoticeAbove

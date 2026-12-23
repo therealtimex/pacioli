@@ -156,7 +156,8 @@ test('the invoice first, then the bill from the receipt: refused, with the way o
   t.equal(b.invoiceNumber, '123', 'discarded, then drafted from the receipt');
   const second = await refused(() => billOf(c, other, VAT));
   t.ok(
-    second.message.includes(`was made from ${receipt}, not from ${other}`),
+    second.message.includes(`was made from ${receipt}, not from ${other}`) &&
+      second.message.includes('partOfInvoice: true'),
     second.message
   );
   await c.discard(b.name);
@@ -261,6 +262,44 @@ test('the printed date is the VAT’s day: as a typed bill with it', async (t) =
   const hand = await typed(c, { ...tax, ...VAT, invoiceDate: '2026-07-02' });
   t.deepEqual(same, facts(hand), 'printed 2 July: as the typed bill');
   t.equal(same[3], false, 'deducted');
+});
+
+test('the bill’s own date: not before the invoice, unless told', async (t) => {
+  const c: Any = await make('tt133', deducts);
+  const receipt = await receive(c, '2026-08-28');
+  const dated = async (more: Any) => {
+    const b = await billOf(c, receipt, { ...VAT, ...more });
+    await c.discard(b.name);
+    return [b.date, b.dateNote] as [string, string | undefined];
+  };
+  t.deepEqual(
+    [
+      await dated({ invoiceDate: '2026-09-02' }),
+      await dated({ invoiceDate: '2026-08-20' }),
+      await dated({}),
+    ],
+    [
+      ['2026-09-02', undefined],
+      ['2026-08-28', undefined],
+      ['2026-08-28', undefined],
+    ],
+    'the later of the receipt’s date and the printed one'
+  );
+  const [date, note] = await dated({
+    date: '2026-08-28',
+    invoiceDate: '2026-09-02',
+  });
+  t.equal(date, '2026-08-28', 'a given date is kept');
+  t.equal(
+    note,
+    "The bill is dated 2026-08-28, before the supplier's invoice (2026-09-02). If the company deducts VAT and the two dates are in different VAT periods, the VAT is deducted a period too early. Tell the Human, and unless there is a reason, date the bill 2026-09-02 with update_draft_invoice.",
+    'and the answer says what that means'
+  );
+  t.deepEqual(
+    await dated({ date: '2026-08-28', invoiceDate: '2026-08-30' }),
+    ['2026-08-28', undefined],
+    'in one month: nothing to say'
+  );
 });
 
 test('the printed date decides the tax Pacioli chooses, too', async (t) => {

@@ -7884,6 +7884,12 @@ export default language({
       'Đừng sửa bằng bút toán: tài khoản hàng tồn kho sẽ không còn khớp với hàng trong kho.',
     'keepsCost.yearEnd':
       'Nếu cuối năm vẫn còn hàng tồn, hãy hỏi kế toán của bạn xem có nên xuất hết hàng rồi nhập lại theo đúng giá không.',
+    'partOfInvoice.title': 'Một hóa đơn cho nhiều lần giao hàng',
+    'partOfInvoice.is':
+      'Hóa đơn GTGT ký hiệu {series}, số {number} được nhập thành nhiều phần, mỗi lần giao hàng một phần: {parts}.',
+    'partOfInvoice.together': 'Tổng cộng là {amount}, đã gồm thuế GTGT.',
+    'partOfInvoice.compare':
+      'Hãy đối chiếu với hóa đơn của nhà cung cấp trước khi duyệt. Nếu ít hơn, có thể còn thiếu một lần giao hàng; nếu nhiều hơn, đừng duyệt.',
     'discountGoes.title': 'Chiết khấu trước thuế',
     'discountGoes.above':
       'Hóa đơn này có chiết khấu trước thuế. Hiện Pacioli chưa nhập lại được khoản chiết khấu đó. Hãy hỏi kế toán trước khi duyệt.',
