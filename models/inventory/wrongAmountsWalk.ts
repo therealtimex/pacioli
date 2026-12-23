@@ -56,6 +56,14 @@ interface Sale {
   pieces: Piece[];
   /** At average cost: what it took from the pool. */
   took: Pool;
+  /** And what a bill or a goods return put on it since, by receipt. */
+  since: Map<string, Since>;
+}
+
+/** By day (`right`), and the true amount by year (`whole`). */
+interface Since {
+  right: number;
+  whole: Map<string, number>;
 }
 
 /** At average cost: a place's units, their price and the bills' part. */
@@ -379,7 +387,12 @@ export async function walk(
     if (e.referenceType === ModelNameEnum.Shipment) {
       const k = `${e.referenceName}\u0000${place}`;
       sold.set(k, [...(sold.get(k) ?? []), ...pieces.map((p) => ({ ...p }))]);
-      const sale = sales.get(k) ?? { entry: e, pieces: [], took: emptyPool() };
+      const sale: Sale = sales.get(k) ?? {
+        entry: e,
+        pieces: [],
+        took: emptyPool(),
+        since: new Map(),
+      };
       sale.pieces.push(...pieces.map((p) => ({ ...p })));
       sales.set(k, sale);
     }
@@ -514,6 +527,7 @@ export async function walk(
       if (!(k > 0)) return;
       rest = near(rest - k);
       addCost('right', goods, account, year, each * k);
+      if (account === cost) onSales(r, goods, 'right', year, each * k, each);
     };
     for (const [account, most] of issuedOf(r, goods)) onCost(account, most);
     onCost(cost, rest);
@@ -599,12 +613,78 @@ export async function walk(
     }
     const onCost = (account: string, most: number) => {
       const has = costs[kind].get(JSON.stringify([goods, account])) ?? 0;
-      at(most, has, (n) => addCost(kind, goods, account, year, n));
+      at(most, has, (n) => {
+        addCost(kind, goods, account, year, n);
+        if (account === cost) onSales(r, goods, kind, year, n, each);
+      });
     };
     for (const [account, n] of issuedOf(r, goods)) onCost(account, n);
     onCost(cost, rest);
     const all = lacks.reduce((a, x) => a + x.n, 0);
     for (const x of lacks) x.add((amount * x.n) / all);
+  }
+
+  /**
+   * What is put on the cost of goods sold is for the sales whose units have
+   * less than `each`, the first ones first, as the posting has it
+   * (BillParts.placeOnGone): a customer's return takes its units' part along.
+   */
+  function onSales(
+    r: Receipt,
+    goods: string,
+    kind: 'right' | 'whole',
+    year: string,
+    amount: number,
+    each: number
+  ) {
+    let rest = amount;
+    for (const [k, sale] of sales) {
+      if (goodsKey(sale.entry.item, sale.entry.batch) !== goods) continue;
+      const mine = (all: Piece[]) =>
+        all.reduce((a, p) => (p.receipt === r.name ? a + p.units : a), 0);
+      const [units, still] = [mine(sale.pieces), mine(sold.get(k) ?? [])];
+      if (!(still > 0)) continue;
+      const since: Since = sale.since.get(r.name) ?? {
+        right: 0,
+        whole: new Map(),
+      };
+      sale.since.set(r.name, since);
+      const of = (right: number, whole: Map<string, number>) =>
+        kind === 'right'
+          ? right
+          : [...whole.values()].reduce((x, n) => x + n, 0);
+      // Of a sale of other goods too, the average isn't this receipt's.
+      const { took } = sale;
+      const own = near(units - took.units) === 0;
+      const has =
+        (of(since.right, since.whole) + (own ? of(took.up, took.whole) : 0)) /
+        units;
+      const lack = Math.max(0, (each - has) * Math.sign(rest)) * still;
+      const n = Math.min(Math.abs(rest), lack) * Math.sign(rest);
+      if (near(n) === 0) continue;
+      rest -= n;
+      // Per unit sold, as those that came back before don't have it.
+      const all = (n * units) / still;
+      if (kind === 'right') since.right += all;
+      else add(since.whole, year, all);
+    }
+  }
+
+  /** What was put on units of a sale since, for those of them that return. */
+  function sinceOf(sale: Sale, back: Piece[]): Since {
+    const out: Since = { right: 0, whole: new Map() };
+    for (const p of back) {
+      const since = sale.since.get(p.receipt);
+      if (!since) continue;
+      const units = sale.pieces.reduce(
+        (a, x) => (x.receipt === p.receipt ? a + x.units : a),
+        0
+      );
+      out.right += (since.right * p.units) / units;
+      for (const [year, n] of since.whole)
+        add(out.whole, year, (n * p.units) / units);
+    }
+    return out;
   }
 
   /** Whether no other goods are in the average of the receipt's. */
@@ -652,14 +732,9 @@ export async function walk(
       if (!sale?.took.units) return cantGoods(goods, 'noLots');
       took.base = (sale.took.base * units) / sale.took.units;
       took.whole = partOf(sale.took.whole, units / sale.took.units);
-      took.up =
-        (sale.took.up * units) / sale.took.units +
-        // Later bills find the units here.
-        pieces.reduce(
-          (a, p) =>
-            a + p.units * (upBy(p, e, true) - upBy(p, sale.entry, true)),
-          0
-        );
+      const since = sinceOf(sale, pieces);
+      took.up = (sale.took.up * units) / sale.took.units + since.right;
+      for (const [year, n] of since.whole) add(took.whole, year, n);
       took.latest = latest;
     } else if (account === null) {
       const g = receipts.get(e.lot)?.goods.get(goods);
@@ -794,19 +869,12 @@ export async function walk(
   function upBy(p: Piece, e: ValuedEntry, before: boolean): number {
     const goods = goodsKey(e.item, e.batch);
     const l = lineOf(p, goods);
-    // The average knows no lines.
-    const lines = average
-      ? receipts.get(p.receipt)?.goods.get(goods)?.lines
-      : l;
-    const all = [lines ?? []].flat();
-    const billed = all.reduce((a, x) => a + x.billed, 0);
-    if (!billed) return 0;
+    if (!l?.billed) return 0;
     if (p.up !== undefined) return before ? p.up : 0;
     return (
-      all
-        .flatMap((x) => x.puts)
+      l.puts
         .filter((x) => isEarlier(x, e) === before)
-        .reduce((a, x) => a + x.up, 0) / billed
+        .reduce((a, x) => a + x.up, 0) / l.billed
     );
   }
 

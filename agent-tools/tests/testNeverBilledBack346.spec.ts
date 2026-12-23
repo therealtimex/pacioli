@@ -376,4 +376,111 @@ test('another account than 3389 since: an older return put nothing on goods gone
   t.deepEqual(await read('3388'), [[], []], 'its row on 3389 is no cost');
 });
 
+/**
+ * b: a bill for n, s: n sold, u: used, r: n never billed go back to the
+ * supplier, c: the customer brings back n of the first sale, C: of the last,
+ * |: the next year.
+ */
+const SEQUENCES = [
+  'b6 s2 r4 c1',
+  'b6 s2 r4 c2 s2',
+  'b6 s5 r4 c2 s1',
+  's2 b6 r4 c1',
+  'b6 s2 u2 r4 c1',
+  'b6 s2 r2 s1 r2 c1',
+  'b6 s2 r2 s1 r2 C1',
+  'b6 s2 r2 c1 r2 c1',
+  'b6 s4 b2 r2 c1',
+  'b6 s4 b2 c1 r2',
+  'b6 s4 r2 b2 c1',
+  'b3 s3 b3 s2 r4 C1',
+  's2 b6 s3 b4 C1',
+  // Which sale has the first part shows in the year it came back in.
+  'b6 s3 s3 r2 C1 | r2',
+  'b6 s3 s3 r2 c1 | r2',
+];
+const IN_PART = [
+  'b6 s4 b2 c1 r2',
+  'b6 s3 s3 r2 C1 | r2',
+  'b6 s3 s3 r2 c1 | r2',
+];
+const play = async (
+  method: Method,
+  kind: 'household' | 'tt133',
+  seq: string
+) => {
+  const line = kind === 'tt133' ? { itemDiscountPercent: 10 } : {};
+  const each = kind === 'tt133' ? 90000 : 110000;
+  const x = await start(method, kind);
+  const sales: Any[] = [];
+  let [left, sold, used, d] = [10, 0, 0, 2];
+  let month = '2026-12';
+  for (const step of seq.split(' ')) {
+    if (step === '|') month = '2027-01';
+    if (step === '|') continue;
+    const n = Number(step.slice(1));
+    const date = `${month}-${String(d++).padStart(2, '0')}`;
+    if (step[0] === 'b') await x.bill(n, date, line);
+    else if (step[0] === 'r') await x.back(n, date);
+    else if (step[0] === 'u') await x.g.issue(x.a, date, n);
+    else if (step[0] === 's') sales.push(await x.g.ship(x.a, date, n));
+    else
+      await x.g.post(
+        'Shipment',
+        {
+          party: 'KH',
+          date: goodsDay(date),
+          returnAgainst: sales[step[0] === 'c' ? 0 : sales.length - 1].name,
+        },
+        [{ item: x.a, location: x.g.location, quantity: -n, rate: 150000 }]
+      );
+    if (step[0] === 's') sold += n;
+    if (step[0] === 'u') used += n;
+    if (/c/i.test(step)) sold -= n;
+    if (step[0] !== 'b') left += /c/i.test(step) ? n : -n;
+  }
+  const right = [sold * each, used * each, left * each, 0];
+  return { x, right, named: await wrongAmounts(x.g.fyo) };
+};
+
+for (const method of METHODS)
+  for (const kind of ['household', 'tt133'] as const)
+    test(`${method}, ${kind}: a customer brings goods back, and the list names nothing`, async (t) => {
+      for (const seq of SEQUENCES) {
+        const { x, right, named } = await play(method, kind, seq);
+        const now = await x.now();
+        const off = Math.max(...now.map((n, i) => Math.abs(n - right[i])));
+        // First in, first out, a unit billed in part that the customer brings
+        // back stays so: the books are off, and the list says it.
+        if (method === FIFO && IN_PART.includes(seq))
+          t.deepEqual([off > 1, named.length], [true, 1], `${seq}: named`);
+        else t.deepEqual([off <= 1, named], [true, []], seq);
+      }
+    });
+
+test('average cost: an old return, then a customer brings goods back', async (t) => {
+  const method = METHODS.find((m) => m !== FIFO)!;
+  const today = NeverBilled.prototype.of;
+  NeverBilled.prototype.of = () => Promise.resolve(0);
+  try {
+    const { x, right, named } = await play(method, 'household', 'b6 s2 r4 c1');
+    const now = await x.now();
+    // What the 4 carried stayed on the goods in stock, not on the 2 sold.
+    t.deepEqual(now, [106000, 0, 554000, 0], 'the books are wrong');
+    t.deepEqual(
+      [
+        named.length,
+        named[0].cant,
+        named[0].cost.map((c) => c.amount.float),
+        named[0].stock.map((s) => [s.booked.float, s.right.float]),
+        named[0].open,
+      ],
+      [1, null, [now[0] - right[0]], [[now[2], right[2]]], []],
+      'and named by what is right for every unit'
+    );
+  } finally {
+    NeverBilled.prototype.of = today;
+  }
+});
+
 test('close', closeAll);
