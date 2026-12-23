@@ -412,6 +412,19 @@ const changedFrom = ref<string | null>(null);
 const notRecorded = computed(() =>
   changedFrom.value === null ? '' : t('till.refusal.PRICE_CHANGED')
 );
+/**
+ * Issue 347: Sale waits until the new total has been on screen this long. A
+ * second press right after the refusal would record a total nobody has read.
+ */
+const READ_MS = 1000;
+const unread = ref(false);
+let readTimer: ReturnType<typeof setTimeout> | null = null;
+function setUnread(on: boolean) {
+  if (readTimer) clearTimeout(readTimer);
+  readTimer = null;
+  unread.value = on;
+}
+onUnmounted(() => setUnread(false));
 /** The total beside it is another one: marked as new, with the one before. */
 const newTotal = computed(
   () =>
@@ -468,6 +481,7 @@ function cancelPricing() {
 watch(saleKey, () => {
   cancelPricing();
   changedFrom.value = null;
+  setUnread(false);
   if (!cart.value.length) {
     priceSeq++;
     priced.value = null;
@@ -649,6 +663,10 @@ async function price(mode: 'auto' | 'now' = 'now') {
     if (seq !== priceSeq) return;
     priced.value = out;
     pricedFor.value = key;
+    if (unread.value) {
+      setUnread(true);
+      readTimer = setTimeout(() => setUnread(false), READ_MS);
+    }
     // The method holding the rest follows the new total.
     if (restOf.value) exact(restOf.value);
     if (!auto) {
@@ -803,6 +821,7 @@ async function sell(print: boolean) {
     // the customer is shown the new one before anything is recorded.
     if (err instanceof ApiError && err.code === 'PRICE_CHANGED') {
       changedFrom.value = shown;
+      setUnread(true);
       priced.value = null;
       void price('auto');
     } else saleError.value = handleError(err);
@@ -947,9 +966,19 @@ async function sendReturn(body: Record<string, unknown>) {
 const cashierOnly = computed(
   () => session.role === 'approver' && !!sess.value?.cashierLogin
 );
+const SELL_BUTTONS =
+  '[data-test="till-sell"], [data-test="till-sell-print"], [data-test="till-paybar-sell"]';
+/** Enter on a Sale button: held down, the browser clicks it again and again. */
+const sells = (e: KeyboardEvent) =>
+  e.key === 'Enter' && !!(e.target as Element | null)?.closest?.(SELL_BUTTONS);
 function onKey(e: KeyboardEvent) {
   if (send.blocked.open || discarding.value || !sess.value || cashierOnly.value)
     return;
+  // Issue 347: a key held down is one press, on a focused Sale button too.
+  if (e.repeat && (sells(e) || e.key === 'F8' || e.key === 'F9')) {
+    e.preventDefault();
+    return;
+  }
   if (e.key === 'F2') {
     e.preventDefault();
     focusScan();
@@ -966,6 +995,7 @@ const canSell = computed(
     !!priced.value &&
     !stale.value &&
     !pricing.value &&
+    !unread.value &&
     !!pay.value &&
     !pay.value.problem &&
     !sending.value

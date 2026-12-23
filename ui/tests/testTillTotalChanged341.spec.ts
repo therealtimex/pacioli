@@ -3,6 +3,9 @@
  * it was shown. That nothing was recorded stays on the page until the sale
  * changes or Sale is pressed again, and the new total is marked as new.
  * In every language, on the real page. Made-up data.
+ *
+ * Issue 347: Sale waits a second once the new total is shown, and a key held
+ * down is one press: a second press must not record a total nobody has read.
  */
 import path from 'path';
 import test from 'tape';
@@ -17,6 +20,8 @@ import type { TestNode } from './sfc';
 import { pageTimers } from './pageTimers';
 import { globalsNow, takeBack } from './takeBack';
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
 const pages = path.resolve(__dirname, '../src/pages');
 const methods = [
   { name: 'Cash', type: 'Cash', account: 'Cash' },
@@ -108,12 +113,16 @@ function mocks(lang: Lang, api: object) {
     },
   };
 }
+/** The page's own keys (F8 …), as the window gets them. */
+const keyListeners = new Set<(e: unknown) => void>();
 function withWindow() {
   const g = globalThis as unknown as { window: unknown };
   const before = g.window;
   g.window = {
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener: (type: string, fn: (e: unknown) => void) =>
+      void (type === 'keydown' && keyListeners.add(fn)),
+    removeEventListener: (_type: string, fn: (e: unknown) => void) =>
+      void keyListeners.delete(fn),
     localStorage: {
       getItem: (k: string) => store.get(k) ?? null,
       setItem: (k: string, v: string) => void store.set(k, v),
@@ -366,6 +375,215 @@ test('341: the total is the same again: said, but not marked as new', async (t) 
       t.ok(page.one('till-total-changed'), 'nothing was recorded');
       t.equal(label(page), 'Total', 'not new');
       t.notOk(page.one('till-total-before'), 'no other total before');
+    }
+  );
+  t.end();
+});
+
+/** A key as the browser sends it; `on`: the data-test of the focused button. */
+async function press(key: string, repeat = false, on = '') {
+  let prevented = false;
+  const e = {
+    key,
+    repeat,
+    preventDefault: () => (prevented = true),
+    target: {
+      closest: (sel: string) => (on && sel.includes(`"${on}"`) ? {} : null),
+    },
+  };
+  for (const fn of [...keyListeners]) fn(e);
+  await settle();
+  await settle();
+  return prevented;
+}
+/**
+ * The second Sale waits, taken in hand: it is over when the test says so, not
+ * when a busy machine gets to it. Call it once the page's timers are watched.
+ */
+function readingTime() {
+  const own = {
+    set: globalThis.setTimeout,
+    clear: globalThis.clearTimeout,
+  };
+  const open = new Map<object, () => void>();
+  let begun = 0;
+  const set = (fn: () => void, ms?: number, ...a: unknown[]) => {
+    if (ms !== 1000) return (own.set as Any)(fn, ms, ...a);
+    const id = {};
+    begun++;
+    open.set(id, fn);
+    return id;
+  };
+  globalThis.setTimeout = Object.assign(set, own.set) as never;
+  globalThis.clearTimeout = ((id: never) => {
+    if (!open.delete(id)) own.clear(id);
+  }) as typeof clearTimeout;
+  return {
+    waits: () => open.size,
+    begun: () => begun,
+    async over() {
+      const all = [...open.values()];
+      open.clear();
+      for (const fn of all) fn();
+      await settle();
+    },
+    restore() {
+      globalThis.setTimeout = own.set;
+      globalThis.clearTimeout = own.clear;
+    },
+  };
+}
+type Reading = ReturnType<typeof readingTime>;
+/** The till with 500,000 typed for 198,000, refused as Sale is pressed. */
+async function refused(
+  prices: Answer[],
+  run: (
+    page: Page,
+    sent: Record<string, unknown>[],
+    r: Reading
+  ) => Promise<void>
+) {
+  await atTheTill(
+    'en',
+    prices,
+    [
+      changed('220000.00', '198000'),
+      new ApiError(409, 'PAYMENT_MISMATCH', 'other'),
+    ],
+    async (page, sent) => {
+      await pay(page, '500000');
+      const reading = readingTime();
+      try {
+        await run(page, sent, reading);
+      } finally {
+        reading.restore();
+      }
+    }
+  );
+}
+const SALES = ['till-sell', 'till-sell-print', 'till-paybar-sell'];
+const on = (page: Page) => SALES.map((id) => !page.one(id)?.props.disabled);
+
+test('347: Sale pressed again at once: nothing until the new total has been shown a second', async (t) => {
+  await refused(['198000', '220000'], async (page, sent, reading) => {
+    t.deepEqual(on(page), [true, true, true], 'paid: Sale is on');
+    for (let i = 0; i < 3; i++) await press('F8');
+    t.equal(page.text('till-grand-total'), A('220000'), 'the new total shows');
+    t.equal(sent.length, 1, 'three presses, one sent');
+    t.deepEqual(on(page), [false, false, false], 'each Sale button is off');
+    await press('F9');
+    fire(payOf(page, 'Cash'), 'onKeydown', {
+      key: 'Enter',
+      preventDefault() {},
+    });
+    await settle();
+    t.equal(sent.length, 1, 'nor by F9, nor by Enter in the amount');
+    t.ok(page.one('till-total-changed'), 'the message stays');
+    await reading.over();
+    t.deepEqual(on(page), [true, true, true], 'then Sale is on again');
+    await press('F8');
+    t.equal(sent.length, 2, 'and pressed, it is sent');
+    t.equal(sent[1]?.expectedGrandTotal, '220000', 'with the new total');
+  });
+  t.end();
+});
+
+test('347: a key held down is one press', async (t) => {
+  await refused(['198000', '220000'], async (page, sent, reading) => {
+    await press('F8');
+    await reading.over();
+    for (const key of ['F8', 'F9'])
+      t.ok(await press(key, true), `${key} held: the browser's own is off too`);
+    fire(payOf(page, 'Cash'), 'onKeydown', {
+      key: 'Enter',
+      repeat: true,
+      preventDefault() {},
+    });
+    await settle();
+    t.equal(sent.length, 1, 'held past the second, nothing more is sent');
+    for (const id of SALES)
+      t.ok(await press('Enter', true, id), `Enter held on ${id}: no click`);
+    t.notOk(await press('Enter', false, 'till-sell'), 'pressed once: a click');
+    t.notOk(
+      await press('Enter', true, 'till-price'),
+      'other buttons as before'
+    );
+    fire(payOf(page, 'Cash'), 'onKeydown', {
+      key: 'Enter',
+      preventDefault() {},
+    });
+    await settle();
+    t.equal(sent.length, 2, 'let go and pressed again: sent');
+  });
+  t.end();
+});
+
+test('347: a new pricing begins the second again; a changed sale ends it', async (t) => {
+  await refused(
+    ['198000', '220000', '230000', '460000'],
+    async (page, sent, reading) => {
+      await press('F8');
+      t.equal(reading.waits(), 1, 'the second runs');
+      await page.click('till-price');
+      await settle();
+      t.equal(
+        page.text('till-grand-total'),
+        A('230000'),
+        'another total by F4'
+      );
+      t.equal(reading.waits(), 1, 'one wait …');
+      t.equal(reading.begun(), 2, '… begun again for this total');
+      t.deepEqual(on(page), [false, false, false], 'Sale is off');
+      await scanTea(page);
+      t.equal(reading.waits(), 0, 'the cashier changes the sale: no wait');
+      await priced(page);
+      t.equal(page.text('till-grand-total'), A('460000'), 'its own total');
+      t.equal(reading.waits(), 0, 'an ordinary one');
+      t.deepEqual(on(page), [true, true, true], 'Sale is on at once');
+      t.equal(sent.length, 1, 'nothing sent by all this');
+    }
+  );
+  t.end();
+});
+
+test('347: the new pricing fails: the second begins when a total is shown', async (t) => {
+  await refused(
+    ['198000', new Error('no answer'), '220000'],
+    async (page, _sent, reading) => {
+      await press('F8');
+      t.equal(reading.waits(), 0, 'no total yet, nothing to read');
+      t.deepEqual(on(page), [false, false, false], 'Sale is off');
+      await page.click('till-price');
+      await settle();
+      t.equal(
+        page.text('till-grand-total'),
+        A('220000'),
+        'F4 brings the total'
+      );
+      t.deepEqual(on(page), [false, false, false], 'still off');
+      await reading.over();
+      t.deepEqual(on(page), [true, true, true], 'on after a second');
+    }
+  );
+  t.end();
+});
+
+test('347: an ordinary sale and any other refusal wait for nothing', async (t) => {
+  await atTheTill(
+    'en',
+    ['198000'],
+    [new ApiError(409, 'PAYMENT_MISMATCH', 'other')],
+    async (page, sent) => {
+      const reading = readingTime();
+      try {
+        await press('F8');
+        t.ok(page.one('till-sale-error'), 'refused for another reason');
+        t.equal(reading.waits(), 0, 'no wait');
+        await press('F8');
+        t.equal(sent.length, 2, 'Sale at once again');
+      } finally {
+        reading.restore();
+      }
     }
   );
   t.end();

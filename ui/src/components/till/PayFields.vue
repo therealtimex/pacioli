@@ -60,6 +60,10 @@ const emit = defineEmits<{
   /** Clear sale: a customer who walks away. */
   (e: 'clear'): void;
 }>();
+/** Issue 347: a key held down is one press. */
+function onEnter(e: KeyboardEvent) {
+  if (!e.repeat) emit('sell', false);
+}
 </script>
 
 <template>
@@ -85,7 +89,7 @@ const emit = defineEmits<{
             :data-method="m.name"
             data-test="till-pay"
             @update:model-value="emit('type', m.name, $event)"
-            @keydown.enter.prevent="emit('sell', false)"
+            @keydown.enter.prevent="onEnter"
           />
         </div>
         <Button
