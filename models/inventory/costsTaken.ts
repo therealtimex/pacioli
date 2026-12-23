@@ -93,7 +93,12 @@ import {
   Valuer,
   valuedEntries,
 } from './valuation';
-import { VatReader, vatReaders, vatReadersMemo } from './vatReaders';
+import {
+  CORRECTION,
+  VatReader,
+  vatReaders,
+  vatReadersMemo,
+} from './vatReaders';
 
 /** Why a later document keeps its cost. */
 export type KeepsWhy =
@@ -794,9 +799,14 @@ async function search(
 
 const standWords = (name: string, bills: VatReader[]) => {
   const one = bills.length === 1;
-  return `${name} can't be cancelled while ${list(
-    bills.map((b) => b.referenceName)
-  )} ${one ? 'stands' : 'stand'}: ${
+  const names = list(bills.map((b) => b.referenceName));
+  const stand = `${name} can't be cancelled while ${names} ${
+    one ? 'stands' : 'stand'
+  }: `;
+  // Issue 330: of bills without VAT of their own.
+  if (puts(bills) === CORRECTION)
+    return `${stand}${names} also corrected a cancelled bill's VAT in the goods' cost, and that correction was put where ${name} says the goods went.`;
+  return `${stand}${
     puts(bills) === 'VAT'
       ? `the VAT on ${one ? 'it' : 'them'} is part of the goods' cost, and it`
       : `the ${puts(bills)} on ${

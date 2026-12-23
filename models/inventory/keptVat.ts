@@ -132,6 +132,7 @@ export async function keptVat(
   const posted = invoice.submitted || invoice.cancelled;
   const before = posted ? await postedOn(fyo, [invoice.name!]) : '';
   if (posted && !before) return null;
+  // One cancelled since can't change it: postedByKept reads its entries too.
   cancelled = cancelled.filter(
     (b) => b.name !== invoice.name && (!before || b.to < before)
   );
@@ -237,6 +238,7 @@ export async function keptVat(
     const had = outs.reduce((a, x) => a.add(x.has), zero(fyo));
     any = true;
     // Something else moved these costs as well (one đồng a document is not).
+    // No order of today's documents alone gives it: a file from before may.
     const near = slack.mul(String(here.length));
     // Goods moved, made or sent back to the supplier are in neither.
     const known = round(left + outs.reduce((a, x) => a + x.units, 0));
@@ -300,11 +302,6 @@ function atItsPlace(
         others = round(others + e.quantity);
         worth = worth.add(e.value);
       } else if (e.quantity === 0) return null;
-      else if (
-        e.quantity < 0 &&
-        e.referenceType === ModelNameEnum.PurchaseReceipt
-      )
-        return null;
       else if (e.quantity < 0) begun = true;
       if (begun && (others !== 0 || worth.abs().gte(1))) return null;
     }

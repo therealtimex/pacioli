@@ -8430,7 +8430,7 @@ export default language({
     'keepsCost.why.CAME_THROUGH':
       'Zachowuje swój koszt, bo jego towar przeszedł przez dokument {by}, który pozostaje.',
     'keepsCost.why.BILL_STANDS':
-      'Pozostaje, bo dokument {by}, który pozostaje, zaksięgował swój VAT lub rabat według tego, dokąd ten dokument skierował towar.',
+      'Pozostaje, bo dokument {by}, który pozostaje, zaksięgował swój VAT, rabat lub korektę VAT anulowanej faktury według tego, dokąd ten dokument skierował towar.',
     'keepsCost.why.GOODS_WENT_OUT':
       'Nie trzeba go wprowadzać ponownie.',
     'keepsCost.showAll':

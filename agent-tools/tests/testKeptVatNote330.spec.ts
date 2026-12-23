@@ -34,7 +34,12 @@ async function invoiced(g: Goods, item: string, date: string, n: number) {
 const cancel = async (g: Goods, bill: Doc) =>
   await (await fresh(g, 'PurchaseInvoice', bill.name!)).cancel();
 /** The receipt's next bill, as a draft. */
-async function draft(g: Goods, receipt: Doc, date: string, tax = VAT) {
+async function draft(
+  g: Goods,
+  receipt: Doc,
+  date: string,
+  tax: string | null = VAT
+) {
   const d = await draftInvoiceFromStockTransfer(g.fyo, {
     transferType: 'PurchaseReceipt',
     transfer: receipt.name!,
@@ -163,6 +168,8 @@ for (const m of METHODS) {
       [VAT, '2027-01-05', 0, []],
       [VAT, '2026-12-20', 3, [50000]],
       ['VAT-8-IN', '2027-01-05', 0, [-8000]],
+      // Nothing in all: 40,000 off the kept sale and on those of next year.
+      [null, '2026-12-20', 6, [40000]],
     ] as const) {
       const g = await goods(m, 'household');
       const a = await g.item();
@@ -242,6 +249,302 @@ for (const m of METHODS) {
     t.deepEqual(await split(g, d.name), [[a, 10, 6, 60000, 40000, undefined]]);
   });
 }
+
+/** A bill beside another of the receipt: only Frappe Books makes one. */
+async function beside(
+  g: Goods,
+  receipt: Doc,
+  tax: string | null,
+  quantity: number
+): Promise<Doc> {
+  const bill = (await (await again(g, receipt)).getInvoice()) as Doc;
+  await bill.set('date', new Date('2026-12-08T00:00'));
+  const [line] = bill.items as Doc[];
+  await line.set('quantity', quantity);
+  await line.set('rate', g.fyo.pesa(100000));
+  await line.set('tax', tax);
+  await bill.sync();
+  return bill;
+}
+/** One company each: what stands in the way, then the bill's next draft. */
+const LINE = (item: string, quantity = 10, rate = 100000) => ({
+  item,
+  quantity,
+  rate,
+});
+const OTHERS: [
+  string,
+  /** `unknown`: said without an amount; null: no note at all. */
+  'unknown' | null,
+  (
+    g: Goods,
+    a: string
+  ) => Promise<{ receipt: Doc; rest?: number; bills?: number }>
+][] = [
+  [
+    'two cancelled bills that sales kept',
+    'unknown',
+    async (g, a) => {
+      const r = await g.receive([LINE(a)], '2026-12-01');
+      for (const date of ['2026-12-09', '2026-12-10']) {
+        const bill = await g.billOf(await again(g, r), '2026-12-08', {
+          [a]: {},
+        });
+        await invoiced(g, a, date, 2);
+        await cancel(g, bill);
+      }
+      return { receipt: r };
+    },
+  ],
+  [
+    'another bill of it stands, without VAT',
+    'unknown',
+    async (g, a) => {
+      const r = await g.receive([LINE(a)], '2026-12-01');
+      await g.billOf(r, '2026-12-08', { [a]: { quantity: 5, tax: null } });
+      const bill = await beside(g, r, VAT, 5);
+      await bill.submit();
+      await invoiced(g, a, '2026-12-10', 4);
+      await cancel(g, bill);
+      return { receipt: r, rest: 5 };
+    },
+  ],
+  [
+    'another bill, entered since, found it',
+    null,
+    async (g, a) => {
+      const r = await g.receive([LINE(a)], '2026-12-01');
+      const bill = await g.billOf(r, '2026-12-08', { [a]: {} });
+      await invoiced(g, a, '2026-12-10', 4);
+      await cancel(g, bill);
+      await g.billOf(await again(g, r), '2026-12-08', { [a]: { quantity: 5 } });
+      return { receipt: r, rest: 5 };
+    },
+  ],
+  [
+    'a sale dated before the bill took none of its VAT',
+    null,
+    async (g, a) => {
+      const r = await g.receive([LINE(a)], '2026-12-01');
+      await g.receive([LINE(a)], '2026-12-02');
+      const bill = await g.billOf(r, '2026-12-08', { [a]: {} });
+      await invoiced(g, a, '2026-12-05', 4);
+      await cancel(g, bill);
+      return { receipt: r };
+    },
+  ],
+  [
+    'goods the bill put no VAT on',
+    null,
+    async (g, a) => {
+      const b = await g.item();
+      const r = await g.receive([LINE(b), LINE(a)], '2026-12-01');
+      await g.receive([LINE(a)], '2026-12-02');
+      const bill = await g.billOf(r, '2026-12-08', {
+        [b]: {},
+        [a]: { tax: null },
+      });
+      await invoiced(g, a, '2026-12-10', 4);
+      await cancel(g, bill);
+      return { receipt: r };
+    },
+  ],
+  [
+    'two lines at two prices',
+    'unknown',
+    async (g, a) => {
+      const r = await g.receive([LINE(a, 5), LINE(a, 5, 120000)], '2026-12-01');
+      const bill = await g.billOf(r, '2026-12-08', { [a]: {} });
+      await invoiced(g, a, '2026-12-10', 4);
+      await cancel(g, bill);
+      return { receipt: r };
+    },
+  ],
+  [
+    'goods moved before the first bill, then a bill for 5',
+    'unknown',
+    async (g, a) => {
+      const r = await g.receive([LINE(a)], '2026-12-01');
+      await g.move(a, '2026-12-02', 2);
+      const bill = await g.billOf(r, '2026-12-08', { [a]: {} });
+      await invoiced(g, a, '2026-12-10', 4);
+      await cancel(g, bill);
+      return { receipt: r, bills: 5 };
+    },
+  ],
+  [
+    'goods sent back to the supplier',
+    'unknown',
+    async (g, a) => {
+      const r = await g.receive([LINE(a)], '2026-12-01');
+      const bill = await g.billOf(r, '2026-12-08', { [a]: {} });
+      await invoiced(g, a, '2026-12-10', 4);
+      await cancel(g, bill);
+      await g.sendBack(await again(g, r), a, '2026-12-11', 2);
+      return { receipt: r };
+    },
+  ],
+  [
+    'other goods came and went after the kept sale',
+    'unknown',
+    async (g, a) => {
+      const r = await g.receive([LINE(a)], '2026-12-01');
+      const bill = await g.billOf(r, '2026-12-08', { [a]: {} });
+      await invoiced(g, a, '2026-12-10', 4);
+      await cancel(g, bill);
+      await g.ship(a, '2026-12-11', 6);
+      await g.receive([LINE(a, 2)], '2026-12-12');
+      await g.ship(a, '2026-12-13', 2);
+      return { receipt: r };
+    },
+  ],
+  [
+    'other goods, gone by its day but entered after the kept sale',
+    'unknown',
+    async (g, a) => {
+      const r = await g.receive([LINE(a)], '2026-12-01');
+      const bill = await g.billOf(r, '2026-12-08', { [a]: {} });
+      await invoiced(g, a, '2026-12-10', 4);
+      await cancel(g, bill);
+      await g.receive([LINE(a, 2)], '2026-11-20');
+      await g.ship(a, '2026-11-25', 2);
+      return { receipt: r };
+    },
+  ],
+  [
+    'other goods, gone when it was entered but dated after the kept sale',
+    'unknown',
+    async (g, a) => {
+      await g.receive([LINE(a, 2)], '2026-12-20');
+      await g.ship(a, '2026-12-25', 2);
+      const r = await g.receive([LINE(a)], '2026-12-01');
+      const bill = await g.billOf(r, '2026-12-08', { [a]: {} });
+      await invoiced(g, a, '2026-12-10', 4);
+      await cancel(g, bill);
+      return { receipt: r };
+    },
+  ],
+];
+for (const m of METHODS)
+  test(`${m}: what else stands in the way`, async (t) => {
+    for (const [what, said, books] of OTHERS) {
+      const g = await goods(m, 'household');
+      const a = await g.item();
+      const { receipt, rest, bills } = await books(g, a);
+      const d = rest
+        ? await beside(g, receipt, VAT, rest)
+        : await draft(g, await again(g, receipt), '2026-12-08');
+      if (bills) {
+        await d.items[0].set('quantity', bills);
+        await d.items[0].set('rate', g.fyo.pesa(100000));
+        await d.sync();
+      }
+      const note = await keptVatNote(d);
+      t.deepEqual(
+        note && [note.amount, note.unknown],
+        said && [null, true],
+        `${what}: ${said ?? 'no note'}`
+      );
+      await d.submit();
+      t.ok(
+        (await split(g, d.name!)).every((x) => x[5] === undefined),
+        `${what}: posted as before`
+      );
+      t.ok((await g.tie()).ties, `${what}: it ties`);
+    }
+  });
+
+for (const m of METHODS)
+  test(`${m}: billed beyond what came in: as before, and it says so`, async (t) => {
+    const g = await goods(m, 'household');
+    const a = await g.item();
+    const r = await g.receive([LINE(a)], '2026-12-01');
+    const first = await g.billOf(r, '2026-12-08', { [a]: {} });
+    await invoiced(g, a, '2026-12-10', 4);
+    await cancel(g, first);
+    const d = await draft(g, await again(g, r), '2026-12-08');
+    await d.items[0].set('quantity', 12);
+    await d.items[0].set('rate', g.fyo.pesa(100000));
+    await d.sync();
+    const note = await keptVatNote(d);
+    t.deepEqual([note?.amount, note?.unknown], [null, true]);
+    t.ok((await split(g, d.name)).every((x) => x[5] === undefined));
+  });
+
+for (const m of METHODS)
+  test(`${m}: a bill that an older version posted is read as it posted`, async (t) => {
+    const g = await goods(m, 'household');
+    const a = await g.item();
+    const r = await g.receive([LINE(a)], '2026-12-01');
+    const first = await g.billOf(r, '2026-12-08', { [a]: {} });
+    await invoiced(g, a, '2026-12-10', 4);
+    await cancel(g, first);
+    // It didn't look for a cancelled bill's VAT.
+    const seen = async (vatPostedTo: string | null) =>
+      await g.fyo.db.update('PurchaseInvoice', {
+        name: first.name!,
+        vatPostedTo,
+      });
+    await seen(null);
+    const old = await g.billOf(await again(g, r), '2026-12-08', { [a]: {} });
+    await seen('Cost');
+    t.deepEqual(await split(g, old.name!), [
+      [a, 10, 6, 60000, 40000, undefined],
+    ]);
+    t.deepEqual(
+      (await gonePartsOf(g.fyo, r.name!)).map((p) => [p.units, p.amount.float]),
+      [[4, 40000]]
+    );
+  });
+
+for (const m of METHODS)
+  test(`${m}: no sale is cancelled under a bill that put it right`, async (t) => {
+    for (const tax of [VAT, null])
+      for (const which of ['kept', 'between'] as const) {
+        const g = await goods(m, 'household');
+        const a = await g.item();
+        const r = await g.receive([LINE(a, 9)], '2026-12-01');
+        const first = await g.billOf(r, '2026-12-03', { [a]: {} });
+        const kept = await invoiced(g, a, '2026-12-05', 3);
+        await cancel(g, first);
+        const between = await g.ship(a, '2026-12-06', 2);
+        const bill = await g.billOf(await again(g, r), '2026-12-03', {
+          [a]: { tax },
+        });
+        if (which === 'kept') {
+          const [i] = (await g.fyo.db.getAllRaw('SalesInvoice', {
+            fields: ['name'],
+          })) as Any[];
+          await (await fresh(g, 'SalesInvoice', i.name)).cancel();
+        }
+        const name = (which === 'kept' ? kept : between).name!;
+        const what = `${tax ?? 'no VAT'}, ${which}`;
+        const books = async () =>
+          (await g.worth(a)) as unknown as Record<string, unknown>;
+        const before = JSON.stringify(await books());
+        try {
+          await (await fresh(g, 'Shipment', name)).cancel();
+          t.fail(`${what}: cancelled`);
+        } catch (e) {
+          const { message } = e as Error;
+          t.ok(
+            message.startsWith(
+              `${name} can't be cancelled while ${bill.name!} stands: ${
+                tax
+                  ? "the VAT on it is part of the goods' cost"
+                  : `${bill.name!} also corrected a cancelled bill's VAT in the goods' cost, and that correction was put where ${name} says the goods went.`
+              }`
+            ),
+            `${what}: ${message}`
+          );
+        }
+        t.equal(JSON.stringify(await books()), before, `${what}: no change`);
+        // The way out: the bill first.
+        await cancel(g, bill);
+        await (await fresh(g, 'Shipment', name)).cancel();
+        t.ok((await g.tie()).ties, `${what}: it ties`);
+      }
+  });
 
 test('the note: on the draft, its request and its approval', async (t) => {
   const g = await goods('FIFO', 'household');
@@ -328,6 +631,7 @@ test('less VAT than the cancelled bill: it says the cost of sales goes down', as
     ['8% for 10%', 'VAT-8-IN', 0, '8,000'],
     ['the same VAT', VAT, 0, null],
     ['goods used in between', 'VAT-8-IN', 1, null],
+    ['goods used in between, no VAT', null, 1, null],
   ] as const) {
     const g = await goods('FIFO', 'household');
     const a = await g.item();

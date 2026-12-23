@@ -334,9 +334,36 @@ export const cases: [
       { sale: 4, date: '2026-12-11' },
       { bill: { tax: 'VAT-8-IN' } },
     ],
-    null,
+    { 1561: 0 },
     7,
     33333,
+  ],
+  // Each document rounds its own cost, and nothing is left to take the rest.
+  ...[59272, 10007].map((rate): typeof cases[number] => [
+    `none left of 6 at ${rate}`,
+    [
+      { sale: 3, date: '2026-12-03' },
+      { bill: { date: '2026-12-04' } },
+      { sale: 1, date: '2026-12-06', invoiced: true },
+      { sale: 1, date: '2026-12-08', invoiced: true },
+      'cancel',
+      { sale: 1, date: '2026-12-09', invoiced: true },
+      { bill: { date: '2026-12-04' } },
+    ],
+    { 1561: 0 },
+    6,
+    rate,
+  ]),
+  [
+    'without VAT, all sold in between',
+    [
+      B,
+      KEPT,
+      'cancel',
+      { sale: 6, date: '2026-12-11' },
+      { bill: { tax: null } },
+    ],
+    { 632: 1000000, 1561: 0 },
   ],
   [
     'the rest is sold after',

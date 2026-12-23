@@ -10,6 +10,9 @@
  * discount followed the goods: that one has the part of all goods that had
  * left on the cost of goods sold, and they would come back at the full price.
  * A document posted after the bill was not read by it, whatever its date.
+ *
+ * Issue 330: also a bill without either, when it put right what a cancelled
+ * one left in the cost of a sale: those amounts follow the goods as well.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -41,12 +44,17 @@ export interface VatReader extends LaterDocument {
   /** `stays` says itself what to cancel first. */
   told?: boolean;
   /** What of it was put where the goods had gone. */
-  puts: ('VAT' | 'discount')[];
+  puts: Puts[];
 }
+type Puts = 'VAT' | 'discount' | typeof CORRECTION;
+/** Issue 330: what a bill without VAT of its own put there. */
+export const CORRECTION = "correction of a cancelled bill's VAT";
+/** `corrects`: nothing of its own, only that. */
+type PutLine = ReceiptLineDiscount & { corrects?: boolean };
 
 /** What one question reads more than once. */
 export interface VatReadersMemo {
-  lines: Map<string, ReceiptLineDiscount[]>;
+  lines: Map<string, PutLine[]>;
   entries: Map<string, ValuedEntry[]>;
   /** What each bill read, by its name and items, as the ledger is. */
   read: Map<string, Set<string>>;
@@ -212,7 +220,10 @@ export async function vatReaders(
           reads,
           puts: [
             ...(own.some((l) => l.raised) ? ['VAT' as const] : []),
-            ...(own.some((l) => !l.raised) ? ['discount' as const] : []),
+            ...(own.some((l) => !l.raised && !l.corrects)
+              ? ['discount' as const]
+              : []),
+            ...(own.every((l) => l.corrects) ? [CORRECTION as Puts] : []),
           ],
           stays: stays?.why ?? null,
           ...(stays?.told ? { told: true } : {}),
@@ -282,23 +293,36 @@ async function linesOf(
   fyo: Fyo,
   name: string,
   memo: VatReadersMemo
-): Promise<ReceiptLineDiscount[]> {
+): Promise<PutLine[]> {
   const known = memo.lines.get(name);
   if (known) return known;
   const doc = (await fyo.doc.getDoc(
     ModelNameEnum.PurchaseInvoice,
     name
   )) as Invoice;
-  let lines = (await receiptLineDiscounts(doc)).filter(
+  let lines: PutLine[] = (await receiptLineDiscounts(doc)).filter(
     (l) => l.raised || !l.discount.isZero()
   );
-  // One posted before issue 221 left its discount on 3389.
-  if (
-    lines.length &&
-    !doc.isReturn &&
-    !(await receiptDiscountParts(doc)).length
-  )
-    lines = [];
+  if (!doc.isReturn) {
+    const parts = await receiptDiscountParts(doc);
+    // One posted before issue 221 left its discount on 3389.
+    if (!parts.length) lines = [];
+    const zero = fyo.pesa(0);
+    for (const p of parts)
+      if (p.outs?.length && !lines.some((l) => l.index === p.index))
+        lines.push({
+          index: p.index,
+          row: p.row,
+          item: p.item,
+          quantity: p.units,
+          beforeDiscount: zero,
+          posted: zero,
+          discount: zero,
+          vat: zero,
+          raised: false,
+          corrects: true,
+        });
+  }
   memo.lines.set(name, lines);
   return lines;
 }
