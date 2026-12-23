@@ -6,4 +6,3 @@
   - **A return waiting for approval** that would now post something else has to be asked for again.
   - **Goods sold in an earlier year:** their part goes on the cost of the year in which the goods went back.
   - **Returns posted before** stay as they are. Month end now names the right amounts for them at average cost too; it called the wrong ones right.
-  - **A debit note entered before these goods go back:** they still go back as before. Ask your accountant about what is left on 3389 or, at average cost, on the stock account.

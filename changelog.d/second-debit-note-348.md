@@ -1,0 +1,9 @@
+### Fixed
+
+- **Vietnam: a supplier's debit note takes the VAT only off goods that have it** (Refs #348). When you used some goods of a bill in the business and sold others, a second debit note took the VAT off the used goods again. One debit note could do it too, when the used goods never had the bill's VAT. The cost of the used goods got too low, and the cost of goods sold too high by the same amount. It is the same for a discount on the goods, the other way round.
+  - **Example:** 10 come in at 100,000 đồng with 10% VAT you can't deduct, 2 are used, 8 are sold, and the supplier gives you two debit notes for 3 each. The used goods cost 200,000 đồng and the sold ones 840,000 đồng, as with one note for 6. It was 180,000 and 860,000.
+  - **Debit notes posted before** stay as they are. The profit is right when the goods were a cost of the same year. If they went into an asset, such as construction or prepaid costs, the profit is wrong by the same amount: ask your accountant.
+  - **A delivery billed for a part, with a debit note:** when the other goods go back to the supplier, or the supplier bills them, the VAT now goes on the goods you keep, as without the debit note. Pacioli used to refuse that bill. Goods that are gone or were never billed get the bill's VAT first; those that the debit note took off while they were in stock still have theirs. Still refused: a bill for both kinds of goods at another VAT or discount than the first bill's.
+  - **Month end** now checks these deliveries by the goods each debit note was for. It named wrong amounts for some.
+  - **Goods the debit note took off while they were in stock, and that you then sold:** when they neither go back nor are billed again, their VAT stays in the cost and on goods received, not yet invoiced (3389), as before. Ask your accountant.
+  - **A debit note or goods return waiting for approval** that would now post something else has to be asked for again.
