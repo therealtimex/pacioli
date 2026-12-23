@@ -571,7 +571,12 @@ test('#287 2b: a request the owner’s own change made out of date', async (t) =
     checkCurrent: true,
   });
   t.equal(state.staleBecause, 'posts its VAT to be deducted');
-  await c.discard(other.name);
+  const gone = await c.discard(other.name);
+  t.deepEqual(
+    gone.lapsed.map((x: Any) => [x.id, x.kind]),
+    [[batch.id, 'batch']],
+    'the batch that can no longer post it lapses, and is named'
+  );
   t.equal(
     await c.fyo.db.exists(PI, other.name),
     false,
