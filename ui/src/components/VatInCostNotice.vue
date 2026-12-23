@@ -4,7 +4,9 @@
  * company that can't deduct it (agent-tools/vatInCost.ts). Display only:
  * Approve stays.
  *
- * Why, and how much. Then only what needs someone: goods that would leave an
+ * Why, and how much. Then only what needs someone: VAT the company has to pay
+ * to the tax office itself (issue 351; also on the posted bill, there a plain
+ * note, as it stays for good: Product/UX); goods that would leave an
  * amount on goods received not yet invoiced (3389), each with the way that
  * clears it, and VAT on goods that left in an earlier financial year. A batch
  * has one notice: the total once, then the bills that need something.
@@ -29,7 +31,7 @@ const props = defineProps<{
   notes: Named[];
   currency: string | null;
   /** On the draft's own page nothing is there to reject. */
-  context: 'approval' | 'batch' | 'draft';
+  context: 'approval' | 'batch' | 'draft' | 'posted';
   /** The request's: only a waiting one can be rejected. */
   status?: string;
 }>();
@@ -89,6 +91,10 @@ function leftText(l: Left): string {
   );
 }
 const said = (n: Named) => [
+  // Issue 351: said first, as nothing else tells the owner to declare it.
+  ...(n.selfOwed
+    ? [t('vatInCost.selfOwed', { vat: amt(n.selfOwed, props.currency) })]
+    : []),
   ...n.left.map(leftText),
   ...(n.earlierYear
     ? [
@@ -140,7 +146,7 @@ async function showAll() {
 
 <template>
   <Notice
-    :level="open.length ? 'attention' : 'note'"
+    :level="open.length && context !== 'posted' ? 'attention' : 'note'"
     :title="t('vatInCost.title')"
     data-test="vat-in-cost"
   >

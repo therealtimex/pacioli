@@ -676,11 +676,14 @@ export async function draftPeriod(
     const onSale = await vatOnDirectSaleNote(drafted);
     const notes = [
       t.documentType === 'JournalEntry' ? null : await vatCutNote(drafted),
-      // Issue 287: VAT on 133, or a bill that leaves something on 3389.
+      // Issue 287: VAT on 133, or a bill that leaves something on 3389 or has
+      // VAT that the company owes itself (issue 351).
       await vatNotDeductedNote(drafted),
       // Issue 321: VAT on a sale of a company that pays it on revenue.
       onSale && { message: [onSale.message, ...onSale.steps].join(' ') },
-      inCost?.left.length || inCost?.earlierYear ? inCost : null,
+      inCost?.left.length || inCost?.earlierYear || inCost?.selfOwed
+        ? inCost
+        : null,
     ].filter((n): n is NonNullable<typeof n> => n !== null);
     return {
       template: t.name,

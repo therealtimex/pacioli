@@ -845,6 +845,8 @@ export interface VatInCost {
   group: number | null;
   /** The bill's VAT, in the company's currency. */
   amount: string;
+  /** Issue 351: what of it the company pays to the tax office itself. */
+  selfOwed: string | null;
   /** Goods that would leave something on 3389. */
   left: {
     item: string;

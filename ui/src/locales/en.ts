@@ -866,6 +866,8 @@ export default language({
       'VAT in the cost',
     'vatInCost.is':
       'The VAT on this bill, {amount}, is part of the cost.',
+    'vatInCost.selfOwed':
+      '{vat} of this is VAT that you have to pay to the tax office yourself; the supplier didn’t charge it. You can’t deduct it, so it is part of the cost. If it isn’t declared yet, ask your accountant on which return to declare it, and by when.',
     'vatInCost.isMany':
       'The VAT on these {count} bills, {amount} in all, is part of the cost.',
     'vatInCost.priceMore':

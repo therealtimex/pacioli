@@ -1019,6 +1019,8 @@ export interface VatInCostView {
   date: string;
   /** The bill's VAT, all of it in the cost. */
   amount: string;
+  /** Issue 351: what of it the company pays to the tax office itself. */
+  selfOwed: string | null;
   /** Goods that would leave something on 3389, each with its way out. */
   left: {
     item: string;

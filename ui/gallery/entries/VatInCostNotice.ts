@@ -9,6 +9,7 @@ const NOTE: VatInCost = {
   who: 'micro',
   group: 2,
   amount: '1200000.00',
+  selfOwed: null,
   left: [],
   earlierYear: null,
 };
@@ -24,7 +25,7 @@ const left = (o: Partial<Left> = {}): Left => ({
 const show =
   (
     notes: Partial<VatInCost>[] = [{}],
-    context: 'approval' | 'batch' | 'draft' = 'approval',
+    context: 'approval' | 'batch' | 'draft' | 'posted' = 'approval',
     lang?: 'vi' | 'pl',
     status = 'pending'
   ) =>
@@ -68,7 +69,7 @@ export default defineEntry({
   group: 'Document',
   source: 'VatInCostNotice.vue',
   about:
-    'On a purchase invoice draft, its approval and its batch, in Vietnam: a micro-enterprise paying VAT on revenue, a household business or a landlord can’t deduct VAT, so the bill’s VAT is part of the cost (issue 287). A plain note, unless goods would leave an amount on goods received not yet invoiced (3389), or left in an earlier financial year: then each has the way that clears it. A batch has one notice, with only the bills that need something. The person can still approve.',
+    'On a purchase invoice draft, its approval and its batch, in Vietnam: a micro-enterprise paying VAT on revenue, a household business or a landlord can’t deduct VAT, so the bill’s VAT is part of the cost (issue 287). A plain note, unless goods would leave an amount on goods received not yet invoiced (3389), or left in an earlier financial year, or the company has to pay some of the VAT to the tax office itself (issue 351, said on the posted bill too): then each has the way that clears it. A batch has one notice, with only the bills that need something. The person can still approve.',
   states: [
     {
       id: 'default',
@@ -81,6 +82,24 @@ export default defineEntry({
       kind: 'other',
       label: 'The receipt has another price',
       render: show([{ left: [left()] }]),
+    },
+    {
+      id: 'self-owed',
+      kind: 'other',
+      label: 'A service from abroad, on the posted bill',
+      render: show([{ selfOwed: '1200000.00' }], 'posted'),
+    },
+    {
+      id: 'self-owed-vi',
+      kind: 'long',
+      label: 'A service from abroad, Vietnamese',
+      render: show([{ selfOwed: '1200000.00' }], 'posted', 'vi'),
+    },
+    {
+      id: 'self-owed-pl',
+      kind: 'long',
+      label: 'A service from abroad, Polish',
+      render: show([{ selfOwed: '1200000.00' }], 'posted', 'pl'),
     },
     {
       id: 'every',

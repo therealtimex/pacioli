@@ -960,6 +960,8 @@ export default language({
       'VAT w koszcie',
     'vatInCost.is':
       'VAT z tej faktury, {amount}, jest częścią kosztu.',
+    'vatInCost.selfOwed':
+      'Z tego {vat} to VAT, który firma sama musi zapłacić urzędowi skarbowemu; dostawca go nie naliczył. Nie można go odliczyć, więc jest częścią kosztu. Jeśli nie został jeszcze zadeklarowany, zapytaj księgowego, w której deklaracji i do kiedy go wykazać.',
     'vatInCost.isMany':
       'VAT z tych faktur ({count}), razem {amount}, jest częścią kosztu.',
     'vatInCost.priceMore':

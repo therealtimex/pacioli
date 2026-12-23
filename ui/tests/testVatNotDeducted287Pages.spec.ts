@@ -72,6 +72,7 @@ const BILL = {
   incomeTax: true,
   date: '2026-08-05',
   amount: '1200000.00',
+  selfOwed: null as string | null,
   left: [] as Any[],
   earlierYear: null as string | null,
   message: 'for the agent',
@@ -222,6 +223,7 @@ async function open(
     first: text('vat-in-cost-first'),
     more: text('vat-in-cost-all'),
     notices: m.byTest('vat-in-cost').length,
+    level: String(m.one('vat-in-cost')?.props['data-level']),
   };
   m.unmount();
   return { ...said, cost };
@@ -342,6 +344,16 @@ test('a bill: its VAT is in the cost, and only what needs someone', async (t) =>
   t.ok(cost?.said?.includes('(tax group 2)'));
   t.ok(/1[.,]200[.,]000.* is part of the cost\.$/.test(cost?.said ?? ''));
   t.deepEqual([cost?.left, cost?.first], [[], null], 'nothing to do');
+  // Issue 351: what the company has to pay to the tax office itself.
+  const owed = await note({ selfOwed: '100000.00' });
+  t.equal(owed.cost?.left.length, 1);
+  t.ok(
+    /^100[.,]000.* pay to the tax office yourself/.test(
+      owed.cost?.left[0] ?? ''
+    ),
+    owed.cost?.left[0]
+  );
+  t.equal(owed.cost?.first, null, 'nothing to reject');
 
   const says = async (l: Any, status: Any = {}) =>
     (await note({ left: [left(l)] }, status)).cost;
@@ -453,6 +465,19 @@ test('a draft’s own page has nothing to reject, and none once posted', async (
     c('approved')
   );
   t.notOk((await page('Submitted', bill)).cost, 'posted: none');
+  // Issue 351: but for VAT the company has to pay to the tax office itself.
+  const owed = { vatInCost: { ...BILL, selfOwed: '100000.00' } };
+  const [draft, posted] = [
+    (await page('Draft', owed)).cost,
+    (await page('Submitted', owed)).cost,
+  ];
+  t.deepEqual(posted?.left, draft?.left, 'the same words once posted');
+  t.equal(posted?.left.length, 1);
+  t.deepEqual(
+    [draft?.level, posted?.level],
+    ['attention', 'note'],
+    'plain once posted: it stays there for good'
+  );
   t.end();
 });
 

@@ -21,6 +21,9 @@
  *     receipt has the VAT in its price, so this bill clears them by itself;
  *   - `priceAgain` (issue 343): goods billed again after a debit note, at
  *     another price than their receipt: they keep their first price.
+ * - `selfOwed` (issue 351): the part that the company has to pay to the tax
+ *   office itself. Also on the posted bill, less its debit notes: nothing
+ *   else says it there.
  * - `earlierYear`: VAT on goods that left in an earlier financial year. It
  *   would be this year's cost, so the owner asks the accountant.
  *
@@ -29,8 +32,10 @@
 import type { Doc } from 'fyo/model/doc';
 import type { Fyo } from 'fyo';
 import type { Money } from 'pesa';
+import { foreignBaseAmounts } from 'models/baseModels/Invoice/foreignInvoice';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { vatDayOf, vatInCostOf } from 'models/baseModels/Invoice/vatInCost';
+import { accountSideOf } from 'models/baseModels/Tax/taxSide';
 import { fiscalYearOf, previousFiscalYear } from 'models/fiscalYear';
 import { billedAgainBy, openUnits } from 'models/inventory/billedAgain';
 import {
@@ -43,8 +48,9 @@ import {
   receiptLineAmounts,
   receivedNotBilledAccount,
 } from 'models/inventory/receiptDiscount';
-import { receiptRatesOf } from 'models/inventory/valuation';
+import { decimalsOf, receiptRatesOf } from 'models/inventory/valuation';
 import { ModelNameEnum } from 'models/types';
+import { roundHalfAwayFromZero } from 'utils/currency';
 import { dateToISO, moneyToString } from './money';
 import { NoDeduction, noDeductionOn, whyNoDeduction } from './vatNotDeducted';
 
@@ -68,6 +74,11 @@ export interface VatInCostNote extends NoDeduction {
   date: string;
   /** The bill's VAT, in the company's currency. */
   amount: string;
+  /**
+   * Issue 351: the part of it that the company has to pay to the tax office
+   * itself, such as on a service from abroad; null when there is none.
+   */
+  selfOwed: string | null;
   left: VatLeft[];
   earlierYear: string | null;
   /** The agent's words. */
@@ -523,16 +534,67 @@ function leftWords(l: VatLeft): string {
   }`;
 }
 
+/** What a bill's own tax rows put on the output VAT account (33311) below zero. */
+async function reverseChargeOf(invoice: Invoice): Promise<Money> {
+  const fx = invoice.isMultiCurrency ? foreignBaseAmounts(invoice) : null;
+  let owed = invoice.fyo.pesa(0);
+  for (const [j, row] of (invoice.taxes ?? []).entries())
+    if (
+      Number(row.rate) < 0 &&
+      (await accountSideOf(invoice.fyo, row.account)) === 'sales'
+    )
+      owed = owed.sub(
+        fx?.taxes[j] ?? row.amount!.mul(invoice.exchangeRate ?? 1)
+      );
+  return owed;
+}
+
+/**
+ * Issue 351: how much of the VAT in the cost the company owes itself, less
+ * what the bill's posted debit notes took back. Null when nothing is left.
+ */
+async function selfOwedOf(
+  invoice: Invoice,
+  inCost: Money
+): Promise<Money | null> {
+  const { fyo } = invoice;
+  const own = await reverseChargeOf(invoice);
+  if (!own.isPositive() || own.isZero()) return null;
+  const notes = invoice.submitted
+    ? ((await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+        fields: ['name'],
+        filters: { returnAgainst: invoice.name!, ...LIVE },
+      })) as { name: string }[])
+    : [];
+  let left = own;
+  for (const { name } of notes)
+    left = left.add(
+      await reverseChargeOf(
+        (await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, name)) as Invoice
+      )
+    );
+  if (own.gt(inCost))
+    left = roundHalfAwayFromZero(inCost.mul(left).div(own), decimalsOf(fyo));
+  return left.isPositive() && !left.isZero() ? left : null;
+}
+
 /** The note on a draft; null when no VAT of it is in the cost. */
-export async function vatInCostNote(doc: Doc): Promise<VatInCostNote | null> {
+export async function vatInCostNote(
+  doc: Doc,
+  /** A posted bill too, when it has VAT that the company owes itself. */
+  posted = false
+): Promise<VatInCostNote | null> {
   if (
     doc.schemaName !== ModelNameEnum.PurchaseInvoice ||
-    doc.submitted ||
+    (doc.submitted && !posted) ||
     doc.cancelled ||
     doc.isReturn
   )
     return null;
   const invoice = doc as Invoice;
+  // An ordinary posted bill has nothing to say: known before anything loads.
+  if (doc.submitted && !(invoice.taxes ?? []).some((r) => Number(r.rate) < 0))
+    return null;
   const inCost = await vatInCostOf(invoice);
   if (!inCost) return null;
   const amount = [...inCost.shares.values()].reduce(
@@ -543,23 +605,33 @@ export async function vatInCostNote(doc: Doc): Promise<VatInCostNote | null> {
   if (amount.isZero() || !date) return null;
   const who = await noDeductionOn(doc.fyo, date);
   if (!who) return null;
-  const left = await leftOf(invoice);
-  const earlier = await earlierYearOf(invoice);
+  const selfOwed = await selfOwedOf(invoice, amount);
+  if (doc.submitted && !selfOwed) return null;
+  const left = doc.submitted ? [] : await leftOf(invoice);
+  const earlier = doc.submitted ? null : await earlierYearOf(invoice);
   const note = {
     ...who,
     date,
     amount: moneyToString(amount),
+    selfOwed: selfOwed ? moneyToString(selfOwed) : null,
     left,
     earlierYear: earlier ? moneyToString(earlier) : null,
   };
   return {
     ...note,
     message: [
-      `${whyNoDeduction(
-        note
-      )} The bill keeps its VAT as the supplier printed it; ${
-        note.amount
-      } posts to the cost, not to 133.`,
+      `${whyNoDeduction(note)} ${
+        selfOwed?.eq(amount)
+          ? 'The bill keeps its VAT'
+          : 'The bill keeps its VAT as the supplier printed it'
+      }; ${note.amount} ${doc.submitted ? 'is in' : 'posts to'} the cost, not ${
+        doc.submitted ? 'on' : 'to'
+      } 133.`,
+      ...(note.selfOwed
+        ? [
+            `${note.selfOwed} of it is VAT that the company has to pay to the tax office itself; the supplier didn't charge it. If it isn't declared yet, tell the owner to ask the accountant on which return to declare it, and by when.`,
+          ]
+        : []),
       ...left.map(leftWords),
       ...(left.some((l) => ['price', 'notTied', 'billed'].includes(l.kind))
         ? [AGAIN]
@@ -577,6 +649,6 @@ export async function vatInCostNote(doc: Doc): Promise<VatInCostNote | null> {
 export async function vatInCostField(
   doc: Doc
 ): Promise<{ vatInCost?: VatInCostNote }> {
-  const note = await vatInCostNote(doc);
+  const note = await vatInCostNote(doc, true);
   return note ? { vatInCost: note } : {};
 }

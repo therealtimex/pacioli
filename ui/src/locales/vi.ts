@@ -833,6 +833,8 @@ export default language({
       'Thuế GTGT tính vào chi phí hoặc giá gốc',
     'vatInCost.is':
       'Thuế GTGT của hóa đơn này, {amount}, được tính vào chi phí hoặc giá gốc.',
+    'vatInCost.selfOwed':
+      'Trong đó {vat} là thuế GTGT mà bạn phải tự nộp cho cơ quan thuế; nhà cung cấp không thu khoản này. Bạn không được khấu trừ nên số đó được tính vào chi phí hoặc giá gốc. Nếu chưa kê khai, hãy hỏi kế toán phải khai trên tờ khai nào và hạn nộp.',
     'vatInCost.isMany':
       'Thuế GTGT của {count} hóa đơn này, tổng cộng {amount}, được tính vào chi phí hoặc giá gốc.',
     'vatInCost.priceMore':

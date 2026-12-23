@@ -537,11 +537,11 @@ const printing = printState();
       />
       <!-- Issue 287: a bill's VAT that is part of the cost. -->
       <VatInCostNotice
-        v-if="state === 'draft' && vatInCost"
+        v-if="vatInCost && (state === 'draft' || vatInCost.selfOwed)"
         :notes="[vatInCost]"
         :status="approvedAlready ? 'approved' : undefined"
         :currency="session.company?.currency ?? null"
-        context="draft"
+        :context="state === 'draft' ? 'draft' : 'posted'"
       />
       <!-- Issue 287: VAT on 133 this company can't deduct. -->
       <VatNotDeductedNotice
