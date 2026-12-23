@@ -396,6 +396,42 @@ test('#97 item 1: a live total from the first item, the last pricing wins, Sale 
   await settle();
 });
 
+test('issue 327: a coupon with no use left is said beside the total', async (t) => {
+  const restore = withWindow();
+  const answer = pricedAt('115000');
+  const page = await mountPage(path.join(pages, 'Till.vue'), {
+    route: '/till',
+    mocks: mocks(
+      'en',
+      tillApi(async () => ({
+        priced: {
+          ...answer.priced,
+          coupon: {
+            code: 'TWICE',
+            applied: false,
+            message: 'the server’s words',
+            limit: { limit: 2, used: 1, held: 1 },
+          },
+        },
+      }))
+    ),
+  });
+  try {
+    await scanTea(page);
+    await timers.past();
+    await settle();
+    t.equal(
+      page.text('till-coupon-refused'),
+      'Coupon TWICE was not applied: it allows 2 uses; 1 has been used, and 1 is held by a sale waiting at a till. The price is without it.',
+      'before the customer pays'
+    );
+  } finally {
+    page.unmount();
+    restore();
+  }
+  await settle();
+});
+
 test('#97 item 2: on a phone the total and Sale stay in a bar at the bottom', async (t) => {
   const restore = withWindow();
   const page = await mountPage(path.join(pages, 'Till.vue'), {

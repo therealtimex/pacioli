@@ -475,6 +475,18 @@ export interface ReplacementView extends DocumentFacts {
 /* A single approval (APR-…)                                           */
 /* ------------------------------------------------------------------ */
 
+/** Issue 327: till/couponUses' CouponShort, with the agent's words. */
+export interface CouponShortView {
+  code: string;
+  limit: number;
+  used: number;
+  sales: string[];
+  elsewhere: number;
+  raiseTo: number;
+  approved?: true;
+  message: string;
+}
+
 /** #86 S3-5: a pricing drift line as facts (pricingApply's DriftFact). */
 /** core2 r167: an account as the Vietnamese pages name it. */
 export interface VnAccountNameView {
@@ -1555,6 +1567,11 @@ export interface BatchView {
     /** core r125b (#118): status `close out of date` carries it. */
     closingStale?: ClosingStaleView;
   }[];
+  /**
+   * Issue 327: a till session's coupons with fewer uses left than its waiting
+   * sales need, so that posting would refuse one (till/couponUses).
+   */
+  couponsShort?: CouponShortView[];
   /**
    * Issue 263: the totals' debit less credit, only when the server has
    * proved payments' rounding is all of it: each one's exact rows balance. Read each

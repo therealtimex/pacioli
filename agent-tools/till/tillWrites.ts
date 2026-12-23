@@ -76,6 +76,8 @@ import {
   tillReturnSourceView,
 } from './tillViews';
 import { serialized } from '../invoke';
+import { couponUsesOf, hasUseLeft } from 'models/couponUses';
+import { CouponLimit, couponLimitOf, couponLimitWords } from './couponUses';
 import { dateFromISO, moneyToString } from '../money';
 import { AgentCallStore, CallHandle, hashRequest } from '../store';
 import { vatCutAtTill } from '../vatCut';
@@ -656,7 +658,7 @@ async function buildSaleInvoice(
   session: Row,
   body: Record<string, unknown>,
   actor: TillActor | undefined
-): Promise<Doc> {
+): Promise<{ inv: Doc; couponLimit: CouponLimit | null }> {
   const date = body.soldAt
     ? String(body.soldAt).slice(0, 10)
     : await today(fyo);
@@ -683,13 +685,19 @@ async function buildSaleInvoice(
     if (l.discountPercent !== undefined)
       await row.set('itemDiscountPercent', Number(l.discountPercent));
   }
-  if (body.coupon)
-    await inv.append('coupons', { coupons: String(body.coupon) });
+  // Issue 327: a row added whole isn't validated, so its uses are counted
+  // here, for the price and again for the sale, in its own transaction.
+  let couponLimit: CouponLimit | null = null;
+  if (body.coupon) {
+    const uses = await couponUsesOf(fyo, String(body.coupon), inv.name);
+    if (uses && !hasUseLeft(uses)) couponLimit = couponLimitOf(uses);
+    else await inv.append('coupons', { coupons: String(body.coupon) });
+  }
   if (body.redeemLoyaltyPoints) {
     await inv.set('redeemLoyaltyPoints', true);
     await inv.set('loyaltyPoints', Number(body.redeemLoyaltyPoints));
   }
-  return inv;
+  return { inv, couponLimit };
 }
 
 /**
@@ -702,7 +710,12 @@ async function buildSaleInvoice(
  * as posted, less that tax (getCarvedTotalDiscount,
  * getPostedLoyaltyValue); otherwise the stated amounts, as before.
  */
-async function pricedOf(fyo: Fyo, inv: Doc, coupon: unknown) {
+async function pricedOf(
+  fyo: Fyo,
+  inv: Doc,
+  coupon: unknown,
+  couponLimit: CouponLimit | null
+) {
   const invoice = inv as Invoice;
   await invoice.loadTaxBase();
   const lines = (inv.items as Doc[]).map((r) => ({
@@ -732,7 +745,11 @@ async function pricedOf(fyo: Fyo, inv: Doc, coupon: unknown) {
           applied: applied.includes(String(coupon)),
           message: applied.includes(String(coupon))
             ? null
-            : 'not applied (its rule, dates, amount or use limit)',
+            : couponLimit
+            ? couponLimitWords(couponLimit)
+            : 'not applied (its rule, dates or amount)',
+          // Issue 327: no use of it is left, as facts for the page.
+          ...(couponLimit ? { limit: couponLimit } : {}),
         }
       : null,
     loyalty:
@@ -758,14 +775,14 @@ export async function priceSale(
   return serialized(async () => {
     const s = await sessionRow(fyo, session);
     const priced = await dryRun(fyo, async () => {
-      const inv = await buildSaleInvoice(fyo, s, body, actor);
+      const { inv, couponLimit } = await buildSaleInvoice(fyo, s, body, actor);
       // #120 L17: refused as the sale would be, so the cashier is stopped
       // before taking payment (the sale's own check stays).
       refuseCustomerAccounting(fyo, inv, { sale: true });
       await refuseTaxSide(inv);
       await inv.sync();
       refuseTillFreeItems(inv);
-      return await pricedOf(fyo, inv, body.coupon);
+      return await pricedOf(fyo, inv, body.coupon, couponLimit);
     });
     return { priced };
   });
@@ -925,7 +942,12 @@ export async function recordSale(
       const tendered = given !== null ? units(fyo, given) : cashPaid;
       const change = tendered.sub(cashPaid);
       const out = await withDbTransaction(fyo, async () => {
-        const inv = await buildSaleInvoice(fyo, s, body, actor);
+        const { inv, couponLimit } = await buildSaleInvoice(
+          fyo,
+          s,
+          body,
+          actor
+        );
         // #120 L17: the lines' codes are known once built, and nothing is
         // saved yet: the invoice's save is the sale's first write.
         // Not caught: a pricing rule's free item, added at save (beforeSync).
@@ -934,6 +956,14 @@ export async function recordSale(
         await inv.sync();
         refuseTillFreeItems(inv);
         const total = inv.grandTotal as Money;
+        // Issue 327: the last use was taken since the price was shown.
+        const code = String(body.coupon);
+        const lost = couponLimit && {
+          words: ` Coupon ${code} was not applied: ${couponLimitWords(
+            couponLimit
+          )}`,
+          details: { coupon: { code, applied: false, limit: couponLimit } },
+        };
         if (
           body.expectedGrandTotal !== undefined &&
           !total.eq(units(fyo, String(body.expectedGrandTotal)))
@@ -942,8 +972,10 @@ export async function recordSale(
             'PRICE_CHANGED',
             `The total is ${moneyToString(total)}, not ${String(
               body.expectedGrandTotal
-            )} as shown: price the sale again. Nothing was recorded.`,
-            { grandTotal: moneyToString(total) }
+            )} as shown: price the sale again. Nothing was recorded.${
+              lost?.words ?? ''
+            }`,
+            { grandTotal: moneyToString(total), ...lost?.details }
           );
         }
         const paid = payments.reduce(
@@ -957,8 +989,10 @@ export async function recordSale(
               paid
             )}, not the total ${moneyToString(
               total
-            )} (cash net of change). Nothing was recorded.`,
-            { field: 'payments' }
+            )} (cash net of change). Nothing was recorded.${
+              lost?.words ?? ''
+            }`,
+            { field: 'payments', ...lost?.details }
           );
         }
         const shp = await draftSaleShipment(fyo, s, inv);
@@ -990,7 +1024,7 @@ export async function recordSale(
         // The receipt in the same transaction: if it can't be made, nothing
         // is recorded.
         const receipt = await receiptFor(fyo, String(inv.name));
-        return { inv, shp, pays, receipt };
+        return { inv, shp, pays, receipt, coupon: lost?.details.coupon };
       });
       await call.attach(ModelNameEnum.SalesInvoice, out.inv.name as string);
       const sale = {
@@ -1010,6 +1044,8 @@ export async function recordSale(
           )
         ),
         receipt: out.receipt,
+        // Issue 327: sold at the full price, the coupon not applied.
+        ...(out.coupon ? { coupon: out.coupon } : {}),
         ...(body.paperReceipt
           ? { paperReceipt: String(body.paperReceipt) }
           : {}),

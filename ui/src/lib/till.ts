@@ -527,7 +527,13 @@ export interface PricedCart {
   netTotal: string;
   discountTotal: string;
   taxTotal: string;
-  coupon: { code: string; applied: boolean; message: string | null } | null;
+  coupon: {
+    code: string;
+    applied: boolean;
+    message: string | null;
+    /** Issue 327: no use of it is left: posted ones, and held at a till. */
+    limit?: { limit: number; used: number; held: number };
+  } | null;
   loyalty: { points: number | string; amount: string } | null;
   grandTotal: string;
   /** Issue 258: items at 8 % VAT after that rate ended (Vietnam). */

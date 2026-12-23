@@ -71,6 +71,7 @@ import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import Card from '../components/ui/Card.vue';
 import Button from '../components/ui/Button.vue';
+import { couponShortWords } from '../lib/couponUses';
 import DecidePanel from '../components/DecidePanel.vue';
 import DecisionRecord from '../components/DecisionRecord.vue';
 import DocumentContent from '../components/DocumentContent.vue';
@@ -252,6 +253,7 @@ const stopShown = computed(() => {
       !superseded.value &&
       !changedOnlyAsCantPost(changed.value, cantPostShown.value),
     closeStale: closes.value.length > 0 && !superseded.value,
+    couponsShort: Boolean(b.couponsShort?.length) && !superseded.value,
     cantPost: Boolean(cantPostWarning(b, b.cantPost, 'Batch')),
     postsToDisabled: Boolean(disabledWarning(b, b.postsToDisabled, true)),
   };
@@ -903,6 +905,12 @@ const typeName = (
                   >
                 </li>
               </ul>
+            </div>
+            <!-- Issue 327: too few uses of a coupon left, and the way out. -->
+            <div v-else-if="r === 'couponsShort'" data-test="coupons-short">
+              <p v-for="c in batch.couponsShort" :key="c.code">
+                {{ couponShortWords(c, { t, tn }) }}
+              </p>
             </div>
             <!-- ui r166 (core r125b; Product/UX r125 S2, words-r166 Q2): a
                year-end close out of date is not "changed since the request":

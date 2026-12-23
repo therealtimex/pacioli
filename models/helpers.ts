@@ -11,6 +11,7 @@ import {
   RenderData,
 } from 'fyo/model/types';
 import { Fyo, t } from 'fyo';
+import { couponUsesOf, hasUseLeft } from './couponUses';
 import { InvoiceStatus, ModelNameEnum } from './types';
 
 import {
@@ -2582,29 +2583,6 @@ export async function getApplicableCouponCodesName(
     }));
 }
 
-/** Pending sales of a till session (other than `except`) using a coupon. */
-async function pendingSessionCouponUses(
-  fyo: Fyo,
-  session: string,
-  coupon: string,
-  except?: string
-): Promise<number> {
-  const drafts = (
-    (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
-      fields: ['name'],
-      filters: { tillSession: session, submitted: false, cancelled: false },
-    })) as { name: string }[]
-  )
-    .map((r) => r.name)
-    .filter((n) => n !== except);
-  if (!drafts.length) return 0;
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AppliedCouponCodes, {
-    fields: ['parent'],
-    filters: { coupons: coupon, parent: ['in', drafts] },
-  })) as { parent: string }[];
-  return new Set(rows.map((r) => r.parent)).size;
-}
-
 export async function validateCouponCode(
   doc: AppliedCouponCodes,
   value: string,
@@ -2617,8 +2595,6 @@ export async function validateCouponCode(
       'pricingRule',
       'validFrom',
       'validTo',
-      'maximumUse',
-      'used',
       'isEnabled',
     ],
     filters: { name: value },
@@ -2630,34 +2606,20 @@ export async function validateCouponCode(
     );
   }
 
-  if ((coupon[0]?.maximumUse as number) <= (coupon[0]?.used as number)) {
-    throw new ValidationError(
-      'Coupon code has been used maximum number of times'
-    );
-  }
-
   if (!doc.parentdoc) {
     doc.parentdoc = sinvDoc;
   }
 
-  // Pacioli (#21, lead r11 item 6): a till session's pending drafts count
-  // as uses, or one code is used twice before the session posts.
-  const parent = doc.parentdoc as SalesInvoice | undefined;
-  const session = parent?.tillSession as string | undefined;
-  const maximumUse = Number(coupon[0]?.maximumUse ?? 0);
-  if (session && maximumUse > 0) {
-    const pending = await pendingSessionCouponUses(
-      doc.fyo,
-      session,
-      value,
-      parent?.name
+  // Pacioli (#21, lead r11 item 6; issue 327): the sales waiting at a till
+  // count as uses, or one code is used twice before they post. A limit of 0
+  // is none.
+  const uses = await couponUsesOf(doc.fyo, value, doc.parentdoc?.name);
+  if (uses && !hasUseLeft(uses)) {
+    throw new ValidationError(
+      uses.waiting.length
+        ? t`Coupon ${value} can be used ${uses.limit} times: ${uses.used} posted and ${uses.waiting.length} in sales waiting at a till.`
+        : 'Coupon code has been used maximum number of times'
     );
-    const used = Number(coupon[0]?.used ?? 0);
-    if (used + pending >= maximumUse) {
-      throw new ValidationError(
-        t`Coupon ${value} can be used ${maximumUse} times: ${used} posted and ${pending} in till session ${session}'s pending sales.`
-      );
-    }
   }
 
   const applicableCouponCodesNames = await getApplicableCouponCodesName(

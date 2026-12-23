@@ -27,6 +27,7 @@ import {
 } from './vnClose';
 import type { CloseApproval, OtherEntry } from './vnClose';
 import { vatSideRefusalWords } from './vatSide';
+import { couponShortRefusal } from './couponUses';
 import { settledRefusalWords } from './settledSince';
 import { amt, day } from './format';
 import { approvalStaleWords } from './incomeDistribution';
@@ -257,6 +258,9 @@ export function refusalText(
   // Task lp1: approving what an invoice no longer owes.
   const settled = settledRefusalWords(err, t);
   if (settled) return settled;
+  // Issue 327: a till's coupon with too few uses left.
+  const coupons = couponShortRefusal(err.details, { t, tn });
+  if (coupons) return `${coupons} ${t('couponShort.nothingApproved')}`;
   return (
     refusalWords(err.code, err.details, t) ??
     t(fallback, {
@@ -278,7 +282,9 @@ export function batchStopText(
     posted,
     doc: `${documentTypeName(t, stop.schemaName)} ${stop.name}`,
     reason:
-      refusalWords(stop.code, stop.details, t) ?? `${stop.code}: ${stop.error}`,
+      couponShortRefusal(stop.details, { t, tn }) ??
+      refusalWords(stop.code, stop.details, t) ??
+      `${stop.code}: ${stop.error}`,
   });
 }
 

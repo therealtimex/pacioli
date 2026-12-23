@@ -195,6 +195,11 @@ import {
   rehearse,
   undone,
 } from './postingTrial';
+import {
+  CouponShort,
+  couponShortWords,
+  couponsShortOf,
+} from './till/couponUses';
 import { withDbTransaction } from 'models/dbTransaction';
 import { rehearsingYearMove } from 'models/inventory/yearMoveEntries';
 import { KeptRows, RawRow } from './keptRows';
@@ -2171,6 +2176,20 @@ export async function describeBatch(
     (effectiveStatus === 'approved' || effectiveStatus === 'partly-posted') &&
     (await secondApproverNeededToPost(fyo, batch));
 
+  // Issue 327: why posting would refuse a sale of it, and the way out.
+  const couponsShort =
+    batch.till &&
+    options.checkCurrent &&
+    !events.lapsed &&
+    !batch.supersededBy &&
+    (batch.status === 'pending' || batch.status === 'approved')
+      ? await couponsShortOf(
+          fyo,
+          batch.till.session,
+          batch.status === 'approved'
+        )
+      : [];
+
   const tillSection = batch.till
     ? {
         ...tillSectionOf(
@@ -2279,6 +2298,14 @@ export async function describeBatch(
     lapsed: events.lapsed,
     submitRefusals: events.submitRefusals,
     ...(stale ? { notCurrent: stale } : {}),
+    ...(couponsShort.length
+      ? {
+          couponsShort: couponsShort.map((c) => ({
+            ...c,
+            message: couponShortWords(c),
+          })),
+        }
+      : {}),
     ...(postsToDisabled.length ? { postsToDisabled } : {}),
     ...((refused.size || invoicesRefused.size) &&
     !events.lapsed &&
@@ -3093,6 +3120,16 @@ async function itemPricingDrift(
   return pricingDriftFacts(fyo, doc);
 }
 
+/** Issue 327: nothing about it changed but a coupon `short` speaks of. */
+const onlyCouponsShort = (n: NotCurrentItem, short: CouponShort[]): boolean =>
+  !!n.pricingDriftFacts?.length &&
+  n.pricingDriftFacts.every(
+    (f) =>
+      f.kind === 'coupon' &&
+      f.state === 'usedUp' &&
+      short.some((c) => c.code === f.code)
+  );
+
 const pricingChanged = (i: BatchItem, drift: DriftLine[]): NotCurrentItem => ({
   schemaName: i.schemaName,
   name: i.name,
@@ -3718,6 +3755,21 @@ export async function decideBatch(
         if (dist) notCurrent.push(distributionOutOfDate(i, dist));
       }
     }
+    // Issue 327: a till's coupon with too few uses left has its own way out:
+    // asking again doesn't help, its limit does.
+    const couponsShort = batch.till
+      ? await couponsShortOf(fyo, batch.till.session)
+      : [];
+    const couponWords = couponsShort.map(couponShortWords).join(' ');
+    if (
+      couponsShort.length &&
+      notCurrent.every((n) => onlyCouponsShort(n, couponsShort))
+    )
+      throw new AgentToolError(
+        'APPROVAL_STALE',
+        `Approval batch ${id} can't be approved. ${couponWords} Nothing was approved.`,
+        { field: 'id', couponsShort }
+      );
     if (notCurrent.length) {
       // core r125c (#118; Product/UX's S3 on r125): a stale close in its own
       // sentence, as a single approval's (W3); the documents that changed
@@ -3839,8 +3891,13 @@ export async function decideBatch(
                       : ''
                   } and requests a new batch.`
                 : 'the agent must request a new batch.'
-            }`,
-        { field: 'id', notCurrent, documents: items.length }
+            }${couponWords && ` ${couponWords}`}`,
+        {
+          field: 'id',
+          notCurrent,
+          documents: items.length,
+          ...(couponsShort.length ? { couponsShort } : {}),
+        }
       );
     }
   }

@@ -51,6 +51,11 @@ import {
 import { BATCH_ITEM_ID, batchItemForPosted, consumeApprovalRef, getBatchItem } from '../batches';
 import { saidKeepsCost } from '../keepsCost';
 import { cancelRefusal } from '../outflowsPostable';
+import {
+  assertCouponNotHeld,
+  couponShortWords,
+  couponsShortOf,
+} from '../till/couponUses';
 import { approvalRefFor, refusalFor } from '../postingGate';
 import { AgentToolError, FieldIssue, fieldError, toAgentToolError, validationError } from '../errors';
 import { RestrictionError } from 'models/baseModels/DonorRestriction/restrictions';
@@ -281,7 +286,7 @@ const salesFields = {
     s.array(s.string({ max: 60 }), {
       max: 10,
       description:
-        'Coupon codes for coupon-only pricing rules (#15). Needs enablePricingRule and enableCouponCode in update_accounting_settings. A code the core does not apply is refused.',
+        'Coupon codes for coupon-only pricing rules (#15). Needs enablePricingRule and enableCouponCode in update_accounting_settings. A code the core does not apply is refused. Issue 327: COUPON_HELD_BY_TILL (details.reason) when its last uses are held by sales waiting at a till: draft without the coupon, or tell the owner; raise its limit only when they ask for it.',
     })
   ),
   gstExport: s.optional(
@@ -1303,6 +1308,8 @@ export async function checkInvoice(
   // The core keeps a coupon past its dates or use limit when it saves a
   // draft; checked here on the saved draft, as before posting.
   if (saved) {
+    // Issue 327: nor one whose last uses sales waiting at a till hold.
+    await assertCouponNotHeld(fyo, doc, input.coupons ?? []);
     for (const d of await pricingDrift(fyo, doc, input.coupons ?? [])) {
       const j = (input.coupons ?? []).findIndex((c) =>
         d.startsWith(`coupon ${c} `)
@@ -1374,6 +1381,21 @@ export async function assertPricingCurrent(fyo: Fyo, doc: Doc) {
   if (doc.schemaName !== SALES_INVOICE) return;
   const drift = await pricingDrift(fyo, doc);
   if (!drift.length) return;
+  // Issue 327: a till sale isn't updated by an agent; its coupon's limit is
+  // what can change.
+  if (doc.tillSession && drift.length === 1) {
+    const short = (
+      await couponsShortOf(fyo, doc.tillSession as string, true)
+    ).filter((c) => drift[0] === `coupon ${c.code} is used up`);
+    if (short.length)
+      throw new AgentToolError(
+        'APPROVAL_STALE',
+        `${String(doc.schemaName)} ${String(doc.name)} wasn't posted. ${short
+          .map(couponShortWords)
+          .join(' ')}`,
+        { field: 'name', pricingDrift: drift, couponsShort: short }
+      );
+  }
   throw new AgentToolError(
     'APPROVAL_STALE',
     `${String(doc.schemaName)} ${String(
@@ -1781,7 +1803,7 @@ const updateInput = s.object({
   coupons: s.optional(
     s.array(s.string({ max: 60 }), {
       max: 10,
-      description: 'Coupon codes (sales only); omit for none.',
+      description: 'Coupon codes (sales only); omit for none. COUPON_HELD_BY_TILL as in create_draft_sales_invoice.',
     })
   ),
   gstExport: s.optional(

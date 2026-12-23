@@ -19,7 +19,11 @@ import { listNames } from './companies';
 import { amt } from './format';
 import { pack } from '../locales';
 import type { OnceSender } from './till';
-import { session, t } from './session';
+import { couponNotAppliedWords } from './couponUses';
+import type { PricedCart } from './till';
+import { session, t, tn } from './session';
+
+type Coupon = NonNullable<PricedCart['coupon']>;
 
 /** TILL_CUSTOMER_ACCOUNTING's items (details.items), or null. */
 function customerAccountingItems(err: ApiError): string[] | null {
@@ -239,6 +243,10 @@ export function tillRefusalText(
         pack(session.lang).locale
       ),
     });
+  // Issue 327: the coupon's last use was taken since the price was shown.
+  const coupon = (err.details as { coupon?: Coupon } | null)?.coupon;
+  if (coupon?.limit)
+    return `${t(k)} ${couponNotAppliedWords(coupon, { t, tn })}`;
   const detail =
     TILL_REFUSAL_DETAIL.includes(err.code) && err.message
       ? ` ${t('till.refusal.detail', { message: err.message })}`

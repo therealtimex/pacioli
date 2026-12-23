@@ -504,6 +504,16 @@ export interface Batch {
      */
     distributionStale?: Approval['distributionStale'];
   }[];
+  /** Issue 327: a till's coupons with too few uses left for its sales. */
+  couponsShort?: {
+    code: string;
+    limit: number;
+    used: number;
+    sales: string[];
+    elsewhere: number;
+    raiseTo: number;
+    approved?: true;
+  }[];
   items?: BatchItem[];
   lapsed?: Lapse | null;
   submitRefusals?: SubmitRefusal[];
@@ -1434,9 +1444,24 @@ export interface ClosingStale {
   /** core2 r170: the close's pending approvals, this one included. */
   closeApprovals?: CloseApproval[];
 }
-/** A batch's not-current items that changed (not a close out of date). */
-export const changedItems = (b: Pick<Batch, 'notCurrent'>) =>
-  (b.notCurrent ?? []).filter((n) => !n.closingStale);
+/**
+ * A batch's not-current items that changed (not a close out of date; nor,
+ * issue 327, one whose coupon alone is used up: `couponsShort` says that).
+ */
+export const changedItems = (b: Pick<Batch, 'notCurrent' | 'couponsShort'>) =>
+  (b.notCurrent ?? []).filter(
+    (n) =>
+      !n.closingStale &&
+      !(
+        n.pricingDriftFacts?.length &&
+        n.pricingDriftFacts.every(
+          (f) =>
+            f.kind === 'coupon' &&
+            f.state === 'usedUp' &&
+            b.couponsShort?.some((c) => c.code === f.code)
+        )
+      )
+  );
 /** A batch's year-end closes out of date (core r125b). */
 export const staleCloses = (b: Pick<Batch, 'notCurrent'>) =>
   (b.notCurrent ?? []).filter((n) => n.closingStale);
@@ -1505,6 +1530,7 @@ export function batchApproveBlockers(batch: Batch): string[] {
   // since the request"; it has its own words and way out.
   if (changedItems(batch).length) out.push('block.notCurrent');
   if (staleCloses(batch).length) out.push('block.closingStale');
+  if (batch.couponsShort?.length) out.push('block.couponsShort');
   // r45: approving is refused (ACCOUNT_DISABLED) while it posts to one.
   // Issue 215: approving is refused while posting would refuse one of them.
   if (batch.status === 'pending' && batch.cantPost?.length)
@@ -1691,7 +1717,10 @@ export function batchRow(b: Batch): ListRow {
     effectiveStatus: b.effectiveStatus,
     decision: b.decision,
     flags,
-    notCurrent: b.status === 'pending' ? changedItems(b).length : 0,
+    notCurrent:
+      b.status === 'pending'
+        ? (b.notCurrent ?? []).filter((n) => !n.closingStale).length
+        : 0,
     closesStale: b.status === 'pending' ? staleCloses(b).length : 0,
     outOfDate: batchOutOfDate(b),
     lapsed: isLapsed(b),

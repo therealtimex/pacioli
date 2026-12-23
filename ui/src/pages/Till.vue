@@ -75,6 +75,7 @@ import {
 import { focusTarget } from '../lib/fctChoices';
 import { tillRefusalText, useTillSend } from '../lib/useTillSend';
 import { session, t, tn } from '../lib/session';
+import { couponNotAppliedWords } from '../lib/couponUses';
 import { amt, day, when } from '../lib/format';
 import { ApiError } from '../lib/api';
 import { currencyDecimals, toUnits, unitsToString } from '../lib/money';
@@ -1441,12 +1442,7 @@ const payWords = computed(() => {
                   v-if="priced && priced.coupon && !priced.coupon.applied"
                   tone="warn"
                   data-test="till-coupon-refused"
-                  >{{
-                    t('till.couponNotApplied', {
-                      code: priced.coupon.code,
-                      message: priced.coupon.message ?? '',
-                    })
-                  }}</Alert
+                  >{{ couponNotAppliedWords(priced.coupon, { t, tn }) }}</Alert
                 >
 
                 <!-- Issue 258: said before payment; selling goes on. -->

@@ -869,7 +869,7 @@ const meta = () => ({
     );
     t.ok(
       refused.includes(
-        "Coupon TILLONCE can be used 1 times: 0 posted and 1 in till session TILL-0001's pending sales."
+        "Coupon TILLONCE can be used 1 times: 0 posted and 1 in sales waiting at a till."
       ),
       `refused: ${refused}`
     );
@@ -884,11 +884,10 @@ const meta = () => ({
         outside
       )
     );
-    t.notOk(
-      other.includes('pending sales'),
-      `outside the session the pending use doesn't count (${
-        other || 'allowed'
-      })`
+    // Issue 327: the customer at the till has paid with it.
+    t.ok(
+      other.includes('1 in sales waiting at a till'),
+      `the pending use counts outside its session too: ${other}`
     );
   });
 
