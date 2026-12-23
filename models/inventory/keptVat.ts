@@ -117,19 +117,18 @@ async function cancelledBills(fyo: Fyo, receipt: string): Promise<Cancelled[]> {
   return out;
 }
 
-/**
- * What `invoice`, a bill of `receipt`, finds: null when no document kept the
- * VAT of a cancelled one. For a posted bill: as it was when it posted.
- */
-export async function keptVat(
-  fyo: Fyo,
+/** The outflows with the VAT of a cancelled bill in their cost. */
+async function keepers(
+  invoice: Invoice,
   receipt: string,
-  invoice: Invoice
-): Promise<KeptVat | null> {
+  /** While it is being posted: marked as submitted, with no entries yet. */
+  isDraft = !invoice.submitted && !invoice.cancelled
+) {
+  const { fyo } = invoice;
   if (!isVietnamCompany(fyo)) return null;
   let cancelled = await cancelledBills(fyo, receipt);
   if (!cancelled.length) return null;
-  const posted = invoice.submitted || invoice.cancelled;
+  const posted = !isDraft;
   const before = posted ? await postedOn(fyo, [invoice.name!]) : '';
   if (posted && !before) return null;
   // One cancelled since can't change it: postedByKept reads its entries too.
@@ -157,7 +156,37 @@ export async function keptVat(
       !other.has(goodsKey(e.item, e.batch)) &&
       cancelled.some((b) => found(b, e) && day(e.date) >= b.date)
   );
-  if (!kept.length) return null;
+  return kept.length
+    ? { kept, cancelled, found, before, items, lot, entries }
+    : null;
+}
+
+/**
+ * Issue 346: `item\u0000batch` of the goods that left with the VAT of a
+ * cancelled bill, also when a bill entered since has put it right. Which of
+ * the units a further bill is for isn't told by the bills that stand then.
+ */
+export async function keptGoods(
+  invoice: Invoice,
+  receipt: string,
+  isDraft?: boolean
+): Promise<Set<string>> {
+  const its = await keepers(invoice, receipt, isDraft);
+  return new Set(its?.kept.map((e) => goodsKey(e.item, e.batch)));
+}
+
+/**
+ * What `invoice`, a bill of `receipt`, finds: null when no document kept the
+ * VAT of a cancelled one. For a posted bill: as it was when it posted.
+ */
+export async function keptVat(
+  fyo: Fyo,
+  receipt: string,
+  invoice: Invoice
+): Promise<KeptVat | null> {
+  const its = await keepers(invoice, receipt);
+  if (!its) return null;
+  const { kept, cancelled, found, before, items, lot, entries } = its;
   const bills = cancelled.filter((b) => kept.some((e) => found(b, e)));
   // The same with the other sign, and only from a Frappe Books file.
   if (bills.some((b) => b.discount)) return null;

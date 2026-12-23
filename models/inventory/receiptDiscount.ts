@@ -35,7 +35,9 @@ import { roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
+import { partsBesideBills } from './billInParts';
 import { decimalsOf, receiptLotsLeft, receiptRatesOf } from './valuation';
+import type { LotPart, UnitsAt } from './valuation';
 import {
   billUnits,
   EVERY_DAY,
@@ -345,6 +347,15 @@ export interface ReceiptDiscountPart {
   outs?: OutPart[];
   /** Of `inStock`, what goes on all units there, not on its own only. */
   fill?: { units: number; amount: Money };
+  /** Issue 346: `inStock`, by which units of the lot it is on. */
+  placed?: PlacedAmount[];
+}
+
+/** Issue 346: `units` are those billed; `at` says which, first in, first out. */
+export interface PlacedAmount {
+  units: number;
+  amount: Money;
+  at?: UnitsAt[];
 }
 
 /** The receipt `invoice` was made from, if it is posted and not a return. */
@@ -508,6 +519,22 @@ export async function receiptDiscountParts(
     ];
   }
 
+  // Issue 346: beside another bill of these goods, on units it isn't for.
+  const beside = opts.less
+    ? new Map<number, ReceiptDiscountPart[]>()
+    : await partsBesideBills(
+        invoice,
+        receipt,
+        lines.filter((l) =>
+          parts.every((p) => p.index !== l.index || !byKept.has(p))
+        ),
+        new Map([...parts].reverse().map((p) => [p.index, p.location])),
+        opts.asOf
+      );
+  if (beside.size) {
+    const others = parts.filter((p) => !beside.has(p.index));
+    parts.splice(0, parts.length, ...others);
+  }
   const items = [...new Set(parts.map((p) => p.item))];
   const left = new Map(
     (
@@ -633,7 +660,11 @@ export async function receiptDiscountParts(
     if (issued.length) p.issued = issued;
     if (made.length) p.made = made;
   }
-  return [...parts.filter((p) => p.units && !isEmpty(p)), ...moved];
+  return [
+    ...parts.filter((p) => p.units && !isEmpty(p)),
+    ...moved,
+    ...[...beside.values()].flat().filter((p) => p.units && !isEmpty(p)),
+  ];
 }
 
 /** `x` on the same account, cost centre and project, else as its own. */
@@ -704,6 +735,72 @@ async function postedByKept(
     if (at.has(key)) add(key, fyo.pesa(String(r.value ?? 0)));
   }
   return [...at.values()].every((m) => m.isZero());
+}
+
+/**
+ * Issue 346: stock entries that name their line say what it put where. Its
+ * first part gets those of the receipt's lot at one place, and what is on no
+ * stock; every other place is a part of its own, as the draft had them.
+ */
+function readByLine(
+  fyo: Fyo,
+  entries: Record<string, unknown>[],
+  parts: ReceiptDiscountPart[]
+) {
+  const read = new Set<Record<string, unknown>>();
+  const lines = new Set<string>();
+  const others = new Map<string, ReceiptDiscountPart>();
+  const own = `${ModelNameEnum.PurchaseReceipt}:${parts[0]?.receipt}`;
+  const rows = entries
+    .map((e) => ({
+      e,
+      l: (JSON.parse(String(e.lots ?? '[]')) as LotPart[])[0],
+      at: String(e.location),
+    }))
+    .filter((x) => x.l?.line)
+    .sort(
+      (a, b) =>
+        Number(b.l.source === own) - Number(a.l.source === own) ||
+        (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)
+    );
+  for (const { e, l, at } of rows) {
+    const its = parts.filter((p) => p.row === l.line);
+    const [first] = its;
+    if (!first) continue;
+    read.add(e);
+    const isOwn = l.source === own;
+    if (!lines.has(first.row)) {
+      lines.add(first.row);
+      for (const p of its.slice(1)) {
+        first.units = units(first.units + p.units);
+        first.discount = first.discount.add(p.discount);
+        parts.splice(parts.indexOf(p), 1);
+      }
+      if (isOwn) first.location = at;
+    }
+    const n = l.billed ?? l.quantity;
+    const value = fyo.pesa(String(e.value ?? 0)).neg();
+    if (isOwn && first.location === at) {
+      first.left = units(first.left + n);
+      first.inStock = first.inStock.add(value);
+      continue;
+    }
+    const key = JSON.stringify([first.row, at, l.source]);
+    const there = moveOut(first, at, l.source, n, value);
+    if (isOwn) delete there.lot;
+    const same = others.get(key);
+    if (!same) others.set(key, there);
+    else {
+      same.units = units(same.units + n);
+      same.left = same.units;
+      same.discount = same.discount.add(value);
+      same.inStock = same.discount;
+    }
+  }
+  // Parts of a unit: what rounding leaves isn't goods.
+  for (const p of parts)
+    if (lines.has(p.row) && Math.abs(p.units - p.left) < 1e-5) p.units = p.left;
+  return { read, lines, others: [...others.values()] };
 }
 
 /** Issue 287: `quantity` units of `p` that are in another lot, as a part. */
@@ -1147,7 +1244,10 @@ async function storedSplit(
     }
   }
   const moved: ReceiptDiscountPart[] = [];
+  const byLine = readByLine(fyo, goods, parts);
+  moved.push(...byLine.others);
   for (const e of goods) {
+    if (byLine.read.has(e)) continue;
     const value = fyo.pesa(String(e.value ?? 0)).neg();
     const key =
       side(value) +
@@ -1177,6 +1277,7 @@ async function storedSplit(
     held.set(key, at);
   }
   for (const p of parts) {
+    if (byLine.lines.has(p.row)) continue;
     const at = held.get(side(p.discount) + keyOf(p.item, p.location, p.batch));
     if (at) {
       p.inStock = at.value.abs().lt(p.discount.abs()) ? at.value : p.discount;
@@ -1365,11 +1466,11 @@ export async function writeDiscountStock(
 ): Promise<void> {
   await writeMadeStock(doc, parts, (m) => m.neg());
   for (const p of parts) {
-    const rows = p.fill ? [p.fill] : [];
+    const rows: PlacedAmount[] = p.fill ? [p.fill] : [];
     const amount = p.fill ? p.inStock.sub(p.fill.amount) : p.inStock;
     // Issue 287: one of 0 still says which units were billed.
     if (p.left && (!amount.isZero() || p.even))
-      rows.push({ units: p.left, amount });
+      rows.push(...(p.placed ?? [{ units: p.left, amount }]));
     for (const r of rows)
       await doc.fyo.doc
         .getNewDoc(ModelNameEnum.StockLedgerEntry, {
@@ -1381,17 +1482,26 @@ export async function writeDiscountStock(
           quantity: 0,
           rate: doc.fyo.pesa(0),
           value: r.amount.neg(),
-          lots: JSON.stringify([
-            {
-              source: p.lot ?? `${ModelNameEnum.PurchaseReceipt}:${p.receipt}`,
-              quantity: r.units,
-            },
-          ]),
+          lots: JSON.stringify([lotPartOf(p, r)]),
           referenceType: doc.schemaName,
           referenceName: doc.name,
         } as DocValueMap)
         .sync();
   }
+}
+
+/** Which units a row of a bill's stock entry is for. */
+function lotPartOf(p: ReceiptDiscountPart, r: PlacedAmount): LotPart {
+  const source = p.lot ?? `${ModelNameEnum.PurchaseReceipt}:${p.receipt}`;
+  if (!p.placed) return { source, quantity: r.units };
+  const there = r.at ? units(r.at.reduce((a, x) => a + x.units, 0)) : r.units;
+  return {
+    source,
+    quantity: there,
+    ...(r.at ? { at: r.at } : {}),
+    ...(there === r.units ? {} : { billed: r.units }),
+    line: p.row,
+  };
 }
 
 /**

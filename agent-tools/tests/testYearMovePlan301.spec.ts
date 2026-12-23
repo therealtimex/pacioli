@@ -166,9 +166,10 @@ for (const m of METHODS) {
     t.deepEqual(
       [(await planOf(g, r, one))?.years, (await planOf(g, r, two))?.years],
       [
-        // 2 of the 10 are left: each bill has put its part on them.
+        // 2 of the 10 are left, with the first bill's part. The second is for
+        // the others, which were sold (issue 346).
         [['2027-01-05', [[s.name, g.location, 3, 0, -30000, cogs]]]],
-        [['2027-01-05', [[s.name, g.location, 3, 3, -30000, cogs]]]],
+        [['2027-01-05', [[s.name, g.location, 5, 3, -50000, cogs]]]],
       ],
       'each has its own units of the sale'
     );

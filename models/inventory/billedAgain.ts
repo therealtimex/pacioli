@@ -12,7 +12,10 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { ModelNameEnum } from 'models/types';
 import { EVERY_DAY, postedAt, receiptBilling } from './receiptBilling';
+import { inPartsUnknown } from './billInParts';
+import { keptGoods } from './keptVat';
 import {
+  receiptDiscountParts,
   receiptLineDiscounts,
   receivedNotBilledAccount,
 } from './receiptDiscount';
@@ -149,6 +152,9 @@ export interface BillableAgain {
 /** For a bill that can't be made from its receipt: the goods are in already. */
 const WITHOUT =
   "Enter the bill without the receipt and don't receive the goods again; if its VAT can't be deducted, ask the accountant about what stays on goods received, not yet invoiced";
+
+const inStory = (receipt: string, item: string, by: string) =>
+  `${item}: ${receipt} is billed in part by ${by}, and Pacioli can't tell from the books which of these goods that was for, so it can't tell which ones this bill is for. ${WITHOUT}`;
 
 const inMixed = (receipt: string, item: string) =>
   `${item}: ${receipt} has bills with VAT or a discount on these goods and bills without, so Pacioli can't tell what a new bill adds to them. ${WITHOUT}`;
@@ -401,6 +407,17 @@ export async function anotherBillProblem(
       const left = Math.max(0, units(s.received - before));
       // `before` is 0 when the others have no line of it on 3389: then this is
       // its first bill, which isn't counted.
+      if (
+        onGoods.has(key) &&
+        before > 0 &&
+        asked <= left &&
+        // Issue 330: a sale kept a cancelled bill's VAT. It posts as before.
+        !(await keptGoods(invoice, receipt, true)).has(key) &&
+        (await inPartsUnknown(invoice, receipt, [key], async (name) =>
+          receiptDiscountParts((await fyo.doc.getDoc(type, name)) as Invoice)
+        ))
+      )
+        return `it can't post: ${inStory(receipt, item, by)}`;
       if (asked > left && before > 0)
         return `it bills ${asked} of ${item}, and ${receipt} has ${left} left to bill: ${s.received} came in, and ${before} are billed by ${by}. ${TOO_MANY}`;
       continue;

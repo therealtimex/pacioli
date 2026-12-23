@@ -27,6 +27,7 @@ import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { ModelNameEnum } from 'models/types';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
+import { goneByRule, hasOtherBill } from './billInParts';
 import { noteBackParts, postedAt } from './receiptBilling';
 import {
   receiptDiscountParts,
@@ -34,7 +35,9 @@ import {
   splitPosted,
 } from './receiptDiscount';
 import { debitNotesLess } from './receiptDiscountCorrection';
+import { keptGoods } from './keptVat';
 import type { OutPart } from './keptVat';
+import { outOf, stockPlace } from './receiptEvents';
 import { sameTarget, unitsGone } from './receiptUnits';
 import type { IssuedAmount, UnitsOut } from './receiptUnits';
 import { postedBefore } from './stockOrder';
@@ -181,6 +184,15 @@ export async function allGoneParts(fyo: Fyo): Promise<GonePart[]> {
 }
 
 /** What each document of these receipts put on units gone, by outflow. */
+/** The goods `receipt` brought in. */
+async function itemsOf(fyo: Fyo, receipt: string): Promise<string[]> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceiptItem, {
+    fields: ['item'],
+    filters: { parent: receipt },
+  })) as { item: string }[];
+  return [...new Set(rows.map((r) => r.item))];
+}
+
 async function walk(
   fyo: Fyo,
   all: Found[],
@@ -202,7 +214,9 @@ async function walk(
       if (!all.has(k)) all.set(k, new Map());
       return all.get(k)!;
     };
-    for (const d of all.filter((x) => x.receipt === receipt)) {
+    const own = all.filter((x) => x.receipt === receipt);
+    let rule: Awaited<ReturnType<typeof goneByRule>> | null | undefined;
+    for (const d of own) {
       const doc = await d.load();
       if (!doc.parts.length) continue;
       const { out: gone } = await unitsGone(
@@ -214,6 +228,27 @@ async function walk(
         () => Promise.resolve(read.filter((e) => postedBefore({ ...e }, d))),
         returns
       );
+      // Issue 346: one bill alone is read as before.
+      if (
+        d.bill &&
+        rule === undefined &&
+        !(await hasOtherBill(fyo, receipt, d.bill))
+      )
+        rule = null;
+      if (d.bill && rule === undefined)
+        // Of all its goods: the next bill may be for others.
+        rule = await goneByRule(fyo, receipt, await itemsOf(fyo, receipt));
+      // Issue 330: posted as before, it is read as before.
+      const kept =
+        d.bill && rule
+          ? await keptGoods(
+              (await fyo.doc.getDoc(
+                ModelNameEnum.PurchaseInvoice,
+                d.bill
+              )) as Invoice,
+              receipt
+            )
+          : null;
       for (const p of doc.parts) {
         for (const x of p.outs ?? [])
           out.push({
@@ -228,16 +263,20 @@ async function walk(
             before: 0,
             amount: x.amount,
           });
-        const own = `${doc.invoice}\u0000${p.key}`;
-        const bill = at(byBill, own);
+        const mine = `${doc.invoice}\u0000${p.key}`;
+        const bill = at(byBill, mine);
         if (p.outs) {
           for (const x of doc.note ? [] : p.outs)
             for (const m of [billed, bill]) take(m, idOf(x.out), x.units);
           continue;
         }
-        const taken = doc.note ? at(byNotes, own) : billed;
+        const taken = doc.note ? at(byNotes, mine) : billed;
         const placed = placeAsPosted(p, gone.get(p.key) ?? [], taken, {
           of: doc.note ? bill : undefined,
+          rule:
+            d.bill && !kept?.has(p.key)
+              ? rule?.get(d.bill)?.get(p.key)
+              : undefined,
           smallest: 1 / 10 ** decimals,
         });
         for (const x of placed) {
@@ -269,6 +308,8 @@ async function walk(
 /** Units per outflow (`idOf`). */
 type Taken = Map<string, number>;
 const idOf = (x: UnitsOut) => `${x.row}\u0000${x.lot}`;
+const byOf = (x: UnitsOut) =>
+  outOf(x.referenceName, stockPlace(x.location, x.lot));
 const take = (m: Taken, id: string, n: number) =>
   m.set(id, round((m.get(id) ?? 0) + n));
 
@@ -287,13 +328,19 @@ interface Placed {
  * return, or the year move, takes it off where it is. Within one account, the
  * units that left first and that no earlier bill was for; a note takes those
  * of its bill. When none is left (before issue 346 a second bill could put its
- * part on units that the first was for), on the same units again.
+ * part on units that the first was for), on the same units again. A bill that
+ * posted by the rule of issue 346 is read by it.
  */
 function placeAsPosted(
   p: Posted['parts'][number],
   gone: UnitsOut[],
   taken: Taken,
-  by: { of?: Taken; smallest: number }
+  by: {
+    of?: Taken;
+    /** Issue 346: units per outflow by the rule, for a bill beside another. */
+    rule?: Map<string, number>;
+    smallest: number;
+  }
 ): Placed[] {
   const whole = Math.abs(p.amount.float);
   if (!whole) return [];
@@ -344,6 +391,16 @@ function placeAsPosted(
       const n = used(o);
       put(o, o.units - n, Math.min(n, o.units));
     };
+    const ruled = gone
+      .filter((o) => g.to.some((is) => is(o)))
+      .map((o) => ({ o, n: by.rule?.get(byOf(o)) ?? 0 }))
+      .filter((x) => x.n > 0);
+    const n = ruled.reduce((a, x) => a + x.n, 0);
+    if (ruled.length && Math.abs(n - g.units) <= slack * ruled.length + 1e-3) {
+      need = round(n);
+      for (const x of ruled) put(x.o, x.n, Math.min(used(x.o), x.o.units));
+      return;
+    }
     for (const is of g.to) {
       if (by.of)
         for (const o of gone.filter(is))
@@ -387,6 +444,8 @@ interface Found {
   /** A bill or note looks at all that was posted; a correction to its day. */
   upTo: string;
   receipt: string;
+  /** Its name, for a bill: not a note, nor a correction. */
+  bill?: string;
   load: () => Promise<Posted>;
 }
 
@@ -522,6 +581,7 @@ async function documentsOf(
       created: first.get(i.name) ?? '',
       upTo: LAST_DAY,
       receipt: receiptOfInvoice(i.name)!,
+      ...(i.returnAgainst ? {} : { bill: i.name }),
       load: async () => {
         const doc = (await fyo.doc.getDoc(
           ModelNameEnum.PurchaseInvoice,

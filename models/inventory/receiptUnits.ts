@@ -87,7 +87,7 @@ export interface UnitsGone {
   /** Per `item\u0000batch`, what was issued to each account, in order. */
   issued: Map<string, (IssuedTo & { units: number })[]>;
   /** Per `item\u0000batch`, units used in each production, in order. */
-  made: Map<string, { units: number; into: Made }[]>;
+  made: Map<string, { units: number; into: Made; movement: string }[]>;
   /**
    * Per `item\u0000batch`, the units that were sold, issued or used, by the
    * place and day they left the stock, the first to leave first. Those that
@@ -291,7 +291,7 @@ async function lotUnits(
     const into = await madeOf(fyo, x.movement, toDate, read, out.documents);
     out.made.set(x.key, [
       ...(out.made.get(x.key) ?? []),
-      { units: x.units, into },
+      { units: x.units, into, movement: x.movement },
     ]);
   }
   return out;

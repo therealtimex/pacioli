@@ -115,7 +115,7 @@ interface Layer {
   /**
    * Issue 281: the document that put these units here. A customer's return
    * puts them back into the receipt's lot (`source`), so it isn't that one.
-   * In memory only: costsTaken.ts asks for it, no cost depends on it.
+   * In memory only: costsTaken.ts asks for it, and `layersAt`.
    */
   placedBy?: string;
   /** Issue 208: its value went to what was below 0 there. */
@@ -126,6 +126,8 @@ interface Layer {
    * only: a debit note takes its units from these first.
    */
   lowered?: boolean;
+  /** Issue 346: by an entry that says which units it is for. */
+  named?: boolean;
   /** Issue 301: the first entry (YearMark) that changed it. In memory only. */
   movedBy?: string;
 }
@@ -189,6 +191,24 @@ export interface LotPart {
    * row of their return to the supplier they go at it.
    */
   noted?: number;
+  /**
+   * Issue 346: on a bill's value-only row, which units of the lot it is for,
+   * when not its last ones: some of those have an earlier bill. In order,
+   * each so many `units` with so many `behind` them in the lot. Counted from
+   * the end, since what leaves is taken from the head. Units that a customer
+   * brought back are counted apart, by the document that did (`back`).
+   */
+  at?: UnitsAt[];
+  /** Issue 346: units it is for, where those in `quantity` are billed in part. */
+  billed?: number;
+  /** Issue 346: the bill's line, on a bill beside another of its receipt. */
+  line?: string;
+}
+
+export interface UnitsAt {
+  behind: number;
+  units: number;
+  back?: string;
 }
 
 /**
@@ -657,9 +677,9 @@ export class Valuer {
     let left = quantity;
     let total = this.fyo.pesa(0);
     let before = noted;
-    for (const x of this.state(key).layers) {
+    for (const x of this.toSendBack(this.state(key), lot)) {
       if (isNothing(left, quantity)) break;
-      if (x.source !== lot || x.quantity <= 0) continue;
+      if (x.quantity <= 0) continue;
       let l = x;
       if (before > 0 && x.lowered) {
         const gone = takeOf(before, x.quantity);
@@ -817,9 +837,7 @@ export class Valuer {
         if (noted > 0)
           for (const l of s.layers.filter((x) => x.source === opts.lot))
             if (l.lowered) noted -= takeFrom(l, noted);
-        for (const l of s.layers.filter((x) => x.source === opts.lot)) {
-          takeFrom(l, Infinity);
-        }
+        for (const l of this.toSendBack(s, opts.lot)) takeFrom(l, Infinity);
       }
       // #63 (lead r47): an outflow takes again the lots it recorded when it
       // posted, so a receipt dated before it (back-dated since) is left in
@@ -921,6 +939,8 @@ export class Valuer {
    * Issue 287: `value` may be positive too: VAT the company can't deduct,
    * on the same last units. So who wrote it says what to do, not its sign;
    * rows read without that (`negativeStockLayers`) go by the sign as before.
+   *
+   * Issue 346: a row that says which units it is for (`at`) changes those.
    */
   lower(
     s: KeyState,
@@ -946,8 +966,9 @@ export class Valuer {
           : this.share(value, part.quantity, units);
       given = given.add(partValue);
       let want = part.quantity;
-      const tail: Layer[] = [];
-      for (let i = s.layers.length - 1; i >= 0; i--) {
+      const tail: Layer[] = part.at ? this.layersAt(s, part) : [];
+      if (part.at) want -= tail.reduce((a, l) => a + l.quantity, 0);
+      for (let i = s.layers.length - 1; i >= 0 && !part.at; i--) {
         if (isNothing(want, part.quantity)) break;
         const l = s.layers[i];
         if (l.source !== part.source || l.quantity <= 0) continue;
@@ -980,6 +1001,7 @@ export class Valuer {
             : this.share(here, l.quantity, found);
         l.value = l.value.add(p);
         if (!note) l.lowered = true;
+        if (part.at) l.named = true;
         put = put.add(p);
       });
     });
@@ -1046,6 +1068,71 @@ export class Valuer {
       });
     });
     this.level(s);
+  }
+
+  /**
+   * A lot's layers as its receipt's return takes them: from the head, where
+   * the units without a bill's part are. Issue 346: not where an entry named
+   * its units, so there those without a part come first.
+   */
+  private toSendBack(s: KeyState, lot: string): Layer[] {
+    const own = s.layers.filter((l) => l.source === lot);
+    if (!own.some((l) => l.named)) return own;
+    return [...own.filter((l) => !l.lowered), ...own.filter((l) => l.lowered)];
+  }
+
+  /**
+   * Issue 346: the units `part.at` names, each layer split off as needed. The
+   * receipt's own units are counted from the last one, and those of each
+   * customer's return apart: it may be entered or dated on either side of the
+   * bill. One that isn't there yet has its share in `waiting`.
+   */
+  private layersAt(s: KeyState, part: LotPart): Layer[] {
+    const out: Layer[] = [];
+    for (const back of new Set(part.at!.map((x) => x.back)))
+      out.push(...this.layersOf(s, part, back));
+    return s.layers.filter((l) => out.includes(l));
+  }
+
+  private layersOf(s: KeyState, part: LotPart, back?: string): Layer[] {
+    const out: Layer[] = [];
+    let passed = 0;
+    let i = s.layers.length - 1;
+    const mine = (l: Layer) =>
+      l.source === part.source &&
+      (back ? l.placedBy === back : (l.placedBy ?? l.source) === l.source);
+    for (const { behind, units } of part
+      .at!.filter((x) => x.back === back)
+      .sort((a, b) => a.behind - b.behind)) {
+      let want = units;
+      while (i >= 0 && !isNothing(want, units)) {
+        const l = s.layers[i];
+        if (!mine(l) || l.quantity <= 0) {
+          i--;
+          continue;
+        }
+        const skip = behind - passed;
+        if (skip > 0 && !isNothing(skip, l.quantity)) {
+          const by = takeOf(skip, l.quantity);
+          passed += by;
+          // Its last units are passed: they become a layer behind it.
+          if (by === l.quantity) i--;
+          else this.splitOff(s, i, l.quantity - by);
+          continue;
+        }
+        const take = takeOf(want, l.quantity);
+        if (take < l.quantity) {
+          this.splitOff(s, i, l.quantity - take);
+          out.push(s.layers[i + 1]);
+        } else {
+          out.push(l);
+          i--;
+        }
+        passed += take;
+        want -= take;
+      }
+    }
+    return out;
   }
 
   /** Splits `quantity` units off the head of layer `i`, as layer `i`. */

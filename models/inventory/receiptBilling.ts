@@ -482,7 +482,7 @@ async function returnedOf(
 }
 
 /** An invoice's units on 3389, per item and batch. */
-async function billedOf(
+export async function billedOf(
   fyo: Fyo,
   name: string,
   account: string

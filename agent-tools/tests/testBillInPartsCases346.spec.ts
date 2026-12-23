@@ -1,0 +1,372 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return */
+/**
+ * Issue 346: named cases of a delivery billed in parts. 10 units at 100,000,
+ * 10% VAT that isn't deducted. The random ones: testBillInParts346.spec.ts.
+ * Synthetic (shared rule 9).
+ */
+import test from 'tape';
+import type { Doc } from 'fyo/model/doc';
+import { gonePartsOf } from 'models/inventory/goneGoods';
+import { draftInvoiceFromStockTransfer } from 'models/inventory/stockLinks';
+import { Any, closeAll } from './vatCompany287';
+import { day as goodsDay, goods, METHODS } from './vatGoods287';
+
+type Method = typeof METHODS[number];
+const FIFO = METHODS.find((m) => m === 'FIFO')!;
+const AVERAGE = METHODS.find((m) => m !== 'FIFO')!;
+const ACCOUNTS = ['632', '6422', '1561'];
+
+const start = async (
+  method: Method,
+  kind: 'household' | 'tt133' = 'household'
+) => {
+  const g = (await goods(method, kind)) as Any;
+  const a = (await g.item()) as string;
+  const r = (await g.receive(
+    [{ item: a, quantity: 10, rate: 100000 }],
+    '2026-12-01'
+  )) as Doc;
+  const bill = (n: number, date: string, line: Any = {}) =>
+    g.post(
+      'PurchaseInvoice',
+      {
+        party: 'NCC',
+        date: goodsDay(date),
+        account: g.acc('331'),
+        backReference: r.name,
+      },
+      [
+        {
+          item: a,
+          account: g.acc('3389'),
+          rate: 100000,
+          tax: 'VAT-10-IN',
+          quantity: n,
+          ...line,
+        },
+      ]
+    ) as Promise<Doc>;
+  const now = async (...names: string[]) => {
+    const b = await g.balances(...(names.length ? names : ACCOUNTS));
+    return (names.length ? names : ACCOUNTS).map((n) => b[n] ?? 0);
+  };
+  /** What a step puts on each account. */
+  const puts = async (step: () => Promise<unknown>) => {
+    const before = await now();
+    await step();
+    return (await now()).map((n, i) => n - before[i]);
+  };
+  const sell = (n: number, date: string, at?: string) => g.ship(a, date, n, at);
+  const move = (n: number, date: string, from: string, to: string) =>
+    g.post(
+      'StockMovement',
+      { movementType: 'MaterialTransfer', date: goodsDay(date) },
+      [
+        {
+          item: a,
+          fromLocation: from,
+          toLocation: to,
+          quantity: n,
+          rate: 100000,
+        },
+      ]
+    );
+  return { g, a, r, bill, now, puts, sell, move };
+};
+type Start = Awaited<ReturnType<typeof start>>;
+const said = async (run: () => Promise<unknown>) => {
+  try {
+    await run();
+    return '';
+  } catch (e) {
+    return (e as Error).message;
+  }
+};
+
+/** A sale with its invoice: it has to stay, and keeps its cost. */
+async function invoiced(g: Any, item: string, date: string, n: number) {
+  const sale = (await g.ship(item, date, n)) as Doc;
+  const d = await draftInvoiceFromStockTransfer(g.fyo, {
+    transferType: 'Shipment',
+    transfer: sale.name!,
+    date,
+  });
+  await ((await g.fyo.doc.getDoc('SalesInvoice', d.name)) as Doc).submit();
+}
+
+/** What the last bill puts on 632, 6422 and 1561: finance-architect's table. */
+const TABLE: [string, Method, (x: Start) => Promise<unknown>, number[]][] = [
+  [
+    '6 billed, 5 sold',
+    AVERAGE,
+    async (x) => {
+      await x.bill(6, '2026-12-02');
+      await x.sell(5, '2026-12-03');
+    },
+    [20000, 0, 20000],
+  ],
+  [
+    '5 sold, 6 billed',
+    AVERAGE,
+    async (x) => {
+      await x.sell(5, '2026-12-02');
+      await x.bill(6, '2026-12-03');
+    },
+    [40000, 0, 0],
+  ],
+  [
+    '2 sold, 6 billed, 3 sold',
+    AVERAGE,
+    async (x) => {
+      await x.sell(2, '2026-12-02');
+      await x.bill(6, '2026-12-03');
+      await x.sell(3, '2026-12-04');
+    },
+    [27500, 0, 12500],
+  ],
+  [
+    '6 billed, 3 sold, 2 used',
+    AVERAGE,
+    async (x) => {
+      await x.bill(6, '2026-12-02');
+      await x.sell(3, '2026-12-03');
+      await x.g.issue(x.a, '2026-12-04', 2);
+    },
+    [12000, 8000, 20000],
+  ],
+  [
+    '3 sold, 4 used, 6 billed',
+    FIFO,
+    async (x) => {
+      await x.sell(3, '2026-12-02');
+      await x.g.issue(x.a, '2026-12-03', 4);
+      await x.bill(6, '2026-12-04');
+    },
+    [30000, 10000, 0],
+  ],
+  [
+    '6 billed, 5 sold',
+    FIFO,
+    async (x) => {
+      await x.bill(6, '2026-12-02');
+      await x.sell(5, '2026-12-03');
+    },
+    [40000, 0, 0],
+  ],
+];
+for (const [label, method, steps, right] of TABLE)
+  test(`${method}: ${label}, then the last 4 are billed`, async (t) => {
+    const x = await start(method);
+    await steps(x);
+    t.deepEqual(await x.puts(() => x.bill(4, '2026-12-08')), right);
+    t.deepEqual(await x.now('3389'), [0]);
+  });
+
+for (const method of METHODS) {
+  test(`${method}: the last bill in the next year`, async (t) => {
+    const x = await start(method);
+    await x.bill(6, '2026-12-02');
+    await x.sell(5, '2026-12-03');
+    const right = method === FIFO ? [40000, 0, 0] : [20000, 0, 20000];
+    t.deepEqual(await x.puts(() => x.bill(4, '2027-01-05')), right);
+    t.deepEqual(await x.now('1561', '3389'), [550000, 0]);
+  });
+
+  test(`${method}: three bills, nothing gone: every unit costs the same`, async (t) => {
+    const x = await start(method);
+    await x.bill(2, '2026-12-02');
+    await x.bill(3, '2026-12-03');
+    await x.bill(5, '2026-12-04');
+    for (let i = 0; i < 10; i++)
+      t.deepEqual(
+        await x.puts(() => x.sell(1, '2026-12-05')),
+        [110000, 0, -110000]
+      );
+  });
+
+  test(`${method}: a discount, where VAT is deducted`, async (t) => {
+    const x = await start(method, 'tt133');
+    const less = { itemDiscountPercent: 10 };
+    await x.bill(6, '2026-12-02', less);
+    await x.sell(5, '2026-12-03');
+    const right = method === FIFO ? [-40000, 0, 0] : [-20000, 0, -20000];
+    t.deepEqual(await x.puts(() => x.bill(4, '2026-12-04', less)), right);
+    t.deepEqual(await x.now('1561', '3389'), [450000, 0]);
+  });
+
+  test(`${method}: VAT as much as the discount has no value, but its units`, async (t) => {
+    const x = await start(method);
+    // 100,000 less 9,091 a unit, and 10% on the rest, is 100,000 again.
+    await x.bill(4, '2026-12-02', {
+      setItemDiscountAmount: true,
+      itemDiscountAmount: x.g.fyo.pesa('9091'),
+    });
+    await x.bill(6, '2026-12-03');
+    await x.sell(10, '2026-12-04');
+    const [sold, , stock] = await x.now();
+    t.equal(stock, 0);
+    t.ok(Math.abs(sold - 1060000) <= 2, `${sold}`);
+  });
+
+  test(`${method}: goods moved away and back, entered before the bill and dated after it`, async (t) => {
+    const x = await start(method);
+    const { location } = x.g;
+    await x.bill(4, '2026-12-02');
+    await x.move(3, '2026-12-10', location, 'Kho 2');
+    await x.move(2, '2026-12-11', 'Kho 2', location);
+    await x.bill(6, '2026-12-05');
+    t.deepEqual(await x.now('1561', '3389'), [1100000, 0]);
+    t.equal(await x.g.worth(x.a, location), 990000);
+    for (let i = 0; i < 9; i++)
+      t.deepEqual((await x.puts(() => x.sell(1, '2026-12-15')))[0], 110000);
+  });
+
+  test(`${method}: a sale entered after the bill and dated before it`, async (t) => {
+    const x = await start(method);
+    await x.bill(4, '2026-12-02');
+    await x.bill(4, '2026-12-08');
+    await x.sell(2, '2026-12-06');
+    await x.bill(2, '2026-12-09');
+    t.deepEqual(await x.now(), [220000, 0, 880000]);
+    for (let i = 0; i < 8; i++)
+      t.deepEqual((await x.puts(() => x.sell(1, '2026-12-15')))[0], 110000);
+    t.deepEqual(await x.now('1561', '3389'), [0, 0]);
+  });
+
+  test(`${method}: units a customer brought back, dated after the bill`, async (t) => {
+    const x = await start(method);
+    await x.bill(4, '2026-12-02');
+    const s = (await x.sell(3, '2026-12-03')) as Doc;
+    await x.g.post(
+      'Shipment',
+      { party: 'KH', date: goodsDay('2026-12-10'), returnAgainst: s.name },
+      [{ item: x.a, location: x.g.location, quantity: -2, rate: 150000 }]
+    );
+    await x.bill(6, '2026-12-05');
+    t.deepEqual(await x.now(), [110000, 0, 990000]);
+    for (let i = 0; i < 9; i++)
+      t.deepEqual((await x.puts(() => x.sell(1, '2026-12-15')))[0], 110000);
+    t.deepEqual(await x.now(), [1100000, 0, 0]);
+  });
+
+  test(`${method}: an outflow whose goods can't be told: refused, with a way`, async (t) => {
+    const x = await start(method);
+    await x.bill(6, '2026-12-02');
+    const s = (await x.sell(5, '2026-12-03')) as Doc;
+    // As before Pacioli recorded lots (issue 63).
+    const [row] = (await x.g.fyo.db.getAllRaw('StockLedgerEntry', {
+      fields: ['name'],
+      filters: { referenceName: s.name },
+    })) as { name: string }[];
+    await x.g.fyo.db.update('StockLedgerEntry', { name: row.name, lots: null });
+    const before = await x.now();
+    const why = await said(() => x.bill(4, '2026-12-08'));
+    t.ok(
+      /can't tell which ones this bill is for\. Enter the bill without/.test(
+        why
+      ),
+      why
+    );
+    t.deepEqual(await x.now(), before);
+  });
+}
+
+for (const method of METHODS) {
+  test(`${method}: units brought back later, more than the bill leaves in stock`, async (t) => {
+    const x = await start(method);
+    await x.bill(4, '2026-12-02');
+    const s = (await x.sell(6, '2026-12-03')) as Doc;
+    const sold = method === FIFO ? 100000 : 104000;
+    // At average cost what is there that day has the whole bill's part.
+    const [early, late] = method === FIFO ? [110000, 110000] : [113000, 109400];
+    t.deepEqual(await x.now('632'), [6 * sold]);
+    await x.g.post(
+      'Shipment',
+      { party: 'KH', date: goodsDay('2026-12-10'), returnAgainst: s.name },
+      [{ item: x.a, location: x.g.location, quantity: -2, rate: 150000 }]
+    );
+    await x.bill(6, '2026-12-05');
+    t.deepEqual(await x.now('632', '1561', '3389'), [440000, 660000, 0]);
+    // One that leaves before they are back.
+    t.deepEqual((await x.puts(() => x.sell(1, '2026-12-08')))[0], early);
+    for (let i = 0; i < 5; i++)
+      t.deepEqual((await x.puts(() => x.sell(1, '2026-12-15')))[0], late);
+  });
+
+  test(`${method}: a bill is corrected after a sale kept its VAT`, async (t) => {
+    const cases: [number[], number, number[], number][] = [
+      // Bills before the sale, units sold, bills after, the last cancelled.
+      [[10], 5, [6, 4], 5],
+      [[6, 4], 5, [4], 5],
+      [[6, 4], 8, [4], 2],
+    ];
+    for (const [first, n, then, rest] of cases) {
+      const x = await start(method);
+      let bill: Doc | undefined;
+      for (const b of first) bill = await x.bill(b, '2026-12-02');
+      await invoiced(x.g, x.a, '2026-12-03', n);
+      await (
+        (await x.g.fyo.doc.getDoc('PurchaseInvoice', bill!.name!)) as Doc
+      ).cancel();
+      const why = await said(async () => {
+        for (const b of then) await x.bill(b, '2026-12-08');
+      });
+      const label = `${first.join(' + ')}, ${n} sold`;
+      t.equal(why, '', `${label}: it posts`);
+      const [sold, , stock, open] = await x.now(...ACCOUNTS, '3389');
+      t.deepEqual([sold + stock, open], [1100000, 0], label);
+      t.comment(`${method} ${label}: ${sold} / ${stock}`);
+      await x.sell(rest, '2026-12-20');
+      t.deepEqual(await x.now('632', '1561'), [1100000, 0], `${label}: all`);
+    }
+  });
+
+  test(`${method}: which sales a bill is on, beside a bill of other goods`, async (t) => {
+    const read: unknown[] = [];
+    for (const other of [false, true]) {
+      const g = (await goods(method, 'household')) as Any;
+      const [b, a] = [await g.item(), await g.item()] as string[];
+      const line = (item: string, quantity: number) => ({
+        item,
+        quantity,
+        rate: 100000,
+      });
+      const r = (await g.receive(
+        [line(b, 10), line(a, 10)],
+        '2026-12-01'
+      )) as Doc;
+      const bill = async (item: string, n: number, date: string) =>
+        (await g.post(
+          'PurchaseInvoice',
+          {
+            party: 'NCC',
+            date: goodsDay(date),
+            account: g.acc('331'),
+            backReference: r.name,
+          },
+          [{ ...line(item, n), account: g.acc('3389'), tax: 'VAT-10-IN' }]
+        )) as Doc;
+      if (other) {
+        await g.ship(b, '2026-12-02', 1);
+        await bill(b, 10, '2026-12-02');
+      }
+      await bill(a, 6, '2026-12-03');
+      // At average cost each has a part of the first bill already.
+      await g.ship(a, '2026-12-04', 3);
+      await g.ship(a, '2026-12-04', 3);
+      await bill(a, 4, '2026-12-05');
+      read.push(
+        (await gonePartsOf(g.fyo, r.name!))
+          .filter((p) => p.item === a)
+          .map((p) => [p.out.date, p.units, p.amount.float])
+      );
+    }
+    t.deepEqual(
+      (read[0] as number[][]).map((x) => x[1]),
+      method === FIFO ? [3, 1] : [1.2, 1.2]
+    );
+    t.deepEqual(read[1], read[0]);
+  });
+}
+
+test('close', closeAll);
