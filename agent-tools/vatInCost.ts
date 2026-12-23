@@ -507,7 +507,7 @@ function leftWords(l: VatLeft): string {
   if (l.kind === 'billed')
     return `${l.item}: ${names} ${
       l.receipts.length > 1 ? 'have' : 'has'
-    } a bill already, and units that no bill is for now. If this bill is for those, don't receive the goods again. Its VAT isn't added to them: once it is posted, ask the accountant about what stays on goods received not yet invoiced (3389). Only if these goods came in another delivery that isn't recorded yet, receive them from this bill with draft_receipt_from_invoice once it is posted.`;
+    } a bill already, and units that no bill is for now. If this bill is for those, don't receive the goods again: discard_draft this bill and make it from the receipt with draft_invoice_from_receipt (the same invoiceSeries, invoiceNumber and invoiceDate); that adds the VAT to the goods. If that is refused, enter this bill again as it was: its VAT isn't added to the goods, so once it is posted, ask the accountant about what stays on goods received not yet invoiced (3389). Only if these goods came in another delivery that isn't recorded yet, receive them from this bill with draft_receipt_from_invoice once it is posted.`;
   if (l.kind === 'notReceived')
     return `${l.item}: no receipt is known. Once this bill is posted, receive the goods from it with draft_receipt_from_invoice: that takes the price with VAT. A receipt at the price without VAT would leave the VAT on 3389.`;
   if (l.receipts.length === 1)
@@ -561,7 +561,7 @@ export async function vatInCostNote(doc: Doc): Promise<VatInCostNote | null> {
         note.amount
       } posts to the cost, not to 133.`,
       ...left.map(leftWords),
-      ...(left.some((l) => l.kind === 'price' || l.kind === 'notTied')
+      ...(left.some((l) => ['price', 'notTied', 'billed'].includes(l.kind))
         ? [AGAIN]
         : []),
       ...(note.earlierYear

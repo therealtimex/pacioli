@@ -147,11 +147,20 @@ test("goods still in stock: the approval doesn't say they went back", async (t) 
   }
 });
 
-test('a receipt billed in part, and a draft note: refused, saying what to do', async (t) => {
+test('a receipt billed in part: the rest; beside a note, or a draft note: refused, saying what to do', async (t) => {
   const part = await start('FIFO', 'household', { quantity: 6 });
+  const rest = await part.draft();
+  t.deepEqual(
+    (rest.items ?? rest.lines).map((l: Any) => Number(l.quantity)),
+    [4],
+    'issue 346: the units no bill is for'
+  );
+  t.notOk(rest.billedAgain, 'none of them is billed again');
+  const both = await start('FIFO', 'household', { quantity: 6 });
+  await both.g.noteOf(both.bill, '2026-12-05', { [both.a]: 2 });
   t.ok(
     /never billed.*Enter the bill without the receipt/.test(
-      await said(() => part.draft())
+      await said(() => both.draft())
     )
   );
   const x = await start('FIFO');
@@ -279,7 +288,6 @@ test("refused from the receipt, then entered without it: the goods don't come in
   for (const [label, billed, noted, again, why] of [
     ['some of the units', 10, 5, 4, /Bill all 5 only if .* If it is for 4,/],
     ['a part never billed', 6, 2, 2, /part of PREC-\d+ was never billed/],
-    ['billed in parts', 6, 0, 4, /is invoiced already by PINV-\d+/],
   ] as const) {
     const g = (await goods('FIFO', 'household')) as Any;
     const a = (await g.item()) as string;
@@ -289,7 +297,7 @@ test("refused from the receipt, then entered without it: the goods don't come in
     )) as Doc;
     const bill = await g.billOf(r, '2026-12-02', { [a]: { quantity: billed } });
     await g.ship(a, '2026-12-03', 7);
-    if (noted) await g.noteOf(bill, '2026-12-05', { [a]: noted });
+    await g.noteOf(bill, '2026-12-05', { [a]: noted });
     const refused = await said(async () => {
       const d = await g.write('draft_invoice_from_receipt', {
         receipt: r.name,
@@ -313,7 +321,7 @@ test("refused from the receipt, then entered without it: the goods don't come in
       }
     });
     t.ok(why.test(refused), `${label}: ${refused}`);
-    if (noted) t.ok(/don't receive the goods again/.test(refused), label);
+    t.ok(/don't receive the goods again/.test(refused), label);
     const d = await typed(g, [{ item: a, quantity: again, rate: '100000' }]);
     t.deepEqual(leftIn(d), [['billed', [r.name], null]], label);
     t.ok(/don't receive the goods again/.test(d.vatInCost.message), label);

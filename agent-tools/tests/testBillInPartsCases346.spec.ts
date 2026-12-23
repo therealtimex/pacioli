@@ -299,6 +299,74 @@ for (const method of METHODS)
     t.deepEqual(await wrongAmounts(x.g.fyo), []);
   });
 
+for (const kind of ['household', 'tt133'] as const)
+  test(`${kind}: the agent drafts each bill of a delivery from its receipt`, async (t) => {
+    const { g, a, r, now, sell } = (await start('FIFO', kind)) as Any;
+    const draft = (number: string, date: string) =>
+      g.write('draft_invoice_from_receipt', {
+        receipt: r.name,
+        date,
+        invoiceSeries: '1C26TAA',
+        invoiceNumber: number,
+        lineTaxes: [{ line: 1, tax: 'VAT-10-IN' }],
+      });
+    const post = async (d: Any, quantity: number, date: string) => {
+      await g.write('update_draft_invoice', {
+        schemaName: 'PurchaseInvoice',
+        name: d.name,
+        party: 'NCC',
+        date,
+        items: [{ item: a, quantity, rate: '100000', tax: 'VAT-10-IN' }],
+      });
+      await (await g.fyo.doc.getDoc('PurchaseInvoice', d.name)).submit();
+    };
+    const unitsOf = (d: Any) =>
+      (d.items ?? d.lines).map((l: Any) => Number(l.quantity));
+    const first = await draft('1', '2026-12-02');
+    t.deepEqual(unitsOf(first), [10]);
+    await post(first, 5, '2026-12-02');
+    await sell(3, '2026-12-03');
+    await g.sendBack(r, a, '2026-12-04', 1);
+    const second = await draft('2', '2026-12-05');
+    t.deepEqual(unitsOf(second), [4], 'less those sent back');
+    await post(second, 1, '2026-12-05');
+    const third = await draft('3', '2026-12-06');
+    t.deepEqual(unitsOf(third), [3]);
+    await post(third, 3, '2026-12-06');
+    const each = kind === 'household' ? 110000 : 100000;
+    t.deepEqual(await now('632', '1561', '3389'), [3 * each, 6 * each, 0]);
+    let said = '';
+    await draft('4', '2026-12-07').catch((e: Error) => (said = e.message));
+    t.ok(/is invoiced already by .*, .*, PINV-\d+$/.test(said), said);
+  });
+
+test('a second bill typed without the receipt: the agent is told of the receipt', async (t) => {
+  const { g, a, r, bill } = (await start('FIFO')) as Any;
+  await bill(6, '2026-12-02');
+  const typed = await g.write('create_draft_purchase_invoice', {
+    party: 'NCC',
+    date: '2026-12-05',
+    invoiceSeries: '1C26TAA',
+    invoiceNumber: '2',
+    items: [{ item: a, quantity: 4, rate: '100000', tax: 'VAT-10-IN' }],
+  });
+  const { left, message } = typed.vatInCost;
+  t.deepEqual([left[0].kind, left[0].receipts], ['billed', [r.name]]);
+  t.ok(/from the receipt with draft_invoice_from_receipt/.test(message));
+  await g.write('discard_draft', {
+    schemaName: 'PurchaseInvoice',
+    name: typed.name,
+  });
+  const made = await g.write('draft_invoice_from_receipt', {
+    receipt: r.name,
+    date: '2026-12-05',
+    invoiceSeries: '1C26TAA',
+    invoiceNumber: '2',
+    lineTaxes: [{ line: 1, tax: 'VAT-10-IN' }],
+  });
+  t.deepEqual(made.vatInCost.left, [], 'nothing stays on 3389');
+});
+
 /** One receipt with the same goods on several lines, and one bill made of it. */
 const oneBill = async (
   method: Method,

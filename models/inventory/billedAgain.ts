@@ -197,13 +197,13 @@ const inPart = (receipt: string, item: string) =>
   `${item}: part of ${receipt} was never billed, so Pacioli can't tell which units a new bill is for. ${WITHOUT}`;
 
 /**
- * The units of `receipt`, billed before, that a new bill can be for: those a
- * posted debit note took off and that didn't go back. None outside a Vietnam
- * company that keeps goods received, not yet invoiced.
+ * The units of `receipt`, billed before, that a new bill can be for: those no
+ * bill was for yet (issue 346), or those a posted debit note took off; less
+ * those that went back. None outside a Vietnam company that keeps goods
+ * received, not yet invoiced.
  *
- * Not for an item with units that were never billed: the bill would go on
- * those first, and its VAT or discount on goods that a bill is still to come
- * for (issue 346). Nor for one the receipt has at two prices (issue 337).
+ * Not for an item with both: which of them a bill is for can't be told (issue
+ * 348). Nor for one the receipt has at two prices (issue 337).
  */
 export async function billableAgain(
   fyo: Fyo,
@@ -222,18 +222,21 @@ export async function billableAgain(
   const account = receivedNotBilledAccount(fyo);
   if (!account) return out;
   const open = await openUnits(fyo, receipt, account);
-  const { bills } = await documentsOf(fyo, receipt);
+  const { bills, notes } = await documentsOf(fyo, receipt);
+  const noted = await unitsIn(fyo, notes, type, account);
   const mixed = await mixedIn(fyo, bills, account);
   for (const [key, s] of await receiptBilling(fyo, receipt, EVERY_DAY)) {
     const n = open.get(key) ?? 0;
     if (!(n > 0)) continue;
-    if (s.never > 0) out.refused.push(inPart(receipt, itemOf(key)));
+    if (s.never > 0 && noted.has(key))
+      out.refused.push(inPart(receipt, itemOf(key)));
     else if ((rates.get(key)?.size ?? 0) > 1)
       out.refused.push(
         `${itemOf(
           key
         )}: ${receipt} has it at more than one price, so Pacioli can't tell which units a new bill is for. ${WITHOUT}`
       );
+    else if (!noted.has(key)) out.units.set(key, n);
     else if (mixed.has(key) || n > units(s.unbilled + s.noted))
       out.refused.push(inMixed(receipt, itemOf(key)));
     else out.units.set(key, n);

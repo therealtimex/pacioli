@@ -381,7 +381,7 @@ test('an item the receipt has at two prices is refused, with what to do', async 
   t.ok(/don't receive the goods again/.test(why));
 });
 
-test('two items: the draft has only what can be billed, and says what it left out', async (t) => {
+test('two items: the draft has what can be billed of each', async (t) => {
   const x = await received((a, b) => [
     { item: b, quantity: 5, rate: 100000 },
     { item: a, quantity: 10, rate: 100000 },
@@ -394,13 +394,30 @@ test('two items: the draft has only what can be billed, and says what it left ou
   const d = await x.draft();
   t.deepEqual(
     (d.items ?? d.lines).map((l: Any) => [l.item, Number(l.quantity)]),
-    [[x.a, 4]],
+    [
+      [x.b, 2],
+      [x.a, 4],
+    ],
+    'issue 346: with the units no bill was for'
+  );
+  t.notOk(d.notBilled);
+  await x.g.write('discard_draft', {
+    schemaName: 'PurchaseInvoice',
+    name: d.name,
+  });
+  await x.g.noteOf(bill, '2026-12-06', { [x.b]: 1 });
+  const without = await x.draft();
+  t.deepEqual(
+    (without.items ?? without.lines).map((l: Any) => l.item),
+    [x.a],
     'no empty line'
   );
-  t.equal(d.notBilled?.length, 1);
+  t.equal(without.notBilled?.length, 1, 'and it says what it left out');
   t.ok(
-    String(d.notBilled?.[0]).startsWith(`${x.b}: part of ${x.r.name!} was`),
-    d.notBilled?.[0]
+    String(without.notBilled?.[0]).startsWith(
+      `${x.b}: part of ${x.r.name!} was`
+    ),
+    without.notBilled?.[0]
   );
 });
 

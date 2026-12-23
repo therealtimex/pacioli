@@ -39,7 +39,7 @@ import type { InvoiceLineAsks } from 'models/baseModels/Tax/lineTaxes';
 import { stateDeliveredOn } from 'models/regionalModels/vn/vatCut';
 import { ModelNameEnum } from 'models/types';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
-import { billableAgain, draftNotesOf } from './billedAgain';
+import { anotherBillProblem, billableAgain, draftNotesOf } from './billedAgain';
 import type { StockTransfer } from './StockTransfer';
 
 export class StockLinkError extends ValidationError {
@@ -246,7 +246,12 @@ export async function draftInvoiceFromStockTransfer(
       : {}),
   });
   // After the taxes, which are stated by the receipt's lines.
-  if (again) taxChosen = await withoutEmpty(invoice, taxChosen);
+  if (again) {
+    taxChosen = await withoutEmpty(invoice, taxChosen);
+    // Issue 346: whose units a further bill is for has to be known.
+    const problem = await anotherBillProblem(fyo, invoice);
+    if (problem) throw again.refuse(problem.replace(/^it can't post: /, ''));
+  }
   // After the taxes: an 8 % Pacioli chose takes its delivery day too.
   await stateDeliveredOn(invoice, input.deliveredOn);
   await invoice.sync();
@@ -267,7 +272,7 @@ export async function draftInvoiceFromStockTransfer(
 }
 
 /**
- * Issue 343: null when no invoice was made from the transfer yet; what a new
+ * Issues 343, 346: null when no invoice was made from the transfer yet; what a new
  * bill of a receipt can be for when one was; else refuses.
  */
 async function againOf(
@@ -300,7 +305,7 @@ async function againOf(
         ', '
       )} first: it changes what a new bill can be for`
     );
-  return can;
+  return { ...can, refuse };
 }
 
 /** The invoice's lines, at most the units given for each item and batch. */
