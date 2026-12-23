@@ -643,6 +643,32 @@ export interface LateBill {
   words: { en: string; vi: string; pl: string };
 }
 
+/** Receipts with a bill's part in the wrong place (agent-tools/wrongAmounts.ts). */
+export interface WrongAmountLine {
+  state:
+    | 'open'
+    | 'corrected'
+    | 'correctedLater'
+    | 'correctsEarlier'
+    | 'cancelled'
+    | 'price'
+    | 'amountUnknown'
+    | 'cantTell';
+  receipts: string[];
+  documents: string[];
+  entries: { name: string; date: string }[];
+  possible: { name: string; date: string }[];
+  words: { en: string; vi: string; pl: string };
+}
+export interface WrongAmountList {
+  /** Without those that are corrected. */
+  count: number;
+  lines: WrongAmountLine[];
+  advice: { en: string; vi: string; pl: string } | null;
+  /** The advice by subject, a paragraph each. */
+  steps: { en: string; vi: string; pl: string }[];
+}
+
 /** Issue 321: the server's note (agent-tools/vatOnDirectSale.ts). */
 export interface VatOnDirectSale {
   who: 'micro' | 'household' | 'landlord' | 'direct';

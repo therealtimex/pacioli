@@ -5948,6 +5948,10 @@ export default language({
     'close.ready':
       'Sẵn sàng khóa {from} – {to}: không còn gì dở dang, bảng cân đối số phát sinh cân.',
     'close.ready.owner': 'Sẵn sàng khóa {from} – {to}: không còn gì dở dang, sổ đã khớp.',
+    'close.readyReview':
+      'Kiểm tra trước khi khóa {from} – {to} đã đạt: không còn gì dở dang, bảng cân đối số phát sinh cân. Hãy xem lưu ý bên dưới trước khi khóa.',
+    'close.readyReview.owner':
+      'Kiểm tra trước khi khóa {from} – {to} đã đạt: không còn gì dở dang. Hãy đọc lưu ý bên dưới trước khi khóa.',
     'close.notReady': 'Chưa sẵn sàng khóa {from} – {to}. Còn dở dang: {count}.',
     // v121 (issue 124): what the period's statements leave out, apart from ready.
     'close.leftOut.higher':
@@ -5994,6 +5998,7 @@ export default language({
     'close.equityOut': 'Vốn bị tính ngoài vốn chủ sở hữu vào cuối kỳ: {count}',
     'close.equityOutLink': 'Xem trên Bảng cân đối kế toán',
     'lateBills.title': 'Số hóa đơn có một phần nằm sai năm trong chi phí: {count}. Bạn vẫn làm tiếp được, nhưng hãy sửa trước khi nộp tờ khai của một trong hai năm.',
+    'wrongAmounts.title': 'Số mục có thuế GTGT hoặc chiết khấu của hóa đơn mua hàng nằm sai chỗ trong sổ, hoặc chưa kiểm tra được: {count}. Bạn vẫn làm tiếp được.',
     'close.noSchedule': 'Số tài khoản có số dư trả trước hoặc nhận trước nhưng chưa có lịch phân bổ: {count}. Bạn vẫn có thể khóa sổ tháng.',
     'close.noScheduleLink': 'Xem các tài khoản',
     'close.rates.title': 'Số dư ngoại tệ cần kiểm tra: {count}',

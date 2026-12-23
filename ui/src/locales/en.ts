@@ -6091,6 +6091,11 @@ export default language({
     'close.ready':
       'Ready to close {from} – {to}: nothing open, and the trial balance balances.',
     'close.ready.owner': 'Ready to close {from} – {to}: nothing open, and the books add up.',
+    // Issue 312: ready, but goods have a wrong amount: never an all clear.
+    'close.readyReview':
+      'Closing checks passed for {from} – {to}: nothing open, and the trial balance balances. Review the notice below before closing.',
+    'close.readyReview.owner':
+      'Closing checks passed for {from} – {to}: nothing open. Read the notice below before you close.',
     'close.notReady': 'Not ready to close {from} – {to}. Open: {count}.',
     // v121 (issue 124): what the period's statements leave out, apart from ready.
     'close.leftOut.higher':
@@ -6137,6 +6142,7 @@ export default language({
     'close.equityOut': "Capital counted outside equity at the period's end: {count}",
     'close.equityOutLink': 'See it on the Balance Sheet',
     'lateBills.title': 'Bills with a part in the wrong year’s costs: {count}. It stops nothing here, but correct it before a return for either year is filed.',
+    'wrongAmounts.title': "Goods whose bill has VAT or a discount in the wrong place in the books, or that Pacioli can't check: {count}. It stops nothing here.",
     'close.noSchedule': 'Accounts with a balance paid or received in advance and no schedule: {count}. You can still close the month.',
     'close.noScheduleLink': 'See the accounts',
     'close.rates.title': 'Balances in another currency to check: {count}',

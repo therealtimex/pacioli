@@ -6,6 +6,7 @@
  * Pure types and helpers for HouseholdReturnsCard.
  */
 import type { HouseholdTaxStatusValue, Words3 } from './household';
+import type { WrongAmountList } from './view';
 
 export type ReturnForm =
   | '01/TKN-CNKD'
@@ -266,6 +267,8 @@ export interface HouseholdIncomeSettlement {
   formWords: Words3 | null;
   reason: 'notIncomeYear' | null;
   notes: ReturnNote[];
+  /** Issue 312: the note of the same key, by line and with links. */
+  wrongAmounts?: WrongAmountList;
   band?: { percent: string; basis: string };
   lines?: SettlementLine[];
   refundCodes?: string[];
@@ -415,7 +418,7 @@ export const reductionShown = (r: ReturnReduction | null | undefined) =>
 /** issue 136: the settlement's notes, by where they go (Product/UX Q3). */
 export const SETTLEMENT_NOTES = {
   /** Directly above the table: they change how every figure reads. */
-  above: ['inProgress', 'mixedYear', 'lateBills'],
+  above: ['inProgress', 'mixedYear', 'lateBills', 'wrongAmounts'],
   /** Issue 272: under [10e]'s row: payments closed for less, in [10]. */
   line10: ['costsNotPaid', 'costsLetOff', 'costsNotPaidBack'],
   /** Under [13]'s row, where its 0 needs them (S4-5). */

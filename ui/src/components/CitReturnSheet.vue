@@ -18,7 +18,7 @@ import { formatAmount } from '../lib/money';
 import { provisionalShortWords } from '../lib/taxDue';
 import { RouterLink } from 'vue-router';
 import { exemptionIssueWords } from '../lib/citQuarters';
-import type { LateBill } from '../lib/view';
+import type { LateBill, WrongAmountList } from '../lib/view';
 import { referenceLink } from '../lib/views';
 import {
   aroundList,
@@ -35,6 +35,7 @@ import {
 } from '../lib/citReturn';
 import CitExchangeOmission from './CitExchangeOmission.vue';
 import LateBillsNotice from './LateBillsNotice.vue';
+import WrongAmountsNotice from './WrongAmountsNotice.vue';
 import WholeText from './WholeText.vue';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
@@ -114,7 +115,7 @@ function provisionalWords(i: CitReturnIssue) {
  */
 const issues = computed(() =>
   props.ret.issues.filter((i) =>
-    !['CIT_LOSS_YEAR', 'CIT_EXCHANGE_LEFT_OUT', 'VND_RATE_CHANGED', 'LATE_BILL_OTHER_YEAR'].includes(i.code) &&
+    !['CIT_LOSS_YEAR', 'CIT_EXCHANGE_LEFT_OUT', 'VND_RATE_CHANGED', 'LATE_BILL_OTHER_YEAR', 'WRONG_AMOUNTS_ON_GOODS'].includes(i.code) &&
     (!props.comparison || !['CIT_PROVISIONAL_SHORT', 'CIT_PAID_AFTER_FILING_DEADLINE'].includes(i.code))
   )
 );
@@ -123,6 +124,13 @@ const lateBills = computed(
   () =>
     (props.ret.issues.find((i) => i.code === 'LATE_BILL_OTHER_YEAR')?.bills ??
       []) as LateBill[]
+);
+/** Receipts with a bill's part in the wrong place, said above too. */
+const wrongAmounts = computed(
+  () =>
+    props.ret.issues.find((i) => i.code === 'WRONG_AMOUNTS_ON_GOODS') as
+      | (CitReturnIssue & WrongAmountList)
+      | undefined
 );
 function issueWords(i: CitReturnIssue) {
   if (i.code === 'FCT_SAVED_PAYMENT_GONE')
@@ -259,6 +267,7 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
     </p>
 
     <LateBillsNotice v-if="lateBills.length" :bills="lateBills" />
+    <WrongAmountsNotice v-if="wrongAmounts" :list="wrongAmounts" />
     <CitExchangeOmission
       v-if="ret.vndFrom?.excluded.length"
       :rows="ret.vndFrom.excluded"

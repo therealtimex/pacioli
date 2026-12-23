@@ -13,6 +13,7 @@ export const OWNER_WORDED: ReadonlySet<string> = new Set([
   'bank.col.ledger',
   'chart.range',
   'close.ready',
+  'close.readyReview',
   'close.item.trialBalance',
   'close.item.trialBalance.ok',
   'close.tbNotBalanced',

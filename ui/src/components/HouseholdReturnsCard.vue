@@ -61,6 +61,7 @@ import Notice from './ui/Notice.vue';
 import Label from './ui/Label.vue';
 import Select from './ui/Select.vue';
 import WholeText from './WholeText.vue';
+import WrongAmountsNotice from './WrongAmountsNotice.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -266,7 +267,13 @@ const qttNotesIn = (keys: readonly string[]) =>
   keys.flatMap((k) => (qtt.value?.notes ?? []).filter((n) => n.key === k));
 const qttNote = (key: string) =>
   (qtt.value?.notes ?? []).find((n) => n.key === key) ?? null;
-const qttAbove = computed(() => qttNotesIn(SETTLEMENT_NOTES.above));
+/** Issue 312: its own notice, with links, instead of the note. */
+const qttWrong = computed(() => qtt.value?.wrongAmounts ?? null);
+const qttAbove = computed(() =>
+  qttNotesIn(SETTLEMENT_NOTES.above).filter(
+    (n) => n.key !== 'wrongAmounts' || !qttWrong.value
+  )
+);
 const qttLine10 = computed(() => qttNotesIn(SETTLEMENT_NOTES.line10));
 const qttLine13 = computed(() => qttNotesIn(SETTLEMENT_NOTES.line13));
 const qttAfter = computed(() => qttNotesIn(SETTLEMENT_NOTES.after));
@@ -1201,6 +1208,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
               :data-key="n.key"
               ><WholeText :text="w(n.words)"
             /></Notice>
+            <WrongAmountsNotice v-if="qttWrong" :list="qttWrong" />
 
             <table
               class="tbl hh-qtt"

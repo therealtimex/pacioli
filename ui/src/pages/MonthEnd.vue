@@ -21,6 +21,7 @@
  * (Product/UX ga7 Q6), instead of Show more.
  */
 import LateBillsNotice from '../components/LateBillsNotice.vue';
+import WrongAmountsNotice from '../components/WrongAmountsNotice.vue';
 import LinkedText from '../components/LinkedText.vue';
 import WholeText from '../components/WholeText.vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
@@ -315,6 +316,10 @@ const sendError = ref('');
 const notice = ref('');
 const reasonBox = ref<{ focus(): void } | null>(null);
 
+/** Issue 312 (Product/UX): no all clear above goods with a wrong amount. */
+const readyKey = computed(() =>
+  check.data.value?.wrongAmounts?.count ? 'close.readyReview' : 'close.ready'
+);
 const current = computed(() => lock.value?.lockDate ?? null);
 const target = computed<string | null>(() => {
   if (mode.value === 'close') return period.value?.to ?? null;
@@ -476,7 +481,7 @@ const owner = computed(hasOwnerMenu);
               >
                 <WholeText
                   :text="
-                    t(plain('close.ready'), {
+                    t(plain(readyKey), {
                       from: day(check.data.value.fromDate),
                       to: day(check.data.value.toDate),
                     })
@@ -585,6 +590,10 @@ const owner = computed(hasOwnerMenu);
                 v-if="check.data.value.lateBills"
                 :bills="check.data.value.lateBills.bills"
                 :count="check.data.value.lateBills.count"
+              />
+              <WrongAmountsNotice
+                v-if="check.data.value.wrongAmounts"
+                :list="check.data.value.wrongAmounts"
               />
               <!-- Issue 186: apart from ready, and it stops nothing. -->
               <Notice

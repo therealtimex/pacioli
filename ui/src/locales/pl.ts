@@ -6470,6 +6470,10 @@ export default language({
     'close.ready':
       'Gotowe do zamknięcia {from} – {to}: nic nie jest otwarte, a zestawienie obrotów i sald się bilansuje.',
     'close.ready.owner': 'Gotowe do zamknięcia {from} – {to}: nic nie jest otwarte, a księgi się zgadzają.',
+    'close.readyReview':
+      'Kontrola przed zamknięciem {from} – {to} zakończona pomyślnie: nic nie jest otwarte, a zestawienie obrotów i sald się bilansuje. Przed zamknięciem zapoznaj się z uwagą poniżej.',
+    'close.readyReview.owner':
+      'Kontrola przed zamknięciem {from} – {to} zakończona pomyślnie: nic nie jest otwarte. Przed zamknięciem przeczytaj uwagę poniżej.',
     'close.notReady':
       'Okres {from} – {to} nie jest gotowy do zamknięcia. Otwarte: {count}.',
     // v121 (issue 124): what the period's statements leave out, apart from ready.
@@ -6518,6 +6522,7 @@ export default language({
     'close.equityOut': 'Kapitał liczony poza kapitałem własnym na koniec okresu: {count}',
     'close.equityOutLink': 'Zobacz w bilansie',
     'lateBills.title': 'Faktury, których część jest w kosztach niewłaściwego roku: {count}. Niczego tu nie blokuje, ale popraw to przed złożeniem zeznania za którykolwiek z tych lat.',
+    'wrongAmounts.title': 'Pozycje, w których VAT lub rabat z faktury zakupu jest w księgach w niewłaściwym miejscu albo nie można tego sprawdzić: {count}. Niczego tu nie blokuje.',
     'close.noSchedule': 'Konta z saldem opłaconym lub otrzymanym z góry i bez harmonogramu: {count}. Nadal możesz zamknąć miesiąc.',
     'close.noScheduleLink': 'Zobacz konta',
     'close.rates.title': 'Salda w innej walucie do sprawdzenia: {count}',
