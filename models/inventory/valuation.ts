@@ -205,6 +205,16 @@ export interface LotPart {
   line?: string;
 }
 
+/** Units of a receipt's lot at one place. */
+export interface LotLeft {
+  item: string;
+  location: string;
+  batch: string;
+  left: number;
+  /** In their order; `back`: the customer's return that brought them. */
+  runs: { units: number; back?: string }[];
+}
+
 export interface UnitsAt {
   behind: number;
   units: number;
@@ -635,6 +645,15 @@ export class Valuer {
   }
 
   /** The units left in a lot (a receipt's layer) of this key. */
+  lotRuns(key: string, source: string): LotLeft['runs'] {
+    return this.state(key)
+      .layers.filter((l) => l.source === source && l.quantity > 0)
+      .map((l) => ({
+        units: l.quantity,
+        ...(l.placedBy && l.placedBy !== source ? { back: l.placedBy } : {}),
+      }));
+  }
+
   lotLeft(key: string, lot: string): number {
     return this.state(key)
       .layers.filter((l) => l.source === lot)
@@ -1085,7 +1104,8 @@ export class Valuer {
    * Issue 346: the units `part.at` names, each layer split off as needed. The
    * receipt's own units are counted from the last one, and those of each
    * customer's return apart: it may be entered or dated on either side of the
-   * bill. One that isn't there yet has its share in `waiting`.
+   * bill. One that isn't there yet has its share in `waiting`, as any units
+   * not there: the next goods to come in take it, or the last to leave.
    */
   private layersAt(s: KeyState, part: LotPart): Layer[] {
     const out: Layer[] = [];
@@ -1347,7 +1367,7 @@ export async function receiptLotsLeft(
   source: string,
   /** Issue 221: at the end of this day (YYYY-MM-DD); default every row. */
   toDate = '9999-12-31'
-): Promise<{ item: string; location: string; batch: string; left: number }[]> {
+): Promise<LotLeft[]> {
   const v = new Valuer(fyo);
   const seen = new Map<
     string,
@@ -1361,6 +1381,7 @@ export async function receiptLotsLeft(
   return [...seen.entries()].map(([key, where]) => ({
     ...where,
     left: v.lotLeft(key, source),
+    runs: v.lotRuns(key, source),
   }));
 }
 

@@ -36,8 +36,13 @@ import { storedCalendarDate } from 'utils/dates';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { partsBesideBills } from './billInParts';
-import { decimalsOf, receiptLotsLeft, receiptRatesOf } from './valuation';
-import type { LotPart, UnitsAt } from './valuation';
+import {
+  decimalsOf,
+  receiptLotsLeft,
+  receiptRatesOf,
+  valuationMethodOf,
+} from './valuation';
+import type { LotLeft, LotPart, UnitsAt } from './valuation';
 import {
   billUnits,
   EVERY_DAY,
@@ -590,15 +595,14 @@ export async function receiptDiscountParts(
     parts.splice(0, parts.length, ...others);
   }
   const items = [...new Set(parts.map((p) => p.item))];
+  const lots = await receiptLotsLeft(
+    fyo,
+    items,
+    `${ModelNameEnum.PurchaseReceipt}:${receipt}`,
+    opts.asOf
+  );
   const left = new Map(
-    (
-      await receiptLotsLeft(
-        fyo,
-        items,
-        `${ModelNameEnum.PurchaseReceipt}:${receipt}`,
-        opts.asOf
-      )
-    ).map((x) => [keyOf(x.item, x.location, x.batch), x.left])
+    lots.map((x) => [keyOf(x.item, x.location, x.batch), x.left])
   );
   // Issue 221 S3: units each line bills beyond the receipt's unbilled
   // units at the invoice's date (returns took them back before it).
@@ -638,6 +642,20 @@ export async function receiptDiscountParts(
     : await loweredByNotes(fyo, receipt, items, follow, invoice.name);
   const since = lowered && goneSince(follow, lowered);
   const moved: ReceiptDiscountPart[] = [];
+  const shared =
+    valuationMethodOf(fyo) === 'FIFO'
+      ? sharing(parts.filter((p) => !byKept.has(p)))
+      : new Set<ReceiptDiscountPart>();
+  if (shared.size) {
+    // The first of them left first: what is there has the last line's part.
+    const last = [...shared].reverse();
+    parts.forEach((p, i) => {
+      if (shared.has(p)) parts[i] = last.shift()!;
+    });
+  }
+  const lastUnits = unitsFromEnd(
+    new Map(lots.map((x) => [keyOf(x.item, x.location, x.batch), x.runs]))
+  );
   for (const [i, p] of parts.entries()) {
     const own = byKept.get(p);
     if (own) {
@@ -690,6 +708,10 @@ export async function receiptDiscountParts(
     const away = keepNoted(p.index, rest);
     p.inStock = p.inStock.sub(here);
     p.sold = p.sold.sub(away);
+    if (shared.has(p) && p.left)
+      p.placed = [
+        { units: p.left, amount: p.inStock, at: lastUnits(key, p.left) },
+      ];
     p.back = p.back.add(here).add(away);
     const itemAndBatch = `${p.item}\u0000${p.batch}`;
     const { issued, made } = shareGone(
@@ -855,6 +877,53 @@ function readByLine(
   for (const p of parts)
     if (lines.has(p.row) && Math.abs(p.units - p.left) < 1e-5) p.units = p.left;
   return { read, lines, others: [...others.values()] };
+}
+
+/**
+ * Issue 346: parts of several lines of one bill for the same goods in the same
+ * place, first in, first out: each is for units of its own.
+ */
+function sharing(parts: ReceiptDiscountPart[]): Set<ReceiptDiscountPart> {
+  const key = (p: ReceiptDiscountPart) => placeKey(p.item, p.location, p.batch);
+  return new Set(
+    parts.filter((p) =>
+      parts.some((x) => x.index !== p.index && key(x) === key(p))
+    )
+  );
+}
+
+/**
+ * Names the last units of a lot that nobody asked for yet, call by call. Those
+ * that a customer brought back come last: they had left first.
+ */
+function unitsFromEnd(lots: Map<string, LotLeft['runs']>) {
+  const taken = new Map<string, number>();
+  return (key: string, quantity: number): UnitsAt[] => {
+    let skip = taken.get(key) ?? 0;
+    taken.set(key, units(skip + quantity));
+    let want = quantity;
+    const behind = new Map<string | undefined, number>();
+    const out: UnitsAt[] = [];
+    const runs = [...(lots.get(key) ?? [])].reverse();
+    for (const r of [
+      ...runs.filter((x) => !x.back),
+      ...runs.filter((x) => x.back),
+    ]) {
+      const passed = Math.min(skip, r.units);
+      skip = units(skip - passed);
+      const take = Math.min(want, units(r.units - passed));
+      const before = behind.get(r.back) ?? 0;
+      behind.set(r.back, units(before + r.units));
+      if (!(take > 0)) continue;
+      want = units(want - take);
+      out.push({
+        behind: units(before + passed),
+        units: take,
+        ...(r.back ? { back: r.back } : {}),
+      });
+    }
+    return out;
+  };
 }
 
 /** Issue 287: `quantity` units of `p` that are in another lot, as a part. */

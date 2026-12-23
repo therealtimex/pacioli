@@ -6,8 +6,10 @@
  */
 import test from 'tape';
 import type { Doc } from 'fyo/model/doc';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { gonePartsOf } from 'models/inventory/goneGoods';
 import { draftInvoiceFromStockTransfer } from 'models/inventory/stockLinks';
+import { receiptDiscountParts } from 'models/inventory/receiptDiscount';
 import { Any, closeAll } from './vatCompany287';
 import { day as goodsDay, goods, METHODS } from './vatGoods287';
 
@@ -270,6 +272,104 @@ for (const method of METHODS) {
     t.deepEqual(await x.now(), before);
   });
 }
+
+/** One receipt with the same goods on several lines, and one bill made of it. */
+const oneBill = async (
+  method: Method,
+  lines: { quantity: number; rate: number; location?: string }[],
+  before: (g: Any, a: string, r: Doc) => Promise<unknown> = async () =>
+    undefined,
+  billed = lines
+) => {
+  const g = (await goods(method, 'household')) as Any;
+  const a = (await g.item()) as string;
+  const r = (await g.receive(
+    lines.map((l) => ({ item: a, ...l })),
+    '2026-12-01'
+  )) as Doc;
+  await before(g, a, r);
+  const bill = (await g.post(
+    'PurchaseInvoice',
+    {
+      party: 'NCC',
+      date: goodsDay('2026-12-05'),
+      account: g.acc('331'),
+      backReference: r.name,
+    },
+    billed.map(({ quantity, rate }) => ({
+      item: a,
+      account: g.acc('3389'),
+      rate,
+      tax: 'VAT-10-IN',
+      quantity,
+    }))
+  )) as Doc;
+  /** What each of the next `n` sold costs. */
+  const costs = async (n: number, at?: string) => {
+    const out: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const was = (await g.balances('632'))['632'] ?? 0;
+      await g.ship(a, '2026-12-15', 1, at);
+      out.push(((await g.balances('632'))['632'] ?? 0) - was);
+    }
+    return out;
+  };
+  return { g, a, r, bill, costs };
+};
+
+test('the same goods on two lines of a receipt: each unit has its own VAT', async (t) => {
+  for (const second of [100000, 80000]) {
+    const each = Math.round(second * 1.1);
+    const two = [
+      { quantity: 5, rate: 100000 },
+      { quantity: 5, rate: second },
+    ];
+    const x = await oneBill(FIFO, two);
+    const parts = await receiptDiscountParts(x.bill as Invoice);
+    t.deepEqual(
+      parts.map((p) => [p.index, p.left, p.inStock.float]).sort(),
+      [
+        [0, 5, -50000],
+        [1, 5, -second / 2],
+      ],
+      'read as posted'
+    );
+    t.deepEqual(await x.costs(10), [
+      ...Array(5).fill(110000),
+      ...Array(5).fill(each),
+    ]);
+    // Some sold before the bill: they are the first line's.
+    const y = await oneBill(FIFO, two, (g, a) => g.ship(a, '2026-12-03', 3));
+    t.equal((await y.g.balances('632'))['632'], 330000, `${second}: 3 sold`);
+    t.deepEqual(await y.costs(7), [
+      ...Array(2).fill(110000),
+      ...Array(5).fill(each),
+    ]);
+    t.deepEqual(await y.g.balances('1561', '3389'), { '1561': 0, '3389': 0 });
+    // A customer brought 2 of 4 back: they are the lot's last units.
+    const z = await oneBill(FIFO, two, async (g, a) => {
+      const s = (await g.ship(a, '2026-12-02', 4)) as Doc;
+      await g.post(
+        'Shipment',
+        {
+          party: 'KH',
+          date: goodsDay('2026-12-03'),
+          returnAgainst: s.name,
+        },
+        [{ item: a, location: g.location, quantity: -2, rate: 150000 }]
+      );
+    });
+    const [sold, stock, open] = Object.values(
+      await z.g.balances('632', '1561', '3389')
+    ) as number[];
+    t.deepEqual([sold + stock, open], [550000 + 5 * each, 0], 'all of it');
+    t.deepEqual(await z.costs(8), [
+      110000,
+      ...Array(5).fill(each),
+      ...Array(2).fill(110000),
+    ]);
+  }
+});
 
 for (const method of METHODS) {
   test(`${method}: units brought back later, more than the bill leaves in stock`, async (t) => {
