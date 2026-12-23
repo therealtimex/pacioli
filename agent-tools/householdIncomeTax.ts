@@ -723,7 +723,9 @@ export async function householdIncomeSettlement(
         ],
         day
       )
-    ).flatMap((v) => (v ? { ...v, note: NOT_BY_BANK_LIMITS_HOUSEHOLD } : [])),
+    ).flatMap((v) =>
+      !v ? [] : v.unread ? v : { ...v, note: NOT_BY_BANK_LIMITS_HOUSEHOLD }
+    ),
   };
 }
 

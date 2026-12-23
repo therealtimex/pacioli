@@ -48,6 +48,21 @@ test('293: a household on income, its yearly settlement', async (t) => {
   );
   t.same(before.off.rows, [], 'nothing of the year before');
   t.notOk(/VAT|contract/.test(year.note), 'no word about VAT to the agent');
+  const books = c.fyo.singles.SystemSettings as Any;
+  const { currency } = books;
+  books.currency = 'USD';
+  t.same(
+    (await settled(c)).notByBank.map((v: Any) => [
+      v.unread,
+      /so these weren't checked/.test(v.note),
+    ]),
+    [
+      ['currency', true],
+      ['currency', true],
+    ],
+    'books in another currency: the note says that nothing was checked'
+  );
+  books.currency = currency;
   const paper = (x: Any) => [
     x.form,
     x.lines.map((l: Any) => l.code),
