@@ -19,7 +19,7 @@ import type { Money } from 'pesa';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
 import { markAsPlaced, partsOf } from './billInParts';
-import { BillParts } from './billParts';
+import { BillParts, withoutThose } from './billParts';
 import type { UnitEvent } from './billParts';
 import { keptGoods } from './keptVat';
 import { isBilledByLine, ReturnByLine } from './noteSwaps';
@@ -88,6 +88,8 @@ interface SentLine {
   at: UnitsAt[] | null;
   never: number;
   billed: number;
+  /** Issue 355: which the others are, by the price of their own line. */
+  own?: RestAt & { price: string };
 }
 
 export class NeverBilled {
@@ -120,11 +122,12 @@ export class NeverBilled {
   async notedAt(
     key: string,
     location: string,
-    noted: number
+    noted: number,
+    price?: number
   ): Promise<UnitsAt[] | null> {
     if (!(noted > 0)) return null;
     const line = await this.byLine(key);
-    return line?.notedAt(this.placeOf(location), noted) ?? null;
+    return line?.notedAt(this.placeOf(location), noted, price) ?? null;
   }
 
   /** Issue 337: which units go back besides those that debit notes named. */
@@ -133,6 +136,17 @@ export class NeverBilled {
     const { at, never, billed } = line;
     const place = this.placeOf(line.location);
     return own?.restAt(place, at ?? [], never, billed) ?? null;
+  }
+
+  /** Issue 355: which units go back, by the price of the return's line. */
+  async atPrice(
+    line: Pick<SentLine, 'key' | 'location' | 'at'>,
+    price: number,
+    units: number
+  ): Promise<RestAt | null> {
+    const own = await this.byLine(line.key);
+    const place = this.placeOf(line.location);
+    return own?.atPrice(place, line.at ?? [], price, units) ?? null;
   }
 
   /** Issue 337: what changes for others: a debit note named their line. */
@@ -167,8 +181,33 @@ export class NeverBilled {
     const at = line.at ? { at: line.at } : {};
     return [
       { kind: 'billedBack', units: noted, noted: true, ...at, ...from },
-      { kind: 'returned', units: never, ...from },
-      { kind: 'billedBack', units: billed, ...from },
+      {
+        kind: 'returned',
+        units: never,
+        ...(line.own
+          ? {
+              own: {
+                at: withoutThose(line.own.never, line.at ?? []),
+                price: line.own.price,
+              },
+            }
+          : {}),
+        ...from,
+      },
+      {
+        kind: 'billedBack',
+        units: billed,
+        ...(line.own
+          ? {
+              price: line.own.price,
+              at: withoutThose(line.own.billed, [
+                ...(line.at ?? []),
+                ...line.own.never,
+              ]),
+            }
+          : {}),
+        ...from,
+      },
     ];
   }
 
@@ -180,6 +219,14 @@ export class NeverBilled {
   /** They go back as before after all. */
   forget(key: string) {
     this.stories.set(key, Promise.resolve(null));
+  }
+
+  /** Issue 355: `line` goes back at its own price: counts it out. */
+  async sendOwn(line: SentLine): Promise<void> {
+    const story = await this.story(line.key);
+    if (!story) return;
+    for (const e of this.eventsOf(line)) story.parts.add(e);
+    story.open = round(story.open - line.never);
   }
 
   /**

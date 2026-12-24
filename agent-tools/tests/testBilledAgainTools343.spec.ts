@@ -300,7 +300,7 @@ const leftIn = (d: Any) =>
 
 test("refused from the receipt, then entered without it: the goods don't come in twice", async (t) => {
   for (const [label, noted, again, why] of [
-    ['two prices', 2, 4, /has it at more than one price/],
+    ['two prices', 2, 4, /don't all have the same VAT or discount/],
   ] as const) {
     const g = (await goods('FIFO', 'household')) as Any;
     const a = (await g.item()) as string;

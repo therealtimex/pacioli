@@ -414,6 +414,9 @@ export default language({
       'When approval was requested, this bill’s VAT was in the cost. Since the VAT method or tax group in Settings was changed, {amount} goes to {account}. What you owe the supplier is the same. This approval is stale: ask the agent to request approval again.',
     'signedPosting.vatInCostTitle':
       'Pacioli now puts VAT you can’t deduct in the cost.',
+    'signedPosting.vatOnGoodsTitle': 'The VAT now goes into the cost of the goods',
+    'signedPosting.vatOnGoods':
+      'When approval was requested, {amount} of this bill’s VAT was to stay on {account}. It now goes into the cost of the goods the bill is for: {to}. What you owe the supplier is the same. This approval is stale: ask the agent to request approval again.',
     'signedPosting.discountMovedTitle': 'The discount now follows the goods',
     'signedPosting.discountMoved':
       'When approval was requested, {amount} of this bill’s discount was to come off {account}. It now comes off where the goods went: {to}. What you owe the supplier is the same. This approval is stale: ask the agent to request approval again.',
@@ -479,6 +482,8 @@ export default language({
     'batch.itemState.changed': 'changed since the request',
     'batch.itemState.postsDifferently': 'posts differently',
     'batch.itemState.moneyMoved': 'now posts only the money that moved',
+    'batch.itemState.vatOnGoods':
+      'now puts its VAT in the cost of the goods it is for',
     'batch.itemState.discountMoved':
       'now takes its discount off where the goods went',
     'batch.itemState.vatDeducted': 'now posts its VAT to be deducted',
@@ -891,6 +896,12 @@ export default language({
       '{item}: the goods came in with {receipts}, and a debit note took {units} of them off their bill. If this bill is for those, don’t receive the goods again. At the first bill’s price nothing else is needed. At another price, the difference stays on goods received not yet invoiced (3389): ask your accountant where it goes. If these goods came in another delivery that isn’t recorded yet, ask your agent to make the receipt from this bill once it is posted.',
     'vatInCost.priceAgain':
       '{item}: this bill has another price than receipt {receipts}. If the supplier’s bill says so, keep it. The goods keep their first price, and {amount} stays on goods received not yet invoiced (3389): ask your accountant where it goes.',
+    'vatInCost.pricesAssumed':
+      '{item}: Pacioli takes the prices on receipt {receipts} as prices without VAT. If they include it, the VAT is counted twice. Check the receipt before you approve; if its prices include VAT, tell your agent.',
+    'vatInCost.pricesOther':
+      '{item}: this bill shows that the prices on receipt {receipts} include VAT. {bills} took them as prices without it, so {amount} of VAT is counted twice. Cancel {bills}, post this bill, then have your agent enter {bills} again. If it can’t be cancelled, ask your accountant: debit 3389 and credit 632 by {amount}, with the number {receipts} in the remark.',
+    'vatInCost.pricesBack':
+      '{item}: this bill shows that the prices on receipt {receipts} include VAT. {bills} took them as prices without it, so VAT is counted twice. Goods went back to the supplier since, so {bills} can’t simply be cancelled. Ask your accountant how much VAT is counted twice, and for the entry: debit 3389 and credit 632, with the number {receipts} in the remark.',
     'vatInCost.earlierYear':
       '{amount} of the VAT is on goods that left the stock in an earlier financial year. This bill would put it in this year’s cost. Ask your accountant before it is posted.',
     'vatInCost.reject':
@@ -6648,6 +6659,27 @@ export default language({
       'Date the entry in a period that is still open, and put the receipt’s number in its remark. Only entries with that number, or a bill’s or debit note’s, count here, and only from their date on. If the right entry is in already, but without a number or with a later date, don’t make it again: the receipt can stay listed, but nothing is left to do.',
     'close.openAfterReturns.stock':
       'If some of these goods are still in stock or were used, your accountant then shares the amount. Goods in stock go out and in again on one day, in at their right value, with {cost} as the other account, not {account}. For goods used, it goes to the account they were used on.',
+    'close.openAfterBills.title':
+      'Receipts whose bills left VAT on goods received, not yet invoiced: {count}. It stops nothing here.',
+    'close.openAfterBills.why':
+      'These receipts have the same goods at several prices, or some of them for free. A bill was for only some of them. Either an earlier version of Pacioli didn’t put the VAT in the cost of the goods, or the receipt’s prices include VAT and it was counted twice. Has your accountant made an entry for this already? Then don’t cancel the bills; have the entry checked. If not, can the receipt’s bills still be cancelled? Then ask your agent to cancel them all, with their debit notes, and enter again what still holds, first any whose price isn’t on the receipt: that puts the VAT right. If they can’t be cancelled, the amount below won’t clear by itself.',
+    'close.raisedByReturn.title':
+      'Receipts with goods returns that are the wrong way round in the ledger: {count}. It stops nothing here.',
+    'close.raisedByReturn.why':
+      'Some of these goods were free, and a bill for the others had a discount. An earlier version of Pacioli posted these goods returns the wrong way round, so the stock account has less than the stock itself.',
+    'close.raisedByReturn.row':
+      '{returns} for {receipt} ({party}), {items}: {amount} less on the stock account.',
+    'close.raisedByReturn.redo':
+      'Have none of these goods been sold or used since, can the goods returns still be cancelled, and has your accountant made no entry for this? Then ask your agent to cancel the goods returns above and enter them again, and approve them again. That puts it right, without an entry.',
+    'close.raisedByReturn.ask':
+      'If not, ask your accountant for one journal entry for each receipt, and show them the details below. If there is an entry already, have it checked, and don’t cancel anything.',
+    'close.raisedByReturn.entered':
+      'Don’t cancel the goods returns below: there is an entry with their number already, but it doesn’t cover the whole difference. Ask your accountant to check it, and show them the details.',
+    'close.raisedByReturn.entry': '{receipt}: {lines}.',
+    'close.raisedByReturn.debit': 'debit {account} {amount}',
+    'close.raisedByReturn.credit': 'credit {account} {amount}',
+    'close.raisedByReturn.rule':
+      'Date the entry in a period that is still open, and put the receipt’s number in its remark. Only entries with that number, or that of its goods return, bill or debit note, count here, and only from their date on. Part of the amount on the cost account can belong to goods still in stock or used. For goods in stock, don’t make a journal entry on the stock account: the goods go out and in again on one day, in at their right value, against this cost account. For goods that were used, their part goes to the account they were used on. Month end can still list the receipt as one it can’t check.',
     'close.heldVat.title': 'Invoices whose payments moved the wrong amount of held VAT: {count}. It stops nothing here.',
     'close.heldVat.row': '{invoice}: its payments and entries moved {moved} of VAT from {held} to {account}, but {right} is right. The entry, if one is needed: {amount}, debit {debit}, credit {credit}.',
     'close.heldVat.first': 'If an entry was made for this already without a link to the invoice, cancel that entry first. If its month is locked, your accountant reverses it with a new entry, also without a link.',

@@ -440,6 +440,9 @@ export default language({
       'W chwili wniosku VAT z tej faktury był w koszcie. Metoda VAT lub grupa podatkowa w Ustawieniach się zmieniła, więc {amount} trafia teraz na {account}. Dług wobec dostawcy jest taki sam. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
     'signedPosting.vatInCostTitle':
       'Pacioli ujmuje teraz VAT, którego nie można odliczyć, w koszcie.',
+    'signedPosting.vatOnGoodsTitle': 'VAT wchodzi teraz w koszt towaru',
+    'signedPosting.vatOnGoods':
+      'W chwili wniosku {amount} VAT z tej faktury miało zostać na {account}. Teraz wchodzi w koszt towaru, którego dotyczy faktura: {to}. Dług wobec dostawcy jest taki sam. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
     'signedPosting.discountMovedTitle': 'Rabat idzie teraz za towarem',
     'signedPosting.discountMoved':
       'W chwili wniosku {amount} rabatu z tej faktury miało zmniejszyć {account}. Teraz zmniejsza konta, na które trafił towar: {to}. Dług wobec dostawcy jest taki sam. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
@@ -511,6 +514,8 @@ export default language({
     'batch.itemState.changed': 'zmieniony od prośby',
     'batch.itemState.postsDifferently': 'księguje się inaczej',
     'batch.itemState.moneyMoved': 'księguje teraz tylko rzeczywisty przepływ',
+    'batch.itemState.vatOnGoods':
+      'wlicza teraz VAT w koszt towaru, którego dotyczy',
     'batch.itemState.discountMoved':
       'odejmuje teraz rabat tam, dokąd trafił towar',
     'batch.itemState.vatDeducted': 'księguje teraz swój VAT do odliczenia',
@@ -985,6 +990,12 @@ export default language({
       '{item}: towar przyjęto dokumentem {receipts}, a faktura korygująca zakupu odjęła od jego faktury tyle jednostek: {units}. Jeśli ta faktura dotyczy właśnie ich, nie przyjmuj towaru ponownie. Przy cenie z pierwszej faktury nic więcej nie trzeba robić. Przy innej cenie różnica zostaje na towarach otrzymanych, a niezafakturowanych (3389): zapytaj księgowego, gdzie ją ująć. Jeśli towar przyszedł w innej dostawie, której jeszcze nie ujęto, po zaksięgowaniu poproś agenta o utworzenie przyjęcia z tej faktury.',
     'vatInCost.priceAgain':
       '{item}: ta faktura ma inną cenę niż przyjęcie {receipts}. Jeśli tak jest na fakturze dostawcy, zostaw ją bez zmian. Towar zachowuje pierwszą cenę, a {amount} zostaje na towarach otrzymanych, a niezafakturowanych (3389): zapytaj księgowego, gdzie ująć tę kwotę.',
+    'vatInCost.pricesAssumed':
+      '{item}: Pacioli przyjmuje, że ceny na przyjęciu {receipts} nie zawierają VAT. Jeśli go zawierają, VAT zostanie policzony dwa razy. Sprawdź przyjęcie przed zatwierdzeniem; jeśli jego ceny zawierają VAT, powiedz o tym agentowi.',
+    'vatInCost.pricesOther':
+      '{item}: ta faktura pokazuje, że ceny na przyjęciu {receipts} zawierają VAT. {bills}: tam przyjęto je jako ceny bez VAT, więc {amount} VAT policzono dwa razy. Anuluj {bills}, zaksięguj tę fakturę, a potem poproś agenta o ponowne wprowadzenie {bills}. Jeśli nie da się anulować, zapytaj księgowego: strona Wn 3389 i strona Ma 632 na kwotę {amount}, z numerem {receipts} w opisie.',
+    'vatInCost.pricesBack':
+      '{item}: ta faktura pokazuje, że ceny na przyjęciu {receipts} zawierają VAT. {bills}: tam przyjęto je jako ceny bez VAT, więc VAT policzono dwa razy. Od tego czasu część towaru wróciła do dostawcy, więc samo anulowanie {bills} nie wystarczy. Zapytaj księgowego, ile VAT policzono dwa razy, i poproś o zapis: strona Wn 3389 i strona Ma 632, z numerem {receipts} w opisie.',
     'vatInCost.earlierYear':
       '{amount} VAT dotyczy towarów, które opuściły magazyn we wcześniejszym roku obrotowym. Ta faktura ujęłaby tę kwotę w kosztach bieżącego roku. Zapytaj księgowego, zanim zostanie zaksięgowana.',
     'vatInCost.reject':
@@ -7056,6 +7067,27 @@ export default language({
       'Zapis ma mieć datę w okresie, który jest jeszcze otwarty, i numer przyjęcia w opisie. Liczą się tu tylko zapisy z tym numerem albo z numerem faktury lub faktury korygującej, i dopiero od ich daty. Jeśli prawidłowy zapis już jest, ale bez numeru albo z późniejszą datą, nie rób go ponownie: przyjęcie może zostać na liście, ale nie trzeba nic więcej robić.',
     'close.openAfterReturns.stock':
       'Jeśli część tych towarów jest jeszcze w magazynie lub została zużyta, księgowy dzieli potem tę kwotę. Towary w magazynie wydaje się i przyjmuje ponownie tego samego dnia, po prawidłowej wartości, z kontem przeciwstawnym {cost}, a nie {account}. Część dotycząca towarów zużytych trafia na konto, na które je zużyto.',
+    'close.openAfterBills.title':
+      'Przyjęcia, których faktury zostawiły VAT na koncie towarów otrzymanych, jeszcze niezafakturowanych: {count}. Niczego tu nie blokuje.',
+    'close.openAfterBills.why':
+      'Te przyjęcia mają ten sam towar po kilku cenach albo częściowo za darmo. Jedna z faktur obejmowała tylko część z nich. Albo wcześniejsza wersja Pacioli nie dodała VAT do kosztu towaru, albo ceny na przyjęciu zawierają VAT i policzono go dwa razy. Czy księgowy zrobił już zapis w tej sprawie? Wtedy nie anuluj faktur, tylko poproś o sprawdzenie zapisu. Jeśli nie, czy faktury tego przyjęcia można jeszcze anulować? Wtedy poproś agenta, żeby anulował je wszystkie wraz z fakturami korygującymi i wprowadził ponownie to, co nadal obowiązuje, najpierw te z ceną, której nie ma na przyjęciu (jeśli takie są): VAT będzie ujęty prawidłowo. Jeśli nie można ich anulować, kwota poniżej nie zniknie sama.',
+    'close.raisedByReturn.title':
+      'Przyjęcia, których zwroty towaru są w księdze zapisane odwrotnie: {count}. Niczego tu nie blokuje.',
+    'close.raisedByReturn.why':
+      'Część tych towarów była za darmo, a faktura za pozostałe miała rabat. Wcześniejsza wersja Pacioli zaksięgowała te zwroty towaru odwrotnie, dlatego na koncie zapasów jest mniej, niż warte są zapasy.',
+    'close.raisedByReturn.row':
+      '{returns} do {receipt} ({party}), {items}: na koncie zapasów brakuje {amount}.',
+    'close.raisedByReturn.redo':
+      'Czy od tego czasu nic z tych towarów nie sprzedano ani nie zużyto, zwroty można jeszcze anulować, a księgowy nie zrobił zapisu w tej sprawie? Wtedy poproś agenta, żeby anulował powyższe zwroty towaru i wprowadził je ponownie, i zatwierdź je jeszcze raz. To wystarczy, zapis nie jest potrzebny.',
+    'close.raisedByReturn.ask':
+      'Jeśli nie, poproś księgowego o jeden zapis dla każdego przyjęcia i przekaż szczegóły poniżej. Jeśli zapis już jest, trzeba go sprawdzić i niczego nie anulować.',
+    'close.raisedByReturn.entered':
+      'Nie anuluj poniższych zwrotów towaru: jest już zapis z ich numerem, ale nie obejmuje całej różnicy. Poproś księgowego o jego sprawdzenie i przekaż mu szczegóły.',
+    'close.raisedByReturn.entry': '{receipt}: {lines}.',
+    'close.raisedByReturn.debit': 'Wn {account} {amount}',
+    'close.raisedByReturn.credit': 'Ma {account} {amount}',
+    'close.raisedByReturn.rule':
+      'Zapis ma mieć datę w okresie, który jest jeszcze otwarty, i numer przyjęcia w opisie. Liczą się tu tylko zapisy z tym numerem albo z numerem zwrotu towaru, faktury lub faktury korygującej, i dopiero od ich daty. Część kwoty na koncie kosztów może dotyczyć towarów, które są jeszcze w magazynie lub zostały zużyte. Dla towarów w magazynie nie rób zapisu na koncie zapasów: trzeba je wydać i przyjąć ponownie tego samego dnia, po prawidłowej wartości, w korespondencji z tym kontem kosztów. Część dotyczącą towarów zużytych przenosi się na konto, na które je zużyto. Zamknięcie miesiąca może nadal pokazywać to przyjęcie jako takie, którego nie da się sprawdzić.',
     'close.heldVat.title': 'Faktury, w których płatności błędnie przeniosły VAT wstrzymany do zapłaty: {count}. Niczego tu nie blokuje.',
     'close.heldVat.row': '{invoice}: płatności i zapisy przeniosły {moved} VAT z {held} na {account}, a prawidłowa kwota to {right}. Zapis, jeśli jest potrzebny: {amount}, Wn {debit}, Ma {credit}.',
     'close.heldVat.first': 'Jeśli wprowadzono już zapis korygujący bez powiązania z fakturą, najpierw go anuluj. Jeśli jego miesiąc jest zablokowany, księgowy odwraca go nowym zapisem, też bez powiązania.',

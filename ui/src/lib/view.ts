@@ -941,12 +941,16 @@ export interface VatInCost {
     kind:
       | 'price'
       | 'priceAgain'
+      | 'pricesAssumed'
+      | 'pricesOther'
       | 'notTied'
       | 'billed'
       | 'noted'
       | 'notReceived';
     /** `noted`: units a debit note took off (issue 343). */
     units?: number;
+    /** `pricesOther`: bills posted before this one (issue 355). */
+    bills?: string[];
     receipts: string[];
     /** Several receipts fit, and not all of them brought the goods. */
     check: boolean;
@@ -1368,6 +1372,8 @@ export interface PostingDifference {
   vatDeducted?: { account: string; amount: string };
   /** Issue 302: its discount left the cost of goods sold for these. */
   discountMoved?: { account: string; amount: string; to: string[] };
+  /** Issue 355: VAT that stayed on goods received goes to these now. */
+  vatOnGoods?: { account: string; amount: string; to: string[] };
 }
 
 /**

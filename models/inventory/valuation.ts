@@ -647,6 +647,12 @@ export class Valuer {
   states = new Map<string, KeyState>();
   /** By key, in the order they were entered. */
   held = new Map<string, Held[]>();
+  /**
+   * Issue 355: lots a value-only entry named more units of than were there, so
+   * a part of its value went to other goods. In memory only, for
+   * wrongAmountsProof.ts; no value goes by it.
+   */
+  readonly astray = new Set<string>();
 
   constructor(fyo: Fyo) {
     this.fyo = fyo;
@@ -1181,6 +1187,7 @@ export class Valuer {
           ? partValue
           : this.share(partValue, found, part.quantity);
       s.waiting = s.waiting.add(partValue.sub(here));
+      if (!partValue.eq(here)) this.astray.add(part.source);
       let put = zero;
       tail.forEach((l, j) => {
         const p =
@@ -2263,6 +2270,45 @@ export async function documentLineValues(
             swaps: [],
           };
         };
+        /**
+         * Issue 355: the same beside bills that put VAT or a discount on them:
+         * the units take their own part of it along.
+         */
+        const atItsLine = async (all: number, { noted }: { noted: number }) => {
+          if (v.method !== ValuationMethod.FIFO) return null;
+          const story = neverBilledOf(rate.receipt);
+          if (!(await story.isByLine(rateKey))) return null;
+          const location = line.toLocation!;
+          const price = (line.rate ?? zero).float;
+          const at = await story.notedAt(rateKey, location, noted, price);
+          if (noted && !at) return null;
+          const units = Math.round((all - noted) * 1e6) / 1e6;
+          const mine = { index, key: rateKey, location, noted, at };
+          const own = await story.atPrice(mine, price, units);
+          if (!own) return null;
+          const count = (its: UnitsAt[]) =>
+            Math.round(its.reduce((a, r) => a + r.units, 0) * 1e6) / 1e6;
+          const sent = {
+            ...mine,
+            never: count(own.never),
+            billed: count(own.billed),
+            own: { ...own, price: String(price) },
+          };
+          const others = [...own.never, ...own.billed];
+          const cost = v.valueAt(key, lot, [...(at ?? []), ...others]);
+          await story.sendOwn(sent);
+          return {
+            cost,
+            billed: sent.billed + noted,
+            never: sent.never,
+            parts: [],
+            at,
+            others,
+            inOrder: true,
+            own: { price: String(price) },
+            swaps: await story.swaps(sent),
+          };
+        };
         // Issue 358: the units of its own line, at what they came in at.
         const atItsPrice = async (all: number) => {
           if (v.method !== ValuationMethod.FIFO) return null;
@@ -2342,14 +2388,39 @@ export async function documentLineValues(
             if (isBelow(key, id, { cost, swaps }, parts)) return null;
           costed.set(id, cost.add(costed.get(id) ?? zero));
           // So what they left at isn't read for how many of them a bill had.
-          const never = Math.round((all - billed) * 1e6) / 1e6;
+          const never = sent.never ?? Math.round((all - billed) * 1e6) / 1e6;
           return { own, swaps, cost, ...(isBilled ? { never } : {}) };
         };
         const goesBack = async () => {
           const priced = await atItsPrice(-qty);
           if (priced) return priced;
           const before = takeBack(-qty);
-          const apart = await goesApart(-qty, before);
+          const byLine = await atItsLine(-qty, before);
+          // Issue 355: at average cost its lines' prices tell all of it.
+          const prices =
+            v.method === ValuationMethod.MovingAverage
+              ? await pricesOf(rate.receipt, rateKey)
+              : null;
+          if (prices?.isInParts) {
+            const its = await atItsAverage(-qty, before.cost, before.billed);
+            if (its)
+              return {
+                ...before,
+                cost: its.cost,
+                billed: Math.round((-qty - (its.never ?? 0)) * 1e6) / 1e6,
+                apart: {
+                  never: its.never,
+                  isBilled: true,
+                  parts: [],
+                  at: null,
+                  others: null,
+                  inOrder: false,
+                  swaps: its.swaps,
+                  own: its.own,
+                },
+              };
+          }
+          const apart = byLine ?? (await goesApart(-qty, before));
           const { cost, billed } = apart ?? before;
           const its = await atItsAverage(-qty, cost, billed, apart?.parts);
           return {
@@ -2366,7 +2437,7 @@ export async function documentLineValues(
                     others: apart?.others ?? null,
                     inOrder: apart?.inOrder ?? false,
                     swaps: [...(apart?.swaps ?? []), ...(its?.swaps ?? [])],
-                    own: its?.own,
+                    own: byLine?.own ?? its?.own,
                   }
                 : null,
           };
@@ -2774,6 +2845,21 @@ async function returnedReceiptRates(
   return receiptRatesOf(doc.fyo, String(doc.returnAgainst));
 }
 
+/** What one stock entry of a receipt brought in. */
+export interface ReceivedAt {
+  units: number;
+  value: Money;
+}
+
+interface ReceiptRate {
+  receipt: string;
+  /** The average of its lines. */
+  rate: Money;
+  received: number;
+  /** Issue 355: line by line. */
+  each: ReceivedAt[];
+}
+
 /**
  * Issue 221 S3: a receipt's rate and units received per item (and batch),
  * as returnedReceiptRates reads them for a return against it.
@@ -2781,20 +2867,25 @@ async function returnedReceiptRates(
 export async function receiptRatesOf(
   fyo: Fyo,
   receipt: string
-): Promise<Map<string, { receipt: string; rate: Money; received: number }>> {
-  const out = new Map<
-    string,
-    { receipt: string; rate: Money; received: number }
-  >();
+): Promise<Map<string, ReceiptRate>> {
+  const out = new Map<string, ReceiptRate>();
   const doc = { fyo };
   const rows = (await doc.fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
-    fields: ['item', 'batch', 'quantity', 'rate', 'value'],
+    fields: ['name', 'item', 'batch', 'quantity', 'rate', 'value'],
     filters: {
       referenceType: ModelNameEnum.PurchaseReceipt,
       referenceName: receipt,
     },
   })) as Record<string, unknown>[];
-  const by = new Map<string, { q: number; v: Money; rates: Set<string> }>();
+  const by = new Map<
+    string,
+    {
+      q: number;
+      v: Money;
+      rates: Set<string>;
+      each: (ReceivedAt & { entry: number })[];
+    }
+  >();
   for (const r of rows) {
     const q = Number(r.quantity);
     if (!(q > 0)) continue;
@@ -2804,10 +2895,16 @@ export async function receiptRatesOf(
       r.value === null || r.value === undefined || r.value === ''
         ? rate.mul(quantityText(q))
         : doc.fyo.pesa(String(r.value));
-    const s = by.get(k) ?? { q: 0, v: doc.fyo.pesa(0), rates: new Set() };
+    const s = by.get(k) ?? {
+      q: 0,
+      v: doc.fyo.pesa(0),
+      rates: new Set(),
+      each: [],
+    };
     s.q += q;
     s.v = s.v.add(value);
     s.rates.add(rate.store);
+    s.each.push({ units: q, value, entry: Number(r.name) });
     by.set(k, s);
   }
   for (const [k, s] of by) {
@@ -2815,7 +2912,9 @@ export async function receiptRatesOf(
       s.rates.size === 1
         ? doc.fyo.pesa([...s.rates][0])
         : s.v.div(quantityText(s.q));
-    out.set(k, { receipt, rate, received: s.q });
+    // Rows written at the same moment are read in any order; these are as entered.
+    s.each.sort((a, b) => a.entry - b.entry);
+    out.set(k, { receipt, rate, received: s.q, each: s.each });
   }
   return out;
 }

@@ -167,6 +167,10 @@ export interface PeriodCloseCheck {
   wrongAmounts?: WrongAmountList;
   /** Issue 358: an amount left after goods went back; a reminder. */
   openAfterReturns?: OpenAfterReturns;
+  /** Issue 355: receipts whose bills left VAT there; a reminder. */
+  openAfterBills?: OpenAfterReturns;
+  /** Issue 369: returns posted the wrong way round; a reminder. */
+  raisedByReturn?: RaisedByReturn;
   /** Issue 353: invoices whose payments moved held VAT wrongly; a reminder. */
   heldTaxWrong?: { count: number; invoices: HeldTaxWrong[] };
   /**
@@ -285,6 +289,8 @@ export function readFirst(c: PeriodCloseCheck): boolean {
   return (
     !!c.wrongAmounts?.count ||
     !!c.openAfterReturns?.count ||
+    !!c.openAfterBills?.count ||
+    !!c.raisedByReturn?.count ||
     !!c.heldTaxWrong?.count ||
     notes.length + ask.length > 0
   );
@@ -305,6 +311,23 @@ export interface OpenAfterReturns {
     documents: { schemaName: string; name: string }[];
     /** Above 0: on its debit side, so the goods cost too little. */
     amount: string;
+  }[];
+}
+
+/** models/inventory/raisedByReturn.ts; the amounts as text. */
+export interface RaisedByReturn {
+  count: number;
+  receipts: {
+    receipt: string;
+    party: string;
+    items: string[];
+    /** The goods returns, posted the wrong way round. */
+    returns: string[];
+    /** How much stock in hand is below the stock ledger. */
+    amount: string;
+    entry: { account: string; side: 'debit' | 'credit'; amount: string }[];
+    /** One with the receipt's number is posted already. */
+    hasEntry: boolean;
   }[];
 }
 

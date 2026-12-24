@@ -146,6 +146,27 @@ for (const [name, other, billed, sold, back, right] of AVERAGE)
     await closeAll();
   });
 
+test('first in, first out: the return before this rule is cancelled', async (t) => {
+  const c = await company('United States', 'FIFO');
+  await c.receive([
+    [5, 100],
+    [5, 120],
+  ]);
+  const old = await asBefore(() => c.send([[2, 100]]));
+  const later = await c.send([[1, 120]]);
+  // The later one put right what the old one took: it has to go first.
+  let why = '';
+  await old.cancel().catch((e: Error) => (why = e.message));
+  t.ok(why.startsWith(`First cancel goods return ${later.name!}, then`), why);
+  await later.cancel();
+  await old.cancel();
+  t.deepEqual(await c.now(), [1100, 0, -1100]);
+  await c.send([[2, 100]]);
+  await c.send([[1, 120]]);
+  t.deepEqual(await c.now(), [780, 0, -780]);
+  await c.close();
+});
+
 test('average cost, cents: one price on two lines, rounded apart', async (t) => {
   const c = await company('United States', 'MovingAverage');
   const lines: Line[] = [

@@ -139,6 +139,12 @@ const discountMoved = computed(() =>
     ? diff.value?.discountMoved ?? null
     : null
 );
+/** Issue 355: its VAT goes to the goods it is for. */
+const vatOnGoods = computed(() =>
+  props.approval.schemaName === 'PurchaseInvoice'
+    ? diff.value?.vatOnGoods ?? null
+    : null
+);
 const diffAccount = computed(() =>
   diff.value
     ? diff.value.party
@@ -200,6 +206,20 @@ const diffAccount = computed(() =>
         account: discountMoved.account,
         to: discountMoved.to.join(', '),
         amount: discountMoved.amount.replace(/\s/g, '\u00a0'),
+      })
+    }}
+  </div>
+  <div
+    v-else-if="state === 'differs' && vatOnGoods"
+    data-test="posts-vat-on-goods"
+  >
+    <strong>{{ t('signedPosting.vatOnGoodsTitle') }}</strong>
+    {{ ' ' }}
+    {{
+      t('signedPosting.vatOnGoods', {
+        account: vatOnGoods.account,
+        to: vatOnGoods.to.join(', '),
+        amount: vatOnGoods.amount.replace(/\s/g, '\u00a0'),
       })
     }}
   </div>

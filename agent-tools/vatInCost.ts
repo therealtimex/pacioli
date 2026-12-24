@@ -19,6 +19,11 @@
  *   - `noted` (issue 343): the same for a receipt that was made from its bill:
  *     `units` that a debit note took off and that didn't go back. Such a
  *     receipt has the VAT in its price, so this bill clears them by itself;
+ *   - `pricesAssumed` (issue 355): the receipt has these goods at several
+ *     prices, and the bill fits them without its VAT and with it: taken as
+ *     prices without VAT, and nothing stays;
+ *   - `pricesOther` (issue 355): this bill shows that the receipt's prices
+ *     include the VAT, and `bills`, posted before, were taken the other way;
  *   - `priceAgain` (issue 343): goods billed again after a debit note, at
  *     another price than their receipt: they keep their first price.
  * - `selfOwed` (issue 351): the part that the company has to pay to the tax
@@ -41,6 +46,7 @@ import { billedAgainBy, openUnits } from 'models/inventory/billedAgain';
 import {
   billUnits,
   EVERY_DAY,
+  postedAt,
   receiptBilling,
 } from 'models/inventory/receiptBilling';
 import {
@@ -56,7 +62,17 @@ import { NoDeduction, noDeductionOn, whyNoDeduction } from './vatNotDeducted';
 
 export interface VatLeft {
   item: string;
-  kind: 'price' | 'priceAgain' | 'notTied' | 'billed' | 'noted' | 'notReceived';
+  kind:
+    | 'price'
+    | 'priceAgain'
+    | 'pricesAssumed'
+    | 'pricesOther'
+    | 'notTied'
+    | 'billed'
+    | 'noted'
+    | 'notReceived';
+  /** `pricesOther`: the bills posted before. */
+  bills?: string[];
   /** `noted`: how many of them. */
   units?: number;
   receipts: string[];
@@ -64,7 +80,9 @@ export interface VatLeft {
   check: boolean;
   /**
    * What stays on 3389, in the company's currency: more than nothing when
-   * the bill is dearer. Null when more than one receipt is behind it.
+   * the bill is dearer. Null when more than one receipt is behind it, and for
+   * `pricesAssumed`. `pricesOther`: the VAT that `bills` counted twice; null when
+   * goods went back since.
    */
   amount: string | null;
 }
@@ -391,6 +409,53 @@ async function leftAgain(
   return amount.add(billUnits(doc.fyo, s, quantity).off);
 }
 
+/**
+ * Issue 355: the VAT that `bills` put on these goods, less debit notes. Null
+ * when goods went back since without one: some of the VAT left with them.
+ */
+async function countedTwice(
+  fyo: Fyo,
+  receipt: string,
+  bills: string[],
+  key: string
+): Promise<Money | null> {
+  const type = ModelNameEnum.PurchaseInvoice;
+  const notes = (await returnsOf(fyo, type, bills)).map((n) => n.name);
+  const back = (
+    await returnsOf(fyo, ModelNameEnum.PurchaseReceipt, [receipt])
+  ).map((r) => r.name);
+  const posted = await postedAt(fyo, [...bills, ...back]);
+  const at = (name: string) => posted.get(name) ?? '';
+  const first = bills.map(at).sort()[0];
+  const unitsOf = async (schemaName: string, names: string[]) => {
+    if (!names.length) return 0;
+    const rows = (await fyo.db.getAllRaw(schemaName, {
+      fields: ['item', 'batch', 'quantity'],
+      filters: { parent: ['in', names] },
+    })) as { item: string; batch: string | null; quantity: number }[];
+    return rows
+      .filter((l) => `${l.item}\u0000${l.batch ?? ''}` === key)
+      .reduce((a, l) => a + Math.abs(Number(l.quantity ?? 0)), 0);
+  };
+  const gone = await unitsOf(
+    ModelNameEnum.PurchaseReceiptItem,
+    back.filter((name) => at(name) > first)
+  );
+  if (gone > (await unitsOf(ModelNameEnum.PurchaseInvoiceItem, notes)) + 1e-6)
+    return null;
+  let sum = fyo.pesa(0);
+  for (const name of [...bills, ...notes]) {
+    const doc = (await fyo.doc.getDoc(type, name)) as Invoice;
+    for (const l of await receiptLineAmounts(doc))
+      if (
+        l.raised &&
+        `${l.item}\u0000${String(doc.items?.[l.index]?.batch ?? '')}` === key
+      )
+        sum = notes.includes(name) ? sum.sub(l.vat.abs()) : sum.add(l.vat);
+  }
+  return sum;
+}
+
 /** What the bill leaves on 3389, per item and batch. */
 async function leftOf(doc: Invoice): Promise<VatLeft[]> {
   const out: VatLeft[] = [];
@@ -398,10 +463,24 @@ async function leftOf(doc: Invoice): Promise<VatLeft[]> {
   const byKey = new Map<string, GoodsLine>();
   const again = Boolean(await billedAgainBy(doc));
   for (const l of await receiptLineAmounts(doc)) {
-    if (l.vat.isZero() || l.raised) continue;
     const row = doc.items?.[l.index];
     const batch = String(row?.batch ?? '');
     const key = `${l.item}\u0000${batch}`;
+    if (l.priced && !seen.has(key)) {
+      seen.add(key);
+      const { receipt, against } = l.priced;
+      const twice =
+        against && (await countedTwice(doc.fyo, receipt, against, key));
+      out.push({
+        item: l.item,
+        kind: against ? 'pricesOther' : 'pricesAssumed',
+        receipts: [receipt],
+        check: !against,
+        amount: twice ? moneyToString(twice) : null,
+        ...(against ? { bills: against } : {}),
+      });
+    }
+    if (l.vat.isZero() || l.raised) continue;
     if (l.open) {
       if (seen.has(key)) continue;
       seen.add(key);
@@ -505,6 +584,16 @@ function leftWords(l: VatLeft): string {
     : 'a difference would stay on goods received not yet invoiced (3389)';
   if (l.kind === 'price')
     return `${l.item}: receipt ${names} has another price than this bill, so ${stays}, and the VAT isn't added to the goods. Check both against the supplier's invoice. The bill is wrong: correct it with update_draft_invoice. The receipt is wrong: tell the owner; with their go-ahead discard this bill, cancel the receipt, receive the goods again at the invoice's price, and make the bill from the new receipt with draft_invoice_from_receipt. ${SOLD_FIRST}`;
+  if (l.kind === 'pricesAssumed')
+    return `${l.item}: ${names} has these goods at several prices, and this bill fits them without its VAT and with it. Pacioli takes the receipt's prices as prices without VAT. If they include it, the VAT is counted twice. Ask the owner before request_approval. If they include it: post first a bill of ${names} for goods at a price that fits one way only, if there is one, then this bill is taken the right way; else, with the owner's go-ahead, discard this bill, cancel the receipt, receive the goods again at the prices without VAT, and make the bill from the new receipt with draft_invoice_from_receipt. ${SOLD_FIRST}`;
+  if (l.kind === 'pricesOther') {
+    const bills = (l.bills ?? []).join(', ');
+    const shows = `${l.item}: this bill shows that the prices on ${names} include the VAT. ${bills} took them as prices without it, so`;
+    const entry = `with the number ${names} in the entry's remark, or Month end asks for it again`;
+    if (!l.amount)
+      return `${shows} VAT is counted twice in the cost. Goods went back since, with some of that VAT, so Pacioli names no amount, and ${bills} can't be cancelled while that goods return stands. Tell the owner: the accountant works out the VAT on the goods that didn't go back, debits 3389 and credits 632 by it, ${entry}.`;
+    return `${shows} ${l.amount} of VAT is counted twice in the cost. Tell the owner. With their go-ahead: cancel ${bills}, post this bill, then enter ${bills} again: it is taken the right way then. If it can't be cancelled, the accountant debits 3389 and credits 632 by ${l.amount}, ${entry}.`;
+  }
   if (l.kind === 'priceAgain')
     return `${
       l.item

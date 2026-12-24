@@ -250,6 +250,7 @@ export function postingDifference(
   vatInCost?: VatMoved;
   vatDeducted?: VatMoved;
   discountMoved?: DiscountMoved;
+  vatOnGoods?: VatOnGoods;
 } | null {
   const now = hasDimensions(approved) ? current : withoutDimensions(current);
   const key = lineKey;
@@ -280,6 +281,7 @@ export function postingDifference(
       ...vatMovedOnly(approved, now, format),
       ...vatDeductedOnly(approved, now, format),
       ...discountMovedOnly(approved, now, format),
+      ...vatOnGoodsOnly(approved, now, format),
     };
   }
   return null;
@@ -526,6 +528,69 @@ function discountMovedOnly(
   };
 }
 
+/**
+ * Issue 355: a bill asked for while the VAT of one for only some of a
+ * receipt's prices stayed on goods received, not yet invoiced.
+ */
+export interface VatOnGoods {
+  /** 3389, and what no longer stays there. */
+  account: string;
+  amount: string;
+  /** Where it goes now: the stock, and the cost of goods that are gone. */
+  to: string[];
+}
+
+/** 3389 gets less, other accounts that much more, and no other line changed. */
+function vatOnGoodsOnly(
+  approved: PostingLine[],
+  now: PostingLine[],
+  format: (amount: string) => string
+): { vatOnGoods?: VatOnGoods } {
+  const more = new Map<string, Units>();
+  for (const [lines, sign] of [
+    [approved, -1n],
+    [now, 1n],
+  ] as const)
+    for (const l of lines)
+      more.set(
+        l.account,
+        (more.get(l.account) ?? ZERO) + sign * (u(l.debit) - u(l.credit))
+      );
+  const changed = [...more].filter(([, v]) => v !== ZERO);
+  const isOpenGoods = ([account]: [string, Units]) => /^3389\b/.test(account);
+  const from = changed.filter(isOpenGoods);
+  const to = changed.filter((x) => !isOpenGoods(x));
+  if (
+    from.length !== 1 ||
+    !to.length ||
+    to.some(([, v]) => v <= ZERO) ||
+    changed.reduce((a, [, v]) => a + v, ZERO) !== ZERO
+  )
+    return {};
+  return {
+    vatOnGoods: {
+      account: from[0][0],
+      amount: format(formatUnits(-from[0][1])),
+      to: to.map(([a]) => a).sort(),
+    },
+  };
+}
+
+/** A batch item's state when that is what changed (batches.ts). */
+export const VAT_ON_GOODS = 'puts its VAT on the goods it is for';
+
+/** Why, for the person deciding or posting. */
+export function vatOnGoodsWords(
+  v: VatOnGoods,
+  asked: 'approved' | 'requested'
+): string {
+  return `Pacioli now puts VAT that can't be deducted in the cost of the goods also when a bill is for only some of a receipt's prices. It was ${asked} with ${
+    v.amount
+  } more on ${v.account}; that now goes to ${v.to.join(
+    ' and '
+  )}. What is owed to the supplier is the same.`;
+}
+
 /** A batch item's state when that is what changed (batches.ts). */
 export const DISCOUNT_MOVED = 'takes its discount off where the goods went';
 
@@ -571,7 +636,7 @@ export function ownChangeWords(
   schemaName: string,
   d: Pick<
     PostingDifference,
-    'moved' | 'vatInCost' | 'vatDeducted' | 'discountMoved'
+    'moved' | 'vatInCost' | 'vatDeducted' | 'discountMoved' | 'vatOnGoods'
   >,
   asked: 'approved' | 'requested'
 ): string | null {
@@ -583,6 +648,8 @@ export function ownChangeWords(
     return vatDeductedWords(d.vatDeducted, asked);
   if (d.discountMoved && schemaName === 'PurchaseInvoice')
     return discountMovedWords(d.discountMoved, asked);
+  if (d.vatOnGoods && schemaName === 'PurchaseInvoice')
+    return vatOnGoodsWords(d.vatOnGoods, asked);
   return null;
 }
 

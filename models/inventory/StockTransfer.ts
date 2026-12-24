@@ -313,7 +313,9 @@ export abstract class StockTransfer extends Transfer {
     let valued: Promise<LineValues[]> | undefined;
     const values = () => (valued ??= this.valuedLines());
     let amount = await this.getPostingAmount(values);
-    if (this.isReturn && amount.isNegative()) {
+    // Issue 369: goods sent back keep their sign, so that stock in hand moves
+    // as the stock ledger does also where they'd leave more value behind.
+    if (this.isSales && this.isReturn && amount.isNegative()) {
       amount = amount.neg();
     }
     const posting = new LedgerPosting(this, this.fyo);
@@ -375,6 +377,7 @@ export abstract class StockTransfer extends Transfer {
             );
           else await posting.debit(account, part, undefined, undefined, dims);
         await posting.credit(stockInHand, amount);
+        await posting.moveNegativesToOtherSide();
       } else {
         await posting.debit(stockInHand, amount);
         await posting.credit(stockReceivedButNotBilled, amount);
@@ -522,7 +525,8 @@ export abstract class StockTransfer extends Transfer {
     if (this.submitted && !this._lineValues) {
       // Posted before the rule: Frappe Books' amount.
       if (!this.isSales) {
-        return this.grandTotal ?? zero;
+        const total = this.grandTotal ?? zero;
+        return total.isNegative() ? total.neg() : total;
       }
       return await getShipmentCOGSAmountFromSLEs(this);
     }

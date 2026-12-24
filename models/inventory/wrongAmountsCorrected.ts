@@ -192,9 +192,10 @@ const byDate = (a: Entry, b: Entry) =>
 /** The posted journal entries on 3389 up to `toDate`, read once. */
 export async function entriesOnOpenGoods(
   fyo: Fyo,
-  toDate: string
+  toDate: string,
+  on?: string
 ): Promise<Entry[]> {
-  const account = receivedNotBilledAccount(fyo);
+  const account = on ?? receivedNotBilledAccount(fyo);
   if (!account) return [];
   const names = (await linesOf(fyo, { account })).map((r) => r.referenceName);
   return (await entriesNamed(fyo, [...new Set(names)]))

@@ -9,11 +9,12 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
+import { billedSome } from './averagePrices';
 import { BillParts, madePlace, SOLD } from './billParts';
 import { keptGoods } from './keptVat';
 import { unplaced } from './lineUnits';
-import { placesByLine } from './noteLines';
-import type { PlacedBill, UnitEvent } from './billParts';
+import { placesByLine, unitsByPrice } from './noteLines';
+import type { BillOn, PlacedBill, UnitEvent } from './billParts';
 import {
   issuedPlace,
   receiptEvents,
@@ -23,6 +24,7 @@ import {
 import { billUnits, EVERY_DAY, receiptBilling } from './receiptBilling';
 import type { PostedNotes, ReceiptBilling } from './receiptBilling';
 import {
+  areNeverBilled,
   receiptDiscountParts,
   receiptLineDiscounts,
   receivedNotBilledAccount,
@@ -38,10 +40,11 @@ import {
   decimalsOf,
   isSwap,
   parseLots,
+  receiptRatesOf,
   sourceOf,
   valuationMethodOf,
 } from './valuation';
-import type { UnitsAt } from './valuation';
+import type { ReceivedAt, UnitsAt } from './valuation';
 
 const units = (n: number) => Math.round(n * 1e6) / 1e6;
 const keyOf = (l: { item?: unknown; batch?: unknown }) =>
@@ -60,7 +63,24 @@ export async function hasOtherBill(
   return bills.some((b) => !b.returnAgainst && b.name !== except);
 }
 
-async function hasGoodsReturn(fyo: Fyo, receipt: string): Promise<boolean> {
+/** Goods that `receipt` has at more than one price (or lines rounded apart). */
+export async function severalPrices(
+  fyo: Fyo,
+  receipt: string
+): Promise<Set<string>> {
+  const at = [...(await receiptRatesOf(fyo, receipt))];
+  const each = (x: ReceivedAt) => x.value.float / x.units;
+  return new Set(
+    at.flatMap(([key, { each: its }]) =>
+      its.some((x) => each(x) !== each(its[0])) ? [key] : []
+    )
+  );
+}
+
+export async function hasGoodsReturn(
+  fyo: Fyo,
+  receipt: string
+): Promise<boolean> {
   const count = await fyo.db.count(ModelNameEnum.PurchaseReceipt, {
     filters: { returnAgainst: receipt, submitted: true, cancelled: false },
   });
@@ -103,10 +123,15 @@ export async function partsBesideBills(
   const isShared = (key: string) =>
     method === 'FIFO' &&
     ((lineUnits.get(key)?.size ?? 0) > 1 || priced.has(key));
+  // Issue 355: a bill for some of those is for units at its lines' prices.
+  const several = await severalPrices(fyo, receipt);
+  const isBack =
+    (method === 'FIFO' || several.size > 0) &&
+    (await hasGoodsReturn(fyo, receipt));
   if (
-    ![...lineUnits.keys()].some(isShared) &&
+    ![...lineUnits.keys()].some((k) => isShared(k) || several.has(k)) &&
     !(await hasOtherBill(fyo, receipt, invoice.name)) &&
-    !(method === 'FIFO' && (await hasGoodsReturn(fyo, receipt)))
+    !(method === 'FIFO' && isBack)
   )
     return out;
   const items = [...new Set(lines.map((l) => l.item))];
@@ -119,19 +144,44 @@ export async function partsBesideBills(
     if (own.some((e) => e.kind === 'returned' && e.own)) priced.add(key);
   const kept = await keptGoods(invoice, receipt);
   const byUnits = new Set<string>();
+  /** At average cost, of each line: units that went back before it. */
+  const wentBack = new Map<number, number>();
   /** Of a first bill: what each of its lines has. */
   const byLine = new Map<number, PlacedBill | null>();
   for (const [key, own] of events) {
     if (kept.has(key)) continue;
+    const lines = lineUnits.get(key);
+    const each = [...(lines ?? [])].map(([index, units]) => ({
+      units,
+      price:
+        (invoice.items![index].rate?.float ?? 0) * (invoice.exchangeRate || 1),
+    }));
+    const on =
+      method === 'FIFO' && lines && several.has(key)
+        ? unitsByPrice(own, each, least)
+        : null;
+    if (method !== 'FIFO' && lines && several.has(key)) {
+      // Issue 355: at average cost only how many of them are here.
+      const { back } = billedSome(own, each, least);
+      const sum = (list: number[]) => units(list.reduce((a, n) => a + n, 0));
+      const came = sum(own.map((e) => (e.kind === 'in' ? e.units : 0)));
+      if (sum(back) > 0 && sum(each.map((l) => l.units)) < came) {
+        [...lines.keys()].forEach((index, i) => wentBack.set(index, back[i]));
+        byUnits.add(key);
+      }
+    }
+    if (on) {
+      byUnits.add(key);
+      [...lines!.keys()].forEach((index, i) => byLine.set(index, on[i].placed));
+      continue;
+    }
     if (!own.some((e) => e.kind === 'bill')) {
-      const lines = lineUnits.get(key);
+      if (method !== 'FIFO' && lines && several.has(key)) {
+        const count = (its: number[]) => units(its.reduce((a, n) => a + n, 0));
+        const came = count(own.map((e) => (e.kind === 'in' ? e.units : 0)));
+        if (count(each.map((l) => l.units)) < came) byUnits.add(key);
+      }
       if (!lines || !isShared(key)) continue;
-      const each = [...lines].map(([index, units]) => ({
-        units,
-        price:
-          (invoice.items![index].rate?.float ?? 0) *
-          (invoice.exchangeRate || 1),
-      }));
       const all = BillParts.of(method, own).parts.add({
         kind: 'bill',
         units: units(each.reduce((a, l) => a + l.units, 0)),
@@ -160,13 +210,15 @@ export async function partsBesideBills(
   const story = new Map<string, BillParts>();
   const without = new Map<string, number>();
   // Issue 337: at average cost its lines are for the same units.
+  const here = (index: number, l: { quantity?: number }) =>
+    units(Math.abs(Number(l.quantity ?? 0)) - (wentBack.get(index) ?? 0));
   const asOne = new Map<string, { units: number; placed: PlacedBill | null }>();
   if (method !== 'FIFO')
-    for (const l of invoice.items ?? []) {
+    for (const [index, l] of (invoice.items ?? []).entries()) {
       const key = keyOf(l);
       if (l.account !== account || !beside(key)) continue;
       const at = asOne.get(key) ?? { units: 0, placed: null };
-      at.units += Math.abs(Number(l.quantity ?? 0));
+      at.units += here(index, l);
       asOne.set(key, at);
     }
   // Every line counts, also one that puts nothing on the goods.
@@ -185,11 +237,19 @@ export async function partsBesideBills(
     const none = Math.min(asked, without.get(key) ?? 0);
     without.set(key, units((without.get(key) ?? 0) - none));
     const all = asOne.get(key);
-    if (all) all.placed ??= parts.add({ kind: 'bill', units: all.units, day });
+    if (all)
+      all.placed ??= parts.add({
+        kind: 'bill',
+        units: all.units,
+        day,
+        isEven: several.has(key),
+      });
     const placed =
       byLine.get(index) ??
       (all
-        ? all.placed && shareOf(all.placed, asked / all.units)
+        ? all.units
+          ? all.placed && shareOf(all.placed, here(index, l) / all.units)
+          : NOWHERE
         : none >= asked
         ? NOWHERE
         : parts.add({ kind: 'bill', units: units(asked - none), day }));
@@ -471,6 +531,38 @@ export async function markAsPlaced(
   return !story.unsure;
 }
 
+/**
+ * Issue 355: whether a posted bill for some of goods at several prices, at
+ * average cost, is on every unit alike (`isEven`). Before that rule its units
+ * were those in stock first. Where both are the same, it is.
+ */
+export async function isPostedEven(
+  fyo: Fyo,
+  key: string,
+  before: UnitEvent[],
+  e: UnitEvent & { kind: 'bill' }
+): Promise<boolean> {
+  const placedAs = (isEven: boolean) =>
+    BillParts.of('MovingAverage', before).parts.add({ ...e, isEven });
+  const [even, first] = [placedAs(true), placedAs(false)];
+  if (!even || !first || !e.of) return true;
+  const textOf = (p: PlacedBill) =>
+    JSON.stringify([
+      [...p.stock].map(([at, x]) => [at, units(x.units)]),
+      [...p.gone].map(([at, x]) => [at, units(x.units)]),
+    ]);
+  if (textOf(even) === textOf(first)) return true;
+  const bill = (await fyo.doc.getDoc(
+    ModelNameEnum.PurchaseInvoice,
+    e.of
+  )) as Invoice;
+  const own = (await receiptDiscountParts(bill)).filter(
+    (p) => keyOf(p) === key
+  );
+  if (own.every((p) => p.discount.sub(p.back).isZero())) return true;
+  return isOnPlaces(fyo, own, even, null, e.units);
+}
+
 const textOf = (lines: LinePlaces[]) =>
   JSON.stringify(
     lines.map((l) => [
@@ -610,6 +702,100 @@ export function isOnRuns(
   return count === posted.size;
 }
 
+/**
+ * Issue 355: whether what a posted bill put on goods is on those units. Also
+ * when it put nothing anywhere: then nothing says otherwise.
+ */
+export async function isPostedOn(
+  fyo: Fyo,
+  bill: string,
+  key: string,
+  lines: { row: string }[],
+  on: BillOn[]
+): Promise<boolean> {
+  const doc = (await fyo.doc.getDoc(
+    ModelNameEnum.PurchaseInvoice,
+    bill
+  )) as Invoice;
+  const put = new Set(
+    (await receiptLineDiscounts(doc))
+      .filter((l) => !l.discount.isZero())
+      .map((l) => l.row)
+  );
+  const its = new Map<string, UnitsAt[]>();
+  for (const [i, { row }] of lines.entries())
+    if (put.has(row))
+      for (const [place, { runs }] of on[i].placed.stock)
+        its.set(place, [...(its.get(place) ?? []), ...runs]);
+  if (![...lines].some((l) => put.has(l.row))) return true;
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['item', 'batch', 'location', 'lots'],
+    filters: {
+      referenceType: ModelNameEnum.PurchaseInvoice,
+      referenceName: bill,
+      quantity: ['in', [0]],
+    },
+  })) as Record<string, unknown>[];
+  const posted = new Map<string, UnitsAt[]>();
+  for (const r of rows) {
+    const lots = parseLots(r.lots) ?? [];
+    if (keyOf(r) !== key || isSwap(lots)) continue;
+    for (const l of lots) {
+      if (!l.at) return false;
+      const place = stockPlace(String(r.location), l.source);
+      posted.set(place, [...(posted.get(place) ?? []), ...l.at]);
+      const i = lines.findIndex((x) => x.row === l.line);
+      if (l.line && i < 0) return false;
+      const mine = i < 0 ? l.at : on[i].placed.stock.get(place)?.runs ?? [];
+      if (!l.at.every((r) => isWithin(r, mine))) return false;
+    }
+  }
+  return (
+    posted.size === its.size &&
+    [...its].every(
+      ([place, runs]) => unitsText(posted.get(place) ?? []) === unitsText(runs)
+    )
+  );
+}
+
+/** Issue 355: the units in stock that a posted bill's rows name, by line. */
+export async function rowsByLine(
+  fyo: Fyo,
+  bill: string,
+  key: string,
+  lines: { row: string }[]
+): Promise<Map<number, Map<string, UnitsAt[]>> | null> {
+  const posted = await postedUnits(fyo, bill, key);
+  if (!posted?.size) return null;
+  const out = new Map<number, Map<string, UnitsAt[]>>();
+  for (const [at, runs] of posted) {
+    const [row, place] = [
+      at.split('\u0000')[0],
+      at.slice(at.indexOf('\u0000') + 1),
+    ];
+    const i = lines.findIndex((l) => l.row === row);
+    if (i < 0) return null;
+    out.set(i, (out.get(i) ?? new Map<string, UnitsAt[]>()).set(place, runs));
+  }
+  return out;
+}
+
+const isWithin = (r: UnitsAt, runs: UnitsAt[]) =>
+  Math.abs(
+    runs.reduce(
+      (a, x) =>
+        x.back === r.back
+          ? a +
+            Math.max(
+              0,
+              Math.min(r.behind + r.units, x.behind + x.units) -
+                Math.max(r.behind, x.behind)
+            )
+          : a,
+      0
+    ) - r.units
+  ) < 1e-6;
+
 interface LinePlaces {
   row: string;
   units: number;
@@ -635,6 +821,12 @@ function linePlaces(
     ...[...x.stock].map(([p, s]): [string, number] => [p, s.units]),
     ...[...x.gone].map(([p, g]): [string, number] => [p, g.units]),
   ];
+  if (bill.on)
+    return lines.map((l, i) => ({
+      ...l,
+      at: new Map(unitsAt(bill.on![i].placed)),
+      runs: runsAt(bill.on![i].placed),
+    }));
   if (before.some((e) => e.kind === 'bill')) {
     const { parts } = BillParts.of(method, before);
     let without = unplaced(
@@ -690,6 +882,7 @@ export async function isByUnits(
       (await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, name)) as Invoice
     );
   if (!(await markAsPlaced(fyo, own, key, stored))) return false;
+  if (await areNeverBilled(invoice, receipt, key)) return true;
   billing ??= await receiptBilling(fyo, receipt, EVERY_DAY, {
     schemaName: invoice.schemaName,
     name: except,

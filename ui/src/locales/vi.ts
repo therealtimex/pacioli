@@ -413,6 +413,9 @@ export default language({
       'Khi gửi duyệt, thuế GTGT của hóa đơn này nằm trong chi phí hoặc giá gốc. Phương pháp tính thuế hoặc nhóm thuế trong Cài đặt đã thay đổi, nên {amount} nay ghi vào {account}. Số nợ nhà cung cấp không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
     'signedPosting.vatInCostTitle':
       'Pacioli nay tính thuế GTGT không được khấu trừ vào chi phí hoặc giá gốc.',
+    'signedPosting.vatOnGoodsTitle': 'Thuế GTGT nay được tính vào giá gốc của hàng',
+    'signedPosting.vatOnGoods':
+      'Lúc gửi duyệt, {amount} thuế GTGT của hóa đơn này được để lại ở {account}. Nay khoản đó được tính vào giá gốc của số hàng trên hóa đơn: {to}. Số nợ nhà cung cấp không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
     'signedPosting.discountMovedTitle': 'Chiết khấu nay đi theo hàng',
     'signedPosting.discountMoved':
       'Khi gửi duyệt, {amount} chiết khấu của hóa đơn này sẽ được trừ vào {account}. Nay khoản đó được trừ theo nơi hàng đã đến: {to}. Số nợ nhà cung cấp không đổi. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
@@ -475,6 +478,8 @@ export default language({
     'batch.itemState.changed': 'đã thay đổi kể từ khi yêu cầu',
     'batch.itemState.postsDifferently': 'ghi sổ khác với khi duyệt',
     'batch.itemState.moneyMoved': 'nay chỉ ghi số tiền thực thu, thực chi',
+    'batch.itemState.vatOnGoods':
+      'nay tính thuế GTGT vào giá gốc của hàng trên hóa đơn',
     'batch.itemState.discountMoved':
       'nay trừ chiết khấu theo nơi hàng đã đến',
     'batch.itemState.vatDeducted': 'nay ghi thuế GTGT để được khấu trừ',
@@ -858,6 +863,12 @@ export default language({
       '{item}: hàng đã nhập kho theo {receipts}, và chứng từ trả lại hàng mua đã trừ {units} đơn vị khỏi hóa đơn của phiếu đó. Nếu hóa đơn này là cho số hàng đó, đừng nhập kho lần nữa. Nếu cùng giá với hóa đơn đầu tiên thì không cần làm gì thêm. Nếu khác giá, khoản chênh lệch nằm lại ở hàng đã nhận chưa có hóa đơn (3389): hãy hỏi kế toán cách xử lý. Nếu hàng về trong một lần giao khác chưa được ghi, hãy bảo trợ lý lập phiếu nhập kho từ hóa đơn này sau khi ghi sổ.',
     'vatInCost.priceAgain':
       '{item}: hóa đơn này có giá khác phiếu nhập kho {receipts}. Nếu hóa đơn của nhà cung cấp ghi như vậy, hãy giữ nguyên. Hàng giữ giá ban đầu, và {amount} nằm lại ở hàng đã nhận chưa có hóa đơn (3389): hãy hỏi kế toán cách xử lý số này.',
+    'vatInCost.pricesAssumed':
+      '{item}: Pacioli coi đơn giá trên phiếu nhập kho {receipts} là giá chưa có thuế GTGT. Nếu đơn giá đã gồm thuế, thuế GTGT bị tính hai lần. Hãy kiểm tra phiếu nhập kho trước khi duyệt; nếu đơn giá đã gồm thuế, hãy báo cho trợ lý.',
+    'vatInCost.pricesOther':
+      '{item}: hóa đơn này cho thấy đơn giá trên phiếu nhập kho {receipts} đã gồm thuế GTGT. {bills} đã coi đó là giá chưa có thuế, nên {amount} thuế GTGT bị tính hai lần. Hãy hủy {bills}, ghi sổ hóa đơn này, rồi bảo trợ lý nhập lại {bills}. Nếu không hủy được, hãy hỏi kế toán: ghi Nợ 3389 và Có 632 số tiền {amount}, và ghi số phiếu {receipts} vào phần diễn giải.',
+    'vatInCost.pricesBack':
+      '{item}: hóa đơn này cho thấy đơn giá trên phiếu nhập kho {receipts} đã gồm thuế GTGT. {bills} đã coi đó là giá chưa có thuế, nên thuế GTGT bị tính hai lần. Từ đó đến nay đã có hàng trả lại nhà cung cấp, nên không thể chỉ hủy {bills}. Hãy hỏi kế toán số thuế GTGT bị tính hai lần là bao nhiêu và nhờ lập bút toán: ghi Nợ 3389 và Có 632, và ghi số phiếu {receipts} vào phần diễn giải.',
     'vatInCost.earlierYear':
       '{amount} thuế GTGT là của hàng đã xuất kho trong năm tài chính trước. Hóa đơn này sẽ tính số đó vào chi phí năm nay. Hãy hỏi kế toán trước khi ghi sổ.',
     'vatInCost.reject':
@@ -6489,6 +6500,27 @@ export default language({
       'Bút toán ghi ngày trong kỳ chưa khóa sổ và ghi số phiếu nhập vào phần diễn giải. Danh sách này chỉ tính bút toán có ghi số đó, hoặc số của hóa đơn hay chứng từ trả lại hàng mua, và chỉ tính từ ngày của bút toán. Nếu đã có bút toán đúng nhưng không ghi số hoặc ghi ngày muộn hơn, đừng lập lại: phiếu nhập có thể vẫn còn trong danh sách, nhưng không cần làm gì thêm.',
     'close.openAfterReturns.stock':
       'Nếu còn hàng trong kho hoặc có hàng đã dùng, sau đó kế toán phân bổ số tiền này. Hàng trong kho được xuất rồi nhập lại trong cùng một ngày, nhập theo giá trị đúng, với tài khoản đối ứng là {cost}, không phải {account}. Phần của hàng đã dùng được ghi vào tài khoản chi phí của số hàng đó.',
+    'close.openAfterBills.title':
+      'Số phiếu nhập có hóa đơn để lại thuế GTGT ở tài khoản hàng đã nhận, chưa có hóa đơn: {count}. Bạn vẫn làm tiếp được.',
+    'close.openAfterBills.why':
+      'Các phiếu nhập này có cùng một mặt hàng với nhiều giá, hoặc có một phần là hàng tặng. Có hóa đơn chỉ dành cho một phần số hàng đó. Có thể một phiên bản Pacioli trước đây đã không tính thuế GTGT vào giá gốc của hàng, hoặc đơn giá trên phiếu nhập đã gồm thuế nên thuế bị tính hai lần. Nếu kế toán đã lập bút toán cho khoản này, đừng hủy hóa đơn; hãy nhờ họ kiểm tra bút toán đó. Nếu chưa có bút toán và vẫn hủy được các hóa đơn của phiếu nhập, hãy bảo trợ lý hủy tất cả, kể cả chứng từ trả lại hàng mua, rồi nhập lại những chứng từ còn đúng, trước hết là hóa đơn có đơn giá không khớp với giá nào trên phiếu nhập (nếu có): thuế GTGT sẽ được ghi đúng. Nếu không hủy được, số tiền dưới đây sẽ không tự hết.',
+    'close.raisedByReturn.title':
+      'Số phiếu nhập có phiếu trả lại hàng bị ghi ngược trong sổ cái: {count}. Bạn vẫn làm tiếp được.',
+    'close.raisedByReturn.why':
+      'Một phần số hàng này là hàng tặng, và hóa đơn của phần còn lại có chiết khấu. Một phiên bản Pacioli trước đây đã ghi ngược các phiếu trả lại hàng này, nên số dư tài khoản hàng tồn kho thấp hơn giá trị hàng trong kho.',
+    'close.raisedByReturn.row':
+      '{returns} của {receipt} ({party}), {items}: tài khoản hàng tồn kho thiếu {amount}.',
+    'close.raisedByReturn.redo':
+      'Nếu từ đó đến nay chưa bán hoặc sử dụng mặt hàng này, vẫn hủy được các phiếu trả lại hàng và kế toán chưa lập bút toán nào cho khoản này, hãy bảo trợ lý hủy các phiếu trả lại hàng ở trên rồi nhập lại, và bạn duyệt lại các phiếu đó. Sổ sẽ đúng mà không cần bút toán.',
+    'close.raisedByReturn.ask':
+      'Nếu không, hãy nhờ kế toán lập một bút toán cho mỗi phiếu nhập và cho họ xem phần chi tiết bên dưới. Nếu đã có bút toán, hãy nhờ họ kiểm tra bút toán đó và đừng hủy chứng từ nào.',
+    'close.raisedByReturn.entered':
+      'Đừng hủy các phiếu trả lại hàng dưới đây: đã có bút toán ghi số của phiếu, nhưng chưa đủ số chênh lệch. Hãy nhờ kế toán kiểm tra bút toán đó và cho họ xem phần chi tiết.',
+    'close.raisedByReturn.entry': '{receipt}: {lines}.',
+    'close.raisedByReturn.debit': 'ghi Nợ {account} {amount}',
+    'close.raisedByReturn.credit': 'ghi Có {account} {amount}',
+    'close.raisedByReturn.rule':
+      'Bút toán ghi ngày trong kỳ chưa khóa sổ và ghi số phiếu nhập vào phần diễn giải. Danh sách này chỉ tính bút toán có ghi số đó, hoặc số của phiếu trả lại hàng, hóa đơn hay chứng từ trả lại hàng mua, và chỉ tính từ ngày của bút toán. Một phần số tiền ở tài khoản giá vốn có thể thuộc về hàng còn trong kho hoặc đã dùng. Với hàng còn trong kho, đừng lập bút toán trên tài khoản hàng tồn kho: hãy xuất rồi nhập lại hàng trong cùng một ngày, nhập theo giá trị đúng, đối ứng với tài khoản giá vốn này. Với hàng đã dùng, phần đó được chuyển sang tài khoản đã ghi khi dùng hàng. Sau đó, trang Khóa sổ cuối kỳ vẫn có thể nêu phiếu nhập này là chưa kiểm tra được.',
     'close.heldVat.title': 'Số hóa đơn có thuế GTGT chờ thanh toán đã bị chuyển sai khi thanh toán: {count}. Bạn vẫn làm tiếp được.',
     'close.heldVat.row': '{invoice}: các lần thanh toán và bút toán đã chuyển {moved} thuế GTGT từ {held} sang {account}, nhưng số đúng là {right}. Bút toán, nếu cần: {amount}, Nợ {debit}, Có {credit}.',
     'close.heldVat.first': 'Nếu trước đây đã có bút toán điều chỉnh việc này mà không liên kết với hóa đơn, hãy hủy bút toán đó trước. Nếu tháng của bút toán đó đã khóa, kế toán ghi một bút toán đảo lại, cũng không liên kết.',

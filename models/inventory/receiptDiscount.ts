@@ -33,9 +33,15 @@ import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import type { Money } from 'pesa';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
+import type { QueryFilter } from 'utils/db/types';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
-import { partsBesideBills } from './billInParts';
+import { billedSome } from './averagePrices';
+import { hasGoodsReturn, partsBesideBills } from './billInParts';
+import { receiptEvents } from './receiptEvents';
+import { isAtPrice } from './lineUnits';
+import { atLinePrices, byPrice, priceOf } from './receiptPrices';
+import type { Fits, PricedLine, Way } from './receiptPrices';
 import { lessSwapped, storedSwaps } from './noteSwaps';
 import {
   decimalsOf,
@@ -85,6 +91,20 @@ export interface ReceiptLineDiscount {
    * bill is dearer. Only with VAT in the cost.
    */
   open?: { receipt: string; amount: Money };
+  /** Issue 355: what the draft says of the VAT in the receipt's prices. */
+  priced?: PricedWay;
+}
+
+/**
+ * Issue 355: a bill at the prices of its receipt's lines, for goods with
+ * several. `assumed`: they fit without its VAT and with it, and nothing tells
+ * which, so it is taken as without. `against`: these bills, posted before, were
+ * taken as without, and this one shows that the receipt's prices have it.
+ */
+export interface PricedWay {
+  receipt: string;
+  assumed?: boolean;
+  against?: string[];
 }
 
 /** The account goods received not yet invoiced go to, or null. */
@@ -103,11 +123,22 @@ export async function receiptLineDiscounts(
 export async function receiptLineAmounts(
   invoice: Invoice
 ): Promise<ReceiptLineDiscount[]> {
+  const { lines, hasVat } = await amountsOf(invoice);
+  const account = receivedNotBilledAccount(invoice.fyo);
+  if (account && hasVat) await raiseByVat(invoice, account, lines);
+  return lines;
+}
+
+/** The same before `raiseByVat`; `hasVat`: some goes to their cost. */
+async function amountsOf(
+  invoice: Invoice
+): Promise<{ lines: ReceiptLineDiscount[]; hasVat: boolean }> {
   const fyo = invoice.fyo;
   const account = receivedNotBilledAccount(fyo);
-  if (!account || !isVietnamCompany(fyo)) return [];
+  if (!account || !isVietnamCompany(fyo)) return { lines: [], hasVat: false };
   const inCost = await vatInCostOf(invoice);
-  if (!invoice.enableDiscounting && !inCost) return [];
+  if (!invoice.enableDiscounting && !inCost)
+    return { lines: [], hasVat: false };
   await invoice.loadTaxBase();
   const posted = invoice.getPostedLineAmounts();
   // As the posting has them (PurchaseInvoice.getPosting).
@@ -138,8 +169,7 @@ export async function receiptLineAmounts(
       raised: false,
     });
   }
-  if (inCost) await raiseByVat(invoice, account, out);
-  return out;
+  return { lines: out, hasVat: Boolean(inCost) };
 }
 
 /**
@@ -191,10 +221,16 @@ async function raiseByVat(
   if (!receipt) return;
   const byIndex = new Map(lines.map((l) => [l.index, l]));
   for (const x of await openByGoods(invoice, receipt, account, lines)) {
+    if (x.priced && x.raises === null)
+      for (const index of x.lines) {
+        const line = byIndex.get(index);
+        if (line) line.priced = x.priced;
+      }
     if (x.vat.isZero() || x.raises === null) continue;
     for (const index of x.lines) {
       const line = byIndex.get(index);
       if (!line) continue;
+      if (x.priced) line.priced = x.priced;
       if (!x.raises) line.open = { receipt, amount: x.amount };
       else if (!line.vat.isZero()) raise(line);
     }
@@ -211,6 +247,406 @@ interface OpenByGoods {
   amount: Money;
   /** Whether it is the VAT; null when it is nothing. */
   raises: boolean | null;
+  priced?: PricedWay;
+  /** Issue 355: how its lines fit the receipt's, where that has several prices. */
+  fits?: Fits | null;
+}
+
+/** Lines of a bill, with their VAT, in the company's currency. */
+const pricedLines = (
+  invoice: Invoice,
+  byIndex: Map<number, ReceiptLineDiscount>,
+  lines: number[],
+  base: (m: Money) => Money
+): PricedLine[] =>
+  lines.map((index) => {
+    const zero = invoice.fyo.pesa(0);
+    const item = invoice.items![index];
+    return {
+      units: Math.abs(Number(item.quantity ?? 0)),
+      price: base(item.rate ?? zero).float,
+      vat: (byIndex.get(index)?.vat ?? zero).abs().float,
+    };
+  });
+
+/** Posted bills of `receipt` and their debit notes, but `except`. */
+async function othersOf(
+  fyo: Fyo,
+  receipt: string,
+  except?: string
+): Promise<{ bills: Invoice[]; notes: Invoice[] }> {
+  const type = ModelNameEnum.PurchaseInvoice;
+  const load = async (filters: QueryFilter) => {
+    const rows = (await fyo.db.getAllRaw(type, {
+      fields: ['name', 'returnAgainst'],
+      filters: { ...filters, submitted: true, cancelled: false },
+    })) as { name: string; returnAgainst: string | null }[];
+    return rows.filter((r) => r.name !== except);
+  };
+  const docs = (list: { name: string }[]) =>
+    Promise.all(
+      list.map((r) => fyo.doc.getDoc(type, r.name) as Promise<Invoice>)
+    );
+  const bills = (await load({ backReference: receipt })).filter(
+    (r) => !r.returnAgainst
+  );
+  const names = bills.map((r) => r.name);
+  const notes = names.length
+    ? await load({ returnAgainst: ['in', names] })
+    : [];
+  return { bills: await docs(bills), notes: await docs(notes) };
+}
+
+/** What the others are for of `key`, line by line; debit notes take it back. */
+async function billedAt(
+  invoice: Invoice,
+  receipt: string,
+  account: string,
+  key: string
+): Promise<(PricedLine & { isBack: boolean })[]> {
+  const { bills, notes } = await othersOf(invoice.fyo, receipt, invoice.name);
+  const out: (PricedLine & { isBack: boolean })[] = [];
+  for (const doc of [...bills, ...notes]) {
+    const byIndex = new Map(
+      (await amountsOf(doc)).lines.map((l): [number, ReceiptLineDiscount] => [
+        l.index,
+        l,
+      ])
+    );
+    const its = (doc.items ?? []).flatMap((l, i) =>
+      l.account === account &&
+      `${String(l.item)}\u0000${(l.batch as string) || ''}` === key
+        ? [i]
+        : []
+    );
+    const base = (m: Money) =>
+      toBooks(m, doc.exchangeRate || 1, decimalsOf(doc.fyo));
+    for (const l of pricedLines(doc, byIndex, its, base))
+      out.push({ ...l, isBack: Boolean(doc.isReturn) });
+  }
+  return out;
+}
+
+/**
+ * Issue 355: how many units of `key` no bill of `receipt` is for now, by the
+ * receipt's prices: what came in at each, less what went back and what is
+ * billed but for what debit notes took off. Less than none: a debit note is to
+ * come. Null when a document says a price that the receipt doesn't have, such
+ * as a bill at the average.
+ */
+export async function openAtPrices(
+  fyo: Fyo,
+  receipt: string,
+  key: string
+): Promise<{ price: number; units: number }[] | null> {
+  const account = receivedNotBilledAccount(fyo);
+  const received = (await receiptRatesOf(fyo, receipt)).get(key)?.each ?? [];
+  const least = 10 ** -decimalsOf(fyo);
+  const open = byPrice(received, least);
+  /** False when the receipt doesn't have that price. */
+  const take = (price: number, units: number, sign = 1) => {
+    const its = open.find(
+      (p) =>
+        isAtPrice(p.price, price, p.told, least) ||
+        isAtPrice(p.price, price, units, least)
+    );
+    if (its) its.units -= sign * units;
+    return Boolean(its);
+  };
+  const linesOf = (doc: Doc) =>
+    ((doc.items ?? []) as Doc[]).flatMap((l, i) =>
+      `${String(l.item)}\u0000${(l.batch as string) || ''}` === key &&
+      Number(l.quantity ?? 0)
+        ? [i]
+        : []
+    );
+  for (const { name } of (await fyo.db.getAllRaw(
+    ModelNameEnum.PurchaseReceipt,
+    {
+      fields: ['name'],
+      filters: { returnAgainst: receipt, submitted: true, cancelled: false },
+    }
+  )) as { name: string }[]) {
+    const doc = await fyo.doc.getDoc(ModelNameEnum.PurchaseReceipt, name);
+    for (const i of linesOf(doc)) {
+      const { rate, quantity } = (doc.items as Doc[])[i];
+      const units = Math.abs(Number(quantity));
+      if (!take((rate as Money | undefined)?.float ?? 0, units)) return null;
+    }
+  }
+  const { bills, notes } = await othersOf(fyo, receipt);
+  const priced = async (doc: Invoice) => {
+    const { lines } = await amountsOf(doc);
+    const byIndex = new Map(lines.map((l) => [l.index, l]));
+    const base = (m: Money) =>
+      toBooks(m, doc.exchangeRate || 1, decimalsOf(fyo));
+    const its = linesOf(doc).filter((i) => doc.items![i].account === account);
+    return pricedLines(doc, byIndex, its, base);
+  };
+  const found: { bill: Invoice; its: PricedLine[]; way: Way | null }[] = [];
+  for (const bill of bills) {
+    const its = await priced(bill);
+    if (!its.length) continue;
+    const fits = await atLinePrices(fyo, received, its, null, true);
+    if (!fits) return null;
+    const hasVat = its.some((l) => l.vat);
+    const isRaised = (await receiptLineAmounts(bill)).some(
+      (l) => l.raised && linesOf(bill).includes(l.index)
+    );
+    // Where it fits both ways, what it posted tells, else the other bills. One
+    // from before issue 355 may have left its VAT though it is to be added.
+    const isBoth = fits.net && fits.withVat;
+    const way = !isBoth
+      ? fits.net
+        ? 'net'
+        : 'withVat'
+      : isRaised || !hasVat
+      ? 'net'
+      : null;
+    found.push({ bill, its, way });
+  }
+  const told = new Set(
+    found.flatMap(({ way, its }) =>
+      way && its.some((l) => l.vat) ? [way] : []
+    )
+  );
+  const only: Way = told.size === 1 && told.has('withVat') ? 'withVat' : 'net';
+  for (const { bill, way } of found)
+    for (const doc of [
+      bill,
+      ...notes.filter((n) => n.returnAgainst === bill.name),
+    ])
+      for (const l of await priced(doc))
+        if (!take(priceOf[way ?? only](l), l.units, doc.isReturn ? -1 : 1))
+          return null;
+  return open.map(({ price, units: n }) => ({ price, units: units(n) }));
+}
+
+/**
+ * Issue 355: whether all of a draft's units of `key` are at prices of which as
+ * many were never billed. Then none is one that a debit note took off a bill.
+ */
+export async function areNeverBilled(
+  invoice: Invoice,
+  receipt: string,
+  key: string
+): Promise<boolean> {
+  const { fyo } = invoice;
+  const account = receivedNotBilledAccount(fyo);
+  if (!account) return false;
+  const byIndex = new Map(
+    (await amountsOf(invoice)).lines.map((l): [number, ReceiptLineDiscount] => [
+      l.index,
+      l,
+    ])
+  );
+  const its = (invoice.items ?? []).flatMap((l, i) =>
+    l.account === account &&
+    `${String(l.item)}\u0000${(l.batch as string) || ''}` === key
+      ? [i]
+      : []
+  );
+  const base = (m: Money) =>
+    toBooks(m, invoice.exchangeRate || 1, decimalsOf(fyo));
+  const received = (await receiptRatesOf(fyo, receipt)).get(key)?.each ?? [];
+  const fits = await atLinePrices(
+    fyo,
+    received,
+    pricedLines(invoice, byIndex, its, base),
+    async () =>
+      (await billedAt(invoice, receipt, account, key)).filter((l) => !l.isBack)
+  );
+  return Boolean(fits?.net);
+}
+
+/** Whether the goods of a bill say that the receipt's prices have no VAT. */
+const waysOf = (goods: OpenByGoods[]): Way[] => [
+  ...new Set(
+    goods.flatMap((x): Way[] => {
+      if (x.vat.isZero()) return [];
+      if (x.fits)
+        return x.fits.net === x.fits.withVat
+          ? []
+          : [x.fits.net ? 'net' : 'withVat'];
+      // At one price, or at the average of several.
+      return x.raises === false ? [] : [x.raises ? 'net' : 'withVat'];
+    })
+  ),
+];
+
+/**
+ * Issue 355: a draft whose lines fit the receipt's. One answer for all of it:
+ * where they fit both ways, its other goods tell, else the receipt's other
+ * bills. Where nothing does, the receipt's prices are without VAT.
+ */
+async function decideByLine(
+  invoice: Invoice,
+  receipt: string,
+  account: string,
+  goods: OpenByGoods[]
+): Promise<void> {
+  const zero = invoice.fyo.pesa(0);
+  const mine = goods.filter((x) => x.fits);
+  const { bills } = await othersOf(invoice.fyo, receipt, invoice.name);
+  const others: { name: string; goods: OpenByGoods[] }[] = [];
+  for (const bill of bills)
+    others.push({
+      name: bill.name!,
+      goods: await openByGoods(
+        bill,
+        receipt,
+        account,
+        (
+          await amountsOf(bill)
+        ).lines
+      ),
+    });
+  const own = waysOf(goods);
+  const told = own.length ? own : waysOf(others.flatMap((x) => x.goods));
+  const only = told.length === 1 ? told[0] : null;
+  for (const x of mine) {
+    const { net, withVat } = x.fits!;
+    const isNet = net && withVat ? only !== 'withVat' : net;
+    x.raises = isNet ? true : null;
+    x.amount = isNet ? x.vat : zero;
+    if (net && withVat && !only) x.priced = { receipt, assumed: true };
+    if (isNet) continue;
+    // Those that fitted both ways, and were taken as without VAT.
+    const against = others
+      .filter((o) =>
+        o.goods.some((g) => g.fits?.net && g.fits.withVat && g.raises)
+      )
+      .map((o) => o.name);
+    if (against.length) x.priced = { receipt, against };
+  }
+}
+
+/** Of a posted bill's units of `key`, the part that had gone back before it. */
+async function shareBack(
+  invoice: Invoice,
+  receipt: string,
+  key: string
+): Promise<number> {
+  if (!(await hasGoodsReturn(invoice.fyo, receipt))) return 0;
+  const [item] = key.split('\u0000');
+  const opts = { byPrice: true };
+  const all = await receiptEvents(invoice.fyo, receipt, [item], opts);
+  const events = all.get(key) ?? [];
+  const i = events.findIndex((e) => e.kind === 'bill' && e.of === invoice.name);
+  const its = events[i];
+  if (its?.kind !== 'bill' || !its.each) return 0;
+  const least = 10 ** -decimalsOf(invoice.fyo);
+  const { back } = billedSome(events.slice(0, i), its.each, least);
+  const sum = (list: number[]) => list.reduce((a, n) => a + n, 0);
+  return sum(back) / sum(its.each.map((l) => l.units));
+}
+
+/**
+ * Issue 355: whether a posted bill put its VAT on goods whose receipt has
+ * several prices. Not worked out again: versions before the rule compared with
+ * the average, and what other bills say changes. The books tell: a stock entry
+ * for the goods, or for units that are gone, what it took off `account`.
+ */
+async function readRaised(
+  invoice: Invoice,
+  receipt: string,
+  account: string,
+  lines: ReceiptLineDiscount[],
+  goods: OpenByGoods[]
+): Promise<void> {
+  const { fyo } = invoice;
+  const zero = fyo.pesa(0);
+  const by = {
+    referenceType: invoice.schemaName,
+    referenceName: invoice.name!,
+  };
+  const sum = (list: Money[]) => list.reduce((a, m) => a.add(m), zero);
+  const discountOf = (x: OpenByGoods) =>
+    sum(lines.filter((l) => x.lines.includes(l.index)).map((l) => l.discount));
+  const entries = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['item', 'batch', 'lots'],
+    filters: by,
+  })) as Record<string, unknown>[];
+  const named = new Set(
+    entries
+      .filter((e) => !isSwap(parseLots(e.lots)))
+      .map((e) => `${String(e.item)}\u0000${(e.batch as string) || ''}`)
+  );
+  // The entries it posted itself, not those of its cancel.
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['debit', 'credit', 'reverts'],
+    filters: { ...by, account },
+  })) as Record<string, unknown>[];
+  const net = sum(
+    rows
+      .filter((r) => !r.reverts)
+      .map((r) =>
+        fyo.pesa(String(r.debit ?? 0)).sub(fyo.pesa(String(r.credit ?? 0)))
+      )
+  );
+  const swapped = sum((await storedSwaps(invoice)).map((s) => s.amount));
+  await invoice.loadTaxBase();
+  const posted = invoice.getPostedLineAmounts();
+  const fx = invoice.isMultiCurrency ? foreignBaseAmounts(invoice) : null;
+  const rate = invoice.exchangeRate || 1;
+  const own = sum([
+    ...(invoice.items ?? []).flatMap((item, i) =>
+      item.account === account
+        ? [
+            fx?.lines[i] ??
+              toBooks(posted.lines[i] ?? zero, rate, decimalsOf(fyo)),
+          ]
+        : []
+    ),
+    ...lines.map((l) => l.vat),
+  ]);
+  const mine = goods.filter((x) => x.fits);
+  // What it put on these goods, beside its other goods and its discount.
+  let more = own
+    .sub(net)
+    .sub(swapped)
+    .sub(sum(goods.map((x) => (!x.fits && x.raises ? x.vat : zero))))
+    .add(sum(goods.map(discountOf)));
+  const has = (x: OpenByGoods) => named.has(x.key) && discountOf(x).isZero();
+  // At prices with the VAT alone it never put any; those without it come first.
+  const rank = (x: OpenByGoods) =>
+    Number(has(x)) * 4 + Number(x.fits!.net) * 2 + Number(!x.fits!.withVat);
+  for (const x of mine.sort((a, b) => rank(b) - rank(a))) {
+    const isAll = has(x) || more.float * 2 >= x.vat.float;
+    // What went back before the bill has its VAT on the account, too.
+    const kept = isAll ? 1 : 1 - (await shareBack(invoice, receipt, x.key));
+    if (isAll || more.float * 2 >= x.vat.float * kept) {
+      more = more.sub(x.vat.mul(String(kept)));
+      x.raises = true;
+      x.amount = x.vat;
+    } else if (
+      !x.fits!.net ||
+      (x.fits!.withVat && (await othersHaveVat(invoice, receipt, account)))
+    ) {
+      x.raises = null;
+      x.amount = zero;
+    }
+  }
+}
+
+/**
+ * Whether the receipt's other bills say that its prices have the VAT. One that
+ * fits both ways and put none on the goods left nothing open then.
+ */
+async function othersHaveVat(
+  invoice: Invoice,
+  receipt: string,
+  account: string
+): Promise<boolean> {
+  const { bills } = await othersOf(invoice.fyo, receipt, invoice.name);
+  const goods: OpenByGoods[] = [];
+  for (const bill of bills) {
+    const { lines } = await amountsOf(bill);
+    const opts = { alone: true };
+    goods.push(...(await openByGoods(bill, receipt, account, lines, opts)));
+  }
+  const told = waysOf(goods);
+  return told.length === 1 && told[0] === 'withVat';
 }
 
 /** What `receipt`'s goods leave open on the account, by item and batch. */
@@ -218,7 +654,9 @@ async function openByGoods(
   invoice: Invoice,
   receipt: string,
   account: string,
-  lines: ReceiptLineDiscount[]
+  lines: ReceiptLineDiscount[],
+  /** `alone`: without what other bills say (`waysOf`). */
+  opts: { alone?: boolean } = {}
 ): Promise<OpenByGoods[]> {
   const { fyo } = invoice;
   const out: OpenByGoods[] = [];
@@ -231,6 +669,7 @@ async function openByGoods(
       (invoice.items?.[index]?.batch as string) || ''
     }`;
   const byIndex = new Map(lines.map((l) => [l.index, l]));
+  const isPosted = Boolean(invoice.submitted || invoice.cancelled);
   await invoice.loadTaxBase();
   const base = (m: Money) => toBooks(m, invoice.exchangeRate || 1, decimals);
   const all = (invoice.items ?? [])
@@ -259,14 +698,29 @@ async function openByGoods(
       );
     const slack = unit.mul(mine.length);
     const isNear = (m: Money) => m.abs().lt(slack);
-    out.push({
+    const byAverage = isNear(amount) ? null : isNear(amount.sub(vat));
+    const its: OpenByGoods = {
       key,
       lines: mine.map((x) => x.index),
       vat,
       amount,
-      raises: isNear(amount) ? null : isNear(amount.sub(vat)),
-    });
+      raises: byAverage,
+    };
+    out.push(its);
+    if (vat.isZero()) continue;
+    // Issue 355: the prices of the receipt's lines come before their average.
+    its.fits = await atLinePrices(
+      fyo,
+      at.each,
+      pricedLines(invoice, byIndex, its.lines, base),
+      // What others are for counts until it posts, not after.
+      isPosted ? null : () => billedAt(invoice, receipt, account, key)
+    );
   }
+  if (!out.some((x) => x.fits)) return out;
+  if (opts.alone) return out;
+  if (isPosted) await readRaised(invoice, receipt, account, lines, out);
+  else await decideByLine(invoice, receipt, account, out);
   return out;
 }
 

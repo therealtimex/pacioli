@@ -15,14 +15,21 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import type { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
-import { markAsPlaced, isOnRuns, partsOf, postedUnits } from './billInParts';
+import {
+  hasGoodsReturn,
+  isOnRuns,
+  markAsPlaced,
+  partsOf,
+  postedUnits,
+  severalPrices,
+} from './billInParts';
 import type { RunsByLine } from './billInParts';
 import { SOLD } from './billParts';
 import type { UnitEvent } from './billParts';
 import type { GonePart } from './goneGoods';
 import { PriceStory } from './linePrices';
 import { isAtPrice } from './lineUnits';
-import { LineStory } from './noteLines';
+import { LineStory, NEVER } from './noteLines';
 import type { LineSwap } from './noteLines';
 import {
   receiptLineDiscounts,
@@ -32,8 +39,9 @@ import {
 import type { ReceiptDiscountPart } from './receiptDiscount';
 import { receiptEvents, stockPlace } from './receiptEvents';
 import { unitsGone } from './receiptUnits';
+import { ValuationMethod } from './types';
 import type { IssuedAmount, UnitsGone } from './receiptUnits';
-import { PostedNotes } from './receiptBilling';
+import { noteBackParts, PostedNotes } from './receiptBilling';
 import type { StockTransferItem } from './StockTransferItem';
 import {
   decimalsOf,
@@ -194,9 +202,7 @@ async function storyOf(
     const note = await load(e.of);
     const its = await of(note);
     if (!its) return null;
-    const noted = new Map<number, number>();
-    for (const p of await read.parts(note))
-      noted.set(p.index, (noted.get(p.index) ?? 0) + (p.noted ?? 0));
+    const noted = notedOf(await read.parts(note));
     story.note(
       its.map((x) => ({ ...x, noted: noted.get(x.index) ?? 0 })),
       (await storedSwaps(note)).length > 0
@@ -206,6 +212,14 @@ async function storyOf(
     b.lines.some((l) => l.hasPart)
   );
   return { story, worth, part, hasPart, named: of };
+}
+
+/** How many units of each line of a debit note were still here. */
+function notedOf(parts: { index: number; noted?: number }[]) {
+  const out = new Map<number, number>();
+  for (const { index, noted = 0 } of parts)
+    out.set(index, (out.get(index) ?? 0) + noted);
+  return out;
 }
 
 /** Whether a bill's stock entries are on those units, by its line. */
@@ -306,15 +320,21 @@ export class ReturnByLine {
    * Which `units` at `place` go back for those that debit notes named: of its
    * line, not simply the first with a part.
    */
-  notedAt(place: string, units: number): UnitsAt[] | null {
+  notedAt(place: string, units: number, price?: number): UnitsAt[] | null {
     if (!this.isTold) return null;
-    return this.told.story.notedAt(place, units);
+    return this.told.story.notedAt(place, units, price);
   }
 
   /** Which go back after those: `never` that no bill was for, and `billed`. */
   restAt(place: string, at: UnitsAt[], never: number, billed: number) {
     if (!this.isTold) return null;
     return this.told.story.restAt(place, at, never, billed);
+  }
+
+  /** Issue 355: the same for `units` at the price of their own line. */
+  atPrice(place: string, at: UnitsAt[], price: number, units: number) {
+    if (!this.isTold) return null;
+    return this.told.story.atPrice(place, at, price, units);
   }
 
   /** What changes for the others when line `index` sends these back. */
@@ -342,11 +362,15 @@ export class ReturnByLine {
 
 /** What the goods left are worth more, or less, by `s`. */
 function changeOf(fyo: Fyo, { worth, part }: Told, s: LineSwap): Money {
-  const each = s.atOwn ? worth : part;
+  const each = (line: number, price = 0) =>
+    line === NEVER ? (s.atOwn ? price : 0) : (s.atOwn ? worth : part)[line];
   // Of units that were gone, the note has taken the bill's part off already.
   const less = s.isGone ? part[s.to] : 0;
+  const from = each(s.from, s.fromPrice);
+  // A note's units that no bill was for, it seemed, take its line's place.
+  const to = each(s.toPrice === undefined ? s.to : NEVER, s.toPrice);
   return roundHalfAwayFromZero(
-    fyo.pesa(s.units * (each[s.from] - each[s.to] + less)),
+    fyo.pesa(s.units * (from - to + less)),
     decimalsOf(fyo)
   );
 }
@@ -356,7 +380,7 @@ export async function noteSwaps(note: Invoice): Promise<NoteSwap[]> {
   if (note.isReturn && !note.returnAgainst) return [];
   if (note.submitted || note.cancelled) return storedSwaps(note);
   return [
-    ...(note.isReturn ? await byBill(note) : []),
+    ...(note.isReturn ? await byBill(note) : await byClosing(note)),
     ...(await byReceipt(note)),
   ];
 }
@@ -391,6 +415,47 @@ async function byReceipt(note: Invoice): Promise<NoteSwap[]> {
   return out;
 }
 
+/**
+ * Issue 355: first in, first out, what a further bill changes that leaves out
+ * other goods than went back, where a bill before it put VAT or a discount on
+ * them. `byReceipt` has the others.
+ */
+async function byClosing(bill: Invoice): Promise<NoteSwap[]> {
+  const { fyo } = bill;
+  const account = receivedNotBilledAccount(fyo);
+  const receipt = bill.backReference;
+  if (!account || !receipt || !isVietnamCompany(fyo)) return [];
+  if (valuationMethodOf(fyo) !== 'FIFO') return [];
+  const several = await severalPrices(fyo, receipt);
+  if (!several.size || !(await hasGoodsReturn(fyo, receipt))) return [];
+  const mine = (await linesOf(bill, account)).filter((l) => several.has(l.key));
+  if (!mine.length) return [];
+  const items = [...new Set(mine.map((l) => l.key.split('\u0000')[0]))];
+  const read = new PostedNotes(fyo);
+  const all = await receiptEvents(fyo, receipt, items, {
+    except: bill.name,
+    notes: true,
+    byLine: true,
+    read,
+  });
+  const out: NoteSwap[] = [];
+  for (const key of new Set(mine.map((l) => l.key))) {
+    const told = await storyOf(fyo, account, key, all.get(key), read);
+    if (!told?.hasPart) continue;
+    const its = mine.filter((l) => l.key === key);
+    const lines = its.map(({ units, rate }) => ({ units, price: rate }));
+    for (const swap of told.story.closeWith(lines)) {
+      const change = changeOf(fyo, told, swap);
+      if (change.isZero()) continue;
+      const gone = await unitsGone(fyo, receipt, items);
+      const x = { key, index: its[0].index, change, swap, gone };
+      const moved = asPosted(bill, receipt, x);
+      if (moved.parts?.length) out.push(moved);
+    }
+  }
+  return out;
+}
+
 async function byBill(note: Invoice): Promise<NoteSwap[]> {
   const { fyo } = note;
   const account = receivedNotBilledAccount(fyo);
@@ -403,6 +468,8 @@ async function byBill(note: Invoice): Promise<NoteSwap[]> {
   const receipt = bill.backReference;
   if (!receipt) return [];
   const apart = await onSeveralLines(fyo, receipt, account);
+  // Issue 355: also when each bill has one line, at another price.
+  for (const key of await severalPrices(fyo, receipt)) apart.add(key);
   if (!apart.size) return [];
   const mine = (await linesOf(note, account)).filter((l) => apart.has(l.key));
   if (!mine.length) return [];
@@ -415,12 +482,19 @@ async function byBill(note: Invoice): Promise<NoteSwap[]> {
     read,
   });
   let gone: UnitsGone | undefined;
+  let noted: Map<number, number> | undefined;
   const out: NoteSwap[] = [];
   for (const key of new Set(mine.map((l) => l.key))) {
     const told = await storyOf(fyo, account, key, all.get(key), read);
     const its = await told?.named(note);
     if (!told?.hasPart || !its) continue;
-    for (const s of told.story.note(its)) {
+    // Only for those it matters which of its units are still here.
+    const hasNever = told.story.hasNever();
+    if (hasNever) noted ??= notedOf(await noteBackParts(note, read));
+    const open = hasNever
+      ? its.map((x) => ({ ...x, noted: noted!.get(x.index) ?? 0 }))
+      : its;
+    for (const s of told.story.note(open)) {
       const change = changeOf(fyo, told, s);
       if (change.isZero()) continue;
       gone ??= await unitsGone(fyo, receipt, items);
@@ -822,9 +896,16 @@ export async function assertNoSwapStands(
     const source = sourceOf(String(r.referenceType), String(r.referenceName));
     return source !== own && !without?.has(source);
   });
-  if (!rows.length) return;
-  const at = await postedOn(doc);
+  const at = rows.length ? await postedOn(doc) : '';
   const after = rows.filter((r) => String(r.created) > at);
+  const counted =
+    isInvoice || after.length ? [] : await countedPast(doc, returns);
+  if (counted.length)
+    throw new ValidationError(
+      `First cancel goods return ${counted.join(', ')}, then ${String(
+        doc.name
+      )}: which goods went back later was counted without these.`
+    );
   if (!after.length) return;
   const kindOf = (r: Row) =>
     r.referenceType === type
@@ -846,6 +927,52 @@ export async function assertNoSwapStands(
         : 'these went back'
     }.`
   );
+}
+
+/**
+ * First in, first out: the later goods returns that say which units went by how
+ * many were behind them, some of which this one took. With those back in the
+ * lot, they would mean others. The last one comes first.
+ */
+async function countedPast(doc: Doc, returns: string[]): Promise<string[]> {
+  const { fyo } = doc;
+  if (valuationMethodOf(fyo) !== ValuationMethod.FIFO) return [];
+  const type = ModelNameEnum.PurchaseReceipt;
+  const rows = (
+    (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+      fields: [
+        'referenceName',
+        'item',
+        'batch',
+        'location',
+        'quantity',
+        'lots',
+        'created',
+      ],
+      filters: { referenceType: type, referenceName: ['in', returns] },
+      orderBy: 'created',
+      order: 'asc',
+    })) as Row[]
+  ).filter((r) => Number(r.quantity) < 0);
+  const runsOf = (r: Row) =>
+    (parseLots(r.lots) ?? [])
+      .flatMap((l) => [...(l.at ?? []), ...(l.rest ?? [])])
+      .filter((x) => !x.back);
+  const placeOf = (r: Row) => JSON.stringify([r.item, r.batch, r.location]);
+  const out = new Set<string>();
+  for (const [i, own] of rows.entries()) {
+    if (own.referenceName !== doc.name) continue;
+    // Without runs its units were the first of the lot. A later one counts from
+    // the lot's end, so it means the same units with or without those.
+    let least = Math.min(...runsOf(own).map((x) => x.behind));
+    for (const r of rows.slice(i + 1)) {
+      const name = String(r.referenceName);
+      if (placeOf(r) !== placeOf(own) || name === doc.name) continue;
+      if (runsOf(r).some((x) => x.behind + x.units > least)) out.add(name);
+      least += Number(r.quantity);
+    }
+  }
+  return [...out].reverse();
 }
 
 /** When its first ledger row was written; goods at price 0 have stock rows. */

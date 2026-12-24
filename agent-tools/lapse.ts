@@ -51,6 +51,7 @@ import {
 } from 'models/closing/yearEnd';
 import {
   DISCOUNT_MOVED,
+  VAT_ON_GOODS,
   MONEY_MOVED,
   VAT_DEDUCTED,
   VAT_IN_COST,
@@ -266,6 +267,7 @@ export async function discardCovers(
       state === VAT_IN_COST ||
       state === VAT_DEDUCTED ||
       state === DISCOUNT_MOVED ||
+      state === VAT_ON_GOODS ||
       (state === 'changed' &&
         item !== null &&
         (await rowsUnchanged(fyo, item)));

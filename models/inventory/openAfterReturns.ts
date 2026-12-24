@@ -157,36 +157,15 @@ export async function openAfterReturns(
         name: String(x.name),
       })),
     ];
-    const rows = (
-      (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-        fields: ['debit', 'credit', 'referenceType', 'referenceName'],
-        filters: {
-          account,
-          reverted: false,
-          referenceName: ['in', papers.map((p) => p.name)],
-        },
-      })) as Row[]
-    ).filter((x) =>
-      papers.some(
-        (p) => p.schemaName === x.referenceType && p.name === x.referenceName
-      )
-    );
-    const open = rows.reduce(
-      (a, x) => a + Number(x.debit ?? 0) - Number(x.credit ?? 0),
-      0
-    );
-    // What an accountant's entries with one of their numbers took off it.
-    const taken = entries
-      .filter((e) => papers.some((p) => namesDocument(e.text, p.name)))
-      .reduce((a, e) => a + (e.net.get(account) ?? 0), 0);
-    if (Math.abs(open + taken) <= least * (rows.length + 1)) continue;
+    const amount = await leftOpen(fyo, account, papers, entries);
+    if (!amount) continue;
     out.push({
       receipt: String(r.name),
       date: day(r),
       party: String(r.party ?? ''),
       items: [...new Set(items.map((key) => key.split('\u0000')[0]))].sort(),
       documents: papers.slice(1),
-      amount: fyo.pesa((open + taken).toFixed(decimalsOf(fyo))),
+      amount,
     });
   }
   return out.sort((a, b) => (a.date + a.receipt < b.date + b.receipt ? -1 : 1));
@@ -216,6 +195,44 @@ export async function openAfterReturns(
     }
     return true;
   }
+}
+
+type Paper = OpenAfterReturn['documents'][number];
+
+/**
+ * What these documents left on `account`, less what an accountant's entries
+ * with one of their numbers took off it; null when nothing.
+ */
+export async function leftOpen(
+  fyo: Fyo,
+  account: string,
+  papers: Paper[],
+  entries: Awaited<ReturnType<typeof entriesOnOpenGoods>>
+): Promise<Money | null> {
+  const rows = (
+    (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+      fields: ['debit', 'credit', 'referenceType', 'referenceName'],
+      filters: {
+        account,
+        reverted: false,
+        referenceName: ['in', papers.map((p) => p.name)],
+      },
+    })) as Row[]
+  ).filter((x) =>
+    papers.some(
+      (p) => p.schemaName === x.referenceType && p.name === x.referenceName
+    )
+  );
+  const open = rows.reduce(
+    (a, x) => a + Number(x.debit ?? 0) - Number(x.credit ?? 0),
+    0
+  );
+  const taken = entries
+    .filter((e) => papers.some((p) => namesDocument(e.text, p.name)))
+    .reduce((a, e) => a + (e.net.get(account) ?? 0), 0);
+  const least = 10 ** -decimalsOf(fyo);
+  if (Math.abs(open + taken) <= least * (rows.length + 1)) return null;
+  return fyo.pesa((open + taken).toFixed(decimalsOf(fyo)));
 }
 
 /** The goods that a receipt has at more than one price. */

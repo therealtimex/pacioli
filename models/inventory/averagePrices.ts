@@ -10,6 +10,7 @@
  * same way when one bill is for all that came in: each line has its own.
  */
 import { BillParts } from './billParts';
+import { isAtPrice } from './lineUnits';
 import type { PlacedBill, UnitEvent } from './billParts';
 
 /** Goods of one price, with the same VAT or discount from their bill. */
@@ -18,6 +19,8 @@ export interface AverageLine {
   /** What the bill puts on each: its VAT less its discount. */
   part?: number;
   units: number;
+  /** Issue 355: no bill was for them yet, where bills are for some only. */
+  isOpen?: boolean;
 }
 
 /** What goods kept are worth more, less what a document says went back. */
@@ -38,10 +41,161 @@ interface Named {
 }
 
 const round = (n: number) => Math.round(n * 1e6) / 1e6;
+
+type PricedUnits = { units: number; price?: number }[];
+
+/** What a bill of some of a receipt's units is for (`OpenByPrice`). */
+export interface BilledSome {
+  /** Of each of its lines, how many went back to the supplier before it. */
+  back: number[];
+}
+
+/**
+ * Issue 355: a receipt's units by price, at average cost: with a bill or
+ * without one, kept or gone back to the supplier. A goods return says at which
+ * price they went; units without a bill go first.
+ */
+export class OpenByPrice {
+  private readonly all: {
+    price: number;
+    told: number;
+    open: number;
+    billed: number;
+    openBack: number;
+    billedBack: number;
+  }[] = [];
+  /** False after a goods return from before the rule: it names no price. */
+  isTold = true;
+
+  constructor(private readonly least: number) {}
+
+  /** How many units kept have no bill any more; only a debit note does that. */
+  add(e: UnitEvent): number {
+    if (e.kind === 'note') return this.note(e.each ?? []);
+    if (!(e.units > 0)) return 0;
+    if (e.kind === 'in') {
+      const same = this.all.find((c) => c.price === e.price);
+      if (same) same.open = round(same.open + e.units);
+      else
+        this.all.push({
+          price: e.price ?? 0,
+          told: e.units,
+          open: e.units,
+          billed: 0,
+          openBack: 0,
+          billedBack: 0,
+        });
+    }
+    if (e.kind === 'returned' || (e.kind === 'billedBack' && !e.noted)) {
+      const price = e.kind === 'returned' ? e.own?.price : e.price;
+      const its = price === undefined ? null : this.at(+price, e.units);
+      if (!its) this.isTold = false;
+      // More than came in at its price: those are of the others.
+      let more = e.units;
+      for (const c of its ? [its, ...this.all] : []) more = this.send(c, more);
+    }
+    return 0;
+  }
+
+  bill(lines: PricedUnits): BilledSome {
+    if (!this.isTold || this.all.length < 2)
+      return { back: lines.map(() => 0) };
+    this.closeWith(lines);
+    const back = lines.map(({ units, price }) => {
+      const c = this.at(price, units);
+      if (!c) return 0;
+      const here = Math.min(units, c.open);
+      const gone = Math.min(round(units - here), c.openBack);
+      c.open = round(c.open - here);
+      c.billed = round(c.billed + here);
+      c.openBack = round(c.openBack - gone);
+      c.billedBack = round(c.billedBack + gone);
+      return gone;
+    });
+    return { back };
+  }
+
+  private at(price: number | undefined, units: number) {
+    return this.all.find((c) =>
+      [c.told, units].some((n) =>
+        isAtPrice(c.price, price ?? NaN, n, this.least)
+      )
+    );
+  }
+
+  private send(c: OpenByPrice['all'][number], units: number): number {
+    const open = Math.min(c.open, units);
+    const billed = Math.min(c.billed, round(units - open));
+    c.open = round(c.open - open);
+    c.openBack = round(c.openBack + open);
+    c.billed = round(c.billed - billed);
+    c.billedBack = round(c.billedBack + billed);
+    return round(units - open - billed);
+  }
+
+  private note(lines: PricedUnits): number {
+    let freed = 0;
+    for (const { units, price } of lines) {
+      const c = this.at(price, units);
+      if (!c) continue;
+      const billed = Math.min(units, c.billedBack);
+      c.billedBack = round(c.billedBack - billed);
+      // Counted as without a bill: so one that is kept has none now.
+      const open = Math.min(round(units - billed), c.openBack, c.billed);
+      c.openBack = round(c.openBack - open);
+      c.billed = round(c.billed - open);
+      c.open = round(c.open + open);
+      freed = round(freed + open);
+    }
+    return freed;
+  }
+
+  /**
+   * As `LineStory.closeWith`: what this bill and those before it leave out is
+   * what went back, whatever the returns said.
+   */
+  private closeWith(lines: PricedUnits) {
+    const rest = new Map(this.all.map((c) => [c, round(c.open + c.openBack)]));
+    for (const { units, price } of lines) {
+      const c = this.at(price, units);
+      if (!c || rest.get(c)! < units) return;
+      rest.set(c, round(rest.get(c)! - units));
+    }
+    const sum = (list: Iterable<number>) =>
+      round([...list].reduce((a, n) => a + n, 0));
+    const left = sum(rest.values());
+    const open = sum(this.all.map((c) => c.openBack));
+    if (!left || left !== open) return;
+    for (const c of this.all) {
+      const n = rest.get(c)!;
+      c.open = round(c.open + c.openBack - n);
+      c.openBack = n;
+    }
+  }
+}
+
+/** Issue 355: `OpenByPrice.bill` after `events`. */
+export function billedSome(
+  events: UnitEvent[],
+  lines: PricedUnits,
+  least: number
+): BilledSome {
+  const story = new OpenByPrice(least);
+  for (const e of events)
+    if (e.kind === 'bill') story.bill(e.each ?? []);
+    else story.add(e);
+  return story.bill(lines);
+}
+
 /** Units of a line, where parts of units were taken off it. */
 const whole = (n = 0) => Math.max(0, round(n));
 const addTo = (units: Map<number, number>, line: number, n: number) =>
   units.set(line, (units.get(line) ?? 0) + n);
+/** Each of the two is rounded once, as a whole. */
+export const isPart = (
+  a: { part?: number; units: number },
+  b: { part?: number; units: number }
+) => Math.abs((a.part ?? 0) - (b.part ?? 0)) < 1 / a.units + 1 / b.units;
 const sum = (units: Map<number, number>) =>
   [...units.values()].reduce((a, n) => a + n, 0);
 /** How much of each unit is of which line, when all are taken alike. */
@@ -55,6 +209,8 @@ export class AverageStory {
   swaps: AverageSwap[] = [];
   /** What the units of the last goods return cost, all together. */
   leaves = 0;
+  /** Issue 355: how many of those no bill was for. */
+  never = 0;
   /** What came in, by line. */
   private readonly came = new Map<number, number>();
   /**
@@ -105,6 +261,35 @@ export class AverageStory {
     return true;
   }
 
+  /**
+   * Issue 355: a bill for some of the units, each line for those of its price
+   * that have none. Of a line, those still here come before those that went
+   * back. False where a line has more units than are open.
+   */
+  billSome(its: { price: number; part: number; units: number }[]): boolean {
+    for (const { price, part, units } of its) {
+      const open = this.lines.findIndex((l) => l.isOpen && l.price === price);
+      if (open < 0) return false;
+      let to = this.lines.findIndex(
+        (l) => !l.isOpen && l.price === price && isPart(l, { part, units })
+      );
+      if (to < 0) {
+        to = this.lines.push({ price, part, units: 0 }) - 1;
+        this.each.push(price + part);
+      }
+      this.lines[to].units = round(this.lines[to].units + units);
+      let rest = units;
+      for (const from of [this.left, this.sent]) {
+        const n = Math.min(rest, whole(from.get(open)));
+        addTo(from, open, -n);
+        addTo(from, to, n);
+        rest = round(rest - n);
+      }
+      if (rest > 0) return false;
+    }
+    return true;
+  }
+
   private kept(): number {
     return round(sum(this.left));
   }
@@ -151,6 +336,7 @@ export class AverageStory {
       String(this.lines[line].price) === own.price;
     let open = units;
     let now = 0;
+    this.never = 0;
     /** Of the lines in `from`, of each its part. */
     const takeOf = (from: Map<number, number>, most: number) => {
       const n = Math.min(open, most, whole(sum(from)));
@@ -159,6 +345,8 @@ export class AverageStory {
       this.take(n, of);
       open = round(open - n);
       now += n * this.worthOf(of);
+      for (const [l, part] of of)
+        if (this.lines[l].isOpen) this.never = round(this.never + n * part);
       return { n, of };
     };
     for (const first of [true, false])
@@ -170,8 +358,12 @@ export class AverageStory {
     this.owed = this.owed.filter((x) => x.units > 0);
     // Of its price; and of no line with that price that has any left: a part
     // of all the others.
-    for (const only of [true, false]) {
-      const from = [...this.left].filter(([l]) => !only || isIts(l));
+    for (const such of [
+      (l: number) => isIts(l) && !!this.lines[l].isOpen,
+      isIts,
+      () => true,
+    ]) {
+      const from = [...this.left].filter(([l]) => such(l));
       const taken = takeOf(new Map(from), open);
       for (const [l, part] of taken?.of ?? [])
         addTo(this.sent, l, taken!.n * part);
@@ -189,39 +381,60 @@ export class AverageStory {
     for (const s of this.swaps) s.was = this.sending.was;
   }
 
+  /** What the last goods return moves: all its lines so far. */
+  get moves(): number {
+    return this.sending ? this.sending.was - this.sending.now : 0;
+  }
+
   /** Units that went back and no debit note or closing bill has named. */
   unnamed(): number {
     return round(this.sentBefore + sum(this.sent));
   }
 
-  /** As `LineStory.note`: what a debit note, or a closing bill, changes. */
-  note(named: Named[], isPosted = true): AverageSwap[] {
+  /**
+   * As `LineStory.note`: what a debit note, or a closing bill, changes. A note
+   * isn't for units at another price that no bill was for, unless `isAll`.
+   */
+  note(named: Named[], isPosted = true, isAll = false): AverageSwap[] {
     this.swaps = [];
     const open = named.map((x) => ({ ...x }));
-    for (const x of open) {
-      const old = Math.min(x.units, this.sentBefore);
-      this.sentBefore = round(this.sentBefore - old);
-      x.units = round(x.units - old);
-    }
-    // Those of its line, for every line first. Then others count as its own.
+    // Those of its line, for every line first. Then those from before the rule,
+    // which say no price; then others count as its own.
     for (const x of open) {
       const its = Math.min(x.units, whole(this.sent.get(x.line)));
       addTo(this.sent, x.line, -its);
       x.units = round(x.units - its);
     }
     for (const x of open) {
-      const units = Math.min(x.units, whole(sum(this.sent)));
-      if (!(units > 0)) continue;
-      x.units = round(x.units - units);
-      const of = partsOf(this.sent);
-      for (const [line, part] of of) addTo(this.sent, line, -units * part);
-      // As far as its line has units that didn't go back.
-      const other = Math.min(units, whole(this.left.get(x.line)));
-      if (!(other > 0) || !isPosted) continue;
-      this.take(-other, of);
-      this.take(other, new Map([[x.line, 1]]));
-      this.swap(x.line, other * this.worthOf(of), other * this.each[x.line]);
+      const old = Math.min(x.units, this.sentBefore);
+      this.sentBefore = round(this.sentBefore - old);
+      x.units = round(x.units - old);
     }
+    // Issue 355: of its own price before others; but once all that didn't go back
+    // have a bill, others that a bill was for before its own without one.
+    const isAnyOpen = [...this.left].some(
+      ([l, n]) => this.lines[l].isOpen && whole(n) > 0
+    );
+    const isOwn = (l: AverageLine, price: number) => l.price === price;
+    const isBilled = (l: AverageLine) => isAll || !l.isOpen;
+    for (const such of isAnyOpen ? [isOwn, isBilled] : [isBilled, isOwn])
+      for (const x of open) {
+        const { price } = this.lines[x.line];
+        const from = new Map(
+          [...this.sent].filter(([l]) => such(this.lines[l], price))
+        );
+        const units = Math.min(x.units, whole(sum(from)));
+        if (!(units > 0)) continue;
+        x.units = round(x.units - units);
+        const of = partsOf(from);
+        for (const [line, part] of of) addTo(this.sent, line, -units * part);
+        // As far as its line has units that didn't go back.
+        const other = Math.min(units, whole(this.left.get(x.line)));
+        if (!(other > 0) || !isPosted) continue;
+        this.take(-other, of);
+        this.take(other, new Map([[x.line, 1]]));
+        this.swap(x.line, other * this.worthOf(of), other * this.each[x.line]);
+      }
     this.owed.push(...open.filter((x) => x.units > 0));
     return this.swaps;
   }

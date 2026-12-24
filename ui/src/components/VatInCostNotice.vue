@@ -68,6 +68,7 @@ function leftText(l: Left): string {
     receipts: l.receipts.join(', '),
     units: String(l.units ?? 0),
     amount: l.amount ? amt(l.amount.replace(/^-/, ''), props.currency) : '',
+    bills: (l.bills ?? []).join(', '),
   };
   if (l.kind === 'notReceived') return t('vatInCost.notReceived', words);
   // Issue 343: a receipt with units that no bill is for now; and goods billed
@@ -75,6 +76,13 @@ function leftText(l: Left): string {
   if (l.kind === 'billed') return t('vatInCost.billed', words);
   if (l.kind === 'noted') return t('vatInCost.noted', words);
   if (l.kind === 'priceAgain') return t('vatInCost.priceAgain', words);
+  // Issue 355: whether the receipt's prices have the VAT.
+  if (l.kind === 'pricesAssumed') return t('vatInCost.pricesAssumed', words);
+  if (l.kind === 'pricesOther')
+    return t(
+      l.amount ? 'vatInCost.pricesOther' : 'vatInCost.pricesBack',
+      words
+    );
   if (l.kind === 'price')
     return t(
       l.amount?.startsWith('-') ? 'vatInCost.priceLess' : 'vatInCost.priceMore',
@@ -124,9 +132,10 @@ const first = computed(() =>
     : ''
 );
 const documents = (n: Named) =>
-  n.left.flatMap((l) =>
-    l.receipts.map((name) => ({ schemaName: 'PurchaseReceipt', name }))
-  );
+  n.left.flatMap((l) => [
+    ...l.receipts.map((name) => ({ schemaName: 'PurchaseReceipt', name })),
+    ...(l.bills ?? []).map((name) => ({ schemaName: 'PurchaseInvoice', name })),
+  ]);
 
 const all = ref(false);
 const shown = computed(() =>

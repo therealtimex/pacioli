@@ -74,6 +74,8 @@ const ITEM_STATES: Record<string, string> = {
   'posts its VAT to be deducted': 'vatDeducted',
   // Issue 302: a bill approved with all of a discount off 632.
   'takes its discount off where the goods went': 'discountMoved',
+  // Issue 355: a bill for some prices, approved with its VAT left on 3389.
+  'puts its VAT on the goods it is for': 'vatOnGoods',
   'pricing changed': 'pricingChanged',
   // core r125b (issue 118): a year-end close gone out of date.
   'close out of date': 'closeOutOfDate',

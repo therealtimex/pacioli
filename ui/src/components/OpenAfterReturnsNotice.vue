@@ -5,6 +5,9 @@
  * goods received, not yet invoiced (models/inventory/openAfterReturns.ts). A
  * line for each receipt, then what to do, once; the entries are the
  * accountant's, and folded. It stops nothing.
+ *
+ * Issue 355: `after` bills, the same for receipts whose bills left VAT there
+ * (models/inventory/openAfterBills.ts).
  */
 import { amt } from '../lib/format';
 import type { OpenAfterReturns } from '../lib/periodClose';
@@ -12,7 +15,14 @@ import { t } from '../lib/session';
 import LinkedText from './LinkedText.vue';
 import Notice from './ui/Notice.vue';
 
-const props = defineProps<{ list: OpenAfterReturns; currency: string }>();
+const props = withDefaults(
+  defineProps<{
+    list: OpenAfterReturns;
+    currency: string;
+    after?: 'returns' | 'bills';
+  }>(),
+  { after: 'returns' }
+);
 type Row = OpenAfterReturns['receipts'][number];
 const isLess = (x: Row) => x.amount.startsWith('-');
 const say = (key: string, x: Row) =>
@@ -30,10 +40,25 @@ const link = (x: Row) => [{ schemaName: 'PurchaseReceipt', name: x.receipt }];
 <template>
   <Notice
     level="attention"
-    :title="t('close.openAfterReturns.title', { count: String(list.count) })"
-    data-test="open-after-returns"
+    :title="
+      t(
+        after === 'bills'
+          ? 'close.openAfterBills.title'
+          : 'close.openAfterReturns.title',
+        { count: String(list.count) }
+      )
+    "
+    :data-test="`open-after-${after}`"
   >
-    <p class="mt-1">{{ t('close.openAfterReturns.why') }}</p>
+    <p class="mt-1">
+      {{
+        t(
+          after === 'bills'
+            ? 'close.openAfterBills.why'
+            : 'close.openAfterReturns.why'
+        )
+      }}
+    </p>
     <ul class="mt-2 list-disc space-y-1 pl-5">
       <li v-for="x in list.receipts" :key="x.receipt">
         <LinkedText

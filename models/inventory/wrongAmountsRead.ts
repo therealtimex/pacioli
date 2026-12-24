@@ -6,6 +6,7 @@ import type { Fyo } from 'fyo';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
+import { isAtPrice } from './lineUnits';
 import { postedAt } from './receiptBilling';
 import { decimalsOf } from './valuation';
 import {
@@ -174,7 +175,10 @@ export async function readLines(
         (await receiptLineDiscounts(bill)).map((l) => [l.index, l.discount])
       );
       const account = receivedNotBilledAccount(fyo);
-      const isOther = (await receiptLineAmounts(bill)).some((l) => l.open);
+      const amounts = await receiptLineAmounts(bill);
+      const isOther = amounts.some((l) => l.open);
+      const vats = new Map(amounts.map((l) => [l.index, l.vat.float]));
+      const least = 10 ** -decimalsOf(fyo);
       if (isOther && r.cancelled.length) r.cant ??= 'price';
       const used = new Set<Line>();
       for (const [index, l] of (bill.items ?? []).entries()) {
@@ -186,6 +190,14 @@ export async function readLines(
         if (!g || !quantity) continue;
         const line =
           lineFor(g, quantity, (l.rate as Money).float, used) ??
+          (vats.get(index)
+            ? lineWithVat(
+                g,
+                quantity,
+                (l.rate as Money).float + vats.get(index)! / quantity,
+                least
+              )
+            : null) ??
           // The average knows no lines.
           (average ? g.lines[0] : null);
         if (!line) {
@@ -234,6 +246,23 @@ function lineFor(
   const free = g.lines.filter((l) => !used.has(l) && l.price === price);
   const same = free.find((l) => l.units === quantity);
   return same ?? (free.length === 1 ? free[0] : null);
+}
+
+/**
+ * Issue 355: the same where the receipt's prices have the bill's VAT. A bill
+ * before may have been taken for this line's units, as its price without VAT
+ * is this one's with it: then those of another line are left.
+ */
+function lineWithVat(
+  g: Goods,
+  quantity: number,
+  price: number,
+  least: number
+): Line | null {
+  const its = g.lines.filter((l) => isAtPrice(l.price, price, quantity, least));
+  if (!its.length) return null;
+  const hasRoom = (l: Line) => near(l.billed + quantity) <= l.units;
+  return its.find(hasRoom) ?? g.lines.find(hasRoom) ?? null;
 }
 
 /**

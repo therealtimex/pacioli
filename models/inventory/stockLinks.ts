@@ -29,6 +29,7 @@
 import type { Fyo } from 'fyo';
 import { ValidationError } from 'fyo/utils/errors';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import type { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
 import {
   chooseLineTaxes,
   withRows,
@@ -39,7 +40,12 @@ import type { InvoiceLineAsks } from 'models/baseModels/Tax/lineTaxes';
 import { stateDeliveredOn } from 'models/regionalModels/vn/vatCut';
 import { ModelNameEnum } from 'models/types';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
-import { anotherBillProblem, billableAgain, draftNotesOf } from './billedAgain';
+import {
+  anotherBillProblemOf,
+  billableAgain,
+  draftNotesOf,
+} from './billedAgain';
+import type { BillableAgain } from './billedAgain';
 import type { StockTransfer } from './StockTransfer';
 
 export class StockLinkError extends ValidationError {
@@ -230,7 +236,7 @@ export async function draftInvoiceFromStockTransfer(
       await row.set('rate', rate);
     }
   }
-  if (again) await onlyAgain(invoice, again.units);
+  if (again) await onlyAgain(invoice, again);
   if (!invoice.account) {
     throw new StockLinkError(
       'VALIDATION_ERROR',
@@ -251,8 +257,22 @@ export async function draftInvoiceFromStockTransfer(
     // The amounts are still those of all the receipt's units (issue 348).
     await invoice.runFormulas();
     // Issue 346: whose units a further bill is for has to be known.
-    const problem = await anotherBillProblem(fyo, invoice);
-    if (problem) throw again.refuse(problem.replace(/^it can't post: /, ''));
+    for (;;) {
+      const problem = await anotherBillProblemOf(fyo, invoice);
+      if (!problem) break;
+      const why = problem.why.replace(/^it can't post: /, '');
+      const isIts = (l: InvoiceItem) =>
+        `${String(l.item)}\u0000${l.batch || ''}` === problem.key;
+      const its = (invoice.items ?? []).filter(isIts);
+      // Issue 355: goods at several prices don't keep the others off the bill.
+      const isAlone = its.length === invoice.items?.length;
+      if (!again.at.has(problem.key) || !its.length || isAlone)
+        throw again.refuse(why);
+      for (const row of its) await row.set('quantity', 0);
+      again.refused.push(why);
+      taxChosen = await withoutEmpty(invoice, taxChosen);
+      await invoice.runFormulas();
+    }
   }
   // After the taxes: an 8 % Pacioli chose takes its delivery day too.
   await stateDeliveredOn(invoice, input.deliveredOn);
@@ -314,11 +334,24 @@ async function againOf(
 }
 
 /** The invoice's lines, at most the units given for each item and batch. */
-async function onlyAgain(invoice: Invoice, units: Map<string, number>) {
-  const left = new Map(units);
+async function onlyAgain(
+  invoice: Invoice,
+  can: Pick<BillableAgain, 'units' | 'at'>
+) {
+  const left = new Map(can.units);
+  // Issue 355: goods that the receipt has at several prices, each at its own.
+  const at = new Map(
+    [...can.at].map(([key, its]) => [key, its.map((x) => ({ ...x }))])
+  );
   for (const row of invoice.items ?? []) {
     const key = `${String(row.item)}\u0000${row.batch || ''}`;
-    const take = Math.min(Number(row.quantity ?? 0), left.get(key) ?? 0);
+    const price = row.rate?.float ?? 0;
+    const its = at
+      .get(key)
+      ?.find((x) => Math.abs(x.price - price) < 0.01 && x.units > 0);
+    const most = at.has(key) ? its?.units ?? 0 : left.get(key) ?? 0;
+    const take = Math.min(Number(row.quantity ?? 0), most);
+    if (its) its.units -= take;
     left.set(key, (left.get(key) ?? 0) - take);
     if (take === Number(row.quantity ?? 0)) continue;
     const { rate } = row;

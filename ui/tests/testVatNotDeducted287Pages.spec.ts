@@ -332,7 +332,7 @@ test('entries in a batch: one notice', async (t) => {
 
 const c = (key: string, words: Record<string, string> = {}) =>
   Object.entries(words).reduce(
-    (a, [name, v]) => a.replace(`{${name}}`, v),
+    (a, [name, v]) => a.split(`{${name}}`).join(v),
     w[`vatInCost.${key}`]
   );
 const note = (o: Any = {}, more: Any = {}) =>
@@ -402,6 +402,31 @@ test('a bill: its VAT is in the cost, and only what needs someone', async (t) =>
   const again343 = await says({ kind: 'priceAgain', amount: '55000.00' });
   t.ok(/55[.,]000 stays on/.test(plain(again343?.left[0])));
   t.equal(again343?.first, null);
+  // Issue 355: whether the receipt's prices have the VAT.
+  const assumed = await says({ kind: 'pricesAssumed', amount: null });
+  t.deepEqual(
+    [assumed?.left[0], assumed?.first],
+    [c('pricesAssumed', { item: 'Tea', receipts: 'PREC-1001' }), null]
+  );
+  const other = await says({
+    kind: 'pricesOther',
+    amount: '55000.00',
+    bills: ['PINV-0998'],
+  });
+  t.ok(
+    /PINV-0998 took them.*55[.,]000.*Cancel PINV-0998.*enter PINV-0998 again.*credit 632 by.*55[.,]000/.test(
+      plain(other?.left[0])
+    ),
+    other?.left[0] ?? ''
+  );
+  // Goods went back since: no amount, and nothing about cancelling.
+  const back = await says({
+    kind: 'pricesOther',
+    amount: null,
+    bills: ['PINV-0998'],
+  });
+  const its = { item: 'Tea', receipts: 'PREC-1001', bills: 'PINV-0998' };
+  t.equal(back?.left[0], c('pricesBack', its));
   t.equal((await says({}, APPROVED))?.first, c('approved'));
   const earlier = (await note({ earlierYear: '480000.00' })).cost;
   t.ok(/480[.,]000.*earlier financial year/.test(earlier?.left[0] ?? ''));
@@ -551,6 +576,46 @@ test('issue 302: a request from before the discount followed the goods', async (
   t.equal(
     itemStateText('takes its discount off where the goods went', (x) => w[x]),
     w['batch.itemState.discountMoved'],
+    'and in a batch'
+  );
+  t.end();
+});
+
+test('issue 355: a request from before the VAT went to the goods of the bill', async (t) => {
+  const stop = async (schemaName: string) => {
+    useSession();
+    const html = await renderSfc(
+      path.resolve(pages, '../components/SignedPostingStop.vue'),
+      {
+        state: 'differs',
+        approval: approval({
+          schemaName,
+          effectiveStatus: 'stale',
+          postsDifferently: {
+            account: '1561 - Goods',
+            party: null,
+            approved: 'nothing',
+            now: 'Dr 30,000',
+            vatOnGoods: {
+              account: '3389 - Received',
+              amount: '40,000',
+              to: ['1561 - Goods', '632 - Cost'],
+            },
+          },
+        }),
+      }
+    );
+    return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  };
+  const said = await stop('PurchaseInvoice');
+  t.ok(said.includes(w['signedPosting.vatOnGoodsTitle']), said);
+  for (const x of ['40,000', '3389 - Received', '1561 - Goods, 632 - Cost'])
+    t.ok(said.includes(x), x);
+  t.ok((await stop('JournalEntry')).includes(w['signedPosting.differsTitle']));
+  const { itemStateText } = await import('../src/lib/drift');
+  t.equal(
+    itemStateText('puts its VAT on the goods it is for', (x) => w[x]),
+    w['batch.itemState.vatOnGoods'],
     'and in a batch'
   );
   t.end();

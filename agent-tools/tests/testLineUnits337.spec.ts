@@ -126,8 +126,8 @@ test('goods sent back before the bill take their own line’s VAT', async (t) =>
         t.equal(got[0], cost, `${label}: 632`);
         // Goods without a bill go back at the price of their line (issue 358).
         t.equal(got[3], early ? 220000 : open, `${label}: 3389`);
-        // Issue 358: told by its price when the bill comes later, so it is right.
-        const isTold = !early && ['free goods', 'two prices'].includes(name);
+        // Issues 358, 355: told by its price, so it is right.
+        const isTold = ['free goods', 'two prices'].includes(name);
         t.deepEqual(
           await x.named(),
           isTold ? [] : ['lines'],

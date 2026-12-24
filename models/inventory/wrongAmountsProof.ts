@@ -70,7 +70,10 @@ export async function isProvenRight(
       r.name,
       g,
       its,
-      billed.filter((l) => l.key === key),
+      withFree(
+        g,
+        billed.filter((l) => l.key === key)
+      ),
       noted.filter((l) => l.key === key)
     );
     if (!now) return false;
@@ -181,6 +184,15 @@ const isLine = (x: Kept, l: BillLine) =>
   Math.abs(x.price - l.rate) < 0.01 &&
   Math.abs(x.part - l.part) < 1 / x.units + 1 / l.units;
 
+/** Issue 355: free units needn't be on a bill: they are done without one. */
+function withFree(g: Goods, billed: BillLine[]): BillLine[] {
+  const free = (lines: { units: number; price: number }[]) =>
+    lines.reduce((a, l) => (l.price ? a : a + l.units), 0);
+  const units = near(free(g.lines) - free(billed.map(asKept)));
+  if (!billed.length || !(units > 0)) return billed;
+  return [...billed, { rate: 0, part: 0, units }];
+}
+
 /**
  * What the goods kept cost by line, and what goods received, not yet invoiced,
  * has to have for them, as a debit. Null when the documents don't say it yet.
@@ -263,6 +275,8 @@ function isWorth(
     return Math.abs(has - right) <= slack;
   }
   const lot = sourceOf(ModelNameEnum.PurchaseReceipt, receipt);
+  // Other goods have a part of its bills' VAT, and its cost lacks that.
+  if (stock.astray.has(lot)) return false;
   // Those worth the same as one.
   const left: { each: number; units: number }[] = [];
   for (const x of kept) {

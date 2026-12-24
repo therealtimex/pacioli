@@ -13,9 +13,10 @@ import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { ModelNameEnum } from 'models/types';
 import { EVERY_DAY, postedAt, receiptBilling } from './receiptBilling';
 import type { ReceiptBilling } from './receiptBilling';
-import { inPartsUnknown, isByUnits } from './billInParts';
+import { inPartsUnknown, isByUnits, severalPrices } from './billInParts';
 import { keptGoods } from './keptVat';
 import {
+  openAtPrices,
   receiptDiscountParts,
   receiptLineDiscounts,
   receivedNotBilledAccount,
@@ -152,6 +153,8 @@ async function documentsOf(fyo: Fyo, receipt: string, except?: string) {
 export interface BillableAgain {
   /** Units by item and batch (`item\u0000batch`). */
   units: Map<string, number>;
+  /** Issue 355: of those that the receipt has at several prices, by price. */
+  at: Map<string, { price: number; units: number }[]>;
   /** Per item with units open that a new bill can't take: why. */
   refused: string[];
 }
@@ -219,22 +222,14 @@ const ofSeveral = (receipt: string, item: string, notes: string[]) =>
  * those that went back. None outside a Vietnam company that keeps goods
  * received, not yet invoiced.
  *
- * Not for an item that the receipt has at two prices (issue 337).
+ * For goods at several prices by price (issue 355), where the bills tell.
  */
 export async function billableAgain(
   fyo: Fyo,
   receipt: string
 ): Promise<BillableAgain> {
-  const out: BillableAgain = { units: new Map(), refused: [] };
-  const rates = new Map<string, Set<string>>();
-  for (const r of (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceiptItem, {
-    fields: ['item', 'batch', 'rate'],
-    filters: { parent: receipt },
-  })) as { item: string; batch: string | null; rate: string }[]) {
-    const of = rates.get(keyOf(r)) ?? new Set<string>();
-    of.add(String(Number(r.rate ?? 0)));
-    rates.set(keyOf(r), of);
-  }
+  const out: BillableAgain = { units: new Map(), at: new Map(), refused: [] };
+  const several = await severalPrices(fyo, receipt);
   const account = receivedNotBilledAccount(fyo);
   if (!account) return out;
   const open = await openUnits(fyo, receipt, account);
@@ -244,16 +239,29 @@ export async function billableAgain(
   for (const [key, s] of await receiptBilling(fyo, receipt, EVERY_DAY)) {
     const n = open.get(key) ?? 0;
     if (!(n > 0)) continue;
-    if ((rates.get(key)?.size ?? 0) > 1)
+    if (noted.has(key) && (mixed.has(key) || n > units(s.unbilled + s.noted))) {
+      out.refused.push(inMixed(receipt, itemOf(key)));
+      continue;
+    }
+    if (!several.has(key)) {
+      out.units.set(key, n);
+      continue;
+    }
+    const at = (await openAtPrices(fyo, receipt, key))?.map((x) => ({
+      ...x,
+      units: Math.max(0, x.units),
+    }));
+    const sum = units((at ?? []).reduce((a, x) => a + x.units, 0));
+    if (!at || !sum || sum > n) {
       out.refused.push(
         `${itemOf(
           key
-        )}: ${receipt} has it at more than one price, so Pacioli can't tell which units a new bill is for. ${WITHOUT}`
+        )}: ${receipt} has it at more than one price, and its bills don't say at which of them the rest is. ${WITHOUT}`
       );
-    else if (!noted.has(key)) out.units.set(key, n);
-    else if (mixed.has(key) || n > units(s.unbilled + s.noted))
-      out.refused.push(inMixed(receipt, itemOf(key)));
-    else out.units.set(key, n);
+      continue;
+    }
+    out.units.set(key, sum);
+    out.at.set(key, at);
   }
   return out;
 }
@@ -409,6 +417,14 @@ export async function anotherBillProblem(
   fyo: Fyo,
   invoice: Invoice
 ): Promise<string | null> {
+  return (await anotherBillProblemOf(fyo, invoice))?.why ?? null;
+}
+
+/** The same, with the goods it is about (`item\u0000batch`). */
+export async function anotherBillProblemOf(
+  fyo: Fyo,
+  invoice: Invoice
+): Promise<{ key: string; why: string } | null> {
   const receipt = invoice.backReference;
   const account = receivedNotBilledAccount(fyo);
   if (invoice.schemaName !== type || invoice.returnAgainst) return null;
@@ -483,9 +499,9 @@ export async function anotherBillProblem(
     }
     return s.never > 0 && asked > s.unbilled && areApart(fyo, its);
   };
-  for (const key of new Set(mine.map(keyOf))) {
+  const problemOf = async (key: string): Promise<string | null> => {
     const s = billing.get(key);
-    if (!s) continue;
+    if (!s) return null;
     const item = itemOf(key);
     const asked = units(
       mine
@@ -508,7 +524,7 @@ export async function anotherBillProblem(
         return `it can't post: ${inStory(receipt, item, by)}`;
       if (asked > left && before > 0)
         return `it bills ${asked} of ${item}, and ${receipt} has ${left} left to bill: ${s.received} came in, and ${before} are billed by ${by}. ${TOO_MANY}`;
-      continue;
+      return null;
     }
     const n = open.get(key) ?? 0;
     if (asked > n)
@@ -545,6 +561,11 @@ export async function anotherBillProblem(
       (await isPartGone(fyo, receipt, key, s.received))
     )
       return `it bills ${asked} of ${item}, and a debit note took off ${n}, and some of the goods are still in stock and some are gone, so Pacioli can't tell which ones this bill is for. Bill all ${n} only if the supplier's bill is for ${n}. If it is for ${asked}, enter it without the receipt, don't receive the goods again, and ask the accountant about what stays on goods received, not yet invoiced`;
+    return null;
+  };
+  for (const key of new Set(mine.map(keyOf))) {
+    const why = await problemOf(key);
+    if (why) return { key, why };
   }
   return null;
 }

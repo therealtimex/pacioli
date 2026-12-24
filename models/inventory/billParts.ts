@@ -27,7 +27,11 @@ import type { UnitsAt } from './valuation';
  * What happened to units of one receipt, in the order it was posted. `day`: the
  * document's own; without it, as if none came before another by its date.
  */
-export type UnitEvent = { day?: string } & (
+export type UnitEvent = {
+  day?: string;
+  /** Issue 355, at average cost: units kept whose bill was for others. */
+  freed?: number;
+} & (
   | /** `price`: of each, as it came in. */
   { kind: 'in'; place: string; units: number; price?: number }
   /** Sold, issued or used: `to` is the account, or the goods made of them. */
@@ -79,6 +83,9 @@ export type UnitEvent = { day?: string } & (
       /** Issue 337: which units of the lot those were. */
       at?: { units: number; behind: number; back?: string }[];
       atOwn?: boolean;
+      /** Issue 355: told by the price of the return's line, and that. */
+      byLine?: boolean;
+      price?: string;
     }
   /**
    * `of`: the bill's name. `again`: of its units, those that a debit note took
@@ -98,6 +105,19 @@ export type UnitEvent = { day?: string } & (
        * are written, whatever their price (`markAsPlaced` tells).
        */
       inOrder?: boolean;
+      /** All its lines for them, also when it is one. */
+      each?: { row: string; units: number; price?: number }[];
+      /**
+       * Issue 355: by line, which units it is for: those that came in at the
+       * line's price (LineStory.byPrice). Without: as `place` has them.
+       */
+      on?: BillOn[];
+      /**
+       * Issue 355, at average cost: for some of goods at several prices. Each
+       * unit without a bill has the same of it, here or gone: the next bill's
+       * VAT per unit is another, so where this one goes doesn't come out later.
+       */
+      isEven?: boolean;
     }
   /**
    * Issue 348: a debit note for units that are gone. `posted`: of a posted
@@ -106,6 +126,8 @@ export type UnitEvent = { day?: string } & (
    */
   | {
       kind: 'note';
+      /** Issue 355: its lines for them, by price. */
+      each?: { units: number; price: number }[];
       units: number;
       of?: string;
       posted?: { issued: Map<string, number>; made: number };
@@ -150,6 +172,12 @@ export interface PlacedBill {
   gone: Map<string, { units: number; outs: Map<string, number> }>;
 }
 
+/** Of a bill's line: its units as they came in, and where those are. */
+export interface BillOn {
+  its: { from: number; units: number }[];
+  placed: PlacedBill;
+}
+
 const round = (n: number) => Math.round(n * 1e6) / 1e6;
 const isWhole = (n: number) => Math.abs(n - Math.round(n)) < 1e-6;
 const total = (list: Iterable<number>) => {
@@ -167,6 +195,9 @@ export const madePlace = (movement: string) =>
 const rankOf = (p: { place: string; inStock: boolean }) =>
   p.inStock ? 0 : p.place === SOLD ? 3 : p.place.startsWith(MADE) ? 2 : 1;
 
+/** Units gone, in the order a bill goes to them. */
+export const rankOfGone = (place: string) => rankOf({ place, inStock: false });
+
 /** At average cost all goods at one location have one cost, whatever lot. */
 const locationOf = (place: string) =>
   place.startsWith('["stock"')
@@ -178,6 +209,20 @@ const unitsOf = (x: PlacedBill) => [
   ...[...x.stock.values()].map((s) => s.units),
   ...[...x.gone.values()].map((g) => g.units),
 ];
+
+/** `runs` once those of `gone` have left the lot: fewer are behind them. */
+export const withoutThose = (runs: UnitsAt[], gone: UnitsAt[]): UnitsAt[] =>
+  runs.map((r) => ({
+    ...r,
+    behind: round(
+      r.behind -
+        total(
+          gone
+            .filter((g) => g.back === r.back && g.behind < r.behind)
+            .map((g) => g.units)
+        )
+    ),
+  }));
 
 export class BillParts {
   /** Every unit costs the same: a bill is spread over the units there. */
@@ -220,6 +265,7 @@ export class BillParts {
   }
 
   add(e: UnitEvent): PlacedBill | null {
+    if (e.freed && this.average) this.free(e.freed);
     if (!(e.units > 0)) return null;
     this.day = e.day ?? '9999-12-31';
     switch (e.kind) {
@@ -252,7 +298,9 @@ export class BillParts {
       }
       case 'billedBack':
         this.addReceived(e.place, -e.units);
-        if (e.noted || e.at) this.takeNoted(e.place, e.units, e.at);
+        // Issue 355: at average cost, too, with a whole unit's part each.
+        if (e.byLine && this.average) this.takeWhole(e.place, e.units);
+        else if (e.noted || e.at) this.takeNoted(e.place, e.units, e.at);
         else this.take(e.place, e.units, e.apart);
         this.billed = round(Math.max(0, this.billed - e.units));
         return null;
@@ -282,10 +330,29 @@ export class BillParts {
         return null;
       }
       case 'bill':
-        return this.bill(e.units);
+        return e.on ? this.billOn(e.on) : this.bill(e.units, e.isEven);
       case 'note':
         return this.unbill(e.units, e.posted);
     }
+  }
+
+  /** Of the units kept, wherever they are, `units` have no bill any more. */
+  private free(units: number) {
+    this.unmark(units);
+    this.billed = round(Math.max(0, this.billed - units));
+  }
+
+  private unmark(units: number) {
+    const runs = [...this.stock.values()].flat();
+    const outs = [...this.gone.values()].flat();
+    const all = total([
+      ...runs.map((r) => r.units * r.billed),
+      ...outs.map((x) => x.billed),
+    ]);
+    if (!(all > 0)) return;
+    const share = Math.max(0, 1 - units / all);
+    for (const r of runs) r.billed = round(r.billed * share);
+    for (const x of outs) x.billed = round(x.billed * share);
   }
 
   /** Units in a lot at a place. */
@@ -523,6 +590,17 @@ export class BillParts {
     );
   }
 
+  /**
+   * Issue 355: at average cost the same, by the price of their line: what they
+   * have less is off all the units kept, sold or used, as `AverageStory` posts.
+   */
+  private takeWhole(place: string, units: number) {
+    const took = this.takeFirst(place, units);
+    const mine = total(took.map((r) => r.units * r.billed));
+    this.change(place, -total(took.map((r) => r.units)), -mine);
+    this.unmark(round(units - mine));
+  }
+
   private takeFirst(place: string, units: number, apart = false): Run[] {
     const out: Run[] = [];
     const runs = this.stock.get(place) ?? [];
@@ -544,9 +622,77 @@ export class BillParts {
     return out;
   }
 
-  private bill(asked: number): PlacedBill {
+  /** Issue 355: a bill for just those units. */
+  private billOn(lines: BillOn[]): PlacedBill {
+    const out: PlacedBill = { stock: new Map(), gone: new Map() };
+    for (const { placed } of lines) {
+      for (const [place, { units, runs }] of placed.stock) {
+        const at = out.stock.get(place) ?? { units: 0, runs: [] };
+        at.units = round(at.units + units);
+        at.runs.push(...runs.map((r) => ({ ...r })));
+        out.stock.set(place, at);
+        this.markRuns(place, runs);
+      }
+      for (const [place, { units, outs }] of placed.gone) {
+        const at = out.gone.get(place) ?? {
+          units: 0,
+          outs: new Map<string, number>(),
+        };
+        at.units = round(at.units + units);
+        for (const [by, n] of outs) {
+          at.outs.set(by, round((at.outs.get(by) ?? 0) + n));
+          const x = this.gone.get(place)?.find((g) => g.by === by);
+          if (x) x.billed = round(x.billed + n);
+        }
+        out.gone.set(place, at);
+      }
+    }
+    this.billed = round(this.billed + total(unitsOf(out)));
+    return out;
+  }
+
+  /** The units of `named` have a bill now. */
+  private markRuns(place: string, named: PlacedRun[]) {
+    const passed = new Map<string | undefined, number>();
+    const now = [...(this.stock.get(place) ?? [])].reverse().flatMap((r) => {
+      const end = passed.get(r.back) ?? 0;
+      passed.set(r.back, round(end + r.units));
+      const its = named
+        .filter((x) => x.back === r.back)
+        .map((x) => ({
+          from: Math.max(end, x.behind),
+          to: Math.min(round(end + r.units), round(x.behind + x.units)),
+        }))
+        .filter((x) => round(x.to - x.from) > 0)
+        .sort((a, b) => a.from - b.from);
+      if (!its.length) return [r];
+      if (r.billed) {
+        // Billed in part already: its units aren't told apart.
+        const more = total(its.map((x) => x.to - x.from)) / r.units;
+        const by = [...(r.by ?? []), { day: this.day, billed: more }];
+        return [{ ...r, billed: r.billed + more, by }];
+      }
+      const pieces: Run[] = [];
+      const add = (units: number, isIts: boolean) => {
+        if (!(round(units) > 0)) return;
+        const its = { billed: 1, by: [{ day: this.day, billed: 1 }] };
+        pieces.push({ ...r, units: round(units), ...(isIts ? its : {}) });
+      };
+      let at = end;
+      for (const { from, to } of its) {
+        add(from - at, false);
+        add(to - from, true);
+        at = to;
+      }
+      add(end + r.units - at, false);
+      return pieces;
+    });
+    this.stock.set(place, now.reverse());
+  }
+
+  private bill(asked: number, isEven = false): PlacedBill {
     const before = this.billed;
-    const placed = this.place(asked);
+    const placed = this.place(asked, isEven && this.average);
     this.billed = round(before + total(unitsOf(placed)));
     return placed;
   }
@@ -608,17 +754,19 @@ export class BillParts {
     return out;
   }
 
-  private place(asked: number): PlacedBill {
+  private place(asked: number, isEven = false): PlacedBill {
     const places = this.places()
       .filter((p) => p.units > 0)
       .sort((a, b) => rankOf(a) - rankOf(b));
     const room = total(places.map((p) => p.units - p.billed));
     const units = Math.min(asked, room);
     // One bill for all of them now.
-    const one = this.oneBill(
-      places,
-      round(total(this.places().map((p) => p.billed)) + units)
-    );
+    const one = isEven
+      ? places.map((p) => p.units)
+      : this.oneBill(
+          places,
+          round(total(this.places().map((p) => p.billed)) + units)
+        );
     const missing = places.map((p, i) => {
       if (!this.average || !p.inStock) return Math.max(0, one[i] - p.billed);
       // What the location lacks, by the units of each lot there.

@@ -289,6 +289,7 @@ import {
   VAT_DEDUCTED,
   VAT_IN_COST,
   DISCOUNT_MOVED,
+  VAT_ON_GOODS,
   postingDifference,
   postingHashOf,
   postingOf,
@@ -3417,6 +3418,8 @@ async function itemState(
       : differs.discountMoved &&
         item.schemaName === ModelNameEnum.PurchaseInvoice
       ? DISCOUNT_MOVED
+      : differs.vatOnGoods && item.schemaName === ModelNameEnum.PurchaseInvoice
+      ? VAT_ON_GOODS
       : 'posts differently';
   if (refusal) return CANT_POST;
   projection.nothing?.set(item.id, costsNothingIn(entries));

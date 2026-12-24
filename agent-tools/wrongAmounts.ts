@@ -720,6 +720,8 @@ export interface WrongAmountOptions {
   costOnly?: boolean;
   /** `allGoneParts`, when it was read already. */
   gone?: GonePart[];
+  /** Receipts whose amounts are said elsewhere: not as `cantTell` here. */
+  named?: string[];
 }
 
 /** What is wrong in the financial year of `toDate`, up to that day, or null. */
@@ -868,7 +870,8 @@ export async function wrongAmountList(
           reason: f.cant,
           words: fillReturnWords(AMOUNT_UNKNOWN, fill),
         });
-      else cant.push(f);
+      else if (!f.receipts.every((r) => options.named?.includes(r)))
+        cant.push(f);
       continue;
     }
 

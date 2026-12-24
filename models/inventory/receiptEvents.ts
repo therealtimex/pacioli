@@ -8,23 +8,38 @@
  * VAT is as much as its discount has none. Read-only.
  */
 import type { Fyo } from 'fyo';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
-import { madePlace, SOLD } from './billParts';
-import type { UnitEvent } from './billParts';
+import { OpenByPrice } from './averagePrices';
+import { madePlace, SOLD, withoutThose } from './billParts';
+import type { BillOn, UnitEvent } from './billParts';
 import {
   billedLinesOf,
   billedOf,
   PostedNotes,
   postedAt,
 } from './receiptBilling';
-import { receivedNotBilledAccount } from './receiptDiscount';
+import { isPostedEven, isPostedOn, rowsByLine } from './billInParts';
+import {
+  receiptLineDiscounts,
+  receivedNotBilledAccount,
+} from './receiptDiscount';
 import { issuedOf, movementsOf } from './receiptUnits';
 import type { IssuedTo } from './receiptUnits';
 import { MovementTypeEnum } from './types';
+import { isAtPrice } from './lineUnits';
+import { LineStory } from './noteLines';
+import { storedSwaps } from './noteSwaps';
 import { noteUnits } from './noteUnits';
 import { returnedShipments } from './returnedGoods';
-import { decimalsOf, sourceOf, valuedEntries } from './valuation';
+import {
+  decimalsOf,
+  sourceOf,
+  valuationMethodOf,
+  valuedEntries,
+} from './valuation';
+import type { UnitsAt } from './valuation';
 
 const round = (n: number) => Math.round(n * 1e6) / 1e6;
 const dayOf = (date: unknown) =>
@@ -43,6 +58,51 @@ export const outOf = (document: string, place: string) =>
 /** Units issued to an account. */
 export const issuedPlace = (to: IssuedTo) =>
   JSON.stringify(['issued', to.account, to.costCenter, to.project]);
+
+/** Billed goods that went back at their own line's price (issue 355). */
+const isBackByLine = (e: UnitEvent) =>
+  e.kind === 'billedBack' && !e.noted && !!e.byLine && e.units > 0;
+
+/** The first `n` units of `runs`, and the others. */
+function cutAt(runs: UnitsAt[], n: number): [UnitsAt[], UnitsAt[]] {
+  const first: UnitsAt[] = [];
+  const rest: UnitsAt[] = [];
+  let left = n;
+  for (const r of runs) {
+    const its = Math.min(left, r.units);
+    left = round(left - its);
+    // Its last ones are the nearest to the lot's end.
+    const after = round(r.units - its);
+    if (its > 0)
+      first.push({ ...r, units: its, behind: round(r.behind + after) });
+    if (after > 0) rest.push({ ...r, units: after });
+  }
+  return [first, rest];
+}
+
+const hasPrices = (events: UnitEvent[]) =>
+  new Set(events.flatMap((e) => (e.kind === 'in' ? [e.price ?? 0] : []))).size >
+  1;
+
+/**
+ * Whether the bill that `note` is against put VAT or a discount on goods of
+ * `key`. Before issue 355 a bill for some of those at several prices left it on
+ * goods received, not yet invoiced: its note is for no units then.
+ */
+async function isOnGoods(
+  fyo: Fyo,
+  note: string,
+  key: string
+): Promise<boolean> {
+  const type = ModelNameEnum.PurchaseInvoice;
+  const bill = (await fyo.getValue(type, note, 'returnAgainst')) as string;
+  const doc = (await fyo.doc.getDoc(type, bill)) as Invoice;
+  return (await receiptLineDiscounts(doc)).some((l) => {
+    const { item, batch } = doc.items?.[l.index] ?? {};
+    const its = `${String(item ?? '')}\u0000${(batch as string) || ''}`;
+    return its === key && !l.discount.isZero();
+  });
+}
 
 /** A bill with several lines for the same goods. */
 const isByLine = (e: UnitEvent) => e.kind === 'bill' && Boolean(e.lines);
@@ -105,9 +165,10 @@ export async function receiptEvents(
   const notes: string[] = [];
   if (bills.length) {
     const found = (await fyo.db.getAllRaw(type, {
-      fields: ['name', 'date'],
+      fields: ['name', 'date', 'exchangeRate'],
       filters: { returnAgainst: ['in', bills], ...standing },
-    })) as { name: string; date: string }[];
+    })) as { name: string; date: string; exchangeRate: number | null }[];
+    for (const n of found) rates.set(n.name, Number(n.exchangeRate) || 1);
     if (opts.notes || opts.byPrice)
       notes.push(
         ...found
@@ -150,12 +211,40 @@ export async function receiptEvents(
           },
         });
 
+  const least = 10 ** -decimalsOf(fyo);
   /** Units in stock by place, sold by place, and billed so far. */
   const held = new Map<string, number>();
   const sold = new Map<string, number>();
   const open = new Map<string, number>();
+  /** Issue 355: of the open ones, by price; without goods that don't tell. */
+  const openAt = new Map<string, { price: number; units: number }[]>();
+  /** Less `lines` of a bill or a goods return: how many of them were open. */
+  const openLess = (
+    key: string,
+    lines: { units: number; price?: number }[]
+  ) => {
+    const its = openAt.get(key);
+    let n = 0;
+    for (const { units, price } of lines) {
+      const own = its?.find(
+        (x) =>
+          isAtPrice(x.price, price ?? NaN, units, least) ||
+          Math.abs(x.price - (price ?? NaN)) < 0.01
+      );
+      if (!own) {
+        openAt.delete(key);
+        return null;
+      }
+      const taken = Math.min(units, own.units);
+      own.units = round(own.units - taken);
+      n = round(n + taken);
+    }
+    return n;
+  };
   /** Issue 348: gone, and off their bill by a debit note. */
   const reopened = new Map<string, number>();
+  /** Issue 355: those that didn't go back, wherever they are. */
+  const kept = new Map<string, number>();
   const carried = new Map<string, { place: string; units: number }[]>();
   const add = (m: Map<string, number>, k: string, n: number) =>
     m.set(k, round((m.get(k) ?? 0) + n));
@@ -164,6 +253,12 @@ export async function receiptEvents(
     out.set(key, [...(out.get(key) ?? []), e]);
   };
 
+  /** Lines of a bill or a debit note, at what the company's books have. */
+  const atPrices = (name: string, its: { units: number; rate: number }[]) =>
+    its.map(({ units, rate }) => ({
+      units,
+      price: rate * (rates.get(name) ?? 1),
+    }));
   for (const name of bills)
     steps.push({
       at: times.get(name) ?? '',
@@ -181,8 +276,9 @@ export async function receiptEvents(
           const isOne = all.length === 1 && !priced.has(key);
           const lines = isOne ? {} : { lines: each };
           const day = days.get(name);
+          openLess(key, each);
           if (!notes.length) {
-            tell(key, { kind: 'bill', units, of: name, day, ...lines });
+            tell(key, { kind: 'bill', units, of: name, day, each, ...lines });
             add(open, key, -units);
             continue;
           }
@@ -195,6 +291,7 @@ export async function receiptEvents(
             units: never + again,
             asked: units,
             again,
+            each,
             ...lines,
           };
           tell(key, { kind: 'bill', ...placed, of: name, day });
@@ -206,19 +303,34 @@ export async function receiptEvents(
       at: times.get(name) ?? '',
       run: async () => {
         if (opts.byPrice) {
-          for (const [key, units] of await billedOf(fyo, name, account))
-            tell(key, { kind: 'note', units, of: name });
+          for (const [key, its] of await billedLinesOf(fyo, name, account))
+            tell(key, {
+              kind: 'note',
+              units: round(its.reduce((a, l) => a + l.units, 0)),
+              each: atPrices(name, its),
+              of: name,
+            });
           return;
         }
         const told = await noteUnits(fyo, name, read);
         // Of a bill that put nothing on the goods, it posted nothing there.
         // Nor for goods that had all gone back: that is known by line only.
-        for (const [key] of await billedOf(fyo, name, account))
+        const lines = await billedLinesOf(fyo, name, account);
+        const eachOf = (key: string) => ({
+          each: atPrices(name, lines.get(key) ?? []),
+        });
+        for (const [key] of lines)
           if (told.has(key)) continue;
-          else if (opts.byLine && out.get(key)?.some(isByLine))
+          else if (
+            (opts.byLine && out.get(key)?.some(isByLine)) ||
+            out.get(key)?.some(isBackByLine) ||
+            (hasPrices(out.get(key) ?? []) &&
+              !(await isOnGoods(fyo, name, key)))
+          )
             tell(key, {
               kind: 'note',
               units: 0,
+              ...eachOf(key),
               of: name,
               day: days.get(name),
             });
@@ -229,6 +341,7 @@ export async function receiptEvents(
           tell(key, {
             kind: 'note',
             units,
+            ...eachOf(key),
             of: name,
             posted: { issued, made },
             day: days.get(name),
@@ -239,7 +352,7 @@ export async function receiptEvents(
     });
   // Issue 358: a line's value is rounded once, so two lines of one price can
   // come out a little apart per unit. They have the first one's.
-  const least = 10 ** -decimalsOf(fyo);
+  const isAverage = valuationMethodOf(fyo) !== 'FIFO';
   const came = new Map<string, { price: number; units: number }[]>();
   const priceOf = (key: string, value: number, units: number) => {
     const price = value / units;
@@ -262,15 +375,21 @@ export async function receiptEvents(
         : undefined;
     const comesIn = () => {
       if (sourceOf(e.referenceType, e.referenceName) === own) {
+        const price = priceOf(key, e.value.float, e.quantity);
         tell(key, {
           kind: 'in',
           place: at(own),
           units: e.quantity,
-          price: priceOf(key, e.value.float, e.quantity),
+          price,
           day: e.date,
         });
         add(held, id(own), e.quantity);
+        add(kept, key, e.quantity);
         add(open, key, e.quantity);
+        const its = openAt.get(key) ?? [];
+        const same = its.find((x) => x.price === price);
+        if (same) same.units = round(same.units + e.quantity);
+        else openAt.set(key, [...its, { price, units: e.quantity }]);
       } else if (e.referenceType === ModelNameEnum.Shipment) {
         for (const l of e.lots ?? []) {
           const by = outOf(returns.get(e.referenceName) ?? '', at(l.source));
@@ -329,17 +448,32 @@ export async function receiptEvents(
         const noted = notes.length
           ? (e.lots ?? []).reduce((a, l) => a + (l.noted ?? 0), 0)
           : 0;
-        const never = Math.min(
-          round(Math.max(0, -e.quantity - noted)),
-          Math.max(0, open.get(key) ?? 0)
-        );
+        const itsPart = e.lots?.find((l) => l.own);
+        // Issue 355: by the price of its line, not by their number.
+        const others = round(Math.max(0, -e.quantity - noted));
+        const price = itsPart?.own?.price;
+        const isTold = price !== undefined && openAt.has(key);
+        if (!isTold) openAt.delete(key);
+        const ofIts =
+          isTold && openLess(key, [{ units: others, price: Number(price) }]);
+        if (itsPart?.never !== undefined && itsPart.never !== ofIts)
+          openAt.delete(key);
+        // Not more billed ones than there are, whatever price it says.
+        const most = Math.max(0, (kept.get(key) ?? 0) - (open.get(key) ?? 0));
+        const never =
+          itsPart?.never ??
+          (typeof ofIts === 'number'
+            ? Math.max(ofIts, round(others - most))
+            : Math.min(others, Math.max(0, open.get(key) ?? 0)));
+        add(kept, key, e.quantity);
         const billed = round(-e.quantity - noted - never);
         const marked = e.lots?.some((l) => l.never !== undefined);
         // Issue 358: at its own line's price, with the units it names.
-        const itsPart = e.lots?.find((l) => l.own);
         if (itsPart) priced.add(key);
-        const isOne = !noted && !(never && billed);
-        const itsUnits = isOne && itsPart?.rest;
+        const its = e.lots?.find((l) => l.at)?.at;
+        // Those that no bill was for are the first of them (issue 355).
+        const [ofNever, ofBilled] = cutAt(itsPart?.rest ?? [], never);
+        const isNamed = !!itsPart?.rest && (!noted || !!its);
         const from = {
           place: at(own),
           day: e.date,
@@ -349,11 +483,11 @@ export async function receiptEvents(
         };
         const old = !marked;
         const of = e.referenceName;
-        const its = e.lots?.find((l) => l.at)?.at;
         tell(key, {
           kind: 'billedBack',
           units: noted,
           noted: true,
+          ...(price === undefined ? {} : { byLine: true }),
           ...(its ? { at: its } : {}),
           ...from,
         });
@@ -362,13 +496,21 @@ export async function receiptEvents(
           units: never,
           old,
           of,
-          ...(itsUnits ? { own: { at: itsUnits, ...itsPart.own } } : {}),
+          ...(isNamed
+            ? { own: { at: withoutThose(ofNever, its ?? []), ...itsPart.own } }
+            : itsPart?.own && isAverage
+            ? { own: { at: [], ...itsPart.own } }
+            : {}),
           ...from,
         });
         tell(key, {
           kind: 'billedBack',
           units: billed,
-          ...(itsUnits ? { at: itsUnits } : {}),
+          ...(price === undefined ? {} : { byLine: true }),
+          ...(price === undefined ? {} : { price }),
+          ...(isNamed
+            ? { at: withoutThose(ofBilled, [...(its ?? []), ...ofNever]) }
+            : {}),
           ...from,
         });
         add(held, id(own), e.quantity);
@@ -409,5 +551,78 @@ export async function receiptEvents(
   steps.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   for (const s of steps) await s.run();
   for (const key of unknown) out.delete(key);
+  if (!opts.byPrice && !isAverage)
+    for (const [key, own] of out) await giveUnits(fyo, key, own, least);
+  // Issue 355: those of its price that went back before a bill aren't here.
+  if (!opts.byPrice && isAverage)
+    for (const [key, own] of out) {
+      const story = new OpenByPrice(least);
+      const isMixed = hasPrices(own);
+      const came = own.reduce((a, x) => (x.kind === 'in' ? a + x.units : a), 0);
+      for (const [i, e] of own.entries()) {
+        if (e.kind !== 'bill') {
+          const freed = story.add(e);
+          // Units still in stock keep their part, unless it posted other lines'.
+          if (freed && e.kind === 'note' && e.of) {
+            const load = fyo.doc.getDoc(type, e.of);
+            if ((await storedSwaps(await load)).length) e.freed = freed;
+          }
+          continue;
+        }
+        const { back } = story.bill(e.each ?? []);
+        const n = back.reduce((a, x) => a + x, 0);
+        const asked = e.asked ?? e.units;
+        if (n > 0 && asked < came)
+          Object.assign(e, {
+            units: Math.min(e.units, round(asked - n)),
+            asked,
+          });
+        if (isMixed && (await isPostedEven(fyo, key, own.slice(0, i), e)))
+          e.isEven = true;
+      }
+    }
   return out;
+}
+
+/**
+ * Issue 355: first in, first out, which units each bill for some of them is
+ * for, where its lines' prices tell. One from before the rule has others:
+ * those stay as `BillParts` places them.
+ */
+async function giveUnits(
+  fyo: Fyo,
+  key: string,
+  events: UnitEvent[],
+  least: number
+): Promise<void> {
+  if (!hasPrices(events)) return;
+  const story = LineStory.byItsPrices(least);
+  for (const e of events) {
+    if (e.kind === 'bill' && e.each && e.of) {
+      const { of, each } = e;
+      const isIts = (x: BillOn[] | null) =>
+        x && isPostedOn(fyo, of, key, each, x);
+      let on = story.byPrice(each);
+      if (on && !(await isIts(on))) {
+        // An earlier bill was cancelled since: its own rows say which.
+        const rows = await rowsByLine(fyo, of, key, each);
+        on = rows && story.byPrice(each, rows);
+        if (!(await isIts(on))) on = null;
+      }
+      if (on) {
+        const units = round(
+          on
+            .flatMap(({ placed }) => [
+              ...[...placed.stock.values()].map((s) => s.units),
+              ...[...placed.gone.values()].map((g) => g.units),
+            ])
+            .reduce((a, n) => a + n, 0)
+        );
+        const asked = round(e.each.reduce((a, l) => a + l.units, 0));
+        Object.assign(e, { on, lines: e.each, units, asked });
+      }
+    }
+    if (!story.add(e)) return;
+    if (e.kind === 'note' && e.each) story.noteAt(e.each);
+  }
 }
