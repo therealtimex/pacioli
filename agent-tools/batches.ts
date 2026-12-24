@@ -2404,6 +2404,8 @@ export async function describeBatch(
           batch.status === 'approved' ? batch : null
         )
       : {};
+  // As for a single approval (describeApproval).
+  if (signatureCheck === 'rulesDropped') delete byRules.rulesNotMet;
   return {
     ...byRules,
     id: batch.id,

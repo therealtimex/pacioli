@@ -3362,8 +3362,12 @@ export function postingNotice(r: {
   effectiveStatus?: string;
   lapsed?: Lapse | null;
   needsSecondApprover?: true;
+  rulesNotMet?: string;
+  rulesUnverified?: string;
 }): { key: string; posted: number; documents: number } | null {
   if (r.decision?.decision !== 'approve') return null;
+  // Issue 359: nor what the approval rules hold back.
+  if (r.rulesNotMet || r.rulesUnverified) return null;
   // A lapsed approval or batch posts nothing: no next step to offer.
   if (isLapsed(r)) return null;
   // r29: nor a superseded one (its replacement is the one to post).

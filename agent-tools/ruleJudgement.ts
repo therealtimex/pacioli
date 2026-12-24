@@ -381,9 +381,9 @@ function decisionRefused(
   if (!names)
     return no(
       'BEFORE_RULES',
-      `before there were approval rules, and ${rulesWords([
-        j,
-      ])} now asks for a decision by ${who}`
+      `without the approval rules (before there were any, or with an older Pacioli), and ${rulesWords(
+        [j]
+      )} now asks for a decision by ${who}`
     );
   if (!meets(j, by))
     return no('NOT_MET', `not by somebody ${rulesWords([j])} asks for: ${who}`);

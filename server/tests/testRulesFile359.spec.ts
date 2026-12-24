@@ -15,13 +15,13 @@ import { RunningServer, startServer } from 'server/app';
 import test from 'tape';
 import {
   approvalRules,
-  confirmApprovalRules,
   rulesToConfirm,
   saveApprovalRules,
 } from '../../agent-tools/approvalRules';
 import { runInCompany } from '../../agent-tools/companyContext';
 import { companies } from '../companies';
 import { setBackupAppRoot } from '../companyArchive';
+import { confirmRules } from '../credentials';
 import { RULES_FILE } from '../rulesMemory';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -154,7 +154,7 @@ test('359: each company keeps the rules it last ran with', async (t) => {
   await within('main', async (fyo) => {
     const s = (await rulesToConfirm(fyo))!;
     const { version, hash } = s.offered.find((o) => o.from === 'copy')!;
-    await confirmApprovalRules(fyo, {
+    await confirmRules(fyo, {
       choice: { version, hash },
       seen: s.seen,
       ...{ ...act, reason, credential: 'owner' },

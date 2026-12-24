@@ -150,6 +150,7 @@ export const TO_CONFIRM: RulesToConfirmView = {
   more: 0,
   file: null,
   endsSignIns: [MAI],
+  lapses: 2,
   seen: 'd'.repeat(64),
 };
 export const UNVERIFIED: RulesPageView = {

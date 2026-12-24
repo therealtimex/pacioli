@@ -165,7 +165,10 @@ export interface RulesToConfirmView {
    * that today's key didn't sign.
    */
   file: 'none' | 'unsigned' | null;
+  /** The sign-ins that the confirmation revokes, whatever is chosen. */
   endsSignIns: { id: string; name: string }[];
+  /** How many approvals of theirs, not yet posted, lapse with them. */
+  lapses: number;
   seen: string;
 }
 

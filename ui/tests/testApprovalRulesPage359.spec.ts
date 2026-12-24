@@ -27,7 +27,10 @@ import { OWNER_PAGES, redirectFor } from '../src/lib/credentials';
 import { rulesReason } from '../src/lib/approvalRules';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
+import { batchStopText, ownAgainKey, refusalText } from '../src/lib/ownDraft';
 import { rulesRefusal, RULES_REFUSALS } from '../src/lib/rulesRefused';
+import { canRequestAgain } from '../src/lib/till';
+import { postingNotice } from '../src/lib/view';
 import { LANGUAGES } from '../src/locales';
 import {
   ALL_WAITING,
@@ -389,6 +392,7 @@ test('359 page: rules that can’t be trusted: the owner chooses, nothing is cho
       'From the company file. It says it was set by Sample Owner. Pacioli can’t check that.',
       'From the copy beside the company file: what Pacioli last ran with. Set by Sample Owner, signed with today’s approver key.',
       'Confirming ends the sign-ins of Mai Sample',
+      '2 requests they approved lapse before they post: each needs a new approval.',
     ])
       t.ok(text.includes(said), said);
     t.equal(page.byTest('rules-add').length, 0, 'no editing meanwhile');
@@ -526,6 +530,10 @@ test('359 page: once on another computer; who can’t approve; approved without 
   const page = await open(s);
   try {
     t.ok(page.text('rules-sign-ins').includes('Mai Sample: the sign-in isn’t'));
+    t.ok(
+      page.text('rules-sign-ins').includes('revoke the old sign-in'),
+      'one that still has to be'
+    );
     const without = page.text('rules-without');
     t.ok(without.includes('APR-0041: Payment PAY-1019 by Nam Sample'));
     t.ok(without.includes('BAT-0007: a batch by Nam Sample'));
@@ -548,6 +556,109 @@ test('359 page: once on another computer; who can’t approve; approved without 
     t.equal(page.byTest('rules-here').length, 0, 'asked once');
   } finally {
     page.unmount();
+  }
+  t.end();
+});
+
+test('359 page: revoked with the confirmation: only a new sign-in is left to make', async (t) => {
+  as('owner');
+  const people = [{ ...MAI, signIn: 'revoked', checked: true, revokedAt: 'x' }];
+  const page = await open(
+    server({ ...RULES, inForce: { ...IN_FORCE, people } } as RulesPageView)
+  );
+  try {
+    const said = page.text('rules-sign-ins');
+    t.ok(said.includes('Mai Sample: the sign-in is revoked'), said);
+    t.ok(said.includes('make a new sign-in under Sign-ins'));
+    t.notOk(said.includes('revoke the old'), 'that is done');
+    t.ok(
+      flat(page.root).includes('Amounts split over different'),
+      'and what adding up doesn’t catch'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('359 request: approved, and the rules ask for another approval now', (t) => {
+  as('owner');
+  const own = {
+    draftedBy: 'Sample Owner',
+    action: 'submit',
+    effectiveStatus: 'approved',
+    documentStatus: 'Draft',
+    posted: null,
+  };
+  const revoked = {
+    ...own,
+    effectiveStatus: 'lapsed',
+    lapsed: { code: 'APPROVER_REVOKED' },
+  };
+  t.deepEqual(
+    [
+      own,
+      { ...own, rulesNotMet: 'x' },
+      { ...own, rulesNotMet: 'x', effectiveStatus: 'unverifiable' },
+      { ...own, rulesNotMet: 'x', draftedBy: null },
+      { ...own, rulesNotMet: 'x', posted: { at: 'x', by: 'y' } },
+      revoked,
+      { ...revoked, documentStatus: 'Submitted' },
+      { ...revoked, lapsed: { code: 'ORDER_CANCELLED' } },
+    ].map(ownAgainKey),
+    [
+      null,
+      'own.requestAgainRules',
+      'own.requestAgainText',
+      null,
+      null,
+      'own.requestAgainRevoked',
+      null,
+      null,
+    ],
+    'asked for again from its own page, and why'
+  );
+  const approved = {
+    decision: { decision: 'approve' },
+    posted: 0,
+    documents: 1,
+    effectiveStatus: 'approved',
+  };
+  t.ok(postingNotice(approved));
+  for (const held of [{ rulesNotMet: 'x' }, { rulesUnverified: 'x' }])
+    t.equal(postingNotice({ ...approved, ...held }), null, 'no “Post it”');
+
+  const closed = { status: 'approved', closedAt: '2026-12-01T10:00:00.000Z' };
+  const batch = { status: 'approved', effectiveStatus: 'approved' };
+  t.deepEqual(
+    [batch, { ...batch, rulesNotMet: 'x' }].map((b) =>
+      canRequestAgain(closed, b)
+    ),
+    [false, true],
+    'a till session’s, from its session'
+  );
+  t.end();
+});
+
+test('359: posting and asking again say the rules’ refusals in words', (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    as('owner', lang);
+    const say = ses!.t;
+    const details = { reason: 'BEFORE_RULES' };
+    const code = 'APPROVAL_RULES_NOT_MET';
+    const words = say('rules.refused.approvedBefore');
+    t.equal(
+      refusalText(new ApiError(409, code, 'x', details), 'own.failed', say),
+      words
+    );
+    t.ok(
+      batchStopText(
+        0,
+        { schemaName: 'JournalEntry', name: 'JE-1', code, details, error: 'x' },
+        say
+      ).includes(words),
+      'a batch that stopped'
+    );
   }
   t.end();
 });
@@ -586,8 +697,9 @@ test('359 Home: what waits for the owner, and nobody else', async (t) => {
 test('359 request: which rules, what was counted, who can approve', async (t) => {
   as('owner');
   const shown = async (view: object, decided = false) => {
+    const { next } = view as { next?: string };
     const page = await mountPage(part('RulesOnRequest'), {
-      props: { view, decided },
+      props: { view, decided, next },
       mocks: server(RULES).mocks as Any,
     });
     const text = flat(page.root);
@@ -612,6 +724,14 @@ test('359 request: which rules, what was counted, who can approve', async (t) =>
   const again = await shown({ ...ON_REQUEST, rulesNotMet: 'x' }, true);
   t.ok(again.includes('It can’t post: it needs a new approval.'));
   t.ok(again.includes('Who can approve'), 'and who can give it');
+  t.ok(
+    (
+      await shown(
+        { ...ON_REQUEST, rulesNotMet: 'x', next: 'rules.request.againTill' },
+        true
+      )
+    ).includes('Ask for approval again on its till session page.')
+  );
   const nobody = await shown({
     ...ON_REQUEST,
     whoCanApprove: [],

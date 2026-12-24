@@ -22,22 +22,16 @@ import { randomBytes } from 'crypto';
 import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
-import {
-  lapseOf,
-  recordApprovalEvent,
-} from '../agent-tools/approvalEvents';
+import { recordApprovalEvent } from '../agent-tools/approvalEvents';
 import { agentKeyAlways } from '../agent-tools/agentKeyAlways';
-import { AGENT_APPROVAL } from '../agent-tools/approvals';
-import {
-  AGENT_APPROVAL_BATCH,
-  getBatchItems,
-} from '../agent-tools/batches';
+import { LapsedApproval, openApprovalsOf } from '../agent-tools/openApprovals';
 import {
   APPROVER_TOKEN_PREFIX,
   PersonKind,
   VIEWER_TOKEN_PREFIX,
   companyHasLivePersons,
   livePersonNames,
+  loadedDigestOf,
   loadPersonCredentials,
   notePersonCredential,
   personDigestHex,
@@ -50,7 +44,13 @@ import {
   samePrincipal,
 } from '../agent-tools/selfApproval';
 import { AgentToolError } from '../agent-tools/errors';
-import { idsNamed, recordRevoke, revokeHolds, rulesNaming } from '../agent-tools/approvalRules';
+import {
+  confirmApprovalRules,
+  idsNamed,
+  recordRevoke,
+  revokeHolds,
+  rulesNaming,
+} from '../agent-tools/approvalRules';
 import { signSignIn } from '../agent-tools/signInSignature';
 import { AGENT_TOKEN_NOTE, ApproverAct } from './cashiers';
 import { companies } from './companies';
@@ -64,13 +64,6 @@ export interface CredentialRow {
   revokedAt: string | null;
   revokedBy: string | null;
   revokeReason: string | null;
-}
-
-export interface LapsedApproval {
-  id: string;
-  kind: 'approval' | 'batch';
-  schemaName: string;
-  name: string;
 }
 
 const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
@@ -264,48 +257,6 @@ export async function makeCredential(
 }
 
 /**
- * Lead r93 answer 1: what a named approver approved that hasn't posted: a
- * single approval approved with their credential, not used, not lapsed;
- * a batch approved with it, with an item not posted, not lapsed.
- */
-async function openApprovalsOf(
-  fyo: Fyo,
-  credential: string
-): Promise<LapsedApproval[]> {
-  const out: LapsedApproval[] = [];
-  const singles = (await fyo.db.getAllRaw(AGENT_APPROVAL, {
-    fields: ['name', 'referenceType', 'referenceName', 'consumedAt'],
-    filters: { approverCredential: credential, status: 'approved' },
-  })) as Record<string, unknown>[];
-  for (const a of singles) {
-    if (a.consumedAt) continue;
-    if (await lapseOf(fyo, String(a.name))) continue;
-    out.push({
-      id: String(a.name),
-      kind: 'approval',
-      schemaName: String(a.referenceType),
-      name: String(a.referenceName),
-    });
-  }
-  const batches = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH, {
-    fields: ['name'],
-    filters: { approverCredential: credential, status: 'approved' },
-  })) as { name: string }[];
-  for (const b of batches) {
-    const open = (await getBatchItems(fyo, b.name)).find((i) => !i.consumedAt);
-    if (!open) continue;
-    if (await lapseOf(fyo, b.name)) continue;
-    out.push({
-      id: b.name,
-      kind: 'batch',
-      schemaName: open.schemaName,
-      name: open.name,
-    });
-  }
-  return out.sort((x, y) => x.id.localeCompare(y.id));
-}
-
-/**
  * Revoked from the next request on; never undone. A named approver's
  * approvals not yet posted lapse with it (lead r93 answer 1).
  */
@@ -326,59 +277,105 @@ export async function revokeCredential(
       `Sign-in ${id} was revoked already; a revocation is never undone`,
       { field: 'id', revokedAt: before.revokedAt }
     );
-  const doc = await fyo.doc.getDoc(ModelNameEnum.ApproverCredential, id, {
-    skipDocumentCache: true,
-  });
-  const entry = {
-    id,
-    kind: before.kind,
-    fullName: before.fullName,
-    tokenDigest: String(doc.tokenDigest ?? ''),
-  };
-  // As #65 (agent-dev r117 note 1): refused in memory first, so no request
-  // between the write and the note gets through; restored if the write
-  // fails.
-  notePersonCredential(fyo, { ...entry, revoked: true });
   const revokedAt = new Date();
+  const putBack = refuseFromNow(fyo, before);
   let lapsed: LapsedApproval[] = [];
   try {
-    lapsed = await withDbTransaction(fyo, async () => {
-      await doc.setMultiple({
-        revokedAt,
-        revokedBy: who.approverId,
-        revokeReason: who.reason,
-      });
-      await doc.sync();
-      const open =
-        before.kind === 'approver' ? await openApprovalsOf(fyo, id) : [];
-      for (const l of open)
-        await recordApprovalEvent(fyo, {
-          approval: l.id,
-          kind: 'lapsed',
-          schemaName: l.schemaName,
-          name: l.name,
-          code: 'APPROVER_REVOKED',
-          message: `approved with ${before.fullName}'s approver sign-in ${id}, revoked by ${who.approverId} before it posted: ${who.reason}`,
-          agentId: `human:${who.approverId}`,
-          callKey: null,
-        });
-      await signSignIn(fyo, id);
-      await recordRevoke(fyo, {
-        ...who,
-        id,
-        revokedAt: revokedAt.toISOString(),
-        detail: {
-          credential: id,
-          kind: before.kind,
-          fullName: before.fullName,
-          lapsed: open.map((l) => l.id),
-        },
-      });
-      return open;
-    });
+    lapsed = await withDbTransaction(fyo, () =>
+      writeRevoke(fyo, before, who, revokedAt)
+    );
   } catch (e) {
-    notePersonCredential(fyo, { ...entry, revoked: false });
+    putBack();
     throw e;
   }
   return { credential: (await getCredential(fyo, id))!, lapsed };
+}
+
+/**
+ * As #65 (agent-dev r117 note 1): refused in memory first, so no request
+ * between this and the write gets through. The caller puts it back if the
+ * write fails: the token that was let in, whatever the file says by then.
+ */
+function refuseFromNow(
+  fyo: Fyo,
+  { id, kind, fullName }: CredentialRow
+): () => void {
+  const tokenDigest = loadedDigestOf(fyo, id);
+  // Not read into memory: nobody gets in with it.
+  if (tokenDigest === null) return () => undefined;
+  const note = (revoked: boolean) =>
+    notePersonCredential(fyo, { id, kind, fullName, tokenDigest, revoked });
+  note(true);
+  return () => note(false);
+}
+
+/** The revoke in the file, what lapses with it, and its record: together. */
+async function writeRevoke(
+  fyo: Fyo,
+  { id, kind, fullName }: CredentialRow,
+  who: ApproverAct,
+  revokedAt: Date
+): Promise<LapsedApproval[]> {
+  const doc = await fyo.doc.getDoc(ModelNameEnum.ApproverCredential, id, {
+    skipDocumentCache: true,
+  });
+  await doc.setMultiple({
+    revokedAt,
+    revokedBy: who.approverId,
+    revokeReason: who.reason,
+  });
+  await doc.sync();
+  const open = kind === 'approver' ? await openApprovalsOf(fyo, id) : [];
+  for (const l of open)
+    await recordApprovalEvent(fyo, {
+      approval: l.id,
+      kind: 'lapsed',
+      schemaName: l.schemaName,
+      name: l.name,
+      code: 'APPROVER_REVOKED',
+      message: `approved with ${fullName}'s approver sign-in ${id}, revoked by ${who.approverId} before it posted: ${who.reason}`,
+      agentId: `human:${who.approverId}`,
+      callKey: null,
+    });
+  await signSignIn(fyo, id);
+  await recordRevoke(fyo, {
+    approverId: who.approverId,
+    approverKind: who.approverKind,
+    reason: who.reason,
+    id,
+    revokedAt: revokedAt.toISOString(),
+    detail: {
+      credential: id,
+      kind,
+      fullName,
+      lapsed: open.map((l) => l.id),
+    },
+  });
+  return open;
+}
+
+/**
+ * Issue 359: the owner confirms which approval rules apply. The sign-ins that
+ * this ends are revoked with it, as `revokeCredential` does: all of it is
+ * written, or nothing.
+ */
+export async function confirmRules(
+  fyo: Fyo,
+  act: Parameters<typeof confirmApprovalRules>[1]
+): Promise<{ actionId: string }> {
+  await loadPersonCredentials(fyo);
+  const refused = new Map<string, () => void>();
+  try {
+    return await confirmApprovalRules(fyo, act, async (ids, revokedAt) => {
+      const rows: CredentialRow[] = [];
+      for (const id of ids) rows.push((await getCredential(fyo, id))!);
+      for (const row of rows) refused.set(row.id, refuseFromNow(fyo, row));
+      for (const row of rows) await writeRevoke(fyo, row, act, revokedAt);
+    });
+  } catch (e) {
+    // The confirmation can be written and its copy beside the file not.
+    for (const [id, putBack] of refused)
+      if (!(await getCredential(fyo, id))?.revokedAt) putBack();
+    throw e;
+  }
 }

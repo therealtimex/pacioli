@@ -5559,6 +5559,10 @@ export default language({
     'own.reasonLabel': 'Lý do',
     'own.requestAgainText':
       'Được soạn tại đây nhưng Pacioli không còn kiểm tra được lần duyệt này: chứng từ chưa thể ghi sổ. Hãy xin duyệt lại rồi duyệt yêu cầu mới.',
+    'own.requestAgainRules':
+      'Được soạn tại đây và đã duyệt, nhưng quy tắc phê duyệt hiện yêu cầu duyệt lại. Hãy xin duyệt lại; người có tên trong quy tắc sẽ duyệt yêu cầu mới.',
+    'own.requestAgainRevoked':
+      'Được soạn tại đây và đã duyệt, nhưng mã đăng nhập dùng để duyệt đã bị thu hồi. Hãy xin duyệt lại; yêu cầu mới cần một quyết định mới.',
     'own.requestAgain': 'Xin duyệt lại',
     'own.twoMakers':
       'Cả hai người cùng lập lô này.',
@@ -5724,7 +5728,7 @@ export default language({
     'rules.form.days':
       'Trong vòng bao nhiêu ngày',
     'rules.form.daysHelp':
-      'Của cùng khách hàng hoặc nhà cung cấp. Nếu không có: cùng tài khoản ngân hàng hoặc tiền mặt, hoặc cùng mặt hàng. Nhờ vậy không thể chia một khoản lớn thành nhiều khoản nhỏ.',
+      'Của cùng khách hàng hoặc nhà cung cấp. Nếu không có: cùng tài khoản ngân hàng hoặc tiền mặt, hoặc cùng mặt hàng. Nhờ vậy, trong số ngày đó, một khoản trả cho họ không thể chia thành nhiều khoản nhỏ.',
     'rules.form.who':
       'Ai được duyệt',
     'rules.form.whoHelp':
@@ -5764,7 +5768,9 @@ export default language({
     'rules.signInsAgain.title':
       'Một số người có tên trong quy tắc hiện không duyệt được',
     'rules.signInsAgain.help':
-      'Hai bước cho mỗi người: trong Mã đăng nhập, thu hồi mã đăng nhập cũ và tạo mã đăng nhập mới. Sau đó sửa quy tắc ở đây để ghi tên mã đăng nhập mới.',
+      'Hai bước cho mỗi người: trong Mã đăng nhập, thu hồi mã đăng nhập cũ nếu chưa thu hồi, và tạo mã đăng nhập mới. Sau đó sửa quy tắc ở đây để ghi tên mã đăng nhập mới.',
+    'rules.signInsAgain.helpNew':
+      'Hai bước cho mỗi người: tạo mã đăng nhập mới trong Mã đăng nhập. Sau đó sửa quy tắc ở đây để ghi tên mã đăng nhập mới.',
     'rules.signInsAgain.before':
       '{names}: hãy tạo mã đăng nhập mới trước khi ghi tên họ vào quy tắc.',
     'rules.signIn.same':
@@ -5877,6 +5883,8 @@ export default language({
       'Tệp còn {count} phiên bản nữa không hiển thị ở đây.',
     'rules.confirm.ends':
       'Khi xác nhận, mã đăng nhập của {names} sẽ hết hiệu lực, vì Pacioli không kiểm tra được chúng có còn là của họ hay không. Sau đó hãy tạo mã đăng nhập mới cho họ rồi ghi tên vào quy tắc.',
+    'rules.confirm.lapses.other':
+      '{count} yêu cầu họ đã duyệt mà chưa ghi sổ sẽ hết hiệu lực: cần duyệt lại.',
     'rules.confirm.send':
       'Xác nhận các quy tắc này',
     'rules.confirm.done':
@@ -5895,6 +5903,8 @@ export default language({
       'Pacioli không kiểm tra được ai đã duyệt.',
     'rules.limits.title':
       'Những gì quy tắc không làm',
+    'rules.limits.split':
+      'Các khoản chia cho nhiều khách hàng, nhà cung cấp hoặc tài khoản khác nhau không được cộng gộp. Một khoản thanh toán và một bút toán cũng vậy, cũng như các chứng từ cách nhau quá số ngày bạn đặt. Trợ lý của bạn có thể thêm nhà cung cấp, nên hãy xem các nhà cung cấp mới.',
     'rules.limits.agent':
       'Trợ lý của bạn vẫn lập được bản nháp và xin duyệt. Trợ lý không bao giờ duyệt và không đổi được quy tắc.',
     'rules.limits.repairs':
@@ -5952,7 +5962,7 @@ export default language({
     'rules.refused.othersNobody':
       'Theo quy tắc phê duyệt, hiện không ai duyệt được: chủ sở hữu phải sửa quy tắc. Chưa duyệt gì. Bạn vẫn có thể từ chối.',
     'rules.refused.approvedBefore':
-      'Chứng từ này được duyệt trước khi có quy tắc phê duyệt áp dụng cho nó. Chưa ghi sổ gì. Cần duyệt lại.',
+      'Chứng từ này được duyệt mà không theo quy tắc phê duyệt đang áp dụng cho nó: trước khi có quy tắc, hoặc bằng bản Pacioli cũ hơn. Chưa ghi sổ gì. Cần duyệt lại.',
     'rules.refused.approvedAside':
       'Chứng từ này được duyệt theo quy tắc mà chủ sở hữu đã gác lại. Chưa ghi sổ gì. Cần duyệt lại.',
     'rules.refused.approvedRevoked':
@@ -5995,6 +6005,10 @@ export default language({
       'Quy tắc {rules} áp dụng: chỉ {people} duyệt được.',
     'rules.request.notMet':
       'Chứng từ này đã được duyệt, nhưng quy tắc phê duyệt hiện không chấp nhận quyết định đó. Không ghi sổ được: cần duyệt lại.',
+    'rules.request.againTill':
+      'Hãy xin duyệt lại trên trang của ca.',
+    'rules.request.againAgent':
+      'Hãy nhờ trợ lý của bạn xin duyệt lại.',
     'rules.request.changed':
       '{names}: mã đăng nhập không phải là cái mà quy tắc biết. Chủ sở hữu phải tạo mã mới và ghi tên vào quy tắc.',
     'rules.request.delegate':
@@ -9339,7 +9353,7 @@ export default language({
     'till.session.needsNew':
       'Không thể ghi sổ lô của ca này như hiện tại, nên cần có người xin duyệt lại.',
     'till.session.againHelp':
-      'Lô của ca này không thể ghi sổ như hiện tại (đã thay đổi, bị từ chối, hoặc được duyệt bằng mã người duyệt trước đây). Hãy xin duyệt lại: lô mới lấy các bản nháp của ca như hiện tại, lô cũ được gác lại.',
+      'Lô của ca này không thể ghi sổ như hiện tại (đã thay đổi, bị từ chối, được duyệt bằng mã người duyệt trước đây, hoặc quy tắc phê duyệt hiện yêu cầu duyệt lại). Hãy xin duyệt lại: lô mới lấy các bản nháp của ca như hiện tại, lô cũ được gác lại.',
     // #21 r33: the till routes (master b4224dc3).
     // r44: the core's default payment methods and unit, in words.
     'till.method.Cash': 'Tiền mặt',

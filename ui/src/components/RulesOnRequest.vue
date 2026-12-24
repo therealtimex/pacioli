@@ -15,7 +15,12 @@ import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import Card from './ui/Card.vue';
 import Notice from './ui/Notice.vue';
 
-const props = defineProps<{ view: RulesView; decided: boolean }>();
+const props = defineProps<{
+  view: RulesView;
+  decided: boolean;
+  /** Where a new approval is asked for, as an i18n key. */
+  next?: string;
+}>();
 const currency = computed(() => session.company?.currency ?? '');
 const money = (v: string | null) =>
   v === null ? t('rules.request.unknown') : `${amt(v)} ${currency.value}`;
@@ -69,7 +74,8 @@ const togetherText = (r: RuleApplied) => {
       v-if="view.rulesNotMet"
       level="attention"
       data-test="request-rules-not-met"
-      >{{ t('rules.request.notMet') }}</Notice
+      >{{ t('rules.request.notMet') }}
+      <template v-if="next">{{ t(next) }}</template></Notice
     >
     <ul v-if="view.rulesApply?.length" class="space-y-2 text-sm">
       <li v-for="r in view.rulesApply" :key="r.rule" class="break-words">

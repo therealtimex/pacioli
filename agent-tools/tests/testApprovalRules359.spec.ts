@@ -17,7 +17,6 @@ import { parseRules, savedRules } from '../approvalRuleShape';
 import {
   APPROVAL_RULE_SET,
   approvalRules,
-  confirmApprovalRules,
   MAX_RULES_VERSION,
   namedPeople,
   rulesHistory,
@@ -36,7 +35,11 @@ import {
 import { approvalsPostingGate } from '../postingGate';
 import { approverActionVerifies } from '../selfApproval';
 import { canonical } from '../store';
-import { makeCredential, revokeCredential } from '../../server/credentials';
+import {
+  confirmRules,
+  makeCredential,
+  revokeCredential,
+} from '../../server/credentials';
 import { knexOf } from './dbFailures';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -107,7 +110,7 @@ const told = async () => {
 const confirm = async (choice?: Any) => {
   const s = await unverified();
   const { version, hash } = s.offered[0] ?? {};
-  return confirmApprovalRules(fyo, {
+  return confirmRules(fyo, {
     choice: choice ?? { version, hash },
     seen: s.seen,
     ...owner,
@@ -720,7 +723,7 @@ test('a confirmation is for what was shown', async (t) => {
   await history(1);
   t.equal(
     await refusal(() =>
-      confirmApprovalRules(fyo, {
+      confirmRules(fyo, {
         choice: { rules: [] },
         seen: '',
         ...owner,
@@ -738,7 +741,7 @@ test('a confirmation is for what was shown', async (t) => {
   const { version, hash } = good;
   t.equal(
     await refusal(() =>
-      confirmApprovalRules(fyo, {
+      confirmRules(fyo, {
         ...act,
         choice: { version, hash },
         seen: shown.seen,
@@ -751,7 +754,7 @@ test('a confirmation is for what was shown', async (t) => {
   const forged = (await rulesHistory(fyo)).find((h) => h.version === 2)!;
   t.equal(
     await refusal(() =>
-      confirmApprovalRules(fyo, {
+      confirmRules(fyo, {
         ...act,
         choice: { version: 2, hash: forged.hash },
         seen,
@@ -1200,7 +1203,7 @@ test('only the owner, as a Human', async (t) => {
   for (const who of others) {
     t.equal(
       await refusal(() =>
-        confirmApprovalRules(fyo, { ...who, choice: { version, hash }, seen })
+        confirmRules(fyo, { ...who, choice: { version, hash }, seen })
       ),
       'FORBIDDEN'
     );

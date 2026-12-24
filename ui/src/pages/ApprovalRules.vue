@@ -311,7 +311,15 @@ const causeWords = (cause: string) =>
                 {{ t(`rules.signIn.${p.signIn}`, { name: p.name }) }}
               </li>
             </ul>
-            <p>{{ t('rules.signInsAgain.help') }}</p>
+            <p>
+              {{
+                t(
+                  without.some((p) => p.signIn === 'changed')
+                    ? 'rules.signInsAgain.help'
+                    : 'rules.signInsAgain.helpNew'
+                )
+              }}
+            </p>
             <template #action>
               <Button size="sm" :to="{ name: 'credentials' }">{{
                 t('rules.form.signIns')
@@ -488,7 +496,10 @@ const causeWords = (cause: string) =>
 
         <SettingsGroup id-base="rules-limits" :title="t('rules.limits.title')">
           <ul class="list-disc space-y-1 p-4 pl-9 text-sm sm:p-6 sm:pl-11">
-            <li v-for="n in ['agent', 'repairs', 'older', 'folder']" :key="n">
+            <li
+              v-for="n in ['split', 'agent', 'repairs', 'older', 'folder']"
+              :key="n"
+            >
               {{ t(`rules.limits.${n}`) }}
             </li>
           </ul>

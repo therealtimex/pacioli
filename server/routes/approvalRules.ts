@@ -19,7 +19,6 @@
  */
 import { authorizeOwner } from '../../agent-tools/approverHttp';
 import {
-  confirmApprovalRules,
   confirmRulesHere,
   saveApprovalRules,
 } from '../../agent-tools/approvalRules';
@@ -28,6 +27,7 @@ import { OWNER } from '../../agent-tools/approvalRuleShape';
 import { serialized } from '../../agent-tools/invoke';
 import { previewRules, rulesPage } from '../../agent-tools/ruleSettings';
 import type { VersionRef } from '../../agent-tools/ruleViewTypes';
+import { confirmRules } from '../credentials';
 import { RouteContext, Router } from '../http';
 import {
   actOf,
@@ -119,7 +119,7 @@ export function register(router: Router) {
       const fyo = await fyoOf();
       return {
         body: await serialized(() =>
-          confirmApprovalRules(fyo, { ...act, choice, seen })
+          confirmRules(fyo, { ...act, choice, seen })
         ),
       };
     })

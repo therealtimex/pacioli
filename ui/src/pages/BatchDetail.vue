@@ -606,6 +606,16 @@ const ownPost = computed(() => {
   const b = batch.value;
   return Boolean(!reader.value && b?.draftedBy && postingNotice(b));
 });
+/** Issue 359: no page can ask for a batch again but its till session's. */
+const rulesNext = computed(() => {
+  const b = batch.value;
+  if (!b?.rulesNotMet || b.effectiveStatus === 'unverifiable') return undefined;
+  return till.value
+    ? 'rules.request.againTill'
+    : b.draftedBy
+    ? 'rules.request.againAgent'
+    : undefined;
+});
 const postingOwn = ref(false);
 const postError = ref('');
 
@@ -1896,7 +1906,11 @@ const typeName = (
               :costs="batch.cashCosts.map((c) => c.cashCost)"
             />
             <!-- Issue 359: who can approve it under the owner's rules. -->
-            <RulesOnRequest :view="batch" :decided="!!batch.decision" />
+            <RulesOnRequest
+              :view="batch"
+              :decided="!!batch.decision"
+              :next="rulesNext"
+            />
             <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
             <DecidePanel
               v-if="

@@ -14,7 +14,7 @@ import { OWNER } from '../lib/approvalRules';
 import { ownerAct } from '../lib/companies';
 import { focusAfter } from '../lib/focusHeading';
 import { when } from '../lib/format';
-import { session, t } from '../lib/session';
+import { session, t, tn } from '../lib/session';
 import { isRulesChanged } from '../lib/rulesRefused';
 import { api, handleError, token } from '../lib/useApi';
 import ApprovalRuleWords from './ApprovalRuleWords.vue';
@@ -205,6 +205,9 @@ async function send() {
             t('rules.confirm.ends', {
               names: toConfirm.endsSignIns.map((p) => p.name).join(', '),
             })
+          }}
+          {{
+            toConfirm.lapses ? tn('rules.confirm.lapses', toConfirm.lapses) : ''
           }}</Notice
         >
         <div class="space-y-1">

@@ -48,7 +48,7 @@ import { ApiError, isTokenRefusal } from '../lib/api';
 import {
   approvalAgainVia,
   askedAgainWords,
-  canRequestOwnAgain,
+  ownAgainKey,
   refusalText,
   requestAgainBody,
 } from '../lib/ownDraft';
@@ -549,6 +549,9 @@ const ownPost = computed(() => {
       a.effectiveStatus !== 'unused' &&
       // #87: nor one decided under a key today's can't check.
       a.effectiveStatus !== 'unverifiable' &&
+      // Issue 359: nor what the approval rules hold back.
+      !a.rulesNotMet &&
+      !a.rulesUnverified &&
       a.action === 'submit' &&
       a.decision?.decision === 'approve' &&
       !a.posted &&
@@ -581,10 +584,10 @@ async function postOwn() {
 
 /**
  * #87 (verifier-2 r117 note 2): drafted here and approved under an approver
- * key replaced since: asked for again from here (canRequestOwnAgain).
+ * key replaced since: asked for again from here (ownAgainKey: and why else).
  */
 const ownAgain = computed(() =>
-  approval.value && !reader.value ? canRequestOwnAgain(approval.value) : false
+  approval.value && !reader.value ? ownAgainKey(approval.value) : null
 );
 const askingAgain = ref(false);
 const askAgainError = ref('');
@@ -644,6 +647,8 @@ const posting = computed(() => {
       documents: 1,
       effectiveStatus: a.effectiveStatus,
       lapsed: a.lapsed,
+      rulesNotMet: a.rulesNotMet,
+      rulesUnverified: a.rulesUnverified,
     })
   );
 });
@@ -850,7 +855,7 @@ usePageTitle(() =>
           data-test="own-request-again"
         >
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span>{{ t('own.requestAgainText') }}</span>
+            <span>{{ t(ownAgain) }}</span>
             <Button
               size="sm"
               :loading="askingAgain"

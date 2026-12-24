@@ -12,12 +12,15 @@ import { withDbTransaction } from 'models/dbTransaction';
 import path from 'path';
 import test from 'tape';
 import { Version } from 'utils/version';
-import { makeCredential, revokeCredential } from '../../server/credentials';
+import {
+  confirmRules,
+  makeCredential,
+  revokeCredential,
+} from '../../server/credentials';
 import {
   APPROVAL_RULE_SET,
   approvalRules,
   approvedWithoutRules,
-  confirmApprovalRules,
   confirmRulesHere,
   idsNamed,
   RULES_NEED,
@@ -110,7 +113,7 @@ function helpers(c: Company) {
   const choose = async (from: 'file' | 'copy') => {
     const s = (await rulesToConfirm(c.fyo))!;
     const { version, hash } = s.offered.find((o) => o.from === from)!;
-    return confirmApprovalRules(c.fyo, {
+    return confirmRules(c.fyo, {
       choice: { version, hash },
       seen: s.seen,
       ...by,
@@ -207,7 +210,7 @@ withCopy('359: a file from before there were rules', async (t, c) => {
 
   await without();
   const s = (await rulesToConfirm(c.fyo))!;
-  await confirmApprovalRules(c.fyo, {
+  await confirmRules(c.fyo, {
     choice: { rules: [] },
     seen: s.seen,
     ...c.by,
@@ -534,6 +537,13 @@ withCopy('359: an older Pacioli has dropped the columns', async (t, c) => {
     'rulesDropped',
     null,
   ]);
+  for (const v of [
+    await c.view(asked),
+    await describeBatch(c.fyo, record, { checkCurrent: true }),
+  ] as Any[]) {
+    t.ok(v.rulesApply?.length, `${String(v.id)}: a rule applies`);
+    t.notOk(v.rulesNotMet, 'and “without the rules” isn’t said');
+  }
   for (const name of [left, inBatch]) {
     const e = await refusal(() => c.post(name));
     t.equal(e.code, 'APPROVAL_INVALID');

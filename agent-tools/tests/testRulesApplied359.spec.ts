@@ -16,7 +16,6 @@ import { getTestFyo } from 'tests/helpers';
 import { makeCredential, revokeCredential } from '../../server/credentials';
 import {
   APPROVAL_RULE_SET,
-  confirmApprovalRules,
   rulesToConfirm,
   saveApprovalRules,
 } from '../approvalRules';
@@ -175,7 +174,10 @@ withCompany('359: rules made after the approval', async (t, c) => {
     'APPROVAL_RULES_NOT_MET BEFORE_RULES',
     'it was not decided under any rule'
   );
-  t.match((await c.view(id)).rulesNotMet, /before there were approval rules/);
+  t.match(
+    (await c.view(id)).rulesNotMet,
+    /without the approval rules \(before there were any, or with an older Pacioli\)/
+  );
   const again = await c.ask(name);
   t.notEqual(again, id, 'asked again, it is a new request');
   await c.decide(again);

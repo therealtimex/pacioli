@@ -12,6 +12,7 @@ import type { ApiError, BatchStop } from './api';
 import { documentTypeName } from './docTypes';
 import { tillSectionOf } from './till';
 import { credentialRefusalKey, nameMismatchParams } from './credentials';
+import { rulesRefusal } from './rulesRefused';
 import { session, tn } from './session';
 import {
   closesStaleWayOutKeys,
@@ -88,6 +89,9 @@ export function refusalWords(
   details: unknown,
   t: Translate
 ): string | null {
+  // Issue 359: first, as its reasons are the narrower ones.
+  const rules = rulesRefusal({ code, details }, t('rules.owner'));
+  if (rules) return t(rules.key, rules.params);
   if (
     (details as { coreCode?: unknown } | null)?.coreCode ===
     'INVOICENOW_PREPARED'
@@ -335,19 +339,37 @@ export function requestReason(draftedBy: string, summary: string): string {
  * it is approved again. Its page asks for approval again (the core makes a
  * new request; the old one stays as decided), since no other page can: the
  * new-draft pages only make new drafts.
+ *
+ * Issue 359: the same when the approval rules ask for another approval now,
+ * and when the sign-in that approved it was revoked, as a confirmation of the
+ * rules does after a key change. The new request has the document as it is
+ * now, and the rules say who approves it.
  */
-export function canRequestOwnAgain(a: {
+export function canRequestOwnAgain(a: MaybeAgain): boolean {
+  return ownAgainKey(a) !== null;
+}
+
+interface MaybeAgain {
   draftedBy?: string | null;
   action?: string;
   effectiveStatus?: string;
   posted?: unknown;
-}): boolean {
-  return Boolean(
-    a.draftedBy &&
-      a.action === 'submit' &&
-      a.effectiveStatus === 'unverifiable' &&
-      !a.posted
-  );
+  rulesNotMet?: string;
+  lapsed?: { code: string | null } | null;
+  documentStatus?: string | null;
+}
+
+/** Why it is asked for again from its page, as an i18n key; null: it isn't. */
+export function ownAgainKey(a: MaybeAgain): string | null {
+  if (!a.draftedBy || a.action !== 'submit' || a.posted) return null;
+  if (a.effectiveStatus === 'unverifiable') return 'own.requestAgainText';
+  if (a.effectiveStatus === 'approved' && a.rulesNotMet)
+    return 'own.requestAgainRules';
+  return a.effectiveStatus === 'lapsed' &&
+    a.lapsed?.code === 'APPROVER_REVOKED' &&
+    a.documentStatus === 'Draft'
+    ? 'own.requestAgainRevoked'
+    : null;
 }
 
 /**
@@ -356,12 +378,7 @@ export function canRequestOwnAgain(a: {
  * draft it can ask for), the agent (an agent's request), or null (a UI
  * draft this page can't ask for: the general sentence).
  */
-export function approvalAgainVia(a: {
-  draftedBy?: string | null;
-  action?: string;
-  effectiveStatus?: string;
-  posted?: unknown;
-}): 'ui' | 'agent' | null {
+export function approvalAgainVia(a: MaybeAgain): 'ui' | 'agent' | null {
   if (canRequestOwnAgain(a)) return 'ui';
   return a.draftedBy ? null : 'agent';
 }

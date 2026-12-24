@@ -5687,6 +5687,10 @@ export default language({
     'own.reasonLabel': 'Reason given',
     'own.requestAgainText':
       "Drafted here, but Pacioli can't check its approval any more: it doesn't post as it stands. Ask for approval again, then approve the new request.",
+    'own.requestAgainRules':
+      'Drafted here and approved, but the approval rules now ask for another approval. Ask for approval again; whoever the rules name then approves the new request.',
+    'own.requestAgainRevoked':
+      'Drafted here and approved, but the sign-in that approved it was revoked since. Ask for approval again; the new request needs a new decision.',
     'own.requestAgain': 'Ask for approval again',
     'own.twoMakers':
       'Both of them made this batch.',
@@ -5852,7 +5856,7 @@ export default language({
     'rules.form.days':
       'Within so many days',
     'rules.form.daysHelp':
-      'With the same customer or supplier. Without one: on the same bank or cash account, or of the same item. So a large payment can’t be split into small ones.',
+      'With the same customer or supplier. Without one: on the same bank or cash account, or of the same item. So one payment to them can’t be made as several small ones within those days.',
     'rules.form.who':
       'Who can approve',
     'rules.form.whoHelp':
@@ -5892,7 +5896,9 @@ export default language({
     'rules.signInsAgain.title':
       'Some people the rules name can’t approve now',
     'rules.signInsAgain.help':
-      'Two steps for each: under Sign-ins, revoke the old sign-in and make a new one. Then change the rule here so that it names the new one.',
+      'Two steps for each: under Sign-ins, revoke the old sign-in if it isn’t revoked yet, and make a new one. Then change the rule here so that it names the new one.',
+    'rules.signInsAgain.helpNew':
+      'Two steps for each: make a new sign-in under Sign-ins. Then change the rule here so that it names the new one.',
     'rules.signInsAgain.before':
       '{names}: make a new sign-in before you name them in a rule.',
     'rules.signIn.same':
@@ -6007,6 +6013,10 @@ export default language({
       'The file has {count} more versions, which aren’t shown.',
     'rules.confirm.ends':
       'Confirming ends the sign-ins of {names}, as Pacioli can’t check that they are still theirs. Make them new ones afterwards, then name those in the rules.',
+    'rules.confirm.lapses.one':
+      '{count} request they approved lapses before it posts: it needs a new approval.',
+    'rules.confirm.lapses.other':
+      '{count} requests they approved lapse before they post: each needs a new approval.',
     'rules.confirm.send':
       'Confirm these rules',
     'rules.confirm.done':
@@ -6025,6 +6035,8 @@ export default language({
       'Pacioli can’t check who approved it.',
     'rules.limits.title':
       'What the rules don’t do',
+    'rules.limits.split':
+      'Amounts split over different customers, suppliers or accounts aren’t added up. Nor are a payment and a journal entry, or documents further apart than the days you set. Your agent can add a supplier, so look at new ones.',
     'rules.limits.agent':
       'Your agent can still make drafts and ask for approvals. It never approves and can’t change the rules.',
     'rules.limits.repairs':
@@ -6084,7 +6096,7 @@ export default language({
     'rules.refused.othersNobody':
       'Under the approval rules nobody can approve this now: the owner has to change the rules. Nothing was approved. You can still reject it.',
     'rules.refused.approvedBefore':
-      'This was approved before there were approval rules that cover it. Nothing was posted. It needs a new approval.',
+      'This was approved without the approval rules that now cover it: before there were any, or with an older Pacioli. Nothing was posted. It needs a new approval.',
     'rules.refused.approvedAside':
       'This was approved under approval rules that the owner put aside. Nothing was posted. It needs a new approval.',
     'rules.refused.approvedRevoked':
@@ -6131,6 +6143,10 @@ export default language({
       'Rules {rules} apply: only {people} can approve this.',
     'rules.request.notMet':
       'This was approved, but the approval rules don’t accept that decision now. It can’t post: it needs a new approval.',
+    'rules.request.againTill':
+      'Ask for approval again on its till session page.',
+    'rules.request.againAgent':
+      'Ask your agent to request approval again.',
     'rules.request.changed':
       '{names}: the sign-in isn’t the one the rules know. The owner has to make a new one and name it in the rules.',
     'rules.request.delegate':
@@ -9542,7 +9558,7 @@ export default language({
     'till.session.needsNew':
       'The session’s batch can’t post as it is, so someone has to ask for approval again.',
     'till.session.againHelp':
-      'The session’s batch can no longer post as it is (it changed, was rejected, or was approved with an earlier approver key). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
+      'The session’s batch can no longer post as it is (it changed, was rejected, was approved with an earlier approver key, or the approval rules now ask for another approval). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
     // #21 r33: the till routes (master b4224dc3).
     // r44: the core's default payment methods and unit, in words.
     'till.method.Cash': 'Cash',

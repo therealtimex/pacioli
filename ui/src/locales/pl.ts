@@ -6005,6 +6005,10 @@ export default language({
     'own.reasonLabel': 'Podane uzasadnienie',
     'own.requestAgainText':
       'Przygotowano tutaj, ale Pacioli nie może już sprawdzić tego zatwierdzenia: w tej postaci nic nie zostanie zaksięgowane. Poproś ponownie o zatwierdzenie, a potem zatwierdź nową prośbę.',
+    'own.requestAgainRules':
+      'Przygotowano tutaj i zatwierdzono, ale reguły zatwierdzania wymagają teraz nowego zatwierdzenia. Poproś ponownie o zatwierdzenie; nową prośbę zatwierdzi osoba wskazana w regułach.',
+    'own.requestAgainRevoked':
+      'Przygotowano tutaj i zatwierdzono, ale login, którym to zatwierdzono, został cofnięty. Poproś ponownie o zatwierdzenie; nowa prośba wymaga nowej decyzji.',
     'own.requestAgain': 'Poproś ponownie o zatwierdzenie',
     'own.twoMakers':
       'Ten pakiet przygotowały obie te osoby.',
@@ -6179,7 +6183,7 @@ export default language({
     'rules.form.days':
       'W ciągu ilu dni',
     'rules.form.daysHelp':
-      'Tego samego klienta lub dostawcy. Bez niego: na tym samym koncie bankowym lub kasowym albo tego samego towaru. Dzięki temu dużej płatności nie da się podzielić na małe.',
+      'Tego samego klienta lub dostawcy. Bez niego: na tym samym koncie bankowym lub kasowym albo tego samego towaru. Dzięki temu jednej płatności dla nich nie da się w tych dniach podzielić na kilka małych.',
     'rules.form.who':
       'Kto może zatwierdzać',
     'rules.form.whoHelp':
@@ -6219,7 +6223,9 @@ export default language({
     'rules.signInsAgain.title':
       'Niektóre osoby z reguł nie mogą teraz zatwierdzać',
     'rules.signInsAgain.help':
-      'Dwa kroki dla każdej: na stronie Loginy cofnij stary login i utwórz nowy. Potem zmień tutaj regułę, żeby wskazywała nowy.',
+      'Dwa kroki dla każdej: na stronie Loginy cofnij stary login, jeśli nie jest jeszcze cofnięty, i utwórz nowy. Potem zmień tutaj regułę, żeby wskazywała nowy.',
+    'rules.signInsAgain.helpNew':
+      'Dwa kroki dla każdej: na stronie Loginy utwórz nowy login. Potem zmień tutaj regułę, żeby wskazywała nowy.',
     'rules.signInsAgain.before':
       '{names}: najpierw utwórz nowy login, a potem wskaż go w regule.',
     'rules.signIn.same':
@@ -6338,6 +6344,14 @@ export default language({
       'Wersje w pliku, których tu nie widać: {count}.',
     'rules.confirm.ends':
       'Potwierdzenie kończy loginy osób: {names}, bo Pacioli nie może sprawdzić, czy nadal należą do nich. Potem utwórz im nowe i wskaż je w regułach.',
+    'rules.confirm.lapses.one':
+      '{count} zatwierdzony przez nie wniosek wygaśnie przed zaksięgowaniem: potrzebne nowe zatwierdzenie.',
+    'rules.confirm.lapses.few':
+      '{count} zatwierdzone przez nie wnioski wygasną przed zaksięgowaniem: potrzebne nowe zatwierdzenia.',
+    'rules.confirm.lapses.many':
+      '{count} zatwierdzonych przez nie wniosków wygaśnie przed zaksięgowaniem: potrzebne nowe zatwierdzenia.',
+    'rules.confirm.lapses.other':
+      '{count} zatwierdzonego przez nie wniosku wygaśnie przed zaksięgowaniem: potrzebne nowe zatwierdzenie.',
     'rules.confirm.send':
       'Potwierdź te reguły',
     'rules.confirm.done':
@@ -6356,6 +6370,8 @@ export default language({
       'Pacioli nie może sprawdzić, kto to zatwierdził.',
     'rules.limits.title':
       'Czego reguły nie robią',
+    'rules.limits.split':
+      'Kwoty podzielone między różnych klientów, dostawców lub konta nie są sumowane. Podobnie płatność i zapis w dzienniku oraz dokumenty odległe o więcej dni, niż ustawisz. Twój agent może dodać dostawcę, więc sprawdzaj nowych.',
     'rules.limits.agent':
       'Twój agent nadal może robić szkice i prosić o zatwierdzenie. Nigdy nie zatwierdza i nie może zmienić reguł.',
     'rules.limits.repairs':
@@ -6419,7 +6435,7 @@ export default language({
     'rules.refused.othersNobody':
       'Według reguł zatwierdzania nikt nie może teraz tego zatwierdzić: właściciel musi zmienić reguły. Nic nie zatwierdzono. Nadal możesz to odrzucić.',
     'rules.refused.approvedBefore':
-      'Zatwierdzono to, zanim były reguły zatwierdzania, które to obejmują. Nic nie zaksięgowano. Potrzebne nowe zatwierdzenie.',
+      'Zatwierdzono to bez reguł zatwierdzania, które to teraz obejmują: zanim były reguły albo w starszej wersji Pacioli. Nic nie zaksięgowano. Potrzebne nowe zatwierdzenie.',
     'rules.refused.approvedAside':
       'Zatwierdzono to według reguł, które właściciel odłożył. Nic nie zaksięgowano. Potrzebne nowe zatwierdzenie.',
     'rules.refused.approvedRevoked':
@@ -6474,6 +6490,10 @@ export default language({
       'Obowiązują reguły {rules}: zatwierdzić może tylko {people}.',
     'rules.request.notMet':
       'To zatwierdzono, ale reguły zatwierdzania nie przyjmują teraz tej decyzji. Nie da się tego zaksięgować: potrzebne nowe zatwierdzenie.',
+    'rules.request.againTill':
+      'Poproś ponownie o zatwierdzenie na stronie zmiany.',
+    'rules.request.againAgent':
+      'Poproś agenta, aby ponownie poprosił o zatwierdzenie.',
     'rules.request.changed':
       '{names}: login nie jest tym, który znają reguły. Właściciel musi utworzyć nowy i wskazać go w regułach.',
     'rules.request.delegate':
@@ -10057,7 +10077,7 @@ export default language({
     'till.session.needsNew':
       'Pakietu tej zmiany nie można zaksięgować w obecnej postaci, więc ktoś musi ponownie poprosić o zatwierdzenie.',
     'till.session.againHelp':
-      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się, został odrzucony albo zatwierdzony wcześniejszym kluczem zatwierdzającego). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
+      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się, został odrzucony, zatwierdzono go wcześniejszym kluczem zatwierdzającego albo reguły zatwierdzania wymagają teraz nowego zatwierdzenia). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
     // #21 r33: the till routes (master b4224dc3).
     // r44: the core's default payment methods and unit, in words.
     'till.method.Cash': 'Gotówka',

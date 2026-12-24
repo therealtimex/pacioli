@@ -35,6 +35,7 @@ import {
   rowToBatch,
   rowToItem,
 } from './batches';
+import { openApprovalsOf } from './openApprovals';
 import type { PostingLine } from './postingPreview';
 import type { Judged } from './ruleCounted';
 import { covers } from './ruleCounted';
@@ -79,7 +80,7 @@ export async function rulesPage(fyo: Fyo): Promise<RulesPageView> {
             people: await namedPeople(fyo, state.people),
           }
         : null,
-    toConfirm: await rulesToConfirm(fyo),
+    toConfirm: await toConfirm(fyo),
     mayBeNamed: await mayBeNamed(fyo),
     ownerName: await ownerApproverName(fyo),
     history: none ? [] : await rulesHistory(fyo),
@@ -89,6 +90,15 @@ export async function rulesPage(fyo: Fyo): Promise<RulesPageView> {
     currency: String(fyo.singles.SystemSettings?.currency ?? ''),
     hasTill: await hasTill(fyo),
   };
+}
+
+async function toConfirm(fyo: Fyo): Promise<RulesPageView['toConfirm']> {
+  const shown = await rulesToConfirm(fyo);
+  if (!shown) return null;
+  let lapses = 0;
+  for (const { id } of shown.endsSignIns)
+    lapses += (await openApprovalsOf(fyo, id)).length;
+  return { ...shown, lapses };
 }
 
 const hasTill = async (fyo: Fyo) =>

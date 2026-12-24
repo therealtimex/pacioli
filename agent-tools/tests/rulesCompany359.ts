@@ -9,10 +9,9 @@ import setupInstance from 'setup/setupInstance';
 import { resolveSetupWizardOptions } from 'server/core';
 import test, { Test } from 'tape';
 import { getTestFyo } from 'tests/helpers';
-import { makeCredential } from '../../server/credentials';
+import { confirmRules, makeCredential } from '../../server/credentials';
 import {
   APPROVAL_RULE_SET,
-  confirmApprovalRules,
   rulesToConfirm,
   saveApprovalRules,
 } from '../approvalRules';
@@ -212,7 +211,7 @@ export async function company() {
   const confirm = async (choice?: Any) => {
     const s = (await rulesToConfirm(fyo))!;
     const { version, hash } = s.offered[0] ?? {};
-    return confirmApprovalRules(fyo, {
+    return confirmRules(fyo, {
       choice: choice ?? { version, hash },
       seen: s.seen,
       ...OWNER,

@@ -1608,6 +1608,7 @@ export function canRequestAgain(
     supersededBy?: string | null;
     notCurrent?: unknown[];
     needsSecondApprover?: true;
+    rulesNotMet?: string;
   } | null
 ): boolean {
   if (session.status === 'open' || !session.closedAt) return false;
@@ -1625,6 +1626,8 @@ export function canRequestAgain(
   // Issue 199: one of its makers approved it, and a second approver is
   // required since.
   if (batch.needsSecondApprover) return true;
+  // Issue 359: the approval rules ask for another approval now.
+  if (batch.rulesNotMet) return true;
   return batch.status === 'approved' && (batch.notCurrent?.length ?? 0) > 0;
 }
 

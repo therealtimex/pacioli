@@ -598,7 +598,7 @@ The owner can say who has to approve what. Without rules, everything is as befor
 
 An amount that can't be read counts as above every limit.
 
-**`together`: splitting an amount doesn't get below it** (`agent-tools/ruleTogether.ts`). A document that stays within a rule's amount is added up with others of the rule's kinds that were asked for before it: the same party's, dated **or** asked for within the rule's days. If the sum is above the amount, the rule applies, and `rulesApply` says so in `together` (`sum`, `count`, and the last ten `documents`).
+**`together`: splitting an amount with one party doesn't get below it** (`agent-tools/ruleTogether.ts`). A document that stays within a rule's amount is added up with others of the rule's kinds that were asked for before it: the same party's, dated **or** asked for within the rule's days. If the sum is above the amount, the rule applies, and `rulesApply` says so in `together` (`sum`, `count`, and the last ten `documents`).
 - **In order of request.** A document is never judged with a later one, so nothing approved lapses because of what comes after. A document asked for again after a change is the later one. A batch's documents count in their order.
 - **What counts:** posted, approved and waiting. Not what was rejected, replaced, discarded, lapsed, cancelled or deleted. A document counts once, with the most it was asked for.
 - **Without a party:** a journal entry goes by each bank or cash account in it, a stock movement by each item, always with its whole amount. **An entry that touches no bank or cash account isn't added up.**
@@ -613,7 +613,7 @@ An amount that can't be read counts as above every limit.
 - **Deciding.** Approving is refused for anybody else (`RULE_NOT_MET`, 403), and the request goes on waiting. The approval signs the version of the rules it was judged under (`rulesVersion`, `rulesHash`).
 - **Posting,** in the gate, whatever asks for it. The document is judged again under the rules as they are now (`together` only if they changed since the decision: otherwise the decision's signature says that it was). Otherwise `APPROVAL_RULES_NOT_MET` (409), with a `reason`:
   - `NOT_MET`: approved by somebody the rules don't ask for (they changed since);
-  - `BEFORE_RULES`: approved before there were rules, and one applies now;
+  - `BEFORE_RULES`: approved without the rules (before there were any, or with an older Pacioli), and one applies now;
   - `PUT_ASIDE`: approved under a version that the owner put aside when confirming the rules;
   - `SIGN_IN_REVOKED`: decided with a sign-in after it was revoked.
   Asking again then makes a new request.
@@ -622,7 +622,7 @@ An amount that can't be read counts as above every limit.
 
 **A sign-in the rules know.** Whoever a rule has ever named is held to the sign-in it was named with, for every document. If the row was changed outside Pacioli, or today's approver key didn't sign it, that person decides nothing (`FORBIDDEN`, `SIGN_IN_CHANGED`) until the owner revokes it and makes a new one. Everybody else goes on.
 
-**While the rules can't be trusted** (`APPROVAL_RULES_UNVERIFIED`: the file's rules were changed, removed or put back outside Pacioli, or the approver key was replaced), nothing is approved, posted or confirmed until the owner confirms which rules apply. Drafting, asking, reading and rejecting go on. If today's key verifies no version at all, the confirmation also ends every named sign-in that this key didn't sign, as nothing says whose it is: those people need new ones.
+**While the rules can't be trusted** (`APPROVAL_RULES_UNVERIFIED`: the file's rules were changed, removed or put back outside Pacioli, or the approver key was replaced), nothing is approved, posted or confirmed until the owner confirms which rules apply. Drafting, asking, reading and rejecting go on. If today's key verifies no version at all, the confirmation also revokes every named sign-in that this key didn't sign, as nothing says whose it is, in the same transaction: it is refused from then on, what it approved and hasn't posted lapses (`APPROVER_REVOKED`), and each is recorded as a `credential_revoke`. The page says whose, and how many approvals (`endsSignIns`, `lapses`). Those people need new sign-ins.
 
 **An older company file put back** has older rules, or none. So Pacioli keeps the version it last ran a company with beside the company file (`approval-rules.json`, readable by the owner's account only, no key in it; `agent-tools/keptRules.ts`, `server/rulesMemory.ts`). When the file doesn't have that version, or the copy can't be read, the rules are unverified as above.
 - **The owner chooses** the file's version, the copy's, or types them in. The choice becomes a new version of the file, and then the new copy. If the copy can't be written (`RULES_COPY_NOT_WRITTEN`), nothing is approved yet, and the owner is asked again.
