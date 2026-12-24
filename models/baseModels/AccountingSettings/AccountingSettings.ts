@@ -21,6 +21,7 @@ import {
 } from 'models/einvoice/symbol';
 import { InventorySettings } from 'models/inventory/InventorySettings';
 import { calendarDateString } from 'models/posting/postingContent';
+import { PASSKEY_SETTINGS } from 'models/passkeySettings';
 import { ModelNameEnum } from 'models/types';
 import { createDiscountAccount } from 'setup/setupInstance';
 import { getCountryInfo } from 'utils/misc';
@@ -83,6 +84,7 @@ export class AccountingSettings extends Doc {
     await super.beforeSync();
     await this.guardLockDate();
     await this.guardEInvoiceSymbol();
+    await this.guardPasskeySettings();
     if (this.requirePostingApproval) {
       return;
     }
@@ -127,6 +129,28 @@ export class AccountingSettings extends Doc {
       this.fyo
         .t`Books Closed Until is set by an approver, with a reason, and recorded in the audit log; it cannot be changed here.`
     );
+  }
+
+  /**
+   * Issue 360: where approvals are signed, and what the passkeys hang on, are
+   * the owner's, each set by an act of its own that writes past this model.
+   * Any other change is refused, so no form and no tool can move them.
+   */
+  async guardPasskeySettings() {
+    const stored = await this.fyo.db.getSingleValues(
+      ...PASSKEY_SETTINGS.map((fieldname) => ({
+        fieldname,
+        parent: this.schemaName,
+      }))
+    );
+    for (const fieldname of PASSKEY_SETTINGS) {
+      const before = stored.find((r) => r.fieldname === fieldname)?.value;
+      if ((this.get(fieldname) || null) !== (before || null))
+        throw new ValidationError(
+          this.fyo
+            .t`Only the owner changes how approvals are signed on a device, in the approval settings.`
+        );
+    }
   }
 
   /**

@@ -1,0 +1,95 @@
+{
+  "name": "ApproverChange",
+  "label": "Approver Change",
+  "naming": "manual",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Id",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "route",
+      "label": "Route",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "member",
+      "label": "What It Changes",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "old",
+      "label": "Before (JSON)",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "new",
+      "label": "After (JSON)",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "proposedBy",
+      "label": "Proposed By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "proposedAt",
+      "label": "Proposed At",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "decidedAt",
+      "label": "Decided At",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "passkey",
+      "label": "Passkey",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "passkeyStatement",
+      "label": "What the Passkey Signed (JSON)",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "passkeyAssertion",
+      "label": "The Passkey's Signature (JSON)",
+      "fieldtype": "Text",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["member", "status", "proposedBy", "proposedAt"],
+  "keywordFields": ["name", "member", "proposedBy"]
+}

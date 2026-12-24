@@ -19,6 +19,7 @@
  *   cashiers' (TillCashier): digest emptied (no token hashes to '') and
  *   revoked (WHATIF_COPY), the
  *   rows kept so what links to them still reads; CredentialRead emptied.
+ * - Passkeys (issue 360), what waits for one, and where they sign: removed.
  * - E-invoicing (VN, #114) unset: provider, environment, template, series
  *   and the start date. SG InvoiceNow prepares files and sends nothing, so
  *   the Peppol id stays.
@@ -31,6 +32,7 @@ import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import type BetterSqlite3 from 'better-sqlite3';
+import { PASSKEY_SETTINGS, PASSKEY_TABLES } from 'models/passkeySettings';
 import { sqlite, WHATIF_MARKER_TABLE } from './check';
 
 export const COPY_FILE = 'whatif.db';
@@ -64,6 +66,7 @@ export interface Scrubbed {
   approverCredentials: number;
   cashiers: number;
   credentialReads: number;
+  passkeys: number;
   einvoiceSettings: number;
   approvalsLapsed: number;
   batchesLapsed: number;
@@ -227,6 +230,14 @@ function scrub(db: Db, now: string): Scrubbed {
   const credentialReads = tables.has('CredentialRead')
     ? db.prepare('DELETE FROM "CredentialRead"').run().changes
     : 0;
+  const cleared = PASSKEY_TABLES.map((table) =>
+    tables.has(table) ? db.prepare(`DELETE FROM "${table}"`).run().changes : 0
+  );
+  db.prepare(
+    `DELETE FROM "SingleValue" WHERE "parent" = 'AccountingSettings' AND "fieldname" IN (${PASSKEY_SETTINGS.map(
+      () => '?'
+    ).join(', ')})`
+  ).run(...PASSKEY_SETTINGS);
   const einvoiceSettings = db
     .prepare(
       `DELETE FROM "SingleValue" WHERE "parent" = 'AccountingSettings' AND "fieldname" IN (${EINVOICE_FIELDS.map(
@@ -270,6 +281,8 @@ function scrub(db: Db, now: string): Scrubbed {
     approverCredentials,
     cashiers,
     credentialReads,
+    // The passkeys themselves, the first of the tables.
+    passkeys: cleared[0],
     einvoiceSettings,
     approvalsLapsed,
     batchesLapsed,

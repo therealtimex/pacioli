@@ -124,6 +124,9 @@ import SCorpStatedFigure from './app/SCorpStatedFigure.json';
 import TaxDepreciationFigure from './app/TaxDepreciationFigure.json';
 import ApproverKey from './app/ApproverKey.json';
 import ApprovalRuleSet from './app/ApprovalRuleSet.json';
+import ApproverPasskey from './app/ApproverPasskey.json';
+import ApproverChange from './app/ApproverChange.json';
+import PasskeyChallenge from './app/PasskeyChallenge.json';
 import ApproverCredential from './app/ApproverCredential.json';
 import CredentialRead from './app/CredentialRead.json';
 import AgentApprovalEvent from './app/AgentApprovalEvent.json';
@@ -347,6 +350,10 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   TaxDepreciationFigure as Schema,
   ApproverKey as Schema,
   ApprovalRuleSet as Schema,
+  // Issue 360: passkeys, the changes that wait for one, and what was asked.
+  ApproverPasskey as Schema,
+  ApproverChange as Schema,
+  PasskeyChallenge as Schema,
   ApproverCredential as Schema,
   CredentialRead as Schema,
   AgentApprovalEvent as Schema,

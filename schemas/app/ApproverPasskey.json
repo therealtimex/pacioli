@@ -1,0 +1,133 @@
+{
+  "name": "ApproverPasskey",
+  "label": "Approver Passkey",
+  "naming": "manual",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Id",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "credentialId",
+      "label": "Passkey Id",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverCredential",
+      "label": "Whose Sign-in",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "chain",
+      "label": "The Chain's Id",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "rpId",
+      "label": "The Passkeys' Name",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "publicKey",
+      "label": "Public Key",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "algorithm",
+      "label": "Algorithm",
+      "fieldtype": "Int",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "backupEligible",
+      "label": "Can Be on More Devices",
+      "fieldtype": "Check",
+      "readOnly": true,
+      "default": false
+    },
+    {
+      "fieldname": "backupState",
+      "label": "Is on More Devices",
+      "fieldtype": "Check",
+      "readOnly": true,
+      "default": false
+    },
+    {
+      "fieldname": "signCount",
+      "label": "Signature Count",
+      "fieldtype": "Int",
+      "readOnly": true,
+      "default": 0
+    },
+    {
+      "fieldname": "deviceName",
+      "label": "Device",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "addedAt",
+      "label": "Added At",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "addedBy",
+      "label": "Added By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "addedWith",
+      "label": "Added With",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "addProof",
+      "label": "Proof (JSON)",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "revokedAt",
+      "label": "Revoked At",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "revokedBy",
+      "label": "Revoked By",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["deviceName", "addedAt", "addedBy", "revokedAt"],
+  "keywordFields": ["name", "deviceName", "addedBy"]
+}

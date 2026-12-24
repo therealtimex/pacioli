@@ -5,6 +5,11 @@ import { AccountingLedgerEntry } from './baseModels/AccountingLedgerEntry/Accoun
 import { AuditRecord } from './baseModels/AuditRecord/AuditRecord';
 import { PurchasePaymentAnswer } from './regionalModels/vn/PurchasePaymentAnswer';
 import { ApprovalRuleSet } from './baseModels/ApprovalRuleSet/ApprovalRuleSet';
+import {
+  ApproverChange,
+  ApproverPasskey,
+  PasskeyChallenge,
+} from './baseModels/ApproverPasskey/ApproverPasskey';
 import { ControlFindingAnswer } from './baseModels/ControlFindingAnswer/ControlFindingAnswer';
 import { ControlSignOff } from './baseModels/ControlSignOff/ControlSignOff';
 import { FixedAssetMatch } from './baseModels/FixedAssetMatch/FixedAssetMatch';
@@ -88,6 +93,9 @@ export const models = {
   AccountingLedgerEntry,
   AccountingSettings,
   ApprovalRuleSet,
+  ApproverChange,
+  ApproverPasskey,
+  PasskeyChallenge,
   AuditRecord,
   ControlFindingAnswer,
   ControlSignOff,

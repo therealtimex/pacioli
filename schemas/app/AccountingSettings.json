@@ -303,6 +303,46 @@
       "fieldtype": "Check",
       "default": false,
       "hidden": true
+    },
+    {
+      "fieldname": "approvalOrigin",
+      "label": "Address of the Approval Pages",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "hidden": true,
+      "description": "Issue 360: the owner's, set in one act of theirs. No other write of it goes through the settings."
+    },
+    {
+      "fieldname": "approvalRpId",
+      "label": "The Passkeys' Name",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "hidden": true,
+      "description": "Issue 360: the owner's, set in one act of theirs. No other write of it goes through the settings."
+    },
+    {
+      "fieldname": "approvalProxyCert",
+      "label": "The Web Server's Certificate",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "hidden": true,
+      "description": "Issue 360: the owner's, set in one act of theirs. No other write of it goes through the settings."
+    },
+    {
+      "fieldname": "passkeyChainId",
+      "label": "The Passkeys' Chain",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "hidden": true,
+      "description": "Issue 360: the owner's, set in one act of theirs. No other write of it goes through the settings."
+    },
+    {
+      "fieldname": "recoveryPublicKey",
+      "label": "The Recovery Code's Public Key",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "hidden": true,
+      "description": "Issue 360: the owner's, set in one act of theirs. No other write of it goes through the settings."
     }
   ],
   "quickEditFields": [

@@ -58,7 +58,6 @@
  * Read from the file at each use, never cached: a cache would miss a change
  * of the file's bytes made outside Pacioli.
  */
-import { MIN_APP_VERSION, RUNNING } from 'backend/database/neededVersion';
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
@@ -68,7 +67,6 @@ import {
   namedRulesVersions,
 } from 'models/posting/approvalRulesNamed';
 import { ModelNameEnum } from 'models/types';
-import { Version } from 'utils/version';
 import { OWNER, parseRules, savedRules } from './approvalRuleShape';
 import {
   AGENT_APPROVAL,
@@ -96,6 +94,7 @@ import {
   recordApproverAction,
 } from './selfApproval';
 import { countMoneyOnce } from './ruleMoneyOnce';
+import { needVersion } from './needVersion';
 import { countRequests } from './ruleTogether';
 import type {
   ApprovalRule,
@@ -1225,20 +1224,7 @@ export const RULES_NEED = '0.4.55';
  * (backend/database/neededVersion.ts). Never lowered, also not when the owner
  * takes all rules away: the decisions made under them stay.
  */
-async function needVersionWithRules(fyo: Fyo) {
-  const rows = await fyo.db.getSingleValues({
-    fieldname: MIN_APP_VERSION,
-    parent: ModelNameEnum.SystemSettings,
-  });
-  const had = rows[0]?.value ? String(rows[0].value) : '0.0.0';
-  // Before the release is numbered, this very version has to open it again.
-  const needs = Version.gt(RULES_NEED, RUNNING) ? RUNNING : RULES_NEED;
-  if (!Version.gt(needs, had)) return;
-  await fyo.db.update(ModelNameEnum.SystemSettings, {
-    [MIN_APP_VERSION]: needs,
-  });
-  await fyo.singles.SystemSettings?.set(MIN_APP_VERSION, needs);
-}
+const needVersionWithRules = (fyo: Fyo) => needVersion(fyo, RULES_NEED);
 
 /** Writes a version and its approver action, both signed. */
 async function write(

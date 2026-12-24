@@ -1,0 +1,58 @@
+{
+  "name": "PasskeyChallenge",
+  "label": "Passkey Challenge",
+  "naming": "manual",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Id",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "challenge",
+      "label": "Challenge",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "statementHash",
+      "label": "Hash of the Statement",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "subject",
+      "label": "What It Is For",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverCredential",
+      "label": "Whose Sign-in",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "expiresAt",
+      "label": "Expires At",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "usedAt",
+      "label": "Used At",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["subject", "expiresAt", "usedAt"],
+  "keywordFields": ["name", "subject"]
+}

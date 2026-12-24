@@ -179,6 +179,38 @@ test('setup: a Vietnamese company on file, e-invoicing on, sign-ins, open and us
     einvoiceTemplate: '1',
     einvoiceFrom: '2026-04-01',
   } as never);
+  // Issue 360: a passkey, a change that waits for one, and where they sign.
+  await fyo.doc
+    .getNewDoc('ApproverPasskey', {
+      name: 'PK-0001',
+      credentialId: 'c3ludGhldGlj',
+      approverCredential: 'owner',
+      chain: 'chain-1',
+      rpId: 'approve.example.test',
+      publicKey: 'c3ludGhldGlj',
+      algorithm: -7,
+      addedAt: '2026-03-01T00:00:00.000Z',
+      addedBy: 'Owner (synthetic)',
+      addedWith: 'first',
+      actionId: 'APA-0001',
+      addProof: '{}',
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc('ApproverChange', {
+      name: 'ACH-0001',
+      route: '/rules',
+      member: 'rules',
+      reason: 'synthetic',
+      proposedBy: 'Owner (synthetic)',
+      proposedAt: '2026-03-01T00:00:00.000Z',
+      status: 'pending',
+    })
+    .sync();
+  await fyo.db.update('AccountingSettings', {
+    approvalRpId: 'approve.example.test',
+    recoveryPublicKey: 'c3ludGhldGlj',
+  });
   // An approval pending, one approved and unused, one approved and used.
   const pending = await draftJe('100');
   await write('request_approval', {
@@ -362,6 +394,21 @@ test('create_whatif: a copy in the company folder, marked, private, scrubbed; th
     ],
     'sign-ins: no digest, revoked WHATIF_COPY; credential reads gone'
   );
+  t.deepEqual(
+    [file, dbPath].map((f) => [
+      query(f, 'SELECT count(*) AS n FROM ApproverPasskey')[0].n,
+      query(f, 'SELECT count(*) AS n FROM ApproverChange')[0].n,
+      query(
+        f,
+        "SELECT count(*) AS n FROM SingleValue WHERE parent = 'AccountingSettings' AND fieldname IN ('approvalRpId','recoveryPublicKey') AND value IS NOT NULL"
+      )[0].n,
+    ]),
+    [
+      [0, 0, 0],
+      [1, 1, 2],
+    ],
+    'issue 360: no passkeys in the copy; the books keep theirs'
+  );
   const lapsed = query(
     file,
     "SELECT approval, referenceType, code FROM AgentApprovalEvent WHERE kind = 'lapsed' ORDER BY approval"
@@ -389,6 +436,7 @@ test('create_whatif: a copy in the company folder, marked, private, scrubbed; th
       approverCredentials: 1,
       cashiers: 1,
       credentialReads: 1,
+      passkeys: 1,
       einvoiceSettings: 4,
       approvalsLapsed: 2,
       batchesLapsed: 2,

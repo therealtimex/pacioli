@@ -114,6 +114,10 @@ export enum ModelNameEnum {
   TillCashier = 'TillCashier',
   // #95: named approvers and viewers, and their recorded reads.
   ApprovalRuleSet = 'ApprovalRuleSet',
+  // Issue 360: passkeys on the approvers' own devices.
+  ApproverPasskey = 'ApproverPasskey',
+  ApproverChange = 'ApproverChange',
+  PasskeyChallenge = 'PasskeyChallenge',
   ApproverCredential = 'ApproverCredential',
   CredentialRead = 'CredentialRead',
   TillSession = 'TillSession',
