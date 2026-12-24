@@ -1375,6 +1375,8 @@ export default language({
     'single.currentSame': 'Không đổi từ khi yêu cầu ({status})',
     'single.currentChanged':
       'ĐÃ THAY ĐỔI sau yêu cầu ({status}); phê duyệt sẽ bị từ chối',
+    'single.currentNotCovered':
+      'Yêu cầu không còn áp dụng cho chứng từ ({status}); cần yêu cầu duyệt lại',
     'single.currentMissing': 'Chứng từ không còn tồn tại',
 
     'decide.title': 'Quyết định của bạn',
@@ -9261,6 +9263,21 @@ export default language({
       'Nội dung đã duyệt không thay đổi, nên phê duyệt lô vẫn còn hiệu lực. Hãy đề nghị agent mở lại tài khoản rồi ghi sổ. Hoặc đề nghị agent hủy chứng từ nháp: khi đó cả lô hết hiệu lực, các chứng từ còn lại cần yêu cầu duyệt mới.',
     'disabled.whatPending':
       'Không thể phê duyệt khi tài khoản đang ngừng sử dụng. Hãy đề nghị agent mở lại tài khoản, hoặc sửa chứng từ nháp.',
+    // Issue 354: why a request no longer covers its document.
+    'staleCause.title':
+      'Yêu cầu này không còn áp dụng cho chứng từ',
+    'staleCause.titleBatch':
+      'Số chứng từ lô này không còn áp dụng: {count}',
+    'staleCause.askedBeforeNumbers':
+      'không ai sửa chứng từ. Yêu cầu được lập trước bản v0.4.49, còn nay phê duyệt bao gồm cả ký hiệu và số hóa đơn GTGT.',
+    'staleCause.numbersNotCovered':
+      'yêu cầu chưa bao gồm ký hiệu và số hóa đơn GTGT. Yêu cầu được lập trước bản v0.4.49, hoặc ký hiệu và số được nhập sau đó.',
+    'staleCause.accountRateMoved':
+      'không ai sửa chứng từ. Dòng không ghi tỷ giá được tính theo tỷ giá của tài khoản, và các bút toán ghi sổ sau khi yêu cầu đã làm tỷ giá đó thay đổi.',
+    'staleCause.askAgain':
+      'Yêu cầu này không dùng được nữa. Agent có thể yêu cầu bạn duyệt lại.',
+    'staleCause.askAgainBatch':
+      'Lô sẽ dừng ở đó. Agent có thể yêu cầu duyệt lại các chứng từ còn lại.',
     'cantPost.title':
       'Ghi sổ sẽ dừng lại: hàng hoặc giá trị của hàng không còn đủ',
     'cantPost.titlePending':
@@ -9302,6 +9319,24 @@ export default language({
       'Hãy đề nghị agent ghi sổ rồi hủy chứng từ nháp: sau khi việc ghi sổ bị từ chối, chứng từ nháp có thể hủy được và phê duyệt hết hiệu lực.',
     'cantPost.invoice.approvedBatch':
       'Hãy đề nghị agent ghi sổ lô rồi hủy chứng từ nháp: sau khi việc ghi sổ bị từ chối, chứng từ nháp có thể hủy được. Khi đó cả lô hết hiệu lực, các chứng từ còn lại cần yêu cầu duyệt mới.',
+    // Issue 354: an entry's lines in another currency.
+    // Issue 354 (Product/UX): why, in the reader's language.
+    'cantPost.entryWhy.moreThanBalance':
+      '{account}: dòng này là {amount}, nhiều hơn số dư {available} của tài khoản theo các bút toán đã ghi sổ. Nếu còn thiếu một bút toán trước đó hoặc bút toán đó vẫn là bản nháp, phải ghi sổ bút toán đó trước. Nếu không, hãy đề nghị agent nhập tỷ giá cho cả dòng.',
+    'cantPost.entryWhy.laterEntries':
+      '{account} đã có bút toán đến ngày {latest}. Một dòng bằng {currency} ngày {date} sẽ làm thay đổi tỷ giá đã dùng cho các bút toán đó: với tài khoản này, bút toán phải được ghi sổ theo thứ tự ngày.',
+    'cantPost.entryWhy.noGainAccount':
+      'bút toán có lãi tỷ giá, nhưng công ty chưa có tài khoản để ghi khoản này. Hãy đề nghị agent chọn tài khoản trong thiết lập kế toán.',
+    'cantPost.entryWhy.noLossAccount':
+      'bút toán có lỗ tỷ giá, nhưng công ty chưa có tài khoản để ghi khoản này. Hãy đề nghị agent chọn tài khoản trong thiết lập kế toán.',
+    'cantPost.entry.pendingSingle':
+      'Hãy đề nghị agent xử lý theo lý do nêu trên, hoặc từ chối. Nếu sau đó bút toán hoặc số tiền thay đổi, agent sẽ yêu cầu bạn duyệt lại.',
+    'cantPost.entry.pendingBatch':
+      'Hãy đề nghị agent xử lý theo lý do nêu trên, hoặc từ chối cả lô. Nếu sau đó bút toán hoặc số tiền thay đổi, agent sẽ yêu cầu duyệt lại cả lô.',
+    'cantPost.entry.approvedSingle':
+      'Hãy đề nghị agent xử lý theo lý do nêu trên. Nếu sau đó bút toán hoặc số tiền thay đổi, phê duyệt này không còn áp dụng cho bút toán và agent sẽ yêu cầu bạn duyệt lại.',
+    'cantPost.entry.approvedBatch':
+      'Hãy đề nghị agent xử lý theo lý do nêu trên. Nếu sau đó bút toán hoặc số tiền thay đổi, phê duyệt này không còn áp dụng cho bút toán và agent sẽ yêu cầu duyệt lại các chứng từ chưa ghi sổ.',
     'cantPost.openBatch': 'Mở lô {batch} để quyết định',
     'cantPost.before':
       'Số chứng từ vẫn ghi sổ trước chứng từ này: {count}. Ghi sổ dừng ở đó; các chứng từ sau không được ghi sổ.',
@@ -10351,6 +10386,8 @@ export default language({
     'inbox.new': 'Tạo mới',
     'inbox.changedSingle':
       'Chứng từ này đã thay đổi sau yêu cầu. Phê duyệt sẽ bị từ chối; hãy yêu cầu agent gửi lại.',
+    'inbox.notCovered':
+      'Yêu cầu này không còn áp dụng cho chứng từ. Nếu duyệt sẽ bị từ chối; hãy đề nghị agent yêu cầu lại.',
     'inbox.atTill': 'tại quầy',
     'inbox.daysAgo.other': '{count} ngày trước',
     'inbox.posted': 'Đã ghi sổ {posted}/{documents}',

@@ -61,6 +61,7 @@ import {
 import type { DirectionCorrected, SignatureCheck } from './approvals';
 import { currentSubmittingBatch, findBatchItemFor, getBatch } from './batches';
 import { AgentToolError } from './errors';
+import { StaleCause, staleCauseWords } from './staleCause';
 import { einvoiceMovedWords } from './einvoiceApproval';
 import { postingOf, postsDifferentlyError as stale } from './postingPreview';
 import { returnsMovedSentence, returnsMovedSince } from './returnsMoved';
@@ -472,6 +473,7 @@ function batchRefusal(
       } | null;
       einvoiceMoved?: string[];
       directionCorrected?: DirectionCorrected | null;
+      cause?: StaleCause | null;
     }[];
   },
   currentHash: string,
@@ -589,6 +591,8 @@ function batchRefusal(
           ? `What its e-invoice prints moved since: ${einvoiceMovedWords(
               moved
             )}. Request it again for what it prints now.`
+          : unedited.cause
+          ? `${staleCauseWords(unedited.cause)}. Request it again.`
           : "Likely cause: an earlier document of the batch isn't posted yet, or another posting of the same item came first (another batch, a back-dated receipt). Post the batch in order, or request it again."
       } Nothing was posted.`,
       {
@@ -598,6 +602,7 @@ function batchRefusal(
         unedited: true,
         ...(d ? { difference: d } : {}),
         ...(moved.length ? { einvoiceMoved: moved } : {}),
+        ...(unedited.cause ? { staleCause: unedited.cause } : {}),
         currentContentHash: currentHash,
       }
     );

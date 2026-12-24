@@ -1421,6 +1421,8 @@ export default language({
     'single.currentSame': 'Unchanged since the request ({status})',
     'single.currentChanged':
       'CHANGED since the request ({status}); approving will be refused',
+    'single.currentNotCovered':
+      'No longer covered by the request ({status}); it has to be asked for again',
     'single.currentMissing': 'The document no longer exists',
 
     'decide.title': 'Your decision',
@@ -9458,6 +9460,21 @@ export default language({
       'Nothing approved has changed, so the batch’s approval still holds. Ask the agent to enable the account again, then post. Or ask it to discard the draft: the whole batch then lapses, and its other documents need a new request.',
     'disabled.whatPending':
       'Approving is refused while the account is disabled. Ask the agent to enable it again, or to change the draft.',
+    // Issue 354: why a request no longer covers its document.
+    'staleCause.title':
+      'This request no longer covers the document',
+    'staleCause.titleBatch':
+      'No longer covered by this batch: {count}',
+    'staleCause.askedBeforeNumbers':
+      'nobody edited it. It was asked for before v0.4.49, and an approval now also covers the VAT invoice’s series and number.',
+    'staleCause.numbersNotCovered':
+      'the request doesn’t cover the VAT invoice’s series and number. It was asked for before v0.4.49, or they were entered afterwards.',
+    'staleCause.accountRateMoved':
+      'nobody edited it. A line without a rate goes at its account’s rate, and entries posted since the request changed that rate.',
+    'staleCause.askAgain':
+      'This request can no longer be used. Your agent can ask you again.',
+    'staleCause.askAgainBatch':
+      'The batch stops there. Your agent can ask again for the documents still open.',
     'cantPost.title':
       'Posting would stop: the goods or their value are no longer there',
     'cantPost.titlePending':
@@ -9499,6 +9516,24 @@ export default language({
       'Ask your agent to submit it and then to discard the draft: once the submit is refused, the draft can be discarded, and the approval lapses.',
     'cantPost.invoice.approvedBatch':
       'Ask your agent to submit the batch and then to discard the draft: once the submit is refused, the draft can be discarded. The whole batch then lapses, and its other documents need a new request.',
+    // Issue 354: an entry's lines in another currency.
+    // Issue 354 (Product/UX): why, in the reader's language.
+    'cantPost.entryWhy.moreThanBalance':
+      '{account}: the line is for {amount}, more than the account’s balance of {available} in the posted entries. If an earlier entry is missing or still a draft, that one has to be posted first. Otherwise, ask your agent to give the exchange rate for the whole line.',
+    'cantPost.entryWhy.laterEntries':
+      '{account} has entries up to {latest}. A line in {currency} dated {date} would change the rate those were posted at: entries on such an account have to be posted in the order of their dates.',
+    'cantPost.entryWhy.noGainAccount':
+      'it has an exchange gain, and the company has no account for that. Ask your agent to set one in the accounting settings.',
+    'cantPost.entryWhy.noLossAccount':
+      'it has an exchange loss, and the company has no account for that. Ask your agent to set one in the accounting settings.',
+    'cantPost.entry.pendingSingle':
+      'Ask your agent to put it right as the reason says, or reject it. If the entry or its amounts change then, your agent asks you again.',
+    'cantPost.entry.pendingBatch':
+      'Ask your agent to put it right as the reason says, or reject the batch. If the entry or its amounts change then, your agent asks again for the whole batch.',
+    'cantPost.entry.approvedSingle':
+      'Ask your agent to put it right as the reason says. If the entry or its amounts change then, this approval no longer covers it, and your agent asks you again.',
+    'cantPost.entry.approvedBatch':
+      'Ask your agent to put it right as the reason says. If the entry or its amounts change then, this approval no longer covers it, and your agent asks again for the documents not posted yet.',
     'cantPost.openBatch': 'Open batch {batch} to decide it',
     'cantPost.before':
       'Documents that still post before it: {count}. Posting stops there; nothing after it posts.',
@@ -10568,6 +10603,8 @@ export default language({
     'inbox.new': 'New',
     'inbox.changedSingle':
       'This document changed since the request. Approving will be refused; ask the agent to request again.',
+    'inbox.notCovered':
+      'This request no longer covers the document. Approving will be refused; ask the agent to request again.',
     'inbox.atTill': 'at the till',
     'inbox.daysAgo.one': '{count} day ago',
     'inbox.daysAgo.other': '{count} days ago',

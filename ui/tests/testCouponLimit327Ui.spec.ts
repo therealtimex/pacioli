@@ -28,7 +28,7 @@ import { batchStopText, refusalText } from '../src/lib/ownDraft';
 import { tillRefusalText } from '../src/lib/useTillSend';
 import { batchApproveBlockers, batchRow, changedItems } from '../src/lib/view';
 import { mountPage, settle } from './sfc';
-import { globalsNow, takeBack } from './takeBack';
+import { globalsAtLoad, takeBack } from './takeBack';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -52,7 +52,7 @@ const short = (o: Partial<CouponShort> = {}): CouponShort => ({
   ...o,
 });
 
-const before = globalsNow();
+const before = globalsAtLoad();
 if (typeof navigator === 'undefined')
   Object.defineProperty(globalThis, 'navigator', {
     configurable: true,

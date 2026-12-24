@@ -2,19 +2,21 @@
 /**
  * Issue 215: the documents of a request that posting would refuse now, each
  * with the server's reason (English, as everywhere, but for a missing
- * discount account, issue 254, worded here), and what can be done
+ * discount account, issue 254, and an entry in another currency, issue 354,
+ * worded here), and what can be done
  * (lib/view.ts cantPostWarning). Read each time the page loads, so it goes
  * once they can post again. One reason in the page's stop (ApprovalStop).
  */
 import { computed } from 'vue';
 import {
   cantPostWarning,
+  cantPostWhy,
   DISCOUNT_ACCOUNT_MISSING,
   type CantPost,
   type Lapse,
 } from '../lib/view';
 import { documentTypeName } from '../lib/docTypes';
-import { t } from '../lib/session';
+import { session, t } from '../lib/session';
 
 const props = defineProps<{
   /** The approval or batch: its stored status and its effective state. */
@@ -55,6 +57,11 @@ const warning = computed(() =>
           v-if="i.code === DISCOUNT_ACCOUNT_MISSING && i.discount"
           data-test="cant-post-why"
           >{{ t('cantPost.discountWhy', { amount: i.discount }) }}</span
+        >
+        <span
+          v-else-if="cantPostWhy(i, session.lang)"
+          data-test="cant-post-why"
+          >{{ cantPostWhy(i, session.lang) }}</span
         >
         <span v-else lang="en" data-test="cant-post-why">{{ i.message }}</span>
       </li>

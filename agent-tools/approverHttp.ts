@@ -2379,6 +2379,8 @@ interface StaleWhy {
   /** task d113: a cooperative's income distribution out of date. */
   distributionStale?: unknown;
   notCurrent?: { status: string }[];
+  /** Issue 354: a proven cause; two of them say nobody edited the draft. */
+  staleCause?: string;
 }
 
 /**
@@ -2386,11 +2388,17 @@ interface StaleWhy {
  * close gone out of date (core r125/r126): a single whose draft still
  * matches, posts the same and kept its prices, with `closingStale`; a
  * batch whose every out-of-date item is a close ('close out of date',
- * core r125b). Anything else stale is "Changed since request".
+ * core r125b). Issue 354: and a single nobody edited, whose cause is known
+ * (staleCause.ts). Anything else stale is "Changed since request".
  */
 export function outOfDateOnly(r: StaleWhy): boolean {
   if (r.notCurrent?.length)
     return r.notCurrent.every((i) => i.status === 'close out of date');
+  if (
+    r.staleCause === 'ASKED_BEFORE_NUMBERS' ||
+    r.staleCause === 'ACCOUNT_RATE_MOVED'
+  )
+    return true;
   return (
     // task d113: an income distribution whose books moved is out of date
     // the same way (its rows are as requested; posting would refuse it).

@@ -684,6 +684,11 @@ export interface ApprovalView {
    */
   roundedApart?: { difference: string };
   postsToDisabled?: PostsToDisabledView[];
+  /**
+   * Issue 354: why this waiting or approved request no longer covers its
+   * draft, when its contents prove it (staleCause.ts). Read each time.
+   */
+  staleCause?: StaleCause;
   /** Issue 215: why posting would refuse it now. Read each time, unsigned. */
   cantPost?: CantPostView[];
   /**
@@ -1681,6 +1686,15 @@ export interface ControlFindingView {
   reason: { en: string; vi: string };
 }
 
+/** Issue 354 (staleCause.ts): the causes a request's contents can prove. */
+export type StaleCause =
+  /** Asked before v0.4.49; the VAT invoice's series and number are new. */
+  | 'ASKED_BEFORE_NUMBERS'
+  /** As above, or they were entered after the request: it can't be told. */
+  | 'NUMBERS_NOT_COVERED'
+  /** A line without a rate goes at its account's rate, which moved. */
+  | 'ACCOUNT_RATE_MOVED';
+
 /** Issue 215: a draft under review that posting would refuse now. */
 export interface CantPostView {
   schemaName: string;
@@ -1696,6 +1710,19 @@ export interface CantPostView {
   code?: string;
   /** DISCOUNT_ACCOUNT_MISSING: the discount, formatted. */
   discount?: string;
+  /**
+   * Issue 354: what a journal entry's `message` says, when the page has its
+   * own words for it (`why`); amounts are plain decimals of `currency`.
+   */
+  facts?: {
+    why: string;
+    account?: string;
+    currency?: string;
+    amount?: string;
+    available?: string;
+    date?: string;
+    latest?: string;
+  };
 }
 
 /** Issue 281: a later document whose cost counted the one to be cancelled. */
@@ -1873,6 +1900,8 @@ export interface BatchView {
    */
   roundedApart?: { difference: string };
   postsToDisabled?: PostsToDisabledView[];
+  /** Issue 354: as an approval's `staleCause`, by document. */
+  staleCauses?: { schemaName: string; name: string; cause: StaleCause }[];
   /** Issue 215: the unposted ones posting would refuse now, and why. */
   cantPost?: CantPostView[];
   /** Issue 258: its documents at 8 % after that rate ended. Display only. */

@@ -18,7 +18,7 @@ import type { Lang } from '../src/lib/i18n';
 import { mountPage, settle } from './sfc';
 import type { TestNode } from './sfc';
 import { pageTimers } from './pageTimers';
-import { globalsNow, takeBack } from './takeBack';
+import { globalsAtLoad, takeBack } from './takeBack';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -84,7 +84,7 @@ const pricedAt = (grandTotal: string) => ({
 const A = (v: string) => amt(v, 'VND').replace(/\s+/g, ' ').trim();
 const timers = pageTimers();
 
-const before = globalsNow();
+const before = globalsAtLoad();
 if (typeof navigator === 'undefined')
   Object.defineProperty(globalThis, 'navigator', {
     configurable: true,

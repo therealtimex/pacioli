@@ -38,6 +38,21 @@ export function globalsNow(): GlobalsBefore {
   };
 }
 
+/**
+ * `globalsNow` for a spec that asks while it is loaded and puts a window up
+ * only in its tests. Another file of the shard can have its own up at that
+ * moment; the harness (tests/harness/isolate.ts) takes it away before this
+ * spec's tests, so it isn't one to find again after them.
+ */
+export function globalsAtLoad(): GlobalsBefore {
+  return {
+    ...globalsNow(),
+    window: false,
+    localStorage: false,
+    sessionStorage: false,
+  };
+}
+
 /** Signed out, the language and the globals as before: the spec's last test. */
 export function takeBack(
   t: test.Test,

@@ -25,6 +25,7 @@ import { memberAgreementOf } from './linePurpose';
 import { openingBeside } from './openings';
 import type {
   BilledAgainView,
+  CantPostView,
   KeptVatView,
   OpeningBesideView,
   PartOfInvoiceView,
@@ -112,6 +113,7 @@ import {
   assertWouldCancel,
   assertWouldPost,
 } from './postingTrial';
+import { entryRefusal, EntryRefusal } from './entryPostable';
 import {
   assertInvoiceApprovable,
   assertInvoiceRequestable,
@@ -152,6 +154,12 @@ import {
   roundedApart,
 } from './postingPreview';
 import { canonical } from './store';
+import {
+  savedBefore,
+  staleCause,
+  StaleCause,
+  staleCauseWords,
+} from './staleCause';
 import {
   DriftLine,
   pricingDrift,
@@ -634,9 +642,20 @@ export function returnOf(
     : {};
 }
 
-/** Issue 254: what a page words an invoice's `cantPost` from. */
-export const cantPostCode = (r: InvoiceRefusal | null | undefined) =>
-  r ? { code: r.code, ...(r.discount ? { discount: r.discount } : {}) } : {};
+/** Issues 254, 354: what a page words a `cantPost` with a code from. */
+export const cantPostCode = (
+  r:
+    | { code: string; discount?: string; facts?: CantPostView['facts'] }
+    | null
+    | undefined
+) =>
+  r
+    ? {
+        code: r.code,
+        ...(r.discount ? { discount: r.discount } : {}),
+        ...(r.facts ? { facts: r.facts } : {}),
+      }
+    : {};
 
 /**
  * Issue 215: what deciding answers for a draft posting would refuse now,
@@ -1671,6 +1690,10 @@ export async function describeApproval(
   // Issue 254: the same for an invoice, changed since or not: an account
   // removed since the request changes its content too.
   let invoiceRefused: InvoiceRefusal | null = null;
+  // Issue 354: the same of an entry's lines in another currency.
+  let entryRefused: EntryRefusal | null = null;
+  // Issue 354: why a waiting or approved request no longer covers its draft.
+  let because: StaleCause | null = null;
   // verifier-2 r61 note 1, lead r58: as a batch's detail does, name a
   // disabled account the draft would post to before Post (same field and
   // shape as describeBatch's postsToDisabled). Only for a current, unposted
@@ -1768,6 +1791,16 @@ export async function describeApproval(
       (a.status === 'pending' || a.status === 'approved') &&
       documentStatus === 'Draft';
     const open = current && undone;
+    if (
+      !current &&
+      !a.consumedAt &&
+      (a.status === 'pending' || a.status === 'approved')
+    )
+      because = staleCause(
+        a,
+        content,
+        await savedBefore(fyo, a.schemaName, a.name, a.requestedAt)
+      );
     // Issue 215: and what the request asks (#63): goods a later outflow took
     // are refused only at posting, not when its cost is read.
     // Goods that are gone also move the cost, so it reads as changed too.
@@ -1776,6 +1809,7 @@ export async function describeApproval(
       refusedNow ??=
         (await outflowRefusal(doc)) ?? (await quantityRefusal(doc));
     if (checkPosting && undone) invoiceRefused = await invoiceRefusal(doc);
+    if (checkPosting && open) entryRefused = await entryRefusal(doc);
     if (checkPosting && open) {
       const accounts = await disabledPostingAccounts(doc);
       if (accounts.length)
@@ -1952,15 +1986,18 @@ export async function describeApproval(
     ...(distributionStale ? { distributionStale } : {}),
     ...(restrictionRelease ? { restrictionRelease } : {}),
     ...(fundTransfer ? { fundTransfer } : {}),
-    ...((invoiceRefused || refusedNow) && !events.lapsed
+    ...(because ? { staleCause: because } : {}),
+    ...((invoiceRefused || entryRefused || refusedNow) && !events.lapsed
       ? {
           cantPost: [
             {
               schemaName: a.schemaName,
               name: a.name,
-              message: invoiceRefused?.message ?? (refusedNow as string),
+              message:
+                (invoiceRefused ?? entryRefused)?.message ??
+                (refusedNow as string),
               ...returnOf(a.snapshot),
-              ...cantPostCode(invoiceRefused),
+              ...cantPostCode(invoiceRefused ?? entryRefused),
             },
           ],
         }
@@ -3696,6 +3733,15 @@ export async function findCurrentApproval(
     returnsMovedSentence(
       args.doc ? await returnsMovedSince(args.doc, stale.requestedAt) : null
     );
+  // Issue 354: nor when the contents say it themselves.
+  const cause =
+    moved || einvoiceMoved.length
+      ? null
+      : staleCause(
+          stale,
+          currentContent,
+          await savedBefore(fyo, schemaName, name, stale.requestedAt)
+        );
   throw new AgentToolError(
     'APPROVAL_STALE',
     `${schemaName} ${name} would not ${verb} what approval ${stale.id} (${
@@ -3704,12 +3750,14 @@ export async function findCurrentApproval(
       0,
       12
     )}…, the document as it would post now is ${currentHash.slice(0, 12)}…${
-      moved
+      moved || cause
         ? ''
         : ' (the draft was edited, or master data such as a Tax template changed)'
     }.${einvoiceMovedSentence(
       einvoiceMoved
-    )}${moved} Call request_approval again for the current content. ${nothing}`,
+    )}${moved}${
+      cause ? ` ${staleCauseWords(cause)}.` : ''
+    } Call request_approval again for the current content. ${nothing}`,
     {
       ...base,
       approvalId: stale.id,
@@ -3717,6 +3765,7 @@ export async function findCurrentApproval(
       approvalContentHash: stale.contentHash,
       ...(einvoiceMoved.length ? { einvoiceMoved } : {}),
       ...(direction ? { directionCorrected: direction } : {}),
+      ...(cause ? { staleCause: cause } : {}),
     }
   );
 }

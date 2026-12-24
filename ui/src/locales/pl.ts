@@ -1537,6 +1537,8 @@ export default language({
     'single.currentSame': 'Bez zmian od wniosku ({status})',
     'single.currentChanged':
       'ZMIENIONY od wniosku ({status}); zatwierdzenie zostanie odrzucone',
+    'single.currentNotCovered':
+      'Wniosek nie obejmuje już dokumentu ({status}); trzeba poprosić o zatwierdzenie ponownie',
     'single.currentMissing': 'Dokument już nie istnieje',
 
     'decide.title': 'Twoja decyzja',
@@ -9967,6 +9969,21 @@ export default language({
       'Nic z tego, co zatwierdzono, się nie zmieniło, więc zatwierdzenie partii nadal obowiązuje. Poproś agenta o ponowne włączenie konta, a potem zaksięguj. Albo poproś go o odrzucenie wersji roboczej: wygasa wtedy cała partia, a jej pozostałe dokumenty wymagają nowego wniosku.',
     'disabled.whatPending':
       'Zatwierdzenie jest odrzucane, dopóki konto jest wyłączone. Poproś agenta o ponowne włączenie konta albo o zmianę wersji roboczej.',
+    // Issue 354: why a request no longer covers its document.
+    'staleCause.title':
+      'Ten wniosek nie obejmuje już dokumentu',
+    'staleCause.titleBatch':
+      'Nieobjęte już tym pakietem: {count}',
+    'staleCause.askedBeforeNumbers':
+      'nikt go nie edytował. Wniosek złożono przed wersją v0.4.49, a zatwierdzenie obejmuje teraz także serię i numer faktury VAT.',
+    'staleCause.numbersNotCovered':
+      'wniosek nie obejmuje serii i numeru faktury VAT. Złożono go przed wersją v0.4.49 albo wpisano je później.',
+    'staleCause.accountRateMoved':
+      'nikt go nie edytował. Wiersz bez kursu jest liczony po kursie swojego konta, a zapisy zaksięgowane po złożeniu wniosku zmieniły ten kurs.',
+    'staleCause.askAgain':
+      'Tego wniosku nie można już użyć. Agent może poprosić Cię ponownie.',
+    'staleCause.askAgainBatch':
+      'Pakiet zatrzyma się w tym miejscu. Agent może ponownie poprosić o zatwierdzenie pozostałych dokumentów.',
     'cantPost.title':
       'Księgowanie się zatrzyma: towaru lub jego wartości już nie ma',
     'cantPost.titlePending':
@@ -10008,6 +10025,24 @@ export default language({
       'Poproś agenta o zaksięgowanie, a potem o odrzucenie wersji roboczej: gdy księgowanie zostanie odrzucone, wersję roboczą można odrzucić, a zatwierdzenie wygasa.',
     'cantPost.invoice.approvedBatch':
       'Poproś agenta o zaksięgowanie pakietu, a potem o odrzucenie wersji roboczej: gdy księgowanie zostanie odrzucone, wersję roboczą można odrzucić. Wygasa wtedy cały pakiet, a jego pozostałe dokumenty wymagają nowego wniosku.',
+    // Issue 354: an entry's lines in another currency.
+    // Issue 354 (Product/UX): why, in the reader's language.
+    'cantPost.entryWhy.moreThanBalance':
+      '{account}: wiersz jest na {amount}, czyli więcej niż saldo konta {available} w zaksięgowanych zapisach. Jeśli brakuje wcześniejszego zapisu albo jest on nadal szkicem, trzeba go najpierw zaksięgować. W przeciwnym razie poproś agenta o podanie kursu wymiany dla całego wiersza.',
+    'cantPost.entryWhy.laterEntries':
+      '{account} ma zapisy do {latest}. Wiersz w {currency} z datą {date} zmieniłby kurs, po którym je zaksięgowano: zapisy na takim koncie trzeba księgować w kolejności dat.',
+    'cantPost.entryWhy.noGainAccount':
+      'zapis ma dodatnią różnicę kursową, a firma nie ma na nią konta. Poproś agenta o ustawienie go w ustawieniach księgowych.',
+    'cantPost.entryWhy.noLossAccount':
+      'zapis ma ujemną różnicę kursową, a firma nie ma na nią konta. Poproś agenta o ustawienie go w ustawieniach księgowych.',
+    'cantPost.entry.pendingSingle':
+      'Poproś agenta o poprawienie tego zgodnie z podanym powodem albo odrzuć wniosek. Jeśli zapis lub jego kwoty się zmienią, agent poprosi Cię ponownie.',
+    'cantPost.entry.pendingBatch':
+      'Poproś agenta o poprawienie tego zgodnie z podanym powodem albo odrzuć pakiet. Jeśli zapis lub jego kwoty się zmienią, agent ponownie poprosi o zatwierdzenie całego pakietu.',
+    'cantPost.entry.approvedSingle':
+      'Poproś agenta o poprawienie tego zgodnie z podanym powodem. Jeśli zapis lub jego kwoty się zmienią, to zatwierdzenie przestanie go obejmować i agent poprosi Cię ponownie.',
+    'cantPost.entry.approvedBatch':
+      'Poproś agenta o poprawienie tego zgodnie z podanym powodem. Jeśli zapis lub jego kwoty się zmienią, to zatwierdzenie przestanie go obejmować i agent ponownie poprosi o zatwierdzenie dokumentów jeszcze niezaksięgowanych.',
     'cantPost.openBatch': 'Otwórz pakiet {batch}, aby o nim zdecydować',
     'cantPost.before':
       'Dokumenty, które jeszcze się zaksięgują przed nim: {count}. Księgowanie zatrzyma się na nim; żaden następny się nie zaksięguje.',
@@ -11099,6 +11134,8 @@ export default language({
     'inbox.new': 'Utwórz',
     'inbox.changedSingle':
       'Ten dokument zmienił się od wniosku. Zatwierdzenie zostanie odrzucone; poproś agenta o nowy wniosek.',
+    'inbox.notCovered':
+      'Ten wniosek nie obejmuje już dokumentu. Zatwierdzenie zostanie odrzucone; poproś agenta o ponowny wniosek.',
     'inbox.atTill': 'przy kasie',
     'inbox.daysAgo.one': '{count} dzień temu',
     'inbox.daysAgo.few': '{count} dni temu',

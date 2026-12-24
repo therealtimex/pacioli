@@ -72,11 +72,31 @@ import {
 import { remarkDate, remarkNumber, remarkPair } from 'utils/remarks';
 import { REMARK_WORDS } from 'utils/remarkWords';
 
+/** What a refusal's words say, for a page that words them per language. */
+export type ForeignRefusalFacts =
+  | {
+      why: 'moreThanBalance';
+      account: string;
+      currency: string;
+      amount: string;
+      available: string;
+    }
+  | {
+      why: 'laterEntries';
+      account: string;
+      currency: string;
+      date: string;
+      latest: string;
+    }
+  | { why: 'noGainAccount' | 'noLossAccount' };
+
 export class ForeignCurrencyError extends ValidationError {
   code: string;
-  constructor(code: string, message: string) {
+  facts?: ForeignRefusalFacts;
+  constructor(code: string, message: string, facts?: ForeignRefusalFacts) {
     super(message);
     this.code = code;
+    this.facts = facts;
     this.name = 'ForeignCurrencyError';
   }
 }
@@ -786,7 +806,11 @@ async function exchangeAccount(
   if (!account) {
     throw new ForeignCurrencyError(
       'EXCHANGE_ACCOUNT_MISSING',
-      `Set ${field} in Accounting Settings to post exchange differences.`
+      `Set ${field} in Accounting Settings to post exchange differences.`,
+      {
+        why:
+          field === 'exchangeGainAccount' ? 'noGainAccount' : 'noLossAccount',
+      }
     );
   }
 
@@ -1008,7 +1032,14 @@ function postMoves(
           `${line.account!}: the line is for ${shown(amount)}, more than ` +
             `the account's balance of ${shown(available)} in the posted ` +
             `entries. If an earlier entry is missing or still a draft, post ` +
-            `it first. Otherwise give exchangeRate, the rate of the whole line.`
+            `it first. Otherwise give exchangeRate, the rate of the whole line.`,
+          {
+            why: 'moreThanBalance',
+            account: line.account!,
+            currency,
+            amount: String(amount.round(currencyDecimals(currency))),
+            available: String(available.round(currencyDecimals(currency))),
+          }
         );
       }
 
@@ -1189,7 +1220,8 @@ export async function assertForeignLinesInDateOrder(
       `${entry.name ?? 'Journal entry'}: ${later.account} has entries up to ` +
         `${later.latest}; a ${later.currency} line dated ` +
         `${later.date} would change the book rate they were posted at. Post ` +
-        `foreign-currency entries in date order per account.`
+        `foreign-currency entries in date order per account.`,
+      { why: 'laterEntries', ...later }
     );
   }
 }

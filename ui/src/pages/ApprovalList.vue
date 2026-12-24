@@ -412,7 +412,10 @@ const ageOf = (r: InboxListRow) => {
 const badgeShown = (r: InboxListRow) => r.shown !== 'pending';
 /** S4: a changed single, waiting, gets the batch's refusal line too. */
 const changedSingle = (r: InboxListRow) =>
-  r.kind === 'single' && r.status === 'pending' && r.shown === 'stale';
+  r.kind === 'single' &&
+  r.status === 'pending' &&
+  // Issue 354: out of date for a known cause: it's refused too.
+  (r.shown === 'stale' || (r.shown === 'outOfDate' && !!r.staleCause));
 /** S4: an owner's till closing is "at the till", not "drafted in the UI". */
 const draftedWords = (r: InboxListRow) =>
   r.overview.kind === 'tillSession' || isCashierWho(r.draftedBy)
@@ -846,7 +849,11 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
                   ⚠
                   {{
                     changedSingle(r)
-                      ? t('inbox.changedSingle')
+                      ? t(
+                          r.staleCause
+                            ? 'inbox.notCovered'
+                            : 'inbox.changedSingle'
+                        )
                       : t('batch.notCurrent', { count: r.notCurrent })
                   }}
                 </p>

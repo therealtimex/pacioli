@@ -10,12 +10,12 @@ import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
 import * as shared from '../src/lib/session';
 import { mountPage, settle, waitFor } from './sfc';
-import { globalsNow, takeBack } from './takeBack';
+import { globalsAtLoad, takeBack } from './takeBack';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 const src = (p: string) => path.resolve(__dirname, '../src', p);
-const before = globalsNow();
+const before = globalsAtLoad();
 before.lang = shared.session.lang;
 if (typeof navigator === 'undefined')
   Object.defineProperty(globalThis, 'navigator', {

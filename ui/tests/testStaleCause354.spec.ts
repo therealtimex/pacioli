@@ -1,0 +1,198 @@
+/**
+ * Issue 354: a request that no longer covers its document says why when the
+ * server knows (staleCause), and an entry in another currency posting would
+ * refuse doesn't say that it will post. Synthetic data.
+ */
+import path from 'path';
+import test from 'tape';
+import { translate } from '../src/lib/i18n';
+import { session } from '../src/lib/session';
+import {
+  approvalOutOfDate,
+  cantPostWarning,
+  cantPostWhy,
+  foreignLinesState,
+  staleCauseKey,
+} from '../src/lib/view';
+import type { CantPost, StaleCause } from '../src/lib/view';
+import { renderSfc } from './sfc';
+
+const LANGS = ['en', 'vi', 'pl'] as const;
+const CAUSES: StaleCause[] = [
+  'ASKED_BEFORE_NUMBERS',
+  'NUMBERS_NOT_COVERED',
+  'ACCOUNT_RATE_MOVED',
+];
+const entry: CantPost = {
+  schemaName: 'JournalEntry',
+  name: 'JV-1002',
+  message: 'the line is for 60.00 USD, more than SERVER WORDS',
+  code: 'EXCHANGE_RATE_REQUIRED',
+};
+const said = async (file: string, props: Record<string, unknown>) =>
+  (await renderSfc(path.resolve(__dirname, '../src/components', file), props))
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+
+test('354: an entry has its own way out, not an invoice’s', (t) => {
+  for (const [status, state] of [
+    ['pending', 'pending'],
+    ['approved', 'approved'],
+  ])
+    for (const [kind, key] of [
+      ['Single', 'Single'],
+      ['Batch', 'Batch'],
+      ['Till', 'Batch'],
+    ] as const) {
+      const w = cantPostWarning({ status }, [entry], kind)!;
+      t.same(w.keys, [`cantPost.entry.${state}${key}`], `${status}, ${kind}`);
+      t.equal(
+        w.title,
+        status === 'pending' ? 'cantPost.titlePending' : 'cantPost.titleAny',
+        'and a title that names no goods'
+      );
+      for (const lang of LANGS)
+        t.notEqual(translate(lang, w.keys[0]), w.keys[0], `${lang}: worded`);
+    }
+  const both = cantPostWarning(
+    { status: 'approved' },
+    [entry, { schemaName: 'Shipment', name: 'SHPM-1', message: 'gone' }],
+    'Batch'
+  )!;
+  t.same(
+    both.keys,
+    ['cantPost.approvedBatch', 'cantPost.entry.approvedBatch'],
+    'beside goods: both ways out'
+  );
+  t.equal(both.title, 'cantPost.titleAny', 'under the general title');
+  t.end();
+});
+
+test('354: why an entry can’t post, in the reader’s language', async (t) => {
+  const facts = {
+    why: 'moreThanBalance',
+    account: '1121-1 USD thử',
+    currency: 'USD',
+    amount: '1260.5',
+    available: '20',
+  };
+  const all: [CantPost['facts'], string[]][] = [
+    [facts, ['1121-1 USD thử', 'USD']],
+    [
+      {
+        why: 'laterEntries',
+        account: '1121-1 USD thử',
+        currency: 'USD',
+        date: '2026-07-05',
+        latest: '2026-07-10',
+      },
+      ['1121-1 USD thử', 'USD'],
+    ],
+    [{ why: 'noGainAccount' }, []],
+    [{ why: 'noLossAccount' }, []],
+  ];
+  const was = session.lang;
+  for (const lang of LANGS) {
+    session.lang = lang;
+    for (const [f, has] of all) {
+      const why = cantPostWhy({ facts: f }, lang)!;
+      t.notOk(/[{}]|cantPost\.|exchangeRate|undefined/.test(why), why);
+      for (const x of has) t.ok(why.includes(x), `${lang}: ${x}`);
+      if (lang !== 'en')
+        t.notEqual(why, cantPostWhy({ facts: f }, 'en'), `${lang}: its own`);
+      const page = await said('CantPostNow.vue', {
+        record: { status: 'pending' },
+        items: [{ ...entry, facts: f }],
+      });
+      t.ok(page.includes(why.replace(/\s+/g, ' ')), `${lang}: on the page`);
+      t.notOk(page.includes('SERVER WORDS'), 'and not the server’s');
+    }
+  }
+  t.same(
+    LANGS.map((lang) =>
+      ['1,260.50', '1.260,50', '1260,50'].findIndex((n) =>
+        cantPostWhy({ facts }, lang)!.includes(`${n} USD`)
+      )
+    ),
+    [0, 1, 2],
+    'amounts as each language writes them'
+  );
+  t.ok(cantPostWhy({ facts: all[1][0] }, 'pl')!.includes('10.07.2026'));
+  for (const f of [undefined, { why: 'another' }]) {
+    t.equal(cantPostWhy({ facts: f }, 'vi'), null);
+    const page = await said('CantPostNow.vue', {
+      record: { status: 'pending' },
+      items: [{ ...entry, facts: f }],
+    });
+    t.ok(page.includes('SERVER WORDS'), 'a reason without words of its own');
+  }
+  session.lang = was;
+  t.end();
+});
+
+test('354: "It will post at" only for a request that can post', (t) => {
+  t.equal(foreignLinesState('approved', false), 'will', 'one that can');
+  t.equal(
+    foreignLinesState('approved', false, true),
+    'would',
+    'one that can’t'
+  );
+  t.equal(foreignLinesState('pending', false, true), 'would', 'waiting: too');
+  t.equal(foreignLinesState('approved', true, true), 'posted', 'posted: did');
+  t.end();
+});
+
+test('354: the badge says "Out of date" only when nobody edited it', (t) => {
+  const a = { effectiveStatus: 'stale', current: false } as never as Parameters<
+    typeof approvalOutOfDate
+  >[0];
+  t.same(
+    [undefined, ...CAUSES].map((staleCause) =>
+      approvalOutOfDate({ ...a, staleCause })
+    ),
+    [false, true, false, true],
+    'not without a cause, nor when it may have been entered since'
+  );
+  t.notOk(
+    approvalOutOfDate({
+      ...a,
+      effectiveStatus: 'lapsed',
+      staleCause: CAUSES[0],
+    }),
+    'nor in another state'
+  );
+  t.end();
+});
+
+test('354: the note, for one document and for a batch', async (t) => {
+  const was = session.lang;
+  for (const lang of LANGS) {
+    session.lang = lang;
+    const say = (k: string, p?: Record<string, string | number>) =>
+      translate(lang, k, p);
+    for (const cause of CAUSES) {
+      const one = await said('StaleCauseNote.vue', { cause });
+      t.equal(
+        one.toLowerCase(),
+        `${say('staleCause.title')} ${say(staleCauseKey(cause))} ${say(
+          'staleCause.askAgain'
+        )}`.toLowerCase(),
+        `${lang}, ${cause}: what, why, what next`
+      );
+    }
+    const items = Array.from({ length: 21 }, (_, i) => ({
+      schemaName: 'JournalEntry',
+      name: `JV-${i + 1}`,
+      cause: 'ACCOUNT_RATE_MOVED',
+    }));
+    const batch = await said('StaleCauseNote.vue', { items });
+    t.ok(batch.includes(say('staleCause.titleBatch', { count: 21 })), 'counts');
+    t.ok(batch.includes('JV-20') && !batch.includes('JV-21'), 'names 20');
+    t.ok(batch.endsWith(say('staleCause.askAgainBatch')), 'what next');
+  }
+  session.lang = was;
+  t.end();
+});

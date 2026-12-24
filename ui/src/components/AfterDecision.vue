@@ -26,7 +26,10 @@ const props = defineProps<{
   documents: number;
   effectiveStatus: string;
   draftedBy?: string | null;
-  /** ui r187: approved, but it can't post as it stands (vatWrongSide). */
+  /**
+   * Approved, but it can't post as it stands, as the page's stop says
+   * (ui r187: vatWrongSide; issue 354: any reason to refuse it now).
+   */
   cantPost?: boolean;
   /** The decision was already recorded (a replay): said after the line. */
   replayed?: boolean;

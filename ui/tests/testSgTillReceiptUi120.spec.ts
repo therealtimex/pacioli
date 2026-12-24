@@ -45,7 +45,7 @@ import { LANGUAGES } from '../src/locales';
 import type { Receipt, SgReceipt } from '../src/lib/till';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
-import { globalsNow, takeBack } from './takeBack';
+import { globalsAtLoad, takeBack } from './takeBack';
 
 const LANGS: Lang[] = ['en', 'vi', 'pl'];
 const RECEIPT = path.resolve(
@@ -56,7 +56,7 @@ const CLOSE = path.resolve(__dirname, '../src/pages/TillClose.vue');
 
 // Each spec file runs alone in its tape process (#55): the real session,
 // what it found taken back at its end.
-const before = globalsNow();
+const before = globalsAtLoad();
 if (typeof navigator === 'undefined')
   Object.defineProperty(globalThis, 'navigator', {
     configurable: true,

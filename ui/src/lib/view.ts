@@ -6,7 +6,15 @@
  * Kept free of Vue and the DOM so `yarn test` can check it under Node.
  */
 import type { RestrictionReleaseFacts } from './restrictions';
-import { currencyDecimals, sumUnits, toUnits, unitsToString } from './money';
+import { formatDay, translate } from './i18n';
+import type { Lang } from './i18n';
+import {
+  currencyDecimals,
+  formatAmount,
+  sumUnits,
+  toUnits,
+  unitsToString,
+} from './money';
 import {
   isStockSchema,
   stockLines,
@@ -350,14 +358,17 @@ export interface ForeignLines {
 }
 /**
  * Whether a foreign line's other amount is posted, will be, or would have
- * been (rejected, replaced, or no longer what the draft posts).
+ * been (rejected, replaced, no longer what the draft posts, or, issue 354,
+ * refused if it posted now).
  */
 export function foreignLinesState(
   status: string | null | undefined,
-  posted: boolean
+  posted: boolean,
+  cantPost = false
 ): 'will' | 'posted' | 'would' {
   if (posted) return 'posted';
-  return ['pending', 'approved', 'partly-posted'].includes(status ?? '')
+  return !cantPost &&
+    ['pending', 'approved', 'partly-posted'].includes(status ?? '')
     ? 'will'
     : 'would';
 }
@@ -460,6 +471,22 @@ export interface SubmitRefusal {
   message: string | null;
 }
 
+/** Issue 354 (staleCause.ts): the causes a request's contents can prove. */
+export type StaleCause =
+  /** Asked before v0.4.49; the VAT invoice's series and number are new. */
+  | 'ASKED_BEFORE_NUMBERS'
+  /** As above, or they were entered after the request: it can't be told. */
+  | 'NUMBERS_NOT_COVERED'
+  /** A line without a rate goes at its account's rate, which moved. */
+  | 'ACCOUNT_RATE_MOVED';
+
+const STALE_CAUSE_KEYS: Record<StaleCause, string> = {
+  ASKED_BEFORE_NUMBERS: 'staleCause.askedBeforeNumbers',
+  NUMBERS_NOT_COVERED: 'staleCause.numbersNotCovered',
+  ACCOUNT_RATE_MOVED: 'staleCause.accountRateMoved',
+};
+export const staleCauseKey = (cause: StaleCause) => STALE_CAUSE_KEYS[cause];
+
 /**
  * r45 (agent-dev r42, master 5dce90ba): an unposted document that posts to
  * an account disabled since it was approved. Not stale (its content and
@@ -476,11 +503,22 @@ export interface CantPost {
   returnAgainst?: string;
   /**
    * Issue 254: DISCOUNT_ACCOUNT_MISSING, RETURN_PAST_INVOICE or
-   * INVOICE_SOURCE_GONE; absent for goods (issue 215).
+   * INVOICE_SOURCE_GONE; issue 354: a journal entry's, EXCHANGE_RATE_REQUIRED
+   * say; absent for goods (issue 215).
    */
   code?: string;
   /** DISCOUNT_ACCOUNT_MISSING: the discount, formatted. */
   discount?: string;
+  /** Issue 354: what `message` says about an entry (cantPostWhy). */
+  facts?: {
+    why: string;
+    account?: string;
+    currency?: string;
+    amount?: string;
+    available?: string;
+    date?: string;
+    latest?: string;
+  };
 }
 export interface PostsToDisabled {
   schemaName: string;
@@ -570,6 +608,8 @@ export interface Batch {
   submitRefusals?: SubmitRefusal[];
   /** r45: unposted items that post to an account disabled since. */
   postsToDisabled?: PostsToDisabled[];
+  /** Issue 354: the ones it no longer covers, where the cause is known. */
+  staleCauses?: { schemaName: string; name: string; cause: StaleCause }[];
   /** Issue 215: what posting would refuse now, and why; read each time. */
   cantPost?: CantPost[];
   /** Issue 258: its documents with 8 % VAT after that rate ended. */
@@ -1020,6 +1060,8 @@ export interface Approval {
    * round gives it on a single approval's detail).
    */
   postsToDisabled?: PostsToDisabled[];
+  /** Issue 354: why it no longer covers its draft, when that is known. */
+  staleCause?: StaleCause;
   /** Issue 215: what posting would refuse now, and why; read each time. */
   cantPost?: CantPost[];
   /**
@@ -1646,27 +1688,67 @@ export function cantPostWarning(
   // give no code.
   const discount = items.some((i) => i.code === DISCOUNT_ACCOUNT_MISSING);
   const goods = items.some((i) => !i.code);
+  // Issue 354: an entry's lines in another currency.
+  const ofEntry = (i: CantPost) => i.schemaName === 'JournalEntry' && !!i.code;
+  const entry = items.some(ofEntry);
   const invoice = items.some(
-    (i) => i.code && i.code !== DISCOUNT_ACCOUNT_MISSING
+    (i) => i.code && i.code !== DISCOUNT_ACCOUNT_MISSING && !ofEntry(i)
   );
   const keys = [
     ...(goods ? [`cantPost.${state}${kind}`] : []),
     ...(discount ? [`cantPost.discount${kind}`] : []),
     ...(invoice ? [`cantPost.invoice.${state}${kind}`] : []),
+    // A till's batch holds no such entry.
+    ...(entry
+      ? [`cantPost.entry.${state}${kind === 'Till' ? 'Batch' : kind}`]
+      : []),
     // The other ways out say it themselves; a till's batch asks again for
     // the same documents, so rejecting it is no way out.
-    ...(discount && !goods && !invoice && pending && kind !== 'Till'
+    ...(discount &&
+    !goods &&
+    !invoice &&
+    !entry &&
+    pending &&
+    kind !== 'Till'
       ? [`cantPost.reject${kind}`]
       : []),
   ];
   const title = pending
     ? 'cantPost.titlePending'
-    : goods && !discount && !invoice
+    : goods && !discount && !invoice && !entry
     ? 'cantPost.title'
-    : discount && !goods && !invoice
+    : discount && !goods && !invoice && !entry
     ? 'cantPost.titleDiscount'
     : 'cantPost.titleAny';
   return { title, key: keys[0], keys, items };
+}
+
+const ENTRY_WHY = [
+  'moreThanBalance',
+  'laterEntries',
+  'noGainAccount',
+  'noLossAccount',
+];
+/**
+ * Issue 354 (Product/UX): why an entry in another currency can't post now, in
+ * the reader's language; null for a reason that has only the server's words.
+ */
+export function cantPostWhy(
+  { facts }: Pick<CantPost, 'facts'>,
+  lang: Lang
+): string | null {
+  if (!facts || !ENTRY_WHY.includes(facts.why)) return null;
+  const { why, account = '', currency = '' } = facts;
+  const money = (v?: string) =>
+    `${formatAmount(v, currencyDecimals(currency), lang)} ${currency}`;
+  return translate(lang, `cantPost.entryWhy.${why}`, {
+    account,
+    currency,
+    amount: money(facts.amount),
+    available: money(facts.available),
+    date: formatDay(lang, facts.date ?? ''),
+    latest: formatDay(lang, facts.latest ?? ''),
+  });
 }
 
 /**
@@ -1770,14 +1852,18 @@ export const approvalOutOfDate = (
     | 'current'
     | 'postsDifferently'
     | 'pricingDrift'
+    | 'staleCause'
   >
 ) =>
   a.effectiveStatus === 'stale' &&
-  // task d113: an income distribution out of date is out of date too.
-  (!!a.closingStale || !!a.distributionStale) &&
-  a.current !== false &&
-  !a.postsDifferently &&
-  !a.pricingDrift?.length;
+  // Issue 354: nobody edited it, and the server knows what moved.
+  (a.staleCause === 'ASKED_BEFORE_NUMBERS' ||
+    a.staleCause === 'ACCOUNT_RATE_MOVED' ||
+    // task d113: an income distribution out of date is out of date too.
+    ((!!a.closingStale || !!a.distributionStale) &&
+      a.current !== false &&
+      !a.postsDifferently &&
+      !a.pricingDrift?.length));
 /** ui r167: a batch stale only through year-end closes out of date. */
 export const batchOutOfDate = (
   b: Pick<Batch, 'effectiveStatus' | 'notCurrent'>
@@ -1956,6 +2042,8 @@ export interface ListRow {
    * out of date; its badge reads "Out of date", not "Changed since request".
    */
   outOfDate: boolean;
+  /** Issue 354: a single's `staleCause`. */
+  staleCause?: StaleCause;
   /** Its draft was discarded after a refused submit: it posts nothing. */
   lapsed: boolean;
   /** #87 S3-4: a newer request for the same document (singles only). */
@@ -2037,6 +2125,7 @@ export function approvalRow(a: Approval): ListRow {
     notCurrent: 0,
     closesStale: a.status === 'pending' && a.closingStale ? 1 : 0,
     outOfDate: approvalOutOfDate(a),
+    ...(a.staleCause ? { staleCause: a.staleCause } : {}),
     lapsed: isLapsed(a),
     askedAgainAs: a.askedAgainAs ?? null,
   };

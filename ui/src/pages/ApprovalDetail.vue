@@ -83,6 +83,7 @@ import {
   stopReasons,
 } from '../lib/approvalStop';
 import CantPostNow from '../components/CantPostNow.vue';
+import StaleCauseNote from '../components/StaleCauseNote.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
 import OrderConfirmCard from '../components/OrderConfirmCard.vue';
 import BudgetConfirmCard from '../components/BudgetConfirmCard.vue';
@@ -381,7 +382,10 @@ const stopShown = computed(() => {
     unbalancedDocs: Boolean(imbalance.value),
     lapsed: Boolean(a.lapsed),
     vatWrongSide: Boolean(a.vatWrongSide),
-    changed: (s === 'differs' && Boolean(a.postsDifferently)) || s === 'pricing',
+    changed:
+      (s === 'differs' && Boolean(a.postsDifferently)) ||
+      s === 'pricing' ||
+      Boolean(a.staleCause),
     closeStale:
       s === 'closing' || (s === 'distribution' && Boolean(a.distributionStale)),
     cantPost: Boolean(cantPostWarning(a, a.cantPost, 'Single')),
@@ -765,6 +769,11 @@ usePageTitle(() =>
             <p v-else-if="r === 'vatWrongSide'" data-test="vat-wrong-side">
               {{ vatSideWords }}
             </p>
+            <!-- Issue 354: nobody edited it: say what moved. -->
+            <StaleCauseNote
+              v-else-if="r === 'changed' && approval.staleCause"
+              :cause="approval.staleCause"
+            />
             <SignedPostingStop
               v-else-if="r === 'changed' || r === 'closeStale'"
               :approval="approval"
@@ -1228,7 +1237,8 @@ usePageTitle(() =>
               :state="
                 foreignLinesState(
                   approval.effectiveStatus ?? approval.status,
-                  Boolean(approval.posted)
+                  Boolean(approval.posted),
+                  Boolean(approval.cantPost?.length)
                 )
               "
               :cancel="approval.action === 'cancel'"
@@ -1331,9 +1341,12 @@ usePageTitle(() =>
                 </dd>
                 <dd v-else class="text-status-danger-fg font-semibold">
                   {{
-                    t('single.currentChanged', {
-                      status: approval.documentStatus,
-                    })
+                    t(
+                      approval.staleCause
+                        ? 'single.currentNotCovered'
+                        : 'single.currentChanged',
+                      { status: approval.documentStatus }
+                    )
                   }}
                 </dd>
               </div>
@@ -1361,7 +1374,7 @@ usePageTitle(() =>
               :documents="1"
               :effective-status="approval.effectiveStatus"
               :drafted-by="approval.draftedBy"
-              :cant-post="!!approval.vatWrongSide"
+              :cant-post="!!approval.vatWrongSide || !!stopShown.cantPost"
               :replayed="replayed"
               :next="next"
             />

@@ -229,6 +229,7 @@ import {
   overReturnRefusal,
   savedPositive,
 } from './overReturn';
+import { entryRefusal, EntryRefusal } from './entryPostable';
 import {
   assertInvoiceApprovable,
   draftKey,
@@ -255,6 +256,7 @@ import {
   assertExportPostable,
 } from 'models/regionalModels/in/exports';
 import { canonical } from './store';
+import { staleCause, StaleCause } from './staleCause';
 import {
   assertCredentialLive,
   credentialRevokedAt,
@@ -386,6 +388,9 @@ export function batchHashOf(items: HashedItem[]): string {
     .digest('hex');
 }
 
+/** Issue 354: drafts as `itemState` loaded them, by item id. */
+type Seen = Map<string, { doc: Doc; content: Record<string, unknown> }>;
+
 /** The batch's earlier drafts counted as posted (posting order). */
 type Projection = {
   /** Issues 273, 288: its returns (loadProjected, planReturn). */
@@ -412,6 +417,8 @@ type Projection = {
    * counts as current.
    */
   gap?: true;
+  /** Issue 354: only filled, for a page to read afterwards. */
+  seen?: Seen;
 };
 
 /** Issue 215: `itemState` of a draft that posting would refuse now. */
@@ -2102,9 +2109,12 @@ export async function describeBatch(
     (batch.status === 'pending' || batch.status === 'approved')
       ? await movedSinceRequest(fyo, batch, items)
       : new Set<string>();
+  // Issue 354: what the check below loads, for `refusedOrMoved`.
+  const seen: Seen = new Map();
   if (options.checkCurrent) {
     stale = [];
     const projection: Projection = {
+      seen,
       returns: [],
       foreign: [],
       stock: [],
@@ -2162,6 +2172,14 @@ export async function describeBatch(
       }
     }
   }
+
+  // Issue 354: its entries in another currency posting would refuse now, and
+  // why a document is no longer what the batch covers, where that is known.
+  const { refused: entriesRefused, causes } =
+    (options.checkDisabled ?? options.checkCurrent === true) &&
+    (batch.status === 'pending' || batch.status === 'approved')
+      ? await refusedOrMoved(fyo, items, seen)
+      : { refused: new Map<string, EntryRefusal>(), causes: [] };
 
   if (!options.checkCurrent) {
     // Issue 215: an approved batch is where Post would stop, as at a
@@ -2336,10 +2354,20 @@ export async function describeBatch(
         }
       : {}),
     ...(postsToDisabled.length ? { postsToDisabled } : {}),
-    ...((refused.size || invoicesRefused.size) &&
+    ...(causes.length && !events.lapsed ? { staleCauses: causes } : {}),
+    ...((refused.size || invoicesRefused.size || entriesRefused.size) &&
     !events.lapsed &&
     batch.status !== 'rejected'
-      ? { cantPost: cantPostOf(items, refused, invoicesRefused) }
+      ? {
+          cantPost: cantPostOf(
+            items,
+            refused,
+            new Map<string, InvoiceRefusal | EntryRefusal>([
+              ...entriesRefused,
+              ...invoicesRefused,
+            ])
+          ),
+        }
       : {}),
     ...(openingsBeside.length ? { openingsBeside } : {}),
     ...(vatCuts.length ? { vatCuts } : {}),
@@ -3195,6 +3223,7 @@ async function itemState(
     STOCK_SCHEMAS.includes(item.schemaName) &&
     (await rowsUnchanged(fyo, item));
   const content = approvalContent(doc, 'submit');
+  projection.seen?.set(item.id, { doc, content });
   // Issue 215: too few goods (it takes none, so a later draft may still have
   // its own), or goods a later outflow took.
   const refusedAtPosting = async () => {
@@ -3587,17 +3616,104 @@ async function costUnposted(
 const cantPostOf = (
   items: BatchItem[],
   refused: Map<string, string>,
-  invoices: Map<string, InvoiceRefusal>
+  coded: Map<string, InvoiceRefusal | EntryRefusal>
 ): CantPost[] =>
   items
-    .filter((i) => refused.has(i.id) || invoices.has(i.id))
+    .filter((i) => refused.has(i.id) || coded.has(i.id))
     .map((i) => ({
       schemaName: i.schemaName,
       name: i.name,
-      message: invoices.get(i.id)?.message ?? refused.get(i.id)!,
+      message: coded.get(i.id)?.message ?? refused.get(i.id)!,
       ...returnOf(i.snapshot),
-      ...cantPostCode(invoices.get(i.id)),
+      ...cantPostCode(coded.get(i.id)),
     }));
+
+/**
+ * Issue 354: for the page of a batch, each document not posted yet after its
+ * earlier drafts: the entries in another currency whose lines posting would
+ * refuse now, by item id, and the documents the batch no longer covers, where
+ * the contents prove why. Only to show: no item's state, and so neither the
+ * decision nor a discard, reads it. An entry that is refused posts nothing,
+ * so the next ones don't count it. Reads only the documents either can be
+ * about, and up to such an entry takes those that `itemState` has loaded.
+ */
+async function refusedOrMoved(
+  fyo: Fyo,
+  items: BatchItem[],
+  seen: Seen
+): Promise<{
+  refused: Map<string, EntryRefusal>;
+  causes: { schemaName: string; name: string; cause: StaleCause }[];
+}> {
+  const refused = new Map<string, EntryRefusal>();
+  const causes: { schemaName: string; name: string; cause: StaleCause }[] = [];
+  const open = items
+    .filter((i) => !i.consumedAt)
+    .sort((a, b) => a.position - b.position);
+  const numbered = await numberedSince(fyo, open);
+  const foreign: PendingForeignRow[] = [];
+  for (const i of open) {
+    const rows = pendingForeignRowsOf(fyo, i.snapshot);
+    const entry =
+      i.schemaName === ModelNameEnum.JournalEntry && hasForeignRows(rows);
+    if (
+      (entry || numbered.has(draftKey(i))) &&
+      (await fyo.db.exists(i.schemaName, i.name))
+    ) {
+      const loaded = refused.size ? undefined : seen.get(i.id);
+      const doc =
+        loaded?.doc ??
+        (await withPendingForeignRows(fyo, foreign, () =>
+          loadProjected(fyo, i.schemaName, i.name)
+        ));
+      const refusal = entry ? await entryRefusal(doc) : null;
+      if (refusal) {
+        refused.set(i.id, refusal);
+        continue;
+      }
+      const content = loaded?.content ?? approvalContent(doc, 'submit');
+      const cause = contentMatches(i, content)
+        ? null
+        : staleCause(i, content, await rowsUnchanged(fyo, i));
+      if (cause) causes.push({ schemaName: i.schemaName, name: i.name, cause });
+    }
+    foreign.push(...rows);
+  }
+  return { refused, causes };
+}
+
+/** The invoices with a series or number that the batch's content lacks. */
+async function numberedSince(
+  fyo: Fyo,
+  items: BatchItem[]
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const schemaName of [
+    ModelNameEnum.PurchaseInvoice,
+    ModelNameEnum.SalesInvoice,
+  ] as string[]) {
+    const names = items
+      .filter((i) => {
+        const signed = documentContentOf(i.snapshot ?? {});
+        return (
+          i.schemaName === schemaName &&
+          !signed?.invoiceSeries &&
+          !signed?.invoiceNumber
+        );
+      })
+      .map((i) => i.name);
+    // Only Vietnam's invoices have these fields.
+    if (!names.length || !fyo.getField(schemaName, 'invoiceSeries')) continue;
+    const rows = (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name', 'invoiceSeries', 'invoiceNumber'],
+      filters: { name: ['in', names] },
+    })) as Record<string, unknown>[];
+    for (const r of rows)
+      if (r.invoiceSeries || r.invoiceNumber)
+        out.add(draftKey({ schemaName, name: r.name }));
+  }
+  return out;
+}
 
 /**
  * Lead's discard rule: each unposted item's state ('current', 'changed',
@@ -4134,6 +4250,8 @@ export async function findBatchItemFor(
     difference: ReturnType<typeof postingDifference>;
     einvoiceMoved: string[];
     directionCorrected: DirectionCorrected | null;
+    /** Issue 354: why, when the contents prove it. */
+    cause: StaleCause | null;
   }[] = [];
   let now: PostingLine[] | null = null;
   if (!rows.length)
@@ -4193,6 +4311,7 @@ export async function findBatchItemFor(
             documentContentOf(args.currentContent)?.einvoice
           ),
           directionCorrected: directionCorrected(item, args.currentContent),
+          cause: staleCause(item, args.currentContent, true),
         });
       }
       continue;

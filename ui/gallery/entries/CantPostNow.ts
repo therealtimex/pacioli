@@ -23,6 +23,21 @@ const TWO = [
       "5 of Black tea out of Shop on 2026-12-14: only 0 there then aren't already used by later outflows, by their record (Shipment SHPM-1009); 5 short.",
   },
 ];
+const ENTRY = [
+  {
+    schemaName: 'JournalEntry',
+    name: 'JV-1002',
+    message: 'The server’s words, in English.',
+    code: 'EXCHANGE_RATE_REQUIRED',
+    facts: {
+      why: 'moreThanBalance',
+      account: '1122 - USD (sample)',
+      currency: 'USD',
+      amount: '60.00',
+      available: '20.00',
+    },
+  },
+];
 const PENDING = { status: 'pending', effectiveStatus: 'pending' };
 const APPROVED = { status: 'approved', effectiveStatus: 'approved' };
 type Props = InstanceType<typeof CantPostNow>['$props'];
@@ -67,6 +82,12 @@ export default defineEntry({
       kind: 'other',
       label: 'A till session’s batch, waiting',
       render: vn({ record: PENDING, items: [TWO[1]], batch: true, till: true }),
+    },
+    {
+      id: 'entry',
+      kind: 'other',
+      label: 'An entry in another currency, waiting: the page’s own words',
+      render: vn({ record: PENDING, items: ENTRY }),
     },
     {
       id: 'long',

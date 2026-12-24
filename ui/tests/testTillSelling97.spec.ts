@@ -25,7 +25,7 @@ import { amt } from '../src/lib/format';
 import { allNodes, mountPage, mountSfc, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 import { pageTimers } from './pageTimers';
-import { globalsNow, takeBack } from './takeBack';
+import { globalsAtLoad, takeBack } from './takeBack';
 
 const pages = path.resolve(__dirname, '../src/pages');
 const components = path.resolve(__dirname, '../src/components/till');
@@ -117,7 +117,7 @@ function deferred<T>() {
 
 // Each spec file runs alone in its tape process (#55): the real session.
 // ui r155 (verifier-2 r115 S3-2): what it found, taken back at its end.
-const before = globalsNow();
+const before = globalsAtLoad();
 if (typeof navigator === 'undefined')
   Object.defineProperty(globalThis, 'navigator', {
     configurable: true,

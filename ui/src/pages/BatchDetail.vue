@@ -102,6 +102,7 @@ import VatOnDirectSaleNotice from '../components/VatOnDirectSaleNotice.vue';
 import DistributionSplitNotice from '../components/DistributionSplitNotice.vue';
 import MemberAgreementNotice from '../components/MemberAgreementNotice.vue';
 import CantPostNow from '../components/CantPostNow.vue';
+import StaleCauseNote from '../components/StaleCauseNote.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
 import ApprovalStop from '../components/ApprovalStop.vue';
 import { blockersLeft, stopReasons } from '../lib/approvalStop';
@@ -140,6 +141,17 @@ const props = defineProps<{ id: string }>();
 const batch = ref<Batch | null>(null);
 /** ui r166: not-current items that changed, and year-end closes out of date. */
 const changed = computed(() => (batch.value ? changedItems(batch.value) : []));
+/** Issue 354: the ones it no longer covers for a known cause. */
+const causes = computed(() => batch.value?.staleCauses ?? []);
+/** The other changed ones, listed as before. */
+const changedOtherwise = computed(() =>
+  changed.value.filter(
+    (n) =>
+      !causes.value.some(
+        (c) => c.schemaName === n.schemaName && c.name === n.name
+      )
+  )
+);
 /** task g113 (d113 FU 3): a distribution out of date, in the page's words. */
 const distClause = (
   s: NonNullable<NonNullable<Batch['notCurrent']>[number]['distributionStale']>
@@ -254,7 +266,7 @@ const stopShown = computed(() => {
     superseded: superseded.value,
     // r29: not on a superseded batch: it was asked again already.
     changed:
-      changed.value.length > 0 &&
+      (changed.value.length > 0 || causes.value.length > 0) &&
       !superseded.value &&
       !changedOnlyAsCantPost(changed.value, cantPostShown.value),
     closeStale: closes.value.length > 0 && !superseded.value,
@@ -883,12 +895,13 @@ const typeName = (
               >
             </div>
             <div v-else-if="r === 'changed'" data-test="not-current">
-              <p class="font-semibold">
-                {{ t('batch.notCurrent', { count: changed.length }) }}
+              <StaleCauseNote v-if="causes.length" :items="causes" />
+              <p v-if="changedOtherwise.length" class="font-semibold">
+                {{ t('batch.notCurrent', { count: changedOtherwise.length }) }}
               </p>
-              <ul class="list-disc pl-5">
+              <ul v-if="changedOtherwise.length" class="list-disc pl-5">
                 <li
-                  v-for="n in changed.slice(0, 20)"
+                  v-for="n in changedOtherwise.slice(0, 20)"
                   :key="`${n.schemaName} ${n.name}`"
                 >
                   {{ typeName(n.schemaName) }} {{ n.name }}:
@@ -1591,7 +1604,8 @@ const typeName = (
                   :state="
                     foreignLinesState(
                       batch.effectiveStatus ?? batch.status,
-                      Boolean(item.posted)
+                      Boolean(item.posted),
+                      Boolean(batch.cantPost?.length)
                     )
                   "
                   :cancel="batch.action === 'cancel'"
@@ -1814,6 +1828,7 @@ const typeName = (
               :documents="batch.documents"
               :effective-status="batch.effectiveStatus"
               :drafted-by="batch.draftedBy"
+              :cant-post="!!stopShown.cantPost || causes.length > 0"
               :replayed="replayed"
               :next="batch.needsSecondApprover && !next ? null : next"
             />
