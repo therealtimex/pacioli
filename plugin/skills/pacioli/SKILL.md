@@ -49,13 +49,14 @@ Use the URL the status gives (port 7430 unless the Human changed it). Before any
 
 ```sh
 curl -s http://localhost:<port>/api/agent-tools/create_draft_sales_invoice \
-  -H 'content-type: application/json' \
+  -H 'content-type: application/json' -H 'authorization: Bearer <your agent token>' \
   -d '{"idempotencyKey":"inv-2026-03-acme-1","agentId":"books-agent","reason":"March invoice to Acme per signed order 4411", ...}'
 ```
 
 **Which company, and your agent token.** One Pacioli can keep several companies, each with its own books.
 - **Once you have your agent token, send it on every call,** even with one company. It always works, and you aren't cut off when the Human adds a cashier or a second company.
-- **One company:** the agent tools answer on the loopback address without a token, as above, **until the company has cashier sign-ins.** From then on every call needs your agent token, on the loopback address too. A call without it gets 401 ("UNAUTHORIZED", with details.reason "cashier_sign_ins"), saying the company has cashier sign-ins. Send your token (below). If you don't have it, ask the Human for *your company's agent token*.
+- **One company:** a company made since this version **needs your agent token on every call, from the first one,** on the loopback address too. So does an older one once the owner turns on "Agents always need their key", or once it has sign-ins for cashiers, approvers or viewers. `get_setup_status` says whether it's needed now (`agentKeyRequired`). A call without it gets 401 ("UNAUTHORIZED", with details.reason "agent_key_always", "cashier_sign_ins" or "person_sign_ins"). Send your token (below). If you don't have it, ask the Human for *your company's agent token*.
+- **Right after the Human creates the company:** ask them to open **Connect your agent** in Pacioli, save the key in RealTimeX secrets as `pacioli-agent-<company id>` (`main` for the first company), and tell you that it's there. Then make a call with it, and confirm to them that it worked. Never ask for the key itself in the chat.
 - **When you're refused for your token** (401 "UNAUTHORIZED" or "company_token_required"): stop, and tell the Human in these words: "Pacioli refused my call: I need this company's agent key, not the approver key. Pacioli recorded the refusal and can show you the agent key to give me." Then wait. Pacioli records each refusal for the Human; retrying without the key only adds to it.
 - **Several companies** (`GET /api/health` answers `"company": null` and `"companies": 2` or more): every call must carry **your company's agent token**, and the token decides whose books you work in:
   ```sh

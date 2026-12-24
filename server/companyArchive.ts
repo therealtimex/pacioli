@@ -22,6 +22,7 @@ import {
   MAIN_COMPANY,
   runInCompany,
 } from '../agent-tools/companyContext';
+import { agentKeyNeed, AgentKeyNeed } from '../agent-tools/agentKeyAlways';
 import { serialized } from '../agent-tools/invoke';
 import { recordApproverAction } from '../agent-tools/selfApproval';
 import { WhatIfFileError, whatIfEvidenceOf } from '../agent-tools/whatif/check';
@@ -329,6 +330,8 @@ export async function unarchiveCompany(
 ): Promise<{
   company: { id: string; name: string | null };
   backup: { backup: string | null; reason: string };
+  /** Issue 363: whether its agents need their key now, and why. */
+  key: AgentKeyNeed;
 }> {
   if (!isArchived(id)) {
     if (id === MAIN_COMPANY || companyById(id))
@@ -429,7 +432,8 @@ export async function unarchiveCompany(
     name,
     backup: backup.backup ? path.basename(backup.backup) : null,
   });
-  return { company: { id, name }, backup };
+  const key = await runInCompany(known(id), () => agentKeyNeed(fyo));
+  return { company: { id, name }, backup, key };
 }
 
 export async function renameCompany(

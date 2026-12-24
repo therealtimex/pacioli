@@ -12,12 +12,27 @@
  *   POST /api/agent-token            { confirm: "show", approverId,
  *                                    approverKind?, reason } → the request's
  *                                    company's agent token
+ *   POST /api/agent-access/always    { always: true | false, approverId,
+ *                                    approverKind?, reason } (issue 363):
+ *                                    the company's agents always need
+ *                                    their key, or only when they did
+ *                                    before the setting
+ *
+ * GET's `company.key` (issue 363) is whether the key is needed now and why
+ * (`because`), what the company file says (`stored`), whether Pacioli kept
+ * it on after an older file was put back (`keptOn`), and whether there is a
+ * key at all (`exists`).
  *
  * The company's approver token only: an agent's, a cashier's or another
  * company's is refused, as on every approver route. Dismissing and showing
  * are recorded in the company's approver log (`agent_refusals_dismissed`,
  * `agent_token_shown`), never with the token.
  */
+import {
+  agentKeyNeed,
+  AgentKeyNeed,
+  setAgentKeyAlways,
+} from '../../agent-tools/agentKeyAlways';
 import { authorizeOwner } from '../../agent-tools/approverHttp';
 import { agentToken } from '../../agent-tools/approvals';
 import { currentCompany, MAIN_COMPANY } from '../../agent-tools/companyContext';
@@ -95,9 +110,17 @@ function settledAt(id: string): string | null {
   return b?.settled === true && b.boundAt ? b.boundAt : null;
 }
 
-function view(ctx: RouteContext) {
+interface KeyView extends AgentKeyNeed {
+  exists: boolean;
+}
+async function keyView(ctx: RouteContext): Promise<KeyView> {
+  return { ...(await agentKeyNeed(ctx.fyo)), exists: !!agentToken() };
+}
+
+async function view(ctx: RouteContext) {
   approverOnly(ctx);
   const c = company();
+  const key = await keyView(ctx);
   if (c.id !== MAIN_COMPANY)
     return {
       owner: false,
@@ -105,12 +128,14 @@ function view(ctx: RouteContext) {
         id: c.id,
         ...withoutWorkspaces(agentRefusalsView(c.id)),
         settledAt: settledAt(c.id),
+        key,
       },
     };
   const own = {
     id: c.id,
     ...agentRefusalsView(c.id),
     settledAt: settledAt(c.id),
+    key,
   };
   const installation = agentRefusalsView(INSTALLATION);
   return {
@@ -157,6 +182,36 @@ async function dismiss(ctx: RouteContext) {
   return { scope, dismissedAt };
 }
 
+/** Issue 363: the owner turns "agents always need their key" on or off. */
+async function always(ctx: RouteContext) {
+  approverOnly(ctx);
+  const body = bodyOf(ctx);
+  if (typeof body.always !== 'boolean')
+    throw new HttpError(400, 'agent_access_fields', 'always: true or false');
+  const who = approverAct(body);
+  try {
+    const { changed, actionId, ...need } = await setAgentKeyAlways(
+      ctx.fyo,
+      body.always,
+      who
+    );
+    return {
+      company: company().id,
+      changed,
+      actionId,
+      key: { ...need, exists: !!agentToken() },
+    };
+  } catch (e) {
+    if (e instanceof AgentToolError)
+      throw new HttpError(
+        httpStatusFor(e.code),
+        (e.details as { reason?: string } | undefined)?.reason ?? e.code,
+        e.message
+      );
+    throw e;
+  }
+}
+
 async function showAgentToken(ctx: RouteContext) {
   approverOnly(ctx);
   const body = bodyOf(ctx);
@@ -184,5 +239,6 @@ async function showAgentToken(ctx: RouteContext) {
 export function register(router: Router) {
   router.get('/api/agent-access', view, { concurrent: true });
   router.post('/api/agent-access/dismiss', dismiss);
+  router.post('/api/agent-access/always', always);
   router.post('/api/agent-token', showAgentToken);
 }

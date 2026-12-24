@@ -787,6 +787,14 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         'GET',
         'api/agent-access'
       ),
+    /** Issue 363: agents always need their key, on or off (recorded). */
+    setAgentKeyAlways: (token: string, always: boolean, body: OwnerActBody) =>
+      call<{
+        company: string;
+        changed: boolean;
+        actionId: string | null;
+        key: import('./agentAccess').AgentKeyView;
+      }>(token, 'POST', 'api/agent-access/always', { ...body, always }),
     /** #68: the alert dismissed, with who and why (the approver log). */
     dismissAgentAccess: (
       token: string,

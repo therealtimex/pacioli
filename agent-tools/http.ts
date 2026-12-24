@@ -14,12 +14,15 @@
  *   POST /api/agent-tools/invoke   body = { tool, input }
  *
  * Access: loopback Host only, unless PACIOLI_AGENT_TOOL_TOKEN is set, in which
- * case a matching `Authorization: Bearer <token>` is also accepted.
+ * case a matching `Authorization: Bearer <token>` is also accepted. On
+ * loopback the token is needed too once the company has sign-ins, or the
+ * owner has set that agents always need their key (issue 363).
  */
 import { IncomingMessage, ServerResponse } from 'http';
 import { decodePathPart, parseRequestTarget } from 'utils/requestTarget';
 import { Fyo } from 'fyo';
 import { AgentToolError, httpStatusFor, toAgentToolError } from './errors';
+import { agentKeyAlways } from './agentKeyAlways';
 import { agentToken, approverToken, tokensEqual } from './approvals';
 import {
   companyHasLiveCashiers,
@@ -75,10 +78,13 @@ export function bearerOf(headers: IncomingMessage['headers']): string | null {
   return m ? m[1].trim() : null;
 }
 
+/** Why the agent's own token is needed on loopback too, or false. */
+type KeyNeeded = false | 'cashiers' | 'persons' | 'always';
+
 function authorize(
   headers: IncomingMessage['headers'],
   token?: string,
-  liveCashiers: false | 'cashiers' | 'persons' = false
+  needed: KeyNeeded = false
 ): AgentToolError | null {
   // The approver credential grants nothing here. Refusing it outright also
   // surfaces a misconfiguration where an agent was handed the approver token.
@@ -121,9 +127,17 @@ function authorize(
     // company has a live cashier, loopback is no longer only the agent:
     // the agent tools then need the agent's own token here too. #68 (lead
     // r90): the words send the owner to Connect your agent.
-    if (!liveCashiers) return null;
+    if (!needed) return null;
     if (bearer && token && tokensEqual(bearer, token)) return null;
-    if (liveCashiers === 'persons')
+    // Issue 363: the owner's setting. By the setting, not the Host header: a
+    // proxy that passes `localhost` on looks like this machine.
+    if (needed === 'always')
+      return new AgentToolError(
+        'UNAUTHORIZED',
+        "This company's agents always need the agent's own token, on this machine too (Authorization: Bearer <agent token>). Ask the owner to open Connect your agent in Pacioli; Home shows why.",
+        { reason: 'agent_key_always' }
+      );
+    if (needed === 'persons')
       return new AgentToolError(
         'UNAUTHORIZED',
         "This company has sign-ins for named approvers or viewers, so the agent tools need the agent's own token on this machine too (Authorization: Bearer <agent token>). Ask the owner to open Connect your agent in Pacioli; Home shows why.",
@@ -197,18 +211,17 @@ export interface AgentToolsResponse {
  * cashiers read once per file). If they can't be read, as if it had one:
  * the agent then needs its token, closed rather than open.
  */
-async function liveCashiersAt(
-  options: AgentToolsHandlerOptions
-): Promise<false | 'cashiers' | 'persons'> {
+async function keyNeededAt(fyo: Fyo | null): Promise<KeyNeeded> {
+  if (!fyo) return false;
   try {
-    const fyo = await options.getFyo();
-    if (!fyo) return false;
     await loadCashiers(fyo);
     if (companyHasLiveCashiers(fyo)) return 'cashiers';
     // #95: a live named approver or viewer is a person on this machine
     // too (the server binds loopback), as a cashier is (#65, lead r77).
     await loadPersonCredentials(fyo);
-    return companyHasLivePersons(fyo) ? 'persons' : false;
+    if (companyHasLivePersons(fyo)) return 'persons';
+    // Issue 363: the owner's setting; one that can't be read counts as on.
+    return (await agentKeyAlways(fyo)).always ? 'always' : false;
   } catch {
     return 'cashiers';
   }
@@ -225,10 +238,20 @@ export async function handleAgentToolsRequest(
     // the try (agent-dev r90): outside a request with several companies
     // open it refuses, and that is answered (503), not a rejection.
     const token = options.token ?? agentToken() ?? undefined;
+    // Issue 363 (agent-dev): the company is asked for once, so the check
+    // and the call below see the same answer. Asked twice, a company that
+    // opened in between was reached by a call checked as if there were none.
+    let fyo: Fyo | null = null;
+    let notOpen: { error: unknown } | null = null;
+    try {
+      fyo = await options.getFyo();
+    } catch (error) {
+      notOpen = { error };
+    }
     const denied = authorize(
       request.headers,
       token || undefined,
-      await liveCashiersAt(options)
+      notOpen ? 'cashiers' : await keyNeededAt(fyo)
     );
     if (denied) {
       throw denied;
@@ -259,12 +282,12 @@ export async function handleAgentToolsRequest(
       input = envelope.input ?? {};
     }
 
-    const fyo = await options.getFyo();
+    if (notOpen) throw notOpen.error;
     if (!fyo) {
       const setup = options.setupStatus?.() ?? null;
       if (setup) {
         if (toolName === SETUP_STATUS_TOOL) {
-          const result = SETUP_PENDING_STATUS(setup.claimDone);
+          const result = SETUP_PENDING_STATUS(setup.claimDone, !!token);
           return { status: 200, payload: { success: true, tool: toolName, result } };
         }
         throw new AgentToolError(

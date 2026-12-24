@@ -14,11 +14,14 @@
  *   and discount accounts (stored names, as the ledger shows them);
  * - payroll: the payroll mappings' names;
  * - approvals: the owner's approver name, how many named approvers can
- *   sign in, and the day the books are closed up to.
+ *   sign in, and the day the books are closed up to;
+ * - agentKey: whether agents need their key now, and why (issue 363). The
+ *   owner sets that, not the agent.
  */
 import { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { getPeriodLock } from 'models/closing/periodLock';
+import { agentKeyNeed } from './agentKeyAlways';
 import { livePersonNames, loadPersonCredentials } from './personCredential';
 import { ownerApproverName } from './selfApproval';
 import { numberSeriesFor, SERIES_TYPES } from './tools/numberSeries';
@@ -116,5 +119,6 @@ export async function settingsView(fyo: Fyo): Promise<SettingsView> {
       namedApprovers: livePersonNames(fyo, 'approver').length,
       lockDate: lock.lockDate ?? null,
     },
+    agentKey: await agentKeyNeed(fyo),
   };
 }

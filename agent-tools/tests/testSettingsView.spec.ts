@@ -102,8 +102,8 @@ test('the view: what a new company has, in one read', async (t) => {
   const v = out.payload.settingsView;
   t.deepEqual(
     Object.keys(v).sort(),
-    ['accounts', 'approvals', 'payroll', 'selling', 'stock'],
-    'the five parts'
+    ['accounts', 'agentKey', 'approvals', 'payroll', 'selling', 'stock'],
+    'the six parts'
   );
   t.equal(v.selling.partialPayments, false, 'part payments off');
   t.deepEqual(

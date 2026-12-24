@@ -13,7 +13,8 @@
  * same session as the sign-in page (sessionStorage, this tab only).
  *
  * The page proposes the country's defaults, checks what it can, asks for an
- * explicit confirmation (it is done once), then opens Home. It polls
+ * explicit confirmation (it is done once), then opens Connect your agent
+ * (issue 363; Home when no agent key is needed). It polls
  * GET /api/setup/company: created elsewhere, it leaves.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -286,7 +287,14 @@ async function send() {
     // The person who created it signs in with the token they gave
     // (sessionStorage only, as on the sign-in page).
     signIn(token, name.value.trim());
-    await router.replace({ name: 'home' });
+    // Issue 363: the new company's agents need the key from their first
+    // call, the one that helped with the setup too: hand it over now. When
+    // that can't be read, Connect your agent says so and reads it again.
+    const needsKey = await api
+      .agentAccess(token)
+      .then((v) => v.company.key?.agentKeyRequired === true)
+      .catch(() => true);
+    await router.replace(needsKey ? '/agent-key?new=1' : { name: 'home' });
   } catch (err) {
     if (err instanceof ApiError) {
       const key = SETUP_REFUSALS[err.code];

@@ -28,6 +28,7 @@ import {
   resetCompanies,
   setRefusedTokens,
 } from './companies';
+import { startWithAgentKeyAlways } from '../agent-tools/agentKeyAlways';
 import { noteCompanyApproverKey } from './approverKeys';
 import { WhatIfFileError } from '../agent-tools/whatif/check';
 import { NewCompanyOptions, openCompanyFyo } from './core';
@@ -511,6 +512,8 @@ export async function createCompanyFolder(
     // Milestone v0.4.4 note 2 (agent r173): its key's id stored now, not at
     // the next start, so a decision copied in meanwhile can't stand for it.
     await noteCompanyApproverKey(company);
+    // Issue 363: a new company's agents always need their key.
+    await runInCompany(company, () => startWithAgentKeyAlways(fyo));
     return { id, fyo, approverToken, agentToken };
   } catch (e) {
     broken.set(id, 'open_failed');

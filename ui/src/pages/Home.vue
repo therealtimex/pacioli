@@ -1094,6 +1094,23 @@ onMounted(() => {
               :may-create="isOwnerSignIn()"
               @dismiss="dismissWithdrawn"
             />
+            <!-- Issue 363 (Product/UX): an older company file was put back:
+                 the agent key stays needed until the owner decides. -->
+            <Notice
+              v-if="access.data.value?.company.key?.keptOn"
+              level="attention"
+              data-test="home-agent-key-review"
+            >
+              {{ t('agentKey.always.review') }}
+              <template #action
+                ><router-link
+                  :to="{ name: 'agent-key' }"
+                  class="link"
+                  data-test="home-agent-key-review-open"
+                  >{{ t('agentKey.always.reviewOpen') }}</router-link
+                ></template
+              >
+            </Notice>
           </template>
           <p
             v-if="failed.length"

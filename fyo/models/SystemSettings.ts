@@ -19,6 +19,23 @@ export default class SystemSettings extends Doc {
   instanceId?: string;
   darkMode?: boolean;
   displayTermsAndConditions?: boolean;
+  agentKeyAlways?: string;
+
+  /**
+   * Issue 363: `agentKeyAlways` is the owner's, set by one act of theirs
+   * (agent-tools/agentKeyAlways.ts), which writes it past this model. Any
+   * other change of it is refused here, so no later tool can loosen it.
+   */
+  async beforeSync() {
+    const rows = await this.fyo.db.getSingleValues({
+      fieldname: 'agentKeyAlways',
+      parent: this.schemaName,
+    });
+    if ((this.agentKeyAlways || null) !== (rows[0]?.value || null))
+      throw new ValidationError(
+        t`Only the owner changes whether agents always need their key, on Connect your agent.`
+      );
+  }
 
   validations: ValidationMap = {
     displayPrecision(value: DocValue) {

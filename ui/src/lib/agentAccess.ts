@@ -8,11 +8,15 @@
  * reason into the words and the one action the page offers. No Vue, no DOM.
  */
 
+import type { AgentKeyNeed } from '../../../agent-tools/viewTypes';
+
 /** The reasons the server records (server/agentRefusals.ts RefusalReason). */
 export const REFUSAL_REASONS = [
   'cashier_sign_ins',
   // #95: named approvers' or viewers' sign-ins, as cashiers'.
   'person_sign_ins',
+  // Issue 363: the owner's setting, agents always need their key.
+  'agent_key_always',
   'approver_key',
   'remote_bad_key',
   'no_key',
@@ -87,6 +91,9 @@ export interface RefusedCompany {
   state: 'archived' | 'unopened' | 'unknown';
 }
 
+/** Issue 363: whether agents need the key now, why, and if there is one. */
+export type AgentKeyView = AgentKeyNeed & { exists: boolean };
+
 export interface AgentAccessView {
   /** main's approver token: the installation's record comes too. */
   owner: boolean;
@@ -98,6 +105,8 @@ export interface AgentAccessView {
      * older server.
      */
     settledAt?: string | null;
+    /** Issue 363. Absent from an older server. */
+    key?: AgentKeyView;
   };
   installation?: RefusalScope & { companies: RefusedCompany[] };
 }
@@ -123,6 +132,7 @@ export function reasonKey(reason: unknown): string | null {
 export function reasonAction(reason: RefusalReason): AccessAction {
   return reason === 'cashier_sign_ins' ||
     reason === 'person_sign_ins' ||
+    reason === 'agent_key_always' ||
     reason === 'approver_key' ||
     reason === 'remote_bad_key'
     ? 'agent-key'

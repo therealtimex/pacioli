@@ -19,6 +19,9 @@ export const COMPANY: CompanyView = {
   chartOfAccounts: 'Standard Chart of Accounts',
   lockDate: null,
   booksStart: '2026-01-02',
+  // Issue 363: agents always need their key.
+  agentKeyRequired: true,
+  keptOn: false,
   reportingPack: null,
   // Issues 107 and 98 (core r95): a US company on the Standard chart.
   organizationType: 'c-corp',

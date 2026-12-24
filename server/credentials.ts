@@ -23,6 +23,7 @@ import {
   lapseOf,
   recordApprovalEvent,
 } from '../agent-tools/approvalEvents';
+import { agentKeyAlways } from '../agent-tools/agentKeyAlways';
 import { AGENT_APPROVAL } from '../agent-tools/approvals';
 import {
   AGENT_APPROVAL_BATCH,
@@ -180,7 +181,9 @@ export async function makeCredential(
   const first =
     !companyHasLivePersons(fyo) &&
     !companyHasLiveCashiers(fyo) &&
-    companies().length === 1;
+    companies().length === 1 &&
+    // Issue 363: with the owner's setting on, it was needed already.
+    !(await agentKeyAlways(fyo)).always;
   const prefix =
     input.kind === 'approver' ? APPROVER_TOKEN_PREFIX : VIEWER_TOKEN_PREFIX;
   const token = `${prefix}${randomBytes(32).toString('hex')}`;

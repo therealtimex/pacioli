@@ -10883,6 +10883,62 @@ export default language({
     'nav.waiting': 'Czeka: {count}',
     'app.menuWaiting': 'Czeka na zatwierdzenie: {count}',
     // #68 P2 (S1-1, S3-8, S3-11): odrzucone wywołania agenta i jego klucz.
+    // Issue 363: agents always need their key.
+    'agentAccess.reason.agent_key_always':
+      'Twój agent został odrzucony o {at}. Agenci tej firmy zawsze potrzebują swojego klucza, także na tym komputerze.',
+    'agentAccess.short.agent_key_always':
+      'Brak klucza agenta: agenci tej firmy zawsze go potrzebują',
+    'agentKey.always.title': 'Agenci zawsze potrzebują klucza',
+    'agentKey.always.on':
+      'Włączone: każde wywołanie tej firmy wymaga jej klucza agenta, od pierwszego.',
+    'agentKey.always.off':
+      'Wyłączone: na tym komputerze agenci mogą działać bez klucza.',
+    'agentKey.always.offNeeded':
+      'Wyłączone, ale agenci i tak potrzebują teraz klucza:',
+    'agentKey.always.because.several_companies':
+      'Pacioli prowadzi kilka firm.',
+    'agentKey.always.because.cashier_sign_ins':
+      'Ta firma ma logowania kasjerów.',
+    'agentKey.always.because.person_sign_ins':
+      'Ta firma ma logowania zatwierdzających lub przeglądających.',
+    'agentKey.always.review':
+      'Plik tej firmy nie mówi, że agenci zawsze potrzebują klucza, ale taki był ostatni wybór tutaj. Być może przywrócono starszą kopię pliku. Agenci nadal potrzebują klucza, dopóki nie zdecydujesz.',
+    'agentKey.always.reviewOpen': 'Sprawdź dostęp agenta',
+    'agentKey.always.unreadable':
+      'Pacioli nie może odczytać tego ustawienia, więc agenci potrzebują klucza. Wybierz ponownie.',
+    'agentKey.always.noKey':
+      'Pacioli nie ma klucza agenta, więc nie można tego włączyć: żaden agent nie mógłby pracować. Uruchom Pacioli jego programem startowym, który tworzy klucz.',
+    'agentKey.always.turnOn': 'Włącz',
+    'agentKey.always.turnOff': 'Wyłącz',
+    'agentKey.always.keep': 'Nadal wymagaj klucza',
+    'agentKey.always.confirm.on': 'Zawsze pytać agentów o klucz?',
+    'agentKey.always.confirm.keep': 'Nadal wymagać klucza?',
+    'agentKey.always.confirm.off': 'Nie pytać już zawsze agentów o klucz?',
+    'agentKey.always.onWhat':
+      'Agenci bez klucza tej firmy zatrzymają się, dopóki się nie połączą.',
+    'agentKey.always.onSeen':
+      'Agent ostatnio wysłał ten klucz o {at}. Inni agenci mogą go jeszcze nie mieć.',
+    'agentKey.always.onNotSeen':
+      'Pacioli nie widział jeszcze, by jakiś agent wysłał ten klucz. Najpierw zapisz klucz dla każdego agenta, a potem poproś agenta o wywołanie.',
+    'agentKey.always.offWhat':
+      'Agenci na tym komputerze będą mogli przygotowywać szkice dla {name} bez klucza.',
+    'agentKey.always.offStill': 'Na razie agenci nadal potrzebują klucza:',
+    'agentKey.new.title':
+      'Firma utworzona. Agenci potrzebują jej klucza od pierwszego wywołania.',
+    'agentKey.new.show': 'Pokaż klucz agenta poniżej i skopiuj go.',
+    'agentKey.new.save':
+      'W RealTimeX zapisz go w Settings, Secrets, jako pozycję Login o nazwie {item}, z kluczem w polu API key / Token.',
+    'agentKey.new.tell':
+      'Podaj agentowi, który ci pomagał, nazwę pozycji, nigdy klucz. Poproś go o wywołanie i o potwierdzenie, że się udało. Ta strona pokaże „Połączono”, gdy klucz dotrze.',
+    'agentKey.new.home': 'Przejdź do Start',
+    'settings.agentKeyAlways.review': 'Klucz wymagany · wymaga sprawdzenia',
+    'settings.agentKeyAlways.offNeeded':
+      'Wyłączone · klucz jest teraz potrzebny z innego powodu',
+    'settings.agentKeyAlways.manage': 'Zarządzaj',
+    'settings.log.agentKeyAlways.on': 'Agenci zawsze potrzebują klucza: włączono',
+    'settings.log.agentKeyAlways.off': 'Agenci zawsze potrzebują klucza: wyłączono',
+    'settings.log.action.set_agent_key_always':
+      'Zmieniono: agenci zawsze potrzebują klucza',
     'agentAccess.reason.cashier_sign_ins':
       'Twój agent został odrzucony o {at}. Ta firma ma logowania kasjerów, więc twój agent potrzebuje teraz swojego klucza także na tym komputerze.',
     'agentAccess.reason.person_sign_ins':
@@ -10977,7 +11033,7 @@ export default language({
     'agentKey.where.own':
       'Twój własny agent wysyła go z każdym wywołaniem, w tym nagłówku:',
     'agentKey.where.realtimex':
-      'W RealTimeX: trzymaj go w sekretach RealTimeX i podaj agentowi nazwę tej pozycji.',
+      'W RealTimeX: trzymaj go w sekretach RealTimeX, w pozycji Login o nazwie {item}, i podaj agentowi tę nazwę.',
     'agentKey.where.fileQ': 'Gdzie jest na tym komputerze?',
     'agentKey.where.file':
       'W pliku agent.token, w folderze danych Pacioli, obok approver.token.',
@@ -11009,7 +11065,7 @@ export default language({
     'companies.workspace.how':
       'Klucz agenta każdej firmy działa z jednego obszaru roboczego RealTimeX: tego, z którym ją połączysz, albo tego, który poda pierwsze wywołanie jej agenta (skill Pacioli podaje obszar, z którego wywołuje). Wywołanie bez obszaru roboczego niczego nie łączy. Obszar roboczy prowadzi księgi jednej firmy.',
     'companies.workspace.oneCompany':
-      'Przy jednej firmie i bez kasjerów Pacioli odpowiada na wywołania na tym komputerze bez żadnego klucza, więc połączenie nikogo nie zatrzymuje, dopóki nie dodasz firmy albo kasjera.',
+      'Przy jednej firmie, bez dodatkowych logowań i z wyłączonym ustawieniem „Agenci zawsze potrzebują klucza” Pacioli odpowiada na wywołania na tym komputerze bez żadnego klucza, więc połączenie nikogo nie zatrzymuje.',
     'companies.workspace.refused.workspace_mismatch':
       'Jej klucz agenta przyszedł z innego obszaru roboczego, ostatnio {at}.',
     'companies.workspace.refused.workspace_has_company':

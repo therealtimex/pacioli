@@ -23,6 +23,7 @@ import {
   loadCashiers,
   noteCashier,
 } from '../agent-tools/cashierCredential';
+import { agentKeyAlways } from '../agent-tools/agentKeyAlways';
 import { recordApproverAction } from '../agent-tools/selfApproval';
 import { companies } from './companies';
 import { HttpError } from './http';
@@ -117,8 +118,12 @@ export async function makeCashier(
   // lead r78/r80 (verifier-2 r63 note 1): the first live cashier (none, or
   // all revoked) of the one company open: the only case where the agent
   // tools answered on loopback without a token. With several companies the
-  // token was required already, so the note would say nothing new.
-  const first = !companyHasLiveCashiers(fyo) && companies().length === 1;
+  // token was required already, so the note would say nothing new. Nor with
+  // the owner's setting on (issue 363).
+  const first =
+    !companyHasLiveCashiers(fyo) &&
+    companies().length === 1 &&
+    !(await agentKeyAlways(fyo)).always;
   const token = `${CASHIER_TOKEN_PREFIX}${randomBytes(32).toString('hex')}`;
   const tokenDigest = cashierDigestHex(token);
   const id = await freshId(fyo);

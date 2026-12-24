@@ -173,7 +173,10 @@ To start over, stop the server (Ctrl-C) and move `.pacioli/` aside.
 
 ## When you add a cashier or a company
 
-With one company and no cashiers, the agent tools also answer a call on `127.0.0.1` that sends no token. That stops in two cases, and an agent that sends no token is refused from then on:
+**A company you make on the setup page, or add on the Companies page, asks for its agent key from the first call** (issue 363). The rest of this part is about other companies: one made before that, or one that a developer start makes from environment variables, as above.
+
+With one such company and no sign-ins, the agent tools also answer a call on `127.0.0.1` that sends no token. That stops in these cases, and an agent that sends no token is refused from then on:
+- **You turn on "Agents always need their key"** (the Connect your agent page; Settings shows it too). Without the token a call gets 401 `UNAUTHORIZED`.
 - **You add a cashier** (the Cashiers page). A till's browser runs on this computer, so a call here must prove it's the agent: without the agent token it gets 401 `UNAUTHORIZED`.
 - **You add a second company** (the Companies page). Every agent must then send its own company's agent token, your first company's agent too: without one, a call gets 401 `company_token_required`. The new company's tokens are shown when you make it.
 

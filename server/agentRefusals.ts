@@ -33,6 +33,7 @@ import fs from 'fs';
 import path from 'path';
 import { MAIN_COMPANY } from '../agent-tools/companyContext';
 import { AGENT_TOOLS } from '../agent-tools/registry';
+import { besideCompanyFile } from './agentKeyMemory';
 import { companiesRoot } from './companyFolders';
 import { WORKSPACE_SLUG } from './workspaceBinding';
 
@@ -43,6 +44,8 @@ export type RefusalReason =
   | 'cashier_sign_ins'
   /** #95: 401 UNAUTHORIZED on loopback: named approvers or viewers sign in. */
   | 'person_sign_ins'
+  /** Issue 363: 401 UNAUTHORIZED on loopback: agents always need the key. */
+  | 'agent_key_always'
   /** 403 FORBIDDEN: the approver key was sent to the agent tools. */
   | 'approver_key'
   /** 401 UNAUTHORIZED off loopback: the key is missing or wrong. */
@@ -65,6 +68,7 @@ export type RefusalReason =
 const REASONS: Record<RefusalReason, string> = {
   cashier_sign_ins: 'UNAUTHORIZED',
   person_sign_ins: 'UNAUTHORIZED',
+  agent_key_always: 'UNAUTHORIZED',
   approver_key: 'FORBIDDEN',
   remote_bad_key: 'UNAUTHORIZED',
   no_key: 'company_token_required',
@@ -218,12 +222,9 @@ export function manifestTool(name: unknown): string | null {
 }
 
 function fileOf(scopeId: string): string | null {
+  if (scopeId !== INSTALLATION) return besideCompanyFile(scopeId, FILE);
   const root = companiesRoot();
-  if (!root) return null;
-  if (scopeId === INSTALLATION)
-    return path.join(path.dirname(root), INSTALLATION_FILE);
-  if (scopeId === MAIN_COMPANY) return path.join(path.dirname(root), FILE);
-  return path.join(root, scopeId, FILE);
+  return root ? path.join(path.dirname(root), INSTALLATION_FILE) : null;
 }
 
 const empty = (): Scope => ({

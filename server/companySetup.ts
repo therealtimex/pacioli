@@ -25,7 +25,10 @@ import path from 'path';
 import { getCountryInfo } from 'utils/misc';
 import { companyRefusal, whileCompaniesOpen } from './companies';
 import { openCompanyFolders } from './companyFolders';
+import { startWithAgentKeyAlways } from '../agent-tools/agentKeyAlways';
+import { runInCompany } from '../agent-tools/companyContext';
 import { noteApproverKeys } from './approverKeys';
+import { mainCompany } from './companies';
 import {
   CoreInfo,
   initCore,
@@ -352,6 +355,10 @@ export async function createCompanyFromSetup(
     // Milestone v0.4.4 note 2 (agent r173): the new company's key id stored
     // when it is made, as each start does (server/app.ts).
     await noteApproverKeys();
+    // Issue 363: a new company's agents always need their key.
+    const fyo = mainCompany().fyo();
+    if (fyo)
+      await runInCompany(mainCompany(), () => startWithAgentKeyAlways(fyo));
     return made;
   });
   return { info, created };

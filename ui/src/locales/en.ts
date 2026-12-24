@@ -10367,6 +10367,62 @@ export default language({
     'nav.waiting': '{count} waiting',
     'app.menuWaiting': '{count} waiting for approval',
     // #68 P2 (S1-1, S3-8, S3-11): the agent's refused calls and its key.
+    // Issue 363: agents always need their key.
+    'agentAccess.reason.agent_key_always':
+      'Your agent was refused at {at}. This company’s agents always need their key, on this computer too.',
+    'agentAccess.short.agent_key_always':
+      'No agent key: this company’s agents always need it',
+    'agentKey.always.title': 'Agents always need their key',
+    'agentKey.always.on':
+      'On: every call to this company needs its agent key, from the first one.',
+    'agentKey.always.off':
+      'Off: on this computer, agents can call without a key.',
+    'agentKey.always.offNeeded': 'Off, but agents need the key now anyway:',
+    'agentKey.always.because.several_companies':
+      'Pacioli keeps several companies.',
+    'agentKey.always.because.cashier_sign_ins':
+      'This company has cashier sign-ins.',
+    'agentKey.always.because.person_sign_ins':
+      'This company has sign-ins for approvers or viewers.',
+    'agentKey.always.review':
+      'This company file doesn’t say that agents always need their key, but that was the last choice made here. Perhaps an older copy of the file was put back. Agents still need the key until you decide.',
+    'agentKey.always.reviewOpen': 'Review agent access',
+    'agentKey.always.unreadable':
+      'Pacioli can’t read this setting, so agents need the key. Choose again.',
+    'agentKey.always.noKey':
+      'Pacioli has no agent key, so this can’t be turned on: no agent could work. Start Pacioli with its launcher, which makes the key.',
+    'agentKey.always.turnOn': 'Turn on',
+    'agentKey.always.turnOff': 'Turn off',
+    'agentKey.always.keep': 'Keep requiring the key',
+    'agentKey.always.confirm.on': 'Always ask agents for their key?',
+    'agentKey.always.confirm.keep': 'Keep requiring the key?',
+    'agentKey.always.confirm.off':
+      'Stop always asking agents for their key?',
+    'agentKey.always.onWhat':
+      'Agents without this company’s key will stop until they connect.',
+    'agentKey.always.onSeen':
+      'An agent last sent this key at {at}. Other agents may not have it yet.',
+    'agentKey.always.onNotSeen':
+      'Pacioli hasn’t seen an agent send this key yet. Save the key for each agent first, then ask an agent to make a call.',
+    'agentKey.always.offWhat':
+      'Agents on this computer can then draft for {name} without a key.',
+    'agentKey.always.offStill': 'Agents still need the key for now:',
+    'agentKey.new.title':
+      'Company created. Agents need this company’s key from their first call.',
+    'agentKey.new.show': 'Show the agent key below, and copy it.',
+    'agentKey.new.save':
+      'In RealTimeX, save it under Settings, Secrets, as a Login item named {item}, with the key in its API key / Token field.',
+    'agentKey.new.tell':
+      'Tell the agent that helped you the item’s name, never the key. Ask it to make a call and to confirm that the call worked. This page says “Connected” when the key arrives.',
+    'agentKey.new.home': 'Go to Home',
+    'settings.agentKeyAlways.review': 'Key required · review needed',
+    'settings.agentKeyAlways.offNeeded':
+      'Off · the key is needed now for another reason',
+    'settings.agentKeyAlways.manage': 'Manage',
+    'settings.log.agentKeyAlways.on': 'Agents always need their key: turned on',
+    'settings.log.agentKeyAlways.off': 'Agents always need their key: turned off',
+    'settings.log.action.set_agent_key_always':
+      'Agents always need their key: changed',
     'agentAccess.reason.cashier_sign_ins':
       'Your agent was refused at {at}. This company has cashier sign-ins, so your agent now needs its key on this computer too.',
     'agentAccess.reason.person_sign_ins':
@@ -10459,7 +10515,7 @@ export default language({
     'agentKey.where.own':
       'An agent of your own sends it with every call, as this header:',
     'agentKey.where.realtimex':
-      'In RealTimeX: keep it in RealTimeX secrets, and give the agent the item’s name.',
+      'In RealTimeX: keep it in RealTimeX secrets, in a Login item named {item}, and give the agent that name.',
     'agentKey.where.fileQ': 'Where is it on this computer?',
     'agentKey.where.file':
       'In the file agent.token, in Pacioli’s data folder, next to approver.token.',
@@ -10491,7 +10547,7 @@ export default language({
     'companies.workspace.how':
       'Each company’s agent key works from one RealTimeX workspace: the one you link it to, or the one its agent’s first call names (Pacioli’s skill names the workspace it calls from). A call that names no workspace links nothing. A workspace keeps one company’s books.',
     'companies.workspace.oneCompany':
-      'With one company and no cashiers, Pacioli answers calls on this computer without any key, so the link keeps no one out until you add a company or a cashier.',
+      'With one company, no sign-ins and “Agents always need their key” off, Pacioli answers calls on this computer without any key, so the link keeps no one out.',
     'companies.workspace.refused.workspace_mismatch':
       'Its agent key came from another workspace, last at {at}.',
     'companies.workspace.refused.workspace_has_company':

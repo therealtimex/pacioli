@@ -59,6 +59,10 @@ const firstCashier = computed(
   () => !!list.data.value && !cashiers.value.some((c) => !c.revokedAt)
 );
 const keyInUse = computed(() => !!access.data.value?.company.keyInUseAt);
+// Issue 363: before the first cashier, agents may need their key already.
+const keyNeeded = computed(
+  () => access.data.value?.company.key?.agentKeyRequired === true
+);
 /** #68: the next step, on the page once the sign-in's dialog is closed. */
 const agentStep = ref(false);
 
@@ -339,7 +343,7 @@ async function sendRevoke() {
       <!-- Task ga5: what Add changes for the agent is an attention; that
            nothing changes, a note. -->
       <Notice
-        v-if="firstCashier && access.data.value"
+        v-if="firstCashier && access.data.value && !keyNeeded"
         :level="keyInUse ? 'note' : 'attention'"
         :data-key-in-use="keyInUse ? 'yes' : 'no'"
         data-test="cashiers-agent-before"

@@ -113,6 +113,8 @@ interface Setup {
   payByBank?: unknown;
   /** Issue 168 (task cur2): the company's currency is no longer in use. */
   withdrawn?: Record<string, unknown> | null;
+  /** Issue 363: an older company file was put back; the owner decides. */
+  keptOn?: boolean;
   /** The credential signed in (default the owner's key). */
   credential?: string;
   /** Routes whose answer never comes, from the start. */
@@ -271,6 +273,7 @@ async function home(o: Setup = {}) {
             o.keyInUseAt === undefined ? '2026-01-05T09:00:00Z' : o.keyInUseAt,
           dismissedAt: null,
           recent: [],
+          key: { agentKeyRequired: true, keptOn: o.keptOn === true },
         },
       })),
     companies: () =>
@@ -636,6 +639,32 @@ const HRK = {
   since: '2023-01',
   euro: true,
 };
+
+test('issue 363: an older company file put back: Needs you asks for the decision, never beside "Nothing needs you"', async (t) => {
+  const nothing: Setup = {
+    lockDate: dayBefore(monthsBefore(TODAY, 0)),
+    refuse: ['overdue'],
+  };
+  const kept = await home({ ...nothing, keptOn: true });
+  t.ok(
+    kept.inside('needs-you', 'home-agent-key-review'),
+    'the notice is in Needs you'
+  );
+  t.notOk(kept.page.one('needs-you-none'), 'and nothing says all is done');
+  t.equal(
+    kept.hrefIn(
+      kept.page.one('home-agent-key-review')!,
+      'home-agent-key-review-open'
+    ),
+    '/agent-key',
+    'it opens Connect your agent'
+  );
+  kept.page.unmount();
+  const decided = await home(nothing);
+  t.notOk(decided.page.one('home-agent-key-review'), 'decided: gone');
+  decided.page.unmount();
+  t.end();
+});
 
 test('issue 168: a BGN company’s attention is first in Needs you, before the cards (Product/UX cur2 ask 2 Q1)', async (t) => {
   const h = await home({ withdrawn: BGN, approvals: 1 });

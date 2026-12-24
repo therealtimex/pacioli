@@ -19,6 +19,9 @@
  * - lead r94: an approver-key alert stays when the agent connects (the
  *   server keeps it up until it's dismissed); "Connected" then says to
  *   replace the approver key, and the alert keeps "How to replace it".
+ * - Issue 363: whether agents always need the key (AgentKeyRule), and after
+ *   setup (?new=1) "Company created", with what to do next: the new
+ *   company's agents need the key from their first call.
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
@@ -30,6 +33,7 @@ import {
   alertWordsKey,
   REPLACE_KEY_DOC,
   type AgentAccessView,
+  type AgentKeyView,
 } from '../lib/agentAccess';
 import { focusAfter } from '../lib/focusHeading';
 import { errorWords } from '../lib/pageState';
@@ -40,6 +44,7 @@ import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
+import AgentKeyRule from '../components/AgentKeyRule.vue';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Dialog from '../components/ui/Dialog.vue';
@@ -118,6 +123,24 @@ const accessState = computed(() =>
 const alert = computed(
   () =>
     openAlerts(access.data.value).find((a) => a.scope === 'company') ?? null
+);
+
+// Issue 363: agents always need the key.
+const rule = computed(() => access.data.value?.company.key ?? null);
+function ruleSaved(key: AgentKeyView) {
+  const v = access.data.value;
+  if (v) access.data.value = { ...v, company: { ...v.company, key } };
+}
+/** Right after setup, while the new company asks for the key. */
+const fresh = computed(
+  () => !!route.query.new && rule.value?.agentKeyRequired === true
+);
+/** The secret's name in RealTimeX, which the skill looks for. */
+const secretName = computed(
+  () =>
+    `pacioli-agent-${
+      access.data.value?.company.id ?? session.company?.id ?? 'main'
+    }`
 );
 
 // ------------------------------------------------------------ the key
@@ -251,6 +274,23 @@ onBeforeUnmount(clear);
       }}</Alert
     >
 
+    <Notice v-if="fresh" level="attention" data-test="agent-key-new">
+      <p class="font-semibold">{{ t('agentKey.new.title') }}</p>
+      <ol class="list-decimal pl-5 space-y-1">
+        <li>{{ t('agentKey.new.show') }}</li>
+        <li>{{ t('agentKey.new.save', { item: secretName }) }}</li>
+        <li>{{ t('agentKey.new.tell') }}</li>
+      </ol>
+      <template #action
+        ><router-link
+          :to="{ name: 'home' }"
+          class="link"
+          data-test="agent-key-new-home"
+          >{{ t('agentKey.new.home') }}</router-link
+        ></template
+      >
+    </Notice>
+
     <SettingsGroup id-base="agent-key-group" :title="t('agentKey.key')">
       <div class="p-4 sm:p-6 space-y-3" data-test="agent-key-card">
         <p class="text-sm">{{ t('agentKey.keyWhat') }}</p>
@@ -307,12 +347,20 @@ onBeforeUnmount(clear);
       </div>
     </SettingsGroup>
 
+    <AgentKeyRule
+      v-if="rule"
+      :rule="rule"
+      :key-in-use-at="keyInUseAt"
+      :company-name="companyName"
+      @saved="ruleSaved"
+    />
+
     <!-- lead r97 (Product/UX S4 11): RealTimeX first, then an agent of
          your own; Companies links here (?where=1). -->
     <SettingsGroup id-base="agent-key-where" :title="t('agentKey.where')">
       <div class="p-4 sm:p-6 space-y-3" data-test="agent-key-where">
         <p data-test="agent-key-realtimex">
-          {{ t('agentKey.where.realtimex') }}
+          {{ t('agentKey.where.realtimex', { item: secretName }) }}
         </p>
         <p>{{ t('agentKey.where.own') }}</p>
         <code

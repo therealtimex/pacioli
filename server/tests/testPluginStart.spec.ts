@@ -484,10 +484,17 @@ test('plugin start: the first run creates the company on the setup page; a resta
     [true, 'page', { required: true, done: false }],
     'GET /api/setup/company: page mode, the claim first'
   );
+  const askStatus = (headers: Record<string, string>) =>
+    get(`${base}/api/agent-tools/get_setup_status`, headers, 'POST', {});
+  // Issue 363: a new company asks for the agent key the launcher made.
   const status = async () =>
     (
       (
-        await get(`${base}/api/agent-tools/get_setup_status`, {}, 'POST', {})
+        await askStatus({
+          authorization: `Bearer ${fs
+            .readFileSync(path.join(pageDir, 'agent.token'), 'utf8')
+            .trim()}`,
+        })
       ).json() as { result: Record<string, unknown> }
     ).result;
   t.deepEqual(
@@ -536,6 +543,15 @@ test('plugin start: the first run creates the company on the setup page; a resta
     ],
     [false, 'Page Test Co'],
     'get_setup_status: ready'
+  );
+  const bare = await askStatus({});
+  t.deepEqual(
+    [
+      bare.status,
+      (bare.json().details as { reason?: string } | undefined)?.reason,
+    ],
+    [401, 'agent_key_always'],
+    'without the key: refused from the first call'
   );
   t.equal(
     fs.statSync(path.join(pageDir, 'pacioli.books.db')).mode & 0o777,

@@ -331,6 +331,9 @@ test('POST creates the company once, with the stated fiscal year', async (t) => 
     tool.json.result,
     {
       setupNeeded: false,
+      // Issue 363: a new company's agents always need their key.
+      agentKeyRequired: true,
+      keptOn: false,
       company: {
         name: VN.companyName,
         country: 'Vietnam',

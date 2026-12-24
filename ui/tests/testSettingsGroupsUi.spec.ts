@@ -130,6 +130,12 @@ const VIEW: SettingsView = {
     namedApprovers: 2,
     lockDate: '2026-10-31',
   },
+  agentKey: {
+    agentKeyRequired: true,
+    because: ['agent_key_always'],
+    keptOn: false,
+    stored: 'on',
+  },
 };
 
 type Co = 'vn' | 'household' | 'us';

@@ -304,7 +304,9 @@ test('cashier sign-ins: each refused call is recorded for main; the answer is un
     wrong = await tool('get_setup_status', WRONG_KEY);
     odd = await tool('not_a_tool_of_the_manifest', null);
     invoke = await tool('invoke', null);
-    manifest = await call('GET', '/api/agent-tools', null);
+    // Issue 363: the list read without any key isn't recorded.
+    await call('GET', '/api/agent-tools', null);
+    manifest = await call('GET', '/api/agent-tools', WRONG_KEY);
   } finally {
     setRefusalClock(null);
   }
@@ -351,11 +353,12 @@ test('cashier sign-ins: each refused call is recorded for main; the answer is un
   t.deepEqual(
     c.recent.map((e) => [e.tool, e.keySent, e.count]),
     [
-      [null, false, 3],
+      [null, true, 1],
+      [null, false, 2],
       ['get_setup_status', true, 1],
       ['get_setup_status', false, 2],
     ],
-    'recent, newest first: the unknown tool, invoke and the manifest merged (no tool, same minute); the wrong key marked as sent'
+    'recent, newest first: the manifest with a wrong key; the unknown tool and invoke merged (no tool, same minute); the wrong key marked as sent'
   );
 });
 

@@ -45,6 +45,18 @@ const place = (v: string | null | undefined) =>
 const owner = computed(hasOwnerMenu);
 const onOff = (on: boolean) => t(on ? 'settings.on' : 'settings.off');
 
+/** Issue 363: whether agents need their key now, whatever the reason. */
+const keyRule = computed(() => {
+  const k = props.view?.agentKey;
+  if (!k) return '';
+  if (k.keptOn || k.stored === 'unreadable')
+    return t('settings.agentKeyAlways.review');
+  if (k.stored === 'on') return t('settings.on');
+  return t(
+    k.agentKeyRequired ? 'settings.agentKeyAlways.offNeeded' : 'settings.off'
+  );
+});
+
 const days = (n: number | null) =>
   n === null
     ? t('settings.agentSet.terms.none')
@@ -309,6 +321,17 @@ const tills = computed(() => props.view?.selling.tills ?? 0);
       :value="t('settings.agentSet.people.agentKeyValue')"
       :to="{ name: 'agent-key' }"
       data-row="agent-key"
+    />
+    <!-- Issue 363 (Product/UX): what is in force; it's changed there. -->
+    <SettingsRow
+      v-if="view?.agentKey"
+      kind="open"
+      id-base="set-agent-key-always"
+      :label="t('agentKey.always.title')"
+      :value="keyRule"
+      :to="{ name: 'agent-key' }"
+      :link-label="t('settings.agentKeyAlways.manage')"
+      data-row="agent-key-always"
     />
     <!-- Issue 247 (Product/UX v1, decision 5): Sign-ins are under
          Approvals (Who approves) and Cashiers under Selling (Till); this

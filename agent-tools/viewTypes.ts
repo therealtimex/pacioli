@@ -3776,6 +3776,24 @@ export interface SettingsViewNumbering {
   nextName: string;
 }
 
+/** Issue 363: why an agent on this computer needs the company's key. */
+export type AgentKeyReason =
+  | 'several_companies'
+  | 'cashier_sign_ins'
+  | 'person_sign_ins'
+  | 'agent_key_always';
+
+/** Issue 363: whether it does now (agent-tools/agentKeyAlways.ts). */
+export interface AgentKeyNeed {
+  /** The key is needed now, on this computer too. */
+  agentKeyRequired: boolean;
+  because: AgentKeyReason[];
+  /** Kept on after an older file was put back; the owner hasn't decided. */
+  keptOn: boolean;
+  /** What the company file says; 'unreadable' counts as on. */
+  stored: 'on' | 'off' | 'unreadable' | null;
+}
+
 export interface SettingsView {
   selling: {
     partialPayments: boolean;
@@ -3812,6 +3830,8 @@ export interface SettingsView {
     namedApprovers: number;
     lockDate: string | null;
   };
+  /** Issue 363: whether agents need their key. */
+  agentKey: AgentKeyNeed;
 }
 
 /* Issue 362: GET /api/view/backups (agent-tools/backupsView.ts). */

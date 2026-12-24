@@ -135,6 +135,14 @@
       "hidden": true
     },
     {
+      "fieldname": "agentKeyAlways",
+      "label": "Agents Always Need Their Key",
+      "fieldtype": "Data",
+      "description": "on or off: agents need the company's agent key on this computer too, from the first call. Unset: as off. Only the owner changes it (issue 363).",
+      "readOnly": true,
+      "hidden": true
+    },
+    {
       "fieldname": "instanceId",
       "label": "Instance Id",
       "fieldtype": "Data",

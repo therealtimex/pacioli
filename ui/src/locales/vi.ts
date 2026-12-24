@@ -10153,6 +10153,61 @@ export default language({
     'nav.waiting': '{count} đang chờ',
     'app.menuWaiting': '{count} đang chờ phê duyệt',
     // #68 P2 (S1-1, S3-8, S3-11): các lệnh gọi bị từ chối của agent và mã agent.
+    // Issue 363: agents always need their key.
+    'agentAccess.reason.agent_key_always':
+      'Agent của bạn bị từ chối lúc {at}. Agent của công ty này luôn cần mã của nó, cả trên máy này.',
+    'agentAccess.short.agent_key_always':
+      'Không có mã agent: agent của công ty này luôn cần mã',
+    'agentKey.always.title': 'Agent luôn cần mã của nó',
+    'agentKey.always.on':
+      'Bật: mọi lần gọi tới công ty này đều cần mã agent, kể từ lần đầu tiên.',
+    'agentKey.always.off':
+      'Tắt: trên máy này, agent gọi được mà không cần mã.',
+    'agentKey.always.offNeeded': 'Tắt, nhưng hiện agent vẫn cần mã:',
+    'agentKey.always.because.several_companies':
+      'Pacioli đang giữ sổ của nhiều công ty.',
+    'agentKey.always.because.cashier_sign_ins':
+      'Công ty này có thu ngân đăng nhập.',
+    'agentKey.always.because.person_sign_ins':
+      'Công ty này có người duyệt hoặc người xem đăng nhập.',
+    'agentKey.always.review':
+      'Tệp công ty này không ghi rằng agent luôn cần mã, nhưng đó là lựa chọn gần nhất ở đây. Có thể một bản sao cũ của tệp đã được đưa trở lại. Agent vẫn cần mã cho đến khi bạn quyết định.',
+    'agentKey.always.reviewOpen': 'Xem lại quyền truy cập của agent',
+    'agentKey.always.unreadable':
+      'Pacioli không đọc được cài đặt này, nên agent cần mã. Hãy chọn lại.',
+    'agentKey.always.noKey':
+      'Pacioli chưa có mã agent, nên không bật được: sẽ không agent nào làm việc được. Hãy khởi động Pacioli bằng trình khởi chạy của nó, trình này tạo mã.',
+    'agentKey.always.turnOn': 'Bật',
+    'agentKey.always.turnOff': 'Tắt',
+    'agentKey.always.keep': 'Tiếp tục yêu cầu mã',
+    'agentKey.always.confirm.on': 'Luôn yêu cầu agent gửi mã?',
+    'agentKey.always.confirm.keep': 'Tiếp tục yêu cầu mã?',
+    'agentKey.always.confirm.off': 'Không còn luôn yêu cầu agent gửi mã?',
+    'agentKey.always.onWhat':
+      'Agent không có mã của công ty này sẽ dừng cho đến khi được kết nối.',
+    'agentKey.always.onSeen':
+      'Lần gần nhất một agent gửi mã này là {at}. Các agent khác có thể chưa có mã.',
+    'agentKey.always.onNotSeen':
+      'Pacioli chưa thấy agent nào gửi mã này. Trước hết hãy lưu mã cho từng agent, rồi yêu cầu một agent gọi thử.',
+    'agentKey.always.offWhat':
+      'Khi đó agent trên máy này lập nháp cho {name} được mà không cần mã.',
+    'agentKey.always.offStill': 'Hiện agent vẫn cần mã:',
+    'agentKey.new.title':
+      'Đã tạo công ty. Agent cần mã của công ty này ngay từ lần gọi đầu tiên.',
+    'agentKey.new.show': 'Hiện mã agent ở bên dưới và sao chép.',
+    'agentKey.new.save':
+      'Trong RealTimeX, lưu mã ở Settings, Secrets, thành một mục Login tên {item}, với mã trong ô API key / Token.',
+    'agentKey.new.tell':
+      'Cho agent đã giúp bạn biết tên của mục, không bao giờ đưa mã. Yêu cầu nó gọi thử và xác nhận lần gọi thành công. Trang này báo “Đã kết nối” khi nhận được mã.',
+    'agentKey.new.home': 'Đến Tổng quan',
+    'settings.agentKeyAlways.review': 'Cần mã · cần xem lại',
+    'settings.agentKeyAlways.offNeeded':
+      'Tắt · hiện vẫn cần mã vì lý do khác',
+    'settings.agentKeyAlways.manage': 'Quản lý',
+    'settings.log.agentKeyAlways.on': 'Agent luôn cần mã của nó: đã bật',
+    'settings.log.agentKeyAlways.off': 'Agent luôn cần mã của nó: đã tắt',
+    'settings.log.action.set_agent_key_always':
+      'Đã đổi: agent luôn cần mã của nó',
     'agentAccess.reason.cashier_sign_ins':
       'Agent của bạn bị từ chối lúc {at}. Công ty này có thu ngân đăng nhập, nên từ nay agent cần mã của nó cả trên máy này.',
     'agentAccess.reason.person_sign_ins':
@@ -10242,7 +10297,7 @@ export default language({
     'agentKey.where.own':
       'Agent của riêng bạn gửi mã kèm mỗi lệnh gọi, trong header này:',
     'agentKey.where.realtimex':
-      'Trong RealTimeX: lưu mã trong mục bí mật (secrets) của RealTimeX, rồi đưa cho agent tên của mục đó.',
+      'Trong RealTimeX: lưu mã trong mục bí mật (secrets) của RealTimeX, thành một mục Login tên {item}, rồi đưa cho agent tên đó.',
     'agentKey.where.fileQ': 'Mã nằm ở đâu trên máy này?',
     'agentKey.where.file':
       'Trong tệp agent.token, ở thư mục dữ liệu của Pacioli, cạnh tệp approver.token.',
@@ -10274,7 +10329,7 @@ export default language({
     'companies.workspace.how':
       'Mã agent của mỗi công ty chỉ dùng được từ một không gian làm việc RealTimeX: không gian bạn liên kết, hoặc không gian mà lệnh gọi đầu tiên của agent nêu ra (skill của Pacioli nêu không gian mà nó gọi từ đó). Lệnh gọi không nêu không gian làm việc thì không liên kết gì. Mỗi không gian làm việc giữ sổ sách của một công ty.',
     'companies.workspace.oneCompany':
-      'Khi chỉ có một công ty và không có thu ngân, Pacioli trả lời các lệnh gọi trên máy này mà không cần mã, nên liên kết chưa chặn được ai cho đến khi bạn thêm công ty hoặc thu ngân.',
+      'Khi chỉ có một công ty, không có ai khác đăng nhập và “Agent luôn cần mã của nó” đang tắt, Pacioli trả lời các lệnh gọi trên máy này mà không cần mã, nên liên kết chưa chặn được ai.',
     'companies.workspace.refused.workspace_mismatch':
       'Mã agent của công ty này được gửi từ một không gian làm việc khác, lần gần nhất lúc {at}.',
     'companies.workspace.refused.workspace_has_company':

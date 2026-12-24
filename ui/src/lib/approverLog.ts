@@ -17,6 +17,9 @@ export function approverActionWords(
   if (!(key in pack('en').messages)) return action;
   const d = detail ?? {};
   const str = (v: unknown) => (typeof v === 'string' ? v : '');
+  // Issue 363: which way the owner set it.
+  if (action === 'set_agent_key_always' && ['on', 'off'].includes(str(d.after)))
+    return t(`settings.log.agentKeyAlways.${str(d.after)}`);
   return t(key, {
     name:
       str(d.fullName) ||

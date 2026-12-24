@@ -5,6 +5,7 @@
  * server answers this tool from its setup state (agent-tools/http.ts
  * `setupStatus`); every other tool is unavailable until then.
  */
+import { agentKeyNeed } from '../agentKeyAlways';
 import { companyCurrency } from '../helpers';
 import { withdrawnCurrency } from 'utils/currency';
 import { storedOrganizationType } from 'models/organizationType';
@@ -13,11 +14,16 @@ import { ReadTool } from '../types';
 
 export const SETUP_STATUS_TOOL = 'get_setup_status';
 
-export const SETUP_PENDING_STATUS = (claimDone: boolean) => ({
+/** `hasKey`: Pacioli has an agent key, so the new company will ask for it. */
+export const SETUP_PENDING_STATUS = (claimDone: boolean, hasKey: boolean) => ({
   setupNeeded: true,
   claimDone,
-  message:
-    'No company yet. The Human creates it on the setup page; agents cannot (it needs the approver token). Every other tool answers SERVICE_UNAVAILABLE until then.',
+  agentKeyRequired: hasKey,
+  message: `No company yet. The Human creates it on the setup page; agents cannot (it needs the approver token). Every other tool answers SERVICE_UNAVAILABLE until then.${
+    hasKey
+      ? " Once the company exists, every call needs this company's agent key: ask the owner for it then, from Connect your agent in Pacioli, never in the chat."
+      : ''
+  }`,
 });
 
 const iso = (d: unknown) =>
@@ -33,13 +39,16 @@ export const getSetupStatusTool: ReadTool = {
   name: SETUP_STATUS_TOOL,
   kind: 'read',
   description:
-    'Whether the company exists. With one: setupNeeded false and the company (name, country, currency, currencyWithdrawn: #168, {code, country, replacedBy, since, euro} when the currency is no longer in use (e.g. BGN), else null, fiscal year start and end, date format, organizationType: #107/#98, the type of organization, else null). With none yet (a server started for the setup page): setupNeeded true and whether the approver token has been shown (claimDone); the Human creates the company on the setup page, which agents cannot do, and every other tool answers SERVICE_UNAVAILABLE until then. Read-only.',
+    'Whether the company exists. With one: setupNeeded false and the company (name, country, currency, currencyWithdrawn: #168, {code, country, replacedBy, since, euro} when the currency is no longer in use (e.g. BGN), else null, fiscal year start and end, date format, organizationType: #107/#98, the type of organization, else null). With none yet (a server started for the setup page): setupNeeded true and whether the approver token has been shown (claimDone); the Human creates the company on the setup page, which agents cannot do, and every other tool answers SERVICE_UNAVAILABLE until then. agentKeyRequired (issue 363): whether every call needs the company\'s agent key, on this computer too (while setupNeeded: whether it will once the company exists); keptOn: the owner\'s setting for it was kept on after an older company file was put back, until the owner decides. Read-only.',
   input: s.object({}),
   async run(ctx) {
     const { fyo } = ctx;
     const settings = fyo.singles.AccountingSettings;
+    const key = await agentKeyNeed(fyo);
     return {
       setupNeeded: false,
+      agentKeyRequired: key.agentKeyRequired,
+      keptOn: key.keptOn,
       company: {
         name: (settings?.companyName as string) ?? null,
         country: (settings?.country as string) ?? null,

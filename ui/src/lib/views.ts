@@ -31,6 +31,9 @@ export interface CompanyView {
    * (Home counts "behind" from it while the books have no lock).
    */
   booksStart?: string | null;
+  /** Issue 363: agents need their key; kept on until the owner decides. */
+  agentKeyRequired?: boolean;
+  keptOn?: boolean;
   /** #89: "us-nonprofit" for a company on the US nonprofit pack, "us-hoa" (issue 104) on the homeowners' association pack, else null. */
   reportingPack?: 'us-nonprofit' | 'us-hoa' | null;
   /**

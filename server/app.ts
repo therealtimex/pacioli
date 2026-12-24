@@ -6,6 +6,7 @@ import { companies, setMainRefusal, whileCompaniesOpen } from './companies';
 import { WhatIfFileError } from '../agent-tools/whatif/check';
 import { noteApproverKeys } from './approverKeys';
 import { expireWhatIfCopies } from './whatifOnOpen';
+import { keepAgentKeyMemory } from './agentKeyMemory';
 import { resetAgentRefusals } from './agentRefusals';
 import { closeCompanyFolders, openCompanyFolders } from './companyFolders';
 import http from 'http';
@@ -87,6 +88,9 @@ export async function startServer(
   // #114: each open company with e-invoicing on is swept on a timer (it
   // skips a company that isn't open yet).
   startEInvoices(router);
+
+  // Issue 363: what the owner chose about the agent key, beside each file.
+  keepAgentKeyMemory();
 
   // #25: with PACIOLI_COMPANY_SETUP=page and no company file, wait for the
   // setup page instead of creating one from the variables.

@@ -44,6 +44,12 @@ export const SETTINGS_VIEW: SettingsView = {
     namedApprovers: 2,
     lockDate: '2026-10-31',
   },
+  agentKey: {
+    agentKeyRequired: true,
+    because: ['agent_key_always'],
+    keptOn: false,
+    stored: 'on',
+  },
 };
 
 /** A new company: nothing set by the agent yet. */
@@ -73,6 +79,12 @@ export const SETTINGS_VIEW_NEW: SettingsView = {
   },
   payroll: { mappings: [] },
   approvals: { ownerApproverName: null, namedApprovers: 0, lockDate: null },
+  agentKey: {
+    agentKeyRequired: true,
+    because: ['agent_key_always'],
+    keptOn: false,
+    stored: 'on',
+  },
 };
 
 /** Two named approvers and a viewer (synthetic). */

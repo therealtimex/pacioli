@@ -56,6 +56,9 @@ async function respond(ctx: RouteContext, subpath: string) {
  * remote agent's missing or wrong key) goes in the company's record; an
  * answered call that sent the company's agent key resolves it. Pacioli's
  * own codes only; the answer is already decided and doesn't change.
+ * Not recorded: the tool list read without a key (issue 363), as with
+ * several companies (server/http.ts, keylessManifestRead). It asks for no
+ * company's data, and a check after a restart sends it.
  */
 function noteForOwner(
   ctx: RouteContext,
@@ -83,12 +86,15 @@ function noteForOwner(
   let reason: RefusalReason | null = null;
   if (p.code === 'UNAUTHORIZED')
     reason =
-      why === 'cashier_sign_ins' || why === 'person_sign_ins'
+      why === 'cashier_sign_ins' ||
+      why === 'person_sign_ins' ||
+      why === 'agent_key_always'
         ? why
         : 'remote_bad_key';
   else if (p.code === 'FORBIDDEN' && why === 'approver_key')
     reason = 'approver_key';
   if (!reason) return;
+  if (!subpath && !String(ctx.req.headers.authorization ?? '').trim()) return;
   recordAgentRefusal(company.id, {
     reason,
     // '' is the manifest; 'invoke' names its tool in the body, unread here.

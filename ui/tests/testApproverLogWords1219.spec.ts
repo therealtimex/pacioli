@@ -125,6 +125,8 @@ test('an action reads as words, with the name from its detail', (t) => {
       ),
       approverActionWords('set_party_1099', { party: 'Sample Party' }, tr),
       approverActionWords('make_budget_official', { budget: 'BUD-0001' }, tr),
+      approverActionWords('set_agent_key_always', { after: 'on' }, tr),
+      approverActionWords('set_agent_key_always', { after: 'off' }, tr),
       approverActionWords('a_newer_servers_action', {}, tr),
     ],
     [
@@ -132,6 +134,8 @@ test('an action reads as words, with the name from its detail', (t) => {
       'Sign-in made: Sample Person',
       '1099 reporting set: Sample Party',
       'Budget made official: BUD-0001',
+      'Agents always need their key: turned on',
+      'Agents always need their key: turned off',
       'a_newer_servers_action',
     ],
     'en words; an action this page does not know shows its code'

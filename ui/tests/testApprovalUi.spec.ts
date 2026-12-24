@@ -5925,6 +5925,11 @@ test('ui r18 add: the setup page shows the token once, keeps it in memory, polls
       created.push({ token, body });
       return { created: true, company: {} };
     },
+    // Issue 363: the new company's agents need its key.
+    agentAccess: async (token: string) => {
+      calls.push(`access ${token === TOKEN}`);
+      return { owner: true, company: { key: { agentKeyRequired: true } } };
+    },
   };
   // Dialog shows its slots when open (no document for its focus handling).
   const DialogStub = {
@@ -6117,10 +6122,10 @@ test('ui r18 add: the setup page shows the token once, keeps it in memory, polls
         [[TOKEN, '2026-04-01', '2027-03-31']],
         [[TOKEN, 'Demo Approver']],
         ['finished', 'signIn'],
-        [{ name: 'home' }],
+        ['/agent-key?new=1'],
         true,
       ],
-      'created with the shown token and the stated year; setup over, then signed in (the sign-in page’s session); Home; polling stopped'
+      'created with the shown token and the stated year; setup over, then signed in (the sign-in page’s session); Connect your agent (issue 363); polling stopped'
     );
     t.notOk(
       routes.some((r) => JSON.stringify(r).includes(TOKEN)),
@@ -31939,6 +31944,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         [
           ['cashier_sign_ins', 'agent-key'],
           ['person_sign_ins', 'agent-key'],
+          ['agent_key_always', 'agent-key'],
           ['approver_key', 'agent-key'],
           ['remote_bad_key', 'agent-key'],
           ['no_key', 'companies'],
