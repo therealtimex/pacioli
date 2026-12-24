@@ -4,6 +4,7 @@
  * once the same rules are saved. All names and figures are made up (shared
  * rule 9).
  */
+import { recordApprovalEvent } from '../approvalEvents';
 import { previewRules, rulesPage } from '../ruleSettings';
 import type { RulesPreview } from '../ruleViewTypes';
 import type { Company } from './rulesCompany359';
@@ -74,6 +75,57 @@ withCompany('359: what new rules would stop', async (t, c) => {
   );
 });
 
+withCompany('359: what new rules can’t stop any more', async (t, c) => {
+  const [left, lapsed, elsewhere] = [
+    await c.sale(900),
+    await c.sale(800),
+    await c.sale(700),
+  ];
+  const id: Record<string, string> = {};
+  for (const n of [left, lapsed, elsewhere]) {
+    id[n] = await c.ask(n);
+    await c.decide(id[n]);
+  }
+  await recordApprovalEvent(c.fyo, {
+    approval: id[lapsed],
+    kind: 'lapsed',
+    schemaName: 'SalesInvoice',
+    name: lapsed,
+  } as Any);
+  // Cancelled since, whoever did it.
+  await c
+    .knex('SalesInvoice')
+    .where({ name: elsewhere })
+    .update({ submitted: true, cancelled: true });
+  const big = rule([c.lan], '500');
+  t.deepEqual(ids((await look(c, big)).wouldBlock), [id[left]]);
+
+  // Rules that share nobody: said once, by the preview that brings them.
+  const waiting = await c.ask(await c.sale(950));
+  const two = [big, rule([c.minh], '500')];
+  t.deepEqual(ids((await look(c, ...two)).forNobody), [waiting]);
+  await c.rules(...two);
+  t.deepEqual(
+    ids((await look(c, ...two, rule([c.lan], '9000'))).forNobody),
+    [],
+    'nobody could before either'
+  );
+});
+
+withCompany('359: each document once in the look back', async (t, c) => {
+  const id = await c.ask(await c.sale(900));
+  const [row] = await c.knex('AgentApproval').where({ name: id });
+  await c.knex('AgentApproval').insert({ ...row, name: 'APPR-EARLIER' });
+  const batch = await c.askAll(await c.sale(800), await c.sale(700));
+  await c.decideAll(batch.id, 'owner', 'reject');
+  const { looked, documents } = (await look(c, rule([c.lan], '500'))).lookBack;
+  t.deepEqual(
+    [looked, documents],
+    [1, 1],
+    'asked twice counts once, a rejected batch not at all'
+  );
+});
+
 withCompany('359: a batch that new rules would stop', async (t, c) => {
   const [a, b] = [await c.sale(100), await c.sale(900)];
   const batch = await c.askAll(a, b);
@@ -125,6 +177,13 @@ withCompany('359: rules that nobody can meet together', async (t, c) => {
   });
   t.ok((await rulesPage(c.fyo)).hasTill);
   t.deepEqual((await look(c, ...refund)).tillNobodyInAll, ['R1', 'R2']);
+  const cancel = { schemaName: 'SalesInvoice', action: 'cancel' };
+  t.equal(
+    (await look(c, rule([c.lan], '1', cancel), rule([c.minh], '2')))
+      .tillNobodyInAll,
+    null,
+    'nor does it cancel'
+  );
   t.equal(
     (await look(c, rule([c.lan], '1', BILL), rule([c.minh], '2')))
       .tillNobodyInAll,
