@@ -13,7 +13,7 @@
 import { createHash, createHmac } from 'crypto';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
-import { savedRules } from '../approvalRuleShape';
+import { parseRules, savedRules } from '../approvalRuleShape';
 import {
   APPROVAL_RULE_SET,
   approvalRules,
@@ -1089,7 +1089,7 @@ test("confirmed unchecked, a sign-in isn't", async (t) => {
         });
       }
       const shown = await unverified();
-      t.equal(shown.offered[0].people[0].signIn, 'same', 'it looks right');
+      t.equal(shown.offered[0].people[0].signIn, 'ends', 'as it will be');
       t.deepEqual(
         shown.endsSignIns,
         [{ id: lan.name, name: LAN }],
@@ -1109,6 +1109,34 @@ test("confirmed unchecked, a sign-in isn't", async (t) => {
         'accepted',
         'a new one'
       );
+    }
+
+  // Every version that names her made unreadable.
+  const spoilt: [string, (row: Any) => Any][] = [
+    ['a space in the people', (r) => ({ people: `${r.people} ` })],
+    ['no people', () => ({ people: null })],
+    ['the rules spoilt', (r) => ({ rules: `${r.rules} ` })],
+  ];
+  for (const [what, change] of spoilt)
+    for (const how of ['a version', 'rules typed in'] as const) {
+      const lan = await replaced();
+      await swap(lan, OTHER);
+      const row = await rowOf(1);
+      if (how === 'a version')
+        await forge(1, {
+          rules: canonical(parseRules(above(9), [])),
+          people: null,
+        });
+      await knex(APPROVAL_RULE_SET)
+        .where({ name: row.name })
+        .update(change(row));
+      t.deepEqual(
+        (await unverified()).endsSignIns,
+        [{ id: lan.name, name: LAN }],
+        `${what}: she is still named`
+      );
+      await confirm(how === 'a version' ? undefined : byRules);
+      t.equal(await signIns(), `${LAN}: revoked`, `${how}: and ended`);
     }
 
   const lan = await replaced();

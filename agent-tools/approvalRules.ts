@@ -338,9 +338,9 @@ async function anyNamingRowVerifies(fyo: Fyo, token: string): Promise<boolean> {
 /**
  * A named approver's sign-in against what the version signed: the `same`;
  * `changed` (another name or token under this id); `revoked`, by the version
- * or the sign-in; or it is `gone`.
+ * or the sign-in; or it is `gone`. `ends`: the owner's confirmation ends it.
  */
-export type SignInState = 'same' | 'changed' | 'revoked' | 'gone';
+export type SignInState = 'same' | 'changed' | 'revoked' | 'gone' | 'ends';
 
 export interface NamedPerson {
   id: string;
@@ -555,6 +555,7 @@ async function toConfirm(fyo: Fyo, reading: Reading): Promise<RulesToConfirm> {
       : why === 'cannot_check'
       ? rows
       : [];
+  const everybody = signed.length ? null : everybodyNamed(rows, now, ENDS);
   const offered = from.flatMap((r): OfferedVersion[] => {
     const content = contentOf(r);
     if (!content || !isVersion(r.version)) return [];
@@ -562,18 +563,21 @@ async function toConfirm(fyo: Fyo, reading: Reading): Promise<RulesToConfirm> {
       {
         ...refOf(r),
         rules: content.rules,
-        people: content.people.map((p) =>
-          namedPerson(p, now, signed.length > 0)
-        ),
+        people: content.people.map((p) => {
+          if (!everybody) return namedPerson(p, now);
+          // As the confirmation will write them.
+          const kept = namedPerson(everybody.get(p.id)!, now);
+          return kept.revokedAt === ENDS
+            ? { ...kept, signIn: 'ends', revokedAt: null }
+            : kept;
+        }),
         setBy: String(r.setBy ?? ''),
         setAt: String(r.setAt ?? ''),
         checked: signed.length > 0,
       },
     ];
   });
-  const endsSignIns = [
-    ...(signed.length ? [] : everybodyNamed(rows, now, ENDS).values()),
-  ]
+  const endsSignIns = [...(everybody?.values() ?? [])]
     .filter((p) => p.revokedAt === ENDS)
     .map(({ id, name }) => ({ id, name }));
   return {
@@ -669,52 +673,64 @@ function revokedIn(detail: unknown): string | null {
   }
 }
 
+/** Every sign-in's id in a version's own text, whether it can be read or not. */
+const idsIn = (r: Pick<Row, 'people' | 'rules'>) =>
+  `${String(r.people)} ${String(r.rules)}`.match(/\bAPC-\d+\b/g) ?? [];
+
 const ENDS = 'with the confirmation';
 
 /**
  * Everybody that any version names, when today's key verifies none. Then
  * nothing says whose sign-in it is: somebody could have put their own there,
  * in the version too. So the confirmation keeps only a sign-in that today's
- * key signed, and ends the others at `endedAt`. Nobody is left out: then
- * they would be held to no sign-in at all.
+ * key signed, and ends the others at `endedAt`. Nobody is left out, not even
+ * when their version was made unreadable: then they would be held to no
+ * sign-in at all.
  */
 function everybodyNamed(
   rows: Row[],
   now: Map<string, SignInNow>,
   endedAt: string
 ): Map<string, SignedPerson> {
+  const said = new Map<string, SignedPerson>();
+  for (const p of rows.flatMap((r) => savedPeople(r.people) ?? []))
+    if (!said.has(p.id)) said.set(p.id, p);
   const all = new Map<string, SignedPerson>();
-  for (const p of rows.flatMap((r) => contentOf(r)?.people ?? [])) {
-    if (all.has(p.id)) continue;
-    const signIn = now.get(p.id);
+  for (const id of new Set(rows.flatMap(idsIn))) {
+    const signIn = now.get(id);
     // As the sign-in has it, never as a version that nothing vouches for.
-    const { id, name, digest } = signIn?.verified ? signIn : p;
+    const p = signIn ?? said.get(id);
+    // Nobody can sign in with it, and `nextId` never gives it again.
+    if (!p) continue;
     const revokedAt =
       signIn?.revokedAt ??
-      (signIn?.verified ? undefined : p.revokedAt ?? endedAt);
-    all.set(id, { id, name, digest, ...(revokedAt ? { revokedAt } : {}) });
+      (signIn?.verified ? undefined : said.get(id)?.revokedAt ?? endedAt);
+    all.set(id, {
+      id,
+      name: p.name,
+      // Whatever was put there: it is ended.
+      digest: /^[0-9a-f]{64}$/.test(p.digest) ? p.digest : '0'.repeat(64),
+      ...(revokedAt ? { revokedAt } : {}),
+    });
   }
   return all;
 }
 
 /**
  * Whether the sign-in is still the one that was signed as this person's.
- * `known`: today's key verifies the version that says so. It then signed the
- * sign-in as well, when it was made and when it was revoked, so one that it
- * doesn't verify was changed.
+ * Today's key verifies the version that says so. It then signed the sign-in
+ * as well, when it was made and when it was revoked, so one that it doesn't
+ * verify was changed.
  */
 function namedPerson(
   signed: SignedPerson,
-  now: Map<string, SignInNow>,
-  known = true
+  now: Map<string, SignInNow>
 ): NamedPerson {
   const p = now.get(signed.id);
   // Whichever says so: clearing it in the sign-in changes nothing.
   const revokedAt = signed.revokedAt ?? p?.revokedAt ?? null;
   const same =
-    p?.digest === signed.digest &&
-    p.name === signed.name &&
-    (p.verified || !known);
+    p?.digest === signed.digest && p.name === signed.name && p.verified;
   return {
     id: signed.id,
     name: signed.name,
@@ -751,8 +767,12 @@ function rulesAndPeople(
   now: Map<string, SignInNow>
 ): { rules: ApprovalRule[]; people: SignedPerson[] } {
   const known = new Map(had.map((p) => [p.id, p]));
+  // Before the rules are read, which need people who can sign in.
+  const asked = (Array.isArray(value) ? value : []).flatMap(
+    (r: { approvers?: unknown } | null) => r?.approvers ?? []
+  );
   const revoked = [...known.values(), ...now.values()].find(
-    (p) => p.revokedAt && JSON.stringify(value ?? null).includes(`"${p.id}"`)
+    (p) => p.revokedAt && asked.includes(p.id)
   );
   if (revoked)
     throw signInRefused(
@@ -811,9 +831,7 @@ export async function approvalRules(fyo: Fyo): Promise<RulesState> {
 
 /** The sign-ins that any version names, checked or not: never given again. */
 export async function idsNamed(fyo: Fyo): Promise<string[]> {
-  return (await ruleRows(fyo)).flatMap(
-    (r) => String(r.people ?? '').match(/\bAPC-\d+\b/g) ?? []
-  );
+  return (await ruleRows(fyo)).flatMap(idsIn);
 }
 
 /** What the owner has to confirm; null when there is nothing to. */
