@@ -273,6 +273,16 @@ test('setup: a Vietnamese company on file, e-invoicing on, sign-ins, open and us
     },
     APPROVER_TOKEN
   );
+  // Issue 360: as if a passkey had signed one decision and one batch.
+  for (const [table, name] of [
+    ['AgentApproval', d.approval.id],
+    ['AgentApprovalBatch', 'APB-0002'],
+  ])
+    await fyo.db.update(table, {
+      name,
+      passkey: 'synthetic',
+      passkeyStatement: '{}',
+    });
   // Sign-ins last: with a named approver live, the owner's token alone
   // no longer posts (#95).
   const at = new Date();
@@ -438,6 +448,16 @@ test('create_whatif: a copy in the company folder, marked, private, scrubbed; th
       ],
     ],
     'issue 360: nor what their chain hangs on, nor what they signed'
+  );
+  t.deepEqual(
+    [file, dbPath].map((f) =>
+      query(
+        f,
+        `SELECT (SELECT count(*) FROM AgentApproval WHERE passkeyStatement IS NOT NULL) AS decisions, (SELECT count(*) FROM AgentApprovalBatch WHERE passkey IS NOT NULL) AS batches`
+      )
+    ),
+    [[{ decisions: 0, batches: 0 }], [{ decisions: 1, batches: 1 }]],
+    'issue 360: nor what a decision was signed with'
   );
   const copied = getTestFyo();
   // From a file of its own: this read leaves the copy as it was made.

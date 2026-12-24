@@ -22,7 +22,7 @@
  * - Passkeys (issue 360), what waits for one, and where they sign: removed.
  *   So are the actions that are links of their chain (a new code, a revoke, a
  *   settled fork): alone they would read as a chain that was damaged. Any
- *   other action stays, without what a passkey signed for it.
+ *   other action and every decision stays, without what a passkey signed.
  * - E-invoicing (VN, #114) unset: provider, environment, template, series
  *   and the start date. SG InvoiceNow prepares files and sends nothing, so
  *   the Peppol id stays.
@@ -249,10 +249,12 @@ function scrub(db: Db, now: string): Scrubbed {
         .map(() => '?')
         .join(', ')})`
     ).run(...links);
-    db.prepare(
-      `UPDATE "ApproverAction" SET "passkey" = NULL, "passkeyStatement" = NULL, "passkeyAssertion" = NULL`
-    ).run();
   }
+  for (const table of ['ApproverAction', 'AgentApproval', 'AgentApprovalBatch'])
+    if (tables.has(table))
+      db.prepare(
+        `UPDATE "${table}" SET "passkey" = NULL, "passkeyStatement" = NULL, "passkeyAssertion" = NULL WHERE COALESCE("passkey", "passkeyStatement", "passkeyAssertion", '') != ''`
+      ).run();
   const einvoiceSettings = db
     .prepare(
       `DELETE FROM "SingleValue" WHERE "parent" = 'AccountingSettings' AND "fieldname" IN (${EINVOICE_FIELDS.map(
