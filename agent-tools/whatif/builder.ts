@@ -253,7 +253,7 @@ function scrub(db: Db, now: string): Scrubbed {
   for (const table of ['ApproverAction', 'AgentApproval', 'AgentApprovalBatch'])
     if (tables.has(table))
       db.prepare(
-        `UPDATE "${table}" SET "passkey" = NULL, "passkeyStatement" = NULL, "passkeyAssertion" = NULL WHERE COALESCE("passkey", "passkeyStatement", "passkeyAssertion", '') != ''`
+        `UPDATE "${table}" SET "passkey" = NULL, "passkeyStatement" = NULL, "passkeyAssertion" = NULL WHERE "passkey" != '' OR "passkeyStatement" != '' OR "passkeyAssertion" != ''`
       ).run();
   const einvoiceSettings = db
     .prepare(

@@ -190,8 +190,25 @@ withCompany(
     t.deepEqual((await readPasskeys(c.fyo)).broken, ['FORK', 'OTHER_SETTINGS']);
     const kept = f.acts.length;
     f.settle(thief, mine!, 2);
+    t.equal(await told(() => put.act()), 'CONFLICT NOT_USABLE');
+    f.acts.length = kept;
+    // A lost phone whose signed revoke is gone doesn't choose the branch.
+    const row = c.knex('ApproverPasskey').where({ deviceName: 'phone' });
+    await row.clone().update({ revokedAt: '2020-01-01T00:00:00.000Z' });
+    f.settle(phone, mine!, 2);
+    t.equal(await told(() => put.act()), 'CONFLICT NOT_USABLE');
+    f.acts.length = kept;
+    await row.clone().update({ revokedAt: null });
+    // Nor while a revoke is damaged: nobody knows whose it was.
+    await c.knex('ApproverAction').insert({
+      ...(await c.knex('ApproverAction').first()),
+      name: 'APA-9001',
+      action: 'passkey_revoke',
+    });
+    f.settle(phone, mine!, 2);
     t.equal(await told(() => put.act()), 'CONFLICT NOT_A_LINK');
     f.acts.length = kept;
+    await c.knex('ApproverAction').where({ name: 'APA-9001' }).delete();
     f.settle(phone, mine!, 2);
     const after = await put.act();
     t.deepEqual(

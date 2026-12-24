@@ -446,7 +446,8 @@ test('360: a code that has ended can’t be used later, whatever date it says', 
   const thief = f.recovered('thief', code, 2.5);
   f.follows = null;
   const c = f.read();
-  t.deepEqual([c.broken, c.changed.length], [['FORK', 'OTHER_SETTINGS'], 2]);
+  t.deepEqual([c.broken, c.changed], [['FORK', 'OTHER_SETTINGS'], []]);
+  t.equal(c.codeTaken, false, 'the new code holds on its branch');
   for (const d of [phone, laptop, thief])
     t.notOk(usable(c, d.key.credentialId, now), 'nobody approves');
   t.deepEqual(
@@ -790,5 +791,29 @@ test("360: whatever else doesn't hold is only listed", (t) => {
   t.ok(usable(chain, laptop.key.credentialId, time(50).toISOString()));
   f.recovered('new', code2, 6);
   t.ok(f.counting().includes('new'), 'and the code works');
+  t.end();
+});
+
+test('360: what holds on a branch of a fork is not damaged', (t) => {
+  const { f, phone, laptop, code2 } = company();
+  const { head } = f.read();
+  f.revoke('mai', laptop, 5);
+  f.code(laptop, code2, 6);
+  f.follows = head;
+  f.recovered('thief', code2, 5.5);
+  f.follows = null;
+  const right = f.read();
+  t.deepEqual(
+    [right.broken[0], right.broken.includes('REVOKE_DAMAGED')],
+    ['FORK', false]
+  );
+  t.deepEqual([right.changed, right.codeTaken], [[], false]);
+  t.notOk(usable(right, phone.key.credentialId, time(50).toISOString()));
+
+  // Beside it, one that holds nowhere is.
+  f.acts[1].assertion = '';
+  const damaged = f.read();
+  t.ok(damaged.broken.includes('REVOKE_DAMAGED'));
+  t.ok(damaged.changed.includes(f.acts[1].actionId));
   t.end();
 });

@@ -51,8 +51,8 @@ export class PasskeyFile {
   head = () => this.follows ?? this.read().head!;
   /** As Pacioli would: a link that holds goes in with its settings. */
   private keep(id: string) {
-    const { id: chainId, code, changed } = this.read();
-    if (!changed.includes(id))
+    const { id: chainId, code, changed, fork } = this.read();
+    if (!fork && !changed.includes(id))
       this.kept = { chainId, recoveryPublicKey: code?.publicKey ?? null };
   }
   private act(statement: { v: string }, by: Device) {

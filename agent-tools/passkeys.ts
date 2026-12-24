@@ -18,6 +18,7 @@ import { needVersion, PASSKEYS_NEED } from './needVersion';
 import {
   ACTION_OF,
   ActStatement,
+  inForce,
   KeptChain,
   PasskeyChain,
   passkeyChain,
@@ -153,6 +154,21 @@ const refused = (message: string, reason: string, detail: object = {}) =>
     ...detail,
   });
 
+/**
+ * A fork makes every passkey unusable, but one from before it settles it:
+ * unless its row says that it was revoked, also when no signed revoke does.
+ */
+function maySign(
+  chain: PasskeyChain,
+  by: string,
+  now: string,
+  settles: boolean
+) {
+  if (!settles) return !!usable(chain, by, now);
+  const row = chain.passkeys.get(by);
+  return !!row && !!chain.fork?.settledBy.includes(by) && inForce(row, now);
+}
+
 /** Writes one link by `write`, and keeps it only if it holds in the file. */
 async function link(
   fyo: Fyo,
@@ -197,7 +213,7 @@ async function link(
         'CODE_TAKEN'
       );
     const now = new Date().toISOString();
-    if (what.by && !what.settles && !usable(before, what.by, now))
+    if (what.by && !maySign(before, what.by, now, !!what.settles))
       throw refused("This passkey can't sign for that.", 'NOT_USABLE');
     const id = await write(await nextActionId(fyo), before);
     const { id: chainId, code } = await readPasskeys(fyo);

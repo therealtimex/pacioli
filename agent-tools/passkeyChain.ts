@@ -182,6 +182,8 @@ interface State {
   code: RecoveryCode | null;
   used: Item[];
   setAside: Item[];
+  /** What holds on the branches of a fork that nobody has settled. */
+  open: Item[];
   fork: Fork | null;
   settled: { by: string; statement: SettledForkStatement }[];
 }
@@ -477,6 +479,11 @@ function atFork(shared: State, branches: { first: string; end: State }[]) {
     return next;
   }
   const state = copy(shared);
+  state.open = branches.flatMap(({ end }) => [
+    ...end.used,
+    ...end.setAside,
+    ...end.open,
+  ]);
   state.fork = {
     at: shared.head,
     branches: branches.map((b) => ({ first: b.first, head: b.end.head! })),
@@ -518,6 +525,7 @@ export function passkeyChain(
       code: null,
       used: [],
       setAside: [],
+      open: [],
       fork: null,
       settled: [],
     },
@@ -525,7 +533,7 @@ export function passkeyChain(
     reached
   );
 
-  const known = new Set([...end.used, ...end.setAside]);
+  const known = new Set([...end.used, ...end.setAside, ...end.open]);
   const changed = all.filter((i) => !known.has(i));
   const lost = acts.filter((_, i) => !known.has(actItems[i])).map(tookAway);
   const missing =

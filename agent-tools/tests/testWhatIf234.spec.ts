@@ -280,7 +280,7 @@ test('setup: a Vietnamese company on file, e-invoicing on, sign-ins, open and us
   ])
     await fyo.db.update(table, {
       name,
-      passkey: 'synthetic',
+      passkey: table === 'AgentApproval' ? '' : 'synthetic',
       passkeyStatement: '{}',
     });
   // Sign-ins last: with a named approver live, the owner's token alone
