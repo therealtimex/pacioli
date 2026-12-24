@@ -3814,6 +3814,20 @@ export interface SettingsView {
   };
 }
 
+/* Issue 362: GET /api/view/backups (agent-tools/backupsView.ts). */
+
+export interface BackupsView {
+  /** When the folder was read (ISO, UTC). */
+  checkedAt: string;
+  /** Null: it couldn't be checked. */
+  room: null | {
+    /** Pacioli's copies of this company file; it prunes them itself. */
+    automatic: { files: number; bytes: number };
+    /** What else is in the folder; Pacioli never removes it. */
+    other: { files: number; bytes: number };
+  };
+}
+
 /* Issue 233 round 2: a budget's approval (agent-tools/budgets/budgetApproval.ts). */
 
 /** How a budget stands; `setBefore`: stored before budget approvals. */

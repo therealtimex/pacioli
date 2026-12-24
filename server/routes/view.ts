@@ -177,6 +177,8 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'number-series-history': '/api/view/number-series-history',
   // task set3: Settings' read-only rows.
   settings: '/api/view/settings',
+  // Issue 362: the backups and their room, for Settings.
+  backups: '/api/view/backups',
   contacts: '/api/view/contacts',
   'tax-templates': '/api/view/tax-templates',
   'payroll-mappings': '/api/view/payroll-mappings',

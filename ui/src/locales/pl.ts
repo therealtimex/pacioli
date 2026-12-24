@@ -2085,6 +2085,16 @@ export default language({
     'settings.group.stock': 'Magazyn',
     'settings.group.accounts': 'Konta, na które księguje Pacioli',
     'settings.group.people': 'Twój agent i osoby',
+    // Issue 362: the backups and their room.
+    'settings.group.backups': 'Kopie zapasowe',
+    'settings.backups.label': 'Plik tej firmy',
+    'settings.backups.automatic': 'Kopie automatyczne: {count} · {size}',
+    'settings.backups.otherFiles':
+      'Inne pliki, których Pacioli nie usuwa: {count} · {size}',
+    'settings.backups.help':
+      'Nie wszystkie inne pliki są kopiami Twoich ksiąg.',
+    'settings.backups.checked': 'Sprawdzono: {when}',
+    'settings.backups.failed': 'Nie udało się sprawdzić kopii zapasowych.',
     'settings.agentSet.notSet': 'Nie ustawiono: poproś swojego agenta',
     'settings.agentSet.partPay.title': 'Płatności częściowe',
     'settings.agentSet.partPay.what':

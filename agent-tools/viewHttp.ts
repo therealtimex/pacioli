@@ -240,7 +240,7 @@ import {
   numberSeriesHistory,
   numberSeriesHistoryInput,
 } from './tools/numberSeriesHistory';
-import type { NumberSeriesHistoryView } from './viewTypes';
+import type { BackupsView, NumberSeriesHistoryView } from './viewTypes';
 import type {
   LedgerView,
   StatementLedgerQuery,
@@ -268,6 +268,7 @@ import {
 } from './ledgerAccounts';
 import { ledgerDateToISO, moneyToString } from './money';
 import { InferShape, s } from './spec';
+import { backupsView } from './backupsView';
 import { settingsView } from './settingsView';
 import { bankAccountOf, serializeLine } from './tools/bank';
 import { serializePaymentDoc } from './tools/payments';
@@ -599,6 +600,8 @@ export const VIEW_ROUTES = [
   'number-series-history',
   // task set3: the choices the agent sets, for Settings' read-only rows.
   'settings',
+  // Issue 362: how many backups there are and how much room they take.
+  'backups',
   'contacts',
   'tax-templates',
   'payroll-mappings',
@@ -2140,6 +2143,12 @@ const ROUTES: Record<
   async settings(fyo, query) {
     parse(noQuery, query);
     return { settingsView: await serialized(() => settingsView(fyo)) };
+  },
+
+  // Issue 362. It reads file names and sizes, not the books.
+  backups(fyo, query): Promise<{ backups: BackupsView }> {
+    parse(noQuery, query);
+    return Promise.resolve({ backups: backupsView(fyo.db.dbPath) });
   },
 
   async 'number-series'(fyo, query) {

@@ -420,18 +420,25 @@ test('231b: retention never touches backups/sources/', (t) => {
   const names = Array.from(
     { length: 12 },
     (_, i) =>
-      `company_0.4.32_2026-01-${String(i + 1).padStart(
-        2,
-        '0'
-      )}T00-00-00-000Z_${'a'.repeat(12)}.books.db`
+      `company_0.4.32_${2014 + i}-01-01T00-00-00-000Z_${'a'.repeat(
+        12
+      )}.books.db`
   );
   for (const n of names) fs.writeFileSync(path.join(folder, n), n);
-  const removed = pruneBackups(folder, {
+  // Issue 362: nothing goes unless the new copy is a whole database.
+  const written = path.join(
+    folder,
+    `company_0.4.32_2026-12-18T00-00-00-000Z_${'b'.repeat(12)}.books.db`
+  );
+  const db = new BetterSQLite3(written);
+  db.exec('create table a (b text)');
+  db.close();
+  const removed = pruneBackups(folder, written, {
     env: {},
     now: new Date('2026-12-18T00:00:00Z'),
     log: () => undefined,
   });
-  t.equal(removed.length, 2, 'the two oldest backups pruned');
+  t.equal(removed.length, 3, 'the three oldest backups pruned');
   t.deepEqual(
     fs.readdirSync(path.join(folder, 'sources')),
     [kept],

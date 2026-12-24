@@ -307,9 +307,11 @@ test('set3 1: the nine groups in order; Tax only for Vietnam; the log last', asy
         'stock',
         'accounts',
         'people',
+        // Issue 362: the backups and their room.
+        'backups',
         'log',
       ],
-      'Vietnam: Company, Tax, Approvals, Lenders, Selling, Stock, Accounts, people, the log (no owners’ register: no Owners group)'
+      'Vietnam: Company, Tax, Approvals, Lenders, Selling, Stock, Accounts, people, backups, the log (no owners’ register: no Owners group)'
     );
     t.deepEqual(
       rowsOf(vn, 'approvals'),

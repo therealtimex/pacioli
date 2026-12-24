@@ -241,7 +241,7 @@ export class DatabaseManager extends DatabaseDemuxBase {
       target.folder
     );
     // The retention rule runs only now, after this backup is in place.
-    pruneBackups(target.folder);
+    pruneBackups(target.folder, this.backupPath);
   }
 
   /**

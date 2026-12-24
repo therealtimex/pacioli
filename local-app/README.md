@@ -11,7 +11,7 @@ There are two ways to install it:
 |---|---|
 | Runtime | The RealTimeX host's Node 24.22.2 (module ABI 137), the only Node Pacioli supports. If `PACIOLI_NODE` names another binary than the one running, `local-app/start.js` re-runs itself under it, forwarding signals. On any other ABI it warns, unless `PACIOLI_NODE` chose that Node, and it stops if `better-sqlite3` does not load. |
 | Command | `npm run start`, which is `node local-app/start.js`. The host runs `npm run start` for a source folder whose `package.json` has a `start` script. |
-| Health check | `GET /api/health` returns `{ status: "ok", app: "pacioli", version, company, approvals, rtx, runtime }`, where `version` is Pacioli's release version (`docs/versioning.md`). While the company file opens it returns 503 `{ status: "starting" }`. While further companies open after it (`docs/several-companies.md`) it returns 200 with `company: null` and `companiesOpening: true`, and other routes answer 503 `core_not_ready`. |
+| Health check | `GET /api/health` returns `{ status: "ok", app: "pacioli", version, company, approvals, backups, rtx, runtime }`, where `version` is Pacioli's release version (`docs/versioning.md`) and `backups` is `{ copies, bytes }`: how many backups Pacioli has made and still keeps, of all open companies, and their size (`null` if a folder can't be read). While the company file opens it returns 503 `{ status: "starting" }`. While further companies open after it (`docs/several-companies.md`) it returns 200 with `company: null` and `companiesOpening: true`, and other routes answer 503 `core_not_ready`. |
 | Home URL | `http://localhost:{port}/`: the approval UI, where the Human signs in with the approver token and approves or rejects what the agent drafted (see `agent-tools/APPROVALS.md`, "Approval UI"). `GET /api` stays a JSON index of the endpoints. If the UI is not built, `/` answers 503 with a short note. |
 | Port | `--port`, else `RTX_PORT`, else `PORT`, else `PACIOLI_PORT`, else `7430`. The server binds `127.0.0.1` only. |
 | Data directory | `PACIOLI_DATA_DIR`, else `~/.pacioli/`. It holds the company file `pacioli.books.db` (override with `PACIOLI_DB`), `backups/`, `approver.token` and `last-opened.json` (below). |
@@ -34,14 +34,21 @@ Opening a company file with newer code runs its patches and schema changes, whic
 
 If the copy or the check fails, the launcher stops and the server does not open the file. The failed copy is renamed `….db.failed`, and nothing is recorded, so the next start tries again.
 
-The core makes its own backup on every open as well (`backend/database/manager.ts`, `backups/<file>_<version>_<time>_<sha12>.books.db`). That one runs after the launcher's backup, and it has no integrity check.
+The core makes its own backup on every open as well (`backend/database/manager.ts`, `backups/<file>_<version>_<time>_<sha12>.books.db`). That one runs after the launcher's backup. It is checked only when older backups are about to be pruned (below).
 
 ### How long backups are kept
 
 The core prunes backups right after its open-time backup is written (`backend/database/backupRetention.ts`):
 
 - **Only the app's own backups:** the open-time copies (`<file>_<version>_<time>_<sha12>.books.db`) and the update backups above (`<file>-before-…`). Nothing else in `backups/` is touched, and nothing named `manual-*`, in any letter case. Keep your own copies there under `manual-…`.
-- **Kept:** for each kind and company file, the 10 newest, plus every backup younger than 30 days (by the time in its name).
+- **Kept,** for each kind and company file, by the time in the name (UTC):
+  - the 10 newest;
+  - the first and the last of each hour, for 48 hours;
+  - the last of each day, for 30 days;
+  - the last of each month, for a year (366 days).
+- **Checked first:** the new backup must pass `PRAGMA integrity_check`. If it doesn't, nothing is removed, and the log says `[pacioli] no backup pruned: …`.
+- **A wrong clock:** a backup's age counts from the second newest one, not from now, so one start with the clock set far ahead removes nothing for it. A backup dated later than now stays and doesn't count.
+- **How much room:** Settings, under Backups, says how many there are and their size, and the same for the other files in the folder.
 - **Logged:** each pruned file's name, as `[pacioli] pruned backup <name>`.
 - **`PACIOLI_BACKUP_KEEP`** raises the count; a value below 10 keeps 10. `0` or less turns pruning off.
 

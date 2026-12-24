@@ -140,8 +140,8 @@ The host keeps that folder through updates, uninstalling the plugin and deleting
 **Backups** live in `backups/` there: the launcher's copy before a new build opens the file, and the core's copy on every open. The app keeps its own backups by a rule:
 
 - only the app's own backups are pruned, never anything named `manual-*` (in any letter case) and never another file;
-- for each kind, the 10 newest are kept, plus everything younger than 30 days;
-- pruning happens right after a new backup is written;
+- for each kind, these are kept: the 10 newest, the first and last of each hour for 48 hours, the last of each day for 30 days, and the last of each month for a year;
+- pruning happens right after a new backup is written, and only if that backup passes its integrity check;
 - `PACIOLI_BACKUP_KEEP` raises the count, and `0` turns pruning off.
 
 The details are in `local-app/README.md`, "How long backups are kept".

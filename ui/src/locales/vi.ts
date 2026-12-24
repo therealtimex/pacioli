@@ -1898,6 +1898,15 @@ export default language({
     'settings.group.stock': 'Hàng tồn kho',
     'settings.group.accounts': 'Tài khoản Pacioli ghi sổ vào',
     'settings.group.people': 'Agent của bạn và người dùng',
+    // Issue 362: the backups and their room.
+    'settings.group.backups': 'Bản sao lưu',
+    'settings.backups.label': 'Tệp công ty này',
+    'settings.backups.automatic': 'Bản sao tự động: {count} · {size}',
+    'settings.backups.otherFiles': 'Tệp khác mà Pacioli không xóa: {count} · {size}',
+    'settings.backups.help':
+      'Các tệp khác không hẳn đều là bản sao sổ sách của bạn.',
+    'settings.backups.checked': 'Kiểm tra lúc {when}',
+    'settings.backups.failed': 'Không kiểm tra được các bản sao lưu.',
     'settings.agentSet.notSet': 'Chưa đặt: hãy nhờ agent của bạn',
     'settings.agentSet.partPay.title': 'Thanh toán từng phần',
     'settings.agentSet.partPay.what':

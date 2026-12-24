@@ -99,6 +99,7 @@ import TaxGroup from './TaxGroup.vue';
 import CovenantsGroup from './CovenantsGroup.vue';
 import type { CovenantSet } from '../lib/covenants';
 import DraftsForRow from './DraftsForRow.vue';
+import BackupsGroup from './BackupsGroup.vue';
 import SettingsAgentGroups from './SettingsAgentGroups.vue';
 import SettingsGroup from './ui/SettingsGroup.vue';
 import type { SettingsView } from '../../../agent-tools/viewTypes';
@@ -862,6 +863,7 @@ const sections = computed<string[]>(() => {
     'set-stock-title': !!view.value?.stock,
     'set-accounts-title': !!view.value,
     'set-people-title': true,
+    'set-backups-title': true,
     'set-log-title': true,
   };
   return SETTINGS_SECTIONS.map((x) => x.heading).filter((h) => shows[h]);
@@ -2468,6 +2470,9 @@ function zoneChange(a: ApproverAction): string {
             />
           </template>
         </SettingsAgentGroups>
+
+        <!-- Issue 362: the backups and their room (GET /api/view/backups). -->
+        <BackupsGroup v-if="current !== null" />
 
         <SettingsGroup
           id-base="set-log"

@@ -4,6 +4,7 @@
  * as the home URL (the approval UI, server/routes/ui.ts) and GET /api as a
  * JSON index of the endpoints.
  */
+import { automaticBackups } from 'backend/database/backupRoom';
 import packageJson from '../../package.json';
 import { companies, companiesOpening, mainRefusal } from '../companies';
 import { companySetupPending } from '../companySetup';
@@ -29,6 +30,25 @@ const approvals = () => ({ approverConfigured: Boolean(process.env.PACIOLI_APPRO
 function setupField() {
   const state = setupState();
   return state ? { setup: state } : {};
+}
+
+/**
+ * Issue 362: how many backups Pacioli has made and still keeps, of all open
+ * companies, and their size. Null when a folder can't be read. This answers
+ * without a key, so there are no names; Settings says more.
+ */
+function backups() {
+  const out = { copies: 0, bytes: 0 };
+  try {
+    for (const company of companies()) {
+      const kept = automaticBackups(company.fyo()?.db.dbPath);
+      out.copies += kept?.files ?? 0;
+      out.bytes += kept?.bytes ?? 0;
+    }
+    return out;
+  } catch {
+    return null;
+  }
 }
 
 function health(ctx: RouteContext) {
@@ -68,6 +88,7 @@ function health(ctx: RouteContext) {
     ...(several ? { companies: companies().length } : {}),
     approvals: approvals(),
     ...setupField(),
+    backups: backups(),
     rtx: rtx(),
     runtime: runtime(),
   });
