@@ -180,7 +180,8 @@ export class PurchaseInvoice extends Invoice {
     await assertNoYearMoveStands(this);
     await assertNoDiscountedReturnStands(this, without);
     // Issue 337: nor a goods return that went by this debit note.
-    if (this.isReturn) await assertNoSwapStands(this, without);
+    // Issue 358: or a later document that went by this bill.
+    await assertNoSwapStands(this, without);
     await super.assertNothingStands(without);
   }
 
@@ -233,9 +234,11 @@ export class PurchaseInvoice extends Invoice {
     const noteBack = this.isReturn
       ? this._noteParts ?? (await noteBackParts(this))
       : [];
-    const swaps = this.isReturn
-      ? this._noteSwaps ?? (await noteSwaps(this))
-      : [];
+    const swaps = this._noteSwaps ?? (await noteSwaps(this));
+    const movedOn = (i: number) =>
+      swaps
+        .filter((s) => s.index === i)
+        .reduce((a, s) => a.add(s.amount), this.fyo.pesa(0));
     const lowered = new Map<number, Money>();
     for (const p of parts) {
       lowered.set(
@@ -252,9 +255,7 @@ export class PurchaseInvoice extends Invoice {
         const extra = noteBack
           .filter((p) => p.index === i)
           .reduce((a, p) => a.add(p.toStock).add(p.toSales), this.fyo.pesa(0));
-        const moved = swaps
-          .filter((s) => s.index === i)
-          .reduce((a, s) => a.add(s.amount), extra);
+        const moved = extra.add(movedOn(i));
         await posting.credit(
           item.account!,
           m(withVat(i, atRate(amount, fx?.lines[i]))).add(moved),
@@ -264,12 +265,13 @@ export class PurchaseInvoice extends Invoice {
         );
         continue;
       }
-      const discount = lowered.get(i);
+      // Issue 358: less what goes to the goods kept, for those that went back.
+      const more = (lowered.get(i) ?? this.fyo.pesa(0)).sub(movedOn(i));
       await posting.debit(
         item.account!,
-        discount
-          ? withVat(i, atRate(amount, fx?.lines[i])).add(discount)
-          : withVat(i, atRate(amount, fx?.lines[i])),
+        more.isZero()
+          ? withVat(i, atRate(amount, fx?.lines[i]))
+          : withVat(i, atRate(amount, fx?.lines[i])).add(more),
         undefined,
         undefined,
         dims

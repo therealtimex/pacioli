@@ -18,6 +18,7 @@ import { storedCalendarDate } from 'utils/dates';
 import { MovementTypeEnum, ValuationMethod } from './types';
 import {
   decimalsOf,
+  isSwap,
   keyOf,
   sourceOf,
   valuationMethodOf,
@@ -266,12 +267,16 @@ const lotOf = (e: PendingStockEntry): LotPart[] =>
       ]
     : [];
 
-/** The value-only entry of `bill` on units of the lot. */
+/**
+ * The value-only entry of `bill` on units of the lot: its VAT or discount, not
+ * what it moved for goods of another line (issue 358).
+ */
 const isRowOf = (x: ValuedEntry, bill: string, source: string) =>
   x.quantity === 0 &&
   x.referenceType === ModelNameEnum.PurchaseInvoice &&
   x.referenceName === bill &&
   !x.note &&
+  !isSwap(x.lots) &&
   unitsOf(x.lots, source) > 0;
 
 /** What an entry puts on the lot, or takes off it (below zero). */

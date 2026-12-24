@@ -21,6 +21,8 @@
  * A debit note takes a bill off units again (issue 348).
  */
 
+import type { UnitsAt } from './valuation';
+
 /**
  * What happened to units of one receipt, in the order it was posted. `day`: the
  * document's own; without it, as if none came before another by its date.
@@ -58,6 +60,10 @@ export type UnitEvent = { day?: string } & (
       of?: string;
       /** At the units' own worth, not at the receipt's average price. */
       atOwn?: boolean;
+      /** Issue 358: which units they were, and the price they went for. */
+      own?: { at: UnitsAt[]; price?: string };
+      /** What they left the stock at, together. */
+      cost?: number;
     }
   /**
    * Back to the supplier: units that a bill was for, with their part of it.
@@ -70,7 +76,7 @@ export type UnitEvent = { day?: string } & (
       units: number;
       apart?: boolean;
       noted?: boolean;
-      /** Issue 337: which units of the lot those `noted` were. */
+      /** Issue 337: which units of the lot those were. */
       at?: { units: number; behind: number; back?: string }[];
       atOwn?: boolean;
     }
@@ -85,7 +91,13 @@ export type UnitEvent = { day?: string } & (
       of?: string;
       again?: number;
       asked?: number;
-      lines?: { row: string; units: number }[];
+      /** `price`: in the company's currency (issue 358). */
+      lines?: { row: string; units: number; price?: number }[];
+      /**
+       * Issue 358: posted before it, with units for its lines in the order they
+       * are written, whatever their price (`markAsPlaced` tells).
+       */
+      inOrder?: boolean;
     }
   /**
    * Issue 348: a debit note for units that are gone. `posted`: of a posted
@@ -225,6 +237,10 @@ export class BillParts {
         return null;
       case 'returned': {
         this.addReceived(e.place, -e.units);
+        if (e.own && !this.average) {
+          this.takeNoted(e.place, e.units, e.own.at);
+          return null;
+        }
         const took = this.take(e.place, e.units, e.apart);
         const carried = total(took.map((r) => r.units * r.billed));
         // They go at the receipt's price: what is short stays with the others.
@@ -236,7 +252,7 @@ export class BillParts {
       }
       case 'billedBack':
         this.addReceived(e.place, -e.units);
-        if (e.noted) this.takeNoted(e.place, e.units, e.at);
+        if (e.noted || e.at) this.takeNoted(e.place, e.units, e.at);
         else this.take(e.place, e.units, e.apart);
         this.billed = round(Math.max(0, this.billed - e.units));
         return null;

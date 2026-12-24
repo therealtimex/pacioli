@@ -201,7 +201,8 @@ for (const method of METHODS)
     await x.bill('2026-12-04', part(1, 2));
     await x.g.ship(x.a, '2026-12-05', 2);
     await x.bill('2026-12-06', part(2, 2));
-    // The bills have another VAT per unit each, so Month end names what is off.
+    // At average cost the bills have another VAT per unit each, so Month end names
+    // what is off. First in, first out, the 5 left are 3 with VAT and 2 without.
     const isFifo = method === FIFO;
     t.deepEqual(
       await x.now(),
@@ -209,8 +210,8 @@ for (const method of METHODS)
     );
     const [w] = await wrongAmounts(x.g.fyo);
     t.deepEqual(
-      [w.cant, w.stock[0]?.right.float],
-      isFifo ? ['lines', undefined] : [null, 525000]
+      [w?.cant, w?.stock[0]?.right.float],
+      isFifo ? [undefined, undefined] : [null, 525000]
     );
   });
 
@@ -396,7 +397,8 @@ for (const method of METHODS)
       second,
       method === FIFO ? [0, 0, 30000, 800000] : [3750, 0, 26250, 800000]
     );
-    t.deepEqual(await x.named(), [method === FIFO ? 'lines' : 'amounts']);
+    // First in, first out, the 9 left are worth what 5 with VAT and 4 without cost.
+    t.deepEqual(await x.named(), method === FIFO ? [] : ['amounts']);
   });
 
 test('FIFO: a sale brought back after goods were used, then the bill', async (t) => {

@@ -15,10 +15,13 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import type { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
-import { isAsPlaced, partsOf } from './billInParts';
+import { markAsPlaced, isOnRuns, partsOf, postedUnits } from './billInParts';
+import type { RunsByLine } from './billInParts';
 import { SOLD } from './billParts';
 import type { UnitEvent } from './billParts';
 import type { GonePart } from './goneGoods';
+import { PriceStory } from './linePrices';
+import { isAtPrice } from './lineUnits';
 import { LineStory } from './noteLines';
 import type { LineSwap } from './noteLines';
 import {
@@ -77,7 +80,7 @@ const keyOf = (item: unknown, batch: unknown) =>
   `${String(item ?? '')}\u0000${(batch as string) || ''}`;
 
 /** A line of a bill or a note on goods received: its price, and what is on it. */
-interface Line {
+export interface Line {
   index: number;
   row: string;
   key: string;
@@ -85,9 +88,11 @@ interface Line {
   rate: number;
   /** VAT less discount, for each unit. */
   part: number;
+  /** Whether it has any, though they may come to nothing. */
+  hasPart: boolean;
 }
 
-async function linesOf(doc: Invoice, account: string): Promise<Line[]> {
+export async function linesOf(doc: Invoice, account: string): Promise<Line[]> {
   const on = await receiptLineDiscounts(doc);
   return (doc.items ?? []).flatMap((l, index) => {
     const units = Math.abs(Number(l.quantity ?? 0));
@@ -101,6 +106,7 @@ async function linesOf(doc: Invoice, account: string): Promise<Line[]> {
         units,
         rate: (l.rate?.float ?? 0) * (doc.exchangeRate || 1),
         part: its ? -its.discount.float / its.quantity : 0,
+        hasPart: !!its,
       },
     ];
   });
@@ -136,6 +142,8 @@ interface Told {
   worth: number[];
   /** Of it, what the bill put on them. */
   part: number[];
+  /** Whether any did: else linePrices.ts has these goods (issue 358). */
+  hasPart: boolean;
   /** Which lines of its bill those of a debit note are for. */
   named: (note: Invoice) => Promise<ReturnType<typeof named>>;
 }
@@ -153,16 +161,17 @@ async function storyOf(
     (await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, name)) as Invoice;
   const stored = async (name: string) => read.bill(await load(name));
   // One from before issue 337 has its VAT on other units.
-  if (!(await isAsPlaced(fyo, events, key, stored))) return null;
+  if (!(await markAsPlaced(fyo, events, key, stored))) return null;
   const mine = async (doc: Invoice) =>
     (await linesOf(doc, account)).filter((l) => l.key === key);
   const worth: number[] = [];
   const part: number[] = [];
   const most = Math.max(...events.map((e) => e.units));
+  const least = 10 ** -decimalsOf(fyo);
   const story = new LineStory((a, b, byPrice) => {
     const of = byPrice ? worth : part;
-    return Math.abs(of[a] - of[b]) * most < 1;
-  });
+    return isAtPrice(of[a], of[b], most, least);
+  }, least);
   /** By bill: its lines, the first with this number among all. */
   const bills = new Map<string, { first: number; lines: Line[] }>();
   const of = async (note: Invoice) => {
@@ -193,71 +202,19 @@ async function storyOf(
       (await storedSwaps(note)).length > 0
     );
   }
-  return { story, worth, part, named: of };
+  const hasPart = [...bills.values()].some((b) =>
+    b.lines.some((l) => l.hasPart)
+  );
+  return { story, worth, part, hasPart, named: of };
 }
 
-/** Units in a lot, those next to each other as one. */
-function unitsText(runs: UnitsAt[]): string {
-  const out: UnitsAt[] = [];
-  const of = (r: UnitsAt) => r.back ?? '';
-  for (const r of [...runs].sort((a, b) =>
-    of(a) === of(b) ? a.behind - b.behind : of(a) < of(b) ? -1 : 1
-  )) {
-    const last = out[out.length - 1];
-    if (
-      last &&
-      of(last) === of(r) &&
-      Math.abs(last.behind + last.units - r.behind) < 1e-6
-    )
-      last.units += r.units;
-    else out.push({ ...r });
-  }
-  return out
-    .map((r) => [of(r), r.behind.toFixed(4), r.units.toFixed(4)].join())
-    .join(';');
-}
-
-type RunsByLine = Map<string, Map<string, UnitsAt[]> | null>;
-
-/**
- * Whether a bill's stock entries are on those units, by its line; without
- * `lines`, whether they name any. One from before issue 337 put the VAT of all
- * lines on the units that came in last.
- */
-async function isOnUnits(
+/** Whether a bill's stock entries are on those units, by its line. */
+const isOnUnits = async (
   fyo: Fyo,
   bill: string,
   key: string,
-  lines: RunsByLine | null
-): Promise<boolean> {
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
-    fields: ['item', 'batch', 'location', 'lots'],
-    filters: {
-      referenceType: ModelNameEnum.PurchaseInvoice,
-      referenceName: bill,
-      quantity: ['in', [0]],
-    },
-  })) as Row[];
-  const posted = new Map<string, UnitsAt[]>();
-  const id = (line: string, place: string) => `${line}\u0000${place}`;
-  for (const r of rows) {
-    if (keyOf(r.item, r.batch) !== key) continue;
-    for (const l of parseLots(r.lots) ?? []) {
-      if (!l.at || !l.line) return false;
-      const k = id(l.line, stockPlace(String(r.location), l.source));
-      posted.set(k, [...(posted.get(k) ?? []), ...l.at]);
-    }
-  }
-  if (!lines) return true;
-  let count = 0;
-  for (const [line, places] of lines)
-    for (const [place, runs] of places ?? []) {
-      const its = posted.get(id(line, place));
-      if (!its || unitsText(its) !== unitsText(runs)) return false;
-      count++;
-    }
-  return count === posted.size;
-}
+  lines: RunsByLine
+) => isOnRuns(await postedUnits(fyo, bill, key), lines);
 
 /** Where the last bill in `story` has its lines' units; null: no part. */
 const runsOf = (story: LineStory, lines: Line[]): RunsByLine =>
@@ -281,7 +238,23 @@ export async function isBilledByLine(
   const account = receivedNotBilledAccount(fyo);
   if (!account || !events?.some((e) => e.kind === 'bill' && e.lines))
     return false;
-  const story = new LineStory((a, b) => a === b);
+  // Issue 358: one posted before it may have the units in its lines' order.
+  const inOrder = events.map((e) =>
+    e.kind === 'bill' ? { ...e, inOrder: true } : e
+  );
+  return (
+    (await isByLine(fyo, account, key, events)) ||
+    (await isByLine(fyo, account, key, inOrder))
+  );
+}
+
+async function isByLine(
+  fyo: Fyo,
+  account: string,
+  key: string,
+  events: UnitEvent[]
+): Promise<boolean> {
+  const story = new LineStory((a, b) => a === b, 10 ** -decimalsOf(fyo));
   let isTold = true;
   for (const e of events) {
     isTold &&= story.add(e);
@@ -291,7 +264,8 @@ export async function isBilledByLine(
       (l) => l.key === key
     );
     const runs = isTold ? runsOf(story, lines) : null;
-    if (!(await isOnUnits(fyo, e.of, key, runs))) return false;
+    const posted = await postedUnits(fyo, e.of, key);
+    if (runs ? !isOnRuns(posted, runs) : !posted) return false;
   }
   return true;
 }
@@ -379,9 +353,46 @@ function changeOf(fyo: Fyo, { worth, part }: Told, s: LineSwap): Money {
 
 /** What `note` changes, of its goods with several lines on its bill. */
 export async function noteSwaps(note: Invoice): Promise<NoteSwap[]> {
-  const { fyo } = note;
-  if (!note.isReturn || !note.returnAgainst) return [];
+  if (note.isReturn && !note.returnAgainst) return [];
   if (note.submitted || note.cancelled) return storedSwaps(note);
+  return [
+    ...(note.isReturn ? await byBill(note) : []),
+    ...(await byReceipt(note)),
+  ];
+}
+
+/**
+ * Issue 358: of goods that its receipt has at several prices, what a debit
+ * note changes, or a bill that leaves out what went back.
+ */
+async function byReceipt(note: Invoice): Promise<NoteSwap[]> {
+  const { fyo } = note;
+  const account = receivedNotBilledAccount(fyo);
+  if (!account) return [];
+  const receipt = note.isReturn
+    ? ((await fyo.getValue(
+        ModelNameEnum.PurchaseInvoice,
+        note.returnAgainst!,
+        'backReference'
+      )) as string | null)
+    : note.backReference;
+  if (!receipt) return [];
+  const out: NoteSwap[] = [];
+  for (const key of new Set(
+    (note.items ?? [])
+      .filter((l) => l.account === account)
+      .map((l) => keyOf(l.item, l.batch))
+  )) {
+    // Null if a bill put VAT or a discount on them: `byBill` has those.
+    const story = await PriceStory.of(note, receipt, key);
+    if (note.isReturn) out.push(...((await story?.credit(note)) ?? []));
+    else out.push(...((await story?.close(note)) ?? []));
+  }
+  return out;
+}
+
+async function byBill(note: Invoice): Promise<NoteSwap[]> {
+  const { fyo } = note;
   const account = receivedNotBilledAccount(fyo);
   if (!account || !isVietnamCompany(fyo)) return [];
   if (valuationMethodOf(fyo) !== 'FIFO') return [];
@@ -408,7 +419,7 @@ export async function noteSwaps(note: Invoice): Promise<NoteSwap[]> {
   for (const key of new Set(mine.map((l) => l.key))) {
     const told = await storyOf(fyo, account, key, all.get(key), read);
     const its = await told?.named(note);
-    if (!told || !its) continue;
+    if (!told?.hasPart || !its) continue;
     for (const s of told.story.note(its)) {
       const change = changeOf(fyo, told, s);
       if (change.isZero()) continue;
@@ -491,14 +502,14 @@ function worthOf(
   return worth;
 }
 
-function asPosted(
+export function asPosted(
   doc: Doc,
   receipt: string,
   x: {
     key: string;
     index: number;
     change: Money;
-    swap: LineSwap;
+    swap: Pick<LineSwap, 'units' | 'placed'>;
     gone: UnitsGone;
   }
 ): NoteSwap {
@@ -520,7 +531,7 @@ function asPosted(
       key: x.key,
       asked: x.swap.units,
       gone: x.gone,
-      fifo: true,
+      fifo: valuationMethodOf(fyo) === 'FIFO',
       location:
         placeOf(x.swap) ??
         String(fyo.singles.InventorySettings?.defaultLocation ?? ''),
@@ -563,7 +574,11 @@ const lineOf = (doc: Doc, index: number) =>
   (doc.get('items') as (InvoiceItem | StockTransferItem)[])[index];
 
 /** `amount` by sale, as the units went. */
-function soldOf(fyo: Fyo, { placed }: LineSwap, amount: Money): SwapSold[] {
+function soldOf(
+  fyo: Fyo,
+  { placed }: Pick<LineSwap, 'placed'>,
+  amount: Money
+): SwapSold[] {
   const outs = [...(placed.gone.get(SOLD)?.outs ?? [])];
   let units = outs.reduce((a, [, n]) => a + n, 0);
   let rest = amount;
@@ -584,39 +599,50 @@ function soldOf(fyo: Fyo, { placed }: LineSwap, amount: Money): SwapSold[] {
 async function swappers(fyo: Fyo, receipts: string[]): Promise<Swappers> {
   const live = { submitted: true, cancelled: false };
   const names = async (type: string, filters: Record<string, unknown>) =>
-    (
-      (await fyo.db.getAllRaw(type, {
-        fields: ['name'],
-        filters: { ...filters, ...live } as never,
-      })) as { name: string }[]
-    ).map((r) => r.name);
+    (await fyo.db.getAllRaw(type, {
+      fields: ['name', 'returnAgainst'],
+      filters: { ...filters, ...live } as never,
+    })) as { name: string; returnAgainst: string | null }[];
+  const nameOf = (r: { name: string }) => r.name;
   const type = ModelNameEnum.PurchaseInvoice;
-  const bills = await names(type, { backReference: ['in', receipts] });
-  if (!bills.length) return { notes: [], returns: [] };
-  return {
-    notes: await names(type, { returnAgainst: ['in', bills] }),
-    returns: await names(ModelNameEnum.PurchaseReceipt, {
-      returnAgainst: ['in', receipts],
-    }),
-  };
+  // A debit note has its bill's receipt, too.
+  const all = await names(type, { backReference: ['in', receipts] });
+  const bills = all.filter((r) => !r.returnAgainst).map(nameOf);
+  const notes = bills.length
+    ? await names(type, { returnAgainst: ['in', bills] })
+    : [];
+  const returns = await names(ModelNameEnum.PurchaseReceipt, {
+    returnAgainst: ['in', receipts],
+  });
+  return { bills, notes: notes.map(nameOf), returns: returns.map(nameOf) };
 }
 
 interface Swappers {
+  bills: string[];
   notes: string[];
   returns: string[];
 }
+
+/** All rows that the documents of these receipts wrote for them. */
+async function swapRowsOf(fyo: Fyo, receipts: string[]): Promise<Row[]> {
+  const { bills, notes, returns } = await swappers(fyo, receipts);
+  const invoices = [...bills, ...notes];
+  return [
+    ...(await swapRows(fyo, ModelNameEnum.PurchaseInvoice, invoices)),
+    ...(await swapRows(fyo, ModelNameEnum.PurchaseReceipt, returns)),
+  ];
+}
+
+/** Whether any did, also on goods in stock alone. */
+export const hasSwaps = async (fyo: Fyo, receipts: string[]) =>
+  (await swapRowsOf(fyo, receipts)).length > 0;
 
 /** What the notes and goods returns of these receipts put on goods sold. */
 export async function swapsOnSales(
   fyo: Fyo,
   receipts: string[]
 ): Promise<SwapPart[]> {
-  const { notes, returns } = await swappers(fyo, receipts);
-  const rows = [
-    ...(await swapRows(fyo, ModelNameEnum.PurchaseInvoice, notes)),
-    ...(await swapRows(fyo, ModelNameEnum.PurchaseReceipt, returns)),
-  ];
-  return rows.flatMap((r) =>
+  return (await swapRowsOf(fyo, receipts)).flatMap((r) =>
     (parseLots(r.lots)![0].swap!.sold ?? []).map((x) => ({
       referenceType: r.referenceType as SwapPart['referenceType'],
       referenceName: String(r.referenceName),
@@ -634,7 +660,7 @@ export async function swapsOnSales(
   );
 }
 
-const placeOf = (s: LineSwap) => {
+const placeOf = (s: Pick<LineSwap, 'placed'>) => {
   const [place] = s.placed.stock.keys();
   return place && String((JSON.parse(place) as string[])[1]);
 };
@@ -761,6 +787,7 @@ export async function writeSwaps(doc: Doc, swaps: NoteSwap[]): Promise<void> {
  * A goods return can't be cancelled while a debit note, or another return, that
  * posted after it has moved such a difference: it counted on these goods having
  * gone back. Nor a debit note while such a return stands: it went by the note.
+ * Nor a bill while one stands that counted what this one is for (issue 358).
  */
 export async function assertNoSwapStands(
   doc: Doc,
@@ -768,25 +795,29 @@ export async function assertNoSwapStands(
   without?: Set<string>
 ): Promise<void> {
   const { fyo } = doc;
-  const isNote = doc.schemaName === ModelNameEnum.PurchaseInvoice;
   const against = doc.get('returnAgainst') as string | undefined;
-  if (!against || !receivedNotBilledAccount(fyo)) return;
+  const isInvoice = doc.schemaName === ModelNameEnum.PurchaseInvoice;
+  const isNote = isInvoice && !!against;
+  if (!receivedNotBilledAccount(fyo)) return;
   const receipt = isNote
     ? ((await fyo.getValue(
         ModelNameEnum.PurchaseInvoice,
         against,
         'backReference'
       )) as string | undefined)
+    : isInvoice
+    ? (doc as Invoice).backReference
     : against;
   if (!receipt) return;
-  const { notes, returns } = await swappers(fyo, [receipt]);
+  const { bills, notes, returns } = await swappers(fyo, [receipt]);
+  // One that changed nothing itself: only a later bill counted on it.
+  const isPlain = isInvoice && !isNote && !(await storedSwaps(doc)).length;
   const type = ModelNameEnum.PurchaseReceipt;
   const own = sourceOf(doc.schemaName, doc.name!);
+  const invoices = isNote || isPlain ? bills : [...bills, ...notes];
   const rows = [
-    ...(isNote
-      ? []
-      : await swapRows(fyo, ModelNameEnum.PurchaseInvoice, notes)),
-    ...(await swapRows(fyo, type, returns)),
+    ...(await swapRows(fyo, ModelNameEnum.PurchaseInvoice, invoices)),
+    ...(isPlain ? [] : await swapRows(fyo, type, returns)),
   ].filter((r) => {
     const source = sourceOf(String(r.referenceType), String(r.referenceName));
     return source !== own && !without?.has(source);
@@ -795,21 +826,24 @@ export async function assertNoSwapStands(
   const at = await postedOn(doc);
   const after = rows.filter((r) => String(r.created) > at);
   if (!after.length) return;
+  const kindOf = (r: Row) =>
+    r.referenceType === type
+      ? 'goods return'
+      : bills.includes(String(r.referenceName))
+      ? 'bill'
+      : 'debit note';
   const named = [
-    ...new Set(
-      after.map(
-        (r) =>
-          `${r.referenceType === type ? 'goods return' : 'debit note'} ${String(
-            r.referenceName
-          )}`
-      )
-    ),
+    ...new Set(after.map((r) => `${kindOf(r)} ${String(r.referenceName)}`)),
   ];
   throw new ValidationError(
     `First cancel ${named.join(', ')}, then ${String(
       doc.name
     )}: what other goods cost was changed, because ${
-      isNote ? 'this note was for goods that went back' : 'these went back'
+      isNote
+        ? 'this note was for goods that went back'
+        : isInvoice
+        ? 'this bill said which goods went back'
+        : 'these went back'
     }.`
   );
 }

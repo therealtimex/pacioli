@@ -1,10 +1,8 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return */
 /**
  * Issue 337 is about VAT and discounts on goods. Where a bill puts neither on
- * them, a debit note posts as in v0.4.51, also for goods at two prices: in
- * another country, and in a Vietnamese company that deducts its VAT. The
- * amount left on goods received, not yet invoiced, is issue 358. Synthetic
- * (shared rule 9).
+ * them, in another country or in a Vietnamese company that deducts its VAT,
+ * goods at two prices follow issue 358. Synthetic (shared rule 9).
  */
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -134,37 +132,37 @@ async function run(
   );
 }
 
-// As in v0.4.51: the goods went out at the receipt's average price.
+// 3 of the first line are sold, 2 go back, and the note says of which line.
 for (const books of Object.keys(BOOKS))
-  test(`${books}, no VAT in the cost: as in v0.4.51`, async (t) => {
+  test(`${books}, no VAT in the cost`, async (t) => {
     for (const order of ['BRN', 'RBN', 'BNR'])
       for (const line of [0, 1]) {
         const label = `${order}, line ${line + 1}`;
-        const side = line ? -1 : 1;
         t.deepEqual(
           await run(books, 'FIFO', 120000, order, line),
-          [300000, 580000, 20000 * side],
+          [300000, line ? 560000 : 600000, 0],
           `two prices, ${label}`
         );
         t.deepEqual(
           await run(books, 'FIFO', 0, order, line),
-          [300000, 100000, -100000 * side],
+          [300000, line ? 200000 : 0, 0],
           `free goods, ${label}`
         );
       }
     t.deepEqual(
       await run(books, 'MovingAverage', 120000, 'BRN', 1),
-      [330000, 550000, -20000],
-      'at average cost'
+      [322500, 537500, 0],
+      'at average cost: 860,000 for 8, sold or not'
     );
   });
 
-test('a household: the VAT follows the line, the price as before', async (t) => {
+test('a household: the VAT and the price follow the line', async (t) => {
   const FIFO = METHODS.find((m) => m === 'FIFO')!;
   // 5 at 100,000 with 10% and 5 at 120,000 without. 2 go back, the note is for
-  // the second line: before the bill at the average price, after it at theirs.
+  // the second line. They went at the price of the return's line, the first:
+  // the note puts that right, before the bill as after it (issue 358).
   for (const [order, stock, open] of [
-    ['RBN', 930000, -20000],
+    ['RBN', 910000, 0],
     ['BRN', 910000, 0],
   ] as [string, number, number][]) {
     const g = (await goods(FIFO, 'household')) as Any;

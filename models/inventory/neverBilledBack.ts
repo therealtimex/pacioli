@@ -18,7 +18,7 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
-import { isAsPlaced, partsOf } from './billInParts';
+import { markAsPlaced, partsOf } from './billInParts';
 import { BillParts } from './billParts';
 import type { UnitEvent } from './billParts';
 import { keptGoods } from './keptVat';
@@ -259,9 +259,12 @@ export class NeverBilled {
         if (`${p.item}\u0000${p.batch}` === key)
           all = all.sub(p.discount).add(p.back);
     }
-    if (all.isZero()) return null;
+    // Issue 358: after goods went back at their own line's price, those left
+    // aren't worth the receipt's average, whatever the bills put on them.
+    const isPriced = events.some((e) => e.kind === 'returned' && e.own);
+    if (all.isZero() && !isPriced) return null;
     const stored = async (name: string) => this.notes.bill(await load(name));
-    if (!(await isAsPlaced(fyo, events, key, stored))) return null;
+    if (!(await markAsPlaced(fyo, events, key, stored))) return null;
     const { parts } = BillParts.of(valuationMethodOf(fyo), events);
     const sum = (kind: UnitEvent['kind']) =>
       total(events.filter((e) => e.kind === kind).map((e) => e.units));

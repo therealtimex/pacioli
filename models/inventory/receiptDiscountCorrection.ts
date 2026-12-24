@@ -29,6 +29,7 @@ import {
   writeDiscountStock,
 } from './receiptDiscount';
 import type { IssuedAmount } from './receiptUnits';
+import { storedSwaps } from './noteSwaps';
 import { valuedEntries } from './valuation';
 
 /** The tool whose drafts correct an invoice posted before issue 221. */
@@ -592,6 +593,19 @@ async function refuseWhileReturnsStand(
   );
   if (!returns.length) return;
   const names = returns.map((r) => r.name);
+  // Issue 358: a bill can have moved an amount between lines, and no discount.
+  if (
+    kind === 'invoice' &&
+    (invoice as Invoice).getTotalDiscount().isZero() &&
+    (await storedSwaps(invoice)).length
+  )
+    refuse(
+      'RETURN_STANDS',
+      `${String(what.name)} can't be cancelled while ${names.join(
+        ', '
+      )} stands: this invoice said which goods of ${receipt} went back before it, and that return came after. Cancel the return first (and its debit note, if any), then cancel the invoice.`,
+      { returns: names }
+    );
   const whose =
     kind === 'invoice'
       ? "this invoice's discount"

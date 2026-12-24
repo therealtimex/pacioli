@@ -7,7 +7,7 @@ import type { Fyo } from 'fyo';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
-import { isAsPlaced, onlyPlaced } from './billInParts';
+import { markAsPlaced, onlyPlaced } from './billInParts';
 import { BillParts } from './billParts';
 import type { UnitEvent } from './billParts';
 import { goneSince, loweredByNotes } from './loweredByNotes';
@@ -157,7 +157,7 @@ export class NoteFrom {
       this.others.bill(
         (await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, name)) as Invoice
       );
-    if (!(await isAsPlaced(fyo, events, key, stored))) return null;
+    if (!(await markAsPlaced(fyo, events, key, stored))) return null;
     return BillParts.of(valuationMethodOf(fyo), events).parts;
   }
 }

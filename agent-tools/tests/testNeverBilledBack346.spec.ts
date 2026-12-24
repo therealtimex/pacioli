@@ -251,11 +251,9 @@ for (const method of METHODS) {
     t.deepEqual(await x.now(), [385000, 0, 550000, 0]);
     t.equal(await x.g.worth(x.a, x.g.location), 440000);
     t.equal(await x.g.worth(b, x.g.location), 110000);
-    // First in, first out, it can't tell for goods on two lines, as before.
-    t.deepEqual(
-      (await wrongAmounts(x.g.fyo)).map((w) => w.cant),
-      method === FIFO ? ['lines'] : []
-    );
+    // Goods on two lines aren't followed first in, first out, but every unit is
+    // worth what its line cost, and 3389 has nothing left (issue 358).
+    t.deepEqual(await wrongAmounts(x.g.fyo), []);
   });
 
   test(`${method}: which goods a return put a bill's VAT on`, async (t) => {

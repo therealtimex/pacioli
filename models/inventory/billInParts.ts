@@ -11,9 +11,15 @@ import { roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
 import { BillParts, madePlace, SOLD } from './billParts';
 import { keptGoods } from './keptVat';
-import { placesByLine, unplaced } from './lineUnits';
+import { unplaced } from './lineUnits';
+import { placesByLine } from './noteLines';
 import type { PlacedBill, UnitEvent } from './billParts';
-import { issuedPlace, receiptEvents, stockPlaceOf } from './receiptEvents';
+import {
+  issuedPlace,
+  receiptEvents,
+  stockPlace,
+  stockPlaceOf,
+} from './receiptEvents';
 import { billUnits, EVERY_DAY, receiptBilling } from './receiptBilling';
 import type { PostedNotes, ReceiptBilling } from './receiptBilling';
 import {
@@ -28,7 +34,14 @@ import type {
 } from './receiptDiscount';
 import { shareGone, unitsGone } from './receiptUnits';
 import type { UnitsGone } from './receiptUnits';
-import { decimalsOf, sourceOf, valuationMethodOf } from './valuation';
+import {
+  decimalsOf,
+  isSwap,
+  parseLots,
+  sourceOf,
+  valuationMethodOf,
+} from './valuation';
+import type { UnitsAt } from './valuation';
 
 const units = (n: number) => Math.round(n * 1e6) / 1e6;
 const keyOf = (l: { item?: unknown; batch?: unknown }) =>
@@ -45,6 +58,13 @@ export async function hasOtherBill(
     filters: { backReference: receipt, submitted: true, cancelled: false },
   })) as { name: string; returnAgainst: string | null }[];
   return bills.some((b) => !b.returnAgainst && b.name !== except);
+}
+
+async function hasGoodsReturn(fyo: Fyo, receipt: string): Promise<boolean> {
+  const count = await fyo.db.count(ModelNameEnum.PurchaseReceipt, {
+    filters: { returnAgainst: receipt, submitted: true, cancelled: false },
+  });
+  return count > 0;
 }
 
 /**
@@ -67,6 +87,7 @@ export async function partsBesideBills(
   const account = receivedNotBilledAccount(fyo);
   if (!account) return out;
   const method = valuationMethodOf(fyo);
+  const least = 10 ** -decimalsOf(fyo);
   const lineUnits = new Map<string, Map<number, number>>();
   for (const [index, l] of (invoice.items ?? []).entries())
     if (l.account === account)
@@ -77,11 +98,15 @@ export async function partsBesideBills(
           Math.abs(Number(l.quantity ?? 0))
         )
       );
+  /** Issue 358: went back at their own line's price, so one line counts too. */
+  const priced = new Set<string>();
   const isShared = (key: string) =>
-    method === 'FIFO' && (lineUnits.get(key)?.size ?? 0) > 1;
+    method === 'FIFO' &&
+    ((lineUnits.get(key)?.size ?? 0) > 1 || priced.has(key));
   if (
     ![...lineUnits.keys()].some(isShared) &&
-    !(await hasOtherBill(fyo, receipt, invoice.name))
+    !(await hasOtherBill(fyo, receipt, invoice.name)) &&
+    !(method === 'FIFO' && (await hasGoodsReturn(fyo, receipt)))
   )
     return out;
   const items = [...new Set(lines.map((l) => l.item))];
@@ -90,6 +115,8 @@ export async function partsBesideBills(
     toDate,
     notes: true,
   });
+  for (const [key, own] of events)
+    if (own.some((e) => e.kind === 'returned' && e.own)) priced.add(key);
   const kept = await keptGoods(invoice, receipt);
   const byUnits = new Set<string>();
   /** Of a first bill: what each of its lines has. */
@@ -99,12 +126,17 @@ export async function partsBesideBills(
     if (!own.some((e) => e.kind === 'bill')) {
       const lines = lineUnits.get(key);
       if (!lines || !isShared(key)) continue;
-      const each = [...lines.values()];
+      const each = [...lines].map(([index, units]) => ({
+        units,
+        price:
+          (invoice.items![index].rate?.float ?? 0) *
+          (invoice.exchangeRate || 1),
+      }));
       const all = BillParts.of(method, own).parts.add({
         kind: 'bill',
-        units: units(each.reduce((a, n) => a + n, 0)),
+        units: units(each.reduce((a, l) => a + l.units, 0)),
       });
-      const its = all && placesByLine(own, all, each);
+      const its = all && placesByLine(own, all, each, least);
       if (!its) continue;
       byUnits.add(key);
       [...lines.keys()].forEach((index, i) => byLine.set(index, its[i]));
@@ -368,13 +400,18 @@ export async function inPartsUnknown(
   for (const key of keys) {
     const own = events.get(key);
     if (!own) return key;
-    if (!(await isAsPlaced(fyo, own, key, storedParts))) return key;
+    if (!(await markAsPlaced(fyo, own, key, storedParts))) return key;
   }
   return null;
 }
 
-/** Whether each bill in `events` posted where the rule puts it. */
-export async function isAsPlaced(
+/**
+ * Whether each bill in `events` posted where the rule puts it. Also **marks**
+ * in `events` a first bill posted before issue 358, whose lines have the units
+ * in their order (`inOrder`). So a story of posted bills (LineStory,
+ * placesByLine) needs this first, with the same `events`.
+ */
+export async function markAsPlaced(
   fyo: Fyo,
   events: UnitEvent[],
   key: string,
@@ -386,9 +423,6 @@ export async function isAsPlaced(
     const placed = story.add(e);
     if (e.kind !== 'bill' || !placed || !e.of) continue;
     const own = (await storedParts(e.of)).filter((p) => keyOf(p) === key);
-    const sum = (of: (p: ReceiptDiscountPart) => Money) =>
-      own.reduce((a, p) => a.add(of(p)), fyo.pesa(0));
-    const all = sum((p) => p.discount).sub(sum((p) => p.back));
     // Units billed beyond what came in are in no place.
     const n = [...placed.stock.values(), ...placed.gone.values()].reduce(
       (a, x) => a + x.units,
@@ -396,60 +430,192 @@ export async function isAsPlaced(
     );
     if (own.every((p) => p.discount.sub(p.back).isZero()) || !(n > 0)) continue;
     // Issue 337: first in, first out each line is for units of its own.
-    const lines =
-      method === 'FIFO' && e.lines && !e.again
-        ? linePlaces(method, events.slice(0, i), e, e.lines, placed)
-        : null;
-    const amountOf = (row: string) =>
-      own.reduce(
-        (a, p) => (p.row === row ? a.add(p.discount) : a),
-        fyo.pesa(0)
-      );
-    const right = (its: number, places: string[]) =>
-      lines
-        ? lines.reduce(
-            (a, l) =>
-              a.add(
-                amountOf(l.row)
-                  .mul(
-                    String(places.reduce((x, p) => x + (l.at.get(p) ?? 0), 0))
-                  )
-                  .div(String(l.units))
-              ),
-            fyo.pesa(0)
+    const before = events.slice(0, i);
+    const { lines } = e;
+    const placesOf = (inOrder?: boolean) =>
+      method === 'FIFO' && lines && !e.again
+        ? linePlaces(
+            { method, least: 10 ** -decimalsOf(fyo) },
+            before,
+            { ...e, inOrder },
+            lines,
+            placed
           )
-        : all.mul(String(its)).div(String(n));
-    const near = (amount: Money, its: number, places: string[]) =>
-      amount
-        .sub(right(its, places))
-        .abs()
-        .lte(2 + own.length);
-    for (const location of new Set(
-      [...placed.stock.keys()].map((p) => stockPlaceOf(p).location)
-    )) {
-      const mine = [...placed.stock.keys()].filter(
-        (p) => stockPlaceOf(p).location === location
-      );
-      const here = mine.reduce((a, p) => a + placed.stock.get(p)!.units, 0);
-      const there = sum((p) =>
-        p.location === location ? p.inStock : fyo.pesa(0)
-      );
-      if (!near(there, here, mine)) return false;
+        : null;
+    const isRight = (its: ReturnType<typeof placesOf>) =>
+      isOnPlaces(fyo, own, placed, its, n);
+    let its = placesOf(e.inOrder);
+    const other = e.inOrder ? null : placesOf(true);
+    if (its && other && textOf(its) !== textOf(other)) {
+      const posted = await postedUnits(fyo, e.of, key);
+      const isOn = (x: LinePlaces[]) =>
+        isRight(x) &&
+        isOnRuns(
+          posted,
+          new Map(
+            x.map((l) => {
+              const has = own.some(
+                (p) => p.row === l.row && !p.discount.isZero()
+              );
+              return [l.row, has ? l.runs : null];
+            })
+          )
+        );
+      if (!isOn(its) && (isOn(other) || (!isRight(its) && isRight(other)))) {
+        e.inOrder = true;
+        its = other;
+      }
     }
-    const issued = own.flatMap((p) => p.issued ?? []);
-    let used = 0;
-    for (const [place, g] of placed.gone) {
-      if (place === SOLD || place.startsWith('["made"')) continue;
-      used += g.units;
-      const there = issued
-        .filter((x) => issuedPlace(x) === place)
-        .reduce((a, x) => a.add(x.amount), fyo.pesa(0));
-      if (!near(there, g.units, [place])) return false;
-    }
-    if (!used && issued.length && ![...placed.gone.keys()].some(isMade))
-      return false;
+    if (!isRight(its)) return false;
   }
   return !story.unsure;
+}
+
+const textOf = (lines: LinePlaces[]) =>
+  JSON.stringify(
+    lines.map((l) => [
+      [...l.at],
+      [...l.runs].map(([p, r]) => [p, unitsText(r)]),
+    ])
+  );
+
+/** Whether the amounts of a posted bill are where its units are. */
+function isOnPlaces(
+  fyo: Fyo,
+  own: ReceiptDiscountPart[],
+  placed: PlacedBill,
+  lines: LinePlaces[] | null,
+  n: number
+): boolean {
+  const sum = (of: (p: ReceiptDiscountPart) => Money) =>
+    own.reduce((a, p) => a.add(of(p)), fyo.pesa(0));
+  const all = sum((p) => p.discount).sub(sum((p) => p.back));
+  const amountOf = (row: string) =>
+    own.reduce((a, p) => (p.row === row ? a.add(p.discount) : a), fyo.pesa(0));
+  const right = (its: number, places: string[]) =>
+    lines
+      ? lines.reduce(
+          (a, l) =>
+            a.add(
+              amountOf(l.row)
+                .mul(String(places.reduce((x, p) => x + (l.at.get(p) ?? 0), 0)))
+                .div(String(l.units))
+            ),
+          fyo.pesa(0)
+        )
+      : all.mul(String(its)).div(String(n));
+  const near = (amount: Money, its: number, places: string[]) =>
+    amount
+      .sub(right(its, places))
+      .abs()
+      .lte(2 + own.length);
+  for (const location of new Set(
+    [...placed.stock.keys()].map((p) => stockPlaceOf(p).location)
+  )) {
+    const mine = [...placed.stock.keys()].filter(
+      (p) => stockPlaceOf(p).location === location
+    );
+    const here = mine.reduce((a, p) => a + placed.stock.get(p)!.units, 0);
+    const there = sum((p) =>
+      p.location === location ? p.inStock : fyo.pesa(0)
+    );
+    if (!near(there, here, mine)) return false;
+  }
+  const issued = own.flatMap((p) => p.issued ?? []);
+  let used = 0;
+  for (const [place, g] of placed.gone) {
+    if (place === SOLD || place.startsWith('["made"')) continue;
+    used += g.units;
+    const there = issued
+      .filter((x) => issuedPlace(x) === place)
+      .reduce((a, x) => a.add(x.amount), fyo.pesa(0));
+    if (!near(there, g.units, [place])) return false;
+  }
+  if (!used && issued.length && ![...placed.gone.keys()].some(isMade))
+    return false;
+  return true;
+}
+
+/** Units in a lot, those next to each other as one. */
+export function unitsText(runs: UnitsAt[]): string {
+  const out: UnitsAt[] = [];
+  const of = (r: UnitsAt) => r.back ?? '';
+  for (const r of [...runs].sort((a, b) =>
+    of(a) === of(b) ? a.behind - b.behind : of(a) < of(b) ? -1 : 1
+  )) {
+    const last = out[out.length - 1];
+    if (
+      last &&
+      of(last) === of(r) &&
+      Math.abs(last.behind + last.units - r.behind) < 1e-6
+    )
+      last.units += r.units;
+    else out.push({ ...r });
+  }
+  return out
+    .map((r) => [of(r), r.behind.toFixed(4), r.units.toFixed(4)].join())
+    .join(';');
+}
+
+/** By line of a bill, and place; null: a line that put nothing on them. */
+export type RunsByLine = Map<string, Map<string, UnitsAt[]> | null>;
+
+/**
+ * By line and place, the units that a posted bill's stock entries are on. Null
+ * when they don't name any: before issue 337 the VAT of all lines was on the
+ * units that came in last.
+ */
+export async function postedUnits(
+  fyo: Fyo,
+  bill: string,
+  key: string
+): Promise<Map<string, UnitsAt[]> | null> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['item', 'batch', 'location', 'lots'],
+    filters: {
+      referenceType: ModelNameEnum.PurchaseInvoice,
+      referenceName: bill,
+      quantity: ['in', [0]],
+    },
+  })) as Record<string, unknown>[];
+  const posted = new Map<string, UnitsAt[]>();
+  for (const r of rows) {
+    if (keyOf(r) !== key) continue;
+    // Issue 358: what it moved between the lines' goods is on no units of it.
+    if (isSwap(parseLots(r.lots))) continue;
+    for (const l of parseLots(r.lots) ?? []) {
+      if (!l.at || !l.line) return null;
+      const k = lineAt(l.line, stockPlace(String(r.location), l.source));
+      posted.set(k, [...(posted.get(k) ?? []), ...l.at]);
+    }
+  }
+  return posted;
+}
+
+const lineAt = (line: string, place: string) => `${line}\u0000${place}`;
+
+/** Whether those are just the units of `lines`. */
+export function isOnRuns(
+  posted: Map<string, UnitsAt[]> | null,
+  lines: RunsByLine
+): boolean {
+  if (!posted) return false;
+  let count = 0;
+  for (const [line, places] of lines)
+    for (const [place, runs] of places ?? []) {
+      const its = posted.get(lineAt(line, place));
+      if (!its || unitsText(its) !== unitsText(runs)) return false;
+      count++;
+    }
+  return count === posted.size;
+}
+
+interface LinePlaces {
+  row: string;
+  units: number;
+  /** How many of them are in each place, and which of those in stock. */
+  at: Map<string, number>;
+  runs: Map<string, UnitsAt[]>;
 }
 
 /**
@@ -457,12 +623,14 @@ export async function isAsPlaced(
  * places them. A further bill's lines follow each other as the bills do.
  */
 function linePlaces(
-  method: 'FIFO' | 'MovingAverage',
+  { method, least }: { method: 'FIFO' | 'MovingAverage'; least: number },
   before: UnitEvent[],
   bill: UnitEvent & { kind: 'bill' },
-  lines: { row: string; units: number }[],
+  lines: { row: string; units: number; price?: number }[],
   placed: PlacedBill
-): { row: string; units: number; at: Map<string, number> }[] {
+): LinePlaces[] {
+  const runsAt = (x: PlacedBill) =>
+    new Map([...x.stock].map(([p, s]): [string, UnitsAt[]] => [p, s.runs]));
   const unitsAt = (x: PlacedBill) => [
     ...[...x.stock].map(([p, s]): [string, number] => [p, s.units]),
     ...[...x.gone].map(([p, g]): [string, number] => [p, g.units]),
@@ -478,17 +646,18 @@ function linePlaces(
       without = units(without - none);
       const n = units(l.units - none);
       const its = parts.add({ ...bill, units: n, lines: undefined });
-      return { ...l, at: new Map(its ? unitsAt(its) : []) };
+      return {
+        ...l,
+        at: new Map(its ? unitsAt(its) : []),
+        runs: its ? runsAt(its) : new Map<string, UnitsAt[]>(),
+      };
     });
   }
-  const its = placesByLine(
-    before,
-    placed,
-    lines.map((l) => l.units)
-  );
+  const its = placesByLine(before, placed, lines, least, bill.inOrder);
   return lines.map((l, i) => ({
     ...l,
     at: new Map(its ? unitsAt(its[i]) : []),
+    runs: its ? runsAt(its[i]) : new Map<string, UnitsAt[]>(),
   }));
 }
 
@@ -520,7 +689,7 @@ export async function isByUnits(
     receiptDiscountParts(
       (await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, name)) as Invoice
     );
-  if (!(await isAsPlaced(fyo, own, key, stored))) return false;
+  if (!(await markAsPlaced(fyo, own, key, stored))) return false;
   billing ??= await receiptBilling(fyo, receipt, EVERY_DAY, {
     schemaName: invoice.schemaName,
     name: except,

@@ -17,7 +17,7 @@ import type { LineSwap } from 'models/inventory/noteLines';
  * were gone. The step's number is its name.
  */
 function tell(steps: string) {
-  const story = new LineStory((a, b) => a === b);
+  const story = new LineStory((a, b) => a === b, 1);
   const out: string[] = [];
   const say = (swaps: LineSwap[]) => {
     for (const s of swaps) {

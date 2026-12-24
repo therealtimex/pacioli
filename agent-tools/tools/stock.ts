@@ -1130,7 +1130,7 @@ export const getStockLedgerTool: ReadTool = {
   name: 'get_stock_ledger',
   kind: 'read',
   description:
-    "#18: the stock ledger: every stock entry to toDate (from fromDate), in valuation order: date, item, location, quantity (+ in, − out), the value it adds, and the item's balance quantity and value at that location after it, with the document. Issue 221: an entry of quantity 0 from a purchase invoice (what: discountInStock) is the purchase invoice's discount on goods still in stock: a Vietnamese invoice's discount before tax on goods of the receipt it was made from, taken off their value. Issue 323: with what: notedInStock and a value of 0, it is a debit note's, for units still in stock: they keep their value until they go back to the supplier.",
+    "#18: the stock ledger: every stock entry to toDate (from fromDate), in valuation order: date, item, location, quantity (+ in, − out), the value it adds, and the item's balance quantity and value at that location after it, with the document. Issue 221: an entry of quantity 0 from a purchase invoice (what: discountInStock) is the purchase invoice's discount on goods still in stock: a Vietnamese invoice's discount before tax on goods of the receipt it was made from, taken off their value. Issue 323: with what: notedInStock and a value of 0, it is a debit note's, for units still in stock: they keep their value until they go back to the supplier. Issue 358: with what: otherLineInStock it is from a purchase invoice, a debit note or a goods return: other goods of the receipt went back to the supplier than the document names, and it is what the goods still in stock change by.",
   input: ledgerInput,
   async run(ctx, input: InferShape<typeof ledgerInput.shape>) {
     const { fyo } = ctx;
@@ -1168,7 +1168,9 @@ export const getStockLedgerTool: ReadTool = {
         referenceType: r.referenceType,
         referenceName: r.referenceName,
         // Issue 221: a purchase invoice's entry of no quantity.
-        ...(r.quantity === 0 && r.referenceType === 'PurchaseInvoice'
+        ...(r.moved
+          ? { what: 'otherLineInStock' }
+          : r.quantity === 0 && r.referenceType === 'PurchaseInvoice'
           ? { what: r.noted ? 'notedInStock' : 'discountInStock' }
           : {}),
       })),

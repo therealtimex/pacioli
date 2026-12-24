@@ -58,6 +58,7 @@ import {
 } from './stockOrder';
 import { receiptDiscountPerUnit } from './receiptDiscount';
 import { NeverBilled, lessItsPlace } from './neverBilledBack';
+import { PriceStory } from './linePrices';
 import type { NoteSwap } from './noteSwaps';
 import {
   EVERY_DAY,
@@ -213,6 +214,12 @@ export interface LotPart {
    * are, those that no bill was for first. As `at`: before any of them went.
    */
   rest?: UnitsAt[];
+  /**
+   * Issue 358: on a goods return of goods that the receipt has at several
+   * prices: the price of its line, when that is one of the receipt's. `rest`
+   * are its units, and they went at their own worth.
+   */
+  own?: { price?: string };
   /** Issue 346: units it is for, where those in `quantity` are billed in part. */
   billed?: number;
   /**
@@ -325,6 +332,7 @@ export function splitLotsOverUnits(
   /** Issue 346: 1 for a unit that no bill was for, on rows that say it. */
   const never = new Map<number, number>();
   const inOrder = Boolean(lots?.some((l) => l.inOrder));
+  const own = lots?.find((l) => l.own)?.own;
   /** Issue 337: which unit of the lot each one is, where the row says it. */
   const named = new Map<number, UnitsAt>();
   for (const l of lots ?? []) {
@@ -370,6 +378,7 @@ export function splitLotsOverUnits(
       const its = named.get(at + i);
       const as = noted.has(at + i) ? 'at' : 'rest';
       if (its) last[as] = [...(last[as] ?? []), its];
+      if (own) last.own = own;
       const n = never.get(at + i);
       if (n !== undefined) last.never = (last.never ?? 0) + n;
       if (n !== undefined && inOrder) last.inOrder = true;
@@ -1684,9 +1693,10 @@ export async function valuedEntries(
   fyo: Fyo,
   toDate = '9999-12-31',
   /** Issue 218: those of these items only. */
-  items?: string[]
+  items?: string[],
+  /** A new one of the caller's, for the stock after them. */
+  v = new Valuer(fyo)
 ): Promise<ValuedEntry[]> {
-  const v = new Valuer(fyo);
   const out: ValuedEntry[] = [];
   for (const r of await rawEntries(fyo, items)) {
     if (r.calendarDate > toDate) break;
@@ -1921,6 +1931,8 @@ export async function documentLineValues(
       perUnit.set(receipt, await receiptDiscountPerUnit(fyo, receipt, date));
     return perUnit.get(receipt)!;
   };
+  /** At average cost: the last line that went back, of the same goods. */
+  const averaged = new Map<string, LineValues>();
   // Issue 221 S3: per receipt, its units at this date without this
   // document (receiptBilling); its earlier lines move them.
   const notesRead = new PostedNotes(fyo);
@@ -1971,6 +1983,44 @@ export async function documentLineValues(
     neverBilled.set(receipt, own);
     return own;
   };
+  // Issue 358: goods that the receipt has at several prices.
+  const priceStories = new Map<string, Promise<PriceStory | null>>();
+  /**
+   * Whether what is posted for the units, and the stock left, would be less
+   * than nothing: after a goods return from before the rule. Then they go as
+   * they did before, and so do the document's other lines of these goods.
+   */
+  const costed = new Map<string, Money>();
+  const isBelow = (
+    key: string,
+    id: string,
+    { cost, swaps }: { cost: Money; swaps: NoteSwap[] },
+    /** What it carries of a bill, which goes to other goods. */
+    parts: ReceiptDiscountPart[] = []
+  ) => {
+    const least = 5.5 * 10 ** -v.decimals;
+    const sum = (of: (s: NoteSwap) => Money) =>
+      swaps.reduce((a, s) => a.add(of(s)), fyo.pesa(0));
+    // At average cost `swaps` are for all its lines so far.
+    const all = cost.add(costed.get(id) ?? fyo.pesa(0));
+    const off = (of: (p: ReceiptDiscountPart) => Money) =>
+      parts.reduce((a, p) => a.add(of(p)), fyo.pesa(0));
+    const posted = all.sub(sum((s) => s.amount)).add(off((p) => p.discount));
+    const { value } = v.state(key);
+    const left = value
+      .sub(cost)
+      .add(sum((s) => s.inStock))
+      .sub(off((p) => p.inStock));
+    const isNow = posted.float < -least || left.float < -least;
+    if (isNow) priceStories.set(id, Promise.resolve(null));
+    return isNow;
+  };
+  const pricesOf = (receipt: string, key: string) => {
+    const id = `${receipt}\u0000${key}`;
+    const own = priceStories.get(id) ?? PriceStory.of(doc, receipt, key);
+    priceStories.set(id, own);
+    return own;
+  };
   // Per receipt item (and batch): units returned against the receipt
   // already, and by this document's earlier lines (moving average).
   const returning = await earlierReturnsOf(doc);
@@ -2011,9 +2061,13 @@ export async function documentLineValues(
                 ),
           zero
         );
-        const inValue = inwardValue(line, qty)
+        const worth = inwardValue(line, qty)
           .sub(v.round(less))
           .add(since?.take(key, back) ?? zero);
+        // Goods that cost nothing now: what was rounded isn't below that.
+        const isNone =
+          worth.isNegative() && worth.abs().float < 5.5 * 10 ** -v.decimals;
+        const inValue = isNone ? zero : worth;
         v.apply(key, qty, inValue, { source: ownSource, lots: back });
         value.in = inValue;
         if (back.length) value.lots = back;
@@ -2115,11 +2169,18 @@ export async function documentLineValues(
             ? await story.notedAt(rateKey, location, noted)
             : null;
           const mine = { index, key: rateKey, location, noted, at };
-          // Issue 337: which the others are, so both know the same ones.
-          const named =
+          // Issue 337: which the others are, so both know the same ones. Not
+          // when the notes' lines can't be told: then they go as the lot has
+          // them, and only the noted ones' cost is from their notes.
+          const its =
             inOrder && (at || !noted)
               ? await story.restAt({ ...mine, never, billed })
               : null;
+          // The lot takes exactly these: all of the row's units, or none named.
+          const count = [...(at ?? []), ...(its?.never ?? [])]
+            .concat(its?.billed ?? [])
+            .reduce((a, r) => a + r.units, 0);
+          const named = isNothing(count - all, all) ? its : null;
           const others = named && [...named.never, ...named.billed];
           const ofUnits = (its: UnitsAt[]) => v.valueAt(key, lot, its);
           /** What leaves for the noted ones. */
@@ -2202,10 +2263,113 @@ export async function documentLineValues(
             swaps: [],
           };
         };
+        // Issue 358: the units of its own line, at what they came in at.
+        const atItsPrice = async (all: number) => {
+          if (v.method !== ValuationMethod.FIFO) return null;
+          if (isShort(all, v.lotLeft(key, lot))) return null;
+          const story = await pricesOf(rate.receipt, rateKey);
+          const price = (line.rate ?? zero).float;
+          const sent = await story?.send(
+            doc,
+            index,
+            line.toLocation!,
+            all,
+            price,
+            undefined,
+            (its) => v.valueAt(key, lot, its)
+          );
+          if (!story || !sent) return null;
+          const { at, own, swaps } = sent;
+          const cost = v.valueAt(key, lot, at);
+          const id = `${rate.receipt}\u0000${rateKey}`;
+          if (story.isAfterOlder && isBelow(key, id, { cost, swaps }))
+            return null;
+          return {
+            cost,
+            billed: 0,
+            noted: 0,
+            off: zero,
+            apart: {
+              own,
+              swaps,
+              never: undefined,
+              isBilled: false,
+              parts: [],
+              at: null,
+              others: at,
+              inOrder: false,
+            },
+          };
+        };
+        /** The same at average cost: beside what a bill put on them. */
+        const atItsAverage = async (
+          all: number,
+          before: Money,
+          billed: number,
+          parts?: ReceiptDiscountPart[]
+        ) => {
+          if (v.method !== ValuationMethod.MovingAverage) return null;
+          const story = await pricesOf(rate.receipt, rateKey);
+          const price = (line.rate ?? zero).float;
+          const at = line.toLocation!;
+          const atRate = v.round(rate.rate.mul(quantityText(all)));
+          const isBilled = !!story?.isBilled;
+          const other = isBilled ? zero : before.sub(atRate);
+          // The last units take all that is left, and none more than that,
+          // whatever was rounded before.
+          const { quantity, value: left } = v.state(key);
+          const isLast = isNothing(quantity.value - all, all);
+          const fit = (leaves: Money) => {
+            const isRounded =
+              other.add(leaves).sub(left).abs().float <
+              5.5 * 10 ** -decimalsOf(fyo);
+            const isMore = !left.isNegative() && other.add(leaves).gt(left);
+            // What is left can be less than nothing by rounding; a return's
+            // cost can't: it would post the other way round.
+            const rest = left.isNegative() ? zero : left;
+            return isRounded && (isLast || isMore) ? rest.sub(other) : leaves;
+          };
+          const sent = await story?.send(doc, index, at, all, price, fit);
+          if (!sent?.leaves) return null;
+          const { own, swaps, leaves } = sent;
+          const cost = other.add(leaves);
+          // Goods that went back before this rule can have left the stock short
+          // of it. The last ones then go as they did before.
+          if (story?.isAfterOlder && cost.gt(left) && !before.gt(left))
+            return null;
+          const id = `${rate.receipt}\u0000${rateKey}`;
+          if (story?.isAfterOlder && !isBilled)
+            if (isBelow(key, id, { cost, swaps }, parts)) return null;
+          costed.set(id, cost.add(costed.get(id) ?? zero));
+          // So what they left at isn't read for how many of them a bill had.
+          const never = Math.round((all - billed) * 1e6) / 1e6;
+          return { own, swaps, cost, ...(isBilled ? { never } : {}) };
+        };
         const goesBack = async () => {
+          const priced = await atItsPrice(-qty);
+          if (priced) return priced;
           const before = takeBack(-qty);
           const apart = await goesApart(-qty, before);
-          return { ...before, ...apart, apart };
+          const { cost, billed } = apart ?? before;
+          const its = await atItsAverage(-qty, cost, billed, apart?.parts);
+          return {
+            ...before,
+            ...apart,
+            cost: its?.cost ?? cost,
+            apart:
+              apart || its
+                ? {
+                    never: apart?.never ?? its?.never,
+                    isBilled: its?.never !== undefined,
+                    parts: apart?.parts ?? [],
+                    at: apart?.at ?? null,
+                    others: apart?.others ?? null,
+                    inOrder: apart?.inOrder ?? false,
+                    swaps: [...(apart?.swaps ?? []), ...(its?.swaps ?? [])],
+                    own: its?.own,
+                  }
+                : null,
+          };
         };
         let goes: Awaited<ReturnType<typeof goesBack>> | undefined;
         if (v.method === ValuationMethod.MovingAverage) {
@@ -2228,7 +2392,7 @@ export async function documentLineValues(
           goes = await goesBack();
           const returned = goes.cost;
           const onHand = v.state(key).value;
-          if (returned.gt(onHand)) {
+          if (returned.gt(onHand) && !returned.isZero()) {
             const fmt = (m: Money) => fyo.format(m, 'Currency');
             const way = goes.noted
               ? await notedWayOut(fyo, rate.receipt, date)
@@ -2288,7 +2452,8 @@ export async function documentLineValues(
                   source: lot,
                   quantity: -qty,
                   ...(noted ? { noted } : {}),
-                  ...(apart ? { never: apart.never } : {}),
+                  ...(apart?.never === undefined ? {} : { never: apart.never }),
+                  ...(apart?.own ? { own: apart.own } : {}),
                   ...(apart?.never && apart.inOrder ? { inOrder: true } : {}),
                   ...(apart?.at ? { at: apart.at } : {}),
                   ...(apart?.others?.length ? { rest: apart.others } : {}),
@@ -2298,6 +2463,12 @@ export async function documentLineValues(
         v.apply(key, qty, cost.neg(), { lot, lots, costing: true });
         value.out = cost;
         if (apart) {
+          // Issue 358: at average cost the last line tells it for all.
+          if (v.method === ValuationMethod.MovingAverage) {
+            const last = averaged.get(rateKey);
+            if (last) delete last.swaps;
+            averaged.set(rateKey, value);
+          }
           value.lots = lots;
           if (apart.parts.length) value.carried = apart.parts;
           if (apart.swaps.length) value.swaps = apart.swaps;
@@ -2318,7 +2489,7 @@ export async function documentLineValues(
           billed,
           rate: rate.rate,
           net,
-          ...(apart?.inOrder && billed > 0
+          ...((apart?.inOrder || apart?.isBilled) && billed > 0
             ? {
                 each: v.round(
                   cost
@@ -2740,6 +2911,7 @@ function takeLots(lots: LotPart[] | undefined, quantity: number): LotPart[] {
       // Issue 337: which of them they are, while all of them go together.
       ...(l.at && q === l.quantity ? { at: l.at } : {}),
       ...(l.rest && q === l.quantity ? { rest: l.rest } : {}),
+      ...(l.own ? { own: l.own } : {}),
     });
     if (l.never) l.never = Math.max(0, l.never - q);
     l.quantity -= q;

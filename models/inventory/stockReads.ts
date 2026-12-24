@@ -16,7 +16,7 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
 import { MovementTypeEnum } from './types';
-import { valuedEntries as storedValues } from './valuation';
+import { isSwap, valuedEntries as storedValues } from './valuation';
 
 export interface StockLedgerRow {
   date: string;
@@ -34,6 +34,8 @@ export interface StockLedgerRow {
   referenceName: string;
   /** Issue 323: a debit note's entry for units still in stock: how many. */
   noted?: number;
+  /** Issue 337: it only moves value between goods of a receipt's lines. */
+  moved?: true;
 }
 
 export { valuationMethodOf } from './valuation';
@@ -58,6 +60,7 @@ async function valuedEntries(
     referenceType: e.referenceType,
     referenceName: e.referenceName,
     ...(notedOf(e) ? { noted: notedOf(e) } : {}),
+    ...(!e.quantity && isSwap(e.lots) ? { moved: true as const } : {}),
   }));
 }
 

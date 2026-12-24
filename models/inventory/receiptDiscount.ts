@@ -36,8 +36,11 @@ import { storedCalendarDate } from 'utils/dates';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { partsBesideBills } from './billInParts';
+import { lessSwapped, storedSwaps } from './noteSwaps';
 import {
   decimalsOf,
+  isSwap,
+  parseLots,
   receiptLotsLeft,
   receiptRatesOf,
   valuationMethodOf,
@@ -1130,6 +1133,25 @@ export async function splitPosted(
 }
 
 /**
+ * The same without what it moved between the lines' goods (noteSwaps.ts).
+ * `swapped`: of that, on the cost of goods sold.
+ */
+export async function ownSplitPosted(doc: Invoice, account: string) {
+  const { fyo } = doc;
+  const { total, issued } = await splitPosted(doc, account);
+  const swaps = await storedSwaps(doc);
+  const cost = fyo.singles.InventorySettings?.costOfGoodsSold;
+  return {
+    total: swaps.reduce((a, s) => a.sub(s.amount), total),
+    issued: lessSwapped(issued, swaps),
+    swapped: swaps
+      .flatMap((s) => s.gone)
+      .filter((g) => g.account === cost)
+      .reduce((a, g) => a.add(g.amount), fyo.pesa(0)),
+  };
+}
+
+/**
  * Issue 221 (verdict v26 S1): per unit of each item and batch (key
  * `item\u0000batch`), the discount before tax that the receipt's posted
  * invoices dated on or before `upTo` took off the goods: those that split it
@@ -1354,16 +1376,17 @@ async function storedSplit(
       account: ['in', accounts.length ? accounts : ['']],
     },
   })) as unknown[];
-  const inOthers = raising
-    ? await splitPosted(raising, receivedNotBilledAccount(fyo)!)
+  const own = bill
+    ? await ownSplitPosted(bill, receivedNotBilledAccount(fyo)!)
     : null;
+  const inOthers = raising ? own : null;
   // Issue 302: what went to accounts its units were issued to.
   const issued =
     inOthers?.issued ??
     (!bill
       ? await issuedByEntry(fyo, doc.name, accounts)
       : discountOnGoods(bill)
-      ? (await splitPosted(bill, receivedNotBilledAccount(fyo)!)).issued
+      ? own!.issued
       : []);
   if (
     !split.length &&
@@ -1386,6 +1409,8 @@ async function storedSplit(
     })) as Record<string, unknown>[]
   ).filter(
     (e) =>
+      // Issue 358: those say what it moved between the lines' goods.
+      !isSwap(parseLots(e.lots)) &&
       !apartAt.has(
         placeKey(String(e.item), String(e.location), (e.batch as string) || '')
       )
@@ -1407,7 +1432,7 @@ async function storedSplit(
       a
         .add(fyo.pesa(String(r.credit ?? 0)))
         .sub(fyo.pesa(String(r.debit ?? 0))),
-    fyo.pesa(0)
+    own?.swapped ?? fyo.pesa(0)
   );
   // Issue 287: by its sign too, so a line that raises the goods and one that
   // lowers them don't read each other's.

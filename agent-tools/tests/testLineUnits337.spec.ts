@@ -5,7 +5,7 @@
  * before the bill came. Checked unit by unit. Synthetic (shared rule 9).
  * HISTORIES=from-to runs other random histories.
  */
-import { placesByLine } from '../../models/inventory/lineUnits';
+import { placesByLine } from '../../models/inventory/noteLines';
 import test from 'tape';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
@@ -96,16 +96,16 @@ test('goods sent back before the bill take their own line’s VAT', async (t) =>
         { ...PAID, quantity: 10 },
         { quantity: 2, rate: 0 },
       ],
-      [0, 186667],
-      [330000, 186667],
+      [0, 220000],
+      [330000, 220000],
     ],
     ['without VAT', [PAID, PLAIN], [0, 220000], [330000, 220000]],
     ['10% and 8%', [PAID, { ...PAID, vat: 8 }], [0, 220000], [330000, 220000]],
     [
       'two prices',
       [PAID, { ...PAID, rate: 120000 }],
-      [0, 240000],
-      [330000, 240000],
+      [0, 220000],
+      [330000, 220000],
     ],
   ] as [string, Line[], number[], number[]][])
     for (const [sold, [cost, open]] of [
@@ -124,9 +124,15 @@ test('goods sent back before the bill take their own line’s VAT', async (t) =>
         const got = await x.now();
         t.comment(`${label}: ${got.join('/')}`);
         t.equal(got[0], cost, `${label}: 632`);
-        // Goods without a bill go back at their average price.
+        // Goods without a bill go back at the price of their line (issue 358).
         t.equal(got[3], early ? 220000 : open, `${label}: 3389`);
-        t.deepEqual(await x.named(), ['lines'], `${label}: Month end says so`);
+        // Issue 358: told by its price when the bill comes later, so it is right.
+        const isTold = !early && ['free goods', 'two prices'].includes(name);
+        t.deepEqual(
+          await x.named(),
+          isTold ? [] : ['lines'],
+          `${label}: Month end ${isTold ? 'has nothing' : 'says so'}`
+        );
         await x.credit(bill, [2, 0]);
         const [after, , , left] = await x.now();
         t.comment(`${label}: note ${(await x.now()).join('/')}`);
@@ -237,7 +243,7 @@ test('a debit note at a line’s VAT for more units than it has left', async (t)
   await x.send(2);
   await x.credit(bill, [2, 0]);
   t.deepEqual(await x.now(), [328000, 0, 540000, 0]);
-  t.deepEqual(await x.named(), ['returned'], 'Month end says so');
+  t.deepEqual(await x.named(), [], 'right, so Month end has nothing');
 });
 
 test('units that came back from a sale nobody names aren’t guessed', (t) => {
@@ -250,9 +256,15 @@ test('units that came back from a sale nobody names aren’t guessed', (t) => {
     { kind: 'out', place: 'A', units: 2, to: 'C', by: 'S1' },
     { kind: 'back', place: 'A', units: 2, from: 'C', by, with: 'R1' },
   ];
-  t.equal(placesByLine(events(), bill, [2, 2]), null);
-  t.equal(placesByLine(events('S2'), bill, [2, 2]), null);
-  t.ok(placesByLine(events('S1'), bill, [2, 2]), 'told: read by line');
+  t.equal(placesByLine(events(), bill, [{ units: 2 }, { units: 2 }], 1), null);
+  t.equal(
+    placesByLine(events('S2'), bill, [{ units: 2 }, { units: 2 }], 1),
+    null
+  );
+  t.ok(
+    placesByLine(events('S1'), bill, [{ units: 2 }, { units: 2 }], 1),
+    'told: read by line'
+  );
   t.end();
 });
 

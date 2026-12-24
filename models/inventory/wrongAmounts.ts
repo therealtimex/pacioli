@@ -41,7 +41,12 @@ import { allGoneParts } from './goneGoods';
 import type { GonePart } from './goneGoods';
 import { receivedNotBilledAccount } from './receiptDiscount';
 import { ValuationMethod } from './types';
-import { decimalsOf, valuationMethodOf, valuedEntries } from './valuation';
+import {
+  decimalsOf,
+  valuationMethodOf,
+  valuedEntries,
+  Valuer,
+} from './valuation';
 import {
   add,
   dayOf,
@@ -62,6 +67,7 @@ export { hasMixedReturn } from './wrongAmountsRead';
 import { putNotesRight, readNotes } from './wrongAmountsNotes';
 import { walk } from './wrongAmountsWalk';
 import type { Walked } from './wrongAmountsWalk';
+import { isProvenRight, wentByLine } from './wrongAmountsProof';
 export type { CantTell, WrongAmounts } from './wrongAmountsParts';
 
 const LAST_DAY = '9999-12-31';
@@ -185,8 +191,9 @@ export async function wrongAmounts(
     return x > y ? x : y;
   };
 
-  const entries = (await valuedEntries(fyo, toDate, [...items])).filter((e) =>
-    items.has(e.item)
+  const stock = new Valuer(fyo);
+  const entries = (await valuedEntries(fyo, toDate, [...items], stock)).filter(
+    (e) => items.has(e.item)
   );
   await readLines(fyo, receipts, items, byName, yearOf, average);
   await readNotes(fyo, receipts, entries, toDate, yearOf);
@@ -236,6 +243,10 @@ export async function wrongAmounts(
   for (const r of receipts.values()) {
     rightOf(r, average ? null : walked);
     putNotesRight(r, walked, average);
+    const isByLine = wentByLine(r.name, entries);
+    if (!isByLine && !r.cant) continue;
+    r.isRight = await isProvenRight(fyo, r, entries, stock, account, toDate);
+    if (!r.isRight) r.cant ??= 'returned';
   }
   return result(fyo, receipts, walked, average, account);
 }
@@ -424,6 +435,9 @@ function result(
         .sort(),
       left: mine.some((r) => there.has(r.name)),
     };
+    if (mine.every((r) => r.isRight)) continue;
+    // Beside one that is right, the walk's amounts aren't for all of them.
+    if (mine.some((r) => r.isRight)) line.cant ??= 'returned';
     if (line.cant) {
       out.push(line);
       continue;
@@ -498,7 +512,7 @@ function joinPlaces(
     for (const [place, x] of offBy(mine, (r) => r.right, slack, null).stock) {
       if (Math.abs(x.has - x.amount) <= slack) continue;
       put(place, mine[0].name);
-      if (!mine.some((r) => r.cant)) wrong.add(place);
+      if (!mine.some((r) => r.cant || r.isRight)) wrong.add(place);
     }
   }
   for (const place of wrong) join([...at.get(place)!]);

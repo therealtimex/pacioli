@@ -19,7 +19,7 @@ import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { ModelNameEnum } from 'models/types';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import { gonePartsOf } from './goneGoods';
-import { swapsOnSales } from './noteSwaps';
+import { hasSwaps, swapsOnSales } from './noteSwaps';
 import type { SwapPart } from './noteSwaps';
 import { receivedNotBilledAccount } from './receiptDiscount';
 import { MovementTypeEnum } from './types';
@@ -147,7 +147,6 @@ export async function billedSince(doc: Doc): Promise<BilledSince | null> {
     doc.schemaName !== ModelNameEnum.Shipment ||
     !doc.isReturn ||
     !doc.returnAgainst ||
-    !isVietnamCompany(fyo) ||
     !receivedNotBilledAccount(fyo)
   )
     return null;
@@ -170,6 +169,10 @@ export async function billedSince(doc: Doc): Promise<BilledSince | null> {
       p.out.referenceType === ModelNameEnum.Shipment &&
       p.out.referenceName === shipment
   );
+  // Issue 358: in other countries only goods returns and notes move any. On
+  // goods in stock alone too: the units sold then have none of it.
+  if (!isVietnamCompany(fyo) && !(await hasSwaps(fyo, [...receipts])))
+    return null;
 
   const decimals = decimalsOf(fyo);
   const take = (id: string, quantity: number): Money => {
@@ -244,7 +247,7 @@ export async function returnsWithPartOf(
   fyo: Fyo,
   name: string
 ): Promise<TookPart[]> {
-  if (!receivedNotBilledAccount(fyo) || !isVietnamCompany(fyo)) return [];
+  if (!receivedNotBilledAccount(fyo)) return [];
   const returns = await returnedShipments(fyo);
   if (!returns.size) return [];
   const invoice = async (of: string) =>

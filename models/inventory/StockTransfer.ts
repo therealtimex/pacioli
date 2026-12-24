@@ -950,7 +950,8 @@ export abstract class StockTransfer extends Transfer {
   /**
    * What is left to return on each of `docItems` (this transfer's lines)
    * that is `plain`, after its submitted, uncancelled returns; 0 for the
-   * others (#42, lead core-task r70 §2d).
+   * others (#42, lead core-task r70 §2d). Issue 358: a return's line is first
+   * for the lines at its price, since goods go back at the price of their line.
    */
   async #leftToReturnByLine(
     docItems: DocValueMap[],
@@ -967,6 +968,7 @@ export abstract class StockTransfer extends Transfer {
             'costCenter',
             'project',
             'quantity',
+            'rate',
             'batch',
             'serialNumber',
           ],
@@ -978,15 +980,28 @@ export abstract class StockTransfer extends Transfer {
     const room = docItems.map((row) =>
       plain(row) ? Math.abs(Number(row.quantity ?? 0)) : 0
     );
+    const wanted = back.filter(plain).map((row) => ({
+      line: row,
+      quantity: Math.abs(Number(row.quantity ?? 0)),
+    }));
+    const atPrice = (row: DocValueMap) => {
+      const rate = this.fyo.pesa(
+        String((row.rate as Money)?.store ?? row.rate)
+      );
+      return { ...row, item: `${String(row.item)}\u0000${rate.store}` };
+    };
+    const own = allocateToLines(
+      docItems.map(atPrice),
+      room,
+      wanted.map((w) => ({ ...w, line: atPrice(w.line) }))
+    );
+    const left = room.map((r, i) => r - own.taken[i]);
     const { taken } = allocateToLines(
       docItems,
-      room,
-      back.filter(plain).map((row) => ({
-        line: row,
-        quantity: Math.abs(Number(row.quantity ?? 0)),
-      }))
+      left,
+      wanted.map((w, i) => ({ ...w, quantity: own.leftover[i] }))
     );
-    return room.map((r, i) => r - taken[i]);
+    return left.map((r, i) => r - taken[i]);
   }
 
   async getReturnDoc(): Promise<StockTransfer | undefined> {

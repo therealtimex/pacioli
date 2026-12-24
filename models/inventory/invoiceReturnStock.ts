@@ -21,9 +21,10 @@
  * - **One draft return per source**, `returnAgainst` it, so valuation is
  *   #18's, unchanged: a customer return comes back at its shipment's cost
  *   (into the lots it took), a purchase return goes out at its receipt's
- *   rate. Each line keeps its source line's location, batch, rate and order
- *   line. Each return's `backReference` is the note, so the note's goods
- *   aren't drafted twice.
+ *   rate (issue 358: where a receipt has the goods at several prices, at the
+ *   note's price first). Each line keeps its source line's location, batch,
+ *   rate and order line. Each return's `backReference` is the note, so the
+ *   note's goods aren't drafted twice.
  *
  * Lead r62 (verifier-2 r70 note 2): a return made against one of these
  * sources by hand, from no credit or debit note, is named with its
@@ -42,6 +43,7 @@ import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
 import { openAfterNote } from './billedAgain';
+import { lineOf } from './linePrices';
 import { inStockOrder, stockDatesUpdatedAt } from './stockOrder';
 import {
   DraftedLink,
@@ -106,6 +108,8 @@ interface SourceLine {
   /** #42: the source line's cost centre and project, carried back. */
   costCenter: string;
   project: string;
+  /** Delivered. */
+  units: number;
   /** Left to return: delivered less returns not cancelled. */
   left: number;
 }
@@ -171,6 +175,8 @@ export async function draftStockReturnForInvoiceReturn(
       project: string;
       quantity: number;
       serial: boolean;
+      /** Issue 358: the note's units at each price, in the company's money. */
+      prices: Map<number, number>;
     }
   >();
   for (const r of noteRows) {
@@ -187,7 +193,10 @@ export async function draftStockReturnForInvoiceReturn(
       ...dims,
       quantity: 0,
       serial: !!Number(it?.hasSerialNumber),
+      prices: new Map<number, number>(),
     };
+    const price = (r.rate?.float ?? 0) * (note.exchangeRate || 1);
+    w.prices.set(price, q((w.prices.get(price) ?? 0) + quantity));
     w.quantity = q(w.quantity + quantity);
     wanted.set(k, w);
   }
@@ -308,29 +317,59 @@ export async function draftStockReturnForInvoiceReturn(
     // first pass is the order as before.
     const sameDims = (l: SourceLine) =>
       l.costCenter === w.costCenter && l.project === w.project;
+    /** Its draft lines, each of one of a source's. */
+    const mine = new Map<SourceLine, SourceLine>();
+    const takeFrom = (s: Source, l: SourceLine, most: number) => {
+      const take = q(Math.min(rest, l.left, most));
+      if (!(take > 0)) return 0;
+      l.left = q(l.left - take);
+      rest = q(rest - take);
+      const p = picked.get(s.name) ?? { source: s, lines: [] };
+      const same = mine.get(l);
+      if (same) same.left = q(same.left + take);
+      else {
+        mine.set(l, { ...l, left: take });
+        p.lines.push(mine.get(l)!);
+      }
+      picked.set(s.name, p);
+      return take;
+    };
+    const linesOf = (s: Source) =>
+      [...s.lines]
+        .reverse()
+        .filter((l) => l.item === w.item && (!w.batch || l.batch === w.batch));
+    const rateOf = (l: SourceLine) => Number(str(l.rate) || 0);
+    // Issue 358: goods go back at the price of their line, so where a receipt
+    // has several, those at the note's price come first.
+    if (!sales && sources.some((s) => new Set(linesOf(s).map(rateOf)).size > 1))
+      for (const [price, wantedAt] of w.prices) {
+        let open = wantedAt;
+        for (const pass of [true, false])
+          for (const s of sources) {
+            const its = linesOf(s);
+            const prices = {
+              each: its.map(rateOf),
+              units: its.map((l) => l.units),
+            };
+            const at = lineOf(fyo, prices, price);
+            for (const l of its)
+              if (
+                at !== undefined &&
+                rateOf(l) === prices.each[at] &&
+                sameDims(l) === pass
+              )
+                open = q(open - takeFrom(s, l, open));
+          }
+      }
     for (const pass of [true, false]) {
       for (const s of sources) {
-        for (const l of [...s.lines].reverse()) {
-          if (
-            l.item !== w.item ||
-            (w.batch && l.batch !== w.batch) ||
-            sameDims(l) !== pass
-          ) {
-            continue;
-          }
-          ever += 1;
-          const take = q(Math.min(rest, l.left));
-          if (!(take > 0)) {
-            continue;
-          }
-          l.left = q(l.left - take);
-          rest = q(rest - take);
-          const p = picked.get(s.name) ?? { source: s, lines: [] };
-          p.lines.push({ ...l, left: take });
-          picked.set(s.name, p);
+        const its = linesOf(s).filter((l) => sameDims(l) === pass);
+        ever += its.length;
+        for (const l of its) {
           if (!(rest > 0)) {
             break;
           }
+          takeFrom(s, l, rest);
         }
         if (!(rest > 0)) {
           break;
@@ -553,6 +592,9 @@ async function sourcesOf(
   );
   // What they took back, by source, place, cost centre and project.
   const returned = new Map<string, number>();
+  /** Issue 358: of that, at each price: what goes back to a supplier. */
+  const atPrice = new Map<string, number>();
+  const rateOf = (r: { rate?: unknown }) => Number(str(r.rate) || 0);
   const dimsKey = (r: { costCenter?: unknown; project?: unknown }) =>
     `${str(r.costCenter)}\u0000${str(r.project)}`;
   if (returns.length) {
@@ -563,6 +605,7 @@ async function sourcesOf(
         'batch',
         'location',
         'quantity',
+        'rate',
         'costCenter',
         'project',
       ],
@@ -574,6 +617,8 @@ async function sourcesOf(
         str(r.location)
       )}\u0000${dimsKey(r)}`;
       returned.set(k, q((returned.get(k) ?? 0) - Number(r.quantity ?? 0)));
+      const at = `${k}\u0000${rateOf(r)}`;
+      atPrice.set(at, q((atPrice.get(at) ?? 0) - Number(r.quantity ?? 0)));
     }
   }
 
@@ -604,12 +649,29 @@ async function sourcesOf(
       description: r.description,
       costCenter: str(r.costCenter),
       project: str(r.project),
+      units: quantity,
       left: quantity,
     });
   }
   // A return's lines come off its source's lines of the same item, batch
   // and location, the last first: those with the return line's own cost
-  // centre and project first (#42, lead core-task r70 §2e), then any.
+  // centre and project first (#42, lead core-task r70 §2e), then any. Of a
+  // receipt's, those at the return line's price before the others.
+  for (const s of invoiceType === 'PurchaseInvoice' ? sources : []) {
+    for (const l of [...s.lines].reverse()) {
+      const k = `${s.name}\u0000${placeKey(
+        l.item,
+        l.batch,
+        l.location
+      )}\u0000${dimsKey(l)}`;
+      const at = `${k}\u0000${rateOf(l)}`;
+      const off = Math.min(atPrice.get(at) ?? 0, l.left);
+      if (!(off > 0)) continue;
+      l.left = q(l.left - off);
+      atPrice.set(at, q(atPrice.get(at)! - off));
+      returned.set(k, q(returned.get(k)! - off));
+    }
+  }
   for (const s of sources) {
     for (const l of [...s.lines].reverse()) {
       const k = `${s.name}\u0000${placeKey(

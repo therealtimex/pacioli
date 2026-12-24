@@ -99,7 +99,9 @@ export interface ReceiptDiscount {
   /**
    * Issue 337: a debit note for another line of the bill than the one whose
    * goods Pacioli sent back, or a goods return after such a note: what the
-   * goods kept, sold or used cost more, or less (signed).
+   * goods kept, sold or used cost more, or less (signed). Issue 358: also a
+   * bill that leaves out other goods than those that went back. In every
+   * country; with no rows, nothing else is said.
    */
   otherLine?: string;
   rows: {

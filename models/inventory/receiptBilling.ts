@@ -38,18 +38,13 @@ import {
   receiptDiscountParts,
   receiptDiscountPerUnit,
   receiptLineDiscounts,
-  splitPosted,
+  ownSplitPosted,
   within,
   writeMadeStock,
   receiptOf,
   receivedNotBilledAccount,
 } from './receiptDiscount';
-import {
-  isBilledByLine,
-  lessSwapped,
-  severalLines,
-  storedSwaps,
-} from './noteSwaps';
+import { isBilledByLine, severalLines } from './noteSwaps';
 import { NoteFrom } from './noteUnits';
 import { receiptEvents } from './receiptEvents';
 import { inGoodsMade, shareGone, unitsGone } from './receiptUnits';
@@ -412,7 +407,7 @@ export async function receiptBilling(
     )) as Invoice;
     const lines = await receiptLineDiscounts(bill);
     if (!lines.length) return undefined;
-    const { total } = await splitPosted(bill, account!);
+    const { total } = await ownSplitPosted(bill, account!);
     const kept = lines.reduce((a, l) => a.add(l.discount), total);
     const near = (state: Map<string, ReceiptBilling>) => {
       const copy = new Map([...state].map(([k, s]) => [k, { ...s }]));
@@ -524,10 +519,10 @@ export async function billedLinesOf(
   fyo: Fyo,
   name: string,
   account: string
-): Promise<Map<string, { row: string; units: number }[]>> {
-  const by = new Map<string, { row: string; units: number }[]>();
+): Promise<Map<string, { row: string; units: number; rate: number }[]>> {
+  const by = new Map<string, { row: string; units: number; rate: number }[]>();
   for (const r of (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoiceItem, {
-    fields: ['name', 'item', 'batch', 'quantity', 'account'],
+    fields: ['name', 'item', 'batch', 'quantity', 'rate', 'account'],
     filters: { parent: name },
     orderBy: 'idx',
     order: 'asc',
@@ -535,7 +530,8 @@ export async function billedLinesOf(
     if (r.account !== account) continue;
     const k = keyOf(String(r.item), r.batch);
     const units = Math.abs(Number(r.quantity ?? 0));
-    by.set(k, [...(by.get(k) ?? []), { row: String(r.name), units }]);
+    const its = { row: String(r.name), units, rate: Number(r.rate ?? 0) };
+    by.set(k, [...(by.get(k) ?? []), its]);
   }
   return by;
 }
@@ -632,28 +628,6 @@ export async function notePosted(
   };
 }
 
-/** Without what the note moved between the lines' goods (noteSwaps.ts). */
-async function lessSwaps(
-  fyo: Fyo,
-  note: Invoice,
-  split: Awaited<ReturnType<typeof splitPosted>>
-) {
-  const zero = fyo.pesa(0);
-  const swaps = await storedSwaps(note);
-  if (!swaps.length) return { ...split, swapped: zero };
-  const cost = fyo.singles.InventorySettings?.costOfGoodsSold;
-  return {
-    ...split,
-    total: swaps.reduce((a, s) => a.sub(s.amount), split.total),
-    issued: lessSwapped(split.issued, swaps),
-    /** Of them, on the cost of goods sold. */
-    swapped: swaps
-      .flatMap((s) => s.gone)
-      .filter((g) => g.account === cost)
-      .reduce((a, g) => a.add(g.amount), zero),
-  };
-}
-
 /** `splitPosted` of a note; `vat`: its VAT is in the cost (issue 287). */
 async function noteSplitPosted(fyo: Fyo, name: string) {
   const row = (
@@ -664,9 +638,9 @@ async function noteSplitPosted(fyo: Fyo, name: string) {
   )[0];
   const note = await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, name);
   const account = receivedNotBilledAccount(fyo)!;
-  const split = await splitPosted(note as Invoice, account);
+  const split = await ownSplitPosted(note as Invoice, account);
   return {
-    ...(await lessSwaps(fyo, note as Invoice, split)),
+    ...split,
     vat: row?.vatPostedTo === 'Cost',
   };
 }

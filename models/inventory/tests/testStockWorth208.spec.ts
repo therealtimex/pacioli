@@ -517,15 +517,29 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
         PARTY,
         day(1),
         [
-          { item: 'Lentils', location: BAY, quantity: 2, rate: 1 },
-          { item: 'Lentils', location: 'Bay B', quantity: 2, rate: 9 },
+          { item: 'Lentils', location: BAY, quantity: 2, rate: 5 },
+          { item: 'Lentils', location: 'Bay B', quantity: 2, rate: 5 },
         ],
         fyo
       )) as Any;
       await receipt.sync();
       await receipt.submit();
-      // Both places go back at the receipt's average, 5 each: 10 from Bay A,
-      // where the goods cost 2.
+      // They go back at 5 each: 10 from Bay A, where the goods cost only 2.
+      await fyo.db.insert(ModelNameEnum.StockLedgerEntry, {
+        name: 'LENTILS-1',
+        date: day(1),
+        item: 'Lentils',
+        location: BAY,
+        quantity: 0,
+        rate: fyo.pesa(0),
+        value: fyo.pesa(-8),
+        referenceType: 'StockMovement',
+        referenceName: 'LENTILS-1',
+        created: day(1),
+        createdBy: 'test',
+        modified: day(1),
+        modifiedBy: 'test',
+      });
       const back = (await receipt.getReturnDoc()) as Any;
       await back.set('date', day(2));
       await back.sync();
@@ -535,6 +549,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
           words.includes('The goods there cost less'),
         words
       );
+      await fyo.db.delete(ModelNameEnum.StockLedgerEntry, 'LENTILS-1');
       t.end();
     });
 

@@ -90,7 +90,7 @@ export async function entriesOnOpenGoods(
 }
 
 /** Whether `text` has the document's number, not only a part of one. */
-function names(text: string, document: string): boolean {
+export function namesDocument(text: string, document: string): boolean {
   const isPart = (c: string | undefined) => /[\p{L}\p{N}]/u.test(c ?? '');
   for (
     let i = text.indexOf(document);
@@ -119,7 +119,7 @@ export function correctedBy(
   const isZero = (n: number) => Math.abs(n) < 10 ** -decimals / 2;
   const money = (n: number) => fyo.pesa(n.toFixed(decimals));
   const has = (e: Entry, documents: string[]) =>
-    documents.some((d) => names(e.text, d));
+    documents.some((d) => namesDocument(e.text, d));
   const papers = (l: WrongAmounts) => [...l.documents, ...l.cancelled];
   const others = all.filter(
     (l) => !l.receipts.some((r) => line.receipts.includes(r))
@@ -165,7 +165,8 @@ export function correctedBy(
     its = [];
   const sumOn = (of: Entry[], a: string) =>
     of.reduce((n, e) => n + on(e, a), 0);
-  const isFor = (receipt: string) => its.filter((e) => names(e.text, receipt));
+  const isFor = (receipt: string) =>
+    its.filter((e) => namesDocument(e.text, receipt));
   for (const { receipt, amount } of line.open)
     if (!its.length || (line.open.length > 1 && !isFor(receipt).length))
       out.possible.push(
@@ -189,7 +190,8 @@ export function correctedBy(
   const isPartly =
     line.open.length > 1 &&
     its.every(
-      (e) => line.open.filter((o) => names(e.text, o.receipt)).length === 1
+      (e) =>
+        line.open.filter((o) => namesDocument(e.text, o.receipt)).length === 1
     ) &&
     line.open.every(
       ({ receipt, amount }) =>
@@ -200,7 +202,7 @@ export function correctedBy(
     out.off = {
       amount: money(Math.abs(off)),
       documents: [...own, ...shared].filter((d) =>
-        its.some((e) => names(e.text, d))
+        its.some((e) => namesDocument(e.text, d))
       ),
     };
   return out;

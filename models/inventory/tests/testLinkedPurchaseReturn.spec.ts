@@ -238,10 +238,9 @@ const ledger = async (fyo: Fyo, name: string) =>
     );
   });
 
-  test("a receipt with one item at two rates: a return goes out at the receipt's average for the item (verifier-2 r33 note 1)", async (t) => {
-    // getReturnDoc (upstream) merges an item's lines into one after the
-    // first return, at the first line's rate, so a return can't name the
-    // receipt line it reverses: the receipt's value over its quantity.
+  test('a receipt with one item at two rates: a return goes out at the price of its line (issue 358)', async (t) => {
+    // Before, at the receipt's average for the item, 20,000: that left 10,000
+    // on goods received, not yet invoiced, for good.
     const MIX = 'Hàng Hai Giá';
     await fyo.doc
       .getNewDoc('Item', {
@@ -287,13 +286,22 @@ const ledger = async (fyo: Fyo, name: string) =>
     };
     t.deepEqual(
       await back('2026-04-11'),
-      [10000, -1, -20000, pr.name!],
-      "1 back, its line reading 10,000: 20,000, the receipt's 80,000 / 4"
+      [10000, -1, -10000, pr.name!],
+      '1 back at 10,000'
     );
     t.deepEqual(
       await back('2026-04-12'),
-      [10000, -1, -20000, pr.name!],
-      'another, from the merged line: 20,000'
+      [10000, -1, -10000, pr.name!],
+      'another at 10,000'
+    );
+    const rest = (await (pr as StockTransfer).getReturnDoc()) as StockTransfer;
+    t.deepEqual(
+      (rest.items ?? []).map((l) => [l.rate?.float, l.quantity]),
+      [
+        [10000, 0],
+        [30000, -2],
+      ],
+      'the next draft has the two at 30,000'
     );
     const tie = await stockValueTie(fyo, '2026-04-30');
     t.ok(tie.ties, 'the tie holds');

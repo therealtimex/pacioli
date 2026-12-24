@@ -68,10 +68,50 @@ async function discountOf(
   })) as Invoice;
   if (doc.isReturn) return withNote(doc);
   const parts = await receiptDiscountParts(doc);
-  if (!parts.length) return {};
+  const otherLine = await billOtherLine(doc);
+  if (!parts.length)
+    return otherLine
+      ? {
+          receiptDiscount: {
+            receipt: String(doc.backReference),
+            posted: Boolean(doc.submitted),
+            otherLine,
+            rows: [],
+          },
+        }
+      : {};
   // Issue 343: a bill for units of a debit note has none that went back.
   const again = Boolean(await billedAgainBy(doc));
-  return view(parts, Boolean(doc.submitted), undefined, again);
+  const { receiptDiscount } = view(
+    parts,
+    Boolean(doc.submitted),
+    undefined,
+    again
+  );
+  return {
+    receiptDiscount: {
+      ...receiptDiscount,
+      ...(otherLine ? { otherLine } : {}),
+    },
+  };
+}
+
+/**
+ * Issue 358: what goods kept, sold or used change by, when the bill leaves out
+ * goods of another line than those that went back before it came.
+ */
+async function billOtherLine(bill: Invoice): Promise<string | undefined> {
+  if (!bill.backReference) return undefined;
+  try {
+    const amount = (await noteSwaps(bill)).reduce(
+      (a, s) => a.add(s.amount),
+      bill.fyo.pesa(0)
+    );
+    return amount.isZero() ? undefined : moneyToString(amount);
+  } catch {
+    // Can't post as it stands: the can't-post stop says why.
+    return undefined;
+  }
 }
 
 /**

@@ -152,6 +152,8 @@ export interface Receipt {
   notes: { name: string; date: string }[];
   goods: Map<string, Goods>;
   cant: CantTell | null;
+  /** Issue 358: it is right, whatever the walk says (wrongAmountsProof.ts). */
+  isRight?: boolean;
   /** Its cancelled bills, when none stands. */
   cancelled: string[];
   /** In the books, of the bills' part: by account and year, by place, 3389. */

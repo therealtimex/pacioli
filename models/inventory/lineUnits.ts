@@ -11,11 +11,18 @@ import { BillParts } from './billParts';
 import type { PlacedBill, PlacedRun, UnitEvent } from './billParts';
 
 /** Units that came in one after another, the first of them as `from`. */
-interface Units {
+export interface Units {
   from: number;
   units: number;
   /** The document with which a customer brought them back. */
   back?: string;
+}
+
+/** Where the units of a receipt are; `sent`: back to the supplier. */
+export interface UnitsNow {
+  stock: Map<string, Units[]>;
+  gone: Map<string, { by: string; its: Units[] }[]>;
+  sent: Units[];
 }
 
 /** Of a bill's units: where they are, or that they are in no place. */
@@ -26,6 +33,15 @@ type Piece = Units & {
 };
 
 const round = (n: number) => Math.round(n * 1e6) / 1e6;
+
+/**
+ * Whether two prices are one for a line of `units`: its value is rounded once,
+ * as a whole, to `least`, the currency's smallest amount.
+ */
+export const isAtPrice = (a: number, b: number, units: number, least: number) =>
+  Math.abs(a - b) * units < least;
+
+const copyOf = (list: Units[]) => list.map((u) => ({ ...u }));
 
 /** The first `wanted` units of `list`, taken off it. */
 function takeFirst(list: Units[], wanted: number): Units[] {
@@ -41,72 +57,6 @@ function takeFirst(list: Units[], wanted: number): Units[] {
     if (!(u.units > 0)) list.shift();
   }
   return out;
-}
-
-/** The last `wanted` units of `list`, taken off it, in their order. */
-function takeLast(list: Units[], wanted: number): Units[] {
-  const out: Units[] = [];
-  let left = wanted;
-  while (left > 0 && list.length) {
-    const u = list[list.length - 1];
-    const take = Math.min(left, u.units);
-    left = round(left - take);
-    u.units = round(u.units - take);
-    out.unshift({ ...u, from: round(u.from + u.units), units: take });
-    if (!(u.units > 0)) list.pop();
-  }
-  return out;
-}
-
-/** Where the units of a receipt are after `events`. */
-function follow(events: UnitEvent[]) {
-  const stock = new Map<string, Units[]>();
-  const gone = new Map<string, { by: string; its: Units[] }[]>();
-  const sent: Units[] = [];
-  const at = (place: string) => {
-    const list = stock.get(place) ?? [];
-    stock.set(place, list);
-    return list;
-  };
-  let next = 0;
-  for (const e of events.filter((x) => x.units > 0))
-    switch (e.kind) {
-      case 'in':
-        at(e.place).push({ from: next, units: e.units });
-        next = round(next + e.units);
-        break;
-      case 'move':
-        at(e.to).push(
-          ...takeFirst(at(e.place), e.units).map(({ from, units }) => ({
-            from,
-            units,
-          }))
-        );
-        break;
-      case 'returned':
-        sent.push(...takeFirst(at(e.place), e.units));
-        break;
-      case 'out':
-        gone.set(e.to, [
-          ...(gone.get(e.to) ?? []),
-          { by: e.by ?? '', its: takeFirst(at(e.place), e.units) },
-        ]);
-        break;
-      case 'back': {
-        const from = gone
-          .get(e.from)
-          ?.find((x) => x.its.length && x.by === e.by);
-        // Of which sale isn't told: nor whose units these are.
-        if (!from) return null;
-        at(e.place).push(
-          ...takeLast(from.its, e.units).map((u) => ({ ...u, back: e.with }))
-        );
-        break;
-      }
-      default:
-        return null;
-    }
-  return { stock, gone, sent };
 }
 
 /** Of a lot's units, those in `runs`, each with how many are behind it. */
@@ -132,16 +82,16 @@ function inRuns(place: string, units: Units[], runs: PlacedRun[]): Piece[] {
 /**
  * What each line of a receipt's first bill has in each place: `lines` are their
  * units, in order, `bill` where all of them are. Units in no place are those
- * that went back to the supplier; the last line has any that never came. Null
- * when it isn't the first bill, or the events don't tell the units.
+ * that went back to the supplier; the last line has any that never came.
+ * `isIts`: whether a unit came in at a line's price. Those are the line's first
+ * (issue 358), in whatever order the supplier wrote the lines.
  */
-export function placesByLine(
-  events: UnitEvent[],
+export function placesInOrder(
+  now: UnitsNow,
   bill: PlacedBill,
-  lines: number[]
-): PlacedBill[] | null {
-  const now = follow(events);
-  if (!now) return null;
+  lines: number[],
+  isIts: (from: number, line: number) => boolean = () => false
+): PlacedBill[] {
   const pieces: Piece[] = [];
   let placed = 0;
   for (const [place, { units, runs }] of bill.stock) {
@@ -154,26 +104,28 @@ export function placesByLine(
       let left = n;
       for (const x of now.gone.get(place) ?? []) {
         if (x.by !== by) continue;
-        const its = takeFirst(x.its, left);
+        const its = takeFirst(copyOf(x.its), left);
         left = round(left - its.reduce((a, u) => a + u.units, 0));
         pieces.push(...its.map((u): Piece => ({ ...u, gone: [place, by] })));
       }
     }
   }
   const asked = lines.reduce((a, n) => a + n, 0);
-  pieces.push(...takeFirst(now.sent, round(asked - placed)));
+  pieces.push(...takeFirst(copyOf(now.sent), round(asked - placed)));
   pieces.sort((a, b) => a.from - b.from);
 
-  return lines.map((units) => {
-    const out: PlacedBill = { stock: new Map(), gone: new Map() };
-    let left = units;
-    while (left > 0 && pieces.length) {
-      const p = pieces[0];
-      const n = Math.min(left, p.units);
-      left = round(left - n);
+  const each = lines.map((left) => ({
+    left,
+    out: { stock: new Map(), gone: new Map() } as PlacedBill,
+  }));
+  const fill = (line: number, such: (p: Piece) => boolean) => {
+    const { out } = each[line];
+    for (const p of pieces) {
+      const n = such(p) ? Math.min(each[line].left, p.units) : 0;
+      if (!(n > 0)) continue;
+      each[line].left = round(each[line].left - n);
       p.units = round(p.units - n);
       p.from = round(p.from + n);
-      if (!(p.units > 0)) pieces.shift();
       if (p.stock !== undefined) addRun(out, p.stock, p, n);
       if (p.gone) {
         const [place, by] = p.gone;
@@ -186,8 +138,10 @@ export function placesByLine(
         out.gone.set(place, at);
       }
     }
-    return out;
-  });
+  };
+  for (const line of lines.keys()) fill(line, (p) => isIts(p.from, line));
+  for (const line of lines.keys()) fill(line, () => true);
+  return each.map((x) => x.out);
 }
 
 /**
