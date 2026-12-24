@@ -11,6 +11,19 @@ import { besideCompanyFile } from './agentKeyMemory';
 
 export const RULES_FILE = 'approval-rules.json';
 
+/** The new name too is on the disk then; not every system can (Windows). */
+function syncFolder(dir: string): void {
+  let fd: number | null = null;
+  try {
+    fd = fs.openSync(dir, 'r');
+    fs.fsyncSync(fd);
+  } catch {
+    // The copy itself is whole; at worst the last one is found again.
+  } finally {
+    if (fd !== null) fs.closeSync(fd);
+  }
+}
+
 /** The server keeps the copies; outside a server nothing is kept. */
 export function keepRulesMemory(): void {
   setRulesMemory({
@@ -39,6 +52,7 @@ export function keepRulesMemory(): void {
         fs.closeSync(fd);
       }
       fs.renameSync(tmp, file);
+      syncFolder(path.dirname(file));
     },
   });
 }

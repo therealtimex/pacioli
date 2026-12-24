@@ -1225,8 +1225,11 @@ const after = (on: Row | undefined) => ({
   prevHash: on?.hash ?? null,
 });
 
-/** The release that brings the rules: any before it would ignore them. */
-export const RULES_NEED = '0.4.54';
+/**
+ * The release that brings the rules: any before it would ignore them. A test
+ * asks the changelog whether it did (testRulesRestored359.spec.ts).
+ */
+export const RULES_NEED = '0.4.55';
 
 /**
  * A Pacioli from before the rules would let anybody approve. From now on such

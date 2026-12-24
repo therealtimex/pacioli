@@ -4,8 +4,9 @@
  * such as the approval rules.
  *
  * Read before the file is connected: connecting migrates it and may back it
- * up. A file that needs a later version stays as it is, byte for byte. A
- * Pacioli from before issue 359 doesn't ask, and nothing here can make it.
+ * up. A file that needs a later version is not migrated, patched or backed up
+ * (SQLite itself may finish what a crash left half done). A Pacioli from
+ * before issue 359 doesn't ask, and nothing here can make it.
  */
 import BetterSQLite3 from 'better-sqlite3';
 import fs from 'fs-extra';

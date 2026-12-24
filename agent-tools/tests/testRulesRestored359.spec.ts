@@ -7,7 +7,10 @@
  * All names and figures are made up (shared rule 9).
  */
 import { MIN_APP_VERSION, RUNNING } from 'backend/database/neededVersion';
+import { readFileSync } from 'fs';
 import { withDbTransaction } from 'models/dbTransaction';
+import path from 'path';
+import test from 'tape';
 import { Version } from 'utils/version';
 import { makeCredential, revokeCredential } from '../../server/credentials';
 import {
@@ -21,6 +24,7 @@ import {
   rulesToConfirm,
 } from '../approvalRules';
 import { describeBatch, getBatch } from '../batches';
+import { invokeAgentTool } from '../invoke';
 import { setRulesMemory } from '../keptRules';
 import type { Company } from './rulesCompany359';
 import {
@@ -34,6 +38,11 @@ import {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
+
+/** What the agent reads of the rules. */
+const brief = async (c: Company) =>
+  ((await invokeAgentTool(c.fyo, 'get_company_context', {})).result as Any)
+    .approvalRules as Any;
 
 /** The copy, as the server would keep it on the disk. */
 const disk = { text: null as string | null, full: false };
@@ -212,6 +221,7 @@ withCopy('359: on another computer', async (t, c) => {
   await c.above('100');
   disk.text = null;
   t.equal(await c.now(), 'in force 1: 100, not confirmed here');
+  t.equal((await brief(c)).confirmedHere, false, 'the agent sees that');
   const name = await c.sale(50);
   await c.decide(await c.ask(name));
   await c.post(name);
@@ -239,6 +249,7 @@ withCopy('359: on another computer', async (t, c) => {
   );
   const { actionId } = await here();
   t.equal(await c.now(), 'in force 1: 100');
+  t.notOk('confirmedHere' in (await brief(c)), 'and nothing more of it');
   const [act] = await c.knex('ApproverAction').where({ name: actionId });
   t.equal(act.action, 'accept_restored_rules');
   t.equal(act.rulesVersion, 1, 'recorded, with the version');
@@ -422,6 +433,7 @@ withCopy('359: approved by a Pacioli without the rules', async (t, c) => {
     ],
     'written by hand: nothing signs it'
   );
+  t.equal((await brief(c)).approvedWithoutRules, 2, 'the agent sees how many');
   // An older Pacioli drops the columns: what was judged isn't listed for it.
   // Nor is what was judged by an earlier version of the rules.
   await c.above('200');
@@ -463,6 +475,9 @@ withCopy('359: an older Pacioli has dropped the columns', async (t, c) => {
       .update(Object.fromEntries(all.map((x) => [x, null as string | null])));
   }
   t.equal(await c.now(), 'in force 1: 500', 'the rules are as they were');
+  const { approvedWithoutRules: without, signInsChanged } = await brief(c);
+  t.equal(without, undefined, 'approved under them, whatever was dropped');
+  t.deepEqual(signInsChanged, [{ id: c.lan, name: 'Lan', rules: ['R1'] }]);
   await c
     .knex('AgentApproval')
     .where({ name: changed })
@@ -536,6 +551,22 @@ withCopy('359: an older Pacioli has dropped the columns', async (t, c) => {
   await c.decide(again, credential.id);
   await c.post(left);
   t.ok(await c.posted(left), 'with a new sign-in, named by the owner');
+});
+
+test('359: the version that the rules need is the one that brought them', (t) => {
+  const changelog = readFileSync(
+    path.join(__dirname, '../../CHANGELOG.md'),
+    'utf8'
+  );
+  const released = changelog
+    .split(/^## v/m)
+    .slice(1)
+    .find((s) => s.startsWith(`${RULES_NEED} `));
+  t.ok(
+    !released || /#359\b/.test(released),
+    `v${RULES_NEED} is released without the approval rules (issue 359): set RULES_NEED to the release that ships them`
+  );
+  t.end();
 });
 
 withCopy('359: the oldest Pacioli that may open the file', async (t, c) => {

@@ -25,7 +25,12 @@ import { WHATIF_GATE_ID } from 'models/whatif/trace';
 import type { ApprovalRule } from './approvalRuleShape';
 import { OWNER } from './approvalRuleShape';
 import type { NamedPerson, RulesState } from './approvalRules';
-import { approvalRules, namedPeople, unverifiedRules } from './approvalRules';
+import {
+  approvalRules,
+  approvedWithoutRules,
+  namedPeople,
+  unverifiedRules,
+} from './approvalRules';
 import type { ApproverKind } from './approvals';
 import { documentContentOf } from './approvals';
 import { parseUnits } from './decimal';
@@ -406,9 +411,27 @@ export async function rulesBrief(fyo: Fyo) {
   const { rules, people, ownerName } = inForce;
   const nameOf = (id: string) =>
     id === OWNER ? ownerName : people.find((p) => p.id === id)?.name ?? null;
+  const { decisions, more } = await approvedWithoutRules(fyo);
+  const changed = people
+    .filter((p) => p.signIn === 'changed')
+    .map(({ id, name }) => ({
+      id,
+      name,
+      rules: rules.rules
+        .filter((r) => r.approvers.includes(id))
+        .map((r) => r.id),
+    }))
+    .filter((p) => p.rules.length);
   return {
     state: 'inForce' as const,
     version: rules.version,
+    // What the owner has to be told, each only where there is something. The
+    // owner's own pages say it too, whatever the agent does.
+    ...(rules.confirmedHere ? {} : { confirmedHere: false as const }),
+    ...(decisions.length
+      ? { approvedWithoutRules: decisions.length + more }
+      : {}),
+    ...(changed.length ? { signInsChanged: changed } : {}),
     rules: rules.rules.map(({ id, kinds, above, together, approvers }) => ({
       rule: id,
       kinds,

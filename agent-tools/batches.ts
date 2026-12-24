@@ -2830,11 +2830,13 @@ export async function requestTillSessionBatch(
     const shown = await describeBatch(fyo, prevBatch, { checkCurrent: true });
     // #87 (lead r164): one decided under a key today's can't check posts
     // nothing, so it is requested again, as a stale one is. Issue 199: and
-    // one posting refuses until a second approver approves.
+    // one posting refuses until a second approver approves. Issue 359: and
+    // one that doesn't meet the approval rules as they are now.
     if (
       !(shown.notCurrent?.length ?? 0) &&
       shown.effectiveStatus !== 'unverifiable' &&
-      !shown.needsSecondApprover
+      !shown.needsSecondApprover &&
+      !shown.rulesNotMet
     ) {
       throw new AgentToolError(
         'CONFLICT',
