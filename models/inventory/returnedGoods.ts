@@ -19,7 +19,8 @@ import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { ModelNameEnum } from 'models/types';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import { gonePartsOf } from './goneGoods';
-import type { GonePart } from './goneGoods';
+import { swapsOnSales } from './noteSwaps';
+import type { SwapPart } from './noteSwaps';
 import { receivedNotBilledAccount } from './receiptDiscount';
 import { MovementTypeEnum } from './types';
 import { decimalsOf, keyOf, parseLots, sourceOf } from './valuation';
@@ -112,6 +113,16 @@ async function receiptsIn(fyo: Fyo, lots: Set<string>) {
   return { receipts, known };
 }
 
+/** What supplier's documents put on goods sold, debit notes' swaps too. */
+const soldParts = async (
+  fyo: Fyo,
+  receipts: Set<string>,
+  returns: Map<string, string>
+): Promise<SwapPart[]> => [
+  ...(await gonePartsOf(fyo, receipts, returns)),
+  ...(await swapsOnSales(fyo, [...receipts])),
+];
+
 /** Each posted customer's return, with the shipment it returns. */
 export async function returnedShipments(
   fyo: Fyo
@@ -154,7 +165,7 @@ export async function billedSince(doc: Doc): Promise<BilledSince | null> {
   if (!receipts.size) return null;
 
   const returns = await returnedShipments(fyo);
-  const parts: GonePart[] = (await gonePartsOf(fyo, receipts, returns)).filter(
+  const parts = (await soldParts(fyo, receipts, returns)).filter(
     (p) =>
       p.out.referenceType === ModelNameEnum.Shipment &&
       p.out.referenceName === shipment
@@ -249,7 +260,7 @@ export async function returnsWithPartOf(
     : own?.backReference;
   if (!receipt) return [];
   const sold = new Set(returns.values());
-  const parts = (await gonePartsOf(fyo, receipt, returns)).filter(
+  const parts = (await soldParts(fyo, new Set([receipt]), returns)).filter(
     (p) =>
       p.referenceName === name &&
       p.referenceType === ModelNameEnum.PurchaseInvoice &&

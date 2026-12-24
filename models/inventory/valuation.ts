@@ -58,6 +58,7 @@ import {
 } from './stockOrder';
 import { receiptDiscountPerUnit } from './receiptDiscount';
 import { NeverBilled, lessItsPlace } from './neverBilledBack';
+import type { NoteSwap } from './noteSwaps';
 import {
   EVERY_DAY,
   PostedNotes,
@@ -204,6 +205,7 @@ export interface LotPart {
    * each so many `units` with so many `behind` them in the lot. Counted from
    * the end, since what leaves is taken from the head. Units that a customer
    * brought back are counted apart, by the document that did (`back`).
+   * Issue 337: on a goods return, the `noted` ones, of a bill's several lines.
    */
   at?: UnitsAt[];
   /** Issue 346: units it is for, where those in `quantity` are billed in part. */
@@ -211,10 +213,42 @@ export interface LotPart {
   /**
    * Issue 346: on a goods return, of its units those that no bill was for:
    * they went back at the receipt's price, whatever they carried of a bill.
+   * 0 (issue 337): a bill with several lines for the goods was for them all.
    */
   never?: number;
+  /**
+   * Issue 337: with `never`, after those units the rest went in the lot's order.
+   * A return without it (v0.4.51) took all units without a part first.
+   */
+  inOrder?: true;
   /** Issue 346: the bill's line, on a bill beside another of its receipt. */
   line?: string;
+  /** Issue 337: a debit note's row that only moves value (noteSwaps.ts). */
+  swap?: SwapMark;
+}
+
+export interface SwapMark {
+  /** The note's line, and how many units (0 on the rows for each place). */
+  line: number;
+  units: number;
+  /** What went on units that are gone, as debits. */
+  gone?: SwapGone[];
+  /** Of it, on goods sold: for a customer who brings them back. */
+  sold?: SwapSold[];
+}
+
+export interface SwapSold {
+  shipment: string;
+  location: string;
+  lot: string;
+  amount: string;
+}
+
+export interface SwapGone {
+  account: string;
+  amount: string;
+  costCenter?: string | null;
+  project?: string | null;
 }
 
 /** Units of a receipt's lot at one place. */
@@ -261,6 +295,12 @@ export const parseLots = (value: unknown): LotPart[] | undefined => {
   }
 };
 
+/**
+ * Issue 337: whether a stock row of a debit note only moves value between the
+ * lines' goods. It is for no units of the note, and has one lot part.
+ */
+export const isSwap = (lots?: LotPart[]) => lots?.[0]?.swap !== undefined;
+
 export const sourceOf = (referenceType: string, referenceName: string) =>
   `${referenceType}:${referenceName}`;
 
@@ -269,12 +309,26 @@ export function splitLotsOverUnits(
   lots: LotPart[] | undefined | null,
   quantities: number[]
 ): (LotPart[] | null)[] {
+  // Issue 337: a row that names its units is one row's.
+  if (quantities.length === 1 && lots?.some((l) => l.at)) return [[...lots]];
   const units: string[] = [];
   const noted = new Set<number>();
   /** Issue 346: 1 for a unit that no bill was for, on rows that say it. */
   const never = new Map<number, number>();
+  const inOrder = Boolean(lots?.some((l) => l.inOrder));
+  /** Issue 337: which unit of the lot each noted one is. */
+  const named = new Map<number, UnitsAt>();
   for (const l of lots ?? []) {
+    // The next to leave first: what is behind a unit is still there then.
+    const each = (l.at ?? []).flatMap((r) =>
+      Array.from({ length: r.units }, (_, i) => ({
+        ...r,
+        behind: r.behind + r.units - 1 - i,
+        units: 1,
+      }))
+    );
     for (let i = 0; i < l.quantity; i++) {
+      if (each[i]) named.set(units.length, each[i]);
       if (i < (l.noted ?? 0)) noted.add(units.length);
       // As a return takes them: the noted ones, these, the billed ones.
       const after = i - (l.noted ?? 0);
@@ -292,8 +346,11 @@ export function splitLotsOverUnits(
       if (last?.source === source) last.quantity += 1;
       else out.push((last = { source, quantity: 1 }));
       if (noted.has(at + i)) last.noted = (last.noted ?? 0) + 1;
+      const its = named.get(at + i);
+      if (its) last.at = [...(last.at ?? []), its];
       const n = never.get(at + i);
       if (n !== undefined) last.never = (last.never ?? 0) + n;
+      if (n !== undefined && inOrder) last.inOrder = true;
     }
     at += Math.abs(q);
     return out.length ? out : null;
@@ -547,7 +604,9 @@ async function markNotes(fyo: Fyo, rows: Record<string, unknown>[]) {
       })) as { name: string; returnAgainst?: string | null }[]
     ).flatMap((r) => (r.returnAgainst ? [r.name] : []))
   );
-  for (const r of mine) r.note = notes.has(String(r.referenceName));
+  // Issue 337: one that names its units goes on those, as a bill's does.
+  for (const r of mine)
+    r.note = notes.has(String(r.referenceName)) && !isSwap(parseLots(r.lots));
 }
 
 export class Valuer {
@@ -719,15 +778,38 @@ export class Valuer {
     quantity: number,
     /** Issue 323: without so many billed units, taken before them. */
     noted = 0,
-    /** Issue 346: units that no bill was for. */
-    apart = false
+    /** Issue 346: how many of them no bill was for, where that is known. */
+    never?: number,
+    /** Issue 337: which units those before them are; they count, too. */
+    at?: UnitsAt[] | null,
+    inOrder = false
   ): Money {
     let left = quantity;
     let total = this.fyo.pesa(0);
-    let before = noted;
-    for (const x of this.toSendBack(this.state(key), lot, apart)) {
+    let before = at ? 0 : noted;
+    const s = at ? this.copyOf(key) : this.state(key);
+    if (at) {
+      const its = this.layersAt(s, { source: lot, quantity: noted, at });
+      total = its.reduce((a, l) => a.add(l.value), total);
+      s.layers = s.layers.filter((l) => !its.includes(l));
+    }
+    for (const { layer, skip, most } of this.toSendBack(
+      s,
+      lot,
+      never,
+      inOrder
+    )) {
       if (isNothing(left, quantity)) break;
-      if (x.quantity <= 0) continue;
+      if (layer.quantity - skip <= 0) continue;
+      const x = skip
+        ? {
+            ...layer,
+            quantity: layer.quantity - skip,
+            value: layer.value.sub(
+              this.share(layer.value, skip, layer.quantity)
+            ),
+          }
+        : layer;
       let l = x;
       if (before > 0 && x.lowered) {
         const gone = takeOf(before, x.quantity);
@@ -739,7 +821,7 @@ export class Valuer {
           value: x.value.sub(this.share(x.value, gone, x.quantity)),
         };
       }
-      const take = takeOf(left, l.quantity);
+      const take = takeOf(Math.min(left, most), l.quantity);
       total = total.add(
         take === l.quantity ? l.value : this.share(l.value, take, l.quantity)
       );
@@ -881,13 +963,25 @@ export class Valuer {
       // A linked purchase return: its receipt's lot first (lead r10).
       if (opts.lot) {
         // Issue 323: of it, billed units that a debit note took back.
-        let noted = opts.lots?.find((x) => x.source === opts.lot)?.noted ?? 0;
-        if (noted > 0)
+        const its = opts.lots?.find((x) => x.source === opts.lot);
+        let noted = its?.noted ?? 0;
+        if (its?.at)
+          for (const l of this.layersAt(s, its)) noted -= takeFrom(l, noted);
+        else if (noted > 0)
           for (const l of s.layers.filter((x) => x.source === opts.lot))
             if (l.lowered) noted -= takeFrom(l, noted);
-        const apart = opts.lots?.some((x) => x.never !== undefined);
-        for (const l of this.toSendBack(s, opts.lot, apart))
-          takeFrom(l, Infinity);
+        const says = (opts.lots ?? []).filter((x) => x.never !== undefined);
+        const never = says.length
+          ? says.reduce((a, x) => a + x.never!, 0)
+          : undefined;
+        const inOrder = says.some((x) => x.inOrder);
+        for (const { layer, most } of this.toSendBack(
+          s,
+          opts.lot,
+          never,
+          inOrder
+        ))
+          takeFrom(layer, most);
       }
       // #63 (lead r47): an outflow takes again the lots it recorded when it
       // posted, so a receipt dated before it (back-dated since) is left in
@@ -1050,8 +1144,8 @@ export class Valuer {
             ? here.sub(put)
             : this.share(here, l.quantity, found);
         l.value = l.value.add(p);
-        if (!note) l.lowered = true;
-        if (part.at) l.named = true;
+        if (!note && !part.swap) l.lowered = true;
+        if (part.at && !part.swap) l.named = true;
         put = put.add(p);
       });
     });
@@ -1123,12 +1217,39 @@ export class Valuer {
   /**
    * A lot's layers as its receipt's return takes them: from the head, where
    * the units without a bill's part are. Issue 346: not where an entry named
-   * its units, so there those without a part come first.
+   * its units, so there those without a part come first. Issue 337: only as
+   * many as the return says no bill was for (`never`), then in their order: a
+   * line without VAT has no part, and is billed all the same. `inOrder`: the
+   * return says so; one from v0.4.51 is read as it posted.
+   * `skip`: units of the layer that are in the list before.
    */
-  private toSendBack(s: KeyState, lot: string, apart = false): Layer[] {
+  private toSendBack(
+    s: KeyState,
+    lot: string,
+    never?: number,
+    inOrder = false
+  ): { layer: Layer; skip: number; most: number }[] {
     const own = s.layers.filter((l) => l.source === lot);
-    if (!apart && !own.some((l) => l.named)) return own;
-    return [...own.filter((l) => !l.lowered), ...own.filter((l) => l.lowered)];
+    const whole = (layer: Layer) => ({ layer, skip: 0, most: Infinity });
+    const plain = own.filter((l) => !l.lowered);
+    if (never === undefined) {
+      if (!own.some((l) => l.named)) return own.map(whole);
+    }
+    if (never === undefined || (never > 0 && !inOrder))
+      return [...plain, ...own.filter((l) => l.lowered)].map(whole);
+    const out: ReturnType<typeof whole>[] = [];
+    const first = new Map<Layer, number>();
+    let left = never;
+    for (const layer of plain) {
+      const most = Math.min(left, layer.quantity);
+      if (!(most > 0)) continue;
+      left = Math.round((left - most) * 1e6) / 1e6;
+      first.set(layer, most);
+      out.push({ layer, skip: 0, most });
+    }
+    for (const layer of own)
+      out.push({ ...whole(layer), skip: first.get(layer) ?? 0 });
+    return out;
   }
 
   /**
@@ -1597,12 +1718,21 @@ export interface LineValues {
    * Issue 221 S3: a receipt return's units taken as not yet invoiced (at
    * the receipt's rate) and as invoiced (at the rate less their discount).
    */
-  receiptSplit?: { unbilled: number; billed: number; rate: Money; net: Money };
+  receiptSplit?: {
+    unbilled: number;
+    billed: number;
+    rate: Money;
+    net: Money;
+    /** Issue 337: what an invoiced one leaves at, when it goes by its line. */
+    each?: Money;
+  };
   /**
    * Issue 346: a receipt return's units that no bill was for: where the part
    * of a bill on them goes (neverBilledBack.ts), signed as a credit.
    */
   carried?: ReceiptDiscountPart[];
+  /** Issue 337: what it moves between the lines' goods (noteSwaps.ts). */
+  swaps?: NoteSwap[];
 }
 
 /**
@@ -1942,42 +2072,79 @@ export async function documentLineValues(
           const { noted } = before;
           const rest = Math.round((all - noted) * 1e6) / 1e6;
           const never = await story.of(rateKey, rest);
-          if (!never) return null;
           const billed = Math.round((rest - never) * 1e6) / 1e6;
           const fifo = v.method === ValuationMethod.FIFO;
+          const inOrder = fifo && (await story.isByLine(rateKey));
+          const location = line.toLocation!;
+          const at = inOrder
+            ? await story.notedAt(rateKey, location, noted)
+            : null;
+          const mine = { index, key: rateKey, location, noted, at };
+          /** What leaves for the noted ones. */
+          const ofNoted = at
+            ? v.lotHeadValue(key, lot, 0, noted, 0, at)
+            : v.round(rate.rate.mul(quantityText(noted))).sub(before.off);
+          if (!never) {
+            // Issue 337: the lines' units differ, and what each is worth
+            // doesn't tell that they are billed. So the return says it.
+            if (!inOrder || (!at && !(rest > 0))) return null;
+            const cost = v.lotHeadValue(key, lot, rest, noted, 0, at);
+            return {
+              cost: at ? cost : cost.add(ofNoted),
+              billed: billed + noted,
+              never,
+              parts: [],
+              at,
+              inOrder,
+              swaps: await story.swaps({ ...mine, never, billed }),
+            };
+          }
           const atPrice = v.round(
             rate.rate
               .mul(quantityText(never))
               .add(net.mul(quantityText(billed)))
           );
-          const own = fifo
-            ? v.lotHeadValue(key, lot, rest, noted, true)
+          const taken = fifo
+            ? v.lotHeadValue(key, lot, rest, noted, never, at, inOrder)
             : atPrice;
-          const cost = own.add(
-            v.round(rate.rate.mul(quantityText(noted))).sub(before.off)
-          );
+          const own = at ? taken.sub(ofNoted) : taken;
+          const cost = own.add(ofNoted);
           // A bill dated after it: not at its price yet.
           const open = unbilled - (await story.reopened(rateKey));
           const known =
             fifo || billed === Math.max(0, rest - Math.max(0, open));
           const sent = known
             ? await story.send({
-                index,
-                key: rateKey,
-                location: line.toLocation!,
-                noted,
+                ...mine,
                 never,
                 billed,
                 carried: fifo ? own.sub(atPrice) : null,
               })
             : null;
           if (!sent) story.forget(rateKey);
-          if (!sent || (!sent.parts.length && cost.eq(before.cost)))
-            return null;
+          // Issue 337: by line, the return says it also when no value moves:
+          // the units that stay in their place are billed now.
+          const isSame = !sent?.parts.length && cost.eq(before.cost);
+          if (!sent || (isSame && !inOrder)) return null;
           const counts = { billed: billed + noted, never };
-          if (fifo) return { cost, ...counts, parts: sent.parts };
-          const { leaves, parts } = lessItsPlace(sent, line.toLocation!);
-          return { cost: cost.add(leaves), ...counts, parts };
+          if (fifo)
+            return {
+              cost,
+              ...counts,
+              parts: sent.parts,
+              at,
+              inOrder,
+              swaps: await story.swaps({ ...mine, never, billed }),
+            };
+          const { leaves, parts } = lessItsPlace(sent, location);
+          return {
+            cost: cost.add(leaves),
+            ...counts,
+            parts,
+            at: null,
+            inOrder,
+            swaps: [],
+          };
         };
         const goesBack = async () => {
           const before = takeBack(-qty);
@@ -2066,6 +2233,8 @@ export async function documentLineValues(
                   quantity: -qty,
                   ...(noted ? { noted } : {}),
                   ...(apart ? { never: apart.never } : {}),
+                  ...(apart?.never && apart.inOrder ? { inOrder: true } : {}),
+                  ...(apart?.at ? { at: apart.at } : {}),
                 },
               ]
             : [];
@@ -2074,6 +2243,7 @@ export async function documentLineValues(
         if (apart) {
           value.lots = lots;
           if (apart.parts.length) value.carried = apart.parts;
+          if (apart.swaps.length) value.swaps = apart.swaps;
         }
         if (its && noted) {
           value.lots = lots;
@@ -2091,6 +2261,15 @@ export async function documentLineValues(
           billed,
           rate: rate.rate,
           net,
+          ...(apart?.inOrder && billed > 0
+            ? {
+                each: v.round(
+                  cost
+                    .sub(rate.rate.mul(quantityText(-qty - billed)))
+                    .div(quantityText(billed))
+                ),
+              }
+            : {}),
         };
       } else if (qty < 0) {
         const cost = v.cost(key, -qty);
@@ -2500,6 +2679,9 @@ function takeLots(lots: LotPart[] | undefined, quantity: number): LotPart[] {
       quantity: q,
       ...(l.noted ? { noted: Math.min(l.noted, q) } : {}),
       ...(l.never === undefined ? {} : { never: Math.min(l.never, q) }),
+      ...(l.inOrder ? { inOrder: true as const } : {}),
+      // Issue 337: which of them they are, while all of them go together.
+      ...(l.at && q === l.quantity ? { at: l.at } : {}),
     });
     if (l.never) l.never = Math.max(0, l.never - q);
     l.quantity -= q;

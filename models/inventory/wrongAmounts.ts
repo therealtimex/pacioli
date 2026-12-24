@@ -241,6 +241,29 @@ export async function wrongAmounts(
 }
 
 /**
+ * Issue 337: whether two bills for the same goods have another VAT or discount
+ * per unit. A bill goes by the units it is for, so at average cost these don't
+ * come out even when some were sold before the second. By what it can come to
+ * for the goods, more than rounding: a small part of many cheap ones counts.
+ */
+function hasUnevenBills(r: Receipt, least: number): boolean {
+  return [...r.goods.values()].some((g) => {
+    const by = new Map<string, { units: number; up: number }>();
+    for (const p of g.lines.flatMap((l) => l.puts)) {
+      const at = by.get(p.bill) ?? { units: 0, up: 0 };
+      by.set(p.bill, { units: at.units + p.units, up: at.up + p.up });
+    }
+    const [first, ...others] = [...by.values()];
+    return others.some(
+      (x) =>
+        Math.abs(x.up / x.units - first.up / first.units) *
+          Math.min(x.units, first.units) >
+        least * (g.lines.length + 1)
+    );
+  });
+}
+
+/**
  * What is right, first in, first out. At average cost (`walked` null) the walk
  * did it but for 3389.
  */
@@ -410,10 +433,15 @@ function result(
       out.push({ ...line, cant: 'unclear' });
       continue;
     }
-    if (byDay.isRight) continue;
+    const isUneven = average && mine.some((r) => hasUnevenBills(r, least));
+    if (byDay.isRight && !isUneven) continue;
     const whole = offBy(mine, (r) => r.whole, slack, account);
     if (whole.isRight) continue;
-    if (Math.abs(whole.sum) > slack || !isSame(byDay, whole, slack)) {
+    if (
+      byDay.isRight ||
+      Math.abs(whole.sum) > slack ||
+      !isSame(byDay, whole, slack)
+    ) {
       out.push({ ...line, cant: 'twoAverages' });
       continue;
     }

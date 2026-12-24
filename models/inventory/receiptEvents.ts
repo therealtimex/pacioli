@@ -12,7 +12,12 @@ import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
 import { madePlace, SOLD } from './billParts';
 import type { UnitEvent } from './billParts';
-import { billedOf, PostedNotes, postedAt } from './receiptBilling';
+import {
+  billedLinesOf,
+  billedOf,
+  PostedNotes,
+  postedAt,
+} from './receiptBilling';
 import { receivedNotBilledAccount } from './receiptDiscount';
 import { issuedOf, movementsOf } from './receiptUnits';
 import type { IssuedTo } from './receiptUnits';
@@ -39,6 +44,9 @@ export const outOf = (document: string, place: string) =>
 export const issuedPlace = (to: IssuedTo) =>
   JSON.stringify(['issued', to.account, to.costCenter, to.project]);
 
+/** A bill with several lines for the same goods. */
+const isByLine = (e: UnitEvent) => e.kind === 'bill' && Boolean(e.lines);
+
 /**
  * Per `item\u0000batch` of `receipt`, its units' events. Not in it when they
  * can't be told: an outflow without its lots, a debit note whose amounts don't
@@ -56,6 +64,8 @@ export async function receiptEvents(
     notes?: boolean;
     /** What the caller read of them already. */
     read?: PostedNotes;
+    /** Issue 337: for noteLines.ts, which needs every note. */
+    byLine?: boolean;
   } = {}
 ): Promise<Map<string, UnitEvent[]>> {
   const account = receivedNotBilledAccount(fyo);
@@ -145,11 +155,13 @@ export async function receiptEvents(
     steps.push({
       at: times.get(name) ?? '',
       run: async () => {
-        for (const [key, units] of await billedOf(fyo, name, account)) {
+        for (const [key, all] of await billedLinesOf(fyo, name, account)) {
           if (!out.has(key)) continue;
+          const units = all.reduce((a, l) => a + l.units, 0);
+          const lines = all.length > 1 ? { lines: all } : {};
           const day = days.get(name);
           if (!notes.length) {
-            tell(key, { kind: 'bill', units, of: name, day });
+            tell(key, { kind: 'bill', units, of: name, day, ...lines });
             add(open, key, -units);
             continue;
           }
@@ -158,7 +170,12 @@ export async function receiptEvents(
           const again = Math.min(units - never, reopened.get(key) ?? 0);
           add(open, key, -never);
           add(reopened, key, -again);
-          const placed = { units: never + again, again };
+          const placed = {
+            units: never + again,
+            asked: units,
+            again,
+            ...lines,
+          };
           tell(key, { kind: 'bill', ...placed, of: name, day });
         }
       },
@@ -169,8 +186,17 @@ export async function receiptEvents(
       run: async () => {
         const told = await noteUnits(fyo, name, read);
         // Of a bill that put nothing on the goods, it posted nothing there.
+        // Nor for goods that had all gone back: that is known by line only.
         for (const [key] of await billedOf(fyo, name, account))
-          if (!told.has(key)) unknown.add(key);
+          if (told.has(key)) continue;
+          else if (opts.byLine && out.get(key)?.some(isByLine))
+            tell(key, {
+              kind: 'note',
+              units: 0,
+              of: name,
+              day: days.get(name),
+            });
+          else unknown.add(key);
         for (const [key, n] of told) {
           if (n.unknown) unknown.add(key);
           const { gone: units, issued, made } = n;
@@ -199,6 +225,7 @@ export async function receiptEvents(
           kind: 'in',
           place: at(own),
           units: e.quantity,
+          price: e.value.float / e.quantity,
           day: e.date,
         });
         add(held, id(own), e.quantity);
@@ -257,10 +284,19 @@ export async function receiptEvents(
           place: at(own),
           day: e.date,
           apart: marked || named.has(id(own)),
+          // Not marked: at the receipt's average price (valuation.ts).
+          atOwn: marked,
         };
         const old = !marked;
         const of = e.referenceName;
-        tell(key, { kind: 'billedBack', units: noted, noted: true, ...from });
+        const its = e.lots?.find((l) => l.at)?.at;
+        tell(key, {
+          kind: 'billedBack',
+          units: noted,
+          noted: true,
+          ...(its ? { at: its } : {}),
+          ...from,
+        });
         tell(key, { kind: 'returned', units: never, old, of, ...from });
         tell(key, { kind: 'billedBack', units: billed, ...from });
         add(held, id(own), e.quantity);

@@ -12,6 +12,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { ModelNameEnum } from 'models/types';
 import { EVERY_DAY, postedAt, receiptBilling } from './receiptBilling';
+import type { ReceiptBilling } from './receiptBilling';
 import { inPartsUnknown, isByUnits } from './billInParts';
 import { keptGoods } from './keptVat';
 import {
@@ -20,7 +21,12 @@ import {
   receivedNotBilledAccount,
 } from './receiptDiscount';
 import { receiptEvents } from './receiptEvents';
-import { receiptLotsLeft, sourceOf } from './valuation';
+import {
+  decimalsOf,
+  receiptLotsLeft,
+  sourceOf,
+  valuationMethodOf,
+} from './valuation';
 
 const standing = { submitted: true, cancelled: false };
 const type = ModelNameEnum.PurchaseInvoice;
@@ -197,6 +203,16 @@ const TOO_MANY =
 const atAnother = (receipt: string, item: string) =>
   `${item}: a debit note took off some of ${receipt}, others were never billed, and this bill is for both at another VAT or discount than the first bill's. ${WITHOUT}`;
 
+/** `notes`: those to cancel first; none: that wouldn't put it right. */
+const ofSeveral = (receipt: string, item: string, notes: string[]) =>
+  `${item}: debit notes took some of these goods off ${receipt}'s bills, and they don't all have the same VAT or discount, so Pacioli can't tell which ones this bill is for. ${
+    notes.length
+      ? `Cancel ${notes.join(
+          ', '
+        )}, post this bill, then enter the debit notes again with the same dates and numbers. If they can't be cancelled: ${WITHOUT}`
+      : WITHOUT
+  }`;
+
 /**
  * The units of `receipt`, billed before, that a new bill can be for: those no
  * bill was for yet (issue 346), and those a posted debit note took off; less
@@ -262,12 +278,7 @@ async function isPartGone(
     .filter((x) => keyOf(x) === key)
     .reduce((a, x) => a + x.left, 0);
   if (!(units(here) > 0)) return false;
-  const returns = (
-    (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
-      fields: ['name'],
-      filters: { returnAgainst: receipt, ...standing },
-    })) as { name: string }[]
-  ).map((r) => r.name);
+  const returns = await returnsOf(fyo, receipt);
   const back = returns.length
     ? (
         (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceiptItem, {
@@ -313,12 +324,7 @@ export async function openUnits(
   except?: string
 ): Promise<Map<string, number>> {
   const { bills, notes } = await documentsOf(fyo, receipt, except);
-  const returns = (
-    (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
-      fields: ['name'],
-      filters: { returnAgainst: receipt, ...standing },
-    })) as { name: string }[]
-  ).map((r) => r.name);
+  const returns = await returnsOf(fyo, receipt);
   const came = await unitsIn(fyo, [receipt], ModelNameEnum.PurchaseReceipt);
   const back = await unitsIn(fyo, returns, ModelNameEnum.PurchaseReceipt);
   const billed = await unitsIn(fyo, bills, type, account);
@@ -330,6 +336,15 @@ export async function openUnits(
     })
   );
 }
+
+/** The goods returns of a receipt. */
+const returnsOf = async (fyo: Fyo, receipt: string) =>
+  (
+    (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
+      fields: ['name'],
+      filters: { returnAgainst: receipt, ...standing },
+    })) as { name: string }[]
+  ).map((r) => r.name);
 
 /** Units by item and batch in these documents; `account`: of its lines. */
 async function unitsIn(
@@ -350,6 +365,35 @@ async function unitsIn(
     );
   return out;
 }
+
+/** Units of a line, and what its VAT and discount put on each. */
+interface LinePart {
+  units: number;
+  part: number;
+}
+
+async function linePartsOf(doc: Invoice, key: string): Promise<LinePart[]> {
+  const account = receivedNotBilledAccount(doc.fyo);
+  const parts = new Map(
+    (await receiptLineDiscounts(doc)).map((l) => [
+      l.index,
+      l.discount.float / l.quantity,
+    ])
+  );
+  return (doc.items ?? []).flatMap((l, i) => {
+    const units = Math.abs(Number(l.quantity ?? 0));
+    if (l.account !== account || keyOf(l) !== key || !units) return [];
+    return [{ units, part: parts.get(i) ?? 0 }];
+  });
+}
+
+/** Each line is rounded once, as a whole (as noteSwaps.named). */
+const isSamePart = (fyo: Fyo, a: LinePart, b: LinePart) =>
+  Math.abs(a.part - b.part) <
+  10 ** -decimalsOf(fyo) * (1 / a.units + 1 / b.units);
+
+const areApart = (fyo: Fyo, lines: LinePart[]) =>
+  lines.some((a) => lines.some((b) => !isSamePart(fyo, a, b)));
 
 /**
  * Why `invoice` can't be another bill of its receipt; null when it can, or is
@@ -399,6 +443,46 @@ export async function anotherBillProblem(
     inPartsUnknown(invoice, receipt, [key], async (name) =>
       receiptDiscountParts((await fyo.doc.getDoc(type, name)) as Invoice)
     );
+  const notesOf = async (key: string) => {
+    const its: string[] = [];
+    for (const name of notes)
+      if ((await unitsIn(fyo, [name], type, account)).has(key)) its.push(name);
+    return its;
+  };
+  /** Its notes, if all goods that went back did so before the first of them. */
+  const toCancel = async (key: string) => {
+    const its = await notesOf(key);
+    const back: string[] = [];
+    for (const name of await returnsOf(fyo, receipt)) {
+      const sent = await unitsIn(fyo, [name], ModelNameEnum.PurchaseReceipt);
+      if (sent.has(key)) back.push(name);
+    }
+    const times = await postedAt(fyo, [...its, ...back]);
+    const at = (name: string) => times.get(name) ?? '';
+    return back.every((b) => its.every((n) => at(b) < at(n))) ? its : [];
+  };
+  const fifo = valuationMethodOf(fyo) === 'FIFO';
+  const byUnitsOf = async (key: string) =>
+    isByUnits(invoice, receipt, key, await eventsOf(), billing);
+  const isUntold = async (key: string, s: ReceiptBilling, asked: number) => {
+    const its = await linePartsOf(invoice, key);
+    const off: LinePart[] = [];
+    for (const name of await notesOf(key))
+      off.push(
+        ...(await linePartsOf(
+          (await fyo.doc.getDoc(type, name)) as Invoice,
+          key
+        ))
+      );
+    if (areApart(fyo, off)) {
+      // The books have the average of what they took off, and goods go back at
+      // what their own line has: after that it is of none of them.
+      const back = await returnsOf(fyo, receipt);
+      const sent = await unitsIn(fyo, back, ModelNameEnum.PurchaseReceipt);
+      return s.never > 0 || sent.has(key) || !(await byUnitsOf(key));
+    }
+    return s.never > 0 && asked > s.unbilled && areApart(fyo, its);
+  };
   for (const key of new Set(mine.map(keyOf))) {
     const s = billing.get(key);
     if (!s) continue;
@@ -434,10 +518,19 @@ export async function anotherBillProblem(
       (mixed?.has(key) || n > units(s.unbilled + s.noted))
     )
       return `it can't post: ${inMixed(receipt, item)}`;
+    // Issue 337: which of its lines are for goods that debit notes took off
+    // isn't told, nor what those took off each.
+    const isApart = fifo && asked > s.never && (await isUntold(key, s, asked));
+    if (isApart) {
+      const left = units(s.received - (billed.get(key) ?? 0));
+      return `it can't post: ${ofSeveral(
+        receipt,
+        item,
+        asked <= left ? await toCancel(key) : []
+      )}`;
+    }
     // Issue 348: by the units, where the books tell them.
-    const byUnits =
-      onGoods.has(key) &&
-      (await isByUnits(invoice, receipt, key, await eventsOf(), billing));
+    const byUnits = onGoods.has(key) && (await byUnitsOf(key));
     if (onGoods.has(key) && s.never > 0 && !byUnits)
       return `it can't post: ${
         (await inStoryUnknown(key))

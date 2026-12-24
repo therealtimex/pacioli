@@ -22,6 +22,8 @@ import { isAsPlaced, partsOf } from './billInParts';
 import { BillParts } from './billParts';
 import type { UnitEvent } from './billParts';
 import { keptGoods } from './keptVat';
+import { isBilledByLine, ReturnByLine } from './noteSwaps';
+import type { NoteSwap } from './noteSwaps';
 import { receivedNotBilledAccount } from './receiptDiscount';
 import type { ReceiptDiscountPart } from './receiptDiscount';
 import type { PostedNotes } from './receiptBilling';
@@ -34,6 +36,7 @@ import {
   sourceOf,
   valuationMethodOf,
 } from './valuation';
+import type { UnitsAt } from './valuation';
 
 const round = (n: number) => Math.round(n * 1e6) / 1e6;
 const total = (list: number[]) => round(list.reduce((a, n) => a + n, 0));
@@ -45,6 +48,8 @@ interface Story {
   reopened: number;
   /** What the bills put on the goods, for each unit billed. */
   each: Money;
+  /** Issue 337: first in, first out, billed on several lines (noteSwaps.ts). */
+  byLine: boolean;
 }
 
 /**
@@ -71,8 +76,22 @@ export async function withNeverBilled(
   );
 }
 
+/** A line of the goods return, and what its units are. */
+interface SentLine {
+  index: number;
+  key: string;
+  location: string;
+  /** Units that a debit note took off their bill, which go first. */
+  noted: number;
+  /** Which those are; null where only their number is told. */
+  at: UnitsAt[] | null;
+  never: number;
+  billed: number;
+}
+
 export class NeverBilled {
   private readonly stories = new Map<string, Promise<Story | null>>();
+  private readonly lines = new Map<string, Promise<ReturnByLine | null>>();
   private gone?: Promise<UnitsGone>;
 
   constructor(
@@ -91,6 +110,59 @@ export class NeverBilled {
     return story ? Math.max(0, Math.min(quantity, story.open)) : 0;
   }
 
+  /** Issue 337: whether each unit has the part of its own line of the bill. */
+  async isByLine(key: string): Promise<boolean> {
+    return (await this.story(key))?.byLine ?? false;
+  }
+
+  /** Issue 337: which units go back for `noted` that debit notes named. */
+  async notedAt(
+    key: string,
+    location: string,
+    noted: number
+  ): Promise<UnitsAt[] | null> {
+    if (!(noted > 0)) return null;
+    const line = await this.byLine(key);
+    return line?.notedAt(this.placeOf(location), noted) ?? null;
+  }
+
+  /** Issue 337: what changes for others: a debit note named their line. */
+  async swaps(line: SentLine): Promise<NoteSwap[]> {
+    const own = await this.byLine(line.key);
+    return (await own?.send(line.index, this.eventsOf(line))) ?? [];
+  }
+
+  private async byLine(key: string): Promise<ReturnByLine | null> {
+    if (!(await this.isByLine(key))) return null;
+    const own =
+      this.lines.get(key) ??
+      ReturnByLine.of(this.doc, this.receipt, key, this.notes);
+    this.lines.set(key, own);
+    return own;
+  }
+
+  private placeOf(location: string): string {
+    const own = sourceOf(ModelNameEnum.PurchaseReceipt, this.receipt);
+    return stockPlace(location, own);
+  }
+
+  /** As receiptEvents.ts will read this line once it has posted. */
+  private eventsOf(line: SentLine): UnitEvent[] {
+    const from = {
+      place: this.placeOf(line.location),
+      day: storedCalendarDate(this.doc.date as Date) ?? undefined,
+      apart: true,
+      atOwn: true,
+    };
+    const { noted, never, billed } = line;
+    const at = line.at ? { at: line.at } : {};
+    return [
+      { kind: 'billedBack', units: noted, noted: true, ...at, ...from },
+      { kind: 'returned', units: never, ...from },
+      { kind: 'billedBack', units: billed, ...from },
+    ];
+  }
+
   /** Units gone that a debit note took off their bill, and no bill is for. */
   async reopened(key: string): Promise<number> {
     return (await this.story(key))?.reopened ?? 0;
@@ -106,36 +178,12 @@ export class NeverBilled {
    * its value where the stock says it (first in, first out). Null when the
    * two disagree.
    */
-  async send(line: {
-    index: number;
-    key: string;
-    location: string;
-    /** Units that a debit note took off their bill, which go first. */
-    noted: number;
-    never: number;
-    billed: number;
-    carried: Money | null;
-  }): Promise<{ carried: Money; parts: ReceiptDiscountPart[] } | null> {
+  async send(
+    line: SentLine & { carried: Money | null }
+  ): Promise<{ carried: Money; parts: ReceiptDiscountPart[] } | null> {
     const { fyo } = this.doc;
     const story = (await this.story(line.key))!;
-    const own = sourceOf(ModelNameEnum.PurchaseReceipt, this.receipt);
-    const from = {
-      place: stockPlace(line.location, own),
-      day: storedCalendarDate(this.doc.date as Date) ?? undefined,
-      apart: true,
-    };
-    story.parts.add({
-      kind: 'billedBack',
-      units: line.noted,
-      noted: true,
-      ...from,
-    });
-    const placed = story.parts.add({
-      kind: 'returned',
-      units: line.never,
-      ...from,
-    });
-    story.parts.add({ kind: 'billedBack', units: line.billed, ...from });
+    const [, placed] = this.eventsOf(line).map((e) => story.parts.add(e));
     story.open = round(story.open - line.never);
     const units = placed
       ? total([
@@ -185,6 +233,7 @@ export class NeverBilled {
         except: this.doc.name,
         notes: true,
         read: this.notes,
+        byLine: true,
       })
     ).get(key);
     const bills = (events ?? []).flatMap((e) =>
@@ -216,6 +265,9 @@ export class NeverBilled {
       open: round(sum('in') - sum('returned') - sum('bill') + again),
       reopened: round(sum('note') - again),
       each: all.div(String(sum('bill'))),
+      byLine:
+        valuationMethodOf(fyo) === 'FIFO' &&
+        (await isBilledByLine(fyo, key, events)),
     };
   }
 }

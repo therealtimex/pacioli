@@ -91,6 +91,19 @@ interface Carried {
   up: number;
   whole: Map<string, number>;
 }
+/** Issue 337: at average cost a bill's lines for the same goods are one. */
+const byBill = (puts: Put[]): Put[] => {
+  const out = new Map<string, Put>();
+  for (const p of puts) {
+    const at = out.get(p.bill);
+    if (!at) out.set(p.bill, { ...p });
+    else {
+      at.units = near(at.units + p.units);
+      at.up += p.up;
+    }
+  }
+  return [...out.values()];
+};
 const emptyPool = (): Pool => ({
   units: 0,
   base: 0,
@@ -191,15 +204,13 @@ export async function walk(
           g,
         })),
         ...(average
-          ? g.lines
-              .flatMap((l) => l.puts)
-              .map((x) => ({
-                ...x,
-                isNote: false,
-                r,
-                goods,
-                g,
-              }))
+          ? byBill(g.lines.flatMap((l) => l.puts)).map((x) => ({
+              ...x,
+              isNote: false,
+              r,
+              goods,
+              g,
+            }))
           : []),
       ])
     )
@@ -271,8 +282,13 @@ export async function walk(
         const back: Piece[] = [];
         let short = e.quantity;
         for (const l of e.lots ?? []) {
-          const t = take(from ?? [], l.quantity, (p) => p.source === l.source);
-          back.push(...t.out);
+          // The last of the sale come back, in their order: lineUnits.ts.
+          const t = take(
+            [...(from ?? [])].reverse(),
+            l.quantity,
+            (p) => p.source === l.source
+          );
+          back.push(...t.out.reverse());
           short = near(short - l.quantity + t.short);
         }
         if (average && short > 0) {

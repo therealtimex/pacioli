@@ -9,6 +9,7 @@ import test from 'tape';
 import type { Doc } from 'fyo/model/doc';
 import { draftInvoiceFromStockTransfer } from 'models/inventory/stockLinks';
 import { setPeriodLock } from 'models/closing/periodLock';
+import { standsBeforeCounted, wentLater } from 'models/inventory/passedOutflow';
 import { handleApprovalsRequest } from '../approverHttp';
 import { beforeItsBillIn } from '../beforeItsBill';
 import { Any, closeAll, TOKEN } from './vatCompany287';
@@ -520,29 +521,87 @@ test('what gives no note', async (t) => {
     },
   });
   // They go out at the receipt's price, not at the average.
+  const note = async (g: Goods, a: string) => {
+    const [b] = (await g.fyo.db.getAllRaw('PurchaseInvoice', {
+      fields: ['name'],
+    })) as Any[];
+    const bill = await fresh(g, 'PurchaseInvoice', b.name);
+    await g.noteOf(bill, '2026-12-08', { [a]: 2 });
+  };
+  const draft = async (g: Goods, a: string, r: Doc) => {
+    const d = g.fyo.doc.getNewDoc('PurchaseReceipt', {
+      party: 'NCC',
+      date: new Date(`${PASSED}T00:00:00`),
+      returnAgainst: r.name,
+    });
+    const line = { item: a, location: g.location, quantity: -2 };
+    await d.append('items', { ...line, rate: 100000 });
+    await d.sync();
+    return await beforeItsBillIn(await fresh(g, 'PurchaseReceipt', d.name!));
+  };
+  const before = [ship(20, 4)];
   await none('back to the supplier, after its debit note', 'MovingAverage', {
-    before: [ship(20, 4)],
-    after: [
-      async (g: Goods, a: string) => {
-        const [b] = (await g.fyo.db.getAllRaw('PurchaseInvoice', {
-          fields: ['name'],
-        })) as Any[];
-        const bill = await fresh(g, 'PurchaseInvoice', b.name);
-        await g.noteOf(bill, '2026-12-08', { [a]: 2 });
-      },
-    ],
-    draft: async (g: Goods, a: string, r: Doc) => {
-      const d = g.fyo.doc.getNewDoc('PurchaseReceipt', {
-        party: 'NCC',
-        date: new Date(`${PASSED}T00:00:00`),
-        returnAgainst: r.name,
-      });
-      const line = { item: a, location: g.location, quantity: -2 };
-      await d.append('items', { ...line, rate: 100000 });
-      await d.sync();
-      return await beforeItsBillIn(await fresh(g, 'PurchaseReceipt', d.name!));
-    },
+    before,
+    after: [note],
+    draft,
   });
+  await none('back to the supplier, its debit note later', 'MovingAverage', {
+    before,
+    draft,
+  });
+  await none("another receipt's goods brought back", 'FIFO', {
+    before: [
+      (g: Goods, a: string) =>
+        g.receive([{ item: a, quantity: 4, rate: 100000 }], '2026-11-30'),
+      ship(8, 4),
+      back('2026-12-21', 3),
+    ],
+  });
+});
+
+test('goods that went out on the same day are not later', async (t) => {
+  const g = await goods('MovingAverage', 'household');
+  const a = await g.item();
+  await receive(g, a);
+  await g.ship(a, PASSED, 2);
+  t.equal(await wentLater(g.fyo, [a], '2026-12-09'), true);
+  t.equal(await wentLater(g.fyo, [a], PASSED), false);
+  t.equal(await wentLater(g.fyo, ['Hàng khác'], '2026-12-09'), false);
+});
+
+test('a bill that waits: which of the goods that are there count', (t) => {
+  const own = 'PurchaseReceipt/1';
+  const row = (date: string, quantity: number, x: Any = {}): Any => ({
+    item: 'A',
+    location: 'L',
+    batch: '',
+    lot: '',
+    date,
+    quantity,
+    referenceType: 'Shipment',
+    lots: [{ source: x.source ?? own, quantity: Math.abs(quantity), ...x.lot }],
+  });
+  const bill = { billDate: BILLED, source: own };
+  const stands = (d: Any, before: Any[], since: Any[], average = false) =>
+    standsBeforeCounted([d], bill, before, since, average);
+  const other = { source: 'PurchaseReceipt/2' };
+  const [draft, sold] = [row(PASSED, -1), row(AFTER, -4)];
+  const first = row('2026-12-08', -1);
+  t.equal(stands(draft, [sold], [], true), true, 'average cost');
+  t.equal(stands(draft, [row(AFTER, -4, other)], [], true), false);
+  t.equal(stands(draft, [sold], []), false, 'the first of them goes out right');
+  t.equal(stands(draft, [sold], [first]), true, 'a second one of the batch');
+  t.equal(stands(draft, [sold], [row('2026-12-12', -1)]), false, 'a later one');
+  t.equal(stands(draft, [sold], [row('2026-12-08', -1, other)]), false);
+  t.equal(stands(row(PASSED, -1, other), [sold], [first]), false);
+  t.equal(stands(draft, [sold, row(AFTER, 3)], []), true, 'some came back');
+  const noted = row(PASSED, -1, { lot: { noted: 1 } });
+  for (const average of [true, false])
+    t.equal(stands(noted, [sold], [first], average), false, 'a debit note');
+  const sentBack = { ...draft, lot: own };
+  t.equal(stands(sentBack, [sold], [first], true), false, 'its own price');
+  t.equal(stands(sentBack, [sold], [first]), true, 'first in, first out');
+  t.end();
 });
 
 test('the bill waits, and nothing stands after the draft', async (t) => {

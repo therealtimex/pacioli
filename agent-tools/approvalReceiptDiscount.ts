@@ -22,6 +22,7 @@ import {
   assertCorrectionCurrent,
   debitNotesLess,
 } from 'models/inventory/receiptDiscountCorrection';
+import { noteSwaps, storedSwaps } from 'models/inventory/noteSwaps';
 import { noteBackParts } from 'models/inventory/receiptBilling';
 import type { StockTransfer } from 'models/inventory/StockTransfer';
 import { documentLineValues } from 'models/inventory/valuation';
@@ -180,20 +181,30 @@ async function withNote(
 ): Promise<{ receiptDiscount?: ReceiptDiscount }> {
   let parts: Awaited<ReturnType<typeof noteBackParts>>;
   let vat = false;
+  let otherLine = note.fyo.pesa(0);
   try {
     parts = await noteBackParts(note);
+    for (const s of await noteSwaps(note)) otherLine = otherLine.add(s.amount);
     vat = (await receiptLineAmounts(note)).some((l) => l.raised);
   } catch {
     // Can't post as it stands: the can't-post stop says why.
     return {};
   }
-  if (!parts.length) return {};
+  if (!parts.length && otherLine.isZero()) return {};
+  const receipt =
+    parts[0]?.receipt ??
+    (await note.fyo.getValue(
+      ModelNameEnum.PurchaseInvoice,
+      note.returnAgainst!,
+      'backReference'
+    ));
   return {
     receiptDiscount: {
-      receipt: parts[0].receipt,
+      receipt: String(receipt ?? ''),
       posted: Boolean(note.submitted),
       kind: 'note',
       ...(vat ? { vat: true as const } : {}),
+      ...(otherLine.isZero() ? {} : { otherLine: moneyToString(otherLine) }),
       rows: parts.map((p) => ({
         item: p.item,
         location: p.location,
@@ -252,15 +263,21 @@ async function withReceiptReturn(
       unbilled: s.unbilled,
       billed: s.billed,
       rate: moneyToString(s.rate),
-      net: moneyToString(s.net),
+      net: moneyToString(s.each ?? s.net),
     });
   }
-  if (!rows.length) return {};
+  // Issue 337: what changes for others, since a debit note named those.
+  const zero = fyo.pesa(0);
+  const swaps = doc.submitted
+    ? await storedSwaps(doc)
+    : values.flatMap((v) => v.swaps ?? []);
+  const otherLine = swaps.reduce((a, s) => a.add(s.amount), zero);
+  if (!rows.length && otherLine.isZero()) return {};
   // Issue 346: what they carried of a bill, for goods sold or used.
   const account = receivedNotBilledAccount(fyo);
   const carried = (account ? await doc.carriedOn(account) : []).reduce(
     (a, x) => a.add(x.amount),
-    fyo.pesa(0)
+    swaps.flatMap((s) => s.gone).reduce((a, g) => a.sub(g.amount), zero)
   );
   return {
     receiptDiscount: {
@@ -269,6 +286,7 @@ async function withReceiptReturn(
       kind: 'return',
       ...(vat ? { vat: true as const } : {}),
       ...(carried.isZero() ? {} : { carried: moneyToString(carried.abs()) }),
+      ...(otherLine.isZero() ? {} : { otherLine: moneyToString(otherLine) }),
       rows,
     },
   };

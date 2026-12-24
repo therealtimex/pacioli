@@ -222,6 +222,23 @@ for (const method of METHODS) {
     await (await fresh('PurchaseInvoice', dearer.name)).cancel();
     await again(100000);
     t.equal(await wrongAmountList(g.fyo, YEARS[0]), null, 'at the same price');
+
+    // Entered again only in January: December stays wrong, the stock is right.
+    const [last] = (await g.fyo.db.getAllRaw('PurchaseInvoice', {
+      fields: ['name'],
+      filters: { submitted: true, cancelled: false },
+    })) as Any[];
+    await (await fresh('PurchaseInvoice', last.name)).cancel();
+    const lines = async () =>
+      (await wrongAmountList(g.fyo, YEARS[0]))!.lines.map((l) => [
+        l.state,
+        /The stock is right again today/.test(l.words.en),
+      ]);
+    t.deepEqual(await lines(), [['cancelled', false]]);
+    await g.billOf(await fresh('PurchaseReceipt', receipt.name), '2027-01-05', {
+      [item]: {},
+    });
+    t.deepEqual(await lines(), [['cancelled', true]], 'again in January');
   });
 }
 

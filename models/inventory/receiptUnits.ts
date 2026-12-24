@@ -504,7 +504,7 @@ export interface MadeAmount {
  */
 export function shareGone(
   fyo: Fyo,
-  gone: UnitsGone,
+  gone: Pick<UnitsGone, 'issued' | 'made'>,
   key: string,
   units: number,
   amount: Money

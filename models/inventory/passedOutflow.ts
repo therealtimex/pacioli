@@ -99,7 +99,8 @@ export async function wentLater(
 ): Promise<boolean> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
     fields: ['date', 'quantity', 'referenceType'],
-    filters: { item: ['in', items] },
+    // From that day on; which day a row has is told below.
+    filters: { item: ['in', items], date: ['>=', date] },
   })) as { date: string; quantity: number; referenceType: string }[];
   return rows.some((r) => dayOf(r.date) > date && wentOrCame(r));
 }
@@ -134,12 +135,12 @@ export async function passedOutflows(
   fyo: Fyo,
   entries: PendingStockEntry[]
 ): Promise<PassedOutflow[]> {
-  const outs = entries.filter((e) => e.quantity < 0 && !isNoted(e));
+  const average = valuationMethodOf(fyo) === ValuationMethod.MovingAverage;
+  const outs = entries.filter((e) => e.quantity < 0 && !isAtOwn(e, average));
   if (!outs.length || !isVietnamCompany(fyo)) return [];
   const { date, referenceType, referenceName } = outs[0];
   const items = [...new Set(outs.map((e) => e.item))];
   if (!(await maybePassed(fyo, items, date))) return [];
-  const average = valuationMethodOf(fyo) === ValuationMethod.MovingAverage;
   const all = (await valuedEntries(fyo, '9999-12-31', items)).filter(
     (e) =>
       e.referenceType !== referenceType || e.referenceName !== referenceName
@@ -236,10 +237,14 @@ export async function passedOutflows(
   return out;
 }
 
-/** A debit note's units go back to the supplier at the receipt's price. */
-const isNoted = (e: PendingStockEntry) =>
-  Boolean(e.lots?.length) &&
-  e.lots!.every((l) => (l.noted ?? 0) >= l.quantity - 1e-6);
+/**
+ * Units that go back to the supplier at the receipt's own price: a debit
+ * note's, and at average cost all of them.
+ */
+const isAtOwn = (e: PendingStockEntry, average: boolean) =>
+  (average && Boolean(e.lot)) ||
+  (Boolean(e.lots?.length) &&
+    e.lots!.every((l) => (l.noted ?? 0) >= l.quantity - 1e-6));
 
 /**
  * In a batch: whether the draft with `entries` stands so with a bill that is
@@ -263,7 +268,8 @@ export function standsBeforeCounted(
   average: boolean
 ): boolean {
   return entries.some((x) => {
-    if (x.quantity >= 0 || isNoted(x) || x.date < bill.billDate) return false;
+    if (x.quantity >= 0 || isAtOwn(x, average) || x.date < bill.billDate)
+      return false;
     if (!average && !hasLot(x, bill.source)) return false;
     const its = (e: typeof before[number]) =>
       e.item === x.item &&

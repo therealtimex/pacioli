@@ -1,9 +1,11 @@
+import { ModelNameEnum } from 'models/types';
 import { Transactional } from 'models/Transactional/Transactional';
 import { StockManager } from './StockManager';
 import type { SMTransferDetails } from './types';
 import type { TransferItem } from './TransferItem';
 import { createSerialNumbers } from './helpers';
 import { assertCancelCosts } from './costsTaken';
+import { assertNoSwapStands, writeSwaps } from './noteSwaps';
 import { writeDiscountStock } from './receiptDiscount';
 import { documentLineValues, LineValues } from './valuation';
 
@@ -48,11 +50,17 @@ export abstract class Transfer extends Transactional {
     // Issue 346: what goods sent back carried of a bill.
     const carried = values.flatMap((v) => v.carried ?? []);
     if (carried.length) await writeDiscountStock(this, carried);
+    // Issue 337: what changes for others, a debit note having named those.
+    const swaps = values.flatMap((v) => v.swaps ?? []);
+    if (swaps.length) await writeSwaps(this, swaps);
     this._lineValues = undefined;
   }
 
   async beforeCancel(): Promise<void> {
     await super.beforeCancel();
+    // Issue 337: a later document counted on these goods having gone back.
+    if (this.schemaName === ModelNameEnum.PurchaseReceipt)
+      await assertNoSwapStands(this);
     await assertCancelCosts(this);
   }
 

@@ -26,6 +26,12 @@ import {
   assertNoCorrectionStands,
   assertNoDiscountedReturnStands,
 } from 'models/inventory/receiptDiscountCorrection';
+import {
+  assertNoSwapStands,
+  noteSwaps,
+  writeSwaps,
+} from 'models/inventory/noteSwaps';
+import type { NoteSwap } from 'models/inventory/noteSwaps';
 import { assertNoYearMoveStands } from 'models/inventory/yearMoveEntries';
 
 interface GoneTo {
@@ -91,6 +97,8 @@ export class PurchaseInvoice extends Invoice {
   _receiptParts?: ReceiptDiscountPart[];
   /** Issue 221 S3: a debit note's units back at the receipt's rate. */
   _noteParts?: NoteBackPart[];
+  /** Issue 337: what it moves between the lines' goods. */
+  _noteSwaps?: NoteSwap[];
 
   /**
    * Issue 287: `vatPostedTo` is written by the submit's own save only. A
@@ -110,6 +118,7 @@ export class PurchaseInvoice extends Invoice {
   async beforeSubmit(): Promise<void> {
     this._receiptParts = await receiptDiscountParts(this);
     this._noteParts = await noteBackParts(this);
+    this._noteSwaps = await noteSwaps(this);
     await super.beforeSubmit();
 
     if (this.isReturn) {
@@ -156,6 +165,9 @@ export class PurchaseInvoice extends Invoice {
     const back = this._noteParts ?? [];
     this._noteParts = undefined;
     await writeNoteStock(this, back);
+    const swaps = this._noteSwaps ?? [];
+    this._noteSwaps = undefined;
+    if (swaps.length) await writeSwaps(this, swaps);
   }
 
   /**
@@ -167,6 +179,8 @@ export class PurchaseInvoice extends Invoice {
     // Issue 301: nor while entries move a part of it to a later year.
     await assertNoYearMoveStands(this);
     await assertNoDiscountedReturnStands(this, without);
+    // Issue 337: nor a goods return that went by this debit note.
+    if (this.isReturn) await assertNoSwapStands(this, without);
     await super.assertNothingStands(without);
   }
 
@@ -219,6 +233,9 @@ export class PurchaseInvoice extends Invoice {
     const noteBack = this.isReturn
       ? this._noteParts ?? (await noteBackParts(this))
       : [];
+    const swaps = this.isReturn
+      ? this._noteSwaps ?? (await noteSwaps(this))
+      : [];
     const lowered = new Map<number, Money>();
     for (const p of parts) {
       lowered.set(
@@ -235,9 +252,12 @@ export class PurchaseInvoice extends Invoice {
         const extra = noteBack
           .filter((p) => p.index === i)
           .reduce((a, p) => a.add(p.toStock).add(p.toSales), this.fyo.pesa(0));
+        const moved = swaps
+          .filter((s) => s.index === i)
+          .reduce((a, s) => a.add(s.amount), extra);
         await posting.credit(
           item.account!,
-          m(withVat(i, atRate(amount, fx?.lines[i]))).add(extra),
+          m(withVat(i, atRate(amount, fx?.lines[i]))).add(moved),
           undefined,
           undefined,
           dims
@@ -277,6 +297,16 @@ export class PurchaseInvoice extends Invoice {
             x.dims
           );
       }
+    }
+    for (const s of swaps) {
+      const stockInHand = this.fyo.singles.InventorySettings?.stockInHand;
+      if (!s.inStock.isZero())
+        await posting.debit(stockInHand as string, s.inStock);
+      for (const { account, amount, dims } of s.gone)
+        await posting.debit(account, amount, undefined, undefined, {
+          costCenter: dims.costCenter ?? undefined,
+          project: dims.project ?? undefined,
+        });
     }
     if (parts.length) {
       const settings = this.fyo.singles.InventorySettings;

@@ -590,7 +590,9 @@ export async function wrongAmountList(
       ? 'cancelled'
       : 'open';
     const isStockRight =
-      state === 'open' && f.stock.length > 0 && (await isRightToday(f));
+      (state === 'open' || state === 'cancelled') &&
+      f.stock.length > 0 &&
+      (await isRightToday(f));
     if (state === 'open' && f.stock.length && !isStockRight) {
       for (const s of f.stock)
         if (s.units || unitsNow(s)) isStock = true;

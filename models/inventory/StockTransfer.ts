@@ -26,6 +26,7 @@ import type { IssuedAmount } from './receiptUnits';
 import { vatInCostOf } from 'models/baseModels/Invoice/vatInCost';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
 import { withNeverBilled } from './neverBilledBack';
+import { storedSwaps } from './noteSwaps';
 import { leftToTransfer } from './quantities';
 import { transferPastInvoiceProblems } from './stockLinkChecks';
 import { Transfer } from './Transfer';
@@ -438,8 +439,8 @@ export abstract class StockTransfer extends Transfer {
   }
 
   /**
-   * Issue 346: what a goods return puts on goods sold or used, by account. Of
-   * a posted one, what it posted there.
+   * Issues 346, 337: what a goods return puts on goods sold or used, by
+   * account. Of a posted one, what it posted there.
    */
   async carriedOn(
     receivedNotBilled: string,
@@ -448,7 +449,8 @@ export abstract class StockTransfer extends Transfer {
     const { fyo } = this;
     const settings = fyo.singles.InventorySettings;
     if (this.submitted && !this._lineValues) {
-      if (!(await withNeverBilled(fyo, [this.name!])).size) return [];
+      const isMarked = (await withNeverBilled(fyo, [this.name!])).size > 0;
+      if (!isMarked && !(await storedSwaps(this)).length) return [];
       const rows = (await fyo.db.getAllRaw(
         ModelNameEnum.AccountingLedgerEntry,
         {
@@ -491,6 +493,14 @@ export abstract class StockTransfer extends Transfer {
           amount: sold.neg(),
         });
     }
+    for (const s of values.flatMap((v) => v.swaps ?? []))
+      for (const { account, amount, dims } of s.gone)
+        addIssuedAmount(out, {
+          account,
+          amount,
+          costCenter: dims.costCenter ?? null,
+          project: dims.project ?? null,
+        });
     return out.filter((x) => !x.amount.isZero());
   }
 
@@ -525,9 +535,12 @@ export abstract class StockTransfer extends Transfer {
           (p.made ?? []).reduce((b, x) => b.add(x.amount), a.add(p.inStock)),
         zero
       );
+    const swapped = values
+      .flatMap((v) => v.swaps ?? [])
+      .reduce((a, s) => a.sub(s.inStock), onStock);
     return values.reduce(
       (a, v) => a.add((outward ? v.out : v.in) ?? zero),
-      onStock
+      swapped
     );
   }
 

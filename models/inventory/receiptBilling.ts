@@ -44,14 +44,23 @@ import {
   receiptOf,
   receivedNotBilledAccount,
 } from './receiptDiscount';
+import {
+  isBilledByLine,
+  lessSwapped,
+  severalLines,
+  storedSwaps,
+} from './noteSwaps';
 import { NoteFrom } from './noteUnits';
+import { receiptEvents } from './receiptEvents';
 import { inGoodsMade, shareGone, unitsGone } from './receiptUnits';
 import type { IssuedAmount, MadeAmount } from './receiptUnits';
 import {
   decimalsOf,
+  isSwap,
   parseLots,
   receiptLotsLeft,
   receiptRatesOf,
+  valuationMethodOf,
 } from './valuation';
 
 export interface ReceiptBilling {
@@ -504,16 +513,31 @@ export async function billedOf(
   name: string,
   account: string
 ): Promise<[string, number][]> {
-  const by = new Map<string, number>();
+  return [...(await billedLinesOf(fyo, name, account))].map(([k, lines]) => [
+    k,
+    lines.reduce((a, l) => a + l.units, 0),
+  ]);
+}
+
+/** The same, line by line. */
+export async function billedLinesOf(
+  fyo: Fyo,
+  name: string,
+  account: string
+): Promise<Map<string, { row: string; units: number }[]>> {
+  const by = new Map<string, { row: string; units: number }[]>();
   for (const r of (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoiceItem, {
-    fields: ['item', 'batch', 'quantity', 'account'],
+    fields: ['name', 'item', 'batch', 'quantity', 'account'],
     filters: { parent: name },
+    orderBy: 'idx',
+    order: 'asc',
   })) as Record<string, unknown>[]) {
     if (r.account !== account) continue;
     const k = keyOf(String(r.item), r.batch);
-    by.set(k, (by.get(k) ?? 0) + Math.abs(Number(r.quantity ?? 0)));
+    const units = Math.abs(Number(r.quantity ?? 0));
+    by.set(k, [...(by.get(k) ?? []), { row: String(r.name), units }]);
   }
-  return [...by];
+  return by;
 }
 
 /**
@@ -567,6 +591,7 @@ export async function notePosted(
     if (Number(e.quantity ?? 0) !== 0) continue;
     const k = keyOf(String(e.item), e.batch);
     const lots = parseLots(e.lots) ?? [];
+    if (isSwap(lots)) continue;
     const left = lots.reduce((a, l) => a + (l.noted ?? 0), 0);
     if (left) {
       noted.set(k, units((noted.get(k) ?? 0) + left));
@@ -600,7 +625,33 @@ export async function notePosted(
     })) as Record<string, unknown>[]
   ).reduce((a, r) => a + Number(r.debit ?? 0) - Number(r.credit ?? 0), 0);
   const issued = split.issued.reduce((a, x) => a + x.amount.float, 0);
-  return { stock, sales: sales + issued + onMade, noted };
+  return {
+    stock,
+    sales: sales - split.swapped.float + issued + onMade,
+    noted,
+  };
+}
+
+/** Without what the note moved between the lines' goods (noteSwaps.ts). */
+async function lessSwaps(
+  fyo: Fyo,
+  note: Invoice,
+  split: Awaited<ReturnType<typeof splitPosted>>
+) {
+  const zero = fyo.pesa(0);
+  const swaps = await storedSwaps(note);
+  if (!swaps.length) return { ...split, swapped: zero };
+  const cost = fyo.singles.InventorySettings?.costOfGoodsSold;
+  return {
+    ...split,
+    total: swaps.reduce((a, s) => a.sub(s.amount), split.total),
+    issued: lessSwapped(split.issued, swaps),
+    /** Of them, on the cost of goods sold. */
+    swapped: swaps
+      .flatMap((s) => s.gone)
+      .filter((g) => g.account === cost)
+      .reduce((a, g) => a.add(g.amount), zero),
+  };
 }
 
 /** `splitPosted` of a note; `vat`: its VAT is in the cost (issue 287). */
@@ -613,8 +664,9 @@ async function noteSplitPosted(fyo: Fyo, name: string) {
   )[0];
   const note = await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, name);
   const account = receivedNotBilledAccount(fyo)!;
+  const split = await splitPosted(note as Invoice, account);
   return {
-    ...(await splitPosted(note as Invoice, account)),
+    ...(await lessSwaps(fyo, note as Invoice, split)),
     vat: row?.vatPostedTo === 'Cost',
   };
 }
@@ -772,6 +824,31 @@ export interface NoteBackPart {
   made?: MadeAmount[];
 }
 
+/** Issue 337: goods that the bill has on several lines, each on its own units. */
+async function linesApart(
+  note: Invoice,
+  bill: Invoice,
+  receipt: string,
+  account: string,
+  read: PostedNotes
+): Promise<Set<string>> {
+  const { fyo } = note;
+  const out = new Set<string>();
+  const keys =
+    valuationMethodOf(fyo) === 'FIFO' ? severalLines(bill, account) : out;
+  if (!keys.size) return out;
+  const items = [...new Set([...keys].map((k) => k.split('\u0000')[0]))];
+  const events = await receiptEvents(fyo, receipt, items, {
+    except: note.name,
+    notes: true,
+    byLine: true,
+    read,
+  });
+  for (const key of keys)
+    if (await isBilledByLine(fyo, key, events.get(key))) out.add(key);
+  return out;
+}
+
 /**
  * What a receipt's posted debit notes posted, each read once for one question:
  * its replays go through all of them, and which units a note is for is read by
@@ -861,6 +938,7 @@ export async function noteBackParts(
     read
   );
   const discounts = await receiptLineDiscounts(note);
+  const byLine = await linesApart(note, invoice, receipt, account, read);
   // Issues 287, 302: it goes back to where the goods are now, if the bill
   // took it from there. One posted before that took it off the cost of goods
   // sold, so it goes back there.
@@ -888,7 +966,10 @@ export async function noteBackParts(
     const onCost = Math.min(units(n - atNet - onStock), s.onCost);
     // Issue 287: signed; less than nothing takes the VAT back off the goods.
     const mine = discounts.find((x) => x.index === index);
-    const d = mine?.discount.neg();
+    // Issue 337: a line with nothing on it, beside another for the goods: which
+    // of them go back is told by their line.
+    const isPlain = !mine && byLine.has(keyOf(item, batch));
+    const d = isPlain ? zero : mine?.discount.neg();
     if (atNet >= n || !d) continue;
     const raised = mine?.raised || onGoods ? follow : null;
     const even = d.isZero() ? { even: true } : {};
@@ -913,13 +994,14 @@ export async function noteBackParts(
     }
     const noted = stays.reduce((a, p) => units(a + p.units), 0);
     const rated = units(n - atNet - noted);
+    if (isPlain && !noted) continue;
     s.onStock = units(s.onStock - onStock);
     s.onCost = units(s.onCost - onCost);
     s.noted = units(s.noted + noted);
     s.unbilled = units(s.unbilled + open);
     const extra = shareOff(fyo, d, rated, n);
     // Where the lot still holds units, by place; the rest went to sales.
-    let want = onStock;
+    let want = isPlain ? 0 : onStock;
     const parts: NoteBackPart[] = stays.map((p) => ({
       index,
       item,
@@ -961,6 +1043,10 @@ export async function noteBackParts(
         ...even,
         ...(p.lot ? { lot: p.lot } : {}),
       });
+    }
+    if (isPlain) {
+      out.push(...parts);
+      continue;
     }
     const rest = extra.sub(given);
     want = units(want + onCost + open);
@@ -1052,10 +1138,12 @@ async function storedNoteBack(
         .sub(fyo.pesa(String(r.credit ?? 0))),
     zero
   );
-  const all = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
-    fields: ['item', 'location', 'batch', 'value', 'lots'],
-    filters: { referenceType: note.schemaName, referenceName: note.name! },
-  })) as Record<string, unknown>[];
+  const all = (
+    (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+      fields: ['item', 'location', 'batch', 'value', 'lots'],
+      filters: { referenceType: note.schemaName, referenceName: note.name! },
+    })) as Record<string, unknown>[]
+  ).filter((e) => !isSwap(parseLots(e.lots)));
   const lotsOf = (e: Record<string, unknown>) => parseLots(e.lots) ?? [];
   const stays = all.filter((e) => lotsOf(e)[0]?.noted);
   const madeLots = await inGoodsMade(
@@ -1085,7 +1173,7 @@ async function storedNoteBack(
   else
     sales = [...posted.issued, ...made].reduce(
       (a, x) => a.add(x.amount),
-      sales
+      sales.sub(posted.swapped)
     );
   const lines = await read.lines(note.name!);
   const seen = await read.replay(receipt);
@@ -1175,7 +1263,8 @@ async function storedNoteBack(
   }
   handOut(
     out.map((p) => ({ p, item: p.item, rest: p.toSales })),
-    posted.issued,
+    // A copy: they are kept (`PostedNotes`), and this takes them up.
+    posted.issued.map((x) => ({ ...x })),
     made,
     madeLots
   );

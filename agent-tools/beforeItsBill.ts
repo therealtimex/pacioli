@@ -169,12 +169,12 @@ type OneOrMany = Record<'one' | 'many', HouseholdWords>;
 const PASSED: OneOrMany = {
   one: {
     en: 'This document is dated {date}, before goods that had already gone out or come back when bill {bill} of {billDate} was entered.',
-    vi: 'Chứng từ này có ngày {date}, trước ngày xuất hoặc trả lại của hàng đã ghi sổ khi nhập hóa đơn {bill} ngày {billDate}.',
+    vi: 'Chứng từ này có ngày {date}, trước ngày của lần xuất hoặc trả lại hàng đã ghi sổ trước khi nhập hóa đơn {bill} ngày {billDate}.',
     pl: 'Ten dokument ma datę {date}, wcześniejszą niż wydanie lub zwrot towaru zapisane już przy wprowadzaniu faktury {bill} z {billDate}.',
   },
   many: {
     en: '{count} documents of this batch are dated before goods that had already gone out or come back when bill {bill} of {billDate} was entered.',
-    vi: 'Lô này có {count} chứng từ có ngày trước ngày xuất hoặc trả lại của hàng đã ghi sổ khi nhập hóa đơn {bill} ngày {billDate}.',
+    vi: 'Lô này có {count} chứng từ có ngày trước ngày của lần xuất hoặc trả lại hàng đã ghi sổ trước khi nhập hóa đơn {bill} ngày {billDate}.',
     pl: 'Dokumenty z tego pakietu z datą wcześniejszą niż wydanie lub zwrot towaru zapisane już przy wprowadzaniu faktury {bill} z {billDate}: {count}.',
   },
 };
@@ -218,12 +218,12 @@ const FIRST: OneOrMany = {
 const PASSED_WAITS: OneOrMany = {
   one: {
     en: 'This document is dated {date}, before goods that have already gone out or come back. Bill {bill} of {billDate} comes earlier in this batch. Have your agent request the batch again, with this document before the bill. Otherwise the cost of this document, or of later sales of these goods, can be wrong.',
-    vi: 'Chứng từ này có ngày {date}, trước ngày xuất hoặc trả lại của hàng đã nhập trước đó. Hóa đơn {bill} ngày {billDate} lại đứng trước trong lô này. Hãy yêu cầu trợ lý AI gửi lại lô, xếp chứng từ này trước hóa đơn. Nếu không, giá vốn của chứng từ này, hoặc của các lần bán sau của hàng này, có thể sai.',
+    vi: 'Chứng từ này có ngày {date}, trước ngày của lần xuất hoặc trả lại hàng đã ghi sổ trước đó. Hóa đơn {bill} ngày {billDate} lại đứng trước trong lô này. Hãy yêu cầu trợ lý AI gửi lại lô, xếp chứng từ này trước hóa đơn. Nếu không, giá vốn của chứng từ này, hoặc của các lần bán sau của hàng này, có thể sai.',
     pl: 'Ten dokument ma datę {date}, wcześniejszą niż zapisane już wydanie lub zwrot towaru. Faktura {bill} z {billDate} jest w tym pakiecie przed nim. Poproś agenta AI o ponowne zgłoszenie pakietu z tym dokumentem przed fakturą. W przeciwnym razie koszt tego dokumentu albo późniejszej sprzedaży tego towaru może być błędny.',
   },
   many: {
     en: '{count} documents of this batch are dated before goods that have already gone out or come back. Bill {bill} of {billDate} comes earlier in this batch. Have your agent request the batch again, with these documents before the bill. Otherwise the cost of these documents, or of later sales of these goods, can be wrong.',
-    vi: 'Lô này có {count} chứng từ có ngày trước ngày xuất hoặc trả lại của hàng đã nhập trước đó. Hóa đơn {bill} ngày {billDate} lại đứng trước trong lô này. Hãy yêu cầu trợ lý AI gửi lại lô, xếp các chứng từ này trước hóa đơn. Nếu không, giá vốn của các chứng từ này, hoặc của các lần bán sau của hàng này, có thể sai.',
+    vi: 'Lô này có {count} chứng từ có ngày trước ngày của lần xuất hoặc trả lại hàng đã ghi sổ trước đó. Hóa đơn {bill} ngày {billDate} lại đứng trước trong lô này. Hãy yêu cầu trợ lý AI gửi lại lô, xếp các chứng từ này trước hóa đơn. Nếu không, giá vốn của các chứng từ này, hoặc của các lần bán sau của hàng này, có thể sai.',
     pl: 'Dokumenty z tego pakietu z datą wcześniejszą niż zapisane już wydanie lub zwrot towaru: {count}. Faktura {bill} z {billDate} jest w tym pakiecie przed nimi. Poproś agenta AI o ponowne zgłoszenie pakietu z tymi dokumentami przed fakturą. W przeciwnym razie koszt tych dokumentów albo późniejszej sprzedaży tego towaru może być błędny.',
   },
 };

@@ -30,6 +30,7 @@ import { storedCalendarDate } from 'utils/dates';
 import { goneByRule, hasOtherBill } from './billInParts';
 import { PostedNotes, postedAt } from './receiptBilling';
 import {
+  addIssuedAmount,
   receiptDiscountParts,
   receiptDiscountPerUnit,
   receivedNotBilledAccount,
@@ -39,17 +40,21 @@ import { debitNotesLess } from './receiptDiscountCorrection';
 import { keptGoods } from './keptVat';
 import type { OutPart } from './keptVat';
 import { withNeverBilled } from './neverBilledBack';
+import { lessSwapped, storedSwaps } from './noteSwaps';
 import { outOf, stockPlace } from './receiptEvents';
 import { sameTarget, unitsGone } from './receiptUnits';
 import type { IssuedAmount, UnitsOut } from './receiptUnits';
 import { postedBefore } from './stockOrder';
 import {
   decimalsOf,
+  isSwap,
   parseLots,
   receiptRatesOf,
+  valuationMethodOf,
   valuedEntries,
 } from './valuation';
 import type { ValuedEntry } from './valuation';
+import { ValuationMethod } from './types';
 
 const LAST_DAY = '9999-12-31';
 const round = (n: number) => Math.round(n * 1e6) / 1e6;
@@ -545,7 +550,17 @@ async function goodsReturns(
           receipt,
           invoice: r.name,
           note: false,
-          parts: await returnParts(fyo, r.name, receipt, created, rows),
+          parts: await returnParts(
+            fyo,
+            r.name,
+            receipt,
+            created,
+            // Issue 337: those are read by themselves (`swapsOnSales`).
+            lessSwapped(
+              rows,
+              await storedSwaps(await fyo.doc.getDoc(type, r.name))
+            )
+          ),
         }),
       };
     });
@@ -572,6 +587,7 @@ async function returnParts(
       referenceName: name,
     },
   })) as Record<string, string | null>[]) {
+    if (isSwap(parseLots(e.lots))) continue;
     const key = `${e.item!}\u0000${e.batch ?? ''}`;
     const never = (parseLots(e.lots) ?? []).reduce(
       (a, l) => a + (l.never ?? 0),
@@ -747,6 +763,50 @@ async function documentsOf(
         ...(p.outs ? { outs: p.outs } : {}),
       }));
 
+  const average = valuationMethodOf(fyo) === ValuationMethod.MovingAverage;
+  /**
+   * Issue 337: at average cost several lines of a bill for the same goods are
+   * for the same units, those without VAT too: one part for all of them. Not
+   * where a bill from before that put each line on units of its own.
+   */
+  const mixedLines = (
+    bill: Invoice,
+    parts: Awaited<ReturnType<typeof receiptDiscountParts>>
+  ): Posted['parts'] => {
+    const units = new Map<string, number[]>();
+    for (const l of bill.items ?? []) {
+      if (l.account !== account) continue;
+      const key = keyOf(String(l.item ?? ''), (l.batch as string) || '');
+      const n = Math.abs(Number(l.quantity ?? 0));
+      units.set(key, [...(units.get(key) ?? []), n]);
+    }
+    const out: Posted['parts'] = [];
+    for (const [key, lines] of units) {
+      const its = parts.filter((p) => keyOf(p.item, p.batch) === key);
+      if (lines.length < 2 || !its.length || its.some((p) => p.outs)) continue;
+      if (!its.some((p) => p.named) && its.some((p) => p.left)) continue;
+      const sum = (of: (p: typeof its[number]) => Money) =>
+        its.reduce((a, p) => a.add(of(p)), fyo.pesa(0));
+      const [sold, all] = [sum((p) => p.sold), sum((p) => p.discount)];
+      if (sold.isZero() || all.isZero()) continue;
+      const issued: IssuedAmount[] = [];
+      for (const x of its.flatMap((p) => p.issued ?? []))
+        addIssuedAmount(issued, { ...x });
+      out.push({
+        key,
+        item: its[0].item,
+        units: round(
+          (lines.reduce((a, n) => a + n, 0) * sold.float) / all.float
+        ),
+        amount: sold.neg(),
+        ...wentTo({ issued, made: its.flatMap((p) => p.made ?? []) }, (m) =>
+          m.neg()
+        ),
+      });
+    }
+    return out;
+  };
+
   const out: Found[] = mine
     .filter((i) => candidates.has(i.name))
     .map((i) => ({
@@ -770,8 +830,13 @@ async function documentsOf(
           invoice: i.returnAgainst || i.name,
           note: Boolean(i.returnAgainst),
         };
-        if (!head.note)
-          return { ...head, parts: billParts(await notesRead.bill(doc)) };
+        if (!head.note) {
+          const parts = await notesRead.bill(doc);
+          const mixed = average ? mixedLines(doc, parts) : [];
+          const keys = new Set(mixed.map((p) => p.key));
+          const others = parts.filter((p) => !keys.has(keyOf(p.item, p.batch)));
+          return { ...head, parts: [...mixed, ...billParts(others)] };
+        }
         const back = await notesRead.parts(doc);
         return {
           ...head,

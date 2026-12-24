@@ -96,6 +96,12 @@ export interface ReceiptDiscount {
    * amount. It is for units that no return took back.
    */
   carried?: string;
+  /**
+   * Issue 337: a debit note for another line of the bill than the one whose
+   * goods Pacioli sent back, or a goods return after such a note: what the
+   * goods kept, sold or used cost more, or less (signed).
+   */
+  otherLine?: string;
   rows: {
     item: string;
     location: string;

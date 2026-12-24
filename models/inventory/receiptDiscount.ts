@@ -42,7 +42,7 @@ import {
   receiptRatesOf,
   valuationMethodOf,
 } from './valuation';
-import type { LotLeft, LotPart, UnitsAt } from './valuation';
+import type { LotLeft, LotPart, UnitsAt, SwapMark } from './valuation';
 import {
   billUnits,
   EVERY_DAY,
@@ -354,6 +354,10 @@ export interface ReceiptDiscountPart {
   fill?: { units: number; amount: Money };
   /** Issue 346: `inStock`, by which units of the lot it is on. */
   placed?: PlacedAmount[];
+  /** Of a posted bill: read from stock entries that name its line. */
+  named?: boolean;
+  /** Issue 337: of a debit note that moves value between lines' goods. */
+  swap?: SwapMark;
 }
 
 /** Issue 346: `units` are those billed; `at` says which, first in, first out. */
@@ -445,8 +449,23 @@ export async function receiptDiscountParts(
   // Issue 330: what a cancelled bill of it left short. Not for a correction.
   const kept =
     opts.storedIn || opts.less ? null : await keptVat(fyo, receipt, invoice);
-  if (kept?.at.size) withoutVat(invoice, kept, lines);
+  if (kept?.at.size)
+    withoutVat(invoice, new Set([...kept.at.keys()].map(itemOf)), lines);
   if (!lines.length) return [];
+  // Issue 337: a line without VAT or discount is for units too, beside one of
+  // the same goods with some. A posted bill's entries name their line then.
+  const plain = new Set<string>();
+  if (
+    !opts.storedIn &&
+    !opts.less &&
+    (opts.asOf || !(invoice.submitted || invoice.cancelled))
+  )
+    for (const x of withoutVat(
+      invoice,
+      new Set(lines.map((l) => l.item)),
+      lines
+    ))
+      plain.add(x);
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceiptItem, {
     fields: ['item', 'location', 'batch', 'quantity', 'idx'],
     filters: { parent: receipt },
@@ -580,6 +599,7 @@ export async function receiptDiscountParts(
   }
 
   // Issue 346: beside another bill of these goods, on units it isn't for.
+  // Issue 337: and beside another line, first in, first out.
   const beside = opts.less
     ? new Map<number, ReceiptDiscountPart[]>()
     : await partsBesideBills(
@@ -616,13 +636,20 @@ export async function receiptDiscountParts(
       schemaName: invoice.schemaName,
       name: invoice.name,
     });
-    for (const line of lines) {
+    // Issue 337: those with nothing to put anywhere last, they take no `off`.
+    const isPlain = (l: ReceiptLineDiscount) =>
+      plain.has(l.item) && l.discount.isZero() && !l.raised;
+    for (const line of [
+      ...lines.filter((l) => !isPlain(l)),
+      ...lines.filter(isPlain),
+    ]) {
       const batch = (invoice.items?.[line.index]?.batch as string) || '';
       const s = billing.get(`${line.item}\u0000${batch}`);
       if (!s) continue;
       const now = billUnits(fyo, s, Math.abs(line.quantity));
       if (now.beyond) beyond.set(line.index, now.beyond);
-      if (now.noted) noted.set(line.index, { units: now.noted, off: now.off });
+      if (now.noted && !isPlain(line))
+        noted.set(line.index, { units: now.noted, off: now.off });
     }
   }
   /** What stays on 3389 for `most` units of a line: those noted, first. */
@@ -636,6 +663,8 @@ export async function receiptDiscountParts(
     return off;
   };
   // Issues 287, 302: it follows the units that left the receipt's lot.
+  const isFifo = valuationMethodOf(fyo) === 'FIFO';
+  const shared = sharing(parts.filter((p) => !byKept.has(p)));
   const follow = await unitsGone(fyo, receipt, items, opts.asOf);
   // Issue 343: and what debit notes took off goes back where they took it.
   const lowered = opts.asOf
@@ -643,12 +672,11 @@ export async function receiptDiscountParts(
     : await loweredByNotes(fyo, receipt, items, follow, invoice.name);
   const since = lowered && goneSince(follow, lowered);
   const moved: ReceiptDiscountPart[] = [];
-  const shared =
-    valuationMethodOf(fyo) === 'FIFO'
-      ? sharing(parts.filter((p) => !byKept.has(p)))
-      : new Set<ReceiptDiscountPart>();
-  if (shared.size) {
-    // The first of them left first: what is there has the last line's part.
+  const isNamed = (p: ReceiptDiscountPart) =>
+    shared.has(p) || plain.has(p.item);
+  if (isFifo && shared.size) {
+    // Where it isn't told which units left (else partsBesideBills has them):
+    // the first left first, so what is there has the last line's part.
     const last = [...shared].reverse();
     parts.forEach((p, i) => {
       if (shared.has(p)) parts[i] = last.shift()!;
@@ -657,12 +685,8 @@ export async function receiptDiscountParts(
   const lastUnits = unitsFromEnd(
     new Map(lots.map((x) => [keyOf(x.item, x.location, x.batch), x.runs]))
   );
-  for (const [i, p] of parts.entries()) {
-    const own = byKept.get(p);
-    if (own) {
-      parts[i] = own;
-      continue;
-    }
+  /** Its units in stock, on others' stock or gone, and what each has of it. */
+  const placePart = (p: ReceiptDiscountPart) => {
     const key = keyOf(p.item, p.location, p.batch);
     const there = Math.max(0, left.get(key) ?? 0);
     p.left = Math.min(p.units, there);
@@ -686,7 +710,7 @@ export async function receiptDiscountParts(
       there.inStock = there.inStock.sub(there.back);
       moved.push(there);
     }
-    if (!p.units) continue;
+    if (!p.units) return;
     p.inStock = p.left
       ? round(p.discount.mul(String(p.left)).div(String(p.units)))
       : zero;
@@ -709,9 +733,13 @@ export async function receiptDiscountParts(
     const away = keepNoted(p.index, rest);
     p.inStock = p.inStock.sub(here);
     p.sold = p.sold.sub(away);
-    if (shared.has(p) && p.left)
+    if (isNamed(p) && p.left)
       p.placed = [
-        { units: p.left, amount: p.inStock, at: lastUnits(key, p.left) },
+        {
+          units: p.left,
+          amount: p.inStock,
+          ...(isFifo ? { at: lastUnits(key, p.left) } : {}),
+        },
       ];
     p.back = p.back.add(here).add(away);
     const itemAndBatch = `${p.item}\u0000${p.batch}`;
@@ -736,10 +764,61 @@ export async function receiptDiscountParts(
     }
     if (issued.length) p.issued = issued;
     if (made.length) p.made = made;
+  };
+  const done = new Set<ReceiptDiscountPart>();
+  for (const [i, p] of parts.entries()) {
+    const own = byKept.get(p);
+    if (own) parts[i] = own;
+    if (own || done.has(p)) continue;
+    // Issue 337: at average cost the lines' units are mixed, so each line is
+    // for its share of the units in every place.
+    const key = keyOf(p.item, p.location, p.batch);
+    const mixed =
+      !isFifo && shared.has(p)
+        ? parts.filter(
+            (x) => shared.has(x) && keyOf(x.item, x.location, x.batch) === key
+          )
+        : [];
+    if (mixed.length < 2 || mixed.some((x) => noted.has(x.index))) {
+      placePart(p);
+      continue;
+    }
+    // Each line is placed as if it were for all units, then has its share of
+    // them: only the units are rounded, by a millionth, never the amounts. All
+    // that placing one changes is put back for the next; not `since`, which is
+    // for noted units only (left out above), nor `lastUnits` (FIFO's).
+    const all = units(mixed.reduce((a, x) => a + x.units, 0));
+    const gone = mixed.reduce((a, x) => a + (beyond.get(x.index) ?? 0), 0);
+    const counts = [follow, lowered].flatMap((g) =>
+      [g?.issued, g?.made].flatMap(
+        (m): { units: number }[] => m?.get(`${p.item}\u0000${p.batch}`) ?? []
+      )
+    );
+    const before = {
+      left: left.get(key) ?? 0,
+      moved: follow.moved.map((x) => x.left),
+      counts: counts.map((x) => x.units),
+    };
+    for (const x of mixed) {
+      done.add(x);
+      left.set(key, before.left);
+      follow.moved.forEach((m, j) => (m.left = before.moved[j]));
+      counts.forEach((c, j) => (c.units = before.counts[j]));
+      const share = x.units / all;
+      const from = moved.length;
+      x.units = all;
+      beyond.set(x.index, gone);
+      placePart(x);
+      for (const y of [x, ...moved.slice(from)]) {
+        y.units = units(y.units * share);
+        y.left = units(y.left * share);
+        if (y.left) y.placed = [{ units: y.left, amount: y.inStock }];
+      }
+    }
   }
   return [
     ...parts.filter((p) => p.units && !isEmpty(p)),
-    ...moved,
+    ...moved.filter((p) => !isEmpty(p)),
     ...[...beside.values()].flat().filter((p) => p.units && !isEmpty(p)),
   ];
 }
@@ -760,20 +839,26 @@ export function addIssuedAmount(list: IssuedAmount[], x: IssuedAmount): void {
 const isEmpty = (p: ReceiptDiscountPart) =>
   p.discount.isZero() && !p.raised && !p.outs;
 
-/** Issue 330: a bill without VAT or discount fills what is short as well. */
+const itemOf = (key: string) => key.split('\u0000')[0];
+
+/**
+ * Adds the bill's lines of `items` that have neither VAT nor a discount to
+ * `lines`; the items that had some. Issue 330: they fill what is short, too.
+ */
 function withoutVat(
   invoice: Invoice,
-  kept: KeptVat,
+  items: Set<string>,
   lines: ReceiptLineDiscount[]
-): void {
+): Set<string> {
   const { fyo } = invoice;
   const zero = fyo.pesa(0);
   const account = receivedNotBilledAccount(fyo);
-  const items = new Set([...kept.at.keys()].map((k) => k.split('\u0000')[0]));
+  const added = new Set<string>();
   for (const [index, l] of (invoice.items ?? []).entries()) {
     const item = String(l.item ?? '');
     if (l.account !== account || !items.has(item)) continue;
     if (lines.some((x) => x.index === index)) continue;
+    added.add(item);
     lines.push({
       index,
       row: String(l.name ?? ''),
@@ -787,6 +872,7 @@ function withoutVat(
     });
   }
   lines.sort((a, b) => a.index - b.index);
+  return added;
 }
 
 /** Issue 330: whether the posted bill's stock entries are those of `parts`. */
@@ -848,6 +934,7 @@ function readByLine(
     const isOwn = l.source === own;
     if (!lines.has(first.row)) {
       lines.add(first.row);
+      first.named = true;
       for (const p of its.slice(1)) {
         first.units = units(first.units + p.units);
         first.discount = first.discount.add(p.discount);
@@ -882,7 +969,7 @@ function readByLine(
 
 /**
  * Issue 346: parts of several lines of one bill for the same goods in the same
- * place, first in, first out: each is for units of its own.
+ * place. First in, first out, each is for units of its own.
  */
 function sharing(parts: ReceiptDiscountPart[]): Set<ReceiptDiscountPart> {
   const key = (p: ReceiptDiscountPart) => placeKey(p.item, p.location, p.batch);
@@ -1624,7 +1711,7 @@ function lotPartOf(p: ReceiptDiscountPart, r: PlacedAmount): LotPart {
     quantity: there,
     ...(r.at ? { at: r.at } : {}),
     ...(there === r.units ? {} : { billed: r.units }),
-    line: p.row,
+    ...(p.swap ? { swap: p.swap } : { line: p.row }),
   };
 }
 
@@ -1634,10 +1721,11 @@ function lotPartOf(p: ReceiptDiscountPart, r: PlacedAmount): LotPart {
  */
 export async function writeMadeStock(
   doc: Doc,
-  parts: { made?: MadeAmount[] }[],
+  parts: { made?: MadeAmount[]; swap?: SwapMark }[],
   signed: (amount: Money) => Money
 ): Promise<void> {
   const byLot = new Map<string, MadeAmount>();
+  const swap = parts.find((p) => p.swap)?.swap;
   for (const x of parts.flatMap((p) => p.made ?? [])) {
     const k = JSON.stringify([x.item, x.location, x.batch, x.lot]);
     const at = byLot.get(k);
@@ -1655,7 +1743,9 @@ export async function writeMadeStock(
         quantity: 0,
         rate: doc.fyo.pesa(0),
         value: signed(x.amount),
-        lots: JSON.stringify([{ source: x.lot, quantity: x.left }]),
+        lots: JSON.stringify([
+          { source: x.lot, quantity: x.left, ...(swap ? { swap } : {}) },
+        ]),
         referenceType: doc.schemaName,
         referenceName: doc.name,
       } as DocValueMap)

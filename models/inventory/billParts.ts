@@ -26,7 +26,8 @@
  * document's own; without it, as if none came before another by its date.
  */
 export type UnitEvent = { day?: string } & (
-  | { kind: 'in'; place: string; units: number }
+  | /** `price`: of each, as it came in. */
+  { kind: 'in'; place: string; units: number; price?: number }
   /** Sold, issued or used: `to` is the account, or the goods made of them. */
   | { kind: 'out'; place: string; units: number; to: string; by?: string }
   /** To another location: `to` is a new lot there, of this move only. */
@@ -55,6 +56,8 @@ export type UnitEvent = { day?: string } & (
       old?: boolean;
       /** The return's name. */
       of?: string;
+      /** At the units' own worth, not at the receipt's average price. */
+      atOwn?: boolean;
     }
   /**
    * Back to the supplier: units that a bill was for, with their part of it.
@@ -67,12 +70,23 @@ export type UnitEvent = { day?: string } & (
       units: number;
       apart?: boolean;
       noted?: boolean;
+      /** Issue 337: which units of the lot those `noted` were. */
+      at?: { units: number; behind: number; back?: string }[];
+      atOwn?: boolean;
     }
   /**
    * `of`: the bill's name. `again`: of its units, those that a debit note took
-   * off after they had gone.
+   * off after they had gone. `lines`: its lines for them, when it has several.
+   * `asked`: all units it is for, where some are for goods that had gone back.
    */
-  | { kind: 'bill'; units: number; of?: string; again?: number }
+  | {
+      kind: 'bill';
+      units: number;
+      of?: string;
+      again?: number;
+      asked?: number;
+      lines?: { row: string; units: number }[];
+    }
   /**
    * Issue 348: a debit note for units that are gone. `posted`: of a posted
    * one, how many it took off each account, and off goods made. Units still in
@@ -222,7 +236,7 @@ export class BillParts {
       }
       case 'billedBack':
         this.addReceived(e.place, -e.units);
-        if (e.noted) this.takeNoted(e.place, e.units);
+        if (e.noted) this.takeNoted(e.place, e.units, e.at);
         else this.take(e.place, e.units, e.apart);
         this.billed = round(Math.max(0, this.billed - e.units));
         return null;
@@ -422,7 +436,33 @@ export class BillParts {
    * first. Where they have less, the goods left there are short of it, as the
    * stock's value is: they went back at what the note credited.
    */
-  private takeNoted(place: string, units: number) {
+  private takeNoted(
+    place: string,
+    units: number,
+    named?: { units: number; behind: number; back?: string }[]
+  ) {
+    if (named && !this.average) {
+      const runs = this.stock.get(place) ?? [];
+      const passed = new Map<string | undefined, number>();
+      const kept = [...runs].reverse().flatMap((r) => {
+        const end = passed.get(r.back) ?? 0;
+        const next = round(end + r.units);
+        passed.set(r.back, next);
+        const off = total(
+          named
+            .filter((x) => x.back === r.back)
+            .map((x) =>
+              Math.max(
+                0,
+                Math.min(next, x.behind + x.units) - Math.max(end, x.behind)
+              )
+            )
+        );
+        return off < r.units ? [{ ...r, units: round(r.units - off) }] : [];
+      });
+      this.stock.set(place, kept.reverse());
+      return;
+    }
     if (!this.average) {
       const runs = this.stock.get(place) ?? [];
       const rest = runs.filter((r) => !(r.billed > 0));
