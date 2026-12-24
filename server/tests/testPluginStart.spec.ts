@@ -421,7 +421,8 @@ async function launchUp(
     let exited = false;
     void run.exit.then(() => (exited = true));
     const mine = `[pacioli] listening on ${base}`;
-    for (let i = 0; i < 1200 && !exited && !run.output().includes(mine); i++)
+    // A slow machine needed more than 120 s: `launch` stops it at `timeoutMs`.
+    while (!exited && !run.output().includes(mine))
       await new Promise((r) => setTimeout(r, 100));
     if (!run.output().includes(mine)) {
       if (exited && /EADDRINUSE/.test(run.output()) && attempt < 3) continue;
@@ -881,7 +882,7 @@ test('#68 (lead r99): the approver-key alert closes on a key the launcher made, 
     // The server says when it listens (server/index.ts); then one health
     // read, not a 500 ms poll.
     const up =
-      (await until(/\[pacioli\] listening on /, 120_000)) &&
+      (await until(/\[pacioli\] listening on /, 300_000)) &&
       (await get(`${base}/api/health`).catch(() => ({ status: 0 }))).status ===
         200;
     const key = fs.readFileSync(keyFile(dir), 'utf8').trim();
