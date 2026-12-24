@@ -90,6 +90,30 @@ test('issue 360: each kind of key signs, and says what kind of passkey it is', (
   t.end();
 });
 
+test('issue 360: the code and its key stay what they are', (t) => {
+  // Worked out apart from Pacioli: whoever has a code on paper needs these.
+  const code = Buffer.from('000102030405060708090a0b0c0d0e0f', 'hex');
+  t.equal(writeCode(code), '000G4-0R40M-30E20-9185G-R38E1-Y');
+  t.equal(
+    recoveryPublicKey(code, 'chain-1'),
+    'MCowBQYDK2VwAyEACt3M6nZSGWXWD8472Kb58ZJd9HjVUbH3QhviNU6Nkb0'
+  );
+  t.end();
+});
+
+test('issue 360: a signature has no key in its data', (t) => {
+  const { device, expected, challenge } = ceremony();
+  const flags = PRESENT | VERIFIED | 64;
+  t.deepEqual(
+    checkAssertion(
+      device.sign({ challenge, flags, more: Buffer.alloc(9) }),
+      expected
+    ),
+    { ok: false, why: 'MALFORMED' }
+  );
+  t.end();
+});
+
 test('issue 360: whatever is not exactly this statement is refused', (t) => {
   const { device, random, statement, expected, challenge } = ceremony();
   const good = device.sign({ challenge });
@@ -313,6 +337,8 @@ test('issue 360: a passkey registered with the code can be checked for good', (t
   const device = new Device();
   const statement: RecoveredPasskeyStatement = {
     v: 'passkey-recovered-1',
+    follows: 'f'.repeat(64),
+    recoveryKey: key,
     chain: CHAIN,
     rpId: RP_ID,
     newPasskey: device.key.credentialId,

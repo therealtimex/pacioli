@@ -91,7 +91,7 @@ export function challengeFor(random: Buffer, statement: object): Buffer {
   return Buffer.concat([random, statementHash(statement)]);
 }
 
-const same = (a: Buffer, b: Buffer) =>
+export const same = (a: Buffer, b: Buffer) =>
   a.length === b.length && timingSafeEqual(a, b);
 
 interface AuthenticatorData {
@@ -129,7 +129,7 @@ interface ClientData {
   origin: string;
 }
 
-function readClientData(data: Buffer): ClientData | null {
+export function readClientData(data: Buffer): ClientData | null {
   try {
     const c = JSON.parse(
       new TextDecoder('utf-8', { fatal: true }).decode(data)
@@ -201,6 +201,8 @@ export function checkAssertion(
     return no('MALFORMED');
   const publicKey = readPublicKey(key.publicKey, key.algorithm);
   if (!publicKey) return no('BAD_KEY');
+  // Only the answer to a registration has a key in it.
+  if (data[32] & 64) return no('MALFORMED');
 
   const challenge = fromBase64url(page.challenge);
   if (
@@ -231,6 +233,45 @@ export function checkAssertion(
   if (!holds) return no('BAD_SIGNATURE');
   const { signCount, backupEligible, backupState } = authenticator;
   return { ok: true, signCount, backupEligible, backupState };
+}
+
+/** A page of the passkeys' name: that domain itself, or one below it. */
+function pageOf(origin: string, rpId: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(origin);
+    return (
+      (protocol === 'https:' || hostname === 'localhost') &&
+      (hostname === rpId || hostname.endsWith(`.${rpId}`))
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The same for a signature from the company file, long after. The random
+ * bytes are used up by then and the address may be another one, so both are
+ * taken from what was signed. That it was asked for then, and only once, was
+ * checked when it came in.
+ */
+export function checkStoredAssertion(
+  assertion: unknown,
+  { key, statement, rpId }: Pick<Expected, 'key' | 'statement' | 'rpId'>
+): PasskeyResult {
+  const a = (assertion ?? {}) as PasskeyAssertion;
+  const client = fromBase64url(a.clientDataJSON);
+  const page = client && readClientData(client);
+  const challenge = page && fromBase64url(page.challenge);
+  if (!page || !challenge) return no('MALFORMED');
+  if (challenge.length !== 2 * RANDOM_BYTES) return no('OTHER_STATEMENT');
+  if (!pageOf(page.origin, rpId)) return no('OTHER_ORIGIN');
+  return checkAssertion(a, {
+    key,
+    statement,
+    rpId,
+    origin: page.origin,
+    random: challenge.subarray(0, RANDOM_BYTES),
+  });
 }
 
 /**

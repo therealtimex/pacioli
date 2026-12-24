@@ -72,16 +72,29 @@ export type ChangeStatement = Common & {
   payloadHash?: string;
 };
 
-/** The first passkey signs itself, the chain and the recovery code's key. */
+/**
+ * What changes who can sign is a link of one chain: `follows` is the SHA-256
+ * (hex) of the statement of the link before it. So the order is signed too,
+ * and rests neither on times nor on the numbers of rows.
+ */
+interface Link extends Common {
+  follows: string;
+}
+
+/**
+ * The first passkey signs itself, the chain and the recovery code's key. It
+ * follows nothing, or the NextChainStatement that named it.
+ */
 export interface FirstPasskeyStatement extends Common {
   v: 'passkey-first-1';
+  follows: string | null;
   publicKey: string;
   algorithm: number;
   recoveryKey: string;
 }
 
 /** A passkey that counts adds another one; `newPasskey` is that one's id. */
-export interface AddedPasskeyStatement extends Common {
+export interface AddedPasskeyStatement extends Link {
   v: 'passkey-added-1';
   newPasskey: string;
   publicKey: string;
@@ -90,8 +103,40 @@ export interface AddedPasskeyStatement extends Common {
   addedFor: string;
 }
 
+/**
+ * A passkey that counts ends its chain in this company file and names the
+ * first passkey of the next one: for a copy that is used as a company of its
+ * own. The new passkey signs a FirstPasskeyStatement too, as every first one.
+ */
+export interface NextChainStatement extends Link {
+  v: 'passkey-chain-1';
+  nextChain: string;
+  newPasskey: string;
+  publicKey: string;
+  algorithm: number;
+}
+
+/** An owner's passkey that counts ends another one, or itself. */
+export interface RevokedPasskeyStatement extends Link {
+  v: 'passkey-revoked-1';
+  revoked: string;
+}
+
+/**
+ * Two links follow the same one, and a passkey from before them says which
+ * branch stays. It follows the last link of that branch.
+ */
+export interface SettledForkStatement extends Link {
+  v: 'passkey-fork-settled-1';
+  /** The link that the branches follow. */
+  forkAt: string;
+  /** The first link of the branch that stays, and of each other one. */
+  kept: string;
+  setAside: string[];
+}
+
 /** A passkey that counts makes the next recovery code. */
-export interface NewCodeStatement extends Common {
+export interface NewCodeStatement extends Link {
   v: 'recovery-code-1';
   recoveryKey: string;
   /** The code before it, and when it stopped working. */
@@ -105,6 +150,9 @@ export interface NewCodeStatement extends Common {
  */
 export interface RecoveredPasskeyStatement {
   v: 'passkey-recovered-1';
+  follows: string;
+  /** The public key of the code that signs this. */
+  recoveryKey: string;
   chain: string;
   rpId: string;
   newPasskey: string;
