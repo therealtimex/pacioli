@@ -9,9 +9,10 @@ import { createSubAccount } from 'models/baseModels/Account/accountCode';
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
-import { handleApprovalsRequest } from '../approverHttp';
+import { handleApprovalsRequest, shownStatusOf } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { StaleCause, staleCauseWords } from '../staleCause';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
 type Any = any;
@@ -198,6 +199,20 @@ for (const [cause, make] of Object.entries(CASES)) {
       t.equal(causeOf(view), cause, `${kind}: the page says it`);
       const no = await decide(id, 'approve');
       t.ok(no.status >= 400, `${kind}: approving is refused (${no.status})`);
+      if (cause !== 'the money is gone') {
+        const { code, error: message, details } = no.payload;
+        t.deepEqual(
+          [no.status, code],
+          [409, 'APPROVAL_STALE'],
+          `${kind}: as before`
+        );
+        t.ok(
+          message.includes(staleCauseWords(cause as StaleCause)) &&
+            !/ changed after approval|: changed[ ,)]/.test(message),
+          `${kind}: with the cause: ${message as string}`
+        );
+        t.equal((details.notCurrent?.[0] ?? details).staleCause, cause, kind);
+      }
       const after = (await page(id))[batch ? 'batch' : 'approval'];
       t.equal(after.status, 'pending', `${kind}: nothing was approved`);
       const yes = await decide(id, 'reject');
@@ -225,6 +240,64 @@ for (const [cause, make] of Object.entries(CASES)) {
     }
   });
 }
+
+test('354: a batch in the list, and an entry after one that can’t post', async (t) => {
+  const row = async (id: string) => {
+    const r = await listed(id);
+    return [
+      shownStatusOf(r),
+      (r.notCurrent ?? []).map((n: Any) => [n.name, n.afterRefused ?? false]),
+      (r.staleCauses ?? []).map((c: Any) => [c.name, c.cause]),
+      'cantPost' in r,
+    ];
+  };
+  const usd = await dollars();
+  await post(await into(usd, 100, 25000));
+  const moved = await outOf(usd, 60);
+  const one = await askBatch([moved]);
+  t.deepEqual(await row(one), ['pending', [], [], false], 'nothing moved');
+  await post(await into(usd, 100, 26000));
+  t.deepEqual(
+    await row(one),
+    ['out-of-date', [[moved, false]], [[moved, 'ACCOUNT_RATE_MOVED']], false],
+    'nobody edited it: the list knows why'
+  );
+
+  // 100 there, 60 and 30 to go out; then 70 go out elsewhere.
+  const eur = await dollars();
+  await post(await into(eur, 100, 25000));
+  const names = [await outOf(eur, 60), await outOf(eur, 30)];
+  const two = await askBatch(names);
+  await post(await outOf(eur, 70));
+  const { batch } = await page(two);
+  t.deepEqual(
+    [
+      batch.cantPost.map((c: Any) => c.name),
+      batch.notCurrent.map((n: Any) => [n.name, n.status, n.afterRefused]),
+      batch.staleCauses,
+      batch.effectiveStatus,
+    ],
+    [[names[0]], [[names[1], 'changed', true]], undefined, 'stale'],
+    'the first can’t post; nobody touched the second'
+  );
+  t.deepEqual(
+    await row(two),
+    ['stale', [[names[1], true]], [], false],
+    'the list too; the page’s badge says that it can’t post'
+  );
+  t.ok((await decide(two, 'approve')).status >= 400, 'refused as before');
+  t.equal((await page(two)).batch.status, 'pending');
+
+  // The second somebody did edit.
+  const doc = await fyo.doc.getDoc(JE, names[1]);
+  await doc.setAndSync('userRemark', 'edited');
+  t.deepEqual(
+    await row(two),
+    ['stale', [[names[1], false]], [], false],
+    'an edit stays one'
+  );
+  t.end();
+});
 
 test('354: a rate that moved and an edit: no cause, on the page and in the list', async (t) => {
   const usd = await dollars();

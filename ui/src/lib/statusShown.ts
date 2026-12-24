@@ -16,6 +16,7 @@ export const ASKED_AGAIN_OVER = [
   'approved',
   'stale',
   'outOfDate',
+  'cantPost',
   'unverifiable',
 ];
 
@@ -28,9 +29,18 @@ export function shownStatus(r: {
    * out of date (lib/view approvalOutOfDate, batchOutOfDate): "Out of date".
    */
   outOfDate?: boolean;
+  /** Issue 354: it still covers all (lib/view batchCantPost): "Can't post". */
+  cantPost?: boolean;
 }): string {
   const e = r.effectiveStatus;
   const was = e && e !== r.status ? e : r.status;
-  const s = was === 'stale' && r.outOfDate ? 'outOfDate' : was;
+  const s =
+    was !== 'stale'
+      ? was
+      : r.outOfDate
+      ? 'outOfDate'
+      : r.cantPost
+      ? 'cantPost'
+      : was;
   return r.askedAgainAs && ASKED_AGAIN_OVER.includes(s) ? 'askedAgain' : s;
 }

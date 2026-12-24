@@ -2378,10 +2378,21 @@ interface StaleWhy {
   closingStale?: unknown;
   /** task d113: a cooperative's income distribution out of date. */
   distributionStale?: unknown;
-  notCurrent?: { status: string }[];
+  notCurrent?: {
+    schemaName?: string;
+    name?: string;
+    status: string;
+    afterRefused?: boolean;
+  }[];
+  /** Issue 354: a batch's, by document. */
+  staleCauses?: { schemaName: string; name: string; cause: string }[];
   /** Issue 354: a proven cause; two of them say nobody edited the draft. */
   staleCause?: string;
 }
+
+/** Issue 354: the causes that say nobody edited the draft. */
+const isUnedited = (cause: string | undefined) =>
+  cause === 'ASKED_BEFORE_NUMBERS' || cause === 'ACCOUNT_RATE_MOVED';
 
 /**
  * core r128 (Product/UX S4 on ui r167): stale only through a year-end
@@ -2389,16 +2400,27 @@ interface StaleWhy {
  * matches, posts the same and kept its prices, with `closingStale`; a
  * batch whose every out-of-date item is a close ('close out of date',
  * core r125b). Issue 354: and a single nobody edited, whose cause is known
- * (staleCause.ts). Anything else stale is "Changed since request".
+ * (staleCause.ts), or a batch of only such ones. Anything else stale is
+ * "Changed since request".
  */
 export function outOfDateOnly(r: StaleWhy): boolean {
+  // One after an entry that can't post is still covered: only a waiting
+  // batch's list has it, and its badge says "Can't post".
+  const out = r.notCurrent?.filter((i) => !i.afterRefused) ?? [];
   if (r.notCurrent?.length)
-    return r.notCurrent.every((i) => i.status === 'close out of date');
-  if (
-    r.staleCause === 'ASKED_BEFORE_NUMBERS' ||
-    r.staleCause === 'ACCOUNT_RATE_MOVED'
-  )
-    return true;
+    return (
+      out.length > 0 &&
+      out.every(
+        (i) =>
+          i.status === 'close out of date' ||
+          isUnedited(
+            r.staleCauses?.find(
+              (c) => c.schemaName === i.schemaName && c.name === i.name
+            )?.cause
+          )
+      )
+    );
+  if (isUnedited(r.staleCause)) return true;
   return (
     // task d113: an income distribution whose books moved is out of date
     // the same way (its rows are as requested; posting would refuse it).

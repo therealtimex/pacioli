@@ -256,7 +256,7 @@ import {
   assertExportPostable,
 } from 'models/regionalModels/in/exports';
 import { canonical } from './store';
-import { staleCause, StaleCause } from './staleCause';
+import { staleCause, StaleCause, staleCauseWords } from './staleCause';
 import {
   assertCredentialLive,
   credentialRevokedAt,
@@ -2175,11 +2175,22 @@ export async function describeBatch(
 
   // Issue 354: its entries in another currency posting would refuse now, and
   // why a document is no longer what the batch covers, where that is known.
-  const { refused: entriesRefused, causes } =
-    (options.checkDisabled ?? options.checkCurrent === true) &&
+  // The list asks why only for a batch that has such a document.
+  const isPage = options.checkDisabled ?? options.checkCurrent === true;
+  const why =
+    (isPage || stale?.some((n) => n.status === 'changed')) &&
     (batch.status === 'pending' || batch.status === 'approved')
       ? await refusedOrMoved(fyo, items, seen)
-      : { refused: new Map<string, EntryRefusal>(), causes: [] };
+      : null;
+  const entriesRefused =
+    (isPage && why?.refused) || new Map<string, EntryRefusal>();
+  const causes = why?.causes ?? [];
+  if (stale && why?.untouched.size)
+    stale = stale.map((n) =>
+      n.status === 'changed' && why.untouched.has(draftKey(n))
+        ? { ...n, afterRefused: true as const }
+        : n
+    );
 
   if (!options.checkCurrent) {
     // Issue 215: an approved batch is where Post would stop, as at a
@@ -3006,6 +3017,13 @@ type NotCurrentItem = {
    * posting would refuse (DISTRIBUTION_STALE), as a single approval's.
    */
   distributionStale?: DistributionStaleView;
+  /**
+   * Issue 354: still what was asked for; it reads as changed only because an
+   * entry before it can't be posted now. Display only.
+   */
+  afterRefused?: true;
+  /** Issue 354: why, in a refused decision, as a batch's `staleCauses`. */
+  staleCause?: StaleCause;
 };
 
 /**
@@ -3634,7 +3652,8 @@ const cantPostOf = (
  * refuse now, by item id, and the documents the batch no longer covers, where
  * the contents prove why. Only to show: no item's state, and so neither the
  * decision nor a discard, reads it. An entry that is refused posts nothing,
- * so the next ones don't count it. Reads only the documents either can be
+ * so the next ones don't count it, and one that still matches then is
+ * `untouched` (draftKey), though its state counts the refused one. Reads only the documents either can be
  * about, and up to such an entry takes those that `itemState` has loaded.
  */
 async function refusedOrMoved(
@@ -3644,7 +3663,9 @@ async function refusedOrMoved(
 ): Promise<{
   refused: Map<string, EntryRefusal>;
   causes: { schemaName: string; name: string; cause: StaleCause }[];
+  untouched: Set<string>;
 }> {
+  const untouched = new Set<string>();
   const refused = new Map<string, EntryRefusal>();
   const causes: { schemaName: string; name: string; cause: StaleCause }[] = [];
   const open = items
@@ -3672,14 +3693,16 @@ async function refusedOrMoved(
         continue;
       }
       const content = loaded?.content ?? approvalContent(doc, 'submit');
-      const cause = contentMatches(i, content)
+      const isMatch = contentMatches(i, content);
+      if (isMatch && refused.size) untouched.add(draftKey(i));
+      const cause = isMatch
         ? null
         : staleCause(i, content, await rowsUnchanged(fyo, i));
       if (cause) causes.push({ schemaName: i.schemaName, name: i.name, cause });
     }
     foreign.push(...rows);
   }
-  return { refused, causes };
+  return { refused, causes, untouched };
 }
 
 /** The invoices with a series or number that the batch's content lacks. */
@@ -3935,6 +3958,24 @@ export async function decideBatch(
         if (dist) notCurrent.push(distributionOutOfDate(i, dist));
       }
     }
+    // Issue 354: the causes the page names. Words only: it is refused as
+    // before, so what goes wrong here is no other refusal.
+    if (!returnsMoved && notCurrent.some((n) => n.status === 'changed')) {
+      const { causes } = await refusedOrMoved(fyo, items, new Map()).catch(
+        () => ({
+          causes: [] as {
+            schemaName: string;
+            name: string;
+            cause: StaleCause;
+          }[],
+        })
+      );
+      for (const n of notCurrent) {
+        const its = causes.find((c) => draftKey(c) === draftKey(n));
+        if (its && !n.einvoiceMoved && !n.directionCorrected)
+          n.staleCause = its.cause;
+      }
+    }
     // Issue 327: a till's coupon with too few uses left has its own way out:
     // asking again doesn't help, its limit does.
     const couponsShort = batch.till
@@ -3965,9 +4006,9 @@ export async function decideBatch(
             .slice(0, 5)
             .map(
               (n) =>
-                `${n.schemaName} ${n.name}: ${n.status}${
-                  n.pricingDrift ? ` (${n.pricingDrift.join('; ')})` : ''
-                }${
+                `${n.schemaName} ${n.name}: ${
+                  n.staleCause ? staleCauseWords(n.staleCause) : n.status
+                }${n.pricingDrift ? ` (${n.pricingDrift.join('; ')})` : ''}${
                   n.einvoiceMoved
                     ? ` (what its e-invoice prints moved: ${einvoiceMovedWords(
                         n.einvoiceMoved

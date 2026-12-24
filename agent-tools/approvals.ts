@@ -3103,24 +3103,44 @@ export async function decideApproval(
       documentContentOf(currentContent)?.einvoice
     );
     const direction = directionCorrected(approval, currentContent);
+    const returns = returnsMovedSentence(
+      await returnsMovedSince(doc, approval.requestedAt)
+    );
+    // Issue 354: the cause posting would name. Words only: it is refused.
+    const cause =
+      moved.length || direction || returns
+        ? null
+        : staleCause(
+            approval,
+            currentContent,
+            await savedBefore(
+              fyo,
+              approval.schemaName,
+              approval.name,
+              approval.requestedAt
+            )
+          );
     throw new AgentToolError(
       'APPROVAL_STALE',
-      `${approval.schemaName} ${
-        approval.name
-      } changed after approval ${id} was requested (requested content ${approval.contentHash.slice(
+      `${approval.schemaName} ${approval.name} ${
+        cause
+          ? `isn't what approval ${id} was requested for any more`
+          : `changed after approval ${id} was requested`
+      } (requested content ${approval.contentHash.slice(
         0,
         12
       )}…, now ${currentHash.slice(0, 12)}…).${einvoiceMovedSentence(
         moved
-      )}${directionCorrectedSentence(direction)}${returnsMovedSentence(
-        await returnsMovedSince(doc, approval.requestedAt)
-      )} Nothing was approved; the agent must request a new approval for the current content.`,
+      )}${directionCorrectedSentence(direction)}${returns}${
+        cause ? ` ${staleCauseWords(cause)}.` : ''
+      } Nothing was approved; the agent must request a new approval for the current content.`,
       {
         field: 'id',
         approvalContentHash: approval.contentHash,
         currentContentHash: currentHash,
         ...(moved.length ? { einvoiceMoved: moved } : {}),
         ...(direction ? { directionCorrected: direction } : {}),
+        ...(cause ? { staleCause: cause } : {}),
       }
     );
   }

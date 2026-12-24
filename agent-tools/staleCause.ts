@@ -23,7 +23,7 @@ const WORDS: Record<StaleCause, string> = {
   NUMBERS_NOT_COVERED:
     "The approval doesn't cover the VAT invoice's series and number: it was asked for before v0.4.49, or they were entered afterwards. Nothing else changed",
   ACCOUNT_RATE_MOVED:
-    "Nobody edited the document. A line without exchangeRate goes at its account's rate, and entries posted since the request changed that rate",
+    "Nobody edited the document. A line without exchangeRate goes at its account's rate, and entries posted or cancelled since the request changed that rate",
 };
 /** One or two sentences, without the last full stop. */
 export const staleCauseWords = (cause: StaleCause) => WORDS[cause];

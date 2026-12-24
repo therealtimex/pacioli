@@ -128,6 +128,7 @@ export default language({
     'status.partly-posted': 'Częściowo zaksięgowane',
     'status.stale': 'Zmienione od wniosku',
     'status.outOfDate': 'Nieaktualne',
+    'status.cantPost': 'Nie można zaksięgować',
     // r27: lapsed (lead's discard rule, master c7f83aff).
     // r39: unused approvals; an invoice's due date.
     'status.askedAgain': 'Poproszono ponownie',
@@ -1282,6 +1283,10 @@ export default language({
     'batch.unbalancedPartial':
       'Dokumenty ujęte częściowo: {count} (wymienione poniżej). Mogą wyjaśniać różnicę; sprawdź je.',
     'batch.partial': 'Ujęte częściowo',
+    'batch.notCovered':
+      'Nieobjęte już tym pakietem: {count}. Zatwierdzenie zostanie odrzucone; poproś agenta o ponowny wniosek.',
+    'batch.hasRefused':
+      'Jednego z zapisów w tym pakiecie nie można teraz zaksięgować, więc zatwierdzenie zostanie odrzucone. Otwórz pakiet, aby zobaczyć dlaczego.',
     'batch.notCurrent':
       'Dokumenty zmienione od wniosku: {count}. Zatwierdzenie zostanie odrzucone; poproś agenta o nowy wniosek.',
     'batch.closesStale': 'Nieaktualne zamknięcia roku: {count}.',
@@ -9979,7 +9984,7 @@ export default language({
     'staleCause.numbersNotCovered':
       'wniosek nie obejmuje serii i numeru faktury VAT. Złożono go przed wersją v0.4.49 albo wpisano je później.',
     'staleCause.accountRateMoved':
-      'nikt go nie edytował. Wiersz bez kursu jest liczony po kursie swojego konta, a zapisy zaksięgowane po złożeniu wniosku zmieniły ten kurs.',
+      'nikt go nie edytował. Wiersz bez kursu jest liczony po kursie swojego konta, a zapisy zaksięgowane lub anulowane po złożeniu wniosku zmieniły ten kurs.',
     'staleCause.askAgain':
       'Tego wniosku nie można już użyć. Agent może poprosić Cię ponownie.',
     'staleCause.askAgainBatch':

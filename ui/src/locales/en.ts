@@ -120,6 +120,7 @@ export default language({
     'status.partly-posted': 'Partly posted',
     'status.stale': 'Changed since request',
     'status.outOfDate': 'Out of date',
+    'status.cantPost': 'Can’t post',
     // r27: lapsed (lead's discard rule, master c7f83aff).
     // r39: unused approvals; an invoice's due date.
     'status.askedAgain': 'Asked again',
@@ -1167,6 +1168,10 @@ export default language({
     'batch.unbalancedPartial':
       'Documents summarised in part: {count} (listed below). They can explain a difference; check them.',
     'batch.partial': 'Summarised in part',
+    'batch.notCovered':
+      'No longer covered by this batch: {count}. Approving will be refused; ask the agent to request again.',
+    'batch.hasRefused':
+      'An entry in this batch can’t be posted now, so approving will be refused. Open the batch to see why.',
     'batch.notCurrent':
       'Documents changed since the request: {count}. Approving will be refused; ask the agent to request again.',
     'batch.closesStale': 'Year-end closes out of date: {count}.',
@@ -9470,7 +9475,7 @@ export default language({
     'staleCause.numbersNotCovered':
       'the request doesn’t cover the VAT invoice’s series and number. It was asked for before v0.4.49, or they were entered afterwards.',
     'staleCause.accountRateMoved':
-      'nobody edited it. A line without a rate goes at its account’s rate, and entries posted since the request changed that rate.',
+      'nobody edited it. A line without a rate goes at its account’s rate, and entries posted or cancelled since the request changed that rate.',
     'staleCause.askAgain':
       'This request can no longer be used. Your agent can ask you again.',
     'staleCause.askAgainBatch':

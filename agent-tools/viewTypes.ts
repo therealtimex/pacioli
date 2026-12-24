@@ -1887,6 +1887,11 @@ export interface BatchView {
     pricingDriftFacts?: DriftFactView[];
     /** core r125b (#118): status `close out of date` carries it. */
     closingStale?: ClosingStaleView;
+    /**
+     * Issue 354: still what was asked for: it reads as changed only because
+     * an entry before it can't be posted now (`cantPost`).
+     */
+    afterRefused?: true;
   }[];
   /**
    * Issue 327: a till session's coupons with fewer uses left than its waiting

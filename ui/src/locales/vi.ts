@@ -119,6 +119,7 @@ export default language({
     'status.partly-posted': 'Đã ghi sổ một phần',
     'status.stale': 'Đã thay đổi sau yêu cầu',
     'status.outOfDate': 'Đã lỗi thời',
+    'status.cantPost': 'Chưa ghi sổ được',
     // r27: lapsed (lead's discard rule, master c7f83aff).
     // r39: unused approvals; an invoice's due date.
     'status.askedAgain': 'Đã xin duyệt lại',
@@ -1127,6 +1128,10 @@ export default language({
     'batch.unbalancedPartial':
       '{count} chứng từ chỉ được tóm tắt một phần (xem bên dưới), có thể giải thích chênh lệch; hãy kiểm tra.',
     'batch.partial': 'Tóm tắt một phần',
+    'batch.notCovered':
+      'Số chứng từ lô này không còn áp dụng: {count}. Nếu duyệt sẽ bị từ chối; hãy đề nghị agent yêu cầu lại.',
+    'batch.hasRefused':
+      'Có bút toán trong lô này hiện không ghi sổ được nên nếu duyệt sẽ bị từ chối. Mở lô để xem lý do.',
     'batch.notCurrent':
       '{count} chứng từ đã thay đổi sau yêu cầu. Phê duyệt sẽ bị từ chối; hãy yêu cầu agent gửi lại.',
     'batch.closesStale': 'Bút toán kết chuyển đã lỗi thời: {count}.',
@@ -9273,7 +9278,7 @@ export default language({
     'staleCause.numbersNotCovered':
       'yêu cầu chưa bao gồm ký hiệu và số hóa đơn GTGT. Yêu cầu được lập trước bản v0.4.49, hoặc ký hiệu và số được nhập sau đó.',
     'staleCause.accountRateMoved':
-      'không ai sửa chứng từ. Dòng không ghi tỷ giá được tính theo tỷ giá của tài khoản, và các bút toán ghi sổ sau khi yêu cầu đã làm tỷ giá đó thay đổi.',
+      'không ai sửa chứng từ. Dòng không ghi tỷ giá được tính theo tỷ giá của tài khoản, và các bút toán ghi sổ hoặc bị hủy sau khi yêu cầu đã làm tỷ giá đó thay đổi.',
     'staleCause.askAgain':
       'Yêu cầu này không dùng được nữa. Agent có thể yêu cầu bạn duyệt lại.',
     'staleCause.askAgainBatch':

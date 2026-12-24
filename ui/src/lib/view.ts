@@ -486,6 +486,9 @@ const STALE_CAUSE_KEYS: Record<StaleCause, string> = {
   ACCOUNT_RATE_MOVED: 'staleCause.accountRateMoved',
 };
 export const staleCauseKey = (cause: StaleCause) => STALE_CAUSE_KEYS[cause];
+/** The causes that say nobody edited the document. */
+const isUnedited = (cause: StaleCause | undefined) =>
+  cause === 'ASKED_BEFORE_NUMBERS' || cause === 'ACCOUNT_RATE_MOVED';
 
 /**
  * r45 (agent-dev r42, master 5dce90ba): an unposted document that posts to
@@ -592,6 +595,8 @@ export interface Batch {
      * cooperative's income distribution posting would refuse, as facts.
      */
     distributionStale?: Approval['distributionStale'];
+    /** Issue 354: only because an entry before it can't be posted now. */
+    afterRefused?: true;
   }[];
   /** Issue 327: a till's coupons with too few uses left for its sales. */
   couponsShort?: {
@@ -1797,12 +1802,14 @@ export interface ClosingStale {
 }
 /**
  * A batch's not-current items that changed (not a close out of date; nor,
- * issue 327, one whose coupon alone is used up: `couponsShort` says that).
+ * issue 327, one whose coupon alone is used up: `couponsShort` says that; nor,
+ * issue 354, one after an entry that can't post: `cantPost` says that).
  */
 export const changedItems = (b: Pick<Batch, 'notCurrent' | 'couponsShort'>) =>
   (b.notCurrent ?? []).filter(
     (n) =>
       !n.closingStale &&
+      !n.afterRefused &&
       !(
         n.pricingDriftFacts?.length &&
         n.pricingDriftFacts.every(
@@ -1857,20 +1864,43 @@ export const approvalOutOfDate = (
 ) =>
   a.effectiveStatus === 'stale' &&
   // Issue 354: nobody edited it, and the server knows what moved.
-  (a.staleCause === 'ASKED_BEFORE_NUMBERS' ||
-    a.staleCause === 'ACCOUNT_RATE_MOVED' ||
+  (isUnedited(a.staleCause) ||
     // task d113: an income distribution out of date is out of date too.
     ((!!a.closingStale || !!a.distributionStale) &&
       a.current !== false &&
       !a.postsDifferently &&
       !a.pricingDrift?.length));
-/** ui r167: a batch stale only through year-end closes out of date. */
+/** Issue 354: a batch's changed items, less those whose cause is known. */
+export const changedOtherwise = (
+  b: Pick<Batch, 'notCurrent' | 'couponsShort' | 'staleCauses'>
+) =>
+  changedItems(b).filter(
+    (n) =>
+      !b.staleCauses?.some(
+        (c) => c.schemaName === n.schemaName && c.name === n.name
+      )
+  );
+/**
+ * ui r167: a batch stale only through year-end closes out of date; issue 354:
+ * or documents that nobody edited.
+ */
 export const batchOutOfDate = (
+  b: Pick<Batch, 'effectiveStatus' | 'notCurrent' | 'staleCauses'>
+) =>
+  b.effectiveStatus === 'stale' &&
+  (staleCloses(b).length > 0 || !!b.staleCauses?.length) &&
+  changedOtherwise(b).length === 0 &&
+  (b.staleCauses ?? []).every((c) => isUnedited(c.cause));
+/**
+ * Issue 354 (Product/UX): a batch that still covers all of its documents, and
+ * reads as stale only because one of them can't be posted now.
+ */
+export const batchCantPost = (
   b: Pick<Batch, 'effectiveStatus' | 'notCurrent'>
 ) =>
   b.effectiveStatus === 'stale' &&
-  staleCloses(b).length > 0 &&
-  changedItems(b).length === 0;
+  !!b.notCurrent?.length &&
+  b.notCurrent.every((n) => n.afterRefused);
 export const sinceSentence = (since: string) =>
   `${since.charAt(0).toUpperCase()}${since.slice(1)}${
     /[.!?]$/.test(since) ? '' : '.'
@@ -2032,6 +2062,10 @@ export interface ListRow {
    * list's cheap check, the same as the detail's), so approving would be refused.
    */
   notCurrent: number;
+  /** Issue 354: a pending batch: how many it no longer covers, cause known. */
+  notCovered: number;
+  /** Issue 354: a pending batch with an entry that can't be posted now. */
+  hasRefused: boolean;
   /**
    * ui r166: a pending batch's year-end closes out of date (core r125b);
    * ui r167: 1 for a pending single close out of date (core r126).
@@ -2042,6 +2076,8 @@ export interface ListRow {
    * out of date; its badge reads "Out of date", not "Changed since request".
    */
   outOfDate: boolean;
+  /** Issue 354: its badge reads "Can't post" (batchCantPost). */
+  cantPost?: boolean;
   /** Issue 354: a single's `staleCause`. */
   staleCause?: StaleCause;
   /** Its draft was discarded after a refused submit: it posts nothing. */
@@ -2076,10 +2112,21 @@ export function batchRow(b: Batch): ListRow {
     flags,
     notCurrent:
       b.status === 'pending'
-        ? (b.notCurrent ?? []).filter((n) => !n.closingStale).length
+        ? (b.notCurrent ?? []).filter(
+            (n) =>
+              !n.closingStale &&
+              !n.afterRefused &&
+              !b.staleCauses?.some(
+                (c) => c.schemaName === n.schemaName && c.name === n.name
+              )
+          ).length
         : 0,
+    notCovered: b.status === 'pending' ? b.staleCauses?.length ?? 0 : 0,
+    hasRefused:
+      b.status === 'pending' && !!b.notCurrent?.some((n) => n.afterRefused),
     closesStale: b.status === 'pending' ? staleCloses(b).length : 0,
     outOfDate: batchOutOfDate(b),
+    cantPost: batchCantPost(b),
     lapsed: isLapsed(b),
     askedAgainAs: null,
   };
@@ -2123,6 +2170,8 @@ export function approvalRow(a: Approval): ListRow {
     decision: a.decision,
     flags,
     notCurrent: 0,
+    notCovered: 0,
+    hasRefused: false,
     closesStale: a.status === 'pending' && a.closingStale ? 1 : 0,
     outOfDate: approvalOutOfDate(a),
     ...(a.staleCause ? { staleCause: a.staleCause } : {}),

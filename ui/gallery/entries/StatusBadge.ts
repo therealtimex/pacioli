@@ -15,6 +15,7 @@ const STATUSES = [
   'invalid',
   'stale',
   'outOfDate',
+  'cantPost',
   'lapsed',
   'unused',
   'superseded',
@@ -52,7 +53,7 @@ export default defineEntry({
   group: 'Shell',
   source: 'StatusBadge.vue',
   about:
-    'An approval’s state in the status colours: waiting is warning; approved and posted, success; rejected, stale, lapsed or invalid, danger; superseded, unused and Asked again, neutral.',
+    'An approval’s state in the status colours: waiting is warning; approved and posted, success; rejected, stale, can’t post, lapsed or invalid, danger; superseded, unused and Asked again, neutral.',
   states: [
     {
       id: 'every-status',

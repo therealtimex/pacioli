@@ -798,6 +798,7 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
                     :effective-status="r.effectiveStatus"
                     :asked-again-as="r.askedAgainAs"
                     :out-of-date="r.outOfDate"
+                    :cant-post="r.cantPost"
                     :budget="r.overview.kind === 'budget'"
                   />
                   <span
@@ -856,6 +857,20 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
                         )
                       : t('batch.notCurrent', { count: r.notCurrent })
                   }}
+                </p>
+                <p
+                  v-if="r.notCovered"
+                  class="text-sm font-semibold text-status-danger-fg mt-1"
+                  data-test="row-not-covered"
+                >
+                  ⚠ {{ t('batch.notCovered', { count: r.notCovered }) }}
+                </p>
+                <p
+                  v-if="r.hasRefused"
+                  class="text-sm font-semibold text-status-danger-fg mt-1"
+                  data-test="row-has-refused"
+                >
+                  ⚠ {{ t('batch.hasRefused') }}
                 </p>
                 <p
                   v-if="r.closesStale"

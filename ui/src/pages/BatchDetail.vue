@@ -10,8 +10,10 @@ import { andParts } from '../lib/vnClose';
 import { useDraftedFor } from '../lib/draftedFor';
 import {
   batchApproveBlockers,
+  batchCantPost,
   batchOutOfDate,
   changedItems,
+  changedOtherwise as otherwiseOf,
   staleCloses,
   closesStaleWayOutKeys,
   isHouseholdYearStart,
@@ -145,12 +147,7 @@ const changed = computed(() => (batch.value ? changedItems(batch.value) : []));
 const causes = computed(() => batch.value?.staleCauses ?? []);
 /** The other changed ones, listed as before. */
 const changedOtherwise = computed(() =>
-  changed.value.filter(
-    (n) =>
-      !causes.value.some(
-        (c) => c.schemaName === n.schemaName && c.name === n.name
-      )
-  )
+  batch.value ? otherwiseOf(batch.value) : []
 );
 /** task g113 (d113 FU 3): a distribution out of date, in the page's words. */
 const distClause = (
@@ -803,6 +800,7 @@ const typeName = (
             batch.needsSecondApprover ? 'unverifiable' : batch.effectiveStatus
           "
           :out-of-date="batchOutOfDate(batch)"
+          :cant-post="batchCantPost(batch)"
         />
       </template>
     </PageHeader>

@@ -41,7 +41,11 @@ import { bankAccountInUse } from '../lib/views';
 import type { AgentActionsView, BankView, CompanyView } from '../lib/views';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import { plain } from '../lib/ownerWords';
-import { approvalOutOfDate, batchOutOfDate } from '../lib/view';
+import {
+  approvalOutOfDate,
+  batchCantPost,
+  batchOutOfDate,
+} from '../lib/view';
 import { amt, day, num, today, when } from '../lib/format';
 import { isHousehold } from '../lib/household';
 import type { HouseholdView } from '../lib/household';
@@ -173,7 +177,7 @@ function readWaiting() {
     // #86 S4 (lead r173): how many of them changed since the request; ui
     // r167 (Product/UX r125 S2, r166 S3): a year-end close out of date isn't.
     const changed = [
-      ...b.batches.filter((r) => !batchOutOfDate(r)),
+      ...b.batches.filter((r) => !batchOutOfDate(r) && !batchCantPost(r)),
       ...a.approvals.filter((r) => !approvalOutOfDate(r)),
     ].filter((r) => r.effectiveStatus === 'stale').length;
     return {

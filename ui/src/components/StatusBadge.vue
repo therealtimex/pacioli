@@ -23,6 +23,8 @@ const props = defineProps<{
   askedAgainAs?: string | null;
   /** ui r167: stale only through a year-end close out of date. */
   outOfDate?: boolean;
+  /** Issue 354: it covers all of it still, and one can't be posted now. */
+  cantPost?: boolean;
   /**
    * Issue 233 round 2: a budget's approval; used, it made the budget
    * official, so "Made official" rather than "Posted".
@@ -54,6 +56,7 @@ const variant = computed(() => {
     case 'invalid':
     case 'stale':
     case 'outOfDate':
+    case 'cantPost':
     case 'lapsed':
       return 'danger';
     case 'unused':

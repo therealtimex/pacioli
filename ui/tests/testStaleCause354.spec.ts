@@ -7,8 +7,11 @@ import path from 'path';
 import test from 'tape';
 import { translate } from '../src/lib/i18n';
 import { session } from '../src/lib/session';
+import { shownStatus } from '../src/lib/statusShown';
 import {
   approvalOutOfDate,
+  batchApproveBlockers,
+  batchRow,
   cantPostWarning,
   cantPostWhy,
   foreignLinesState,
@@ -164,6 +167,79 @@ test('354: the badge says "Out of date" only when nobody edited it', (t) => {
     }),
     'nor in another state'
   );
+  t.end();
+});
+
+test('354: a batch in the list: what changed, and what nobody edited', (t) => {
+  const item = (name: string, more = {}) => ({
+    schemaName: 'JournalEntry',
+    name,
+    status: 'changed',
+    ...more,
+  });
+  const why = (name: string, cause: string) => ({
+    schemaName: 'JournalEntry',
+    name,
+    cause,
+  });
+  const row = (notCurrent: unknown[], staleCauses?: unknown[]) => {
+    const r = batchRow({
+      id: 'APB-1',
+      status: 'pending',
+      effectiveStatus: 'stale',
+      integrity: { ok: true },
+      summary: { totals: { debit: '1', credit: '1' } },
+      notCurrent,
+      staleCauses,
+    } as never);
+    return [r.notCurrent, r.notCovered, r.hasRefused, shownStatus(r)];
+  };
+  const refused = { afterRefused: true };
+  t.same(row([item('A')]), [1, 0, false, 'stale'], 'edited');
+  t.same(
+    row([item('A')], [why('A', CAUSES[2])]),
+    [0, 1, false, 'outOfDate'],
+    'moved'
+  );
+  t.same(
+    row([item('A')], [why('A', CAUSES[1])]),
+    [0, 1, false, 'stale'],
+    'its number may have been entered since'
+  );
+  t.same(
+    row([item('A'), item('B')], [why('A', CAUSES[2])]),
+    [1, 1, false, 'stale'],
+    'one of each'
+  );
+  t.same(row([item('A', refused)]), [0, 0, true, 'cantPost'], 'all covered');
+  t.same(
+    row([item('A', refused), item('B')], [why('B', CAUSES[2])]),
+    [0, 1, true, 'outOfDate'],
+    'one that isn’t covered goes first'
+  );
+  t.same(
+    row([item('A', refused), item('B')]),
+    [1, 0, true, 'stale'],
+    'and an edit before that'
+  );
+  t.same(
+    batchApproveBlockers({
+      status: 'pending',
+      integrity: { ok: true },
+      summary: { totals: { debit: '1', credit: '1' } },
+      notCurrent: [item('A', refused)],
+      cantPost: [{ schemaName: 'JournalEntry', name: 'B', message: 'no' }],
+    } as never),
+    ['block.cantPost'],
+    'the refused one alone holds Approve back'
+  );
+  for (const lang of LANGS)
+    for (const key of [
+      'batch.notCovered',
+      'batch.hasRefused',
+      'status.cantPost',
+    ])
+      t.notEqual(translate(lang, key, { count: 2 }), key, `${lang}: ${key}`);
   t.end();
 });
 
