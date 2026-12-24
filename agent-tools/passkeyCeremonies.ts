@@ -41,6 +41,7 @@ import {
   PasskeyRegistration,
   RegistrationResult,
 } from './passkeyRegistration';
+import { keepPasskeys } from './passkeyCopy';
 import {
   addPasskey,
   answered,
@@ -643,6 +644,7 @@ export async function created(
   });
   if (chain) {
     end(here.fyo, c);
+    await keepPasskeys(here.fyo);
     return { ceremony: c.id, next: 'done', chain };
   }
   c.made = made;
@@ -830,5 +832,6 @@ export async function signed(
     return askForFirst(here, c, follows);
   }
   end(here.fyo, c);
+  await keepPasskeys(here.fyo);
   return { ceremony: c.id, next: 'done', chain };
 }

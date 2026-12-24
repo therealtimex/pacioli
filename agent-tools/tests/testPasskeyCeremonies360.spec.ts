@@ -3,115 +3,21 @@
  * the company file. The device is played (passkeyDevice360.ts). All names
  * are made up (shared rule 9).
  */
-import type { Fyo } from 'fyo';
 import {
   CEREMONY_MS,
   created,
-  Here,
   letIn,
   rightCode,
-  signed,
   Start,
-  startCeremony,
   Step,
-  typedBack,
   waitingPasskeys,
 } from '../passkeyCeremonies';
 import { usable } from '../passkeyChain';
 import { readPasskeys } from '../passkeys';
 import { newCode, recoveryPublicKey, writeCode } from '../recoveryCode';
-import { Device, ORIGIN, RP_ID, Signing } from './passkeyDevice360';
+import { Device, RP_ID, Signing } from './passkeyDevice360';
+import { all, is, MAI, Person, told } from './passkeyPerson360';
 import { withCompany } from './rulesCompany359';
-
-type Company = Parameters<Parameters<typeof withCompany>[1]>[1];
-type Is<N extends Step['next']> = Extract<Step, { next: N }>;
-
-const OWNER = { approverCredential: 'owner', approverId: 'Owner (synthetic)' };
-const MAI = { approverCredential: 'APC-0001', approverId: 'Mai (synthetic)' };
-
-function is<N extends Step['next']>(step: Step, next: N): Is<N> {
-  if (step.next !== next)
-    throw new Error(`the next step is ${step.next}, not ${next}`);
-  return step as Is<N>;
-}
-const told = async (run: () => Promise<unknown>) => {
-  try {
-    await run();
-    return 'done';
-  } catch (e) {
-    const { reason } = (e as { details?: { reason?: string } }).details ?? {};
-    return reason ?? String(e);
-  }
-};
-
-/** A person with a browser at the listener. */
-class Person {
-  clock = 0;
-  signing: Partial<Signing> = {};
-  counts = new Map<Device, number>();
-  here: Here;
-  constructor(readonly fyo: Fyo, who = OWNER) {
-    this.here = {
-      fyo,
-      company: { id: 'main', name: 'Công ty Hoa Sen' },
-      origin: ORIGIN,
-      rpId: RP_ID,
-      who,
-      now: () => new Date(Date.now() + this.clock),
-    };
-  }
-  start = (start: Start) => startCeremony(this.here, start);
-  type = (step: Step, typed = is(step, 'type').code) =>
-    typedBack(this.here, step.ceremony, typed);
-  make = (step: Step, device: Device) =>
-    created(
-      this.here,
-      step.ceremony,
-      device.create({
-        challenge: Buffer.from(
-          is(step, 'create').options.challenge,
-          'base64url'
-        ),
-        ...this.signing,
-      })
-    );
-  sign = (step: Step, device: Device) =>
-    signed(
-      this.here,
-      step.ceremony,
-      device.sign({
-        challenge: Buffer.from(is(step, 'sign').options.challenge, 'base64url'),
-        signCount: this.counts.get(device) ?? 0,
-        ...this.signing,
-      })
-    );
-  /** The first passkey, and the code that was written down. */
-  async first(device = new Device(), deviceName = 'Phone') {
-    const shown = await this.start({ kind: 'first', deviceName });
-    const { code } = is(shown, 'type');
-    const { chain } = is(
-      await this.sign(await this.make(await this.type(shown), device), device),
-      'done'
-    );
-    return { device, code, chain };
-  }
-  async name(device: Device) {
-    const { passkeys } = await readPasskeys(this.fyo);
-    return passkeys.get(device.key.credentialId)?.name ?? '?';
-  }
-  /** Another one of the owner's, let in by `by`. */
-  async another(by: Device, deviceName = 'Laptop') {
-    const device = new Device();
-    const waits = await this.make(
-      await this.start({ kind: 'add', deviceName }),
-      device
-    );
-    const ask = await letIn(this.here, waits.ceremony, await this.name(by));
-    is(await this.sign(ask, by), 'done');
-    return device;
-  }
-}
-const all = (c: Company, table: string) => c.knex(table) as Promise<any[]>;
 
 withCompany(
   '360: the first passkey, with the code typed back',
@@ -387,6 +293,23 @@ withCompany('360: what the device answers has to fit', async (t, c) => {
     t.equal(await told(() => owner.sign(step, phone)), 'COMPANY_CHANGED');
   }
   owner.here.company = company;
+  owner.here.rpId = 'other.example';
+  t.equal(
+    await told(() => owner.sign(step, phone)),
+    'COMPANY_CHANGED',
+    'the address was changed meanwhile'
+  );
+  t.equal(
+    await told(() => owner.start({ kind: 'revoke', by, revoked })),
+    'NOT_USABLE',
+    'a passkey of another address'
+  );
+  owner.here.rpId = RP_ID;
+  t.equal(
+    await told(() => owner.start({ kind: 'code', by: 'PK-x' })),
+    'NOT_USABLE',
+    'one that is not there'
+  );
   t.deepEqual(
     [await all(c, 'ApproverPasskey'), (await all(c, 'ApproverAction')).length],
     [before.rows, before.actions],
@@ -519,5 +442,126 @@ withCompany('360: nothing starts on a damaged chain', async (t, c) => {
   t.equal(
     await told(() => owner.start({ kind: 'settle', by, kept: 'x' })),
     'NO_FORK'
+  );
+});
+
+withCompany('360: while a passkey waits for the owner', async (t, c) => {
+  const owner = new Person(c.fyo);
+  const mai = new Person(c.fyo, MAI);
+  const { device: phone } = await owner.first();
+  const by = await owner.name(phone);
+  const start = (who: Person) =>
+    who.start({ kind: 'add', deviceName: 'Tablet' });
+  const wait = async () => mai.make(await start(mai), new Device());
+
+  const early = await start(mai);
+  t.equal(
+    await told(() => letIn(owner.here, early.ceremony, by)),
+    'CEREMONY_ENDED',
+    'nothing was made yet'
+  );
+  const other = await owner.start({ kind: 'code', by });
+  t.equal(
+    await told(() => letIn(owner.here, other.ceremony, by)),
+    'CEREMONY_ENDED',
+    'and that adds none'
+  );
+  const late = await wait();
+  owner.clock = CEREMONY_MS;
+  t.equal(
+    await told(() => letIn(owner.here, late.ceremony, by)),
+    'CEREMONY_ENDED'
+  );
+  owner.clock = 0;
+  const later = await wait();
+  t.deepEqual(
+    waitingPasskeys(owner.here).map((w) => w.ceremony),
+    [later.ceremony]
+  );
+  owner.clock = CEREMONY_MS;
+  t.deepEqual(waitingPasskeys(owner.here), [], 'it ended by itself');
+  owner.clock = 0;
+
+  // Mai's sign-in ends after the owner was asked, before the signature.
+  const last = await wait();
+  const ask = await letIn(owner.here, last.ceremony, by);
+  await c
+    .knex('ApproverCredential')
+    .where({ name: 'APC-0001' })
+    .update({ revokedAt: new Date() });
+  t.equal(await told(() => owner.sign(ask, phone)), 'SIGN_IN_ENDED');
+  t.equal((await all(c, 'ApproverPasskey')).length, 1);
+});
+
+withCompany('360: which devices are asked to make no other', async (t, c) => {
+  const owner = new Person(c.fyo);
+  const { device: phone } = await owner.first();
+  const laptop = await owner.another(phone);
+  const asked = async () =>
+    is(
+      await owner.start({ kind: 'add', deviceName: 'x' }),
+      'create'
+    ).options.excludeCredentials.map((e) => e.id);
+  const ids = (...of: Device[]) => of.map((d) => d.key.credentialId).sort();
+  t.deepEqual((await asked()).sort(), ids(phone, laptop));
+  const revoked = await owner.name(phone);
+  is(
+    await owner.sign(
+      await owner.start({
+        kind: 'revoke',
+        by: await owner.name(laptop),
+        revoked,
+      }),
+      laptop
+    ),
+    'done'
+  );
+  t.deepEqual(await asked(), ids(laptop), 'a revoked one may make another');
+  const shown = await owner.start({
+    kind: 'chain',
+    by: await owner.name(laptop),
+    deviceName: 'New',
+  });
+  t.deepEqual(
+    is(await owner.type(shown), 'create').options.excludeCredentials,
+    [],
+    'and each may in a chain of its own'
+  );
+});
+
+withCompany('360: a new code whose record is damaged', async (t, c) => {
+  const owner = new Person(c.fyo);
+  const { device: phone, code } = await owner.first();
+  const by = await owner.name(phone);
+  const kept = await c
+    .knex('SingleValue')
+    .where({ fieldname: 'recoveryPublicKey' })
+    .first();
+  const shown = await owner.start({ kind: 'code', by });
+  is(await owner.sign(await owner.type(shown), phone), 'done');
+  await c
+    .knex('ApproverAction')
+    .where({ action: 'recovery_code_new' })
+    .update({ passkeyAssertion: '{}' });
+  await c
+    .knex('SingleValue')
+    .where({ fieldname: 'recoveryPublicKey' })
+    .update({ value: kept.value });
+  t.equal(
+    await told(() => rightCode(owner.here, code)),
+    'CODE_TAKEN',
+    'the one before it doesn’t come back'
+  );
+  t.equal(
+    await told(() => owner.start({ kind: 'code', by })),
+    'CODE_TAKEN',
+    'nor is one shown that wouldn’t work'
+  );
+  t.ok(
+    usable(
+      await readPasskeys(c.fyo),
+      phone.key.credentialId,
+      new Date().toISOString()
+    )
   );
 });

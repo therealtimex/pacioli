@@ -6,10 +6,13 @@
  */
 import fs from 'fs';
 import path from 'path';
-import { setRulesMemory } from '../agent-tools/keptRules';
+import { RulesMemory, setRulesMemory } from '../agent-tools/keptRules';
+import { setPasskeysMemory } from '../agent-tools/passkeyCopy';
 import { besideCompanyFile } from './agentKeyMemory';
 
 export const RULES_FILE = 'approval-rules.json';
+/** Issue 360: the same for the passkeys' chain (agent-tools/passkeyCopy.ts). */
+export const PASSKEYS_FILE = 'approval-passkeys.json';
 
 /** The new name too is on the disk then; not every system can (Windows). */
 function syncFolder(dir: string): void {
@@ -24,11 +27,10 @@ function syncFolder(dir: string): void {
   }
 }
 
-/** The server keeps the copies; outside a server nothing is kept. */
-export function keepRulesMemory(): void {
-  setRulesMemory({
+function besideFile(name: string): RulesMemory {
+  return {
     read(id) {
-      const file = besideCompanyFile(id, RULES_FILE);
+      const file = besideCompanyFile(id, name);
       if (!file) return undefined;
       try {
         return fs.readFileSync(file, 'utf8');
@@ -38,7 +40,7 @@ export function keepRulesMemory(): void {
       }
     },
     write(id, text) {
-      const file = besideCompanyFile(id, RULES_FILE);
+      const file = besideCompanyFile(id, name);
       if (!file) return;
       const tmp = `${file}.tmp`;
       const fd = fs.openSync(tmp, 'w', 0o600);
@@ -54,7 +56,13 @@ export function keepRulesMemory(): void {
       fs.renameSync(tmp, file);
       syncFolder(path.dirname(file));
     },
-  });
+  };
+}
+
+/** The server keeps the copies; outside a server nothing is kept. */
+export function keepRulesMemory(): void {
+  setRulesMemory(besideFile(RULES_FILE));
+  setPasskeysMemory(besideFile(PASSKEYS_FILE));
 }
 
 /**
@@ -62,9 +70,11 @@ export function keepRulesMemory(): void {
  * that was here before. It is moved aside, never deleted.
  */
 export function setAsideKeptRules(id: string): void {
-  const file = besideCompanyFile(id, RULES_FILE);
-  if (!file || !fs.existsSync(file)) return;
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const { dir, name, ext } = path.parse(file);
-  fs.renameSync(file, path.join(dir, `${name}.before-${stamp}${ext}`));
+  for (const kept of [RULES_FILE, PASSKEYS_FILE]) {
+    const file = besideCompanyFile(id, kept);
+    if (!file || !fs.existsSync(file)) continue;
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const { dir, name, ext } = path.parse(file);
+    fs.renameSync(file, path.join(dir, `${name}.before-${stamp}${ext}`));
+  }
 }

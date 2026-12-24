@@ -63,11 +63,8 @@ async function keptChain(fyo: Fyo): Promise<KeptChain> {
   };
 }
 
-/**
- * The chain as the file has it now. It throws when a table can't be read:
- * then nothing opens, and a caller must not take that for "no passkeys".
- */
-export async function readPasskeys(fyo: Fyo): Promise<PasskeyChain> {
+/** The rows of the chain, and what the settings say of it. */
+export async function chainRows(fyo: Fyo) {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.ApproverPasskey, {
     fields: [
       'name',
@@ -108,7 +105,34 @@ export async function readPasskeys(fyo: Fyo): Promise<PasskeyChain> {
       statement: a.passkeyStatement ?? '',
       assertion: a.passkeyAssertion ?? '',
     }));
-  return passkeyChain(rows, acts, await keptChain(fyo));
+  return { passkeys: rows, acts, kept: await keptChain(fyo) };
+}
+
+/**
+ * The chain as the file has it now. It throws when a table can't be read:
+ * then nothing opens, and a caller must not take that for "no passkeys".
+ */
+export async function readPasskeys(fyo: Fyo): Promise<PasskeyChain> {
+  const { passkeys, acts, kept } = await chainRows(fyo);
+  return passkeyChain(passkeys, acts, kept);
+}
+
+/** The links that the actions recorded with the passkeys they added. */
+export async function recordedLinks(fyo: Fyo): Promise<Set<string>> {
+  const rows = (await fyo.db.getAllRaw(ACTIONS, {
+    fields: ['detail'],
+    filters: { action: ['in', Object.values(ADDED)] },
+  })) as { detail: string | null }[];
+  return new Set(
+    rows.flatMap(({ detail }) => {
+      try {
+        const { link } = JSON.parse(detail ?? '') as { link?: unknown };
+        return typeof link === 'string' ? [link] : [];
+      } catch {
+        return [];
+      }
+    })
+  );
 }
 
 /** What a passkey leaves beside the chain, where it signed or was named. */
@@ -322,6 +346,8 @@ export async function addPasskey(
       .sync();
     await record(fyo, actionId, act, ADDED[passkey.addedWith], {
       passkey: name,
+      // What names the newest link when its row is damaged (passkeyRepair.ts).
+      link: statementHash(proof.statement).toString('hex'),
       device: passkey.deviceName,
       credential: passkey.approverCredential,
     });

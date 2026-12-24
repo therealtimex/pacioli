@@ -19,6 +19,12 @@ import { ControlRecordImmutableError } from '../ControlFindingAnswer/ControlFind
 /** What an update may name beside the row, and what fyo sets itself. */
 const ALWAYS = ['name', 'modified', 'modifiedBy'];
 
+/**
+ * What only putting a damaged row back has (agent-tools/passkeyCopy.ts): it
+ * may take the damaged one out. What goes in is checked as every link.
+ */
+export const PASSKEY_REPAIR = Symbol('passkey repair');
+
 export function guardPasskeyWrite(
   schemaName: string,
   mayChange: string[],
@@ -27,8 +33,14 @@ export function guardPasskeyWrite(
   mayDelete = false
 ) {
   const allowed = new Set([...ALWAYS, ...mayChange]);
-  return (op: string, payload: unknown) => {
+  return (op: string, payload: unknown, permit?: unknown) => {
     if (mayDelete && op.startsWith('delete')) return;
+    if (
+      op === 'delete' &&
+      permit === PASSKEY_REPAIR &&
+      schemaName === 'ApproverPasskey'
+    )
+      return;
     const given = Object.entries(payload as object)
       .filter(([f, v]) => (op === 'insert' ? later.includes(f) && v : true))
       .map(([f]) => f);

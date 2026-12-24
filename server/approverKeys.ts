@@ -7,9 +7,13 @@
  *
  * A failure is said without the key and doesn't stop the start or the
  * making: the next start compares again.
+ *
+ * Issue 360: then the copy of the company's passkeys gets what it lacks, as
+ * after a crash between a commit and the copy (agent-tools/passkeyCopy.ts).
  */
 import { CompanyContext, runInCompany } from '../agent-tools/companyContext';
 import { noteApproverKey } from '../agent-tools/approverKeyLog';
+import { keepPasskeys } from '../agent-tools/passkeyCopy';
 import { companies } from './companies';
 
 export async function noteCompanyApproverKey(
@@ -34,6 +38,7 @@ export async function noteCompanyApproverKey(
       }); it is compared again at the next start`
     );
   }
+  await runInCompany(company, () => keepPasskeys(fyo));
 }
 
 /** Every open company, one after the other. */

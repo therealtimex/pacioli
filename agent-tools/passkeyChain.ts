@@ -494,8 +494,22 @@ function atFork(shared: State, branches: { first: string; end: State }[]) {
   return state;
 }
 
+/** What a row says of itself, unchecked: its place, and the code it made. */
+export function linkOf(row: StoredPasskey | StoredAct) {
+  // A stored passkey names its action too, so by what only a passkey has.
+  const isAct = !('addProof' in row);
+  const { hash, follows } = isAct ? actLink(row) : passkeyLink(row);
+  const s = isAct
+    ? parsed(row.statement)
+    : ((parsed(row.addProof).statement ?? {}) as Record<string, unknown>);
+  const makesCode = s.v === 'passkey-first-1' || s.v === 'recovery-code-1';
+  const recoveryKey =
+    makesCode && typeof s.recoveryKey === 'string' ? s.recoveryKey : null;
+  return { hash, follows, recoveryKey };
+}
+
 /** What an action that doesn't hold may have ended, by all that it says. */
-function tookAway(act: StoredAct) {
+export function tookAway(act: StoredAct) {
   const v = readable(act.statement)?.v;
   const is = (kind: ActStatement['v']) =>
     typeof v !== 'string' || v === kind || act.action === ACTION_OF[kind];
