@@ -3,7 +3,12 @@
   "label": "Agent Approval",
   "naming": "manual",
   "create": false,
-  "indexes": [["rulesVersion", "rulesHash"]],
+  "indexes": [
+    ["rulesVersion", "rulesHash"],
+    ["countedDate", "countedFor"],
+    ["created", "countedFor"],
+    ["referenceType", "referenceName"]
+  ],
   "fields": [
     {
       "fieldname": "name",
@@ -229,6 +234,30 @@
     {
       "fieldname": "rulesHash",
       "label": "Approval Rules Hash",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "countedFor",
+      "label": "Whom It Counts For",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "countedAmount",
+      "label": "Counted Amount",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "countedDate",
+      "label": "Counted Date",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "countedAs",
+      "label": "Counted As",
       "fieldtype": "Data",
       "readOnly": true
     }

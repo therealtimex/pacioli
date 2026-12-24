@@ -23,15 +23,17 @@ import { hasApprovalRules } from 'models/posting/approvalRulesNamed';
 import { getPostingGate } from 'models/posting/gate';
 import { ModelNameEnum } from 'models/types';
 import { WHATIF_GATE_ID } from 'models/whatif/trace';
-import type { ApprovalRule, RuleKind } from './approvalRuleShape';
+import type { ApprovalRule } from './approvalRuleShape';
 import { OWNER } from './approvalRuleShape';
 import type { NamedPerson, RulesState } from './approvalRules';
 import { approvalRules, namedPeople, unverifiedRules } from './approvalRules';
-import type { ApprovalAction, ApproverKind } from './approvals';
+import type { ApproverKind } from './approvals';
 import { documentContentOf } from './approvals';
-import { formatUnits, parseUnits, ZERO } from './decimal';
+import { parseUnits } from './decimal';
 import { AgentToolError } from './errors';
-import type { PostingLine } from './postingPreview';
+import type { Judged } from './ruleCounted';
+import { countedOf, covers } from './ruleCounted';
+import { addUp } from './ruleTogether';
 import { ownerApproverName } from './selfApproval';
 import type { Counted, PersonRef, RuleApplied, RulesView } from './viewTypes';
 
@@ -40,17 +42,6 @@ export interface RulesInForce {
   rules: Extract<RulesState, { state: 'inForce' }>;
   people: NamedPerson[];
   ownerName: string | null;
-}
-
-/** A document as it is asked for, decided or posted. */
-export interface Judged {
-  schemaName: string;
-  name: string;
-  action: ApprovalAction;
-  /** Its approval content (`approvalContent`). */
-  content: Record<string, unknown>;
-  /** What it posts; read only if a rule's amount needs it. */
-  posting: () => Promise<PostingLine[]> | PostingLine[];
 }
 
 export interface Judgement {
@@ -74,64 +65,6 @@ export async function rulesInForce(fyo: Fyo): Promise<RulesInForce | null> {
   };
 }
 
-const INVOICES: readonly string[] = [
-  ModelNameEnum.SalesInvoice,
-  ModelNameEnum.PurchaseInvoice,
-];
-
-const typeOf = (paymentType: unknown) => String(paymentType).toLowerCase();
-const covers = (k: RuleKind, d: Judged, paymentType: unknown) =>
-  k.action === d.action &&
-  (k.schemaName === d.schemaName ||
-    // `any` is of what posts: never a budget's or an order's confirm.
-    (k.schemaName === 'any' && d.action !== 'confirm')) &&
-  (!k.paymentType ||
-    // Neither in nor out: covered by both.
-    !['pay', 'receive'].includes(typeOf(paymentType)) ||
-    k.paymentType === typeOf(paymentType));
-
-/** Money as in the content, without its sign. */
-const positive = (v: unknown) => {
-  const units = typeof v === 'string' ? parseUnits(v) : null;
-  return units === null ? null : formatUnits(units < ZERO ? -units : units);
-};
-
-const debitsOf = (rows: { debit: unknown }[]) => {
-  let sum = ZERO;
-  for (const { debit } of rows) {
-    const units = parseUnits(debit ?? '0');
-    if (units === null) return null;
-    sum += units;
-  }
-  return formatUnits(sum);
-};
-
-/** The debit rows a posted document wrote. */
-async function postedDebits(fyo: Fyo, d: Judged): Promise<string | null> {
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-    fields: ['debit', 'reverts'],
-    filters: { referenceType: d.schemaName, referenceName: d.name },
-  })) as { debit: unknown; reverts: unknown }[];
-  return debitsOf(rows.filter((r) => !r.reverts));
-}
-
-async function countedOf(fyo: Fyo, d: Judged): Promise<Counted> {
-  const content = documentContentOf(d.content);
-  if (d.action === 'confirm')
-    return { what: 'orderTotal', amount: positive(content.companyTotal) };
-  if (INVOICES.includes(d.schemaName))
-    return { what: 'total', amount: positive(content.baseGrandTotal) };
-  if (d.schemaName === ModelNameEnum.Payment)
-    return { what: 'payment', amount: positive(content.amount) };
-  return {
-    what: 'debits',
-    amount:
-      d.action === 'cancel'
-        ? await postedDebits(fyo, d)
-        : debitsOf(await d.posting()),
-  };
-}
-
 const exceeds = (counted: Counted, above: string | null) => {
   if (above === null || counted.amount === null) return true;
   const amount = parseUnits(counted.amount);
@@ -139,40 +72,76 @@ const exceeds = (counted: Counted, above: string | null) => {
   return amount === null || limit === null || amount > limit;
 };
 
-/** The rules that apply to `d`, and who can approve it. */
+/**
+ * The rules that apply to each document, and who can approve it. They are
+ * judged in their order: those only being asked for count for the next ones.
+ *
+ * With a `decision`, only whether it stands is asked, so nothing is added up
+ * (ruleTogether.ts) where the answer can't change it:
+ * - made under the rules in force, it was judged with what came before it,
+ *   and its signature says so. Since then that can only have become less;
+ * - made by somebody whom the rule names, it meets the rule either way.
+ */
 export async function judge(
   fyo: Fyo,
   inForce: RulesInForce,
-  d: Judged
-): Promise<Judgement> {
-  const { paymentType } = documentContentOf(d.content);
-  const covering = inForce.rules.rules.filter((r) =>
-    r.kinds.some((k) => covers(k, d, paymentType))
-  );
-  const counted = covering.length ? await countedOf(fyo, d) : null;
-  const applying: ApprovalRule[] = covering.filter((r) =>
-    exceeds(counted!, r.above)
+  documents: Judged[],
+  decision: Decided | null = null
+): Promise<Judgement[]> {
+  const { rules, version, hash } = inForce.rules;
+  const judged = [];
+  for (const d of documents) {
+    const { paymentType } = documentContentOf(d.content);
+    const covering = rules.filter((r) =>
+      r.kinds.some((k) => covers(k, d, paymentType))
+    );
+    const counted = covering.length ? await countedOf(fyo, d) : null;
+    judged.push({ d, counted, covering });
+  }
+  const addsUp = (r: ApprovalRule) =>
+    r.together > 0 &&
+    !(
+      decision &&
+      ((decision.rulesVersion === version && decision.rulesHash === hash) ||
+        inList(r, decision))
+    );
+  const together = await addUp(
+    fyo,
+    judged.flatMap(({ d, counted, covering }) => {
+      const within = covering.filter(
+        (r) => !exceeds(counted!, r.above) && addsUp(r)
+      );
+      return within.length ? [{ d, counted: counted!, rules: within }] : [];
+    }),
+    judged
   );
   const people = [
     { id: OWNER, name: inForce.ownerName },
     ...inForce.people.filter((p) => p.signIn === 'same'),
   ];
-  return {
-    of: { schemaName: d.schemaName, name: d.name },
-    counted,
-    applies: applying.map(({ id, above, approvers }) => ({
-      rule: id,
-      above,
-      approvers,
-    })),
-    whoCanApprove: people
-      .filter(({ id }) => applying.every((r) => r.approvers.includes(id)))
-      .map(({ id, name }) => ({ id, name })),
-    signInsChanged: inForce.people
-      .filter((p) => p.signIn === 'changed')
-      .filter((p) => applying.some((r) => r.approvers.includes(p.id)))
-      .map(({ id, name }) => ({ id, name })),
-  };
+  return judged.map(({ d, counted, covering }) => {
+    const applies = covering.flatMap((r): RuleApplied[] => {
+      const { id: rule, above, approvers } = r;
+      const by = together.get(d)?.get(rule);
+      return exceeds(counted!, above)
+        ? [{ rule, above, approvers }]
+        : by
+        ? [{ rule, above, approvers, together: by }]
+        : [];
+    });
+    return {
+      of: { schemaName: d.schemaName, name: d.name },
+      counted,
+      applies,
+      whoCanApprove: people
+        .filter(({ id }) => applies.every((r) => r.approvers.includes(id)))
+        .map(({ id, name }) => ({ id, name })),
+      signInsChanged: inForce.people
+        .filter((p) => p.signIn === 'changed')
+        .filter((p) => applies.some((r) => r.approvers.includes(p.id)))
+        .map(({ id, name }) => ({ id, name })),
+    };
+  });
 }
 
 interface Decider {
@@ -181,13 +150,13 @@ interface Decider {
   approverCredential: string | null;
 }
 
+const inList = (r: Pick<RuleApplied, 'approvers'>, by: Decider) =>
+  by.approverKind === 'human' &&
+  r.approvers.includes(by.approverCredential ?? OWNER);
+
 /** Whether this decider may approve, or did, under the rules that apply. */
 const meets = (j: Judgement, by: Decider) =>
-  !j.applies.length ||
-  (by.approverKind === 'human' &&
-    j.applies.every((r) =>
-      r.approvers.includes(by.approverCredential ?? OWNER)
-    ));
+  j.applies.every((r) => inList(r, by));
 
 /** "the owner", "Lan" or "Lan or Minh". */
 const peopleWords = (people: PersonRef[]) =>
@@ -198,14 +167,31 @@ const rulesWords = (js: Judgement[]) => {
   const rules = [...new Set(js.flatMap((j) => j.applies.map((r) => r.rule)))];
   return `approval rule${rules.length > 1 ? 's' : ''} ${rules.join(' and ')}`;
 };
-const countedWords = (fyo: Fyo, j: Judgement) =>
-  !j.counted || j.applies.every((r) => r.above === null)
-    ? ''
-    : j.counted.amount === null
-    ? ' (its amount could not be read, so it counts as above the limit)'
-    : ` (counted: ${fyo.format(fyo.pesa(j.counted.amount), 'Currency')}${
-        j.counted.what === 'debits' ? ', its debits' : ''
-      })`;
+const countedWords = (fyo: Fyo, j: Judgement) => {
+  if (!j.counted || j.applies.every((r) => r.above === null)) return '';
+  const money = (amount: string) => fyo.format(fyo.pesa(amount), 'Currency');
+  const { amount, what } = j.counted;
+  if (amount === null)
+    return ' (its amount could not be read, so it counts as above the limit)';
+  const own = `counted: ${money(amount)}${
+    what === 'debits' ? ', its debits' : ''
+  }`;
+  const by = j.applies.find((r) => r.together)?.together;
+  if (!by) return ` (${own})`;
+  const { count, documents, days, sum, reason } = by;
+  const names = documents.slice(0, 3).map((d) => d.name);
+  return ` (${own}; together with ${names.join(', ')}${
+    count > names.length ? ` and ${count - names.length} more` : ''
+  }, ${by.by === 'party' ? 'also' : `also on ${by.by}`} ${
+    by.of
+  } within ${days} days: ${
+    sum !== null
+      ? money(sum)
+      : reason
+      ? 'too many to add up, so they count as above the limit'
+      : 'an amount among them could not be read, so they count as above the limit'
+  })`;
+};
 const labelOf = (j: Judgement) => `${j.of.schemaName} ${j.of.name}`;
 
 /** Who can approve all of these. */
@@ -324,7 +310,7 @@ export function assertMeetsRules(
   );
 }
 
-/** A decision as it is signed. */
+/** A decision as it is signed; `judge` it with the decision it is. */
 export interface Decided extends Decider {
   id: string;
   decidedAt: string | null;
@@ -343,7 +329,7 @@ export interface Decided extends Decider {
  *   changed since is no reason: the decision verifies, so it was made while
  *   the sign-in was theirs, and `assertSignInKnown` lets no new one through.
  */
-export function decisionRefused(
+function decisionRefused(
   fyo: Fyo,
   { rules, people }: RulesInForce,
   j: Judgement,
@@ -415,13 +401,32 @@ export async function rulesBrief(fyo: Fyo) {
   return {
     state: 'inForce' as const,
     version: rules.version,
-    rules: rules.rules.map(({ id, kinds, above, approvers }) => ({
+    rules: rules.rules.map(({ id, kinds, above, together, approvers }) => ({
       rule: id,
       kinds,
       above,
+      // Days in which one party's documents are added up; 0: each by itself.
+      together,
       approvers: approvers.map((a) => ({ id: a, name: nameOf(a) })),
     })),
   };
+}
+
+/**
+ * Whether these documents, approved as they were asked for, may post on this
+ * decision; the first refusal, or null.
+ */
+export async function refusalUnder(
+  fyo: Fyo,
+  inForce: RulesInForce,
+  documents: Judged[],
+  decision: Decided
+): Promise<AgentToolError | null> {
+  for (const j of await judge(fyo, inForce, documents, decision)) {
+    const refused = decisionRefused(fyo, inForce, j, decision);
+    if (refused) return refused;
+  }
+  return null;
 }
 
 /** For the answers to asking and reading; empty when no rule applies. */
@@ -438,11 +443,9 @@ export async function rulesView(
     return { rulesUnverified: error.message };
   }
   if (!inForce) return {};
-  const js: Judgement[] = [];
-  for (const d of documents) js.push(await judge(fyo, inForce, d));
+  const js = await judge(fyo, inForce, documents);
   const refused =
-    decided &&
-    js.map((j) => decisionRefused(fyo, inForce!, j, decided)).find(Boolean);
+    decided && (await refusalUnder(fyo, inForce, documents, decided));
   const applying = js.filter((j) => j.applies.length);
   const once = <T>(all: T[], key: (v: T) => string) => [
     ...new Map(all.map((v) => [key(v), v])).values(),
@@ -455,7 +458,12 @@ export async function rulesView(
     ...(applying.length
       ? {
           rulesApply: once(
-            applying.flatMap((j) => j.applies),
+            applying.flatMap((j) =>
+              // In a batch, whose sum it is: the last one's is the largest.
+              j.applies.map((a) =>
+                a.together && documents.length > 1 ? { ...a, of: j.of } : a
+              )
+            ),
             (r) => r.rule
           ),
           // One document's; in a batch each has its own.

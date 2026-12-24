@@ -31,233 +31,20 @@ import {
   rulesInForce,
 } from '../ruleJudgement';
 import { knexOf } from './dbFailures';
+import {
+  DAY,
+  INVOICE,
+  OWNER,
+  refusal,
+  rule,
+  told,
+  TOKEN,
+  withCompany,
+} from './rulesCompany359';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 
-const TOKEN = 'test-approver-token-rules-applied-359';
-const DAY = '2026-03-02';
-const OWNER = { approverId: 'human-1', approverKind: 'human' as const };
-let seq = 0;
-
-const INVOICE = { schemaName: 'SalesInvoice', action: 'submit' };
-const rule = (approvers: string[], above: string | null, ...kinds: Any[]) => ({
-  approvers,
-  above,
-  kinds: kinds.length ? kinds : [INVOICE],
-});
-
-async function refusal(run: () => Promise<unknown>): Promise<Any> {
-  try {
-    await run();
-    return { code: 'accepted', message: '', details: {} };
-  } catch (error) {
-    return error;
-  }
-}
-
-async function company() {
-  process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
-  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
-  await setupInstance(
-    ':memory:',
-    await resolveSetupWizardOptions(fyo, {
-      companyName: 'Rules Test Co',
-      bankName: 'Bank',
-      country: 'United States',
-      fiscalYearStart: '2026-01-01',
-    } as Any),
-    fyo
-  );
-  const knex: Any = await knexOf(fyo);
-  const tool = async (name: string, input: Record<string, unknown> = {}) =>
-    (
-      await invokeAgentTool(fyo, name, {
-        idempotencyKey: `rules359-${++seq}-abcdefgh`,
-        agentId: 'agent-1',
-        reason: 'test',
-        ...input,
-      })
-    ).result as Any;
-  const leaf = async (filters: Record<string, unknown>) =>
-    (
-      await fyo.db.getAllRaw('Account', {
-        fields: ['name'],
-        filters: { ...filters, isGroup: false } as Any,
-        orderBy: 'name',
-        order: 'asc',
-      })
-    )[0].name as string;
-  await tool('create_party', { name: 'Buyer', role: 'Customer' });
-  await tool('create_party', { name: 'Seller', role: 'Supplier' });
-  await tool('create_item', {
-    name: 'Service',
-    for: 'Both',
-    itemType: 'Service',
-    incomeAccount: await leaf({ rootType: 'Income' }),
-    expenseAccount: await leaf({ rootType: 'Expense' }),
-    tax: null,
-  });
-  const who = { ...OWNER, reason: 'synthetic' };
-  const person = async (fullName: string) =>
-    (await makeCredential(fyo, { kind: 'approver', fullName }, who)).credential
-      .id;
-  const lan = await person('Lan');
-  const minh = await person('Minh');
-  const sale = async (total: number) =>
-    (
-      await tool('create_draft_sales_invoice', {
-        party: 'Buyer',
-        date: DAY,
-        items: [
-          { item: 'Service', quantity: 1, rate: `${total}.00`, tax: null },
-        ],
-      })
-    ).name as string;
-  const draft = async (schemaName: string, values: Any) => {
-    const doc = fyo.doc.getNewDoc(schemaName, values);
-    await doc.sync();
-    return String(doc.name);
-  };
-  const payment = async (paymentType: 'Pay' | 'Receive', amount: number) => {
-    const cash = await leaf({ accountType: 'Cash' });
-    const party = await leaf({
-      accountType: paymentType === 'Pay' ? 'Payable' : 'Receivable',
-    });
-    return draft('Payment', {
-      party: paymentType === 'Pay' ? 'Seller' : 'Buyer',
-      date: new Date(DAY),
-      paymentType,
-      paymentMethod: 'Cash',
-      account: paymentType === 'Pay' ? cash : party,
-      paymentAccount: paymentType === 'Pay' ? party : cash,
-      amount: fyo.pesa(amount),
-    });
-  };
-  /** Rows of debit, credit. The same account may come more than once. */
-  const journal = async (...rows: [string, number, number][]) =>
-    draft('JournalEntry', {
-      entryType: 'Journal Entry',
-      date: new Date(DAY),
-      userRemark: 'synthetic',
-      accounts: rows.map(([account, debit, credit]) => ({
-        account,
-        debit: fyo.pesa(debit),
-        credit: fyo.pesa(credit),
-      })),
-    });
-  const request = (name: string, schemaName = 'SalesInvoice', more: Any = {}) =>
-    tool('request_approval', { schemaName, name, ...more });
-  const ask = async (name: string, schemaName = 'SalesInvoice', more?: Any) =>
-    (await request(name, schemaName, more)).approval.id as string;
-  const askAll = async (...names: string[]) =>
-    (
-      await tool('request_batch_approval', {
-        documents: names.map((name) => ({ schemaName: 'SalesInvoice', name })),
-      })
-    ).batch as Any;
-  const names: Record<string, string> = { [lan]: 'Lan', [minh]: 'Minh' };
-  const input = (by: string, decision: 'approve' | 'reject', kind = 'human') =>
-    ({
-      decision,
-      approverId: names[by] ?? 'human-1',
-      approverKind: kind,
-      reason: 'checked',
-    } as Any);
-  const decide = (
-    id: string,
-    by = 'owner',
-    decision: 'approve' | 'reject' = 'approve',
-    kind?: string
-  ) => decideApproval(fyo, id, input(by, decision, kind), TOKEN, by);
-  const decideAll = (
-    id: string,
-    by = 'owner',
-    decision: 'approve' | 'reject' = 'approve'
-  ) => decideBatch(fyo, id, input(by, decision), TOKEN, by);
-  const post = (name: string, schemaName = 'SalesInvoice') =>
-    tool('submit_document', { schemaName, name });
-  const posted = async (name: string, schemaName = 'SalesInvoice') =>
-    (
-      await fyo.db.getAllRaw('AccountingLedgerEntry', {
-        fields: ['name'],
-        filters: { referenceType: schemaName, referenceName: name },
-      })
-    ).length > 0;
-  const rules = (...list: Any[]) =>
-    saveApprovalRules(fyo, {
-      rules: list,
-      ...OWNER,
-      credential: 'owner',
-      reason: 'synthetic',
-    });
-  /** A version that nobody signed, as somebody without the key adds it. */
-  const forge = async () => {
-    const [like] = await knex(APPROVAL_RULE_SET).orderBy('version', 'desc');
-    await knex(APPROVAL_RULE_SET).insert({
-      ...like,
-      name: `RULES-FORGED-${++seq}`,
-      version: like.version + 1,
-      signature: '0'.repeat(64),
-    });
-  };
-  const confirm = async (choice?: Any) => {
-    const s = (await rulesToConfirm(fyo))!;
-    const { version, hash } = s.offered[0] ?? {};
-    return confirmApprovalRules(fyo, {
-      choice: choice ?? { version, hash },
-      seen: s.seen,
-      ...OWNER,
-      credential: 'owner',
-      reason: 'these are mine',
-    });
-  };
-  const view = async (id: string) =>
-    (await describeApproval(fyo, (await getApproval(fyo, id))!)) as Any;
-  return {
-    fyo,
-    knex,
-    tool,
-    leaf,
-    who,
-    lan,
-    minh,
-    sale,
-    payment,
-    journal,
-    request,
-    ask,
-    askAll,
-    decide,
-    decideAll,
-    post,
-    posted,
-    rules,
-    forge,
-    confirm,
-    view,
-  };
-}
-type Company = Awaited<ReturnType<typeof company>>;
-
-const withCompany = (
-  name: string,
-  run: (t: Test, c: Company) => Promise<void>
-) =>
-  test(name, async (t) => {
-    const c = await company();
-    try {
-      await run(t, c);
-    } finally {
-      await c.fyo.close();
-    }
-  });
-
-/** The refusal's code, and its reason if it has one. */
-const told = async (run: () => Promise<unknown>) => {
-  const e = await refusal(run);
-  return [e.code ?? String(e), e.details?.reason].filter(Boolean).join(' ');
-};
 const rowOf = async (fyo: Fyo, id: string) =>
   (
     await fyo.db.getAllRaw('AgentApproval', {
@@ -307,6 +94,7 @@ withCompany('359: above the limit, only who the rule names', async (t, c) => {
           rule: 'R1',
           kinds: [INVOICE],
           above: '500',
+          together: 0,
           approvers: [{ id: c.lan, name: 'Lan' }],
         },
       ],
@@ -559,13 +347,16 @@ withCompany('359: what is counted', async (t, c) => {
     ['R2', 'debits', '600.00'],
     'a journal entry can’t be made smaller by netting'
   );
-  const untyped = await judge(c.fyo, (await rulesInForce(c.fyo))!, {
-    schemaName: 'Payment',
-    name: 'PAY-X',
-    action: 'submit',
-    content: { amount: '501.00', paymentType: null },
-    posting: () => [],
-  });
+  const [untyped] = await judge(c.fyo, (await rulesInForce(c.fyo))!, [
+    {
+      schemaName: 'Payment',
+      name: 'PAY-X',
+      action: 'submit',
+      content: { amount: '501.00', paymentType: null },
+      posting: () => [],
+      asked: null,
+    },
+  ]);
   t.equal(untyped.applies[0]?.rule, 'R1', 'a payment without a type is both');
   const name = await c.sale(900);
   await c.decide(await c.ask(name));
@@ -652,7 +443,10 @@ withCompany('359: a batch posted halfway', async (t, c) => {
   const out = await c.tool('submit_batch', { batchId: batch.id });
   t.equal(out.complete, false, 'the rest of it stops');
   t.equal(out.stoppedAt.code, 'APPROVAL_RULES_NOT_MET');
-  t.match(JSON.stringify(out.stoppedAt), /asks for: Lan\. Request a new approval/);
+  t.match(
+    JSON.stringify(out.stoppedAt),
+    /asks for: Lan\. Request a new approval/
+  );
   const view = (await describeBatch(
     c.fyo,
     (await getBatch(c.fyo, batch.id))!

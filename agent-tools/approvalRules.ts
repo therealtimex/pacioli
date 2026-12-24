@@ -90,6 +90,7 @@ import {
   nextActionId,
   recordApproverAction,
 } from './selfApproval';
+import { countRequests } from './ruleTogether';
 import { signInRows, signInVerifies } from './signInSignature';
 import { canonical } from './store';
 
@@ -1017,6 +1018,8 @@ async function write(
   await fyo.doc
     .getNewDoc(APPROVAL_RULE_SET, { name, ...row } as DocValueMap, false)
     .sync();
+  // For `together`: whatever was asked for while there were no rules.
+  await countRequests(fyo);
   return recordApproverAction(
     fyo,
     {

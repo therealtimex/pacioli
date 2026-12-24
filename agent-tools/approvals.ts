@@ -192,14 +192,15 @@ import {
   assertMeetsRules,
   assertSignInKnown,
   assertSomebodyCanApprove,
-  decisionRefused,
+  Decided,
   judge,
-  Judged,
-  Judgement,
+  refusalUnder,
   rulesInForce,
   RulesInForce,
   rulesView,
 } from './ruleJudgement';
+import type { Asked, Judged } from './ruleCounted';
+import { countedColumns } from './ruleTogether';
 import type { RulesView } from './viewTypes';
 import { assertRefundNotTied } from 'models/baseModels/JournalEntry/journalRefunds';
 import type {
@@ -2699,10 +2700,17 @@ export async function requestApproval(
     action,
     content,
     posting: () => posting ?? postingOf(doc),
+    asked: null,
   };
   const rules = await trustedRules(fyo);
-  const judgement = rules && (await judge(fyo, rules, judged));
-  if (judgement) assertSomebodyCanApprove(fyo, [judgement], 'name');
+  const assertApprovable = async (asked: Judged['asked']) => {
+    if (rules)
+      assertSomebodyCanApprove(
+        fyo,
+        await judge(fyo, rules, [{ ...judged, asked }]),
+        'name'
+      );
+  };
   // #101 part 3 (agent r203b2): a shareholder distribution's checks, shown
   // with the request; null for any other document. Imported here, not at
   // the top: the tool's module reaches the journal tools, which import this.
@@ -2754,6 +2762,13 @@ export async function requestApproval(
   for (const a of sameContent)
     if (a.status === 'approved' && (await lapseOf(fyo, a.id)))
       lapsedIds.add(a.id);
+  const notMet = new Set<string>();
+  for (const a of rules ? sameContent : [])
+    if (
+      a.status === 'approved' &&
+      (await refusalUnder(fyo, rules!, [{ ...judged, asked: askedOf(a) }], a))
+    )
+      notMet.add(a.id);
   const open = sameContent.find(
     (a) =>
       !lapsedIds.has(a.id) &&
@@ -2762,12 +2777,11 @@ export async function requestApproval(
         (a.status === 'approved' &&
           !(token && passedOverOnRequest(approvalSignatureCheck(token, a))) &&
           // Issue 359: nor one that the approval rules don't let post.
-          !(
-            rules &&
-            judgement &&
-            decisionRefused(fyo, rules, judgement, a)
-          )))
+          !notMet.has(a.id)))
   );
+  // As it stands among the requests: an open one where it was asked for.
+  if (open?.status !== 'approved')
+    await assertApprovable(open ? askedOf(open) : null);
   if (open) {
     // #70: a pending cancel takes the replacement named now (the agent's
     // pointer, unsigned); an approved one keeps what the approver saw.
@@ -2825,6 +2839,8 @@ export async function requestApproval(
         ...(distributionChecks
           ? { distributionChecks: JSON.stringify(distributionChecks) }
           : {}),
+        // What a later document's rules add up; outside the signature.
+        ...(rules ? (await countedColumns(fyo, [judged]))[0] : {}),
       },
       false
     )
@@ -3302,7 +3318,7 @@ export async function decideApproval(
   if (input.decision === 'approve' && rules)
     assertMeetsRules(
       fyo,
-      [await judge(fyo, rules, judgedOf(approval, doc))],
+      await judge(fyo, rules, [judgedOf(approval, doc)]),
       {
         approverKind: input.approverKind,
         approverCredential: credential === 'owner' ? null : credential,
@@ -3618,8 +3634,7 @@ export async function findCurrentApproval(
     postingNow: () => Promise<PostingLine[]>;
     /** Issue 273: the document, for what else changed what it posts. */
     doc?: Doc;
-    /** Issue 359: why the approval rules don't let a decision post. */
-    refusedByRules?: (a: ApprovalRecord) => AgentToolError | null;
+    refusedByRules?: RefusedByRules;
   }
 ): Promise<ApprovalRecord> {
   const { schemaName, name, action, currentContent } = args;
@@ -3774,7 +3789,7 @@ export async function findCurrentApproval(
       );
     }
     await assertSelfApprovalAllowed(fyo, candidate, base);
-    const refused = args.refusedByRules?.(candidate);
+    const refused = await args.refusedByRules?.(candidate, askedOf(candidate));
     if (refused) {
       rulesNotMet ??= refused;
       continue;
@@ -3936,21 +3951,30 @@ export async function ruleMayAskSignOff(fyo: Fyo, doc: Doc): Promise<boolean> {
     if (!(error instanceof AgentToolError)) throw error;
     return true;
   }
-  return !!rules && (await judgeOrder(fyo, rules, doc)).applies.length > 0;
+  if (!rules) return false;
+  const [judgement] = await judge(fyo, rules, [
+    {
+      schemaName: doc.schemaName,
+      name: String(doc.name),
+      action: 'confirm',
+      content: approvalContent(doc, 'confirm'),
+      posting: () => [],
+      asked: null,
+    },
+  ]);
+  return judgement.applies.length > 0;
 }
 
-const judgeOrder = (
-  fyo: Fyo,
-  rules: RulesInForce,
-  doc: Doc
-): Promise<Judgement> =>
-  judge(fyo, rules, {
-    schemaName: doc.schemaName,
-    name: String(doc.name),
-    action: 'confirm',
-    content: approvalContent(doc, 'confirm'),
-    posting: () => [],
-  });
+/** Issue 359: why the approval rules don't let a decision post. */
+export type RefusedByRules = (
+  decision: Decided,
+  asked: Asked
+) => Promise<AgentToolError | null>;
+
+const askedOf = (a: ApprovalRecord): Asked => ({
+  at: a.requestedAt ?? '',
+  id: a.id,
+});
 
 /** An approval as the rules judge it: what is signed, its posting too. */
 const judgedOf = (a: ApprovalRecord, doc: Doc): Judged => ({
@@ -3960,6 +3984,7 @@ const judgedOf = (a: ApprovalRecord, doc: Doc): Judged => ({
   content: a.snapshot,
   // One stored before postings were signed has none.
   posting: () => a.posting ?? postingOf(doc),
+  asked: askedOf(a),
 });
 
 /** The version of the rules an approval names; none in a company without. */

@@ -581,7 +581,7 @@ An optional Human sign-off before a purchase order is confirmed. Orders post not
 
 The owner can say who has to approve what. Without rules, everything is as before: nothing more is read, signed or answered.
 
-**A rule** has `kinds` (document type and action, for example a payment going out, any cancel, or a purchase order's confirm), `above` (an amount in the company currency; null for any amount) and `approvers` (`owner` and named approvers).
+**A rule** has `kinds` (document type and action, for example a payment going out, any cancel, or a purchase order's confirm), `above` (an amount in the company currency; null for any amount), `approvers` (`owner` and named approvers) and `together` (days, 7 by default; 0: each document by itself).
 - **Every rule that applies has to be met by one person,** who is in the list of each. The owner meets only rules that name the owner. A Delegate meets none.
 - **Exactly at the amount,** a rule doesn't apply.
 - **Everybody who may decide may still reject.**
@@ -598,10 +598,20 @@ The owner can say who has to approve what. Without rules, everything is as befor
 
 An amount that can't be read counts as above every limit.
 
+**`together`: splitting an amount doesn't get below it** (`agent-tools/ruleTogether.ts`). A document that stays within a rule's amount is added up with others of the rule's kinds that were asked for before it: the same party's, dated **or** asked for within the rule's days. If the sum is above the amount, the rule applies, and `rulesApply` says so in `together` (`sum`, `count`, and the last ten `documents`).
+- **In order of request.** A document is never judged with a later one, so nothing approved lapses because of what comes after. A document asked for again after a change is the later one. A batch's documents count in their order.
+- **What counts:** posted, approved and waiting. Not what was rejected, replaced, discarded, lapsed, cancelled or deleted. A document counts once, with the most it was asked for.
+- **Without a party:** a journal entry goes by each bank or cash account in it, a stock movement by each item, always with its whole amount. **An entry that touches no bank or cash account isn't added up.**
+- **The till's walk-in customer** (a POS profile's) is many people: left out for sales, their returns, shipments and receipts. Money paid to it is added up.
+- **Without a request:** a purchase order confirmed below the sign-off threshold counts from its confirm. What was posted before the company asked for approvals counts by its date.
+- **More than 10,000** (`TOGETHER_TOO_MANY`) count as above the amount: the rule's own approvers decide.
+- **What stays possible:** splitting over several parties or accounts, or over more days by both date and request.
+- What a request counts is kept beside it (`countedFor`, `countedAmount`, `countedDate`, `countedAs`), not signed. Somebody who writes into the file can make `together` count less, but not change what a document counts by itself.
+
 **Held against a document three times** (`agent-tools/ruleJudgement.ts`):
 - **Asking.** The answer has `rulesApply`, `counted` and `whoCanApprove`. When nobody could approve it, asking is refused (`NOBODY_CAN_APPROVE`). For a batch one person has to be able to approve all of it (`NOBODY_CAN_APPROVE_ALL` says who can approve which). A till session's documents can't be split, so there the owner has to change the rules.
 - **Deciding.** Approving is refused for anybody else (`RULE_NOT_MET`, 403), and the request goes on waiting. The approval signs the version of the rules it was judged under (`rulesVersion`, `rulesHash`).
-- **Posting,** in the gate, whatever asks for it. The document is judged again under the rules as they are now. Otherwise `APPROVAL_RULES_NOT_MET` (409), with a `reason`:
+- **Posting,** in the gate, whatever asks for it. The document is judged again under the rules as they are now (`together` only if they changed since the decision: otherwise the decision's signature says that it was). Otherwise `APPROVAL_RULES_NOT_MET` (409), with a `reason`:
   - `NOT_MET`: approved by somebody the rules don't ask for (they changed since);
   - `BEFORE_RULES`: approved before there were rules, and one applies now;
   - `PUT_ASIDE`: approved under a version that the owner put aside when confirming the rules;

@@ -3,6 +3,11 @@
   "label": "Agent Approval Batch Item",
   "naming": "manual",
   "create": false,
+  "indexes": [
+    ["countedDate", "countedFor"],
+    ["created", "countedFor"],
+    ["referenceType", "referenceName"]
+  ],
   "fields": [
     {
       "fieldname": "name",
@@ -80,6 +85,30 @@
     {
       "fieldname": "consumedByKey",
       "label": "Posting Idempotency Key",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "countedFor",
+      "label": "Whom It Counts For",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "countedAmount",
+      "label": "Counted Amount",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "countedDate",
+      "label": "Counted Date",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "countedAs",
+      "label": "Counted As",
       "fieldtype": "Data",
       "readOnly": true
     }

@@ -63,7 +63,11 @@ import {
   directionCorrectedSentence,
   ruleMayAskSignOff,
 } from './approvals';
-import type { DirectionCorrected, SignatureCheck } from './approvals';
+import type {
+  DirectionCorrected,
+  RefusedByRules,
+  SignatureCheck,
+} from './approvals';
 import { currentSubmittingBatch, findBatchItemFor, getBatch } from './batches';
 import { AgentToolError } from './errors';
 import { StaleCause, staleCauseWords } from './staleCause';
@@ -71,8 +75,7 @@ import { einvoiceMovedWords } from './einvoiceApproval';
 import { postingOf, postsDifferentlyError as stale } from './postingPreview';
 import type { PostingLine } from './postingPreview';
 import { returnsMovedSentence, returnsMovedSince } from './returnsMoved';
-import type { Decided } from './ruleJudgement';
-import { decisionRefused, judge, rulesInForce } from './ruleJudgement';
+import { judge, refusalUnder, rulesInForce } from './ruleJudgement';
 import type { ReturnsMoved } from './returnsMoved';
 
 export const APPROVALS_GATE_ID = 'agent-approvals';
@@ -108,9 +111,9 @@ function refused(
 
 interface RulesNow {
   /** Whether a rule applies, so that somebody has to decide it. */
-  asked: boolean;
+  asked: () => Promise<boolean>;
   /** Why the rules in force don't let this decision post. */
-  refuses?: (decision: Decided) => AgentToolError | null;
+  refuses?: RefusedByRules;
 }
 
 /**
@@ -123,18 +126,21 @@ async function judgeNow(
   posting: () => Promise<PostingLine[]>
 ): Promise<RulesNow> {
   const inForce = await rulesInForce(fyo);
-  if (!inForce) return { asked: false };
+  if (!inForce) return { asked: () => Promise.resolve(false) };
   const { schemaName, name, action } = request;
-  const judgement = await judge(fyo, inForce, {
+  const document = {
     schemaName,
     name,
     action,
     content: approvalContentOf(request.content, action),
     posting,
-  });
+  };
   return {
-    asked: judgement.applies.length > 0,
-    refuses: (decision) => decisionRefused(fyo, inForce, judgement, decision),
+    asked: async () =>
+      (await judge(fyo, inForce, [{ ...document, asked: null }]))[0].applies
+        .length > 0,
+    refuses: (decision, asked) =>
+      refusalUnder(fyo, inForce, [{ ...document, asked }], decision),
   };
 }
 
@@ -177,7 +183,7 @@ async function confirmDecision(
     return { allow: true, ref: approval.id };
   } catch (error) {
     if (!(error instanceof AgentToolError)) throw error;
-    if (!request.required && !rules.asked)
+    if (!request.required && !(await rules.asked()))
       return { allow: true, ref: SIGN_OFF_NOT_REQUIRED };
     return deny(request, error);
   }

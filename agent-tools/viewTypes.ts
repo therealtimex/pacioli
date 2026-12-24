@@ -641,6 +641,31 @@ export interface RuleApplied {
   above: string | null;
   /** Who can approve under it: `owner` and named approvers' ids. */
   approvers: string[];
+  /** Only with these is it above the rule's amount. */
+  together?: Together;
+  /** In a batch: the document that `together` is about. */
+  of?: { schemaName: string; name: string };
+}
+
+/** Documents asked for before one, that count with it (issue 359). */
+export interface Together {
+  /** Dated or asked for within so many days of it. */
+  days: number;
+  by: 'party' | 'account' | 'item';
+  of: string;
+  /** With its own amount; null: it couldn't be added up. */
+  sum: string | null;
+  /** How many there are besides it. */
+  count: number;
+  /** The last of them. */
+  documents: {
+    schemaName: string;
+    name: string;
+    action: ApprovalAction;
+    amount: string | null;
+    state: 'posted' | 'approved' | 'pending';
+  }[];
+  reason?: 'TOGETHER_TOO_MANY';
 }
 
 export interface PersonRef {

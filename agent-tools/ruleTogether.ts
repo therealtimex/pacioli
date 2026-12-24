@@ -1,0 +1,784 @@
+/**
+ * Issue 359, part 3: `together`. A rule above an amount also applies to a
+ * document that stays below it, when the document comes above it with others
+ * of the rule's kinds: the same party's, asked for before it, dated or asked
+ * for within the rule's days.
+ *
+ * - **In order of request.** A document is judged with those before it, never
+ *   with a later one. So nothing approved lapses because of what comes after,
+ *   and of two that cross the limit one always is the later. Two of the same
+ *   moment stand by their ids, a batch's by their position.
+ * - **What counts:** posted, approved and waiting. Not what was rejected,
+ *   replaced, discarded, cancelled or deleted. A document counts once, with
+ *   the most it was asked for.
+ * - **By document date or by request time**, either one: the agent writes the
+ *   date, so the date alone can't take a document out.
+ * - **Whose:** the party's. A document without one goes by each bank or cash
+ *   account in it, a stock movement by each item, always with its whole
+ *   amount. An entry that touches no bank or cash account isn't added up.
+ * - **The till's walk-in customer** (a POS profile's) is many people: left out
+ *   for money coming in, but not for money going out.
+ * - More than `MAX_TOGETHER_DOCUMENTS` count as above every limit.
+ *
+ * What a request counts, and for whom, is kept beside it (`counted…`), so that
+ * no snapshot is read for this. Those columns aren't signed: somebody who
+ * writes into the file can make `together` count less, but not change what a
+ * document counts by itself.
+ */
+import type { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
+import {
+  calendarDateString,
+  orderCompanyTotal,
+} from 'models/posting/postingContent';
+import { ModelNameEnum } from 'models/types';
+import type { ApprovalRule } from './approvalRuleShape';
+import type { ApprovalAction } from './approvals';
+import { documentContentOf, POSTABLE_SCHEMAS } from './approvals';
+import type { Units } from './decimal';
+import { formatUnits, parseUnits, ZERO } from './decimal';
+import type { PostingLine } from './postingPreview';
+import type { Asked, Judged } from './ruleCounted';
+import {
+  countedOf,
+  covers,
+  debitsOf,
+  INVOICES,
+  positive,
+  typeOf,
+} from './ruleCounted';
+import type { Counted, Together } from './viewTypes';
+import type { QueryFilter } from 'utils/db/types';
+
+export const MAX_TOGETHER_DOCUMENTS = 10_000;
+/** Above this many parties, the whole window is read once instead. */
+const KEYS_ONE_BY_ONE = 5;
+const AT_ONCE = 400;
+const DOCUMENTS_SHOWN = 10;
+const DAY = 86_400_000;
+
+const TABLES = ['AgentApproval', 'AgentApprovalBatchItem'] as const;
+type Table = typeof TABLES[number];
+type Raw = Record<string, unknown>;
+
+/* ------------------------------------------------------------------ */
+/* What is kept beside a request                                       */
+/* ------------------------------------------------------------------ */
+
+/** Beside a request; null in one made while the company had no rules. */
+export interface CountedColumns {
+  /** JSON: `party:…`, or each `account:…` or `item:…`. */
+  countedFor: string;
+  countedAmount: string | null;
+  countedDate: string;
+  countedAs: string;
+}
+
+/** Instead of a date: null says that nothing was counted yet. */
+const NO_DATE = '-';
+
+const unique = (all: unknown[]) => [
+  ...new Set(all.filter((v): v is string => typeof v === 'string' && v !== '')),
+];
+
+async function bankAccounts(fyo: Fyo): Promise<Set<string>> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name'],
+    filters: { accountType: ['in', ['Bank', 'Cash']] },
+  })) as { name: string }[];
+  return new Set(rows.map((r) => r.name));
+}
+
+function keysOf(d: Judged, banks: Set<string>): string[] {
+  const content = documentContentOf(d.content);
+  const { party } = content;
+  if (party) return [`party:${String(party)}`];
+  const rows = (v: unknown) => (Array.isArray(v) ? (v as Raw[]) : []);
+  if (d.schemaName === ModelNameEnum.StockMovement)
+    return unique(rows(content.items).map((r) => r.item)).map(
+      (item) => `item:${item}`
+    );
+  return unique([
+    content.account,
+    content.paymentAccount,
+    ...rows(content.accounts).map((r) => r.account),
+  ])
+    .filter((account) => banks.has(account))
+    .map((account) => `account:${account}`);
+}
+
+/** What to keep beside the requests for these documents. */
+export async function countedColumns(
+  fyo: Fyo,
+  documents: Judged[]
+): Promise<CountedColumns[]> {
+  const banks = await bankAccounts(fyo);
+  const out: CountedColumns[] = [];
+  for (const d of documents) {
+    const { date, paymentType } = documentContentOf(d.content);
+    out.push({
+      countedFor: JSON.stringify(keysOf(d, banks)),
+      countedAmount: (await countedOf(fyo, d)).amount,
+      countedDate: String(date ?? NO_DATE),
+      countedAs: paymentType ? typeOf(paymentType) : '',
+    });
+  }
+  return out;
+}
+
+/**
+ * Requests without what they count: made before the company had rules, or by
+ * a Pacioli from before issue 359. Worked out from what they say.
+ */
+async function notCounted(
+  fyo: Fyo,
+  table: Table
+): Promise<{ name: string; columns: CountedColumns }[]> {
+  const rows = (await fyo.db.getAllRaw(table, {
+    fields: ['name'],
+    filters: { countedDate: null },
+  })) as { name: string }[];
+  const out: { name: string; columns: CountedColumns }[] = [];
+  for (const some of inParts(rows.map((r) => r.name))) {
+    const full = (await fyo.db.getAllRaw(table, {
+      fields: [
+        'name',
+        'referenceType',
+        'referenceName',
+        ...(table === 'AgentApproval' ? ['action'] : []),
+        'snapshot',
+        'posting',
+      ],
+      filters: { name: ['in', some] },
+    })) as Raw[];
+    const columns = await countedColumns(
+      fyo,
+      full.map((r) => ({
+        schemaName: String(r.referenceType),
+        name: String(r.referenceName),
+        action: (r.action ?? 'submit') as ApprovalAction,
+        content: read(r.snapshot) ?? {},
+        // One from before postings were kept: it can't be counted.
+        posting: () =>
+          (read(r.posting) as PostingLine[] | null) ??
+          ([{ debit: '?' }] as PostingLine[]),
+        asked: null,
+      }))
+    );
+    full.forEach((r, i) =>
+      out.push({ name: String(r.name), columns: columns[i] })
+    );
+  }
+  return out;
+}
+
+function read(json: unknown): Raw | null {
+  try {
+    return JSON.parse(String(json ?? 'null')) as Raw | null;
+  } catch {
+    return null;
+  }
+}
+
+function* inParts<T>(all: T[]): Generator<T[]> {
+  for (let i = 0; i < all.length; i += AT_ONCE) yield all.slice(i, i + AT_ONCE);
+}
+
+/** With the rules' first version, and any later one: what is still missing. */
+export async function countRequests(fyo: Fyo): Promise<void> {
+  for (const table of TABLES)
+    for (const { name, columns } of await notCounted(fyo, table))
+      await fyo.db.update(table, { name, ...columns });
+}
+
+/* ------------------------------------------------------------------ */
+/* The documents before one                                            */
+/* ------------------------------------------------------------------ */
+
+/** A document that may count, with one of its requests or as posted. */
+interface Other {
+  schemaName: string;
+  name: string;
+  action: ApprovalAction;
+  paymentType: string;
+  /** Null: it can't be read. */
+  amount: Units | null;
+  date: string | null;
+  asked: Asked;
+  /** Posted without a request: `asked` is when its draft was made. */
+  byDateOnly: boolean;
+  state: 'posted' | 'approved' | 'pending';
+}
+
+/** One of the others, with its day, its time and which document it is. */
+interface Held {
+  o: Other;
+  doc: string;
+  day: number;
+  time: number;
+}
+
+/** What is judged: a document, with the rules it may meet with others. */
+export interface Adding {
+  d: Judged;
+  counted: Counted;
+  /** Of those that cover it and that it doesn't exceed by itself. */
+  rules: ApprovalRule[];
+}
+
+/** After everything asked for already. */
+const NOW = '~';
+const docKey = (d: { schemaName: string; name: string }) =>
+  JSON.stringify([d.schemaName, d.name]);
+const before = (a: Asked, b: Asked) =>
+  a.at < b.at || (a.at === b.at && a.id < b.id);
+const iso = (v: unknown) => {
+  const at = new Date(String(v));
+  return Number.isNaN(at.getTime()) ? '' : at.toISOString();
+};
+const dayOf = (date: string | null) =>
+  date === null ? NaN : Date.parse(`${date}T00:00:00Z`) / DAY;
+const dateOf = (day: number) => new Date(day * DAY).toISOString().slice(0, 10);
+
+/** Money that comes in, as far as the walk-in customer goes. */
+const comesIn = (d: Pick<Other, 'schemaName' | 'action' | 'paymentType'>) =>
+  d.action === 'submit' &&
+  (d.schemaName === ModelNameEnum.SalesInvoice ||
+    d.schemaName === ModelNameEnum.Shipment ||
+    (d.schemaName === ModelNameEnum.Payment && d.paymentType === 'receive'));
+
+/**
+ * For each document and rule, what brings it above the rule's amount together
+ * with those before it; nothing where they stay within it.
+ */
+export async function addUp(
+  fyo: Fyo,
+  adding: Adding[],
+  /** All that are judged at once, in their order: those asked for now too. */
+  all: { d: Judged; counted: Counted | null }[]
+): Promise<Map<Judged, Map<string, Together>>> {
+  const out = new Map<Judged, Map<string, Together>>();
+  if (!adding.length) return out;
+  const banks = await bankAccounts(fyo);
+  const now = Date.now();
+  const place = new Map(
+    all.map(({ d }, i) => [
+      d,
+      d.asked ?? { at: NOW, id: String(i).padStart(6, '0') },
+    ])
+  );
+  const timeOf = (a: Asked) => (a.at === NOW ? now : Date.parse(a.at));
+  const walkIns = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.POSProfile, {
+        fields: ['posCustomer'],
+      })) as { posCustomer: unknown }[]
+    ).map((r) => `party:${String(r.posCustomer)}`)
+  );
+
+  const others = await othersOf(fyo, {
+    keys: unique(adding.flatMap(({ d }) => keysOf(d, banks))),
+    days: Math.max(...adding.flatMap((a) => a.rules.map((r) => r.together))),
+    dates: adding.map(({ d }) => dayOf(dateIn(d))),
+    since: Math.min(...adding.map(({ d }) => timeOf(place.get(d)!))),
+    rules: [...new Set(adding.flatMap((a) => a.rules))],
+  });
+  // Those asked for in this very call stand where they will, once.
+  const asking = all.filter(({ d }) => !d.asked);
+  const askingNow = new Set(asking.map(({ d }) => docKey(d)));
+  for (const [key, list] of others.of)
+    others.of.set(
+      key,
+      list.filter((o) => !askingNow.has(docKey(o)))
+    );
+  for (const { d, counted } of asking)
+    for (const key of counted ? keysOf(d, banks) : [])
+      others.of.get(key)?.push({
+        schemaName: d.schemaName,
+        name: d.name,
+        action: d.action,
+        paymentType: typeOf(documentContentOf(d.content).paymentType),
+        amount: counted!.amount === null ? null : parseUnits(counted!.amount),
+        date: dateIn(d),
+        asked: place.get(d)!,
+        byDateOnly: false,
+        state: 'pending',
+      });
+
+  /** A key's documents that a rule covers, with what each is held to. */
+  const held = new Map<string, Held[]>();
+  const heldOf = (rule: ApprovalRule, key: string) => {
+    const at = JSON.stringify([rule.id, key]);
+    const had = held.get(at);
+    if (had) return had;
+    const list = (others.of.get(key) ?? [])
+      .filter(
+        (o) =>
+          !(walkIns.has(key) && comesIn(o)) &&
+          rule.kinds.some((k) => covers(k, o, o.paymentType))
+      )
+      .map((o) => ({
+        o,
+        doc: docKey(o),
+        day: dayOf(o.date),
+        time: timeOf(o.asked),
+      }));
+    held.set(at, list);
+    return list;
+  };
+
+  for (const { d, counted, rules } of adding) {
+    const mine = {
+      ...d,
+      paymentType: typeOf(documentContentOf(d.content).paymentType),
+    };
+    const at = place.get(d)!;
+    const day = dayOf(dateIn(d));
+    const time = timeOf(at);
+    const doc = docKey(d);
+    for (const rule of rules)
+      for (const key of keysOf(d, banks)) {
+        if (walkIns.has(key) && comesIn(mine)) continue;
+        const counts = (h: Held) =>
+          before(h.o.asked, at) &&
+          (Math.abs(h.day - day) <= rule.together ||
+            (!h.o.byDateOnly && time - h.time <= rule.together * DAY)) &&
+          h.doc !== doc;
+        const found = new Map<string, Other>();
+        for (const h of heldOf(rule, key)) {
+          if (!counts(h)) continue;
+          const had = found.get(h.doc);
+          if (!had || larger(h.o.amount, had.amount)) found.set(h.doc, h.o);
+        }
+        const tooMany =
+          others.tooMany.has(key) || found.size > MAX_TOGETHER_DOCUMENTS;
+        let sum: Units | null = parseUnits(counted.amount);
+        for (const o of found.values())
+          sum = sum === null || o.amount === null ? null : sum + o.amount;
+        if (!tooMany && sum !== null && sum <= parseUnits(rule.above)!)
+          continue;
+        const together: Together = {
+          days: rule.together,
+          by: key.slice(0, key.indexOf(':')) as Together['by'],
+          of: key.slice(key.indexOf(':') + 1),
+          sum: sum === null || tooMany ? null : formatUnits(sum),
+          count: found.size,
+          documents: [...found.values()]
+            .sort((a, b) => (before(a.asked, b.asked) ? 1 : -1))
+            .slice(0, DOCUMENTS_SHOWN)
+            .map(({ schemaName, name, action, amount, state }) => ({
+              schemaName,
+              name,
+              action,
+              amount: amount === null ? null : formatUnits(amount),
+              state,
+            })),
+          ...(tooMany ? { reason: 'TOGETHER_TOO_MANY' as const } : {}),
+        };
+        const mineSoFar = out.get(d) ?? new Map<string, Together>();
+        out.set(d, mineSoFar.set(rule.id, together));
+        break;
+      }
+  }
+  return out;
+}
+
+const larger = (a: Units | null, b: Units | null) =>
+  b !== null && (a === null || a > b);
+const dateIn = (d: Judged) =>
+  (documentContentOf(d.content).date as string | null | undefined) ?? null;
+
+interface Range {
+  keys: string[];
+  /** The longest window of the rules. */
+  days: number;
+  /** The documents' own dates, as days. */
+  dates: number[];
+  /** When the first of them was asked for. */
+  since: number;
+  rules: ApprovalRule[];
+}
+interface Others {
+  of: Map<string, Other[]>;
+  tooMany: Set<string>;
+}
+
+/** Whatever may count for these keys, wider than any one document's window. */
+async function othersOf(fyo: Fyo, range: Range): Promise<Others> {
+  const { keys, rules } = range;
+  const others: Others = {
+    of: new Map(keys.map((k) => [k, []])),
+    tooMany: new Set(),
+  };
+  if (!keys.length) return others;
+  const dates = range.dates.filter((d) => !Number.isNaN(d));
+  const dated = dates.length
+    ? ([
+        dateOf(Math.min(...dates) - range.days),
+        dateOf(Math.max(...dates) + range.days),
+      ] as const)
+    : null;
+  const since = new Date(range.since - range.days * DAY).toISOString();
+  const covered = (o: Pick<Other, 'schemaName' | 'action' | 'paymentType'>) =>
+    rules.some((r) => r.kinds.some((k) => covers(k, o, o.paymentType)));
+
+  const found = new Map<string, { table: Table; row: Raw; keys: string[] }>();
+  for (const table of TABLES) {
+    const fields = [
+      'name',
+      'referenceType',
+      'referenceName',
+      ...(table === 'AgentApproval' ? ['action', 'status'] : ['batch']),
+      'consumedAt',
+      'created',
+      ...['countedFor', 'countedAmount', 'countedDate', 'countedAs'],
+    ];
+    const take = (row: Raw) => {
+      const of = (read(row.countedFor) as unknown as string[] | null) ?? [];
+      const mine = of.filter((k) => others.of.has(k));
+      const kind = {
+        schemaName: String(row.referenceType),
+        action: (row.action ?? 'submit') as ApprovalAction,
+        paymentType: String(row.countedAs),
+      };
+      if (mine.length && covered(kind))
+        found.set(String(row.name), { table, row, keys: mine });
+    };
+    const oneByOne = keys.length <= KEYS_ONE_BY_ONE;
+    const windows: QueryFilter[] = [{ created: ['>=', since] }];
+    if (dated) windows.push({ countedDate: ['>=', dated[0], '<=', dated[1]] });
+    for (const key of oneByOne ? keys : [null])
+      for (const window of windows) {
+        const rows = (await fyo.db.getAllRaw(table, {
+          fields,
+          filters: {
+            ...window,
+            ...(key === null
+              ? {}
+              : { countedFor: ['like', `%${JSON.stringify(key)}%`] }),
+          },
+          ...(key === null ? {} : { limit: MAX_TOGETHER_DOCUMENTS + 1 }),
+        })) as Raw[];
+        if (key !== null && rows.length > MAX_TOGETHER_DOCUMENTS)
+          others.tooMany.add(key);
+        rows.forEach(take);
+      }
+    // Few or none: a Pacioli from before issue 359 made them since.
+    const missing = await notCounted(fyo, table);
+    for (const some of inParts(missing)) {
+      const rows = (await fyo.db.getAllRaw(table, {
+        fields,
+        filters: { name: ['in', some.map((m) => m.name)] },
+      })) as Raw[];
+      for (const row of rows)
+        take({ ...row, ...some.find((m) => m.name === row.name)!.columns });
+    }
+  }
+
+  const live = await liveOnes(fyo, [...found.values()]);
+  for (const { row, keys: of, state } of live) {
+    const other: Other = {
+      schemaName: String(row.referenceType),
+      name: String(row.referenceName),
+      action: (row.action ?? 'submit') as ApprovalAction,
+      paymentType: String(row.countedAs),
+      amount: row.countedAmount === null ? null : parseUnits(row.countedAmount),
+      date: row.countedDate === NO_DATE ? null : String(row.countedDate),
+      asked: { at: iso(row.created), id: String(row.name) },
+      byDateOnly: false,
+      state,
+    };
+    for (const key of of) others.of.get(key)!.push(other);
+  }
+  const recorded = new Set(
+    live
+      .filter(({ row }) => row.consumedAt)
+      .map(({ row }) =>
+        requestKey(row.referenceType, row.referenceName, row.action ?? 'submit')
+      )
+  );
+  await addPosted(fyo, others, { rules, dated, since, recorded });
+  return others;
+}
+
+const requestKey = (schemaName: unknown, name: unknown, action: unknown) =>
+  JSON.stringify([schemaName, name, action]);
+
+/** Rows of `schemaName` by name, in parts. */
+async function rowsOf(
+  fyo: Fyo,
+  schemaName: string,
+  field: string,
+  values: string[],
+  fields: string[],
+  more: Record<string, unknown> = {}
+): Promise<Raw[]> {
+  const out: Raw[] = [];
+  for (const some of inParts(values))
+    out.push(
+      ...((await fyo.db.getAllRaw(schemaName, {
+        fields,
+        filters: { ...more, [field]: ['in', some] } as never,
+      })) as Raw[])
+    );
+  return out;
+}
+
+/** Those that posted, or still could. */
+async function liveOnes<T extends { table: Table; row: Raw }>(
+  fyo: Fyo,
+  found: T[]
+): Promise<(T & { state: Other['state'] })[]> {
+  const batches = new Map(
+    (
+      await rowsOf(
+        fyo,
+        'AgentApprovalBatch',
+        'name',
+        unique(found.map(({ row }) => row.batch)),
+        ['name', 'status', 'supersededBy']
+      )
+    ).map((b) => [b.name, b])
+  );
+  const lapsed = new Set(
+    found.some(({ row }) => !row.consumedAt)
+      ? (
+          (await fyo.db.getAllRaw('AgentApprovalEvent', {
+            fields: ['approval'],
+            filters: { kind: 'lapsed' },
+          })) as { approval: unknown }[]
+        ).map((e) => e.approval)
+      : []
+  );
+  /** Not cancelled; missing if it is deleted. */
+  const stands = new Map<string, boolean>();
+  for (const schemaName of unique(found.map(({ row }) => row.referenceType))) {
+    const isOrder = schemaName === ModelNameEnum.PurchaseOrder;
+    const names = found
+      .filter(({ row }) => row.referenceType === schemaName)
+      .map(({ row }) => row.referenceName);
+    for (const r of await rowsOf(fyo, schemaName, 'name', unique(names), [
+      'name',
+      isOrder ? 'status' : 'cancelled',
+    ]))
+      stands.set(
+        docKey({ schemaName, name: String(r.name) }),
+        isOrder ? r.status !== 'cancelled' : !r.cancelled
+      );
+  }
+  return found.flatMap((f) => {
+    const { row } = f;
+    const standing = stands.get(
+      docKey({
+        schemaName: String(row.referenceType),
+        name: String(row.referenceName),
+      })
+    );
+    if (standing === undefined || (!standing && row.action !== 'cancel'))
+      return [];
+    if (row.consumedAt) return [{ ...f, state: 'posted' as const }];
+    const batch = batches.get(row.batch);
+    const status = f.table === 'AgentApproval' ? row.status : batch?.status;
+    if (
+      (status !== 'pending' && status !== 'approved') ||
+      batch?.supersededBy ||
+      lapsed.has(row.batch ?? row.name)
+    )
+      return [];
+    return [{ ...f, state: status as Other['state'] }];
+  });
+}
+
+/**
+ * What was posted or cancelled without a request: from before this company
+ * asked for approvals, by document date. And a purchase order below the
+ * sign-off limit, which never needs one: by when it was confirmed, too.
+ */
+async function addPosted(
+  fyo: Fyo,
+  others: Others,
+  args: {
+    rules: ApprovalRule[];
+    dated: readonly [string, string] | null;
+    since: string;
+    recorded: Set<string>;
+  }
+) {
+  const { rules, dated, since, recorded } = args;
+  const kinds = rules.flatMap((r) => r.kinds);
+  const named = (by: string) =>
+    [...others.of.keys()]
+      .filter((k) => k.startsWith(`${by}:`))
+      .map((k) => k.slice(by.length + 1));
+  const parties = named('party');
+  // As stored, a date is one of several texts: a day more on both sides.
+  const stored = dated && [
+    dateOf(dayOf(dated[0]) - 1),
+    dateOf(dayOf(dated[1]) + 2),
+  ];
+  const inDates = stored && { date: ['>=', stored[0], '<=', stored[1]] };
+
+  /** Those that no request posted. */
+  const unasked = async <T extends Raw>(
+    schemaName: string,
+    action: ApprovalAction,
+    rows: T[]
+  ) => {
+    const left = rows.filter(
+      (r) => !recorded.has(requestKey(schemaName, r.name, action))
+    );
+    const asked = new Set<unknown>();
+    for (const table of TABLES) {
+      if (table === 'AgentApprovalBatchItem' && action !== 'submit') continue;
+      const names = unique(left.map((r) => r.name));
+      const of = await rowsOf(
+        fyo,
+        table,
+        'referenceName',
+        names,
+        ['referenceName', 'consumedAt'],
+        {
+          referenceType: schemaName,
+          ...(table === 'AgentApproval' ? { action } : {}),
+        }
+      );
+      for (const r of of) if (r.consumedAt) asked.add(r.referenceName);
+    }
+    return left.filter((r) => !asked.has(r.name));
+  };
+  const add = (key: string, other: Other) => others.of.get(key)?.push(other);
+
+  if (inDates)
+    for (const schemaName of POSTABLE_SCHEMAS)
+      for (const action of ['submit', 'cancel'] as const) {
+        if (
+          !kinds.some(
+            (k) =>
+              k.action === action &&
+              (k.schemaName === schemaName || k.schemaName === 'any')
+          )
+        )
+          continue;
+        const byLedger =
+          schemaName === ModelNameEnum.JournalEntry
+            ? {
+                by: 'account',
+                table: ModelNameEnum.AccountingLedgerEntry,
+              }
+            : schemaName === ModelNameEnum.StockMovement
+            ? { by: 'item', table: ModelNameEnum.StockLedgerEntry }
+            : null;
+        const of = new Map<string, Set<string>>();
+        if (byLedger)
+          for (const r of await rowsOf(
+            fyo,
+            byLedger.table,
+            byLedger.by,
+            named(byLedger.by),
+            [byLedger.by, 'referenceName'],
+            { referenceType: schemaName, ...inDates }
+          )) {
+            const name = String(r.referenceName);
+            const keys = of.get(name) ?? new Set();
+            of.set(name, keys.add(`${byLedger.by}:${String(r[byLedger.by])}`));
+          }
+        const state = { submitted: true, cancelled: action === 'cancel' };
+        const amount = INVOICES.includes(schemaName)
+          ? 'baseGrandTotal'
+          : schemaName === ModelNameEnum.Payment
+          ? 'amount'
+          : null;
+        const rows = await unasked(
+          schemaName,
+          action,
+          await rowsOf(
+            fyo,
+            schemaName,
+            byLedger ? 'name' : 'party',
+            byLedger ? [...of.keys()] : parties,
+            [
+              ...['name', 'date', 'created'],
+              ...(byLedger ? [] : ['party']),
+              ...(amount ? [amount] : []),
+              ...(schemaName === ModelNameEnum.Payment ? ['paymentType'] : []),
+            ],
+            byLedger ? state : { ...state, ...inDates }
+          )
+        );
+        const debits = new Map<string, Raw[]>();
+        if (!amount)
+          for (const r of await rowsOf(
+            fyo,
+            ModelNameEnum.AccountingLedgerEntry,
+            'referenceName',
+            unique(rows.map((r) => r.name)),
+            ['referenceName', 'debit', 'reverts'],
+            { referenceType: schemaName }
+          )) {
+            if (r.reverts) continue;
+            const name = String(r.referenceName);
+            debits.set(name, [...(debits.get(name) ?? []), r]);
+          }
+        for (const r of rows) {
+          const name = String(r.name);
+          const counted = amount
+            ? positive(String(r[amount]))
+            : debitsOf((debits.get(name) ?? []) as { debit: unknown }[]);
+          for (const key of of.get(name) ?? [`party:${String(r.party)}`])
+            add(key, {
+              schemaName,
+              name,
+              action,
+              paymentType: typeOf(r.paymentType),
+              amount: counted === null ? null : parseUnits(counted),
+              date: calendarDateString(r.date),
+              asked: { at: iso(r.created), id: '' },
+              byDateOnly: true,
+              state: 'posted',
+            });
+        }
+      }
+
+  if (!kinds.some((k) => k.action === 'confirm') || !parties.length) return;
+  const orders = await unasked(
+    ModelNameEnum.PurchaseOrder,
+    'confirm',
+    (
+      await rowsOf(fyo, ModelNameEnum.PurchaseOrder, 'party', parties, [
+        ...['name', 'party', 'date', 'status', 'created'],
+        ...['currency', 'exchangeRate', 'grandTotal'],
+      ])
+    ).filter((o) => o.status !== 'draft' && o.status !== 'cancelled')
+  );
+  if (!orders.length) return;
+  const confirmed = new Map(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
+        fields: ['targetName', 'created'],
+        filters: {
+          kind: 'OrderConfirmed',
+          targetType: ModelNameEnum.PurchaseOrder,
+          created: ['>=', since],
+        },
+      })) as Raw[]
+    ).map((r) => [r.targetName, r.created])
+  );
+  for (const o of orders) {
+    const total = orderCompanyTotal({
+      ...{ fyo, currency: o.currency, exchangeRate: o.exchangeRate },
+      grandTotal: fyo.pesa(String(o.grandTotal)),
+    } as unknown as Doc);
+    const units = positive(total);
+    add(`party:${String(o.party)}`, {
+      schemaName: ModelNameEnum.PurchaseOrder,
+      name: String(o.name),
+      action: 'confirm',
+      paymentType: '',
+      amount: units === null ? null : parseUnits(units),
+      date: calendarDateString(o.date),
+      asked: { at: iso(confirmed.get(o.name) ?? o.created), id: '' },
+      byDateOnly: false,
+      state: 'posted',
+    });
+  }
+}

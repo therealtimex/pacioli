@@ -80,6 +80,7 @@ import {
   distributionStaleView,
   notDraftedAgain,
   refundParts,
+  RefusedByRules,
   rulesOfDecision,
   trustedRules,
 } from './approvals';
@@ -87,14 +88,14 @@ import {
   assertMeetsRules,
   assertSignInKnown,
   assertSomebodyCanApprove,
-  decisionRefused,
   judge,
-  Judged,
-  Judgement,
+  refusalUnder,
   rulesInForce,
   RulesInForce,
   rulesView,
 } from './ruleJudgement';
+import type { Judged } from './ruleCounted';
+import { countedColumns } from './ruleTogether';
 import { einvoiceMovedWords } from './einvoiceApproval';
 import {
   countSettled,
@@ -373,6 +374,7 @@ export interface BatchItem {
    * requested before (v: 1).
    */
   posting?: PostingLine[] | null;
+  requestedAt?: string | null;
   consumedAt: string | null;
   consumedBy: string | null;
   consumedByKey: string | null;
@@ -772,6 +774,7 @@ function rowToItem(row: Record<string, unknown>): BatchItem {
     snapshot,
     sourceHash: (row.sourceHash as string) || null,
     posting: parsePosting(row.posting),
+    requestedAt: toISO(row.created),
     consumedAt: toISO(row.consumedAt),
     consumedBy: (row.consumedBy as string) || null,
     consumedByKey: (row.consumedByKey as string) || null,
@@ -788,6 +791,7 @@ const ITEM_FIELDS = [
   'snapshot',
   'sourceHash',
   'posting',
+  'created',
   'consumedAt',
   'consumedBy',
   'consumedByKey',
@@ -1705,15 +1709,21 @@ export async function requestBatchApproval(
   const batchHash = batchHashOf(planned);
   // Issue 359: refused now if no one person could approve all of it.
   const rules = await trustedRules(fyo);
-  const judgements = rules
-    ? await judgeItems(fyo, rules, planned, (p) => p.posting)
-    : [];
-  assertSomebodyCanApprove(fyo, judgements, 'documents', Boolean(till));
+  const judged = planned.map((p) => judgedItem(p, () => p.posting));
+  const assertApprovable = async (documents: Judged[]) => {
+    if (rules)
+      assertSomebodyCanApprove(
+        fyo,
+        await judge(fyo, rules, documents),
+        'documents',
+        Boolean(till)
+      );
+  };
 
   if (args.resumeId) {
     const batch = await getBatch(fyo, args.resumeId);
     if (batch && batch.batchHash === batchHash && sameOrigin(batch)) {
-      await writeMissingItems(fyo, batch.id, planned);
+      await writeMissingItems(fyo, batch.id, planned, rules ? judged : null);
       return {
         batch,
         items: await getBatchItems(fyo, batch.id),
@@ -1735,9 +1745,17 @@ export async function requestBatchApproval(
   // key (invalid) is passed over the same way: it posts nothing either.
   const stands = (b: BatchRecord) =>
     b.status === 'pending' ||
-    (!(token && passedOverOnRequest(batchSignatureCheck(token, b))) &&
-      // Issue 359: nor one that the approval rules don't let post.
-      !(rules && judgements.some((j) => decisionRefused(fyo, rules, j, b))));
+    !(token && passedOverOnRequest(batchSignatureCheck(token, b)));
+  // Issue 359: nor one that the approval rules don't let post.
+  const refusedByRules = async (b: BatchRecord) =>
+    b.status === 'approved' &&
+    !!rules &&
+    !!(await refusalUnder(
+      fyo,
+      rules,
+      (await getBatchItems(fyo, b.id)).map(asAskedFor(fyo)),
+      b
+    ));
   // #95 (lead r93 answer 1): a lapsed batch (its named approver revoked
   // before it posted) posts nothing, so it doesn't stand either.
   const lapsedBatch = async (b: BatchRecord) =>
@@ -1751,6 +1769,7 @@ export async function requestBatchApproval(
         !b.supersededBy &&
         stands(b) &&
         !(await lapsedBatch(b)) &&
+        !(await refusedByRules(b)) &&
         // Issue 199: nor a till session's that posting refuses until a
         // second approver approves: it is asked for again.
         !(
@@ -1764,11 +1783,15 @@ export async function requestBatchApproval(
       }
     if (same) {
       const items = await getBatchItems(fyo, same.id);
-      if (items.length === same.itemCount)
+      if (items.length === same.itemCount) {
+        if (status === 'pending')
+          await assertApprovable(items.map(asAskedFor(fyo)));
         return { batch: same, items, created: false };
+      }
     }
   }
 
+  await assertApprovable(judged);
   const id = await nextBatchId(fyo);
   await fyo.doc
     .getNewDoc(
@@ -1797,7 +1820,7 @@ export async function requestBatchApproval(
   // The call records the batch before its items, so a retry of an
   // interrupted request completes this batch instead of starting another.
   await args.onCreate?.(id);
-  await writeMissingItems(fyo, id, planned);
+  await writeMissingItems(fyo, id, planned, rules ? judged : null);
   // #95 r94 (agent-dev's reading S4-1, lead): the agent asked again for
   // the same drafts after the owner changed whom it drafts for. The newer
   // batch stands, as a single approval's newer request does; the older
@@ -1877,8 +1900,11 @@ export async function sourceHashOf(
 async function writeMissingItems(
   fyo: Fyo,
   batch: string,
-  planned: PlannedItem[]
+  planned: PlannedItem[],
+  /** Issue 359: in a company with rules, what a later document's add up. */
+  judged: Judged[] | null
 ) {
+  const counted = judged && (await countedColumns(fyo, judged));
   const existing = new Set((await getBatchItems(fyo, batch)).map((i) => i.id));
   for (const [i, p] of planned.entries()) {
     const id = itemId(batch, i + 1);
@@ -1896,6 +1922,7 @@ async function writeMissingItems(
           snapshot: JSON.stringify(p.snapshot),
           ...(p.sourceHash ? { sourceHash: p.sourceHash } : {}),
           posting: JSON.stringify(p.posting),
+          ...counted?.[i],
         },
         false
       )
@@ -2361,7 +2388,7 @@ export async function describeBatch(
     (batch.status === 'pending' || batch.status === 'approved')
       ? await rulesView(
           fyo,
-          waiting.map((i) => judgedItem(i, () => itemPosting(fyo, i))),
+          waiting.map(asAskedFor(fyo)),
           batch.status === 'approved' ? batch : null
         )
       : {};
@@ -4206,7 +4233,7 @@ export async function decideBatch(
   if (target === 'approved' && rules)
     assertMeetsRules(
       fyo,
-      await judgeItems(fyo, rules, items, (i) => itemPosting(fyo, i)),
+      await judge(fyo, rules, items.map(asAskedFor(fyo))),
       {
         approverKind: input.approverKind,
         approverCredential: credential === 'owner' ? null : credential,
@@ -4285,35 +4312,22 @@ const itemPosting = async (fyo: Fyo, i: BatchItem) =>
 
 const judgedItem = (
   i: Pick<BatchItem, 'schemaName' | 'name' | 'snapshot'>,
-  posting: Judged['posting']
+  posting: Judged['posting'],
+  asked: Judged['asked'] = null
 ): Judged => ({
   schemaName: i.schemaName,
   name: i.name,
   action: 'submit',
   content: i.snapshot,
   posting,
+  asked,
 });
 
-/** Issue 359: each document of a batch under the rules. */
-async function judgeItems<
-  T extends Pick<BatchItem, 'schemaName' | 'name' | 'snapshot'>
->(
-  fyo: Fyo,
-  rules: RulesInForce,
-  items: T[],
-  posting: (item: T) => Promise<PostingLine[]> | PostingLine[]
-): Promise<Judgement[]> {
-  const out: Judgement[] = [];
-  for (const i of items)
-    out.push(
-      await judge(
-        fyo,
-        rules,
-        judgedItem(i, () => posting(i))
-      )
-    );
-  return out;
-}
+const askedOf = (i: BatchItem) => ({ at: i.requestedAt ?? '', id: i.id });
+
+/** Issue 359: a stored document of a batch, as the rules judge it. */
+const asAskedFor = (fyo: Fyo) => (i: BatchItem) =>
+  judgedItem(i, () => itemPosting(fyo, i), askedOf(i));
 
 /** The first line where a stock document's signed `posting` moved. */
 function snapshotPostingDifference(
@@ -4367,8 +4381,7 @@ export async function findBatchItemFor(
     postingNow?: () => Promise<PostingLine[]>;
     /** #21 (lead r11 C1): only items of this batch (a till session's current one). */
     batchId?: string;
-    /** Issue 359: why the approval rules don't let a decision post. */
-    refusedByRules?: (b: BatchRecord) => AgentToolError | null;
+    refusedByRules?: RefusedByRules;
   }
 ): Promise<{
   /** Issue 359: approved, but not as the approval rules ask. */
@@ -4513,7 +4526,7 @@ export async function findBatchItemFor(
       documentName: args.name,
       batchId: batch.id,
     });
-    const refused = args.refusedByRules?.(batch);
+    const refused = await args.refusedByRules?.(batch, askedOf(item));
     if (refused) {
       rulesNotMet ??= refused;
       continue;
