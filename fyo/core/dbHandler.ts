@@ -283,7 +283,8 @@ export class DatabaseHandler extends DatabaseBase {
    * number only up (how often a passkey signed). The model names it, with the
    * fields that are set beside it (`static oneWay`), and its guard refuses
    * them in an ordinary update, which can't see the row that it changes.
-   * False: the row says as much or more already, and nothing was written.
+   * False: the row says as much or more already (a count: the same one too),
+   * and nothing was written.
    */
   async updateOneWay(
     schemaName: string,
@@ -300,7 +301,7 @@ export class DatabaseHandler extends DatabaseBase {
     );
     if (!beside || other.length || !values[field])
       throw new ValueError(
-        `${schemaName}.${field} isn't set this way (${other.join(', ')})`
+        `${schemaName}.${[field, ...other].join(', ')}: isn't set this way`
       );
     const rows = await this.#demux.callBespoke(
       'updateOneWay',

@@ -31,6 +31,7 @@ import { getTestFyo } from 'tests/helpers';
 import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
+import { readPasskeys } from '../passkeys';
 import { approvalsPostingGate } from '../postingGate';
 import { AGENT_TOOLS } from '../registry';
 import { builderHooks, COPY_FILE, TEMP_FILE } from '../whatif/builder';
@@ -207,6 +208,19 @@ test('setup: a Vietnamese company on file, e-invoicing on, sign-ins, open and us
       status: 'pending',
     })
     .sync();
+  // A link of the passkeys' chain, and an action that a passkey signed.
+  for (const action of ['passkey_revoke', 'rules_save'])
+    await fyo.doc
+      .getNewDoc('ApproverAction', {
+        name: `APA-${action}`,
+        action,
+        approverId: 'Owner (synthetic)',
+        approverKind: 'human',
+        reason: 'synthetic',
+        passkeyStatement: '{"v":"synthetic"}',
+        passkeyAssertion: '{}',
+      })
+      .sync();
   await fyo.db.update('AccountingSettings', {
     approvalRpId: 'approve.example.test',
     recoveryPublicKey: 'c3ludGhldGlj',
@@ -408,6 +422,35 @@ test('create_whatif: a copy in the company folder, marked, private, scrubbed; th
       [1, 1, 2],
     ],
     'issue 360: no passkeys in the copy; the books keep theirs'
+  );
+  t.deepEqual(
+    [file, dbPath].map((f) =>
+      query(
+        f,
+        "SELECT action, passkeyStatement IS NULL AND passkeyAssertion IS NULL AS empty FROM ApproverAction WHERE name IN ('APA-passkey_revoke', 'APA-rules_save') ORDER BY action"
+      )
+    ),
+    [
+      [{ action: 'rules_save', empty: 1 }],
+      [
+        { action: 'passkey_revoke', empty: 0 },
+        { action: 'rules_save', empty: 0 },
+      ],
+    ],
+    'issue 360: nor what their chain hangs on, nor what they signed'
+  );
+  const copied = getTestFyo();
+  // From a file of its own: this read leaves the copy as it was made.
+  const readFrom = path.join(path.dirname(dbPath), 'read-passkeys.db');
+  fs.copyFileSync(file, readFrom);
+  await copied.db.connectToDatabase(readFrom, 'vn');
+  const chain = await readPasskeys(copied);
+  await copied.db.close();
+  fs.unlinkSync(readFrom);
+  t.deepEqual(
+    [chain.id, chain.changed, chain.broken, chain.codeTaken],
+    [null, [], [], false],
+    'issue 360: so the copy reads as a company without passkeys, not a damaged one'
   );
   const lapsed = query(
     file,

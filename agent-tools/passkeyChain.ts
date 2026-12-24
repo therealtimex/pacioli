@@ -18,8 +18,21 @@
  * branch revokes can settle it. Without one, the last good backup is the way
  * back.
  *
+ * What doesn't hold gives nobody anything, but it may have taken something
+ * away, and it can't be believed about whom from:
+ * - a revoke that doesn't hold: no passkey of the chain is usable;
+ * - a new code that doesn't hold: the code in force registers nothing;
+ * - a statement that can't be read: both.
+ * Any other row that doesn't hold is only listed.
+ *
+ * A link that is missing (`LINK_MISSING`) needs no signature to be missed:
+ * whoever writes the file can stop the approvals with one row. They could
+ * delete the file as well.
+ *
  * What this can't see: a file from which every later link was taken out, and
- * all that names them. That is an older backup of the file.
+ * all that names them. That is an older backup of the file. For example: the
+ * newest link is the revoke of a lost phone, and somebody deletes that action
+ * whole and empties the phone's `revokedAt`. Then the phone counts again.
  */
 import {
   checkStoredAssertion,
@@ -62,6 +75,8 @@ export interface StoredPasskey extends PasskeyKey {
 /** An action that made a code, revoked a passkey or settled a fork. */
 export interface StoredAct {
   actionId: string;
+  /** What the row says it is: a label, as nothing signs it. */
+  action: string;
   /** JSON: one of `ActStatement`. */
   statement: string;
   /** JSON: a `PasskeyAssertion`. */
@@ -83,6 +98,13 @@ export type ActStatement =
   | NewCodeStatement
   | RevokedPasskeyStatement
   | SettledForkStatement;
+
+/** The actions that are links, by what their statement says it is. */
+export const ACTION_OF: Record<ActStatement['v'], string> = {
+  'recovery-code-1': 'recovery_code_new',
+  'passkey-revoked-1': 'passkey_revoke',
+  'passkey-fork-settled-1': 'passkey_fork_settle',
+};
 
 /** What the settings say that the chain ends in. */
 export interface KeptChain {
@@ -116,17 +138,19 @@ export interface PasskeyChain {
   passkeys: Map<string, StoredPasskey>;
   code: RecoveryCode | null;
   fork: Fork | null;
+  /** A new code that doesn't hold: `code` registers nothing. */
+  codeTaken: boolean;
   /**
    * Why no passkey approves anything until the owner has looked: a fork, a
-   * link after one that was taken out or changed, or settings that name
-   * another chain or code than the links do.
+   * link after one that was taken out or changed, a revoke that doesn't hold,
+   * or settings that name another chain or code than the links do.
    */
-  broken: ('FORK' | 'LINK_MISSING' | 'OTHER_SETTINGS')[];
+  broken: ('FORK' | 'LINK_MISSING' | 'REVOKE_DAMAGED' | 'OTHER_SETTINGS')[];
   /** Rows and actions that aren't links of the chain. */
   changed: string[];
   /** Those of a branch that the owner put aside. */
   setAside: string[];
-  /** Revoked by the row alone, or by the signed action alone. */
+  /** Revoked by the row alone, or sooner by the signed action than there. */
   halfRevoked: string[];
 }
 
@@ -136,14 +160,17 @@ const at = (iso: unknown) => (typeof iso === 'string' ? Date.parse(iso) : NaN);
 export const inForce = (p: Pick<StoredPasskey, 'revokedAt'>, when: string) =>
   !p.revokedAt || at(when) < at(p.revokedAt);
 
-function parsed(json: string): Record<string, unknown> {
+function readable(json: string): Record<string, unknown> | null {
   try {
     const v = JSON.parse(json) as unknown;
-    return v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
+    return v && typeof v === 'object' && !Array.isArray(v)
+      ? (v as Record<string, unknown>)
+      : null;
   } catch {
-    return {};
+    return null;
   }
 }
+const parsed = (json: string) => readable(json) ?? {};
 
 /** The chain as far as it was followed. */
 interface State {
@@ -153,12 +180,13 @@ interface State {
   /** When a signed action says that each was revoked. */
   revokes: Map<string, string>;
   code: RecoveryCode | null;
-  used: string[];
-  setAside: string[];
+  used: Item[];
+  setAside: Item[];
   fork: Fork | null;
-  settled: { id: string; by: string; statement: SettledForkStatement }[];
+  settled: { by: string; statement: SettledForkStatement }[];
 }
 
+/** One row. Told apart by itself: a passkey can be given an action's name. */
 interface Item {
   id: string;
   hash: string;
@@ -183,7 +211,11 @@ type SignedByPasskey = {
   passkey: string;
 };
 
-/** By an owner's passkey of this chain that no link before has revoked. */
+/**
+ * By an owner's passkey of this chain that no link before has revoked. A
+ * revoke in the row alone doesn't count here: nothing says which links it
+ * came after. It does for whoever signs now (`usable`).
+ */
 function signedByOwner(
   state: State,
   statement: SignedByPasskey,
@@ -357,7 +389,7 @@ function actLink(act: StoredAct): Item {
           next.passkeys.set(s.revoked, { ...p, revokedAt: s.issuedAt });
       } else if (s.v === 'passkey-fork-settled-1') {
         if (!Array.isArray(s.setAside)) return null;
-        next.settled.push({ id: act.actionId, by: s.passkey, statement: s });
+        next.settled.push({ by: s.passkey, statement: s });
       } else return null;
       return signedByOwner(state, s, parsed(act.assertion)) ? next : null;
     },
@@ -393,7 +425,7 @@ function follow(
       const next = item.after(state);
       if (!next) continue;
       next.head = item.hash;
-      next.used.push(item.id);
+      next.used.push(item);
       reached.add(item.hash);
       branches.push({ first: item.hash, next });
     }
@@ -440,7 +472,7 @@ function atFork(shared: State, branches: { first: string; end: State }[]) {
     for (const o of others)
       next.setAside.push(
         ...o.end.setAside,
-        ...o.end.used.filter((id) => !mine.has(id))
+        ...o.end.used.filter((i) => !mine.has(i))
       );
     return next;
   }
@@ -455,12 +487,21 @@ function atFork(shared: State, branches: { first: string; end: State }[]) {
   return state;
 }
 
+/** What an action that doesn't hold may have ended, by all that it says. */
+function tookAway(act: StoredAct) {
+  const v = readable(act.statement)?.v;
+  const is = (kind: ActStatement['v']) =>
+    typeof v !== 'string' || v === kind || act.action === ACTION_OF[kind];
+  return { passkeys: is('passkey-revoked-1'), code: is('recovery-code-1') };
+}
+
 export function passkeyChain(
   rows: StoredPasskey[],
   acts: StoredAct[],
   kept: KeptChain
 ): PasskeyChain {
-  const all = [...rows.map(passkeyLink), ...acts.map(actLink)].sort((a, b) =>
+  const actItems = acts.map(actLink);
+  const all = [...rows.map(passkeyLink), ...actItems].sort((a, b) =>
     a.id < b.id ? -1 : 1
   );
   const items = new Map<string | null, Item[]>();
@@ -485,7 +526,8 @@ export function passkeyChain(
   );
 
   const known = new Set([...end.used, ...end.setAside]);
-  const changed = all.filter((i) => !known.has(i.id));
+  const changed = all.filter((i) => !known.has(i));
+  const lost = acts.filter((_, i) => !known.has(actItems[i])).map(tookAway);
   const missing =
     changed.some(
       ({ follows: f }) => f !== null && f !== NOTHING && !reached.has(f)
@@ -493,6 +535,7 @@ export function passkeyChain(
   const broken: PasskeyChain['broken'] = [];
   if (end.fork) broken.push('FORK');
   if (missing) broken.push('LINK_MISSING');
+  if (lost.some((l) => l.passkeys)) broken.push('REVOKE_DAMAGED');
   if (
     (kept.chainId || null) !== end.id ||
     (kept.recoveryPublicKey || null) !== (end.code?.publicKey ?? null)
@@ -503,16 +546,19 @@ export function passkeyChain(
     head: end.head,
     passkeys: end.passkeys,
     code: end.code,
+    codeTaken: lost.some((l) => l.code),
     fork: end.fork,
     broken,
     changed: changed.map((i) => i.id),
-    setAside: end.setAside,
+    setAside: end.setAside.map((i) => i.id),
     halfRevoked: rows
-      .filter(
-        (r) =>
-          end.passkeys.get(r.credentialId)?.name === r.name &&
-          (r.revokedAt || null) !== (end.revokes.get(r.credentialId) ?? null)
-      )
+      .filter((r) => {
+        if (end.passkeys.get(r.credentialId)?.name !== r.name) return false;
+        const signed = end.revokes.get(r.credentialId);
+        return signed && r.revokedAt
+          ? !(at(r.revokedAt) <= at(signed))
+          : !!signed !== !!r.revokedAt;
+      })
       .map((r) => r.name),
   };
 }

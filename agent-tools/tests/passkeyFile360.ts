@@ -4,6 +4,8 @@
  */
 import { randomBytes } from 'crypto';
 import {
+  ACTION_OF,
+  ActStatement,
   KeptChain,
   PasskeyChain,
   passkeyChain,
@@ -57,6 +59,7 @@ export class PasskeyFile {
     const actionId = this.action();
     this.acts.push({
       actionId,
+      action: ACTION_OF[statement.v as ActStatement['v']],
       statement: JSON.stringify(statement),
       assertion: JSON.stringify(this.sign(by, statement)),
     });

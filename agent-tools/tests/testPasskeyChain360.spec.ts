@@ -20,6 +20,8 @@ function company() {
   return { f, code, code2, phone, laptop, mai };
 }
 const ALL = ['phone', 'laptop', 'mai'];
+const statementHashOf = (addProof: string) =>
+  statementHash(JSON.parse(addProof).statement).toString('hex');
 
 test('360: each passkey counts by the one that added it, back to the first', (t) => {
   const { f, code2, phone, mai } = company();
@@ -684,5 +686,109 @@ test('360: who is named as able to settle a fork', (t) => {
   t.deepEqual(fork?.settledBy, [tablet.key.credentialId]);
   t.notOk(fork?.settledBy.includes(second.key.credentialId), 'revoked before');
   t.notOk(fork?.settledBy.includes(phone.key.credentialId), 'the chain before');
+  t.end();
+});
+
+test("360: a revoke that doesn't hold leaves no passkey usable", (t) => {
+  const now = time(50).toISOString();
+  const made = () => {
+    const c = company();
+    c.f.revoke('phone', c.laptop, 5);
+    c.f.row('phone').revokedAt = null;
+    return { ...c, act: c.f.acts[c.f.acts.length - 1] };
+  };
+  type Made = ReturnType<typeof made>;
+  const says = ({ act }: Made, other: object) =>
+    (act.statement = JSON.stringify({
+      ...JSON.parse(act.statement),
+      ...other,
+    }));
+  const edits: Record<string, (c: Made) => void> = {
+    'its signature': ({ act }) => {
+      const a = JSON.parse(act.assertion);
+      act.assertion = JSON.stringify({ ...a, signature: 'AAAA' });
+    },
+    'no signature': ({ act }) => (act.assertion = ''),
+    'it names another passkey': (c) =>
+      says(c, { revoked: c.mai.key.credentialId }),
+    'it follows an earlier link': (c) =>
+      says(c, { follows: statementHashOf(c.f.rows[0].addProof) }),
+    'it says it is a new code': (c) => says(c, { v: 'recovery-code-1' }),
+    'its label says something else': (c) => {
+      c.act.assertion = '';
+      c.act.action = 'rules_save';
+    },
+    'it is empty': ({ act }) => (act.statement = ''),
+    'it is no object': ({ act }) => (act.statement = '[]'),
+    "it can't be read, and has another label": ({ act }) => {
+      act.statement = '{';
+      act.action = 'rules_save';
+    },
+    'it says nothing of its kind': (c) => says(c, { v: undefined }),
+    'it says a number': (c) => {
+      says(c, { v: 1 });
+      c.act.action = 'rules_save';
+    },
+    'it is a copy of another revoke': ({ f, act, laptop }) => {
+      const other = f.added('old', laptop, 6);
+      f.revoke('old', laptop, 7);
+      const { statement, assertion } = f.acts[f.acts.length - 1];
+      Object.assign(act, { statement, assertion });
+      t.ok(other);
+    },
+    'a passkey is called as the action is': ({ f, act }) => {
+      act.assertion = '';
+      f.row('mai').name = act.actionId;
+    },
+  };
+  for (const [what, edit] of Object.entries(edits)) {
+    const c = made();
+    edit(c);
+    const chain = c.f.read();
+    t.ok(chain.broken.includes('REVOKE_DAMAGED'), what);
+    for (const by of [c.phone, c.laptop, c.mai])
+      t.notOk(usable(chain, by.key.credentialId, now));
+  }
+  const right = made();
+  t.deepEqual([right.f.read().broken, right.f.read().codeTaken], [[], false]);
+  t.notOk(usable(right.f.read(), right.phone.key.credentialId, now));
+  t.ok(usable(right.f.read(), right.laptop.key.credentialId, now));
+  t.end();
+});
+
+test("360: a new code that doesn't hold takes the code in force", (t) => {
+  const now = time(50).toISOString();
+  const edits: Record<string, object> = {
+    'it ends another code': { endedKey: 'a'.repeat(43) },
+    'it makes another code': { recoveryKey: 'a'.repeat(43) },
+  };
+  for (const [what, other] of Object.entries(edits)) {
+    const { f, laptop, code2 } = company();
+    const before = f.kept;
+    f.code(laptop, code2, 5);
+    const act = f.acts[f.acts.length - 1];
+    act.statement = JSON.stringify({ ...JSON.parse(act.statement), ...other });
+    f.kept = before;
+    const chain = f.read();
+    t.deepEqual([chain.codeTaken, chain.broken], [true, []], what);
+    t.ok(usable(chain, laptop.key.credentialId, now), 'the passkeys count');
+  }
+  t.end();
+});
+
+test("360: whatever else doesn't hold is only listed", (t) => {
+  const { f, laptop, code2 } = company();
+  f.added('stranger', new Device(), 5);
+  f.recovered('guessed', newCode(), 5);
+  f.rows.push({ ...f.row('mai'), name: 'z copy' });
+  f.rows.push({ ...f.row('mai'), name: 'rubbish', addProof: 'rubbish' });
+  const chain = f.read();
+  t.deepEqual(
+    [chain.changed, chain.broken, chain.codeTaken],
+    [['guessed', 'rubbish', 'stranger', 'z copy'], [], false]
+  );
+  t.ok(usable(chain, laptop.key.credentialId, time(50).toISOString()));
+  f.recovered('new', code2, 6);
+  t.ok(f.counting().includes('new'), 'and the code works');
   t.end();
 });

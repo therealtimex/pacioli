@@ -88,7 +88,7 @@ export class BespokeQueries {
           ? void q.whereNull(field).orWhere(field, '<', value)
           : void q.whereNull(field).orWhere(field, '')
       )
-      .update(values);
+      .update({ ...values, modified: new Date().toISOString() });
   }
 
   static async getLastInserted(

@@ -20,6 +20,9 @@
  *   revoked (WHATIF_COPY), the
  *   rows kept so what links to them still reads; CredentialRead emptied.
  * - Passkeys (issue 360), what waits for one, and where they sign: removed.
+ *   So are the actions that are links of their chain (a new code, a revoke, a
+ *   settled fork): alone they would read as a chain that was damaged. Any
+ *   other action stays, without what a passkey signed for it.
  * - E-invoicing (VN, #114) unset: provider, environment, template, series
  *   and the start date. SG InvoiceNow prepares files and sends nothing, so
  *   the Peppol id stays.
@@ -33,6 +36,7 @@ import fs from 'fs';
 import path from 'path';
 import type BetterSqlite3 from 'better-sqlite3';
 import { PASSKEY_SETTINGS, PASSKEY_TABLES } from 'models/passkeySettings';
+import { ACTION_OF } from '../passkeyChain';
 import { sqlite, WHATIF_MARKER_TABLE } from './check';
 
 export const COPY_FILE = 'whatif.db';
@@ -238,6 +242,17 @@ function scrub(db: Db, now: string): Scrubbed {
       () => '?'
     ).join(', ')})`
   ).run(...PASSKEY_SETTINGS);
+  if (tables.has('ApproverAction')) {
+    const links = Object.values(ACTION_OF);
+    db.prepare(
+      `DELETE FROM "ApproverAction" WHERE "action" IN (${links
+        .map(() => '?')
+        .join(', ')})`
+    ).run(...links);
+    db.prepare(
+      `UPDATE "ApproverAction" SET "passkey" = NULL, "passkeyStatement" = NULL, "passkeyAssertion" = NULL`
+    ).run();
+  }
   const einvoiceSettings = db
     .prepare(
       `DELETE FROM "SingleValue" WHERE "parent" = 'AccountingSettings' AND "fieldname" IN (${EINVOICE_FIELDS.map(

@@ -9,6 +9,7 @@ import {
   answered,
   askDevice,
   NewPasskey,
+  passkeyTraces,
   readPasskeys,
   recordPasskeyAct,
 } from '../passkeys';
@@ -112,11 +113,12 @@ withCompany('360: what is no link is not written', async (t, c) => {
   await refusedAs('PASSKEYS_CHANGED', () => put.passkey());
 
   f.added('stranger', new Device(), 1);
-  await refusedAs('NOT_A_LINK', () => put.passkey());
+  await refusedAs('NOT_USABLE', () => put.passkey());
   f.recovered('wrong code', newCode(), 1);
   await refusedAs('NOT_A_LINK', () => put.passkey());
   f.code(new Device(), code, 1);
-  await refusedAs('NOT_A_LINK', () => put.act());
+  await refusedAs('NOT_USABLE', () => put.act());
+  f.acts.pop();
 
   // Two ceremonies at once: the second one starts again.
   f.follows = f.read().head;
@@ -245,5 +247,175 @@ withCompany(
       (r: { name: string }) => r.name
     );
     t.deepEqual([left.length, left.includes(gone)], [2, false], 'old ones go');
+  }
+);
+
+withCompany('360: what is damaged in the file takes away', async (t, c) => {
+  const f = new PasskeyFile();
+  const put = store(c, f);
+  const code = newCode();
+  const phone = f.first('phone', code);
+  await put.passkey();
+  const laptop = f.added('laptop', phone, 1);
+  await put.passkey();
+  const code2 = f.code(laptop, code, 2);
+  await put.act();
+  const set = (action: string, values: object) =>
+    c.knex('ApproverAction').where({ action }).update(values);
+
+  // A newer code, damaged, and the settings set back to the one before.
+  const before = f.kept;
+  f.code(laptop, code2, 3);
+  await put.act();
+  const newest = (await c.knex('ApproverAction').max('name as n'))[0].n;
+  const row = await c.knex('ApproverAction').where({ name: newest }).first();
+  const damage = (values: object) =>
+    c.knex('ApproverAction').where({ name: newest }).update(values);
+  await damage({ passkeyAssertion: '{}' });
+  await c
+    .knex('SingleValue')
+    .where({ fieldname: 'recoveryPublicKey' })
+    .update({ value: before.recoveryPublicKey });
+  t.deepEqual([(await readPasskeys(c.fyo)).codeTaken], [true]);
+  f.acts.pop();
+  f.kept = before;
+  f.recovered('with the ended code', code2, 4);
+  t.equal(await told(() => put.passkey()), 'CONFLICT CODE_TAKEN');
+  f.rows.pop();
+  await damage({ passkeyAssertion: row.passkeyAssertion });
+  await c.knex('ApproverAction').where({ name: newest }).delete();
+
+  f.revoke('phone', laptop, 5);
+  await put.act();
+  await c.knex('ApproverPasskey').update({ revokedAt: null });
+  const now = new Date().toISOString();
+  t.ok(usable(await readPasskeys(c.fyo), laptop.key.credentialId, now));
+  for (const values of [
+    { passkeyAssertion: '{}' },
+    { passkeyStatement: '{', action: 'rules_save' },
+    { passkeyStatement: null, action: 'passkey_revoke' },
+  ]) {
+    const whole = await c
+      .knex('ApproverAction')
+      .where({ action: 'passkey_revoke' })
+      .first();
+    await set('passkey_revoke', values);
+    const chain = await readPasskeys(c.fyo);
+    t.ok(chain.broken.includes('REVOKE_DAMAGED'), JSON.stringify(values));
+    f.recovered('new', code2, 6);
+    t.match(await told(() => put.passkey()), /^CONFLICT (REVOKE|LINK)/);
+    f.rows.pop();
+    await c.knex('ApproverAction').where({ name: whole.name }).update({
+      action: whole.action,
+      passkeyStatement: whole.passkeyStatement,
+      passkeyAssertion: whole.passkeyAssertion,
+    });
+  }
+});
+
+withCompany(
+  '360: a revoke in the row alone is signed for later',
+  async (t, c) => {
+    const f = new PasskeyFile();
+    const put = store(c, f);
+    const phone = f.first('phone', newCode());
+    await put.passkey();
+    const laptop = f.added('laptop', phone, 1);
+    await put.passkey();
+    const row = c.knex('ApproverPasskey').where({ deviceName: 'phone' });
+    await row.clone().update({ revokedAt: '2020-01-01T00:00:00.000Z' });
+    f.added('by it', phone, 2);
+    t.equal(await told(() => put.passkey()), 'CONFLICT NOT_USABLE');
+    f.rows.pop();
+    const { name } = await row.clone().first();
+    t.deepEqual((await readPasskeys(c.fyo)).halfRevoked, [name]);
+    f.revoke('phone', laptop, 2);
+    t.deepEqual((await put.act()).halfRevoked, []);
+    f.revoke('phone', laptop, 3);
+    t.equal(await told(() => put.act()), 'CONFLICT REVOKED');
+    f.acts.pop();
+    f.follows = (await readPasskeys(c.fyo)).head;
+    f.added('unknown', laptop, 3);
+    f.revoke('unknown', laptop, 4);
+    t.equal(await told(() => put.act()), 'CONFLICT REVOKED', 'nobody knows it');
+  }
+);
+
+withCompany(
+  '360: what a passkey signed keeps a first one out',
+  async (t, c) => {
+    const first = async (why?: object[]) => {
+      const f = new PasskeyFile();
+      f.first('phone', newCode());
+      try {
+        await store(c, f).passkey();
+        return 'saved';
+      } catch (e) {
+        const { reason, traces } = (e as { details?: Record<string, unknown> })
+          .details!;
+        t.deepEqual(traces, why, 'it is named');
+        return reason;
+      }
+    };
+    const columns: [string, string, Record<string, string>][] = [
+      ['AgentApproval', 'AA-0001', { status: 'approved' }],
+      ['AgentApprovalBatch', 'AB-0001', { status: 'approved' }],
+      ['ApprovalRuleSet', 'ARS-0001', {}],
+      ['ApproverChange', 'ACH-0001', { status: 'done' }],
+      [
+        'ApproverAction',
+        'APA-9001',
+        { action: 'rules_save', approverKind: 'human' },
+      ],
+    ];
+    for (const [schemaName, name, other] of columns)
+      for (const field of ['passkey', 'passkeyStatement', 'passkeyAssertion']) {
+        const row: Record<string, unknown> = { ...other, name, [field]: 'x' };
+        // What the table asks for beside it; the file was written by hand.
+        const info = (await c.knex.raw(
+          `PRAGMA table_info("${schemaName}")`
+        )) as {
+          name: string;
+          notnull: number;
+          dflt_value: unknown;
+        }[];
+        for (const i of info)
+          if (i.notnull && i.dflt_value === null && !(i.name in row))
+            row[i.name] = 'x';
+        await c.knex(schemaName).insert(row);
+        t.equal(
+          await first([{ schemaName, name }]),
+          // Nobody knows what an unreadable action was: a revoke, perhaps.
+          schemaName === 'ApproverAction' && field === 'passkeyStatement'
+            ? 'REVOKE_DAMAGED'
+            : 'NO_FIRST',
+          `${schemaName}.${field}`
+        );
+        await c
+          .knex(schemaName)
+          .where({ name })
+          .update({ [field]: '' });
+        if (field === 'passkeyAssertion' && schemaName !== 'ApproverAction')
+          t.deepEqual(await passkeyTraces(c.fyo), [], 'an empty one is none');
+        await c.knex(schemaName).where({ name }).delete();
+      }
+    await c.knex('ApproverAction').insert({
+      name: 'APA-9001',
+      action: 'passkey_add',
+      approverId: 'x',
+      approverKind: 'human',
+      reason: 'x',
+      created: 'x',
+      createdBy: 'x',
+      modified: 'x',
+      modifiedBy: 'x',
+    });
+    t.equal(
+      await first([{ schemaName: 'ApproverAction', name: 'APA-9001' }]),
+      'NO_FIRST',
+      'the record of a passkey that is gone'
+    );
+    await c.knex('ApproverAction').where({ name: 'APA-9001' }).delete();
+    t.equal(await first(), 'saved');
   }
 );

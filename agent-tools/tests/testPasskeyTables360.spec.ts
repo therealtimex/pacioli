@@ -78,8 +78,19 @@ const ONCE: Record<string, [string, Record<string, string>]> = {
 
 withCompany('360: what can change in the passkey tables', async (t, c) => {
   for (const [table, row] of Object.entries(ROWS)) {
-    await c.fyo.doc.getNewDoc(table, row, false).sync();
     const { name } = row as { name: string };
+    for (const [f, v] of Object.entries(ONCE[table][1]))
+      if (f !== 'status')
+        t.match(
+          String(
+            await refusal(() =>
+              c.fyo.doc.getNewDoc(table, { ...row, [f]: v }, false).sync()
+            )
+          ),
+          new RegExp(`Refused to insert a ${table} \\(${f}\\)`),
+          `${table}.${f}: not in a new row`
+        );
+    await c.fyo.doc.getNewDoc(table, row, false).sync();
     const read = () => c.knex(table).where({ name }).first();
 
     // Every column of the table, so that one added later is asked about too.

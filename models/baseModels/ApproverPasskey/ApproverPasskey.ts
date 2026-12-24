@@ -22,16 +22,23 @@ const ALWAYS = ['name', 'modified', 'modifiedBy'];
 export function guardPasskeyWrite(
   schemaName: string,
   mayChange: string[],
+  /** Set later, by `updateOneWay` alone: a new row has none of it. */
+  later: string[],
   mayDelete = false
 ) {
   const allowed = new Set([...ALWAYS, ...mayChange]);
   return (op: string, payload: unknown) => {
-    if (op === 'insert' || (mayDelete && op.startsWith('delete'))) return;
+    if (mayDelete && op.startsWith('delete')) return;
+    const given = Object.entries(payload as object)
+      .filter(([f, v]) => (op === 'insert' ? later.includes(f) && v : true))
+      .map(([f]) => f);
     const other =
-      op === 'update'
-        ? Object.keys(payload as object).filter((f) => !allowed.has(f))
+      op === 'insert'
+        ? given
+        : op === 'update'
+        ? given.filter((f) => !allowed.has(f))
         : [];
-    if (op === 'update' && !other.length) return;
+    if ((op === 'update' || op === 'insert') && !other.length) return;
     throw new ControlRecordImmutableError(
       `Refused to ${op} a ${schemaName}` +
         (other.length ? ` (${other.join(', ')})` : '') +
@@ -46,13 +53,21 @@ export function guardPasskeyWrite(
 
 /** A revoked passkey stays: what it signed has to be checkable. */
 export class ApproverPasskey extends Doc {
-  static guardWrite = guardPasskeyWrite('ApproverPasskey', ['backupState']);
+  static guardWrite = guardPasskeyWrite(
+    'ApproverPasskey',
+    ['backupState'],
+    ['revokedAt', 'revokedBy']
+  );
   static oneWay = { revokedAt: ['revokedBy'], signCount: ['backupState'] };
 }
 
 /** A change that waits for the owner's passkey, and what became of it. */
 export class ApproverChange extends Doc {
-  static guardWrite = guardPasskeyWrite('ApproverChange', []);
+  static guardWrite = guardPasskeyWrite(
+    'ApproverChange',
+    [],
+    ['decidedAt', 'passkey', 'passkeyStatement', 'passkeyAssertion']
+  );
   static oneWay = {
     decidedAt: ['status', 'passkey', 'passkeyStatement', 'passkeyAssertion'],
   };
@@ -64,6 +79,11 @@ export class ApproverChange extends Doc {
  * the challenge is the statement's hash (`checkStoredAssertion`).
  */
 export class PasskeyChallenge extends Doc {
-  static guardWrite = guardPasskeyWrite('PasskeyChallenge', [], true);
+  static guardWrite = guardPasskeyWrite(
+    'PasskeyChallenge',
+    [],
+    ['usedAt'],
+    true
+  );
   static oneWay = { usedAt: [] as string[] };
 }

@@ -12,9 +12,11 @@ import { Fyo } from 'fyo';
 import { DocValueMap } from 'fyo/core/types';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
+import { QueryFilter } from 'utils/db/types';
 import { AgentToolError } from './errors';
 import { needVersion, PASSKEYS_NEED } from './needVersion';
 import {
+  ACTION_OF,
   ActStatement,
   KeptChain,
   PasskeyChain,
@@ -22,6 +24,7 @@ import {
   PasskeyProof,
   StoredAct,
   StoredPasskey,
+  usable,
 } from './passkeyChain';
 import {
   fromBase64url,
@@ -35,12 +38,7 @@ import { nextActionId } from './selfApproval';
 const SETTINGS = ModelNameEnum.AccountingSettings;
 const ACTIONS = 'ApproverAction';
 
-/** The actions that are links, by what their statement says it is. */
-const ACT_OF: Record<ActStatement['v'], string> = {
-  'recovery-code-1': 'recovery_code_new',
-  'passkey-revoked-1': 'passkey_revoke',
-  'passkey-fork-settled-1': 'passkey_fork_settle',
-};
+const LINKS = new Set(Object.values(ACTION_OF));
 /** The action that records how a passkey was added. */
 const ADDED: Record<string, string> = {
   first: 'passkey_first',
@@ -85,65 +83,135 @@ export async function readPasskeys(fyo: Fyo): Promise<PasskeyChain> {
     ],
   })) as unknown as StoredPasskey[];
   const signed = (await fyo.db.getAllRaw(ACTIONS, {
-    fields: ['name', 'passkeyStatement', 'passkeyAssertion'],
+    fields: ['name', 'action', 'passkeyStatement', 'passkeyAssertion'],
   })) as Record<string, string | null>[];
-  // By what was signed: the action's own name is only a label.
+  // By what was signed or by the label, whichever says so; and one that
+  // can't be read, since nobody knows what it was.
   const isLink = (statement: string) => {
     try {
-      const { v } = JSON.parse(statement) as { v?: string };
-      return Object.prototype.hasOwnProperty.call(ACT_OF, String(v));
+      const v = (JSON.parse(statement) as { v?: unknown } | null)?.v;
+      return typeof v !== 'string' || Object.keys(ACTION_OF).includes(v);
     } catch {
-      return false;
+      return true;
     }
   };
   const acts: StoredAct[] = signed
-    .filter((a) => a.passkeyStatement && isLink(a.passkeyStatement))
+    .filter(
+      (a) =>
+        LINKS.has(String(a.action)) ||
+        (a.passkeyStatement && isLink(a.passkeyStatement))
+    )
     .map((a) => ({
       actionId: a.name!,
-      statement: a.passkeyStatement!,
+      action: String(a.action),
+      statement: a.passkeyStatement ?? '',
       assertion: a.passkeyAssertion ?? '',
     }));
   return passkeyChain(rows, acts, await keptChain(fyo));
 }
 
-const refused = (message: string, reason: string) =>
-  new AgentToolError('CONFLICT', `${message} Nothing was saved.`, { reason });
+/** What a passkey leaves beside the chain, where it signed or was named. */
+const SIGNED = [
+  'AgentApproval',
+  'AgentApprovalBatch',
+  'ApprovalRuleSet',
+  'ApproverChange',
+  ACTIONS,
+];
+
+/**
+ * What names a passkey, for a file whose chain is empty: then a chain was
+ * taken out, and no first passkey may start another. One invented column is
+ * enough; the way back is the last good backup, as for a damaged row.
+ */
+export async function passkeyTraces(
+  fyo: Fyo
+): Promise<{ schemaName: string; name: string }[]> {
+  const found = new Map<string, { schemaName: string; name: string }>();
+  const look = async (
+    schemaName: string,
+    field: string,
+    value: (string | string[])[]
+  ) => {
+    const rows = (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name'],
+      filters: { [field]: value } as QueryFilter,
+    })) as { name: string }[];
+    for (const { name } of rows)
+      found.set(`${schemaName} ${name}`, { schemaName, name });
+  };
+  for (const schemaName of SIGNED)
+    for (const field of ['passkey', 'passkeyStatement', 'passkeyAssertion'])
+      await look(schemaName, field, ['!=', '']);
+  await look(ACTIONS, 'action', ['in', Object.values(ADDED)]);
+  return [...found.values()];
+}
+
+const refused = (message: string, reason: string, detail: object = {}) =>
+  new AgentToolError('CONFLICT', `${message} Nothing was saved.`, {
+    reason,
+    ...detail,
+  });
 
 /** Writes one link by `write`, and keeps it only if it holds in the file. */
 async function link(
   fyo: Fyo,
-  statement: object & { follows: string | null },
-  /** A fork is what this link settles. */
-  settles: boolean,
-  write: (actionId: string) => Promise<string>
+  what: {
+    /** This link's own statement: the next one follows it. */
+    statement: object;
+    follows: string | null;
+    /** The credential id of the passkey that signed for it, if one did. */
+    by?: string;
+    byCode?: boolean;
+    /** A fork is what this link settles. */
+    settles?: boolean;
+  },
+  write: (actionId: string, before: PasskeyChain) => Promise<string>
 ): Promise<PasskeyChain> {
   return withDbTransaction(fyo, async () => {
     const before = await readPasskeys(fyo);
     // Beside what is left of a chain there is no first passkey: whoever is
     // refused at a fork could damage the first row and start anew.
+    const traces = before.id === null ? await passkeyTraces(fyo) : [];
     const damaged =
       before.broken[0] ??
-      (before.id === null && before.changed.length ? 'NO_FIRST' : null);
-    const ends = settles
+      (traces.length || (before.id === null && before.changed.length)
+        ? 'NO_FIRST'
+        : null);
+    const ends = what.settles
       ? before.fork?.branches.map((b) => b.head) ?? []
       : damaged
       ? []
       : [before.head];
-    if (!ends.includes(statement.follows))
+    if (!ends.includes(what.follows))
       throw refused(
         damaged
           ? 'The record of the passkeys in this company file was changed or damaged.'
           : 'Another change of the passkeys came in between. Start again.',
-        damaged ?? 'PASSKEYS_CHANGED'
+        damaged ?? 'PASSKEYS_CHANGED',
+        traces.length ? { traces: traces.slice(0, 20) } : {}
       );
-    const id = await write(await nextActionId(fyo));
+    if (what.byCode && before.codeTaken)
+      throw refused(
+        'A newer recovery code was made, and its record was changed or damaged. So this code registers nothing.',
+        'CODE_TAKEN'
+      );
+    const now = new Date().toISOString();
+    if (what.by && !what.settles && !usable(before, what.by, now))
+      throw refused("This passkey can't sign for that.", 'NOT_USABLE');
+    const id = await write(await nextActionId(fyo), before);
     const { id: chainId, code } = await readPasskeys(fyo);
     await fyo.db.update(SETTINGS, {
       passkeyChainId: chainId,
       recoveryPublicKey: code?.publicKey ?? null,
     });
     const after = await readPasskeys(fyo);
-    if (after.broken.length || after.changed.includes(id))
+    const head = statementHash(what.statement).toString('hex');
+    if (
+      after.broken.length ||
+      after.changed.includes(id) ||
+      after.head !== head
+    )
       throw refused("This passkey's signature doesn't hold.", 'NOT_A_LINK');
     await needVersion(fyo, PASSKEYS_NEED);
     await fyo.singles.AccountingSettings?.load();
@@ -200,8 +268,17 @@ export async function addPasskey(
   passkey: NewPasskey,
   proof: PasskeyProof
 ): Promise<PasskeyChain> {
-  const { statement } = 'before' in proof ? proof.before : proof;
-  return link(fyo, statement, false, async (actionId) => {
+  const { follows } =
+    'before' in proof ? proof.before.statement : proof.statement;
+  const by =
+    'before' in proof
+      ? proof.before.statement.passkey
+      : proof.statement.v === 'passkey-added-1'
+      ? proof.statement.passkey
+      : undefined;
+  const byCode = proof.statement.v === 'passkey-recovered-1';
+  const what = { statement: proof.statement, follows, by, byCode };
+  return link(fyo, what, async (actionId) => {
     const name = `PK-${randomBytes(8).toString('hex')}`;
     await fyo.doc
       .getNewDoc(
@@ -232,13 +309,20 @@ export async function recordPasskeyAct(
   statement: ActStatement,
   assertion: PasskeyAssertion
 ): Promise<PasskeyChain> {
-  const settles = statement.v === 'passkey-fork-settled-1';
-  return link(fyo, statement, settles, async (actionId) => {
+  const what = {
+    statement,
+    follows: statement.follows,
+    by: statement.passkey,
+    settles: statement.v === 'passkey-fork-settled-1',
+  };
+  return link(fyo, what, async (actionId, before) => {
     let detail = {};
     if (statement.v === 'passkey-revoked-1') {
+      // The one that counts, not another row with the same credential.
+      const name = before.passkeys.get(statement.revoked)?.name ?? '';
       const [row] = (await fyo.db.getAllRaw(ModelNameEnum.ApproverPasskey, {
         fields: ['name', 'deviceName'],
-        filters: { credentialId: statement.revoked },
+        filters: { name },
       })) as { name: string; deviceName: string }[];
       detail = { passkey: row?.name, device: row?.deviceName };
       const set =
@@ -249,9 +333,14 @@ export async function recordPasskeyAct(
           'revokedAt',
           { revokedAt: statement.issuedAt, revokedBy: act.approverId }
         ));
-      if (!set) throw refused('This passkey was revoked before.', 'REVOKED');
+      // Revoked in its row alone: now it is signed for as well.
+      if (!set && !before.halfRevoked.includes(name))
+        throw refused(
+          "This passkey isn't in the company file, or was revoked before.",
+          'REVOKED'
+        );
     }
-    await record(fyo, actionId, act, ACT_OF[statement.v], detail, {
+    await record(fyo, actionId, act, ACTION_OF[statement.v], detail, {
       passkey: statement.passkey,
       passkeyStatement: JSON.stringify(statement),
       passkeyAssertion: JSON.stringify(assertion),
