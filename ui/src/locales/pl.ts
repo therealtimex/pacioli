@@ -6089,6 +6089,413 @@ export default language({
     'settings.signIns.intro':
       'Zatwierdzający z nazwiskiem zatwierdzają, księgują i tworzą szkice pod własnym nazwiskiem; przeglądający czytają księgi. Twórz i cofaj loginy i sprawdzaj, co każdy czytał.',
     'settings.signIns.open': 'Otwórz loginy',
+    // Issue 359: the approval rules.
+    'rules.title':
+      'Reguły zatwierdzania',
+    'rules.settingsValue':
+      'Kto musi zatwierdzić co, według dokumentu i kwoty',
+    'rules.intro':
+      'Kto musi zatwierdzić co, według rodzaju dokumentu i kwoty. Czego nie obejmuje żadna reguła, zatwierdza się jak dotąd: robi to właściciel albo dowolna osoba zatwierdzająca.',
+    'rules.owner':
+      'Ty (właściciel)',
+    'rules.rule':
+      'Reguła {rule}',
+    'rules.kind.any':
+      'Wszystko, co się księguje',
+    'rules.what.submit':
+      'Księgowanie: {kinds}',
+    'rules.what.cancel':
+      'Anulowanie: {kinds}',
+    'rules.what.confirm':
+      'Potwierdzanie: {kinds}',
+    'rules.amount.any':
+      'Dowolna kwota',
+    'rules.amount.above':
+      'Powyżej {amount}',
+    'rules.who.only':
+      'Zatwierdza tylko: {people}',
+    'rules.who.some':
+      'Zatwierdza jedna z osób: {people}',
+    'rules.together.one':
+      'Sumowane z innymi w ciągu {count} dnia',
+    'rules.together.few':
+      'Sumowane z innymi w ciągu {count} dni',
+    'rules.together.many':
+      'Sumowane z innymi w ciągu {count} dni',
+    'rules.together.other':
+      'Sumowane z innymi w ciągu {count} dnia',
+    'rules.togetherNot':
+      'Każdy dokument liczy się osobno',
+    'rules.list':
+      'Obowiązujące reguły',
+    'rules.listChanged':
+      'Twoje zmiany, jeszcze niezapisane',
+    'rules.none':
+      'Brak reguł. Każdy dokument możesz zatwierdzić Ty albo dowolna osoba zatwierdzająca.',
+    'rules.setBy':
+      'Wersja {version}, zapisana {at} przez: {by}.',
+    'rules.add':
+      'Dodaj regułę',
+    'rules.edit':
+      'Zmień',
+    'rules.edit.of':
+      'Zmień regułę {rule}',
+    'rules.remove':
+      'Usuń',
+    'rules.remove.of':
+      'Usuń regułę {rule}',
+    'rules.check':
+      'Sprawdź i zapisz',
+    'rules.discard':
+      'Odrzuć zmiany',
+    'rules.notSaved':
+      'Nic nie jest jeszcze zapisane. Następny krok pokaże, co zrobią te reguły.',
+    'rules.saved':
+      'Reguły zatwierdzania są zapisane i obowiązują.',
+    'rules.save':
+      'Zapisz reguły',
+    'rules.more':
+      'I jeszcze {count}.',
+    'rules.form.kinds':
+      'Które dokumenty',
+    'rules.form.submit':
+      'Przy księgowaniu',
+    'rules.form.cancel':
+      'Przy anulowaniu',
+    'rules.form.order':
+      'Zamówienie zakupu (przy potwierdzaniu)',
+    'rules.form.amount':
+      'Od jakiej kwoty',
+    'rules.form.above':
+      'Tylko powyżej kwoty',
+    'rules.form.aboveLabel':
+      'Powyżej ({currency})',
+    'rules.form.aboveHelp':
+      'W walucie firmy, same cyfry, na przykład 50000000.',
+    'rules.form.sum':
+      'Co wlicza się do kwoty',
+    'rules.form.sumDays':
+      'Dokument razem z innymi',
+    'rules.form.days':
+      'W ciągu ilu dni',
+    'rules.form.daysHelp':
+      'Tego samego klienta lub dostawcy. Bez niego: na tym samym koncie bankowym lub kasowym albo tego samego towaru. Dzięki temu dużej płatności nie da się podzielić na małe.',
+    'rules.form.who':
+      'Kto może zatwierdzać',
+    'rules.form.whoHelp':
+      'Wystarczy jedna z tych osób. Nikt inny nie zatwierdzi tego, co obejmuje reguła, także Ty, jeśli nie zaznaczysz siebie.',
+    'rules.form.signIns':
+      'Otwórz loginy',
+    'rules.form.add':
+      'Dodaj tę regułę',
+    'rules.form.change':
+      'Zmień tę regułę',
+    'rules.person.changed':
+      'Najpierw potrzebny nowy login: to nie jest ten, który znają reguły. Ktoś zmienił go poza Pacioli albo plik firmy otwarto w starszej wersji Pacioli.',
+    'rules.person.unchecked':
+      'Najpierw potrzebny nowy login: ten nie jest podpisany dzisiejszym kluczem zatwierdzania.',
+    'rules.person.gone':
+      'Ten login cofnięto albo już go nie ma. Odznacz go.',
+    'rules.issue.kinds':
+      'Zaznacz co najmniej jeden rodzaj dokumentu.',
+    'rules.issue.above':
+      'Podaj kwotę większą od zera.',
+    'rules.issue.approvers':
+      'Zaznacz co najmniej jedną osobę.',
+    'rules.issue.days':
+      'Podaj pełne dni, od 1 do {max}.',
+    'rules.note.any':
+      '„Wszystko, co się księguje” nie obejmuje zamówień zakupu ani budżetów, które niczego nie księgują. Zamówienia zakupu zaznacz osobno. Budżety nie mogą mieć reguły.',
+    'rules.note.payOnly':
+      'Polecenie księgowania też może przenieść pieniądze z konta bankowego lub kasowego albo na nie. Ta reguła nie obejmuje poleceń księgowania: zaznacz je, jeśli ma obejmować.',
+    'rules.note.billTwice':
+      'Liczy się i faktura zakupu, i jej płatność, więc zakup za 30 milionów liczy się jako 60. Jeśli tego nie chcesz, zrób osobną regułę dla każdego.',
+    'rules.note.saleTwice':
+      'Liczy się i sprzedaż, i otrzymana za nią płatność, więc sprzedaż za 30 milionów liczy się jako 60. Jeśli tego nie chcesz, zrób osobną regułę dla każdego.',
+    'rules.note.orderTwice':
+      'Liczy się i zamówienie zakupu, i jego faktura. Jeśli tego nie chcesz, zrób osobną regułę dla każdego.',
+    'rules.note.walkIn':
+      'Tego, co kasa sprzedaje klientowi detalicznemu, nie sumuje się, bo to wiele osób. Każda sprzedaż liczy się osobno. Pieniądze zwrócone temu klientowi się sumuje.',
+    'rules.signInsAgain.title':
+      'Niektóre osoby z reguł nie mogą teraz zatwierdzać',
+    'rules.signInsAgain.help':
+      'Dwa kroki dla każdej: na stronie Loginy cofnij stary login i utwórz nowy. Potem zmień tutaj regułę, żeby wskazywała nowy.',
+    'rules.signInsAgain.before':
+      '{names}: najpierw utwórz nowy login, a potem wskaż go w regule.',
+    'rules.signIn.same':
+      '{name}: może zatwierdzać',
+    'rules.signIn.changed':
+      '{name}: login nie jest tym, który znają reguły. Ktoś zmienił go poza Pacioli albo plik firmy otwarto w starszej wersji Pacioli.',
+    'rules.signIn.revoked':
+      '{name}: login jest cofnięty',
+    'rules.signIn.gone':
+      '{name}: w pliku firmy nie ma tego loginu',
+    'rules.signIn.ends':
+      '{name}: login wygaśnie, gdy potwierdzisz',
+    'rules.here.title':
+      'Tych reguł nie potwierdzono jeszcze na tym komputerze',
+    'rules.here.help':
+      'Już obowiązują. Starsza kopia pliku firmy miałaby starsze reguły, a na nowym komputerze Pacioli tego nie rozpozna. Przeczytaj je i potwierdź raz.',
+    'rules.here.open':
+      'To są moje reguły',
+    'rules.here.sure':
+      'Potwierdzasz, że mają obowiązywać reguły z tej strony. Zostanie to zapisane razem z Twoim powodem.',
+    'rules.here.done':
+      'Potwierdzone. Pacioli zapamiętuje te reguły na tym komputerze.',
+    'rules.check.title':
+      'Co zrobią te reguły',
+    'rules.check.intro':
+      'Nic nie jest jeszcze zapisane. Tak byłoby dzisiaj.',
+    'rules.check.first':
+      'Od teraz ta firma księguje tylko przez serwer Pacioli. Tak zostanie także wtedy, gdy usuniesz wszystkie reguły.',
+    'rules.check.oneWay':
+      'Potem nie otwieraj tej firmy w starszej wersji Pacioli: nie zna reguł, a osoby w nich wskazane potrzebowałyby nowego loginu.',
+    'rules.check.allGone':
+      'Usuwasz wszystkie reguły. Wtedy każdy dokument możesz zatwierdzić Ty albo dowolna osoba zatwierdzająca.',
+    'rules.check.nobodyTitle':
+      'Niektórych dokumentów nikt nie mógłby zatwierdzić',
+    'rules.check.nobody.submit':
+      'Księgowanie, {type}: reguły {rules} mogą objąć ten sam dokument, a nikogo nie ma we wszystkich',
+    'rules.check.nobody.cancel':
+      'Anulowanie, {type}: reguły {rules} mogą objąć ten sam dokument, a nikogo nie ma we wszystkich',
+    'rules.check.nobody.confirm':
+      'Potwierdzanie, {type}: reguły {rules} mogą objąć ten sam dokument, a nikogo nie ma we wszystkich',
+    'rules.check.nobodyDo':
+      'Jedna osoba musi być w każdej regule, która ma zastosowanie. Wpisz kogoś do wszystkich albo zmień kwoty lub dokumenty.',
+    'rules.check.till':
+      'Sesję kasy zatwierdza w całości jedna osoba. Reguły {rules} mogą objąć jedną sesję, a nikogo nie ma we wszystkich. Takiej sesji nie dałoby się zatwierdzić.',
+    'rules.check.wouldBlock':
+      'Już zatwierdzone, ale nie dałoby się ich zaksięgować: potrzebne nowe zatwierdzenie',
+    'rules.check.forNobody':
+      'Czekają na zatwierdzenie, którego nikt nie mógłby już dać',
+    'rules.check.lookBack.one':
+      'Ostatni {count} dzień, gdyby te reguły obowiązywały',
+    'rules.check.lookBack.few':
+      'Ostatnie {count} dni, gdyby te reguły obowiązywały',
+    'rules.check.lookBack.many':
+      'Ostatnie {count} dni, gdyby te reguły obowiązywały',
+    'rules.check.lookBack.other':
+      'Ostatnie {count} dnia, gdyby te reguły obowiązywały',
+    'rules.check.looked':
+      'Dokumenty zgłoszone do zatwierdzenia: {looked}. Objęte którąś regułą: {documents}.',
+    'rules.check.lookedNone':
+      'W tym czasie niczego nie zgłoszono do zatwierdzenia.',
+    'rules.check.lookedCut':
+      'Najnowsze dokumenty zgłoszone do zatwierdzenia: {looked}. Objęte którąś regułą: {documents}. Było ich więcej, tych nie sprawdzono.',
+    'rules.check.rule':
+      '{rule}: {documents}',
+    'rules.check.ruleTogether':
+      '{rule}: {documents}, w tym {together} tylko przez sumowanie',
+    'rules.check.back':
+      'Wróć do reguł',
+    'rules.confirm.title':
+      'Które reguły zatwierdzania obowiązują? Dopóki nie wybierzesz, nic nie jest zatwierdzane ani księgowane',
+    'rules.confirm.stopped':
+      'Wybierz jedną z wersji poniżej albo zacznij bez reguł i napisz nowe. W tym czasie nadal można robić szkice.',
+    'rules.confirm.stoppedNone':
+      'Nie ma wersji do wyboru: zacznij bez reguł i napisz nowe. W tym czasie nadal można robić szkice.',
+    'rules.confirm.file.none':
+      'W samym pliku firmy nie ma żadnych reguł.',
+    'rules.confirm.file.unsigned':
+      'Plik firmy ma reguły, których nie podpisano dzisiejszym kluczem zatwierdzania. Nie ma ich poniżej: Pacioli nie może sprawdzić, kto je ustawił.',
+    'rules.confirm.update':
+      'Zaktualizuj Pacioli. Do tego czasu nic nie jest zatwierdzane ani księgowane, a reguł nie można tu zmienić.',
+    'rules.confirm.why.changed':
+      'Reguły w pliku firmy zmieniono poza Pacioli albo któraś wersja nie jest podpisana dzisiejszym kluczem zatwierdzania.',
+    'rules.confirm.why.cannot_check':
+      'Pacioli nie może sprawdzić, kto ustawił te reguły: nic, co ich dotyczy, nie jest podpisane dzisiejszym kluczem zatwierdzania.',
+    'rules.confirm.why.copy_unreadable':
+      'Pacioli nie może odczytać, z jakimi regułami ostatnio działała ta firma, więc nie wie, czy nie przywrócono starszego pliku firmy.',
+    'rules.confirm.why.unknown_rule':
+      'Te reguły ustawiła nowsza wersja Pacioli, a ta nie zna wszystkiego, czego wymagają.',
+    'rules.confirm.why.olderCopy':
+      'Ostatnio ta firma działała w Pacioli z wersją {version} z {at}, ustawioną przez: {by}. Plik firmy ma teraz co innego. Możliwe, że przywrócono starszy plik firmy.',
+    'rules.confirm.why.olderNamed':
+      'Coś w pliku firmy wskazuje wersję {version} reguł, której w pliku nie ma. Możliwe, że przywrócono starszy plik firmy.',
+    'rules.confirm.which':
+      'Które reguły obowiązują',
+    'rules.confirm.whichHelp':
+      'Sprawdź reguły i osoby, które wskazują. Twój wybór zostanie zapisany, a to, co jest w pliku, zostanie w historii.',
+    'rules.confirm.version':
+      'Wersja {version} z {at}',
+    'rules.confirm.from.file':
+      'Z pliku firmy.',
+    'rules.confirm.from.copy':
+      'Z kopii obok pliku firmy: z tymi regułami Pacioli działało ostatnio.',
+    'rules.confirm.signed':
+      'Ustawione przez: {by}, podpisane dzisiejszym kluczem zatwierdzania.',
+    'rules.confirm.unsigned':
+      'Według zapisu ustawione przez: {by}. Pacioli nie może tego sprawdzić.',
+    'rules.confirm.noRules':
+      'Brak reguł: każdy dokument możesz zatwierdzić Ty albo dowolna osoba zatwierdzająca.',
+    'rules.confirm.none':
+      'Żadne z nich: zacznij bez reguł',
+    'rules.confirm.noneHelp':
+      'Wtedy każdy dokument możesz zatwierdzić Ty albo dowolna osoba zatwierdzająca. Potem możesz ustawić nowe reguły.',
+    'rules.confirm.choose':
+      'Wybierz, które reguły obowiązują.',
+    'rules.confirm.more':
+      'Wersje w pliku, których tu nie widać: {count}.',
+    'rules.confirm.ends':
+      'Potwierdzenie kończy loginy osób: {names}, bo Pacioli nie może sprawdzić, czy nadal należą do nich. Potem utwórz im nowe i wskaż je w regułach.',
+    'rules.confirm.send':
+      'Potwierdź te reguły',
+    'rules.confirm.done':
+      'Potwierdzone. Te reguły obowiązują.',
+    'rules.without.title':
+      'Zatwierdzone bez reguł',
+    'rules.without.what':
+      'Na tym pliku firmy działała starsza wersja Pacioli, która nie zna reguł. Poniższe zatwierdzono w niej bez sprawdzenia reguł.',
+    'rules.without.posted':
+      'To, co zaksięgowano, zostaje w księgach. Jeśli coś nie powinno było zostać zatwierdzone, anuluj to: anulowanie wymaga zatwierdzenia według reguł. To, czego nie zaksięgowano, wymaga nowego zatwierdzenia.',
+    'rules.without.batch':
+      'paczka',
+    'rules.without.by':
+      'zatwierdza: {by}, {at}',
+    'rules.without.unchecked':
+      'Pacioli nie może sprawdzić, kto to zatwierdził.',
+    'rules.limits.title':
+      'Czego reguły nie robią',
+    'rules.limits.agent':
+      'Twój agent nadal może robić szkice i prosić o zatwierdzenie. Nigdy nie zatwierdza i nie może zmienić reguł.',
+    'rules.limits.repairs':
+      'Poprawek, które Pacioli robi samo, gdy otwiera firmę po aktualizacji, reguły nie oceniają.',
+    'rules.limits.older':
+      'Starsza wersja Pacioli nie zna reguł. To, co w niej zatwierdzono, pojawi się potem na tej stronie.',
+    'rules.limits.folder':
+      'Jeśli przywrócisz cały folder firmy z własnej kopii zapasowej, mogą wrócić starsze reguły, a także loginy cofnięte później. Pacioli tego nie rozpozna. Po przywróceniu sprawdź tę stronę i stronę Loginy.',
+    'rules.history.title':
+      'Wcześniejsze wersje',
+    'rules.history.version':
+      'Wersja {version} z {at}, autor: {by}.',
+    'rules.history.set':
+      'Zapisana.',
+    'rules.history.revoke':
+      'Cofnięto login; reguły bez zmian.',
+    'rules.history.confirmed':
+      'Potwierdzona przez właściciela.',
+    'rules.history.unchecked':
+      'Pacioli nie może sprawdzić tej wersji.',
+    'rules.history.setAside':
+      'Odłożona przy potwierdzaniu reguł.',
+    'rules.history.reason':
+      'Powód: {reason}',
+    'rules.history.unreadable':
+      'Tej wersji nie da się odczytać.',
+    'rules.home.unverified':
+      'Nic nie można zatwierdzić ani zaksięgować: Pacioli nie może ufać regułom zatwierdzania',
+    'rules.home.here':
+      'Reguł zatwierdzania nie potwierdzono jeszcze na tym komputerze',
+    'rules.home.hereHelp':
+      'Już obowiązują. Przeczytaj je i potwierdź raz.',
+    'rules.home.signIns':
+      'Niektóre osoby z reguł zatwierdzania nie mogą teraz zatwierdzać: {names}',
+    'rules.home.without.one':
+      '{count} zatwierdzenie bez reguł zatwierdzania, w starszej wersji Pacioli',
+    'rules.home.without.few':
+      '{count} zatwierdzenia bez reguł zatwierdzania, w starszej wersji Pacioli',
+    'rules.home.without.many':
+      '{count} zatwierdzeń bez reguł zatwierdzania, w starszej wersji Pacioli',
+    'rules.home.without.other':
+      '{count} zatwierdzenia bez reguł zatwierdzania, w starszej wersji Pacioli',
+    'rules.home.open':
+      'Otwórz reguły zatwierdzania',
+    'rules.refused.changed':
+      'Reguły zatwierdzania zmieniły się, odkąd ta strona je pokazała. Nic nie zapisano. Przejrzyj je ponownie i wprowadź zmianę.',
+    'rules.refused.notWritten':
+      'Potwierdzenie jest zapisane, ale Pacioli nie może zapisać reguł obok pliku firmy, więc zapyta ponownie. Zwolnij miejsce albo pozwól Pacioli zapisywać w folderze firmy, a potem potwierdź jeszcze raz.',
+    'rules.refused.newSignIn':
+      'Ktoś wskazany w tych regułach potrzebuje najpierw nowego loginu. Utwórz go na stronie Loginy i wskaż ten nowy. Nic nie zapisano.',
+    'rules.refused.yourSignInRevoked':
+      'Twój login został cofnięty. Nie podjęto żadnej decyzji.',
+    'rules.refused.yourSignInChanged':
+      'To nie jest login, który reguły zatwierdzania znają jako Twój: zmieniono go poza Pacioli albo plik firmy otwarto w starszej wersji Pacioli. Nie podjęto żadnej decyzji. Poproś właściciela o nowy.',
+    'rules.refused.nobody':
+      'Według reguł zatwierdzania nikt nie może teraz tego zatwierdzić. Nie poproszono o zatwierdzenie. Właściciel musi zmienić reguły.',
+    'rules.refused.nobodyForAll':
+      'Według reguł zatwierdzania żadna jedna osoba nie może zatwierdzić wszystkich tych dokumentów. Nie poproszono o zatwierdzenie.',
+    'rules.refused.others':
+      'Według reguł zatwierdzania może to zatwierdzić tylko: {people}. Nic nie zatwierdzono. Nadal możesz to odrzucić.',
+    'rules.refused.othersNobody':
+      'Według reguł zatwierdzania nikt nie może teraz tego zatwierdzić: właściciel musi zmienić reguły. Nic nie zatwierdzono. Nadal możesz to odrzucić.',
+    'rules.refused.approvedBefore':
+      'Zatwierdzono to, zanim były reguły zatwierdzania, które to obejmują. Nic nie zaksięgowano. Potrzebne nowe zatwierdzenie.',
+    'rules.refused.approvedAside':
+      'Zatwierdzono to według reguł, które właściciel odłożył. Nic nie zaksięgowano. Potrzebne nowe zatwierdzenie.',
+    'rules.refused.approvedRevoked':
+      'Zatwierdzono to loginem, który był już cofnięty. Nic nie zaksięgowano. Potrzebne nowe zatwierdzenie.',
+    'rules.refused.approvedByOther':
+      'Reguły zatwierdzania wymagają kogoś innego niż osoba, która to zatwierdziła. Nic nie zaksięgowano. Potrzebne nowe zatwierdzenie.',
+    'rules.refused.unverified':
+      'Pacioli nie może ufać regułom zatwierdzania w pliku firmy, więc nic nie jest zatwierdzane ani księgowane. Właściciel musi wybrać, które reguły obowiązują, w Ustawieniach, Reguły zatwierdzania.',
+    'rules.request.owner':
+      'właściciel',
+    'rules.request.any':
+      'Reguła {rule}: dowolna kwota',
+    'rules.request.above':
+      'Reguła {rule}: powyżej {amount}',
+    'rules.request.together.one':
+      'Sumowane z {count} innym dokumentem ({of}), dni: {days}. Razem {sum}',
+    'rules.request.together.few':
+      'Sumowane z {count} innymi dokumentami ({of}), dni: {days}. Razem {sum}',
+    'rules.request.together.many':
+      'Sumowane z {count} innymi dokumentami ({of}), dni: {days}. Razem {sum}',
+    'rules.request.together.other':
+      'Sumowane z {count} innymi dokumentami ({of}), dni: {days}. Razem {sum}',
+    'rules.request.togetherUnknown':
+      'Nie dało się zsumować innych dokumentów ({of}), więc ten liczy się jako powyżej kwoty',
+    'rules.request.state.posted':
+      '(zaksięgowany)',
+    'rules.request.state.approved':
+      '(zatwierdzony)',
+    'rules.request.state.pending':
+      '(czeka)',
+    'rules.request.counted.total':
+      'Liczy się: suma dokumentu, {amount}.',
+    'rules.request.counted.payment':
+      'Liczy się: płatność, {amount}.',
+    'rules.request.counted.orderTotal':
+      'Liczy się: suma zamówienia, {amount}.',
+    'rules.request.counted.debits':
+      'Liczy się: suma stron Wn, {amount}.',
+    'rules.request.unknown':
+      'kwota, której nie dało się odczytać',
+    'rules.request.who':
+      'Kto może to zatwierdzić: {people}',
+    'rules.request.nobody':
+      'Nikt nie może teraz tego zatwierdzić. Właściciel musi zmienić reguły.',
+    'rules.request.only.one':
+      'Obowiązuje reguła {rules}: zatwierdzić może tylko {people}.',
+    'rules.request.only.few':
+      'Obowiązują reguły {rules}: zatwierdzić może tylko {people}.',
+    'rules.request.only.many':
+      'Obowiązują reguły {rules}: zatwierdzić może tylko {people}.',
+    'rules.request.only.other':
+      'Obowiązują reguły {rules}: zatwierdzić może tylko {people}.',
+    'rules.request.notMet':
+      'To zatwierdzono, ale reguły zatwierdzania nie przyjmują teraz tej decyzji. Nie da się tego zaksięgować: potrzebne nowe zatwierdzenie.',
+    'rules.request.changed':
+      '{names}: login nie jest tym, który znają reguły. Właściciel musi utworzyć nowy i wskazać go w regułach.',
+    'rules.request.delegate':
+      'Obowiązuje reguła zatwierdzania: delegat nie może tego zatwierdzić. Zdecyduj we własnym imieniu.',
+    'rules.request.askOwner':
+      'Właściciel musi wybrać, które reguły obowiązują, w Ustawieniach, Reguły zatwierdzania.',
+    'rules.revoke.named.one':
+      'Tę osobę wskazuje reguła {rules}.',
+    'rules.revoke.named.few':
+      'Tę osobę wskazują reguły {rules}.',
+    'rules.revoke.named.many':
+      'Tę osobę wskazują reguły {rules}.',
+    'rules.revoke.named.other':
+      'Tę osobę wskazują reguły {rules}.',
+    'rules.revoke.empty':
+      'Potem nikt nie będzie mógł zatwierdzać według {rules}. Zmień reguły przed cofnięciem albo zaraz po nim.',
+    'block.rulesUnverified':
+      'regułom zatwierdzania nie można ufać, dopóki właściciel nie wybierze, które obowiązują',
+    'block.rulesOthers':
+      'reguły zatwierdzania wymagają zatwierdzenia przez kogoś innego',
+    'block.rulesNobody':
+      'według reguł zatwierdzania nikt nie może teraz tego zatwierdzić',
     'credentials.title': 'Loginy',
     'credentials.intro':
       'Osoby z własnym loginem. Zatwierdzający z nazwiskiem zatwierdza, księguje i tworzy szkice pod własnym nazwiskiem; przeglądający czyta księgi i niczego nie zmienia. Tworzy je i cofa tylko właściciel, czyli ty.',

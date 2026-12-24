@@ -1086,6 +1086,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'new-purchase-invoice': 'draft.purchase.title',
   settings: 'settings.title',
   credentials: 'credentials.title',
+  'approval-rules': 'rules.title',
   companies: 'nav.companies',
   detail: 'list.title',
   'trial-balance': 'tb.title',
@@ -1335,6 +1336,8 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'card-clearing': '56',
   // #95: the sign-ins list (name, kind, made, state) and its reads.
   credentials: '72',
+  // Issue 359: rules in words, and a form.
+  'approval-rules': '56',
   'agent-key': '48',
 };
 

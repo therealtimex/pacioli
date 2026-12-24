@@ -63,6 +63,8 @@ import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import Card from '../components/ui/Card.vue';
 import Button from '../components/ui/Button.vue';
+import RulesOnRequest from '../components/RulesOnRequest.vue';
+import { rulesBlockers, rulesReason } from '../lib/approvalRules';
 import DecidePanel from '../components/DecidePanel.vue';
 import DecisionRecord from '../components/DecisionRecord.vue';
 import DocumentContent from '../components/DocumentContent.vue';
@@ -344,7 +346,14 @@ const mismatch = computed(() => {
   );
 });
 const imbalance = computed(() => (approval.value ? approvalImbalance(approval.value) : null));
-const blockers = computed(() => (approval.value ? approvalApproveBlockers(approval.value) : []));
+const blockers = computed(() =>
+  approval.value
+    ? [
+        ...approvalApproveBlockers(approval.value),
+        ...rulesBlockers(approval.value, session.credential),
+      ]
+    : []
+);
 /**
  * Issue 233 round 2 (Product/UX S3-3): a budget's approve confirmation, one
  * sentence: what becomes official for which year, what is kept as
@@ -1429,6 +1438,8 @@ usePageTitle(() =>
               v-if="!approval.decision && !reader && approval.cashCost"
               :costs="[approval.cashCost]"
             />
+            <!-- Issue 359: who can approve it under the owner's rules. -->
+            <RulesOnRequest :view="approval" :decided="!!approval.decision" />
             <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
             <DecidePanel
               v-if="!approval.decision && !reader"
@@ -1439,6 +1450,14 @@ usePageTitle(() =>
               :drafted-by="approval.draftedBy"
               :cancel="approval.action === 'cancel'"
               :person-only="approval.schemaName === 'Budget'"
+              :by-rules="!!approval.rulesApply?.length"
+              :rules-reason="
+                rulesReason(approval, session.credential, {
+                  t,
+                  tn,
+                  lang: session.lang,
+                })
+              "
               :approve-sentence="budgetApproveSentence"
               :quick-reasons="quickReasons"
               :confirm="{

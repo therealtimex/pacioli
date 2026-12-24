@@ -15,6 +15,7 @@ import {
 } from './lib/credentials';
 import { settingsEntry } from './lib/nav';
 import Cashiers from './pages/Cashiers.vue';
+import ApprovalRules from './pages/ApprovalRules.vue';
 import Credentials from './pages/Credentials.vue';
 import Activity from './pages/Activity.vue';
 import AgentKey from './pages/AgentKey.vue';
@@ -423,6 +424,12 @@ export const router = createRouter({
       path: '/settings/sign-ins',
       name: 'credentials',
       component: Credentials,
+    },
+    // Issue 359: who has to approve what (the owner only), from Settings.
+    {
+      path: '/settings/approval-rules',
+      name: 'approval-rules',
+      component: ApprovalRules,
     },
     // #22: the CSV mappings and imports (in Lists).
     { path: '/csv-imports', name: 'csv-imports', component: CsvImports },

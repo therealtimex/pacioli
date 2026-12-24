@@ -1033,6 +1033,12 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
       // (testPurchasePaymentAnswerRoute293).
       '/api/approvals/purchase-payment-answer',
       '/api/approvals/request',
+      // Issue 359: the owner's approval rules, owner only, decide nothing
+      // (testRulesRoutes359).
+      '/api/approvals/rules',
+      '/api/approvals/rules/confirm',
+      '/api/approvals/rules/confirm-here',
+      '/api/approvals/rules/preview',
       '/api/approvals/settings',
     ],
     'every POST under /api/approvals is the approver surface (the only decide route is there)'
@@ -30930,7 +30936,7 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
       // (#79: a till view's FORBIDDEN is never a refused token).
       // (#95: a person's sign-in refused, signed out with its own words,
       // between the two: still after the till's.)
-      /const wait = tillWaitOf\(err\);\s*if \(wait\) return wait\.words;\s*(?:\/\/[^\n]*\n\s*)*if \(isCredentialTokenInvalid\(err\.code\)\) \{[\s\S]*?return words;\s*\}\s*if \(isTokenRefusal\(err\)\)/.test(
+      /const wait = tillWaitOf\(err\);\s*if \(wait\) return wait\.words;\s*(?:\/\/[^\n]*\n\s*)*if \(isCredentialTokenInvalid\(err\.code\)\) \{[\s\S]*?return words;\s*\}\s*(?:\/\/ Issue 359[^\n]*\n\s*const rules = rulesRefusal\([^\n]*\n\s*if \(rules\)[^\n]*\n\s*)?if \(isTokenRefusal\(err\)\)/.test(
         useApiSrc
       ),
       [

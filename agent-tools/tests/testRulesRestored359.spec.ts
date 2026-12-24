@@ -369,6 +369,32 @@ withCopy('359: a copy that nobody can vouch for', async (t, c) => {
   t.ok(again.people[0].revokedAt, 'and her sign-in ends');
 });
 
+withCopy('359: what the company file has and isn’t offered', async (t, c) => {
+  const file = async () => (await rulesToConfirm(c.fyo))!.file;
+  await c.above('100', c.lan);
+  const putBack = await c.backup();
+  await c.above('200', c.lan);
+  const later = disk.text!;
+  await putBack();
+  t.equal(await c.now(), 'older; file 1: 100, copy 2: 200');
+  t.equal(await file(), null, 'an older file: both are offered');
+
+  // A version by hand, on top of the signed one.
+  const [row] = await c.knex(APPROVAL_RULE_SET).select();
+  await c.knex(APPROVAL_RULE_SET).insert({
+    ...row,
+    name: 'by-hand',
+    version: 7,
+  });
+  t.notOk(/7/.test(await c.now()), 'not offered');
+  t.equal(await file(), 'unsigned', 'and said');
+
+  await c.knex(APPROVAL_RULE_SET).del();
+  disk.text = later;
+  t.equal(await c.now(), 'older; copy 2: 200');
+  t.equal(await file(), 'none', 'no rules in it at all');
+});
+
 withCopy('359: people whom only the later rules knew', async (t, c) => {
   await c.above('100');
   const older = await c.backup();

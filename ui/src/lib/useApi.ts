@@ -6,6 +6,7 @@ import {
   isCredentialTokenInvalid,
   nameMismatchParams,
 } from './credentials';
+import { rulesRefusal } from './rulesRefused';
 import { tillWaitOf } from './tillWait';
 import { session, signOut, t } from './session';
 import { router } from '../router';
@@ -34,6 +35,9 @@ export function handleError(err: unknown): string {
       void router.push({ name: 'signin' });
       return words;
     }
+    // Issue 359: before the token's, as a changed sign-in is FORBIDDEN too.
+    const rules = rulesRefusal(err, t('rules.owner'));
+    if (rules) return t(rules.key, rules.params);
     if (isTokenRefusal(err)) {
       signOut(t('signin.expired', { message: err.message }));
       void router.push({ name: 'signin' });

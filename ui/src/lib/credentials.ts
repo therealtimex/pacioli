@@ -189,6 +189,8 @@ export const OWNER_PAGES: ReadonlySet<string> = new Set([
   'agent-key',
   'till-cashiers',
   'credentials',
+  // Issue 359: who has to approve what.
+  'approval-rules',
   // issue 120 (task inf0, lic): confirming older invoices' UEN.
   'invoicenow-confirm',
   // issue 120 (task gn1): correcting a customer's GST registration number.

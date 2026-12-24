@@ -75,6 +75,8 @@ import StateBlock from '../components/ui/StateBlock.vue';
 import Card from '../components/ui/Card.vue';
 import Button from '../components/ui/Button.vue';
 import { couponShortWords } from '../lib/couponUses';
+import RulesOnRequest from '../components/RulesOnRequest.vue';
+import { rulesBlockers, rulesReason } from '../lib/approvalRules';
 import DecidePanel from '../components/DecidePanel.vue';
 import DecisionRecord from '../components/DecisionRecord.vue';
 import DocumentContent from '../components/DocumentContent.vue';
@@ -235,7 +237,14 @@ async function load() {
 
 const issue = computed(() => (batch.value ? batchBalanceIssue(batch.value) : null));
 const warnings = computed(() => (batch.value ? unbalancedDocuments(batch.value) : new Map()));
-const blockers = computed(() => (batch.value ? batchApproveBlockers(batch.value) : []));
+const blockers = computed(() =>
+  batch.value
+    ? [
+        ...batchApproveBlockers(batch.value),
+        ...rulesBlockers(batch.value, session.credential),
+      ]
+    : []
+);
 /** r29: replaced by a newer request; it can no longer be decided. */
 const superseded = computed(
   () =>
@@ -1886,6 +1895,8 @@ const typeName = (
               "
               :costs="batch.cashCosts.map((c) => c.cashCost)"
             />
+            <!-- Issue 359: who can approve it under the owner's rules. -->
+            <RulesOnRequest :view="batch" :decided="!!batch.decision" />
             <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
             <DecidePanel
               v-if="
@@ -1900,6 +1911,14 @@ const typeName = (
               :stop-above="stops.length > 0"
               :quick-reasons="quickReasons"
               :drafted-by="batch.draftedBy"
+              :by-rules="!!batch.rulesApply?.length"
+              :rules-reason="
+                rulesReason(batch, session.credential, {
+                  t,
+                  tn,
+                  lang: session.lang,
+                })
+              "
               :also-made-by="batch.alsoMadeBy"
               :counted-by="batch.countedBy"
               :confirm="{

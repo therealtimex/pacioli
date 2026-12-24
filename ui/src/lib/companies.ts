@@ -456,8 +456,12 @@ export function workspaceAttention(
   return out;
 }
 
-/** Names as the language lists them ("A and B", "A và B", "A i B"). */
-export function listNames(names: readonly string[], locale: string): string {
+/** Names as the language lists them ("A and B", "A và B", "A i B"; or "or"). */
+export function listNames(
+  names: readonly string[],
+  locale: string,
+  type: 'conjunction' | 'disjunction' = 'conjunction'
+): string {
   // ES2021's Intl.ListFormat; the UI's types are ES2020.
   const LF = (
     Intl as unknown as {
@@ -468,7 +472,7 @@ export function listNames(names: readonly string[], locale: string): string {
   ).ListFormat;
   try {
     if (!LF) return names.join(', ');
-    return new LF(locale, { style: 'long', type: 'conjunction' }).format(names);
+    return new LF(locale, { style: 'long', type }).format(names);
   } catch {
     return names.join(', ');
   }

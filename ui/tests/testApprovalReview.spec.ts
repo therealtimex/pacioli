@@ -28,6 +28,7 @@ import * as agentAccess from '../src/lib/agentAccess';
 import * as download from '../src/lib/download';
 import * as focusHeading from '../src/lib/focusHeading';
 import { translate } from '../src/lib/i18n';
+import { ON_REQUEST } from '../gallery/sample/rules';
 import type { Lang } from '../src/lib/i18n';
 import { allNodes, mountPage, settle, textOf, waitFor } from './sfc';
 import type { TestNode } from './sfc';
@@ -1496,6 +1497,71 @@ test('70b v2 S4 8 and verifier note 1: the words', async (t) => {
     ]) {
       const w = translate(lang, k);
       t.ok(w && w !== k, `${lang} ${k}`);
+    }
+  t.end();
+});
+
+test('issue 359: the approval rules on a document’s and a batch’s page: who can approve, and Approve only for them', async (t) => {
+  const kinds = [
+    [
+      'ApprovalDetail.vue',
+      'APR-0301',
+      (v: Any) => ({ approval: () => v(single()) }),
+    ],
+    ['BatchDetail.vue', 'APB-0201', (v: Any) => ({ batch: () => v(batch()) })],
+  ] as const;
+  for (const [file, id, given] of kinds)
+    for (const [what, view, isOffered] of [
+      ['the owner is asked for', ON_REQUEST, true],
+      [
+        'somebody else is',
+        { ...ON_REQUEST, whoCanApprove: [{ id: 'APC-0001', name: 'Mai' }] },
+        false,
+      ],
+      ['the rules can’t be trusted', { rulesUnverified: 'x' }, false],
+    ] as const) {
+      const { api } = fakeApi(given((r: Any) => ({ ...r, ...view })) as Any);
+      const m = await mount(file, id, api);
+      try {
+        await until(() => Boolean(m.one('decide')));
+        const isUnverified = 'rulesUnverified' in view;
+        t.equal(
+          m.byTest(isUnverified ? 'request-rules-unverified' : 'request-rules')
+            .length,
+          1,
+          `${file}, ${what}: said`
+        );
+        t.equal(!m.one('approve')?.props.disabled, isOffered, 'Approve');
+        t.ok(m.byTest('reject').length, 'Reject stays');
+        if (!isOffered)
+          t.ok(
+            flat(m.one('decide')).includes(
+              isUnverified
+                ? 'the approval rules can’t be trusted until'
+                : 'the approval rules ask for somebody else’s approval'
+            ) ||
+              flat(m.one('blockers-above')).includes('Approve isn’t offered.'),
+            'and why it isn’t offered'
+          );
+        if (what === 'somebody else is')
+          t.ok(
+            /Rules? R1.*: only Mai can approve this\./.test(
+              flat(m.one('decide'))
+            ),
+            'who can, right there'
+          );
+        if (isOffered) {
+          Object.assign(sharedSession!.session.decider, {
+            kind: 'delegate',
+            delegateId: 'sample-delegate',
+          });
+          await settle();
+          t.equal(m.byTest('approve').length, 0, 'not to a Delegate');
+          t.ok(flat(m.one('decide')).includes('Decide as yourself.'), 'why');
+        }
+      } finally {
+        m.unmount();
+      }
     }
   t.end();
 });

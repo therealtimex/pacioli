@@ -160,6 +160,11 @@ export interface RulesToConfirmView {
   lastRan: (VersionRef & { setBy: string; setAt: string }) | null;
   offered: OfferedVersion[];
   more: number;
+  /**
+   * What the company file has and isn't offered: no rules at all, or versions
+   * that today's key didn't sign.
+   */
+  file: 'none' | 'unsigned' | null;
   endsSignIns: { id: string; name: string }[];
   seen: string;
 }

@@ -645,6 +645,18 @@ An amount that can't be read counts as above every limit.
 
 **The agent** reads the rules (`get_company_context`, `approvalRules`). No tool writes them.
 
+**The owner's page** (Settings, Approval rules) has its own routes, on the owner's approver token only (`server/routes/approvalRules.ts`). An agent's key, a named approver or a viewer is refused there.
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/approvals/rules` | The rules in force or the versions to choose from, who may be named, the versions so far, and what was approved without the rules |
+| `POST /api/approvals/rules/preview` | What saving would do; keeps nothing. Approved requests that couldn't post any more, waiting ones that nobody could approve, rules that share nobody, and how many of the documents asked for in the last 30 days each rule would have applied to (of the latest 2,000; `cut` says there were more) |
+| `POST /api/approvals/rules` | Saves, with a reason |
+| `POST /api/approvals/rules/confirm` | Chooses which rules apply when they can't be trusted, with a reason |
+| `POST /api/approvals/rules/confirm-here` | Says once that the rules in force are the right ones on this computer, with a reason |
+
+Each names the version it is about (`version` and `hash`). If the file has another by then, it is refused (`CONFLICT`, `RULES_CHANGED`) and nothing is kept. `GET /api/approvals/credentials` says for a named approver which rules name them (`rules`) and which would be left with nobody (`rulesLeftEmpty`).
+
 ## Budget approvals (issue 233)
 
 A person makes a draft budget official. The second approval that isn't for a posting, after the purchase order's sign-off (lead LEAD-OK-233, L-1 to L-4; design: team/task/tz1/233/DESIGN-233b.md).

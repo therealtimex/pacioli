@@ -36,6 +36,7 @@ import type {
   PaymentSettleView as PaymentSettle,
   RefundCheckView,
   ReplacementView as Replacement,
+  RulesView,
 } from '../../../agent-tools/viewTypes';
 
 /* ------------------------------------------------------------------ */
@@ -531,7 +532,7 @@ export interface PostsToDisabled {
   accounts: string[];
 }
 
-export interface Batch {
+export interface Batch extends RulesView {
   /** Issue 263: apart by a payment's rounding alone, proved by the server. */
   roundedApart?: { difference: string };
   id: string;
@@ -1014,7 +1015,7 @@ export type DriftFact =
       limit?: number;
     };
 
-export interface Approval {
+export interface Approval extends RulesView {
   id: string;
   schemaName: string;
   name: string;

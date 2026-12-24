@@ -646,6 +646,39 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           id
         )}/reads?limit=${limit}&offset=${offset}&background=${background}`
       ),
+    /** Issue 359: the approval rules, the owner's alone. */
+    approvalRules: (token: string) =>
+      call<{ rules: import('./approvalRules').RulesPageView }>(
+        token,
+        'GET',
+        'api/approvals/rules'
+      ),
+    /** What saving would do; nothing is kept. */
+    previewApprovalRules: (
+      token: string,
+      body: { rules: unknown[]; from: RulesVersion | null }
+    ) =>
+      call<{ preview: import('./approvalRules').RulesPreview }>(
+        token,
+        'POST',
+        'api/approvals/rules/preview',
+        body
+      ),
+    saveApprovalRules: (
+      token: string,
+      body: OwnerActBody & { rules: unknown[]; from: RulesVersion | null }
+    ) => call<{ changed: boolean }>(token, 'POST', 'api/approvals/rules', body),
+    confirmApprovalRules: (
+      token: string,
+      body: OwnerActBody & {
+        choice: RulesVersion | { rules: unknown[] };
+        seen: string;
+      }
+    ) => call<object>(token, 'POST', 'api/approvals/rules/confirm', body),
+    confirmApprovalRulesHere: (
+      token: string,
+      body: OwnerActBody & { shown: RulesVersion }
+    ) => call<object>(token, 'POST', 'api/approvals/rules/confirm-here', body),
     /** #46: the owner's every company (and broken folders); else its own. */
     companies: (token: string) =>
       call<import('./companies').CompaniesView>(token, 'GET', 'api/companies'),
@@ -2074,6 +2107,12 @@ function listQuery(status?: string, selfApproved?: boolean): string {
 }
 
 /** #64: the owner's name and reason, sent with each action on a company. */
+/** Issue 359: a version of the approval rules, as it was shown. */
+export interface RulesVersion {
+  version: number;
+  hash: string;
+}
+
 export interface OwnerActBody {
   approverId: string;
   approverKind: 'human' | 'delegate';

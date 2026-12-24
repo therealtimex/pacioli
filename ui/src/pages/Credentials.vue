@@ -316,6 +316,18 @@ const lapsesText = computed(() => {
       })
     : t('credentials.revokeLapsesNone', { name: c.fullName });
 });
+/** Issue 359: the approval rules that name them, and those left with nobody. */
+const revokeRules = computed(() => {
+  const { rules = [], rulesLeftEmpty = [] } = revoking.value ?? {};
+  return [
+    ...(rules.length
+      ? [tn('rules.revoke.named', rules.length, { rules: rules.join(', ') })]
+      : []),
+    ...(rulesLeftEmpty.length
+      ? [t('rules.revoke.empty', { rules: rulesLeftEmpty.join(', ') })]
+      : []),
+  ];
+});
 function askRevoke(c: Credential) {
   revoking.value = c;
   revokeReason.value = '';
@@ -862,6 +874,14 @@ const queryText = (q: Record<string, unknown> | null) =>
           data-test="credentials-revoke-lapses-lookup"
         >
           {{ t('credentials.revokeLapsesLookup') }}
+        </p>
+        <p
+          v-for="line in revokeRules"
+          :key="line"
+          class="font-medium break-words"
+          data-test="credentials-revoke-rules"
+        >
+          {{ line }}
         </p>
       </template>
       <div class="space-y-1">

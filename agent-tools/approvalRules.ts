@@ -650,6 +650,11 @@ async function toConfirm(fyo: Fyo, reading: Reading): Promise<RulesToConfirm> {
     why,
     offered: offered.slice(0, MAX_OFFERED),
     more: Math.max(0, offered.length - MAX_OFFERED),
+    file: !rows.length
+      ? 'none'
+      : why !== 'cannot_check' && rows.some((r) => !signed.includes(r))
+      ? 'unsigned'
+      : null,
     endsSignIns,
     seen: sha256(
       canonical([

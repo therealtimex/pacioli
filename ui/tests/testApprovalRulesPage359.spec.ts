@@ -1,0 +1,835 @@
+/**
+ * Issue 359, the owner's page and what the other pages say of the rules,
+ * drawn with the server mocked, on made-up people and amounts:
+ * - Settings → Approval rules: the rules in words; writing, changing and
+ *   removing one; nothing saved before the owner saw what it would do and gave
+ *   a reason; a refusal in words, and the rules read again when they changed;
+ * - rules that can't be trusted: the owner's choice, with nothing chosen for
+ *   them; rules not confirmed on this computer;
+ * - Home, the request's page and the revoke dialog;
+ * - what a rule doesn't cover or counts twice.
+ * The server's side: agent-tools/tests/test…359, server/tests/testRulesRoutes359.
+ */
+import path from 'path';
+import test from 'tape';
+import { ApiError } from '../src/lib/api';
+import {
+  emptyForm,
+  formIssues,
+  formOf,
+  ruleNotes,
+  ruleOf,
+  rulesBlockers,
+} from '../src/lib/approvalRules';
+import type { RuleToSave } from '../src/lib/approvalRules';
+import * as build from '../src/lib/build';
+import { OWNER_PAGES, redirectFor } from '../src/lib/credentials';
+import { rulesReason } from '../src/lib/approvalRules';
+import * as focusHeading from '../src/lib/focusHeading';
+import type { Lang } from '../src/lib/i18n';
+import { rulesRefusal, RULES_REFUSALS } from '../src/lib/rulesRefused';
+import { LANGUAGES } from '../src/locales';
+import {
+  ALL_WAITING,
+  CANCELS,
+  IN_FORCE,
+  LAN,
+  MAI,
+  NAM,
+  NO_RULES,
+  ON_REQUEST,
+  PAYMENTS,
+  PREVIEW,
+  QUIET_PREVIEW,
+  RULES,
+  TO_CONFIRM,
+  UNVERIFIED,
+} from '../gallery/sample/rules';
+import type { RulesPageView } from '../../agent-tools/ruleViewTypes';
+import {
+  allNodes,
+  forgetCompiled,
+  mountPage,
+  settle,
+  textOf,
+  waitFor,
+} from './sfc';
+import type { TestNode } from './sfc';
+
+const src = path.resolve(__dirname, '../src');
+const PAGE = path.join(src, 'pages/ApprovalRules.vue');
+const part = (name: string) => path.join(src, 'components', `${name}.vue`);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+let ses: typeof import('../src/lib/session') | null = null;
+let before: Record<string, unknown> | null = null;
+const added: string[] = [];
+/** Signed in as the owner, or as a named approver. */
+function as(who: 'owner' | 'approver', lang: Lang = 'en') {
+  if (!ses) {
+    const g = globalThis as Any;
+    if (typeof navigator === 'undefined') {
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en' },
+      });
+      added.push('navigator');
+    }
+    if (!('window' in g)) {
+      const kept: Record<string, string> = {};
+      g.window = {
+        addEventListener() {},
+        removeEventListener() {},
+        matchMedia: () => ({ matches: false }),
+        sessionStorage: {
+          getItem: (k: string) => kept[k] ?? null,
+          setItem: (k: string, v: string) => void (kept[k] = v),
+          removeItem: (k: string) => void delete kept[k],
+        },
+      };
+      added.push('window');
+    }
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    ses = require('../src/lib/session') as typeof import('../src/lib/session');
+    before = { ...ses.session, decider: { ...ses.session.decider } };
+  }
+  ses.signIn(
+    'synthetic-key',
+    'Sample Owner',
+    'approver',
+    null,
+    who === 'owner' ? 'owner' : NAM.id
+  );
+  Object.assign(ses.session, { lang, companyView: null });
+}
+
+type Call = [string, ...Any[]];
+/** The server: what it was asked, and answers that a test can change. */
+function server(rules: RulesPageView, more: Record<string, Any> = {}) {
+  const calls: Call[] = [];
+  const is = { rules, preview: PREVIEW as Any, refuse: null as unknown };
+  const answer =
+    (name: string, value: () => unknown) =>
+    async (_token: string, ...args: Any[]) => {
+      calls.push([name, ...args]);
+      if (is.refuse && name !== 'approvalRules') throw is.refuse;
+      return value();
+    };
+  return {
+    calls,
+    is,
+    of: (name: string) => calls.filter((c) => c[0] === name),
+    mocks: {
+      'lib/focusHeading': { ...focusHeading },
+      'lib/build': { ...build, checkBuild: async () => false },
+      'lib/useApi': {
+        token: () => 'synthetic-key',
+        handleError: (e: unknown) => {
+          const r =
+            e instanceof ApiError && rulesRefusal(e, ses!.t('rules.owner'));
+          return r ? ses!.t(r.key, r.params) : String(e);
+        },
+        api: {
+          approvalRules: answer('approvalRules', () => ({ rules: is.rules })),
+          previewApprovalRules: answer('preview', () => ({
+            preview: is.preview,
+          })),
+          saveApprovalRules: answer('save', () => ({ changed: true })),
+          confirmApprovalRules: answer('confirm', () => ({})),
+          confirmApprovalRulesHere: answer('confirmHere', () => ({})),
+          ...more,
+        },
+      },
+    },
+  };
+}
+type Page = Awaited<ReturnType<typeof mountPage>>;
+const call = async (n: TestNode | null | undefined, on: string, arg: Any) => {
+  const h = n?.props[on] as Any;
+  for (const f of Array.isArray(h) ? h : [h])
+    if (typeof f === 'function') await f(arg);
+  await settle();
+};
+const click = (n: TestNode | null | undefined) =>
+  call(n, 'onClick', { preventDefault() {} });
+const type = (n: TestNode | null | undefined, value: string) =>
+  call(n, 'onInput', { target: { value } });
+/** Its lines, as drawn. */
+const linesOf = (n: TestNode) =>
+  allNodes(n)
+    .filter((x) => x.tag === 'p')
+    .map(flat)
+    .join(' | ');
+const submit = (n: TestNode | null | undefined) =>
+  call(n, 'onSubmit', { preventDefault() {} });
+/** Ticks boxes: v-model of several checkboxes is one list. */
+const tick = async (page: Page, test: string, values: string[]) => {
+  const box = page.byTest(test)[0];
+  await call(box, 'onUpdate:modelValue', values);
+};
+const flat = (n: TestNode) => textOf(n).replace(/\s+/g, ' ').trim();
+const open = async (s: ReturnType<typeof server>) => {
+  const page = await mountPage(PAGE, {
+    route: '/settings/approval-rules',
+    mocks: s.mocks as Any,
+  });
+  await waitFor(
+    () =>
+      page.byTest('rules-add').length + page.byTest('rules-to-confirm').length >
+      0
+  );
+  return page;
+};
+
+test('359 page: the owner’s only', (t) => {
+  t.ok(OWNER_PAGES.has('approval-rules'));
+  t.equal(redirectFor('approver', true, 'approval-rules'), 'home');
+  t.equal(redirectFor('viewer', false, 'approval-rules'), 'list');
+  t.equal(redirectFor('approver', false, 'approval-rules'), null);
+  t.end();
+});
+
+test('359 page: the rules in force, in words', async (t) => {
+  as('owner');
+  const page = await open(server(RULES));
+  try {
+    t.deepEqual(page.byTest('rule-words').slice(0, 2).map(linesOf), [
+      'Rule R1 | Posting: Payment made | Above 50,000,000 VND | Approved by one of: You (the owner), Mai Sample | Added up with others within 7 days',
+      'Rule R2 | Cancelling: Everything that posts | Any amount | Approved only by: You (the owner)',
+    ]);
+    t.equal(page.byTest('rules-check').length, 0, 'nothing to save');
+    t.equal(page.byTest('rules-here').length, 0);
+    t.equal(page.byTest('rules-without').length, 0);
+    const history = page.text('rules-history');
+    for (const said of [
+      'Cancelling is mine alone',
+      'New approver key',
+      'Confirmed by the owner.',
+      'This version can’t be read.',
+      'Pacioli can’t check this one.',
+    ])
+      t.ok(history.includes(said), said);
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('359 page: the first rule, written, checked and saved with a reason', async (t) => {
+  as('owner');
+  const s = server(NO_RULES);
+  const page = await open(s);
+  try {
+    t.equal(
+      page.text('rules-none'),
+      'No rules. You or any named approver can approve every document.'
+    );
+    await click(page.one('rules-add'));
+    t.ok(
+      page.text('rules-not-yet').startsWith(`${LAN.name}: make a new sign-in`),
+      'who can’t be named yet'
+    );
+    // Nothing given: every reason, and no rule.
+    await submit(page.one('rule-form'));
+    const form = flat(page.one('rule-form')!);
+    t.ok(form.includes('Tick at least one kind of document.'));
+    t.ok(form.includes('Tick at least one person.'));
+    t.equal(page.byTest('rules-check').length, 0);
+
+    await tick(page, 'rule-kind', ['submit:Payment:pay']);
+    await tick(page, 'rule-person', ['owner', MAI.id]);
+    await type(page.one('rule-above'), '50000000');
+    t.equal(page.text('rule-above-typed'), '50,000,000 VND', 'read back');
+    t.ok(
+      page.text('rule-notes').includes('This rule doesn’t cover journal'),
+      'what it doesn’t cover'
+    );
+    const lan = page
+      .byTest('rule-person')
+      .find((n) => n.props.value === LAN.id);
+    t.equal(lan?.props.disabled, true, 'can’t be ticked');
+    await submit(page.one('rule-form'));
+    t.equal(page.byTest('rule-form').length, 0);
+    t.equal(s.calls.length, 1, 'read once; nothing sent by writing it');
+
+    await click(page.one('rules-check'));
+    const { id: _, ...bare } = PAYMENTS;
+    t.deepEqual(
+      s.of('preview'),
+      [['preview', { rules: [bare], from: null }]],
+      'asked what it would do'
+    );
+    const review = page.text('rules-review');
+    for (const said of [
+      'Nothing is saved yet.',
+      'From now on this company posts only through Pacioli’s server.',
+      'Don’t open this company with an older Pacioli afterwards',
+      'APR-0052: Payment PAY-1022',
+      'And 1 more.',
+      'BAT-0009: Purchase invoice PINV-1031',
+      'rules R1, R3 can apply to the same document',
+      'Rules R1, R4 can apply to one session',
+      'The last 30 days, had these rules applied',
+      'Of 240 documents asked for, a rule would have applied to 12.',
+      'R1: 9, of which 4 only because they are added up',
+      'R2: 3',
+    ])
+      t.ok(review.includes(said), said);
+
+    await click(page.one('rules-save'));
+    t.equal(s.of('save').length, 0, 'not without a reason');
+    t.ok(
+      page.text('rules-review').includes(ses!.t('credentials.reasonRequired'))
+    );
+    await type(page.one('rules-reason'), 'Large payments');
+    s.is.rules = RULES;
+    await click(page.one('rules-save'));
+    t.equal(s.of('save').length, 1);
+    const sent = s.of('save')[0][1];
+    t.deepEqual([sent.rules, sent.from], [[bare], null]);
+    t.ok(JSON.stringify(sent).includes('Large payments'), 'with the reason');
+    t.equal(
+      page.text('rules-notice'),
+      'The approval rules are saved and in force.'
+    );
+    t.equal(page.byTest('rules-reason').length, 0, 'the dialog is closed');
+    t.equal(page.byTest('rule-words').length > 1, true, 'read again');
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('359 page: changing, removing, and taking it all back', async (t) => {
+  as('owner');
+  const s = server(RULES);
+  s.is.preview = {
+    ...QUIET_PREVIEW,
+    lookBack: {
+      days: 30,
+      looked: 0,
+      cut: false,
+      documents: 0,
+      byRule: [{ rule: 'R1', documents: 0, onlyTogether: 0 }],
+    },
+  };
+  const page = await open(s);
+  try {
+    await click(page.byTest('rule-edit')[0]);
+    t.equal(page.one('rule-above')?.props.value, '50000000', 'as it is');
+    await submit(page.one('rule-form'));
+    t.equal(page.byTest('rules-check').length, 0, 'nothing was changed');
+
+    await click(page.byTest('rule-remove')[1]);
+    t.equal(page.byTest('rule').length, 1);
+    await click(page.one('rules-check'));
+    t.ok(
+      page.text('rules-review').includes('Nothing was asked for in that time.')
+    );
+    t.equal(page.byTest('rules-look-back').length, 0, 'no line of zeros');
+    await click(page.one('rules-review-back'));
+    await click(page.one('rules-discard'));
+    t.equal(page.byTest('rule').length, 2, 'back as they were');
+
+    await click(page.byTest('rule-remove')[0]);
+    await click(page.byTest('rule-remove')[0]);
+    await click(page.one('rules-check'));
+    t.ok(page.text('rules-all-gone').includes('You are removing all rules.'));
+    t.equal(page.byTest('rules-first').length, 0, 'not the first time');
+    for (const quiet of [
+      'rules-nobody',
+      'rules-till',
+      'rules-wouldBlock',
+      'rules-forNobody',
+    ])
+      t.equal(page.byTest(quiet).length, 0, `${quiet}: nothing to say`);
+    t.deepEqual(s.of('preview')[1][1], {
+      rules: [],
+      from: { version: 3, hash: IN_FORCE.hash },
+    });
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('359 page: refused, as the rules changed meanwhile: said, read again, the change kept', async (t) => {
+  as('owner');
+  const s = server(RULES);
+  const page = await open(s);
+  try {
+    await click(page.byTest('rule-remove')[1]);
+    s.is.refuse = new ApiError(409, 'CONFLICT', 'x', {
+      reason: 'RULES_CHANGED',
+    });
+    await click(page.one('rules-check'));
+    t.ok(
+      page
+        .text('rules-check-error')
+        .startsWith('The approval rules changed since this page showed them.')
+    );
+    t.equal(s.of('approvalRules').length, 2, 'read again');
+    t.equal(page.byTest('rule').length, 1, 'my change is still there');
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('359 page: rules that can’t be trusted: the owner chooses, nothing is chosen for them', async (t) => {
+  as('owner');
+  const s = server(UNVERIFIED);
+  const page = await open(s);
+  try {
+    const text = page.text('rules-to-confirm');
+    for (const said of [
+      'Until you choose, nothing is approved or posted',
+      'Pacioli last ran this company with version 3 of',
+      'From the company file. It says it was set by Sample Owner. Pacioli can’t check that.',
+      'From the copy beside the company file: what Pacioli last ran with. Set by Sample Owner, signed with today’s approver key.',
+      'Confirming ends the sign-ins of Mai Sample',
+    ])
+      t.ok(text.includes(said), said);
+    t.equal(page.byTest('rules-add').length, 0, 'no editing meanwhile');
+    t.equal(page.byTest('rules-offered').length, 2);
+
+    const form = allNodes(page.root).find((n) => n.props.onSubmit);
+    await submit(form);
+    t.equal(s.of('confirm').length, 0, 'nothing chosen: nothing sent');
+    t.ok(page.text('rules-to-confirm').includes('Choose which rules apply.'));
+
+    await call(page.byTest('rules-choice')[1], 'onUpdate:modelValue', 1);
+    await submit(form);
+    t.equal(s.of('confirm').length, 0, 'not without a reason');
+    await type(page.one('rules-confirm-reason'), 'The newest ones');
+    s.is.rules = RULES;
+    await submit(form);
+    const sent = s.of('confirm')[0][1];
+    t.deepEqual(
+      [sent.choice, sent.seen],
+      [{ version: 3, hash: IN_FORCE.hash }, TO_CONFIRM.seen],
+      'the one chosen, and what was seen'
+    );
+    t.equal(page.text('rules-notice'), 'Confirmed. These rules are in force.');
+  } finally {
+    page.unmount();
+  }
+
+  const none = server(UNVERIFIED);
+  const without = await open(none);
+  try {
+    await call(without.one('rules-choice-none'), 'onUpdate:modelValue', 'none');
+    await type(without.one('rules-confirm-reason'), 'Start again');
+    await submit(allNodes(without.root).find((n) => n.props.onSubmit));
+    t.deepEqual(none.of('confirm')[0][1].choice, { rules: [] }, 'no rules');
+  } finally {
+    without.unmount();
+  }
+
+  const newer = await open(
+    server({ ...UNVERIFIED, toConfirm: { ...TO_CONFIRM, why: 'unknown_rule' } })
+  );
+  try {
+    t.ok(newer.text('rules-to-confirm').includes('Update Pacioli.'));
+    t.equal(newer.byTest('rules-confirm-send').length, 0, 'nothing to choose');
+  } finally {
+    newer.unmount();
+  }
+  t.end();
+});
+
+test('359 page: every reason for not trusting them has its words', async (t) => {
+  as('owner');
+  const seen = new Set<string>();
+  for (const over of [
+    { why: 'changed' as const },
+    { why: 'cannot_check' as const },
+    { why: 'copy_unreadable' as const },
+    { why: 'unknown_rule' as const },
+    { why: 'older' as const },
+    {
+      why: 'older' as const,
+      lastRan: null,
+      missing: { version: 4, known: false },
+    },
+  ]) {
+    const page = await open(
+      server({ ...UNVERIFIED, toConfirm: { ...TO_CONFIRM, ...over } })
+    );
+    const words = page.where('data-why', over.why).map(flat).join('');
+    t.notOk(/rules\.confirm/.test(words), `${over.why}: in words`);
+    seen.add(words);
+    page.unmount();
+  }
+  t.equal(seen.size, 6, 'each its own');
+  t.end();
+});
+
+test('359 page: what the company file has and isn’t offered', async (t) => {
+  as('owner');
+  const [, copy] = TO_CONFIRM.offered;
+  for (const [over, file, step] of [
+    [{}, null, 'Choose one of the versions below, or start without rules'],
+    [
+      { file: 'none', offered: [copy] },
+      'itself has no rules.',
+      'Choose one of',
+    ],
+    [
+      { file: 'unsigned', offered: [copy] },
+      'aren’t signed with today’s approver key. They aren’t offered below',
+      'Choose one of',
+    ],
+    [{ file: 'none', offered: [] }, 'itself has no rules.', 'no version to'],
+  ] as const) {
+    const toConfirm = { ...TO_CONFIRM, ...over } as Any;
+    const page = await open(server({ ...UNVERIFIED, toConfirm }));
+    const said = page.text('rules-to-confirm');
+    t.ok(said.includes(step), step);
+    t.equal(page.byTest('rules-confirm-file').length, file ? 1 : 0);
+    if (file) t.ok(said.includes(file), file);
+    page.unmount();
+  }
+  t.end();
+});
+
+test('359: why somebody can’t approve, where the decision is made', (t) => {
+  const { t: tr, tn } = ses! as Any;
+  const say = (names: string[], rules = ['R1'], me: string | null = null) =>
+    rulesReason(
+      {
+        status: 'pending',
+        rulesApply: rules.map((rule) => ({ rule })),
+        whoCanApprove: names.map((name) => ({ id: name, name })),
+      } as Any,
+      me,
+      { t: tr, tn, lang: 'en' }
+    );
+  t.equal(say(['Mai']), 'Rule R1 applies: only Mai can approve this.');
+  t.equal(
+    say(['Mai', 'Nam'], ['R1', 'R1', 'R3']),
+    'Rules R1, R3 apply: only Mai or Nam can approve this.'
+  );
+  t.equal(
+    say([]),
+    'Nobody can approve this now. The owner has to change the rules.'
+  );
+  t.equal(say(['Mai', 'owner']), null, 'the owner can');
+  t.equal(say(['Mai'], ['R1'], 'Mai'), null, 'and so can Mai');
+  t.end();
+});
+
+test('359 page: once on another computer; who can’t approve; approved without the rules', async (t) => {
+  as('owner');
+  const s = server(ALL_WAITING);
+  const page = await open(s);
+  try {
+    t.ok(page.text('rules-sign-ins').includes('Mai Sample: the sign-in isn’t'));
+    const without = page.text('rules-without');
+    t.ok(without.includes('APR-0041: Payment PAY-1019 by Nam Sample'));
+    t.ok(without.includes('BAT-0007: a batch by Nam Sample'));
+    t.ok(without.includes('And 2 more.'));
+    t.equal(
+      without.split('Pacioli can’t check who approved it.').length,
+      2,
+      'only at the one that couldn’t be checked'
+    );
+    await click(page.one('rules-here-open'));
+    await click(page.one('rules-here-send'));
+    t.equal(s.of('confirmHere').length, 0, 'not without a reason');
+    await type(page.one('rules-here-reason'), 'New computer');
+    s.is.rules = RULES;
+    await click(page.one('rules-here-send'));
+    t.deepEqual(s.of('confirmHere')[0][1].shown, {
+      version: 3,
+      hash: IN_FORCE.hash,
+    });
+    t.equal(page.byTest('rules-here').length, 0, 'asked once');
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('359 Home: what waits for the owner, and nobody else', async (t) => {
+  const home = async (rules: RulesPageView) => {
+    const s = server(rules);
+    const page = await mountPage(part('ApprovalRulesNotice'), {
+      mocks: s.mocks as Any,
+    });
+    await settle();
+    const text = page.text('home-rules');
+    page.unmount();
+    return { text, calls: s.calls.length };
+  };
+  as('owner');
+  t.ok(
+    (await home(UNVERIFIED)).text.includes(
+      'Nothing can be approved or posted: Pacioli can’t trust the approval rules'
+    )
+  );
+  const all = (await home(ALL_WAITING)).text;
+  for (const said of [
+    'haven’t been confirmed on this computer',
+    'can’t approve now: Mai Sample',
+    '4 approvals were given without the approval rules',
+  ])
+    t.ok(all.includes(said), said);
+  t.equal((await home(RULES)).text, '', 'nothing waits');
+  t.equal((await home(NO_RULES)).text, '', 'no rules');
+  as('approver');
+  t.deepEqual(await home(UNVERIFIED), { text: '', calls: 0 }, 'not asked for');
+  t.end();
+});
+
+test('359 request: which rules, what was counted, who can approve', async (t) => {
+  as('owner');
+  const shown = async (view: object, decided = false) => {
+    const page = await mountPage(part('RulesOnRequest'), {
+      props: { view, decided },
+      mocks: server(RULES).mocks as Any,
+    });
+    const text = flat(page.root);
+    page.unmount();
+    return text;
+  };
+  const one = await shown(ON_REQUEST);
+  for (const said of [
+    'Rule R1: above 50,000,000',
+    'Added up with 1 other document of Sample Supplies within 7 days: 65,000,000',
+    'Payment PAY-1019',
+    '(posted)',
+    'Counted: the payment, 30,000,000',
+    'Who can approve this: the owner, Mai Sample',
+  ])
+    t.ok(one.includes(said), said);
+  t.equal(await shown({}), '', 'no rule applies: nothing');
+  t.notOk(
+    (await shown(ON_REQUEST, true)).includes('Who can approve'),
+    'decided: not who could'
+  );
+  const again = await shown({ ...ON_REQUEST, rulesNotMet: 'x' }, true);
+  t.ok(again.includes('It can’t post: it needs a new approval.'));
+  t.ok(again.includes('Who can approve'), 'and who can give it');
+  const nobody = await shown({
+    ...ON_REQUEST,
+    whoCanApprove: [],
+    signInsChanged: [MAI],
+  });
+  t.ok(nobody.includes('Nobody can approve this now.'));
+  t.ok(nobody.includes('Mai Sample: the sign-in isn’t the one'));
+  const batch = await shown({
+    ...ON_REQUEST,
+    rulesApply: ON_REQUEST.rulesApply!.map((r) => ({
+      ...r,
+      of: { schemaName: 'Payment', name: 'PAY-1023' },
+    })),
+  });
+  t.ok(batch.includes('Payment PAY-1023: Added up with'), 'whose sum it is');
+  t.notOk(
+    (await shown({ rulesUnverified: 'x' })).includes('The owner has to choose'),
+    'the owner is given the way'
+  );
+  as('approver');
+  t.ok(
+    (await shown({ rulesUnverified: 'x' })).includes('The owner has to choose'),
+    'anybody else is told whom to ask'
+  );
+  t.end();
+});
+
+test('359 request: Approve isn’t offered to a sign-in the server would refuse', (t) => {
+  const p = { status: 'pending', ...ON_REQUEST };
+  t.deepEqual(rulesBlockers(p, 'owner'), []);
+  t.deepEqual(rulesBlockers(p, null), [], 'an older sign-in is the owner’s');
+  t.deepEqual(rulesBlockers(p, MAI.id), []);
+  t.deepEqual(rulesBlockers(p, NAM.id), ['block.rulesOthers']);
+  t.deepEqual(rulesBlockers({ ...p, status: 'approved' }, NAM.id), []);
+  t.deepEqual(rulesBlockers({ status: 'pending' }, NAM.id), [], 'no rule');
+  t.deepEqual(
+    rulesBlockers({ status: 'pending', rulesUnverified: 'x' }, 'owner'),
+    ['block.rulesUnverified']
+  );
+  t.end();
+});
+
+test('359 Sign-ins: revoking somebody the rules name says which, and which are left with nobody', async (t) => {
+  as('owner');
+  const person = (p: typeof MAI, more: object) => ({
+    ...p,
+    kind: 'approver',
+    fullName: p.name,
+    madeAt: '2026-12-01T01:00:00.000Z',
+    madeBy: 'Sample Owner',
+    revokedAt: null,
+    revokedBy: null,
+    revokeReason: null,
+    ...more,
+  });
+  const s = server(RULES, {
+    credentials: async () => ({
+      credentials: [
+        person(MAI, { rules: ['R1', 'R3'], rulesLeftEmpty: ['R3'] }),
+        person(NAM, {}),
+      ],
+    }),
+    approvalSettings: async () => ({
+      settings: { requireSecondApprover: false, ownerApproverName: null },
+    }),
+  });
+  const page = await mountPage(path.join(src, 'pages/Credentials.vue'), {
+    route: '/settings/sign-ins',
+    mocks: s.mocks as Any,
+  });
+  try {
+    await waitFor(() => page.byTest('credentials-revoke').length === 2);
+    await click(page.byTest('credentials-revoke')[0]);
+    t.equal(
+      page.text('credentials-revoke-rules'),
+      'Rules R1, R3 name this person. Afterwards nobody can approve under R3. Change the rules first, or right after.'
+    );
+    await click(page.one('credentials-revoke-cancel'));
+    await click(page.byTest('credentials-revoke')[1]);
+    t.equal(
+      page.byTest('credentials-revoke-rules').length,
+      0,
+      'none names Nam'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('359: what a rule doesn’t cover, or counts twice', (t) => {
+  const r = (...kinds: string[]): RuleToSave =>
+    ruleOf({ ...emptyForm(), kinds, above: '30', approvers: ['owner'] });
+  t.deepEqual(ruleNotes(r('submit:any'), false), [
+    'any',
+    'billTwice',
+    'saleTwice',
+  ]);
+  t.deepEqual(ruleNotes(r('submit:any', 'confirm:PurchaseOrder'), true), [
+    'billTwice',
+    'saleTwice',
+    'orderTwice',
+    'walkIn',
+  ]);
+  t.deepEqual(ruleNotes(r('submit:Payment:pay'), true), ['payOnly']);
+  t.deepEqual(
+    ruleNotes(r('submit:Payment:pay', 'submit:JournalEntry'), true),
+    []
+  );
+  t.deepEqual(
+    ruleNotes(r('submit:Payment:receive', 'submit:PurchaseInvoice'), false),
+    ['payOnly'],
+    'money in and a bill aren’t one purchase'
+  );
+  const each = {
+    ...r('submit:Payment:pay', 'submit:PurchaseInvoice'),
+    together: 0,
+  };
+  t.deepEqual(ruleNotes(each, true), ['payOnly'], 'nothing is added up');
+  t.end();
+});
+
+test('359: a rule through the form and back is the same rule', (t) => {
+  const { id: _a, ...payments } = PAYMENTS;
+  const { id: _b, ...cancels } = CANCELS;
+  for (const rule of [
+    payments,
+    cancels,
+    {
+      ...payments,
+      kinds: [
+        { schemaName: 'Payment', action: 'submit' as const },
+        { schemaName: 'JournalEntry', action: 'submit' as const },
+        { schemaName: 'PurchaseOrder', action: 'confirm' as const },
+      ],
+      together: 0,
+    },
+  ])
+    t.deepEqual(ruleOf(formOf(rule)), rule);
+  const f = { ...emptyForm(), kinds: ['submit:any'], approvers: ['owner'] };
+  for (const [above, days, wrong] of [
+    ['0', '7', { above: 'rules.issue.above' }],
+    ['0.00', '7', { above: 'rules.issue.above' }],
+    ['5', '0', { days: 'rules.issue.days' }],
+    ['5', '367', { days: 'rules.issue.days' }],
+    ['5', '1.5', { days: 'rules.issue.days' }],
+    ['5', '366', {}],
+  ] as const)
+    t.deepEqual(
+      formIssues({ ...f, above, days }, 2),
+      wrong,
+      `${above} ${days}`
+    );
+  for (const above of ['', '-5', '1e9', '5,000'])
+    t.ok(formIssues({ ...f, above }, 2).above, `"${above}" isn’t an amount`);
+  t.deepEqual(
+    formIssues({ ...f, limit: 'any', days: 'x' }, 2),
+    {},
+    'any amount: the days don’t matter'
+  );
+  t.end();
+});
+
+test('359: every refusal in words, in every language', (t) => {
+  for (const l of LANGUAGES) {
+    const m = l.messages as Record<string, string>;
+    for (const [code, key] of Object.entries(RULES_REFUSALS))
+      t.ok(m[`rules.refused.${key}`], `${l.code}: ${code}`);
+  }
+  t.deepEqual(
+    rulesRefusal(
+      {
+        code: 'RULE_NOT_MET',
+        details: { whoCanApprove: [{ id: 'owner', name: 'X' }, MAI] },
+      },
+      'the owner'
+    ),
+    {
+      key: 'rules.refused.others',
+      params: { people: 'the owner, Mai Sample' },
+    }
+  );
+  t.equal(
+    rulesRefusal({ code: 'RULE_NOT_MET', details: {} }, 'x')?.key,
+    'rules.refused.othersNobody'
+  );
+  for (const other of [
+    { code: 'FORBIDDEN' },
+    { code: 'CONFLICT', details: { reason: 'SOMETHING_ELSE' } },
+    { code: 'VALIDATION_ERROR', details: null },
+  ])
+    t.equal(rulesRefusal(other, 'x'), null, `${other.code}: not the rules'`);
+  t.end();
+});
+
+test('359: the page in Vietnamese and Polish: no key shown', async (t) => {
+  for (const lang of ['vi', 'pl'] as const)
+    for (const rules of [ALL_WAITING, UNVERIFIED, NO_RULES]) {
+      as('owner', lang);
+      const page = await open(server(rules));
+      if (rules !== UNVERIFIED) await click(page.one('rules-add'));
+      const text = flat(page.root);
+      t.notOk(
+        /\b(rules|docType|credentials|companies)\.[a-z]/.test(text),
+        `${lang}, ${rules.state}: all in words`
+      );
+      page.unmount();
+    }
+  t.end();
+});
+
+test('359: teardown', (t) => {
+  if (ses && before) {
+    const { decider, ...rest } = before as Any;
+    Object.assign(ses.session, rest);
+    Object.assign(ses.session.decider, decider);
+  }
+  for (const k of added) delete (globalThis as Any)[k];
+  t.ok(forgetCompiled() > 0, 'the pages compiled here are forgotten');
+  t.end();
+});

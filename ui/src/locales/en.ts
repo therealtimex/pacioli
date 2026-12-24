@@ -5766,6 +5766,389 @@ export default language({
     'settings.signIns.intro':
       'Named approvers decide, post and draft under their own name; viewers read the books. Make or revoke a sign-in, and see what each one read.',
     'settings.signIns.open': 'Open sign-ins',
+    // Issue 359: the approval rules.
+    'rules.title':
+      'Approval rules',
+    'rules.settingsValue':
+      'Who has to approve what, by document and amount',
+    'rules.intro':
+      'Who has to approve what, by kind of document and amount. What no rule covers is approved as before: by you or any named approver.',
+    'rules.owner':
+      'You (the owner)',
+    'rules.rule':
+      'Rule {rule}',
+    'rules.kind.any':
+      'Everything that posts',
+    'rules.what.submit':
+      'Posting: {kinds}',
+    'rules.what.cancel':
+      'Cancelling: {kinds}',
+    'rules.what.confirm':
+      'Confirming: {kinds}',
+    'rules.amount.any':
+      'Any amount',
+    'rules.amount.above':
+      'Above {amount}',
+    'rules.who.only':
+      'Approved only by: {people}',
+    'rules.who.some':
+      'Approved by one of: {people}',
+    'rules.together.one':
+      'Added up with others within {count} day',
+    'rules.together.other':
+      'Added up with others within {count} days',
+    'rules.togetherNot':
+      'Each document counts by itself',
+    'rules.list':
+      'Rules in force',
+    'rules.listChanged':
+      'Your changes, not saved yet',
+    'rules.none':
+      'No rules. You or any named approver can approve every document.',
+    'rules.setBy':
+      'Version {version}, saved {at} by {by}.',
+    'rules.add':
+      'Add a rule',
+    'rules.edit':
+      'Change',
+    'rules.edit.of':
+      'Change rule {rule}',
+    'rules.remove':
+      'Remove',
+    'rules.remove.of':
+      'Remove rule {rule}',
+    'rules.check':
+      'Check and save',
+    'rules.discard':
+      'Discard changes',
+    'rules.notSaved':
+      'Nothing is saved yet. The next step shows what these rules would do.',
+    'rules.saved':
+      'The approval rules are saved and in force.',
+    'rules.save':
+      'Save the rules',
+    'rules.more':
+      'And {count} more.',
+    'rules.form.kinds':
+      'Which documents',
+    'rules.form.submit':
+      'When they are posted',
+    'rules.form.cancel':
+      'When they are cancelled',
+    'rules.form.order':
+      'Purchase order (when it is confirmed)',
+    'rules.form.amount':
+      'From what amount',
+    'rules.form.above':
+      'Only above an amount',
+    'rules.form.aboveLabel':
+      'Above ({currency})',
+    'rules.form.aboveHelp':
+      'In the company’s currency, digits only, for example 50000000.',
+    'rules.form.sum':
+      'What counts towards the amount',
+    'rules.form.sumDays':
+      'The document together with others',
+    'rules.form.days':
+      'Within so many days',
+    'rules.form.daysHelp':
+      'With the same customer or supplier. Without one: on the same bank or cash account, or of the same item. So a large payment can’t be split into small ones.',
+    'rules.form.who':
+      'Who can approve',
+    'rules.form.whoHelp':
+      'One of them is enough. Nobody else can approve what this rule covers, not even you unless you are ticked.',
+    'rules.form.signIns':
+      'Open sign-ins',
+    'rules.form.add':
+      'Add this rule',
+    'rules.form.change':
+      'Change this rule',
+    'rules.person.changed':
+      'Needs a new sign-in first: this one isn’t the one the rules know. Somebody changed it outside Pacioli, or an older Pacioli ran on the company file.',
+    'rules.person.unchecked':
+      'Needs a new sign-in first: this one isn’t signed with today’s approver key.',
+    'rules.person.gone':
+      'This sign-in was revoked or is gone. Untick it.',
+    'rules.issue.kinds':
+      'Tick at least one kind of document.',
+    'rules.issue.above':
+      'Give an amount above zero.',
+    'rules.issue.approvers':
+      'Tick at least one person.',
+    'rules.issue.days':
+      'Give whole days, from 1 to {max}.',
+    'rules.note.any':
+      '“Everything that posts” doesn’t cover purchase orders or budgets, which post nothing. For purchase orders, tick them too. Budgets can’t have a rule.',
+    'rules.note.payOnly':
+      'A journal entry can also move money out of or into a bank or cash account. This rule doesn’t cover journal entries: tick them too if it should.',
+    'rules.note.billTwice':
+      'A bill and its payment are both counted, so a purchase of 30 million counts as 60. Make a rule for each if you don’t want that.',
+    'rules.note.saleTwice':
+      'A sale and the money received for it are both counted, so a sale of 30 million counts as 60. Make a rule for each if you don’t want that.',
+    'rules.note.orderTwice':
+      'A purchase order and its bill are both counted. Make a rule for each if you don’t want that.',
+    'rules.note.walkIn':
+      'What the till sells to its walk-in customer isn’t added up, as that is many people. Each sale counts by itself. Money paid back to that customer is added up.',
+    'rules.signInsAgain.title':
+      'Some people the rules name can’t approve now',
+    'rules.signInsAgain.help':
+      'Two steps for each: under Sign-ins, revoke the old sign-in and make a new one. Then change the rule here so that it names the new one.',
+    'rules.signInsAgain.before':
+      '{names}: make a new sign-in before you name them in a rule.',
+    'rules.signIn.same':
+      '{name}: can approve',
+    'rules.signIn.changed':
+      '{name}: the sign-in isn’t the one the rules know. Somebody changed it outside Pacioli, or an older Pacioli ran on the company file.',
+    'rules.signIn.revoked':
+      '{name}: the sign-in is revoked',
+    'rules.signIn.gone':
+      '{name}: there is no such sign-in in the company file',
+    'rules.signIn.ends':
+      '{name}: the sign-in ends when you confirm',
+    'rules.here.title':
+      'These rules haven’t been confirmed on this computer',
+    'rules.here.help':
+      'They apply already. An older copy of the company file would have older rules, and Pacioli can’t tell on a new computer. Read them, then confirm once.',
+    'rules.here.open':
+      'These are my rules',
+    'rules.here.sure':
+      'You confirm that the rules on this page are the ones that should apply. It is recorded with your reason.',
+    'rules.here.done':
+      'Confirmed. Pacioli remembers these rules on this computer.',
+    'rules.check.title':
+      'What these rules would do',
+    'rules.check.intro':
+      'Nothing is saved yet. This is how it would be today.',
+    'rules.check.first':
+      'From now on this company posts only through Pacioli’s server. That stays so, also if you take all the rules away again.',
+    'rules.check.oneWay':
+      'Don’t open this company with an older Pacioli afterwards: it doesn’t know the rules, and whoever they name would need a new sign-in.',
+    'rules.check.allGone':
+      'You are removing all rules. Then you or any named approver can approve every document.',
+    'rules.check.nobodyTitle':
+      'Some documents could be approved by nobody',
+    'rules.check.nobody.submit':
+      'Posting, {type}: rules {rules} can apply to the same document, and nobody is in all of them',
+    'rules.check.nobody.cancel':
+      'Cancelling, {type}: rules {rules} can apply to the same document, and nobody is in all of them',
+    'rules.check.nobody.confirm':
+      'Confirming, {type}: rules {rules} can apply to the same document, and nobody is in all of them',
+    'rules.check.nobodyDo':
+      'One person has to be in every rule that applies. Name somebody in all of them, or change the amounts or the documents.',
+    'rules.check.till':
+      'A till session is approved as a whole, by one person. Rules {rules} can apply to one session, and nobody is in all of them. Such a session couldn’t be approved.',
+    'rules.check.wouldBlock':
+      'Approved already, but couldn’t post any more: a new approval is needed',
+    'rules.check.forNobody':
+      'Waiting for an approval that nobody could give any more',
+    'rules.check.lookBack.one':
+      'The last {count} day, had these rules applied',
+    'rules.check.lookBack.other':
+      'The last {count} days, had these rules applied',
+    'rules.check.looked':
+      'Of {looked} documents asked for, a rule would have applied to {documents}.',
+    'rules.check.lookedNone':
+      'Nothing was asked for in that time.',
+    'rules.check.lookedCut':
+      'Of the latest {looked} documents asked for, a rule would have applied to {documents}. There were more, which weren’t looked at.',
+    'rules.check.rule':
+      '{rule}: {documents}',
+    'rules.check.ruleTogether':
+      '{rule}: {documents}, of which {together} only because they are added up',
+    'rules.check.back':
+      'Back to the rules',
+    'rules.confirm.title':
+      'Which approval rules apply? Until you choose, nothing is approved or posted',
+    'rules.confirm.stopped':
+      'Choose one of the versions below, or start without rules and write new ones. Drafts can still be made meanwhile.',
+    'rules.confirm.stoppedNone':
+      'There is no version to offer you: start without rules and write new ones. Drafts can still be made meanwhile.',
+    'rules.confirm.file.none':
+      'The company file itself has no rules.',
+    'rules.confirm.file.unsigned':
+      'The company file has rules that aren’t signed with today’s approver key. They aren’t offered below: Pacioli can’t check who set them.',
+    'rules.confirm.update':
+      'Update Pacioli. Until then nothing is approved or posted, and the rules can’t be changed here.',
+    'rules.confirm.why.changed':
+      'The rules in the company file were changed outside Pacioli, or a version of them isn’t signed with today’s approver key.',
+    'rules.confirm.why.cannot_check':
+      'Pacioli can’t check who set these rules: nothing about them is signed with today’s approver key.',
+    'rules.confirm.why.copy_unreadable':
+      'Pacioli can’t read which rules it last ran this company with, so it can’t tell whether an older company file was put back.',
+    'rules.confirm.why.unknown_rule':
+      'A newer Pacioli set these rules, and this one doesn’t know everything they ask for.',
+    'rules.confirm.why.olderCopy':
+      'Pacioli last ran this company with version {version} of {at}, set by {by}. That isn’t what the company file has now. An older company file may have been put back.',
+    'rules.confirm.why.olderNamed':
+      'Something in the company file names version {version} of the rules, which the file doesn’t have. An older company file may have been put back.',
+    'rules.confirm.which':
+      'Which rules apply',
+    'rules.confirm.whichHelp':
+      'Look at the rules and at whom they name. Your choice is recorded, and what the file has stays in the history.',
+    'rules.confirm.version':
+      'Version {version} of {at}',
+    'rules.confirm.from.file':
+      'From the company file.',
+    'rules.confirm.from.copy':
+      'From the copy beside the company file: what Pacioli last ran with.',
+    'rules.confirm.signed':
+      'Set by {by}, signed with today’s approver key.',
+    'rules.confirm.unsigned':
+      'It says it was set by {by}. Pacioli can’t check that.',
+    'rules.confirm.noRules':
+      'No rules: you or any named approver can approve every document.',
+    'rules.confirm.none':
+      'None of these: start without rules',
+    'rules.confirm.noneHelp':
+      'Then you or any named approver can approve every document. You can write new rules afterwards.',
+    'rules.confirm.choose':
+      'Choose which rules apply.',
+    'rules.confirm.more':
+      'The file has {count} more versions, which aren’t shown.',
+    'rules.confirm.ends':
+      'Confirming ends the sign-ins of {names}, as Pacioli can’t check that they are still theirs. Make them new ones afterwards, then name those in the rules.',
+    'rules.confirm.send':
+      'Confirm these rules',
+    'rules.confirm.done':
+      'Confirmed. These rules are in force.',
+    'rules.without.title':
+      'Approved without the rules',
+    'rules.without.what':
+      'An older Pacioli, which doesn’t know the rules, ran on this company file. These were approved with it, and no rule was checked.',
+    'rules.without.posted':
+      'What was posted stays in the books. If something shouldn’t have been approved, cancel it: the cancel needs an approval by the rules. What wasn’t posted needs a new approval.',
+    'rules.without.batch':
+      'a batch',
+    'rules.without.by':
+      'by {by}, {at}',
+    'rules.without.unchecked':
+      'Pacioli can’t check who approved it.',
+    'rules.limits.title':
+      'What the rules don’t do',
+    'rules.limits.agent':
+      'Your agent can still make drafts and ask for approvals. It never approves and can’t change the rules.',
+    'rules.limits.repairs':
+      'Corrections that Pacioli makes itself when it opens a company after an update aren’t judged by the rules.',
+    'rules.limits.older':
+      'An older Pacioli doesn’t know the rules. Whatever is approved with one is listed on this page afterwards.',
+    'rules.limits.folder':
+      'If you put back the whole company folder from a backup of your own, older rules can come back with it, and so can sign-ins you revoked since. Pacioli can’t tell. Look at this page and at Sign-ins afterwards.',
+    'rules.history.title':
+      'Earlier versions',
+    'rules.history.version':
+      'Version {version} of {at}, by {by}.',
+    'rules.history.set':
+      'Saved.',
+    'rules.history.revoke':
+      'A sign-in was revoked; the rules stayed the same.',
+    'rules.history.confirmed':
+      'Confirmed by the owner.',
+    'rules.history.unchecked':
+      'Pacioli can’t check this one.',
+    'rules.history.setAside':
+      'Put aside when the rules were confirmed.',
+    'rules.history.reason':
+      'Reason: {reason}',
+    'rules.history.unreadable':
+      'This version can’t be read.',
+    'rules.home.unverified':
+      'Nothing can be approved or posted: Pacioli can’t trust the approval rules',
+    'rules.home.here':
+      'The approval rules haven’t been confirmed on this computer',
+    'rules.home.hereHelp':
+      'They apply already. Read them and confirm once.',
+    'rules.home.signIns':
+      'Some people the approval rules name can’t approve now: {names}',
+    'rules.home.without.one':
+      '{count} approval was given without the approval rules, with an older Pacioli',
+    'rules.home.without.other':
+      '{count} approvals were given without the approval rules, with an older Pacioli',
+    'rules.home.open':
+      'Open approval rules',
+    'rules.refused.changed':
+      'The approval rules changed since this page showed them. Nothing was saved. Look at them again, then make your change.',
+    'rules.refused.notWritten':
+      'Your confirmation is recorded, but Pacioli can’t write the rules beside the company file, so it will ask again. Free some space, or let Pacioli write to the company’s folder, then confirm again.',
+    'rules.refused.newSignIn':
+      'Somebody these rules name needs a new sign-in first. Make it under Sign-ins, then name that one. Nothing was saved.',
+    'rules.refused.yourSignInRevoked':
+      'Your sign-in was revoked. Nothing was decided.',
+    'rules.refused.yourSignInChanged':
+      'This isn’t the sign-in the approval rules know as yours: it was changed outside Pacioli, or an older Pacioli ran on the company file. Nothing was decided. Ask the owner to make you a new one.',
+    'rules.refused.nobody':
+      'Under the approval rules nobody can approve this now. No approval was requested. The owner has to change the rules.',
+    'rules.refused.nobodyForAll':
+      'Under the approval rules no one person can approve all of these documents. No approval was requested.',
+    'rules.refused.others':
+      'Under the approval rules only {people} can approve this. Nothing was approved. You can still reject it.',
+    'rules.refused.othersNobody':
+      'Under the approval rules nobody can approve this now: the owner has to change the rules. Nothing was approved. You can still reject it.',
+    'rules.refused.approvedBefore':
+      'This was approved before there were approval rules that cover it. Nothing was posted. It needs a new approval.',
+    'rules.refused.approvedAside':
+      'This was approved under approval rules that the owner put aside. Nothing was posted. It needs a new approval.',
+    'rules.refused.approvedRevoked':
+      'This was approved with a sign-in that had been revoked. Nothing was posted. It needs a new approval.',
+    'rules.refused.approvedByOther':
+      'The approval rules ask for somebody else than who approved this. Nothing was posted. It needs a new approval.',
+    'rules.refused.unverified':
+      'Pacioli can’t trust the approval rules in the company file, so nothing is approved or posted. The owner has to choose which rules apply, under Settings, Approval rules.',
+    'rules.request.owner':
+      'the owner',
+    'rules.request.any':
+      'Rule {rule}: any amount',
+    'rules.request.above':
+      'Rule {rule}: above {amount}',
+    'rules.request.together.one':
+      'Added up with {count} other document of {of} within {days} days: {sum} together',
+    'rules.request.together.other':
+      'Added up with {count} other documents of {of} within {days} days: {sum} together',
+    'rules.request.togetherUnknown':
+      'The other documents of {of} couldn’t be added up, so this counts as above the amount',
+    'rules.request.state.posted':
+      '(posted)',
+    'rules.request.state.approved':
+      '(approved)',
+    'rules.request.state.pending':
+      '(waiting)',
+    'rules.request.counted.total':
+      'Counted: its total, {amount}.',
+    'rules.request.counted.payment':
+      'Counted: the payment, {amount}.',
+    'rules.request.counted.orderTotal':
+      'Counted: the order’s total, {amount}.',
+    'rules.request.counted.debits':
+      'Counted: the debits, {amount}.',
+    'rules.request.unknown':
+      'an amount that couldn’t be read',
+    'rules.request.who':
+      'Who can approve this: {people}',
+    'rules.request.nobody':
+      'Nobody can approve this now. The owner has to change the rules.',
+    'rules.request.only.one':
+      'Rule {rules} applies: only {people} can approve this.',
+    'rules.request.only.other':
+      'Rules {rules} apply: only {people} can approve this.',
+    'rules.request.notMet':
+      'This was approved, but the approval rules don’t accept that decision now. It can’t post: it needs a new approval.',
+    'rules.request.changed':
+      '{names}: the sign-in isn’t the one the rules know. The owner has to make a new one and name it in the rules.',
+    'rules.request.delegate':
+      'An approval rule applies: a Delegate can’t approve this. Decide as yourself.',
+    'rules.request.askOwner':
+      'The owner has to choose which rules apply, under Settings, Approval rules.',
+    'rules.revoke.named.one':
+      'Rule {rules} names this person.',
+    'rules.revoke.named.other':
+      'Rules {rules} name this person.',
+    'rules.revoke.empty':
+      'Afterwards nobody can approve under {rules}. Change the rules first, or right after.',
+    'block.rulesUnverified':
+      'the approval rules can’t be trusted until the owner chooses which apply',
+    'block.rulesOthers':
+      'the approval rules ask for somebody else’s approval',
+    'block.rulesNobody':
+      'under the approval rules nobody can approve this now',
     'credentials.title': 'Sign-ins',
     'credentials.intro':
       'People with a sign-in of their own. A named approver decides, posts and drafts under their own name; a viewer reads the books and changes nothing. Only you, the owner, make and revoke them.',

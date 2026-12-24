@@ -93,6 +93,16 @@ const props = defineProps<{
    */
   personOnly?: boolean;
   /**
+   * Issue 359: an approval rule applies: a Delegate meets none, so Approve
+   * isn't offered to one either, with its own words.
+   */
+  byRules?: boolean;
+  /**
+   * Issue 359 (Product/UX): why the approval rules don't let this person
+   * approve, said here too, where the decision is made.
+   */
+  rulesReason?: string | null;
+  /**
    * Issue 233 round 2 (Product/UX S3-3): the approve confirmation's own
    * sentence (a budget: what becomes official, what is kept, how many
    * accounts change), in place of the type and name.
@@ -273,7 +283,8 @@ const fieldRefs: Partial<Record<Field, Focusable>> = {};
 const canApprove = computed(() => props.blockers.length === 0);
 /** The one-tap reasons offered: Approve's (none when it isn't offered). */
 const quickApprove = computed(() =>
-  canApprove.value && !(props.personOnly && decider.kind === 'delegate')
+  canApprove.value &&
+    !((props.personOnly || props.byRules) && decider.kind === 'delegate')
     ? props.quickReasons ?? QUICK_APPROVE
     : []
 );
@@ -290,7 +301,8 @@ const staleHidesApprove = computed(
 );
 /** Issue 233 round 2: a Delegate never approves what a person must. */
 const personOnlyHidesApprove = computed(
-  () => Boolean(props.personOnly) && decider.kind === 'delegate'
+  () =>
+    Boolean(props.personOnly || props.byRules) && decider.kind === 'delegate'
 );
 
 /**
@@ -659,8 +671,8 @@ async function send() {
         v-if="!canApprove && stopAbove"
         level="note"
         data-test="blockers-above"
-        >{{ t('decide.blockedAbove')
-        }}<template #action
+        >{{ t('decide.blockedAbove') }} {{ rulesReason ?? ''
+        }}<template v-if="!rulesReason || blockers.length > 1" #action
           ><button
             type="button"
             class="link"
@@ -676,6 +688,7 @@ async function send() {
         <ul class="list-disc pl-5">
           <li v-for="b in blockers" :key="b">{{ t(b) }}</li>
         </ul>
+        <p v-if="rulesReason">{{ rulesReason }}</p>
       </Alert>
 
       <div class="space-y-2">
@@ -733,7 +746,9 @@ async function send() {
         v-if="personOnlyHidesApprove"
         level="note"
         data-test="approve-person-only"
-        >{{ t('budgetApproval.personOnly') }}</Notice
+        >{{
+          t(personOnly ? 'budgetApproval.personOnly' : 'rules.request.delegate')
+        }}</Notice
       >
       <div class="flex flex-wrap gap-2">
         <Button

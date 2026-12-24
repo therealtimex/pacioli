@@ -473,6 +473,7 @@ test('gallery G3 S10c: the gallery build alone answers server calls from sample 
           '../src/lib/api',
           '../src/lib/cashiers',
           '../src/lib/credentials',
+          '../src/lib/rulesRefused',
           '../src/lib/session',
           '../src/lib/tillWait',
         ].includes(i)

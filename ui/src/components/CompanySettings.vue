@@ -2277,6 +2277,16 @@ function zoneChange(a: ApproverAction): string {
             :link-label="t('settings.agentSet.people.signIns')"
             data-row="who-approves"
           />
+          <!-- Issue 359: who has to approve what. -->
+          <SettingsRow
+            v-if="view && isOwnerSignIn()"
+            kind="open"
+            id-base="approval-rules"
+            :label="t('rules.title')"
+            :value="t('rules.settingsValue')"
+            :to="{ name: 'approval-rules' }"
+            data-row="approval-rules"
+          />
           <SettingsRow
             kind="change"
             id-base="second-approver"

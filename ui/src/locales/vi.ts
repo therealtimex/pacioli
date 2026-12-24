@@ -5640,6 +5640,377 @@ export default language({
     'settings.signIns.intro':
       'Người duyệt có tên duyệt, ghi sổ và lập nháp dưới tên của mình; người xem xem sổ sách. Tạo hoặc thu hồi mã, và xem mỗi mã đã xem những gì.',
     'settings.signIns.open': 'Mở mã đăng nhập',
+    // Issue 359: the approval rules.
+    'rules.title':
+      'Quy tắc phê duyệt',
+    'rules.settingsValue':
+      'Ai phải duyệt chứng từ nào, theo loại và số tiền',
+    'rules.intro':
+      'Ai phải duyệt chứng từ nào, theo loại chứng từ và số tiền. Chứng từ không thuộc quy tắc nào thì duyệt như trước: chủ sở hữu hoặc bất kỳ người duyệt nào.',
+    'rules.owner':
+      'Bạn (chủ sở hữu)',
+    'rules.rule':
+      'Quy tắc {rule}',
+    'rules.kind.any':
+      'Mọi chứng từ ghi sổ',
+    'rules.what.submit':
+      'Ghi sổ: {kinds}',
+    'rules.what.cancel':
+      'Hủy: {kinds}',
+    'rules.what.confirm':
+      'Xác nhận: {kinds}',
+    'rules.amount.any':
+      'Mọi số tiền',
+    'rules.amount.above':
+      'Trên {amount}',
+    'rules.who.only':
+      'Chỉ người này được duyệt: {people}',
+    'rules.who.some':
+      'Một trong những người này duyệt: {people}',
+    'rules.together.other':
+      'Cộng gộp với các chứng từ khác trong vòng {count} ngày',
+    'rules.togetherNot':
+      'Mỗi chứng từ tính riêng',
+    'rules.list':
+      'Quy tắc đang áp dụng',
+    'rules.listChanged':
+      'Thay đổi của bạn, chưa lưu',
+    'rules.none':
+      'Chưa có quy tắc. Bạn hoặc bất kỳ người duyệt nào cũng duyệt được mọi chứng từ.',
+    'rules.setBy':
+      'Phiên bản {version}, {by} lưu lúc {at}.',
+    'rules.add':
+      'Thêm quy tắc',
+    'rules.edit':
+      'Sửa',
+    'rules.edit.of':
+      'Sửa quy tắc {rule}',
+    'rules.remove':
+      'Bỏ',
+    'rules.remove.of':
+      'Bỏ quy tắc {rule}',
+    'rules.check':
+      'Kiểm tra và lưu',
+    'rules.discard':
+      'Bỏ các thay đổi',
+    'rules.notSaved':
+      'Chưa lưu gì. Bước tiếp theo cho biết các quy tắc này sẽ có tác dụng gì.',
+    'rules.saved':
+      'Đã lưu quy tắc phê duyệt và đang áp dụng.',
+    'rules.save':
+      'Lưu quy tắc',
+    'rules.more':
+      'Và {count} mục nữa.',
+    'rules.form.kinds':
+      'Những chứng từ nào',
+    'rules.form.submit':
+      'Khi ghi sổ',
+    'rules.form.cancel':
+      'Khi hủy',
+    'rules.form.order':
+      'Đơn mua hàng (khi xác nhận)',
+    'rules.form.amount':
+      'Từ số tiền nào',
+    'rules.form.above':
+      'Chỉ khi trên một số tiền',
+    'rules.form.aboveLabel':
+      'Trên ({currency})',
+    'rules.form.aboveHelp':
+      'Theo đồng tiền của công ty, chỉ nhập chữ số, ví dụ 50000000.',
+    'rules.form.sum':
+      'Tính những gì vào số tiền',
+    'rules.form.sumDays':
+      'Chứng từ cùng với các chứng từ khác',
+    'rules.form.days':
+      'Trong vòng bao nhiêu ngày',
+    'rules.form.daysHelp':
+      'Của cùng khách hàng hoặc nhà cung cấp. Nếu không có: cùng tài khoản ngân hàng hoặc tiền mặt, hoặc cùng mặt hàng. Nhờ vậy không thể chia một khoản lớn thành nhiều khoản nhỏ.',
+    'rules.form.who':
+      'Ai được duyệt',
+    'rules.form.whoHelp':
+      'Chỉ cần một trong số họ. Không ai khác duyệt được chứng từ thuộc quy tắc này, kể cả bạn nếu bạn không được chọn.',
+    'rules.form.signIns':
+      'Mở Mã đăng nhập',
+    'rules.form.add':
+      'Thêm quy tắc này',
+    'rules.form.change':
+      'Sửa quy tắc này',
+    'rules.person.changed':
+      'Cần tạo mã đăng nhập mới trước: mã đăng nhập này không phải là cái mà quy tắc biết. Có người đã sửa nó bên ngoài Pacioli, hoặc một bản Pacioli cũ hơn đã chạy trên tệp công ty.',
+    'rules.person.unchecked':
+      'Cần tạo mã đăng nhập mới trước: mã đăng nhập này không được ký bằng khóa phê duyệt hiện tại.',
+    'rules.person.gone':
+      'Mã đăng nhập này đã bị thu hồi hoặc không còn. Hãy bỏ chọn.',
+    'rules.issue.kinds':
+      'Hãy chọn ít nhất một loại chứng từ.',
+    'rules.issue.above':
+      'Hãy nhập số tiền lớn hơn 0.',
+    'rules.issue.approvers':
+      'Hãy chọn ít nhất một người.',
+    'rules.issue.days':
+      'Hãy nhập số ngày nguyên, từ 1 đến {max}.',
+    'rules.note.any':
+      '“Mọi chứng từ ghi sổ” không gồm đơn mua hàng và ngân sách, vì chúng không ghi sổ. Với đơn mua hàng, hãy chọn thêm. Ngân sách không đặt quy tắc được.',
+    'rules.note.payOnly':
+      'Bút toán cũng có thể chuyển tiền ra hoặc vào tài khoản ngân hàng hay tiền mặt. Quy tắc này không gồm bút toán: hãy chọn thêm nếu muốn.',
+    'rules.note.billTwice':
+      'Hóa đơn mua và khoản thanh toán của nó đều được tính, nên một lần mua 30 triệu tính thành 60. Nếu không muốn vậy, hãy đặt một quy tắc cho mỗi loại.',
+    'rules.note.saleTwice':
+      'Hóa đơn bán và khoản thu của nó đều được tính, nên một lần bán 30 triệu tính thành 60. Nếu không muốn vậy, hãy đặt một quy tắc cho mỗi loại.',
+    'rules.note.orderTwice':
+      'Đơn mua hàng và hóa đơn mua của nó đều được tính. Nếu không muốn vậy, hãy đặt một quy tắc cho mỗi loại.',
+    'rules.note.walkIn':
+      'Hàng bán tại quầy cho khách lẻ không được cộng gộp, vì đó là nhiều người khác nhau. Mỗi lần bán tính riêng. Tiền trả lại cho khách đó thì được cộng gộp.',
+    'rules.signInsAgain.title':
+      'Một số người có tên trong quy tắc hiện không duyệt được',
+    'rules.signInsAgain.help':
+      'Hai bước cho mỗi người: trong Mã đăng nhập, thu hồi mã đăng nhập cũ và tạo mã đăng nhập mới. Sau đó sửa quy tắc ở đây để ghi tên mã đăng nhập mới.',
+    'rules.signInsAgain.before':
+      '{names}: hãy tạo mã đăng nhập mới trước khi ghi tên họ vào quy tắc.',
+    'rules.signIn.same':
+      '{name}: duyệt được',
+    'rules.signIn.changed':
+      '{name}: mã đăng nhập không phải là cái mà quy tắc biết. Có người đã sửa nó bên ngoài Pacioli, hoặc một bản Pacioli cũ hơn đã chạy trên tệp công ty.',
+    'rules.signIn.revoked':
+      '{name}: mã đăng nhập đã bị thu hồi',
+    'rules.signIn.gone':
+      '{name}: tệp công ty không có mã đăng nhập này',
+    'rules.signIn.ends':
+      '{name}: mã đăng nhập sẽ hết hiệu lực khi bạn xác nhận',
+    'rules.here.title':
+      'Các quy tắc này chưa được xác nhận trên máy tính này',
+    'rules.here.help':
+      'Chúng đã được áp dụng. Một bản sao cũ của tệp công ty sẽ có quy tắc cũ, và trên máy tính mới Pacioli không phân biệt được. Hãy đọc rồi xác nhận một lần.',
+    'rules.here.open':
+      'Đây là quy tắc của tôi',
+    'rules.here.sure':
+      'Bạn xác nhận rằng các quy tắc trên trang này là quy tắc cần áp dụng. Việc này được ghi lại cùng lý do của bạn.',
+    'rules.here.done':
+      'Đã xác nhận. Pacioli ghi nhớ các quy tắc này trên máy tính này.',
+    'rules.check.title':
+      'Các quy tắc này sẽ có tác dụng gì',
+    'rules.check.intro':
+      'Chưa lưu gì. Nếu áp dụng hôm nay thì sẽ như sau.',
+    'rules.check.first':
+      'Từ nay công ty này chỉ ghi sổ qua máy chủ của Pacioli. Điều đó vẫn giữ nguyên, kể cả khi bạn bỏ hết các quy tắc.',
+    'rules.check.oneWay':
+      'Sau đó đừng mở công ty này bằng bản Pacioli cũ hơn: bản đó không biết các quy tắc, và những người có tên trong quy tắc sẽ cần mã đăng nhập mới.',
+    'rules.check.allGone':
+      'Bạn đang bỏ hết các quy tắc. Khi đó bạn hoặc bất kỳ người duyệt nào cũng duyệt được mọi chứng từ.',
+    'rules.check.nobodyTitle':
+      'Có chứng từ mà không ai duyệt được',
+    'rules.check.nobody.submit':
+      'Ghi sổ, {type}: quy tắc {rules} có thể cùng áp dụng cho một chứng từ, và không ai có tên trong tất cả',
+    'rules.check.nobody.cancel':
+      'Hủy, {type}: quy tắc {rules} có thể cùng áp dụng cho một chứng từ, và không ai có tên trong tất cả',
+    'rules.check.nobody.confirm':
+      'Xác nhận, {type}: quy tắc {rules} có thể cùng áp dụng cho một chứng từ, và không ai có tên trong tất cả',
+    'rules.check.nobodyDo':
+      'Phải có một người có tên trong mọi quy tắc cùng áp dụng. Hãy ghi tên một người vào tất cả, hoặc đổi số tiền hay loại chứng từ.',
+    'rules.check.till':
+      'Mỗi phiên bán hàng tại quầy được một người duyệt trọn. Quy tắc {rules} có thể cùng áp dụng cho một phiên, và không ai có tên trong tất cả. Phiên như vậy sẽ không duyệt được.',
+    'rules.check.wouldBlock':
+      'Đã duyệt nhưng sẽ không ghi sổ được nữa: cần duyệt lại',
+    'rules.check.forNobody':
+      'Đang chờ duyệt mà sẽ không ai duyệt được nữa',
+    'rules.check.lookBack.other':
+      '{count} ngày qua, nếu các quy tắc này đã áp dụng',
+    'rules.check.looked':
+      'Trong {looked} chứng từ đã xin duyệt, {documents} chứng từ thuộc một quy tắc.',
+    'rules.check.lookedNone':
+      'Trong thời gian đó không có chứng từ nào xin duyệt.',
+    'rules.check.lookedCut':
+      'Trong {looked} chứng từ xin duyệt gần nhất, {documents} chứng từ thuộc một quy tắc. Còn những chứng từ khác chưa được xem.',
+    'rules.check.rule':
+      '{rule}: {documents}',
+    'rules.check.ruleTogether':
+      '{rule}: {documents}, trong đó {together} chỉ vì được cộng gộp',
+    'rules.check.back':
+      'Quay lại các quy tắc',
+    'rules.confirm.title':
+      'Quy tắc phê duyệt nào được áp dụng? Trước khi bạn chọn, không chứng từ nào được duyệt hay ghi sổ',
+    'rules.confirm.stopped':
+      'Hãy chọn một phiên bản bên dưới, hoặc bắt đầu không có quy tắc rồi đặt quy tắc mới. Trong lúc đó vẫn lập được bản nháp.',
+    'rules.confirm.stoppedNone':
+      'Không có phiên bản nào để chọn: hãy bắt đầu không có quy tắc rồi đặt quy tắc mới. Trong lúc đó vẫn lập được bản nháp.',
+    'rules.confirm.file.none':
+      'Trong tệp công ty không có quy tắc nào.',
+    'rules.confirm.file.unsigned':
+      'Tệp công ty có những quy tắc không được ký bằng khóa phê duyệt hiện tại. Chúng không có trong các lựa chọn bên dưới: Pacioli không kiểm tra được ai đã đặt.',
+    'rules.confirm.update':
+      'Hãy cập nhật Pacioli. Trước đó không chứng từ nào được duyệt hay ghi sổ, và không sửa quy tắc ở đây được.',
+    'rules.confirm.why.changed':
+      'Quy tắc trong tệp công ty đã bị sửa bên ngoài Pacioli, hoặc có phiên bản không được ký bằng khóa phê duyệt hiện tại.',
+    'rules.confirm.why.cannot_check':
+      'Pacioli không kiểm tra được ai đã đặt các quy tắc này: không có gì về chúng được ký bằng khóa phê duyệt hiện tại.',
+    'rules.confirm.why.copy_unreadable':
+      'Pacioli không đọc được lần trước nó chạy công ty này với quy tắc nào, nên không biết có phải một tệp công ty cũ đã được đưa trở lại hay không.',
+    'rules.confirm.why.unknown_rule':
+      'Một bản Pacioli mới hơn đã đặt các quy tắc này, và bản này không biết hết những gì chúng yêu cầu.',
+    'rules.confirm.why.olderCopy':
+      'Lần trước Pacioli chạy công ty này với phiên bản {version} lúc {at}, do {by} đặt. Tệp công ty hiện không có đúng các quy tắc đó. Có thể một tệp công ty cũ đã được đưa trở lại.',
+    'rules.confirm.why.olderNamed':
+      'Trong tệp công ty có chỗ ghi phiên bản {version} của quy tắc, mà tệp không có phiên bản đó. Có thể một tệp công ty cũ đã được đưa trở lại.',
+    'rules.confirm.which':
+      'Áp dụng quy tắc nào',
+    'rules.confirm.whichHelp':
+      'Hãy xem các quy tắc và những người có tên trong đó. Lựa chọn của bạn được ghi lại, những gì có trong tệp vẫn nằm trong lịch sử.',
+    'rules.confirm.version':
+      'Phiên bản {version} lúc {at}',
+    'rules.confirm.from.file':
+      'Từ tệp công ty.',
+    'rules.confirm.from.copy':
+      'Từ bản sao bên cạnh tệp công ty: quy tắc Pacioli chạy lần trước.',
+    'rules.confirm.signed':
+      'Do {by} đặt, được ký bằng khóa phê duyệt hiện tại.',
+    'rules.confirm.unsigned':
+      'Ghi là do {by} đặt. Pacioli không kiểm tra được điều đó.',
+    'rules.confirm.noRules':
+      'Không có quy tắc: bạn hoặc bất kỳ người duyệt nào cũng duyệt được mọi chứng từ.',
+    'rules.confirm.none':
+      'Không chọn phiên bản nào: bắt đầu không có quy tắc',
+    'rules.confirm.noneHelp':
+      'Khi đó bạn hoặc bất kỳ người duyệt nào cũng duyệt được mọi chứng từ. Sau đó bạn có thể đặt quy tắc mới.',
+    'rules.confirm.choose':
+      'Hãy chọn quy tắc được áp dụng.',
+    'rules.confirm.more':
+      'Tệp còn {count} phiên bản nữa không hiển thị ở đây.',
+    'rules.confirm.ends':
+      'Khi xác nhận, mã đăng nhập của {names} sẽ hết hiệu lực, vì Pacioli không kiểm tra được chúng có còn là của họ hay không. Sau đó hãy tạo mã đăng nhập mới cho họ rồi ghi tên vào quy tắc.',
+    'rules.confirm.send':
+      'Xác nhận các quy tắc này',
+    'rules.confirm.done':
+      'Đã xác nhận. Các quy tắc này đang áp dụng.',
+    'rules.without.title':
+      'Đã duyệt mà không theo quy tắc',
+    'rules.without.what':
+      'Một bản Pacioli cũ hơn, không biết các quy tắc, đã chạy trên tệp công ty này. Những mục sau được duyệt bằng bản đó và không được kiểm tra theo quy tắc nào.',
+    'rules.without.posted':
+      'Những gì đã ghi sổ vẫn nằm trong sổ. Nếu có mục không nên duyệt, hãy hủy: việc hủy cần được duyệt theo quy tắc. Mục chưa ghi sổ cần được duyệt lại.',
+    'rules.without.batch':
+      'một lô',
+    'rules.without.by':
+      '{by} duyệt, {at}',
+    'rules.without.unchecked':
+      'Pacioli không kiểm tra được ai đã duyệt.',
+    'rules.limits.title':
+      'Những gì quy tắc không làm',
+    'rules.limits.agent':
+      'Trợ lý của bạn vẫn lập được bản nháp và xin duyệt. Trợ lý không bao giờ duyệt và không đổi được quy tắc.',
+    'rules.limits.repairs':
+      'Những chỗ Pacioli tự sửa khi mở công ty sau một lần cập nhật không được xét theo quy tắc.',
+    'rules.limits.older':
+      'Bản Pacioli cũ hơn không biết các quy tắc. Những gì được duyệt bằng bản đó sẽ được liệt kê trên trang này.',
+    'rules.limits.folder':
+      'Nếu bạn khôi phục cả thư mục công ty từ bản sao lưu riêng, quy tắc cũ có thể trở lại, cùng với các mã đăng nhập đã thu hồi sau đó. Pacioli không nhận ra được. Hãy xem lại trang này và phần Mã đăng nhập sau khi khôi phục.',
+    'rules.history.title':
+      'Các phiên bản trước',
+    'rules.history.version':
+      'Phiên bản {version} lúc {at}, của {by}.',
+    'rules.history.set':
+      'Đã lưu.',
+    'rules.history.revoke':
+      'Một mã đăng nhập bị thu hồi; quy tắc giữ nguyên.',
+    'rules.history.confirmed':
+      'Chủ sở hữu đã xác nhận.',
+    'rules.history.unchecked':
+      'Pacioli không kiểm tra được phiên bản này.',
+    'rules.history.setAside':
+      'Bị gác lại khi quy tắc được xác nhận.',
+    'rules.history.reason':
+      'Lý do: {reason}',
+    'rules.history.unreadable':
+      'Không đọc được phiên bản này.',
+    'rules.home.unverified':
+      'Không duyệt hay ghi sổ được gì: Pacioli không tin được quy tắc phê duyệt',
+    'rules.home.here':
+      'Quy tắc phê duyệt chưa được xác nhận trên máy tính này',
+    'rules.home.hereHelp':
+      'Chúng đã được áp dụng. Hãy đọc rồi xác nhận một lần.',
+    'rules.home.signIns':
+      'Một số người có tên trong quy tắc phê duyệt hiện không duyệt được: {names}',
+    'rules.home.without.other':
+      '{count} lần duyệt không theo quy tắc phê duyệt, bằng bản Pacioli cũ hơn',
+    'rules.home.open':
+      'Mở quy tắc phê duyệt',
+    'rules.refused.changed':
+      'Quy tắc phê duyệt đã thay đổi kể từ khi trang này hiển thị. Chưa lưu gì. Hãy xem lại rồi thực hiện thay đổi.',
+    'rules.refused.notWritten':
+      'Việc xác nhận đã được ghi lại, nhưng Pacioli không ghi được quy tắc bên cạnh tệp công ty nên sẽ hỏi lại. Hãy giải phóng dung lượng hoặc cho Pacioli quyền ghi vào thư mục công ty, rồi xác nhận lại.',
+    'rules.refused.newSignIn':
+      'Có người có tên trong quy tắc cần mã đăng nhập mới trước. Hãy tạo trong Mã đăng nhập rồi ghi tên mã đăng nhập đó. Chưa lưu gì.',
+    'rules.refused.yourSignInRevoked':
+      'Mã đăng nhập của bạn đã bị thu hồi. Chưa quyết định gì.',
+    'rules.refused.yourSignInChanged':
+      'Đây không phải là mã đăng nhập của bạn mà quy tắc phê duyệt biết: nó đã bị sửa bên ngoài Pacioli, hoặc một bản Pacioli cũ hơn đã chạy trên tệp công ty. Chưa quyết định gì. Hãy nhờ chủ sở hữu tạo mã đăng nhập mới.',
+    'rules.refused.nobody':
+      'Theo quy tắc phê duyệt, hiện không ai duyệt được chứng từ này. Chưa gửi yêu cầu duyệt. Chủ sở hữu phải sửa quy tắc.',
+    'rules.refused.nobodyForAll':
+      'Theo quy tắc phê duyệt, không có một người nào duyệt được tất cả các chứng từ này. Chưa gửi yêu cầu duyệt.',
+    'rules.refused.others':
+      'Theo quy tắc phê duyệt, chỉ {people} duyệt được. Chưa duyệt gì. Bạn vẫn có thể từ chối.',
+    'rules.refused.othersNobody':
+      'Theo quy tắc phê duyệt, hiện không ai duyệt được: chủ sở hữu phải sửa quy tắc. Chưa duyệt gì. Bạn vẫn có thể từ chối.',
+    'rules.refused.approvedBefore':
+      'Chứng từ này được duyệt trước khi có quy tắc phê duyệt áp dụng cho nó. Chưa ghi sổ gì. Cần duyệt lại.',
+    'rules.refused.approvedAside':
+      'Chứng từ này được duyệt theo quy tắc mà chủ sở hữu đã gác lại. Chưa ghi sổ gì. Cần duyệt lại.',
+    'rules.refused.approvedRevoked':
+      'Chứng từ này được duyệt bằng mã đăng nhập đã bị thu hồi. Chưa ghi sổ gì. Cần duyệt lại.',
+    'rules.refused.approvedByOther':
+      'Quy tắc phê duyệt yêu cầu người khác, không phải người đã duyệt. Chưa ghi sổ gì. Cần duyệt lại.',
+    'rules.refused.unverified':
+      'Pacioli không tin được quy tắc phê duyệt trong tệp công ty nên không duyệt hay ghi sổ gì. Chủ sở hữu phải chọn quy tắc được áp dụng, trong Cài đặt, Quy tắc phê duyệt.',
+    'rules.request.owner':
+      'chủ sở hữu',
+    'rules.request.any':
+      'Quy tắc {rule}: mọi số tiền',
+    'rules.request.above':
+      'Quy tắc {rule}: trên {amount}',
+    'rules.request.together.other':
+      'Cộng gộp với {count} chứng từ khác của {of} trong vòng {days} ngày: tổng cộng {sum}',
+    'rules.request.togetherUnknown':
+      'Không cộng gộp được các chứng từ khác của {of}, nên chứng từ này được tính là vượt số tiền',
+    'rules.request.state.posted':
+      '(đã ghi sổ)',
+    'rules.request.state.approved':
+      '(đã duyệt)',
+    'rules.request.state.pending':
+      '(đang chờ duyệt)',
+    'rules.request.counted.total':
+      'Số được tính: tổng tiền, {amount}.',
+    'rules.request.counted.payment':
+      'Số được tính: số tiền thanh toán, {amount}.',
+    'rules.request.counted.orderTotal':
+      'Số được tính: tổng tiền của đơn hàng, {amount}.',
+    'rules.request.counted.debits':
+      'Số được tính: tổng phát sinh Nợ, {amount}.',
+    'rules.request.unknown':
+      'một số tiền không đọc được',
+    'rules.request.who':
+      'Người duyệt được: {people}',
+    'rules.request.nobody':
+      'Hiện không ai duyệt được. Chủ sở hữu phải sửa quy tắc.',
+    'rules.request.only.other':
+      'Quy tắc {rules} áp dụng: chỉ {people} duyệt được.',
+    'rules.request.notMet':
+      'Chứng từ này đã được duyệt, nhưng quy tắc phê duyệt hiện không chấp nhận quyết định đó. Không ghi sổ được: cần duyệt lại.',
+    'rules.request.changed':
+      '{names}: mã đăng nhập không phải là cái mà quy tắc biết. Chủ sở hữu phải tạo mã mới và ghi tên vào quy tắc.',
+    'rules.request.delegate':
+      'Có quy tắc phê duyệt áp dụng: người được ủy quyền không duyệt được chứng từ này. Hãy quyết định với tư cách của chính bạn.',
+    'rules.request.askOwner':
+      'Chủ sở hữu phải chọn quy tắc được áp dụng, trong Cài đặt, Quy tắc phê duyệt.',
+    'rules.revoke.named.other':
+      'Quy tắc {rules} có tên người này.',
+    'rules.revoke.empty':
+      'Sau đó không ai duyệt được theo {rules}. Hãy sửa quy tắc trước hoặc ngay sau khi thu hồi.',
+    'block.rulesUnverified':
+      'chưa tin được quy tắc phê duyệt cho đến khi chủ sở hữu chọn quy tắc được áp dụng',
+    'block.rulesOthers':
+      'quy tắc phê duyệt yêu cầu người khác duyệt',
+    'block.rulesNobody':
+      'theo quy tắc phê duyệt, hiện không ai duyệt được',
     'credentials.title': 'Mã đăng nhập',
     'credentials.intro':
       'Những người có mã đăng nhập riêng. Người duyệt có tên duyệt, ghi sổ và lập nháp dưới tên của mình; người xem xem sổ sách và không thay đổi gì. Chỉ bạn, chủ sở hữu, tạo và thu hồi được.',
