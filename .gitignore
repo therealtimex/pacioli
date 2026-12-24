@@ -3,6 +3,7 @@ node_modules
 /dbs
 /dist
 /ui/dist
+/translated
 /ui/gallery/dist
 /notebook
 

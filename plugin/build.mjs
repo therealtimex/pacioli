@@ -107,8 +107,9 @@ const node = built.nodePath;
 
 /*
  * 2. Stage the packages the server needs at run time: the ref's
- * dependencies, the dev dependencies the server loads (server/start.js runs
- * TypeScript through ts-node; backend/database uses fs-extra), and what they
+ * dependencies, the dev dependencies the server loads (server/register.js
+ * uses ts-node for a file the build didn't translate, and its map of a
+ * trace's lines; backend/database uses fs-extra), and what they
  * depend on, resolved as Node resolves them. The checkout's node_modules
  * holds more: dev tools, and packages left over from older lockfiles (the
  * Electron build's app-builder-bin alone is 130 MB). They stay out.
@@ -249,16 +250,13 @@ log(
   `left out ${skipped.size} entries of node_modules (dev tools, leftovers, .bin links) and ${testDirs} tests folders`
 );
 
-// The staged app loads the whole server module graph on the host Node.
-log(`checking that the staged app loads server/app.ts on ${node}`);
-run(
-  node,
-  [
-    '-e',
-    "process.argv[2] = 'server/app.ts'; require('./server/start.js'); console.log('loaded');",
-  ],
-  { cwd: stage, env: { PATH: process.env.PATH, HOME: os.tmpdir() } }
-);
+// The staged app loads the whole server module graph on the host Node, with
+// the build's translation and not the compiler (issue 374).
+log(`checking that the staged app loads the server on ${node}`);
+run(node, ['server/translate.js', '--check'], {
+  cwd: stage,
+  env: { PATH: process.env.PATH, HOME: os.tmpdir() },
+});
 
 // #6: the staged app prints a Vietnamese PDF with its bundled fonts
 // (agent-tools/print/selfCheck.ts): the fonts, their licence and the PDF
