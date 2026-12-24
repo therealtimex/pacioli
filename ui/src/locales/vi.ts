@@ -8090,7 +8090,7 @@ export default language({
     'purchaseAnswer.save': 'Lưu câu trả lời',
     'purchaseAnswer.cancel': 'Hủy',
     'purchaseAnswer.saved': 'Đã lưu câu trả lời cho {bills}.',
-    'purchaseAnswer.undone': 'Đã rút lại câu trả lời cho {bill}. Các danh sách lại theo sổ sách với hóa đơn này.',
+    'purchaseAnswer.undone': 'Đã rút lại câu trả lời cho {bill}. Các danh sách không còn dựa vào câu trả lời đó.',
     'purchaseAnswer.notSaved': 'Chưa lưu được. {why}',
     'purchaseAnswer.wrong.choose': 'Hãy chọn một câu trả lời.',
     'purchaseAnswer.wrong.day': 'Hãy nhập ngày.',

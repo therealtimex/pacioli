@@ -8260,7 +8260,7 @@ export default language({
     'purchaseAnswer.save': 'Save the answer',
     'purchaseAnswer.cancel': 'Cancel',
     'purchaseAnswer.saved': 'Answer saved for {bills}.',
-    'purchaseAnswer.undone': 'The answer for {bill} was taken back. The lists go by the books for it again.',
+    'purchaseAnswer.undone': 'The answer for {bill} was taken back. The lists no longer go by it.',
     'purchaseAnswer.notSaved': 'Nothing was saved. {why}',
     'purchaseAnswer.wrong.choose': 'Choose an answer.',
     'purchaseAnswer.wrong.day': 'Enter the day.',

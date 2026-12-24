@@ -8707,7 +8707,7 @@ export default language({
     'purchaseAnswer.save': 'Zapisz odpowiedź',
     'purchaseAnswer.cancel': 'Anuluj',
     'purchaseAnswer.saved': 'Zapisano odpowiedź dla {bills}.',
-    'purchaseAnswer.undone': 'Cofnięto odpowiedź dla {bill}. Listy znów traktują ją tak, jak wynika z ksiąg.',
+    'purchaseAnswer.undone': 'Cofnięto odpowiedź dla {bill}. Listy już się nią nie kierują.',
     'purchaseAnswer.notSaved': 'Nic nie zapisano. {why}',
     'purchaseAnswer.wrong.choose': 'Wybierz odpowiedź.',
     'purchaseAnswer.wrong.day': 'Podaj dzień.',
