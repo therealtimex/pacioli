@@ -19,6 +19,14 @@
  *   What an owner's confirmation put aside is left out of both. Only the
  *   head's own signed list (`setAside`) says what that is; a version saved
  *   later carries it on.
+ * - A named approver is more than an id: whoever can write to the file could
+ *   swap the digest of their token and sign in as them. So a version signs
+ *   the id, name and digest of everybody it or an earlier one named, and who
+ *   of them is revoked (`people`). A sign-in that differs meets no rule.
+ *   That list is carried on from version to version and never read again
+ *   from the sign-ins, or the owner's next save would sign a swapped one.
+ *   Somebody new comes from a sign-in that today's key verifies
+ *   (signInSignature.ts). A revoke is a version too.
  * - Otherwise nothing is approved or posted until the owner confirms which
  *   rules apply. If today's key verifies any version, only such a version is
  *   offered: the others weren't signed with it, whatever they say.
@@ -26,15 +34,19 @@
  *   on. So they can repeat after a restore, and a version is always meant by
  *   number and hash. If the head's chain is broken, the confirmation starts a
  *   new one, one above the head: below it, the old head would stay the
- *   highest that verifies, and no confirmation would ever count.
+ *   highest that verifies, and no confirmation would ever count. If today's
+ *   key verifies no version, it starts again at 1.
+ * - A newer Pacioli's rules that this one doesn't know can't be confirmed,
+ *   changed or replaced here: Pacioli has to be updated.
  *
  * Without a rule row, and without a row that names a version, a company has
  * no rules: `{ state: 'none' }`, and no key is asked for.
  *
  * What this can't tell: a file from which the rules and every row that names
- * a version were removed, from one that never had rules. In the same way,
- * who can write to the file and has an older copy of it can put the owner's
- * older rules back, never rules of their own. And whoever has the approver
+ * a version were removed or emptied, from one that never had rules. In the
+ * same way, who can write to the file and has an older copy of it can put the
+ * owner's older rules back, and a sign-in revoked since that no rule had
+ * named; never rules or a sign-in of their own. And whoever has the approver
  * key can sign new ones.
  *
  * Read from the file at each use, never cached: a cache would miss a change
@@ -45,22 +57,36 @@ import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
-import { ApprovalRule, parseRules, savedRules } from './approvalRuleShape';
+import {
+  ApprovalRule,
+  OWNER,
+  parseRules,
+  savedRules,
+} from './approvalRuleShape';
 import {
   AGENT_APPROVAL,
-  getApproval,
+  APPROVAL_SIGNED_FIELDS,
   keyIdFor,
   requireApproverToken,
+  rowToApproval,
   signatureValid,
 } from './approvals';
-import { AGENT_APPROVAL_BATCH, batchSignatureValid, getBatch } from './batches';
-import { AgentToolError } from './errors';
 import {
-  approverActionVerifies,
+  AGENT_APPROVAL_BATCH,
+  batchSignatureValid,
+  BATCH_SIGNED_FIELDS,
+  rowToBatch,
+} from './batches';
+import { AgentToolError } from './errors';
+import { loadedDigestOf } from './personCredential';
+import {
+  actionRowVerifies,
+  ACTION_SIGNED_FIELDS,
   APPROVER_ACTION,
   nextActionId,
   recordApproverAction,
 } from './selfApproval';
+import { signInRows, signInVerifies } from './signInSignature';
 import { canonical } from './store';
 
 export const APPROVAL_RULE_SET = ModelNameEnum.ApprovalRuleSet;
@@ -96,8 +122,11 @@ export type UnverifiedWhy =
   | 'older'
   | 'unknown_rule';
 
-/** `set`: saved in the ordinary way; else why the owner had to confirm. */
-export type VersionCause = 'set' | UnverifiedWhy;
+/**
+ * `set`: saved in the ordinary way; `revoke`: a person's sign-in was revoked,
+ * the rules are as before; else why the owner had to confirm.
+ */
+export type VersionCause = 'set' | 'revoke' | UnverifiedWhy;
 
 /**
  * What a version says. All of it is signed, and nothing else of a row (its
@@ -106,11 +135,11 @@ export type VersionCause = 'set' | UnverifiedWhy;
 const SIGNED_COLUMNS = [
   'version',
   'rules',
+  'people',
   'prevHash',
   'cause',
   'reason',
   'took',
-  'unchecked',
   'setAside',
   'setBy',
   'setAt',
@@ -127,12 +156,18 @@ interface VersionRef {
   version: number;
   hash: string;
 }
-/** A rule row (without a name), or a row of `table` that names a version. */
-interface AsideRow {
-  table: string;
-  name?: string;
+/** A version as something names it, which may be no version at all. */
+interface NamedPair {
   version: unknown;
   hash: unknown;
+}
+/** Who a named approver is, as a version signs it. */
+export interface SignedPerson {
+  id: string;
+  name: string;
+  digest: string;
+  /** Never undone, and never dropped from the list. */
+  revokedAt?: string;
 }
 /** Where a confirmed version's rules came from. */
 export type Took =
@@ -179,8 +214,9 @@ function jsonList<T>(json: unknown): T[] {
     return [];
   }
 }
-const asideKey = (a: AsideRow) =>
-  canonical([a.table, a.name ?? null, a.version ?? null, a.hash ?? null]);
+const pairKey = (p: NamedPair) =>
+  canonical([p.version ?? null, p.hash ?? null]);
+const pairOf = (r: Row): NamedPair => ({ version: r.version, hash: r.hash });
 
 /* ------------------------------------------------------------------ */
 /* Reading the file                                                    */
@@ -205,7 +241,7 @@ async function ruleRows(fyo: Fyo): Promise<Row[]> {
 /**
  * From `row` down to where its chain starts, joined by hash and without a
  * gap; null when it breaks off. It starts at version 1, or at a confirmation
- * that had nothing whole to build on (`confirmApprovalRules`).
+ * above a head whose chain was broken (`confirmApprovalRules`).
  */
 function chainOf(row: Row, byHash: Map<string, Row>): Row[] | null {
   const chain: Row[] = [];
@@ -227,69 +263,82 @@ const namingTables = () => [
   APPROVER_ACTION,
 ];
 
-/** The decisions and recorded changes that name a version not in `chain`. */
-async function namingOthers(fyo: Fyo, chain: Row[]): Promise<AsideRow[]> {
-  const inChain = new Set(chain.map((r) => canonical([r.version, r.hash])));
-  const found: AsideRow[] = [];
+/**
+ * What decisions and recorded changes name that is not in `chain`: each
+ * version and hash once. One more row that names the same proves nothing new,
+ * and it can't post: its version isn't in the chain.
+ */
+async function namedOthers(fyo: Fyo, chain: Row[]): Promise<NamedPair[]> {
+  const inChain = new Set(chain.map((r) => pairKey(pairOf(r))));
+  const found = new Map<string, NamedPair>();
   for (const table of namingTables()) {
-    // The pairs first: a file has many decisions, and few versions.
     const pairs = (await fyo.db.getAllRaw(table, {
       fields: ['rulesVersion', 'rulesHash'],
       groupBy: ['rulesVersion', 'rulesHash'],
-      orderBy: 'rulesVersion',
+      orderBy: ['rulesVersion', 'rulesHash'],
+      order: 'asc',
     })) as { rulesVersion: unknown; rulesHash: unknown }[];
-    for (const { rulesVersion, rulesHash } of pairs) {
+    for (const { rulesVersion: version, rulesHash: hash } of pairs) {
       // A row that names none has 0, or nothing if it is older than the column.
-      if (!rulesVersion && rulesHash === null) continue;
-      if (inChain.has(canonical([rulesVersion, rulesHash]))) continue;
-      const rows = (await fyo.db.getAllRaw(table, {
-        fields: ['name', 'rulesVersion', 'rulesHash'],
-        filters: rulesVersion
-          ? { rulesVersion: ['=', rulesVersion as number] }
-          : { rulesHash: rulesHash as string },
-        orderBy: 'name',
-        order: 'asc',
-      })) as { name: string; rulesVersion: unknown; rulesHash: unknown }[];
-      for (const r of rows)
-        if (r.rulesVersion === rulesVersion && r.rulesHash === rulesHash)
-          found.push({
-            table,
-            name: r.name,
-            version: rulesVersion,
-            hash: rulesHash,
-          });
+      if (!version && hash === null) continue;
+      const key = pairKey({ version, hash });
+      if (!inChain.has(key)) found.set(key, { version, hash });
     }
   }
-  return found;
+  return [...found.keys()].sort().map((key) => found.get(key)!);
+}
+
+/** How many decisions and recorded changes name one of `pairs`. */
+async function rowsNaming(fyo: Fyo, pairs: NamedPair[]): Promise<number> {
+  const wanted = new Set(pairs.map(pairKey));
+  let count = 0;
+  for (const table of namingTables())
+    for (const { rulesVersion, rulesHash } of (await fyo.db.getAllRaw(table, {
+      fields: ['rulesVersion', 'rulesHash'],
+    })) as { rulesVersion: unknown; rulesHash: unknown }[])
+      if (wanted.has(pairKey({ version: rulesVersion, hash: rulesHash })))
+        count++;
+  return count;
 }
 
 /** Whether today's key verifies a decision or a change that names a version. */
 async function anyNamingRowVerifies(fyo: Fyo, token: string): Promise<boolean> {
-  const checks: [string, (name: string) => Promise<boolean>][] = [
-    [APPROVER_ACTION, (name) => approverActionVerifies(fyo, token, name)],
+  const checks: [
+    string,
+    string[],
+    (row: Record<string, unknown>) => boolean
+  ][] = [
+    [
+      APPROVER_ACTION,
+      ACTION_SIGNED_FIELDS,
+      (row) => actionRowVerifies(token, row),
+    ],
     [
       AGENT_APPROVAL_BATCH,
-      async (name) => {
-        const b = await getBatch(fyo, name);
-        return !!b && batchSignatureValid(token, b);
-      },
+      BATCH_SIGNED_FIELDS,
+      (row) => batchSignatureValid(token, rowToBatch(row)),
     ],
     [
       AGENT_APPROVAL,
-      async (name) => {
-        const a = await getApproval(fyo, name);
-        return !!a && signatureValid(token, a);
-      },
+      APPROVAL_SIGNED_FIELDS,
+      (row) => signatureValid(token, rowToApproval(row)),
     ],
   ];
-  for (const [table, check] of checks) {
-    const rows = (await fyo.db.getAllRaw(table, {
-      fields: ['name'],
-      filters: { rulesVersion: ['>=', 1] },
-      orderBy: 'name',
-      order: 'desc',
-    })) as { name: string }[];
-    for (const { name } of rows) if (await check(name)) return true;
+  const AT_ONCE = 500;
+  for (const [table, fields, check] of checks) {
+    const names = (
+      (await fyo.db.getAllRaw(table, {
+        fields: ['name'],
+        filters: { rulesVersion: ['>=', 1] },
+      })) as { name: string }[]
+    ).map((r) => r.name);
+    for (let i = 0; i < names.length; i += AT_ONCE) {
+      const rows = (await fyo.db.getAllRaw(table, {
+        fields,
+        filters: { name: ['in', names.slice(i, i + AT_ONCE)] },
+      })) as Record<string, unknown>[];
+      if (rows.some(check)) return true;
+    }
   }
   return false;
 }
@@ -298,9 +347,34 @@ async function anyNamingRowVerifies(fyo: Fyo, token: string): Promise<boolean> {
 /* The rules in force                                                  */
 /* ------------------------------------------------------------------ */
 
+/**
+ * A named approver's sign-in against what the version signed: the `same`;
+ * `changed` (another name or token under this id); `revoked`, by the version
+ * or the sign-in; or it is `gone`.
+ */
+export type SignInState = 'same' | 'changed' | 'revoked' | 'gone';
+
+export interface NamedPerson {
+  id: string;
+  name: string;
+  signIn: SignInState;
+  /**
+   * Whether today's key signed the sign-in as it is now. Not with a key
+   * replaced since, nor from before sign-ins were signed: then nothing can
+   * tell whether a revoke of it was taken out.
+   */
+  checked: boolean;
+  revokedAt: string | null;
+}
+
+/** Versions offered at once: a page has to stay readable. */
+export const MAX_OFFERED = 20;
+
 /** A version the owner may confirm. */
 export interface OfferedVersion extends VersionRef {
   rules: ApprovalRule[];
+  /** Whom it names, and whether their sign-in is still that one. */
+  people: NamedPerson[];
   /** Who it says set it, and when: checked only if `checked`. */
   setBy: string;
   setAt: string;
@@ -316,23 +390,46 @@ export type RulesState =
       setBy: string;
       setAt: string;
       cause: VersionCause;
+      /** Everybody the rules name, as signed. */
+      people: SignedPerson[];
+      /** This version and those before it: what a decision can name. */
+      chain: VersionRef[];
     } & VersionRef)
   | {
       state: 'unverified';
-      why: UnverifiedWhy;
-      /** The highest number named that the file doesn't have, or null. */
-      missing: number | null;
-      /** What the owner can choose from, besides typing the rules in. */
-      offered: OfferedVersion[];
-      /** What the owner was shown: sent back with the confirmation. */
-      seen: string;
+      /**
+       * `unsigned`: today's key verifies no version. Whether that is
+       * `changed`, `older` or `cannot_check` takes reading every decision,
+       * so only the owner's page asks (`rulesToConfirm`).
+       */
+      why: UnverifiedWhy | 'unsigned';
+      /**
+       * The highest version named that the file doesn't have; `known`: it has
+       * another one with that number.
+       */
+      missing: { version: number; known: boolean } | null;
     };
 type Unverified = Extract<RulesState, { state: 'unverified' }>;
+
+/** What the owner is shown when they have to confirm the rules. */
+export type RulesToConfirm = Unverified & {
+  why: UnverifiedWhy;
+  /** What the owner can choose from, besides typing the rules in. */
+  offered: OfferedVersion[];
+  /** How many more there are, not shown. */
+  more: number;
+  /** What the owner was shown: sent back with the confirmation. */
+  seen: string;
+};
 
 interface Reading {
   state: RulesState;
   rows: Row[];
   byHash: Map<string, Row>;
+  /** The versions that today's key verifies, the head first. */
+  signed: Row[];
+  /** What is named that isn't in the head's chain, nor put aside. */
+  strangers: NamedPair[];
   /** The head and the versions below it, when they are whole. */
   chain: Row[];
 }
@@ -340,100 +437,316 @@ interface Reading {
 async function read(fyo: Fyo): Promise<Reading> {
   const rows = await ruleRows(fyo);
   const byHash = new Map(rows.map((r) => [r.hash, r]));
-  if (!rows.length && !(await namingOthers(fyo, [])).length)
-    return { state: { state: 'none' }, rows, byHash, chain: [] };
+  if (!rows.length && !(await namedOthers(fyo, [])).length)
+    return {
+      state: { state: 'none' },
+      rows,
+      byHash,
+      signed: [],
+      strangers: [],
+      chain: [],
+    };
 
   const token = requireApproverToken(fyo);
   const signed = rows.filter((r) => isVersion(r.version) && verifies(token, r));
   const head = signed[0] as Row | undefined;
-  const aside = new Set(jsonList<AsideRow>(head?.setAside).map(asideKey));
-  const kept = rows.filter((r) => !aside.has(asideKey(ruleAside(r))));
+  const aside = new Set(jsonList<NamedPair>(head?.setAside).map(pairKey));
+  const kept = rows.filter((r) => !aside.has(pairKey(pairOf(r))));
   const chain = (head && chainOf(head, byHash)) ?? [];
   const whole =
     !!head &&
     signed[1]?.version !== head.version &&
     chain.length === kept.length &&
     chain.every((r) => kept.includes(r));
-  const strangers = (await namingOthers(fyo, chain)).filter(
-    (r) => !aside.has(asideKey(r))
+  const strangers = (await namedOthers(fyo, chain)).filter(
+    (p) => !aside.has(pairKey(p))
   );
-  const rules = head ? savedRules(String(head.rules)) : null;
+  const found = { rows, byHash, signed, strangers };
+  const unknown = headsOf(signed).some((r) => !contentOf(r));
+  const content = head ? contentOf(head) : null;
 
-  if (head && whole && !strangers.length && rules)
+  if (head && whole && !strangers.length && content)
     return {
       state: {
         state: 'inForce',
         version: head.version as number,
         hash: head.hash,
-        rules,
+        ...content,
         setBy: String(head.setBy),
         setAt: String(head.setAt),
         cause: head.cause as VersionCause,
+        chain: chain.map(refOf),
       },
-      rows,
-      byHash,
+      ...found,
       chain,
     };
 
-  const known = !!head || (await anyNamingRowVerifies(fyo, token));
-  const why: UnverifiedWhy = !known
-    ? 'cannot_check'
-    : rows.length && !whole
-    ? 'changed'
-    : strangers.length
-    ? 'older'
-    : 'unknown_rule';
-  const offered: OfferedVersion[] = [];
-  // Only the highest that verifies; both, if two have that number.
-  const heads = signed.filter((r) => r.version === head?.version);
-  for (const r of known ? heads : rows) {
-    const itsRules = savedRules(String(r.rules));
-    if (!itsRules || !isVersion(r.version)) continue;
-    offered.push({
-      version: r.version,
-      hash: r.hash,
-      rules: itsRules,
-      setBy: String(r.setBy ?? ''),
-      setAt: String(r.setAt ?? ''),
-      checked: known,
-    });
-  }
-  const missing = strangers.map((s) => s.version).filter(isVersion);
+  const missing = strangers
+    .map((s) => s.version)
+    .filter(isVersion)
+    .reduce((a, b) => Math.max(a, b), 0);
   return {
     state: {
       state: 'unverified',
-      why,
-      missing: missing.length ? missing.reduce((a, b) => Math.max(a, b)) : null,
-      offered,
-      seen: sha256(canonical([why, rows.map((r) => r.hash), strangers])),
+      // First: what a newer Pacioli signed is never written over.
+      why: unknown
+        ? 'unknown_rule'
+        : !head
+        ? 'unsigned'
+        : whole
+        ? 'older'
+        : 'changed',
+      missing: missing
+        ? { version: missing, known: rows.some((r) => r.version === missing) }
+        : null,
     },
-    rows,
-    byHash,
+    ...found,
     chain: whole ? chain : [],
   };
 }
 
-const ruleAside = (r: Row): AsideRow => ({
-  table: APPROVAL_RULE_SET,
-  version: r.version,
+/** The highest version that verifies; two, if both have that number. */
+const headsOf = (signed: Row[]) =>
+  signed.filter((r) => r.version === signed[0].version);
+
+/** What a version says, or null when this Pacioli doesn't know all of it. */
+function contentOf(
+  r: Row
+): { rules: ApprovalRule[]; people: SignedPerson[] } | null {
+  const rules = savedRules(String(r.rules));
+  const people = savedPeople(r.people);
+  const known = new Set(people?.map((p) => p.id));
+  return rules &&
+    people &&
+    rules.every((x) => x.approvers.every((a) => a === OWNER || known.has(a)))
+    ? { rules, people }
+    : null;
+}
+
+function savedPeople(json: unknown): SignedPerson[] | null {
+  if (json === null || json === undefined) return [];
+  const people = jsonList<SignedPerson>(json);
+  const wrong = people.some(
+    (p, i) =>
+      typeof p !== 'object' ||
+      p === null ||
+      !Object.keys(p).every((k) =>
+        ['id', 'name', 'digest', 'revokedAt'].includes(k)
+      ) ||
+      !/^APC-\d+$/.test(p.id) ||
+      typeof p.name !== 'string' ||
+      !/^[0-9a-f]{64}$/.test(p.digest) ||
+      (p.revokedAt !== undefined && typeof p.revokedAt !== 'string') ||
+      (i > 0 && people[i - 1].id >= p.id)
+  );
+  return people.length && !wrong && canonical(people) === json ? people : null;
+}
+
+/** Everything the owner is shown, and which confirmation is possible. */
+async function toConfirm(fyo: Fyo, reading: Reading): Promise<RulesToConfirm> {
+  const { rows, signed, strangers } = reading;
+  const state = reading.state as Unverified;
+  let { why } = state;
+  if (why === 'unsigned')
+    why = !(await anyNamingRowVerifies(fyo, requireApproverToken(fyo)))
+      ? 'cannot_check'
+      : rows.length
+      ? 'changed'
+      : 'older';
+  const now = await signInsOf(fyo);
+  const from =
+    why === 'unknown_rule'
+      ? []
+      : signed.length
+      ? headsOf(signed)
+      : why === 'cannot_check'
+      ? rows
+      : [];
+  const offered = from.flatMap((r): OfferedVersion[] => {
+    const content = contentOf(r);
+    if (!content || !isVersion(r.version)) return [];
+    return [
+      {
+        ...refOf(r),
+        rules: content.rules,
+        people: content.people.map((p) => namedPerson(p, now)),
+        setBy: String(r.setBy ?? ''),
+        setAt: String(r.setAt ?? ''),
+        checked: signed.length > 0,
+      },
+    ];
+  });
+  return {
+    ...state,
+    why,
+    offered: offered.slice(0, MAX_OFFERED),
+    more: Math.max(0, offered.length - MAX_OFFERED),
+    seen: sha256(
+      canonical([
+        why,
+        rows.map((r) => r.hash),
+        strangers,
+        offered.map((o) => o.people),
+      ])
+    ),
+  };
+}
+
+const refOf = (r: Row): VersionRef => ({
+  version: r.version as number,
   hash: r.hash,
 });
+
+/* ------------------------------------------------------------------ */
+/* Who the named approvers are                                         */
+/* ------------------------------------------------------------------ */
+
+/** A named approver's sign-in, as the file has it now. */
+interface SignInNow extends SignedPerson {
+  revokedAt?: string;
+  /** Signed with today's key as it is. */
+  verified: boolean;
+}
+
+async function signInsOf(fyo: Fyo): Promise<Map<string, SignInNow>> {
+  const rows = (await signInRows(fyo)).filter(
+    (r) => r.credentialKind === 'approver'
+  );
+  if (!rows.length) return new Map();
+  const token = requireApproverToken(fyo);
+  return new Map(
+    rows.map((r) => {
+      const id = String(r.name);
+      // Who gets in is told by what was read into memory at the start: a
+      // digest swapped only until then is still the one that lets them in.
+      const digest = String(r.tokenDigest ?? '');
+      const loaded = loadedDigestOf(fyo, id);
+      const same = loaded === null || loaded === digest;
+      return [
+        id,
+        {
+          id,
+          name: String(r.fullName),
+          digest: same ? digest : '',
+          ...(r.revokedAt ? { revokedAt: String(r.revokedAt) } : {}),
+          verified: same && signInVerifies(token, r),
+        },
+      ];
+    })
+  );
+}
+
+function namedPerson(
+  signed: SignedPerson,
+  now: Map<string, SignInNow>
+): NamedPerson {
+  const p = now.get(signed.id);
+  // Whichever says so: clearing it in the sign-in changes nothing.
+  const revokedAt = signed.revokedAt ?? p?.revokedAt ?? null;
+  const same = p?.digest === signed.digest && p.name === signed.name;
+  return {
+    id: signed.id,
+    name: signed.name,
+    signIn: revokedAt ? 'revoked' : !p ? 'gone' : same ? 'same' : 'changed',
+    checked: !!p?.verified,
+    revokedAt,
+  };
+}
+
+/** The people of the rules in force, and whether each sign-in is theirs. */
+export async function namedPeople(
+  fyo: Fyo,
+  signed: SignedPerson[]
+): Promise<NamedPerson[]> {
+  if (!signed.length) return [];
+  const now = await signInsOf(fyo);
+  return signed.map((p) => namedPerson(p, now));
+}
+
+const signInRefused = (id: string, reason: string, words: string) =>
+  new AgentToolError('VALIDATION_ERROR', `${words} Nothing was saved.`, {
+    field: 'approvalRules',
+    reason,
+    signIn: id,
+  });
+
+/**
+ * The rules as typed, and the people of the next version: everybody the last
+ * one had, as it had them, and whom the rules name for the first time.
+ */
+function rulesAndPeople(
+  value: unknown,
+  had: SignedPerson[],
+  now: Map<string, SignInNow>
+): { rules: ApprovalRule[]; people: SignedPerson[] } {
+  const known = new Map(had.map((p) => [p.id, p]));
+  const live = [...now.values()].filter(
+    (p) => !p.revokedAt && !known.get(p.id)?.revokedAt
+  );
+  const rules = parseRules(
+    value,
+    live.map((p) => p.id)
+  );
+  for (const id of new Set(rules.flatMap((r) => r.approvers))) {
+    if (id === OWNER) continue;
+    const p = now.get(id)!;
+    const before = known.get(id);
+    if (before) {
+      if (namedPerson(before, now).signIn !== 'same')
+        throw signInRefused(
+          id,
+          'SIGN_IN_CHANGED',
+          `The sign-in ${id} isn't the one the approval rules know as ${
+            before.name
+          }'s: its ${
+            p.name === before.name ? 'token' : `name (now ${p.name})`
+          } was changed outside Pacioli. Revoke it, make ${
+            before.name
+          } a new one and name that in the rule.`
+        );
+      continue;
+    }
+    if (!p.verified)
+      throw signInRefused(
+        id,
+        'SIGN_IN_UNCHECKED',
+        `${p.name}'s sign-in (${id}) can't be checked: it isn't signed with today's approver key as it is. Make ${p.name} a new one, then name that in the rule.`
+      );
+    known.set(id, { id, name: p.name, digest: p.digest });
+  }
+  return { rules, people: inOrder(known) };
+}
+
+const inOrder = (people: Map<string, SignedPerson>) =>
+  [...people.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
 
 /** The company's rules as its file has them now. */
 export async function approvalRules(fyo: Fyo): Promise<RulesState> {
   return (await read(fyo)).state;
 }
 
+/** What the owner has to confirm; null when there is nothing to. */
+export async function rulesToConfirm(fyo: Fyo): Promise<RulesToConfirm | null> {
+  const reading = await read(fyo);
+  return reading.state.state === 'unverified' ? toConfirm(fyo, reading) : null;
+}
+
 function whyWords(s: Unverified): string {
   switch (s.why) {
+    case 'unsigned':
+      return "No version of this company's approval rules is signed with today's approver key: the key was replaced, or the rules were changed outside Pacioli";
     case 'cannot_check':
       return "Pacioli can't check who set this company's approval rules: nothing about them is signed with today's approver key";
     case 'older':
       return `An approval or a recorded change in this company file names ${
-        s.missing ? `version ${s.missing}` : 'a version'
-      } of the approval rules that the file doesn't have`;
+        !s.missing
+          ? "a version of the approval rules that the file doesn't have"
+          : s.missing.known
+          ? `a version ${s.missing.version} of the approval rules with other content than the file's`
+          : `version ${s.missing.version} of the approval rules, which the file doesn't have`
+      }`;
     case 'unknown_rule':
-      return "This company's approval rules ask for something this version of Pacioli doesn't know";
+      return "A newer Pacioli set this company's approval rules, and this one doesn't know all they ask for";
     default:
       return "This company's approval rules were changed outside Pacioli, or a version isn't signed with today's approver key";
   }
@@ -442,9 +755,11 @@ function whyWords(s: Unverified): string {
 export const unverifiedRules = (s: Unverified) =>
   new AgentToolError(
     'APPROVAL_RULES_UNVERIFIED',
-    `${whyWords(
-      s
-    )}. Nothing is approved or posted until the owner confirms which rules apply. Tell the owner.`,
+    `${whyWords(s)}. Nothing is approved or posted until ${
+      s.why === 'unknown_rule'
+        ? 'Pacioli is updated'
+        : 'the owner confirms which rules apply'
+    }. Tell the owner.`,
     { reason: s.why }
   );
 
@@ -453,6 +768,7 @@ export interface RulesHistoryEntry {
   version: number | null;
   hash: string;
   rules: ApprovalRule[] | null;
+  people: { id: string; name: string }[];
   setBy: string;
   setAt: string;
   cause: string;
@@ -460,11 +776,12 @@ export interface RulesHistoryEntry {
   took: Took | null;
   /**
    * `checked`: vouched for by the rules in force, or, without any, signed
-   * with today's key. `unchecked`: nothing could check it when the owner
-   * confirmed the rules, and that stays so. `setAside`: a confirmation put
-   * it aside.
+   * with today's key. `unchecked`: it couldn't be checked, at the latest when
+   * the owner confirmed the rules (`confirmedAt`). `setAside`: that
+   * confirmation put it aside.
    */
   standing: 'checked' | 'unchecked' | 'setAside';
+  confirmedAt: string | null;
 }
 
 /** Every version in the file, the highest number first. */
@@ -473,24 +790,37 @@ export async function rulesHistory(fyo: Fyo): Promise<RulesHistoryEntry[]> {
   if (!rows.length) return [];
   const token = requireApproverToken(fyo);
   const inForce = state.state === 'inForce';
-  const doubted = new Set(
-    chain.flatMap((r) => jsonList<VersionRef>(r.unchecked).map((u) => u.hash))
-  );
+  // The confirmation that put a version aside, the first of them.
+  const by = new Map<string, Row>();
+  for (const v of [...chain].reverse())
+    for (const p of jsonList<NamedPair>(v.setAside))
+      if (!by.has(pairKey(p))) by.set(pairKey(p), v);
   const standing = (r: Row) => {
-    if (inForce && !chain.includes(r)) return 'setAside';
-    const checked = inForce ? !doubted.has(r.hash) : verifies(token, r);
-    return checked ? 'checked' : 'unchecked';
+    if (!inForce) return verifies(token, r) ? 'checked' : 'unchecked';
+    if (chain.includes(r)) return 'checked';
+    return by.get(pairKey(pairOf(r)))?.cause === 'cannot_check'
+      ? 'unchecked'
+      : 'setAside';
   };
+  const confirmedAt = (r: Row) =>
+    inForce && !chain.includes(r)
+      ? String(by.get(pairKey(pairOf(r)))?.setAt)
+      : null;
   return rows.map((r) => ({
     version: isVersion(r.version) ? r.version : null,
     hash: r.hash,
     rules: savedRules(String(r.rules)),
+    people: jsonList<SignedPerson>(r.people).map(({ id, name }) => ({
+      id,
+      name,
+    })),
     setBy: String(r.setBy ?? ''),
     setAt: String(r.setAt ?? ''),
     cause: String(r.cause ?? ''),
     reason: String(r.reason ?? ''),
     took: tookOf(r.took),
     standing: standing(r),
+    confirmedAt: confirmedAt(r),
   }));
 }
 
@@ -508,18 +838,21 @@ function tookOf(json: unknown): Took | null {
 
 interface OwnersAct {
   approverId: string;
+  approverKind: 'human' | 'delegate';
+  /** Whose sign-in or key it is: `owner`, or a named approver's id. */
+  credential: string;
   /** The owner's own words. */
   reason: string;
 }
 
-/** The named approvers who can sign in now. */
-async function people(fyo: Fyo): Promise<string[]> {
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.ApproverCredential, {
-    fields: ['name', 'credentialKind', 'revokedAt'],
-  })) as Record<string, unknown>[];
-  return rows
-    .filter((r) => r.credentialKind === 'approver' && !r.revokedAt)
-    .map((r) => String(r.name));
+/** Here too, so that no route can forget it. */
+function assertOwner(act: OwnersAct) {
+  if (act.credential === OWNER && act.approverKind === 'human') return;
+  throw new AgentToolError(
+    'FORBIDDEN',
+    "Only the owner sets or confirms the approval rules, as a Human with the owner's approver key. Nothing was saved.",
+    { field: act.credential === OWNER ? 'approverKind' : 'credential' }
+  );
 }
 
 const after = (on: Row | undefined) => ({
@@ -530,16 +863,16 @@ const after = (on: Row | undefined) => ({
 /** Writes a version and its approver action, both signed. */
 async function write(
   fyo: Fyo,
-  act: OwnersAct,
+  act: Omit<OwnersAct, 'credential'>,
   next: {
     action: string;
     version: number;
     prevHash: string | null;
     rules: ApprovalRule[];
+    people: SignedPerson[];
     cause: VersionCause;
     took: Took | null;
-    unchecked: VersionRef[];
-    setAside: AsideRow[];
+    setAside: NamedPair[];
     detail: Record<string, unknown>;
   }
 ): Promise<string> {
@@ -554,11 +887,11 @@ async function write(
   const content: Content = {
     version,
     rules: canonical(next.rules),
+    people: next.people.length ? canonical(next.people) : null,
     prevHash: next.prevHash,
     cause: next.cause,
     reason: act.reason,
     took: next.took ? canonical(next.took) : null,
-    unchecked: next.unchecked.length ? canonical(next.unchecked) : null,
     setAside: next.setAside.length ? canonical(next.setAside) : null,
     setBy: act.approverId,
     setAt: new Date().toISOString(),
@@ -580,9 +913,9 @@ async function write(
     {
       action: next.action,
       approverId: act.approverId,
-      approverKind: 'human',
+      approverKind: act.approverKind,
       reason: act.reason,
-      detail: { version, ...next.detail },
+      detail: { ...next.detail, version },
     },
     { id: actionId, token, rulesVersion: version, rulesHash: hash }
   );
@@ -597,10 +930,16 @@ export async function saveApprovalRules(
   act: OwnersAct & { rules: unknown }
 ): Promise<{ changed: boolean; actionId: string | null }> {
   return withDbTransaction(fyo, async () => {
+    assertOwner(act);
     const { state, chain } = await read(fyo);
     if (state.state === 'unverified') throw unverifiedRules(state);
-    const rules = parseRules(act.rules, await people(fyo));
-    const before = state.state === 'inForce' ? state.rules : [];
+    const [before, had] =
+      state.state === 'inForce' ? [state.rules, state.people] : [[], []];
+    const { rules, people } = rulesAndPeople(
+      act.rules,
+      had,
+      await signInsOf(fyo)
+    );
     if (canonical(before) === canonical(rules))
       return { changed: false, actionId: null };
     const on = chain[0] as Row | undefined;
@@ -608,14 +947,74 @@ export async function saveApprovalRules(
       action: SET_APPROVAL_RULES,
       ...after(on),
       rules,
+      people,
       cause: 'set',
       took: null,
-      unchecked: [],
       // Only the head's own list counts, so it is carried on.
-      setAside: jsonList<AsideRow>(on?.setAside),
-      detail: { before, after: rules },
+      setAside: jsonList<NamedPair>(on?.setAside),
+      detail: {
+        before,
+        after: rules,
+      },
     });
     return { changed: true, actionId };
+  });
+}
+
+/**
+ * Whether a revoke that the sign-in shows was the owner's. One written into
+ * the file could be taken out again, after the owner had read "revoked".
+ */
+export async function revokeHolds(fyo: Fyo, id: string): Promise<boolean> {
+  const state = await approvalRules(fyo);
+  if (
+    state.state === 'inForce' &&
+    state.people.some((p) => p.id === id && !p.revokedAt)
+  )
+    return false;
+  const [row] = await signInRows(fyo, id);
+  return !row?.signature || signInVerifies(requireApproverToken(fyo), row);
+}
+
+/**
+ * Records that the owner revoked a named approver's sign-in. If the rules in
+ * force know the person, that is a version of the rules too, so that clearing
+ * it in the file changes nothing. A revoke never waits: while the rules
+ * aren't verified it is only recorded, and the confirmation takes it over.
+ */
+export async function recordRevoke(
+  fyo: Fyo,
+  act: Omit<OwnersAct, 'credential'> & {
+    id: string;
+    revokedAt: string;
+    detail: Record<string, unknown>;
+  }
+): Promise<string> {
+  const action = 'credential_revoke';
+  const { state, chain } = await read(fyo);
+  if (
+    state.state === 'inForce' &&
+    state.version < MAX_RULES_VERSION &&
+    state.people.some((p) => p.id === act.id && !p.revokedAt)
+  )
+    return write(fyo, act, {
+      action,
+      ...after(chain[0]),
+      rules: state.rules,
+      people: state.people.map((p) =>
+        p.id === act.id ? { ...p, revokedAt: act.revokedAt } : p
+      ),
+      cause: 'revoke',
+      took: null,
+      setAside: jsonList<NamedPair>(chain[0].setAside),
+      detail: act.detail,
+    });
+  return recordApproverAction(fyo, {
+    action,
+    approverId: act.approverId,
+    approverKind: act.approverKind,
+    reason: act.reason,
+    detail: act.detail,
   });
 }
 
@@ -632,68 +1031,94 @@ export async function confirmApprovalRules(
   act: OwnersAct & { choice: RulesChoice; seen: string }
 ): Promise<{ actionId: string }> {
   return withDbTransaction(fyo, async () => {
-    const { state, rows, byHash } = await read(fyo);
-    if (state.state !== 'unverified')
+    assertOwner(act);
+    const reading = await read(fyo);
+    if (reading.state.state !== 'unverified')
       throw new AgentToolError(
         'CONFLICT',
         'The approval rules need no confirmation. Nothing was saved.'
       );
+    // An older Pacioli never writes over what it doesn't understand.
+    if (reading.state.why === 'unknown_rule')
+      throw unverifiedRules(reading.state);
+    const { rows, byHash, signed } = reading;
+    const state = await toConfirm(fyo, reading);
     if (act.seen !== state.seen)
       throw new AgentToolError(
         'CONFLICT',
         'The approval rules in the file changed since they were shown. Look at them again. Nothing was saved.'
       );
     const { choice } = act;
+    const heads = signed.length ? headsOf(signed) : [];
+    const chosen = 'hash' in choice ? byHash.get(choice.hash) : undefined;
+    const now = await signInsOf(fyo);
     let took: Took = { from: 'typed' };
-    let rules: ApprovalRule[];
-    if ('rules' in choice) rules = parseRules(choice.rules, await people(fyo));
-    else {
+    let next: { rules: ApprovalRule[]; people: SignedPerson[] };
+    if ('rules' in choice) {
+      const had = heads[0] ? contentOf(heads[0])!.people : [];
+      next = rulesAndPeople(choice.rules, had, now);
+    } else {
       const { version, hash } = choice;
       const offer = state.offered.find(
         (o) => o.version === version && o.hash === hash
       );
-      if (!offer)
+      if (!offer || !chosen)
         throw new AgentToolError(
           'VALIDATION_ERROR',
           'choice: one of the versions shown, or the rules themselves. Nothing was saved.'
         );
-      rules = offer.rules;
+      // The people as that version has them: the owner is shown where they
+      // differ from the sign-ins.
+      next = contentOf(chosen)!;
       took = { from: 'file', version, hash };
     }
+    const { rules } = next;
+    // Whatever says that somebody was revoked holds: the sign-in, or any
+    // version that today's key verifies.
+    const revoked = new Map(
+      signed
+        .flatMap((r) => savedPeople(r.people) ?? [])
+        .map((p) => [canonical([p.id, p.digest]), p.revokedAt] as const)
+        .filter(([, at]) => at)
+    );
+    const people = next.people.map((p) => {
+      const at =
+        p.revokedAt ??
+        now.get(p.id)?.revokedAt ??
+        revoked.get(canonical([p.id, p.digest]));
+      return at ? { ...p, revokedAt: at } : p;
+    });
 
-    // It builds on the head. If today's key verifies nothing, on the version
-    // the owner picked. If that isn't whole, it starts a new chain.
-    const token = requireApproverToken(fyo);
-    const signed = rows.filter(
-      (r) => isVersion(r.version) && verifies(token, r)
-    );
-    const chosen = 'hash' in choice ? byHash.get(choice.hash) : undefined;
-    const heads = signed.filter((r) => r.version === signed[0].version);
-    const bases = (signed.length ? heads : chosen ? [chosen] : []).filter((r) =>
-      chainOf(r, byHash)
-    );
+    // It builds on the head. If the head's chain is broken, a new one starts
+    // above it; if today's key verifies nothing, at 1: what can't be checked
+    // says nothing about the number either.
+    const bases = heads.filter((r) => chainOf(r, byHash));
     const on = bases.find((r) => r === chosen) ?? bases[0];
     const chain = (on && chainOf(on, byHash)) ?? [];
-    const refOf = (r: Row): VersionRef => ({
-      version: r.version as number,
-      hash: r.hash,
-    });
-    const unchecked = signed.length ? [] : chain.map(refOf);
+    const named = await namedOthers(fyo, chain);
     const setAside = [
-      ...rows.filter((r) => !chain.includes(r)).map(ruleAside),
-      ...(await namingOthers(fyo, chain)),
-    ];
+      ...rows.filter((r) => !chain.includes(r)).map(pairOf),
+      ...named,
+    ].filter(
+      (p, i, all) => all.findIndex((q) => pairKey(q) === pairKey(p)) === i
+    );
     const actionId = await write(fyo, act, {
       action: CONFIRM_APPROVAL_RULES,
-      ...(on || !signed.length
+      ...(on
         ? after(on)
         : { version: after(signed[0]).version, prevHash: null }),
       rules,
+      people,
       cause: state.why,
       took,
-      unchecked,
       setAside,
-      detail: { why: state.why, took, rules, unchecked, setAside },
+      detail: {
+        why: state.why,
+        took,
+        rules,
+        setAside: setAside.length,
+        rowsNamingThem: await rowsNaming(fyo, named),
+      },
     });
     return { actionId };
   });

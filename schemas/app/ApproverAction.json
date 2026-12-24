@@ -3,6 +3,7 @@
   "label": "Approver Action",
   "naming": "manual",
   "create": false,
+  "indexes": [["rulesVersion", "rulesHash"]],
   "fields": [
     {
       "fieldname": "name",

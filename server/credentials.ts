@@ -14,6 +14,9 @@
  * - Lead r93 answer 1: at a named approver's revoke, what they approved
  *   that hasn't posted lapses (an approval event `lapsed`, code
  *   APPROVER_REVOKED), in the same transaction; the answer lists it.
+ * - Issue 359: the row is signed with the approver key when it is made and
+ *   when it is revoked (agent-tools/signInSignature.ts), and the revoke of
+ *   somebody the approval rules know is a version of the rules too.
  */
 import { randomBytes } from 'crypto';
 import type { Fyo } from 'fyo';
@@ -47,6 +50,8 @@ import {
   samePrincipal,
 } from '../agent-tools/selfApproval';
 import { AgentToolError } from '../agent-tools/errors';
+import { recordRevoke, revokeHolds } from '../agent-tools/approvalRules';
+import { signSignIn } from '../agent-tools/signInSignature';
 import { AGENT_TOKEN_NOTE, ApproverAct } from './cashiers';
 import { companies } from './companies';
 
@@ -129,15 +134,27 @@ export async function getCredential(
   return row ? rowOf(row) : null;
 }
 
-/** APC-0001, APC-0002, …: in the order made, never reused. */
+/**
+ * APC-0001, APC-0002, …: in the order made, never reused. Issue 359: nor if
+ * the row is gone, when its audit says it was there: the approval rules know
+ * a person by this id. A number no count can reach is passed over.
+ */
 async function nextId(fyo: Fyo): Promise<string> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.ApproverCredential, {
     fields: ['name'],
   })) as { name: string }[];
-  const max = rows.reduce(
-    (m, r) => Math.max(m, Number(/^APC-(\d+)$/.exec(r.name)?.[1] ?? 0)),
-    0
-  );
+  const made = (await fyo.db.getAllRaw('ApproverAction', {
+    fields: ['detail'],
+    filters: { action: 'credential_create' },
+  })) as { detail: unknown }[];
+  const ids = [
+    ...rows.map((r) => r.name),
+    ...made.map((r) => /"credential":"([^"]+)"/.exec(String(r.detail))?.[1]),
+  ];
+  const max = ids.reduce((m, id) => {
+    const n = Number(/^APC-(\d+)$/.exec(id ?? '')?.[1] ?? 0);
+    return n <= 1e12 ? Math.max(m, n) : m;
+  }, 0);
   return `APC-${String(max + 1).padStart(4, '0')}`;
 }
 
@@ -201,6 +218,7 @@ export async function makeCredential(
         madeBy: who.approverId,
       })
       .sync();
+    await signSignIn(fyo, id);
     await recordApproverAction(fyo, {
       action: 'credential_create',
       approverId: who.approverId,
@@ -286,7 +304,7 @@ export async function revokeCredential(
     throw new AgentToolError('NOT_FOUND', `No approver or viewer sign-in ${id}`, {
       field: 'id',
     });
-  if (before.revokedAt)
+  if (before.revokedAt && (await revokeHolds(fyo, id)))
     throw new AgentToolError(
       'CONFLICT',
       `Sign-in ${id} was revoked already; a revocation is never undone`,
@@ -305,11 +323,12 @@ export async function revokeCredential(
   // between the write and the note gets through; restored if the write
   // fails.
   notePersonCredential(fyo, { ...entry, revoked: true });
+  const revokedAt = new Date();
   let lapsed: LapsedApproval[] = [];
   try {
     lapsed = await withDbTransaction(fyo, async () => {
       await doc.setMultiple({
-        revokedAt: new Date(),
+        revokedAt,
         revokedBy: who.approverId,
         revokeReason: who.reason,
       });
@@ -327,11 +346,11 @@ export async function revokeCredential(
           agentId: `human:${who.approverId}`,
           callKey: null,
         });
-      await recordApproverAction(fyo, {
-        action: 'credential_revoke',
-        approverId: who.approverId,
-        approverKind: who.approverKind,
-        reason: who.reason,
+      await signSignIn(fyo, id);
+      await recordRevoke(fyo, {
+        ...who,
+        id,
+        revokedAt: revokedAt.toISOString(),
         detail: {
           credential: id,
           kind: before.kind,

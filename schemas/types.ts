@@ -129,6 +129,7 @@ export interface Schema {
   naming?: Naming;               // Used for assigning name, default is 'random' else 'numberSeries' if present
   titleField?: string;           // Main display field
   removeFields?: string[];       // Used by the builder to remove fields.
+  indexes?: string[][];          // Fields with a database index, each list one index
 }
 
 export interface SchemaStub extends Partial<Schema> {

@@ -19,16 +19,24 @@ import {
   approvalRules,
   confirmApprovalRules,
   MAX_RULES_VERSION,
+  namedPeople,
   rulesHistory,
   RulesState,
+  rulesToConfirm,
   saveApprovalRules,
+  unverifiedRules,
 } from '../approvalRules';
 import { keyIdFor, rulesSigned, signatureValid } from '../approvals';
 import { noteApproverKey } from '../approverKeyLog';
 import { batchSignatureValid } from '../batches';
+import {
+  loadPersonCredentials,
+  notePersonCredential,
+} from '../personCredential';
 import { approvalsPostingGate } from '../postingGate';
 import { approverActionVerifies } from '../selfApproval';
 import { canonical } from '../store';
+import { makeCredential, revokeCredential } from '../../server/credentials';
 import { knexOf } from './dbFailures';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -49,6 +57,7 @@ const fyo = getTestFyo({ postingGate: approvalsPostingGate });
 setupTestFyo(fyo, __filename);
 
 const TABLES = [
+  'ApproverCredential',
   APPROVAL_RULE_SET,
   'ApproverAction',
   'AgentApproval',
@@ -67,21 +76,28 @@ const above = (amount: number) => [
 const amountOf = (s: { rules: { above: string | null }[] }) =>
   s.rules[0]?.above ?? 'none';
 
+/** Who may set the rules: the owner's key, as a Human. */
+const owner = {
+  approverId: 'Synthetic Owner',
+  approverKind: 'human' as const,
+  credential: 'owner',
+};
 const save = (amount: number) =>
   saveApprovalRules(fyo, {
     rules: above(amount),
-    approverId: 'Synthetic Owner',
+    ...owner,
     reason: `above ${amount}`,
   });
 const state = () => approvalRules(fyo);
-type Unverified = Extract<RulesState, { state: 'unverified' }>;
-const unverified = async () => (await state()) as Unverified;
+type InForce = Extract<RulesState, { state: 'inForce' }>;
+const unverified = async () => (await rulesToConfirm(fyo))!;
 /** `why`, and what is offered: `5:50 checked`. */
 const told = async () => {
   const s = await state();
   if (s.state === 'none') return 'none';
   if (s.state === 'inForce') return `in force ${s.version}:${amountOf(s)}`;
-  return `${s.why}; ${s.offered
+  const shown = await unverified();
+  return `${shown.why}; ${shown.offered
     .map(
       (o) =>
         `${o.version}:${amountOf(o)}${o.checked ? ' checked' : ' not checked'}`
@@ -94,7 +110,7 @@ const confirm = async (choice?: Any) => {
   return confirmApprovalRules(fyo, {
     choice: choice ?? { version, hash },
     seen: s.seen,
-    approverId: 'Synthetic Owner',
+    ...owner,
     reason: 'these are mine',
   });
 };
@@ -107,8 +123,18 @@ const refusal = async (fn: () => Promise<unknown>): Promise<string> => {
   return 'accepted';
 };
 
+/** The sign-ins made here, which Pacioli has in memory too. */
+const made = new Set<string>();
 /** Back to a company without rules. */
 async function clean(key = KEY_A) {
+  for (const id of made)
+    notePersonCredential(fyo, {
+      id,
+      kind: 'approver',
+      fullName: '',
+      tokenDigest: '',
+      revoked: true,
+    });
   for (const table of TABLES) await knex(table).del();
   useKey(key);
 }
@@ -196,7 +222,7 @@ test('saved, changed, taken away', async (t) => {
   await clean();
   const first = await save(10);
   t.equal(await told(), 'in force 1:10');
-  const s = (await state()) as Extract<RulesState, { state: 'inForce' }>;
+  const s = (await state()) as InForce;
   t.equal(s.setBy, 'Synthetic Owner');
   t.deepEqual(
     s.rules,
@@ -226,7 +252,7 @@ test('saved, changed, taken away', async (t) => {
   t.equal(await told(), 'in force 2:20');
   await saveApprovalRules(fyo, {
     rules: [],
-    approverId: 'Synthetic Owner',
+    ...owner,
     reason: 'none any more',
   });
   t.equal(await told(), 'in force 3:none', 'no rules is a version too');
@@ -308,7 +334,7 @@ test('what a rule can be', async (t) => {
   for (const [what, rules] of wrong)
     t.equal(
       await refusal(() =>
-        saveApprovalRules(fyo, { rules, approverId: 'O', reason: 'r' })
+        saveApprovalRules(fyo, { rules, ...owner, reason: 'r' })
       ),
       'VALIDATION_ERROR',
       what
@@ -316,7 +342,7 @@ test('what a rule can be', async (t) => {
   t.equal(await told(), 'none', 'nothing was written');
   await saveApprovalRules(fyo, {
     rules: [{ ...rule, above: '0050.500', together: 0 }],
-    approverId: 'O',
+    ...owner,
     reason: 'r',
   });
   t.equal(await told(), 'in force 1:50.5', 'one way to write an amount');
@@ -401,7 +427,7 @@ test('a version edited, or gone', async (t) => {
     'actionId',
     'prevHash',
     'took',
-    'unchecked',
+    'people',
     'setAside',
   ]) {
     await history(1, 2, 3);
@@ -442,7 +468,7 @@ test('a version edited, or gone', async (t) => {
     'older; 2:2 checked',
     'the newest gone: its recorded change names it'
   );
-  t.equal((await unverified()).missing, 3);
+  t.deepEqual((await unverified()).missing, { version: 3, known: false });
 
   await history(1, 2);
   await knex(APPROVAL_RULE_SET).del();
@@ -542,42 +568,49 @@ test('the approver key is replaced', async (t) => {
   const { offered } = await unverified();
   const { version, hash } = offered[1];
   await confirm({ version, hash });
-  t.equal(await told(), 'in force 3:2', "built on the owner's choice");
+  t.equal(await told(), 'in force 1:2', "the owner's choice, numbered from 1");
   t.deepEqual(
     (await rulesHistory(fyo)).map((h) => [h.version, h.standing]).sort(),
     [
+      [1, 'checked'],
       [1, 'unchecked'],
       [2, 'unchecked'],
-      [3, 'checked'],
-      [3, 'setAside'],
+      [3, 'unchecked'],
     ],
-    'the older ones stay unchecked, the forged one is put aside'
+    'what could not be checked is called that, and stays so'
   );
   const head = (await rulesHistory(fyo)).find((h) => h.standing === 'checked')!;
   t.equal(head.cause, 'cannot_check');
   t.equal(head.reason, 'these are mine');
   t.deepEqual(head.took, { from: 'file', version, hash });
+  t.ok(
+    (await rulesHistory(fyo))
+      .filter((h) => h.standing === 'unchecked')
+      .every((h) => h.confirmedAt === head.setAt),
+    'with when the owner confirmed'
+  );
   await save(4);
-  t.equal(await told(), 'in force 4:4');
+  t.equal(await told(), 'in force 2:4');
   t.equal(
     (await rulesHistory(fyo)).filter((h) => h.standing === 'unchecked').length,
-    2,
+    3,
     'also after a later version'
   );
 
   useKey(KEY_C);
-  t.match(await told(), /^cannot_check; 4:4 not checked/, 'replaced again');
-  await confirm();
-  t.equal(await told(), 'in force 5:4');
+  t.match(await told(), /^cannot_check; .*2:4 not checked/, 'replaced again');
+  const mine = (await unverified()).offered.find((o) => amountOf(o) === '4')!;
+  await confirm({ version: mine.version, hash: mine.hash });
+  t.equal(await told(), 'in force 1:4');
 
   useKey(KEY_B);
   t.equal(
     await told(),
-    'changed; 4:4 checked',
+    'changed; 2:4 checked',
     'the key before is back: only what it signed is offered'
   );
   await confirm();
-  t.equal(await told(), 'in force 5:4');
+  t.equal(await told(), 'in force 3:4');
   t.end();
 });
 
@@ -608,7 +641,11 @@ test('what a decision names', async (t) => {
     await save(3);
     t.equal(await told(), 'in force 4:3', `${what}: and carried on`);
     await decision(`APR-8${i}`, version, hash === h1 ? at : hash);
-    t.equal(await told(), 'older; 4:3 checked', `${what}: another row`);
+    t.equal(
+      await told(),
+      'in force 4:3',
+      `${what}: another row that names the same proves nothing new`
+    );
   }
   t.end();
 });
@@ -635,8 +672,8 @@ test('an older file is put back', async (t) => {
   await decision('APR-2', 5, lateDecision);
   t.equal(
     await told(),
-    'older; 5:50 checked',
-    'a decision under the earlier version 5 is not one under this 5'
+    'in force 5:50',
+    'the earlier version 5 was put aside: it stops nothing, nor posts'
   );
   await knex('AgentApproval').where({ name: 'APR-2' }).del();
 
@@ -686,7 +723,7 @@ test('a confirmation is for what was shown', async (t) => {
       confirmApprovalRules(fyo, {
         choice: { rules: [] },
         seen: '',
-        approverId: 'O',
+        ...owner,
         reason: 'r',
       })
     ),
@@ -697,7 +734,7 @@ test('a confirmation is for what was shown', async (t) => {
   const shown = await unverified();
   const [good] = shown.offered;
   await forge(1, { reason: 'later' });
-  const act = { approverId: 'O', reason: 'r' };
+  const act = { ...owner, reason: 'r' };
   const { version, hash } = good;
   t.equal(
     await refusal(() =>
@@ -792,6 +829,410 @@ test('a decision signs the version it names', (t) => {
       `${what}: nor a hash alone`
     );
   }
+  t.end();
+});
+
+const act = { ...owner, reason: 'synthetic' };
+const CRED = 'ApproverCredential';
+/** The owner makes a sign-in; its row as the file has it. */
+async function make(
+  fullName: string,
+  kind: 'approver' | 'viewer' = 'approver'
+) {
+  await loadPersonCredentials(fyo);
+  const { credential } = await makeCredential(fyo, { kind, fullName }, act);
+  made.add(credential.id);
+  return (await knex(CRED).where({ name: credential.id }).first()) as Any;
+}
+/** As after a new start: who can sign in is read again. */
+const swap = async (row: Any, change: Any) => {
+  await knex(CRED).where({ name: row.name }).del();
+  const now = { ...row, ...change };
+  await knex(CRED).insert(now);
+  notePersonCredential(fyo, {
+    id: now.name,
+    kind: now.credentialKind,
+    fullName: now.fullName,
+    tokenDigest: now.tokenDigest,
+    revoked: !!now.revokedAt,
+  });
+};
+const naming = (...approvers: string[]) =>
+  saveApprovalRules(fyo, {
+    rules: [
+      { kinds: [{ schemaName: 'Payment', action: 'submit' }], approvers },
+    ],
+    ...act,
+  });
+const reasonOf = async (fn: () => Promise<unknown>) => {
+  try {
+    await fn();
+  } catch (err) {
+    return String((err as Any).details?.reason ?? (err as Any).code ?? err);
+  }
+  return 'accepted';
+};
+const people = async () => ((await state()) as InForce).people;
+const signIns = async () =>
+  (await namedPeople(fyo, await people()))
+    .map((p) => `${p.name}: ${p.signIn}`)
+    .join(', ');
+const LAN = 'Lan (synthetic)';
+const OTHER = { tokenDigest: 'b2'.repeat(32) };
+
+test('who a named approver is, is signed too', async (t) => {
+  await clean();
+  const lan = await make(LAN);
+  t.equal(await reasonOf(() => naming(lan.name)), 'accepted');
+  const entry = { id: lan.name, name: LAN, digest: lan.tokenDigest };
+  t.deepEqual(await people(), [entry]);
+  t.equal(await signIns(), `${LAN}: same`);
+
+  const swaps: [string, Any][] = [
+    ['the token', OTHER],
+    ['the name', { fullName: 'Somebody Else' }],
+  ];
+  for (const [what, change] of swaps) {
+    await swap(lan, change);
+    t.equal(await signIns(), `${LAN}: changed`, `${what} swapped`);
+    t.equal((await state()).state, 'inForce', 'the rules stay in force');
+    t.equal(
+      await reasonOf(() => naming('owner', lan.name)),
+      'SIGN_IN_CHANGED',
+      `${what}: the owner's next save doesn't sign it`
+    );
+    t.deepEqual(await people(), [entry]);
+
+    await save(5);
+    t.deepEqual(await people(), [entry], 'no longer named, and still known');
+    t.equal(await reasonOf(() => naming(lan.name)), 'SIGN_IN_CHANGED');
+    await forge(((await state()) as InForce).version);
+    const [offer] = (await unverified()).offered;
+    t.equal(offer.people[0].signIn, 'changed', 'the owner is shown it');
+    await confirm();
+    t.deepEqual(await people(), [entry], `${what}: a confirmation keeps it`);
+    await swap(lan, {});
+    t.equal(await reasonOf(() => naming(lan.name)), 'accepted', 'as it was');
+    t.deepEqual(await people(), [entry]);
+  }
+
+  // Swapped only until Pacioli has read who can sign in.
+  await swap(lan, OTHER);
+  await knex(CRED).where({ name: lan.name }).update(lan);
+  t.equal(
+    await signIns(),
+    `${LAN}: changed`,
+    'put back in the file, but the other token still lets somebody in'
+  );
+
+  await swap(lan, {});
+  await knex(CRED).where({ name: lan.name }).del();
+  t.equal(await signIns(), `${LAN}: gone`);
+  const next = await make('Minh (synthetic)');
+  t.notEqual(next.name, lan.name, 'the next sign-in never gets her id');
+  await swap(next, { name: lan.name });
+  t.equal(await signIns(), `${LAN}: changed`, 'nor is it hers if it does');
+  t.end();
+});
+
+test('named for the first time: only a sign-in that is signed', async (t) => {
+  await clean();
+  const lan = await make(LAN);
+  const minh = await make('Minh (synthetic)');
+  const viewer = await make('Viewer (synthetic)', 'viewer');
+  const wrong: [string, Any, Any][] = [
+    ['the token swapped', lan, OTHER],
+    ['the name swapped', lan, { fullName: 'Somebody Else' }],
+    ['another date', lan, { madeAt: '2020-01-01T00:00:00.000Z' }],
+    ['from before sign-ins were signed', lan, { signature: null, keyId: null }],
+    ["somebody else's signature", lan, { signature: minh.signature }],
+    ['in capitals', lan, { signature: lan.signature.toUpperCase() }],
+    ['a viewer made an approver', viewer, { credentialKind: 'approver' }],
+  ];
+  for (const [what, row, change] of wrong) {
+    await swap(row, change);
+    t.equal(await reasonOf(() => naming(row.name)), 'SIGN_IN_UNCHECKED', what);
+    await swap(row, {});
+  }
+  t.equal(await told(), 'none', 'nothing was saved');
+
+  await revokeCredential(fyo, lan.name, act);
+  const revoked = await knex(CRED).where({ name: lan.name }).first();
+  t.notEqual(revoked.signature, lan.signature, 'a revoke signs it again');
+  t.equal(await reasonOf(() => naming(lan.name)), 'VALIDATION_ERROR');
+  await swap(revoked, { revokedAt: null });
+  t.equal(
+    await reasonOf(() => naming(lan.name)),
+    'SIGN_IN_UNCHECKED',
+    'the revoke cleared'
+  );
+  await swap(revoked, { revokedAt: null, revokedBy: null });
+  t.equal(await reasonOf(() => naming(lan.name)), 'SIGN_IN_UNCHECKED');
+
+  useKey(KEY_B);
+  t.equal(
+    await reasonOf(() => naming(minh.name)),
+    'SIGN_IN_UNCHECKED',
+    'signed with a key replaced since'
+  );
+  const again = await make('Minh the second (synthetic)');
+  t.equal(await reasonOf(() => naming(again.name)), 'accepted', 'a new one');
+  t.end();
+});
+
+test('a revoke is a version of the rules', async (t) => {
+  const start = async () => {
+    await clean();
+    const lan = await make(LAN);
+    await naming('owner', lan.name);
+    return lan;
+  };
+  let lan = await start();
+  await revokeCredential(fyo, lan.name, act);
+  const s = (await state()) as InForce;
+  t.deepEqual([s.version, s.cause], [2, 'revoke']);
+  t.deepEqual(s.rules[0].approvers, ['owner', lan.name], 'the same rules');
+  t.ok(s.people[0].revokedAt);
+  const [action] = await knex('ApproverAction').where({ rulesVersion: 2 });
+  t.equal(action.action, 'credential_revoke', 'one record, which names it');
+  t.ok(await approverActionVerifies(fyo, KEY_A, action.name));
+  await swap(lan, {});
+  t.equal(await signIns(), `${LAN}: revoked`, 'cleared in the sign-in');
+  t.equal(await reasonOf(() => naming(lan.name)), 'VALIDATION_ERROR');
+  await save(9);
+  t.ok((await people())[0].revokedAt, 'and in every later version');
+  await knex(APPROVAL_RULE_SET).where({ version: 3 }).del();
+  await knex(APPROVAL_RULE_SET).where({ version: 2 }).del();
+  t.match(await told(), /^older; 1:/, "the revoke's version removed");
+
+  await start();
+  await make('Not Named (synthetic)').then((r) =>
+    revokeCredential(fyo, r.name, act)
+  );
+  t.equal(((await state()) as InForce).version, 1, 'of somebody not named');
+
+  lan = await start();
+  await forge(1);
+  await revokeCredential(fyo, lan.name, act);
+  t.equal((await state()).state, 'unverified');
+  t.equal((await unverified()).offered[0].people[0].signIn, 'revoked');
+  await confirm();
+  t.ok((await people())[0].revokedAt, "a revoke didn't wait for the rules");
+
+  lan = await start();
+  await swap(lan, { revokedAt: '2026-12-02T00:00:00.000Z' });
+  t.equal(await signIns(), `${LAN}: revoked`, 'only in the sign-in');
+  t.equal(
+    await reasonOf(() => revokeCredential(fyo, lan.name, act)),
+    'accepted',
+    "written by somebody else, it doesn't keep the owner from revoking"
+  );
+  t.ok((await people())[0].revokedAt);
+  t.equal(
+    await reasonOf(() => revokeCredential(fyo, lan.name, act)),
+    'CONFLICT',
+    'but only once'
+  );
+
+  lan = await start();
+  await swap(lan, { revokedAt: '2026-12-02T00:00:00.000Z' });
+  await forge(1);
+  await confirm();
+  await swap(lan, {});
+  t.equal(await signIns(), `${LAN}: revoked`, 'a confirmation takes it over');
+  t.end();
+});
+
+test('only the owner, as a Human', async (t) => {
+  await history(1);
+  await forge(1);
+  const { seen, offered } = await unverified();
+  const { version, hash } = offered[0];
+  const others = [
+    { ...act, approverKind: 'delegate' as const },
+    { ...act, credential: 'APC-0001' },
+    { ...act, credential: '' },
+  ];
+  for (const who of others) {
+    t.equal(
+      await refusal(() =>
+        confirmApprovalRules(fyo, { ...who, choice: { version, hash }, seen })
+      ),
+      'FORBIDDEN'
+    );
+    t.equal(
+      await refusal(() => saveApprovalRules(fyo, { ...who, rules: [] })),
+      'FORBIDDEN'
+    );
+  }
+  t.end();
+});
+
+/** A version signed with `key`, as Pacioli writes it. */
+async function signedVersion(key: string, change: Any) {
+  const [state1] = await rulesHistory(fyo);
+  const like = await rowOf(1);
+  const row = { ...like, version: 2, prevHash: state1.hash, ...change };
+  const signed: Any = { v: 'rules-1' };
+  for (const c of [
+    'version',
+    'rules',
+    'people',
+    'prevHash',
+    'cause',
+    'reason',
+    'took',
+    'setAside',
+    'setBy',
+    'setAt',
+    'actionId',
+    'keyId',
+  ])
+    signed[c] = row[c] ?? undefined;
+  const signature = createHmac('sha256', key)
+    .update(canonical(signed))
+    .digest('hex');
+  await knex(APPROVAL_RULE_SET).insert({ ...row, name: 'NEWER', signature });
+}
+
+test("a newer Pacioli's rules", async (t) => {
+  const parts: [string, (rules: string) => Any][] = [
+    [
+      'a part of a rule',
+      (r) => ({ rules: r.replace('"together"', '"passkey":true,"together"') }),
+    ],
+    [
+      'a part of a person',
+      () => ({
+        people: canonical([
+          { id: 'APC-0001', name: LAN, digest: 'a1'.repeat(32), key: 'x' },
+        ]),
+      }),
+    ],
+  ];
+  for (const [what, change] of parts) {
+    await history(1);
+    const { rules } = await rowOf(1);
+    await signedVersion(KEY_A, {});
+    t.equal(await told(), 'in force 2:1', 'the version this test signs');
+    await knex(APPROVAL_RULE_SET).where({ version: 2 }).del();
+    await signedVersion(KEY_A, change(rules));
+    t.equal(await told(), 'unknown_rule; ', `${what}: nothing is offered`);
+    t.match(
+      unverifiedRules(await unverified()).message,
+      /A newer Pacioli set .* until Pacioli is updated/
+    );
+    t.equal(
+      await refusal(() => confirm({ rules: above(5) })),
+      'APPROVAL_RULES_UNVERIFIED',
+      'nor can any be typed in over it'
+    );
+    await forge(1);
+    t.equal(await told(), 'unknown_rule; ', 'nor with a forged one beside it');
+    t.equal(await refusal(() => save(5)), 'APPROVAL_RULES_UNVERIFIED');
+  }
+  t.end();
+});
+
+test('a confirmation has room for the versions after it', async (t) => {
+  for (const version of [999_999, MAX_RULES_VERSION]) {
+    await history(1, 2);
+    useKey(KEY_B);
+    await forge(2, { version, prevHash: null });
+    const [first] = (await unverified()).offered;
+    t.equal(first.version, version, 'the forged one is offered, unchecked');
+    t.notOk(first.checked);
+    await confirm();
+    t.equal(await told(), 'in force 1:999999', 'picked, but the count is ours');
+  }
+  await history(1);
+  for (const n of [
+    '99999999999999999999',
+    '9007199254740990',
+    '1000000000000',
+    '1000000000001',
+  ])
+    await knex('ApproverAction').insert({
+      ...(await knex('ApproverAction').first()),
+      name: `APA-${n}`,
+    });
+  await save(2);
+  await save(3);
+  await forge(3);
+  await confirm();
+  t.equal(await told(), 'in force 4:3', 'whatever numbers the actions have');
+  t.end();
+});
+
+test('many forged versions, and which are named', async (t) => {
+  await history(1);
+  useKey(KEY_B);
+  for (let i = 0; i < 30; i++) await forge(1, { setBy: `writer ${i}` });
+  const { offered, more } = await unverified();
+  t.deepEqual([offered.length, more], [20, 11], 'a page stays readable');
+
+  await history(1);
+  await decision('APR-1', 1, 'f'.repeat(64));
+  const s = await unverified();
+  t.deepEqual(s.missing, { version: 1, known: true });
+  t.match(unverifiedRules(s).message, /a version 1 .* with other content/);
+  await decision('APR-2', 7, 'f'.repeat(64));
+  t.match(
+    unverifiedRules(await unverified()).message,
+    /version 7 of the approval rules, which the file doesn't have/
+  );
+  t.end();
+});
+
+test('20,000 decisions', async (t) => {
+  await history(1);
+  const { hash } = (await rulesHistory(fyo))[0];
+  const [like] = await (async () => {
+    await decision('APR-0', 1, hash);
+    return knex('AgentApproval').select();
+  })();
+  const snapshot = 'x'.repeat(5000);
+  for (let i = 0; i < 20; i++)
+    await knex.batchInsert(
+      'AgentApproval',
+      Array.from({ length: 1000 }, (_, j) => ({
+        ...like,
+        name: `APR-${i}-${j}`,
+        snapshot,
+      })),
+      20
+    );
+  const timed = async (fn: () => Promise<unknown>) => {
+    let best = Infinity;
+    for (let i = 0; i < 5; i++) {
+      const start = performance.now();
+      await fn();
+      best = Math.min(best, performance.now() - start);
+    }
+    return best;
+  };
+  t.equal(await told(), 'in force 1:1');
+  const ms = await timed(state);
+  t.ok(ms < 60, `the rules are read in ${ms.toFixed(1)} ms`);
+  useKey(KEY_B);
+  const replaced = await timed(state);
+  t.equal((await state()).state, 'unverified');
+  t.ok(replaced < 60, `${replaced.toFixed(1)} ms after the key was replaced`);
+  useKey(KEY_A);
+  await knex(APPROVAL_RULE_SET).del();
+  t.match(await told(), /^older/);
+  await confirm({ rules: above(5) });
+  const head = await rowOf(1);
+  t.deepEqual(
+    JSON.parse(head.setAside),
+    [{ hash, version: 1 }],
+    'put aside once, not 20,000 times'
+  );
+  const [action] = await knex('ApproverAction').where({
+    name: head.actionId,
+  });
+  t.equal(JSON.parse(action.detail).rowsNamingThem, 20_002);
+  t.equal(await told(), 'in force 1:5');
   t.end();
 });
 

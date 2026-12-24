@@ -3,6 +3,7 @@
   "label": "Agent Approval",
   "naming": "manual",
   "create": false,
+  "indexes": [["rulesVersion", "rulesHash"]],
   "fields": [
     {
       "fieldname": "name",

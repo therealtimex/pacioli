@@ -240,11 +240,17 @@ export async function nextActionId(fyo: Fyo): Promise<string> {
   const rows = (await fyo.db.getAllRaw(APPROVER_ACTION, {
     fields: ['name'],
   })) as { name: string }[];
-  const max = rows.reduce(
-    (m, r) => Math.max(m, Number(/^APA-(\d+)$/.exec(r.name)?.[1] ?? 0)),
-    0
-  );
-  return `APA-${String(max + 1).padStart(4, '0')}`;
+  // Issue 359: a row written by hand can have any number. One that can't be
+  // counted on from is passed over, and a name already there isn't taken.
+  const max = rows.reduce((m, r) => {
+    const n = Number(/^APA-(\d+)$/.exec(r.name)?.[1] ?? 0);
+    return n <= 1e12 ? Math.max(m, n) : m;
+  }, 0);
+  const names = new Set(rows.map((r) => r.name));
+  const nameOf = (n: number) => `APA-${String(n).padStart(4, '0')}`;
+  let next = max + 1;
+  while (names.has(nameOf(next))) next++;
+  return nameOf(next);
 }
 
 /** Issue 359: a change of the approval rules is recorded and signed. */
@@ -289,33 +295,45 @@ function signedAction(token: string, a: ActionContent) {
   return { rulesVersion, rulesHash, keyId, signature };
 }
 
-/** Whether `token` signed this recorded action; false for an unsigned one. */
+/** The columns a recorded action's signature is over (and it itself). */
+export const ACTION_SIGNED_FIELDS = [
+  'name',
+  'action',
+  'approverId',
+  'approverKind',
+  'reason',
+  'detail',
+  'rulesVersion',
+  'rulesHash',
+  'keyId',
+  'signature',
+];
+
+/** Whether `token` signed this row; false for an unsigned one. */
+export function actionRowVerifies(
+  token: string,
+  row: Record<string, unknown>
+): boolean {
+  if (typeof row.signature !== 'string') return false;
+  const content = { ...row, id: row.name } as unknown as ActionContent;
+  const expected = signedAction(token, content).signature;
+  const given = Buffer.from(row.signature);
+  return (
+    given.length === expected.length &&
+    timingSafeEqual(Buffer.from(expected), given)
+  );
+}
+
 export async function approverActionVerifies(
   fyo: Fyo,
   token: string,
   id: string
 ): Promise<boolean> {
   const [row] = (await fyo.db.getAllRaw(APPROVER_ACTION, {
-    fields: [
-      'action',
-      'approverId',
-      'approverKind',
-      'reason',
-      'detail',
-      'rulesVersion',
-      'rulesHash',
-      'keyId',
-      'signature',
-    ],
+    fields: ACTION_SIGNED_FIELDS,
     filters: { name: id },
-  })) as (Omit<ActionContent, 'id'> & { signature: unknown })[];
-  if (typeof row?.signature !== 'string') return false;
-  const expected = signedAction(token, { ...row, id }).signature;
-  const given = Buffer.from(row.signature);
-  return (
-    given.length === expected.length &&
-    timingSafeEqual(Buffer.from(expected), given)
-  );
+  })) as Record<string, unknown>[];
+  return !!row && actionRowVerifies(token, row);
 }
 
 export async function recordApproverAction(

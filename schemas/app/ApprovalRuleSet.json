@@ -26,6 +26,12 @@
       "readOnly": true
     },
     {
+      "fieldname": "people",
+      "label": "Who the Named Approvers Are (JSON)",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
       "fieldname": "prevHash",
       "label": "Hash of the Version Before",
       "fieldtype": "Data",
@@ -48,12 +54,6 @@
     {
       "fieldname": "took",
       "label": "Whose Rules It Took (JSON)",
-      "fieldtype": "Text",
-      "readOnly": true
-    },
-    {
-      "fieldname": "unchecked",
-      "label": "Versions That Could Not Be Checked (JSON)",
       "fieldtype": "Text",
       "readOnly": true
     },

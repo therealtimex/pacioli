@@ -1028,7 +1028,28 @@ export function checked(value: unknown): boolean {
   return value === true || value === 1 || value === '1';
 }
 
-function rowToApproval(row: Record<string, unknown>): ApprovalRecord {
+/** Issue 359: the columns a decision's signature is over (and it itself). */
+export const APPROVAL_SIGNED_FIELDS = [
+  'name',
+  'referenceType',
+  'referenceName',
+  'contentHash',
+  'status',
+  'approverId',
+  'approverKind',
+  'approverCredential',
+  'decisionReason',
+  'decidedAt',
+  'draftedBy',
+  'draftedFor',
+  'selfApproved',
+  'posting',
+  'rulesVersion',
+  'rulesHash',
+  'signature',
+];
+
+export function rowToApproval(row: Record<string, unknown>): ApprovalRecord {
   let snapshot: Record<string, unknown> = {};
   try {
     snapshot = JSON.parse(row.snapshot as string) as Record<string, unknown>;

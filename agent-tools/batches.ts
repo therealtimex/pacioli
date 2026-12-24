@@ -679,7 +679,27 @@ function toISO(value: unknown): string | null {
   return Number.isNaN(+d) ? null : d.toISOString();
 }
 
-function rowToBatch(row: Record<string, unknown>): BatchRecord {
+/** Issue 359: the columns a batch's signature is over (and it itself). */
+export const BATCH_SIGNED_FIELDS = [
+  'name',
+  'batchHash',
+  'itemCount',
+  'status',
+  'approverId',
+  'approverKind',
+  'approverCredential',
+  'decisionReason',
+  'decidedAt',
+  'draftedBy',
+  'draftedFor',
+  'selfApproved',
+  'till',
+  'rulesVersion',
+  'rulesHash',
+  'signature',
+];
+
+export function rowToBatch(row: Record<string, unknown>): BatchRecord {
   return {
     id: row.name as string,
     action: 'submit',

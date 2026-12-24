@@ -153,8 +153,11 @@ export default class DatabaseCore extends DatabaseBase {
       singlesConfig = await this.#getSinglesUpdateList();
     }
 
+    // A new table's, or one that a rebuilt table lost, is made below too.
+    const missingIndexes = await this.#getMissingIndexes(create);
     const shouldMigrate = !!(
       create.length ||
+      missingIndexes ||
       alter.length ||
       singlesConfig.update.length ||
       singlesConfig.updateNonExtant.length
@@ -172,6 +175,7 @@ export default class DatabaseCore extends DatabaseBase {
     for (const config of alter) {
       await this.#alterTable(config);
     }
+    await this.#createIndexes();
 
     if (!hasSingleValueTable) {
       singlesConfig = await this.#getSinglesUpdateList();
@@ -179,6 +183,42 @@ export default class DatabaseCore extends DatabaseBase {
 
     await this.#initializeSingles(singlesConfig);
     await config.post?.();
+  }
+
+  #getIndexes() {
+    return Object.values(this.schemaMap).flatMap((schema) =>
+      schema && !schema.isSingle
+        ? (schema.indexes ?? []).map((columns) => ({
+            table: schema.name,
+            columns,
+            name: ['idx', schema.name, ...columns].join('_'),
+          }))
+        : []
+    );
+  }
+
+  /** Whether a table that exists already has no index its schema names. */
+  async #getMissingIndexes(create: string[]): Promise<boolean> {
+    const existing = new Set(
+      (
+        (await this.knex!('sqlite_master')
+          .where({ type: 'index' })
+          .select('name')) as { name: string }[]
+      ).map(({ name }) => name)
+    );
+    return this.#getIndexes().some(
+      ({ table, name }) => !create.includes(table) && !existing.has(name)
+    );
+  }
+
+  async #createIndexes() {
+    for (const { table, columns, name } of this.#getIndexes())
+      await this.knex!.raw(
+        `CREATE INDEX IF NOT EXISTS ?? ON ?? (${columns
+          .map(() => '??')
+          .join(', ')})`,
+        [name, table, ...columns]
+      );
   }
 
   async #getCreateAlterList() {

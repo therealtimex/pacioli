@@ -155,6 +155,12 @@ export function companyHasLivePersons(fyo: Fyo): boolean {
   return (loaded.get(fyo) ?? []).some((e) => !e.revoked);
 }
 
+/** Issue 359: the digest that lets `id` in, as read into memory; or null. */
+export function loadedDigestOf(fyo: Fyo, id: string): string | null {
+  const entry = loaded.get(fyo)?.find((e) => e.id === id);
+  return entry ? entry.digest.toString('hex') : null;
+}
+
 /** The live approvers' names (for the one-name-per-person rule). */
 export function livePersonNames(fyo: Fyo, kind: PersonKind): string[] {
   return (loaded.get(fyo) ?? [])
