@@ -17,8 +17,17 @@ interface Work {
   reads: number;
 }
 
-/** What each posting took after `count` notes of one bill for two items. */
-async function workAfter(method: typeof METHODS[number], count: number) {
+type All = Record<string, Work>;
+
+/**
+ * What each posting took after `count` notes of one bill for two items.
+ * `isTwoLines` (issue 337): each item on two lines, the last without VAT.
+ */
+async function workAfter(
+  method: typeof METHODS[number],
+  count: number,
+  isTwoLines = false
+) {
   const g = (await goods(method, 'household')) as Any;
   const { fyo } = g;
   let reads = 0;
@@ -27,7 +36,7 @@ async function workAfter(method: typeof METHODS[number], count: number) {
     reads++;
     return getAllRaw(...args);
   };
-  const out: Record<string, Work> = {};
+  const out: All = {};
   const counted = async (name: string, run: () => Promise<Any>) => {
     replayRuns.count = reads = 0;
     const result = await run();
@@ -39,10 +48,16 @@ async function workAfter(method: typeof METHODS[number], count: number) {
     new Date(Date.UTC(2026, 7, ++n)).toISOString().slice(0, 10);
   const items = [await g.item(), await g.item()];
   const receipt = await g.receive(
-    items.map((item) => ({ item, quantity: 30, rate: 100000 })),
+    items.flatMap((item) =>
+      (isTwoLines ? [20, 10] : [30]).map((quantity) => ({
+        item,
+        quantity,
+        rate: 100000,
+      }))
+    ),
     next()
   );
-  const bill = (quantity: number) =>
+  const bill = (quantity: number, without = 0) =>
     g.post(
       'PurchaseInvoice',
       {
@@ -51,15 +66,13 @@ async function workAfter(method: typeof METHODS[number], count: number) {
         account: g.acc('331'),
         backReference: receipt.name,
       },
-      items.map((item) => ({
-        item,
-        account: g.acc('3389'),
-        rate: 100000,
-        quantity,
-        tax: 'VAT-10-IN',
-      }))
+      items.flatMap((item) => {
+        const line = { item, account: g.acc('3389'), rate: 100000 };
+        const its = [{ ...line, quantity, tax: 'VAT-10-IN' }];
+        return without ? [...its, { ...line, quantity: without }] : its;
+      })
     );
-  const first = await bill(25);
+  const first = await (isTwoLines ? bill(20, 5) : bill(25));
   let sale: Any;
   // Three of each are left: the later notes are for goods sold.
   for (const item of items) sale = await g.ship(item, next(), 27);
@@ -68,7 +81,9 @@ async function workAfter(method: typeof METHODS[number], count: number) {
     note = await first.getReturnDoc();
     await note.set('date', day(next()));
     await note.set('returnReason', 'Trả lại hàng');
-    for (const l of note.items) await l.set('quantity', -1);
+    for (const l of [...note.items])
+      if (l.tax) await l.set('quantity', -1);
+      else await note.remove('items', note.items.indexOf(l));
     await note.sync();
     await counted('debit note', () => note.submit());
   }
@@ -96,17 +111,34 @@ const MOST: Record<string, [number, number]> = {
   'Month end': [4, 345],
 };
 
+/** The same goods on two lines, first in, first out: the lines are compared. */
+const MOST_BY_LINE: typeof MOST = {
+  ...MOST,
+  'debit note': [3, 220],
+  'goods return': [15, 480],
+};
+
+const compare = (t: test.Test, six: All, twelve: All, most: typeof MOST) => {
+  for (const [name, [replays, reads]] of Object.entries(most)) {
+    const [a, b] = [six[name], twelve[name]];
+    t.equal(b.replays, a.replays, `${name}: as many replays`);
+    t.ok(b.replays <= replays, `${name}: ${b.replays} replays`);
+    const more = (b.reads - a.reads) / 6;
+    t.ok(more <= reads, `${name}: ${more} more reads a note`);
+  }
+};
+
 for (const method of METHODS)
   test(`${method}: a posting's work after six and after twelve debit notes`, async (t) => {
     const six = await workAfter(method, 6);
-    const twelve = await workAfter(method, 12);
-    for (const [name, [replays, reads]] of Object.entries(MOST)) {
-      const [a, b] = [six[name], twelve[name]];
-      t.equal(b.replays, a.replays, `${name}: as many replays`);
-      t.ok(b.replays <= replays, `${name}: ${b.replays} replays`);
-      const more = (b.reads - a.reads) / 6;
-      t.ok(more <= reads, `${name}: ${more} more reads a note`);
-    }
+    compare(t, six, await workAfter(method, 12), MOST);
+  });
+
+for (const method of METHODS)
+  test(`${method}: the same, each of the goods on two lines`, async (t) => {
+    const six = await workAfter(method, 6, true);
+    const twelve = await workAfter(method, 12, true);
+    compare(t, six, twelve, method === 'FIFO' ? MOST_BY_LINE : MOST);
   });
 
 test('close', closeAll);
