@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { getDbError, NotFoundError, ValueError } from 'fyo/utils/errors';
 import { knex, Knex } from 'knex';
 import {
@@ -876,7 +877,7 @@ export default class DatabaseCore extends DatabaseBase {
       .where(updateKey)) as { name: string }[];
 
     if (!names?.length) {
-      this.#insertSingleValue(singleSchemaName, fieldname, value);
+      return await this.#insertSingleValue(singleSchemaName, fieldname, value);
     } else {
       return await this.knex!('SingleValue').where(updateKey).update({
         value,
@@ -896,7 +897,9 @@ export default class DatabaseCore extends DatabaseBase {
       parent: singleSchemaName,
       fieldname,
       value,
-      name: getRandomString(),
+      // Several rows are made in one millisecond: getRandomString's six
+      // random characters could be the same twice.
+      name: randomUUID(),
     });
     return await this.knex!('SingleValue').insert(fieldValueMap);
   }

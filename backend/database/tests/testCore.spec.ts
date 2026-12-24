@@ -265,6 +265,57 @@ test('CRUD single values', async function (t) {
   await db.close();
 });
 
+test('a setting that is not written fails the save', async function (t) {
+  const db = await getDb();
+  const stored = async () =>
+    (
+      (await db.knex!.raw(
+        "select value from SingleValue where fieldname = 'locale'"
+      )) as { value: string }[]
+    ).map((r) => r.value);
+  await db.knex!.raw("delete from SingleValue where fieldname = 'locale'");
+  await db.knex!.raw(`
+    create trigger no_new_setting before insert on SingleValue
+    begin select raise(abort, 'not written'); end`);
+
+  // Not awaited, the error would end the process after the save had answered.
+  let said = 'saved';
+  try {
+    await db.update('SystemSettings', { locale: 'pl-PL' });
+  } catch (error) {
+    said = (error as Error).message;
+  }
+  t.ok(said.includes('not written'), said);
+  t.deepEqual(await stored(), [], 'nothing is stored');
+
+  await db.knex!.raw('drop trigger no_new_setting');
+  await db.update('SystemSettings', { locale: 'pl-PL' });
+  t.deepEqual(await stored(), ['pl-PL'], 'and saved once it can be');
+  await db.close();
+});
+
+test('settings saved in one millisecond have names of their own', async function (t) {
+  const db = await getDb();
+  await db.knex!.raw('delete from SingleValue');
+  const { now } = Date;
+  const { random } = Math;
+  try {
+    Date.now = () => 1_766_534_400_000;
+    Math.random = () => 0.5;
+    await db.update('SystemSettings', { locale: 'pl-PL', dateFormat: 'yyyy' });
+  } finally {
+    Date.now = now;
+    Math.random = random;
+  }
+  const rows = (await db.knex!.raw('select name, value from SingleValue')) as {
+    name: string;
+    value: string;
+  }[];
+  t.deepEqual(rows.map((r) => r.value).sort(), ['pl-PL', 'yyyy']);
+  t.equal(new Set(rows.map((r) => r.name)).size, 2);
+  await db.close();
+});
+
 test('CRUD nondependent schema', async function (t) {
   const db = await getDb();
   const schemaName = 'Customer';
