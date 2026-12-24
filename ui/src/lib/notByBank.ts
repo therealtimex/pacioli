@@ -10,7 +10,13 @@ type T = (key: string, params?: Record<string, string | number>) => string;
 
 /** Why the row is there, in the owner's words. */
 export function reasonWords(r: NotByBankRow, t: T): string {
-  const words = t(`notByBank.reason.${r.reason}`, {
+  const more =
+    r.reason === 'paymentNamesNoBill' && !r.dueDate
+      ? 'Undated'
+      : r.withCash
+      ? 'WithCash'
+      : '';
+  const words = t(`notByBank.reason.${r.reason}${more}`, {
     on: day(r.on),
     due: day(r.dueDate ?? r.on),
     account: r.account ?? '',
@@ -90,7 +96,8 @@ export const hasNotByBank = (v: NotByBank | null | undefined): boolean =>
   (!!v.unread ||
     v.off.rows.length + v.back.rows.length + v.toCheck.length > 0 ||
     !!v.inTime?.rows.length ||
-    !!v.namesNoBill?.length);
+    !!v.namesNoBill?.length ||
+    !!v.answered?.length);
 
 /** Cash to a supplier that names no bill, with its payments. */
 export const unnamedWords = (

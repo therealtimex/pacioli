@@ -50,6 +50,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { downloadBytes } from '../lib/download';
+import { useAnswerPurchase } from '../lib/answerPurchase';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
 import { notHouseholdWords } from '../lib/household';
@@ -143,6 +144,7 @@ type CardAt = 'tax' | 'returns' | 'owner';
  * until an answer replaces it, so focus on its Try again isn't lost.
  */
 const cardFailed = ref<{ at: CardAt; words: string } | null>(null);
+useAnswerPurchase(() => reread('returns'));
 let rereads = 0;
 async function reread(at: CardAt) {
   const n = ++rereads;

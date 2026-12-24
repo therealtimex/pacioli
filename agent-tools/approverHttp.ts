@@ -94,6 +94,11 @@ import { correctPartyGstRegistrationNumber } from './partyGstCorrection';
  * There is no loopback exemption, the agent token is refused, and the
  * agent-tools surface refuses the approver token (see agent-tools/http.ts).
  */
+import { answerPurchasePayment, MAX_BILLS } from './answerPurchasePayment';
+import {
+  DUE_DATE_ANSWERS,
+  PAYMENT_ANSWERS,
+} from 'models/regionalModels/vn/PurchasePaymentAnswer';
 import { ownerPartyList } from './ownerPartyList';
 import {
   associationSettings,
@@ -472,6 +477,68 @@ async function handleHouseholdOwnerAnswer(
  */
 export const CONTROL_FINDING_ANSWER_ID = 'control-finding-answer';
 export const CONTROL_SIGNOFF_ID = 'control-signoff';
+/** Issue 293, part 2: when a purchase bill was due, or how it was paid. */
+export const PURCHASE_PAYMENT_ANSWER_ID = 'purchase-payment-answer';
+const purchasePaymentAnswerSpec = s.object({
+  about: s.enum(['dueDate', 'payment'] as const),
+  answer: s.enum(
+    [...DUE_DATE_ANSWERS, ...PAYMENT_ANSWERS, 'undone'] as const,
+    "bank: from the company's own account; cash also when it was paid in at the supplier's bank. undone takes the answer back."
+  ),
+  bills: s.array(
+    s.object({
+      invoice: s.string({ max: 140 }),
+      day: s.date("The bill's day, as the page showed it."),
+      dueDate: s.optional(s.nullable(s.date())),
+    }),
+    { max: MAX_BILLS }
+  ),
+  daysAfter: s.optional(s.nullable(s.int({ min: 0, max: 3650 }))),
+  payment: s.optional(
+    s.nullable(
+      s.object({
+        schemaName: s.enum(['Payment', 'JournalEntry'] as const),
+        name: s.string({ max: 140 }),
+      })
+    )
+  ),
+  day: s.optional(s.nullable(s.date('The day it counts from, not after today.'))),
+  inWriting: s.optional(
+    s.nullable(
+      s.boolean(
+        'The due date is in a written contract or annex, signed before the bill was due; an annex that moved it, before the old due date.'
+      )
+    )
+  ),
+  papers: s.optional(s.nullable(s.string({ max: 2000 }))),
+  approverId: s.string({ max: 200, description: 'Who answers.' }),
+  approverKind: s.enum(['human', 'delegate'] as const),
+});
+
+async function handlePurchasePaymentAnswer(
+  fyo: Fyo,
+  request: ApprovalsRequest,
+  credential: string
+): Promise<{ status: number; payload: unknown }> {
+  if (request.action)
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `/api/approvals/${PURCHASE_PAYMENT_ANSWER_ID}/${request.action} does not exist; POST /api/approvals/${PURCHASE_PAYMENT_ANSWER_ID}`
+    );
+  if (request.method !== 'POST')
+    throw new AgentToolError(
+      'METHOD_NOT_ALLOWED',
+      `Use POST /api/approvals/${PURCHASE_PAYMENT_ANSWER_ID}`
+    );
+  const input = parse<InferShape<typeof purchasePaymentAnswerSpec.shape>>(
+    purchasePaymentAnswerSpec,
+    request.body
+  );
+  const answered = await serialized(() =>
+    answerPurchasePayment(fyo, { ...input, credential })
+  );
+  return { status: 200, payload: { success: true, ...answered } };
+}
 const periodShape = {
   fromDate: s.date(),
   toDate: s.date(),
@@ -2999,6 +3066,7 @@ function withOwnName(
     request.id === HOUSEHOLD_OWNER_ANSWER_ID ||
     request.id === CONTROL_FINDING_ANSWER_ID ||
     request.id === CONTROL_SIGNOFF_ID ||
+    request.id === PURCHASE_PAYMENT_ANSWER_ID ||
     request.id === FIXED_ASSET_MATCH_ID;
   if (request.action === 'decide' || ownerAnswer) {
     if (body.approverKind !== undefined && body.approverKind !== 'human') {
@@ -3106,6 +3174,10 @@ export async function handleApprovalsRequest(
       request.id === CONTROL_SIGNOFF_ID
     ) {
       return await handleControlFindingWrite(fyo, request, credentialOf(who));
+    }
+
+    if (request.id === PURCHASE_PAYMENT_ANSWER_ID) {
+      return await handlePurchasePaymentAnswer(fyo, request, credentialOf(who));
     }
 
     if (request.id === LOYALTY_CORRECTION_ID) {

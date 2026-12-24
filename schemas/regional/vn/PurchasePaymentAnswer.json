@@ -1,0 +1,169 @@
+{
+  "name": "PurchasePaymentAnswer",
+  "label": "Purchase Payment Answer",
+  "naming": "manual",
+  "create": false,
+  "isSingle": false,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Answer Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "invoice",
+      "label": "Purchase Invoice",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "invoicePosted",
+      "label": "Invoice Posted At",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "about",
+      "label": "About",
+      "fieldtype": "Select",
+      "readOnly": true,
+      "required": true,
+      "options": [
+        {
+          "value": "dueDate",
+          "label": "Due date"
+        },
+        {
+          "value": "payment",
+          "label": "Payment"
+        }
+      ]
+    },
+    {
+      "fieldname": "answer",
+      "label": "Answer",
+      "fieldtype": "Select",
+      "readOnly": true,
+      "required": true,
+      "options": [
+        {
+          "value": "agreed",
+          "label": "Agreed due date"
+        },
+        {
+          "value": "noneAgreed",
+          "label": "No due date agreed"
+        },
+        {
+          "value": "setOffGoods",
+          "label": "Set off against goods"
+        },
+        {
+          "value": "setOffDebt",
+          "label": "Set off against a debt"
+        },
+        {
+          "value": "thirdParty",
+          "label": "Third party payment"
+        },
+        {
+          "value": "employee",
+          "label": "Paid by an employee"
+        },
+        {
+          "value": "bank",
+          "label": "By bank"
+        },
+        {
+          "value": "cash",
+          "label": "In cash"
+        },
+        {
+          "value": "undone",
+          "label": "Taken back"
+        }
+      ]
+    },
+    {
+      "fieldname": "dueDate",
+      "label": "Due Date",
+      "fieldtype": "Date",
+      "readOnly": true
+    },
+    {
+      "fieldname": "day",
+      "label": "Counts From",
+      "fieldtype": "Date",
+      "readOnly": true
+    },
+    {
+      "fieldname": "referenceType",
+      "label": "Payment Type",
+      "fieldtype": "Select",
+      "readOnly": true,
+      "options": [
+        {
+          "value": "Payment",
+          "label": "Payment"
+        },
+        {
+          "value": "JournalEntry",
+          "label": "Journal Entry"
+        }
+      ]
+    },
+    {
+      "fieldname": "referenceName",
+      "label": "Payment Name",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "referencePosted",
+      "label": "Payment Posted At",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "papers",
+      "label": "Papers",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Answered By",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "approverKind",
+      "label": "Approver Kind",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "credential",
+      "label": "Credential",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    }
+  ],
+  "quickEditFields": ["invoice", "answer"],
+  "keywordFields": ["invoice"]
+}

@@ -753,6 +753,8 @@ export interface NotByBankRow {
   paidBy: { schemaName: string; name: string }[];
   method?: string;
   account?: string;
+  /** The entry pays partly in cash, so it takes no answer as it is. */
+  withCash?: true;
   /** Paid by bank by this day, the part keeps its VAT. */
   payBy?: string;
   /** The supplier was paid for no bill: it may have been for this one. */
@@ -806,6 +808,44 @@ export interface NotByBank {
     paidBy: { schemaName: string; name: string }[];
     /** Of an account that doesn't say cash or bank. */
     unclear?: true;
+  }[];
+  /**
+   * Bills that go by an answer of a person or a Delegate, absent with none:
+   * the due date by contract, how a payment was made, or cash (`restInCash`)
+   * that is on no list because `settled` were set off or paid by a third party
+   * and less than the limit was left. Wherever an answer changes a list; the
+   * one that allows cash stands right before it.
+   */
+  answered?: {
+    bill: string;
+    party: string;
+    invoiceNumber: string | null;
+    day: string;
+    total: string;
+    about: 'dueDate' | 'payment' | 'restInCash';
+    answer:
+      | 'agreed'
+      | 'noneAgreed'
+      | 'setOffGoods'
+      | 'setOffDebt'
+      | 'thirdParty'
+      | 'employee'
+      | 'bank'
+      | 'cash';
+    /** With `agreed`. */
+    dueDate?: string;
+    /** The day a payment counts from, where it isn't its own. */
+    countsFrom?: string;
+    papers?: string;
+    payment?: { schemaName: string; name: string };
+    /** Đồng of the bill that the payment pays. */
+    amount?: string;
+    /** With `restInCash`: the day of the cash, and the bills settled. */
+    paidOn?: string;
+    settled?: string[];
+    by: string;
+    kind: 'human' | 'delegate';
+    at: string | null;
   }[];
   unread?: 'currency';
   note: string;

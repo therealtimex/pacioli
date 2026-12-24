@@ -13,6 +13,7 @@ import Invoice from './Invoice.json';
 import JournalEntry from './JournalEntry.json';
 import JournalEntryAccount from './JournalEntryAccount.json';
 import Party from './Party.json';
+import PurchasePaymentAnswer from './PurchasePaymentAnswer.json';
 import PurchaseInvoiceItem from './PurchaseInvoiceItem.json';
 import SalesInvoice from './SalesInvoice.json';
 import SalesInvoiceItem from './SalesInvoiceItem.json';
@@ -50,6 +51,9 @@ import TaxFilingChoice from './TaxFilingChoice.json';
  * was for, on the line of a draft (`cooperativePurpose`) or decided for a
  * posted one (CooperativeMark); and each member's written agreement
  * (CooperativeAgreement).
+ * #293 (task dm1): how a purchase bill was paid, or when it was due, as the
+ * owner, a named approver or a Delegate answered (PurchasePaymentAnswer,
+ * append-only; the latest per bill, or per bill and payment, counts).
  */
 export default [
   Invoice,
@@ -69,6 +73,7 @@ export default [
   CooperativeYearStatement,
   FctReturnChoice,
   HouseholdOwnerAnswer,
+  PurchasePaymentAnswer,
   FixedAsset,
   VndRate,
   VndStatementRate,

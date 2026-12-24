@@ -23,6 +23,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { session, t, isOwnerSignIn } from '../lib/session';
 import { amt, day, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
+import { useAnswerPurchase } from '../lib/answerPurchase';
 import { useLoad } from '../lib/useLoad';
 import {
   declaresOf,
@@ -172,6 +173,7 @@ const fctSection = ref<InstanceType<typeof FctContractorsSection> | null>(
   null
 );
 const reloadKeeping = () => view.load({ keep: true });
+useAnswerPurchase(reloadKeeping);
 
 function showChanges() {
   focusTarget(document.getElementById('vat-return-changes'));

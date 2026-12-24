@@ -203,3 +203,58 @@ export const CASH_COSTS_MANY: CashCost[] = Array.from(
     bills: [{ ...CASH_COST.bills[0], bill: `PINV-${1070 + k}`, sameDay: [] }],
   })
 );
+
+/** Part 2: bills that go by an answer, and what the form is opened with. */
+export const ANSWERED: NotByBank = {
+  ...NOT_BY_BANK,
+  answered: [
+    {
+      bill: 'PINV-1061',
+      party: 'Công ty Mẫu An Bình',
+      invoiceNumber: '131',
+      day: '2026-08-05',
+      total: '11000000',
+      about: 'payment',
+      answer: 'setOffGoods',
+      countsFrom: '2026-09-08',
+      papers: 'Biên bản đối chiếu công nợ 07/2026',
+      payment: { schemaName: 'JournalEntry', name: 'JV-1201' },
+      amount: '11000000',
+      by: 'Lan Mẫu',
+      kind: 'human',
+      at: '2026-09-15T03:00:00.000Z',
+    },
+    {
+      bill: 'PINV-1062',
+      party: 'Công ty Mẫu An Bình',
+      invoiceNumber: null,
+      day: '2026-08-12',
+      total: '6600000',
+      about: 'dueDate',
+      answer: 'agreed',
+      dueDate: '2026-09-11',
+      papers: 'Hợp đồng 12/2026, điều 4',
+      by: 'Trợ lý Mẫu',
+      kind: 'delegate',
+      at: '2026-09-15T04:00:00.000Z',
+    },
+    {
+      bill: 'PINV-1063',
+      party: 'Công ty Mẫu An Bình',
+      invoiceNumber: null,
+      day: '2026-08-05',
+      total: '3300000',
+      about: 'restInCash',
+      answer: 'setOffGoods',
+      payment: { schemaName: 'Payment', name: 'PAY-1203' },
+      amount: '3300000',
+      paidOn: '2026-09-05',
+      settled: ['PINV-1061'],
+      by: 'Lan Mẫu',
+      kind: 'human',
+      at: '2026-09-15T03:00:00.000Z',
+    },
+  ],
+};
+export const ASK_PAID = NOT_BY_BANK.toCheck[0];
+export const ASK_DUE = NOT_BY_BANK.toCheck[2];

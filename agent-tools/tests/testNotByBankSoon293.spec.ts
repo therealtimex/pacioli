@@ -306,6 +306,21 @@ test('293: drafts of a part or too late, and payments dated later', async (t) =>
     [''],
     'and from that day it is paid'
   );
+  const today = await due('2026-09-10');
+  await k.pay(today, 1e6, TODAY, '1121');
+  t.same(
+    await soon([today]),
+    ['late 4500000 409091 2026-09-30'],
+    'a part posted for today: only the rest is open, and nothing to come'
+  );
+  const letGo = await due('2026-09-10');
+  const less = await k.pays(letGo, 5.5e6, '2026-09-16', '1121');
+  await c.fyo.db.update('Payment', { name: less, writeoff: '500000' });
+  t.same(
+    await soon([letGo]),
+    [`${row} + Payment bank only 5000000`],
+    'what a draft writes off isn’t paid by bank'
+  );
   const back = await due('2026-09-10');
   const refund = await k.pays(back, 1e6, '2026-09-16', '1121');
   await c.fyo.db.update('Payment', { name: refund, paymentType: 'Receive' });

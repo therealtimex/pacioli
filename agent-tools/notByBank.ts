@@ -33,6 +33,13 @@ import { whoCannotDeductOn } from 'models/vatMethod';
 import type { Money } from 'pesa';
 import { householdTaxStatusOn } from './household';
 import { addDays, dateToISO } from './money';
+import {
+  anyAgreedDueDate,
+  BillAnswers,
+  documentKey,
+  InForce,
+  purchaseAnswers,
+} from './purchasePaymentAnswers';
 import { vatPeriod } from './tools/taxPeriod';
 import type {
   CashCostView,
@@ -59,7 +66,7 @@ export const VAT_BACK_FROM = '2026-06-20';
 export const SOON_DAYS = 14;
 
 export const NOT_BY_BANK_LIMITS =
-  "As the books stand today; no figure of the return is changed by this. Pacioli reads which account the money left. It can't see cash paid into the supplier's own bank account (that counts as cash), or a due date in the contract that differs from the bill's. Some cash purchases from households or persons in a disadvantaged area are allowed for the tax on income. Purchases entered only as a journal entry aren't named.";
+  "As the books stand today; no figure of the return is changed by this. Pacioli reads which account the money left. It can't see cash paid into the supplier's own bank account (that counts as cash), or a due date in the contract that differs from the bill's, unless somebody entered it on Pacioli's VAT return page. Some cash purchases from households or persons in a disadvantaged area are allowed for the tax on income. Purchases entered only as a journal entry aren't named.";
 /** The same for a household's costs: due dates don't matter to them. */
 export const NOT_BY_BANK_LIMITS_HOUSEHOLD =
   "As the books stand today; no figure of the return is changed by this. Pacioli reads which account the money left. It can't see cash paid into the supplier's own bank account (that counts as cash). Purchases entered only as a journal entry aren't named.";
@@ -79,8 +86,23 @@ interface Part {
   by: { schemaName: string; name: string };
   why?: NotByBankReason;
   account?: string;
+  /** `account` names a cash account too: no answer covers that part. */
+  withCash?: true;
   /** The payment's method, when it says otherwise than its account. */
   method?: string;
+  /** How it was paid by an answer, for an account that doesn't say. */
+  answer?: InForce;
+  /** The payment's own day, where the answer or the bill's day is another. */
+  ownDay?: string;
+  /** Cash that counts as paid without it, because of these (allowCash). */
+  allowedBy?: Settled[];
+}
+/** A part that an answer says was set off, or paid by a third party. */
+interface Settled {
+  bill: string;
+  by: Part['by'];
+  amount: Money;
+  answer: InForce;
 }
 interface Bill {
   name: string;
@@ -99,7 +121,12 @@ interface Bill {
   rate: number;
   notes: { name: string; on: string; total: Money; vat: Money }[];
   parts: Part[];
+  /** The same by the books alone, without any answer. */
+  ownParts: Part[];
   group: Group;
+  /** The due date by an answer, and the one the bill has. */
+  agreed?: InForce;
+  ownDue: string | null;
 }
 interface Group {
   key: string;
@@ -206,6 +233,7 @@ async function read(fyo: Fyo, drafts = new Set<string>()): Promise<Books> {
     })) as Raw[]
   ).filter((r) => r.submitted || drafts.has(str(r.name)));
 
+  const answers = await purchaseAnswers(fyo);
   const byName = new Map<string, Bill>();
   const groups = new Map<string, Group>();
   for (const r of heads) {
@@ -215,6 +243,7 @@ async function read(fyo: Fyo, drafts = new Set<string>()): Promise<Books> {
     const key = `${day}\n${payer(party)}`;
     const group = groups.get(key) ?? { key: payer(party), bills: [] };
     groups.set(key, group);
+    const agreed = answers.get(str(r.name))?.dueDate;
     const bill: Bill = {
       name: str(r.name),
       party,
@@ -222,7 +251,9 @@ async function read(fyo: Fyo, drafts = new Set<string>()): Promise<Books> {
       number: str(r.invoiceNumber) || str(r.supplierReference) || null,
       day,
       booked: dayOf(r.date),
-      due: dueOf(r),
+      due: agreed ? agreed.dueDate : dueOf(r),
+      ownDue: dueOf(r),
+      ...(agreed ? { agreed } : {}),
       total: money(r.baseGrandTotal),
       vat: zero,
       account: str(r.account),
@@ -230,6 +261,7 @@ async function read(fyo: Fyo, drafts = new Set<string>()): Promise<Books> {
       rate: Number(r.exchangeRate) || 1,
       notes: [],
       parts: [],
+      ownParts: [],
       group,
     };
     group.bills.push(bill);
@@ -268,7 +300,12 @@ async function read(fyo: Fyo, drafts = new Set<string>()): Promise<Books> {
   const add: Add = (name, paid) => {
     const bill = kept.get(name) ?? notes.get(name)?.bill;
     if (!bill || paid.amount.isZero()) return;
-    bill.parts.push({ ...paid, on: paid.on < bill.day ? bill.day : paid.on });
+    const push = (parts: Part[], part: Part) =>
+      parts.push(
+        part.on < bill.day ? { ownDay: part.on, ...part, on: bill.day } : part
+      );
+    push(bill.parts, asAnswered(paid, answers.get(bill.name)));
+    push(bill.ownParts, paid);
   };
   const loose = new Map<string, LoosePart[]>();
   const addLoose: Loose = (part) => {
@@ -283,6 +320,7 @@ async function read(fyo: Fyo, drafts = new Set<string>()): Promise<Books> {
     add,
     addLoose
   );
+  for (const group of big) allowCash(fyo, group);
   books.loose = (key, day) =>
     (loose.get(key) ?? [])
       .filter((l) => l.on <= day)
@@ -290,6 +328,95 @@ async function read(fyo: Fyo, drafts = new Set<string>()): Promise<Books> {
   books.looseCash = (key, range) =>
     (loose.get(key) ?? []).filter((l) => l.cash && within(l.on, range));
   return books;
+}
+
+/** A payment its account doesn't tell, as a person or a Delegate answered. */
+function asAnswered(part: Part, answers?: BillAnswers): Part {
+  const answer =
+    part.why === 'otherAccount' &&
+    !part.withCash &&
+    answers?.payments.get(documentKey(part.by));
+  if (!answer) return part;
+  return {
+    by: part.by,
+    amount: part.amount,
+    ...(part.method ? { method: part.method } : {}),
+    ownDay: part.on,
+    kind: answer.answer === 'cash' ? 'cash' : 'bank',
+    on: answer.day ?? part.on,
+    answer,
+  };
+}
+
+const SETTLES: string[] = ['setOffGoods', 'setOffDebt', 'thirdParty'];
+
+/**
+ * After a set-off or a third party's payment, a rest under the limit may be
+ * paid in cash (Decree 181/2025 Art. 26(2)(đ)): what had settled the rest of
+ * the day's purchases by `day`, when the cash was paid, or null when cash
+ * isn't allowed. The earlier of an entry's day and its answer's counts, so
+ * that papers signed later do no harm. A debit note counts from its own day:
+ * one after the cash doesn't change what was left when it was paid.
+ */
+function restMayBeCash(fyo: Fyo, group: Group, day: string): Settled[] | null {
+  const zero = fyo.pesa(0);
+  const settled = group.bills.flatMap((b) =>
+    b.parts.flatMap(({ by, answer, amount, ownDay }) =>
+      answer &&
+      SETTLES.includes(answer.answer) &&
+      [ownDay!, answer.day!].sort()[0] <= day
+        ? [{ bill: b.name, by, amount, answer }]
+        : []
+    )
+  );
+  const sum = settled.reduce((a, s) => a.add(s.amount), zero);
+  if (!sum.gt(0)) return null;
+  const total = group.bills.reduce(
+    (a, b) =>
+      b.notes
+        .filter((n) => n.on <= day)
+        .reduce((c, n) => c.sub(n.total), a.add(b.total)),
+    zero
+  );
+  return total.sub(sum).lt(LIMIT) ? settled : null;
+}
+/**
+ * Cash of a later month than the due date isn't settled by that: the VAT came
+ * off when it was due.
+ */
+const whileDue = (bill: Bill, on: string) =>
+  !bill.due || on.slice(0, 7) <= bill.due.slice(0, 7);
+
+function allowCash(fyo: Fyo, group: Group) {
+  for (const bill of group.bills)
+    bill.parts = bill.parts.map((p) => {
+      if (p.kind !== 'cash' || !whileDue(bill, p.on)) return p;
+      const allowedBy = restMayBeCash(fyo, group, p.ownDay ?? p.on);
+      return allowedBy ? { ...p, kind: 'bank', allowedBy } : p;
+    });
+}
+
+/** The same books without any answer; null when none is in force. */
+function byBooksAlone(books: Books): Books | null {
+  const bills = books.groups.flatMap((g) => g.bills);
+  if (!bills.some((b) => b.agreed || b.parts.some((p) => p.answer)))
+    return null;
+  const groups = books.groups.map(({ key, bills }) => {
+    const group: Group = { key, bills: [] };
+    group.bills = bills.map((b) => ({
+      ...b,
+      agreed: undefined,
+      due: b.ownDue,
+      parts: b.ownParts,
+      group,
+    }));
+    return group;
+  });
+  return {
+    ...books,
+    groups,
+    byName: new Map(groups.flatMap((g) => g.bills.map((b) => [b.name, b]))),
+  };
 }
 
 /** The VAT the supplier charged that went, or will go, to an account of 133. */
@@ -547,6 +674,9 @@ async function addEntries(
               account: [...new Set(others.map((o) => str(o.account)))].join(
                 ', '
               ),
+              ...(entry.entryType !== 'Opening Entry' && kinds.has('cash')
+                ? { withCash: true as const }
+                : {}),
             }
           : {}),
       });
@@ -780,7 +910,153 @@ function rowOf(at: At, f: Found, amounts: Partial<NotByBankRow>): NotByBankRow {
     paidBy: f.by ?? parts.map((p) => p.by),
     ...(methods.length ? { method: methods.join(', ') } : {}),
     ...(accounts.length ? { account: accounts.join(', ') } : {}),
+    ...(parts.some((p) => p.withCash) ? { withCash: true } : {}),
   };
+}
+
+/** The lists of a period, and the suppliers `namesNoBill` names, by key. */
+interface Lists {
+  view: NotByBankView;
+  loose: Map<string, string>;
+}
+const rowsByBill = ({ off, back, toCheck, inTime }: NotByBankView) => {
+  const by = new Map<string, NotByBankRow[]>();
+  const lists = [off.rows, back.rows, toCheck, inTime?.rows ?? []];
+  for (const [k, rows] of lists.entries())
+    for (const r of rows)
+      by.set(r.bill, [...(by.get(r.bill) ?? []), { ...r, list: k } as never]);
+  return by;
+};
+
+/**
+ * With what goes by an answer, and who gave it. An answer never takes a bill
+ * off a list without a word: wherever the lists differ from what the books
+ * alone would name, the bill's answers are named, and the cash they allow, right
+ * after the answer that allows it, also when that is another bill's. An answer
+ * is also named in the period of its day, `inRange`.
+ */
+function withAnswered(
+  fyo: Fyo,
+  books: Books,
+  lists: (books: Books) => Lists,
+  inRange: (day: string) => boolean,
+  dueDates: boolean
+): NotByBankView {
+  const { view, loose } = lists(books);
+  const alone = byBooksAlone(books);
+  if (!alone) return view;
+  const before = lists(alone);
+  const now = rowsByBill(view);
+  const was = rowsByBill(before.view);
+  const moved = ({ name, group }: Bill) =>
+    JSON.stringify(now.get(name)) !== JSON.stringify(was.get(name)) ||
+    loose.get(group.key) !== before.loose.get(group.key);
+  const bills = books.groups.flatMap((g) => g.bills);
+  const changes = new Set(bills.filter(moved));
+  const keyOf = (bill: string, by: Part['by']) => `${bill}\n${documentKey(by)}`;
+  // The answers that allow cash of this period's lists.
+  const allows = new Set(
+    [...changes].flatMap((b) =>
+      b.parts.flatMap((p) =>
+        (p.allowedBy ?? []).map((s) => keyOf(s.bill, s.by))
+      )
+    )
+  );
+  type Named = NonNullable<NotByBankView['answered']>[number];
+  const rows: Named[] = [];
+  const cash: { rows: Named[]; after: Set<string> }[] = [];
+  for (const bill of bills) {
+    const changed = changes.has(bill);
+    const about = (days: (string | null | undefined)[]) =>
+      changed || days.some((d) => !!d && inRange(d));
+    const head = {
+      bill: bill.name,
+      party: bill.party,
+      invoiceNumber: bill.number,
+      day: bill.day,
+      total: bill.total.round(0),
+    };
+    const said = ({ answer, dueDate, day, papers, by, kind, at }: InForce) => ({
+      answer,
+      ...(dueDate ? { dueDate } : {}),
+      ...(day ? { countsFrom: day } : {}),
+      ...(papers ? { papers } : {}),
+      by,
+      kind,
+      at,
+    });
+    const { agreed } = bill;
+    if (agreed && dueDates && about([bill.booked, bill.due]))
+      rows.push({ ...head, about: 'dueDate', ...said(agreed) });
+    const paid = new Map<string, Part[]>();
+    for (const p of bill.parts)
+      if (p.answer || p.allowedBy)
+        paid.set(documentKey(p.by), [
+          ...(paid.get(documentKey(p.by)) ?? []),
+          p,
+        ]);
+    for (const parts of paid.values()) {
+      const [{ by, on, ownDay, answer, allowedBy }] = parts;
+      const amount = parts
+        .reduce((a, p) => a.add(p.amount), fyo.pesa(0))
+        .round(0);
+      const its: Named[] =
+        answer &&
+        (allows.has(keyOf(bill.name, by)) ||
+          about(parts.flatMap((p) => [p.on, p.ownDay])))
+          ? [
+              {
+                ...head,
+                about: 'payment',
+                payment: by,
+                amount,
+                ...said(answer),
+              },
+            ]
+          : [];
+      if (allowedBy && changed) {
+        // Who answered last, and every bill that was settled so.
+        const [last] = [...allowedBy].sort((a, b) =>
+          str(b.answer.at).localeCompare(str(a.answer.at))
+        );
+        cash.push({
+          rows: [
+            {
+              ...head,
+              about: 'restInCash',
+              payment: by,
+              amount,
+              paidOn: ownDay ?? on,
+              settled: [...new Set(allowedBy.map((s) => s.bill))].sort(),
+              answer: last.answer.answer,
+              by: last.answer.by,
+              kind: last.answer.kind,
+              at: last.answer.at,
+            },
+            // Who said that this was cash, which can be somebody else.
+            ...its,
+          ],
+          after: new Set(allowedBy.map((s) => keyOf(s.bill, s.by))),
+        });
+      } else rows.push(...its);
+    }
+  }
+  const byDay = (a: Named, b: Named) =>
+    a.day.localeCompare(b.day) || a.bill.localeCompare(b.bill);
+  rows.sort(byDay);
+  // The cash after the last of the answers that allow it.
+  for (const { rows: its, after } of cash.sort((a, b) =>
+    byDay(b.rows[0], a.rows[0])
+  )) {
+    const last = rows.reduce(
+      (at, r, k) =>
+        r.about === 'payment' && after.has(keyOf(r.bill, r.payment!)) ? k : at,
+      rows.length - 1
+    );
+    rows.splice(last + 1, 0, ...its);
+  }
+  const { note, ...rest } = view;
+  return { ...rest, ...(rows.length ? { answered: rows } : {}), note };
 }
 
 const inOrder = (a: NotByBankRow, b: NotByBankRow) =>
@@ -865,6 +1141,7 @@ function lastSoon(range: Range, today: string): string {
  * is 0 already for a payment dated after today.
  */
 async function anyDue(fyo: Fyo, range: Range, today: string): Promise<boolean> {
+  if (await anyAgreedDueDate(fyo)) return true;
   const bills = (await fyo.db.getAllRaw(PurchaseInvoice, {
     fields: ['date', 'invoiceDate', 'dueDate', 'returnAgainst'],
     filters: { submitted: true, cancelled: false },
@@ -921,7 +1198,13 @@ export async function vatNotByBankIn(
       ? null
       : books === 'currency'
       ? unread()
-      : vatOf(fyo, books, p, today, drafts)
+      : withAnswered(
+          fyo,
+          books,
+          (of) => vatOf(fyo, of, p, today, drafts),
+          (day) => within(day, vatPeriod(p)),
+          true
+        )
   );
 }
 
@@ -931,7 +1214,7 @@ function vatOf(
   period: string,
   today: string,
   drafts: Drafts
-): NotByBankView {
+): Lists {
   const range = vatPeriod(period);
   const running = within(today, range);
   const lastDue = lastSoon(range, today);
@@ -1013,7 +1296,19 @@ function vatOf(
       );
     }
   }
-  return {
+  const unnamed = namesNoBill(
+    fyo,
+    books,
+    range,
+    asOf,
+    (bill) =>
+      bill.vat.gt(0) &&
+      // Said already of its bill.
+      !rows.toCheck.some(
+        (r) => r.bill === bill.name && r.reason === 'paymentNamesNoBill'
+      )
+  );
+  const view: NotByBankView = {
     from: range.fromDate,
     to: range.toDate,
     off: { rows: rows.off.sort(inOrder), total: sums.off.round(0) },
@@ -1032,20 +1327,10 @@ function vatOf(
           },
         }
       : {}),
-    ...namesNoBill(
-      fyo,
-      books,
-      range,
-      asOf,
-      (bill) =>
-        bill.vat.gt(0) &&
-        // Said already of its bill.
-        !rows.toCheck.some(
-          (r) => r.bill === bill.name && r.reason === 'paymentNamesNoBill'
-        )
-    ),
+    ...unnamed.view,
     note: NOT_BY_BANK_LIMITS,
   };
+  return { view, loose: unnamed.loose };
 }
 
 /**
@@ -1059,7 +1344,8 @@ function namesNoBill(
   range: Range,
   asOf: string,
   counts: (bill: Bill) => boolean
-): Pick<NotByBankView, 'namesNoBill'> {
+): { view: Pick<NotByBankView, 'namesNoBill'>; loose: Lists['loose'] } {
+  const loose: Lists['loose'] = new Map();
   const keys = new Set(
     books.groups
       .filter((g) =>
@@ -1079,6 +1365,7 @@ function namesNoBill(
     );
     if (!amount.gt(0)) continue;
     const paid = parts.filter((p) => p.amount.gt(0));
+    loose.set(key, amount.round(0));
     found.push({
       party: paid[0].party,
       amount: amount.round(0),
@@ -1090,7 +1377,7 @@ function namesNoBill(
   found.sort(
     (a, b) => a.on.localeCompare(b.on) || a.party.localeCompare(b.party)
   );
-  return found.length ? { namesNoBill: found } : {};
+  return { view: found.length ? { namesNoBill: found } : {}, loose };
 }
 
 const unread = (): NotByBankView => ({
@@ -1139,7 +1426,15 @@ export async function costNotByBank(
   for (const { bills } of books.groups)
     if (!limits.has(bills[0].day))
       limits.set(bills[0].day, await costLimitOn(fyo, bills[0].day));
-  return years.map((year) => costOf(fyo, books, year, today, limits));
+  return years.map((year) =>
+    withAnswered(
+      fyo,
+      books,
+      (of) => costOf(fyo, of, year, today, limits),
+      (day) => within(day, year),
+      false
+    )
+  );
 }
 
 function costOf(
@@ -1148,7 +1443,7 @@ function costOf(
   year: Range,
   today: string,
   limits: Map<string, string | null>
-): NotByBankView {
+): Lists {
   const asOf = year.toDate < today ? year.toDate : today;
   const off: NotByBankRow[] = [];
   const toCheck: NotByBankRow[] = [];
@@ -1202,30 +1497,85 @@ function costOf(
       }
     }
   }
-  return {
+  const unnamed = namesNoBill(
+    fyo,
+    books,
+    year,
+    asOf,
+    (bill) => !!limits.get(bill.day)
+  );
+  const view: NotByBankView = {
     from: year.fromDate,
     to: year.toDate,
     off: { rows: off.sort(inOrder), total: total.round(0) },
     back: { rows: [], total: '0' },
     toCheck: toCheck.sort(inOrder),
-    ...namesNoBill(fyo, books, year, asOf, (bill) => !!limits.get(bill.day)),
+    ...unnamed.view,
     note: NOT_BY_BANK_LIMITS,
   };
+  return { view, loose: unnamed.loose };
 }
 
-/** What a draft would pay in cash, by bill. */
+/**
+ * The posted bills an answer can be about, and of each the payments whose
+ * account doesn't say cash or bank, answered or not. Not an entry that pays
+ * partly in cash: one answer for all of it would hide what the books show.
+ */
+export async function billsToAnswer(fyo: Fyo): Promise<
+  Map<
+    string,
+    {
+      party: string;
+      /** The same for one taxpayer entered twice. */
+      supplier: string;
+      day: string;
+      total: string;
+      payments: Set<string>;
+    }
+  >
+> {
+  const books = await booksFor(fyo);
+  if (!books || books === 'currency') return new Map();
+  return new Map(
+    books.groups
+      .flatMap((g) => g.bills)
+      .map((b) => [
+        b.name,
+        {
+          party: b.party,
+          supplier: b.group.key,
+          day: b.day,
+          total: b.total.round(0),
+          payments: new Set(
+            b.parts
+              .filter(
+                (p) => p.answer || (p.why === 'otherAccount' && !p.withCash)
+              )
+              .map((p) => documentKey(p.by))
+          ),
+        },
+      ])
+  );
+}
+
+/** What a draft would pay in cash, by bill, and on which day. */
+interface DraftCash {
+  on: string;
+  paid: Map<string, Money>;
+}
 async function draftCash(
   fyo: Fyo,
   schemaName: string,
   name: string,
   kindOf: (account: unknown) => Kind
-): Promise<Map<string, Money>> {
+): Promise<DraftCash> {
   const paid = new Map<string, Money>();
   const [head] = (await fyo.db.getAllRaw(schemaName, {
-    fields: ['name', 'submitted', 'cancelled'],
+    fields: ['name', 'date', 'submitted', 'cancelled'],
     filters: { name },
   })) as Raw[];
-  if (!head || head.submitted || head.cancelled) return paid;
+  const cash = { on: dayOf(head?.date), paid };
+  if (!head || head.submitted || head.cancelled) return cash;
   const add = (bill: unknown, amount: Money) =>
     amount.gt(0) &&
     paid.set(str(bill), (paid.get(str(bill)) ?? fyo.pesa(0)).add(amount));
@@ -1234,7 +1584,7 @@ async function draftCash(
       fields: ['paymentType', 'account', 'amount', 'writeoff'],
       filters: { name },
     })) as Raw[];
-    if (p.paymentType !== 'Pay' || kindOf(p.account) !== 'cash') return paid;
+    if (p.paymentType !== 'Pay' || kindOf(p.account) !== 'cash') return cash;
     const whole = fyo.pesa(str(p.amount ?? 0));
     const off = fyo.pesa(str(p.writeoff ?? 0));
     for (const r of (await fyo.db.getAllRaw('PaymentFor', {
@@ -1259,7 +1609,7 @@ async function draftCash(
         .filter((r) => fyo.pesa(str(r.credit ?? 0)).gt(0))
         .map((r) => kindOf(r.account))
     );
-    if (from.size !== 1 || !from.has('cash')) return paid;
+    if (from.size !== 1 || !from.has('cash')) return cash;
     for (const r of rows)
       if (r.referenceType === PurchaseInvoice)
         add(r.referenceName, fyo.pesa(str(r.debit ?? 0)));
@@ -1278,7 +1628,7 @@ async function draftCash(
     )
       add(name, fyo.pesa(str(bill.baseGrandTotal ?? 0)));
   }
-  return paid;
+  return cash;
 }
 
 interface Asked {
@@ -1312,10 +1662,10 @@ async function cashCosts(
   )
     return [];
   const { of: kindOf } = await kindsOfAccounts(fyo);
-  const paying: { doc: Asked; paid: Map<string, Money> }[] = [];
+  const paying: { doc: Asked; cash: DraftCash }[] = [];
   for (const doc of docs) {
-    const paid = await draftCash(fyo, doc.schemaName, doc.name, kindOf);
-    if (paid.size) paying.push({ doc, paid });
+    const cash = await draftCash(fyo, doc.schemaName, doc.name, kindOf);
+    if (cash.paid.size) paying.push({ doc, cash });
   }
   if (!paying.length) return [];
   const books = await read(
@@ -1327,8 +1677,8 @@ async function cashCosts(
     )
   );
   const answers = [];
-  for (const { doc, paid } of paying) {
-    const cashCost = await cashCostOf(fyo, books, paid);
+  for (const { doc, cash } of paying) {
+    const cashCost = await cashCostOf(fyo, books, cash);
     if (cashCost)
       answers.push({ schemaName: doc.schemaName, name: doc.name, cashCost });
   }
@@ -1361,7 +1711,7 @@ export async function batchCashCosts(
 async function cashCostOf(
   fyo: Fyo,
   books: Books,
-  paid: Map<string, Money>
+  { on, paid }: DraftCash
 ): Promise<CashCostView | null> {
   const today = companyTodaySync(fyo);
   const bills: CashCostView['bills'] = [];
@@ -1372,6 +1722,8 @@ async function cashCostOf(
   for (const [billName, wanted] of paid) {
     const bill = books.byName.get(billName);
     if (!bill) continue;
+    // As the lists have it once it is posted.
+    if (whileDue(bill, on) && restMayBeCash(fyo, bill.group, on)) continue;
     const at = new At(fyo, bill, today < bill.day ? bill.day : today);
     if (!at.total.gt(0)) continue;
     const amount = lesser(wanted, at.total);

@@ -39,6 +39,7 @@ import { today } from '../lib/format';
 import { hasOwnerMenu } from '../lib/nav';
 import { ownerAct } from '../lib/companies';
 import { api, handleError, token } from '../lib/useApi';
+import { useAnswerPurchase } from '../lib/answerPurchase';
 import { useLoad } from '../lib/useLoad';
 import {
   CIT_RETURN_FIRST_YEAR,
@@ -439,6 +440,7 @@ const view = useLoad<{ ret: CitReturn } | { refused: string }>(async () => {
     throw err;
   }
 });
+useAnswerPurchase(() => view.load({ keep: true }));
 const ret = computed(() =>
   view.data.value && 'ret' in view.data.value ? view.data.value.ret : null
 );

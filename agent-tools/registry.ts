@@ -906,6 +906,9 @@ export const OWNER_ONLY_ACTIONS: Record<string, string> = {
   // Issue 237 round 3: a person dismisses a control finding and signs off.
   answer_control_finding:
     'answer_control_finding is not an agent tool: only the owner or a named approver dismisses a control finding (or takes a dismissal back), on the Control findings page (POST /api/approvals/control-finding-answer). Agents read the answers with get_control_findings and ask the person.',
+  // Issue 293, part 2: when a purchase bill was due, or how it was paid.
+  answer_purchase_payment:
+    "answer_purchase_payment is not an agent tool: only the owner, a named approver or a Delegate answers when a purchase bill was due by contract, or how a payment was made that its account doesn't tell (POST /api/approvals/purchase-payment-answer); that a bill was set off, or paid by a third party or an employee, only a person. Agents read the bills with get_vat_return and get_cit_return (notByBank) and ask.",
   // Task fa2 (#246 round 2): a person matches a posted entry to assets.
   match_fixed_asset_entry:
     'match_fixed_asset_entry is not an agent tool: only the owner or a named approver matches a posted entry that names no asset to fixed assets, or takes a match back (POST /api/approvals/fixed-asset-match). Agents read the entries, proposals and matches with get_fixed_asset_match_candidates and ask the person.',

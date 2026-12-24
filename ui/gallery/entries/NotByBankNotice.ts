@@ -3,6 +3,7 @@ import NotByBankNotice from '../../src/components/NotByBankNotice.vue';
 import type { NotByBank } from '../../src/lib/view';
 import { as, SIGNED_IN } from '../as';
 import {
+  ANSWERED,
   CASH_YEAR,
   CASH_YEAR_BEFORE,
   IN_TIME,
@@ -44,6 +45,12 @@ export default defineEntry({
       kind: 'other',
       label: 'Still in time to pay by bank',
       render: show([IN_TIME], 'vat', undefined, true),
+    },
+    {
+      id: 'answered',
+      kind: 'other',
+      label: 'Some bills go by an answer',
+      render: show([ANSWERED], 'vat', undefined, true),
     },
     {
       id: 'cost',

@@ -5,7 +5,7 @@
  * the owner gives the list to the accountant. What the books can't tell is
  * apart, and never added up.
  */
-import { computed, onMounted, ref } from 'vue';
+import { computed, inject, nextTick, onMounted, ref, watch } from 'vue';
 import { focusAfter } from '../lib/focusHeading';
 import { amt, day } from '../lib/format';
 import {
@@ -16,10 +16,19 @@ import {
   toCheckParts,
   unnamedWords,
 } from '../lib/notByBank';
-import { t } from '../lib/session';
+import {
+  ANSWER_PURCHASE,
+  answeredWords,
+  asks,
+  undatedOf,
+} from '../lib/purchaseAnswers';
+import type { AnsweredBill } from '../lib/purchaseAnswers';
+import { session, t } from '../lib/session';
 import type { NotByBank, NotByBankRow } from '../lib/view';
 import FirstFive from './FirstFive.vue';
 import LinkedText from './LinkedText.vue';
+import PurchaseAnswer from './PurchaseAnswer.vue';
+import Alert from './ui/Alert.vue';
 import Notice from './ui/Notice.vue';
 
 const props = defineProps<{
@@ -107,6 +116,81 @@ const groups = computed(() =>
 );
 /** Cash that names no bill: by supplier, and never added up. */
 const unnamed = computed(() => props.views.flatMap((v) => v.namesNoBill ?? []));
+/** The owner or a named approver answers; a viewer reads. */
+const send = inject(ANSWER_PURCHASE, null);
+const canAnswer = computed(() => !!send && session.role === 'approver');
+const answered = computed(() => {
+  const seen = new Set<string>();
+  return props.views
+    .flatMap((v) => v.answered ?? [])
+    .filter((a) => {
+      const key = answerKey(a);
+      return !seen.has(key) && !!seen.add(key);
+    });
+});
+const answerKey = (a: AnsweredBill) =>
+  [a.bill, a.about, a.payment?.name ?? ''].join(' ');
+const rowKey = (g: string, r: NotByBankRow) =>
+  [g, r.bill, r.paidBy[0]?.name ?? ''].join(' ');
+/** What a row still asks: a due date is asked once, then taken back. */
+const askOf = (r: NotByBankRow) => {
+  const about = asks(r, props.of);
+  return about === 'dueDate' &&
+    answered.value.some((a) => a.about === about && a.bill === r.bill)
+    ? null
+    : about;
+};
+/** The row whose form is open. */
+const asked = ref('');
+const said = ref('');
+const undoing = ref('');
+const undoError = ref<{ key: string; words: string } | null>(null);
+const HEADING = '[data-test=not-by-bank-heading]';
+async function saved(words: string) {
+  asked.value = '';
+  said.value = words;
+  await nextTick();
+  void focusAfter(HEADING);
+}
+function cancel() {
+  const at = asked.value;
+  asked.value = '';
+  void focusAfter(`[data-ask="${CSS.escape(at)}"]`);
+}
+async function undo(a: AnsweredBill) {
+  // Cash that an answer allows goes back with that answer.
+  if (undoing.value || !send || a.about === 'restInCash') return;
+  const key = answerKey(a);
+  undoing.value = key;
+  undoError.value = null;
+  const why = await send({
+    about: a.about,
+    answer: 'undone',
+    bills: [{ invoice: a.bill, day: a.day }],
+    ...(a.payment ? { payment: a.payment } : {}),
+  });
+  undoing.value = '';
+  if (why !== null) {
+    undoError.value = { key, words: t('purchaseAnswer.notSaved', { why }) };
+    return;
+  }
+  said.value = t('purchaseAnswer.undone', { bill: a.bill });
+  restored.value = a.bill;
+}
+/** Taken back, and the return read again: on to the bill, where it is now. */
+const restored = ref('');
+watch(
+  () => props.views[0],
+  async () => {
+    if (!restored.value) return;
+    const link = `[data-ask-bill="${CSS.escape(restored.value)}"]`;
+    restored.value = '';
+    await nextTick();
+    const at = document.querySelector(link);
+    at?.closest('details')?.setAttribute('open', '');
+    void focusAfter(at ? link : HEADING);
+  }
+);
 const documents = (r: NotByBankRow) => [
   { schemaName: 'PurchaseInvoice', name: r.bill },
   ...(r.drafts ?? []),
@@ -141,6 +225,9 @@ const money = (r: NotByBankRow) => amt(r[props.of] ?? '0', 'VND');
         </li>
         <li v-if="unnamed.length" class="font-semibold">
           {{ t('notByBank.namesNoBill', { count: String(unnamed.length) }) }}
+        </li>
+        <li v-if="answered.length" class="font-semibold">
+          {{ t('purchaseAnswer.answered', { count: String(answered.length) }) }}
         </li>
       </ul>
       <button
@@ -178,6 +265,41 @@ const money = (r: NotByBankRow) => amt(r[props.of] ?? '0', 'VND');
                   amount: money(item),
                 })
               }}</span>
+              <template v-if="canAnswer && askOf(item)">
+                {{ ' '
+                }}<button
+                  v-if="asked !== rowKey(g.id, item)"
+                  type="button"
+                  class="link"
+                  :aria-label="
+                    t(
+                      askOf(item) === 'payment'
+                        ? 'purchaseAnswer.openPaidLabel'
+                        : 'purchaseAnswer.openDueLabel',
+                      { bill: item.bill }
+                    )
+                  "
+                  :data-ask="rowKey(g.id, item)"
+                  :data-ask-bill="item.bill"
+                  @click="asked = rowKey(g.id, item)"
+                >
+                  {{
+                    t(
+                      askOf(item) === 'payment'
+                        ? 'purchaseAnswer.openPaid'
+                        : 'purchaseAnswer.openDue'
+                    )
+                  }}
+                </button>
+                <PurchaseAnswer
+                  v-else
+                  :row="item"
+                  :about="askOf(item)!"
+                  :bills="undatedOf(views[0].toCheck.filter(askOf), item)"
+                  @saved="saved"
+                  @cancel="cancel"
+                />
+              </template>
             </template>
           </FirstFive>
         </component>
@@ -199,6 +321,49 @@ const money = (r: NotByBankRow) => amt(r[props.of] ?? '0', 'VND');
           </template>
         </FirstFive>
       </section>
+      <details
+        v-if="answered.length"
+        class="mt-3 space-y-1"
+        data-group="answered"
+      >
+        <summary class="font-semibold">
+          {{ t('purchaseAnswer.answered', { count: String(answered.length) }) }}
+        </summary>
+        <FirstFive :items="answered">
+          <template #default="{ item }">
+            <LinkedText
+              :text="answeredWords(item, t)"
+              :documents="[
+                { schemaName: 'PurchaseInvoice', name: item.bill },
+                ...(item.payment ? [item.payment] : []),
+                ...(item.settled ?? []).map((name) => ({
+                  schemaName: 'PurchaseInvoice',
+                  name,
+                })),
+              ]"
+            />
+            <template v-if="item.papers">
+              {{ ' '
+              }}{{ t('purchaseAnswer.withPapers', { papers: item.papers }) }}
+            </template>
+            {{ ' ' }}
+            <button
+              v-if="canAnswer && item.about !== 'restInCash'"
+              type="button"
+              class="link"
+              :disabled="undoing === answerKey(item)"
+              :aria-label="t('purchaseAnswer.undoLabel', { bill: item.bill })"
+              data-test="purchase-answer-undo"
+              @click="undo(item)"
+            >
+              {{ t('purchaseAnswer.undo') }}
+            </button>
+            <Alert v-if="undoError?.key === answerKey(item)" tone="error">{{
+              undoError.words
+            }}</Alert>
+          </template>
+        </FirstFive>
+      </details>
       <p v-if="of === 'cost' && !household" class="mt-3 text-sm">
         {{ t('notByBank.lostVat') }}
       </p>
@@ -206,5 +371,8 @@ const money = (r: NotByBankRow) => amt(r[props.of] ?? '0', 'VND');
         {{ t(household ? 'notByBank.limitsHousehold' : 'notByBank.limits') }}
       </p>
     </template>
+    <p class="sr-only" role="status" data-test="purchase-answer-status">
+      {{ said }}
+    </p>
   </Notice>
 </template>

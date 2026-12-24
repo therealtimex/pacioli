@@ -11,6 +11,7 @@
  * Paths are relative ("api/…") so the page also works when the Local App
  * host serves it under a sub-path.
  */
+import type { PurchaseAnswerBody } from './purchaseAnswers';
 import type { Approval, ApproverKind, Batch } from './view';
 import { ApiError } from './apiError';
 import { inboxSearch } from './inbox';
@@ -1836,6 +1837,24 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         token,
         'POST',
         'api/approvals/household-owner-answer',
+        body
+      ),
+
+    /**
+     * Issue 293, part 2: when a purchase bill was due by contract, or how it
+     * was paid; the owner's or a named approver's. Changes no figure.
+     */
+    purchasePaymentAnswer: (
+      token: string,
+      body: PurchaseAnswerBody & {
+        approverId: string;
+        approverKind: 'human';
+      }
+    ) =>
+      call<{ changed: boolean; bills: string[] }>(
+        token,
+        'POST',
+        'api/approvals/purchase-payment-answer',
         body
       ),
 

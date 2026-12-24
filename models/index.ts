@@ -3,6 +3,7 @@ import { ModelMap } from 'fyo/model/types';
 import { Account } from './baseModels/Account/Account';
 import { AccountingLedgerEntry } from './baseModels/AccountingLedgerEntry/AccountingLedgerEntry';
 import { AuditRecord } from './baseModels/AuditRecord/AuditRecord';
+import { PurchasePaymentAnswer } from './regionalModels/vn/PurchasePaymentAnswer';
 import { ControlFindingAnswer } from './baseModels/ControlFindingAnswer/ControlFindingAnswer';
 import { ControlSignOff } from './baseModels/ControlSignOff/ControlSignOff';
 import { FixedAssetMatch } from './baseModels/FixedAssetMatch/FixedAssetMatch';
@@ -89,6 +90,7 @@ export const models = {
   ControlFindingAnswer,
   ControlSignOff,
   FixedAssetMatch,
+  PurchasePaymentAnswer,
   InvoiceNowFile,
   Address,
   Batch,

@@ -1029,6 +1029,9 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
       // core r138 (#104 P6): an association's units, the owner's
       // (testHoaUnits104, testCredentials95).
       '/api/approvals/property-units',
+      // issue 293 part 2: when a purchase bill was due, or how it was paid
+      // (testPurchasePaymentAnswerRoute293).
+      '/api/approvals/purchase-payment-answer',
       '/api/approvals/request',
       '/api/approvals/settings',
     ],
