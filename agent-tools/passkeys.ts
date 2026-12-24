@@ -148,17 +148,35 @@ export async function passkeyTraces(
   return [...found.values()];
 }
 
-const refused = (message: string, reason: string, detail: object = {}) =>
+export const refused = (message: string, reason: string, detail: object = {}) =>
   new AgentToolError('CONFLICT', `${message} Nothing was saved.`, {
     reason,
     ...detail,
   });
 
+export const DAMAGED =
+  'The record of the passkeys in this company file was changed or damaged.';
+
+/**
+ * Why nothing can be added to this chain. Beside what is left of a chain
+ * there is no first passkey: whoever is refused at a fork could damage the
+ * first row and start anew.
+ */
+export async function damageOf(fyo: Fyo, chain: PasskeyChain) {
+  const traces = chain.id === null ? await passkeyTraces(fyo) : [];
+  const damaged =
+    chain.broken[0] ??
+    (traces.length || (chain.id === null && chain.changed.length)
+      ? 'NO_FIRST'
+      : null);
+  return { damaged, traces };
+}
+
 /**
  * A fork makes every passkey unusable, but one from before it settles it:
  * unless its row says that it was revoked, also when no signed revoke does.
  */
-function maySign(
+export function maySign(
   chain: PasskeyChain,
   by: string,
   now: string,
@@ -186,14 +204,7 @@ async function link(
 ): Promise<PasskeyChain> {
   return withDbTransaction(fyo, async () => {
     const before = await readPasskeys(fyo);
-    // Beside what is left of a chain there is no first passkey: whoever is
-    // refused at a fork could damage the first row and start anew.
-    const traces = before.id === null ? await passkeyTraces(fyo) : [];
-    const damaged =
-      before.broken[0] ??
-      (traces.length || (before.id === null && before.changed.length)
-        ? 'NO_FIRST'
-        : null);
+    const { damaged, traces } = await damageOf(fyo, before);
     const ends = what.settles
       ? before.fork?.branches.map((b) => b.head) ?? []
       : damaged
@@ -202,7 +213,7 @@ async function link(
     if (!ends.includes(what.follows))
       throw refused(
         damaged
-          ? 'The record of the passkeys in this company file was changed or damaged.'
+          ? DAMAGED
           : 'Another change of the passkeys came in between. Start again.',
         damaged ?? 'PASSKEYS_CHANGED',
         traces.length ? { traces: traces.slice(0, 20) } : {}

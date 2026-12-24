@@ -163,6 +163,17 @@ export interface RecoveredPasskeyStatement {
   at: string;
 }
 
+/**
+ * What a new passkey's device is asked when it makes the key. It lets nobody
+ * in; the statement after it does, or the code's own signature.
+ */
+export interface RegistrationStatement
+  extends Omit<Common, 'approverCredential' | 'passkey'> {
+  v: 'passkey-registration-1';
+  addedFor: string;
+  deviceName: string;
+}
+
 /** Until when a statement made now can be signed. */
 export const statementTimes = (now: Date) => ({
   issuedAt: now.toISOString(),
