@@ -48,6 +48,7 @@ import { when } from '../lib/format';
 import { ApiError, isTokenRefusal } from '../lib/api';
 import {
   approvalAgainVia,
+  approvalRulesNext,
   askedAgainWords,
   ownAgainKey,
   refusalText,
@@ -1457,7 +1458,11 @@ usePageTitle(() =>
               :costs="[approval.cashCost]"
             />
             <!-- Issue 359: who can approve it under the owner's rules. -->
-            <RulesOnRequest :view="approval" :decided="!!approval.decision" />
+            <RulesOnRequest
+              :view="approval"
+              :decided="!!approval.decision"
+              :next="approvalRulesNext(approval, !!newerRequest)"
+            />
             <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
             <DecidePanel
               v-if="!approval.decision && !reader"

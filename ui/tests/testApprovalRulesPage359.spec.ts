@@ -28,6 +28,7 @@ import { rulesReason } from '../src/lib/approvalRules';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import {
+  approvalRulesNext,
   batchRulesNext,
   batchStopText,
   ownAgainKey,
@@ -642,6 +643,18 @@ test('359 request: approved, and the rules ask for another approval now', (t) =>
       undefined,
     ],
     "whose turn it is on a batch, the agent's own too"
+  );
+  const agents = { ...own, ...refused, draftedBy: null };
+  t.deepEqual(
+    [
+      approvalRulesNext(agents, false),
+      approvalRulesNext(agents, true),
+      approvalRulesNext({ ...agents, draftedBy: 'Lan' }, false),
+      approvalRulesNext({ ...agents, rulesNotMet: undefined }, false),
+      approvalRulesNext({ ...agents, effectiveStatus: 'unverifiable' }, false),
+    ],
+    ['rules.request.againAgent', undefined, undefined, undefined, undefined],
+    "on one document: the agent's, until it was asked for again"
   );
   const approved = {
     decision: { decision: 'approve' },

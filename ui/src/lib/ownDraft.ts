@@ -417,6 +417,18 @@ export function batchRulesNext(b: {
     : 'rules.request.againAgent';
 }
 
+/** The same for one document: a draft made here has its own button for it. */
+export const approvalRulesNext = (
+  a: MaybeAgain,
+  isAskedAgain: boolean
+): string | undefined =>
+  a.rulesNotMet &&
+  a.effectiveStatus !== 'unverifiable' &&
+  !isAskedAgain &&
+  approvalAgainVia(a) === 'agent'
+    ? 'rules.request.againAgent'
+    : undefined;
+
 /**
  * #87 (verifier-2 r118): the request again from a UI draft's approval page.
  * The draft's maker stays its maker, whoever is signed in and asks: the
