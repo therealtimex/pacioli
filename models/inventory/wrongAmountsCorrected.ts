@@ -2,12 +2,11 @@
  * The entries an accountant posted for a wrong amount (wrongAmounts.ts) that
  * no stock is part of: goods went back to the supplier, and the cost of goods
  * sold and "goods received, not yet invoiced" (3389) are off by the same sum.
- * Pacioli doesn't make such an entry, so it is told by three things: it is
- * posted, it moves exactly that sum between 3389 and the line's cost accounts
- * (one, or several that share it) and nothing else, and it carries the number
- * of the receipt, the bill or the debit note. One without the number is only
- * a possible one. How the accounts share it is checked at the end: the line is
- * done when each of them is right.
+ * Pacioli doesn't make such an entry. So all posted entries count together
+ * that move 3389 and carry the number of the receipt, the bill or the debit
+ * note, and the line is done when their sum clears 3389 and each cost account
+ * (issue 357). One without a number that moves exactly the amount is only a
+ * possible one.
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
@@ -23,11 +22,14 @@ export interface Correction {
   cost: { account: string; amount: Money }[];
 }
 export interface Corrected {
-  /** All of the line's amounts are taken back by `entries`. */
+  /** `entries` together take back all of the line's amounts. */
   done: boolean;
+  /** Those that name one of the line's documents. */
   entries: Correction[];
   /** The sum is right, but it names no document of the line. */
   possible: Correction[];
+  /** What 3389 is off by with `entries`, and the documents they name. */
+  off: { amount: Money; documents: string[] } | null;
 }
 
 interface Entry {
@@ -83,7 +85,8 @@ export async function entriesOnOpenGoods(
         net,
       };
     })
-    .filter((e) => e.date <= toDate);
+    .filter((e) => e.date <= toDate)
+    .sort((a, b) => (a.date + a.name < b.date + b.name ? -1 : 1));
 }
 
 /** Whether `text` has the document's number, not only a part of one. */
@@ -98,56 +101,107 @@ function names(text: string, document: string): boolean {
   return false;
 }
 
-/** What of `entries` corrects the line; each entry stands for one receipt. */
+/**
+ * What of `entries` corrects the line. `all`: the lines found with it. Two of
+ * them can share a bill, and an entry with the other's receipt is the other's.
+ */
 export function correctedBy(
   fyo: Fyo,
   line: WrongAmounts,
-  entries: Entry[]
+  entries: Entry[],
+  all: WrongAmounts[]
 ): Corrected {
-  const out: Corrected = { done: false, entries: [], possible: [] };
+  const out: Corrected = { done: false, entries: [], possible: [], off: null };
   const account = receivedNotBilledAccount(fyo);
   if (!account || line.cant || line.stock.length || !line.open.length)
     return out;
-  const least = 10 ** -decimalsOf(fyo) / 2;
-  const isZero = (n: number) => Math.abs(n) < least;
-  const documents = [...line.receipts, ...line.documents, ...line.cancelled];
-  const cost = new Map<string, number>();
+  const decimals = decimalsOf(fyo);
+  const isZero = (n: number) => Math.abs(n) < 10 ** -decimals / 2;
+  const money = (n: number) => fyo.pesa(n.toFixed(decimals));
+  const has = (e: Entry, documents: string[]) =>
+    documents.some((d) => names(e.text, d));
+  const papers = (l: WrongAmounts) => [...l.documents, ...l.cancelled];
+  const others = all.filter(
+    (l) => !l.receipts.some((r) => line.receipts.includes(r))
+  );
+  const shared = others.flatMap(papers);
+  const isOthers = (e: Entry) =>
+    !has(e, line.receipts) && others.some((l) => has(e, l.receipts));
+  const own = [
+    ...line.receipts,
+    ...papers(line).filter((d) => !shared.includes(d)),
+  ];
+  const costs = new Map<string, number>();
   for (const c of line.cost)
-    cost.set(c.account, (cost.get(c.account) ?? 0) + c.amount.float);
+    costs.set(c.account, (costs.get(c.account) ?? 0) + c.amount.float);
+  const on = (e: Entry, a: string) => e.net.get(a) ?? 0;
   const othersOf = (e: Entry) =>
     [...e.net].filter(([a, n]) => a !== account && !isZero(n));
-  const free: Entry[] = [...entries];
-  const { length } = line.open;
-  for (const { amount } of line.open) {
-    const fits: Entry[] = free.filter((e) => {
-      const others = othersOf(e);
-      return (
-        others.length > 0 &&
-        others.every(([a]) => cost.has(a)) &&
-        isZero((e.net.get(account) ?? 0) + amount.float) &&
-        isZero(others.reduce((sum, [, n]) => sum + n, 0) - amount.float)
+  /** It moves exactly this amount, to the line's cost accounts alone. */
+  const fits = (e: Entry, amount: number) =>
+    othersOf(e).length > 0 &&
+    othersOf(e).every(([a]) => costs.has(a)) &&
+    isZero(on(e, account) + amount) &&
+    isZero(othersOf(e).reduce((sum, [, n]) => sum + n, 0) - amount);
+  const pick = (e: Entry): Correction => ({
+    name: e.name,
+    date: e.date,
+    cost: othersOf(e).map(([a, n]) => ({ account: a, amount: money(n) })),
+  });
+
+  const free = entries.filter((e) => !isOthers(e));
+  let its = free.filter((e) => has(e, own));
+  // Only by a bill that another line has too: one for each receipt.
+  if (!its.length)
+    for (const { amount } of line.open) {
+      const e = free.find(
+        (x) => !its.includes(x) && has(x, shared) && fits(x, amount.float)
       );
-    });
-    const pick = (e: Entry): Correction => ({
-      name: e.name,
-      date: e.date,
-      cost: othersOf(e).map(([a, n]) => ({
-        account: a,
-        amount: fyo.pesa(n.toFixed(decimalsOf(fyo))),
-      })),
-    });
-    const its: Entry | undefined = fits.find((e) =>
-      documents.some((d) => names(e.text, d))
-    );
-    if (!its) {
-      out.possible.push(...fits.map(pick));
-      continue;
+      if (e) its = [...its, e];
     }
-    free.splice(free.indexOf(its), 1);
-    out.entries.push(pick(its));
-    for (const [a, n] of its.net)
-      if (a !== account) cost.set(a, (cost.get(a) ?? 0) + n);
-  }
-  out.done = out.entries.length === length && [...cost.values()].every(isZero);
+  const accounts = [account, ...costs.keys()];
+  // Taken back: as if none were made.
+  if (accounts.every((a) => isZero(its.reduce((n, e) => n + on(e, a), 0))))
+    its = [];
+  const sumOn = (of: Entry[], a: string) =>
+    of.reduce((n, e) => n + on(e, a), 0);
+  const isFor = (receipt: string) => its.filter((e) => names(e.text, receipt));
+  for (const { receipt, amount } of line.open)
+    if (!its.length || (line.open.length > 1 && !isFor(receipt).length))
+      out.possible.push(
+        ...free
+          .filter(
+            (e) =>
+              !its.includes(e) &&
+              !has(e, [...own, ...shared]) &&
+              fits(e, amount.float)
+          )
+          .map(pick)
+      );
+  if (!its.length) return out;
+  out.entries = its.map(pick);
+  const off =
+    line.open.reduce((n, o) => n + o.amount.float, 0) + sumOn(its, account);
+  out.done =
+    isZero(off) &&
+    [...costs].every(([a, n]) => a === account || isZero(n + sumOn(its, a)));
+  // Several receipts, an entry each: some aren't in yet, and the rest is right.
+  const isPartly =
+    line.open.length > 1 &&
+    its.every(
+      (e) => line.open.filter((o) => names(e.text, o.receipt)).length === 1
+    ) &&
+    line.open.every(
+      ({ receipt, amount }) =>
+        !isFor(receipt).length ||
+        isZero(sumOn(isFor(receipt), account) + amount.float)
+    );
+  if (!isZero(off) && !isPartly)
+    out.off = {
+      amount: money(Math.abs(off)),
+      documents: [...own, ...shared].filter((d) =>
+        its.some((e) => names(e.text, d))
+      ),
+    };
   return out;
 }

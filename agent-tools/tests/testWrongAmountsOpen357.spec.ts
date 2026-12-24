@@ -7,6 +7,11 @@
  */
 import type { DocValueMap } from 'fyo/core/types';
 import test from 'tape';
+import {
+  correctedBy,
+  entriesOnOpenGoods,
+} from 'models/inventory/wrongAmountsCorrected';
+import { wrongAmounts } from 'models/inventory/wrongAmounts';
 import { wrongAmountList } from '../wrongAmounts';
 import { Any, closeAll } from './vatCompany287';
 import { day, goods, METHODS } from './vatGoods287';
@@ -88,6 +93,7 @@ async function books(method: Any, sold = 0, used = 0, inside?: Any) {
       });
     await d.sync();
     await d.submit();
+    return d as Any;
   };
   /** What 3389 has in the books, less what the 4 sent back are worth. */
   const off = async () =>
@@ -237,9 +243,9 @@ for (const method of METHODS)
 
 /** 3389 can be right with the line still there: then not a second time. */
 const NOT_AGAIN = {
-  en: /when that one entry gives each .* If 3389 is corrected already, with two entries or another split, the line stays: don't make the entry again\./,
-  vi: /khi một bút toán đó ghi đúng .* Nếu 3389 đã được sửa rồi, .* dòng này vẫn còn: đừng lập lại bút toán\./,
-  pl: /gdy ten jeden zapis .* Jeśli 3389 jest już skorygowane, .* pozycja pozostaje: nie rób tego zapisu ponownie\./,
+  en: /when that one entry gives each .* If 3389 is corrected already with another split, the line stays: don't make the entry again\./,
+  vi: /khi một bút toán đó ghi đúng .* Nếu 3389 đã được sửa rồi nhưng phân bổ khác, .* dòng này vẫn còn: đừng lập lại bút toán\./,
+  pl: /gdy ten jeden zapis .* Jeśli 3389 jest już skorygowane, ale w innym podziale, pozycja pozostaje: nie rób tego zapisu ponownie\./,
 };
 
 test('two cost accounts: both named, shared in one entry', async (t) => {
@@ -275,7 +281,7 @@ for (const method of METHODS)
         Y26,
         { 632: 10000, 6422: 10000, 6421: 10000 },
         undefined,
-        'not one',
+        'open',
       ],
     ] as const) {
       const x = await books(method, 1, 2);
@@ -330,19 +336,291 @@ for (const method of METHODS)
     }
   });
 
+const OFF = {
+  en: /Entries that name PREC-\d+ move 3389: .* Counting them, 3389 is off by [\d,]+ .*may be in twice .* Make no further entry on 3389 for this receipt before that\./,
+  vi: /Các bút toán có ghi PREC-\d+ làm thay đổi 3389: .* 3389 đang lệch [\d.]+ .* đừng lập thêm bút toán trên 3389 cho phiếu nhập này\./,
+  pl: /Zapisy, które podają PREC-\d+, zmieniają 3389: .* różni się od prawidłowej kwoty o [\d\s]+.* nie rób kolejnych zapisów na 3389 dla tego przyjęcia\./,
+};
+/** 1 sold on 632 and 2 used on 6422, or 3 used on 6422 alone. */
+const TWO = { 632: 10000, 6422: 20000 };
+const ONE = { 6422: 30000 };
+const less = (x: Record<string, number>) =>
+  Object.fromEntries(Object.entries(x).map(([k, n]) => [k, -n]));
+/** Each entry: [on 3389, on the other accounts, its day, its text]. */
+type Made = [number, Record<string, number>, string?, string?];
+const ON_632: Made = [-30000, { 632: 30000 }];
+const BACK: Made = [30000, { 632: -30000 }];
+const RIGHT: Made = [-30000, TWO];
+type State = 'corrected' | 'correctedLater' | 'open' | 'off' | 'none';
+/** [what, one or two accounts, entries, 3389 off, December, its next year]. */
+const HISTORIES: [string, Any, Made[], number, State, State][] = [
+  ['one, shared rightly', TWO, [RIGHT], 0, 'corrected', 'none'],
+  [
+    'two, one for each account',
+    TWO,
+    [
+      [-10000, { 632: 10000 }],
+      [-20000, { 6422: 20000 }],
+    ],
+    0,
+    'corrected',
+    'none',
+  ],
+  ['all on 632', TWO, [ON_632], 0, 'open', 'open'],
+  ['all on 632, then a right one', TWO, [ON_632, RIGHT], -30000, 'off', 'off'],
+  [
+    'all on 632, then a right one in January',
+    TWO,
+    [ON_632, [-30000, TWO, JAN]],
+    -30000,
+    'off',
+    'off',
+  ],
+  ['a right one twice', TWO, [RIGHT, RIGHT], -30000, 'off', 'off'],
+  [
+    'a right one twice, one account',
+    ONE,
+    [
+      [-30000, ONE],
+      [-30000, ONE],
+    ],
+    -30000,
+    'off',
+    'off',
+  ],
+  [
+    'the same, the second in January',
+    ONE,
+    [
+      [-30000, ONE],
+      [-30000, ONE, JAN],
+    ],
+    -30000,
+    'corrected',
+    'off',
+  ],
+  [
+    'one for each account, then a right one',
+    TWO,
+    [[-10000, { 632: 10000 }], [-20000, { 6422: 20000 }], RIGHT],
+    -30000,
+    'off',
+    'off',
+  ],
+  [
+    'all on 632, taken back, then a right one',
+    TWO,
+    [ON_632, BACK, RIGHT],
+    0,
+    'corrected',
+    'none',
+  ],
+  [
+    'the same, the last in January',
+    TWO,
+    [ON_632, BACK, [-30000, TWO, JAN]],
+    0,
+    'correctedLater',
+    'corrected',
+  ],
+  [
+    'the same, taken back without the number',
+    TWO,
+    [ON_632, [30000, { 632: -30000 }, Y26, 'back'], RIGHT],
+    0,
+    'off',
+    'off',
+  ],
+  [
+    'one account, taken back: as before',
+    ONE,
+    [
+      [-30000, ONE],
+      [30000, less(ONE)],
+    ],
+    30000,
+    'open',
+    'open',
+  ],
+  [
+    'taken back on the wrong account',
+    TWO,
+    [ON_632, [30000, { 6422: -30000 }], RIGHT],
+    0,
+    'open',
+    'open',
+  ],
+  [
+    'a right one, and 5,000 for something else',
+    TWO,
+    [RIGHT, [-5000, { 1111: 5000 }]],
+    -5000,
+    'off',
+    'off',
+  ],
+  ['20,000 for 30,000', ONE, [[-20000, { 6422: 20000 }]], 10000, 'off', 'off'],
+  // Pacioli can't tell it from an entry for another receipt.
+  [
+    'a right one twice, the second without the number',
+    ONE,
+    [
+      [-30000, ONE],
+      [-30000, ONE, Y26, 'x'],
+    ],
+    -30000,
+    'corrected',
+    'none',
+  ],
+];
+
 for (const method of METHODS)
-  test(`two cost accounts, ${method}: an entry for each`, async (t) => {
-    const x = await books(method, 1, 2);
-    await x.outAndIn('3389');
-    await x.entry(-10000, Y26, '632');
-    await x.entry(-20000, Y26, '6422');
-    t.equal(await x.off(), 0, '3389 and both accounts are right');
-    t.equal((await x.mine()).state, 'open', 'two entries aren’t counted');
-    const { count, advice } = (await x.list())!;
-    t.equal(count, 1, 'so the line stays');
-    for (const lang of LANGS)
-      t.match(advice![lang], NOT_AGAIN[lang], `${lang}: not a second time`);
-  });
+  for (const [what, cost, made, off, y26, y27] of HISTORIES)
+    test(`entries together, ${method}: ${what}`, async (t) => {
+      const x = await books(method, cost === TWO ? 1 : 0, cost === TWO ? 2 : 3);
+      await x.outAndIn('3389');
+      const all: string[] = [];
+      for (const [amount, on, date, remark] of made)
+        all.push((await x.entry(amount, date, on, remark)).name);
+      t.equal(await x.off(), off, 'what 3389 is off by');
+      const its = made.flatMap((m, i) => (m[3] ? [] : [all[i]]));
+      for (const [day, state] of [
+        [Y26, y26],
+        [Y27, y27],
+      ] as const) {
+        const list = await x.list(day);
+        const isDone = state === 'corrected' || state === 'none';
+        t.equal(list?.count ?? 0, isDone ? 0 : 1, `${day}: counted`);
+        const l = list?.lines[0];
+        if (state === 'none') {
+          t.notOk(l, `${day}: no line`);
+          continue;
+        }
+        if (day === Y26 || state !== 'corrected')
+          t.equal(l!.state, state === 'off' ? 'open' : state, day);
+        if (state === 'off') {
+          t.deepEqual(
+            l!.entries.map((e) => e.name),
+            its,
+            'named by day'
+          );
+          t.deepEqual([l!.cost, l!.open], [[], []], 'not the line’s amounts');
+          for (const lang of LANGS) {
+            t.match(l!.words[lang], OFF[lang], lang);
+            t.doesNotMatch(list!.advice![lang], ALONE[lang], `${lang}: none`);
+          }
+        } else {
+          t.doesNotMatch(l!.words.en, OFF.en, day);
+          if (state === 'open')
+            for (const lang of LANGS)
+              t.match(list!.advice![lang], NOT_AGAIN[lang], `${day}: ${lang}`);
+        }
+      }
+      if (y26 !== 'off') return;
+      const [n] = (await x.list())!.lines[0].words.en.match(/[\d,]+ đồng/)!;
+      t.match((await x.list())!.advice!.en, /If a return for 2026 is filed/);
+      const sum = its.reduce((k, e) => k + made[all.indexOf(e)][0], 30000);
+      t.equal(Number(n.replace(/\D/g, '')), Math.abs(sum), 'the amount');
+    });
+
+test('entries together: the one too many cancelled', async (t) => {
+  const x = await books('FIFO', 1, 2);
+  await x.outAndIn('3389');
+  const wrong = await x.entry(-30000, Y26, { 632: 30000 });
+  await x.entry(-30000, Y26, TWO);
+  t.match((await x.mine()).words.en, OFF.en);
+  await wrong.cancel();
+  t.equal(await x.off(), 0);
+  t.equal((await x.mine()).state, 'corrected');
+});
+
+test('entries together: what they did in January, by account', async (t) => {
+  const x = await books('FIFO', 1, 2);
+  await x.outAndIn('3389');
+  await x.entry(-30000, Y26, { 632: 30000 });
+  await x.entry(30000, JAN, { 632: -30000 });
+  await x.entry(-30000, JAN, TWO);
+  const l = (await x.list(Y27))!.lines[0];
+  t.deepEqual(
+    [l.state, l.entries.length, l.cost.map((c) => Number(c.amount)).sort()],
+    ['correctsEarlier', 2, [-20000, 20000]],
+    'one amount for each account'
+  );
+  const y26 = (await x.mine()).words.en;
+  t.match(y26, /corrected after this period, by JV-\d+ \(..\/01\/2027\), JV/);
+  t.doesNotMatch(y26, /31\/12\/2026\)/, 'not by the one of this period');
+});
+
+test('two lines with one bill: an entry is its receipt’s', async (t) => {
+  const x = await books('FIFO', 0, 3);
+  await x.outAndIn('3389');
+  const [line] = await wrongAmounts(x.g.fyo, Y26);
+  const other = { ...line, receipts: ['PREC-OTHER'] };
+  const [bill] = line.documents;
+  const read = async () => {
+    const entries = await entriesOnOpenGoods(x.g.fyo, Y27);
+    return [line, other].map((l) => {
+      const by = correctedBy(x.g.fyo, l, entries, [line, other]);
+      return [by.done, by.entries.map((e) => e.name), !!by.off];
+    });
+  };
+  const b = await x.entry(-30000, Y26, ONE, `for PREC-OTHER, ${bill}`);
+  t.deepEqual(
+    await read(),
+    [
+      [false, [], false],
+      [true, [b.name], false],
+    ],
+    'the other’s entry corrects only the other'
+  );
+  const a = await x.entry(-30000, Y26, ONE, `for ${line.receipts[0]}, ${bill}`);
+  t.deepEqual(
+    await read(),
+    [
+      [true, [a.name], false],
+      [true, [b.name], false],
+    ],
+    'and isn’t one too many for the first'
+  );
+});
+
+test('two lines with one bill, two entries that only name the bill', async (t) => {
+  const x = await books('FIFO', 0, 3);
+  await x.outAndIn('3389');
+  const [line] = await wrongAmounts(x.g.fyo, Y26);
+  const all = [line, { ...line, receipts: ['PREC-OTHER'] }];
+  for (const _ of all)
+    await x.entry(-30000, Y26, ONE, `for ${line.documents[0]}`);
+  const entries = await entriesOnOpenGoods(x.g.fyo, Y27);
+  for (const l of all) {
+    const by = correctedBy(x.g.fyo, l, entries, all);
+    t.deepEqual([by.done, by.entries.length], [true, 1], 'one for each');
+  }
+});
+
+test('one line, two receipts: an entry for each', async (t) => {
+  const x = await books('FIFO', 0, 3);
+  await x.outAndIn('3389');
+  const [line] = await wrongAmounts(x.g.fyo, Y26);
+  const [open] = line.open;
+  const both = {
+    ...line,
+    receipts: [open.receipt, 'PREC-OTHER'],
+    open: [open, { ...open, receipt: 'PREC-OTHER' }],
+    cost: line.cost.map((c) => ({ ...c, amount: c.amount.mul(2) })),
+  };
+  const read = async () => {
+    const entries = await entriesOnOpenGoods(x.g.fyo, Y27);
+    const by = correctedBy(x.g.fyo, both, entries, [both]);
+    return [by.done, by.entries.length, by.off?.amount.float ?? null];
+  };
+  await x.entry(-30000, Y26, ONE);
+  t.deepEqual(await read(), [false, 1, null], 'one isn’t in yet');
+  const wrong = await x.entry(-20000, Y26, { 6422: 20000 }, 'for PREC-OTHER');
+  t.deepEqual(await read(), [false, 2, 10000], 'and one is wrong');
+  await wrong.cancel();
+  await x.entry(-30000, Y26, ONE, 'for PREC-OTHER');
+  t.deepEqual(await read(), [true, 2, null], 'both are in');
+});
 
 test('357: two goods, one put right in January', async (t) => {
   const a = await books('FIFO');

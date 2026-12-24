@@ -10983,7 +10983,7 @@ export default language({
     'unitLedger.col.paid': 'Paid',
     'unitLedger.col.outstanding': 'Outstanding',
     'unitLedger.creditNote': 'credit note against {invoice}',
-    'unitLedger.paidBack': '{amount} paid back on this note',
+    'unitLedger.paidBack': '{amount} of this note paid back or used',
     'unitLedger.notMatched': '{amount} credit not matched to a payment on this note',
     'unitLedger.creditBalance': 'Credit balance for {unit}: {amount}',
     'unitLedger.outstanding': 'Outstanding for {unit}: {amount}',

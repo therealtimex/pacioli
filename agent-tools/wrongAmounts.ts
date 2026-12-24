@@ -73,7 +73,10 @@ export interface WrongAmountLine {
   open: { receipt: string; amount: string }[];
   /** Why there are no amounts. */
   reason?: CantTell;
-  /** The accountant's entries, or those that may be one. */
+  /**
+   * The accountant's entries, or those that may be one. With `open` and no
+   * amounts: together they don't clear 3389.
+   */
   entries: { name: string; date: string }[];
   possible: { name: string; date: string }[];
   words: HouseholdWords;
@@ -154,6 +157,12 @@ const CORRECTED_LATER: HouseholdWords = {
   en: 'It is corrected after this period, by {entries}, so it stays wrong here.',
   vi: 'Số này được sửa sau kỳ này, bằng {entries}, nên trong kỳ này vẫn sai.',
   pl: 'Skorygowano to po tym okresie przez {entries}, więc tutaj pozostaje błąd.',
+};
+// Its entries don't clear 3389: the line's own amounts would be wrong to name.
+const ENTRIES_OFF: HouseholdWords = {
+  en: "Entries that name {named} move 3389: {entries}. Counting them, 3389 is off by {amount}. Ask your accountant to check them: an entry may be in twice or be for something else, or an entry that takes another back may lack the receipt's number. Make no further entry on 3389 for this receipt before that.",
+  vi: 'Các bút toán có ghi {named} làm thay đổi 3389: {entries}. Tính cả các bút toán này, 3389 đang lệch {amount}. Hãy nhờ kế toán kiểm tra: có thể một bút toán bị ghi hai lần hoặc ghi cho việc khác, hoặc bút toán đảo thiếu số phiếu nhập. Trước khi kiểm tra xong, đừng lập thêm bút toán trên 3389 cho phiếu nhập này.',
+  pl: 'Zapisy, które podają {named}, zmieniają 3389: {entries}. Po ich uwzględnieniu 3389 różni się od prawidłowej kwoty o {amount}. Poproś księgowego o ich sprawdzenie: zapis może być podwójny lub dotyczyć czegoś innego albo zapis cofający inny może nie mieć numeru przyjęcia. Do tego czasu nie rób kolejnych zapisów na 3389 dla tego przyjęcia.',
 };
 const CORRECTS_EARLIER: HouseholdWords = {
   en: 'Goods of {receipts}: {entries} corrects an earlier year.',
@@ -242,9 +251,9 @@ const ASK_OPEN_ALONE: HouseholdWords = {
   pl: 'Aby skorygować 3389, zrób zapis między kontem kosztów podanym wyżej (632, jeśli żadnego nie podano) a 3389, na kwotę podaną dla 3389.',
 };
 const ASK_OPEN: HouseholdWords = {
-  en: "If it has too much on its debit side, credit 3389; if too little, debit it. Put the number of the goods receipt in the entry's reference, and make one entry for each receipt. If two cost accounts are named, your accountant shares the amount between them in that one entry. The line ends when that one entry gives each account its right amount. If 3389 is corrected already, with two entries or another split, the line stays: don't make the entry again. Your accountant only checks what each cost account got.",
-  vi: 'Nếu thừa bên Nợ thì ghi Có 3389; nếu thiếu thì ghi Nợ 3389. Ghi số phiếu nhập vào phần tham chiếu của bút toán, mỗi phiếu nhập một bút toán. Nếu có hai tài khoản chi phí được nêu, kế toán phân bổ số tiền giữa hai tài khoản đó ngay trong một bút toán này. Dòng này hết khi một bút toán đó ghi đúng số tiền cho từng tài khoản. Nếu 3389 đã được sửa rồi, bằng hai bút toán hoặc phân bổ khác, thì dòng này vẫn còn: đừng lập lại bút toán. Kế toán chỉ kiểm tra số tiền đã ghi cho từng tài khoản chi phí.',
-  pl: 'Jeśli po stronie Wn jest za dużo, uznaj 3389; jeśli za mało, obciąż je. W polu referencji zapisu podaj numer przyjęcia i zrób osobny zapis dla każdego przyjęcia. Jeśli podano dwa konta kosztów, księgowy rozdziela kwotę między nie w tym jednym zapisie. Pozycja znika, gdy ten jeden zapis przypisuje każdemu kontu prawidłową kwotę. Jeśli 3389 jest już skorygowane, dwoma zapisami albo w innym podziale, pozycja pozostaje: nie rób tego zapisu ponownie. Księgowy sprawdza tylko, ile trafiło na każde konto kosztów.',
+  en: "If it has too much on its debit side, credit 3389; if too little, debit it. Put the number of the goods receipt in the entry's reference, and make one entry for each receipt. If two cost accounts are named, your accountant shares the amount between them in that one entry. The line ends when that one entry gives each account its right amount. If 3389 is corrected already with another split, the line stays: don't make the entry again. Your accountant only checks what each cost account got.",
+  vi: 'Nếu thừa bên Nợ thì ghi Có 3389; nếu thiếu thì ghi Nợ 3389. Ghi số phiếu nhập vào phần tham chiếu của bút toán, mỗi phiếu nhập một bút toán. Nếu có hai tài khoản chi phí được nêu, kế toán phân bổ số tiền giữa hai tài khoản đó ngay trong một bút toán này. Dòng này hết khi một bút toán đó ghi đúng số tiền cho từng tài khoản. Nếu 3389 đã được sửa rồi nhưng phân bổ khác, thì dòng này vẫn còn: đừng lập lại bút toán. Kế toán chỉ kiểm tra số tiền đã ghi cho từng tài khoản chi phí.',
+  pl: 'Jeśli po stronie Wn jest za dużo, uznaj 3389; jeśli za mało, obciąż je. W polu referencji zapisu podaj numer przyjęcia i zrób osobny zapis dla każdego przyjęcia. Jeśli podano dwa konta kosztów, księgowy rozdziela kwotę między nie w tym jednym zapisie. Pozycja znika, gdy ten jeden zapis przypisuje każdemu kontu prawidłową kwotę. Jeśli 3389 jest już skorygowane, ale w innym podziale, pozycja pozostaje: nie rób tego zapisu ponownie. Księgowy sprawdza tylko, ile trafiło na każde konto kosztów.',
 };
 const ASK_OPEN_ALL: HouseholdWords = {
   en: 'The line changes only when all the entries are in.',
@@ -300,9 +309,9 @@ function yearWords(yearStart: string): HouseholdWords {
   };
 }
 
-const nameAndDate = (entries: Correction[]) =>
+const nameAndDate = (entries: Pick<Correction, 'name' | 'date'>[]) =>
   entries.map(({ name, date }) => ({ name, date }));
-const named = (entries: Correction[]) =>
+const named = (entries: Pick<Correction, 'name' | 'date'>[]) =>
   entries.map((e) => `${e.name} (${ddmmyyyy(e.date)})`).join(', ');
 
 /** The words of the amounts of one line. */
@@ -423,6 +432,7 @@ export async function wrongAmountList(
   let isShared = false;
   let isOpen = false;
   let isOpenMany = false;
+  let isCostUnknown = false;
   // Stock that is wrong here can be right by now: it isn't corrected twice.
   let today: WrongAmounts[] | null = null;
   /** Goods can have come in since, and then go out and in themselves. */
@@ -445,7 +455,7 @@ export async function wrongAmountList(
    */
   const isOpenToday = async (f: WrongAmounts) => {
     const its = (await itsToday(f)).filter(
-      (x) => !x.cant && !correctedBy(fyo, x, entries).done
+      (x) => !x.cant && !correctedBy(fyo, x, entries, today ?? []).done
     );
     return f.open.every((o) =>
       its.some((x) =>
@@ -496,13 +506,22 @@ export async function wrongAmountList(
     }
 
     const cost = f.cost.filter((c) => c.yearStart === yearStart);
-    const by = correctedBy(fyo, f, entries);
-    const inTime = by.entries.filter((e) => e.date <= toDate);
+    const inTime = correctedBy(
+      fyo,
+      f,
+      entries.filter((e) => e.date <= toDate),
+      found
+    );
     // All of it is taken back on the last day.
-    if (by.done && inTime.length === by.entries.length) {
-      const here = inTime.filter((e) => e.date >= yearStart);
+    if (inTime.done) {
+      const here = inTime.entries.filter((e) => e.date >= yearStart);
       if (!here.length) continue;
-      const its = here.flatMap((e) => e.cost);
+      const by = new Map<string, Money>();
+      for (const { account, amount } of here.flatMap((e) => e.cost))
+        by.set(account, (by.get(account) ?? fyo.pesa(0)).add(amount));
+      const its = [...by]
+        .filter(([, amount]) => !amount.isZero())
+        .map(([account, amount]) => ({ account, amount }));
       lines.push({
         ...base,
         state: cost.length ? 'corrected' : 'correctsEarlier',
@@ -531,6 +550,25 @@ export async function wrongAmountList(
               ),
               ONLY_TOGETHER,
             ]),
+      });
+      continue;
+    }
+    const by = correctedBy(fyo, f, entries, found);
+    if (by.off) {
+      const isCost =
+        cost.length > 0 ||
+        by.entries.some((e) => e.date >= yearStart && e.date <= toDate);
+      if (options.costOnly && !isCost) continue;
+      isCostUnknown ||= isCost;
+      lines.push({
+        ...base,
+        state: 'open',
+        entries: nameAndDate(by.entries),
+        words: fillReturnWords(ENTRIES_OFF, {
+          named: by.off.documents.join(', '),
+          entries: named(by.entries),
+          amount: amountIn(fyo, by.off.amount),
+        }),
       });
       continue;
     }
@@ -617,7 +655,11 @@ export async function wrongAmountList(
         ...(isCancelled ? [WITHOUT] : []),
         ...amountWords(fyo, f, cost, yearStart, toDate, [...new Set(earlier)]),
         ...(by.done
-          ? [fillReturnWords(CORRECTED_LATER, { entries: named(by.entries) })]
+          ? [
+              fillReturnWords(CORRECTED_LATER, {
+                entries: named(by.entries.filter((e) => e.date > toDate)),
+              }),
+            ]
           : isEvened
           ? [EVENED, ONLY_TOGETHER]
           : [
@@ -668,7 +710,7 @@ export async function wrongAmountList(
   const steps = [
     [
       ASK,
-      ...(!toCheck.some((x) => x.cost.length)
+      ...(!isCostUnknown && !toCheck.some((x) => x.cost.length)
         ? []
         : filed
         ? [fillReturnWords(FILED, { year, date: ddmmyyyy(filed.filedOn) })]

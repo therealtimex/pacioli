@@ -10750,7 +10750,7 @@ export default language({
     'unitLedger.col.paid': 'Đã thu',
     'unitLedger.col.outstanding': 'Còn lại',
     'unitLedger.creditNote': 'điều chỉnh giảm cho {invoice}',
-    'unitLedger.paidBack': 'đã trả lại {amount} theo chứng từ này',
+    'unitLedger.paidBack': 'đã trả lại hoặc cấn trừ {amount} của chứng từ này',
     'unitLedger.notMatched': '{amount} ghi giảm chưa ghép với khoản trả lại nào của chứng từ này',
     'unitLedger.creditBalance': 'Số dư có của {unit}: {amount}',
     'unitLedger.outstanding': 'Còn phải thu của {unit}: {amount}',

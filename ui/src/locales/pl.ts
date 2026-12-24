@@ -11555,7 +11555,7 @@ export default language({
     'unitLedger.col.paid': 'Zapłacono',
     'unitLedger.col.outstanding': 'Do zapłaty',
     'unitLedger.creditNote': 'faktura korygująca do {invoice}',
-    'unitLedger.paidBack': 'zwrócono {amount} do tej faktury korygującej',
+    'unitLedger.paidBack': 'zwrócono lub rozliczono {amount} z tej faktury korygującej',
     'unitLedger.notMatched': '{amount} na korzyść właściciela, niepowiązane z żadną płatnością do tej faktury korygującej',
     'unitLedger.creditBalance': 'Saldo na korzyść właściciela ({unit}): {amount}',
     'unitLedger.outstanding': 'Do zapłaty za {unit}: {amount}',
