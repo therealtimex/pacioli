@@ -49,6 +49,7 @@ import {
   postedAt,
   receiptBilling,
 } from 'models/inventory/receiptBilling';
+import { inOneRead } from 'models/inventory/readOnce';
 import {
   receiptDiscountParts,
   receiptLineAmounts,
@@ -668,7 +669,13 @@ async function selfOwedOf(
 }
 
 /** The note on a draft; null when no VAT of it is in the cost. */
-export async function vatInCostNote(
+export function vatInCostNote(
+  ...args: Parameters<typeof noteOfVat>
+): ReturnType<typeof noteOfVat> {
+  return inOneRead(args[0].fyo, () => noteOfVat(...args));
+}
+
+async function noteOfVat(
   doc: Doc,
   /** A posted bill too, when it has VAT that the company owes itself. */
   posted = false

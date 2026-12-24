@@ -27,6 +27,7 @@ import {
   receiptLineDiscounts,
   receivedNotBilledAccount,
 } from './receiptDiscount';
+import { inOneRead } from './readOnce';
 import { receiptEvents } from './receiptEvents';
 import {
   decimalsOf,
@@ -215,7 +216,13 @@ async function notesWith(
  * Asked for a new draft, a changed one, its approval and its posting; never of
  * what posted already.
  */
-export async function furtherBillProblem(
+export function furtherBillProblem(
+  ...args: Parameters<typeof whyNotFurther>
+): ReturnType<typeof whyNotFurther> {
+  return inOneRead(args[0], () => whyNotFurther(...args));
+}
+
+async function whyNotFurther(
   fyo: Fyo,
   invoice: Invoice
 ): Promise<string | null> {
@@ -333,10 +340,13 @@ const ofSeveral = (receipt: string, item: string, notes: string[]) =>
  *
  * For goods at several prices by price (issue 355), where the bills tell.
  */
-export async function billableAgain(
-  fyo: Fyo,
-  receipt: string
-): Promise<BillableAgain> {
+export function billableAgain(
+  ...args: Parameters<typeof whatAgain>
+): ReturnType<typeof whatAgain> {
+  return inOneRead(args[0], () => whatAgain(...args));
+}
+
+async function whatAgain(fyo: Fyo, receipt: string): Promise<BillableAgain> {
   const out: BillableAgain = { units: new Map(), at: new Map(), refused: [] };
   const several = await severalPrices(fyo, receipt);
   const account = receivedNotBilledAccount(fyo);
@@ -545,7 +555,13 @@ export async function anotherBillProblem(
 }
 
 /** The same, with the goods it is about (`item\u0000batch`). */
-export async function anotherBillProblemOf(
+export function anotherBillProblemOf(
+  ...args: Parameters<typeof whyNotAnother>
+): ReturnType<typeof whyNotAnother> {
+  return inOneRead(args[0], () => whyNotAnother(...args));
+}
+
+async function whyNotAnother(
   fyo: Fyo,
   invoice: Invoice
 ): Promise<{ key: string; why: string } | null> {

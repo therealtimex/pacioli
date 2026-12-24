@@ -8,6 +8,7 @@ import { Doc } from 'fyo/model/doc';
 import { AgentToolError, FieldIssue } from './errors';
 import { dimensionKey } from 'models/inventory/lineAllocation';
 import { leftToTransfer } from 'models/inventory/quantities';
+import { inOneRead } from 'models/inventory/readOnce';
 import {
   invoiceDraftProblem as coreInvoiceDraftProblem,
   postedInvoicesFrom,
@@ -242,7 +243,11 @@ export const saysWhatToDo = (problem: string) =>
  * Submit (submit_document, a batch): a linked receipt or shipment still
  * within its invoice, and an invoice made from one still backed by it.
  */
-export async function assertTransferWithinInvoice(fyo: Fyo, doc: Doc) {
+export function assertTransferWithinInvoice(fyo: Fyo, doc: Doc) {
+  return inOneRead(fyo, () => assertWithinInvoice(fyo, doc));
+}
+
+async function assertWithinInvoice(fyo: Fyo, doc: Doc) {
   const source = await invoiceSourceProblem(fyo, doc);
   if (source) {
     throw new AgentToolError(

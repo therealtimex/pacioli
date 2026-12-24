@@ -31,6 +31,7 @@ import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import type { DiscountAccountMissingError } from 'models/baseModels/Invoice/discountAccount';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { inOneRead } from 'models/inventory/readOnce';
 import { invoiceDraftProblem } from 'models/inventory/stockLinkChecks';
 import { ModelNameEnum } from 'models/types';
 import { AgentToolError, SET_DISCOUNT_ACCOUNT } from './errors';
@@ -57,7 +58,13 @@ export const draftKey = (d: { schemaName: string; name?: unknown }) =>
   `${d.schemaName}/${String(d.name)}`;
 
 /** Why posting would refuse this invoice draft now, or null. */
-export async function invoiceRefusal(
+export function invoiceRefusal(
+  ...args: Parameters<typeof refusalOf>
+): ReturnType<typeof refusalOf> {
+  return inOneRead(args[0].fyo, () => refusalOf(...args));
+}
+
+async function refusalOf(
   doc: Doc,
   earlier?: EarlierDrafts
 ): Promise<InvoiceRefusal | null> {

@@ -40,6 +40,13 @@ export class DatabaseHandler extends DatabaseBase {
   #schemaMap: SchemaMap = {};
   #fieldMap: FieldMap = {};
   observer: Observable<never> = new Observable();
+  /**
+   * Pacioli (issue 371): counts up at each write's start and end, so whoever
+   * keeps what they read can tell that it may be old. Every method here that
+   * changes rows goes through `#write` or counts itself
+   * (testReadOnce371.spec.ts names them).
+   */
+  writes = 0;
 
   constructor(fyo: Fyo, Demux?: DatabaseDemuxConstructor) {
     super();
@@ -127,6 +134,18 @@ export class DatabaseHandler extends DatabaseBase {
     model?.guardWrite?.(op, payload, permit, this.#fyo);
   }
 
+  async #write(
+    method: 'insert' | 'rename' | 'update' | 'delete' | 'deleteAll',
+    ...args: unknown[]
+  ): Promise<unknown> {
+    this.writes++;
+    try {
+      return await this.#demux.call(method, ...args);
+    } finally {
+      this.writes++;
+    }
+  }
+
   async insert(
     schemaName: string,
     docValueMap: DocValueMap
@@ -136,7 +155,7 @@ export class DatabaseHandler extends DatabaseBase {
       schemaName,
       docValueMap
     ) as RawValueMap;
-    rawValueMap = (await this.#demux.call(
+    rawValueMap = (await this.#write(
       'insert',
       schemaName,
       rawValueMap
@@ -227,7 +246,7 @@ export class DatabaseHandler extends DatabaseBase {
     permit?: unknown
   ): Promise<void> {
     this.#guardWrite('rename', schemaName, { oldName, newName }, permit);
-    await this.#demux.call('rename', schemaName, oldName, newName);
+    await this.#write('rename', schemaName, oldName, newName);
 
     this.observer.trigger(`rename:${schemaName}`, { oldName, newName });
   }
@@ -235,7 +254,7 @@ export class DatabaseHandler extends DatabaseBase {
   async update(schemaName: string, docValueMap: DocValueMap): Promise<void> {
     this.#guardWrite('update', schemaName, docValueMap);
     const rawValueMap = this.converter.toRawValueMap(schemaName, docValueMap);
-    await this.#demux.call('update', schemaName, rawValueMap);
+    await this.#write('update', schemaName, rawValueMap);
 
     this.observer.trigger(`update:${schemaName}`, docValueMap);
   }
@@ -247,7 +266,7 @@ export class DatabaseHandler extends DatabaseBase {
     permit?: unknown
   ): Promise<void> {
     this.#guardWrite('delete', schemaName, { name }, permit);
-    await this.#demux.call('delete', schemaName, name);
+    await this.#write('delete', schemaName, name);
 
     this.observer.trigger(`delete:${schemaName}`, name);
   }
@@ -258,7 +277,7 @@ export class DatabaseHandler extends DatabaseBase {
     permit?: unknown
   ): Promise<number> {
     this.#guardWrite('deleteAll', schemaName, { filters }, permit);
-    const count = (await this.#demux.call(
+    const count = (await this.#write(
       'deleteAll',
       schemaName,
       filters
@@ -304,7 +323,9 @@ export class DatabaseHandler extends DatabaseBase {
   }
 
   async rollbackToSavepoint(name: string): Promise<void> {
+    this.writes++;
     await this.#demux.callBespoke('rollbackToSavepoint', name);
+    this.writes++;
   }
 
   /** Issue 234 round 2: the what-if marker's rows, on this connection. */
