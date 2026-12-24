@@ -1,0 +1,4 @@
+### Fixed
+
+- **Month end, when several goods receipts are off by the same amount** (Refs #366). An entry on goods received, not yet invoiced (3389) without a receipt's number can be for any of them. The page could say that a receipt is corrected when its entry was in twice or had been taken back, or ask for an entry that was in the books already. Now each receipt that the entry fits names it: make no further entry before your accountant has looked. With the receipt's number in every entry, no such doubt comes up. The line can stay in the list after your accountant has settled it.
+  - **Two receipts of the same goods, one too high and one too low by the same amount:** after an entry for each, the page could ask for both again. It no longer does. If they were made a second time, 3389 is wrong for both receipts, and its balance doesn't show it. Month end now names the entries: ask your accountant.

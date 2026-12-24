@@ -71,6 +71,8 @@ export interface WrongAmounts {
    * `open` is what the documents left on 3389; none there means nothing.
    */
   byDocuments: string[];
+  /** The papers of each receipt: an entry can have their number. */
+  papersOf: { receipt: string; documents: string[] }[];
   /** Then their goods returns, which an entry can name. */
   returns: string[];
   /** The documents say something else than the walk: no stock, no cost. */

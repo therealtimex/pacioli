@@ -68,6 +68,13 @@ export interface Corrected {
   againBy: { receipts: string[]; amount: Money }[];
   /** For a correction among `entries`: it may have been taken back. */
   undone: Undone[];
+  /**
+   * Exact opposites of those in `possible`, without a number either: each can
+   * have taken one of them back, or another receipt's. Then the same for
+   * `again`, less what is in `undone`.
+   */
+  opposite: Correction[];
+  againOpposite: Correction[];
   /** Entries that take another one back, so that neither counts. */
   back: Correction[];
   /**
@@ -76,8 +83,11 @@ export interface Corrected {
    * same is in `possible` or `again`.
    */
   kin: Offer[];
-  /** `entries` leave 3389 off by this, and the documents those on it name. */
-  off: { amount: Money; documents: string[]; entries: Correction[] } | null;
+  /**
+   * `entries` leave 3389 off by this, and the documents those on it name. Of
+   * several receipts one each, when only their sum is nothing.
+   */
+  off: { amount: Money; documents: string[]; entries: Correction[] }[] | null;
 }
 
 export interface Entry {
@@ -257,8 +267,9 @@ export function namesDocument(text: string, document: string): boolean {
 
 /** Whether `b` came after `e` and is its exact opposite. */
 const undoes = (b: Entry, e: Entry, isZero: (n: number) => boolean) =>
+  b.date + b.name > e.date + e.name && isOpposite(b, e, isZero);
+const isOpposite = (b: Entry, e: Entry, isZero: (n: number) => boolean) =>
   b !== e &&
-  b.date + b.name > e.date + e.name &&
   [...new Set([...b.net.keys(), ...e.net.keys()])].every((a) =>
     isZero((b.net.get(a) ?? 0) + (e.net.get(a) ?? 0))
   );
@@ -271,7 +282,9 @@ const undoes = (b: Entry, e: Entry, isZero: (n: number) => boolean) =>
 function withoutTakenBack(
   entries: Entry[],
   names: { has(name: string): boolean },
-  isZero: (n: number) => boolean
+  isZero: (n: number) => boolean,
+  /** Without a number it can be for more than one receipt: it stays. */
+  isAnyones: (e: Entry) => boolean = () => false
 ) {
   const left = [...entries];
   const back: Entry[] = [];
@@ -280,6 +293,7 @@ function withoutTakenBack(
     if (named.length) return named.includes(e.name);
     // Each for a document, and not the same one.
     const [x, y] = [b.documents, e.documents];
+    if (!x.length && !y.length && isAnyones(b)) return false;
     return !x.length || !y.length || x.some((d) => y.includes(d));
   };
   for (const e of entries) {
@@ -312,13 +326,17 @@ function ofLine(
     again: [],
     againBy: [],
     undone: [],
+    opposite: [],
+    againOpposite: [],
     back: [],
     kin: [],
     off: null,
   };
   const fits = new Map<string, Offer[]>();
   const account = receivedNotBilledAccount(fyo);
-  if (!account || line.cant) return { out, fits };
+  /** Entries without a number that are the opposite of one of `of`. */
+  let oppositeOf = (_: Offer[]): Correction[] => [];
+  if (!account || line.cant) return { out, fits, oppositeOf };
   const decimals = decimalsOf(fyo);
   const isZero = (n: number) => Math.abs(n) < 10 ** -decimals / 2;
   const money = (n: number) => fyo.pesa(n.toFixed(decimals));
@@ -394,31 +412,77 @@ function ofLine(
       (e) => !its.includes(e) && its.some((x) => namesDocument(e.text, x.name))
     );
   const accounts = [account, ...costs.keys()];
+  /** The one receipt that an entry is for, by its number or its papers'. */
+  const receiptOf = (e: Entry, seen: Entry[] = []): string | null => {
+    const byNumber = line.receipts.filter((r) => namesDocument(e.text, r));
+    const by = byNumber.length
+      ? byNumber
+      : line.papersOf.filter((p) => has(e, p.documents)).map((p) => p.receipt);
+    if (by.length) return by.length === 1 ? by[0] : null;
+    const other = its.find(
+      (x) => x !== e && !seen.includes(x) && namesDocument(e.text, x.name)
+    );
+    return other ? receiptOf(other, [...seen, e]) : null;
+  };
+  const isNothing = (of: Entry[]) =>
+    accounts.every((a) => isZero(sumOn(of, a)));
+  // Each receipt's on their own: those of two that are off on opposite sides
+  // add up to nothing too. Together if some can't be given to one.
+  const nobodys = its.filter((e) => receiptOf(e) === null);
+  const groups =
+    line.open.length > 1 && isZero(sumOn(nobodys, account))
+      ? [
+          nobodys,
+          ...line.receipts.map((r) => its.filter((e) => receiptOf(e) === r)),
+        ]
+      : [its];
   // Taken back: as if none were made, and they say nothing about others.
-  const evened = accounts.every((a) => isZero(sumOn(its, a))) ? its : [];
-  if (evened.length) its = [];
+  const evened = groups.filter(isNothing).flat();
+  if (evened.length) its = its.filter((e) => !evened.includes(e));
 
   // Those between cost accounts alone say nothing about 3389.
   const moves = its.filter(isOn);
   const isFor = (receipt: string) =>
     line.open.length > 1
-      ? moves.filter((e) => namesDocument(e.text, receipt))
+      ? moves.filter(
+          (e) => receiptOf(e) === receipt || namesDocument(e.text, receipt)
+        )
       : moves;
   const off =
     line.open.reduce((n, o) => n + o.amount.float, 0) + sumOn(its, account);
+  const offBy = (n: number, of: Entry[]) => ({
+    amount: money(n),
+    documents: [...own, ...shared].filter((d) =>
+      of.some((e) => namesDocument(e.text, d))
+    ),
+    entries: of.map(pick),
+  });
   // Several receipts, an entry each: some aren't in yet, and the rest is right.
   const isPartly =
     line.open.length > 1 &&
     moves.every(
-      (e) =>
-        line.open.filter((o) => namesDocument(e.text, o.receipt)).length === 1
+      (e) => line.open.filter((o) => isFor(o.receipt).includes(e)).length === 1
     ) &&
     line.open.every(
       ({ receipt, amount }) =>
         !isFor(receipt).length ||
         isZero(sumOn(isFor(receipt), account) + amount.float)
     );
-  const isOff = moves.length > 0 && !isZero(off) && !isPartly;
+  // The sum can be nothing while a receipt's own entries don't clear it: in
+  // twice for two receipts, or both with the number of one.
+  const offs =
+    line.open.length > 1 &&
+    isZero(off) &&
+    moves.every((e) => receiptOf(e) !== null)
+      ? line.receipts.flatMap((receipt) => {
+          const of = moves.filter((e) => receiptOf(e) === receipt);
+          const own = line.open.find((o) => o.receipt === receipt);
+          const n = (own?.amount.float ?? 0) + sumOn(of, account);
+          return of.length && !isZero(n) ? [offBy(n, of)] : [];
+        })
+      : [];
+  const isOff =
+    moves.length > 0 && !isPartly && (!isZero(off) || offs.length > 0);
   out.entries = its.map(pick);
   const shownWith = (of: Entry[]) =>
     totalWith(of)
@@ -435,24 +499,20 @@ function ofLine(
   if (isOff && line.open.length === 1)
     out.open = [{ ...line.open[0], amount: money(off) }];
   if (moves.length && !isOff)
-    out.open = isZero(off)
-      ? []
-      : line.open.filter((o) => !isFor(o.receipt).length);
+    // One's entry can leave a sum of nothing while others are still off.
+    out.open =
+      isZero(off) && !isPartly
+        ? []
+        : line.open.filter((o) => !isFor(o.receipt).length);
   out.done =
     its.length > 0 &&
     (moves.length > 0 || !line.open.length) &&
     isZero(off) &&
+    !out.open.length &&
     !line.stock.length &&
     !line.isUnchecked &&
     !totalWith(its).some(([a]) => costs.has(a));
-  if (isOff)
-    out.off = {
-      amount: money(off),
-      documents: [...own, ...shared].filter((d) =>
-        moves.some((e) => namesDocument(e.text, d))
-      ),
-      entries: moves.map(pick),
-    };
+  if (isOff) out.off = offs.length ? offs : [offBy(off, moves)];
 
   // Another document's isn't for these goods; a supplier's own number can be
   // this bill's. One that gives an entry's number ("replaces JV-1001") is for
@@ -478,7 +538,14 @@ function ofLine(
       (kin.includes(e) ||
         (free.includes(e) && !has(e, [...own, ...shared]) && isForThese(e)))
   );
-  const { left, back } = withoutTakenBack(bare, byName, isZero);
+  // Several receipts off by as much: which of them it is for, nobody can say.
+  const isAnyones = (e: Entry) =>
+    all
+      .flatMap((l) => l.open)
+      .filter(({ amount }) =>
+        isZero(Math.abs(on(e, account)) - Math.abs(amount.float))
+      ).length > 1;
+  const { left, back } = withoutTakenBack(bare, byName, isZero, isAnyones);
   out.back = [...withoutTakenBack(evened, byName, isZero).back, ...back]
     .sort(byDate)
     .map(pick);
@@ -535,7 +602,18 @@ function ofLine(
         .map((e) => offer(e, receipt))
     );
   }
-  return { out, fits };
+  oppositeOf = (of) =>
+    left
+      .filter(
+        (x) =>
+          !x.documents.length &&
+          !out.undone.some((u) => u.name === x.name) &&
+          left.some(
+            (e) => of.some((o) => o.name === e.name) && isOpposite(x, e, isZero)
+          )
+      )
+      .map(pick);
+  return { out, fits, oppositeOf };
 }
 
 /** What `entries` leave of each line; `all`: the lines found with it. */
@@ -575,7 +653,8 @@ export function correctedAll(
       : x;
   });
   const wanted = each.flatMap((x) => x.out.possible);
-  for (const { line, out, fits } of each) {
+  for (const { line, out, fits, oppositeOf } of each) {
+    out.opposite = oppositeOf(out.possible);
     for (const p of out.possible)
       p.also = wanted
         .filter((q) => q.name === p.name && q.receipt !== p.receipt)
@@ -599,12 +678,14 @@ export function correctedAll(
           .filter((q) => own.some((p) => p.name === q.name))
           .map((q) => q.receipt)
       );
-      const more = own.length - taken.size;
-      if (more <= 0) continue;
+      if (!own.length) continue;
+      // Each can be for another one, or for this one too.
+      const more = Math.max(own.length - taken.size, 1);
       out.again.push(...own);
       counted.set(key, { receipts: [receipt], amount: amount.mul(-more) });
     }
     out.againBy = [...counted.values()];
+    out.againOpposite = oppositeOf(out.again);
   }
   return new Map(each.map((x) => [x.line, x.out]));
 }

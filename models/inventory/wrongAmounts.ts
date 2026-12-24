@@ -495,6 +495,15 @@ function result(
         ),
         left: names.some((n) => there.has(n)),
         returns: its.flatMap((x) => x.returns),
+        papersOf: line.papersOf
+          .filter((p) => names.includes(p.receipt))
+          .map(({ receipt, documents }) => ({
+            receipt,
+            documents: [
+              ...documents,
+              ...(said.has(receipt) ? asLine(said.get(receipt)!).returns : []),
+            ],
+          })),
         hasFreeBack: its.some((x) => x.hasFreeBack),
         byDocuments: names.filter((n) => saidOf(n) !== undefined),
         ...more,
@@ -590,6 +599,10 @@ function result(
         .sort(),
       left: mine.some((r) => there.has(r.name)),
       byDocuments: [],
+      papersOf: mine.map((r) => ({
+        receipt: r.name,
+        documents: [...r.bills, ...r.notes.map((n) => n.name)],
+      })),
       returns: [],
       isUnchecked: false,
       hasFreeBack: false,

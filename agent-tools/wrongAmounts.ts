@@ -227,6 +227,18 @@ const BACK_AND_NEW: HouseholdWords = {
   vi: 'Nếu {names} đảo bút toán sửa và {new} là bút toán sửa mới thì 3389 đã đúng: đừng chỉ hủy một trong hai, và đừng lập bút toán chuyển giữa các tài khoản chi phí trước khi kế toán kiểm tra.',
   pl: 'Jeśli {names} cofa korektę, a {new} jest nową korektą, 3389 jest prawidłowe: nie anuluj tylko jednego z tych zapisów i nie rób zapisu między kontami kosztów, zanim księgowy tego nie sprawdzi.',
 };
+/** After MAYBE and what follows from it. */
+const OPPOSITE: HouseholdWords = {
+  en: "But the exact opposite is in the books too, also without the receipt's number: {back}. An entry that was cancelled out this way hasn't corrected {receipts}. Only your accountant can tell.",
+  vi: 'Tuy nhiên, trong sổ cũng có bút toán ngược hoàn toàn, cũng thiếu số phiếu nhập: {back}. Bút toán nào đã bị đảo như vậy thì chưa sửa 3389 cho {receipts}. Chỉ kế toán mới xác định được.',
+  pl: 'Jednak w księgach jest też dokładna odwrotność, również bez numeru przyjęcia: {back}. Zapis, który został w ten sposób cofnięty, nie skorygował 3389 dla {receipts}. Może to ocenić tylko księgowy.',
+};
+/** After TWICE and OPEN_DONE_MAYBE. */
+const TWICE_OPPOSITE: HouseholdWords = {
+  en: "But the exact opposite is in the books too, also without the receipt's number: {back}. If the two cancel each other out, the correction isn't in twice and 3389 is right: don't cancel only one of them.",
+  vi: 'Tuy nhiên, trong sổ cũng có bút toán ngược hoàn toàn, cũng thiếu số phiếu nhập: {back}. Nếu hai bút toán này triệt tiêu nhau thì bút toán sửa không bị ghi hai lần và 3389 đã đúng: đừng chỉ hủy một trong hai.',
+  pl: 'Jednak w księgach jest też dokładna odwrotność, również bez numeru przyjęcia: {back}. Jeśli te dwa zapisy się znoszą, korekta nie jest zapisana dwa razy i 3389 jest prawidłowe: nie anuluj tylko jednego z nich.',
+};
 /** After CORRECTED_LATER: what is in doubt here was taken back since. */
 const NOT_AS_WELL: HouseholdWords = {
   en: "Don't cancel {names} as well.",
@@ -596,6 +608,10 @@ const backWords = (fyo: Fyo, undone: Corrected['undone']) => ({
 });
 const namesOf = (all: { name: string }[]) =>
   [...new Set(all.map((x) => x.name))].join(', ');
+const twiceOpposite = (c: Corrected): HouseholdWords[] =>
+  c.againOpposite.length
+    ? [fillReturnWords(TWICE_OPPOSITE, { back: named(c.againOpposite) })]
+    : [];
 const backAndNew = (
   fyo: Fyo,
   c: Pick<Corrected, 'again' | 'againBy' | 'undone'>
@@ -1054,6 +1070,7 @@ export async function wrongAmountList(
                   possible: offered(offersOnce(c.again)),
                   ...sideOf(fyo, sumOf(fyo, c.againBy)),
                 }),
+                ...twiceOpposite(c),
               ]
             : []),
           ...(c.undone.length
@@ -1166,13 +1183,17 @@ export async function wrongAmountList(
                 ...(isStockWrong ? [] : [STOCK_RIGHT_LATER]),
               ]
             : []),
-          fillReturnWords(ENTRIES_OFF, {
-            receipts: fill.receipts,
-            named: by.off.documents.join(', '),
-            entries: named(by.off.entries),
-            ...sideOf(fyo, by.off.amount),
-          }),
-          ...(f.isUnchecked ? [OR_DOCUMENTS, REST_OFF] : []),
+          ...by.off.map((x) =>
+            fillReturnWords(ENTRIES_OFF, {
+              receipts: fill.receipts,
+              named: x.documents.join(', '),
+              entries: named(x.entries),
+              ...sideOf(fyo, x.amount),
+            })
+          ),
+          ...(f.isUnchecked
+            ? [...(by.off.length > 1 ? [] : [OR_DOCUMENTS]), REST_OFF]
+            : []),
         ]),
       });
       continue;
@@ -1337,6 +1358,16 @@ export async function wrongAmountList(
               )
             : []
         ),
+        ...(possible.length && by.opposite.length
+          ? [
+              fillReturnWords(OPPOSITE, {
+                back: named(by.opposite),
+                receipts: [...new Set(possible.map((o) => o.receipt))].join(
+                  ', '
+                ),
+              }),
+            ]
+          : []),
         ...(possible.length
           ? [
               fillReturnWords(NOT_COUNTED, {
@@ -1409,6 +1440,7 @@ export async function wrongAmountList(
                       possible: offered(offersOnce(again)),
                       ...sideOf(fyo, sumOf(fyo, by.againBy.filter(isAnyRight))),
                     }),
+                    ...twiceOpposite(by),
                   ]
                 : []),
               ...(maybeBack.length

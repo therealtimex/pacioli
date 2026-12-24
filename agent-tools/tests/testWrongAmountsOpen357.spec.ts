@@ -568,7 +568,7 @@ test('one line, two receipts: an entry for each', async (t) => {
   const read = async () => {
     const entries = await entriesOnOpenGoods(x.g.fyo, Y27);
     const by = correctedBy(x.g.fyo, both, entries, [both]);
-    return [by.done, by.entries.length, by.off?.amount.float ?? null];
+    return [by.done, by.entries.length, by.off?.[0].amount.float ?? null];
   };
   await x.entry(-30000, Y26, ONE);
   t.deepEqual(await read(), [false, 1, null], 'one isn’t in yet');
@@ -577,6 +577,30 @@ test('one line, two receipts: an entry for each', async (t) => {
   await wrong.cancel();
   await x.entry(-30000, Y26, ONE, 'for PREC-OTHER');
   t.deepEqual(await read(), [true, 2, null], 'both are in');
+});
+
+test('one line, three receipts: two that add up to nothing still wait', async (t) => {
+  const x = await books('FIFO', 0, 3);
+  await x.outAndIn('3389');
+  const [line] = await wrongAmounts(x.g.fyo, Y26);
+  const [open] = line.open;
+  const more = (receipt: string, amount: number) => ({
+    receipt,
+    amount: x.g.fyo.pesa(amount),
+  });
+  const all = {
+    ...line,
+    receipts: [open.receipt, 'PREC-P', 'PREC-Q'],
+    open: [open, more('PREC-P', 5000), more('PREC-Q', -5000)],
+  };
+  await x.entry(-30000, Y26, ONE);
+  const entries = await entriesOnOpenGoods(x.g.fyo, Y27);
+  const by = correctedBy(x.g.fyo, all, entries, [all]);
+  t.equal(by.done, false, 'not all are right');
+  t.deepEqual(
+    by.open.map((o) => o.receipt),
+    ['PREC-P', 'PREC-Q']
+  );
 });
 
 test('357: two goods, one put right in January', async (t) => {

@@ -184,7 +184,8 @@ test('366: two receipts off by the same, one entry without a number', async (t) 
   t.doesNotMatch((await a.list())!.advice!.en, STEP.en);
   // The accountant: it is a's, and b gets its own.
   await b.entry(-30000);
-  t.equal((await b.mine()).state, 'corrected', 'not in twice');
+  // Nobody else can know that: it can be in twice, until it has a's number.
+  t.match((await b.mine()).words.en, /may be in twice/);
   t.deepEqual(offered(await a.mine()), [jv], 'a still has it');
   t.doesNotMatch((await a.mine()).words.en, / fits /, 'and only a');
   await a.entry(-30000);

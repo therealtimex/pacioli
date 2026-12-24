@@ -78,7 +78,7 @@ export async function withEntries(
   const entries = await entriesOnOpenGoods(fyo, toDate);
   const least = 10 ** -decimalsOf(fyo);
   for (const [line, { off, open }] of correctedAll(fyo, lines, entries)) {
-    const amount = off?.amount ?? open[0]?.amount;
+    const amount = off?.[0].amount ?? open[0]?.amount;
     // Each document's amount is rounded.
     const count = line.documents.length + line.returns.length + 1;
     if (amount && amount.abs().float > least * (count + 1))
@@ -101,6 +101,9 @@ export function asLine(x: LeftOpen): WrongAmounts {
     receipts: [x.receipt],
     documents: named(true).sort(),
     returns: named(false),
+    papersOf: [
+      { receipt: x.receipt, documents: x.documents.map((d) => d.name) },
+    ],
     cancelled: [],
     unbilled: [],
     cost: [],
