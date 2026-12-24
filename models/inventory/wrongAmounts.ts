@@ -31,6 +31,12 @@
  * where both give the same.
  *
  * What can't be worked out is said, with its receipt. Read-only.
+ *
+ * Issue 368: which of a receipt's prices went back isn't followed here, but
+ * what the documents left on 3389 is in the ledger (openAfterReturns.ts and
+ * openAfterBills.ts). For
+ * goods at several prices that one counts. Where it is another one, the stock
+ * and the cost worked out here rest on the wrong price, so they aren't given.
  */
 import type { Fyo } from 'fyo';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
@@ -39,6 +45,9 @@ import { organizationTypeOn } from 'models/organizationType';
 import { ModelNameEnum } from 'models/types';
 import { allGoneParts } from './goneGoods';
 import type { GonePart } from './goneGoods';
+import { leftByDocuments } from './openAfterBills';
+import { asLine } from './openAfterReturns';
+import type { LeftOpen } from './openAfterReturns';
 import { receivedNotBilledAccount } from './receiptDiscount';
 import { ValuationMethod } from './types';
 import {
@@ -55,6 +64,7 @@ import {
   near,
   ownerOf,
   placeOf,
+  settleOpen,
 } from './wrongAmountsParts';
 import type {
   InvoiceRead,
@@ -248,7 +258,8 @@ export async function wrongAmounts(
     r.isRight = await isProvenRight(fyo, r, entries, stock, account, toDate);
     if (!r.isRight) r.cant ??= 'returned';
   }
-  return result(fyo, receipts, walked, average, account);
+  const left = await leftByDocuments(fyo, toDate);
+  return result(fyo, receipts, walked, average, account, left);
 }
 
 /**
@@ -342,7 +353,8 @@ function result(
   receipts: Map<string, Receipt>,
   walked: Walked,
   average: boolean,
-  account: string
+  account: string,
+  left: LeftOpen[]
 ): WrongAmounts[] {
   const decimals = decimalsOf(fyo);
   const money = (n: number) => fyo.pesa(n.toFixed(decimals));
@@ -407,6 +419,74 @@ function result(
       return { units, right: its };
     });
   };
+  const said = new Map(left.map((x) => [x.receipt, x]));
+  const saidOf = (r: string) => said.get(r)?.amount?.float;
+  /** `names` of a line by themselves; `isUnchecked`: only what is on 3389. */
+  const partOf = (
+    line: WrongAmounts,
+    names: string[],
+    more: Partial<WrongAmounts>
+  ): WrongAmounts[] => {
+    if (!names.length) return [];
+    const mine = names.map((n) => receipts.get(n)!);
+    const its = names.flatMap((n) => said.get(n) ?? []).map(asLine);
+    return [
+      {
+        ...line,
+        receipts: names,
+        documents: mine
+          .flatMap((r) => [...r.bills, ...r.notes.map((n) => n.name)])
+          .sort(),
+        cancelled: line.cancelled.filter((c) =>
+          mine.some((r) => r.cancelled.includes(c))
+        ),
+        unbilled: line.unbilled.filter((n) => names.includes(n)),
+        years: line.years.filter((y) =>
+          names.some((n) => years.get(n)!.has(y))
+        ),
+        left: names.some((n) => there.has(n)),
+        returns: its.flatMap((x) => x.returns),
+        hasFreeBack: its.some((x) => x.hasFreeBack),
+        byDocuments: names.filter((n) => saidOf(n) !== undefined),
+        ...more,
+      },
+    ];
+  };
+  /** With nothing worked out, the documents still say what is on 3389. */
+  const cantLines = (line: WrongAmounts): WrongAmounts[] => {
+    const known = line.receipts.filter((n) => saidOf(n) !== undefined);
+    if (!known.length) return [line];
+    const rest = line.receipts.filter((n) => !known.includes(n));
+    const open = known.flatMap((n) => asLine(said.get(n)!).open);
+    return [
+      ...partOf(line, known, { cant: null, isUnchecked: true, open }),
+      ...partOf(line, rest, {}),
+    ];
+  };
+  /** `open`: what is on 3389 where the documents say it. */
+  const agreedLines = (
+    line: WrongAmounts,
+    walkedOpen: Map<string, number>,
+    open: Map<string, number>,
+    slack: number
+  ): WrongAmounts[] => {
+    if (!line.receipts.some((n) => said.has(n))) return [line];
+    const waits = line.receipts.filter((n) => said.get(n)?.amount === null);
+    const rest = line.receipts.filter((n) => !waits.includes(n));
+    const isAgreed =
+      !waits.length &&
+      rest.every((n) => Math.abs(walkedOpen.get(n)! - open.get(n)!) <= slack);
+    if (isAgreed) return partOf(line, rest, {});
+    const none = { cost: [], stock: [], moved: [] };
+    const its = rest.flatMap((receipt) => {
+      const n = open.get(receipt)!;
+      return Math.abs(n) > slack ? [{ receipt, amount: money(n) }] : [];
+    });
+    return [
+      ...partOf(line, waits, { ...none, open: [], cant: 'waits' }),
+      ...partOf(line, rest, { ...none, open: its, isUnchecked: true }),
+    ];
+  };
   const out: WrongAmounts[] = [];
   for (const top of receipts.keys()) {
     if (root(top) !== top) continue;
@@ -434,17 +514,21 @@ function result(
         .filter(Boolean)
         .sort(),
       left: mine.some((r) => there.has(r.name)),
+      byDocuments: [],
+      returns: [],
+      isUnchecked: false,
+      hasFreeBack: false,
     };
     if (mine.every((r) => r.isRight)) continue;
     // Beside one that is right, the walk's amounts aren't for all of them.
     if (mine.some((r) => r.isRight)) line.cant ??= 'returned';
     if (line.cant) {
-      out.push(line);
+      out.push(...cantLines(line));
       continue;
     }
     const byDay = offBy(mine, (r) => r.right, slack, account);
     if (Math.abs(byDay.sum) > slack) {
-      out.push({ ...line, cant: 'unclear' });
+      out.push(...cantLines({ ...line, cant: 'unclear' }));
       continue;
     }
     const isUneven = average && mine.some((r) => hasUnevenBills(r, least));
@@ -456,7 +540,7 @@ function result(
       Math.abs(whole.sum) > slack ||
       !isSame(byDay, whole, slack)
     ) {
-      out.push({ ...line, cant: 'twoAverages' });
+      out.push(...cantLines({ ...line, cant: 'twoAverages' }));
       continue;
     }
     for (const [k, n] of byDay.cost) {
@@ -482,7 +566,8 @@ function result(
     }
     for (const [receipt, n] of byDay.open)
       if (Math.abs(n) > slack) line.open.push({ receipt, amount: money(n) });
-    out.push(line);
+    const { open } = offBy(mine, (r) => r.right, slack, account, saidOf);
+    out.push(...agreedLines(line, byDay.open, open, slack));
   }
   return out;
 }
@@ -561,30 +646,21 @@ function foldOpen(
     cost.delete(k);
   }
   if (!rest) return;
-  const inAll = [...open.values()].reduce((a, n) => a + n, rest);
-  if (Math.abs(inAll) <= slack) {
-    for (const receipt of open.keys()) open.set(receipt, 0);
-    rest = inAll;
-  }
-  for (const [receipt, n] of open) {
-    if (n * rest >= 0) continue;
-    const taken = Math.abs(n) < Math.abs(rest) ? -n : rest;
-    open.set(receipt, n + taken);
-    rest -= taken;
-  }
+  rest = settleOpen(open, rest, slack);
   const [first] = open.keys();
   if (rest) add(open, first, rest);
 }
 
 /**
  * Booked less what is right, for these receipts together. `account`: 3389,
- * null where only the stock is asked.
+ * null where only the stock is asked. `saidOf`: what counts on 3389 instead.
  */
 function offBy(
   receipts: Receipt[],
   rightOf: (r: Receipt) => Right,
   slack: number,
-  account: string | null
+  account: string | null,
+  saidOf: (receipt: string) => number | undefined = () => undefined
 ): Off {
   const cost = new Map<string, number>();
   const stock: Off['stock'] = new Map();
@@ -603,7 +679,7 @@ function offBy(
         has: at.has + (r.booked.get(k) ?? 0),
       });
     }
-    open.set(r.name, r.open - r.rightOpen);
+    open.set(r.name, saidOf(r.name) ?? r.open - r.rightOpen);
   }
   if (account) foldOpen(cost, open, account, slack);
   const all = [

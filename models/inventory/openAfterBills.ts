@@ -15,18 +15,53 @@
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
-import { leftOpen } from './openAfterReturns';
-import type { OpenAfterReturn } from './openAfterReturns';
+import {
+  countGoods,
+  leftAfterReturns,
+  leftOn,
+  withEntries,
+} from './openAfterReturns';
+import type { LeftOpen, OpenAfterReturn } from './openAfterReturns';
 import { openAtPrices, receivedNotBilledAccount } from './receiptDiscount';
-import { entriesOnOpenGoods } from './wrongAmountsCorrected';
 
 type Row = Record<string, string | number | null>;
 const { PurchaseReceipt, PurchaseInvoice } = ModelNameEnum;
 
+type AfterBills = LeftOpen & { isBack: boolean };
+
+/** With what the accountant's entries took off it; those with nothing aren't. */
 export async function openAfterBills(
   fyo: Fyo,
   toDate: string
 ): Promise<(OpenAfterReturn & { isBack: boolean })[]> {
+  const all = await leftAfterBills(fyo, toDate);
+  const back = all.filter((x) => x.isBack).map((x) => x.receipt);
+  return (await withEntries(fyo, toDate, all)).map((x) => ({
+    ...x,
+    isBack: back.includes(x.receipt),
+  }));
+}
+
+/**
+ * Issue 368: each receipt whose goods at several prices went back, with what
+ * its documents left on the account. Null when neither reading can tell it,
+ * or a document is still to come.
+ */
+export async function leftByDocuments(
+  fyo: Fyo,
+  toDate: string
+): Promise<LeftOpen[]> {
+  const all = await leftAfterReturns(fyo, toDate);
+  if (all.every((x) => x.amount)) return all;
+  const bills = await leftAfterBills(fyo, toDate);
+  return all.map((x) => {
+    const its = bills.find((b) => b.receipt === x.receipt);
+    if (x.amount || x.isToCome || !its) return x;
+    return { ...x, amount: its.amount, withGoods: its.withGoods };
+  });
+}
+
+async function leftAfterBills(fyo: Fyo, toDate: string): Promise<AfterBills[]> {
   const account = receivedNotBilledAccount(fyo);
   if (!account) return [];
   const day = (r: Row) => storedCalendarDate(r.date as string) ?? '';
@@ -61,8 +96,7 @@ export async function openAfterBills(
   const mixed = names.filter(isMixed);
   if (!mixed.length) return [];
   const receipts = await live(PurchaseReceipt, { name: ['in', mixed] });
-  const entries = await entriesOnOpenGoods(fyo, toDate);
-  const out: Awaited<ReturnType<typeof openAfterBills>> = [];
+  const out: AfterBills[] = [];
   for (const r of receipts) {
     const receipt = String(r.name);
     const mine = (
@@ -87,8 +121,10 @@ export async function openAfterBills(
     const documents = papers.flatMap((p) =>
       p.rows.map((x) => ({ schemaName: p.schemaName, name: String(x.name) }))
     );
-    const amount = await leftOpen(fyo, account, documents, entries);
-    if (!amount) continue;
+    const amount = await leftOn(fyo, account, documents);
+    const isBack = papers[1].rows.length > 0;
+    // Nothing left is an answer only where goods went back.
+    if (amount.isZero() && !isBack) continue;
     const goods = goodsOf(receipt);
     let isDone = true;
     for (const key of goods.keys()) {
@@ -106,8 +142,12 @@ export async function openAfterBills(
       items: [...new Set(several.map(([k]) => k.split('\u0000')[0]))].sort(),
       documents: documents.slice(1),
       amount,
-      isBack: papers[1].rows.length > 0,
+      withGoods: amount,
+      isToCome: false,
+      hasFreeBack: false,
+      isBack,
     });
   }
+  await countGoods(fyo, account, toDate, out);
   return out.sort((a, b) => (a.date + a.receipt < b.date + b.receipt ? -1 : 1));
 }

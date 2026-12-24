@@ -9,6 +9,9 @@
  * or the debit note. An entry of the same amount without a number may be the
  * correction, so it is only offered, and nobody is asked for another one
  * before a person has looked.
+ *
+ * Issue 368: where the documents say what is on 3389 (`byDocuments`), those
+ * entries count too when nothing is off there: they may have put it off.
  */
 import type { Fyo } from 'fyo';
 import { AccountRootTypeEnum } from 'models/baseModels/Account/types';
@@ -307,7 +310,11 @@ function ofLine(
   const money = (n: number) => fyo.pesa(n.toFixed(decimals));
   const has = (e: Entry, documents: string[]) =>
     documents.some((d) => namesDocument(e.text, d));
-  const papers = (l: WrongAmounts) => [...l.documents, ...l.cancelled];
+  const papers = (l: WrongAmounts) => [
+    ...l.documents,
+    ...l.cancelled,
+    ...l.returns,
+  ];
   const others = all.filter(
     (l) => !l.receipts.some((r) => line.receipts.includes(r))
   );
@@ -324,7 +331,8 @@ function ofLine(
   const on = (e: Entry, a: string) => e.net.get(a) ?? 0;
   const sumOn = (of: Entry[], a: string) =>
     of.reduce((n, e) => n + on(e, a), 0);
-  const totalWith = (of: Entry[]) => {
+  const totalWith = (of: Entry[]): [string, number][] => {
+    if (line.isUnchecked) return [];
     const costsOf = of.flatMap((e) => [...e.costs]);
     return [...new Set([...costs.keys(), ...costsOf])]
       .filter((a) => a !== account)
@@ -347,8 +355,9 @@ function ofLine(
 
   const free = entries.filter((e) => !isOthers(e));
   // Without an amount on 3389 there, only what moves between costs counts.
+  const isAsked = line.open.length > 0 || line.byDocuments.length > 0;
   let its = free.filter(
-    (e) => has(e, own) && (line.open.length > 0 || e.costs.size === e.net.size)
+    (e) => has(e, own) && (isAsked || e.costs.size === e.net.size)
   );
   // Only by a bill that another line has too: one for each receipt.
   const isOn = (e: Entry) => !isZero(on(e, account));
@@ -359,7 +368,9 @@ function ofLine(
           !its.includes(x) &&
           has(x, shared) &&
           fitsOpen(x, amount.float) &&
-          (line.stock.length || othersOf(x).every(([a]) => costs.has(a)))
+          (line.stock.length ||
+            line.isUnchecked ||
+            othersOf(x).every(([a]) => costs.has(a)))
       );
       if (e) its = [...its, e];
     }
@@ -402,6 +413,7 @@ function ofLine(
   out.total = shownWith(its);
   out.elsewhere = [...new Set(its.flatMap((e) => [...e.net.keys()]))].filter(
     (a) =>
+      !line.isUnchecked &&
       a !== account &&
       !its.some((e) => e.costs.has(a)) &&
       !isZero(sumOn(its, a))
@@ -417,6 +429,7 @@ function ofLine(
     (moves.length > 0 || !line.open.length) &&
     isZero(off) &&
     !line.stock.length &&
+    !line.isUnchecked &&
     !totalWith(its).some(([a]) => costs.has(a));
   if (isOff)
     out.off = {
@@ -473,6 +486,7 @@ function ofLine(
     }
   const isRightWith = (e: Entry) =>
     !line.stock.length &&
+    !line.isUnchecked &&
     isZero(off + on(e, account)) &&
     !totalWith([...its, e]).length;
   for (const { receipt, amount } of line.open)

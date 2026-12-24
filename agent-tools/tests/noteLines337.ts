@@ -101,8 +101,13 @@ export const start = async (lines: Line[], isSerial = false) => {
     await note.submit();
     return note as Doc;
   };
+  // Issue 368: 3389 is right and the rest can't be told: no amount is named.
   const named = async (toDate?: string) =>
-    (await wrongAmounts(g.fyo, toDate)).map((w) => w.cant ?? 'amounts');
+    (await wrongAmounts(g.fyo, toDate)).map(
+      (w) =>
+        w.cant ??
+        (w.isUnchecked && !w.open.length ? 'open is right' : 'amounts')
+    );
   /** `units` made into one of other goods, worth `rate`. */
   const make = async (units: number, rate: number) => {
     const other = (await g.item()) as string;

@@ -23,6 +23,8 @@ export type CantTell =
   | 'twoAverages'
   /** A bill at another price than its receipt, after a cancelled one. */
   | 'price'
+  /** Issue 368: goods at several prices went back, and a document is to come. */
+  | 'waits'
   /** The places don't add up to the bill's part. */
   | 'unclear';
 
@@ -64,6 +66,17 @@ export interface WrongAmounts {
   years: string[];
   /** Whether goods of its receipts are still there. */
   left: boolean;
+  /**
+   * Issue 368: receipts whose goods at several prices went back. For these
+   * `open` is what the documents left on 3389; none there means nothing.
+   */
+  byDocuments: string[];
+  /** Then their goods returns, which an entry can name. */
+  returns: string[];
+  /** The documents say something else than the walk: no stock, no cost. */
+  isUnchecked: boolean;
+  /** Free goods went back, and no debit note has them. */
+  hasFreeBack: boolean;
 }
 
 export const near = (n: number) => Math.round(n * 1e6) / 1e6;
@@ -205,6 +218,29 @@ export const isEarlier = (
 
 /** The receipt that a unit's part of the bills is counted for. */
 export const ownerOf = (p: Piece) => p.owner ?? p.receipt;
+
+/**
+ * Takes `rest` off what is open the other way round, by receipt; none is open
+ * when together they are nothing. Gives what is then left of it.
+ */
+export function settleOpen(
+  open: Map<string, number>,
+  rest: number,
+  slack: number
+): number {
+  const inAll = [...open.values()].reduce((a, n) => a + n, rest);
+  if (Math.abs(inAll) <= slack) {
+    for (const receipt of open.keys()) open.set(receipt, 0);
+    rest = inAll;
+  }
+  for (const [receipt, n] of open) {
+    if (n * rest >= 0) continue;
+    const taken = Math.abs(n) < Math.abs(rest) ? -n : rest;
+    open.set(receipt, n + taken);
+    rest -= taken;
+  }
+  return rest;
+}
 
 /** The first `units` of `pieces`, taken off them. */
 export function take(

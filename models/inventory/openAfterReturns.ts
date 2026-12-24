@@ -15,7 +15,9 @@ import type { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
 import { receivedNotBilledAccount } from './receiptDiscount';
 import { decimalsOf } from './valuation';
-import { entriesOnOpenGoods, namesDocument } from './wrongAmountsCorrected';
+import { correctedAll, entriesOnOpenGoods } from './wrongAmountsCorrected';
+import { settleOpen } from './wrongAmountsParts';
+import type { WrongAmounts } from './wrongAmountsParts';
 
 export interface OpenAfterReturn {
   receipt: string;
@@ -29,15 +31,98 @@ export interface OpenAfterReturn {
   amount: Money;
 }
 
+/**
+ * What the documents of a receipt left on the account, before any entry of an
+ * accountant's (issue 368).
+ */
+export interface LeftOpen extends Omit<OpenAfterReturn, 'amount'> {
+  /** Null while a document is still to come, or a bill has another price. */
+  amount: Money | null;
+  /** As many units as billed, but not at each price: a document is to come. */
+  isToCome: boolean;
+  /** The same with goods that went out and in with it as the other account. */
+  withGoods: Money | null;
+  /** Free goods went back, and no debit note has them. */
+  hasFreeBack: boolean;
+}
+
 type Row = Record<string, string | number | null>;
 
 const near = (n: number) => Math.round(n * 1e6) / 1e6;
 const keyOf = (r: Row) => `${String(r.item)}\u0000${String(r.batch ?? '')}`;
 
+/** With what the accountant's entries took off it; those with nothing aren't. */
 export async function openAfterReturns(
   fyo: Fyo,
   toDate: string
 ): Promise<OpenAfterReturn[]> {
+  return withEntries(fyo, toDate, await leftAfterReturns(fyo, toDate));
+}
+
+/**
+ * What is left with the accountant's entries, by one rule for all lists
+ * (wrongAmountsCorrected.ts). Not there: nothing, or it can't be told.
+ */
+export async function withEntries(
+  fyo: Fyo,
+  toDate: string,
+  all: LeftOpen[]
+): Promise<OpenAfterReturn[]> {
+  const left = new Map<string, Money>();
+  const lines = all.flatMap((x) => (x.withGoods ? [asLine(x)] : []));
+  if (!lines.length) return [];
+  const entries = await entriesOnOpenGoods(fyo, toDate);
+  const least = 10 ** -decimalsOf(fyo);
+  for (const [line, { off, open }] of correctedAll(fyo, lines, entries)) {
+    const amount = off?.amount ?? open[0]?.amount;
+    // Each document's amount is rounded.
+    const count = line.documents.length + line.returns.length + 1;
+    if (amount && amount.abs().float > least * (count + 1))
+      left.set(line.receipts[0], amount);
+  }
+  return all.flatMap((x) => {
+    const amount = left.get(x.receipt);
+    const { receipt, date, party, items, documents } = x;
+    return amount ? [{ receipt, date, party, items, documents, amount }] : [];
+  });
+}
+
+/** A line of its own, with nothing known of the stock and the cost. */
+export function asLine(x: LeftOpen): WrongAmounts {
+  const named = (is: boolean) =>
+    x.documents
+      .filter((d) => (d.schemaName === ModelNameEnum.PurchaseInvoice) === is)
+      .map((d) => d.name);
+  return {
+    receipts: [x.receipt],
+    documents: named(true).sort(),
+    returns: named(false),
+    cancelled: [],
+    unbilled: [],
+    cost: [],
+    stock: [],
+    open:
+      x.withGoods && !x.withGoods.isZero()
+        ? [{ receipt: x.receipt, amount: x.withGoods }]
+        : [],
+    cant: null,
+    moved: [],
+    years: [],
+    left: false,
+    byDocuments: [x.receipt],
+    isUnchecked: true,
+    hasFreeBack: x.hasFreeBack,
+  };
+}
+
+/**
+ * Each receipt whose goods at several prices went back, by day, with what its
+ * documents left on the account: 0 too, and null when it can't be told yet.
+ */
+export async function leftAfterReturns(
+  fyo: Fyo,
+  toDate: string
+): Promise<LeftOpen[]> {
   const account = receivedNotBilledAccount(fyo);
   if (!account) return [];
   const { PurchaseReceipt, PurchaseInvoice } = ModelNameEnum;
@@ -87,10 +172,11 @@ export async function openAfterReturns(
         (r) => !r.returnAgainst && !bills.some((b) => b.name === r.name)
       )
     );
-  if (!bills.length) return [];
-  const notes = await live(PurchaseInvoice, {
-    returnAgainst: ['in', bills.map((r) => String(r.name))],
-  });
+  const notes = bills.length
+    ? await live(PurchaseInvoice, {
+        returnAgainst: ['in', bills.map((r) => String(r.name))],
+      })
+    : [];
   const sent = await linesOf(ModelNameEnum.PurchaseReceiptItem, back);
   const invoiced = await linesOf(
     ModelNameEnum.PurchaseInvoiceItem,
@@ -98,8 +184,24 @@ export async function openAfterReturns(
     { account }
   );
   const least = 10 ** -decimalsOf(fyo);
-  const entries = await entriesOnOpenGoods(fyo, toDate);
-  const out: OpenAfterReturn[] = [];
+  const rates = new Map(
+    bills.length
+      ? (
+          (await fyo.db.getAllRaw(PurchaseInvoice, {
+            fields: ['name', 'exchangeRate'],
+            filters: {
+              name: ['in', [...bills, ...notes].map((x) => String(x.name))],
+            },
+          })) as Row[]
+        ).map((x) => [x.name, Number(x.exchangeRate ?? 1) || 1])
+      : []
+  );
+  /** Whether a line is at `price`, in the books' currency. */
+  const isAt = (l: Row, price: number) =>
+    Math.abs(Number(l.rate ?? 0) * (rates.get(l.parent) ?? 1) - price) *
+      Math.abs(Number(l.quantity ?? 0)) <=
+    least;
+  const out: LeftOpen[] = [];
   for (const r of mixed) {
     const mine = {
       back: back.filter((x) => x.returnAgainst === r.name),
@@ -110,18 +212,16 @@ export async function openAfterReturns(
     const its = notes.filter((n) =>
       mine.bills.some((b) => b.name === n.returnAgainst)
     );
-    if (!mine.bills.length) continue;
-    const units = (rows: Row[], of: Row[], key: string, isPaid = false) =>
-      near(
-        rows
-          .filter(
-            (l) =>
-              of.some((x) => x.name === l.parent) &&
-              keyOf(l) === key &&
-              (!isPaid || Number(l.rate ?? 0) !== 0)
-          )
-          .reduce((a, l) => a + Math.abs(Number(l.quantity ?? 0)), 0)
+    const linesIn = (rows: Row[], of: Row[], key: string, isPaid = false) =>
+      rows.filter(
+        (l) =>
+          of.some((x) => x.name === l.parent) &&
+          keyOf(l) === key &&
+          (!isPaid || Number(l.rate ?? 0) !== 0)
       );
+    const sum = (rows: Row[]) =>
+      near(rows.reduce((a, l) => a + Math.abs(Number(l.quantity ?? 0)), 0));
+    const units = (...of: Parameters<typeof linesIn>) => sum(linesIn(...of));
     const keys = new Set(
       [...came, ...invoiced]
         .filter((l) => [r, ...mine.bills].some((x) => x.name === l.parent))
@@ -139,13 +239,40 @@ export async function openAfterReturns(
           )
       )
     );
-    if (!isClosed) continue;
     const prices = pricesOf(came, r);
     const items = [...prices.keys()].filter(
       (key) => units(sent, mine.back, key) > 0
     );
     if (!items.length) continue;
-    if (!(await isAtPrices(mine.bills))) continue;
+    // 5 billed and 5 kept can be other ones: those billed went back, and their
+    // debit note and the bill for the rest are still to come.
+    const isToCome = [...prices].some(([key, its_]) => {
+      const isAllIn = [false, true].some(
+        (isPaid) =>
+          units(came, [r], key, isPaid) ===
+            units(invoiced, mine.bills, key, isPaid) &&
+          units(sent, mine.back, key, isPaid) ===
+            units(invoiced, its, key, isPaid)
+      );
+      if (isAllIn) return false;
+      const papers = [
+        linesIn(came, [r], key, true),
+        linesIn(sent, mine.back, key, true),
+        linesIn(invoiced, mine.bills, key, true),
+        linesIn(invoiced, its, key, true),
+      ];
+      const paid = [...its_].filter((price) => price);
+      if (!papers.flat().every((l) => paid.some((p) => isAt(l, p))))
+        return false;
+      return paid.some((p) => {
+        const [got, back_, billed, noted] = papers.map((ls) =>
+          sum(ls.filter((l) => isAt(l, p)))
+        );
+        return near(got - back_) !== near(billed - noted);
+      });
+    });
+    const isTold =
+      mine.bills.length > 0 && isClosed && !isToCome && isAtPrices(mine.bills);
     const papers = [
       { schemaName: PurchaseReceipt, name: String(r.name) },
       ...mine.back.map((x) => ({
@@ -157,8 +284,7 @@ export async function openAfterReturns(
         name: String(x.name),
       })),
     ];
-    const amount = await leftOpen(fyo, account, papers, entries);
-    if (!amount) continue;
+    const amount = isTold ? await leftOn(fyo, account, papers) : null;
     out.push({
       receipt: String(r.name),
       date: day(r),
@@ -166,49 +292,106 @@ export async function openAfterReturns(
       items: [...new Set(items.map((key) => key.split('\u0000')[0]))].sort(),
       documents: papers.slice(1),
       amount,
+      withGoods: amount,
+      isToCome,
+      hasFreeBack: items.some((key) => {
+        const free = (rows: Row[], of: Row[]) =>
+          near(units(rows, of, key) - units(rows, of, key, true));
+        return free(sent, mine.back) > free(invoiced, its);
+      }),
     });
   }
+  await countGoods(fyo, account, toDate, out);
   return out.sort((a, b) => (a.date + a.receipt < b.date + b.receipt ? -1 : 1));
 
   /** Whether each line of these bills is at a price of the receipt's. */
-  async function isAtPrices(of: Row[]): Promise<boolean> {
-    for (const b of of) {
-      const rate = Number(
-        (await fyo.getValue(PurchaseInvoice, String(b.name), 'exchangeRate')) ??
-          1
-      );
+  function isAtPrices(of: Row[]): boolean {
+    return of.every((b) => {
       const receipt = receipts.find(
         (r) => r.name === b.backReference || r.backReference === b.name
       )!;
-      for (const l of invoiced.filter((x) => x.parent === b.name)) {
-        const price = Number(l.rate ?? 0) * (rate || 1);
-        const isIts = came.some(
-          (c) =>
-            c.parent === receipt.name &&
-            keyOf(c) === keyOf(l) &&
-            Math.abs(Number(c.rate ?? 0) - price) *
-              Math.abs(Number(l.quantity ?? 0)) <=
-              least
+      return invoiced
+        .filter((l) => l.parent === b.name)
+        .every((l) =>
+          came.some(
+            (c) =>
+              c.parent === receipt.name &&
+              keyOf(c) === keyOf(l) &&
+              isAt(l, Number(c.rate ?? 0))
+          )
         );
-        if (!isIts) return false;
-      }
-    }
-    return true;
+    });
   }
 }
 
-type Paper = OpenAfterReturn['documents'][number];
-
 /**
- * What these documents left on `account`, less what an accountant's entries
- * with one of their numbers took off it; null when nothing.
+ * Issue 357: goods that went out and in again with `account` as the other one,
+ * to put their value right, put the difference there. They don't say of which
+ * receipt they are, so it goes against what is open the other way round.
  */
-export async function leftOpen(
+export async function countGoods(
   fyo: Fyo,
   account: string,
-  papers: Paper[],
-  entries: Awaited<ReturnType<typeof entriesOnOpenGoods>>
-): Promise<Money | null> {
+  toDate: string,
+  all: LeftOpen[]
+): Promise<void> {
+  const off = all.filter((x) => x.amount && !x.amount.isZero());
+  const items = [...new Set(off.flatMap((x) => x.items))];
+  if (!items.length) return;
+  const lines = (await fyo.db.getAllRaw(ModelNameEnum.StockMovementItem, {
+    fields: ['parent', 'item'],
+    filters: { account, item: ['in', items] },
+  })) as Row[];
+  if (!lines.length) return;
+  const moves = (
+    (await fyo.db.getAllRaw(ModelNameEnum.StockMovement, {
+      fields: ['name', 'date'],
+      filters: {
+        name: ['in', [...new Set(lines.map((l) => String(l.parent)))]],
+        submitted: true,
+        cancelled: false,
+      },
+    })) as Row[]
+  ).filter((m) => (storedCalendarDate(m.date as string) ?? '') <= toDate);
+  const entries = moves.length
+    ? ((await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+        fields: ['item', 'quantity', 'value', 'referenceName'],
+        filters: {
+          referenceType: ModelNameEnum.StockMovement,
+          referenceName: ['in', moves.map((m) => String(m.name))],
+          item: ['in', items],
+        },
+      })) as Row[])
+    : [];
+  const decimals = decimalsOf(fyo);
+  for (const item of items) {
+    const its = entries.filter(
+      (e) =>
+        e.item === item &&
+        lines.some((l) => l.item === item && l.parent === e.referenceName)
+    );
+    // Goods that only came or went are for something else.
+    if (!its.length || near(its.reduce((a, e) => a + Number(e.quantity), 0)))
+      continue;
+    const mine = off.filter((x) => x.items.includes(item));
+    const open = new Map(mine.map((x) => [x.receipt, x.withGoods!.float]));
+    const slack = 10 ** -decimals * (its.length + mine.length + 1);
+    settleOpen(open, -its.reduce((a, e) => a + Number(e.value), 0), slack);
+    for (const x of mine) {
+      const left = open.get(x.receipt)!;
+      x.withGoods = fyo.pesa(
+        Math.abs(left) <= slack ? 0 : left.toFixed(decimals)
+      );
+    }
+  }
+}
+
+/** What these documents left on `account`; 0 for a difference of rounding. */
+export async function leftOn(
+  fyo: Fyo,
+  account: string,
+  papers: OpenAfterReturn['documents']
+): Promise<Money> {
   const rows = (
     (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
       fields: ['debit', 'credit', 'referenceType', 'referenceName'],
@@ -227,12 +410,9 @@ export async function leftOpen(
     (a, x) => a + Number(x.debit ?? 0) - Number(x.credit ?? 0),
     0
   );
-  const taken = entries
-    .filter((e) => papers.some((p) => namesDocument(e.text, p.name)))
-    .reduce((a, e) => a + (e.net.get(account) ?? 0), 0);
-  const least = 10 ** -decimalsOf(fyo);
-  if (Math.abs(open + taken) <= least * (rows.length + 1)) return null;
-  return fyo.pesa((open + taken).toFixed(decimalsOf(fyo)));
+  const decimals = decimalsOf(fyo);
+  if (Math.abs(open) <= 10 ** -decimals * (rows.length + 1)) return fyo.pesa(0);
+  return fyo.pesa(open.toFixed(decimals));
 }
 
 /** The goods that a receipt has at more than one price. */
