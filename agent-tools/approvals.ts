@@ -988,6 +988,12 @@ export interface ApprovalRecord {
    * before #95, all with the owner key.
    */
   approverCredential: string | null;
+  /**
+   * Issue 359: the version of the approval rules it was judged under, and
+   * that version's hash; both signed. Null without rules.
+   */
+  rulesVersion: number | null;
+  rulesHash: string | null;
   decisionReason: string | null;
   decidedAt: string | null;
   signature: string | null;
@@ -1053,6 +1059,8 @@ function rowToApproval(row: Record<string, unknown>): ApprovalRecord {
     approverId: (row.approverId as string) || null,
     approverKind: (row.approverKind as ApproverKind) || null,
     approverCredential: (row.approverCredential as string) || null,
+    rulesVersion: (row.rulesVersion as number) || null,
+    rulesHash: (row.rulesHash as string) || null,
     decisionReason: (row.decisionReason as string) || null,
     decidedAt: toISO(row.decidedAt),
     signature: (row.signature as string) || null,
@@ -1168,6 +1176,8 @@ function signaturePayload(a: {
   posting?: PostingLine[] | null;
   approverCredential?: string | null;
   draftedFor?: string | null;
+  rulesVersion?: number | null;
+  rulesHash?: string | null;
 }) {
   const postingHash = postingHashOf(a.posting ?? null);
   // #95: the credential that decided, when one was recorded; a row decided
@@ -1182,6 +1192,9 @@ function signaturePayload(a: {
     ...(a.draftedFor && !a.draftedBy
       ? { draftedFor: a.draftedFor, selfApproved: a.selfApproved === true }
       : {}),
+    // Issue 359: the approval rules it was judged under; a row without them
+    // signs byte for byte as before.
+    ...rulesSigned(a),
   };
   if (a.draftedBy) {
     return canonical({
@@ -1215,6 +1228,15 @@ function signaturePayload(a: {
     ...signedPosting,
   });
 }
+
+/** Issue 359: what a decision signs of the rules; nothing without any. */
+export const rulesSigned = (a: {
+  rulesVersion?: number | null;
+  rulesHash?: string | null;
+}) =>
+  a.rulesVersion || a.rulesHash
+    ? { rulesVersion: a.rulesVersion ?? null, rulesHash: a.rulesHash ?? null }
+    : {};
 
 function sign(token: string, a: Parameters<typeof signaturePayload>[0]) {
   return createHmac('sha256', token).update(signaturePayload(a)).digest('hex');

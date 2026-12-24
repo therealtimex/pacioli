@@ -58,6 +58,7 @@ import {
   unbalancedWords,
   keyIdFor,
   signatureCheckOf,
+  rulesSigned,
   signatureValidOf,
   uncheckable,
   loadProjected,
@@ -315,6 +316,12 @@ export interface BatchRecord {
   approverKind: ApproverKind | null;
   /** #95: the credential that decided (`owner` or `APC-…`); signed. */
   approverCredential: string | null;
+  /**
+   * Issue 359: the version of the approval rules it was judged under, and
+   * that version's hash; both signed. Null without rules.
+   */
+  rulesVersion: number | null;
+  rulesHash: string | null;
   decisionReason: string | null;
   decidedAt: string | null;
   signature: string | null;
@@ -622,13 +629,21 @@ function signedPayload(b: BatchRecord): string {
     b.draftedFor && !b.draftedBy
       ? { draftedFor: b.draftedFor, selfApproved: b.selfApproved === true }
       : {};
-  if (!b.approverCredential && !Object.keys(forWhom).length) return base;
+  // Issue 359: the approval rules it was judged under, when there were any.
+  const rules = rulesSigned(b);
+  if (
+    !b.approverCredential &&
+    !Object.keys(forWhom).length &&
+    !Object.keys(rules).length
+  )
+    return base;
   return canonical({
     ...(JSON.parse(base) as Record<string, unknown>),
     ...(b.approverCredential
       ? { approverCredential: b.approverCredential }
       : {}),
     ...forWhom,
+    ...rules,
   });
 }
 
@@ -681,6 +696,8 @@ function rowToBatch(row: Record<string, unknown>): BatchRecord {
     approverId: (row.approverId as string) || null,
     approverKind: (row.approverKind as ApproverKind) || null,
     approverCredential: (row.approverCredential as string) || null,
+    rulesVersion: (row.rulesVersion as number) || null,
+    rulesHash: (row.rulesHash as string) || null,
     decisionReason: (row.decisionReason as string) || null,
     decidedAt: toISO(row.decidedAt),
     signature: (row.signature as string) || null,

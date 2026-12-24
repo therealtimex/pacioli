@@ -25,6 +25,7 @@
  * security boundary against the token holder.
  */
 import { AsyncLocalStorage } from 'async_hooks';
+import { createHmac, timingSafeEqual } from 'crypto';
 import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import {
@@ -40,12 +41,14 @@ import {
 import { moneyString } from 'models/posting/postingContent';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
+import { keyIdFor } from './approvals';
 import { AgentToolError } from './errors';
 import {
   credentialNameOf,
   livePersonNames,
   loadPersonCredentials,
 } from './personCredential';
+import { canonical } from './store';
 
 export type PostingOrigin = 'agent' | 'approver';
 
@@ -233,7 +236,7 @@ export interface ApproverActionRecord {
   at: string | null;
 }
 
-async function nextActionId(fyo: Fyo): Promise<string> {
+export async function nextActionId(fyo: Fyo): Promise<string> {
   const rows = (await fyo.db.getAllRaw(APPROVER_ACTION, {
     fields: ['name'],
   })) as { name: string }[];
@@ -244,11 +247,84 @@ async function nextActionId(fyo: Fyo): Promise<string> {
   return `APA-${String(max + 1).padStart(4, '0')}`;
 }
 
+/** Issue 359: a change of the approval rules is recorded and signed. */
+export interface ActionSigning {
+  id: string;
+  token: string;
+  rulesVersion: number;
+  rulesHash: string;
+}
+
+interface ActionContent {
+  id: string;
+  action: string;
+  approverId: string;
+  approverKind: string;
+  reason: string;
+  /** As stored: JSON. */
+  detail: string;
+  rulesVersion: number;
+  rulesHash: string;
+  keyId: string;
+}
+
+function signedAction(token: string, a: ActionContent) {
+  const { rulesVersion, rulesHash, keyId } = a;
+  const signature = createHmac('sha256', token)
+    .update(
+      canonical({
+        v: 'action-1',
+        id: a.id,
+        action: a.action,
+        approverId: a.approverId,
+        approverKind: a.approverKind,
+        reason: a.reason,
+        detail: a.detail,
+        rulesVersion,
+        rulesHash,
+        keyId,
+      })
+    )
+    .digest('hex');
+  return { rulesVersion, rulesHash, keyId, signature };
+}
+
+/** Whether `token` signed this recorded action; false for an unsigned one. */
+export async function approverActionVerifies(
+  fyo: Fyo,
+  token: string,
+  id: string
+): Promise<boolean> {
+  const [row] = (await fyo.db.getAllRaw(APPROVER_ACTION, {
+    fields: [
+      'action',
+      'approverId',
+      'approverKind',
+      'reason',
+      'detail',
+      'rulesVersion',
+      'rulesHash',
+      'keyId',
+      'signature',
+    ],
+    filters: { name: id },
+  })) as (Omit<ActionContent, 'id'> & { signature: unknown })[];
+  if (typeof row?.signature !== 'string') return false;
+  const expected = signedAction(token, { ...row, id }).signature;
+  const given = Buffer.from(row.signature);
+  return (
+    given.length === expected.length &&
+    timingSafeEqual(Buffer.from(expected), given)
+  );
+}
+
 export async function recordApproverAction(
   fyo: Fyo,
-  args: Omit<ApproverActionRecord, 'id' | 'at'>
+  args: Omit<ApproverActionRecord, 'id' | 'at'>,
+  signing?: ActionSigning
 ): Promise<string> {
-  const id = await nextActionId(fyo);
+  const id = signing?.id ?? (await nextActionId(fyo));
+  const detail = JSON.stringify(args.detail);
   await fyo.doc
     .getNewDoc(
       APPROVER_ACTION,
@@ -258,7 +334,17 @@ export async function recordApproverAction(
         approverId: args.approverId,
         approverKind: args.approverKind,
         reason: args.reason,
-        detail: JSON.stringify(args.detail),
+        detail,
+        ...(signing
+          ? signedAction(signing.token, {
+              ...args,
+              id,
+              detail,
+              rulesVersion: signing.rulesVersion,
+              rulesHash: signing.rulesHash,
+              keyId: keyIdFor(signing.token),
+            })
+          : {}),
       } as DocValueMap,
       false
     )

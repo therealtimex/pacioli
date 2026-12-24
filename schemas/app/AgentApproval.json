@@ -218,6 +218,18 @@
       "label": "Distribution checks (shown, not signed)",
       "fieldtype": "Text",
       "readOnly": true
+    },
+    {
+      "fieldname": "rulesVersion",
+      "label": "Approval Rules Version",
+      "fieldtype": "Int",
+      "readOnly": true
+    },
+    {
+      "fieldname": "rulesHash",
+      "label": "Approval Rules Hash",
+      "fieldtype": "Data",
+      "readOnly": true
     }
   ],
   "quickEditFields": [

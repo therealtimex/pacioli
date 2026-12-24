@@ -1,0 +1,104 @@
+{
+  "name": "ApprovalRuleSet",
+  "label": "Approval Rules",
+  "naming": "manual",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Id",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "version",
+      "label": "Version",
+      "fieldtype": "Int",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "rules",
+      "label": "Rules (JSON)",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "prevHash",
+      "label": "Hash of the Version Before",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "cause",
+      "label": "Cause",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "took",
+      "label": "Whose Rules It Took (JSON)",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "unchecked",
+      "label": "Versions That Could Not Be Checked (JSON)",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "setAside",
+      "label": "Rows Put Aside (JSON)",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "setBy",
+      "label": "Set By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "setAt",
+      "label": "Set At",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "keyId",
+      "label": "Approver Key Id",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "signature",
+      "label": "Signature",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["version", "setBy", "setAt"],
+  "keywordFields": ["name", "setBy"]
+}

@@ -123,6 +123,7 @@ import CovenantSet from './app/CovenantSet.json';
 import SCorpStatedFigure from './app/SCorpStatedFigure.json';
 import TaxDepreciationFigure from './app/TaxDepreciationFigure.json';
 import ApproverKey from './app/ApproverKey.json';
+import ApprovalRuleSet from './app/ApprovalRuleSet.json';
 import ApproverCredential from './app/ApproverCredential.json';
 import CredentialRead from './app/CredentialRead.json';
 import AgentApprovalEvent from './app/AgentApprovalEvent.json';
@@ -345,6 +346,7 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   // saved by the owner (agent-tools/taxDepreciationFigures.ts).
   TaxDepreciationFigure as Schema,
   ApproverKey as Schema,
+  ApprovalRuleSet as Schema,
   ApproverCredential as Schema,
   CredentialRead as Schema,
   AgentApprovalEvent as Schema,

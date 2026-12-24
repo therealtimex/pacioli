@@ -113,6 +113,7 @@ export enum ModelNameEnum {
   POSOpeningShift = 'POSOpeningShift',
   TillCashier = 'TillCashier',
   // #95: named approvers and viewers, and their recorded reads.
+  ApprovalRuleSet = 'ApprovalRuleSet',
   ApproverCredential = 'ApproverCredential',
   CredentialRead = 'CredentialRead',
   TillSession = 'TillSession',
