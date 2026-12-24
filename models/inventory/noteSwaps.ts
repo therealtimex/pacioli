@@ -334,13 +334,13 @@ export class ReturnByLine {
    */
   notedAt(place: string, units: number): UnitsAt[] | null {
     if (!this.isTold) return null;
-    return (
-      this.told.story.notedAt(place, units)?.map((r) => ({
-        behind: r.behind,
-        units: r.units,
-        ...(r.back ? { back: r.back } : {}),
-      })) ?? null
-    );
+    return this.told.story.notedAt(place, units);
+  }
+
+  /** Which go back after those: `never` that no bill was for, and `billed`. */
+  restAt(place: string, at: UnitsAt[], never: number, billed: number) {
+    if (!this.isTold) return null;
+    return this.told.story.restAt(place, at, never, billed);
   }
 
   /** What changes for the others when line `index` sends these back. */

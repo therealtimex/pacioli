@@ -234,6 +234,30 @@ test('units a customer brought back go first, and the rest is billed', async (t)
   t.deepEqual(await x.now(), [1100001, 0, 109999, 0]);
 });
 
+// What is kept is worth its bill's lines, less the debit notes.
+for (const [lines, billed, steps, kept] of [
+  [NONE, [5, 3], 'send3 note0/1', 720000],
+  [NONE, [4, 5], 'send3 note0/2', 730000],
+  [NONE, [5, 3], 'sell3 send3 note0/1', 720000],
+  [WITH, [4, 5], 'sell3 send3 note0/2', 740000],
+  [WITH, [4, 5], 'sell3 send1 note0/1 send1', 840000],
+  [WITH, [5, 4], 'sell3 send2 note3/0 send2', 620000],
+  [WITH, [4, 4], 'sell3 send2 note1/0 send2 note0/1', 630000],
+] as [Line[], number[], string, number][])
+  for (const isSerial of [false, true])
+    test(`a bill for ${billed.join(' and ')}, ${steps}${
+      isSerial ? ', by serial number' : ''
+    }`, async (t) => {
+      const x = await start(lines, isSerial);
+      const its = lines.map((l, i) => ({ ...l, quantity: billed[i] }));
+      await run(x, await x.bill(its), steps);
+      const [sold, , stock, owed] = await x.now();
+      t.equal(sold + stock + owed, kept);
+      // A sale of three serial numbers has a third of its cost on each.
+      t.ok(Math.abs(owed) <= (isSerial ? 1 : 0), `${owed} on 3389`);
+      t.ok(Math.abs(((await x.g.worth(x.a)) as number) - stock) < 1, 'stock');
+    });
+
 test('noted goods and goods without a bill go back on one return', async (t) => {
   const x = await start([line(7, 10), line(5)]);
   const first = await x.bill([line(3, 10), line(2)]);

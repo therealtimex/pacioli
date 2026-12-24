@@ -208,6 +208,11 @@ export interface LotPart {
    * Issue 337: on a goods return, the `noted` ones, of a bill's several lines.
    */
   at?: UnitsAt[];
+  /**
+   * Issue 337: on a goods return of a bill's several lines, which the others
+   * are, those that no bill was for first. As `at`: before any of them went.
+   */
+  rest?: UnitsAt[];
   /** Issue 346: units it is for, where those in `quantity` are billed in part. */
   billed?: number;
   /**
@@ -301,6 +306,9 @@ export const parseLots = (value: unknown): LotPart[] | undefined => {
  */
 export const isSwap = (lots?: LotPart[]) => lots?.[0]?.swap !== undefined;
 
+/** The units of a goods return that its row names. */
+const unitsOf = (l: LotPart): UnitsAt[] => [...(l.at ?? []), ...(l.rest ?? [])];
+
 export const sourceOf = (referenceType: string, referenceName: string) =>
   `${referenceType}:${referenceName}`;
 
@@ -310,26 +318,39 @@ export function splitLotsOverUnits(
   quantities: number[]
 ): (LotPart[] | null)[] {
   // Issue 337: a row that names its units is one row's.
-  if (quantities.length === 1 && lots?.some((l) => l.at)) return [[...lots]];
+  if (quantities.length === 1 && lots?.some((l) => l.at || l.rest))
+    return [[...lots]];
   const units: string[] = [];
   const noted = new Set<number>();
   /** Issue 346: 1 for a unit that no bill was for, on rows that say it. */
   const never = new Map<number, number>();
   const inOrder = Boolean(lots?.some((l) => l.inOrder));
-  /** Issue 337: which unit of the lot each noted one is. */
+  /** Issue 337: which unit of the lot each one is, where the row says it. */
   const named = new Map<number, UnitsAt>();
   for (const l of lots ?? []) {
-    // The next to leave first: what is behind a unit is still there then.
-    const each = (l.at ?? []).flatMap((r) =>
-      Array.from({ length: r.units }, (_, i) => ({
-        ...r,
-        behind: r.behind + r.units - 1 - i,
-        units: 1,
-      }))
-    );
+    const oneByOne = (runs: UnitsAt[] = []) =>
+      runs.flatMap((r) =>
+        Array.from({ length: r.units }, (_, i) => ({
+          ...r,
+          behind: r.behind + r.units - 1 - i,
+          units: 1,
+        }))
+      );
+    const ofNoted = oneByOne(l.at);
+    const ofRest = oneByOne(l.rest);
+    const went: UnitsAt[] = [];
     for (let i = 0; i < l.quantity; i++) {
-      if (each[i]) named.set(units.length, each[i]);
-      if (i < (l.noted ?? 0)) noted.add(units.length);
+      const isNoted = i < (l.noted ?? 0);
+      const its = isNoted ? ofNoted[i] : ofRest[i - (l.noted ?? 0)];
+      if (its) {
+        // Each row takes its unit after the rows before it took theirs.
+        const less = went.filter(
+          (x) => x.back === its.back && x.behind < its.behind
+        );
+        named.set(units.length, { ...its, behind: its.behind - less.length });
+        went.push(its);
+      }
+      if (isNoted) noted.add(units.length);
       // As a return takes them: the noted ones, these, the billed ones.
       const after = i - (l.noted ?? 0);
       if (l.never !== undefined)
@@ -347,7 +368,8 @@ export function splitLotsOverUnits(
       else out.push((last = { source, quantity: 1 }));
       if (noted.has(at + i)) last.noted = (last.noted ?? 0) + 1;
       const its = named.get(at + i);
-      if (its) last.at = [...(last.at ?? []), its];
+      const as = noted.has(at + i) ? 'at' : 'rest';
+      if (its) last[as] = [...(last[as] ?? []), its];
       const n = never.get(at + i);
       if (n !== undefined) last.never = (last.never ?? 0) + n;
       if (n !== undefined && inOrder) last.inOrder = true;
@@ -830,6 +852,16 @@ export class Valuer {
     return this.round(total);
   }
 
+  /** Issue 337: what those units of `lot` are worth, rounded. */
+  valueAt(key: string, lot: string, at: UnitsAt[]): Money {
+    const its = this.layersAt(this.copyOf(key), {
+      source: lot,
+      quantity: 0,
+      at,
+    });
+    return this.round(its.reduce((a, l) => a.add(l.value), this.fyo.pesa(0)));
+  }
+
   /** A copy of `key`'s state (its layers copied too). */
   copyOf(key: string, entered?: number): KeyState {
     const s = this.state(key, entered);
@@ -965,7 +997,10 @@ export class Valuer {
         // Issue 323: of it, billed units that a debit note took back.
         const its = opts.lots?.find((x) => x.source === opts.lot);
         let noted = its?.noted ?? 0;
-        if (its?.at)
+        if (its?.rest)
+          for (const l of this.layersAt(s, { ...its, at: unitsOf(its) }))
+            takeFrom(l, Infinity);
+        else if (its?.at)
           for (const l of this.layersAt(s, its)) noted -= takeFrom(l, noted);
         else if (noted > 0)
           for (const l of s.layers.filter((x) => x.source === opts.lot))
@@ -2080,6 +2115,13 @@ export async function documentLineValues(
             ? await story.notedAt(rateKey, location, noted)
             : null;
           const mine = { index, key: rateKey, location, noted, at };
+          // Issue 337: which the others are, so both know the same ones.
+          const named =
+            inOrder && (at || !noted)
+              ? await story.restAt({ ...mine, never, billed })
+              : null;
+          const others = named && [...named.never, ...named.billed];
+          const ofUnits = (its: UnitsAt[]) => v.valueAt(key, lot, its);
           /** What leaves for the noted ones. */
           const ofNoted = at
             ? v.lotHeadValue(key, lot, 0, noted, 0, at)
@@ -2088,13 +2130,16 @@ export async function documentLineValues(
             // Issue 337: the lines' units differ, and what each is worth
             // doesn't tell that they are billed. So the return says it.
             if (!inOrder || (!at && !(rest > 0))) return null;
-            const cost = v.lotHeadValue(key, lot, rest, noted, 0, at);
+            const cost = others
+              ? ofUnits([...(at ?? []), ...others])
+              : v.lotHeadValue(key, lot, rest, noted, 0, at);
             return {
               cost: at ? cost : cost.add(ofNoted),
               billed: billed + noted,
               never,
               parts: [],
               at,
+              others,
               inOrder,
               swaps: await story.swaps({ ...mine, never, billed }),
             };
@@ -2104,10 +2149,19 @@ export async function documentLineValues(
               .mul(quantityText(never))
               .add(net.mul(quantityText(billed)))
           );
-          const taken = fifo
+          const taken = others
+            ? ofUnits([...(at ?? []), ...others])
+            : fifo
             ? v.lotHeadValue(key, lot, rest, noted, never, at, inOrder)
             : atPrice;
           const own = at ? taken.sub(ofNoted) : taken;
+          // Issue 337: by line, the billed ones aren't worth an average.
+          const ofNever = () => {
+            const atRate = v.round(rate.rate.mul(quantityText(never)));
+            if (named) return ofUnits(named.never).sub(atRate);
+            const its = v.lotHeadValue(key, lot, never, noted, never, at, true);
+            return (at ? its.sub(ofNoted) : its).sub(atRate);
+          };
           const cost = own.add(ofNoted);
           // A bill dated after it: not at its price yet.
           const open = unbilled - (await story.reopened(rateKey));
@@ -2118,7 +2172,7 @@ export async function documentLineValues(
                 ...mine,
                 never,
                 billed,
-                carried: fifo ? own.sub(atPrice) : null,
+                carried: inOrder ? ofNever() : fifo ? own.sub(atPrice) : null,
               })
             : null;
           if (!sent) story.forget(rateKey);
@@ -2133,6 +2187,7 @@ export async function documentLineValues(
               ...counts,
               parts: sent.parts,
               at,
+              others,
               inOrder,
               swaps: await story.swaps({ ...mine, never, billed }),
             };
@@ -2142,6 +2197,7 @@ export async function documentLineValues(
             ...counts,
             parts,
             at: null,
+            others: null,
             inOrder,
             swaps: [],
           };
@@ -2235,6 +2291,7 @@ export async function documentLineValues(
                   ...(apart ? { never: apart.never } : {}),
                   ...(apart?.never && apart.inOrder ? { inOrder: true } : {}),
                   ...(apart?.at ? { at: apart.at } : {}),
+                  ...(apart?.others?.length ? { rest: apart.others } : {}),
                 },
               ]
             : [];
@@ -2682,6 +2739,7 @@ function takeLots(lots: LotPart[] | undefined, quantity: number): LotPart[] {
       ...(l.inOrder ? { inOrder: true as const } : {}),
       // Issue 337: which of them they are, while all of them go together.
       ...(l.at && q === l.quantity ? { at: l.at } : {}),
+      ...(l.rest && q === l.quantity ? { rest: l.rest } : {}),
     });
     if (l.never) l.never = Math.max(0, l.never - q);
     l.quantity -= q;

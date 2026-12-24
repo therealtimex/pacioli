@@ -31,6 +31,12 @@ interface Owed {
   isGone: boolean;
 }
 
+/** Which units a goods return takes besides those that debit notes named. */
+export interface RestAt {
+  never: UnitsAt[];
+  billed: UnitsAt[];
+}
+
 type Named = { from: number; units: number; line: number };
 
 /** The units of one goods return that no debit note has named yet. */
@@ -89,6 +95,12 @@ function take(
     else list.splice(i, 1);
   }
   return out;
+}
+
+/** The same, those without a bill first. */
+function takeOpen(list: Units[], wanted: number): Units[] {
+  const its = take(list, wanted, (u) => u.line === undefined);
+  return [...its, ...take(list, round(wanted - total(its)))];
 }
 
 /** The last `wanted` units of `list`, in their order. */
@@ -499,10 +511,38 @@ export class LineStory {
   }
 
   /** The same, as the stock ledger names them; null if there are too few. */
-  notedAt(place: string, wanted: number): PlacedRun[] | null {
+  notedAt(place: string, wanted: number): UnitsAt[] | null {
     const its = this.namedAt(place, wanted);
-    if (total(its) < wanted) return null;
-    return this.placed(its).stock.get(place)?.runs ?? null;
+    return total(its) < wanted ? null : this.unitsAt(place, its);
+  }
+
+  /**
+   * Which go back there after those `at` names, as `sendBack` takes them, all
+   * counted before any of them left; null if there are too few.
+   */
+  restAt(
+    place: string,
+    at: UnitsAt[],
+    never: number,
+    billed: number
+  ): RestAt | null {
+    const list = this.at(place).map((u) => ({ ...u }));
+    takeOut(
+      list,
+      at.flatMap((r) => this.inRun(place, r))
+    );
+    const its = [never, billed].map((n) => takeOpen(list, n));
+    if (round(total(its.flat())) < round(never + billed)) return null;
+    const [a, b] = its.map((x) => this.unitsAt(place, x));
+    return { never: a, billed: b };
+  }
+
+  private unitsAt(place: string, its: Units[]): UnitsAt[] {
+    return (this.placed(its).stock.get(place)?.runs ?? []).map((r) => ({
+      behind: r.behind,
+      units: r.units,
+      ...(r.back ? { back: r.back } : {}),
+    }));
   }
 
   /** `sent` went back, but should have been units of `to`. */

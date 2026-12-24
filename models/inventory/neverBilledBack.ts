@@ -24,6 +24,7 @@ import type { UnitEvent } from './billParts';
 import { keptGoods } from './keptVat';
 import { isBilledByLine, ReturnByLine } from './noteSwaps';
 import type { NoteSwap } from './noteSwaps';
+import type { RestAt } from './noteLines';
 import { receivedNotBilledAccount } from './receiptDiscount';
 import type { ReceiptDiscountPart } from './receiptDiscount';
 import type { PostedNotes } from './receiptBilling';
@@ -124,6 +125,14 @@ export class NeverBilled {
     if (!(noted > 0)) return null;
     const line = await this.byLine(key);
     return line?.notedAt(this.placeOf(location), noted) ?? null;
+  }
+
+  /** Issue 337: which units go back besides those that debit notes named. */
+  async restAt(line: SentLine): Promise<RestAt | null> {
+    const own = await this.byLine(line.key);
+    const { at, never, billed } = line;
+    const place = this.placeOf(line.location);
+    return own?.restAt(place, at ?? [], never, billed) ?? null;
   }
 
   /** Issue 337: what changes for others: a debit note named their line. */

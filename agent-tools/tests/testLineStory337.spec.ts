@@ -4,7 +4,8 @@
  * that random histories meet too seldom.
  */
 import test from 'tape';
-import type { PlacedRun, UnitEvent } from 'models/inventory/billParts';
+import type { UnitEvent } from 'models/inventory/billParts';
+import type { UnitsAt } from 'models/inventory/valuation';
 import { LineStory } from 'models/inventory/noteLines';
 import type { LineSwap } from 'models/inventory/noteLines';
 
@@ -83,7 +84,7 @@ function tell(steps: string) {
 }
 
 /** Units, how many are behind them, and which step brought them back. */
-const runsText = (runs: PlacedRun[] | null) =>
+const runsText = (runs: UnitsAt[] | null) =>
   runs
     ?.map((r) => `${r.units} before ${r.behind}${r.back ? ` @${r.back}` : ''}`)
     .join(' + ') ?? 'none';
@@ -103,6 +104,17 @@ test('units without a bill go back first, as the bills’ units have it', (t) =>
   const { out } = tell('in3 in4 sold2 bill1+2+3:6 send0/1/3 note1/0/1');
   t.deepEqual(out, ['1 of 1 for 0: 1 sold']);
   t.deepEqual(tell('in3 in2 sold5 bill4:4 back4@2 send0/1/2').out, []);
+  t.end();
+});
+
+test('a goods return names all its units, those without a bill first', (t) => {
+  // The bill is for units 2 to 6. A customer brings back unit 1.
+  const { story } = tell('in3 in3 sold1 bill3+2:5 back1@2');
+  const noted = [{ behind: 1, units: 1 }];
+  const { never, billed } = story.restAt('A', noted, 1, 2)!;
+  t.equal(runsText(never), '1 before 0 @4', 'unit 1');
+  t.equal(runsText(billed), '2 before 3', 'units 2 and 3');
+  t.equal(story.restAt('A', noted, 1, 5), null, 'only four more are left');
   t.end();
 });
 
