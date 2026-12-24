@@ -47,6 +47,7 @@ import { AgentToolError } from '../agent-tools/errors';
 import {
   confirmApprovalRules,
   idsNamed,
+  keepRevoke,
   recordRevoke,
   revokeHolds,
   rulesNaming,
@@ -288,6 +289,7 @@ export async function revokeCredential(
     putBack();
     throw e;
   }
+  await keepRevoke(fyo);
   return { credential: (await getCredential(fyo, id))!, lapsed };
 }
 

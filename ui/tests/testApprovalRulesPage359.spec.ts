@@ -27,7 +27,12 @@ import { OWNER_PAGES, redirectFor } from '../src/lib/credentials';
 import { rulesReason } from '../src/lib/approvalRules';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
-import { batchStopText, ownAgainKey, refusalText } from '../src/lib/ownDraft';
+import {
+  batchRulesNext,
+  batchStopText,
+  ownAgainKey,
+  refusalText,
+} from '../src/lib/ownDraft';
 import { rulesRefusal, RULES_REFUSALS } from '../src/lib/rulesRefused';
 import { canRequestAgain } from '../src/lib/till';
 import { postingNotice } from '../src/lib/view';
@@ -619,6 +624,24 @@ test('359 request: approved, and the rules ask for another approval now', (t) =>
       null,
     ],
     'asked for again from its own page, and why'
+  );
+  const refused = { rulesNotMet: 'x', effectiveStatus: 'approved' };
+  t.deepEqual(
+    [
+      { ...refused, draftedBy: null },
+      { ...refused, draftedBy: 'Lan' },
+      { ...refused, draftedBy: 'Lan', summary: { till: {} } },
+      { ...refused, effectiveStatus: 'unverifiable' },
+      { effectiveStatus: 'approved' },
+    ].map(batchRulesNext),
+    [
+      'rules.request.againAgent',
+      'rules.request.againAgent',
+      'rules.request.againTill',
+      undefined,
+      undefined,
+    ],
+    "whose turn it is on a batch, the agent's own too"
   );
   const approved = {
     decision: { decision: 'approve' },

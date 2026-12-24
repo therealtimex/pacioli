@@ -10,6 +10,8 @@
  * 3. A sign-in that today's key made stays, named or not.
  * 4. Somebody revoked before, whose row doesn't say so any more (an older file
  *    put back, or changed by hand), is revoked there again.
+ * 5. A revoke is in the copy beside the file at once, and stands when that
+ *    can't be written.
  *
  * A synthetic company in the run's temp folder only (shared rule 9).
  */
@@ -20,6 +22,8 @@ import path from 'path';
 import { RunningServer, startServer } from 'server/app';
 import test from 'tape';
 import type { RulesPageView } from '../../agent-tools/ruleViewTypes';
+import { mainCompany } from '../companies';
+import { RULES_FILE } from '../rulesMemory';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -478,6 +482,72 @@ test('359 ended sign-ins: revoked before, and the rows are an older file’s', a
   await start(KEY_B);
   t.equal((await page()).state, 'inForce');
   t.deepEqual(await reads(), [401, 401], 'nor after a restart');
+});
+
+test('359 ended sign-ins: a revoke is in the copy beside the file too', async (t) => {
+  const copy = path.join(dir, RULES_FILE);
+  const kept = () => JSON.parse(fs.readFileSync(copy, 'utf8')) as Any;
+  const head = () =>
+    rowsOf('ApprovalRuleSet').reduce((a, r) => Math.max(a, r.version), 0);
+  const named = async (name: string) => {
+    const made = await make(name);
+    const { inForce } = await page();
+    const { version, hash } = inForce!;
+    const r = await call('POST', RULES, {
+      rules: inForce!.rules.map(({ id: _, ...x }) => ({
+        ...x,
+        approvers: [made.id],
+      })),
+      from: { version, hash },
+      ...act,
+    });
+    t.equal(r.status, 200, JSON.stringify(r.json));
+    return made;
+  };
+  const revoke = async (p: { id: string; token: string }, label: string) => {
+    const before = head();
+    const r = await call('POST', `${CREDENTIALS}/${p.id}/revoke`, act);
+    t.equal(r.status, 200, `${label}: revoked`);
+    t.equal(head(), before + 1, `${label}: a version says so`);
+  };
+  const isIn = async (p: { token: string }) =>
+    (await call('GET', '/api/approvals', undefined, p.token)).status;
+
+  // Nothing reads the rules between the revoke and the look at the copy.
+  const one = await named('Copy Synthetic');
+  await revoke(one, 'as always');
+  t.equal(kept().version, head(), 'the copy has it at once');
+
+  const two = await named('Disk Full Synthetic');
+  const last = kept().version;
+  fs.mkdirSync(`${copy}.tmp`);
+  await revoke(two, 'the copy can’t be written');
+  t.equal(kept().version, last, 'the copy is the one before');
+  t.equal(await isIn(two), 401, 'and the sign-in is refused');
+  fs.rmdirSync(`${copy}.tmp`);
+  await page();
+  t.equal(kept().version, head(), 'the next reading writes it');
+
+  const three = await named('Unread Synthetic');
+  const { db } = mainCompany().fyo()!;
+  const real = db.getAllRaw.bind(db);
+  let isRevoked = false;
+  db.getAllRaw = async (table: string, options: Any) => {
+    // Only the reading after the revoke's transaction.
+    isRevoked ||= table === 'ApprovalRuleSet' && head() > last + 2;
+    if (table === 'ApprovalRuleSet' && isRevoked)
+      throw new Error('stopped by a test');
+    return real(table, options);
+  };
+  try {
+    await revoke(three, 'the rules can’t be read');
+  } finally {
+    db.getAllRaw = real;
+  }
+  t.ok(isRevoked, 'the reading did fail');
+  t.equal(await isIn(three), 401);
+  await page();
+  t.equal(kept().version, head());
 });
 
 test('359 ended sign-ins: close', async (t) => {

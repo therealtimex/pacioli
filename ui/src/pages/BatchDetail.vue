@@ -61,6 +61,7 @@ import { ApiError, isTokenRefusal } from '../lib/api';
 import {
   askedAgainWords,
   batchAgainVia,
+  batchRulesNext,
   batchStopText,
   refusalText,
 } from '../lib/ownDraft';
@@ -606,16 +607,6 @@ const reader = computed(() => session.role === 'viewer');
 const ownPost = computed(() => {
   const b = batch.value;
   return Boolean(!reader.value && b?.draftedBy && postingNotice(b));
-});
-/** Issue 359: no page can ask for a batch again but its till session's. */
-const rulesNext = computed(() => {
-  const b = batch.value;
-  if (!b?.rulesNotMet || b.effectiveStatus === 'unverifiable') return undefined;
-  return till.value
-    ? 'rules.request.againTill'
-    : b.draftedBy
-    ? 'rules.request.againAgent'
-    : undefined;
 });
 const postingOwn = ref(false);
 const postError = ref('');
@@ -1912,7 +1903,7 @@ const typeName = (
             <RulesOnRequest
               :view="batch"
               :decided="!!batch.decision"
-              :next="rulesNext"
+              :next="batchRulesNext(batch)"
             />
             <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
             <DecidePanel

@@ -401,6 +401,23 @@ export function batchAgainVia(b: {
 }
 
 /**
+ * Issue 359: who asks again for an approved batch that the approval rules
+ * don't accept any more, as an i18n key. No page can ask for a batch but its
+ * till session's, so for any other it is the agent.
+ */
+export function batchRulesNext(b: {
+  summary?: unknown;
+  draftedBy?: string | null;
+  rulesNotMet?: string;
+  effectiveStatus?: string | null;
+}): string | undefined {
+  if (!b.rulesNotMet || b.effectiveStatus === 'unverifiable') return undefined;
+  return batchAgainVia(b) === 'till'
+    ? 'rules.request.againTill'
+    : 'rules.request.againAgent';
+}
+
+/**
  * #87 (verifier-2 r118): the request again from a UI draft's approval page.
  * The draft's maker stays its maker, whoever is signed in and asks: the
  * approval's own draftedBy, not the asker (else the drafter could approve

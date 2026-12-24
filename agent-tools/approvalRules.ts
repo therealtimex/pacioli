@@ -1468,6 +1468,25 @@ export async function recordRevoke(
   });
 }
 
+/**
+ * After a revoke is in the file: the copy beside it has it too, by the same
+ * reading as any other. An older file put back is then noticed also when
+ * Pacioli stopped before anything read the rules. The revoke stands whatever
+ * happens here; the next reading keeps it then.
+ */
+export async function keepRevoke(fyo: Fyo): Promise<void> {
+  try {
+    await read(fyo);
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.error(
+      `[pacioli] could not read the approval rules after a revoke: ${
+        (error as Error).message
+      }`
+    );
+  }
+}
+
 /** An offered version, by number and hash; or the rules typed in. */
 export type RulesChoice = VersionRef | { rules: unknown };
 
